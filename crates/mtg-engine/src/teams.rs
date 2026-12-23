@@ -6,6 +6,7 @@
 use crate::ability::{Body, Var};
 use crate::eval::Ctx;
 use crate::game::Game;
+use crate::object::ChosenMode;
 use crate::types::*;
 
 /// The variable holding which active player "the active player" refers to while an
@@ -88,7 +89,11 @@ fn refers_to_trigger_player(v: &serde_json::Value) -> bool {
 /// CR 805.9: an ability that refers to "the active player" refers to one specific active
 /// player; its controller chooses which as its effect is applied. Likewise for "the
 /// attacking player" (CR 805.10c, [`choose_attacking_player`]).
-pub fn choose_active_player(g: &mut Game, body: &Body, ctx: &mut Ctx) {
+///
+/// If the ability has a target the active player controls (Delirium's "target creature that
+/// player controls", Arcum's Whistle), its controller made that choice with the target: the
+/// active player is the one who controls it. `chosen` holds the targets.
+pub fn choose_active_player(g: &mut Game, body: &Body, chosen: &[ChosenMode], ctx: &mut Ctx) {
     choose_attacking_player(g, body, ctx);
     if !g.uses_shared_team_turns() || ctx.vars.contains_key(&ACTIVE_PLAYER_VAR) {
         return;
@@ -101,8 +106,11 @@ pub fn choose_active_player(g: &mut Game, body: &Body, ctx: &mut Ctx) {
     if actives.len() < 2 {
         return;
     }
-    let mentions = serde_json::to_string(body).is_ok_and(|j| j.contains("\"ActivePlayer\""));
-    if !mentions {
+    if !serde_json::to_value(body).is_ok_and(|j| refers_to_active_player(&j)) {
+        return;
+    }
+    if let Some(p) = active_player_of_a_target(g, body, chosen, &actives) {
+        ctx.set_var(ACTIVE_PLAYER_VAR, vec![Entity::Player(p)]);
         return;
     }
     let chosen = g
@@ -118,6 +126,92 @@ pub fn choose_active_player(g: &mut Game, body: &Body, ctx: &mut Ctx) {
         .and_then(|e| e.player())
         .unwrap_or(actives[0]);
     ctx.set_var(ACTIVE_PLAYER_VAR, vec![Entity::Player(chosen)]);
+}
+
+/// Whether a serialized body refers to one active player ([`PlayerRef::ActivePlayer`]).
+/// An effect "during that combat phase" waits for a phase added to this turn, whichever of
+/// the active players it's said to be of: the phase is the team's (CR 805.8).
+fn refers_to_active_player(v: &serde_json::Value) -> bool {
+    use serde_json::Value as J;
+    match v {
+        J::String(s) => s == "ActivePlayer",
+        J::Array(a) => a.iter().any(refers_to_active_player),
+        J::Object(m) => {
+            let added_phase = m.get("part").is_some_and(|p| p == "AddedCombatPhase");
+            m.iter()
+                .any(|(k, x)| !(added_phase && k == "who") && refers_to_active_player(x))
+        }
+        _ => false,
+    }
+}
+
+/// The active player who controls a target that had to be one an active player controls.
+fn active_player_of_a_target(
+    g: &Game,
+    body: &Body,
+    chosen: &[ChosenMode],
+    actives: &[PlayerId],
+) -> Option<PlayerId> {
+    chosen.iter().find_map(|cm| {
+        let specs = match (cm.mode, &body.modal) {
+            (Some(m), Some(modal)) => &modal.modes.get(m)?.targets,
+            _ => &body.targets,
+        };
+        specs
+            .iter()
+            .zip(&cm.targets)
+            .filter(|(spec, _)| {
+                serde_json::to_value(&spec.what).is_ok_and(|j| refers_to_active_player(&j))
+            })
+            .flat_map(|(_, es)| es)
+            .filter_map(|e| e.object())
+            .map(|o| g.obj(o).controller)
+            .find(|p| actives.contains(p))
+    })
+}
+
+/// "At the beginning of enchanted player's upkeep", "... of the upkeep of enchanted
+/// creature's controller", "... of the monarch's end step": the step of the player the
+/// condition says must be an active player. That player is the "that player" of the ability,
+/// whichever player of the active team they are (CR 805.4a).
+pub fn named_step_player(
+    g: &Game,
+    trigger: &crate::ability::TriggerCond,
+    cond: &crate::ability::Condition,
+    ctx: &Ctx,
+) -> Option<PlayerId> {
+    use crate::ability::{Condition, PlayerFilter, PlayerRef, TriggerCond};
+    if !matches!(trigger, TriggerCond::BeginningOf { .. }) {
+        return None;
+    }
+    match cond {
+        Condition::And(v) => v.iter().find_map(|c| named_step_player(g, trigger, c, ctx)),
+        Condition::PlayerMatches(who, PlayerFilter::Active)
+            if !matches!(who, PlayerRef::TriggerPlayer) =>
+        {
+            g.eval_players(who, ctx)
+                .into_iter()
+                .find(|p| g.is_active_player(*p))
+        }
+        _ => None,
+    }
+}
+
+/// Whether `t` triggers at the beginning of the step of a player its condition names
+/// ([`named_step_player`]).
+pub fn names_step_player(t: &crate::ability::TriggerCond) -> bool {
+    use crate::ability::{Condition, PlayerFilter, PlayerRef, TriggerCond};
+    fn names(c: &Condition) -> bool {
+        match c {
+            Condition::And(v) => v.iter().any(names),
+            Condition::PlayerMatches(who, PlayerFilter::Active) => {
+                !matches!(who, PlayerRef::TriggerPlayer)
+            }
+            _ => false,
+        }
+    }
+    matches!(t, TriggerCond::Where { trigger, cond }
+        if matches!(trigger.as_ref(), TriggerCond::BeginningOf { .. }) && names(cond))
 }
 
 /// The players "the attacking player" can refer to for an ability (CR 506.2, 805.10c),

@@ -399,7 +399,13 @@ impl Game {
             }
             PlayerRel::TriggerPlayer => ctx.event.as_ref().and_then(|e| e.player) == Some(p),
             PlayerRel::Defending => self.is_defending_player(p, ctx),
-            PlayerRel::Active => self.turn.active == p,
+            // Each player of the active team (CR 805.4a), or the one the ability's controller
+            // chose as "the active player" (CR 805.9).
+            PlayerRel::Active => ctx
+                .vars
+                .get(&crate::teams::ACTIVE_PLAYER_VAR)
+                .and_then(|v| v.iter().find_map(|e| e.player()))
+                .map_or_else(|| self.is_active_player(p), |q| q == p),
             PlayerRel::Teammate => {
                 p != ctx.controller && self.player(p).team == self.player(ctx.controller).team
             }
@@ -495,20 +501,20 @@ impl Game {
                 other,
                 past,
                 planeswalkers,
+                this_combat,
             } => {
                 // (attacking player, attacked player, attacked directly) pairs.
                 let pairs: Vec<(PlayerId, PlayerId, bool)> = if *past {
                     self.history
                         .attacks
                         .iter()
-                        .filter(|(_, t, _)| match t {
-                            Entity::Player(_) => true,
-                            // A battle isn't a player or a planeswalker of theirs.
-                            Entity::Object(o) => self.obj(*o).is(CardType::Planeswalker),
-                        })
-                        .map(|(a, t, dp)| {
-                            (self.obj(*a).controller, *dp, matches!(t, Entity::Player(_)))
-                        })
+                        .filter(|a| !this_combat || a.combat == self.turn.combat_phases)
+                        .map(|a| (a, matches!(a.target, Entity::Player(_))))
+                        // A battle isn't a player or a planeswalker of theirs.
+                        .filter(|(a, direct)| *direct || a.planeswalker)
+                        // Whoever attacked with the creature, whoever controls it now
+                        // (CR 608.2i).
+                        .map(|(a, direct)| (a.by, a.defender, direct))
                         .collect()
                 } else {
                     self.combat
@@ -705,12 +711,13 @@ impl Game {
                 .map(|e| e.players.clone())
                 .unwrap_or_default(),
             // CR 805.9: with shared team turns, the active player the ability's controller
-            // chose as its effect began to apply.
+            // chose as its effect began to apply; until then (what it can target, whether it
+            // can be cast), any of them.
             PlayerRef::ActivePlayer => ctx
                 .vars
                 .get(&crate::teams::ACTIVE_PLAYER_VAR)
                 .and_then(|v| v.iter().find_map(|e| e.player()))
-                .map_or_else(|| vec![self.turn.active], |p| vec![p]),
+                .map_or_else(|| self.active_players(), |p| vec![p]),
             // CR 506.2, 805.10c: the attacking player chosen as the effect began to apply,
             // or the one the ability's blocking creature determines.
             PlayerRef::AttackingPlayer => ctx

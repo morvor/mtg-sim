@@ -49,7 +49,7 @@ pub fn boast_ability(mut act: ActivatedAbility) -> ActivatedAbility {
 fn boasts_per_turn(g: &Game, src: ObjectId) -> u32 {
     let o = g.obj(src);
     let twice = o.is_creature()
-        && g.turn.active == o.controller
+        && g.is_active_player(o.controller)
         && g.statics
             .customs
             .iter()

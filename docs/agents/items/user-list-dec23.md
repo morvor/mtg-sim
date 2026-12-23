@@ -36,6 +36,12 @@ Splinter example): keep, high; "library and/or graveyard": may find nothing if t
 48 (added 19:02, from engine-fixes-dec23-4) `leaving-event-owner-not-judged-for-range`: limited range: a permanent in range whose owner is out of range leaves; Kothophed triggers (keep, medium-high: 801.7a's
 example; departs from two of the user's range decisions) | 49 (same) `one-source-one-recipient-at-once-is-one-damage-event`: Char at yourself with Urza's Armor: one event of 6, prevent 1 (keep, high: goes with
 row 93)
+50 (added 19:55, from verified-gap-4) `other-than-damaged-and-equipped-creature`: Kusari-Gama's "each other creature": neither the damaged creature nor the equipped one: keep (first half high, second medium) |
+51 (same) `vampiric-embrace-counter-on-the-enchanted-creature`: the counter goes on the enchanted creature: keep, certain (the 1998 printing says so) | 52 (same)
+`sentence-after-a-declined-may-still-applies`: Bringer of the Red Dawn: the target gains haste even if you decline to take it: keep, high | 53 (same) `other-target-than-the-last-of-its-kind`: Rhino, Kinetic
+Ooze and Amy Rose can't choose themselves as "other target creature": keep, high (Wizards' Japanese printings say "not this one")
+54 (added 20:55, from shared-turns-your-turn) `active-player-who-controls-the-target`: Two-Headed Giant, Delirium on the opposing team's turn: any active player's creature can be the target, and its controller is
+"that player" (also Arcum's Whistle, Nettling Imp, Norritt): keep, medium (805.9 read to the letter has the choice made again as the effect is applied; no source on it)
 
 C. Project: 32 merge PR #4 after diff-triage-1 | 33 card-data refresh once the running workers land (row 55) | 34 judge-audit-3 (row 51), roundtrip-probe-1, property-tests-3 (row 58): start | 35 RulesGuru's ~20
 unregistered questions (asked because expert Q&A corpora weren't approved) | 36 CLAUDE.md: scheduled CI and stack-diff (a worker's edit was refused by a permission check)

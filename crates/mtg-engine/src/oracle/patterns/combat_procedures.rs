@@ -162,6 +162,7 @@ pub(crate) fn other_opponents_not_attacked(of: PlayerRef) -> PlayerFilter {
             other: Box::new(PlayerFilter::Any),
             past: false,
             planeswalkers: false,
+            this_combat: false,
         })),
     ])
 }

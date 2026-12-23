@@ -76,10 +76,11 @@ pub struct CombatState {
     /// attacking (e.g. for ninjutsu, CR 702.49c).
     #[serde(default)]
     pub removed_attack_targets: Vec<(ObjectId, Entity)>,
-    /// The power each creature had as it was declared as an attacker ("if you attacked
-    /// with creatures with total power 6 or greater this combat").
+    /// Who controlled each creature as it was declared as an attacker, and the power it had
+    /// then ("if you attacked with creatures with total power 6 or greater this combat",
+    /// "each opponent you attacked this combat"): in the order of `declared_attackers`.
     #[serde(default)]
-    pub declared_attack_power: Vec<(ObjectId, i32)>,
+    pub declared_by: Vec<(PlayerId, i32)>,
     /// Every (blocker, attacker) pair that existed this combat, in order (declared or by
     /// an effect), kept when creatures leave combat ("creatures that were blocked by that
     /// creature this combat"). Recorded by `kw/block_history.rs`.
@@ -2020,15 +2021,15 @@ fn perform_attack_declaration(
     if g.dirty {
         g.recompute();
     }
-    let powers: Vec<(ObjectId, i32)> = final_decl
+    let declared_by: Vec<(PlayerId, i32)> = final_decl
         .iter()
-        .map(|(a, _)| (*a, g.obj(*a).power()))
+        .map(|(a, _)| (g.obj(*a).controller, g.obj(*a).power()))
         .collect();
     let c = g.combat.get_or_insert_with(CombatState::default);
     c.attackers_declared = true;
     c.had_to_attack = had_to_attack.to_vec();
     c.declared_attackers = final_decl.clone();
-    c.declared_attack_power = powers;
+    c.declared_by = declared_by;
     if !final_decl.is_empty() {
         c.any_attackers = true;
     }

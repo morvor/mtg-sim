@@ -379,7 +379,7 @@ fn beginning_of(step: TriggerStep, whose: Whose) -> Parsed {
                 cond: Condition::PlayerMatches(p, PlayerFilter::Active),
             },
             Sel::This,
-            PlayerRef::ActivePlayer,
+            PlayerRef::TriggerPlayer,
         ),
     }
 }

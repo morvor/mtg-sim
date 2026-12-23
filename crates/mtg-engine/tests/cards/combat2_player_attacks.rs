@@ -226,3 +226,38 @@ fn urzas_engine_gives_trample_to_its_band() {
     assert!(t.obj_now(mate).has_keyword(KeywordKind::Trample));
     assert!(!t.obj_now(alone).has_keyword(KeywordKind::Trample));
 }
+
+/// "Whenever an opponent attacks, if they attacked you and/or a planeswalker you control, draw
+/// a card.": in that attack, not in an earlier combat of the turn.
+#[test]
+fn ever_watching_threshold_looks_only_at_the_attack_that_triggered_it() {
+    cr!("508.6", "603.4");
+    ruling!(
+        "Ever-Watching Threshold",
+        "You'll draw only one card for each opponent attacking you or your planeswalkers"
+    );
+    for (second, draws) in [(P2, 1), (P1, 2)] {
+        let mut t = multi(3);
+        t.battlefield(P1, "Ever-Watching Threshold");
+        let a = t.battlefield(P0, "Hill Giant");
+        t.lands(P0, "Mountain", 4);
+        let assault = t.hand(P0, "Relentless Assault");
+        let hand = t.hand_size(P1);
+        to_combat(&mut t, P0);
+        declare(&mut t, P0, &[(a, Entity::Player(P1))]);
+        t.resolve_all();
+        assert_eq!(t.hand_size(P1), hand + 1);
+        t.advance_to(P0, Step::PostcombatMain);
+        t.cast(P0, assault).go();
+        t.resolve_all();
+        t.answer(
+            P0,
+            DecisionKind::Attackers,
+            Answer::Attackers(vec![(a, Entity::Player(second))]),
+        );
+        t.advance_to(P0, Step::DeclareAttackers);
+        t.resolve_all();
+        assert_eq!(t.g.turn.combat_phases, 2);
+        assert_eq!(t.hand_size(P1), hand + draws, "{second:?}");
+    }
+}

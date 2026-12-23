@@ -99,6 +99,7 @@ impl Game {
             let started = recorded.iter().map(|o| o.is_some()).collect();
             return (recorded, started);
         }
+        crate::repeat_process::moving(self, &moves);
         // Apply replacement effects to each move individually.
         let mut finals: Vec<(usize, ReplEvent)> = Vec::new();
         let mut started = vec![false; moves.len()];
