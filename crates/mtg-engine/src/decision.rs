@@ -107,11 +107,15 @@ pub enum Decision {
         options: Vec<String>,
     },
     /// Pay an optional additional cost (kicker, buyback, ...). Answer `Bool` (or `Number`
-    /// for multikicker: how many times).
+    /// for multikicker: how many times). Asked only if it could be paid with the rest of
+    /// the spell's total cost (CR 118.3); `max` is the most times a repeatable one could
+    /// be, if there's a limit.
     OptionalCost {
         source: ObjectId,
         name: String,
         repeatable: bool,
+        #[serde(default)]
+        max: Option<u32>,
     },
     /// Choose targets for one target slot. Answer `Entities`.
     ChooseTargets {

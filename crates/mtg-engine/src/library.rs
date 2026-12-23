@@ -259,9 +259,10 @@ pub fn search_excluding(
         .filter(|c| !taken.contains(c) && g.matches(*c, filter, ctx))
         .collect();
     // "Any number of creature cards with total mana value 6 or less": one with mana value 7
-    // can't be among the cards found.
+    // can't be among the cards found, and no more are found than can be together ("with
+    // different names").
     crate::target_groups::retain_together(g, filter, &mut cands, 0, n as usize, ctx);
-    let n = n.min(cands.len() as u32);
+    let n = crate::target_groups::most_together(g, filter, &cands, n as usize, ctx) as u32;
     // CR 701.23b, 701.23d: cards with a stated quality needn't be found; a quantity of
     // cards must be.
     let min = if crate::search_rules::quantity_only(filter) {

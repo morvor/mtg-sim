@@ -26,7 +26,7 @@ fn f_created_token_delayed_unless(l: &str, prev: &mut Effect, b: &mut Builder) -
         return false;
     };
     let Some(mut e) =
-        super::damage_removal::delayed_removal(verb, Sel::Var(vars::CREATED), "", step)
+        super::damage_removal::delayed_removal(verb, Sel::Var(vars::CREATED), true, "", step)
     else {
         return false;
     };

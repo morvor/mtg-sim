@@ -66,6 +66,7 @@ pub fn offer_splices(
                     source: card,
                     name: "splice".to_string(),
                     repeatable: false,
+                    max: None,
                 },
             ),
             Answer::Bool(true)

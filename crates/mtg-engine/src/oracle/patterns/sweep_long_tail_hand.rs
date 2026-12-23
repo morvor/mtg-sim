@@ -139,7 +139,8 @@ fn delayed_after_put(l: &str, prev: &mut Effect, b: &mut Builder) -> bool {
     }) else {
         return false;
     };
-    let Some(e) = super::damage_removal::delayed_removal(verb, Sel::Var(PUT), tail.trim(), step)
+    let Some(e) =
+        super::damage_removal::delayed_removal(verb, Sel::Var(PUT), false, tail.trim(), step)
     else {
         return false;
     };
