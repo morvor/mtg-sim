@@ -2151,6 +2151,8 @@ impl Game {
                         let mut h = hand.clone();
                         h.shuffle(g.rng_for(p));
                         h.into_iter().take(k as usize).collect()
+                    } else if crate::discard_rules::already_chosen(filter, k, &hand) {
+                        hand
                     } else {
                         g.ask_objects(p, rctx.source, "Choose cards to discard", hand, k, k)
                     };
@@ -3165,7 +3167,16 @@ impl Game {
                 // outside the game.
                 crate::player_control::visible_choices(self, p, &mut cands);
                 crate::target_groups::order_together_candidates(self, filter, &mut cands);
-                let min = if *up_to { 0 } else { n.min(cands.len() as u32) };
+                let least = if *up_to { 0 } else { n };
+                crate::target_groups::retain_together(
+                    self,
+                    filter,
+                    &mut cands,
+                    least as usize,
+                    n as usize,
+                    ctx,
+                );
+                let min = least.min(cands.len() as u32);
                 // CR 406.4: face-down exiled cards the player can't look at are chosen by
                 // pile.
                 let chosen = crate::zones::choose_objects(

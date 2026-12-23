@@ -1205,6 +1205,8 @@ fn plan(
                 let mut h = hand;
                 h.shuffle(g.rng_for(q));
                 h.into_iter().take(k as usize).collect()
+            } else if crate::discard_rules::already_chosen(filter, k, &hand) {
+                hand
             } else {
                 g.ask_objects(q, ctx.source, "Choose cards to discard", hand, k, k)
             };
