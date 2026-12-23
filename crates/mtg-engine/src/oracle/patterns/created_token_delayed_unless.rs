@@ -10,7 +10,10 @@
 //! Genius), "... For each creature card exiled this way, create a token that's a copy of
 //! it. At the beginning of your next end step, sacrifice those tokens." (Foggy Swamp
 //! Visions): "that token" and "those tokens" are the tokens the text created, though "it"
-//! is still the target or the card they copy.
+//! is still the target or the card they copy. So is "that token" of "Whenever a nontoken
+//! Equipment you control enters, create a token that's a copy of it, except ... Sacrifice
+//! that token at the beginning of the next upkeep." (Firion, Wild Rose Warrior), not the
+//! Equipment that entered.
 
 use super::FollowupPattern;
 use crate::ability::*;
@@ -72,12 +75,22 @@ pub(crate) fn nothing_named_since_creation(b: &Builder) -> bool {
         .is_some_and(|it| format!("{it:?}") == format!("{:?}", b.it))
 }
 
+/// Whether "that token" is the token the text created. Not when "it" is a target the text
+/// calls a token itself: "create a token that's a copy of target token you control. If that
+/// token is a Squirrel, instead create two tokens that are copies of it." (Hazel of the
+/// Rootbloom).
+pub(crate) fn that_token_is_the_created(b: &Builder) -> bool {
+    let token = |t: &TargetSpec| t.text.split(' ').any(|w| matches!(w, "token" | "tokens"));
+    nothing_named_since_creation(b)
+        && !matches!(&b.it, Sel::Target(n) if b.targets.get(*n as usize).is_some_and(token))
+}
+
 /// "That token" after an instruction created one: that token, which "it" means from then
 /// on ("sacrifice that token unless you pay an amount of {E} equal to its mana value").
 pub(crate) fn that_token(s: &str, b: &mut Builder) -> Option<(Sel, String)> {
     let rest = s.strip_prefix("that token")?;
     let whole = rest.is_empty() || rest.starts_with(' ') || rest.starts_with('\'');
-    if !whole || !nothing_named_since_creation(b) {
+    if !whole || !that_token_is_the_created(b) {
         return None;
     }
     b.it = Sel::Var(vars::CREATED);

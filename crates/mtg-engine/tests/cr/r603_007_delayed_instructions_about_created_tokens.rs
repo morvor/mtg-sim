@@ -1,6 +1,6 @@
 //! CR 603.7: "sacrifice that token at the beginning of the next end step" after an ability
-//! created tokens is about those tokens, whatever the ability named in between (its target,
-//! the player attacked), and an "unless you pay" in the delayed instruction is decided as the
+//! created tokens is about those tokens, whatever else the ability named (the target or the
+//! permanent they copy), and an "unless you pay" in the delayed instruction is decided as the
 //! delayed triggered ability resolves (CR 118.12a), not as it's created.
 
 use mtg_engine::decision::{Answer, Decision};
@@ -119,6 +119,51 @@ fn echoing_assaults_token_is_sacrificed_and_the_creature_it_copies_stays() {
     t.advance_to(P0, Step::End);
     t.resolve_all();
     assert!(!t.on_battlefield(token) && t.on_battlefield(giant));
+}
+
+#[test]
+fn firions_token_is_sacrificed_and_the_equipment_it_copies_stays() {
+    // "Whenever a nontoken Equipment you control enters, create a token that's a copy of it,
+    // except it has "This Equipment's equip abilities cost {2} less to activate." Sacrifice
+    // that token at the beginning of the next upkeep."
+    cr!("603.7", "603.7c");
+    let mut t = TestGame::new(2);
+    t.battlefield(P0, "Firion, Wild Rose Warrior");
+    let axe = t.enter(P0, "Bonesplitter");
+    t.resolve_all();
+    let token = tokens(&t)[0];
+    assert_eq!(t.obj_now(token).chars.name, "Bonesplitter");
+    t.advance_to(P0, Step::End);
+    t.resolve_all();
+    assert!(t.on_battlefield(token), "the next upkeep, not the end step");
+    t.advance_to(P1, Step::Upkeep);
+    t.resolve_all();
+    assert!(!t.on_battlefield(token) && t.on_battlefield(axe));
+}
+
+#[test]
+fn that_token_is_the_target_when_the_target_is_a_token() {
+    // "At the beginning of your end step, create a token that's a copy of target token you
+    // control. If that token is a Squirrel, instead create two tokens that are copies of it."
+    cr!("608.2c");
+    for (spell, name, copies) in [
+        ("Chatter of the Squirrel", "Squirrel", 2),
+        ("Call of the Herd", "Elephant", 1),
+    ] {
+        let mut t = TestGame::new(2);
+        t.battlefield(P0, "Hazel of the Rootbloom");
+        t.lands(P0, "Forest", 3);
+        let c = t.hand(P0, spell);
+        t.cast(P0, c).go();
+        t.resolve_all();
+        let copied = tokens(&t)[0];
+        t.answer_targets(P0, &[obj(copied)]);
+        t.advance_to(P0, Step::End);
+        t.resolve_all();
+        let all = tokens(&t);
+        assert_eq!(all.len(), 1 + copies, "{name}");
+        assert!(all.iter().all(|id| t.obj_now(*id).chars.has_subtype(name)));
+    }
 }
 
 #[test]
