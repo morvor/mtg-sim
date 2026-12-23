@@ -18,9 +18,4 @@ Ocampa were no creature types to it. The engine and the exporter were right (205
 Also fixed: the engine offered "Athlete", which isn't in 205.3m, as a creature type and counted it for changelings; the 903.5e deck check didn't see a changeling's types; the harness and the compiler
 didn't know "Jem'Hadar" and "Vau-N'Akat" in lowercase.
 
-Left:
-1. Nine oracle patterns still rebuild a subtype by capitalizing its first letter, which is wrong for Jem'Hadar and Vau-N'Akat; no current card reaches them. Use `types::subtype_from_lowercase` before the next
-   card data refresh: permission_riders.rs, k702_168_177.rs, zone_move_grammar.rs, pump_combat_tricks.rs, hand_graveyard_grammar.rs, choice_grammar_per_player.rs, search_grammar.rs, and r612_change_text.rs and
-   k702_038_051.rs, which don't check the word at all (all in `crates/mtg-engine/src/oracle/patterns/`).
-2. For a clean-room author: rule numbers of the older CR in `crates/mtg-settle-ref` (README.md: 712.14a is now 712.11a, 712.8a is 712.6a; src/model.rs: 714.2e is 715.2e); the combat, costs, settle and
-   replace READMEs still name the CR of 2026-09-25 (replace: item replace-ref-update).
+Left: nothing (both points done by item leftovers-dec23-1, Dec 23: the nine oracle patterns use the shared lookup, and the references are checked against the CR of 2026-11-06).

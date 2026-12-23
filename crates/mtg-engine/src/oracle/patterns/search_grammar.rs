@@ -766,12 +766,7 @@ fn head(h: &str) -> Option<Filter> {
 }
 
 fn is_land_type(w: &str) -> bool {
-    let mut c = w.chars();
-    let cap: String = c
-        .next()
-        .map(|f| f.to_uppercase().chain(c).collect())
-        .unwrap_or_default();
-    crate::types::is_land_type(&cap)
+    crate::types::subtype_from_lowercase(&w.to_lowercase()).is_some_and(crate::types::is_land_type)
 }
 
 /// "with mana value ...", "with power or toughness 6 or greater", "with flashback or
