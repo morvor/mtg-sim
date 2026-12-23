@@ -90,7 +90,7 @@ fn statics_that_put_creature_cards_from_your_hand() {
             t2.g.add_counters(obj(ship), "charge", 7, None);
             let a = t2.hand(P0, "Hill Giant");
             assert_eq!(pt(&mut t2, ship), (4, 5));
-            assert!(kw(&mut t2, ship, KeywordKind::Flying));
+            works(&mut t2, ship, &[KeywordKind::Flying]);
             t2.answer_yes(P0, false);
             declared(&mut t2, &[ship]);
             assert_eq!(yes_nos(&t2, P0), 1, "you may");

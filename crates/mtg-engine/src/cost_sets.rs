@@ -115,9 +115,10 @@ impl Game {
         } else {
             "Choose permanents to sacrifice (cost)"
         };
-        let max =
-            crate::target_groups::most_together(self, &filter, &cands, cands.len(), ctx) as u32;
-        let picked = self.ask_objects(p, src, prompt, cands.clone(), min, max);
+        let max = cands.len();
+        let most = crate::target_groups::most_together(self, &filter, &cands, max, ctx) as u32;
+        let picked =
+            self.ask_objects_together(p, src, prompt, cands.clone(), min, (most, max as u32));
         let ok = |g: &Game, v: &[ObjectId]| {
             v.len() >= min as usize
                 && v.iter().all(|o| cands.contains(o))

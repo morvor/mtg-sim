@@ -84,8 +84,9 @@ pub enum Decision {
         min: u32,
         max: u32,
         allow_repeat: bool,
-        /// The modes that may be chosen (by index): the others have no legal targets or
-        /// were chosen before ("choose one that hasn't been chosen", CR 700.2).
+        /// The modes that may be chosen (by index): the others have no legal targets, a
+        /// cost that can't be paid with the rest of the spell's (CR 700.2h), or were chosen
+        /// before ("choose one that hasn't been chosen", CR 700.2).
         #[serde(default)]
         available: Vec<usize>,
         /// For modes with pawprints (CR 700.2i): the most pawprints the chosen modes may

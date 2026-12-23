@@ -6,6 +6,7 @@
 //! that can be chosen), where the objects went — a permanent another player owns goes to
 //! that player's hand, and what moved is a new object (CR 400.7) — and every rider.
 
+use super::vg2c_common::treasure_works;
 use super::vg5_common::*;
 use mtg_engine::decision::{Answer, Decision};
 use mtg_engine::keywords::KeywordKind;
@@ -579,7 +580,8 @@ fn bilbos_gambit_returns_a_spell_and_stops_casting() {
         let shock = t.hand(P0, "Shock");
         let bolt = t.g.current(bolt);
         if promise {
-            assert_tokens(&t, P1, 1, "Treasure", None, &[], CardType::Artifact);
+            let gift = assert_tokens(&t, P1, 1, "Treasure", None, &[], CardType::Artifact)[0];
+            trial(&mut t, |t| treasure_works(t, P1, gift));
             assert!(t.cast(P1, bolt).target(P0).try_go().is_err());
             assert!(t.cast(P0, shock).target(P1).try_go().is_err());
             t.clear_answers();
@@ -592,19 +594,28 @@ fn bilbos_gambit_returns_a_spell_and_stops_casting() {
     }
 }
 
-/// Casts a "Return target permanent card from your graveyard to your hand" spell with a
-/// nonpermanent card and an opponent's card as decoys; returns the game.
+/// Casts a "Return target permanent card from your graveyard to your hand" spell with cards
+/// that aren't permanent cards and an opponent's card as decoys.
 fn permanent_regrowth(t: &mut TestGame, n: &str) {
-    let a = t.graveyard(P0, "Forest");
+    // A card of each permanent type (CR 110.4a).
+    let a = [
+        "Forest",
+        "Grizzly Bears",
+        "Sol Ring",
+        "Ajani Goldmane",
+        "Invasion of Segovia",
+    ]
+    .map(|k| t.graveyard(P0, k));
     let b = t.graveyard(P0, "Glorious Anthem");
     let i = t.graveyard(P0, "Shock");
     let s = t.graveyard(P0, "Divination");
     let theirs = t.graveyard(P1, "Grizzly Bears");
     let c = pay(t, P0, n);
     cast_slots(t, c, &[&[b]]);
-    slot(t, 0, &[a, b], (1, 1));
+    slot(t, 0, &[&a[..], &[b]].concat(), (1, 1));
     moved(t, &[b], Zone::Hand(P0));
-    stayed(t, &[a, i, s, theirs]);
+    stayed(t, &a);
+    stayed(t, &[i, s, theirs]);
 }
 
 #[test]
@@ -650,11 +661,8 @@ fn return_a_permanent_card_from_your_graveyard() {
             t2.graveyard(P0, "Shock");
             t2.graveyard(P1, "Grizzly Bears");
             let c = pay(&mut t2, P0, n);
-            assert!(
-                t2.cast(P0, c).kicked(true).target(a).try_go().is_err(),
-                "one permanent card isn't two targets"
-            );
-            t2.clear_answers();
+            // One permanent card isn't two targets.
+            super::vg5_return::no_kicker(&mut t2, c, a);
             let b = t2.graveyard(P0, "Glorious Anthem");
             let d = t2.graveyard(P0, "Grizzly Bears");
             let gift = lib(&mut t2, P1, &["Craw Wurm"]);

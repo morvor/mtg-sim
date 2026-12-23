@@ -1084,12 +1084,29 @@ pub fn choose_together(
     max: u32,
     ctx: &Ctx,
 ) -> Vec<ObjectId> {
+    choose_most_together(g, p, source, prompt, f, cands, min, (max, max), ctx)
+}
+
+/// [`choose_together`] where no more than `most` can be chosen for another reason, which
+/// the caller sees to (`Game::ask_entities_together`).
+#[allow(clippy::too_many_arguments)]
+pub fn choose_most_together(
+    g: &mut Game,
+    p: PlayerId,
+    source: Option<ObjectId>,
+    prompt: &str,
+    f: &Filter,
+    cands: Vec<ObjectId>,
+    min: u32,
+    (most, max): (u32, u32),
+    ctx: &Ctx,
+) -> Vec<ObjectId> {
     let mut cands = cands;
     order_together_candidates(g, f, &mut cands);
     retain_together(g, f, &mut cands, min as usize, max as usize, ctx);
-    let max = most_together(g, f, &cands, max as usize, ctx) as u32;
-    let min = min.min(max);
-    let picked = g.ask_objects(p, source, prompt, cands.clone(), min, max);
+    let most = most_together(g, f, &cands, most as usize, ctx) as u32;
+    let min = min.min(most);
+    let picked = g.ask_objects_together(p, source, prompt, cands.clone(), min, (most, max));
     fit_together(
         g,
         f,

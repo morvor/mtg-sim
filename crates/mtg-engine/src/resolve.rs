@@ -3179,23 +3179,24 @@ impl Game {
                     ctx,
                 );
                 // As many as can be chosen together ("with different names").
-                let n = crate::target_groups::most_together(self, filter, &cands, n as usize, ctx)
-                    as u32;
-                let min = least.min(n);
-                let prompt = match n {
+                let most =
+                    crate::target_groups::most_together(self, filter, &cands, n as usize, ctx)
+                        as u32;
+                let min = least.min(most);
+                let prompt = match most {
                     0 => String::new(),
                     _ => crate::prompts::choose(self, p, sel, ctx),
                 };
                 // CR 406.4: face-down exiled cards the player can't look at are chosen by
                 // pile.
-                let chosen = crate::zones::choose_objects(
+                let chosen = crate::zones::choose_objects_together(
                     self,
                     p,
                     ctx.source,
                     &prompt,
                     cands.clone(),
                     min,
-                    n,
+                    (most, n),
                 );
                 // "Choose any number of ... tokens you control with different names": the
                 // objects chosen must have the relationship (the player chooses again what

@@ -9,6 +9,7 @@
 #![allow(dead_code)]
 
 use super::vg5_common::*;
+use mtg_engine::card::card;
 use mtg_engine::decision::{Answer, Decision};
 use mtg_engine::events::MoveCause;
 use mtg_engine::keywords::KeywordKind;
@@ -174,20 +175,35 @@ pub fn open_lands(t: &TestGame, p: PlayerId) -> usize {
         .count()
 }
 
-/// Asserts that P0 can't cast `c` with `kicked` and `targets` with one untapped Wastes
-/// fewer than now.
-pub fn one_land_short(t: &mut TestGame, c: ObjectId, kicked: bool, targets: &[Entity]) {
+/// Asserts that P0, casting `c` as things are, isn't offered its kicker (or gift): it's
+/// cast without it, targeting `target`. The game goes on as if it hadn't been cast.
+pub fn no_kicker(t: &mut TestGame, c: ObjectId, target: ObjectId) {
+    let kickers = |t: &TestGame| {
+        let asked = t.asked().into_iter();
+        asked
+            .filter(|(_, d)| matches!(d, Decision::OptionalCost { .. }))
+            .count()
+    };
+    let before = t.g.clone();
+    let k = kickers(t);
+    t.cast(P0, c).kicked(true).target(target).go();
+    assert_eq!(kickers(t), k, "the kicker is offered, but can't be chosen");
+    t.clear_answers();
+    t.g = before;
+    assert_eq!(t.zone(c), Zone::Hand(P0), "still in hand");
+}
+
+/// [`no_kicker`] with one untapped Wastes fewer than now: the kicker can't be paid
+/// (CR 118.3).
+pub fn one_land_short(t: &mut TestGame, c: ObjectId, target: ObjectId) {
     let land =
         t.g.permanents()
             .find(|o| o.controller == P0 && o.chars.name == "Wastes" && !o.tapped)
             .map(|o| o.id)
             .expect("an untapped Wastes");
     t.g.objects[land.0 as usize].tapped = true;
-    let r = t.cast(P0, c).kicked(kicked).targets(targets).try_go();
-    assert!(r.is_err(), "one mana short");
-    t.clear_answers();
+    no_kicker(t, c, target);
     t.g.objects[land.0 as usize].tapped = false;
-    assert_eq!(t.zone(c), Zone::Hand(P0), "still in hand");
 }
 
 /// Asserts that P0 controls exactly one Jace token, the blue planeswalker of CR 701.71a,
@@ -224,8 +240,11 @@ fn team_pump(n: &str, mode: usize, d: (i32, i32), trample: bool) {
     assert_eq!(pt(&mut t, b), (3 + d.0, 3 + d.1), "yours, whoever owns it");
     assert_eq!(pt(&mut t, x), (2, 2), "an opponent's");
     assert_eq!(pt(&mut t, late), (2, 2), "a creature that came later");
-    for (id, yes) in [(a, trample), (b, trample), (x, false)] {
+    for (id, yes) in [(a, trample), (b, trample), (x, false), (late, false)] {
         assert_eq!(kw(&mut t, id, KeywordKind::Trample), yes);
+    }
+    if trample {
+        works(&mut t, a, &[KeywordKind::Trample]);
     }
     after_turn(&mut t);
     assert_eq!((pt(&mut t, a), pt(&mut t, b)), ((2, 2), (3, 3)));
@@ -251,6 +270,9 @@ fn choose_one_with_two_modes() {
             assert_eq!((pt(t, a), pt(t, b)), ((1, 1), (2, 2)));
             went(t, &[elf], Zone::Graveyard(P1));
             assert_eq!((pt(t, x), pt(t, mine)), ((2, 2), (2, 2)));
+            // The creatures that player controls then (CR 611.2c).
+            let late = t.battlefield(P1, "Grizzly Bears");
+            assert_eq!(pt(t, late), (2, 2), "it came later");
             t.advance_to(P1, Step::Upkeep);
             assert_eq!((pt(t, a), pt(t, b)), ((2, 2), (3, 3)));
             let mut t2 = TestGame::new(2);
@@ -281,16 +303,17 @@ fn choose_one_with_two_modes() {
             let pw = t.graveyard(P0, "Ajani Goldmane");
             let r = t.graveyard(P0, "Sol Ring");
             let c = t.graveyard(P0, "Grizzly Bears");
+            let siege = t.graveyard(P0, "Invasion of Segovia");
             let i = t.graveyard(P0, "Shock");
             let s = t.graveyard(P0, "Divination");
             let theirs = t.graveyard(P1, "Craw Wurm");
             play_mode(t, n, &[1], &[&ents(&[land, pw])]);
-            legal_up_to(t, &[land, e, pw, r, c], 2);
+            legal_up_to(t, &[land, e, pw, r, c, siege], 2);
             went(t, &[land, pw], Zone::Hand(P0));
-            unmoved(t, &[e, r, c, i, s, theirs]);
+            unmoved(t, &[e, r, c, siege, i, s, theirs]);
             play_mode(t, n, &[1], &[&[]]);
-            legal_up_to(t, &[e, r, c], 2);
-            unmoved(t, &[e, r, c]);
+            legal_up_to(t, &[e, r, c, siege], 2);
+            unmoved(t, &[e, r, c, siege]);
         }),
         // "Draw three cards. / Return up to two target creatures to their owners' hands."
         ("Read the Tides", |t, n| {
@@ -486,9 +509,13 @@ fn choose_one_charms() {
             kill(t, c);
             went(t, &[c], Zone::Graveyard(P1));
 
+            let other = t.battlefield(P0, "Hill Giant");
             play_mode(t, n, &[2], &[&[obj(red)]]);
-            legal(t, &[red]);
-            assert!(kw(t, red, KeywordKind::Trample));
+            legal(t, &[red, other]);
+            // (Without the Pacifism, which keeps it from attacking.)
+            kill(t, b);
+            works(t, red, &[KeywordKind::Trample]);
+            assert!(!kw(t, other, KeywordKind::Trample));
             after_turn(t);
             assert!(!kw(t, red, KeywordKind::Trample));
         }),
@@ -594,13 +621,15 @@ fn one_or_both(n: &str, a: &str, b: &str, both: Option<&str>, neither: &[&str]) 
             t.graveyard(P0, c);
         }
         play_mode(&mut t, n, &[mode], &[&[obj(x)]]);
-        modes_were(&t, (1, 2), &[mode], false);
+        // Only it has a target: there's one mode to choose.
+        modes_were(&t, (1, 1), &[mode], false);
         assert_eq!(asked_targets(&t).len(), 1);
         went(&t, &[x], Zone::Hand(P0));
         assert_eq!(t.hand_size(P0), 1);
         let y = t.graveyard(P0, a);
         let z = t.graveyard(P0, b);
         play_mode(&mut t, n, &[mode], &[&[obj([y, z][mode])]]);
+        modes_were(&t, (1, 2), &[0, 1], false);
         went(&t, &[[y, z][mode]], Zone::Hand(P0));
         unmoved(&t, &[[z, y][mode]]);
     }
@@ -811,8 +840,8 @@ fn obscura_confluence() {
     legal_from_end(&t, 2, &ents(&[angel, bear]), (1, 1));
     legal_from_end(&t, 1, &ents(&[angel, bear]), (1, 1));
     legal_from_end(&t, 0, &[pl(P0), pl(P1)], (1, 1));
-    // Base 1/1, with its counters.
-    assert_eq!(pt(&mut t, angel), (3, 3));
+    // Base 1/1, with its counters; the other creature stays 2/2, with one.
+    assert_eq!((pt(&mut t, angel), pt(&mut t, bear)), ((3, 3), (3, 3)));
     assert!(!kw(&mut t, angel, KeywordKind::Flying));
     assert!(!kw(&mut t, angel, KeywordKind::Vigilance));
     // The creature's controller, P1, draws and discards.
@@ -830,7 +859,7 @@ fn obscura_confluence() {
     assert_eq!(pt(&mut t, angel), (6, 6));
     assert!(kw(&mut t, angel, KeywordKind::Flying));
 
-    // Three times the same mode: the target of the first has left as the third connives.
+    // Three times the same mode, each time with the same target: it connives three times.
     let mut t = TestGame::new(2);
     let bear = t.battlefield(P0, "Grizzly Bears");
     let lib = stack_library(&mut t, P0, &["Swamp", "Shock", "Forest"]);
@@ -932,4 +961,127 @@ fn riveteers_confluence() {
     assert_eq!((t.hand_size(P0), t.life(P0)), (hand + 2, 17));
     went(&t, &[a], Zone::Graveyard(P1));
     assert_eq!(damage(&t, b), 2);
+}
+
+/// How many modes each modal spell of these files lets its player choose, with a legal
+/// target for every one of them: "choose one" is one (CR 700.2, 700.2d).
+#[test]
+fn modal_spells_offer_as_many_modes_as_they_say() {
+    cr!("700.2", "700.2a", "700.2d");
+    const ONE: (u32, u32) = (1, 1);
+    const ONE_OR_BOTH: (u32, u32) = (1, 2);
+    let table = [
+        ("Airbender's Reversal", ONE, 2),
+        ("Alley Evasion", ONE, 2),
+        ("Betrayal of Flesh", ONE, 2),
+        ("Brotherhood's End", ONE, 2),
+        ("Bushwhack", ONE, 2),
+        ("Confounding Riddle", ONE, 2),
+        ("Crisis of Conscience", ONE, 2),
+        ("Crosis's Charm", ONE, 3),
+        ("Darigaaz's Charm", ONE, 3),
+        ("Deadly Plot", ONE, 2),
+        ("Evolution Charm", ONE, 3),
+        ("Fantastic Elasticity", ONE, 2),
+        ("Fatehold Charm", ONE, 3),
+        ("Flash Flood", ONE, 2),
+        ("Glimpse the Core", ONE, 2),
+        ("Go Forth", ONE, 2),
+        ("HULK SMASH!", ONE, 2), // without teamwork
+        ("Hearth Charm", ONE, 3),
+        ("Hull Breach", ONE, 3),
+        ("It's Clobberin' Time!", ONE, 2),
+        ("Lorehold Charm", ONE, 3),
+        ("Maestros Charm", ONE, 3),
+        ("Mastermind's Acquisition", ONE, 2),
+        ("Molten Collapse", ONE, 2), // P0 hasn't descended
+        ("Null Elemental Blast", ONE, 2),
+        ("Obscura Charm", ONE, 3),
+        ("Opera Love Song", ONE, 2),
+        ("Over the Edge", ONE, 2),
+        ("Plow Through", ONE, 2),
+        ("Prismari Charm", ONE, 3),
+        ("Read the Tides", ONE, 2),
+        ("Reap and Sow", ONE, 2),
+        ("Rip Apart", ONE, 2),
+        ("Rydia's Return", ONE, 2),
+        ("Scout the City", ONE, 2),
+        ("Second Sight", ONE, 2),
+        ("Seedling Charm", ONE, 3),
+        ("Shatter the Source", ONE, 2),
+        ("Supreme Will", ONE, 2),
+        ("Thirsting Roots", ONE, 2),
+        ("Thraben Charm", ONE, 3),
+        ("Trickery Charm", ONE, 3),
+        ("Tyrant's Scorn", ONE, 2),
+        ("Valorous Stance", ONE, 2),
+        ("Vraska's Final Mercy", ONE, 2),
+        ("Wail of War", ONE, 2),
+        ("You Happen On a Glade", ONE, 2),
+        ("You Meet in a Tavern", ONE, 2),
+        ("You're Ambushed on the Road", ONE, 2),
+        ("Aid the Fallen", ONE_OR_BOTH, 2),
+        ("Applied Biomancy", ONE_OR_BOTH, 2),
+        ("Auditore Ambush", ONE_OR_BOTH, 2),
+        ("Avengers Disassembled", ONE_OR_BOTH, 2),
+        ("Decoy Ploy", ONE_OR_BOTH, 2),
+        ("Fortuitous Find", ONE_OR_BOTH, 2),
+        ("Grim Discovery", ONE_OR_BOTH, 2),
+        ("Pinecone Strike", ONE_OR_BOTH, 2),
+        ("Scour for Scrap", ONE_OR_BOTH, 2),
+        ("Survivors' Bond", ONE_OR_BOTH, 2),
+        ("Swirling Torrent", ONE_OR_BOTH, 2),
+        ("Kill! Maim! Burn!", (1, 3), 3),
+        ("Return from the Wilds", (2, 2), 3),
+        ("Maestros Confluence", (3, 3), 3),
+        ("Obscura Confluence", (3, 3), 3),
+        ("Riveteers Confluence", (3, 3), 3),
+    ];
+    rows(
+        &table,
+        |r| r.0,
+        |(n, how_many, modes)| {
+            let mut t = TestGame::new(2);
+            for c in [
+                "Walking Corpse", // a Zombie
+                "Elite Vanguard", // a Human
+                "Grizzly Bears",
+                "Watchwolf",    // multicolored
+                "Firdoch Core", // an artifact card, a Hero and a Villain
+                "Captivating Cave",
+                "Ajani Goldmane",
+                "Shock",
+            ] {
+                t.graveyard(P0, c);
+            }
+            for c in [
+                "Hill Giant",
+                "Craw Wurm",  // toughness 4
+                "Wind Drake", // flying
+                "Watchwolf",
+                "Ornithopter",
+                "Sol Ring",
+                "Smuggler's Copter", // a Vehicle
+                "Glorious Anthem",
+                "Ajani Goldmane",
+                "Mountain",
+            ] {
+                t.battlefield(P1, c);
+            }
+            t.enter(P1, "Thraben Inspector"); // a Clue, an artifact token
+            t.resolve_all();
+            let bears = t.battlefield(P0, "Grizzly Bears");
+            on(&mut t, "Holy Strength", bears);
+            if card(n).front().chars.is(CardType::Instant) {
+                // An attacking creature and a multicolored instant spell.
+                declared(&mut t, &[bears]);
+                let helix = pay(&mut t, P1, "Lightning Helix");
+                t.cast(P1, helix).target(P0).go();
+            }
+            let c = pay(&mut t, P0, n);
+            t.cast(P0, c).kicked(false).go();
+            let all: Vec<usize> = (0..*modes).collect();
+            modes_were(&t, *how_many, &all, n.ends_with("Confluence"));
+        },
+    );
 }

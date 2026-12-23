@@ -219,15 +219,17 @@ fn training_grounds_ignores_costs_paid_on_resolution_and_kicker() {
     t.resolve_all();
     assert_eq!(t.life(P1), 18);
     assert_eq!(crate::r_s01_common::tapped_lands(&t, P0), 3);
-    // Kavu Titan kicked ({1}{G} + kicker {2}{G}) still costs five.
-    let mut t = TestGame::new(2);
-    t.battlefield(P0, "Training Grounds");
-    t.lands(P0, "Forest", 4);
-    let titan = t.hand(P0, "Kavu Titan");
-    assert!(t.cast(P0, titan).kicked(true).try_go().is_err());
-    t.lands(P0, "Forest", 1);
-    let titan = t.g.current(titan);
-    assert!(t.cast(P0, titan).kicked(true).try_go().is_ok());
+    // Kavu Titan kicked ({1}{G} + kicker {2}{G}) still costs five: with four lands,
+    // kicking it isn't offered.
+    for (forests, kicked) in [(4, 0), (5, 1)] {
+        let mut t = TestGame::new(2);
+        t.battlefield(P0, "Training Grounds");
+        t.lands(P0, "Forest", forests);
+        let titan = t.hand(P0, "Kavu Titan");
+        let spell = t.cast(P0, titan).kicked(true).go();
+        let cast = &t.g.obj(spell).stack.as_ref().unwrap().cast;
+        assert_eq!(cast.times_kicked, kicked, "{forests}");
+    }
 }
 
 #[test]

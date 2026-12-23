@@ -27,10 +27,12 @@ pub struct Kinds {
     pub planeswalker: ObjectId,
     /// Forest.
     pub land: ObjectId,
+    /// Invasion of Segovia (blue, mana value 3).
+    pub battle: ObjectId,
 }
 
 impl Kinds {
-    pub fn all(&self) -> [ObjectId; 6] {
+    pub fn all(&self) -> [ObjectId; 7] {
         [
             self.creature,
             self.artifact_creature,
@@ -38,6 +40,7 @@ impl Kinds {
             self.enchantment,
             self.planeswalker,
             self.land,
+            self.battle,
         ]
     }
     /// Only `gone` left the battlefield.
@@ -58,6 +61,7 @@ pub fn kinds(t: &mut TestGame, p: PlayerId) -> Kinds {
         enchantment: t.battlefield(p, "Intangible Virtue"),
         planeswalker: t.battlefield(p, "Ajani Goldmane"),
         land: t.battlefield(p, "Forest"),
+        battle: t.battlefield(p, "Invasion of Segovia"),
     }
 }
 
@@ -66,27 +70,34 @@ pub fn es(ids: &[ObjectId]) -> Vec<Entity> {
     ids.iter().map(|i| obj(*i)).collect()
 }
 
-/// P0's most recent target choice offered exactly the objects `yes` among `yes` and `no`.
+/// P0's most recent target choice offered exactly `yes`, so neither a player nor any other
+/// object of the game, such as the near misses `no`.
+#[track_caller]
 pub fn aims(t: &TestGame, yes: &[ObjectId], no: &[ObjectId]) {
-    offers(t, &es(yes), &es(no));
+    just(t, &offered(t), yes, no);
 }
 
-/// P0's `i`th target choice of the game offered every one of `yes` and none of `no`.
+/// P0's `i`th target choice of the game offered exactly `yes`, and none of `no`.
+#[track_caller]
 pub fn aims_at(t: &TestGame, i: usize, yes: &[ObjectId], no: &[ObjectId]) {
-    let c = &target_choices(t, P0)[i];
-    for id in yes {
-        assert!(
-            c.contains(&obj(*id)),
-            "{} offered",
-            t.obj_now(*id).chars.name
-        );
-    }
-    for id in no {
-        assert!(
-            !c.contains(&obj(*id)),
-            "{} not offered",
-            t.obj_now(*id).chars.name
-        );
+    just(t, &target_choices(t, P0)[i], yes, no);
+}
+
+#[track_caller]
+fn just(t: &TestGame, offer: &[Entity], yes: &[ObjectId], no: &[ObjectId]) {
+    assert!(no.iter().all(|i| !yes.contains(i)));
+    let name = |e: &Entity| match e {
+        Entity::Object(i) => t.obj_now(*i).chars.name.to_string(),
+        p => format!("{p:?}"),
+    };
+    let extra: Vec<String> = offer
+        .iter()
+        .filter(|e| !es(yes).contains(e))
+        .map(name)
+        .collect();
+    assert!(extra.is_empty(), "also offered: {extra:?}");
+    for e in es(yes) {
+        assert!(offer.contains(&e), "{} not offered", name(&e));
     }
 }
 
@@ -156,7 +167,6 @@ fn vg5_destroy_modes_with_damage() {
                 &[wall, k.creature, k.artifact_creature, k.planeswalker],
                 &[k.artifact, k.enchantment, k.land],
             );
-            assert!(!offered(t).contains(&pl(P1)));
             assert_eq!(modes_asked(t).1, 1, "choose one");
             assert_eq!(damage(t, wall), 3);
             k.lost(t, &[]);
@@ -188,10 +198,16 @@ fn vg5_destroy_modes_with_damage() {
             cast_modes(t, n, &[0], &[obj(wall)]);
             aims(
                 t,
-                &[wall, k.creature, k.artifact_creature, k.planeswalker, siege],
+                &[
+                    wall,
+                    k.creature,
+                    k.artifact_creature,
+                    k.planeswalker,
+                    k.battle,
+                    siege,
+                ],
                 &[k.artifact, k.enchantment, k.land],
             );
-            assert!(!offered(t).contains(&pl(P1)));
             assert_eq!(modes_asked(t).1, 1, "choose one");
             assert_eq!(damage(t, wall), 6);
             cast_modes(t, n, &[0], &[obj(k.planeswalker)]);
@@ -221,6 +237,7 @@ fn vg5_destroy_modes_with_damage() {
             for x in [&k, &mine] {
                 x.lost(t, &[x.creature, x.artifact_creature]);
                 assert_eq!(t.counters(x.planeswalker, "loyalty"), 1);
+                assert_eq!(t.counters(x.battle, "defense"), 4, "a battle is neither");
             }
             assert_eq!((t.life(P0), t.life(P1)), (20, 20));
             assert_eq!(modes_asked(t).1, 1, "choose one");
@@ -249,18 +266,17 @@ fn vg5_destroy_modes_with_damage() {
             cr!("701.13a");
             let k = kinds(t, P1);
             let wall = t.battlefield(P1, "Wall of Stone");
-            t.battlefield(P0, "Grizzly Bears");
-            t.battlefield(P0, "Ornithopter");
-            t.battlefield(P0, "Hill Giant");
+            let mine = ["Grizzly Bears", "Ornithopter"].map(|c| t.battlefield(P0, c));
             t.battlefield(P0, "Sol Ring");
             cast_modes(t, n, &[0], &[obj(wall)]);
             aims(
                 t,
-                &[wall, k.creature, k.artifact_creature],
+                &[wall, k.creature, k.artifact_creature, mine[0], mine[1]],
                 &[k.artifact, k.enchantment, k.planeswalker, k.land],
             );
             assert_eq!(modes_asked(t).1, 1, "choose one");
-            assert_eq!(damage(t, wall), 6, "three creatures you control");
+            // (P1 controls three.)
+            assert_eq!(damage(t, wall), 4, "two creatures you control");
             k.lost(t, &[]);
             let mut t = TestGame::new(2);
             let k = kinds(&mut t, P1);
@@ -372,10 +388,11 @@ fn vg5_destroy_modes_with_damage() {
                 t.resolve_all();
                 all_tokens(t, P1)[0]
             };
+            let inspector = t.named_on_battlefield("Thraben Inspector")[0];
             cast_modes(t, n, &[0], &[obj(k.creature)]);
             aims(
                 t,
-                &[k.creature, k.artifact_creature],
+                &[k.creature, k.artifact_creature, inspector],
                 &[k.artifact, k.enchantment, k.planeswalker, k.land, clue],
             );
             let (lo, hi, _) = modes_asked(t);
@@ -695,36 +712,42 @@ fn vg5_destroy_modes_with_creatures() {
         // with flying."
         ("Scout the City", |t, n| {
             cr!("701.17a", "110.4a");
-            fn mill(t: &mut TestGame, n: &str, take: Option<usize>) -> Vec<ObjectId> {
+            let mill = |t: &mut TestGame, first: &str, take: Option<usize>| {
                 let old = t.graveyard(P0, "Hill Giant");
                 let under = t.library_top(P0, "Sol Ring");
-                let mut l: Vec<ObjectId> = ["Forest", "Grizzly Bears", "Shock"]
-                    .iter()
+                let mut l = [first, "Grizzly Bears", "Shock"]
                     .map(|c| t.library_top(P0, c))
-                    .collect();
+                    .to_vec();
                 let es: Vec<Entity> = take.iter().map(|i| obj(l[*i])).collect();
                 t.answer_choose_moved(P0, &es);
                 cast_modes(t, n, &[0], &[]);
-                let o = last_offered(t);
-                assert_eq!(
-                    o.len(),
-                    2,
-                    "the milled permanent cards: Forest, Grizzly Bears"
-                );
-                assert!(!o.contains(&obj(old)));
+                // The first two, permanent cards, as they were in the graveyard.
+                let mut names: Vec<String> = last_offered(t)
+                    .iter()
+                    .map(|e| t.g.obj(e.object().unwrap()).chars.name.to_string())
+                    .collect();
+                names.sort();
+                let mut want = [first, "Grizzly Bears"];
+                want.sort();
+                assert_eq!(names, want, "the milled permanent cards");
+                let many = t.asked().into_iter().rev().find_map(|(_, d)| match d {
+                    Decision::ChooseEntities { min, max, .. } => Some((min, max)),
+                    _ => None,
+                });
+                assert_eq!(many, Some((0, 1)), "you may put one");
                 assert_eq!(t.zone(under), Zone::Library(P0), "three cards");
                 assert_eq!((t.life(P0), t.life(P1)), (23, 20));
                 l.push(old);
                 l
-            }
-            let l = mill(t, n, Some(1));
+            };
+            let l = mill(t, "Forest", Some(1));
             assert_eq!(modes_asked(t).1, 1, "choose one");
             assert_eq!(t.zone(l[1]), Zone::Hand(P0));
             for i in [0, 2, 3] {
                 assert_eq!(t.zone(l[i]), Zone::Graveyard(P0));
             }
             let mut t = TestGame::new(2);
-            let l = mill(&mut t, n, None);
+            let l = mill(&mut t, "Invasion of Segovia", None);
             assert!(l.iter().all(|i| t.zone(*i) == Zone::Graveyard(P0)));
             assert_eq!(t.hand_size(P0), 0, "may");
             let mut t = TestGame::new(2);
@@ -771,13 +794,19 @@ fn vg5_destroy_modes_with_creatures() {
         ("It's Clobberin' Time!", |t, n| {
             cr!("120.3e");
             let k = kinds(t, P1);
-            let mine = t.battlefield(P0, "Zombie Goliath"); // 4/3
+            let mine = t.battlefield(P0, "Rhox War Monk"); // 3/4, lifelink
             let ox = t.battlefield(P1, "Wall of Stone"); // 0/8
             cast_modes(t, n, &[0], &[obj(mine), obj(ox)]);
             aims_at(t, 0, &[mine], &[k.creature, ox, k.artifact]);
-            aims_at(t, 1, &[k.creature, ox], &[mine, k.artifact, k.planeswalker]);
+            aims_at(
+                t,
+                1,
+                &[k.creature, k.artifact_creature, ox],
+                &[mine, k.artifact, k.planeswalker],
+            );
             assert_eq!(modes_asked(t).1, 1, "choose one");
-            assert_eq!((damage(t, ox), damage(t, mine)), (4, 0));
+            assert_eq!((damage(t, ox), damage(t, mine)), (3, 0));
+            assert_eq!(t.life(P0), 23, "the creature deals the damage");
             k.lost(t, &[]);
             let mut t = TestGame::new(2);
             let k = kinds(&mut t, P1);
@@ -805,7 +834,7 @@ fn vg5_destroy_modes_with_creatures() {
             aims_at(
                 t,
                 1,
-                &[k.creature, wall],
+                &[k.creature, k.artifact_creature, wall],
                 &[mine, k.artifact, k.planeswalker],
             );
             assert_eq!(modes_asked(t).1, 1, "choose one");

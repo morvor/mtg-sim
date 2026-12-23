@@ -211,6 +211,7 @@ fn return_every_card_from_graveyards() {
             let e = t.graveyard(P0, "Glorious Anthem");
             let pw = t.graveyard(P0, "Ajani Goldmane");
             let aura = t.graveyard(P0, "Holy Strength");
+            let siege = t.graveyard(P0, "Invasion of Segovia");
             // No artifact to enchant: it stays in the graveyard.
             let bubble = t.graveyard(P0, "Inertia Bubble");
             let stay = [
@@ -223,10 +224,11 @@ fn return_every_card_from_graveyards() {
             ];
             t.answer_choose(P0, &[obj(host)]);
             play(t, n, &[]);
-            for id in [c, e, pw, aura] {
+            for id in [c, e, pw, aura, siege] {
                 entered(t, id, P0, false);
             }
             assert_eq!(t.counters(pw, "loyalty"), 4);
+            assert_eq!(t.counters(siege, "defense"), 4);
             assert_eq!(t.obj_now(aura).attached_to, Some(obj(host)));
             assert_eq!(pt(t, host), (4, 5));
             unmoved(t, &stay);
@@ -453,7 +455,8 @@ fn return_any_number_of_targets() {
                 t.graveyard(P1, "Kyoshi Warrior Guard"),
             ];
             play(t, n, &[&ents(&[six, two])]);
-            legal_up_to(t, &[six, two, three, two_b], 4);
+            // The three smallest total 7; all four would be 13.
+            legal_up_to(t, &[six, two, three, two_b], 3);
             entered(t, six, P0, false);
             entered(t, two, P0, false);
             unmoved(t, &stay);
@@ -469,6 +472,7 @@ fn return_any_number_of_targets() {
             let six = t2.graveyard(P0, "Tajuru Beastmaster");
             let three = t2.graveyard(P0, "Water Tribe Captain");
             play(&mut t2, n, &[&ents(&[six, three])]);
+            legal_up_to(&t2, &[six, three], 1);
             assert!(
                 !(t2.on_battlefield(six) && t2.on_battlefield(three)),
                 "total mana value 9"
@@ -631,13 +635,23 @@ fn return_for_each() {
             unmoved(t, &[b, g2]);
             unmoved(t, &stay);
             // A card of two colors is a card of each: one green and white card as the white
-            // card, and another as the green one.
+            // card, and another as the green one. "Target" is written once: the white card
+            // can't be the green one too.
+            cr!("115.3");
             let mut t2 = TestGame::new(2);
             let gold = [0, 1].map(|_| t2.graveyard(P0, "Watchwolf"));
             play(&mut t2, n, &[&[obj(gold[0])], &[obj(gold[1])]]);
             legal_from_end(&t2, 1, &ents(&gold), (0, 1));
+            legal_from_end(&t2, 0, &ents(&gold[1..]), (0, 1));
             assert_eq!(asked_targets(&t2).len(), 2, "no other color");
             went(&t2, &gold, Zone::Hand(P0));
+            // With no white card, each may be the green one.
+            let mut t3 = TestGame::new(2);
+            let gold = [0, 1].map(|_| t3.graveyard(P0, "Watchwolf"));
+            play(&mut t3, n, &[&[], &[obj(gold[0])]]);
+            legal_from_end(&t3, 0, &ents(&gold), (0, 1));
+            went(&t3, &gold[..1], Zone::Hand(P0));
+            unmoved(&t3, &gold[1..]);
         }),
         // "For each Spirit, return it to its owner's hand unless that player pays {3}."
         ("Cut the Tethers", |t, n| {

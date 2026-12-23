@@ -446,6 +446,8 @@ fn choose(
         // (with different names, or the relationship the cards must have), none are; the
         // zones are still searched (register `exactly-n-cards-are-n-or-none`).
         let grouped = !crate::relational::groups_of(&part.filter).is_empty();
+        // (Of more than can go together, those that do are kept below.)
+        let max = if grouped { asked.min(pc.len()) } else { n };
         let together = if part.exactly {
             match exactly_together(g, spec, part, &pc, asked, ctx) {
                 Some(v) => Some(v),
@@ -467,11 +469,11 @@ fn choose(
         let valid = |g: &Game, v: &[ObjectId]| {
             let mut seen: Vec<ObjectId> = Vec::new();
             v.len() >= min
-                && v.len() <= n
+                && v.len() <= max.max(n)
                 && (!part.exactly || v.is_empty() || v.len() == n)
                 && forced.iter().all(|f| v.contains(f))
                 // One in the graveyard is left only if it can't be found with the others.
-                && (v.len() == n
+                && (v.len() >= n
                     || known.iter().all(|k| {
                         let with = [v, std::slice::from_ref(k)].concat();
                         v.contains(k) || !all_ok(g, &groups, &entities(&with), ctx)

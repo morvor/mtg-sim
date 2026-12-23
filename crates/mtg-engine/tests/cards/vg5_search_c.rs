@@ -7,6 +7,7 @@
 //! once, and what happens when nothing is found.
 
 use super::vg5_common::*;
+use super::vg5_return::open_lands;
 use mtg_engine::decision::Decision;
 use mtg_engine::events::Event;
 use mtg_engine::keywords::KeywordKind as K;
@@ -67,9 +68,16 @@ pub fn names(t: &TestGame, ids: &[ObjectId]) -> Vec<String> {
     v
 }
 
+/// Nobody was asked whether to search: only "you may search" offers that.
+pub fn searches_as_told(t: &TestGame) {
+    let asked = |(_, d): &(PlayerId, Decision)| matches!(d, Decision::YesNo { prompt, .. } if prompt.starts_with("Search"));
+    assert!(!t.asked().iter().any(asked), "the search isn't optional");
+}
+
 /// P0's most recent search offered exactly the cards `yes` (nothing else of the library),
-/// of which none need be found (CR 701.23b) and at most `max` may.
+/// of which none need be found (CR 701.23b) and at most `max` may; it wasn't optional.
 pub fn sought(t: &TestGame, yes: &[ObjectId], max: u32) {
+    searches_as_told(t);
     let (offered, lo, hi) = searches(t).pop().expect("no search was asked");
     let (mut a, mut b) = (offered.clone(), yes.to_vec());
     a.sort();
@@ -306,9 +314,10 @@ fn vg5_search_a_basic_land_and_more() {
             let o = t.obj_now(land);
             assert!(o.chars.has_subtype("Insect") && o.chars.has_subtype("Island"));
             assert_eq!(o.chars.colors.iter().count(), 0, "no color");
-            assert!(kw(t, land, K::Reach) && kw(t, land, K::Haste));
+            works(t, land, &[K::Reach]);
             assert!(!is_a(t, other, CardType::Creature), "only that land");
             // Haste: it attacks the turn it entered.
+            assert!(kw(t, land, K::Haste));
             attack_p1(t, &[land]);
             assert_eq!(t.life(P1), 16);
             after_turn(t);
@@ -402,9 +411,11 @@ fn vg5_search_a_basic_land_and_more() {
             let f = assert_tokens(t, P0, 1, "Food", None, &[], CardType::Artifact)[0];
             assert!(all_tokens(t, P1).is_empty());
             // "{2}, {T}, Sacrifice this token: You gain 3 life."
+            t.lands(P0, "Wastes", 1);
             assert!(t.activate(P0, f, 0, &[]).is_err(), "{{2}} can't be paid");
-            t.lands(P0, "Wastes", 2);
+            t.lands(P0, "Wastes", 1);
             t.activate(P0, f, 0, &[]).expect("the Food's ability");
+            assert_eq!(open_lands(t, P0), 0, "{{2}}");
             t.resolve_all();
             assert_eq!((t.life(P0), t.life(P1)), (23, 20));
             assert!(!t.on_battlefield(f), "sacrificed");
@@ -451,9 +462,11 @@ fn vg5_verdant_crescendo_finds_two_cards_in_one_search() {
         t.answer_choose(P0, &[]);
         t.answer_choose(P0, &[obj(g)]);
         cast_resolve(&mut t, P0, n, &[]);
-        let last = searches(&t).pop().unwrap();
-        assert!(last.0.contains(&l[1]) && last.0.contains(&g));
-        assert_eq!(last.2, 1, "a card");
+        let (mut offered, min, max) = searches(&t).pop().unwrap();
+        offered.sort();
+        let mut both = vec![l[1], g];
+        both.sort();
+        assert_eq!((offered, min, max), (both, 1, 1), "a card must be found");
         went(&t, g, To::Hand);
         assert_eq!(t.zone(l[0]), Zone::Library(P0), "no land found");
         assert_eq!(t.zone(l[1]), Zone::Library(P0));
@@ -468,6 +481,7 @@ fn vg5_verdant_crescendo_finds_two_cards_in_one_search() {
         went(&t, l[0], To::Tapped);
         assert_eq!(t.zone(l[1]), Zone::Library(P0));
         assert_eq!((t.hand_size(P0), shuffles(&t, P0)), (0, 1));
+        searches_as_told(&t);
     })]);
 }
 
@@ -477,8 +491,9 @@ fn vg5_verdant_crescendo_finds_two_cards_in_one_search() {
 /// Hemorrhage's rulings say the same of their searches: "The cards you're searching for must
 /// be found if they're in the graveyard, because that's a zone everyone can see."
 #[test]
-fn bug_verdant_crescendo_must_find_the_card_in_the_graveyard() {
+fn verdant_crescendo_must_find_the_card_in_the_graveyard() {
     cr!("701.23b", "400.2");
+    interp!("graveyard-match-must-be-found");
     const NISSA: &str = "Nissa, Nature's Artisan";
     let mut t = TestGame::new(2);
     let g = t.graveyard(P0, NISSA);
@@ -714,7 +729,7 @@ fn vg5_search_two_cards_for_two_places() {
                 sought(t, &l[3..], 2);
                 // "An omen's controller shuffles it into its owner's library instead."
                 assert_eq!(t.zone(c), Zone::Library(P0), "shuffled into the library");
-                assert!(shuffles(t, P0) >= 1 && shuffles(t, P1) == 0);
+                assert_eq!((shuffles(t, P0), shuffles(t, P1)), (2, 0), "searched, then");
                 l
             }
             ruling!(
@@ -867,13 +882,22 @@ fn vg5_search_up_to_x_basic_lands() {
             declare(t, &atk);
             t.advance_to(P1, Step::DeclareAttackers);
             find(t, n, &YES, &NO, &[2, 3], 2, To::Tapped, false);
+            // Only combat damage is prevented.
+            cast_resolve(t, P1, "Shock", &[pl(P0)]);
             t.advance_to(P1, Step::EndOfCombat);
             t.resolve_all();
             assert_eq!(
                 (t.life(P0), t.life(P2)),
-                (20, 20),
+                (18, 20),
                 "combat damage prevented"
             );
+            assert_eq!(t.counters(pw, "loyalty"), 4, "to a planeswalker too");
+            // "This turn": not in P0's next turn.
+            t.advance_to(P2, Step::PrecombatMain);
+            t.advance_to(P0, Step::PrecombatMain);
+            let mine = t.battlefield(P0, "Hill Giant");
+            attack_p1(t, &[mine]);
+            assert_eq!(t.life(P1), 17);
             // Fewer than X.
             fn attacked(t: &mut TestGame) {
                 t.set_step(P1, Step::PrecombatMain);

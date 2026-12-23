@@ -10,15 +10,16 @@
 //! (CR 701.4b).
 //!
 //! [`Announcing`] decides which of a spell's optional costs, those of its keywords (kicker,
-//! replicate) included, are offered: those that could be paid with the rest of its total
-//! cost.
+//! replicate) included, and of its modes with costs (spree, tiered, escalate) are offered:
+//! those that could be paid with the rest of its total cost.
 
 use crate::ability::*;
 use crate::casting::{add_cost, CastOption};
 use crate::decision::{Answer, Decision};
 use crate::eval::Ctx;
 use crate::game::Game;
-use crate::object::Characteristics;
+use crate::keywords::KeywordKind;
+use crate::object::{Characteristics, ChosenMode};
 use crate::types::*;
 use smol_str::SmolStr;
 
@@ -207,6 +208,122 @@ impl Announcing<'_> {
         }
         Some(most)
     }
+
+    /// The modes among `available` whose own costs (CR 700.2h: spree, tiered) could be paid
+    /// with the rest of the total cost, and the most of them, up to `most`, that could be
+    /// chosen together, escalate's cost for each mode beyond the first (CR 702.120a)
+    /// included. `None` if the modes cost nothing, or if too few (`min`) could be paid for
+    /// (this check could miss a way to pay).
+    pub fn payable_modes(
+        &self,
+        g: &mut Game,
+        extra: &Cost,
+        modal: &Modal,
+        available: &[usize],
+        min: u32,
+        most: u32,
+    ) -> Option<(Vec<usize>, u32)> {
+        if modal.modes.iter().all(|m| m.cost.is_none())
+            && !self.chars.has_keyword(KeywordKind::Escalate)
+        {
+            return None;
+        }
+        let mut modes = available.to_vec();
+        modes.retain(|m| self.payable_with_modes(g, extra, modal, &[*m]));
+        let most = self.most_modes(g, extra, modal, &modes, &mut Vec::new(), most);
+        (most >= min.max(1)).then_some((modes, most))
+    }
+
+    /// The most modes, up to `most`, that could be paid for together: `picked` and others
+    /// `from` those left to pick.
+    fn most_modes(
+        &self,
+        g: &mut Game,
+        extra: &Cost,
+        modal: &Modal,
+        from: &[usize],
+        picked: &mut Vec<usize>,
+        most: u32,
+    ) -> u32 {
+        let mut best = picked.len() as u32;
+        for (i, m) in from.iter().enumerate() {
+            if best >= most {
+                break;
+            }
+            picked.push(*m);
+            if self.payable_with_modes(g, extra, modal, picked) {
+                let left = &from[i + usize::from(!modal.allow_repeat)..];
+                best = best.max(self.most_modes(g, extra, modal, left, picked, most));
+            }
+            picked.pop();
+        }
+        best
+    }
+
+    /// [`Self::payable`] with the modes `modes` chosen, and the optional costs recorded so
+    /// far.
+    fn payable_with_modes(
+        &self,
+        g: &mut Game,
+        extra: &Cost,
+        modal: &Modal,
+        modes: &[usize],
+    ) -> bool {
+        let mut with = extra.clone();
+        for c in modes.iter().filter_map(|m| modal.modes[*m].cost.as_ref()) {
+            add_cost(&mut with, c);
+        }
+        // (Escalate counts the modes chosen.)
+        let chosen = modes
+            .iter()
+            .map(|m| ChosenMode {
+                mode: Some(*m),
+                ..Default::default()
+            })
+            .collect();
+        let Some(si) = g.objects[self.id.0 as usize].stack.as_mut() else {
+            return true;
+        };
+        let paid = si.cast.paid.clone();
+        let before = std::mem::replace(&mut si.chosen, chosen);
+        let ok = self.payable(g, &with, paid);
+        if let Some(si) = g.objects[self.id.0 as usize].stack.as_mut() {
+            si.chosen = before;
+        }
+        ok
+    }
+}
+
+/// Whether the total cost of casting `card` could be paid with the cost of a mode it must
+/// have, if each of its modes has a cost (CR 700.2h: spree, tiered): an optimistic check
+/// (`Game::total_cost_payable`), as `card` is considered for casting. Its modes' targets are
+/// judged only with `targets`.
+pub fn some_mode_payable(
+    g: &Game,
+    p: PlayerId,
+    card: ObjectId,
+    chars: &Characteristics,
+    opt: &CastOption,
+    ctx: &Ctx,
+    targets: bool,
+) -> bool {
+    chars.abilities.iter().all(|a| {
+        let AbilityKind::Spell(s) = &a.kind else {
+            return true;
+        };
+        let Some(modal) = &s.body.modal else {
+            return true;
+        };
+        modal.optional
+            || modal.modes.iter().any(|m| m.cost.is_none())
+            || g.eval_value(&modal.min, ctx) <= 0
+            || modal.modes.iter().any(|m| {
+                (!targets || g.targets_possible(&m.targets, ctx, card))
+                    && m.cost
+                        .as_ref()
+                        .is_some_and(|c| g.total_cost_payable(p, card, chars, opt, c))
+            })
+    })
 }
 
 /// What's recorded in `CastInfo::paid` with the cost named `name` paid `n` more times.

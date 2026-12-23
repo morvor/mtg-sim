@@ -95,12 +95,13 @@ fn return_from_your_graveyard_in_slots() {
             let a = t.graveyard(P0, "Grizzly Bears");
             let b = t.graveyard(P0, "Hill Giant");
             let l = t.graveyard(P0, "Forest");
+            let siege = t.graveyard(P0, "Invasion of Segovia");
             t.graveyard(P0, "Shock");
             t.graveyard(P1, "Craw Wurm");
             let c = pay(t, P0, n);
             cast_slots(t, c, &[&[a], &[l]]);
             slot(t, 0, &[a, b], (0, 1));
-            slot(t, 1, &[a, b, l], (0, 1));
+            slot(t, 1, &[a, b, l, siege], (0, 1));
             entered(t, &[a], P0, false);
             moved(t, &[l], Zone::Hand(P0));
             stayed(t, &[b]);
@@ -169,10 +170,13 @@ fn return_from_your_graveyard_in_slots() {
         // hand, then return up to two target land cards from your graveyard to the
         // battlefield tapped."
         ("Pull Through the Weft", |t, n| {
-            let p: Vec<_> = ["Grizzly Bears", "Sol Ring", "Glorious Anthem"]
-                .iter()
-                .map(|k| t.graveyard(P0, k))
-                .collect();
+            let p = [
+                "Grizzly Bears",
+                "Sol Ring",
+                "Glorious Anthem",
+                "Invasion of Segovia",
+            ]
+            .map(|k| t.graveyard(P0, k));
             let l: Vec<_> = ["Forest", "Tropical Island", "Swamp"]
                 .iter()
                 .map(|k| t.graveyard(P0, k))
@@ -186,7 +190,7 @@ fn return_from_your_graveyard_in_slots() {
             slot(t, 1, &l, (0, 2));
             moved(t, &p[..2], Zone::Hand(P0));
             entered(t, &l[..2], P0, true);
-            stayed(t, &[p[2], l[2], i]);
+            stayed(t, &[p[2], p[3], l[2], i]);
         }),
         // "Return up to three target Hero creature cards from your graveyard to the
         // battlefield."
@@ -472,6 +476,7 @@ fn putting_a_card_from_a_hand_or_graveyard_onto_the_battlefield() {
             let white = t.hand(P0, "Savannah Lions");
             let gold = t.hand(P0, "Watchwolf");
             let ring = t.hand(P0, "Sol Ring");
+            t.hand(P1, "Hill Giant");
             let c = pay(t, P0, n);
             assert!(t.cast(P0, c).try_go().is_err(), "only during combat");
             t.advance_to(P0, Step::BeginningOfCombat);
@@ -793,9 +798,9 @@ fn creatures_that_return_when_they_die_this_turn() {
             t.battlefield(P1, "Sol Ring");
             cast_resolve(t, P0, n, &[obj(a)]);
             slot(t, 0, &[a, b], (1, 1));
-            assert_eq!(pt(t, a), (4, 3));
-            assert!(kw(t, a, KeywordKind::Lifelink));
-            assert_eq!(pt(t, b), (2, 2));
+            assert_eq!((pt(t, a), pt(t, b)), ((4, 3), (2, 2)));
+            works(t, a, &[KeywordKind::Lifelink]);
+            assert!(!kw(t, b, KeywordKind::Lifelink));
             kill(t, a);
             entered(t, &[a], P1, true);
             // A new object: nothing of the effect is left.
@@ -827,7 +832,8 @@ fn creatures_that_return_when_they_die_this_turn() {
             entered(t, &[a], P1, false);
             assert_eq!(pt(t, a), (3, 3));
             let back = t.g.current(a);
-            assert!(is_suspected(&t.g, back) && kw(t, back, KeywordKind::Menace));
+            assert!(is_suspected(&t.g, back));
+            works(t, back, &[KeywordKind::Menace]);
             assert!(!t.g.can_block_at_all(back) && t.g.can_block_at_all(b));
             ruling!(
                 "Presumed Dead",

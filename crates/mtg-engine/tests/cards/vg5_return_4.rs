@@ -169,7 +169,7 @@ fn bounce_with_a_rider() {
             assert_eq!((t.hand_size(P0), t.library_size(P0)), (2, 29));
             assert_eq!(t.life(P0), 20, "not kicked");
             let c = pay(t, P0, n);
-            one_land_short(t, c, true, &[obj(b)]);
+            one_land_short(t, c, b);
             t.cast(P0, c).kicked(true).target(b).go();
             assert_eq!(open_lands(t, P0), 0, "{{2}}{{U}}{{W}}");
             t.resolve_all();
@@ -201,7 +201,7 @@ fn bounce_with_a_rider() {
             unmoved(t, &stay);
             unmoved(t, &[a, b]);
             let c = pay(t, P0, n);
-            one_land_short(t, c, true, &[obj(a)]);
+            one_land_short(t, c, a);
             t.cast(P0, c).kicked(true).target(a).go();
             legal(t, &[a, b]);
             assert_eq!(open_lands(t, P0), 0, "{{U}} and {{2}}{{B}}");
