@@ -84,8 +84,7 @@ fn jotun_grunt_cards_from_two_graveyards_are_completed_from_the_first_ones_grave
 #[test]
 fn jotun_grunt_a_card_no_group_can_hold_isnt_offered() {
     // P0's card is alone in its graveyard, so no two cards from a single graveyard include
-    // it: only P1's cards are offered. (With only two there, they're taken without a
-    // question.)
+    // it: only P1's cards, three or two, are offered.
     cr!("702.24a");
     interp!("together-choice-completed-by-the-player");
     for third in [true, false] {
@@ -98,22 +97,20 @@ fn jotun_grunt_a_card_no_group_can_hold_isnt_offered() {
         ];
         if third {
             theirs.push(Entity::Object(t.graveyard(P1, "Hill Giant")));
-            t.answer_choose(P0, &theirs[1..]);
         }
+        t.answer_choose(P0, &theirs[theirs.len() - 2..]);
         t.answer_yes(P0, true);
         t.advance_to(P1, Step::Upkeep);
         t.advance_to(P0, Step::Draw);
         assert!(t.on_battlefield(grunt), "{}", t.dump_log());
         let mut asked = choices(&t, P0);
-        if third {
-            let (cands, min, max) = &mut asked[0];
-            cands.sort();
-            theirs.sort();
-            assert_eq!((&*cands, *min, *max), (&theirs, 2, 2));
-            assert!(t.in_graveyard(P1, "Lightning Bolt"));
-        }
-        assert_eq!(asked.len(), third as usize);
+        assert_eq!(asked.len(), 1);
+        let (cands, min, max) = &mut asked[0];
+        cands.sort();
+        theirs.sort();
+        assert_eq!((&*cands, *min, *max), (&theirs, 2, 2));
         assert!(t.in_graveyard(P0, "Grizzly Bears"));
+        assert_eq!(t.in_graveyard(P1, "Lightning Bolt"), third);
         assert_eq!(t.graveyard_size(P1), third as usize);
     }
 }

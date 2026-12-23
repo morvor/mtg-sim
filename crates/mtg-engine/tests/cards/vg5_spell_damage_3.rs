@@ -167,6 +167,7 @@ fn modal_damage_or_cards_or_life() {
         // • Discard up to two cards, then draw that many cards."
         ("Cathartic Pyre", |t, n| {
             cr!("608.2d", "701.9b");
+            interp!("questions-only-for-a-choice");
             let d = dummies(t);
             cast_modes(t, n, &[0], &[obj(d.0)]);
             chose_modes(t, 2, 1, &[0, 1]);
