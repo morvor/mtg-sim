@@ -1241,13 +1241,15 @@ impl Game {
                 }
             }
         }
-        // Optimistic cost check, with the keywords the spell would be given as it's cast.
-        let given = crate::kw::with_granted_spell_keywords(self, p, card, &chars);
+        // Optimistic cost check, with the keywords the spell would be given as it's cast:
+        // `chars` has those static abilities and effects waiting for the next spell give
+        // (each instance of affinity counts, CR 702.41b: not to be added again), but not
+        // the permission's.
         let given = crate::kw::with_permission_rider_keywords(
             self,
             p,
             card,
-            &given,
+            &chars,
             opt.permission.as_ref(),
         );
         // With one of each choice of additional costs and the modes it must have, for one
@@ -2282,7 +2284,7 @@ impl Game {
         // CR 601.2b: choices keywords record with the costs (e.g. promising a gift).
         crate::kw::announce_choices(self, p, id, &mut cast_info.paid);
         // CR 601.2b: choices the way it's cast calls for (e.g. emerge's sacrifice).
-        crate::kw::announce(self, p, id, &opt.method, &mut extra)?;
+        crate::kw::announce(self, p, id, opt, &mut extra)?;
         // CR 702.33d: a spell whose controller declared the intention to pay any of its
         // kicker costs (sticker kicker included, CR 702.33h) has been kicked.
         crate::kw::kicker::record_kicked(&mut cast_info.paid);
@@ -3136,13 +3138,7 @@ impl Game {
             crate::cost_rules::chosen_half(self, card, i, cur, s)
         });
         crate::keyword_impls::cost_reductions_from_keywords(
-            self,
-            p,
-            card,
-            chars,
-            &opt.method,
-            &mut cost,
-            x,
+            self, p, card, chars, opt, &mut cost, x,
         );
         let x_left = crate::payment_rules::x_left(x_part, before, generic(&cost));
         // Changes applied after all others.

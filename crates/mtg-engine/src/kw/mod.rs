@@ -784,12 +784,13 @@ pub fn announce(
     g: &mut Game,
     p: PlayerId,
     spell: ObjectId,
-    method: &CastMethod,
+    opt: &CastOption,
     extra: &mut Cost,
 ) -> Result<(), Illegal> {
-    for kw in &distinct_kinds(&g.obj(spell).chars) {
+    let kws = distinct_kinds_cast_with(&g.obj(spell).chars, opt);
+    for kw in &kws {
         for r in impls_for(kw.kind) {
-            r.announce(g, p, spell, kw, method, extra)?;
+            r.announce(g, p, spell, kw, &opt.method, extra)?;
         }
     }
     Ok(())
@@ -879,19 +880,24 @@ pub fn cost_changing_keywords(
     out
 }
 
+/// The reductions the keywords of `card` make to its total cost `cost` as it's cast with
+/// `opt` (see [`KeywordRules::cost_reduction`]): each instance's (undaunted, CR 702.125c),
+/// but of the keyword whose cost it's cast for only the instance's with that cost.
 pub fn cost_reductions(
     g: &Game,
     p: PlayerId,
     card: ObjectId,
     chars: &Characteristics,
-    method: &CastMethod,
+    opt: &CastOption,
     cost: &mut Cost,
     x: u32,
 ) {
-    let kws: Vec<Keyword> = chars.keywords().cloned().collect();
-    for kw in &kws {
+    let cast_for = |k: &&Keyword| opt.method == CastMethod::Keyword(k.kind);
+    let used = distinct_kinds_cast_with(chars, opt);
+    let others = chars.keywords().filter(|k| !cast_for(k));
+    for kw in others.chain(used.iter().filter(cast_for)) {
         for r in impls_for(kw.kind) {
-            r.cost_reduction(g, p, card, kw, method, cost, x);
+            r.cost_reduction(g, p, card, kw, &opt.method, cost, x);
         }
     }
 }
@@ -1435,6 +1441,25 @@ fn distinct_kinds(chars: &Characteristics) -> Vec<Keyword> {
     for kw in chars.keywords() {
         if !out.iter().any(|k| k.kind == kw.kind) {
             out.push(kw.clone());
+        }
+    }
+    out
+}
+
+/// [`distinct_kinds`] of a spell cast with `opt`: of several instances of the keyword whose
+/// cost it's cast for, the one with that cost. The abilities an instance stands for are
+/// linked: "this spell's emerge cost" and "the sacrificed creature" are its own (CR 607.1,
+/// 607.5; Herigast, Erupting Nullkite gives a creature spell another emerge ability).
+fn distinct_kinds_cast_with(chars: &Characteristics, opt: &CastOption) -> Vec<Keyword> {
+    let mut out = distinct_kinds(chars);
+    if let (CastMethod::Keyword(kind), Some(cast_for)) = (&opt.method, &opt.alt_cost) {
+        let its_cost = |c: &Cost| c.mana == cast_for.mana;
+        let used = chars
+            .keywords()
+            .find(|k| k.kind == *kind && k.cost.as_ref().is_some_and(its_cost));
+        let first = out.iter_mut().find(|k| k.kind == *kind);
+        if let (Some(used), Some(first)) = (used, first) {
+            *first = used.clone();
         }
     }
     out
