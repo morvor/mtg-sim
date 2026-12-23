@@ -1,19 +1,16 @@
-//! CR 702.19b with 702.22j: the damage the defending player assigns for an attacking
-//! creature blocked by a creature with banding is part of the attacking creatures' damage
-//! assignment, so it counts toward lethal damage for the attacking player's tramplers
-//! (register `banded-attackers-damage-counts-for-trample`, provisional; the clean-room
-//! combat reference's reading 6 counts only damage announced earlier, and the defending
-//! player's assignment comes after the attacking player's; work item nversion-combat-3,
-//! found in random Two-Headed Giant games).
+//! CR 101.4, 703.4k, 702.22j: the damage the defending player assigns for an attacking
+//! creature blocked by a creature with banding is assigned after the attacking player's, so
+//! it doesn't count toward lethal damage for the attacking player's tramplers (CR 702.19b;
+//! register `banded-attackers-damage-comes-after-the-attacking-players`).
 
 use mtg_engine::decision::{Answer, Decision};
 use mtg_engine::testing::*;
 use mtg_engine::*;
 
 #[test]
-fn deathtouch_damage_the_defending_player_assigns_for_a_banded_attacker_counts_for_trample() {
-    cr!("702.19b", "702.22j", "702.2c");
-    interp!("banded-attackers-damage-counts-for-trample");
+fn the_attacking_player_assigns_before_the_banded_attackers_damage() {
+    cr!("702.19b", "702.22j", "703.4k", "101.4");
+    interp!("banded-attackers-damage-comes-after-the-attacking-players");
     ruling!(
         "Benalish Hero",
         "If a creature in combat has banding, its controller assigns damage for creatures blocking or blocked by it."
@@ -26,10 +23,11 @@ fn deathtouch_damage_the_defending_player_assigns_for_a_banded_attacker_counts_f
     let rats = t.battlefield(P0, "Typhoid Rats");
     let guard = t.battlefield(P1, "Palace Guard");
     let hero = t.battlefield(P1, "Benalish Hero");
-    // P1 puts the Rats' deathtouch damage on Palace Guard; P0 then assigns all of the
-    // Dreadmaw's damage to P1, Palace Guard counting as assigned lethal damage.
-    t.answer(P1, DecisionKind::Damage, Answer::Numbers(vec![1, 0]));
+    // P0 assigns the Dreadmaw's damage first: 4 to Palace Guard, 2 to P1 (a try at sending
+    // all 6 to P1, counting on the Rats' deathtouch damage, isn't legal). P1 then puts the
+    // Rats' damage on Palace Guard.
     t.answer(P0, DecisionKind::Damage, Answer::Numbers(vec![0, 6]));
+    t.answer(P1, DecisionKind::Damage, Answer::Numbers(vec![1, 0]));
     t.attack(
         &[(dreadmaw, Entity::Player(P1)), (rats, Entity::Player(P1))],
         &[(guard, dreadmaw), (guard, rats), (hero, rats)],
@@ -50,19 +48,19 @@ fn deathtouch_damage_the_defending_player_assigns_for_a_banded_attacker_counts_f
         })
         .collect();
     assert_eq!(asked.len(), 2, "{asked:?}");
-    // The Rats' damage is asked for first, of P1, among its blockers.
-    assert_eq!(asked[0].0, P1);
-    assert_eq!(asked[0].1, rats);
+    // The Dreadmaw's damage is asked for first, of P0: Palace Guard needs 4, whatever the
+    // Rats could deal it.
+    assert_eq!(asked[0].0, P0);
+    assert_eq!(asked[0].1, dreadmaw);
+    assert_eq!(asked[0].2, vec![Entity::Object(guard), Entity::Player(P1)]);
+    assert_eq!(asked[0].3, vec![4]);
+    // Then the Rats', of P1, among its blockers.
+    assert_eq!(asked[1].0, P1);
+    assert_eq!(asked[1].1, rats);
     assert_eq!(
-        asked[0].2,
+        asked[1].2,
         vec![Entity::Object(guard), Entity::Object(hero)]
     );
-    // Then the Dreadmaw's, of P0: Palace Guard needs no more damage before the rest goes
-    // to P1.
-    assert_eq!(asked[1].0, P0);
-    assert_eq!(asked[1].1, dreadmaw);
-    assert_eq!(asked[1].2, vec![Entity::Object(guard), Entity::Player(P1)]);
-    assert_eq!(asked[1].3, vec![0]);
-    assert_eq!(t.life(P1), 14);
+    assert!(t.life(P1) >= 18, "at most 2 tramples over");
     assert!(!t.on_battlefield(guard));
 }

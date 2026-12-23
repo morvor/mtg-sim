@@ -14,7 +14,8 @@
 //! - **order of reductions**: the engine's total before the ways of paying its hybrid and
 //!   Phyrexian symbols are announced, paid the cheapest way, leaves no more mana to pay than
 //!   the cheapest total the reference reaches (CR 601.2f,
-//!   `cost-reductions-in-the-cheapest-order`);
+//!   `cost-reduction-order-asked-when-totals-differ`; a spell or ability whose player chose
+//!   an order that costs more isn't compared here);
 //! - **mana value** of the spell on the stack (CR 202.3, 202.3e);
 //! - **X offered**: X one more than the greatest the engine offered must be one the
 //!   reference can't pay, unless the engine's own check of the targets, prohibitions and
@@ -486,7 +487,7 @@ pub fn compare(rec: &J) -> Result<Outcome, Failure> {
         });
     }
     // The order of the reductions (CR 601.2f: "the player may apply them in any order";
-    // `cost-reductions-in-the-cheapest-order`): the total the engine determined, before the
+    // `cost-reduction-order-asked-when-totals-differ`): the total the engine determined, before the
     // ways of paying its hybrid and Phyrexian symbols were announced (118.13a), leaves no
     // more mana to pay, paid the cheapest way, than the cheapest total the reference
     // reaches over every announcement and order.

@@ -2458,8 +2458,10 @@ impl Game {
             }
         }
         crate::costs_export::begin_total();
-        let (mut total, mut x_left) = self.total_cost_and_x(p, id, &chars, opt, x as u32, &extra);
+        let totals = self.total_costs(p, id, &chars, opt, x as u32, &extra, true);
         crate::costs_export::end_total();
+        let (mut total, mut x_left) =
+            crate::activation_costs::choose_total(self, p, Some(id), totals);
         if let Some(m) = total.mana.as_mut() {
             *m = m.with_x(x as u32);
         }
@@ -2715,6 +2717,23 @@ impl Game {
         x: u32,
         extra: &Cost,
     ) -> (Cost, u32) {
+        self.total_costs(p, card, chars, opt, x, extra, false)
+            .swap_remove(0)
+    }
+
+    /// [`Self::total_cost_and_x`], and with `every_order` the total costs the reductions
+    /// give in other orders after it (CR 601.2f, see `CostChanges::totals`).
+    #[allow(clippy::too_many_arguments)]
+    fn total_costs(
+        &self,
+        p: PlayerId,
+        card: ObjectId,
+        chars: &Characteristics,
+        opt: &CastOption,
+        x: u32,
+        extra: &Cost,
+        every_order: bool,
+    ) -> Vec<(Cost, u32)> {
         let mut cost = match &opt.alt_cost {
             Some(c) => c.clone(),
             None => Cost {
@@ -2912,31 +2931,40 @@ impl Game {
         }
         let generic = |c: &Cost| c.mana.as_ref().map_or(0, |m| m.generic_amount());
         let before = generic(&cost);
-        changes.apply(&mut cost, |i, cur, s| {
+        let half = |i: usize, cur: &ManaCost, s: ManaSymbol| {
             crate::cost_rules::chosen_half(self, card, i, cur, s)
-        });
-        crate::keyword_impls::cost_reductions_from_keywords(
-            self,
-            p,
-            card,
-            chars,
-            &opt.method,
-            &mut cost,
-            x,
-        );
-        let x_left = crate::payment_rules::x_left(x_part, before, generic(&cost));
-        // Changes applied after all others (e.g. a minimum total cost).
-        crate::kw::global_spell_cost(self, p, card, &mut cost);
-        // A minimum total cost, after all of them (CR 601.2f).
-        crate::cast_rules::raise_to_minimum(
-            self,
-            p,
-            card,
-            chars,
-            matches!(opt.method, CastMethod::FaceDown(_)),
-            &mut cost,
-        );
-        (cost, x_left)
+        };
+        let reduced = if every_order {
+            changes.totals(&cost, half)
+        } else {
+            changes.apply(&mut cost, half);
+            vec![cost]
+        };
+        let finish = |mut cost: Cost| {
+            crate::keyword_impls::cost_reductions_from_keywords(
+                self,
+                p,
+                card,
+                chars,
+                &opt.method,
+                &mut cost,
+                x,
+            );
+            let x_left = crate::payment_rules::x_left(x_part, before, generic(&cost));
+            // Changes applied after all others (e.g. a minimum total cost).
+            crate::kw::global_spell_cost(self, p, card, &mut cost);
+            // A minimum total cost, after all of them (CR 601.2f).
+            crate::cast_rules::raise_to_minimum(
+                self,
+                p,
+                card,
+                chars,
+                matches!(opt.method, CastMethod::FaceDown(_)),
+                &mut cost,
+            );
+            (cost, x_left)
+        };
+        reduced.into_iter().map(finish).collect()
     }
 
     // ------------------------------------------------------------------
@@ -3281,6 +3309,24 @@ impl Game {
         x: u32,
         alt: Option<&Cost>,
     ) -> (Cost, u32) {
+        self.ability_total_costs(p, src, a, act, stack, x, alt, false)
+            .swap_remove(0)
+    }
+
+    /// [`Self::ability_total_cost_and_x`], and with `every_order` the total costs the
+    /// reductions give in other orders after it (CR 601.2f, see `CostChanges::totals`).
+    #[allow(clippy::too_many_arguments)]
+    fn ability_total_costs(
+        &self,
+        p: PlayerId,
+        src: ObjectId,
+        a: &Ability,
+        act: &ActivatedAbility,
+        stack: Option<ObjectId>,
+        x: u32,
+        alt: Option<&Cost>,
+        every_order: bool,
+    ) -> Vec<(Cost, u32)> {
         let mut cost = match alt {
             Some(c) => crate::activation_costs::with_alternative(self, src, a, act, c),
             None => act.cost.clone(),
@@ -3326,30 +3372,38 @@ impl Game {
         );
         let generic = |c: &Cost| c.mana.as_ref().map_or(0, |m| m.generic_amount());
         let before = generic(&cost);
-        changes.apply(&mut cost, |_, cur, s| {
-            crate::cost_rules::default_half(cur, s)
-        });
-        // Keyword rules that change the cost (power-up, CR 702.193a).
-        crate::kw::activation_cost(self, p, src, a, &mut cost);
-        if any_type {
-            crate::cost_rules::pay_with_any_mana(self, p, &mut cost, true);
-        }
-        let x_left = crate::payment_rules::x_left(x_part, before, generic(&cost));
-        // CR 606.5: multiple costs to add or remove loyalty counters combine into one.
-        let loyalty: Vec<i32> = cost
-            .parts
-            .iter()
-            .filter_map(|c| match c {
-                CostPart::Loyalty(n) => Some(*n),
-                _ => None,
-            })
-            .collect();
-        if loyalty.len() > 1 {
-            cost.parts.retain(|c| !matches!(c, CostPart::Loyalty(_)));
-            cost.parts
-                .insert(0, CostPart::Loyalty(loyalty.iter().sum()));
-        }
-        (cost, x_left)
+        let half =
+            |_: usize, cur: &ManaCost, s: ManaSymbol| crate::cost_rules::default_half(cur, s);
+        let reduced = if every_order {
+            changes.totals(&cost, half)
+        } else {
+            changes.apply(&mut cost, half);
+            vec![cost]
+        };
+        let finish = |mut cost: Cost| {
+            // Keyword rules that change the cost (power-up, CR 702.193a).
+            crate::kw::activation_cost(self, p, src, a, &mut cost);
+            if any_type {
+                crate::cost_rules::pay_with_any_mana(self, p, &mut cost, true);
+            }
+            let x_left = crate::payment_rules::x_left(x_part, before, generic(&cost));
+            // CR 606.5: multiple costs to add or remove loyalty counters combine into one.
+            let loyalty: Vec<i32> = cost
+                .parts
+                .iter()
+                .filter_map(|c| match c {
+                    CostPart::Loyalty(n) => Some(*n),
+                    _ => None,
+                })
+                .collect();
+            if loyalty.len() > 1 {
+                cost.parts.retain(|c| !matches!(c, CostPart::Loyalty(_)));
+                cost.parts
+                    .insert(0, CostPart::Loyalty(loyalty.iter().sum()));
+            }
+            (cost, x_left)
+        };
+        reduced.into_iter().map(finish).collect()
     }
 
     /// Activates an ability (CR 602.2) or mana ability (CR 605.3).
@@ -3569,8 +3623,9 @@ impl Game {
         ctx.x = x as i32;
         if act.is_mana_ability {
             // CR 605.3: pay costs, then resolve immediately without using the stack.
-            let (cost, x_left) =
-                self.ability_total_cost_and_x(p, src, a, act, None, x as u32, alt.as_ref());
+            let totals =
+                self.ability_total_costs(p, src, a, act, None, x as u32, alt.as_ref(), true);
+            let (cost, x_left) = crate::activation_costs::choose_total(self, p, Some(src), totals);
             let spend = SpendContext {
                 is_ability: true,
                 card_types: src_chars.card_types,
@@ -3704,11 +3759,16 @@ impl Game {
         if !self.choose_modes_and_targets(id, &act.body, &mut ctx) {
             return Err(Illegal("no legal targets".into()));
         }
+        // An amount to divide that what a cost will unattach sets (CR 601.2d, 601.5).
+        let mut held = act.clone();
+        self.divide_before_costs(id, &mut held.cost, &ctx)?;
+        let act = &held;
         // Costs (CR 601.2f: with the targets chosen).
         crate::costs_export::begin_total();
-        let (mut cost, x_left) =
-            self.ability_total_cost_and_x(p, src, a, act, Some(id), x as u32, alt.as_ref());
+        let totals =
+            self.ability_total_costs(p, src, a, act, Some(id), x as u32, alt.as_ref(), true);
         crate::costs_export::end_total();
+        let (mut cost, x_left) = crate::activation_costs::choose_total(self, p, Some(id), totals);
         crate::costs_export::total_open(&cost);
         // CR 118.13a: how symbols that can be paid in more than one way will be paid.
         crate::cost_rules::choose_payment_ways_for(self, p, Some(src), Some(id), &mut cost);

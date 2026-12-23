@@ -230,6 +230,99 @@ fn conditional_requirements_of_creatures_that_cant_attack_ask_nothing() {
 }
 
 #[test]
+fn wars_toll_with_an_attack_tax_or_a_limit_on_attackers() {
+    cr!("508.1d", "508.1c");
+    interp!("requirements-of-creatures-unable-to-attack");
+    let (p1, p2) = (Entity::Player(P1), Entity::Player(P2));
+    // War's Toll and Ghostly Prison ("Creatures can't attack you unless their controller pays
+    // {2} for each creature they control that's attacking you."): any number may attack P1.
+    let board = |players: usize, others: &[&str]| {
+        let mut t = TestGame::new(players);
+        t.battlefield(P1, "War's Toll");
+        for n in others {
+            t.battlefield(P1, n);
+        }
+        let v: Vec<ObjectId> = (0..3).map(|_| t.battlefield(P0, "Grizzly Bears")).collect();
+        t.set_step(P0, Step::BeginningOfCombat);
+        t.g.recompute();
+        (t, v)
+    };
+    let legal = |t: &TestGame, d: &[(ObjectId, Entity)]| {
+        attack_declaration_legal(&t.g, &attack_options(&t.g), d)
+    };
+    let (t, v) = board(2, &["Ghostly Prison"]);
+    for n in 0..=3 {
+        let d: Vec<_> = v[..n].iter().map(|c| (*c, p1)).collect();
+        assert!(legal(&t, &d), "{n} attackers");
+    }
+    // With another player to attack for free, those that stay home could have joined.
+    let (t, v) = board(3, &["Ghostly Prison"]);
+    assert!(legal(&t, &[]));
+    assert!(!legal(&t, &[(v[0], p1)]));
+    assert!(!legal(&t, &[(v[0], p1), (v[1], p2)]));
+    assert!(legal(&t, &[(v[0], p1), (v[1], p2), (v[2], p2)]));
+    // Silent Arbiter: "No more than one creature can attack each combat." One, or none.
+    let (mut t, v) = board(2, &["Silent Arbiter"]);
+    assert!(legal(&t, &[]));
+    assert!(legal(&t, &[(v[1], p1)]));
+    assert!(!legal(&t, &[(v[0], p1), (v[1], p1)]));
+    attack_with(&mut t, &[(v[1], p1)]);
+    assert!(t.g.is_attacking(v[1]));
+}
+
+#[test]
+fn ekundu_cyclops_and_viashino_bey_with_an_attack_tax_or_a_limit_on_attackers() {
+    cr!("508.1d", "508.1c");
+    interp!("requirements-of-creatures-unable-to-attack");
+    let p1 = Entity::Player(P1);
+    for (leader, follower) in [
+        // "If a creature you control attacks, this creature also attacks if able."
+        ("Grizzly Bears", "Ekundu Cyclops"),
+        // "If this creature attacks, all creatures you control attack if able."
+        ("Viashino Bey", "Grizzly Bears"),
+    ] {
+        for limit in ["Ghostly Prison", "Silent Arbiter"] {
+            let mut t = TestGame::new(2);
+            t.battlefield(P1, limit);
+            let a = t.battlefield(P0, leader);
+            let b = t.battlefield(P0, follower);
+            t.set_step(P0, Step::BeginningOfCombat);
+            t.g.recompute();
+            let opts = attack_options(&t.g);
+            for d in [&[][..], &[(a, p1)], &[(b, p1)]] {
+                assert!(
+                    attack_declaration_legal(&t.g, &opts, d),
+                    "{leader}, {follower}, {limit}: {d:?}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn a_goaded_creature_under_wars_toll_takes_the_others_along() {
+    cr!("508.1d", "701.15b");
+    interp!("requirements-of-creatures-unable-to-attack");
+    // A creature that must attack, and War's Toll: all of them attack, on a wide board too.
+    let p1 = Entity::Player(P1);
+    let mut t = TestGame::new(2);
+    t.battlefield(P1, "War's Toll");
+    // "This creature attacks each combat if able."
+    let raider = t.battlefield(P0, "Bloodrock Cyclops");
+    let v: Vec<ObjectId> = (0..12)
+        .map(|_| t.battlefield(P0, "Grizzly Bears"))
+        .collect();
+    t.set_step(P0, Step::BeginningOfCombat);
+    t.g.recompute();
+    let opts = attack_options(&t.g);
+    let mut all: Vec<_> = v.iter().map(|c| (*c, p1)).collect();
+    all.push((raider, p1));
+    assert!(attack_declaration_legal(&t.g, &opts, &all));
+    assert!(!attack_declaration_legal(&t.g, &opts, &[]));
+    assert!(!attack_declaration_legal(&t.g, &opts, &[(raider, p1)]));
+}
+
+#[test]
 fn phantasmal_form_with_no_targets_or_only_illegal_targets() {
     cr!("608.2b", "601.2c", "115.1");
     ruling!(

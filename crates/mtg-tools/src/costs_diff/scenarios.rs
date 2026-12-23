@@ -588,6 +588,24 @@ pub fn scenarios() -> Vec<(&'static str, Build)> {
             let c = t.hand(P0, "Khalni Hydra");
             cast(t, P0, c, &[]);
         }),
+        // The same, its player choosing the order that leaves {1} to pay.
+        ("Khalni Hydra's own reduction applied first", |t| {
+            main_phase(t, P0);
+            t.battlefield(P1, "Sphere of Resistance");
+            for _ in 0..8 {
+                t.battlefield(P0, "Grizzly Bears");
+            }
+            choose_creature_type(t, P0, "Hydra");
+            t.enter(P0, "Morophon, the Boundless");
+            t.lands(P0, "Forest", 1);
+            let c = t.hand(P0, "Khalni Hydra");
+            t.answer(
+                P0,
+                DecisionKind::Option,
+                mtg_engine::decision::Answer::Index(1),
+            );
+            cast(t, P0, c, &[]);
+        }),
         // The greatest X offered counts what convoke, improvise and delve could pay (their
         // rulings: X is chosen first, then they help pay the total cost).
         ("Chord of Calling's X with convoke", |t| {

@@ -132,12 +132,11 @@ afterwards).
    entering together, some with a cost paid as they enter, which ours has enter at the same
    time and the reference's reading 3 one after another, and Kalitas's Zombie with the
    counter of a Grumgully dying in the same event, which the reference's reading 3 has
-   enter once Grumgully is gone, `replacing-instructions-run-as-the-effect-applies`; a
-   face-down card the reference's Grafdigger's Cage stops and ours lets enter,
-   `face-down-entry-checked-as-the-face-down-card`; each needs the effects of its reading,
-   `LabelFacts`, since the review: an entering cost the reference applied, an "enters
-   with" effect ours applied and the reference didn't whose source left the battlefield in
-   the event, a restriction looking at the card where it is about a type other than land),
+   enter once Grumgully is gone, `replacing-instructions-run-as-the-effect-applies`; each
+   needs the effects of its reading, `LabelFacts`, since the review: an entering cost the
+   reference applied, an "enters with" effect ours applied and the reference didn't whose
+   source left the battlefield in the event; the label for a face-down card the reference's
+   Grafdigger's Cage stops went with research-settled-2, which made ours stop it too),
    and the summary counts
    the disagreements "to triage" apart. A label needs the difference to have that
    reading's shape (the same events and totals with the life lost split per source; only

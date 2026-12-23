@@ -32,7 +32,7 @@ use crate::mana::{ManaCost, ManaSymbol};
 use crate::types::*;
 
 /// A cost reduction waiting for every increase to be applied (CR 601.2f).
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum Reduction {
     /// {N} less: generic mana (and generic-payable hybrid symbols), then the generic mana
     /// of a waterbend cost (CR 118.7a).
@@ -93,70 +93,191 @@ impl CostChanges {
 
     /// Applies the collected reductions to `cost` (CR 118.7): reductions by an amount of
     /// mana first, then reductions by mana symbols, where `half` chooses the half of a
-    /// hybrid symbol each one uses (CR 118.7e; its index counts the hybrid symbols reduced
-    /// so far).
+    /// hybrid symbol each one uses (CR 118.7e; its index counts the hybrid symbols of the
+    /// reductions in the order found).
     ///
     /// CR 601.2f: "If multiple cost reductions apply, the player may apply them in any
-    /// order." They're applied in an order that leaves the least to pay (register entry
-    /// `cost-reductions-in-the-cheapest-order`): those that "can't reduce the mana in that
-    /// cost to less than one mana" first, while the cost is largest, and among reductions
+    /// order." This order leaves the least to pay; the player is asked when another total
+    /// is possible ([`CostChanges::totals`], register entry
+    /// `cost-reduction-order-asked-when-totals-differ`). Those that "can't reduce the mana in that
+    /// cost to less than one mana" go first, while the cost is largest, and among reductions
     /// by mana symbols, those that reduce "only the amount of colored mana you pay" before
     /// those whose colored symbols spill into generic mana (CR 118.7b–c), the "{G} less
-    /// for each ..." kind ([`Reduction::Colored`]) included. Otherwise in the order found
-    /// (reductions with hybrid symbols keep their order, so the halves chosen for them
-    /// stay theirs).
-    pub fn apply(
-        self,
-        cost: &mut Cost,
-        mut half: impl FnMut(usize, &ManaCost, ManaSymbol) -> Half,
-    ) {
-        let mut reductions = self.reductions;
-        reductions.sort_by_key(|r| !matches!(r, Reduction::GenericMinOne(_)));
-        let mut by_symbols = Vec::new();
-        for r in reductions {
-            match r {
-                Reduction::Generic(n) => {
-                    let left = match cost.mana.as_mut() {
-                        Some(m) => crate::cost_rules::reduce_generic_and_hybrid(m, n),
-                        None => n,
-                    };
-                    // CR 601.2f: then the generic mana of a waterbend cost, part of the
-                    // total cost too.
-                    crate::kwa::bending::reduce_waterbend_generic(cost, left);
+    /// for each ..." kind ([`Reduction::Colored`]) included. Otherwise in the order found.
+    pub fn apply(&self, cost: &mut Cost, half: impl Fn(usize, &ManaCost, ManaSymbol) -> Half) {
+        let first = self.first_hybrid_symbols();
+        let mut order: Vec<usize> = (0..self.reductions.len()).collect();
+        // (A stable sort.)
+        order.sort_by_key(|i| match &self.reductions[*i] {
+            Reduction::GenericMinOne(_) => 0,
+            Reduction::Generic(_) => 1,
+            // Colored-only reductions without hybrid symbols first.
+            Reduction::Mana(by, true) if !by.symbols.iter().any(|s| halves(*s).is_some()) => 2,
+            Reduction::Colored(..) | Reduction::Mana(..) => 3,
+        });
+        for i in order {
+            self.reductions[i].apply(cost, first[i], &half);
+        }
+    }
+
+    /// The different costs the reductions can leave of `cost`, applied in any order (CR
+    /// 601.2f), the one [`CostChanges::apply`] leaves first, then the others, those that
+    /// leave the least mana to pay first.
+    pub fn totals(
+        &self,
+        cost: &Cost,
+        half: impl Fn(usize, &ManaCost, ManaSymbol) -> Half,
+    ) -> Vec<Cost> {
+        /// The most partly reduced costs looked at (a few reductions make a few dozen).
+        const MOST: usize = 4000;
+        let mut cheapest = cost.clone();
+        self.apply(&mut cheapest, &half);
+        if !self.order_matters() {
+            return vec![cheapest];
+        }
+        let key = |c: &Cost| (mana_amount(c), format!("{c:?}"));
+        let first = self.first_hybrid_symbols();
+        let n = self.reductions.len();
+        let mut others = std::collections::BTreeMap::new();
+        let mut seen = std::collections::BTreeSet::new();
+        let mut open = vec![(vec![false; n], cost.clone())];
+        while let Some((applied, c)) = open.pop() {
+            if seen.len() >= MOST {
+                break;
+            }
+            if !seen.insert((applied.clone(), key(&c))) {
+                continue;
+            }
+            if applied.iter().all(|x| *x) {
+                others.insert(key(&c), c);
+                continue;
+            }
+            for i in 0..n {
+                // (Of reductions that are the same, the first left.)
+                let same = |j: usize| !applied[j] && self.reductions[j] == self.reductions[i];
+                if applied[i] || (0..i).any(same) {
+                    continue;
                 }
-                Reduction::GenericMinOne(n) => reduce_keeping_one_mana(cost, n),
-                r @ (Reduction::Colored(..) | Reduction::Mana(..)) => by_symbols.push(r),
+                let mut next = c.clone();
+                self.reductions[i].apply(&mut next, first[i], &half);
+                let mut applied = applied.clone();
+                applied[i] = true;
+                open.push((applied, next));
             }
         }
-        // Colored-only reductions without hybrid symbols first (a stable sort).
-        by_symbols.sort_by_key(|r| {
-            !matches!(r, Reduction::Mana(by, true)
-                if !by.symbols.iter().any(|s| halves(*s).is_some()))
-        });
-        let mut hybrid = 0;
-        for r in by_symbols {
-            let Some(m) = cost.mana.as_mut() else {
-                continue;
-            };
-            match r {
-                // "{G} less for each ...": each {G} spills into generic mana when the cost
-                // has no green mana left (CR 118.7b–c).
-                Reduction::Colored(c, n) => {
-                    for _ in 0..n {
-                        crate::cost_rules::reduce_one_colored(m, c, false);
+        others.remove(&key(&cheapest));
+        std::iter::once(cheapest)
+            .chain(others.into_values())
+            .collect()
+    }
+
+    /// Whether the order of the reductions can change what they leave: one that keeps at
+    /// least one mana in the cost with one that doesn't, or one that reduces only colored
+    /// mana with one whose colored symbols spill into generic mana.
+    fn order_matters(&self) -> bool {
+        let floor = |r: &Reduction| matches!(r, Reduction::GenericMinOne(_));
+        let colored_only = |r: &Reduction| matches!(r, Reduction::Mana(_, true));
+        let spills =
+            |r: &Reduction| matches!(r, Reduction::Colored(..) | Reduction::Mana(_, false));
+        let any = |f: &dyn Fn(&Reduction) -> bool| self.reductions.iter().any(f);
+        any(&floor) && any(&|r| !floor(r)) || any(&colored_only) && any(&spills)
+    }
+
+    /// For each reduction, how many hybrid symbols the ones found before it have.
+    fn first_hybrid_symbols(&self) -> Vec<usize> {
+        let mut n = 0;
+        self.reductions
+            .iter()
+            .map(|r| {
+                let first = n;
+                if let Reduction::Mana(by, _) = r {
+                    n += by.symbols.iter().filter(|s| halves(**s).is_some()).count();
+                }
+                first
+            })
+            .collect()
+    }
+}
+
+impl Reduction {
+    /// Applies this reduction to `cost`; `first`: the index of its first hybrid symbol.
+    fn apply(
+        &self,
+        cost: &mut Cost,
+        first: usize,
+        half: impl Fn(usize, &ManaCost, ManaSymbol) -> Half,
+    ) {
+        match self {
+            Reduction::Generic(n) => {
+                let left = match cost.mana.as_mut() {
+                    Some(m) => crate::cost_rules::reduce_generic_and_hybrid(m, *n),
+                    None => *n,
+                };
+                // CR 601.2f: then the generic mana of a waterbend cost, part of the total
+                // cost too.
+                crate::kwa::bending::reduce_waterbend_generic(cost, left);
+            }
+            Reduction::GenericMinOne(n) => reduce_keeping_one_mana(cost, *n),
+            // "{G} less for each ...": each {G} spills into generic mana when the cost has
+            // no green mana left (CR 118.7b–c).
+            Reduction::Colored(c, n) => {
+                if let Some(m) = cost.mana.as_mut() {
+                    for _ in 0..*n {
+                        crate::cost_rules::reduce_one_colored(m, *c, false);
                     }
                 }
-                Reduction::Mana(by, colored_only) => {
-                    crate::cost_rules::reduce_by(m, &by, colored_only, |_, cur, s| {
-                        let h = half(hybrid, cur, s);
-                        hybrid += 1;
-                        h
+            }
+            Reduction::Mana(by, colored_only) => {
+                if let Some(m) = cost.mana.as_mut() {
+                    crate::cost_rules::reduce_by(m, by, *colored_only, |i, cur, s| {
+                        half(first + i, cur, s)
                     });
                 }
-                Reduction::Generic(_) | Reduction::GenericMinOne(_) => {}
             }
         }
     }
+}
+
+/// CR 601.2f: "If multiple cost reductions apply, the player may apply them in any order."
+/// `totals`: the total costs the orders give (with how much of each X still represents),
+/// the cheapest first. If they differ, `p` chooses one; by default, the cheapest.
+pub fn choose_total(
+    g: &mut Game,
+    p: PlayerId,
+    source: Option<ObjectId>,
+    totals: Vec<(Cost, u32)>,
+) -> (Cost, u32) {
+    let mut different: Vec<(Cost, u32)> = Vec::new();
+    for t in totals {
+        if !different
+            .iter()
+            .any(|d| format!("{:?}", d.0) == format!("{:?}", t.0))
+        {
+            different.push(t);
+        }
+    }
+    let labels = different.iter().map(|(c, _)| total_label(c)).collect();
+    let i = g.ask_option(
+        p,
+        source,
+        "Apply the cost reductions in the order that makes the total cost",
+        labels,
+    );
+    crate::costs_export::reductions_ordered(i > 0);
+    different.swap_remove(i)
+}
+
+/// The mana of a total cost, as a choice between total costs shows it.
+fn total_label(c: &Cost) -> String {
+    let mut label = match &c.mana {
+        Some(m) if !m.symbols.is_empty() => m.to_string(),
+        _ => "{0}".into(),
+    };
+    let w = waterbend_generic(c);
+    if w > 0 {
+        label.push_str(&format!(" and waterbend {{{w}}}"));
+    }
+    label
 }
 
 /// The mana `cost` asks for: its mana component (with X already announced) and the

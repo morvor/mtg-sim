@@ -53,7 +53,7 @@ fn krasis_for(morophon_first: bool, mana: u32) -> bool {
 #[test]
 fn colored_only_reduction_first_whatever_the_order_on_the_battlefield() {
     cr!("601.2f", "118.7b", "118.7c");
-    interp!("cost-reductions-in-the-cheapest-order");
+    interp!("cost-reduction-order-asked-when-totals-differ");
     ruling!(
         "Morophon, the Boundless",
         "Morophon's effect reduces the total cost by up to one mana of each color."
@@ -92,7 +92,7 @@ fn cookie_for_free(heartstone_first: bool) -> bool {
 #[test]
 fn a_floor_of_one_mana_applies_first() {
     cr!("601.2f", "602.2b");
-    interp!("cost-reductions-in-the-cheapest-order");
+    interp!("cost-reduction-order-asked-when-totals-differ");
     ruling!(
         "Heartstone",
         "It will not add a {1} to abilities with no generic mana in their activation cost."
@@ -128,7 +128,7 @@ fn khalni_for(mana: u32) -> bool {
 #[test]
 fn a_reduction_by_one_color_for_each_spills_after_a_colored_only_one() {
     cr!("601.2f", "118.7c");
-    interp!("cost-reductions-in-the-cheapest-order");
+    interp!("cost-reduction-order-asked-when-totals-differ");
     ruling!(
         "Khalni Hydra",
         "the Hydra's ability will reduce it too. It'll reduce the amount of green mana you need to spend first, though."
@@ -143,4 +143,63 @@ fn a_reduction_by_one_color_for_each_spills_after_a_colored_only_one() {
     // colored mana only, then reducing nothing.
     assert!(khalni_for(0), "Khalni Hydra should cost {{0}}");
     assert!(!khalni_for(1), "nothing left to spend the mana on");
+}
+
+/// The totals P0 was offered for the order of the cost reductions, per question.
+fn orders_asked(t: &TestGame) -> Vec<Vec<String>> {
+    t.asked()
+        .into_iter()
+        .filter_map(|(p, d)| match d {
+            mtg_engine::decision::Decision::ChooseOption {
+                prompt, options, ..
+            } if p == P0 && prompt.contains("order") => Some(options),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn the_player_chooses_the_order_when_the_totals_differ() {
+    cr!("601.2f", "118.7c");
+    interp!("cost-reduction-order-asked-when-totals-differ");
+    // Khalni Hydra as above, with Vexing Bauble: "Whenever a player casts a spell, if no
+    // mana was spent to cast it, counter that spell." Cast for {0} it's countered; with its
+    // own reduction applied first it costs {1}, and it resolves.
+    for (order, total, resolves) in [(0, 0, false), (1, 1, true)] {
+        let mut t = TestGame::new(2);
+        t.set_step(P0, Step::PrecombatMain);
+        t.battlefield(P1, "Sphere of Resistance");
+        t.battlefield(P1, "Vexing Bauble");
+        for _ in 0..8 {
+            t.battlefield(P0, "Grizzly Bears");
+        }
+        choose_creature_type(&mut t, P0, "Hydra");
+        t.enter(P0, "Morophon, the Boundless");
+        let k = t.hand(P0, "Khalni Hydra");
+        t.g.players[P0.idx()].mana_pool.add_type(ManaType::C, 1);
+        t.answer(P0, DecisionKind::Option, Answer::Index(order));
+        t.cast(P0, k).go();
+        assert_eq!(orders_asked(&t), vec![vec!["{0}", "{1}"]]);
+        assert_eq!(t.g.player(P0).mana_pool.total(), 1 - total);
+        t.resolve_all();
+        let there = t.named_on_battlefield("Khalni Hydra").len() == 1;
+        assert_eq!(there, resolves, "order {order}");
+    }
+}
+
+#[test]
+fn no_order_is_asked_when_every_order_gives_the_same_total() {
+    cr!("601.2f");
+    interp!("cost-reduction-order-asked-when-totals-differ");
+    interp!("questions-only-for-a-choice");
+    // Goblin Warchief and Ruby Medallion: each takes {1} off a red Goblin spell's
+    // generic mana, in any order ({1}{R}{R}: the second finds nothing to reduce).
+    let mut t = TestGame::new(2);
+    t.set_step(P0, Step::PrecombatMain);
+    t.battlefield(P0, "Goblin Warchief");
+    t.battlefield(P0, "Ruby Medallion");
+    let g = t.hand(P0, "Goblin Chieftain");
+    t.g.players[P0.idx()].mana_pool.add_type(ManaType::R, 2);
+    t.cast(P0, g).go();
+    assert!(orders_asked(&t).is_empty());
 }
