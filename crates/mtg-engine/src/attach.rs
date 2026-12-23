@@ -467,6 +467,9 @@ fn aura_entry_hosts(g: &Game, id: ObjectId) -> Vec<Entity> {
     };
     g.permanent_ids()
         .into_iter()
+        // "You can't choose any permanent cards entering at the same time as that Aura"
+        // (Faith's Reward's ruling, 2012-07-01), though one is on the battlefield already.
+        .filter(|o| !crate::zones::entered_with_the_others(g, *o))
         .chain(elsewhere)
         .map(Entity::Object)
         .chain(g.players_in_game().into_iter().map(Entity::Player))
@@ -506,46 +509,70 @@ pub(crate) fn could_enter_unspecified(g: &mut Game, id: ObjectId, controller: Pl
     })
 }
 
-/// A choice of one card to put onto the battlefield without saying what it's attached to
-/// ("each player may put a permanent card from their hand onto the battlefield"): a card
-/// that can't enter the battlefield, such as an Aura with nothing it could legally enchant,
-/// can't be chosen (CR 303.4g, 608.2d; Thieves' Auction ruling; [`could_enter_unspecified`]).
-/// A choice of several cards put onto the battlefield together is left as it is:
-/// an Aura among them may be chosen and then stays where it is if it can't enchant
-/// anything else (Eerie Ultimatum ruling). Other selections are returned as they are.
-pub fn only_enterable(g: &mut Game, what: &Sel, to: &Destination, ctx: &Ctx) -> Sel {
-    let Sel::Choose {
-        chooser,
-        filter,
-        count,
-        up_to,
-        store,
-    } = what
-    else {
-        return what.clone();
-    };
-    if to.zone != ZoneKind::Battlefield
-        || to.attached_to.is_some()
-        || !matches!(count, Value::Const(1))
-    {
-        return what.clone();
+/// Whether an Aura put where `to` says must find something to enchant as it enters: not one
+/// the effect says is attached to something, nor one put onto the battlefield face down,
+/// which isn't an Aura as it enters (CR 708.2, 708.3; Tezzeret, Cruel Machinist).
+fn enters_unattached(to: &Destination) -> bool {
+    to.zone == ZoneKind::Battlefield && to.attached_to.is_none() && !to.face_down
+}
+
+/// Keeps among `cards`, offered for a choice of what to put where `to` says, only those
+/// that can be put there ([`could_enter_unspecified`]): not one an effect says can't enter
+/// (a land with Worms of the Earth), nor an Aura with nothing it could legally enchant when
+/// nothing says what it's attached to (CR 303.4g, 608.2d; Genesis Ultimatum's ruling: "If
+/// the Aura can't legally be attached to anything, you can't choose to put it onto the
+/// battlefield"; register `unenterable-aura-not-chosen`).
+pub(crate) fn retain_enterable(
+    g: &mut Game,
+    cards: &mut Vec<ObjectId>,
+    to: &Destination,
+    ctx: &Ctx,
+) {
+    if !enters_unattached(to) {
+        return;
     }
     let controller = to
         .controller
         .as_ref()
         .and_then(|p| g.eval_player(p, ctx))
         .unwrap_or(ctx.controller);
-    let cands = g.objects_matching(filter, ctx);
-    let ok: Vec<ObjectId> = cands
-        .into_iter()
-        .filter(|o| could_enter_unspecified(g, *o, controller))
-        .collect();
-    Sel::Choose {
-        chooser: chooser.clone(),
-        filter: Filter::and(vec![filter.clone(), Filter::Objects(ok)]),
-        count: count.clone(),
-        up_to: *up_to,
-        store: *store,
+    cards.retain(|c| could_enter_unspecified(g, *c, controller));
+}
+
+/// A choice of cards to put onto the battlefield ("each player may put a permanent card
+/// from their hand onto the battlefield", "return any number of permanent cards ... to the
+/// battlefield", "for each permanent type, return up to one card of that type"), offering
+/// only those that can enter ([`retain_enterable`]), however many are chosen. Other
+/// selections are returned as they are.
+pub fn only_enterable(g: &mut Game, what: &Sel, to: &Destination, ctx: &Ctx) -> Sel {
+    if !enters_unattached(to) {
+        return what.clone();
+    }
+    match what {
+        Sel::Choose {
+            chooser,
+            filter,
+            count,
+            up_to,
+            store,
+        } => {
+            let mut ok = g.objects_matching(filter, ctx);
+            retain_enterable(g, &mut ok, to, ctx);
+            Sel::Choose {
+                chooser: chooser.clone(),
+                filter: Filter::and(vec![filter.clone(), Filter::Objects(ok)]),
+                count: count.clone(),
+                up_to: *up_to,
+                store: *store,
+            }
+        }
+        Sel::Union(parts) => Sel::Union(
+            parts
+                .iter()
+                .map(|s| only_enterable(g, s, to, ctx))
+                .collect(),
+        ),
+        _ => what.clone(),
     }
 }
 

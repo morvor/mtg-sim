@@ -112,6 +112,18 @@ effects created by resolving spells and abilities (CR 603, 610, 611). Format and
 - Code: `crates/mtg-engine/src/oracle/patterns/other_than_trigger_object.rs` (`rebind_other`), called from `crates/mtg-engine/src/oracle/triggers.rs`.
 - Tests: `tests/rulings/r_p039_creature_count.rs` (`portcullis_checks_the_creature_count_again_on_resolution`, `animated_portcullis_counts_itself_among_the_other_creatures`); `tests/rulings/r_p199_lands_and_legends.rs` (`valakut_counts_other_mountains_as_it_resolves`, `valakut_counts_mountains_entering_together`, `roiling_canopy_counts_forests_besides_the_one_that_entered`).
 
+## vampiric-embrace-counter-on-the-enchanted-creature: "Whenever a creature dealt damage by enchanted creature this turn dies, put a +1/+1 counter on that creature": "that creature" is the enchanted creature
+- Kind: interpretation
+- Status: provisional
+- Rules: 109.2 "If a spell or ability uses a description of an object that includes a card type or subtype, but doesn’t refer to a specific zone or include the word “card,” “spell,” “source,” or “scheme,” it means a permanent of that card type or subtype on the battlefield." / 400.7 "An object that moves from one zone to another becomes a new object with no memory of, or relation to, its previous existence. ..." / 108.1 "Use the Oracle card reference when determining a card’s wording. ..." Vampiric Embrace has no rulings.
+- Question: Two creatures are mentioned before "that creature" in Vampiric Embrace's ability: the one that died and the enchanted one that damaged it. Which gets the counter?
+- Decision: Provisional (the review of verified-gap-4 chunk 3, Dec 23); the user decides. The enchanted creature. The same for "equipped creature" (no card has that wording).
+- Alternatives: The creature that died (the usual reading of "that creature" in a dies trigger, and the engine before): the counter would go on a card in a graveyard, or on nothing, so the ability would never do anything.
+- Why: "That creature" without "card" is a creature on the battlefield (109.2), and the one that died isn't there any more (400.7); cards with the same trigger that mean the dead one say "that card" (Scythe of the Wretched "return that card to the battlefield under your control", Unscythe, Killer of Kings "you may exile that card"). The card's own printed text says it outright: Urza's Saga 164 (1998-10-12; the image on Scryfall and the printed text on Gatherer, https://gatherer.wizards.com/UZ/en-us/164/vampiric-embrace) "Whenever a creature successfully dealt damage by enchanted creature this turn is put into a graveyard, put a +1/+1 counter on enchanted creature.", and its German printing "... lege eine +1/+1 Marke auf die verzauberte Kreatur."; the Oracle text only shortened the second mention. Forge's script and XMage's class (`DealtDamageAttachedAndDiedTriggeredAbility` with the attached creature as its target) do the same. Judge forum and web searches (Dec 23) found nothing on the card.
+- Affects: Vampiric Embrace.
+- Code: `crates/mtg-engine/src/oracle/patterns/dealt_damage_by_attached_dies.rs`; the renderer (`oracle/render/triggers.rs`, `players.rs`) words the attached creature as "that creature" in this trigger.
+- Tests: `tests/cards/vg4f_counters_4.rs` (Vampiric Embrace).
+
 ## other-than-damaged-and-equipped-creature: "Each other creature" in an Equipment's "whenever equipped creature deals damage to a [creature]" ability means neither the damaged creature nor the equipped creature
 - Kind: interpretation
 - Status: provisional

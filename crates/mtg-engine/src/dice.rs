@@ -585,7 +585,11 @@ fn apply_modifiers(
                 }
                 let prompt = if planar {
                     let face = crate::planechase::face_for(d.natural as u32);
-                    format!("{}: use it on the planar die showing {face:?}?", m.text)
+                    format!(
+                        "{}: use it on the planar die showing {}?",
+                        m.text,
+                        face.word()
+                    )
                 } else {
                     format!("{}: use it on the die showing {}?", m.text, d.result())
                 };
@@ -654,7 +658,7 @@ pub fn roll_planar_natural(g: &mut Game, p: PlayerId) -> u32 {
     for c in choosers {
         let opts = rolls
             .iter()
-            .map(|r| format!("Ignore {:?}", crate::planechase::face_for(*r as u32)))
+            .map(|r| format!("Ignore {}", crate::planechase::face_for(*r as u32).word()))
             .collect();
         let k = g.ask_option(c, None, "Choose a planar die roll to ignore", opts);
         rolls.remove(k.min(rolls.len() - 1));
@@ -662,7 +666,7 @@ pub fn roll_planar_natural(g: &mut Game, p: PlayerId) -> u32 {
     let kept = if rolls.len() > 1 {
         let opts = rolls
             .iter()
-            .map(|r| format!("Keep {:?}", crate::planechase::face_for(*r as u32)))
+            .map(|r| format!("Keep {}", crate::planechase::face_for(*r as u32).word()))
             .collect();
         let k = g.ask_option(p, None, "Choose the planar die roll to keep", opts);
         rolls[k.min(rolls.len() - 1)]

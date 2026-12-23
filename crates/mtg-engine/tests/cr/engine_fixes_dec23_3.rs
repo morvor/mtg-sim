@@ -462,6 +462,31 @@ fn a_land_cant_be_chosen_for_show_and_tell_with_worms_of_the_earth_out() {
 }
 
 #[test]
+fn an_opponent_who_cant_put_a_land_for_kynaios_and_tiro_draws_a_card() {
+    cr!("608.2d", "614.17d");
+    interp!("unenterable-aura-not-chosen");
+    supported("Kynaios and Tiro of Meletis");
+    // Says yes and picks the land, with and without Worms of the Earth out.
+    for worms in [false, true] {
+        let mut t = TestGame::new(2);
+        t.battlefield(P0, "Kynaios and Tiro of Meletis");
+        if worms {
+            t.battlefield(P0, "Worms of the Earth");
+        }
+        let forest = t.hand(P1, "Forest");
+        let hand = t.hand_size(P1);
+        t.answer_yes(P0, false).answer_yes(P1, true);
+        t.answer_choose(P1, &[ob(forest)]);
+        t.set_step(P0, Step::PostcombatMain);
+        t.advance_to(P0, Step::End);
+        t.resolve_all();
+        let entered = !t.named_on_battlefield("Forest").is_empty();
+        assert_eq!(entered, !worms);
+        assert_eq!(t.hand_size(P1), if worms { hand + 1 } else { hand - 1 });
+    }
+}
+
+#[test]
 fn thieves_auction_goes_on_while_anyone_can_choose_a_card_that_can_enter() {
     cr!("608.2d", "614.17d");
     interp!("unenterable-aura-not-chosen");

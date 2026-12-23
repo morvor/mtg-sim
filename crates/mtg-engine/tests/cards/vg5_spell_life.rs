@@ -7,7 +7,7 @@
 use super::structure_activated_2::act;
 use super::vg5_common::*;
 use super::vg5_costs_common::target_bounds;
-use mtg_engine::decision::Answer;
+use mtg_engine::decision::{Answer, Decision};
 use mtg_engine::keywords::KeywordKind;
 use mtg_engine::object::Zone;
 use mtg_engine::testing::*;
@@ -448,14 +448,23 @@ fn spell_life_riders() {
             assert!(t.named_on_battlefield("Grizzly Bears").is_empty());
             kill(t, a);
             assert_eq!(lives(t), (20, 20));
-            // Three helpers and no other mana don't pay waterbend {4}.
+            // Three helpers and no other mana don't pay waterbend {4}: it isn't offered
+            // (CR 118.3).
+            cr!("118.3", "601.2b");
             *t = TestGame::new(2);
-            let wings = t.lands(P0, "Cobbled Wings", 3);
+            let a = t.battlefield(P0, "Hill Giant");
+            let wings = t.lands(P0, "Cobbled Wings", 2);
             let c = pay(t, P0, n);
-            t.answer_choose(P0, &[obj(wings[0]), obj(wings[1]), obj(wings[2])]);
-            assert!(t.cast(P0, c).kicked(true).try_go().is_err());
-            assert!(wings.iter().all(|i| !tapped(t, *i)));
-            assert_eq!(hand_ids(t, P0), [c], "the spell isn't cast");
+            t.cast(P0, c).kicked(true).go();
+            let asked = t.asked();
+            assert!(!asked
+                .iter()
+                .any(|(_, d)| matches!(d, Decision::OptionalCost { .. })));
+            assert!([a, wings[0], wings[1]].iter().all(|i| !tapped(t, *i)));
+            t.resolve_all();
+            assert_eq!(pt(t, a), (1, 1));
+            kill(t, a);
+            assert_eq!(lives(t), (20, 20), "the additional cost wasn't paid");
         }),
         // "Until end of turn, creatures you control get +2/+2 and gain menace and "Whenever
         // this creature attacks, you gain 1 life.""

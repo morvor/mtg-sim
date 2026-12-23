@@ -653,7 +653,12 @@ pub fn our_effect(variant: &str, node: &Node) -> Vec<String> {
         }
         "Destroy" => t("destroy"),
         "Exile" | "ExileUntil" => t("exile"),
-        "Sacrifice" | "SacrificeObjects" | "KeepAndSacrificeRest" => t("sacrifice"),
+        "Sacrifice" | "SacrificeObjects" => t("sacrifice"),
+        // "Puts a vow counter on a creature they control and sacrifices the rest."
+        "KeepAndSacrificeRest" => match node.field("counter") {
+            Some(Node::Unit) | None => t("sacrifice"),
+            Some(_) => vec!["counters+".into(), "sacrifice".into()],
+        },
         "Move" => vec![our_move_tag(node)],
         "Tap" => t("tap"),
         "Untap" => t("untap"),
@@ -830,7 +835,7 @@ pub fn our_value_class(v: &str) -> &'static str {
 pub fn our_replacement_action(a: &str) -> Vec<String> {
     let t = |s: &str| vec![s.to_string()];
     match a {
-        "Instead" | "Also" | "Then" | "AsEnters" => vec![],
+        "Instead" | "Also" | "AlsoFirst" | "Then" | "AsEnters" => vec![],
         "EnterTapped" => t("r:entertapped"),
         "EnterUntapped" => t("r:enteruntapped"),
         "EnterWithCounters" => t("r:enterwithcounters"),

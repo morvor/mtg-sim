@@ -95,6 +95,40 @@ fn pt_counters_modify_power_and_toughness_of_creatures_and_creature_cards() {
     assert_eq!(t.pt(giant), (5, 5));
 }
 
+/// The engine's keyword counters are the rule's, each giving the keyword it's named after.
+#[test]
+fn the_keyword_counters_are_those_of_the_rule() {
+    cr!("122.1b");
+    let text = mtg_data::comprehensive_rules()
+        .get("122.1b")
+        .unwrap()
+        .text
+        .clone();
+    let mut rule: Vec<&str> = text
+        .split_once("The keywords that a keyword counter can be are ")
+        .and_then(|(_, l)| l.split_once(", as well as any variants of those keywords."))
+        .unwrap()
+        .0
+        .split(", ")
+        .map(|k| k.strip_prefix("and ").unwrap_or(k))
+        .collect();
+    rule.sort();
+    let mut engine = mtg_engine::layers::KEYWORD_COUNTERS.to_vec();
+    engine.sort();
+    assert_eq!(engine, rule);
+    let mut t = TestGame::new(2);
+    let bears = t.battlefield(P0, "Grizzly Bears");
+    for k in rule {
+        put(&mut t, bears, k, 1);
+        let has = t
+            .obj(bears)
+            .chars
+            .keywords()
+            .any(|x| x.kind.name().eq_ignore_ascii_case(k));
+        assert!(has, "{k}");
+    }
+}
+
 #[test]
 fn keyword_counters_grant_keywords_to_permanents_and_cards_elsewhere() {
     cr!("122.1b");

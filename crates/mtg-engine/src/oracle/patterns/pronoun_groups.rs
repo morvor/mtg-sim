@@ -357,6 +357,14 @@ pub fn batch_referent(c: &TriggerCond) -> Sel {
 #[allow(clippy::option_option)]
 pub fn plural_object_ref(s: &str, b: &Builder) -> Option<Option<(Sel, String)>> {
     let rest = plural_pronoun(s)?;
+    // "For each creature card exiled this way, create a token that's a copy of it. ...
+    // sacrifice those tokens": the tokens, not the cards.
+    let those = s.strip_prefix("each of ").unwrap_or(s);
+    if those.starts_with("those tokens")
+        && super::created_token_delayed_unless::nothing_named_since_creation(b)
+    {
+        return Some(Some((Sel::Var(vars::CREATED), rest.to_string())));
+    }
     // "Whenever you cast a spell that targets one or more creatures, those creatures gain
     // flying until end of turn.": the objects the spell targets.
     if matches!(b.it, Sel::TriggerSpell) {

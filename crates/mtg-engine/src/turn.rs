@@ -833,7 +833,8 @@ impl Game {
             let mut options = crate::skip::static_skip_options(self, kind, active);
             if !options.is_empty() {
                 let k = options.len();
-                options.push(format!("Skip your next {kind:?} step (waiting to apply)"));
+                let step = crate::prompts::step(kind);
+                options.push(format!("Skip your next {step} (waiting to apply)"));
                 if let crate::decision::Answer::Index(i) = self.ask(
                     active,
                     crate::decision::Decision::ChooseReplacement { options },
@@ -1084,12 +1085,11 @@ impl Game {
             self.recompute();
         }
         for id in self.battlefield.clone() {
-            if crate::kw::keeps_damage_in_cleanup(self, id) {
-                continue;
-            }
+            let keeps_damage = crate::kw::keeps_damage_in_cleanup(self, id);
             let o = &mut self.objects[id.0 as usize];
-            o.damage = 0;
-            o.deathtouch_damage = false;
+            if !keeps_damage {
+                o.remove_all_damage();
+            }
             // Saddled "until end of turn" (CR 702.171b).
             o.saddled = false;
         }

@@ -1346,6 +1346,12 @@ fn p_put_object(l: &str, b: &mut Builder) -> Option<Effect> {
         (b.it, b.it_player) = (saved.1, saved.2);
         return None;
     }
+    // "It", "that card" afterwards: what the player chose, not the cards they chose it
+    // among ("Reveal the top three cards of your library and put one of them into your
+    // hand. You gain life equal to that card's mana value.").
+    if matches!(what, Sel::Choose { .. }) {
+        b.it = Sel::Var(vars::IT);
+    }
     Some(Effect::Move { what, to })
 }
 
@@ -2796,7 +2802,7 @@ inventory::submit! { EffectPattern { name: "hand/graveyard grammar: the owner of
 /// "exile it unless you discard a creature card": the instruction happens unless the
 /// player discards (CR 118.12a: a cost paid while the ability resolves).
 fn p_unless_you_discard(l: &str, b: &mut Builder) -> Option<Effect> {
-    let (eff, cost) = end(l).split_once(" unless you discard ")?;
+    let (eff, cost) = super::delayed_grammar::split_payment(end(l), " unless you discard ")?;
     let (cost, _) = crate::oracle::costs::parse_cost(&format!("discard {cost}"))?;
     if !cost
         .parts

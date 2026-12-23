@@ -759,6 +759,11 @@ pub struct Game {
     /// Replacement effects already applied to the event currently being replaced (for
     /// "instead" effects that generate nested events, CR 614.5).
     pub repl_context: Vec<Vec<crate::replacement::ReplKey>>,
+    /// The objects whose entering the battlefield an effect being carried out right now
+    /// replaces ("If this land would enter, sacrifice a Forest instead. If you do, put this
+    /// land onto the battlefield."), with what each keeps of how it was to enter
+    /// ([`crate::replacement::EtbInfo::kept_through_instead`]).
+    pub replaced_entries: Vec<(ObjectId, crate::replacement::EtbInfo)>,
     /// Effects to run after an event that a replacement modified with "and also ...".
     pub post_replacement_effects: Vec<(crate::eval::Ctx, Effect)>,
     /// The entries of `post_replacement_effects` below this index belong to an event still
@@ -883,6 +888,9 @@ pub struct Game {
     /// What the latest cost paid with [`Game::pay_cost`] paid (the cards a "you may pay
     /// {1} and discard a card" cost discarded, for "the discarded card").
     pub last_paid: Option<crate::casting::PaidCost>,
+    /// What the instructions being performed tell about a question one of them asks, for
+    /// its text only.
+    pub(crate) asking: crate::prompts::Asking,
     /// Coins and dice (CR 705, 706).
     pub dice: crate::dice::DiceState,
     /// Zone bookkeeping: face-down exiled cards players may look at, revealed top cards
@@ -1017,6 +1025,7 @@ impl Game {
             sba_checks: 0,
             planar_die_rolls: 0,
             repl_context: vec![],
+            replaced_entries: Vec::new(),
             post_replacement_effects: vec![],
             rider_floor: 0,
             prevention_followups: None,
@@ -1056,6 +1065,7 @@ impl Game {
             start: Default::default(),
             special: Default::default(),
             last_paid: None,
+            asking: Default::default(),
             dice: Default::default(),
             zones: Default::default(),
             reveals: Default::default(),
@@ -1444,6 +1454,7 @@ impl Game {
         } else {
             decision
         };
+        let decision = crate::prompts::named(self, decider, decision);
         let agents = self.agents.clone();
         let mut guard = agents
             .0
@@ -1507,9 +1518,26 @@ impl Game {
         min: u32,
         max: u32,
     ) -> Vec<Entity> {
+        self.ask_entities_together(player, source, prompt, candidates, min, (max, max))
+    }
+
+    /// [`Self::ask_entities`] of entities that must go together, of which at most `most` can
+    /// (`target_groups::most_together`): that many are offered. An answer of more, up to
+    /// `max`, is returned as it is, for the caller to keep what goes together of it
+    /// (`target_groups::fit_together`; register `together-choice-completed-by-the-player`).
+    pub fn ask_entities_together(
+        &mut self,
+        player: PlayerId,
+        source: Option<ObjectId>,
+        prompt: &str,
+        candidates: Vec<Entity>,
+        min: u32,
+        (most, max): (u32, u32),
+    ) -> Vec<Entity> {
         let max = max.min(candidates.len() as u32);
-        let min = min.min(max);
-        if candidates.is_empty() || max == 0 {
+        let most = most.min(max);
+        let min = min.min(most);
+        if candidates.is_empty() || most == 0 {
             return vec![];
         }
         let ans = self.ask(
@@ -1519,7 +1547,7 @@ impl Game {
                 prompt: prompt.to_string(),
                 candidates: candidates.clone(),
                 min,
-                max,
+                max: most,
             },
         );
         if let Answer::Entities(v) = ans {
@@ -1543,8 +1571,21 @@ impl Game {
         min: u32,
         max: u32,
     ) -> Vec<ObjectId> {
+        self.ask_objects_together(player, source, prompt, candidates, min, (max, max))
+    }
+
+    /// [`Self::ask_entities_together`] of objects.
+    pub fn ask_objects_together(
+        &mut self,
+        player: PlayerId,
+        source: Option<ObjectId>,
+        prompt: &str,
+        candidates: Vec<ObjectId>,
+        min: u32,
+        most_and_max: (u32, u32),
+    ) -> Vec<ObjectId> {
         let c = candidates.into_iter().map(Entity::Object).collect();
-        self.ask_entities(player, source, prompt, c, min, max)
+        self.ask_entities_together(player, source, prompt, c, min, most_and_max)
             .into_iter()
             .filter_map(Entity::object)
             .collect()

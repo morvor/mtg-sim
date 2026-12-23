@@ -42,7 +42,8 @@ impl KeywordRules for Graft {
             Value::c(0),
         ));
         Some(vec![
-            AbilityDef::new(AbilityKind::Static(enters), text),
+            // (With its number, which tells several instances apart, CR 702.58b.)
+            AbilityDef::new(AbilityKind::Static(enters), format!("{text} {n}")),
             AbilityDef::new(AbilityKind::Triggered(moves), text),
         ])
     }

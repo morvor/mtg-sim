@@ -448,8 +448,8 @@ fn pt_counter(kind: &str) -> Option<(i64, i64)> {
     Some((parse(p)?, parse(t)?))
 }
 
-/// Keyword counters (CR 122.1b).
-const KEYWORD_COUNTERS: [&str; 15] = [
+/// The keywords a keyword counter can be (CR 122.1b; checked by `tests/cr_lists.rs`).
+pub const KEYWORD_COUNTERS: [&str; 15] = [
     "flying",
     "first strike",
     "double strike",
@@ -509,8 +509,8 @@ fn shares_creature_type(a: &Chars, b: &Chars) -> bool {
     }
 }
 
-/// The creature types a party is made of (CR 700.8).
-const PARTY: [&str; 4] = ["Cleric", "Rogue", "Warrior", "Wizard"];
+/// The creature types a party is made of (CR 700.8; checked by `tests/cr_lists.rs`).
+pub const PARTY: [&str; 4] = ["Cleric", "Rogue", "Warrior", "Wizard"];
 
 /// The most roles of [`PARTY`] that objects with these role masks can fill, one object per
 /// role (CR 700.8a–b): the largest set of roles reachable by giving each object at most one

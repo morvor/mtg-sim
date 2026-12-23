@@ -42,8 +42,8 @@ pub fn costs_accepted(
             continue;
         }
         let prompt = format!(
-            "Pay {} for the blocks another player chose?",
-            crate::resolve::describe_cost(&cost)
+            "{} for the blocks another player chose?",
+            crate::prompts::cost_to_pay(&cost)
         );
         if !g.ask_yes_no(p, None, &prompt, true) {
             return false;

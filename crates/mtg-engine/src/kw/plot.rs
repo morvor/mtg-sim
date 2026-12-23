@@ -224,7 +224,7 @@ impl KeywordRules for Plot {
         }
         let names: Vec<String> = costs
             .iter()
-            .map(|c| format!("Plot for {}", crate::resolve::describe_cost(c)))
+            .map(|c| format!("Plot for {}", crate::prompts::cost(c)))
             .collect();
         let i = g.ask_option(p, Some(card), "Choose the plot cost to pay", names);
         let cost = costs.swap_remove(i.min(costs.len() - 1));

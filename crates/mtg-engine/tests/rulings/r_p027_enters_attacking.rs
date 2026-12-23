@@ -42,9 +42,11 @@ fn attack_choices(t: &TestGame, from: usize) -> Vec<Vec<Entity>> {
     t.asked()[from..]
         .iter()
         .filter_map(|(_, d)| match d {
-            mtg_engine::decision::Decision::ChooseEntities {
-                candidates, prompt, ..
-            } if prompt.contains("attacking") => Some(candidates.clone()),
+            mtg_engine::decision::Decision::ChooseEntities { candidates, .. }
+                if candidates.iter().any(|e| e.player().is_some()) =>
+            {
+                Some(candidates.clone())
+            }
             _ => None,
         })
         .collect()

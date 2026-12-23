@@ -1176,6 +1176,8 @@ are this section's; "open" means not fixed when this inventory was written (fixe
   (`Game::replace_later_entering_counters`), so Hardened Scales adds one in all; the parts stay apart for the effects
   that depend on who puts the counters (Vorinclex). Register `entering-counter-modifiers-after-enters-with` and
   `entering-counters-one-event` updated. Test: `tests/cr/r614_005_tribute_counters_one_entry.rs`.
+  (Since research-settled-1, Dec 23, the deviation itself is fixed, `src/entering_counters.rs`: such effects are
+  ordered among the "enters with" effects, each applied once to the whole entry.)
 - **GI04. Thorn Elemental's "as though it weren't blocked" isn't offered once the attacked planeswalker has left.**
   Oracle: "You may have this creature assign its combat damage as though it weren't blocked." `combat.rs` asks only
   while the creature still attacks something (`target.is_some()`), so a blocked Thorn Elemental whose planeswalker
@@ -1914,9 +1916,9 @@ the controller choosing the part could have 5).
   shuffler.
 - gaps-inventory: where "that many plus one" (Hardened Scales) goes when several players put counters of one kind on
   an entering permanent (tribute) and an effect that depends on who puts them also applies (an opponent's Vorinclex,
-  Monstrous Raider halving one part): the first part, its controller's (`Game::replace_later_entering_counters`;
-  recorded in `entering-counter-modifiers-after-enters-with`, the user's accepted deviation); with effects that add or
-  double, every choice gives the same total. No rule or ruling covers it.
+  Monstrous Raider halving one part): the first part, its controller's (register
+  `entering-counter-addition-goes-to-the-controllers-part`, provisional); with effects that add or double, every
+  choice gives the same total. No rule or ruling covers it.
 
 ### Handed over by register-sweep-3 (Dec 3)
 
@@ -2813,9 +2815,6 @@ Left by the review fixes of work item cr-update-2026-11 (Dec 12).
     yourself (life 16); whether one source's two amounts are one event for it is unregistered.
   - `dig_steps.rs` `take` counts a card Grafdigger's Cage keeps where it is as started, and doesn't use `arrivals`;
     `simultaneous.rs` sets `prev_happened` in two places without clearing `only_started`. No card needs either.
-  - Kynaios and Tiro of Meletis with Worms of the Earth (lands can't enter): an opponent who picks a land counts as
-    having put it, so gets no card, though the move can't start (by reading; item engine-fixes-dec23-3, point 10,
-    keeps such a land from being chosen) (S).
   - Long River Lurker's "If you do, return it" is compiled outside its delayed trigger: the exiled creature never
     returns (S).
   - No card needs these yet: per-player counters replaced with none (`simultaneous.rs` `Plan::Counters`), several

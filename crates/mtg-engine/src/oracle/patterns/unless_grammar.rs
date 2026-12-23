@@ -726,7 +726,12 @@ fn unless_player_does(l: &str, b: &mut Builder) -> Option<Effect> {
     let splits: Vec<usize> = l.match_indices(" unless ").map(|(i, _)| i).collect();
     for i in splits.into_iter().rev() {
         let (eff, rest) = (&l[..i], &l[i + " unless ".len()..]);
-        if eff.contains(" unless ") || eff.ends_with(',') || leading_for_each_this_way(eff) {
+        // (A payment in a delayed instruction: see `delayed_grammar::split_payment`.)
+        if eff.contains(" unless ")
+            || eff.ends_with(',')
+            || leading_for_each_this_way(eff)
+            || super::delayed_grammar::starts_with_a_time(eff)
+        {
             continue;
         }
         let saved = (
@@ -856,11 +861,13 @@ fn they_as_that_player(c: &str) -> String {
 fn unless_state(l: &str, b: &mut Builder) -> Option<Effect> {
     let l = end(l);
     let (eff, c) = l.rsplit_once(" unless ")?;
+    // (A condition of a delayed instruction is checked then, not now.)
     if eff.contains(" unless ")
         || eff.ends_with(',')
         || eff.is_empty()
         || joins_steps(eff)
         || leading_for_each_this_way(eff)
+        || super::delayed_grammar::starts_with_a_time(eff)
     {
         return None;
     }

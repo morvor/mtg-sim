@@ -193,11 +193,21 @@ pub fn pay_total_power(
     let need = g.eval_value(power, ctx);
     let cands = candidates(g, p, filter, kw, ctx);
     let total = |g: &Game, v: &[ObjectId]| -> i64 { v.iter().map(|c| power_for(g, kw, *c)).sum() };
+    // The most powerful ones until the total is reached: no fewer can have it.
+    let mut fewest = Vec::new();
+    let mut by_power = cands.clone();
+    by_power.sort_by_key(|c| std::cmp::Reverse(power_for(g, kw, *c)));
+    for c in by_power {
+        if total(g, &fewest) >= need {
+            break;
+        }
+        fewest.push(c);
+    }
     let n = cands.len() as u32;
     let entities: Vec<Entity> = cands.iter().map(|c| Entity::Object(*c)).collect();
     let prompt = format!("Choose creatures to tap with total power {need} or greater");
     let answer: Vec<ObjectId> = g
-        .ask_entities(p, src, &prompt, entities, 0, n)
+        .ask_entities(p, src, &prompt, entities, fewest.len() as u32, n)
         .into_iter()
         .filter_map(|e| e.object())
         .filter(|o| cands.contains(o))
@@ -205,16 +215,7 @@ pub fn pay_total_power(
     let chosen = if total(g, &answer) >= need {
         answer
     } else {
-        let mut sorted = cands.clone();
-        sorted.sort_by_key(|c| std::cmp::Reverse(power_for(g, kw, *c)));
-        let mut pick = Vec::new();
-        for c in sorted {
-            if total(g, &pick) >= need {
-                break;
-            }
-            pick.push(c);
-        }
-        pick
+        fewest
     };
     if total(g, &chosen) < need {
         return Err(Illegal(format!("not enough total power to tap ({need})")));

@@ -89,7 +89,7 @@ impl Game {
             .into_iter()
             .map(|mut m| {
                 m.to = crate::zones::owners_zone(self, m.obj, m.to);
-                m
+                self.with_replaced_entry(m)
             })
             .collect();
         // CR 400.6: an object a state-based action is moving at the same time.
@@ -108,17 +108,14 @@ impl Game {
                 .collect(),
         );
         // CR 614.13a: so can't the objects leaving their zones at the same time.
-        let leaving_together: Vec<ObjectId> = if self.entering.is_empty() {
-            vec![]
-        } else {
-            moves
-                .iter()
-                .filter(|m| m.to != Zone::Battlefield)
-                .map(|m| m.obj)
-                .collect()
-        };
+        let leaving_together: Vec<ObjectId> = moves
+            .iter()
+            .filter(|m| m.to != Zone::Battlefield)
+            .map(|m| m.obj)
+            .collect();
         let prev_leaving_together =
             std::mem::replace(&mut self.zones.leaving_together, leaving_together);
+        let entered_early = self.zones.entered_early.len();
         let prev_entry_sacrifices = std::mem::take(&mut self.zones.entry_sacrifices);
         let prev_entry_payments = std::mem::take(&mut self.zones.entry_payments);
         let prev_batch_uses = std::mem::replace(&mut self.zones.entry_batch_uses, Some(vec![]));
@@ -215,10 +212,14 @@ impl Game {
                 };
                 finals.push((i, e));
             }
+            // Put onto the battlefield by the effect that replaced its entering: to the
+            // others' effects it's entering at the same time.
+            self.zones.entered_early.extend(self.entered_as_replaced(m));
         }
         self.zones.entry_batch_uses = prev_batch_uses;
         self.zones.batch_statics = prev_batch_statics;
         self.zones.leaving_together = prev_leaving_together;
+        self.zones.entered_early.truncate(entered_early);
         let log = crate::replace_log::batch_end(&log);
         // CR 614.12b: the life and energy chosen to be paid for objects entering at the same
         // time are paid once all the choices have been made.
@@ -347,6 +348,13 @@ impl Game {
             crate::shuffle_rules::put_back_on_top(self, library, &placed_on_top);
         }
         self.entering = prev_entering;
+        // The permanent an effect that replaced its entering put onto the battlefield is what
+        // this move made ("It gains haste", unearth).
+        for (new, m) in out.iter_mut().zip(&moves) {
+            if new.is_none() {
+                *new = self.entered_as_replaced(m);
+            }
+        }
         for (o, status) in status_before {
             if let Some(lb) = self.objects[o.0 as usize].left_battlefield.as_mut() {
                 **lb = status;
@@ -369,7 +377,24 @@ impl Game {
         let entered: Vec<ObjectId> = out.iter().flatten().copied().collect();
         self.entered_simultaneously(&entered);
         crate::replace_log::followup_end(self, log);
+        // CR 903.9c: a melded or merged commander split up was moved by the replacement
+        // effect ([`crate::commander_rules::command_zone_instead`]).
+        for (m, o) in moves.iter().zip(&mut out) {
+            if o.is_none() && self.obj(m.obj).is_commander && crate::merge::is_merged(self, m.obj) {
+                *o = self.obj(m.obj).next;
+            }
+        }
         (out, started)
+    }
+
+    /// The permanent the object `m` would have put onto the battlefield became as an effect
+    /// that replaced its entering put it there all the same ("If this land would enter,
+    /// sacrifice two untapped lands instead. If you do, put this land onto the
+    /// battlefield."), if it's there.
+    fn entered_as_replaced(&self, m: &MoveEv) -> Option<ObjectId> {
+        let now = self.current(m.obj);
+        (m.to == Zone::Battlefield && now != m.obj && self.obj(now).zone == Zone::Battlefield)
+            .then_some(now)
     }
 
     /// Whether a "can't enter the battlefield" effect from a static ability applies to an
@@ -735,7 +760,7 @@ impl Game {
 
     fn perform_move_now(
         &mut self,
-        m: MoveEv,
+        mut m: MoveEv,
         lookback: Option<Arc<LookbackSnapshot>>,
     ) -> Option<ObjectId> {
         let old_id = m.obj;
@@ -1005,9 +1030,22 @@ impl Game {
                     crate::kw::cant_have::drop_ungrantable_keywords(self, first);
                 }
                 self.recompute();
-                // Counters it enters with (CR 122.6): planeswalker loyalty (CR 306.5b),
-                // battle defense (CR 310.4), Saga lore (CR 715.3a), plus effects.
-                let mut counters_to_add = m.etb.counters.clone();
+                // Counters it enters with (CR 122.6): worked out as the event of its entering
+                // was replaced (`entering_counters.rs`). A move that didn't go through the
+                // pipeline has them worked out now, from the permanent.
+                if !m.etb.counters_settled {
+                    let mut here = m.clone();
+                    here.obj = new_id;
+                    here.etb.controller = Some(controller);
+                    for mut c in self.entry_counter_effects(&here, &[]).intrinsic {
+                        self.choose_entering_lore(&mut c, &here);
+                        if let ReplacementAction::EnterWithCounters(k, Value::Const(n)) =
+                            c.def.action
+                        {
+                            m.etb.counters.push((k, n as u32));
+                        }
+                    }
+                }
                 // Copy exceptions that are additional effects or conditional
                 // (CR 707.9e–707.9g).
                 let copy_extras = crate::copy_rules::apply_copy_extras(
@@ -1016,84 +1054,29 @@ impl Game {
                     copy_effect,
                     m.etb.copy_of,
                     &m.etb.copy_extras,
-                    &mut counters_to_add,
                 );
-                let o = self.obj(new_id);
-                if o.is(CardType::Planeswalker) {
-                    // A printed loyalty of X: the X of the spell that became it (CR
-                    // 107.3m; a copy of a spell has the original's, 707.10), 0 if it
-                    // didn't enter as a spell resolving.
-                    let loyalty = if o.chars.loyalty_is_x {
-                        Some(o.cast.as_ref().and_then(|c| c.x).unwrap_or(0))
-                    } else {
-                        o.chars.loyalty
-                    };
-                    if let Some(l) = loyalty {
-                        if l > 0 {
-                            counters_to_add.insert(0, (counters::LOYALTY.into(), l as u32));
-                        }
-                    }
-                }
-                if o.is(CardType::Battle) {
-                    if let Some(d) = o.chars.defense {
-                        if d > 0 {
-                            counters_to_add.insert(0, (counters::DEFENSE.into(), d as u32));
-                        }
-                    }
-                }
-                // CR 715.3a, 715.3b: a Saga enters with lore counters.
-                let lore = crate::saga::entering_lore_counters(self, new_id);
-                if lore > 0 {
-                    counters_to_add.push((counters::LORE.into(), lore));
-                }
                 // CR 122.6a: its controller puts them on it, unless the effect has another
                 // player put them (tribute's chosen opponent).
-                let ctl = self.obj(new_id).controller;
-                // The counters of one kind it's given as it enters are put on it at once:
-                // one event, however many "enters with" effects contributed (CR 122.6,
-                // 614.1c), so Hardened Scales adds one to all of them
-                // (`entering-counters-one-event`).
-                let mut merged: Vec<(CounterKind, u32, PlayerId)> = Vec::new();
-                for (k, n, p) in counters_to_add
-                    .into_iter()
-                    .map(|(k, n)| (k, n, ctl))
-                    .chain(m.etb.counters_by.iter().cloned())
-                {
-                    match merged.iter_mut().find(|(k2, _, p2)| *k2 == k && *p2 == p) {
-                        Some(e) => e.1 += n,
-                        None => merged.push((k, n, p)),
-                    }
-                }
-                // The first part of each kind proposed, for the other players' parts of it.
-                let mut first_part: Vec<ReplEvent> = Vec::new();
-                for (k, n, putter) in merged {
-                    // A destination's "with X counters" for X = 0 gives it none: no event,
-                    // and no kind of counter it has none of (CR 122.1, 122.5).
-                    if n == 0 {
-                        continue;
-                    }
-                    // Counters placed as it enters are part of the ETB event; replacement
-                    // effects on counters still apply (CR 614.16).
+                let given = crate::entering_counters::merged(
+                    m.etb
+                        .counters
+                        .iter()
+                        .map(|(k, n)| (k.clone(), *n, controller))
+                        .chain(m.etb.counters_by.iter().cloned()),
+                );
+                for (kind, n, putter) in given {
                     let ev = ReplEvent::AddCounters {
                         target: Entity::Object(new_id),
-                        kind: k.clone(),
+                        kind,
                         n,
                         source: None,
                         by: Some(putter),
                         origin: crate::events::CounterOrigin::Effect,
                     };
-                    let earlier = first_part
-                        .iter()
-                        .find(|e| matches!(e, ReplEvent::AddCounters { kind, .. } if *kind == k));
-                    // Another player's counters of a kind already proposed: the same
-                    // entering event, so "that many plus one" applies once in all
-                    // (`replace_later_entering_counters`).
-                    let replaced = match earlier.cloned() {
-                        Some(first) => self.replace_later_entering_counters(ev, &first),
-                        None => {
-                            first_part.push(ev.clone());
-                            self.replace(ev)
-                        }
+                    let replaced = if m.etb.counters_settled {
+                        vec![ev]
+                    } else {
+                        self.replace(ev)
                     };
                     for e in replaced {
                         if let ReplEvent::AddCounters {
@@ -1400,7 +1383,11 @@ impl Game {
     /// those of an event still being modified wait for it.
     pub(crate) fn run_post_replacement_effects_now(&mut self) {
         let log = crate::replace_log::post_begin();
+        // These follow an event: they don't modify how objects still to enter do, and may
+        // choose a permanent that has entered (Land Equilibrium's "then sacrifices a land").
+        let entered_early = std::mem::take(&mut self.zones.entered_early);
         crate::followup_loops::run(self);
+        self.zones.entered_early = entered_early;
         crate::replace_log::followup_end(self, log);
     }
 
@@ -2612,8 +2599,7 @@ impl Game {
                         );
                     } else {
                         // CR 120.3e
-                        let marked = &mut self.objects[o.0 as usize].damage;
-                        *marked = marked.saturating_add(amount);
+                        self.objects[o.0 as usize].mark_damage(source, amount);
                     }
                     if deathtouch {
                         self.objects[o.0 as usize].deathtouch_damage = true;

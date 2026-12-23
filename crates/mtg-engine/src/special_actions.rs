@@ -67,6 +67,11 @@ pub struct SpecialState {
     /// you to discard a card" doesn't apply to such a discard (Library of Leng's ruling,
     /// `discard_rules::DISCARDED_BY_EFFECT`).
     pub cost_discards: u32,
+    /// The spell whose optional additional costs are being checked for being payable
+    /// (`cost_choices::Announcing`), its targets and the costs still to be announced not
+    /// chosen yet: a cost reduction that depends on those is assumed to apply, as for a card
+    /// only considered for casting (`spell_costs::undecided`).
+    pub undecided: Option<ObjectId>,
     /// The player casting a spell "if able" during a resolution right now (Wild
     /// Evocation's "casts it without paying its mana cost if able", CR 608.2g): they may
     /// still decline to activate mana abilities for it (CR 601.2g; see

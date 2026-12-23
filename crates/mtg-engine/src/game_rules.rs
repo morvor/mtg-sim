@@ -162,35 +162,17 @@ pub fn lethal_damage_basis(g: &Game, creature: ObjectId) -> i32 {
 }
 
 /// Whether `creature`, with lethal damage marked on it, isn't destroyed by it
-/// ([`GameRule::LethalDamageOnlyFromOneSource`]: no single source dealt it lethal
-/// damage). The damage each source dealt it this turn is what's marked on it (damage is
-/// removed in the cleanup step, CR 514.2), and no source's share can be more than what's
-/// still marked (regeneration removes damage, CR 701.19a).
+/// ([`GameRule::LethalDamageOnlyFromOneSource`]: no single source's damage marked on it is
+/// lethal). Only marked damage counts (CR 120.6): not damage from a source with wither or
+/// infect (CR 120.3d), nor damage removed since (regeneration, CR 701.19a; healing, 701.69a).
 pub fn survives_lethal_damage(g: &Game, creature: ObjectId) -> bool {
     let applies = any_matches(g, creature, |r| match r {
         GameRule::LethalDamageOnlyFromOneSource(f) => Some(f),
         _ => None,
     });
-    if !applies {
-        return false;
-    }
-    let lethal = lethal_damage_basis(g, creature).max(1) as u64;
-    let mut by_source: std::collections::BTreeMap<ObjectId, u64> = Default::default();
-    for e in g.turn_events.iter().chain(g.events.iter()) {
-        if let Event::Damage {
-            source,
-            target: Entity::Object(o),
-            amount,
-            ..
-        } = e
-        {
-            if *o == creature {
-                *by_source.entry(*source).or_default() += u64::from(*amount);
-            }
-        }
-    }
-    let marked = u64::from(g.obj(creature).damage);
-    !by_source.values().any(|&n| n.min(marked) >= lethal)
+    applies
+        && (g.obj(creature).most_damage_from_one_source() as i32)
+            < lethal_damage_basis(g, creature).max(1)
 }
 
 /// Whether damage dealt to `p` is dealt as though its source had infect

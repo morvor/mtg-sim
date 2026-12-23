@@ -61,9 +61,10 @@ fn gorbag_reflexive_mode_is_chosen_only_if_the_creature_was_sacrificed() {
 }
 
 /// The most modes Bumi's enters ability let P0 choose, with `lessons` Lesson cards in the
-/// graveyard.
-fn bumi_max_modes(lessons: usize) -> Option<usize> {
+/// graveyard and `lands` lands to earthbend.
+fn bumi_max_modes(lessons: usize, lands: usize) -> Option<usize> {
     let mut t = TestGame::new(2);
+    t.lands(P0, "Forest", lands);
     for _ in 0..lessons {
         t.graveyard(P0, "Containment Breach");
     }
@@ -80,15 +81,18 @@ fn bumi_max_modes(lessons: usize) -> Option<usize> {
 
 #[test]
 fn bumi_chooses_up_to_x_modes_where_x_counts_lessons() {
-    cr!("700.2", "603.3c");
+    cr!("700.2", "700.2b", "603.3c");
     compiles("Bumi, King of Three Trials");
     // "When Bumi enters, choose up to X, where X is the number of Lesson cards in your
     // graveyard — • Put three +1/+1 counters on Bumi. • Target player scries 3. •
     // Earthbend 3."
-    assert_eq!(bumi_max_modes(2), Some(2));
-    assert_eq!(bumi_max_modes(5), Some(3));
+    assert_eq!(bumi_max_modes(1, 1), Some(1));
+    assert_eq!(bumi_max_modes(2, 1), Some(2));
+    assert_eq!(bumi_max_modes(5, 1), Some(3));
+    // No land to earthbend: only the other two modes can be chosen (CR 700.2b).
+    assert_eq!(bumi_max_modes(5, 0), Some(2));
     // No Lesson in the graveyard: no mode can be chosen.
-    assert!(bumi_max_modes(0).is_none_or(|m| m == 0));
+    assert!(bumi_max_modes(0, 1).is_none_or(|m| m == 0));
     // With one, the first mode: three counters on Bumi.
     let mut t = TestGame::new(2);
     t.graveyard(P0, "Containment Breach");

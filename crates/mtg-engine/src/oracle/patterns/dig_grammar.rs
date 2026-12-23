@@ -814,7 +814,10 @@ fn source_then_steps(l: &str, b: &mut Builder) -> Option<Effect> {
             note_source(Some(&ea), b);
             b.it = Sel::Var(vars::DUG);
             let ec = if sep == ", " {
-                parse_step(c, b)
+                let step = parse_step(c, b);
+                // "It" afterwards: the cards the step took (as in `step_sentence`).
+                b.it = Sel::Var(vars::IT);
+                step
             } else {
                 crate::oracle::effects::parse_simple(c, b)
             };

@@ -363,7 +363,10 @@ impl Renderer<'_> {
                 s
             }
             CostPart::OneOf(costs) => {
-                let items: Vec<String> = costs.iter().map(|c| self.cost(c)).collect();
+                let items: Vec<String> = costs
+                    .iter()
+                    .map(|c| super::effects::lower_first(&self.cost(c)))
+                    .collect();
                 let mut s = items.join(" or ");
                 // "pay {2}" rather than a bare "{2}" in a list of costs; after another
                 // payment ("Pay 2 life or {2}", Tidal Control) the verb is shared.
