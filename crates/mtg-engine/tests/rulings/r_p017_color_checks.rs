@@ -840,16 +840,24 @@ fn apostles_blessing_targets_on_casting_and_chooses_the_quality_on_resolution() 
     let from = t.asked().len();
     bless(&mut t, bears);
     t.settle();
-    let chose_one = |t: &TestGame| {
-        t.asked()[from..].iter().any(|(_, d)| {
-            matches!(d, mtg_engine::decision::Decision::ChooseOption { prompt, .. } if prompt == "Choose one")
-        })
+    // What the questions asked since offered, other than how to pay the {W/P}.
+    let choices = |t: &TestGame| -> Vec<Vec<String>> {
+        let asked = t.asked()[from..].to_vec();
+        let options = |(_, d)| match d {
+            mtg_engine::decision::Decision::ChooseOption { options, .. } => Some(options),
+            _ => None,
+        };
+        let of_a_quality = |o: &Vec<String>| o.contains(&"red".to_string());
+        (asked.into_iter().filter_map(options))
+            .filter(of_a_quality)
+            .collect()
     };
-    assert!(!chose_one(&t));
+    assert!(choices(&t).is_empty());
     // Red is the fifth option (after "artifact", white, blue, black).
     t.answer(P0, DecisionKind::Option, Answer::Index(4));
     t.resolve_all();
-    assert!(chose_one(&t));
+    let qualities = ["artifact", "white", "blue", "black", "red", "green"];
+    assert_eq!(choices(&t), [qualities]);
     // Damage from a red source is prevented; a green one isn't.
     let goblin = t.battlefield(P1, "Raging Goblin");
     t.g.deal_damage(goblin, Entity::Object(bears), 3, false);

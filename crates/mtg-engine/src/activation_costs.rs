@@ -32,10 +32,9 @@ use crate::mana::{ManaCost, ManaSymbol};
 use crate::types::*;
 
 /// A cost reduction waiting for every increase to be applied (CR 601.2f).
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum Reduction {
-    /// {N} less: generic mana (and generic-payable hybrid symbols), then the generic mana
-    /// of a waterbend cost (CR 118.7a).
+    /// {N} less: generic mana, then the generic mana of a waterbend cost (CR 118.7a).
     Generic(u32),
     /// {N} less, keeping at least one mana in the cost.
     GenericMinOne(u32),
@@ -91,77 +90,270 @@ impl CostChanges {
         true
     }
 
-    /// Applies the collected reductions to `cost` (CR 118.7): reductions by an amount of
+    /// Applies the collected reductions to `cost` (CR 118.7), whose hybrid symbols are
+    /// already the halves announced for them where that matters (`hybrid_halves::reduced`,
+    /// CR 601.2b): reductions by an amount of
     /// mana first, then reductions by mana symbols, where `half` chooses the half of a
-    /// hybrid symbol each one uses (CR 118.7e; its index counts the hybrid symbols reduced
-    /// so far).
+    /// hybrid symbol each one uses (CR 118.7e; its index counts the hybrid symbols of the
+    /// reductions in the order found).
     ///
     /// CR 601.2f: "If multiple cost reductions apply, the player may apply them in any
-    /// order." They're applied in an order that leaves the least to pay (register entry
-    /// `cost-reductions-in-the-cheapest-order`): those that "can't reduce the mana in that
-    /// cost to less than one mana" first, while the cost is largest, and among reductions
+    /// order." This order leaves the least to pay (but see [`CostChanges::least`]); the
+    /// player is asked when another total is possible ([`CostChanges::totals`], register
+    /// entry `cost-reduction-order-asked-when-totals-differ`). Those that "can't reduce the mana in that
+    /// cost to less than one mana" go first, while the cost is largest, and among reductions
     /// by mana symbols, those that reduce "only the amount of colored mana you pay" before
     /// those whose colored symbols spill into generic mana (CR 118.7b–c), the "{G} less
-    /// for each ..." kind ([`Reduction::Colored`]) included. Otherwise in the order found
-    /// (reductions with hybrid symbols keep their order, so the halves chosen for them
-    /// stay theirs).
-    pub fn apply(
-        self,
-        cost: &mut Cost,
-        mut half: impl FnMut(usize, &ManaCost, ManaSymbol) -> Half,
-    ) {
-        let mut reductions = self.reductions;
-        reductions.sort_by_key(|r| !matches!(r, Reduction::GenericMinOne(_)));
-        let mut by_symbols = Vec::new();
-        for r in reductions {
-            match r {
-                Reduction::Generic(n) => {
-                    let left = match cost.mana.as_mut() {
-                        Some(m) => crate::cost_rules::reduce_generic_and_hybrid(m, n),
-                        None => n,
-                    };
-                    // CR 601.2f: then the generic mana of a waterbend cost, part of the
-                    // total cost too.
-                    crate::kwa::bending::reduce_waterbend_generic(cost, left);
+    /// for each ..." kind ([`Reduction::Colored`]) included. Otherwise in the order found.
+    pub fn apply(&self, cost: &mut Cost, half: impl Fn(usize, &ManaCost, ManaSymbol) -> Half) {
+        let first = self.first_hybrid_symbols();
+        let mut order: Vec<usize> = (0..self.reductions.len()).collect();
+        // (A stable sort.)
+        order.sort_by_key(|i| match &self.reductions[*i] {
+            Reduction::GenericMinOne(_) => 0,
+            Reduction::Generic(_) => 1,
+            // Colored-only reductions without hybrid symbols first.
+            Reduction::Mana(by, true) if !by.symbols.iter().any(|s| halves(*s).is_some()) => 2,
+            Reduction::Colored(..) | Reduction::Mana(..) => 3,
+        });
+        for i in order {
+            self.reductions[i].apply(cost, first[i], &half);
+        }
+    }
+
+    /// The cost the reductions leave of `cost` by default: the least mana any order can
+    /// leave. That's what [`CostChanges::apply`]'s order leaves, except of some costs with
+    /// hybrid Phyrexian symbols (see [`CostChanges::colors_compete`]).
+    pub fn least(&self, cost: &Cost, half: impl Fn(usize, &ManaCost, ManaSymbol) -> Half) -> Cost {
+        if self.colors_compete(cost) {
+            return self.totals(cost, half).swap_remove(0);
+        }
+        let mut least = cost.clone();
+        self.apply(&mut least, half);
+        least
+    }
+
+    /// The different costs the reductions can leave of `cost`, applied in any order (CR
+    /// 601.2f): the least mana to pay first (of those that leave as little, the one
+    /// [`CostChanges::apply`] leaves).
+    pub fn totals(
+        &self,
+        cost: &Cost,
+        half: impl Fn(usize, &ManaCost, ManaSymbol) -> Half,
+    ) -> Vec<Cost> {
+        /// The most partly reduced costs looked at (a few reductions make a few dozen).
+        const MOST: usize = 4000;
+        let mut usual = cost.clone();
+        self.apply(&mut usual, &half);
+        if !self.order_matters(cost) {
+            return vec![usual];
+        }
+        let key = |c: &Cost| (mana_amount(c), format!("{c:?}"));
+        let first = self.first_hybrid_symbols();
+        let n = self.reductions.len();
+        let mut others = std::collections::BTreeMap::new();
+        let mut seen = std::collections::BTreeSet::new();
+        let mut open = vec![(vec![false; n], cost.clone())];
+        while let Some((applied, c)) = open.pop() {
+            if seen.len() >= MOST {
+                break;
+            }
+            if !seen.insert((applied.clone(), key(&c))) {
+                continue;
+            }
+            if applied.iter().all(|x| *x) {
+                others.insert(key(&c), c);
+                continue;
+            }
+            for i in 0..n {
+                // (Of reductions that are the same, the first left.)
+                let same = |j: usize| !applied[j] && self.reductions[j] == self.reductions[i];
+                if applied[i] || (0..i).any(same) {
+                    continue;
                 }
-                Reduction::GenericMinOne(n) => reduce_keeping_one_mana(cost, n),
-                r @ (Reduction::Colored(..) | Reduction::Mana(..)) => by_symbols.push(r),
+                let mut next = c.clone();
+                self.reductions[i].apply(&mut next, first[i], &half);
+                let mut applied = applied.clone();
+                applied[i] = true;
+                open.push((applied, next));
             }
         }
-        // Colored-only reductions without hybrid symbols first (a stable sort).
-        by_symbols.sort_by_key(|r| {
-            !matches!(r, Reduction::Mana(by, true)
-                if !by.symbols.iter().any(|s| halves(*s).is_some()))
-        });
-        let mut hybrid = 0;
-        for r in by_symbols {
-            let Some(m) = cost.mana.as_mut() else {
-                continue;
+        others.remove(&key(&usual));
+        let mut all: Vec<Cost> = std::iter::once(usual).chain(others.into_values()).collect();
+        // (A stable sort.)
+        all.sort_by_key(mana_amount);
+        all
+    }
+
+    /// Whether the order of the reductions can change what they leave of `cost`: one that
+    /// keeps at least one mana in the cost with one that doesn't, one that reduces only
+    /// colored mana with one whose colored symbols spill into generic mana, or two by symbols
+    /// of different colors where both can reduce the same hybrid Phyrexian symbol of the cost.
+    fn order_matters(&self, cost: &Cost) -> bool {
+        let floor = |r: &Reduction| matches!(r, Reduction::GenericMinOne(_));
+        let colored_only = |r: &Reduction| matches!(r, Reduction::Mana(_, true));
+        let spills =
+            |r: &Reduction| matches!(r, Reduction::Colored(..) | Reduction::Mana(_, false));
+        let any = |f: &dyn Fn(&Reduction) -> bool| self.reductions.iter().any(f);
+        any(&floor) && any(&|r| !floor(r))
+            || any(&colored_only) && any(&spills)
+            || self.colors_compete(cost)
+    }
+
+    /// Whether two reductions by mana of different colors can both reduce the same hybrid
+    /// Phyrexian symbol of `cost` ({G/U/P}): whichever comes first may take the only symbol
+    /// the other could. (The halves of the other hybrid symbols are announced before the
+    /// reductions apply, `hybrid_halves`.)
+    fn colors_compete(&self, cost: &Cost) -> bool {
+        let half_colors = |s: ManaSymbol| -> Vec<Color> {
+            let color = |h: Half| match h {
+                Half::Color(c) => Some(c),
+                _ => None,
             };
-            match r {
-                // "{G} less for each ...": each {G} spills into generic mana when the cost
-                // has no green mana left (CR 118.7b–c).
-                Reduction::Colored(c, n) => {
-                    for _ in 0..n {
-                        crate::cost_rules::reduce_one_colored(m, c, false);
-                    }
+            halves(s).into_iter().flatten().filter_map(color).collect()
+        };
+        let colors: Vec<Vec<Color>> = self
+            .reductions
+            .iter()
+            .map(|r| match r {
+                Reduction::Colored(c, _) => vec![*c],
+                Reduction::Mana(by, _) => by
+                    .symbols
+                    .iter()
+                    .flat_map(|s| match s {
+                        ManaSymbol::Colored(c) | ManaSymbol::Phyrexian(c) => vec![*c],
+                        s => half_colors(*s),
+                    })
+                    .collect(),
+                Reduction::Generic(_) | Reduction::GenericMinOne(_) => vec![],
+            })
+            .collect();
+        cost.mana.iter().flat_map(|m| &m.symbols).any(|s| {
+            let ManaSymbol::PhyrexianHybrid(a, b) = *s else {
+                return false;
+            };
+            let (with_a, with_b): (Vec<bool>, Vec<bool>) = colors
+                .iter()
+                .map(|c| (c.contains(&a), c.contains(&b)))
+                .unzip();
+            // (Two different reductions, one by each color.)
+            (0..colors.len()).any(|i| with_a[i] && (0..colors.len()).any(|j| j != i && with_b[j]))
+        })
+    }
+
+    /// For each reduction, how many hybrid symbols the ones found before it have.
+    fn first_hybrid_symbols(&self) -> Vec<usize> {
+        let mut n = 0;
+        self.reductions
+            .iter()
+            .map(|r| {
+                let first = n;
+                if let Reduction::Mana(by, _) = r {
+                    n += by.symbols.iter().filter(|s| halves(**s).is_some()).count();
                 }
-                Reduction::Mana(by, colored_only) => {
-                    crate::cost_rules::reduce_by(m, &by, colored_only, |_, cur, s| {
-                        let h = half(hybrid, cur, s);
-                        hybrid += 1;
-                        h
-                    });
-                }
-                Reduction::Generic(_) | Reduction::GenericMinOne(_) => {}
+                first
+            })
+            .collect()
+    }
+}
+
+impl Reduction {
+    /// Applies this reduction to `cost`; `first`: the index of its first hybrid symbol.
+    fn apply(
+        &self,
+        cost: &mut Cost,
+        first: usize,
+        half: impl Fn(usize, &ManaCost, ManaSymbol) -> Half,
+    ) {
+        match self {
+            Reduction::Generic(n) => {
+                let left = match cost.mana.as_mut() {
+                    Some(m) => crate::cost_rules::reduce_generic_component(m, *n),
+                    None => *n,
+                };
+                // CR 601.2f: then the generic mana of a waterbend cost, part of the total
+                // cost too.
+                crate::kwa::bending::reduce_waterbend_generic(cost, left);
+            }
+            Reduction::GenericMinOne(n) => reduce_keeping_one_mana(cost, *n),
+            // "{G} less for each ...": each {G} spills into generic mana when the cost has
+            // no green mana left (CR 118.7b–c), a waterbend cost's included (CR 601.2f).
+            Reduction::Colored(c, n) => {
+                let mut none = ManaCost::default();
+                let m = cost.mana.as_mut().unwrap_or(&mut none);
+                let left = (0..*n)
+                    .map(|_| crate::cost_rules::reduce_one_colored(m, *c, false))
+                    .sum();
+                crate::kwa::bending::reduce_waterbend_generic(cost, left);
+            }
+            Reduction::Mana(by, colored_only) => {
+                let mut none = ManaCost::default();
+                let m = cost.mana.as_mut().unwrap_or(&mut none);
+                let left = crate::cost_rules::reduce_by(m, by, *colored_only, |i, cur, s| {
+                    half(first + i, cur, s)
+                });
+                crate::kwa::bending::reduce_waterbend_generic(cost, left);
             }
         }
     }
 }
 
+/// CR 601.2f: "If multiple cost reductions apply, the player may apply them in any order."
+/// `totals`: the total costs the orders give (with how much of each X still represents),
+/// the cheapest first. If they differ, `p` chooses one; by default, the cheapest. They're
+/// compared, and shown, with the minimum total cost `raised` applies to them after the
+/// reductions (Trinisphere; one cost for each way of paying the symbols it depends on).
+/// Only the cheapest and those `payable` says could be paid are offered, as for optional
+/// costs: a total the player can't pay would only reverse the spell or ability (CR 734.1).
+pub fn choose_total(
+    g: &mut Game,
+    p: PlayerId,
+    source: Option<ObjectId>,
+    totals: Vec<(Cost, u32)>,
+    raised: impl Fn(&Game, &Cost) -> Vec<Cost>,
+    payable: impl Fn(&Game, &Cost) -> bool,
+) -> (Cost, u32) {
+    let mut different: Vec<(Cost, u32)> = Vec::new();
+    let mut seen: Vec<String> = Vec::new();
+    let mut labels: Vec<String> = Vec::new();
+    for t in totals {
+        let ways = raised(g, &t.0);
+        let key = format!("{ways:?}");
+        if !seen.contains(&key) && (different.is_empty() || ways.iter().any(|c| payable(g, c))) {
+            labels.push(match &ways[..] {
+                [one] => total_label(one),
+                _ => total_label(&t.0),
+            });
+            seen.push(key);
+            different.push(t);
+        }
+    }
+    let i = g.ask_option(
+        p,
+        source,
+        "Apply the cost reductions in the order that makes the total cost",
+        labels,
+    );
+    crate::costs_export::reductions_ordered(i > 0);
+    different.swap_remove(i)
+}
+
+/// The mana of a total cost, as a choice between total costs shows it.
+fn total_label(c: &Cost) -> String {
+    let mut label = match &c.mana {
+        Some(m) if !m.symbols.is_empty() => m.to_string(),
+        _ => "{0}".into(),
+    };
+    let w = waterbend_generic(c);
+    if w > 0 {
+        label.push_str(&format!(" and waterbend {{{w}}}"));
+    }
+    label
+}
+
 /// The mana `cost` asks for: its mana component (with X already announced) and the
 /// generic mana of a waterbend cost.
-fn mana_amount(cost: &Cost) -> u32 {
+pub(crate) fn mana_amount(cost: &Cost) -> u32 {
     cost.mana.as_ref().map_or(0, |m| m.mana_value()) + waterbend_generic(cost)
 }
 
@@ -539,10 +731,15 @@ pub fn add_change_for_targets(
         let mut trial = cost.clone();
         let mut ch = changes.clone();
         ch.add(g, &mut trial, change, &ctx);
-        ch.apply(&mut trial, |_, cur, s| {
-            crate::cost_rules::default_half(cur, s)
+        let reduce = |c: &Cost| {
+            let half = |_: usize, cur: &ManaCost, s| crate::cost_rules::default_half(cur, s);
+            vec![(ch.least(c, half), 0)]
+        };
+        // Its hybrid symbols paid with the halves that leave the least.
+        let left = crate::costs_export::uncaptured(|| {
+            let ways = crate::hybrid_halves::reduced(g, None, &trial, &reduce).ways;
+            ways.first().map_or(0, |w| mana_amount(&w.cost))
         });
-        let left = mana_amount(&trial);
         if best.as_ref().is_none_or(|(b, _)| left < *b) {
             best = Some((left, ctx));
         }

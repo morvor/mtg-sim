@@ -428,8 +428,8 @@ fn slot_json(g: &Game, s: &Slot, active: bool, ctx: &Ctx) -> Result<J, String> {
     let min = g.target_min(spec, ctx);
     let max = g.eval_value(&spec.max, ctx).max(0) as usize;
     // An amount a cost sets ("that Equipment's mana value", Captain America, First Avenger)
-    // isn't known as the targets are chosen: it's divided once the costs are paid (register
-    // `division-after-cost-amount`), so the slot has no amount to divide here.
+    // isn't known as the targets are chosen: it's divided once the player has said what pays
+    // the cost (register `division-names-the-cost-payment-first`), so the slot has no amount to divide here.
     let after_costs = spec
         .divide
         .as_ref()

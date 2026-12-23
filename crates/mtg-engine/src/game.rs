@@ -285,8 +285,8 @@ impl Player {
 pub enum Affected {
     /// A fixed set of objects, locked in when the effect began (CR 611.2c).
     Objects(Vec<ObjectId>),
-    /// Objects matching a filter, evaluated continuously (used for effects created by
-    /// static-like resolved abilities such as "creatures you control get +1/+1 for as long as ...").
+    /// Objects matching a filter, evaluated continuously: an effect that isn't locked in
+    /// (a static ability's that goes on after its source left, `kw/lingering_statics.rs`).
     Filter(Filter),
 }
 
@@ -419,6 +419,23 @@ pub struct EnteredPermanent {
     pub as_entered: Option<(Arc<Characteristics>, bool)>,
 }
 
+/// One creature's attack as it was declared (CR 508.1, 608.2i): what it is about doesn't
+/// change if someone takes the creature, or what it attacked, afterwards.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct DeclaredAttack {
+    pub attacker: ObjectId,
+    /// Who controlled it: the player who attacked with it (CR 508.3c-e, 508.6).
+    pub by: PlayerId,
+    /// The player or permanent it attacked.
+    pub target: Entity,
+    /// That player, or the controller of the planeswalker or protector of the battle.
+    pub defender: PlayerId,
+    /// It attacked a planeswalker (not a battle or a player).
+    pub planeswalker: bool,
+    /// Which combat phase of the turn it was declared in.
+    pub combat: u32,
+}
+
 /// Facts about the current turn used by abilities that look back ("if a creature died
 /// this turn", storm count, etc.).
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
@@ -452,6 +469,10 @@ pub struct TurnHistory {
     pub damage_dealt_to_players: BTreeMap<PlayerId, u32>,
     pub players_attacked: BTreeSet<PlayerId>,
     pub attackers: Vec<ObjectId>,
+    /// The players who controlled a creature as it was declared as an attacker (CR 508.3d):
+    /// with shared team turns, not always the one player whose turn it is.
+    #[serde(default)]
+    pub attacking_players: BTreeSet<PlayerId>,
     /// The creatures that could have been declared as attackers during this turn's
     /// declare attackers steps, as each began ([`crate::ability::Filter::CouldAttackThisTurn`]).
     #[serde(default)]
@@ -565,10 +586,10 @@ pub struct TurnHistory {
     /// been controlled continuously by its controller since the beginning of the turn.
     #[serde(default)]
     pub began_at: Timestamp,
-    /// Attacks declared this turn: (creature, what it attacked, the defending player)
-    /// ("a player it has already attacked this turn"). Recorded by `kw/block_history.rs`.
+    /// Attacks declared this turn ("a player it has already attacked this turn", "each
+    /// opponent who attacked you this turn"). Recorded by `kw/block_history.rs`.
     #[serde(default)]
-    pub attacks: Vec<(ObjectId, Entity, PlayerId)>,
+    pub attacks: Vec<DeclaredAttack>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -658,14 +679,6 @@ pub struct ActiveStatics {
     /// {W}{U}{B}{R}{G} rather than pay the mana cost for spells you cast"), with the
     /// once-each-turn use each is: see `kw/offered_costs.rs`.
     pub offered_alt_costs: Vec<crate::kw::offered_costs::OfferedAltCost>,
-    /// The objects each static ability's continuous effect applied to in this computation
-    /// (its set is determined as it starts to apply, CR 613.6), by (source, ability uid),
-    /// sorted. Kept in look-back snapshots (`LookbackSnapshot::static_affected`) for an
-    /// effect that outlives its source (Titania's Song). The key is a pair so that debug
-    /// output shows it as `(ObjectId(n), uid)`, which `properties::agent::rename_uids`
-    /// renames: an ability created during a game (the Ring's emblem) has another uid each
-    /// time the game is played.
-    pub continuous_affected: std::sync::Arc<Vec<((ObjectId, u64), Vec<ObjectId>)>>,
 }
 
 #[derive(Clone, Debug)]
@@ -858,6 +871,16 @@ pub struct Game {
     /// on the battlefield, which "if [a permanent] would enter" effects check (CR 614.12;
     /// `Game::replace_rec`).
     pub(crate) entering_chars: Option<(ObjectId, Box<Characteristics>)>,
+    /// While a process milling a library is about to repeat forever (CR 733.3,
+    /// `kw/mill_until.rs`): a card's owner can't choose the replacement effect that puts it
+    /// back into the library over one that puts it elsewhere.
+    pub(crate) must_not_return_to_library: bool,
+    /// Whether a card moved since this was last cleared whose owner could choose between
+    /// those two kinds of effects.
+    pub(crate) library_return_was_a_choice: bool,
+    /// While a process that may repeat is performed (`repeat_process.rs`): the cards its
+    /// current pass moves from libraries, and whether one of them must leave.
+    pub(crate) process_pass: Option<Box<crate::repeat_process::Pass>>,
     /// While tokens are being created "attached to" an object or player: what they enter
     /// attached to (`Some(None)`: an undefined object or player), CR 303.4f–i, 301.5e.
     pub token_attach: Option<Option<Entity>>,
@@ -895,6 +918,9 @@ pub struct Game {
     /// What the latest cost paid with [`Game::pay_cost`] paid (the cards a "you may pay
     /// {1} and discard a card" cost discarded, for "the discarded card").
     pub last_paid: Option<crate::casting::PaidCost>,
+    /// What the instructions being performed tell about a question one of them asks, for
+    /// its text only.
+    pub(crate) asking: crate::prompts::Asking,
     /// Coins and dice (CR 705, 706).
     pub dice: crate::dice::DiceState,
     /// Zone bookkeeping: face-down exiled cards players may look at, revealed top cards
@@ -1056,6 +1082,9 @@ impl Game {
             step_start_actions: vec![],
             entering: vec![],
             entering_chars: None,
+            must_not_return_to_library: false,
+            library_return_was_a_choice: false,
+            process_pass: None,
             token_attach: None,
             token_counters: vec![],
             token_attack_options: vec![],
@@ -1069,6 +1098,7 @@ impl Game {
             start: Default::default(),
             special: Default::default(),
             last_paid: None,
+            asking: Default::default(),
             dice: Default::default(),
             zones: Default::default(),
             reveals: Default::default(),
@@ -1199,6 +1229,8 @@ impl Game {
             .collect()
     }
 
+    /// The active player, with shared team turns the first of them only: to ask whether it's a
+    /// player's turn, use [`Game::is_active_player`] (CR 805.4a).
     pub fn active_player(&self) -> PlayerId {
         self.turn.active
     }
@@ -1454,6 +1486,7 @@ impl Game {
         } else {
             decision
         };
+        let decision = crate::prompts::named(self, decider, decision);
         let agents = self.agents.clone();
         let mut guard = agents
             .0
@@ -1510,9 +1543,26 @@ impl Game {
         min: u32,
         max: u32,
     ) -> Vec<Entity> {
+        self.ask_entities_together(player, source, prompt, candidates, min, (max, max))
+    }
+
+    /// [`Self::ask_entities`] of entities that must go together, of which at most `most` can
+    /// (`target_groups::most_together`): that many are offered. An answer of more, up to
+    /// `max`, is returned as it is, for the caller to keep what goes together of it
+    /// (`target_groups::fit_together`; register `together-choice-completed-by-the-player`).
+    pub fn ask_entities_together(
+        &mut self,
+        player: PlayerId,
+        source: Option<ObjectId>,
+        prompt: &str,
+        candidates: Vec<Entity>,
+        min: u32,
+        (most, max): (u32, u32),
+    ) -> Vec<Entity> {
         let max = max.min(candidates.len() as u32);
-        let min = min.min(max);
-        if candidates.is_empty() || max == 0 {
+        let most = most.min(max);
+        let min = min.min(most);
+        if candidates.is_empty() || most == 0 {
             return vec![];
         }
         let ans = self.ask(
@@ -1522,7 +1572,7 @@ impl Game {
                 prompt: prompt.to_string(),
                 candidates: candidates.clone(),
                 min,
-                max,
+                max: most,
             },
         );
         if let Answer::Entities(v) = ans {
@@ -1546,8 +1596,21 @@ impl Game {
         min: u32,
         max: u32,
     ) -> Vec<ObjectId> {
+        self.ask_objects_together(player, source, prompt, candidates, min, (max, max))
+    }
+
+    /// [`Self::ask_entities_together`] of objects.
+    pub fn ask_objects_together(
+        &mut self,
+        player: PlayerId,
+        source: Option<ObjectId>,
+        prompt: &str,
+        candidates: Vec<ObjectId>,
+        min: u32,
+        most_and_max: (u32, u32),
+    ) -> Vec<ObjectId> {
         let c = candidates.into_iter().map(Entity::Object).collect();
-        self.ask_entities(player, source, prompt, c, min, max)
+        self.ask_entities_together(player, source, prompt, c, min, most_and_max)
             .into_iter()
             .filter_map(Entity::object)
             .collect()
@@ -1643,6 +1706,17 @@ impl Game {
     /// object into its owner's library ("Shuffle Green Sun's Zenith into its owner's
     /// library", performed by its controller: [`Event::ShuffledByAnother`]).
     pub fn shuffle_library_by(&mut self, p: PlayerId, by: PlayerId) {
+        self.randomize_library(p);
+        if by == p {
+            self.emit(Event::Shuffled { player: p });
+        } else {
+            self.emit(Event::ShuffledByAnother { library: p, by });
+        }
+    }
+
+    /// Puts `p`'s library in a random order, as a shuffle does ([`Self::shuffle_library_by`]
+    /// reports the shuffle).
+    pub(crate) fn randomize_library(&mut self, p: PlayerId) {
         use rand::seq::SliceRandom;
         // CR 701.20d: revealed cards that are reordered stop being revealed and become new
         // objects (a revealed top card included: it's revealed anew, CR 401.6). Which are
@@ -1657,11 +1731,6 @@ impl Game {
         crate::search_rules::library_shuffled(self, p);
         // "For as long as that card remains on top of your library" ends.
         crate::cast_rules::library_shuffled(self, p);
-        if by == p {
-            self.emit(Event::Shuffled { player: p });
-        } else {
-            self.emit(Event::ShuffledByAnother { library: p, by });
-        }
     }
 
     pub fn random_range(&mut self, lo: u32, hi_inclusive: u32) -> u32 {

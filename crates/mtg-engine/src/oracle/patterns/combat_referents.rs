@@ -398,6 +398,8 @@ fn attack_conditions(c: &str) -> Option<Condition> {
             other: Box::new(other),
             past,
             planeswalkers,
+            // "Whenever an opponent attacks, if they attacked you": in that attack.
+            this_combat: past,
         }
     };
     let some_player =

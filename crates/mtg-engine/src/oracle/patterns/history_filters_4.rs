@@ -483,6 +483,7 @@ fn subject_qualifier(q: &str) -> Option<PlayerFilter> {
                 other: Box::new(PlayerFilter::You),
                 past: true,
                 planeswalkers,
+                this_combat: false,
             });
         }
     }

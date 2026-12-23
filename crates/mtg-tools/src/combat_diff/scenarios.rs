@@ -26,11 +26,13 @@ fn tap(t: &mut TestGame, id: ObjectId) {
     t.g.dirty = true;
 }
 
-fn loyalty(t: &mut TestGame, id: ObjectId, n: u32) {
-    t.g.objects[id.0 as usize]
-        .counters
-        .insert(counters::LOYALTY.into(), n);
+fn counter(t: &mut TestGame, id: ObjectId, kind: &str, n: u32) {
+    t.g.objects[id.0 as usize].counters.insert(kind.into(), n);
     t.g.dirty = true;
+}
+
+fn loyalty(t: &mut TestGame, id: ObjectId, n: u32) {
+    counter(t, id, counters::LOYALTY, n);
 }
 
 fn damage_answer(t: &mut TestGame, p: PlayerId, v: &[i64]) {
@@ -128,6 +130,49 @@ pub fn scenarios() -> Vec<(&'static str, Build)> {
             let b = t.battlefield(P0, "Grizzly Bears");
             t.attack(&[(a, pl(P1)), (b, pl(P1))], &[]);
         }),
+        // Conditional requirements (README reading 24): a cost, a limit and a group. Each
+        // declares what one of the creatures left home stops.
+        ("Magnetic Web and an unpaid Phyrexian Marauder", |t| {
+            t.battlefield(P0, "Magnetic Web");
+            let a = t.battlefield(P0, "Grizzly Bears");
+            let b = t.battlefield(P0, "Phyrexian Marauder");
+            counter(t, a, "magnet", 1);
+            counter(t, b, "magnet", 1);
+            counter(t, b, "+1/+1", 2);
+            t.attack(&[(a, pl(P1))], &[]);
+        }),
+        ("War's Toll and Silent Arbiter", |t| {
+            let a = t.battlefield(P0, "Grizzly Bears");
+            let _b = t.battlefield(P0, "Hill Giant");
+            t.battlefield(P1, "War's Toll");
+            t.battlefield(P1, "Silent Arbiter");
+            t.attack(&[(a, pl(P1))], &[]);
+        }),
+        (
+            "Crawlspace, a creature that must attack and Ekundu Cyclops",
+            |t| {
+                let a = t.battlefield(P0, "Crazed Goblin");
+                let _c = t.battlefield(P0, "Ekundu Cyclops");
+                let b = t.battlefield(P0, "Grizzly Bears");
+                t.battlefield(P1, "Crawlspace");
+                t.attack(&[(a, pl(P1)), (b, pl(P1))], &[]);
+            },
+        ),
+        ("War's Toll and two Orcish Conscripts", |t| {
+            let a = t.battlefield(P0, "Grizzly Bears");
+            t.battlefield(P0, "Orcish Conscripts");
+            t.battlefield(P0, "Orcish Conscripts");
+            t.battlefield(P1, "War's Toll");
+            t.attack(&[(a, pl(P1))], &[]);
+        }),
+        ("Viashino Bey and Propaganda", |t| {
+            t.lands(P0, "Mountain", 4);
+            let a = t.battlefield(P0, "Viashino Bey");
+            let b = t.battlefield(P0, "Grizzly Bears");
+            t.battlefield(P0, "Hill Giant");
+            t.battlefield(P1, "Propaganda");
+            t.attack(&[(a, pl(P1)), (b, pl(P1))], &[]);
+        }),
         // cards.rs cant_attack_alone_rulings, cr_examples 508.1c.
         ("Mogg Flunkies and Raging Kronch attack together", |t| {
             let a = t.battlefield(P0, "Mogg Flunkies");
@@ -157,6 +202,31 @@ pub fn scenarios() -> Vec<(&'static str, Build)> {
             let c = t.battlefield(P0, "Dauthi Slayer");
             t.battlefield(P1, "Crawlspace");
             t.attack(&[(a, pl(P1)), (b, pl(P1)), (c, pl(P1))], &[]);
+        }),
+        // The reference's reading 24: a conditional requirement asks nothing of a creature
+        // that stays home because attacking has a cost or would break a limit on attackers.
+        ("War's Toll and Ghostly Prison, one attacker", |t| {
+            t.lands(P0, "Plains", 6);
+            let a = t.battlefield(P0, "Grizzly Bears");
+            t.battlefield(P0, "Hill Giant");
+            t.battlefield(P0, "Dauthi Slayer");
+            t.battlefield(P1, "War's Toll");
+            t.battlefield(P1, "Ghostly Prison");
+            t.attack(&[(a, pl(P1))], &[]);
+        }),
+        ("War's Toll and Silent Arbiter, one attacker", |t| {
+            let a = t.battlefield(P0, "Grizzly Bears");
+            t.battlefield(P0, "Hill Giant");
+            t.battlefield(P1, "War's Toll");
+            t.battlefield(P1, "Silent Arbiter");
+            t.attack(&[(a, pl(P1))], &[]);
+        }),
+        ("Viashino Bey and Ghostly Prison", |t| {
+            t.lands(P0, "Plains", 2);
+            let a = t.battlefield(P0, "Viashino Bey");
+            t.battlefield(P0, "Grizzly Bears");
+            t.battlefield(P1, "Ghostly Prison");
+            t.attack(&[(a, pl(P1))], &[]);
         }),
         // cards.rs silent_arbiter_blocks; cr_examples 508.1d.
         ("Silent Arbiter", |t| {
@@ -480,13 +550,18 @@ mod tests {
         assert_eq!(t.disagreed, 0, "{:?}", t.groups.keys().collect::<Vec<_>>());
         assert!(t.total_compared() >= scenarios().len());
         // The disagreements registered readings explain (the nversion-combat-2 report):
-        // reading 7's scenario, where the engine offers the defending player trample.
+        // reading 7's scenario, where the engine offers the defending player trample, and
+        // one of reading 24's, where the engine refuses an attack that brings a requirement
+        // into force and doesn't obey it (item diff-triage-1).
         assert_eq!(
             t.readings
                 .iter()
                 .map(|(k, v)| (k.as_str(), *v))
                 .collect::<Vec<_>>(),
-            vec![("banding-assigner-may-trample-over", 1)]
+            vec![
+                ("banding-assigner-may-trample-over", 1),
+                ("conditional-attack-requirements-in-force", 1)
+            ]
         );
     }
 }

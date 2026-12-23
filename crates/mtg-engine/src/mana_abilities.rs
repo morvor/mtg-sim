@@ -87,6 +87,9 @@ pub struct ManaSource {
     /// 601.2g), so it's listed once per activation a payment could make (see
     /// [`repeat_bound`]); the planner uses them in order.
     pub repeat: u32,
+    /// In a plan: this ability sacrifices its permanent, whose card is then exiled for
+    /// delve rather than pay a generic mana of the cost ([`SpendContext::fed`]).
+    pub delved: bool,
 }
 
 /// What makes a unit of mana a triggered mana ability adds as a permanent is tapped for mana
@@ -772,6 +775,16 @@ fn production_units_raw(g: &Game, e: &Effect, ctx: &Ctx) -> Option<Vec<Vec<ManaT
         }
         _ => None,
     }
+}
+
+/// Whether the mana ability being activated was planned for a pending payment (CR 601.2g,
+/// 605.3a), which counts on its mana: `Game::mana_hint` names the types planned (it names
+/// none when an effect has the player activate mana abilities, with no payment pending).
+/// The choices the ability asks for are then those the plan made: a player chosen to add
+/// the mana ("A player of your choice adds {C}", "Choose a player. That player adds ...")
+/// is the player paying (register `planned-mana-goes-to-the-player-paying`).
+pub(crate) fn planned_for_a_payment(g: &Game) -> bool {
+    g.mana_hint.as_ref().is_some_and(|h| !h.is_empty())
 }
 
 /// Among the options of a "choose one" effect that each add mana ("Add {W}{W}, {W}{U}, or
@@ -1712,6 +1725,7 @@ fn add_mana_with(
             persistent: false,
             until_end_of_combat: false,
             turn: 0,
+            activation: g.player_control.current_activation,
             // A separate delayed triggered ability for each mana (CR 106.6a).
             rider: rider.as_ref().map(|r| {
                 Box::new(ManaRider {
@@ -1819,6 +1833,18 @@ fn source_restriction(source: &ManaSource) -> Option<&ManaRestriction> {
         AbilityKind::Spell(s) => effect_restriction(&s.body.effect),
         _ => None,
     }
+}
+
+/// Whether `p` has mana, or a permanent with a mana ability that makes some, that can't pay
+/// generic mana ([`ManaRestriction::NotGeneric`]: Jegantha, the Wellspring).
+pub(crate) fn has_mana_not_for_generic(g: &Game, p: PlayerId) -> bool {
+    let makes_some = |a: &Ability| {
+        matches!(&a.kind, AbilityKind::Activated(act) if act.is_mana_ability
+            && matches!(effect_restriction(&act.body.effect), Some(ManaRestriction::NotGeneric)))
+    };
+    g.player(p).mana_pool.mana.iter().any(|m| !m.pays_generic())
+        || g.permanents()
+            .any(|o| o.controller == p && o.chars.abilities.iter().any(makes_some))
 }
 
 /// Whether mana `source` would produce with an effect that has this spending restriction may
@@ -2672,6 +2698,7 @@ fn sources_inner(
                     cost_sources: 0,
                     cost_mana: Vec::new(),
                     repeat,
+                    delved: false,
                 };
                 // Mana that depends on the object the cost takes ("any type the sacrificed
                 // land could produce", "X mana ..., where X is 1 plus the exiled creature's
@@ -2849,6 +2876,7 @@ fn offer_sources(g: &Game, p: PlayerId) -> Vec<ManaSource> {
                 cost_sources: 0,
                 cost_mana: Vec::new(),
                 repeat: 0,
+                delved: false,
             });
         }
     }
@@ -3125,6 +3153,7 @@ pub fn potential_mana_count(g: &Game, p: PlayerId, reserve: Option<ObjectId>) ->
                 restriction_ok: true,
                 generic_ok: true,
                 run: None,
+                card: false,
             })
         })
         .collect();
@@ -3303,6 +3332,7 @@ fn same_unit(a: &Unit, b: &Unit) -> bool {
         && a.restriction_ok == b.restriction_ok
         && a.generic_ok == b.generic_ok
         && a.run.map(|r| r.at) == b.run.map(|r| r.at)
+        && a.card == b.card
 }
 
 /// A unit of mana available for planning: from the pool or from a source.
@@ -3322,6 +3352,9 @@ struct Unit {
     /// It's one of a run of its source's units of one type ([`ManaSource::one_type`]):
     /// they pay only as one type between them.
     run: Option<Run>,
+    /// Not mana but the card of the permanent its source sacrifices, exiled for delve
+    /// ([`SpendContext::fed`]): it has no type and pays only for generic mana.
+    card: bool,
 }
 
 /// A run of units of one type in a payment: which of all the sources' runs it is, and its
@@ -3429,7 +3462,7 @@ fn units_needed(reqs: &[Req]) -> usize {
 
 /// The activations of a payment, in the order they're carried out, each with the types its
 /// units are planned as.
-type Plan = Vec<(ManaSource, Vec<ManaType>)>;
+pub(crate) type Plan = Vec<(ManaSource, Vec<ManaType>)>;
 
 /// Whether two sources are uses of one ability.
 fn same_ability(a: &ManaSource, b: &ManaSource) -> bool {
@@ -3473,32 +3506,23 @@ struct FirstCost<'a> {
 }
 
 /// The units of mana there are to pay `spend` with: the pool's (except those at `skip_pool`),
-/// then those `sources` make.
+/// then those `sources` make, each source's with the card of its permanent if that's one of
+/// `fed` ([`SpendContext::fed`]) and it sacrifices it.
 fn units_for(
     g: &Game,
     p: PlayerId,
     spend: &SpendContext,
     sources: &[ManaSource],
     skip_pool: &[usize],
+    fed: &[ObjectId],
 ) -> Vec<Unit> {
     // Mana that may be spent as though it were mana of any color (CR 602.1e) can meet
     // any colored requirement; white mana spent as though it were red can meet a red one;
     // mana spent only as though it were colorless meets only generic and {C} ones
-    // (CR 609.4b), and is colorless for the other permissions: one for its own type no
-    // longer applies to it, one for any mana does (register
+    // (CR 609.4b), whatever the other permissions are (register
     // `only-as-colorless-before-other-spend-permissions`).
     let rules = crate::kw::spend_rules::with_player_rules(g, p, &spend.rules);
-    let widen_snow = |types: Vec<ManaType>, snow: bool| {
-        let mut types: Vec<ManaType> = types
-            .into_iter()
-            .map(|t| {
-                if rules.colorless_only.contains(&t) {
-                    ManaType::C
-                } else {
-                    t
-                }
-            })
-            .collect();
+    let widen = |mut types: Vec<ManaType>, snow: bool| {
         if types.iter().any(|t| spend.any_color.contains(t)) || (snow && rules.snow_any_color) {
             for c in ALL_COLORS {
                 if !types.contains(&c) {
@@ -3513,6 +3537,23 @@ fn units_for(
             }
         }
         types
+    };
+    let widen_snow = |types: Vec<ManaType>, snow: bool| {
+        let restricted = |t: &ManaType| rules.colorless_only.contains(t);
+        if types.iter().any(restricted) {
+            // The types it could be made as that aren't restricted are widened as usual.
+            let free: Vec<ManaType> = types.iter().copied().filter(|t| !restricted(t)).collect();
+            let mut out = if free.is_empty() {
+                Vec::new()
+            } else {
+                widen(free, snow)
+            };
+            if !out.contains(&ManaType::C) {
+                out.push(ManaType::C);
+            }
+            return out;
+        }
+        widen(types, snow)
     };
     let mut units: Vec<Unit> = Vec::new();
     for (i, m) in g.player(p).mana_pool.mana.iter().enumerate() {
@@ -3533,6 +3574,7 @@ fn units_for(
             restriction_ok: spend.check_only || m.can_spend_in(g, p, spend),
             generic_ok: m.pays_generic(),
             run: None,
+            card: false,
         });
     }
     let mut runs = 0;
@@ -3577,6 +3619,20 @@ fn units_for(
                     .iter()
                     .position(|r| (r.start..r.start + r.len).contains(&k))
                     .map(|at| Run { id: runs + at, at }),
+                card: false,
+            });
+        }
+        if s.sacrifices() && fed.contains(&s.obj) {
+            units.push(Unit {
+                types: Vec::new(),
+                made: Vec::new(),
+                snow: false,
+                source: Some(si),
+                pool_index: None,
+                restriction_ok: true,
+                generic_ok: true,
+                run: None,
+                card: true,
             });
         }
         runs += open.len();
@@ -3594,19 +3650,22 @@ fn solve_payment(
     means: &Means,
 ) -> Option<Plan> {
     let sources = means.sources;
-    let units = units_for(g, p, spend, sources, means.skip_pool);
+    let fed = &spend.fed.permanents;
+    let units = units_for(g, p, spend, sources, means.skip_pool, fed);
     let mut first_units = Vec::new();
     if let Some(first) = means.first {
-        first_units = units_for(g, p, first.spend, sources, means.skip_pool);
+        first_units = units_for(g, p, first.spend, sources, means.skip_pool, fed);
         for u in &mut first_units {
             let may = |s: usize| !same_ability(&sources[s], first.of);
             let may = |s: usize| may(s) && sources[s].sparing(first.spared).is_some();
-            u.restriction_ok &= u.source.is_none_or(may);
+            // (A card exiled for delve pays only for the spell with delve.)
+            u.restriction_ok &= !u.card && u.source.is_none_or(may);
         }
     }
     let mut planner = Planner::new(reqs, &units, sources, means.life, need_infos(spend));
     planner.life_for = crate::payment_rules::life_for_mana(g, p);
     planner.x_distinct = spend.x_spend.is_some_and(|x| x.distinct);
+    planner.cards_left = spend.fed.generic;
     // "Players can't pay life to cast spells ..." (Phyrexian mana, CR 107.4f; see
     // `rule_statics::payment`).
     planner.phyrexian_life = !crate::rule_statics::payment::forbids_life(g, p, spend.cost_of);
@@ -3639,7 +3698,7 @@ fn solve_payment(
         let mut types: Vec<(usize, ManaType)> = planner
             .assign
             .iter()
-            .filter(|(u, _)| units[*u].source == Some(si))
+            .filter(|(u, _)| units[*u].source == Some(si) && !units[*u].card)
             .map(|&(u, t)| (u - start, made((u, t))))
             .collect();
         types.sort_by_key(|(u, _)| *u);
@@ -3648,6 +3707,8 @@ fn solve_payment(
             s = s.sparing(first.spared)?;
         }
         s.planned = planned_mana(&s, &types);
+        let mut used = planner.assign.iter().map(|(u, _)| &units[*u]);
+        s.delved = used.any(|u| u.card && u.source == Some(si));
         out.push((s, types.into_iter().map(|(_, t)| t).collect()));
     }
     if let Some(first) = means.first {
@@ -3748,6 +3809,8 @@ struct Planner<'a> {
     assign: Vec<(usize, ManaType)>,
     /// Generic mana owed for {2/C} symbols paid with two generic mana.
     extra_generic: usize,
+    /// How many more cards may be exiled for delve ([`SpendContext::fed`]).
+    cards_left: usize,
     /// The life a use of each source costs ([`ManaSource::life`]).
     source_life: Vec<u32>,
     /// Life paid so far: for Phyrexian symbols and for uses of special actions.
@@ -3995,6 +4058,7 @@ impl<'a> Planner<'a> {
             in_use: vec![0; n],
             assign: Vec::new(),
             extra_generic: 0,
+            cards_left: 0,
             source_life: sources.iter().map(|s| s.life).collect(),
             life_used: 0,
             source_damage: sources.iter().map(|s| s.damage).collect(),
@@ -4185,7 +4249,7 @@ impl<'a> Planner<'a> {
     /// Whether a unit is still free to pay with, ignoring conflicts.
     fn open(&self, u: usize) -> bool {
         let unit = &self.units[u];
-        !self.used[u] && unit.restriction_ok && !unit.types.is_empty()
+        !self.used[u] && unit.restriction_ok && (unit.card || !unit.types.is_empty())
     }
 
     fn usable(&self, u: usize) -> bool {
@@ -4207,7 +4271,7 @@ impl<'a> Planner<'a> {
     /// `units` in order of preference: mana already in the pool, then more units of
     /// abilities already being activated, then units of other abilities (the less
     /// flexible first; [`mana_sources`] orders the abilities), and those that cost life
-    /// last.
+    /// last. (A card to exile for delve comes after the mana its ability makes.)
     fn by_preference(&self, mut units: Vec<usize>) -> Vec<usize> {
         units.sort_by_key(|&u| {
             let unit = &self.units[u];
@@ -4219,6 +4283,7 @@ impl<'a> Planner<'a> {
                 costs_life,
                 deals_damage && !source_in_use,
                 !source_in_use,
+                unit.card,
                 unit.types.len(),
             )
         });
@@ -4348,6 +4413,7 @@ impl<'a> Planner<'a> {
             *self.sac_blocked_cache.get_mut() = None;
         }
         self.used[u] = true;
+        self.cards_left -= self.units[u].card as usize;
         if let Some(s) = self.units[u].source {
             if self.in_use[s] == 0 {
                 self.life_used += self.source_life[s];
@@ -4366,6 +4432,7 @@ impl<'a> Planner<'a> {
     fn untake(&mut self) {
         if let Some((u, _)) = self.assign.pop() {
             self.used[u] = false;
+            self.cards_left += self.units[u].card as usize;
             if let Some(s) = self.units[u].source {
                 self.in_use[s] -= 1;
                 if self.in_use[s] == 0 {
@@ -5137,6 +5204,10 @@ impl<'a> Planner<'a> {
             _ => None,
         };
         for u in self.candidates() {
+            // A card exiled for delve pays only generic mana ([`Planner::fill_generic`]).
+            if units[u].card {
+                continue;
+            }
             if tried.iter().any(|&v| self.no_better(i, only, v, u)) {
                 continue;
             }
@@ -5163,9 +5234,7 @@ impl<'a> Planner<'a> {
     /// search: take units in order of preference, skipping any whose use would leave too
     /// few (such as the only ability of a permanent that makes two mana).
     fn fill_generic(&mut self, need: usize) -> bool {
-        // Mana that can't pay generic mana costs doesn't count.
-        let any = |u: &Unit| u.generic_ok;
-        if self.capacity(&any) < need {
+        if !self.enough_generic(need) {
             return false;
         }
         let start = self.assign.len();
@@ -5173,11 +5242,12 @@ impl<'a> Planner<'a> {
         for left in (0..need).rev() {
             let mut took = false;
             for u in self.candidates() {
-                if !units[u].generic_ok {
+                if !units[u].generic_ok || (units[u].card && self.cards_left == 0) {
                     continue;
                 }
-                self.take(u, units[u].types[0], false);
-                if self.capacity(&any) >= left {
+                let t = units[u].types.first().copied().unwrap_or(ManaType::C);
+                self.take(u, t, false);
+                if self.enough_generic(left) {
                     took = true;
                     break;
                 }
@@ -5191,6 +5261,18 @@ impl<'a> Planner<'a> {
             }
         }
         true
+    }
+
+    /// Whether `need` more generic mana can still be paid: with mana that may pay it, and
+    /// with cards exiled for delve, `cards_left` at most. The two counts are exact together:
+    /// what a permanent gives with its card is at most one more than what it gives as mana
+    /// alone, so each card not counted takes away exactly one.
+    fn enough_generic(&self, need: usize) -> bool {
+        // Mana that can't pay generic mana costs doesn't count.
+        let mana = |u: &Unit| u.generic_ok && !u.card;
+        self.capacity(&|u| u.generic_ok) >= need
+            && (!self.units.iter().any(|u| u.card)
+                || self.capacity(&mana) + self.cards_left >= need)
     }
 }
 
@@ -5219,6 +5301,18 @@ pub fn pool_pays(g: &Game, p: PlayerId, cost: &ManaCost, spend: &SpendContext) -
     .is_some()
 }
 
+/// [`plan_payment`] as [`pay_mana`] would make it for the payer `p` (what they may pay with
+/// life, and how they may spend mana, CR 609.4b).
+pub(crate) fn plan_payment_by(
+    g: &Game,
+    p: PlayerId,
+    cost: &ManaCost,
+    spend: &SpendContext,
+    reserve: Option<ObjectId>,
+) -> Option<Plan> {
+    plan_payment(g, p, cost, &payer_spend(g, p, spend), reserve)
+}
+
 /// Pays a mana cost: activates planned mana abilities, then spends mana from the pool.
 /// Returns the types of mana spent.
 pub fn pay_mana(
@@ -5236,13 +5330,15 @@ pub fn pay_mana(
     let spend = &adjusted;
     // Prefer paying from the pool if possible (without life for Phyrexian if mana suffices).
     let try_pool = |g: &Game, allow_life: u32| {
-        find_payment_with(
-            &g.player(p).mana_pool.mana,
-            cost,
-            spend,
-            allow_life,
-            &usable_pool(g, p, spend),
-        )
+        let pool = &g.player(p).mana_pool.mana;
+        let usable = usable_pool(g, p, spend);
+        let plan = find_payment_with(pool, cost, spend, allow_life, &usable)?;
+        // Word of Command: some mana of each activation is to be spent, if it can be.
+        let groups = crate::player_control::unspent_activations(g, p);
+        if groups.is_empty() {
+            return Some(plan);
+        }
+        find_payment_covering(pool, cost, spend, allow_life, &usable, &groups).or(Some(plan))
     };
     let plan_now = try_pool(g, 0);
     if plan_now.is_none() {
@@ -5333,6 +5429,7 @@ pub fn pay_mana(
             snow_types.push(m.ty);
         }
         sources.extend(m.source);
+        crate::player_control::note_mana_spent(g, m.activation);
         if let Some(r) = m.rider {
             riders.push(r);
         }
@@ -5408,7 +5505,7 @@ pub fn pay_mana(
 /// 601.2g), to make mana of the types planned. Its cost takes none of `keep`, and is paid with
 /// the mana planned for it, if it costs mana ([`units_for_cost`]). `None` if it can't be
 /// activated.
-fn activate_planned(
+pub(crate) fn activate_planned(
     g: &mut Game,
     p: PlayerId,
     (src, types): &(ManaSource, Vec<ManaType>),

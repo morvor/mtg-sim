@@ -798,16 +798,6 @@ impl Game {
         // CR 400.11c: cards outside the game have only their own CDAs applied.
         crate::zones::outside_game_characteristics(self);
         self.collect_statics();
-        let mut affected: Vec<((ObjectId, u64), Vec<ObjectId>)> = st
-            .started
-            .into_iter()
-            .filter_map(|(k, v)| match k {
-                EffKey::Static(src, uid) => Some(((src, uid), v)),
-                _ => None,
-            })
-            .collect();
-        affected.sort();
-        self.statics.continuous_affected = Arc::new(affected);
         self.compute_player_effects();
         if side_effects {
             // CR 401.5: the revealed top cards of libraries.
@@ -1434,7 +1424,8 @@ impl Game {
 
     /// Chooses the next effect to apply within a layer (CR 613.8b): an effect waits until
     /// every effect it depends on has been applied, except that effects in a dependency
-    /// loop are applied in timestamp order. `effs` is sorted by timestamp.
+    /// loop are applied in timestamp order, from when the oldest of them depends on nothing
+    /// outside the loop. `effs` is sorted by timestamp.
     fn pick_next_effect(
         &mut self,
         effs: &[LayerEff],
@@ -1504,14 +1495,13 @@ impl Game {
         }
         // An effect may apply once everything it depends on outside its own dependency
         // loop has been applied, and the effects of a loop are applied in timestamp order
-        // (CR 613.8b): the loop waits as a whole for the effects outside it that any of its
-        // members depends on (register `dependency-loop-waits-as-a-whole`).
-        let in_loop = |i: usize, k: usize| i == k || (reach[i][k] && reach[k][i]);
+        // (CR 613.8b): a loop starts when its oldest member left depends on nothing outside
+        // it, whatever its younger members depend on (register
+        // `dependency-loop-starts-with-its-oldest-member`).
+        let in_loop = |i: usize, k: usize| reach[i][k] && reach[k][i];
         (0..n)
             .find(|&i| {
-                (0..n)
-                    .filter(|&k| in_loop(i, k))
-                    .all(|k| (0..n).all(|j| !dep[k][j] || in_loop(i, j)))
+                !(0..i).any(|k| in_loop(i, k)) && (0..n).all(|j| !dep[i][j] || in_loop(i, j))
             })
             .unwrap_or(0)
     }
@@ -1991,6 +1981,18 @@ impl Game {
                     }
                     continue;
                 }
+                // "Each creature you control can't be blocked as long as defending player
+                // controls an artifact land", with several defending players: checked for
+                // each attacking creature.
+                if let (Some(c), StaticEffect::Restriction(r)) = (&s.condition, &s.effect) {
+                    if let Some(r) = crate::defending_player::per_attacker(self, c, r) {
+                        if crate::defending_player::applies(self, &r, &Ctx::new(Some(id), ctl)) {
+                            crate::structure::record(a, &o.chars.name, "static");
+                        }
+                        st.restrictions.push((id, ctl, r));
+                        continue;
+                    }
+                }
                 if let Some(c) = &s.condition {
                     if !self.eval_cond(c, &Ctx::new(Some(id), o.controller)) {
                         continue;
@@ -2123,6 +2125,7 @@ impl Game {
                 _ => {}
             }
         }
+        st.restrictions.append(&mut self.kept_restrictions());
         crate::special_actions::apply_ignoring(self, &mut st.restrictions);
         self.statics = st;
     }
@@ -2658,8 +2661,16 @@ pub fn apply_mod(
                 }
             }
             // "Protection from each color / mana value among [objects]": the qualities
-            // those objects have now, from the granting ability's point of view.
+            // those objects have now, from the granting ability's point of view. "Your" in
+            // "each color that's not in your commander's color identity" is that ability's
+            // controller too (CR 109.5; `commander-identity-protection-player`), and
+            // without a commander nothing is granted (CR 903.4f).
             if k.kind == KeywordKind::Protection {
+                if crate::kw::game_rules_4::is_outside_commander_identity(k.filter.as_ref())
+                    && crate::commander_rules::commanders_identity(g, ctx.controller).is_none()
+                {
+                    return;
+                }
                 if let Some(f) = qualities_among(k.filter.as_ref(), g, ctx) {
                     k.filter = Some(f);
                 }
@@ -2973,9 +2984,9 @@ fn mentions_library(f: &Filter) -> bool {
     }
 }
 
-/// "Each color among [objects]" / "each mana value among [objects]" as a protection
-/// quality (CR 702.16h): one quality per color or mana value the objects have, evaluated
-/// for the granting ability (`ctx`).
+/// "Each color among [objects]" / "each mana value among [objects]" / "each color that's
+/// not in your commander's color identity" as a protection quality (CR 702.16h): one
+/// quality per color or mana value, evaluated for the granting ability (`ctx`).
 fn qualities_among(f: Option<&Filter>, g: &Game, ctx: &Ctx) -> Option<Filter> {
     match f? {
         Filter::SharesColor(sel) if matches!(**sel, Sel::All(_)) => {
@@ -3004,6 +3015,16 @@ fn qualities_among(f: Option<&Filter>, g: &Game, ctx: &Ctx) -> Option<Filter> {
             Some(Filter::Or(
                 mvs.into_iter()
                     .map(|n| Filter::ManaValue(Cmp::Eq, Box::new(Value::c(n as i32))))
+                    .collect(),
+            ))
+        }
+        f if crate::kw::game_rules_4::is_outside_commander_identity(Some(f)) => {
+            let identity = crate::commander_rules::commanders_identity(g, ctx.controller)?;
+            Some(Filter::Or(
+                Color::ALL
+                    .iter()
+                    .filter(|c| !identity.contains(**c))
+                    .map(|c| Filter::Color(*c))
                     .collect(),
             ))
         }

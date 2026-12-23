@@ -122,6 +122,15 @@ pub fn scaled(part: &CostPart, n: i64) -> Option<CostPart> {
             filter: filter.clone(),
             count: m(count),
         },
+        CostPart::RemoveCountersFromAmong {
+            kind,
+            filter,
+            count,
+        } => CostPart::RemoveCountersFromAmong {
+            kind: kind.clone(),
+            filter: filter.clone(),
+            count: m(count),
+        },
         CostPart::TapUntapped { filter, count } => CostPart::TapUntapped {
             filter: filter.clone(),
             count: m(count),

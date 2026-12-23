@@ -299,13 +299,13 @@ fn enter_as_copy_if_embalmed(block: &str, ctx: &CompileContext) -> Option<Vec<Ab
             }
         }
     }
-    let rep = |action, self_replacement| {
+    let rep = |action| {
         AbilityDef::new(
             AbilityKind::Static(StaticAbility::new(StaticEffect::Replacement(
                 ReplacementDef {
                     event: ReplacementEvent::EntersBattlefield(Filter::Source),
                     action,
-                    self_replacement,
+                    self_replacement: false,
                     optional: false,
                 },
             ))),
@@ -313,24 +313,16 @@ fn enter_as_copy_if_embalmed(block: &str, ctx: &CompileContext) -> Option<Vec<Ab
         )
     };
     Some(vec![
-        rep(
-            ReplacementAction::EnterAsCopy {
-                filter,
-                optional: true,
-                tapped: false,
-            },
-            false,
-        ),
-        rep(
-            ReplacementAction::AsEnters(Box::new(Effect::If {
-                cond: Condition::Custom(SmolStr::new(crate::kw::embalm::EMBALMED)),
-                then: Box::new(Effect::EnterCopyExceptions(mods)),
-                otherwise: Box::new(Effect::Noop),
-            })),
-            // Applied first, while the entering permanent still has this ability; the
-            // exceptions belong to the copy effect it then enters with.
-            true,
-        ),
+        rep(ReplacementAction::EnterAsCopy {
+            filter,
+            optional: true,
+            tapped: false,
+        }),
+        rep(ReplacementAction::AsEnters(Box::new(Effect::If {
+            cond: Condition::Custom(SmolStr::new(crate::kw::embalm::EMBALMED)),
+            then: Box::new(Effect::EnterCopyExceptions(mods)),
+            otherwise: Box::new(Effect::Noop),
+        }))),
     ])
 }
 

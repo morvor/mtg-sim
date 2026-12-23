@@ -724,18 +724,17 @@ pub(crate) fn player_predicate(r: &str) -> Option<PlayerFilter> {
         if let Some((cmp, n, rest)) = amount_cmp(x) {
             return Some(controls(color_or_phrase(rest)?, cmp, n));
         }
-        // "an enchantment or an enchanted permanent"
-        let mut alts = Vec::new();
-        for part in x.split(" or ") {
+        let one = |part: &str| {
             let y = part
                 .strip_prefix("a ")
                 .or_else(|| part.strip_prefix("an "))?;
-            alts.push(color_or_phrase(y)?);
-        }
-        let f = if alts.len() == 1 {
-            alts.pop()?
-        } else {
-            Filter::Or(alts)
+            color_or_phrase(y)
+        };
+        // "an enchantment or an enchanted permanent"; otherwise the "or" is part of one
+        // noun phrase ("an untapped creature with power 2 or less").
+        let f = match x.split(" or ").map(one).collect::<Option<Vec<_>>>() {
+            Some(alts) if alts.len() > 1 => Filter::Or(alts),
+            _ => one(x)?,
         };
         return Some(controls(f, Cmp::Ge, Value::c(1)));
     }

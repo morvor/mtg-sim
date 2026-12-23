@@ -331,6 +331,9 @@ pub fn allowing(
         // "Each player may play ... from among cards they exiled with ~": the cards are
         // judged for the player the permission is for (`PlayerRel::Iterated`).
         ctx.iter_player = Some(p);
+        let once = once
+            .as_ref()
+            .map(|slot| crate::kw::once_each_turn_cast::used_by(slot, p));
         // A single-use permission already used ("You may cast a creature spell from your
         // graveyard this turn"), or one that applies only while a condition holds.
         if once.as_ref().is_some_and(|slot| {
@@ -363,7 +366,7 @@ pub fn allowing(
             source: Some(*src),
             free,
             terms,
-            once: once.clone().map(|slot| (*src, slot)),
+            once: once.map(|slot| (*src, slot)),
             qualities: Some((spell_qualities(&f), Some(*src), *ctl)),
         });
         free_option(g, card, chars, land, &ctx, &mut out);
@@ -851,15 +854,21 @@ const MAX_X_CONSIDERED: u32 = 30;
 /// chosen for X in its mana cost): its qualities are judged with the choices made in the
 /// proposal, such as its mana value with that X (CR 601.2e, 601.3e; Lurrus of the
 /// Dream-Den ruling), and otherwise as the card was where it was cast from. A permission
-/// for that card allows it however it's proposed.
+/// for that card allows it however it's proposed. `p` is the player casting it.
 pub fn still_allows(
     g: &Game,
+    p: PlayerId,
     perm: &CastPermission,
     card: ObjectId,
     proposed: &Characteristics,
 ) -> bool {
     match &perm.qualities {
-        Some((f, src, ctl)) => matches_with_chars(g, card, proposed, f, &Ctx::new(*src, *ctl)),
+        Some((f, src, ctl)) => {
+            let mut ctx = Ctx::new(*src, *ctl);
+            // As the permission was judged (see [`allowing`]).
+            ctx.iter_player = Some(p);
+            matches_with_chars(g, card, proposed, f, &ctx)
+        }
         None => true,
     }
 }
@@ -1038,8 +1047,10 @@ pub fn land_played_with(g: &mut Game, perm: Option<&CastPermission>, land: Objec
             link: c.link,
             ability: c.ability,
         });
-        // "If you do, it gains \"...\"" (CR 400.7i).
-        if let Some(e) = &c.terms.on_land {
+        // "If you do, it gains \"...\"" (CR 400.7i): the permanent, not a card a replacement
+        // effect put into another zone instead.
+        let entered = g.obj(land).zone == crate::object::Zone::Battlefield;
+        if let Some(e) = c.terms.on_land.as_ref().filter(|_| entered) {
             let mut ctx = Ctx::new(c.source, g.obj(land).controller);
             ctx.set_var(vars::IT, vec![Entity::Object(land)]);
             g.exec(e, &mut ctx);
@@ -1105,7 +1116,7 @@ pub fn label(g: &Game, perm: &CastPermission) -> String {
         (PermissionKind::Static(_), None) => "an effect's permission".to_string(),
     };
     if let Some((_, slot)) = &perm.once {
-        if !slot.is_empty() {
+        if let Some(slot) = crate::kw::once_each_turn_cast::slot_label(slot) {
             s.push_str(&format!(" (as your {slot})"));
         }
     }

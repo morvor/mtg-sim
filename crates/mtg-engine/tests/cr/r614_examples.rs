@@ -232,6 +232,31 @@ fn thunder_thrash_elder_with_jund_can_devour_runeclaw_bear_only_once() {
     }
 }
 
+/// The same plane with Greenwheel Liberator ("Revolt — This creature enters with two +1/+1
+/// counters on it if a permanent left the battlefield under your control this turn."): the
+/// creature it devours hasn't left yet as how it enters is worked out, in either order.
+#[test]
+fn a_creature_devoured_by_greenwheel_liberator_on_jund_doesnt_turn_on_its_revolt() {
+    cr!("614.12", "614.13", "702.82a", "616.1f");
+    interp!("entries-worked-out-before-anything-moves");
+    supported("Jund");
+    supported("Greenwheel Liberator");
+    for first in [0, 1] {
+        let mut t = jund_game();
+        let bear = t.battlefield(P0, "Runeclaw Bear");
+        t.lands(P0, "Forest", 2);
+        let liberator = t.hand(P0, "Greenwheel Liberator");
+        t.cast(P0, liberator).go();
+        t.resolve(); // Jund's trigger: the spell gains devour 5.
+        t.answer(P0, DecisionKind::Replacement, Answer::Index(first));
+        t.answer_choose(P0, &[Entity::Object(bear)]);
+        t.resolve();
+        let liberator = t.named_on_battlefield("Greenwheel Liberator")[0];
+        assert!(t.in_graveyard(P0, "Runeclaw Bear"));
+        assert_eq!(t.counters(liberator, counters::PLUS1), 5, "first: {first}");
+    }
+}
+
 #[test]
 fn ashioks_replacement_ignores_a_breeding_pool_entering_from_the_library() {
     cr!("614.13", "119.4", "614.1a");

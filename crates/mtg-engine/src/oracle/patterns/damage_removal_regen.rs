@@ -39,3 +39,29 @@ fn p_cant_regenerate(l: &str, b: &mut Builder) -> Option<Effect> {
 }
 
 inventory::submit! { EffectPattern { name: "damage_removal: can't be regenerated this turn", priority: 50, parse: p_cant_regenerate } }
+
+/// "~ deals 2 damage to any target. If ~ was kicked, that creature can't be regenerated this
+/// turn and if it would die this turn, exile it instead." (Scorching Lava): any target may be
+/// a player, planeswalker or battle (CR 115.4), which "that creature" isn't about.
+fn that_creature_of_any_target(l: &str, b: &mut Builder) -> Option<Effect> {
+    let (then, sel) = match l.strip_prefix("that creature ") {
+        Some(r) => (format!("it {r}"), b.it.clone()),
+        None => {
+            let r = l.strip_prefix("if that creature would die this turn, ")?;
+            (format!("if it would die this turn, {r}"), b.it.clone())
+        }
+    };
+    let Sel::Target(slot) = sel else {
+        return None;
+    };
+    if !matches!(b.targets.get(slot as usize)?.what, TargetKind::AnyTarget) {
+        return None;
+    }
+    Some(Effect::If {
+        cond: Condition::SelMatches(sel, Filter::creature()),
+        then: Box::new(crate::oracle::effects::parse_clause(&then, b)?),
+        otherwise: Box::new(Effect::Noop),
+    })
+}
+
+inventory::submit! { EffectPattern { name: "that creature, of any target", priority: 40, parse: that_creature_of_any_target } }

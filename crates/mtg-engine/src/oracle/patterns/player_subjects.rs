@@ -29,13 +29,13 @@ pub const ACCEPTED: Var = vars::USER + 2741;
 /// [instruction]" (the later "each player who does" refers to it).
 const ACCEPTED_NAME: &str = "\u{1}the players who accepted";
 
-/// The permanents the players put onto the battlefield with the most recent "each
+/// The cards the players chose to put onto the battlefield with the most recent "each
 /// [player] [may] put a card ... onto the battlefield" (all of them at once, CR 101.4).
 const PUT_BY_EACH: Var = vars::USER + 9101;
 
 /// Marks, in [`Builder::named`], that [`PUT_BY_EACH`] holds what an earlier instruction put
 /// ("each opponent who didn't" refers to it).
-const PUT_BY_EACH_NAME: &str = "\u{1}the permanents each player put";
+const PUT_BY_EACH_NAME: &str = "\u{1}the cards each player put";
 
 /// Who performs the instruction.
 enum Subject {
@@ -1052,7 +1052,7 @@ fn subject_effect(subj: Subject, pred: &str, b: &mut Builder) -> Option<Effect> 
                 v.push(put);
                 v.push(Effect::Store {
                     var: PUT_BY_EACH,
-                    sel: Sel::Var(vars::IT),
+                    sel: Sel::Var(COLLECTED),
                 });
                 b.named
                     .push((PUT_BY_EACH_NAME.to_string(), Sel::Var(PUT_BY_EACH)));
@@ -1069,6 +1069,7 @@ fn subject_effect(subj: Subject, pred: &str, b: &mut Builder) -> Option<Effect> 
                     among,
                     keep,
                     up_to,
+                    counter,
                 },
             ) = (may, &cond, &e)
             {
@@ -1077,6 +1078,7 @@ fn subject_effect(subj: Subject, pred: &str, b: &mut Builder) -> Option<Effect> 
                     among: among.clone(),
                     keep: keep.clone(),
                     up_to: *up_to,
+                    counter: counter.clone(),
                 });
             }
             if !may {
@@ -1145,7 +1147,9 @@ fn each_player_who_does(l: &str, b: &mut Builder) -> Option<Effect> {
 
 /// "then each opponent who didn't [instruction]" after "each player may put a land card
 /// from their hand onto the battlefield" (Kynaios and Tiro of Meletis): each of those
-/// players who controls none of the permanents put that way, in APNAP order.
+/// players who chose no card to put, in APNAP order: one whose card a replacement effect
+/// put elsewhere did put one (CR 118.12; register
+/// `if-you-do-holds-though-the-action-was-replaced`).
 fn each_who_didnt_put(l: &str, b: &mut Builder) -> Option<Effect> {
     if !b.named.iter().any(|(p, _)| p == PUT_BY_EACH_NAME) {
         return None;
@@ -1161,11 +1165,10 @@ fn each_who_didnt_put(l: &str, b: &mut Builder) -> Option<Effect> {
         )
     };
     let e = instruction(&as_you(r)?, Some(r), b)?;
-    let put_one = PlayerFilter::Controls(
-        Box::new(Filter::In(Box::new(Sel::Var(PUT_BY_EACH)))),
-        Cmp::Ge,
-        Box::new(Value::c(1)),
-    );
+    // (Each player put a card of their own.)
+    let put_one = PlayerFilter::Ref(Box::new(PlayerRef::OwnerOf(Box::new(Sel::Var(
+        PUT_BY_EACH,
+    )))));
     Some(Effect::ForEachPlayer {
         who: PlayerRef::Each(PlayerFilter::And(vec![
             who,

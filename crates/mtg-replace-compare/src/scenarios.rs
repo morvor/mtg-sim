@@ -23,17 +23,29 @@ pub struct Scenario {
 /// Runs a scenario, returning the records it produced. A scenario that panics (a card
 /// our engine can't do what the scenario asks of) produces the records made so far.
 pub fn run(s: &Scenario) -> Vec<Record> {
+    run_to_the_end(s).unwrap_or_else(|recs| {
+        eprintln!("scenario {} panicked", s.name);
+        recs
+    })
+}
+
+/// Runs a scenario, returning the records it produced, those made so far as the error if it
+/// panics.
+pub fn run_to_the_end(s: &Scenario) -> Result<Vec<Record>, Vec<Record>> {
+    let mut done = false;
     let (_, recs) = capture(s.name, || {
         let f = s.run;
         let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             let mut t = TestGame::new(2);
             f(&mut t);
         }));
-        if r.is_err() {
-            eprintln!("scenario {} panicked", s.name);
-        }
+        done = r.is_ok();
     });
-    recs
+    if done {
+        Ok(recs)
+    } else {
+        Err(recs)
+    }
 }
 
 /// Casts `name` (put into `p`'s hand) with `n` of `land` to pay for it, targeting
@@ -299,6 +311,112 @@ pub fn all() -> Vec<Scenario> {
                 cast(t, P0, "Battlegrowth", "Forest", 1, &[o(bear)]);
             },
         },
+        // (A permanent's entry, CR 616.1e-f, 616.2: the effects modifying how many counters
+        // are put are ordered among the "enters with" effects, each applied once.)
+        Scenario {
+            name: "doubling_season_between_two_enters_with_effects",
+            mirrors: "register entering-counter-modifiers-after-enters-with",
+            run: |t| {
+                t.battlefield(P0, "Doubling Season");
+                t.battlefield(P0, "Grumgully, the Generous");
+                // Its own two counters, Doubling Season, then Grumgully's: 5.
+                pick(t, P0, 0);
+                pick(t, P0, 1);
+                cast(t, P0, "Spike Feeder", "Forest", 3, &[]);
+            },
+        },
+        Scenario {
+            name: "hardened_scales_between_two_enters_with_effects",
+            mirrors: "register entering-counter-modifiers-after-enters-with",
+            run: |t| {
+                t.battlefield(P0, "Doubling Season");
+                t.battlefield(P0, "Hardened Scales");
+                t.battlefield(P0, "Grumgully, the Generous");
+                // Grumgully's counter, Hardened Scales, its own two, then Doubling Season: 8.
+                pick(t, P0, 1);
+                pick(t, P0, 2);
+                cast(t, P0, "Spike Feeder", "Forest", 3, &[]);
+            },
+        },
+        Scenario {
+            name: "planeswalker_with_oath_of_gideon_and_doubling_season",
+            mirrors: "register entering-counter-modifiers-after-enters-with (loyalty, CR 306.5b)",
+            run: |t| {
+                t.battlefield(P0, "Doubling Season");
+                t.battlefield(P0, "Oath of Gideon");
+                // Oath of Gideon's counter, Doubling Season, then its loyalty.
+                pick(t, P0, 1);
+                pick(t, P0, 1);
+                cast(t, P0, "Ajani Goldmane", "Plains", 4, &[]);
+            },
+        },
+        Scenario {
+            name: "two_modular_abilities_and_doubling_season",
+            mirrors: "register entering-counter-modifiers-after-enters-with (CR 702.43b)",
+            run: |t| {
+                t.battlefield(P0, "Doubling Season");
+                t.battlefield(P0, "Blaster, Combat DJ // Blaster, Morale Booster");
+                // One modular 1 (no question: nothing tells the two apart), then Doubling
+                // Season, then the other modular 1.
+                pick(t, P0, 1);
+                cast(t, P0, "Arcbound Worker", "Wastes", 1, &[]);
+            },
+        },
+        Scenario {
+            name: "saga_with_doubling_season",
+            mirrors: "register entering-counter-modifiers-after-enters-with (CR 715.3a)",
+            run: |t| {
+                t.battlefield(P0, "Doubling Season");
+                cast(t, P0, "History of Benalia", "Plains", 3, &[]);
+            },
+        },
+        Scenario {
+            name: "battle_with_doubling_season",
+            mirrors: "register entering-counter-modifiers-after-enters-with (CR 310.4b)",
+            run: |t| {
+                t.battlefield(P0, "Doubling Season");
+                cast(t, P0, "Invasion of Segovia", "Island", 3, &[]);
+            },
+        },
+        Scenario {
+            name: "read_ahead_saga_with_doubling_season",
+            mirrors: "register entering-counter-modifiers-after-enters-with (CR 715.3b)",
+            run: |t| {
+                t.battlefield(P0, "Doubling Season");
+                t.answer(P0, DecisionKind::Number, Answer::Number(2));
+                cast(t, P0, "The Elder Dragon War", "Mountain", 4, &[]);
+            },
+        },
+        // (Copies of a permanent the rules have enter with counters, CR 614.12, 707.2.)
+        Scenario {
+            name: "tokens_copying_a_planeswalker_with_doubling_season",
+            mirrors: "register entering-counter-modifiers-after-enters-with (CR 306.5b, 707.2)",
+            run: |t| {
+                t.battlefield(P0, "Doubling Season");
+                let ajani = t.battlefield(P0, "Ajani Goldmane");
+                cast(t, P0, "Mythos of Illuna", "Island", 4, &[o(ajani)]);
+            },
+        },
+        Scenario {
+            name: "copy_enchantment_copies_a_saga_with_doubling_season",
+            mirrors: "register entering-counter-modifiers-after-enters-with (CR 616.1c, 715.3a)",
+            run: |t| {
+                t.battlefield(P0, "Doubling Season");
+                let saga = t.battlefield(P0, "History of Benalia");
+                t.answer_yes(P0, true);
+                t.answer_choose(P0, &[o(saga)]);
+                cast(t, P0, "Copy Enchantment", "Island", 3, &[]);
+            },
+        },
+        Scenario {
+            name: "solemnity_over_an_entry_with_counters",
+            mirrors: "cards_counters (a \"can't\" effect, CR 614.17c)",
+            run: |t| {
+                t.battlefield(P0, "Solemnity");
+                t.battlefield(P0, "Doubling Season");
+                cast(t, P0, "Spike Feeder", "Forest", 3, &[]);
+            },
+        },
         Scenario {
             name: "doubling_season_and_noncombat_wither",
             mirrors: "cards_counters::doubling_season_and_counters_from_wither_damage (reading 5)",
@@ -480,6 +598,42 @@ pub fn all() -> Vec<Scenario> {
             },
         },
         Scenario {
+            name: "two_noble_vestiges_combat_three_sources",
+            mirrors: "cr615 shields (reading 2): what the first shield prevented isn't there for the second",
+            run: |t| {
+                let attackers = ["Raging Goblin", "Grizzly Bears", "Hill Giant"]
+                    .map(|name| (t.battlefield(P0, name), pl(P1)));
+                for _ in 0..2 {
+                    let vestige = t.battlefield(P1, "Noble Vestige");
+                    t.g.turn.priority = Some(P1);
+                    let _ = t.activate(P1, vestige, 0, &[pl(P1)]);
+                    t.resolve();
+                }
+                t.set_step(P0, Step::BeginningOfCombat);
+                t.attack(&attackers, &[]);
+            },
+        },
+        Scenario {
+            name: "zealous_inquisitor_three_redirections_two_blockers",
+            mirrors: "each \"the next 1 damage ... is dealt to target creature instead\" for damage of two sources, one of them to the Inquisitor itself",
+            run: |t| {
+                let inquisitor = t.battlefield(P0, "Zealous Inquisitor");
+                let bears = t.battlefield(P1, "Grizzly Bears");
+                let giant = t.battlefield(P1, "Hill Giant");
+                t.lands(P0, "Plains", 6);
+                for to in [giant, inquisitor, giant] {
+                    t.g.turn.priority = Some(P0);
+                    let _ = t.activate(P0, inquisitor, 0, &[Entity::Object(to)]);
+                    t.resolve();
+                }
+                t.set_step(P0, Step::BeginningOfCombat);
+                t.attack(
+                    &[(inquisitor, pl(P1))],
+                    &[(bears, inquisitor), (giant, inquisitor)],
+                );
+            },
+        },
+        Scenario {
             name: "stuffy_doll_enters",
             mirrors: "cards_damage::stuffy_doll_choice_and_damage_beyond_toughness",
             run: |t| {
@@ -583,6 +737,19 @@ pub fn all() -> Vec<Scenario> {
             },
         },
         Scenario {
+            // An "enter as a copy ..., except ..." ability translated by its shape
+            // (`ast::effect_of_parts`): it's an artifact, so Kismet has it enter tapped.
+            name: "copy_artifact_copies_an_artifact_under_kismet",
+            mirrors: "cards_enter::metamorph_copying_a_noncreature_artifact_or_nothing",
+            run: |t| {
+                t.battlefield(P1, "Kismet");
+                let m = t.battlefield(P1, "Memnite");
+                t.answer_yes(P0, true);
+                t.answer_choose(P0, &[o(m)]);
+                cast(t, P0, "Copy Artifact", "Island", 2, &[]);
+            },
+        },
+        Scenario {
             name: "essence_of_the_wild_bear",
             mirrors: "cards_enter::essence_of_the_wild_external_effects_and_two_essences",
             run: |t| {
@@ -674,6 +841,68 @@ pub fn all() -> Vec<Scenario> {
                 t.answer_yes(P0, true);
                 t.answer_choose(P0, &[o(f)]);
                 cast(t, P0, "Mox Diamond", "Island", 2, &[]);
+            },
+        },
+        Scenario {
+            name: "lotus_vale_returned_tapped",
+            mirrors: "reading 3: what the instruction says about how the land enters",
+            run: |t| {
+                t.graveyard(P0, "Lotus Vale");
+                t.lands(P0, "Forest", 4);
+                let c = t.hand(P0, "Splendid Reclamation");
+                t.g.turn.priority = Some(P0);
+                t.cast(P0, c).go();
+                t.lands(P0, "Plains", 2);
+                t.resolve();
+            },
+        },
+        Scenario {
+            name: "lotus_vale_entering_with_a_land_and_a_copy_of_it",
+            mirrors: "reading 3: a replacing sequence and the step's other events",
+            run: |t| {
+                t.lands(P0, "Forest", 4);
+                let vale = t.graveyard(P0, "Lotus Vale");
+                let land = t.graveyard(P0, "Plains");
+                let copy = t.graveyard(P0, "Vesuva");
+                enter_together(t, &[vale, land, copy], P0, None);
+            },
+        },
+        Scenario {
+            name: "lotus_vale_paid_for_as_a_land_enters",
+            mirrors: "reading 3: what entered first is offered for the sequence's cost",
+            run: |t| {
+                t.lands(P0, "Forest", 2);
+                let vale = t.graveyard(P0, "Lotus Vale");
+                let land = t.graveyard(P0, "Plains");
+                enter_together(t, &[vale, land], P0, None);
+            },
+        },
+        Scenario {
+            name: "lotus_vale_not_paid_for_as_a_land_enters",
+            mirrors: "reading 3: a replacing sequence that puts the object elsewhere",
+            run: |t| {
+                let vale = t.graveyard(P0, "Lotus Vale");
+                let land = t.graveyard(P0, "Plains");
+                enter_together(t, &[vale, land], P0, None);
+            },
+        },
+        Scenario {
+            name: "two_lotus_vales_entering_together",
+            mirrors: "reading 3: two replacing sequences",
+            run: |t| {
+                t.lands(P0, "Forest", 2);
+                let a = t.graveyard(P0, "Lotus Vale");
+                let b = t.graveyard(P0, "Lotus Vale");
+                enter_together(t, &[a, b], P0, None);
+            },
+        },
+        Scenario {
+            name: "two_sheltered_valleys_entering_together",
+            mirrors: "reading 3: two replacing sequences",
+            run: |t| {
+                let a = t.graveyard(P0, "Sheltered Valley");
+                let b = t.graveyard(P0, "Sheltered Valley");
+                enter_together(t, &[a, b], P0, None);
             },
         },
         Scenario {
@@ -772,6 +1001,50 @@ pub fn all() -> Vec<Scenario> {
                 t.battlefield(P1, "Grizzly Bears");
                 cast(t, P0, "Day of Judgment", "Plains", 4, &[]);
                 t.resolve_all();
+            },
+        },
+        Scenario {
+            name: "darkness_crystal_exiling_rampaging_ferocidon",
+            mirrors: "reading 3: a \"can't\" effect of the creature whose dying is replaced",
+            run: |t| {
+                t.battlefield(P1, "The Darkness Crystal");
+                let f = t.battlefield(P0, "Rampaging Ferocidon");
+                bolt(t, P1, f);
+            },
+        },
+        Scenario {
+            name: "darkness_crystal_exiling_plague_drone",
+            mirrors: "reading 3: a replacement effect of the creature whose dying is replaced",
+            run: |t| {
+                t.battlefield(P0, "The Darkness Crystal");
+                let d = t.battlefield(P1, "Plague Drone");
+                cast(t, P0, "Murder", "Swamp", 3, &[o(d)]);
+            },
+        },
+        Scenario {
+            name: "lotus_vale_entering_as_a_forest_returns_to_hand",
+            mirrors: "corpus: Lotus Vale, with an object that leaves in the same event",
+            run: |t| {
+                let vale = t.hand(P0, "Lotus Vale");
+                let forest = t.battlefield(P0, "Forest");
+                t.battlefield(P0, "Swamp");
+                let mv = |obj, to, controller| MoveEv {
+                    obj,
+                    to,
+                    pos: LibraryPosition::Top,
+                    cause: MoveCause::Effect,
+                    by: Some(P0),
+                    etb: EtbInfo {
+                        controller,
+                        ..Default::default()
+                    },
+                    source: None,
+                };
+                t.g.move_objects(vec![
+                    mv(vale, Zone::Battlefield, Some(P0)),
+                    mv(forest, Zone::Hand(P0), None),
+                ]);
+                t.settle();
             },
         },
         Scenario {

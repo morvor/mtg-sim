@@ -131,16 +131,24 @@ fn each_of_your_main_phases(t: &str) -> Option<(TriggerCond, Sel, PlayerRef)> {
 
 inventory::submit! { TriggerPattern { name: "at the beginning of each of your main phases", priority: 100, parse: each_of_your_main_phases } }
 
-/// "Whenever one or more of your opponents are attacked" (Party Dude): a player attacks one
-/// or more of your opponents — once for each attack, however many of them it attacks
-/// (CR 508.3e).
+/// "Whenever one or more of your opponents are attacked" (Party Dude): once for each
+/// declaration of attackers, however many of them are attacked and, with shared team turns,
+/// whichever teammates' creatures attack them: it names no attacking player (CR 508.3b,
+/// 805.10b).
 fn your_opponents_are_attacked(t: &str) -> Option<(TriggerCond, Sel, PlayerRef)> {
     if end(t) != "one or more of your opponents are attacked" {
         return None;
     }
-    crate::oracle::triggers::parse_trigger_condition(
-        "whenever a player attacks one or more of your opponents",
-    )
+    Some((
+        TriggerCond::Batched {
+            trigger: Box::new(TriggerCond::IsAttacked(DamageRecipient::Player(
+                PlayerRel::Opponent,
+            ))),
+            per: BatchPer::Batch,
+        },
+        Sel::None,
+        PlayerRef::TriggerPlayer,
+    ))
 }
 
 inventory::submit! { TriggerPattern { name: "one or more of your opponents are attacked", priority: 100, parse: your_opponents_are_attacked } }

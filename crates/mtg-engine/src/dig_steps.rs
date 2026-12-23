@@ -19,29 +19,7 @@ use crate::types::*;
 /// Resolves a dig step.
 pub fn resolve(g: &mut Game, step: &DigStep, ctx: &mut Ctx) {
     match step {
-        DigStep::Take {
-            from,
-            chooser,
-            filter,
-            each_of,
-            count,
-            up_to,
-            random,
-            reveal,
-            to,
-        } => take(
-            g,
-            from,
-            chooser,
-            filter,
-            each_of,
-            count.as_ref(),
-            *up_to,
-            *random,
-            *reveal,
-            to,
-            ctx,
-        ),
+        DigStep::Take { .. } => take(g, step, ctx),
         DigStep::Rest { from, to } => {
             // What the text says next is about the cards chosen ("If you didn't put a card
             // into your hand this way"), not the rest.
@@ -323,20 +301,23 @@ fn one_each(g: &Game, cards: &[ObjectId], each_of: &[Filter], ctx: &Ctx) -> bool
     (0..cards.len()).all(|k| assign(k, &fits, &mut owner, &mut vec![false; each_of.len()]))
 }
 
-#[allow(clippy::too_many_arguments)]
-fn take(
-    g: &mut Game,
-    from: &Sel,
-    chooser: &PlayerRef,
-    filter: &Filter,
-    each_of: &[Filter],
-    count: Option<&Value>,
-    up_to: bool,
-    random: bool,
-    reveal: bool,
-    to: &Destination,
-    ctx: &mut Ctx,
-) {
+/// Performs a [`DigStep::Take`].
+fn take(g: &mut Game, step: &DigStep, ctx: &mut Ctx) {
+    let DigStep::Take {
+        from,
+        chooser,
+        filter,
+        each_of,
+        count,
+        up_to,
+        random,
+        reveal,
+        to,
+    } = step
+    else {
+        return;
+    };
+    let (up_to, random, reveal) = (*up_to, *random, *reveal);
     // "An opponent chooses one of them" (Burning-Rune Demon): with several opponents, the
     // controller picks which (`choosing_opponent`); with none within the controller's
     // range of influence, the closest one to their left chooses (CR 801.5c).
@@ -361,7 +342,7 @@ fn take(
     } else {
         vec![]
     };
-    let cands: Vec<ObjectId> = remaining(g, from, ctx)
+    let mut cands: Vec<ObjectId> = remaining(g, from, ctx)
         .into_iter()
         .filter(|o| !taken.contains(o))
         .filter(|o| {
@@ -369,14 +350,19 @@ fn take(
                 && (each_of.is_empty() || each_of.iter().any(|f| g.matches(*o, f, ctx)))
         })
         .collect();
+    if count.is_some() && !random {
+        crate::attach::retain_enterable(g, &mut cands, to, ctx);
+    }
     let chosen: Vec<ObjectId> = match count {
         None => cands.clone(),
         Some(n) => {
-            let mut n = g.eval_value(n, ctx).max(0) as usize;
-            if !each_of.is_empty() {
-                n = n.min(each_of.len());
-            }
-            let n = n.min(cands.len());
+            let max = (g.eval_value(n, ctx).max(0) as usize).min(cands.len());
+            // An "and/or" list: one of each description that can be found.
+            let n = if each_of.is_empty() {
+                max
+            } else {
+                max.min(max_matching(g, &cands, each_of, ctx))
+            };
             if random {
                 use rand::seq::SliceRandom;
                 let mut v = cands.clone();
@@ -384,24 +370,18 @@ fn take(
                 v.truncate(n);
                 v
             } else {
-                // Without "up to"/"may", as many as possible must be chosen; an "and/or"
-                // list asks for one of each description that can be found.
-                let min = if up_to {
-                    0
-                } else if each_of.is_empty() {
-                    n
-                } else {
-                    max_matching(g, &cands, each_of, ctx)
-                };
-                let picked = crate::target_groups::choose_together(
+                // Without "up to"/"may", as many as possible must be chosen.
+                let min = if up_to { 0 } else { n };
+                let prompt = crate::prompts::take(g, p, step, &cands, ctx);
+                let picked = crate::target_groups::choose_most_together(
                     g,
                     p,
                     ctx.source,
-                    "Choose cards",
+                    &prompt,
                     filter,
                     cands.clone(),
                     min as u32,
-                    n as u32,
+                    (n as u32, max as u32),
                     ctx,
                 );
                 fit_each(g, picked, &cands, each_of, min, ctx)
@@ -435,7 +415,10 @@ fn take(
     taken.extend(entities(&placed));
     ctx.set_var(vars::DUG_TAKEN, taken);
     ctx.set_prev_value(n as i64);
-    ctx.prev_happened = n > 0;
+    // Whether any was chosen (CR 118.12), and whether one got there
+    // (`Condition::PutThisWay`).
+    let event = in_place(to) || crate::zones::any_in_zone(g, &placed, to.zone);
+    ctx.set_done(n > 0 && event, n > 0);
     ctx.prev_affected = entities(&placed);
     // "for each card you put into your hand this way".
     ctx.nums.insert(vars::DUG_CHOSEN, n as i64);

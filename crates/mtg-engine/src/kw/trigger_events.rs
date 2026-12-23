@@ -71,7 +71,7 @@ impl KeywordRules for TriggerEvents {
         match name {
             CAUSED_BY_SPELL_OR_ABILITY => Some(cause.is_some()),
             DURING_YOUR_UNTAP_STEP => {
-                Some(g.turn.step == crate::turn::Step::Untap && g.turn.active == ctx.controller)
+                Some(g.turn.step == crate::turn::Step::Untap && g.is_active_player(ctx.controller))
             }
             EVENT_PLAYER_IS_CHOSEN => Some(
                 g.chosen_player_of_source(ctx).is_some()

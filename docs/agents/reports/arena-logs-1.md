@@ -40,9 +40,9 @@ Only derived findings (counts, card names, divergences) are.
 | L0nE-F0x/Filthy-Net-Deck `bo1_win_full.log` | MIT | Short Bo1 excerpt | 4 KB | cache |
 | riffletcg/riffle `core/contracts/imports/arena/sample.log` | AGPL-3.0 | Excerpt | 16 KB | cache |
 | scry-2 (owner left out, see below) `test/fixtures/mtga_logs/*.log` | MIT | One message per file (tap, draw, phase, connect, game complete) | ≤40 KB each | cache |
-| Leads not downloaded: Tahjali11/Mythic-Edge (Apache-2.0, small slices, some synthetic), davidertl/MTG-Companion (Apache-2.0, synthetic), HearthSim/LotusTracker `tests/res/game/GameStateDiff*.txt` (LGPL-2.1, 2019 diffs), manasight/manasight-parser (Apache-2.0, tiny), uberkie/mtga_ass (no licence), M0DIAN/MTGAPlayer (jsonl fixtures, licence unchecked), ebursztein/alkemyst (Rust ingestion tests), kazooki117/mtg-data-analysis `sample.htm` | as listed | excerpts | small | — |
+| Leads not downloaded: Mythic-Edge (owner left out, see below; Apache-2.0, small slices, some synthetic), davidertl/MTG-Companion (Apache-2.0, synthetic), HearthSim/LotusTracker `tests/res/game/GameStateDiff*.txt` (LGPL-3.0, 2019 diffs), manasight/manasight-parser (Apache-2.0, tiny), uberkie/mtga_ass (no licence), M0DIAN/MTGAPlayer (jsonl fixtures, licence unchecked), ebursztein/alkemyst (Rust ingestion tests), kazooki117/mtg-data-analysis `sample.htm` | as listed | excerpts | small | — |
 
-Three repositories are named here without their owners (GitHub account names): each owner's handle is, or holds, a
+Four repositories are named here without their owners (GitHub account names): each owner's handle is, or holds, a
 player or screen name in that repository's own fixtures (the owners logged their own games), and no player
 name goes into this repository. The cache's `SOURCES.commits.tsv` has their full names and commits.
 

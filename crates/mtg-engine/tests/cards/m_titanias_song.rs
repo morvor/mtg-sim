@@ -26,7 +26,7 @@ fn noncreature_artifacts_become_creatures_without_abilities() {
 
 #[test]
 fn the_effect_continues_until_end_of_turn_after_it_leaves() {
-    cr!("514.2");
+    cr!("514.2", "611.3a", "611.3c");
     interp!("static-effect-continuing-after-its-source-leaves-keeps-its-objects");
     let mut t = TestGame::new(2);
     t.set_step(P0, Step::PrecombatMain);
@@ -40,12 +40,16 @@ fn the_effect_continues_until_end_of_turn_after_it_leaves() {
     assert!(is_creature(&t, stone));
     assert_eq!(t.obj_now(stone).chars.power, Some(2));
     assert!(t.obj_now(stone).chars.abilities.is_empty());
-    // An artifact that arrives later isn't affected.
-    let later = t.battlefield(P1, "Mind Stone");
+    // It's still the static ability's effect: an artifact that arrives later is affected too,
+    // as it enters.
+    let later = t.enter(P1, "Mind Stone");
     t.g.recompute();
-    assert!(!is_creature(&t, later));
+    assert!(is_creature(&t, later));
+    assert_eq!(t.obj_now(later).chars.toughness, Some(2));
+    assert!(t.obj_now(later).chars.abilities.is_empty());
     t.advance_to(P1, Step::Upkeep);
     assert!(!is_creature(&t, stone));
+    assert!(!is_creature(&t, later));
     assert!(!t.obj_now(stone).chars.abilities.is_empty());
 }
 

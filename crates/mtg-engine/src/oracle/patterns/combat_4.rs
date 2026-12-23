@@ -911,13 +911,16 @@ fn a_attacked_with_exactly_one_other(
     if !matches!(t.trigger, TriggerCond::Attacks(Filter::Source)) || t.intervening_if.is_some() {
         return None;
     }
-    let others = Filter::and(vec![
-        Filter::Type(crate::types::CardType::Creature),
-        Filter::AttackedThisCombat,
-        Filter::ControlledBy(PlayerRel::You),
-        Filter::Other,
-    ]);
-    let other = serde_json::to_value(Sel::All(others.clone())).ok()?;
+    // As it was declared, whoever controls it now (CR 608.2i).
+    let others = Sel::EventsDuring(
+        HistoryWindow::ThisCombat,
+        Box::new(TriggerCond::Attacks(Filter::and(vec![
+            Filter::Type(crate::types::CardType::Creature),
+            Filter::ControlledBy(PlayerRel::You),
+            Filter::Other,
+        ]))),
+    );
+    let other = serde_json::to_value(&others).ok()?;
     let this = serde_json::to_value(Sel::This).ok()?;
     let mut json = serde_json::to_value(&t.body).ok()?;
     let mut n = 0;
@@ -946,7 +949,7 @@ fn a_attacked_with_exactly_one_other(
     let mut t = t.clone();
     t.body = serde_json::from_value(json).ok()?;
     t.intervening_if = Some(Condition::Compare(
-        Value::Count(others),
+        Value::CountSel(Box::new(others)),
         Cmp::Eq,
         Value::Const(1),
     ));

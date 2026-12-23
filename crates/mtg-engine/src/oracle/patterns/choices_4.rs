@@ -828,7 +828,8 @@ const VOWED: Var = vars::USER + 41015;
 /// "Each player puts a vow counter on a creature they control and sacrifices the rest.
 /// Each of those creatures can't attack you or planeswalkers you control for as long as it
 /// has a vow counter on it." (Promise of Loyalty): each player chooses a creature to keep
-/// (CR 101.4), it gets the counter, and the rest are sacrificed at the same time.
+/// (CR 101.4), they put the counters on them at the same time, and then the rest are
+/// sacrificed at the same time (CR 608.2e; `apnap::keep_and_sacrifice_rest`).
 fn puts_counter_on_one_and_sacrifices_the_rest(l: &str, b: &mut Builder) -> Option<Effect> {
     let l = end(l);
     let r = l.strip_prefix("each player puts a ")?;
@@ -837,24 +838,18 @@ fn puts_counter_on_one_and_sacrifices_the_rest(l: &str, b: &mut Builder) -> Opti
     if kind.contains(' ') {
         return None;
     }
-    let keep = parse_clause(
+    let mut keep = parse_clause(
         &format!("each player chooses a {noun} they control and sacrifices the rest"),
         b,
     )?;
-    if !matches!(keep, Effect::KeepAndSacrificeRest { .. }) {
+    let Effect::KeepAndSacrificeRest { counter, .. } = &mut keep else {
         return None;
-    }
+    };
+    *counter = Some(kind.into());
     let kept = Sel::Var(crate::apnap::KEPT);
     b.it = kept.clone();
-    b.named.push(("those creatures".into(), kept.clone()));
-    Some(Effect::seq(vec![
-        keep,
-        Effect::AddCounters {
-            what: kept,
-            kind: kind.into(),
-            n: Value::c(1),
-        },
-    ]))
+    b.named.push(("those creatures".into(), kept));
+    Some(keep)
 }
 
 inventory::submit! { EffectPattern { name: "choices 4: each player puts a counter on a creature and sacrifices the rest", priority: 120, parse: puts_counter_on_one_and_sacrifices_the_rest } }
@@ -870,7 +865,7 @@ fn each_cant_attack_while_it_has_counter(l: &str, prev: &mut Effect, _b: &mut Bu
     let Some(kind) = r.strip_suffix(" counter on it") else {
         return false;
     };
-    if !format!("{prev:?}").contains(&format!("Var({})", crate::apnap::KEPT)) {
+    if !matches!(prev, Effect::KeepAndSacrificeRest { counter: Some(k), .. } if **k == *kind) {
         return false;
     }
     let restriction = Effect::AddRestriction {

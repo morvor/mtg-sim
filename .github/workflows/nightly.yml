@@ -35,6 +35,10 @@ on:
         description: Random games compared with the costs reference (mtg-tools costs-diff --games N)
         type: number
         default: 1000
+      stack_games:
+        description: Random games compared with the stack reference (mtg-tools stack-diff --games N)
+        type: number
+        default: 1000
 
 concurrency:
   group: nightly-${{ github.ref }}
@@ -276,6 +280,48 @@ jobs:
         with:
           name: costs-diff
           path: target/costs-diff
+          if-no-files-found: ignore
+
+  stack-diff:
+    name: targets and resolution against the reference
+    # docs/agents/reports/nversion-stack-2.md ("CI recommendation"): the engine's targets and
+    # resolution (CR 115, 601.2c-d, 603.3d, 608.2b, 700.2, 707.10c, 707.10e) compared with the
+    # clean-room reference crates/mtg-stack-ref on its scenario boards rebuilt with real cards,
+    # and at every announcement of modes and targets, resolution with targets, change of
+    # targets and copy with a target in random games of target-heavy decks (the legal targets
+    # and modes, whether a legal choice exists, the announcement, what is still legal on
+    # resolution, the new targets offered and chosen), deterministic per seed.
+    # Exits 1 on a disagreement no registered reading or named harness limit explains, or an
+    # error (a panic of the engine, the export or the reference, or a game still running
+    # after --game-timeout seconds, a HANG); the disagreeing records are uploaded as
+    # `stack-diff`.
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: rustup toolchain install stable --profile minimal && rustup default stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          shared-key: release
+      - run: cargo build --release -p mtg-tools
+      - name: mtg-tools stack-diff
+        # Game i is the one of seed S + i: S is the run number times a million, as for
+        # layers-diff. The summary names an example record ("seed N record I") of each kind
+        # of disagreement.
+        env:
+          GAMES: ${{ inputs.stack_games || 1000 }}
+          SEED: ${{ github.run_number }}
+        run: |
+          cargo run --release -p mtg-tools -- stack-diff --scenarios --games "$GAMES" \
+            --seed "$((SEED * 1000000))" --jobs 2 --game-timeout 300 --quiet --dump target/stack-diff || {
+            echo "::error::stack-diff disagreed with the reference, or an error or a HANG. Reproduce locally: cargo run --release -p mtg-tools -- stack-diff --games 1 --seed N for a game named in the summary (seed N record I) or on a HANG line, or --scenarios; or --record FILE for a record of the stack-diff artifact."
+            exit 1
+          }
+      - if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: stack-diff
+          path: target/stack-diff
           if-no-files-found: ignore
 
   fuzz:

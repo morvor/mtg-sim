@@ -37,6 +37,22 @@ impl Group<'_> {
     pub fn applied_count(&self) -> usize {
         self.steps().filter(|s| !s.declined).count()
     }
+    /// The game's objects as the first event was proposed, with those the later events of the
+    /// step name: not a permanent that entered since, as our pipeline carried out the
+    /// instructions replacing an earlier event of the step (the Zombie Kalitas, Traitor of
+    /// Ghet creates for one of the creatures dying together).
+    pub fn objects(&self) -> Vec<&ObjSnap> {
+        let mut out: Vec<&ObjSnap> = Vec::new();
+        for (i, rec) in self.primary.iter().enumerate() {
+            for o in &rec.state.objects {
+                let entered_since = i > 0 && o.zone == "battlefield";
+                if !entered_since && !out.iter().any(|x| x.id == o.id) {
+                    out.push(o);
+                }
+            }
+        }
+        out
+    }
 }
 
 /// Groups records by batch: a batch's events are one group, with the records that follow
@@ -111,6 +127,28 @@ impl Translated {
             })
             .map(|k| k.effect)
     }
+}
+
+/// Groups logged replacement abilities (`of`: a key made of the text and, where they're several
+/// objects', the source; and the definition) into the abilities they're of: the parts one ability
+/// was compiled into are one effect. A part with the definition of one already there is of another
+/// instance of the ability (bloodthirst 3 twice), which applies separately (CR 702.54c).
+fn by_ability<'a, T: 'a, K: PartialEq>(
+    logged: impl Iterator<Item = &'a T>,
+    of: impl Fn(&'a T) -> (K, &'a serde_json::Value),
+) -> Vec<(K, Vec<&'a T>)> {
+    let mut abilities: Vec<(K, Vec<&'a T>)> = Vec::new();
+    for x in logged {
+        let (key, def) = of(x);
+        match abilities
+            .iter_mut()
+            .find(|(k, parts)| *k == key && parts.iter().all(|p| of(p).1 != def))
+        {
+            Some(a) => a.1.push(x),
+            None => abilities.push((key, vec![x])),
+        }
+    }
+    abilities
 }
 
 pub fn zone(s: &str) -> Zone {
@@ -709,7 +747,7 @@ fn restriction_elsewhere(r: &RestrictionSnap, g: &Group) -> bool {
 }
 
 /// Builds the reference's input for a group (without the policy, see `compare`).
-pub fn translate(g: &Group, back: &BTreeMap<u32, u32>) -> Result<Translated, Skip> {
+pub fn translate(g: &Group) -> Result<Translated, Skip> {
     let first = g.primary[0];
     if first.state.players.iter().any(|p| p.won) {
         return Err("the game is over (CR 104.1)".into());
@@ -857,16 +895,7 @@ pub fn translate(g: &Group, back: &BTreeMap<u32, u32>) -> Result<Translated, Ski
     if let Some(r) = untranslated {
         return Err(format!("untranslated restriction: {}", r.source_name));
     }
-    // The game as the first event was proposed, with the objects the later events of the
-    // step name.
-    let mut objects: Vec<r::Object> = Vec::new();
-    for rec in &g.primary {
-        for o in &rec.state.objects {
-            if !objects.iter().any(|x| x.id == o.id) {
-                objects.push(object(o));
-            }
-        }
-    }
+    let mut objects: Vec<r::Object> = g.objects().into_iter().map(object).collect();
     let players: Vec<r::Player> = first
         .state
         .players
@@ -904,59 +933,6 @@ pub fn translate(g: &Group, back: &BTreeMap<u32, u32>) -> Result<Translated, Ski
                 });
                 if let Some(e) = entered {
                     token.chars = chars(e);
-                }
-            }
-        }
-        // The counters a permanent enters with: our engine proposes them, its own
-        // (loyalty, defense, lore) included, as one event per kind as it enters (register
-        // `entering-counters-one-event`); the reference gives them in the zone change.
-        if let Event::ZoneChange(z) = &mut ev {
-            if z.to == Zone::Battlefield {
-                let proposed: Vec<(String, u32)> = g
-                    .later
-                    .iter()
-                    .filter_map(|r| match &r.event {
-                        EvSnap::AddCounters {
-                            target: EntSnap::Object(t),
-                            kind,
-                            n,
-                            origin,
-                            by,
-                        } if origin == "Effect"
-                            && back.get(t).copied().unwrap_or(*t) == z.object =>
-                        {
-                            // Who puts them (CR 122.6a: Vorinclex's ruling).
-                            if let Some(p) = by {
-                                z.enter.counters_by.insert(kind.clone(), u32::from(*p));
-                            }
-                            Some((kind.clone(), *n))
-                        }
-                        _ => None,
-                    })
-                    .collect();
-                if !proposed.is_empty() {
-                    // Those it gets beyond the ones the replacement effects gave it (its
-                    // loyalty, defense or lore counters) join the event's own.
-                    let given: BTreeMap<String, u32> = rec
-                        .results
-                        .iter()
-                        .find_map(|r| match r {
-                            EvSnap::Move {
-                                obj, to, counters, ..
-                            } if *obj == z.object && to == "battlefield" => Some(counters.clone()),
-                            _ => None,
-                        })
-                        .unwrap_or_default();
-                    let mut total: BTreeMap<String, u32> = BTreeMap::new();
-                    for (k, n) in proposed {
-                        *total.entry(k).or_default() += n;
-                    }
-                    for (k, n) in total {
-                        let own = n.saturating_sub(given.get(&k).copied().unwrap_or(0));
-                        if own > 0 {
-                            *z.enter.counters.entry(k).or_default() += own;
-                        }
-                    }
                 }
             }
         }
@@ -1092,17 +1068,8 @@ pub fn translate(g: &Group, back: &BTreeMap<u32, u32>) -> Result<Translated, Ski
     // (`ast`), and the effects of shield and finality counters (CR 122.1c, 122.1h).
     // (The parts one printed ability was compiled into are one effect: grouped by source
     // and text.)
-    let mut abilities: Vec<(u32, &str, Vec<&StaticSnap>)> = Vec::new();
-    for st in &first.statics {
-        match abilities
-            .iter_mut()
-            .find(|(s, t, _)| *s == st.source && *t == st.text)
-        {
-            Some(a) => a.2.push(st),
-            None => abilities.push((st.source, &st.text, vec![st])),
-        }
-    }
-    for (source, _, parts) in &abilities {
+    let abilities = by_ability(first.statics.iter(), |st| ((st.source, &st.text), &st.def));
+    for ((source, _), parts) in &abilities {
         if done.contains(source) {
             continue;
         }
@@ -1255,14 +1222,8 @@ pub fn translate(g: &Group, back: &BTreeMap<u32, u32>) -> Result<Translated, Ski
         .iter()
         .filter(|o| o.zone != "battlefield" && !o.repls.is_empty())
     {
-        let mut abilities: Vec<(&str, Vec<&ReplSnap>)> = Vec::new();
-        for x in o.repls.iter().filter(|x| !x.conditional) {
-            match abilities.iter_mut().find(|(t, _)| *t == x.text) {
-                Some(a) => a.1.push(x),
-                None => abilities.push((&x.text, vec![x])),
-            }
-        }
-        for (_, parts) in &abilities {
+        let own = o.repls.iter().filter(|x| !x.conditional);
+        for (_, parts) in &by_ability(own, |x| (&x.text, &x.def)) {
             let Some(defs) = parts
                 .iter()
                 .map(|x| crate::ast::def_with_logged(&x.def, x.amount, x.cond))
@@ -1363,17 +1324,8 @@ pub fn translate(g: &Group, back: &BTreeMap<u32, u32>) -> Result<Translated, Ski
         }
         if !e.repls.is_empty() {
             let ctl = by.map(u32::from).unwrap_or(e.owner as u32);
-            let mut abilities: Vec<(&str, Vec<&ReplSnap>)> = Vec::new();
-            for x in &e.repls {
-                if x.conditional {
-                    continue;
-                }
-                match abilities.iter_mut().find(|(t, _)| *t == x.text) {
-                    Some(a) => a.1.push(x),
-                    None => abilities.push((&x.text, vec![x])),
-                }
-            }
-            for (_, parts) in &abilities {
+            let own = e.repls.iter().filter(|x| !x.conditional);
+            for (_, parts) in &by_ability(own, |x| (&x.text, &x.def)) {
                 let Some(defs) = parts
                     .iter()
                     .map(|x| crate::ast::def_with_logged(&x.def, x.amount, x.cond))
@@ -1454,6 +1406,73 @@ pub fn translate(g: &Group, back: &BTreeMap<u32, u32>) -> Result<Translated, Ski
             effects.push(eff);
             cards.push(format!("{} (enters tapped)", e.name));
         }
+    }
+    // The "enters with counters" effects the rules give an entering permanent (its loyalty,
+    // defense or lore counters, CR 306.5b, 310.4b, 715.3a), which the log has with the
+    // candidates they are: "this permanent ..." effects of the permanent, or of the one it
+    // enters as a copy of (CR 614.12, 707.2).
+    let copied_by = |x: u32| {
+        g.all()
+            .flat_map(|r| r.results.iter())
+            .find_map(|e| match e {
+                EvSnap::Move { obj, copy_of, .. } if *obj == x => *copy_of,
+                _ => None,
+            })
+    };
+    // (As it was picked first: how many lore counters read ahead puts is chosen then.)
+    let picked = g.steps().filter_map(|s| s.cands.get(s.picked));
+    let mut given: Vec<(u32, &serde_json::Value, r::EffectId)> = Vec::new();
+    for c in picked.chain(g.steps().flat_map(|s| s.cands.iter())) {
+        let (Some(def), Some(obj)) = (&c.def, c.source) else {
+            continue;
+        };
+        if keymap.iter().any(|k| k.key == c.key) {
+            continue;
+        }
+        let holder = copied_by(obj).unwrap_or(obj);
+        let same_holder = given.iter().find(|(h, d, _)| {
+            *h == holder
+                && d.pointer("/action/EnterWithCounters/0")
+                    == def.pointer("/action/EnterWithCounters/0")
+        });
+        let id = match same_holder {
+            // Two copies of one permanent entering together: one effect for both, unless
+            // their players chose different numbers of lore counters.
+            Some((_, d, id)) if *d == def => *id,
+            Some(_) => continue,
+            None => {
+                let cx = crate::ast::Cx {
+                    src: holder,
+                    attached: None,
+                };
+                next += 1;
+                let Some(eff) = crate::ast::def_of(def).and_then(|d| {
+                    crate::ast::effect(
+                        &d,
+                        next,
+                        c.controller as u32,
+                        0,
+                        &cx,
+                        crate::ast::From::Static,
+                    )
+                }) else {
+                    continue;
+                };
+                let name = c.text.split(':').next().unwrap_or_default().to_string();
+                if !cards.contains(&name) {
+                    cards.push(name.clone());
+                }
+                effects.push(eff.named(&name));
+                given.push((holder, def, next));
+                next
+            }
+        };
+        keymap.push(KeyMap {
+            key: c.key.clone(),
+            name: String::new(),
+            hint: String::new(),
+            effect: id,
+        });
     }
     // Resolved effects.
     for i in &first.instances {

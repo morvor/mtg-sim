@@ -483,10 +483,6 @@ impl Renderer<'_> {
                 "you control {} or more creatures with different powers",
                 number_word(min)
             ),
-            "hideaway:creatures you attacked with this turn" => format!(
-                "you attacked with {} or more creatures this turn",
-                number_word(min)
-            ),
             "party_size" if min == 4 => "you have a full party".to_string(),
             "turn:sources you controlled dealt damage" => format!(
                 "{} or more sources you controlled dealt damage this turn",

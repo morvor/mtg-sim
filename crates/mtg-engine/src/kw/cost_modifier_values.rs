@@ -3,7 +3,7 @@
 //!
 //! * [`SPELL_TARGETS`]: "Spells you cast cost {1} less to cast for each target." (Hinata,
 //!   Dawn-Crowned): the targets of the spell being cast, once chosen (CR 601.2c — before
-//!   that, none);
+//!   that, none, and for a reduction the most it could have);
 //! * [`COLOR_SYMBOLS`]: "Activated abilities cost an additional "Sacrifice a Swamp" to
 //!   activate for each black mana symbol in their activation costs." / "Spells cost an
 //!   additional ... for each black mana symbol in their mana costs." (Drought): the mana
@@ -23,6 +23,18 @@ use crate::types::*;
 /// a cost-modifying effect is changing.
 const ABILITY_SOURCE: Var = vars::USER + 4250;
 const ABILITY_UID: Var = vars::USER + 4251;
+/// Noted in the context of a cost reduction for a spell whose targets aren't chosen yet
+/// (`spell_costs::undecided`).
+const TARGETS_UNDECIDED: Var = vars::USER + 4252;
+
+/// Notes in the context of the cost change `change` for the spell (or card) `spell` that a
+/// reduction counts the most targets it could have, while they aren't chosen yet: which
+/// costs could be paid is judged with the choices that make the spell cheapest.
+pub fn note_undecided_targets(g: &Game, spell: ObjectId, change: &CostChange, ctx: &mut Ctx) {
+    if crate::spell_costs::undecided(g, spell) && crate::spell_costs::is_reduction(change) {
+        ctx.nums.insert(TARGETS_UNDECIDED, 1);
+    }
+}
 
 /// Notes in the context of a cost-modifying effect the ability whose cost it changes.
 pub fn note_ability(ctx: &mut Ctx, src: ObjectId, uid: u64) {
@@ -64,6 +76,11 @@ impl KeywordRules for CostModifierValues {
 
     fn custom_value(&self, g: &Game, name: &str, ctx: &Ctx) -> Option<i64> {
         if name == SPELL_TARGETS {
+            if let Some(card) =
+                spell_of(g, ctx).filter(|_| ctx.nums.contains_key(&TARGETS_UNDECIDED))
+            {
+                return Some(super::spell_cost_grammar::most_targets(g, card, None));
+            }
             // The players and objects that are targets, each counted once (Hinata ruling:
             // "target creature" twice targeting the same creature counts one).
             let mut seen: Vec<Entity> = Vec::new();

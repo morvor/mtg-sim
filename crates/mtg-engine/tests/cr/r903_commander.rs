@@ -217,6 +217,48 @@ fn your_commanders_characteristics_are_seen_in_any_zone() {
 }
 
 #[test]
+fn a_scheme_reads_the_mana_value_of_one_commander_for_all_its_damage() {
+    cr!("608.2d", "608.2c", "903.3e");
+    ruling!(
+        "You Will Know True Suffering",
+        "you choose one of your commanders when the ability resolves to determine how much damage the ability deals."
+    );
+    supported("You Will Know True Suffering");
+    // P0 has two commanders, of mana values 1 and 5: whichever is chosen counts for every
+    // creature damaged, and it's chosen once.
+    for pick in [0usize, 1] {
+        let mut t = TestGame::with_config(3, GameConfig::archenemy_commander(vec![0, 1, 1]));
+        let isamaru = t.battlefield(P0, "Isamaru, Hound of Konda");
+        let uril = t.battlefield(P0, "Uril, the Miststalker");
+        make_commander(&mut t, isamaru);
+        make_commander(&mut t, uril);
+        let a = t.battlefield(P1, "Colossal Dreadmaw");
+        let b = t.battlefield(P2, "Colossal Dreadmaw");
+        let c = t.battlefield(P2, "Wall of Frost");
+        let scheme = t.custom(
+            P0,
+            (*card("You Will Know True Suffering")).clone(),
+            Zone::Command,
+        );
+        t.g.objects[scheme.0 as usize].face_down = true;
+        t.g.recompute();
+        t.set_step(P0, Step::Draw);
+        let chosen = [isamaru, uril][pick];
+        t.answer_choose(P0, &[Entity::Object(chosen)]);
+        let from = t.asked().len();
+        t.advance_to(P0, Step::PrecombatMain);
+        t.resolve_all();
+        let damage: Vec<u32> = [a, b, c].iter().map(|x| t.obj(*x).damage).collect();
+        assert_eq!(damage, vec![[1, 5][pick]; 3], "{}", t.dump_log());
+        let choices = t.asked()[from..]
+            .iter()
+            .filter(|(p, d)| *p == P0 && matches!(d, Decision::ChooseEntities { .. }))
+            .count();
+        assert_eq!(choices, 1, "{:?}", &t.asked()[from..]);
+    }
+}
+
+#[test]
 fn a_commander_may_return_to_the_command_zone() {
     cr!("903.9");
     let mut t = commander_game(2);

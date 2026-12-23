@@ -33,6 +33,31 @@ fn still_there(g: &Game, e: Entity) -> bool {
     }
 }
 
+/// Whether a target is an object the text describes ("a spell that targets a creature",
+/// "whenever a creature you control becomes the target of a spell"): a description with a card
+/// type or subtype but no zone, and without the word "card" or "spell", means a permanent (CR
+/// 109.2), not a creature card in a graveyard or a creature spell. So does "a commander you
+/// control" (CR 903.3d).
+pub(crate) fn described_object(g: &Game, id: ObjectId, f: &Filter, ctx: &Ctx) -> bool {
+    fn mentions(f: &Filter, what: fn(&Filter) -> bool) -> bool {
+        match f {
+            Filter::And(v) | Filter::Or(v) => v.iter().any(|x| mentions(x, what)),
+            f => what(f),
+        }
+    }
+    if let Filter::Or(alternatives) = f {
+        return alternatives.iter().any(|x| described_object(g, id, x, ctx));
+    }
+    let typed = |f: &Filter| matches!(f, Filter::Type(_) | Filter::Subtype(_) | Filter::Commander);
+    let elsewhere = |f: &Filter| {
+        f.zone().is_some() || matches!(f, Filter::Card | Filter::PermanentCard | Filter::In(_))
+    };
+    if mentions(f, typed) && !mentions(f, elsewhere) && g.obj(id).zone != Zone::Battlefield {
+        return false;
+    }
+    g.matches(id, f, ctx)
+}
+
 fn target_matches(
     g: &Game,
     e: Entity,
@@ -42,7 +67,9 @@ fn target_matches(
 ) -> bool {
     still_there(g, e)
         && match e {
-            Entity::Object(o) => objects.as_ref().is_some_and(|f| g.matches(o, f, ctx)),
+            Entity::Object(o) => objects
+                .as_ref()
+                .is_some_and(|f| described_object(g, o, f, ctx)),
             Entity::Player(p) => players
                 .as_ref()
                 .is_some_and(|f| g.player_filter_matches(f, p, ctx)),
@@ -207,9 +234,10 @@ pub fn change_targets_among(
     changed
 }
 
-/// What [`change_targets_among`] offers, for the differential harness
+/// What [`change_targets_among`] starts from, for the differential harness
 /// (`stack_export`): for each target (every mode, slot and position, in order), whether it
-/// was legal before the change and the new targets it may be changed to.
+/// was legal before the change and the new targets that are legal by themselves (those that
+/// no legal final set of targets includes aren't offered).
 fn export_change_begin(
     g: &mut Game,
     id: ObjectId,
@@ -283,8 +311,11 @@ fn change_targets_among_inner(
         .collect();
     let mut cur = orig.clone();
     // The new targets instance `k` may be changed to: another object or player that is
-    // legal for its slot (CR 115.7a), or the forced one. Duplicates and "another target"
-    // requirements are checked on the final set only (CR 115.7e).
+    // legal for its slot (CR 115.7a), or the forced one. Only the final set is evaluated
+    // (CR 115.7e), so a target that stays or changes later rules nothing out; one that no
+    // legal final set includes isn't offered: a target already chosen anew for the same
+    // instance of "target" (CR 115.3), or one that can't go with those ("from a single
+    // graveyard"). ("Another target" of another instance is only checked at the end.)
     let alternatives = |g: &Game, cur: &[ChosenMode], k: usize| -> Vec<Entity> {
         let i = instances[k];
         let Some(spec) = spec_of(&body, cur, i) else {
@@ -292,10 +323,30 @@ fn change_targets_among_inner(
         };
         let ctx = ctx_at(g, id, cur, i);
         let original = entity_at(&orig, i);
-        g.legal_target_candidates(spec, &ctx, id)
+        let legal: Vec<Entity> = g
+            .legal_target_candidates(spec, &ctx, id)
             .into_iter()
-            .filter(|c| *c != original && *c != Entity::Object(id))
+            .filter(|c| *c != Entity::Object(id))
             .filter(|c| forced.is_none_or(|f| f.contains(c)))
+            .collect();
+        // The slot's targets that won't change any more, and those that may.
+        let slot = &cur[i.cm].targets[i.slot];
+        let (before, after) = (&slot[..i.pos], &slot[i.pos + 1..]);
+        let (settled, open) = match how {
+            TargetChange::One => ([before, after].concat(), vec![]),
+            _ => (before.to_vec(), after.to_vec()),
+        };
+        legal
+            .iter()
+            .copied()
+            .filter(|c| *c != original && !settled.contains(c))
+            .filter(|c| {
+                spec.together.as_ref().is_none_or(|grp| {
+                    let set = [&settled[..], &[*c]].concat();
+                    let pool = [&open[..], &legal].concat();
+                    crate::target_groups::can_complete(g, grp, &set, &pool, slot.len(), &ctx)
+                })
+            })
             .collect()
     };
     let ask_new = |g: &mut Game,
@@ -318,7 +369,10 @@ fn change_targets_among_inner(
             chooser,
             Decision::ChooseTargets {
                 source: id,
-                text: format!("New target instead of {:?}", entity_at(&orig, instances[k])),
+                text: format!(
+                    "New target instead of {}",
+                    crate::prompts::entity(g, chooser, entity_at(&orig, instances[k]))
+                ),
                 candidates: cands.clone(),
                 min: if optional { 0 } else { 1 },
                 max: 1,
@@ -354,7 +408,8 @@ fn change_targets_among_inner(
                 _ => {
                     let labels = options
                         .iter()
-                        .map(|k| format!("Change {:?}", entity_at(&orig, instances[*k])))
+                        .map(|k| entity_at(&orig, instances[*k]))
+                        .map(|e| format!("Change {}", crate::prompts::entity(g, chooser, e)))
                         .collect();
                     let pick = g.ask_option(chooser, Some(id), "Change which target?", labels);
                     options[pick.min(options.len() - 1)]

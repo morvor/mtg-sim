@@ -68,18 +68,18 @@ fn commanders_plate_protects_from_colors_outside_the_commanders_identity() {
 }
 
 #[test]
-fn commanders_plate_uses_the_equipped_creatures_controllers_commander() {
+fn commanders_plate_uses_its_own_controllers_commander() {
     // P1's Armory Automaton ("Whenever this creature enters or attacks, you may attach any
     // number of target Equipment to it. (Control of the Equipment doesn't change.)")
     // attaches P0's Commander's Plate ("Equipped creature gets +3/+3 and has protection
-    // from each color that's not in your commander's color identity."): the "your" of the
-    // ability the Plate grants is the creature's controller (CR 109.5), so the protection
-    // follows P1's commander, not P0's.
+    // from each color that's not in your commander's color identity."). The Plate's words
+    // are its own, not an ability it quotes: "your" is the Plate's controller (CR 109.5),
+    // so the protection follows P0's commander, not P1's.
     cr!("109.5", "903.4", "702.16a");
     interp!("commander-identity-protection-player");
     ruling!(
         "Armory Automaton",
-        "However, if the Equipment says that the equipped creature has an ability, the word \"you\" in that ability refers to you, the controller of the creature."
+        "any ability of that Equipment that says \"you\" refers to that opponent."
     );
     assert_supported(&["Commander's Plate", "Armory Automaton"]);
     let mut t = TestGame::with_config(
@@ -105,10 +105,36 @@ fn commanders_plate_uses_the_equipped_creatures_controllers_commander() {
     assert_eq!(t.pt(auto), (5, 5));
     let bolt = t.hand(P0, "Lightning Bolt");
     let swords = t.hand(P0, "Swords to Plowshares");
-    // Protection from white, blue, black and green (outside P1's red identity), not red;
-    // P0's white identity would make it the other way round.
-    assert!(t.g.protected_from(auto, swords));
-    assert!(!t.g.protected_from(auto, bolt));
+    // Protection from red (outside P0's white identity), not white; P1's red identity
+    // would make it the other way round.
+    assert!(t.g.protected_from(auto, bolt));
+    assert!(!t.g.protected_from(auto, swords));
+}
+
+#[test]
+fn commanders_plate_on_a_stolen_creature_still_uses_your_commander() {
+    cr!("109.5", "903.4", "301.5d");
+    interp!("commander-identity-protection-player");
+    let mut t = TestGame::with_config(
+        2,
+        GameConfig {
+            variant: Variant::Commander,
+            ..Default::default()
+        },
+    );
+    // P0's commander is blue, so the Plate doesn't stop P1's Mind Control. P1 has no
+    // commander.
+    let air = t.command(P0, "Air Elemental");
+    make_commander(&mut t, P0, air);
+    let bears = t.battlefield(P0, "Grizzly Bears");
+    let plate = t.battlefield(P0, "Commander's Plate");
+    t.g.attach(plate, Entity::Object(bears));
+    let magic = t.battlefield(P1, "Mind Control");
+    assert!(t.g.attach(magic, Entity::Object(bears)));
+    t.g.recompute();
+    assert_eq!(t.obj_now(bears).controller, P1);
+    let bolt = t.hand(P0, "Lightning Bolt");
+    assert!(t.g.protected_from(bears, bolt));
 }
 
 #[test]

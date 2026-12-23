@@ -6,7 +6,11 @@
 //! the creature it's attached to. The phrase parsers read "other" as "not the source"
 //! ([`Filter::Other`]); this pass rewrites it, in a filter that requires a creature, to
 //! "neither the source nor the object it's attached to"
-//! ([`crate::kw::other_than_attached::OTHER_THAN_ATTACHED`]). Abilities the Aura or
+//! ([`crate::kw::other_than_attached::OTHER_THAN_ATTACHED`]). In "Whenever equipped creature
+//! deals damage to a blocking creature, this Equipment deals that much damage to each other
+//! creature defending player controls." (Kusari-Gama), the creature dealt damage is another
+//! creature the sentence is about, and "other" sets it apart as well
+//! ([`crate::kw::other_than_attached::OTHER_THAN_ATTACHED_AND_DAMAGED`]). Abilities the Aura or
 //! Equipment grants (their "other" is about the creature that has them) and targets
 //! (support's "other target creatures" is other than the source) are left alone.
 
@@ -24,12 +28,12 @@ pub(crate) fn apply(abilities: &mut [Ability], ctx: &CompileContext) {
     if !attaches || tl.card_types.contains(CardType::Creature) {
         return;
     }
-    let (Ok(other), Ok(creature), Ok(not_attached)) = (
+    use crate::kw::other_than_attached::{OTHER_THAN_ATTACHED, OTHER_THAN_ATTACHED_AND_DAMAGED};
+    let (Ok(other), Ok(creature), Ok(not_attached), Ok(nor_damaged)) = (
         serde_json::to_value(Filter::Other),
         serde_json::to_value(Filter::Type(CardType::Creature)),
-        serde_json::to_value(Filter::Custom(
-            crate::kw::other_than_attached::OTHER_THAN_ATTACHED.into(),
-        )),
+        serde_json::to_value(Filter::Custom(OTHER_THAN_ATTACHED.into())),
+        serde_json::to_value(Filter::Custom(OTHER_THAN_ATTACHED_AND_DAMAGED.into())),
     ) else {
         return;
     };
@@ -79,7 +83,12 @@ pub(crate) fn apply(abilities: &mut [Ability], ctx: &CompileContext) {
         let Ok(mut json) = serde_json::to_value(&a.kind) else {
             continue;
         };
-        if !walk(&mut json, &other, &creature, &not_attached) {
+        let to = if attached_damages_an_object(&a.kind) {
+            &nor_damaged
+        } else {
+            &not_attached
+        };
+        if !walk(&mut json, &other, &creature, to) {
             continue;
         }
         if let Ok(kind) = serde_json::from_value::<AbilityKind>(json) {
@@ -91,4 +100,19 @@ pub(crate) fn apply(abilities: &mut [Ability], ctx: &CompileContext) {
             });
         }
     }
+}
+
+/// "Whenever equipped creature deals damage to a [creature], ...".
+fn attached_damages_an_object(kind: &AbilityKind) -> bool {
+    matches!(
+        kind,
+        AbilityKind::Triggered(TriggeredAbility {
+            trigger: TriggerCond::DealsDamage {
+                source: Filter::AttachedToSource,
+                to: DamageRecipient::Object(_),
+                ..
+            },
+            ..
+        })
+    )
 }

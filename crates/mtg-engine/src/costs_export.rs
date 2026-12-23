@@ -75,6 +75,9 @@ struct Recorder {
     /// The total cost before the ways of paying its hybrid and Phyrexian symbols are
     /// announced (CR 118.13a, `choose_payment_ways_for`).
     total_open: Option<Cost>,
+    /// The player chose an order of the reductions that costs more than the cheapest
+    /// (`activation_costs::choose_total`).
+    dearer_order: bool,
     /// Started by the snapshot variable (written when its `TestGame` is dropped).
     from_env: bool,
 }
@@ -159,7 +162,7 @@ pub fn take() -> Vec<J> {
 }
 
 // ---------------------------------------------------------------------------
-// Capture of the cost changes (hooks in `total_cost_and_x`, `CostChanges::add`, the
+// Capture of the cost changes (hooks in `total_cost_reduced`, `CostChanges::add`, the
 // keyword reductions)
 // ---------------------------------------------------------------------------
 
@@ -179,6 +182,7 @@ pub(crate) fn begin_total() {
         r.own.clear();
         r.change_skip = None;
         r.total_open = None;
+        r.dearer_order = false;
     });
     CAPTURE.with(|c| c.set(true));
 }
@@ -188,13 +192,29 @@ pub(crate) fn end_total() {
     CAPTURE.with(|c| c.set(false));
 }
 
+/// Runs `f`, which goes over changes already captured once more, without capturing them.
+pub(crate) fn uncaptured<R>(f: impl FnOnce() -> R) -> R {
+    let was = CAPTURE.with(|c| c.replace(false));
+    let r = f();
+    CAPTURE.with(|c| c.set(was));
+    r
+}
+
 /// The total cost just determined, before the ways of paying its hybrid and Phyrexian
-/// symbols are announced (CR 118.13a): the order of the reductions is compared on it.
+/// symbols are announced (CR 118.13a): that the reductions' default order is the cheapest
+/// is checked on it, so it's left out when the player chose another order.
 pub(crate) fn total_open(total: &Cost) {
     if !recording() {
         return;
     }
-    with_rec(|r| r.total_open = Some(total.clone()));
+    with_rec(|r| r.total_open = (!r.dearer_order).then(|| total.clone()));
+}
+
+/// The player chose the order of the reductions; `dearer`: not the default one.
+pub(crate) fn reductions_ordered(dearer: bool) {
+    if recording() {
+        with_rec(|r| r.dearer_order = dearer);
+    }
 }
 
 fn take_total_open(g: &Game, ctx: &Ctx) -> J {
@@ -338,7 +358,7 @@ pub(crate) fn x_next_spell(
             let cost_payable =
                 crate::default_x::spell_x_cost_payable(g, p, id, chars, opt, extra, cast, n);
             begin_total();
-            let _ = g.total_cost_with(p, id, chars, opt, n as u32, extra);
+            let _ = g.total_cost_ways(p, id, chars, opt, n as u32, extra);
             end_total();
             let (effects, skip) = take_changes();
             Ok(json!({
@@ -600,11 +620,26 @@ fn cost_spec(g: &Game, p: PlayerId, c: &Cost, ctx: &Ctx, tags: &mut Tags) -> Res
                 } else {
                     &g.players[p.idx()].graveyard
                 };
-                let objs: Vec<ObjectId> = list
+                let mut objs: Vec<ObjectId> = list
                     .iter()
                     .copied()
                     .filter(|o| g.matches(*o, filter, ctx))
                     .collect();
+                // A permanent sacrificed for its own mana first is among the cards there as
+                // the cost is paid (Reckless Barbarian for Vault Robber's {1}, CR 601.2g-h).
+                // Only when the graveyard has enough without it: the engine doesn't offer a
+                // payment that needs it (docs/agents/engine-gaps.md).
+                if *zone == ZoneKind::Graveyard && objs.len() as u64 >= count_of(g, count, ctx)? {
+                    let f = crate::cost_order::anywhere(filter);
+                    objs.extend(g.battlefield.iter().copied().filter(|o| {
+                        let ob = g.obj(*o);
+                        ob.owner == p
+                            && ob.controller == p
+                            && !ob.is_token()
+                            && sacrificed_for_its_mana(g, *o)
+                            && g.matches(*o, &f, ctx)
+                    }));
+                }
                 let t = tags.tag(objs);
                 let key = if *zone == ZoneKind::Hand {
                     "exile_hand"
@@ -634,6 +669,14 @@ fn cost_spec(g: &Game, p: PlayerId, c: &Cost, ctx: &Ctx, tags: &mut Tags) -> Res
         m.insert("other".into(), json!(other));
     }
     Ok(J::Object(m))
+}
+
+/// Whether `o` has a mana ability that costs sacrificing it.
+fn sacrificed_for_its_mana(g: &Game, o: ObjectId) -> bool {
+    g.obj(o).chars.abilities.iter().any(|a| {
+        matches!(&a.kind, AbilityKind::Activated(x)
+            if x.is_mana_ability && x.cost.parts.iter().any(|c| matches!(c, CostPart::SacrificeSelf)))
+    })
 }
 
 /// A cost a cost-changing effect adds (an increase): only mana, life and loyalty (objects
@@ -806,6 +849,22 @@ fn mana_ability(
     })))
 }
 
+/// Whether something would put `o` somewhere else than into its owner's graveyard if `p`
+/// sacrificed it now (Rest in Peace, CR 614.6): no part of the cost can then exile its card
+/// from there.
+fn put_elsewhere_if_sacrificed(g: &Game, p: PlayerId, o: &GameObject) -> bool {
+    use crate::replacement::{EtbInfo, MoveEv, ReplEvent};
+    g.has_replacement_for(&ReplEvent::Move(MoveEv {
+        obj: o.id,
+        to: Zone::Graveyard(o.owner),
+        pos: LibraryPosition::Top,
+        cause: crate::events::MoveCause::Sacrifice,
+        by: Some(p),
+        etb: EtbInfo::default(),
+        source: None,
+    }))
+}
+
 fn export_permanent(
     g: &Game,
     p: PlayerId,
@@ -854,6 +913,8 @@ fn export_permanent(
         "colors": colors(c),
         "snow": c.has_supertype(Supertype::Snow),
         "token": o.is_token(),
+        "owner": pid(o.owner),
+        "not_to_graveyard": put_elsewhere_if_sacrificed(g, p, o),
         "mana_value": g.mana_value_of(o.id),
         "power": o.power(),
         "tapped": o.tapped,
@@ -1165,7 +1226,7 @@ pub(crate) fn cast_determined(
             note(Err("commander tax".into()));
         }
         // The changes the way it's cast brings: generic increases and reductions applied
-        // with the others (`total_cost_and_x`).
+        // with the others (`total_cost_reduced`).
         let mut changes = changes;
         // (The same for X one more than offered, `x_next`.)
         let mut way: Vec<J> = Vec::new();
@@ -1658,6 +1719,23 @@ fn payment_json(
         .filter(|o| !pl.graveyard.contains(o))
         .map(|o| oid(*o))
         .collect();
+    // Cards the payment put into the payer's graveyard and then exiled from it (Blood
+    // Vassal sacrificed for mana, then exiled for delve; a card discarded for one part of
+    // the cost, then exiled for another; CR 601.2g-h), by the permanent or the card in hand
+    // each was.
+    let next = |o: ObjectId| g.obj(o).next;
+    let fed_gone: Vec<u32> = pd
+        .perms
+        .keys()
+        .chain(&pd.hand)
+        .filter(|o| {
+            next(**o).is_some_and(|c| {
+                g.obj(c).zone == Zone::Graveyard(p)
+                    && next(c).is_some_and(|e| g.obj(e).zone == Zone::Exile)
+            })
+        })
+        .map(|o| oid(*o))
+        .collect();
     let mut j = json!({
         "ok": paid.is_ok(),
         "mana_abilities": activated,
@@ -1668,6 +1746,7 @@ fn payment_json(
         "untapped": untapped,
         "hand_gone": hand_gone,
         "graveyard_gone": gy_gone,
+        "fed_gone": fed_gone,
         "life_lost": pd.life - pl.life,
         "pool_after": pl.mana_pool.mana.iter().map(|m| mana_type(m.ty)).collect::<Vec<_>>(),
     });

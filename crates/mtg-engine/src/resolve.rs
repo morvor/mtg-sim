@@ -28,7 +28,10 @@ impl Game {
         if self.dirty {
             self.recompute();
         }
-        if ctx.entering.is_some() && self.effect_on_entering_object(e, ctx) {
+        if ctx.entering.is_some()
+            && (self.effect_on_entering_object(e, ctx)
+                || crate::entry_actions::instruct(self, e, ctx))
+        {
             return;
         }
         // CR 611.2b: the "for as long as" duration of the continuous effect this
@@ -41,17 +44,32 @@ impl Game {
         // it, for the abilities linked to it (CR 607.2a): by its link, however they're
         // exiled ("search your library for seven cards, exile them", a dig).
         let prev_link = std::mem::replace(&mut self.current_link, ctx.link);
-        if !matches!(
-            e,
-            Effect::Seq(_) | Effect::If { .. } | Effect::Reflexive { .. }
-        ) {
+        // (What an instruction stores for later ones isn't an instruction of its own; "Put the
+        // rest on the bottom of your library" comes between putting a card into your hand and
+        // "If you didn't put a card into your hand this way".)
+        let puts_the_rest = matches!(e, Effect::DigStep(s) if matches!(**s, DigStep::Rest { .. }));
+        if !puts_the_rest
+            && !matches!(
+                e,
+                Effect::Seq(_)
+                    | Effect::If { .. }
+                    | Effect::Reflexive { .. }
+                    | Effect::Noop
+                    | Effect::Store { .. }
+                    | Effect::StoreValue { .. }
+                    | Effect::Note { .. }
+            )
+        {
             ctx.reflexive_times = None;
+            ctx.only_started = false;
         }
+        let asking = crate::prompts::begin(self, e, ctx);
         if crate::trigger_timing::is_sequencing(e) {
             self.exec_effect(e, ctx);
         } else {
             self.atomically(|g| g.exec_effect(e, ctx));
         }
+        self.asking = asking;
         self.current_link = prev_link;
     }
 
@@ -79,15 +97,28 @@ impl Game {
                     self.end_event_batch();
                     self.batch_hold += 1;
                 }
-                // Several kinds of tokens are one creation (`for_each_events`).
-                let created = crate::for_each_events::create_kinds_together(self, v, ctx);
+                // Several kinds of tokens are one creation (`for_each_events`), and one
+                // sentence's damage is dealt at once (`deal_together`).
+                let done = crate::for_each_events::create_kinds_together(self, v, ctx)
+                    || self.deal_together(v, ctx);
                 // CR 733.6: whether declining a payment an instruction offers is declining
                 // the [B] of "[A] unless [B]" can depend on the instruction after it ("You
                 // may pay {3}. If you don't, ...": `shortcuts::unless_follows`).
                 let outer = ctx.nums.get(&crate::shortcuts::UNLESS_FOLLOWS).copied();
-                for (i, x) in v.iter().enumerate().filter(|_| !created) {
+                for (i, x) in v.iter().enumerate().filter(|_| !done) {
                     crate::shortcuts::mark_unless(ctx, v.get(i + 1), outer);
+                    let asked = both_answers(x, v.get(i + 1))
+                        .then_some((ctx.prev_happened, ctx.only_started));
+                    let asking = crate::prompts::follow(self, x, v[i + 1..].iter(), ctx);
                     self.exec(x, ctx);
+                    self.asking = asking;
+                    if let Some((done, only_started)) = asked {
+                        ctx.prev_happened = done;
+                        ctx.only_started = only_started;
+                    }
+                    if !crate::trigger_timing::is_bookkeeping(x) {
+                        ctx.any_done |= ctx.prev_happened;
+                    }
                     // CR 728.4: the rest of an effect that restarted the game happens as the
                     // new game begins.
                     if let Some(r) = self.end.restart.as_mut() {
@@ -113,7 +144,7 @@ impl Game {
                 then,
                 otherwise,
             } => {
-                if self.eval_cond(cond, ctx) {
+                if self.if_holds(cond, then, ctx) {
                     self.exec(then, ctx);
                 } else {
                     // "If it's a permanent card, you may put it onto the battlefield. If
@@ -149,17 +180,19 @@ impl Game {
             }
             Effect::May { who, effect } => {
                 let p = self.eval_player(who, ctx).unwrap_or(ctx.controller);
-                let text = format!("{effect:?}");
                 // CR 121.2b, 121.3: a player can't choose to draw more cards than they may.
-                let yes = crate::draw_rules::can_choose(self, effect, ctx)
-                    && self.ask_yes_no(
-                        p,
-                        ctx.source,
-                        &format!("You may: {}", truncate(&text, 120)),
-                        true,
-                    );
+                let yes = crate::draw_rules::can_choose(self, effect, ctx) && {
+                    let prompt = crate::prompts::may(self, p, effect, ctx);
+                    self.ask_yes_no(p, ctx.source, &prompt, true)
+                };
                 ctx.prev_happened = yes;
+                let mut taken = yes;
+                let offer = match yes {
+                    true => crate::once_each_turn::chosen(self, ctx),
+                    false => ctx.offer_taken,
+                };
                 if yes {
+                    let done_before = std::mem::replace(&mut ctx.any_done, false);
                     let it_before = ctx.vars.get(&vars::IT).cloned();
                     // "You may untap target tapped creature an opponent controls. If you
                     // do, untap this creature" (Soldevi Golem): the untapping is a cost
@@ -177,23 +210,28 @@ impl Game {
                                 | Sel::AttachedTo
                                 | Sel::TriggerObject
                                 | Sel::Var(_)),
-                        } => Some(self.resolve_objects(what, ctx).into_iter().any(|o| {
-                            let x = self.obj(o);
-                            x.tapped
-                                && !x.phased_out
-                                && !crate::prohibitions::object_cant(
-                                    self,
-                                    o,
-                                    ObjectAction::Untapped,
-                                )
-                        })),
+                        } => {
+                            let mut able = self.resolve_objects(what, ctx);
+                            able.retain(|&o| {
+                                let x = self.obj(o);
+                                x.tapped
+                                    && !x.phased_out
+                                    && !crate::prohibitions::object_cant(
+                                        self,
+                                        o,
+                                        ObjectAction::Untapped,
+                                    )
+                            });
+                            Some(able)
+                        }
                         _ => None,
                     };
                     // Effects that can fail to do what they say (sacrificing, paying,
                     // countering) record whether they did it ("if you do", "when you do").
                     self.exec(effect, ctx);
-                    if let Some(could) = could_untap {
-                        ctx.prev_happened = could;
+                    if let Some(able) = could_untap {
+                        let untapped = able.iter().any(|&o| !self.obj(o).tapped);
+                        ctx.set_done(untapped, !able.is_empty());
                     }
                     // "You may put that card onto the battlefield. If you don't, put it
                     // into your hand": an Aura that couldn't enter stayed where it was (CR
@@ -221,7 +259,7 @@ impl Game {
                     // (CR 121.3), and "if you do" follows that choice, however many cards
                     // were drawn (Champion of Wits rulings).
                     if matches!(**effect, Effect::Draw { .. }) {
-                        ctx.prev_happened = true;
+                        ctx.set_done(ctx.prev_happened && !ctx.only_started, true);
                     }
                     // "You may exile your hand. If you do, ...": exiling a whole set of
                     // cards is a choice the player can make even when the set is empty,
@@ -267,10 +305,15 @@ impl Game {
                             }
                         }
                     }
+                    // "You may create a token, then put a number of counters on it": taken once
+                    // one of its instructions was done, though the last one put none.
+                    taken = ctx.prev_happened || ctx.any_done;
+                    ctx.any_done |= done_before;
                 }
                 // Set after the offered instruction ran, so a "you may" inside it doesn't
                 // stand in for this one (`Condition::PrevChosen`).
                 ctx.prev_chosen = yes;
+                crate::once_each_turn::performed(self, ctx, offer, taken);
             }
             Effect::PayOptional {
                 who,
@@ -298,12 +341,8 @@ impl Game {
                     if !crate::entry_costs::can_pay(self, p, cost, ctx) {
                         continue;
                     }
-                    let pays = self.ask_yes_no(
-                        p,
-                        ctx.source,
-                        &format!("Pay {}?", describe_cost(cost)),
-                        false,
-                    );
+                    let prompt = crate::prompts::pay(self, p, cost, then, otherwise, ctx);
+                    let pays = self.ask_yes_no(p, ctx.source, &prompt, false);
                     self.last_paid = None;
                     if pays && crate::entry_costs::pay(self, p, cost, ctx) {
                         // The first payment is the one "if they do" refers to; the
@@ -324,12 +363,13 @@ impl Game {
                 }
                 ctx.cost_has_x = had_x;
                 ctx.prev_happened = paid;
+                crate::once_each_turn::offered(self, ctx, paid);
                 if paid {
                     self.exec(then, ctx);
                 } else {
                     self.exec(otherwise, ctx);
                 }
-                ctx.prev_happened = paid;
+                ctx.set_done(paid, false);
             }
             Effect::ForEach { sel, var, effect } => {
                 let items = self.resolve_sel(sel, ctx);
@@ -434,7 +474,7 @@ impl Game {
                         // Not an impossible option while another can be done (CR 608.2d).
                         let ok = crate::impossible_options::choosable(self, options, ctx);
                         let labels = ok.iter().map(|i| options[*i].0.clone()).collect();
-                        let k = self.ask_option(p, ctx.source, "Choose one", labels);
+                        let k = crate::prompts::ask_option_of(self, p, options, labels, ctx);
                         ok.get(k).copied().unwrap_or(usize::MAX)
                     }
                 };
@@ -621,12 +661,11 @@ impl Game {
                         .objects_matching(filter, &pctx)
                         .into_iter()
                         .filter(|o| {
-                            g.obj(*o).controller == p
-                                && !g.sacrifice_forbidden(*o, cause.as_ref())
-                                // CR 614.13a: "If this land would enter, sacrifice two
-                                // untapped lands instead" (Lotus Vale).
-                                && !crate::zones::changing_zones_with_entering(g, *o)
+                            g.obj(*o).controller == p && !g.sacrifice_forbidden(*o, cause.as_ref())
                         })
+                        // CR 614.13a: as a permanent enters (Lotus Vale), nothing entering or
+                        // leaving a zone at the same time.
+                        .filter(|o| !crate::zones::changing_zones_with_entering(g, *o))
                         .collect();
                     let k = n.min(cands.len() as u32);
                     let pick = g.ask_objects(
@@ -720,23 +759,28 @@ impl Game {
                 crate::dig_steps::note_taken(ctx, &stayed);
                 let mut moves = self.destination_moves(objs, to, ctx);
                 self.put_by_chooser(what, to, ctx, &mut moves);
-                let mut res: Vec<ObjectId> =
-                    self.move_objects(moves).into_iter().flatten().collect();
+                let (moved, started) = self.move_objects_started(moves);
+                let mut res: Vec<ObjectId> = moved.into_iter().flatten().collect();
                 res.extend(stayed);
                 crate::zones::note_source_moved(ctx, what, &res);
                 // CR 713.8c, 731.3c: a melded or merged permanent became several cards.
                 let mut res = crate::merge::found_all(self, res);
                 if to.zone == ZoneKind::Battlefield {
                     // A card put somewhere else instead (Containment Priest, CR 614.6)
-                    // didn't enter: "it" and "if you do" refer only to what's on the
-                    // battlefield.
+                    // didn't enter: "it" refers only to what's on the battlefield.
                     res.retain(|o| self.obj(*o).zone == Zone::Battlefield);
                     self.link_to_creator(ctx, &res);
                 }
+                let to_hidden = matches!(to.zone, ZoneKind::Hand | ZoneKind::Library);
+                crate::zones::note_moved_to_hidden(self, ctx, &res, to_hidden);
                 ctx.prev_affected = res.iter().map(|o| Entity::Object(*o)).collect();
-                // "... return it to the battlefield. If you do, ...": whether it moved
-                // (it may not, CR 400.7, 712.11a).
-                ctx.prev_happened = !res.is_empty();
+                // "... return it to the battlefield. If you do, ...": whether it began to
+                // move (it may not, CR 400.7, 712.11a), even if a replacement effect then
+                // put it somewhere else (CR 118.12). "When you do" and "this way" ask whether
+                // it got there (CR 603.12, 614.6): not a commander put into the command
+                // zone instead of its owner's hand (CR 903.9b).
+                let event = crate::zones::any_in_zone(self, &res, to.zone);
+                ctx.set_done(event, !res.is_empty() || started.contains(&true));
                 ctx.set_var(vars::IT, res.into_iter().map(Entity::Object).collect());
             }
             Effect::Tap { what } => {
@@ -774,75 +818,8 @@ impl Game {
                 }
             }
             Effect::DealDamage { source, amount, to } => {
-                // "Each creature you control deals damage equal to its power to ...": every
-                // one of those objects deals its own damage, all at the same time (CR
-                // 120.2); the amount is evaluated for each of them (`vars::AFFECTED`).
-                let multi = matches!(source, Sel::All(_) | Sel::Union(_));
-                let srcs: Vec<ObjectId> = if multi {
-                    let v = self.resolve_objects(source, ctx);
-                    match source {
-                        // "Equipped creature has '..., Unattach ~: It deals 1 damage ...'"
-                        // (Razor Boomerang): the granter deals the damage even if it has
-                        // left the battlefield, as it last existed there (CR 608.2h).
-                        Sel::All(Filter::Objects(ids))
-                            if v.is_empty() && crate::granted_by::is_bound_granter(source) =>
-                        {
-                            ids.clone()
-                        }
-                        _ => v,
-                    }
-                } else if matches!(source, Sel::Var(_)) {
-                    // "Create an X/X ... token. It deals X damage to you." with several
-                    // tokens created (Anointed Procession): each of them deals the damage
-                    // (Chainer's Torment's rulings).
-                    self.resolve_objects(source, ctx)
-                } else {
-                    self.damage_source(source, ctx).into_iter().collect()
-                };
-                // An object that has left isn't dealt damage (CR 400.7).
-                let recipients = self.resolve_sel(to, ctx);
-                let recipients = self.all_present_entities(recipients);
-                if !srcs.is_empty() {
-                    let mut evs = Vec::new();
-                    for &src in &srcs {
-                        // Only the several-sources form binds "its" (the compiler reads it
-                        // as `vars::AFFECTED` there); a single source leaves the variables
-                        // as they are.
-                        let saved = multi
-                            .then(|| ctx.vars.insert(vars::AFFECTED, vec![Entity::Object(src)]));
-                        let n = self.eval_value(amount, ctx).max(0) as u32;
-                        match saved {
-                            Some(Some(v)) => {
-                                ctx.vars.insert(vars::AFFECTED, v);
-                            }
-                            Some(None) => {
-                                ctx.vars.remove(&vars::AFFECTED);
-                            }
-                            None => {}
-                        }
-                        evs.extend(recipients.iter().map(|r| (src, *r, n)));
-                    }
-                    let before = self.events.len();
-                    self.deal_damage_batch(evs, false);
-                    self.record_damaged(&srcs, before, ctx);
-                    // "The damage dealt this way": the total actually dealt to all the
-                    // recipients, as modified by replacement and prevention (CR 120.4b).
-                    ctx.set_prev_value(
-                        self.events[before.min(self.events.len())..]
-                            .iter()
-                            .map(|e| match e {
-                                Event::Damage { source, amount, .. } if srcs.contains(source) => {
-                                    *amount as i64
-                                }
-                                _ => 0,
-                            })
-                            .sum(),
-                    );
-                    // "The excess damage dealt this way" (CR 120.10).
-                    let from = before.min(self.events.len());
-                    let excess = crate::excess_damage::excess_in(&self.events[from..]);
-                    ctx.nums.insert(vars::EXCESS, excess);
-                }
+                let (srcs, evs) = self.damage_events(source, amount, to, ctx);
+                self.deal_and_record(&srcs, evs, ctx);
             }
             Effect::DealDamageExcess {
                 source,
@@ -959,6 +936,7 @@ impl Game {
             Effect::AddCounters { what, kind, n } => {
                 let k = self.eval_value(n, ctx).max(0) as u32;
                 let mut placed = 0;
+                let mut started = false;
                 let mut got = Vec::new();
                 // A choice offers only what can have the counters (Agitator Ant's ruling).
                 let chosen = crate::kw::counter_choice::chosen_for_counters(what, kind);
@@ -969,7 +947,12 @@ impl Game {
                     let Some(t) = self.present_entity(t) else {
                         continue;
                     };
-                    let n = self.put_counters(t, kind, k, crate::event_causes::CounterPut::of(ctx));
+                    let how = crate::event_causes::CounterPut::of(ctx);
+                    // "If you do" holds even if a replacement effect leaves no counter to
+                    // put (half of one rounded down, Vorinclex; CR 118.12), but not for
+                    // what can't have them (Solemnity).
+                    started |= self.can_put_counters(t, kind, k, how.clone());
+                    let n = self.put_counters(t, kind, k, how);
                     if n > 0 {
                         got.push(t);
                     }
@@ -977,7 +960,7 @@ impl Game {
                 }
                 // "Put a coin counter on this artifact. When you do, ..." (CR 603.12):
                 // whether any counter was put.
-                ctx.prev_happened = placed > 0;
+                ctx.set_done(placed > 0, started);
                 // "Put two quest counters on ~. When you do, ...": four put on it (Doubling
                 // Season) is putting two quest counters twice, so the reflexive ability
                 // triggers twice (Craig Boone, Novac Guard ruling; CR 603.12a).
@@ -1383,6 +1366,7 @@ impl Game {
                 let n = self.eval_value(count, ctx).max(0) as u32;
                 let players = self.eval_players(controller, ctx);
                 let one_controller = players.len() == 1;
+                let creates = !players.is_empty();
                 let mut created = Vec::new();
                 let mut specified: Option<Characteristics> = None;
                 for p in players {
@@ -1415,7 +1399,9 @@ impl Game {
                         })
                     })
                     .count() as u32;
-                ctx.prev_happened = as_specified > 0;
+                // "If you do" asks only whether the player created tokens at all, whatever a
+                // replacement effect made of them (CR 118.12; Turntimber Ranger).
+                ctx.set_done(as_specified > 0, n > 0 && creates);
                 ctx.reflexive_times = (one_controller && n > 0).then(|| as_specified / n);
                 ctx.set_var(
                     vars::CREATED,
@@ -2099,7 +2085,13 @@ impl Game {
                 // (interpretation `player-named-twice-draws-twice`).
                 let times = crate::draw_rules::times_named(self, who, ctx);
                 let mut expected = 0;
+                // A player who can't draw can't start to (CR 101.2, 121.3), nor can one with
+                // no cards to draw (CR 101.3), unless they chose to (`Effect::May`).
+                let mut started = false;
                 for p in players {
+                    started |= k > 0
+                        && crate::draw_rules::draws_left(self, p) != Some(0)
+                        && !self.player(p).library.is_empty();
                     let t = crate::draw_rules::times_of(&times, p);
                     expected += k * t;
                     drawn.extend(self.draw_cards(p, k * t));
@@ -2112,9 +2104,11 @@ impl Game {
                 // "Draw four cards. When you do, ...": done only if at least that many cards
                 // were drawn (a draw from an empty library or a draw replaced by something
                 // else isn't one, CR 614.6, 603.12), counting cards drawn by replacement
-                // effects ("draw two cards instead"). See The Royal Scions rulings. ("You
-                // may draw ... If you do" is about the choice: see `Effect::May`.)
-                ctx.prev_happened = k > 0 && total(self).saturating_sub(before) >= expected;
+                // effects ("draw two cards instead"). See The Royal Scions rulings. "If you
+                // do" asks whether the player started to draw (CR 118.12), or chose to
+                // ("you may draw": see `Effect::May`).
+                let event = k > 0 && total(self).saturating_sub(before) >= expected;
+                ctx.set_done(event, started);
                 ctx.set_prev_value(drawn.len() as i64);
                 ctx.set_var(
                     vars::REVEALED,
@@ -2148,6 +2142,7 @@ impl Game {
                         .clone()
                         .into_iter()
                         .filter(|c| g.obj(*c).is_card() && g.matches(*c, filter, rctx))
+                        .filter(|c| !crate::zones::changing_zones_with_entering(g, *c))
                         .collect();
                     let k = k.min(hand.len() as u32);
                     let pick = if *random {
@@ -2155,6 +2150,8 @@ impl Game {
                         let mut h = hand.clone();
                         h.shuffle(g.rng_for(p));
                         h.into_iter().take(k as usize).collect()
+                    } else if crate::discard_rules::already_chosen(filter, k, &hand) {
+                        hand
                     } else {
                         g.ask_objects(p, rctx.source, "Choose cards to discard", hand, k, k)
                     };
@@ -2187,6 +2184,10 @@ impl Game {
                     .eval_players(who, ctx)
                     .into_iter()
                     .flat_map(|p| self.player(p).hand.iter().map(move |c| (p, *c)))
+                    // Not a card that's entering the battlefield from the hand: "As this
+                    // enchantment enters, discard your hand" (register
+                    // `entering-cards-arent-discarded-with-the-hand`).
+                    .filter(|(_, c)| !crate::zones::changing_zones_with_entering(self, *c))
                     .collect();
                 let discarded: Vec<Entity> = self
                     .discard_together(&cards, ctx.source)
@@ -2206,15 +2207,22 @@ impl Game {
                 // "Mill three cards. When you do, ...": only if each player milled that
                 // many (CR 701.17b; Wick's Patrol's ruling).
                 let mut each_did = k > 0;
+                // Those a replacement effect revealed and put into a hidden zone: "if two
+                // cards that share a color were milled this way" asks about them too, as
+                // they last existed, but nothing can move them (CR 701.17c; register
+                // `milled-card-revealed-into-a-hidden-zone-still-counts`).
+                let mut unfindable = Vec::new();
                 for p in self.eval_players(who, ctx) {
-                    let milled = self.mill(p, k);
-                    each_did &= milled.len() as u32 >= k;
+                    let (milled, seen) = self.mill_seen(p, k);
+                    each_did &= (milled.len() + seen.len()) as u32 >= k;
                     all.extend(milled);
+                    unfindable.extend(seen);
                 }
                 ctx.prev_happened = each_did;
-                ctx.set_prev_value(all.len() as i64);
                 // "From among them", "the milled cards" (`dig_steps.rs`).
                 crate::dig_steps::set_dug(ctx, all.iter().map(|o| Entity::Object(*o)).collect());
+                all.extend(unfindable);
+                ctx.set_prev_value(all.len() as i64);
                 ctx.set_var(vars::IT, all.into_iter().map(Entity::Object).collect());
             }
             Effect::GainLife { who, n } => {
@@ -2271,8 +2279,9 @@ impl Game {
                     crate::mana_abilities::resolve_add_mana(self, who, mana, restriction, ctx);
                 // "~ becomes that color" (Foraging Wickermaw): the colors of the mana added.
                 crate::kw::mana_ability_added::record_added(ctx, &added);
-                // "Add {R}. When you do, ..." (Rubble Rouser): adding mana is done.
-                ctx.prev_happened = true;
+                // "Add {R}. When you do, ..." (Rubble Rouser): adding mana is done, unless
+                // it's no mana ("you may add X mana", with X 0, Carpet of Flowers).
+                ctx.prev_happened = !added.is_empty();
             }
             Effect::AddManaWithSpentTrigger {
                 add,
@@ -2464,19 +2473,18 @@ impl Game {
                 // Into their owners' libraries (CR 701.24c).
                 let objs = self.resolve_objects(what, ctx);
                 // No player named: the instruction's player, its controller (CR 608.2c).
-                let moved: Vec<Entity> = crate::shuffle_rules::shuffle_into(
+                let (moved, started) = crate::shuffle_rules::shuffle_into(
                     self,
                     &objs,
                     Vec::new(),
                     ctx,
                     Some(ctx.controller),
-                )
-                .into_iter()
-                .map(Entity::Object)
-                .collect();
+                );
+                crate::zones::note_moved_to_hidden(self, ctx, &moved, true);
+                let moved: Vec<Entity> = moved.into_iter().map(Entity::Object).collect();
                 // What was shuffled in, as for `ShuffleIntoLibrary`.
                 ctx.set_prev_value(moved.len() as i64);
-                ctx.prev_happened = !moved.is_empty();
+                ctx.set_done(!moved.is_empty(), started);
                 ctx.prev_affected = moved.clone();
                 ctx.set_var(vars::IT, moved);
             }
@@ -2484,18 +2492,17 @@ impl Game {
                 let libraries = self.eval_players(library, ctx);
                 // "Target player shuffles [target cards] into their library": an illegal
                 // target player performs no action, so nothing moves (CR 608.2b).
-                let moved: Vec<Entity> =
+                let (moved, started) =
                     if matches!(library, PlayerRef::Target(_)) && libraries.is_empty() {
-                        Vec::new()
+                        (Vec::new(), false)
                     } else {
                         let objs = self.resolve_objects(what, ctx);
                         crate::shuffle_rules::shuffle_into(self, &objs, libraries, ctx, None)
-                            .into_iter()
-                            .map(Entity::Object)
-                            .collect()
                     };
+                crate::zones::note_moved_to_hidden(self, ctx, &moved, true);
+                let moved: Vec<Entity> = moved.into_iter().map(Entity::Object).collect();
                 ctx.set_prev_value(moved.len() as i64);
-                ctx.prev_happened = !moved.is_empty();
+                ctx.set_done(!moved.is_empty(), started);
                 ctx.prev_affected = moved.clone();
                 ctx.set_var(vars::IT, moved);
             }
@@ -2774,8 +2781,17 @@ impl Game {
                 among,
                 keep,
                 up_to,
+                counter,
             } => {
-                crate::apnap::keep_and_sacrifice_rest(self, who, among, keep, *up_to, ctx);
+                crate::apnap::keep_and_sacrifice_rest(
+                    self,
+                    who,
+                    among,
+                    keep,
+                    *up_to,
+                    counter.as_deref(),
+                    ctx,
+                );
             }
             Effect::WinGame { who } => {
                 // CR 104.2b, 104.3f: players named together win simultaneously.
@@ -2825,8 +2841,11 @@ impl Game {
                     {
                         continue;
                     }
-                    if *optional && !self.ask_yes_no(p, Some(o), "Cast this card?", true) {
-                        continue;
+                    let prompt = || crate::prompts::whether_to(self, p, "Cast", o, *free);
+                    if let Some(prompt) = optional.then(prompt) {
+                        if !self.ask_yes_no(p, Some(o), &prompt, true) {
+                            continue;
+                        }
                     }
                     // CR 118.8c: casting "if able" isn't required when the spell has a
                     // mandatory additional cost involving hidden cards with a quality.
@@ -2899,6 +2918,9 @@ impl Game {
                 }
                 // "You may cast ... If you do, ...": whether a spell was cast.
                 ctx.prev_happened = !cast.is_empty();
+                if *optional {
+                    crate::once_each_turn::offered(self, ctx, ctx.prev_happened);
+                }
                 // CR 400.7h: other parts of the effect can find the spells cast this way.
                 // When none was, "it" still means the cards ("You may cast it without
                 // paying its mana cost. If you don't, put it into your hand.").
@@ -2915,8 +2937,11 @@ impl Game {
                 let p = self.eval_player(who, ctx).unwrap_or(ctx.controller);
                 let mut played = false;
                 for o in self.resolve_objects(what, ctx) {
-                    if *optional && !self.ask_yes_no(p, Some(o), "Play this card?", true) {
-                        continue;
+                    let prompt = || crate::prompts::whether_to(self, p, "Play", o, *free);
+                    if let Some(prompt) = optional.then(prompt) {
+                        if !self.ask_yes_no(p, Some(o), &prompt, true) {
+                            continue;
+                        }
                     }
                     // A face-down card (e.g. exiled with hideaway) is played face up.
                     if self.face_characteristics(o, FaceState::Front).is_land() {
@@ -2934,6 +2959,9 @@ impl Game {
                 // "You may play that card without paying its mana cost. If you don't, ...":
                 // whether a card was played.
                 ctx.prev_happened = played;
+                if *optional {
+                    crate::once_each_turn::offered(self, ctx, played);
+                }
             }
             Effect::GrantPlayPermission {
                 who,
@@ -3169,17 +3197,34 @@ impl Game {
                 // outside the game.
                 crate::player_control::visible_choices(self, p, &mut cands);
                 crate::target_groups::order_together_candidates(self, filter, &mut cands);
-                let min = if *up_to { 0 } else { n.min(cands.len() as u32) };
+                let least = if *up_to { 0 } else { n };
+                crate::target_groups::retain_together(
+                    self,
+                    filter,
+                    &mut cands,
+                    least as usize,
+                    n as usize,
+                    ctx,
+                );
+                // As many as can be chosen together ("with different names").
+                let most =
+                    crate::target_groups::most_together(self, filter, &cands, n as usize, ctx)
+                        as u32;
+                let min = least.min(most);
+                let prompt = match most {
+                    0 => String::new(),
+                    _ => crate::prompts::choose(self, p, sel, ctx),
+                };
                 // CR 406.4: face-down exiled cards the player can't look at are chosen by
                 // pile.
-                let chosen = crate::zones::choose_objects(
+                let chosen = crate::zones::choose_objects_together(
                     self,
                     p,
                     ctx.source,
-                    "Choose",
+                    &prompt,
                     cands.clone(),
                     min,
-                    n,
+                    (most, n),
                 );
                 // "Choose any number of ... tokens you control with different names": the
                 // objects chosen must have the relationship (the player chooses again what
@@ -3193,7 +3238,7 @@ impl Game {
                     min as usize,
                     ctx,
                     &mut |g, c, lo, hi| {
-                        crate::zones::choose_objects(g, p, source, "Choose", c, lo, hi)
+                        crate::zones::choose_objects(g, p, source, &prompt, c, lo, hi)
                     },
                 )
                 .into_iter()
@@ -3394,6 +3439,150 @@ impl Game {
         ctx.set_var(vars::PHASED_OUT, now);
     }
 
+    /// "~ deals 4 damage to any target and 2 damage to you": one instruction, whose damage is
+    /// dealt at the same time (`trigger_timing::deals_damage_together`), so a player it's
+    /// dealt to twice loses life once (register `damage-life-loss-per-source`). Whether `v`
+    /// is one.
+    fn deal_together(&mut self, v: &[Effect], ctx: &mut Ctx) -> bool {
+        if !crate::trigger_timing::deals_damage_together(v) {
+            return false;
+        }
+        let mut srcs: Vec<ObjectId> = Vec::new();
+        let mut evs = Vec::new();
+        for e in v {
+            if let Effect::DealDamage { source, amount, to } = e {
+                let (s, d) = self.damage_events(source, amount, to, ctx);
+                srcs.extend(
+                    s.into_iter()
+                        .filter(|x| !srcs.contains(x))
+                        .collect::<Vec<_>>(),
+                );
+                evs.extend(d);
+            } else {
+                // What the sentence's later parts are worked out from.
+                self.exec(e, ctx);
+            }
+        }
+        ctx.reflexive_times = None;
+        ctx.only_started = false;
+        self.deal_and_record(&srcs, evs, ctx);
+        true
+    }
+
+    /// Whether the condition of "If [cond], [then]" holds. "When you do" (compiled as this
+    /// condition on a reflexive trigger) asks whether the action's event happened, not only
+    /// whether it was started (CR 603.12; Ajani, Nacatl Avenger's ruling).
+    pub(crate) fn if_holds(&self, cond: &Condition, then: &Effect, ctx: &mut Ctx) -> bool {
+        let done = ctx.prev_happened;
+        if ctx.only_started && is_reflexive(then) {
+            ctx.prev_happened = false;
+        }
+        let holds = self.eval_cond(cond, ctx);
+        ctx.prev_happened = done;
+        holds
+    }
+
+    /// The sources of a "[source] deals [amount] damage to [recipients]" instruction, and the
+    /// damage each would deal to each recipient.
+    fn damage_events(
+        &mut self,
+        source: &Sel,
+        amount: &Value,
+        to: &Sel,
+        ctx: &mut Ctx,
+    ) -> (Vec<ObjectId>, Vec<(ObjectId, Entity, u32)>) {
+        // "Each creature you control deals damage equal to its power to ...": every
+        // one of those objects deals its own damage, all at the same time (CR
+        // 120.2); the amount is evaluated for each of them (`vars::AFFECTED`).
+        let multi = matches!(source, Sel::All(_) | Sel::Union(_));
+        let srcs: Vec<ObjectId> = if multi {
+            let v = self.resolve_objects(source, ctx);
+            match source {
+                // "Equipped creature has '..., Unattach ~: It deals 1 damage ...'"
+                // (Razor Boomerang): the granter deals the damage even if it has
+                // left the battlefield, as it last existed there (CR 608.2h).
+                Sel::All(Filter::Objects(ids))
+                    if v.is_empty() && crate::granted_by::is_bound_granter(source) =>
+                {
+                    ids.clone()
+                }
+                _ => v,
+            }
+        } else if matches!(source, Sel::Var(_)) {
+            // "Create an X/X ... token. It deals X damage to you." with several
+            // tokens created (Anointed Procession): each of them deals the damage
+            // (Chainer's Torment's rulings).
+            self.resolve_objects(source, ctx)
+        } else {
+            self.damage_source(source, ctx).into_iter().collect()
+        };
+        // An object that has left isn't dealt damage (CR 400.7).
+        //
+        // "Each of those creatures deals damage ... to the other" (Grim Contest): each source
+        // has a recipient of its own, found as the amount is.
+        let own_recipients = matches!(source, Sel::Union(_))
+            && format!("{to:?}").contains(&format!("{:?}", Sel::Var(vars::AFFECTED)));
+        let mut recipients = Vec::new();
+        if !own_recipients {
+            let r = self.resolve_sel(to, ctx);
+            recipients = self.all_present_entities(r);
+        }
+        let mut evs = Vec::new();
+        for &src in &srcs {
+            // Only the several-sources form binds "its" (the compiler reads it
+            // as `vars::AFFECTED` there); a single source leaves the variables
+            // as they are.
+            let saved = multi.then(|| ctx.vars.insert(vars::AFFECTED, vec![Entity::Object(src)]));
+            if own_recipients {
+                let r = self.resolve_sel(to, ctx);
+                recipients = self.all_present_entities(r);
+            }
+            let n = self.eval_value(amount, ctx).max(0) as u32;
+            match saved {
+                Some(Some(v)) => {
+                    ctx.vars.insert(vars::AFFECTED, v);
+                }
+                Some(None) => {
+                    ctx.vars.remove(&vars::AFFECTED);
+                }
+                None => {}
+            }
+            evs.extend(recipients.iter().map(|r| (src, *r, n)));
+        }
+        (srcs, evs)
+    }
+
+    /// Deals the damage `evs` from `srcs` at the same time, as one event (CR 120.4), and
+    /// records what was dealt for the instructions that follow.
+    fn deal_and_record(
+        &mut self,
+        srcs: &[ObjectId],
+        evs: Vec<(ObjectId, Entity, u32)>,
+        ctx: &mut Ctx,
+    ) {
+        if srcs.is_empty() {
+            return;
+        }
+        let before = self.events.len();
+        self.deal_damage_batch(evs, false);
+        self.record_damaged(srcs, before, ctx);
+        // "The damage dealt this way": the total actually dealt to all the
+        // recipients, as modified by replacement and prevention (CR 120.4b).
+        ctx.set_prev_value(
+            self.events[before.min(self.events.len())..]
+                .iter()
+                .map(|e| match e {
+                    Event::Damage { source, amount, .. } if srcs.contains(source) => *amount as i64,
+                    _ => 0,
+                })
+                .sum(),
+        );
+        // "The excess damage dealt this way" (CR 120.10).
+        let from = before.min(self.events.len());
+        let excess = crate::excess_damage::excess_in(&self.events[from..]);
+        ctx.nums.insert(vars::EXCESS, excess);
+    }
+
     /// Records the objects that were actually dealt damage by `src` since event index
     /// `before` (after replacement and prevention) as "dealt damage this way"
     /// ([`vars::DAMAGED`]) and as the previous effect's affected objects.
@@ -3446,6 +3635,15 @@ impl Game {
         let mut links = Vec::new();
         for m in mods {
             match m {
+                // "If there are seven or more cards in your graveyard, choose a color.
+                // Creatures you control also gain protection from the chosen color" (Aven
+                // Warcraft) with no color chosen: an ability that refers to an undefined
+                // choice isn't gained at all (CR 607.5a; Sanctuary Blade's ruling).
+                Modification::AddKeyword(k)
+                    if k.filter.as_ref().is_some_and(|f| {
+                        let chosen = ctx.source.map(|s| &self.obj(s).choices);
+                        crate::choices::filter_refers_to_undefined_choice(f, chosen)
+                    }) => {}
                 Modification::AddKeywordsOf { kinds, from } => fixed.extend(
                     crate::layers::keywords_of(self, kinds, from, ctx)
                         .into_iter()
@@ -4066,7 +4264,10 @@ impl Game {
         to: &Destination,
         ctx: &mut Ctx,
     ) -> Vec<MoveEv> {
-        let objs: Vec<ObjectId> = objs.into_iter().filter(|o| self.is_live(*o)).collect();
+        let objs: Vec<ObjectId> = objs
+            .into_iter()
+            .filter(|o| self.is_live(*o) || self.entry_being_replaced(*o))
+            .collect();
         if objs.is_empty() {
             return vec![];
         }
@@ -4542,6 +4743,31 @@ pub fn player_filter_const(p: PlayerId) -> PlayerFilter {
     PlayerFilter::Is(p)
 }
 
+/// Whether `e` and the instruction after it are "If you do, [A]. If you don't, [B]." (Ravenous
+/// Vampire): two answers to one question, so what A did doesn't change the answer for B. The
+/// other order offers something else when the first offer isn't taken ("you may pay {G}, {W},
+/// or {U}", Isu the Abominable), and what follows asks about that.
+fn both_answers(e: &Effect, next: Option<&Effect>) -> bool {
+    let answer = |e: &Effect| match e {
+        Effect::If { cond, .. } => match cond {
+            Condition::PrevHappened => Some(true),
+            Condition::Not(c) if matches!(**c, Condition::PrevHappened) => Some(false),
+            _ => None,
+        },
+        _ => None,
+    };
+    answer(e) == Some(true) && next.and_then(answer) == Some(false)
+}
+
+/// Whether `e` is a reflexive trigger ("When you do, ..."), possibly after what it notes.
+fn is_reflexive(e: &Effect) -> bool {
+    match e {
+        Effect::Reflexive { .. } => true,
+        Effect::Seq(v) => v.last().is_some_and(is_reflexive),
+        _ => false,
+    }
+}
+
 /// Replaces `Filter::In(..)` parts of a locked replacement's event filter with `Any`
 /// (the lock already restricts the effect to those objects).
 fn unlock_replacement_def(d: &ReplacementDef) -> ReplacementDef {
@@ -4678,29 +4904,6 @@ fn filter_references_specific(f: &Filter) -> bool {
         Filter::And(v) | Filter::Or(v) => v.iter().any(filter_references_specific),
         _ => false,
     }
-}
-
-fn truncate(s: &str, n: usize) -> String {
-    if s.len() <= n {
-        s.to_string()
-    } else {
-        let mut end = n;
-        while !s.is_char_boundary(end) {
-            end -= 1;
-        }
-        format!("{}…", &s[..end])
-    }
-}
-
-pub fn describe_cost(c: &Cost) -> String {
-    let mut parts = Vec::new();
-    if let Some(m) = &c.mana {
-        parts.push(m.to_string());
-    }
-    for p in &c.parts {
-        parts.push(format!("{p:?}"));
-    }
-    parts.join(", ")
 }
 
 #[allow(dead_code)]

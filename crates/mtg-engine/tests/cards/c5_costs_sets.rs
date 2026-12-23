@@ -1,6 +1,7 @@
 //! Costs over sets and choices made as additional costs, round 5 (cards5-costs-sets,
 //! `oracle/patterns/costs_6.rs`, `additional_cost_choices.rs`, `cost_sets.rs`).
 
+use mtg_engine::decision::Decision;
 use mtg_engine::keywords::KeywordKind;
 use mtg_engine::mana::ManaType;
 use mtg_engine::object::Zone;
@@ -305,14 +306,35 @@ fn primitive_justice_destroys_another_artifact_for_each_additional_payment() {
     assert!(in_gy(&t, t.g.current(a)));
     assert!(t.on_battlefield(b));
     assert_eq!(t.life(P0), 20);
-    // The same artifact can't be the target of two of its instances of "target".
-    let mut t = TestGame::new(2);
-    t.lands(P0, "Mountain", 4);
-    let a = t.battlefield(P1, "Sol Ring");
-    let spell = t.hand(P0, "Primitive Justice");
-    t.answer(P0, DecisionKind::OptionalCost, Answer::Number(1));
-    t.answer(P0, DecisionKind::OptionalCost, Answer::Number(0));
-    assert!(t.cast(P0, spell).target(a).target(a).try_go().is_err());
+    // The same artifact can't be the target of two of its instances of "target": the
+    // second one is another artifact, and without one, paying more isn't offered.
+    for others in [1, 0] {
+        let mut t = TestGame::new(2);
+        t.lands(P0, "Mountain", 4);
+        let a = t.battlefield(P1, "Sol Ring");
+        let others: Vec<Entity> = (0..others)
+            .map(|_| Entity::Object(t.battlefield(P1, "Millstone")))
+            .collect();
+        let spell = t.hand(P0, "Primitive Justice");
+        t.answer(P0, DecisionKind::OptionalCost, Answer::Number(1));
+        t.cast(P0, spell).target(a).target(a).go();
+        let mut paid = 0;
+        let mut targets = vec![];
+        for (_, d) in t.asked() {
+            match d {
+                Decision::OptionalCost { max, .. } => paid += max.unwrap(),
+                Decision::ChooseTargets { candidates, .. } => targets.push(candidates),
+                _ => {}
+            }
+        }
+        assert_eq!(
+            paid as usize,
+            others.len(),
+            "how often {{1}}{{R}} is offered"
+        );
+        assert_eq!(targets.len(), 1 + others.len());
+        assert_eq!(targets.get(1), (!others.is_empty()).then_some(&others));
+    }
 }
 
 #[test]

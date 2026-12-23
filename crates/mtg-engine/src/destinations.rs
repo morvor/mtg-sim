@@ -150,6 +150,12 @@ impl Game {
         owner: PlayerId,
         ctx: &Ctx,
     ) {
+        // The counters it would have entered the battlefield with don't go elsewhere with it
+        // (CR 614.6: it never enters).
+        if m.to == Zone::Battlefield && d.zone != ZoneKind::Battlefield {
+            m.etb.counters.clear();
+            m.etb.counters_by.clear();
+        }
         m.to = d.zone(owner);
         m.pos = d.pos;
         let attack = self.destination_attack(d, owner, ctx);

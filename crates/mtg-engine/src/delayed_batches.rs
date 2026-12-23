@@ -104,6 +104,7 @@ pub fn triggered_by_batch(
             BatchPer::Other => i.other.map(Entity::Object),
             BatchPer::OtherController => i.other.map(|o| Entity::Player(g.obj(o).controller)),
             BatchPer::ObjectController => g.event_object_controller(i).map(Entity::Player),
+            BatchPer::AttackingPlayer => i.attacking_player.map(Entity::Player),
         };
         let mut groups: Vec<(Option<Entity>, Vec<EventInfo>)> = Vec::new();
         for info in infos {

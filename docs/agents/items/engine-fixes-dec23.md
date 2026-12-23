@@ -55,8 +55,7 @@ costs mana against activating every mana ability in every order. Found and fixed
   entering of its own. So the others of its event found it there (a second Lotus Vale sacrificed it, Copperline Gorge counted it, Sculpting Steel copied
   Mox Diamond); a permanent entering as a copy of one entered as itself (Vesuva), and a token copy not at all (Saheeli Rai); and what had it enter lost it
   ("It gains haste. Return it to your hand", Nahiri, the Harbinger; warp) with what that says about it ("It's a 1/1 Spirit creature with flying",
-  Abuelo's Awakening). It's now what the event becomes (614.6; `own_move` in `zones.rs`). Two provisional entries:
-  `copy-put-onto-the-battlefield-by-the-instead-it-copied` and `own-instead-keeps-how-the-instruction-has-it-enter` (Splendid Reclamation's "tapped").
+  Abuelo's Awakening). It's now what the event becomes (614.6), as engine-fixes-dec23-2 made it in the meantime.
   The log of replacement effects left these enterings out (`replace_log.rs`), and the comparison with the reference now labels where the two order them
   differently.
 - Found on the way: Kodama of the East Tree triggered again for the permanent its own ability had put onto the battlefield (603.4), and the test that
@@ -70,9 +69,6 @@ Not pinned by a test, because nothing in a game tells them apart:
 - `tell_position`'s own sorting (mtg-api names no card there), and each of `already_found`'s two resets (each does the other's work);
 - in `effect_reach`, `ChooseCounterKind` (no card has it in an "as enters" effect) and costs that tap (their choice doesn't look at what moves);
 - "as ~ is turned face up / transforms" no longer being self-replacement effects (no two effects apply to one permanent then);
-- of how a permanent put onto the battlefield by its own "instead" stays the object it was (`EtbInfo::same_object`): its face, the copy effects it
-  had before the last one, what "as it enters" abilities set; no card has these together with such an ability. Nor does one have such a permanent
-  enter while another's instructions are carried out;
 - in the payment planner, that mana left over from a filter's cost whose type its player still chooses isn't counted on (no card's ability makes such
   mana and takes what the filter counts), and two conditions of `Planner::twins`: no card, or the order the sources are tried in, makes them matter.
 That `costs_export.rs` applies "tapped for mana" effects only to abilities with {T} is checked by reading and `mtg-tools costs-diff` only.
@@ -81,23 +77,16 @@ Left, in `docs/agents/engine-gaps.md`: more than one mana ability that costs man
 found missing there), mana abilities the payment never activates, Snowfall's optional mana, and an effect that changes only some of the types an
 ability chooses among.
 
-## For the merge with the development branch (Dec 23)
+## The merge with the development branch (Dec 23)
 
-While this was reviewed, engine-fixes-dec23-2, engine-fixes-dec23-4 and research-settled-1 fixed ten of the same bugs. The item's new tests were run
-on the development branch's engine (d798cf70) to tell which:
-- **Fixed there too**: a move redirected to the battlefield as an entry of its batch, the costs of entering (614.13a), Cursed Mirror in the copy class
-  (616.1c), "sacrifice ... instead" and Mox Diamond taking what moves with them, Sin's counters, and the eight cards whose own ability replaces their
-  entering. Its version is the one to keep (`entry_actions.rs`; `EtbInfo::as_instructed` and `put_there_instead`), without this branch's
-  `begin_own_event`, `own_move`, `told_entry`, `redirected_entry`, `moving_together` and `Reach::Moves`, some of which merge beside it without a
-  conflict.
-- Its entries `replaced-entry-is-the-entry-as-modified` and `instead-of-entering-keeps-the-copy` say what `own-instead-keeps-how-the-instruction-has-it-enter`
-  and `copy-put-onto-the-battlefield-by-the-instead-it-copied` say here, but for Spelunking: Lotus Vale enters untapped in either order there.
-- Three tests of `r614_006_put_onto_the_battlefield_instead.rs` pin what the development branch settled otherwise, and its own tests cover: a land counts
-  the lands sacrificed for a Lotus Vale entering with it (`entries-worked-out-before-anything-moves`), Spelunking, and Cultivator Colossus's draw for a
-  Lotus Vale that went to the graveyard (`if-you-do-holds-though-the-action-was-replaced`). The other 14 pass there once they cite its entries and
-  don't expect to be asked for an order that makes no difference there.
-- **Still needed there** for part 3: `Effect::BecomeCopy` and `BecomeCopyExcept` among the effects that move nothing (`as_enters_moves_objects`; Cursed
-  Mirror copying a creature that leaves), Frankenstein's Monster (`MAY_BE_TAKEN`), and three kinds of cost (`cost_sets.rs`'s two, and a card put from the
-  hand on the library). With these alone the item's tests of 614.13a pass there.
-- **Every other engine fix of the item is still needed there**: each has a test that fails there. Nine of the item's other tests pass there; they guard what
-  worked before.
+While this was reviewed, engine-fixes-dec23-2, engine-fixes-dec23-4 and research-settled-1 fixed ten of the same bugs: a move redirected to the
+battlefield as an entry of its batch, the costs of entering (614.13a), Cursed Mirror in the copy class (616.1c), "sacrifice ... instead" and Mox Diamond
+taking what moves with them, Sin's counters, and the eight cards whose own ability replaces their entering. Their version was kept
+(`entry_actions.rs`; `EtbInfo::as_instructed`, `put_there_instead`), and this item's mechanisms and its two register entries on those cards dropped.
+- Three tests of `r614_006_put_onto_the_battlefield_instead.rs` pinned what the development branch settled otherwise, and its own tests cover, so they
+  were dropped: a land counts the lands sacrificed for a Lotus Vale entering with it (`entries-worked-out-before-anything-moves`), Spelunking, and
+  Cultivator Colossus's draw for a Lotus Vale that went to the graveyard (`if-you-do-holds-though-the-action-was-replaced`). The others were kept.
+- Still needed for part 3, and kept: becoming a copy among the effects that move nothing (Cursed Mirror copying a creature that leaves), Frankenstein's
+  Monster (`MAY_BE_TAKEN`), and three kinds of cost (`cost_sets.rs`'s two, and a card put from the hand on the library).
+- Every other engine fix of the item was kept: each has a test that failed on the development branch.
+- diff-triage-1's changes to the payment planner (what a payment keeps for convoke, delve and improvise) were combined with this item's.

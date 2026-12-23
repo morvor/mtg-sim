@@ -20,15 +20,16 @@ use crate::types::*;
 /// creature this combat.
 pub const OPPONENTS_ATTACKED: &str = "melee:opponents you attacked with a creature this combat";
 
-/// The opponents of `p` that `p` attacked with one or more creatures this combat.
+/// The opponents of `p` that `p` attacked with one or more creatures this combat: creatures
+/// `p` controlled as they were declared, whoever controls them now (CR 608.2i).
 pub fn opponents_attacked_this_combat(g: &Game, p: PlayerId) -> Vec<PlayerId> {
     let mut out = Vec::new();
     let Some(c) = g.combat.as_ref() else {
         return out;
     };
-    for (id, target) in &c.declared_attackers {
+    for ((_, target), (by, _)) in c.declared_attackers.iter().zip(&c.declared_by) {
         if let Entity::Player(q) = target {
-            if g.obj(*id).controller == p && g.are_opponents(p, *q) && !out.contains(q) {
+            if *by == p && g.are_opponents(p, *q) && !out.contains(q) {
                 out.push(*q);
             }
         }

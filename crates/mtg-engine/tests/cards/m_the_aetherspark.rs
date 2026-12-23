@@ -79,7 +79,7 @@ fn plus_one_attaches_it_and_minus_ten_adds_ten_mana() {
 #[test]
 fn a_creature_entering_attacking_or_reselected_may_attack_it_while_attached() {
     cr!("508.4", "508.4c", "508.7b");
-    interp!("player-cant-be-attacked-at-declaration");
+    interp!("permanent-cant-be-attacked-at-declaration");
     ruling!(
         "Hero of Bladehold",
         "You choose which opponent or planeswalker an opponent controls that each token is attacking when it is put onto the battlefield."

@@ -80,6 +80,18 @@ pub fn with_player_rules(g: &Game, p: PlayerId, base: &SpendRules) -> SpendRules
     out
 }
 
+/// Whether `p` may spend other mana "only as though it were colorless mana" (Celestial
+/// Dawn), which no permission to spend mana as though it were mana of any color (or type)
+/// overrides (CR 101.2; register `only-as-colorless-before-other-spend-permissions`). The
+/// mana that isn't limited is what the same ability already lets the player spend as though
+/// it were mana of any color, so such a permission adds nothing for colored symbols, and
+/// they're paid as they are.
+pub fn limits_other_mana(g: &Game, p: PlayerId) -> bool {
+    !with_player_rules(g, p, &SpendRules::default())
+        .colorless_only
+        .is_empty()
+}
+
 pub struct SpendRulesKw;
 
 impl KeywordRules for SpendRulesKw {

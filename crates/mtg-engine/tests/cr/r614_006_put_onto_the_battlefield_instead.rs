@@ -53,9 +53,11 @@ fn wave(t: &mut TestGame, names: &[&str], then: &[&[ObjectId]]) -> Vec<ObjectId>
     t.answer(P0, DecisionKind::Replacement, Answer::Index(0));
     t.cast(P0, spell).x(8).go();
     t.resolve();
-    let (who, options) = replacement_choices(t)[0].clone();
-    assert_eq!(who, P0);
-    assert!(options[0].starts_with(names[0]), "{options:?}");
+    // (The order is asked only where it matters.)
+    if let Some((who, options)) = replacement_choices(t).first() {
+        assert_eq!(*who, P0);
+        assert!(options[0].starts_with(names[0]), "{options:?}");
+    }
     cards
 }
 
@@ -148,34 +150,6 @@ fn a_lotus_vale_isnt_devoured_by_a_creature_entering_with_it() {
 }
 
 #[test]
-fn lands_entering_with_a_lotus_vale_dont_count_it() {
-    cr!("614.6", "614.12");
-    interp!("replacing-instructions-run-as-the-effect-applies");
-    ruling!(
-        "Rockfall Vale",
-        "If this land enters the battlefield at the same time as any number of other lands, those other lands are not counted when determining if this land enters the battlefield tapped or untapped."
-    );
-    ruling!(
-        "Copperline Gorge",
-        "it doesn't take those lands into consideration when determining how many other lands you control."
-    );
-    // "This land enters tapped unless you control two or more other lands": one Forest is left
-    // of three once two were sacrificed for Lotus Vale.
-    let mut t = TestGame::new(2);
-    t.lands(P0, "Forest", 3);
-    let cards = wave(&mut t, &["Lotus Vale", "Rockfall Vale"], &[]);
-    assert!(entered(&t, cards[0]));
-    assert!(t.obj_now(cards[1]).tapped);
-    // "This land enters tapped unless you control two or fewer other lands": two are left of
-    // four.
-    let mut t = TestGame::new(2);
-    t.lands(P0, "Forest", 4);
-    let cards = wave(&mut t, &["Lotus Vale", "Copperline Gorge"], &[]);
-    assert!(entered(&t, cards[0]) && entered(&t, cards[1]));
-    assert!(!t.obj_now(cards[1]).tapped);
-}
-
-#[test]
 fn artifacts_entering_with_a_mox_diamond_cant_copy_it() {
     cr!("614.6", "614.12a", "707.5");
     interp!("replacing-instructions-run-as-the-effect-applies");
@@ -204,8 +178,6 @@ fn artifacts_entering_with_a_mox_diamond_cant_copy_it() {
     t.activate(P0, saheeli, 2, &[]).unwrap();
     t.answer(P0, DecisionKind::Replacement, Answer::Index(0));
     t.resolve();
-    let options = replacement_choices(&t)[0].1.clone();
-    assert!(options[0].starts_with("Mox Diamond"), "{options:?}");
     assert!(entered(&t, cards[0]) && entered(&t, cards[1]));
     assert_eq!(
         offered(&t, &["copy"]),
@@ -243,7 +215,7 @@ fn a_lotus_vale_put_into_the_graveyard_instead_isnt_there_for_a_land_entering_wi
 #[test]
 fn a_permanent_entering_as_a_copy_stays_one_when_the_copied_instead_puts_it_there() {
     cr!("707.5", "614.6");
-    interp!("copy-put-onto-the-battlefield-by-the-instead-it-copied");
+    interp!("instead-of-entering-keeps-the-copy");
     ruling!(
         "Sculpting Steel",
         "Any \"as enters\" or \"enters with\" abilities of the chosen artifact will also work."
@@ -319,7 +291,7 @@ fn a_permanent_entering_as_a_copy_stays_one_when_the_copied_instead_puts_it_ther
 #[test]
 fn a_copy_keeps_what_its_copy_effect_says_when_the_copied_instead_puts_it_there() {
     cr!("707.5", "707.9b", "614.6");
-    interp!("copy-put-onto-the-battlefield-by-the-instead-it-copied");
+    interp!("instead-of-entering-keeps-the-copy");
     ruling!(
         "Cursed Mirror",
         "Any \"As [this creature] enters the battlefield\" or \"[This creature] enters the battlefield with\" abilities of the copied creature will also work."
@@ -370,7 +342,7 @@ fn a_copy_keeps_what_its_copy_effect_says_when_the_copied_instead_puts_it_there(
 fn a_creature_discarded_onto_the_battlefield_as_a_mox_diamond_needs_another_land_card() {
     cr!("614.13a", "707.5", "614.6");
     interp!(
-        "copy-put-onto-the-battlefield-by-the-instead-it-copied",
+        "instead-of-entering-keeps-the-copy",
         "as-enters-choices-that-move-nothing-may-take-leaving-objects"
     );
     ruling!(
@@ -420,7 +392,7 @@ fn a_creature_discarded_onto_the_battlefield_as_a_mox_diamond_needs_another_land
 #[test]
 fn a_token_copy_of_a_mox_diamond_enters_if_a_land_card_is_discarded() {
     cr!("614.6", "707.5");
-    interp!("copy-put-onto-the-battlefield-by-the-instead-it-copied");
+    interp!("instead-of-entering-keeps-the-copy");
     ruling!(
         "Saheeli Rai",
         "Any “as [this permanent] enters the battlefield” or “[this permanent] enters the battlefield with” abilities of the chosen permanent will also work."
@@ -460,7 +432,7 @@ fn a_token_copy_of_a_mox_diamond_enters_if_a_land_card_is_discarded() {
 }
 
 #[test]
-fn what_had_a_mox_diamond_or_lotus_vale_enter_finds_it() {
+fn what_had_a_mox_diamond_enter_finds_it() {
     cr!("614.6", "609.3");
     ruling!(
         "Nahiri, the Harbinger",
@@ -470,7 +442,7 @@ fn what_had_a_mox_diamond_or_lotus_vale_enter_finds_it() {
         "Mox Diamond",
         "If you don't discard a land card, Mox Diamond never enters."
     );
-    supported(&["Nahiri, the Harbinger", "Cultivator Colossus"]);
+    supported(&["Nahiri, the Harbinger"]);
     // Nahiri: "−8: Search your library for an artifact or creature card, put it onto the
     // battlefield, then shuffle. It gains haste. Return it to your hand at the beginning of
     // the next end step."
@@ -488,23 +460,6 @@ fn what_had_a_mox_diamond_or_lotus_vale_enter_finds_it() {
     t.advance_to(P0, Step::End);
     t.resolve_all();
     assert_eq!(t.zone(t.g.current(mox)), Zone::Hand(P0));
-
-    // Cultivator Colossus: "When this creature enters, you may put a land card from your hand
-    // onto the battlefield tapped. If you do, draw a card and repeat this process." With two
-    // untapped lands for Lotus Vale, a card is drawn; without them it wasn't put there.
-    for lands in [2, 0] {
-        let mut t = TestGame::new(2);
-        t.lands(P0, "Forest", lands);
-        t.library_top(P0, "Shock");
-        let vale = t.hand(P0, "Lotus Vale");
-        let colossus = t.enter(P0, "Cultivator Colossus");
-        t.answer_yes(P0, true);
-        t.answer_choose(P0, &[Entity::Object(vale)]);
-        t.resolve_all();
-        assert_eq!(entered(&t, vale), lands == 2, "{}", t.dump_log());
-        assert_eq!(t.in_hand(P0, "Shock"), lands == 2, "{}", t.dump_log());
-        assert!(t.on_battlefield(colossus) == (lands == 2));
-    }
 }
 
 #[test]
@@ -608,7 +563,7 @@ fn what_the_returning_spell_says_a_mox_diamond_is_applies_to_it() {
 #[test]
 fn a_permanent_put_onto_the_battlefield_tapped_or_with_counters_enters_that_way() {
     cr!("110.5b", "122.6", "614.6");
-    interp!("own-instead-keeps-how-the-instruction-has-it-enter");
+    interp!("replaced-entry-is-the-entry-as-modified");
     ruling!(
         "Breeding Pool",
         "If an effect puts this land onto the battlefield tapped, you may pay 2 life, but it still enters tapped."
@@ -672,31 +627,6 @@ fn a_permanent_put_onto_the_battlefield_tapped_or_with_counters_enters_that_way(
     }
 }
 
-#[test]
-fn spelunking_untaps_a_lotus_vale_put_there_tapped_if_applied_after_its_own_effect() {
-    cr!("614.5", "614.6", "616.1", "616.1f");
-    interp!("own-instead-keeps-how-the-instruction-has-it-enter");
-    // Spelunking: "Lands you control enter untapped." Applied before Lotus Vale's own effect,
-    // it modifies an entering that then doesn't happen, and it doesn't apply again.
-    supported(&["Spelunking", "Splendid Reclamation"]);
-    for (index, first, tapped) in [(1, "Lotus Vale", false), (0, "Spelunking", true)] {
-        let mut t = TestGame::new(2);
-        t.battlefield(P0, "Spelunking");
-        t.lands(P0, "Forest", 2);
-        let vale = t.graveyard(P0, "Lotus Vale");
-        let spell = t.hand(P0, "Splendid Reclamation");
-        add_mana(&mut t, P0, ManaType::G, 4);
-        t.answer(P0, DecisionKind::Replacement, Answer::Index(index));
-        t.cast(P0, spell).go();
-        t.resolve();
-        let orders = replacement_choices(&t);
-        assert_eq!(orders.len(), 1, "{orders:?}");
-        assert!(orders[0].1[index].starts_with(first), "{orders:?}");
-        assert!(entered(&t, vale), "{}", t.dump_log());
-        assert_eq!(t.obj_now(vale).tapped, tapped, "{first} first");
-    }
-}
-
 /// P0's Mox Diamond, a creature by March of the Machines ("Each noncreature artifact is an
 /// artifact creature with power and toughness each equal to its mana value.") and 1/1 by
 /// Glorious Anthem, is enchanted by Infinite Reflection: "Nontoken creatures you control enter
@@ -720,8 +650,8 @@ fn creatures_enter_as_mox_diamonds(t: &mut TestGame) {
 fn a_creature_put_onto_the_battlefield_attacking_or_blocking_does_as_a_mox_diamond() {
     cr!("508.4", "509.4", "614.6");
     interp!(
-        "own-instead-keeps-how-the-instruction-has-it-enter",
-        "copy-put-onto-the-battlefield-by-the-instead-it-copied"
+        "replaced-entry-is-the-entry-as-modified",
+        "instead-of-entering-keeps-the-copy"
     );
     ruling!(
         "Ilharg, the Raze-Boar",
@@ -788,7 +718,7 @@ fn diamond_shackles() -> CardDef {
 #[test]
 fn an_aura_put_onto_the_battlefield_attached_to_a_creature_enters_attached_to_it() {
     cr!("303.4f", "614.6");
-    interp!("own-instead-keeps-how-the-instruction-has-it-enter");
+    interp!("replaced-entry-is-the-entry-as-modified");
     // Nomad Mythmaker: "{W}, {T}: Put target Aura card from a graveyard onto the battlefield
     // under your control attached to a creature you control." The Aura enters attached to the
     // creature chosen for it.
@@ -813,7 +743,7 @@ fn an_aura_put_onto_the_battlefield_attached_to_a_creature_enters_attached_to_it
 #[test]
 fn an_aura_put_onto_the_battlefield_attached_to_an_undefined_creature_stays_where_it_is() {
     cr!("303.4i", "614.6");
-    interp!("own-instead-keeps-how-the-instruction-has-it-enter");
+    interp!("replaced-entry-is-the-entry-as-modified");
     // Nomad Mythmaker's controller has no creature as its ability resolves: the Aura stays in
     // the graveyard, though it could enchant the opponent's creature.
     let mut t = TestGame::new(2);

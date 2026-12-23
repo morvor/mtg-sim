@@ -7,8 +7,9 @@
 //! others (CR 115.3: "another target" and "a third target" can't be one already chosen),
 //! so the spell needs three different legal targets to be cast. The first two are read
 //! as "[A] and [B]" (the second omitting the verb), the third with the first's verb.
-//! The damage is dealt by one instruction, so "a creature dealt damage this way" in a
-//! later sentence means any of the three.
+//! The damage is dealt by one instruction, at the same time (CR 608.2c,
+//! `trigger_timing::deals_damage_together`), so "a creature dealt damage this way" in a later
+//! sentence means any of the three.
 
 use super::EffectPattern;
 use crate::ability::*;
@@ -56,37 +57,7 @@ fn third_target(l: &str, b: &mut Builder) -> Option<Effect> {
         e => vec![e],
     };
     parts.push(last);
-    Some(Effect::Seq(all_dealt_damage(parts)))
-}
-
-/// Accumulates what the damage parts were dealt to.
-const DAMAGED_SO_FAR: Var = vars::USER + 3118;
-
-/// The damage of the three parts is dealt by one instruction: "a creature dealt damage
-/// this way" afterwards is any of the three, not only the last one.
-fn all_dealt_damage(parts: Vec<Effect>) -> Vec<Effect> {
-    if !parts.iter().all(|e| matches!(e, Effect::DealDamage { .. })) {
-        return parts;
-    }
-    let n = parts.len();
-    let so_far = Sel::Union(vec![Sel::Var(DAMAGED_SO_FAR), Sel::Var(vars::DAMAGED)]);
-    let mut out = Vec::new();
-    for (i, e) in parts.into_iter().enumerate() {
-        out.push(e);
-        out.push(Effect::Store {
-            var: if i + 1 == n {
-                vars::DAMAGED
-            } else {
-                DAMAGED_SO_FAR
-            },
-            sel: if i == 0 {
-                Sel::Var(vars::DAMAGED)
-            } else {
-                so_far.clone()
-            },
-        });
-    }
-    out
+    Some(Effect::Seq(parts))
 }
 
 inventory::submit! { EffectPattern { name: "[A target], [another target], and [a third target]", priority: 80, parse: third_target } }

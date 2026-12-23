@@ -42,8 +42,9 @@ fn change_text(l: &str, b: &mut Builder) -> Option<Effect> {
 }
 
 /// "Change the text of that creature by replacing all instances of one creature type with
-/// Vampire." (New Blood): the new word is fixed, so every other creature type is excluded
-/// as the new word. "that creature" is an object the effect already refers to.
+/// Vampire." (New Blood): the new word is fixed, so every other creature type (one not on
+/// 205.3m's list too: the choice offers those the creature has) is excluded as the new word.
+/// "that creature" is an object the effect already refers to.
 fn fixed_word(words: &str, what: &str, duration: Duration, b: &mut Builder) -> Option<Effect> {
     let to = words.strip_prefix("one creature type with ")?;
     let to = crate::oracle::phrases::subtype_word(to)?;
@@ -63,8 +64,10 @@ fn fixed_word(words: &str, what: &str, duration: Duration, b: &mut Builder) -> O
     let exclude = crate::types::subtype_lists()
         .creature
         .iter()
-        .filter(|t| t.as_str() != to.as_str())
-        .map(|t| SmolStr::new(t.as_str()))
+        .map(String::as_str)
+        .chain(crate::types::UNLISTED_CREATURE_TYPES)
+        .filter(|t| *t != to.as_str())
+        .map(SmolStr::new)
         .collect();
     Some(Effect::ChangeText {
         what: sel,

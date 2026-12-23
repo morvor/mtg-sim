@@ -167,11 +167,11 @@ fn amber_gristle_discards_on_resolution_even_an_empty_hand() {
 }
 
 #[test]
-fn donatello_applies_to_tokens_you_create_whoever_controls_the_effect() {
+fn donatello_applies_to_tokens_created_under_your_control_whoever_controls_the_effect() {
     cr!("614.1a", "111.2");
     ruling!(
         "Donatello, the Brains",
-        "You don't need to control the spell or ability that creates the tokens, but you do have to be the one creating the tokens for Donatello's first ability to apply."
+        "You don't need to control the spell or ability that creates the tokens"
     );
     supported("Donatello, the Brains");
     // P1's Forbidden Orchard makes P0 create a Spirit: P0 also gets a Mutagen.

@@ -426,8 +426,8 @@ fn keeper_of_tresserhorn_triggers_as_blockers_are_declared() {
     let keeper = t.battlefield(P0, "Keeper of Tresserhorn");
     attack_with(&mut t, &[(keeper, Entity::Player(P1))]);
     assert_eq!(triggers_of(&t, keeper), 0, "not yet: no blockers declared");
-    to_blockers(&mut t, &[], &[]);
-    assert_eq!(t.g.turn.step, Step::DeclareBlockers);
+    t.advance_to(P0, Step::DeclareBlockers);
+    t.settle();
     assert_eq!(triggers_of(&t, keeper), 1);
     t.resolve_all();
     assert_eq!(t.life(P1), 18);

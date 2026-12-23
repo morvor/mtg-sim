@@ -251,7 +251,12 @@ impl WithFilter<'_> {
         now_f.cost_sources = f.cost_sources;
         now_f.cost_mana = f.cost_mana.clone();
         let (later, mut plan): (Plan, Plan) = rest.into_iter().partition(|(s, _)| later(s));
-        plan.extend(paid.iter().cloned());
+        // (The rest is planned without the cards of what paid the cost: none is exiled for
+        // delve.)
+        plan.extend(paid.iter().cloned().map(|(mut s, types)| {
+            s.delved = false;
+            (s, types)
+        }));
         plan.push((now_f, types));
         plan.extend(later);
         // The two parts were planned apart: what all their activations take must be distinct

@@ -1181,6 +1181,7 @@ fn replacement_action_now(a: &ReplacementAction, now: &mut Now) {
         ReplacementAction::AsEnters(e)
         | ReplacementAction::Instead(e)
         | ReplacementAction::Also(e)
+        | ReplacementAction::AlsoFirst(e)
         | ReplacementAction::PreventAndThen(_, e) => effect_now(e, now),
         ReplacementAction::Then(a, e) => {
             replacement_action_now(a, now);

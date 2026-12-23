@@ -191,7 +191,15 @@ cards that are entering aren't milled or exiled (614.13b).
    creature enters the battlefield ..., that creature still gets a +1/+1 counter or
    haste."): Kalitas's Zombie gets no counter from a Grumgully, the Generous destroyed at
    the same time (our engine gives it one; register
-   `replacing-instructions-run-as-the-effect-applies`).
+   `replacing-instructions-run-as-the-effect-applies`). Another (found by
+   engine-fixes-dec23-2's review, not fixed for the same reason): whether each permanent's
+   cost can be paid is checked as its effect applies, before any cost of the step is paid,
+   and a permanent that entered in an earlier sequence of the step can be sacrificed for a
+   later one. Two Lotus Vales put onto the battlefield at the same time with exactly two
+   other untapped lands both enter, the second sacrificing only the first, and of two
+   Sheltered Valleys the second sacrifices the first, though they enter at the same time
+   (CR 614.13a; our engine has one Lotus Vale and both Sheltered Valleys enter; register
+   `replaced-entry-is-the-entry-as-modified`).
 4. **"If you do" after a replaced cost.** An "if you do" cost that the player performed,
    even if another effect replaced part of it (a discard exiled by Rest in Peace, a life
    payment Ashiok turns into exiling cards), counts as done; Breeding Pool paid through
@@ -216,8 +224,8 @@ cards that are entering aren't milled or exiled (614.13b).
    replacement effects look at who puts them (Vorinclex, Monstrous Raider's ruling,
    "cares deeply about who is putting the counters"). (Until nversion-replacement-4 they
    were one event whoever put them.)
-   (Our engine's register differs on one point: the life lost to each source is an
-   event of its own, provisional, `damage-life-loss-per-source`.)
+   (Our engine reads the life lost the same way since Dec 23, `damage-life-loss-per-source`,
+   decided by the user.)
 7. **Who "you" is for a permanent's own ability as it enters**: the player it will enter
    under the control of (Breeding Pool's payment, Clone's choice, Heart of Yavimaya's
    sacrifice), also for a card that has no controller yet (CR 109.5 makes "you" a card's

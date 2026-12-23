@@ -406,6 +406,36 @@ pub fn boards() -> Vec<(&'static str, Build)> {
             t.battlefield(P0, "Grizzly Bears");
             t.battlefield(P0, "Grizzly Bears");
         }),
+        // diff-triage-2: creature types the CR of 2026-11-06 added to 205.3m, which the
+        // reference's list lacked (the first nightly run's seeds 1000482 and 1000212).
+        (
+            "Mistform Dreamer made an Android, then an Ocampa (205.1a)",
+            |t| {
+                let m = t.battlefield(P0, "Mistform Dreamer");
+                t.lands(P0, "Island", 2);
+                for ty in ["Android", "Ocampa"] {
+                    let i = subtype_lists().creature.iter().position(|s| s == ty);
+                    let i = i.expect("a creature type");
+                    t.answer(
+                        P0,
+                        DecisionKind::Option,
+                        mtg_engine::decision::Answer::Index(i),
+                    );
+                    t.activate(P0, m, 0, &[])
+                        .expect("Mistform Dreamer's ability");
+                    t.resolve();
+                }
+            },
+        ),
+        (
+            "Etchings of the Chosen for El-Aurians and a changeling (702.73a)",
+            |t| {
+                t.battlefield(P0, "Woodland Changeling");
+                t.battlefield(P0, "Grizzly Bears");
+                let e = t.battlefield(P0, "Etchings of the Chosen");
+                choose_type(t, e, "El-Aurian");
+            },
+        ),
     ]
 }
 

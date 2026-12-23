@@ -18,6 +18,7 @@ use crate::ability::*;
 use crate::eval::Ctx;
 use crate::game::Game;
 use crate::object::Zone;
+use crate::target_groups::{all_ok, entities, most_of};
 use crate::types::*;
 
 /// `StaticEffect::Custom` prefix: "search portion:[N]:[who]" — a player searching a
@@ -352,8 +353,11 @@ fn search_one(
     if zones.is_empty() {
         return None;
     }
-    if spec.optional && !g.ask_yes_no(p, src, "Search?", true) {
-        return None;
+    if spec.optional {
+        let prompt = format!("Search {}?", crate::prompts::zones(p, owner, &zones));
+        if !g.ask_yes_no(p, src, &prompt, true) {
+            return None;
+        }
     }
     // "Search your library and/or graveyard": the searcher chooses which zones; searching
     // the library matters (it's shuffled, and searching it can trigger).
@@ -368,6 +372,11 @@ fn search_one(
     if library_searched && p == owner {
         crate::cast_rules::searching_library(g, p);
     }
+    // CR 701.23b lets a player leave unfound only cards in a hidden zone, so what they look
+    // for in a graveyard they search is found. A player told to search one zone "and/or"
+    // another who searches a hidden zone could have searched only that one (register
+    // `graveyard-match-must-be-found`).
+    let graveyard_found = !spec.zones_optional || zones.iter().all(|z| *z == ZoneKind::Graveyard);
     let mut cands: Vec<ObjectId> = Vec::new();
     for z in &zones {
         match z {
@@ -396,9 +405,11 @@ fn search_one(
     }
     let cards = if library_searched && p == owner {
         // "While they're searching their libraries" (CR 724.2).
-        crate::player_control::while_searching(g, p, |g| choose(g, spec, p, &cands, ctx))
+        crate::player_control::while_searching(g, p, |g| {
+            choose(g, spec, p, &cands, graveyard_found, ctx)
+        })
     } else {
-        choose(g, spec, p, &cands, ctx)
+        choose(g, spec, p, &cands, graveyard_found, ctx)
     };
     // CR 701.23h: searching a library again before it's shuffled is the same search.
     if library_searched && begin(g, p, owner, ctx) {
@@ -418,12 +429,14 @@ fn search_one(
     })
 }
 
-/// Chooses the cards found for each part of the search, in order.
+/// Chooses the cards found for each part of the search, in order. `graveyard_found`: cards
+/// in a graveyard must be found.
 fn choose(
     g: &mut Game,
     spec: &SearchSpec,
     p: PlayerId,
     cands: &[ObjectId],
+    graveyard_found: bool,
     ctx: &Ctx,
 ) -> Vec<ObjectId> {
     let mut chosen: Vec<ObjectId> = Vec::new();
@@ -435,46 +448,52 @@ fn choose(
                     .iter()
                     .all(|x| !g.obj(o).chars.shares_name_with(&g.obj(*x).chars))
         };
-        let pc: Vec<ObjectId> = cands
+        let mut pc: Vec<ObjectId> = cands
             .iter()
             .copied()
             .filter(|o| !chosen.contains(o) && g.matches(*o, &part.filter, ctx))
             .filter(|o| named_ok(g, *o, &chosen))
             .collect();
+        // "Any number of creature cards with total mana value 6 or less": one with mana value
+        // 7 can't be among the cards found.
+        let least = if part.exactly { asked } else { 0 };
+        crate::target_groups::retain_together(g, &part.filter, &mut pc, least, asked, ctx);
         if pc.is_empty() || asked == 0 {
             continue;
         }
+        let public = |g: &Game| -> Vec<ObjectId> {
+            let in_public = |o: &ObjectId| matches!(g.obj(*o).zone, Zone::Graveyard(_));
+            pc.iter().copied().filter(in_public).collect()
+        };
         // "All cards with that name": every one in a public zone is found (CR 701.23b
         // lets the searcher leave only those in hidden zones).
-        let forced: Vec<ObjectId> = if part.all {
-            pc.iter()
-                .copied()
-                .filter(|o| matches!(g.obj(*o).zone, Zone::Graveyard(_)))
-                .collect()
-        } else {
-            vec![]
-        };
+        let forced: Vec<ObjectId> = if part.all { public(g) } else { vec![] };
+        // The relationships the cards found must have ("with different names").
+        let mut groups = crate::relational::groups_of(&part.filter);
+        if spec.distinct_names {
+            groups.push(TargetGroup::DifferentNames);
+        }
+        let most = |g: &Game, of: &[ObjectId], n: usize| most_of(g, &groups, &entities(of), n, ctx);
+        // As many as can be found together.
         let n = if part.all {
             pc.len()
-        } else {
+        } else if part.exactly {
             asked.min(pc.len())
-        };
-        // As many as can be found together (with different names, if required).
-        let possible = if spec.distinct_names {
-            let mut picked: Vec<ObjectId> = Vec::new();
-            for o in &pc {
-                if named_ok(g, *o, &picked) {
-                    picked.push(*o);
-                }
-            }
-            picked.len().min(n)
         } else {
-            n
+            most(g, &pc, asked)
+        };
+        // As many of those in the graveyard as fill it, unless the effect says "up to".
+        let known: Vec<ObjectId> = if graveyard_found && !part.all && !part.exactly && !part.up_to {
+            public(g)
+        } else {
+            vec![]
         };
         // "Exactly N" (`SearchPart::exactly`): N cards or none. If N can't be found together
         // (with different names, or the relationship the cards must have), none are; the
         // zones are still searched (register `exactly-n-cards-are-n-or-none`).
         let grouped = !crate::relational::groups_of(&part.filter).is_empty();
+        // (Of more than can go together, those that do are kept below.)
+        let max = if grouped { asked.min(pc.len()) } else { n };
         let together = if part.exactly {
             match exactly_together(g, spec, part, &pc, asked, ctx) {
                 Some(v) => Some(v),
@@ -483,15 +502,12 @@ fn choose(
         } else {
             None
         };
-        // (The count of different names above takes the cards one by one, which can fall
-        // short when a split card shares a name with each of two others.)
-        let possible = if together.is_some() { asked } else { possible };
-        // CR 701.23b, 701.23d: cards with a stated quality needn't be found; a quantity of
-        // cards must be.
+        // CR 701.23b, 701.23d: cards with a stated quality needn't be found (except those in
+        // a public zone); a quantity of cards must be.
         let min = if !part.up_to && quantity_only(&part.filter) {
-            possible
+            n
         } else {
-            forced.len()
+            forced.len().max(most(g, &known, n))
         };
         // The forced cards are found without being offered; the searcher chooses among
         // the rest (if any).
@@ -499,9 +515,15 @@ fn choose(
         let valid = |g: &Game, v: &[ObjectId]| {
             let mut seen: Vec<ObjectId> = Vec::new();
             v.len() >= min
-                && v.len() <= n
+                && v.len() <= max.max(n)
                 && (!part.exactly || v.is_empty() || v.len() == n)
                 && forced.iter().all(|f| v.contains(f))
+                // One in the graveyard is left only if it can't be found with the others.
+                && (v.len() >= n
+                    || known.iter().all(|k| {
+                        let with = [v, std::slice::from_ref(k)].concat();
+                        v.contains(k) || !all_ok(g, &groups, &entities(&with), ctx)
+                    }))
                 && v.iter().all(|o| {
                     let ok = pc.contains(o) && !seen.contains(o) && named_ok(g, *o, &seen);
                     seen.push(*o);
@@ -512,7 +534,7 @@ fn choose(
             Some(forced.clone())
         } else {
             let prompt = match (part.exactly, min) {
-                (false, _) => "Search: choose cards".to_string(),
+                (false, _) => crate::prompts::search(g, p, &part.filter, (min, n), ctx),
                 (true, 0) => format!("Search: choose exactly {n} cards, or none"),
                 (true, _) => format!("Search: choose exactly {n} cards"),
             };
@@ -540,7 +562,11 @@ fn choose(
                 return v.clone();
             }
             let mut v = forced.clone();
-            for o in &pc {
+            let mut order = pc.clone();
+            if want < n {
+                order.sort_by_key(|o| !known.contains(o));
+            }
+            for o in &order {
                 if v.len() >= want.max(forced.len()) {
                     break;
                 }
@@ -563,6 +589,7 @@ fn choose(
                 min
             };
             let source = ctx.source;
+            let prompt = crate::prompts::search(g, p, &part.filter, (min, n), ctx);
             crate::target_groups::fit_together(
                 g,
                 &part.filter,
@@ -570,7 +597,7 @@ fn choose(
                 &pc,
                 need,
                 ctx,
-                &mut |g, c, lo, hi| g.ask_objects(p, source, "Search: choose cards", c, lo, hi),
+                &mut |g, c, lo, hi| g.ask_objects(p, source, &prompt, c, lo, hi),
             )
         };
         // "Exactly N": N or none.
@@ -626,14 +653,14 @@ fn split(
                 if n == rest.len() {
                     rest.clone()
                 } else {
-                    g.ask_objects(
-                        p,
-                        ctx.source,
-                        "Choose cards to put there",
-                        rest.clone(),
-                        n as u32,
-                        n as u32,
-                    )
+                    // ("Into your hand or graveyard": where is chosen next.)
+                    let prompt = if d.or.is_empty() {
+                        let step = crate::prompts::taking(&Filter::Any, n, false, &d.to);
+                        crate::prompts::take(g, p, &step, &rest, ctx)
+                    } else {
+                        "Choose cards to take".into()
+                    };
+                    g.ask_objects(p, ctx.source, &prompt, rest.clone(), n as u32, n as u32)
                 }
             }
             _ => rest.clone(),
@@ -660,7 +687,9 @@ fn destination_label(d: &Destination) -> String {
         ZoneKind::Graveyard => "Put into graveyard".into(),
         ZoneKind::Exile => "Exile".into(),
         ZoneKind::Library => "Put into library".into(),
-        z => format!("Put into {z:?}"),
+        ZoneKind::Command => "Put into the command zone".into(),
+        ZoneKind::Stack => "Put onto the stack".into(),
+        _ => "Put it aside".into(),
     }
 }
 

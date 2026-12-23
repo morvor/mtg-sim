@@ -1,7 +1,8 @@
 //! The affected player's choice among replacement effects (CR 616.1): an answer naming no
 //! option applies the first one listed (`default-first-listed-choice`), and the parts one
 //! printed ability was compiled into are one effect: once one part is applied, the others
-//! follow before the player chooses among the remaining effects (CR 616.1e–f).
+//! follow before the player chooses among the remaining effects (CR 616.1e–f). Several
+//! instances of one ability are as many effects.
 
 use crate::r614_audit_common::*;
 use mtg_engine::decision::Answer;
@@ -89,4 +90,39 @@ fn master_biomancers_second_part_follows_before_the_next_choice() {
     // Its own two, Master Biomancer's two (its power) and Grumgully's one.
     assert_eq!(plus_counters(&t, feeder), 2 + 2 + 1);
     assert!(t.obj_now(feeder).chars.has_subtype("Mutant"));
+}
+
+#[test]
+fn another_effect_can_be_applied_between_two_instances_of_absorb() {
+    cr!("616.1e", "616.1f", "702.64c");
+    interp!("questions-only-for-a-choice");
+    ruling!(
+        "Lymph Sliver",
+        "the controller of the creature chooses the order to apply them, not the controller of the source of damage"
+    );
+    supported("Lymph Sliver");
+    supported("Furnace of Rath");
+    // P0's Shock would deal 2 damage to P1's Lymph Sliver, which has absorb 1 twice ("All
+    // Sliver creatures have absorb 1.", from two of them), with Furnace of Rath doubling
+    // damage. P1 chooses the order: both prevent 1, nothing is left to double: 0; 1
+    // prevented, 1 doubled, 1 prevented: 1; doubled, then 2 prevented: 2.
+    let play = |answers: &[usize]| {
+        let mut t = TestGame::new(2);
+        t.battlefield(P0, "Furnace of Rath");
+        let sliver = t.battlefield(P1, "Lymph Sliver");
+        t.battlefield(P1, "Lymph Sliver");
+        for i in answers {
+            t.answer(P1, DecisionKind::Replacement, Answer::Index(*i));
+        }
+        cast_resolve(&mut t, P0, "Shock", &[obj(sliver)]);
+        let damage = damage_on(&t, sliver);
+        (t, damage)
+    };
+    assert_eq!(outcomes(play).into_iter().collect::<Vec<_>>(), [0, 1, 2]);
+    // The two are one option, as nothing tells them apart.
+    let (t, _) = play(&[]);
+    for (p, options) in replacement_choices(&t) {
+        assert_eq!(p, P1);
+        assert_eq!(options.len(), 2, "{options:?}");
+    }
 }
