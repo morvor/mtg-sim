@@ -475,8 +475,10 @@ fn aura_entry_hosts(g: &Game, id: ObjectId) -> Vec<Entity> {
 }
 
 /// Whether the card `id` could be put onto the battlefield under `controller`'s control
-/// by an effect that doesn't say what it's attached to. An Aura with nothing it could
-/// legally enchant can't (CR 303.4g), so an effect offering a choice of cards to put onto
+/// by an effect that doesn't say what it's attached to. A card an effect says can't enter
+/// the battlefield (a land with Worms of the Earth, CR 101.2, 614.17d) can't, nor can an
+/// Aura with nothing it could legally enchant (CR 303.4g). A player can't choose an
+/// impossible option (CR 608.2d), so an effect offering a choice of cards to put onto
 /// the battlefield doesn't offer it ("you can't choose to put it onto the battlefield at
 /// all").
 pub(crate) fn could_enter_unspecified(g: &mut Game, id: ObjectId, controller: PlayerId) -> bool {
@@ -490,6 +492,9 @@ pub(crate) fn could_enter_unspecified(g: &mut Game, id: ObjectId, controller: Pl
         source: None,
     };
     mv.etb.controller = Some(controller);
+    if g.cant_enter(&mv) {
+        return false;
+    }
     if !might_enter_as_aura(g, &mv) {
         return true;
     }
@@ -502,9 +507,10 @@ pub(crate) fn could_enter_unspecified(g: &mut Game, id: ObjectId, controller: Pl
 }
 
 /// A choice of one card to put onto the battlefield without saying what it's attached to
-/// ("each player may put a permanent card from their hand onto the battlefield"): an Aura
-/// with nothing it could legally enchant can't be chosen (CR 303.4g; Thieves' Auction
-/// ruling). A choice of several cards put onto the battlefield together is left as it is:
+/// ("each player may put a permanent card from their hand onto the battlefield"): a card
+/// that can't enter the battlefield, such as an Aura with nothing it could legally enchant,
+/// can't be chosen (CR 303.4g, 608.2d; Thieves' Auction ruling; [`could_enter_unspecified`]).
+/// A choice of several cards put onto the battlefield together is left as it is:
 /// an Aura among them may be chosen and then stays where it is if it can't enchant
 /// anything else (Eerie Ultimatum ruling). Other selections are returned as they are.
 pub fn only_enterable(g: &mut Game, what: &Sel, to: &Destination, ctx: &Ctx) -> Sel {

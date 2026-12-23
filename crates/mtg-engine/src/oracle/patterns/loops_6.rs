@@ -68,6 +68,7 @@ fn pass_step(s: &str, b: &mut Builder) -> Option<Effect> {
             return Some(Effect::DigStep(Box::new(DigStep::Rest {
                 from: Sel::Var(LOOKED_AT_LAST),
                 to,
+                with_taken: false,
             })));
         }
     }
@@ -169,6 +170,7 @@ fn shuffle_and_put_looked_on_top(l: &str, prev: &mut Effect, _b: &mut Builder) -
         Effect::DigStep(Box::new(DigStep::Rest {
             from: Sel::Var(LOOKED_AT_LAST),
             to: Destination::library_top(),
+            with_taken: false,
         })),
     ]);
     true

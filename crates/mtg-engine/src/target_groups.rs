@@ -60,6 +60,11 @@ fn stat(g: &Game, group: &TargetGroup, o: &GameObject) -> i64 {
 /// Whether each object can stand for a different card type it has (a matching of the
 /// objects to card types, found by augmenting paths).
 fn one_per_card_type(objs: &[&GameObject]) -> bool {
+    card_type_each(objs).is_some()
+}
+
+/// The different card type each of the objects stands for, if there's such a matching.
+fn card_type_each(objs: &[&GameObject]) -> Option<Vec<CardType>> {
     fn assign(
         k: usize,
         objs: &[&GameObject],
@@ -87,7 +92,40 @@ fn one_per_card_type(objs: &[&GameObject]) -> bool {
         false
     }
     let mut owner = Vec::new();
-    (0..objs.len()).all(|k| assign(k, objs, &mut owner, &mut Vec::new()))
+    if !(0..objs.len()).all(|k| assign(k, objs, &mut owner, &mut Vec::new())) {
+        return None;
+    }
+    (0..objs.len())
+        .map(|k| owner.iter().find(|(_, i)| *i == k).map(|(t, _)| *t))
+        .collect()
+}
+
+/// The card type each target was chosen for, per slot of `specs`, for slots with one
+/// target for each card type (`ChosenMode::target_types`); empty if there's no such slot.
+/// If the targets could stand for card types in several ways, one of them is taken.
+pub fn target_types(g: &Game, specs: &[TargetSpec], targets: &[Vec<Entity>]) -> Vec<Vec<CardType>> {
+    let per_type = |s: &TargetSpec| matches!(s.together, Some(TargetGroup::OnePerCardType));
+    if !specs.iter().any(per_type) {
+        return vec![];
+    }
+    targets
+        .iter()
+        .enumerate()
+        .map(|(i, slot)| match specs.get(i) {
+            Some(s) if per_type(s) => card_type_each(&objects(g, slot)).unwrap_or_default(),
+            _ => vec![],
+        })
+        .collect()
+}
+
+/// Whether the target `e` still has the card type it was chosen for (`of`), if it was
+/// chosen for one. Each such target has its own requirement, so one that no longer meets
+/// it is illegal alone (CR 608.2b).
+pub fn has_its_card_type(g: &Game, e: Entity, of: Option<CardType>) -> bool {
+    match (of, e.object()) {
+        (Some(t), Some(o)) => g.obj(o).is(t),
+        _ => true,
+    }
 }
 
 /// Whether these targets, taken together, have the relationship. Objects that left their
@@ -251,12 +289,13 @@ pub fn holds_on_resolution(
         | TargetGroup::DifferentManaValues
         | TargetGroup::DifferentPowers
         | TargetGroup::EqualToughness
-        | TargetGroup::OnePerCardType
         | TargetGroup::TotalAtMost(..)
         | TargetGroup::TotalAtLeast(..)
         | TargetGroup::TotalExactly(..)
         | TargetGroup::ManaSymbolsAmong(..)
         | TargetGroup::CardTypesAmong(_) => group_ok(g, group, legal, ctx),
+        // Each target was chosen for its own card type (see [`has_its_card_type`]).
+        TargetGroup::OnePerCardType => true,
     }
 }
 

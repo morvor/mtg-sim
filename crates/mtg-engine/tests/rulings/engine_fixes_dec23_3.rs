@@ -1,0 +1,424 @@
+//! Engine fixes found while researching the interpretation register (Dec 23), with rulings:
+//! two prevention effects answering each other without end, cards kept on top as another
+//! shuffles itself in, Comet's extra activations, noted mana and a cost increase, trample
+//! over planeswalkers counters, and token copies of a card that has left exile.
+
+use crate::r_p007_common::{loyalty, pw};
+use crate::r_s01_common::supported;
+use crate::r_s04_common::add_mana;
+use crate::r_s25_common::lands_for_cost;
+use mtg_engine::decision::Answer;
+use mtg_engine::game::{GameConfig, GameResult};
+use mtg_engine::keywords::KeywordKind;
+use mtg_engine::mana::ManaType;
+use mtg_engine::testing::*;
+use mtg_engine::turn::Step;
+use mtg_engine::*;
+
+fn ob(id: ObjectId) -> Entity {
+    Entity::Object(id)
+}
+
+/// `p` casts `name` with lands for its cost and lets it resolve.
+fn cast_resolve(t: &mut TestGame, p: PlayerId, name: &str, targets: &[Entity]) {
+    supported(name);
+    lands_for_cost(t, p, name);
+    let c = t.hand(p, name);
+    t.g.turn.priority = Some(p);
+    t.cast(p, c).targets(targets).go();
+    t.resolve();
+}
+
+// --- 1. Two prevention effects answering each other ---------------------------------------
+
+#[test]
+fn two_comeuppances_answering_each_other_end_the_game_in_a_draw() {
+    cr!("104.4b", "615.5", "733.4");
+    interp!("prevention-followup-loops");
+    ruling!(
+        "Comeuppance",
+        "Comeuppance (not the original source) deals damage to the permanent or player as part of that prevention effect"
+    );
+    let mut t = TestGame::new(2);
+    cast_resolve(&mut t, P0, "Comeuppance", &[]);
+    cast_resolve(&mut t, P1, "Comeuppance", &[]);
+    // Lightning Bolt's 3 damage to P0 is prevented; P0's Comeuppance deals 3 damage to the
+    // Bolt's controller P1; prevented; P1's Comeuppance deals 3 to P0; and so on.
+    cast_resolve(&mut t, P1, "Lightning Bolt", &[Entity::Player(P0)]);
+    assert_eq!(t.g.result, Some(GameResult::Draw), "{}", t.dump_log());
+    assert_eq!((t.life(P0), t.life(P1)), (20, 20));
+}
+
+#[test]
+fn two_channel_harms_answering_each_other_end_by_a_players_choice() {
+    cr!("615.5", "733.3");
+    interp!("prevention-followup-loops");
+    ruling!(
+        "Channel Harm",
+        "This forms a loop that either player can break by choosing to not have Channel Harm try to deal damage."
+    );
+    let mut t = TestGame::new(2);
+    let mine = t.battlefield(P0, "Hill Giant");
+    let theirs = t.battlefield(P1, "Hill Giant");
+    cast_resolve(&mut t, P0, "Channel Harm", &[ob(theirs)]);
+    cast_resolve(&mut t, P1, "Channel Harm", &[ob(mine)]);
+    // Both players always say yes.
+    for _ in 0..200 {
+        t.answer_yes(P0, true);
+        t.answer_yes(P1, true);
+    }
+    cast_resolve(&mut t, P1, "Lightning Bolt", &[Entity::Player(P0)]);
+    assert_eq!(t.g.result, None, "{}", t.dump_log());
+    assert_eq!((t.life(P0), t.life(P1)), (20, 20));
+    assert_eq!((t.obj_now(mine).damage, t.obj_now(theirs).damage), (0, 0));
+    // The next time damage is prevented, both can choose freely again: P0's Channel Harm
+    // tries to deal 3 damage, P1's prevents it, and P1 declines.
+    t.clear_answers();
+    t.answer_yes(P0, true);
+    t.answer_yes(P1, false);
+    let from = t.asked().len();
+    cast_resolve(&mut t, P1, "Lightning Bolt", &[Entity::Player(P0)]);
+    let asked = t.asked()[from..]
+        .iter()
+        .filter(|(_, d)| matches!(d, mtg_engine::decision::Decision::YesNo { .. }))
+        .count();
+    assert_eq!(asked, 2);
+}
+
+#[test]
+fn a_comeuppance_answered_by_a_channel_harm_ends_by_the_only_choice() {
+    cr!("615.5", "733.3");
+    interp!("prevention-followup-loops");
+    // P0's Comeuppance is mandatory; P1's Channel Harm ("you may") targets P0's creature,
+    // which Comeuppance doesn't protect: no loop, the Giant is dealt 3 damage.
+    let mut t = TestGame::new(2);
+    let mine = t.battlefield(P0, "Hill Giant");
+    cast_resolve(&mut t, P0, "Comeuppance", &[]);
+    cast_resolve(&mut t, P1, "Channel Harm", &[ob(mine)]);
+    t.answer_yes(P1, true);
+    cast_resolve(&mut t, P1, "Lightning Bolt", &[Entity::Player(P0)]);
+    assert_eq!(t.g.result, None);
+    assert!(t.in_graveyard(P0, "Hill Giant"), "{}", t.dump_log());
+}
+
+// --- 2. Cards kept on top as another card shuffles itself in ------------------------------
+
+#[test]
+fn cards_kept_on_top_stay_there_when_a_surveiled_card_shuffles_itself_in() {
+    cr!("701.24g", "701.25a", "614.1a");
+    for name in [
+        "Nexus of Fate",
+        "Progenitus",
+        "Darksteel Colossus",
+        "Blightsteel Colossus",
+        "Legacy Weapon",
+    ] {
+        supported(name);
+        for seed in 0..3 {
+            let mut t = TestGame::with_config(
+                2,
+                GameConfig {
+                    seed,
+                    ..Default::default()
+                },
+            );
+            // "You may look at an additional two cards each time you surveil."
+            t.battlefield(P0, "Enhanced Surveillance");
+            let whisperer = t.battlefield(P0, "Doom Whisperer");
+            let d = t.library_top(P0, "Forest");
+            let c = t.library_top(P0, "Island");
+            let b = t.library_top(P0, name);
+            let a = t.library_top(P0, "Swamp");
+            t.answer_yes(P0, true);
+            t.answer(
+                P0,
+                DecisionKind::Surveil,
+                Answer::Split(vec![d, a, c], vec![b]),
+            );
+            t.activate(P0, whisperer, 0, &[]).unwrap();
+            t.resolve_all();
+            assert!(!t.in_graveyard(P0, name));
+            let lib = &t.g.player(P0).library;
+            let top: Vec<_> = lib[lib.len() - 3..]
+                .iter()
+                .map(|o| t.obj(*o).chars.name.to_string())
+                .collect();
+            // (The last one is the top card.)
+            assert_eq!(top, ["Island", "Swamp", "Forest"], "{name}, seed {seed}");
+            assert!(lib.iter().any(|o| t.obj(*o).chars.name == name));
+        }
+    }
+}
+
+#[test]
+fn rowans_grim_search_keeps_its_cards_on_top_as_another_shuffles_itself_in() {
+    cr!("701.24g", "614.1a");
+    supported("Rowan's Grim Search");
+    for seed in 0..3 {
+        let mut t = TestGame::with_config(
+            2,
+            GameConfig {
+                seed,
+                ..Default::default()
+            },
+        );
+        lands_for_cost(&mut t, P0, "Rowan's Grim Search");
+        t.battlefield(P0, "Sol Ring");
+        t.library_top(P0, "Progenitus");
+        t.library_top(P0, "Hill Giant");
+        let b = t.library_top(P0, "Craw Wurm");
+        let a = t.library_top(P0, "Grizzly Bears");
+        let ring = t.named_on_battlefield("Sol Ring")[0];
+        t.answer(P0, DecisionKind::OptionalCost, Answer::Bool(true));
+        t.answer_choose(P0, &[ob(ring)]);
+        t.answer_choose(P0, &[ob(a), ob(b)]);
+        let s = t.hand(P0, "Rowan's Grim Search");
+        t.cast(P0, s).go();
+        t.resolve_all();
+        assert!(t.in_graveyard(P0, "Sol Ring"), "bargained");
+        assert!(t.in_graveyard(P0, "Hill Giant"));
+        assert!(!t.in_graveyard(P0, "Progenitus"));
+        assert!(t.in_hand(P0, "Grizzly Bears"), "seed {seed}");
+        assert!(t.in_hand(P0, "Craw Wurm"), "seed {seed}");
+    }
+}
+
+// --- 4. Comet's extra activations ----------------------------------------------------------
+
+#[test]
+fn comets_two_more_activations_are_only_for_his_own_ability() {
+    cr!("606.3", "706.3");
+    ruling!(
+        "Comet, Stellar Pup",
+        "In some unusual cases, Comet may gain loyalty abilities other than the one he normally has. In those cases, the effect of rolling a 6 applies only to his normal ability."
+    );
+    // Ichormoon Gauntlet: "Planeswalkers you control have '[0]: Proliferate' ...".
+    supported("Ichormoon Gauntlet");
+    let mut t = TestGame::new(2);
+    t.battlefield(P0, "Ichormoon Gauntlet");
+    let comet = pw(&mut t, P0, "Comet, Stellar Pup", 5);
+    t.g.dice.loaded.extend([6, 1, 1]);
+    loyalty(&mut t, P0, comet, 0, &[]);
+    t.resolve_all();
+    assert!(
+        t.activate(P0, comet, 1, &[]).is_err(),
+        "not the granted one"
+    );
+    loyalty(&mut t, P0, comet, 0, &[]);
+    t.resolve_all();
+    assert!(t.activate(P0, comet, 1, &[]).is_err());
+    loyalty(&mut t, P0, comet, 0, &[]);
+    t.resolve_all();
+    assert!(t.activate(P0, comet, 0, &[]).is_err(), "three in all");
+}
+
+#[test]
+fn comets_granted_ability_uses_the_turns_activation() {
+    cr!("606.3");
+    // The granted ability first: Comet's own can't be activated this turn (606.3).
+    let mut t = TestGame::new(2);
+    t.battlefield(P0, "Ichormoon Gauntlet");
+    let comet = pw(&mut t, P0, "Comet, Stellar Pup", 5);
+    loyalty(&mut t, P0, comet, 1, &[]);
+    t.resolve_all();
+    assert!(t.activate(P0, comet, 0, &[]).is_err());
+}
+
+#[test]
+fn a_loyalty_ability_the_planeswalker_has_lost_still_used_the_turns_activation() {
+    cr!("606.3");
+    // "... if none of its loyalty abilities have been activated yet this turn": Elspeth's
+    // Talent's ability was one of the planeswalker's when it was activated.
+    supported("Elspeth's Talent");
+    let mut t = TestGame::new(2);
+    let jace = pw(&mut t, P0, "Jace Beleren", 3);
+    lands_for_cost(&mut t, P0, "Elspeth's Talent");
+    let talent = t.hand(P0, "Elspeth's Talent");
+    t.cast(P0, talent).target(jace).go();
+    t.resolve_all();
+    let last = t.obj_now(jace).chars.abilities.len() - 1;
+    let before = t.counters(jace, "loyalty");
+    let activated = (0..=last)
+        .rev()
+        .find(|i| t.activate(P0, jace, *i, &[]).is_ok())
+        .expect("the granted [+1]");
+    t.resolve_all();
+    assert_eq!(t.counters(jace, "loyalty"), before + 1);
+    assert_eq!(
+        t.named_on_battlefield("Soldier Token").len(),
+        3,
+        "ability {activated}"
+    );
+    let aura = t.named_on_battlefield("Elspeth's Talent")[0];
+    cast_resolve(&mut t, P0, "Demystify", &[ob(aura)]);
+    assert!(!t.on_battlefield(aura));
+    assert!((0..3).all(|i| t.activate(P0, jace, i, &[]).is_err()));
+}
+
+// --- 5. Ice Cauldron with a cost increase ---------------------------------------------------
+
+#[test]
+fn ice_cauldron_notes_only_the_mana_spent_on_its_own_cost() {
+    cr!("602.2b", "601.2f", "607.2e");
+    interp!("noted-mana-excludes-cost-increases");
+    supported("Ice Cauldron");
+    supported("Suppression Field");
+    let mut t = TestGame::new(2);
+    t.battlefield(P1, "Suppression Field");
+    let cauldron = t.battlefield(P0, "Ice Cauldron");
+    let bears = t.hand(P0, "Grizzly Bears");
+    // X = 2 and {2} more: two green mana for {X}, two colorless for the increase.
+    add_mana(&mut t, P0, ManaType::G, 2);
+    add_mana(&mut t, P0, ManaType::C, 2);
+    t.answer(P0, DecisionKind::X, Answer::Number(2));
+    t.answer_choose(P0, &[ob(bears)]);
+    t.activate(P0, cauldron, 0, &[]).unwrap();
+    t.resolve_all();
+    assert!(t.g.player(P0).mana_pool.is_empty());
+    t.g.untap(cauldron);
+    // The mana ability costs no more (Suppression Field's own words).
+    t.activate(P0, cauldron, 1, &[]).unwrap();
+    assert_eq!(t.g.player(P0).mana_pool.mana.len(), 2, "{}", t.dump_log());
+}
+
+// --- 11. Trample over planeswalkers as a variant of trample ----------------------------------
+
+#[test]
+fn kathril_puts_a_counter_of_each_trample_variant() {
+    cr!("122.1b", "702.19c", "702.1c", "613.1f");
+    interp!("keyword-counter-of-each-variant");
+    let mut t = TestGame::new(2);
+    // Trample, haste and trample over planeswalkers.
+    t.graveyard(P0, "Thrasta, Tempest's Roar");
+    let k = t.enter(P0, "Kathril, Aspect Warper");
+    t.resolve_all();
+    assert_eq!(t.counters(k, "trample"), 1, "{}", t.dump_log());
+    assert_eq!(t.counters(k, "trample over planeswalkers"), 1);
+    assert_eq!(t.counters(k, "+1/+1"), 2);
+    assert_eq!(
+        t.obj_now(k).chars.keywords_of(KeywordKind::Trample).count(),
+        2
+    );
+    // Kathril (3/3 with two +1/+1 counters) attacks a planeswalker with loyalty 1: the rest
+    // of the damage may be assigned to its controller (CR 702.19c).
+    let jace = pw(&mut t, P1, "Jace Beleren", 1);
+    t.advance_to(P0, Step::Upkeep);
+    t.answer(P0, DecisionKind::Damage, Answer::Numbers(vec![1, 4]));
+    t.attack(&[(k, ob(jace))], &[]);
+    t.advance_to(P0, Step::PostcombatMain);
+    assert!(!t.on_battlefield(jace));
+    assert_eq!(t.life(P1), 16, "{}", t.dump_log());
+}
+
+#[test]
+fn only_plain_trample_in_the_graveyard_gives_only_a_trample_counter() {
+    cr!("122.1b");
+    let mut t = TestGame::new(2);
+    t.graveyard(P0, "Doom Whisperer");
+    let k = t.enter(P0, "Kathril, Aspect Warper");
+    t.resolve_all();
+    assert_eq!(t.counters(k, "trample"), 1);
+    assert_eq!(t.counters(k, "trample over planeswalkers"), 0);
+}
+
+#[test]
+fn indominus_rex_enters_with_a_counter_of_each_trample_variant() {
+    cr!("122.1b", "702.19c");
+    interp!("keyword-counter-of-each-variant");
+    supported("Indominus Rex, Alpha");
+    let mut t = TestGame::new(2);
+    let thrasta = t.hand(P0, "Thrasta, Tempest's Roar");
+    lands_for_cost(&mut t, P0, "Indominus Rex, Alpha");
+    let rex = t.hand(P0, "Indominus Rex, Alpha");
+    t.answer_choose(P0, &[ob(thrasta)]);
+    t.cast(P0, rex).go();
+    t.resolve();
+    let rex = t.named_on_battlefield("Indominus Rex, Alpha")[0];
+    assert_eq!(t.counters(rex, "trample"), 1, "{}", t.dump_log());
+    assert_eq!(t.counters(rex, "trample over planeswalkers"), 1);
+    assert_eq!(t.counters(rex, "haste"), 1);
+}
+
+// --- 12. Token copies of a card that has left exile ------------------------------------------
+
+/// P0 activates `source`'s ability `index` exiling Grizzly Bears from the graveyard; with
+/// `gone`, the Bears are put into the graveyard before it resolves. The Bears tokens made.
+fn copies_of_the_exiled_card(source: &str, index: usize, mana: u32, gone: bool) -> usize {
+    supported(source);
+    let mut t = TestGame::new(2);
+    let s = t.battlefield(P0, source);
+    let bears = t.graveyard(P0, "Grizzly Bears");
+    for ty in [ManaType::W, ManaType::U, ManaType::B, ManaType::G] {
+        add_mana(&mut t, P0, ty, mana);
+    }
+    if source == "Tawnos, Solemn Survivor" {
+        // Two artifact tokens to sacrifice.
+        cast_resolve(&mut t, P0, "Servo Exhibition", &[]);
+    }
+    t.answer(P0, DecisionKind::X, Answer::Number(2));
+    t.answer_choose(P0, &[ob(bears)]);
+    t.activate(P0, s, index, &[]).expect(source);
+    assert!(t.in_exile("Grizzly Bears"), "{source}");
+    if gone {
+        let exiled = t.g.current(bears);
+        let pull = t.hand(P1, "Pull from Eternity");
+        t.lands(P1, "Plains", 1);
+        t.g.turn.priority = Some(P1);
+        t.cast(P1, pull).target(exiled).go();
+        t.resolve();
+        assert!(t.in_graveyard(P0, "Grizzly Bears"));
+    }
+    t.resolve_all();
+    t.permanents()
+        .filter(|o| o.kind == mtg_engine::object::ObjKind::Token && o.chars.name == "Grizzly Bears")
+        .count()
+}
+
+#[test]
+fn no_token_copies_a_card_that_has_left_exile() {
+    cr!("608.2h", "707.2");
+    interp!("exiled-cards-copied-only-while-in-exile");
+    supported("Pull from Eternity");
+    for (source, index, tokens) in [
+        ("Dollhouse of Horrors", 0, 1),
+        ("Back from the Brink", 0, 1),
+        ("Tawnos, Solemn Survivor", 1, 1),
+    ] {
+        assert_eq!(
+            copies_of_the_exiled_card(source, index, 5, false),
+            tokens,
+            "{source}"
+        );
+        assert_eq!(
+            copies_of_the_exiled_card(source, index, 5, true),
+            0,
+            "{source}: the card has left exile"
+        );
+    }
+}
+
+#[test]
+fn osgir_makes_no_tokens_of_a_card_that_has_left_exile() {
+    cr!("608.2h", "707.2");
+    interp!("exiled-cards-copied-only-while-in-exile");
+    for gone in [false, true] {
+        let mut t = TestGame::new(2);
+        let osgir = t.battlefield(P0, "Osgir, the Reconstructor");
+        let ring = t.graveyard(P0, "Sol Ring");
+        add_mana(&mut t, P0, ManaType::C, 1);
+        t.answer(P0, DecisionKind::X, Answer::Number(1));
+        t.answer_choose(P0, &[ob(ring)]);
+        t.activate(P0, osgir, 1, &[]).unwrap();
+        if gone {
+            let exiled = t.g.current(ring);
+            t.lands(P1, "Plains", 1);
+            let pull = t.hand(P1, "Pull from Eternity");
+            t.g.turn.priority = Some(P1);
+            t.cast(P1, pull).target(exiled).go();
+            t.resolve();
+        }
+        t.resolve_all();
+        let n = t.named_on_battlefield("Sol Ring").len();
+        assert_eq!(n, if gone { 0 } else { 2 }, "{}", t.dump_log());
+    }
+}

@@ -451,6 +451,11 @@ pub struct ChosenMode {
     /// player each target was chosen for, parallel to `targets`. Empty otherwise.
     #[serde(default)]
     pub target_players: Vec<Vec<PlayerId>>,
+    /// For a slot with one target for each card type ("up to one target nonland card of
+    /// each card type", `TargetGroup::OnePerCardType`): the card type each target was
+    /// chosen for, parallel to `targets`. Empty otherwise.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub target_types: Vec<Vec<CardType>>,
 }
 
 /// Stack-specific data for spells and abilities on the stack.
@@ -622,6 +627,10 @@ pub struct GameObject {
     pub entered_turn: u32,
     /// Times each activated ability (by uid) has been activated this turn.
     pub activations_this_turn: BTreeMap<u64, u32>,
+    /// Of those, the activations of loyalty abilities (CR 606.3): an ability it has lost
+    /// since counts too.
+    #[serde(default)]
+    pub loyalty_activations_this_turn: BTreeMap<u64, u32>,
     /// Times each activated ability (by uid) has been activated since this object came
     /// into existence ("Activate only once", CR 702.177a): a new object after a zone
     /// change starts afresh (CR 400.7).
@@ -787,6 +796,7 @@ impl GameObject {
             next: None,
             entered_turn: 0,
             activations_this_turn: BTreeMap::new(),
+            loyalty_activations_this_turn: BTreeMap::new(),
             activations: BTreeMap::new(),
             triggers_this_turn: BTreeMap::new(),
             triggers_ever: BTreeMap::new(),

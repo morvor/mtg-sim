@@ -1029,6 +1029,67 @@ fn attack_restrictions_ok(
     crate::keyword_impls::attack_declaration_extra_checks(g, decl)
 }
 
+/// Whether `creature` could be declared as an attacker: in some declaration that disobeys no
+/// restriction (CR 508.1c) and whose costs are `payable`. A creature that can't attack alone,
+/// or unless others attack, needs companions that could attack with it (Mogg Flunkies,
+/// Orcish Conscripts, Scarred Puma).
+fn in_some_declaration(
+    g: &Game,
+    options: &[(ObjectId, Vec<Entity>)],
+    rules: &AttackRules,
+    creature: ObjectId,
+    payable: impl Fn(&[(ObjectId, Entity)]) -> bool,
+) -> bool {
+    /// Adds up to `left` of `others` to `decl` until it's a legal declaration.
+    fn extend(
+        others: &[(ObjectId, Vec<Entity>)],
+        left: usize,
+        decl: &mut Vec<(ObjectId, Entity)>,
+        budget: &mut u32,
+        legal: &dyn Fn(&[(ObjectId, Entity)]) -> bool,
+    ) -> bool {
+        if left == 0 {
+            if *budget == 0 {
+                return false;
+            }
+            *budget -= 1;
+            return legal(decl);
+        }
+        others.iter().enumerate().any(|(i, (c, targets))| {
+            targets.iter().any(|t| {
+                decl.push((*c, *t));
+                let found = extend(&others[i + 1..], left - 1, decl, budget, legal);
+                decl.pop();
+                found
+            })
+        })
+    }
+    let legal = |decl: &[(ObjectId, Entity)]| {
+        attack_restrictions_ok(g, rules, options, decl) && payable(decl)
+    };
+    let Some((_, targets)) = options.iter().find(|(c, _)| *c == creature) else {
+        return false;
+    };
+    // The companions without conditions of their own first.
+    let mut others: Vec<(ObjectId, Vec<Entity>)> = options
+        .iter()
+        .filter(|(c, _)| *c != creature)
+        .cloned()
+        .collect();
+    let conditional =
+        |c: &ObjectId| rules.cant_alone.contains(c) || rules.min_others.contains_key(c);
+    others.sort_by_key(|(c, _)| conditional(c));
+    // As many companions as any of these conditions asks for, and one for another
+    // companion's own condition.
+    let most = rules.min_others.values().copied().max().unwrap_or(0).max(1) as usize + 1;
+    let mut budget = 2_000;
+    (0..=most.min(others.len())).any(|n| {
+        targets
+            .iter()
+            .any(|t| extend(&others, n, &mut vec![(creature, *t)], &mut budget, &legal))
+    })
+}
+
 /// "[creature] can't attack (block) unless at least N other creatures attack (block)"
 /// (CR 508.1c, 509.1b): for each of these creatures, the greatest such N that applies.
 fn min_others(
@@ -1721,21 +1782,25 @@ pub fn declare_attackers_step(g: &mut Game) {
     // couldn't attack", Season of the Witch's rulings): able to attack something, with
     // what it costs to attack that payable (CR 508.1: a declaration whose costs can't be
     // paid is illegal; `could-attack-is-an-attack-option-as-attackers-are-declared`).
-    for (c, targets) in &options {
-        if g.history.could_attack.contains(c) {
-            continue;
-        }
-        let able = targets.iter().any(|t| {
-            let decl = [(*c, *t)];
-            g.can_pay_cost(
-                ap,
-                &total_attack_cost(g, &decl),
-                None,
-                &declaring_ctx(ap, std::iter::once(*c)),
-            )
-        });
-        if able {
-            g.history.could_attack.push(*c);
+    let unlisted: Vec<ObjectId> = options
+        .iter()
+        .map(|(c, _)| *c)
+        .filter(|c| !g.history.could_attack.contains(c))
+        .collect();
+    if !unlisted.is_empty() {
+        let rules = attack_rules(g, &options);
+        for c in unlisted {
+            let able = in_some_declaration(g, &options, &rules, c, |decl| {
+                g.can_pay_cost(
+                    ap,
+                    &total_attack_cost(g, decl),
+                    None,
+                    &declaring_ctx(ap, decl.iter().map(|(a, _)| *a)),
+                )
+            });
+            if able {
+                g.history.could_attack.push(c);
+            }
         }
     }
     let reqs = attack_requirements(g);

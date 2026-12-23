@@ -66,6 +66,12 @@ pub struct ZoneState {
     /// can't choose them (CR 614.13a; see [`changing_zones_with_entering`]).
     #[serde(default)]
     pub leaving_together: Vec<ObjectId>,
+    /// Cards in libraries (the first on top) that the instruction about to move other
+    /// objects puts on top of those libraries at the same time ("... into your graveyard and
+    /// the rest on top of your library"): a library one of the moves shuffles ends up
+    /// shuffled with them on top (CR 701.24g). Taken by the next [`Game::move_objects`].
+    #[serde(skip)]
+    pub placed_on_top: Vec<(PlayerId, Vec<ObjectId>)>,
     /// Life and energy chosen to be paid as the objects of the move being performed enter
     /// the battlefield at the same time ("as this land enters, you may pay 2 life"). They're
     /// paid once every entering object's replacement effects have been applied (CR 614.12b;

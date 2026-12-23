@@ -689,20 +689,17 @@ mod tests {
         assert_eq!(t.disagreed, 0, "{:?}", t.groups.keys().collect::<Vec<_>>());
         assert!(t.total_compared() >= scenarios().len());
         // The disagreements registered readings explain (the nversion-costs-2 report):
-        // Trinisphere counting Gitaxian Probe's {U/P} paid with life as one mana, and
-        // Morophon reducing Vault Skirge's {B/P} announced as life.
+        // Trinisphere counting Gitaxian Probe's {U/P} paid with life as one mana. (Morophon
+        // no longer reduces Vault Skirge's {B/P} announced as life.)
         assert_eq!(
             t.readings
                 .iter()
                 .map(|(k, v)| (k.as_str(), *v))
                 .collect::<Vec<_>>(),
-            vec![
-                (
-                    "minimum-total-cost-counts-symbols-before-the-ways-are-applied",
-                    1
-                ),
-                ("phyrexian-symbol-colored-reduction", 1),
-            ]
+            vec![(
+                "minimum-total-cost-counts-symbols-before-the-ways-are-applied",
+                1
+            )]
         );
     }
 }

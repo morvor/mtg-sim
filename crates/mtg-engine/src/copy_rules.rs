@@ -468,6 +468,11 @@ pub fn copied_referent(phrase: &str, it: &Sel) -> Sel {
 /// That includes a permanent remembered in a variable as the card it became when it left
 /// the battlefield ("Whenever you sacrifice ~ or another artifact, ... at the beginning of
 /// the next end step, create a token that's a copy of that artifact").
+///
+/// "The exiled card" the ability's cost exiled ("Exile an artifact card ... from your
+/// graveyard: Create two tokens that are copies of the exiled card", Osgir) is copied only
+/// while it's still in exile, as Baron Helmut Zemo's "Copy those exiled cards" is
+/// (interpretation `exiled-cards-copied-only-while-in-exile`).
 pub fn token_copy_sources(g: &mut Game, sel: &Sel, ctx: &mut Ctx) -> Vec<ObjectId> {
     // CR 608.2h: an Aura that was attached to nothing as it last existed on the battlefield
     // (its permanent left first) has no "enchanted permanent" to copy.
@@ -496,7 +501,17 @@ pub fn token_copy_sources(g: &mut Game, sel: &Sel, ctx: &mut Ctx) -> Vec<ObjectI
     if !matches!(sel, Sel::Var(_)) {
         return objs;
     }
+    // (A permanent the cost exiled is "the exiled creature", as it last existed: Curie.)
+    let was_card = |o: ObjectId| {
+        g.obj(o)
+            .prev
+            .is_none_or(|p| g.obj(p).zone != Zone::Battlefield)
+    };
+    let cost_exiled = matches!(sel, Sel::Var(v) if *v == crate::zones::COST_EXILED);
     objs.into_iter()
+        .filter(|o| {
+            !(cost_exiled && was_card(*o)) || (g.is_live(*o) && g.obj(*o).zone == Zone::Exile)
+        })
         .map(|o| match g.obj(o).prev {
             Some(p)
                 if g.obj(o).zone != Zone::Battlefield

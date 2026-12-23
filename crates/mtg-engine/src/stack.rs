@@ -323,6 +323,7 @@ impl Game {
                 let divided = self.choose_divisions(&mode.targets, &targets, ctx, id);
                 chosen.push(ChosenMode {
                     mode: Some(m),
+                    target_types: crate::target_groups::target_types(self, &mode.targets, &targets),
                     targets,
                     divided,
                     target_players,
@@ -337,6 +338,7 @@ impl Game {
             let divided = self.choose_divisions(&body.targets, &targets, ctx, id);
             chosen.push(ChosenMode {
                 mode: None,
+                target_types: crate::target_groups::target_types(self, &body.targets, &targets),
                 targets,
                 divided,
                 target_players,
@@ -1563,6 +1565,9 @@ impl Game {
                         ),
                         None => self.is_legal_target(spec, *t, &c2, id),
                     };
+                    let for_type = cm.target_types.get(i).and_then(|v| v.get(j));
+                    let ok =
+                        ok && crate::target_groups::has_its_card_type(self, *t, for_type.copied());
                     if ok {
                         legal.push(*t);
                         if let Some(d) = cm.divided.get(i).and_then(|d| d.get(j)) {
@@ -1634,6 +1639,7 @@ impl Game {
                 targets: new_targets,
                 divided: new_divided,
                 target_players,
+                target_types: vec![],
             });
         }
         (out, any_target && !any_legal)

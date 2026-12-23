@@ -1320,7 +1320,7 @@ fn player_attacks(r: &str) -> Option<Parsed> {
             Filter::ControlledBy(PlayerRel::You),
         ])
     };
-    let attacker = PlayerRef::ActivePlayer;
+    let attacker = PlayerRef::AttackingPlayer;
     match t {
         "a planeswalker you control with one or more creatures" => Some((
             TriggerCond::IsAttacked(DamageRecipient::Object(pw())),

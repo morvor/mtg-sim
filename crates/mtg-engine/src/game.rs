@@ -1119,6 +1119,9 @@ impl Game {
                 g.players[i].library.push(id);
             }
         }
+        for i in 0..g.players.len() {
+            crate::limited_basics::stock(&mut g, PlayerId(i as u8));
+        }
         g.recompute();
         g
     }
@@ -1480,6 +1483,9 @@ impl Game {
         prompt: &str,
         default: bool,
     ) -> bool {
+        if crate::followup_loops::must_stop(self, player) {
+            return false;
+        }
         let b = match self.ask(
             player,
             Decision::YesNo {
@@ -1491,6 +1497,9 @@ impl Game {
             _ => default,
         };
         crate::replace_log::resolved_answer(Answer::Bool(b));
+        if b {
+            crate::followup_loops::chose_to(self, player);
+        }
         b
     }
 

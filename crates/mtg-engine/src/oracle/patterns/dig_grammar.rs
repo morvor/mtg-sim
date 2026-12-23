@@ -573,6 +573,7 @@ fn split_selection(prev: &mut Effect) -> Option<usize> {
             v.push(Effect::DigStep(Box::new(DigStep::Rest {
                 from: dug_sel(),
                 to: rest_to.clone(),
+                with_taken: false,
             })));
         }
         *prev = Effect::Seq(v);
@@ -689,6 +690,7 @@ fn otherwise_put_untaken(l: &str, prev: &mut Effect, _b: &mut Builder) -> bool {
     let step = Effect::DigStep(Box::new(DigStep::Rest {
         from: dug_sel(),
         to,
+        with_taken: false,
     }));
     let step = if may {
         Effect::May {
@@ -1608,6 +1610,7 @@ fn rest_step(dest: &str, rest: &Sel) -> Option<Effect> {
     Some(Effect::DigStep(Box::new(DigStep::Rest {
         from: rest.clone(),
         to,
+        with_taken: false,
     })))
 }
 
@@ -1631,6 +1634,7 @@ fn parse_rest(l: &str, rest: &Sel) -> Option<Effect> {
         return Some(Effect::DigStep(Box::new(DigStep::Rest {
             from: rest_of(all, rest),
             to,
+            with_taken: false,
         })));
     }
     if let Some(r) = l.strip_prefix("exile ") {
@@ -1641,6 +1645,7 @@ fn parse_rest(l: &str, rest: &Sel) -> Option<Effect> {
         return Some(Effect::DigStep(Box::new(DigStep::Rest {
             from: rest_of(all, rest),
             to: Destination::zone(ZoneKind::Exile),
+            with_taken: false,
         })));
     }
     None
@@ -1873,6 +1878,19 @@ fn parse_take(l: &str, b: &mut Builder) -> Option<Vec<Effect>> {
     }))];
     let rest = rest_sel(b);
     out.extend(rest_tail(tail, &rest, Some(b))?);
+    // "Put up to two of them back on top of your library in any order and the rest into
+    // your graveyard" happens at the same time (CR 701.24g).
+    if tail.starts_with(" and ") {
+        let on_top = |e: &Effect| {
+            matches!(e, Effect::DigStep(s) if matches!(&**s, DigStep::Take { to, .. }
+                if to.zone == ZoneKind::Library && to.position == LibraryPosition::Top))
+        };
+        if let [taken, Effect::DigStep(s)] = &mut out[..] {
+            if let DigStep::Rest { to, with_taken, .. } = &mut **s {
+                *with_taken = to.zone == ZoneKind::Graveyard && on_top(taken);
+            }
+        }
+    }
     let has_rest = out
         .iter()
         .any(|e| matches!(e, Effect::DigStep(s) if matches!(**s, DigStep::Rest { .. })));

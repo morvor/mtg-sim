@@ -42,7 +42,11 @@ pub fn resolve(g: &mut Game, step: &DigStep, ctx: &mut Ctx) {
             to,
             ctx,
         ),
-        DigStep::Rest { from, to } => {
+        DigStep::Rest {
+            from,
+            to,
+            with_taken,
+        } => {
             // What the text says next is about the cards chosen ("If you didn't put a card
             // into your hand this way"), not the rest.
             let taken = ctx.var_objects(vars::DUG_TAKEN);
@@ -74,6 +78,9 @@ pub fn resolve(g: &mut Game, step: &DigStep, ctx: &mut Ctx) {
                 for p in owners {
                     g.shuffle_library(p);
                 }
+            }
+            if *with_taken && !cards.is_empty() {
+                g.zones.placed_on_top = on_top_of_libraries(g, &taken);
             }
             let placed = place(g, cards, to, ctx);
             note_placed(ctx, &placed);
@@ -161,6 +168,21 @@ pub(crate) fn note_taken(ctx: &mut Ctx, cards: &[ObjectId]) {
 
 fn entities(v: &[ObjectId]) -> Vec<Entity> {
     v.iter().map(|o| Entity::Object(*o)).collect()
+}
+
+/// Which of `cards` are on top of their owners' libraries, by library, top first.
+fn on_top_of_libraries(g: &Game, cards: &[ObjectId]) -> Vec<(PlayerId, Vec<ObjectId>)> {
+    let mut out: Vec<(PlayerId, Vec<ObjectId>)> = Vec::new();
+    for c in cards {
+        let owner = g.obj(*c).owner;
+        if out.iter().any(|(p, _)| *p == owner) {
+            continue;
+        }
+        let library = &g.player(owner).library;
+        let top = library.iter().rev().take_while(|o| cards.contains(o));
+        out.push((owner, top.copied().collect()));
+    }
+    out
 }
 
 /// The cards of `from` still where the dig left them (a card that moved is a new

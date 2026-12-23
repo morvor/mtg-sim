@@ -3,10 +3,10 @@
 //! so a disagreement is explained only when the reading accounts for all of it (unit tests
 //! on doctored records below).
 
-use super::{announcements, engine_keys, model, ref_key, subject, x_in, Key, Mismatch};
+use super::{announcements, engine_keys, ref_key, subject, x_in, Key, Mismatch};
 use mtg_costs_ref::*;
 use serde_json::{json, Value as J};
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 
 /// The register entry explaining `m` on `rec`, if one does.
 pub fn reading(rec: &J, m: &Mismatch) -> Option<&'static str> {
@@ -15,9 +15,6 @@ pub fn reading(rec: &J, m: &Mismatch) -> Option<&'static str> {
     }
     if minimum_counts_symbols(rec) {
         return Some("minimum-total-cost-counts-symbols-before-the-ways-are-applied");
-    }
-    if phyrexian_reduced(rec) {
-        return Some("phyrexian-symbol-colored-reduction");
     }
     None
 }
@@ -79,102 +76,6 @@ fn minimum_counts_symbols(rec: &J) -> bool {
         }
         min.saturating_sub(less)
     }) else {
-        return false;
-    };
-    eng.is_subset(&reached)
-}
-
-/// The colors a symbol of the reference's model is (or may be paid with).
-fn symbol_colors(s: &Symbol) -> Vec<Color> {
-    match *s {
-        Symbol::Color(c) | Symbol::Phyrexian(c) => vec![c],
-        Symbol::HybridPhyrexian(a, b) => vec![a, b],
-        Symbol::Hybrid(a, b) => [a, b]
-            .into_iter()
-            .filter_map(|h| match h {
-                HybridHalf::Color(c) => Some(c),
-                _ => None,
-            })
-            .collect(),
-        _ => vec![],
-    }
-}
-
-/// `phyrexian-symbol-colored-reduction` (decided): a reduction by colored mana reduces a
-/// Phyrexian symbol of its color, the player taken to have announced paying it with mana
-/// (the symbols announced to be paid with mana go first; the announcements of 2 life carry
-/// over to the symbols left). Applied exactly where the number of symbols it takes is
-/// plain: for each color the reductions name whose only symbols in the cost are Phyrexian
-/// symbols announced as 2 life, as many of them as the reductions have symbols of that
-/// color are announced as mana instead (any of them: they're alike); a cost with another
-/// symbol of that color isn't explained.
-fn phyrexian_reduced(rec: &J) -> bool {
-    let mut by_color: BTreeMap<char, u64> = BTreeMap::new();
-    for e in rec["effects"].as_array().into_iter().flatten() {
-        if e["kind"] != "reduce_mana" {
-            continue;
-        }
-        let times = e["times"].as_u64().unwrap_or(1);
-        for c in e["cost"].as_str().unwrap_or("").chars() {
-            if "WUBRG".contains(c) {
-                *by_color.entry(c).or_default() += times;
-            }
-        }
-    }
-    let Ok(probe) = subject(rec) else {
-        return false;
-    };
-    let ways: Vec<String> = rec["phyrexian"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .map(|w| w["way"].as_str().unwrap_or("auto").to_string())
-        .collect();
-    let letter = |c: Color| {
-        model::type_letter(ManaType::Color(c))
-            .chars()
-            .next()
-            .unwrap_or('?')
-    };
-    let mut rec = rec.clone();
-    let mut flipped = false;
-    for (&c, &n) in &by_color {
-        // The cost's symbols of that color: Phyrexian ones announced as life (by their
-        // index among the Phyrexian symbols), and any other.
-        let mut life = Vec::new();
-        let mut other = false;
-        let mut k = 0;
-        for cost in &probe.costs {
-            for s in &cost.symbols {
-                let phyrexian = matches!(s, Symbol::Phyrexian(_) | Symbol::HybridPhyrexian(..));
-                let has = symbol_colors(s).into_iter().any(|x| letter(x) == c);
-                if has {
-                    if phyrexian && ways.get(k).map(String::as_str) == Some("life") {
-                        life.push(k);
-                    } else {
-                        other = true;
-                    }
-                }
-                if phyrexian {
-                    k += 1;
-                }
-            }
-        }
-        if life.is_empty() {
-            continue;
-        }
-        if other {
-            return false;
-        }
-        for &i in life.iter().take(n as usize) {
-            rec["phyrexian"][i]["way"] = json!(format!("mana:{c}"));
-            flipped = true;
-        }
-    }
-    if !flipped {
-        return false;
-    }
-    let Some((eng, reached)) = totals(&rec, |_, _, m| m) else {
         return false;
     };
     eng.is_subset(&reached)
@@ -255,80 +156,20 @@ mod tests {
     }
 
     #[test]
-    fn a_colored_reduction_of_a_phyrexian_symbol_announced_as_life_is_explained() {
-        // {1}{U/P} announced as 2 life, "costs {U} less": the engine's {1} (the reduction
-        // took the symbol, no life); the reference's {1} and 2 life.
+    fn a_colored_reduction_taking_a_phyrexian_symbol_announced_as_life_isnt_explained() {
+        // {1}{U/P} announced as 2 life, "costs {U} less": a total of {1} without the 2 life
+        // would be a bug (interpretation `phyrexian-symbol-announced-as-life-isnt-reduced`;
+        // the engine and the reference both charge {1} and 2 life).
         let red =
             json!([{"kind": "reduce_mana", "cost": "{U}", "times": 1, "colored_only": false}]);
-        let r = record("{1}{U/P}", &["{1}"], 0, "life", 0, red.clone());
-        assert_eq!(
-            reading(&r, &mismatch()),
-            Some("phyrexian-symbol-colored-reduction")
-        );
-        // {0} isn't what the reading gives.
-        let r = record("{1}{U/P}", &["{0}"], 0, "life", 0, red);
+        let r = record("{1}{U/P}", &["{1}"], 0, "life", 0, red);
         assert_eq!(reading(&r, &mismatch()), None);
-        // A reduction of another color doesn't explain it.
-        let other =
-            json!([{"kind": "reduce_mana", "cost": "{B}", "times": 1, "colored_only": false}]);
-        let r = record("{1}{U/P}", &["{1}"], 0, "life", 0, other);
-        assert_eq!(reading(&r, &mismatch()), None);
-    }
-
-    fn reduce(cost: &str, colored_only: bool) -> J {
-        json!([{"kind": "reduce_mana", "cost": cost, "times": 1, "colored_only": colored_only}])
-    }
-
-    #[test]
-    fn a_reduction_of_one_color_doesnt_open_another_colors_phyrexian_symbol() {
-        // {U/P}{B/P}, both announced as 2 life, "costs {U} less": the reading takes the
-        // {U/P} (no life for it) and leaves the {B/P} to 2 life: {0} and 2 life.
-        let ways = [("{U/P}", "life"), ("{B/P}", "life")];
-        let r = record_ways("{U/P}{B/P}", &[], 2, &ways, 0, reduce("{U}", false));
-        assert_eq!(
-            reading(&r, &mismatch()),
-            Some("phyrexian-symbol-colored-reduction")
-        );
-        // An engine that charged the {B/P} announced as life with mana instead isn't
-        // following the reading (re-running the reference with every Phyrexian symbol open
-        // would reach {B}).
-        let r = record_ways("{U/P}{B/P}", &["{B}"], 0, &ways, 0, reduce("{U}", false));
-        assert_eq!(reading(&r, &mismatch()), None);
-    }
-
-    #[test]
-    fn only_as_many_symbols_as_the_reduction_takes_are_opened() {
-        // {U/P}{U/P}, both announced as 2 life, "costs {U} less": one is taken, the other
-        // still costs 2 life.
-        let ways = [("{U/P}", "life"), ("{U/P}", "life")];
-        let r = record_ways("{U/P}{U/P}", &[], 2, &ways, 0, reduce("{U}", false));
-        assert_eq!(
-            reading(&r, &mismatch()),
-            Some("phyrexian-symbol-colored-reduction")
-        );
-        // Charging the other one with mana isn't the reading.
-        let r = record_ways("{U/P}{U/P}", &["{U}"], 0, &ways, 0, reduce("{U}", false));
-        assert_eq!(reading(&r, &mismatch()), None);
-        // Nor is taking both with one {U}.
-        let r = record_ways("{U/P}{U/P}", &[], 0, &ways, 0, reduce("{U}", false));
-        assert_eq!(reading(&r, &mismatch()), None);
-    }
-
-    #[test]
-    fn a_symbol_announced_as_mana_goes_first() {
         // Thundering Tanadon's {4}{G/P}{G/P}, one announced {G} and the other 2 life, under
-        // a colored-only {G} reduction (the register entry's example): {4} and 2 life,
-        // which the reference reaches itself. A total that took the one announced as life
-        // and kept the {G} isn't explained.
+        // a colored-only {G} reduction: {4} and 2 life. Taking the one announced as life
+        // and keeping the {G} would be another.
         let ways = [("{G/P}", "mana:G"), ("{G/P}", "life")];
-        let r = record_ways(
-            "{4}{G/P}{G/P}",
-            &["{4}", "{G}"],
-            0,
-            &ways,
-            0,
-            reduce("{G}", true),
-        );
+        let red = json!([{"kind": "reduce_mana", "cost": "{G}", "times": 1, "colored_only": true}]);
+        let r = record_ways("{4}{G/P}{G/P}", &["{4}", "{G}"], 0, &ways, 0, red);
         assert_eq!(reading(&r, &mismatch()), None);
     }
 }

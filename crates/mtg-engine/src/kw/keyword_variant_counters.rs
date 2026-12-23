@@ -5,7 +5,8 @@
 //! white, and hexproof from black), a counter of each variant kind will be put onto a
 //! creature." CR 122.1b: "... The keywords that a keyword counter can be are flying, ...,
 //! hexproof, ... as well as any variants of those keywords." (see
-//! `layers::keyword_counter`).
+//! `layers::keyword_counter`). Trample has a variant too, trample over planeswalkers (CR
+//! 702.19c).
 //!
 //! [`Effect::Custom`] `VARIANT_COUNTERS` + the keyword's name, after a `Store` of the
 //! cards to look at in [`VARIANT_SOURCES`] (`oracle/patterns/keyword_repetition.rs`): for

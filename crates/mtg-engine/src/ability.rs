@@ -1026,7 +1026,16 @@ pub enum DigStep {
         to: Destination,
     },
     /// "Put the rest [destination]": the cards of `from` still where they were.
-    Rest { from: Sel, to: Destination },
+    Rest {
+        from: Sel,
+        to: Destination,
+        /// "Put up to two of them back on top of your library in any order and the rest into
+        /// your graveyard": at the same time as the chosen cards were put on top, so that
+        /// one of the rest that shuffles itself into the library instead doesn't shuffle
+        /// them away (CR 701.24g).
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        with_taken: bool,
+    },
     /// "Reveal (exile) cards from the top of [player]'s library until [they] reveal
     /// (exile) [count] [filter] cards" (CR 701.20a): the revealed cards are stored in
     /// [`vars::DUG`], those matching in [`vars::DUG_FOUND`] and `vars::IT`.

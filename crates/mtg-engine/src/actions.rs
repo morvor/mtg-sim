@@ -50,6 +50,9 @@ impl Game {
     /// Moves several objects simultaneously. Returns, for each proposed move, the new id
     /// of that object after the (possibly replaced) move.
     pub fn move_objects(&mut self, moves: Vec<MoveEv>) -> Vec<Option<ObjectId>> {
+        // CR 701.24g: the cards put on top of libraries at the same time as these moves (not
+        // those of the events they cause).
+        let placed_on_top = std::mem::take(&mut self.zones.placed_on_top);
         for m in &moves {
             // (Or a newly created object that hasn't been put anywhere yet, `can_move`.)
             if !self.is_new_object(m.obj) {
@@ -257,7 +260,16 @@ impl Game {
         for (i, e) in finals {
             match e {
                 ReplEvent::Move(m) => {
+                    let shuffled = match (m.pos, m.to) {
+                        (LibraryPosition::Shuffled, Zone::Library(p)) => Some(p),
+                        _ => None,
+                    };
                     let r = self.perform_move(m, lookback.clone());
+                    if let Some(p) = shuffled {
+                        for (_, cards) in placed_on_top.iter().filter(|(q, _)| *q == p) {
+                            crate::library::put_on_top(self, p, cards);
+                        }
+                    }
                     if out[i].is_none() {
                         out[i] = r;
                     }
@@ -631,7 +643,12 @@ impl Game {
     ) -> Option<ObjectId> {
         // "As this enters" choices are part of the move: no trigger check happens in the
         // middle of it (see `trigger_timing`).
-        self.atomically(|g| g.perform_move_now(m, lookback))
+        let from = self.obj(m.obj).zone;
+        let to = self.atomically(|g| g.perform_move_now(m, lookback));
+        if let Zone::Outside(p) = from {
+            crate::limited_basics::stock(self, p);
+        }
+        to
     }
 
     fn perform_move_now(
@@ -1327,10 +1344,10 @@ impl Game {
             // CR 614.5: the replacement effects that already applied to the event this
             // effect replaced don't apply to the events it causes.
             if c.repl_applied.is_empty() {
-                self.exec(&e, &mut c);
+                crate::followup_loops::perform(self, &e, &mut c);
             } else {
                 self.repl_context.push(std::mem::take(&mut c.repl_applied));
-                self.exec(&e, &mut c);
+                crate::followup_loops::perform(self, &e, &mut c);
                 self.repl_context.pop();
             }
         }
@@ -1720,7 +1737,11 @@ impl Game {
         // apply to the others), as in `move_objects`.
         let prev_batch_statics = self.open_batch_statics(objs.len() > 1);
         let log = crate::replace_log::batch_begin();
-        for obj in objs {
+        let mut order: Vec<usize> = (0..objs.len()).collect();
+        self.sort_by_affected_controller(&mut order, |i| objs[*i]);
+        let mut slots: Vec<usize> = Vec::new();
+        for slot in order {
+            let obj = objs[slot];
             // (One may leave as an earlier one's destruction is replaced: "destroy this
             // Aura instead", CR 702.89a.)
             // Not a phased-out permanent (CR 702.26b; see `destroy_by`).
@@ -1749,6 +1770,7 @@ impl Game {
                 match e {
                     ReplEvent::Destroy { obj, source, by } => {
                         let owner = self.obj(obj).owner;
+                        slots.push(slot);
                         causes.push((source, by));
                         moves.push(MoveEv {
                             obj,
@@ -1766,6 +1788,13 @@ impl Game {
         }
         let log = crate::replace_log::batch_end(&log);
         crate::replace_log::batch_performed(&log);
+        // (They're moved in the order given; only the choices above were made in APNAP order.)
+        let mut destroyed: Vec<_> = slots
+            .into_iter()
+            .zip(moves.into_iter().zip(causes))
+            .collect();
+        destroyed.sort_by_key(|(slot, _)| *slot);
+        let (moves, causes): (Vec<_>, Vec<_>) = destroyed.into_iter().map(|(_, x)| x).unzip();
         let ids: Vec<ObjectId> = moves.iter().map(|m| m.obj).collect();
         let res = self.move_objects(moves);
         self.zones.batch_statics = prev_batch_statics;
@@ -1780,6 +1809,22 @@ impl Game {
         }
         crate::replace_log::followup_end(self, log);
         res.into_iter().flatten().collect()
+    }
+
+    /// Sorts what simultaneous events happen to (each one's permanent: `obj`) by its
+    /// controller, in APNAP order: where several players choose among replacement effects for
+    /// events that happen at the same time, they choose in that order (CR 101.4, 616.1). One
+    /// player's keep their order.
+    pub(crate) fn sort_by_affected_controller<T>(
+        &self,
+        items: &mut [T],
+        obj: impl Fn(&T) -> ObjectId,
+    ) {
+        let apnap = self.apnap();
+        items.sort_by_key(|x| {
+            let p = self.obj(obj(x)).controller;
+            apnap.iter().position(|q| *q == p).unwrap_or(usize::MAX)
+        });
     }
 
     /// Keys of all regeneration replacement effects (shields and static regeneration).

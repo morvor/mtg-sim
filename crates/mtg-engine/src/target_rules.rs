@@ -139,8 +139,13 @@ fn legal_at(g: &Game, id: ObjectId, body: &Body, chosen: &[ChosenMode], i: Insta
     }
     let ctx = ctx_at(g, id, chosen, i);
     // Targets that must have a relationship with each other ("from a single graveyard").
+    let for_type = cm.target_types.get(i.slot).and_then(|v| v.get(i.pos));
+    if !crate::target_groups::has_its_card_type(g, e, for_type.copied()) {
+        return false;
+    }
     if let Some(grp) = &spec.together {
-        if !crate::target_groups::group_ok(g, grp, &cm.targets[i.slot], &ctx) {
+        if for_type.is_none() && !crate::target_groups::group_ok(g, grp, &cm.targets[i.slot], &ctx)
+        {
             return false;
         }
     }

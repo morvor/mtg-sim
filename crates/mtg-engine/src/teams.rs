@@ -128,7 +128,9 @@ pub fn choose_active_player(g: &mut Game, body: &Body, ctx: &mut Ctx) {
 /// is blocking (or was, as it last existed, if it left the battlefield); several when it
 /// blocks creatures of different attacking players. Otherwise every attacking player.
 /// Each blocking creature determines its own (an ability that triggers for each blocker
-/// sees its own creature in its event).
+/// sees its own creature in its event). For an ability that triggered on a player or
+/// permanent being attacked ("whenever an opponent attacks you, ... that player"), only
+/// the attacking players who attacked that player or permanent can be meant (CR 508.3e).
 pub fn attacking_player_candidates(g: &Game, ctx: &Ctx) -> Vec<PlayerId> {
     if !g.uses_shared_team_turns() {
         return vec![g.turn.active];
@@ -173,7 +175,46 @@ pub fn attacking_player_candidates(g: &Game, ctx: &Ctx) -> Vec<PlayerId> {
             return controllers;
         }
     }
+    if let Some(who) = attackers_of_the_attacked(g, ctx) {
+        let some: Vec<PlayerId> = attacking
+            .iter()
+            .copied()
+            .filter(|p| who.contains(p))
+            .collect();
+        if !some.is_empty() {
+            return some;
+        }
+    }
     attacking
+}
+
+/// For an ability that triggered on a player or permanent being attacked (its event's
+/// player is the one attacked, its objects the creatures that did), the players who
+/// attacked with those creatures (CR 508.3e), as they were declared. `None` for any other
+/// ability.
+fn attackers_of_the_attacked(g: &Game, ctx: &Ctx) -> Option<Vec<PlayerId>> {
+    let e = ctx.event.as_ref()?;
+    let attacked = e.player?;
+    if e.triggered_by != Some(crate::events::TriggeringEvent::Attacked) || e.objects.is_empty() {
+        return None;
+    }
+    let who: Vec<PlayerId> = g.turn_events.iter().rev().find_map(|ev| match ev {
+        crate::events::Event::AttackersDeclared {
+            attackers,
+            player,
+            as_declared,
+        } => e
+            .objects
+            .iter()
+            .map(|o| {
+                let i = attackers.iter().position(|(a, _)| a == o)?;
+                Some(as_declared.get(i).map_or(*player, |x| x.1))
+            })
+            .collect(),
+        _ => None,
+    })?;
+    // "Whenever a player attacks": the event's player is the attacking player.
+    (!who.contains(&attacked)).then_some(who)
 }
 
 /// CR 805.10c: an ability that refers to "the attacking player" refers to one specific
