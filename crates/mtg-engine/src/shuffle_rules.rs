@@ -66,6 +66,7 @@ pub fn shuffle_into(
     let moved = moved
         .into_iter()
         .flatten()
+        .map(|o| still_in_its_library(g, o))
         .filter(|o| matches!(g.obj(*o).zone, Zone::Library(_)))
         .collect();
     (moved, started.contains(&true))

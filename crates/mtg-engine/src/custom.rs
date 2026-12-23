@@ -88,9 +88,7 @@ pub fn custom_filter(g: &Game, name: &str, id: ObjectId, ctx: &Ctx) -> bool {
             .as_deref()
             .is_some_and(|c| c.was_cast && c.by == Some(ctx.controller)),
         PERMANENT_CAST_FROM_HAND => g.obj(id).cast.as_deref().is_some_and(|c| {
-            c.was_cast
-                && c.by == Some(ctx.controller)
-                && c.from == Some(crate::ability::ZoneKind::Hand)
+            c.was_cast && c.by == Some(ctx.controller) && c.from_hand_of == Some(ctx.controller)
         }),
         // "Equipment attached to it" where "it" is each object an effect applies to.
         "attached_to_affected" => ctx

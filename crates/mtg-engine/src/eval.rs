@@ -1475,8 +1475,15 @@ impl Game {
             Sel::AllTargets => ctx.targets.iter().flatten().copied().collect(),
             // CR 731.3c: an effect that finds the new object a merged permanent became
             // finds all of them.
+            // (A card revealed on top of its library again is still the one stored, CR 401.6.)
             Sel::Var(v) => {
-                crate::merge::with_components_of(self, ctx.vars.get(v).cloned().unwrap_or_default())
+                let mut stored = ctx.vars.get(v).cloned().unwrap_or_default();
+                for e in &mut stored {
+                    if let Entity::Object(o) = e {
+                        *o = crate::zones::revealed_again(self, *o);
+                    }
+                }
+                crate::merge::with_components_of(self, stored)
             }
             Sel::EventsDuring(w, cond) => crate::history_query::objects_during(self, w, cond, ctx)
                 .into_iter()
@@ -2280,15 +2287,37 @@ impl Game {
                 .is_some_and(|c| c.paid.iter().any(|p| p == name)),
             Condition::WasCast => self.cast_info(ctx).is_some_and(|c| c.was_cast),
             Condition::ByYou(c) => {
+                // The part that says which object was cast.
+                fn about(c: &Condition) -> Option<&Condition> {
+                    match c {
+                        Condition::SelMatches(..) => Some(c),
+                        Condition::And(v) | Condition::Or(v) => v.iter().find_map(about),
+                        Condition::Not(c) => about(c),
+                        _ => None,
+                    }
+                }
+                // "From your hand" (graveyard, library): not from an opponent's.
+                fn from_yours(g: &Game, c: &Condition, ctx: &Ctx) -> bool {
+                    match c {
+                        Condition::CastFrom(ZoneKind::Hand) => g
+                            .cast_info(ctx)
+                            .is_some_and(|i| i.from_hand_of == Some(ctx.controller)),
+                        Condition::CastFrom(ZoneKind::Graveyard | ZoneKind::Library) => {
+                            ctx.source.is_some_and(|s| g.obj(s).owner == ctx.controller)
+                        }
+                        Condition::And(v) => v.iter().all(|c| from_yours(g, c, ctx)),
+                        _ => true,
+                    }
+                }
                 let you = |i: Option<&CastInfo>| i.is_some_and(|i| i.by == Some(ctx.controller));
-                let by_you = match c.as_ref() {
+                let by_you = match about(c).unwrap_or(c) {
                     Condition::SelMatches(sel, _) => self
                         .eval_sel_objects(sel, ctx)
                         .into_iter()
                         .all(|o| you(crate::kw::cast_history::object_cast(self, o))),
                     _ => you(self.cast_info(ctx)),
                 };
-                by_you && self.eval_cond(c, ctx)
+                by_you && from_yours(self, c, ctx) && self.eval_cond(c, ctx)
             }
             Condition::PrevHappened => ctx.prev_happened,
             Condition::PutThisWay(_) => ctx.prev_happened && !ctx.only_started,

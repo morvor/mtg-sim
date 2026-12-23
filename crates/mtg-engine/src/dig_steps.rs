@@ -570,7 +570,8 @@ fn until(
     // player exiles those cards one at a time"), as `library::reveal_until` does.
     let exile_zone = Destination::zone(ZoneKind::Exile);
     for c in &revealed {
-        g.move_to_destination(vec![*c], &exile_zone, ctx);
+        let c = crate::zones::revealed_again(g, *c);
+        g.move_to_destination(vec![c], &exile_zone, ctx);
         g.one_at_a_time_step();
     }
     // The objects the cards became (a card a replacement effect put elsewhere is followed

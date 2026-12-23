@@ -50,10 +50,13 @@ const MORE: usize = 100;
 /// A chain that deals this much damage and has come around counts as endless, too: it grows
 /// each time around, by doubling perhaps (Furnace of Rath), and what ends it can make that
 /// many tokens or counters, or draw that many cards.
-const LARGE: i32 = 10_000;
+const LARGE: i32 = 1_000;
 
 /// [`MORE`], once a chain is [`LARGE`].
 const MORE_LARGE: usize = 10;
+
+/// How many more times around a chain whose damage gets smaller each time may take to end.
+const MOST_ROUNDS: i32 = 10_000;
 
 /// How often players are told to choose differently without anything running out before the
 /// game is a draw whatever else they could choose.
@@ -82,6 +85,8 @@ struct Performed {
     amount: i32,
     /// The least damage an instruction leading to it was about, or it is.
     least: i32,
+    /// The damage is less than the last time the instruction came around.
+    less: bool,
     /// Whose instruction it is.
     controller: PlayerId,
     /// What players chose while it was performed (not counting the instructions it caused).
@@ -130,6 +135,15 @@ pub struct FollowupLoop {
     breaker: Option<Breaker>,
     /// See [`MOST_STOPS`].
     stops: usize,
+    /// How often the damage of a chain began to get smaller each time around.
+    turns: usize,
+    /// The answers, by question, that players who gave every answer must repeat to end the
+    /// loop (CR 733.3): those of a round after which the damage was less.
+    repeat: BTreeMap<u64, usize>,
+    /// The instruction that began as they were told to.
+    repeat_from: usize,
+    /// Those they repeated since the loop began.
+    repeated: BTreeSet<BTreeMap<u64, usize>>,
     /// The damage the instruction being performed is about to deal is the last thing it
     /// does: what prevention effects leave for after that damage waits until the
     /// instruction is done ([`run`] performs it then).
@@ -276,6 +290,7 @@ fn begin(g: &mut Game, e: &Effect, ctx: &Ctx, cause: Option<usize>) -> Option<us
         left: what_is_left(g),
         amount: ctx.event.as_ref().map_or(0, |i| i.amount),
         least: ctx.event.as_ref().map_or(i32::MAX, |i| i.amount),
+        less: false,
         controller: ctx.controller,
         choices: vec![],
     };
@@ -287,8 +302,21 @@ fn begin(g: &mut Game, e: &Effect, ctx: &Ctx, cause: Option<usize>) -> Option<us
             new.least = before.least;
         } else {
             g.end.followups.stops = 0;
+            g.end.followups.turns = 0;
+            g.end.followups.repeated.clear();
         }
     }
+    // A chain whose damage gets smaller each time around ends on its own, whatever amounts it
+    // was about before (if it takes less than [`MOST_ROUNDS`] more).
+    let f = &g.end.followups;
+    let last = f.chain(new.cause).find(|i| f.begun[*i].about == new.about);
+    let last = last.map_or((0, false), |i| (f.begun[i].amount, f.begun[i].less));
+    let by = last.0 - new.amount;
+    new.less = by > 0;
+    if new.less && !last.1 {
+        g.end.followups.turns += 1;
+    }
+    let ending = new.less && new.amount / by < MOST_ROUNDS && g.end.followups.turns <= MORE;
     let told = g.end.followups.breaker.take();
     if new.length >= MIN_LEN {
         if g.dirty {
@@ -298,20 +326,56 @@ fn begin(g: &mut Game, e: &Effect, ctx: &Ctx, cause: Option<usize>) -> Option<us
             new.triggered = before.triggered + triggered_since(g, before.events);
         }
         new.state = Some(state_of(g, e, ctx, new.triggered));
-        if let Some(round) = last_round(&g.end.followups, &mut new) {
-            let told = told.filter(|b| round[..round.len() - 1].contains(&b.from));
-            let Some(b) = told.or_else(|| next_breaker(g, &round, &new)) else {
-                let begun = &g.end.followups.begun;
-                let involved = round.iter().map(|i| begun[*i].controller).collect();
-                g.loop_is_a_draw(involved);
-                return None;
-            };
-            g.end.followups.breaker = Some(b);
+        let round = if ending {
+            None
+        } else {
+            last_round(&g.end.followups, &mut new)
+        };
+        if let Some(round) = round {
+            // (They have until the loop comes around again.)
+            let since = |i: usize| round[..round.len() - 1].contains(&i);
+            let f = &mut g.end.followups;
+            if !since(f.repeat_from) {
+                f.repeat.clear();
+            }
+            if f.repeat.is_empty() {
+                let told = told.filter(|b| since(b.from));
+                let b = told.or_else(|| next_breaker(g, &round, &new));
+                let f = &mut g.end.followups;
+                f.breaker = b;
+                if b.is_none() {
+                    f.repeat = ending_round(f, &new);
+                    f.repeat_from = f.begun.len();
+                    if f.repeat.is_empty() {
+                        let involved = round.iter().map(|i| f.begun[*i].controller).collect();
+                        g.loop_is_a_draw(involved);
+                        return None;
+                    }
+                    f.repeated.insert(f.repeat.clone());
+                }
+            }
         }
     }
     let begun = &mut g.end.followups.begun;
     begun.push(new);
     Some(begun.len() - 1)
+}
+
+/// The answers players gave, by question, in a round of the loop `new` is caught in after
+/// which the damage was less than before it: the latest such round not repeated yet.
+fn ending_round(f: &FollowupLoop, new: &Performed) -> BTreeMap<u64, usize> {
+    let from = new.loop_from.unwrap_or(0);
+    let chain: Vec<usize> = f.chain(new.cause).take_while(|i| *i >= from).collect();
+    let answers = |(n, i): (usize, &usize)| -> Option<BTreeMap<u64, usize>> {
+        let me = &f.begun[*i];
+        let before = &chain[n + 1..];
+        let same = |j: &usize| f.begun[*j].about == me.about;
+        let last = before.iter().position(same).filter(|_| me.less)?;
+        let choices = before[..=last].iter().flat_map(|j| &f.begun[*j].choices);
+        Some(choices.map(|c| (c.question, c.picked)).collect())
+    };
+    let mut rounds = chain.iter().enumerate().filter_map(answers);
+    rounds.find(|r| !f.repeated.contains(r)).unwrap_or_default()
 }
 
 /// If `new` is caught in a loop, the instructions of its last round, the latest first: from
@@ -542,6 +606,12 @@ pub(crate) fn open_answers(
     question: impl Hash,
     answers: usize,
 ) -> Option<Vec<usize>> {
+    if !g.end.followups.repeat.is_empty() {
+        let q = question_now(g, p, &question)?;
+        if let Some(a) = g.end.followups.repeat.get(&q) {
+            return Some(vec![*a]);
+        }
+    }
     let from = g.end.followups.breaker.filter(|b| b.player == p)?.from;
     let question = question_now(g, p, question)?;
     let f = &g.end.followups;

@@ -517,11 +517,13 @@ pub fn reveal_until(
     if found_to.zone == ZoneKind::Exile && rest_to.zone == ZoneKind::Exile {
         let mut rest_moved = Vec::new();
         for c in revealed {
+            let c = crate::zones::revealed_again(g, c);
             rest_moved.extend(g.move_to_destination(vec![c], rest_to, ctx));
             g.one_at_a_time_step();
         }
         let found_moved = match found {
             Some(f) => {
+                let f = crate::zones::revealed_again(g, f);
                 let m = g.move_to_destination(vec![f], found_to, ctx);
                 g.one_at_a_time_step();
                 m
