@@ -644,31 +644,40 @@ impl GroupingShape {
     }
 }
 
-/// Whether the groups differ only in when the permanents `replaced` (whose own effects
-/// replaced their entering) enter: with others in ours, each alone in the reference, whose
-/// reading 3 performs the instructions that replace an event after the other events. (What's
-/// sacrificed or discarded for them is a group that may be elsewhere too.)
+/// Whether the groups differ only in when what becomes of the permanents `replaced` (whose own
+/// effects replaced their entering) happens: with other events in ours, each alone in the
+/// reference, whose reading 3 performs the instructions that replace an event after the
+/// other events, one event's after another's. What's sacrificed or discarded for them moves
+/// at the same time in ours, what each one uses apart from the others' in the reference.
 fn replaced_entries_apart(ours: &[Vec<N>], theirs: &[Vec<N>], replaced: &[u32]) -> bool {
-    let entry = |n: &N| matches!(n, N::Move { obj, to, .. } if to == "battlefield" && replaced.contains(obj));
-    let (apart, theirs): (Vec<Vec<N>>, Vec<Vec<N>>) = theirs
+    let apart: Vec<&N> = theirs
         .iter()
-        .cloned()
-        .partition(|g| matches!(g.as_slice(), [n] if entry(n)));
-    let with_others = |g: &Vec<N>| g.len() > 1 && apart.iter().any(|a| g.contains(&a[0]));
+        .filter_map(|g| match g.as_slice() {
+            [n @ N::Move { obj, .. }] if replaced.contains(obj) => Some(n),
+            _ => None,
+        })
+        .collect();
+    let with_others = |g: &Vec<N>| g.len() > 1 && g.iter().any(|n| apart.contains(&n));
     if !ours.iter().any(with_others) {
         return false;
     }
-    let ours: Vec<Vec<N>> = ours
-        .iter()
-        .map(|g| {
-            g.iter()
-                .filter(|n| !apart.iter().any(|a| a[0] == **n))
-                .cloned()
-                .collect()
-        })
-        .filter(|g: &Vec<N>| !g.is_empty())
-        .collect();
-    ours == theirs || GroupingShape::SequencesMoved.matches(&ours, &theirs)
+    // The other events, in two parts: what may have been used for them (zone changes
+    // elsewhere than to the battlefield) and the rest.
+    let elsewhere = |n: &N| matches!(n, N::Move { to, .. } if to != "battlefield");
+    let others = |groups: &[Vec<N>]| -> (Vec<Vec<N>>, Vec<Vec<N>>) {
+        groups
+            .iter()
+            .map(|g| {
+                let it = g.iter().filter(|n| !apart.contains(n));
+                it.cloned().collect::<Vec<N>>()
+            })
+            .filter(|g| !g.is_empty())
+            .partition(|g| g.iter().all(elsewhere))
+    };
+    let (ours_used, ours) = others(ours);
+    let (theirs_used, theirs) = others(theirs);
+    let within = |t: &Vec<N>| ours_used.iter().any(|o| t.iter().all(|n| o.contains(n)));
+    ours == theirs && theirs_used.iter().all(within)
 }
 
 /// The corpus's life floors ("damage that would reduce your life total to less than 1").
@@ -841,24 +850,15 @@ fn registered_reading(
             return Some("cant-effects-exist-as-the-replaced-event-is-proposed");
         }
     }
-    // A cost paid instead of a permanent's entering (Lotus Vale's two untapped lands): ours
-    // doesn't offer an object that leaves in the same event, the reference does. Only which
-    // objects are used differs, and whether the permanent enters.
-    if kinds_in(&["events", "decision"])
-        && findings.iter().any(|f| f.kind == "events")
-        && only(&oa, |n| matches!(n, N::Move { .. }))
-        && only(&ob, |n| matches!(n, N::Move { .. }))
-        && facts.cost_of_an_entry_could_use_what_moves_with_it
-    {
-        return Some("what-moves-with-an-entering-permanent-isnt-used-for-its-entering");
-    }
     // Permanents entering together whose own effects replaced their entering with
     // instructions that put them onto the battlefield (two Lotus Vales, two Sheltered
     // Valleys): ours has them enter at the same time, so none of them is sacrificed for
     // another (`replaced-entry-is-the-entry-as-modified`), and one whose cost can't be paid
     // once another's was goes to the graveyard; the reference's reading 3 has them enter one
-    // after another. (So it does with one of them entering with other permanents.)
-    if findings.iter().all(|f| f.kind == "grouping")
+    // after another. (So it does with one of them moving with other permanents, and then it
+    // offers those for its cost too.)
+    if (kinds_in(&["grouping"])
+        || kinds_in(&["grouping", "decision"]) && facts.offered_what_entered)
         && groups.is_some_and(|(o, t)| replaced_entries_apart(o, t, &facts.replaced_entries))
     {
         return Some("replaced-entry-is-the-entry-as-modified");
@@ -878,6 +878,16 @@ fn registered_reading(
         {
             return Some("replaced-entry-is-the-entry-as-modified");
         }
+    }
+    // A cost paid instead of a permanent's entering (Lotus Vale's two untapped lands): ours
+    // doesn't offer an object that enters or leaves in the same event, the reference does.
+    // Only which objects are used differs, and whether the permanent enters.
+    if kinds_in(&["events", "decision"])
+        && findings.iter().any(|f| f.kind == "events")
+        && oa.iter().chain(&ob).all(|n| matches!(n, N::Move { .. }))
+        && facts.cost_of_an_entry_could_use_what_moves_with_it
+    {
+        return Some("what-moves-with-an-entering-permanent-isnt-used-for-its-entering");
     }
     if findings.len() == 1 && findings[0].kind == "grouping" {
         let (o, t) = groups?;
@@ -915,11 +925,14 @@ struct LabelFacts {
     /// The players who can't gain life because of a permanent that left the battlefield in
     /// the group's events (Rampaging Ferocidon, exiled by The Darkness Crystal).
     cant_gain_life_of_a_source_that_left: Vec<u32>,
-    /// See the function of that name (Lotus Vale entering as a land leaves).
+    /// See the function of that name (Lotus Vale entering as a land enters or leaves).
     cost_of_an_entry_could_use_what_moves_with_it: bool,
     /// The permanents whose entering an ability of their own replaced in the reference ("If
     /// this land would enter, sacrifice two untapped lands instead. ...").
     replaced_entries: Vec<u32>,
+    /// The only decisions that differ are choices of objects only the reference offered, each
+    /// with a permanent among them that entered in the group's events.
+    offered_what_entered: bool,
 }
 
 /// A choice of ours, to replay into the reference.
@@ -1546,12 +1559,14 @@ fn stops_life(rs: &r::Restriction, gain: bool, p: u32) -> bool {
 /// untapped lands instead. If you do, ...", "discard a land card instead"; `applied`), as
 /// an object of a type that cost can be paid with left that zone too, by an event of its
 /// own in the group, or by one our pipeline had no effect to offer for (so it isn't in the
-/// log, but the object is gone afterwards).
+/// log, but the object is gone afterwards); or as one `entered` the battlefield, for a
+/// sacrifice.
 fn cost_of_an_entry_could_use_what_moves_with_it(
     g: &Group,
     after: Option<&Record>,
     state: &r::GameState,
     applied: &[(&r::Effect, &Event)],
+    entered: &[u32],
 ) -> bool {
     let moves = |rec: &Record, id: u32| {
         std::iter::once(&rec.event)
@@ -1581,10 +1596,10 @@ fn cost_of_an_entry_could_use_what_moves_with_it(
                 };
                 state.objects.iter().any(|o| {
                     o.id != z.object
-                        && o.zone == zone
                         && (filter.types.is_empty()
                             || filter.types.iter().any(|x| o.chars.types.contains(x)))
-                        && moved_apart(o.id, name)
+                        && (o.zone == zone && moved_apart(o.id, name)
+                            || zone == Zone::Battlefield && entered.contains(&o.id))
                 })
             })
     })
@@ -2014,11 +2029,24 @@ pub fn compare(g: &Group, after: Option<&Record>) -> Comparison {
         });
     }
     // Other decisions the reference offered that we have no answer for.
+    let entered: Vec<u32> = theirs_v
+        .iter()
+        .filter_map(|n| match n {
+            N::Move { obj, to, .. } if to == "battlefield" => Some(*obj),
+            _ => None,
+        })
+        .collect();
+    let mut offered_what_entered = 0;
     let mut used = vec![false; pool.len()];
     for d in &out.decisions {
         if answer_for(d, &pool, &mut used, &instances).is_none()
             && d.kind != DecisionKind::ApplyEffect
         {
+            let entrant =
+                |v: &OptionValue| matches!(v, OptionValue::Object(o) if entered.contains(o));
+            if d.kind == DecisionKind::ChooseObjects && d.options.iter().any(entrant) {
+                offered_what_entered += 1;
+            }
             findings.push(Finding {
                 kind: "decision".into(),
                 detail: format!(
@@ -2187,8 +2215,16 @@ pub fn compare(g: &Group, after: Option<&Record>) -> Comparison {
                 })
                 .collect(),
             cost_of_an_entry_could_use_what_moves_with_it:
-                cost_of_an_entry_could_use_what_moves_with_it(g, after, &t.input.state, &replaced),
+                cost_of_an_entry_could_use_what_moves_with_it(
+                    g,
+                    after,
+                    &t.input.state,
+                    &replaced,
+                    &entered,
+                ),
             replaced_entries,
+            offered_what_entered: findings.iter().filter(|f| f.kind == "decision").count()
+                == offered_what_entered,
         };
         c.reading = registered_reading(
             &findings,
@@ -2538,6 +2574,30 @@ mod tests {
         let ours = [forests.clone(), vec![vale.clone(), plains.clone()]];
         let theirs = [vec![plains.clone()], forests.clone(), vec![vale.clone()]];
         assert_eq!(label(&ours, &theirs, &[60]), id);
+        // With no second land it goes to the graveyard, as the Plains enters.
+        let gone = mv(60, "graveyard");
+        let ours_gone = [vec![gone.clone(), plains.clone()]];
+        let theirs_gone = [vec![plains.clone()], vec![gone.clone()]];
+        assert_eq!(label(&ours_gone, &theirs_gone, &[60]), id);
+        assert_eq!(label(&ours_gone, &theirs_gone, &[]), None);
+        // A second one (62), with its own two Forests: they're all sacrificed at once in
+        // ours, never one Vale's lands at two moments.
+        let (second, more) = (
+            mv(62, "battlefield"),
+            vec![mv(68, "graveyard"), mv(69, "graveyard")],
+        );
+        let all = [&forests[..], &more].concat();
+        let both = [all.clone(), vec![vale.clone(), second.clone()]];
+        let one_by_one = [
+            forests.clone(),
+            vec![vale.clone()],
+            more.clone(),
+            vec![second.clone()],
+        ];
+        assert_eq!(label(&both, &one_by_one, &[60, 62]), id);
+        let together = [forests.clone(), more, vec![vale.clone(), second.clone()]];
+        let at_once = [all, vec![vale.clone()], vec![second]];
+        assert_eq!(label(&together, &at_once, &[60, 62]), None);
         // Not if its entering wasn't replaced, another permanent enters apart too, or it
         // enters apart in ours as well.
         assert_eq!(label(&ours, &theirs, &[]), None);
@@ -2555,6 +2615,22 @@ mod tests {
         assert_eq!(label(&three, &split, &[60]), None);
         let apart = [vec![vale], vec![plains], forests];
         assert_ne!(label(&apart, &theirs, &[60]), id);
+        // The reference, which has the Plains enter first, offers it to be sacrificed.
+        let offered = |entered: bool| {
+            let findings = ["grouping", "decision"].map(|k| Finding {
+                kind: k.into(),
+                detail: String::new(),
+            });
+            let groups = (ours.to_vec(), theirs.to_vec());
+            let facts = LabelFacts {
+                replaced_entries: vec![60],
+                offered_what_entered: entered,
+                ..Default::default()
+            };
+            registered_reading(&findings, &[], &[], &applied, Some(&groups), &facts)
+        };
+        assert_eq!(offered(true), id);
+        assert_eq!(offered(false), None);
     }
 
     #[test]

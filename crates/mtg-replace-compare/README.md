@@ -153,15 +153,17 @@ afterwards).
    or a "can't" effect (Rampaging Ferocidon),
    `cant-effects-exist-as-the-replaced-event-is-proposed`, and the reference's reading 3
    performs the sequence once it's gone; a cost paid instead of a permanent's entering
-   (Lotus Vale) with an object that leaves in the same event, which the reference offers
-   and ours doesn't, `what-moves-with-an-entering-permanent-isnt-used-for-its-entering`;
+   (Lotus Vale) with an object that enters or leaves in the same event, which the
+   reference offers and ours doesn't,
+   `what-moves-with-an-entering-permanent-isnt-used-for-its-entering`;
    added by engine-fixes-dec23-2's review: permanents entering together whose own effects
    replaced their entering (two Lotus Vales, two Sheltered Valleys), which ours has enter at
    the same time, none of them sacrificed for another, and the reference's reading 3 one
    after another, `replaced-entry-is-the-entry-as-modified` (it needs two such permanents,
    `LabelFacts::replaced_entries`, and nothing but their moves to differ; or, since
-   research-settled-1, one that enters with other permanents in ours and apart from them in
-   the reference, with nothing else to differ but when what's sacrificed for it moves)),
+   research-settled-1, one that enters, or goes elsewhere, with other objects in ours and
+   apart from them in the reference, with nothing else to differ but when what's sacrificed
+   for it moves and that the reference offers what entered before it for that)),
    and the summary counts the disagreements "to triage" apart. A label needs the difference to have that
    reading's shape (the same events and totals with the life lost split per source; only
    the life lost to a player who gains life in the same event; a card put into a hand

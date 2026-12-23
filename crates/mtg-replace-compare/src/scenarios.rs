@@ -819,6 +819,25 @@ pub fn all() -> Vec<Scenario> {
             },
         },
         Scenario {
+            name: "lotus_vale_paid_for_as_a_land_enters",
+            mirrors: "reading 3: what entered first is offered for the sequence's cost",
+            run: |t| {
+                t.lands(P0, "Forest", 2);
+                let vale = t.graveyard(P0, "Lotus Vale");
+                let land = t.graveyard(P0, "Plains");
+                enter_together(t, &[vale, land], P0, None);
+            },
+        },
+        Scenario {
+            name: "lotus_vale_not_paid_for_as_a_land_enters",
+            mirrors: "reading 3: a replacing sequence that puts the object elsewhere",
+            run: |t| {
+                let vale = t.graveyard(P0, "Lotus Vale");
+                let land = t.graveyard(P0, "Plains");
+                enter_together(t, &[vale, land], P0, None);
+            },
+        },
+        Scenario {
             name: "two_lotus_vales_entering_together",
             mirrors: "reading 3: two replacing sequences",
             run: |t| {
