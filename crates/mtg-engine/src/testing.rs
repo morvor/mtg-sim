@@ -234,6 +234,15 @@ impl TestGame {
     /// step; the active player has priority).
     pub fn set_step(&mut self, active: PlayerId, step: Step) {
         let g = &mut self.g;
+        // The combat being left ends (CR 511.3), unless this is a later step of it.
+        let same_combat = step.is_combat()
+            && step >= g.turn.step
+            && g.combat
+                .as_ref()
+                .is_some_and(|c| c.attacking_player == Some(active));
+        if g.combat.is_some() && !same_combat {
+            crate::combat::end_combat(g);
+        }
         g.turn.active = active;
         g.turn.step = step;
         g.turn.stage = Stage::Priority;

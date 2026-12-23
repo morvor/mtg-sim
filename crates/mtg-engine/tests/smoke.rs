@@ -50,6 +50,27 @@ fn unblocked_attacker_deals_damage() {
     assert_eq!(t.life(P1), 18);
 }
 
+/// The harness: a jump (`set_step`) out of a combat, to another player's or to an earlier
+/// step, ends it, and the next combat is a new one.
+#[test]
+fn a_jump_out_of_combat_ends_that_combat() {
+    let mut t = TestGame::new(2);
+    let giant = t.battlefield(P0, "Hill Giant");
+    let wurm = t.battlefield(P1, "Craw Wurm");
+    t.set_step(P0, Step::BeginningOfCombat);
+    t.attack(&[(giant, Entity::Player(P1))], &[]);
+    assert_eq!(t.life(P1), 17);
+    assert!(t.g.is_attacking(giant), "until the end of combat step ends");
+    t.set_step(P1, Step::BeginningOfCombat);
+    assert!(!t.g.is_attacking(giant));
+    t.attack(&[(wurm, Entity::Player(P0))], &[]);
+    assert_eq!(t.life(P0), 14);
+    t.set_step(P1, Step::EndOfCombat);
+    assert!(t.g.is_attacking(wurm), "a jump within the combat");
+    t.set_step(P1, Step::BeginningOfCombat);
+    assert!(!t.g.is_attacking(wurm), "another combat");
+}
+
 #[test]
 fn blocked_creatures_trade() {
     cr!("510.1c", "510.1d", "704.5g");
