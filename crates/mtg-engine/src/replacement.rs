@@ -1023,6 +1023,33 @@ impl Game {
             if min_class == CANT_CLASS {
                 cands.truncate(1);
             }
+            // CR 733.3: a process that would repeat forever because a player keeps choosing
+            // the effect that puts the card back into its library, not the one that puts it
+            // elsewhere (Helm of Obedience, Leyline of the Void and Darksteel Colossus):
+            // that player must make the other choice (`kw/mill_until.rs`).
+            if matches!(ev, ReplEvent::Move(_)) {
+                let returns = |c: &Candidate| {
+                    matches!(
+                        &c.def.action,
+                        ReplacementAction::MoveInstead(d)
+                            | ReplacementAction::RevealAndMoveInstead(d)
+                            if d.zone == ZoneKind::Library
+                    )
+                };
+                let away = |c: &Candidate| {
+                    !c.def.optional
+                        && matches!(
+                            &c.def.action,
+                            ReplacementAction::MoveInstead(d) if d.zone != ZoneKind::Library
+                        )
+                };
+                if cands.iter().any(returns) && cands.iter().any(away) {
+                    self.library_return_was_a_choice = true;
+                    if self.must_not_return_to_library {
+                        cands.retain(|c| !returns(c));
+                    }
+                }
+            }
             // A spell leaving the stack (countered, resolving, returned) lists its own
             // effects first (flashback's "exile this card instead of putting it anywhere
             // else", Nexus of Fate's), so a default answer applies the card's own effect, as

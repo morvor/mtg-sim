@@ -1503,11 +1503,21 @@ impl Game {
     }
 
     /// Mills `n` cards (CR 701.17): puts the top N cards into the graveyard simultaneously.
+    /// The milled cards an effect can find where they went (CR 701.17c).
     pub fn mill(&mut self, p: PlayerId, n: u32) -> Vec<ObjectId> {
+        self.mill_seen(p, n).0
+    }
+
+    /// [`Game::mill`], and the milled cards that a replacement effect revealed and put into a
+    /// hidden zone (Darksteel Colossus shuffled into the library, Wheel of Sun and Moon), as
+    /// they last existed in the library: every player saw what they are, so an effect can
+    /// ask for their color, types or name, but can't find the cards to do anything with
+    /// them (register `milled-card-revealed-into-a-hidden-zone-still-counts`).
+    pub fn mill_seen(&mut self, p: PlayerId, n: u32) -> (Vec<ObjectId>, Vec<ObjectId>) {
         // CR 701.17d: replacement effects may change how many cards are milled.
         let Some(n) = self.replace_action(crate::ability::ReplaceableAction::Mill, p, None, n)
         else {
-            return vec![];
+            return (vec![], vec![]);
         };
         // CR 614.13b: cards entering the battlefield from the library aren't milled.
         let lib: Vec<ObjectId> = self.players[p.idx()]
@@ -1531,7 +1541,19 @@ impl Game {
                 source: None,
             })
             .collect();
+        let before = self.events.len();
         let res: Vec<ObjectId> = self.move_objects(moves).into_iter().flatten().collect();
+        let seen: Vec<ObjectId> = res
+            .iter()
+            .filter(|c| matches!(self.obj(**c).zone, Zone::Library(_) | Zone::Hand(_)))
+            .filter_map(|c| self.obj(*c).prev)
+            .filter(|c| {
+                top.contains(c)
+                    && self.events[before.min(self.events.len())..]
+                        .iter()
+                        .any(|e| crate::reveal::is_reveal_of(e, *c))
+            })
+            .collect();
         // CR 701.17c: a milled card is found in the zone it moved to, if that's a public
         // zone (it may have been exiled instead of put into the graveyard).
         let milled: Vec<ObjectId> = res
@@ -1544,13 +1566,13 @@ impl Game {
                 )
             })
             .collect();
-        if !milled.is_empty() {
-            self.emit(Event::Milled {
-                player: p,
-                cards: milled.clone(),
-            });
+        // Those revealed and put into a hidden zone were milled too ("whenever an opponent
+        // mills one or more cards").
+        let cards: Vec<ObjectId> = milled.iter().chain(&seen).copied().collect();
+        if !cards.is_empty() {
+            self.emit(Event::Milled { player: p, cards });
         }
-        milled
+        (milled, seen)
     }
 
     // ------------------------------------------------------------------

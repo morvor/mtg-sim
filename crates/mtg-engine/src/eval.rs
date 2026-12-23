@@ -486,9 +486,7 @@ impl Game {
             // turn"): with shared team turns, each player on the active team (CR 805.4a,
             // 805.9: "all of the active players").
             PlayerFilter::Active => self.is_active_player(p),
-            PlayerFilter::AttackedThisTurn => {
-                self.turn.active == p && !self.history.attackers.is_empty()
-            }
+            PlayerFilter::AttackedThisTurn => self.history.attacking_players.contains(&p),
             PlayerFilter::CastSpellThisTurn => {
                 self.history.spells_cast.iter().any(|(q, _)| *q == p)
             }
@@ -1525,6 +1523,13 @@ impl Game {
                 .eval_sel(inner, ctx)
                 .into_iter()
                 .map(|e| match e {
+                    // (A milled card that a replacement effect revealed and put into a
+                    // hidden zone is already as it last existed: `Effect::Mill`.)
+                    Entity::Object(o)
+                        if matches!(self.obj(o).zone, Zone::Library(_)) && !self.is_live(o) =>
+                    {
+                        e
+                    }
                     Entity::Object(o) => Entity::Object(self.obj(o).prev.unwrap_or(o)),
                     p => p,
                 })
