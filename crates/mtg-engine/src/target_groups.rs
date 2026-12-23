@@ -353,6 +353,157 @@ fn search(
     false
 }
 
+/// Keeps the candidates that some choice of `min` to `max` of them with the relationship
+/// includes. The others can't be chosen whatever else is, so they aren't offered: with
+/// "up to three target creature cards with total mana value 3 or less", a card with mana
+/// value 4 isn't an appropriate target (CR 601.2c).
+pub fn retain_choosable(
+    g: &Game,
+    group: &TargetGroup,
+    cands: &mut Vec<Entity>,
+    min: usize,
+    max: usize,
+    ctx: &Ctx,
+) {
+    let all = cands.clone();
+    cands.retain(|c| can_include(g, group, *c, &all, min, max, ctx));
+}
+
+/// Whether some `min` to `max` of the candidates, `c` among them, have the relationship
+/// (yes if there are too many choices to tell).
+fn can_include(
+    g: &Game,
+    group: &TargetGroup,
+    c: Entity,
+    cands: &[Entity],
+    min: usize,
+    max: usize,
+    ctx: &Ctx,
+) -> bool {
+    let (least, most) = (min.max(1), max.min(cands.len()));
+    if least > most {
+        return false;
+    }
+    let others: Vec<Entity> = cands.iter().copied().filter(|x| *x != c).collect();
+    let value = |e: &Entity| e.object().map_or(0, |o| stat(g, group, g.obj(o)));
+    // The lowest total with `c` (`sign` 1): the lowest values, past `least` only those that
+    // lower it (a power can be negative, CR 107.1b). The highest, with the signs changed
+    // (`sign` -1).
+    let extreme = |sign: i64| {
+        let mut v: Vec<i64> = others.iter().map(|e| sign * value(e)).collect();
+        v.sort_unstable();
+        let (needed, more) = v[..most - 1].split_at(least - 1);
+        let more = more.iter().filter(|x| **x < 0);
+        value(&c) + sign * needed.iter().chain(more).sum::<i64>()
+    };
+    match group {
+        TargetGroup::TotalAtMost(_, n) => extreme(1) <= g.eval_value(n, ctx),
+        TargetGroup::TotalAtLeast(_, n) | TargetGroup::ManaSymbolsAmong(_, n) => {
+            extreme(-1) >= g.eval_value(n, ctx)
+        }
+        TargetGroup::TotalExactly(_, n) => {
+            // How many others can be chosen, and their total.
+            let mut sums = std::collections::BTreeSet::from([(0usize, 0i64)]);
+            for v in others.iter().map(value) {
+                let with: Vec<(usize, i64)> = sums
+                    .iter()
+                    .filter(|(k, _)| k + 1 < most)
+                    .map(|(k, s)| (k + 1, s + v))
+                    .collect();
+                sums.extend(with);
+                if sums.len() > 10_000 {
+                    return true;
+                }
+            }
+            let rest = g.eval_value(n, ctx) - value(&c);
+            sums.iter().any(|(k, s)| k + 1 >= least && *s == rest)
+        }
+        _ => {
+            // A relationship only a whole group needs (card types among them) is likeliest
+            // with the most cards; the others hold for every part of a group that has them.
+            let n = if is_whole_only(group) { most } else { least };
+            can_complete(g, group, &[c], &others, n, ctx)
+        }
+    }
+}
+
+/// Whether some of the candidates complete `chosen` to a group of `n` with the relationship
+/// (yes if there are too many choices to tell).
+pub fn can_complete(
+    g: &Game,
+    group: &TargetGroup,
+    chosen: &[Entity],
+    cands: &[Entity],
+    n: usize,
+    ctx: &Ctx,
+) -> bool {
+    complete(g, group, chosen, cands, n, ctx).unwrap_or(true)
+}
+
+/// [`can_complete`]; `None` if there are too many choices to tell.
+fn complete(
+    g: &Game,
+    group: &TargetGroup,
+    chosen: &[Entity],
+    cands: &[Entity],
+    n: usize,
+    ctx: &Ctx,
+) -> Option<bool> {
+    if chosen.len() >= n {
+        return Some(chosen.len() == n && group_ok(g, group, chosen, ctx));
+    }
+    // A total of at most a value is met by a whole group too: a negative power added to a
+    // part of it can lower the total.
+    let whole = is_whole_only(group) || matches!(group, TargetGroup::TotalAtMost(..));
+    let ok = |v: &[Entity]| (whole && v.len() < n) || group_ok(g, group, v, ctx);
+    if !ok(chosen) {
+        return Some(false);
+    }
+    let more: Vec<Entity> = cands
+        .iter()
+        .copied()
+        .filter(|x| !chosen.contains(x))
+        .collect();
+    let mut v = chosen.to_vec();
+    let mut budget = 10_000u32;
+    let found = search(&ok, &more, n, &mut v, &mut budget);
+    (found || budget > 0).then_some(found)
+}
+
+/// The targets `picked`, changed so that `e` is one of them (CR 601.2c: an effect says that
+/// it must be chosen as a target): `e` and those of them that can go with it, completed
+/// from the candidates to `min` targets with the relationship if they're fewer. `None` if
+/// no `min` to `max` targets with the relationship include `e`.
+pub fn including(
+    g: &Game,
+    group: &TargetGroup,
+    e: Entity,
+    picked: &[Entity],
+    cands: &[Entity],
+    (min, max): (usize, usize),
+    ctx: &Ctx,
+) -> Option<Vec<Entity>> {
+    let fits = |v: &[Entity]| {
+        (min.max(v.len())..=max).any(|n| complete(g, group, v, cands, n, ctx) == Some(true))
+    };
+    let mut kept = vec![e];
+    if !fits(&kept) {
+        return None;
+    }
+    let others = cands.iter().filter(|c| !picked.contains(c));
+    for x in picked.iter().chain(others) {
+        let whole = kept.len() >= min && group_ok(g, group, &kept, ctx);
+        if whole && !picked.contains(x) {
+            break;
+        }
+        kept.push(*x);
+        if *x == e || !fits(&kept) {
+            kept.pop();
+        }
+    }
+    (kept.len() >= min && group_ok(g, group, &kept, ctx)).then_some(kept)
+}
+
 /// The chosen targets if they have the relationship; otherwise the largest group, in
 /// choice order, of them that does, completed to `min` targets from the candidates.
 pub fn fit(
@@ -752,6 +903,34 @@ pub fn order_together_candidates(g: &Game, f: &Filter, cands: &mut [ObjectId]) {
     }
 }
 
+/// Keeps the candidates that a choice of `min` to `max` objects with the relationships `f`
+/// requires can include, as [`retain_choosable`] does for targets: no other is offered. If
+/// no such choice has as many as `min`, fewer are chosen ([`fit_together`]). Other choices
+/// keep the caller's candidates.
+pub fn retain_together(
+    g: &Game,
+    f: &Filter,
+    cands: &mut Vec<ObjectId>,
+    min: usize,
+    max: usize,
+    ctx: &Ctx,
+) {
+    let groups = together_of(f);
+    if groups.is_empty() {
+        return;
+    }
+    let all = entities(cands);
+    let kept = (0..=min.min(all.len())).rev().find_map(|least| {
+        let mut v = all.clone();
+        for grp in &groups {
+            retain_choosable(g, grp, &mut v, least, max, ctx);
+        }
+        (!v.is_empty()).then_some(v)
+    });
+    let kept = kept.unwrap_or_default();
+    cands.retain(|c| kept.contains(&Entity::Object(*c)));
+}
+
 /// Asks `p` to choose `min` to `max` of the candidates, which `f` describes; if `f`
 /// requires a relationship among the chosen objects, an answer without it is fitted to
 /// one that has it, `p` choosing again what completes it ([`fit_together`]; CR 601.2c-like
@@ -770,6 +949,7 @@ pub fn choose_together(
 ) -> Vec<ObjectId> {
     let mut cands = cands;
     order_together_candidates(g, f, &mut cands);
+    retain_together(g, f, &mut cands, min as usize, max as usize, ctx);
     let picked = g.ask_objects(p, source, prompt, cands.clone(), min, max);
     fit_together(
         g,

@@ -1163,15 +1163,24 @@ impl Game {
                     })
                 });
             }
-            let max = spec_max.min(cands.len() as u32);
             if (cands.len() as u32) < min {
                 return None;
             }
             // Targets that must have a relationship with each other: a group of the
-            // required size must exist (CR 601.2c).
+            // required size must exist, and a candidate that no legal group includes isn't
+            // one to choose (CR 601.2c).
             if let Some(grp) = &spec.together {
                 crate::target_groups::find_group(self, grp, &cands, min as usize, ctx)?;
+                crate::target_groups::retain_choosable(
+                    self,
+                    grp,
+                    &mut cands,
+                    min as usize,
+                    spec_max as usize,
+                    ctx,
+                );
             }
+            let max = spec_max.min(cands.len() as u32);
             slot_cands[i] = cands.clone();
             slot_max[i] = max;
             let picked = if max == 0 {
@@ -1279,6 +1288,20 @@ impl Game {
                 else {
                     continue;
                 };
+                // Targets that must go together still do with that one.
+                if let Some(grp) = &specs[i].together {
+                    let mut ordered = cands[i].clone();
+                    self.sort_apnap(&mut ordered);
+                    let bounds = (self.target_min(&specs[i], ctx), maxes[i] as usize);
+                    let v = crate::target_groups::including(
+                        self, grp, e, &out[i], &ordered, bounds, ctx,
+                    );
+                    let Some(v) = v else {
+                        continue;
+                    };
+                    out[i] = v;
+                    break;
+                }
                 if (out[i].len() as u32) < maxes[i] {
                     out[i].push(e);
                 } else if let Some(j) = out[i].iter().position(|x| !fits(self, x)) {
