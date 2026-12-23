@@ -324,6 +324,9 @@ pub struct StepSnap {
     pub picked: usize,
     /// The player was asked (several options).
     pub asked: bool,
+    /// The effects that would put the card back into its library weren't offered beside the
+    /// others: its player may not choose them forever (CR 733.3, `kw/mill_until.rs`).
+    pub no_return: bool,
     /// An optional effect its controller declined.
     pub declined: bool,
 }
@@ -1057,6 +1060,7 @@ pub fn step(
             chooser: chooser.0,
             picked,
             asked,
+            no_return: g.must_not_return_to_library && !asked,
             declined: false,
         };
         let s = &mut *s;

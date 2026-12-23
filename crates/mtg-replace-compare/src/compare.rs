@@ -806,6 +806,38 @@ fn registered_reading(
             return Some("replacing-instructions-run-as-the-effect-applies");
         }
     }
+    // The same of a permanent whose own effect replaced its entering with instructions that
+    // sacrifice the source (Heart of Yavimaya, with Grumgully a Forest sacrificed for it):
+    // ours works out how it enters before anything moves (`entry-effects-of-a-leaving-source`),
+    // the reference's reading 3 performs the sacrifice first.
+    {
+        let entries = |v: &[N]| -> Option<(Vec<N>, u32)> {
+            let mut put = 0;
+            let bare: Option<Vec<N>> = v
+                .iter()
+                .cloned()
+                .map(|mut n| match &mut n {
+                    N::Move { to, counters, .. } if to == "battlefield" => {
+                        put += counters.drain(..).map(|(_, k)| k).sum::<u32>();
+                        Some(n)
+                    }
+                    _ => None,
+                })
+                .collect();
+            Some((bare?, put))
+        };
+        if kinds_in(&["events"])
+            && facts.entry_counters_of_a_source_that_left
+            && entries(&oa).zip(entries(&ob)).is_some_and(|((o, more), (t, fewer))| {
+                let own = |n: &N| {
+                    matches!(n, N::Move { obj, .. } if facts.replaced_entries.contains(obj))
+                };
+                !o.is_empty() && o == t && o.iter().all(own) && more > fewer
+            })
+        {
+            return Some("entry-effects-of-a-leaving-source");
+        }
+    }
     // What's done instead of a creature's dying ("exile it and you gain 2 life", The
     // Darkness Crystal) as that creature, or one dying with it, has an effect on life being
     // gained: ours applies those that existed as the event was proposed, the reference's
@@ -870,6 +902,14 @@ fn registered_reading(
         && facts.cost_of_an_entry_could_use_what_moves_with_it
     {
         return Some("what-moves-with-an-entering-permanent-isnt-used-for-its-entering");
+    }
+    // A card milled again and again, as its owner chooses the effect that puts it back into
+    // the library, not the one that exiles it (Helm of Obedience with Leyline of the Void and
+    // Darksteel Colossus): once no other card is left, ours has them make the other choice
+    // (CR 733.3, `mill-until-exiles-what-could-return-forever`), the reference, which has
+    // only this event, offers both.
+    if kinds_in(&["decision"]) && findings.len() == 1 && facts.return_to_library_not_offered {
+        return Some("mill-until-exiles-what-could-return-forever");
     }
     // A permanent spell another player gained control of, which an effect would have enter
     // under someone else's control (Gather Specimens, Captive Audience's own): ours leaves it
@@ -946,6 +986,9 @@ struct LabelFacts {
     offered_what_entered: bool,
     /// The spells another player has gained control of (CR 110.2b).
     taken_spells: Vec<u32>,
+    /// Ours didn't offer the choice among effects that differs, since one of them would have
+    /// repeated a process forever (`StepSnap::no_return`), and offered no other.
+    return_to_library_not_offered: bool,
 }
 
 /// A choice of ours, to replay into the reference.
@@ -1048,12 +1091,14 @@ fn picks(g: &Group, t: &Translated) -> (Vec<Pick>, Vec<(u32, Vec<r::EffectId>)>)
             if !relevant(g, t, &body) {
                 continue;
             }
-            // (What a permanent put onto the battlefield attacking attacks, CR 508.4: not a
-            // replacement effect's choice.)
+            // (What a permanent put onto the battlefield attacking attacks, CR 508.4, or what
+            // an Aura put there enchants, CR 303.4f: not a replacement effect's choice.)
             if body
                 .get("prompt")
                 .and_then(|p| p.as_str())
-                .is_some_and(|p| p.contains("is attacking"))
+                .is_some_and(|p| {
+                    p.contains("is attacking") || p == "Choose what the Aura will enchant"
+                })
             {
                 continue;
             }
@@ -2262,6 +2307,9 @@ pub fn compare(g: &Group, after: Option<&Record>) -> Comparison {
             replaced_entries,
             offered_what_entered: findings.iter().filter(|f| f.kind == "decision").count()
                 == offered_what_entered,
+            return_to_library_not_offered: our_offered.is_empty()
+                && !ref_offered.is_empty()
+                && g.steps().any(|s| s.no_return),
             taken_spells: g
                 .all()
                 .flat_map(|r| r.state.objects.iter())
@@ -2380,6 +2428,67 @@ mod tests {
         assert!(!EntriesSplit.matches(&pools_ours, &other_ref));
         assert!(!EntriesSplit.matches(&together, &split));
         assert!(!EntriesSplit.matches(&pools_ref, &pools_ours));
+    }
+
+    #[test]
+    fn the_leaving_source_label_needs_a_replaced_entry_and_an_effect_whose_source_left() {
+        // Heart of Yavimaya, for which Grumgully, a Forest, is sacrificed: with Grumgully's
+        // counter in ours.
+        let enters = |obj, counters: &[(&str, u32)]| N::Move {
+            obj,
+            to: "battlefield".into(),
+            tapped: false,
+            counters: counters.iter().map(|(k, n)| (k.to_string(), *n)).collect(),
+            controller: Some(0),
+            copy_of: None,
+            back: false,
+        };
+        let with = [mv(62, "graveyard"), enters(63, &[("+1/+1", 1)])];
+        let without = [mv(62, "graveyard"), enters(63, &[])];
+        let findings = vec![Finding {
+            kind: "events".into(),
+            detail: String::new(),
+        }];
+        let applied = vec!["Heart of Yavimaya [616.1e] replaced".to_string()];
+        let label = |ours: &[N], theirs: &[N], left: bool, replaced: &[u32]| {
+            let facts = LabelFacts {
+                entry_counters_of_a_source_that_left: left,
+                replaced_entries: replaced.to_vec(),
+                ..Default::default()
+            };
+            registered_reading(&findings, ours, theirs, &applied, None, &facts)
+        };
+        assert_eq!(
+            label(&with, &without, true, &[63]),
+            Some("entry-effects-of-a-leaving-source")
+        );
+        // Not for another reason, nor another permanent's entry, nor with the counter in the
+        // reference.
+        assert_eq!(label(&with, &without, false, &[63]), None);
+        assert_eq!(label(&with, &without, true, &[]), None);
+        assert_eq!(label(&without, &with, true, &[63]), None);
+    }
+
+    #[test]
+    fn the_milled_forever_label_needs_a_choice_ours_didnt_offer() {
+        let finding = |kind: &str| Finding {
+            kind: kind.into(),
+            detail: String::new(),
+        };
+        let exiled = [mv(60, "exile")];
+        let label = |findings: &[Finding], not_offered: bool| {
+            let facts = LabelFacts {
+                return_to_library_not_offered: not_offered,
+                ..Default::default()
+            };
+            registered_reading(findings, &exiled, &exiled, &[], None, &facts)
+        };
+        assert_eq!(
+            label(&[finding("decision")], true),
+            Some("mill-until-exiles-what-could-return-forever")
+        );
+        assert_eq!(label(&[finding("decision")], false), None);
+        assert_eq!(label(&[finding("decision"), finding("events")], true), None);
     }
 
     #[test]

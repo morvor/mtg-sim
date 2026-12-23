@@ -94,7 +94,7 @@ afterwards).
    umbra armor's "remove all damage from it and destroy this Aura" (our nested
    destruction and the zone change it becomes are one event, as the reference's); reveal
    and behold entering costs.
-   `corpus.rs` still translates, per card, the ~45 cards whose effects need more (costs
+   `corpus.rs` still translates, per card, the ~50 cards whose effects need more (costs
    and choices as a permanent enters, conditions). A group is skipped, with the reason
    counted, when our pipeline offered an effect neither translates (`logs --shapes`
    prints the shapes of those definitions, largest first), or the event is a keyword
@@ -168,7 +168,13 @@ afterwards).
    gained control of (`ObjSnap::taken`), which ours leaves with that player when Gather
    Specimens or its own text would have it enter under someone else's control, and the
    reference, which is told only who would control it, doesn't,
-   `taken-spell-stays-with-its-taker`),
+   `taken-spell-stays-with-its-taker`; the counter of an "enters with" effect whose source is
+   sacrificed for the permanent's own "instead" (Heart of Yavimaya and a Grumgully that is a
+   Forest), which ours applies before anything moves and the reference's reading 3 no longer
+   finds, `entry-effects-of-a-leaving-source`; the choice among effects ours doesn't offer
+   when one of them would repeat a process forever (Helm of Obedience with Leyline of the
+   Void and Darksteel Colossus, `StepSnap::no_return`),
+   `mill-until-exiles-what-could-return-forever`),
    and the summary counts the disagreements "to triage" apart. A label needs the difference to have that
    reading's shape (the same events and totals with the life lost split per source; only
    the life lost to a player who gains life in the same event; a card put into a hand
