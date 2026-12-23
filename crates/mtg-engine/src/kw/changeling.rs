@@ -16,7 +16,8 @@
 
 use crate::ability::*;
 use crate::object::Characteristics;
-use crate::types::CardType;
+use crate::types::{is_creature_type, subtype_lists, CardType, UNLISTED_CREATURE_TYPES};
+use std::collections::BTreeSet;
 
 /// Whether an object with these characteristics is every creature type: through
 /// changeling's characteristic-defining ability or another "is every creature type"
@@ -25,6 +26,41 @@ use crate::types::CardType;
 /// (CR 205.3d).
 pub fn every_creature_type(c: &Characteristics) -> bool {
     c.all_creature_types && (c.is(CardType::Creature) || c.is(CardType::Kindred))
+}
+
+/// Whether a card with these printed characteristics is every creature type by a
+/// characteristic-defining ability of its own, which works even outside the game
+/// (CR 604.3, 702.73a): for the checks made on a deck's cards, which have no layer-4 flag.
+pub fn card_is_every_creature_type(c: &Characteristics) -> bool {
+    (c.is(CardType::Creature) || c.is(CardType::Kindred))
+        && c.abilities.iter().any(|a| match &a.kind {
+            AbilityKind::Static(s) if s.is_cda => matches!(
+                &s.effect,
+                StaticEffect::Continuous { affected: Filter::Source, mods }
+                    if mods.iter().any(|m| matches!(m, Modification::AllCreatureTypes))
+            ),
+            _ => false,
+        })
+}
+
+/// The number of different creature types among objects with these characteristics. One that
+/// is every creature type has each type of 205.3m's list (CR 702.73a); a type outside it
+/// ([`UNLISTED_CREATURE_TYPES`]) counts if one of the objects itself has it.
+pub fn creature_types_among<'a>(objs: impl IntoIterator<Item = &'a Characteristics>) -> i64 {
+    let mut every = false;
+    let mut own = BTreeSet::new();
+    for c in objs {
+        // Only creatures and kindred objects have creature types (CR 205.3d).
+        if c.is(CardType::Creature) || c.is(CardType::Kindred) {
+            every |= every_creature_type(c);
+            own.extend(c.subtypes.iter().filter(|s| is_creature_type(s)));
+        }
+    }
+    if every {
+        own.retain(|s| UNLISTED_CREATURE_TYPES.contains(&s.as_str()));
+        return (subtype_lists().creature.len() + own.len()) as i64;
+    }
+    own.len() as i64
 }
 
 /// The characteristic-defining ability changeling stands for: "This object is every

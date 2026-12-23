@@ -256,21 +256,16 @@ pub const ANY_IDENTITY: &str = "commander deck:any color identity:";
 pub const ANY_BASIC_LANDS: &str = ";any basic land cards";
 
 /// Whether `card` has every card type or subtype word of `group` (a creature type also
-/// matches a card with every creature type, changeling).
+/// matches a card with every creature type, changeling: CR 702.73a, "even outside the
+/// game").
 fn has_type_words(card: &CardDef, group: &str) -> bool {
     let c = &card.front().chars;
+    let every = crate::kw::changeling::card_is_every_creature_type(c);
     group.split(' ').filter(|w| !w.is_empty()).all(|w| {
         CardType::from_word(w).is_some_and(|t| c.card_types.contains(t))
             || c.subtypes.iter().any(|s| s.eq_ignore_ascii_case(w))
-            || (c.all_creature_types && is_creature_type(&capitalized(w)))
+            || (every && subtype_from_lowercase(w).is_some_and(is_creature_type))
     })
-}
-
-fn capitalized(w: &str) -> String {
-    let mut cs = w.chars();
-    cs.next()
-        .map(|f| f.to_uppercase().collect::<String>() + cs.as_str())
-        .unwrap_or_default()
 }
 
 /// The rest of an [`ANY_IDENTITY`] ability's name, if `a` is one.

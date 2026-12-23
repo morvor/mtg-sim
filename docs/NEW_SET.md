@@ -84,8 +84,8 @@ Exit codes: 0 report written, 2 usage, 3 a download failed, 4 a build or tool fa
 
 * The offline path end to end, with a simulated new set: the previous data was today's
   `oracle_cards.jsonl.gz` with some cards removed (`--prev-data`), and the new CR was the
-  November 6, 2026 one downloaded from media.wizards.com (the repository has September
-  25's).
+  November 6, 2026 one downloaded from media.wizards.com (the repository had September
+  25's then).
   The run took 9 minutes on a 4-core machine (7 of them for the structure log, which a
   second run reuses; `verified` 45 s twice; the sweep of the 25 "new" cards 2 minutes).
   It listed the 25 cards by tier, and found that the November CR renumbers most of

@@ -508,6 +508,48 @@ fn a_deck_construction_ability_of_the_commander() {
     assert!(outside_identity(&problems, "Darksteel Mutation"));
 }
 
+/// A card that is every creature type is one even outside the game, before it begins, so it's
+/// an Angel card in a deck: a changeling, and Mistform Ultimus.
+#[test]
+fn a_changeling_card_is_an_angel_card_in_a_deck() {
+    cr!("903.5e", "604.3", "702.73a");
+    let seluma = card("Seluma, Light of Aysen");
+    let extra = || {
+        ["Woodland Changeling", "Mistform Ultimus", "Grizzly Bears"]
+            .map(card)
+            .to_vec()
+    };
+    let problems = check_commander(&deck(&seluma, extra(), "Plains"), &seluma, &[], false);
+    assert!(!outside_identity(&problems, "Woodland Changeling"));
+    assert!(!outside_identity(&problems, "Mistform Ultimus"));
+    assert!(outside_identity(&problems, "Grizzly Bears"));
+    // The same for a type of two words joined by a hyphen, but not for one that isn't a
+    // creature type.
+    for (ty, allowed) in [
+        ("Assembly-Worker", true),
+        ("Vau-N'Akat", true),
+        ("Aura", false),
+    ] {
+        let commander = Arc::new(oracle_card(
+            "Test Rulebreaker",
+            "Legendary Creature — Human",
+            "{W}",
+            Some((1, 1)),
+            &format!(
+                "Rulebreaker — A deck with this commander can have {ty} cards of any color identity."
+            ),
+        ));
+        let problems =
+            check_commander(&deck(&commander, extra(), "Plains"), &commander, &[], false);
+        assert_eq!(
+            !outside_identity(&problems, "Woodland Changeling"),
+            allowed,
+            "{ty}"
+        );
+        assert!(outside_identity(&problems, "Grizzly Bears"));
+    }
+}
+
 #[test]
 fn either_commanders_deck_construction_ability_applies() {
     // CR 903.5e with two commanders (CR 702.124c) and in Commander Draft (CR 903.13f): an

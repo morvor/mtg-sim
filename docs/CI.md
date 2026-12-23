@@ -36,26 +36,23 @@ The repository's default branch is `main`; all work lands on the development bra
   already fixed. By hand (the "Run workflow" button, `gh workflow run`, the
   `workflow_dispatch` API), a run can pick any branch, with that branch's workflow file.
 
-**Scheduled runs so far: none** (checked December 23, 07:39 UTC, with
-`gh api 'repos/morvor/mtg-sim/actions/runs?event=schedule'`). The first due was the nightly
-of December 23, 03:17 UTC, three and a half hours after the files reached `main`; the weekly
-comparisons are first due on Saturday, December 26, and the every-card sweep on Sunday,
-December 27. Nothing found is wrong with the files: GitHub lists the four workflows as
-`active` (the three scheduled ones registered December 22, 23:46:32 UTC), `main` has the same
-files as the development branch had, their cron lines are valid (`actionlint`), and `ci.yml`
-runs on `main`'s pushes.
-GitHub hasn't started the run. Its documentation says scheduled runs can be delayed when
-Actions is busy and that some are dropped then; users on its forum report that a schedule new
-on the default branch can miss its first slots (both read through a web search: the
-documentation site can't be reached from the build machine). If the night of December 24
-starts nothing either, a run by hand (Actions, Nightly, "Run workflow") shows whether the
-workflow itself works, and disabling and enabling it there is what forum answers suggest for
-the schedule (others there say it didn't help them).
+**Scheduled runs so far: one** (checked December 23, 12:55 UTC, with
+`gh api 'repos/morvor/mtg-sim/actions/runs?event=schedule'`). The first due, the nightly of
+December 23, 03:17 UTC, three and a half hours after the files reached `main`, started seven
+hours late, at 10:20 UTC, on `main`'s commit `ef9788b`, and took 1 h 53 m (the `fuzz` job).
+Five of its jobs passed and two failed: `costs-diff` on the two disagreements known from that
+seed (engine bugs fixed by diff-triage-1, below), `layers-diff` on 55 states because the
+reference's lists of subtypes were older than the CR in `data/` (diff-triage-2). GitHub's
+documentation says scheduled runs can be delayed when Actions is busy and that some are
+dropped then (read through a web search: the documentation site can't be reached from the
+build machine). The weekly comparisons are first due on Saturday, December 26, and the
+every-card sweep on Sunday, December 27.
 
-What the first scheduled runs on `main` will show until the open pull request is merged: no
-`stack-diff`; `costs-diff` failing if its seed is the first night's (fixed by diff-triage-1,
-below); and the weekly job failing on one settle loop the harness now recognizes (its fifth
-run, below).
+What the scheduled runs on `main` will show until the open pull request is merged: no
+`stack-diff`; `layers-diff` failing if one of its games turns on a creature type the CR of
+2026-11-06 added, and `costs-diff` if one reaches a bug diff-triage-1 fixed (the seeds are new
+every night); and the weekly job failing on one settle loop the harness now recognizes (its
+fifth run, below).
 
 `scripts/land.sh` exits 5 ("push refused") with the server's message when a push is
 refused for a reason retrying can't fix, such as a workflow file without the `workflow`
@@ -282,7 +279,9 @@ which the cache keeps), at most `oracle` 10,000, `protocol` 2,000, `game` 2,500 
 most (estimates from the README's rates; the step prints each corpus's size before and its
 disk use after, so the first nights' logs can check them). The committed seeds are always
 read too. Caches count against the repository's 10 GB (least recently used evicted); a
-corpus is tens of MB. Not run on GitHub yet; the step was stub-tested locally (pruning 3,000 inputs to 2,500, every
+corpus is tens of MB. The first scheduled night (December 23) found no corpus to restore and
+saved one for each target (9 to 16 MB); restoring and cutting one hasn't run on GitHub yet.
+The step was stub-tested locally (pruning 3,000 inputs to 2,500, every
 target run after a failing one, the failure kept; the pruning is NUL-delimited, checked with
 names holding spaces, quotes and newlines).
 

@@ -1,6 +1,7 @@
 //! CR 205: the type line — card types, subtypes and their lists, and supertypes.
 
-use crate::r105_util::{last_options, matches, spell_target_candidates};
+use crate::r105_util::{card_from_text, last_options, matches, spell_target_candidates};
+use crate::r111_tokens::run_text;
 use crate::r200_common::*;
 use crate::r300_common::{can_cast, subtypes_of, types_of};
 use crate::r609_common::{continuous, permanent};
@@ -427,8 +428,8 @@ fn creature_types() {
 }
 
 /// diff-triage-2: the engine's list is the rule's, word for word. "Athlete", which only
-/// playtest and Un- cards have, isn't on it: a creature type on those cards' type lines, but
-/// not one to choose or one a changeling is counted as having.
+/// playtest and Un- cards have, isn't on it: it's a creature type of the objects that have
+/// it, but not one to choose or one a changeling is counted as having.
 #[test]
 fn the_creature_types_to_choose_and_count_are_the_rules_list() {
     cr!("205.3e", "205.3m", "702.73a");
@@ -473,10 +474,41 @@ fn the_creature_types_to_choose_and_count_are_the_rules_list() {
     );
     let ctx = mtg_engine::eval::Ctx::new(None, P0);
     assert_eq!(t.g.eval_value(&v, &ctx), rule.len() as i64);
-    // The cards that have the obsolete type still have it (205.3f).
+    // A card has the creature types of its Oracle text (205.3f), one that isn't on the list
+    // too, so it adds that one to the count.
     cr!("205.3f");
     assert!(is_creature_type("Athlete"));
     assert_eq!(subtypes_of("Jeskai Baller"), vec!["Human", "Athlete"]);
+    t.battlefield(P0, "Jeskai Baller");
+    assert_eq!(t.g.eval_value(&v, &ctx), rule.len() as i64 + 1);
+}
+
+/// Text can name the types that have a capital letter inside a word, "Jem'Hadar" and
+/// "Vau-N'Akat" (the compiler reads text in lowercase).
+#[test]
+fn text_can_name_creature_types_with_capitals_inside() {
+    cr!("205.3m", "111.4", "702.73a");
+    for ty in ["Jem'Hadar", "Vau-N'Akat", "El-Aurian", "Assembly-Worker"] {
+        let mut t = TestGame::new(2);
+        let token = run_text(
+            &mut t,
+            P0,
+            &format!("Create a 1/1 black {ty} creature token."),
+        )[0];
+        assert_eq!(t.obj(token).chars.subtypes.to_vec(), vec![ty]);
+        assert_eq!(t.obj(token).chars.name, format!("{ty} Token"));
+        let changeling = t.battlefield(P0, "Woodland Changeling");
+        let bears = t.battlefield(P0, "Grizzly Bears");
+        let text = format!("{ty} creatures you control get +1/+1.");
+        let lord = card_from_text("Test Banner", "{B}", "Enchantment", None, &text);
+        t.custom(P0, lord, Zone::Battlefield);
+        t.g.recompute();
+        assert_eq!(
+            [t.pt(token), t.pt(changeling), t.pt(bears)],
+            [(2, 2), (3, 3), (2, 2)],
+            "{ty}"
+        );
+    }
 }
 
 /// The two boards of the first nightly run's layer disagreements (diff-triage-2), with
