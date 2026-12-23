@@ -188,9 +188,12 @@ pub fn render_face(face: &FaceDef) -> RenderedFace {
 /// Renders a list of abilities of an object described by `info`.
 pub fn render_abilities(abilities: &[Ability], info: &FaceInfo) -> RenderedFace {
     let mut out = render_abilities_with(abilities, info, false);
-    let conditional_static = abilities
-        .iter()
-        .any(|a| matches!(&a.kind, AbilityKind::Static(s) if s.condition.is_some()));
+    // (The players a creature can't attack may stand for a condition: "~ can't attack if
+    // defending player controls ...".)
+    let conditional_static = abilities.iter().any(|a| {
+        matches!(&a.kind, AbilityKind::Static(s) if s.condition.is_some()
+            || matches!(&s.effect, StaticEffect::Restriction(Restriction::CantAttackPlayer { .. })))
+    });
     if conditional_static {
         let other = render_abilities_with(abilities, info, true);
         if other.lines != out.lines {
@@ -1492,6 +1495,11 @@ impl<'a> Renderer<'a> {
             return None;
         };
         let e = self.stored_values.iter_mut().find(|(x, _, _)| x == n)?;
+        // How many the instruction before it did ("Remove all +1/+1 counters from target
+        // creature you control. Draw that many cards."): said as that where it's used.
+        if matches!(e.1, Value::Prev) {
+            return None;
+        }
         e.2 = true;
         Some("X".into())
     }
