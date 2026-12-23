@@ -1527,6 +1527,18 @@ impl Game {
             return d;
         }
         let (a, b) = (&effs[i], &effs[j]);
+        // Most pairs plainly don't depend on each other, whatever's on the battlefield.
+        let ability = |e: &LayerEff| match &st.abilities.get(&e.key)?.kind {
+            AbilityKind::Static(s) => Some(s),
+            _ => None,
+        };
+        if let (EffKey::Static(src, _), Some(x), Some(y)) = (a.key, ability(a), ability(b)) {
+            let on_battlefield = self.obj(src).zone == Zone::Battlefield;
+            if crate::layer_independence::certain(x, on_battlefield, y, layer) {
+                memo.dep[i * memo.n + j] = Some(false);
+                return false;
+            }
+        }
         if memo.footprint[i].is_none() {
             memo.footprint[i] = Some(self.effect_footprint(a, layer, live, st));
         }

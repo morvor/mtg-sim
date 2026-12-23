@@ -477,6 +477,35 @@ impl Game {
         if specs.iter().all(|s| s.distinct_from.is_empty()) {
             return true;
         }
+        // A slot about the target of an earlier one not chosen yet ("target creature an
+        // opponent controls deals damage ... to another target creature that player
+        // controls", Mutiny): possible with some legal target of that one.
+        let first = slots.iter().copied().find(|j| {
+            let later = |i: &&usize| **i > *j && mentions_target(&specs[**i], *j);
+            let s = &specs[*j];
+            slots.iter().any(|i| later(&i))
+                && s.condition.is_none()
+                && s.per_player.is_none()
+                && self.target_min(s, ctx) == 1
+        });
+        if let Some(j) = first {
+            let rest: Vec<usize> = slots.iter().copied().filter(|i| *i != j).collect();
+            let mut c2 = ctx.clone();
+            c2.targets = chosen.to_vec();
+            let cands = self.legal_target_candidates(&specs[j], &c2, stack_obj);
+            return cands.into_iter().any(|c| {
+                let mut chosen = chosen.to_vec();
+                chosen.resize(specs.len().max(chosen.len()), vec![]);
+                let taken = |k: usize| chosen[k].contains(&c);
+                if (0..specs.len())
+                    .any(|k| crate::target_groups::must_differ(specs, j, k) && taken(k))
+                {
+                    return false;
+                }
+                chosen[j] = vec![c];
+                self.distinct_slots_possible(specs, &rest, &chosen, ctx, stack_obj)
+            });
+        }
         // The later slots' choices may depend on the targets already chosen ("another
         // target creature that player controls").
         let mut c2 = ctx.clone();

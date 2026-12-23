@@ -539,7 +539,7 @@ pub fn related_ok(
 
 /// Whether slots `i` and `j` must have different targets ("another target creature", "a
 /// third target creature", `TargetSpec::distinct_from`).
-fn must_differ(specs: &[TargetSpec], i: usize, j: usize) -> bool {
+pub(crate) fn must_differ(specs: &[TargetSpec], i: usize, j: usize) -> bool {
     specs[i].distinct_from.contains(&(j as u8)) || specs[j].distinct_from.contains(&(i as u8))
 }
 
