@@ -90,10 +90,7 @@ pub fn static_skip_options(g: &Game, kind: StepKind, active: PlayerId) -> Vec<St
 pub fn static_skip(g: &mut Game, kind: StepKind, active: PlayerId) -> bool {
     let cands = skip_candidates(g, kind, active);
     for (src, ctl, d, uid, one_shot, _) in cands {
-        let prompt = match kind {
-            StepKind::Turn => "Skip your turn?".to_string(),
-            k => format!("Skip your {k:?} step?"),
-        };
+        let prompt = format!("Skip your {}?", crate::prompts::step(kind));
         if d.optional && !g.ask_yes_no(active, src, &prompt, false) {
             continue;
         }

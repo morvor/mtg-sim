@@ -650,14 +650,15 @@ pub fn prepare(
                 text_options(options),
             ),
             Decision::OptionalCost {
+                source,
                 name,
                 repeatable,
                 max,
-                ..
             } => {
+                let prompt = mtg_engine::prompts::optional_cost(g, *source, name, *repeatable);
                 if *repeatable {
                     (
-                        format!("How many times do you pay the {name} cost?"),
+                        prompt,
                         AnswerSpec::Number {
                             min: 0,
                             max: max.map(i64::from),
@@ -665,11 +666,7 @@ pub fn prepare(
                         (vec![], vec![]),
                     )
                 } else {
-                    (
-                        format!("Pay the optional {name} cost?"),
-                        AnswerSpec::YesNo,
-                        yes_no_options(),
-                    )
+                    (prompt, AnswerSpec::YesNo, yes_no_options())
                 }
             }
             Decision::ChooseTargets {

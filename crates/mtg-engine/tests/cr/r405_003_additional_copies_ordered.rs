@@ -200,9 +200,12 @@ fn copies_for_each_creature_it_could_target_and_twinning_staffs_copy_are_ordered
         let copies: Vec<ObjectId> = t.g.stack[1..].to_vec();
         for (c, i) in copies.iter().zip(&order) {
             assert_eq!(t.obj(*c).controller, P0, "{order:?}");
-            let target = format!("{:?}", targets_of(&t, *c)[0]);
+            let Entity::Object(target) = targets_of(&t, *c)[0] else {
+                panic!("a creature");
+            };
+            let target = &t.obj(target).chars.name;
             assert!(
-                items[*i].contains(&target),
+                items[*i].contains(target.as_str()),
                 "{order:?}: {} vs {target}",
                 items[*i]
             );

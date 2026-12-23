@@ -19,8 +19,9 @@ type Log = Arc<Mutex<Vec<String>>>;
 type Watch = Box<dyn Fn(&Game, &Decision) -> Option<String> + Send>;
 
 /// An agent that answers "separate"/"search"/"choose cards" decisions by card name
-/// (`picks`: prompt prefix and the names to choose, used in order), logs what `watch`
-/// sees, and otherwise answers like the scripted agent.
+/// (`picks`: prompt prefix (`""` for the next choice of cards, whatever its words) and the
+/// names to choose, used in order), logs what `watch` sees, and otherwise answers like the
+/// scripted agent.
 struct Picker {
     inner: ScriptedAgent,
     picks: Vec<(&'static str, Vec<&'static str>)>,
@@ -179,7 +180,7 @@ fn abstract_performance_exiles_a_face_down_pile_and_a_face_up_pile() {
     let mine = picker(
         &mut t,
         P0,
-        vec![("Choose", vec!["Grizzly Bears"])],
+        vec![("", vec!["Grizzly Bears"])],
         |g, d| match d {
             Decision::ChooseEntities { candidates, .. } => {
                 let giant = exiled(g, "Hill Giant")[0];
@@ -983,7 +984,7 @@ fn expose_the_culprit_cloaks_face_up_disguise_creatures() {
     let seen = picker(
         &mut t,
         P0,
-        vec![("Choose", vec!["Nervous Gardener"])],
+        vec![("", vec!["Nervous Gardener"])],
         |_, d| match d {
             Decision::ChooseEntities { candidates, .. } => Some(candidates.len().to_string()),
             _ => None,
@@ -1122,7 +1123,7 @@ fn brilliant_ultimatum_plays_cards_from_the_chosen_pile() {
     picker(
         &mut t,
         P0,
-        vec![("Choose", vec!["Forest", "Mountain", "Grizzly Bears"])],
+        vec![("", vec!["Forest", "Mountain", "Grizzly Bears"])],
         |_, _| None,
     );
     t.answer_yes(P0, true);
@@ -1202,7 +1203,7 @@ fn brilliant_ultimatum_a_pile_may_be_empty() {
     );
     // The opponent puts all five cards into the second pile; you take it and cast
     // Ornithopter.
-    let seen = picker(&mut t, P0, vec![("Choose", vec!["Ornithopter"])], |_, d| {
+    let seen = picker(&mut t, P0, vec![("", vec!["Ornithopter"])], |_, d| {
         pile_options(d, "Choose a pile")
     });
     t.answer_yes(P0, true);

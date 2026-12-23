@@ -832,7 +832,8 @@ impl Game {
             let mut options = crate::skip::static_skip_options(self, kind, active);
             if !options.is_empty() {
                 let k = options.len();
-                options.push(format!("Skip your next {kind:?} step (waiting to apply)"));
+                let step = crate::prompts::step(kind);
+                options.push(format!("Skip your next {step} (waiting to apply)"));
                 if let crate::decision::Answer::Index(i) = self.ask(
                     active,
                     crate::decision::Decision::ChooseReplacement { options },

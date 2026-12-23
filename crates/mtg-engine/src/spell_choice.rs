@@ -126,7 +126,12 @@ pub fn choose_cards_to_cast(
     // CR 724.4: a controlled player can't be made to choose cards from outside the game.
     crate::player_control::visible_choices(g, p, &mut cands);
     let min = if *up_to { 0 } else { n.min(cands.len() as u32) };
-    let picked = crate::zones::choose_objects(g, p, ctx.source, "Choose", cands, min, n);
+    let prompt = if cands.is_empty() || n == 0 {
+        String::new()
+    } else {
+        crate::prompts::choose(g, p, what, ctx)
+    };
+    let picked = crate::zones::choose_objects(g, p, ctx.source, &prompt, cands, min, n);
     if let Some(v) = store {
         ctx.vars
             .insert(*v, picked.iter().map(|o| Entity::Object(*o)).collect());
