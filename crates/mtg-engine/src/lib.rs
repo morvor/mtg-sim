@@ -138,6 +138,7 @@ pub mod next_spell;
 pub mod next_turn;
 pub mod noted_mana;
 pub mod object;
+pub mod once_each_turn;
 pub mod opening_hand;
 pub mod oracle;
 pub mod oracle_ext;

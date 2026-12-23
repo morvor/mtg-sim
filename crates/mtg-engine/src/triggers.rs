@@ -7,6 +7,7 @@ use crate::events::Event;
 use crate::events::LookbackSnapshot;
 use crate::game::*;
 use crate::object::*;
+use crate::once_each_turn::{self, OnceAction};
 use crate::turn::Step;
 use crate::types::*;
 use std::collections::{BTreeMap, BTreeSet};
@@ -69,7 +70,8 @@ pub fn triggers_on_an_ability_triggering(a: &AbilityDef) -> bool {
 pub mod turn_keys {
     /// Times an activated or triggered ability has resolved this turn (CR 603.7h).
     pub const RESOLVED: u64 = 1 << 63;
-    /// A "Do this only once each turn" action was taken this turn (CR 603.2h).
+    /// The players who took a "Do this only once each turn" action this turn (CR 603.2h),
+    /// one bit each (`once_each_turn`).
     pub const DONE_ONCE: u64 = 1 << 62;
 }
 
@@ -859,11 +861,7 @@ impl Game {
                     once_done = matches!(per, BatchPer::AnyPlayer);
                     // CR 603.2h: "Do this only once each turn".
                     if t.do_once_per_turn
-                        && self
-                            .obj(src)
-                            .triggers_this_turn
-                            .get(&(a.uid | turn_keys::DONE_ONCE))
-                            .is_some_and(|n| *n > 0)
+                        && once_each_turn::taken(self, OnceAction::new(src, a.uid, ctl))
                     {
                         continue;
                     }
@@ -1193,7 +1191,9 @@ impl Game {
                 }
                 // CR 603.2h: "Do this only once each turn" — triggers only if the action
                 // hasn't been taken this turn.
-                if t.do_once_per_turn && counted(self, a.uid | turn_keys::DONE_ONCE) {
+                if t.do_once_per_turn
+                    && once_each_turn::taken(self, OnceAction::new(src, a.uid, ctl))
+                {
                     continue;
                 }
                 if t.once_per_turn {
