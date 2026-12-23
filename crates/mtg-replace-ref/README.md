@@ -152,7 +152,8 @@ For each step:
    and those entering events return to the loop with the effects that remain (616.1f;
    reading 12).
 5. The results of the damage that will be dealt (120.3, 120.4c: life loss, poison and
-   -1/-1 counters, marked damage, loyalty and defense counters removed, lifelink) are
+   -1/-1 counters, marked damage, loyalty and defense counters removed, lifelink), and
+   the life a prevention effect has a player gain (120.4d's example; reading 23), are
    part of the same event: they go through steps 1–3 last, so the effects that exist as
    the step happens modify them (Ali from Cairo destroyed at the same time still
    applies). The surviving events happen together, as one group, the zone changes
@@ -160,7 +161,7 @@ For each step:
    checked against the game before any of them. Then what follows the step happens, each
    as a step of its own, to which the effects that exist by then apply: the draws, what a
    text puts after the event with "then" (Land Equilibrium's sacrifice), and the
-   additional effects of prevention effects (615.5).
+   other additional effects of prevention effects (615.5).
 
 "Enters" effects see the permanent as it would exist on the battlefield (614.12: a copy
 effect already applied changes it; `enter.chars` lets the caller give an effect that
@@ -209,7 +210,8 @@ library's cards that are entering aren't milled or exiled (614.13b).
    parts of the original event that haven't been replaced, those parts occur first, then
    the card draws happen one at a time", 121.7) and what the replacing sequence has after
    them (Lich's Mirror: "then draw seven cards and your life total becomes 20"), "then"
-   (Land Equilibrium) and the additional effects of prevention effects (615.5). There the
+   (Land Equilibrium) and the additional effects of prevention effects (615.5), except the
+   life they have a player gain (reading 23). There the
    effects that exist by then apply. Draws replacing a cost come before the permanent
    enters (they are how it was paid). What replaces one of several players' draws isn't
    simultaneous with the other draws either (121.2, 121.2c).
@@ -243,8 +245,6 @@ library's cards that are entering aren't milled or exiled (614.13b).
    replacement effects look at who puts them (Vorinclex, Monstrous Raider's ruling,
    "cares deeply about who is putting the counters"). (Until nversion-replacement-4 they
    were one event whoever put them.)
-   (Our engine's register differs on one point: the life lost to each source is an
-   event of its own, provisional, `damage-life-loss-per-source`.)
 7. **Who "you" is for a permanent's own ability as it enters**: the player it will enter
    under the control of (Breeding Pool's payment, Clone's choice, Heart of Yavimaya's
    sacrifice), also for a card that has no controller yet (CR 109.5 makes "you" a card's
@@ -396,6 +396,44 @@ library's cards that are entering aren't milled or exiled (614.13b).
       the combined costs must be payable): a cost that nothing is left for can't be paid.
     (Until replace-ref-update only objects entering at the same time were excluded, as
     614.13a had it, and the objects of a cost were chosen as it was paid.)
+23. **"Damage that would reduce your life total to less than N reduces it to N instead"**
+    (`life_floor`: Worship, Ali from Cairo, Fortune Thief, Elderscale Wurm) looks at what
+    the damage event as a whole does to the life total: the life the player loses for the
+    damage and the life they gain in the same damage event. 120.4d's example decides it:
+    at 2 life, with 5 damage dealt and 5 prevented by Awe Strike, "the damage event is now
+    [the defending player loses 5 life, the defending player gains 5 life]. Worship's
+    effect sees that the damage event would not reduce the player's life total to less
+    than 1, so Worship's effect is not applied." Life gained from lifelink is a result of
+    the damage too (120.3f), of all the damage dealt at once (510.2): "the damage it deals
+    will cause you to simultaneously lose and gain life. If your life total is 1, you won't
+    lose the game" (Spawn of Mayhem's ruling; Firesong and Sunspeaker's: "Your life total
+    doesn't change").
+    - It applies if the total is N or more before the event (Fortune Thief: at less than
+      1, it "won't apply at all") and would be less than N after it.
+    - What it does then is leave the total at N after the event: "It reduces your life
+      total to 1, not the damage to 1" (Worship's ruling). The loss becomes what takes the
+      total there, the gain counted: at 3 life, 6 damage taken and 2 life gained make a
+      loss of 4 and a total of 1. No rule or ruling has an example of this; the other
+      reading (a loss of 2, then a total of 3) would have the effect leave the total above
+      the number it names.
+    - The gain counts as the effects on it leave it (120.4c: Boon Reflection's double, or
+      none if the player can't gain life), so the loss is offered to a `life_floor` after
+      the player's gains in the event have been through theirs.
+    - Only the damage event counts. Another player's gain doesn't (an attacker's lifelink),
+      nor does a later one, nor what else happens in the step: a gain that isn't part of
+      the damage event, or a loss that isn't from damage ("Fortune Thief's effect applies
+      only if your life total is being reduced by damage. Other effects or costs ... can
+      reduce your life total below 1 as normal"), which is lost on top of it. 120.4d speaks
+      of "the damage event" only; the rules don't have an example of the rest.
+    - The example has the life Awe Strike has the player gain in the damage event ("the
+      damage event becomes [5 damage is dealt to the defending player, the defending player
+      gains 5 life]"), while 615.5 has the additional effect of a prevention effect take
+      place "immediately afterward". The reference follows the example for what it is
+      about, life gained, which goes through the effects with the damage's results and
+      happens in the damage's group; it follows 615.5 for every other additional effect
+      (counters, draws, damage), which is a step after it.
+    (Until replace-ref-update it looked at the life loss alone, and the life gained for
+    prevented damage came in a group after the damage.)
 
 ## What it covers
 
@@ -404,7 +442,7 @@ regeneration, 614.9 redirection, 614.10 skips and 614.10a–b, 614.11/614.11a dr
 614.12 and 614.12a–c, 614.13 and 614.13a–b), 614.15 self-replacement, 614.16, 614.17/614.17c/614.17d;
 615.1 through 615.13; 616.1, 616.1a–g, 616.2; and the replacement effects of counters
 (122.1c–d, 122.1h, 122.6a), 119.7, 119.10, 120.3–120.4, 121.2/121.4/121.6, 306.5b, 310.4b,
-701.4a (behold), 701.8, 701.19, 701.20b, 702.89a (umbra armor), 707.2.
+121.1, 121.7 and 122.2 (added by replace-ref-update), 701.4a (behold), 701.8, 701.19, 701.20b, 702.89a (umbra armor), 707.2.
 
 Tests: every example in CR 614–616 (`cr_example!`), the rules above (`cr!`), and the
 rulings of the replacement and prevention cards named by the work item (`ruling!`):
@@ -418,11 +456,14 @@ Reflection, Black Vise, Thunder-Thrash Elder, Fortune Thief (Progenitus and Kitc
 Finks modeled without rulings); added by nversion-replacement-4: Vesuva, Body Double,
 Grafdigger's Cage, Vorinclex, Monstrous Raider, Harm's Way, Dauthi Voidwalker,
 Grumgully, the Generous, Hyena Umbra, Port Town (Theorist's Sanctum without rulings);
-added by replace-ref-update: Rhythm of the Wild (with Rescuer Sphinx).
+added by replace-ref-update: Rhythm of the Wild (with Rescuer Sphinx); Awe Strike and
+Boon Reflection in 120.4d's examples.
 
 Added by replace-ref-update: one simultaneous step (reading 3; `simultaneous`), CR 614.4,
 614.6, 121.7; 614.13a as it is worded now, objects leaving any zone at the same time
-included (reading 22; `enter_choices`).
+included (reading 22; `enter_choices`); a floor on a life total and the life gained in
+the same damage event, CR 120.4d with both its examples (reading 23; `life_floor`); an
+attempted draw isn't a card drawn, CR 121.1 (reading 13).
 
 Added by nversion-replacement-3 (each with a test): one effect doing several
 modifications (`Action::All`, CR 614.1c, 616.1; `cards_counters::one_ability_entering_tapped_with_counters_is_one_effect`);

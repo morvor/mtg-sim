@@ -490,8 +490,9 @@ pub enum Action {
     },
     Prevent {
         amount: PreventAmount,
-        /// Additional effect, after the prevention (CR 615.5). `event_amount` in these
-        /// is the amount prevented.
+        /// Additional effect, after the prevention (CR 615.5), except that life gained is
+        /// a part of the damage event (`gain_life`; CR 120.4d's example, README reading
+        /// 23). `event_amount` in these is the amount prevented.
         #[serde(default)]
         then: Vec<Template>,
     },
@@ -522,9 +523,10 @@ pub enum Action {
         to: Target,
     },
     /// "Damage that would reduce your life total to less than N reduces it to N
-    /// instead" (applies to the life loss that is damage's result, CR 120.4c, when it
-    /// would take a life total of N or more below N; not to a life total already less
-    /// than N, Fortune Thief's ruling).
+    /// instead" (applies to the life loss that is damage's result, CR 120.4c, when the
+    /// damage event would take a life total of N or more below N, the life the player gains
+    /// in it counted, CR 120.4d's example, and leaves the total at N; not to a life total
+    /// already less than N, Fortune Thief's ruling). README reading 23.
     LifeFloor {
         floor: i64,
     },

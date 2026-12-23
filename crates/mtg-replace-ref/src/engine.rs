@@ -117,6 +117,8 @@ pub fn run(input: &Input) -> Outcome {
         lineages: 0,
         game_over: false,
         thens: vec![],
+        gains: vec![],
+        damage_life: vec![],
         split_off: vec![],
     };
     for step in &input.steps {
@@ -150,11 +152,14 @@ struct Pending {
     /// It is a result of damage, or replaces one: damage dealt instead of a result has
     /// results on which the effects already applied get no new opportunity (CR 614.5).
     of_result: bool,
+    /// It is part of a damage event: damage, a result of damage, or what replaces either.
+    of_damage: bool,
 }
 
 impl Pending {
     fn new(ev: Event) -> Self {
         Pending {
+            of_damage: matches!(ev, Event::Damage { .. }),
             ev,
             applied: BTreeSet::new(),
             after: vec![],
@@ -172,6 +177,7 @@ impl Pending {
             commits: None,
             lineage: self.lineage,
             of_result: self.of_result,
+            of_damage: self.of_damage,
         }
     }
     fn is_draw(&self) -> bool {
@@ -189,9 +195,8 @@ enum Resolution {
     /// objects it moves as it enters, CR 614.13): those steps, and the entering event,
     /// which is offered again to the remaining effects once they have happened (616.1f).
     Waits(Vec<Vec<Pending>>, Pending),
-    /// An entering permanent with an effect that has a player choose objects that will
-    /// change zones: which can be chosen depends on what this many of the step's next
-    /// events turn into, so it is offered to the effects after them.
+    /// What an effect does to it depends on what this many of the step's next events turn
+    /// into, so it is offered to the effects after them (see [`Engine::unsettled`]).
     After(usize, Pending),
 }
 
@@ -267,6 +272,12 @@ struct Engine<'a> {
     /// Knight's and Phantom Tiger's rulings: damage from several sources at once, "its
     /// prevention effect will apply once to all that damage").
     thens: Vec<Vec<PendingThen>>,
+    /// Life gained for each damage event a `prevent_each` effect prevents, to join the
+    /// damage event (see [`gains_life`]).
+    gains: Vec<Pending>,
+    /// For each `run_events` running, what the damage event of its step does to the life
+    /// totals, as far as it has been processed (CR 120.4d's example).
+    damage_life: Vec<BTreeMap<PlayerId, i64>>,
     /// Events split off the event being resolved (the part of the damage a
     /// `redirect_next` leaves with its recipient), to join the step's queue.
     split_off: Vec<Pending>,
@@ -279,6 +290,14 @@ struct PendingThen {
     recipient: Target,
     at: Pending,
     total: u32,
+    /// The life it has a player gain was put into the damage event.
+    gained: bool,
+}
+
+/// A prevention effect's additional effect that is part of the damage event rather than
+/// something after it (CR 120.4d's example; README reading 23).
+fn gains_life(t: &Template) -> bool {
+    matches!(t, Template::GainLife { .. })
 }
 
 /// Evaluation context for filters: who "you" is and which object "this" is.
@@ -855,11 +874,13 @@ impl<'a> Engine<'a> {
             if let (Action::LifeFloor { floor }, Event::LoseLife { player, amount, .. }) =
                 (&e.action, ev)
             {
-                // "Damage that would reduce your life total to less than N": only damage
-                // that takes it from N or more to less. A life total already less than N
-                // goes down as normal (Fortune Thief: "won't apply at all").
+                // "Damage that would reduce your life total to less than N": only a damage
+                // event that takes it from N or more to less, the life the player gains in
+                // it counted (CR 120.4d's example). A life total already less than N goes
+                // down as normal (Fortune Thief: "won't apply at all").
                 let life = self.state.player(*player).map_or(0, |x| x.life);
-                if life < *floor || life - i64::from(*amount) >= *floor {
+                let after = self.life_after_damage(*player);
+                if life < *floor || after.saturating_sub(i64::from(*amount)) >= *floor {
                     continue;
                 }
             }
@@ -993,6 +1014,8 @@ impl<'a> Engine<'a> {
         self.note_entering(&pend, &mut pushed);
 
         self.thens.push(vec![]);
+        self.damage_life.push(BTreeMap::new());
+        let outer_gains = std::mem::take(&mut self.gains);
         let mut happens: Vec<Event> = vec![];
         let mut later: Vec<Vec<Pending>> = vec![];
         let mut waiting: Vec<(Vec<Vec<Pending>>, Pending)> = vec![];
@@ -1065,6 +1088,7 @@ impl<'a> Engine<'a> {
                         if p.of_result && matches!(p.ev, Event::Damage { .. }) {
                             had.extend(&p.applied);
                         }
+                        self.note_life(&p);
                         later.append(&mut p.after);
                         happens.push(p.ev);
                     }
@@ -1094,9 +1118,10 @@ impl<'a> Engine<'a> {
                     Resolution::Waits(costs, p) => waiting.push((costs, p)),
                     Resolution::After(mut n, p) => {
                         // Still in the order of the input among those put off.
-                        while queue
-                            .get(n)
-                            .is_some_and(|q| q.ev.entering().is_some() && q.lineage < p.lineage)
+                        while p.ev.entering().is_some()
+                            && queue
+                                .get(n)
+                                .is_some_and(|q| q.ev.entering().is_some() && q.lineage < p.lineage)
                         {
                             n += 1;
                         }
@@ -1144,15 +1169,19 @@ impl<'a> Engine<'a> {
                 .collect();
             resulted = happens.len();
             let results = self.damage_results(&dealt);
-            if results.is_empty() {
+            // So does the life a prevention effect has a player gain (120.4d's example).
+            let gains = self.prevention_gains();
+            if results.is_empty() && gains.is_empty() {
                 break;
             }
             let results = results.into_iter().map(|ev| Pending {
                 applied: had.clone(),
                 of_result: true,
+                of_damage: true,
                 ..Pending::new(ev)
             });
-            self.join(&mut queue, results.collect());
+            let results = results.chain(gains).collect();
+            self.join(&mut queue, results);
         }
         // The prevention effects' additional effects, right after the step (CR 615.5),
         // each once for what it prevented to each recipient.
@@ -1162,10 +1191,13 @@ impl<'a> Engine<'a> {
             else {
                 continue;
             };
-            for tm in then {
+            for tm in then.iter().filter(|tm| !gains_life(tm)) {
                 later.push(self.instantiate(tm, &t.effect, t.cx, &t.at, None, Some(t.total)));
             }
         }
+
+        self.damage_life.pop();
+        self.gains = outer_gains;
 
         // The events happen.
         // "Can't" effects are checked against the game as it is before any of these
@@ -1215,6 +1247,56 @@ impl<'a> Engine<'a> {
             self.entering.push(z.object);
             pushed.push(z.object);
         }
+    }
+
+    /// The life the prevention effects applied so far in this step have players gain: a
+    /// part of the damage event (CR 120.4d's example), processed with its results.
+    fn prevention_gains(&mut self) -> Vec<Pending> {
+        let mut out = std::mem::take(&mut self.gains);
+        let mut waiting = self.thens.pop().unwrap_or_default();
+        for t in waiting.iter_mut().filter(|t| !t.gained) {
+            let (Action::Prevent { then, .. } | Action::PreventEach { then, .. }) =
+                &t.effect.action
+            else {
+                continue;
+            };
+            for tm in then.iter().filter(|tm| gains_life(tm)) {
+                out.extend(self.instantiate(tm, &t.effect, t.cx, &t.at, None, Some(t.total)));
+                t.gained = true;
+            }
+        }
+        self.thens.push(waiting);
+        for p in &mut out {
+            p.of_result = true;
+        }
+        out
+    }
+
+    /// Note what an event that will happen does to a life total, if it is a part of the
+    /// step's damage event.
+    fn note_life(&mut self, p: &Pending) {
+        let (player, n) = match &p.ev {
+            Event::GainLife { player, amount, .. } if p.of_damage => (*player, i64::from(*amount)),
+            Event::LoseLife {
+                player,
+                amount,
+                from_damage: true,
+            } => (*player, -i64::from(*amount)),
+            _ => return,
+        };
+        if self.restricted_by(&p.ev).is_none() {
+            if let Some(l) = self.damage_life.last_mut() {
+                *l.entry(player).or_default() += n;
+            }
+        }
+    }
+
+    /// The life total a player will have from what is already known of the step's damage
+    /// event (nothing else in the step counts).
+    fn life_after_damage(&self, player: PlayerId) -> i64 {
+        let life = self.state.player(player).map_or(0, |x| x.life);
+        let net = self.damage_life.last().and_then(|l| l.get(&player));
+        life.saturating_add(net.copied().unwrap_or(0))
     }
 
     /// An event of this lineage moves its object in the step.
@@ -1716,13 +1798,19 @@ impl<'a> Engine<'a> {
                 if !then.is_empty() && each {
                     let steps: Vec<Vec<Pending>> = then
                         .iter()
+                        .filter(|t| !gains_life(t))
                         .map(|t| self.instantiate(t, eff, cx, p, None, Some(n)))
                         .collect();
                     p.after.extend(steps);
+                    for t in then.iter().filter(|t| gains_life(t)) {
+                        let gains = self.instantiate(t, eff, cx, p, None, Some(n));
+                        self.gains.extend(gains);
+                    }
                 } else if !then.is_empty() {
                     let waiting = self.thens.last_mut().and_then(|v| {
-                        v.iter_mut()
-                            .find(|x| x.effect.id == eff.id && x.recipient == recipient)
+                        v.iter_mut().find(|x| {
+                            x.effect.id == eff.id && x.recipient == recipient && !x.gained
+                        })
                     });
                     match waiting {
                         Some(x) => x.total = x.total.saturating_add(n),
@@ -1733,6 +1821,7 @@ impl<'a> Engine<'a> {
                                 recipient,
                                 at: p.clone(),
                                 total: n,
+                                gained: false,
                             }),
                             None => {
                                 let steps: Vec<Vec<Pending>> = then
@@ -1804,10 +1893,9 @@ impl<'a> Engine<'a> {
             }
             Action::LifeFloor { floor } => {
                 if let Event::LoseLife { player, amount, .. } = &mut p.ev {
-                    let life = self.state.player(*player).map_or(0, |x| x.life);
-                    if life - (*amount as i64) < *floor {
-                        *amount = (life - floor).max(0).min(*amount as i64) as u32;
-                    }
+                    // The damage event leaves the total at the floor.
+                    let left = self.life_after_damage(*player).saturating_sub(*floor);
+                    *amount = left.clamp(0, i64::from(*amount)) as u32;
                 }
                 Applied::Continue
             }
@@ -2016,11 +2104,19 @@ impl<'a> Engine<'a> {
             })
     }
 
-    /// If applying this action to an entering permanent has a player choose objects that
-    /// will change zones, and events of that player still to be processed may move such
-    /// objects or not (a destruction that may be regenerated): how many of the step's next
-    /// events have to be processed first.
+    /// How many of the step's next events have to be processed before this action can be
+    /// judged: if it has a player choose objects that will change zones as a permanent
+    /// enters, that player's events that may move such objects or not (a destruction that
+    /// may be regenerated); if it's a floor on a life total, the life gained in the same
+    /// damage event.
     fn unsettled(&self, action: &Action, cx: Ctx, ev: &Event, rest: &[Event]) -> Option<usize> {
+        if let (Action::LifeFloor { .. }, Event::LoseLife { player, .. }) = (action, ev) {
+            // Whether it applies depends on the life the player gains in the damage event.
+            return rest
+                .iter()
+                .rposition(|e| matches!(e, Event::GainLife { player: p, .. } if p == player))
+                .map(|i| i + 1);
+        }
         ev.entering()?;
         let from = match action {
             Action::EnterMoveChosen { from, .. } => vec![*from],

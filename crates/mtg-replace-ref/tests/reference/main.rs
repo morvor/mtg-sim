@@ -17,4 +17,5 @@ mod cr615;
 mod cr616;
 mod enter_choices;
 mod json;
+mod life_floor;
 mod simultaneous;
