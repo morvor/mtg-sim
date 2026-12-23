@@ -322,7 +322,9 @@ impl Game {
             .unwrap_or(0);
         self.spells_cast_last_turn_by_active = last_spells;
         let ended = (self.turn.number > 0).then(|| self.active_players());
-        self.turn.number += 1;
+        self.turn.number =
+            crate::multiplayer::grand_melee::next_turn_number(self).unwrap_or(self.turn.number + 1);
+        self.end_delayed_triggers_of_past_turns();
         // An extra turn keeps the turn order where it was (CR 500.7).
         let position = self.turn.turn_order_position();
         self.turn.active = active;
@@ -1111,18 +1113,16 @@ impl Game {
                 }
             }
         }
-        // A "this turn" delayed trigger sees the events of the "until end of turn" effects
-        // ending with it ("When you lose control of that Equipment this turn", Stolen
-        // Uniform ruling: also when the control effect ends).
+        // A "this turn" delayed triggered ability isn't an effect these end (CR 603.7b): it
+        // lasts until the turn is over, so it triggers on what happens as they end ("When
+        // you lose control of that Equipment this turn", Stolen Uniform ruling: also when
+        // the control effect ends) and in the rest of the cleanup steps (CR 514.3a; register
+        // `this-turn-delayed-triggers-end-with-until-end-of-turn-effects`,
+        // `until-end-of-turn-whenever-abilities-last-the-turn`).
         if self.dirty {
             self.recompute();
         }
         self.flush_events();
-        // "Until end of turn, whenever …" delayed triggered abilities (CR 603.7b).
-        self.delayed_triggers.retain(|d| {
-            !(matches!(d.trigger, crate::ability::TriggerCond::ThisTurn(_))
-                && this_turn.is_none_or(|n| d.created_turn == n))
-        });
         // CR 800.4c: an object whose default controller left the game is exiled as soon as
         // the effect giving another player control of it has ended (with the "until end of
         // turn" effects and abilities above), not as a state-based action: that alone gives

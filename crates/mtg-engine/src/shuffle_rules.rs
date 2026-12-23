@@ -68,28 +68,63 @@ pub fn shuffle_into(
 }
 
 /// CR 701.24g: of the (replaced) moves of a simultaneous zone change, those that put an
-/// object into a position of a library that's shuffled by another of them are performed
+/// object into a position of a library that's shuffled at the same time are performed
 /// after the shuffles, so the result is a shuffled library with the object in that
 /// position. The order of the other moves is kept.
-pub fn positions_after_shuffles(_g: &Game, finals: &mut [(usize, ReplEvent)]) {
-    let shuffled: Vec<PlayerId> = finals
-        .iter()
-        .filter_map(|(_, e)| match e {
-            ReplEvent::Move(m) if matches!(m.pos, LibraryPosition::Shuffled) => match m.to {
-                Zone::Library(p) => Some(p),
-                _ => None,
-            },
-            _ => None,
-        })
-        .collect();
-    if shuffled.is_empty() {
-        return;
+///
+/// A library is shuffled by the moves that shuffle an object into it, and because of an
+/// object an effect would have shuffled into it and another effect moves somewhere else
+/// (CR 701.24c, [`EtbInfo::still_shuffled`]; also into a position of the same library:
+/// Darksteel Colossus under Nephalia Academy). Returns the first of the moves to perform
+/// after the shuffles, and the shuffles of the second kind (the library, and who shuffles
+/// it), taken from the moves.
+pub(crate) fn positions_after_shuffles(
+    finals: &mut [(usize, ReplEvent)],
+) -> (usize, Vec<(PlayerId, PlayerId)>) {
+    let mut shuffles: Vec<(PlayerId, PlayerId)> = Vec::new();
+    let mut shuffled: Vec<PlayerId> = Vec::new();
+    for (_, e) in finals.iter_mut() {
+        let ReplEvent::Move(m) = e else { continue };
+        if let Some((library, by)) = m.etb.still_shuffled.take() {
+            shuffles.push((library, by));
+            shuffled.push(library);
+        }
+        if let (Zone::Library(p), LibraryPosition::Shuffled) = (m.to, m.pos) {
+            shuffled.push(p);
+        }
     }
-    // A stable sort: positioned moves into those libraries go last, in their order.
-    finals.sort_by_key(|(_, e)| match e {
-        ReplEvent::Move(m) if !matches!(m.pos, LibraryPosition::Shuffled) => {
+    let positioned = |(_, e): &(usize, ReplEvent)| match e {
+        ReplEvent::Move(m) if m.pos != LibraryPosition::Shuffled => {
             matches!(m.to, Zone::Library(p) if shuffled.contains(&p))
         }
         _ => false,
-    });
+    };
+    // A stable sort: positioned moves into those libraries go last, in their order.
+    finals.sort_by_key(positioned);
+    let first = finals.iter().position(positioned).unwrap_or(finals.len());
+    (first, shuffles)
+}
+
+/// "If one or more creatures would enter from exile ..., their owners shuffle them into their
+/// libraries instead" (Don't Blink): each owner shuffles all of theirs among a simultaneous
+/// zone change's objects into their library at once, so that library is shuffled once (CR
+/// 701.24a), also for a commander among them put into the command zone instead (CR 701.24c).
+pub(crate) fn owners_shuffle_once(finals: &mut [(usize, ReplEvent)]) {
+    let mut shuffled: Vec<PlayerId> = Vec::new();
+    for (_, e) in finals {
+        let ReplEvent::Move(m) = e else { continue };
+        if !m.etb.owners_shuffle {
+            continue;
+        }
+        let library = match (m.to, m.pos, m.etb.still_shuffled) {
+            (Zone::Library(p), LibraryPosition::Shuffled, _) | (_, _, Some((p, _))) => p,
+            _ => continue,
+        };
+        if shuffled.contains(&library) {
+            m.etb.shuffled_along = true;
+            m.etb.still_shuffled = None;
+        } else {
+            shuffled.push(library);
+        }
+    }
 }

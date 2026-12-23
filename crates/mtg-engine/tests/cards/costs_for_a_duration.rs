@@ -64,7 +64,7 @@ fn will_kenrith_makes_that_players_spells_cheaper_until_your_next_turn() {
     let opts = t.g.cast_options(P1, div);
     // (Divination is a sorcery: check the cost, not the timing.)
     let chars = t.obj(div).chars.clone();
-    let cost = t.g.base_total_cost(P1, div, &chars, &opts[0], 0);
+    let cost = t.g.base_total_costs(P1, div, &chars, &opts[0], 0).remove(0);
     assert_eq!(cost.mana.map(|m| m.mana_value()), Some(3));
 }
 
