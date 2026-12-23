@@ -421,22 +421,42 @@ creature with no abilities (1/1 from Humility, +1/+1 counter, Giant Growth); the
    object (numbers, chosen words, the player "you", copied values) — not the resulting
    characteristics. Only effects in the same layer/sublayer and both CDA or both non-CDA
    (613.8a(a), (c)) are compared.
-5. **Applying in dependency order** (613.8b). At each step the earliest-timestamp effect is
-   applied among those that may apply now. An effect may apply now unless it — or another
-   effect in the same dependency loop (strongly connected component) — depends on a remaining
-   effect outside that loop. Within a loop dependencies are ignored (timestamp order), but the
-   loop as a whole waits for the outside effects its members depend on. Debatable on two
-   counts: (a) "waits to apply until just after all of those effects have been applied" is
+5. **Applying in dependency order** (613.8b). A *loop* is a set of effects that depend on each
+   other directly or through other effects (a strongly connected component of "depends on").
+   At each step the earliest-timestamp effect is applied among those that may apply now. An
+   effect may apply now when (i) no member of its own loop with an earlier timestamp is still
+   waiting and (ii) everything it directly depends on is a member of its own loop (an effect
+   in no loop: it depends on nothing still unapplied). Then the remaining effects'
+   dependencies, and so the loops, are worked out afresh (613.8c). Debatable on two counts:
+   (a) "waits to apply until just after all of those effects have been applied" is
    read as "not before them", so a dependent effect with a later timestamp than an
    independent one still applies after it (C at 2, B at 3, A at 5 depending on C: C, B, A);
    the other reading applies a dependent effect immediately after the last effect it depends
    on, ahead of independent effects with earlier timestamps (C, A, B), which matters when A
-   and B are independent but order-sensitive (613.9). (b) A loop member's dependency on an
-   effect outside the loop isn't "ignored" by 613.8b's last sentence here (test
-   `effects_in_a_loop_wait_for_an_effect_outside_it`). The engine takes both readings, (b)
-   since nversion-layers-2 found it applying a loop member ahead of the outside effect
-   another member waited for (registers `dependent-effect-waits-without-jumping-ahead` and
-   `dependency-loop-waits-as-a-whole`, provisional).
+   and B are independent but order-sensitive (613.9). The engine takes the same reading
+   (register `dependent-effect-waits-without-jumping-ahead`, provisional).
+   (b) 613.8b doesn't say what happens when a member of a loop also depends on an effect
+   outside the loop. Here a loop starts as soon as its oldest remaining member depends on
+   nothing outside it: a younger member's dependency on an outside effect doesn't hold back
+   older members, and nothing waits for an effect it doesn't depend on, except that a member
+   waits for the older members of its loop; when the oldest remaining member does depend on
+   something outside, the loop waits for that. This reading was settled on Dec 23, 2026, from:
+   - David DeLaney, Wizards NetRep, May 3, 2002
+     (<https://groups.google.com/g/rec.games.trading-cards.magic.rules/c/5ZT2WeRBx38>): the
+     loop stays in timestamp order "except for pieces that are either dependent on something
+     outside the loop, or pieces that are being "pushed" by earlier-timestamped pieces that
+     are thus dependent"; his worked example, a loop whose youngest member waits for something
+     outside, ends "So we end up A,B,D,E,C again".
+   - The rules experts' list two weeks later
+     (<https://groups.google.com/g/rec.games.trading-cards.magic.rules/c/ZcTOhjPXPjM>): "move
+     that something, plus everything in the loop timestamped after it".
+
+   Tests (`dependencies.rs`): the oldest member waits in
+   `a_loop_waits_for_what_its_oldest_member_depends_on` and
+   `life_and_limb_and_blood_moon_wait_for_prismatic_omen`; a younger one in
+   `conspiracy_and_life_and_limb_start_before_blood_moon` and
+   `maskwood_nexus_and_life_and_limb_start_before_yavimaya`; both, with made-up effects, in
+   `only_the_oldest_waiting_member_holds_a_loop_back`.
 6. **Timestamps of static abilities' effects** (613.7a). Sort key: (the later of the object's
    timestamp and the granting effect's timestamp; then the granting effect's timestamp, so an
    object's own abilities' effects precede granted ones when the first part ties; then rank;

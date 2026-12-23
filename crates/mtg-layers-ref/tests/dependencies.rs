@@ -423,13 +423,13 @@ fn player_effects_come_after_objects() {
 }
 
 #[test]
-fn effects_in_a_loop_wait_for_an_effect_outside_it() {
+fn a_loop_waits_for_what_its_oldest_member_depends_on() {
     cr!("613.8b", "613.8c");
     // Life and Limb and Blood Moon depend on each other; Life and Limb also depends on a
     // later resolved effect making Ruins a Forest (it changes what Life and Limb applies to).
-    // The loop waits for that effect as a whole: it applies first, though its timestamp is
-    // the latest, and Blood Moon (which depends on nothing outside the loop) waits with Life
-    // and Limb rather than applying before it.
+    // Life and Limb is the loop's oldest member, so the loop waits for that effect: it applies
+    // first, though its timestamp is the latest, and Blood Moon (which depends on nothing
+    // outside the loop) waits for Life and Limb, the older member of its loop.
     let mut sap = perm("sap", 5, saproling_token());
     sap.token = true;
     let out = run(
@@ -458,4 +458,202 @@ fn effects_in_a_loop_wait_for_an_effect_outside_it() {
     let ruins = out.o("ruins");
     assert!(ruins.is(Creature) && ruins.has_subtype("Mountain") && !ruins.has_subtype("Forest"));
     assert_eq!(ruins.pt(), Some((1, 1)));
+}
+
+const CONSPIRACY: &str = "conspiracy:Creatures you control are the chosen type.";
+const NEXUS: &str = "nexus:Creatures you control are every creature type.";
+const LIFE_AND_LIMB: &str = "ll:All Forests and all Saprolings are 1/1 green Saproling creatures and Forest lands in addition to their other types.";
+const BLOOD_MOON: &str = "moon:Nonbasic lands are Mountains.";
+const OMEN: &str =
+    "omen:Lands you control are every basic land type in addition to their other types.";
+const YAVIMAYA: &str = "yavimaya:Each land is a Forest in addition to its other land types.";
+
+/// The object's land types among the basic ones.
+fn basic_land_types(o: &ComputedObject) -> Vec<&'static str> {
+    ["Plains", "Island", "Swamp", "Mountain", "Forest"]
+        .into_iter()
+        .filter(|t| o.has_subtype(t))
+        .collect()
+}
+
+/// A 1/1 green Saproling creature land whose only land type is Mountain: what Life and Limb,
+/// then Blood Moon, make of a nonbasic object.
+fn assert_saproling_mountain(o: &ComputedObject) {
+    assert!(o.is(Creature) && o.is(Land), "{}", o.id);
+    assert!(o.has_subtype("Saproling"), "{}", o.id);
+    assert_eq!(basic_land_types(o), vec!["Mountain"], "{}", o.id);
+    assert_eq!(o.pt(), Some((1, 1)), "{}", o.id);
+    assert_eq!(o.colors, vec![Green], "{}", o.id);
+    assert_eq!(names(o), vec!["{T}: Add {R}."], "{}", o.id);
+}
+
+#[test]
+fn life_and_limb_and_blood_moon_wait_for_prismatic_omen() {
+    cr!("613.8a", "613.8b", "613.8c", "305.7");
+    let board = |saproling_controller| {
+        let mut sap = perm("sap", 6, saproling_token()).controlled_by(saproling_controller);
+        sap.token = true;
+        vec![
+            perm("ll", 1, life_and_limb()),
+            perm("moon", 2, blood_moon()),
+            perm("omen", 3, prismatic_omen()),
+            perm("township", 4, gavony_township()),
+            perm("trop", 5, tropical_island()),
+            sap,
+        ]
+    };
+    // An opponent's Saproling: Life and Limb and Blood Moon form a loop (Tropical Island, the
+    // Saproling). Life and Limb, the older, also depends on the Omen, which makes the Township
+    // a Forest; the Omen depends on neither. So the loop waits for the Omen.
+    let out = run(board(1), vec![]);
+    assert_eq!(out.applied_in("4"), vec![OMEN, LIFE_AND_LIMB, BLOOD_MOON]);
+    for id in ["township", "trop", "sap"] {
+        assert_saproling_mountain(out.o(id));
+    }
+
+    // The Omen's controller's own Saproling: Life and Limb makes it a land they control, so
+    // the Omen depends on Life and Limb too. All three are one loop, in timestamp order: the
+    // Township isn't a Forest when Life and Limb applies, and the Omen applies last.
+    let out = run(board(0), vec![]);
+    assert_eq!(out.applied_in("4"), vec![LIFE_AND_LIMB, BLOOD_MOON, OMEN]);
+    let township = out.o("township");
+    assert!(township.is(Land) && !township.is(Creature));
+    assert!(!township.has_ability("{T}: Add {C}."));
+    for id in ["township", "trop", "sap"] {
+        let o = out.o(id);
+        assert_eq!(basic_land_types(o).len(), 5, "{id}");
+        assert_eq!(o.abilities.len(), 5, "{id}: {:?}", names(o));
+        assert_eq!(o.is(Creature), id != "township", "{id}");
+    }
+}
+
+#[test]
+fn conspiracy_and_life_and_limb_start_before_blood_moon() {
+    cr!("613.8a", "613.8b", "613.8c", "305.7");
+    // Conspiracy depends on Life and Limb (which makes Stomping Ground a creature) and Life
+    // and Limb on Conspiracy (which makes the Kobolds a Saproling). Life and Limb also depends
+    // on Blood Moon (which stops Stomping Ground being a Forest), and Blood Moon on nothing
+    // yet. Conspiracy, the loop's oldest member, depends on nothing outside it, so it applies
+    // first. Then the Kobolds are a Saproling, which Life and Limb would make a nonbasic land:
+    // Blood Moon now depends on Life and Limb as well, a loop in timestamp order.
+    let out = run(
+        vec![
+            perm("conspiracy", 1, conspiracy()).with_choice("creature_type", "Saproling"),
+            perm("ll", 2, life_and_limb()),
+            perm("moon", 3, blood_moon()),
+            perm("ground", 4, stomping_ground()),
+            perm("kobolds", 5, kobolds_of_kher_keep()),
+        ],
+        vec![],
+    );
+    assert_eq!(
+        out.applied_in("4"),
+        vec![CONSPIRACY, LIFE_AND_LIMB, BLOOD_MOON]
+    );
+    for id in ["ground", "kobolds"] {
+        assert_saproling_mountain(out.o(id));
+    }
+    // Conspiracy's effect replaced the Kobolds' creature type.
+    assert!(!out.o("kobolds").has_subtype("Kobold"));
+}
+
+#[test]
+fn maskwood_nexus_and_life_and_limb_start_before_yavimaya() {
+    cr!("613.8a", "613.8b", "613.8c", "305.6");
+    for with_forest in [false, true] {
+        let mut objs = vec![
+            perm("nexus", 1, maskwood_nexus()),
+            perm("ll", 2, life_and_limb()),
+            perm("yavimaya", 3, yavimaya()),
+            perm("bear", 4, grizzly_bears()),
+            perm("plains", 5, plains()),
+        ];
+        if with_forest {
+            objs.push(perm("forest", 6, forest()));
+        }
+        let out = run(objs, vec![]);
+        // Life and Limb depends on the Nexus (which makes the Bears a Saproling) and on
+        // Yavimaya (which makes the Plains a Forest). Without a Forest it applies to nothing
+        // yet, so nothing depends on it and the Nexus, the oldest, applies first. With one,
+        // the Nexus depends on it (it makes the Forest a creature): a loop whose oldest member
+        // depends on nothing outside, so again the Nexus applies first. Then Yavimaya depends
+        // on Life and Limb, which would make the Bears a land: a loop in timestamp order.
+        assert_eq!(
+            out.applied_in("4"),
+            vec![NEXUS, LIFE_AND_LIMB, YAVIMAYA],
+            "forest: {with_forest}"
+        );
+        let p = out.o("plains");
+        assert_eq!(p.card_types, vec![Land]);
+        assert_eq!(basic_land_types(p), vec!["Plains", "Forest"]);
+        assert_eq!(p.abilities.len(), 2);
+        assert!(p.has_ability("{T}: Add {W}.") && p.has_ability("{T}: Add {G}."));
+        let y = out.o("yavimaya");
+        assert_eq!(y.card_types, vec![Land]);
+        assert_eq!(basic_land_types(y), vec!["Forest"]);
+        let bear = out.o("bear");
+        assert!(bear.is(Creature) && bear.is(Land));
+        assert!(bear.has_subtype("Elf") && bear.has_subtype("Saproling"));
+        assert_eq!(basic_land_types(bear), vec!["Forest"]);
+        assert_eq!(bear.pt(), Some((1, 1)));
+        assert_eq!(bear.colors, vec![Green]);
+        assert_eq!(names(bear), vec!["{T}: Add {G}."]);
+        if with_forest {
+            // A creature only after the Nexus has applied: a Saproling and nothing else.
+            let f = out.o("forest");
+            assert!(f.is(Creature) && f.is(Land));
+            assert!(f.has_subtype("Saproling") && !f.has_subtype("Elf"));
+            assert_eq!(f.pt(), Some((1, 1)));
+        }
+    }
+}
+
+#[test]
+fn only_the_oldest_waiting_member_holds_a_loop_back() {
+    cr!("613.8a", "613.8b", "613.8c");
+    // "Each [from] is a [to] in addition to its other types."
+    let adds = |id: &str, ts: u64, from: &str, to: &str| {
+        perm(
+            id,
+            ts,
+            Characteristics::card(id, "", &[Enchantment]).with_ability(Ability::static_(
+                "adds",
+                EffectSpec::new(
+                    Affects::matching(Filter::subtype(from)),
+                    vec![Modification::add_types(&[], &[to])],
+                ),
+            )),
+        )
+    };
+    let creature =
+        |id: &str, t: &str| perm(id, 10, Characteristics::creature(id, "{1}", &[t], 1, 1));
+    // A, B and C form a loop, each depending on the one before it (A on C). C also depends on
+    // E, outside the loop, and nothing concerns D.
+    let applied = |ts: [u64; 5]| -> Vec<String> {
+        let out = run(
+            vec![
+                adds("A", ts[0], "Elf", "Goblin"),
+                adds("B", ts[1], "Goblin", "Orc"),
+                adds("C", ts[2], "Orc", "Elf"),
+                adds("D", ts[3], "Wall", "Treefolk"),
+                adds("E", ts[4], "Zombie", "Orc"),
+                creature("elf", "Elf"),
+                creature("goblin", "Goblin"),
+                creature("orc", "Orc"),
+                creature("wall", "Wall"),
+                creature("zombie", "Zombie"),
+            ],
+            vec![],
+        );
+        // C applies after E in every order.
+        assert!(out.o("zombie").has_subtype("Orc") && out.o("zombie").has_subtype("Elf"));
+        out.applied_in("4")
+            .iter()
+            .map(|e| e.trim_end_matches(":adds").to_string())
+            .collect()
+    };
+    // C is the youngest member: A and B don't wait for E, and C applies after it.
+    assert_eq!(applied([1, 2, 3, 4, 5]), ["A", "B", "D", "E", "C"]);
+    // C is the oldest member: the whole loop waits for E (and so applies after D).
+    assert_eq!(applied([2, 3, 1, 4, 5]), ["D", "E", "C", "A", "B"]);
 }

@@ -136,6 +136,11 @@ pub fn runeclaw_bear() -> Characteristics {
     Characteristics::creature("Runeclaw Bear", "{1}{G}", &["Bear"], 2, 2)
 }
 
+pub fn kobolds_of_kher_keep() -> Characteristics {
+    Characteristics::creature("Kobolds of Kher Keep", "{0}", &["Kobold"], 0, 1)
+        .with_color_indicator(&[Red])
+}
+
 pub fn gray_ogre() -> Characteristics {
     Characteristics::creature("Gray Ogre", "{2}{R}", &["Ogre"], 2, 2)
 }
@@ -499,6 +504,55 @@ pub fn island() -> Characteristics {
 /// A nonbasic land with basic land types (Tropical Island: Land — Forest Island).
 pub fn tropical_island() -> Characteristics {
     Characteristics::card("Tropical Island", "", &[Land]).with_subtypes(&["Forest", "Island"])
+}
+
+pub fn plains() -> Characteristics {
+    Characteristics::card("Plains", "", &[Land])
+        .with_supertypes(&[Basic])
+        .with_subtypes(&["Plains"])
+}
+
+pub fn stomping_ground() -> Characteristics {
+    Characteristics::card("Stomping Ground", "", &[Land])
+        .with_subtypes(&["Mountain", "Forest"])
+        .with_ability(kw(
+            "As this land enters, you may pay 2 life. If you don't, it enters tapped.",
+        ))
+}
+
+pub fn gavony_township() -> Characteristics {
+    Characteristics::card("Gavony Township", "", &[Land])
+        .with_ability(kw("{T}: Add {C}."))
+        .with_ability(kw(
+            "{2}{G}{W}, {T}: Put a +1/+1 counter on each creature you control.",
+        ))
+}
+
+pub fn yavimaya() -> Characteristics {
+    Characteristics::card("Yavimaya, Cradle of Growth", "", &[Land])
+        .with_supertypes(&[Legendary])
+        .with_ability(Ability::static_(
+            "Each land is a Forest in addition to its other land types.",
+            EffectSpec::new(
+                Affects::matching(is(Land)),
+                vec![Modification::add_types(&[], &["Forest"])],
+            ),
+        ))
+}
+
+pub fn prismatic_omen() -> Characteristics {
+    Characteristics::card("Prismatic Omen", "{1}{G}", &[Enchantment]).with_ability(
+        Ability::static_(
+            "Lands you control are every basic land type in addition to their other types.",
+            EffectSpec::new(
+                Affects::matching(Filter::and(vec![is(Land), you_control()])),
+                vec![Modification::add_types(
+                    &[],
+                    &["Plains", "Island", "Swamp", "Mountain", "Forest"],
+                )],
+            ),
+        ),
+    )
 }
 
 pub fn svogthos() -> Characteristics {
