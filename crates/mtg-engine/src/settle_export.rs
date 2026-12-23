@@ -57,6 +57,7 @@ use crate::eval::Ctx;
 use crate::game::*;
 use crate::keywords::KeywordKind;
 use crate::object::*;
+use crate::once_each_turn::{self, OnceAction};
 use crate::turn::{Stage, Step};
 use crate::types::*;
 use serde_json::{json, Map, Value as J};
@@ -2091,7 +2092,7 @@ fn trigger_json(
             > 0
     };
     // CR 603.2h: "Do this only once each turn" — once done, it doesn't trigger.
-    if t.do_once_per_turn && counted(a.uid | crate::triggers::turn_keys::DONE_ONCE) {
+    if t.do_once_per_turn && once_each_turn::taken(g, OnceAction::new(src, a.uid, ctl)) {
         iff = false;
     }
     let (events, cond) = with_choices(g, &ctx, || {

@@ -172,35 +172,34 @@ afterwards).
    since research-settled-1 our engine orders the effects modifying how many counters are
    put among the "enters with" effects, as the reference does, and the label is gone),
    `land-played-this-way-enters-tapped-is-ordered`,
-   `prevented-this-way-once-per-instance`; added by nversion-replacement-4: a
-   face-down card the reference's Grafdigger's Cage stops and ours lets enter,
-   `face-down-entry-checked-as-the-face-down-card`, only when a restriction looks at the
-   card where it is about a type other than land; its two other labels, permanents entering
-   with one that paid a cost and Kalitas's Zombie with a dying Grumgully's counter, went
-   when replace-ref-update made the reference's reading 3 one simultaneous step, and so did
-   the one engine-fixes-dec23-2's review had added for permanents entering together whose
-   own effects replaced their entering (two Lotus Vales, two Sheltered Valleys: none of
-   them is sacrificed for another), `replaced-entry-is-the-entry-as-modified`; added by the
-   review of replace-ref-update:
-   `simultaneous-entries-ordered-by-controller`, when a choice offered other objects than
-   ours only because of what the effects applied before had moved), and the summary
-   counts the disagreements "to triage" apart. A label needs the difference to have that
-   reading's shape (a card put into a hand alone, then the rest, by one replacing effect; a
-   permanent whose own effect replaced its entering in the reference after another effect
-   had modified it, entering as modified there and in ours tapped or with counters only as
-   first proposed; consecutive groups of ours that make up one group of the reference, each
-   before the last the whole of what an instruction does instead of a loss of the game
-   (Lich's Mirror's shuffle) or for a permanent to enter (Heart of Yavimaya's sacrifice),
-   which our engine does as the effect applies and the log nests in the record of the event
-   replaced, moves to one zone, and never a card entering before the step's other events,
-   which could see it there; what's done instead of any other event has to be one group with
-   the step in both, since the review of replace-ref-update; one life gain of the whole
-   amount against one per recipient), not just the card. (A destruction's effects before
-   those on the zone change it is,
-   `destruction-replacements-before-zone-change-replacements`, were labelled too until
-   nversion-replacement-3's review found 616.1g decides it and fixed the reference, reading
-   9.) Each disagreement to triage is a finding: our bug, the reference's, or a new reading
-   to register (`docs/agents/reports/nversion-replacement-2.md` has the triage of the first
+   `prevented-this-way-once-per-instance`), and the summary counts the disagreements "to
+   triage" apart. A label needs the difference to have that reading's shape (a card put into
+   a hand alone, then the rest, by one replacing effect; a permanent whose own effect
+   replaced its entering in the reference after another effect had modified it, entering as
+   modified there and in ours tapped or with counters only as first proposed; consecutive
+   groups of ours that make up one group of the reference, each before the last the whole of
+   what an instruction does instead of a loss of the game (Lich's Mirror's shuffle), which
+   our engine does as the effect applies and the log nests in the record of the event
+   replaced, moves to one zone; what's done instead of any other event has to be one group
+   with the step in both, since the review of replace-ref-update; one life gain of the whole
+   amount against one per recipient), not just the card.
+   Labels that are gone, so that a difference there is a finding: a destruction's effects
+   before those on the zone change it is
+   (`destruction-replacements-before-zone-change-replacements`), since nversion-replacement-3's
+   review found 616.1g decides it and fixed the reference, reading 9; a face-down card the
+   reference's Grafdigger's Cage stopped and ours let enter, since research-settled-2 had ours
+   stop it too (`face-down-entry-checked-in-the-zone-it-leaves`); and, since
+   replace-ref-update made the reference's reading 3 one simultaneous step that all the
+   effects that existed before it apply to, those for what it had performed one after
+   another: permanents entering with one that paid a cost, Kalitas's Zombie with a dying
+   Grumgully's counter and The Darkness Crystal's life for a dying Plague Drone
+   (`replacing-instructions-run-as-the-effect-applies`), or for a dying Rampaging Ferocidon
+   (`cant-effects-exist-as-the-replaced-event-is-proposed`), permanents entering together
+   whose own effects replaced their entering (two Lotus Vales, two Sheltered Valleys;
+   `replaced-entry-is-the-entry-as-modified`), and one of them paid for with what enters or
+   leaves in the same event (`what-moves-with-an-entering-permanent-isnt-used-for-its-entering`).
+   Each disagreement to triage is a finding: our bug, the reference's, or a new reading to
+   register (`docs/agents/reports/nversion-replacement-2.md` has the triage of the first
    run).
 
    What the translation can't show: the snapshot gives the reference our count of the

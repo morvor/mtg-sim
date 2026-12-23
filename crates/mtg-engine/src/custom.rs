@@ -415,9 +415,9 @@ pub fn custom_condition(g: &Game, name: &str, ctx: &Ctx) -> bool {
         return Color::ALL.iter().all(|c| count(*c) <= n);
     }
     match name {
-        // "if you attacked this turn" (raid): you declared one or more attackers this turn;
-        // only the active player declares attackers (CR 508.1).
-        "you_attacked_this_turn" => g.turn.active == you && !h.attackers.is_empty(),
+        // "if you attacked this turn" (raid): one or more creatures you controlled were
+        // declared as attackers this turn (CR 508.3d).
+        "you_attacked_this_turn" => h.attacking_players.contains(&you),
         // "if a permanent you controlled left the battlefield this turn" (last known
         // information of the permanents that left).
         "permanent_you_controlled_left_this_turn" => h

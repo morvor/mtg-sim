@@ -55,33 +55,23 @@ pub struct ZoneState {
     pub piles: Vec<(ObjectId, u32)>,
     #[serde(default)]
     pub next_pile: u32,
-    /// Permanents chosen to be sacrificed as the objects of the move being performed enter
-    /// the battlefield ("as this enters, you may sacrifice ...", devour, CR 702.82a), with
-    /// the player sacrificing each. They're all sacrificed at the same time once every
-    /// entering object's replacement effects have been applied (see
-    /// [`Game::move_objects`]).
-    #[serde(default)]
-    pub entry_sacrifices: Vec<(ObjectId, PlayerId)>,
+    /// What's to be done as the objects of the move being performed enter the battlefield
+    /// ("as this enters, you may sacrifice ...", devour, CR 702.82a), or instead of one's
+    /// entering ("If this land would enter, sacrifice two untapped lands instead"), all
+    /// together once every entering object's replacement effects have been applied (see
+    /// [`crate::entry_actions`] and [`Game::move_objects`]).
+    #[serde(skip)]
+    pub entry_actions: Vec<crate::entry_actions::EntryAction>,
+    /// The object entering whose "as this enters" or "instead" effect is being applied: what
+    /// that says to do is recorded in [`Self::entry_actions`], not done yet.
+    #[serde(skip)]
+    pub recording_entry: Option<crate::entry_actions::EntryRecording>,
     /// The objects of the move being performed that were to leave their zone without entering
     /// the battlefield: effects modifying how others of its objects, or one of these that is
     /// put onto the battlefield instead (Loxodon Smiter, discarded), enter can't choose them
     /// (CR 614.13a; see [`changing_zones_with_entering`]).
     #[serde(default)]
     pub leaving_together: Vec<ObjectId>,
-    /// While an effect replacing a permanent's entering with instructions is applied ("If
-    /// this artifact would enter, you may discard a land card instead. If you do, put this
-    /// artifact onto the battlefield. If you don't, put it into its owner's graveyard."):
-    /// the object, and where the last of them puts it (and how it enters) once it's carried
-    /// out. What it does is the event replaced, as modified (CR 614.6), so the object moves
-    /// as the others enter that enter at the same time.
-    #[serde(skip)]
-    pub entering_instead: Option<(ObjectId, Option<Box<MoveEv>>)>,
-    /// The objects of the move being performed that such instructions put into another zone
-    /// than the battlefield: "Lotus Vale never enters — it goes directly to your graveyard"
-    /// (its ruling, 2008-04-01), so the move it was to enter by gives no object
-    /// ([`Game::move_objects`]).
-    #[serde(skip)]
-    pub never_entered: Vec<ObjectId>,
     /// Life and energy chosen to be paid as the objects of the move being performed enter
     /// the battlefield at the same time ("as this land enters, you may pay 2 life"). They're
     /// paid once every entering object's replacement effects have been applied (CR 614.12b;
@@ -106,7 +96,7 @@ pub struct ZoneState {
     /// With them, the "can't" effects that existed then (CR 614.17a).
     /// See [`Game::open_batch_statics`].
     #[serde(skip)]
-    pub batch_statics: Option<BatchStatics>,
+    pub batch_statics: Option<EventStatics>,
     /// While damage events dealt at the same time are being replaced (see
     /// [`Game::deal_damage_batch`]): the limited-use replacement effects used up by one of
     /// them. "The next time damage would be dealt ..." applies to all the damage dealt at
@@ -207,8 +197,8 @@ pub const PUT_ON_BOTTOM: &str = "put on the bottom of a library";
 pub const PUT_FROM_TOP: &str = "put into a library from the top";
 
 /// Whether `id` is entering the battlefield, or leaving a zone, in the move whose entering
-/// permanents' replacement effects are being applied, or was chosen to be sacrificed as one
-/// of them enters (devour, [`ZoneState::entry_sacrifices`]): such an effect can't choose it
+/// permanents' replacement effects are being applied, or is to be sacrificed, exiled, ... as
+/// one of them enters (devour, [`ZoneState::entry_actions`]): such an effect can't choose it
 /// among the objects that will also change zones (CR 614.13a: "While applying an effect
 /// that modifies how a permanent enters the battlefield, you may have to choose a number of
 /// objects that will also change zones. You can’t choose the object that will become that
@@ -218,28 +208,8 @@ pub const PUT_FROM_TOP: &str = "put into a library from the top";
 /// [`as_enters_moves_objects`]); entering objects can't be chosen by any.
 pub fn changing_zones_with_entering(g: &Game, id: ObjectId) -> bool {
     g.entering.contains(&id)
-        || !g.entering.is_empty()
-            && (g.zones.leaving_together.contains(&id)
-                || g.zones.entry_sacrifices.iter().any(|(o, _)| *o == id))
-}
-
-/// Whether an instruction or a cost of an effect applied with `ctx` can't move `id`,
-/// because the effect modifies how a permanent enters the battlefield and `id` changes
-/// zones at the same time (CR 614.13a, [`changing_zones_with_entering`]): "If this land
-/// would enter, sacrifice a Forest instead. If you do, put this land onto the battlefield"
-/// (Heart of Yavimaya) with a Forest that a creature entering with it devours, or "you may
-/// discard a land card instead" (Mox Diamond) with a land card discarded at the same time
-/// as the card entering as its copy (an official answer: Callum Milne, Rules NetRep, August
-/// 4, 2015, https://apps.magicjudges.org/forum/topic/19866/). Once the permanent has
-/// entered, the effect's instructions aren't restricted.
-pub fn moving_as_it_enters(g: &Game, ctx: &Ctx, id: ObjectId) -> bool {
-    let entering = if ctx.entering.is_some() {
-        ctx.source
-    } else {
-        let of = ctx.event.as_ref().and_then(|e| e.object);
-        of.filter(|o| g.entering.contains(o))
-    };
-    entering.is_some_and(|o| g.can_move(o)) && changing_zones_with_entering(g, id)
+        || (!g.entering.is_empty() && g.zones.leaving_together.contains(&id))
+        || g.zones.claimed_by_entry(id)
 }
 
 /// Whether an "as [this] enters" effect may move objects it chooses to another zone (CR
@@ -256,6 +226,8 @@ pub fn as_enters_moves_objects(e: &crate::ability::Effect) -> bool {
         | Effect::EnterAs(_)
         | Effect::EnterWithCounters { .. }
         | Effect::AddCounters { .. }
+        | Effect::RemoveCounters { .. }
+        | Effect::TurnFaceDown { .. }
         | Effect::Choose { .. }
         | Effect::ChooseSource { .. }
         | Effect::Store { .. }
@@ -359,7 +331,8 @@ pub fn own_move_replacements(
 }
 
 /// The objects that paying the cost of the spell or ability being resolved moved to a
-/// public zone, as the new objects they became there (CR 400.7j).
+/// public zone, as the new objects they became there (CR 400.7j); a card it milled that was
+/// revealed and put into a hidden zone instead, as it last existed.
 pub const COST_MOVED: Var = vars::USER + 130;
 /// The ability's source, as the new object it became in a public zone, when a cost part
 /// about the source itself moved it there ("Sacrifice ~", "Discard this card", "Exile ~
@@ -470,10 +443,18 @@ pub fn record_cost_moved(
         let now = g.current(*o);
         (now != *o && g.is_live(now) && public(g.obj(now).zone)).then_some(Entity::Object(now))
     };
+    // (A card milled as a cost that a replacement effect revealed and put into a hidden
+    // zone is recorded as it last existed: `Game::mill_seen`, the only library cards a cost
+    // moves to a hidden zone.)
+    let unfindable = |o: &ObjectId| {
+        let now = g.current(*o);
+        (now != *o && matches!(g.obj(*o).zone, Zone::Library(_)) && !g.obj(now).zone.is_public())
+            .then_some(Entity::Object(*o))
+    };
     let moved: Vec<Entity> = paid
         .objects
         .iter()
-        .filter_map(|o| now_in(o, &|z| z.is_public()))
+        .filter_map(|o| now_in(o, &|z| z.is_public()).or_else(|| unfindable(o)))
         .collect();
     if !moved.is_empty() {
         vars.insert(COST_MOVED, moved);
@@ -1541,17 +1522,21 @@ pub fn custom_effect(g: &mut Game, name: &str, ctx: &mut Ctx) -> bool {
     true
 }
 
-/// The static effects that existed as a simultaneous batch of events was proposed, as
-/// [`ZoneState::batch_statics`] keeps them.
+/// A static replacement ability as [`EventStatics`] keeps it: its source, the source's
+/// controller, its timestamp, the ability and its definition.
+pub type BatchStatic = (ObjectId, PlayerId, Timestamp, Ability, ReplacementDef);
+
+/// The effects of static abilities that existed as events were proposed, kept while those
+/// events are replaced: "Replacement effects must exist before the appropriate event
+/// occurs" (CR 614.4), and so must "can't" effects, which "follow similar rules" (CR
+/// 614.17, 614.17a). See [`ZoneState::batch_statics`].
 #[derive(Clone, Debug, Default)]
-pub struct BatchStatics {
-    /// The replacement abilities (CR 614.4): the source, its controller, the timestamp, the
-    /// ability and its definition.
-    pub replacements: Vec<(ObjectId, PlayerId, Timestamp, Ability, ReplacementDef)>,
-    /// The "can't" effects (CR 614.17a): the source, its controller and the restriction.
+pub struct EventStatics {
+    pub replacements: Vec<BatchStatic>,
+    /// The "can't" effects: their source, its controller, and what can't happen.
     pub restrictions: Vec<(ObjectId, PlayerId, Restriction)>,
-    /// Once something has been done instead of one of the batch's events and the rest
-    /// haven't happened yet: the game as it was before all of it.
+    /// Once something has been done instead of one of a batch's events and the rest haven't
+    /// happened yet: the game as it was before all of it.
     pub before: Option<Arc<BeforeBatch>>,
 }
 
@@ -1591,21 +1576,20 @@ impl Game {
     /// CR 614.4: a simultaneous batch of events is about to be offered to the replacement
     /// effects. The static replacement abilities that exist now are the ones that apply to
     /// all its events ([`ZoneState::batch_statics`], read by the pipeline's candidates):
-    /// also once a replacement of an earlier event has carried out instructions that moved
-    /// their source (register `replacing-instructions-run-as-the-effect-applies`: the
-    /// instructions run as the effect applies), and not those of a permanent those
-    /// instructions put onto the battlefield. A batch whose events are part of an
-    /// enclosing batch's (a replacement's instructions, the zone changes destructions
+    /// also once what's done instead of some of them has moved their source (register
+    /// `replacing-instructions-run-as-the-effect-applies`), and not those of a permanent
+    /// that puts onto the battlefield. A batch whose events are part of an enclosing
+    /// batch's (what's done instead of one of its events, the zone changes destructions
     /// become) happens at the same time as it (CR 614.6): the enclosing batch's are the
-    /// ones that apply to it, so the effect of a permanent an earlier event's instructions
-    /// put onto the battlefield doesn't apply to these either. `simultaneous`: the batch
+    /// ones that apply to it, so the effect of a permanent put onto the battlefield instead
+    /// of an earlier event doesn't apply to these either. `simultaneous`: the batch
     /// has two or more events (with one, nothing changes unless it's part of an enclosing
     /// batch, or an effect replaces it with several things, `Game::exec_replacing`). Returns
     /// the enclosing batch's, which the caller gives to [`Game::close_batch_statics`] once its
     /// events are performed.
     ///
     /// The "can't" effects that exist now are kept too ([`Game::cant_effects`]).
-    pub(crate) fn open_batch_statics(&mut self, simultaneous: bool) -> Option<BatchStatics> {
+    pub(crate) fn open_batch_statics(&mut self, simultaneous: bool) -> Option<EventStatics> {
         let prev = self.zones.batch_statics.take();
         if simultaneous || prev.is_some() {
             if self.dirty {
@@ -1613,7 +1597,7 @@ impl Game {
             }
             self.zones.batch_statics = Some(match &prev {
                 Some(enclosing) => enclosing.clone(),
-                None => BatchStatics {
+                None => EventStatics {
                     replacements: self.statics.replacements.clone(),
                     restrictions: self.statics.restrictions.clone(),
                     before: None,
@@ -1624,7 +1608,7 @@ impl Game {
     }
 
     /// The batch [`Game::open_batch_statics`] opened is done; `outer` is what that returned.
-    pub(crate) fn close_batch_statics(&mut self, outer: Option<BatchStatics>) {
+    pub(crate) fn close_batch_statics(&mut self, outer: Option<EventStatics>) {
         let closed = std::mem::replace(&mut self.zones.batch_statics, outer);
         // What was done in it was part of the enclosing batch.
         if let (Some(outer), Some(closed)) = (&mut self.zones.batch_statics, closed) {

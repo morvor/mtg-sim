@@ -158,7 +158,7 @@ fn enter_as_copy_if_you_do(block: &str, ctx: &CompileContext) -> Option<Vec<Abil
             ReplacementDef {
                 event: ReplacementEvent::EntersBattlefield(Filter::Source),
                 action: ReplacementAction::AsEnters(Box::new(extra)),
-                self_replacement: true,
+                self_replacement: false,
                 optional: false,
             },
         ))),

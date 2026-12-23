@@ -77,13 +77,11 @@ pub fn forbids_sacrifice(g: &Game, p: PlayerId, obj: ObjectId, of: Option<CostOf
 impl Game {
     /// Whether the permanent `obj` may be sacrificed to pay a cost with `ctx`: it can be
     /// sacrificed, the spell or ability asking for the cost as it resolves may cause it
-    /// (see `sacrifice_causes`), it isn't changing zones as a permanent the cost is asked
-    /// for enters (CR 614.13a), and paying costs of casting or activating that way isn't
+    /// (see `sacrifice_causes`), and paying costs of casting or activating that way isn't
     /// forbidden.
     pub fn may_sacrifice_for_cost(&self, obj: ObjectId, ctx: &Ctx) -> bool {
         let cause = super::sacrifice_causes::cost_cause(ctx);
         !self.sacrifice_forbidden(obj, cause.as_ref())
-            && !crate::zones::moving_as_it_enters(self, ctx, obj)
             && !forbids_sacrifice(self, self.obj(obj).controller, obj, ctx.cost_of)
     }
 

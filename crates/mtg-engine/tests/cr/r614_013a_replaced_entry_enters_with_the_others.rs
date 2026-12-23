@@ -3,7 +3,8 @@
 //! an effect that replaced its entering put onto the battlefield (Lotus Vale's "If this land
 //! would enter, sacrifice two untapped lands instead. If you do, put this land onto the
 //! battlefield.", Mox Diamond's) enters at the same time as the others of its event (register
-//! `replaced-entry-is-the-entry-as-modified`), so it isn't there yet for the others' effects.
+//! `replaced-entry-is-the-entry-as-modified`), and what's sacrificed or discarded for it is
+//! still there as the others' effects are applied (`entries-worked-out-before-anything-moves`).
 
 use mtg_engine::decision::{Answer, Decision};
 use mtg_engine::object::Zone;
@@ -81,8 +82,12 @@ fn vesuva_cant_copy_a_land_entering_with_it() {
         "Vesuva",
         "If Vesuva somehow enters the battlefield at the same time as another land, Vesuva can't become a copy of that land. You may choose only a land that's already on the battlefield."
     );
-    interp!("replaced-entry-is-the-entry-as-modified");
-    // Lotus Vale's lands are sacrificed first, and it's put onto the battlefield.
+    interp!(
+        "replaced-entry-is-the-entry-as-modified",
+        "entries-worked-out-before-anything-moves"
+    );
+    // Lotus Vale's effect is applied first: it isn't on the battlefield yet, and the two lands
+    // to be sacrificed for it still are.
     let mut t = TestGame::new(2);
     let (ids, from) = reclaim(
         &mut t,
@@ -94,8 +99,8 @@ fn vesuva_cant_copy_a_land_entering_with_it() {
     assert_eq!(copy.len(), 1);
     assert_eq!(
         copy[0].len(),
-        5,
-        "four Forests and the third land: {copy:?}"
+        7,
+        "four Forests and the three others: {copy:?}"
     );
     assert!(!copy[0].contains(&"Lotus Vale".to_string()), "{copy:?}");
 
@@ -255,50 +260,80 @@ fn a_land_doesnt_count_a_lotus_vale_entering_with_it() {
         "Deserted Beach",
         "those other lands are not counted when determining if this land enters the battlefield tapped or untapped."
     );
-    interp!("replaced-entry-is-the-entry-as-modified");
-    // "This land enters tapped unless you control two or fewer [two or more] other lands." Two
-    // of the Plains are sacrificed for Lotus Vale first.
-    for (card, plains, tapped) in [
-        ("Blackcleave Cliffs", 4, false),
-        ("Blackcleave Cliffs", 5, true),
-        ("Deserted Beach", 3, true),
-        ("Deserted Beach", 4, false),
+    interp!(
+        "replaced-entry-is-the-entry-as-modified",
+        "entries-worked-out-before-anything-moves"
+    );
+    // "This land enters tapped unless you control two or fewer [two or more] other lands." It
+    // counts the lands to be sacrificed for Lotus Vale (two) or Heart of Yavimaya (a Forest),
+    // which are still there, and not that land.
+    for (first, card, forests, tapped) in [
+        ("Lotus Vale", "Blackcleave Cliffs", 2, false),
+        ("Lotus Vale", "Blackcleave Cliffs", 3, true),
+        ("Heart of Yavimaya", "Deserted Beach", 1, true),
+        ("Heart of Yavimaya", "Deserted Beach", 2, false),
     ] {
         let mut t = TestGame::new(2);
-        t.lands(P0, "Plains", plains);
-        let (ids, _) = ugin_puts(&mut t, &["Lotus Vale", card], &[]);
+        t.lands(P0, "Forest", forests);
+        let (ids, _) = ugin_puts(&mut t, &[first, card], &[]);
         assert!(ids.iter().all(|c| t.on_battlefield(*c)), "{}", t.dump_log());
-        assert_eq!(t.named_on_battlefield("Plains").len(), plains - 2);
+        let used = if first == "Lotus Vale" { 2 } else { 1 };
+        assert_eq!(t.named_on_battlefield("Forest").len(), forests - used);
         let land = t.g.obj(t.g.current(ids[1]));
-        assert_eq!(land.tapped, tapped, "{card} with {plains} Plains");
+        assert_eq!(land.tapped, tapped, "{card} with {forests} Forests");
     }
 }
 
 #[test]
 fn an_aura_cant_enchant_a_lotus_vale_entering_with_it() {
     cr!("303.4f", "614.6");
-    interp!("replaced-entry-is-the-entry-as-modified");
-    // As for the cards Faith's Reward returns: "You can't choose any permanent cards entering
-    // at the same time as that Aura." Of the four Forests Lotus Vale leaves two.
-    let mut t = TestGame::new(2);
-    t.lands(P0, "Forest", 4);
-    let (ids, from) = ugin_puts(&mut t, &["Lotus Vale", "Wild Growth"], &[]);
-    assert!(t.on_battlefield(ids[0]), "{}", t.dump_log());
-    assert!(t.on_battlefield(ids[1]), "{}", t.dump_log());
-    assert_eq!(
-        offered(&t, from, "Aura will enchant"),
-        [["Forest", "Forest"]]
+    interp!(
+        "replaced-entry-is-the-entry-as-modified",
+        "entries-worked-out-before-anything-moves"
     );
+    // As for the cards Faith's Reward returns: "You can't choose any permanent cards entering
+    // at the same time as that Aura." The two Forests sacrificed for Lotus Vale can still be
+    // chosen; Wild Growth enchanting one goes to the graveyard, as the land does (CR 704.5m).
+    for sacrificed in [false, true] {
+        let mut t = TestGame::new(2);
+        let forests = t.lands(P0, "Forest", 4);
+        for _ in 0..7 {
+            t.library_top(P0, "Shock");
+        }
+        let ugin = t.battlefield(P0, "Ugin, the Spirit Dragon");
+        t.g.add_counters(Entity::Object(ugin), "loyalty", 10, None);
+        let vale = t.hand(P0, "Lotus Vale");
+        let growth = t.hand(P0, "Wild Growth");
+        t.activate(P0, ugin, 2, &[]).unwrap();
+        t.answer_choose(P0, &[Entity::Object(vale), Entity::Object(growth)]);
+        t.answer_choose(
+            P0,
+            &[Entity::Object(forests[0]), Entity::Object(forests[1])],
+        );
+        let host = forests[if sacrificed { 1 } else { 2 }];
+        t.answer_choose(P0, &[Entity::Object(host)]);
+        let from = t.asked().len();
+        t.resolve_all();
+        assert!(t.on_battlefield(vale), "{}", t.dump_log());
+        assert_eq!(offered(&t, from, "Aura will enchant"), [["Forest"; 4]]);
+        assert_eq!(t.on_battlefield(growth), !sacrificed, "{}", t.dump_log());
+        if sacrificed {
+            assert_eq!(t.zone(growth), Zone::Graveyard(P0));
+        }
+    }
 }
 
 #[test]
 fn a_power_counting_lands_doesnt_count_a_lotus_vale_entering_with_the_creature_it_modifies() {
     cr!("614.12", "614.6");
-    interp!("replaced-entry-is-the-entry-as-modified");
+    interp!(
+        "replaced-entry-is-the-entry-as-modified",
+        "entries-worked-out-before-anything-moves"
+    );
     // "Each other creature you control enters with a number of additional +1/+1 counters on it
     // equal to this creature's power ...": Master Biomancer, 2/4, equipped with Blackblade
-    // Reforged ("Equipped creature gets +1/+1 for each land you control."), with the two
-    // Plains left by Lotus Vale.
+    // Reforged ("Equipped creature gets +1/+1 for each land you control."), with the four
+    // Plains, the two to be sacrificed for Lotus Vale among them.
     let mut t = TestGame::new(2);
     t.lands(P0, "Plains", 4);
     let biomancer = t.battlefield(P0, "Master Biomancer");
@@ -308,8 +343,8 @@ fn a_power_counting_lands_doesnt_count_a_lotus_vale_entering_with_the_creature_i
     assert_eq!(t.obj_now(biomancer).power(), 6);
     let (ids, _) = ugin_puts(&mut t, &["Lotus Vale", "Grizzly Bears"], &[]);
     assert!(t.on_battlefield(ids[0]), "{}", t.dump_log());
-    assert_eq!(t.counters(ids[1], "+1/+1"), 4, "{}", t.dump_log());
-    assert_eq!(t.obj_now(biomancer).power(), 5, "Lotus Vale is there now");
+    assert_eq!(t.counters(ids[1], "+1/+1"), 6, "{}", t.dump_log());
+    assert_eq!(t.obj_now(biomancer).power(), 5, "two Plains and Lotus Vale");
 }
 
 #[test]
@@ -375,7 +410,7 @@ fn mox_diamond_cant_discard_a_land_card_entering_with_it() {
 #[test]
 fn a_land_card_being_discarded_isnt_discarded_for_a_mox_diamond_entering_instead() {
     cr!("614.13a", "614.6");
-    interp!("as-enters-choices-that-move-nothing-may-take-leaving-objects");
+    interp!("what-moves-with-an-entering-permanent-isnt-used-for-its-entering");
     // A judge forum question (Rules Q&A, "Discarding Twice the Same Card?", July 21, 2015,
     // https://apps.magicjudges.org/forum/topic/19866/), answered by a forum moderator
     // (Callum Milne, Rules NetRep) on August 4, 2015: "No, Norin cannot discard the land for
@@ -454,5 +489,39 @@ fn cards_entering_from_the_hand_arent_discarded_with_it() {
         assert_eq!(t.hand_size(P0), 0);
         assert!(t.in_graveyard(P0, "Grizzly Bears"));
         assert!(t.in_graveyard(P0, "Shock"));
+    }
+}
+
+#[test]
+fn a_permanent_its_own_effect_puts_into_the_graveyard_is_exiled_by_rest_in_peace() {
+    cr!("614.6", "616.1f", "616.2");
+    interp!("replaced-entry-is-the-entry-as-modified");
+    // "If you don't, put it into its owner's graveyard." is what the entering becomes, so
+    // Rest in Peace's "If a card or token would be put into a graveyard from anywhere, exile
+    // it instead." then applies to it; with nothing sacrificed or discarded, alone or
+    // entering with another permanent.
+    for (card, others) in [
+        ("Mox Diamond", &["Grizzly Bears"][..]),
+        ("Mox Diamond", &[]),
+        ("Lotus Vale", &["Grizzly Bears"]),
+        ("Lotus Vale", &[]),
+    ] {
+        for rest_in_peace in [true, false] {
+            let mut t = TestGame::new(2);
+            if rest_in_peace {
+                t.battlefield(P1, "Rest in Peace");
+            }
+            t.answer_yes(P0, false);
+            let cards = [&[card], others].concat();
+            let (ids, _) = ugin_puts(&mut t, &cards, &["Forest"]);
+            let expected = if rest_in_peace {
+                Zone::Exile
+            } else {
+                Zone::Graveyard(P0)
+            };
+            assert_eq!(t.zone(ids[0]), expected, "{card}: {}", t.dump_log());
+            assert!(ids[1..].iter().all(|o| t.on_battlefield(*o)), "{card}");
+            assert!(t.in_hand(P0, "Forest"), "{card}");
+        }
     }
 }

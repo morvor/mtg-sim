@@ -7,6 +7,7 @@ use crate::events::Event;
 use crate::events::LookbackSnapshot;
 use crate::game::*;
 use crate::object::*;
+use crate::once_each_turn::{self, OnceAction};
 use crate::turn::Step;
 use crate::types::*;
 use std::collections::{BTreeMap, BTreeSet};
@@ -69,7 +70,8 @@ pub fn triggers_on_an_ability_triggering(a: &AbilityDef) -> bool {
 pub mod turn_keys {
     /// Times an activated or triggered ability has resolved this turn (CR 603.7h).
     pub const RESOLVED: u64 = 1 << 63;
-    /// A "Do this only once each turn" action was taken this turn (CR 603.2h).
+    /// The players who took a "Do this only once each turn" action this turn (CR 603.2h),
+    /// one bit each (`once_each_turn`).
     pub const DONE_ONCE: u64 = 1 << 62;
 }
 
@@ -470,10 +472,10 @@ impl Game {
         let mut swapped: Vec<crate::object::GameObject> = Vec::new();
         if let Some(app) = self.lookback_appearance.clone() {
             // The permanents still on the battlefield, and those that left in a later batch
-            // of the same events (an "instead" instruction in the middle of an event splits
-            // it, `Game::end_event_batch`): seen as they were immediately before this batch,
-            // not as they last existed when they left. (Those that left in this batch keep
-            // their last known information: `appearance_before` leaves them out.)
+            // of the same events (the instructions of one atomic action are a batch each,
+            // `Game::end_event_batch`): seen as they were immediately before this batch, not
+            // as they last existed when they left. (Those that left in this batch keep their
+            // last known information: `appearance_before` leaves them out.)
             for o in app.iter() {
                 let i = o.id.0 as usize;
                 if self.battlefield.contains(&o.id) {
@@ -734,6 +736,7 @@ impl Game {
                     BatchPer::ObjectController => {
                         self.event_object_controller(i).map(Entity::Player)
                     }
+                    BatchPer::AttackingPlayer => i.attacking_player.map(Entity::Player),
                 };
                 let mut groups: Vec<Vec<EventInfo>> = Vec::new();
                 let mut group_extra: Vec<usize> = Vec::new();
@@ -858,11 +861,7 @@ impl Game {
                     once_done = matches!(per, BatchPer::AnyPlayer);
                     // CR 603.2h: "Do this only once each turn".
                     if t.do_once_per_turn
-                        && self
-                            .obj(src)
-                            .triggers_this_turn
-                            .get(&(a.uid | turn_keys::DONE_ONCE))
-                            .is_some_and(|n| *n > 0)
+                        && once_each_turn::taken(self, OnceAction::new(src, a.uid, ctl))
                     {
                         continue;
                     }
@@ -928,7 +927,14 @@ impl Game {
                 let colors = o.stack.as_deref().and_then(|si| si.cast.announced_colors);
                 self.history.last_spell_colors = Some(colors.unwrap_or(o.chars.colors));
             }
-            Event::AttackersDeclared { attackers, .. } => {
+            Event::AttackersDeclared {
+                player,
+                attackers,
+                as_declared,
+            } => {
+                for (p, _) in attackers_by_player(attackers, *player, as_declared) {
+                    self.history.attacking_players.insert(p);
+                }
                 for (a, t) in attackers {
                     self.history.attackers.push(*a);
                     if let Entity::Player(p) = t {
@@ -1185,7 +1191,9 @@ impl Game {
                 }
                 // CR 603.2h: "Do this only once each turn" — triggers only if the action
                 // hasn't been taken this turn.
-                if t.do_once_per_turn && counted(self, a.uid | turn_keys::DONE_ONCE) {
+                if t.do_once_per_turn
+                    && once_each_turn::taken(self, OnceAction::new(src, a.uid, ctl))
+                {
                     continue;
                 }
                 if t.once_per_turn {
@@ -1889,6 +1897,7 @@ impl Game {
                                 player: Some(d),
                                 amount: objects.len() as i32,
                                 objects,
+                                attacking_player: Some(ap),
                                 ..Default::default()
                             });
                         }
@@ -2236,7 +2245,10 @@ impl Game {
                     controller,
                 },
             ) => {
-                if self.matches(*o, filter, &ctx) && self.player_rel_matches(*by, *controller, &ctx)
+                // "A creature you control" is a permanent, not a creature card in a graveyard
+                // or a creature spell that became a target (CR 109.2).
+                if crate::target_rules::described_object(self, *o, filter, &ctx)
+                    && self.player_rel_matches(*by, *controller, &ctx)
                 {
                     one(EventInfo {
                         object: Some(*o),

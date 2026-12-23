@@ -480,10 +480,8 @@ const GROUPING_READINGS: &[(&str, &str, GroupingShape)] = &[
     ),
     // What replaces one of several simultaneous events happens with the others in both. But
     // ours performs what replaces a loss of the game (Lich's Mirror's shuffle) before the
-    // check's zone changes, and what a permanent's own effect needs for it to enter ("sacrifice
-    // a Forest instead") as the effect applies, before what is paid for another one (devour),
-    // and records each as a group of its own; the reference has the whole step, and all
-    // that is paid before it, as one group each (its reading 3).
+    // check's zone changes and records it as a group of its own; the reference has the whole
+    // step as one group (its reading 3).
     (
         "] replaced",
         "replacing-instructions-run-as-the-effect-applies",
@@ -507,15 +505,11 @@ struct Simultaneous {
 /// Whether what replaces the event is carried out before the events that happen at the same
 /// time: a loss of the game (a creature that both Lich's Mirror's shuffle and its death would
 /// move does one or the other, by the Mirror's ruling of 2008-10-01, asked as the shuffle
-/// moves it), and a permanent's entering, for what it needs to enter. What replaces another
-/// event happens with the others (`Game::do_waiting_instead`), so a group of its own is a
-/// difference to look at.
+/// moves it). What replaces another event happens with the others
+/// (`Game::do_waiting_instead`), or for a permanent's entering as they enter
+/// (`entry_actions.rs`), so a group of its own is a difference to look at.
 fn replaced_first(e: &EvSnap) -> bool {
-    match e {
-        EvSnap::LoseGame { .. } => true,
-        EvSnap::Move { to, .. } => to == "battlefield",
-        _ => false,
-    }
+    matches!(e, EvSnap::LoseGame { .. })
 }
 
 /// How the simultaneous groups of a registered grouping reading differ.
@@ -527,14 +521,13 @@ enum GroupingShape {
     ChosenThenRest,
     /// Where the reference has one group, ours has two or more in a row that make it up,
     /// each before the last from an instruction of an effect that replaced a loss of the
-    /// game or a permanent's entering ([`replaced_first`]): zone changes to one zone
+    /// game ([`replaced_first`]): zone changes to one zone
     /// (`replacing-instructions-run-as-the-effect-applies`). Events that weren't replaced
     /// are one group in both, and so are what one instruction does and what replaces any
-    /// other event (Kalitas's exile and Zombie), so ours splitting any of those, or
-    /// following the events with some the reference has with them, isn't that reading. Nor
-    /// is a card entering before the step's other events: one whose own effect puts it onto
-    /// the battlefield (Heart of Yavimaya) enters with those entering with it, which could
-    /// see it there otherwise.
+    /// other event (Kalitas's exile and Zombie; what's sacrificed for Heart of Yavimaya and
+    /// for what enters with it), so ours splitting any of those, or following the events
+    /// with some the reference has with them, isn't that reading. Nor is a card entering
+    /// before the step's other events, which could see it there.
     OneStep,
 }
 
@@ -617,9 +610,6 @@ impl GroupingShape {
     }
 }
 
-/// How the finding begins that a choice of objects offered others than ours.
-const OFFERED: &str = "objects offered";
-
 /// The simultaneous groups of each side, for the grouping readings.
 struct Grouping {
     ours: Vec<Simultaneous>,
@@ -680,9 +670,6 @@ struct Differences<'a> {
     ref_applied: &'a [String],
     /// (If they were compared.)
     groups: Option<&'a Grouping>,
-    /// The objects that only one side's choices offered had all been moved by the
-    /// instructions of effects applied before.
-    moved_only: bool,
     modified_then_replaced: &'a [(N, N)],
 }
 
@@ -695,20 +682,8 @@ fn registered_reading(d: &Differences) -> Option<&'static str> {
         theirs,
         ref_applied,
         groups,
-        moved_only,
         modified_then_replaced,
     } = *d;
-    // A choice a permanent entering with others makes, its player having applied another's
-    // effect first: ours offers what's there after that effect's instructions (Vesuva
-    // can't copy the Forest sacrificed for Heart of Yavimaya), the reference what was there
-    // before every such cost, its readings 3 and 15. Only for what they had moved.
-    if moved_only
-        && findings
-            .iter()
-            .all(|f| f.kind == "decision" && f.detail.starts_with(OFFERED))
-    {
-        return Some("simultaneous-entries-ordered-by-controller");
-    }
     // A one-use prevention's "gain life equal to the damage prevented this way" over
     // simultaneous damage: ours one life gain of the total, the reference one per damage
     // event (`prevented-this-way-once-per-instance`).
@@ -797,14 +772,20 @@ enum Pick {
     Objects {
         chosen: Vec<u32>,
         offered: Vec<u32>,
-        /// What the instructions of the effects applied before had moved by then.
-        moved: Vec<u32>,
     },
     Players(Vec<u32>),
     Label(String),
     Targets(Vec<Target>),
-    /// The order of simultaneous damage a prevention shield applies to (sources).
-    ShieldOrder(Vec<u32>),
+    /// Ours applied a prevention shield, or a "the next N damage that would be dealt to ~ is
+    /// dealt to [another] instead" effect, to the damage `source` would deal to `to`: it
+    /// takes as much of that damage as it can, in the order its player put the simultaneous
+    /// damage in (CR 615.7, 614.9).
+    Shield {
+        source: u32,
+        to: Target,
+    },
+    /// No more than the other damage leaves (after every `Shield`).
+    NoShield,
     /// How much of the damage to each recipient a "the next N damage ... is dealt to ...
     /// instead" effect redirects (Harm's Way: ours asks it as a division of N among the
     /// recipients).
@@ -834,11 +815,41 @@ fn relevant(g: &Group, t: &Translated, body: &serde_json::Value) -> bool {
         })
 }
 
+/// The prevention shields (and redirections of "the next N damage") our pipeline applied to
+/// `rec`'s damage, one for each time.
+fn shields_used(rec: &Record, t: &Translated) -> Vec<Pick> {
+    let EvSnap::Damage { source, target, .. } = &rec.event else {
+        return vec![];
+    };
+    let to = match target {
+        EntSnap::Object(o) => Target::Object(*o),
+        EntSnap::Player(p) => Target::Player(*p as u32),
+    };
+    let shield = |s: &&StepSnap| {
+        let id = s.cands.get(s.picked).and_then(|c| t.effect_of(c));
+        s.depth == 0
+            && !s.declined
+            && t.input
+                .effects
+                .iter()
+                .any(|e| Some(e.id) == id && e.shield.is_some())
+    };
+    rec.steps
+        .iter()
+        .filter(shield)
+        .map(|_| Pick::Shield {
+            source: *source,
+            to,
+        })
+        .collect()
+}
+
 fn picks(g: &Group, t: &Translated) -> (Vec<Pick>, Vec<(u32, Vec<r::EffectId>)>) {
     let asked: Vec<&StepSnap> = g.steps().filter(|s| s.asked).collect();
     let mut k = 0;
     let mut out = Vec::new();
-    let mut moved: Vec<u32> = Vec::new();
+    // Our player put the damage prevention shields apply to in an order.
+    let mut ordered = false;
     for rec in g.all() {
         for d in &rec.decisions {
             let kind = d
@@ -947,7 +958,6 @@ fn picks(g: &Group, t: &Translated) -> (Vec<Pick>, Vec<(u32, Vec<r::EffectId>)>)
                         out.push(Pick::Objects {
                             chosen: objs,
                             offered: cands.map(|c| objects(c)).unwrap_or_default(),
-                            moved: moved.clone(),
                         });
                     }
                 }
@@ -957,34 +967,7 @@ fn picks(g: &Group, t: &Translated) -> (Vec<Pick>, Vec<(u32, Vec<r::EffectId>)>)
                         .and_then(|p| p.as_str())
                         .is_some_and(|p| p.contains("prevention shield")) =>
                 {
-                    let items: Vec<String> = body
-                        .get("items")
-                        .and_then(|v| v.as_array())
-                        .map(|a| {
-                            a.iter()
-                                .filter_map(|x| x.as_str().map(String::from))
-                                .collect()
-                        })
-                        .unwrap_or_default();
-                    let order: Vec<usize> = match ans.get("Indices").and_then(|v| v.as_array()) {
-                        Some(v) => v
-                            .iter()
-                            .filter_map(|i| i.as_u64())
-                            .map(|i| i as usize)
-                            .collect(),
-                        None => (0..items.len()).collect(),
-                    };
-                    let src = |s: &str| {
-                        s.rsplit('#')
-                            .next()
-                            .and_then(|n| n.trim().parse::<u32>().ok())
-                    };
-                    out.push(Pick::ShieldOrder(
-                        order
-                            .iter()
-                            .filter_map(|i| items.get(*i).and_then(|x| src(x)))
-                            .collect(),
-                    ));
+                    ordered = true;
                 }
                 // The division of a redirection's N among the recipients of simultaneous
                 // damage (Harm's Way's ruling: "You choose which 2 damage is redirected").
@@ -1064,7 +1047,10 @@ fn picks(g: &Group, t: &Translated) -> (Vec<Pick>, Vec<(u32, Vec<r::EffectId>)>)
                 _ => {}
             }
         }
-        moved.extend(translate::moved_within(rec));
+    }
+    if ordered {
+        out.extend(g.all().flat_map(|rec| shields_used(rec, t)));
+        out.push(Pick::NoShield);
     }
     let offered = asked
         .iter()
@@ -1220,15 +1206,19 @@ fn answer_for(
                 }
                 continue;
             }
-            (DecisionKind::ShieldAmount, Pick::ShieldOrder(order)) => {
-                // Spend as much as possible on the damage ours put first, as little as
-                // possible on the others. (Not used up: it answers each event's amount.)
-                let source = serde_json::from_str::<serde_json::Value>(&d.about)
-                    .ok()
-                    .and_then(|v| v.get("source").and_then(|s| s.as_u64()))
-                    .map(|s| s as u32);
-                let first = order.first().copied() == source;
-                return Some(Answer::Index(if first { 0 } else { d.options.len() - 1 }));
+            // (The most is the first option.)
+            (DecisionKind::ShieldAmount, Pick::Shield { source, to }) => {
+                let about = serde_json::from_str::<Event>(&d.about).ok();
+                about
+                    .is_some_and(|e| {
+                        matches!(e, Event::Damage { source: s, recipient, .. }
+                            if (s, recipient) == (*source, *to))
+                    })
+                    .then_some(Answer::Index(0))
+            }
+            // (The least is the last option. Not used up: it answers each event's amount.)
+            (DecisionKind::ShieldAmount, Pick::NoShield) => {
+                return Some(Answer::Index(d.options.len() - 1));
             }
             (DecisionKind::ChooseObjects, Pick::Objects { chosen, .. })
                 if (d.min..=d.max).contains(&chosen.len()) =>
@@ -1511,13 +1501,8 @@ pub fn compare(g: &Group, after: Option<&Record>) -> Comparison {
     }
     let (mut pool, offered) = picks(g, &t);
     for p in pool.iter_mut() {
-        if let Pick::Objects {
-            chosen,
-            offered,
-            moved,
-        } = p
-        {
-            for o in chosen.iter_mut().chain(offered).chain(moved) {
+        if let Pick::Objects { chosen, offered } = p {
+            for o in chosen.iter_mut().chain(offered) {
                 *o = back.get(o).copied().unwrap_or(*o);
             }
         }
@@ -1910,12 +1895,11 @@ pub fn compare(g: &Group, after: Option<&Record>) -> Comparison {
     // Other decisions the reference offered that we have no answer for, and choices of
     // objects that offered others than ours did.
     let mut used = vec![false; pool.len()];
-    let mut moved_only = true;
     for d in &out.decisions {
         let before = used.clone();
         let answer = answer_for(d, &pool, &mut used, &instances);
         let answered = (0..pool.len()).find(|i| used[*i] && !before[*i]);
-        if let Some(Pick::Objects { offered, moved, .. }) = answered.map(|i| &pool[i]) {
+        if let Some(Pick::Objects { offered, .. }) = answered.map(|i| &pool[i]) {
             let ours: BTreeSet<u32> = offered.iter().copied().collect();
             let theirs: BTreeSet<u32> = d
                 .options
@@ -1926,13 +1910,10 @@ pub fn compare(g: &Group, after: Option<&Record>) -> Comparison {
                 })
                 .collect();
             if ours != theirs {
-                moved_only &= ours
-                    .symmetric_difference(&theirs)
-                    .all(|o| moved.contains(o));
                 findings.push(Finding {
                     kind: "decision".into(),
                     detail: format!(
-                        "{OFFERED} to P{} ({:?}, {}): only ours {:?}, only reference {:?}",
+                        "objects offered to P{} ({:?}, {}): only ours {:?}, only reference {:?}",
                         d.chooser,
                         d.kind,
                         d.rule,
@@ -1956,7 +1937,11 @@ pub fn compare(g: &Group, after: Option<&Record>) -> Comparison {
         if !used[i]
             && !matches!(
                 p,
-                Pick::Effect(..) | Pick::Targets(_) | Pick::ShieldOrder(_) | Pick::Divide(_)
+                Pick::Effect(..)
+                    | Pick::Targets(_)
+                    | Pick::Shield { .. }
+                    | Pick::NoShield
+                    | Pick::Divide(_)
             )
         {
             findings.push(Finding {
@@ -2024,60 +2009,8 @@ pub fn compare(g: &Group, after: Option<&Record>) -> Comparison {
             theirs: &theirs_v,
             ref_applied: &c.ref_applied,
             groups: grouping.as_ref(),
-            moved_only,
             modified_then_replaced: &modified_then_replaced(&out.applications, &t.input),
         });
-        // A card put onto the battlefield face down, which a "can't enter" effect looking at
-        // the card where it is (Grafdigger's Cage) stops in the reference, and ours checks
-        // as the face-down card the effect makes it (Yedora, Grave Gardener's face-down
-        // Forest): only our entering differs.
-        if c.reading.is_none() && findings.iter().all(|f| f.kind == "events") {
-            let (oa, ob) = multiset_diff(&ours_v, &theirs_v);
-            let face_down = |o: u32| {
-                g.all().any(|r| {
-                    std::iter::once(&r.event).chain(r.results.iter()).any(|e| {
-                        matches!(e, EvSnap::Move { obj, face_down: true, to, .. }
-                            if *obj == o && to == "battlefield")
-                    })
-                })
-            };
-            // Stopped by a restriction that looks at the card where it is (the reference's
-            // reading 19, Grafdigger's Cage's ruling) and is about cards of a type other than
-            // land ("Creature cards", "Nonland permanent cards"): one the face-down land card
-            // would meet too (Soulless Jailer's "Permanent cards") is the entry's own case,
-            // where ours stops it as well.
-            let face_up_only = |rid: r::EffectId| {
-                t.input.restrictions.iter().any(|x| {
-                    x.id == rid
-                        && matches!(&x.pattern, r::Pattern::ZoneChange {
-                            object,
-                            object_in_from_zone: true,
-                            ..
-                        } if (!object.types.is_empty() && !object.types.contains(&r::CardType::Land))
-                            || object.not_types.contains(&r::CardType::Land))
-                })
-            };
-            let stopped = |o: u32| {
-                out.ignored.iter().any(|i| {
-                    matches!(&i.event, Event::ZoneChange(z) if z.object == o)
-                        && i.reason
-                            .split("restriction ")
-                            .nth(1)
-                            .and_then(|r| r.split(|c: char| !c.is_ascii_digit()).next())
-                            .and_then(|n| n.parse::<r::EffectId>().ok())
-                            .is_some_and(face_up_only)
-                })
-            };
-            if ob.is_empty()
-                && !oa.is_empty()
-                && oa.iter().all(|n| {
-                    matches!(n, N::Move { obj, to, .. }
-                        if to == "battlefield" && face_down(*obj) && stopped(*obj))
-                })
-            {
-                c.reading = Some("face-down-entry-checked-as-the-face-down-card");
-            }
-        }
     }
     c.status = if findings.is_empty() {
         Status::Agree
@@ -2126,7 +2059,7 @@ mod tests {
         }
     }
 
-    /// The same for a loss of the game or a permanent's entering.
+    /// The same for a loss of the game.
     fn first(e: usize, events: Vec<N>) -> Simultaneous {
         Simultaneous {
             first: true,
@@ -2206,29 +2139,31 @@ mod tests {
         assert!(!OneStep.matches(&kalitas[1..], &[one(&kalitas[1..])]));
         let umbra = [instead(0, vec![mv(61, "graveyard")]), kalitas[2].clone()];
         assert!(!OneStep.matches(&umbra, &[one(&umbra)]));
-        // Nor tokens, or a land its own effect puts onto the battlefield (Heart of
-        // Yavimaya), before what enters with them, which could copy it then (Vesuva).
+        // Nor are tokens, or a card, entering before the step's other events, which could see
+        // them then.
         let tokens = [first(0, vec![token()]), kalitas[2].clone()];
         assert!(!OneStep.matches(&tokens, &[one(&tokens)]));
-        let forest = first(0, vec![mv(1, "graveyard")]);
-        let heart = first(0, vec![mv(2, "battlefield")]);
-        let vesuva = own(vec![mv(3, "battlefield")]);
-        let before = [forest.clone(), heart, vesuva];
-        let together = [one(&before[..1]), one(&before[1..])];
-        assert!(!OneStep.matches(&before, &together));
-        // (Two costs of the one step, both sides having the lands enter together, are.)
+        let returned = [first(0, vec![mv(2, "battlefield")]), kalitas[2].clone()];
+        assert!(!OneStep.matches(&returned, &[one(&returned)]));
+        // What's sacrificed for Heart of Yavimaya apart from what's devoured for a creature
+        // entering with it: not that reading either.
+        let forest = instead(0, vec![mv(1, "graveyard")]);
         let devoured = own(vec![mv(4, "graveyard")]);
-        let costs = [forest, devoured, own(together[1].clone())];
-        assert!(OneStep.matches(&costs, &[one(&costs[..2]), together[1].clone()]));
-        // What one instruction does split apart (Lotus Vale's "sacrifice two untapped
-        // lands instead"): not that reading.
-        let lands = [
-            first(0, vec![mv(2, "graveyard")]),
-            first(0, vec![mv(3, "graveyard")]),
+        let costs = [
+            forest,
+            devoured,
+            own(vec![mv(2, "battlefield"), mv(3, "battlefield")]),
         ];
-        assert!(!OneStep.matches(&lands, &[one(&lands)]));
-        let vale = [&lands[..], &[own(vec![mv(4, "battlefield")])]].concat();
-        assert!(!OneStep.matches(&vale, &[one(&vale)]));
+        assert!(!OneStep.matches(&costs, &[one(&costs[..2]), one(&costs[2..])]));
+        // What one instruction does split apart ("shuffle your hand, your graveyard, and all
+        // permanents you own into your library"): not that reading.
+        let shuffled = [
+            first(0, vec![mv(2, "library")]),
+            first(0, vec![mv(3, "library")]),
+        ];
+        assert!(!OneStep.matches(&shuffled, &[one(&shuffled)]));
+        let then = [&shuffled[..], &[kalitas[2].clone()]].concat();
+        assert!(!OneStep.matches(&then, &[one(&then)]));
         // Nor the step's own events split apart, with or without something replaced in it,
         // and whatever zones they go to.
         let deaths = [
@@ -2285,7 +2220,6 @@ mod tests {
                 theirs,
                 ref_applied: &[],
                 groups: None,
-                moved_only: false,
                 modified_then_replaced: known,
             })
         };

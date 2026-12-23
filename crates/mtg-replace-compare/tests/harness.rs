@@ -46,6 +46,7 @@ fn the_sides_agree_where_the_rules_are_plain() {
         "lichs_mirror_shuffles_another_players_mirror_away",
         "sculpting_steel_as_a_mox_diamond",
         "vesuva_as_a_lotus_vale",
+        "copy_artifact_copies_an_artifact_under_kismet",
         "two_lotus_vales_entering_together",
         "two_sheltered_valleys_entering_together",
         "plague_drone_dying_alone_to_the_darkness_crystal",

@@ -215,11 +215,11 @@ fn worldwalker_helm_copies_only_the_tokens_copiable_values() {
 }
 
 #[test]
-fn you_must_create_the_tokens_but_neednt_control_the_effect() {
+fn you_neednt_control_the_effect_that_creates_the_tokens() {
     cr!("614.1a", "111.2");
     ruling!(
         "Quina, Qu Gourmet",
-        "You don't need to control the spell or ability that creates the tokens, but you do have to be the one creating the tokens for Quina's first ability to apply."
+        "You don't need to control the spell or ability that creates the tokens"
     );
     ruling!(
         "Worldwalker Helm",

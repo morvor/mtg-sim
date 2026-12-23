@@ -1723,7 +1723,7 @@ Second round (the coordinator's request, Dec 3: the brief's steps 3 and 6 in ful
   event."): the state-based actions the check performed before its zone changes now happen after them, so a
   permanent leaving in the check keeps its last known information from before them: a player's speed starting
   (704.5aa: "If a player controls a permanent with start your engines! and that player has no speed, that player's
-  speed becomes 1."), a regeneration replacing a destruction (701.19a, `ZoneState::sba_regenerated`,
+  speed becomes 1."), a regeneration replacing a destruction (701.19a, `ZoneState::regenerated_instead`,
   `Game::regenerate_now`; the destructions' other replacement events too), space sculptor's sector designations
   (704.5u) and planeswalking away from a phenomenon (704.6f: "In a Planechase game, if a phenomenon card is face up in
   the command zone, and it isn't the source of a triggered ability that has triggered but not yet left the stack,
@@ -2796,38 +2796,46 @@ Left by the review fixes of work item cr-update-2026-11 (Dec 12).
   chosen; when the opponent who will choose a target isn't known yet, a mode is offered if any opponent could choose
   one, so the controller can then pick an opponent who can't.
 - **Left by user-decisions-dec23-a** (Dec 23):
-  - A battle *leaving* the battlefield is judged by its controller in a game with a limited range of influence, not
-    also through its protector (CR 801.2d); the user's answer covers entering only (S; Super Shredder, Last Laugh,
-    Liability, Kothophed, Soul Hoarder, Patron of the Nezumi, Warped Devotion, The War Doctor).
-  - "Do this only once each turn" (603.2h) is recorded from the last instruction's outcome (`stack.rs`,
-    `DONE_ONCE`), not from the "you may" or payment: Amzu, Swarm's Hunger with mana value 0 cards makes three
-    Insects in a turn, G'raha Tia, Scion Reborn with Lotus Petals three Heroes, and Lucy MacLean targeting its
-    controller acts again (S-M).
-  - A later instruction overwrites whether the earlier one was done: Fiery Encore with Underrealm Lich discards a
-    nonland card and deals no damage (also Torrent Sculptor // Flamethrower Sonata, Summon: Kujata) (S-M).
+  - **Done (engine-fixes-dec23-4, Dec 23):** a battle leaving the battlefield is judged through its protector too
+    (801.2d; register `leaving-event-owner-not-judged-for-range`, provisional); "Do this only once each turn" (603.2h)
+    records whether the offer was taken (Amzu, G'raha Tia, Lucy MacLean); "Discard a card, then draw a card. When you
+    discard ..." (Fiery Encore, Torrent Sculptor, Summon: Kujata) and "If you do, ... If you don't, ..." (Ravenous
+    Vampire, Entrails Feaster, Crovax the Cursed with Solemnity) aren't changed by the instruction in between; one
+    sentence's damage is one event for Liquid Fire, Cone of Flame, Serpentine Spike, Firespout and Grim Contest; Long
+    River Lurker returns the creature it exiled; copy effects compiled apart from "enter as a copy" (Cursed Mirror with
+    March of the Machines) apply after Gather Specimens (616.1b-c).
+  - **Done (its review, Dec 23):** an action chosen is taken for "do this only once each turn" as soon as it's chosen,
+    by that player only, and not when it can't be chosen (`once_each_turn.rs`: Lucy MacLean's own token, a stolen
+    Nykthos Paragon, Carpet of Flowers with no Islands, Calix with nothing to copy, life that can't be gained); copy
+    effects as a permanent enters apply in the order chosen (Cursed Mirror with Essence of the Wild or Infinite
+    Reflection), one that copied Primal Clay makes its choice, and one that became Lotus Vale is still Lotus Vale after
+    its "instead" (register `instead-of-entering-keeps-the-copy`); what one source deals one recipient at once is one
+    event (Char at yourself with Urza's Armor; register `one-source-one-recipient-at-once-is-one-damage-event`,
+    provisional); a permanent that leaves the game with its owner left the battlefield as it last existed there (Super
+    Shredder, Nikara, The Ozolith, revolt; 603.6c, 800.4a).
+  - A discarded card that Library of Leng puts on top of the library has undefined characteristics (701.9c), but only
+    abilities that trigger on discarding heed that (`discard_rules::discarded_card_matches`): the spell or ability that
+    had it discarded still sees "a nonland card", "that card's mana value" (Fiery Encore, Lord Windgrace, Vohar,
+    Summon: Kujata, Evie Frye, Glacial Dragonhunt, by its text Blast of Genius; about 80 cards; Seasoned Pyromancer is
+    right). Conditions compiled as "not all of them aren't [quality]" need a form that is false for an undefined
+    quality (S-M).
+  - Cursed Mirror that copied Primal Clay or Primal Plasma and became "a 3/3 [artifact] creature" as it entered isn't a
+    creature once the copy effect ends: the choice's compiled options have the power, toughness and keywords but not
+    the card type, and whether that effect outlasts the copy effect is unregistered (S).
   - "If you don't draw a card this way" (Trade Route Envoy), "If you didn't draw cards this way" (Mr. Foxglove)
     and "If you draw one or more cards this way" (Transcendent Archaic) don't look at whether the draw was replaced
     (register `put-a-card-this-way-asks-where-it-went`) (S).
   - The same reading for Puppet Master (its commander goes to the command zone and it still offers {U}{U}{U}),
     Expand the Sphere (compares the number of cards chosen) and Courier of Comestibles (by its compiled form) (S).
-  - Liquid Fire, Cone of Flame and Serpentine Spike deal one sentence's damage separately: a value stored in the
-    sequence keeps `deal_together` from seeing it (S). Urza's Armor prevents 1 from each half of a Psionic Blast at
-    yourself (life 16); whether one source's two amounts are one event for it is unregistered.
-  - `dig_steps.rs` `take` counts a card Grafdigger's Cage keeps where it is as started, and doesn't use `arrivals`;
-    `simultaneous.rs` sets `prev_happened` in two places without clearing `only_started`. No card needs either.
+  - `dig_steps.rs` `take` counts a card Grafdigger's Cage keeps where it is as started; `simultaneous.rs` sets
+    `prev_happened` in two places without clearing `only_started`. No card needs either.
   - Kynaios and Tiro of Meletis with Worms of the Earth (lands can't enter): an opponent who picks a land counts as
     having put it, so gets no card, though the move can't start (by reading; item engine-fixes-dec23-3, point 10,
     keeps such a land from being chosen) (S).
-  - Long River Lurker's "If you do, return it" is compiled outside its delayed trigger: the exiled creature never
-    returns (S).
   - No card needs these yet: per-player counters replaced with none (`simultaneous.rs` `Plan::Counters`), several
     kinds of tokens created together (`for_each_events.rs`), an instruction between a replaced action and "When you
     do" (the reflexive ability triggers), and "You may draw a card. When you do" when Notion Thief's controller
     drew instead.
-  - Printed "As ~ enters, it becomes a copy ... until end of turn" and "you may have ~ enter as a copy ... If you do"
-    abilities compiled with `self_replacement: true` (`r707_becomes_copy.rs`, `copies_5.rs`, `etb_choices_others.rs`)
-    apply before Gather Specimens, against its ruling ("applied before any other replacement effects that would also
-    modify how the creature enters") and CR 616.1a-b (S-M).
 - **A merged permanent with a double-faced token component** (S, pre-existing). `merge.rs` `new_component` rebuilds a
   token component without its card and `has_double_faced_component` counts only cards, so a mutating creature over a
   double-faced token (a copy of a transforming DFC) can be turned face down, against 731.2j and 712.13.
@@ -2906,3 +2914,18 @@ Left by the review fixes of work item cr-update-2026-11 (Dec 12).
   hand, Torgaar under Yasharn, Explosive Singularity with tapped creatures. Fix: `cost_needs::need_of` for the part.
 - **Two costs that remove counters are judged separately** (S; the cast is refused, nothing is paid). Hierophant Bio-Titan cast with
   Falco Spara, Pactweaver or Dawnhand Dissident: with 8 lands and 2 counters it's listed and 2 are offered, one too many.
+
+## Left by the review of research-settled-1, point 1 (Dec 23)
+
+- **"As ~ enters" instructions no printed card has are followed while the entry is still being worked out** (S). What such an
+  effect has players do is recorded and done as the permanent enters (`entry_actions.rs`; register
+  `entries-worked-out-before-anything-moves`) for every printed wording: sacrifice, return, exile, discard, mill, remove or
+  put counters, turn face down, lose or pay life, an emblem, day and night. "As ~ enters, create a token", "draw a card",
+  "you gain N life", "destroy ...", "tap ..." and "shuffle ..." compile too and would happen at once: record them
+  (`entry_actions::instruct`) when a card prints one.
+- **Two gaps of the replacement comparison's harness, older than the item** (S; `replace_log.rs`). Two records are left "to triage" by its
+  random-pool games (`mtg-sim --random-decks --random-pool <the names "mtg-replace-compare pool" writes> --games 200 --seed 11`, logged with
+  `MTG_REPLACE_LOG`); neither is a disagreement about the rules. (1) The log gives the reference only the top 10 cards of each library
+  (`state_snap`), so Crumbling Sanctuary exiles 10 cards of 18: give it as many as the damage. (2) A permanent that has left but is still named
+  by an effect (the regeneration shield of a Masticore) is logged with its last zone, the battlefield, so the reference offers it to be copied
+  (Naga Fleshcrafter): log that it's gone.

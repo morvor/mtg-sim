@@ -51,8 +51,7 @@ impl Game {
                     .exile_cost_cards(p, *zone, filter, ctx)
                     .into_iter()
                     .filter(|c| {
-                        Some(*c) != src
-                            && crate::draw_rules::movable_for_cost(self, *c, filter, ctx)
+                        Some(*c) != src && crate::draw_rules::usable_for_cost(self, *c, filter, ctx)
                     })
                     .collect();
                 Some((cands, filter, true))

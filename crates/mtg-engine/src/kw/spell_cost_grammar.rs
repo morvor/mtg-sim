@@ -391,10 +391,17 @@ pub(crate) fn most_targets(g: &Game, card: ObjectId, t: Option<CardType>) -> i64
     let objects = g
         .live_objects()
         .into_iter()
-        .filter(|x| *x != card && t.is_none_or(|t| g.obj(*x).chars.card_types.contains(t)))
+        .filter(|x| *x != card && t.is_none_or(|t| is_permanent_of_type(g, *x, t)))
         .count();
     let players = if t.is_none() { g.players.len() } else { 0 };
     slots.min((objects + players) as i64)
+}
+
+/// Whether `o` is one of the "creatures" a spell targets: a permanent, not a creature card in a
+/// graveyard or a creature spell (CR 109.2).
+fn is_permanent_of_type(g: &Game, o: ObjectId, t: CardType) -> bool {
+    let o = g.obj(o);
+    o.zone == Zone::Battlefield && o.chars.card_types.contains(t)
 }
 
 pub struct SpellCostGrammar;
@@ -561,7 +568,7 @@ impl KeywordRules for SpellCostGrammar {
         let mut seen: Vec<ObjectId> = Vec::new();
         for e in si.chosen.iter().flat_map(|cm| cm.targets.iter().flatten()) {
             if let Entity::Object(o) = e {
-                if !seen.contains(o) && g.is_live(*o) && g.obj(*o).chars.card_types.contains(t) {
+                if !seen.contains(o) && g.is_live(*o) && is_permanent_of_type(g, *o, t) {
                     seen.push(*o);
                 }
             }

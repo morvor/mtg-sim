@@ -1132,9 +1132,8 @@ pub fn effect_of_parts(
     // disagreement); any other exception isn't translated.
     let (exceptions, defs): (Vec<&ReplacementDef>, Vec<&ReplacementDef>) =
         defs.iter().partition(|d| {
-            d.self_replacement
-                && matches!(&d.action, ReplacementAction::AsEnters(e)
-                    if matches!(e.as_ref(), AEffect::EnterCopyExceptions(_)))
+            matches!(&d.action, ReplacementAction::AsEnters(e)
+                if matches!(e.as_ref(), AEffect::EnterCopyExceptions(_)))
         });
     let mut add_types: Vec<CardType> = Vec::new();
     for d in &exceptions {

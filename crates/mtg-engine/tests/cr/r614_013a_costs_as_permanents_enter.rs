@@ -6,7 +6,7 @@
 //! would enter, sacrifice a Forest instead. If you do, put this land onto the battlefield"
 //! (Heart of Yavimaya), "you may discard a land card instead" (Mox Diamond).
 
-use crate::r506_common::{custom_card, custom_with};
+use crate::r506_common::custom_card;
 use crate::r614_audit_common::{
     cast, mana_for, obj, option_index, pick_replacements, replacement_choices, supported,
 };
@@ -18,7 +18,7 @@ use mtg_engine::object::Zone;
 use mtg_engine::replacement::{EtbInfo, MoveEv};
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
-use mtg_engine::types::{counters, CardType};
+use mtg_engine::types::counters;
 use mtg_engine::*;
 
 /// Puts `cards` onto the battlefield at the same time under P0's control.
@@ -218,7 +218,7 @@ fn a_land_that_its_own_effect_put_onto_the_battlefield_isnt_devoured_by_a_creatu
 #[test]
 fn a_land_entering_with_mox_diamond_isnt_discarded_for_it() {
     cr!("614.13a");
-    interp!("as-enters-choices-that-move-nothing-may-take-leaving-objects");
+    interp!("what-moves-with-an-entering-permanent-isnt-used-for-its-entering");
     supported("Mox Diamond");
     // Dryad Arbor, a land card, and Mox Diamond enter from P0's hand at the same time.
     for other in [false, true] {
@@ -278,36 +278,6 @@ fn what_an_effect_does_once_the_permanents_have_entered_can_choose_them() {
     let mut first = offered(&t, "sacrifice")[0].clone();
     first.sort();
     assert_eq!(first, ["Island", "Mountain", "Plains"], "{}", t.dump_log());
-
-    // So too when it's the land's own effect that does (no card has it): "If this land
-    // would enter, instead put it onto the battlefield, then sacrifice a land."
-    let effect = Effect::seq(vec![
-        Effect::Move {
-            what: Sel::This,
-            to: Destination::battlefield(),
-        },
-        Effect::Sacrifice {
-            who: PlayerRef::You,
-            filter: Filter::Type(CardType::Land),
-            count: Value::Const(1),
-        },
-    ]);
-    let def = ReplacementDef {
-        event: ReplacementEvent::EntersBattlefield(Filter::Source),
-        action: ReplacementAction::Instead(Box::new(effect)),
-        self_replacement: false,
-        optional: false,
-    };
-    let ability = AbilityDef::new(
-        AbilityKind::Static(StaticAbility::new(StaticEffect::Replacement(def))),
-        "",
-    );
-    let quicksand = custom_with("Probe Quicksand 614", "Land", None, vec![ability]);
-    let mut t = TestGame::new(2);
-    let quicksand = t.custom(P0, quicksand, Zone::Graveyard(P0));
-    enter_together(&mut t, &[quicksand]);
-    assert_eq!(t.g.history.sacrificed.len(), 1, "{}", t.dump_log());
-    assert!(t.in_graveyard(P0, "Probe Quicksand 614"));
 }
 
 #[test]

@@ -261,6 +261,29 @@ fn a_misread_ability_mismatches() {
     assert_eq!(r.unmatched_rendered, ["Destroy target creature."]);
 }
 
+/// Festering Newt: "When this creature dies, target creature an opponent controls gets -1/-1
+/// until end of turn. That creature gets -4/-4 instead if you control a creature named Bogbrew
+/// Witch.": the second change lasts until end of turn too, though the text doesn't repeat it.
+#[test]
+fn a_change_instead_of_another_that_lasts_for_good_mismatches() {
+    assert_round_trips("Festering Newt");
+    let mut def: CardDef = (*card("Festering Newt")).clone();
+    let face = &mut def.faces[0];
+    let mut a = (*face.chars.abilities[0]).clone();
+    let AbilityKind::Triggered(t) = &mut a.kind else {
+        panic!("a triggered ability");
+    };
+    let Effect::If { then, .. } = &mut t.body.effect else {
+        panic!("one of two changes");
+    };
+    let Effect::Modify { duration, .. } = &mut **then else {
+        panic!("a change of power and toughness");
+    };
+    *duration = Duration::Permanent;
+    face.chars.abilities[0] = Arc::new(a);
+    assert!(!check_card(&def).pass);
+}
+
 // --- Regression: passing cards keep passing ----------------------------------------
 
 #[test]

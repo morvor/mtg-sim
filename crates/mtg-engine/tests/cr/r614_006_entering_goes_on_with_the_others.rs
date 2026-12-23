@@ -74,7 +74,7 @@ fn a_permanent_entering_as_a_copy_cant_copy_it() {
         "Phyrexian Metamorph",
         "Phyrexian Metamorph can't become a copy of that permanent. You may choose only a permanent that's already on the battlefield."
     );
-    interp!("simultaneous-entries-ordered-by-controller");
+    interp!("entries-worked-out-before-anything-moves");
     for (copier, with, there) in [
         ("Vesuva", "Heart of Yavimaya", "Wastes"),
         ("Vesuva", "Sheltered Valley", "Wastes"),
@@ -94,12 +94,8 @@ fn a_permanent_entering_as_a_copy_cant_copy_it() {
             enter_together(&mut t, &orders(with_it, copy)[order]);
             assert_eq!(t.named_on_battlefield(with).len(), 1, "{}", t.dump_log());
             let mut offered = offered_to_copy(&t);
-            // (The Forest is offered unless the effect applied first had it sacrificed.)
-            let sacrificed_first = with == "Heart of Yavimaya" && order == 0;
-            assert_eq!(
-                offered.iter().any(|n| n == "Forest"),
-                copier == "Vesuva" && !sacrificed_first
-            );
+            // (The Forest is offered also if it's chosen to be sacrificed first.)
+            assert_eq!(offered.iter().any(|n| n == "Forest"), copier == "Vesuva");
             assert_eq!(t.g.is_live(forest), with != "Heart of Yavimaya");
             offered.retain(|n| n != "Forest");
             assert_eq!(offered, [there], "{copier} with {with}");
@@ -137,13 +133,16 @@ fn a_permanent_counting_others_as_it_enters_doesnt_count_it() {
         let warden = t.g.current(warden);
         assert_eq!(plus_counters(&t, warden), 1, "{}", t.dump_log());
     }
-    // "Unless you control two or fewer other lands", with two others and with one Forest
-    // more, which is sacrificed first; "two or more other lands", with one other.
+    // "Unless you control two or fewer [two or more] other lands": the land entering with it
+    // doesn't count, the Forest chosen to be sacrificed for Heart of Yavimaya does.
+    interp!("entries-worked-out-before-anything-moves");
     for (with, land, wastes, tapped) in [
         ("Sheltered Valley", "Blackcleave Cliffs", 2, false),
-        ("Heart of Yavimaya", "Blackcleave Cliffs", 2, false),
+        ("Heart of Yavimaya", "Blackcleave Cliffs", 1, false),
+        ("Heart of Yavimaya", "Blackcleave Cliffs", 2, true),
         ("Sheltered Valley", "Deserted Beach", 1, true),
-        ("Heart of Yavimaya", "Deserted Beach", 1, true),
+        ("Heart of Yavimaya", "Deserted Beach", 0, true),
+        ("Heart of Yavimaya", "Deserted Beach", 1, false),
     ] {
         supported(land);
         let mut t = TestGame::new(2);
@@ -350,27 +349,27 @@ fn a_permanent_counting_cards_in_graveyards_as_it_enters_doesnt_count_one_put_th
         "Lotus Vale",
         "If you don't sacrifice the lands, Lotus Vale never enters — it goes directly to your graveyard."
     );
-    interp!("simultaneous-entries-ordered-by-controller");
+    interp!(
+        "entries-worked-out-before-anything-moves",
+        "simultaneous-entries-ordered-by-controller"
+    );
     // "This creature enters with a number of +1/+1 counters on it equal to the number of land
     // cards in all graveyards." There's one, a Forest, as Lotus Vale would enter with it, and
-    // P0 has no lands to sacrifice: it goes to the graveyard as Centaur Vinecrasher enters,
-    // whichever effect P0 applies first.
+    // P0 has no lands to sacrifice: it goes to the graveyard as Centaur Vinecrasher enters, so
+    // the order their effects are applied in doesn't matter, and P0 isn't asked for it.
     supported("Centaur Vinecrasher");
     for with in ["Lotus Vale", "Heart of Yavimaya"] {
         supported(with);
         for order in 0..2 {
-            for first in 0..2 {
-                let mut t = TestGame::new(2);
-                t.graveyard(P1, "Forest");
-                let vale = t.hand(P0, with);
-                let vine = t.hand(P0, "Centaur Vinecrasher");
-                pick_replacements(&mut t, P0, &[first]);
-                enter_together(&mut t, &orders(vale, vine)[order]);
-                assert_eq!(replacement_choices(&t).len(), 1);
-                assert!(t.in_graveyard(P0, with), "{}", t.dump_log());
-                let vine = t.g.current(vine);
-                assert_eq!(plus_counters(&t, vine), 1, "{}", t.dump_log());
-            }
+            let mut t = TestGame::new(2);
+            t.graveyard(P1, "Forest");
+            let vale = t.hand(P0, with);
+            let vine = t.hand(P0, "Centaur Vinecrasher");
+            enter_together(&mut t, &orders(vale, vine)[order]);
+            assert!(replacement_choices(&t).is_empty());
+            assert!(t.in_graveyard(P0, with), "{}", t.dump_log());
+            let vine = t.g.current(vine);
+            assert_eq!(plus_counters(&t, vine), 1, "{}", t.dump_log());
         }
     }
     // One that does enter from a graveyard at the same time is counted there (as Diregraf

@@ -89,3 +89,53 @@ fn scars_of_the_veteran_one_delayed_trigger_for_two_preventions() {
     // 5 prevented, one counter event: 5 + 1.
     assert_eq!(t.counters(bears, "+0/+1"), 6, "{}", t.dump_log());
 }
+
+#[test]
+fn scars_of_the_veteran_asks_if_its_a_creature_as_it_resolves() {
+    cr!("603.7a", "608.2c");
+    interp!("delayed-counters-for-damage-prevented-this-way");
+    ruling!(
+        "Jade Statue",
+        "A delayed triggered ability that refers to Jade Statue still affects it even if it's no longer a creature."
+    );
+    // "{2}: This artifact becomes a 3/6 Golem artifact creature until end of
+    // combat. Activate only during combat." A creature as Scars resolves, not in the end
+    // step: the counters are put on it all the same.
+    let mut t = TestGame::new(2);
+    let statue = t.battlefield(P0, "Jade Statue");
+    let giant = t.battlefield(P1, "Hill Giant");
+    t.lands(P0, "Plains", 2);
+    t.advance_to(P0, Step::BeginningOfCombat);
+    t.activate(P0, statue, 0, &[]).expect("animated");
+    t.resolve_all();
+    assert!(t.obj_now(statue).is_creature());
+    let scars = t.hand(P0, "Scars of the Veteran");
+    mana(&mut t, P0);
+    t.cast_with(P0, scars, &[Entity::Object(statue)]).unwrap();
+    t.resolve_all();
+    t.g.deal_damage(giant, Entity::Object(statue), 4, false);
+    t.g.flush_events();
+    t.resolve_all();
+    t.advance_to(P0, Step::End);
+    t.resolve_all();
+    assert!(!t.obj_now(statue).is_creature());
+    assert_eq!(t.counters(statue, "+0/+1"), 4, "{}", t.dump_log());
+}
+
+#[test]
+fn scars_of_the_veteran_sets_up_no_delayed_trigger_for_a_player() {
+    cr!("603.7a", "608.2c");
+    interp!("delayed-counters-for-damage-prevented-this-way");
+    let mut t = TestGame::new(2);
+    let giant = t.battlefield(P1, "Hill Giant");
+    t.advance_to(P0, Step::PrecombatMain);
+    let scars = t.hand(P0, "Scars of the Veteran");
+    mana(&mut t, P0);
+    t.cast_with(P0, scars, &[Entity::Player(P0)]).unwrap();
+    t.resolve_all();
+    assert!(t.g.delayed_triggers.is_empty());
+    t.g.deal_damage(giant, Entity::Player(P0), 4, false);
+    t.g.flush_events();
+    t.resolve_all();
+    assert_eq!(t.life(P0), 20);
+}

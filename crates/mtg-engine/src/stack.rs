@@ -9,6 +9,7 @@ use crate::events::{Event, MoveCause};
 use crate::game::*;
 use crate::keywords::KeywordKind;
 use crate::object::*;
+use crate::once_each_turn::{self, OnceAction};
 use crate::replacement::*;
 use crate::types::*;
 use smol_str::SmolStr;
@@ -1110,7 +1111,7 @@ impl Game {
             // CR 601.2d: damage divided among the targets gives each at least 1, so there
             // are never more targets than the amount ("8 damage divided as you choose
             // among X target creatures" can't have nine targets).
-            // (An amount the costs will set isn't known yet: see `divide_after_costs`.)
+            // (An amount the costs will set isn't known yet: see `divide_before_costs`.)
             if let Some(d) = spec
                 .divide
                 .as_ref()
@@ -1396,7 +1397,8 @@ impl Game {
         for (spec, slot) in specs.iter().zip(targets.iter()) {
             match &spec.divide {
                 // An amount set by what a cost will pay for ("that Equipment's mana
-                // value"): divided once the costs are paid (`divide_after_costs`).
+                // value"): divided once what will pay for it is chosen (`divide_before_costs`,
+                // `divide_after_costs`).
                 Some(total) if !slot.is_empty() && amount_awaits_costs(total, ctx) => {
                     out.push(vec![]);
                 }
@@ -1456,74 +1458,164 @@ impl Game {
         out
     }
 
+    /// Divides an amount set by the Equipment (or other object) a cost of the ability `id`
+    /// will unattach ("{3}, Unattach an Equipment from ~: He deals damage equal to that
+    /// Equipment's mana value divided as you choose among one, two, or three targets."),
+    /// before costs are paid (CR 601.2d): its controller chooses now which one they'll
+    /// unattach (CR 601.5), one whose amount gives each target at least one, and is held
+    /// to it: the cost part in `cost` that unattaches an object now unattaches that one.
+    pub(crate) fn divide_before_costs(
+        &mut self,
+        id: ObjectId,
+        cost: &mut Cost,
+        ctx: &Ctx,
+    ) -> Result<(), crate::casting::Illegal> {
+        if self.undivided(id).is_empty() {
+            return Ok(());
+        }
+        let unattached = cost.parts.iter_mut().find_map(|c| match c {
+            CostPart::Effect(e) => match &mut **e {
+                Effect::Unattach { what } if matches!(what, Sel::Choose { .. }) => Some(what),
+                _ => None,
+            },
+            _ => None,
+        });
+        let Some(what) = unattached else {
+            return Ok(());
+        };
+        let Sel::Choose { filter, .. } = &*what else {
+            return Ok(());
+        };
+        let known = |g: &Game, o: ObjectId| {
+            let from = g.obj(o).attached_to.into_iter().collect();
+            [
+                (crate::zones::COST_UNATTACHED, vec![Entity::Object(o)]),
+                (crate::zones::COST_UNATTACHED_FROM, from),
+            ]
+        };
+        let enough: Vec<ObjectId> = self
+            .battlefield
+            .iter()
+            .copied()
+            .filter(|o| self.matches(*o, filter, ctx))
+            .filter(|o| self.can_divide_with(id, &known(self, *o)))
+            .collect();
+        if enough.is_empty() {
+            return Err(crate::casting::Illegal(
+                "nothing to unattach gives each target at least one (CR 601.2d)".into(),
+            ));
+        }
+        let prompt = "Choose what to unattach to pay the cost";
+        let chosen = self.ask_objects(ctx.controller, Some(id), prompt, enough, 1, 1);
+        let Some(o) = chosen.first().copied() else {
+            return Ok(());
+        };
+        *what = Sel::All(Filter::and(vec![filter.clone(), Filter::Objects(vec![o])]));
+        let vars = known(self, o);
+        self.divide_pending(id, &vars)
+    }
+
+    /// The slots of the spell or ability `id` whose amounts were left undivided as its
+    /// targets were chosen, because what its costs pay sets them: (chosen mode's index in
+    /// `StackInfo::chosen`, target slot, amount, the slot's specification).
+    fn undivided(&self, id: ObjectId) -> Vec<(usize, usize, TargetSpec)> {
+        let Some(si) = self.obj(id).stack.as_deref() else {
+            return vec![];
+        };
+        let body = self.stack_body(id);
+        let mut out = Vec::new();
+        for (k, cm) in si.chosen.iter().enumerate() {
+            let specs: &[TargetSpec] = match (cm.mode, &body.modal) {
+                (Some(m), Some(modal)) => modal.modes.get(m).map_or(&[], |x| &x.targets),
+                _ => &body.targets,
+            };
+            // Only the slots left undivided (the others were divided as their targets
+            // were chosen).
+            for (i, spec) in specs.iter().enumerate() {
+                if spec.divide.is_some()
+                    && cm.targets.get(i).is_some_and(|t| !t.is_empty())
+                    && cm.divided.get(i).is_none_or(|d| d.is_empty())
+                {
+                    out.push((k, i, spec.clone()));
+                }
+            }
+        }
+        out
+    }
+
+    /// Whether each undivided amount of `id`, with `vars` what its costs pay, gives each of
+    /// its targets at least one (CR 601.2d).
+    fn can_divide_with(&self, id: ObjectId, vars: &[(Var, Vec<Entity>)]) -> bool {
+        let Some(si) = self.obj(id).stack.as_deref() else {
+            return true;
+        };
+        let mut ctx = self.stack_ctx(id);
+        ctx.vars.extend(vars.iter().cloned());
+        self.undivided(id).iter().all(|(k, i, spec)| {
+            ctx.targets = si.chosen[*k].targets.clone();
+            let total = spec
+                .divide
+                .as_ref()
+                .map_or(0, |v| self.eval_value(v, &ctx).max(0) as usize);
+            total >= ctx.targets[*i].len()
+        })
+    }
+
     /// Divides the amounts a spell or ability left undivided as its targets were chosen
-    /// because what its costs pay set them ("{3}, Unattach an Equipment from ~: He deals
-    /// damage equal to that Equipment's mana value divided as you choose among one, two,
-    /// or three targets."): announced right after the costs are paid, once the amount is
-    /// known (CR 601.2d, 601.2h; interpretation `division-after-cost-amount`). Each target
-    /// must receive at least one (CR 601.2d): with an amount smaller than the number of
-    /// targets, the division can't be announced, so casting or activating the spell or
-    /// ability this way is illegal, and it's reversed (CR 601.2, 734).
+    /// because what its costs pay set them, right after the costs are paid, for a cost
+    /// whose objects aren't chosen earlier ([`Game::divide_before_costs`]; interpretation
+    /// `division-names-the-cost-payment-first`).
     pub(crate) fn divide_after_costs(
         &mut self,
         id: ObjectId,
     ) -> Result<(), crate::casting::Illegal> {
-        let Some(chosen) = self.obj(id).stack.as_deref().map(|si| si.chosen.clone()) else {
-            return Ok(());
-        };
-        let body = self.stack_body(id);
-        let mut ctx = self.stack_ctx(id);
-        let mut changed = false;
-        let mut new = chosen.clone();
-        for (k, cm) in chosen.iter().enumerate() {
-            let specs: Vec<TargetSpec> = match (cm.mode, &body.modal) {
-                (Some(m), Some(modal)) => modal
-                    .modes
-                    .get(m)
-                    .map(|x| x.targets.clone())
-                    .unwrap_or_default(),
-                _ => body.targets.clone(),
+        self.divide_pending(id, &[])
+    }
+
+    /// Announces the division of the amounts of `id` left undivided, with `vars` what its
+    /// costs pay beyond what's recorded already. Each target must receive at least one (CR
+    /// 601.2d): with an amount smaller than the number of targets, the division can't be
+    /// announced, so casting or activating the spell or ability this way is illegal, and
+    /// it's reversed (CR 601.2, 734).
+    fn divide_pending(
+        &mut self,
+        id: ObjectId,
+        vars: &[(Var, Vec<Entity>)],
+    ) -> Result<(), crate::casting::Illegal> {
+        for (k, i, spec) in self.undivided(id) {
+            let mut ctx = self.stack_ctx(id);
+            ctx.vars.extend(vars.iter().cloned());
+            let targets = match self.obj(id).stack.as_deref() {
+                Some(si) => si.chosen[k].targets.clone(),
+                None => return Ok(()),
             };
-            // Only the slots left undivided (the others were divided as their targets
-            // were chosen).
-            let pending: Vec<usize> = (0..specs.len())
-                .filter(|i| {
-                    specs[*i].divide.is_some()
-                        && cm.targets.get(*i).is_some_and(|t| !t.is_empty())
-                        && cm.divided.get(*i).is_none_or(|d| d.is_empty())
-                })
-                .collect();
-            if pending.is_empty() {
-                continue;
+            ctx.targets = targets.clone();
+            let n = targets[i].len();
+            let total = spec
+                .divide
+                .as_ref()
+                .map_or(0, |v| self.eval_value(v, &ctx).max(0) as usize);
+            if total < n {
+                return Err(crate::casting::Illegal(format!(
+                    "{total} can't be divided among {n} targets, at least one each \
+                     (CR 601.2d)"
+                )));
             }
-            ctx.targets = cm.targets.clone();
-            for i in pending {
-                let n = cm.targets[i].len();
-                let total = specs[i]
-                    .divide
-                    .as_ref()
-                    .map_or(0, |v| self.eval_value(v, &ctx).max(0) as usize);
-                if total < n {
-                    return Err(crate::casting::Illegal(format!(
-                        "{total} can't be divided among {n} targets, at least one each \
-                         (CR 601.2d)"
-                    )));
-                }
-                let d = self
-                    .choose_divisions(&specs[i..=i], &cm.targets[i..=i], &ctx, id)
-                    .pop()
-                    .unwrap_or_default();
-                let slot = &mut new[k].divided;
+            let d = self
+                .choose_divisions(
+                    std::slice::from_ref(&spec),
+                    std::slice::from_ref(&targets[i]),
+                    &ctx,
+                    id,
+                )
+                .pop()
+                .unwrap_or_default();
+            if let Some(si) = self.objects[id.0 as usize].stack.as_mut() {
+                let slot = &mut si.chosen[k].divided;
                 if slot.len() <= i {
                     slot.resize(i + 1, vec![]);
                 }
                 slot[i] = d;
-                changed = true;
-            }
-        }
-        if changed {
-            if let Some(si) = self.objects[id.0 as usize].stack.as_mut() {
-                si.chosen = new;
             }
         }
         Ok(())
@@ -1819,13 +1911,19 @@ impl Game {
         }
         // CR 603.2h: once the action has been taken this turn, other instances of the
         // ability already on the stack do nothing as they resolve.
-        let done_once = trig.as_ref().is_some_and(|t| t.do_once_per_turn)
-            && self.objects[src.0 as usize]
-                .triggers_this_turn
-                .get(&(uid | crate::triggers::turn_keys::DONE_ONCE))
-                .is_some_and(|n| *n > 0);
-        if !done_once {
+        let once = trig
+            .as_ref()
+            .is_some_and(|t| t.do_once_per_turn)
+            .then_some(OnceAction::new(src, uid, ctx.controller));
+        if !once.is_some_and(|a| once_each_turn::taken(self, a)) {
+            ctx.offer_taken = None;
+            ctx.once_action = once;
             self.exec_chosen(&body, &chosen, &mut ctx);
+            // An action it doesn't offer, but performs.
+            if once.is_some() && ctx.offer_taken.is_none() {
+                let done = ctx.prev_happened;
+                once_each_turn::offered(self, &mut ctx, done);
+            }
         }
         if let StackKind::Triggered { ability, .. } | StackKind::Activated { ability, .. } =
             &si.kind
@@ -1836,16 +1934,8 @@ impl Game {
                 .map_or(&self.obj(src).chars.name, |c| &c.name);
             crate::structure::record(ability, name, "resolved");
         }
-        // CR 603.2h: remember that a "do this only once each turn" action was taken.
-        if trig.as_ref().is_some_and(|t| t.do_once_per_turn) && ctx.prev_happened {
-            *self.objects[src.0 as usize]
-                .triggers_this_turn
-                .entry(uid | crate::triggers::turn_keys::DONE_ONCE)
-                .or_insert(0) += 1;
-        }
         // The last instruction's events are checked for triggers before the ability
-        // leaves the stack (CR 603.2, 608.2n) — after a "do this only once each turn"
-        // action is remembered, so that action's events don't trigger it again.
+        // leaves the stack (CR 603.2, 608.2n).
         self.action_boundary();
         // CR 608.2n: the ability ceases to exist.
         self.remove_from_stack(id);
@@ -2291,7 +2381,8 @@ pub(crate) fn target_zones(f: &Filter) -> Vec<ZoneKind> {
 
 /// Whether an amount to divide refers to an object or number the costs record ("the
 /// sacrificed artifact's mana value", "that Equipment's mana value") that isn't recorded
-/// yet: it's divided after the costs are paid (`Game::divide_after_costs`).
+/// yet: it's divided once what will pay them is chosen (`Game::divide_before_costs`), or
+/// after they're paid (`Game::divide_after_costs`).
 pub(crate) fn amount_awaits_costs(v: &Value, ctx: &Ctx) -> bool {
     let cost_vars = [
         vars::SACRIFICED,
