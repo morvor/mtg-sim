@@ -2458,7 +2458,8 @@ impl Game {
                     one(EventInfo {
                         object: Some(*card),
                         player: Some(*player),
-                        amount: *x,
+                        amount: x.unwrap_or(0),
+                        amounts: x.iter().copied().collect(),
                         ..Default::default()
                     })
                 } else {
@@ -2622,7 +2623,11 @@ impl Game {
                 }
             }
             (TriggerCond::LoseControl(f), Event::ControlChanged { obj, from, to }) => {
-                if *from == ctl && self.matches(*obj, f, &ctx) {
+                // Judged as it was before (CR 603.10d): yours, so within your range whoever
+                // controls it now (CR 801.7a).
+                let mut before = ctx.clone();
+                before.ignore_range = true;
+                if *from == ctl && self.matches(*obj, f, &before) {
                     one(EventInfo {
                         object: Some(*obj),
                         player: Some(*to),
@@ -3232,9 +3237,11 @@ impl Game {
         };
         // CR 107.3e: an ability that triggers on cycling a card ("When you cycle this card,
         // destroy up to X target artifacts") refers to the X of the cycling ability's cost.
+        // If that cost has no X, neither does the event: an X the trigger doesn't define is
+        // chosen for it (CR 107.3f; Decree of Justice's "you may pay {X}").
         let cycled_x = match &t.ability.kind {
             AbilityKind::Triggered(tr) if matches!(tr.trigger, TriggerCond::Cycled { .. }) => {
-                Some(t.event.amount)
+                t.event.amounts.first().copied()
             }
             _ => None,
         };
@@ -3282,11 +3289,10 @@ impl Game {
             t.source_lki.clone(),
         );
         // CR 603.3c–d: choose modes and targets; if targets can't be chosen, remove it.
-        let events_before = self.events.len();
         if !self.choose_modes_and_targets(id, &body, &mut ctx) {
-            // Its modes weren't chosen after all: nobody faced a dilemma for it (CR
-            // 700.17), as when a spell or activation that can't be completed is reversed.
-            crate::kw::dilemma::retract(self, id, events_before);
+            // (Modes already chosen for it stay chosen: whoever chose them faced a dilemma,
+            // CR 700.17, register `who-faces-a-dilemma`. It's "simply removed", CR 603.3d,
+            // not reversed as an illegal action is, CR 734.1.)
             self.stack.retain(|x| *x != id);
             self.objects[id.0 as usize].zone = Zone::Nowhere;
             self.state_triggers_active

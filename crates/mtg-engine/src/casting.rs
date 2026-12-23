@@ -630,7 +630,9 @@ impl Game {
     }
 
     /// Whether an effect prohibits `p` from playing this land card ("players can't play
-    /// lands with [a quality]"), judged by the face it would be played with.
+    /// lands with [a quality]"), judged by the face it would be played with, or keeps the
+    /// card from entering the battlefield at all ("Permanent cards in graveyards can't enter
+    /// the battlefield"): to play a land is to put it there (CR 101.2, 614.17, 701.18a).
     fn land_play_prohibited(&self, p: PlayerId, card: ObjectId) -> bool {
         let chars = self.land_face_characteristics(card);
         let view = WithChars {
@@ -639,8 +641,12 @@ impl Game {
             face_down: self.obj(card).face_down,
         };
         let check = |r: &Restriction, s: Option<ObjectId>, c: PlayerId| -> bool {
-            let Restriction::CantPlayLandCards { who, what } = r else {
-                return false;
+            let (who, what) = match r {
+                Restriction::CantPlayLandCards { who, what } => (who, what),
+                Restriction::CantEnter(f) | Restriction::CantEnterBattlefield(f) => {
+                    return self.matches_view(&view, card, f, &Ctx::new(s, c));
+                }
+                _ => return false,
             };
             let mut ctx = Ctx::new(s, c);
             // The player the restriction is checked for ("from their graveyards").
@@ -654,7 +660,9 @@ impl Game {
             || self
                 .rule_effects
                 .iter()
+                .filter(|e| e.objects.as_ref().is_none_or(|v| v.contains(&card)))
                 .any(|e| check(&e.restriction, e.source, e.controller))
+            || self.cant_enter_from_its_zone(card)
             || crate::cast_rules::revealed_and_unplayable(self, card)
     }
 
@@ -1737,12 +1745,25 @@ impl Game {
             }
             entered
         });
-        if let Some(n) = new {
-            // CR 400.7i: grants to lands played this way apply to the new permanent.
-            crate::zones::land_played(self, p, card, n);
-            crate::permissions::land_played_with(self, permission, n);
-            self.emit(Event::LandPlayed { player: p, land: n });
-        }
+        // The land was played wherever a replacement put it instead: by changing where the
+        // move goes (Containment Priest's "exile it instead"), by its own instructions ("If
+        // you don't, put it into its owner's graveyard"). "Plays a land" abilities trigger and
+        // "if you played a land this turn" holds, as the land play is used up (CR 116.2a,
+        // 305.2a; register `land-play-replaced-into-another-zone`).
+        let Some(new) = new.or(self.obj(card).next) else {
+            // It couldn't be moved at all, so no land was played (CR 734.1). A fallback:
+            // `land_play_prohibited` keeps such a land from being chosen, and here the land
+            // play is spent.
+            self.flush_events();
+            return;
+        };
+        // CR 400.7i: grants to lands played this way apply to the new permanent.
+        crate::zones::land_played(self, p, card, new);
+        crate::permissions::land_played_with(self, permission, new);
+        self.emit(Event::LandPlayed {
+            player: p,
+            land: new,
+        });
         self.flush_events();
     }
 
@@ -3905,7 +3926,7 @@ impl Game {
             self.emit(Event::Cycled {
                 player: p,
                 card,
-                x: x as i32,
+                x: has_x.then_some(x as i32),
             });
         }
         // 602.2i: becomes activated.

@@ -647,29 +647,23 @@ impl GroupingShape {
 /// The corpus's life floors ("damage that would reduce your life total to less than 1").
 const LIFE_FLOORS: &[&str] = &["Worship", "Fortune Thief"];
 
-/// The life a player loses from damage, by player: (total, number of events).
-fn life_lost(v: &[N]) -> BTreeMap<u32, (u32, usize)> {
-    let mut m: BTreeMap<u32, (u32, usize)> = BTreeMap::new();
+/// The life each player loses, in total.
+fn life_lost(v: &[N]) -> BTreeMap<u32, u32> {
+    let mut m: BTreeMap<u32, u32> = BTreeMap::new();
     for n in v {
         if let N::LoseLife { player, amount } = n {
-            let e = m.entry(*player).or_default();
-            e.0 += amount;
-            e.1 += 1;
+            *m.entry(*player).or_default() += amount;
         }
     }
     m
 }
 
-/// Which registered reading explains a disagreement, if one does (`GROUPING_READINGS`,
-/// and `damage-life-loss-per-source`: ours has a life loss event for each source's
-/// damage, the reference one for each player, with the same totals; and so it offers an
-/// order among the same effects once for each).
+/// Which registered reading explains a disagreement, if one does (`GROUPING_READINGS`, and
+/// those checked here).
 fn registered_reading(
     findings: &[Finding],
     ours: &[N],
     theirs: &[N],
-    our_offered: &[(u32, Vec<r::EffectId>)],
-    ref_offered: &[(u32, Vec<r::EffectId>)],
     ref_applied: &[String],
     groups: Option<&(Vec<Vec<N>>, Vec<Vec<N>>)>,
     facts: &LabelFacts,
@@ -725,34 +719,6 @@ fn registered_reading(
             return Some("land-played-this-way-enters-tapped-is-ordered");
         }
     }
-    let others = |n: &&N| !matches!(n, N::LoseLife { .. });
-    let (a, b) = multiset_diff(
-        &ours.iter().filter(others).cloned().collect::<Vec<_>>(),
-        &theirs.iter().filter(others).cloned().collect::<Vec<_>>(),
-    );
-    let (lo, lt) = (life_lost(ours), life_lost(theirs));
-    let same_totals = a.is_empty()
-        && b.is_empty()
-        && lo.len() == lt.len()
-        && lo
-            .iter()
-            .all(|(p, (n, _))| lt.get(p).is_some_and(|(m, _)| m == n));
-    let per_source = same_totals && lo.iter().any(|(p, (_, k))| lt[p].1 < *k);
-    let dedup = |v: &[(u32, Vec<r::EffectId>)]| {
-        let mut v = v.to_vec();
-        v.dedup();
-        v
-    };
-    let offered_per_event =
-        dedup(our_offered) == dedup(ref_offered) && our_offered.len() > ref_offered.len();
-    let per_source_ok = findings.iter().all(|f| match f.kind.as_str() {
-        "events" => per_source,
-        "decision" => f.detail.starts_with("choices among effects") && offered_per_event,
-        _ => false,
-    });
-    if per_source_ok && (per_source || offered_per_event) {
-        return Some("damage-life-loss-per-source");
-    }
     // A life floor that looked at the life the same damage event gains: only the life
     // lost (and so the life total afterwards) differs, for a player who gains life in it.
     // (The reference's floor may have reduced the loss to nothing: no event, 119.10.)
@@ -773,7 +739,7 @@ fn registered_reading(
             // (Ours lost more: the reference's floor applied to the loss alone.)
             let (lo, lt) = (life_lost(ours), life_lost(theirs));
             lo.iter()
-                .all(|(p, (n, _))| *n >= lt.get(p).map_or(0, |(m, _)| *m))
+                .all(|(p, n)| *n >= lt.get(p).copied().unwrap_or(0))
         }
         && LIFE_FLOORS
             .iter()
@@ -2029,8 +1995,6 @@ pub fn compare(g: &Group, after: Option<&Record>) -> Comparison {
             &findings,
             &ours_v,
             &theirs_v,
-            &our_offered,
-            &ref_offered,
             &c.ref_applied,
             grouping.as_ref(),
             &facts,
@@ -2207,7 +2171,7 @@ mod tests {
         }];
         let applied = vec!["Kalitas, Traitor of Ghet [616.1e] replaced".to_string()];
         let label = |facts: &LabelFacts| {
-            registered_reading(&findings, &ours, &theirs, &[], &[], &applied, None, facts)
+            registered_reading(&findings, &ours, &theirs, &applied, None, facts)
         };
         let left = LabelFacts {
             entry_counters_of_a_source_that_left: true,
@@ -2242,16 +2206,7 @@ mod tests {
         }];
         let applied = vec!["Breeding Pool [616.1e] replaced".to_string()];
         let label = |facts: &LabelFacts| {
-            registered_reading(
-                &findings,
-                &[],
-                &[],
-                &[],
-                &[],
-                &applied,
-                Some(&groups),
-                facts,
-            )
+            registered_reading(&findings, &[], &[], &applied, Some(&groups), facts)
         };
         let cost = LabelFacts {
             entry_cost: true,

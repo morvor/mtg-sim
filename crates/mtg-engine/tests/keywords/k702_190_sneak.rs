@@ -394,9 +394,9 @@ fn if_her_sneak_cost_was_paid_this_turn() {
     // On a later turn, her sneak cost wasn't paid that turn: to its owner's hand.
     let karai = named(&t, KARAI)[0];
     let giant = t.graveyard(P0, "Hill Giant");
-    t.g.turn.number += 2;
+    t.advance_to(P1, Step::Upkeep);
+    t.advance_to(P0, Step::PrecombatMain);
     let karai = t.g.current(karai);
-    t.g.objects[karai.0 as usize].tapped = false;
     t.answer(
         P0,
         DecisionKind::Attackers,
@@ -404,7 +404,6 @@ fn if_her_sneak_cost_was_paid_this_turn() {
     );
     t.answer(P1, DecisionKind::Blockers, Answer::Blockers(vec![]));
     t.answer_targets(P0, &[Entity::Object(giant)]);
-    t.set_step(P0, Step::BeginningOfCombat);
     t.advance_to(P0, Step::EndOfCombat);
     t.resolve_all();
     assert_eq!(t.life(P1), 14);
