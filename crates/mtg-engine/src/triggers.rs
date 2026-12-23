@@ -2458,7 +2458,8 @@ impl Game {
                     one(EventInfo {
                         object: Some(*card),
                         player: Some(*player),
-                        amount: *x,
+                        amount: x.unwrap_or(0),
+                        amounts: x.iter().copied().collect(),
                         ..Default::default()
                     })
                 } else {
@@ -3236,9 +3237,11 @@ impl Game {
         };
         // CR 107.3e: an ability that triggers on cycling a card ("When you cycle this card,
         // destroy up to X target artifacts") refers to the X of the cycling ability's cost.
+        // If that cost has no X, neither does the event: an X the trigger doesn't define is
+        // chosen for it (CR 107.3f; Decree of Justice's "you may pay {X}").
         let cycled_x = match &t.ability.kind {
             AbilityKind::Triggered(tr) if matches!(tr.trigger, TriggerCond::Cycled { .. }) => {
-                Some(t.event.amount)
+                t.event.amounts.first().copied()
             }
             _ => None,
         };
