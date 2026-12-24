@@ -416,6 +416,18 @@ fn every_player_decides_before_any_of_them_shuffles() {
     }
 }
 
+/// Who is asked to choose cards as the stack resolves, and the questions.
+fn choices_asked(t: &mut TestGame) -> Vec<(PlayerId, String)> {
+    let from = t.asked().len();
+    t.resolve_all();
+    let asked = t.asked().into_iter().skip(from);
+    let chosen = asked.filter_map(|(p, d)| match d {
+        Decision::ChooseEntities { prompt, .. } => Some((p, prompt)),
+        _ => None,
+    });
+    chosen.collect()
+}
+
 #[test]
 fn each_player_is_asked_about_their_own_hand() {
     cr!("608.2e", "101.4");
@@ -428,15 +440,32 @@ fn each_player_is_asked_about_their_own_hand() {
         t.hand(p, "Shock");
     }
     cast_new(&mut t, P0, "Worldpurge", &[]);
-    let from = t.asked().len();
-    t.resolve_all();
-    let asked: Vec<(PlayerId, String)> = t.asked()[from..]
-        .iter()
-        .filter_map(|(p, d)| match d {
-            Decision::ChooseEntities { prompt, .. } => Some((*p, prompt.clone())),
-            _ => None,
-        })
-        .collect();
     let question = "Choose up to seven cards in your hand. Shuffle each card in your hand that isn't one of them into your library";
-    assert_eq!(asked, [P0, P1, P2].map(|p| (p, question.to_string())));
+    assert_eq!(
+        choices_asked(&mut t),
+        [P0, P1, P2].map(|p| (p, question.into()))
+    );
+    // So is each of them when it's one player after another who does what they chose the card
+    // for (no printed card has them choose first, then do something of that kind).
+    let probe = custom_card(
+        "Each Player Casts Probe",
+        "Sorcery",
+        "{R}",
+        None,
+        "Each player chooses a creature card in their hand, then casts it without paying its mana cost.",
+    );
+    let mut t = TestGame::new(3);
+    t.set_step(P0, Step::PrecombatMain);
+    for p in [P0, P1, P2] {
+        t.hand(p, "Grizzly Bears");
+        t.hand(p, "Hill Giant");
+    }
+    t.lands(P0, "Mountain", 1);
+    let s = t.custom(P0, probe, Zone::Hand(P0));
+    t.cast(P0, s).go();
+    let question = "Choose a creature card in your hand. Cast it without paying its mana cost";
+    assert_eq!(
+        choices_asked(&mut t),
+        [P0, P1, P2].map(|p| (p, question.into()))
+    );
 }
