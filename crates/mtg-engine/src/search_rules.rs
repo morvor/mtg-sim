@@ -288,14 +288,18 @@ pub fn perform(g: &mut Game, spec: &SearchSpec, ctx: &mut Ctx) {
         let shuffle = f.library_searched && spec.shuffle != SearchShuffle::No;
         if spec.shuffle == SearchShuffle::Before {
             // CR 701.24b, 701.24g: the library is shuffled except the found cards, which
-            // are then put where the effect says (they don't change zones).
-            if shuffle {
-                g.shuffle_library(f.owner);
-                for c in &mut cards {
-                    *c = crate::shuffle_rules::still_in_its_library(g, *c);
+            // are then put where the effect says (they don't change zones). "Shuffle and put
+            // those cards on top in any order" is one action: the card on top before they're
+            // put there in the order chosen isn't revealed (Vampiric Tutor's ruling).
+            crate::zones::at_the_same_time(g, |g| {
+                if shuffle {
+                    g.shuffle_library(f.owner);
+                    for c in &mut cards {
+                        *c = crate::shuffle_rules::still_in_its_library(g, *c);
+                    }
                 }
-            }
-            place_in_library(g, f.searcher, f.owner, &cards, spec);
+                place_in_library(g, f.searcher, f.owner, &cards, spec);
+            });
             all.extend(cards);
             continue;
         }
@@ -787,26 +791,30 @@ pub fn custom_effect(g: &mut Game, name: &str, ctx: &mut Ctx) -> bool {
     let (in_library, elsewhere): (Vec<ObjectId>, Vec<ObjectId>) = objs
         .into_iter()
         .partition(|o| g.obj(*o).zone == Zone::Library(g.obj(*o).owner));
-    let moved = g.move_to_destination(elsewhere, &Destination::library_top(), ctx);
-    let all: Vec<ObjectId> = in_library.into_iter().chain(moved).collect();
-    let mut owners: Vec<PlayerId> = all.iter().map(|o| g.obj(*o).owner).collect();
-    owners.dedup();
-    owners.sort_unstable_by_key(|p| p.idx());
-    owners.dedup();
-    for owner in owners {
-        let cards: Vec<ObjectId> = all
-            .iter()
-            .copied()
-            .filter(|o| g.obj(*o).owner == owner && g.player(owner).library.contains(o))
-            .collect();
-        let names = cards
-            .iter()
-            .map(|c| g.obj(*c).chars.name.to_string())
-            .collect();
-        let order = g.ask_order(owner, "Order the cards (first on top)", names);
-        let ordered: Vec<ObjectId> = order.into_iter().map(|i| cards[i]).collect();
-        crate::library::put_on_top(g, owner, &ordered);
-    }
+    // (It's one action: only the card on top in the end is revealed there.)
+    let all = crate::zones::at_the_same_time(g, |g| {
+        let moved = g.move_to_destination(elsewhere, &Destination::library_top(), ctx);
+        let all: Vec<ObjectId> = in_library.into_iter().chain(moved).collect();
+        let mut owners: Vec<PlayerId> = all.iter().map(|o| g.obj(*o).owner).collect();
+        owners.dedup();
+        owners.sort_unstable_by_key(|p| p.idx());
+        owners.dedup();
+        for owner in owners {
+            let cards: Vec<ObjectId> = all
+                .iter()
+                .copied()
+                .filter(|o| g.obj(*o).owner == owner && g.player(owner).library.contains(o))
+                .collect();
+            let names = cards
+                .iter()
+                .map(|c| g.obj(*c).chars.name.to_string())
+                .collect();
+            let order = g.ask_order(owner, "Order the cards (first on top)", names);
+            let ordered: Vec<ObjectId> = order.into_iter().map(|i| cards[i]).collect();
+            crate::library::put_on_top(g, owner, &ordered);
+        }
+        all
+    });
     // (A revealed card put back becomes a new object, CR 701.20d.)
     let all: Vec<ObjectId> = all.into_iter().map(|o| g.current(o)).collect();
     ctx.set_var(vars::IT, all.into_iter().map(Entity::Object).collect());
