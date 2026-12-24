@@ -1,0 +1,452 @@
+//! Small scenarios that show what the runner passes, what it fails and what it leaves open:
+//! a pass must mean that everything was done and that something was checked.
+
+use super::run::{play, Loose, Outcome};
+use super::*;
+
+const A: Seat = 0;
+const B: Seat = 1;
+use Where::{Battlefield, Hand, Library};
+
+/// Two players at 20 life, their cards, and what happens up to the end of the first main
+/// phase (or what `ops` says about it).
+fn played(strict: bool, cards: &[(Seat, Where, &str, u32)], ops: Vec<Op>) -> Outcome {
+    let mut all = Vec::new();
+    for (seat, zone, card, n) in cards {
+        for _ in 0..*n {
+            all.push(Op::Place(Placement {
+                seat: *seat,
+                zone: *zone,
+                card: (*card).into(),
+                tapped: false,
+                label: None,
+            }));
+        }
+    }
+    all.extend(ops);
+    let seat = |name: &str| SeatSetup {
+        name: name.into(),
+        life: 20,
+    };
+    let s = Scenario {
+        name: "test".into(),
+        seats: vec![seat("Ann"), seat("Bob")],
+        library: Filler {
+            card: "Mountain".into(),
+            count: 20,
+        },
+        shuffle: false,
+        strict,
+        ops: all,
+    };
+    play(&s, Default::default()).expect("a scenario that can be set up")
+}
+
+fn main_phase(seat: Seat, act: Act) -> Op {
+    Op::Do {
+        seat,
+        turn: 1,
+        step: Step::PrecombatMain,
+        act,
+    }
+}
+
+fn cast(seat: Seat, card: &str, targets: Vec<Target>) -> Op {
+    let (card, how, when) = (card.into(), None, None);
+    main_phase(
+        seat,
+        Act::Cast {
+            card,
+            how,
+            targets,
+            when,
+        },
+    )
+}
+
+fn says(seat: Seat, queue: Queue, say: Say) -> Op {
+    Op::Answer { seat, queue, say }
+}
+
+fn pick(name: &str) -> Say {
+    Say::Pick(vec![name.into()])
+}
+
+fn run(turn: u32, step: Step) -> Op {
+    Op::Run { turn, step }
+}
+
+fn end_of_main() -> Op {
+    run(1, Step::PrecombatMain)
+}
+
+fn life(seat: Seat, n: i32) -> Op {
+    Op::Check(Check::Life(seat, n))
+}
+
+fn permanents(seat: Seat, name: &str, n: u32) -> Op {
+    let name = Some(name.into());
+    Op::Check(Check::Permanents { seat, name, n })
+}
+
+fn graveyard(seat: Seat, name: &str, n: u32) -> Op {
+    let name = Some(name.into());
+    Op::Check(Check::Graveyard { seat, name, n })
+}
+
+/// Passes with nothing open.
+fn clean(o: &Outcome) {
+    assert_eq!(o.failures, Vec::<String>::new());
+    assert_eq!(o.loose, vec![]);
+}
+
+/// Fails, saying `what`.
+fn fails(o: &Outcome, what: &str) {
+    assert!(o.failures.iter().any(|f| f.contains(what)), "{o:#?}");
+}
+
+/// Passes, leaving only `what` open.
+fn open(o: &Outcome, kind: Loose, what: &str) {
+    assert_eq!(o.failures, Vec::<String>::new());
+    let is = |(k, x): &(Loose, String)| *k == kind && x.contains(what);
+    assert!(o.loose.len() == 1 && o.loose.iter().all(is), "{o:#?}");
+}
+
+const BOLT: &[(Seat, Where, &str, u32)] = &[
+    (A, Hand, "Lightning Bolt", 1),
+    (A, Battlefield, "Mountain", 1),
+];
+
+fn bolt() -> Op {
+    cast(A, "Lightning Bolt", vec![Target::Player(B)])
+}
+
+#[test]
+fn every_check_must_hold() {
+    clean(&played(
+        true,
+        BOLT,
+        vec![bolt(), end_of_main(), life(B, 17)],
+    ));
+    let o = played(
+        true,
+        BOLT,
+        vec![bolt(), end_of_main(), life(A, 20), life(B, 16)],
+    );
+    assert_eq!(o.failures, ["P1 life: expected 16, got 17"]);
+}
+
+/// The check would hold, but the game wasn't the one the scenario describes.
+#[test]
+fn an_action_that_isnt_taken_fails() {
+    // Nothing to pay with.
+    let hand = &BOLT[..1];
+    let o = played(true, hand, vec![bolt(), end_of_main(), life(A, 20)]);
+    fails(&o, "P0 can't cast Lightning Bolt");
+    // The turn it was for goes by.
+    let bear = &[(A, Battlefield, "Grizzly Bears", 1)];
+    let attack = Op::Do {
+        seat: A,
+        turn: 2,
+        step: Step::DeclareAttackers,
+        act: Act::Attack {
+            attacker: "Grizzly Bears".into(),
+            defender: None,
+        },
+    };
+    let o = played(true, bear, vec![attack, run(2, Step::Cleanup), life(B, 20)]);
+    fails(
+        &o,
+        "P0 never did (T2 DeclareAttackers): attack with Grizzly Bears",
+    );
+    // The permanent it is about isn't there.
+    let counters = main_phase(
+        A,
+        Act::AddCounters {
+            name: "Grizzly Bears".into(),
+            kind: "+1/+1".into(),
+            n: 1,
+        },
+    );
+    let o = played(true, &[], vec![counters, end_of_main(), life(A, 20)]);
+    fails(&o, "never did");
+    // A target it doesn't have.
+    let cards = &[
+        (A, Hand, "Divination", 1),
+        (A, Battlefield, "Island", 3),
+        (B, Battlefield, "Grizzly Bears", 1),
+    ];
+    let at = vec![Target::Name("Grizzly Bears".into())];
+    let o = played(
+        true,
+        cards,
+        vec![
+            cast(A, "Divination", at),
+            end_of_main(),
+            graveyard(A, "Divination", 1),
+        ],
+    );
+    fails(&o, "can't target");
+    // Cards added to a game under way.
+    let late = Op::Place(Placement {
+        seat: A,
+        zone: Hand,
+        card: "Shock".into(),
+        tapped: false,
+        label: None,
+    });
+    let o = played(
+        true,
+        &[],
+        vec![end_of_main(), late, run(1, Step::Cleanup), life(A, 20)],
+    );
+    fails(&o, "can't change the starting position");
+}
+
+/// The game answers for a player whose answer it can't take.
+#[test]
+fn an_answer_the_question_doesnt_allow_fails() {
+    let cards = &[(A, Hand, "Blaze", 1), (A, Battlefield, "Mountain", 3)];
+    let blaze = |x: i64, left: i32| {
+        let ops = vec![
+            cast(A, "Blaze", vec![Target::Player(B)]),
+            says(A, Queue::Choice, Say::Number(x)),
+            end_of_main(),
+            life(B, left),
+        ];
+        played(true, cards, ops)
+    };
+    clean(&blaze(2, 18));
+    fails(&blaze(5, 18), "an answer the question doesn't allow");
+}
+
+#[test]
+fn an_answer_nobody_asked_for_is_left_open() {
+    let ops = |c| vec![bolt(), says(B, Queue::Choice, Say::Yes), end_of_main(), c];
+    let o = played(true, BOLT, ops(life(B, 17)));
+    open(&o, Loose::Answer, "P1 was never asked for Yes");
+}
+
+/// CR 508.1: the game goes back to before an illegal declaration.
+#[test]
+fn a_declaration_the_rules_dont_allow_is_left_open() {
+    let cards = &[(A, Battlefield, "Sightless Brawler", 1)];
+    let attack = Op::Do {
+        seat: A,
+        turn: 1,
+        step: Step::DeclareAttackers,
+        act: Act::Attack {
+            attacker: "Sightless Brawler".into(),
+            defender: None,
+        },
+    };
+    let o = played(
+        true,
+        cards,
+        vec![attack, run(1, Step::EndOfCombat), life(B, 20)],
+    );
+    open(
+        &o,
+        Loose::Declaration,
+        "P0 can't attack with Sightless Brawler",
+    );
+}
+
+/// That there's nothing of a name nothing has would hold whatever happened.
+#[test]
+fn a_check_of_nothing_is_no_check() {
+    let cards = &[(A, Battlefield, "Grizzly Bears", 1)];
+    let typo = || permanents(A, "Grizly Bears", 0);
+    let o = played(true, cards, vec![end_of_main(), typo()]);
+    fails(&o, "nothing is checked, and a check of nothing");
+    let o = played(true, cards, vec![end_of_main(), typo(), life(A, 20)]);
+    open(&o, Loose::Nothing, "nothing is named \"Grizly Bears\"");
+    // A card that's elsewhere, and a text of no action there is.
+    let gone = permanents(B, "Grizzly Bears", 0);
+    clean(&played(true, cards, vec![end_of_main(), gone]));
+    let playable = |text: &str| {
+        let c = Check::Playable {
+            seat: A,
+            text: text.into(),
+            is: false,
+        };
+        vec![main_phase(A, Act::Check(c)), end_of_main(), life(A, 20)]
+    };
+    let o = played(true, cards, playable("Cast Gray Ogre"));
+    open(&o, Loose::Nothing, "nothing to do is");
+    let hand = &[(A, Hand, "Gray Ogre", 1)];
+    clean(&played(true, hand, playable("Cast Gray Ogre")));
+}
+
+/// Neither what's said before the game nor what comes after its end is played.
+#[test]
+fn only_the_game_is_checked() {
+    let cards = &[(A, Battlefield, "Grizzly Bears", 1)];
+    let o = played(true, cards, vec![life(A, 20), end_of_main()]);
+    fails(&o, "nothing is checked, and something before the game");
+    let late = || main_phase(A, Act::Check(Check::Life(A, 7)));
+    let o = played(true, cards, vec![end_of_main(), late()]);
+    fails(
+        &o,
+        "nothing is checked, and something before the game or after",
+    );
+    let o = played(true, cards, vec![end_of_main(), life(A, 20), late()]);
+    open(&o, Loose::Outside, "P0 never did");
+}
+
+/// A scenario may end without a check: what it does must then be all that happens.
+#[test]
+fn without_a_check_every_question_must_be_answered() {
+    clean(&played(true, BOLT, vec![bolt(), end_of_main()]));
+    let two = &[(A, Battlefield, "Grizzly Bears", 1), BOLT[0], BOLT[1]];
+    let at_any = cast(A, "Lightning Bolt", vec![]);
+    let o = played(true, two, vec![at_any, end_of_main()]);
+    fails(&o, "nothing is checked, and");
+}
+
+/// The modes come with the targets, as answers, or both ways.
+#[test]
+fn modes_said_twice_are_one_choice() {
+    let cards = &[
+        (A, Hand, "Boros Charm", 1),
+        (A, Battlefield, "Mountain", 1),
+        (A, Battlefield, "Plains", 1),
+    ];
+    let with = |targets, answers: &[Say]| {
+        let mut ops = vec![cast(A, "Boros Charm", targets)];
+        for x in answers {
+            ops.push(says(A, Queue::Mode, x.clone()));
+        }
+        ops.extend([end_of_main(), life(B, 16)]);
+        played(true, cards, ops)
+    };
+    let (mode, target) = (Target::Mode(1), Target::Player(B));
+    clean(&with(vec![mode.clone(), target.clone()], &[]));
+    clean(&with(vec![target.clone()], &[Say::Number(1)]));
+    clean(&with(vec![target.clone()], &[Say::Number(1), Say::Stop]));
+    clean(&with(vec![mode, target], &[Say::Number(1)]));
+}
+
+/// Cards chosen one by one for the bottom of a library: the last one is the bottom card.
+#[test]
+fn cards_put_on_the_bottom_one_by_one() {
+    let cards = &[
+        (A, Hand, "Preordain", 1),
+        (A, Library, "Shock", 1),
+        (A, Library, "Grizzly Bears", 1),
+        (A, Battlefield, "Island", 1),
+        (A, Battlefield, "Mountain", 3),
+        (A, Battlefield, "Cellar Door", 1),
+    ];
+    let bottom = |first: &str, last: &str| {
+        let both = vec![first.to_string(), last.to_string()];
+        let door = Act::Activate {
+            source: Some("Cellar Door".into()),
+            ability: "{3}, {T}".into(),
+            mana: false,
+            targets: vec![Target::Player(A)],
+            when: Some(When::NotOnStack("Preordain".into())),
+        };
+        let ops = vec![
+            cast(A, "Preordain", vec![]),
+            says(A, Queue::Target, Say::Pick(both)),
+            says(A, Queue::Choice, pick(first)),
+            says(A, Queue::Choice, pick(last)),
+            main_phase(A, Act::WaitStack { one: false }),
+            main_phase(A, door),
+            end_of_main(),
+            graveyard(A, last, 1),
+            graveyard(A, first, 0),
+        ];
+        played(true, cards, ops)
+    };
+    clean(&bottom("Shock", "Grizzly Bears"));
+    clean(&bottom("Grizzly Bears", "Shock"));
+}
+
+/// A spell cast face down is called what its card is.
+#[test]
+fn a_face_down_spell_by_its_card() {
+    let cards = &[
+        (A, Hand, "Willbender", 1),
+        (A, Battlefield, "Island", 3),
+        (B, Hand, "Counterspell", 1),
+        (B, Battlefield, "Island", 2),
+    ];
+    let morph = Act::Cast {
+        card: "Willbender".into(),
+        how: Some("Morph".into()),
+        targets: vec![],
+        when: None,
+    };
+    let ops = vec![
+        main_phase(A, morph),
+        cast(B, "Counterspell", vec![Target::Name("Willbender".into())]),
+        end_of_main(),
+        graveyard(A, "Willbender", 1),
+    ];
+    clean(&played(true, cards, ops));
+}
+
+/// Of several permanents with a name: any, every one, the first, the last.
+#[test]
+fn which_permanent_a_check_is_about() {
+    let cards = &[(A, Battlefield, "Grizzly Bears", 2)];
+    let counter = |kind: &str| {
+        let (name, kind) = ("Grizzly Bears".into(), kind.into());
+        main_phase(A, Act::AddCounters { name, kind, n: 1 })
+    };
+    let with = |c: Check| {
+        let ops = vec![
+            counter("+1/+1"),
+            counter("flying"),
+            end_of_main(),
+            Op::Check(c),
+        ];
+        played(true, cards, ops)
+    };
+    let size = |n: i32, among| {
+        with(Check::PowerToughness {
+            seat: A,
+            name: "Grizzly Bears".into(),
+            power: n,
+            toughness: n,
+            among,
+            base: false,
+        })
+    };
+    clean(&size(3, Among::First));
+    clean(&size(3, Among::Any));
+    clean(&size(2, Among::Any));
+    fails(&size(2, Among::First), "power/toughness");
+    fails(&size(3, Among::Every), "power/toughness");
+    let flies = |has, of| {
+        with(Check::Keyword {
+            seat: A,
+            name: "Grizzly Bears".into(),
+            keyword: "flying".into(),
+            has,
+            of,
+        })
+    };
+    clean(&flies(true, None));
+    clean(&flies(false, Some(2)));
+    fails(&flies(true, Some(2)), "has \"flying\"");
+    fails(&flies(false, Some(1)), "expected 1, got 2");
+}
+
+/// CR 103.6a: the cards the players begin with in hand are their opening hands.
+#[test]
+fn cards_from_the_opening_hand() {
+    let cards = &[(A, Hand, "Leyline of Sanctity", 1)];
+    let begins = |say, n| {
+        let ops = vec![
+            says(A, Queue::Choice, say),
+            end_of_main(),
+            permanents(A, "Leyline of Sanctity", n),
+        ];
+        played(true, cards, ops)
+    };
+    clean(&begins(Say::Yes, 1));
+    clean(&begins(Say::No, 0));
+}

@@ -10,6 +10,8 @@
 
 pub mod ask;
 pub mod run;
+#[cfg(test)]
+mod tests;
 pub mod text;
 
 use serde::{Deserialize, Serialize};
@@ -195,6 +197,16 @@ pub enum Act {
     NoBlock,
 }
 
+/// Which of the permanents with a name a check is about.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Among {
+    /// At least one of them.
+    Any,
+    Every,
+    /// The one that has been on the battlefield longest.
+    First,
+}
+
 /// What a check compares, with the number or state expected.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub enum Check {
@@ -256,13 +268,13 @@ pub enum Check {
         seat: Seat,
         n: u32,
     },
-    /// One (or, with `all`, every) permanent with that name has this power and toughness.
+    /// Permanents with that name have this power and toughness.
     PowerToughness {
         seat: Seat,
         name: Name,
         power: i32,
         toughness: i32,
-        all: bool,
+        among: Among,
         base: bool,
     },
     Damage {
@@ -282,7 +294,8 @@ pub enum Check {
         kind: String,
         n: u32,
     },
-    /// The only permanent with that name (or `of` of them) has, or lacks, a keyword.
+    /// The last of the `of` permanents with that name (without `of`, the first of however
+    /// many) has, or lacks, a keyword.
     Keyword {
         seat: Seat,
         name: Name,

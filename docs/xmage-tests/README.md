@@ -34,11 +34,23 @@ The two engines don't ask the same questions in the same order. An answer that d
 a question without an answer gets the likeliest one; the report notes each (`note`). So a failure is a lead, not a verdict: first see
 in the trace whether both games did the same thing.
 
+A pass, on the other hand, must mean something. Besides a check that doesn't hold, a test fails when
+
+- an action, an attack or a block it asks for is never taken, or a target it gives is never asked for;
+- an answer isn't one the question allows (the engine would quietly answer something else);
+- nothing of it is checked, unless everything it does happened, every question asked has its answer and every answer its question.
+
+And a pass says what the test asked for that the game had no use for (`open`, below): an answer nobody asked for (the other engine asks
+more: often a choice with one candidate, or whether to do something and then to what), an attack or block the rules don't allow (some
+tests try one on purpose), a check that nothing has a name, or can be done, that nothing in the game has (a typing error in the test,
+say), and anything before the game starts or after it ends. Such a check doesn't count as one.
+
 ## The index
 
 `index.tsv` has a row for each test: `test` (path of the class below `org/mage/test`, `#`, method), `status`, `ref` (our test as
 `tests/<dir>/<file>.rs::<fn>` in `crates/mtg-engine`, a register entry as `interp:<id>`, or a gap's place) and `note`. `--index` rewrites
-the statuses the tool finds itself and keeps the ones a person gave as long as the test still fails.
+the statuses the tool finds itself and keeps the ones a person gave as long as the test still fails. A note's part after `open: ` is the
+tool's too: what a passing test leaves open, by kind (`--trace` says what).
 
 | Status | Meaning | Given by |
 |---|---|---|

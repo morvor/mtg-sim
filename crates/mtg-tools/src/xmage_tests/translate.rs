@@ -10,8 +10,8 @@ use super::java;
 use super::java::{Class, Expr, LambdaBody, Method, Stmt};
 use crate::scenario::run::split_how;
 use crate::scenario::{
-    Act, Check, Filler, Op, Placement, Queue, Say, Scenario, Seat, SeatSetup, Step, Target, When,
-    Where,
+    Act, Among, Check, Filler, Op, Placement, Queue, Say, Scenario, Seat, SeatSetup, Step, Target,
+    When, Where,
 };
 use mtg_engine::keywords::KeywordKind;
 use std::collections::{BTreeMap, HashMap};
@@ -1204,7 +1204,7 @@ impl Interp<'_> {
                 name: object(c)?,
                 power: *a as i32,
                 toughness: *b as i32,
-                all: false,
+                among: Among::First,
                 base: false,
             }),
             ("checkDamage", [V::Str(c), V::Int(x)]) => checks.push(Check::Damage {
@@ -1428,7 +1428,10 @@ impl Interp<'_> {
                 name: object(c)?,
                 power: *a as i32,
                 toughness: *b as i32,
-                all: matches!(scope.first(), Some(V::Const(_, s)) if s == "All"),
+                among: match scope.first() {
+                    Some(V::Const(_, s)) if s == "All" => Among::Every,
+                    _ => Among::Any,
+                },
                 base: matches!(scope.get(1), Some(V::Bool(true))),
             },
             ("assertBasePowerToughness", [V::Player(p), V::Str(c), V::Int(a), V::Int(b)]) => {
@@ -1437,7 +1440,7 @@ impl Interp<'_> {
                     name: object(c)?,
                     power: *a as i32,
                     toughness: *b as i32,
-                    all: false,
+                    among: Among::Any,
                     base: true,
                 }
             }
@@ -1787,9 +1790,6 @@ fn targets(s: &str) -> R<Vec<Target>> {
             if t.is_empty() {
                 continue;
             }
-        }
-        if t == "[target_skip]" {
-            continue;
         }
         let p = t.strip_prefix("targetPlayer=").unwrap_or(t);
         match SEATS.iter().position(|n| *n == p) {

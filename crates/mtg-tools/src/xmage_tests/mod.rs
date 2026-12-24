@@ -11,7 +11,9 @@ pub mod java;
 pub mod translate;
 
 use crate::game_guard::{self, Failed, Progress};
-use crate::scenario::{run::play, Scenario};
+use crate::scenario::ask::brief;
+use crate::scenario::run::{play, Loose};
+use crate::scenario::Scenario;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
@@ -21,7 +23,8 @@ use std::time::Duration;
 #[derive(Clone, Debug)]
 enum Fate {
     Refused(String),
-    Passed,
+    /// With what the test said that the game made no use of.
+    Passed(Vec<(Loose, String)>),
     Failed(String),
 }
 
@@ -112,7 +115,7 @@ pub fn run(args: &[String]) {
     }
     if trace {
         for (k, f) in &fates {
-            if matches!(f, Fate::Passed) {
+            if matches!(f, Fate::Passed(_)) {
                 println!(
                     "## {k} (passed)\n{}",
                     details.get(k).map(String::as_str).unwrap_or("")
@@ -124,11 +127,14 @@ pub fn run(args: &[String]) {
     let refused = fates.values().filter(|f| matches!(f, Fate::Refused(_)));
     let refused = refused.count();
     let played = fates.len() - refused;
+    let open = |f: &&Fate| matches!(f, Fate::Passed(v) if !v.is_empty());
     println!(
-        "{} tests: {} can't be translated, {played} played: {} pass, {} fail",
+        "{} tests: {} can't be translated, {played} played: {} pass ({} leave something open), \
+         {} fail",
         refused + played,
         refused,
         played - failed.len(),
+        fates.values().filter(open).count(),
         failed.len()
     );
     let refusals = fates.values().filter_map(|f| match f {
@@ -178,6 +184,9 @@ fn play_all(
                         for f in &o.failures {
                             d += &format!("  FAIL {f}\n");
                         }
+                        for (kind, what) in &o.loose {
+                            d += &format!("  open {kind}: {what}\n");
+                        }
                         for n in &o.notes {
                             d += &format!("  note {n}\n");
                         }
@@ -190,7 +199,7 @@ fn play_all(
                             }
                         }
                         match o.failures.first() {
-                            None => (Fate::Passed, d),
+                            None => (Fate::Passed(o.loose), d),
                             Some(f) => (Fate::Failed(f.clone()), d),
                         }
                     }
@@ -227,6 +236,10 @@ const TRIAGED: &[&str] = &[
     "covered",
 ];
 
+/// What the tool's own part of a passing row's note begins with: what the test says that the
+/// game made no use of.
+const OPEN: &str = "open: ";
+
 /// Updates the index: `test, status, ref, note`.
 fn write_index(p: &Path, fates: &BTreeMap<String, Fate>) -> std::io::Result<()> {
     let old = std::fs::read_to_string(p).unwrap_or_default();
@@ -246,7 +259,7 @@ fn write_index(p: &Path, fates: &BTreeMap<String, Fate>) -> std::io::Result<()> 
                 *row = ["ignored".into(), String::new(), String::new()]
             }
             Fate::Refused(e) => *row = ["untranslated".into(), String::new(), clean(e)],
-            Fate::Passed => {
+            Fate::Passed(open) => {
                 // What was fixed for it stays on record.
                 let keep = row[0] == "pass" || TRIAGED.contains(&row[0].as_str());
                 row[0] = "pass".into();
@@ -254,10 +267,29 @@ fn write_index(p: &Path, fates: &BTreeMap<String, Fate>) -> std::io::Result<()> 
                     row[1].clear();
                     row[2].clear();
                 }
+                let own = row[2].split(OPEN).next().unwrap_or("");
+                let mut note = vec![own.trim_end_matches("; ").to_string()];
+                // (How many of each kind: `--trace` says what.)
+                let mut kinds: BTreeMap<Loose, u32> = BTreeMap::new();
+                for (kind, _) in open {
+                    *kinds.entry(*kind).or_default() += 1;
+                }
+                let kinds: Vec<String> = kinds
+                    .iter()
+                    .map(|(k, n)| match n {
+                        1 => k.to_string(),
+                        n => format!("{k} ({n} times)"),
+                    })
+                    .collect();
+                if !kinds.is_empty() {
+                    note.push(format!("{OPEN}{}", kinds.join(", ")));
+                }
+                note.retain(|n| !n.is_empty());
+                row[2] = note.join("; ");
             }
             Fate::Failed(e) => {
                 if !TRIAGED.contains(&row[0].as_str()) {
-                    *row = ["fail".into(), String::new(), clean(e)];
+                    *row = ["fail".into(), String::new(), brief(&clean(e), 120)];
                 }
             }
         }

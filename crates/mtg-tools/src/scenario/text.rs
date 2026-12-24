@@ -4,7 +4,7 @@
 
 use mtg_engine::ability::{AbilityDef, AbilityKind};
 use mtg_engine::game::Game;
-use mtg_engine::object::StackKind;
+use mtg_engine::object::{ObjKind, StackKind, Zone};
 use mtg_engine::types::ObjectId;
 
 /// What an object calls itself, in the wordings met.
@@ -203,6 +203,46 @@ pub fn after_ability_word(want: &str, printed: &str) -> Option<String> {
         let (a, rest) = l.split_once(" \u{2014} ")?;
         (a.to_lowercase() == word).then(|| rest.to_string())
     })
+}
+
+/// The Oracle text of an object's card (or what's printed on a token), all faces.
+pub fn printed(g: &Game, id: ObjectId) -> String {
+    match &g.obj(id).card {
+        Some(c) => c
+            .faces
+            .iter()
+            .map(|f| f.chars.rules_text.to_string())
+            .collect::<Vec<_>>()
+            .join("\n"),
+        None => String::new(),
+    }
+}
+
+/// Whether `want` is what a spell was cast as: "Cast Shock", the card of a face-down spell
+/// (its caster knows it).
+pub fn is_spell(g: &Game, id: ObjectId, want: &str) -> bool {
+    let o = g.obj(id);
+    let n = want.strip_prefix("Cast ").unwrap_or(want);
+    let card = |c: &std::sync::Arc<mtg_engine::card::CardDef>| c.name.eq_ignore_ascii_case(n);
+    o.zone == Zone::Stack
+        && o.kind != ObjKind::StackAbility
+        && (o.chars.has_name(n) || (o.face_down && o.card.as_ref().is_some_and(card)))
+}
+
+/// Whether an ability on the stack that has no text of its own (a delayed triggered ability,
+/// one a keyword means) comes from printed text `want` is from: "At the beginning", "Paradigm".
+pub fn printed_for(g: &Game, id: ObjectId, want: &str) -> bool {
+    let Some(
+        StackKind::Activated { source, ability: a } | StackKind::Triggered { source, ability: a },
+    ) = g.obj(id).stack.as_ref().map(|s| &s.kind)
+    else {
+        return false;
+    };
+    let name = g.obj(*source).chars.name.to_string();
+    let w = plain(want, &[&name]);
+    matches!(ability(a).as_str(), "" | "delayed trigger")
+        && !w.is_empty()
+        && plain(&printed(g, *source), &[&name]).contains(&w)
 }
 
 /// The text a scenario names an object on the stack by: "Cast Shock", or the ability's.

@@ -1,8 +1,9 @@
 //! Plays a [`Scenario`] with the engine and compares its checks.
 
-use super::ask::{is_named, seat, Queued, Script, ScriptedPlayer};
+use super::ask::{is_named, seat, Declared, Queued, Script, ScriptedPlayer};
 use super::{
-    text, Act, Check, Name, Op, Placement, Queue, Say, Scenario, Seat, Step, Target, When, Where,
+    text, Act, Among, Check, Name, Op, Placement, Queue, Say, Scenario, Seat, Step, Target, When,
+    Where,
 };
 use crate::game_guard::Progress;
 use mtg_engine::ability::AbilityKind;
@@ -23,10 +24,37 @@ pub struct Outcome {
     pub failures: Vec<String>,
     /// Where the script and the game may have parted (see `ask.rs`).
     pub notes: Vec<String>,
+    /// What the scenario said that the game made no use of though every check held, by kind.
+    pub loose: Vec<(Loose, String)>,
     /// Every question with its answer, and every action.
     pub trace: Vec<String>,
     /// The game's log.
     pub log: Vec<String>,
+}
+
+/// How a scenario can say something a pass makes no use of.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Loose {
+    /// An answer nobody asked for.
+    Answer,
+    /// An attack or block the rules didn't allow.
+    Declaration,
+    /// A check of a name or text that is of nothing in the game: it would hold whatever
+    /// happened.
+    Nothing,
+    /// A check before the game, or anything after its end.
+    Outside,
+}
+
+impl std::fmt::Display for Loose {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(match self {
+            Loose::Answer => "an answer nobody asked for",
+            Loose::Declaration => "an illegal attack or block",
+            Loose::Nothing => "a check of nothing",
+            Loose::Outside => "something before the game or after its end",
+        })
+    }
 }
 
 /// Priority actions after which a scenario is stuck.
@@ -75,6 +103,8 @@ pub fn play(s: &Scenario, progress: Arc<Progress>) -> Result<Outcome, String> {
         g,
         script,
         failures: vec![],
+        loose: vec![],
+        checked: false,
         started: false,
     };
     let mut i = 0;
@@ -89,23 +119,45 @@ pub fn play(s: &Scenario, progress: Arc<Progress>) -> Result<Outcome, String> {
         match s.ops.get(end) {
             Some(Op::Run { turn, step }) => {
                 r.run_until(*turn, *step);
-                r.all_used();
+                let (left, unused) = r.left();
+                r.failures.extend(left);
+                r.loose
+                    .extend(unused.into_iter().map(|x| (Loose::Answer, x)));
             }
-            Some(Op::Check(c)) => {
+            Some(Op::Check(c)) if r.started => {
                 if let Err(e) = r.check(c) {
                     r.failures.push(e);
                 }
             }
-            _ => {}
+            Some(c) => r.loose.push((Loose::Outside, format!("{c:?}"))),
+            None => {
+                let (left, unused) = r.left();
+                let after = left.into_iter().chain(unused);
+                r.loose.extend(after.map(|x| (Loose::Outside, x)));
+            }
         }
         i = end + 1;
     }
     let mut sc = r.script.lock().unwrap_or_else(|e| e.into_inner());
     let mut failures = std::mem::take(&mut sc.failures);
     failures.append(&mut r.failures);
+    // A scenario without a check still says what is done and what is asked for, so it
+    // passes only if that was all.
+    if !r.checked && failures.is_empty() {
+        let asked = sc
+            .notes
+            .iter()
+            .filter(|n| s.strict && n.contains("not answered"));
+        // (How to pay and in which order are questions only the engine asks.)
+        let asked = asked.filter(|n| !n.contains("How will you pay") && !n.contains(" order "));
+        let open = r.loose.iter().map(|(k, x)| format!("{k}: {x}"));
+        let open = open.chain(asked.cloned()).next();
+        failures.extend(open.map(|x| format!("nothing is checked, and {x}")));
+    }
     Ok(Outcome {
         failures,
         notes: std::mem::take(&mut sc.notes),
+        loose: r.loose,
         trace: std::mem::take(&mut sc.trace),
         log: r
             .g
@@ -136,6 +188,10 @@ struct Runner {
     g: Game,
     script: Arc<Mutex<Script>>,
     failures: Vec<String>,
+    /// What a pass leaves open (see [`Outcome::loose`]).
+    loose: Vec<(Loose, String)>,
+    /// Whether a check said something.
+    checked: bool,
     started: bool,
 }
 
@@ -183,6 +239,9 @@ impl Runner {
                         Queue::Mode => p.modes.push(say.clone()),
                         Queue::Choice => p.choices.push(say.clone()),
                     }
+                }
+                Op::Place(_) | Op::ClearLibrary { .. } | Op::Life { .. } if self.started => {
+                    self.fail(format!("can't change the starting position: {op:?}"));
                 }
                 _ => {}
             }
@@ -237,6 +296,8 @@ impl Runner {
         }
         self.g.recompute();
         self.g.turn.number = 0;
+        // The cards in the players' hands are their opening hands (CR 103.6).
+        mtg_engine::opening_hand::opening_hand_actions(&mut self.g);
         self.g.begin_turn(PlayerId(0), false);
         Ok(())
     }
@@ -318,6 +379,7 @@ impl Runner {
                 return;
             }
             if self.g.turn.stage == Stage::Priority {
+                self.declared();
                 self.g.settle();
                 if self.g.result.is_some() {
                     return;
@@ -330,6 +392,34 @@ impl Runner {
             self.g.advance();
         }
         self.failures.push("the game is stuck".into());
+    }
+
+    /// Whether the game took the attackers or blockers a player just declared: it declares
+    /// others where a declaration is illegal (CR 508.1, 509.1).
+    fn declared(&mut self) {
+        let Some(d) = self.script().declared.take() else {
+            return;
+        };
+        let g = &self.g;
+        let c = g.combat.as_ref();
+        let name = |o: ObjectId| g.obj(o).chars.name.to_string();
+        let wrong: Vec<String> = match &d {
+            Declared::Attackers(p, v) => v
+                .iter()
+                .filter(|x| !c.is_some_and(|c| c.declared_attackers.contains(x)))
+                .map(|(o, _)| format!("{p} can't attack with {}", name(*o)))
+                .collect(),
+            Declared::Blockers(p, v) => v
+                .iter()
+                .filter(|x| !c.is_some_and(|c| c.block_history.contains(x)))
+                .map(|(b, a)| format!("{p} can't block {} with {}", name(*a), name(*b)))
+                .collect(),
+        };
+        // (A scenario may well try what the rules don't allow; the checks say what comes of it.)
+        for w in wrong {
+            let at = self.at();
+            self.loose.push((Loose::Declaration, format!("{at} {w}")));
+        }
     }
 
     fn at(&self) -> String {
@@ -374,16 +464,15 @@ impl Runner {
                     continue;
                 }
                 Act::AddCounters { name, kind, n } => {
+                    // (Without the permanent it waits: it may be there later in the step.)
+                    let Some(id) = self.permanents(None, Some(name)).first().copied() else {
+                        i += 1;
+                        continue;
+                    };
                     self.script().players[p.idx()].acts.remove(i);
-                    match self.permanents(None, Some(name)).first() {
-                        Some(id) => {
-                            let id = *id;
-                            self.g.add_counters(Entity::Object(id), kind, *n, None);
-                            self.g.flush_events();
-                            self.g.settle();
-                        }
-                        None => self.fail(format!("no {name} to put counters on")),
-                    }
+                    self.g.add_counters(Entity::Object(id), kind, *n, None);
+                    self.g.flush_events();
+                    self.g.settle();
                     if self.g.result.is_some() {
                         return;
                     }
@@ -435,18 +524,17 @@ impl Runner {
                     if !self.when(p, when) {
                         break;
                     }
-                    self.script().players[p.idx()].acts.remove(i);
                     let a = self.ability(p, source.as_deref(), ability, *mana);
+                    if a.is_none() && *mana {
+                        // It waits for its source; if that never comes, it was never done.
+                        i += 1;
+                        continue;
+                    }
+                    self.script().players[p.idx()].acts.remove(i);
                     let what = match source {
                         Some(s) => format!("activate {s}: {ability}"),
                         None => format!("activate {ability}"),
                     };
-                    if a.is_none() && *mana {
-                        // Sources try mana abilities they may not have.
-                        let at = self.at();
-                        self.script().notes.push(format!("{at} {p}: can't {what}"));
-                        continue;
-                    }
                     self.take(p, a, what, targets.clone());
                     return;
                 }
@@ -457,8 +545,8 @@ impl Runner {
 
     /// Takes an action with its targets, or records that it can't be taken.
     fn take(&mut self, p: PlayerId, a: Option<Action>, what: String, targets: Vec<Target>) {
-        let at = self.at();
         let Some(a) = a else {
+            let at = self.at();
             self.fail(format!("{p} can't {what}"));
             let mut could: Vec<String> = self
                 .g
@@ -487,7 +575,7 @@ impl Runner {
         };
         {
             let mut s = self.script();
-            s.trace.push(format!("{at} {p}: {what}"));
+            s.trace.push(format!("{} {p}: {what}", self.at()));
             let q = &mut s.players[p.idx()];
             let mut modes = Vec::new();
             for t in targets {
@@ -496,9 +584,11 @@ impl Runner {
                     t => q.given.push(t),
                 }
             }
-            q.modes.splice(0..0, modes);
+            // "Mode 2: this target" also picks the mode, unless the player's answers do.
+            if q.modes.is_empty() {
+                q.modes = modes;
+            }
         }
-        let before = self.g.actions_taken;
         let done = self.g.perform_action(p, a.clone());
         match done {
             Ok(()) => {
@@ -507,12 +597,9 @@ impl Runner {
             }
             Err(e) => self.fail(format!("{p} can't {what}: {}", e.0)),
         }
-        let _ = before;
-        let mut s = self.script();
-        let left = std::mem::take(&mut s.players[p.idx()].given);
+        let left = std::mem::take(&mut self.script().players[p.idx()].given);
         if !left.is_empty() {
-            s.notes
-                .push(format!("{at} {p}: {what}: targets not asked for: {left:?}"));
+            self.fail(format!("{p} {what}: can't target {left:?}"));
         }
     }
 
@@ -557,6 +644,7 @@ impl Runner {
         t.contains(&w)
             || text::fit(&w, &t) >= 20
             || reminder.is_some_and(|r| r.contains(&want.to_lowercase()))
+            || text::printed_for(&self.g, id, want)
     }
 
     /// The reminder text of the keyword whose ability on the stack has the text `t`.
@@ -864,56 +952,27 @@ impl Runner {
         best.map(|(_, a)| a)
     }
 
-    /// Actions, attacks and blocks that never happened, and answers nobody asked for.
-    fn all_used(&mut self) {
-        let (left, unused) = {
-            let s = self.script();
-            let left: Vec<String> = s
-                .players
-                .iter()
-                .enumerate()
-                .flat_map(|(i, p)| {
-                    p.acts.iter().map(move |q| {
-                        format!(
-                            "P{i} never did (T{} {:?}): {}",
-                            q.turn,
-                            q.step,
-                            describe(&q.act)
-                        )
-                    })
-                })
-                .collect();
-            let unused: Vec<String> = s
-                .players
-                .iter()
-                .enumerate()
-                .flat_map(|(i, p)| {
-                    p.targets
-                        .iter()
-                        .map(move |x| format!("P{i} was never asked for target {x:?}"))
-                        .chain(
-                            p.modes
-                                .iter()
-                                .map(move |x| format!("P{i} was never asked for mode {x:?}")),
-                        )
-                        .chain(
-                            p.choices
-                                .iter()
-                                .map(move |x| format!("P{i} was never asked for {x:?}")),
-                        )
-                })
-                .collect();
-            (left, unused)
-        };
-        self.failures.extend(left);
+    /// What is still queued, removed: actions, attacks and blocks that never happened, and
+    /// answers nobody asked for.
+    fn left(&mut self) -> (Vec<String>, Vec<String>) {
         let mut s = self.script();
-        s.notes.extend(unused);
-        for p in s.players.iter_mut() {
-            p.acts.clear();
-            p.targets.clear();
-            p.modes.clear();
-            p.choices.clear();
+        let (mut left, mut unused) = (Vec::new(), Vec::new());
+        for (i, p) in s.players.iter_mut().enumerate() {
+            left.extend(p.acts.drain(..).map(|q| {
+                let what = describe(&q.act);
+                format!("P{i} never did (T{} {:?}): {what}", q.turn, q.step)
+            }));
+            let queues = [
+                ("target ", &mut p.targets),
+                ("mode ", &mut p.modes),
+                ("", &mut p.choices),
+            ];
+            for (kind, q) in queues {
+                let asked = |x: Say| format!("P{i} was never asked for {kind}{x:?}");
+                unused.extend(q.drain(..).map(asked));
+            }
         }
+        (left, unused)
     }
 
     // ------------------------------------------------------------------
@@ -968,10 +1027,195 @@ impl Runner {
             .ok_or_else(|| format!("no permanent {name:?}"))
     }
 
+    /// Whether a card in this game has that name, or a face of one.
+    fn is_card(&self, name: &str) -> bool {
+        self.g
+            .objects
+            .iter()
+            .filter_map(|o| o.card.as_ref())
+            .any(|c| {
+                c.name.eq_ignore_ascii_case(name)
+                    || c.faces
+                        .iter()
+                        .any(|f| f.chars.name.eq_ignore_ascii_case(name))
+            })
+    }
+
+    /// Whether the name is of something in this game: a card there is, an object there was, a
+    /// token, a name a card there gives. That nothing with a name is somewhere says nothing
+    /// if the name is of nothing.
+    fn known(&self, name: &str) -> bool {
+        let name = name
+            .strip_suffix("[no copy]")
+            .or_else(|| name.strip_suffix("[only copy]"))
+            .unwrap_or(name)
+            .trim();
+        if let Some(l) = name.strip_prefix('@') {
+            return self.script().labels.contains_key(l);
+        }
+        let token = name.strip_suffix(" Token").unwrap_or(name);
+        let low = name.to_lowercase();
+        name.is_empty()
+            || CardDb::global().token(token).is_some()
+            || self.is_card(name)
+            || self
+                .g
+                .objects
+                .iter()
+                .any(|o| o.chars.has_name(name) || self.printed(o.id).to_lowercase().contains(&low))
+    }
+
+    /// Whether a text names something a player could do in this game, whether they can now
+    /// or not: casting or playing a card there is, or an ability a card there has.
+    fn recognised(&self, want: &str) -> bool {
+        let begins = |c: &str| {
+            let c = c.to_lowercase();
+            !c.is_empty()
+                && self.g.objects.iter().any(|o| {
+                    let names = o.card.iter().flat_map(|d| {
+                        let faces = d.faces.iter().map(|f| f.chars.name.to_string());
+                        faces.chain([d.name.to_string()])
+                    });
+                    names.into_iter().any(|n| n.to_lowercase().starts_with(&c))
+                })
+        };
+        if let Some(c) = want.strip_prefix("Cast ") {
+            let (c, how) = split_how(c.strip_prefix("fused ").unwrap_or(c));
+            let way = |h: &str| KeywordKind::ALL.iter().any(|k| same_way(k.name(), h));
+            return how.is_none_or(way) && begins(c);
+        }
+        if let Some(c) = want.strip_prefix("Play ") {
+            return begins(c);
+        }
+        if self.is_card(want) {
+            return true;
+        }
+        let (label, want) = match want.strip_prefix('@').and_then(|w| w.split_once(' ')) {
+            Some((l, w)) => (self.script().labels.get(l).copied().map(Some), w),
+            None => (Some(None), want),
+        };
+        let Some(label) = label else {
+            return false;
+        };
+        let low = want.to_lowercase();
+        self.g.objects.iter().any(|o| {
+            if label.is_some_and(|l| self.g.current(l) != self.g.current(o.id)) {
+                return false;
+            }
+            let name = o.chars.name.to_string();
+            let printed = self.printed(o.id);
+            let w = text::plain(want, &[&name]);
+            let own = |a: &mtg_engine::ability::Ability| {
+                let is = |a: &mtg_engine::ability::Ability| text::ability_fit(want, a, &name) > 0;
+                let kw = match &a.kind {
+                    AbilityKind::Keyword(k) => mtg_engine::kw::derived(k),
+                    _ => vec![],
+                };
+                is(a) || kw.iter().any(is)
+            };
+            let faces = o.card.iter().flat_map(|c| c.faces.iter());
+            // "{2}{U}: Turn this face-down permanent face up", for the cost of its morph.
+            let up = low
+                .split_once(": turn")
+                .is_some_and(|(c, _)| printed.to_lowercase().contains(c.trim()));
+            // ("8+ | {T}: ..." has the ability after its station symbol.)
+            let lines = printed
+                .lines()
+                .flat_map(|l| [l].into_iter().chain(l.split(" | ").skip(1)));
+            up || o.chars.abilities.iter().any(own)
+                || faces.flat_map(|f| f.chars.abilities.iter()).any(own)
+                || lines
+                    .into_iter()
+                    .any(|l| text::fit(&w, &text::plain(l, &[&name])) > 0)
+                || text::after_ability_word(want, &printed).is_some()
+        })
+    }
+
+    /// What makes a check that something isn't so an empty one: it's about nothing there
+    /// is, so that it would hold whatever the game did.
+    fn empty(&self, c: &Check) -> Option<String> {
+        let nothing = |n: &str| (!self.known(n)).then(|| format!("nothing is named {n:?}"));
+        match c {
+            Check::Permanents {
+                name: Some(n),
+                n: 0,
+                ..
+            }
+            | Check::Hand {
+                name: Some(n),
+                n: 0,
+                ..
+            }
+            | Check::Graveyard {
+                name: Some(n),
+                n: 0,
+                ..
+            }
+            | Check::Library {
+                name: Some(n),
+                n: 0,
+                ..
+            }
+            | Check::Exile {
+                name: Some(n),
+                n: 0,
+                ..
+            }
+            | Check::CommandZone {
+                name: Some(n),
+                n: 0,
+                ..
+            }
+            | Check::Tokens { name: n, n: 0, .. }
+            | Check::Tapped {
+                seat: Some(_),
+                name: n,
+                n: 0,
+                ..
+            } => nothing(n),
+            // (Of permanents of either player: one with the name has to be there.)
+            Check::Tapped {
+                seat: None,
+                name,
+                n: 0,
+                ..
+            } => self
+                .permanents(None, Some(name))
+                .is_empty()
+                .then(|| format!("no permanent {name:?}")),
+            Check::Attached {
+                attachment,
+                to,
+                is: false,
+                ..
+            } => nothing(attachment).or_else(|| nothing(to)),
+            Check::ZoneOf {
+                label, is: false, ..
+            } => nothing(&format!("@{label}")),
+            Check::Subtype {
+                subtype,
+                has: false,
+                ..
+            } => mtg_engine::types::subtype_kind(subtype)
+                .is_none()
+                .then(|| format!("unknown subtype {subtype:?}")),
+            Check::OnStack { text: t, n: 0 }
+            | Check::Playable {
+                text: t, is: false, ..
+            } => (!self.recognised(t)).then(|| format!("nothing to do is {t:?}")),
+            _ => None,
+        }
+    }
+
     fn check(&mut self, c: &Check) -> Checked {
         if self.g.dirty {
             self.g.recompute();
         }
+        if let Some(why) = self.empty(c) {
+            self.loose.push((Loose::Nothing, why));
+            return Ok(());
+        }
+        self.checked = true;
         let g = &self.g;
         let pl = |s: Seat| g.player(seat(s));
         let of = |n: &Option<Name>| n.as_deref().map(|n| format!(" {n:?}")).unwrap_or_default();
@@ -1067,7 +1311,7 @@ impl Runner {
                 name,
                 power,
                 toughness,
-                all,
+                among,
                 base,
             } => {
                 let v = self.permanents(Some(*s), Some(name));
@@ -1086,10 +1330,10 @@ impl Runner {
                     })
                     .collect();
                 let want = (*power, *toughness);
-                let ok = if *all {
-                    !got.is_empty() && got.iter().all(|x| *x == want)
-                } else {
-                    got.contains(&want)
+                let ok = match among {
+                    Among::Any => got.contains(&want),
+                    Among::Every => !got.is_empty() && got.iter().all(|x| *x == want),
+                    Among::First => got.first() == Some(&want),
                 };
                 if ok {
                     return Ok(());
@@ -1139,7 +1383,8 @@ impl Runner {
                 if let Some(n) = of {
                     same(format!("P{s} permanents {name:?}"), *n, v.len() as u32)?;
                 }
-                let id = *v.last().ok_or_else(|| format!("no permanent {name:?}"))?;
+                let id = if of.is_some() { v.last() } else { v.first() };
+                let id = *id.ok_or_else(|| format!("no permanent {name:?}"))?;
                 same(
                     format!("{name:?} has {keyword:?}"),
                     *has,
@@ -1301,17 +1546,8 @@ impl Runner {
         }
     }
 
-    /// The Oracle text of an object's card.
     fn printed(&self, id: ObjectId) -> String {
-        match &self.g.obj(id).card {
-            Some(c) => c
-                .faces
-                .iter()
-                .map(|f| f.chars.rules_text.to_string())
-                .collect::<Vec<_>>()
-                .join("\n"),
-            None => String::new(),
-        }
+        text::printed(&self.g, id)
     }
 
     fn playable(&mut self, p: PlayerId, want: &str) -> bool {
@@ -1338,6 +1574,11 @@ impl Runner {
         }
         if want.starts_with("Play ") {
             return self.ability(p, None, want, false).is_some();
+        }
+        // A card's name alone: whether it can be cast or played.
+        if self.is_card(want) {
+            return self.playable(p, &format!("Cast {want}"))
+                || self.playable(p, &format!("Play {want}"));
         }
         let (source, want) = match want.strip_prefix('@').and_then(|w| w.split_once(' ')) {
             Some((l, w)) => (Some(format!("@{l}")), w),
