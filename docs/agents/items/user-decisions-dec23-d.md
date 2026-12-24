@@ -1,4 +1,4 @@
-# user-decisions-dec23-d: implement the user's answers on the Dec 23 list, items 6 and 11-60 (and later answers)
+# user-decisions-dec23-d: implement the user's answers on the Dec 23 list, items 6 and 11-65 (and later answers)
 
 The answers with the user's words are in docs/agents/items/user-decisions-dec23.md, "answered in fives" (never edit it; implement every row there that no earlier item has, items 1-5 and 8-10 being
 user-decisions-dec23-c's); the evidence, the "cleaner form" and the reach are in docs/agents/reports/online-research-dec23-2/ (skeptic files, then arch files). Set each entry to "Decided by the user, Dec 23"
@@ -31,4 +31,6 @@ with their words and the sources; keep the old reading under Alternatives.
     Scepter, Spellweaver Helix, Prototype Portal; 607.2a) stay as they are. 42-54. Keep: "Decided by the user, Dec 24". 55. Keep; add the Archetype rulings (docs/agents/reports/guardian-beast-dec24.md) to
     the entry. 56-60. Keep; 59 goes with item 19 (say so in both entries).
 56b. `exiled-cards-copied-only-while-in-exile`: Baron Helmut Zemo copies the cards its cost exiled from last known information, though one has left exile, like Osgir (`token-copy-of-a-card-the-cost-exiled`) and cipher (item 41).
+61-63 and 65. Keep. 64. `source-exiled-or-exerted-for-mana-last`: the automatic payment never activates a mana ability with exert in its cost (Oasis Ritualist, Arena of Glory's second ability): a spell only it could pay for isn't
+    offered until the player has activated it, with priority or while paying where the engine lets them. Exiling its own permanent stays. Rename the entry; tests both ways.
 Merge user-decisions-dec23-c first if it has landed. Reviewer at effort max. Land in chunks. Re-sweep the cards touched (`--names`, --threads 2). Notify.

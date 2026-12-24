@@ -97,6 +97,11 @@ Evidence: docs/agents/reports/online-research-dec23-2/ (the skeptic files first)
 | 58 | `card-type-target-judged-by-its-type` | keep | "Agree with all of these", Dec 24 |
 | 59 | `noted-mana-excludes-cost-increases` | keep (goes with item 19) | "Agree with all of these", Dec 24 |
 | 60 | `phyrexian-symbol-announced-as-life-isnt-reduced` | keep | "Agree with all of these", Dec 24 |
+| 61 | `rest-put-in-the-library-at-the-same-time` | keep | "Agree with all except 64, which should not use exertion automatically", Dec 24 |
+| 62 | `permanent-cant-be-attacked-at-declaration` | keep | "Agree with all except 64, which should not use exertion automatically", Dec 24 |
+| 63 | `could-produce-with-an-x-in-the-cost` | keep | "Agree with all except 64, which should not use exertion automatically", Dec 24 |
+| 64 | `source-exiled-or-exerted-for-mana-last` | switch in part: the automatic payment never exerts a permanent (the player activates such an ability themselves); exiling its own permanent (Ether) as a last resort stays | "Agree with all except 64, which should not use exertion automatically", Dec 24 |
+| 65 | `unaffordable-choices-arent-offered` | keep | "Agree with all except 64, which should not use exertion automatically", Dec 24 |
 
 ## Notes
 
