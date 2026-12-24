@@ -101,10 +101,37 @@ Each was a card the compiler accepted but misread; each is fixed and has an in-g
 | \"Flip a coin for each creature that isn't a Demon, Devil, or Imp. Destroy each creature whose coin comes up tails.\" destroyed each creature as its coin came up tails, so a creature another of them made indestructible (Knight Exemplar) died with it (tests for this and the row below in `tests/cards/roundtrip_pairs_6.rs`) | Rakdos, the Showstopper | `dice_coin_ext::f_whose_coin_objects` (the objects collected over the flips, one action after them; `simultaneous::adds_to_collected` reaches a flip's results) |\n\
 | \"You may reveal the top card of your library. If you do, counter that spell if it has the same mana value as the revealed card\" could be chosen with an empty library, so a spell with mana value 0 was countered (CR 608.2d: an impossible option can't be chosen) | Counterbalance | `draw_rules::can_choose` (a look at or reveal of the top cards of an empty library) |\n\
 | \"Another target\" in a trigger about another object was other than the source: a creature that died with a +1/+1 counter could be returned by Colfenor's own trigger, against its ruling, the creature that died by Puca's Covenant (an enchantment), and the creature Blade of Shared Souls (an Equipment) is attached to could copy itself (found by the probe; tests in `tests/cards/roundtrip_probe_1.rs`) | Colfenor, the Last Yew; Jackdaw Savior; Puca's Covenant; Illicit Masquerade; Blade of Shared Souls | `patterns/other_than_trigger_object.rs` (`rebind_target`) |\n\
-| \"They\", \"them\" and \"those creatures\" after several targets named one by one were only the last of them: \"exile up to one target artifact you control and up to one target creature you control. Then return them to the battlefield\" left the artifact in exile, and \"those creatures gain vigilance\" gave it to one of three (tests in `tests/cards/roundtrip_probe_1.rs`) | Don & Leo, Problem Solvers; Arm the Cathars | `patterns/pronoun_groups.rs` (`several_targets`) |\n\n\
+| \"They\", \"them\" and \"those creatures\" after several targets named one by one were only the last of them: \"exile up to one target artifact you control and up to one target creature you control. Then return them to the battlefield\" left the artifact in exile, and \"those creatures gain vigilance\" gave it to one of three (tests in `tests/cards/roundtrip_probe_1.rs`) | Don & Leo, Problem Solvers; Arm the Cathars | `patterns/pronoun_groups.rs` (`several_targets`) |\n\
+| \"Whenever a creature dies, if ~ isn't a creature, put a charge counter on it\": \"it\" was the creature that died (or the spell cast), not the source the condition is about (tests for this and the rows below in `tests/cards/cards7_review.rs`) | Sarcophagus, Ship of the Dead; Romulan Bird-of-Prey | `oracle/triggers.rs` (`names_it`) |\n\
+| \"Sacrifice it unless you sacrifice three other creatures, pay 3 life, and have target opponent draw three cards\": the opponent drew the cards whether or not you paid | Tresserhorn's Lord, Returned | `patterns/unless_grammar.rs` (`have_target_draw`: the draw is part of the cost) |\n\
+| \"Gain control of target permanent an opponent controls. That opponent draws three cards\": \"that opponent\" was looked up after the control change, so you drew them | Rules of Acquisition | `patterns/player_before_control_change.rs` |\n\
+| \"Whenever you discard one or more land cards, you may exile one of them from your graveyard. If you do, put that card onto the battlefield tapped ...\" put every card discarded onto the battlefield | Goramou the Coral-Taken | `patterns/referents_batches.rs` (`verb_one_of_them`) |\n\
+| A station card's power and toughness box was always given to its last striation, so a card whose box is in an earlier one became a creature too late (CR 722.2b; test in `tests/cr/r721_station_cards.rs`) | U.S.S. Prometheus, Prototype | `patterns/r721_station.rs` (the number the reminder text names) |\n\
+| A sentence after \"At the beginning of ..., [instruction].\" that belongs to the delayed ability was done at once: \"put that creature on the bottom of its owner's library. When you do, draw a card\", \"gain control of that creature until end of turn. Untap it. It gains haste until end of turn.\" | U.S.S. Farragut, Bold Explorer; The Wrath of Khan | `patterns/delayed_grammar.rs` |\n\
+| \"Whenever another creature you control enters, exile up to one target ... card from your graveyard. If a card is exiled this way, that creature gains \\\"... copy the exiled card ...\\\"\": \"that creature\" was the exiled card, and the granted ability had no exiled card to copy | Massimo, the Magician | `patterns/conditions_this_way.rs` (`if_this_way`), `patterns/grants_5.rs` |\n\
+| \"Klingon or Warrior creature card\", \"Kraken, Leviathan, Octopus, or Serpent creature card\": only the last type had to be a creature card, so a kindred card with another of the types was put onto the battlefield | The Sword of Kahless; Kenessos, Priest of Thassa | `patterns/conditions_referents.rs` (`subtypes_of_one_noun`), `oracle/phrases.rs` |\n\
+| \"If you don't draw a card this way\" asked whether you were told to draw, not whether you drew, so a replaced draw (dredge) counted as one (CR 614.6) | B'Elanna Torres, Scrapper; Trade Route Envoy; Mr. Foxglove | `draw_rules::you_drew_none_this_way` |\n\
+| \"You may cast this card from your graveyard. If you do, it enters with a finality counter on it\" also applied when it was cast from there with another card's permission | Storied Veteran; Hundred-Battle Veteran | `patterns/permission_riders.rs` (a separate pattern for these two removed) |\n\n\
 Approximation the comparison accepts: \"cycle or discard\" triggers are compiled as discard \
 triggers; cycling discards the card (CR 702.29a) and such a trigger triggers once for a \
 cycled card (CR 702.29d), so the two are the same.\n\n";
+
+/// What a passing card can still get wrong, kept with the generated report.
+const LIMITS: &str = "## What the round trip can't see\n\n\
+A card passes when its compiled abilities, put back into words, read like the card. Misreadings whose words come out the \
+same pass. Five kinds were found by reading the compiled abilities of new cards (item cards7-review):\n\n\
+- *When a sentence after a delayed ability is done.* An instruction inside \"At the beginning of ...\" and one done at once after it \
+are the same words (The Wrath of Khan and U.S.S. Farragut passed). The renderer can't tell them apart: Oracle text doesn't mark the difference either.\n\
+- *Which object \"it\" or \"that creature\" is.* The comparison reads \"it\", \"them\", \"that creature\" and the card's name alike where \
+the renderer isn't sure which the card says (Massimo, the Magician passed). The probe's checks of the compiled ability look for a pronoun bound to the wrong object.\n\
+- *A card type that covers only the last of several subtypes.* \"Kraken, Leviathan, Octopus, or Serpent creature card\" was the rendering \
+whether or not \"creature\" applied to all of them (Kenessos and The Sword of Kahless passed). This one the renderer now tells apart: \
+where only the last has the type, the others are \"card\" on their own.\n\
+- *When a player is looked up.* \"That opponent\" after a change of control is the same words for the controller before and after it. \
+Not told apart by the words; Rules of Acquisition has an in-game test.\n\
+- *Where a station card's power and toughness box is.* The box isn't in the Oracle text; only the reminder text \"It's an artifact creature at 4+\" \
+says it, and reminder text isn't compared. The compiler reads that number, and a station card without the reminder text gets the box in its last striation.\n\n\
+So a new card that passes still needs a test or a reading of its compiled form when it has one of these shapes.\n\n";
 
 /// The probe's section of the report: measured with `roundtrip --probe --known` and
 /// `--sample`.
@@ -122,15 +149,17 @@ have is a habit of the renderer's and counts for less.\n\
 so also on passing cards: a pronoun bound to something other than the nearest object, \"that [noun]\" where nothing \
 referred to is one, \"another\" as other than a source that can't be one, \"them\" as only the last of several targets, and the zone an ability functions from.\n\n\
 Measured Dec 24, 2026 (a card is *flagged* from score 4):\n\n\
-- Recall: 74 rows of the bug table above, recreated in `known_bugs.tsv` (`--known`). 7 weren't in the compiled ability. \
-Of the other 67, 56 are flagged (84%); 19 would rank among the first 100 hits, 36 among the first 500, 49 among the \
-first 1,000. The probe was tuned on these rows, and rows 73 and 74 were found while writing it (without them 54 of 65, 83%), \
-so expect less on bugs nobody has seen. Missed, scored too low: Ulvenwald Tracker; Graveyard Trespasser; Sauron, the Necromancer; \
+- Recall: 84 rows of the bug table above, recreated in `known_bugs.tsv` (`--known`). 7 weren't in the compiled ability. \
+Of the other 77, 61 are flagged (79%); 19 would rank among the first 100 hits, 39 among the first 500, 53 among the \
+first 1,000. The probe was tuned on rows 1 to 74 (56 of 67, 84%), of which 73 and 74 were found while writing it. Rows 75 to 84 \
+were found by reading the cards of a new set (item cards7-review), without the probe: 5 of 10 are flagged, which is what to expect of bugs nobody \
+has seen. Missed of those ten: Tresserhorn's Lord, Returned; Rules of Acquisition; Goramou the Coral-Taken; U.S.S. Farragut and The Wrath of Khan; \
+Massimo, the Magician. Missed of the others, scored too low: Ulvenwald Tracker; Graveyard Trespasser; Sauron, the Necromancer; \
 Devouring Rage; Vesuva; Biotransference; Deafening Silence; Gollum, Scheming Guide; Gamble. Missed, no hit at all: Crackdown \
 Construct (a zone the text doesn't name, CR 109.2) and Tempt with Glory (whom \"for each opponent who does\" counts; the \
 old reading would pass the round trip today).\n\
-- False positives: 46 of the 28,797 passing cards are flagged (0.16%); of 100 random ones (`--sample 100`) none or one, depending on the seed and on which cards pass. \
-All 46 were read and none is a misreading. Only the checks of the compiled ability can flag a passing card, so this \
+- False positives: 47 of the 29,214 passing cards are flagged (0.16%); of 100 random ones (`--sample 100`) none or one, depending on the seed and on which cards pass. \
+All 47 were read and none is a misreading. Only the checks of the compiled ability can flag a passing card, so this \
 says nothing about the text level.\n\
 - Precision: 1,636 of the 3,279 mismatching cards are flagged, and most are probably only wordings. The first 100 were \
 read, most by the listed difference alone, and no misreading was seen in them, after the ones found while writing the probe \
@@ -469,6 +498,7 @@ fn report(
         failing.len()
     ));
     md.push_str(FINDINGS);
+    md.push_str(LIMITS);
     md.push_str(PROBE);
     md.push_str("## Allowed equivalences\n\nApplied to both sides (`compare.rs`, `EQUIVALENCES`):\n\n| Pattern | Replacement | Why |\n|---|---|---|\n");
     for e in EQUIVALENCES {

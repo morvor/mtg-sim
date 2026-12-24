@@ -178,7 +178,11 @@ fn tresserhorns_lords_opponent_draws_nothing_if_it_wasnt_paid() {
     assert!(!t.on_battlefield(lord));
     assert_eq!(t.named_on_battlefield("Grizzly Bears").len(), 3);
     assert_eq!(t.life(P0), 20);
-    assert_eq!(t.hand_size(P1), 0, "the draw is part of what's done instead");
+    assert_eq!(
+        t.hand_size(P1),
+        0,
+        "the draw is part of what's done instead"
+    );
 }
 
 #[test]
@@ -245,11 +249,7 @@ fn rules_of_acquisition_second_mode() {
         t.lands(P0, "Island", 5);
         let ring = t.battlefield(P0, "Sol Ring");
         let spell = t.hand(P0, "Rules of Acquisition");
-        t.cast(P0, spell)
-            .modes(&[1])
-            .target(P1)
-            .target(ring)
-            .go();
+        t.cast(P0, spell).modes(&[1]).target(P1).target(ring).go();
         if gone {
             t.g.destroy(ring, None);
         }
@@ -375,7 +375,10 @@ fn the_wrath_of_khan_untaps_the_creature_as_it_changes_hands() {
     };
     assert_eq!(t.g.obj(mastodon).damage, 4);
     assert_eq!(t.g.obj(mastodon).controller, P1);
-    assert!(t.g.obj(mastodon).tapped, "it's untapped with the control change");
+    assert!(
+        t.g.obj(mastodon).tapped,
+        "it's untapped with the control change"
+    );
     assert!(!haste(&t));
     t.advance_to(P0, Step::BeginningOfCombat);
     t.resolve_all();
@@ -392,7 +395,7 @@ fn the_wrath_of_khan_untaps_the_creature_as_it_changes_hands() {
 
 #[test]
 fn massimo_gives_the_creature_that_entered_the_exiled_card() {
-    cr!("608.2c", "607.2a", "707.12");
+    cr!("608.2c", "707.12");
     supported("Massimo, the Magician");
     let mut t = TestGame::new(2);
     let shock = t.graveyard(P0, "Shock");
@@ -434,10 +437,12 @@ fn massimo_gives_nothing_if_no_card_was_exiled() {
 
 #[test]
 fn the_sword_of_kahless_wants_a_creature_card() {
-    // Obsidian Battle-Axe is a Warrior artifact card, not a creature card.
-    cr!("300.2", "308.1");
+    // Firdoch Core has every creature type and Obsidian Battle-Axe is a Warrior: neither is
+    // a creature card.
+    cr!("300.2b", "308.2", "702.73a");
     supported("The Sword of Kahless");
     for (name, put) in [
+        ("Firdoch Core", false),
         ("Obsidian Battle-Axe", false),
         ("Mardu Hordechief", true),
         ("Battle-Scarred Survivalist", true),
@@ -464,7 +469,7 @@ fn the_sword_of_kahless_wants_a_creature_card() {
 #[test]
 fn kenessos_wants_a_creature_card() {
     // Firdoch Core has every creature type and isn't a creature card.
-    cr!("300.2", "308.1", "702.73a");
+    cr!("300.2b", "308.2", "702.73a");
     ruling!(
         "Kenessos, Priest of Thassa",
         "you may choose to leave the card on top of your library"
@@ -528,7 +533,11 @@ fn belanna_torres_gets_counters_unless_you_drew_a_card() {
     // Another card revealed, or none.
     for (top, reveal) in [("Grizzly Bears", true), ("Sol Ring", false)] {
         let t = belanna(top, reveal, false);
-        assert_eq!((t.hand_size(P0), plus_ones(&t, B)), (0, 2), "{top} {reveal}");
+        assert_eq!(
+            (t.hand_size(P0), plus_ones(&t, B)),
+            (0, 2),
+            "{top} {reveal}"
+        );
     }
     // The draw is replaced (dredge 4 returns the card instead): no card was drawn.
     let t = belanna("Sol Ring", true, true);
@@ -544,11 +553,7 @@ fn an_artifact_put_into_the_graveyard_by_the_surveil_isnt_revealed() {
     t.lands(P0, "Island", 2);
     t.library_top(P0, "Grizzly Bears");
     let ring = t.library_top(P0, "Sol Ring");
-    t.answer(
-        P0,
-        DecisionKind::Surveil,
-        Answer::Split(vec![], vec![ring]),
-    );
+    t.answer(P0, DecisionKind::Surveil, Answer::Split(vec![], vec![ring]));
     t.answer_yes(P0, false);
     t.activate(P0, b, 0, &[]).expect("activation");
     t.resolve_all();

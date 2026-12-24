@@ -51,7 +51,11 @@ fn group_striations(blocks: Vec<String>, ctx: &CompileContext) -> Vec<String> {
     let mut in_striation = false;
     for b in blocks {
         if let Some((n, rest)) = symbol_line(&b) {
-            let pt = if has_pt && Some(n) == boxed { " PT" } else { "" };
+            let pt = if has_pt && Some(n) == boxed {
+                " PT"
+            } else {
+                ""
+            };
             out.push(format!("{MARK}{n}{pt}}} {rest}"));
             in_striation = true;
         } else if in_striation {

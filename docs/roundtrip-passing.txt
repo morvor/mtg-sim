@@ -1664,6 +1664,7 @@ Azure Drake
 Azure Mage
 Azusa's Many Journeys // Likeness of the Seeker
 Azusa, Lost but Seeking
+B'Elanna Torres, Scrapper
 Ba Sing Se
 Baboon Spirit
 Back for More
@@ -3944,6 +3945,7 @@ Chandler
 Chandra Ablaze
 Chandra Nalaar
 Chandra's Defeat
+Chandra's Embercat
 Chandra's Emberling
 Chandra's Firemaw
 Chandra's Flame Wave
@@ -11664,6 +11666,7 @@ Hobgoblin Bandit Lord
 Hobgoblin Captain
 Hobgoblin Dragoon
 Hobgoblin, Mantled Marauder
+Hofri Ghostforge
 Hog-Monkey
 Hogaak, Arisen Necropolis
 Hokori, Dust Drinker
@@ -16276,6 +16279,7 @@ Mox Ruby
 Mox Sapphire
 Mox Tantalite
 Moxite Refinery
+Mr. Foxglove
 Mr. Orfeo, the Boulder
 Mr. Spock, Science Officer
 Ms. Bumbleflower
@@ -20504,6 +20508,7 @@ Rolling Thunder
 Rom and Leeta, Unlikely Pair
 Romana II
 Romantic Rendezvous
+Romulan Bird-of-Prey
 Romulus
 Rona's Vortex
 Rona, Disciple of Gix
@@ -21086,6 +21091,7 @@ Sarah Jane Smith
 Sarcatog
 Sarcomancy
 Sarcomite Myr
+Sarcophagus, Ship of the Dead
 Sardian Avenger
 Sardian Cliffstomper
 Sarevok's Tome
@@ -24037,6 +24043,7 @@ Stonybrook Banneret
 Stonybrook Schoolmaster
 Stop Cold
 Storage Matrix
+Storied Veteran
 Storm Caller
 Storm Crow
 Storm Elemental
@@ -25977,6 +25984,7 @@ Timetwister
 Timid Drake
 Timid Shieldbearer
 Timin, Youthful Geist
+Timothar, Baron of Bats
 Tin Street Dodger
 Tin Street Gossip
 Tin Street Hooligan
@@ -26233,6 +26241,7 @@ Tracker
 Tracker's Instincts
 Tractor Beam
 Trade Caravan
+Trade Route Envoy
 Trade Routes
 Trade the Helm
 Tradewind Rider
@@ -26391,6 +26400,7 @@ Trespasser's Curse
 Trespassing Souleater
 Tresserhorn Sinks
 Tresserhorn Skyknight
+Tresserhorn's Lord, Returned
 Trestle Troll
 Treva's Attendant
 Treva's Charm

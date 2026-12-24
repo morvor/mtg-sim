@@ -197,7 +197,7 @@ fn a_power_and_toughness_box_belongs_to_its_own_striation() {
 
 #[test]
 fn prometheuss_damage_to_the_others_isnt_combat_damage() {
-    cr!("120.2", "722.2a");
+    cr!("120.2b", "722.2a");
     ruling!(
         "U.S.S. Prometheus, Prototype",
         "is not combat damage and thus doesn't cause the ability to trigger again"

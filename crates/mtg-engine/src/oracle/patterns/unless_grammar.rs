@@ -433,9 +433,18 @@ fn have_target_draw(who: &PlayerRef, action: &str, b: &mut Builder) -> Option<Pa
         if b.targets.len() != saved.0 {
             return None;
         }
-        let e = parse_clause(&format!("{target} draws {}", draw.strip_prefix("draw ")?), b)?;
+        let e = parse_clause(
+            &format!("{target} draws {}", draw.strip_prefix("draw ")?),
+            b,
+        )?;
         if b.targets.len() != saved.0 + 1
-            || !matches!(&e, Effect::Draw { who: PlayerRef::Target(_), n: Value::Const(_) })
+            || !matches!(
+                &e,
+                Effect::Draw {
+                    who: PlayerRef::Target(_),
+                    n: Value::Const(_)
+                }
+            )
         {
             return None;
         }
