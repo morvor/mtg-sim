@@ -3005,7 +3005,9 @@ where it is.", holds an Aura Equipment to its Aura rules); the review registered
 (Holy Strength on a creature stays, with both bonuses) and
 `a_fortification_that_is_also_an_equipment_attaches_only_to_a_land_creature` (Darksteel
 Garrison under Bludgeon Brawl falls off its Forest, equipping Grizzly Bears and fortifying a
-Forest don't move it, equipping Dryad Arbor does).
+Forest don't move it, equipping Dryad Arbor does). (Since Dec 24 that test uses Dan Lewis: by
+the user's answer in `equipment-replaces-other-artifact-types`, Bludgeon Brawl's Equipment
+replaces the Fortification type, so under it the Garrison equips any creature.)
 
 Also checked, no bug: an Equipment or a reconfigure Equipment that becomes a creature, an Aura
 that becomes a creature (unattached, then graveyard: Encroaching Mycosynth's and Mycosynth

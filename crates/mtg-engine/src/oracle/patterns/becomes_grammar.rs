@@ -1298,7 +1298,12 @@ fn is_predicates(pred: &str, subj: &Subject, b: &mut Builder) -> Option<Vec<Modi
     for p in split_predicates_with(&format!("is {pred}"), STATIC_VERBS) {
         mods.extend(static_predicate_mods(p, subj, b)?);
     }
-    let ok = !mods.is_empty()
+    are_characteristics(&mods).then_some(mods)
+}
+
+/// Whether `mods` say only what types and colors an object is.
+fn are_characteristics(mods: &[Modification]) -> bool {
+    !mods.is_empty()
         && mods.iter().all(|m| {
             matches!(
                 m,
@@ -1308,8 +1313,19 @@ fn is_predicates(pred: &str, subj: &Subject, b: &mut Builder) -> Option<Vec<Modi
                     | Modification::SetColors(_)
                     | Modification::AddColors(_)
             )
-        });
-    ok.then_some(mods)
+        })
+}
+
+/// "Put a flying counter on it.": counters on the object an instruction before put onto the
+/// battlefield.
+pub(crate) fn counters_on_the_moved(e: &Effect) -> bool {
+    matches!(
+        e,
+        Effect::AddCounters {
+            what: Sel::Var(vars::IT),
+            ..
+        }
+    )
 }
 
 /// The last instruction of `e`, if it puts objects onto the battlefield.
@@ -1404,6 +1420,43 @@ fn its_a_effect(l: &str, b: &mut Builder) -> Option<Effect> {
 }
 
 inventory::submit! { EffectPattern { name: "becomes grammar: it's [type words]", priority: 1100, parse: its_a_effect } }
+
+/// CR 611.2e: what a spell or ability says a permanent it puts onto the battlefield "is"
+/// applies as the permanent enters, also when the sentence `l` that says so follows
+/// counters put on it ("Return target creature card ... Put a flying counter on it. It's a
+/// Spirit in addition to its other types.", Call a Surprise Witness) or continues a
+/// reflexive or delayed triggered ability (Terror of Towashi, Grave Betrayal). `v` ends with
+/// the effect `l` was compiled to.
+pub(crate) fn is_as_it_enters(l: &str, v: &mut Vec<Effect>) {
+    if is_referent_subject(end(&l.to_lowercase())).is_none() {
+        return;
+    }
+    let Some(Effect::Modify {
+        what,
+        mods,
+        duration: Duration::Permanent,
+    }) = v.last()
+    else {
+        return;
+    };
+    if !are_characteristics(mods) {
+        return;
+    }
+    let (what, mods) = (what.clone(), mods.clone());
+    let n = v.len() - 1;
+    let Some(at) = v[..n].iter().rposition(|e| !counters_on_the_moved(e)) else {
+        return;
+    };
+    let Effect::Move { what: moved, to } = &mut v[at] else {
+        return;
+    };
+    let same = matches!(what, Sel::Var(vars::IT)) || format!("{what:?}") == format!("{moved:?}");
+    if to.zone != ZoneKind::Battlefield || !to.with_mods.is_empty() || !same {
+        return;
+    }
+    to.with_mods = mods;
+    v.pop();
+}
 
 /// "Attacking creatures become blocked.", "X target attacking creatures become blocked."
 /// (CR 509.1h).

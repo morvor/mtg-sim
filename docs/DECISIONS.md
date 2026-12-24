@@ -6,16 +6,16 @@ Every judgment call the engine makes about the rules (a reading of an ambiguous 
 
 Sections:
 
-- [Decided by the user](#decided-by-the-user) (147): the user chose the reading, newest first, by date: the user's own words where the entry quotes them, the reading chosen, the alternatives not chosen, and marks of low confidence ("for now", "not sure", "tentatively", ...) or of being on the "Revisit later" list.
+- [Decided by the user](#decided-by-the-user) (149): the user chose the reading, newest first, by date: the user's own words where the entry quotes them, the reading chosen, the alternatives not chosen, and marks of low confidence ("for now", "not sure", "tentatively", ...) or of being on the "Revisit later" list.
 - [Decided by the sources](#decided-by-the-sources) (59): a Wizards ruling, a rule of the Comprehensive Rules or a dated change answers the question, and the entry says so; one line each, with that basis.
 - [Decided by the coordinator or a worker](#decided-by-the-coordinator-or-a-worker) (113): everything else decided: calls the coordinator, a worker or a review made, most of them defaults for choices an agent leaves unanswered. Those whose entry names no decider are listed apart; one line each, with the entry's reasoning.
-- [Provisional](#provisional) (63): calls a reasonable judge could make the other way, awaiting the user.
+- [Provisional](#provisional) (64): calls a reasonable judge could make the other way, awaiting the user.
 - [Revisit later](#revisit-later) (11): readings the user accepted for now but wants to look at again before the project is called done, copied from the finish-line plan.
-- [Ruling discrepancies](#ruling-discrepancies) (95): Wizards rulings the engine doesn't follow in full, or tests on another card than the one the data attaches them to, by kind and review status; a human checks each and reports the erroneous ones to Wizards.
+- [Ruling discrepancies](#ruling-discrepancies) (97): Wizards rulings the engine doesn't follow in full, or tests on another card than the one the data attaches them to, by kind and review status; a human checks each and reports the erroneous ones to Wizards.
 - [Policies the user set](#policies-the-user-set) (12): standing rules the user set for whole classes of cases (which source wins, who chooses), drawn from their register entries: the user-decided entries of kind policy whose Affects line names more than one case.
 - [Needs a source line](#needs-a-source-line) (0): decided entries whose words about who decided this file can't read; they need a "Decided by ..." line in the usual form, and are never guessed.
 
-382 register entries: 147 decided by the user, 59 by the sources, 113 by the coordinator or a worker (1 of them naming no decider), 63 provisional, 0 needing a source line.
+385 register entries: 149 decided by the user, 59 by the sources, 113 by the coordinator or a worker (1 of them naming no decider), 64 provisional, 0 needing a source line.
 
 ## Decided by the user
 
@@ -34,6 +34,22 @@ Newest first. "The user" quotes the user's words as the entry records them; "Rea
 
 ### Dec 23
 
+- **`conditional-pt-setting-not-cda`**: Two sentences that set a creature's power and toughness under opposite conditions (Angry Mob, Gaea's Liege) are one characteristic-defining ability (interpretation, [characteristics-layers](interpretations/characteristics-layers.md#conditional-pt-setting-not-cda-two-sentences-that-set-a-creatures-power-and-toughness-under-opposite-conditions-angry-mob-gaeas-liege-are-one-characteristic-defining-ability))
+  - The user: "I agree with all recommendations here"
+  - Reading chosen: The paragraph is one ability (113.2c), and it always sets the values: only which value depends on the condition, so 604.3a(5) doesn't exclude it. It applies in layer 7a and functions in every zone (208.2a). …
+  - Alternatives not chosen: Conditional setting effects (the user's decision of Nov 4, and the engine's reading until Dec 23): two static abilities, each with its condition, setting power and toughness in layer 7b while the creature is on the battlefield; elsewhere * is 0 (Angry Mob 2/2, Gaea's Liege 0/0), and an older effect that sets base power and toughness is overridden by them.
+- **`full-text-undefined-mana-cost`**: An object given the "full text" of a card with no mana cost has no mana cost, mana value 0 and only that card's colors (interpretation, [characteristics-layers](interpretations/characteristics-layers.md#full-text-undefined-mana-cost-an-object-given-the-full-text-of-a-card-with-no-mana-cost-has-no-mana-cost-mana-value-0-and-only-that-cards-colors))
+  - The user: "I agree with all recommendations here"
+  - Reading chosen: 612.6 replaces the text that represents its mana cost and its color indicator, and the card's has nothing there: the Shapeshifter's mana value is 0 (202.3a) and it's only green, from the color indicator (202.2e). …
+  - Alternatives not chosen: It keeps {1}{U}{U} (mana value 3) and takes the card's color indicator, so it's blue and green (the user's decision of Nov 5, and the engine's reading until Dec 23): the first ruling, applied to the text 612.6 lists. …
+- **`returned-permanent-is-the-type-whenever-it-can-be`**: A God returned "as a Zombie" without enough devotion is a Zombie whenever it's a creature (interpretation, [characteristics-layers](interpretations/characteristics-layers.md#returned-permanent-is-the-type-whenever-it-can-be-a-god-returned-as-a-zombie-without-enough-devotion-is-a-zombie-whenever-its-a-creature))
+  - The user: "16-20 all look good"
+  - Reading chosen: What a resolving spell or ability says a permanent it puts onto the battlefield "is" (611.2e) applies as the permanent enters and for as long as it's there, with 205.3d checked continuously: Heliod isn't a Zombie while it isn't a creature, is one once devotion reaches five, and stops and starts again with it. …
+  - Alternatives not chosen: (A) It never is: the subtype is lost for good because Heliod wasn't a creature as the effect began (the engine's reading from Nov 19 until Dec 23, as part of `subtype-gained-only-if-it-corresponds-as-the-effect-begins`). …
+- **`equipment-replaces-other-artifact-types`**: "Is an Equipment", without "in addition to its other types", replaces the artifact's other artifact types (Bludgeon Brawl) (interpretation, [characteristics-layers](interpretations/characteristics-layers.md#equipment-replaces-other-artifact-types-is-an-equipment-without-in-addition-to-its-other-types-replaces-the-artifacts-other-artifact-types-bludgeon-brawl))
+  - The user: "25 should be changed but noted as a contradiction between the CR and the ruling, but all of the others are correct"
+  - Reading chosen: The Equipment type replaces the artifact's other artifact types (205.3g): a Treasure is no longer a Treasure ("Sacrifice five Treasures" doesn't find it), a Food no longer a Food, a Vehicle no longer a Vehicle until it becomes a creature, when Bludgeon Brawl stops applying (so Swift Reconfiguration, "Enchant creature or Vehicle", goes to the graveyard from the creature it made a noncreature Vehicle: 303.4c, 704.5m). …
+  - Alternatives not chosen: The artifacts keep their other artifact types (the engine's reading until Dec 23): the card's own ruling, and Dan Lewis's identical one, right for its "in addition to their other types".
 - **`static-effect-continuing-after-its-source-leaves-keeps-its-objects`**: Titania's Song's effect, continuing after the Song leaves the battlefield, applies to every noncreature artifact until end of turn, newcomers included (interpretation, [characteristics-layers](interpretations/characteristics-layers.md#static-effect-continuing-after-its-source-leaves-keeps-its-objects-titanias-songs-effect-continuing-after-the-song-leaves-the-battlefield-applies-to-every-noncreature-artifact-until-end-of-turn-newcomers-included))
   - The user: "Change all three"
   - Reading chosen: It applies to every noncreature artifact at each moment until end of turn; the user: "Change all three" (this is one of the three). It's still the static ability's effect, so it isn't locked in (611.3a): only its duration is the card's own. …
@@ -261,7 +277,7 @@ Newest first. "The user" quotes the user's words as the entry records them; "Rea
   - The user: "I think I like the alternative better here - the terror of towashi's ruling applies to a different case where the target is still a creature upon resolution. In the case we're describing, the target is not a creature on resolution, and therefore can't gain the type to begin with"
   - Low confidence: "low confidence" (...called this decision "one of the more low confidence ones I've made": one of their lower-confidence decisions,...); on the "Revisit later" list
   - Reading chosen: The subtypes (and "every creature type") a resolving spell's or ability's continuous effect adds that don't correspond to one of the object's types as the effect begins are never gained by that effect, for its whole duration, even if the object gets that card type later. …
-  - Alternatives not chosen: 205.3d checked continuously for every effect (the engine's reading until Nov 19): Shadow Puppeteers' Dragon type appears once the Vehicle is crewed, and Terror of Towashi makes a returned Heliod, God of the Sun a Phyrexian once its devotion makes it a creature.
+  - Alternatives not chosen: 205.3d checked continuously for every effect (the engine's reading until Nov 19): Shadow Puppeteers' Dragon type appears once the Vehicle is crewed. Until Dec 23 this entry's reading also covered what a spell or ability says a permanent it puts onto the battlefield "is", so a Theros God returned without enough devotion never became a Zombie or a Phyrexian.
 - **`block-count-triggers-at-the-nth-block`**: "Blocks N or more" and "becomes blocked by N or more" trigger when a block brings the number to N (interpretation, [combat](interpretations/combat.md#block-count-triggers-at-the-nth-block-blocks-n-or-more-and-becomes-blocked-by-n-or-more-trigger-when-a-block-brings-the-number-to-n))
   - The user: "I think I agree with the engine recommendation here, but I'm really not sure"
   - Low confidence: "tentative" (Decided by the user, Nov 19. Accepted tentatively ("I think I agree with the engine recommendation here,...); on the "Revisit later" list
@@ -419,9 +435,6 @@ Newest first. "The user" quotes the user's words as the entry records them; "Rea
 
 ### Nov 5
 
-- **`full-text-undefined-mana-cost`**: An object given the "full text" of a card with no mana cost keeps its own mana cost, and its color comes from that mana cost and the card's color indicator (interpretation, [characteristics-layers](interpretations/characteristics-layers.md#full-text-undefined-mana-cost-an-object-given-the-full-text-of-a-card-with-no-mana-cost-keeps-its-own-mana-cost-and-its-color-comes-from-that-mana-cost-and-the-cards-color-indicator))
-  - Reading chosen: It keeps {1}{U}{U} (mana value 3) and takes the card's color indicator, so it's the colors of both: blue (its mana cost, 202.2) and green (the indicator, 202.2e).
-  - Alternatives not chosen: (A) Only the card's colors (green): the second ruling ("uses the listed characteristics, including color") and the reminder text ("This creature has that card's name, mana cost, color, ...") can be read as giving it the card's color outright; but 612.6 lists what the full text replaces (name, mana cost, color indicator, power, toughness and the text box and type line), color isn't among them, and color is derived from the mana cost and color indicator the object then has (202.2, 202.2e); for …
 - **`room-door-unlock-timestamp`**: A Room door unlocked after the permanent entered has its static abilities' effects timestamped from the unlocking (deviation, [characteristics-layers](interpretations/characteristics-layers.md#room-door-unlock-timestamp-a-room-door-unlocked-after-the-permanent-entered-has-its-static-abilities-effects-timestamped-from-the-unlocking))
   - Reading chosen: A knowing deviation from literal 613.7a in favour of the two rulings: the static abilities of a half unlocked after the permanent entered have the later of the permanent's timestamp and the moment that door was (last) unlocked, in layers and in rule-modifying effects alike. …
   - Alternatives not chosen: (1) The literal 613.7a reading: the permanent's own timestamp for both halves, so an effect that began between the Room entering and the unlocking applies after the door's effect, the opposite of both rulings. …
@@ -496,9 +509,6 @@ Newest first. "The user" quotes the user's words as the entry records them; "Rea
 
 ### Nov 4
 
-- **`conditional-pt-setting-not-cda`**: "During your turn, ~'s power and toughness are each ... During turns other than yours, ... each 2" sets power and toughness in layer 7b on the battlefield (interpretation, [characteristics-layers](interpretations/characteristics-layers.md#conditional-pt-setting-not-cda-during-your-turn-s-power-and-toughness-are-each--during-turns-other-than-yours--each-2-sets-power-and-toughness-in-layer-7b-on-the-battlefield))
-  - Reading chosen: Conditional setting effects: two static abilities, each with its condition ("it's your turn" / "it isn't"), setting power and toughness in layer 7b while the creature is on the battlefield; elsewhere it has its printed 2+* with * as 0 (2/2). …
-  - Alternatives not chosen: One characteristic-defining ability whose value depends on whose turn it is (layer 7a, in every zone): an earlier-timestamped "becomes 0/1" effect (layer 7b) would then override it instead of being overridden by it, and in other zones it would count opposing Swamps during your turn.
 - **`control-gain-prohibition-before-controller`**: "Other players can't gain control of [them]" stops changes of control away from the permanent's controller, judged as that player controls it (interpretation, [characteristics-layers](interpretations/characteristics-layers.md#control-gain-prohibition-before-controller-other-players-cant-gain-control-of-them-stops-changes-of-control-away-from-the-permanents-controller-judged-as-that-player-controls-it))
   - Reading chosen: A control-changing effect (layer 2) doesn't give a permanent to a player when the prohibition applies to it as its controller before that change sees it: the prohibition's controller controlled it, it matches "noncreature artifacts you control" with that controller, and the new controller is another player. …
   - Alternatives not chosen: (A) Re-evaluate in every layer pass whether the original owner would control it without the effect, which would hand the artifact back as soon as Guardian Beast untaps, as though the opponent's effect stopped; (B) apply the prohibition only as a control-changing effect begins (an Aura's static "you control enchanted artifact" never "begins" in that sense, so it would never be stopped).
@@ -793,6 +803,9 @@ These entries don't say who decided them. The register records the user's decisi
 
 Awaiting the user.
 
+- **`type-given-on-returning-goes-with-the-creature-type`**: A creature returned "as a Zombie" that a later effect makes a noncreature isn't a Zombie when a still later effect makes it a creature again (interpretation, [characteristics-layers](interpretations/characteristics-layers.md#type-given-on-returning-goes-with-the-creature-type-a-creature-returned-as-a-zombie-that-a-later-effect-makes-a-noncreature-isnt-a-zombie-when-a-still-later-effect-makes-it-a-creature-again))
+  - Question: Rise from the Grave returns Grizzly Bears, a Zombie from then on. Swift Reconfiguration then makes it a noncreature Vehicle artifact, and it's crewed. Is it a Zombie while it's crewed? …
+  - Reading proposed: Grizzly Bears isn't. Swift Reconfiguration's effect removes the creature card type and the creature types with it, the Zombie type an earlier effect gave included, and crewing gives back the card type alone, as the answer of Nov 20 has it for a type an effect gave a permanent already in play (the Storm Crow that Shadow Puppeteers made a Dragon). …
 - **`entry-types-added-after-what-the-effect-says-it-is`**: What a replacement effect has a permanent enter as is applied after what the effect putting it there says it is (611.2e) (interpretation, [characteristics-layers](interpretations/characteristics-layers.md#entry-types-added-after-what-the-effect-says-it-is-what-a-replacement-effect-has-a-permanent-enter-as-is-applied-after-what-the-effect-putting-it-there-says-it-is-6112e))
   - Question: Otherworldly Escort dies and returns "to the battlefield under its owner's control with four charge counters on it. It's a Spirit Detective. (It's no longer a Human.)", a 611.2e effect, while Master Biomancer's "Each other creature you control enters with a number of additional +1/+1 counters on it equal to this creature's power and as a Mutant in addition to its other types." applies to it. …
   - Reading proposed: The replacement effect's modification applies after the 611.2e effect: the Escort enters as a Spirit Detective Mutant (and Metallic Mimic naming Mutant gives it its counter). …
@@ -1001,7 +1014,7 @@ From [the finish-line plan](agents/finish-line-plan.md#revisit-later-user-nov-12
 - **Counter modifiers on an entering permanent.** Entry `entering-counter-modifiers-after-enters-with` (a deviation, to be fixed later; the user, Nov 12): the effects that modify how many counters are put apply after all of a permanent's "enters with" effects, so an opponent's Vorinclex, Monstrous Raider can't be interleaved with Master Biomancer (Spike Feeder enters with 2 counters, not the 3 the controller could choose). Fixed Dec 23 (research-settled-1): the controller orders them.
 - **The combat requirement search budget.** Entry `requirement-search-budget` (a deviation, accepted Nov 18): on boards with more than 100,000 distinct declarations, the maximum number of requirements obeyed (508.1d, 509.1c) is searched for within 200,000 nodes from two greedy starts, so on a board of many different creatures with interacting requirements and restrictions that no greedy start satisfies, a declaration obeying fewer requirements than the true maximum could be accepted. Plan: an exact method (a matching formulation) if a real case misses the maximum. (Dec 5, the review of mutation-2's combat.rs sample: a board a real game can have, eighteen different creatures and no restriction, missed it, an attacker that must be blocked or Trove of Temptation's requirement obeyable only by the first creature the search tries; fixed within the budget by the search's bound, the exact method not built.)
 - **"N or more" block triggers.** Entry `block-count-triggers-at-the-nth-block` (accepted tentatively, Nov 19; the user: "I think I agree with the engine recommendation here, but I'm really not sure"): "blocks N or more" and "becomes blocked by N or more" trigger when a block brings the number to N, again after the number fell below N and a later block brings it back (Sorrow's Path swapping Serra Inquisitors' black blocker for another triggers it twice), not at most once each combat.
-- **A subtype a resolving effect adds to a noncreature, and its base power and toughness.** Entries `subtype-gained-only-if-it-corresponds-as-the-effect-begins` (decided Nov 19) and `base-pt-set-on-a-noncreature-applies-once-it-is-a-creature` (decided Nov 20). The user: "I agree with the recommendation, though we should note that the original decision here is one of the more low confidence ones I've made" (the original decision being the Nov 19 Shadow Puppeteers subtype reading). Shadow Puppeteers' trigger resolving for a creature that Swift Reconfiguration made a noncreature Vehicle never makes it a Dragon, even once it's crewed (CR 205.3d applied as the effect begins), while the base 4/4 the same effect sets applies once it's a creature (CR 208.3a).
+- **A subtype a resolving effect adds to a noncreature, and its base power and toughness.** Entries `subtype-gained-only-if-it-corresponds-as-the-effect-begins` (decided Nov 19) and `base-pt-set-on-a-noncreature-applies-once-it-is-a-creature` (decided Nov 20). The user: "I agree with the recommendation, though we should note that the original decision here is one of the more low confidence ones I've made" (the original decision being the Nov 19 Shadow Puppeteers subtype reading). Shadow Puppeteers' trigger resolving for a creature that Swift Reconfiguration made a noncreature Vehicle never makes it a Dragon, even once it's crewed (CR 205.3d applied as the effect begins), while the base 4/4 the same effect sets applies once it's a creature (CR 208.3a). The part about a permanent the effect itself puts onto the battlefield (a God returned "as a Zombie") was settled by the user, Dec 23: it's the type whenever it's a creature (point 18 of docs/agents/items/user-decisions-dec23-d.md; it has an entry of its own, which isn't on this list).
 - **Entering effects whose source is turned face down.** Entry `simultaneous-entries-ordered-by-controller` (decided Nov 20 with low confidence; the user: "I'm really not sure on this one, so I'll take the recommendation but note it as low confidence"): the replacement effects that would modify how a permanent enters are fixed as the event is proposed, so one whose source another entering permanent's effect turns face down still applies, as one whose source leaves does (Rhythm of the Wild's ruling, 2019-05-03). Example: Ixidron entering with Grizzly Bears turns Grumgully, the Generous face down, and the Bears still get Grumgully's +1/+1 counter. Each such effect still applies only to the permanent as it would then exist (CR 614.12, 616.1f: a Metallic Mimic that has named Human gets no counter from Grumgully's). No ruling covers a source that stays but loses its abilities.
 - **The "for as long as" edge cases.** Entries `copied-ability-duration-starts-as-the-copy-is-created`, `phasing-out-ends-a-waiting-for-as-long-as-duration`, `duration-about-another-object-ends-while-the-ability-waits` and `duration-the-resolution-sets-up-is-checked-as-the-effect-begins` (decided Nov 20; the user: "25-28 Are the same. I'll take the recommendation, but not very sure."): a copy's duration starts as the copy is put on the stack; the source phasing out while its ability waits ends a "for as long as" duration about it; a condition about another object that fails while the ability waits has ended, one that didn't hold at first never started; a condition the resolution itself sets up (a counter, a tap) is checked as the effect begins.
 - **A modal spell's X before its modes.** Entry `x-announced-before-modes` (a deviation, decided Nov 20; the user: "I agree on 37 as a documented deviation"): the engine asks the value of X with the costs and the modes afterwards with the targets, the reverse of CR 601.2b's order (Invoke the Firemind's ruling: "first you choose the mode (draw cards or deal damage), then you choose the value of X"); the legal combinations are the same either way, only the order of the questions differs. Plan: ask the modes first, bounding the X offered by the modes chosen, for spells and abilities (`casting.rs`, `stack.rs`, `default_x.rs`).
@@ -1015,11 +1028,11 @@ From [`docs/RULING_DISCREPANCIES.md`](RULING_DISCREPANCIES.md), where each entry
 | template error | 13 | 1 | 0 | 0 | 14 |
 | copying error | 5 | 0 | 0 | 0 | 5 |
 | misattached | 13 | 0 | 0 | 0 | 13 |
-| inconsistent | 7 | 0 | 0 | 1 | 8 |
-| outdated | 43 | 0 | 0 | 0 | 43 |
+| inconsistent | 7 | 1 | 0 | 1 | 9 |
+| outdated | 43 | 1 | 0 | 0 | 44 |
 | narrower than stated | 9 | 0 | 0 | 0 | 9 |
 | misleading | 2 | 1 | 0 | 0 | 3 |
-| all | 92 | 2 | 0 | 1 | 95 |
+| all | 92 | 4 | 0 | 1 | 97 |
 
 ### Template error (14)
 
@@ -1068,7 +1081,7 @@ From [`docs/RULING_DISCREPANCIES.md`](RULING_DISCREPANCIES.md), where each entry
 | [Secret Arcade // Dusty Parlor: Séance Board's morbid ruling](RULING_DISCREPANCIES.md#secret-arcade--dusty-parlor-séance-boards-morbid-ruling) | open for review | Secret Arcade // Dusty Parlor | 2024-09-20 |
 | [Survey Mechan: Susur Secundi, Void Altar's ruling about its last ability](RULING_DISCREPANCIES.md#survey-mechan-susur-secundi-void-altars-ruling-about-its-last-ability) | open for review | Survey Mechan | 2025-07-25 |
 
-### Inconsistent (8)
+### Inconsistent (9)
 
 | Entry | Status | Card | Ruling date |
 |---|---|---|---|
@@ -1080,8 +1093,9 @@ From [`docs/RULING_DISCREPANCIES.md`](RULING_DISCREPANCIES.md), where each entry
 | [Cleric Class and Reanimate: "its" read on the battlefield and in the graveyard](RULING_DISCREPANCIES.md#cleric-class-and-reanimate-its-read-on-the-battlefield-and-in-the-graveyard) | confirmed | Cleric Class, Reanimate | 2021-07-23, 2025-09-19 |
 | [Chaotic Transformation: "that player first chooses" the order of their own exiled permanents' processes](RULING_DISCREPANCIES.md#chaotic-transformation-that-player-first-chooses-the-order-of-their-own-exiled-permanents-processes) | open for review | Chaotic Transformation | 2022-09-09 |
 | [Thieves' Auction: whether an Aura with nothing to enchant can be chosen](RULING_DISCREPANCIES.md#thieves-auction-whether-an-aura-with-nothing-to-enchant-can-be-chosen) | open for review | Thieves' Auction | 2004-10-04, 2005-08-01 |
+| [Bludgeon Brawl: "The affected artifacts retain their other types"](RULING_DISCREPANCIES.md#bludgeon-brawl-the-affected-artifacts-retain-their-other-types) | decided | Bludgeon Brawl | 2011-06-01 |
 
-### Outdated (43)
+### Outdated (44)
 
 | Entry | Status | Card | Ruling date |
 |---|---|---|---|
@@ -1128,6 +1142,7 @@ From [`docs/RULING_DISCREPANCIES.md`](RULING_DISCREPANCIES.md), where each entry
 | [Uvilda, Dean of Perfection: "hone counter" for "refine counter"](RULING_DISCREPANCIES.md#uvilda-dean-of-perfection-hone-counter-for-refine-counter) | open for review | Uvilda, Dean of Perfection // Nassari, Dean of Expression | 2021-04-16 |
 | [Swift Reckoning: "you need two other instant and/or sorcery cards" to cast it from a graveyard as though it had flash](RULING_DISCREPANCIES.md#swift-reckoning-you-need-two-other-instant-andor-sorcery-cards-to-cast-it-from-a-graveyard-as-though-it-had-flash) | open for review | Swift Reckoning | 2018-12-07 |
 | [Settle the Wreckage: a commander that "didn't end up in exile"](RULING_DISCREPANCIES.md#settle-the-wreckage-a-commander-that-didnt-end-up-in-exile) | open for review | Settle the Wreckage | 2017-09-29, 2026-06-29 |
+| [Volrath's Shapeshifter: "those characteristics are not acquired"](RULING_DISCREPANCIES.md#volraths-shapeshifter-those-characteristics-are-not-acquired) | decided | Volrath's Shapeshifter | 2004-10-04 |
 
 ### Narrower than stated (9)
 

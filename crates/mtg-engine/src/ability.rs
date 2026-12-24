@@ -2635,6 +2635,10 @@ pub enum Modification {
     RemoveSupertypes(Vec<Supertype>),
     AddSubtypes(Vec<Subtype>),
     RemoveSubtypes(Vec<Subtype>),
+    /// "is an Equipment" without "in addition to its other types": these subtypes replace
+    /// the object's other subtypes of the same sets (artifact types, creature types, ...),
+    /// and its card types and its subtypes of other sets stay (CR 205.1a).
+    SetSubtypes(Vec<Subtype>),
     /// Set card types (removes others) but keep supertypes unless listed.
     SetTypes {
         types: Vec<CardType>,
@@ -2789,6 +2793,7 @@ impl Modification {
             | RemoveSupertypes(_)
             | AddSubtypes(_)
             | RemoveSubtypes(_)
+            | SetSubtypes(_)
             | SetTypes { .. }
             | AllCreatureTypes
             | RemoveAllCreatureTypes
