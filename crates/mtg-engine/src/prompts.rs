@@ -302,6 +302,14 @@ fn if_taking_part(g: &Game, p: PlayerId, e: &Effect, ctx: &Ctx) -> Effect {
     }
 }
 
+/// Whether each of the players in turn is the one who does `e` ("each player who does draws
+/// seven cards").
+fn by_iterated(e: &Effect) -> bool {
+    let e = serde_json::to_value(e).unwrap_or_default();
+    let of = e.as_object().and_then(|m| m.values().next());
+    of.is_some_and(|x| x["who"] == "Iterated")
+}
+
 /// The first thing one of the players does: with the objects each of them chooses first,
 /// if those are moved together afterwards (`later`).
 fn first_step(e: &Effect, later: &[Effect]) -> Effect {
@@ -460,8 +468,13 @@ pub(crate) fn may(g: &Game, p: PlayerId, effect: &Effect, ctx: &Ctx) -> String {
                     let mut said = phrase(g, p, &[(&own, p)], &as_p)?;
                     said = in_one_sentence(&said);
                     if !v.is_empty() {
-                        let rest = Effect::Seq(v);
-                        said = format!("{said}. {}", phrase(g, p, &[(&rest, t.by)], &as_p)?);
+                        // "..., then draw seven cards": `p` does that too.
+                        let theirs = v.iter().all(by_iterated);
+                        let rest = phrase(g, p, &[(&Effect::Seq(v), t.by)], &as_p)?;
+                        said = format!("{said}. {rest}");
+                        if theirs {
+                            said = in_one_sentence(&said);
+                        }
                     }
                     return Some(ended(&said));
                 }
@@ -1226,6 +1239,10 @@ fn read_by<T: Serialize + DeserializeOwned>(
         };
         // "You" in what another player performs is that player, not `by`.
         let theirs = others.iter().any(|(at, _)| within(&path, at));
+        // In what each player does, "that player" is each of them.
+        if node == "Iterated" && path.contains("/ForEachPlayer/") {
+            continue;
+        }
         let new: Vec<Json> = match node {
             _ if theirs => vec![],
             Json::String(s) if by != reader => match s.as_str() {
@@ -1305,6 +1322,7 @@ fn performed_by(
         return;
     }
     match j {
+        _ if is_ability(j) => {}
         Json::Object(m) => {
             for (k, x) in m {
                 // (Who "that player" is there isn't known yet.)
@@ -1323,9 +1341,17 @@ fn performed_by(
     }
 }
 
-/// The JSON pointers of the nodes of `j`, inner ones first.
+/// Whether `j` is an ability an instruction gives to an object or a token: "you" in it is
+/// that object's controller, whoever performs the instruction.
+fn is_ability(j: &Json) -> bool {
+    j.get("uid").is_some() && j.get("kind").is_some()
+}
+
+/// The JSON pointers of the nodes of `j`, inner ones first, without those of the abilities
+/// it quotes ([`is_ability`]).
 fn nodes(j: &Json, at: String, out: &mut Vec<String>) {
     match j {
+        _ if is_ability(j) => return,
         Json::Object(m) => {
             for (k, x) in m {
                 let k = k.replace('~', "~0").replace('/', "~1");

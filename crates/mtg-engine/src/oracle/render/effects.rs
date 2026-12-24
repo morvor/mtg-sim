@@ -468,7 +468,11 @@ impl Renderer<'_> {
             Effect::Seq(_) | Effect::If { .. } | Effect::Noop => None,
             _ => Some(false),
         };
+        // "That player", in what each player does, is each of them in turn.
+        let outer = self.extra.each_player;
+        self.extra.each_player |= matches!(e, Effect::ForEachPlayer { .. });
         let s = self.effect_inner(e);
+        self.extra.each_player = outer;
         if let Some(x) = actor_other {
             self.last_actor_other = x;
         }
@@ -6073,7 +6077,7 @@ impl Renderer<'_> {
                     let n = self.effect(next);
                     if n.matches("the chosen color").count() == 1 {
                         parts.push(format!(
-                            "{{opt:choose a color}} {}",
+                            "{{opt:choose a color, then}} {}",
                             n.replace(
                                 "the chosen color",
                                 "{alt:the chosen color|the color of your choice}"

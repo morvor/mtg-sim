@@ -231,9 +231,9 @@ impl Game {
     /// looks at all of them, for a life total that players share (CR 810.9) at all that change
     /// it, as the effects on them leave them (CR 120.4c: Boon Reflection's double, or no life
     /// for Sulfuric Vortex). So what a life total gains is offered first, and last the losses
-    /// of those who share it that no other effect applies to. An effect that applies if a life total would be reduced
-    /// to some number applies once, to all of the event's reducing it: none of the losses that
-    /// would have happens (CR 614.5, 614.6; register
+    /// of those who share it that no other effect applies to. An effect that applies if a life
+    /// total would be reduced to some number applies once, to all of the event's reducing it:
+    /// none of the losses that would have happens (CR 614.5, 614.6; register
     /// `life-total-reduced-by-an-event-replaced-once`).
     pub(crate) fn offer_life_changes(
         &mut self,

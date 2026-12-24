@@ -1261,7 +1261,7 @@ impl Renderer<'_> {
 
     /// A player reference.
     pub(crate) fn player(&mut self, p: &PlayerRef, case: Case) -> String {
-        if let Some(n) = self.names.and_then(|n| n.player(p)) {
+        if let Some(n) = self.player_name(p) {
             return decline(n, case);
         }
         let s = match p {
