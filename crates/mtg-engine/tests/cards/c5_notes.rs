@@ -151,7 +151,7 @@ fn bell_borca_power_is_the_greatest_mana_value_noted_this_turn() {
 
 #[test]
 fn bell_borca_notes_cards_not_tokens_or_copies() {
-    cr!("108.2", "111.6");
+    cr!("108.2", "111.6", "702.192a", "707.10a");
     // "Note the mana value of each card as it's put into exile."
     let mut t = TestGame::new(2);
     let bell = t.battlefield(P0, "Bell Borca, Spectral Sergeant");
@@ -172,6 +172,22 @@ fn bell_borca_notes_cards_not_tokens_or_copies() {
     t.settle();
     t.g.recompute();
     assert_eq!(t.pt(bell).0, 6);
+    // Germination Practicum ({3}{G}{G}, paradigm) exiles itself as it resolves; so does the
+    // copy cast on its controller's next turn, which isn't a card.
+    let mut t = TestGame::new(2);
+    let bell = t.battlefield(P0, "Bell Borca, Spectral Sergeant");
+    let practicum = t.hand(P0, "Germination Practicum");
+    t.lands(P0, "Forest", 5);
+    t.cast(P0, practicum).go();
+    t.resolve_all();
+    // (Its two +1/+1 counters, too.)
+    assert_eq!(t.pt(bell), (5 + 2, 5 + 2));
+    // (Bell Borca's upkeep ability exiles a Forest.)
+    t.library_top(P0, "Forest");
+    t.advance_to(P1, Step::Upkeep);
+    t.advance_to(P0, Step::PrecombatMain);
+    t.resolve_all();
+    assert_eq!(t.pt(bell), (4, 5 + 4));
 }
 
 #[test]

@@ -2,6 +2,7 @@
 //! becomes finds each of its cards, and does to each what it does to "that card".
 
 use mtg_engine::keywords::KeywordKind;
+use mtg_engine::kwa::bending::AIRBEND_METHOD;
 use mtg_engine::mana::ManaType;
 use mtg_engine::object::{CastMethod, Zone};
 use mtg_engine::testing::*;
@@ -22,24 +23,35 @@ fn township(t: &mut TestGame, p: PlayerId) -> ObjectId {
 
 /// Gemrazer (4/4) mutated over Grizzly Bears.
 fn gemrazer_over_bears(t: &mut TestGame, p: PlayerId) -> ObjectId {
+    let bears = t.battlefield(p, "Grizzly Bears");
+    gemrazer_over(t, p, bears)
+}
+
+/// `p` casts Gemrazer (4/4) for its mutate cost, over their `creature`.
+fn gemrazer_over(t: &mut TestGame, p: PlayerId, creature: ObjectId) -> ObjectId {
     // (A creature spell: in its controller's main phase.)
     let active = t.g.turn.active;
     t.set_step(p, Step::PrecombatMain);
-    let bears = t.battlefield(p, "Grizzly Bears");
     let gem = t.hand(p, "Gemrazer");
     let pool = &mut t.g.players[p.idx()].mana_pool;
     pool.add_type(ManaType::G, 3);
     t.g.turn.priority = Some(p);
     t.cast(p, gem)
         .method(CastMethod::Keyword(KeywordKind::Mutate))
-        .target(bears)
+        .target(creature)
         .go();
     t.answer(p, DecisionKind::Option, Answer::Index(0));
     t.resolve_all();
-    assert_eq!(t.g.obj(bears).chars.name, "Gemrazer");
+    assert_eq!(t.g.obj(creature).chars.name, "Gemrazer");
     t.set_step(active, Step::PrecombatMain);
-    bears
+    creature
 }
+
+/// How each is made, with the names of its cards.
+const MADE: [(fn(&mut TestGame, PlayerId) -> ObjectId, [&str; 2]); 2] = [
+    (township, ["Hanweir Garrison", "Hanweir Battlements"]),
+    (gemrazer_over_bears, ["Gemrazer", "Grizzly Bears"]),
+];
 
 fn count(t: &TestGame, zone: Zone, name: &str) -> usize {
     t.g.find_in_zone(zone, name).len()
@@ -104,13 +116,12 @@ fn every_card_exiled_for_a_copy_comes_back_with_it() {
     // do, create a token that's a copy of that creature, except it's a Spirit in addition to
     // its other types and it has "When this token leaves the battlefield, return the exiled
     // card to its owner's graveyard.""
-    let cases: [(fn(&mut TestGame, PlayerId) -> ObjectId, [&str; 2]); 2] = [
-        (township, ["Hanweir Garrison", "Hanweir Battlements"]),
-        (gemrazer_over_bears, ["Gemrazer", "Grizzly Bears"]),
-    ];
-    for (make, cards) in cases {
+    for (make, cards) in MADE {
         let mut t = TestGame::new(2);
         t.battlefield(P0, "Hofri Ghostforge");
+        let giant = t.battlefield(P0, "Hill Giant");
+        t.g.destroy(giant, None);
+        t.resolve_all();
         let creature = make(&mut t, P0);
         let name = t.g.obj(creature).chars.name.clone();
         t.g.destroy(creature, None);
@@ -125,7 +136,108 @@ fn every_card_exiled_for_a_copy_comes_back_with_it() {
         for c in cards {
             assert_eq!(count(&t, Zone::Graveyard(P0), c), 1, "{c}");
         }
+        assert_eq!(count(&t, Zone::Exile, "Hill Giant"), 1);
     }
+}
+
+#[test]
+fn every_card_exiled_until_a_permanent_leaves_comes_back() {
+    cr!("610.3", "610.3c", "713.8c", "731.3c");
+    // Banishing Light: "When this enchantment enters, exile target nonland permanent an
+    // opponent controls until this enchantment leaves the battlefield."
+    for (make, cards) in MADE {
+        let mut t = TestGame::new(2);
+        let permanent = make(&mut t, P1);
+        t.answer_targets(P0, &[permanent.into()]);
+        let light = t.enter(P0, "Banishing Light");
+        t.resolve_all();
+        for c in cards {
+            assert_eq!(count(&t, Zone::Exile, c), 1, "{c}");
+        }
+        t.g.destroy(light, None);
+        t.settle();
+        for c in cards {
+            let back = t.named_on_battlefield(c);
+            assert_eq!(back.len(), 1, "{c}");
+            assert_eq!(t.g.obj(back[0]).controller, P1, "{c}");
+        }
+    }
+}
+
+#[test]
+fn every_card_of_a_permanent_that_died_was_put_into_the_graveyard_from_the_battlefield() {
+    cr!("713.8", "731.3");
+    // Faith's Reward: "Return to the battlefield all permanent cards in your graveyard that
+    // were put there from the battlefield this turn."
+    for (make, cards) in MADE {
+        let mut t = TestGame::new(2);
+        let permanent = make(&mut t, P0);
+        t.graveyard(P0, "Hill Giant");
+        t.g.destroy(permanent, None);
+        t.lands(P0, "Plains", 4);
+        let reward = t.hand(P0, "Faith's Reward");
+        t.cast(P0, reward).go();
+        t.resolve_all();
+        for c in cards {
+            assert_eq!(t.named_on_battlefield(c).len(), 1, "{c}");
+        }
+        assert_eq!(count(&t, Zone::Graveyard(P0), "Hill Giant"), 1);
+    }
+}
+
+#[test]
+fn a_melded_or_merged_creature_is_one_creature_that_moved_and_several_cards() {
+    cr!("713.8e", "731.2d", "731.3");
+    ruling!(
+        "Paradoxical Outcome",
+        "If a melded or merged permanent is returned to your hand this way, you'll draw a card for each of its components that are cards."
+    );
+    let cast = |t: &mut TestGame, name: &str, x: i64, target: Option<ObjectId>| {
+        for land in ["Plains", "Island"] {
+            t.lands(P0, land, 5);
+        }
+        let spell = t.hand(P0, name);
+        let mut spell = t.cast(P0, spell).x(x);
+        if let Some(target) = target {
+            spell = spell.target(target);
+        }
+        spell.go();
+        t.resolve_all();
+    };
+    for (make, _) in MADE {
+        // Fumigate: "Destroy all creatures. You gain 1 life for each creature destroyed this
+        // way."
+        let mut t = TestGame::new(2);
+        make(&mut t, P1);
+        t.battlefield(P1, "Hill Giant");
+        cast(&mut t, "Fumigate", 0, None);
+        assert_eq!(t.life(P0), 22);
+        // Curse of the Swine: "Exile X target creatures. For each creature exiled this way, its
+        // controller creates a 2/2 green Boar creature token."
+        let mut t = TestGame::new(2);
+        let creature = make(&mut t, P1);
+        cast(&mut t, "Curse of the Swine", 1, Some(creature));
+        assert_eq!(t.named_on_battlefield("Boar Token").len(), 1);
+        // Paradoxical Outcome: "Return any number of target nonland, nontoken permanents you
+        // control to their owners' hands. Draw a card for each card returned to your hand this
+        // way."
+        let mut t = TestGame::new(2);
+        let creature = make(&mut t, P0);
+        let before = t.hand_size(P0);
+        cast(&mut t, "Paradoxical Outcome", 0, Some(creature));
+        assert_eq!(t.hand_size(P0), before + 2 + 2);
+    }
+    // Gemrazer over a token (a nontoken permanent, CR 731.2d): one card is returned.
+    let mut t = TestGame::new(2);
+    t.lands(P0, "Forest", 5);
+    let call = t.hand(P0, "Call of the Herd");
+    t.cast(P0, call).go();
+    t.resolve_all();
+    let elephant = t.named_on_battlefield("Elephant Token")[0];
+    gemrazer_over(&mut t, P0, elephant);
+    let before = t.hand_size(P0);
+    cast(&mut t, "Paradoxical Outcome", 0, Some(elephant));
+    assert_eq!(t.hand_size(P0), before + 1 + 1);
 }
 
 #[test]
@@ -134,19 +246,28 @@ fn each_card_of_an_exiled_merged_creature_has_the_counter_put_on_it() {
     // Etrata, the Silencer: "... exile target creature that player controls and put a hit
     // counter on that card. That player loses the game if they own three or more exiled cards
     // with hit counters on them."
-    let mut t = TestGame::new(3);
-    let etrata = t.battlefield(P0, "Etrata, the Silencer");
-    let earlier = t.exile(P1, "Craw Wurm");
-    t.g.add_counters(earlier.into(), "hit", 1, None);
-    let creature = gemrazer_over_bears(&mut t, P1);
-    t.answer_targets(P0, &[creature.into()]);
-    t.attack(&[(etrata, P1.into())], &[]);
-    t.resolve_all();
+    let attacked = |earlier: bool| {
+        let mut t = TestGame::new(3);
+        let etrata = t.battlefield(P0, "Etrata, the Silencer");
+        if earlier {
+            let earlier = t.exile(P1, "Craw Wurm");
+            t.g.add_counters(earlier.into(), "hit", 1, None);
+        }
+        let creature = gemrazer_over_bears(&mut t, P1);
+        t.answer_targets(P0, &[creature.into()]);
+        t.attack(&[(etrata, P1.into())], &[]);
+        t.resolve_all();
+        t
+    };
+    let t = attacked(false);
     for c in ["Gemrazer", "Grizzly Bears"] {
         let exiled = t.g.find_in_zone(Zone::Exile, c);
-        assert!(exiled.iter().all(|x| t.counters(*x, "hit") == 1), "{c}");
+        assert_eq!(exiled.len(), 1, "{c}");
+        assert_eq!(t.counters(exiled[0], "hit"), 1, "{c}");
     }
-    assert!(t.has_lost(P1));
+    assert!(!t.has_lost(P1));
+    // With one more, they're three.
+    assert!(attacked(true).has_lost(P1));
 }
 
 #[test]
@@ -154,7 +275,7 @@ fn a_merged_creature_returned_later_returns_as_each_of_its_cards() {
     cr!("731.3c");
     ruling!(
         "Vanish into Memory",
-        "Vanish into Memory cares about the creature's power just before it left the battlefield and its toughness just after it returns to the battlefield."
+        "Vanish into Memory cares about the creature's power just before it left the battlefield"
     );
     // "Exile target creature. You draw cards equal to that creature's power. At the beginning
     // of your next upkeep, return that card to the battlefield under its owner's control. If
@@ -176,8 +297,32 @@ fn a_merged_creature_returned_later_returns_as_each_of_its_cards() {
 }
 
 #[test]
+fn each_card_of_an_airbent_merged_creature_can_be_cast() {
+    cr!("701.65a", "731.3c");
+    ruling!(
+        "Airbending Lesson",
+        "For each card exiled this way, for as long as it's exiled, its owner may cast it from exile by paying {2} rather than paying its mana cost."
+    );
+    let mut t = TestGame::new(2);
+    let creature = gemrazer_over_bears(&mut t, P0);
+    t.lands(P0, "Plains", 7);
+    let lesson = t.hand(P0, "Airbending Lesson");
+    t.cast(P0, lesson).target(creature).go();
+    t.resolve_all();
+    for c in ["Gemrazer", "Grizzly Bears"] {
+        let exiled = t.g.find_in_zone(Zone::Exile, c);
+        assert_eq!(exiled.len(), 1, "{c}");
+        t.cast(P0, exiled[0])
+            .method(CastMethod::Alternative(AIRBEND_METHOD))
+            .go();
+        t.resolve_all();
+        assert_eq!(t.named_on_battlefield(c).len(), 1, "{c}");
+    }
+}
+
+#[test]
 fn a_prototyped_cards_characteristics_are_its_own_component() {
-    cr!("731.2a", "702.160a");
+    cr!("731.2a", "702.140e", "719.3b");
     // Blitz Automaton ({7} 6/4) cast prototyped is a red 3/2 with mana cost {2}{R}.
     for automaton_on_top in [true, false] {
         let mut t = TestGame::new(2);

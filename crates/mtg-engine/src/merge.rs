@@ -13,7 +13,7 @@
 //! [`found_objects`]). Stickers on it stay with only one of the objects it becomes,
 //! chosen by its owner (CR 123.5c).
 
-use crate::ability::{LibraryPosition, Sel};
+use crate::ability::{Filter, LibraryPosition, Sel};
 use crate::card::{CardDb, CardDef};
 use crate::eval::Ctx;
 use crate::events::{Event, MoveCause};
@@ -378,6 +378,58 @@ pub fn picked_some(g: &Game, sel: &Sel, picked: &[Entity]) -> bool {
         && with_components_of(g, picked.to_vec()).len() != picked.len()
 }
 
+/// What each of `es` was before (`Sel::Before`), each object once: the cards a melded or
+/// merged permanent became were one permanent, one object that moved (CR 713.8e, 731.3).
+pub fn once_each(g: &Game, mut es: Vec<Entity>) -> Vec<Entity> {
+    if !g.merges.left_together.is_empty() {
+        let mut seen = std::collections::BTreeSet::new();
+        es.retain(|e| e.object().is_none_or(|o| seen.insert(o)));
+    }
+    es
+}
+
+/// How many of what it moved an effect that asks for a number counts, given what `sel`
+/// found (CR 713.8e, 731.3): a melded or merged permanent is one object that moved ("for
+/// each creature destroyed this way"), but as many cards as represented it ("for each card
+/// returned to your hand this way").
+pub fn count_moved(g: &Game, sel: &Sel, found: &[Entity], ctx: &Ctx) -> usize {
+    if g.merges.left_together.is_empty() {
+        return found.len();
+    }
+    // The permanent an object was, if it was one of the cards or tokens that represented it.
+    let whole = |o: ObjectId| {
+        g.obj(o)
+            .prev
+            .filter(|p| g.obj(*p).zone == Zone::Battlefield && is_merged(g, *p))
+    };
+    if let Sel::Matching(of, f) = sel {
+        let f = match f {
+            Filter::And(v) => v.clone(),
+            f => vec![f.clone()],
+        };
+        let (cards, rest): (Vec<Filter>, Vec<Filter>) =
+            f.into_iter().partition(|x| matches!(x, Filter::Card));
+        if !cards.is_empty() {
+            // (What it was before: the card is one of those the permanent became.)
+            let Sel::Before(moved) = &**of else {
+                return found.len();
+            };
+            let rest = Filter::And(rest);
+            return g
+                .eval_sel_objects(moved, ctx)
+                .into_iter()
+                .filter(|o| g.obj(*o).is_card())
+                .filter(|o| g.matches(g.obj(*o).prev.unwrap_or(*o), &rest, ctx))
+                .count();
+        }
+    }
+    let mut seen = std::collections::BTreeSet::new();
+    found
+        .iter()
+        .filter(|e| e.object().and_then(whole).is_none_or(|p| seen.insert(p)))
+        .count()
+}
+
 /// CR 731.2: merges `obj` with the permanent `target`, putting it on top of or under it.
 /// The permanent stays the same object (CR 731.2c) and isn't considered to have entered
 /// the battlefield (CR 731.2b). Stickers on `obj` are on the merged permanent (CR 123.5b).
@@ -520,6 +572,9 @@ pub fn after_leaving(g: &mut Game, old: ObjectId, new: ObjectId, m: &MoveEv) {
             g.perform_move(ev, None)
         };
         if let Some(n) = moved {
+            // One permanent left the battlefield (CR 713.8, 731.3): that's what each of them
+            // was before ("a card that was put there from the battlefield this turn").
+            g.objects[n.0 as usize].prev = Some(old);
             news.push(n);
             shuffled.extend(library);
         }
@@ -560,19 +615,6 @@ pub fn found_objects(g: &Game, id: ObjectId) -> Vec<ObjectId> {
         }
     }
     out
-}
-
-/// The object `id` was before the zone change that made it a new object: for each of the
-/// objects the cards and tokens of a melded or merged permanent became as it left the
-/// battlefield, that one permanent (CR 713.8, 731.3).
-pub fn left_as(g: &Game, id: ObjectId) -> Option<ObjectId> {
-    let first = g
-        .merges
-        .left_together
-        .iter()
-        .find(|(_, all)| all.contains(&id))
-        .map_or(id, |(first, _)| *first);
-    g.obj(first).prev
 }
 
 /// [`found_objects`] for each of `ids`.

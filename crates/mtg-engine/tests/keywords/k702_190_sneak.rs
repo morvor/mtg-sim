@@ -194,7 +194,7 @@ fn it_attacks_the_same_planeswalker_as_the_returned_creature() {
 
 #[test]
 fn it_enters_tapped_even_if_the_planeswalker_is_gone() {
-    cr!("702.190b", "508.4a", "506.3a");
+    cr!("702.190b", "508.4a");
     let mut t = TestGame::new(2);
     t.lands(P0, "Swamp", 1);
     let walker = t.battlefield(P1, "Jace Beleren");

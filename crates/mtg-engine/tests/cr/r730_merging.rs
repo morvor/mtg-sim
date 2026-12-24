@@ -573,7 +573,7 @@ fn replacement_effects_that_apply_only_to_cards_and_token_components() {
 
 #[test]
 fn a_card_under_a_token_goes_where_the_token_permanent_goes() {
-    cr!("731.3", "731.3e");
+    cr!("731.2d", "731.3", "111.7");
     for to in [Zone::Graveyard(P0), Zone::Library(P0), Zone::Hand(P0)] {
         let mut t = TestGame::new(2);
         let token = soldier_token(&mut t, P0);

@@ -1567,10 +1567,8 @@ impl Game {
                     .map(Entity::Object)
                     .collect()
             }
-            Sel::Before(inner) => self
-                .eval_sel(inner, ctx)
-                .into_iter()
-                .map(|e| match e {
+            Sel::Before(inner) => {
+                let before = self.eval_sel(inner, ctx).into_iter().map(|e| match e {
                     // (A milled card that a replacement effect revealed and put into a
                     // hidden zone is already as it last existed: `Effect::Mill`.)
                     Entity::Object(o)
@@ -1580,8 +1578,9 @@ impl Game {
                     }
                     Entity::Object(o) => Entity::Object(self.obj(o).prev.unwrap_or(o)),
                     p => p,
-                })
-                .collect(),
+                });
+                crate::merge::once_each(self, before.collect())
+            }
             Sel::Matching(inner, f) => self
                 .eval_sel(inner, ctx)
                 .into_iter()
@@ -1951,7 +1950,9 @@ impl Game {
                 (self.objects_matching(f, ctx).len() + self.left_attachments_matching(f, ctx))
                     as i64
             }),
-            Value::CountSel(s) => self.info_sel_now(s, ctx).len() as i64,
+            Value::CountSel(s) => {
+                crate::merge::count_moved(self, s, &self.info_sel_now(s, ctx), ctx) as i64
+            }
             Value::CountPlayers(f) => crate::aggregates::count_players(self, f, ctx),
             Value::PowerOf(s) => self
                 .info_sel_objects(s, ctx)
