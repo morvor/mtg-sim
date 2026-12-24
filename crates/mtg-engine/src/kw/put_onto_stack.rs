@@ -13,9 +13,9 @@ use crate::oracle::patterns::put_onto_stack::{SPELL_OR_ABILITY_PUT_ONTO_STACK, T
 
 /// `Event::Custom` name: a player chose new targets for a spell or ability on the stack,
 /// changing at least one (CR 115.7; `obj` = it, `player` = that player): reported by
-/// `Effect::ChangeTargets` (unless the effect names the new target itself) and by the
-/// copy of a spell or ability whose controller chose new targets for it (CR 707.10c,
-/// `copy.rs`, `zones.rs`).
+/// `Effect::ChangeTargets` (also when the effect names the new target) and by the copy of a
+/// spell or ability whose controller chose new targets for it (CR 707.10c, `copy.rs`,
+/// `zones.rs`).
 pub const TARGETS_CHANGED: &str = "stack: targets changed";
 
 /// While this variable is set (to 1) in an effect's context, its target changes don't
