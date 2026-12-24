@@ -270,7 +270,7 @@ Every rules judgment call the engine makes has an entry: an **interpretation** (
 | `canal-dredger-default-recipient` | Without a choice, a booster pack's last card goes to the next Canal Dredger drafter in the passing direction | policy | decided | [dice-coins](interpretations/dice-coins.md) |
 | `dice-highest-result-ties` | An opponent tied for the highest result "had the highest result" | interpretation | decided | [dice-coins](interpretations/dice-coins.md) |
 | `die-result-exchange-after-modifiers` | Vedalken Squirrel-Whacker's exchange happens after the roll's modifiers, and the exchanged number is the roll's result | interpretation | decided | [dice-coins](interpretations/dice-coins.md) |
-| `linked-this-way-includes-copies` | A card revealed by a copy of Priority Boarding's first ability is revealed "this way" | interpretation | decided | [dice-coins](interpretations/dice-coins.md) |
+| `linked-this-way-includes-copies` | "Whenever you reveal a card ... this way" (Priority Boarding) is a reflexive trigger, made by a copy of the ability too | interpretation | decided | [dice-coins](interpretations/dice-coins.md) |
 | `next-roll-extra-die-same-roll` | Several "the next time ... would roll" extra-die effects all apply to that one roll | interpretation | decided | [dice-coins](interpretations/dice-coins.md) |
 | `concede-with-priority` | A player concedes only as a priority action | deviation | decided | [game-end](interpretations/game-end.md) |
 | `growing-loops-run-to-the-limit` | A loop that grows the game state isn't recognized and ends only at the action limit | deviation | decided | [game-end](interpretations/game-end.md) |

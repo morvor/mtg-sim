@@ -73,6 +73,9 @@ pub(crate) fn custom_clause_nodes(name: &str, subj: &str, negated: bool) -> Opti
     Some(if negated { no } else { yes })
 }
 
+/// How the reflexive trigger of [`Renderer::whenever_revealed_this_way`] begins.
+pub(super) const WHENEVER_YOU_REVEAL: &str = " Whenever you reveal ";
+
 impl Renderer<'_> {
     /// "the top two cards of your graveyard", "the top three black cards of your
     /// graveyard" (`kw/graveyard_top_n.rs`, CR 404.2).
@@ -422,6 +425,7 @@ impl Renderer<'_> {
     pub(crate) fn seq_nodes(&mut self, v: &[Effect]) -> Option<(String, usize)> {
         self.paid_up_to_times(v)
             .or_else(|| self.whenever_drawn_this_way(v))
+            .or_else(|| self.whenever_revealed_this_way(v))
             .or_else(|| self.cast_copies(v))
             .or_else(|| self.keep_chosen_by_you(v))
             .or_else(|| self.auras_to_hosts(v))
@@ -657,6 +661,32 @@ impl Renderer<'_> {
                 effects::lower_first(&b)
             ),
             j + 2,
+        ))
+    }
+
+    /// "You may reveal the top card of your library. Whenever you reveal a card with mana value
+    /// less than the result this way, ...": a reflexive trigger (CR 603.12;
+    /// `oracle/patterns/attractions_5.rs`).
+    fn whenever_revealed_this_way(&mut self, v: &[Effect]) -> Option<(String, usize)> {
+        let [reveal @ Effect::May { .. }, Effect::If { cond, then, .. }, ..] = v else {
+            return None;
+        };
+        let below = crate::oracle::patterns::attractions_5::revealed_below_the_result();
+        let Effect::Reflexive { body } = then.as_ref() else {
+            return None;
+        };
+        if format!("{cond:?}") != format!("{below:?}") {
+            return None;
+        }
+        let reveal = self.effect(reveal);
+        let b = self.in_event_scope(|r| r.body(body));
+        Some((
+            format!(
+                "{}.{WHENEVER_YOU_REVEAL}a card with mana value less than the result this way, {}",
+                reveal.trim_end_matches('.'),
+                effects::lower_first(&b)
+            ),
+            2,
         ))
     }
 
