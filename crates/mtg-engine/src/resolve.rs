@@ -701,7 +701,7 @@ impl Game {
             }
             Effect::Move { what, to } => {
                 let what = &crate::attach::only_enterable(self, what, to, ctx);
-                let objs: Vec<ObjectId> = self
+                let mut objs: Vec<ObjectId> = self
                     .resolve_objects(what, ctx)
                     .into_iter()
                     .filter_map(|o| {
@@ -710,6 +710,13 @@ impl Game {
                         crate::zones::target_not_source_moved(ctx, what, e, found).object()
                     })
                     .collect();
+                // What's on the battlefield already can't be put onto it (CR 101.3): it stays
+                // the same object (only exile and the command zone make a new one of an object
+                // put into the zone it's in, CR 400.8, 400.10). "Return enchanted creature card
+                // to the battlefield" a second time (Animate Dead with Yarok).
+                if to.zone == ZoneKind::Battlefield {
+                    objs.retain(|o| self.obj(*o).zone != Zone::Battlefield);
+                }
                 // Cards put in a position of the library they're in are rearranged there,
                 // not moved (CR 400.7, 701.20d: `library::rearranged`). (Shuffled into it:
                 // see `move_objects`.)

@@ -164,6 +164,15 @@ impl EtbInfo {
         self.copiable_mods.clear();
     }
 
+    /// It enters as a copy: the value of X chosen for the spell it was isn't that of the
+    /// abilities the copy effect gives it, which is 0 (CR 107.3j; Altered Ego copying Gadwick,
+    /// the Wizened: register `x-of-a-copiers-spell-isnt-a-copied-abilitys-x`).
+    fn copied_abilities_have_no_x(&mut self) {
+        if let Some(cast) = &mut self.cast {
+            cast.x = None;
+        }
+    }
+
     /// The continuous effects copy effects and "as this enters" abilities have it enter with,
     /// for the permanent `obj` that `moved` becomes, in the order they apply (CR 613.2a,
     /// 613.7), each with whether it's later than the permanent itself (rather than having its
@@ -2925,6 +2934,7 @@ impl Game {
                         m.etb.copy_of = Some(o);
                         m.etb.copy_values = Some((o, Box::new(self.obj(o).copiable.clone())));
                         m.etb.copy_effect = Some(self.new_effect_id());
+                        m.etb.copied_abilities_have_no_x();
                     }
                     // CR 614.1c: "it enters with haste" — performed on the permanent as
                     // it's put onto the battlefield.
@@ -3002,6 +3012,7 @@ impl Game {
                     m.etb.copy_of = Some(*o);
                     m.etb.copy_values = Some((*o, Box::new(self.obj(*o).copiable.clone())));
                     m.etb.copy_effect = Some(self.new_effect_id());
+                    m.etb.copied_abilities_have_no_x();
                     // "Enter tapped as a copy of": only as a copy (Vesuva's rulings).
                     if tapped {
                         m.etb.tapped = true;
