@@ -4042,7 +4042,7 @@ names and tests those without an outcome one by one (`SAMPLE_SHARD=1 RESUME=1 RE
   create that many ...") compiles to a comparison of the number removed, Galloping Lizrog's
   removal from among creatures is `CountersFromAmong`, Sensational Spider-Man draws the
   number removed. Killed by
-  `if_you_do_after_removing_up_to_two_counters_follows_whether_any_were_removed` (same file:
+  `if_you_do_after_removing_up_to_two_counters_holds_for_none_chosen` (its later name; same file:
   a custom upkeep "you may remove up to two +1/+1 counters from this creature. If you do, you
   gain 3 life.").
 - `resolve.rs:1090:39: replace > with == in Game::exec_effect` (`PutEventCounters`'s "did

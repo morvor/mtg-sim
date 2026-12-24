@@ -150,10 +150,10 @@ inventory::submit! { super::AbilityPattern { name: "attractions 5: for as long a
 
 /// "Whenever you roll a die, you may reveal the top card of your library. Do this only
 /// once each turn. Whenever you reveal a card with mana value less than the result this
-/// way, you may exile it. If you do, you may play it this turn." (Priority Boarding): two
-/// triggered abilities, linked (CR 607.1, 607.2). The second triggers on a card revealed
-/// by the first (or a copy of it) while the permanent has it (CR 603.2, 603.6), with "the
-/// result" the roll that triggered the first (`kw/revealed_this_way.rs`).
+/// way, you may exile it. If you do, you may play it this turn." (Priority Boarding): the
+/// second sentence is a reflexive triggered ability the first ability creates as it resolves
+/// ("whenever [a player] [does something] ... this way", CR 603.12), so it triggers whatever
+/// has happened to the permanent. "The result" is the roll that triggered the ability.
 fn reveal_then_whenever_you_reveal(
     block: &str,
     ctx: &crate::oracle::CompileContext,
@@ -166,11 +166,12 @@ fn reveal_then_whenever_you_reveal(
     if !lower.starts_with("whenever you roll a die, you may reveal the top card of your library.") {
         return None;
     }
-    let abilities = crate::oracle::parse_ability(head, ctx)?;
-    let [a] = abilities.as_slice() else {
+    let mut abilities = crate::oracle::parse_ability(head, ctx)?;
+    let [a] = abilities.as_mut_slice() else {
         return None;
     };
-    let AbilityKind::Triggered(tr) = &a.kind else {
+    let def = std::sync::Arc::make_mut(a);
+    let AbilityKind::Triggered(tr) = &mut def.kind else {
         return None;
     };
     // The reveal is the ability's only instruction.
@@ -182,32 +183,33 @@ fn reveal_then_whenever_you_reveal(
     let body = crate::oracle::effects::parse_trigger_body(
         &rest.to_lowercase(),
         ctx,
-        Sel::TriggerObject,
+        Sel::Var(vars::REVEALED),
         PlayerRef::You,
     )?;
-    let trigger = TriggerCond::Where {
-        trigger: Box::new(TriggerCond::Custom(
-            crate::kw::revealed_this_way::REVEALED_THIS_WAY.into(),
-        )),
-        cond: Condition::SelMatches(
-            Sel::TriggerObject,
-            Filter::ManaValue(
-                Cmp::Lt,
-                Box::new(Value::Custom(crate::dice::THE_RESULT.into())),
-            ),
-        ),
-    };
-    Some(vec![
-        AbilityDef::with_link(a.kind.clone(), block, REVEAL_THIS_WAY_LINK),
-        AbilityDef::with_link(
-            AbilityKind::Triggered(TriggeredAbility::new(trigger, body)),
-            block,
-            REVEAL_THIS_WAY_LINK,
-        ),
-    ])
+    let old = std::mem::take(&mut tr.body.effect);
+    tr.body.effect = Effect::Seq(vec![
+        old,
+        Effect::If {
+            cond: revealed_below_the_result(),
+            then: Box::new(Effect::Reflexive {
+                body: Box::new(body),
+            }),
+            otherwise: Box::new(Effect::Noop),
+        },
+    ]);
+    def.text = block.to_string();
+    Some(abilities)
 }
 
-/// Links the revealing ability and its "Whenever you reveal ... this way" (CR 607.2).
-const REVEAL_THIS_WAY_LINK: u16 = 0x3fb7;
+/// Whether a card with mana value less than the result was revealed.
+pub(crate) fn revealed_below_the_result() -> Condition {
+    Condition::SelMatches(
+        Sel::Var(vars::REVEALED),
+        Filter::ManaValue(
+            Cmp::Lt,
+            Box::new(Value::Custom(crate::dice::THE_RESULT.into())),
+        ),
+    )
+}
 
 inventory::submit! { super::AbilityPattern { name: "attractions 5: whenever you reveal a card with mana value less than the result this way", priority: 104, parse: reveal_then_whenever_you_reveal } }
