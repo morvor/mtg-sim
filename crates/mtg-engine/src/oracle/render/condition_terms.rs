@@ -95,6 +95,17 @@ impl Renderer<'_> {
                 }
             }
         }
+        // "if it has greater power than ~".
+        if let Condition::Compare(Value::PowerOf(a), Cmp::Gt, Value::PowerOf(b)) = c {
+            if matches!(b.as_ref(), Sel::This) && !matches!(a.as_ref(), Sel::This) {
+                let subj = self.sel(a, super::players::Case::Subj);
+                let poss = super::players::decline(subj.clone(), super::players::Case::Poss);
+                let me = self.me();
+                return Some(format!(
+                    "{{alt:{poss} power is greater than {me}'s power|{subj} has greater power than {me}}}"
+                ));
+            }
+        }
         // "if it has greater power or toughness than ~": its power is greater than ~'s
         // or its toughness is greater than ~'s (both said of the same object, which
         // naming ~ for the comparison doesn't make "that creature").
