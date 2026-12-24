@@ -186,3 +186,57 @@ fn each_instance_of_affinity_applies() {
     t.resolve_all();
     assert_eq!(t.named_on_battlefield("Doubly Affine Golem").len(), 1);
 }
+
+/// Whether a spell could be cast is judged with each instance of affinity it would be given
+/// counted once: it's offered with the lands its total cost needs, and not with one less.
+#[test]
+fn a_spell_is_offered_with_each_given_instance_counted_once() {
+    cr!("601.2f", "601.2h", "702.41a", "702.41b");
+    ruling!(
+        "Sami, Wildcat Captain",
+        "if you somehow control two Sami, Wildcat Captains and you control two artifacts, each spell you cast will cost {4} less to cast."
+    );
+    ruling!(
+        "Mycosynth Golem",
+        "The spells gain affinity for artifacts as they’re put onto the stack. They don’t have the ability while they’re cards in your hand."
+    );
+    // The permanents P0 controls, the spell, and the lands it takes.
+    for (permanents, spell, lands) in [
+        // Hill Giant ({3}{R}), one artifact.
+        (vec!["Sami, Wildcat Captain", "Memnite"], "Hill Giant", 3),
+        (
+            vec!["Sami, Wildcat Captain", "Sami, Wildcat Captain", "Memnite"],
+            "Hill Giant",
+            2,
+        ),
+        (
+            vec!["Tezzeret, Master of the Bridge", "Memnite"],
+            "Hill Giant",
+            3,
+        ),
+        // "The next spell you cast this turn has affinity for artifacts."
+        (vec!["Saheeli, the Gifted", "Memnite"], "Hill Giant", 3),
+        // Frogmite ({4}, affinity for artifacts), one artifact, the Golem.
+        (vec!["Mycosynth Golem"], "Frogmite", 2),
+    ] {
+        let what = format!("{spell} with {permanents:?}");
+        let mut t = TestGame::new(2);
+        let ids: Vec<ObjectId> = permanents.iter().map(|n| t.battlefield(P0, n)).collect();
+        if permanents[0].starts_with("Saheeli") {
+            t.activate(P0, ids[0], 1, &[]).unwrap();
+            t.resolve_all();
+        }
+        let card = t.hand(P0, spell);
+        let offered = |t: &mut TestGame| {
+            let actions = t.g.legal_actions(P0);
+            let casts = |a: &Action| matches!(a, Action::Cast { card: c, .. } if *c == card);
+            actions.iter().any(casts)
+        };
+        t.lands(P0, "Mountain", lands - 1);
+        assert!(!offered(&mut t), "{what}, {} lands", lands - 1);
+        t.lands(P0, "Mountain", 1);
+        assert!(offered(&mut t), "{what}, {lands} lands");
+        t.cast(P0, card).go();
+        assert_eq!(untapped_lands(&t, P0), 0, "{what}");
+    }
+}

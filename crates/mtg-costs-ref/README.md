@@ -2,13 +2,21 @@
 
 A small, self-contained model of determining and paying the total cost of spells and
 activated abilities, written only from the Comprehensive Rules (`data/comprehensive-rules.txt`,
-effective 2026-09-25, and its examples), the card rulings (`data/rulings.jsonl.gz`) and Oracle
+effective 2026-11-06, and its examples), the card rulings (`data/rulings.jsonl.gz`) and Oracle
 text (`data/oracle_cards.jsonl.gz`), without reading the engine, so the two can be compared
 (work item nversion-costs-2). It has no dependency on `mtg-engine`; its tests use `mtg-data`
 only for the `cr!`, `cr_example!` and `ruling!` citation macros and to check that each card it
 models still has the Oracle wording it was built from. Like the other `*-ref` crates, its
 citations don't count towards `mtg-tools cr-coverage` (which skips crates whose name ends in
 `-ref`) or `rulings-coverage` (which reads only the engine's and the API's tests).
+
+**CR update, 2026-12-23.** The crate was written from the CR effective 2026-09-25 and then
+compared, rule by rule, with the one effective 2026-11-06. No rule it models changed in
+substance, so its behavior didn't change: 601.2 and 602.2 only name another rule for illegal
+actions (734, formerly 733), and 202.3b and 202.3c only gained references to 712 and 713 (meld
+cards, now 713, are no longer double-faced cards; a melded permanent's mana value is
+computed as before). One new rule has a kind of cost the model lacks: beam me up (702.196),
+listed under "What it leaves out".
 
 ## Entry points
 
@@ -118,7 +126,7 @@ mana ability activated at most once per mana in the total cost.
 
 ## Tests
 
-`tests/costs/` (one test binary, 120 tests):
+`tests/costs/` (one test binary, 125 tests):
 
 - CR examples (`cr_example!`): 601.2h (Altar's Reap and Thunderscape Familiar), 107.4e
   ({G/W}{G/W}), 107.4f ({W/P}{W/P}), 202.2a, 202.3 ({3}{U}{U}), 202.3b (Huntmaster of the
@@ -139,7 +147,10 @@ mana ability activated at most once per mana in the total cost.
   Training Grounds, Heartstone, Suppression Field, Crimson Hellkite, Pteramander, Ghostfire
   Blade, Carth the Lion, Eidolon of Obstruction, Oath of Teferi, The Chain Veil, Treasonous
   Ogre, Siege Wurm, Selesnya Evangel, Llanowar Behemoth, Spellwild Ouphe, Jubilant Skybonder,
-  Ashling, Rimebound.
+  Ashling, Rimebound, Underworld Breach and Teval with Tormenting Voice (the card discarded,
+  Fiery Temper or Darksteel Colossus among them, does or doesn't reach the graveyard),
+  Riverwheel Sweep with Stormcatch Mentor (each hybrid symbol's half is
+  announced before a reduction of {1} or {2} applies: 601.2b, 601.2f, 118.7).
 - Payment shapes and policies, reductions by every kind of symbol, the readings below where
   they are observable, overflow (X, multikicker, reductions, total power, loyalty −X, life
   at the `u64`/`i64` limits), and searches on large boards (forty lands, a forty-card
@@ -170,10 +181,26 @@ mana ability activated at most once per mana in the total cost.
 - Copies of spells, split/fused spells' total costs (only their mana values), face-down
   spells, double-faced spells' costs (only mana values), Adventures, prototype, bestow,
   overload, evoke, dash and the other alternative-cost keywords (they are expressible as
-  `AltBase::Cost`, but untested), cycling and other abilities of cards not on the battlefield
+  `AltBase::Cost`, but untested), except web-slinging (702.188), sneak (702.190) and beam me
+  up (702.196, new in the CR of 2026-11-06: Open Communications), which aren't expressible:
+  their costs include returning a creature you control to its owner's hand, and
+  `NonManaCost` has no such cost; cycling and other abilities of cards not on the battlefield
   (Fluctuator; Eldrazi Temple's ruling on such abilities), sticker kicker (702.33h), Security
   Rhox's "spend only mana produced by Treasures to cast it this way" (an
   alternative-cost-level restriction), teams beyond the active-team check, Drain Power.
+- Where a card discarded or a permanent sacrificed as a cost goes when a replacement effect
+  moves it somewhere other than a graveyard (614.6: Rest in Peace, madness, Darksteel
+  Colossus). The model doesn't know such effects; the caller says that they apply:
+  - a card: `Card::discard_misses_graveyard` (default `false`). It is listed in
+    `PaymentShape::discarded`, but then it is in no zone of the game returned, and nothing
+    says where it went. 701.9c (a card discarded into a hidden zone without being revealed
+    can't pay for a discard that asks for a characteristic) isn't checked.
+  - a permanent: there is no flag. A sacrificed nontoken permanent goes to the graveyard of
+    its `owner`, a token nowhere. `Permanent::owner` is used for nothing else (filters and
+    costs look at `controller`), so a caller expresses a permanent that would be exiled
+    instead by an `owner` who isn't in the game: it is listed in `PaymentShape::sacrificed`
+    and then leaves the model. (`token: true` would do the same, but filters that ask for a
+    nontoken permanent see it.)
 - New object identities on zone changes (CR 400.7): a sacrificed nontoken permanent's card
   keeps the permanent's id in the graveyard, for traceability, with its types, subtypes,
   colors, snow and power, and its mana value as a generic mana cost.
@@ -219,8 +246,10 @@ the comparison item (nversion-costs-2):
    `{T}`-like costs, convoke or improvise and then sacrificed (Inspiring Statuary's ruling);
    then sacrifices, discards and exiles from the hand; then exiles from the graveyard as a
    cost; then delve and mana. So a card discarded, or a nontoken permanent sacrificed, for the
-   same spell can then be exiled by delve or a graveyard-exile cost (no ruling addresses it;
-   601.2h orders nothing among these costs). Tokens don't reach the graveyard in the model (a
+   same spell can then be exiled by delve or a graveyard-exile cost (601.2h orders nothing
+   among these costs; Underworld Breach's ruling says so for escape, no ruling for delve). A
+   discarded card that a replacement effect puts elsewhere (`Card::discard_misses_graveyard`)
+   can't: it pays only the discard. Tokens don't reach the graveyard in the model (a
    token isn't a card, so delve could never exile it).
 7. **The emerge creature** (and any permanent to be sacrificed) may be tapped for mana in
    601.2g (Elder Deep-Fiend's ruling), or tapped for convoke, before it is sacrificed.
@@ -312,10 +341,11 @@ once its total cost is determined (`crates/mtg-engine/src/costs_export.rs`, plai
 engine doesn't depend on this crate): the announced choices (the alternative cost paid,
 the additional costs announced, X, how each Phyrexian symbol will be paid), each
 cost-changing effect that applied with the amount the engine evaluated, the total cost
-the engine locked in, the spell's mana value on the stack, the greatest X it offered, the
-payer's resources as the payment begins (life, mana pool, hand, graveyard, permanents with
-their mana abilities) and the engine's payment (the mana abilities it activated with the
-mana each made, what convoke, improvise and delve took, the objects tapped, sacrificed,
+the engine locked in, the totals it offered for each announcement of the hybrid halves,
+the spell's mana value on the stack, the greatest X it offered, the payer's resources as
+the payment begins (life, mana pool, hand, graveyard, permanents with their mana
+abilities) and the engine's payment (the mana abilities it activated with the mana each
+made, what convoke, improvise and delve took, the objects tapped, sacrificed,
 discarded and exiled, the life paid, the mana spent and left). `model.rs` translates a
 record into this crate's model: the cost changes become effects applying to that spell or
 ability with their amounts fixed (`Count::One`/`Count::Fixed`), the objects a cost part
@@ -327,10 +357,19 @@ filters), and the alternative and additional costs become the card's own. The co
   Phyrexian symbol whose payment wasn't announced either way) must be one this crate
   reaches over the announcements the engine left open and every order of reductions
   (`all_spell_total_costs`, `all_ability_total_costs`);
-- the order of reductions: the engine doesn't ask (reading 1); it applies them in an order
-  that leaves the least to pay, so its total before the ways of paying hybrid and
-  Phyrexian symbols are announced, paid the cheapest way, must leave no more mana than the
-  cheapest total this crate reaches over every announcement and order;
+- the order of reductions: the player may apply them in any order (CR 601.2f, reading 1),
+  so when the orders give different totals the engine asks, with the cheapest total as the
+  default. The default is compared: the engine's cheapest total before the ways of paying
+  hybrid and Phyrexian symbols are announced, paid the cheapest way, must leave no more
+  mana than the cheapest total this crate reaches over every announcement and order. A
+  spell or ability whose player chose a dearer order isn't compared here;
+- the hybrid halves offered: the player announces the nonhybrid equivalent of each hybrid
+  symbol (CR 601.2b) before the total cost is determined (601.2f), so for every
+  announcement of the halves, the cheapest total this crate reaches must be one of the
+  totals the engine lets the player choose from by announcing the halves (the record lists
+  them all before any minimum total cost, and the comparison raises them to it). Not
+  checked when the cost also has Phyrexian symbols and a reduction by mana symbols
+  applies;
 - the mana value on the stack;
 - payability: the engine's own check (optimistic by design: only "unpayable" for a cost
   this crate can pay disagrees) and whether it paid, against `can_pay`; a failed payment

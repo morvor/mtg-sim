@@ -10,7 +10,9 @@
 use mtg_engine::decision::{Action, Decision};
 use mtg_engine::mana::{ManaCost, ManaType, SpendContext};
 use mtg_engine::mana_abilities::{pay_mana, plan_payment};
+use mtg_engine::object::Zone;
 use mtg_engine::testing::*;
+use mtg_engine::turn::Step;
 use mtg_engine::*;
 
 /// Whether P0 can pay `cost` (a planned payment), and whether the payment is then made, on a
@@ -72,6 +74,49 @@ fn a_filters_cost_is_paid_with_other_sources_keeping_pool_mana_for_the_spell() {
     assert!(t.g.player(P0).mana_pool.is_empty());
     t.resolve_all();
     assert_eq!(t.named_on_battlefield("Sprouting Thrinax").len(), 1);
+}
+
+/// What the rest of the cost needs isn't spent on the filter's own: with an Izzet Signet
+/// ("{1}, {T}: Add {U}{R}."), Llanowar Elves and a land that makes {W} or {U}, the {1} comes
+/// from the Elves for Mantis Rider ({U}{R}{W}), and from the land for Animar ({U}{R}{G}).
+#[test]
+fn a_filters_cost_is_paid_with_what_the_spell_doesnt_need() {
+    cr!("605.3a", "601.2g", "601.2h");
+    interp!("automatic-mana-payment");
+    for spell in ["Mantis Rider", "Animar, Soul of Elements"] {
+        for land in ["Azorius Guildgate", "Tundra"] {
+            let mut t = TestGame::new(2);
+            let permanents = [land, "Izzet Signet", "Llanowar Elves"].map(|n| t.battlefield(P0, n));
+            let card = t.hand(P0, spell);
+            t.cast(P0, card).go();
+            assert!(permanents.iter().all(|p| t.obj_now(*p).tapped));
+            t.resolve_all();
+            assert_eq!(t.named_on_battlefield(spell).len(), 1);
+        }
+    }
+    // The mana in the pool alike: {R}{G} there and the Signet pay for Goblin Flectomancer
+    // ({U}{R}{R}), the {G} paying the {1}.
+    for order in [["R", "G"], ["G", "R"]] {
+        let mut t = TestGame::new(2);
+        t.battlefield(P0, "Izzet Signet");
+        for ty in order {
+            let ty = if ty == "R" { ManaType::R } else { ManaType::G };
+            t.g.player_mut(P0).mana_pool.add_type(ty, 1);
+        }
+        let goblin = t.hand(P0, "Goblin Flectomancer");
+        t.cast(P0, goblin).go();
+        assert!(t.g.player(P0).mana_pool.is_empty());
+    }
+    // Celestial Prism ("{2}, {T}: Add one mana of any color.") for Goblin Electromancer
+    // ({U}{R}): the {2} from the other two, not from the Island.
+    let mut t = TestGame::new(2);
+    let permanents =
+        ["Island", "Celestial Prism", "Forest", "Llanowar Elves"].map(|n| t.battlefield(P0, n));
+    let goblin = t.hand(P0, "Goblin Electromancer");
+    t.cast(P0, goblin).go();
+    assert!(permanents.iter().all(|p| t.obj_now(*p).tapped));
+    t.resolve_all();
+    assert_eq!(t.named_on_battlefield("Goblin Electromancer").len(), 1);
 }
 
 #[test]
@@ -302,6 +347,106 @@ fn what_is_left_once_a_filters_cost_is_paid_pays_for_the_rest() {
         &["{3}{B}{B}", "{B}{B}{B}{B}"],
         &["{4}{B}{B}", "{1}{B}{B}{B}{B}"],
     );
+}
+
+#[test]
+fn a_filter_is_planned_with_what_it_makes_once_its_cost_is_paid() {
+    cr!("601.2g", "605.3a", "700.5", "107.4e");
+    interp!("automatic-mana-payment");
+    let with = |names: &[&str]| {
+        let mut t = TestGame::new(2);
+        t.battlefield(P0, "Nykthos, Shrine to Nyx");
+        for n in names {
+            let c = t.battlefield(P0, n);
+            t.g.objects[c.0 as usize].summoning_sick = false;
+        }
+        t
+    };
+    // Reckless Barbarian ("Sacrifice this creature: Add {R}{R}.", {1}{R}) pays Nykthos's {2},
+    // which then makes {B}{B} for Basal Thrull ("{T}, Sacrifice this creature: Add {B}{B}.",
+    // {B}{B}). The payment can do without the Barbarian, though Nykthos would count it for {R}.
+    for names in [
+        ["Basal Thrull", "Reckless Barbarian"],
+        ["Reckless Barbarian", "Basal Thrull"],
+    ] {
+        let t = with(&names);
+        check(
+            &t,
+            &["{B}{B}{B/R}{B}", "{B}{B}{B}{B}"],
+            &["{B}{B}{B}{R}", "{1}{B}{B}{B}{B}"],
+        );
+    }
+    // Blood Vassal ({2}{B}) and Tinder Wall ({G}, "Sacrifice this creature: Add {R}{R}.") each
+    // pay {1} of it, and the rest of the cost with their other mana. Nykthos makes {B}{B} for
+    // Vampire Nighthawk ({1}{B}{B}), not the {B}{B}{B} it would with the Vassal there.
+    let names = ["Blood Vassal", "Tinder Wall", "Vampire Nighthawk"];
+    check(&with(&names), &["{B}{B}{B}{R}"], &["{B}{B}{B}{R}{R}"]);
+    // One of two Blood Pets ({B}, "Sacrifice this creature: Add {B}.") and Tinder Wall pay it.
+    let names = ["Blood Pet", "Blood Pet", "Tinder Wall", "Vampire Nighthawk"];
+    check(&with(&names), &["{B}{B}{B}{B}{R}"], &["{B}{B}{B}{B}{R}{R}"]);
+}
+
+#[test]
+fn the_cards_of_what_pays_a_filters_cost_may_be_exiled_for_the_rest() {
+    cr!("601.2g", "601.2h", "605.3a", "700.5", "702.66a");
+    interp!("default-cost-helpers");
+    // Two Blood Pets pay Nykthos's {2}, and it makes {B}{B} for each Vampire Nighthawk. Their
+    // cards are then in the graveyard: Tasigur, the Golden Fang ({5}{B}) has delve, and Skaab
+    // Goliath ({5}{U}) exiles two creature cards as an additional cost.
+    for (spell, land, enough) in [
+        ("Tasigur, the Golden Fang", None, 2),
+        ("Skaab Goliath", Some("Island"), 3),
+    ] {
+        for nighthawks in [enough - 1, enough] {
+            let mut t = TestGame::new(2);
+            t.battlefield(P0, "Nykthos, Shrine to Nyx");
+            let pets = [(); 2].map(|_| t.battlefield(P0, "Blood Pet"));
+            for _ in 0..nighthawks {
+                t.battlefield(P0, "Vampire Nighthawk");
+            }
+            if let Some(land) = land {
+                t.battlefield(P0, land);
+            }
+            t.set_step(P0, Step::PrecombatMain);
+            let card = t.hand(P0, spell);
+            let cast = t.cast(P0, card).try_go().is_ok();
+            assert_eq!(
+                cast,
+                nighthawks == enough,
+                "{spell}, {nighthawks} Nighthawks"
+            );
+            if cast {
+                let zone = |o: ObjectId| t.g.obj(t.g.current(o)).zone;
+                assert_eq!(pets.map(zone), [Zone::Exile; 2], "{spell}");
+                assert_eq!(
+                    t.named_on_battlefield("Vampire Nighthawk").len(),
+                    nighthawks
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn what_paid_a_filters_cost_isnt_there_for_the_rest_of_the_cost() {
+    cr!("118.3", "601.2g", "601.2h", "605.3a", "700.5");
+    interp!("mana-abilities-planned-with-the-objects-their-costs-take");
+    // Natural Order ({2}{G}{G}): "As an additional cost to cast this spell, sacrifice a green
+    // creature." Tinder Wall pays Nykthos's {2}, which makes {G}{G}{G} for Asceticism
+    // ({3}{G}{G}) and Wild Cantor ({R/G}, "Sacrifice this creature: Add one mana of any
+    // color."). The Cantor is the only green creature left: Mana Confluence makes the rest.
+    let mut t = TestGame::new(2);
+    t.battlefield(P0, "Nykthos, Shrine to Nyx");
+    let wall = t.battlefield(P0, "Tinder Wall");
+    let cantor = t.battlefield(P0, "Wild Cantor");
+    t.battlefield(P0, "Asceticism");
+    let confluence = t.battlefield(P0, "Mana Confluence");
+    t.set_step(P0, Step::PrecombatMain);
+    let order = t.hand(P0, "Natural Order");
+    t.cast(P0, order).go();
+    assert!(!t.on_battlefield(wall) && !t.on_battlefield(cantor));
+    assert!(t.obj_now(confluence).tapped);
+    assert_eq!(t.life(P0), 19);
 }
 
 #[test]
