@@ -3035,17 +3035,21 @@ Found by its review; all pre-existing.
   records of the engine's tests with it are skipped: that the card of a spell it counters is a new object rests on the rules and
   tests/cr/r614_006_countered_this_way.rs alone.
 
+## Left by the review of research-settled-1, point 4 (Dec 24), none of them the item's
+
+- **Nobody orders Sword-Point Diplomacy's cards** (S). Ruling (2017-09-29): "each opponent in turn order chooses whether to pay life for one card
+  before proceeding to the next card. You choose the order to perform this process for the cards". The opponents are asked card by card, in the order
+  the cards were revealed: `per_object_order.rs` asks for the next object only when the process is performed for one object after another, and here
+  only the payments are (`simultaneous.rs`, `paid_as_decided`). It changes nothing but what the opponents know as they decide.
+- **Some instructions to several players are still performed one player after another** (S each): what is nested in another instruction (Step Between
+  Worlds' shuffles), each player's search for a number of cards (Scholarship Sponsor, Enigma Ridges) and one player's of every library (Jace, Architect of
+  Thought), mill, "discard your hand", the cards "reveal until" exiles, and Natural Balance's lands kept and sacrificed. No printed card was found
+  that shows a difference; "each player loses life" is engine-fixes-dec24-1's (its point 3).
+
 ## Left by judge-audit-3 (Dec 24)
 
-Three cards whose "for each" parts are still performed one after another, found while making the draws of such parts one
-instruction (`simultaneous::combine_draws`, `tests/cr/r121_002a_one_draw_for_each.rs`). None is a card of the audit's sample.
-- **Decoy Gambit's opponents choose and act one by one** (S). Its ruling (2020-04-17): "After all choices are made, you draw the
-  appropriate number of cards. After you’ve drawn, the appropriate creatures are all simultaneously returned to their owners’ hands."
-  The engine has each opponent choose and then at once has its controller draw, or returns the creature, before the next one chooses
-  (seen in play with three opponents); Alms Collector so sees two draws of one card. `simultaneous.rs` plans an `Effect::PayOptional` only when the cost is life, a
-  sacrifice or a discard; "has you draw a card" (`CostPart::Effect(Effect::Draw)`) needs a plan too, performed before the other
-  parts' moves. `decoy_gambit_opponents_choose_from_the_active_or_next_opponent` cites the whole ruling and tests the order of the
-  choices only.
+Two cards whose "for each" parts are still performed one after another, found while making the draws of such parts one
+instruction (`simultaneous::combine_draws`, `tests/cr/r121_002a_one_draw_for_each.rs`). Neither is a card of the audit's sample.
 - **Mutalith Vortex Beast flips, draws and deals damage opponent by opponent** (S). "Flip a coin for each opponent you have. For each
   flip you win, draw a card. For each flip you lose, this creature deals 3 damage to that player." are three instructions in order
   (CR 608.2c): all the flips, then one draw of that many cards, then the damage. It compiles to a flip for each opponent with the

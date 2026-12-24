@@ -138,7 +138,8 @@ Found by describers, while fixing the tests, or in the review (9 and 10). Each i
 6. **"For each ..., you draw a card" was one instruction for each,** so Alms Collector never saw two or more cards. Its ruling
    (2017-08-25): "count how many times the word “draw” is used". It's now one instruction to draw that many cards (Refurbished Familiar,
    Hollow Marauder, Martyr's Cry and others). So are the draws of a part that does more than draw: Tempt with Bunnies, Seize the Spotlight,
-   Braids, Arisen Nightmare. That follows the user's reading of such parts, which item 78 asks them about again (`rul-024` below).
+   Braids, Arisen Nightmare. That follows the user's reading of such parts, which item 78 asks them about again (`rul-024` below). And so
+   are the cards several opponents "have you draw" (Decoy Gambit).
 7. **"For each flip you lose, Yusri deals 2 damage to you" was one damage event for each flip** (Yusri, Fortune's Flame); it's one event now.
 8. **Illusionary Mask's effect went on after the creature had been turned face up** another way and face down again ("If the creature ...
    has not been turned face up and would ...").
@@ -339,8 +340,8 @@ touch, without a crash, hang or rule violation. Every regression test of this it
   (`simultaneous::combine_draws`).
 - Item 72 (Arixmethes under Worms of the Earth): the user kept the reading without the sources under `cr-008` above.
 
-**In the engine** (docs/agents/engine-gaps.md, "Left by judge-audit-3"): Decoy Gambit, Mutalith Vortex Beast and Starving Revenant still
-perform their "for each" parts one after another.
+**In the engine** (docs/agents/engine-gaps.md, "Left by judge-audit-3"): Mutalith Vortex Beast and Starving Revenant still perform their
+"for each" parts one after another.
 
 **In the register,** once user-decisions-dec23-d has landed:
 - `entering-counters-dont-count-as-it-enters` (item 72): the sources under `cr-008`; its Status still says provisional.

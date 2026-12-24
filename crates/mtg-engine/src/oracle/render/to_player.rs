@@ -219,6 +219,15 @@ pub(crate) fn offered(s: &str) -> String {
         .collect()
 }
 
+/// What a player has another do to pay a cost: "have P1 draw a card", from "have P1 draws a
+/// card".
+pub(crate) fn had(s: &str) -> String {
+    match s.strip_prefix("have ") {
+        Some(does) => format!("have {}", unfollowed(does)),
+        None => s.to_string(),
+    }
+}
+
 /// "P1 discard a card and lose 1 life", from "P1 discards a card and loses 1 life".
 fn unfollowed(clause: &str) -> String {
     let words: Vec<&str> = clause.split(' ').collect();

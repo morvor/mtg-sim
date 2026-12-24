@@ -79,6 +79,39 @@ fn a_card_drawn_for_each_of_several_players_is_one_instruction() {
 }
 
 #[test]
+fn a_card_each_of_several_players_has_you_draw_is_one_instruction() {
+    cr!("118.12a", "121.2", "121.2a");
+    ruling!(
+        "Decoy Gambit",
+        "After all choices are made, you draw the appropriate number of cards."
+    );
+    ruling!(
+        "Alms Collector",
+        "count how many times the word “draw” is used."
+    );
+    supported("Decoy Gambit");
+    // "For each opponent, choose up to one target creature that player controls, then return
+    // that creature to its owner's hand unless its controller has you draw a card."
+    let gambit = |both: bool| {
+        move |t: &mut TestGame| {
+            let bears = [P1, P2].map(|p| t.battlefield(p, "Grizzly Bears"));
+            for b in bears {
+                t.answer_targets(P0, &[Entity::Object(b)]);
+            }
+            let gambit = t.hand(P0, "Decoy Gambit");
+            t.lands(P0, "Island", 3);
+            t.answer_yes(P1, both);
+            t.answer_yes(P2, true);
+            t.cast(P0, gambit).go();
+            t.resolve_all();
+            assert_eq!(bears.map(|b| t.on_battlefield(b)), [both, true]);
+        }
+    };
+    assert_eq!(draws(gambit(true)), [[2, 0, 0], [1, 1, 0]]);
+    assert_eq!(draws(gambit(false)), [[1, 0, 0], [1, 0, 0]]);
+}
+
+#[test]
 fn a_card_drawn_for_each_of_several_objects_or_flips_is_one_instruction() {
     cr!("121.2", "121.2a");
     ruling!(
