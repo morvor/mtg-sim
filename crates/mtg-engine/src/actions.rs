@@ -1049,7 +1049,10 @@ impl Game {
                 }
                 // CR 310.9a: as a battle enters, its controller chooses its protector.
                 crate::battle::choose_protector_as_it_enters(self, new_id);
-                // "As this enters" effects (CR 614.1c).
+                // "As this enters" effects (CR 614.1c). They're part of the event of its
+                // entering (CR 603.6d), like the counters it was given above, so that its own
+                // abilities see both ("Whenever a +1/+1 counter is put on ~").
+                self.batch_hold += 1;
                 for (mut c, e) in m.etb.as_enters.clone().into_iter().chain(copy_extras) {
                     c.source = Some(new_id);
                     c.controller = controller;
@@ -1057,6 +1060,7 @@ impl Game {
                     self.exec(&e, &mut c);
                     crate::layers::as_enters_copiable(self, new_id, before);
                 }
+                self.batch_hold -= 1;
                 if let Some(eid) = copy_effect {
                     // CR 607.2d, 707.9: choices made as it entered by the abilities it has
                     // through the copy effect belong to those abilities as copied.

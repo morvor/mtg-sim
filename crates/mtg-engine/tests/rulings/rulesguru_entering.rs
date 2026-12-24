@@ -164,6 +164,30 @@ fn three_counters_for_blaster_from_a_biomancer_and_michelangelo() {
 }
 
 #[test]
+fn counters_from_a_biomancer_trigger_the_entering_creatures_own_abilities() {
+    cr!("122.6", "122.6a", "603.6d", "614.1c");
+    ruling!(
+        "Fathom Mage",
+        "If Fathom Mage enters with a +1/+1 counter on it (perhaps due to Master Biomancer), its last ability will trigger once for each +1/+1 counter it entered with."
+    );
+    // Entering "as a Mutant" is part of the same event as entering with the counters.
+    for (name, triggers) in [
+        ("Fathom Mage", 2),
+        ("Exemplar of Light", 1),
+        ("Blaster, Combat DJ", 1),
+    ] {
+        supported(name);
+        let mut t = game();
+        t.battlefield(P0, "Master Biomancer");
+        let c = t.enter(P0, name);
+        t.settle();
+        assert_eq!(plus1(&t, c), 2, "{name}");
+        assert!(t.g.obj(c).chars.has_subtype("Mutant"), "{name}");
+        assert_eq!(t.stack_len(), triggers, "{name}");
+    }
+}
+
+#[test]
 fn dearly_departed_leaving_the_graveyard_still_gives_a_human_entering_with_it_a_counter() {
     cr!("614.4", "614.12", "113.6b");
     rulesguru!(451);
