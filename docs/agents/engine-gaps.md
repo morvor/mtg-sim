@@ -2943,7 +2943,8 @@ Found by its review; all pre-existing.
   (M; Royal Assassin with Kopala, Warden of Waves: `TargetCosts` is about spells only).
 - (Done by user-decisions-dec23-d, Dec 24: a Flagbearer among targets chosen "for each player", and for "up to" targets.)
 - (Done by the review of user-decisions-dec23-d, Dec 24: a Flagbearer that another player chose as a target counted, Cuombajj Witches; one that's
-  legal only with another first target was missed, Gauntlets of Chaos.)
+  legal only with another first target was missed, Gauntlets of Chaos; targets that must go together were offered though no Flagbearer
+  goes with them, V.A.T.S., Incriminate.)
 - **Life paid for mana and life paid for a target aren't added up** (S to M; `target_costs.rs`): Gut Shot ({R/P}) with no lands and 4 life may
   offer, and by default choose, Terror of the Peaks (3 life), and the casting is reversed. Its other targets work, but mtg-api, which
   tries the default, may drop the spell (Electrolyze with Mana Confluence and 3 life).
