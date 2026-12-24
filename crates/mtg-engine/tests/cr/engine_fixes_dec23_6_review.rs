@@ -263,6 +263,79 @@ fn creatures_that_died_are_read_as_they_last_existed_on_the_battlefield() {
     assert_eq!(t.pt(dinosaur[0]), (total, total), "{}", t.dump_log());
 }
 
+// --- 4. The choice of a copy of Primal Clay --------------------------------------------------
+
+#[test]
+fn a_vesuvan_shapeshifter_keeps_its_choice_once_it_no_longer_is_the_copy() {
+    // "As this creature enters or is turned face up, you may choose another creature on the
+    // battlefield. If you do, until this creature is turned face down, it becomes a copy of
+    // that creature, except ..."
+    cr!("613.2a", "614.12", "614.1e", "611.2b", "707.2");
+    interp!("as-enters-choice-outlasts-the-copy-effect");
+    ruling!(
+        "Vesuvan Shapeshifter",
+        "Any \"As [this creature] enters the battlefield\" or \"[This creature] enters the battlefield with\" abilities of the copied creature will also work."
+    );
+    ruling!(
+        "Aquamorph Entity",
+        "or a Vesuvan Shapeshifter turns face up as a copy of one, the controller of the creature entering gets to make the choice"
+    );
+    use mtg_engine::facedown::{turn_face_down, turn_face_up};
+    use mtg_engine::keywords::KeywordKind::Flying;
+    for (name, pick, pt, flying) in [
+        ("Aquamorph Entity", 1, (1, 5), false),
+        ("Primal Clay", 1, (2, 2), true),
+    ] {
+        // The copy it is as it enters, or (only the Entity's choice is also made then) as it's
+        // turned face up.
+        for turned_up in [false, true] {
+            if turned_up && name == "Primal Clay" {
+                continue;
+            }
+            let mut t = TestGame::new(2);
+            t.set_step(P1, Step::PrecombatMain);
+            t.answer(P1, DecisionKind::Option, Answer::Index(0));
+            let copied = cast_resolve(&mut t, P1, name, &[]);
+            let copied = t.g.current(copied);
+            let bears = t.battlefield(P1, "Grizzly Bears");
+            t.set_step(P0, Step::PrecombatMain);
+            t.answer_choose(P0, &[obj(if turned_up { bears } else { copied })]);
+            t.answer(P0, DecisionKind::Option, Answer::Index(pick));
+            let shapeshifter = cast_resolve(&mut t, P0, "Vesuvan Shapeshifter", &[]);
+            let shapeshifter = t.g.current(shapeshifter);
+            if turned_up {
+                assert!(turn_face_down(&mut t.g, shapeshifter));
+                t.settle();
+                t.answer_choose(P0, &[obj(copied)]);
+                assert!(turn_face_up(&mut t.g, shapeshifter, true));
+                t.settle();
+            }
+            let what = format!("{name} {turned_up}");
+            assert_eq!(t.obj(shapeshifter).chars.name.as_str(), name, "{what}");
+            assert_eq!(t.pt(shapeshifter), pt, "{what}");
+            assert!(turn_face_down(&mut t.g, shapeshifter));
+            t.settle();
+            assert_eq!(t.pt(shapeshifter), (2, 2), "{what}");
+            // Turned face up without copying anything, it's of the size chosen; as a copy of
+            // Grizzly Bears, a copy effect later than the choice, it's a 2/2 without flying.
+            t.answer_choose(P0, &[]);
+            assert!(turn_face_up(&mut t.g, shapeshifter, true));
+            t.settle();
+            let now = t.obj(shapeshifter);
+            assert_eq!(now.chars.name.as_str(), "Vesuvan Shapeshifter", "{what}");
+            assert_eq!(now.has_keyword(Flying), flying, "{what}");
+            assert_eq!(t.pt(shapeshifter), pt, "{what}");
+            assert!(turn_face_down(&mut t.g, shapeshifter));
+            t.settle();
+            t.answer_choose(P0, &[obj(bears)]);
+            assert!(turn_face_up(&mut t.g, shapeshifter, true));
+            t.settle();
+            assert!(!t.obj(shapeshifter).has_keyword(Flying), "{what}");
+            assert_eq!(t.pt(shapeshifter), (2, 2), "{what}");
+        }
+    }
+}
+
 // --- 5. Cards returned to a hand this way ----------------------------------------------------
 
 #[test]

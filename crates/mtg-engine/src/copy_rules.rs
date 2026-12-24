@@ -30,6 +30,15 @@ pub struct CopyExtra {
     pub effect: Effect,
 }
 
+impl CopyExtra {
+    /// Whether it says how long the copy effect lasts ("until ~ is turned face down, it becomes
+    /// a copy of that creature", Vesuvan Shapeshifter).
+    pub(crate) fn limits_duration(&self) -> bool {
+        use crate::procedures::Procedure;
+        matches!(&self.effect, Effect::Procedure(p) if matches!(**p, Procedure::CopyEffectLasts(_)))
+    }
+}
+
 /// `Filter::Custom` name: an object other than the current targets of the spell an
 /// ability triggered on that the spell could target, as each of its targets ("if you
 /// control one or more other creatures that spell could target", CR 115.9, 707.10e).
