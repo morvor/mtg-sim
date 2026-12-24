@@ -3034,3 +3034,11 @@ Found by its review; all pre-existing.
 - **Desertion isn't compared with the replacement reference** (S; `crates/mtg-replace-compare/src/corpus.rs`). Its effect isn't translated, so the 23
   records of the engine's tests with it are skipped: that the card of a spell it counters is a new object rests on the rules and
   tests/cr/r614_006_countered_this_way.rs alone.
+
+## Left by the review of user-decisions-dec23-d, points 13, 14, 18 and 25 (Dec 24)
+
+- **The creature Lim-Dûl the Necromancer returns isn't a Zombie as it enters** (S, one card). "If it's a creature, it's a Zombie in addition to its
+  other creature types." compiles to a change made once the card is on the battlefield (`conditional_rider` leaves a condition about the
+  permanent itself to `conditional_followups`), so Noxious Ghoul doesn't see a Zombie enter. What an effect says a permanent it returns "is"
+  applies as the permanent enters (CR 611.2e), as it does for Grave Betrayal and the rest: `Destination::with_mods` needs a condition that
+  looks at the permanent as it enters.

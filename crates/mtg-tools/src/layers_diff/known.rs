@@ -89,10 +89,7 @@ pub fn reading(state: &J, computed: &ComputedState, m: &Mismatch) -> Option<&'st
     if text_shared_by_abilities(state, o, m) {
         return Some("harness: text shared by abilities compiled from one sentence");
     }
-    if subtype_given_before_the_card_type(state, computed, o, m) {
-        return Some("subtype-gained-only-if-it-corresponds-as-the-effect-begins");
-    }
-    None
+    subtype_given_before_the_card_type(state, computed, o, m)
 }
 
 /// Harness limitation, not a reading: one sentence compiled into several abilities that
@@ -139,22 +136,29 @@ fn text_changed(state: &J, id: &str) -> bool {
     })
 }
 
-/// A static ability's creature types (or every creature type) given to an object while it
-/// lacked the creature card type, which a later effect in layer 4 gives it: the engine
-/// checks 205.3d at the end of layer 4 for static abilities (register
-/// `subtype-gained-only-if-it-corresponds-as-the-effect-begins`: "Static abilities and
-/// characteristic-defining abilities aren't affected (205.3d is applied to them
-/// continuously, as before)"), the reference as the subtype is added (its reading 11).
+/// Creature types (or every creature type) given to an object while it lacked the creature
+/// card type, which a later effect in layer 4 gives it: the engine checks 205.3d at the end
+/// of layer 4, the reference as the subtype is added (its reading 11). The registered reading
+/// depends on what gives them:
+/// * a static ability: `subtype-gained-only-if-it-corresponds-as-the-effect-begins` ("Static
+///   abilities and characteristic-defining abilities aren't affected (205.3d is applied to
+///   them continuously, as before)");
+/// * a resolved effect: the same entry ("keeps following 205.3d continuously": the object was
+///   a creature as the effect began, or the engine wouldn't have those types in the effect);
+/// * what the effect that put the permanent onto the battlefield says it "is", whose
+///   timestamp follows the permanent's own (613.7n):
+///   `returned-permanent-is-the-type-whenever-it-can-be`.
+///
 /// Recognized when the engine has only extra creature types (or is every creature type), the
 /// object is a creature at the end for the reference too, it wasn't one throughout layer 4
-/// (not printed as one, or some effect removes the creature card type), and a static
-/// ability's effect in the state gives those creature types.
+/// (not printed as one, or some effect removes the creature card type), and an effect in the
+/// state gives those creature types: a static ability's, or a resolved one on that object.
 fn subtype_given_before_the_card_type(
     state: &J,
     computed: &ComputedState,
     o: &J,
     m: &Mismatch,
-) -> bool {
+) -> Option<&'static str> {
     let extra: Vec<String> = match m.field.as_str() {
         "all_creature_types" if m.engine == J::Bool(true) => vec![],
         "subtypes" => {
@@ -163,25 +167,25 @@ fn subtype_given_before_the_card_type(
                 || engine_only.is_empty()
                 || !engine_only.iter().all(|s| super::is_creature_type(s))
             {
-                return false;
+                return None;
             }
             engine_only
         }
-        _ => return false,
+        _ => return None,
     };
     let creature_at_the_end = computed
         .get(&m.object)
         .is_some_and(|c| c.is(mtg_layers_ref::model::CardType::Creature));
     if !creature_at_the_end {
-        return false;
+        return None;
     }
     let printed_creature = o["printed"]["card_types"]
         .as_array()
         .is_some_and(|v| v.iter().any(|t| t == "creature"));
     if printed_creature && !removes_creature_somewhere(state) {
-        return false;
+        return None;
     }
-    static_effects(state, false).iter().any(|e| {
+    let gives_them = |e: &J| {
         e["mods"].as_array().into_iter().flatten().any(|x| {
             if extra.is_empty() {
                 x == "all_creature_types"
@@ -190,7 +194,23 @@ fn subtype_given_before_the_card_type(
                 extra.iter().all(|s| given.contains(s))
             }
         })
-    })
+    };
+    let effects = state["effects"].as_array().into_iter().flatten();
+    let resolved = effects.filter(|e| e["kind"] != "static").find(|e| {
+        list(&e["affects"]["objects"]).contains(&m.object.to_lowercase()) && gives_them(e)
+    });
+    if let Some(e) = resolved {
+        let as_it_entered = o["timestamp"].as_u64().map(|t| t + 1) == e["timestamp"].as_u64();
+        return Some(if as_it_entered {
+            "returned-permanent-is-the-type-whenever-it-can-be"
+        } else {
+            "subtype-gained-only-if-it-corresponds-as-the-effect-begins"
+        });
+    }
+    static_effects(state, false)
+        .into_iter()
+        .any(gives_them)
+        .then_some("subtype-gained-only-if-it-corresponds-as-the-effect-begins")
 }
 
 /// Whether some effect in the state removes the creature card type ("isn't a creature",
@@ -231,10 +251,24 @@ mod tests {
     /// Each reading explains its own board.
     #[test]
     fn the_readings_explain_their_boards() {
-        for (label, id) in [(
-            "reading 11: every creature type given to a noncreature",
-            "subtype-gained-only-if-it-corresponds-as-the-effect-begins",
-        )] {
+        for (label, id) in [
+            (
+                "reading 11: every creature type given to a noncreature",
+                "subtype-gained-only-if-it-corresponds-as-the-effect-begins",
+            ),
+            (
+                "reading 11: a creature land made an Angel, animated again",
+                "subtype-gained-only-if-it-corresponds-as-the-effect-begins",
+            ),
+            (
+                "reading 11: a Vehicle returned as a Zombie, crewed again",
+                "returned-permanent-is-the-type-whenever-it-can-be",
+            ),
+            (
+                "reading 11: a planeswalker returned as a Zombie, made a creature",
+                "returned-permanent-is-the-type-whenever-it-can-be",
+            ),
+        ] {
             let (state, observed) = board(label);
             let out = compare(&state, &observed).unwrap();
             assert!(out.mismatches.is_empty(), "{label}: {:?}", out.mismatches);

@@ -182,3 +182,172 @@ fn an_effect_making_a_noncreature_a_creature_of_a_type_gives_it_the_type() {
     );
     assert_eq!(pt_now(&mut t, factory), (2, 2));
 }
+
+/// Crews `vehicle` with two new Hill Giants (power 6, enough for crew 1 and crew 5).
+fn crew_with_giants(t: &mut TestGame, p: PlayerId, vehicle: ObjectId) {
+    let giants = [
+        t.battlefield(p, "Hill Giant"),
+        t.battlefield(p, "Hill Giant"),
+    ];
+    assert!(crate::r_s04_common::crew(t, p, vehicle, &giants));
+    t.resolve_all();
+    assert!(is_type(t, vehicle, CardType::Creature));
+}
+
+/// P1's Smuggler's Copter, which died while crewed, returned to the battlefield under P0's
+/// control by Grave Betrayal.
+fn copter_grave_betrayal_returned(t: &mut TestGame) -> ObjectId {
+    t.set_step(P0, mtg_engine::turn::Step::PrecombatMain);
+    t.battlefield(P0, "Grave Betrayal");
+    let copter = t.battlefield(P1, "Smuggler's Copter");
+    crew_with_giants(t, P1, copter);
+    t.g.destroy(copter, None);
+    t.resolve_all();
+    t.advance_to(P0, mtg_engine::turn::Step::End);
+    t.resolve_all();
+    t.g.current(copter)
+}
+
+/// The rule is about the permanent, not only about Gods: a Vehicle that died while crewed is
+/// returned by Grave Betrayal as a noncreature artifact, black at once, and a Zombie whenever
+/// it's crewed.
+#[test]
+fn grave_betrayal_makes_a_returned_vehicle_a_zombie_whenever_its_crewed() {
+    cr!("205.3d", "611.2e", "702.122a");
+    interp!("returned-permanent-is-the-type-whenever-it-can-be");
+    let mut t = TestGame::new(2);
+    let copter = copter_grave_betrayal_returned(&mut t);
+    assert_eq!(t.obj_now(copter).controller, P0);
+    assert!(!is_type(&mut t, copter, CardType::Creature));
+    assert!(has_color(&mut t, copter, Color::Black));
+    assert!(!subtype(&mut t, copter, "Zombie"));
+    crew_with_giants(&mut t, P0, copter);
+    assert!(subtype(&mut t, copter, "Zombie") && subtype(&mut t, copter, "Vehicle"));
+    // A 3/3 with a +1/+1 counter; only until end of turn.
+    assert_eq!(pt_now(&mut t, copter), (4, 4));
+    t.advance_to(P1, mtg_engine::turn::Step::Upkeep);
+    assert!(!subtype(&mut t, copter, "Zombie"));
+}
+
+/// What a returned permanent "is" applies simultaneously with its entering (CR 611.2e), also
+/// for a delayed return: Noxious Ghoul ("Whenever this creature or another Zombie enters, all
+/// non-Zombie creatures get -1/-1 until end of turn") sees Grizzly Bears enter as a Zombie.
+#[test]
+fn a_creature_returned_as_a_zombie_enters_as_one() {
+    cr!("611.2e", "603.6a");
+    supported("Noxious Ghoul");
+    let mut t = TestGame::new(2);
+    t.battlefield(P0, "Grave Betrayal");
+    t.battlefield(P0, "Noxious Ghoul");
+    let giant = t.battlefield(P0, "Hill Giant");
+    let bear = t.battlefield(P1, "Grizzly Bears");
+    t.g.destroy(bear, None);
+    t.resolve_all();
+    t.advance_to(P0, mtg_engine::turn::Step::End);
+    t.resolve_all();
+    assert_eq!(creature_types(&mut t, bear), ["Bear", "Zombie"]);
+    assert_eq!(pt_now(&mut t, bear), (3, 3));
+    assert_eq!(pt_now(&mut t, giant), (2, 2));
+}
+
+/// An effect that sets an object's card types takes the subtypes that go with the card types
+/// it removes (CR 205.1a), not others: Minimus Containment ("Enchanted permanent is a Treasure
+/// artifact ...") takes nothing but its Vehicle type from the Copter Grave Betrayal returned as
+/// a noncreature Zombie, so it's a Zombie once Ensoul Artifact makes it a creature.
+#[test]
+fn setting_card_types_removes_only_the_subtypes_of_the_types_it_removes() {
+    cr!("205.1a", "205.3d", "611.2e");
+    interp!("type-given-on-returning-goes-with-the-creature-type");
+    supported("Minimus Containment");
+    supported("Ensoul Artifact");
+    let mut t = TestGame::new(2);
+    let copter = copter_grave_betrayal_returned(&mut t);
+    t.advance_to(P1, mtg_engine::turn::Step::PrecombatMain);
+    t.advance_to(P0, mtg_engine::turn::Step::PrecombatMain);
+    cast_new(&mut t, P0, "Minimus Containment", &[obj(copter)]);
+    t.resolve_all();
+    assert!(subtype(&mut t, copter, "Treasure") && !subtype(&mut t, copter, "Vehicle"));
+    assert!(!subtype(&mut t, copter, "Zombie"));
+    cast_new(&mut t, P0, "Ensoul Artifact", &[obj(copter)]);
+    t.resolve_all();
+    assert!(is_type(&mut t, copter, CardType::Creature));
+    assert_eq!(creature_types(&mut t, copter), ["Zombie"]);
+    assert!(subtype(&mut t, copter, "Treasure"));
+}
+
+/// Where that meets `subtypes-removed-with-a-card-type-stay-removed-once-it-returns`: Swift
+/// Reconfiguration removes the creature card type of Grizzly Bears returned as a Zombie, and its
+/// creature types with it, Zombie included: crewed, it has none. The Copter had no creature card
+/// type to lose and, "a Vehicle artifact" as before, is a Zombie once crewed.
+#[test]
+fn swift_reconfiguration_on_a_permanent_returned_as_a_zombie() {
+    cr!("205.1a", "205.3d", "611.2e", "702.122a");
+    interp!("type-given-on-returning-goes-with-the-creature-type");
+    interp!("subtypes-removed-with-a-card-type-stay-removed-once-it-returns");
+    supported("Swift Reconfiguration");
+    let types_once_crewed = |t: &mut TestGame, id: ObjectId| {
+        cast_new(t, P0, "Swift Reconfiguration", &[obj(id)]);
+        t.resolve_all();
+        assert!(!is_type(t, id, CardType::Creature));
+        assert!(creature_types(t, id).is_empty());
+        crew_with_giants(t, P0, id);
+        creature_types(t, id)
+    };
+    let mut t = TestGame::new(2);
+    t.set_step(P0, mtg_engine::turn::Step::PrecombatMain);
+    let bears = t.graveyard(P0, "Grizzly Bears");
+    cast_new(&mut t, P0, "Rise from the Grave", &[obj(bears)]);
+    t.resolve_all();
+    let bears = t.g.current(bears);
+    assert_eq!(creature_types(&mut t, bears), ["Bear", "Zombie"]);
+    assert!(types_once_crewed(&mut t, bears).is_empty());
+
+    let mut t = TestGame::new(2);
+    let copter = copter_grave_betrayal_returned(&mut t);
+    assert_eq!(types_once_crewed(&mut t, copter), ["Zombie"]);
+}
+
+/// The other creature cards that enter as something else: Grist, the Hunger Tide is a creature
+/// card everywhere but on the battlefield, Arixmethes, Slumbering Isle a land while it has
+/// slumber counters. Each is a Zombie once it's a creature.
+#[test]
+fn a_planeswalker_or_land_returned_as_a_zombie_is_one_once_its_a_creature() {
+    cr!("205.3d", "611.2e", "613.7n");
+    interp!("returned-permanent-is-the-type-whenever-it-can-be");
+    ruling!(
+        "Grist, the Hunger Tide",
+        "Once it enters the battlefield, it is no longer a creature and is just a planeswalker."
+    );
+    supported("Grist, the Hunger Tide");
+    supported("Arixmethes, Slumbering Isle");
+    supported("Luxior, Giada's Gift");
+    let mut t = TestGame::new(2);
+    t.set_step(P0, mtg_engine::turn::Step::PrecombatMain);
+    let grist = t.graveyard(P0, "Grist, the Hunger Tide");
+    cast_new(&mut t, P0, "Rise from the Grave", &[obj(grist)]);
+    t.resolve_all();
+    let grist = t.g.current(grist);
+    assert!(is_type(&mut t, grist, CardType::Planeswalker));
+    assert!(!subtype(&mut t, grist, "Zombie"));
+    // "Equipped permanent isn't a planeswalker and is a creature in addition to its other
+    // types."
+    let luxior = t.battlefield(P0, "Luxior, Giada's Gift");
+    t.lands(P0, "Swamp", 1);
+    let equip_planeswalker = 0;
+    t.activate(P0, luxior, equip_planeswalker, &[obj(grist)])
+        .unwrap();
+    t.resolve_all();
+    assert!(is_type(&mut t, grist, CardType::Creature));
+    assert_eq!(creature_types(&mut t, grist), ["Zombie"]);
+    // Arixmethes: "As long as Arixmethes has a slumber counter on it, it's a land."
+    let isle = t.graveyard(P0, "Arixmethes, Slumbering Isle");
+    cast_new(&mut t, P0, "Rise from the Grave", &[obj(isle)]);
+    t.resolve_all();
+    let isle = t.g.current(isle);
+    assert!(is_type(&mut t, isle, CardType::Land));
+    assert!(!is_type(&mut t, isle, CardType::Creature));
+    assert!(!subtype(&mut t, isle, "Zombie"));
+    assert_eq!(t.g.remove_counters(obj(isle), "slumber", 5), 5);
+    assert!(is_type(&mut t, isle, CardType::Creature));
+    assert_eq!(creature_types(&mut t, isle), ["Kraken", "Zombie"]);
+}

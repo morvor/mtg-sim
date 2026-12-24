@@ -1,10 +1,10 @@
 //! CR 701.3a, 704.5m, 704.5n: a permanent with several attachment subtypes (an Aura that
-//! Bludgeon Brawl makes an Equipment, a Fortification that Dan Lewis makes one) can be attached only to what it
-//! could enchant, equip and fortify alike. An Aura Equipment on a land or a player is an
-//! Equipment attached to an illegal permanent or a player: it becomes unattached, then the
-//! unattached Aura goes to its owner's graveyard. It enters the battlefield by the Aura
-//! rules (CR 303.4f, 303.4i, 301.5e), and 704.5n leaves one attached to a card in a
-//! graveyard alone (register `aura-equipment-legal-as-each-subtype`).
+//! Bludgeon Brawl makes an Equipment, a Fortification that Dan Lewis makes one) can be
+//! attached only to what it could enchant, equip and fortify alike. An Aura Equipment on a
+//! land or a player is an Equipment attached to an illegal permanent or a player: it becomes
+//! unattached, then the unattached Aura goes to its owner's graveyard. It enters the
+//! battlefield by the Aura rules (CR 303.4f, 303.4i, 301.5e), and 704.5n leaves one attached
+//! to a card in a graveyard alone (register `aura-equipment-legal-as-each-subtype`).
 
 use crate::r300_common::{mana_for, run_effect_slots};
 use crate::r603_audit_common::supported;
