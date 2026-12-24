@@ -470,13 +470,15 @@ pub(crate) fn parse_modal(
 }
 
 /// A mode's text without its flavor word ("Cure Wounds — You gain 2 life."): flavor words
-/// have no rules meaning (CR 207.2d).
+/// have no rules meaning (CR 207.2d). One with a comma is written like a title ("Temba, His
+/// Arms Wide — ...").
 pub fn strip_flavor_word(mode: &str) -> &str {
     match mode.split_once(" — ") {
         Some((head, rest))
             if !head.is_empty()
                 && head.split_whitespace().count() <= 6
-                && !head.contains(['{', ':', '"', '.', ','])
+                && !head.contains(['{', ':', '"', '.'])
+                && (!head.contains(',') || super::is_title_cased(head))
                 && head
                     .chars()
                     .next()
@@ -512,7 +514,10 @@ pub fn split_sentences(t: &str) -> Vec<String> {
                 .get(i + 2)
                 .is_some_and(|c| c.is_uppercase() || *c == '~' || c.is_ascii_digit());
         if quote_ends_sentence
-            || *ch == '.' && !in_quote && (i + 1 == chars.len() || chars[i + 1] == ' ')
+            || *ch == '.'
+                && !in_quote
+                && (i + 1 == chars.len()
+                    || chars[i + 1] == ' ' && !super::self_refs::ends_in_abbreviated_title(&cur))
         {
             let s = cur.trim().to_string();
             if !s.is_empty() {
@@ -602,9 +607,13 @@ pub fn parse_effect_text(t: &str, b: &mut Builder) -> Option<Effect> {
             b.sentences += 1;
         } else {
             let before = (b.it.clone(), b.targets.len());
-            let parsed = parse_sentence(&s, b).and_then(|e| {
-                super::patterns::filters_relational::resolve_in_sentence(e, b, before)
-            });
+            let parsed = if super::patterns::delayed_grammar::is_about_delayed(&s, effects.last()) {
+                None
+            } else {
+                parse_sentence(&s, b).and_then(|e| {
+                    super::patterns::filters_relational::resolve_in_sentence(e, b, before)
+                })
+            };
             let Some(mut e) = parsed else {
                 // "Mill a card. You may put a land card milled this way into your hand. You
                 // gain 2 life if a Lesson card is milled this way.": a sentence about what

@@ -448,7 +448,8 @@ fn pt_counter(kind: &str) -> Option<(i64, i64)> {
     Some((parse(p)?, parse(t)?))
 }
 
-/// The keywords a keyword counter can be (CR 122.1b; checked by `tests/cr_lists.rs`).
+/// The keywords a keyword counter can be, besides their variants (CR 122.1b; checked by
+/// `tests/cr_lists.rs`).
 pub const KEYWORD_COUNTERS: [&str; 15] = [
     "flying",
     "first strike",

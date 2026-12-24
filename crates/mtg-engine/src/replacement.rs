@@ -2771,8 +2771,8 @@ impl Game {
                     // applied once: its instruction happens once, for all the damage
                     // (once for each recipient if it's about the recipient).
                     let per_recipient = crate::prevention::followup_about_recipient(&e);
-                    // An instruction that doesn't count the damage happens for each
-                    // damage event (one counter per source, Nine Lives); shield counters
+                    // Putting a fixed number of counters happens for each damage event ("If a
+                    // source would deal damage": one for each, Nine Lives); shield counters
                     // are one effect for all of it (CR 122.1c).
                     let per_event = crate::prevention::followup_each_event(&e)
                         && !crate::counter_rules::is_shield_prevention(&cand.key);
@@ -2783,10 +2783,9 @@ impl Game {
                     let about_source = crate::prevention::followup_about_source(&e);
                     let source_of = |c: &Ctx| c.event.as_ref().and_then(|i| i.other);
                     let this_source = source_of(&c);
-                    // Where a static ability (or shield counters) can't prevent the damage:
-                    // "only once per source of damage" (Unstable Footing's ruling), apart from
-                    // the damage it prevents (register `unpreventable-damage-once-per-source`).
-                    let key = (key, (unpreventable && inst.is_none()).then_some(source));
+                    // Damage that can't be prevented makes no difference to any of this: it's
+                    // still one application for all the damage dealt at once (CR 615.12a;
+                    // register `prevention-additional-effect-once-for-unpreventable-damage`).
                     match self.prevention_followups.as_mut() {
                         Some(list) if per_event => list.push((key, c, e)),
                         Some(list) => match list.iter_mut().find(|(k, c0, _)| {
