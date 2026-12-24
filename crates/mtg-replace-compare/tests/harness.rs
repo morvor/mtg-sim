@@ -115,6 +115,18 @@ fn damage_dealt_as_though_its_source_had_infect_isnt_compared() {
 }
 
 #[test]
+fn an_effect_of_what_entered_since_the_event_was_proposed_isnt_compared() {
+    // With Thought Reflection one draw is two, and Words of Wilding creates a token instead
+    // of each. The first token enters as a copy of Essence of the Wild, so it has an effect
+    // on how the second enters: one the game the reference is given doesn't have.
+    let st = statuses("a_token_instead_of_each_of_two_draws_with_essence_of_the_wild");
+    assert!(
+        matches!(&st[..], [Status::Skipped(why), Status::Agree] if why.contains("entered or became a copy")),
+        "{st:?}"
+    );
+}
+
+#[test]
 fn a_choice_that_would_go_on_forever_isnt_compared() {
     // Helm of Obedience mills Darksteel Colossus, whose owner may shuffle it into their
     // library rather than have Leyline of the Void exile it. Milled again as the last card

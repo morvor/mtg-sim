@@ -924,6 +924,25 @@ pub fn all() -> Vec<Scenario> {
             },
         },
         Scenario {
+            // One draw is two, each of which is a token instead: the first token, an
+            // Essence of the Wild too, has an effect on how the second enters. (The next
+            // draw is just two.)
+            name: "a_token_instead_of_each_of_two_draws_with_essence_of_the_wild",
+            mirrors: "(corpus decks: an effect of what entered since the draw was proposed)",
+            run: |t| {
+                t.battlefield(P0, "Essence of the Wild");
+                t.battlefield(P0, "Thought Reflection");
+                let w = t.battlefield(P0, "Words of Wilding");
+                t.lands(P0, "Forest", 2);
+                for _ in 0..2 {
+                    let _ = t.activate(P0, w, 0, &[]);
+                    t.resolve();
+                }
+                cast(t, P0, "Opt", "Island", 1, &[]);
+                cast(t, P0, "Opt", "Island", 1, &[]);
+            },
+        },
+        Scenario {
             name: "essence_of_the_wild_and_clone",
             mirrors: "cards_enter::essence_of_the_wild_and_clone_in_either_order",
             run: |t| {

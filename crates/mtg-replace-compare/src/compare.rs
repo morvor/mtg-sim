@@ -1513,10 +1513,16 @@ pub fn compare(g: &Group, after: Option<&Record>) -> Comparison {
                         .find(|o| o.id == id)
                         .map(|o| (o.name.clone(), o.zone.clone()))
                 });
-                if crate::corpus::is_corpus(&src)
-                    && was
-                        .as_ref()
-                        .is_none_or(|(n, z)| *n != src || z != "battlefield")
+                // (The log's states have the source of every effect there was: one in none
+                // of them entered since.)
+                let in_no_state = cand
+                    .source
+                    .is_some_and(|id| !g.all().any(|r| r.state.objects.iter().any(|o| o.id == id)));
+                if in_no_state
+                    || crate::corpus::is_corpus(&src)
+                        && was
+                            .as_ref()
+                            .is_none_or(|(n, z)| *n != src || z != "battlefield")
                 {
                     c.status = Status::Skipped(
                         "an effect of a permanent that entered or became a copy during the event"
