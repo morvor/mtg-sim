@@ -525,8 +525,8 @@ mod tests {
         ));
     }
 
-    /// Whether the text compiles as an ability of a card of that type.
-    fn compiles(type_line: &str, text: &str) -> bool {
+    /// The text compiled as that of a card of that type.
+    fn compiled(type_line: &str, text: &str) -> crate::oracle::Compiled {
         let type_line = TypeLine::parse(type_line);
         let ctx = CompileContext {
             card_name: "Test Card",
@@ -538,7 +538,12 @@ mod tests {
             power: None,
             toughness: None,
         };
-        crate::oracle::compile(text, &ctx).unsupported.is_empty()
+        crate::oracle::compile(text, &ctx)
+    }
+
+    /// Whether the text compiles as an ability of a card of that type.
+    fn compiles(type_line: &str, text: &str) -> bool {
+        compiled(type_line, text).unsupported.is_empty()
     }
 
     #[test]
@@ -570,18 +575,7 @@ mod tests {
                 true,
             ),
         ] {
-            let type_line = TypeLine::parse("Enchantment");
-            let ctx = CompileContext {
-                card_name: "Test Card",
-                full_name: "Test Card",
-                type_line: &type_line,
-                layout: crate::card::Layout::Normal,
-                face_index: 0,
-                keywords: &[],
-                power: None,
-                toughness: None,
-            };
-            let c = crate::oracle::compile(l, &ctx);
+            let c = compiled("Enchantment", l);
             assert!(c.unsupported.is_empty(), "{l}");
             let optional = c.abilities.iter().any(|a| {
                 matches!(&a.kind, AbilityKind::Static(StaticAbility {
