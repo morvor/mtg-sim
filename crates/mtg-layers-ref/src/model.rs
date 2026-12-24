@@ -780,7 +780,8 @@ pub enum Modification {
 
 /// A counter kind on an object, with the timestamp all counters of that kind share
 /// (CR 613.7c). `+X/+Y` / `-X/-Y` kinds modify power and toughness in layer 7c (CR 122.1a);
-/// keyword counters grant their keyword in layer 6 (CR 122.1b); `loyalty`/`defense` counters
+/// keyword counters, named by the keyword or its variant (`trample over planeswalkers`,
+/// `hexproof from black`), grant it in layer 6 (CR 122.1b); `loyalty`/`defense` counters
 /// are a planeswalker's loyalty / battle's defense (CR 306.5c, 310.4c); `hone` counters on an
 /// Equipment give +1/+0 to the equipped creature (CR 122.1j).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

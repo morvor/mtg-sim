@@ -448,7 +448,8 @@ fn pt_counter(kind: &str) -> Option<(i64, i64)> {
     Some((parse(p)?, parse(t)?))
 }
 
-/// The keywords a keyword counter can be (CR 122.1b; checked by `tests/cr_lists.rs`).
+/// The keywords a keyword counter can be, besides their variants (CR 122.1b; checked by
+/// `tests/cr_lists.rs`).
 pub const KEYWORD_COUNTERS: [&str; 15] = [
     "flying",
     "first strike",
@@ -467,15 +468,24 @@ pub const KEYWORD_COUNTERS: [&str; 15] = [
     "vigilance",
 ];
 
-fn keyword_counter(kind: &str) -> Option<String> {
+/// The ability a keyword counter gives (CR 122.1b): (its name, the keyword it is an instance
+/// of). They differ for a variant of a keyword: "hexproof from [quality]" (702.11d) and
+/// "trample over planeswalkers" (702.19c).
+fn keyword_counter(kind: &str) -> Option<(String, String)> {
+    let capitalized = |s: &str| s[..1].to_ascii_uppercase() + &s[1..];
     let k = kind.trim().to_ascii_lowercase();
     if KEYWORD_COUNTERS.contains(&k.as_str()) {
-        let mut cs = k.chars();
-        let first = cs.next()?;
-        Some(first.to_ascii_uppercase().to_string() + cs.as_str())
-    } else {
-        None
+        return Some((capitalized(&k), capitalized(&k)));
     }
+    if k == "trample over planeswalkers" {
+        return Some((capitalized(&k), "Trample".to_string()));
+    }
+    // The quality keeps its case ("Hexproof from Dragons").
+    let from = "hexproof from ";
+    k.starts_with(from).then(|| {
+        let quality = &kind.trim()[from.len()..];
+        (format!("Hexproof from {quality}"), "Hexproof".to_string())
+    })
 }
 
 fn ability_name_matches(ability: &str, removed: &str) -> bool {
@@ -1462,13 +1472,15 @@ impl<'a> Engine<'a> {
                         // Each keyword counter is an instance of the keyword: "A creature
                         // with multiple exalted counters will have that many instances of
                         // exalted." (Emissary of Soulfire ruling, 2024-06-07).
-                        Some(k) if c.count > 0 => vec![Modification::AddAbilities(vec![
-                            Ability {
-                                keyword: Some(k.clone()),
-                                ..Ability::named(&k)
-                            };
-                            c.count.min(1000) as usize
-                        ])],
+                        Some((name, keyword)) if c.count > 0 => {
+                            vec![Modification::AddAbilities(vec![
+                                Ability {
+                                    keyword: Some(keyword),
+                                    ..Ability::named(&name)
+                                };
+                                c.count.min(1000) as usize
+                            ])]
+                        }
                         _ => continue,
                     },
                     Layer::L7c => {
@@ -2689,9 +2701,19 @@ mod tests {
         assert_eq!(pt_counter("-1/-1"), Some((-1, -1)));
         assert_eq!(pt_counter("+2/+0"), Some((2, 0)));
         assert_eq!(pt_counter("1/1"), None);
+        let gives = |name: &str, keyword: &str| Some((name.to_string(), keyword.to_string()));
         assert_eq!(
-            keyword_counter("first strike").as_deref(),
-            Some("First strike")
+            keyword_counter("first strike"),
+            gives("First strike", "First strike")
         );
+        assert_eq!(
+            keyword_counter("trample over planeswalkers"),
+            gives("Trample over planeswalkers", "Trample")
+        );
+        assert_eq!(
+            keyword_counter("hexproof from Dragons"),
+            gives("Hexproof from Dragons", "Hexproof")
+        );
+        assert_eq!(keyword_counter("charge"), None);
     }
 }

@@ -55,8 +55,9 @@ default the owner; ignored off the battlefield and stack), `zone` (`battlefield`
 (CR 613.7d–g: give the latest of entering the zone, becoming attached, turning face up/down,
 transforming), `token`, `printed` (a `Characteristics`: the card's printed values, or the
 values the creating effect defined for a token or card copy, 613.1), `counters`
-(`{kind, count, timestamp?}`; `+1/+1`-style kinds modify P/T in 7c, keyword kinds grant the
-keyword in layer 6, `loyalty`/`defense`/`hone` as in 122.1), `attached_to`, `face_down` (+
+(`{kind, count, timestamp?}`; `+1/+1`-style kinds modify P/T in 7c, keyword kinds, variants
+included (`trample over planeswalkers`, `hexproof from black`), grant the keyword in layer 6,
+`loyalty`/`defense`/`hone` as in 122.1), `attached_to`, `face_down` (+
 optional `face_down_characteristics`, default 708.2a's 2/2 nameless creature), `flipped`,
 `phased_out`, and `choices` (values chosen as it entered, e.g. `{"color": "red"}`; not
 copiable, 707.6).
@@ -477,6 +478,9 @@ creature with no abilities (1/1 from Humility, +1/+1 counter, Giant Growth); the
    zone, 122.1a), keyword counters as a layer-6 grant of one instance of the keyword per counter
    (Emissary of Soulfire ruling: "that many instances of exalted"), hone counters in 7c on the equipped
    creature (only while the bearer is an Equipment attached to something).
+   A counter of a variant of a keyword (122.1b: "as well as any variants of those keywords")
+   gives that variant, beside the plain keyword a counter of its own gives: they are different
+   abilities (702.11d, 702.19c), and `add_keywords_of` finds the variant by its keyword.
 9. **Intrinsic mana abilities** (305.6) are added after layer 4 (when the land types are
    known), as abilities that layer-6 effects can remove (Humility ruling: animated lands lose
    them). They are added even if the object has its own ability with the same words (a
@@ -599,9 +603,9 @@ creature with no abilities (1/1 from Humility, +1/+1 counter, Giant Growth); the
   changes the text representing the name, mana cost, color indicator, power and toughness,
   with no exception for a characteristic the card lacks, so this crate takes the full text
   (a creature card with no mana cost, such as Dryad Arbor, gives the Shapeshifter none).
-  The engine follows the ruling (keeping its own mana cost, so blue and green), a reading
-  the user decided (register `full-text-undefined-mana-cost`); the harness counts this
-  disagreement under that reading (nversion-layers-2).
+  The project owner decided the same on December 23 (the Shapeshifter has the card's missing
+  mana cost, mana value 0 and its colors only), so the engine agrees and the ruling is treated
+  as outdated.
 - Lignify (2007): "Lignify will overwrite static abilities that come from the creature itself
   (such as the one on Verduran Enchantress)" — Verduran Enchantress's ability is triggered, so
   the example doesn't fit (the same set's Dauntless Dourbark, named by another Lignify ruling,
