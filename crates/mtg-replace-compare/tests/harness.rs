@@ -138,6 +138,41 @@ fn doubling_season_doesnt_double_counters_from_damage_on_either_side() {
     );
 }
 
+/// The loyalty counter of a +1 ability's cost, which Vorinclex makes two: an effect puts them
+/// then, and Doubling Season applies (CR 614.16). The reference doesn't have that yet, so that
+/// event is skipped, with that reason; without Doubling Season it agrees.
+#[test]
+fn a_cost_another_effect_changed_isnt_compared_with_doubling_season() {
+    for season in [false, true] {
+        let (_, recs) = capture("loyalty_cost", || {
+            let mut t = TestGame::new(2);
+            t.battlefield(P0, "Vorinclex, Monstrous Raider");
+            if season {
+                t.battlefield(P0, "Doubling Season");
+            }
+            let ajani = t.battlefield(P0, "Ajani, Caller of the Pride");
+            let before = t.counters(ajani, "loyalty");
+            t.set_step(P0, Step::PrecombatMain);
+            t.activate(P0, ajani, 0, &[]).unwrap();
+            let expected = if season { 4 } else { 2 };
+            assert_eq!(t.counters(ajani, "loyalty") - before, expected);
+        });
+        let st: Vec<Status> = compare_records(&recs)
+            .into_iter()
+            .map(|c| c.status)
+            .filter(|s| !matches!(s, Status::Trivial))
+            .collect();
+        let as_expected = |s: &Status| match s {
+            Status::Skipped(why) => season && why.contains("614.16"),
+            s => !season && matches!(s, Status::Agree),
+        };
+        assert!(
+            !st.is_empty() && st.iter().all(as_expected),
+            "{season}: {st:?}"
+        );
+    }
+}
+
 #[test]
 fn damage_dealt_as_though_its_source_had_infect_isnt_compared() {
     // Phyrexian Unlife: "As long as you have 0 or less life, all damage is dealt to you as

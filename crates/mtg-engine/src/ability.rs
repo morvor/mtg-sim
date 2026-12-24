@@ -3023,7 +3023,8 @@ pub enum ReplacementEvent {
     /// would put one or more counters on a permanent you control"), and, if `effect_only`,
     /// by an effect (CR 609.1: "If an effect would put one or more counters on a permanent
     /// you control" doesn't apply to counters put as a cost, as the result of damage, or by
-    /// a turn-based action; see [`crate::events::CounterOrigin`]).
+    /// a turn-based action, unless another replacement effect has changed how many are put,
+    /// CR 614.16; see [`crate::events::CounterOrigin`]).
     PutCountersMatching {
         on_objects: Option<Filter>,
         on_players: Option<PlayerFilter>,

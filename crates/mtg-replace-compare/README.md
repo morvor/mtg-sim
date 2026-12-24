@@ -108,9 +108,12 @@ simultaneous event compared as one step, what's done instead of part of it inclu
    prints the shapes of those definitions, largest first) or one of a permanent that
    entered or became a copy during the event (the second of two tokens, once the first has
    entered as Essence of the Wild: the reference has the game as the event was proposed),
-   when the event is a keyword action our pipeline replaces as such, or when damage is dealt
+   when the event is a keyword action our pipeline replaces as such, when damage is dealt
    as though its source had wither or infect (Everlasting Torment, Phyrexian Unlife: the
-   reference goes by the source's keywords). An effect that existed, isn't
+   reference goes by the source's keywords), or when "if an effect would put one or more
+   counters" applies to a cost's, damage's or turn-based action's counters because another
+   effect changed how many (Doubling Season after Pir, CR 614.16: not in the reference until
+   `docs/agents/items/replace-ref-614-16.md` is done). An effect that existed, isn't
    translated and wasn't offered is left out, and the group is compared (or trivial): if
    our engine should have offered it, neither side shows that. Since the review of
    replace-ref-update the summary counts those groups and names the effects (each group

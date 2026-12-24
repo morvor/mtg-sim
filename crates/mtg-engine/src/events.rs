@@ -78,7 +78,8 @@ pub enum MoveCause {
 
 /// How counters come to be put on a permanent or player (CR 122.6). Only counters put by
 /// an effect are put "by an effect" (CR 609.1): "If an effect would put one or more
-/// counters on a permanent ..." doesn't apply to the others.
+/// counters on a permanent ..." doesn't apply to the others, until another replacement
+/// effect changes how many are put (CR 614.16: that effect puts them).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum CounterOrigin {
     /// The effect of a spell or ability (CR 609.1), including the counters a permanent
