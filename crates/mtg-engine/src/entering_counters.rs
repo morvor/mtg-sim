@@ -25,6 +25,7 @@
 //! are dropped once nothing more applies ([`Game::settle_entering_counters`]).
 
 use crate::ability::*;
+use crate::counters_together::{own_change, Change};
 use crate::eval::Ctx;
 use crate::game::Game;
 use crate::replacement::{CandScope, Candidate, MoveEv, ReplEvent, ReplKey, CANT_CLASS};
@@ -262,40 +263,51 @@ impl Game {
     }
 
     /// Applies `c`, an effect that modifies how many counters are put, to the counters the
-    /// permanent `m` moves enters with: to each part of them it applies to. One that adds to
-    /// the number ("that many plus one") adds once for each kind, to the first part of it
-    /// (`entering-counter-addition-goes-to-the-controllers-part`).
+    /// permanent `m` moves enters with: to each part of them it applies to. One that adds a
+    /// fixed number ("that many plus one"), or takes one away, does so once for each kind, to
+    /// the part of it the player who'll control the permanent chooses if several players put
+    /// some (CR 616.1; `entering-counter-addition-goes-to-the-controllers-part`,
+    /// `counters_together.rs`).
     pub(crate) fn modify_entering_counters(&mut self, c: &Candidate, mut m: MoveEv) -> MoveEv {
-        let before = parts(self, &m);
+        let mut after = parts(self, &m);
         let ev = m.clone();
-        let after = self.with_hypothetical_entry(&ev, |g| {
+        // For each kind of counter it applies to, its parts, and how it changes them.
+        let changes = self.with_hypothetical_entry(&ev, |g| {
             let mut ctx = Ctx::new(c.source, c.controller);
             ctx.link = c.link;
-            let mut added: Vec<CounterKind> = Vec::new();
-            let mut out: Vec<Part> = Vec::new();
-            for part in before {
-                let ev = part_event(m.obj, &part);
-                let adds = matches!(c.def.action, ReplacementAction::Add(_));
-                if (adds && added.contains(&part.0))
-                    || g.would_be_prevented(&ev)
-                    || !g.still_modifies(c, &ev)
-                {
-                    out.push(part);
+            let mut kinds: Vec<(CounterKind, Vec<usize>, Change)> = Vec::new();
+            for (i, part) in after.iter_mut().enumerate() {
+                let ev = part_event(ev.obj, part);
+                if g.would_be_prevented(&ev) || !g.still_modifies(c, &ev) {
                     continue;
                 }
-                if adds {
-                    added.push(part.0.clone());
+                match g.change_to_counters(&c.def.action, &ctx, &ev) {
+                    None => {}
+                    Some(Change::EachPart) => {
+                        let modified = g.modified_amount(own_change(&c.def.action), &ctx, ev);
+                        if let Some(e) = modified {
+                            part.1 = crate::replacement::event_amount(&e).unwrap_or(0);
+                        }
+                    }
+                    Some(change) => match kinds.iter_mut().find(|k| k.0 == part.0) {
+                        Some(k) => k.1.push(i),
+                        None => kinds.push((part.0.clone(), vec![i], change)),
+                    },
                 }
-                let n = g
-                    .modified_amount(&c.def.action, &ctx, ev)
-                    .map_or(part.1, |e| {
-                        crate::replacement::event_amount(&e).unwrap_or(0)
-                    });
-                out.push((part.0, n, part.2));
             }
-            out
+            kinds
         });
         let ctl = self.entering_controller(&m);
+        for (kind, of_kind, change) in changes {
+            let theirs: Vec<(PlayerId, u32)> =
+                of_kind.iter().map(|i| (after[*i].2, after[*i].1)).collect();
+            let chosen = self.choose_counters_part(ctl, c.source, &kind, change, &theirs);
+            let mut numbers: Vec<u32> = theirs.iter().map(|p| p.1).collect();
+            change.apply(&mut numbers, chosen);
+            for (i, n) in of_kind.into_iter().zip(numbers) {
+                after[i].1 = n;
+            }
+        }
         set_parts(&mut m, ctl, after);
         m
     }

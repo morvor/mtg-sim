@@ -233,6 +233,16 @@ fn ours(e: &EvSnap, rec: &Record) -> Option<N> {
             kind: kind.clone(),
             n: *n,
         },
+        // (Not among an event's results: each part is one of them.)
+        EvSnap::AddCountersTogether {
+            target,
+            kind,
+            parts,
+        } => N::Counters {
+            on: ent(*target),
+            kind: kind.clone(),
+            n: parts.iter().map(|p| p.1).sum(),
+        },
         EvSnap::CreateTokens { .. } => return None,
         EvSnap::Destroy { obj, .. } => N::Move {
             obj: *obj,
@@ -723,10 +733,10 @@ fn registered_reading(d: &Differences) -> Option<&'static str> {
     // Kismet, was labelled `land-played-this-way-enters-tapped-is-ordered` until
     // research-settled-1: ours keeps it too now, `settled-entry-survives-its-own-instead`, so
     // a difference there is a finding.)
-    // (Counters damage dealt at the same time causes, put by different players, were
-    // labelled `damage-counters-put-by-different-players-are-separate-events` until
-    // nversion-replacement-4: the reference now has them separate events too, its reading
-    // 6, so a difference there is a finding.)
+    // (Counters damage dealt at the same time causes, put by different players: one event in
+    // ours since user-decisions-dec23-d, `damage-counters-put-by-different-players-one-event`,
+    // one for each player in the reference, its reading 6. `translate` skips them when an
+    // effect modifies them.)
     // (Kalitas's Zombie with the counter of a Grumgully dying in the same event, and
     // permanents entering together with one that paid a cost, were labelled
     // `replacing-instructions-run-as-the-effect-applies` until replace-ref-update: the

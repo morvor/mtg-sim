@@ -931,7 +931,7 @@ enum Plan {
     /// life gain event for each player (`for_each_events`).
     GainLife { player: PlayerId, n: u32 },
     /// Counters to put on objects chosen by no one, put with the other parts' counters:
-    /// one event for each object and putter (`for_each_events`).
+    /// one event for each object, with a part for each putter (`for_each_events`).
     Counters {
         how: crate::event_causes::CounterPut,
         what: Vec<Entity>,
@@ -2512,36 +2512,36 @@ fn perform_plans(
     for (p, n) in gains {
         g.gain_life(p, n);
     }
-    // Counters: one event for each object and player putting them (`for_each_events`).
-    let mut puts: Vec<(
-        crate::event_causes::CounterPut,
-        Entity,
-        CounterKind,
-        u32,
-        Vec<usize>,
-    )> = Vec::new();
+    // Counters: one event for each object and kind, with a part for each player putting them
+    // (`for_each_events`, `counters_together.rs`).
+    type Parts = Vec<(crate::event_causes::CounterPut, u32)>;
+    let mut puts: Vec<(Entity, CounterKind, Parts, Vec<usize>)> = Vec::new();
     for (i, plan) in plans.iter().enumerate() {
-        if let Some(Plan::Counters { how, what, kind, n }) = plan {
-            for t in what {
-                match puts
-                    .iter_mut()
-                    .find(|(h, o, k, ..)| h == how && o == t && k == kind)
-                {
-                    Some(x) => {
-                        x.3 += n;
-                        x.4.push(i);
-                    }
-                    None => puts.push((*how, *t, kind.clone(), *n, vec![i])),
-                }
+        let Some(Plan::Counters { how, what, kind, n }) = plan else {
+            continue;
+        };
+        for t in what {
+            let at = puts.iter().position(|x| x.0 == *t && x.1 == *kind);
+            let at = at.unwrap_or_else(|| {
+                puts.push((*t, kind.clone(), vec![], vec![]));
+                puts.len() - 1
+            });
+            let (_, _, parts, by) = &mut puts[at];
+            match parts.iter_mut().find(|p| p.0 == *how) {
+                Some(p) => p.1 = p.1.saturating_add(*n),
+                None => parts.push((*how, *n)),
             }
+            by.push(i);
         }
     }
-    for (how, t, kind, n, by) in puts {
-        if g.put_counters(t, &kind, n, how) > 0 {
-            for i in by {
-                if !out[i].countered.contains(&t) {
-                    out[i].countered.push(t);
-                }
+    for (t, kind, parts, by) in puts {
+        let placed = g.put_counters_together(t, &kind, parts);
+        for i in by {
+            let Some(Plan::Counters { how, .. }) = &plans[i] else {
+                continue;
+            };
+            if placed.iter().any(|p| p.0 == *how && p.1 > 0) && !out[i].countered.contains(&t) {
+                out[i].countered.push(t);
             }
         }
     }

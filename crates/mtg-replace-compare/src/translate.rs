@@ -433,6 +433,11 @@ pub fn event(ev: &EvSnap, rec: &Record) -> Result<Event, Skip> {
             amount: *n,
             by_effect: origin == "Effect",
         },
+        // The reference puts each player's counters in an event of its own (its reading 6);
+        // ours are one event (`damage-counters-put-by-different-players-one-event`).
+        EvSnap::AddCountersTogether { .. } => {
+            return Err("counters several players put at once".into())
+        }
         EvSnap::CreateTokens {
             controller,
             count,
@@ -851,6 +856,20 @@ pub fn translate(g: &Group, known: &[&ObjSnap]) -> Result<Translated, Skip> {
     if first.state.players.iter().any(|p| p.won) {
         return Err("the game is over (CR 104.1)".into());
     }
+    // Counters several players put at once, modified: one event in ours, with a part for each
+    // player (`damage-counters-put-by-different-players-one-event`), the affected player
+    // choosing the part a fixed change is made to; an event for each player, or one player's
+    // part alone for a permanent entering, in the reference (its reading 6).
+    let of_several = |r: &Record| {
+        let modified = |s: &StepSnap| matches!(s.event, EvSnap::AddCountersTogether { .. });
+        let part_chosen = |d: &DecisionSnap| {
+            (d.decision.to_string()).contains(mtg_engine::counters_together::CHOOSE_PART)
+        };
+        r.steps.iter().any(modified) || r.decisions.iter().any(part_chosen)
+    };
+    if g.all().any(of_several) {
+        return Err("counters several players put at once, modified".into());
+    }
     // Toxic (CR 702.164c) gives poison counters as a result of combat damage, which the
     // reference doesn't model.
     if g.all().any(|r| {
@@ -935,7 +954,7 @@ pub fn translate(g: &Group, known: &[&ObjSnap]) -> Result<Translated, Skip> {
     let words_of = |e: &EvSnap| -> &'static [&'static str] {
         match e {
             EvSnap::Draw { .. } => &["Draw"],
-            EvSnap::AddCounters { .. } => &["Counter"],
+            EvSnap::AddCounters { .. } | EvSnap::AddCountersTogether { .. } => &["Counter"],
             EvSnap::Move { .. } | EvSnap::Destroy { .. } => &[
                 "Enter",
                 "Graveyard",
