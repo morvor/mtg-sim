@@ -580,6 +580,7 @@ fn an_effect_is_its_controllers_as_the_event_began_though_control_changes_in_it(
 #[test]
 fn a_draw_after_what_replaced_it_is_offered_to_the_effects_there_by_then() {
     cr!("121.7", "614.4", "614.5");
+    interp!("replacing-instructions-run-as-the-effect-applies");
     // Chains of Mephistopheles: "that player discards a card instead. If the player discards
     // a card this way, they draw a card." The draw is an event of its own, after the
     // discard: Blood Scrivener's "If you would draw a card while you have no cards in hand,
@@ -623,6 +624,7 @@ fn an_effect_of_the_only_creature_dying_applies_to_what_comes_before_a_draw_too(
 #[test]
 fn what_comes_after_the_event_is_offered_to_the_effects_there_by_then() {
     cr!("121.7", "614.4", "614.6");
+    interp!("replacing-instructions-run-as-the-effect-applies");
     // Nefarious Lich: "If damage would be dealt to you, exile that many cards from your
     // graveyard instead. If you can't, you lose the game. If you would gain life, draw that
     // many cards instead." With no card to exile, the 1 damage is a loss of the game, which
@@ -699,7 +701,10 @@ fn an_effect_of_the_land_sacrificed_instead_of_an_entry_applies_to_the_entry() {
 #[test]
 fn a_cant_effect_of_a_creature_dying_in_the_event_applies_to_all_of_it() {
     cr!("614.17a", "614.6", "101.2");
-    interp!("replacing-instructions-run-as-the-effect-applies");
+    interp!(
+        "cant-effects-exist-as-the-replaced-event-is-proposed",
+        "replacing-instructions-run-as-the-effect-applies"
+    );
     // Giant Cindermaw: "Players can't gain life." It existed before the event in which it
     // dies, so The Darkness Crystal's player doesn't gain 2 life for it, nor for the creature
     // dying with it.
@@ -733,7 +738,10 @@ fn a_platinum_angel_exiled_in_the_check_still_keeps_its_controller_from_losing_i
         "Platinum Angel",
         "It doesn't matter whether you have 0 or less life"
     );
-    interp!("replacing-instructions-run-as-the-effect-applies");
+    interp!(
+        "cant-effects-exist-as-the-replaced-event-is-proposed",
+        "replacing-instructions-run-as-the-effect-applies"
+    );
     // Both players are at 0 life and P1's Platinum Angel has lethal damage as state-based
     // actions are checked. They're one event, before which the Angel's "You can't lose the
     // game" existed: only P0 loses, and P1 wins, though Kalitas's effect exiles the Angel in
@@ -760,7 +768,10 @@ fn a_platinum_angel_exiled_in_the_check_still_keeps_its_controller_from_losing_i
 #[test]
 fn damage_that_cant_be_prevented_is_dealt_though_the_effect_saying_so_leaves_in_the_event() {
     cr!("614.17a", "615.12", "510.2", "614.6");
-    interp!("replacing-instructions-run-as-the-effect-applies");
+    interp!(
+        "cant-effects-exist-as-the-replaced-event-is-proposed",
+        "replacing-instructions-run-as-the-effect-applies"
+    );
     // P0 (active) controls Questing Beast ("Combat damage that would be dealt by creatures
     // you control can't be prevented."), Dralnu, Lich Lord and Hill Giant; P1 has cast Fog.
     // P1's Grizzly Bears deal 2 combat damage to Dralnu and the Giant 3 to P1 at the same
@@ -800,7 +811,10 @@ fn damage_that_cant_be_prevented_is_dealt_though_the_effect_saying_so_leaves_in_
 #[test]
 fn a_cant_effect_that_arrives_in_the_event_doesnt_apply_to_it() {
     cr!("614.17a", "614.6");
-    interp!("replacing-instructions-run-as-the-effect-applies");
+    interp!(
+        "cant-effects-exist-as-the-replaced-event-is-proposed",
+        "replacing-instructions-run-as-the-effect-applies"
+    );
     // P0 controls The Darkness Crystal ("If a nontoken creature an opponent controls would
     // die, instead exile it and you gain 2 life.") and a Kalitas variant whose token has
     // Giant Cindermaw's "Players can't gain life." P1's Grizzly Bears and Hill Giant are

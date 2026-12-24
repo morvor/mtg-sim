@@ -410,7 +410,10 @@ fn mox_diamond_cant_discard_a_land_card_entering_with_it() {
 #[test]
 fn a_land_card_being_discarded_isnt_discarded_for_a_mox_diamond_entering_instead() {
     cr!("614.13a", "614.6");
-    interp!("what-moves-with-an-entering-permanent-isnt-used-for-its-entering");
+    interp!(
+        "instead-of-entering-keeps-the-copy",
+        "what-moves-with-an-entering-permanent-isnt-used-for-its-entering"
+    );
     // A judge forum question (Rules Q&A, "Discarding Twice the Same Card?", July 21, 2015,
     // https://apps.magicjudges.org/forum/topic/19866/), answered by a forum moderator
     // (Callum Milne, Rules NetRep) on August 4, 2015: "No, Norin cannot discard the land for

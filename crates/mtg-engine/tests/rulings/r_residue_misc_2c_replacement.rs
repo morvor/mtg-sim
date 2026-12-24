@@ -111,6 +111,7 @@ fn enduring_angel_two_players_whose_copies_cant_transform_draw_the_game() {
         "Enduring Angel // Angelic Enforcer",
         "if a single-faced permanent has become a copy of it. In that situation, you will lose the game."
     );
+    interp!("replacing-instructions-run-as-the-effect-applies");
     // Flame Rift's 4 damage to each player, both at 4 life, is one event.
     let mut t = TestGame::new(2);
     let original = t.battlefield(P1, ANGEL);
