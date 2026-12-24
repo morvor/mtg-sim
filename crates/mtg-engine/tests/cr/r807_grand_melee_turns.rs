@@ -4,6 +4,7 @@
 //! several stacks chooses the stack for their spells (CR 807.5b).
 
 use super::r800_common::*;
+use super::r807_grand_melee::trigger_source;
 use mtg_engine::ability::*;
 use mtg_engine::decision::{Action, Answer, Decision};
 use mtg_engine::game::GameConfig;
@@ -401,6 +402,38 @@ fn two_stacks() -> TestGame {
     t.g.turn.stage = Stage::Priority;
     t.g.turn.priority = Some(P2);
     t
+}
+
+/// Bomb Squad: "Whenever a creature has four or more fuse counters on it, ..." With Delney,
+/// Streetwise Lookout it triggers twice, and P2 puts one ability on each stack.
+#[test]
+fn a_state_trigger_on_two_stacks_waits_until_it_has_left_both() {
+    cr!("603.2d", "603.8", "807.5", "807.5b");
+    interp!("state-trigger-one-at-a-time");
+    let mut t = two_stacks();
+    let squad = t.battlefield(P2, "Bomb Squad");
+    t.battlefield(P2, "Delney, Streetwise Lookout");
+    let [wurm, giant] = ["Craw Wurm", "Hill Giant"].map(|c| t.battlefield(P1, c));
+    t.answer(P2, DecisionKind::Option, Answer::Index(0));
+    t.answer(P2, DecisionKind::Option, Answer::Index(1));
+    t.g.add_counters(Entity::Object(wurm), "fuse", 4, None);
+    t.settle();
+    let abilities = |t: &TestGame| {
+        let sources = t.g.stack.iter().map(|s| trigger_source(&t.g, *s));
+        sources.filter(|s| *s == Some(squad)).count()
+    };
+    assert_eq!(abilities(&t), 1);
+    t.g.add_counters(Entity::Object(giant), "fuse", 4, None);
+    // The one on the first marker's stack resolves; the other still waits on the second's.
+    t.resolve();
+    assert!(t.in_graveyard(P1, "Craw Wurm"));
+    assert_eq!(abilities(&t), 0);
+    grand_melee::switch_to(&mut t.g, 1);
+    assert_eq!(abilities(&t), 1);
+    // That one resolves too: now the ability triggers for the Giant.
+    t.resolve();
+    assert!(t.on_battlefield(giant));
+    assert_eq!(abilities(&t), 2);
 }
 
 fn chose_stack(t: &TestGame) -> bool {

@@ -434,6 +434,15 @@ no clear explanation goes to the coordinator as a conflict case first.
 - Engine: each listed card with a match in the graveyard is found: that one or one in the library. A listed card whose matches are all in the library may be left there.
 - Recorded: no exemption: the ruling stays cited for cards in the library; register `graveyard-match-must-be-found` (provisional); tests `tests/cr/r701_023b_graveyard_matches_are_found.rs` (`each_card_a_search_lists_is_found_if_its_in_the_graveyard`), `tests/cards/search_grammar.rs` (`a_card_named_forest_isn_t_any_forest`).
 
+### Season of the Witch: "every creature that could have been declared as an attacker" for untapped ones
+- Kind: narrower than stated
+- Status: open for review
+- Ruling, Season of the Witch (2013-09-20): "At the beginning of every end step, regardless of whose turn it is, the second ability triggers. When it resolves every creature that could have been declared as an attacker during that turn’s Declare Attackers Step but wasn’t will be destroyed."
+- Conflicts with: the card's Oracle text, which destroys only creatures that are untapped then: "At the beginning of the end step, destroy all untapped creatures that didn't attack this turn, except for creatures that couldn't attack."
+- Evidence: the ruling explains which creatures "couldn't attack" and leaves out the card's "untapped". A creature has to be untapped to be declared as an attacker (CR 508.1a), so the two agree for one that stays untapped, the usual case; a creature that could have attacked, didn't, and was tapped later in the turn (to pay a cost, by an effect) isn't destroyed. Found by work item judge-audit-3 (Dec 24): the blind judge noticed it too and followed the Oracle text.
+- Engine: only the creatures that are untapped as the ability resolves are destroyed.
+- Recorded: no exemption: the ruling stays cited for which creatures could have attacked; register `could-attack-is-an-attack-option-as-attackers-are-declared`; test `tests/cards/m_season_of_the_witch.rs` (`tapped_creatures_survive`).
+
 ## Misleading rulings
 
 ### Grudge Keeper: "only if they voted for none of those choices" when the opponent has several votes too

@@ -738,13 +738,13 @@ fn static_pumps_characteristic_defining() {
 
 #[test]
 fn static_pumps_granted_to_a_type() {
-    cr!("604.2", "613.1f", "514.2", "611.2c");
+    cr!("604.2", "613.1f", "514.2");
     cases(&[
         // "Sliver creatures you control have "When this creature enters, Slivers you control
         // get +1/+1 until end of turn if you're the monarch. Otherwise, you become the
         // monarch.""
         ("Regal Sliver", |t, n| {
-            cr!("603.6a", "726.1", "726.3");
+            cr!("603.6a", "611.2c", "726.1", "726.3");
             let b = t.battlefield(P0, "Grizzly Bears");
             let theirs = t.battlefield(P1, "Metallic Sliver");
             assert_eq!(t.g.monarch, None);

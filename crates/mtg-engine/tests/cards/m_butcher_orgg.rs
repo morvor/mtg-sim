@@ -29,11 +29,12 @@ fn blocked_it_can_still_hit_the_player() {
     let orgg = t.battlefield(P0, "Butcher Orgg");
     let giant = t.battlefield(P1, "Hill Giant");
     t.answer_yes(P0, true);
-    t.answer(P0, DecisionKind::Damage, Answer::Numbers(vec![6, 0]));
+    t.answer(P0, DecisionKind::Damage, Answer::Numbers(vec![4, 2]));
     t.set_step(P0, Step::BeginningOfCombat);
     t.attack(&[(orgg, Entity::Player(P1))], &[(giant, orgg)]);
-    assert_eq!(t.life(P1), 14);
+    assert_eq!(t.life(P1), 16);
     assert!(t.on_battlefield(giant));
+    assert_eq!(t.obj_now(giant).damage, 2);
 }
 
 #[test]
@@ -45,6 +46,10 @@ fn declining_assigns_normally() {
     t.answer_yes(P0, false);
     t.set_step(P0, Step::BeginningOfCombat);
     t.attack(&[(orgg, Entity::Player(P1))], &[(giant, orgg)]);
+    // P0 was offered the other way.
+    assert!(t.asked().iter().any(
+        |(p, d)| *p == P0 && matches!(d, Decision::YesNo { source: Some(s), .. } if *s == orgg)
+    ));
     assert_eq!(t.life(P1), 20);
     assert!(!t.on_battlefield(giant));
 }

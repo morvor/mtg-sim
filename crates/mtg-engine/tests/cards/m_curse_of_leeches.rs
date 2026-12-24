@@ -70,7 +70,7 @@ fn as_it_transforms_into_the_curse_its_controller_attaches_it_to_a_player() {
 
 #[test]
 fn the_choice_is_among_players_it_can_enchant() {
-    cr!("701.3a", "702.16c", "701.27i");
+    cr!("701.3a", "702.16j", "701.27i");
     interp!("attach-as-it-transforms-to-a-legal-player");
     let mut t = TestGame::new(2);
     let id = cast_then_night(&mut t, P1);
@@ -98,7 +98,7 @@ fn the_choice_is_among_players_it_can_enchant() {
 
 #[test]
 fn its_controller_is_offered_exactly_the_players_it_can_enchant() {
-    cr!("701.3a", "702.16c", "701.27i");
+    cr!("701.3a", "702.16j", "701.27i");
     interp!("attach-as-it-transforms-to-a-legal-player");
     // Three players: P1 has protection from everything, so P0 chooses between itself and
     // P2, and its choice (P2) is followed.

@@ -53,9 +53,12 @@ fn destroys_an_artifact_you_control() {
     cr!("701.8a");
     let mut t = TestGame::new(2);
     let zabaz = t.battlefield(P0, "Zabaz, the Glimmerwasp");
+    t.g.add_counters(Entity::Object(zabaz), "+1/+1", 1, None);
     let stone = t.battlefield(P0, "Mind Stone");
     t.lands(P0, "Mountain", 1);
     t.activate(P0, zabaz, 0, &[Entity::Object(stone)]).unwrap();
     t.resolve_all();
     assert!(!t.on_battlefield(stone));
+    assert!(t.in_graveyard(P0, "Mind Stone"));
+    assert!(t.on_battlefield(zabaz));
 }

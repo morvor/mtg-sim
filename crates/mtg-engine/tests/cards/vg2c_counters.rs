@@ -1000,6 +1000,8 @@ fn vg2c_grants_to_creatures_with_counters() {
             let none = t.battlefield(P0, "Hill Giant");
             let minus = with_counters(&mut t, P0, "Craw Wurm", "-1/-1", 1);
             grants(&mut t, s, "trample", c, &[none, minus], &[K::Trample]);
+            // The Shambler has such counters too.
+            offers(&t, P0, &[s], &[]);
         }),
         ("Helium Squirter", || {
             // "{1}: Target creature with a +1/+1 counter on it gains flying until end of

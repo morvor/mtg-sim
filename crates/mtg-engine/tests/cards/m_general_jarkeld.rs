@@ -74,10 +74,15 @@ fn nothing_changes_if_a_blocker_couldnt_block_the_other() {
     )
     .unwrap();
     t.resolve_all();
-    t.advance_to(P0, Step::EndOfCombat);
     // The Giant can't block the flying Angel: no switch.
+    let c = t.g.combat.as_ref().unwrap();
+    assert_eq!(c.blocking(hawk), vec![angel]);
+    assert_eq!(c.blocking(giant), vec![bears]);
+    t.advance_to(P0, Step::EndOfCombat);
     assert!(t.in_graveyard(P0, "Grizzly Bears"));
     assert!(t.in_graveyard(P1, "Wind Drake"));
+    // (The Angel, blocked by the Giant, would have killed it.)
+    assert!(t.on_battlefield(giant));
 }
 
 #[test]

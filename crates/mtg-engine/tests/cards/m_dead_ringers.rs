@@ -24,6 +24,7 @@ fn same_colors_are_destroyed() {
     ringers(&mut t, a, b);
     assert!(!t.on_battlefield(a));
     assert!(!t.on_battlefield(b));
+    assert_eq!(t.graveyard_size(P1), 2);
 }
 
 #[test]
@@ -74,4 +75,27 @@ fn two_colorless_creatures_are_the_same_colors() {
     ringers(&mut t, a, b);
     assert!(!t.on_battlefield(a));
     assert!(!t.on_battlefield(b));
+    assert_eq!(t.graveyard_size(P1), 2);
+}
+
+#[test]
+fn they_cant_be_regenerated() {
+    cr!("701.19c", "701.8a");
+    let mut t = TestGame::new(2);
+    let bears = t.battlefield(P1, "Grizzly Bears");
+    // "{1}{G}: Regenerate this creature."
+    let ape = t.battlefield(P1, "Gorilla Chieftain");
+    t.lands(P1, "Forest", 4);
+    t.activate(P1, ape, 0, &[]).unwrap();
+    t.resolve_all();
+    // Its shield saves it from being destroyed otherwise ...
+    t.g.destroy(ape, None);
+    t.settle();
+    assert!(t.on_battlefield(ape));
+    // ... but another one isn't applied to Dead Ringers' destruction.
+    t.activate(P1, ape, 0, &[]).unwrap();
+    t.resolve_all();
+    ringers(&mut t, bears, ape);
+    assert!(t.in_graveyard(P1, "Grizzly Bears"));
+    assert!(t.in_graveyard(P1, "Gorilla Chieftain"));
 }

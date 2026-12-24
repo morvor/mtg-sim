@@ -53,7 +53,7 @@ fn combat_damage_isnt_prevented() {
 
 #[test]
 fn the_prevention_ends_with_the_turn() {
-    cr!("615.1a", "611.2a");
+    cr!("615.1a", "611.2a", "514.2");
     let mut t = TestGame::new(2);
     let bears = t.battlefield(P0, "Grizzly Bears");
     shield(&mut t, bears);

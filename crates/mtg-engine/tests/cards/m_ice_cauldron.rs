@@ -13,8 +13,13 @@ fn pool(t: &TestGame, p: PlayerId) -> Vec<ManaType> {
 
 /// Charges the Cauldron with {X} = two Forests' mana, exiling `card`.
 fn charge(t: &mut TestGame, cauldron: ObjectId, card: ObjectId) {
+    charge_for(t, cauldron, card, 2);
+}
+
+/// Charges the Cauldron for X = `x` with two Forests' mana, exiling `card`.
+fn charge_for(t: &mut TestGame, cauldron: ObjectId, card: ObjectId, x: i64) {
     t.lands(P0, "Forest", 2);
-    t.answer(P0, DecisionKind::X, Answer::Number(2));
+    t.answer(P0, DecisionKind::X, Answer::Number(x));
     t.answer_choose(P0, &[Entity::Object(card)]);
     t.activate(P0, cauldron, 0, &[]).unwrap();
     t.resolve_all();
@@ -26,8 +31,11 @@ fn the_charged_mana_casts_the_exiled_card() {
     ruling!("Ice Cauldron", "The Cauldron counts only mana spent on it.");
     let mut t = TestGame::new(2);
     let cauldron = t.battlefield(P0, "Ice Cauldron");
+    // "Abilities you activate that aren't mana abilities cost {2} less to activate": X = 4
+    // costs two mana, and those two are noted.
+    t.battlefield(P0, "Zirda, the Dawnwaker");
     let bears = t.hand(P0, "Grizzly Bears");
-    charge(&mut t, cauldron, bears);
+    charge_for(&mut t, cauldron, bears, 4);
     assert!(t.in_exile("Grizzly Bears"));
     assert_eq!(t.counters(cauldron, "charge"), 1);
     t.g.untap(cauldron);
@@ -121,7 +129,7 @@ fn only_the_last_exiled_card_can_be_cast_with_the_mana() {
 
 #[test]
 fn the_exiled_cards_can_be_cast_with_other_mana_and_after_it_leaves() {
-    cr!("601.2");
+    cr!("601.3", "611.2a");
     ruling!(
         "Ice Cauldron",
         "If multiple cards are exiled by the Cauldron, any one of them can be cast."
@@ -158,7 +166,13 @@ fn the_exiled_cards_can_be_cast_with_other_mana_and_after_it_leaves() {
     t.cast(P0, exiled_bears).go();
     t.resolve();
     assert_eq!(t.named_on_battlefield("Grizzly Bears").len(), 1);
-    assert_eq!(t.zone(t.g.current(elves)), Zone::Exile);
+    // The later one too.
+    let exiled_elves = t.g.current(elves);
+    assert_eq!(t.zone(exiled_elves), Zone::Exile);
+    t.lands(P0, "Forest", 1);
+    t.cast(P0, exiled_elves).go();
+    t.resolve();
+    assert_eq!(t.named_on_battlefield("Llanowar Elves").len(), 1);
 }
 
 #[test]

@@ -166,10 +166,6 @@ fn optional_modifiers_can_have_costs() {
         "Snickering Squirrel",
         "You decide whether to use Snickering Squirrel right after you see the result of the die roll."
     );
-    ruling!(
-        "Monitor Monitor",
-        "If you roll multiple dice at the same time, paying {1} will let you reroll any number of those dice."
-    );
     supported("Snickering Squirrel");
     kitten_card();
     let mut t = TestGame::new(2);

@@ -326,7 +326,8 @@ fn a_kicker_a_cost_reduction_for_the_targets_pays_for_is_offered() {
 fn a_repeatable_cost_counts_creatures_that_can_convoke_the_spell() {
     cr!("118.3", "601.2b", "601.2h", "702.33c", "702.51a");
     supported("Chief Engineer");
-    // "Artifact spells you cast have convoke.": Chief Engineer, three Bears and a land.
+    // "Artifact spells you cast have convoke.": Chief Engineer, three Bears and a land pay
+    // for it twice ({4}), but not three times ({6}).
     let mut t = TestGame::new(2);
     t.battlefield(P0, "Chief Engineer");
     for _ in 0..3 {
@@ -334,9 +335,16 @@ fn a_repeatable_cost_counts_creatures_that_can_convoke_the_spell() {
     }
     t.lands(P0, "Wastes", 1);
     let spell = t.hand(P0, "Everflowing Chalice");
-    pay(&mut t, &[Answer::Number(0)]);
-    t.cast(P0, spell).go();
+    pay(&mut t, &[Answer::Number(3)]);
+    assert!(t.cast(P0, spell).try_go().is_err());
     assert_eq!(offers(&t, "multikicker"), vec![UpTo(Some(2))]);
+    pay(&mut t, &[Answer::Number(2)]);
+    t.cast(P0, spell).go();
+    let mine = t.g.permanents().filter(|o| o.controller == P0);
+    assert_eq!(mine.filter(|o| o.tapped).count(), 4);
+    t.resolve_all();
+    let chalice = t.named_on_battlefield("Everflowing Chalice")[0];
+    assert_eq!(t.counters(chalice, "charge"), 2);
 }
 
 #[test]

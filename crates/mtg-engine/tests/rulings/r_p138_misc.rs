@@ -388,29 +388,32 @@ fn ajani_reflexive_trigger_not_for_copies_of_a_cat_warrior_created_instead() {
     interp!("reflexive-trigger-per-specified-token");
     supported("Mirrormind Crown");
     const AJANI: &str = "Ajani, Nacatl Pariah // Ajani, Nacatl Avenger";
-    let mut t = TestGame::new(2);
-    let crown = t.battlefield(P0, "Mirrormind Crown");
-    let nacatl = t.battlefield(P0, "Wild Nacatl");
-    t.lands(P0, "Wastes", 2);
-    t.activate(P0, crown, 0, &[obj(nacatl)]).expect("equip");
-    t.resolve_all();
-    t.battlefield(P0, "Raging Goblin");
-    let card = t.graveyard(P0, AJANI);
-    let ajani = put_onto_battlefield(&mut t, P0, card, true).expect("entered");
-    // Mirrormind Crown's replacement: copies of Wild Nacatl instead of the Cat Warrior.
-    t.answer_yes(P0, true);
-    t.answer_targets(P0, &[pl(P1)]);
-    t.activate(P0, ajani, 1, &[]).expect("0 ability");
-    t.resolve();
-    assert_eq!(tokens(&t, P0).len(), 1);
-    assert_eq!(
-        t.named_on_battlefield("Wild Nacatl").len(),
-        2,
-        "a copy was made"
-    );
-    assert_eq!(t.stack_len(), 0, "no reflexive trigger");
-    t.resolve_all();
-    assert_eq!(t.life(P1), 20);
+    for copies in [true, false] {
+        let mut t = TestGame::new(2);
+        let crown = t.battlefield(P0, "Mirrormind Crown");
+        let nacatl = t.battlefield(P0, "Wild Nacatl");
+        t.lands(P0, "Wastes", 2);
+        t.activate(P0, crown, 0, &[obj(nacatl)]).expect("equip");
+        t.resolve_all();
+        // A red permanent other than Ajani.
+        t.battlefield(P0, "Raging Goblin");
+        let card = t.graveyard(P0, AJANI);
+        let ajani = put_onto_battlefield(&mut t, P0, card, true).expect("entered");
+        // Mirrormind Crown's replacement ("you may instead ..."): copies of Wild Nacatl
+        // instead of the Cat Warrior.
+        t.answer_yes(P0, copies);
+        t.answer_targets(P0, &[pl(P1)]);
+        t.activate(P0, ajani, 1, &[]).expect("0 ability");
+        t.resolve();
+        assert_eq!(tokens(&t, P0).len(), 1);
+        let nacatls = t.named_on_battlefield("Wild Nacatl").len();
+        assert_eq!(nacatls, if copies { 2 } else { 1 }, "a copy: {copies}");
+        // Only the Cat Warrior makes the reflexive ability trigger: 3 damage, for the token,
+        // the Nacatl and the Goblin.
+        assert_eq!(t.stack_len(), usize::from(!copies), "a copy: {copies}");
+        t.resolve_all();
+        assert_eq!(t.life(P1), if copies { 20 } else { 17 });
+    }
 }
 
 /// The rest of the register entry: "Create two ... tokens. When you do" with Doubling

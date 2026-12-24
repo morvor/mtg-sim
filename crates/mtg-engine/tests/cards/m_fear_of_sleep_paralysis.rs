@@ -37,12 +37,20 @@ fn your_own_permanents_lose_stun_counters_normally() {
 
 #[test]
 fn effects_cant_remove_them_either() {
-    cr!("122.1d");
+    cr!("101.2");
     let mut t = TestGame::new(2);
     t.battlefield(P0, "Fear of Sleep Paralysis");
     let bear = t.battlefield(P1, "Grizzly Bears");
     t.g.add_counters(Entity::Object(bear), "stun", 2, None);
     assert_eq!(t.g.remove_counters(Entity::Object(bear), "stun", 2), 0);
+    assert_eq!(t.counters(bear, "stun"), 2);
+    // P1's Vampire Hexmage: "Sacrifice this creature: Remove all counters from target
+    // permanent." Only the counter that isn't a stun counter is removed.
+    t.g.add_counters(Entity::Object(bear), "+1/+1", 1, None);
+    let hexmage = t.battlefield(P1, "Vampire Hexmage");
+    t.activate(P1, hexmage, 0, &[Entity::Object(bear)]).unwrap();
+    t.resolve_all();
+    assert_eq!(t.counters(bear, "+1/+1"), 0);
     assert_eq!(t.counters(bear, "stun"), 2);
 }
 

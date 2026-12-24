@@ -53,6 +53,29 @@ fn another_creature_is_sacrificed_for_a_spell_chief_engineer_gives_convoke() {
     assert!(wizards.iter().all(|w| is_tapped(&t, *w)));
     assert!(t.on_battlefield(engineer));
     assert!(!bears.iter().any(|b| t.on_battlefield(*b)));
+    // The ruling's case: Dazzling Theater ("Creature spells you cast have convoke."), a tapped
+    // creature with Opalescence. Horned Turtle ({2}{U}) can't be cast with the Theater
+    // sacrificed for {C}{C} and the Wizard tapped for {U}, since the spell no longer has
+    // convoke by then. With the Bears to sacrifice instead, it can.
+    supported("Dazzling Theater // Prop Room");
+    for with_bears in [false, true] {
+        let mut t = TestGame::new(2);
+        t.battlefield(P0, "Ashnod's Altar");
+        let theater = t.battlefield(P0, "Dazzling Theater // Prop Room");
+        assert!(mtg_engine::rooms::unlock(&mut t.g, theater, 0, P0));
+        t.battlefield(P0, "Opalescence");
+        let wizard = t.battlefield(P0, "Fugitive Wizard");
+        if with_bears {
+            t.battlefield(P0, "Grizzly Bears");
+        }
+        t.set_step(P0, Step::PrecombatMain);
+        assert!(t.obj_now(theater).is_creature() && t.g.tap(theater));
+        let turtle = t.hand(P0, "Horned Turtle");
+        assert_eq!(t.cast(P0, turtle).try_go().is_ok(), with_bears);
+        assert!(t.on_battlefield(theater));
+        assert_eq!(is_tapped(&t, wizard), with_bears);
+        assert!(t.named_on_battlefield("Grizzly Bears").is_empty());
+    }
 }
 
 #[test]

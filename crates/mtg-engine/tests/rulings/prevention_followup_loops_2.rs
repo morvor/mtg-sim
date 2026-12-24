@@ -6,12 +6,13 @@
 use crate::r_s01_common::supported;
 use crate::r_s25_common::lands_for_cost;
 use mtg_engine::decision::Answer;
+use mtg_engine::events::Event;
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
 use mtg_engine::*;
 
-/// `p` casts `name` with lands for its cost and lets it resolve.
-fn cast_resolve(t: &mut TestGame, p: PlayerId, name: &str, targets: &[Entity]) {
+/// `p` casts `name` with lands for its cost and lets it resolve; returns the spell.
+fn cast_resolve(t: &mut TestGame, p: PlayerId, name: &str, targets: &[Entity]) -> ObjectId {
     supported(name);
     lands_for_cost(t, p, name);
     let c = t.hand(p, name);
@@ -19,8 +20,9 @@ fn cast_resolve(t: &mut TestGame, p: PlayerId, name: &str, targets: &[Entity]) {
     if !targets.is_empty() {
         t.answer_targets(p, targets);
     }
-    t.cast(p, c).go();
+    let spell = t.cast(p, c).go();
     t.resolve_all();
+    spell
 }
 
 /// P0 has Purity and two Comeuppances, P1 has one. P0 applies the first Comeuppance, the
@@ -62,8 +64,8 @@ fn channel_harms_are_never_a_loop_of_mandatory_actions() {
     t.set_step(P0, Step::PrecombatMain);
     let mine = t.battlefield(P0, "Hill Giant");
     let theirs = t.battlefield(P1, "Hill Giant");
-    cast_resolve(&mut t, P0, "Channel Harm", &[Entity::Object(theirs)]);
-    cast_resolve(&mut t, P0, "Channel Harm", &[Entity::Object(theirs)]);
+    let first = cast_resolve(&mut t, P0, "Channel Harm", &[Entity::Object(theirs)]);
+    let second = cast_resolve(&mut t, P0, "Channel Harm", &[Entity::Object(theirs)]);
     cast_resolve(&mut t, P1, "Channel Harm", &[Entity::Object(mine)]);
     for pick in [0, 1, 1] {
         t.answer(P0, DecisionKind::Replacement, Answer::Index(pick));
@@ -73,9 +75,22 @@ fn channel_harms_are_never_a_loop_of_mandatory_actions() {
         t.answer_yes(P1, true);
     }
     cast_resolve(&mut t, P0, "Lightning Bolt", &[Entity::Player(P1)]);
-    assert_eq!(t.g.result, None, "{}", t.dump_log());
+    let log = t.dump_log();
+    assert_eq!(t.g.result, None, "{log}");
     assert_eq!((t.life(P0), t.life(P1)), (20, 20));
+    assert!(t.on_battlefield(mine) && t.on_battlefield(theirs));
     assert_eq!((t.obj_now(mine).damage, t.obj_now(theirs).damage), (0, 0));
+    // P0 applied the first, then the second twice, as they chose; then they had to choose
+    // differently.
+    let applied: Vec<ObjectId> = (t.g.turn_events.iter())
+        .filter_map(|e| match e {
+            Event::DamagePrevented { target, by, .. } if *target == Entity::Object(mine) => *by,
+            _ => None,
+        })
+        .collect();
+    assert_eq!(applied[..3], [first, second, second], "{log}");
+    let told = |p: PlayerId| log.contains(&format!("{p} must choose differently to end a loop"));
+    assert_eq!((told(P0), told(P1)), (true, false), "{log}");
 }
 
 /// Each player has a Channel Harm targeting the other's Hill Giant, P0 also Vigor ("If damage

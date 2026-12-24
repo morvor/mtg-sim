@@ -229,16 +229,7 @@ impl Game {
                                 | Sel::Var(_)),
                         } => {
                             let mut able = self.resolve_objects(what, ctx);
-                            able.retain(|&o| {
-                                let x = self.obj(o);
-                                x.tapped
-                                    && !x.phased_out
-                                    && !crate::prohibitions::object_cant(
-                                        self,
-                                        o,
-                                        ObjectAction::Untapped,
-                                    )
-                            });
+                            able.retain(|&o| crate::draw_rules::could_untap(self, o));
                             Some(able)
                         }
                         _ => None,
@@ -1725,11 +1716,11 @@ impl Game {
                         forced.as_deref(),
                     );
                     // A player chose new targets for it (CR 115.7): "whenever a player
-                    // chooses one or more targets" (`kw/put_onto_stack.rs`). Not when the
-                    // effect names the new target itself ("change the target of target
-                    // spell or ability to ~"): the player chooses nothing.
-                    let named = forced.as_ref().is_some_and(|v| v.len() == 1);
-                    if this && !quiet && !named {
+                    // chooses one or more targets" (`kw/put_onto_stack.rs`). Also when the
+                    // effect names the new target ("change a target of target spell or
+                    // ability to this creature"): to change a target is to choose a new one
+                    // (glossary; register changing-a-target-to-a-named-one-is-choosing-it).
+                    if this && !quiet {
                         crate::kw::put_onto_stack::report_new_targets(self, p, o);
                     }
                     changed |= this;

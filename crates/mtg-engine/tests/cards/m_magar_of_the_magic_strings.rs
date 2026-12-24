@@ -79,4 +79,14 @@ fn each_face_down_permanent_copies_its_own_noted_card() {
     assert_eq!(t.life(P1), 20 - 3);
     assert_eq!(t.hand_size(P0), hand + 2);
     assert!(t.on_battlefield(bolt));
+    // Next turn only the face-down Lightning Bolt attacks: its copy is Lightning Bolt.
+    t.advance_to(P1, Step::Upkeep);
+    t.advance_to(P0, Step::PrecombatMain);
+    let hand = t.hand_size(P0);
+    t.answer_yes(P0, true);
+    t.answer_yes(P0, true);
+    t.answer_targets(P0, &[Entity::Player(P1)]);
+    t.attack(&[(bolt, Entity::Player(P1))], &[]);
+    assert_eq!(t.life(P1), 20 - 3 - 3 - 3);
+    assert_eq!(t.hand_size(P0), hand);
 }
