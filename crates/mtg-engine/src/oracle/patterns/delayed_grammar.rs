@@ -754,7 +754,9 @@ fn f_delayed_continues(l: &str, prev: &mut Effect, b: &mut Builder) -> bool {
     let Some(Effect::DelayedTrigger { body, .. }) = seq.last_mut() else {
         return false;
     };
-    body.effect = Effect::seq(vec![std::mem::take(&mut body.effect), e]);
+    let mut v = vec![std::mem::take(&mut body.effect), e];
+    super::becomes_grammar::is_as_it_enters(l, &mut v);
+    body.effect = Effect::seq(v);
     let at = seq.len() - 1;
     for st in stores {
         let var_of = |x: &Effect| match x {

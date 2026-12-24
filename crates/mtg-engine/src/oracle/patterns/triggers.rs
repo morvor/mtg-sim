@@ -1172,6 +1172,15 @@ pub(crate) fn parse_subject(s: &str) -> Option<Subject> {
     parse_subject_core(s).or_else(|| super::trigger_grammar_zones::subject_ext(s))
 }
 
+/// "Fortified land": the land the source is attached to, "even if the permanent with the
+/// ability isn't" a Fortification (CR 301.5f, 301.6).
+pub(crate) fn fortified_land() -> Filter {
+    Filter::And(vec![
+        Filter::AttachedToSource,
+        Filter::Type(crate::types::CardType::Land),
+    ])
+}
+
 fn parse_subject_core(s: &str) -> Option<Subject> {
     let s = s.trim();
     let mk = |filter, self_only, one_or_more| {
@@ -1267,11 +1276,13 @@ fn parse_subject_core(s: &str) -> Option<Subject> {
         "enchanted artifact",
         "enchanted enchantment",
         "enchanted planeswalker",
-        "fortified land",
     ] {
         if s == p {
             return mk(Filter::AttachedToSource, false, false);
         }
+    }
+    if s == "fortified land" {
+        return mk(fortified_land(), false, false);
     }
     if let Some(r) = s.strip_prefix("one or more ") {
         let (f, plural, tail) = parse_object_phrase(r)?;

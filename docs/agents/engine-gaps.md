@@ -3067,3 +3067,23 @@ Two errors in Grand Melee, both older than the item, that its review found by re
   such a stack.
 - **A player who leaves leaves their abilities behind on the other markers' stacks** (S). `remove_player_objects` (`multiplayer/mod.rs`)
   takes what isn't represented by a card off the current marker's stack only, against 800.4a.
+
+## Left by the review of data-refresh (Dec 24), older than the item
+
+- **Whether a "When you cast this spell" trigger is a spell** (S). Such a trigger's source is a spell on the stack, and a targeting
+  restriction asks whether the *source* is a spell, not whether the ability is one (`TargetRestriction::Sources` and `OpponentsSources` in
+  `stack.rs`, matched on `ability_source_of`). So "can't be the target of spells" (Spectral Shield, Dense Foliage) wrongly stops
+  Ulamog, the Infinite Gyre's trigger, against Spectral Shield's ruling (2009-10-01) "The enchanted creature can still be the target of abilities.",
+  and "can't be the target of abilities" (Shanna, Sisay's Legacy, Species 8472, Artifact Ward) wrongly allows it. Found by reading, not
+  played. The other qualities are the source's (CR 113.7), but `Filter::Spell` and `Filter::SpellOnStack`, also inside `Not`, `And` and `Or`, should be
+  asked of the targeting object itself. `stack_export.rs` has the same reading, so `stack-diff` can't see it: change both. Test:
+  `tests/cards/restriction_grammar_rules.rs` with `target_candidates`, Grizzly Bears with Spectral Shield and Shanna against Ulamog.
+- New cards that compile to the wrong thing: `docs/agents/items/cards7-review.md`.
+
+## Left by the review of user-decisions-dec23-d, points 13, 14, 18 and 25 (Dec 24)
+
+- **The creature Lim-Dûl the Necromancer returns isn't a Zombie as it enters** (S, one card). "If it's a creature, it's a Zombie in addition to its
+  other creature types." compiles to a change made once the card is on the battlefield (`conditional_rider` leaves a condition about the
+  permanent itself to `conditional_followups`), so Noxious Ghoul doesn't see a Zombie enter. What an effect says a permanent it returns "is"
+  applies as the permanent enters (CR 611.2e), as it does for Grave Betrayal and the rest: `Destination::with_mods` needs a condition that
+  looks at the permanent as it enters.

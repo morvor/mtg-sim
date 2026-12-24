@@ -15,7 +15,7 @@ use smol_str::SmolStr;
 
 /// The card types the words of a description name ("artifact or land", "attacking creature",
 /// "Equipment", which is an artifact); `None` if they name none ("nonland permanent").
-fn named_card_types(f: &Filter) -> Option<CardTypeSet> {
+pub(super) fn named_card_types(f: &Filter) -> Option<CardTypeSet> {
     match f {
         Filter::Type(t) => Some(CardTypeSet::single(*t)),
         Filter::Subtype(s) => {
@@ -624,6 +624,7 @@ pub fn parse_effect_text(t: &str, b: &mut Builder) -> Option<Effect> {
             super::patterns::oracle_hardening_referents::note_player_mention(&s, b);
             super::patterns::oracle_hardening_referents::note_counters_on_source(&mut e, b);
             effects.push(e);
+            super::patterns::becomes_grammar::is_as_it_enters(&s, &mut effects);
             b.sentences += 1;
         }
         // "Create an X/X ... token, where X is half your life total, rounded up. It deals X

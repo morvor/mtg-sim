@@ -51,9 +51,11 @@ reports on them as they are).
    data, the previous sweep results carried over. It needs the structure log
    (`--logs DIR`, default `target/structlog`); when there is none the script makes it with
    `MTG_STRUCTURE_LOG=… cargo test --workspace` (the tests read the repository's data).
-   The new cards of the counted pool (playable paper cards legal somewhere) are the new
-   names this file lists: `target/new-set/new-cards.txt`.
-7. **Sweep the new cards**: `mtg-sim --every-card --names target/new-set/new-cards.txt`
+   The new cards of the counted pool (playable paper cards legal somewhere) are the ones
+   this file lists and the previous tier file doesn't, new names and cards that became
+   legal: `target/new-set/new-cards.txt`. With the cards whose text changed they make
+   `target/new-set/sweep-cards.txt`.
+7. **Sweep the new and changed cards**: `mtg-sim --every-card --names target/new-set/sweep-cards.txt`
    (`--threads N`, default 3; `--no-sweep` skips it), then `verified --fuzz-from <previous
    tiers> --report <that sweep>` merges the new cards' results over the carried-over
    ones: `target/new-set/verified-cards.tsv`. Failing games are what the sweep is for
@@ -97,7 +99,7 @@ Exit codes: 0 report written, 2 usage, 3 a download failed, 4 a build or tool fa
 * The CR download (`download-cr`, link discovery on the rules page included).
 * The conversion of a Scryfall bulk file (a JSON array) into `.jsonl.gz`, offline, on a
   sample of the rulings: identical objects, byte-identical output on a second run.
-* Not tested: the Scryfall download (`download-scryfall`): `api.scryfall.com` was blocked
-  by the network policy of the environment the script was written in. It follows
-  Scryfall's documented bulk-data API; run it once by hand and check
-  `data/manifest.json` before relying on it.
+* The Scryfall download (`download-scryfall`), first run on Dec 24, 2026: the 2026-12-24
+  files, cards, rulings and tags, in the JSON-lines form.
+* Requests send a generic User-Agent (`card-data-refresh/1.0`): never the project's name or
+  the user's.

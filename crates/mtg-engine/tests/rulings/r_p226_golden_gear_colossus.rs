@@ -16,6 +16,11 @@ const TETZIN: &str = "Tetzin, Gnome Champion // The Golden-Gear Colossus";
 fn colossus_targets(artifact: &str) -> (TestGame, ObjectId) {
     let mut t = TestGame::new(2);
     let a = t.battlefield(P0, artifact);
+    colossus_targets_on(t, a)
+}
+
+/// The same, with the artifact `a` already on `t`'s battlefield.
+fn colossus_targets_on(mut t: TestGame, a: ObjectId) -> (TestGame, ObjectId) {
     let from = t.asked().len();
     t.answer_targets(P0, &[Entity::Object(a)]);
     let colossus = enter_transformed(&mut t, P0, TETZIN);
@@ -36,20 +41,28 @@ fn colossus_targets(artifact: &str) -> (TestGame, ObjectId) {
 #[test]
 fn golden_gear_colossus_can_target_pestilent_cauldron_but_it_doesnt_transform() {
     cr!("701.27a", "701.27e");
-    // The ruling's reason ("only transforming double-faced cards and transforming tokens
-    // can transform") predates the Marvel's Spider-Man CR update effective 2025-09-19,
-    // which let modal double-faced cards transform (CR 701.27a, 712.3); its outcome for
-    // Pestilent Cauldron holds because Cauldron's other face, Restorative Burst, is a
-    // sorcery (CR 701.27e).
+    // The ruling's older version ("only transforming double-faced cards and transforming
+    // tokens can transform") predated the Marvel's Spider-Man CR update effective
+    // 2025-09-19, which let modal double-faced cards transform (CR 701.27a, 712.3). Its
+    // example, Pestilent Cauldron, still doesn't: Cauldron's other face, Restorative Burst,
+    // is a sorcery (CR 701.27e).
     ruling!(
         "Tetzin, Gnome Champion // The Golden-Gear Colossus",
-        "Choosing an artifact represented by a modal double-faced card (Pestilent Cauldron from Strixhaven, for example) won't cause that permanent to transform."
+        "You can target any double-faced artifact you control with The Golden-Gear Colossus's triggered ability. Due to a 2025 rules change, all double-faced cards and transforming tokens can transform."
     );
     supported(TETZIN);
     let (t, cauldron) = colossus_targets("Pestilent Cauldron // Restorative Burst");
     assert!(t.on_battlefield(cauldron));
     assert_eq!(name_of(&t, cauldron), "Pestilent Cauldron");
     assert_eq!(face(&t, cauldron), FaceState::Front);
+    // A modal double-faced artifact whose other face is a permanent's transforms: Tergrid's
+    // Lantern turns into Tergrid, God of Fright.
+    let mut t = TestGame::new(2);
+    let lantern = enter_transformed(&mut t, P0, "Tergrid, God of Fright // Tergrid's Lantern");
+    assert_eq!(name_of(&t, lantern), "Tergrid's Lantern");
+    let (t, lantern) = colossus_targets_on(t, lantern);
+    assert_eq!(name_of(&t, lantern), "Tergrid, God of Fright");
+    assert_eq!(face(&t, lantern), FaceState::Front);
     // A nonmodal double-faced artifact transforms.
     let (t, map) = colossus_targets("Treasure Map // Treasure Cove");
     assert_eq!(name_of(&t, map), "Treasure Cove");

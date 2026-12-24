@@ -957,10 +957,12 @@ impl Game {
                         layer1: None,
                         created_turn: self.turn.number,
                     });
-                    // CR 205.3d: not a subtype it can't have as it enters (Rise from the
-                    // Grave returning a noncreature God, `subtype_gain.rs`).
-                    crate::subtype_gain::lock_ungainable_parts(self, first);
-                    // CR 113.11: nor an ability it can't have (Valkyrie's Call's "It has
+                    // What it "is" applies from now on, with CR 205.3d checked
+                    // continuously: a subtype it can't have as it enters (Rise from the
+                    // Grave returning a God that isn't a creature) isn't lost for good, so
+                    // it's a Zombie whenever it's a creature (register
+                    // `returned-permanent-is-the-type-whenever-it-can-be`). An ability it
+                    // can't have isn't added at all (CR 113.11: Valkyrie's Call's "It has
                     // flying" for a creature that can't have flying, `kw/cant_have.rs`).
                     crate::kw::cant_have::drop_ungrantable_keywords(self, first);
                 }

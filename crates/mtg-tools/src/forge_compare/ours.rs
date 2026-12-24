@@ -602,6 +602,7 @@ fn static_tags(variant: &str, payload: &Node) -> Vec<String> {
                             | "RemoveSupertypes"
                             | "AddSubtypes"
                             | "RemoveSubtypes"
+                            | "SetSubtypes"
                             | "SetTypes"
                             | "AllCreatureTypes"
                             | "RemoveAllCreatureTypes"
@@ -1224,6 +1225,7 @@ fn copy_mods(mods: Option<&Node>, ab: &mut Ability) {
             | "AddSupertypes"
             | "AddSubtypes"
             | "RemoveSubtypes"
+            | "SetSubtypes"
             | "SetTypes"
             | "AllCreatureTypes"
             | "RemoveAllCreatureTypes" => "copy:types".into(),

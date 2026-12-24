@@ -344,7 +344,7 @@ pub fn legal_aura_attachment(g: &Game, obj: ObjectId, to: Entity) -> bool {
 
 /// CR 701.3a: "An Aura, Equipment, or Fortification can't be attached to an object or player
 /// it couldn't enchant, equip, or fortify, respectively": a permanent with several of those
-/// subtypes (an Aura or a Fortification that Bludgeon Brawl makes an Equipment) must be legal
+/// subtypes (an Aura under Bludgeon Brawl, a Fortification under Dan Lewis) must be legal
 /// as each. `aura_only` checks an Aura only as an Aura.
 fn legal_attachment_by(
     g: &Game,
@@ -473,7 +473,9 @@ fn might_enter_as_aura(g: &Game, mv: &MoveEv) -> bool {
         // Lion): what an effect says it is as it enters.
         || mv.etb.with_mods.as_ref().is_some_and(|(_, _, mods)| {
             mods.iter().any(|m| match m {
-                Modification::SetTypes { subtypes, .. } | Modification::AddSubtypes(subtypes) => {
+                Modification::SetTypes { subtypes, .. }
+                | Modification::AddSubtypes(subtypes)
+                | Modification::SetSubtypes(subtypes) => {
                     subtypes.iter().any(|s| s == "Aura")
                 }
                 _ => false,
