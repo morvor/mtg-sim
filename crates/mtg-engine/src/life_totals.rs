@@ -9,7 +9,7 @@ pub const PAID_LIFE: &str = "pay life";
 use crate::ability::{Effect, PlayerRef, Value};
 use crate::eval::Ctx;
 use crate::game::{Game, Variant};
-use crate::replacement::ReplEvent;
+use crate::replacement::{ReplEvent, ReplKey};
 use crate::types::*;
 
 /// The normal starting life total (CR 119.1).
@@ -137,8 +137,9 @@ pub fn share_team_life(g: &mut Game, p: PlayerId) {
 /// `life-total-reduced-by-an-event-replaced-once`).
 #[derive(Clone, Debug, Default)]
 pub struct EventLife {
-    /// The gains and losses of life offered so far, as the effects on them leave them.
-    pub(crate) others: Vec<ReplEvent>,
+    /// The gains and losses of life offered so far, as the effects on them leave them, each
+    /// with those effects.
+    pub(crate) others: Vec<(ReplEvent, Vec<ReplKey>)>,
     /// The players whose gains and losses are still to be offered, the next one last.
     pub(crate) to_come: Vec<PlayerId>,
     /// The players who'd have lost life when an effect replaced the event's reducing their
@@ -279,21 +280,25 @@ impl Game {
                     // self-replacement effect.
                     let mut evs = self.replace_self_only(gain);
                     evs.retain(|e| !matches!(e, ReplEvent::GainLife { .. }));
-                    evs
+                    let applied = self.repl_context.last().cloned().unwrap_or_default();
+                    evs.into_iter().map(|e| (e, applied.clone())).collect()
                 } else {
-                    self.replace(gain)
+                    self.replace_noting_applied(gain, None)
                 }
             } else if self.cant_lose_life(player) {
                 continue;
             } else {
-                self.replace(ReplEvent::LoseLife {
+                let loss = ReplEvent::LoseLife {
                     player,
                     amount,
                     from_damage,
-                })
+                };
+                self.replace_noting_applied(loss, None)
             };
-            self.event_life.others.extend(evs.iter().cloned());
-            offered.events.extend(evs.into_iter().map(|e| (i, e)));
+            offered
+                .events
+                .extend(evs.iter().map(|(e, _)| (i, e.clone())));
+            self.event_life.others.extend(evs);
             let waiting = self.zones.instead_waiting.as_ref().map_or(0, Vec::len);
             waiting_for.resize(waiting, i);
             // An effect that looks at all that happens to a life total waits for the last of it
@@ -309,19 +314,21 @@ impl Game {
             let Some(at) = offered.events.iter().rposition(|(_, e)| of_whose(e)) else {
                 continue;
             };
-            let (j, loss) = offered.events.remove(at);
-            self.event_life.others.remove(at);
-            if self.reduction_is_replaced(&loss) {
+            let (j, _) = offered.events.remove(at);
+            let (loss, applied) = self.event_life.others.remove(at);
+            if self.reduction_is_replaced(&loss, &applied) {
                 self.event_life.reductions_only = true;
-                let evs = self.replace(loss);
+                let evs = self.replace_noting_applied(loss, Some(applied));
                 self.event_life.reductions_only = false;
-                self.event_life.others.extend(evs.iter().cloned());
-                offered.events.extend(evs.into_iter().map(|e| (j, e)));
+                offered
+                    .events
+                    .extend(evs.iter().map(|(e, _)| (j, e.clone())));
+                self.event_life.others.extend(evs);
                 let waiting = self.zones.instead_waiting.as_ref().map_or(0, Vec::len);
                 waiting_for.resize(waiting, j);
             } else {
-                self.event_life.others.insert(at, loss.clone());
-                offered.events.insert(at, (j, loss));
+                offered.events.insert(at, (j, loss.clone()));
+                self.event_life.others.insert(at, (loss, applied));
             }
         }
         let of_event = std::mem::replace(&mut self.event_life, outer);
@@ -345,8 +352,8 @@ impl Game {
         count: impl Fn(&ReplEvent) -> bool,
     ) -> i32 {
         let whose = life_scope(self, p);
-        let others = self.event_life.others.iter().filter(|e| count(e));
-        let rest: i64 = others
+        let others = self.event_life.others.iter().map(|(e, _)| e);
+        let rest: i64 = (others.filter(|e| count(e)))
             .filter_map(|e| match e {
                 ReplEvent::GainLife { player, amount } => Some((player, i64::from(*amount))),
                 ReplEvent::LoseLife { player, amount, .. } => Some((player, -i64::from(*amount))),
@@ -369,6 +376,22 @@ impl Game {
             && after <= i64::from(to)
             && !of_whose(&self.event_life.to_come)
             && !of_whose(&self.event_life.reduction_replaced)
+    }
+
+    /// Notes that an effect replaces all of the event's reducing the life total `p` loses life
+    /// from, and returns the effects that have been applied to any of the losses it replaces,
+    /// `applied` to this one: they've had their one opportunity (CR 614.5), and don't apply to
+    /// what's done instead.
+    pub(crate) fn replace_reduction(&mut self, p: PlayerId, applied: &[ReplKey]) -> Vec<ReplKey> {
+        self.event_life.reduction_replaced.push(p);
+        let whose = life_scope(self, p);
+        let mut all = applied.to_vec();
+        for (e, applied) in &self.event_life.others {
+            if lost_by(e).is_some_and(|q| whose.contains(&q)) {
+                all.extend(applied);
+            }
+        }
+        all
     }
 }
 

@@ -301,6 +301,58 @@ fn life_lost_instead_of_gained_is_part_of_what_the_event_does() {
 }
 
 #[test]
+fn what_applied_to_one_of_the_losses_replaced_doesnt_apply_to_what_replaces_them() {
+    cr!("614.5", "614.6", "616.1f", "119.5", "120.4c", "810.9a");
+    interp!("life-total-reduced-by-an-event-replaced-once");
+    // P0, at 1 life, is dealt 3 damage as their Vampire Nighthawk (lifelink) deals 4, and P1's
+    // Tainted Remedy has them lose that much life instead of gaining it. Enduring Angel replaces
+    // both losses, so the Remedy has had its opportunity to affect what replaces them: the 2
+    // life P0 gains to end up at 3. Without the lifelink it applies to that: they lose 2 life
+    // instead, which a second Angel can replace in turn, and the Remedy not again.
+    for (lifelink, angels, ends_at) in [(4, 1, 3), (0, 1, -1), (0, 2, 3)] {
+        let mut t = TestGame::new(2);
+        let angels: Vec<ObjectId> = (0..angels).map(|_| t.battlefield(P0, ANGEL)).collect();
+        t.battlefield(P1, "Tainted Remedy");
+        set_life(&mut t, &[P0], 1);
+        let nighthawk = t.battlefield(P0, "Vampire Nighthawk");
+        let wurm = t.battlefield(P1, "Craw Wurm");
+        let mut damage = vec![(wurm, Entity::Player(P0), 3)];
+        if lifelink > 0 {
+            damage.push((nighthawk, Entity::Player(P1), lifelink));
+        }
+        t.g.deal_damage_batch(damage, true);
+        assert_eq!(t.life(P0), ends_at, "{lifelink}, {} Angels", angels.len());
+        assert!(angels.iter().all(|a| transformed(&t, *a)), "{lifelink}");
+    }
+    // P2's Bloodletter of Aclazotz: "If an opponent would lose life during your turn, they lose
+    // twice that much life instead." It applies to P0's loss of life, and then P1 chooses
+    // Enduring Angel for theirs, or, as the monarch, Archon of Coronation ("damage doesn't cause
+    // you to lose life"), which leaves P0's for the Angel to replace. What they lose to end up
+    // at 3 isn't doubled.
+    supported("Bloodletter of Aclazotz");
+    for (archon, life) in [(false, 7), (true, 4)] {
+        let mut t = team_at(life);
+        t.set_step(P2, Step::PrecombatMain);
+        let angel = t.battlefield(P0, ANGEL);
+        if archon {
+            t.battlefield(P1, "Archon of Coronation");
+            t.g.monarch = Some(P1);
+            t.g.dirty = true;
+        }
+        t.battlefield(P2, "Bloodletter of Aclazotz");
+        pick_replacements(&mut t, P1, &[usize::from(archon)]);
+        combat_damage(&mut t, P2, &[(P0, 3), (P1, 3)]);
+        let choices = replacement_choices(&t);
+        assert_eq!(choices.len(), 1, "{choices:?}");
+        let picked = &choices[0].1[usize::from(archon)];
+        assert_eq!(picked.starts_with("Archon of Coronation"), archon);
+        assert_eq!(picked.starts_with("Enduring Angel"), !archon);
+        assert_eq!(t.life(P0), 3, "{archon}");
+        assert!(transformed(&t, angel), "{archon}");
+    }
+}
+
+#[test]
 fn life_lost_instead_of_gained_comes_on_top_of_a_life_floor() {
     cr!("614.1a", "614.6", "120.3a", "120.3f", "120.4c");
     interp!("life-total-reduced-by-an-event-replaced-once");

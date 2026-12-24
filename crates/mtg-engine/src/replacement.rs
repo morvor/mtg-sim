@@ -710,6 +710,24 @@ impl Game {
         out
     }
 
+    /// [`Game::replace`] for a part of an event, to which `applied` have been applied before:
+    /// each event it becomes, with the effects applied (or declined) on the way to it (CR
+    /// 614.5).
+    pub(crate) fn replace_noting_applied(
+        &mut self,
+        ev: ReplEvent,
+        applied: Option<Vec<ReplKey>>,
+    ) -> Vec<(ReplEvent, Vec<ReplKey>)> {
+        let applied = applied.or_else(|| self.repl_context.last().cloned());
+        let log = crate::replace_log::begin(self, &ev, "replace");
+        let out = self.atomically(|g| {
+            g.replace_rec(ev, applied.unwrap_or_default(), 0, Stage::All, None, None)
+        });
+        let events: Vec<ReplEvent> = out.iter().map(|(e, _)| e.clone()).collect();
+        crate::replace_log::end(self, log, &events);
+        out
+    }
+
     /// [`Game::replace`] for a later kind of the tokens one instruction creates for one
     /// player ("For each creature target player controls, create a token that's a copy of
     /// that creature.", Clone Legion), when `earlier` are the creation events of the earlier
@@ -1312,10 +1330,10 @@ impl Game {
     }
 
     /// Whether an effect that applies if a life total would be reduced to some number applies
-    /// to the loss of life `e` ("If your life total would be reduced to 0 or less").
-    pub(crate) fn reduction_is_replaced(&self, e: &ReplEvent) -> bool {
-        let applied: Vec<ReplKey> = self.repl_context.last().cloned().unwrap_or_default();
-        self.replacement_candidates(e, &applied, CandScope::All)
+    /// to the loss of life `e` ("If your life total would be reduced to 0 or less"), to which
+    /// `applied` have been applied.
+    pub(crate) fn reduction_is_replaced(&self, e: &ReplEvent, applied: &[ReplKey]) -> bool {
+        self.replacement_candidates(e, applied, CandScope::All)
             .iter()
             .any(|c| matches!(c.def.event, ReplacementEvent::LifeReducedTo { .. }))
     }
@@ -3495,13 +3513,17 @@ impl Game {
             }
             (ReplacementAction::Instead(effect), ev) => {
                 // (All of the event's reducing the life total, `event_reduces_life_to`.)
-                if let (
-                    ReplacementEvent::LifeReducedTo { .. },
-                    ReplEvent::LoseLife { player, .. },
-                ) = (&cand.def.event, &ev)
-                {
-                    self.event_life.reduction_replaced.push(*player);
-                }
+                let of_all;
+                let applied = match (&cand.def.event, &ev) {
+                    (
+                        ReplacementEvent::LifeReducedTo { .. },
+                        ReplEvent::LoseLife { player, .. },
+                    ) => {
+                        of_all = self.replace_reduction(*player, applied);
+                        &of_all
+                    }
+                    _ => applied,
+                };
                 if let Some(lost) = self.lost_instead_of_gained(&effect, &ev, &ctx) {
                     return lost;
                 }
