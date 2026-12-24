@@ -326,9 +326,8 @@ struct PendingThen {
 ///   from that source" (CR 615.8, 615.13), unless the additional effect is about the
 ///   recipient ("that creature").
 /// - From a static ability ("if damage would be dealt to this creature"): the damage to one
-///   recipient (Undergrowth Champion's ruling: "will apply once to all that damage"), but
-///   "once per source of damage" for damage that can't be prevented (Leyline of
-///   Punishment's).
+///   recipient (Undergrowth Champion's ruling: "will apply once to all that damage"),
+///   whether or not it can be prevented (CR 615.12a).
 ///
 /// An additional effect about the source of damage to a player (`ObjExpr::EventObject`)
 /// happens for each source.
@@ -337,7 +336,6 @@ fn happens_once_for(
     then: &[Template],
     source: ObjectId,
     recipient: Target,
-    preventable: bool,
 ) -> (Option<Target>, Option<ObjectId>) {
     let is_static = matches!(origin, Origin::Static { .. });
     let (affected, object) = then
@@ -347,7 +345,7 @@ fn happens_once_for(
     let about_source = object && matches!(recipient, Target::Player(_));
     (
         (is_static || affected || object).then_some(recipient),
-        (about_source || is_static && !preventable).then_some(source),
+        about_source.then_some(source),
     )
 }
 
@@ -2133,7 +2131,7 @@ impl<'a> Engine<'a> {
                         self.gains.extend(gains);
                     }
                 } else if !then.is_empty() {
-                    let about = happens_once_for(&eff.origin, then, source, recipient, preventable);
+                    let about = happens_once_for(&eff.origin, then, source, recipient);
                     let waiting = self.thens.last_mut().and_then(|v| {
                         v.iter_mut()
                             .find(|x| x.effect.id == eff.id && x.about == about && !x.gained)

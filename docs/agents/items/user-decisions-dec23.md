@@ -124,6 +124,11 @@ Evidence: docs/agents/reports/online-research-dec23-2/ (the skeptic files first)
 | 36 | CLAUDE.md | yes, done Dec 24 | the same |
 | new | research every decision again at the end of the project | items/final-decision-review.md | the same |
 
+## Settled from outside sources, Dec 24 (not decided by the user, who asked that such questions be settled without them and can overrule any)
+
+Items 80, 81, 83-91, 95, 97, 99, 100, Lich's all or nothing, and 78 but for loops with a draw: all as the engine has them. Sources and changes to the entries: docs/agents/items/deep-review-dec24.md. New: 702.16n (Spectra Ward) exempts only Auras
+already attached, a bug to fix.
+
 ## Notes
 
 - **RulesGuru may start.** Its terms allow non-commercial use with attribution, and not "for the development of machine learning models

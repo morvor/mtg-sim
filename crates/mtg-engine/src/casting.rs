@@ -3196,16 +3196,15 @@ impl Game {
         if tax > 0 {
             if let Some(life) = crate::game_rules::commander_tax_in_life(self, card) {
                 // "Rather than pay {2} for each previous time ..., pay 2 life that many
-                // times.": that many payments of 2 life, each its own (what replaces or
-                // triggers on paying life sees each one).
+                // times.": one payment of the total (register
+                // `commander-tax-in-life-one-payment`).
+                let total = life.saturating_mul(tax / 2);
+                let total = i32::try_from(total).unwrap_or(i32::MAX);
                 add_cost(
                     &mut cost,
                     &Cost {
                         mana: None,
-                        parts: vec![
-                            CostPart::PayLife(Value::Const(life as i32));
-                            (tax / 2) as usize
-                        ],
+                        parts: vec![CostPart::PayLife(Value::Const(total))],
                     },
                 );
             } else {
@@ -4540,6 +4539,7 @@ impl Game {
             si.cast.life_paid += paid.life;
             si.cast.loyalty_removed = paid.loyalty_removed;
         }
+        crate::noted_mana::choose_type(self, id, src, act);
         self.saved_ctx.insert(id, ctx.clone());
         // Amounts to divide that the costs set (CR 601.2d, 601.2h).
         self.divide_after_costs(id)?;
@@ -4790,7 +4790,7 @@ impl Game {
         {
             return false;
         }
-        // Several life payments: each from what the earlier ones left (CR 119.4).
+        // Life payments of several costs: each from what the earlier ones left (CR 119.4).
         if !crate::life_totals::life_payments_payable(self, p, cost, ctx) {
             return false;
         }

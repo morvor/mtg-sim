@@ -514,8 +514,8 @@ pub enum Action {
         /// 23). `event_amount` in these is the amount prevented. Over damage dealt at the
         /// same time a resolved effect's happens once, with the total, or once for each
         /// recipient if it refers to it (`event_recipient` etc.); a static ability's once for
-        /// each recipient, and each source if the damage can't be prevented (README
-        /// reading 26).
+        /// each recipient. Damage that can't be prevented counts as damage it applies to, but
+        /// not in the amount (README reading 26).
         #[serde(default)]
         then: Vec<Template>,
     },

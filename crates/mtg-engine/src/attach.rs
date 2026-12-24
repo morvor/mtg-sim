@@ -79,6 +79,8 @@ pub fn enchants_object(g: &Game, obj: ObjectId, to: ObjectId) -> bool {
             continue;
         };
         any = true;
+        // The keyword is consulted: it's exercised (see `structure`).
+        crate::structure::record(a, &o.chars.name, "keyword");
         ctx.link = a.link;
         let allowed = enchant_kw_player(k).is_none()
             && k.filter.as_ref().is_some_and(|f| g.matches(to, f, &ctx));

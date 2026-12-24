@@ -482,6 +482,9 @@ creature with no abilities (1/1 from Humility, +1/+1 counter, Giant Growth); the
    (Emissary of Soulfire ruling: "that many instances of exalted"; a counter named for a
    variant gives the variant, reading 30), hone counters in 7c on the equipped
    creature (only while the bearer is an Equipment attached to something).
+   A counter of a variant of a keyword (122.1b: "as well as any variants of those keywords")
+   gives that variant, beside the plain keyword a counter of its own gives: they are different
+   abilities (702.11d, 702.19c), and `add_keywords_of` finds the variant by its keyword.
 9. **Intrinsic mana abilities** (305.6) are added after layer 4 (when the land types are
    known), as abilities that layer-6 effects can remove (Humility ruling: animated lands lose
    them). They are added even if the object has its own ability with the same words (a
@@ -621,9 +624,9 @@ creature with no abilities (1/1 from Humility, +1/+1 counter, Giant Growth); the
   changes the text representing the name, mana cost, color indicator, power and toughness,
   with no exception for a characteristic the card lacks, so this crate takes the full text
   (a creature card with no mana cost, such as Dryad Arbor, gives the Shapeshifter none).
-  The engine follows the ruling (keeping its own mana cost, so blue and green), a reading
-  the user decided (register `full-text-undefined-mana-cost`); the harness counts this
-  disagreement under that reading (nversion-layers-2).
+  The project owner decided the same on December 23 (the Shapeshifter has the card's missing
+  mana cost, mana value 0 and its colors only), so the engine agrees and the ruling is treated
+  as outdated.
 - Lignify (2007): "Lignify will overwrite static abilities that come from the creature itself
   (such as the one on Verduran Enchantress)" — Verduran Enchantress's ability is triggered, so
   the example doesn't fit (the same set's Dauntless Dourbark, named by another Lignify ruling,
