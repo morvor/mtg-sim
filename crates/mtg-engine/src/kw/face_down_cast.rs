@@ -17,12 +17,14 @@
 //!   permanent the spell becomes (CR 400.7a-d, `linked_notes::followed`), which goes on
 //!   after the source has left the battlefield (ruling); as it's turned face up its
 //!   "enters" abilities don't apply (CR 708.8). The spells are kept in the linked-object
-//!   store under [`SPELLS`].
+//!   store under [`SPELLS`] until the permanent has been turned face up, by this effect or
+//!   any other way: from then on the effect doesn't apply, though it's face down again.
 
 use super::{KeywordRegistration, KeywordRules};
 use crate::ability::Var;
 use crate::casting::CastOption;
 use crate::eval::Ctx;
+use crate::events::Event;
 use crate::game::Game;
 use crate::keywords::KeywordKind;
 use crate::linked_notes::{followed, LinkKey, Noted};
@@ -99,6 +101,12 @@ fn turn_up_instead(g: &mut Game, obj: ObjectId) {
     let by = g.obj(obj).controller;
     g.log(|g| format!("{} is turned face up instead", g.describe(obj)));
     crate::facedown::turn_face_up_by(g, obj, by);
+    forget(g, obj);
+}
+
+/// `obj` has been turned face up: the effect no longer applies to it ("has not been turned
+/// face up"), even if it's turned face down again.
+fn forget(g: &mut Game, obj: ObjectId) {
     if let Some(p) = g.obj(obj).prev {
         g.linked_notes
             .retain(&LinkKey::rule(SPELLS), |r| r[0] != Noted::Object(p));
@@ -164,6 +172,13 @@ impl KeywordRules for FaceDownCast {
                 .insert(crate::ability::vars::IT, vec![Entity::Object(spell)]);
         }
         true
+    }
+
+    fn on_event(&self, g: &mut Game, ev: &Event) {
+        // Turned face up for its morph cost or by an effect.
+        if let Event::TurnedFaceUp { obj, .. } = ev {
+            forget(g, *obj);
+        }
     }
 
     fn before_tap(&self, g: &mut Game, obj: ObjectId) {
