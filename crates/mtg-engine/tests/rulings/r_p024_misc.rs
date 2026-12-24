@@ -284,26 +284,41 @@ fn identity_thief_copying_a_hamlet_captain_that_became_a_permeating_mass() {
     assert_eq!(t.pt(thief), (1, 3));
 }
 
-// --- Undefined characteristics, nothing to copy ---------------------------------------------
+// --- A card with no mana cost, nothing to copy ----------------------------------------------
 
 #[test]
-fn volraths_shapeshifter_keeps_its_own_undefined_characteristics() {
-    cr!("612.6", "202.2", "202.2e", "202.3");
-    ruling!("Volrath's Shapeshifter", "If the top card in the graveyard has any other undefined characteristics, then those characteristics are not acquired and the shapeshifter uses the characteristic from its own card.");
+fn volraths_shapeshifter_has_no_mana_cost_with_the_full_text_of_a_card_without_one() {
+    cr!("612.6", "202.1b", "202.2", "202.2e", "202.3a");
+    interp!("full-text-undefined-mana-cost");
+    ruling!(
+        "Volrath's Shapeshifter",
+        "this card uses the listed characteristics, including color and any other types"
+    );
     supported("Volrath's Shapeshifter");
     let mut t = TestGame::new(2);
     let shifter = t.battlefield(P0, "Volrath's Shapeshifter");
-    // Dryad Arbor has no mana cost: the Shapeshifter keeps {1}{U}{U}.
+    // Dryad Arbor has no mana cost, and a green color indicator: neither has the
+    // Shapeshifter a mana cost, and it isn't blue any more.
     t.graveyard(P0, "Dryad Arbor");
     t.g.recompute();
     assert_eq!(name_of(&t, shifter), "Dryad Arbor");
     assert_eq!(t.pt(shifter), (1, 1));
-    assert_eq!(mv_now(&mut t, shifter), 3);
+    assert!(t.obj_now(shifter).chars.mana_cost.is_none());
+    assert_eq!(mv_now(&mut t, shifter), 0);
+    assert_eq!(
+        t.obj_now(shifter).chars.colors,
+        ColorSet::single(Color::Green)
+    );
     assert_eq!(abilities_with(&t, shifter, "Discard a card"), 1);
-    // Blue from its own mana cost, green from Dryad Arbor's color indicator.
-    interp!("full-text-undefined-mana-cost");
-    let c = t.obj_now(shifter).chars.colors;
-    assert!(c.contains(Color::Blue) && c.contains(Color::Green));
+    // The other creature card without a mana cost: black and red.
+    t.graveyard(P0, "Asmoranomardicadaistinaculdacar");
+    t.g.recompute();
+    assert!(t.obj_now(shifter).chars.mana_cost.is_none());
+    assert_eq!(mv_now(&mut t, shifter), 0);
+    assert_eq!(
+        t.obj_now(shifter).chars.colors,
+        ColorSet::single(Color::Black).union(ColorSet::single(Color::Red))
+    );
     // A creature card with a mana cost: the Shapeshifter takes it.
     t.graveyard(P0, "Hill Giant");
     t.g.recompute();

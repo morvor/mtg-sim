@@ -843,7 +843,6 @@ pub(crate) fn parse_subject(
         ("equipped creature", CardType::Creature, false, true),
         ("enchanted permanent", CardType::Creature, false, false),
         ("enchanted land", CardType::Land, true, false),
-        ("fortified land", CardType::Land, true, false),
         ("enchanted artifact", CardType::Artifact, false, false),
         (
             "enchanted artifact creature",
@@ -869,6 +868,18 @@ pub(crate) fn parse_subject(
                 creatures,
             });
         }
+    }
+    // "Fortified land": whatever land the source is attached to, even if the source isn't a
+    // Fortification (CR 301.5f, 301.6): not a creature that isn't a land, which a Fortification
+    // turned into an Equipment equips.
+    if s == "fortified land" {
+        return Some(Subject {
+            filter: super::triggers::fortified_land(),
+            it: Some(Sel::AttachedTo),
+            hint: CardType::Land,
+            lands: true,
+            creatures: false,
+        });
     }
     // "enchanted Mountain", "enchanted Equipment": the object the source is attached
     // to, of a kind the enchant ability already restricts it to.

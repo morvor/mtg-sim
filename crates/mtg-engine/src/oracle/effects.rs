@@ -635,6 +635,7 @@ pub fn parse_effect_text(t: &str, b: &mut Builder) -> Option<Effect> {
             super::patterns::oracle_hardening_referents::note_player_mention(&s, b);
             super::patterns::oracle_hardening_referents::note_counters_on_source(&mut e, b);
             effects.push(e);
+            super::patterns::becomes_grammar::is_as_it_enters(&s, &mut effects);
             b.sentences += 1;
         }
         // "Create an X/X ... token, where X is half your life total, rounded up. It deals X

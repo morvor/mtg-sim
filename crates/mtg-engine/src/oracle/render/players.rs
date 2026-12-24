@@ -662,7 +662,7 @@ impl Renderer<'_> {
 
     /// A selection of objects/players.
     pub(crate) fn sel(&mut self, s: &Sel, case: Case) -> String {
-        if let Some(n) = self.names.and_then(|n| n.selection(s)) {
+        if let Some(n) = self.selection_name(s) {
             return decline(n, case);
         }
         if let Some(r) = self.sel_extra(s, case) {
@@ -1301,7 +1301,7 @@ impl Renderer<'_> {
 
     /// A player reference.
     pub(crate) fn player(&mut self, p: &PlayerRef, case: Case) -> String {
-        if let Some(n) = self.names.and_then(|n| n.player(p)) {
+        if let Some(n) = self.player_name(p) {
             return decline(n, case);
         }
         let s = match p {
@@ -1672,7 +1672,7 @@ impl Renderer<'_> {
             PlayerFilter::Opponent => base("opponent"),
             PlayerFilter::NotYou => base("other player"),
             PlayerFilter::You | PlayerFilter::Controller => "you".into(),
-            PlayerFilter::Is(_) => "that player".into(),
+            PlayerFilter::Is(p) => self.that_player(*p),
             PlayerFilter::Monarch => "the monarch".into(),
             PlayerFilter::Defending => "defending player".into(),
             PlayerFilter::Active => "the active player".into(),
@@ -1738,7 +1738,7 @@ impl Renderer<'_> {
             PlayerFilter::Defending => "defending player".into(),
             PlayerFilter::Active => "the active player".into(),
             PlayerFilter::Ref(r) => self.player(r, Case::Obj),
-            PlayerFilter::Is(_) => "that player".into(),
+            PlayerFilter::Is(p) => self.that_player(*p),
             other => {
                 let n = self.player_filter_noun(other, Num::One);
                 with_article(&n)

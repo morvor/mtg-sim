@@ -5,7 +5,7 @@
 //! addition to its other types." (Drana), "They're black Zombies in addition to their
 //! other colors and types and they gain decayed." (Ghouls' Night Out), "They are Food
 //! artifacts with \"...\"" (Supper for Spiders), "It's an artifact." (Tom, Bert, and
-//! William).
+//! William), "It has base power and toughness 4/4." (Admiral Brass, Unsinkable).
 //!
 //! The sentence describes what the permanent is as it enters: a continuous effect of the
 //! resolving instruction that applies to it from the moment it's on the battlefield
@@ -51,7 +51,8 @@ pub(crate) fn last_battlefield_move(e: &mut Effect) -> Option<&mut Destination> 
 
 /// "is a Spirit in addition to its other types and gains decayed" → "becomes a Spirit
 /// in addition to its other types and gains decayed": the predicates of a "becomes"
-/// sentence about one object.
+/// sentence about one object. "Has base power and toughness 4/4" (Admiral Brass,
+/// Unsinkable) stays as it is.
 fn as_becomes(pred: &str) -> String {
     let p = pred
         .replace("their other colors and types", "its other colors and types")
@@ -65,7 +66,10 @@ fn as_becomes(pred: &str) -> String {
         .replace(", is ", ", becomes ");
     if let Some(r) = p.strip_prefix("is ") {
         format!("becomes {r}")
-    } else if let Some(r) = p.strip_prefix("has ") {
+    } else if let Some(r) = p
+        .strip_prefix("has ")
+        .filter(|r| !r.starts_with("base power "))
+    {
         format!("gains {r}")
     } else {
         p

@@ -226,6 +226,73 @@ fn eumidian_wastewaker_you_choose_first_and_a_player_who_cant_discard_sacrifices
     assert_eq!(t.hand_size(P0), 2);
 }
 
+/// "Discard two cards or sacrifice two permanents", performed for P1 (no card has a
+/// resolving choice with such an option in this shape: Remorseless Punishment's "unless" is
+/// asked elsewhere). P1 has `cards` cards in hand and `lands` lands; the options offered.
+fn two_or_two(cards: usize, lands: usize) -> Vec<String> {
+    let mut t = TestGame::new(2);
+    for _ in 0..cards {
+        t.hand(P1, "Forest");
+    }
+    t.lands(P1, "Mountain", lands);
+    let discard = Effect::Discard {
+        who: PlayerRef::You,
+        n: Value::c(2),
+        random: false,
+        filter: Filter::Any,
+    };
+    let sacrifice = Effect::Sacrifice {
+        who: PlayerRef::You,
+        filter: Filter::InZone(ZoneKind::Battlefield),
+        count: Value::c(2),
+    };
+    let mut ctx = mtg_engine::eval::Ctx::new(None, P1);
+    let from = t.asked().len();
+    t.g.exec(
+        &Effect::ChooseOne {
+            who: PlayerRef::You,
+            options: vec![
+                ("discard two cards".into(), discard),
+                ("sacrifice two permanents".into(), sacrifice),
+            ],
+        },
+        &mut ctx,
+    );
+    t.asked()[from..]
+        .iter()
+        .find_map(|(_, d)| match d {
+            Decision::ChooseOption { options, .. } => Some(options.clone()),
+            _ => None,
+        })
+        .unwrap_or_default()
+}
+
+#[test]
+fn an_option_that_cant_be_carried_out_in_full_isnt_offered() {
+    cr!("608.2d", "609.3");
+    interp!("impossible-choice-options-not-offered");
+    ruling!(
+        "Remorseless Punishment",
+        "The player can’t choose to discard two cards unless they have at least two cards in hand."
+    );
+    let both = vec!["discard two cards", "sacrifice two permanents"];
+    assert_eq!(two_or_two(2, 2), both);
+    // One card in hand: discarding two cards is impossible, though one could be discarded.
+    let offered = two_or_two(1, 2);
+    assert!(
+        !offered.contains(&"discard two cards".to_string()),
+        "{offered:?}"
+    );
+    // One land: the same for sacrificing two.
+    let offered = two_or_two(2, 1);
+    assert!(
+        !offered.contains(&"sacrifice two permanents".to_string()),
+        "{offered:?}"
+    );
+    // Neither can be carried out: both are offered, and P1 does as much as they can.
+    assert_eq!(two_or_two(1, 1), both);
+}
+
 /// A Forest land token for `p`.
 fn land_token(t: &mut TestGame, p: PlayerId) -> ObjectId {
     let before = t.g.battlefield.clone();

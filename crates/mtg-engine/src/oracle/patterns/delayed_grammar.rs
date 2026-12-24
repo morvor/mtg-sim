@@ -768,12 +768,13 @@ fn f_delayed_continues(l: &str, prev: &mut Effect, b: &mut Builder) -> bool {
     let Some((stores, e)) = capture_refs(&e, n0 as u8, Capture::All) else {
         return false;
     };
-    continue_delayed(prev, stores, e)
+    continue_delayed(l, prev, stores, e)
 }
 
-/// Makes `e` the next instruction of the delayed ability `prev` ends with, and adds the
+/// Makes `e`, compiled from the sentence `l`, the next instruction of the delayed ability
+/// `prev` ends with, and adds the
 /// captures `stores` it needs that aren't made yet.
-fn continue_delayed(prev: &mut Effect, stores: Vec<Effect>, e: Effect) -> bool {
+fn continue_delayed(l: &str, prev: &mut Effect, stores: Vec<Effect>, e: Effect) -> bool {
     let Some(seq) = delayed_seq(prev) else {
         return false;
     };
@@ -783,7 +784,9 @@ fn continue_delayed(prev: &mut Effect, stores: Vec<Effect>, e: Effect) -> bool {
     if body.modal.is_some() {
         return false;
     }
-    body.effect = Effect::seq(vec![std::mem::take(&mut body.effect), e]);
+    let mut v = vec![std::mem::take(&mut body.effect), e];
+    super::becomes_grammar::is_as_it_enters(l, &mut v);
+    body.effect = Effect::seq(v);
     let at = seq.len() - 1;
     for st in stores {
         let var_of = |x: &Effect| match x {
@@ -849,7 +852,7 @@ fn f_when_delayed_done(l: &str, prev: &mut Effect, b: &mut Builder) -> bool {
     let Some((stores, e)) = capture_refs(&e, 0, Capture::All) else {
         return false;
     };
-    continue_delayed(prev, stores, e)
+    continue_delayed(l, prev, stores, e)
 }
 
 inventory::submit! { FollowupPattern { name: "delayed grammar: when/if you do (the delayed instruction)", priority: 40, apply: f_when_delayed_done } }

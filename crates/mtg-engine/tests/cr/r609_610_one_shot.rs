@@ -413,20 +413,25 @@ fn lifelink_lens(as_cast: bool) -> CardDef {
 }
 
 /// Casts a Lightning Bolt, then puts the Lens onto the battlefield and casts another one
-/// that gains lifelink; the Lens leaves before both resolve. Returns P0's life after the
-/// later and the earlier Bolt resolve.
+/// that gains lifelink; the earlier one has it too only if the Lens says "have". The Lens
+/// leaves before both resolve, and the later one keeps lifelink only if it gained it as it
+/// was cast. Returns P0's life after the later and the earlier Bolt resolve.
 fn bolts_around_a_lifelink_lens(as_cast: bool) -> (i32, i32) {
     let mut t = TestGame::new(2);
     t.lands(P0, "Mountain", 2);
     let early = t.hand(P0, "Lightning Bolt");
-    t.cast(P0, early).target(P1).go();
+    let first = t.cast(P0, early).target(P1).go();
     let source = t.custom(P0, lifelink_lens(as_cast), Zone::Battlefield);
     let bolt = t.hand(P0, "Lightning Bolt");
     let spell = t.cast(P0, bolt).target(P1).go();
     assert!(t.obj_now(spell).has_keyword(KeywordKind::Lifelink));
+    assert_eq!(
+        t.obj_now(first).has_keyword(KeywordKind::Lifelink),
+        !as_cast
+    );
     t.g.move_object(source, Zone::Graveyard(P0), MoveCause::Effect, None);
     t.recompute();
-    assert!(t.obj_now(spell).has_keyword(KeywordKind::Lifelink));
+    assert_eq!(t.obj_now(spell).has_keyword(KeywordKind::Lifelink), as_cast);
     t.resolve();
     let later = t.life(P0);
     t.resolve();
@@ -444,10 +449,12 @@ fn spells_gain_abilities_as_theyre_cast() {
 }
 
 #[test]
-fn a_have_grant_to_spells_you_cast_stays_after_the_cast() {
-    // "Red instant spells you cast have lifelink" is a continuous effect (CR 611.3a-b),
-    // but the engine grants it as the spell is cast and keeps it after the cast, and a
-    // spell already on the stack doesn't get it: a known deviation, see the entry.
+fn a_have_grant_applies_to_the_spells_on_the_stack_while_its_source_is_there() {
+    // "Red instant spells you cast have lifelink" is a continuous effect: it applies "at any
+    // given moment to whatever its text indicates" (CR 611.3a), so to the Bolt already on the
+    // stack when the Lens arrives, and only while the Lens is on the battlefield (CR 611.3b),
+    // so neither Bolt gains P0 life once it has left.
+    cr!("611.3a", "611.3b");
     interp!("cast-grant-have-after-cast");
-    assert_eq!(bolts_around_a_lifelink_lens(false), (23, 23));
+    assert_eq!(bolts_around_a_lifelink_lens(false), (20, 20));
 }

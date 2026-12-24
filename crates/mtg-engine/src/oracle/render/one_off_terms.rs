@@ -417,7 +417,7 @@ impl Renderer<'_> {
         };
         // "Each noncreature, non-Equipment artifact is an Equipment with equip {X} and
         // "Equipped creature gets +X/+0", where X is that artifact's mana value."
-        if let [Modification::AddSubtypes(types), Modification::AddKeywordX(k, Value::ManaValueOf(of)), Modification::AddAbility(a)] =
+        if let [Modification::SetSubtypes(types), Modification::AddKeywordX(k, Value::ManaValueOf(of)), Modification::AddAbility(a)] =
             mods.as_slice()
         {
             if !matches!(of.as_ref(), Sel::Var(v) if *v == vars::AFFECTED) || types.len() != 1 {

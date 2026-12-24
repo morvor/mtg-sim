@@ -10,11 +10,15 @@
 //! never gained by that effect, for its whole duration, even if the object gets that card
 //! type later (a noncreature Vehicle crewed). Shadow Puppeteers (2023-09-01): "Since it's
 //! not a creature, it won't gain the Dragon subtype, and it won't have base power and
-//! toughness 4/4." The effect's other parts (its color) apply. The same for what a resolving
-//! spell or ability says a permanent it puts onto the battlefield "is" (CR 611.2e: "That
-//! creature is a black Zombie in addition to its other colors and types", Rise from the
-//! Grave): that effect begins as the permanent enters, so its types then decide
-//! (`actions.rs`, the entering permanent's `with_mods`).
+//! toughness 4/4." The effect's other parts (its color) apply.
+//!
+//! What a resolving spell or ability says a permanent it puts onto the battlefield "is"
+//! (CR 611.2e: "That creature is a black Zombie in addition to its other colors and types",
+//! Rise from the Grave) isn't an effect of this kind: it applies as the permanent enters
+//! (`actions.rs`, the entering permanent's `with_mods`) and only follows 205.3d
+//! continuously, so a Theros God returned without devotion is a Zombie whenever it's a
+//! creature (register `returned-permanent-is-the-type-whenever-it-can-be`, decided by the
+//! user Dec 23).
 //!
 //! The effect's base power and toughness aren't set aside: CR 208.3a "If an effect would be
 //! created that sets the base power and/or toughness of a noncreature permanent, or

@@ -467,22 +467,61 @@ pub const KEYWORD_COUNTERS: [&str; 15] = [
     "vigilance",
 ];
 
-fn keyword_counter(kind: &str) -> Option<String> {
-    let k = kind.trim().to_ascii_lowercase();
-    if KEYWORD_COUNTERS.contains(&k.as_str()) {
-        let mut cs = k.chars();
-        let first = cs.next()?;
-        Some(first.to_ascii_uppercase().to_string() + cs.as_str())
-    } else {
-        None
-    }
+/// The variants of those keywords, each with its keyword: the only ones the CR's sections on
+/// the fifteen keywords define (702.11d, 702.19c; checked by `tests/cr_lists.rs`).
+/// `[quality]` stands for any words.
+pub const KEYWORD_COUNTER_VARIANTS: [(&str, &str); 2] = [
+    ("hexproof from [quality]", "hexproof"),
+    ("trample over planeswalkers", "trample"),
+];
+
+/// The keyword that `name` is a variant of ([`KEYWORD_COUNTER_VARIANTS`]), if it is one.
+fn variant_of(name: &str) -> Option<&'static str> {
+    let name = name.to_ascii_lowercase();
+    KEYWORD_COUNTER_VARIANTS
+        .iter()
+        .find(|(form, _)| match form.strip_suffix("[quality]") {
+            Some(start) => name
+                .strip_prefix(start)
+                .is_some_and(|quality| !quality.trim().is_empty()),
+            None => name == *form,
+        })
+        .map(|(_, keyword)| *keyword)
 }
 
-fn ability_name_matches(ability: &str, removed: &str) -> bool {
-    let a = ability.to_ascii_lowercase();
-    let r = removed.to_ascii_lowercase();
-    // CR 702.11e: losing hexproof loses every "hexproof from [quality]".
-    a == r || (r == "hexproof" && a.starts_with("hexproof from"))
+/// The ability a keyword counter of this kind gives (CR 122.1b): the keyword, or the variant
+/// of one, that the kind names. A variant is named as a printed one is ("Hexproof from
+/// black", the quality as the kind spells it) and is an instance of its keyword ("Hexproof").
+fn keyword_counter(kind: &str) -> Option<Ability> {
+    let capitalized = |s: &str| s[..1].to_ascii_uppercase() + &s[1..];
+    let kind = kind.trim();
+    let lower = kind.to_ascii_lowercase();
+    let (name, keyword) = if KEYWORD_COUNTERS.contains(&lower.as_str()) {
+        (capitalized(&lower), capitalized(&lower))
+    } else {
+        let keyword = variant_of(kind)?;
+        let name = match lower.strip_prefix("hexproof from ") {
+            Some(quality) => {
+                let quality = &kind[kind.len() - quality.len()..];
+                format!("Hexproof from {}", quality.trim_start())
+            }
+            None => capitalized(&lower),
+        };
+        (name, capitalized(keyword))
+    };
+    Some(Ability {
+        keyword: Some(keyword),
+        ..Ability::named(&name)
+    })
+}
+
+/// Whether an ability is one that an effect naming `named` means ("loses [named]", "can't
+/// have [named]", "with [named]"): that ability, or a variant of that keyword. CR 702.11e
+/// says so for hexproof; for trample over planeswalkers it is reading 30 of the README. An
+/// effect naming a variant means only that variant.
+fn ability_name_matches(ability: &str, named: &str) -> bool {
+    ability.eq_ignore_ascii_case(named)
+        || variant_of(ability).is_some_and(|keyword| keyword.eq_ignore_ascii_case(named))
 }
 
 /// The creature types of a set of characteristics: (every creature type?, the listed ones).
@@ -1081,7 +1120,7 @@ impl<'a> Engine<'a> {
             Filter::Controller(r) => Self::player_matches(ctx, o.controller, r),
             Filter::Owner(r) => Self::player_matches(ctx, Some(o.owner), r),
             Filter::Zone(zs) => zs.contains(&o.zone),
-            // CR 702.11e: an effect looking for hexproof finds "hexproof from [quality]" too.
+            // An effect looking for a keyword finds its variants too (CR 702.11e, reading 30).
             Filter::HasAbility(n) => {
                 o.ch.abilities
                     .iter()
@@ -1462,13 +1501,12 @@ impl<'a> Engine<'a> {
                         // Each keyword counter is an instance of the keyword: "A creature
                         // with multiple exalted counters will have that many instances of
                         // exalted." (Emissary of Soulfire ruling, 2024-06-07).
-                        Some(k) if c.count > 0 => vec![Modification::AddAbilities(vec![
-                            Ability {
-                                keyword: Some(k.clone()),
-                                ..Ability::named(&k)
-                            };
-                            c.count.min(1000) as usize
-                        ])],
+                        Some(a) if c.count > 0 => {
+                            vec![Modification::AddAbilities(vec![
+                                a;
+                                c.count.min(1000) as usize
+                            ])]
+                        }
                         _ => continue,
                     },
                     Layer::L7c => {
@@ -2291,8 +2329,8 @@ fn apply_rmod(work: &mut Work, ekey: &str, ets: Ts, target: usize, m: &RMod) {
         RMod::AddColors(cs) => ch.colors.extend(cs.iter().copied()),
         RMod::AddAbilities(abs) => {
             for (i, a) in abs.iter().enumerate() {
-                // CR 113.11: can't gain an ability it "can't have" (702.11e: "hexproof from
-                // [quality]" is a hexproof ability).
+                // CR 113.11: can't gain an ability it "can't have", nor a variant of it
+                // (702.11d: a "hexproof from [quality]" ability is a hexproof ability).
                 if o.cant_have.iter().any(|n| ability_name_matches(&a.name, n)) {
                     continue;
                 }
@@ -2689,9 +2727,22 @@ mod tests {
         assert_eq!(pt_counter("-1/-1"), Some((-1, -1)));
         assert_eq!(pt_counter("+2/+0"), Some((2, 0)));
         assert_eq!(pt_counter("1/1"), None);
+        let gives = |kind: &str| keyword_counter(kind).map(|a| (a.name, a.keyword.unwrap()));
+        let ability = |name: &str, keyword: &str| Some((name.to_string(), keyword.to_string()));
         assert_eq!(
-            keyword_counter("first strike").as_deref(),
-            Some("First strike")
+            gives("first strike"),
+            ability("First strike", "First strike")
         );
+        assert_eq!(
+            gives("hexproof from Dragons"),
+            ability("Hexproof from Dragons", "Hexproof")
+        );
+        assert_eq!(
+            gives(" TRAMPLE over Planeswalkers "),
+            ability("Trample over planeswalkers", "Trample")
+        );
+        for kind in ["", "hexproof from", "hexproof from ", "hexproof fromage"] {
+            assert_eq!(gives(kind), None, "{kind:?}");
+        }
     }
 }

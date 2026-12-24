@@ -17,6 +17,11 @@ pub(crate) trait Naming {
     fn relation(&self, r: PlayerRel) -> Option<String>;
 }
 
+/// Whether who `p` is depends on "each player" ("that player", "the player to their left").
+pub(crate) fn of_each_player(p: &PlayerRef) -> bool {
+    format!("{p:?}").contains("Iterated")
+}
+
 impl<'a> Renderer<'a> {
     /// A renderer whose references are named by `names`.
     pub(crate) fn naming(info: &'a FaceInfo, names: &'a dyn Naming) -> Renderer<'a> {
@@ -29,21 +34,39 @@ impl<'a> Renderer<'a> {
 
     /// Whether `p` is the player who reads ("you").
     pub(crate) fn is_reader(&self, p: &PlayerRef) -> bool {
-        self.names
-            .and_then(|n| n.player(p))
-            .is_some_and(|s| s == "you")
+        self.player_name(p).is_some_and(|s| s == "you")
+    }
+
+    /// The name for the player `p`, who isn't anyone yet within what each player does.
+    pub(crate) fn player_name(&self, p: &PlayerRef) -> Option<String> {
+        let unknown = self.each_in_turn && of_each_player(p);
+        self.names.filter(|_| !unknown)?.player(p)
+    }
+
+    /// The player `p`, who is one the text named.
+    pub(crate) fn that_player(&self, p: PlayerId) -> String {
+        self.player_name(&PlayerRef::Player(p))
+            .unwrap_or_else(|| "that player".into())
     }
 
     /// The name for the player `r` is about.
     pub(crate) fn relation_name(&self, r: PlayerRel) -> Option<String> {
-        self.names.and_then(|n| n.relation(r))
+        let unknown = self.each_in_turn && r == PlayerRel::Iterated;
+        self.names.filter(|_| !unknown)?.relation(r)
+    }
+
+    /// The name for what `s` finds.
+    pub(crate) fn selection_name(&self, s: &Sel) -> Option<String> {
+        match s {
+            Sel::Players(p) => self.player_name(p),
+            _ => self.names?.selection(s),
+        }
     }
 
     /// The group just mentioned that something is chosen from: "(one of) them", "(one of)
     /// those four cards".
     pub(crate) fn known_group(&self, s: &Sel) -> String {
-        let name = self.names.and_then(|n| n.selection(s));
-        name.unwrap_or_else(|| "them".into())
+        self.selection_name(s).unwrap_or_else(|| "them".into())
     }
 }
 
@@ -120,7 +143,11 @@ pub(crate) fn in_one_sentence(s: &str) -> String {
             (true, "then") => ", ",
             (true, _) => ", then ",
         });
-        out.push_str(p);
+        // ("You may choose new targets for the copy", a sentence of its own on the cards.)
+        match p.strip_prefix("You ").filter(|_| one) {
+            Some(rest) => out.push_str(&format!("you {rest}")),
+            None => out.push_str(p),
+        }
     }
     out
 }
