@@ -121,6 +121,46 @@ fn a_restriction_about_spells_doesnt_stop_a_spells_triggered_ability() {
     assert!(t.cast(P1, slash).target(bears).try_go().is_err());
 }
 
+#[test]
+fn ulamogs_trigger_can_target_spectral_shields_creature_but_not_shanna() {
+    cr!("112.1", "113.3c", "113.7a");
+    ruling!(
+        "Spectral Shield",
+        "The enchanted creature can still be the target of abilities."
+    );
+    ruling!(
+        "Shanna, Sisay's Legacy",
+        "Spells your opponents control can target Shanna."
+    );
+    let mut t = TestGame::new(2);
+    let bears = t.battlefield(P0, "Grizzly Bears");
+    let shield = t.battlefield(P0, "Spectral Shield");
+    t.g.attach(shield, Entity::Object(bears));
+    let shanna = t.battlefield(P0, "Shanna, Sisay's Legacy");
+    t.set_step(P1, Step::PrecombatMain);
+    t.lands(P1, "Mountain", 12);
+    let ulamog = t.hand(P1, "Ulamog, the Infinite Gyre");
+    t.answer_targets(P1, &[Entity::Object(bears)]);
+    t.cast(P1, ulamog).go();
+    t.settle();
+    let candidates: Vec<Entity> = t
+        .asked()
+        .into_iter()
+        .filter_map(|(_, d)| match d {
+            Decision::ChooseTargets { candidates, .. } => Some(candidates),
+            _ => None,
+        })
+        .next_back()
+        .expect("the trigger's target");
+    assert!(candidates.contains(&Entity::Object(bears)));
+    assert!(!candidates.contains(&Entity::Object(shanna)));
+    t.resolve_all();
+    assert!(!t.on_battlefield(bears), "{}", t.dump_log());
+    // A spell can target Shanna.
+    let slash = t.hand(P1, "Flame Slash");
+    assert!(t.cast(P1, slash).target(shanna).try_go().is_ok());
+}
+
 // --- Triggers and counters ----------------------------------------------------------------
 
 #[test]

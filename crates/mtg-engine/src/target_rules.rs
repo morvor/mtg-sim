@@ -650,7 +650,7 @@ pub fn relaxed_on_resolution(spec: &TargetSpec) -> Option<TargetSpec> {
 pub(crate) fn chooser_matches(g: &Game, item: ObjectId, f: &Filter, ctx: &Ctx) -> bool {
     fn ability(g: &Game, src: ObjectId, f: &Filter, ctx: &Ctx) -> bool {
         match f {
-            Filter::Spell => false,
+            Filter::Spell | Filter::SpellOnStack => false,
             Filter::Not(x) => !ability(g, src, x, ctx),
             Filter::And(v) => v.iter().all(|x| ability(g, src, x, ctx)),
             Filter::Or(v) => v.iter().any(|x| ability(g, src, x, ctx)),
