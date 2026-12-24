@@ -1370,7 +1370,7 @@ Armor Thrull	verified
 Armor Wars	round-trip	structure (3 of 3 unexercised)	
 Armor of Faith	verified		
 Armor of Shadows	verified		
-Armor of Thorns	round-trip	structure (1 of 4 unexercised)	
+Armor of Thorns	verified		
 Armorcraft Judge	verified		
 Armored Armadillo	verified		
 Armored Ascension	verified		
@@ -2344,7 +2344,7 @@ Become Anonymous	compiled	round-trip
 Become Brutes	verified		
 Become Immense	verified		
 Become the Avalanche	verified		
-Become the Pilot	round-trip	structure (1 of 4 unexercised)	
+Become the Pilot	verified		
 Bedeck // Bedazzle	verified		
 Bedevil	verified		
 Bedhead Beastie	verified		
@@ -3880,7 +3880,7 @@ Call to Arms	compiled	round-trip
 Call to Glory	verified		
 Call to Heel	verified		
 Call to Mind	verified		
-Call to Serve	round-trip	structure (1 of 2 unexercised)	
+Call to Serve	verified		
 Call to the Feast	verified		
 Call to the Grave	verified		
 Call to the Kindred	verified		
@@ -10815,7 +10815,7 @@ Generous Stray	verified
 Generous Visitor	verified		
 Genesis	round-trip	structure (1 of 1 unexercised)	
 Genesis Chamber	verified		
-Genesis Device	round-trip	structure (1 of 2 unexercised)	
+Genesis Device	verified		
 Genesis Effect	verified		
 Genesis Hydra	verified		
 Genesis Storm	compiled	round-trip	
@@ -10829,7 +10829,7 @@ Genji Glove	round-trip	structure (1 of 3 unexercised)
 Genju of the Cedars	verified		
 Genju of the Falls	round-trip	structure (2 of 3 unexercised)	
 Genju of the Fens	verified		
-Genju of the Fields	round-trip	structure (1 of 3 unexercised)	
+Genju of the Fields	verified		
 Genju of the Realm	compiled	round-trip; structure (1 of 3 unexercised)	
 Genju of the Spires	verified		
 Genku, Future Shaper	compiled	round-trip	
@@ -13304,7 +13304,7 @@ Humility	verified
 Humongulus	verified		
 Humpback Whales	verified		
 Hunding Gjornersen	verified		
-Hundred-Battle Veteran	round-trip	structure (1 of 2 unexercised)	
+Hundred-Battle Veteran	verified		
 Hundred-Handed One	round-trip	structure (1 of 4 unexercised)	
 Hundred-Talon Kami	verified		
 Hundred-Talon Strike	verified		
@@ -14461,7 +14461,7 @@ Jetfire, Ingenious Scientist // Jetfire, Air Guardian	compiled	round-trip
 Jetmir's Fixer	verified		
 Jetmir's Garden	verified		
 Jetmir, Nexus of Revels	verified		
-Jett Reno, Problem Solver	round-trip	structure (1 of 2 unexercised)	
+Jett Reno, Problem Solver	verified		
 Jetting Glasskite	verified		
 Jewel Thief	verified		
 Jewel-Eyed Cobra	verified		
@@ -14863,7 +14863,7 @@ Kavu Runner	verified
 Kavu Scout	verified		
 Kavu Titan	verified		
 Kaya the Inexorable	compiled	round-trip; structure (1 of 3 unexercised)	
-Kaya's Ghostform	round-trip	structure (1 of 2 unexercised)	
+Kaya's Ghostform	verified		
 Kaya's Guile	verified		
 Kaya's Onslaught	verified		
 Kaya's Wrath	compiled	round-trip	
@@ -15453,7 +15453,7 @@ Krovikan Elementalist	verified
 Krovikan Fetish	verified		
 Krovikan Horror	verified		
 Krovikan Mist	verified		
-Krovikan Plague	round-trip	structure (1 of 3 unexercised)	
+Krovikan Plague	verified		
 Krovikan Rot	verified		
 Krovikan Scoundrel	verified		
 Krovikan Sorcerer	round-trip	structure (2 of 2 unexercised)	
@@ -17244,7 +17244,7 @@ Meletis Charlatan	compiled	round-trip
 Melira's Keepers	verified		
 Melira, Sylvok Outcast	verified		
 Melira, the Living Cure	compiled	round-trip	
-Melkotian Adjudicator	round-trip	structure (1 of 3 unexercised)	
+Melkotian Adjudicator	verified		
 Meloku the Clouded Mirror	verified		
 Melt Terrain	verified		
 Meltdown	verified		
@@ -21368,7 +21368,7 @@ Queen's Agent	verified
 Queen's Bay Paladin	verified		
 Queen's Bay Soldier	verified		
 Queen's Commission	verified		
-Queen's Diamond	round-trip	structure (1 of 3 unexercised)	
+Queen's Diamond	verified		
 Quench	verified		
 Quenchable Fire	compiled	round-trip	
 Quest for Ancient Secrets	round-trip	structure (2 of 2 unexercised)	
@@ -21415,7 +21415,7 @@ Quicksmith Genius	verified
 Quicksmith Rebel	verified		
 Quicksmith Spy	verified		
 Quiet Contemplation	verified		
-Quiet Disrepair	round-trip	structure (1 of 2 unexercised)	
+Quiet Disrepair	verified		
 Quiet Purity	verified		
 Quiet Speculation	verified		
 Quietus Spike	verified		
@@ -22964,7 +22964,7 @@ Rootless Yew	round-trip	structure (1 of 1 unexercised)
 Rootpath Purifier	verified		
 Rootrider Faun	verified		
 Rootrunner	verified		
-Roots	round-trip	structure (1 of 3 unexercised)	
+Roots	verified		
 Roots of Life	verified		
 Roots of Wisdom	verified		
 Rootwalla	verified		
@@ -27100,7 +27100,7 @@ Suffer the Past	compiled	round-trip
 Suffocating Blast	verified		
 Suffocating Fumes	verified		
 Suffocation	verified		
-Sugar Coat	round-trip	structure (1 of 3 unexercised)	
+Sugar Coat	verified		
 Sugar Rush	verified		
 Suicidal Charge	verified		
 Suit Up	verified		
@@ -27954,7 +27954,7 @@ Telethopter	verified
 Telim'Tor	verified		
 Telim'Tor's Darts	verified		
 Telim'Tor's Edict	compiled	round-trip	
-Tell Me What You See	round-trip	structure (1 of 2 unexercised)	
+Tell Me What You See	verified		
 Tellah, Great Sage	compiled	round-trip	
 Teller of Tales	verified		
 Telling Time	verified		
@@ -29435,7 +29435,7 @@ Trapjaw Kelpie	verified
 Trapjaw Tyrant	verified		
 Trapmaker's Snare	verified		
 Trapped in the Screen	verified		
-Trapped in the Tower	round-trip	structure (1 of 3 unexercised)	
+Trapped in the Tower	verified		
 Traproot Kami	verified		
 Trash Bin	round-trip	structure (1 of 1 unexercised)	fuzz-cast exempt: supplementary-deck or conspiracy card
 Trash for Treasure	verified		
@@ -29986,7 +29986,7 @@ Uncle Istvan	verified
 Uncle's Musings	compiled	round-trip; structure (1 of 2 unexercised)	
 Uncomfortable Chill	verified		
 Uncontrollable Anger	verified		
-Uncontrolled Infestation	round-trip	structure (1 of 2 unexercised)	
+Uncontrolled Infestation	verified		
 Unconventional Tactics	verified		
 Uncover the Moon-Letters	round-trip	structure (1 of 1 unexercised)	
 Uncovered Clues	verified		
@@ -32255,7 +32255,7 @@ Wort, the Raidmother	compiled	round-trip
 Worthy Cause	verified		
 Worthy Cost	verified		
 Worthy Knight	verified		
-Worzel, the Protector	round-trip	structure (2 of 4 unexercised)	
+Worzel, the Protector	verified		
 Wose Pathfinder	verified		
 Wound Reflection	verified		
 Wrack with Madness	verified		
