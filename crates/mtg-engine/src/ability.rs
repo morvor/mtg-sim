@@ -4287,7 +4287,7 @@ pub enum GameRule {
     CantBeCounteredBy { what: Filter, by: Filter },
     /// "Rather than pay {2} for each previous time you've cast ~ from the command zone
     /// this game, pay N life that many times." (Liesa): the source's commander tax
-    /// (CR 903.8) is paid with `life` life per previous cast instead of {2}.
+    /// (CR 903.8) is paid with `life` life per previous cast, in one payment, instead of {2}.
     CommanderTaxInLife { life: u32 },
     /// "[Players] draw cards from the bottom of [their] library rather than the top"
     /// (River Song): every card they draw is the bottom card (CR 121.1); it's still a
@@ -5358,7 +5358,8 @@ pub enum Effect {
     /// "Note the type [and amount] of mana spent to pay this activation cost": records the
     /// mana spent on the resolving ability's cost for the abilities linked to this one
     /// (CR 607.2e), read with [`ManaProduction::Noted`]. With `amount`, every mana spent
-    /// is noted; otherwise one type (its controller chooses if several types were spent).
+    /// is noted; otherwise one type: that of the mana that paid the activation cost, which
+    /// its controller says as they pay if several types were spent (`noted_mana::choose_type`).
     /// Noting again replaces the note; with no mana spent nothing is noted.
     NoteManaSpent {
         amount: bool,

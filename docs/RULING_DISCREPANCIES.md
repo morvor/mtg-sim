@@ -455,6 +455,16 @@ no clear explanation goes to the coordinator as a conflict case first.
 - Engine: each listed card with a match in the graveyard is found: that one or one in the library. A listed card whose matches are all in the library may be left there.
 - Recorded: no exemption: the ruling stays cited for cards in the library; register `graveyard-match-must-be-found` (provisional); tests `tests/cr/r701_023b_graveyard_matches_are_found.rs` (`each_card_a_search_lists_is_found_if_its_in_the_graveyard`), `tests/cards/search_grammar.rs` (`a_card_named_forest_isn_t_any_forest`).
 
+### Unstable Footing and Leyline of Punishment: additional effects "applied only once per source of damage"
+- Kind: narrower than stated
+- Status: decided
+- Ruling, Unstable Footing (2009-10-01): "If damage can't be prevented, static abilities that prevent damage (including protection abilities) don't do so. If they have additional effects that don't depend on the amount of damage prevented, those additional effects will still work. Such effects are applied only once per source of damage."
+- Ruling, Leyline of Punishment (2010-08-15): "Static abilities that prevent damage (including protection abilities) don't do so. If they have additional effects that don't depend on the amount of damage prevented, those additional effects will still work. Such effects are applied only once per source of damage."
+- Conflicts with: CR 615.12a: "A prevention effect is applied to any particular unpreventable damage event just once. It won’t invoke itself repeatedly trying to prevent that damage." Phantom Flock (2022-12-08): "If this creature would be dealt damage from multiple sources at the same time (say, because it's blocked by multiple creatures), all of the damage is prevented and only one +1/+1 counter is removed." and "If damage that would be dealt to this creature can't be prevented, the damage is dealt and a +1/+1 counter is removed from this creature."
+- Evidence: decided by the user, Dec 24: "Change 66 and I agree with the rest" (this one among the rest). "Per source" is right for an effect that names the source, "If a source would deal damage to you" (Nine Lives, 2020-06-23), and for damage from one source. For "If damage would be dealt to this creature" (the Phantoms, Undergrowth Champion, Oathsworn Knight), all the damage dealt at the same time is one event: Matt Tabak, then rules manager, Oct 1, 2015, https://magicjudge.tumblr.com/post/130228783309: "No, combat damage is a single event. The damage is all dealt at the same time." Investigated in docs/agents/reports/items-66-70-dec24.md, case 69.
+- Engine: one application, and one counter, for all the damage dealt at the same time, preventable or not; "If a source would deal damage" effects apply once for each source.
+- Recorded: no exemption: the rest of both rulings stays cited, and the last sentence is cited for Nine Lives and Ironscale Hydra; register `prevention-additional-effect-once-for-unpreventable-damage`; tests `tests/rulings/r_unpreventable_damage_applied_once.rs` (`if_a_source_would_deal_damage_is_once_for_each_source_whether_or_not_its_prevented`), `tests/rulings/r_p101_leylines.rs`.
+
 ### Season of the Witch: "every creature that could have been declared as an attacker" for untapped ones
 - Kind: narrower than stated
 - Status: open for review
