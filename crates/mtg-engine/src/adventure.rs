@@ -79,11 +79,22 @@ pub fn on_stack_as(g: &Game, id: ObjectId) -> Option<Inset> {
 
 /// Where a resolving spell cast as an Adventure or Omen goes instead of its owner's
 /// graveyard (CR 716.3d, 721.3d).
-pub fn resolved_destination(g: &Game, id: ObjectId) -> Option<(Zone, LibraryPosition)> {
-    match on_stack_as(g, id)? {
-        Inset::Adventure => Some((Zone::Exile, LibraryPosition::Top)),
-        Inset::Omen => Some((Zone::Library(g.obj(id).owner), LibraryPosition::Shuffled)),
-    }
+pub fn resolved_destination(g: &Game, id: ObjectId) -> Option<crate::kw::SentTo> {
+    let (to, label) = match on_stack_as(g, id)? {
+        Inset::Adventure => (
+            (Zone::Exile, LibraryPosition::Top),
+            "Adventure: exile it instead",
+        ),
+        Inset::Omen => (
+            (Zone::Library(g.obj(id).owner), LibraryPosition::Shuffled),
+            "Omen: shuffle it into its owner's library instead",
+        ),
+    };
+    Some(crate::kw::SentTo {
+        to,
+        by: crate::kw::SentBy::Inset,
+        label: label.into(),
+    })
 }
 
 /// Cards exiled as Adventure spells resolved, with the player who may play them.

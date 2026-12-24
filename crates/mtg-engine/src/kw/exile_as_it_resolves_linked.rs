@@ -78,15 +78,27 @@ impl KeywordRules for ExileAsItResolvesLinked {
         true
     }
 
-    fn global_resolved_destination(
+    fn global_resolved_destinations(
         &self,
         g: &Game,
         spell: ObjectId,
-    ) -> Option<(Zone, LibraryPosition)> {
-        (!markers(g, spell).is_empty()).then_some((Zone::Exile, LibraryPosition::Top))
+    ) -> Vec<((Zone, LibraryPosition), String)> {
+        // (Of several sources, its controller chooses which exiles it once it's exiled.)
+        let Some((source, _)) = markers(g, spell).into_iter().next() else {
+            return vec![];
+        };
+        let exile = crate::prompts::moved_instead(Zone::Exile);
+        let label = format!("{exile}, with {}", g.obj(source).chars.name);
+        vec![((Zone::Exile, LibraryPosition::Top), label)]
     }
 
-    fn global_after_spell_resolved(&self, g: &mut Game, spell: ObjectId, new: ObjectId) {
+    fn global_after_spell_resolved(
+        &self,
+        g: &mut Game,
+        spell: ObjectId,
+        _which: usize,
+        new: ObjectId,
+    ) {
         if g.obj(new).zone != Zone::Exile {
             return;
         }
