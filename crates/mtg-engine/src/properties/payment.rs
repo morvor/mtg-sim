@@ -742,11 +742,13 @@ fn subject_def(c: &Case) -> CardDef {
             "{cost}: You gain 1 life.",
         )],
         Subject::OwnAlternative => vec![AbilityDef::new(
-            AbilityKind::Static(StaticAbility::new(StaticEffect::CostModifier(CostModifier {
-                applies_to: CostTarget::ThisSpell,
-                change: CostChange::AlternativeCost(Cost::mana(mana_cost(&c.alternative))),
-                who: PlayerRel::You,
-            }))),
+            AbilityKind::Static(StaticAbility::new(StaticEffect::CostModifier(
+                CostModifier {
+                    applies_to: CostTarget::ThisSpell,
+                    change: CostChange::AlternativeCost(Cost::mana(mana_cost(&c.alternative))),
+                    who: PlayerRel::You,
+                },
+            ))),
             "You may pay [cost] rather than pay this spell's mana cost.",
         )],
         _ => vec![],
@@ -830,7 +832,12 @@ pub fn check(seed: u64) -> Result<Outcome, String> {
     let method = match c.subject {
         Subject::Spell | Subject::Ability => CastMethod::Normal,
         Subject::OwnAlternative | Subject::FistOfSuns => {
-            match t.g.cast_options(P0, card).iter().find(|o| o.alt_cost.is_some()) {
+            match t
+                .g
+                .cast_options(P0, card)
+                .iter()
+                .find(|o| o.alt_cost.is_some())
+            {
                 Some(o) => o.method.clone(),
                 None => return fail("there's no way to cast it for the alternative cost".into()),
             }
@@ -969,9 +976,9 @@ fn payment_is_legal(
             tys.sort_by_key(|t| letter(*t));
             tys == spent_sorted
                 && sub.len() == spent.len()
-                && totals.iter().any(|t| {
-                    t.life == life && t.mana.len() == sub.len() && pays(c, &sub, &t.mana)
-                })
+                && totals
+                    .iter()
+                    .any(|t| t.life == life && t.mana.len() == sub.len() && pays(c, &sub, &t.mana))
         })
     };
     let mut units: Vec<Unit> = c.pool.iter().map(|t| unit(*t)).collect();

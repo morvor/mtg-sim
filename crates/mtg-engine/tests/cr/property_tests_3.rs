@@ -1,7 +1,7 @@
 //! Bugs the properties 9 to 14 of `docs/PROPERTIES.md` found (work item property-tests-3).
 
-use crate::r601_audit_common::{can_cast, supported, untapped_lands};
 use crate::r105_util::card_from_text;
+use crate::r601_audit_common::{can_cast, supported, untapped_lands};
 use crate::r800_common::ranged;
 use mtg_engine::decision::{Action, Answer};
 use mtg_engine::keywords::KeywordKind;
@@ -45,7 +45,10 @@ fn mana_spent_as_though_any_color_pays_phyrexian_symbols() {
             }
             t.g.players[0].life = life;
             let c = t.hand(P0, card);
-            assert!(can_cast(&mut t, P0, c, CastMethod::Normal), "{card} with {any}, {lands} Islands");
+            assert!(
+                can_cast(&mut t, P0, c, CastMethod::Normal),
+                "{card} with {any}, {lands} Islands"
+            );
             t.cast(P0, c).go();
             assert_eq!(untapped_lands(&t, P0), 0);
             // The mana of the lands pays all of it, or 2 life the Phyrexian symbol.
@@ -182,7 +185,10 @@ fn players_for_whom_the_game_is_a_draw_leave_it_together() {
         t.set_step(p(3), Step::End);
         t.advance_to(p(0), Step::Upkeep);
         t.resolve_all();
-        assert_eq!(t.g.result, Some(mtg_engine::game::GameResult::Win(vec![p(2)])));
+        assert_eq!(
+            t.g.result,
+            Some(mtg_engine::game::GameResult::Win(vec![p(2)]))
+        );
         for i in [3, 0, 1] {
             assert!(t.g.drew_game(p(i)), "seat {seat}: {i}");
             assert!(t.g.player(p(i)).left_game, "seat {seat}: {i}");
@@ -228,19 +234,33 @@ fn illegal_actions_reversed_arent_a_loop_of_mandatory_actions() {
 /// with no creature there (property 9, legal actions).
 #[test]
 fn a_spell_with_one_of_two_targets_is_offered_only_if_one_of_them_is_there() {
-    cr!("601.2c");
-    supported("Expel the Unworthy");
-    for (creature, ok) in [
-        (None, false),
-        (Some("Grizzly Bears"), true),
-        (Some("Serra Angel"), true),
-    ] {
-        let mut t = main_phase(&[], &["Plains"; 5]);
+    cr!("601.2b", "601.2c");
+    let cases = [
+        // {1}{W}, Kicker {2}{W}.
+        ("Expel the Unworthy", None, 5, false),
+        ("Expel the Unworthy", Some("Grizzly Bears"), 2, true),
+        ("Expel the Unworthy", Some("Serra Angel"), 5, true),
+        // Its only target is one for the spell kicked, and that can't be paid for.
+        ("Expel the Unworthy", Some("Serra Angel"), 4, false),
+        // {W}, Kicker {2}{W}: "Target creature you control gains indestructible until end of
+        // turn. If this spell was kicked, instead any number of target creatures you control
+        // ...": none is a number.
+        ("Divine Resilience", None, 4, true),
+        ("Divine Resilience", None, 3, false),
+    ];
+    for (card, creature, lands, ok) in cases {
+        supported(card);
+        let mut t = main_phase(&[], &vec!["Plains"; lands]);
         if let Some(name) = creature {
             t.battlefield(P1, name);
         }
-        let c = t.hand(P0, "Expel the Unworthy");
-        assert_eq!(can_cast(&mut t, P0, c, CastMethod::Normal), ok, "{creature:?}");
+        let c = t.hand(P0, card);
+        let offered = can_cast(&mut t, P0, c, CastMethod::Normal);
+        assert_eq!(offered, ok, "{card}, {creature:?}, {lands} Plains");
+        if ok && creature != Some("Grizzly Bears") {
+            t.cast(P0, c).kicked(true).go();
+            assert_eq!(t.g.stack.len(), 1);
+        }
     }
 }
 
@@ -261,7 +281,11 @@ fn a_spell_only_some_mana_pays_for_is_offered_only_with_that_mana() {
         supported(card);
         let mut t = main_phase(&vec![source; n], &[]);
         let c = t.hand(P0, card);
-        assert_eq!(can_cast(&mut t, P0, c, CastMethod::Normal), ok, "{card}, {n} {source}");
+        assert_eq!(
+            can_cast(&mut t, P0, c, CastMethod::Normal),
+            ok,
+            "{card}, {n} {source}"
+        );
     }
 }
 
@@ -279,7 +303,11 @@ fn mana_that_costs_life_is_left_when_the_cost_takes_the_life() {
         let spell = card_from_text("Dear Price", "{2/R}{U/P}", "Sorcery", None, "Draw a card.");
         let c = t.custom(P0, spell, Zone::Hand(P0));
         t.g.players[0].life = life;
-        assert_eq!(can_cast(&mut t, P0, c, CastMethod::Normal), ok, "life {life}");
+        assert_eq!(
+            can_cast(&mut t, P0, c, CastMethod::Normal),
+            ok,
+            "life {life}"
+        );
         if ok {
             t.cast(P0, c).go();
             assert!(matches!(t.life(P0), 0 | 1), "life {life}: {}", t.life(P0));
@@ -303,19 +331,17 @@ fn a_reduction_for_a_target_counts_only_if_there_is_such_a_target() {
         ("Ornithopter", 1, true),
     ] {
         let mut t = main_phase(&["Ghostfire Blade", creature], &vec!["Plains"; lands]);
-        let blade = t
-            .g
-            .battlefield
-            .iter()
-            .copied()
-            .find(|id| t.g.obj(*id).chars.name == "Ghostfire Blade")
-            .unwrap();
+        let blade =
+            t.g.battlefield
+                .iter()
+                .copied()
+                .find(|id| t.g.obj(*id).chars.name == "Ghostfire Blade")
+                .unwrap();
         t.g.recompute();
-        let listed = t
-            .g
-            .legal_actions(P0)
-            .iter()
-            .any(|a| matches!(a, Action::Activate { source, .. } if *source == blade));
+        let listed =
+            t.g.legal_actions(P0)
+                .iter()
+                .any(|a| matches!(a, Action::Activate { source, .. } if *source == blade));
         assert_eq!(listed, ok, "{creature}, {lands} lands");
     }
 }

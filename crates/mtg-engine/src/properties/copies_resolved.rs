@@ -83,11 +83,25 @@ fn about_the_casting(text: &str) -> bool {
     let t = text.to_lowercase();
     (t.contains("spent") && t.contains("mana"))
         || (t.contains("it has \"this token") && t.contains("card named"))
-        || ["was cast", "were cast", "cast another", "you cast it", "you cast this", "cast this spell"]
-            .iter()
-            .chain(&["converge", "adamant", "sunburst", "flashback", "rebound", "cipher"])
-            .chain(&["each {", "from your graveyard", "activated this turn"])
-            .any(|w| t.contains(w))
+        || [
+            "was cast",
+            "were cast",
+            "cast another",
+            "you cast it",
+            "you cast this",
+            "cast this spell",
+        ]
+        .iter()
+        .chain(&[
+            "converge",
+            "adamant",
+            "sunburst",
+            "flashback",
+            "rebound",
+            "cipher",
+        ])
+        .chain(&["each {", "from your graveyard", "activated this turn"])
+        .any(|w| t.contains(w))
 }
 
 fn text_of(g: &Game, id: ObjectId) -> String {
@@ -189,12 +203,11 @@ fn resolve_comparing(g: &mut Game, rest: usize, card: &str, what: &str, out: &mu
 /// Whether the object on the stack is an ability of the card with this name.
 fn about(g: &Game, id: ObjectId, card: &str) -> bool {
     match g.obj(id).stack.as_deref().map(|s| &s.kind) {
-        Some(StackKind::Activated { source, .. } | StackKind::Triggered { source, .. }) => {
-            g.obj(*source)
-                .card
-                .as_ref()
-                .is_some_and(|c| c.name.as_str() == card)
-        }
+        Some(StackKind::Activated { source, .. } | StackKind::Triggered { source, .. }) => g
+            .obj(*source)
+            .card
+            .as_ref()
+            .is_some_and(|c| c.name.as_str() == card),
         _ => false,
     }
 }
@@ -274,7 +287,14 @@ fn check_permanent(def: &Arc<CardDef>, out: &mut Checked) {
     // cards in the library to look at and find.
     t.custom(P0, vanilla("Tapper"), Zone::Battlefield);
     for p in [P0, P1] {
-        for c in ["Forest", "Shock", "Grizzly Bears", "Sol Ring", "Island", "Pacifism"] {
+        for c in [
+            "Forest",
+            "Shock",
+            "Grizzly Bears",
+            "Sol Ring",
+            "Island",
+            "Pacifism",
+        ] {
             t.library_top(p, c);
         }
     }
@@ -322,7 +342,12 @@ fn check_permanent(def: &Arc<CardDef>, out: &mut Checked) {
         let mut c = g.clone();
         c.set_agents(agents(0));
         let cur = c.current(subject);
-        c.move_object(cur, Zone::Graveyard(P0), crate::events::MoveCause::Effect, None);
+        c.move_object(
+            cur,
+            Zone::Graveyard(P0),
+            crate::events::MoveCause::Effect,
+            None,
+        );
         resolve_comparing(&mut c, 0, card, "as it went to the graveyard", out);
     }
     // Attacking, and the turns after that.
@@ -369,7 +394,14 @@ impl Agent for Attacks {
 fn check_spell(def: &Arc<CardDef>, out: &mut Checked) {
     let mut t = spell_fixture();
     for p in [P0, P1] {
-        for c in ["Forest", "Shock", "Grizzly Bears", "Sol Ring", "Island", "Pacifism"] {
+        for c in [
+            "Forest",
+            "Shock",
+            "Grizzly Bears",
+            "Sol Ring",
+            "Island",
+            "Pacifism",
+        ] {
             t.library_top(p, c);
         }
     }

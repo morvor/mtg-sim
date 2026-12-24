@@ -392,7 +392,12 @@ const OWN_CHOICE_FIELDS: [&str; 6] = [
 /// zone change (replacement effects apply, CR 614.12; "may" choices are declined). Falls
 /// back to putting it there directly if it can't enter that way (an Aura with nothing to
 /// enchant).
-pub(super) fn enter(t: &mut TestGame, p: PlayerId, def: &Arc<CardDef>, face: FaceState) -> ObjectId {
+pub(super) fn enter(
+    t: &mut TestGame,
+    p: PlayerId,
+    def: &Arc<CardDef>,
+    face: FaceState,
+) -> ObjectId {
     if face == FaceState::Front {
         t.answer_choose(p, &[]);
         t.answer_yes(p, false);

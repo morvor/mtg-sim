@@ -20,11 +20,7 @@ use crate::types::*;
 
 /// The life the cost parts `parts` take ([`crate::mana::SpendContext::life_kept`]), a symbol
 /// announced as paid with life included (CR 601.2b).
-pub fn life_needed<'a>(
-    g: &Game,
-    parts: impl IntoIterator<Item = &'a CostPart>,
-    ctx: &Ctx,
-) -> u32 {
+pub fn life_needed<'a>(g: &Game, parts: impl IntoIterator<Item = &'a CostPart>, ctx: &Ctx) -> u32 {
     parts
         .into_iter()
         .map(|part| match part {

@@ -552,6 +552,25 @@ impl Game {
         crate::target_groups::distinct_parts_possible(specs, &parts, chosen)
     }
 
+    /// [`Self::targets_possible`] if no optional additional cost is paid: "if this spell was
+    /// kicked, instead ..." leaves the spell the targets it has if it wasn't.
+    pub(crate) fn targets_possible_unpaid(
+        &self,
+        specs: &[TargetSpec],
+        ctx: &Ctx,
+        stack_obj: ObjectId,
+    ) -> bool {
+        let unpaid = |s: &TargetSpec| {
+            let mut s = s.clone();
+            s.condition = s.condition.filter(
+                |c| !matches!(c, Condition::Not(c) if matches!(**c, Condition::CostPaid(_))),
+            );
+            s
+        };
+        let specs: Vec<TargetSpec> = specs.iter().map(unpaid).collect();
+        self.targets_possible(&specs, ctx, stack_obj)
+    }
+
     fn each_slot_possible(&self, specs: &[TargetSpec], ctx: &Ctx, stack_obj: ObjectId) -> bool {
         specs.iter().enumerate().all(|(i, s)| {
             let Some(c) = &s.condition else {
@@ -2668,8 +2687,6 @@ pub(crate) fn amount_awaits_costs(v: &Value, ctx: &Ctx) -> bool {
 
 /// Whether one condition is "not" the other, so that exactly one of them holds.
 fn opposite(a: &Condition, b: &Condition) -> bool {
-    let not = |x: &Condition, y: &Condition| {
-        matches!(x, Condition::Not(z) if format!("{z:?}") == format!("{y:?}"))
-    };
+    let not = |x: &Condition, y: &Condition| matches!(x, Condition::Not(z) if format!("{z:?}") == format!("{y:?}"));
     not(a, b) || not(b, a)
 }

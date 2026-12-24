@@ -1277,7 +1277,22 @@ impl Game {
             crate::cost_choices::some_choice_payable(&given, &with)
                 && crate::cost_choices::some_mode_payable(g, card, &given, &ctx, targets, &with)
         };
-        let payable = |x: u32| payable_with(self, x, &Cost::free());
+        // Where there are targets only if an optional additional cost is paid ("If this spell
+        // was kicked, instead choose target creature", with none for the spell unkicked), the
+        // total cost with one of those must be payable (CR 601.2b-c).
+        let payable = |x: u32| {
+            let mut ctx = ctx.clone();
+            ctx.x = x as i32;
+            let unpaid = bodies
+                .iter()
+                .all(|b| b.modal.is_some() || self.targets_possible_unpaid(&b.targets, &ctx, card));
+            if unpaid {
+                payable_with(self, x, &Cost::free())
+            } else {
+                let mut optional = self.optional_costs(p, card, &chars);
+                optional.any(|c| payable_with(self, x, &c))
+            }
+        };
         if !zero {
             return others.any(|x| possible(x) && payable(x));
         }
@@ -1309,20 +1324,31 @@ impl Game {
         if payable(&dearer, &Cost::free()) {
             return true;
         }
-        let keywords = crate::keyword_impls::optional_additional_costs(&dearer, card);
-        let own = crate::cost_choices::own_choices(chars);
-        let offered = crate::kw::offered_costs::offers_for(&dearer, p, card);
-        let others = own.into_iter().chain(offered.into_iter().map(|(_, c)| c));
-        let others = others.filter_map(|c| match c {
-            CostChange::OptionalAdditionalCost { cost, .. } => Some(cost),
-            _ => None,
-        });
-        let mut optional = keywords.into_iter().map(|(_, c, _)| c).chain(others);
+        let mut optional = dearer.optional_costs(p, card, chars);
         optional.any(|mut c| {
             // ("You may pay any amount of mana": {X}.)
             c.mana = c.mana.map(|m| m.with_x(1));
             c.mana.is_some() && (payable(self, &c) || payable(&dearer, &c))
         })
+    }
+
+    /// The optional additional costs `p` could pay for `card`, a spell with the characteristics
+    /// `chars`: those of its keywords, its own and those effects offer.
+    fn optional_costs(
+        &self,
+        p: PlayerId,
+        card: ObjectId,
+        chars: &Characteristics,
+    ) -> impl Iterator<Item = Cost> {
+        let keywords = crate::keyword_impls::optional_additional_costs(self, card);
+        let own = crate::cost_choices::own_choices(chars);
+        let offered = crate::kw::offered_costs::offers_for(self, p, card);
+        let others = own.into_iter().chain(offered.into_iter().map(|(_, c)| c));
+        let others = others.filter_map(|c| match c {
+            CostChange::OptionalAdditionalCost { cost, .. } => Some(cost),
+            _ => None,
+        });
+        keywords.into_iter().map(|(_, c, _)| c).chain(others)
     }
 
     /// A copy of the game in which no choice still to be made for the spell (or card) `card` is
@@ -3981,7 +4007,9 @@ impl Game {
     ) -> Result<Option<ObjectId>, Illegal> {
         self.check_actor_and_object(p, src)?;
         let a = self.obj(src).chars.abilities.iter().find(|a| a.uid == uid);
-        let a = a.cloned().ok_or_else(|| Illegal("no such ability".into()))?;
+        let a = a
+            .cloned()
+            .ok_or_else(|| Illegal("no such ability".into()))?;
         match &a.kind {
             AbilityKind::Activated(act) => self.begin_activation(p, src, &a, act),
             _ => Err(Illegal("not an activated ability".into())),

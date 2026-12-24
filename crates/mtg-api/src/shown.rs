@@ -79,11 +79,21 @@ fn read(texts: &[String]) -> Entitled {
     for t in texts {
         // CR 702.29e (landcycling), 702.53 (transmute), 702.124i (partner with).
         e.search |= (t.contains("search") && t.contains("librar"))
-            || ["landcycling", "plainscycling", "islandcycling", "swampcycling"]
-                .iter()
-                .chain(&["mountaincycling", "forestcycling", "wizardcycling", "slivercycling"])
-                .chain(&["transmute", "partner with"])
-                .any(|k| t.contains(k));
+            || [
+                "landcycling",
+                "plainscycling",
+                "islandcycling",
+                "swampcycling",
+            ]
+            .iter()
+            .chain(&[
+                "mountaincycling",
+                "forestcycling",
+                "wizardcycling",
+                "slivercycling",
+            ])
+            .chain(&["transmute", "partner with"])
+            .any(|k| t.contains(k));
         for (i, _) in t.match_indices("top ") {
             let mut words = t[i + 4..].split_whitespace();
             let first = words.next().unwrap_or("");
@@ -119,14 +129,12 @@ fn object_texts(g: &Game, id: ObjectId, out: &mut Vec<String>) {
     out.push(o.chars.rules_text.to_lowercase());
     out.extend(o.chars.abilities.iter().map(|a| a.text.to_lowercase()));
     if let Some(def) = &o.card {
-        out.extend(
-            def.faces
-                .iter()
-                .map(|f| f.chars.rules_text.to_lowercase()),
-        );
+        out.extend(def.faces.iter().map(|f| f.chars.rules_text.to_lowercase()));
     }
     match o.stack.as_deref().map(|s| &s.kind) {
-        Some(StackKind::Activated { source, ability } | StackKind::Triggered { source, ability }) => {
+        Some(
+            StackKind::Activated { source, ability } | StackKind::Triggered { source, ability },
+        ) => {
             out.push(ability.text.to_lowercase());
             if *source != id {
                 object_texts(g, *source, out);
@@ -286,7 +294,8 @@ pub fn check(g: &Game, p: PlayerId, d: &Decision, done: &mut Shown) -> Result<()
         return check_priority(g, p, actions, done);
     }
     let shown: Vec<ObjectId> = match d {
-        Decision::ChooseEntities { candidates, .. } | Decision::ChooseTargets { candidates, .. } => {
+        Decision::ChooseEntities { candidates, .. }
+        | Decision::ChooseTargets { candidates, .. } => {
             candidates.iter().filter_map(|e| e.object()).collect()
         }
         Decision::Scry { cards } | Decision::Surveil { cards } => cards.clone(),
@@ -329,10 +338,18 @@ pub fn check(g: &Game, p: PlayerId, d: &Decision, done: &mut Shown) -> Result<()
     let public = public_texts(g);
     // A replacement effect changing how many cards are looked at ("if you would scry a
     // number of cards, scry that many cards plus one instead").
-    let changed = ["would scry", "would surveil", "would look at", "while you're scrying"]
-        .iter()
-        .chain(&["additional cards each time you surveil", "each time you surveil"])
-        .any(|w| public.iter().any(|t| t.contains(w)));
+    let changed = [
+        "would scry",
+        "would surveil",
+        "would look at",
+        "while you're scrying",
+    ]
+    .iter()
+    .chain(&[
+        "additional cards each time you surveil",
+        "each time you surveil",
+    ])
+    .any(|w| public.iter().any(|t| t.contains(w)));
     if changed {
         e.top.push(Count::Any);
     }
@@ -511,7 +528,9 @@ mod tests {
         let two = t("Search your library for an instant or sorcery card, reveal it.").unwrap();
         assert_eq!(two.any_of.len(), 2);
         // Descriptions with more to them aren't judged.
-        assert!(t("Search your library for a creature card with mana value 2, reveal it.").is_none());
+        assert!(
+            t("Search your library for a creature card with mana value 2, reveal it.").is_none()
+        );
         assert!(t("Search your library for a Goblin card, reveal it.").is_none());
     }
 }
