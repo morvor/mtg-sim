@@ -2457,6 +2457,12 @@ docs/agents/items/layers-perf-1.md, Review), not fixed there.
   third review, by random boards paid by hand): Crypt of Agadeem ("{2}, {T}: Add {B} for each black creature card in your
   graveyard.") counts the black creature card that Underworld Breach would let its player cast, so a spell one {B} too
   expensive is offered, and the cast is reversed (`castability-is-optimistic`). Size: S.
+- **The color announced for a hybrid Phyrexian symbol doesn't bind the reductions** (pre-existing; the same review, by
+  `mtg-tools costs-diff` over the engine's tests: 2 of the casts of `r601_002b_mixed_hybrid_and_phyrexian_costs.rs`
+  disagree with the costs reference): Ajani, Sleeper Agent ({1}{G}{G/W/P}{W}) with two Defilers of Vigor (each "cost {G}
+  less") costs {1}{W} even if its player announced {W} for the {G/W/P}, where CR 601.2b ("a corresponding colored mana
+  cost") and 601.2f leave {1}{W}{W}. `cost-reduction-order-asked-when-totals-differ` says such a symbol "isn't announced as
+  one color", but the engine asks for the color: a reading to settle first. Size: S.
 - **Two type-dependent triggered mana abilities on a source with more than 16 ways** (two Kinnan, Bonder Prodigy
   with Axebane Guardian and two other creatures with defender): planned for each type one unit could be, with what
   both add for the mana surely made (`each_type_of_one_unit`), so a payment needing their mana of two different

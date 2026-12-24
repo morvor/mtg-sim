@@ -12,10 +12,10 @@
 //!   over the announcements of hybrid and Phyrexian symbols the engine's leave open and
 //!   every order of reductions (`all_spell_total_costs` / `all_ability_total_costs`);
 //! - **order of reductions**: the engine's total before the ways of paying its hybrid and
-//!   Phyrexian symbols are announced, paid the cheapest way, leaves no more mana to pay than
-//!   the cheapest total the reference reaches (CR 601.2f,
-//!   `cost-reduction-order-asked-when-totals-differ`; a spell or ability whose player chose
-//!   an order that costs more isn't compared here);
+//!   Phyrexian symbols are announced, paid the cheapest way, leaves no more to pay than the
+//!   cheapest total the reference reaches, the 2 life paid for a Phyrexian symbol counted as
+//!   the mana they replace (CR 601.2f, `cost-reduction-order-asked-when-totals-differ`; a
+//!   spell or ability whose player chose an order that costs more isn't compared here);
 //! - **hybrid halves offered**: for every announcement of the halves of the cost's hybrid
 //!   symbols (CR 601.2b) the cheapest total the reference reaches must be one of those the
 //!   engine lets the player choose from by announcing the halves;
@@ -767,8 +767,9 @@ fn order_check(
             .push("order of reductions: too many ways to pay the engine's total".into());
         return Ok(());
     };
-    let mana = mana_of;
-    // The reference's totals with the Phyrexian symbols' ways open too.
+    // The reference's totals with the ways of the Phyrexian symbols announced with mana open too
+    // (the engine's total keeps those announced with 2 life, which no reduction takes:
+    // `phyrexian-symbol-announced-as-life-isnt-reduced`).
     let all_auto = rec["phyrexian"]
         .as_array()
         .is_none_or(|v| v.iter().all(|w| w["way"] == "auto"));
@@ -778,7 +779,9 @@ fn order_check(
     } else {
         let mut ways = rec["phyrexian"].clone();
         for w in ways.as_array_mut().into_iter().flatten() {
-            w["way"] = json!("auto");
+            if w["way"] != "life" {
+                w["way"] = json!("auto");
+            }
         }
         let alt = anns.first().and_then(|a| a.alternative);
         let Ok(all) = announcements(&subj.costs, &ways, x) else {
@@ -798,17 +801,17 @@ fn order_check(
     if ekeys.iter().chain(open_keys.iter()).any(|k| k.unpayable) {
         return Ok(());
     }
+    // The engine's total is recorded before a minimum total cost (Trinisphere) applies: the
+    // minimum counts the mana of the ways the symbols are paid (CR 601.2b).
+    let minimum = rec["minimum"].as_u64().unwrap_or(0);
     let (Some(e), Some(r)) = (
-        ekeys.iter().min_by_key(|k| mana_of(k)),
-        open_keys.iter().min_by_key(|k| mana_of(k)),
+        ekeys.iter().min_by_key(|k| left_to_pay(k, minimum)),
+        open_keys.iter().min_by_key(|k| left_to_pay(k, 0)),
     ) else {
         return Ok(());
     };
     out.check("order of reductions");
-    // The engine's total is recorded before a minimum total cost (Trinisphere) applies: the
-    // minimum counts the mana of the ways the symbols are paid (CR 601.2b).
-    let minimum = rec["minimum"].as_u64().unwrap_or(0);
-    if mana(e).max(minimum) > mana(r) {
+    if left_to_pay(e, minimum) > left_to_pay(r, 0) {
         out.mismatches.push(Mismatch {
             field: "total cost: order of reductions".into(),
             engine: json!(ekeys.iter().map(Key::text).collect::<Vec<_>>()),
@@ -816,9 +819,9 @@ fn order_check(
             detail: format!(
                 "the engine's total, paid the cheapest way, leaves {} ({} mana); an order of the reductions leaves {} ({} mana)",
                 e.text(),
-                mana(e),
+                mana_of(e),
                 r.text(),
-                mana(r)
+                mana_of(r)
             ),
         });
     }
@@ -831,6 +834,15 @@ fn mana_of(k: &Key) -> u64 {
         .saturating_add(k.snow)
         .saturating_add(k.colorless)
         .saturating_add(k.colored.iter().sum::<u64>())
+}
+
+/// What a total leaves to pay, its mana raised to `minimum`, in halves of a mana: the 2 life
+/// paid for a Phyrexian symbol count as the one mana they replace, as in the engine's order of
+/// the totals (`activation_costs::mana_amount`). With {R/W}{W/P} and a reduction by {W}, {R}
+/// and {W/P} are as cheap.
+fn left_to_pay(k: &Key, minimum: u64) -> u64 {
+    let mana = mana_of(k).max(minimum);
+    mana.saturating_mul(2).saturating_add(k.life)
 }
 
 /// The field of the disagreements `hybrid_check` finds.

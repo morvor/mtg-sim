@@ -788,6 +788,16 @@ pub fn scenarios() -> Vec<(&'static str, Build)> {
             let c = made_up(t, Zone::Hand(P0), card);
             cast(t, P0, c, &[]);
         }),
+        // The same with a colored reduction ("Cleric spells you cast cost {W}{B} less"): {R} is
+        // left, or {W/P}.
+        (HYBRID_AND_PHYREXIAN_REDUCED, |t| {
+            main_phase(t, P0);
+            t.battlefield(P0, "Edgewalker");
+            t.lands(P0, "Mountain", 1);
+            let card = ["Made-up Cleric", "{R/W}{W/P}", "Creature — Cleric", ""];
+            let c = made_up(t, Zone::Hand(P0), card);
+            cast(t, P0, c, &[]);
+        }),
         // A colored reduction ("cost {B}{R} less") takes one {R/W}.
         ("Ragemonger and Boros Reckoner", |t| {
             main_phase(t, P0);
@@ -843,6 +853,7 @@ const ALTAR: &str = "An ability that exiles the creature it sacrifices";
 const LAND_SACRIFICED: &str = "A spell that can't exile the land it sacrifices";
 
 const HYBRID_AND_PHYREXIAN: &str = "A hybrid and a Phyrexian symbol";
+const HYBRID_AND_PHYREXIAN_REDUCED: &str = "A hybrid and a Phyrexian symbol with Edgewalker";
 
 /// Hybrid symbols with a generic half and a generic reduction, and without one.
 const SWEEP: &str = "Riverwheel Sweep with Stormcatch Mentor";
@@ -872,6 +883,7 @@ fn made_up(t: &mut TestGame, zone: Zone, [name, cost, types, text]: [&str; 4]) -
         colors: mana_cost.as_ref().map_or(ColorSet::NONE, |m| m.colors()),
         mana_cost,
         card_types: line.card_types,
+        subtypes: line.subtypes.into_iter().collect(),
         abilities: compiled.abilities,
         rules_text: text.into(),
         ..Default::default()
@@ -1215,6 +1227,34 @@ mod tests {
         assert_eq!(mismatches(&rec), [""; 0]);
         let r = open(&rec, &[&["{W}", "{U/P}"]]);
         assert_eq!(mismatches(&r), field);
+    }
+
+    /// The engine's default must leave the least to pay, a Phyrexian symbol counted as one
+    /// mana however it's paid: neither a mana more nor a Phyrexian symbol more goes unseen, and
+    /// {R} is as good as {W/P}.
+    #[test]
+    fn a_default_total_that_isnt_the_cheapest_is_reported() {
+        let field = ["total cost: order of reductions"];
+        let open = |rec: &serde_json::Value, symbols: &[&str]| {
+            let mut r = rec.clone();
+            r["engine"]["total_open"]["symbols"] = json!(symbols);
+            r
+        };
+        let rec = record(HYBRID_AND_PHYREXIAN_REDUCED);
+        let out = super::super::compare(&rec).unwrap_or_else(|_| panic!("not compared"));
+        assert_eq!(out.by_kind.get("order of reductions"), Some(&1));
+        assert_eq!(mismatches(&rec), [""; 0]);
+        for cheapest in [["{R}"], ["{W/P}"]] {
+            assert_eq!(mismatches(&open(&rec, &cheapest)), [""; 0], "{cheapest:?}");
+        }
+        for dearer in [["{R}", "{W}"], ["{R}", "{W/P}"], ["{W/P}", "{W/P}"]] {
+            assert_eq!(mismatches(&open(&rec, &dearer)), field, "{dearer:?}");
+        }
+        // A minimum total cost raises the mana left.
+        let mut r = open(&rec, &["{W/P}"]);
+        r["minimum"] = json!(3);
+        let reported = mismatches(&r);
+        assert!(!reported.iter().any(|f| f == field[0]), "{reported:?}");
     }
 
     /// Every scenario is recorded and the engine agrees with the reference on it, except
