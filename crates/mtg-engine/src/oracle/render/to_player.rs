@@ -166,6 +166,8 @@ pub(crate) fn in_one_sentence(s: &str) -> String {
         out.push_str(match (one, begins) {
             (false, _) => ". ",
             (true, "then") => ", ",
+            // (About how the one before it is done.)
+            (true, "It" | "They") if p.ends_with("can't be regenerated") => ", and ",
             (true, _) => ", then ",
         });
         let next = p[begins.len()..].trim_start();
@@ -382,7 +384,7 @@ mod tests {
         for (s, want) in [
             (
                 "destroy Grizzly Bears. It can't be regenerated",
-                "destroy Grizzly Bears, then it can't be regenerated",
+                "destroy Grizzly Bears, and it can't be regenerated",
             ),
             (
                 "copy it. The Mindskinner gets +1/+1. The copy gains haste",

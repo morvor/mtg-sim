@@ -6,6 +6,8 @@
 /// "whenever you pay life".
 pub const PAID_LIFE: &str = "pay life";
 
+use crate::ability::{Effect, PlayerRef, Value};
+use crate::eval::Ctx;
 use crate::game::{Game, Variant};
 use crate::replacement::ReplEvent;
 use crate::types::*;
@@ -137,7 +139,7 @@ pub fn share_team_life(g: &mut Game, p: PlayerId) {
 pub struct EventLife {
     /// The gains and losses of life offered so far, as the effects on them leave them.
     pub(crate) others: Vec<ReplEvent>,
-    /// The players whose gains and losses are still to be offered.
+    /// The players whose gains and losses are still to be offered, the next one last.
     pub(crate) to_come: Vec<PlayerId>,
     /// The players who'd have lost life when an effect replaced the event's reducing their
     /// life total ("If your life total would be reduced to 0 or less").
@@ -260,14 +262,15 @@ impl Game {
             (place, loss, left_as_is, in_team)
         });
         let outer = std::mem::take(&mut self.event_life);
+        self.event_life.to_come = order.iter().rev().map(|i| parts[*i].0).collect();
         let outer_waiting = self.zones.instead_waiting.replace(vec![]);
+        // (Its events are also in `event_life.others`, in the same order.)
         let mut offered = OfferedLife::default();
         // Which part what's done instead belongs to.
         let mut waiting_for: Vec<usize> = Vec::new();
-        for (k, i) in order.iter().copied().enumerate() {
+        for i in order {
             let (player, n) = parts[i];
-            self.event_life.others = offered.events.iter().map(|(_, e)| e.clone()).collect();
-            self.event_life.to_come = order[k + 1..].iter().map(|j| parts[*j].0).collect();
+            self.event_life.to_come.pop();
             let amount = life_amount(n);
             let evs = if n > 0 {
                 let gain = ReplEvent::GainLife { player, amount };
@@ -289,6 +292,7 @@ impl Game {
                     from_damage,
                 })
             };
+            self.event_life.others.extend(evs.iter().cloned());
             offered.events.extend(evs.into_iter().map(|e| (i, e)));
             let waiting = self.zones.instead_waiting.as_ref().map_or(0, Vec::len);
             waiting_for.resize(waiting, i);
@@ -306,15 +310,17 @@ impl Game {
                 continue;
             };
             let (j, loss) = offered.events.remove(at);
-            self.event_life.others = offered.events.iter().map(|(_, e)| e.clone()).collect();
+            self.event_life.others.remove(at);
             if self.reduction_is_replaced(&loss) {
                 self.event_life.reductions_only = true;
                 let evs = self.replace(loss);
                 self.event_life.reductions_only = false;
+                self.event_life.others.extend(evs.iter().cloned());
                 offered.events.extend(evs.into_iter().map(|e| (j, e)));
                 let waiting = self.zones.instead_waiting.as_ref().map_or(0, Vec::len);
                 waiting_for.resize(waiting, j);
             } else {
+                self.event_life.others.insert(at, loss.clone());
                 offered.events.insert(at, (j, loss));
             }
         }
@@ -462,13 +468,20 @@ pub fn cost_life_gain_possible(
 /// prevented this way.") out of `followups`, their instructions for right after the damage
 /// (CR 615.5): in CR 120.4d's example, Awe Strike's is part of the damage event, as what
 /// lifelink has players gain is (CR 120.3f), which a life floor looks at the whole of.
-pub fn take_prevention_gains(
-    g: &Game,
-    followups: &mut Vec<(crate::eval::Ctx, crate::ability::Effect)>,
-) -> Vec<(PlayerId, i64)> {
+pub fn take_prevention_gains(g: &Game, followups: &mut Vec<(Ctx, Effect)>) -> Vec<(PlayerId, i64)> {
+    /// Who gains how much life, if that's what `e` does.
+    fn gain<'a>(g: &Game, e: &'a Effect, ctx: &Ctx) -> Option<(&'a PlayerRef, &'a Value)> {
+        match e {
+            Effect::GainLife { who, n } => Some((who, n)),
+            // "If damage from a black source is prevented this way, you gain that much life."
+            // (Shadowbane)
+            Effect::If { cond, then, .. } if g.eval_cond(cond, ctx) => gain(g, then, ctx),
+            _ => None,
+        }
+    }
     let mut gains = Vec::new();
     followups.retain(|(ctx, e)| {
-        let crate::ability::Effect::GainLife { who, n } = e else {
+        let Some((who, n)) = gain(g, e, ctx) else {
             return true;
         };
         let k = i64::from(g.eval_value(n, ctx).max(0));

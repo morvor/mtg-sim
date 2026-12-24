@@ -118,6 +118,41 @@ fn one_effect_is_chosen_for_what_an_event_does_to_a_life_total() {
 }
 
 #[test]
+fn a_later_event_can_be_replaced_too() {
+    cr!("614.5", "614.6", "616.1");
+    // P0, at 3 life, controls two Enduring Angels. P1's Blood Tithe ("Each opponent loses 3
+    // life. You gain life equal to the life lost this way.") would reduce their life total to 0
+    // three times: each Angel applies to one of the first two, and then P0 loses. So it is if
+    // the first loss is instead of the 4 life they'd gain from Sacred Nectar, for P1's Tainted
+    // Remedy.
+    for name in ["Blood Tithe", "Sacred Nectar", "Tainted Remedy"] {
+        supported(name);
+    }
+    for remedy in [false, true] {
+        let mut t = TestGame::new(2);
+        if remedy {
+            t.battlefield(P1, "Tainted Remedy");
+        }
+        let angels = [0, 1].map(|_| t.battlefield(P0, ANGEL));
+        set_life(&mut t, &[P0], 3);
+        for turned in 1..=2 {
+            if remedy && turned == 1 {
+                t.set_step(P0, Step::PrecombatMain);
+                cast_resolve(&mut t, P0, "Sacred Nectar", &[]);
+            } else {
+                t.set_step(P1, Step::PrecombatMain);
+                cast_resolve(&mut t, P1, "Blood Tithe", &[]);
+            }
+            assert_eq!([t.life(P0), t.life(P1)], [3, 20], "{remedy} {turned}");
+            let enforcers = angels.iter().filter(|a| transformed(&t, **a)).count();
+            assert_eq!(enforcers, turned, "{remedy}");
+        }
+        cast_resolve(&mut t, P1, "Blood Tithe", &[]);
+        assert!(t.has_lost(P0), "{remedy}");
+    }
+}
+
+#[test]
 fn life_gained_in_the_event_counts_as_the_effects_on_it_leave_it() {
     cr!("120.4c", "120.4d", "120.3f", "616.1f", "616.2");
     interp!("life-floor-counts-life-gained-in-the-same-damage-event");
@@ -160,22 +195,36 @@ fn life_gained_in_the_event_counts_as_the_effects_on_it_leave_it() {
     }
     // CR 120.4d's example: at 2 life, P1 is dealt 5 damage by one creature, and Awe Strike
     // prevents another's 5 and has them gain that much. Worship isn't applied, unless they gain
-    // no life.
-    for (vortex, ends_at) in [(false, 2), (true, 1)] {
+    // no life. So it is with Shadowbane ("The next time a source of your choice would deal damage
+    // to you ... this turn, prevent that damage. If damage from a black source is prevented this
+    // way, you gain that much life.").
+    supported("Shadowbane");
+    for (spell, source, vortex, ends_at) in [
+        ("Awe Strike", "Shivan Dragon", false, 2),
+        ("Awe Strike", "Shivan Dragon", true, 1),
+        ("Shadowbane", "Sengir Vampire", false, 2),
+        ("Shadowbane", "Shivan Dragon", false, 1),
+    ] {
         let mut t = TestGame::new(2);
         t.battlefield(P1, "Worship");
         t.battlefield(P1, "Memnite");
         if vortex {
             t.battlefield(P0, "Sulfuric Vortex");
         }
-        let dragons = [(); 2].map(|()| t.battlefield(P0, "Shivan Dragon"));
+        let sources = ["Shivan Dragon", source].map(|c| t.battlefield(P0, c));
         set_life(&mut t, &[P1], 2);
         t.set_step(P0, Step::PrecombatMain);
-        cast_resolve(&mut t, P1, "Awe Strike", &[Entity::Object(dragons[1])]);
-        let damage = dragons.map(|d| (d, Entity::Player(P1), 5));
+        let prevented = [Entity::Object(sources[1])];
+        if spell == "Awe Strike" {
+            cast_resolve(&mut t, P1, spell, &prevented);
+        } else {
+            t.answer_choose(P1, &prevented);
+            cast_resolve(&mut t, P1, spell, &[]);
+        }
+        let damage = sources.map(|d| (d, Entity::Player(P1), 5));
         t.g.deal_damage_batch(damage.to_vec(), true);
         t.settle();
-        assert_eq!(t.life(P1), ends_at, "Sulfuric Vortex: {vortex}");
+        assert_eq!(t.life(P1), ends_at, "{spell}, {source}, {vortex}");
     }
 }
 

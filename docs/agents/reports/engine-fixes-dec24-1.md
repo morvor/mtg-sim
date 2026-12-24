@@ -78,8 +78,9 @@ many" (3); who controls what once a player has left (31, 800.4a-g); test names a
   Worlds, Aurora Eidolon).
 - Life totals (the review, `r614_006_an_event_reduces_a_life_total_once.rs`): Enduring Angel was
   offered a loss of life that can't happen (Platinum Emperion); life gained in the event was counted
-  as it would be without the effects on it (Boon Reflection, Sulfuric Vortex); Archon of Coronation
-  also kept a teammate from losing life for damage dealt to them (810.9).
+  as it would be without the effects on it (Boon Reflection, Sulfuric Vortex), and not at all for
+  Shadowbane ("If damage from a black source is prevented this way, you gain that much life.");
+  Archon of Coronation also kept a teammate from losing life for damage dealt to them (810.9).
 
 ## Checks
 

@@ -2206,7 +2206,7 @@ impl Game {
         let before = self.player(p).life;
         // (The replacement log: a batch of its own, so that the game afterwards is logged.)
         let log = crate::replace_log::batch_begin();
-        let evs = self.replace(ReplEvent::GainLife {
+        let evs = self.replace_life_change(ReplEvent::GainLife {
             player: p,
             amount: n,
         });
@@ -2218,6 +2218,16 @@ impl Game {
         self.run_post_replacement_effects();
         crate::replace_log::followup_end(self, log);
         (i64::from(self.player(p).life) - i64::from(before)).clamp(0, i64::from(u32::MAX)) as u32
+    }
+
+    /// [`Game::replace`] for a gain or loss of life that's an event of its own: an effect that
+    /// looks at all that the event does to a life total has nothing else to look at, and what it
+    /// replaces is that event only ([`crate::life_totals::EventLife`]).
+    fn replace_life_change(&mut self, ev: ReplEvent) -> Vec<ReplEvent> {
+        let outer = std::mem::take(&mut self.event_life);
+        let evs = self.replace(ev);
+        self.event_life = outer;
+        evs
     }
 
     fn perform_gain_life(&mut self, p: PlayerId, n: u32) {
@@ -2246,7 +2256,7 @@ impl Game {
         let before = self.player(p).life;
         // (The replacement log: a batch of its own, so that the game afterwards is logged.)
         let log = crate::replace_log::batch_begin();
-        let evs = self.replace(ReplEvent::LoseLife {
+        let evs = self.replace_life_change(ReplEvent::LoseLife {
             player: p,
             amount: n,
             from_damage: false,
