@@ -138,7 +138,7 @@ fn a_flagbearer_that_must_be_the_target_says_which_defending_player() {
     // they control or activating an ability they control, that player must choose at least one
     // Flagbearer on the battlefield if able."
     cr!("508.5a", "601.2c", "608.2b");
-    interp!("flagbearer-among-the-announced-number");
+    interp!("flagbearer-must-be-chosen-whatever-the-number");
     supported("Coalition Honor Guard");
     let (mut t, c, [_, _, x, _]) = two_attacked("Yare", "Plains", Step::DeclareAttackers);
     let guard = t.battlefield(P2, "Coalition Honor Guard");

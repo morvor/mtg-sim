@@ -2939,8 +2939,7 @@ Found by its review; all pre-existing.
   `target_costs::TRIES` (S to M; Fireball, Crackle with Power, Rolling Thunder with Hinata and six or more creatures with
   different taxes); the evidence Urgent Necropsy asks for by its targets (S); activated abilities that cost more by their target
   (M; Royal Assassin with Kopala, Warden of Waves: `TargetCosts` is about spells only).
-- **A Flagbearer isn't asked for among targets chosen "for each player"** (S; `must_target.rs`, `chosen_freely`): such a slot's
-  targets are taken as they are.
+- (Done by user-decisions-dec23-d, Dec 24: a Flagbearer among targets chosen "for each player", and for "up to" targets.)
 - **Two more cases of a Flagbearer that must be a target** (S each; `must_target.rs`). (1) One that another player chose as a target counts
   (Cuombajj Witches: P1 chooses P2's Coalition Honor Guard, so P0's own target needn't be a Flagbearer), though "that player must choose at least one".
   (2) One that's legal only with another first target is missed (Gauntlets of Chaos, "target artifact, creature, or land you control" and "target permanent an

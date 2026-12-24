@@ -837,37 +837,27 @@ fn a_target_that_avoids_the_increase_of_a_permission_is_the_one_offered() {
 const GUARD: &str = "Coalition Honor Guard";
 
 #[test]
-fn a_flagbearer_is_among_as_many_targets_as_were_announced() {
-    // "If the spell has a variable number of targets, the player announces how many targets
-    // they will choose before they announce those targets. ... Once the number of targets the
-    // spell has is determined, that number doesn't change".
+fn the_number_of_targets_announced_leaves_room_for_a_flagbearer() {
     cr!("601.2c", "601.2h", "734.1");
-    interp!("flagbearer-among-the-announced-number");
+    interp!("flagbearer-must-be-chosen-whatever-the-number");
     // Frost Breath {2}{U}: "Tap up to two target creatures." Callaphe: "Creatures and
     // enchantments you control have 'Spells your opponents cast that target this permanent
     // cost {1} more to cast.'"
     for (callaphe, islands, wanted, expected) in [
-        // None: nothing to choose.
-        (false, 3, &[][..], &[][..]),
-        // One: the Flagbearer.
+        // None, or one that isn't the Flagbearer: the Flagbearer, as many targets as were
+        // announced if one is enough.
+        (false, 3, &[][..], &[GUARD][..]),
         (false, 3, &["Craw Wurm"], &[GUARD]),
         (false, 3, &["Craw Wurm", GUARD], &["Craw Wurm", GUARD]),
-        // A Flagbearer that costs more must be chosen all the same: without the mana for it,
-        // the spell can be cast only with no targets.
-        (true, 3, &["Craw Wurm"], &[]),
-        (true, 3, &[], &[]),
+        (true, 4, &[], &[GUARD]),
         (true, 4, &["Craw Wurm"], &[GUARD]),
         (true, 4, &["Craw Wurm", GUARD], &["Craw Wurm", GUARD]),
     ] {
         let case = format!("Callaphe: {callaphe}, {islands} Islands, {wanted:?}");
         let theirs = [GUARD, "Callaphe, Beloved of the Sea"];
         let theirs = &theirs[..1 + usize::from(callaphe)];
-        let (mut t, c) = board(
-            &["Craw Wurm"],
-            theirs,
-            &[("Island", islands)],
-            "Frost Breath",
-        );
+        let lands = [("Island", islands)];
+        let (mut t, c) = board(&["Craw Wurm"], theirs, &lands, "Frost Breath");
         let id = |t: &TestGame, n: &&str| Entity::Object(t.named_on_battlefield(n)[0]);
         let targets: Vec<Entity> = wanted.iter().map(|n| id(&t, n)).collect();
         t.answer(P0, DecisionKind::Targets, Answer::Entities(targets));
@@ -875,6 +865,38 @@ fn a_flagbearer_is_among_as_many_targets_as_were_announced() {
         let expected: Vec<Entity> = expected.iter().map(|n| id(&t, n)).collect();
         let si = t.obj(spell).stack.as_ref().unwrap();
         assert_eq!(si.chosen[0].targets, [expected], "{case}");
+        // One at least is asked for.
+        let numbers = t.asked().into_iter().find_map(|(_, d)| match d {
+            Decision::ChooseTargets { min, max, .. } => Some((min, max)),
+            _ => None,
+        });
+        assert_eq!(numbers, Some((1, 2)), "{case}");
+    }
+}
+
+#[test]
+fn a_spell_that_cant_be_paid_for_with_the_only_flagbearer_cant_be_cast() {
+    // With "up to two target creatures" and without the mana for the Flagbearer, choosing none
+    // isn't legal either.
+    cr!("601.2c", "601.2h", "734.1", "118.3");
+    interp!("flagbearer-that-cant-be-paid-for-stops-the-spell");
+    for wanted in [&[][..], &["Craw Wurm"]] {
+        let theirs = [GUARD, "Callaphe, Beloved of the Sea"];
+        let lands = [("Island", 3)];
+        let (mut t, c) = board(&["Craw Wurm"], &theirs, &lands, "Frost Breath");
+        let targets = wanted.iter().map(|n| t.named_on_battlefield(n)[0].into());
+        let targets: Vec<Entity> = targets.collect();
+        t.answer(P0, DecisionKind::Targets, Answer::Entities(targets));
+        assert!(t.cast(P0, c).try_go().is_err());
+        assert!(t.in_hand(P0, "Frost Breath"));
+        // Without the Flagbearer it can be, with no targets.
+        let guard = t.named_on_battlefield(GUARD)[0];
+        t.g.destroy(guard, None);
+        t.settle();
+        t.clear_answers();
+        t.answer(P0, DecisionKind::Targets, Answer::Entities(vec![]));
+        let spell = t.cast(P0, c).go();
+        assert_eq!(t.obj(spell).stack.as_ref().unwrap().chosen[0].targets, [[]]);
     }
     // Murder {1}{B}{B}, "Destroy target creature.", has a target: without the mana for the
     // Flagbearer it can't be cast.

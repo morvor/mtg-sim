@@ -69,6 +69,66 @@ pub fn legal_for_any_player(
         .any(|p| g.is_legal_target(spec, e, &ctx_for(ctx, p), stack_obj))
 }
 
+/// The legal targets of the slot for the players it names, together.
+pub(crate) fn candidates(
+    g: &Game,
+    spec: &TargetSpec,
+    ctx: &Ctx,
+    stack_obj: ObjectId,
+) -> Vec<Entity> {
+    let mut out: Vec<Entity> = Vec::new();
+    for r in requirements(g, spec, ctx, stack_obj, &[]) {
+        out.extend(
+            r.cands
+                .iter()
+                .filter(|e| !out.contains(e))
+                .collect::<Vec<_>>(),
+        );
+    }
+    out
+}
+
+/// The most targets the slot may have, for all the players it names.
+pub(crate) fn most(g: &Game, spec: &TargetSpec, ctx: &Ctx) -> usize {
+    let players = players_for(g, spec, ctx).into_iter();
+    players
+        .map(|p| g.eval_value(&spec.max, &ctx_for(ctx, p)).max(0) as usize)
+        .sum()
+}
+
+/// The player each of the targets `v` of the slot is for, with as many for each player as the
+/// slot asks for, if they can be chosen so.
+pub(crate) fn players_of(
+    g: &Game,
+    spec: &TargetSpec,
+    v: &[Entity],
+    ctx: &Ctx,
+    stack_obj: ObjectId,
+) -> Option<Vec<PlayerId>> {
+    let reqs = requirements(g, spec, ctx, stack_obj, &[]);
+    let of = |r: &ForPlayer| -> Vec<Entity> {
+        let of = v.iter().copied();
+        of.filter(|e| r.cands.contains(e)).collect()
+    };
+    // The targets each player must have, then the others where there's room for them.
+    let needs: Vec<(usize, Vec<Entity>)> = reqs.iter().map(|r| (r.need, of(r))).collect();
+    let mut given = assign(&needs)?;
+    for e in v {
+        if given.iter().flatten().any(|x| x == e) {
+            continue;
+        }
+        let k = (0..reqs.len())
+            .find(|k| given[*k].len() < reqs[*k].max && reqs[*k].cands.contains(e))?;
+        given[k].push(*e);
+    }
+    v.iter()
+        .map(|e| {
+            let k = given.iter().position(|g| g.contains(e))?;
+            Some(reqs[k].player)
+        })
+        .collect()
+}
+
 /// What the slot asks for one player it names.
 struct ForPlayer {
     player: PlayerId,
@@ -128,8 +188,10 @@ pub fn possible(g: &Game, spec: &TargetSpec, ctx: &Ctx, stack_obj: ObjectId) -> 
 /// the later instances of "target" that must be different objects their required
 /// targets (CR 115.3), so a target that doesn't isn't offered. Returns the targets and,
 /// for each, the player it's for; None if the players can't all get the targets the slot
-/// requires for them (CR 601.2c, 603.3d).
-pub fn choose(
+/// requires for them (CR 601.2c, 603.3d). `needed`: objects one of which must be among the
+/// targets (`must_target`), so the last player with one gets a target at least.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn choose(
     g: &mut Game,
     spec: &TargetSpec,
     ctx: &Ctx,
@@ -137,6 +199,7 @@ pub fn choose(
     chooser: PlayerId,
     exclude: &[Entity],
     keeps: &dyn Fn(&Game, &[Entity]) -> bool,
+    needed: &[Entity],
 ) -> Option<(Vec<Entity>, Vec<PlayerId>)> {
     let reqs = requirements(g, spec, ctx, stack_obj, exclude);
     // An assignment of their required targets to the players from `k` on (`own` of them
@@ -182,7 +245,9 @@ pub fn choose(
             return None;
         }
         let max = r.max.min(cands.len());
-        let min = r.need;
+        let has = |v: &[Entity]| v.iter().any(|e| needed.contains(e));
+        let last = has(&cands) && !has(&targets) && !reqs[k + 1..].iter().any(|r| has(&r.cands));
+        let min = if last { r.need.max(1).min(max) } else { r.need };
         if max == 0 {
             continue;
         }
@@ -217,7 +282,7 @@ pub fn choose(
                     }
                     let mut w = v.clone();
                     w.push(*e);
-                    let more = min - w.len();
+                    let more = r.need.saturating_sub(w.len());
                     if rest(k, Some(more), &targets, &w).is_some()
                         && keeps(g, &[targets.as_slice(), &w].concat())
                     {

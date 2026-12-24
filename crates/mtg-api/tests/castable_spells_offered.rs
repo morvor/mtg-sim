@@ -13,6 +13,7 @@ use mtg_engine::*;
 fn a_spell_only_some_choices_can_pay_for_is_offered() {
     cr!("601.2b", "601.2c", "601.2h", "118.3");
     interp!("castability-is-optimistic");
+    interp!("flagbearer-that-cant-be-paid-for-stops-the-spell");
     let half = CastMethod::Half(1);
     let normal = CastMethod::Normal;
     let memnites = ["Memnite", "Memnite", "Memnite"];
@@ -24,7 +25,20 @@ fn a_spell_only_some_choices_can_pay_for_is_offered() {
         &'a [&'a str],
         &'a str,
     );
-    let cases: [(Case, usize, usize); 13] = [
+    let cases: [(Case, usize, usize); 14] = [
+        // "Tap up to two target creatures.", one of which must be the Flagbearer, which costs
+        // {1} more to target (register `flagbearer-that-cant-be-paid-for-stops-the-spell`).
+        (
+            (
+                "Frost Breath",
+                &normal,
+                &["Craw Wurm"],
+                &["Coalition Honor Guard", "Callaphe, Beloved of the Sea"],
+                "Island",
+            ),
+            4,
+            3,
+        ),
         // (Its owner's lands; it's castable with that many, not with fewer.)
         (
             ("Extus, Oriq Overlord", &half, &memnites, &[], "Badlands"),

@@ -11,7 +11,8 @@
 //! A choice is left out only once every way of completing it was tried. Candidates that make
 //! no difference to each other are tried as one ([`TargetCosts::classes`]), and when there are
 //! too many ways left ([`TRIES`]), every legal target is offered. Targets that leave out an
-//! object that must be among them (a Flagbearer, `must_target`) aren't a choice the player has.
+//! object that must be among them (a Flagbearer, `must_target`), or too few to have one, aren't
+//! a choice the player has.
 //! (Targets chosen for each player, by another player or at random are taken to work.)
 
 use crate::ability::*;
@@ -353,7 +354,7 @@ impl<'a> TargetCosts<'a> {
     }
 
     /// Whether the player may choose the targets `chosen`: no object that must be a target
-    /// could be one in the place of another (`must_target`).
+    /// could be one in the place of another, or one more (`must_target`).
     fn obeys(&self, g: &Game, ctx: &Ctx, chosen: &Targets) -> bool {
         self.required.is_empty() || {
             let modes: Vec<&[TargetSpec]> = self.modes.iter().map(|(_, s)| &s[..]).collect();
@@ -397,13 +398,7 @@ impl<'a> TargetCosts<'a> {
         }
         cands.retain(|c| crate::target_groups::related_ok(g, spec, &[*c], &chosen[k], &ctx));
         let min = g.target_min(spec, &ctx);
-        let mut max = (g.eval_value(&spec.max, &ctx).max(0) as usize).min(cands.len());
-        // (At least 1 of what's divided for each of them, CR 601.2d.)
-        if let Some(d) = &spec.divide {
-            if !crate::stack::amount_awaits_costs(d, &ctx) {
-                max = max.min(g.eval_value(d, &ctx).max(0) as usize);
-            }
-        }
+        let max = g.target_most(spec, &ctx).min(cands.len());
         if max < min {
             return false;
         }
