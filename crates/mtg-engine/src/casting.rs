@@ -225,6 +225,38 @@ pub fn cast_during_resolution(
     cast_during_resolution_as(g, p, card, method, None)
 }
 
+/// Plays a card during the resolution of a spell or ability ("You may play that card without
+/// paying its mana cost"): a land as a land, if `p` can play one now (CR 305.2b, 305.3), and
+/// a modal double-faced card one of whose faces is a land either cast or played as that
+/// land, as they choose (CR 712.8b, 712.9). Returns the spell, if they cast one.
+pub fn play_during_resolution(
+    g: &mut Game,
+    p: PlayerId,
+    card: ObjectId,
+    free: bool,
+) -> Result<Option<ObjectId>, Illegal> {
+    // (A face-down card, e.g. exiled with hideaway, is played face up.)
+    let front = g.face_characteristics(card, FaceState::Front);
+    if front.is_land() {
+        return g.play_land_during_resolution(p, card).map(|()| None);
+    }
+    if g.check_land_play_during_resolution(p, card).is_ok() {
+        let land = g.face_characteristics(card, FaceState::Back).name;
+        let ways = vec![format!("Cast {}", front.name), format!("Play {land}")];
+        if !could_cast_during_resolution(g, p, card, free)
+            || g.ask_option(p, Some(card), "Choose how to play it", ways) == 1
+        {
+            return g.play_land_during_resolution(p, card).map(|()| None);
+        }
+    }
+    let method = if free {
+        CastMethod::Free
+    } else {
+        CastMethod::Normal
+    };
+    cast_during_resolution(g, p, card, method).map(Some)
+}
+
 /// `Event::Custom` name: the activated mana ability of `obj` that `player` activated
 /// resolved, producing `amount` mana.
 pub const MANA_ABILITY_RESOLVED: &str = "mana ability resolved";
@@ -1942,6 +1974,18 @@ impl Game {
         p: PlayerId,
         card: ObjectId,
     ) -> Result<(), Illegal> {
+        self.check_land_play_during_resolution(p, card)?;
+        self.pay_land_play_cost(p, card)?;
+        self.perform_land_play(p, card, None);
+        Ok(())
+    }
+
+    /// Whether [`Game::play_land_during_resolution`] could play `card` now.
+    fn check_land_play_during_resolution(
+        &self,
+        p: PlayerId,
+        card: ObjectId,
+    ) -> Result<(), Illegal> {
         if !self.is_active_player(p) {
             return Err(Illegal(
                 "a player can play a land only during their turn".into(),
@@ -1959,8 +2003,6 @@ impl Game {
         if self.land_play_prohibited(p, card) {
             return Err(Illegal("can't play that land".into()));
         }
-        self.pay_land_play_cost(p, card)?;
-        self.perform_land_play(p, card, None);
         Ok(())
     }
 

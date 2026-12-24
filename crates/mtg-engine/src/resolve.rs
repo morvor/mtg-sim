@@ -2892,18 +2892,7 @@ impl Game {
                             continue;
                         }
                     }
-                    // A face-down card (e.g. exiled with hideaway) is played face up.
-                    if self.face_characteristics(o, FaceState::Front).is_land() {
-                        // CR 305.2b, 305.3: ignored if the player can't play a land now.
-                        played |= self.play_land_during_resolution(p, o).is_ok();
-                        continue;
-                    }
-                    let method = if *free {
-                        CastMethod::Free
-                    } else {
-                        CastMethod::Normal
-                    };
-                    played |= crate::casting::cast_during_resolution(self, p, o, method).is_ok();
+                    played |= crate::casting::play_during_resolution(self, p, o, *free).is_ok();
                 }
                 // "You may play that card without paying its mana cost. If you don't, ...":
                 // whether a card was played.
