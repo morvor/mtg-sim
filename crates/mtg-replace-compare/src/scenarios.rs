@@ -1915,6 +1915,17 @@ pub fn all() -> Vec<Scenario> {
             },
         },
         Scenario {
+            name: "lichs_mirror_shuffles_its_owners_giant_cindermaw_away",
+            mirrors: "reading 25: the life total is set after the draws (CR 121.7)",
+            run: |t| {
+                stock(t, P0);
+                t.battlefield(P0, "Lich's Mirror");
+                t.battlefield(P0, "Giant Cindermaw");
+                t.g.players[0].life = 0;
+                t.settle();
+            },
+        },
+        Scenario {
             name: "lichs_mirror_shuffles_another_players_mirror_away",
             mirrors: "CR 614.4: the effects that exist as the check is made apply to all of it",
             run: |t| {

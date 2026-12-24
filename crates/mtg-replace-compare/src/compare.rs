@@ -1578,15 +1578,43 @@ pub fn compare(g: &Group, after: Option<&Record>) -> Comparison {
     let gone = superseded(g);
     let kept = |e: &EvSnap| !matches!(e, EvSnap::Destroy { obj, .. } if gone.contains(obj));
     let mut ours_v: Vec<N> = Vec::new();
-    for rec in g.all() {
-        for e in rec.results.iter().filter(|e| kept(e)) {
-            ours_v.extend(ours(e, rec));
+    // Life a "can't gain/lose life" effect stops: our pipeline passes the event on and
+    // the life total doesn't change as it's performed (CR 119.7, 119.8); the reference
+    // stops the event. Not an event of ours either (the life totals afterwards are
+    // compared all the same). A gain with a record of its own says whether it can happen: if
+    // it can't, it was offered to the self-replacement effects only (CR 614.17c). It can once
+    // the effect that would have stopped it has left (Everlasting Torment, shuffled away for
+    // Lich's Mirror: "then draw seven cards and your life total becomes 20").
+    let life_cant = |gain: bool, p: u32| {
+        t.input.restrictions.iter().any(|r| {
+            let rel = match (&r.pattern, gain) {
+                (r::Pattern::GainLife { player }, true) => player,
+                (r::Pattern::LoseLife { player, .. }, false) => player,
+                _ => return false,
+            };
+            match rel {
+                r::PlayerRel::Any => true,
+                r::PlayerRel::You => p == r.controller,
+                r::PlayerRel::Opponent => p != r.controller,
+                r::PlayerRel::Is(q) => p == *q,
+            }
+        })
+    };
+    let happens = |n: &N, rec: Option<&Record>| match (n, rec) {
+        (N::GainLife { .. }, Some(rec)) if matches!(rec.event, EvSnap::GainLife { .. }) => {
+            rec.entry != "self_only"
         }
+        (N::GainLife { player, .. }, _) => !life_cant(true, *player),
+        (N::LoseLife { player, .. }, _) => !life_cant(false, *player),
+        _ => true,
+    };
+    for rec in g.all() {
+        let results = rec.results.iter().filter(|e| kept(e));
+        ours_v.extend((results.filter_map(|e| ours(e, rec))).filter(|n| happens(n, Some(rec))));
         let gone = nested_superseded(rec);
         for n in &rec.nested {
-            for e in n.results.iter().filter(|e| !destroyed_in(e, &gone)) {
-                ours_v.extend(ours(e, rec));
-            }
+            let results = n.results.iter().filter(|e| !destroyed_in(e, &gone));
+            ours_v.extend((results.filter_map(|e| ours(e, rec))).filter(|n| happens(n, None)));
         }
         ours_v.extend(rec.won.iter().map(|p| N::WinGame { player: *p as u32 }));
         // (A player's win ends the game for the others: not a loss of their own.)
@@ -1606,25 +1634,6 @@ pub fn compare(g: &Group, after: Option<&Record>) -> Comparison {
             .map(|n| back_to_original(n, &back))
             .collect(),
     ));
-    // Life a "can't gain/lose life" effect stops: our pipeline passes the event on and
-    // the life total doesn't change as it's performed (CR 119.7, 119.8); the reference
-    // stops the event. Not an event of ours either (the life totals afterwards are
-    // compared all the same).
-    let life_cant = |gain: bool, p: u32| {
-        t.input.restrictions.iter().any(|r| {
-            let rel = match (&r.pattern, gain) {
-                (r::Pattern::GainLife { player }, true) => player,
-                (r::Pattern::LoseLife { player, .. }, false) => player,
-                _ => return false,
-            };
-            match rel {
-                r::PlayerRel::Any => true,
-                r::PlayerRel::You => p == r.controller,
-                r::PlayerRel::Opponent => p != r.controller,
-                r::PlayerRel::Is(q) => p == *q,
-            }
-        })
-    };
     // A permanent entering that a "can't enter" effect stops (CR 614.17d): our pipeline's
     // output is the entering as replaced, which our engine then checks against those
     // effects and doesn't perform (the permanent spell goes to its owner's graveyard, CR
@@ -1659,11 +1668,7 @@ pub fn compare(g: &Group, after: Option<&Record>) -> Comparison {
     let entering_refused = |n: &N| matches!(n, N::Move { obj, to, .. } if to == "battlefield" && refused.contains(obj));
     let ours_v: Vec<N> = ours_v
         .into_iter()
-        .filter(|n| match n {
-            N::GainLife { player, .. } => !life_cant(true, *player),
-            N::LoseLife { player, .. } => !life_cant(false, *player),
-            _ => !entering_refused(n),
-        })
+        .filter(|n| !entering_refused(n))
         .collect();
     c.ours = ours_v.clone();
     c.theirs = theirs_v.clone();

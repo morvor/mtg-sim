@@ -1751,12 +1751,13 @@ pub fn translate(g: &Group, known: &[&ObjSnap]) -> Result<Translated, Skip> {
             pattern,
         });
         // (Our pipeline may offer a "can't" effect among the others: its candidates map
-        // to the restriction, effect 0, after every exact key.)
+        // to the restriction, effect 0, after every exact key. Not another effect of the
+        // same permanent, or of one that enters as a copy of it: Sakashima the Impostor's own.)
         if let Some(src) = r.source {
             keymap.push(KeyMap {
                 key: format!("static:{src}:"),
                 name: String::new(),
-                hint: String::new(),
+                hint: "can't".into(),
                 effect: 0,
             });
         }

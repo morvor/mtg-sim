@@ -48,6 +48,7 @@ fn the_sides_agree_where_the_rules_are_plain() {
         "stunning_reversal_and_everyone_else_losing",
         "stunning_reversal_and_one_of_two_opponents_losing",
         "lichs_mirror_shuffles_another_players_mirror_away",
+        "lichs_mirror_shuffles_its_owners_giant_cindermaw_away",
         "sculpting_steel_as_a_mox_diamond",
         "vesuva_as_a_lotus_vale",
         "copy_artifact_copies_an_artifact_under_kismet",
@@ -299,6 +300,34 @@ fn a_sacrifice_isnt_compared_while_a_permanent_cant_be_sacrificed() {
             "{equipped}: {st:?}"
         );
     }
+}
+
+/// Sakashima the Impostor's own effect isn't translated ("except its name is Sakashima the
+/// Impostor, it's legendary ..., and it has ..."), whatever it enters as a copy of: Platinum
+/// Angel's "you can't lose the game" isn't taken for it.
+#[test]
+fn an_untranslated_effect_of_what_enters_as_a_copy_isnt_taken_for_a_cant_effect() {
+    let (_, recs) = capture("sakashima", || {
+        let mut t = TestGame::new(2);
+        t.set_step(P0, Step::PrecombatMain);
+        t.lands(P0, "Island", 4);
+        let angel = t.battlefield(P1, "Platinum Angel");
+        let sakashima = t.hand(P0, "Sakashima the Impostor");
+        t.answer_choose(P0, &[Entity::Object(angel)]);
+        t.cast(P0, sakashima).go();
+        t.resolve_all();
+        assert_eq!(t.g.battlefield.len(), 6);
+    });
+    let st: Vec<Status> = compare_records(&recs)
+        .into_iter()
+        .map(|c| c.status)
+        .filter(|s| !matches!(s, Status::Trivial))
+        .collect();
+    let untranslated = "untranslated effect: Sakashima the Impostor";
+    assert!(
+        matches!(&st[..], [Status::Skipped(why)] if why == untranslated),
+        "{st:?}"
+    );
 }
 
 /// Nine-Lives Familiar ("enters with eight revival counters on it if you cast it") taken by
