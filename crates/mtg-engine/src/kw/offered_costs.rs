@@ -366,13 +366,14 @@ pub fn announce(
                     a.declines(&paid_as);
                     continue;
                 }
+                let min = a.least_times(g, extra, paid, &paid_as, &one, max);
                 let answer = g.ask(
                     p,
                     Decision::OptionalCost {
                         source: spell,
                         name: format!("{name} ({from})"),
                         repeatable: true,
-                        min: 0,
+                        min,
                         max,
                     },
                 );
@@ -386,6 +387,7 @@ pub fn announce(
                     }
                     Answer::Number(n) if n > 0 => n as u32,
                     Answer::Bool(true) => 1,
+                    Answer::Default => min,
                     _ => 0,
                 };
                 if n > 0 {

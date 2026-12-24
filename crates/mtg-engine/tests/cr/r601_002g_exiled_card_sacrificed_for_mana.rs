@@ -189,6 +189,250 @@ fn a_cost_without_mana_isnt_fed() {
     assert!(offered(&mut t, shrine));
 }
 
+/// `P0` with Underworld Breach ("... The escape cost is equal to the card's mana cost plus exile
+/// three other cards from your graveyard."), `permanents`, and `spell` with `others` Forests in
+/// the graveyard: the game and the spell's card.
+fn escaping(spell: &str, permanents: &[&str], others: usize) -> (TestGame, ObjectId) {
+    supported(spell);
+    let mut t = main_phase();
+    t.battlefield(P0, "Underworld Breach");
+    for name in permanents {
+        supported(name);
+        t.battlefield(P0, name);
+    }
+    for _ in 0..others {
+        t.graveyard(P0, "Forest");
+    }
+    let card = t.graveyard(P0, spell);
+    (t, card)
+}
+
+/// Escaping with Underworld Breach and two other cards in the graveyard, Lotus Petal being the
+/// third: Memnite ({0}) can't be cast, but a spell that costs {X} can with an X that leaves mana
+/// to pay, though not with X = 0. For Stonecoil Serpent that's 1, or 2 with Foundry Inspector
+/// ("Artifact spells you cast cost {1} less to cast."); Walking Ballista ({X}{X}) needs one more
+/// mana than the Petal's. So too Corrosive Gale ({X}{G/P}), whose Phyrexian symbol Blood Vassal's
+/// {B}{B} can't pay.
+#[test]
+fn a_spell_that_costs_only_x_is_fed_with_some_x() {
+    cr!("601.2b", "601.2f", "601.2g", "702.138a");
+    interp!("castability-is-optimistic");
+    let escape = CastMethod::Keyword(KeywordKind::Escape);
+    let rows: [(&str, &[&str], Option<i32>); 7] = [
+        ("Memnite", &["Lotus Petal"], None),
+        ("Stonecoil Serpent", &["Lotus Petal"], Some(1)),
+        (
+            "Stonecoil Serpent",
+            &["Lotus Petal", "Foundry Inspector"],
+            Some(2),
+        ),
+        ("Walking Ballista", &["Lotus Petal"], None),
+        ("Walking Ballista", &["Lotus Petal", "Forest"], Some(1)),
+        ("Corrosive Gale", &["Blood Vassal"], Some(2)),
+        ("Mutagenic Growth", &["Blood Vassal"], None),
+    ];
+    for (spell, permanents, x) in rows {
+        let what = format!("{spell}, {permanents:?}");
+        let (mut t, card) = escaping(spell, permanents, 1);
+        assert!(!can_cast(&mut t, P0, card, escape.clone()), "{what}");
+        let (mut t, card) = escaping(spell, permanents, 2);
+        let castable = can_cast(&mut t, P0, card, escape.clone());
+        assert_eq!(castable, x.is_some(), "{what}");
+        let cast = t.cast(P0, card).method(escape.clone()).try_go();
+        assert_eq!(cast.is_ok(), x.is_some(), "{what}");
+        if let (Ok(id), Some(_)) = (cast, x) {
+            assert_eq!(t.obj(id).stack.as_ref().unwrap().x, x, "{what}");
+            let fed = t.named_on_battlefield(permanents[0]);
+            assert_eq!((fed.len(), t.g.exile.len()), (0, 3), "{what}");
+        }
+    }
+}
+
+/// Nor is the cheapest way to cast a spell the easiest to pay for when only another choice leaves
+/// mana to pay: an optional additional cost (Everflowing Chalice's multikicker {2}; offspring {2},
+/// which Zinnia gives Memnite; "you may pay any amount of mana", Chorus of the Conclave), which
+/// then must be paid, or not to pay Defiler of Instinct's 2 life for {R} less, which isn't
+/// offered then. With a third other card in the graveyard they're a free choice.
+#[test]
+fn a_dearer_way_to_cast_a_spell_can_be_the_only_one() {
+    cr!("601.2b", "601.2f", "601.2g", "702.138a");
+    interp!(
+        "castability-is-optimistic",
+        "unaffordable-choices-arent-offered"
+    );
+    let escape = CastMethod::Keyword(KeywordKind::Escape);
+    let rows: [(&str, &[&str], (Option<u32>, u32)); 4] = [
+        (
+            "Everflowing Chalice",
+            &["Lotus Petal", "Forest"],
+            (Some(1), 1),
+        ),
+        (
+            "Memnite",
+            &["Lotus Petal", "Forest", "Zinnia, Valley's Voice"],
+            (Some(1), 1),
+        ),
+        (
+            "Memnite",
+            &["Lotus Petal", "Chorus of the Conclave"],
+            (Some(1), 1),
+        ),
+        (
+            "Goblin Guide",
+            &["Lotus Petal", "Defiler of Instinct"],
+            (None, 0),
+        ),
+    ];
+    for (spell, permanents, (least, times)) in rows {
+        for others in 1..=3 {
+            let what = format!("{spell}, {permanents:?}, {others} other cards");
+            let (mut t, card) = escaping(spell, permanents, others);
+            let castable = can_cast(&mut t, P0, card, escape.clone());
+            assert_eq!(castable, others > 1, "{what}");
+            let cast = t.cast(P0, card).method(escape.clone()).try_go();
+            assert_eq!(cast.is_ok(), others > 1, "{what}");
+            let Ok(id) = cast else {
+                continue;
+            };
+            let min = t.asked().into_iter().find_map(|(_, d)| match d {
+                Decision::OptionalCost { min, .. } => Some(min),
+                _ => None,
+            });
+            let needed = others == 2;
+            assert_eq!(min, if needed { least } else { Some(0) }, "{what}");
+            let paid = &t.obj(id).stack.as_ref().unwrap().cast.paid;
+            let own =
+                |n: &&smol_str::SmolStr| !matches!(n.as_str(), "escape" | "kicker" | "kicked");
+            let paid = paid.iter().filter(own).count() as u32;
+            assert_eq!(
+                paid,
+                if needed { times } else { 0 },
+                "{what}: {:?}",
+                t.asked()
+            );
+            let petal = t.named_on_battlefield("Lotus Petal").len();
+            // (The Guide's {R} takes the Petal in any case.)
+            let used = needed || spell == "Goblin Guide";
+            assert_eq!((petal, t.g.exile.len()), (usize::from(!used), 3), "{what}");
+            assert_eq!(t.life(P0), 20, "{what}");
+        }
+    }
+}
+
+/// With both Zinnia and Defiler of Instinct, offspring {2} isn't said to be needed for Goblin
+/// Guide, which can be cast for {R} if the 2 life isn't paid either. Once offspring is chosen, the
+/// 2 life is needed: Lotus Petal and a Forest make only {2}.
+#[test]
+fn a_cost_isnt_needed_if_a_dearer_way_does_without_it() {
+    cr!("601.2b", "601.2f", "601.2g", "702.138a");
+    interp!("unaffordable-choices-arent-offered");
+    let escape = CastMethod::Keyword(KeywordKind::Escape);
+    let permanents = [
+        "Lotus Petal",
+        "Forest",
+        "Zinnia, Valley's Voice",
+        "Defiler of Instinct",
+    ];
+    for (offspring, asked, life) in [
+        (Answer::Default, vec![0], 20),
+        (Answer::Bool(false), vec![0], 20),
+        (Answer::Bool(true), vec![0, 1], 18),
+    ] {
+        let (mut t, card) = escaping("Goblin Guide", &permanents, 2);
+        t.answer(P0, DecisionKind::OptionalCost, offspring);
+        t.cast(P0, card).method(escape.clone()).go();
+        let mins = t.asked().into_iter().filter_map(|(_, d)| match d {
+            Decision::OptionalCost { min, .. } => Some(min),
+            _ => None,
+        });
+        assert_eq!((mins.collect::<Vec<_>>(), t.life(P0)), (asked, life));
+        assert_eq!(t.g.exile.len(), 3);
+    }
+}
+
+/// What makes a spell cheaper can be its target too: with two other cards in the graveyard, Not
+/// of This World ({7}; "This spell costs {7} less to cast if it targets a spell or ability that
+/// targets a creature you control with power 7 or greater.") can only target the spell for which
+/// it costs {7}, paid with Lotus Petal's mana among other. That's the target offered.
+#[test]
+fn a_target_that_makes_the_spell_free_can_leave_it_unpayable() {
+    cr!("601.2c", "601.2f", "601.2g", "702.138a");
+    interp!("castability-is-optimistic");
+    let escape = CastMethod::Keyword(KeywordKind::Escape);
+    for (others, forests, to_bears, to_baloth) in [
+        (2, 6, true, false),
+        (2, 5, false, false),
+        (3, 0, false, true),
+        (3, 6, true, true),
+    ] {
+        let what = format!("{others} other cards, {forests} Forests");
+        let mut permanents = vec!["Lotus Petal", "Grizzly Bears", "Enormous Baloth"];
+        permanents.resize(3 + forests, "Forest");
+        let (mut t, card) = escaping("Not of This World", &permanents, others);
+        t.set_step(P1, Step::PrecombatMain);
+        t.lands(P1, "Mountain", 2);
+        let bolts = ["Grizzly Bears", "Enormous Baloth"].map(|name| {
+            let target = t.named_on_battlefield(name)[0];
+            let bolt = t.hand(P1, "Lightning Bolt");
+            t.cast(P1, bolt).target(target).go()
+        });
+        let castable = can_cast(&mut t, P0, card, escape.clone());
+        assert_eq!(castable, to_bears || to_baloth, "{what}");
+        let cast = t.cast(P0, card).method(escape.clone()).try_go();
+        assert_eq!(cast.is_ok(), castable, "{what}");
+        if castable {
+            let targets = t.asked().into_iter().rev().find_map(|(_, d)| match d {
+                Decision::ChooseTargets { candidates, .. } => Some(candidates),
+                _ => None,
+            });
+            let expected = bolts.iter().zip([to_bears, to_baloth]);
+            let expected = expected
+                .filter(|(_, b)| *b)
+                .map(|(id, _)| Entity::Object(*id));
+            assert_eq!(targets.unwrap(), expected.collect::<Vec<_>>(), "{what}");
+            assert_eq!(t.g.exile.len(), 3, "{what}");
+        }
+    }
+}
+
+/// Gorex, the Tombshell ({6}{B}{B}; "As an additional cost to cast this spell, you may exile any
+/// number of creature cards from your graveyard. This spell costs {2} less to cast for each card
+/// exiled this way.") with no creature card in the graveyard: how many can be exiled depends on
+/// the Blood Vassals sacrificed for the mana. With five mana, two Vassals' included, it can only
+/// be cast with both exiled: one exiled isn't enough.
+#[test]
+fn a_cost_that_exiles_any_number_of_cards() {
+    cr!("601.2b", "601.2f", "601.2g", "601.2h");
+    interp!("unaffordable-choices-arent-offered", "default-cost-helpers");
+    supported("Gorex, the Tombshell");
+    for (swamps, vassals, offered) in [
+        (5, 0, None),
+        (4, 1, Some((1, 1))),
+        (1, 2, Some((2, 2))),
+        (2, 2, Some((1, 2))),
+        (6, 1, Some((0, 1))),
+    ] {
+        let what = format!("{swamps} Swamps and {vassals} Blood Vassals");
+        let mut t = main_phase();
+        t.lands(P0, "Swamp", swamps);
+        for _ in 0..vassals {
+            t.battlefield(P0, "Blood Vassal");
+        }
+        let gorex = t.hand(P0, "Gorex, the Tombshell");
+        let castable = can_cast(&mut t, P0, gorex, CastMethod::Normal);
+        assert_eq!(castable, offered.is_some(), "{what}");
+        let cast = t.cast(P0, gorex).try_go();
+        assert_eq!(cast.is_ok(), offered.is_some(), "{what}");
+        let asked = t.asked().into_iter().find_map(|(_, d)| match d {
+            Decision::OptionalCost { min, max, .. } => Some((min, max.unwrap())),
+            _ => None,
+        });
+        assert_eq!(asked, offered, "{what}");
+        let exiled = offered.map_or(0, |(min, _)| min as usize);
+        assert_eq!(t.g.exile.len(), exiled, "{what}");
+    }
+}
+
 /// Phyrexian symbols all paid with 2 life (CR 601.2b) leave no mana payment in the total cost
 /// either. Escaping with Underworld Breach, two other cards in the graveyard: Blood Vassal's
 /// {B}{B} can't pay Mutagenic Growth's {G/P}, so the Vassal isn't sacrificed to be the third

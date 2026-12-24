@@ -28,7 +28,7 @@ use crate::events::MoveCause;
 use crate::game::Game;
 use crate::keywords::KeywordKind;
 use crate::kwa::evidence_forage::{enough_evidence, foods};
-use crate::mana::{CostNeed, FedToDelve, ManaCost, SpendContext};
+use crate::mana::{CostNeed, FedToDelve, ManaCost, ManaSymbol, SpendContext};
 use crate::mana_abilities::{needs_met, plan_payment_by};
 use crate::object::{Characteristics, FaceState, GameObject, Zone};
 use crate::replacement::{EtbInfo, MoveEv, ReplEvent};
@@ -103,6 +103,16 @@ pub(crate) fn judged_together(part: &CostPart) -> bool {
         CostPart::Forage | CostPart::CollectEvidence(_) | CostPart::CollectEvidenceOf(_) => true,
         _ => false,
     }
+}
+
+/// Whether `cost` takes cards from the graveyard and may leave no mana to pay (a Phyrexian
+/// symbol may be paid with life, CR 107.4f). Without mana to pay there's no chance to activate
+/// mana abilities (CR 601.2g), so none of those cards can be a permanent's sacrificed for its
+/// own mana, and a dearer way to cast the spell can be easier to pay for.
+pub(crate) fn may_leave_no_mana(cost: &Cost) -> bool {
+    let mut mana = cost.mana.iter().flat_map(|m| m.symbols.iter());
+    cost.parts.iter().any(judged_together)
+        && mana.all(|s| s.is_phyrexian() || matches!(s, ManaSymbol::Generic(0)))
 }
 
 /// The cards a part takes from the graveyard if it exiles a number of them ("exile [cards]

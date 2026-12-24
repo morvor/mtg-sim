@@ -1258,26 +1258,78 @@ impl Game {
             opt.permission.as_ref(),
         );
         // With one of each choice of additional costs and the modes it must have, for one
-        // value of X.
-        let payable = |x: u32| {
-            let with = |extra: &Cost| self.payable_with_x(p, card, &given, opt, extra, x);
+        // value of X (and with the optional additional cost `more`).
+        let payable_with = |g: &Game, x: u32, more: &Cost| {
+            let with = |extra: &Cost| {
+                let mut extra = extra.clone();
+                add_cost(&mut extra, more);
+                g.payable_with_x(p, card, &given, opt, &extra, x)
+            };
             let mut ctx = ctx.clone();
             ctx.x = x as i32;
             crate::cost_choices::some_choice_payable(&given, &with)
-                && crate::cost_choices::some_mode_payable(self, card, &given, &ctx, targets, &with)
+                && crate::cost_choices::some_mode_payable(g, card, &given, &ctx, targets, &with)
         };
+        let payable = |x: u32| payable_with(self, x, &Cost::free());
         if !zero {
             return others.any(|x| possible(x) && payable(x));
         }
-        payable(0)
-            || self
-                .xs_within_the_minimum(p, card, &given, opt, &Cost::free())
-                .any(|x| possible(x) && payable(x))
+        if payable(0) {
+            return true;
+        }
+        let cheapest = self.total_costs_with(p, card, &given, opt, 0, &Cost::free());
+        self.xs_easier_than_zero(p, card, &given, opt, &Cost::free(), &cheapest, &possible)
+            .any(|x| possible(x) && payable(x))
+            || (cheapest.iter().any(crate::cost_order::may_leave_no_mana)
+                && self.payable_if_dearer(p, card, &given, &|g, more| payable_with(g, 0, more)))
+    }
+
+    /// Whether `card`, a spell with the characteristics `chars` whose cheapest total cost, the
+    /// one with the choices that make it cheapest, can't be paid and may leave no mana to pay
+    /// ([`may_leave_no_mana`](crate::cost_order::may_leave_no_mana)), could be paid for at a
+    /// greater cost: without the reductions that depend on a choice (a green creature for {G},
+    /// with Defiler of Vigor), or with an optional additional cost (Everflowing Chalice,
+    /// kicked). `payable`: whether it could in the game given, with an additional cost.
+    fn payable_if_dearer(
+        &self,
+        p: PlayerId,
+        card: ObjectId,
+        chars: &Characteristics,
+        payable: &dyn Fn(&Game, &Cost) -> bool,
+    ) -> bool {
+        let mut dearer = self.with_nothing_assumed(card);
+        dearer.objects[card.0 as usize].chars = chars.clone();
+        if payable(&dearer, &Cost::free()) {
+            return true;
+        }
+        let keywords = crate::keyword_impls::optional_additional_costs(&dearer, card);
+        let own = crate::cost_choices::own_choices(chars);
+        let offered = crate::kw::offered_costs::offers_for(&dearer, p, card);
+        let others = own.into_iter().chain(offered.into_iter().map(|(_, c)| c));
+        let others = others.filter_map(|c| match c {
+            CostChange::OptionalAdditionalCost { cost, .. } => Some(cost),
+            _ => None,
+        });
+        let mut optional = keywords.into_iter().map(|(_, c, _)| c).chain(others);
+        optional.any(|mut c| {
+            // ("You may pay any amount of mana": {X}.)
+            c.mana = c.mana.map(|m| m.with_x(1));
+            c.mana.is_some() && (payable(self, &c) || payable(&dearer, &c))
+        })
+    }
+
+    /// A copy of the game in which no choice still to be made for the spell (or card) `card` is
+    /// assumed to make it cheaper ([`nothing_assumed`](crate::special_actions::SpecialState)).
+    fn with_nothing_assumed(&self, card: ObjectId) -> Game {
+        let mut g = self.clone();
+        g.special.nothing_assumed = Some(card);
+        g
     }
 
     /// Whether the total cost of casting `card` with `opt` and the additional costs `extra`
     /// could be paid (CR 601.2f–h), before X is announced: an optimistic check, never ruling
-    /// out a cost that could.
+    /// out a cost that could. (Where the choices that make it cheapest may leave no mana to
+    /// pay, it's also looked at without them.)
     pub(crate) fn total_cost_payable(
         &self,
         p: PlayerId,
@@ -1286,32 +1338,51 @@ impl Game {
         opt: &CastOption,
         extra: &Cost,
     ) -> bool {
-        let payable = |x: u32| self.payable_with_x(p, card, chars, opt, extra, x);
-        payable(0)
-            || self
-                .xs_within_the_minimum(p, card, chars, opt, extra)
-                .any(payable)
+        let payable = |g: &Game, x: u32| g.payable_with_x(p, card, chars, opt, extra, x);
+        payable(self, 0) || {
+            let cheapest = self.total_costs_with(p, card, chars, opt, 0, extra);
+            self.xs_easier_than_zero(p, card, chars, opt, extra, &cheapest, &|_| true)
+                .any(|x| payable(self, x))
+                || (crate::spell_costs::undecided(self, card)
+                    && cheapest.iter().any(crate::cost_order::may_leave_no_mana)
+                    && payable(&self.with_nothing_assumed(card), 0))
+        }
     }
 
-    /// Under a minimum total cost (Trinisphere), the X of a "waterbend {X}" cost can make up
-    /// the mana the minimum adds to X = 0, and artifacts and creatures can pay it (CR 601.2f,
-    /// 701.67b): the values of X that do.
-    fn xs_within_the_minimum(
+    /// The values of X other than 0 with which the total cost may be payable though it isn't
+    /// with X = 0 (`cheapest`):
+    /// * Under a minimum total cost (Trinisphere), the X of a "waterbend {X}" cost can make up
+    ///   the mana the minimum adds to X = 0, and artifacts and creatures can pay it (CR
+    ///   601.2f, 701.67b): the values of X that do.
+    /// * If X = 0 may leave no mana to pay
+    ///   ([`may_leave_no_mana`](crate::cost_order::may_leave_no_mana): Stonecoil Serpent
+    ///   escaping with Underworld Breach and Lotus Petal): the least of those `possible` that
+    ///   leaves some.
+    #[allow(clippy::too_many_arguments)]
+    fn xs_easier_than_zero(
         &self,
         p: PlayerId,
         card: ObjectId,
         chars: &Characteristics,
         opt: &CastOption,
         extra: &Cost,
+        cheapest: &[Cost],
+        possible: &dyn Fn(u32) -> bool,
     ) -> std::ops::RangeInclusive<u32> {
-        let costs = self.total_costs_with(p, card, chars, opt, 0, extra);
-        let min = if costs.iter().any(crate::kwa::bending::waterbends_x) {
+        use crate::cost_order::may_leave_no_mana;
+        if cheapest.iter().any(crate::kwa::bending::waterbends_x) {
             let face_down = matches!(opt.method, CastMethod::FaceDown(_));
-            crate::cast_rules::minimum_spell_cost(self, p, card, chars, face_down)
-        } else {
-            0
-        };
-        1..=min
+            return 1..=crate::cast_rules::minimum_spell_cost(self, p, card, chars, face_down);
+        }
+        let costs = |x: u32| self.total_costs_with(p, card, chars, opt, x, extra);
+        let least = cheapest
+            .iter()
+            .any(may_leave_no_mana)
+            .then(|| crate::default_x::announceable(self, p, card, chars, opt))
+            .and_then(|mut xs| {
+                xs.find(|x| possible(*x) && !costs(*x).iter().all(may_leave_no_mana))
+            });
+        least.map_or(1..=0, |x| x..=x)
     }
 
     /// Whether the total cost of casting `card` with `opt`, the additional costs `extra` and
