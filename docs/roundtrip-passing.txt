@@ -581,6 +581,7 @@ Alms of the Vein
 Aloe Alchemist
 Along the Crooked Way
 Alora, Merry Thief
+Aloy, Savior of Meridian
 Alpha Authority
 Alpha Deathclaw
 Alpha Kavu
@@ -3553,13 +3554,17 @@ Captain America, Living Legend
 Captain America, Skybound
 Captain America, Steve Rogers
 Captain America, Wings of Freedom
+Captain James T. Kirk
 Captain Janeway, Endgame
 Captain Jean-Luc Picard
+Captain Jonathan Archer
+Captain Kathryn Janeway
 Captain Kirk, Boldly Going
 Captain Lannery Storm
 Captain Mar-Vell, Space-Born
 Captain Marvel, Apex Avenger
 Captain Marvel, Earth's Protector
+Captain Michael Burnham
 Captain Pike, Fullness of Time
 Captain Ripley Vance
 Captain Sisay
@@ -4575,6 +4580,7 @@ Commandeer
 Commander Eesha
 Commander Greven il-Vec
 Commander Mustard
+Commander Raffi Musiker
 Commander Sofia Daguerre
 Commander William Riker
 Commander's Authority
@@ -4660,6 +4666,7 @@ Confirm Suspicions
 Confiscate
 Conflagrate
 Conflux
+Conformer Shuriken
 Confound
 Confounding Riddle
 Confront the Past
@@ -5579,6 +5586,7 @@ Dashing Bloodsucker
 Data, Exploring Humanity
 Data, New Life
 Data, Professor of Humanities
+Dathon and Picard at El-Adrel
 Daughter of Autumn
 Daughter of the Deep
 Daunting Defender
@@ -6561,6 +6569,7 @@ Downwind Ambusher
 Dowsing Dagger // Lost Vale
 Dowsing Device // Geode Grotto
 Dowsing Shaman
+Dr. Leonard "Bones" McCoy
 Dr. Madison Li
 Dr. Pulaski, Cynical Clinician
 Dracogenesis
@@ -7643,6 +7652,7 @@ Enraged Revolutionary
 Enraging Licid
 Enshrined Memories
 Enshrouding Mist
+Ensign Harry Kim, Operations
 Enslave
 Enslaved Dwarf
 Enslaved Horror
@@ -14233,6 +14243,7 @@ Lier, Disciple of the Drowned
 Liesa, Forgotten Archangel
 Liesa, Shroud of Dusk
 Lieutenant Commander Data
+Lieutenant Hikaru Sulu
 Lieutenant Kirtar
 Lieutenants of the Guard
 Life // Death
@@ -25210,6 +25221,7 @@ Test of Courage
 Test of Endurance
 Test of Faith
 Test of Identity
+Test of Loyalty
 Test of Priorities
 Test of Talents
 Testament Bearer
