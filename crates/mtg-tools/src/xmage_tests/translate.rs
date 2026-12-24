@@ -1,0 +1,2016 @@
+//! Turns an XMage test into a [`Scenario`]: a small interpreter for the Java the tests are
+//! written in, whose test methods (`addCard`, `castSpell`, `assertLife`, ...) write the
+//! scenario's operations. What it can't interpret, or what no scenario can say, is an
+//! `Err` naming the construct: the test isn't translated.
+//!
+//! What each test method means was read from XMage's `CardTestPlayerAPIImpl` and
+//! `TestPlayer` (MIT licence, see `docs/xmage-tests/README.md`).
+
+use super::java::{Class, Expr, LambdaBody, Method, Stmt};
+use super::java;
+use crate::scenario::run::split_how;
+use crate::scenario::{
+    Act, Check, Filler, Op, Placement, Queue, Say, Scenario, Seat, SeatSetup, Step, Target, When,
+    Where,
+};
+use mtg_engine::keywords::KeywordKind;
+use std::collections::{BTreeMap, HashMap};
+use std::path::Path;
+use std::rc::Rc;
+
+/// The base class of XMage's two-player tests, whose methods this file knows.
+const BASE: &str = "CardTestPlayerBase";
+const SEATS: &[&str] = &["PlayerA", "PlayerB"];
+/// Statements a test may run (a loop that doesn't end isn't translated).
+const FUEL: u32 = 200_000;
+
+/// A test of the checkout: `cards/abilities/keywords/FooTest#bar`.
+pub struct TestId {
+    pub id: String,
+    class: Rc<Class>,
+    method: Method,
+    /// Why it isn't to be translated at all: it's ignored, abstract...
+    pub skip: Option<String>,
+}
+
+/// The classes of a checkout's tests.
+pub struct Source {
+    by_name: HashMap<String, Rc<Class>>,
+    pub tests: Vec<TestId>,
+    /// Files that couldn't be parsed.
+    pub unparsed: Vec<(String, String)>,
+}
+
+impl Source {
+    /// Reads every test class under `Mage.Tests/src/test/java/org/mage/test`.
+    pub fn read(checkout: &Path) -> Result<Source, String> {
+        let root = checkout.join("Mage.Tests/src/test/java/org/mage/test");
+        let mut files = Vec::new();
+        list(&root, &mut files).map_err(|e| format!("{}: {e}", root.display()))?;
+        files.sort();
+        let mut classes: Vec<(String, Rc<Class>)> = Vec::new();
+        let mut out = Source {
+            by_name: HashMap::new(),
+            tests: vec![],
+            unparsed: vec![],
+        };
+        for f in files {
+            let rel = f.strip_prefix(&root).unwrap_or(&f).with_extension("");
+            let rel = rel.to_string_lossy().replace('\\', "/");
+            let src = std::fs::read_to_string(&f).map_err(|e| format!("{}: {e}", f.display()))?;
+            match java::parse_file(&src) {
+                Ok(v) => {
+                    for c in v {
+                        let c = Rc::new(c);
+                        out.by_name.entry(c.name.clone()).or_insert_with(|| c.clone());
+                        classes.push((rel.clone(), c));
+                    }
+                }
+                Err(e) => out.unparsed.push((rel, e)),
+            }
+        }
+        for (rel, c) in classes {
+            if c.is_abstract {
+                continue;
+            }
+            // Its own tests, and those it inherits.
+            let chain = out.chain(&c);
+            let mut seen: Vec<String> = Vec::new();
+            for k in &chain {
+                for m in &k.methods {
+                    let Some(test) = m.annotations.iter().find(|a| a.name.ends_with("Test")) else {
+                        continue;
+                    };
+                    if seen.contains(&m.name) {
+                        continue;
+                    }
+                    seen.push(m.name.clone());
+                    let ignored = m.annotations.iter().any(|a| a.name.ends_with("Ignore"))
+                        || c.annotations.iter().any(|a| a.name.ends_with("Ignore"));
+                    let skip = if ignored {
+                        Some("ignored by XMage".to_string())
+                    } else if test.args.contains("expected") {
+                        Some("a test expecting an exception".to_string())
+                    } else if c.annotations.iter().any(|a| a.name.ends_with("RunWith")) {
+                        Some("a parameterized class".to_string())
+                    } else {
+                        None
+                    };
+                    let last = rel.rsplit('/').next().unwrap_or(&rel);
+                    let class = if last == c.name {
+                        rel.clone()
+                    } else {
+                        format!("{rel}.{}", c.name)
+                    };
+                    out.tests.push(TestId {
+                        id: format!("{class}#{}", m.name),
+                        class: c.clone(),
+                        method: m.clone(),
+                        skip,
+                    });
+                }
+            }
+        }
+        out.tests.sort_by(|a, b| a.id.cmp(&b.id));
+        Ok(out)
+    }
+
+    /// The class and the test classes it extends, up to XMage's base classes.
+    fn chain(&self, c: &Rc<Class>) -> Vec<Rc<Class>> {
+        let mut v = vec![c.clone()];
+        let mut at = c.clone();
+        while let Some(e) = &at.extends {
+            if e.starts_with("CardTest") || e == "MageTestPlayerBase" || e == "MageTestBase" {
+                break;
+            }
+            match self.by_name.get(e) {
+                Some(p) if v.len() < 10 => {
+                    v.push(p.clone());
+                    at = p.clone();
+                }
+                _ => break,
+            }
+        }
+        v
+    }
+
+    pub fn translate(&self, t: &TestId) -> Result<Scenario, String> {
+        if let Some(s) = &t.skip {
+            return Err(s.clone());
+        }
+        let chain = self.chain(&t.class);
+        let base = chain.last().and_then(|c| c.extends.clone()).unwrap_or_default();
+        if base != BASE {
+            return Err(format!("the base class {}", if base.is_empty() { "(none)" } else { &base }));
+        }
+        let mut it = Interp {
+            src: self,
+            chain: chain.clone(),
+            fields: HashMap::new(),
+            frames: vec![vec![HashMap::new()]],
+            ops: vec![],
+            strict: false,
+            shuffle: true,
+            stop: (2, Step::Untap),
+            fuel: FUEL,
+        };
+        for c in chain.iter().rev() {
+            for k in &c.constructors {
+                it.body(k, vec![])?;
+            }
+            for m in &c.methods {
+                if m.annotations.iter().any(|a| a.name.ends_with("Before")) {
+                    it.body(m, vec![])?;
+                }
+            }
+        }
+        it.body(&t.method, vec![])?;
+        if !it.ops.iter().any(|o| matches!(o, Op::Run { .. })) {
+            return Err("a test that doesn't play a game".into());
+        }
+        Ok(Scenario {
+            name: t.id.clone(),
+            seats: SEATS
+                .iter()
+                .map(|n| SeatSetup {
+                    name: n.to_string(),
+                    life: 20,
+                })
+                .collect(),
+            library: Filler {
+                card: "Mountain".into(),
+                count: 71,
+            },
+            shuffle: it.shuffle,
+            strict: it.strict,
+            ops: it.ops,
+        })
+    }
+}
+
+fn list(dir: &Path, out: &mut Vec<std::path::PathBuf>) -> std::io::Result<()> {
+    for e in std::fs::read_dir(dir)? {
+        let p = e?.path();
+        if p.is_dir() {
+            list(&p, out)?;
+        } else if p.extension().is_some_and(|x| x == "java") {
+            out.push(p);
+        }
+    }
+    Ok(())
+}
+
+#[derive(Clone, Debug)]
+enum Value {
+    Unit,
+    Null,
+    Int(i64),
+    Bool(bool),
+    Str(String),
+    List(Vec<Value>),
+    Player(Seat),
+    /// `Zone.HAND`
+    Const(String, String),
+    /// `new C(args)`, `C.getInstance()`.
+    Obj(String, Vec<Value>),
+    Lambda(Vec<String>, Rc<LambdaBody>, Vec<HashMap<String, Value>>),
+}
+
+use Value as V;
+
+enum Flow {
+    Next,
+    Break,
+    Continue,
+    Return(Value),
+}
+
+struct Interp<'a> {
+    src: &'a Source,
+    chain: Vec<Rc<Class>>,
+    fields: HashMap<String, Value>,
+    /// Calls, each with its blocks' variables.
+    frames: Vec<Vec<HashMap<String, Value>>>,
+    ops: Vec<Op>,
+    strict: bool,
+    shuffle: bool,
+    stop: (u32, Step),
+    fuel: u32,
+}
+
+type R<T> = Result<T, String>;
+
+impl Interp<'_> {
+    // ------------------------------------------------------------------
+    // Java
+    // ------------------------------------------------------------------
+
+    fn body(&mut self, m: &Method, args: Vec<Value>) -> R<Value> {
+        if self.frames.len() > 60 {
+            return Err("recursion".into());
+        }
+        let stmts = java::parse_body(&m.body)?;
+        let mut vars = HashMap::new();
+        let n = m.params.len();
+        for (i, (ty, name)) in m.params.iter().enumerate() {
+            let v = if ty.ends_with("...") {
+                match (args.len() == n, args.get(i)) {
+                    (true, Some(V::List(v))) => V::List(v.clone()),
+                    _ => V::List(args[i.min(args.len())..].to_vec()),
+                }
+            } else {
+                args.get(i).cloned().ok_or("a call with too few arguments")?
+            };
+            vars.insert(name.clone(), v);
+        }
+        self.frames.push(vec![vars]);
+        let r = self.block(&stmts);
+        self.frames.pop();
+        Ok(match r? {
+            Flow::Return(v) => v,
+            _ => V::Unit,
+        })
+    }
+
+    fn block(&mut self, s: &[Stmt]) -> R<Flow> {
+        self.scopes().push(HashMap::new());
+        let mut out = Flow::Next;
+        for x in s {
+            match self.stmt(x) {
+                Ok(Flow::Next) => {}
+                Ok(f) => {
+                    out = f;
+                    break;
+                }
+                Err(e) => {
+                    self.scopes().pop();
+                    return Err(e);
+                }
+            }
+        }
+        self.scopes().pop();
+        Ok(out)
+    }
+
+    fn scopes(&mut self) -> &mut Vec<HashMap<String, Value>> {
+        self.frames.last_mut().expect("a frame")
+    }
+
+    fn burn(&mut self) -> R<()> {
+        self.fuel = self.fuel.checked_sub(1).ok_or("a test too long to interpret")?;
+        Ok(())
+    }
+
+    fn stmt(&mut self, s: &Stmt) -> R<Flow> {
+        self.burn()?;
+        match s {
+            Stmt::Empty => {}
+            Stmt::Block(b) => return self.block(b),
+            Stmt::Local(_, vars) => {
+                for (n, e) in vars {
+                    let v = match e {
+                        Some(e) => self.expr(e)?,
+                        None => V::Null,
+                    };
+                    if let Some(sc) = self.scopes().last_mut() {
+                        sc.insert(n.clone(), v);
+                    }
+                }
+            }
+            Stmt::Expr(e) => {
+                self.expr(e)?;
+            }
+            Stmt::If(c, a, b) => {
+                if self.truth(c)? {
+                    return self.stmt(a);
+                } else if let Some(b) = b {
+                    return self.stmt(b);
+                }
+            }
+            Stmt::For(init, cond, step, body) => {
+                self.scopes().push(HashMap::new());
+                let r = self.for_loop(init, cond.as_ref(), step, body);
+                self.scopes().pop();
+                return r;
+            }
+            Stmt::ForEach(var, e, body) => {
+                let V::List(v) = self.expr(e)? else {
+                    return Err("a loop over something that isn't a list".into());
+                };
+                for x in v {
+                    self.scopes().push(HashMap::from([(var.clone(), x)]));
+                    let r = self.stmt(body);
+                    self.scopes().pop();
+                    match r? {
+                        Flow::Break => break,
+                        Flow::Return(v) => return Ok(Flow::Return(v)),
+                        _ => {}
+                    }
+                }
+            }
+            Stmt::While(c, body) => {
+                while self.truth(c)? {
+                    self.burn()?;
+                    match self.stmt(body)? {
+                        Flow::Break => break,
+                        Flow::Return(v) => return Ok(Flow::Return(v)),
+                        _ => {}
+                    }
+                }
+            }
+            Stmt::Return(e) => {
+                let v = match e {
+                    Some(e) => self.expr(e)?,
+                    None => V::Unit,
+                };
+                return Ok(Flow::Return(v));
+            }
+            Stmt::Break => return Ok(Flow::Break),
+            Stmt::Continue => return Ok(Flow::Continue),
+            Stmt::Throw(_) => return Err("a throw statement".into()),
+            Stmt::Try(..) => return Err("a try statement (a test that expects to fail)".into()),
+        }
+        Ok(Flow::Next)
+    }
+
+    fn for_loop(&mut self, init: &[Stmt], cond: Option<&Expr>, step: &[Expr], body: &Stmt) -> R<Flow> {
+        for s in init {
+            self.stmt(s)?;
+        }
+        loop {
+            self.burn()?;
+            if let Some(c) = cond {
+                if !self.truth(c)? {
+                    break;
+                }
+            }
+            match self.stmt(body)? {
+                Flow::Break => break,
+                Flow::Return(v) => return Ok(Flow::Return(v)),
+                _ => {}
+            }
+            for e in step {
+                self.expr(e)?;
+            }
+        }
+        Ok(Flow::Next)
+    }
+
+    fn truth(&mut self, e: &Expr) -> R<bool> {
+        match self.expr(e)? {
+            V::Bool(b) => Ok(b),
+            _ => Err("a condition that isn't known".into()),
+        }
+    }
+
+    fn name(&mut self, n: &str) -> R<Value> {
+        for s in self.frames.last().expect("a frame").iter().rev() {
+            if let Some(v) = s.get(n) {
+                return Ok(v.clone());
+            }
+        }
+        match n {
+            "playerA" => return Ok(V::Player(0)),
+            "playerB" => return Ok(V::Player(1)),
+            "this" => return Ok(V::Const("this".into(), String::new())),
+            "NO_TARGET" => return Ok(V::Str("NO_TARGET".into())),
+            _ => {}
+        }
+        if let Some(v) = self.fields.get(n) {
+            return Ok(v.clone());
+        }
+        for c in self.chain.clone() {
+            if let Some(f) = c.fields.iter().find(|f| f.name == n) {
+                let v = self.field_value(f)?;
+                self.fields.insert(n.to_string(), v.clone());
+                return Ok(v);
+            }
+        }
+        // Statically imported constants.
+        if step(n).is_some() {
+            return Ok(V::Const("PhaseStep".into(), n.into()));
+        }
+        if zone(n).is_some() {
+            return Ok(V::Const("Zone".into(), n.into()));
+        }
+        Err(format!("the name {n}"))
+    }
+
+    fn field_value(&mut self, f: &java::Field) -> R<Value> {
+        let Some(t) = &f.init else {
+            return Ok(V::Null);
+        };
+        let e = java::parse_expr(t)?;
+        self.frames.push(vec![HashMap::new()]);
+        let v = self.expr(&e);
+        self.frames.pop();
+        v
+    }
+
+    fn assign(&mut self, target: &Expr, v: Value) -> R<()> {
+        match target {
+            Expr::Name(n) => {
+                for s in self.scopes().iter_mut().rev() {
+                    if let Some(x) = s.get_mut(n) {
+                        *x = v;
+                        return Ok(());
+                    }
+                }
+                if self.chain.iter().any(|c| c.fields.iter().any(|f| f.name == *n)) {
+                    self.fields.insert(n.clone(), v);
+                    return Ok(());
+                }
+                Err(format!("setting {n}"))
+            }
+            Expr::Field(t, n) if matches!(&**t, Expr::Name(x) if x == "this") => {
+                self.fields.insert(n.clone(), v);
+                Ok(())
+            }
+            Expr::Index(l, i) => {
+                let V::Int(i) = self.expr(i)? else {
+                    return Err("an index that isn't a number".into());
+                };
+                let V::List(mut v2) = self.expr(l)? else {
+                    return Err("an index into something that isn't a list".into());
+                };
+                *v2.get_mut(i as usize).ok_or("an index out of bounds")? = v;
+                self.assign(l, V::List(v2))
+            }
+            _ => Err("an assignment to an expression".into()),
+        }
+    }
+
+    fn expr(&mut self, e: &Expr) -> R<Value> {
+        self.burn()?;
+        Ok(match e {
+            Expr::Int(n) => V::Int(*n),
+            Expr::Float(f) => return Err(format!("the number {f}")),
+            Expr::Str(s) => V::Str(s.clone()),
+            Expr::Char(c) => V::Str(c.to_string()),
+            Expr::Bool(b) => V::Bool(*b),
+            Expr::Null => V::Null,
+            Expr::Name(n) => self.name(n)?,
+            Expr::Field(t, n) => return self.field(t, n),
+            Expr::Call(t, n, args) => return self.call(t.as_deref(), n, args),
+            Expr::New(_, _, true) => return Err("an anonymous class".into()),
+            Expr::New(c, args, false) => {
+                let args = self.exprs(args)?;
+                match c.as_str() {
+                    "ArrayList" | "LinkedList" => match args.into_iter().next() {
+                        Some(V::List(v)) => V::List(v),
+                        _ => V::List(vec![]),
+                    },
+                    _ => V::Obj(c.clone(), args),
+                }
+            }
+            Expr::Array(v) => V::List(self.exprs(v)?),
+            Expr::NewArray(n) => match self.expr(n)? {
+                V::Int(n) if (0..1000).contains(&n) => V::List(vec![V::Null; n as usize]),
+                _ => return Err("an array of unknown length".into()),
+            },
+            Expr::Index(l, i) => match (self.expr(l)?, self.expr(i)?) {
+                (V::List(v), V::Int(i)) => v
+                    .get(i as usize)
+                    .cloned()
+                    .ok_or("an index out of bounds")?,
+                _ => return Err("an index into something that isn't a list".into()),
+            },
+            Expr::Unary(op, x) => match (*op, self.expr(x)?) {
+                ("-", V::Int(n)) => V::Int(-n),
+                ("+", V::Int(n)) => V::Int(n),
+                ("!", V::Bool(b)) => V::Bool(!b),
+                ("++", V::Int(n)) => {
+                    self.assign(x, V::Int(n + 1))?;
+                    V::Int(n + 1)
+                }
+                ("--", V::Int(n)) => {
+                    self.assign(x, V::Int(n - 1))?;
+                    V::Int(n - 1)
+                }
+                _ => return Err(format!("the operator {op}")),
+            },
+            Expr::Postfix(op, x) => match self.expr(x)? {
+                V::Int(n) => {
+                    self.assign(x, V::Int(if *op == "++" { n + 1 } else { n - 1 }))?;
+                    V::Int(n)
+                }
+                _ => return Err(format!("the operator {op}")),
+            },
+            Expr::Binary(op, a, b) => {
+                let a = self.expr(a)?;
+                match (*op, &a) {
+                    ("&&", V::Bool(false)) => return Ok(V::Bool(false)),
+                    ("||", V::Bool(true)) => return Ok(V::Bool(true)),
+                    _ => {}
+                }
+                let b = self.expr(b)?;
+                binary(op, a, b)?
+            }
+            Expr::Assign(op, t, x) => {
+                let mut v = self.expr(x)?;
+                if *op != "=" {
+                    let old = self.expr(t)?;
+                    v = binary(op.trim_end_matches('='), old, v)?;
+                }
+                self.assign(t, v.clone())?;
+                v
+            }
+            Expr::Cond(c, a, b) => {
+                if self.truth(c)? {
+                    self.expr(a)?
+                } else {
+                    self.expr(b)?
+                }
+            }
+            Expr::Cast(_, x) => self.expr(x)?,
+            Expr::InstanceOf(..) => return Err("instanceof".into()),
+            Expr::Lambda(p, b) => V::Lambda(p.clone(), b.clone(), self.scopes().clone()),
+            Expr::MethodRef(..) => return Err("a method reference".into()),
+        })
+    }
+
+    fn exprs(&mut self, v: &[Expr]) -> R<Vec<Value>> {
+        v.iter().map(|e| self.expr(e)).collect()
+    }
+
+    fn field(&mut self, t: &Expr, n: &str) -> R<Value> {
+        if let Expr::Name(x) = t {
+            if x == "this" {
+                return self.name(n);
+            }
+            if x.starts_with(char::is_uppercase) {
+                return self.constant(x, n);
+            }
+        }
+        if let Expr::Field(_, x) = t {
+            // `Filter.ComparisonScope.Any`
+            if x.starts_with(char::is_uppercase) {
+                return self.constant(x, n);
+            }
+        }
+        match (self.expr(t)?, n) {
+            (V::List(v), "length") => Ok(V::Int(v.len() as i64)),
+            (v, _) => Err(format!("the field {n} of {}", kind(&v))),
+        }
+    }
+
+    fn constant(&mut self, class: &str, n: &str) -> R<Value> {
+        if class == "TestPlayer" {
+            let s = match n {
+                "TARGET_SKIP" => "[target_skip]",
+                "CHOICE_SKIP" => "[choice_skip]",
+                "MODE_SKIP" => "[mode_skip]",
+                "CHOICE_NORMAL_COST" => "Cast with no alternative cost: ",
+                "NO_TARGET" => "NO_TARGET",
+                "FLIPCOIN_RESULT_TRUE" => "[flipcoin_true]",
+                "FLIPCOIN_RESULT_FALSE" => "[flipcoin_false]",
+                "DIE_ROLL" => "[die_roll]: ",
+                _ => return Err(format!("TestPlayer.{n}")),
+            };
+            return Ok(V::Str(s.into()));
+        }
+        if class == "Integer" && n == "MAX_VALUE" {
+            return Ok(V::Int(i32::MAX as i64));
+        }
+        // Another test class's constant.
+        if n != "class" {
+            let nested = self.chain[0].nested.iter().find(|c| c.name == class);
+            if nested.is_some() {
+                return Err("a nested class".into());
+            }
+            if let Some(c) = self.src.by_name.get(class).cloned() {
+                if let Some(f) = c.fields.iter().find(|f| f.name == n) {
+                    let saved = std::mem::replace(&mut self.chain, vec![c.clone()]);
+                    let v = self.field_value(f);
+                    self.chain = saved;
+                    return v;
+                }
+            }
+        }
+        Ok(V::Const(class.into(), n.into()))
+    }
+
+    fn call(&mut self, t: Option<&Expr>, n: &str, args: &[Expr]) -> R<Value> {
+        let class = match t {
+            None => None,
+            Some(Expr::Name(x)) if x == "this" => None,
+            Some(Expr::Name(x)) if x == "super" => {
+                let args = self.exprs(args)?;
+                if let Some(m) = self.method(n, &args, 1) {
+                    return self.body(&m, args);
+                }
+                return self.api(n, args);
+            }
+            Some(Expr::Name(x)) if x.starts_with(char::is_uppercase) => Some(x.clone()),
+            Some(Expr::Name(x)) if x == "logger" => return Ok(V::Unit),
+            Some(t) => {
+                if let Expr::Name(x) = t {
+                    if x == "currentGame" {
+                        return Err(format!("currentGame.{n}"));
+                    }
+                }
+                let v = self.expr(t)?;
+                let args = self.exprs(args)?;
+                if let (Some(m), Expr::Name(_)) = (changes_list(n, &v, &args), t) {
+                    self.assign(t, m)?;
+                    return Ok(V::Unit);
+                }
+                return self.value_call(v, n, args);
+            }
+        };
+        let args = self.exprs(args)?;
+        match class {
+            None => match self.method(n, &args, 0) {
+                Some(m) => self.body(&m, args),
+                None => self.api(n, args),
+            },
+            Some(c) => self.static_call(&c, n, args),
+        }
+    }
+
+    /// The test class's own method that a call with these arguments means.
+    fn method(&self, n: &str, args: &[Value], from: usize) -> Option<Method> {
+        for varargs in [false, true] {
+            for c in self.chain.iter().skip(from) {
+                for m in c.methods.iter().filter(|m| m.name == n && !m.is_abstract) {
+                    let var = m.params.last().is_some_and(|p| p.0.ends_with("..."));
+                    let fits = if varargs {
+                        var && args.len() + 1 >= m.params.len()
+                            && m.params.iter().zip(args).all(|(p, a)| {
+                                is_a(a, p.0.trim_end_matches("...")) || matches!(a, V::List(_))
+                            })
+                    } else {
+                        !var && m.params.len() == args.len()
+                            && m.params.iter().zip(args).all(|(p, a)| is_a(a, &p.0))
+                    };
+                    if fits {
+                        return Some(m.clone());
+                    }
+                }
+            }
+        }
+        None
+    }
+
+    fn lambda(&mut self, f: &Value, args: Vec<Value>) -> R<Value> {
+        let V::Lambda(p, b, env) = f else {
+            return Err("a call of something that isn't a lambda".into());
+        };
+        let mut env = env.clone();
+        env.push(p.iter().cloned().zip(args).collect());
+        self.frames.push(env);
+        let r = match &**b {
+            LambdaBody::Expr(e) => self.expr(e),
+            LambdaBody::Block(s) => self.block(s).map(|f| match f {
+                Flow::Return(v) => v,
+                _ => V::Unit,
+            }),
+        };
+        self.frames.pop();
+        r
+    }
+
+    fn static_call(&mut self, c: &str, n: &str, args: Vec<Value>) -> R<Value> {
+        match (c, n, args.as_slice()) {
+            ("Assert" | "Assertions", _, _) => return self.api(n, args),
+            ("Arrays", "asList", [V::List(v)]) => return Ok(V::List(v.clone())),
+            ("Arrays", "asList", _) | ("List", "of", _) | ("ImmutableList", "of", _) => {
+                return Ok(V::List(args))
+            }
+            ("Collections", "singletonList", _) => return Ok(V::List(args)),
+            ("String", "valueOf", [v]) | ("Integer", "toString", [v]) => {
+                return Ok(V::Str(show(v)?))
+            }
+            ("String", "join", [V::Str(sep), rest @ ..]) => {
+                let v: Vec<Value> = match rest {
+                    [V::List(v)] => v.clone(),
+                    v => v.to_vec(),
+                };
+                let v: R<Vec<String>> = v.iter().map(show).collect();
+                return Ok(V::Str(v?.join(sep)));
+            }
+            ("Math", "max", [V::Int(a), V::Int(b)]) => return Ok(V::Int(*a.max(b))),
+            ("Math", "min", [V::Int(a), V::Int(b)]) => return Ok(V::Int(*a.min(b))),
+            ("Integer", "valueOf" | "parseInt", [V::Int(a)]) => return Ok(V::Int(*a)),
+            ("Integer", "valueOf" | "parseInt", [V::Str(a)]) => {
+                return a.parse().map(V::Int).map_err(|_| format!("the number {a}"))
+            }
+            (_, "getInstance", []) => return Ok(V::Obj(c.into(), args)),
+            ("ProtectionAbility", "from", _) => return Ok(V::Obj(c.into(), args)),
+            _ => {}
+        }
+        // A static method of this class or another test class.
+        if self.chain.iter().any(|k| k.name == c) {
+            if let Some(m) = self.method(n, &args, 0) {
+                return self.body(&m, args);
+            }
+        }
+        if let Some(k) = self.src.by_name.get(c).cloned() {
+            let saved = std::mem::replace(&mut self.chain, vec![k]);
+            let r = match self.method(n, &args, 0) {
+                Some(m) => self.body(&m, args),
+                None => Err(format!("{c}.{n}")),
+            };
+            self.chain = saved;
+            return r;
+        }
+        Err(format!("{c}.{n}"))
+    }
+
+    fn value_call(&mut self, v: Value, n: &str, args: Vec<Value>) -> R<Value> {
+        Ok(match (&v, n, args.as_slice()) {
+            (V::Player(p), "getName", []) => V::Str(SEATS[*p as usize].into()),
+            (V::Player(p), "addTarget" | "addChoice" | "addModeChoice", _) => {
+                let f = match n {
+                    "addTarget" => "addTarget",
+                    "addChoice" => "setChoice",
+                    _ => "setModeChoice",
+                };
+                let mut a = vec![V::Player(*p)];
+                a.extend(args);
+                return self.api(f, a);
+            }
+            (V::Str(s), "equals", [V::Str(x)]) => V::Bool(s == x),
+            (V::Str(s), "contains", [V::Str(x)]) => V::Bool(s.contains(x.as_str())),
+            (V::Str(s), "startsWith", [V::Str(x)]) => V::Bool(s.starts_with(x.as_str())),
+            (V::Str(s), "isEmpty", []) => V::Bool(s.is_empty()),
+            (V::Str(s), "length", []) => V::Int(s.chars().count() as i64),
+            (V::Str(s), "toLowerCase", []) => V::Str(s.to_lowercase()),
+            (V::Str(s), "replace", [V::Str(a), V::Str(b)]) => V::Str(s.replace(a.as_str(), b)),
+            (V::Str(s), "concat", [V::Str(a)]) => V::Str(format!("{s}{a}")),
+            (V::Str(s), "toString", []) => V::Str(s.clone()),
+            (V::Str(s), "split", [V::Str(a)]) if a.chars().all(|c| c.is_alphanumeric() || ", ".contains(c)) => {
+                V::List(s.split(a.as_str()).map(|x| V::Str(x.into())).collect())
+            }
+            (V::List(l), "size", []) => V::Int(l.len() as i64),
+            (V::List(l), "isEmpty", []) => V::Bool(l.is_empty()),
+            (V::List(l), "get", [V::Int(i)]) => {
+                l.get(*i as usize).cloned().ok_or("an index out of bounds")?
+            }
+            (V::List(l), "forEach", [f]) => {
+                for x in l {
+                    self.lambda(f, vec![x.clone()])?;
+                }
+                V::Unit
+            }
+            (V::Lambda(..), "run" | "accept" | "apply" | "get", _) => return self.lambda(&v, args),
+            // `EmptyNames.FACE_DOWN_CREATURE`
+            (V::Const(c, k), "getTestCommand" | "getObjectName", []) if c == "EmptyNames" => {
+                V::Str(match n {
+                    "getObjectName" => String::new(),
+                    _ => format!("[{}]", k.to_lowercase()),
+                })
+            }
+            (V::Const(c, k), "getName", []) if c == "CounterType" => V::Str(counter(k)),
+            (V::Const(c, k), "getDescription" | "toString", []) if c == "SubType" => {
+                V::Str(subtype(k))
+            }
+            _ => return Err(format!("the method {n} of {}", kind(&v))),
+        })
+    }
+
+    // ------------------------------------------------------------------
+    // XMage's test methods
+    // ------------------------------------------------------------------
+
+    fn act(&mut self, seat: Seat, turn: i64, step: Step, act: Act) -> R<Value> {
+        self.ops.push(Op::Do {
+            seat,
+            turn: turn as u32,
+            step,
+            act,
+        });
+        Ok(V::Unit)
+    }
+
+    fn check(&mut self, c: Check) -> R<Value> {
+        self.ops.push(Op::Check(c));
+        Ok(V::Unit)
+    }
+
+    fn answer(&mut self, seat: Seat, queue: Queue, say: Say) -> R<Value> {
+        self.ops.push(Op::Answer { seat, queue, say });
+        Ok(V::Unit)
+    }
+
+    fn api(&mut self, n: &str, args: Vec<Value>) -> R<Value> {
+        // The game stops where the test says; methods with a turn and a step.
+        if let [V::Int(turn), V::Const(t, s), rest @ ..] = args.as_slice() {
+            if t == "PhaseStep" {
+                let step = step(s).ok_or_else(|| format!("PhaseStep.{s}"))?;
+                return self.at_step(n, *turn, step, rest);
+            }
+        }
+        if n.starts_with("check") {
+            return self.check_at(n, &args);
+        }
+        if n.starts_with("show") {
+            return Ok(V::Unit);
+        }
+        if n.starts_with("assert") {
+            return self.assertion(n, &args);
+        }
+        match (n, args.as_slice()) {
+            ("setStrictChooseMode", [V::Bool(b)]) => self.strict |= *b,
+            ("skipInitShuffling", []) => self.shuffle = false,
+            ("setStopOnTurn", [V::Int(t)]) => self.stop = (*t as u32, Step::Untap),
+            ("execute", []) => {
+                let (turn, step) = self.stop;
+                self.ops.push(Op::Run { turn, step });
+            }
+            ("setLife", [V::Player(p), V::Int(l)]) => self.ops.push(Op::Life {
+                seat: *p,
+                life: *l as i32,
+            }),
+            ("removeAllCardsFromLibrary", [V::Player(p)]) => {
+                self.ops.push(Op::ClearLibrary { seat: *p })
+            }
+            // Nobody has cards in hand but those added.
+            ("removeAllCardsFromHand", [V::Player(_)]) => {}
+            ("addCard", [V::Const(z, zn), V::Player(p), V::Str(card), rest @ ..]) if z == "Zone" => {
+                let (count, tapped) = match rest {
+                    [] => (1, false),
+                    [V::Int(n)] => (*n, false),
+                    [V::Int(n), V::Bool(t)] => (*n, *t),
+                    _ => return Err("addCard with other arguments".into()),
+                };
+                let zone = zone(zn).ok_or_else(|| format!("Zone.{zn}"))?;
+                self.add_card(*p, zone, card, count, tapped);
+            }
+            ("attack", [V::Int(t), V::Player(p), V::Str(a), rest @ ..]) => {
+                let defender = match rest {
+                    [] => None,
+                    [V::Player(d)] => Some(Target::Player(*d)),
+                    [V::Str(d)] => Some(Target::Name(object(d)?)),
+                    _ => return Err("attack with other arguments".into()),
+                };
+                let attacker = object(a)?;
+                return self.act(*p, *t, Step::DeclareAttackers, Act::Attack { attacker, defender });
+            }
+            ("attackSkip", [V::Int(t), V::Player(p)]) => {
+                return self.act(*p, *t, Step::DeclareAttackers, Act::NoAttack)
+            }
+            ("block", [V::Int(t), V::Player(p), V::Str(b), V::Str(a)]) => {
+                let act = Act::Block {
+                    blocker: object(b)?,
+                    attacker: object(a)?,
+                };
+                return self.act(*p, *t, Step::DeclareBlockers, act);
+            }
+            ("blockSkip", [V::Int(t), V::Player(p)]) => {
+                return self.act(*p, *t, Step::DeclareBlockers, Act::NoBlock)
+            }
+            ("setChoice", [V::Player(p), what, rest @ ..]) => {
+                let say = match what {
+                    V::Bool(true) => Say::Yes,
+                    V::Bool(false) => Say::No,
+                    V::Str(s) => choice(s)?,
+                    _ => return Err("setChoice with other arguments".into()),
+                };
+                for _ in 0..times(rest)? {
+                    self.answer(*p, Queue::Choice, say.clone())?;
+                }
+            }
+            ("setChoiceAmount", [V::Player(p), rest @ ..]) => {
+                let v = match rest {
+                    [V::List(v)] => v.clone(),
+                    v => v.to_vec(),
+                };
+                for x in v {
+                    let V::Int(x) = x else {
+                        return Err("setChoiceAmount with other arguments".into());
+                    };
+                    self.answer(*p, Queue::Choice, Say::Number(x))?;
+                }
+            }
+            ("setModeChoice", [V::Player(p), V::Str(m)]) => {
+                let say = match m.as_str() {
+                    "[mode_skip]" => Say::Stop,
+                    m => Say::Number(m.parse().map_err(|_| format!("the mode {m:?}"))?),
+                };
+                return self.answer(*p, Queue::Mode, say);
+            }
+            ("setFlipCoinResult", [V::Player(p), V::Bool(b)]) => {
+                return self.answer(*p, Queue::Choice, Say::Coin(*b))
+            }
+            ("setDieRollResult", [V::Player(p), V::Int(x)]) => {
+                return self.answer(*p, Queue::Choice, Say::Die(*x as u32))
+            }
+            ("addTarget", [V::Player(p), what, rest @ ..]) => {
+                let say = match what {
+                    V::Player(t) => Say::Pick(vec![SEATS[*t as usize].into()]),
+                    V::Str(s) => target_answer(s)?,
+                    _ => return Err("addTarget with other arguments".into()),
+                };
+                for _ in 0..times(rest)? {
+                    self.answer(*p, Queue::Target, say.clone())?;
+                }
+            }
+            ("addTargetAmount", [V::Player(p), what, rest @ ..]) => {
+                let name = match what {
+                    V::Player(t) => SEATS[*t as usize].to_string(),
+                    V::Str(s) if s == "[target_skip]" => {
+                        return self.answer(*p, Queue::Target, Say::Stop)
+                    }
+                    V::Str(s) => object(s)?,
+                    _ => return Err("addTargetAmount with other arguments".into()),
+                };
+                let [V::Int(x)] = rest else {
+                    return Err("addTargetAmount with other arguments".into());
+                };
+                return self.answer(*p, Queue::Target, Say::PickAmount(name, *x as u32));
+            }
+            ("fail", _) => return Err("a test that fails itself".into()),
+            _ => return Err(format!("the test method {n}")),
+        }
+        Ok(V::Unit)
+    }
+
+    fn add_card(&mut self, seat: Seat, zone: Where, card: &str, count: i64, tapped: bool) {
+        let (card, alias) = match card.split_once('@') {
+            Some((c, a)) => (c, Some(a)),
+            None => (card, None),
+        };
+        // A card of a given set: "M10-Foo".
+        let card = match card.split_once('-') {
+            Some((s, c))
+                if (3..=6).contains(&s.len())
+                    && s.chars().all(|c| c.is_ascii_uppercase() || c.is_ascii_digit())
+                    && !c.is_empty() =>
+            {
+                c
+            }
+            _ => card,
+        };
+        for i in 0..count {
+            self.ops.push(Op::Place(Placement {
+                seat,
+                zone,
+                card: card.to_string(),
+                tapped,
+                label: alias.map(|a| match count {
+                    1 => a.to_string(),
+                    _ => format!("{a}.{}", i + 1),
+                }),
+            }));
+        }
+    }
+
+    fn at_step(&mut self, n: &str, turn: i64, step: Step, rest: &[Value]) -> R<Value> {
+        let other = || Err(format!("{n} with other arguments"));
+        match (n, rest) {
+            ("setStopAt", []) => {
+                self.stop = (turn as u32, step);
+                Ok(V::Unit)
+            }
+            ("playLand", [V::Player(p), V::Str(c)]) => {
+                self.act(*p, turn, step, Act::PlayLand { card: object(c)? })
+            }
+            ("castSpell", [V::Player(p), V::Str(c), rest @ ..]) => {
+                let (mut when, mut wait) = (None, false);
+                let targets = match rest {
+                    [] => vec![],
+                    [V::Bool(w)] => {
+                        wait = *w;
+                        vec![]
+                    }
+                    [V::Player(t)] => vec![Target::Player(*t)],
+                    [V::Player(t), V::Int(m)] => {
+                        when = Some(When::ManaInPool(*m as u32));
+                        vec![Target::Player(*t)]
+                    }
+                    [V::Str(t)] => targets(t)?,
+                    [V::Str(t), V::Bool(w)] => {
+                        wait = *w;
+                        targets(t)?
+                    }
+                    [V::Str(t), V::Str(s)] => {
+                        when = Some(When::OnStack(s.clone()));
+                        targets(t)?
+                    }
+                    [V::Str(t), V::Str(s), V::Const(_, k)] => {
+                        when = Some(clause(k, s)?);
+                        targets(t)?
+                    }
+                    [V::Str(t), a, V::Str(top)] => {
+                        if matches!(a, V::Str(a) if !a.is_empty()) {
+                            return Err("castSpell with two conditions".into());
+                        }
+                        when = Some(When::OnTopOfStack(top.clone()));
+                        targets(t)?
+                    }
+                    _ => return other(),
+                };
+                let c = object(c)?;
+                if c.contains('$') {
+                    return Err("a raw command".into());
+                }
+                let (card, how) = split_how(&c);
+                let act = Act::Cast {
+                    card: card.to_string(),
+                    how: how.map(str::to_string),
+                    targets,
+                    when,
+                };
+                self.act(*p, turn, step, act)?;
+                if wait {
+                    self.act(*p, turn, step, Act::WaitStack { one: false })?;
+                }
+                Ok(V::Unit)
+            }
+            ("activateManaAbility", [V::Player(p), V::Str(a), rest @ ..]) => {
+                let (source, ability) = ability_text(a)?;
+                for _ in 0..times(rest)? {
+                    let act = Act::Activate {
+                        source: source.clone(),
+                        ability: ability.clone(),
+                        mana: true,
+                        targets: vec![],
+                        when: None,
+                    };
+                    self.act(*p, turn, step, act)?;
+                }
+                Ok(V::Unit)
+            }
+            ("activateAbility", [V::Player(p), V::Str(a), rest @ ..]) => {
+                let mut when = None;
+                let targets = match rest {
+                    [] => vec![],
+                    [V::Player(t)] => vec![Target::Player(*t)],
+                    [V::Str(t)] => targets(t)?,
+                    [V::Str(t), V::Str(s)] => {
+                        if !s.is_empty() {
+                            when = Some(When::OnStack(s.clone()));
+                        }
+                        targets(t)?
+                    }
+                    [V::Str(t), V::Str(s), V::Const(_, k)] => {
+                        when = Some(clause(k, s)?);
+                        targets(t)?
+                    }
+                    [V::Null, V::Str(s), V::Const(_, k)] => {
+                        when = Some(clause(k, s)?);
+                        vec![]
+                    }
+                    [V::List(v)] => {
+                        let v: R<Vec<String>> = v.iter().map(show).collect();
+                        targets(&v?.join("^"))?
+                    }
+                    v if v.len() > 2 && v.iter().all(|x| matches!(x, V::Str(_))) => {
+                        let v: R<Vec<String>> = v.iter().map(show).collect();
+                        targets(&v?.join("^"))?
+                    }
+                    _ => return other(),
+                };
+                let (source, ability) = ability_text(a)?;
+                let act = Act::Activate {
+                    source,
+                    ability,
+                    mana: false,
+                    targets,
+                    when,
+                };
+                self.act(*p, turn, step, act)
+            }
+            ("waitStackResolved", _) => {
+                let (who, rest) = match rest {
+                    [V::Player(p), rest @ ..] => (vec![*p], rest),
+                    rest => ((0..SEATS.len() as u8).collect(), rest),
+                };
+                let (one, n) = match rest {
+                    [] => (false, 1),
+                    [V::Bool(b)] => (*b, 1),
+                    [V::Int(n)] => (true, *n),
+                    _ => return other(),
+                };
+                for _ in 0..n {
+                    for p in &who {
+                        self.act(*p, turn, step, Act::WaitStack { one })?;
+                    }
+                }
+                Ok(V::Unit)
+            }
+            ("addCounters", [V::Player(p), V::Str(c), V::Const(_, k), V::Int(n)]) => {
+                let act = Act::AddCounters {
+                    name: object(c)?,
+                    kind: counter(k),
+                    n: *n as u32,
+                };
+                self.act(*p, turn, step, act)
+            }
+            ("concede", [V::Player(p)]) => self.act(*p, turn, step, Act::Concede),
+            _ => Err(format!("the test method {n}")),
+        }
+    }
+
+    /// `checkX("what", turn, step, player, ...)`: compared when the player has priority.
+    fn check_at(&mut self, n: &str, args: &[Value]) -> R<Value> {
+        let other = || Err(format!("{n} with other arguments"));
+        let (turn, st, p, rest) = match args {
+            [_, V::Int(t), V::Const(_, s), V::Player(p), rest @ ..] => {
+                (*t, step(s).ok_or_else(|| format!("PhaseStep.{s}"))?, *p, rest)
+            }
+            [_, V::Int(t), V::Player(p), rest @ ..] => (
+                *t,
+                match n {
+                    "checkBlockers" => Step::DeclareBlockers,
+                    _ => Step::DeclareAttackers,
+                },
+                *p,
+                rest,
+            ),
+            _ => return other(),
+        };
+        let mut checks = Vec::new();
+        match (n, rest) {
+            ("checkPT", [V::Str(c), V::Int(a), V::Int(b)]) => checks.push(Check::PowerToughness {
+                seat: p,
+                name: object(c)?,
+                power: *a as i32,
+                toughness: *b as i32,
+                all: false,
+                base: false,
+            }),
+            ("checkDamage", [V::Str(c), V::Int(x)]) => checks.push(Check::Damage {
+                seat: p,
+                name: object(c)?,
+                n: *x as u32,
+            }),
+            ("checkLife", [V::Int(x)]) => checks.push(Check::Life(p, *x as i32)),
+            ("checkPlayerInGame", [V::Player(q), V::Bool(b)]) => {
+                checks.push(Check::InGame { seat: *q, is: *b })
+            }
+            ("checkAbility", [V::Str(c), k, V::Bool(b)]) => checks.push(Check::Keyword {
+                seat: p,
+                name: object(c)?,
+                keyword: keyword(k)?,
+                has: *b,
+                of: None,
+            }),
+            ("checkPlayableAbility", [V::Str(t), V::Bool(b)]) => checks.push(Check::Playable {
+                seat: p,
+                text: t.clone(),
+                is: *b,
+            }),
+            ("checkAttackers" | "checkBlockers", names) => {
+                let names = match names {
+                    [V::List(v)] => v.as_slice(),
+                    v => v,
+                };
+                let mut v = Vec::new();
+                for x in names {
+                    let x = show(x)?;
+                    if !x.is_empty() {
+                        v.push(object(&x)?);
+                    }
+                }
+                checks.push(match n {
+                    "checkAttackers" => Check::Attackers { seat: p, names: v },
+                    _ => Check::Blockers { seat: p, names: v },
+                });
+            }
+            ("checkMayAttackDefender", [V::Str(c), V::Player(d), V::Bool(b)]) => {
+                checks.push(Check::MayAttack {
+                    seat: p,
+                    name: object(c)?,
+                    defender: *d,
+                    is: *b,
+                })
+            }
+            ("checkPermanentCount", [V::Str(c), V::Int(x)]) => checks.push(Check::Permanents {
+                seat: p,
+                name: Some(object(c)?),
+                n: *x as u32,
+            }),
+            ("checkPermanentCount", [V::Player(q), V::Str(c), V::Int(x)]) => {
+                checks.push(Check::Permanents {
+                    seat: *q,
+                    name: Some(object(c)?),
+                    n: *x as u32,
+                })
+            }
+            ("checkPermanentTapped", [rest @ .., V::Str(c), V::Bool(t), V::Int(x)]) => {
+                let seat = match rest {
+                    [V::Player(q)] => *q,
+                    [] => p,
+                    _ => return other(),
+                };
+                checks.push(Check::Tapped {
+                    seat: Some(seat),
+                    name: object(c)?,
+                    tapped: *t,
+                    n: *x as u32,
+                })
+            }
+            ("checkPermanentCounters", [V::Str(c), V::Const(_, k), V::Int(x)]) => {
+                checks.push(Check::Counters {
+                    seat: Some(p),
+                    name: object(c)?,
+                    kind: counter(k),
+                    n: *x as u32,
+                })
+            }
+            ("checkCardCounters", [V::Str(c), V::Const(_, k), V::Int(x)]) => {
+                checks.push(Check::ExiledCounters {
+                    name: object(c)?,
+                    kind: counter(k),
+                    n: *x as u32,
+                })
+            }
+            ("checkHandCount", [V::Int(x)]) => checks.push(Check::Hand {
+                seat: p,
+                name: None,
+                n: *x as u32,
+            }),
+            (
+                "checkExileCount" | "checkGraveyardCount" | "checkLibraryCount"
+                | "checkHandCardCount" | "checkCommandCardCount",
+                [V::Str(c), V::Int(x)],
+            ) => {
+                let (name, x) = (Some(object(c)?), *x as u32);
+                checks.push(match n {
+                    "checkExileCount" => Check::Exile {
+                        owner: None,
+                        name,
+                        n: x,
+                    },
+                    "checkGraveyardCount" => Check::Graveyard { seat: p, name, n: x },
+                    "checkLibraryCount" => Check::Library { seat: p, name, n: x },
+                    "checkHandCardCount" => Check::Hand { seat: p, name, n: x },
+                    _ => Check::CommandZone { seat: p, name, n: x },
+                });
+            }
+            ("checkColor", [V::Str(c), V::Str(k), V::Bool(b)]) => checks.push(Check::Color {
+                seat: p,
+                name: object(c)?,
+                colors: k.clone(),
+                has: *b,
+            }),
+            ("checkType", [V::Str(c), V::Const(_, k), V::Bool(b)]) => checks.push(Check::Type {
+                seat: Some(p),
+                name: object(c)?,
+                ty: words(k),
+                has: *b,
+            }),
+            ("checkSubType", [V::Str(c), V::Const(_, k), V::Bool(b)]) => {
+                checks.push(Check::Subtype {
+                    seat: Some(p),
+                    name: object(c)?,
+                    subtype: subtype(k),
+                    has: *b,
+                })
+            }
+            ("checkManaPool", [V::Str(k), V::Int(x)]) => {
+                checks.extend(k.chars().map(|c| Check::Mana {
+                    seat: p,
+                    ty: c,
+                    n: *x as u32,
+                }))
+            }
+            ("checkAliasZone", [V::Str(a), V::Const(_, z), rest @ ..]) => {
+                checks.push(Check::ZoneOf {
+                    label: a.clone(),
+                    zone: zone(z).ok_or_else(|| format!("Zone.{z}"))?,
+                    is: !matches!(rest, [V::Bool(false)]),
+                })
+            }
+            ("checkStackSize", [V::Int(x)]) => checks.push(Check::Stack(*x as u32)),
+            ("checkStackObject", [V::Str(t), V::Int(x)]) => checks.push(Check::OnStack {
+                text: t.clone(),
+                n: *x as u32,
+            }),
+            ("checkMonarch", [V::Player(q)]) => checks.push(Check::Monarch(Some(*q))),
+            ("checkMonarch", [V::Null]) => checks.push(Check::Monarch(None)),
+            _ => return Err(format!("the test method {n}")),
+        }
+        for c in checks {
+            self.act(p, turn, st, Act::Check(c))?;
+        }
+        Ok(V::Unit)
+    }
+
+    fn assertion(&mut self, n: &str, args: &[Value]) -> R<Value> {
+        let u = |x: &i64| *x as u32;
+        let c = match (n, args) {
+            ("assertAllCommandsUsed", []) => return Ok(V::Unit),
+            ("assertActionsCount" | "assertChoicesCount" | "assertTargetsCount", [_, V::Int(0)])
+            | ("assertActionsMustBeEmpty", [_]) => return Ok(V::Unit),
+            // Of values the test knows itself.
+            ("assertTrue" | "assertFalse", [.., V::Bool(b)]) => {
+                return if *b == (n == "assertTrue") {
+                    Ok(V::Unit)
+                } else {
+                    Err("a test that fails itself".into())
+                }
+            }
+            ("assertEquals", [.., a, b]) => {
+                return match (show(a), show(b)) {
+                    (Ok(a), Ok(b)) if a == b => Ok(V::Unit),
+                    _ => Err("assertEquals of its own values".into()),
+                }
+            }
+            ("assertTurn", [V::Int(t)]) => Check::Turn(u(t)),
+            ("assertResult", [V::Player(p), V::Const(_, r)]) => match r.as_str() {
+                "WON" => Check::Won { seat: *p, is: true },
+                "LOST" => Check::Won {
+                    seat: 1 - *p,
+                    is: true,
+                },
+                _ => {
+                    self.check(Check::Won { seat: 0, is: false })?;
+                    Check::Won { seat: 1, is: false }
+                }
+            },
+            ("assertLife", [V::Player(p), V::Int(l)]) => Check::Life(*p, *l as i32),
+            (
+                "assertPowerToughness",
+                [V::Player(p), V::Str(c), V::Int(a), V::Int(b), scope @ ..],
+            ) => Check::PowerToughness {
+                seat: *p,
+                name: object(c)?,
+                power: *a as i32,
+                toughness: *b as i32,
+                all: matches!(scope.first(), Some(V::Const(_, s)) if s == "All"),
+                base: matches!(scope.get(1), Some(V::Bool(true))),
+            },
+            ("assertBasePowerToughness", [V::Player(p), V::Str(c), V::Int(a), V::Int(b)]) => {
+                Check::PowerToughness {
+                    seat: *p,
+                    name: object(c)?,
+                    power: *a as i32,
+                    toughness: *b as i32,
+                    all: false,
+                    base: true,
+                }
+            }
+            ("assertAbility", [V::Player(p), V::Str(c), k, V::Bool(b), rest @ ..]) => {
+                Check::Keyword {
+                    seat: *p,
+                    name: object(c)?,
+                    keyword: keyword(k)?,
+                    has: *b,
+                    of: Some(match rest {
+                        [V::Int(n)] => u(n),
+                        _ => 1,
+                    }),
+                }
+            }
+            ("assertPermanentCount", [V::Player(p), V::Int(x)]) => Check::Permanents {
+                seat: *p,
+                name: None,
+                n: u(x),
+            },
+            ("assertPermanentCount", [V::Player(p), V::Str(c), V::Int(x)]) => Check::Permanents {
+                seat: *p,
+                name: Some(object(c)?),
+                n: u(x),
+            },
+            ("assertTokenCount", [V::Player(p), V::Str(c), V::Int(x)]) => Check::Tokens {
+                seat: *p,
+                name: object(c)?,
+                n: u(x),
+            },
+            ("assertCommandZoneCount", [V::Player(p), V::Str(c), V::Int(x)]) => {
+                Check::CommandZone {
+                    seat: *p,
+                    name: Some(object(c)?),
+                    n: u(x),
+                }
+            }
+            ("assertEmblemCount", [V::Player(p), V::Int(x)]) => Check::Emblems {
+                seat: *p,
+                n: u(x),
+            },
+            ("assertCounterCount", [V::Player(p), k @ V::Const(..), V::Int(x)]) => {
+                Check::PlayerCounters {
+                    seat: *p,
+                    kind: counter_kind(k)?,
+                    n: u(x),
+                }
+            }
+            ("assertCounterCount", [V::Str(c), k, V::Int(x)]) => Check::Counters {
+                seat: None,
+                name: object(c)?,
+                kind: counter_kind(k)?,
+                n: u(x),
+            },
+            ("assertCounterCount", [V::Player(p), V::Str(c), k, V::Int(x)]) => Check::Counters {
+                seat: Some(*p),
+                name: object(c)?,
+                kind: counter_kind(k)?,
+                n: u(x),
+            },
+            ("assertCounterOnExiledCardCount", [V::Str(c), k, V::Int(x)]) => {
+                Check::ExiledCounters {
+                    name: object(c)?,
+                    kind: counter_kind(k)?,
+                    n: u(x),
+                }
+            }
+            ("assertType" | "assertNotType", [V::Str(c), V::Const(_, k), rest @ ..]) => {
+                let ty = Check::Type {
+                    seat: None,
+                    name: object(c)?,
+                    ty: words(k),
+                    has: n == "assertType" && !matches!(rest, [V::Bool(false)]),
+                };
+                if let [V::Const(_, s)] = rest {
+                    self.check(ty)?;
+                    Check::Subtype {
+                        seat: None,
+                        name: object(c)?,
+                        subtype: subtype(s),
+                        has: true,
+                    }
+                } else {
+                    ty
+                }
+            }
+            ("assertSubtype" | "assertNotSubtype", [V::Str(c), V::Const(_, k)]) => {
+                Check::Subtype {
+                    seat: None,
+                    name: object(c)?,
+                    subtype: subtype(k),
+                    has: n == "assertSubtype",
+                }
+            }
+            ("assertColor", [V::Player(p), V::Str(c), k, V::Bool(b)]) => Check::Color {
+                seat: *p,
+                name: object(c)?,
+                colors: colors(k)?,
+                has: *b,
+            },
+            ("assertTapped", [V::Str(c), V::Bool(t)]) => Check::AllTapped {
+                name: object(c)?,
+                tapped: *t,
+            },
+            ("assertTappedCount", [V::Str(c), V::Bool(t), V::Int(x)]) => Check::Tapped {
+                seat: None,
+                name: object(c)?,
+                tapped: *t,
+                n: u(x),
+            },
+            ("assertAttacking", [V::Str(c), V::Bool(b)]) => Check::Attacking {
+                name: object(c)?,
+                is: *b,
+            },
+            ("assertHandCount", [V::Player(p), rest @ ..]) => {
+                let (name, n) = named_count(rest)?;
+                Check::Hand { seat: *p, name, n }
+            }
+            ("assertGraveyardCount", [V::Player(p), rest @ ..]) => {
+                let (name, n) = named_count(rest)?;
+                Check::Graveyard { seat: *p, name, n }
+            }
+            ("assertLibraryCount", [V::Player(p), rest @ ..]) => {
+                let (name, n) = named_count(rest)?;
+                Check::Library { seat: *p, name, n }
+            }
+            ("assertExileCount", [V::Player(p), rest @ ..]) => {
+                let (name, n) = named_count(rest)?;
+                Check::Exile {
+                    owner: Some(*p),
+                    name,
+                    n,
+                }
+            }
+            ("assertExileCount", rest) => {
+                let (name, n) = named_count(rest)?;
+                Check::Exile {
+                    owner: None,
+                    name,
+                    n,
+                }
+            }
+            ("assertManaPool", [V::Player(p), V::Const(_, k), V::Int(x)]) => Check::Mana {
+                seat: *p,
+                ty: match k.as_str() {
+                    "WHITE" => 'W',
+                    "BLUE" => 'U',
+                    "BLACK" => 'B',
+                    "RED" => 'R',
+                    "GREEN" => 'G',
+                    "COLORLESS" => 'C',
+                    _ => return Err(format!("ManaType.{k}")),
+                },
+                n: u(x),
+            },
+            ("assertActivePlayer", [V::Player(p)]) => Check::Active(*p),
+            ("assertAttachedTo", [V::Player(p), V::Str(a), V::Str(t), V::Bool(b)]) => {
+                Check::Attached {
+                    seat: *p,
+                    attachment: object(a)?,
+                    to: object(t)?,
+                    is: *b,
+                }
+            }
+            ("assertDamageReceived", [V::Player(p), V::Str(c), V::Int(x)]) => Check::Damage {
+                seat: *p,
+                name: object(c)?,
+                n: u(x),
+            },
+            ("assertWonTheGame", [V::Player(p)]) => Check::Won { seat: *p, is: true },
+            ("assertHasNotWonTheGame", [V::Player(p)]) => Check::Won {
+                seat: *p,
+                is: false,
+            },
+            ("assertLostTheGame", [V::Player(p)]) => Check::Lost { seat: *p, is: true },
+            ("assertHasNotLostTheGame", [V::Player(p)]) => Check::Lost {
+                seat: *p,
+                is: false,
+            },
+            _ => return Err(format!("the test method {n}")),
+        };
+        self.check(c)
+    }
+}
+
+// ----------------------------------------------------------------------
+// Values and names
+// ----------------------------------------------------------------------
+
+fn kind(v: &Value) -> String {
+    match v {
+        V::Const(c, _) => c.clone(),
+        V::Obj(c, _) => format!("a {c}"),
+        V::Player(_) => "a player".into(),
+        V::Str(_) => "a string".into(),
+        V::List(_) => "a list".into(),
+        V::Lambda(..) => "a lambda".into(),
+        _ => "a value".into(),
+    }
+}
+
+/// Whether an argument can be passed for a parameter of that type.
+fn is_a(v: &Value, ty: &str) -> bool {
+    match ty {
+        "int" | "Integer" | "long" | "Long" => matches!(v, V::Int(_)),
+        "boolean" | "Boolean" => matches!(v, V::Bool(_)),
+        "String" => matches!(v, V::Str(_) | V::Null),
+        "TestPlayer" | "Player" => matches!(v, V::Player(_) | V::Null),
+        t if t.starts_with("List") || t.ends_with("[]") || t.starts_with("Collection") => {
+            matches!(v, V::List(_) | V::Null)
+        }
+        t => match v {
+            V::Const(c, _) => t.ends_with(c.as_str()),
+            V::Int(_) | V::Bool(_) | V::Str(_) | V::Player(_) => t == "Object",
+            _ => true,
+        },
+    }
+}
+
+fn show(v: &Value) -> R<String> {
+    Ok(match v {
+        V::Int(n) => n.to_string(),
+        V::Bool(b) => b.to_string(),
+        V::Str(s) => s.clone(),
+        V::Player(p) => SEATS[*p as usize].to_string(),
+        v => return Err(format!("the text of {}", kind(v))),
+    })
+}
+
+fn binary(op: &str, a: Value, b: Value) -> R<Value> {
+    Ok(match (op, &a, &b) {
+        ("+", V::Int(x), V::Int(y)) => V::Int(x + y),
+        ("+", V::Str(_), _) | ("+", _, V::Str(_)) => V::Str(show(&a)? + &show(&b)?),
+        ("-", V::Int(x), V::Int(y)) => V::Int(x - y),
+        ("*", V::Int(x), V::Int(y)) => V::Int(x * y),
+        ("/", V::Int(x), V::Int(y)) if *y != 0 => V::Int(x / y),
+        ("%", V::Int(x), V::Int(y)) if *y != 0 => V::Int(x % y),
+        ("<", V::Int(x), V::Int(y)) => V::Bool(x < y),
+        (">", V::Int(x), V::Int(y)) => V::Bool(x > y),
+        ("<=", V::Int(x), V::Int(y)) => V::Bool(x <= y),
+        (">=", V::Int(x), V::Int(y)) => V::Bool(x >= y),
+        ("==", V::Int(x), V::Int(y)) => V::Bool(x == y),
+        ("!=", V::Int(x), V::Int(y)) => V::Bool(x != y),
+        ("==", V::Bool(x), V::Bool(y)) => V::Bool(x == y),
+        ("!=", V::Bool(x), V::Bool(y)) => V::Bool(x != y),
+        ("&&", V::Bool(x), V::Bool(y)) => V::Bool(*x && *y),
+        ("||", V::Bool(x), V::Bool(y)) => V::Bool(*x || *y),
+        ("==", V::Player(x), V::Player(y)) => V::Bool(x == y),
+        ("==", V::Null, V::Null) => V::Bool(true),
+        ("!=", V::Null, V::Null) => V::Bool(false),
+        ("==", V::Null, _) | ("==", _, V::Null) => V::Bool(false),
+        ("!=", V::Null, _) | ("!=", _, V::Null) => V::Bool(true),
+        _ => return Err(format!("the operator {op} of {} and {}", kind(&a), kind(&b))),
+    })
+}
+
+/// The list after a method that changes it.
+fn changes_list(n: &str, v: &Value, args: &[Value]) -> Option<Value> {
+    let V::List(l) = v else {
+        return None;
+    };
+    let mut l = l.clone();
+    match (n, args) {
+        ("add", [x]) => l.push(x.clone()),
+        ("addAll", [V::List(x)]) => l.extend(x.clone()),
+        ("clear", []) => l.clear(),
+        _ => return None,
+    }
+    Some(V::List(l))
+}
+
+fn times(rest: &[Value]) -> R<i64> {
+    match rest {
+        [] => Ok(1),
+        [V::Int(n)] => Ok(*n),
+        _ => Err("a count that isn't a number".into()),
+    }
+}
+
+/// An object's name as a test gives it; XMage has names for objects without one.
+fn object(s: &str) -> R<String> {
+    Ok(match s {
+        "[face_down_creature]" | "[face_down_token]" | "[face_down_card]"
+        | "[fully_locked_room]" => String::new(),
+        // A name with the set it's from.
+        s if s.starts_with('[') => return Err(format!("the name {s}")),
+        s => s.to_string(),
+    })
+}
+
+fn named_count(rest: &[Value]) -> R<(Option<String>, u32)> {
+    match rest {
+        [V::Int(n)] => Ok((None, *n as u32)),
+        [V::Str(c), V::Int(n)] => Ok((Some(object(c)?), *n as u32)),
+        _ => Err("a count with other arguments".into()),
+    }
+}
+
+/// `@alias text`: the source of an ability, and its text.
+fn ability_text(a: &str) -> R<(Option<String>, String)> {
+    if a.contains('$') {
+        return Err("a raw command".into());
+    }
+    Ok(match a.strip_prefix('@').and_then(|r| r.split_once(' ')) {
+        Some((l, t)) => (Some(format!("@{l}")), t.trim().to_string()),
+        None => (None, a.trim().to_string()),
+    })
+}
+
+fn targets(s: &str) -> R<Vec<Target>> {
+    if s == "NO_TARGET" || s.is_empty() {
+        return Ok(vec![]);
+    }
+    if s.contains('$') {
+        return Err("a raw command".into());
+    }
+    let s = s.strip_prefix("target=").unwrap_or(s);
+    let mut out: Vec<Target> = Vec::new();
+    for t in s.split('^') {
+        let mut t = t.trim();
+        if let Some(n) = t.strip_prefix("X=") {
+            let n = n.parse().map_err(|_| format!("the amount {t}"))?;
+            match out.pop() {
+                Some(Target::Name(x)) => out.push(Target::Amount(x, n)),
+                Some(Target::Player(p)) => {
+                    out.push(Target::Amount(SEATS[p as usize].to_string(), n))
+                }
+                _ => return Err("an amount without a target".into()),
+            }
+            continue;
+        }
+        if let Some(r) = t.strip_prefix("mode=") {
+            let d = r.chars().take_while(|c| c.is_ascii_digit()).count();
+            let m = r[..d].parse().map_err(|_| format!("the mode {t}"))?;
+            out.push(Target::Mode(m));
+            t = &r[d..];
+            if t.is_empty() {
+                continue;
+            }
+        }
+        if t == "[target_skip]" {
+            continue;
+        }
+        let p = t.strip_prefix("targetPlayer=").unwrap_or(t);
+        match SEATS.iter().position(|n| *n == p) {
+            Some(i) => out.push(Target::Player(i as Seat)),
+            None => out.push(Target::Name(object(t)?)),
+        }
+    }
+    Ok(out)
+}
+
+fn target_answer(s: &str) -> R<Say> {
+    if s == "[target_skip]" {
+        return Ok(Say::Stop);
+    }
+    if s.starts_with("mode=") {
+        return Err("addTarget with a mode".into());
+    }
+    if let Some((n, x)) = s.split_once("^X=") {
+        let x = x.parse().map_err(|_| format!("the amount {s}"))?;
+        let n = n.strip_prefix("targetPlayer=").unwrap_or(n);
+        return Ok(Say::PickAmount(object(n)?, x));
+    }
+    let v: R<Vec<String>> = s
+        .split('^')
+        .map(|n| object(n.strip_prefix("targetPlayer=").unwrap_or(n)))
+        .collect();
+    Ok(Say::Pick(v?))
+}
+
+fn choice(s: &str) -> R<Say> {
+    Ok(match s {
+        "Yes" => Say::Yes,
+        "No" => Say::No,
+        "[choice_skip]" => Say::Stop,
+        "[flipcoin_true]" => Say::Coin(true),
+        "[flipcoin_false]" => Say::Coin(false),
+        "[skip_failed_command]" | "[mana_cancel]" => return Err(format!("the choice {s}")),
+        _ => {
+            if let Some(n) = s.strip_prefix("[die_roll]: ") {
+                return n.parse().map(Say::Die).map_err(|_| format!("the roll {n}"));
+            }
+            if let Ok(n) = s.strip_prefix("X=").unwrap_or(s).parse() {
+                return Ok(Say::Number(n));
+            }
+            let v: R<Vec<String>> = s
+                .split('^')
+                .map(|n| object(n.strip_prefix("targetPlayer=").unwrap_or(n)))
+                .collect();
+            Say::Pick(v?)
+        }
+    })
+}
+
+fn clause(k: &str, s: &str) -> R<When> {
+    Ok(match k {
+        "WHILE_ON_STACK" => When::OnStack(s.into()),
+        "WHILE_COPY_ON_STACK" => When::CopyOnStack(s.into()),
+        "WHILE_NOT_ON_STACK" => When::NotOnStack(s.into()),
+        _ => return Err(format!("StackClause.{k}")),
+    })
+}
+
+fn step(s: &str) -> Option<Step> {
+    Some(match s {
+        "UNTAP" => Step::Untap,
+        "UPKEEP" => Step::Upkeep,
+        "DRAW" => Step::Draw,
+        "PRECOMBAT_MAIN" => Step::PrecombatMain,
+        "BEGIN_COMBAT" => Step::BeginningOfCombat,
+        "DECLARE_ATTACKERS" => Step::DeclareAttackers,
+        "DECLARE_BLOCKERS" => Step::DeclareBlockers,
+        "FIRST_COMBAT_DAMAGE" => Step::FirstStrikeDamage,
+        "COMBAT_DAMAGE" => Step::CombatDamage,
+        "END_COMBAT" => Step::EndOfCombat,
+        "POSTCOMBAT_MAIN" => Step::PostcombatMain,
+        "END_TURN" => Step::End,
+        "CLEANUP" => Step::Cleanup,
+        _ => return None,
+    })
+}
+
+fn zone(z: &str) -> Option<Where> {
+    Some(match z {
+        "BATTLEFIELD" => Where::Battlefield,
+        "HAND" => Where::Hand,
+        "GRAVEYARD" => Where::Graveyard,
+        "LIBRARY" => Where::Library,
+        "EXILED" => Where::Exile,
+        "COMMAND" => Where::Command,
+        _ => return None,
+    })
+}
+
+fn counter_kind(v: &Value) -> R<String> {
+    match v {
+        V::Const(_, k) => Ok(counter(k)),
+        V::Str(s) => Ok(s.clone()),
+        _ => Err("a counter of unknown kind".into()),
+    }
+}
+
+/// `CounterType.P1P1`: "+1/+1".
+fn counter(k: &str) -> String {
+    let b = k.as_bytes();
+    if b.len() == 4 && b"PM".contains(&b[0]) && b"PM".contains(&b[2]) && b[1].is_ascii_digit() {
+        let sign = |c: u8| if c == b'P' { '+' } else { '-' };
+        return format!("{}{}/{}{}", sign(b[0]), b[1] as char, sign(b[2]), b[3] as char);
+    }
+    k.to_lowercase().replace('_', " ")
+}
+
+/// `TIME_LORD`: "Time Lord".
+fn words(k: &str) -> String {
+    k.split('_')
+        .map(|w| match w.chars().next() {
+            Some(c) => format!("{c}{}", w[c.len_utf8()..].to_lowercase()),
+            None => String::new(),
+        })
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+fn subtype(k: &str) -> String {
+    match k {
+        "POWER_PLANT" | "ASSEMBLY_WORKER" | "EL_AURIAN" | "MINDLESS_ONE" => {
+            words(k).replace(' ', "-")
+        }
+        "URZAS" => "Urza's".into(),
+        "CTAN" => "C'tan".into(),
+        "SHIAR" => "Shi'ar".into(),
+        "TWILEK" => "Twi'lek".into(),
+        _ => words(k),
+    }
+}
+
+fn colors(v: &Value) -> R<String> {
+    Ok(match v {
+        V::Str(s) => s.clone(),
+        V::Obj(c, a) if c == "ObjectColor" => match a.as_slice() {
+            [V::Str(s)] => s.clone(),
+            _ => return Err("a color".into()),
+        },
+        V::Const(c, k) if c == "ObjectColor" => match k.as_str() {
+            "WHITE" => "W",
+            "BLUE" => "U",
+            "BLACK" => "B",
+            "RED" => "R",
+            "GREEN" => "G",
+            _ => return Err(format!("ObjectColor.{k}")),
+        }
+        .into(),
+        _ => return Err("a color".into()),
+    })
+}
+
+/// The keyword ability an XMage class stands for.
+fn keyword(v: &Value) -> R<String> {
+    let (class, args) = match v {
+        V::Const(c, k) if k == "class" => (c, &[][..]),
+        V::Obj(c, a) => (c, a.as_slice()),
+        _ => return Err("an ability".into()),
+    };
+    let base = class.strip_suffix("Ability").unwrap_or(class);
+    let mut name = String::new();
+    for c in base.chars() {
+        if c.is_uppercase() && !name.is_empty() {
+            name.push(' ');
+        }
+        name.extend(c.to_lowercase());
+    }
+    let refused = Err(format!("the ability {class}"));
+    if name == "protection" {
+        return match args {
+            [c @ V::Const(..)] => Ok(format!(
+                "protection from {}",
+                match colors(c)?.as_str() {
+                    "W" => "white",
+                    "U" => "blue",
+                    "B" => "black",
+                    "R" => "red",
+                    _ => "green",
+                }
+            )),
+            _ => refused,
+        };
+    }
+    let known = KeywordKind::from_name(&name).is_some()
+        || name.ends_with("walk")
+        || name.starts_with("hexproof from ");
+    match known && args.is_empty() {
+        true => Ok(name),
+        false => refused,
+    }
+}
+
+/// How many tests each construct stops, most first.
+pub fn by_construct<'a>(refusals: impl Iterator<Item = &'a str>) -> Vec<(u32, String)> {
+    let mut m: BTreeMap<String, u32> = BTreeMap::new();
+    for r in refusals {
+        *m.entry(r.to_string()).or_default() += 1;
+    }
+    let mut v: Vec<(u32, String)> = m.into_iter().map(|(k, n)| (n, k)).collect();
+    v.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(&b.1)));
+    v
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn names_of_constants() {
+        assert_eq!(counter("P1P1"), "+1/+1");
+        assert_eq!(counter("M0M2"), "-0/-2");
+        assert_eq!(counter("FIRST_STRIKE"), "first strike");
+        assert_eq!(subtype("TIME_LORD"), "Time Lord");
+        assert_eq!(subtype("POWER_PLANT"), "Power-Plant");
+        let k = V::Obj("FirstStrikeAbility".into(), vec![]);
+        assert_eq!(keyword(&k).unwrap(), "first strike");
+        assert!(keyword(&V::Obj("GreenManaAbility".into(), vec![])).is_err());
+    }
+
+    #[test]
+    fn targets_of_commands() {
+        assert_eq!(
+            targets("mode=2Some Bear^PlayerB^X=3").unwrap(),
+            vec![
+                Target::Mode(2),
+                Target::Name("Some Bear".into()),
+                Target::Amount("PlayerB".into(), 3),
+            ]
+        );
+        assert_eq!(targets("NO_TARGET").unwrap(), vec![]);
+        assert_eq!(choice("X=4").unwrap(), Say::Number(4));
+    }
+
+    /// A small test file in the form XMage's take, written for this test.
+    const SAMPLE: &str = r#"
+        package org.mage.test.sample;
+        public class SampleTest extends CardTestPlayerBase {
+            private static final String bolt = "Lightning Bolt";
+            private void mana(int n) { addCard(Zone.BATTLEFIELD, playerA, "Mountain", n); }
+            @Test
+            public void damage() {
+                mana(1);
+                addCard(Zone.HAND, playerA, bolt);
+                castSpell(1, PhaseStep.PRECOMBAT_MAIN, playerA, bolt, playerB);
+                setStopAt(1, PhaseStep.BEGIN_COMBAT);
+                execute();
+                assertLife(playerB, 20 - 3);
+                assertGraveyardCount(playerA, bolt, 1);
+            }
+            @Test
+            public void wrong() {
+                setStopAt(1, PhaseStep.BEGIN_COMBAT);
+                execute();
+                assertLife(playerB, 19);
+            }
+            @Ignore
+            @Test
+            public void ignored() { }
+        }"#;
+
+    #[test]
+    fn a_test_is_translated_and_played() {
+        let dir = std::env::temp_dir().join(format!("scenario-sample-{}", std::process::id()));
+        let at = dir.join("Mage.Tests/src/test/java/org/mage/test/sample");
+        std::fs::create_dir_all(&at).unwrap();
+        std::fs::write(at.join("SampleTest.java"), SAMPLE).unwrap();
+        let src = Source::read(&dir);
+        std::fs::remove_dir_all(&dir).unwrap();
+        let src = src.unwrap();
+        let ids: Vec<&str> = src.tests.iter().map(|t| t.id.as_str()).collect();
+        assert_eq!(
+            ids,
+            [
+                "sample/SampleTest#damage",
+                "sample/SampleTest#ignored",
+                "sample/SampleTest#wrong"
+            ]
+        );
+        assert!(src.translate(&src.tests[1]).is_err());
+        let play = |i: usize| {
+            let s = src.translate(&src.tests[i]).unwrap();
+            // The scenario survives being written as JSON.
+            let s: Scenario = serde_json::from_str(&serde_json::to_string(&s).unwrap()).unwrap();
+            crate::scenario::run::play(&s, Default::default()).unwrap().failures
+        };
+        assert_eq!(play(0), Vec::<String>::new());
+        assert_eq!(play(2), ["P1 life: expected 19, got 20"]);
+    }
+}

@@ -1,0 +1,819 @@
+//! The agents of a scenario's players: they answer the engine's questions from the
+//! scenario's answers. A question takes the first answer that fits it, the head of the
+//! player's queue if it does; one without an answer gets the engine's default, or with a
+//! scenario that isn't strict what a willing player would say, and is noted, so that a
+//! difference caused by an answer that went astray can be told from one of the engines.
+
+use super::text;
+use super::{Act, Name, Say, Seat, Step, Target};
+use crate::game_guard::Progress;
+use mtg_engine::decision::{Agent, Answer, Decision};
+use mtg_engine::game::Game;
+use mtg_engine::object::ObjKind;
+use mtg_engine::types::{Entity, ObjectId, PlayerId};
+use std::collections::BTreeMap;
+use std::sync::{Arc, Mutex};
+
+#[derive(Clone, Debug)]
+pub struct Queued {
+    pub turn: u32,
+    pub step: Step,
+    pub act: Act,
+}
+
+#[derive(Default)]
+pub struct Player {
+    pub acts: Vec<Queued>,
+    pub targets: Vec<Say>,
+    pub modes: Vec<Say>,
+    pub choices: Vec<Say>,
+    /// The targets given with the action being taken.
+    pub given: Vec<Target>,
+    /// How much of what is divided each chosen recipient gets.
+    amounts: Vec<(Entity, u32)>,
+}
+
+#[derive(Default)]
+pub struct Script {
+    pub players: Vec<Player>,
+    pub names: Vec<String>,
+    pub labels: BTreeMap<String, ObjectId>,
+    pub strict: bool,
+    /// Questions without an answer, answers out of order: where the script and the game
+    /// may have parted.
+    pub notes: Vec<String>,
+    /// What the scenario asked for that couldn't be done.
+    pub failures: Vec<String>,
+    /// Every question and its answer.
+    pub trace: Vec<String>,
+}
+
+pub struct ScriptedPlayer {
+    pub script: Arc<Mutex<Script>>,
+    pub progress: Arc<Progress>,
+}
+
+impl Agent for ScriptedPlayer {
+    fn name(&self) -> &str {
+        "scenario"
+    }
+
+    fn decide(&mut self, g: &Game, p: PlayerId, d: &Decision) -> Answer {
+        self.progress.see(g, p);
+        let mut s = self.script.lock().unwrap_or_else(|e| e.into_inner());
+        let a = s.answer(g, p, d);
+        if !matches!(d, Decision::Priority { .. }) {
+            let d = brief(&format!("{d:?}"), 400);
+            s.trace.push(format!("T{} {:?} {p}: {d} => {a:?}", g.turn.number, g.turn.step));
+        }
+        a
+    }
+}
+
+fn brief(s: &str, n: usize) -> String {
+    match s.char_indices().nth(n) {
+        Some((i, _)) => format!("{}…", &s[..i]),
+        None => s.to_string(),
+    }
+}
+
+/// Whether the object has that name (or label, or began text for an ability on the stack).
+pub fn is_named(g: &Game, labels: &BTreeMap<String, ObjectId>, id: ObjectId, name: &str) -> bool {
+    let o = g.obj(id);
+    let mut name = name;
+    if let Some(n) = name.strip_suffix("[no copy]") {
+        if matches!(o.kind, ObjKind::SpellCopy | ObjKind::CardCopy | ObjKind::Token) {
+            return false;
+        }
+        name = n.trim();
+    }
+    if let Some(n) = name.strip_suffix("[only copy]") {
+        if !matches!(o.kind, ObjKind::SpellCopy | ObjKind::CardCopy | ObjKind::Token) {
+            return false;
+        }
+        name = n.trim();
+    }
+    if let Some(l) = name.strip_prefix('@') {
+        return labels.get(l).is_some_and(|x| g.current(*x) == g.current(id));
+    }
+    if o.kind == ObjKind::StackAbility {
+        let (t, src) = text::stack_object(g, id);
+        return !name.is_empty()
+            && (name.eq_ignore_ascii_case(&src)
+                || text::fit(&text::plain(name, &[&src]), &text::plain(&t, &[&src])) >= 80);
+    }
+    if name.is_empty() {
+        return !o.chars.has_a_name();
+    }
+    if o.chars.has_name(name) || o.chars.name.eq_ignore_ascii_case(name) {
+        return true;
+    }
+    // Where a card isn't a permanent or spell, its other faces' and whole name name it.
+    if o.zone != mtg_engine::object::Zone::Battlefield && !o.face_down {
+        if let Some(c) = &o.card {
+            return c.name.eq_ignore_ascii_case(name)
+                || (c.name.contains(" // ") && c.name.split(" // ").any(|n| n.eq_ignore_ascii_case(name)));
+        }
+    }
+    false
+}
+
+impl Script {
+    pub fn entity_is(&self, g: &Game, e: Entity, name: &str) -> bool {
+        match e {
+            Entity::Player(p) => {
+                let n = name.strip_prefix("targetPlayer=").unwrap_or(name);
+                self.names.get(p.idx()).is_some_and(|x| x == n)
+            }
+            Entity::Object(o) => is_named(g, &self.labels, o, name),
+        }
+    }
+
+    /// The candidates (not in `used`) those names name, each a different one.
+    fn resolve(&self, g: &Game, names: &[Name], from: &[Entity], used: &[Entity]) -> Vec<Entity> {
+        let mut out: Vec<Entity> = Vec::new();
+        for n in names {
+            let (base, index) = match n.rsplit_once(':') {
+                Some((b, i)) if i.parse::<usize>().is_ok() && !b.contains('{') => {
+                    (b, i.parse::<usize>().unwrap_or(0))
+                }
+                _ => (n.as_str(), 0),
+            };
+            let found = from
+                .iter()
+                .filter(|e| !used.contains(e) && !out.contains(e) && self.entity_is(g, **e, base))
+                .nth(index);
+            if let Some(e) = found {
+                out.push(*e);
+            }
+        }
+        out
+    }
+
+    fn note(&mut self, g: &Game, p: PlayerId, what: String) {
+        let n = format!("T{} {:?} {p}: {what}", g.turn.number, g.turn.step);
+        self.notes.push(n);
+    }
+
+    /// The first answer of a queue that `ok` takes, removed (`which` names the queue).
+    fn take(&mut self, g: &Game, p: PlayerId, which: Which, ok: impl Fn(&Say) -> bool) -> Option<Say> {
+        let q = self.queue(p, which);
+        let i = q.iter().position(ok)?;
+        let s = q.remove(i);
+        if i > 0 {
+            let ahead = format!("{:?}", q.first());
+            self.note(g, p, format!("answer {s:?} used before {ahead}"));
+        }
+        Some(s)
+    }
+
+    fn queue(&mut self, p: PlayerId, which: Which) -> &mut Vec<Say> {
+        let q = &mut self.players[p.idx()];
+        match which {
+            Which::Targets => &mut q.targets,
+            Which::Modes => &mut q.modes,
+            Which::Choices => &mut q.choices,
+        }
+    }
+
+    /// Between `min` and `max` of `from` as the player's answers say, `first` queue first.
+    fn pick(
+        &mut self,
+        g: &Game,
+        p: PlayerId,
+        from: &[Entity],
+        (min, max): (u32, u32),
+        first: Which,
+    ) -> Option<Vec<Entity>> {
+        let mut got: Vec<Entity> = Vec::new();
+        let other = match first {
+            Which::Targets => Which::Choices,
+            _ => Which::Targets,
+        };
+        for which in [first, other] {
+            // Declining: "up to", "you may".
+            if min == 0 && got.is_empty() {
+                match self.queue(p, which).first() {
+                    Some(Say::Stop) => {
+                        self.queue(p, which).remove(0);
+                        return Some(vec![]);
+                    }
+                    Some(Say::No) => {
+                        self.queue(p, which).remove(0);
+                        return Some(vec![]);
+                    }
+                    Some(Say::Yes) => {
+                        // Accepting comes before saying which.
+                        let next = self.queue(p, which).get(1).cloned();
+                        let fits = match &next {
+                            Some(Say::Pick(n)) => !self.resolve(g, n, from, &[]).is_empty(),
+                            _ => true,
+                        };
+                        if fits {
+                            self.queue(p, which).remove(0);
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            let mut i = 0;
+            while (got.len() as u32) < max {
+                let Some(s) = self.queue(p, which).get(i).cloned() else {
+                    break;
+                };
+                let names = match &s {
+                    Say::Pick(n) => n.clone(),
+                    Say::PickAmount(n, _) => vec![n.clone()],
+                    Say::Stop if i == 0 && got.len() as u32 >= min => {
+                        self.queue(p, which).remove(0);
+                        return Some(got);
+                    }
+                    _ if got.is_empty() => {
+                        i += 1;
+                        continue;
+                    }
+                    _ => break,
+                };
+                let r = self.resolve(g, &names, from, &got);
+                if r.is_empty() || (got.len() + r.len()) as u32 > max {
+                    if !got.is_empty() {
+                        break;
+                    }
+                    i += 1;
+                    continue;
+                }
+                if i > 0 && got.is_empty() {
+                    let ahead = format!("{:?}", self.queue(p, which).first());
+                    self.note(g, p, format!("answer {s:?} used before {ahead}"));
+                }
+                if let Say::PickAmount(_, n) = &s {
+                    for e in &r {
+                        self.players[p.idx()].amounts.push((*e, *n));
+                    }
+                }
+                got.extend(r);
+                self.queue(p, which).remove(i);
+            }
+            if !got.is_empty() {
+                break;
+            }
+        }
+        if got.is_empty() {
+            return None;
+        }
+        if (got.len() as u32) < min {
+            self.note(g, p, format!("only {} of {min} choices answered", got.len()));
+            for e in from {
+                if (got.len() as u32) < min && !got.contains(e) {
+                    got.push(*e);
+                }
+            }
+        }
+        Some(got)
+    }
+
+    /// The option an answer names.
+    fn option(&mut self, g: &Game, p: PlayerId, source: Option<ObjectId>, options: &[String]) -> Option<usize> {
+        let src = source.map(|s| g.obj(s).chars.name.to_string()).unwrap_or_default();
+        let at = |want: &str| -> Option<usize> {
+            let i = text::best(want, options.iter().map(|o| (o.clone(), vec![src.as_str()])));
+            i.or_else(|| options.iter().position(|o| o.eq_ignore_ascii_case(want)))
+        };
+        let n = self.queue(p, Which::Choices).len();
+        for i in 0..n {
+            let s = self.queue(p, Which::Choices)[i].clone();
+            let found = match &s {
+                Say::Pick(v) => v.first().and_then(|w| at(w)),
+                Say::Number(x) => options.iter().position(|o| *o == x.to_string()),
+                Say::Yes if options.len() == 2 && i == 0 => Some(0),
+                Say::No if options.len() == 2 && i == 0 => Some(1),
+                _ => None,
+            };
+            if let Some(f) = found {
+                self.queue(p, Which::Choices).remove(i);
+                if i > 0 {
+                    self.note(g, p, format!("answer {s:?} used out of order"));
+                }
+                return Some(f);
+            }
+        }
+        if let Some(Say::Number(m)) = self.queue(p, Which::Modes).first().cloned() {
+            if m >= 1 && m as usize <= options.len() {
+                self.queue(p, Which::Modes).remove(0);
+                return Some(m as usize - 1);
+            }
+        }
+        None
+    }
+
+    fn given_targets(&mut self, g: &Game, p: PlayerId, from: &[Entity], min: u32, max: u32) -> Vec<Entity> {
+        let mut got: Vec<Entity> = Vec::new();
+        let mut left = Vec::new();
+        let given = std::mem::take(&mut self.players[p.idx()].given);
+        for t in given {
+            let e = match &t {
+                _ if got.len() as u32 >= max => None,
+                Target::Player(s) => {
+                    let e = Entity::Player(PlayerId(*s));
+                    (from.contains(&e) && !got.contains(&e)).then_some(e)
+                }
+                Target::Name(n) | Target::Amount(n, _) => {
+                    self.resolve(g, std::slice::from_ref(n), from, &got).first().copied()
+                }
+                Target::Mode(_) => None,
+            };
+            match e {
+                // A slot that takes any number leaves the rest to the next ones only once
+                // a name doesn't fit it.
+                Some(e) if left.is_empty() => {
+                    if let Target::Amount(_, n) = &t {
+                        self.players[p.idx()].amounts.push((e, *n));
+                    }
+                    got.push(e);
+                }
+                _ => left.push(t),
+            }
+        }
+        self.players[p.idx()].given = left;
+        let _ = min;
+        got
+    }
+
+    fn answer(&mut self, g: &Game, p: PlayerId, d: &Decision) -> Answer {
+        let strict = self.strict;
+        match d {
+            // The runner takes the actions itself.
+            Decision::Priority { .. } => Answer::Action(mtg_engine::decision::Action::Pass),
+            Decision::Mulligan { .. } => Answer::Bool(false),
+            Decision::ChooseModes { modes, min, available, .. } => {
+                let mut picked = Vec::new();
+                while let Some(s) = self.queue(p, Which::Modes).first().cloned() {
+                    match s {
+                        Say::Number(n) if n >= 1 && n as usize <= modes.len() => {
+                            self.queue(p, Which::Modes).remove(0);
+                            picked.push(n as usize - 1);
+                        }
+                        Say::Stop => {
+                            self.queue(p, Which::Modes).remove(0);
+                            break;
+                        }
+                        _ => break,
+                    }
+                    if let Decision::ChooseModes { max, .. } = d {
+                        if picked.len() as u32 >= *max {
+                            break;
+                        }
+                    }
+                }
+                if picked.is_empty() {
+                    if (available.len() as u32) > *min {
+                        self.note(g, p, "modes not answered".into());
+                    }
+                    return Answer::Default;
+                }
+                if picked.iter().any(|m| !available.contains(m)) {
+                    self.failures.push(format!(
+                        "T{} {:?} {p}: a mode of {} can't be chosen: {picked:?} of {available:?}",
+                        g.turn.number,
+                        g.turn.step,
+                        g.obj(source_of(d).unwrap_or(ObjectId(0))).chars.name
+                    ));
+                }
+                Answer::Indices(picked)
+            }
+            Decision::ChooseX { min, max, .. } | Decision::ChooseNumber { min, max, .. } => {
+                match self.take(g, p, Which::Choices, |s| matches!(s, Say::Number(_))) {
+                    Some(Say::Number(n)) => {
+                        if n < *min || n > *max {
+                            self.failures.push(format!(
+                                "T{} {:?} {p}: the number {n} isn't from {min} to {max}",
+                                g.turn.number, g.turn.step
+                            ));
+                        }
+                        Answer::Number(n)
+                    }
+                    _ => {
+                        if min < max {
+                            self.note(g, p, format!("number {min}..{max} not answered"));
+                        }
+                        Answer::Default
+                    }
+                }
+            }
+            Decision::ChooseCastingMethod { card, options } => {
+                match self.option(g, p, Some(*card), options) {
+                    Some(i) => Answer::Index(i),
+                    None => {
+                        self.note(g, p, format!("way to cast not answered: {options:?}"));
+                        Answer::Default
+                    }
+                }
+            }
+            Decision::ChooseOption { source, prompt, options } => {
+                match self.option(g, p, *source, options) {
+                    Some(i) => Answer::Index(i),
+                    // The scenario sets whether the flip is won, not what is called.
+                    None if prompt.starts_with("Call the coin flip") => Answer::Index(0),
+                    None => {
+                        self.note(g, p, format!("option not answered: {prompt} {options:?}"));
+                        Answer::Default
+                    }
+                }
+            }
+            Decision::ChooseReplacement { options } => match self.option(g, p, None, options) {
+                Some(i) => Answer::Index(i),
+                None => {
+                    if options.iter().any(|o| *o != options[0]) {
+                        self.note(g, p, format!("replacement not answered: {options:?}"));
+                    }
+                    Answer::Default
+                }
+            },
+            Decision::OptionalCost { name, repeatable, max, .. } => {
+                let yes = |s: &Say| matches!(s, Say::Yes | Say::No);
+                if *repeatable {
+                    let mut n = 0;
+                    while let Some(s) = self.queue(p, Which::Choices).first().cloned() {
+                        match s {
+                            Say::Yes => n += 1,
+                            Say::No => {
+                                self.queue(p, Which::Choices).remove(0);
+                                break;
+                            }
+                            Say::Number(x) if n == 0 => {
+                                self.queue(p, Which::Choices).remove(0);
+                                n = x;
+                                break;
+                            }
+                            _ => break,
+                        }
+                        self.queue(p, Which::Choices).remove(0);
+                        if max.is_some_and(|m| n >= m as i64) {
+                            break;
+                        }
+                    }
+                    return Answer::Number(n);
+                }
+                match self.take(g, p, Which::Choices, yes) {
+                    Some(s) => Answer::Bool(s == Say::Yes),
+                    None => {
+                        // Named, as convoke and the like are.
+                        let named = self.take(g, p, Which::Choices, |s| {
+                            matches!(s, Say::Pick(v) if v.iter().any(|n| name.to_lowercase().starts_with(&n.to_lowercase())))
+                        });
+                        if named.is_some() {
+                            return Answer::Bool(true);
+                        }
+                        self.note(g, p, format!("cost not answered: {name}"));
+                        Answer::Bool(!strict)
+                    }
+                }
+            }
+            Decision::YesNo { prompt, .. } => {
+                match self.queue(p, Which::Choices).first().cloned() {
+                    Some(s @ (Say::Yes | Say::No)) => {
+                        self.queue(p, Which::Choices).remove(0);
+                        return Answer::Bool(s == Say::Yes);
+                    }
+                    Some(Say::Stop) => {
+                        self.queue(p, Which::Choices).remove(0);
+                        return Answer::Bool(false);
+                    }
+                    _ => {}
+                }
+                if engine_only(prompt) {
+                    return Answer::Default;
+                }
+                if let Some(s) =
+                    self.take(g, p, Which::Choices, |s| matches!(s, Say::Yes | Say::No))
+                {
+                    return Answer::Bool(s == Say::Yes);
+                }
+                let more = !self.queue(p, Which::Choices).is_empty()
+                    || !self.queue(p, Which::Targets).is_empty();
+                self.note(g, p, format!("not answered: {prompt}"));
+                Answer::Bool(more || !strict)
+            }
+            Decision::ChooseTargets { text, candidates, min, max, .. } => {
+                let got = self.given_targets(g, p, candidates, *min, *max);
+                if got.len() as u32 >= *max || (!got.is_empty() && got.len() as u32 >= *min) {
+                    return Answer::Entities(got);
+                }
+                let rest: Vec<Entity> =
+                    candidates.iter().copied().filter(|c| !got.contains(c)).collect();
+                let n = got.len() as u32;
+                match self.pick(g, p, &rest, (min.saturating_sub(n), max - n), Which::Targets) {
+                    Some(more) => Answer::Entities(got.into_iter().chain(more).collect()),
+                    None => {
+                        if candidates.len() > 1 || *min == 0 {
+                            self.note(g, p, format!("target not answered: {text}"));
+                        }
+                        if got.is_empty() && *min == 0 && !strict && !candidates.is_empty() {
+                            return Answer::Entities(vec![candidates[0]]);
+                        }
+                        if got.is_empty() { Answer::Default } else { Answer::Entities(got) }
+                    }
+                }
+            }
+            Decision::ChooseEntities { prompt, candidates, min, max, .. } => {
+                match self.pick(g, p, candidates, (*min, *max), Which::Choices) {
+                    Some(v) => Answer::Entities(v),
+                    None => {
+                        let same = candidates.iter().all(|c| match (c, candidates[0]) {
+                            (Entity::Object(a), Entity::Object(b)) => {
+                                g.obj(*a).chars.name == g.obj(b).chars.name
+                            }
+                            _ => false,
+                        });
+                        if (candidates.len() as u32 > *min && !same) || *min == 0 {
+                            self.note(g, p, format!("choice not answered: {prompt}"));
+                        }
+                        if *min == 0 && !strict && !candidates.is_empty() {
+                            return Answer::Entities(vec![candidates[0]]);
+                        }
+                        Answer::Default
+                    }
+                }
+            }
+            Decision::PutOnBottom { .. } => Answer::Default,
+            Decision::NameCard { .. } => {
+                match self.take(g, p, Which::Choices, |s| matches!(s, Say::Pick(_))) {
+                    Some(Say::Pick(v)) => Answer::Text(v.join(" // ")),
+                    _ => {
+                        self.note(g, p, "card name not answered".into());
+                        Answer::Default
+                    }
+                }
+            }
+            Decision::Divide { total, recipients, .. } => {
+                let amounts = std::mem::take(&mut self.players[p.idx()].amounts);
+                let v: Vec<i64> = recipients
+                    .iter()
+                    .map(|r| amounts.iter().filter(|(e, _)| e == r).map(|(_, n)| *n as i64).sum())
+                    .collect();
+                if v.iter().sum::<i64>() == *total as i64 {
+                    return Answer::Numbers(v);
+                }
+                if let Some(v) = self.numbers(p, recipients.len(), *total) {
+                    return Answer::Numbers(v);
+                }
+                if recipients.len() > 1 {
+                    self.note(g, p, "division not answered".into());
+                }
+                Answer::Default
+            }
+            Decision::AssignCombatDamage { recipients, amount, .. } => {
+                match self.numbers(p, recipients.len(), *amount) {
+                    Some(v) => Answer::Numbers(v),
+                    None => {
+                        if recipients.len() > 1 {
+                            self.note(g, p, "combat damage not answered".into());
+                        }
+                        Answer::Default
+                    }
+                }
+            }
+            Decision::Order { prompt, items } => {
+                let mut order: Vec<usize> = Vec::new();
+                let mut i = 0;
+                while let Some(s) = self.queue(p, Which::Choices).get(i).cloned() {
+                    let Say::Pick(v) = &s else {
+                        if order.is_empty() {
+                            i += 1;
+                            continue;
+                        }
+                        break;
+                    };
+                    let found: Vec<usize> = v
+                        .iter()
+                        .filter_map(|w| {
+                            items.iter().enumerate().position(|(k, t)| {
+                                !order.contains(&k) && order_item_fits(w, t)
+                            })
+                        })
+                        .collect();
+                    if found.is_empty() {
+                        if order.is_empty() {
+                            i += 1;
+                            continue;
+                        }
+                        break;
+                    }
+                    for f in found {
+                        if !order.contains(&f) {
+                            order.push(f);
+                        }
+                    }
+                    self.queue(p, Which::Choices).remove(i);
+                    if order.len() + 1 >= items.len() {
+                        break;
+                    }
+                }
+                if order.is_empty() {
+                    if items.iter().any(|x| *x != items[0]) {
+                        self.note(g, p, format!("order not answered: {prompt} {items:?}"));
+                    }
+                    return Answer::Default;
+                }
+                for k in 0..items.len() {
+                    if !order.contains(&k) {
+                        order.push(k);
+                    }
+                }
+                // The answers say which is put first; the last one ends on top.
+                if prompt.contains("top first") || prompt.contains("first on top") {
+                    order.reverse();
+                }
+                Answer::Indices(order)
+            }
+            Decision::Scry { cards } | Decision::Surveil { cards } => {
+                let from: Vec<Entity> = cards.iter().map(|c| Entity::Object(*c)).collect();
+                let away = self
+                    .pick(g, p, &from, (0, from.len() as u32), Which::Targets)
+                    .unwrap_or_else(|| {
+                        self.note(g, p, "scry or surveil not answered".into());
+                        vec![]
+                    });
+                let away: Vec<ObjectId> = cards
+                    .iter()
+                    .copied()
+                    .filter(|c| away.contains(&Entity::Object(*c)))
+                    .collect();
+                let mut top: Vec<ObjectId> =
+                    cards.iter().copied().filter(|c| !away.contains(c)).collect();
+                if top.len() > 1 {
+                    let from: Vec<Entity> = top.iter().map(|c| Entity::Object(*c)).collect();
+                    let n = from.len() as u32;
+                    if self.queue(p, Which::Choices).iter().any(|s| {
+                        matches!(s, Say::Pick(_))
+                    }) {
+                        if let Some(v) = self.pick(g, p, &from, (0, n), Which::Choices) {
+                            // Put on top one by one: the last one chosen is the top card.
+                            let mut order: Vec<ObjectId> = v
+                                .iter()
+                                .filter_map(|e| match e {
+                                    Entity::Object(o) => Some(*o),
+                                    _ => None,
+                                })
+                                .collect();
+                            for c in &top {
+                                if !order.contains(c) {
+                                    order.push(*c);
+                                }
+                            }
+                            order.reverse();
+                            top = order;
+                        }
+                    }
+                }
+                Answer::Split(top, away)
+            }
+            Decision::DeclareAttackers { options } => self.attackers(g, p, options),
+            Decision::DeclareBlockers { options } => self.blockers(g, p, options),
+        }
+    }
+
+    /// As many numbers in a row as there are recipients, if they add up to the total.
+    fn numbers(&mut self, p: PlayerId, n: usize, total: u32) -> Option<Vec<i64>> {
+        let q = self.queue(p, Which::Choices);
+        let v: Vec<i64> = q
+            .iter()
+            .take(n)
+            .map_while(|s| match s {
+                Say::Number(x) => Some(*x),
+                _ => None,
+            })
+            .collect();
+        if v.len() == n && v.iter().sum::<i64>() == total as i64 {
+            q.drain(..n);
+            return Some(v);
+        }
+        None
+    }
+
+    fn attackers(&mut self, g: &Game, p: PlayerId, options: &[(ObjectId, Vec<Entity>)]) -> Answer {
+        let turn = g.turn.number;
+        let mut out: Vec<(ObjectId, Entity)> = Vec::new();
+        let mut keep = Vec::new();
+        for q in std::mem::take(&mut self.players[p.idx()].acts) {
+            let (attacker, defender) = match &q.act {
+                Act::NoAttack if q.turn == turn => continue,
+                Act::Attack { attacker, defender } if q.turn == turn => (attacker, defender),
+                _ => {
+                    keep.push(q);
+                    continue;
+                }
+            };
+            let from: Vec<Entity> = options.iter().map(|(o, _)| Entity::Object(*o)).collect();
+            let used: Vec<Entity> = out.iter().map(|(o, _)| Entity::Object(*o)).collect();
+            let found = self.resolve(g, std::slice::from_ref(attacker), &from, &used);
+            let at = found.first().and_then(|e| {
+                let (o, targets) = options.iter().find(|(o, _)| Entity::Object(*o) == *e)?;
+                let t = targets.iter().find(|t| match defender {
+                    None => matches!(t, Entity::Player(_)),
+                    Some(Target::Player(s)) => **t == Entity::Player(PlayerId(*s)),
+                    Some(Target::Name(n)) => self.entity_is(g, **t, n),
+                    _ => false,
+                })?;
+                Some((*o, *t))
+            });
+            match at {
+                Some(a) => out.push(a),
+                None => keep.push(q),
+            }
+        }
+        self.players[p.idx()].acts = keep;
+        Answer::Attackers(out)
+    }
+
+    fn blockers(&mut self, g: &Game, p: PlayerId, options: &[(ObjectId, Vec<ObjectId>)]) -> Answer {
+        let turn = g.turn.number;
+        let mut out: Vec<(ObjectId, ObjectId)> = Vec::new();
+        let mut keep = Vec::new();
+        for q in std::mem::take(&mut self.players[p.idx()].acts) {
+            let (blocker, attacker) = match &q.act {
+                Act::NoBlock if q.turn == turn => continue,
+                Act::Block { blocker, attacker } if q.turn == turn => (blocker, attacker),
+                _ => {
+                    keep.push(q);
+                    continue;
+                }
+            };
+            // The same name twice is the same blocker blocking another attacker, or another
+            // creature with the name: the first pair not yet declared that can be.
+            let can = |b: &ObjectId, a: &ObjectId| {
+                options.iter().any(|(o, v)| o == b && v.contains(a)) && !out.contains(&(*b, *a))
+            };
+            let bs: Vec<Entity> = options.iter().map(|(o, _)| Entity::Object(*o)).collect();
+            let mut attackers: Vec<Entity> = Vec::new();
+            for (_, v) in options {
+                for a in v {
+                    if !attackers.contains(&Entity::Object(*a)) {
+                        attackers.push(Entity::Object(*a));
+                    }
+                }
+            }
+            let a = self.resolve(g, std::slice::from_ref(attacker), &attackers, &[]);
+            let unused: Vec<Entity> = bs
+                .iter()
+                .copied()
+                .filter(|e| !out.iter().any(|(b, _)| Entity::Object(*b) == *e))
+                .collect();
+            let mut b = self.resolve(g, std::slice::from_ref(blocker), &unused, &[]);
+            b.extend(self.resolve(g, std::slice::from_ref(blocker), &bs, &[]));
+            let pair = b.iter().find_map(|b| match (b, a.first()) {
+                (Entity::Object(b), Some(Entity::Object(a))) if can(b, a) => Some((*b, *a)),
+                _ => None,
+            });
+            match pair {
+                Some(x) => out.push(x),
+                None => keep.push(q),
+            }
+        }
+        self.players[p.idx()].acts = keep;
+        Answer::Blockers(out)
+    }
+}
+
+#[derive(Clone, Copy)]
+enum Which {
+    Targets,
+    Modes,
+    Choices,
+}
+
+fn source_of(d: &Decision) -> Option<ObjectId> {
+    match d {
+        Decision::ChooseModes { source, .. } | Decision::ChooseTargets { source, .. } => {
+            Some(*source)
+        }
+        _ => None,
+    }
+}
+
+/// Questions about how to do something the rules let the engine ask and other engines
+/// settle without asking.
+fn engine_only(prompt: &str) -> bool {
+    prompt.starts_with("Activate mana abilities to pay")
+        || prompt.starts_with("For this spell, spend mana as though")
+        || prompt.starts_with("Agree to an intentional draw")
+}
+
+/// An item to order is "Name: text", or a card's name.
+fn order_item_fits(want: &str, item: &str) -> bool {
+    let (name, t) = item.split_once(": ").unwrap_or((item, item));
+    let (w, t, n) = (
+        text::plain(want, &[name]),
+        text::plain(t, &[name]),
+        name.to_lowercase(),
+    );
+    t.starts_with(&w)
+        || n.starts_with(&want.to_lowercase())
+        || w == "~"
+        || text::fit(&w, &t) >= 20
+}
+
+/// Whether `seat` is the player's number.
+pub fn seat(p: Seat) -> PlayerId {
+    PlayerId(p)
+}
