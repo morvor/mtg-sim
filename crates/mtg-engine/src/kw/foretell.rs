@@ -253,7 +253,7 @@ impl KeywordRules for Foretell {
         let mut out = Vec::new();
         for face in crate::casting::castable_faces(g, card) {
             let reduced = mark.mana_cost_reduced_by.map(|n| {
-                let mut m = crate::cast_faces::mana_cost_as(g, card, face);
+                let mut m = crate::cast_faces::mana_cost_as(g, card, &CastOption::normal(face));
                 m.reduce_generic(n);
                 Cost::mana(m)
             });

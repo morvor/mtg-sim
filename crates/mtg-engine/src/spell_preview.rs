@@ -55,9 +55,7 @@ pub fn spell_characteristics(
             turn: g.turn.number,
             ..Default::default()
         };
-        if let Some(t) = opt.tag {
-            cast.paid.push(t.into());
-        }
+        cast.paid.extend(opt.recorded());
         o.stack = Some(Box::new(StackInfo {
             kind: StackKind::Spell,
             chosen: vec![],

@@ -99,7 +99,10 @@ impl KeywordRules for Harmonize {
         opt.method = CastMethod::Keyword(KeywordKind::Harmonize);
         let cost = match &kw.cost {
             Some(c) => c.clone(),
-            None => Cost::mana(crate::cast_faces::mana_cost_as(g, card, g.obj(card).face)),
+            None => {
+                let as_it_is = CastOption::normal(g.obj(card).face);
+                Cost::mana(crate::cast_faces::mana_cost_as(g, card, &as_it_is))
+            }
         };
         super::set_alternative_keyword_cost(g, p, KeywordKind::Harmonize, &cost, &mut opt);
         opt.tag = Some(HARMONIZE);

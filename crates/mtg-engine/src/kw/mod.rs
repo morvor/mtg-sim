@@ -674,6 +674,16 @@ pub fn derived(kw: &Keyword) -> Vec<Ability> {
 }
 
 pub fn cast_options(g: &Game, p: PlayerId, card: ObjectId) -> Vec<CastOption> {
+    let mut out = cast_options_as_it_is(g, p, card);
+    // Cast as another face or half, with the keywords it has with that face's
+    // characteristics (CR 601.3e), or as a prototyped spell (CR 719.3a).
+    crate::cast_faces::extend_cast_options(g, p, card, &mut out);
+    out
+}
+
+/// The ways that marks on `card` (a plotted or foretold card) and the keywords it has, or
+/// would have as it's cast, offer to cast it with the characteristics it has.
+pub fn cast_options_as_it_is(g: &Game, p: PlayerId, card: ObjectId) -> Vec<CastOption> {
     let mut out: Vec<CastOption> = registry()
         .iter()
         .flat_map(|r| r.global_cast_options(g, p, card))
@@ -690,14 +700,7 @@ pub fn cast_options(g: &Game, p: PlayerId, card: ObjectId) -> Vec<CastOption> {
             kws.push(k);
         }
     }
-    for kw in &kws {
-        for r in impls_for(kw.kind) {
-            out.extend(r.cast_options(g, p, card, kw));
-        }
-    }
-    // Cast as another face or half, with the keywords it has with that face's
-    // characteristics (CR 601.3e).
-    crate::cast_faces::extend_cast_options(g, p, card, &mut out);
+    out.extend(keyword_cast_options(g, p, card, &kws));
     out
 }
 

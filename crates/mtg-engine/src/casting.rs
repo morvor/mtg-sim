@@ -32,6 +32,10 @@ pub struct CastOption {
     pub any_time: bool,
     /// Name recorded in `CastInfo::paid` (e.g. "flashback", "dash").
     pub tag: Option<&'static str>,
+    /// Cast this way as a prototyped spell: that isn't casting it for an alternative cost
+    /// (CR 719.3), so it combines with the ways effects offer (escape, foretell; see
+    /// `cast_faces.rs`). Just prototyped, it's `CastMethod::Keyword(Prototype)` instead.
+    pub prototyped: bool,
     /// The permission an effect gives that this way of casting the card from outside its
     /// owner's hand uses (CR 601.3), with its terms; `None` when no such permission is
     /// needed (cast from the hand, or with a rule's or the card's own permission such as
@@ -64,11 +68,19 @@ impl CastOption {
             flash: false,
             any_time: false,
             tag: None,
+            prototyped: false,
             permission: None,
             alt_source: None,
             alt_cost_reduction: 0,
             assumed_repeats: Vec::new(),
         }
+    }
+
+    /// What `CastInfo::paid` records of a spell cast this way as it's proposed.
+    pub fn recorded(&self) -> Vec<smol_str::SmolStr> {
+        let prototype = self.prototyped.then_some(crate::kw::prototype::PROTOTYPE);
+        let names = self.tag.into_iter().chain(prototype);
+        names.map(smol_str::SmolStr::new).collect()
     }
 }
 
@@ -1161,8 +1173,9 @@ impl Game {
         }
         let mut c = self.face_characteristics(card, opt.face);
         // Text changes the way it's cast makes (e.g. overload, CR 702.96c).
-        if let Some(tag) = opt.tag {
-            crate::kw::apply_spell_text_changes(self, card, &[tag.into()], &mut c);
+        let recorded = opt.recorded();
+        if !recorded.is_empty() {
+            crate::kw::apply_spell_text_changes(self, card, &recorded, &mut c);
         }
         c
     }
@@ -2167,6 +2180,10 @@ impl Game {
                         }
                         (None, None, _) => crate::prompts::cast_method(&o.method),
                     };
+                    let way = match o.prototyped {
+                        true => format!("{way}, {}", crate::kw::prototype::PROTOTYPE),
+                        false => way,
+                    };
                     if faces_differ {
                         format!("{way}: {}", self.face_characteristics(card, o.face).name)
                     } else {
@@ -2311,10 +2328,8 @@ impl Game {
         // spell it's cast as, and it's cast with (CR 601.3e: Lier's flashback for Stomp),
         // which the spell keeps (CR 400.7g; see `keep_granted_casting_keyword`).
         let inset_keyword = match opt.method {
-            CastMethod::Keyword(k)
-                if opt.face != FaceState::Front && !self.obj(card).chars.has_keyword(k) =>
-            {
-                crate::cast_faces::keyword_as(self, card, opt.face, k)
+            CastMethod::Keyword(k) if !self.obj(card).chars.has_keyword(k) => {
+                crate::cast_faces::keyword_as(self, card, opt, k)
             }
             _ => None,
         };
@@ -2368,9 +2383,7 @@ impl Game {
             permission_cost_increase,
             ..Default::default()
         };
-        if let Some(t) = opt.tag {
-            cast_info.paid.push(t.into());
-        }
+        cast_info.paid.extend(opt.recorded());
         if by_grant {
             cast_info.paid.push(CAST_WITH_GRANT.into());
         }

@@ -46,14 +46,14 @@ fn cost_key(kw: &Keyword) -> String {
     serde_json::to_string(&kw.cost).unwrap_or_default()
 }
 
-/// The madness cost the ability with cost key `key` casts `card` for as `face`. A madness
-/// ability granted with "The madness cost is equal to its mana cost" has no cost of its
-/// own: it's the mana cost of the face the card is cast as.
-fn madness_cost(g: &Game, card: ObjectId, face: FaceState, key: &str) -> Option<Cost> {
+/// The madness cost the ability with cost key `key` casts `card` for the way `opt` has it. A
+/// madness ability granted with "The madness cost is equal to its mana cost" has no cost of
+/// its own: it's the mana cost of the face the card is cast as.
+fn madness_cost(g: &Game, card: ObjectId, opt: &CastOption, key: &str) -> Option<Cost> {
     let cost: Option<Cost> = serde_json::from_str(key).ok()?;
     Some(match cost {
         Some(c) => c,
-        None => Cost::mana(crate::cast_faces::mana_cost_as(g, card, face)),
+        None => Cost::mana(crate::cast_faces::mana_cost_as(g, card, opt)),
     })
 }
 
@@ -191,10 +191,9 @@ pub fn cast_madness(g: &mut Game, ctx: &mut Ctx, key: &str) {
         true,
     ) {
         // "Its owner may cast it": as any face or half it could be cast as.
-        let face = crate::casting::choose_face_to_cast(g, owner, card, None);
-        let mut opt = CastOption::normal(face);
+        let mut opt = crate::cast_faces::choose_way_to_cast(g, owner, card, None);
         opt.method = CastMethod::Keyword(KeywordKind::Madness);
-        opt.alt_cost = madness_cost(g, card, face, key);
+        opt.alt_cost = madness_cost(g, card, &opt, key);
         // Timing permissions based on card type don't apply (CR 702.35 rulings).
         opt.any_time = true;
         opt.tag = Some(MADNESS);

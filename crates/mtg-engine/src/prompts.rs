@@ -886,7 +886,11 @@ pub fn cast_method(m: &CastMethod) -> String {
 
 /// One of the ways to cast `card`: "Cast Mulldrifter (Evoke {2}{U})".
 pub(crate) fn cast_as(g: &Game, card: ObjectId, o: &CastOption) -> String {
-    let (name, way) = (&g.obj(card).chars.name, cast_method(&o.method));
+    let (name, mut way) = (&g.obj(card).chars.name, cast_method(&o.method));
+    if o.prototyped {
+        let prototype = crate::keywords::KeywordKind::Prototype.name();
+        way = format!("{prototype}, {way}");
+    }
     match &o.alt_cost {
         Some(c) => format!("Cast {name} ({way} {})", cost(c)),
         None => format!("Cast {name} ({way})"),

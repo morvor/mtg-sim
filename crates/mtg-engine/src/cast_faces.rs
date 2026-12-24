@@ -11,13 +11,21 @@
 //! has there offer the ways to cast it as that face. A cost "equal to its mana cost" is
 //! that face's ("If a split card gains flashback, you pay only the cost of the half you're
 //! casting.").
+//!
+//! So too for a prototype card cast as a prototyped spell, which isn't an alternative cost
+//! and so combines with one (CR 719.3): only its prototype's power, toughness and mana cost
+//! (and that cost's colors) count as it's cast (CR 719.3a). With Underworld Breach, a Blitz
+//! Automaton in the graveyard can be cast as a prototyped spell for {2}{R} plus exiling three
+//! other cards.
 
 use crate::ability::{AbilityKind, Cost, Filter, Modification, StaticEffect, ZoneKind};
+use crate::card::CardDef;
 use crate::casting::{castable_faces, CastOption};
 use crate::game::Game;
 use crate::keywords::{Keyword, KeywordKind};
 use crate::object::*;
 use crate::types::*;
+use std::sync::Arc;
 
 /// The continuous effects of the static abilities that may give cards outside the
 /// battlefield abilities: those of permanents, and of emblems and planes in the command
@@ -109,6 +117,31 @@ fn as_face(g: &Game, card: ObjectId, face: FaceState) -> Option<Game> {
     Some(h)
 }
 
+/// `card`, if it's a prototype card, with its prototype's characteristics for its own. The
+/// prototype ability functions where the card is cast from, so it's needed there (Yixlid
+/// Jailer); a foretold card, face down, is turned face up as it's cast (CR 702.143a).
+fn prototype_of(g: &Game, card: ObjectId) -> Option<CardDef> {
+    let o = g.obj(card);
+    let has_it = o.face_down || o.chars.has_keyword(KeywordKind::Prototype);
+    crate::kw::prototype::card_as_prototyped(o.card.as_ref().filter(|_| has_it)?)
+}
+
+/// `card` as the card `def` where it is, on a copy of the game, all layers applied: with its
+/// prototype's mana cost, power, toughness and colors, what counts while it's cast as a
+/// prototyped spell (CR 719.3a, 719.3b).
+fn as_prototyped(g: &Game, card: ObjectId, def: CardDef) -> Game {
+    let mut h = g.clone();
+    let x = &mut h.objects[card.0 as usize];
+    // (A face-down card shows none of it where it is.)
+    if !x.face_down {
+        x.base = def.characteristics(x.face);
+    }
+    x.card = Some(Arc::new(def));
+    h.dirty = true;
+    h.recompute();
+    h
+}
+
 /// The keywords `card` has where it is with the characteristics of `face` (CR 601.3e).
 fn keywords_as(g: &Game, h: Option<&Game>, card: ObjectId, face: FaceState) -> Vec<Keyword> {
     match h {
@@ -121,25 +154,65 @@ fn keywords_as(g: &Game, h: Option<&Game>, card: ObjectId, face: FaceState) -> V
     }
 }
 
-/// The keyword of kind `k` that `card` has with the characteristics of `face` where it is:
-/// the ability a spell cast as that face with it keeps on the stack (CR 400.7g: "If an
-/// effect grants a nonland card an ability that allows it to be cast, that ability will
-/// continue to apply to the new object that card became after it moved to the stack as a
-/// result of being cast this way."), so Skimming Strike cast with Lier's flashback is
-/// exiled as flashback says.
-pub fn keyword_as(g: &Game, card: ObjectId, face: FaceState, k: KeywordKind) -> Option<Keyword> {
-    let h = as_face(g, card, face);
-    keywords_as(g, h.as_ref(), card, face)
-        .into_iter()
-        .find(|x| x.kind == k)
+/// The keyword of kind `k` that `card` has where it is only with the characteristics `opt`
+/// casts it with (another face's, or its prototype's): the ability a spell cast that way with
+/// it keeps on the stack (CR 400.7g: "If an effect grants a nonland card an ability that
+/// allows it to be cast, that ability will continue to apply to the new object that card
+/// became after it moved to the stack as a result of being cast this way."), so Skimming
+/// Strike cast with Lier's flashback is exiled as flashback says.
+pub fn keyword_as(g: &Game, card: ObjectId, opt: &CastOption, k: KeywordKind) -> Option<Keyword> {
+    let kws = if opt.prototyped {
+        let h = as_prototyped(g, card, prototype_of(g, card)?);
+        h.obj(card).chars.keywords().cloned().collect()
+    } else if opt.face != FaceState::Front {
+        let h = as_face(g, card, opt.face);
+        keywords_as(g, h.as_ref(), card, opt.face)
+    } else {
+        return None;
+    };
+    kws.into_iter().find(|x| x.kind == k)
+}
+
+/// Adds the ways to cast `card`, a prototype card, as a prototyped spell that aren't just that
+/// (CR 719.3): those it would have with its prototype's characteristics (CR 719.3a), their
+/// costs "equal to its mana cost" that one's. `out` holds the ways it has with its own.
+fn extend_prototyped(g: &Game, p: PlayerId, card: ObjectId, out: &mut Vec<CastOption>) {
+    let Some(prototype) = prototype_of(g, card) else {
+        return;
+    };
+    let prototype_itself = CastMethod::Keyword(KeywordKind::Prototype);
+    let combines = |o: &CastOption| {
+        o.method != prototype_itself && !matches!(o.method, CastMethod::FaceDown(_))
+    };
+    // The game is copied only if there could be any.
+    let chars = prototype.characteristics(FaceState::Front);
+    if !out.iter().any(combines)
+        && !may_have_granted_keywords(g, card)
+        && crate::next_spell::cast_grant_keywords_as(g, p, card, &chars).is_empty()
+    {
+        return;
+    }
+    let h = as_prototyped(g, card, prototype);
+    let ways = crate::kw::cast_options_as_it_is(&h, p, card).into_iter();
+    out.extend(ways.filter(combines).map(|mut o| {
+        if o.method == CastMethod::Normal && o.tag.is_none() {
+            o.method = prototype_itself.clone();
+            o.tag = Some(crate::kw::prototype::PROTOTYPE);
+        } else {
+            o.prototyped = true;
+        }
+        o
+    }));
 }
 
 /// The ways the keywords of `card` offer to cast it as each face or half other than its
-/// front that it could be cast as. `out` holds the ways the card's own keywords offer: of
-/// those, none that would cast a split card as neither half (CR 709.3) stays.
+/// front that it could be cast as, or as a prototyped spell. `out` holds the ways the card's
+/// own keywords offer: of those, none that would cast a split card as neither half (CR 709.3)
+/// stays.
 pub fn extend_cast_options(g: &Game, p: PlayerId, card: ObjectId, out: &mut Vec<CastOption>) {
     let faces = castable_faces(g, card);
     if faces.len() == 1 && faces[0] == FaceState::Front {
+        extend_prototyped(g, p, card, out);
         return;
     }
     out.retain(|o| {
@@ -188,10 +261,30 @@ pub fn for_each_face(g: &Game, card: ObjectId, opt: CastOption) -> Vec<CastOptio
         .collect()
 }
 
-/// The mana cost of `card` cast as `face`, for a keyword's cost that's "equal to its mana
-/// cost": that face's; an unpayable cost if it has none (CR 118.6).
-pub fn mana_cost_as(g: &Game, card: ObjectId, face: FaceState) -> crate::mana::ManaCost {
-    g.face_characteristics(card, face)
+/// The way `p` chooses to cast `card` as an effect lets them cast "it": as one of its faces
+/// or halves (of `only`, if given), and a prototype card normally or as a prototyped spell
+/// (CR 719.3).
+pub fn choose_way_to_cast(
+    g: &mut Game,
+    p: PlayerId,
+    card: ObjectId,
+    only: Option<&[FaceState]>,
+) -> CastOption {
+    let mut opt = CastOption::normal(crate::casting::choose_face_to_cast(g, p, card, only));
+    if prototype_of(g, card).is_some() {
+        let name = format!("Cast {}", g.obj(card).chars.name);
+        let prototyped = format!("{name} ({})", crate::kw::prototype::PROTOTYPE);
+        let ways = vec![name, prototyped];
+        opt.prototyped = g.ask_option(p, Some(card), "Choose how to cast it", ways) == 1;
+    }
+    opt
+}
+
+/// The mana cost `card` has cast as `opt` has it (which face, whether prototyped), for a
+/// keyword's cost that's "equal to its mana cost"; an unpayable cost if it has none
+/// (CR 118.6).
+pub fn mana_cost_as(g: &Game, card: ObjectId, opt: &CastOption) -> crate::mana::ManaCost {
+    g.option_characteristics(card, opt)
         .mana_cost
         .unwrap_or_else(crate::cost_rules::unpayable)
 }

@@ -5,7 +5,6 @@
 
 use super::{KeywordRegistration, KeywordRules};
 use crate::ability::*;
-use crate::casting::CastOption;
 use crate::eval::Ctx;
 use crate::game::{Game, PendingTrigger};
 use crate::keywords::KeywordKind;
@@ -146,16 +145,13 @@ fn cast_miracle(g: &mut Game, ctx: &mut Ctx, k: usize, own: Option<u32>) {
     if faces.is_empty() || !g.ask_yes_no(p, Some(card), "Cast it for its miracle cost?", true) {
         return;
     }
-    let face = match faces.as_slice() {
-        [face] => *face,
-        _ => crate::casting::choose_face_to_cast(g, p, card, Some(&faces)),
-    };
-    let mut opt = CastOption::normal(face);
+    let mut opt = crate::cast_faces::choose_way_to_cast(g, p, card, Some(&faces));
     opt.method = CastMethod::Keyword(KeywordKind::Miracle);
-    opt.alt_cost = Some(match (face, own) {
-        (FaceState::Front, _) | (_, None) => cost,
-        (_, Some(n)) => {
-            let mut m = crate::cast_faces::mana_cost_as(g, card, face);
+    let as_drawn = opt.face == FaceState::Front && !opt.prototyped;
+    opt.alt_cost = Some(match own.filter(|_| !as_drawn) {
+        None => cost,
+        Some(n) => {
+            let mut m = crate::cast_faces::mana_cost_as(g, card, &opt);
             m.reduce_generic(n);
             Cost::mana(m)
         }

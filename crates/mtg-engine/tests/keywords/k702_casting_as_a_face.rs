@@ -1,7 +1,7 @@
 //! Cards with several faces or halves cast through a keyword that lets a card be cast some
 //! other way (warp, rebound, madness, plot, mayhem, airbend, miracle): each face or half may
-//! be cast, judged by its own characteristics (CR 709.3a, 716.3a, 601.3e). And costs with
-//! {X} that such a keyword reduces.
+//! be cast, judged by its own characteristics (CR 709.3a, 716.3a, 601.3e), and a prototype
+//! card as a prototyped spell (CR 719.3). And costs with {X} that such a keyword reduces.
 
 use crate::common_k702_140_152::*;
 use crate::common_k702_168_177::*;
@@ -440,4 +440,262 @@ fn an_aura_spell_is_one_as_its_bestowed() {
     t.cast(P0, dryad).method(ways[0].clone()).target(bears).go();
     t.resolve_all();
     assert_eq!(t.pt(bears), (4, 4));
+}
+
+/// What a prototype card is on the battlefield, by its power and toughness: Blitz Automaton
+/// ({7}, 6/4 or prototype {2}{R}, 3/2) or Frogmyr Enforcer ({7}, 4/4 or prototype {3}{R}, 2/2).
+fn size(t: &TestGame, name: &str) -> (i32, i32) {
+    t.pt(found(t, Zone::Battlefield, name))
+}
+
+#[test]
+fn a_card_given_escape_can_be_cast_prototyped() {
+    cr!("719.3", "719.3a", "702.138a", "118.9");
+    ruling!(
+        "Blitz Automaton",
+        "Casting a prototyped spell isn't the same as casting it for an alternative cost, and an alternative cost may be applied to a spell cast this way."
+    );
+    // Underworld Breach: "Each nonland card in your graveyard has escape. The escape cost is
+    // equal to the card's mana cost plus exile three other cards from your graveyard."
+    let escape = CastMethod::Keyword(KeywordKind::Escape);
+    let start = |lands| {
+        let mut t = TestGame::new(2);
+        t.battlefield(P0, "Underworld Breach");
+        t.lands(P0, "Mountain", lands);
+        for _ in 0..3 {
+            t.graveyard(P0, "Forest");
+        }
+        let card = t.graveyard(P0, "Blitz Automaton");
+        (t, card)
+    };
+    for (way, lands, pt) in [(0, 7, (6, 4)), (1, 7, (3, 2)), (1, 3, (3, 2))] {
+        let (mut t, card) = start(lands);
+        option(&mut t, P0, way);
+        t.cast(P0, card).method(escape.clone()).go();
+        assert_eq!(untapped(&t, P0), if way == 0 { 0 } else { lands - 3 });
+        assert_eq!(t.g.player(P0).graveyard.len(), 0);
+        t.resolve_all();
+        assert_eq!(size(&t, "Blitz Automaton"), pt);
+    }
+    // With less than {2}{R}, neither.
+    let (mut t, card) = start(2);
+    assert_eq!(cast_methods_now(&mut t, P0, card), vec![]);
+}
+
+#[test]
+fn a_cost_equal_to_the_mana_cost_is_the_prototypes_of_a_card_cast_prototyped() {
+    cr!("719.3a", "702.187b", "702.143a", "702.35a");
+    // Green Goblin: "Spells you cast from your graveyard cost {2} less to cast." "Each
+    // nonland card in your graveyard has mayhem. The mayhem cost is equal to its mana cost."
+    let mut t = TestGame::new(2);
+    let osborn = t.battlefield(P0, "Norman Osborn // Green Goblin");
+    dfc::transform(&mut t.g, osborn);
+    let imp = t.battlefield(P0, "Putrid Imp");
+    t.lands(P0, "Mountain", 1);
+    let automaton = t.hand(P0, "Blitz Automaton");
+    t.answer_choose(P0, &[automaton.into()]);
+    t.activate(P0, imp, 0, &[]).unwrap();
+    t.resolve_all();
+    let card = found(&t, Zone::Graveyard(P0), "Blitz Automaton");
+    option(&mut t, P0, 1);
+    t.cast(P0, card)
+        .method(CastMethod::Keyword(KeywordKind::Mayhem))
+        .go();
+    t.resolve_all();
+    assert_eq!(size(&t, "Blitz Automaton"), (3, 2));
+    // Dream Devourer: "Each nonland card in your hand without foretell has foretell. Its
+    // foretell cost is equal to its mana cost reduced by {2}."
+    let mut t = TestGame::new(2);
+    t.battlefield(P0, "Dream Devourer");
+    let automaton = t.hand(P0, "Blitz Automaton");
+    add_mana(&mut t, P0, ManaType::C, 2);
+    take_special(&mut t, P0, SpecialAction::Foretell { card: automaton }).unwrap();
+    t.advance_to(P1, Step::Upkeep);
+    t.advance_to(P0, Step::PrecombatMain);
+    t.lands(P0, "Mountain", 1);
+    let card = t.g.current(automaton);
+    option(&mut t, P0, 1);
+    t.cast(P0, card)
+        .method(CastMethod::Keyword(KeywordKind::Foretell))
+        .go();
+    t.resolve_all();
+    assert_eq!(size(&t, "Blitz Automaton"), (3, 2));
+    // Falkenrath Gorger: "Each Vampire creature card you own that isn't on the battlefield has
+    // madness. The madness cost is equal to its mana cost." (Maskwood Nexus makes it one.)
+    let mut t = TestGame::new(2);
+    t.battlefield(P0, "Maskwood Nexus");
+    t.battlefield(P0, "Falkenrath Gorger");
+    let imp = t.battlefield(P0, "Putrid Imp");
+    t.lands(P0, "Mountain", 3);
+    let automaton = t.hand(P0, "Blitz Automaton");
+    t.answer_choose(P0, &[automaton.into()]);
+    t.answer_yes(P0, true);
+    option(&mut t, P0, 1);
+    t.activate(P0, imp, 0, &[]).unwrap();
+    t.resolve_all();
+    assert_eq!(size(&t, "Blitz Automaton"), (3, 2));
+    assert_eq!(untapped(&t, P0), 0);
+}
+
+#[test]
+fn a_card_that_may_be_cast_from_exile_can_be_cast_prototyped() {
+    cr!("719.3", "702.185a", "702.170d");
+    // Tannuk: "Artifact cards and red creature cards in your hand have warp {2}{R}."
+    let mut t = TestGame::new(2);
+    t.battlefield(P0, "Tannuk, Steadfast Second");
+    t.lands(P0, "Mountain", 3);
+    let automaton = t.hand(P0, "Blitz Automaton");
+    option(&mut t, P0, 0);
+    t.cast(P0, automaton)
+        .method(CastMethod::Keyword(KeywordKind::Warp))
+        .go();
+    t.resolve_all();
+    assert_eq!(size(&t, "Blitz Automaton"), (6, 4));
+    t.advance_to(P1, Step::Upkeep);
+    t.advance_to(P0, Step::PrecombatMain);
+    let card = found(&t, Zone::Exile, "Blitz Automaton");
+    let prototyped = CastMethod::Keyword(KeywordKind::Prototype);
+    assert_eq!(cast_methods_now(&mut t, P0, card), vec![prototyped.clone()]);
+    t.cast(P0, card).method(prototyped).go();
+    t.resolve_all();
+    assert_eq!(size(&t, "Blitz Automaton"), (3, 2));
+    // Make Your Own Luck: "Look at the top three cards of your library. You may exile a
+    // nonland card from among them. If you do, it becomes plotted."
+    for (way, pt) in [(0, (6, 4)), (1, (3, 2))] {
+        let mut t = TestGame::new(2);
+        let automaton = t.library_top(P0, "Blitz Automaton");
+        for (land, n) in [("Forest", 1), ("Island", 4)] {
+            t.lands(P0, land, n);
+        }
+        let luck = t.hand(P0, "Make Your Own Luck");
+        t.answer_choose(P0, &[automaton.into()]);
+        t.cast(P0, luck).go();
+        t.resolve_all();
+        t.advance_to(P1, Step::Upkeep);
+        t.advance_to(P0, Step::PrecombatMain);
+        let card = found(&t, Zone::Exile, "Blitz Automaton");
+        option(&mut t, P0, way);
+        t.cast(P0, card)
+            .method(CastMethod::Keyword(KeywordKind::Plot))
+            .go();
+        t.resolve_all();
+        assert_eq!(size(&t, "Blitz Automaton"), pt);
+    }
+}
+
+#[test]
+fn an_ability_given_to_spells_by_mana_value_sees_the_prototypes() {
+    cr!("719.3a", "601.3e", "702.152a");
+    ruling!(
+        "Frogmyr Enforcer",
+        "When casting a prototyped spell, use only its prototype characteristics to determine whether it's legal to cast it."
+    );
+    // Henzie: "Each creature spell you cast with mana value 4 or greater has blitz. The blitz
+    // cost is equal to its mana cost." The prototype's mana value is 4, or 3 for Blitz
+    // Automaton.
+    let blitz = CastMethod::Keyword(KeywordKind::Blitz);
+    for (name, lands, offered) in [
+        ("Frogmyr Enforcer", 4, true),
+        ("Blitz Automaton", 4, false),
+        ("Blitz Automaton", 7, true),
+    ] {
+        let mut t = TestGame::new(2);
+        t.battlefield(P0, "Henzie \"Toolbox\" Torre");
+        t.lands(P0, "Mountain", lands);
+        let card = t.hand(P0, name);
+        let ways = cast_methods_now(&mut t, P0, card);
+        assert_eq!(ways.contains(&blitz), offered, "{name} with {lands} lands");
+    }
+    let mut t = TestGame::new(2);
+    t.battlefield(P0, "Henzie \"Toolbox\" Torre");
+    t.lands(P0, "Mountain", 4);
+    let enforcer = t.hand(P0, "Frogmyr Enforcer");
+    option(&mut t, P0, 1);
+    t.cast(P0, enforcer).method(blitz).go();
+    t.resolve_all();
+    assert_eq!(size(&t, "Frogmyr Enforcer"), (2, 2));
+    // "Sacrifice it at the beginning of the next end step."
+    t.advance_to(P0, Step::End);
+    t.resolve_all();
+    assert!(t.in_graveyard(P0, "Frogmyr Enforcer"));
+}
+
+#[test]
+fn a_prototype_card_given_retrace_emerge_or_miracle_can_be_cast_prototyped() {
+    cr!("719.3", "719.3a", "702.81a", "702.119a", "702.94a");
+    let prototyped = |t: &TestGame| size(t, "Blitz Automaton") == (3, 2);
+    // Six: "During your turn, nonland permanent cards in your graveyard have retrace."
+    let mut t = TestGame::new(2);
+    t.battlefield(P0, "Six");
+    t.lands(P0, "Mountain", 3);
+    t.hand(P0, "Forest");
+    let card = t.graveyard(P0, "Blitz Automaton");
+    let retrace = CastMethod::Keyword(KeywordKind::Retrace);
+    assert_eq!(cast_methods_now(&mut t, P0, card), vec![retrace.clone()]);
+    option(&mut t, P0, 1);
+    t.cast(P0, card).method(retrace).go();
+    t.resolve_all();
+    assert!(prototyped(&t));
+    assert!(t.in_graveyard(P0, "Forest"));
+    // Herigast: "Each creature spell you cast has emerge. The emerge cost is equal to its mana
+    // cost." With Grizzly Bears sacrificed, {2}{R} less {2}.
+    let mut t = TestGame::new(2);
+    t.battlefield(P0, "Herigast, Erupting Nullkite");
+    let bears = t.battlefield(P0, "Grizzly Bears");
+    t.lands(P0, "Mountain", 1);
+    let card = t.hand(P0, "Blitz Automaton");
+    option(&mut t, P0, 1);
+    t.answer_choose(P0, &[bears.into()]);
+    t.cast(P0, card)
+        .method(CastMethod::Keyword(KeywordKind::Emerge))
+        .go();
+    t.resolve_all();
+    assert!(prototyped(&t));
+    assert_eq!(untapped(&t, P0), 0);
+    assert!(t.in_graveyard(P0, "Grizzly Bears"));
+    // Molecule Man: "Nonland cards in your hand have miracle {0}."
+    let mut t = TestGame::new(2);
+    t.battlefield(P0, "Molecule Man");
+    t.library_top(P0, "Blitz Automaton");
+    t.g.recompute();
+    t.answer_yes(P0, true);
+    t.g.draw_cards(P0, 1);
+    t.settle();
+    assert_eq!(triggers_on_stack(&t, "Miracle"), 1);
+    t.answer_yes(P0, true);
+    option(&mut t, P0, 1);
+    t.resolve_all();
+    assert!(prototyped(&t));
+}
+
+#[test]
+fn a_prototyped_spell_keeps_the_ability_only_the_prototype_had() {
+    cr!("400.7g", "719.3a", "702.185a");
+    // No card gives one only to what a prototype card is when it's prototyped, so here is one
+    // that does: half of Tannuk, Steadfast Second's ability. Blitz Automaton, {7}, isn't red;
+    // its prototype, {2}{R}, is.
+    let mut t = TestGame::new(2);
+    let half_tannuk = crate::common_k702_011_017::custom_card(
+        "Half Tannuk",
+        "Enchantment",
+        None,
+        "Red creature cards in your hand have warp {2}{R}.",
+    );
+    t.custom(P0, half_tannuk, Zone::Battlefield);
+    t.lands(P0, "Mountain", 3);
+    let automaton = t.hand(P0, "Blitz Automaton");
+    let warp = CastMethod::Keyword(KeywordKind::Warp);
+    let prototyped = CastMethod::Keyword(KeywordKind::Prototype);
+    assert_eq!(
+        cast_methods_now(&mut t, P0, automaton),
+        vec![prototyped, warp.clone()]
+    );
+    t.cast(P0, automaton).method(warp).go();
+    t.resolve_all();
+    assert_eq!(size(&t, "Blitz Automaton"), (3, 2));
+    // "Exile it at the beginning of the next end step, then you may cast it from exile on a
+    // later turn."
+    t.advance_to(P0, Step::End);
+    t.resolve_all();
+    found(&t, Zone::Exile, "Blitz Automaton");
 }

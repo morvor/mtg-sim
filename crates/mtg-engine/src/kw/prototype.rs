@@ -16,9 +16,11 @@
 //!   (CR 719.4): a new object after a zone change doesn't remember how it was cast.
 //! * Casting it prototyped isn't an alternative cost, so it combines with one: an effect
 //!   that lets its player cast it without paying its mana cost, or has them cast it
-//!   (CR 608.2g), lets them cast it prototyped too.
+//!   (CR 608.2g), lets them cast it prototyped too, as does one that gives it escape,
+//!   foretell or another way to be cast (`cast_faces.rs`).
 
 use super::{KeywordRegistration, KeywordRules};
+use crate::card::CardDef;
 use crate::casting::CastOption;
 use crate::game::Game;
 use crate::keywords::{Keyword, KeywordKind};
@@ -54,6 +56,19 @@ fn apply(chars: &mut Characteristics) {
     chars.mana_cost = Some(mana);
     chars.power = Some(p);
     chars.toughness = Some(t);
+}
+
+/// The prototype card `card` with its prototype's mana cost, power and toughness for its own;
+/// `None` if it isn't one.
+pub fn card_as_prototyped(card: &CardDef) -> Option<CardDef> {
+    let front = &card.front().chars;
+    front
+        .keywords()
+        .find(|k| k.kind == KeywordKind::Prototype)
+        .and_then(prototype_values)?;
+    let mut card = card.clone();
+    apply(&mut card.faces[0].chars);
+    Some(card)
 }
 
 /// Whether the object was cast as a prototyped spell: the spell, a copy of it, or the
