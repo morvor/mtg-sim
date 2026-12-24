@@ -223,7 +223,7 @@ pub fn names_step_player(t: &crate::ability::TriggerCond) -> bool {
 /// blocks creatures of different attacking players. Otherwise every attacking player.
 /// Each blocking creature determines its own (an ability that triggers for each blocker
 /// sees its own creature in its event). In an ability that triggers whenever a player
-/// attacks someone, "that player" is the player whose attack made it trigger (CR 508.3e).
+/// attacks (someone), it is the player whose attack made it trigger (CR 508.3d-e).
 pub fn attacking_player_candidates(g: &Game, ctx: &Ctx) -> Vec<PlayerId> {
     if !g.uses_shared_team_turns() {
         return vec![g.turn.active];
