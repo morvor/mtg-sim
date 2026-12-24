@@ -20,14 +20,20 @@ use crate::types::*;
 pub fn resolve(g: &mut Game, step: &DigStep, ctx: &mut Ctx) {
     match step {
         DigStep::Take { .. } => take(g, step, ctx),
-        DigStep::Rest { from, to } => {
+        DigStep::Rest {
+            from,
+            to,
+            with_taken,
+        } => {
             // What the text says next is about the cards chosen ("If you didn't put a card
             // into your hand this way"), not the rest.
-            let taken = ctx.var_objects(vars::DUG_TAKEN);
-            let cards: Vec<ObjectId> = remaining(g, from, ctx)
-                .into_iter()
-                .filter(|o| !taken.contains(o))
-                .collect();
+            let mut taken = ctx.var_objects(vars::DUG_TAKEN);
+            let cards = if *with_taken && to.zone == ZoneKind::Library {
+                taken.extend(ctx.prev_affected.iter().filter_map(|e| e.object()));
+                in_libraries_now(g, from, &taken, ctx)
+            } else {
+                remaining(g, from, &taken, ctx)
+            };
             if shuffled_into_library(to) {
                 // "Then shuffle the rest into your library": each library cards were
                 // revealed from is shuffled even if none of the rest goes back into it
@@ -52,6 +58,9 @@ pub fn resolve(g: &mut Game, step: &DigStep, ctx: &mut Ctx) {
                 for p in owners {
                     g.shuffle_library(p);
                 }
+            }
+            if *with_taken && to.zone != ZoneKind::Library && !cards.is_empty() {
+                g.zones.placed_on_top = on_top_of_libraries(g, &taken);
             }
             let placed = place(g, cards, to, ctx);
             note_placed(ctx, &placed);
@@ -141,12 +150,52 @@ fn entities(v: &[ObjectId]) -> Vec<Entity> {
     v.iter().map(|o| Entity::Object(*o)).collect()
 }
 
-/// The cards of `from` still where the dig left them (a card that moved is a new
-/// object, CR 400.7).
-fn remaining(g: &Game, from: &Sel, ctx: &Ctx) -> Vec<ObjectId> {
+/// Which of `cards` are on top of their owners' libraries, by library, top first (each as
+/// the object it is now: put on top, a card can be revealed there again, CR 401.6).
+fn on_top_of_libraries(g: &Game, cards: &[ObjectId]) -> Vec<(PlayerId, Vec<ObjectId>)> {
+    let now = |c: &ObjectId| crate::zones::revealed_again(g, *c);
+    let cards: Vec<ObjectId> = cards.iter().map(now).collect();
+    let mut out: Vec<(PlayerId, Vec<ObjectId>)> = Vec::new();
+    for c in &cards {
+        let owner = g.obj(*c).owner;
+        if out.iter().any(|(p, _)| *p == owner) {
+            continue;
+        }
+        let library = &g.player(owner).library;
+        let top = library.iter().rev().take_while(|o| cards.contains(o));
+        out.push((owner, top.copied().collect()));
+    }
+    out
+}
+
+/// The cards of `from` still where the dig left them, but for those of `taken` (a card that
+/// moved is a new object, CR 400.7; so is one revealed on top of its library again, CR
+/// 401.6, which hasn't moved).
+fn remaining(g: &Game, from: &Sel, taken: &[ObjectId], ctx: &Ctx) -> Vec<ObjectId> {
+    let now = |o: &ObjectId| crate::zones::revealed_again(g, *o);
+    let taken: Vec<ObjectId> = taken.iter().map(now).collect();
     let mut out: Vec<ObjectId> = Vec::new();
     for o in g.eval_sel_objects(from, ctx) {
-        if g.is_live(o) && !out.contains(&o) {
+        let o = now(&o);
+        if g.is_live(o) && !taken.contains(&o) && !out.contains(&o) {
+            out.push(o);
+        }
+    }
+    out
+}
+
+/// The cards of `from` still in their libraries, but for those of `taken`, each as the
+/// object it is now: put in a position there at the same time as others were put into a
+/// graveyard, they're the same cards even if one of those was shuffled into the library
+/// instead (CR 701.24g; a revealed card that's shuffled becomes a new object, CR 701.20d).
+fn in_libraries_now(g: &Game, from: &Sel, taken: &[ObjectId], ctx: &Ctx) -> Vec<ObjectId> {
+    let now = |o: &ObjectId| crate::shuffle_rules::still_in_its_library(g, *o);
+    let taken: Vec<ObjectId> = taken.iter().map(now).collect();
+    let mut out: Vec<ObjectId> = Vec::new();
+    for o in g.eval_sel_objects(from, ctx) {
+        let o = g.current(o);
+        let there = g.obj(o).zone == Zone::Library(g.obj(o).owner);
+        if there && !taken.contains(&o) && !out.contains(&o) {
             out.push(o);
         }
     }
@@ -342,9 +391,8 @@ fn take(g: &mut Game, step: &DigStep, ctx: &mut Ctx) {
     } else {
         vec![]
     };
-    let mut cands: Vec<ObjectId> = remaining(g, from, ctx)
+    let mut cands: Vec<ObjectId> = remaining(g, from, &taken, ctx)
         .into_iter()
-        .filter(|o| !taken.contains(o))
         .filter(|o| {
             g.matches(*o, filter, ctx)
                 && (each_of.is_empty() || each_of.iter().any(|f| g.matches(*o, f, ctx)))
@@ -520,7 +568,8 @@ fn until(
     // player exiles those cards one at a time"), as `library::reveal_until` does.
     let exile_zone = Destination::zone(ZoneKind::Exile);
     for c in &revealed {
-        g.move_to_destination(vec![*c], &exile_zone, ctx);
+        let c = crate::zones::revealed_again(g, *c);
+        g.move_to_destination(vec![c], &exile_zone, ctx);
         g.one_at_a_time_step();
     }
     // The objects the cards became (a card a replacement effect put elsewhere is followed

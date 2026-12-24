@@ -452,10 +452,15 @@ pub trait KeywordRules: Sync + Send {
     ) -> Option<crate::mana::ManaRestriction> {
         None
     }
-    /// Additional times `p` may activate loyalty abilities of the planeswalker `src` this
+    /// Additional times `p` may activate one loyalty ability of the planeswalker `src` this
     /// turn (CR 606.3), on top of the usual once.
-    fn extra_loyalty_activations(&self, g: &Game, p: PlayerId, src: ObjectId) -> u32 {
-        0
+    fn extra_loyalty_activations(
+        &self,
+        g: &Game,
+        p: PlayerId,
+        src: ObjectId,
+    ) -> Vec<crate::activation_costs::ExtraLoyaltyActivations> {
+        vec![]
     }
     /// Evaluates a named [`Condition::Custom`] this implementation defines, if it's one.
     fn custom_condition(&self, g: &Game, name: &str, ctx: &Ctx) -> Option<bool> {
@@ -1276,11 +1281,15 @@ pub fn became_unattached(g: &mut Game, obj: ObjectId) {
 }
 
 /// See [`KeywordRules::extra_loyalty_activations`].
-pub fn extra_loyalty_activations(g: &Game, p: PlayerId, src: ObjectId) -> u32 {
+pub fn extra_loyalty_activations(
+    g: &Game,
+    p: PlayerId,
+    src: ObjectId,
+) -> Vec<crate::activation_costs::ExtraLoyaltyActivations> {
     registry()
         .iter()
-        .map(|k| k.extra_loyalty_activations(g, p, src))
-        .sum()
+        .flat_map(|k| k.extra_loyalty_activations(g, p, src))
+        .collect()
 }
 
 /// See [`KeywordRules::added_mana_restriction`].

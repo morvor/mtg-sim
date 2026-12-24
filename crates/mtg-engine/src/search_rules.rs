@@ -289,6 +289,9 @@ pub fn perform(g: &mut Game, spec: &SearchSpec, ctx: &mut Ctx) {
             // are then put where the effect says (they don't change zones).
             if shuffle {
                 g.shuffle_library(f.owner);
+                for c in &mut cards {
+                    *c = crate::shuffle_rules::still_in_its_library(g, *c);
+                }
             }
             place_in_library(g, f.searcher, f.owner, &cards, spec);
             all.extend(cards);
@@ -326,7 +329,11 @@ pub fn perform(g: &mut Game, spec: &SearchSpec, ctx: &mut Ctx) {
         g.shuffle_library(o);
     }
     for (p, cards, c) in late_reveals {
-        let live: Vec<ObjectId> = cards.into_iter().filter(|o| g.is_live(*o)).collect();
+        let live: Vec<ObjectId> = cards
+            .into_iter()
+            .map(|o| crate::shuffle_rules::still_in_its_library(g, o))
+            .filter(|o| g.is_live(*o))
+            .collect();
         crate::reveal::reveal_in(g, p, &live, Some(&c));
     }
     ctx.prev_affected = all.iter().map(|o| Entity::Object(*o)).collect();

@@ -2854,9 +2854,6 @@ Left by the review fixes of work item cr-update-2026-11 (Dec 12).
     Expand the Sphere (compares the number of cards chosen) and Courier of Comestibles (by its compiled form) (S).
   - `dig_steps.rs` `take` counts a card Grafdigger's Cage keeps where it is as started; `simultaneous.rs` sets
     `prev_happened` in two places without clearing `only_started`. No card needs either.
-  - Kynaios and Tiro of Meletis with Worms of the Earth (lands can't enter): an opponent who picks a land counts as
-    having put it, so gets no card, though the move can't start (by reading; item engine-fixes-dec23-3, point 10,
-    keeps such a land from being chosen) (S).
   - No card needs these yet: per-player counters replaced with none (`simultaneous.rs` `Plan::Counters`), several
     kinds of tokens created together (`for_each_events.rs`), an instruction between a replaced action and "When you
     do" (the reflexive ability triggers), and "You may draw a card. When you do" when Notion Thief's controller
@@ -2939,6 +2936,17 @@ Left by the review fixes of work item cr-update-2026-11 (Dec 12).
   hand, Torgaar under Yasharn, Explosive Singularity with tapped creatures. Fix: `cost_needs::need_of` for the part.
 - **Two costs that remove counters are judged separately** (S; the cast is refused, nothing is paid). Hierophant Bio-Titan cast with
   Falco Spara, Pactweaver or Dawnhand Dissident: with 8 lands and 2 counters it's listed and 2 are offered, one too many.
+
+## Left by engine-fixes-dec23-3 (Dec 23)
+
+- Loops of prevention effects whose damage grows take hundreds of rounds to end (28 s in a debug build with four Comeuppances
+  a side and a Tomik on each); the result is right.
+- "A spell from anywhere other than your hand" (Vega, the Watcher and similar) is compiled as `Filter::not(CastFrom(Hand))`,
+  so a spell cast from an opponent's hand (Sen Triplets) counts as cast from yours (by reading; `patterns/triggers.rs`,
+  `spells_cast_this_turn.rs`, `value_results.rs`, `k702_140_152.rs`; Alex Wilder's wording is fixed) (S).
+- The ten cards with "if you cast it any time a sorcery couldn't have been cast" (Armor of Thorns, Grave Servitude, Lightning
+  Reflexes, Mystic Veil, Necromancy, Parapet, Relic Ward, Soar, Spider Climb, Ward of Lights) don't ask who cast the spell when
+  another player took it; unclear under 307.5a.
 
 ## Left by the review of research-settled-1, point 1 (Dec 23)
 

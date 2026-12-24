@@ -400,7 +400,7 @@ defaults; an answer of the wrong shape counts as `Default`. Format and kinds:
 - Why: The limit is a safeguard, not a reading. Settled from outside sources, Dec 23, that it's a draw: Wizards' coverage of Grand Prix Washington, D.C., Nov 16, 2013, https://archive.ormos.uk/en/articles/uncategorised/2013/11-16-grand-prix-washington-d-c-2013-interactions-to-watch, on several such cards: "the game will end in a tie with an unresolvable loop"; Charlotte Sable, Dec 30, 2019, https://www.cranial-insertion.com/article/3192, says the same of two such cards; so does Hackworth, May 25, 2021, https://boardgames.stackexchange.com/a/54804, on Grist and Darksteel Colossus.
 - Affects: Grindstone, Sphinx's Tutelage, The Tale of Tamiyo, Grist, the Hunger Tide and Countryside Crusher with cards that always come back to the library, whatever their owner chooses.
 - Code: `crates/mtg-engine/src/repeat_process.rs` (`MAX_PASSES`).
-- Tests: `tests/cr/r701_017c_milled_card_shuffled_back.rs` (`painted_cards_that_always_come_back_end_the_process_a_known_deviation`).
+- Tests: `tests/cr/r701_017c_milled_card_shuffled_back.rs` (`painted_cards_that_always_come_back_end_the_process_a_known_deviation`); `tests/cr/engine_fixes_dec23_3.rs` (`an_endless_process_stops_after_a_thousand_passes`: Countryside Crusher with Wheel of Sun and Moon and a library of lands).
 
 ## toymakers-trap-every-number-chosen: With every number already chosen, "choose a number ... that hasn't been chosen" chooses nothing, so "If you do" fails
 - Kind: interpretation

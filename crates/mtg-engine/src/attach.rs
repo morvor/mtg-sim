@@ -482,8 +482,10 @@ fn aura_entry_hosts(g: &Game, id: ObjectId) -> Vec<Entity> {
 }
 
 /// Whether the card `id` could be put onto the battlefield under `controller`'s control
-/// by an effect that doesn't say what it's attached to. An Aura with nothing it could
-/// legally enchant can't (CR 303.4g), so an effect offering a choice of cards to put onto
+/// by an effect that doesn't say what it's attached to. A card an effect says can't enter
+/// the battlefield (a land with Worms of the Earth, CR 101.2, 614.17d) can't, nor can an
+/// Aura with nothing it could legally enchant (CR 303.4g). A player can't choose an
+/// impossible option (CR 608.2d), so an effect offering a choice of cards to put onto
 /// the battlefield doesn't offer it ("you can't choose to put it onto the battlefield at
 /// all").
 pub(crate) fn could_enter_unspecified(g: &mut Game, id: ObjectId, controller: PlayerId) -> bool {
@@ -497,6 +499,9 @@ pub(crate) fn could_enter_unspecified(g: &mut Game, id: ObjectId, controller: Pl
         source: None,
     };
     mv.etb.controller = Some(controller);
+    if g.cant_enter(&mv) {
+        return false;
+    }
     if !might_enter_as_aura(g, &mv) {
         return true;
     }
@@ -516,11 +521,11 @@ fn enters_unattached(to: &Destination) -> bool {
 }
 
 /// Keeps among `cards`, offered for a choice of what to put where `to` says, only those
-/// that can be put there: an Aura with nothing it could legally enchant can't enter the
-/// battlefield when nothing says what it's attached to ([`could_enter_unspecified`]), so it
-/// can't be chosen (CR 303.4g, 608.2d; Genesis Ultimatum's ruling: "If the Aura can't
-/// legally be attached to anything, you can't choose to put it onto the battlefield";
-/// register `unenterable-aura-not-chosen`).
+/// that can be put there ([`could_enter_unspecified`]): not one an effect says can't enter
+/// (a land with Worms of the Earth), nor an Aura with nothing it could legally enchant when
+/// nothing says what it's attached to (CR 303.4g, 608.2d; Genesis Ultimatum's ruling: "If
+/// the Aura can't legally be attached to anything, you can't choose to put it onto the
+/// battlefield"; register `unenterable-aura-not-chosen`).
 pub(crate) fn retain_enterable(
     g: &mut Game,
     cards: &mut Vec<ObjectId>,

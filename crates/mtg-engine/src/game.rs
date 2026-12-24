@@ -1154,6 +1154,9 @@ impl Game {
                 g.players[i].library.push(id);
             }
         }
+        for i in 0..g.players.len() {
+            crate::limited_basics::stock(&mut g, PlayerId(i as u8));
+        }
         g.recompute();
         g
     }
@@ -1518,17 +1521,24 @@ impl Game {
         prompt: &str,
         default: bool,
     ) -> bool {
-        let b = match self.ask(
-            player,
-            Decision::YesNo {
-                source,
-                prompt: prompt.to_string(),
-            },
-        ) {
-            Answer::Bool(b) => b,
-            _ => default,
+        let question = (source, prompt);
+        let b = match crate::followup_loops::open_answers(self, player, question, 2).as_deref() {
+            // CR 733.3: the other answer would keep a loop going.
+            Some([only]) => *only == 1,
+            _ => {
+                let decision = Decision::YesNo {
+                    source,
+                    prompt: prompt.to_string(),
+                };
+                let b = match self.ask(player, decision) {
+                    Answer::Bool(b) => b,
+                    _ => default,
+                };
+                crate::replace_log::resolved_answer(Answer::Bool(b));
+                b
+            }
         };
-        crate::replace_log::resolved_answer(Answer::Bool(b));
+        crate::followup_loops::chose(self, player, question, 2, usize::from(b));
         b
     }
 

@@ -3250,6 +3250,7 @@ impl Game {
                     targets: vec![],
                     divided: vec![],
                     target_players: vec![],
+                    target_types: vec![],
                 }];
             }
         }

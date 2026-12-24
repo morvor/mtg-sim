@@ -76,6 +76,7 @@ fn ripple(g: &mut Game, n: u32, ctx: &mut Ctx) {
         .collect();
     g.log(|_| format!("{p} reveals {}", names.join(", ")));
     for card in revealed.clone() {
+        let card = crate::zones::revealed_again(g, card);
         let same_name = g.obj(card).chars.shares_name_with(&spell_chars);
         if !same_name || g.obj(card).zone != Zone::Library(p) {
             continue;
@@ -90,6 +91,7 @@ fn ripple(g: &mut Game, n: u32, ctx: &mut Ctx) {
     }
     let rest: Vec<_> = revealed
         .into_iter()
+        .map(|c| crate::zones::revealed_again(g, c))
         .filter(|c| g.is_live(*c) && g.obj(*c).zone == Zone::Library(p))
         .collect();
     crate::library::place_rest(g, p, rest, &Destination::library_bottom(), ctx);
