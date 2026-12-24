@@ -856,26 +856,34 @@ pub fn x_bound(g: &Game, p: PlayerId, act: &ActivatedAbility) -> i64 {
         .max(by_part)
 }
 
-/// `act`, an activated ability of `src`, with a cost of paying `src`'s own mana cost
-/// (`CostPart::PayManaCostOf`: "The scavenge cost is equal to its mana cost.") written as
-/// that mana cost, so that what changes the total cost changes it (CR 601.2f, 602.2b:
-/// Embalmer's Tools with a scavenge cost Varolz gives); X in it is 0 (CR 107.3h). `None` if
-/// its cost has no such part, or `src` no mana cost (it can't be paid, CR 118.6).
-pub fn with_own_mana_cost(
+/// `act`, an activated ability of `src` that `p` activates, with a cost of paying an object's
+/// mana cost (`CostPart::PayManaCostOf`: "The scavenge cost is equal to its mana cost.", "Pay
+/// enchanted creature's mana cost") written as that mana cost, so that what changes the total
+/// cost changes it (CR 601.2f, 602.2b: Embalmer's Tools with a scavenge cost Varolz gives).
+/// `None` if its cost has no such part, or the object no mana cost (it can't be paid, CR
+/// 118.6).
+pub fn with_mana_costs_written(
     g: &Game,
+    p: PlayerId,
     src: ObjectId,
     act: &ActivatedAbility,
 ) -> Option<ActivatedAbility> {
-    let own = |c: &CostPart| matches!(c, CostPart::PayManaCostOf(s) if matches!(**s, Sel::This));
-    if !act.cost.parts.iter().any(own) {
+    let ctx = Ctx::new(Some(src), p);
+    let mut act = act.clone();
+    let mut costs = Vec::new();
+    act.cost.parts.retain(|c| match c {
+        CostPart::PayManaCostOf(s) => {
+            costs.push(crate::mana_abilities::mana_cost_to_pay(g, s, &ctx));
+            false
+        }
+        _ => true,
+    });
+    if costs.is_empty() {
         return None;
     }
-    let printed = g.obj(src).chars.mana_cost.as_ref()?.with_x(0);
-    let mut act = act.clone();
-    act.cost.parts.retain(|c| !own(c));
-    act.cost
-        .mana
-        .get_or_insert_with(crate::mana::ManaCost::default)
-        .add(&printed);
+    let mana = act.cost.mana.get_or_insert_default();
+    for c in costs {
+        mana.add(&c?);
+    }
     Some(act)
 }

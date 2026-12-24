@@ -3815,8 +3815,8 @@ impl Game {
         alt: Option<&Cost>,
         every_order: bool,
     ) -> crate::hybrid_halves::Reduced {
-        let own = crate::activation_costs::with_own_mana_cost(self, src, act);
-        let act = own.as_ref().unwrap_or(act);
+        let written = crate::activation_costs::with_mana_costs_written(self, p, src, act);
+        let act = written.as_ref().unwrap_or(act);
         let mut cost = match alt {
             Some(c) => crate::activation_costs::with_alternative(self, src, a, act, c),
             None => act.cost.clone(),
@@ -3946,7 +3946,7 @@ impl Game {
         let AbilityKind::Activated(act) = &a.kind else {
             return Err(Illegal("not an activated ability".into()));
         };
-        let act = crate::activation_costs::with_own_mana_cost(self, src, act)
+        let act = crate::activation_costs::with_mana_costs_written(self, p, src, act)
             .unwrap_or_else(|| act.clone());
         if !self.can_activate(p, src, &a, &act) {
             return Err(Illegal("can't activate".into()));
