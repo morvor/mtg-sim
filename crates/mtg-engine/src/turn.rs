@@ -567,7 +567,11 @@ impl Game {
                 // CR 807.5b: with priority for several stacks, the player specifies the
                 // stack as they announce the spell or ability.
                 let chosen = crate::multiplayer::grand_melee::announce_stack(self, p, &other);
+                let asked = self.choices_asked();
                 let done = self.perform_action(p, other).is_ok();
+                if !done {
+                    self.reversed_choices(asked);
+                }
                 if let Some(c) = chosen {
                     crate::multiplayer::grand_melee::finish_announced(self, p, c, done);
                 }

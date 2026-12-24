@@ -2,9 +2,9 @@
 
 use crate::r601_audit_common::{can_cast, supported, untapped_lands};
 use crate::r800_common::ranged;
-use mtg_engine::decision::Answer;
+use mtg_engine::decision::{Action, Answer};
 use mtg_engine::keywords::KeywordKind;
-use mtg_engine::object::CastMethod;
+use mtg_engine::object::{CastMethod, Zone};
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
 use mtg_engine::*;
@@ -191,5 +191,75 @@ fn players_for_whom_the_game_is_a_draw_leave_it_together() {
             let theirs = bears.iter().filter(|b| t.g.obj(**b).owner == p(i));
             assert_eq!(theirs.count(), 1, "seat {seat}: {i}");
         }
+    }
+}
+
+/// A player who takes an illegal action, which is reversed, keeps priority and may take another
+/// one (734.1, 734.2). Being asked again isn't a repetition: when each player of four tried two
+/// illegal actions before passing, with something on the stack and nothing else they could do,
+/// the engine took it for a loop of mandatory actions and the game was a draw (property 3,
+/// rollback, in games with a range of influence and Grand Melee games).
+#[test]
+fn illegal_actions_reversed_arent_a_loop_of_mandatory_actions() {
+    cr!("104.4b", "734.1", "734.2");
+    let mut t = TestGame::new(4);
+    t.set_step(P0, Step::PrecombatMain);
+    t.lands(P0, "Mountain", 1);
+    let theirs = t.battlefield(P3, "Forest");
+    let bolt = t.hand(P0, "Lightning Bolt");
+    t.cast(P0, bolt).target(P1).go();
+    let illegal = Answer::Action(Action::PlayLand { card: theirs });
+    for p in [P0, P1, P2, P3] {
+        for _ in 0..2 {
+            t.answer(p, DecisionKind::Priority, illegal.clone());
+        }
+        t.answer(p, DecisionKind::Priority, Answer::Action(Action::Pass));
+    }
+    t.g.run_until(20, |g| g.stack.is_empty() || g.is_over());
+    assert_eq!(t.g.result, None);
+    assert_eq!(t.life(P1), 17);
+}
+
+/// Expel the Unworthy: "Choose target creature with mana value 3 or less. If this spell was
+/// kicked, instead choose target creature." One of the two targets is always required, so it
+/// can't be cast without any creature to target (601.2c), and it can with a bigger one, kicked.
+/// The engine took each for a target of a choice that might not be made and offered the spell
+/// with no creature there (property 9, legal actions).
+#[test]
+fn a_spell_with_one_of_two_targets_is_offered_only_if_one_of_them_is_there() {
+    cr!("601.2c");
+    supported("Expel the Unworthy");
+    for (creature, ok) in [
+        (None, false),
+        (Some("Grizzly Bears"), true),
+        (Some("Serra Angel"), true),
+    ] {
+        let mut t = main_phase(&[], &["Plains"; 5]);
+        if let Some(name) = creature {
+            t.battlefield(P1, name);
+        }
+        let c = t.hand(P0, "Expel the Unworthy");
+        assert_eq!(can_cast(&mut t, P0, c, CastMethod::Normal), ok, "{creature:?}");
+    }
+}
+
+/// Imperiosaur: "Spend only mana produced by basic lands to cast this spell." With other lands
+/// it can't be paid for (601.2h), whatever is chosen, and the engine offered it (property 9,
+/// legal actions). Myr Superion's mana comes from creatures the same way.
+#[test]
+fn a_spell_only_some_mana_pays_for_is_offered_only_with_that_mana() {
+    cr!("601.2h");
+    let cases: [(&str, &str, usize, bool); 5] = [
+        ("Imperiosaur", "Forest", 4, true),
+        ("Imperiosaur", "Forest", 3, false),
+        ("Imperiosaur", "Tranquil Thicket", 4, false),
+        ("Myr Superion", "Llanowar Elves", 2, true),
+        ("Myr Superion", "Forest", 2, false),
+    ];
+    for (card, source, n, ok) in cases {
+        supported(card);
+        let mut t = main_phase(&vec![source; n], &[]);
+        let c = t.hand(P0, card);
+        assert_eq!(can_cast(&mut t, P0, c, CastMethod::Normal), ok, "{card}, {n} {source}");
     }
 }

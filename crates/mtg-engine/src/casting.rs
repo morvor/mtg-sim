@@ -4840,6 +4840,11 @@ impl Game {
                 // "You can't spend mana to cast this spell" (see `payment_rules`).
                 no_mana: ctx.cost_of == Some(crate::rule_statics::payment::CostOf::Spell)
                     && crate::payment_rules::no_mana(&crate::payment_rules::spell_rules(chars)),
+                // "Spend only mana produced by basic lands to cast ~": no choice makes other
+                // mana pay for it.
+                only_from: (ctx.cost_of == Some(crate::rule_statics::payment::CostOf::Spell))
+                    .then(|| crate::payment_rules::spell_rules(chars))
+                    .and_then(|r| crate::payment_rules::only_from(&r)),
                 rules: crate::mana::SpendRules {
                     snow_any_color,
                     ..Default::default()

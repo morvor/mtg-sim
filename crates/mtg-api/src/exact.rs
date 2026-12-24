@@ -191,6 +191,19 @@ fn take(g: &Game, p: PlayerId, a: &Action, tries: u64) -> (bool, bool) {
     (false, any)
 }
 
+/// Whether the mana ability can be activated only when an instant could be cast.
+fn only_as_an_instant(g: &Game, a: &Action) -> bool {
+    let Action::Activate { source, ability } = a else {
+        return false;
+    };
+    g.obj(*source)
+        .chars
+        .abilities
+        .iter()
+        .filter(|x| x.uid == *ability)
+        .any(|x| x.text.to_lowercase().contains("only as an instant"))
+}
+
 /// Whether `p` can take `a` once they've activated mana abilities by hand, one at a time
 /// (CR 605.3a), in several random orders; what was activated.
 fn take_with_mana_by_hand(g: &Game, p: PlayerId, a: &Action) -> Option<String> {
@@ -207,6 +220,9 @@ fn take_with_mana_by_hand(g: &Game, p: PlayerId, a: &Action) -> Option<String> {
             let Some(next) = m.into_iter().find(|m| {
                 let mut t = c.clone();
                 t.perform_action(p, m.clone()).is_ok()
+                    // (Lion's Eye Diamond, "Activate only as an instant", can't be activated
+                    // while something is paid for: that its mana isn't counted is right.)
+                    && !only_as_an_instant(&c, m)
                     && t.player(p).mana_pool.total() > before
                     && t.result.is_none()
                     && t.stack.len() == c.stack.len()
@@ -340,6 +356,9 @@ fn cast_reasons(
     let own = ["cast this spell only", "can't be cast", "can't cast", "cast ~ only"];
     if own.iter().any(|w| text.contains(w)) {
         r.soft.push("its own text restricts casting it");
+    }
+    if text.contains("spend only mana") {
+        r.soft.push("only some mana may be spent on it");
     }
     let others = [
         "can't cast",
@@ -501,6 +520,16 @@ fn activation_reasons(g: &Game, p: PlayerId, b: &Board, src: ObjectId, a: &Abili
         None if home.is_none() => r.soft.push("a keyword's ability"),
         None => {}
     }
+    // A Class's level ability: "[Cost]: Level N" (CR 717.2a).
+    let class_level = text
+        .split_once(": level ")
+        .and_then(|(_, n)| n.trim().trim_end_matches('.').parse::<u32>().ok());
+    if class_level.is_some_and(|n| o.class_level.max(1) + 1 != n) {
+        r.hard.push("the Class isn't at the level before (717.2a)");
+    }
+    if keyword == "reconfigure" && o.attached_to.is_none() {
+        r.soft.push("reconfigure: one ability works only while it's attached (702.151a)");
+    }
     let sorcery_only = text.contains("activate only as a sorcery")
         || text.contains("activate this ability only any time you could cast a sorcery")
         // CR 702.6a, 702.53a, 702.67a, 702.87a, 702.151a, 702.97a, 702.84a, 702.128a, 702.129a,
@@ -511,6 +540,7 @@ fn activation_reasons(g: &Game, p: PlayerId, b: &Board, src: ObjectId, a: &Abili
                 "embalm", "eternalize", "encore", "saddle", "station", "outlast",
             ]
             .contains(&keyword)
+        || class_level.is_some()
         || loyalty(&text);
     if sorcery_only && !b.sorcery {
         if b.says(&["instant", "any player's turn", "any time"])
@@ -530,6 +560,13 @@ fn activation_reasons(g: &Game, p: PlayerId, b: &Board, src: ObjectId, a: &Abili
         }
     }
     let once = text.contains("activate only once each turn");
+    // A keyword ability's text is only the keyword, its card's says more (Leather Armor).
+    if home.is_some()
+        && o.activations_this_turn.contains_key(&a.uid)
+        && o.chars.rules_text.to_lowercase().contains("activate only once each turn")
+    {
+        r.soft.push("activated this turn, and something is only once each turn");
+    }
     if once && o.activations_this_turn.get(&a.uid).copied().unwrap_or(0) > 0 {
         r.hard.push("activated once this turn (602.5b)");
     }
@@ -635,6 +672,43 @@ fn simple_target_exists(g: &Game, p: PlayerId, what: &str) -> Option<bool> {
         }
         _ => return None,
     })
+}
+
+/// The text that says what the action targets, if it needs targets.
+fn target_text(a: &Action, text: &str) -> Option<String> {
+    match a {
+        // An Aura spell with enchant creature (CR 702.103a); a creature spell with a target
+        // (CR 702.140a).
+        Action::Cast { method: CastMethod::Keyword(KeywordKind::Bestow), .. } => {
+            Some("target creature.".into())
+        }
+        Action::Cast { method: CastMethod::Keyword(KeywordKind::Mutate), .. } => {
+            Some("target non-human creature".into())
+        }
+        _ => {
+            // An Aura spell targets what it enchants (CR 303.4a), not what its abilities do.
+            let enchant = text.lines().find_map(|l| l.strip_prefix("enchant "));
+            match enchant {
+                Some(what) => {
+                    let what = what.split(" (").next().unwrap_or(what);
+                    Some(format!("target {what}."))
+                }
+                None => text.contains("target").then(|| text.to_string()),
+            }
+        }
+    }
+}
+
+/// Why the engine says the action fails with its default choices.
+fn engines_reason(g: &Game, p: PlayerId, a: &Action) -> String {
+    let mut c = sandbox(g, |_| Box::new(PassiveAgent));
+    let e = match a {
+        Action::Activate { source, ability } => c
+            .activate_ability_unchecked(p, *source, *ability)
+            .err(),
+        _ => c.perform_action(p, a.clone()).err(),
+    };
+    e.map_or(String::new(), |e| format!("{e:?}"))
 }
 
 /// Whether the text's one target exists, if it's one [`simple_target_exists`] can judge.
@@ -922,7 +996,8 @@ fn optimism(g: &Game, p: PlayerId, c: &Candidate) -> Option<&'static str> {
     if tapped_for.iter().any(|w| c.text.contains(w) || on_board(w)) {
         return Some("objects counted for mana and for convoke, improvise or delve");
     }
-    if c.text.contains("less to cast if") || c.text.contains("less to cast for each target") {
+    let depends = ["less to cast if", "less to cast for each target", "more to cast if"];
+    if depends.iter().any(|w| c.text.contains(w)) {
         return Some("a reduction that depends on a choice");
     }
     if on_board("more to cast") || on_board("less to cast") || on_board("less to activate") {
@@ -984,7 +1059,10 @@ pub fn check(g: &Game, p: PlayerId, sum: &mut Summary) -> Vec<Finding> {
                 } else if any && !by_default && !rich && !can_take(game, p, &c.action) {
                     say(Kind::DroppedByTheApi, what.to_string());
                 } else if !any && rich {
-                    say(Kind::OfferedButImpossible, what.to_string());
+                    say(
+                        Kind::OfferedButImpossible,
+                        format!("{what}; the engine: {}", engines_reason(game, p, &c.action)),
+                    );
                 }
             } else if any && !activation && hard {
                 say(
@@ -1040,8 +1118,8 @@ pub fn check(g: &Game, p: PlayerId, sum: &mut Summary) -> Vec<Finding> {
             sum.because(c.reasons.soft[0], &c.subject, true);
         } else if c.other_cost {
             sum.because("a cost other than mana", &c.subject, true);
-        } else if c.text.contains("target") || c.text.starts_with("enchant ") || c.text.contains("\nenchant ") {
-            match simple_targets_exist(&real, p, &c.text) {
+        } else if let Some(text) = target_text(&c.action, &c.text) {
+            match simple_targets_exist(&real, p, &text) {
                 Some(true) => say(Kind::Unexplained, "it has a legal target".into()),
                 Some(false) => sum.because("no legal target there", &c.subject, false),
                 None => sum.because("no legal target, by the engine", &c.subject, true),

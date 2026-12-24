@@ -554,25 +554,49 @@ impl Game {
 
     fn each_slot_possible(&self, specs: &[TargetSpec], ctx: &Ctx, stack_obj: ObjectId) -> bool {
         specs.iter().enumerate().all(|(i, s)| {
+            let Some(c) = &s.condition else {
+                return self.slot_possible(specs, i, ctx, stack_obj);
+            };
+            // One of two slots is always required ("Choose target creature with mana value 3
+            // or less. If this spell was kicked, instead choose target creature": one if it
+            // isn't kicked, one if it is).
+            let other = specs[i + 1..]
+                .iter()
+                .position(|o| o.condition.as_ref().is_some_and(|d| opposite(c, d)));
+            other.is_none_or(|j| {
+                self.slot_possible(specs, i, ctx, stack_obj)
+                    || self.slot_possible(specs, i + 1 + j, ctx, stack_obj)
+            })
+        })
+    }
+
+    /// Whether the slot has enough legal choices, once it's required.
+    fn slot_possible(
+        &self,
+        specs: &[TargetSpec],
+        i: usize,
+        ctx: &Ctx,
+        stack_obj: ObjectId,
+    ) -> bool {
+        let s = &specs[i];
+        {
             // Targets chosen for each player: each player the phrase names needs the
             // targets the slot requires for them (`per_player_targets`).
             if s.per_player.is_some() {
-                return s.condition.is_some()
-                    || crate::per_player_targets::possible(self, s, ctx, stack_obj);
+                return crate::per_player_targets::possible(self, s, ctx, stack_obj);
             }
             let min = self.target_min(s, ctx);
             // CR 601.2d: each target of a divided amount gets at least one of it, so a fixed
             // amount can't be divided among more targets ("8 damage divided as you choose
             // among X target creatures": X can't be greater than 8).
-            if s.condition.is_none()
-                && s.divide
-                    .as_ref()
-                    .and_then(|d| d.as_const())
-                    .is_some_and(|total| min as i64 > total.max(0) as i64)
+            if s.divide
+                .as_ref()
+                .and_then(|d| d.as_const())
+                .is_some_and(|total| min as i64 > total.max(0) as i64)
             {
                 return false;
             }
-            min == 0 || s.condition.is_some() || {
+            min == 0 || {
                 let cands = if s.chosen_by_opponent && ctx.chosen_player.is_none() {
                     // The opponent who'll choose isn't chosen yet ("target creature of an
                     // opponent's choice they control"): possible with some opponent.
@@ -603,7 +627,7 @@ impl Game {
                     })
                     && self.related_partner_possible(specs, s, &cands, ctx, stack_obj)
             }
-        })
+        }
     }
 
     /// The candidates for slot `i` whose description refers to the target chosen for an
@@ -2640,4 +2664,12 @@ pub(crate) fn amount_awaits_costs(v: &Value, ctx: &Ctx) -> bool {
             && !ctx.vars.contains_key(var)
             && !ctx.nums.contains_key(var)
     })
+}
+
+/// Whether one condition is "not" the other, so that exactly one of them holds.
+fn opposite(a: &Condition, b: &Condition) -> bool {
+    let not = |x: &Condition, y: &Condition| {
+        matches!(x, Condition::Not(z) if format!("{z:?}") == format!("{y:?}"))
+    };
+    not(a, b) || not(b, a)
 }

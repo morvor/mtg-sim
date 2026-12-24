@@ -1898,7 +1898,7 @@ pub(crate) fn has_mana_not_for_generic(g: &Game, p: PlayerId) -> bool {
 
 /// Whether mana `source` would produce with an effect that has this spending restriction may
 /// pay for `spend`, as it will be made ([`add_mana_with`]). A rough "could this be paid"
-/// check (`check_only`) ignores restrictions.
+/// check (`check_only`) ignores the mana's restrictions, not the spell's own.
 fn may_pay_for(
     g: &Game,
     p: PlayerId,
@@ -1906,14 +1906,14 @@ fn may_pay_for(
     restriction: Option<&ManaRestriction>,
     spend: &SpendContext,
 ) -> bool {
-    if spend.check_only {
-        return true;
-    }
     // "Spend only mana produced by basic lands to cast ~".
     if let Some(f) = &spend.only_from {
         if !g.matches(source, &f.0, &Ctx::new(Some(source), p)) {
             return false;
         }
+    }
+    if spend.check_only {
+        return true;
     }
     restriction
         .map(|r| bind_restriction(g, Some(source), r))

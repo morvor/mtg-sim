@@ -550,7 +550,7 @@ impl Game {
         // Any other decision since the last forced pass was an optional action, or the
         // stretch of mandatory actions ended. Decisions with a single possible answer
         // aren't choices.
-        let choices = self.actions_taken - self.end.forced_asks;
+        let choices = self.choices_asked();
         let interrupted = choices != self.end.loop_mark;
         // The priority decision about to be asked counts as one action.
         self.end.loop_mark = choices + 1;
@@ -559,7 +559,9 @@ impl Game {
             self.end.loop_controllers.clear();
             self.end.loop_len = 0;
         }
-        if !forced || self.stack.is_empty() {
+        // A player asked again because their illegal action was reversed (CR 734.2) is where
+        // they were: nothing has been repeated.
+        if !forced || self.stack.is_empty() || self.turn.illegal_attempts > 0 && !interrupted {
             return false;
         }
         for s in self.stack.clone() {
@@ -582,6 +584,19 @@ impl Game {
         let involved = std::mem::take(&mut self.end.loop_controllers);
         self.loop_is_a_draw(involved);
         true
+    }
+
+    /// The decisions asked so far, but those with a single possible answer.
+    pub(crate) fn choices_asked(&self) -> u64 {
+        self.actions_taken - self.end.forced_asks
+    }
+
+    /// The decisions asked since there were `before` of them ([`Game::choices_asked`]) were
+    /// part of an illegal action, reversed as a whole (CR 734.1): they don't interrupt a
+    /// stretch of mandatory actions.
+    pub(crate) fn reversed_choices(&mut self, before: u64) {
+        let asked = self.choices_asked().saturating_sub(before);
+        self.end.loop_mark += asked;
     }
 
     /// The game entered a loop of mandatory actions in which objects controlled by

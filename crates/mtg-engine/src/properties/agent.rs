@@ -139,7 +139,10 @@ impl Recorder {
             return;
         }
         let mut g = g.clone();
-        g.recompute();
+        // (Computing them again would make new ability ids.)
+        if g.dirty {
+            g.recompute();
+        }
         match g.turn.priority {
             Some(p) => self.check_reversal(&g, p),
             None => self.pending = None,
