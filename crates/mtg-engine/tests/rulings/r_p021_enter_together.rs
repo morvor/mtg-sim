@@ -169,6 +169,7 @@ fn mocking_doppelganger_cant_copy_a_creature_entering_at_the_same_time() {
 #[test]
 fn phantasmal_image_cant_copy_a_creature_entering_at_the_same_time() {
     cr!("707.2", "614.12");
+    rulesguru!(6750);
     ruling!(
         "Phantasmal Image",
         "If Phantasmal Image somehow enters the battlefield at the same time as another creature, Phantasmal Image can't become a copy of that creature"

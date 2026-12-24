@@ -107,6 +107,7 @@ fn the_mimeoplasm_entering_from_a_graveyard_cant_exile_itself() {
 #[test]
 fn the_mimeoplasm_cant_exile_cards_entering_the_battlefield_with_it() {
     cr!("614.13a", "704.5f");
+    rulesguru!(1555);
     let mut t = TestGame::new(2);
     t.set_step(P0, Step::PrecombatMain);
     t.graveyard(P0, "The Mimeoplasm");
