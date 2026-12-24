@@ -57,6 +57,24 @@ fn that_player_is_the_triggers(eff: &str) -> bool {
     })
 }
 
+/// Whether the effect names an object as "that [noun]" ("that creature", "that Wolf",
+/// "that spell"): after a condition about the source, the trigger event's object.
+fn names_that_object(eff: &str) -> bool {
+    eff.split(" that ").skip(1).any(|r| {
+        let w = r
+            .split(|c: char| !(c.is_alphanumeric() || c == '-'))
+            .next()
+            .unwrap_or("");
+        w == "ability" || super::phrases::head_noun(w).is_some()
+    })
+}
+
+/// Whether the effect has the pronoun "it" or "its".
+fn names_it(eff: &str) -> bool {
+    eff.split(|c: char| !c.is_alphanumeric())
+        .any(|w| matches!(w, "it" | "its"))
+}
+
 /// The triggered ability `text`, read as the trigger condition `cond_s` followed by
 /// `eff_s`.
 fn parse_triggered_at(
@@ -185,16 +203,7 @@ fn parse_triggered_at(
                             // [noun]" is still the trigger's object.
                             (Some(Sel::This), _)
                                 if !(matches!(it, Sel::TriggerObject)
-                                    && [
-                                        "creature",
-                                        "planeswalker",
-                                        "permanent",
-                                        "artifact",
-                                        "enchantment",
-                                        "land",
-                                    ]
-                                    .iter()
-                                    .any(|n| eff.contains(&format!(" that {n}")))) =>
+                                    && names_that_object(eff)) =>
                             {
                                 body_it = Some(Sel::This)
                             }
@@ -211,9 +220,14 @@ fn parse_triggered_at(
                 parsed
             };
             if let Some(cond) = parsed {
-                // "Whenever you scry, if ~ is tapped, you may untap it": with no object of
-                // the trigger event's own, "it" is the condition's subject.
-                if matches!(it, Sel::None) && c.starts_with("~ ") && body_it.is_none() {
+                // "Whenever you scry, if ~ is tapped, you may untap it", "Whenever a creature
+                // dies, if ~ isn't a creature, put a charge counter on it" (Sarcophagus, Ship
+                // of the Dead): "it" is the object named last, the condition's subject. "That
+                // creature" is still the trigger's object, and "it" after it may be too.
+                if c.starts_with("~ ")
+                    && body_it.is_none()
+                    && (matches!(it, Sel::None) || (names_it(eff) && !names_that_object(eff)))
+                {
                     body_it = Some(Sel::This);
                 }
                 // "if enchanted Equipment is attached to a creature, destroy that

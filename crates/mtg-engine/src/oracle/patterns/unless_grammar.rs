@@ -410,6 +410,46 @@ fn payments(action: &str, b: &mut Builder) -> Option<Vec<Payment>> {
     (!out.is_empty()).then_some(out)
 }
 
+/// "[A], [B], and have target opponent draw three cards" after "unless you": one payment,
+/// whose last part is what the target does (Tresserhorn's Lord, Returned). It can't be paid
+/// if the target can't draw that many cards (CR 121.2b, 121.3a). The payer is "you" only:
+/// within a cost, "you" is the player paying it.
+fn have_target_draw(who: &PlayerRef, action: &str, b: &mut Builder) -> Option<Payment> {
+    if !matches!(who, PlayerRef::You) {
+        return None;
+    }
+    let action = end(action);
+    let (first, target, draw) = ["target opponent", "target player"].iter().find_map(|t| {
+        [", and have ", " and have "].iter().find_map(|sep| {
+            let (first, r) = action.split_once(&format!("{sep}{t} "))?;
+            Some((first, *t, r))
+        })
+    })?;
+    let saved = (b.targets.len(), b.it.clone(), b.it_player.clone());
+    let mut paid = || {
+        // One way to pay it, without a choice of its own.
+        let mut pays = payments(first, b)?;
+        let mut p = pays.pop().filter(|p| pays.is_empty() && p.x.is_none())?;
+        if b.targets.len() != saved.0 {
+            return None;
+        }
+        let e = parse_clause(&format!("{target} draws {}", draw.strip_prefix("draw ")?), b)?;
+        if b.targets.len() != saved.0 + 1
+            || !matches!(&e, Effect::Draw { who: PlayerRef::Target(_), n: Value::Const(_) })
+        {
+            return None;
+        }
+        p.cost.parts.push(CostPart::Effect(Box::new(e)));
+        Some(p)
+    };
+    let paid = paid();
+    if paid.is_none() {
+        b.targets.truncate(saved.0);
+        (b.it, b.it_player) = (saved.1, saved.2);
+    }
+    paid
+}
+
 /// "[otherwise] unless [who] [one of the payments]".
 fn unless_paid(who: PlayerRef, pays: Vec<Payment>, otherwise: Effect) -> Effect {
     let mut e = otherwise;
@@ -594,7 +634,10 @@ fn split_unless(eff: &str, rest: &str, b: &mut Builder) -> Option<Effect> {
             (who, action)
         }
     };
-    let pays = payments(action, b)?;
+    let pays = match have_target_draw(&who, action, b) {
+        Some(p) => vec![p],
+        None => payments(action, b)?,
+    };
     // "For each opponent, choose up to one target creature that player controls, then
     // return that creature to its owner's hand unless its controller has you draw a card":
     // each targeted object's controller decides for that object.

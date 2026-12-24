@@ -595,7 +595,10 @@ pub(crate) fn delayed_instruction(l: &str, b: &mut Builder) -> Option<Effect> {
     // "Return it to the battlefield ... at the beginning of your next upkeep. It gains
     // haste.": a permanent the delayed instruction puts onto the battlefield is what the
     // next sentences talk about (see `f_delayed_continues`).
-    if enters_battlefield(&effect) {
+    // "At the beginning of the next combat this turn, gain control of that creature until
+    // end of turn. Untap it. It gains haste until end of turn." (The Wrath of Khan): so is
+    // the permanent it gives you (interpretation `sentences-after-a-delayed-gain-of-control`).
+    if enters_battlefield(&effect) || gains_control(&effect) {
         b.named.push((DELAYED_RESULT.to_string(), result_it));
     }
     let (mut stores, effect) = capture_refs(&effect, n0 as u8, Capture::All)?;
@@ -672,6 +675,18 @@ fn enters_battlefield(e: &Effect) -> bool {
     }
 }
 
+/// Whether the effect's last instruction gives you control of a permanent.
+fn gains_control(e: &Effect) -> bool {
+    match e {
+        Effect::GainControl {
+            who: PlayerRef::You,
+            ..
+        } => true,
+        Effect::Seq(v) => v.last().is_some_and(gains_control),
+        _ => false,
+    }
+}
+
 /// The delayed ability this grammar's last instruction created, if `e` ends with one.
 fn last_delayed(e: &mut Effect) -> Option<&mut Effect> {
     match e {
@@ -714,8 +729,8 @@ fn mentions_object(l: &str) -> bool {
 /// "Return it to the battlefield under its owner's control at the beginning of your next
 /// upkeep. It gains haste.", "... at the beginning of your next upkeep. If you do, discard
 /// cards equal to that creature's toughness.": sentences about the permanent the delayed
-/// instruction will put onto the battlefield are part of the delayed ability (they happen
-/// when it does, to the new object, CR 400.7). (A return at the next end step right after
+/// instruction will put onto the battlefield or give you control of are part of the
+/// delayed ability (they happen when it does, to the new object, CR 400.7). (A return at the next end step right after
 /// an exile is read by `damage_removal::f_return_exiled` instead; Phelia's "If it entered
 /// under your control, ..." after it, by `delayed_return_entered.rs`.)
 fn f_delayed_continues(l: &str, prev: &mut Effect, b: &mut Builder) -> bool {
@@ -748,12 +763,21 @@ fn f_delayed_continues(l: &str, prev: &mut Effect, b: &mut Builder) -> bool {
     let Some((stores, e)) = capture_refs(&e, n0 as u8, Capture::All) else {
         return false;
     };
+    continue_delayed(prev, stores, e)
+}
+
+/// Makes `e` the next instruction of the delayed ability `prev` ends with, and adds the
+/// captures `stores` it needs that aren't made yet.
+fn continue_delayed(prev: &mut Effect, stores: Vec<Effect>, e: Effect) -> bool {
     let Some(seq) = delayed_seq(prev) else {
         return false;
     };
     let Some(Effect::DelayedTrigger { body, .. }) = seq.last_mut() else {
         return false;
     };
+    if body.modal.is_some() {
+        return false;
+    }
     body.effect = Effect::seq(vec![std::mem::take(&mut body.effect), e]);
     let at = seq.len() - 1;
     for st in stores {
@@ -770,6 +794,36 @@ fn f_delayed_continues(l: &str, prev: &mut Effect, b: &mut Builder) -> bool {
     }
     true
 }
+
+/// "At the beginning of the next end step, put it on the bottom of your library. When you
+/// do, draw a card." (U.S.S. Farragut, Bold Explorer): what "you do" is the delayed
+/// instruction, so the reflexive ability is created as the delayed ability resolves
+/// (CR 603.12).
+fn f_when_delayed_done(l: &str, prev: &mut Effect, b: &mut Builder) -> bool {
+    let l = end(l);
+    if !(l.starts_with("when you do, ") || l.starts_with("when you don't, "))
+        || split_delay(l).is_some()
+        || last_delayed(prev).is_none()
+    {
+        return false;
+    }
+    let saved = save(b);
+    let n0 = b.targets.len();
+    let parsed = parse_sentence(l, b);
+    let new_targets = b.targets.len() > n0;
+    b.targets.truncate(n0);
+    restore(b, saved);
+    // The reflexive ability's targets are its own (none of them the creating ability's).
+    let Some((stores, e)) = parsed
+        .filter(|_| !new_targets)
+        .and_then(|e| capture_refs(&e, 0, Capture::All))
+    else {
+        return false;
+    };
+    continue_delayed(prev, stores, e)
+}
+
+inventory::submit! { FollowupPattern { name: "delayed grammar: when you do (the delayed instruction)", priority: 40, apply: f_when_delayed_done } }
 
 /// "At the beginning of your next upkeep, choose a basic land type. ~ gains landwalk of
 /// the chosen type until the end of that turn." (Giant Slug): when the delayed

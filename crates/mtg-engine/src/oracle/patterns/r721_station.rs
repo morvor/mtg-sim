@@ -1,5 +1,8 @@
 //! Station cards (CR 722): station symbols "{N+} [abilities] [P/T]" — printed "N+ |
-//! [abilities]", with the card's power/toughness box in its highest striation.
+//! [abilities]". The card's text doesn't show which striation holds its power/toughness
+//! box; the reminder text of the station ability does ("It's an artifact creature at 4+.",
+//! U.S.S. Prometheus, Prototype, whose other symbol is 8+), and on a card without that
+//! reminder it's the highest.
 
 use super::{AbilityPattern, BlockGroupPattern};
 use crate::ability::*;
@@ -22,23 +25,33 @@ fn symbol_line(line: &str) -> Option<(u32, &str)> {
     Some((n.trim().parse().ok()?, rest))
 }
 
+/// The number of the station symbol whose striation holds the power/toughness box, from
+/// the card's reminder text: "(... It's an artifact creature at 4+.)".
+fn reminder_creature_at(raw: &str) -> Option<u32> {
+    let (_, r) = raw.split_once(" creature at ")?;
+    r.split_once('+')?.0.parse().ok()
+}
+
 /// Groups each station symbol's striation: the symbol's line and the lines after it, up
-/// to the next symbol (CR 722.2, 722.3). The highest symbol's striation holds the card's
-/// power/toughness box.
+/// to the next symbol (CR 722.2, 722.3). The card's power/toughness box is in the striation
+/// its reminder text names ([`reminder_creature_at`]), else in the highest symbol's.
 fn group_striations(blocks: Vec<String>, ctx: &CompileContext) -> Vec<String> {
     if !is_station_card(ctx) {
         return blocks;
     }
-    let max = blocks
+    let symbols: Vec<u32> = blocks
         .iter()
         .filter_map(|b| symbol_line(b).map(|(n, _)| n))
-        .max();
+        .collect();
+    let boxed = reminder_creature_at(&crate::oracle::raw_text())
+        .filter(|n| symbols.contains(n))
+        .or_else(|| symbols.iter().copied().max());
     let has_pt = ctx.power.is_some() && ctx.toughness.is_some();
     let mut out: Vec<String> = Vec::new();
     let mut in_striation = false;
     for b in blocks {
         if let Some((n, rest)) = symbol_line(&b) {
-            let pt = if has_pt && Some(n) == max { " PT" } else { "" };
+            let pt = if has_pt && Some(n) == boxed { " PT" } else { "" };
             out.push(format!("{MARK}{n}{pt}}} {rest}"));
             in_striation = true;
         } else if in_striation {

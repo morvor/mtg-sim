@@ -84,6 +84,10 @@ pub struct Builder<'c> {
     /// is that token even where "it" is still something else (see
     /// `patterns::created_token_delayed_unless`).
     pub it_at_creation: Option<Sel>,
+    /// The object of the trigger event this body is the effect of: "that creature" after a
+    /// condition about something that can't be one ("If a card is exiled this way, that
+    /// creature gains ...").
+    pub trigger_object: Option<Sel>,
     pub ctx: &'c CompileContext<'c>,
 }
 
@@ -111,6 +115,7 @@ impl<'c> Builder<'c> {
             chose_one_or_more: false,
             it_before_sacrifice: None,
             it_at_creation: None,
+            trigger_object: None,
             ctx,
         }
     }
@@ -316,6 +321,9 @@ pub fn parse_trigger_body(
     // cast, even after "it" has come to mean something else.
     if matches!(it, Sel::TriggerSpell) {
         b.named.push(("that spell".into(), Sel::TriggerSpell));
+    }
+    if matches!(it, Sel::TriggerObject | Sel::TriggerLki) {
+        b.trigger_object = Some(it.clone());
     }
     b.it = it;
     b.it_player = it_player;
@@ -923,6 +931,11 @@ pub fn parse_clause(l: &str, b: &mut Builder) -> Option<Effect> {
     }
     for sep in [", then ", " and then ", ". then ", ", and ", " and "] {
         if let Some((a, c)) = l.split_once(sep) {
+            // "Sacrifice ~ unless you pay 3 life and have target opponent draw three
+            // cards": the second half is part of what "unless" offers.
+            if a.contains(" unless ") && c.starts_with("have ") {
+                continue;
+            }
             let saved_targets = b.targets.len();
             let saved_it = b.it.clone();
             // "That player" may name a player target of the first half (see
