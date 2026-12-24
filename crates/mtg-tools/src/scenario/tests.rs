@@ -825,3 +825,43 @@ fn a_willing_player_casts_for_free() {
         "permanents \"Memnite\": expected 1, got 0",
     );
 }
+
+/// The card to reveal as an additional cost, named at once, is a yes to revealing one.
+#[test]
+fn naming_the_card_to_reveal_is_revealing_it() {
+    let o = played(
+        true,
+        &[
+            (A, Hand, "Foul-Tongue Invocation", 1),
+            (A, Hand, "Shivan Dragon", 1),
+            (A, Battlefield, "Swamp", 3),
+        ],
+        vec![
+            cast(A, "Foul-Tongue Invocation", vec![Target::Player(B)]),
+            says(A, Queue::Choice, pick("Shivan Dragon")),
+            end_of_main(),
+            life(A, 24),
+        ],
+    );
+    clean(&o);
+}
+
+/// A token may be called by its subtypes alone, as long as that isn't a card.
+#[test]
+fn a_token_by_its_kind() {
+    let o = played(
+        true,
+        &[
+            (A, Hand, "Dragon Fodder", 1),
+            (A, Battlefield, "Mountain", 2),
+        ],
+        vec![
+            cast(A, "Dragon Fodder", vec![]),
+            end_of_main(),
+            permanents(A, "Goblin Token", 2),
+            permanents(A, "Goblin", 2),
+            permanents(A, "Token", 0),
+        ],
+    );
+    assert_eq!(o.failures, Vec::<String>::new());
+}

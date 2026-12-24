@@ -273,6 +273,11 @@ fn known_as(
     if o.chars.name.eq_ignore_ascii_case(name) {
         return true;
     }
+    // ("Goblin" for a Goblin Token, 111.4.)
+    let kind = o.chars.name.strip_suffix(" Token");
+    if o.kind == ObjKind::Token && kind.is_some_and(|n| n.eq_ignore_ascii_case(name)) {
+        return true;
+    }
     // (A Room with both doors unlocked is told from one with one of them by its whole name.)
     if o.zone == Zone::Battlefield && o.chars.name.contains(" // ") {
         return false;
@@ -833,13 +838,15 @@ impl Script {
                         if named.is_some() {
                             return Answer::Bool(true);
                         }
-                        // What is to pay it (casualty's creature).
+                        // What is to pay it (casualty's creature, the card to reveal).
                         if let Some(Say::Pick(v)) = self.queue(p, Which::Choices).first() {
                             let v = v.clone();
+                            let hand = g.player(p).hand.iter().filter(|_| name == "reveal");
                             let mine: Vec<Entity> = g
                                 .battlefield
                                 .iter()
                                 .filter(|o| g.obj(**o).controller == p)
+                                .chain(hand)
                                 .map(|o| Entity::Object(*o))
                                 .collect();
                             if !self.resolve(g, &v, &mine, &[]).is_empty() {

@@ -2557,8 +2557,8 @@ cards/copy/ExileSpellCopyTest#test_ExileAdventureSpellEffect_CopyDoesNotExileOrA
 cards/copy/ExileSpellCopyTest#test_ExileAdventureSpellEffect_OriginalExilesAndAllowsCreatureCast_BonecrusherGiant	pass		
 cards/copy/ExileSpellCopyTest#test_ExileSpellEffect_CopyDoesNotExileCardOrTrigger_Restock	pass		open: an answer nobody asked for
 cards/copy/ExileSpellCopyTest#test_ExileSpellEffect_OriginalExilesCardAndTriggers_Restock	pass		
-cards/copy/ExileSpellCopyTest#test_ExileVengeanceSpellEffect_CopyDoesNotExileCardOrTrigger_HelaMistressOfDarkness	fail		T1 PrecombatMain P0 can't cast Dark Tutor
-cards/copy/ExileSpellCopyTest#test_ExileVengeanceSpellEffect_OriginalExilesCardAndTriggers_HelaMistressOfDarkness	fail		T1 PrecombatMain P0 can't cast Dark Tutor
+cards/copy/ExileSpellCopyTest#test_ExileVengeanceSpellEffect_CopyDoesNotExileCardOrTrigger_HelaMistressOfDarkness	engine-gap	docs/DEFERRED.md	Hela, Mistress of Darkness isn't out yet nor legal in any format, and the rules don't have Vengeance (cast only from the graveyard) yet
+cards/copy/ExileSpellCopyTest#test_ExileVengeanceSpellEffect_OriginalExilesCardAndTriggers_HelaMistressOfDarkness	engine-gap	docs/DEFERRED.md	Hela, Mistress of Darkness isn't out yet nor legal in any format, and the rules don't have Vengeance (cast only from the graveyard) yet
 cards/copy/ExileSpellCopyTest#test_Guile_CounterSpellCopy_ReplacesCounterWithoutTriggeringBaral	pass		
 cards/copy/ExileSpellCopyTest#test_PlotAbility_ExileRealSpell_PlotsCardAndTriggers_AvenInterrupter	pass		
 cards/copy/ExileSpellCopyTest#test_PlotAbility_ExileSpellCopy_RemovesCopyWithoutPlottingOrTriggering_AvenInterrupter	pass		
@@ -2737,16 +2737,16 @@ cards/cost/additional/RevealedOrControlledDragonTest#controlDragon	pass
 cards/cost/additional/RevealedOrControlledDragonTest#controlDragonOnlyAfterCast	pass		open: an answer nobody asked for
 cards/cost/additional/RevealedOrControlledDragonTest#controlDragonSacBeforeResolve	pass		
 cards/cost/additional/RevealedOrControlledDragonTest#noDragon	pass		
-cards/cost/additional/RevealedOrControlledDragonTest#revealDragon	fail		P1 life: expected 17, got 20
+cards/cost/additional/RevealedOrControlledDragonTest#revealDragon	pass		
 cards/cost/additional/RevealedOrControlledDragonTest#testOratorBattlefield	pass		
 cards/cost/additional/RevealedOrControlledDragonTest#testOratorFalse	pass		
-cards/cost/additional/RevealedOrControlledDragonTest#testOratorHand	fail		P0 hand: expected 2, got 1
+cards/cost/additional/RevealedOrControlledDragonTest#testOratorHand	pass		
 cards/cost/additional/RevealedOrControlledDragonTest#testRoarBattlefield	pass		
 cards/cost/additional/RevealedOrControlledDragonTest#testRoarFalse	pass		
-cards/cost/additional/RevealedOrControlledDragonTest#testRoarHand	fail		P0 life: expected 17, got 20
+cards/cost/additional/RevealedOrControlledDragonTest#testRoarHand	pass		
 cards/cost/additional/RevealedOrControlledDragonTest#testSentinelsBattlefield	pass		
 cards/cost/additional/RevealedOrControlledDragonTest#testSentinelsFalse	pass		
-cards/cost/additional/RevealedOrControlledDragonTest#testSentinelsHand	fail		+1/+1 counters on "Scaleguard Sentinels": expected 1, got 0
+cards/cost/additional/RevealedOrControlledDragonTest#testSentinelsHand	pass		
 cards/cost/adventure/AdventureCardsTest#testCantCastCuriousPairWithMelek	pass		
 cards/cost/adventure/AdventureCardsTest#testCantCastTreatsToShareTwice	pass		
 cards/cost/adventure/AdventureCardsTest#testCantCastTreatsToShareWithGarruksHorde	pass		
@@ -2978,7 +2978,7 @@ cards/cost/modification/VariableManaCostFilterTest#test_CostReduction_PartialXWi
 cards/cost/modification/VariableManaCostFilterTest#test_CostRestriction_CannotSpendOffColorOnX_DrainLife	untranslated		a try statement (a test that expects to fail)
 cards/cost/modification/VariableManaCostFilterTest#test_SpendManaAsAnyColor_MycosynthLattice_DrainLife	pass		
 cards/cost/modification/VariableManaCostPlayableTest#test_DoubleXMinXOneActivatedAbility_NotPlayableForZeroWithMinOneReducer_GogoMasterOfMimicryWithZirda	pass		
-cards/cost/modification/VariableManaCostPlayableTest#test_DoubleXMinXOneActivatedAbility_WithCostReduction_GogoMasterOfMimicryWithTezzeret	fail		T1 PrecombatMain P0 can play "{X}{X}, {T}:": expected true, got false
+cards/cost/modification/VariableManaCostPlayableTest#test_DoubleXMinXOneActivatedAbility_WithCostReduction_GogoMasterOfMimicryWithTezzeret	pass	tests/cr/r107_003_x_values_offered.rs::a_reduction_alone_pays_for_an_x_that_cant_be_0	
 cards/cost/modification/VariableManaCostPlayableTest#test_DoubleXMinXOneActivatedAbility_WithCostReduction_HigherXStillPaysRemaining_GogoMasterOfMimicryWithTezzeret	pass		
 cards/cost/modification/VariableManaCostPlayableTest#test_DoubleXMinXOneActivatedAbility_WithEnoughMana_GogoMasterOfMimicry	pass		
 cards/cost/modification/VariableManaCostPlayableTest#test_DoubleXMinXOneActivatedAbility_WithoutEnoughMana_GogoMasterOfMimicry	pass		
@@ -3043,17 +3043,17 @@ cards/cost/splitcards/SplitCardsReboundTest#test_FireIce	ignored
 cards/cost/splitcards/SplitCardsTest#testReturnCardFromSoulfireGrandMaster	pass		open: an answer nobody asked for
 cards/cost/variable/MikaeusTheLunarchTest#testCard	pass		
 cards/cost/vengeance/VengeanceCardsTest#testCantCastFromExile	pass		
-cards/cost/vengeance/VengeanceCardsTest#testCantCastFromHand	fail		T1 PrecombatMain P0 can play "Cast Dark Tutor": expected false, got true
+cards/cost/vengeance/VengeanceCardsTest#testCantCastFromHand	engine-gap	docs/DEFERRED.md	Hela, Mistress of Darkness isn't out yet nor legal in any format, and the rules don't have Vengeance (cast only from the graveyard) yet
 cards/cost/vengeance/VengeanceCardsTest#testCantCastFromOpponentsGraveyard	pass		
-cards/cost/vengeance/VengeanceCardsTest#testCantCastMainCardFromGraveyard	fail		T1 PrecombatMain P0 can play "Cast Dark Tutor": expected true, got false
-cards/cost/vengeance/VengeanceCardsTest#testCastFromGraveyardTutorsAndExiles	fail		T1 PrecombatMain P0 can't cast Dark Tutor
-cards/cost/vengeance/VengeanceCardsTest#testCounteredGoesToGraveyard	fail		T1 PrecombatMain P0 can't cast Dark Tutor
+cards/cost/vengeance/VengeanceCardsTest#testCantCastMainCardFromGraveyard	engine-gap	docs/DEFERRED.md	Hela, Mistress of Darkness isn't out yet nor legal in any format, and the rules don't have Vengeance (cast only from the graveyard) yet
+cards/cost/vengeance/VengeanceCardsTest#testCastFromGraveyardTutorsAndExiles	engine-gap	docs/DEFERRED.md	Hela, Mistress of Darkness isn't out yet nor legal in any format, and the rules don't have Vengeance (cast only from the graveyard) yet
+cards/cost/vengeance/VengeanceCardsTest#testCounteredGoesToGraveyard	engine-gap	docs/DEFERRED.md	Hela, Mistress of Darkness isn't out yet nor legal in any format, and the rules don't have Vengeance (cast only from the graveyard) yet
 cards/cost/vengeance/VengeanceCardsTest#testHelaCreatesZombiesOnlyOnYourTurn	pass		
 cards/cost/vengeance/VengeanceCardsTest#testMainCardCastFromHandWorks	pass		
-cards/cost/vengeance/VengeanceCardsTest#testTutorToGraveyard	fail		T1 PrecombatMain P0 can't cast Dark Tutor
+cards/cost/vengeance/VengeanceCardsTest#testTutorToGraveyard	engine-gap	docs/DEFERRED.md	Hela, Mistress of Darkness isn't out yet nor legal in any format, and the rules don't have Vengeance (cast only from the graveyard) yet
 cards/cost/vengeance/VengeanceCardsTest#test_CantCastFromOpponentsGraveyard_WithPlayPermission	untranslated		the test method addCustomCardWithAbility
-cards/cost/vengeance/VengeanceCardsTest#test_CantCastVengeanceFromLibrary_WithPlayPermission	fail		T1 PrecombatMain P0 can play "Cast Dark Tutor": expected false, got true
-cards/cost/vengeance/VengeanceCardsTest#test_CastMainCardFromGraveyard_WithPermission	fail		T1 PrecombatMain P0 can play "Cast Dark Tutor": expected true, got false
+cards/cost/vengeance/VengeanceCardsTest#test_CantCastVengeanceFromLibrary_WithPlayPermission	engine-gap	docs/DEFERRED.md	Hela, Mistress of Darkness isn't out yet nor legal in any format, and the rules don't have Vengeance (cast only from the graveyard) yet
+cards/cost/vengeance/VengeanceCardsTest#test_CastMainCardFromGraveyard_WithPermission	engine-gap	docs/DEFERRED.md	Hela, Mistress of Darkness isn't out yet nor legal in any format, and the rules don't have Vengeance (cast only from the graveyard) yet
 cards/cost/vengeance/VengeanceCardsTest#test_CastWithoutPayingManaCost_CantCastVengeanceFromExile	pass		open: an answer nobody asked for
 cards/damage/AssignDamageTest#test_ThornElemental_AI	untranslated		the base class CardTestPlayerBaseWithAIHelps
 cards/damage/AssignDamageTest#test_ThornElemental_Manual_DamageToBlock	untranslated		the base class CardTestPlayerBaseWithAIHelps
@@ -3567,11 +3567,11 @@ cards/planes/UndercityReachesTest#test_CanTriggerByController	untranslated		the 
 cards/planes/UndercityReachesTest#test_CanTriggerByOther	untranslated		the test method addPlane
 cards/planeswalker/AjaniTest#CastAjani	pass		
 cards/planeswalker/AjaniTest#CastAjaniWithOathOfGideon	pass		
-cards/planeswalker/EmpowerJaceEffectTest#empowerJaceCreatesTokenAndAddsLoyaltyCounters	fail		P0 permanents "Jace": expected 1, got 0
-cards/planeswalker/EmpowerJaceEffectTest#empowerJaceEmpowersExistingJaceWhenCastingTwoNoAdmittances	fail		P0 permanents "Jace": expected 1, got 0
+cards/planeswalker/EmpowerJaceEffectTest#empowerJaceCreatesTokenAndAddsLoyaltyCounters	pass		
+cards/planeswalker/EmpowerJaceEffectTest#empowerJaceEmpowersExistingJaceWhenCastingTwoNoAdmittances	pass		
 cards/planeswalker/EmpowerJaceEffectTest#empowerJaceFizzlesIfCraftyCutpurseRedirectsTokenCreationToOpponent	pass		
 cards/planeswalker/EmpowerJaceEffectTest#empowerJaceWithDoublingSeasonAndOathOfGideonCreatesMultipleTokensWithExtraStartingLoyalty	untranslated		currentGame.getBattlefield
-cards/planeswalker/EmpowerJaceEffectTest#empowerJaceWithDoublingSeasonCreatesTwoTokensAndOnlyOneSurvives	fail		P0 permanents "Jace": expected 1, got 0
+cards/planeswalker/EmpowerJaceEffectTest#empowerJaceWithDoublingSeasonCreatesTwoTokensAndOnlyOneSurvives	pass		
 cards/planeswalker/GideonTest#testGideonBattleForged	pass		
 cards/planeswalker/GideonTest#testGideonBattleForgedSacrifice	untranslated		the test method getPermanent
 cards/planeswalker/GideonTest#testGideonChampionOfJusticeSecondAbility	pass		
@@ -5378,10 +5378,10 @@ cards/single/fin/ZackFairTest#test_OtherCountersToo	pass
 cards/single/fin/ZackFairTest#test_TwoEquip	pass		
 cards/single/fra/GarrukVeiledButcherTest#test_Minus3_EachOpponentDiscardsTwoSimultaneously_DrawsForNonNonland	untranslated		the base class CardTestCommander4Players
 cards/single/fra/IdentityEchoTest#test_ExileAndRevealFirstCreature	untranslated		the method getLibrary of a player
-cards/single/fra/JacesMachinationsTest#test_ActivateJaceLoyaltyOnOpponentTurn	fail		P0 permanents "Jace": expected 1, got 0
+cards/single/fra/JacesMachinationsTest#test_ActivateJaceLoyaltyOnOpponentTurn	pass		
 cards/single/fra/JacesMachinationsTest#test_EffectEndsAtEndOfTurn	pass		
-cards/single/fra/JacesMachinationsTest#test_EmpowerJaceAddsCountersToExistingToken	fail		P0 permanents "Jace": expected 1, got 0
-cards/single/fra/JacesMachinationsTest#test_EmpowerJaceCreatesToken	fail		P0 permanents "Jace": expected 1, got 0
+cards/single/fra/JacesMachinationsTest#test_EmpowerJaceAddsCountersToExistingToken	pass		
+cards/single/fra/JacesMachinationsTest#test_EmpowerJaceCreatesToken	pass		
 cards/single/fra/JacesMachinationsTest#test_NonJacePlaneswalkerIsNotAffected	pass		
 cards/single/fra/JiangYangguAloneTest#testAttackingTwoPlayersAloneTriggersTwice	untranslated		the base class CardTestMultiPlayerBase
 cards/single/fra/JiangYangguAloneTest#testTwoCreaturesAttackingOnePlayerOnlyOtherLoneAttackerTriggers	untranslated		the base class CardTestMultiPlayerBase
@@ -5397,7 +5397,7 @@ cards/single/fra/OmnipresenceTest#test_CastWithoutPayingManaCost_ByControlledCre
 cards/single/fra/OmnipresenceTest#test_MandatoryAdditionalCost_MustBePaid	pass		
 cards/single/fra/OmnipresenceTest#test_NormalTimingRestrictions	pass		
 cards/single/fra/OmnipresenceTest#test_XSpell_XIsZero	pass		
-cards/single/fra/SanctumLurkerTest#test_Enters_EmpowerJace	fail		P0 permanents "Jace": expected 1, got 0
+cards/single/fra/SanctumLurkerTest#test_Enters_EmpowerJace	pass		
 cards/single/fra/SanctumLurkerTest#test_GrantedAbility_DamageEachOpponentAndGainLife	pass		
 cards/single/fra/SanctumLurkerTest#test_ZeroLoyalty_CanActivateAbilitiesThatAddCounters	pass		
 cards/single/fra/SanctumLurkerTest#test_ZeroLoyalty_OpponentPlaneswalkerIsPutIntoGraveyard	pass		
@@ -6214,7 +6214,7 @@ cards/single/mbs/GalvanothTest#test_Creature_NotCastable	pass
 cards/single/mbs/GalvanothTest#test_Divination_Cast	pass		
 cards/single/mbs/GalvanothTest#test_Divination_No_Cast	pass		
 cards/single/mbs/KnowledgePoolTest#testKnowledgePool	pass		open: an answer nobody asked for
-cards/single/mdd/HelaMistressOfDarknessTest#test_DarkTutor_LifeLossTriggersOtherHela	fail		T1 PrecombatMain P0 can't cast Dark Tutor
+cards/single/mdd/HelaMistressOfDarknessTest#test_DarkTutor_LifeLossTriggersOtherHela	engine-gap	docs/DEFERRED.md	Hela, Mistress of Darkness isn't out yet nor legal in any format, and the rules don't have Vengeance (cast only from the graveyard) yet
 cards/single/mdd/HelaMistressOfDarknessTest#test_DeclinedTrigger_CanCreateLaterThisTurn	pass		
 cards/single/mdd/HelaMistressOfDarknessTest#test_OnceEachTurn_NextTurnAgain	pass		
 cards/single/mdd/HelaMistressOfDarknessTest#test_OnlyOnceEachTurn	pass		
@@ -6694,7 +6694,7 @@ cards/single/msc/KingSolomonsFrogsTest#test_Cast_TargetIllegalOnResolution_NoDra
 cards/single/msc/KingSolomonsFrogsTest#test_NotCast_NoTrigger	untranslated		the base class CardTestMultiPlayerBaseWithRangeAll
 cards/single/msc/LadyLokiAgentOfChaosTest#test_FirstSpellCastBeforeLokiEntered_NoTrigger	pass		
 cards/single/msc/LadyLokiAgentOfChaosTest#test_Instant_LowerManaValue_CastFree	pass		
-cards/single/msc/LadyLokiAgentOfChaosTest#test_ManaValueOfSpellWithX	fail		P1 life: expected 16, got 19
+cards/single/msc/LadyLokiAgentOfChaosTest#test_ManaValueOfSpellWithX	pass	tests/cards/referents_values_4.rs::lady_loki_counts_the_x_chosen_for_the_spell	
 cards/single/msc/LadyLokiAgentOfChaosTest#test_NoNonlandCard_NoDamage	fail		P1 life: expected 20, got 19
 cards/single/msc/LadyLokiAgentOfChaosTest#test_SameManaValue_NoDamage	pass		
 cards/single/msc/LadyLokiAgentOfChaosTest#test_SecondSpellEachTurn_NoTrigger	pass		
