@@ -1665,6 +1665,11 @@ fn object(s: &str) -> R<String> {
         "[face_down_creature]" | "[face_down_token]" | "[face_down_card]"
         | "[fully_locked_room]" => String::new(),
         // A name with the set it's from.
+        // An ability on the stack, by its text.
+        s if s.starts_with("stack ability (") => {
+            let t = &s["stack ability (".len()..];
+            t.strip_suffix(')').unwrap_or(t).to_string()
+        }
         s if s.starts_with('[') => return Err(format!("the name {s}")),
         s => s.to_string(),
     })

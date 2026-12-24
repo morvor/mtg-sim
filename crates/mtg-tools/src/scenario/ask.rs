@@ -186,11 +186,20 @@ impl Script {
         first: Which,
     ) -> Option<Vec<Entity>> {
         let mut got: Vec<Entity> = Vec::new();
+        let mut accepted = false;
         let other = match first {
             Which::Targets => Which::Choices,
             _ => Which::Targets,
         };
-        for which in [first, other] {
+        // An answer to another question, still to come, doesn't decline this one.
+        let head = |s: &mut Self, w: Which| match s.queue(p, w).first().cloned() {
+            Some(Say::Pick(n)) => !s.resolve(g, &n, from, &[]).is_empty(),
+            Some(Say::PickAmount(n, _)) => !s.resolve(g, &[n], from, &[]).is_empty(),
+            _ => false,
+        };
+        let turned = !head(self, first) && head(self, other);
+        let order = if turned { [other, first] } else { [first, other] };
+        for which in order {
             // Declining: "up to", "you may".
             if min == 0 && got.is_empty() {
                 match self.queue(p, which).first() {
@@ -209,8 +218,9 @@ impl Script {
                             Some(Say::Pick(n)) => !self.resolve(g, n, from, &[]).is_empty(),
                             _ => true,
                         };
-                        if fits {
+                        if fits || !matches!(first, Which::Targets) {
                             self.queue(p, which).remove(0);
+                            accepted = true;
                         }
                     }
                     _ => {}
@@ -258,6 +268,13 @@ impl Script {
                 break;
             }
         }
+        if got.is_empty() && accepted {
+            // Accepted, without saying which: there was one, or any will do.
+            if from.len() > 1 {
+                self.note(g, p, format!("any one taken of {}", from.len()));
+            }
+            return from.first().map(|e| vec![*e]);
+        }
         if got.is_empty() {
             return None;
         }
@@ -285,8 +302,8 @@ impl Script {
             let found = match &s {
                 Say::Pick(v) => v.first().and_then(|w| at(w)),
                 Say::Number(x) => options.iter().position(|o| *o == x.to_string()),
-                Say::Yes if options.len() == 2 && i == 0 => Some(0),
-                Say::No if options.len() == 2 && i == 0 => Some(1),
+                Say::Yes if options.len() == 2 && i == 0 => Some(yes_option(options)),
+                Say::No if options.len() == 2 && i == 0 => Some(1 - yes_option(options)),
                 _ => None,
             };
             if let Some(f) = found {
@@ -464,12 +481,45 @@ impl Script {
                         if named.is_some() {
                             return Answer::Bool(true);
                         }
+                        // What is to pay it (casualty's creature).
+                        if let Some(Say::Pick(v)) = self.queue(p, Which::Choices).first() {
+                            let v = v.clone();
+                            let mine: Vec<Entity> = g
+                                .battlefield
+                                .iter()
+                                .filter(|o| g.obj(**o).controller == p)
+                                .map(|o| Entity::Object(*o))
+                                .collect();
+                            if !self.resolve(g, &v, &mine, &[]).is_empty() {
+                                return Answer::Bool(true);
+                            }
+                        }
                         self.note(g, p, format!("cost not answered: {name}"));
                         Answer::Bool(!strict)
                     }
                 }
             }
             Decision::YesNo { prompt, .. } => {
+                if engine_only(prompt) {
+                    return Answer::Default;
+                }
+                // Naming what's offered accepts it.
+                if let Some(Say::Pick(v)) = self.queue(p, Which::Choices).first().cloned() {
+                    let low = prompt.to_lowercase();
+                    let hit = v.iter().position(|n| {
+                        let n = n.strip_prefix("Cast ").unwrap_or(n).to_lowercase();
+                        !n.is_empty() && n.len() > 3 && low.contains(&n)
+                    });
+                    if let Some(i) = hit {
+                        let q = self.queue(p, Which::Choices);
+                        if v.len() == 1 {
+                            q.remove(0);
+                        } else if let Some(Say::Pick(v)) = q.first_mut() {
+                            v.remove(i);
+                        }
+                        return Answer::Bool(true);
+                    }
+                }
                 match self.queue(p, Which::Choices).first().cloned() {
                     Some(s @ (Say::Yes | Say::No)) => {
                         self.queue(p, Which::Choices).remove(0);
@@ -480,9 +530,6 @@ impl Script {
                         return Answer::Bool(false);
                     }
                     _ => {}
-                }
-                if engine_only(prompt) {
-                    return Answer::Default;
                 }
                 if let Some(s) =
                     self.take(g, p, Which::Choices, |s| matches!(s, Say::Yes | Say::No))
@@ -508,8 +555,8 @@ impl Script {
                         if candidates.len() > 1 || *min == 0 {
                             self.note(g, p, format!("target not answered: {text}"));
                         }
-                        if got.is_empty() && *min == 0 && !strict && !candidates.is_empty() {
-                            return Answer::Entities(vec![candidates[0]]);
+                        if got.is_empty() && !strict && !candidates.is_empty() {
+                            return Answer::Entities(vec![likely(g, p, d, candidates)]);
                         }
                         if got.is_empty() { Answer::Default } else { Answer::Entities(got) }
                     }
@@ -528,7 +575,9 @@ impl Script {
                         if (candidates.len() as u32 > *min && !same) || *min == 0 {
                             self.note(g, p, format!("choice not answered: {prompt}"));
                         }
-                        if *min == 0 && !strict && !candidates.is_empty() {
+                        // Paying less mana with cards isn't what a player gains by.
+                        let pays = prompt.contains("delve") || prompt.contains("cost");
+                        if *min == 0 && !strict && !pays && !candidates.is_empty() {
                             return Answer::Entities(vec![candidates[0]]);
                         }
                         Answer::Default
@@ -573,6 +622,7 @@ impl Script {
                     }
                 }
             }
+            Decision::Order { prompt, .. } if engine_only(prompt) => Answer::Default,
             Decision::Order { prompt, items } => {
                 let mut order: Vec<usize> = Vec::new();
                 let mut i = 0;
@@ -791,12 +841,49 @@ fn source_of(d: &Decision) -> Option<ObjectId> {
     }
 }
 
+/// The target a player with nothing said about it would choose: an opponent, or something of
+/// theirs, for what harms it, and otherwise their own.
+fn likely(g: &Game, p: PlayerId, d: &Decision, from: &[Entity]) -> Entity {
+    let source = source_of(d);
+    let t = source.map_or(String::new(), |s| {
+        let (t, _) = text::stack_object(g, s);
+        let printed = g.obj(s).chars.rules_text.to_string();
+        format!("{t} {printed}").to_lowercase()
+    });
+    let harms = ["damage", "destroy", "exile", "discard", "loses", "mill", "sacrifice", "/-", "tap target"];
+    let harmful = harms.iter().any(|w| t.contains(w));
+    let theirs = |e: &Entity| match e {
+        Entity::Player(q) => *q != p,
+        Entity::Object(o) => g.obj(*o).controller != p,
+    };
+    let rank = |e: &&Entity| (theirs(e) == harmful, matches!(e, Entity::Player(_)));
+    let mut best = &from[0];
+    for e in from {
+        if rank(&e) > rank(&best) {
+            best = e;
+        }
+    }
+    *best
+}
+
+/// Which of two options accepts what's offered: another cost than the usual one, going under
+/// the creature a spell mutates onto.
+fn yes_option(options: &[String]) -> usize {
+    let second = &options[1];
+    let other = (options[0].starts_with("pay the ") && second.starts_with("pay "))
+        || (options[0] == "On top" && second == "Under");
+    usize::from(other)
+}
+
 /// Questions about how to do something the rules let the engine ask and other engines
 /// settle without asking.
 fn engine_only(prompt: &str) -> bool {
     prompt.starts_with("Activate mana abilities to pay")
         || prompt.starts_with("For this spell, spend mana as though")
         || prompt.starts_with("Agree to an intentional draw")
+        || prompt.starts_with("Order objects entering the battlefield")
+        || prompt.starts_with("Order the cards being put into your graveyard")
+        || prompt.contains("timestamp order")
 }
 
 /// An item to order is "Name: text", or a card's name.

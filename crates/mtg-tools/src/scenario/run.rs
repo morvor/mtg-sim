@@ -422,6 +422,25 @@ impl Runner {
         let at = self.at();
         let Some(a) = a else {
             self.fail(format!("{p} can't {what}"));
+            let mut could: Vec<String> = self
+                .g
+                .activatable_abilities(p)
+                .iter()
+                .map(|(s, a)| format!("{}: {}", self.g.obj(*s).chars.name, text::ability(a)))
+                .collect();
+            let acts = self.g.legal_actions(p);
+            could.extend(acts.iter().filter(|a| !matches!(a, Action::Activate { .. })).map(|a| {
+                match a {
+                    Action::Cast { card, method } => format!(
+                        "{:?} {method:?} {:?}",
+                        self.g.obj(*card).chars.name,
+                        self.cast_names(p, *card, method)
+                    ),
+                    a => format!("{a:?}"),
+                }
+            }));
+            could.dedup();
+            self.script().notes.push(format!("{at} {p} could: {could:?}"));
             return;
         };
         {
@@ -474,6 +493,13 @@ impl Runner {
 
     fn on_stack(&self, id: ObjectId, want: &str) -> bool {
         let (t, src) = text::stack_object(&self.g, id);
+        // The card of a face-down spell names it: its caster knows it.
+        if let Some(c) = &self.g.obj(id).card {
+            let n = want.strip_prefix("Cast ").unwrap_or(want);
+            if self.g.obj(id).face_down && c.name.eq_ignore_ascii_case(n) {
+                return true;
+            }
+        }
         let (w, t) = (text::plain(want, &[&src]), text::plain(&t, &[&src]));
         t.contains(&w) || text::fit(&w, &t) >= 20
     }
@@ -581,11 +607,12 @@ impl Runner {
 
     /// The ability (or special action) whose text begins so.
     fn ability(&mut self, p: PlayerId, source: Option<&str>, want: &str, mana: bool) -> Option<Action> {
-        let word = want.split([' ', '{', ':']).next().unwrap_or("").to_lowercase();
+        let word = want.split(['{', ':', '\u{2014}', '-']).next().unwrap_or("").trim().to_lowercase();
         // Ways to cast a card that other sources write as abilities ("Flashback {1}{U}").
         let acts = if mana { vec![] } else { self.g.legal_actions(p) };
         if let Some(c) = want.strip_prefix("Cast ") {
-            let a = self.cast(p, c, None, &acts);
+            let (c, how) = split_how(c);
+            let a = self.cast(p, c, how, &acts);
             if a.is_some() {
                 return a;
             }
@@ -608,11 +635,12 @@ impl Runner {
                 continue;
             }
             let name = self.g.obj(*src).chars.name.to_string();
-            let mut have = text::ability(a);
-            if have.is_empty() {
-                have = format!("{:?}", a.kind);
+            let mut f = text::ability_fit(want, a, &name);
+            if f == 0 {
+                let printed = self.printed(*src);
+                f = text::after_ability_word(want, &printed)
+                    .map_or(0, |w| text::ability_fit(&w, a, &name));
             }
-            let f = text::fit(&text::plain(want, &[&name]), &text::plain(&have, &[&name]));
             offer(
                 f,
                 Action::Activate {
@@ -628,7 +656,7 @@ impl Runner {
                         continue;
                     }
                     let tag = self.cast_names(p, *card, method).into_iter().find_map(|(_, t)| t);
-                    if method_name(method).or(tag).is_some_and(|w| w.to_lowercase() == word) {
+                    if method_name(method).or(tag).is_some_and(|w| begins(w, &word)) {
                         // With its cost, if the text gives it.
                         let o = self.g.obj(*card);
                         let full = o.chars.abilities.iter().any(|x| {
@@ -651,20 +679,18 @@ impl Runner {
                         (Some(_), None) => false,
                         _ => true,
                     };
-                    let is = !w.is_empty() && w.split(' ').next() == Some(word.as_str());
+                    let is = begins(&w, &word);
                     // "{2}{U}: Turn this face-down permanent face up."
+                    let low = want.to_lowercase();
                     let up = matches!(sp, SpecialAction::TurnFaceUp { .. })
-                        && want.contains("face-down permanent face up");
+                        && (low.contains(": turn") || low.ends_with("}:"));
                     if src_ok && (is || up) {
-                        offer(70, a.clone());
+                        offer(if is || low.contains(": turn") { 70 } else { 10 }, a.clone());
                     } else if let SpecialAction::Static { source: s, ability } = sp {
                         let o = self.g.obj(*s);
                         let name = o.chars.name.to_string();
                         if let Some(x) = o.chars.abilities.iter().find(|x| x.uid == *ability) {
-                            let f = text::fit(
-                                &text::plain(want, &[&name]),
-                                &text::plain(&text::ability(x), &[&name]),
-                            );
+                            let f = text::ability_fit(want, x, &name);
                             if src_ok {
                                 offer(f, a.clone());
                             }
@@ -739,7 +765,16 @@ impl Runner {
         ids.iter()
             .filter(|id| {
                 let o = self.g.obj(**id);
-                matches!(o.kind, ObjKind::Card) && name.is_none_or(|n| self.named(**id, n))
+                // A face-down card in exile too: the check knows the card.
+                let is = |n: &Name| {
+                    self.named(**id, n)
+                        || (o.face_down
+                            && o.card.as_ref().is_some_and(|c| {
+                                c.faces.iter().any(|f| f.chars.name.eq_ignore_ascii_case(n))
+                            }))
+                };
+                // (The copy of a prepare spell too.)
+                matches!(o.kind, ObjKind::Card | ObjKind::CardCopy) && name.is_none_or(is)
             })
             .count() as u32
     }
@@ -1006,12 +1041,37 @@ impl Runner {
         }
     }
 
+    /// The Oracle text of an object's card.
+    fn printed(&self, id: ObjectId) -> String {
+        match &self.g.obj(id).card {
+            Some(c) => c
+                .faces
+                .iter()
+                .map(|f| f.chars.rules_text.to_string())
+                .collect::<Vec<_>>()
+                .join("\n"),
+            None => String::new(),
+        }
+    }
+
     fn playable(&mut self, p: PlayerId, want: &str) -> bool {
         if let Some(c) = want.strip_prefix("Cast ") {
             let (c, how) = split_how(c);
             let acts = self.g.legal_actions(p);
             let saved = std::mem::take(&mut self.script().players[p.idx()].choices);
-            let a = self.cast(p, c, how, &acts);
+            let mut a = self.cast(p, c, how, &acts);
+            if a.is_none() && how.is_none() {
+                // By the beginning of the name.
+                let full = acts.iter().find_map(|x| match x {
+                    Action::Cast { card, method } => self
+                        .cast_names(p, *card, method)
+                        .into_iter()
+                        .map(|(n, _)| n)
+                        .find(|n| !c.is_empty() && n.starts_with(c)),
+                    _ => None,
+                });
+                a = full.and_then(|n| self.cast(p, &n, None, &acts));
+            }
             self.script().players[p.idx()].choices = saved;
             return a.is_some();
         }
@@ -1068,10 +1128,23 @@ fn has_keyword(g: &Game, id: ObjectId, keyword: &str) -> Result<bool, String> {
         .find(|k| want.starts_with(&format!("{} ", k.name().to_lowercase())))
         .or_else(|| want.ends_with("walk").then_some(&KeywordKind::Landwalk))
         .ok_or_else(|| format!("unknown keyword {keyword:?}"))?;
+    if let Some(q) = want.strip_prefix("protection from ") {
+        if let Some(f) = mtg_engine::oracle::keywords::protection_filter(q) {
+            return Ok(o.chars.abilities.iter().any(|a| {
+                matches!(&a.kind, AbilityKind::Keyword(k) if k.kind == KeywordKind::Protection
+                    && mtg_engine::keywords::has_quality(k, Some(&f)))
+            }));
+        }
+    }
     Ok(o.chars.abilities.iter().any(|a| {
         matches!(&a.kind, AbilityKind::Keyword(k) if k.kind == *kind)
             && text::plain(&text::ability(a), &[]).contains(&want)
     }))
+}
+
+/// Whether a keyword's name is `word`, or begins so (sources shorten "Foretell").
+fn begins(name: &str, word: &str) -> bool {
+    word.len() >= 3 && name.to_lowercase().starts_with(word)
 }
 
 fn describe(a: &Act) -> String {

@@ -35,6 +35,7 @@ const SELF: &[&str] = &[
 pub fn plain(s: &str, names: &[&str]) -> String {
     let mut out = String::new();
     let mut depth = 0;
+    let s = unmarked(s);
     for c in s.chars() {
         match c {
             '(' => depth += 1,
@@ -58,6 +59,19 @@ pub fn plain(s: &str, names: &[&str]) -> String {
         out = out.replace(w, "~");
     }
     out.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+/// Text as sources that show it in HTML write it, without the markup.
+fn unmarked(s: &str) -> String {
+    if !s.contains(['&', '<']) {
+        return s.to_string();
+    }
+    let mut s = s.replace("&mdash;", "\u{2014}").replace("&ndash;", "\u{2013}");
+    s = s.replace("&bull;", "").replace("&nbsp;", " ").replace("&amp;", "&");
+    for tag in ["<i>", "</i>", "<b>", "</b>", "<br>", "<br/>"] {
+        s = s.replace(tag, "");
+    }
+    s
 }
 
 /// How well `want`, the beginning of a text, fits `have` (both [`plain`]): 0 if it
@@ -123,10 +137,55 @@ pub fn best<'a>(want: &str, texts: impl Iterator<Item = (String, Vec<&'a str>)>)
 
 /// An ability's text.
 pub fn ability(a: &AbilityDef) -> String {
-    match &a.kind {
-        AbilityKind::Keyword(k) if a.text.is_empty() => k.kind.name().to_string(),
-        _ => a.text.clone(),
+    texts(a).into_iter().next().unwrap_or_default()
+}
+
+/// The ways sources write an ability: its text, a keyword with its cost ("Equip {2}"), the
+/// ability a keyword means by its cost ("{2}: ...").
+pub fn texts(a: &AbilityDef) -> Vec<String> {
+    let mut out = Vec::new();
+    let (name, cost) = match &a.kind {
+        AbilityKind::Keyword(k) => {
+            let name = match &k.text {
+                Some(t) if !t.is_empty() => t.to_string(),
+                _ => k.kind.name().to_string(),
+            };
+            (name, k.cost.as_ref())
+        }
+        AbilityKind::Activated(x) => (a.text.to_string(), Some(&x.cost)),
+        _ => (String::new(), None),
+    };
+    let costed = a.text.contains('{');
+    if !a.text.is_empty() && (costed || cost.is_none_or(|c| c.mana.is_none())) {
+        out.push(a.text.to_string());
     }
+    if let Some(m) = cost.and_then(|c| c.mana.as_ref()).filter(|_| !costed) {
+        out.push(format!("{name} {m}"));
+        out.push(format!("{m}: {name}"));
+    }
+    if out.is_empty() {
+        out.push(name);
+    }
+    out
+}
+
+/// The closest [`fit`] of `want` among an ability's ways of being written.
+pub fn ability_fit(want: &str, a: &AbilityDef, name: &str) -> u32 {
+    let w = plain(want, &[name]);
+    texts(a).iter().map(|t| fit(&w, &plain(t, &[name]))).max().unwrap_or(0)
+}
+
+/// `want` as a line of the card's printed text goes on after an ability word ("Parley —").
+pub fn after_ability_word(want: &str, printed: &str) -> Option<String> {
+    let w = plain(want, &[]);
+    let word = w.split(" -").next().unwrap_or(&w).trim_end_matches('-').trim().to_string();
+    if word.is_empty() || word.contains(['{', ':']) {
+        return None;
+    }
+    printed.lines().find_map(|l| {
+        let (a, rest) = l.split_once(" \u{2014} ")?;
+        (a.to_lowercase() == word).then(|| rest.to_string())
+    })
 }
 
 /// The text a scenario names an object on the stack by: "Cast Shock", or the ability's.
