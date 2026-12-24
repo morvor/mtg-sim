@@ -278,6 +278,43 @@ fn no_card_is_revealed_on_top_between_the_places_one_verb_names() {
 }
 
 #[test]
+fn creature_cards_go_to_the_hand_as_the_rest_go_to_the_bottom() {
+    cr!("401.4", "401.5", "608.2c", "608.2f");
+    interp!("dig-chosen-then-rest-separate-moves");
+    supported("Goblin Spy");
+    // "+1: Reveal the top five cards of your library. Put all creature cards revealed this way
+    // into your hand and the rest on the bottom of your library in any order."
+    supported("Garruk, Caller of Beasts");
+    let mut t = TestGame::new(2);
+    t.set_step(P0, Step::PrecombatMain);
+    let cards = [
+        "Hill Giant",
+        "Shock",
+        "Opt",
+        "Grizzly Bears",
+        "Swamp",
+        "Forest",
+    ];
+    stack_library(&mut t, P0, &cards);
+    t.battlefield(P0, "Goblin Spy");
+    let garruk = t.battlefield(P0, "Garruk, Caller of Beasts");
+    t.g.recompute();
+    t.g.flush_events();
+    t.activate(P0, garruk, 0, &[]).unwrap();
+    // The Swamp above Shock above Opt.
+    t.answer(P0, DecisionKind::Order, Answer::Indices(vec![2, 0, 1]));
+    let from = t.g.turn_events.len();
+    t.resolve_all();
+    assert!(t.in_hand(P0, "Hill Giant") && t.in_hand(P0, "Grizzly Bears"));
+    assert_eq!(t.hand_size(P0), 2);
+    assert_eq!(revealed_on_top(&t, P0, from), ["Forest"]);
+    let library = &t.g.player(P0).library;
+    let bottom = library.iter().take(3).rev();
+    let bottom: Vec<_> = bottom.map(|o| t.g.obj(*o).chars.name.as_str()).collect();
+    assert_eq!(bottom, ["Swamp", "Shock", "Opt"]);
+}
+
+#[test]
 fn no_card_is_revealed_on_top_between_a_shuffle_and_the_cards_put_on_top_with_it() {
     cr!("401.5", "701.24g");
     interp!("dig-chosen-then-rest-separate-moves");
