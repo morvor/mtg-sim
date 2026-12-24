@@ -69,11 +69,14 @@ pub fn followup_about_source(e: &Effect) -> bool {
 }
 
 /// Whether a prevention effect's additional instruction (CR 615.5) happens for each damage
-/// event it prevents, rather than once for all simultaneous damage: putting a fixed
-/// number of counters ("prevent that damage and put a +1/+1 counter on ~": one counter
-/// for each creature whose damage is prevented, Ironscale Hydra's and Nine Lives's
-/// rulings). Other instructions happen once ("Remove a +1/+1 counter from ~": only one
-/// is removed for damage from several sources at once, Phantom Tiger's ruling).
+/// event it's applied to, rather than once for all simultaneous damage: putting a fixed
+/// number of counters, which only effects worded "If a [source or creature] would deal
+/// damage" do ("prevent that damage and put a +1/+1 counter on ~": one counter for each
+/// creature whose damage it is, Ironscale Hydra's and Nine Lives's rulings). Other
+/// instructions happen once ("Remove a +1/+1 counter from ~": only one is removed for damage
+/// from several sources at once, Phantom Tiger's ruling). Either way it's the same for damage
+/// that can't be prevented (register
+/// `prevention-additional-effect-once-for-unpreventable-damage`).
 pub fn followup_each_event(e: &Effect) -> bool {
     matches!(
         e,

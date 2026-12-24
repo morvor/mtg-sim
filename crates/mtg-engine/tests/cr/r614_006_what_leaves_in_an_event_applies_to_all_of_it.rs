@@ -375,8 +375,9 @@ fn a_player_who_loses_for_several_parts_of_an_event_loses_once() {
 
 #[test]
 fn damage_to_several_opponents_is_prevented_separately_for_each() {
-    cr!("615.5", "510.2");
+    cr!("615.5", "615.12", "510.2");
     interp!("prevention-of-a-sources-damage-happens-for-each");
+    interp!("prevention-additional-effect-once-for-unpreventable-damage");
     ruling!(
         "The Mindskinner",
         "Damage dealt to an opponent by a source you control will be replaced only once with that opponent milling that many cards."
@@ -424,6 +425,29 @@ fn damage_to_several_opponents_is_prevented_separately_for_each() {
             assert_eq!(graveyards, [milled; 2], "{case}");
         }
     }
+    // Damage that can't be prevented (Leyline of Punishment: "Damage can't be prevented.") is
+    // dealt, and the rest happens in the same way: two and three cards, four added to each.
+    supported("Leyline of Punishment");
+    let mut t = TestGame::new(3);
+    t.battlefield(P0, "The Mindskinner");
+    t.battlefield(P0, "The Water Crystal");
+    t.battlefield(P0, "Leyline of Punishment");
+    for p in [P1, P2] {
+        for _ in 0..13 {
+            t.library_top(p, "Forest");
+        }
+    }
+    let bears = t.battlefield(P0, "Grizzly Bears");
+    let giant = t.battlefield(P0, "Hill Giant");
+    combat_damage(
+        &mut t,
+        &[
+            (bears, Entity::Player(P1), 2),
+            (giant, Entity::Player(P2), 3),
+        ],
+    );
+    assert_eq!([t.life(P1), t.life(P2)], [18, 17]);
+    assert_eq!([t.graveyard_size(P1), t.graveyard_size(P2)], [13; 2]);
     // Hostility: "If a spell you control would deal damage to an opponent, prevent that damage.
     // Create a 3/1 red Elemental Shaman creature token with haste for each 1 damage prevented
     // this way." Flame Rift deals 4 damage to each player; Peregrin Took adds a Food each time

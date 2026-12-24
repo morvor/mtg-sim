@@ -457,35 +457,62 @@ pub fn retain_choosable(
     ctx: &Ctx,
 ) {
     let all = cands.clone();
-    cands.retain(|c| can_include(g, group, *c, &all, min, max, ctx));
+    cands.retain(|c| can_include(g, group, &[*c], &all, (min, max), ctx));
 }
 
-/// Whether some `min` to `max` of the candidates, `c` among them, have the relationship
-/// (yes if there are too many choices to tell).
+/// Keeps the candidates that some choice of `min` to `max` of them with the relationship
+/// includes together with one of `needed`, if there is such a choice: an effect says that one of
+/// those must be chosen as a target if able (CR 601.2c, `must_target`), so with "two target
+/// creatures controlled by the same player" and a Flagbearer that isn't alone, another player's
+/// creature can't be chosen.
+pub fn retain_choosable_with(
+    g: &Game,
+    group: &TargetGroup,
+    cands: &mut Vec<Entity>,
+    needed: &[Entity],
+    (min, max): (usize, usize),
+    ctx: &Ctx,
+) {
+    let goes = |c: &&Entity| {
+        needed.iter().any(|n| {
+            let both = [*n, **c];
+            let both = if n == *c { &both[..1] } else { &both[..] };
+            can_include(g, group, both, cands, (min, max), ctx)
+        })
+    };
+    let kept: Vec<Entity> = cands.iter().filter(goes).copied().collect();
+    if !kept.is_empty() {
+        *cands = kept;
+    }
+}
+
+/// Whether some `min` to `max` of the candidates, all of `with` among them, have the
+/// relationship (yes if there are too many choices to tell).
 fn can_include(
     g: &Game,
     group: &TargetGroup,
-    c: Entity,
+    with: &[Entity],
     cands: &[Entity],
-    min: usize,
-    max: usize,
+    (min, max): (usize, usize),
     ctx: &Ctx,
 ) -> bool {
-    let (least, most) = (min.max(1), max.min(cands.len()));
+    let (least, most) = (min.max(with.len()), max.min(cands.len()));
     if least > most {
         return false;
     }
-    let others: Vec<Entity> = cands.iter().copied().filter(|x| *x != c).collect();
+    let others = cands.iter().copied().filter(|x| !with.contains(x));
+    let others: Vec<Entity> = others.collect();
     let value = |e: &Entity| e.object().map_or(0, |o| stat(g, group, g.obj(o)));
-    // The lowest total with `c` (`sign` 1): the lowest values, past `least` only those that
+    let own: i64 = with.iter().map(value).sum();
+    // The lowest total with them (`sign` 1): the lowest values, past `least` only those that
     // lower it (a power can be negative, CR 107.1b). The highest, with the signs changed
     // (`sign` -1).
     let extreme = |sign: i64| {
         let mut v: Vec<i64> = others.iter().map(|e| sign * value(e)).collect();
         v.sort_unstable();
-        let (needed, more) = v[..most - 1].split_at(least - 1);
+        let (needed, more) = v[..most - with.len()].split_at(least - with.len());
         let more = more.iter().filter(|x| **x < 0);
-        value(&c) + sign * needed.iter().chain(more).sum::<i64>()
+        own + sign * needed.iter().chain(more).sum::<i64>()
     };
     match group {
         TargetGroup::TotalAtMost(_, n) => extreme(1) <= g.eval_value(n, ctx),
@@ -496,24 +523,25 @@ fn can_include(
             // How many others can be chosen, and their total.
             let mut sums = std::collections::BTreeSet::from([(0usize, 0i64)]);
             for v in others.iter().map(value) {
-                let with: Vec<(usize, i64)> = sums
+                let more: Vec<(usize, i64)> = sums
                     .iter()
-                    .filter(|(k, _)| k + 1 < most)
+                    .filter(|(k, _)| k + with.len() < most)
                     .map(|(k, s)| (k + 1, s + v))
                     .collect();
-                sums.extend(with);
+                sums.extend(more);
                 if sums.len() > 10_000 {
                     return true;
                 }
             }
-            let rest = g.eval_value(n, ctx) - value(&c);
-            sums.iter().any(|(k, s)| k + 1 >= least && *s == rest)
+            let rest = g.eval_value(n, ctx) - own;
+            sums.iter()
+                .any(|(k, s)| k + with.len() >= least && *s == rest)
         }
         _ => {
             // A relationship only a whole group needs (card types among them) is likeliest
             // with the most cards; the others hold for every part of a group that has them.
             let n = if is_whole_only(group) { most } else { least };
-            can_complete(g, group, &[c], &others, n, ctx)
+            can_complete(g, group, with, &others, n, ctx)
         }
     }
 }

@@ -1,9 +1,9 @@
 //! Spells that can be cast only with particular targets, modes, values of X or additional
 //! costs are among the priority options an agent gets (CR 117.1a, 601.2b, 601.2c, 601.2h).
 
-use mtg_api::legal::can_take;
+use mtg_api::legal::{can_take, priority_options, PriorityOptions};
 use mtg_engine::card::card;
-use mtg_engine::decision::Action;
+use mtg_engine::decision::{Action, Answer};
 use mtg_engine::object::CastMethod;
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
@@ -13,6 +13,7 @@ use mtg_engine::*;
 fn a_spell_only_some_choices_can_pay_for_is_offered() {
     cr!("601.2b", "601.2c", "601.2h", "118.3");
     interp!("castability-is-optimistic");
+    interp!("flagbearer-that-cant-be-paid-for-stops-the-spell");
     let half = CastMethod::Half(1);
     let normal = CastMethod::Normal;
     let memnites = ["Memnite", "Memnite", "Memnite"];
@@ -24,7 +25,20 @@ fn a_spell_only_some_choices_can_pay_for_is_offered() {
         &'a [&'a str],
         &'a str,
     );
-    let cases: [(Case, usize, usize); 13] = [
+    let cases: [(Case, usize, usize); 14] = [
+        // "Tap up to two target creatures.", one of which must be the Flagbearer, which costs
+        // {1} more to target (register `flagbearer-that-cant-be-paid-for-stops-the-spell`).
+        (
+            (
+                "Frost Breath",
+                &normal,
+                &["Craw Wurm"],
+                &["Coalition Honor Guard", "Callaphe, Beloved of the Sea"],
+                "Island",
+            ),
+            4,
+            3,
+        ),
         // (Its owner's lands; it's castable with that many, not with fewer.)
         (
             ("Extus, Oriq Overlord", &half, &memnites, &[], "Badlands"),
@@ -195,4 +209,43 @@ fn a_spell_that_needs_a_splice_is_offered() {
         let case = format!("Killian {killian}, Kodama's Might {hand}");
         assert_eq!(can_take(&t.g, P0, &cast), castable, "{case}");
     }
+}
+
+#[test]
+fn a_permanent_is_exerted_for_mana_as_an_action_of_its_own() {
+    // Oasis Ritualist: "{T}: Add one mana of any color. / {T}, Exert this creature: Add two
+    // mana of any one color." The payment never exerts it, so an agent activates it first.
+    cr!("605.3a", "601.2g", "701.43a");
+    interp!("never-exerted-for-mana-automatically");
+    let mut t = TestGame::new(2);
+    t.set_step(P0, Step::PrecombatMain);
+    let druid = t.battlefield(P0, "Oasis Ritualist");
+    let bears = t.hand(P0, "Grizzly Bears");
+    let uids: Vec<u64> = t
+        .obj_now(druid)
+        .chars
+        .abilities
+        .iter()
+        .map(|a| a.uid)
+        .collect();
+    let options = |t: &mut TestGame| {
+        t.g.recompute();
+        t.g.turn.priority = Some(P0);
+        let listed = t.g.legal_actions(P0);
+        priority_options(&t.g, P0, &listed, &PriorityOptions::default())
+    };
+    let exert = Action::Activate {
+        source: druid,
+        ability: uids[1],
+    };
+    let cast = Action::Cast {
+        card: bears,
+        method: CastMethod::Normal,
+    };
+    let before = options(&mut t);
+    assert!(before.contains(&exert) && !before.contains(&cast));
+    t.answer(P0, DecisionKind::Option, Answer::Index(4));
+    t.activate(P0, druid, 1, &[]).unwrap();
+    let after = options(&mut t);
+    assert!(after.contains(&cast) && !after.contains(&exert));
 }

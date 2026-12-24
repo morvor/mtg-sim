@@ -519,12 +519,14 @@ pub fn take_prevention_gains(g: &Game, followups: &mut Vec<(Ctx, Effect)>) -> Ve
 }
 
 /// Whether a cost's life payments can all be made, one after another (CR 119.4, 601.2h:
-/// partial payments aren't allowed): a cost with several ("Rather than pay {2} for each
-/// previous time ..., pay 2 life that many times.", Liesa, Shroud of Dusk; register
-/// `commander-tax-in-life-separate-payments`) can be paid only if each payment can be made
-/// from the life total the earlier ones left, with what replaces paying life ("exile that
-/// many cards from the top of your library instead", Ashiok, Wicked Manipulator) applied to
-/// them as they would be. Each payment on its own is checked with the cost's other parts.
+/// partial payments aren't allowed): a cost with several, each of another cost ("As an
+/// additional cost to cast this spell, pay 3 life" with Liesa, Shroud of Dusk's commander tax
+/// or a cost increase in life), can be paid only if each payment can be made from the life
+/// total the earlier ones left, with what replaces paying life ("exile that many cards from
+/// the top of your library instead", Ashiok, Wicked Manipulator) applied to them as they would
+/// be. (Life one cost asks for several times, as Liesa's does, is one payment of the total;
+/// register `commander-tax-in-life-one-payment`.) Each payment on its own is checked with the
+/// cost's other parts.
 pub fn life_payments_payable(
     g: &Game,
     p: PlayerId,

@@ -10,30 +10,71 @@
 //!   this ability counts (Ice Cauldron's ruling: it doesn't see the value of X), and of that
 //!   only what paid the activation cost itself, not a cost increase (CR 602.2b, 601.2f;
 //!   Suppression Field's {2} is another cost). Which mana paid for which part is its
-//!   controller's to say: for one type to note, the type (interpretation
-//!   `jeweled-amulet-several-types`); for an amount, the mana to leave out
-//!   (`noted-mana-excludes-cost-increases`).
+//!   controller's to say: for one type to note, the type of the mana that paid the activation
+//!   cost, as the cost is paid ([`choose_type`], interpretation `jeweled-amulet-several-types`);
+//!   for an amount, the mana to leave out (`noted-mana-excludes-cost-increases`).
 //! * [`crate::ability::ManaProduction::Noted`] adds the noted mana: one mana of the noted type, or each
 //!   noted mana. With nothing noted, the ability adds no mana (CR 607.5a; Jeweled
 //!   Amulet's ruling: a charge counter put there some other way gives no mana).
 
-use crate::ability::AbilityKind;
+use crate::ability::{AbilityKind, ActivatedAbility};
 use crate::eval::Ctx;
 use crate::game::Game;
 use crate::mana::ManaType;
 use crate::object::StackKind;
+
+/// Key in `StackInfo::chosen_values` recording the type of mana that paid an ability's
+/// activation cost ([`choose_type`]), as an index into `ManaType::ALL`.
+const PAID_WITH_KEY: u16 = u16::MAX - 2;
+
+/// The types among `spent`, in the order they're listed in.
+fn types_of(spent: &[ManaType]) -> Vec<ManaType> {
+    let all = ManaType::ALL.iter().copied();
+    all.filter(|t| spent.contains(t)).collect()
+}
+
+/// As the ability `id` of `src` is activated, once its costs are paid: when mana of several
+/// types was spent and the ability notes "the type of mana spent to pay this activation
+/// cost", its controller says which of them paid that cost, rather than an increase of it.
+pub(crate) fn choose_type(
+    g: &mut Game,
+    id: crate::types::ObjectId,
+    src: crate::types::ObjectId,
+    act: &ActivatedAbility,
+) {
+    let types = match g.obj(id).stack.as_deref() {
+        Some(si) => types_of(&si.cast.mana_spent),
+        None => return,
+    };
+    let notes_a_type = || {
+        serde_json::to_string(&act.body)
+            .is_ok_and(|s| s.contains("\"NoteManaSpent\":{\"amount\":false"))
+    };
+    if types.len() < 2 || !notes_a_type() {
+        return;
+    }
+    let names = types.iter().map(|t| format!("{t:?}")).collect();
+    let prompt = "Which type of mana paid the activation cost (and is noted)?";
+    let p = g.obj(id).controller;
+    let i = g.ask_option(p, Some(src), prompt, names);
+    let t = types[i.min(types.len() - 1)];
+    let k = ManaType::ALL.iter().position(|x| *x == t).unwrap_or(0);
+    if let Some(si) = g.objects[id.0 as usize].stack.as_mut() {
+        si.chosen_values.insert(PAID_WITH_KEY, k as i64);
+    }
+}
 
 /// [`crate::ability::Effect::NoteManaSpent`].
 pub fn note(g: &mut Game, amount: bool, ctx: &mut Ctx) {
     let Some(src) = ctx.source else {
         return;
     };
-    let spent: Vec<ManaType> = ctx
+    let si = ctx
         .stack_obj
         .and_then(|s| g.try_obj(s))
-        .and_then(|o| o.stack.as_deref())
-        .map(|si| si.cast.mana_spent.clone())
-        .unwrap_or_default();
+        .and_then(|o| o.stack.as_deref());
+    let spent = si.map_or(vec![], |si| si.cast.mana_spent.clone());
+    let paid_with = si.and_then(|si| si.chosen_values.get(&PAID_WITH_KEY).copied());
     if spent.is_empty() {
         // "X can be zero. This places a zero mana counter on the Cauldron." (nothing is
         // left to add later).
@@ -45,23 +86,9 @@ pub fn note(g: &mut Game, amount: bool, ctx: &mut Ctx) {
     let noted = if amount {
         leave_out_increase(g, src, spent, ctx)
     } else {
-        let types: Vec<ManaType> = ManaType::ALL
-            .iter()
-            .copied()
-            .filter(|t| spent.contains(t))
-            .collect();
-        let t = if types.len() > 1 {
-            let names = types.iter().map(|t| format!("{t:?}")).collect();
-            let i = g.ask_option(
-                ctx.controller,
-                Some(src),
-                "Note which type of mana spent?",
-                names,
-            );
-            types[i.min(types.len() - 1)]
-        } else {
-            types[0]
-        };
+        // The type that paid the activation cost, chosen as it was paid ([`choose_type`]).
+        let paid_with = paid_with.and_then(|k| ManaType::ALL.get(k as usize).copied());
+        let t = paid_with.unwrap_or_else(|| types_of(&spent)[0]);
         vec![t]
     };
     g.log(|g| format!("{} notes {noted:?}", g.describe(src)));

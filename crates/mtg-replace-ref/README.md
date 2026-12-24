@@ -686,21 +686,44 @@ library's cards that are entering aren't milled or exiled (614.13b).
       separately to damage from other applicable events". For Hostility (one spell damaging
       two opponents) 615.13 could as well make it once; the tokens are as many either way.
       "If a source would deal damage" (Nine Lives, `prevent_each`): once for each source.
-    - *Damage that can't be prevented* (615.12): a static ability's happens "only once per
-      source of damage" (Unstable Footing's and Leyline of Punishment's rulings), so a
-      Phantom Tiger dealt such damage by two creatures loses two counters, and one more for
-      all the damage prevented at the same time. The other side: "only once" may be meant
-      just to rule out trying again (615.12a), and Undergrowth Champion's later ruling, "once
-      to all that damage", isn't limited to damage that can be prevented; that would remove
-      one. The reference follows the rulings that are about such damage. They're about
-      static abilities: a resolved effect's (it "will still work (if possible)") happens
-      once, as above.
+    - *Damage that can't be prevented* (615.12) changes none of this: the effect is applied to
+      it, prevents none of it, and its additional effect happens as often as it would for
+      damage that can be prevented. So "If damage would be dealt to this creature" applies
+      once to all the damage dealt to the creature at the same time, whether all, some or none
+      of it can be prevented, and a Phantom Tiger loses one counter to two creatures' damage
+      in each case. The project owner decided this reading (user-decisions-dec23-d), based on:
+      - 615.12a, "a prevention effect is applied to any particular unpreventable damage event
+        just once". Combat damage is dealt simultaneously (510.2), and 120.4d's example has
+        two attackers' damage as one event, "[10 damage is dealt to the defending player]";
+        615.13 has an effect "applied to one or more simultaneous damage events".
+      - The cards' rulings: for several sources Undergrowth Champion's effect "will apply once
+        to all that damage", Oathsworn Knight's "applies once", and "only one +1/+1 counter is
+        removed" from a Phantom; for damage that can't be prevented a counter is still removed
+        (one: "one counter is still removed from it", Oathsworn Knight).
+      - Matt Tabak, then rules manager, asked why these creatures lose only one counter to
+        several blockers: "No, combat damage is a single event. The damage is all dealt at the
+        same time." (2015-10-01, https://magicjudge.tumblr.com/post/130228783309; quoted from
+        the work item, as it isn't in `data/`.)
+
+      If only some of the damage can be prevented, that part is prevented and the rest is
+      dealt, in the one application. An additional effect with a fixed amount happens once; one
+      that refers to the damage prevented counts only the part that was (615.5), and does
+      nothing if none was.
+
+      The reading not followed: static abilities' additional effects "are applied only once
+      per source of damage" when damage can't be prevented (the rulings of Unstable Footing,
+      2009-10-01, and Leyline of Punishment, 2010-08-15), so that the Tiger would lose a counter
+      for each source of such damage, and one more for all the damage prevented at the same
+      time. Those rulings are general and older than Undergrowth Champion's. They still fit the
+      wording "If a source would deal damage" (Nine Lives, Ironscale Hydra): once for each
+      source, whether or not its damage can be prevented.
     - Whatever the kind, an additional effect about the recipient ("that creature":
       `event_recipient`, `event_player`, `event_object`) happens for each recipient, and one
       about the source of damage to a player (`event_object` is then the source;
       Comeuppance's "to that creature") for each source.
     (Until replace-ref-update it was once for each recipient, for every kind but
-    `prevent_each`.)
+    `prevent_each`. Until user-decisions-dec23-d a static ability's was once for each source
+    of damage that can't be prevented.)
 
 27. **A prevention effect's additional effect is a new event, and may be part of a loop.**
     614.5 gives an effect "only one opportunity to affect an event or any modified events that
