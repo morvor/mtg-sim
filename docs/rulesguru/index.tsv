@@ -64,7 +64,7 @@ id	status	ref	note
 72	open		
 73	open		
 74	covered	tests/cr/r613_audit_copies.rs::a_clone_entering_under_humility_has_no_copy_ability_and_is_a_1_1_clone	No: under Humility it would have no copy ability on the battlefield (614.12)
-75	agrees	tests/rulings/rulesguru_layers.rs::a_land_without_abilities_enters_untapped_and_triggers_nothing	Untapped, and nothing triggers, as 71 (Blood Moon)
+75	agrees	tests/rulings/rulesguru_layers.rs::a_land_without_abilities_enters_untapped_and_triggers_nothing	Untapped, and nothing triggers, as 71 (Blood Sun)
 76	open		
 77	open		
 78	open		
@@ -474,7 +474,7 @@ id	status	ref	note
 675	open		
 679	agrees	tests/rulings/rulesguru_entering.rs::a_god_without_devotion_doesnt_enter_as_a_creature	Untapped: short of devotion it isn't a creature on the battlefield (614.12)
 680	agrees	tests/rulings/rulesguru_entering.rs::phylactery_lich_entering_with_solemnity_still_puts_its_counter	Yes, and it gets the counter: Solemnity isn't there yet (614.17a)
-681	agrees	tests/rulings/rulesguru_entering.rs::a_suncleanser_devoured_in_the_event_still_stops_the_counter; interp:counter-choice-excludes-what-cant-have-them	No: Suncleanser's effect exists as the event is proposed (614.17a). Engine bug, fixed: the counter was put when the devouring creature's entry was worked out first
+681	agrees	tests/rulings/rulesguru_entering.rs::a_suncleanser_devoured_in_the_event_still_stops_the_counter; interp:counter-choice-excludes-what-cant-have-them	No: Suncleanser's effect exists as the event is proposed (614.17a). Engine bug, fixed: whether the counter could be put was checked only once the Suncleanser was devoured
 682	agrees	tests/rulings/rulesguru_entering.rs::humility_entering_with_phylactery_lich_doesnt_yet_let_a_tatterkite_have_a_counter	No: Tatterkite still has its ability as the event is proposed (614.17a)
 683	open		
 685	open		
@@ -557,7 +557,7 @@ id	status	ref	note
 866	agrees	tests/rulings/rulesguru_open_effects.rs::forks_copy_of_one_half_of_a_split_card_is_only_red	Fork's exception replaces the copied colors
 868	open		
 869	open		
-871	agrees	tests/rulings/rulesguru_replacements.rs::an_angel_from_legion_warboss_has_haste_and_must_attack	4/4 Angel with flying, vigilance and haste that must attack
+871	agrees	tests/rulings/rulesguru_replacements.rs::an_angel_from_legion_warboss_has_haste_and_must_attack	Divine Visitation's Angel instead of the Goblin; it has haste and must attack all the same
 874	open		
 876	open		
 877	open		
@@ -1178,7 +1178,7 @@ id	status	ref	note
 4827	open		
 4834	open		
 4853	open		
-4854	agrees	tests/rulings/rulesguru_layers.rs::a_vehicle_made_an_enchantment_is_an_artifact_creature_once_crewed_again	An artifact enchantment creature again, by the later timestamp
+4854	agrees	tests/rulings/rulesguru_layers.rs::a_vehicle_made_an_enchantment_is_an_artifact_creature_once_crewed_again; interp:subtypes-removed-with-a-card-type-stay-removed-once-it-returns	An artifact enchantment creature again, by the later timestamp
 4896	open		
 4912	open		
 4936	open		

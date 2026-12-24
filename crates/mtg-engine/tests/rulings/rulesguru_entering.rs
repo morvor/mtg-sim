@@ -2,6 +2,7 @@
 //! words: replacement effects that modify how permanents enter the battlefield.
 
 use crate::r_residue_counters_common::*;
+use crate::r_s01_common::tokens;
 use crate::r_s05_common::colors;
 use crate::r_s24_common::choose_creature_type;
 use mtg_engine::decision::Answer;
@@ -72,20 +73,24 @@ fn a_god_without_devotion_doesnt_enter_as_a_creature() {
         "Because replacement effects are considered before the God is on the battlefield, the mana symbols in its mana cost won't be counted when determining this."
     );
     supported("Erebos, God of the Dead");
-    // Devotion 0, then 5 (Gray Merchant of Asphodel's {B}{B} twice and Vampire Nighthawk's).
-    for devoted in [false, true] {
+    // The others' devotion to black: none; four, which Erebos's own {B} makes five, but only
+    // once it's on the battlefield; six.
+    let merchant = "Gray Merchant of Asphodel";
+    for (others, creature, enters_tapped) in [
+        (&[][..], false, false),
+        (&[merchant, merchant], true, false),
+        (&[merchant, merchant, "Vampire Nighthawk"], true, true),
+    ] {
         let mut t = game();
         t.battlefield(P1, "Urabrask the Hidden");
-        if devoted {
-            t.battlefield(P0, "Gray Merchant of Asphodel");
-            t.battlefield(P0, "Gray Merchant of Asphodel");
-            t.battlefield(P0, "Vampire Nighthawk");
+        for name in others {
+            t.battlefield(P0, name);
         }
         cast_new(&mut t, P0, "Erebos, God of the Dead", &[]);
         t.resolve_all();
         let erebos = the(&t, "Erebos, God of the Dead");
-        assert_eq!(t.obj_now(erebos).is_creature(), devoted);
-        assert_eq!(tapped(&t, erebos), devoted);
+        assert_eq!(t.obj_now(erebos).is_creature(), creature, "{others:?}");
+        assert_eq!(tapped(&t, erebos), enters_tapped, "{others:?}");
     }
 }
 
@@ -165,7 +170,7 @@ fn three_counters_for_blaster_from_a_biomancer_and_michelangelo() {
 
 #[test]
 fn counters_from_a_biomancer_trigger_the_entering_creatures_own_abilities() {
-    cr!("122.6", "122.6a", "603.6d", "614.1c");
+    cr!("122.6", "122.6a", "603.6d", "614.1d");
     ruling!(
         "Fathom Mage",
         "If Fathom Mage enters with a +1/+1 counter on it (perhaps due to Master Biomancer), its last ability will trigger once for each +1/+1 counter it entered with."
@@ -188,6 +193,42 @@ fn counters_from_a_biomancer_trigger_the_entering_creatures_own_abilities() {
 }
 
 #[test]
+fn creatures_entering_together_as_mutants_enter_in_one_event() {
+    cr!("603.2c", "603.6a", "603.6d", "614.1d");
+    ruling!(
+        "Soul Warden",
+        "If this creature enters at the same time as one or more other creatures, its ability will trigger for each of those other creatures."
+    );
+    supported("Kambal, Profiteering Mayor");
+    supported("Soul Warden");
+    // Kambal: "Whenever one or more tokens you control enter, each opponent loses 1 life and
+    // you gain 1 life." Once for the two Soldiers, though Master Biomancer's effect has each
+    // of them enter as a Mutant.
+    let mut t = game();
+    t.battlefield(P0, "Master Biomancer");
+    t.battlefield(P0, "Kambal, Profiteering Mayor");
+    cast_new(&mut t, P0, "Raise the Alarm", &[]);
+    t.resolve();
+    let soldiers = tokens(&t, P0);
+    assert_eq!(soldiers.len(), 2);
+    for s in soldiers {
+        assert_eq!(plus1(&t, s), 2);
+        assert!(t.g.obj(s).chars.has_subtype("Mutant"));
+    }
+    assert_eq!(t.stack_len(), 1);
+    t.resolve_all();
+    assert_eq!((t.life(P0), t.life(P1)), (21, 19));
+
+    // Each of two Soul Wardens sees the other one enter.
+    let mut t = game();
+    t.battlefield(P0, "Master Biomancer");
+    enter_together(&mut t, &[(P0, "Soul Warden"), (P0, "Soul Warden")]);
+    assert_eq!(t.stack_len(), 2);
+    t.resolve_all();
+    assert_eq!(t.life(P0), 22);
+}
+
+#[test]
 fn dearly_departed_leaving_the_graveyard_still_gives_a_human_entering_with_it_a_counter() {
     cr!("614.4", "614.12", "113.6b");
     rulesguru!(451);
@@ -203,7 +244,7 @@ fn dearly_departed_leaving_the_graveyard_still_gives_a_human_entering_with_it_a_
 
 #[test]
 fn dearly_departed_is_human_enough_only_if_it_is_one_on_the_battlefield() {
-    cr!("614.12", "613.1d", "113.6b");
+    cr!("614.12", "613.1d", "113.6b", "400.7");
     rulesguru!(653, 1018);
     ruling!(
         "Dearly Departed",
@@ -215,7 +256,8 @@ fn dearly_departed_is_human_enough_only_if_it_is_one_on_the_battlefield() {
     );
     supported("Ashes of the Fallen");
     // Ashes of the Fallen makes it a Human only in the graveyard; Xenograft makes it one as it
-    // would exist on the battlefield. The effect is the card's in the graveyard.
+    // would exist on the battlefield. The effect is that of the card in the graveyard, another
+    // object than the permanent it becomes (CR 400.7), so it may be one about each Human.
     for (enchantment, counters) in [("Ashes of the Fallen", 0), ("Xenograft", 1)] {
         let mut t = game();
         choose_creature_type(&mut t, P0, "Human");
@@ -301,9 +343,11 @@ fn phylactery_lich_entering_with_solemnity_still_puts_its_counter() {
     );
     supported("Phylactery Lich");
     supported("Solemnity");
+    // Clockwork Beetle (0/0) gets the two +1/+1 counters it enters with as well.
     for cards in [
-        ["Phylactery Lich", "Solemnity"],
-        ["Solemnity", "Phylactery Lich"],
+        ["Phylactery Lich", "Solemnity", "Clockwork Beetle"],
+        ["Solemnity", "Phylactery Lich", "Clockwork Beetle"],
+        ["Clockwork Beetle", "Solemnity", "Phylactery Lich"],
     ] {
         let mut t = game();
         let myr = t.battlefield(P0, "Alpha Myr");
@@ -313,6 +357,7 @@ fn phylactery_lich_entering_with_solemnity_still_puts_its_counter() {
         the(&t, "Solemnity");
         assert_eq!(t.counters(myr, "phylactery"), 1, "{cards:?}");
         the(&t, "Phylactery Lich");
+        assert_eq!(plus1(&t, the(&t, "Clockwork Beetle")), 2, "{cards:?}");
     }
 }
 
@@ -396,7 +441,7 @@ fn a_suncleanser_devoured_in_the_event_still_stops_the_counter() {
 
 #[test]
 fn a_volraths_shapeshifter_enters_as_the_top_card_of_the_graveyard_would() {
-    cr!("614.12", "613.1c", "612.5");
+    cr!("614.12", "613.1c", "612.6");
     rulesguru!(1078);
     ruling!(
         "Volrath's Shapeshifter",
@@ -415,7 +460,7 @@ fn a_volraths_shapeshifter_enters_as_the_top_card_of_the_graveyard_would() {
 
 #[test]
 fn a_primal_vigor_returned_for_rescuer_sphinx_still_doubles_its_counter() {
-    cr!("614.12", "614.12a", "616.2", "614.16");
+    cr!("614.12", "614.12a", "616.2");
     rulesguru!(1095);
     interp!("entry-effects-of-a-leaving-source");
     supported("Primal Vigor");
@@ -512,7 +557,7 @@ fn riot_two_additional_counters_and_hardened_scales_make_four() {
 
 #[test]
 fn vorinclex_entering_isnt_doubled_by_himself() {
-    cr!("614.12", "616.1", "616.1e");
+    cr!("614.12", "616.1", "616.1e", "614.16");
     rulesguru!(2569);
     interp!("entering-counter-modifiers-after-enters-with");
     supported("Vorinclex, Monstrous Raider");

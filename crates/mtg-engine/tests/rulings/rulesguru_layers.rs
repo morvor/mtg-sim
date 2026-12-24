@@ -179,12 +179,13 @@ fn blood_moon_and_prismatic_omen_apply_in_timestamp_order() {
 
 #[test]
 fn protection_an_untapped_pristine_angel_has_is_older_than_its_loss() {
-    cr!("613.7a", "613.7b", "613.1f", "702.16b");
+    cr!("613.7a", "613.7b", "613.1f", "702.16b", "702.16h");
     rulesguru!(625);
     supported("Pristine Angel");
     supported("Cephalid Snitch");
     // "As long as this creature is untapped, it has protection ..." has the Angel's timestamp,
-    // whenever it starts to apply; the loss of protection from black is later.
+    // whenever it starts to apply; the loss of protection from black, one of the abilities
+    // "protection from each color" stands for, is later.
     for snitched in [true, false] {
         let mut t = game();
         let angel = t.battlefield(P0, "Pristine Angel");
@@ -198,7 +199,7 @@ fn protection_an_untapped_pristine_angel_has_is_older_than_its_loss() {
         cast_new(&mut t, P0, "Divination", &[]);
         t.resolve_all();
         assert!(!t.obj_now(angel).tapped);
-        // The other colors, and artifacts, still can't; now black can.
+        // A red, a white and a blue spell still can't target it; now a black one can.
         for (name, ok) in [
             ("Bilbo's Deadly Slice", snitched),
             ("Lightning Bolt", false),
@@ -220,6 +221,7 @@ fn protection_an_untapped_pristine_angel_has_is_older_than_its_loss() {
 fn a_vehicle_made_an_enchantment_is_an_artifact_creature_once_crewed_again() {
     cr!("613.7b", "205.1b", "702.122a", "301.7b");
     rulesguru!(4854);
+    interp!("subtypes-removed-with-a-card-type-stay-removed-once-it-returns");
     ruling!(
         "One with the Stars",
         "The enchanted permanent loses any subtypes associated with the card types it lost."
@@ -246,6 +248,7 @@ fn a_vehicle_made_an_enchantment_is_an_artifact_creature_once_crewed_again() {
     t.resolve_all();
     let o = t.obj_now(jalopy);
     assert!(o.is(CardType::Enchantment) && o.is(CardType::Artifact) && o.is_creature());
+    // Crewing gives back the artifact card type, not the Vehicle subtype that went with it.
     assert!(!o.chars.has_subtype("Vehicle"));
     assert!(o.has_keyword(KeywordKind::Trample));
     // Its power is the greatest mana value among P0's creatures: Craw Wurm's 6.
@@ -285,7 +288,7 @@ fn tokens_given_haste_after_dress_down_have_it() {
 
 #[test]
 fn a_land_without_abilities_enters_untapped_and_triggers_nothing() {
-    cr!("614.12", "613.1f", "603.6a", "305.7");
+    cr!("614.12", "613.1f", "603.6a", "611.3c");
     rulesguru!(71, 75);
     supported("Mortuary Mire");
     supported("Gruul Turf");

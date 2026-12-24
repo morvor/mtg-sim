@@ -1,6 +1,7 @@
 //! Situations of RulesGuru's questions of batch rg-10 (docs/rulesguru/README.md), in our own
 //! words: replacement and prevention effects on moves, draws, turns, tokens, mana and damage.
 
+use crate::r_p008_common::damage_events;
 use crate::r_p055_common::next_turns;
 use crate::r_p103_common::{graveyard_names, pl};
 use crate::r_residue_counters_common::*;
@@ -56,7 +57,7 @@ fn choose_source(t: &mut TestGame, p: PlayerId, source: ObjectId) {
 
 #[test]
 fn a_face_down_creature_dies_before_its_cards_own_replacement_exists() {
-    cr!("614.4", "708.2a", "708.9");
+    cr!("614.4", "708.2a", "701.40a");
     rulesguru!(50, 51, 52);
     supported("Dryad Militant");
     supported("Firestorm Phoenix");
@@ -129,7 +130,7 @@ fn a_paradise_returned_in_the_untap_step_keeps_gibbering_descents_upkeep() {
 
 #[test]
 fn a_destroyed_rest_in_peace_is_exiled_and_the_sorcery_isnt() {
-    cr!("614.4", "608.2n", "704.3");
+    cr!("614.4", "608.2n");
     rulesguru!(407);
     supported("Ondu Inversion // Ondu Skyruins");
     let mut t = game();
@@ -143,7 +144,7 @@ fn a_destroyed_rest_in_peace_is_exiled_and_the_sorcery_isnt() {
 
 #[test]
 fn damping_sphere_after_mana_reflection_makes_one_colorless() {
-    cr!("616.1", "616.2", "106.6a");
+    cr!("614.5", "616.1f", "616.2", "106.12b");
     rulesguru!(564);
     supported("Mana Reflection");
     supported("Damping Sphere");
@@ -163,7 +164,7 @@ fn damping_sphere_after_mana_reflection_makes_one_colorless() {
 
 #[test]
 fn a_life_gain_that_cant_happen_isnt_replaced_by_lich() {
-    cr!("119.7", "614.17", "614.17a");
+    cr!("119.7", "614.17", "614.17c");
     rulesguru!(619);
     ruling!(
         "Leyline of Punishment",
@@ -214,7 +215,7 @@ fn two_chains_of_mephistopheles_leave_sylvan_library_nothing_to_put_back() {
 
 #[test]
 fn enduring_renewal_with_keranos_and_sindbad() {
-    cr!("614.11b", "614.6", "121.8");
+    cr!("614.11b", "614.6", "121.6c");
     rulesguru!(650);
     supported("Enduring Renewal");
     supported("Sindbad");
@@ -247,7 +248,7 @@ fn enduring_renewal_with_keranos_and_sindbad() {
 
 #[test]
 fn the_player_themself_may_skip_the_turn_mindslaver_would_control() {
-    cr!("724.1", "724.2", "614.10", "614.10b");
+    cr!("724.1", "614.10", "614.10b");
     rulesguru!(719);
     ruling!(
         "Mindslaver",
@@ -275,7 +276,7 @@ fn the_player_themself_may_skip_the_turn_mindslaver_would_control() {
 
 #[test]
 fn an_angel_from_legion_warboss_has_haste_and_must_attack() {
-    cr!("614.6", "111.4", "508.1d");
+    cr!("614.6", "508.1d");
     rulesguru!(871);
     supported("Legion Warboss");
     supported("Divine Visitation");
@@ -324,7 +325,7 @@ fn nexus_of_fate_is_shuffled_in_before_the_second_explore() {
 
 #[test]
 fn kalitas_dying_together_with_the_blocker_still_exiles_it() {
-    cr!("704.3", "614.4", "614.12a");
+    cr!("704.3", "614.4", "614.6");
     rulesguru!(890);
     supported("Kalitas, Traitor of Ghet");
     let mut t = game();
@@ -387,7 +388,7 @@ fn legacy_weapon_discarded_to_pain_is_a_shuffle_the_spell_caused() {
 
 #[test]
 fn a_skipped_draw_shows_keranos_no_card() {
-    cr!("614.10", "614.11", "121.8");
+    cr!("614.10", "614.11");
     rulesguru!(1119);
     supported("Possessed Portal");
     let mut t = game();
@@ -406,7 +407,7 @@ fn a_skipped_draw_shows_keranos_no_card() {
 
 #[test]
 fn a_counter_that_cant_be_put_is_a_cost_that_cant_be_paid() {
-    cr!("118.3", "118.11", "614.17a");
+    cr!("118.11", "614.17b", "614.17c");
     rulesguru!(1124);
     supported("Barrenton Medic");
     supported("Vizier of Remedies");
@@ -427,7 +428,7 @@ fn a_counter_that_cant_be_put_is_a_cost_that_cant_be_paid() {
 
 #[test]
 fn hooded_hydra_turned_up_gets_eleven_or_twelve_counters() {
-    cr!("614.1e", "616.1", "708.11");
+    cr!("614.1e", "614.16", "616.1", "708.11");
     rulesguru!(1163);
     supported("Hooded Hydra");
     for (first, n) in [("Hardened Scales", 12), ("Doubling Season", 11)] {
@@ -450,7 +451,7 @@ fn hooded_hydra_turned_up_gets_eleven_or_twelve_counters() {
 
 #[test]
 fn narset_stops_the_draw_dredge_would_replace() {
-    cr!("614.17", "614.17a", "121.2b", "702.52a");
+    cr!("614.17", "614.17c", "121.2b", "702.52a");
     rulesguru!(1197);
     ruling!(
         "Narset, Parter of Veils",
@@ -465,13 +466,38 @@ fn narset_stops_the_draw_dredge_would_replace() {
     assert_eq!(t.hand_size(P0), 1);
     t.graveyard(P0, "Necroplasm");
     let size = t.library_size(P0);
+    let from = t.asked().len();
     for _ in 0..3 {
         t.answer_yes(P0, true);
     }
     t.resolve_all();
+    // P0 can't choose to draw two more cards (CR 121.2b), so there is no draw to replace.
+    assert_eq!(yes_no(&t, P0, from), 0);
     assert!(t.in_graveyard(P0, "Necroplasm"));
     assert_eq!(t.library_size(P0), size);
     assert_eq!((t.hand_size(P0), t.life(P0)), (1, 20));
+
+    // Divination has P0 draw, whether they can or not: the draws Narset disallows aren't
+    // replaced either. Without her the first is, with dredge 2.
+    for narset in [true, false] {
+        let mut t = game();
+        if narset {
+            t.battlefield(P1, "Narset, Parter of Veils");
+        }
+        upkeep(&mut t);
+        t.advance_to(P0, Step::PrecombatMain);
+        assert_eq!(t.hand_size(P0), 1);
+        t.graveyard(P0, "Necroplasm");
+        let size = t.library_size(P0);
+        let from = t.asked().len();
+        t.answer_yes(P0, true);
+        cast_new(&mut t, P0, "Divination", &[]);
+        t.resolve_all();
+        assert_eq!(yes_no(&t, P0, from), usize::from(!narset));
+        assert_eq!(t.in_hand(P0, "Necroplasm"), !narset);
+        assert_eq!(t.library_size(P0), size - if narset { 0 } else { 3 });
+        assert_eq!(t.hand_size(P0), if narset { 1 } else { 3 });
+    }
 }
 
 #[test]
@@ -504,7 +530,7 @@ fn only_an_opalescence_that_is_a_creature_as_it_is_destroyed_is_exiled() {
 
 #[test]
 fn chains_of_mephistopheles_lets_one_card_be_dredged_three_times() {
-    cr!("614.5", "616.1", "702.52a", "121.2");
+    cr!("614.5", "616.2", "702.52a", "121.2");
     rulesguru!(1559);
     supported("Rapturous Moment");
     let mut t = game();
@@ -554,19 +580,29 @@ fn combat_damage_redirected_to_a_capridor_stays_combat_damage() {
     );
     supported("Stormwild Capridor");
     supported("Gideon's Sacrifice");
-    let mut t = game();
-    let jedit = t.battlefield(P0, "Jedit Ojanen");
-    let capridor = t.battlefield(P1, "Stormwild Capridor");
-    attack_with(&mut t, &[(jedit, pl(P1))]);
-    t.answer_choose(P1, &[obj(capridor)]);
-    cast_new(&mut t, P1, "Gideon's Sacrifice", &[]);
-    t.resolve_all();
-    t.advance_to(P0, Step::CombatDamage);
-    assert_eq!(dealt_to(&t, obj(capridor)), vec![5]);
-    assert_eq!(plus1(&t, capridor), 0);
-    t.settle();
-    assert!(t.in_graveyard(P1, "Stormwild Capridor"));
-    assert_eq!(t.life(P1), 20);
+    // The Capridor prevents noncombat damage: Lightning Bolt's, redirected the same way.
+    for combat in [true, false] {
+        let mut t = game();
+        let jedit = t.battlefield(P0, "Jedit Ojanen");
+        let capridor = t.battlefield(P1, "Stormwild Capridor");
+        attack_with(&mut t, &[(jedit, pl(P1))]);
+        t.answer_choose(P1, &[obj(capridor)]);
+        cast_new(&mut t, P1, "Gideon's Sacrifice", &[]);
+        t.resolve_all();
+        if combat {
+            t.advance_to(P0, Step::CombatDamage);
+            assert_eq!(damage_events(&t, 0), [(jedit, obj(capridor), 5, true)]);
+            assert_eq!(plus1(&t, capridor), 0);
+            t.settle();
+            assert!(t.in_graveyard(P1, "Stormwild Capridor"));
+        } else {
+            cast_new(&mut t, P0, "Lightning Bolt", &[pl(P1)]);
+            t.resolve_all();
+            assert!(damage_events(&t, 0).is_empty());
+            assert_eq!(plus1(&t, capridor), 3);
+        }
+        assert_eq!(t.life(P1), 20);
+    }
 }
 
 #[test]
@@ -606,7 +642,7 @@ fn a_gemrazer_merged_with_ghostly_castigator_is_exiled_with_it() {
 
 #[test]
 fn a_discarded_card_exiled_instead_isnt_in_a_graveyard_for_tergrid() {
-    cr!("614.6", "701.9c", "400.7");
+    cr!("614.6", "701.9a", "400.7e");
     rulesguru!(3057);
     supported("Tergrid, God of Fright // Tergrid's Lantern");
     for rest in [true, false] {
@@ -629,7 +665,7 @@ fn a_discarded_card_exiled_instead_isnt_in_a_graveyard_for_tergrid() {
 
 #[test]
 fn a_draw_from_an_empty_library_replaced_by_words_of_wind_loses_nothing() {
-    cr!("614.11", "704.5b", "121.6b");
+    cr!("614.11", "704.5b", "121.6a");
     rulesguru!(3242);
     supported("Words of Wind");
     for activated in [true, false] {
@@ -690,14 +726,16 @@ fn a_deflecting_palm_deflected_by_another() {
     );
     supported("Deflecting Palm");
     supported("Carbonize");
-    // Carbonize at P1; P1's Palm chooses it, and P0's Palm chooses P1's.
+    // Carbonize at P1; P1's Palm chooses it, and P0's Palm chooses P1's. Each prevents one
+    // instance of damage and is used up, so what P1 is dealt is the damage of P0's Palm.
     let mut t = game();
     let carbonize = cast_new(&mut t, P0, "Carbonize", &[pl(P1)]);
     let theirs = cast_new(&mut t, P1, "Deflecting Palm", &[]);
-    cast_new(&mut t, P0, "Deflecting Palm", &[]);
+    let own = cast_new(&mut t, P0, "Deflecting Palm", &[]);
     choose_source(&mut t, P0, theirs);
     choose_source(&mut t, P1, carbonize);
     t.resolve_all();
+    assert_eq!(damage_events(&t, 0), [(own, pl(P1), 3, false)]);
     assert_eq!((t.life(P0), t.life(P1)), (20, 17));
 
     // The same with an unblocked Blind Phantasm (2/3).
@@ -705,11 +743,12 @@ fn a_deflecting_palm_deflected_by_another() {
     let phantasm = t.battlefield(P0, "Blind Phantasm");
     attack_with(&mut t, &[(phantasm, pl(P1))]);
     let theirs = cast_new(&mut t, P1, "Deflecting Palm", &[]);
-    cast_new(&mut t, P0, "Deflecting Palm", &[]);
+    let own = cast_new(&mut t, P0, "Deflecting Palm", &[]);
     choose_source(&mut t, P0, theirs);
     choose_source(&mut t, P1, phantasm);
     t.resolve_all();
     t.advance_to(P0, Step::EndOfCombat);
+    assert_eq!(damage_events(&t, 0), [(own, pl(P1), 2, false)]);
     assert_eq!((t.life(P0), t.life(P1)), (20, 18));
 }
 
@@ -802,7 +841,7 @@ fn entish_restoration_looks_for_power_four_after_the_sacrifice() {
     for (lands, found) in [(4, 2), (5, 3)] {
         let mut t = game();
         t.battlefield(P0, "Rubblehulk");
-        t.lands(P0, "Mountain", lands);
+        let mountains = t.lands(P0, "Mountain", lands);
         let library = stack_library(&mut t, P0, &["Forest", "Island", "Swamp"]);
         let es: Vec<Entity> = library.iter().take(found).map(|i| obj(*i)).collect();
         for _ in 0..3 {
@@ -810,8 +849,8 @@ fn entish_restoration_looks_for_power_four_after_the_sacrifice() {
         }
         let card = t.hand(P0, "Entish Restoration");
         t.cast(P0, card).go();
-        // The first entity choice may be the land to sacrifice; the search follows.
-        t.answer_choose_moved(P0, &es);
+        t.answer_choose(P0, &[obj(mountains[1])]);
+        t.answer_choose(P0, &es);
         let from = t.asked().len();
         t.resolve_all();
         let max = t.asked()[from..].iter().find_map(|(p, d)| match d {
@@ -821,6 +860,10 @@ fn entish_restoration_looks_for_power_four_after_the_sacrifice() {
             _ => None,
         });
         assert_eq!(max, Some(found as u32));
+        assert!(!t.on_battlefield(mountains[1]));
+        for card in &library[..found] {
+            assert!(tapped(&t, t.g.current(*card)));
+        }
         assert_eq!(t.g.permanents_controlled_by(P0).len(), lands + found);
     }
 }
