@@ -170,7 +170,7 @@ mtgo	mtgo-blog-4112023	Endless One; Walking Ballista	covered	tests/cr/r601_audit
 mtgo	mtgo-blog-4182023	Doomsday	agrees	tests/rulings/other_engines_mtgo_7.rs::doomsday_offers_no_cards_of_an_opponents_graveyard	cards in opponents' graveyards could be chosen
 mtgo	mtgo-blog-4182023	Zabaz, the Glimmerwasp	out-of-scope		reset the game: no situation given (lifted by the note of April 25, 2023)
 mtgo	mtgo-blog-4182023	Ob Nixilis, the Adversary	covered	tests/keywords/k702_153_casualty.rs::casualty_x_copies_ob_nixilis_as_a_nonlegendary_token_with_starting_loyalty_x	casualty made no token
-mtgo	mtgo-blog-4182023	Venerated Rotpriest	agrees	tests/rulings/other_engines_mtgo_1.rs::a_targeting_trigger_resolves_after_its_source_is_destroyed	destroyed in response to its trigger, it stopped the game
+mtgo	mtgo-blog-4182023	Venerated Rotpriest	agrees	tests/rulings/other_engines_mtgo_1.rs::a_targeting_trigger_resolves_after_its_source_is_destroyed	its trigger stopped the game if the Rotpriest was destroyed first
 mtgo	mtgo-blog-4182023	Vraska, Betrayal's Sting	covered	tests/cards/game_rules_misc.rs::vraska_gives_poison_counters_up_to_nine	asked twice for a target, so that the wrong player got the counters
 mtgo	mtgo-blog-4182023	Reidane, God of the Worthy	covered	tests/rulings/r_p086_spell_limits.rs::reidane_uses_the_value_of_x_for_its_tax	ignored X in a spell's mana value
 mtgo	mtgo-blog-4182023	Skeletal Scrying; Abandon Hope	agrees	tests/rulings/other_engines_mtgo_1.rs::x_cards_as_an_additional_cost_are_as_many_as_the_mana_paid_for_x	X mana couldn't be paid
@@ -194,7 +194,7 @@ mtgo	mtgo-blog-592023	Chain Lightning	covered	tests/rulings/r_p096_misc.rs::chai
 mtgo	mtgo-blog-592023	Sagas with read ahead	differs	tests/keywords/k702_155_read_ahead.rs::chapters_trigger_the_turn_it_entered_only_for_exactly_that_many_counters	The source is wrong as worded: it says that a counter put by proliferate never makes a Saga with read ahead trigger. CR 702.155a stops only, in the turn the Saga entered, a chapter whose number isn't exactly the number of counters it has: a chapter it reaches triggers
 mtgo	mtgo-blog-592023	Melira, the Living Cure	covered	tests/cards/m_melira_the_living_cure.rs::one_poison_counter_then_no_more_this_turn	more than one poison counter was given
 mtgo	mtgo-blog-592023	Invasion of Alara	agrees	tests/rulings/other_engines_mtgo_7.rs::invasion_of_alara_puts_no_land_into_the_hand	a land card could be put into the hand
-mtgo	mtgo-blog-592023	Living End	agrees	tests/rulings/other_engines_mtgo_1.rs::living_end_doesnt_return_a_battle_with_a_creature_on_its_back	returned battles with a creature on the back
+mtgo	mtgo-blog-592023	Living End	agrees	tests/rulings/other_engines_mtgo_1.rs::living_end_doesnt_return_a_battle_with_a_creature_on_its_back	returned battles whose back face is a creature
 mtgo	mtgo-blog-5162023	Karn, Scion of Urza	agrees	tests/rulings/other_engines_mtgo_7.rs::karns_first_ability_leaves_later_draws_alone	his first ability changed later draw steps
 mtgo	mtgo-blog-5302023	Invasion of Ikoria	agrees	tests/rulings/other_engines_mtgo_8.rs::invasion_of_ikoria_not_cast_finds_a_creature_of_mana_value_zero	not cast, so with X = 0, it found no creature of mana value 0
 mtgo	mtgo-blog-5302023	Dream Halls	agrees	tests/rulings/other_engines_mtgo_7.rs::a_modal_spell_is_cast_with_dream_halls	modal spells couldn't be cast for its cost
@@ -251,7 +251,7 @@ mtgo	mtgo-blog-9192023	Act of Treason; Shock	agrees	tests/rulings/other_engines_
 mtgo	mtgo-blog-9262023	Virtue of Strength	agrees	tests/rulings/other_engines_mtgo_7.rs::virtue_of_strength_triples_mana_made_while_paying	didn't triple mana made while paying
 mtgo	mtgo-blog-9262023	Provisions Merchant	agrees	tests/rulings/other_engines_mtgo_2.rs::provisions_merchant_needs_a_food_sacrificed	the bonus came without a sacrifice
 mtgo	mtgo-blog-1042023	Lord Skitter's Blessing	agrees	tests/rulings/other_engines_mtgo_2.rs::lord_skitters_blessing_needs_an_enchanted_creature	drew without an enchanted creature
-mtgo	mtgo-blog-10312023	Ulamog's Crusher	agrees	tests/rulings/other_engines_mtgo_2.rs::a_player_can_concede_with_an_annihilator_trigger_on_the_stack	conceding with an annihilator trigger on the stack reset the game
+mtgo	mtgo-blog-10312023	Ulamog's Crusher	agrees	tests/rulings/other_engines_mtgo_2.rs::a_player_can_concede_with_an_annihilator_trigger_on_the_stack	a concession while annihilator waited to resolve reset the game
 mtgo	mtgo-blog-11072023	Flash	agrees	tests/rulings/other_engines_mtgo_2.rs::flash_can_put_nothing_onto_the_battlefield	a creature card had to be put onto the battlefield
 mtgo	mtgo-blog-11072023	Favorable Destiny	covered	tests/cards/statics_players.rs::as_long_as_its_controller_controls_another_creature	looked at the wrong player's creatures
 mtgo	mtgo-blog-11072023	Bear Umbra and other umbra armor cards	covered	tests/keywords/k702_089_umbra_armor.rs::totem_armor_is_umbra_armor	totem armor is umbra armor now
@@ -573,7 +573,7 @@ mtgo	mtgo080426	New Blood	differs	tests/cards/statics_characteristics_2.rs::new_
 mtgo	mtgo080426	Nick Fury, Agent of S.H.I.E.L.D.	covered	tests/cards/vg2c_counters_2.rs::vg2c_counters_misc	the leftover cards weren't put on the bottom of the library
 mtgo	mtgo080426	Mindclaw Shaman; Master of Predicaments	covered	tests/rulings/r_s22_mindclaw.rs::mindclaw_shaman_casts_without_paying_but_additional_costs_are_paid; tests/cards/choices_guesses.rs::master_of_predicaments_the_damaged_player_guesses	implemented anew: no situation given
 mtgo	mtgo080426	Role Reversal	agrees	tests/rulings/other_engines_mtgo_4.rs::a_kindred_enchantment_shares_only_a_permanent_type	kindred counted as a shared type
-mtgo	mtgo080426	Karn Liberated	agrees	tests/rulings/other_engines_mtgo_5.rs::a_restarted_game_knows_nothing_of_the_monarch_and_the_spells_cast_before	after the restart, nobody could become the monarch or cast Once Upon a Time for free
+mtgo	mtgo080426	Karn Liberated	agrees	tests/rulings/other_engines_mtgo_5.rs::a_restarted_game_knows_nothing_of_the_monarch_and_the_spells_cast_before	in the restarted game no one could be made the monarch, and a first Once Upon a Time still cost mana
 mtgo	mtgo080426	Overwhelming Splendor	agrees	tests/rulings/other_engines_mtgo_4.rs::creatures_that_lost_ascend_dont_give_the_blessing	creatures without abilities still gave the blessing
 mtgo	mtgo080426	The Mightstone and Weakstone	agrees	tests/rulings/other_engines_mtgo_5.rs::mana_without_a_restriction_stays_apart_from_restricted_mana	unrestricted mana took on the restriction of other mana in the pool
 mtgo	mtgo081126	Academic Dispute	agrees	tests/rulings/other_engines_mtgo_4.rs::academic_dispute_learns_also_without_giving_reach	no learn without reach
