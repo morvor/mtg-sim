@@ -11,9 +11,9 @@
 //!   P/T box belongs to the striation of one of its station symbols (`card.rs`).
 //! * The number of counters is determined as the ability resolves, from the tapped
 //!   creature as it currently exists or as it last existed on the battlefield; a negative
-//!   power puts none. Static abilities may make a creature station using another
-//!   characteristic (CR 702.184c): "Each creature you control with toughness greater than
-//!   its power stations permanents using its toughness rather than its power", "Each
+//!   power puts none. Static abilities in effect then may make a creature station using
+//!   another characteristic (CR 702.184c): "Each creature you control with toughness greater
+//!   than its power stations permanents using its toughness rather than its power", "Each
 //!   creature you control crews Vehicles and stations permanents as though its power were
 //!   2 greater", "~ stations Spacecraft ... as though his power were tripled"
 //!   ([`crate::kw::crew::power_for`]).

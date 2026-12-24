@@ -145,11 +145,13 @@ pub fn stations_spacecraft_multiplied(n: i32) -> SmolStr {
     SmolStr::new(format!("{name}{ONLY_SPACECRAFT}"))
 }
 
-/// The number `creature` counts for when tapped to pay for `kw` of `permanent`, as it is or
-/// as it last existed on the battlefield: its power as the static abilities it has
+/// The number `creature` counts for when tapped to pay for `kw` of `permanent`: its power,
+/// as it is or as it last existed on the battlefield, as its own static abilities
 /// ([`power_bonus`], [`power_multiplied`]) and [`GameRule::TappedForPowerAs`] change it, in
 /// timestamp order (CR 613.11). With [`uses_toughness`] it's its toughness, which isn't its
 /// power, so the others don't change it (`toughness-rather-than-power-as-though-greater`).
+/// Its own abilities' effects end as it leaves the battlefield (CR 604.2;
+/// `stationing-creatures-own-ability-ends-as-it-leaves`).
 pub fn power_for(
     g: &Game,
     kw: KeywordKind,
@@ -157,22 +159,11 @@ pub fn power_for(
     permanent: Option<ObjectId>,
 ) -> i64 {
     let o = g.obj(creature);
-    let mut names: Vec<(Timestamp, SmolStr)> = if g.is_live(creature) {
-        let own = g.statics.customs.iter();
-        own.filter(|(src, ..)| *src == creature)
-            .map(|(_, _, name)| (o.timestamp, name.clone()))
-            .collect()
-    } else {
-        let own = o.chars.abilities.iter();
-        own.filter_map(|a| match &a.kind {
-            AbilityKind::Static(StaticAbility {
-                effect: StaticEffect::Custom(name),
-                ..
-            }) => Some((o.timestamp, name.clone())),
-            _ => None,
-        })
-        .collect()
-    };
+    let own = g.statics.customs.iter();
+    let mut names: Vec<(Timestamp, SmolStr)> = own
+        .filter(|(src, ..)| *src == creature)
+        .map(|(_, _, name)| (o.timestamp, name.clone()))
+        .collect();
     for r in crate::game_rules::active(g) {
         if let GameRule::TappedForPowerAs { who, how } = &r.rule {
             if g.matches(creature, who, &r.ctx()) {

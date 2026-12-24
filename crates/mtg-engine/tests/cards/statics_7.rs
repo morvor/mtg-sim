@@ -959,13 +959,40 @@ fn dr_crusher_doubles_others_triggers_with_separate_choices() {
     t.cast(P0, visionary).go();
     t.resolve_all();
     assert_eq!(t.hand_size(P0), 1);
-    // Life lost by the other player with an opponent's Crusher: not doubled by yours.
+    // An opponent's permanent, as they gain life.
     let theirs = t.battlefield(P1, "Ajani's Pridemate");
     rich(&mut t, P1);
     let salve = t.hand(P1, "Healing Salve");
     t.cast(P1, salve).modes(&[0]).target(P1).go();
     t.resolve_all();
     assert_eq!(t.counters(theirs, P1P1), 1);
+}
+
+#[test]
+fn dr_crusher_is_about_the_life_you_gain() {
+    cr!("603.2d", "119.9");
+    // Your permanents' abilities that an opponent gaining life causes to trigger do so once.
+    let mut t = TestGame::new(2);
+    t.battlefield(P0, "Dr. Beverly Crusher");
+    let kavu = t.battlefield(P0, "Kavu Predator");
+    let meter = custom_card(
+        "Test Meter",
+        "Enchantment",
+        None,
+        "Whenever a player gains life, put a charge counter on this enchantment.",
+    );
+    let meter = t.custom(P0, meter, Zone::Battlefield);
+    cast_from_hand(&mut t, P1, "Angel's Mercy");
+    assert_eq!(
+        (t.counters(kavu, P1P1), t.counters(meter, "charge")),
+        (7, 1)
+    );
+    // And you gaining life, twice.
+    cast_from_hand(&mut t, P0, "Angel's Mercy");
+    assert_eq!(
+        (t.counters(kavu, P1P1), t.counters(meter, "charge")),
+        (7, 3)
+    );
 }
 
 #[test]
@@ -1449,8 +1476,9 @@ fn one_order_of_the_effects_on_a_creation_of_tokens() {
 
 #[test]
 fn a_choice_for_each_creation_of_tokens() {
-    cr!("614.5", "608.2c");
+    cr!("614.5", "608.2c", "608.2f");
     interp!("create-verbs-of-one-sentence-separate-instructions");
+    interp!("for-each-tokens-counters-life-one-event");
     // Frost Fair Lure Fish: "create two 1/1 blue Fish creature tokens and create two tapped
     // Treasure tokens".
     let card = custom_card(
@@ -1476,6 +1504,16 @@ fn a_choice_for_each_creation_of_tokens() {
         .named_on_battlefield("Clue Token")
         .iter()
         .all(|c| t.obj_now(*c).tapped));
+    // Furygale Flocking: "For each opponent, create two 3/3 blue and red Elemental creature
+    // tokens with flying that attack that opponent this turn if able." Each opponent's are a
+    // creation of their own, though made at the same time as the others'.
+    let mut t = TestGame::new(3);
+    t.battlefield(P0, "Flitwing, Lyev Detective");
+    t.answer_yes(P0, false);
+    t.answer_yes(P0, true);
+    cast_from_hand(&mut t, P0, "Furygale Flocking");
+    let n = |name: &str| t.named_on_battlefield(name).len();
+    assert_eq!((n("Elemental Token"), n("Clue Token")), (2, 2));
 }
 
 // --- Anthems ---------------------------------------------------------------------------
@@ -1797,6 +1835,32 @@ fn jace_taxes_attacks_on_jaces() {
 }
 
 #[test]
+fn jace_asks_each_opponent_of_a_team() {
+    cr!("805.4d", "508.1c");
+    // "They may pay {2}": once for each opponent whose turn it is, about their own creatures.
+    let mut t = TestGame::with_config(
+        4,
+        GameConfig {
+            variant: Variant::TwoHeadedGiant,
+            teams: Some(vec![0, 0, 1, 1]),
+            ..Default::default()
+        },
+    );
+    let jace = t.battlefield(P0, "Jace, Multiverse Architect");
+    let theirs = [P2, P3].map(|p| {
+        t.lands(p, "Mountain", 2);
+        t.battlefield(p, "Hill Giant")
+    });
+    t.advance_to(P2, Step::PrecombatMain);
+    t.answer_yes(P2, true);
+    t.answer_yes(P3, false);
+    t.advance_to(P2, Step::BeginningOfCombat);
+    t.resolve_all();
+    let can = theirs.map(|c| t.g.can_attack_target(c, jace.into()));
+    assert_eq!(can, [true, false]);
+}
+
+#[test]
 fn sulu_is_three_times_the_pilot() {
     cr!("702.122a", "702.184a", "702.184c", "613.11");
     supported("Sulu, Heroic Helmsman");
@@ -1839,6 +1903,40 @@ fn station_index(t: &TestGame, id: ObjectId) -> usize {
         .filter(|a| matches!(a.kind, AbilityKind::Activated(_)))
         .position(|a| a.text.to_lowercase().contains("station"))
         .expect("no station ability")
+}
+
+#[test]
+fn sulu_leaving_before_the_station_ability_resolves() {
+    cr!("604.2", "702.184a", "702.184c");
+    interp!("stationing-creatures-own-ability-ends-as-it-leaves");
+    ruling!(
+        "Tapestry Warden",
+        "but you no longer control Tapestry Warden at the time that ability resolves, use the power of the creature tapped"
+    );
+    let sulu = "Sulu, Heroic Helmsman";
+    let warden = "Tapestry Warden";
+    for (name, response, n) in [
+        // His ability's effect ended as he left; his power was 2.
+        (sulu, Some("Murder"), 2),
+        // Still there, under an opponent's control.
+        (sulu, Some("Ray of Command"), 6),
+        // A 1/1 without abilities.
+        (sulu, Some("Turn to Frog"), 1),
+        // The Warden, a 3/4, is a creature you control, until it's gone with its ability.
+        (warden, None, 4),
+        (warden, Some("Murder"), 3),
+    ] {
+        let mut t = TestGame::new(2);
+        let c = t.battlefield(P0, name);
+        let ship = t.battlefield(P0, "Wurmwall Sweeper");
+        t.answer_choose(P0, &[c.into()]);
+        t.activate(P0, ship, 0, &[]).unwrap();
+        if let Some(r) = response {
+            cast_at(&mut t, P1, r, c);
+        }
+        t.resolve_all();
+        assert_eq!(t.counters(ship, "charge"), n, "{name}, {response:?}");
+    }
 }
 
 #[test]

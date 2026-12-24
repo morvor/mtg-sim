@@ -13,8 +13,9 @@
 //!   restriction on what may be attacked (CR 508.1c);
 //! - "For as long as ~ remains tapped, if a triggered ability of that creature triggers,
 //!   that ability triggers an additional time." (Lwaxana Troi, CR 603.2d, 611.2b);
-//! - "If [a creature] would be destroyed, instead remove all +1/+1 counters from it and all
-//!   damage already dealt to it is healed." (Dr. McCoy, CR 614.1a, 701.69a);
+//! - "... instead remove all +1/+1 counters from it and all damage already dealt to it is
+//!   healed." (Dr. McCoy, CR 701.69a): the healing (the replacement of the destruction is
+//!   `replacement_grammar_zones.rs`'s);
 //! - "If a creature you control would enter while [condition], instead it enters tapped and
 //!   attacking." (Kira Nerys, CR 508.4, 614.1c);
 //! - "Each nontoken creature you control that wasn't cast from your hand enters with two
@@ -25,7 +26,7 @@
 
 use super::{AbilityPattern, EffectPattern, StaticPattern, TriggerPattern};
 use crate::ability::*;
-use crate::oracle::effects::{object_ref, parse_body_with_it, Builder};
+use crate::oracle::effects::{object_ref, Builder};
 use crate::oracle::patterns::statics::whole_object_phrase;
 use crate::oracle::phrases::{end, parse_object_phrase};
 use crate::oracle::CompileContext;
@@ -282,56 +283,6 @@ fn all_damage_is_healed(l: &str, b: &mut Builder) -> Option<Effect> {
 }
 
 inventory::submit! { EffectPattern { name: "statics 7: all damage already dealt to [object] is healed", priority: 100, parse: all_damage_is_healed } }
-
-/// "If another creature you control with a +1/+1 counter on it would be destroyed, instead
-/// remove all +1/+1 counters from it and all damage already dealt to it is healed.": not
-/// regeneration, so it isn't tapped or removed from combat.
-fn would_be_destroyed_instead(l: &str, text: &str, ctx: &CompileContext) -> Option<Vec<Ability>> {
-    if !ctx.is_permanent() {
-        return None;
-    }
-    let (subj, rest) = end(l)
-        .strip_prefix("if ")?
-        .split_once(" would be destroyed, instead ")?;
-    let (other, one) = match subj.strip_prefix("another ") {
-        Some(r) => (true, r),
-        None => (
-            false,
-            subj.strip_prefix("a ")
-                .or_else(|| subj.strip_prefix("an "))?,
-        ),
-    };
-    let (f, false, tail) = parse_object_phrase(one)? else {
-        return None;
-    };
-    if !end(tail).is_empty() || f.zone().is_some_and(|z| z != ZoneKind::Battlefield) {
-        return None;
-    }
-    // "..., instead you may ...": an effect its controller may leave unapplied, and then the
-    // destruction happens (`replacement_grammar_zones.rs`).
-    if rest.starts_with("you may ") {
-        return None;
-    }
-    let f = if other {
-        Filter::and(vec![Filter::Other, f])
-    } else {
-        f
-    };
-    let body = parse_body_with_it(rest, ctx, Sel::TriggerObject)?;
-    if !body.targets.is_empty() || body.modal.is_some() {
-        return None;
-    }
-    Some(static_ability(
-        replacement(
-            ReplacementEvent::Destroy(f),
-            ReplacementAction::Instead(Box::new(body.effect)),
-            false,
-        ),
-        text,
-    ))
-}
-
-inventory::submit! { StaticPattern { name: "statics 7: if [a creature] would be destroyed, instead [effect]", priority: 190, parse: would_be_destroyed_instead } }
 
 /// "If a creature you control would enter while you control an attacking creature, instead it
 /// enters tapped and attacking." (CR 508.4: its controller chooses what it attacks unless
