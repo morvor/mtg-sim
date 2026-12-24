@@ -1,7 +1,7 @@
 //! CR 118.1, 601.2h, 603.2c, 603.10: to pay a cost, a player carries out its instructions. What
 //! one instruction does to several objects is one event ("Sacrifice a Swamp and a Forest"),
 //! and a cost's instructions are carried out one after another, each checked for triggers
-//! right after it (found by the review of rulesguru-rg07).
+//! right after it (register `dig-chosen-then-rest-separate-moves`: one verb is one action).
 
 use crate::r603_audit_common::*;
 use mtg_engine::casting::CastOption;
@@ -35,6 +35,7 @@ fn activate(t: &mut TestGame, source: ObjectId, text: &str) {
 #[test]
 fn permanents_sacrificed_by_one_instruction() {
     cr!("118.1", "602.2b", "601.2h", "603.2c", "608.2f");
+    interp!("dig-chosen-then-rest-separate-moves");
     ruling!(
         "The Gitrog Monster",
         "If multiple land cards are put into your graveyard at once, The Gitrog Monster's last ability triggers only once."
@@ -76,6 +77,7 @@ fn permanents_sacrificed_by_one_instruction() {
 #[test]
 fn cards_discarded_or_exiled_by_one_instruction() {
     cr!("118.1", "118.9", "601.2h", "602.2b", "603.2c", "608.2f");
+    interp!("dig-chosen-then-rest-separate-moves");
     ruling!(
         "Attuned Hunter",
         "If multiple cards leave your graveyard at the same time, Attuned Hunter’s last ability will trigger only once."
@@ -118,6 +120,7 @@ fn cards_discarded_or_exiled_by_one_instruction() {
 #[test]
 fn two_instructions_are_two_events() {
     cr!("118.1", "601.2h", "603.2", "603.2c", "603.10");
+    interp!("dig-chosen-then-rest-separate-moves");
     let disposal = "Ruthless Disposal";
     let electro = "Electrodominance";
     for (creature, watcher, triggers) in [
