@@ -883,7 +883,16 @@ pub fn translate(g: &Group, known: &[&ObjSnap]) -> Result<Translated, Skip> {
                 .into(),
         );
     }
-    if first.state.shared_life {
+    // (It makes no difference to counters being put.)
+    let counters = |r: &Record| {
+        std::iter::once(&r.event).chain(&r.results).all(|e| {
+            matches!(
+                e,
+                EvSnap::AddCounters { .. } | EvSnap::AddCountersTogether { .. }
+            )
+        })
+    };
+    if first.state.shared_life && !g.all().all(counters) {
         return Err("a shared team life total (CR 810.9; not in the reference)".into());
     }
     if first.state.limited_range {

@@ -138,12 +138,23 @@ fn the_sides_agree_on_counters_several_players_put_at_once() {
             "infect_and_toxic_attackers_and_winding_constrictor",
             vec![(0, 3)],
         ),
+        (
+            "infect_blockers_of_two_teammates_and_vizier_of_remedies",
+            vec![(2, 1), (3, 1)],
+        ),
+        (
+            "infect_attackers_of_two_teammates_and_winding_constrictor",
+            vec![(0, 1), (1, 3)],
+        ),
     ] {
         agrees(name);
         let s = scenarios::all().into_iter().find(|s| s.name == name);
         let compared = compare_records(&scenarios::run(&s.unwrap()));
-        let skipped = |c: &&Comparison| matches!(c.status, Status::Skipped(_));
-        assert_eq!(compared.iter().filter(skipped).count(), 0, "{name}");
+        // The damage in a team game isn't compared (a shared life total, CR 810.9), but the
+        // counters it causes are.
+        let skipped = |c: &Comparison| matches!(c.status, Status::Skipped(_));
+        let team_game = name.contains("teammates");
+        assert_eq!(compared.iter().any(skipped), team_game, "{name}");
         // Theirs, which `agrees` found the same as ours: who puts how many.
         let put = compared
             .iter()

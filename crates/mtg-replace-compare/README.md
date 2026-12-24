@@ -108,13 +108,14 @@ simultaneous event compared as one step, what's done instead of part of it inclu
    prints the shapes of those definitions, largest first) or one of a permanent that
    entered or became a copy during the event (the second of two tokens, once the first has
    entered as Essence of the Wild: the reference has the game as the event was proposed),
-   when the event is a keyword action our pipeline replaces as such, or when damage is dealt
+   when the event is a keyword action our pipeline replaces as such, when damage is dealt
    as though its source had wither or infect (Everlasting Torment, Phyrexian Unlife: the
-   reference goes by the source's keywords). An effect that existed, isn't
-   translated and wasn't offered is left out, and the group is compared (or trivial): if
-   our engine should have offered it, neither side shows that. Since the review of
-   replace-ref-update the summary counts those groups and names the effects (each group
-   with `MTG_REPLACE_COMPARE_DEBUG=1`). In the log of the engine's tests then, about 60
+   reference goes by the source's keywords), or in a game in which teams share a life total
+   (CR 810.9), but for counters being put (compared since user-decisions-dec23-d). An effect
+   that existed, isn't translated and wasn't offered is left out, and the group is compared
+   (or trivial): if our engine should have offered it, neither side shows that. Since the
+   review of replace-ref-update the summary counts those groups and names the effects (each
+   group with `MTG_REPLACE_COMPARE_DEBUG=1`). In the log of the engine's tests then, about 60
    compared groups and 2,300 trivial ones had one; where the effect was about the group's
    kind of event, the test was one of the effect's own card and checks that it doesn't
    apply.

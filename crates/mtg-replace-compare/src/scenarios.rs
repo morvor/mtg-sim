@@ -6,6 +6,7 @@
 use mtg_engine::ability::{Duration, Effect, LibraryPosition, PlayerRef, Sel};
 use mtg_engine::decision::Answer;
 use mtg_engine::events::MoveCause;
+use mtg_engine::game::{GameConfig, Variant};
 use mtg_engine::object::Zone;
 use mtg_engine::replace_log::{capture, Record};
 use mtg_engine::replacement::{EtbInfo, MoveEv};
@@ -116,6 +117,41 @@ fn infect_damage_of_two_opponents(t: &mut TestGame, with: &[&str]) {
     t.answer(P0, DecisionKind::Divide, Answer::Numbers(vec![4, 4]));
     t.activate(P0, inferno, 0, &[]).unwrap();
     t.resolve_all();
+}
+
+/// A Two-Headed Giant game, P0 and P1 against P2 and P3: `attackers` attack P2, `blockers` block
+/// the first of them, and combat damage is dealt. `chooser` has a change to only one player's
+/// counters made to `part`'s.
+fn team_combat(
+    t: &mut TestGame,
+    with: (PlayerId, &str),
+    attackers: &[(PlayerId, &str)],
+    blockers: &[(PlayerId, &str)],
+    part: PlayerId,
+) {
+    *t = TestGame::with_config(
+        4,
+        GameConfig {
+            variant: Variant::TwoHeadedGiant,
+            teams: Some(vec![0, 0, 1, 1]),
+            ..Default::default()
+        },
+    );
+    t.battlefield(with.0, with.1);
+    let mut enter = |v: &[(PlayerId, &str)]| -> Vec<ObjectId> {
+        v.iter().map(|(p, card)| t.battlefield(*p, card)).collect()
+    };
+    let (attackers, blockers) = (enter(attackers), enter(blockers));
+    t.set_step(P0, Step::BeginningOfCombat);
+    let attack = attackers.iter().map(|a| (*a, pl(P2))).collect();
+    t.answer(P0, DecisionKind::Attackers, Answer::Attackers(attack));
+    t.advance_to(P0, Step::DeclareAttackers);
+    let block = blockers.iter().map(|b| (*b, attackers[0])).collect();
+    let defenders = t.g.primary_player(P2);
+    t.answer(defenders, DecisionKind::Blockers, Answer::Blockers(block));
+    t.advance_to(P0, Step::DeclareBlockers);
+    t.answer_choose(with.0, &[pl(part)]);
+    t.advance_to(P0, Step::CombatDamage);
 }
 
 /// Moves `objs` onto the battlefield at the same time (one simultaneous zone change), put
@@ -2203,6 +2239,23 @@ pub fn all() -> Vec<Scenario> {
             name: "infect_damage_of_two_opponents_and_vorinclex",
             mirrors: "reading 6: half of each opponent's counters",
             run: |t| infect_damage_of_two_opponents(t, &["Vorinclex, Monstrous Raider"]),
+        },
+        Scenario {
+            name: "infect_blockers_of_two_teammates_and_vizier_of_remedies",
+            mirrors: "reading 6: combat damage of creatures two players control (CR 805.10)",
+            run: |t| {
+                let blockers = [(P2, "Blight Mamba"), (P3, "Septic Rats")];
+                let vizier = (P0, "Vizier of Remedies");
+                team_combat(t, vizier, &[(P0, "Craw Wurm")], &blockers, P3);
+            },
+        },
+        Scenario {
+            name: "infect_attackers_of_two_teammates_and_winding_constrictor",
+            mirrors: "reading 6: poison counters two players give a player at once",
+            run: |t| {
+                let attackers = [(P0, "Blight Mamba"), (P1, "Septic Rats")];
+                team_combat(t, (P2, "Winding Constrictor"), &attackers, &[], P1);
+            },
         },
         Scenario {
             name: "infect_and_toxic_attackers_and_winding_constrictor",
