@@ -18,7 +18,9 @@
 pub mod decisions;
 pub mod discrepancies;
 pub mod interpretations;
+pub mod release_notes;
 pub mod rules;
+pub mod rulesguru;
 pub mod rulings;
 pub mod scryfall;
 pub mod tags;
@@ -200,6 +202,29 @@ macro_rules! ruling {
 macro_rules! interp {
     ($($id:literal),+ $(,)?) => {
         $( $crate::interpretations::assert_interpretation_exists($id); )+
+    };
+}
+
+/// Cite a question of RulesGuru (rulesguru.org) whose situation a test plays out:
+/// `rulesguru!(1234)`. Panics (failing the test) unless `docs/rulesguru/index.tsv` has a
+/// row with that id; `cargo test -p mtg-data` checks that the row names the test. The
+/// question's text never goes in the repository. See [`rulesguru`].
+#[macro_export]
+macro_rules! rulesguru {
+    ($($id:literal),+ $(,)?) => {
+        $( $crate::rulesguru::assert_question_exists($id); )+
+    };
+}
+
+/// Cite a card note of Wizards' release notes that Scryfall's rulings lack:
+/// `release_note!("Card Name", "1a2b3c4d")`, the card and the note's id in
+/// `docs/release-notes/index.tsv`, which leads to the document's link and date. Panics
+/// (failing the test) unless the index has the note for that card. The note's text never
+/// goes in the repository. See [`release_notes`].
+#[macro_export]
+macro_rules! release_note {
+    ($card:literal, $id:literal $(,)?) => {
+        $crate::release_notes::assert_release_note_exists($card, $id)
     };
 }
 

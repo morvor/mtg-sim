@@ -7,7 +7,9 @@
 //! 2. tapping costs (`{T}`, `{Q}`, "tap an untapped creature you control"), then convoke and
 //!    improvise taps (a permanent tapped first can still be sacrificed afterwards);
 //! 3. sacrifices, discards, exiling from hand, counters, then exiling from the graveyard as
-//!    a cost, then life (cards put into the graveyard by earlier costs can then be exiled);
+//!    a cost, then life (cards put into the graveyard by earlier costs can then be exiled,
+//!    but not a discarded card that a replacement effect puts elsewhere:
+//!    `Card::discard_misses_graveyard`);
 //! 4. delve, then mana from the pool, symbol by symbol, in the order {W}{U}{B}{R}{G}, {C},
 //!    {S}, restricted generic, generic.
 //!
@@ -510,7 +512,8 @@ impl<'a> Searcher<'a> {
                         // The graveyard, plus what earlier costs could still put there.
                         let mut n = pl.graveyard.len() as u64;
                         if self.gy_from_hand {
-                            n = n.saturating_add(pl.hand.len() as u64);
+                            let reach = pl.hand.iter().filter(|c| !c.discard_misses_graveyard);
+                            n = n.saturating_add(reach.count() as u64);
                         }
                         if self.gy_from_battlefield {
                             n = n.saturating_add(g.battlefield.len() as u64);
@@ -1121,11 +1124,13 @@ impl<'a> Searcher<'a> {
                 if let Some(pl) = s.game.player_mut(payer) {
                     if let Some(i) = pl.hand.iter().position(|c| c.id == id) {
                         let c = pl.hand.remove(i);
-                        if matches!(cost, NonManaCost::Discard { .. }) {
-                            pl.graveyard.push(c);
-                        } else {
+                        if matches!(cost, NonManaCost::ExileFromHand { .. }) {
                             pl.exile.push(c);
+                        } else if !c.discard_misses_graveyard {
+                            pl.graveyard.push(c);
                         }
+                        // Otherwise it was discarded, but to a zone the model isn't told
+                        // (CR 614.6, 702.35a): it leaves the model.
                     }
                 }
                 if matches!(cost, NonManaCost::Discard { .. }) {

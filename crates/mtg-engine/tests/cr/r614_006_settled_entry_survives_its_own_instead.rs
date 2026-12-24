@@ -158,7 +158,7 @@ fn heart_of_yavimaya_enters_tapped_under_root_maze_unless_spelunking_untaps_it_a
 
 #[test]
 fn vesuva_entering_as_a_copy_of_lotus_vale_enters_as_lotus_vale_or_not_at_all() {
-    cr!("614.6", "614.12", "616.1c", "707.9");
+    cr!("614.6", "614.12", "616.1c", "707.5");
     interp!("settled-entry-survives-its-own-instead");
     ruling!(
         "Vesuva",

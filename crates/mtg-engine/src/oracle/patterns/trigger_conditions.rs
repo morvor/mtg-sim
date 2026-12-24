@@ -152,7 +152,8 @@ fn parse_counted(c: &str) -> Option<Condition> {
         r.strip_suffix(" in your graveyard")?
     };
     let filter = if phrase == "cards" {
-        Filter::Any
+        // Only cards count: a token in a graveyard isn't a card (CR 108.2b).
+        Filter::Card
     } else {
         let (f, plural, tail) = parse_object_phrase(phrase)?;
         if !plural || !end(tail).is_empty() {

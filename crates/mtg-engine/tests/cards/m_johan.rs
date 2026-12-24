@@ -34,11 +34,17 @@ fn johan_cant_attack_if_you_do() {
 fn creatures_tap_if_you_dont() {
     cr!("508.1f");
     let mut t = TestGame::new(2);
-    t.battlefield(P0, "Johan");
+    let johan = t.battlefield(P0, "Johan");
     let bear = t.battlefield(P0, "Grizzly Bears");
     t.answer_yes(P0, false);
     t.advance_to(P0, Step::BeginningOfCombat);
     t.resolve_all();
+    // P0 was given the choice and declined: Johan can attack, and attacking taps.
+    assert!(t
+        .asked()
+        .iter()
+        .any(|(p, d)| *p == P0 && matches!(d, Decision::YesNo { .. })));
+    assert!(t.g.can_attack(johan));
     t.attack(&[(bear, Entity::Player(P1))], &[]);
     assert!(t.obj_now(bear).tapped);
 }

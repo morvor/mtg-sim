@@ -176,19 +176,14 @@ impl Game {
             let min = self.eval_value(&modal.min, ctx).max(0) as u32;
             let max = self.eval_value(&modal.max, ctx).max(min as i64) as u32;
             let modes: Vec<String> = modal.modes.iter().map(|m| m.text.clone()).collect();
-            // Only modes with legal targets can be chosen (CR 700.2a... via 601.2c legality).
-            // "Choose one that hasn't been chosen": modes chosen before can't be.
-            let available: Vec<usize> = (0..modal.modes.len())
-                .filter(|i| self.targets_possible(&modal.modes[*i].targets, ctx, id))
-                .filter(|i| crate::modal_history::may_choose(self, id, &modal.chooser, *i))
-                .collect();
-            // The most of them that can be chosen together (CR 700.2d).
-            let most = crate::mode_players::most_together(self, modal, &available, max, ctx, id);
-            // No mode, or too few, can be chosen: nobody is asked; the spell can't be cast
-            // and a triggered ability is removed from the stack (CR 700.2a, 700.2b).
-            if min > 0 && (available.is_empty() || most < min && !modal.optional) {
+            // Only modes with legal targets can be chosen (CR 700.2a). No mode, or too few, can
+            // be chosen: nobody is asked; the spell can't be cast and a triggered ability is
+            // removed from the stack (CR 700.2a, 700.2b).
+            let Some((available, most)) =
+                crate::mode_players::choosable(self, modal, ctx, id, (id, None))
+            else {
                 return false;
-            }
+            };
             // Those offered: modes whose costs could be paid too (CR 118.3, 700.2h).
             // (Another player who chooses them doesn't pay for them.)
             let (offered, most, together) = costs
@@ -2005,7 +2000,6 @@ impl Game {
                     }
                     if !holds {
                         self.remove_from_stack(id);
-                        self.state_triggers_active.remove(&(src, uid));
                         return;
                     }
                 }
@@ -2016,7 +2010,6 @@ impl Game {
         if all_illegal && !crate::game_rules::resolves_despite_illegal_targets(&body) {
             // CR 608.2b: doesn't resolve.
             self.remove_from_stack(id);
-            self.state_triggers_active.remove(&(src, uid));
             return;
         }
         // CR 603.7h: count the resolutions of this ability this turn (this one included).
@@ -2082,7 +2075,6 @@ impl Game {
         self.action_boundary();
         // CR 608.2n: the ability ceases to exist.
         self.remove_from_stack(id);
-        self.state_triggers_active.remove(&(src, uid));
         // CR 608.2p: then abilities that trigger when it resolves trigger.
         let controller = self.obj(id).controller;
         self.emit(Event::AbilityResolved {
@@ -2173,12 +2165,7 @@ impl Game {
             o.zone = Zone::Nowhere;
             // CR 603.8: a state trigger can trigger again once it has left the stack
             // (resolved, been countered, or otherwise removed).
-            if let Some(StackKind::Triggered { source, ability }) =
-                o.stack.as_deref().map(|s| &s.kind)
-            {
-                let key = (*source, ability.uid);
-                self.state_triggers_active.remove(&key);
-            }
+            self.state_trigger_gone(id);
         }
         self.saved_ctx.remove(&id);
         self.dirty = true;

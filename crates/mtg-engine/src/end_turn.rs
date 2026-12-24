@@ -30,9 +30,12 @@ pub fn end_the_combat_phase_effect() -> Effect {
 /// 725.2a–c).
 fn begin_ending(g: &mut Game) {
     // (a) Abilities that triggered before this process began but haven't been put onto
-    // the stack yet cease to exist.
+    // the stack yet cease to exist. (A state trigger can trigger again then, CR 603.8;
+    // register `state-trigger-never-put-on-the-stack-triggers-again`.)
     g.flush_events();
-    g.pending_triggers.clear();
+    for t in std::mem::take(&mut g.pending_triggers) {
+        g.state_trigger_instance_gone((t.source, t.ability.uid), None);
+    }
     // (b) Exile every object on the stack, including the one that's resolving. Abilities
     // and copies of spells exiled this way cease to exist.
     for id in g.stack.clone().into_iter().rev() {

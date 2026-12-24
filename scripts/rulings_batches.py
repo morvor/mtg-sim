@@ -31,6 +31,7 @@ Usage (from the repo root):
   python3 scripts/rulings_batches.py summary            # overall coverage
   python3 scripts/rulings_batches.py list               # every batch with status counts
   python3 scripts/rulings_batches.py show P042 [--open] # one batch as JSON
+  python3 scripts/rulings_batches.py open [trk frc ...] # the OPEN texts, by card (of these sets)
   python3 scripts/rulings_batches.py card "Card Name"   # one card's rulings and status
 """
 import collections
@@ -371,6 +372,17 @@ def main():
             out.append({'group': key, 'ruling': t, 'status': st,
                         'cards': names_[:60] + ([more.strip()] if more else [])})
         print(json.dumps(out, indent=1, ensure_ascii=False))
+    elif cmd == 'open':
+        # The first card of the wanted sets carries the text (the data has one printing's set).
+        found = []
+        for bid, b in batches.items():
+            for _, t, os_ in b:
+                on = [cards[o] for o in os_ if not args[1:] or cards[o].get('set') in args[1:]]
+                if on and status(os_, t) == 'OPEN':
+                    found.append((min(c['name'] for c in on), bid, t))
+        for name, bid, t in sorted(found):
+            print(f'{name}\t{bid}\t{t}')
+        print(f'{len(found)} open texts', file=sys.stderr)
     elif cmd == 'card':
         oid = names.get(args[1].lower())
         if not oid:

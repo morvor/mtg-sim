@@ -256,11 +256,10 @@ fn gains_keyword_and_becomes_type(l: &str, b: &mut Builder) -> Option<Effect> {
     let r = l
         .strip_prefix("that creature gains ")
         .or_else(|| l.strip_prefix("it gains "))?;
-    let (kw_text, rest) = r.split_once(" and becomes a ")?;
+    let (kw_text, rest) = r
+        .split_once(" and becomes a ")
+        .or_else(|| r.split_once(" and becomes an "))?;
     let subtype = rest.strip_suffix(" in addition to its other creature types")?;
-    if subtype.contains(' ') {
-        return None;
-    }
     let mut mods = Vec::new();
     for a in crate::oracle::keywords::parse_keyword_line(kw_text, b.ctx)? {
         match &a.kind {
@@ -270,12 +269,8 @@ fn gains_keyword_and_becomes_type(l: &str, b: &mut Builder) -> Option<Effect> {
             _ => return None,
         }
     }
-    let mut word = subtype.chars();
-    let first = word.next()?.to_uppercase().collect::<String>();
-    mods.push(Modification::AddSubtypes(vec![SmolStr::new(format!(
-        "{first}{}",
-        word.as_str()
-    ))]));
+    let subtype = crate::types::creature_type_from_word(subtype)?;
+    mods.push(Modification::AddSubtypes(vec![SmolStr::new(subtype)]));
     Some(Effect::Modify {
         what: b.it.clone(),
         mods,
