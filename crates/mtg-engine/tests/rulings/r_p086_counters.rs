@@ -168,9 +168,9 @@ fn melira_the_living_cure_infect_and_toxic_damage_give_one_poison_counter() {
         "Once Melira's replacement effect has been applied in a turn, additional events that would put poison counters on a player don't happen, regardless of any other replacement effects involved."
     );
     // Sheoldred's Headcleaver (toxic 2) with Glistening Oil (infect): its combat damage
-    // gives poison counters twice over, the infect damage's and toxic's (two events,
-    // `infect-and-toxic-poison-counters-are-separate-events`). Melira's effect applies to
-    // the first; the second is an additional event and doesn't happen.
+    // gives poison counters for the infect damage and for toxic, put as one event
+    // (`infect-and-toxic-poison-counters-are-separate-events`): Melira's effect applies to
+    // it.
     let mut t = TestGame::new(2);
     t.battlefield(P0, "Melira, the Living Cure");
     let cleaver = t.battlefield(P1, "Sheoldred's Headcleaver");
@@ -190,13 +190,13 @@ fn melira_the_living_cure_infect_and_toxic_damage_give_one_poison_counter() {
 }
 
 #[test]
-fn infect_and_toxic_poison_counters_are_two_events() {
-    cr!("120.3b", "120.3g", "614.1a");
+fn infect_and_toxic_poison_counters_are_one_event() {
+    cr!("120.3b", "120.3g", "120.4c", "614.1a");
     interp!("infect-and-toxic-poison-counters-are-separate-events");
     // Winding Constrictor: "If you would get one or more counters, you get that many plus
     // one of each of those kinds of counters instead." Sheoldred's Headcleaver (toxic 2)
     // with Glistening Oil (infect) deals 2 combat damage to the Constrictor's controller:
-    // 2 + 1 poison counters for the infect damage, and 2 + 1 for toxic.
+    // 2 poison counters for the infect damage and 2 for toxic, put at once, plus 1.
     let mut t = TestGame::new(2);
     t.battlefield(P0, "Winding Constrictor");
     let cleaver = t.battlefield(P1, "Sheoldred's Headcleaver");
@@ -204,7 +204,71 @@ fn infect_and_toxic_poison_counters_are_two_events() {
     t.set_step(P1, mtg_engine::turn::Step::BeginningOfCombat);
     attack_with(&mut t, &[(cleaver, Entity::Player(P0))]);
     block_and_finish(&mut t, P0, &[]);
-    assert_eq!(poison(&t, P0), 6);
+    assert_eq!(poison(&t, P0), 5);
+}
+
+#[test]
+fn an_infect_creature_and_a_toxic_creature_give_their_poison_counters_as_one_event() {
+    cr!("120.3b", "120.3g", "510.2", "614.1a");
+    interp!("infect-and-toxic-poison-counters-are-separate-events");
+    ruling!(
+        "All Will Be One",
+        "If more than one creature with toxic deals combat damage to a player at the same time, those counters are placed as a single event, and the ability triggers one time."
+    );
+    ruling!(
+        "All Will Be One",
+        "This might be due to a spell or ability resolving, a permanent you control entering the battlefield with counters, or combat damage from a source with toxic, infect, or wither."
+    );
+    // P1's Glistener Elf (infect, 1/1) and Bilious Skulldweller (toxic 1) attack P0. One
+    // trigger, for all of the counters; Winding Constrictor adds one to all of them.
+    for constrictor in [false, true] {
+        let mut t = TestGame::new(2);
+        t.battlefield(P1, "All Will Be One");
+        if constrictor {
+            t.battlefield(P0, "Winding Constrictor");
+        }
+        let elf = t.battlefield(P1, "Glistener Elf");
+        let dweller = t.battlefield(P1, "Bilious Skulldweller");
+        t.set_step(P1, mtg_engine::turn::Step::BeginningOfCombat);
+        attack_with(
+            &mut t,
+            &[(elf, Entity::Player(P0)), (dweller, Entity::Player(P0))],
+        );
+        t.answer(P0, DecisionKind::Blockers, Answer::Blockers(vec![]));
+        t.advance_to(P1, mtg_engine::turn::Step::CombatDamage);
+        t.settle();
+        assert_eq!(poison(&t, P0), if constrictor { 3 } else { 2 });
+        assert_eq!(
+            crate::r_s01_common::triggers_on_stack(&t, "Whenever you put one or more counters"),
+            1
+        );
+    }
+}
+
+#[test]
+fn vorinclex_halves_the_poison_counters_put_at_once_together() {
+    cr!("120.3b", "120.3g", "510.2", "614.1a");
+    interp!("infect-and-toxic-poison-counters-are-separate-events");
+    interp!("simultaneous-damage-counters-one-event");
+    // P0's Vorinclex, Monstrous Raider: "If an opponent would put one or more counters on a
+    // permanent or player, they put half that many of each of those kinds of counters on that
+    // permanent or player instead, rounded down." Two creatures that would each give one
+    // poison counter, by infect or by toxic, give one together (half of 2), not none.
+    for attackers in [
+        ["Glistener Elf", "Bilious Skulldweller"],
+        ["Crawling Chorus", "Bilious Skulldweller"],
+        ["Glistener Elf", "Glistener Elf"],
+    ] {
+        let mut t = TestGame::new(2);
+        t.battlefield(P0, "Vorinclex, Monstrous Raider");
+        let attackers = attackers.map(|n| (t.battlefield(P1, n), Entity::Player(P0)));
+        t.set_step(P1, mtg_engine::turn::Step::BeginningOfCombat);
+        attack_with(&mut t, &attackers);
+        t.answer(P0, DecisionKind::Blockers, Answer::Blockers(vec![]));
+        t.advance_to(P1, mtg_engine::turn::Step::CombatDamage);
+        t.settle();
+        assert_eq!(poison(&t, P0), 1, "{}", t.dump_log());
+    }
 }
 
 // --- Vizier of Remedies -----------------------------------------------------------------------

@@ -130,13 +130,45 @@ pub fn leading_if(l: &str, b: &mut Builder) -> Option<Effect> {
     {
         return None;
     }
+    let of_exiled_card = end(c).starts_with("the exiled card ")
+        && it_is_a_target_permanent(b)
+        && rest.contains(" same name as that card");
     let then = crate::oracle::effects::parse_sentence(rest, b)?;
     let then = other_than_antecedent(then, b)?;
+    let then = if of_exiled_card {
+        named_as_the_card_in_exile(then)?
+    } else {
+        then
+    };
     Some(Effect::If {
         cond,
         then: Box::new(then),
         otherwise: Box::new(Effect::Noop),
     })
+}
+
+/// "If the exiled card is a God card, search its controller's graveyard, hand, and library
+/// for any number of cards with the same name as that card and exile them." (Deicide):
+/// "that card" is the exiled card, so its name is the one it has in exile (The Prismatic
+/// Bridge is Esika, God of the Tree there, CR 712.6a), as its being a God is checked there.
+/// "Its controller" stays the target's.
+fn named_as_the_card_in_exile(e: Effect) -> Option<Effect> {
+    use serde_json::Value as J;
+    let in_exile = serde_json::to_value(Filter::SameNameAs(Box::new(Sel::Var(vars::IT)))).ok()?;
+    fn replace(v: J, with: &J) -> J {
+        match v {
+            J::Object(m)
+                if m.get("SameNameAs")
+                    .is_some_and(|s| s.get("Target").is_some()) =>
+            {
+                with.clone()
+            }
+            J::Array(a) => J::Array(a.into_iter().map(|x| replace(x, with)).collect()),
+            J::Object(m) => J::Object(m.into_iter().map(|(k, x)| (k, replace(x, with))).collect()),
+            other => other,
+        }
+    }
+    serde_json::from_value(replace(serde_json::to_value(e).ok()?, &in_exile)).ok()
 }
 
 /// In a spell's text, "other" ("destroy all other creatures") can't mean other than the

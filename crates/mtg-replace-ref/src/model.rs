@@ -22,7 +22,8 @@ pub enum Zone {
     Stack,
     Exile,
     Command,
-    /// Not in the game yet (a token about to be created).
+    /// Not in the game yet (a token about to be created), or not any more (its owner has
+    /// left the game, CR 800.4a).
     Outside,
 }
 
@@ -117,6 +118,10 @@ pub struct Object {
     /// Controller (battlefield and stack). `None` elsewhere: the owner is then the
     /// player the rules treat as affected (CR 616.1).
     pub controller: Option<PlayerId>,
+    /// On the battlefield: an effect gives its controller control of it, which ends as that
+    /// player leaves the game (CR 800.4a; its owner controls it then). False: it's under
+    /// that player's control by default, and is exiled as they leave if they don't own it.
+    pub control_effect: bool,
     pub zone: Zone,
     pub token: bool,
     pub chars: Chars,
@@ -151,7 +156,9 @@ pub struct Player {
     pub left_game: bool,
     /// An effect says this player can't win the game.
     pub cant_win: bool,
+    /// They won: an effect says so, or every other player has left the game (CR 104.2a).
     pub won: bool,
+    /// They lost, and so left the game (`left_game`, CR 104.5).
     pub lost: bool,
     /// Set when the player draws from an empty library (CR 121.4).
     pub drew_from_empty_library: bool,
@@ -215,6 +222,18 @@ impl GameState {
             .position(|p| p.id == self.active_player)
             .unwrap_or(0);
         (0..n).map(|i| self.players[(start + i) % n].id).collect()
+    }
+    /// The player who makes a choice `p` would make: `p`, or the next player in turn order
+    /// if `p` has left the game (CR 800.4h).
+    pub fn still_in_game(&self, p: PlayerId) -> PlayerId {
+        let n = self.players.len();
+        let Some(i) = self.players.iter().position(|x| x.id == p) else {
+            return p;
+        };
+        (0..n)
+            .map(|k| &self.players[(i + k) % n])
+            .find(|x| !x.left_game)
+            .map_or(p, |x| x.id)
     }
     pub fn apnap_rank(&self, p: PlayerId) -> usize {
         self.apnap()

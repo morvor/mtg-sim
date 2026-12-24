@@ -13,7 +13,7 @@ use crate::types::ObjectId;
 
 /// Whether an effect says the face-down permanent `id` can't be turned face up.
 pub fn cant_be_turned_face_up(g: &Game, id: ObjectId) -> bool {
-    g.statics.restrictions.iter().any(|(s, c, r)| match r {
+    g.cant_effects().iter().any(|(s, c, r)| match r {
         Restriction::CantTurnFaceUp(f) => g.matches(id, f, &Ctx::new(Some(*s), *c)),
         _ => false,
     }) || g.rule_effects.iter().any(|e| match &e.restriction {

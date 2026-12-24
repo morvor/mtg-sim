@@ -5,7 +5,7 @@ use crate::common::*;
 
 /// Laboratory Maniac: "If you would draw a card while your library has no cards in it,
 /// you win the game instead."
-fn lab_maniac(s: &mut S, eff: EffectId, id: ObjectId, controller: PlayerId) -> EffectId {
+pub fn lab_maniac(s: &mut S, eff: EffectId, id: ObjectId, controller: PlayerId) -> EffectId {
     s.creature(id, controller, "Laboratory Maniac", 2, 2);
     s.eff(
         Effect::static_ability(
@@ -28,7 +28,7 @@ fn lab_maniac(s: &mut S, eff: EffectId, id: ObjectId, controller: PlayerId) -> E
 
 /// Notion Thief: "If an opponent would draw a card except the first one they draw in
 /// each of their draw steps, instead that player skips that draw and you draw a card."
-fn notion_thief(s: &mut S, eff: EffectId, id: ObjectId, controller: PlayerId) -> EffectId {
+pub fn notion_thief(s: &mut S, eff: EffectId, id: ObjectId, controller: PlayerId) -> EffectId {
     s.creature(id, controller, "Notion Thief", 3, 1);
     s.eff(Effect::static_ability(
         eff,
@@ -159,7 +159,8 @@ fn notion_thief_other_instructions_still_happen() {
 
 #[test]
 fn notion_thief_first_draw_in_their_draw_step() {
-    cr!("614.1a");
+    cr!("614.1a", "121.1");
+    ruling!("Narset, Parter of Veils", "that draw didn't happen");
     let mut s = S::new(2);
     notion_thief(&mut s, 1, 20, P0);
     s.library(P0, 100, 2);
@@ -211,6 +212,43 @@ fn notion_thief_first_draw_in_their_draw_step() {
     let out = s.run();
     assert_eq!(life(&out, P1), 25);
     assert_eq!(draws(&out), vec![P1, P0]);
+}
+
+/// README reading 13, this reference's inference from CR 121.1 and 121.4: "the first one they
+/// draw" is the first card drawn, which an attempted draw from an empty library isn't.
+#[test]
+fn notion_thief_an_attempted_draw_isnt_the_first_card_drawn() {
+    cr!("121.1", "121.4", "614.11");
+    let mut s = S::new(2);
+    notion_thief(&mut s, 1, 20, P0);
+    s.library(P0, 100, 2);
+    s.input.state.active_player = P1;
+    s.add(200, P1, Zone::Graveyard, chars("Card", &[Sorcery]));
+    s.add(201, P1, Zone::Graveyard, chars("Card", &[Sorcery]));
+    s.step(vec![Event::BeginStep {
+        player: P1,
+        step: Step::Draw,
+    }]);
+    // P1 attempts to draw from an empty library.
+    s.step(vec![Event::draw(P1, 1)]);
+    // Two cards are put into it, and P1 would draw two more times.
+    for id in [201, 200] {
+        s.step(vec![Event::zone_change(
+            id,
+            Zone::Graveyard,
+            Zone::Library,
+            Cause::Effect,
+        )]);
+    }
+    s.step(vec![Event::draw(P1, 2)]);
+    let out = s.run();
+    assert!(out.state.player(P1).unwrap().drew_from_empty_library);
+    // The first card P1 draws in the step is theirs, the next draw is Notion Thief's.
+    assert_eq!(draws(&out), vec![P1, P1, P0]);
+    assert_eq!(hand(&out, P1), vec![200]);
+    assert_eq!(zone_of(&out, 201), Zone::Library);
+    assert_eq!(out.applied(), vec![1]);
+    assert_eq!(out.state.player(P1).unwrap().cards_drawn_this_step, 1);
 }
 
 #[test]

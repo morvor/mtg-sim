@@ -82,7 +82,9 @@ pub struct SpecialState {
     pub casting_if_able: Option<PlayerId>,
     /// That player once they've declined: casting the spell again, they pay its cost from
     /// their mana pool alone, none of their mana abilities (nor special actions that add
-    /// mana) planned or activated (`mana_abilities::sources_inner`, `Effect::CastCard`).
+    /// mana) planned or activated (`mana_abilities::sources_inner`, `Effect::CastCard`). Also
+    /// the player of a mana ability performed again as an illegal action is reversed
+    /// (`kept_mana_abilities::perform_again`).
     pub pool_only: Option<PlayerId>,
     /// The activated abilities being activated right now, innermost last (CR 602.2):
     /// (player, source, ability uid).

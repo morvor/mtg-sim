@@ -179,6 +179,11 @@ pub enum Condition {
     },
     /// The effect's controller's library has no cards in it.
     YourLibraryEmpty,
+    /// Some player in the game has this much life or less ("unless a player has 13 or less
+    /// life", Lakeside Shack).
+    APlayerHasLifeAtMost {
+        life: i64,
+    },
     /// The effect's controller's library has at least as many cards as the event's
     /// amount (Ashiok). Cards that are entering the battlefield don't count (CR 614.13b).
     YourLibraryAtLeastEventAmount,
@@ -327,14 +332,16 @@ pub enum Template {
         player: PlayerExpr,
     },
     /// "Your life total becomes N": the player gains or loses the necessary amount of
-    /// life (CR 119.5); nothing if it's already N.
+    /// life (CR 119.5); nothing if it's already N. The amount is worked out when the
+    /// instruction is carried out, after the ones before it (608.2c; README reading 25).
     SetLife {
         player: PlayerExpr,
         amount: AmountExpr,
     },
     /// Every object the player owns in `zones` (on the battlefield: every permanent they
     /// own, whoever controls it) is put into `to` at the same time ("shuffle your hand,
-    /// your graveyard, and all permanents you own into your library", Lich's Mirror).
+    /// your graveyard, and all permanents you own into your library", Lich's Mirror): what
+    /// is there when the instruction is carried out.
     MoveAll {
         player: PlayerExpr,
         zones: Vec<Zone>,
@@ -461,8 +468,8 @@ pub enum Action {
     },
     /// "As this enters, [sacrifice/exile] any number of ..." (devour, Sutured Ghoul,
     /// CR 614.13). Candidates are objects in `from` matching `filter` (its "you" is the
-    /// entering permanent's controller), never objects entering at the same time, nor
-    /// objects already chosen for another such effect.
+    /// entering permanent's controller), never objects entering or leaving any zone at
+    /// the same time, nor objects already chosen for another such effect (614.13a).
     EnterMoveChosen {
         #[serde(default)]
         filter: ObjFilter,
@@ -477,7 +484,17 @@ pub enum Action {
         #[serde(default)]
         counters_each: Option<(String, u32)>,
     },
+    /// "As this enters, remove all counters from [permanents matching `filter`]. It enters
+    /// with N [counter] counters for each counter removed this way." (Thief of Blood).
+    /// Counters another such effect removes as something else enters at the same time
+    /// aren't removed again (its ruling).
+    EnterRemoveCounters {
+        #[serde(default)]
+        filter: ObjFilter,
+        counters_each: (String, u32),
+    },
     /// "As this enters, you may [cost]. If you don't, it enters tapped." (Breeding Pool)
+    /// Objects the cost moves are chosen as `enter_move_chosen`'s (614.13a).
     EnterOptionalCost {
         cost: Vec<Template>,
     },
@@ -489,13 +506,18 @@ pub enum Action {
     },
     Prevent {
         amount: PreventAmount,
-        /// Additional effect, after the prevention (CR 615.5). `event_amount` in these
-        /// is the amount prevented.
+        /// Additional effect, after the prevention (CR 615.5), except that life gained is
+        /// a part of the damage event (`gain_life`; CR 120.4d's example, README reading
+        /// 23). `event_amount` in these is the amount prevented. Over damage dealt at the
+        /// same time a resolved effect's happens once, with the total, or once for each
+        /// recipient if it refers to it (`event_recipient` etc.); a static ability's once for
+        /// each recipient, and each source if the damage can't be prevented (README
+        /// reading 26).
         #[serde(default)]
         then: Vec<Template>,
     },
     /// `prevent`, but the additional effect happens for each damage event it prevents
-    /// rather than once for all the damage dealt to a recipient at the same time: "If a
+    /// rather than once for the damage dealt at the same time: "If a
     /// source would deal damage to you, prevent that damage and put an incarnation counter
     /// on ~" (Nine Lives's ruling: "If more than one source deals damage to you at once,
     /// prevent the damage from each of them and put that many incarnation counters on Nine
@@ -521,9 +543,10 @@ pub enum Action {
         to: Target,
     },
     /// "Damage that would reduce your life total to less than N reduces it to N
-    /// instead" (applies to the life loss that is damage's result, CR 120.4c, when it
-    /// would take a life total of N or more below N; not to a life total already less
-    /// than N, Fortune Thief's ruling).
+    /// instead" (applies to the life loss that is damage's result, CR 120.4c, when the
+    /// damage event would take a life total of N or more below N, the life the player gains
+    /// in it counted, CR 120.4d's example, and leaves the total at N; not to a life total
+    /// already less than N, Fortune Thief's ruling). README reading 23.
     LifeFloor {
         floor: i64,
     },
@@ -591,6 +614,8 @@ pub struct Effect {
     pub name: String,
     #[serde(default)]
     pub source: Option<ObjectId>,
+    /// "You" in the effect, but not in a static ability's: there it's whoever controls the
+    /// `source` at the time, or its owner if it has no controller (CR 109.5).
     pub controller: PlayerId,
     #[serde(default)]
     pub timestamp: u64,
@@ -619,6 +644,7 @@ pub struct Restriction {
     pub name: String,
     #[serde(default)]
     pub source: Option<ObjectId>,
+    /// As [`Effect::controller`].
     pub controller: PlayerId,
     pub origin: Origin,
     pub pattern: Pattern,
@@ -753,6 +779,54 @@ impl Effect {
     pub fn at(mut self, timestamp: u64) -> Self {
         self.timestamp = timestamp;
         self
+    }
+}
+
+impl Template {
+    /// What of the replaced event the instruction is about, apart from its amount: the
+    /// player or object it affects, and `ObjExpr::EventObject`.
+    pub fn refers_to_event(&self) -> (bool, bool) {
+        let player = |p: PlayerExpr| {
+            (
+                matches!(p, PlayerExpr::EventPlayer | PlayerExpr::Mover),
+                false,
+            )
+        };
+        let object = |o: ObjExpr| (false, o == ObjExpr::EventObject);
+        let recipient = |r: RecipientExpr| match r {
+            RecipientExpr::EventRecipient => (true, false),
+            RecipientExpr::Player(p) => player(p),
+            RecipientExpr::Object(o) => object(o),
+            RecipientExpr::ChooseAny => (false, false),
+        };
+        match self {
+            Template::MoveEventObject { .. } => (false, true),
+            Template::CreateTokens {
+                controller: who, ..
+            }
+            | Template::Draw { player: who, .. }
+            | Template::GainLife { player: who, .. }
+            | Template::LoseLife { player: who, .. }
+            | Template::PayLife { player: who, .. }
+            | Template::Sacrifice { player: who, .. }
+            | Template::Discard { player: who, .. }
+            | Template::MoveChosen { player: who, .. }
+            | Template::ExileTop { player: who, .. }
+            | Template::LookAtTopPutOneInHand { player: who, .. }
+            | Template::WinGame { player: who }
+            | Template::SetLife { player: who, .. }
+            | Template::MoveAll { player: who, .. }
+            | Template::Reveal { player: who, .. } => player(*who),
+            Template::Damage { source, to, .. } => {
+                let (affected, to_object) = recipient(*to);
+                (affected, to_object || object(*source).1)
+            }
+            Template::PutCounters { on, .. } | Template::RemoveCounters { on, .. } => {
+                recipient(*on)
+            }
+            Template::RemoveAllDamage { object: o } | Template::Destroy { object: o } => object(*o),
+            Template::ForEach { template, .. } => template.refers_to_event(),
+        }
     }
 }
 

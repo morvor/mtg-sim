@@ -178,6 +178,13 @@ pub(crate) struct Part {
     before: BTreeMap<Var, Vec<Entity>>,
 }
 
+impl Part {
+    /// Whether nothing is to be put anywhere.
+    pub(crate) fn is_empty(&self) -> bool {
+        self.rec.moves.is_empty() && self.rec.arranged.is_empty()
+    }
+}
+
 /// What became of the objects of a [`Part`].
 #[derive(Debug, Default)]
 pub(crate) struct Moved {

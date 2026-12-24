@@ -383,6 +383,7 @@ fn no_object_entering_or_leaving_with_a_permanent_is_taken_as_it_enters() {
         "Shimatsu the Bloodcloaked",
         "you can't sacrifice any creatures that enter at the same time it does"
     );
+    interp!("as-enters-choices-that-move-nothing-may-take-leaving-objects");
     let taker = |name, takes, from, n| Taker {
         name,
         takes,
@@ -498,6 +499,7 @@ fn enter_paying(cost: &str, zone: Zone, staying: bool) -> (bool, Vec<Vec<String>
 fn the_cost_of_entering_takes_nothing_entering_or_leaving_with_it() {
     // The costs that move objects (cards have few of them: Rescuer Sphinx returns a permanent).
     cr!("614.13a", "614.12a", "118.3");
+    interp!("as-enters-choices-that-move-nothing-may-take-leaving-objects");
     let (hand, graveyard) = (Zone::Hand(P0), Zone::Graveyard(P0));
     for (cost, zone) in [
         ("sacrifice a creature", Zone::Battlefield),

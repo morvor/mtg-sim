@@ -348,13 +348,14 @@ name for one's own.
   (`monarch`, `initiative`, `citys_blessing`, `speed`, `ring_tempted`, `ring_bearer`,
   `dungeons_completed`, `venture`), `commander_damage`, `has_lost`, `has_won`.
 * `battlefield`: every permanent with its **current** characteristics (after all
-  continuous effects, CR 613): `id`, `owner`, `controller`, `name`, `mana_cost`,
-  `mana_value`, `colors`, `supertypes`, `types`, `subtypes`, `power`, `toughness`,
-  `loyalty`, `defense`, `keywords`, `text` (Oracle text), `granted` (abilities its text
-  doesn't show, given by effects), `counters`, `tapped`, `flipped`, `transformed`,
-  `phased_out`, `face_down`, `damage`, `summoning_sick`, `attached_to`, `attachments`,
-  `token`, `combat` (`attacking` whom, `blocked`, `blockers`; `blocking` which
-  attackers), and `choices` (what each player chose for it, "P1 chose war").
+  continuous effects, CR 613; a phased-out one's are those it phased out with): `id`,
+  `owner`, `controller`, `name`, `mana_cost`, `mana_value`, `colors`, `supertypes`,
+  `types`, `subtypes`, `power`, `toughness`, `loyalty`, `defense`, `keywords`, `text`
+  (Oracle text), `granted` (abilities its text doesn't show, given by effects),
+  `counters`, `tapped`, `flipped`, `transformed`, `phased_out`, `face_down`, `damage`,
+  `summoning_sick`, `attached_to`, `attachments`, `token`, `combat` (`attacking` whom,
+  `blocked`, `blockers`; `blocking` which attackers), and `choices` (what each player
+  chose for it, "P1 chose war").
 * `stack`: top first; each with `id`, `kind` (`spell`, `activated_ability`,
   `triggered_ability`), `controller`, `name`, `source`, `text`, chosen `modes`, `x`,
   `targets` (one list per target slot) and `target_names`, and for spells `card`.

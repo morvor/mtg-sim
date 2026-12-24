@@ -1727,6 +1727,7 @@ fn add_mana_with(
             until_end_of_combat: false,
             turn: 0,
             activation: g.player_control.current_activation,
+            made_in: Default::default(),
             // A separate delayed triggered ability for each mana (CR 106.6a).
             rider: rider.as_ref().map(|r| {
                 Box::new(ManaRider {
@@ -1736,6 +1737,9 @@ fn add_mana_with(
             }),
         })
         .collect();
+    // (A mana ability a reversal keeps adds the mana it added the first time.)
+    let units = crate::kept_mana_abilities::mana_added(g, units);
+    let produced: Vec<ManaType> = units.iter().map(|m| m.ty).collect();
     if units.is_empty() {
         // CR 106.5: mana of an undefined type isn't produced.
         return vec![];
@@ -5432,6 +5436,8 @@ pub fn pay_mana(
     for i in idxs {
         let m = g.players[p.idx()].mana_pool.mana.remove(i);
         g.dirty = true;
+        // Which mana abilities paid for the one being activated (CR 734.1).
+        crate::kept_mana_abilities::mana_spent(g, &m);
         spent.push(m.ty);
         snow += m.snow as u32;
         if m.snow {
@@ -5523,6 +5529,10 @@ pub(crate) fn activate_plan(
     enough: impl Fn(&Game, usize) -> bool,
 ) -> Option<()> {
     let infos = planned_infos(plan, spend);
+    // What comes to be meanwhile (a card drawn for mana, a permanent Hostage Taker gives back as
+    // it's sacrificed for mana) isn't planned for anything: the player may choose it for a cost
+    // (CR 601.2g), unless the mana depends on what that cost takes.
+    let known = g.objects.len();
     // The mana that doesn't pay the cost of a mana ability planned: the pool's, and what's made
     // before the sources planned for that cost ([`ManaSource::cost_sources`]).
     let mut apart = 0;
@@ -5539,6 +5549,9 @@ pub(crate) fn activate_plan(
         keep.extend(counted_later(
             g, p, acts, taking, &keep, apart, spend, reserve,
         ));
+        if !plan[k].0.exact {
+            keep.retain(|o| (o.0 as usize) < known);
+        }
         activate_planned(g, p, &plan[k], keep, apart, reserve)?;
     }
     Some(())

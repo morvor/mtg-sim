@@ -483,6 +483,8 @@ pub fn after_leaving(g: &mut Game, old: ObjectId, new: ObjectId, m: &MoveEv) {
                 link: m.etb.link,
                 shuffled_by: m.etb.shuffled_by,
                 shuffled_along: library.is_some_and(|p| shuffled.contains(&p)),
+                // "Exile that card with an ice counter on it instead": each of them.
+                counters: m.etb.counters.clone(),
                 ..Default::default()
             },
             source: m.source,

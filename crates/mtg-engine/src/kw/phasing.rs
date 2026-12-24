@@ -3,11 +3,14 @@
 //!
 //! While phased out, a permanent stays on the battlefield (CR 702.26d) but is treated as
 //! though it doesn't exist (CR 702.26b): [`Game::permanents`] skips it, its abilities
-//! don't function, and it can't be targeted, attack, or block.
+//! don't function, and it can't be targeted, attack, or block. What needs information about
+//! it meanwhile (an ability of it that was on the stack) uses its last known information, as
+//! for a permanent that left the battlefield (CR 113.7a, 608.2h; [`as_it_last_existed`]).
 
 use crate::events::Event;
 use crate::game::Game;
 use crate::keywords::KeywordKind;
+use crate::object::ComputedValues;
 use crate::types::*;
 
 /// CR 502.1, 702.26a: during the active player's untap step, before they untap, their
@@ -93,6 +96,57 @@ pub fn is_phased_out(g: &Game, id: ObjectId) -> bool {
     o.zone == crate::object::Zone::Battlefield && o.phased_out
 }
 
+/// Gives the phased-out permanents the characteristics they had as they phased out: "the
+/// phased-out permanent isn't there anymore" as far as the game is concerned, so what needs
+/// information about one uses its last known information (CR 113.7a, 608.2h; register
+/// `phased-out-source-still-acts`): Spikeshot Elder, 2/2 under Glorious Anthem as it phased
+/// out, deals 2. So does what needs its controller: with Control Magic, which phased out with
+/// it, on it, that's still the player who stole it. (`left_battlefield` has what was attached
+/// to it, and how it fought.) Called as the characteristics have been computed; those it has
+/// now stay in `phased_out_now`, for what mentions phased-out permanents ([`chars_now`]).
+pub fn as_it_last_existed(g: &mut Game) {
+    for i in 0..g.battlefield.len() {
+        let o = &mut g.objects[g.battlefield[i].0 as usize];
+        if !o.phased_out {
+            continue;
+        }
+        let Some(last) = o.before_phasing_out.as_deref() else {
+            continue;
+        };
+        let last = last.clone();
+        o.phased_out_now = Some(Box::new(ComputedValues {
+            controller: std::mem::replace(&mut o.controller, last.controller),
+            chars: std::mem::replace(&mut o.chars, last.chars),
+            copiable: std::mem::replace(&mut o.copiable, last.copiable),
+            base_pt: std::mem::replace(&mut o.base_pt, last.base_pt),
+        }));
+    }
+}
+
+/// The characteristics a permanent has now, phased out or not (Time and Tide's "all
+/// phased-out creatures"): a land that was a creature only until end of turn as it phased
+/// out isn't a phased-out creature the turn after.
+pub fn chars_now(g: &Game, id: ObjectId) -> &crate::object::Characteristics {
+    let o = g.obj(id);
+    o.phased_out_now.as_deref().map_or(&o.chars, |n| &n.chars)
+}
+
+/// `p` has left the game, and the effects that gave them control of permanents have ended (CR
+/// 800.4a): a permanent that phased out under their control and isn't theirs any more is its
+/// controller's now.
+pub fn controller_left(g: &mut Game, p: PlayerId) {
+    for i in 0..g.battlefield.len() {
+        let o = &mut g.objects[g.battlefield[i].0 as usize];
+        let now = o.phased_out_now.as_deref().map(|n| n.controller);
+        if let (Some(last), Some(now)) = (o.before_phasing_out.as_deref_mut(), now) {
+            if last.controller == p {
+                last.controller = now;
+                o.controller = now;
+            }
+        }
+    }
+}
+
 /// CR 702.26b: a phased-out permanent is treated as though it doesn't exist, so no effect
 /// moves it off the battlefield (an effect that remembers it — "exile it at the beginning
 /// of the next end step" — finds nothing while it's phased out). The rules still exile it
@@ -124,8 +178,19 @@ pub fn phase_out(g: &mut Game, objs: Vec<ObjectId>) {
         .copied()
         .filter(|o| !indirect.contains(o))
         .collect();
+    // Its last known information is what it was with everything still there (Glorious Anthem
+    // phasing out with it, and the Equipment attached to it, included), as for permanents
+    // leaving the battlefield together.
+    if g.dirty {
+        g.recompute();
+    }
+    let last: Vec<_> = direct
+        .iter()
+        .chain(indirect.iter())
+        .map(|id| (*id, g.battlefield_status(*id)))
+        .collect();
     let mut phased: Vec<ObjectId> = Vec::new();
-    for id in direct.iter().chain(indirect.iter()).copied() {
+    for (id, status) in last {
         if g.obj(id).phased_out {
             continue;
         }
@@ -134,6 +199,13 @@ pub fn phase_out(g: &mut Game, objs: Vec<ObjectId>) {
         o.phased_out = true;
         o.phased_out_indirectly = indirect.contains(&id);
         o.phased_out_under = Some(under);
+        o.left_battlefield = Some(Box::new(status));
+        o.before_phasing_out = Some(Box::new(ComputedValues {
+            controller: under,
+            chars: o.chars.clone(),
+            copiable: o.copiable.clone(),
+            base_pt: o.base_pt,
+        }));
         phased.push(id);
     }
     for id in &phased {
@@ -180,6 +252,16 @@ pub fn phase_in(g: &mut Game, id: ObjectId) {
         ob.phased_out = false;
         ob.phased_out_indirectly = false;
         ob.phased_out_under = None;
+        ob.left_battlefield = None;
+        ob.before_phasing_out = None;
+        // (Until the characteristics are computed again. Its controller stays the one it
+        // phased out under, so that control changes, CR 702.26f, only if another player has
+        // it then: phasing doesn't change it, CR 702.26d.)
+        if let Some(now) = ob.phased_out_now.take() {
+            ob.chars = now.chars;
+            ob.copiable = now.copiable;
+            ob.base_pt = now.base_pt;
+        }
     }
     // CR 702.26i-j: one whose object left its zone, or whose player left the game, while it
     // was phased out phases in unattached, which triggers nothing. (What phased out

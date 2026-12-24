@@ -6,7 +6,7 @@ use crate::common::*;
 
 /// Grumgully, the Generous: "Each other non-Human creature you control enters with an
 /// additional +1/+1 counter on it."
-fn grumgully(s: &mut S, eff: EffectId, id: ObjectId, controller: PlayerId, zone: Zone) {
+pub fn grumgully(s: &mut S, eff: EffectId, id: ObjectId, controller: PlayerId, zone: Zone) {
     s.add(
         id,
         controller,
@@ -40,7 +40,7 @@ fn typed_creature(name: &str, subtypes: &[&str]) -> Chars {
     }
 }
 
-fn plus_one(out: &Outcome, id: ObjectId) -> u32 {
+pub fn plus_one(out: &Outcome, id: ObjectId) -> u32 {
     out.state
         .obj(id)
         .unwrap()

@@ -230,6 +230,7 @@ fn blink_dog_teleported_by_an_opponent_phases_in_at_that_players_untap_step() {
         "Blink Dog",
         "If they leave the game before their next untap step, Blink Dog phases in as the next untap step begins after their turn would have begun."
     );
+    interp!("phased-out-source-still-acts");
     supported("Act of Treason");
     for leaves in [false, true] {
         // Three players: P1 takes P0's Blink Dog with Act of Treason and teleports it.
@@ -240,15 +241,18 @@ fn blink_dog_teleported_by_an_opponent_phases_in_at_that_players_untap_step() {
         t.resolve_all();
         assert_eq!(controller(&mut t, dog), P1);
         teleport(&mut t, P1, dog);
-        // The turn ends: the control change is over; it's still phased out.
+        // The turn ends: the control change is over; it's still phased out. (What needs its
+        // controller meanwhile uses its last known information; that it isn't P1's any more
+        // shows as it phases in, or as P1 leaves.)
         next_upkeep(&mut t, P2);
-        assert_eq!(controller(&mut t, dog), P0);
+        assert_eq!(controller(&mut t, dog), P1);
         assert!(phased_out(&t, dog));
         if leaves {
             // P1 leaves during P2's turn; P1's next turn would have begun after P0's, so
             // the Dog phases in during P2's next untap step.
             concede(&mut t, P1);
             assert!(t.g.is_live(dog));
+            assert_eq!(controller(&mut t, dog), P0);
             next_upkeep(&mut t, P0);
             assert!(phased_out(&t, dog));
             next_upkeep(&mut t, P2);

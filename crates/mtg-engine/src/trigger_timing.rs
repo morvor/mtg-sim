@@ -19,12 +19,12 @@
 //! middle would show triggers a half-done action, and a check splits the "one or more"
 //! batch (CR 603.2c) at that point.
 //!
-//! Every instruction, nested ones included, still ends the current batch of simultaneous
-//! events ([`Game::end_event_batch`]): keeping an event in one batch is a matter of
-//! simultaneity, not of when triggers are checked. The instructions that replace one of
-//! several simultaneous events (Kalitas, Traitor of Ghet's "instead exile that card and
-//! create ...", applied while all creatures are destroyed) are part of that event (CR
-//! 614.6), so `Game::do_instead` keeps them in its batch.
+//! Every instruction, nested ones included, ends the current batch of simultaneous events
+//! ([`Game::end_event_batch`]) unless the code performing one event holds it together
+//! ([`Game::batch_hold`]): what an effect has happen instead of one of several simultaneous
+//! events ("instead exile it and create a 2/2 black Zombie creature token", as all
+//! creatures are destroyed) is part of that event (CR 614.6), so it's carried out in the
+//! batch of the others (`Game::do_instead`, [`Game::do_waiting_instead`]).
 //!
 //! An atomic action that itself consists of steps the rules perform one after another
 //! (amass: create an Army, then put counters on it, CR 701.47a) calls

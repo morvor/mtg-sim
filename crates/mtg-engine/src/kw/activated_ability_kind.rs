@@ -173,15 +173,18 @@ impl KeywordRules for ActivatedAbilityKind {
         }
         if name == ATTACKING_YOU_OR_YOUR_PLANESWALKER {
             let you = ctx.controller;
-            // A creature that left the battlefield is judged by what it was attacking
-            // before it left (last known information); one removed from combat but still
-            // on the battlefield isn't attacking anything.
+            // A creature that left the battlefield (or phased out) is judged by what it was
+            // attacking before it left (last known information); one removed from combat but
+            // still on the battlefield isn't attacking anything.
             let target = g.combat.as_ref().and_then(|c| {
                 let cur = g.current(id);
                 if let Some(a) = c.attacker(cur) {
                     return a.target;
                 }
-                if g.is_live(cur) && g.obj(cur).zone == crate::object::Zone::Battlefield {
+                if g.is_live(cur)
+                    && g.obj(cur).zone == crate::object::Zone::Battlefield
+                    && !crate::kw::phasing::is_phased_out(g, cur)
+                {
                     return None;
                 }
                 // It must still have been attacking as it left: one removed from combat

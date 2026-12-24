@@ -66,20 +66,170 @@ fn lake_of_the_dead_sacrifices_a_swamp_without_asking() {
 }
 
 #[test]
-fn lotus_vale_with_one_untapped_land_sacrifices_it_and_never_enters() {
-    cr!("614.12", "609.3");
+fn lotus_vale_with_one_untapped_land_never_enters_and_the_land_stays() {
+    cr!("118.3", "118.12", "614.12");
     interp!("enter-sacrifice-instead-partial");
-    // "Sacrifice two untapped lands instead. If you do, ...": with only one, as much as
-    // possible is done (it's sacrificed), but not all of it, so Lotus Vale goes to the
-    // graveyard.
-    let mut t = TestGame::new(2);
-    let forests = t.lands(P0, "Forest", 2);
-    t.g.tap(forests[0]);
-    let vale = t.hand(P0, "Lotus Vale");
-    t.play_land(P0, vale).unwrap();
-    t.settle();
-    assert!(t.in_graveyard(P0, "Lotus Vale"));
-    assert_eq!(t.named_on_battlefield("Forest"), vec![forests[0]]);
+    ruling!(
+        "Hecatomb",
+        "If you have less than 4 creatures, you do not partially sacrifice."
+    );
+    ruling!(
+        "Egon, God of Death // Throne of Death",
+        "If there's only one card in your graveyard, you won't exile it."
+    );
+    // "Sacrifice two untapped lands instead. If you do, ...": a cost, paid in full or not at
+    // all. With only one untapped land, only ~ goes to the graveyard.
+    for name in ["Lotus Vale", "Scorched Ruins"] {
+        let mut t = TestGame::new(2);
+        let forests = t.lands(P0, "Forest", 2);
+        t.g.tap(forests[0]);
+        let vale = t.hand(P0, name);
+        let from = t.asked().len();
+        t.play_land(P0, vale).unwrap();
+        t.settle();
+        assert!(t.in_graveyard(P0, name));
+        assert_eq!(t.named_on_battlefield("Forest"), forests);
+        assert!(
+            !t.asked()[from..]
+                .iter()
+                .any(|(_, d)| matches!(d, mtg_engine::decision::Decision::ChooseEntities { .. })),
+            "{name}: nothing to choose"
+        );
+    }
+}
+
+#[test]
+fn lotus_vale_and_scorched_ruins_entering_together_with_three_lands() {
+    cr!("118.3", "118.12", "614.13a");
+    interp!("enter-sacrifice-instead-partial");
+    // Three untapped lands: two are sacrificed for one of them, and the other goes to the
+    // graveyard without the third. One land: both go to the graveyard, and the land stays.
+    for (lands, entered) in [(3, 1), (1, 0), (4, 2)] {
+        let mut t = TestGame::new(2);
+        t.lands(P0, "Forest", lands);
+        for n in ["Lotus Vale", "Scorched Ruins"] {
+            t.graveyard(P0, n);
+        }
+        let reclaim = t.hand(P0, "Splendid Reclamation");
+        t.g.player_mut(P0)
+            .mana_pool
+            .add_type(mtg_engine::mana::ManaType::G, 4);
+        t.cast(P0, reclaim).go();
+        t.resolve_all();
+        let there = ["Lotus Vale", "Scorched Ruins"]
+            .iter()
+            .filter(|n| !t.named_on_battlefield(n).is_empty())
+            .count();
+        assert_eq!(there, entered, "{lands} lands: {}", t.dump_log());
+        assert_eq!(
+            t.named_on_battlefield("Forest").len(),
+            lands - 2 * entered,
+            "{lands} lands"
+        );
+    }
+}
+
+#[test]
+fn a_land_that_cant_be_sacrificed_isnt_one_of_lotus_vales_two() {
+    cr!("118.3", "701.21a", "614.12");
+    interp!("enter-sacrifice-instead-partial");
+    ruling!(
+        "Assault Suit",
+        "You also can't sacrifice it to pay a cost that requires you to sacrifice a creature."
+    );
+    // Dryad Arbor (a land creature) equipped with Assault Suit ("... can't be sacrificed."):
+    // with one Forest there aren't two lands to sacrifice; with two, both go.
+    for (forests, entered) in [(1, 0), (2, 1)] {
+        let mut t = TestGame::new(2);
+        let arbor = t.battlefield(P0, "Dryad Arbor");
+        let suit = t.battlefield(P0, "Assault Suit");
+        assert!(t.g.attach(suit, Entity::Object(arbor)));
+        t.g.recompute();
+        t.lands(P0, "Forest", forests);
+        let vale = t.hand(P0, "Lotus Vale");
+        t.play_land(P0, vale).unwrap();
+        t.settle();
+        assert_eq!(t.named_on_battlefield("Lotus Vale").len(), entered);
+        assert_eq!(t.in_graveyard(P0, "Lotus Vale"), entered == 0);
+        assert_eq!(
+            t.named_on_battlefield("Forest").len(),
+            forests - 2 * entered
+        );
+        assert!(t.on_battlefield(arbor));
+    }
+}
+
+#[test]
+fn a_land_that_enters_on_other_conditions_isnt_rendered_as_lotus_vale() {
+    cr!("118.3", "118.12");
+    interp!("enter-sacrifice-instead-partial");
+    use mtg_engine::ability::*;
+    use mtg_engine::oracle::render::{render_ability, FaceInfo};
+    // Compiled, "sacrifice two untapped lands instead" is "if two untapped lands can be
+    // sacrificed, sacrifice them ...; otherwise put ~ into its owner's graveyard". One that
+    // checks for another number, or does something else otherwise, is another ability, and the
+    // renderer mustn't put it into the same words.
+    let vale = card("Lotus Vale");
+    let ability = &vale.faces[0].chars.abilities[0];
+    let render = |change: &dyn Fn(&mut Effect)| {
+        let mut a = AbilityDef::clone(ability);
+        let AbilityKind::Static(StaticAbility {
+            effect:
+                StaticEffect::Replacement(ReplacementDef {
+                    action: ReplacementAction::Instead(e),
+                    ..
+                }),
+            ..
+        }) = &mut a.kind
+        else {
+            panic!("{ability:?}");
+        };
+        change(e);
+        render_ability(&a.into(), &FaceInfo::default())
+    };
+    let vales = render(&|_| {});
+    assert!(vales.is_ok(), "{vales:?}");
+    let one = render(&|e| match e {
+        Effect::If {
+            cond: Condition::Compare(_, _, n),
+            ..
+        } => *n = Value::c(1),
+        _ => panic!("{e:?}"),
+    });
+    assert_ne!(one, vales);
+    let stays = render(&|e| match e {
+        Effect::If { otherwise, .. } => **otherwise = Effect::Noop,
+        _ => panic!("{e:?}"),
+    });
+    assert_ne!(stays, vales);
+}
+
+#[test]
+fn vesuva_entering_as_lotus_vale_sacrifices_two_lands_or_none() {
+    cr!("614.12", "707.5", "118.3");
+    interp!("enter-sacrifice-instead-partial");
+    // "You may have this land enter tapped as a copy of any land on the battlefield." As the
+    // copy, it has Lotus Vale's replacement effect: with fewer than two other untapped lands,
+    // it goes to the graveyard and nothing is sacrificed.
+    for forests in [1, 2, 3] {
+        let mut t = TestGame::new(2);
+        let vale = t.battlefield(P1, "Lotus Vale");
+        t.lands(P0, "Forest", forests);
+        let vesuva = t.hand(P0, "Vesuva");
+        t.answer_yes(P0, true);
+        t.answer_choose(P0, &[Entity::Object(vale)]);
+        t.play_land(P0, vesuva).unwrap();
+        t.settle();
+        let entered = usize::from(forests >= 2);
+        let vales = t.named_on_battlefield("Lotus Vale").len();
+        assert_eq!(vales, 1 + entered, "{forests}: {}", t.dump_log());
+        assert_eq!(t.in_graveyard(P0, "Vesuva"), entered == 0, "{forests}");
+        assert_eq!(
+            t.named_on_battlefield("Forest").len(),
+            forests - 2 * entered,
+            "{forests}"
+        );
+    }
 }
 
 #[test]

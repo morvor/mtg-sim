@@ -799,6 +799,19 @@ impl PartialEq for ManaRider {
 }
 impl Eq for ManaRider {}
 
+/// Which activation of a mana ability made a unit of mana (`kept_mana_abilities`; 0: none).
+/// Units made by different activations are otherwise the same mana, so comparing two units
+/// ignores it.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct MadeIn(pub u32);
+
+impl PartialEq for MadeIn {
+    fn eq(&self, _: &Self) -> bool {
+        true
+    }
+}
+impl Eq for MadeIn {}
+
 /// A single unit of mana in a pool.
 #[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
 pub struct Mana {
@@ -827,6 +840,9 @@ pub struct Mana {
     /// (Word of Command, `player_control::PlayerControlState::activations`); 0 otherwise.
     #[serde(default)]
     pub activation: u32,
+    /// The activation that made it, for reversing illegal actions (CR 734.1).
+    #[serde(skip)]
+    pub made_in: MadeIn,
 }
 
 impl Mana {
@@ -841,6 +857,7 @@ impl Mana {
             rider: None,
             turn: 0,
             activation: 0,
+            made_in: MadeIn::default(),
         }
     }
     pub fn can_spend(&self, ctx: &SpendContext) -> bool {
