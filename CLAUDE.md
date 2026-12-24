@@ -11,7 +11,7 @@ instead of relying on memory. Notably: combat damage assignment order no longer 
 ## Crates
 
 - `crates/mtg-data` — loaders: Scryfall cards/rulings/tags, CR parser. Defines the
-  `cr!`, `ruling!`, `interp!` and `rulesguru!` citation macros and the interpretation-register check.
+  `cr!`, `ruling!`, `interp!`, `rulesguru!` and `release_note!` citation macros and the interpretation-register check.
 - `crates/mtg-engine` — the engine.
 - `crates/mtg-api` — external decision interface: per-player observations, every legal
   option for every decision, the JSON agent protocol (`docs/AGENT_PROTOCOL.md`),
@@ -142,6 +142,8 @@ Acquisitions and Deal Broker). Don't implement those; note anything new you run 
   `mtg-tools interpretations --write`): add an entry, or cite an existing one, with
   `interp!("<id>")` in the tests that pin it (`cargo test -p mtg-data` checks the register).
 - Tests playing out a RulesGuru question cite its id, `rulesguru!(1234);`, and never its text (`docs/rulesguru/README.md`).
+- A note of Wizards' release notes that Scryfall doesn't have as a ruling is cited by card and id, `release_note!("Card", "1a2b3c4d");`, never by its text
+  (`docs/release-notes/README.md`; `scripts/release_notes.py` lists them). Once Scryfall has it, `ruling!` replaces it.
 - Rules that have genuinely no engine-testable behavior (purely informational text,
   physical-card presentation, tournament/draft procedures) may be listed in
   `docs/cr-exemptions/<area>.tsv` as `rule<TAB>reason` (one file per area, to avoid merge conflicts). Be conservative: deck-construction rules,
