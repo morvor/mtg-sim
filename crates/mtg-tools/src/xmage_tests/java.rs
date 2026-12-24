@@ -124,6 +124,9 @@ fn quoted(b: &[char], mut i: usize, end: char) -> Result<(String, usize), String
         }
         i += 1;
     }
+    if i >= b.len() {
+        return Err("an unterminated literal".into());
+    }
     Ok((s, i + 1))
 }
 
