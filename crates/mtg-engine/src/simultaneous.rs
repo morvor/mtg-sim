@@ -35,6 +35,8 @@
 //!   them ("for each opponent, you create a token", "for each opponent who does, put a
 //!   +1/+1 counter on each creature you control": one instruction, one event;
 //!   `for_each_events`);
+//! * the cards they have one player draw are one instruction to draw that many cards
+//!   ("for each opponent who can't, you draw a card"; [`combine_draws`]);
 //! * control changes: every player's objects are determined (and chosen, by whoever
 //!   chooses them, each chooser knowing the earlier choices) before any control changes,
 //!   then control of all of them changes at the same time ("each player gains control of
@@ -1871,6 +1873,7 @@ fn perform_instruction(
         }
         plans[i] = Some(plan);
     }
+    combine_draws(g, &mut plans, frames, ctx);
     // Whether any part is an action performed for all of them at once: the first process
     // then follows it, as a batch of its own (CR 608.2f, 603.2c).
     let simultaneous_done = plans.iter().any(|p| {
@@ -1930,6 +1933,48 @@ fn perform_instruction(
             frames.run(g, i, e, ctx);
         }
     }
+}
+
+/// "For each opponent who can't, you draw a card" (Refurbished Familiar), "for each creature
+/// exiled this way, its controller draws a card" (Martyr's Cry): a player who would draw for
+/// several of the parts is given one instruction to draw all those cards (CR 121.2a;
+/// `for_each_events`). The first part that draws then does it for all of them, the players
+/// drawing in turn order (CR 121.2c).
+fn combine_draws(g: &Game, plans: &mut [Option<Plan>], frames: &mut Frames, ctx: &mut Ctx) {
+    let mut parts: Vec<usize> = Vec::new();
+    let mut cards: BTreeMap<PlayerId, u32> = BTreeMap::new();
+    let mut several = false;
+    for (i, plan) in plans.iter().enumerate() {
+        let Some(Plan::Exec(Effect::Draw { who, n })) = plan else {
+            continue;
+        };
+        let before = frames.enter(i, ctx);
+        let k = g.eval_value(n, ctx).max(0) as u32;
+        let times = crate::draw_rules::times_named(g, who, ctx);
+        for p in g.eval_players(who, ctx) {
+            several |= cards.contains_key(&p);
+            *cards.entry(p).or_default() += k * crate::draw_rules::times_of(&times, p);
+        }
+        frames.leave(i, ctx, before, true);
+        parts.push(i);
+    }
+    if !several {
+        return;
+    }
+    let players = crate::draw_rules::draw_order(g, cards.keys().copied().collect());
+    let draw = |p: PlayerId| Effect::Draw {
+        who: PlayerRef::Player(p),
+        n: Value::Const(cards[&p] as i32),
+    };
+    let mut draws: Vec<Effect> = players.into_iter().map(draw).collect();
+    let all = match draws.len() {
+        1 => draws.remove(0),
+        _ => Effect::Seq(draws),
+    };
+    for i in &parts {
+        plans[*i] = Some(Plan::Nothing);
+    }
+    plans[parts[0]] = Some(Plan::Exec(all));
 }
 
 /// Before frame `i`'s object is performed for on its own, the player who orders its
