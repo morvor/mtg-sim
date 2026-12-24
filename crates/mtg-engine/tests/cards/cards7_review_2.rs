@@ -1168,3 +1168,256 @@ fn padishah_emperor_destroys_only_the_greatest_power() {
     t.resolve_all();
     assert!(!t.on_battlefield(big) && t.on_battlefield(small));
 }
+
+// --- New Planet -------------------------------------------------------------------------
+
+/// Checks that `p` has just one New Planet, tapped, a Planet land that taps for a mana of any
+/// color.
+fn one_new_planet(t: &TestGame, p: PlayerId) {
+    let planets = t.named_on_battlefield("New Planet");
+    assert_eq!(planets.len(), 1, "{}", t.dump_log());
+    let o = t.g.obj(planets[0]);
+    assert!(o.tapped && o.is_token() && o.controller == p);
+    assert!(o.chars.is(CardType::Land) && o.chars.has_subtype("Planet"));
+    assert_eq!(o.chars.abilities.len(), 1);
+}
+
+#[test]
+fn the_anomalies_become_a_new_planet() {
+    cr!("111.4", "602.2b", "601.2h");
+    for (card, basic, n) in [
+        ("Artificial Anomaly", "Swamp", 4),
+        ("Gaseous Anomaly", "Island", 6),
+        ("Spatial Anomaly", "Mountain", 5),
+        ("Subspace Anomaly", "Plains", 5),
+        ("Temporal Anomaly", "Forest", 4),
+    ] {
+        let mut t = TestGame::new(2);
+        t.lands(P0, basic, n);
+        let land = t.battlefield(P0, card);
+        let giant = t.battlefield(P1, "Hill Giant");
+        t.library_top(P0, "Shock");
+        t.library_top(P0, "Shock");
+        let ring = t.library_top(P0, "Sol Ring");
+        t.library_top(P0, "Shock");
+        let targets = if card == "Spatial Anomaly" {
+            vec![Entity::Object(giant)]
+        } else {
+            vec![]
+        };
+        // "You may put a permanent card from among them into your hand."
+        t.answer_choose_moved(P0, &[Entity::Object(ring)]);
+        t.activate(P0, land, 1, &targets).unwrap();
+        // Sacrificed as a cost.
+        assert!(t.in_graveyard(P0, card), "{card}");
+        assert_eq!(named(&t, "New Planet"), 0);
+        t.resolve_all();
+        one_new_planet(&t, P0);
+        let lost = if card == "Artificial Anomaly" { 2 } else { 0 };
+        assert_eq!((t.life(P0), t.life(P1)), (20 + lost, 20 - lost), "{card}");
+        let drawn = match card {
+            "Gaseous Anomaly" => 2,
+            "Temporal Anomaly" => 1,
+            _ => 0,
+        };
+        assert_eq!(t.hand_size(P0), drawn, "{card}: {}", t.dump_log());
+        if card == "Temporal Anomaly" {
+            assert!(t.in_hand(P0, "Sol Ring"), "the permanent card");
+        }
+        let marked = if card == "Spatial Anomaly" { 2 } else { 0 };
+        assert_eq!(t.obj_now(giant).damage, marked, "{card}");
+        let officers = of_type(&t, P0, "Officer");
+        let made = if card == "Subspace Anomaly" { 2 } else { 0 };
+        assert_eq!(officers.len(), made, "{card}");
+        for o in officers {
+            assert_eq!(t.pt(o), (1, 1));
+        }
+    }
+}
+
+#[test]
+fn spatial_anomaly_makes_no_planet_when_its_target_is_gone() {
+    cr!("608.2b");
+    ruling!(
+        "Spatial Anomaly",
+        "If the target creature is an illegal target as Spatial Anomaly's last ability tries to resolve"
+    );
+    let mut t = TestGame::new(2);
+    t.lands(P0, "Mountain", 5);
+    let land = t.battlefield(P0, "Spatial Anomaly");
+    let giant = t.battlefield(P1, "Hill Giant");
+    t.activate(P0, land, 1, &[Entity::Object(giant)]).unwrap();
+    t.g.exile_object(giant, None);
+    t.resolve_all();
+    assert_eq!(named(&t, "New Planet"), 0, "{}", t.dump_log());
+    assert!(t.in_graveyard(P0, "Spatial Anomaly"));
+}
+
+#[test]
+fn a_new_planet_gives_saurian_explorer_its_landfall() {
+    cr!("603.6a", "602.5d");
+    ruling!(
+        "Saurian Explorer",
+        "A landfall ability triggers whenever a land you control enters for any reason."
+    );
+    let mut t = TestGame::new(2);
+    let dino = t.battlefield(P0, "Saurian Explorer");
+    t.enter(P0, "David and Carol Marcus, Creators");
+    t.resolve_all();
+    one_new_planet(&t, P0);
+    assert_eq!(t.pt(dino), (6, 5), "{}", t.dump_log());
+    // Its own planet, and only as a sorcery.
+    t.lands(P0, "Forest", 6);
+    t.set_step(P0, Step::Upkeep);
+    assert!(t.activate(P0, dino, 0, &[]).is_err());
+    t.set_step(P0, Step::PrecombatMain);
+    t.activate(P0, dino, 0, &[]).unwrap();
+    t.resolve_all();
+    assert_eq!(named(&t, "New Planet"), 2);
+    assert_eq!(t.pt(dino), (8, 7), "{}", t.dump_log());
+}
+
+// --- Entering as a copy of a card in a graveyard ----------------------------------------
+
+#[test]
+fn ezri_dax_copies_only_a_creature_card_of_yours_that_died_this_turn() {
+    cr!("614.12a", "707.9b");
+    ruling!(
+        "Ezri Dax, Newly Joined",
+        "Treat Ezri Dax as though she were the chosen card entering the battlefield"
+    );
+    let mut t = TestGame::new(2);
+    // In the graveyard without having been on the battlefield, and an opponent's.
+    let discarded = t.graveyard(P0, "Hill Giant");
+    let theirs = t.battlefield(P1, "Serra Angel");
+    t.g.destroy(theirs, None);
+    let visionary = t.battlefield(P0, "Elvish Visionary");
+    let other = t.battlefield(P0, "Grizzly Bears");
+    t.g.destroy(visionary, None);
+    t.g.destroy(other, None);
+    t.settle();
+    let other = t.g.current(other);
+    let visionary = t.g.current(visionary);
+    let theirs = t.g.current(theirs);
+    let hand = t.hand_size(P0);
+    t.answer_yes(P0, true);
+    t.answer_choose(P0, &[Entity::Object(visionary)]);
+    let ezri = t.enter(P0, "Ezri Dax, Newly Joined");
+    let offered = t.asked().into_iter().find_map(|(_, d)| match d {
+        Decision::ChooseEntities { candidates, .. }
+            if candidates.contains(&Entity::Object(visionary)) =>
+        {
+            Some(candidates)
+        }
+        _ => None,
+    });
+    let offered = offered.expect("a card to copy is chosen");
+    assert!(offered.contains(&Entity::Object(other)));
+    assert!(!offered.contains(&Entity::Object(discarded)));
+    assert!(!offered.contains(&Entity::Object(theirs)));
+    t.resolve_all();
+    let ezri = t.g.current(ezri);
+    let o = t.g.obj(ezri);
+    assert_eq!(o.chars.name.as_str(), "Ezri Dax, Newly Joined");
+    assert!(o.chars.supertypes.contains(Supertype::Legendary));
+    for sub in ["Trill", "Elf", "Shaman"] {
+        assert!(o.chars.has_subtype(sub), "{sub}");
+    }
+    assert!(!o.chars.has_subtype("Advisor"));
+    assert_eq!(t.pt(ezri), (1, 1));
+    // Elvish Visionary's "When this creature enters" works.
+    assert_eq!(t.hand_size(P0), hand + 1, "{}", t.dump_log());
+}
+
+#[test]
+fn ezri_dax_has_nothing_to_copy_when_nothing_of_yours_died() {
+    cr!("614.12a");
+    let mut t = TestGame::new(2);
+    t.graveyard(P0, "Hill Giant");
+    t.answer_yes(P0, true);
+    let ezri = t.enter(P0, "Ezri Dax, Newly Joined");
+    t.resolve_all();
+    let ezri = t.g.current(ezri);
+    assert_eq!(t.pt(ezri), (2, 2), "{}", t.dump_log());
+    assert!(t.g.obj(ezri).chars.has_subtype("Advisor"));
+}
+
+#[test]
+fn voq_copies_a_creature_card_in_any_graveyard() {
+    cr!("614.12a", "707.9a");
+    ruling!(
+        "Voq, Torchbearer",
+        "Treat Voq as though he were the chosen card entering the battlefield, except he's also a Klingon Spy and has menace."
+    );
+    let mut t = TestGame::new(2);
+    let trisk = t.graveyard(P1, "Triskelion");
+    t.answer_yes(P0, true);
+    t.answer_choose(P0, &[Entity::Object(trisk)]);
+    let voq = t.enter(P0, "Voq, Torchbearer");
+    t.resolve_all();
+    let voq = t.g.current(voq);
+    let o = t.g.obj(voq);
+    assert_eq!(o.chars.name.as_str(), "Triskelion", "{}", t.dump_log());
+    assert!(!o.chars.supertypes.contains(Supertype::Legendary));
+    for sub in ["Construct", "Klingon", "Spy"] {
+        assert!(o.chars.has_subtype(sub), "{sub}");
+    }
+    assert!(o.chars.has_keyword(KeywordKind::Menace));
+    // "This creature enters with three +1/+1 counters on it" works.
+    assert_eq!(t.counters(voq, counters::PLUS1), 3);
+    assert_eq!(t.zone(trisk), Zone::Graveyard(P1), "only copied");
+}
+
+// --- Khan and Spot ----------------------------------------------------------------------
+
+#[test]
+fn khan_damages_every_opponent_and_their_creatures_only() {
+    cr!("603.6a", "120.3");
+    let mut t = TestGame::new(3);
+    let p2 = PlayerId(2);
+    let mine = t.battlefield(P0, "Hill Giant");
+    let theirs = [
+        t.battlefield(P1, "Hill Giant"),
+        t.battlefield(p2, "Hill Giant"),
+    ];
+    let khan = t.enter(P0, "Khan, Despot by Design");
+    t.resolve_all();
+    assert_eq!((t.life(P0), t.life(P1), t.life(p2)), (20, 19, 19));
+    assert_eq!((t.obj_now(mine).damage, t.obj_now(khan).damage), (0, 0));
+    for c in theirs {
+        assert_eq!(t.obj_now(c).damage, 1, "{}", t.dump_log());
+    }
+}
+
+#[test]
+fn spot_makes_food_for_nontoken_legendary_permanents() {
+    cr!("603.6a", "601.2h");
+    ruling!(
+        "Spot, Felis catus",
+        "If an effect refers to a Food, it means any Food artifact, not just a Food artifact token."
+    );
+    let mut t = TestGame::new(2);
+    let spot = t.enter(P0, "Spot, Felis catus");
+    t.resolve_all();
+    assert_eq!(of_type(&t, P0, "Food").len(), 1, "Spot itself");
+    t.enter(P0, "Grizzly Bears");
+    t.enter(P1, "Isamaru, Hound of Konda");
+    t.resolve_all();
+    assert_eq!(of_type(&t, P0, "Food").len(), 1, "{}", t.dump_log());
+    t.enter(P0, "Isamaru, Hound of Konda");
+    t.resolve_all();
+    assert_eq!(of_type(&t, P0, "Food").len(), 2, "{}", t.dump_log());
+    // A Food that isn't a token pays for the last ability.
+    let tea = t.battlefield(P0, "Tea, Earl Grey, Hot");
+    let ring = t.battlefield(P1, "Sol Ring");
+    t.lands(P0, "Plains", 4);
+    t.answer_choose(P0, &[Entity::Object(tea)]);
+    t.activate(P0, spot, 0, &[Entity::Object(ring)]).unwrap();
+    assert!(
+        t.in_graveyard(P0, "Tea, Earl Grey, Hot"),
+        "{}",
+        t.dump_log()
+    );
+    t.resolve_all();
+    assert!(t.in_graveyard(P1, "Sol Ring"));
+}
