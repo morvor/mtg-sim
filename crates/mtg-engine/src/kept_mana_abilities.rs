@@ -21,6 +21,7 @@ use crate::decision::Answer;
 use crate::events::Event;
 use crate::game::Game;
 use crate::mana::{MadeIn, Mana, ManaType};
+use crate::mana_abilities::PlannedMana;
 use crate::object::Zone;
 use crate::types::*;
 use rand_chacha::ChaCha8Rng;
@@ -39,7 +40,9 @@ pub struct ManaActivation {
     /// last ([`position`]).
     pub from: usize,
     pub to: usize,
+    /// What the payment it was activated for, if any, planned for its mana.
     hint: Option<Vec<ManaType>>,
+    planned: Option<PlannedMana>,
     keep: Vec<ObjectId>,
     reserve: Option<ObjectId>,
     /// The random generators as it began, once those activated to pay for it had resolved: what
@@ -123,6 +126,7 @@ pub fn begin(g: &mut Game, p: PlayerId, source: ObjectId, ability: u64) {
         from,
         to: from,
         hint: g.mana_hint.clone(),
+        planned: g.mana_planned.clone(),
         keep: g.mana_keep.clone(),
         reserve: g.mana_reserve,
         rng: Box::new((g.rng.clone(), g.player_rngs.clone())),
@@ -367,6 +371,7 @@ pub fn perform_again(g: &mut Game, act: &ManaActivation, was: &InAttempt) -> Opt
             .collect(),
     });
     let hint = std::mem::replace(&mut g.mana_hint, Some(act.hint.clone().unwrap_or_default()));
+    let planned = std::mem::replace(&mut g.mana_planned, act.planned.clone());
     let mut kept = objects(&act.keep);
     kept.extend_from_slice(was.gone);
     let keep = std::mem::replace(&mut g.mana_keep, kept);
@@ -398,6 +403,7 @@ pub fn perform_again(g: &mut Game, act: &ManaActivation, was: &InAttempt) -> Opt
     }
     g.reversals.log.again = None;
     g.mana_hint = hint;
+    g.mana_planned = planned;
     g.mana_keep = keep;
     g.mana_reserve = reserve;
     g.special.pool_only = pool_only;

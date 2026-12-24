@@ -5529,6 +5529,10 @@ pub(crate) fn activate_plan(
     enough: impl Fn(&Game, usize) -> bool,
 ) -> Option<()> {
     let infos = planned_infos(plan, spend);
+    // What comes to be meanwhile (a card drawn for mana, a permanent Hostage Taker gives back as
+    // it's sacrificed for mana) isn't planned for anything: the player may choose it for a cost
+    // (CR 601.2g), unless the mana depends on what that cost takes.
+    let known = g.objects.len();
     // The mana that doesn't pay the cost of a mana ability planned: the pool's, and what's made
     // before the sources planned for that cost ([`ManaSource::cost_sources`]).
     let mut apart = 0;
@@ -5545,6 +5549,9 @@ pub(crate) fn activate_plan(
         keep.extend(counted_later(
             g, p, acts, taking, &keep, apart, spend, reserve,
         ));
+        if !plan[k].0.exact {
+            keep.retain(|o| (o.0 as usize) < known);
+        }
         activate_planned(g, p, &plan[k], keep, apart, reserve)?;
     }
     Some(())

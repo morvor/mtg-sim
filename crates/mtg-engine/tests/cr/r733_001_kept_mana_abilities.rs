@@ -421,6 +421,34 @@ fn a_kept_mana_ability_adds_its_mana_for_the_same_player() {
 }
 
 #[test]
+fn a_kept_mana_ability_isnt_asked_again_what_its_payment_settled() {
+    cr!("734.1", "601.2g", "605.4a");
+    interp!("reversal-undoes-mana-abilities");
+    // The payment needs only the {G} the Insight can add, so nobody is asked for its color,
+    // neither the first time nor as the ability is performed again: the one question asked,
+    // which card to discard, has the same answer.
+    for chosen in 0..2 {
+        let mut t = TestGame::new(2);
+        let text = "Whenever you tap an artifact for mana, add one mana of any color, then draw \
+                    a card, then discard a card.";
+        let insight = custom_card("Fertile Insight", "Enchantment", None, text);
+        t.custom(P0, insight, Zone::Battlefield);
+        let stone = custom_card("Plain Stone", "Artifact", None, "{T}: Add {C}.");
+        t.custom(P0, stone, Zone::Battlefield);
+        let hand = ["Giant Growth", "Shock"].map(|n| t.hand(P0, n));
+        t.answer_choose(P0, &[Entity::Object(hand[chosen])]);
+        let spell = dragon_toll(&mut t, "{G}", Zone::Hand(P0));
+        try_to_cast(&mut t, spell);
+        let log = t.dump_log();
+        assert_eq!(t.g.reversals.kept_abilities, 1, "{log}");
+        assert_eq!(pool(&t), [ManaType::G, ManaType::C], "{log}");
+        let zone = |o| t.zone(t.g.current(o));
+        assert_eq!(zone(hand[chosen]), Zone::Graveyard(P0), "{log}");
+        assert_eq!(zone(hand[1 - chosen]), Zone::Hand(P0), "{log}");
+    }
+}
+
+#[test]
 fn a_spell_cast_from_the_top_of_a_library_goes_back_there_above_what_was_drawn() {
     cr!("734.1", "601.2a", "121.1");
     interp!("reversal-undoes-mana-abilities");
