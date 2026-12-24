@@ -150,11 +150,8 @@ fn the_sides_agree_on_counters_several_players_put_at_once() {
         agrees(name);
         let s = scenarios::all().into_iter().find(|s| s.name == name);
         let compared = compare_records(&scenarios::run(&s.unwrap()));
-        // The damage in a team game isn't compared (a shared life total, CR 810.9), but the
-        // counters it causes are.
         let skipped = |c: &Comparison| matches!(c.status, Status::Skipped(_));
-        let team_game = name.contains("teammates");
-        assert_eq!(compared.iter().any(skipped), team_game, "{name}");
+        assert!(!compared.iter().any(skipped), "{name}");
         // Theirs, which `agrees` found the same as ours: who puts how many.
         let put = compared
             .iter()

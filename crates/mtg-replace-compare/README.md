@@ -111,7 +111,9 @@ simultaneous event compared as one step, what's done instead of part of it inclu
    when the event is a keyword action our pipeline replaces as such, when damage is dealt
    as though its source had wither or infect (Everlasting Torment, Phyrexian Unlife: the
    reference goes by the source's keywords), or in a game in which teams share a life total
-   (CR 810.9), but for counters being put (compared since user-decisions-dec23-d). An effect
+   (CR 810.9). Since user-decisions-dec23-d such a game's groups are compared if all they do
+   is put counters and deal damage that changes no player's life (to creatures, or with
+   infect), and no effect is about opponents (to the reference a teammate is one). An effect
    that existed, isn't translated and wasn't offered is left out, and the group is compared
    (or trivial): if our engine should have offered it, neither side shows that. Since the
    review of replace-ref-update the summary counts those groups and names the effects (each

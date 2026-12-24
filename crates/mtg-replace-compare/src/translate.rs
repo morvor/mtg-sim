@@ -883,16 +883,22 @@ pub fn translate(g: &Group, known: &[&ObjSnap]) -> Result<Translated, Skip> {
                 .into(),
         );
     }
-    // (It makes no difference to counters being put.)
-    let counters = |r: &Record| {
-        std::iter::once(&r.event).chain(&r.results).all(|e| {
-            matches!(
-                e,
-                EvSnap::AddCounters { .. } | EvSnap::AddCountersTogether { .. }
-            )
-        })
+    // It makes no difference to counters being put, nor to the damage causing them if no player
+    // gains or loses life by it. (For "an opponent" in a team game, see below.)
+    let keeps_life = |r: &Record| {
+        std::iter::once(&r.event)
+            .chain(&r.results)
+            .all(|e| match e {
+                EvSnap::AddCounters { .. } | EvSnap::AddCountersTogether { .. } => true,
+                EvSnap::Damage { source, target, .. } => {
+                    let source = r.state.objects.iter().find(|o| o.id == *source);
+                    let has = |k: &str| source.is_some_and(|o| o.keywords.iter().any(|x| x == k));
+                    !has("lifelink") && (has("infect") || !matches!(target, EntSnap::Player(_)))
+                }
+                _ => false,
+            })
     };
-    if first.state.shared_life && !g.all().all(counters) {
+    if first.state.shared_life && !g.all().all(keeps_life) {
         return Err("a shared team life total (CR 810.9; not in the reference)".into());
     }
     if first.state.limited_range {
@@ -1928,6 +1934,17 @@ pub fn translate(g: &Group, known: &[&ObjSnap]) -> Result<Translated, Skip> {
         steps: vec![steps],
         policy: r::Policy::FirstListed,
     };
+    // To the reference, which knows no teams, a teammate is an opponent.
+    let about_opponents = || {
+        let effects = serde_json::to_string(&(&input.effects, &input.restrictions));
+        let effects = effects.unwrap_or_default();
+        ["\"opponent\"", "\"each_opponent\""]
+            .iter()
+            .any(|w| effects.contains(w))
+    };
+    if first.state.shared_life && about_opponents() {
+        return Err("an effect about opponents in a team game (not in the reference)".into());
+    }
     let mut t = Translated {
         input,
         keymap,
