@@ -51,15 +51,24 @@ fn add_spell_quality(abilities: &mut [Ability], quality: &Filter) -> Option<()> 
         let AbilityKind::Static(s) = &mut std::sync::Arc::make_mut(a).kind else {
             return None;
         };
-        let StaticEffect::Continuous {
-            affected: Filter::And(parts),
-            ..
-        } = &mut s.effect
-        else {
+        let StaticEffect::Continuous { affected, mods } = &mut s.effect else {
+            return None;
+        };
+        // An effect that applies continuously to spells on the stack (`next_spell.rs`) must
+        // know who cast them: another player may have gained control of one since.
+        let on_the_stack = crate::next_spell::grants_only_stack_abilities(affected, mods);
+        let Filter::And(parts) = affected else {
             return None;
         };
         if !parts.iter().any(|f| matches!(f, Filter::Spell)) {
             return None;
+        }
+        if on_the_stack {
+            for f in parts.iter_mut() {
+                if matches!(f, Filter::ControlledBy(PlayerRel::You)) {
+                    *f = Filter::CastBy(PlayerRel::You);
+                }
+            }
         }
         parts.push(quality.clone());
     }

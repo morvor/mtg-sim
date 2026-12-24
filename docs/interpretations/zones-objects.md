@@ -53,17 +53,17 @@ decision listed in `docs/DEFERRED.md`, not here.
 - Code: `crates/mtg-engine/src/oracle/patterns/paper_referents.rs` (`act_on_the_token`, `the_token_leaves`); `crates/mtg-engine/src/kw/created_by_source.rs`.
 - Tests: `tests/cards/paper_cost_token_referents.rs` (`dance_of_many_exiles_its_token_when_it_leaves`, `dance_of_many_is_sacrificed_when_its_token_leaves`, `dance_of_many_leaving_before_its_token_exists_leaves_the_token_alone`).
 
-## alteration-host-of-two-types: "Another permanent of that type" for a host with both named types
+## alteration-host-of-two-types: "Another permanent of that type" for a host with both named types is a permanent of either type
 - Kind: interpretation
 - Status: decided
-- Rules: 701.3a "To attach an Aura, Equipment, or Fortification to an object or player means to take it from where it currently is and put it onto that object or player. ..."
+- Rules: 701.3a "To attach an Aura, Equipment, or Fortification to an object or player means to take it from where it currently is and put it onto that object or player. ..." / 205.2b "Some objects have more than one card type (for example, an artifact creature). Such objects satisfy the criteria for any effect that applies to any of their card types."
 - Question: Enchantment Alteration moves "target Aura attached to a creature or land to another permanent of that type". For an Aura on a land creature (Dryad Arbor), "that type" could be either.
-- Decision: Decided by the user, Nov 4. A host that's a creature is treated as a creature (the first type named): the Aura moves to another creature.
-- Alternatives: Let the caster choose either type, or allow any permanent sharing either type.
-- Why: The text reads "that type" as one type; a host of both types is rare and the first named type is the simplest reading. Against this reading (found Dec 23): 205.2b, "Some objects have more than one card type (for example, an artifact creature). Such objects satisfy the criteria for any effect that applies to any of their card types.", and the card's older text (quoted Sept 10, 2002, https://groups.google.com/g/rec.games.trading-cards.magic.rules/c/WQBqXJYIbGI), "Move target enchantment from one creature to another or from one land to another." No source answers the case by name. The reading is back with the user (docs/agents/items/user-list-dec23.md, A16).
+- Decision: Decided by the user, Dec 23, switching the reading: "16-20 all look good" (the recommendation: Wild Growth on an animated Treetop Village can move to another creature or another land, the caster's choice). A host that's both a creature and a land satisfies both, so the Aura moves to another creature or another land it can enchant, chosen as the spell resolves.
+- Alternatives: Treat a host that's a creature as a creature only, the first type named: the reading from Nov 4 to Dec 23.
+- Why: 205.2b: such an object satisfies the criteria for any effect that applies to any of its card types. The card's older text (quoted Sept 10, 2002, https://groups.google.com/g/rec.games.trading-cards.magic.rules/c/WQBqXJYIbGI) says so in so many words: "Move target enchantment from one creature to another or from one land to another." Aminatou's Augury's ruling (2018-07-13), on "a spell of that type": "If a nonland card has multiple types, such as an artifact creature, you may cast it as either of those types." Against it only that "that type" is singular; no source answers the case by name, and none takes the first type named (docs/agents/reports/online-research-dec23-2/skeptic_2.md, 7a).
 - Affects: Enchantment Alteration.
 - Code: `crates/mtg-engine/src/oracle/patterns/attach_moves.rs` (`to_another_permanent_of_that_type`).
-- Tests: `tests/cards/c4_attach_moves.rs` (`enchantment_alteration_moves_an_aura_to_a_permanent_of_its_hosts_type`, `enchantment_alteration_treats_a_land_creature_host_as_a_creature`).
+- Tests: `tests/cards/c4_attach_moves.rs` (`enchantment_alteration_moves_an_aura_to_a_permanent_of_its_hosts_type`, `enchantment_alteration_moves_an_aura_on_a_land_creature_to_either_type`).
 
 ## ice-cauldron-last-exiled: Ice Cauldron's "last card exiled with ~" is the last card its first ability exiled with a permission to cast it
 - Kind: interpretation

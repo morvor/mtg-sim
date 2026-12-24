@@ -63,8 +63,8 @@ fn brazen_cannonade_card_is_playable_until_end_of_combat_on_your_next_turn() {
 }
 
 #[test]
-fn brazen_cannonade_permission_ends_with_a_next_turn_that_has_no_combat() {
-    cr!("611.2a");
+fn brazen_cannonade_permission_ends_before_the_postcombat_main_phase_of_a_turn_without_combat() {
+    cr!("611.2a", "505.1a");
     interp!("end-of-combat-on-your-next-turn-without-combat");
     let mut t = TestGame::new(2);
     let bolt = cannonade_exiles(&mut t, "Lightning Bolt");
@@ -74,12 +74,87 @@ fn brazen_cannonade_permission_ends_with_a_next_turn_that_has_no_combat() {
     mana(&mut t, P1);
     t.cast_with(P1, ruse, &[Entity::Player(P0)]).unwrap();
     t.resolve_all();
-    t.advance_to(P0, Step::End);
+    t.advance_to(P0, Step::PrecombatMain);
     mana(&mut t, P0);
-    assert!(may_cast(&mut t, P0, bolt), "still P0's next turn");
-    t.advance_to(P1, Step::Upkeep);
+    assert!(may_cast(&mut t, P0, bolt), "before where combat would be");
+    // The combat phase is skipped: the second main phase is still a postcombat main phase
+    // (CR 505.1a), after the point the permission names.
+    t.advance_to(P0, Step::PostcombatMain);
+    assert_eq!(t.g.turn.combat_phases, 0);
     mana(&mut t, P0);
     assert!(!may_cast(&mut t, P0, bolt));
+}
+
+#[test]
+fn brazen_cannonade_permission_ends_as_the_end_step_begins_without_combat_or_main_phases() {
+    cr!("611.2a", "614.10");
+    interp!("end-of-combat-on-your-next-turn-without-combat");
+    let mut t = TestGame::new(2);
+    let bolt = cannonade_exiles(&mut t, "Lightning Bolt");
+    // P0's next turn has no combat phase (P1's Empty City Ruse) and no main phase (chosen for
+    // P1's Fatespinner: "The player skips each instance of the chosen step or phase").
+    t.battlefield(P1, "Fatespinner");
+    t.advance_to(P1, Step::PrecombatMain);
+    let ruse = t.hand(P1, "Empty City Ruse");
+    mana(&mut t, P1);
+    t.cast_with(P1, ruse, &[Entity::Player(P0)]).unwrap();
+    t.resolve_all();
+    t.answer(P0, DecisionKind::Option, Answer::Index(1));
+    t.advance_to(P0, Step::Upkeep);
+    t.resolve_all();
+    t.advance_to(P0, Step::Draw);
+    mana(&mut t, P0);
+    assert!(may_cast(&mut t, P0, bolt));
+    t.advance_to(P0, Step::End);
+    let log = &t.g.turn.step_log;
+    assert!(!log.iter().any(|s| s.is_combat() || s.is_main()));
+    mana(&mut t, P0);
+    assert!(!may_cast(&mut t, P0, bolt));
+}
+
+#[test]
+fn brazen_cannonade_permission_ends_with_the_first_of_several_combat_phases() {
+    cr!("500.5a", "505.1a", "611.2a");
+    interp!("end-of-combat-on-your-next-turn-without-combat");
+    supported("Aggravated Assault");
+    supported("Stonehorn Dignitary");
+    // P0 activates Aggravated Assault ("After this main phase, there is an additional combat
+    // phase followed by an additional main phase.") in the first main phase of their next
+    // turn, so that turn has two combat phases, or, after P1's Stonehorn Dignitary ("target
+    // opponent skips their next combat phase"), a skipped one and another.
+    for skip in [false, true] {
+        let mut t = TestGame::new(2);
+        let bolt = cannonade_exiles(&mut t, "Lightning Bolt");
+        let assault = t.battlefield(P0, "Aggravated Assault");
+        t.advance_to(P1, Step::PrecombatMain);
+        if skip {
+            t.enter(P1, "Stonehorn Dignitary");
+            t.resolve_all();
+        }
+        t.advance_to(P0, Step::PrecombatMain);
+        t.lands(P0, "Mountain", 5);
+        t.activate(P0, assault, 0, &[]).unwrap();
+        t.resolve_all();
+        if !skip {
+            t.advance_to(P0, Step::EndOfCombat);
+            assert_eq!(t.g.turn.combat_phases, 1);
+            mana(&mut t, P0);
+            assert!(
+                may_cast(&mut t, P0, bolt),
+                "during the additional combat phase"
+            );
+        }
+        // The additional main phase is a postcombat main phase (CR 505.1a).
+        t.advance_to(P0, Step::PostcombatMain);
+        assert_eq!(t.g.turn.combat_phases, u32::from(!skip));
+        mana(&mut t, P0);
+        assert!(!may_cast(&mut t, P0, bolt), "skipped: {skip}");
+        // The turn's own combat phase doesn't bring the permission back.
+        t.advance_to(P0, Step::EndOfCombat);
+        assert_eq!(t.g.turn.combat_phases, 1 + u32::from(!skip));
+        mana(&mut t, P0);
+        assert!(!may_cast(&mut t, P0, bolt), "skipped: {skip}");
+    }
 }
 
 #[test]

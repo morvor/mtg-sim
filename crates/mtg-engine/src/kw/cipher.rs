@@ -37,6 +37,8 @@ const ENCODE: &str = "cipher:you may exile this card encoded on a creature you c
 /// `Effect::Custom` prefix, followed by the encoded card's id: "you may copy the encoded
 /// card and you may cast the copy without paying its mana cost".
 const CAST_COPY: &str = "cipher:copy and cast #";
+/// The encoded card a cipher trigger copies, for [`cast_copy`].
+pub const ENCODED: Var = vars::USER + 47029;
 /// `Condition::Custom`: the source of the context (an exiled card) is still encoded on a
 /// creature.
 const STILL_ENCODED: &str = "cipher:this card is encoded on a creature";
@@ -202,17 +204,15 @@ fn encode(g: &mut Game, ctx: &mut Ctx) {
 }
 
 /// The granted triggered ability: its controller may copy the encoded card (in exile) and
-/// may cast the copy without paying its mana cost, during its resolution.
+/// may cast the copy without paying its mana cost, during its resolution. A card that has
+/// left exile is copied as it last existed there, and the copy is still created in exile
+/// (CR 608.2h, 707.12; register `cipher-copies-the-card-from-last-known-information`).
 fn cast_copy(g: &mut Game, ctx: &mut Ctx, card: ObjectId) {
-    if !g.is_live(card) || g.obj(card).zone != Zone::Exile {
-        return;
-    }
-    const CARD: Var = vars::USER + 71;
-    ctx.set_var(CARD, vec![Entity::Object(card)]);
+    ctx.set_var(ENCODED, vec![Entity::Object(card)]);
     g.exec(
         &Effect::Seq(vec![
             Effect::CopyCard {
-                what: Sel::Var(CARD),
+                what: Sel::Var(ENCODED),
                 named: None,
             },
             Effect::CastCard {

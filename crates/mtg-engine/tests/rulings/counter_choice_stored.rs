@@ -1,10 +1,10 @@
-//! A choice of what to put counters on offers only the objects that can have them (register
-//! `counter-choice-excludes-what-cant-have-them`, decided by the user, Nov 20: "Accept and
-//! fix"), also for a choice the compiled text makes first and stores for the instruction
-//! that puts the counters (Eye of Doom's "each player chooses a nonland permanent and puts a
-//! doom counter on it", Promise of Loyalty's "Each player puts a vow counter on a creature
-//! they control and sacrifices the rest") and for bolster's own choice (CR 701.39a), with
-//! Melira's Keepers ("This creature can't have counters put on it.") among the options.
+//! What a choice of an object to put counters on offers (register
+//! `counter-choice-excludes-what-cant-have-them`), with Melira's Keepers ("This creature
+//! can't have counters put on it.") among the options. A choice that comes before the
+//! counters are put is of any matching object (decided by the user, Dec 23): Eye of Doom's
+//! "each player chooses a nonland permanent and puts a doom counter on it" and bolster's own
+//! choice (CR 701.39a). "Each player puts a vow counter on a creature they control and
+//! sacrifices the rest" (Promise of Loyalty) offers only what can have the counter.
 
 use crate::r_residue_counters_common::*;
 use mtg_engine::decision::Decision;
@@ -31,8 +31,8 @@ fn offered(t: &TestGame, p: PlayerId, from: usize, what: ObjectId) -> (bool, boo
 }
 
 #[test]
-fn eye_of_doom_cant_choose_a_permanent_that_cant_have_counters() {
-    cr!("608.2d", "122.1");
+fn eye_of_doom_can_choose_a_permanent_that_cant_have_counters() {
+    cr!("608.2c", "609.3", "122.1");
     interp!("counter-choice-excludes-what-cant-have-them");
     ruling!(
         "Eye of Doom",
@@ -44,9 +44,10 @@ fn eye_of_doom_cant_choose_a_permanent_that_cant_have_counters() {
     );
     supported("Eye of Doom");
     supported("Melira's Keepers");
+    supported("Mikey & Mona, Mutant Sitters");
     // Eye of Doom enters under P0's control: each player chooses a nonland permanent and
-    // puts a doom counter on it. Melira's Keepers (P1's) isn't offered to either player; P1
-    // tries to choose it anyway and gets the default, another permanent.
+    // puts a doom counter on it. P1 chooses Melira's Keepers, which gets none, and so no
+    // permanent has P1's counter.
     let mut t = TestGame::new(2);
     t.set_step(P0, Step::PrecombatMain);
     let keepers = t.battlefield(P1, "Melira's Keepers");
@@ -60,7 +61,7 @@ fn eye_of_doom_cant_choose_a_permanent_that_cant_have_counters() {
     for p in [P0, P1] {
         let (keepers_offered, asked) = offered(&t, p, from, keepers);
         assert!(asked, "{p:?} chose a permanent\n{}", t.dump_log());
-        assert!(!keepers_offered, "{p:?} was offered Melira's Keepers");
+        assert!(keepers_offered, "{p:?} was offered Melira's Keepers");
     }
     // The active player chose first, then the other player.
     let choosers: Vec<PlayerId> = asked_since(&t, from)
@@ -69,16 +70,30 @@ fn eye_of_doom_cant_choose_a_permanent_that_cant_have_counters() {
         .map(|(p, _)| p)
         .collect();
     assert_eq!(choosers, vec![P0, P1], "{}", t.dump_log());
-    assert_eq!(t.counters(keepers, "doom"), 0);
-    assert!(t.counters(bears, "doom") >= 1, "P0's choice");
-    // P1's invalid answer: another nonland permanent got P1's doom counter (by default the
-    // first one offered, the Bears again or Eye of Doom).
+    let doom = |o| t.counters(o, "doom");
+    assert_eq!((doom(keepers), doom(bears), doom(eye)), (0, 1, 0));
+
+    // Mikey & Mona: "Target player chooses a creature they control and puts two +1/+1
+    // counters on it."
+    let mut t = TestGame::new(2);
+    t.set_step(P0, Step::PrecombatMain);
+    let keepers = t.battlefield(P1, "Melira's Keepers");
+    let bears = t.battlefield(P1, "Grizzly Bears");
+    t.answer(P0, DecisionKind::Modes, Answer::Indices(vec![0]));
+    t.answer_targets(P0, &[Entity::Player(P1)]);
+    t.answer_choose(P1, &[obj(keepers)]);
+    let from = t.asked().len();
+    t.enter(P0, "Mikey & Mona, Mutant Sitters");
+    t.settle();
+    t.resolve_all();
     assert_eq!(
-        t.counters(bears, "doom") + t.counters(eye, "doom"),
-        2,
+        offered(&t, P1, from, keepers),
+        (true, true),
         "{}",
         t.dump_log()
     );
+    assert_eq!(t.counters(keepers, counters::PLUS1), 0);
+    assert_eq!(t.counters(bears, counters::PLUS1), 0);
 }
 
 #[test]
@@ -147,8 +162,8 @@ fn promise_of_loyalty_with_only_a_creature_that_cant_have_counters_sacrifices_it
 }
 
 #[test]
-fn bolster_chooses_among_the_least_toughness_creatures_that_can_have_counters() {
-    cr!("701.39a", "608.2d");
+fn bolster_can_choose_a_creature_that_cant_have_counters() {
+    cr!("701.39a", "609.3");
     interp!("counter-choice-excludes-what-cant-have-them");
     ruling!(
         "Melira's Keepers",
@@ -157,44 +172,74 @@ fn bolster_chooses_among_the_least_toughness_creatures_that_can_have_counters() 
     supported("Honor's Reward");
     supported("Melira's Keepers");
     // Melira's Keepers (4/4) and Serra Angel (4/4) are tied for the least toughness among
-    // P0's creatures: only the Angel can have the counters, so it gets them even though P0
-    // tries to choose the Keepers.
+    // P0's creatures: P0 may choose either. The Keepers get no counters, nor does the Angel.
+    for keep in [true, false] {
+        let mut t = TestGame::new(2);
+        t.set_step(P0, Step::PrecombatMain);
+        let keepers = t.battlefield(P0, "Melira's Keepers");
+        let angel = t.battlefield(P0, "Serra Angel");
+        t.answer_choose(P0, &[obj(if keep { keepers } else { angel })]);
+        let life = t.life(P0);
+        cast_new(&mut t, P0, "Honor's Reward", &[]);
+        t.resolve_all();
+        assert_eq!(t.life(P0), life + 4);
+        let on_angel = if keep { 0 } else { 2 };
+        assert_eq!(t.counters(angel, counters::PLUS1), on_angel);
+        assert_eq!(t.counters(keepers, counters::PLUS1), 0);
+    }
+    // A player who gives no answer bolsters the creature that gets the counters.
     let mut t = TestGame::new(2);
     t.set_step(P0, Step::PrecombatMain);
-    let keepers = t.battlefield(P0, "Melira's Keepers");
+    t.battlefield(P0, "Melira's Keepers");
     let angel = t.battlefield(P0, "Serra Angel");
-    t.answer_choose(P0, &[obj(keepers)]);
     cast_new(&mut t, P0, "Honor's Reward", &[]);
     t.resolve_all();
-    assert_eq!(t.counters(angel, counters::PLUS1), 2, "{}", t.dump_log());
-    assert_eq!(t.counters(keepers, counters::PLUS1), 0);
+    assert_eq!(t.counters(angel, counters::PLUS1), 2);
 }
 
 #[test]
-fn bolster_with_only_a_creature_that_cant_have_counters_at_the_least_toughness_does_nothing() {
-    cr!("701.39a", "608.2d");
+fn optimus_primes_chosen_creature_gains_trample_though_it_cant_have_counters() {
+    cr!("701.39a", "608.2c", "609.3");
     interp!("counter-choice-excludes-what-cant-have-them");
     ruling!(
-        "Melira's Keepers",
-        "Melira's Keepers can't have any kind of counters placed on it, not just -1/-1 counters."
+        "Optimus Prime, Hero // Optimus Prime, Autobot Leader",
+        "If more than one creature is tied for the least toughness, choose one of them."
     );
-    supported("Honor's Reward");
-    supported("Melira's Keepers");
-    // Melira's Keepers (4/4) alone has the least toughness among P0's creatures; Craw Wurm
-    // has a +1/+1 counter (7/5). Bolster's creature is one with the least toughness among
-    // all of P0's creatures (CR 701.39a), the Keepers, which can't have the counters: no
-    // creature gets them, not the Wurm either. The rest of the spell still happens.
-    let mut t = TestGame::new(2);
-    t.set_step(P0, Step::PrecombatMain);
-    let keepers = t.battlefield(P0, "Melira's Keepers");
-    let wurm = t.battlefield(P0, "Craw Wurm");
-    t.g.add_counters(Entity::Object(wurm), counters::PLUS1, 1, None);
-    let life = t.life(P0);
-    cast_new(&mut t, P0, "Honor's Reward", &[]);
-    t.resolve_all();
-    assert_eq!(t.life(P0), life + 4, "{}", t.dump_log());
-    assert_eq!(t.counters(keepers, counters::PLUS1), 0);
-    assert_eq!(t.counters(wurm, counters::PLUS1), 1, "{}", t.dump_log());
+    ruling!(
+        "Tatterkite",
+        "Tatterkite's ability prevents any kind of counter from being placed on it, not just -1/-1 counters."
+    );
+    // "Whenever you attack, bolster 2. The chosen creature gains trample until end of turn.
+    // When that creature deals combat damage to a player this turn, convert Optimus Prime."
+    // Tatterkite (2/1) alone has the least toughness: it's the chosen creature, and so is
+    // every creature Solemnity keeps counters off.
+    const OPTIMUS: &str = "Optimus Prime, Hero // Optimus Prime, Autobot Leader";
+    for (attacker, solemnity) in [("Tatterkite", false), ("Savannah Lions", true)] {
+        supported(attacker);
+        let mut t = TestGame::new(2);
+        let optimus = t.battlefield(P0, OPTIMUS);
+        mtg_engine::dfc::transform(&mut t.g, optimus);
+        let a = t.battlefield(P0, attacker);
+        t.battlefield(P0, "Hill Giant");
+        if solemnity {
+            t.battlefield(P1, "Solemnity");
+        }
+        t.advance_to(P0, Step::PrecombatMain);
+        t.attack(&[(a, Entity::Player(P1))], &[]);
+        assert_eq!(t.counters(a, counters::PLUS1), 0, "{attacker}");
+        assert!(
+            t.obj_now(a)
+                .has_keyword(mtg_engine::keywords::KeywordKind::Trample),
+            "{attacker}: {}",
+            t.dump_log()
+        );
+        assert_eq!(t.life(P1), 18, "{attacker}");
+        assert_eq!(
+            t.obj_now(optimus).face,
+            mtg_engine::object::FaceState::Front,
+            "{attacker}"
+        );
+    }
 }
 
 #[test]

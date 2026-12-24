@@ -37,7 +37,7 @@ Checks failed by compiled cards (a card can fail several):
 ## Compiled cards
 
 - Fully supported (the compiled tier and above): **32543** (99.6%): compiled 32543, with hand-written abilities 0
-- Abilities supported: 61144/61283 (99.8%)
+- Abilities supported: 61143/61282 (99.8%)
 - Deferred, not counted: 48 sticker sheets (see `docs/DEFERRED.md`)
 
 ## Sweep results
@@ -64,6 +64,7 @@ The tier file's every-card results come from these sweeps (a carried-over result
 - 1963 cards, every-card report target/every-card-p2.tsv written 2026-12-24 (a partial sweep, merged over the carried-over results)
 - 476 cards, every-card report target/new-set/every-card-new.tsv written 2026-12-24 (a partial sweep, merged over the carried-over results)
 - 172 cards, every-card report target/every-card-partial.tsv written 2026-12-24 (a partial sweep, merged over the carried-over results)
+- 117 cards, every-card report target/every-card-partial.tsv written 2026-12-24 (a partial sweep, merged over the carried-over results)
 
 ## Regenerating
 
