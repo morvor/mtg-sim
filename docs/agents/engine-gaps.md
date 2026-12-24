@@ -2480,10 +2480,6 @@ docs/agents/items/layers-perf-1.md, Review), not fixed there.
   chosen color, without its {C}; likewise a Plains that adds one mana of any color (Chromatic Lantern) targeted by
   Quarum Trench Gnomes ("colorless mana instead of white mana") as {C} alone (`mana_change::apply_units`). Size: S.
 
-### Left by verified-gap-4 (Dec 23)
-
-- **Slow to compile in a debug build** (S, speed only): Morphic Tide 3.7 s, Over the Top 1.0 s.
-
 ### Cleanup (dead code named by mutation reports)
 
 - triggers.rs (mutation-2/triggers half 1): `keyword_has_trigger`, `check_triggers`, the `Event::Sacrificed` arm of
@@ -2953,3 +2949,15 @@ Left by the review fixes of work item cr-update-2026-11 (Dec 12).
 - **Desertion isn't compared with the replacement reference** (S; `crates/mtg-replace-compare/src/corpus.rs`). Its effect isn't translated, so the 23
   records of the engine's tests with it are skipped: that the card of a spell it counters is a new object rests on the rules and
   tests/cr/r614_006_countered_this_way.rs alone.
+
+## Left by engine-fixes-dec23-6 (Dec 24)
+
+- **"A spell ... from your graveyard" is read as from any graveyard** (S; `oracle/patterns/triggers.rs`, the spell filter's "from your graveyard"
+  and "from a graveyard" give the same `Filter::CastFrom(Graveyard)`): a trigger on casting such a spell would also trigger on one you cast
+  from another player's graveyard (Wrexial, the Risen Deep). `r601_cost_by_cast_zone.rs` and `spell_cost_grammar.rs` ask whose it is.
+- **"For each card returned to your hand this way" counts a commander put into the command zone instead** (S; Paradoxical Outcome, The Eagles
+  Are Coming!, Wanderwine Farewell). By the register's `put-a-card-this-way-asks-where-it-went` (provisional) a clause that names the
+  destination asks where the card went, as "for each card put into your hand this way" already does; these count what was returned (`Var(0)`).
+- **Over the Top still takes 0.6 s to compile in a debug build** (S, speed only; Morphic Tide 2.8 s -> 0.3 s): the patterns that split a clause at
+  ", " and " and " try each part with and without the comma left at its end. Refusing clauses that end with a comma halves it, but Warren
+  Weirding ("creates two 1/1 black Goblin Rogue creature tokens, and those tokens gain haste") needs one.

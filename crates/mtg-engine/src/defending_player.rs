@@ -34,6 +34,28 @@ const CHOSEN_DEFENDER: Var = vars::USER + 31_403;
 /// ([`choose_as_it_resolves`]): the one it means where no attacking creature says which.
 const DEFENDER_WITHOUT_ATTACKER: Var = vars::USER + 31_404;
 
+/// Whether an effect refers to "defending player" itself: not in an ability it gives something,
+/// which chooses for itself, or in what it changes about each of several creatures ("Each
+/// attacking creature gets +1/+0 until end of turn for each nonbasic land defending player
+/// controls."), where the creature says which it is.
+fn means_one_defending_player(v: &serde_json::Value) -> bool {
+    use serde_json::Value as J;
+    let named = |s: &str| {
+        s == "Defending"
+            || s.contains("DefendingPlayer")
+            || s == crate::kw::basic_effects::CLASH_WITH_DEFENDING_PLAYER
+    };
+    match v {
+        J::String(s) => named(s),
+        J::Array(v) => v.iter().any(means_one_defending_player),
+        J::Object(m) => m.iter().any(|(k, v)| {
+            !matches!(k.as_str(), "text" | "mods" | "abilities" | "AddAbility")
+                && (named(k) || means_one_defending_player(v))
+        }),
+        _ => false,
+    }
+}
+
 /// Has the controller of the resolving spell or ability choose which defending player it
 /// means, when there are several and neither an attacking creature it refers to nor its targets
 /// say which (CR 508.5a, 608.2d).
@@ -50,8 +72,7 @@ pub(crate) fn choose_as_it_resolves(
     if ctx.vars.contains_key(&DEFENDER_WITHOUT_ATTACKER) || g.attacked_by_subject(ctx).is_some() {
         return;
     }
-    let refers =
-        |e: &Effect| serde_json::to_string(e).is_ok_and(|s| s.to_lowercase().contains("defending"));
+    let refers = |e: &Effect| serde_json::to_value(e).is_ok_and(|v| means_one_defending_player(&v));
     let named = refers(&body.effect)
         || body.modal.as_ref().is_some_and(|m| {
             let mode = |cm: &ChosenMode| m.modes.get(cm.mode?);

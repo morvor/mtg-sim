@@ -157,6 +157,38 @@ fn the_controller_chooses_the_defending_player_of_an_equipped_creature_that_isnt
     }
 }
 
+#[test]
+fn an_effect_on_attacking_creatures_needs_no_choice_of_defending_player() {
+    // "Each attacking creature gets +1/+0 until end of turn for each nonbasic land defending
+    // player controls."
+    cr!("508.5", "508.5a");
+    supported("Mercadia's Downfall");
+    let mut t = TestGame::new(3);
+    let bears = t.battlefield(P0, "Grizzly Bears");
+    let giant = t.battlefield(P0, "Hill Giant");
+    t.battlefield(P1, "Mutavault");
+    t.lands(P2, "Mishra's Factory", 2);
+    mana_for(&mut t, P0, "Mercadia's Downfall");
+    let downfall = t.hand(P0, "Mercadia's Downfall");
+    t.set_step(P0, Step::BeginningOfCombat);
+    let attacks = vec![(bears, Entity::Player(P1)), (giant, Entity::Player(P2))];
+    t.answer(P0, DecisionKind::Attackers, Answer::Attackers(attacks));
+    t.advance_to(P0, Step::DeclareAttackers);
+    t.cast(P0, downfall).go();
+    t.resolve_all();
+    assert_eq!(
+        (t.pt(bears), t.pt(giant)),
+        ((3, 2), (5, 3)),
+        "{}",
+        t.dump_log()
+    );
+    let which = |(_, d): &(PlayerId, Decision)| {
+        matches!(d, Decision::ChooseEntities { candidates, .. }
+            if candidates.contains(&Entity::Player(P1)))
+    };
+    assert!(!t.asked().iter().any(which), "{:?}", t.asked());
+}
+
 // --- 3. A discarded card in a hidden zone ----------------------------------------------------
 
 #[test]
@@ -603,6 +635,7 @@ fn life_paid_for_mana_isnt_there_to_be_paid_for_a_target() {
 #[test]
 fn a_gift_without_which_there_is_no_target_is_promised_by_default() {
     cr!("601.2b", "601.2c", "702.174a");
+    interp!("unaffordable-choices-arent-offered");
     // "Return target creature an opponent controls ... If the gift was promised, instead return
     // target nonland permanent an opponent controls".
     for (theirs, needed) in [("Bonesplitter", 1), ("Grizzly Bears", 0)] {
@@ -623,6 +656,7 @@ fn a_gift_without_which_there_is_no_target_is_promised_by_default() {
 #[test]
 fn a_splice_without_which_the_spell_cant_be_paid_for_is_made_by_default() {
     cr!("601.2b", "601.2f", "702.47a", "702.47b");
+    interp!("unaffordable-choices-arent-offered");
     // Killian: "Spells you cast that target a creature cost {2} less to cast." Kodama's Reach
     // ({2}{G}) targets one only with Kodama's Might ({G}) spliced onto it: {G}{G}.
     for (forests, castable, needed) in [(1, false, 0), (2, true, 1), (4, true, 0)] {

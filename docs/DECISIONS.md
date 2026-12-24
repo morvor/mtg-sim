@@ -9,13 +9,13 @@ Sections:
 - [Decided by the user](#decided-by-the-user) (143): the user chose the reading, newest first, by date: the user's own words where the entry quotes them, the reading chosen, the alternatives not chosen, and marks of low confidence ("for now", "not sure", "tentatively", ...) or of being on the "Revisit later" list.
 - [Decided by the sources](#decided-by-the-sources) (60): a Wizards ruling, a rule of the Comprehensive Rules or a dated change answers the question, and the entry says so; one line each, with that basis.
 - [Decided by the coordinator or a worker](#decided-by-the-coordinator-or-a-worker) (115): everything else decided: calls the coordinator, a worker or a review made, most of them defaults for choices an agent leaves unanswered. Those whose entry names no decider are listed apart; one line each, with the entry's reasoning.
-- [Provisional](#provisional) (47): calls a reasonable judge could make the other way, awaiting the user.
+- [Provisional](#provisional) (48): calls a reasonable judge could make the other way, awaiting the user.
 - [Revisit later](#revisit-later) (11): readings the user accepted for now but wants to look at again before the project is called done, copied from the finish-line plan.
 - [Ruling discrepancies](#ruling-discrepancies) (94): Wizards rulings the engine doesn't follow in full, or tests on another card than the one the data attaches them to, by kind and review status; a human checks each and reports the erroneous ones to Wizards.
 - [Policies the user set](#policies-the-user-set) (12): standing rules the user set for whole classes of cases (which source wins, who chooses), drawn from their register entries: the user-decided entries of kind policy whose Affects line names more than one case.
 - [Needs a source line](#needs-a-source-line) (0): decided entries whose words about who decided this file can't read; they need a "Decided by ..." line in the usual form, and are never guessed.
 
-365 register entries: 143 decided by the user, 60 by the sources, 115 by the coordinator or a worker (1 of them naming no decider), 47 provisional, 0 needing a source line.
+366 register entries: 143 decided by the user, 60 by the sources, 115 by the coordinator or a worker (1 of them naming no decider), 48 provisional, 0 needing a source line.
 
 ## Decided by the user
 
@@ -796,6 +796,9 @@ Awaiting the user.
 - **`cipher-copies-only-a-card-still-in-exile`**: Cipher's trigger makes no copy once the encoded card has left exile (interpretation, [copy](interpretations/copy.md#cipher-copies-only-a-card-still-in-exile-ciphers-trigger-makes-no-copy-once-the-encoded-card-has-left-exile))
   - Question: A creature with Hidden Strings encoded on it deals combat damage to a player. While the trigger is on the stack, Pull from Eternity puts Hidden Strings into its owner's graveyard. Does the trigger still make a copy, from the card's last known information?
   - Reading proposed: Provisional (registered by work item engine-fixes-dec23-2, Dec 23, for the engine's existing reading; not switched). No: the card is no longer encoded, and there's nothing in exile to copy. If only the creature has left the battlefield, the trigger still copies the card, which is still exiled.
+- **`as-enters-choice-outlasts-the-copy-effect`**: What a permanent became as it entered as a copy of Primal Clay stays once the copy effect ends (interpretation, [copy](interpretations/copy.md#as-enters-choice-outlasts-the-copy-effect-what-a-permanent-became-as-it-entered-as-a-copy-of-primal-clay-stays-once-the-copy-effect-ends))
+  - Question: Cursed Mirror ("As this artifact enters, you may have it become a copy of any creature on the battlefield until end of turn, except it has haste.") enters as a copy of Primal Clay, and its controller chooses 3/3 as it enters. …
+  - Reading proposed: Provisional (work item engine-fixes-dec23-6, Dec 24, awaiting the user). The choice stays: from the next turn on Cursed Mirror is an artifact creature of the size chosen, with the flying or defender chosen, without haste and without what it copied. …
 - **`one-or-more-events-with-a-party-out-of-range`**: A "one or more" ability doesn't trigger on a batch of simultaneous events if any player or object in it is out of range (CR 801.7) (interpretation, [players-multiplayer](interpretations/players-multiplayer.md#one-or-more-events-with-a-party-out-of-range-a-one-or-more-ability-doesnt-trigger-on-a-batch-of-simultaneous-events-if-any-player-or-object-in-it-is-out-of-range-cr-8017))
   - Question: With the limited range of influence option, a player within my range and a player out of it are dealt damage at the same time. Does my "Whenever one or more opponents are dealt noncombat damage" trigger?
   - Reading proposed: Provisional (work item user-decisions-dec23-a, Dec 23, awaiting the user). No: the trigger event is the whole batch, and part of it happened out of range, so it didn't happen "entirely" within it. The engine already judged the objects of a batch so (all of them), but of its players only the one recorded first, so the result depended on the order in which the players were dealt the damage.
