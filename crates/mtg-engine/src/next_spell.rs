@@ -68,11 +68,13 @@ pub fn gives_flash(g: &Game, e: &NextSpellEffect) -> bool {
 /// stack ("[filter] spells you control have [ability]", `Filter::SpellOnStack`, CR
 /// 611.3a). "Gain ... as you cast them" is a one-shot effect the spell keeps (CR 610.5,
 /// `StaticAbility::as_cast`); a "have" grant is lost if it stops applying while the spell
-/// is cast (CR 611.3b, `recheck_static_cast_grants`). Unlike the continuous effect CR
-/// 611.3a-b describe, a "have" grant stays on the spell after it's cast and doesn't reach
-/// spells already on the stack (interpretation `cast-grant-have-after-cast`).
+/// is cast (CR 611.3b, `recheck_static_cast_grants`). An ability that's used as the spell is
+/// cast (convoke, cascade) or that the permanent keeps (blitz's, CR 611.3d) then stays on the
+/// spell. A "have" grant of an ability that works only while the spell is on the stack (split
+/// second) isn't one of these: it applies continuously, as CR 611.3a-b say, to every such
+/// spell on the stack while its source is there (register `cast-grant-have-after-cast`).
 pub fn is_cast_grant(s: &StaticAbility) -> bool {
-    if s.is_cda {
+    if s.is_cda || applies_while_on_the_stack(s) {
         return false;
     }
     let StaticEffect::Continuous { affected, mods } = &s.effect else {
@@ -89,6 +91,40 @@ pub fn is_cast_grant(s: &StaticAbility) -> bool {
                     | Modification::AddKeywordOwnCost(..)
                     | Modification::AddAbility(_)
             )
+        })
+}
+
+/// Whether the abilities a "[filter] spells you cast have [ability]" static ability grants
+/// work only while the spell is on the stack: split second and rebound, and for spells that
+/// never become permanents the abilities that change what their damage does.
+fn applies_while_on_the_stack(s: &StaticAbility) -> bool {
+    let StaticEffect::Continuous { affected, mods } = &s.effect else {
+        return false;
+    };
+    !s.as_cast && grants_only_stack_abilities(affected, mods)
+}
+
+/// [`applies_while_on_the_stack`] for `mods` granted to the spells matching `affected`.
+pub(crate) fn grants_only_stack_abilities(affected: &Filter, mods: &[Modification]) -> bool {
+    fn never_permanents(f: &Filter) -> bool {
+        match f {
+            Filter::Type(t) => matches!(t, CardType::Instant | CardType::Sorcery),
+            Filter::And(v) => v.iter().any(never_permanents),
+            Filter::Or(v) => !v.is_empty() && v.iter().all(never_permanents),
+            _ => false,
+        }
+    }
+    !mods.is_empty()
+        && mods.iter().all(|m| match m {
+            Modification::AddKeyword(k) => match k.kind {
+                KeywordKind::SplitSecond | KeywordKind::Rebound => true,
+                KeywordKind::Lifelink
+                | KeywordKind::Deathtouch
+                | KeywordKind::Wither
+                | KeywordKind::Infect => never_permanents(affected),
+                _ => false,
+            },
+            _ => false,
         })
 }
 
@@ -311,6 +347,9 @@ pub fn spell_put_on_stack(g: &mut Game, spell: ObjectId, p: PlayerId) {
 /// Once the spell's total cost is paid (CR 601.2h-i): static abilities whose grants depend
 /// on the mana spent to cast it make it gain their abilities (CR 611.3a).
 pub fn grant_after_payment(g: &mut Game, spell: ObjectId) {
+    // (The mana spent on it can also decide what a continuous effect gives it: Shadow the
+    // Hedgehog's split second.)
+    g.dirty = true;
     g.recompute();
     let mut apply: Vec<(ObjectId, PlayerId, Vec<Modification>)> = Vec::new();
     for id in g.live_objects() {

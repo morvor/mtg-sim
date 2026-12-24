@@ -1945,7 +1945,7 @@ spend-as-any-type permission on gaps-fixes-3's brief. New here:
 - **A reading, registered by the item's review** (noticed while pinning `shuffle-instead-shuffled-by-the-owner`, not
   in a swept passage; now `modified-event-caused-only-by-a-resolving-spell-or-ability`, decided by the user on Dec 23, with
   Lich's Mirror read the same way; Kalitas, Traitor of Ghet and Rest in Peace with Hero of Bretagard and Ranar are
-  `exile-by-your-replacement-effect-isnt-your-ability-exiling`, provisional): "Whenever a spell or ability causes a
+  `exiled-by-the-ability-whose-replacement-effect-exiles`, decided the same day the other way): "Whenever a spell or ability causes a
   player to shuffle their library" (Psychogenic Probe; Widespread Panic's "causes its controller to") looks for the
   spell or ability resolving as the event happens (`kw/trigger_events.rs`, `CAUSED_BY_SPELL_OR_ABILITY`:
   `g.resolving`), as the engine reads a replacement effect's modified event as caused by what caused the event it
@@ -2452,7 +2452,9 @@ docs/agents/items/layers-perf-1.md, Review), not fixed there.
   cost is then sacrificed for another (Springleaf Drum's creature; the register's
   `mana-abilities-planned-with-the-objects-their-costs-take`), and one where a creature whose own mana ability
   sacrifices something is then sacrificed for the cost of the one that costs mana (Priest of Yawgmoth, for Selvala,
-  Heart of the Wilds with Phyrexian Altar). Underestimates; no plan has mana that can't be made. Size: M.
+  Heart of the Wilds with Phyrexian Altar). And one whose permanent is sacrificed for its own mana cost (rulesguru-2:
+  Blood Celebrant to Phyrexian Tower) isn't planned with mana already in the pool for that cost: with {G} there, Nomadic
+  Elf's {1}{G} and the Tower don't pay {W}{B}. Underestimates; no plan has mana that can't be made. Size: M.
 - **A card cast from a graveyard is still counted there while castability is judged** (pre-existing; leftovers-dec23-1's
   third review, by random boards paid by hand): Crypt of Agadeem ("{2}, {T}: Add {B} for each black creature card in your
   graveyard.") counts the black creature card that Underworld Breach would let its player cast, so a spell one {B} too
@@ -3077,3 +3079,11 @@ Two errors in Grand Melee, both older than the item, that its review found by re
   asked of the targeting object itself. `stack_export.rs` has the same reading, so `stack-diff` can't see it: change both. Test:
   `tests/cards/restriction_grammar_rules.rs` with `target_candidates`, Grizzly Bears with Spectral Shield and Shanna against Ulamog.
 - New cards that compile to the wrong thing: `docs/agents/items/cards7-review.md`.
+
+## Left by the review of user-decisions-dec23-d, points 13, 14, 18 and 25 (Dec 24)
+
+- **The creature Lim-Dûl the Necromancer returns isn't a Zombie as it enters** (S, one card). "If it's a creature, it's a Zombie in addition to its
+  other creature types." compiles to a change made once the card is on the battlefield (`conditional_rider` leaves a condition about the
+  permanent itself to `conditional_followups`), so Noxious Ghoul doesn't see a Zombie enter. What an effect says a permanent it returns "is"
+  applies as the permanent enters (CR 611.2e), as it does for Grave Betrayal and the rest: `Destination::with_mods` needs a condition that
+  looks at the permanent as it enters.

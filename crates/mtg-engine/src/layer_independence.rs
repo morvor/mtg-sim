@@ -56,6 +56,7 @@ fn reads(s: &StaticAbility, layer: Layer) -> Set {
         | Modification::RemoveSupertypes(_)
         | Modification::AddSubtypes(_)
         | Modification::RemoveSubtypes(_)
+        | Modification::SetSubtypes(_)
         | Modification::SetTypes { .. }
         | Modification::AllCreatureTypes
         | Modification::RemoveAllCreatureTypes
@@ -84,6 +85,7 @@ fn writes(s: &StaticAbility, layer: Layer) -> Set {
         | Modification::RemoveSupertypes(_)
         | Modification::AddSubtypes(_)
         | Modification::RemoveSubtypes(_)
+        | Modification::SetSubtypes(_)
         | Modification::SetTypes { .. }
         | Modification::AllCreatureTypes
         | Modification::RemoveAllCreatureTypes => TYPES,
