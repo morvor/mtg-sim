@@ -7,6 +7,7 @@
 use crate::ability::*;
 use crate::eval::Ctx;
 use crate::game::Game;
+use crate::object::Zone;
 use crate::types::ObjectId;
 
 /// The restrictions of this kind that apply to `id`: (source, controller).
@@ -52,14 +53,15 @@ pub fn cant_be_enchanted(g: &Game, target: ObjectId, newly: bool) -> bool {
 
 /// Whether "other players can't gain control of [it]" stops `player` from gaining
 /// control of `id` from `from`, its controller so far: a restriction controlled by `from`
-/// applies to it (evaluated as `from` controls it).
+/// applies to it (evaluated as `from` controls it). It's about permanents ("noncreature
+/// artifacts you control", CR 109.2): a spell can change hands (Commandeer).
 pub fn control_gain_prohibited(
     g: &Game,
     id: ObjectId,
     from: crate::types::PlayerId,
     player: crate::types::PlayerId,
 ) -> bool {
-    if player == from || !g.is_live(id) {
+    if player == from || !g.is_live(id) || g.obj(id).zone != Zone::Battlefield {
         return false;
     }
     g.all_restrictions()

@@ -9,8 +9,10 @@
 //! activate mana abilities (CR 601.2g): a permanent sacrificed for its own mana (Blood
 //! Vassal, "Sacrifice this creature: Add {B}{B}.") is in the graveyard by then, and can be
 //! exiled for delve too. When the cost can't be paid with the cards already there, the
-//! payment is planned with those permanents' cards too ([`plan_with_fed_cards`]), and
-//! their mana abilities are activated before the cards are chosen.
+//! payment is planned with those permanents' cards too ([`plan_with_fed_cards`]), and the
+//! mana abilities it uses are activated, as far as those permanents', before the cards are
+//! chosen: in the order planned, so that one that counts such a permanent makes its mana
+//! before that's sacrificed (Gaea's Cradle, then Blood Vassal).
 //!
 //! The exiled cards are recorded in `CastInfo::delved`: they're the cards "exiled with"
 //! the spell and the permanent it becomes (Murktide Regent), found with
@@ -24,8 +26,8 @@ use crate::eval::Ctx;
 use crate::events::MoveCause;
 use crate::game::Game;
 use crate::keywords::{Keyword, KeywordKind};
-use crate::mana::{CostNeed, FedToDelve, ManaCost, ManaSymbol, ManaType};
-use crate::mana_abilities::{activate_planned, plan_payment_by, ManaSource};
+use crate::mana::{CostNeed, FedToDelve, ManaCost, ManaSymbol, SpendContext};
+use crate::mana_abilities::{activate_plan, plan_payment_by, ManaSource, Plan};
 use crate::object::{CastMethod, Characteristics, Zone};
 use crate::payment_rules;
 use crate::replacement::{EtbInfo, MoveEv, ReplEvent};
@@ -58,6 +60,22 @@ impl KeywordRules for Delve {
         true
     }
 
+    fn activate_mana_abilities_first(
+        &self,
+        g: &mut Game,
+        p: PlayerId,
+        spell: ObjectId,
+        cost: &Cost,
+    ) {
+        let chars = g.obj(spell).chars.clone();
+        let method = cast_method(g, spell);
+        let there = cards_there(g, p, spell).len() as u32;
+        if let Some(fed) = plan_with_fed_cards(g, p, spell, &chars, &method, cost, there) {
+            let fed_all = |_: &Game, activated| activated == fed.until;
+            activate_plan(g, p, &fed.plan, &fed.spend, Some(spell), fed_all);
+        }
+    }
+
     fn pay_mana_otherwise(
         &self,
         g: &mut Game,
@@ -70,15 +88,8 @@ impl KeywordRules for Delve {
             return Ok(());
         };
         let n = generic(&m);
-        let chars = g.obj(spell).chars.clone();
         let method = cast_method(g, spell);
-        let there = g.player(p).graveyard.len() as u32;
-        if let Some((plan, _)) = plan_with_fed_cards(g, p, spell, &chars, &method, cost, there) {
-            for (src, types) in plan {
-                activate_planned(g, p, &src, types, Some(spell));
-            }
-        }
-        let cards = g.player(p).graveyard.clone();
+        let cards = cards_there(g, p, spell);
         if n == 0 || cards.is_empty() {
             return Ok(());
         }
@@ -151,11 +162,10 @@ impl KeywordRules for Delve {
         method: &CastMethod,
         cost: &mut Cost,
     ) {
-        // The card being cast leaves the graveyard first (CR 601.2a).
-        let there = g.player(p).graveyard.iter().filter(|c| **c != card).count() as u32;
-        let fed = plan_with_fed_cards(g, p, card, chars, method, cost, there).map_or(0, |x| x.1);
+        let there = cards_there(g, p, card).len() as u32;
+        let fed = plan_with_fed_cards(g, p, card, chars, method, cost, there);
         if let Some(m) = cost.mana.as_mut() {
-            m.reduce_generic(there + fed);
+            m.reduce_generic(there + fed.map_or(0, |x| x.cards));
         }
     }
 
@@ -171,12 +181,21 @@ fn less(m: &ManaCost, k: u32) -> ManaCost {
     rest
 }
 
+/// The cards in `p`'s graveyard that delve may exile for `spell`, which leaves the graveyard
+/// before that if it's cast from there (CR 601.2a). Not a token just sacrificed for mana: it
+/// isn't a card (CR 108.2b), and can't leave the graveyard (CR 111.8).
+fn cards_there(g: &Game, p: PlayerId, spell: ObjectId) -> Vec<ObjectId> {
+    let there = g.player(p).graveyard.iter().copied();
+    there
+        .filter(|c| *c != spell && g.obj(*c).is_card())
+        .collect()
+}
+
 /// `n` cards of `p`'s graveyard, exiled for delve: no mana ability can exile those too
 /// ("{T}, Exile a card from your graveyard: Add one mana of any color.", Molt Tender).
 fn exiled_for_delve(g: &Game, p: PlayerId, spell: ObjectId, n: u32) -> CostNeed {
-    let cards = g.player(p).graveyard.iter().copied();
     CostNeed {
-        pool: cards.filter(|c| *c != spell).collect(),
+        pool: cards_there(g, p, spell),
         count: n as usize,
         taps: false,
     }
@@ -240,12 +259,23 @@ fn fed_by_mana_abilities(
         .collect()
 }
 
+/// A payment that exiles for delve cards its own mana abilities put into the graveyard
+/// ([`plan_with_fed_cards`]).
+struct FedPlan {
+    /// The mana abilities it activates, in order, and what their mana is spent on.
+    plan: Plan,
+    spend: SpendContext,
+    /// How many of them are activated by when all those cards are in the graveyard.
+    until: usize,
+    /// How many cards those are.
+    cards: u32,
+}
+
 /// CR 601.2g-h: a payment of `spell`'s total cost `cost` that exiles the `there` cards of
 /// `p`'s graveyard for delve and also cards the payment's own mana abilities put there
-/// first ([`fed_by_mana_abilities`]): the planned activations of those permanents' mana
-/// abilities, in order, and how many of their cards are exiled. `None` if the cost can be
-/// paid without them, or if no such payment is found. Whether the spell can be cast and how
-/// it's paid for are both decided with this, so a cast that's offered can be paid for.
+/// first ([`fed_by_mana_abilities`]). `None` if the cost can be paid without them, or if no
+/// such payment is found. Whether the spell can be cast and how it's paid for are both decided
+/// with this, so a cast that's offered can be paid for.
 fn plan_with_fed_cards(
     g: &Game,
     p: PlayerId,
@@ -254,7 +284,7 @@ fn plan_with_fed_cards(
     method: &CastMethod,
     cost: &Cost,
     there: u32,
-) -> Option<(Vec<(ManaSource, Vec<ManaType>)>, u32)> {
+) -> Option<FedPlan> {
     let m = cost.mana.as_ref()?;
     let left = generic(m).checked_sub(there).filter(|n| *n > 0)?;
     let permanents = fed_by_mana_abilities(g, p, chars, method);
@@ -273,18 +303,17 @@ fn plan_with_fed_cards(
         permanents,
         generic: left as usize,
     };
-    let mut plan = plan_payment_by(g, p, &need, &spend, Some(spell))?;
-    let exiled: Vec<ObjectId> = plan
-        .iter()
-        .filter(|(s, _)| s.delved)
-        .map(|x| x.0.obj)
-        .collect();
-    // Another ability of such a permanent that the payment uses comes before its sacrifice
-    // ("{T}: Add {B}. Sacrifice this artifact: Add {B}.", Skull of Ramos).
-    plan.retain(|(s, _)| exiled.contains(&s.obj));
+    let plan = plan_payment_by(g, p, &need, &spend, Some(spell))?;
+    let last = plan.iter().rposition(|(s, _)| s.delved)?;
+    let cards = plan.iter().filter(|(s, _)| s.delved).count() as u32;
     let simple = |s: &ManaSource| s.mana.is_none() && s.sac_count == 0 && s.tap_count == 0;
-    (!exiled.is_empty() && plan.iter().all(|(s, _)| simple(s)))
-        .then_some((plan, exiled.len() as u32))
+    let left_out = plan.iter().any(|(s, _)| s.delved && !simple(s));
+    (!left_out).then_some(FedPlan {
+        plan,
+        spend,
+        until: last + 1,
+        cards,
+    })
 }
 
 /// The default choice: no cards if the cost can be paid otherwise; else the fewest cards

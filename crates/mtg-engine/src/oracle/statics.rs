@@ -504,7 +504,9 @@ fn parse_condition_core(c: &str) -> Option<Condition> {
         "it's night" => return Some(Condition::IsNight),
         "it's day" => return Some(Condition::IsDay),
         "~ was kicked" | "it was kicked" => return Some(Condition::CostPaid("kicker".into())),
-        "you cast it" | "you cast ~" => return Some(Condition::WasCast),
+        "you cast it" | "you cast ~" => {
+            return Some(Condition::ByYou(Box::new(Condition::WasCast)))
+        }
         _ => {}
     }
     if let Some(r) = c.strip_prefix("you control ") {

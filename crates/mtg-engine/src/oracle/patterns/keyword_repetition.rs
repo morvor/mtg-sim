@@ -197,12 +197,58 @@ inventory::submit! { AbilityPattern { name: "repeat this process for [keywords]"
 /// The number of counters "put on a creature this way".
 pub const PUT_THIS_WAY: Var = vars::USER + 5106;
 
+/// The keyword counters' keywords that have variants (CR 122.1b): "hexproof from white"
+/// (CR 702.11d) and trample over planeswalkers (CR 702.19c).
+const WITH_VARIANTS: [KeywordKind; 2] = [KeywordKind::Hexproof, KeywordKind::Trample];
+
+/// The keyword with variants "if [cards] have [keyword]" asks for, if it's one.
+fn with_variants(f: &[Filter]) -> Option<KeywordKind> {
+    WITH_VARIANTS.into_iter().find(|k| {
+        f.iter()
+            .any(|x| matches!(x, Filter::HasKeyword(y) if y == k))
+    })
+}
+
+/// "If that creature has trample and ~ doesn't, put a trample counter on ~" ("Do the same
+/// for ...", Super-Adaptoid): for a keyword with variants, a counter of each variant the
+/// creature has (CR 702.1c; [`crate::kw::keyword_variant_counters`]).
+pub(super) fn variant_counters_on_this(e: &mut Effect) {
+    let (cond, then) = match e {
+        Effect::Seq(v) => return v.iter_mut().for_each(variant_counters_on_this),
+        Effect::If { cond, then, .. } => (cond, then),
+        _ => return,
+    };
+    let Condition::And(conds) = cond else { return };
+    let has = conds.iter().find_map(|c| match c {
+        Condition::SelMatches(from, f) => {
+            with_variants(std::slice::from_ref(f)).map(|k| (from.clone(), k))
+        }
+        _ => None,
+    });
+    let Some((from, keyword)) = has else { return };
+    let name = keyword.name().to_lowercase();
+    if !matches!(&**then, Effect::AddCounters { what: Sel::This, kind, n: Value::Const(1) }
+        if *kind == name)
+    {
+        return;
+    }
+    use crate::kw::keyword_variant_counters::{VARIANT_COUNTERS_ON_THIS, VARIANT_SOURCES};
+    **then = Effect::seq(vec![
+        Effect::Store {
+            var: VARIANT_SOURCES,
+            sel: from,
+        },
+        Effect::Custom(format!("{VARIANT_COUNTERS_ON_THIS}{name}").into()),
+    ]);
+}
+
 /// The keywords of the list that have variants ("hexproof from white"): a counter of each
 /// variant the cards have is put (Kathril's ruling, 2020-06-23: "If cards in your
 /// graveyard have multiple hexproof abilities (such as hexproof, hexproof from white, and
 /// hexproof from black), a counter of each variant kind will be put onto a creature.";
-/// CR 122.1b; `kw/keyword_variant_counters.rs`). Rewrites each counted "if [cards] have
-/// hexproof, put a hexproof counter on a creature you control".
+/// CR 122.1b, 702.1c; `kw/keyword_variant_counters.rs`). Rewrites each counted "if [cards]
+/// have hexproof, put a hexproof counter on a creature you control", and the same for
+/// trample.
 fn variant_counters(e: &mut Effect) {
     match e {
         Effect::Seq(v) => v.iter_mut().for_each(variant_counters),
@@ -211,11 +257,10 @@ fn variant_counters(e: &mut Effect) {
             then,
             otherwise,
         } if matches!(**otherwise, Effect::Noop)
-            && f.iter()
-                .any(|x| matches!(x, Filter::HasKeyword(KeywordKind::Hexproof)))
-            && matches!(&**then, Effect::Seq(v) if matches!(v.first(),
-                Some(Effect::AddCounters { kind, what: Sel::Choose { .. }, .. }) if kind == "hexproof")) =>
+            && with_variants(f).is_some_and(|k| matches!(&**then, Effect::Seq(v) if matches!(v.first(),
+                Some(Effect::AddCounters { kind, what: Sel::Choose { .. }, .. }) if *kind == k.name().to_lowercase()))) =>
         {
+            let keyword = with_variants(f).map_or(String::new(), |k| k.name().to_lowercase());
             let sources = Filter::And(f.clone());
             *e = Effect::seq(vec![
                 Effect::Store {
@@ -224,7 +269,7 @@ fn variant_counters(e: &mut Effect) {
                 },
                 Effect::Custom(
                     format!(
-                        "{}hexproof",
+                        "{}{keyword}",
                         crate::kw::keyword_variant_counters::VARIANT_COUNTERS
                     )
                     .into(),
@@ -242,7 +287,7 @@ fn variant_counters(e: &mut Effect) {
 /// hexproof, hexproof from white, and hexproof from black), a counter of each variant kind
 /// will be put onto a creature.") applied by analogy (register
 /// `keyword-counter-of-each-variant`). Rewrites each "if [cards] have hexproof, enter with a
-/// hexproof counter".
+/// hexproof counter", and the same for trample.
 fn variant_entry_counters(e: &mut Effect) {
     match e {
         Effect::Seq(v) => v.iter_mut().for_each(variant_entry_counters),
@@ -251,10 +296,10 @@ fn variant_entry_counters(e: &mut Effect) {
             then,
             otherwise,
         } if matches!(**otherwise, Effect::Noop)
-            && f.iter()
-                .any(|x| matches!(x, Filter::HasKeyword(KeywordKind::Hexproof)))
-            && matches!(&**then, Effect::EnterWithCounters { kind, n: Value::Const(1) } if kind == "hexproof") =>
+            && with_variants(f).is_some_and(|k| matches!(&**then,
+                Effect::EnterWithCounters { kind, n: Value::Const(1) } if *kind == k.name().to_lowercase())) =>
         {
+            let keyword = with_variants(f).map_or(String::new(), |k| k.name().to_lowercase());
             let sources = Filter::And(f.clone());
             *e = Effect::seq(vec![
                 Effect::Store {
@@ -263,7 +308,7 @@ fn variant_entry_counters(e: &mut Effect) {
                 },
                 Effect::Custom(
                     format!(
-                        "{}hexproof",
+                        "{}{keyword}",
                         crate::kw::keyword_variant_counters::VARIANT_ENTRY_COUNTERS
                     )
                     .into(),

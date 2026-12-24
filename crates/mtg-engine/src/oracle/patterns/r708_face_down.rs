@@ -140,7 +140,7 @@ fn s_as_turned_face_up(l: &str, text: &str, ctx: &CompileContext) -> Option<Vec<
             ReplacementDef {
                 event: ReplacementEvent::TurnedFaceUp,
                 action: ReplacementAction::AsEnters(Box::new(e)),
-                self_replacement: true,
+                self_replacement: false,
                 optional: false,
             },
         ))),

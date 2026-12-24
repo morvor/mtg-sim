@@ -62,6 +62,10 @@ pub enum Noted {
     Number(i64),
     /// A turn number.
     Turn(u32),
+    /// An ability.
+    Ability {
+        uid: u64,
+    },
     Name(smol_str::SmolStr),
     /// The number and kind of counters (CR 122).
     Counters(Vec<(CounterKind, u32)>),
@@ -83,6 +87,12 @@ impl Noted {
     pub fn number(&self) -> Option<i64> {
         match self {
             Noted::Number(n) => Some(*n),
+            _ => None,
+        }
+    }
+    pub fn ability(&self) -> Option<u64> {
+        match self {
+            Noted::Ability { uid } => Some(*uid),
             _ => None,
         }
     }

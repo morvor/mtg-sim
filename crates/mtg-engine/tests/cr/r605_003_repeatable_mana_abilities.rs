@@ -5,11 +5,13 @@
 //! and what all the planned activations sacrifice between them must be distinct objects.
 
 use mtg_engine::decision::Action;
-use mtg_engine::mana::ManaType;
+use mtg_engine::mana::{ManaCost, ManaType, SpendContext};
+use mtg_engine::mana_abilities::{pay_mana, plan_payment};
 use mtg_engine::object::CastMethod;
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
 use mtg_engine::*;
+use std::time::{Duration, Instant};
 
 fn main_phase() -> TestGame {
     let mut t = TestGame::new(2);
@@ -31,6 +33,16 @@ fn on_stack(t: &TestGame, name: &str) -> bool {
     t.g.stack
         .iter()
         .any(|id| t.g.obj(*id).chars.name.as_str() == name)
+}
+
+/// Whether P0 can pay `cost`: a payment is planned exactly when the cost is paid.
+fn pays(t: &TestGame, cost: &str) -> bool {
+    let cost = ManaCost::parse(cost).unwrap();
+    let spend = SpendContext::default();
+    let planned = plan_payment(&t.g, P0, &cost, &spend, None).is_some();
+    let paid = pay_mana(&mut t.g.clone(), P0, &cost, &spend, None).is_some();
+    assert_eq!(planned, paid);
+    planned
 }
 
 #[test]
@@ -233,6 +245,201 @@ fn what_each_activation_sacrifices_is_matched_to_a_different_object() {
     assert!(!t.on_battlefield(bears) && !t.on_battlefield(tender));
     assert!(t.in_exile("Island"));
     assert_eq!(t.g.player(P0).mana_pool.total(), 0);
+}
+
+#[test]
+fn a_permanent_is_used_before_another_ability_sacrifices_it() {
+    cr!("118.3", "400.7", "601.2g");
+    interp!("automatic-mana-payment");
+    interp!("repeatable-mana-abilities-planned-per-activation");
+    // Priest of Yawgmoth ("{T}, Sacrifice an artifact: Add an amount of {B} equal to the
+    // sacrificed artifact's mana value.") is a creature, and Ashnod's Altar an artifact, so
+    // either could sacrifice the other. For {2}{B}{B}{B} the Priest sacrifices Celestial Prism
+    // (mana value 3) and then the Altar the Priest. (Until the review of item
+    // engine-fixes-dec23 the plan took the first of them there was, the Altar, to go first.)
+    for reverse in [false, true] {
+        let mut t = main_phase();
+        let mut cards = ["Ashnod's Altar", "Priest of Yawgmoth", "Celestial Prism"];
+        if reverse {
+            cards.reverse();
+        }
+        for c in cards {
+            t.battlefield(P0, c);
+        }
+        let harvester = t.hand(P0, "Greater Harvester");
+        assert!(offered(&mut t, P0, harvester));
+        t.cast(P0, harvester).go();
+        assert!(on_stack(&t, "Greater Harvester"));
+        let left = |name| t.named_on_battlefield(name).len();
+        assert_eq!(cards.map(left).iter().sum::<usize>(), 1);
+        assert_eq!(left("Ashnod's Altar"), 1);
+    }
+    // Phyrexian Altar ("Sacrifice a creature: Add one mana of any color.") sacrifices a
+    // Memnite for {G}, and then the Priest the Altar (mana value 3) for {B}{B}{B}.
+    for reverse in [false, true] {
+        let mut t = main_phase();
+        let mut cards = ["Phyrexian Altar", "Priest of Yawgmoth", "Memnite"];
+        if reverse {
+            cards.reverse();
+        }
+        for c in cards {
+            t.battlefield(P0, c);
+        }
+        assert!(pays(&t, "{G}{B}{B}{B}") && pays(&t, "{G}{G}"));
+        assert!(!pays(&t, "{G}{G}{B}") && !pays(&t, "{G}{B}{B}{B}{B}"));
+    }
+}
+
+#[test]
+fn a_permanent_is_used_before_its_own_ability_sacrifices_it() {
+    cr!("118.3", "400.7", "601.2g", "605.3a");
+    interp!("repeatable-mana-abilities-planned-per-activation");
+    // Rain of Filth: "Until end of turn, lands you control gain "Sacrifice this land: Add
+    // {B}."" Each spell needs all the mana the lands can make so.
+    // Ancient Tomb: "{T}: Add {C}{C}. This land deals 2 damage to you."
+    // Phyrexian Tower: "{T}, Sacrifice a creature: Add {B}{B}."
+    // Twilight Mire: "{B/G}, {T}: Add {B}{B}, {B}{G}, or {G}{G}.", which only the {B} of the
+    // Tomb's sacrifice can pay for; Rumbling Baloth ({2}{G}{G}) takes the Tomb's {C}{C} too.
+    for (permanents, spell) in [
+        (&["Ancient Tomb"][..], "Phyrexian Rager"),
+        (&["Phyrexian Tower", "Memnite"], "Phyrexian Rager"),
+        (&["Ancient Tomb", "Twilight Mire"], "Rumbling Baloth"),
+    ] {
+        let mut t = main_phase();
+        let on: Vec<ObjectId> = permanents.iter().map(|n| t.battlefield(P0, n)).collect();
+        let rain = t.hand(P0, "Rain of Filth");
+        t.g.players[0].mana_pool.add_type(ManaType::B, 1);
+        t.cast(P0, rain).go();
+        t.resolve();
+        let card = t.hand(P0, spell);
+        assert!(offered(&mut t, P0, card), "{spell} with {permanents:?}");
+        let cast = t.cast_with(P0, card, &[]);
+        assert!(cast.is_ok(), "{spell} with {permanents:?}: {cast:?}");
+        assert!(!t.on_battlefield(on[0]));
+    }
+    // Its own sacrifice can't pay the {B/G} of the Mire, which is tapped for the rest.
+    let mut t = main_phase();
+    t.battlefield(P0, "Twilight Mire");
+    let rain = t.hand(P0, "Rain of Filth");
+    t.g.players[0].mana_pool.add_type(ManaType::B, 1);
+    t.cast(P0, rain).go();
+    t.resolve();
+    assert!(pays(&t, "{1}{B}"));
+    assert!(!pays(&t, "{G}"));
+}
+
+#[test]
+fn which_permanent_makes_the_mana_matters_to_a_cost_that_takes_others() {
+    cr!("118.3", "601.2g", "605.3a");
+    interp!("automatic-mana-payment");
+    interp!("mana-abilities-planned-with-the-objects-their-costs-take");
+    // Llanowar Dead and Leaden Myr both have "{T}: Add {B}.", but Heritage Druid's ability ("Tap
+    // three untapped Elves you control: Add {G}{G}{G}.") needs Llanowar Dead, with the Druid
+    // itself and Elvish Warrior.
+    for (first, second) in [
+        ("Llanowar Dead", "Leaden Myr"),
+        ("Leaden Myr", "Llanowar Dead"),
+    ] {
+        let mut t = main_phase();
+        for c in [first, second, "Heritage Druid", "Elvish Warrior"] {
+            t.battlefield(P0, c);
+        }
+        assert!(pays(&t, "{G}{G}{G}{B}") && pays(&t, "{B}{G}{G}{G}"));
+        assert!(pays(&t, "{B}{B}") && !pays(&t, "{B}{B}{G}{G}{G}"));
+    }
+    // Ashnod's Altar can sacrifice Leaden Myr once it's tapped for {B}, but not Blood Pet once
+    // it's sacrificed for {B} itself.
+    for (first, second) in [("Blood Pet", "Leaden Myr"), ("Leaden Myr", "Blood Pet")] {
+        let mut t = main_phase();
+        for c in [first, second, "Ashnod's Altar"] {
+            t.battlefield(P0, c);
+        }
+        assert!(pays(&t, "{B}{C}{C}{C}{C}") && pays(&t, "{C}{C}{C}{C}{B}"));
+        assert!(pays(&t, "{B}{B}{C}{C}") && !pays(&t, "{B}{B}{C}{C}{C}{C}"));
+    }
+}
+
+/// How much mana the objects there are let mana abilities make bounds the search for a payment:
+/// a cost near the most mana there is, or just above it, isn't tried with every order of its
+/// sources. (Until the review of item engine-fixes-dec23 the search for these never ended.)
+#[test]
+fn a_payment_near_the_most_mana_there_is_is_found_fast() {
+    cr!("118.3", "601.2g", "605.3a");
+    interp!("automatic-mana-payment");
+    interp!("repeatable-mana-abilities-planned-per-activation");
+    interp!("mana-abilities-planned-with-the-objects-their-costs-take");
+    let start = Instant::now();
+    // Nine lands, all Swamps: each is tapped for mana, Lake of the Dead ("{T}, Sacrifice a Swamp:
+    // Add {B}{B}{B}{B}.") sacrifices one of them and Squandered Resources ("Sacrifice a land: Add
+    // one mana of any type the sacrificed land could produce.") the other eight. (Peat Bog's own
+    // ability makes {B}{B}, but with one counter left it sacrifices the Bog.)
+    let mut t = main_phase();
+    for (land, counter) in [("Peat Bog", "depletion"), ("Gemstone Mine", "mining")] {
+        let land = t.battlefield(P0, land);
+        t.g.add_counters(Entity::Object(land), counter, 1, None);
+    }
+    for c in [
+        "Urborg, Tomb of Yawgmoth",
+        "Lake of the Dead",
+        "Squandered Resources",
+    ] {
+        t.battlefield(P0, c);
+    }
+    t.lands(P0, "Swamp", 5);
+    for n in 0..=16 {
+        let cost = format!("{{{n}}}{}", "{B}".repeat(6));
+        assert_eq!(pays(&t, &cost), 6 + n <= 8 + 4 + 8, "{cost}");
+    }
+    // Each of ten Llanowar Elves makes {G}, or is one of the three Elves Heritage Druid's ability
+    // taps for {G}{G}{G}, as the Druid can be.
+    let mut t = main_phase();
+    t.battlefield(P0, "Heritage Druid");
+    for _ in 0..10 {
+        t.battlefield(P0, "Llanowar Elves");
+    }
+    for n in [11, 12] {
+        assert_eq!(pays(&t, &"{G}".repeat(n)), n == 11, "{n}");
+    }
+    // Ashnod's Altar ("Sacrifice a creature: Add {C}{C}.") and Phyrexian Altar ("Sacrifice a
+    // creature: Add one mana of any color.") sacrifice a creature each time, once it's tapped for
+    // mana: fourteen Llanowar Elves, and eight different creatures that make nine {G} and a {C}
+    // (Nantuko Elder: "{T}: Add {C}{G}.").
+    let altars = |creatures: &[&str]| {
+        let mut t = main_phase();
+        t.battlefield(P0, "Ashnod's Altar");
+        t.battlefield(P0, "Phyrexian Altar");
+        for c in creatures {
+            t.battlefield(P0, c);
+        }
+        t
+    };
+    let different = [
+        "Birds of Paradise",
+        "Druid of the Anima",
+        "Fyndhorn Elder",
+        "Ignoble Hierarch",
+        "Llanowar Elves",
+        "Nantuko Elder",
+        "Noble Hierarch",
+        "Rattleclaw Mystic",
+    ];
+    for (t, green, colorless) in [
+        (altars(&["Llanowar Elves"; 14]), 14 + 7, 2 * 7),
+        (altars(&different), 9 + 4, 1 + 2 * 4),
+    ] {
+        let cost = |c| "{G}".repeat(green) + &"{C}".repeat(c);
+        assert!(pays(&t, &cost(colorless)));
+        assert!(!pays(&t, &cost(colorless + 2)));
+    }
+    // Mana Reflection doubles Phyrexian Tower's {B}{B} ("{T}, Sacrifice a creature: Add {B}{B}."),
+    // for which it sacrifices the Memnite, and Blood Pet itself for {B}.
+    let mut t = main_phase();
+    for c in ["Blood Pet", "Memnite", "Mana Reflection", "Phyrexian Tower"] {
+        t.battlefield(P0, c);
+    }
+    assert!(pays(&t, &"{B}".repeat(5)) && !pays(&t, &"{B}".repeat(6)));
+    let time = start.elapsed();
+    assert!(time < Duration::from_secs(60), "{time:?}");
 }
 
 #[test]

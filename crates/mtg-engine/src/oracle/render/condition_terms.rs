@@ -71,6 +71,30 @@ impl Renderer<'_> {
     /// and/or planeswalkers you control", "you have the most life or are tied for most
     /// life" (CR 119).
     pub(crate) fn compare_terms(&mut self, c: &Condition) -> Option<String> {
+        // "you've faced a dilemma this turn" and its negation (CR 700.17, `kw/dilemma.rs`).
+        let (dilemma, negated) = match c {
+            Condition::Not(inner) => (inner.as_ref(), true),
+            _ => (c, false),
+        };
+        if let Condition::Compare(Value::CountSel(s), Cmp::Ge, Value::Const(1)) = dilemma {
+            if let Sel::ThisTurn(t) = s.as_ref() {
+                if let TriggerCond::PlayerAction { name, who } = t.as_ref() {
+                    if name == crate::kw::dilemma::FACED_DILEMMA {
+                        let not = if negated { "n't" } else { "" };
+                        return Some(match who {
+                            PlayerRel::You if negated => {
+                                "you haven't faced a dilemma this turn".into()
+                            }
+                            PlayerRel::You => "you've faced a dilemma this turn".into(),
+                            _ => {
+                                let w = self.rel_subject(*who);
+                                format!("{w} has{not} faced a dilemma this turn")
+                            }
+                        });
+                    }
+                }
+            }
+        }
         // "if it has greater power or toughness than ~": its power is greater than ~'s
         // or its toughness is greater than ~'s (both said of the same object, which
         // naming ~ for the comparison doesn't make "that creature").

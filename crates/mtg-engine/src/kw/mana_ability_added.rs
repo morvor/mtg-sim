@@ -34,6 +34,17 @@ pub fn is_mana_ability_trigger(name: &str) -> bool {
     name.starts_with(TRIGGER)
 }
 
+/// Whether the trigger named `name` ([`trigger_name`]), of an ability `ctl` controls, triggers
+/// on a mana ability of `obj` adding mana to `p`'s mana pool.
+pub fn triggers_on(g: &Game, name: &str, ctl: PlayerId, obj: ObjectId, p: PlayerId) -> bool {
+    let Some((ty, who)) = name.strip_prefix(TRIGGER).and_then(|r| r.split_once(':')) else {
+        return false;
+    };
+    let ty = CardType::ALL.iter().find(|t| format!("{t:?}") == ty);
+    ty.is_some_and(|ty| g.try_obj(obj).is_some_and(|o| o.chars.is(*ty)))
+        && (who == "any" || p == ctl)
+}
+
 /// `Modification::Custom`: the object becomes the color(s) of the mana just added.
 pub const BECOMES_COLOR_ADDED: &str = "mana added:becomes that color";
 
@@ -74,15 +85,13 @@ impl KeywordRules for ManaAbilityAdded {
         ctl: PlayerId,
         ev: &Event,
     ) -> Option<Vec<EventInfo>> {
-        let r = name.strip_prefix(TRIGGER)?;
-        let (ty, who) = r.split_once(':')?;
+        if !is_mana_ability_trigger(name) {
+            return None;
+        }
         let Event::ManaAbilityAdded { obj, player, mana } = ev else {
             return Some(vec![]);
         };
-        let ty = CardType::ALL.iter().find(|t| format!("{t:?}") == ty)?;
-        let matches =
-            g.try_obj(*obj).is_some_and(|o| o.chars.is(*ty)) && (who == "any" || *player == ctl);
-        Some(if matches {
+        Some(if triggers_on(g, name, ctl, *obj, *player) {
             vec![EventInfo {
                 object: Some(*obj),
                 player: Some(*player),

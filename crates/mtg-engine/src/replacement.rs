@@ -1085,6 +1085,7 @@ impl Game {
                         && !p.applied.contains(&definition(c))
                 })
             });
+            let mut asked = false;
             let pick = if let Some(i) = next_part {
                 i
             } else if options_of.len() == 1 {
@@ -1092,10 +1093,22 @@ impl Game {
             } else {
                 let shown: Vec<Candidate> = options_of.iter().map(|i| cands[*i].clone()).collect();
                 let options = self.replacement_options(&shown);
-                match self.ask(chooser, Decision::ChooseReplacement { options }) {
-                    Answer::Index(i) if i < options_of.len() => options_of[i],
-                    _ => 0,
-                }
+                let n = options.len();
+                // CR 733.3: applying the others would keep a loop going.
+                let open = crate::followup_loops::open_answers(self, chooser, &options, n)
+                    .unwrap_or_else(|| (0..n).collect());
+                let picked = if let [only] = open[..] {
+                    only
+                } else {
+                    asked = true;
+                    let options = open.iter().map(|i| options[*i].clone()).collect();
+                    match self.ask(chooser, Decision::ChooseReplacement { options }) {
+                        Answer::Index(i) if i < open.len() => open[i],
+                        _ => open[0],
+                    }
+                };
+                crate::followup_loops::chose(self, chooser, &options, n, picked);
+                options_of[picked]
             };
             // Of an "enter as a copy ..., except ..." ability's parts, its exceptions first
             // (see `is_copy_rider`).
@@ -1107,7 +1120,6 @@ impl Game {
                 _ => pick,
             };
             if crate::replace_log::enabled() {
-                let asked = next_part.is_none() && options_of.len() > 1;
                 self.log_step(&ev, &cands, chooser, pick, asked, no_return);
             }
             let mut cand = cands.swap_remove(pick);
@@ -1202,12 +1214,12 @@ impl Game {
             self.damage_event_gains
                 .iter()
                 .filter(|(q, _)| *q == p)
-                .map(|(_, n)| *n as i32)
-                .sum()
+                .map(|(_, n)| signed(*n))
+                .fold(0, i32::saturating_add)
         } else {
             0
         };
-        self.player(p).life + gains
+        self.player(p).life.saturating_add(gains)
     }
 
     /// Whether losing `amount` life would reduce `p`'s life total to less than `floor`
@@ -1215,7 +1227,7 @@ impl Game {
     /// player with less than N life loses life normally).
     fn life_floor_reduces(&self, p: PlayerId, amount: u32, from_damage: bool, floor: i32) -> bool {
         let life = self.life_with_damage_event_gains(p, from_damage);
-        life >= floor && life - (amount as i32) < floor
+        life >= floor && life.saturating_sub(signed(amount)) < floor
     }
 
     /// Notes a step of the pipeline in the replacement log (`replace_log`).
@@ -2485,7 +2497,7 @@ impl Game {
             }
             ReplacementAction::Add(v) => {
                 let d = self.eval_value(v, &c).max(0) as u32;
-                scale_event(ev, |n| n + d)
+                scale_event(ev, |n| n.saturating_add(d))
             }
             // "it deals 2 damage instead": the amount minus (the amount minus 2) is 2, even
             // when that's more than the amount ("If any source would deal 1 or more damage
@@ -2724,7 +2736,7 @@ impl Game {
                         amount,
                         combat,
                     });
-                    info.amount = prevented as i32;
+                    info.amount = signed(prevented);
                     c.event = Some(info);
                     c.nums.insert(crate::prevention::THAT_DAMAGE, amount as i64);
                     // Applied to simultaneous damage events, a prevention effect is
@@ -2752,7 +2764,7 @@ impl Game {
                         }) {
                             Some((_, first, _)) => {
                                 if let Some(ev) = first.event.as_mut() {
-                                    ev.amount += prevented as i32;
+                                    ev.amount = ev.amount.saturating_add(signed(prevented));
                                 }
                                 *first
                                     .nums
@@ -2843,7 +2855,7 @@ impl Game {
                 // zones: an effect that moves nothing it chooses ("put a counter on an
                 // artifact you control") may choose an object leaving a zone at the same
                 // time, or one another entering permanent devours.
-                let unmoved = (!crate::zones::as_enters_moves_objects(&e)).then(|| {
+                let unmoved = (!crate::entry_replacement_order::moves_objects(&e)).then(|| {
                     (
                         std::mem::take(&mut self.zones.leaving_together),
                         self.zones.hide_claimed_objects(),
@@ -3798,6 +3810,12 @@ pub(crate) fn event_amount(ev: &ReplEvent) -> Option<u32> {
 /// instead. Return it to the battlefield ...", CR 400.7: the same card, followed).
 pub const FOLLOW_IT: Var = vars::USER + 4242;
 
+/// An event's amount as life totals and [`EventInfo::amount`] count, stopping at the largest
+/// (`life-totals-and-life-stakes-bounded`).
+fn signed(n: u32) -> i32 {
+    i32::try_from(n).unwrap_or(i32::MAX)
+}
+
 pub fn event_info_of(ev: &ReplEvent) -> EventInfo {
     let mut e = EventInfo::default();
     match ev {
@@ -3823,25 +3841,25 @@ pub fn event_info_of(ev: &ReplEvent) -> EventInfo {
                 Entity::Player(p) => e.player = Some(*p),
                 Entity::Object(o) => e.object = Some(*o),
             }
-            e.amount = *amount as i32;
+            e.amount = signed(*amount);
         }
         ReplEvent::Draw { player } | ReplEvent::LoseGame { player } => e.player = Some(*player),
         ReplEvent::GainLife { player, amount } | ReplEvent::LoseLife { player, amount, .. } => {
             e.player = Some(*player);
-            e.amount = *amount as i32;
+            e.amount = signed(*amount);
         }
         ReplEvent::AddCounters { target, n, .. } => {
             match target {
                 Entity::Player(p) => e.player = Some(*p),
                 Entity::Object(o) => e.object = Some(*o),
             }
-            e.amount = *n as i32;
+            e.amount = signed(*n);
         }
         ReplEvent::CreateTokens {
             controller, count, ..
         } => {
             e.player = Some(*controller);
-            e.amount = *count as i32;
+            e.amount = signed(*count);
         }
         ReplEvent::Destroy { obj, .. } => e.object = Some(*obj),
         ReplEvent::Action {
@@ -3852,7 +3870,7 @@ pub fn event_info_of(ev: &ReplEvent) -> EventInfo {
         } => {
             e.player = Some(*player);
             e.object = *object;
-            e.amount = *amount as i32;
+            e.amount = signed(*amount);
         }
     }
     e

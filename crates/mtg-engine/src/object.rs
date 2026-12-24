@@ -283,6 +283,10 @@ pub struct CastInfo {
     /// Objects sacrificed/exiled/discarded to pay costs (last known info ids).
     pub cost_objects: Vec<ObjectId>,
     pub was_cast: bool,
+    /// Who cast it: not a player who gained control of the spell later ("if you cast it",
+    /// `Condition::ByYou`).
+    #[serde(default)]
+    pub by: Option<PlayerId>,
     /// Turn number on which it was cast.
     pub turn: u32,
     /// Creatures tapped to pay for it with convoke: they "convoked" it (CR 702.51c).
@@ -427,6 +431,13 @@ pub struct EventInfo {
     /// existed, in whatever order they moved.
     #[serde(default)]
     pub seen_in_new_zone: Vec<ObjectId>,
+    /// The abilities that trigger on an ability triggering (Aboleth Spawn, Strict Proctor)
+    /// that functioned as the ability triggered on this event, with their sources and those
+    /// sources' controllers then: they trigger at that moment (CR 603.2, 603.3a), though the
+    /// engine finds it out only as the ability is put on the stack (CR 603.3b), when their
+    /// source may have left. `None` when it isn't known (`Game::detect_triggers`).
+    #[serde(default)]
+    pub seen_by: Option<Arc<Vec<(ObjectId, PlayerId, Ability)>>>,
     /// For "whenever [a player] attacks [a player or permanent]" (CR 508.3e), the player whose
     /// attack made the ability trigger: "that player" of "Whenever an opponent attacks you,
     /// ... that player" and "that attacking player", even when several players attack
@@ -458,6 +469,11 @@ pub struct ChosenMode {
     /// player each target was chosen for, parallel to `targets`. Empty otherwise.
     #[serde(default)]
     pub target_players: Vec<Vec<PlayerId>>,
+    /// For a slot with one target for each card type ("up to one target nonland card of
+    /// each card type", `TargetGroup::OnePerCardType`): the card type each target was
+    /// chosen for, parallel to `targets`. Empty otherwise.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub target_types: Vec<Vec<CardType>>,
 }
 
 /// Stack-specific data for spells and abilities on the stack.
@@ -653,6 +669,10 @@ pub struct GameObject {
     pub entered_turn: u32,
     /// Times each activated ability (by uid) has been activated this turn.
     pub activations_this_turn: BTreeMap<u64, u32>,
+    /// Of those, the activations of loyalty abilities (CR 606.3): an ability it has lost
+    /// since counts too.
+    #[serde(default)]
+    pub loyalty_activations_this_turn: BTreeMap<u64, u32>,
     /// Times each activated ability (by uid) has been activated since this object came
     /// into existence ("Activate only once", CR 702.177a): a new object after a zone
     /// change starts afresh (CR 400.7).
@@ -774,9 +794,9 @@ pub fn etb_trigger_cast_info(
 impl GameObject {
     /// Marks `amount` damage dealt by `source` (CR 120.3e, 120.6).
     pub fn mark_damage(&mut self, source: ObjectId, amount: u32) {
-        self.damage += amount;
+        self.damage = self.damage.saturating_add(amount);
         match self.damage_from.last_mut() {
-            Some((s, n)) if *s == source => *n += amount,
+            Some((s, n)) if *s == source => *n = n.saturating_add(amount),
             _ => self.damage_from.push((source, amount)),
         }
     }
@@ -788,8 +808,7 @@ impl GameObject {
         let mut over = self
             .damage_from
             .iter()
-            .map(|(_, n)| *n)
-            .sum::<u32>()
+            .fold(0u32, |sum, (_, n)| sum.saturating_add(*n))
             .saturating_sub(self.damage);
         for (_, n) in self.damage_from.iter_mut() {
             let taken = over.min(*n);
@@ -872,6 +891,7 @@ impl GameObject {
             next: None,
             entered_turn: 0,
             activations_this_turn: BTreeMap::new(),
+            loyalty_activations_this_turn: BTreeMap::new(),
             activations: BTreeMap::new(),
             triggers_this_turn: BTreeMap::new(),
             triggers_ever: BTreeMap::new(),

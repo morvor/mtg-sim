@@ -200,3 +200,87 @@ fn delve_leaves_the_cards_an_additional_cost_exiles() {
     let delved = &t.obj(spell).stack.as_ref().unwrap().cast.delved;
     assert_eq!(delved[..], [t.g.current(cards[2])]);
 }
+
+/// `name` is castable by `P0`, and cast with the default choices.
+fn cast_as_offered(t: &mut TestGame, name: &str) -> ObjectId {
+    supported(name);
+    t.set_step(P0, Step::PrecombatMain);
+    let card = t.hand(P0, name);
+    assert!(can_cast(t, P0, card, CastMethod::Normal), "{name}");
+    t.cast_with(P0, card, &[])
+        .unwrap_or_else(|e| panic!("{name}: offered, but {}", e.0))
+}
+
+#[test]
+fn what_counts_a_permanent_makes_its_mana_before_the_permanent_is_sacrificed() {
+    cr!("601.2g", "601.2h", "702.66a");
+    // Gaea's Cradle: "{T}: Add {G} for each creature you control." With Blood Vassal and one
+    // more creature it makes {G}{G} only before the Vassal is sacrificed for {B}{B}: with a
+    // card in the graveyard and the Vassal's, Hooting Mandrills ({5}{G}) is paid for.
+    let mut t = TestGame::new(2);
+    let cradle = t.battlefield(P0, "Gaea's Cradle");
+    let vassal = t.battlefield(P0, "Blood Vassal");
+    t.battlefield(P0, "Grizzly Bears");
+    t.graveyard(P0, "Hill Giant");
+    let spell = cast_as_offered(&mut t, "Hooting Mandrills");
+    assert_eq!(mana_spent(&t, spell), 4);
+    assert!(is_tapped(&t, cradle));
+    assert_eq!(t.obj_now(vassal).zone, Zone::Exile);
+    // Tolarian Academy: "{T}: Add {U} for each artifact you control." {U}{U} before Lotus
+    // Petal is sacrificed: Treasure Cruise ({7}{U}) with four cards in the graveyard.
+    let mut t = TestGame::new(2);
+    t.battlefield(P0, "Tolarian Academy");
+    let petal = t.battlefield(P0, "Lotus Petal");
+    t.battlefield(P0, "Ornithopter");
+    for _ in 0..4 {
+        t.graveyard(P0, "Hill Giant");
+    }
+    let spell = cast_as_offered(&mut t, "Treasure Cruise");
+    assert_eq!(mana_spent(&t, spell), 3);
+    assert_eq!(t.obj_now(petal).zone, Zone::Exile);
+}
+
+#[test]
+fn a_permanent_tapped_for_mana_before_the_cards_are_exiled_can_still_be_sacrificed_for_mana() {
+    cr!("601.2g", "601.2h", "702.66a");
+    ruling!(
+        "Skull of Ramos",
+        "You can activate the sacrifice ability while this card is tapped."
+    );
+    // Treasure Cruise ({7}{U}): Swamp, Wastes, Black Lotus's {U}{U}{U}, Skull of Ramos tapped
+    // and sacrificed for {B}{B}, and a card exiled for the eighth mana. What's tapped for mana
+    // isn't tapped to pay the spell's cost (as for convoke), so the Skull can be sacrificed.
+    let mut t = TestGame::new(2);
+    t.lands(P0, "Swamp", 1);
+    t.lands(P0, "Wastes", 1);
+    t.battlefield(P0, "Black Lotus");
+    let skull = t.battlefield(P0, "Skull of Ramos");
+    let spell = cast_as_offered(&mut t, "Treasure Cruise");
+    let delved = t.obj(spell).stack.as_ref().unwrap().cast.delved.len();
+    assert_eq!(mana_spent(&t, spell) + delved, 8);
+    assert!(!t.on_battlefield(skull));
+}
+
+#[test]
+fn delve_exiles_the_card_of_a_permanent_sacrificed_for_mana_not_of_one_exiled_for_it() {
+    cr!("601.2g", "601.2h", "702.66a");
+    interp!("default-cost-helpers");
+    interp!("source-exiled-or-exerted-for-mana-last");
+    // Ether has "{T}, Exile this artifact: Add {U}. ..." and, a Food with Ragost ("Artifacts you
+    // control are Foods in addition to their other types ..."), Ninja Pizza's "{T}, Sacrifice
+    // this artifact: Add one mana of any color.". Only its sacrifice puts a card into the
+    // graveyard, for delve to exile: with six Forests that's seven mana and a card for Treasure
+    // Cruise ({7}{U}).
+    let mut t = TestGame::new(2);
+    t.lands(P0, "Forest", 6);
+    t.battlefield(P0, "Ragost, Deft Gastronaut");
+    t.battlefield(P0, "Ninja Pizza");
+    let ether = t.battlefield(P0, "Ether");
+    let spell = cast_as_offered(&mut t, "Treasure Cruise");
+    let ether = t.g.current(ether);
+    assert_eq!(mana_spent(&t, spell), 7);
+    assert_eq!(
+        t.obj(spell).stack.as_ref().unwrap().cast.delved[..],
+        [ether]
+    );
+}

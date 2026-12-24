@@ -73,6 +73,43 @@ impl Game {
         self.current_link = prev_link;
     }
 
+    /// Performs step `i` of the sequence `v` (`outer`: `shortcuts::mark_unless`). Whether
+    /// the steps after it are performed.
+    pub(crate) fn exec_step(
+        &mut self,
+        v: &[Effect],
+        i: usize,
+        ctx: &mut Ctx,
+        outer: Option<i64>,
+    ) -> bool {
+        crate::shortcuts::mark_unless(ctx, v.get(i + 1), outer);
+        let asked =
+            both_answers(&v[i], v.get(i + 1)).then_some((ctx.prev_happened, ctx.only_started));
+        let asking = crate::prompts::follow(self, &v[i], v[i + 1..].iter(), ctx);
+        self.exec(&v[i], ctx);
+        self.asking = asking;
+        if let Some((done, only_started)) = asked {
+            ctx.prev_happened = done;
+            ctx.only_started = only_started;
+        }
+        if !crate::trigger_timing::is_bookkeeping(&v[i]) {
+            ctx.any_done |= ctx.prev_happened;
+        }
+        // CR 728.4: the rest of an effect that restarted the game happens as the new game
+        // begins.
+        if let Some(r) = self.end.restart.as_mut() {
+            r.then.extend(v[i + 1..].iter().cloned());
+            return false;
+        }
+        // CR 701.3d: what was attached to an object this instruction moved became
+        // unattached as it left, before the next instruction.
+        crate::attach::detach_orphans(self);
+        // CR 603.8: state triggers trigger as soon as the game state matches, even
+        // momentarily during a resolution.
+        self.check_state_triggers();
+        true
+    }
+
     /// Performs one effect (see [`Game::exec`]).
     fn exec_effect(&mut self, e: &Effect, ctx: &mut Ctx) {
         match e {
@@ -105,32 +142,12 @@ impl Game {
                 // the [B] of "[A] unless [B]" can depend on the instruction after it ("You
                 // may pay {3}. If you don't, ...": `shortcuts::unless_follows`).
                 let outer = ctx.nums.get(&crate::shortcuts::UNLESS_FOLLOWS).copied();
-                for (i, x) in v.iter().enumerate().filter(|_| !done) {
-                    crate::shortcuts::mark_unless(ctx, v.get(i + 1), outer);
-                    let asked = both_answers(x, v.get(i + 1))
-                        .then_some((ctx.prev_happened, ctx.only_started));
-                    let asking = crate::prompts::follow(self, x, v[i + 1..].iter(), ctx);
-                    self.exec(x, ctx);
-                    self.asking = asking;
-                    if let Some((done, only_started)) = asked {
-                        ctx.prev_happened = done;
-                        ctx.only_started = only_started;
+                if !done {
+                    for i in 0..v.len() {
+                        if !self.exec_step(v, i, ctx, outer) {
+                            break;
+                        }
                     }
-                    if !crate::trigger_timing::is_bookkeeping(x) {
-                        ctx.any_done |= ctx.prev_happened;
-                    }
-                    // CR 728.4: the rest of an effect that restarted the game happens as the
-                    // new game begins.
-                    if let Some(r) = self.end.restart.as_mut() {
-                        r.then.extend(v[i + 1..].iter().cloned());
-                        break;
-                    }
-                    // CR 701.3d: what was attached to an object this instruction moved
-                    // became unattached as it left, before the next instruction.
-                    crate::attach::detach_orphans(self);
-                    // CR 603.8: state triggers trigger as soon as the game state matches,
-                    // even momentarily during a resolution.
-                    self.check_state_triggers();
                 }
                 crate::shortcuts::restore_unless_mark(ctx, outer);
                 if together {
@@ -3561,7 +3578,8 @@ impl Game {
             return;
         }
         let before = self.events.len();
-        self.deal_damage_batch(evs, false);
+        let last = std::mem::take(&mut self.end.followups.damage_is_last);
+        self.deal_damage_events(evs, false, !last);
         self.record_damaged(srcs, before, ctx);
         // "The damage dealt this way": the total actually dealt to all the
         // recipients, as modified by replacement and prevention (CR 120.4b).

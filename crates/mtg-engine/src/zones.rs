@@ -37,6 +37,10 @@ pub struct ZoneState {
     /// Library cards that were revealed as the top card and then stopped being revealed
     /// (CR 401.6).
     pub unrevealed: Vec<ObjectId>,
+    /// Library cards that became new objects as they were revealed on top again (CR 401.6):
+    /// each as the object it was before ([`revealed_again`]).
+    #[serde(default)]
+    pub revealed_again: Vec<ObjectId>,
     /// The top card of each library its owner may currently look at because of an effect
     /// ("you may look at the top card of your library any time", CR 401.5).
     pub looked_top: Vec<(PlayerId, ObjectId)>,
@@ -71,6 +75,12 @@ pub struct ZoneState {
     /// [`changing_zones_with_entering`]).
     #[serde(default)]
     pub leaving_together: Vec<ObjectId>,
+    /// Cards in libraries (the first on top) that the instruction about to move other
+    /// objects puts on top of those libraries at the same time ("... into your graveyard and
+    /// the rest on top of your library"): a library one of the moves shuffles ends up
+    /// shuffled with them on top (CR 701.24g). Taken by the next [`Game::move_objects`].
+    #[serde(skip)]
+    pub placed_on_top: Vec<(PlayerId, Vec<ObjectId>)>,
     /// Life and energy chosen to be paid as the objects of the move being performed enter
     /// the battlefield at the same time ("as this land enters, you may pay 2 life"). They're
     /// paid once every entering object's replacement effects have been applied (CR 614.12b;
@@ -205,47 +215,11 @@ pub const PUT_FROM_TOP: &str = "put into a library from the top";
 /// permanent or any other object entering or leaving any zone at the same time that object
 /// is entering."). An "as enters" effect that moves nothing it chooses (a counter put on a
 /// permanent, a host to enter attached to) runs with the leaving objects cleared (see
-/// [`as_enters_moves_objects`]); entering objects can't be chosen by any.
+/// [`crate::entry_replacement_order::moves_objects`]); entering objects can't be chosen by any.
 pub fn changing_zones_with_entering(g: &Game, id: ObjectId) -> bool {
     g.entering.contains(&id)
         || (!g.entering.is_empty() && g.zones.leaving_together.contains(&id))
         || g.zones.claimed_by_entry(id)
-}
-
-/// Whether an "as [this] enters" effect may move objects it chooses to another zone (CR
-/// 614.13a restricts only choices of "objects that will also change zones"). Unknown
-/// effects may: only effects known to move nothing (choosing and remembering, counters,
-/// what it enters with or as, the host it enters attached to) don't.
-pub fn as_enters_moves_objects(e: &crate::ability::Effect) -> bool {
-    use crate::ability::Effect;
-    match e {
-        Effect::Noop
-        | Effect::EnterTapped
-        | Effect::EnterPrepared
-        | Effect::EnterCopyExceptions(_)
-        | Effect::EnterAs(_)
-        | Effect::EnterWithCounters { .. }
-        | Effect::AddCounters { .. }
-        | Effect::RemoveCounters { .. }
-        | Effect::TurnFaceDown { .. }
-        | Effect::Choose { .. }
-        | Effect::ChooseSource { .. }
-        | Effect::Store { .. }
-        | Effect::StoreValue { .. }
-        | Effect::Note { .. }
-        | Effect::NoteLinked { .. }
-        | Effect::NoteManaSpent { .. }
-        | Effect::SetX { .. } => false,
-        Effect::Custom(name) => name != crate::kw::enters_attached::ENTER_ATTACHED_TO_CHOSEN,
-        Effect::ChooseCounterKind { then, .. } => as_enters_moves_objects(then),
-        Effect::OnEntry(e) => as_enters_moves_objects(e),
-        Effect::Seq(v) => v.iter().any(as_enters_moves_objects),
-        Effect::If {
-            then, otherwise, ..
-        } => as_enters_moves_objects(then) || as_enters_moves_objects(otherwise),
-        Effect::May { effect, .. } => as_enters_moves_objects(effect),
-        _ => true,
-    }
 }
 
 /// The [`PUT_ON_TOP`]-style event for a card put into `p`'s library at `pos`.
@@ -812,9 +786,8 @@ pub fn order_simultaneous(g: &mut Game, finals: &mut [(usize, ReplEvent)]) {
         };
         if pos == Some(LibraryPosition::BottomRandom) {
             // "In a random order": nobody chooses.
-            use rand::seq::SliceRandom;
-            let mut order: Vec<usize> = (0..slots.len()).collect();
-            order.shuffle(&mut g.rng);
+            let all: Vec<usize> = (0..slots.len()).collect();
+            let order = crate::library::random_order(g, owner, &all);
             for (k, i) in slots.iter().enumerate() {
                 finals[*i] = events[order[k]].clone();
             }
@@ -1149,6 +1122,7 @@ pub fn update_revealed_tops(g: &mut Game) {
         if let Some(i) = g.zones.unrevealed.iter().position(|x| *x == top) {
             g.zones.unrevealed.remove(i);
             let new = g.create_incarnation(top, Zone::Library(p));
+            g.zones.revealed_again.push(top);
             if let Some(slot) = g.players[p.idx()].library.iter_mut().find(|x| **x == top) {
                 *slot = new;
             }
@@ -1179,6 +1153,23 @@ pub fn update_revealed_tops(g: &mut Game) {
         .filter(|id| g.is_live(*id) && matches!(g.obj(*id).zone, Zone::Library(_)))
         .collect();
     g.zones.unrevealed = live;
+    let mut again = std::mem::take(&mut g.zones.revealed_again);
+    again.retain(|id| matches!(g.obj(g.current(*id)).zone, Zone::Library(_)));
+    g.zones.revealed_again = again;
+}
+
+/// The object the card `o` is now, if all that happened to it is that it was revealed as the
+/// top card of its library again (CR 401.6): it hasn't moved, so an instruction about it
+/// ("the rest") still finds it. Not once it was shuffled or reordered (CR 701.20d).
+pub(crate) fn revealed_again(g: &Game, mut o: ObjectId) -> ObjectId {
+    while let Some(next) = g
+        .obj(o)
+        .next
+        .filter(|_| g.zones.revealed_again.contains(&o))
+    {
+        o = next;
+    }
+    o
 }
 
 /// A library was shuffled: its revealed top card stops being revealed (CR 401.6), and no
