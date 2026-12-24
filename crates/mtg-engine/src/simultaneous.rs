@@ -34,10 +34,10 @@
 //! * the tokens they create are created together, the same tokens for the same player as
 //!   one creation (unless a later instruction refers to each one's tokens, which are then
 //!   each one's own creation: `Instruction::tokens_apart`), and the counters put on
-//!   objects no one chooses are put on each object as one event for each player putting
-//!   them ("for each opponent, you create a token", "for each opponent who does, put a
-//!   +1/+1 counter on each creature you control": one instruction, one event;
-//!   `for_each_events`);
+//!   objects no one chooses are put on each object as one event, with a part for each
+//!   player putting them ("for each opponent, you create a token", "for each opponent who
+//!   does, put a +1/+1 counter on each creature you control": one instruction, one event;
+//!   `for_each_events`, `counters_together`);
 //! * the cards they have one player draw are one instruction to draw that many cards
 //!   ("for each opponent who can't, you draw a card"; [`combine_draws`]), also as payments
 //!   ("... unless its controller has you draw a card"; [`combine_drawn_payments`]);
@@ -2525,12 +2525,8 @@ fn perform_plans(
                 puts.push((*t, kind.clone(), vec![], vec![]));
                 puts.len() - 1
             });
-            let (_, _, parts, by) = &mut puts[at];
-            match parts.iter_mut().find(|p| p.0 == *how) {
-                Some(p) => p.1 = p.1.saturating_add(*n),
-                None => parts.push((*how, *n)),
-            }
-            by.push(i);
+            puts[at].2.push((*how, *n));
+            puts[at].3.push(i);
         }
     }
     for (t, kind, parts, by) in puts {
@@ -2539,7 +2535,8 @@ fn perform_plans(
             let Some(Plan::Counters { how, .. }) = &plans[i] else {
                 continue;
             };
-            if placed.iter().any(|p| p.0 == *how && p.1 > 0) && !out[i].countered.contains(&t) {
+            let theirs = placed.iter().any(|p| p.0.by == how.by && p.1 > 0);
+            if theirs && !out[i].countered.contains(&t) {
                 out[i].countered.push(t);
             }
         }

@@ -115,7 +115,7 @@ pub(crate) fn merged(all: impl Iterator<Item = Part>) -> Vec<Part> {
     let mut out: Vec<Part> = Vec::new();
     for (k, n, p) in all.filter(|x| x.1 > 0) {
         match out.iter_mut().find(|(k2, _, p2)| *k2 == k && *p2 == p) {
-            Some(e) => e.1 += n,
+            Some(e) => e.1 = e.1.saturating_add(n),
             None => out.push((k, n, p)),
         }
     }
@@ -301,7 +301,8 @@ impl Game {
         for (kind, of_kind, change) in changes {
             let theirs: Vec<(PlayerId, u32)> =
                 of_kind.iter().map(|i| (after[*i].2, after[*i].1)).collect();
-            let chosen = self.choose_counters_part(ctl, c.source, &kind, change, &theirs);
+            let on = (Entity::Object(m.obj), &kind);
+            let chosen = self.choose_counters_part(ctl, c.source, on, change, &theirs);
             let mut numbers: Vec<u32> = theirs.iter().map(|p| p.1).collect();
             change.apply(&mut numbers, chosen);
             for (i, n) in of_kind.into_iter().zip(numbers) {

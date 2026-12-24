@@ -1036,7 +1036,7 @@ impl Game {
                             continue;
                         };
                         let parts = e.counter_parts();
-                        let n = parts.iter().map(|p| p.1).sum::<u32>();
+                        let n = crate::replacement::event_amount(&e).unwrap_or(0);
                         if *target == Entity::Object(new_id) {
                             let ts = self.new_timestamp();
                             let ob = &mut self.objects[new_id.0 as usize];
@@ -1047,7 +1047,8 @@ impl Game {
                             // Counters it's given as it enters are "put" on it (CR 122.6),
                             // e.g. a Saga's first lore counter triggers chapter I (715.3a).
                             if n > 0 {
-                                self.history.counters_put += n;
+                                self.history.counters_put =
+                                    self.history.counters_put.saturating_add(n);
                                 self.emit(Event::counters_added(
                                     *target,
                                     kind.clone(),
@@ -1996,7 +1997,7 @@ impl Game {
         how: crate::event_causes::CounterPut,
     ) -> u32 {
         let placed = self.put_counters_together(target, kind, vec![(how, n)]);
-        placed.iter().map(|p| p.1).sum()
+        placed.iter().fold(0, |a, p| a.saturating_add(p.1))
     }
 
     /// Puts counters of one kind on an object or player at once, each player theirs, as one
@@ -2533,8 +2534,9 @@ impl Game {
             crate::combat_export::combat_damage_dealt(&dealt);
         }
         // CR 702.164c: toxic's poison counters are put with the others the damage causes, one
-        // event for each player given them and each player giving them (register
-        // `infect-and-toxic-poison-counters-are-separate-events`).
+        // event for each player given them (register
+        // `infect-and-toxic-poison-counters-are-separate-events`), with a part for each player
+        // giving them.
         let mut counters = results.counters;
         counters.extend(crate::keyword_impls::toxic_counters(self, &dealt, combat));
         self.put_batched_damage_counters(counters);
@@ -2698,30 +2700,23 @@ impl Game {
     /// puts some (`counters_together.rs`), for which the first of their sources dealing such
     /// damage stands as the source.
     fn put_batched_damage_counters(&mut self, batch: Vec<DamageCounters>) {
-        type Parts = Vec<(ObjectId, u32)>;
-        let mut events: Vec<(Entity, &'static str, Parts)> = vec![];
+        type Sources = Vec<(ObjectId, u32)>;
+        let mut events: Vec<(Entity, &'static str, Sources)> = vec![];
         for (target, kind, n, source) in batch {
-            let by = |s: ObjectId| crate::event_causes::CounterPut::damage(self, s).by;
-            let at = events.iter().position(|e| (e.0, e.1) == (target, kind));
-            let at = at.unwrap_or_else(|| {
-                events.push((target, kind, vec![]));
-                events.len() - 1
-            });
-            let parts = &mut events[at].2;
-            match parts.iter_mut().find(|(s, _)| by(*s) == by(source)) {
-                Some(p) => p.1 = p.1.saturating_add(n),
-                None => parts.push((source, n)),
+            match events.iter_mut().find(|e| (e.0, e.1) == (target, kind)) {
+                Some(e) => e.2.push((source, n)),
+                None => events.push((target, kind, vec![(source, n)])),
             }
         }
-        for (target, kind, parts) in events {
-            self.put_damage_counters(target, kind, &parts);
+        for (target, kind, from) in events {
+            self.put_damage_counters(target, kind, &from);
         }
     }
 
     /// Counters that are the result of damage (infect, wither and toxic, CR 120.3b, 120.3d,
-    /// 120.3g),
-    /// as modified by replacement effects that interact with them (CR 120.4c).
-    fn put_damage_counters(&mut self, target: Entity, kind: &str, parts: &[(ObjectId, u32)]) {
+    /// 120.3g) dealt `from` sources, how many for each, as modified by replacement effects
+    /// that interact with them (CR 120.4c).
+    fn put_damage_counters(&mut self, target: Entity, kind: &str, from: &[(ObjectId, u32)]) {
         // "You can't get poison counters" stops infect damage's counters too, as it does
         // other counters (`put_counters`; Melira, Sylvok Outcast).
         if self.dirty {
@@ -2732,7 +2727,7 @@ impl Game {
         }
         // The source's controller puts them, and not by an effect (CR 702.80a, 702.90b–c).
         let of = |(s, n): &(ObjectId, u32)| (crate::event_causes::CounterPut::damage(self, *s), *n);
-        let Some(ev) = ReplEvent::counters(target, kind.into(), parts.iter().map(of).collect())
+        let Some(ev) = ReplEvent::counters(target, kind.into(), from.iter().map(of).collect())
         else {
             return;
         };

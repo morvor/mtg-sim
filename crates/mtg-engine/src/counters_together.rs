@@ -97,14 +97,21 @@ pub(crate) fn own_change(action: &ReplacementAction) -> &ReplacementAction {
 }
 
 impl ReplEvent {
-    /// `parts` of the counters of one kind that are put on `target` at the same time, one
-    /// for each player putting them, as one event; `None` if there are none.
+    /// `put`, the counters of one kind that are put on `target` at the same time, as one
+    /// event with a part for each player putting some (the first of that player's standing
+    /// for them); `None` if there are none.
     pub(crate) fn counters(
         target: Entity,
         kind: CounterKind,
-        mut parts: Vec<(CounterPut, u32)>,
+        put: Vec<(CounterPut, u32)>,
     ) -> Option<ReplEvent> {
-        parts.retain(|(_, n)| *n > 0);
+        let mut parts: Vec<(CounterPut, u32)> = Vec::with_capacity(put.len());
+        for (how, n) in put.into_iter().filter(|(_, n)| *n > 0) {
+            match parts.iter_mut().find(|p| p.0.by == how.by) {
+                Some(p) => p.1 = p.1.saturating_add(n),
+                None => parts.push((how, n)),
+            }
+        }
         if parts.len() > 1 {
             return Some(ReplEvent::AddCountersTogether {
                 target,
@@ -249,13 +256,13 @@ impl Game {
         })
     }
 
-    /// Which of the parts (who puts them, how many) `change` is made to: `chooser`, the player
-    /// affected, chooses (CR 616.1).
+    /// Which of the parts (who puts them, how many) of the counters put on `target` `change`
+    /// is made to: `chooser`, the player affected, chooses (CR 616.1).
     pub(crate) fn choose_counters_part(
         &mut self,
         chooser: PlayerId,
         source: Option<ObjectId>,
-        kind: &CounterKind,
+        (target, kind): (Entity, &CounterKind),
         change: Change,
         parts: &[(PlayerId, u32)],
     ) -> usize {
@@ -271,7 +278,14 @@ impl Game {
             Change::Become(k) => format!("are the {k} put"),
             Change::EachPart => String::new(),
         };
-        let prompt = format!("{CHOOSE_PART} ({kind}) {what}");
+        let name = |e: Entity| crate::prompts::entity(self, chooser, e);
+        let from = |p: &(PlayerId, u32)| format!("{} from {}", p.1, name(Entity::Player(p.0)));
+        let from: Vec<String> = parts.iter().map(from).collect();
+        let prompt = format!(
+            "{CHOOSE_PART} ({kind}) on {} {what}: {}",
+            name(target),
+            from.join(", ")
+        );
         let players = parts.iter().map(|p| Entity::Player(p.0)).collect();
         self.ask_entities(chooser, source, &prompt, players, 1, 1)
             .first()
@@ -327,7 +341,8 @@ impl Game {
                 .iter()
                 .map(|p| (p.0.by.unwrap_or(chooser), p.1))
                 .collect();
-            let chosen = self.choose_counters_part(chooser, c.source, kind, change, &who);
+            let on = (*target, kind);
+            let chosen = self.choose_counters_part(chooser, c.source, on, change, &who);
             let mut numbers: Vec<u32> = theirs.iter().map(|p| p.1).collect();
             change.apply(&mut numbers, chosen);
             for (p, n) in theirs.iter_mut().zip(numbers) {

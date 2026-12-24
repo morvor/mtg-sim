@@ -108,6 +108,32 @@ fn winding_constrictor_adds_one_counter_to_what_two_players_put_at_once() {
 }
 
 #[test]
+fn an_effect_can_have_creatures_of_two_opponents_deal_infect_damage_at_once() {
+    cr!("120.3d", "614.5", "616.1");
+    interp!("damage-counters-put-by-different-players-one-event");
+    supported("Living Inferno");
+    // "{T}: This creature deals damage equal to its power divided as you choose among any
+    // number of target creatures. Each of those creatures deals damage equal to its power to
+    // this creature." P1's and P2's Septic Rats: 2 + 2, minus one for P0's Vizier.
+    let mut t = TestGame::new(3);
+    t.set_step(P0, Step::PrecombatMain);
+    t.battlefield(P0, "Vizier of Remedies");
+    let inferno = t.battlefield(P0, "Living Inferno");
+    let rats = [P1, P2].map(|p| Entity::Object(t.battlefield(p, "Septic Rats")));
+    t.answer_targets(P0, &rats);
+    t.answer(P0, DecisionKind::Divide, Answer::Numbers(vec![4, 4]));
+    t.answer_choose(P0, &[Entity::Player(P2)]);
+    t.activate(P0, inferno, 0, &[]).unwrap();
+    t.resolve_all();
+    assert_eq!(
+        puts(&t, Entity::Object(inferno)),
+        [vec![(P1, 2), (P2, 1)]],
+        "{}",
+        t.dump_log()
+    );
+}
+
+#[test]
 fn vorinclex_changes_each_players_part_of_the_counters() {
     cr!("120.3d", "122.6a", "614.5", "616.1");
     interp!("damage-counters-put-by-different-players-one-event");
@@ -282,4 +308,133 @@ fn counters_a_creature_enters_with_are_put_in_one_event_whoever_puts_them() {
     t.resolve_all();
     assert_eq!(puts(&t, Entity::Object(fanatic)), [vec![(P0, 2), (P1, 1)]]);
     assert_eq!(t.counters(lord, counters::PLUS1), 1, "{}", t.dump_log());
+}
+
+/// Eye of Doom enters under P0's control in a three-player game ("When this artifact enters,
+/// each player chooses a nonland permanent and puts a doom counter on it."): P1 and P2 choose
+/// P0's Darksteel Relic, and P0 the Relic too or their Glorious Anthem; `setup` first. The Relic
+/// and how many decisions had been made before.
+fn doom_on_the_relic(
+    p0_too: bool,
+    setup: impl FnOnce(&mut TestGame),
+) -> (TestGame, ObjectId, usize) {
+    let mut t = TestGame::new(3);
+    t.set_step(P0, Step::PrecombatMain);
+    let relic = t.battlefield(P0, "Darksteel Relic");
+    let anthem = t.battlefield(P0, "Glorious Anthem");
+    t.answer_choose(P0, &[Entity::Object(if p0_too { relic } else { anthem })]);
+    t.answer_choose(P1, &[Entity::Object(relic)]);
+    t.answer_choose(P2, &[Entity::Object(relic)]);
+    setup(&mut t);
+    let from = t.asked().len();
+    t.enter(P0, "Eye of Doom");
+    t.resolve_all();
+    (t, relic, from)
+}
+
+/// The prompts for a player whose counters a change is made to, since decision `from`.
+fn whose_counters(t: &TestGame, from: usize) -> Vec<String> {
+    let asked = asked_since(t, from).into_iter();
+    let prompts = asked.filter_map(|(_, d)| match d {
+        Decision::ChooseEntities { prompt, .. } => Some(prompt),
+        _ => None,
+    });
+    prompts.filter(|p| p.contains("whose counters")).collect()
+}
+
+#[test]
+fn doubling_and_forbidding_reach_every_players_counters() {
+    cr!("614.5", "614.17c");
+    interp!("damage-counters-put-by-different-players-one-event");
+    supported("Doubling Season");
+    supported("Solemnity");
+    supported("Doc Samson, Super Psychiatrist");
+    let with = |card: &'static str| {
+        move |t: &mut TestGame| {
+            t.battlefield(P0, card);
+        }
+    };
+    // Twice that many: twice each player's.
+    let (t, relic, from) = doom_on_the_relic(false, with("Doubling Season"));
+    assert_eq!(puts(&t, Entity::Object(relic)), [vec![(P1, 2), (P2, 2)]]);
+    assert!(whose_counters(&t, from).is_empty());
+    // "Counters can't be put on artifacts ...": nobody's, and Winding Constrictor's "plus one"
+    // has nothing to add to, so nobody's asked whose it goes with.
+    let (t, relic, from) = doom_on_the_relic(false, |t| {
+        t.battlefield(P0, "Solemnity");
+        t.battlefield(P0, "Winding Constrictor");
+    });
+    assert!(puts(&t, Entity::Object(relic)).is_empty());
+    assert!(whose_counters(&t, from).is_empty());
+    // "If you would put one or more counters on a permanent you control, put that many plus
+    // one ...": only what P0 puts.
+    let (t, relic, from) = doom_on_the_relic(true, with("Doc Samson, Super Psychiatrist"));
+    let relics = puts(&t, Entity::Object(relic));
+    assert_eq!(relics, [vec![(P0, 2), (P1, 1), (P2, 1)]]);
+    assert!(whose_counters(&t, from).is_empty());
+}
+
+#[test]
+fn whose_counter_is_added_matters_to_the_next_change() {
+    cr!("614.5", "616.1", "616.1f");
+    interp!("damage-counters-put-by-different-players-one-event");
+    interp!("fixed-change-to-several-players-counters-in-one-chosen-part");
+    // P0's Winding Constrictor (one more) and P1's Vorinclex ("If you would put one or more
+    // counters on a permanent or player, put twice that many of each of those kinds of counters
+    // on that permanent or player instead.", and an opponent half that many, rounded down). P0,
+    // who controls the Relic, chooses the order. The Constrictor first: its counter goes with
+    // P1's, which are then doubled, or with P2's, half of which are left. Or Vorinclex first,
+    // which leaves only P1's.
+    for (order, part, expected) in [
+        (vec![0], P1, vec![(P1, 4)]),
+        (vec![0], P2, vec![(P1, 2), (P2, 1)]),
+        (vec![1, 1], P2, vec![(P1, 3)]),
+    ] {
+        let constrictor_first = order == [0];
+        let (t, relic, from) = doom_on_the_relic(false, |t| {
+            t.battlefield(P0, "Winding Constrictor");
+            t.battlefield(P1, "Vorinclex, Monstrous Raider");
+            for i in order {
+                t.answer(P0, DecisionKind::Replacement, Answer::Index(i));
+            }
+            t.answer_choose(P0, &[Entity::Player(part)]);
+        });
+        assert_eq!(
+            puts(&t, Entity::Object(relic)),
+            [expected],
+            "{}",
+            t.dump_log()
+        );
+        let asked = whose_counters(&t, from);
+        let prompt = "Choose the player whose counters (doom) on Darksteel Relic are one more: 1 from P1, 1 from P2";
+        assert_eq!(
+            asked,
+            if constrictor_first {
+                vec![prompt]
+            } else {
+                vec![]
+            }
+        );
+    }
+}
+
+#[test]
+fn counters_halved_to_nothing_arent_put() {
+    cr!("614.6", "603.2");
+    interp!("damage-counters-put-by-different-players-one-event");
+    // P0's Vorinclex halves P1's one counter and P2's one, each to none, not their sum to one:
+    // nothing's put on the Relic, and nothing triggers.
+    let (t, relic, _) = doom_on_the_relic(false, |t| {
+        t.battlefield(P0, "Vorinclex, Monstrous Raider");
+        let watch = custom_card(
+            "Relic Watch",
+            "Enchantment",
+            "{1}",
+            None,
+            "Whenever one or more counters are put on an artifact, you gain 1 life.",
+        );
+        t.custom(P0, watch, Zone::Battlefield);
+    });
+    assert!(puts(&t, Entity::Object(relic)).is_empty());
+    assert_eq!(t.life(P0), 20);
 }
