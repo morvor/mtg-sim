@@ -458,6 +458,12 @@ pub(crate) fn delayed_instruction(l: &str, b: &mut Builder) -> Option<Effect> {
     if inner.is_empty() || inner.contains(" at the beginning of ") || inner.starts_with("at ") {
         return None;
     }
+    // "When it dies this turn, return that card to the battlefield ... at the beginning of
+    // the next end step." (Dr. Leonard "Bones" McCoy): the time belongs to the instruction of
+    // the ability that triggers, which is what waits.
+    if inner.starts_with("when ") || inner.starts_with("whenever ") {
+        return None;
+    }
     // "At the beginning of the next end step, you may pay {3}{B}. If you don't, ...": what
     // the payment decides is in the next sentence, which the delayed ability must include
     // (the payment patterns read the pair).

@@ -462,13 +462,15 @@ pub(crate) fn parse_modal(
 }
 
 /// A mode's text without its flavor word ("Cure Wounds — You gain 2 life."): flavor words
-/// have no rules meaning (CR 207.2d).
+/// have no rules meaning (CR 207.2d). One with a comma is written like a title ("Temba, His
+/// Arms Wide — ...").
 pub fn strip_flavor_word(mode: &str) -> &str {
     match mode.split_once(" — ") {
         Some((head, rest))
             if !head.is_empty()
                 && head.split_whitespace().count() <= 6
-                && !head.contains(['{', ':', '"', '.', ','])
+                && !head.contains(['{', ':', '"', '.'])
+                && (!head.contains(',') || super::is_title_cased(head))
                 && head
                     .chars()
                     .next()
@@ -504,7 +506,10 @@ pub fn split_sentences(t: &str) -> Vec<String> {
                 .get(i + 2)
                 .is_some_and(|c| c.is_uppercase() || *c == '~' || c.is_ascii_digit());
         if quote_ends_sentence
-            || *ch == '.' && !in_quote && (i + 1 == chars.len() || chars[i + 1] == ' ')
+            || *ch == '.'
+                && !in_quote
+                && (i + 1 == chars.len()
+                    || chars[i + 1] == ' ' && !super::self_refs::ends_in_abbreviated_title(&cur))
         {
             let s = cur.trim().to_string();
             if !s.is_empty() {
