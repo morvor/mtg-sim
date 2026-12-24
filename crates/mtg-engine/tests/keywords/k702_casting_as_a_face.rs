@@ -208,6 +208,106 @@ fn a_split_card_given_miracle_can_be_cast_as_either_half() {
     assert_eq!(untapped(&t, P0), 0);
 }
 
+/// Draws `card` for its miracle ability, given by `giver`, which leaves the battlefield with
+/// the trigger on the stack if `gone`; `half` is chosen to be cast, targeting `targets`.
+fn cast_for_miracle(
+    giver: &str,
+    gone: bool,
+    card: &str,
+    half: usize,
+    lands: &str,
+    targets: &dyn Fn(&mut TestGame) -> Vec<ObjectId>,
+) -> TestGame {
+    let mut t = TestGame::new(2);
+    let giver = t.battlefield(P0, giver);
+    t.lands(P0, lands, 6);
+    let targets = targets(&mut t);
+    t.library_top(P0, card);
+    t.answer_yes(P0, true);
+    t.g.draw_cards(P0, 1);
+    t.settle();
+    assert_eq!(triggers_on_stack(&t, "Miracle"), 1);
+    if gone {
+        t.g.move_object(giver, Zone::Graveyard(P0), MoveCause::Effect, None);
+        t.g.recompute();
+    }
+    t.answer_yes(P0, true);
+    option(&mut t, P0, half);
+    for x in targets {
+        t.answer_targets(P0, &[x.into()]);
+    }
+    t.resolve();
+    t
+}
+
+#[test]
+fn a_miracle_ability_outlives_what_gave_it() {
+    cr!("113.7a", "702.94a", "709.3a");
+    // The trigger is on the stack as Lorehold leaves: Tear for {2} all the same.
+    let anthem = |t: &mut TestGame| vec![t.battlefield(P1, "Glorious Anthem")];
+    let lorehold = "Lorehold, the Historian";
+    let mut t = cast_for_miracle(lorehold, true, "Wear // Tear", 1, "Mountain", &anthem);
+    assert_eq!(top_spell(&t), "Tear");
+    assert_eq!(untapped(&t, P0), 4);
+    t.resolve_all();
+    assert!(t.in_graveyard(P1, "Glorious Anthem"));
+}
+
+#[test]
+fn a_miracle_cost_reduced_from_the_mana_cost_is_that_of_the_half_cast() {
+    cr!("113.7a", "118.7a", "702.94a", "709.3a");
+    // Aminatou: "Each enchantment card in your hand has miracle. Its miracle cost is equal
+    // to its mana cost reduced by {4}." Unholy Annex {2}{B} // Ritual Chamber {3}{B}{B}.
+    let room = "Unholy Annex // Ritual Chamber";
+    let aminatou = "Aminatou, Veil Piercer";
+    for (half, name, cost) in [(0, "Unholy Annex", 1), (1, "Ritual Chamber", 2)] {
+        for gone in [false, true] {
+            let t = cast_for_miracle(aminatou, gone, room, half, "Swamp", &|_| vec![]);
+            assert_eq!(top_spell(&t), name);
+            assert_eq!(6 - untapped(&t, P0), cost, "{name}");
+        }
+    }
+}
+
+#[test]
+fn a_split_card_with_fuse_given_miracle_can_be_cast_fused() {
+    cr!("702.94a", "702.102a", "702.102d");
+    // Both halves of Wear // Tear for the one miracle cost, {2}.
+    let both = |t: &mut TestGame| {
+        let ring = t.battlefield(P1, "Sol Ring");
+        vec![ring, t.battlefield(P1, "Glorious Anthem")]
+    };
+    let lorehold = "Lorehold, the Historian";
+    let mut t = cast_for_miracle(lorehold, false, "Wear // Tear", 2, "Mountain", &both);
+    assert_eq!(untapped(&t, P0), 4);
+    t.resolve_all();
+    assert!(t.in_graveyard(P1, "Sol Ring"));
+    assert!(t.in_graveyard(P1, "Glorious Anthem"));
+}
+
+#[test]
+fn an_emblem_may_give_a_card_a_way_to_be_cast_as_its_adventure() {
+    cr!("114.4", "601.3e", "716.3a");
+    // "You get an emblem with 'Instant and sorcery cards in your graveyard have retrace.'"
+    // Bonecrusher Giant is a creature card there, but Stomp is an instant.
+    let mut t = TestGame::new(2);
+    let wrenn = t.battlefield(P0, "Wrenn and Six");
+    t.g.add_counters(wrenn.into(), "loyalty", 4, None);
+    t.g.recompute();
+    t.activate(P0, wrenn, 2, &[]).unwrap();
+    t.resolve_all();
+    let giant = t.graveyard(P0, "Bonecrusher Giant");
+    t.lands(P0, "Mountain", 3);
+    let mountain = t.hand(P0, "Mountain");
+    let retrace = CastMethod::Keyword(KeywordKind::Retrace);
+    assert_eq!(cast_methods_now(&mut t, P0, giant), vec![retrace.clone()]);
+    t.cast(P0, giant).method(retrace).target(P1).go();
+    assert_eq!(top_spell(&t), "Stomp");
+    assert!(!t.g.is_live(mountain));
+    t.resolve_all();
+    assert_eq!(t.life(P1), 18);
+}
+
 #[test]
 fn a_card_declined_for_madness_may_be_cast_with_mayhem() {
     cr!("702.35c", "400.7k", "702.187b");

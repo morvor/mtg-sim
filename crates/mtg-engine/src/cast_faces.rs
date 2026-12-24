@@ -12,37 +12,67 @@
 //! that face's ("If a split card gains flashback, you pay only the cost of the half you're
 //! casting.").
 
-use crate::ability::{AbilityKind, Modification, StaticEffect, ZoneKind};
+use crate::ability::{AbilityKind, Cost, Filter, Modification, StaticEffect, ZoneKind};
 use crate::casting::{castable_faces, CastOption};
 use crate::game::Game;
 use crate::keywords::{Keyword, KeywordKind};
 use crate::object::*;
 use crate::types::*;
 
-/// Whether a static ability of a permanent could grant abilities to cards in `zone`, a zone
-/// other than the battlefield: a continuous effect that adds keywords or abilities to
-/// objects in that zone. A cheap test before the game is copied (an effect for cards in
-/// graveyards doesn't make it copy the game for a card in a hand).
+/// The continuous effects of the static abilities that may give cards outside the
+/// battlefield abilities: those of permanents, and of emblems and planes in the command
+/// zone ("Instant and sorcery cards in your graveyard have retrace.").
+fn continuous_effects(g: &Game) -> impl Iterator<Item = (&Filter, &[Modification])> + '_ {
+    let command = g.command.iter().map(|id| g.obj(*id));
+    let objects = g.permanents().chain(command);
+    let abilities = objects.flat_map(|o| o.chars.abilities.iter().map(move |a| (o, a)));
+    abilities.filter_map(|(o, a)| match &a.kind {
+        AbilityKind::Static(s) if g.ability_functions(o, s.zone, s.is_cda) => match &s.effect {
+            StaticEffect::Continuous { affected, mods } => Some((affected, mods.as_slice())),
+            _ => None,
+        },
+        _ => None,
+    })
+}
+
+/// Whether a static ability could give abilities to cards in `zone`, a zone other than the
+/// battlefield. A cheap test before the game is copied (an effect for cards in graveyards
+/// doesn't make it copy the game for a card in a hand).
 fn grants_in_zone(g: &Game, zone: ZoneKind) -> bool {
     let in_zone = format!("InZone({zone:?})");
-    g.permanents().any(|o| {
-        o.chars.abilities.iter().any(|a| match &a.kind {
-            AbilityKind::Static(s) => match &s.effect {
-                StaticEffect::Continuous { affected, mods } => {
-                    mods.iter().any(|m| {
-                        matches!(
-                            m,
-                            Modification::AddKeyword(_)
-                                | Modification::AddKeywordOwnCost(..)
-                                | Modification::AddAbility(_)
-                        )
-                    }) && format!("{affected:?}").contains(&in_zone)
-                }
-                _ => false,
-            },
-            _ => false,
-        })
-    })
+    let gives = |m: &Modification| {
+        matches!(
+            m,
+            Modification::AddKeyword(_)
+                | Modification::AddKeywordOwnCost(..)
+                | Modification::AddAbility(_)
+        )
+    };
+    let mut effects = continuous_effects(g);
+    effects.any(|(to, mods)| mods.iter().any(gives) && format!("{to:?}").contains(&in_zone))
+}
+
+/// The generic mana a static ability giving `card` the keyword `kind` "with a cost equal to
+/// its mana cost reduced by {N}" (`Modification::AddKeywordOwnCost`) reduces it by, if the
+/// cost `given` the card has is that one. (Whether the ability applies to the card isn't
+/// asked again: "each nonland card in your hand without foretell" no longer matches a card it
+/// gave foretell.)
+pub fn own_cost_reduction(
+    g: &Game,
+    card: ObjectId,
+    kind: KeywordKind,
+    given: &Cost,
+) -> Option<u32> {
+    let chars = &g.obj(card).chars;
+    let given = format!("{given:?}");
+    let is_it = |m: &Modification| match m {
+        Modification::AddKeywordOwnCost(k, n) if k.kind == kind => {
+            let cost = crate::layers::own_cost_keyword(k, *n, chars).cost?;
+            (format!("{cost:?}") == given).then_some(*n)
+        }
+        _ => None,
+    };
+    continuous_effects(g).find_map(|(_, mods)| mods.iter().find_map(is_it))
 }
 
 /// Whether an effect may give `card`, outside the battlefield and the stack, abilities: a
@@ -88,15 +118,6 @@ fn keywords_as(g: &Game, h: Option<&Game>, card: ObjectId, face: FaceState) -> V
             .keywords()
             .cloned()
             .collect(),
-    }
-}
-
-/// The characteristics `card` has where it is with `face`'s (CR 601.3e), with the effects
-/// that would give it keywords; `None` if it doesn't have that face.
-pub fn characteristics_as(g: &Game, card: ObjectId, face: FaceState) -> Option<Characteristics> {
-    match as_face(g, card, face) {
-        Some(h) => Some(h.obj(card).chars.clone()),
-        None => Some(g.face_characteristics(card, face)),
     }
 }
 

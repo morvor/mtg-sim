@@ -195,7 +195,7 @@ impl KeywordRules for Foretell {
         // cards), not the front face's cost it has in the hand.
         let reduced_by = granted
             .as_ref()
-            .and_then(|c| own_cost_reduction(g, card, c));
+            .and_then(|c| crate::cast_faces::own_cost_reduction(g, card, KeywordKind::Foretell, c));
         let new = g.move_object_ev(MoveEv {
             obj: card,
             to: Zone::Exile,
@@ -253,10 +253,7 @@ impl KeywordRules for Foretell {
         let mut out = Vec::new();
         for face in crate::casting::castable_faces(g, card) {
             let reduced = mark.mana_cost_reduced_by.map(|n| {
-                let mut m = g
-                    .face_characteristics(card, face)
-                    .mana_cost
-                    .unwrap_or_default();
+                let mut m = crate::cast_faces::mana_cost_as(g, card, face);
                 m.reduce_generic(n);
                 Cost::mana(m)
             });
@@ -342,34 +339,3 @@ impl KeywordRules for Foretell {
 }
 
 inventory::submit! { KeywordRegistration(&Foretell) }
-
-/// The generic mana a static ability giving `card` foretell "with a foretell cost equal to
-/// its mana cost reduced by {N}" (`Modification::AddKeywordOwnCost`) reduces it by, if the
-/// foretell cost `granted` the card has is that one. (Whether the ability applies to the
-/// card isn't asked again: "each nonland card in your hand without foretell" no longer
-/// matches a card it gave foretell.)
-fn own_cost_reduction(g: &Game, card: ObjectId, granted: &Cost) -> Option<u32> {
-    let chars = &g.obj(card).chars;
-    let granted = format!("{granted:?}");
-    g.permanents().find_map(|o| {
-        o.chars.abilities.iter().find_map(|a| {
-            let AbilityKind::Static(s) = &a.kind else {
-                return None;
-            };
-            let StaticEffect::Continuous { mods, .. } = &s.effect else {
-                return None;
-            };
-            mods.iter().find_map(|m| match m {
-                Modification::AddKeywordOwnCost(k, n)
-                    if k.kind == KeywordKind::Foretell
-                        && crate::layers::own_cost_keyword(k, *n, chars)
-                            .cost
-                            .is_some_and(|c| format!("{c:?}") == granted) =>
-                {
-                    Some(*n)
-                }
-                _ => None,
-            })
-        })
-    })
-}
