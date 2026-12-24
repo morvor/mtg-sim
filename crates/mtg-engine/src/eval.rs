@@ -249,6 +249,7 @@ impl Ctx {
                 self.vars.remove(&placed);
             }
         }
+        self.picked_some.retain(|x| *x != v);
         self.vars.insert(v, e);
     }
     /// `p`'s running total under `var` (0 if none).
