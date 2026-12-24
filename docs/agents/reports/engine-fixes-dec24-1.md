@@ -48,7 +48,8 @@ is about several opponents.
 your life total would be reduced to 0 or less, instead transform this creature and your life total
 becomes 3.", replaces all that an event does to the life total, once: with two teammates losing life at
 the same time it transforms once, and with life gained in the same event the life total still ends at
-3. Life lost instead of life gained in the event (Tainted Remedy) is part of it.
+3. Life lost instead of life gained in the event (Tainted Remedy) is part of it, and an effect that has
+applied to one of the losses replaced doesn't apply to what replaces them (614.5).
 
 ## The reference (`crates/mtg-replace-ref`)
 
@@ -65,6 +66,11 @@ many" (3); who controls what once a player has left (31, 800.4a-g); test names a
   creation, so the payment looked like something done after it. The engine was right; the log has
   `paid_for` now, with two scenarios (`a_token_copy_of_mox_diamond_with_a_land_card`,
   `a_tapped_token_copy_of_lotus_vale`).
+- Two more false differences of that comparison, older than this item, found by the review's games
+  with decks of these cards, are fixed: Sakashima the Impostor's own effect, which isn't translated,
+  was taken for the "can't" effect of what it enters as a copy of (Platinum Angel), and the life
+  gained for Lich's Mirror was left out if "Players can't gain life" was true until the Mirror
+  shuffled that permanent away.
 - Questions: "each player may ..." says what's done to a player only if it's done to them (Snort's
   5 damage isn't mentioned to its controller), and that the rest depends on the answer ("You may
   discard your hand, then draw five cards."; Imposing Grandeur's question in
@@ -99,3 +105,14 @@ many" (3); who controls what once a player has left (31, 800.4a-g); test names a
 - The review: each point's test fails with that point's change taken out (1, 2, 3, 4, 5, 6 and 7a
   together, 7b, 7c, 8, 9), and so do the review's own. The round trip passes for 28,793 of 32,076
   cards (28,791 before the item).
+- The review's games with decks of 61 cards that change damage, life or losing the game (380 games of
+  two to four players): 7,310 groups of events compared with the reference, all agree. Three of them
+  ran into the 60 s limit, for Sanguine Bond and Exquisite Blood with a player who can't lose
+  (`growing-loops-run-to-the-limit`). The seat property held for 900 games that begin with four such
+  cards on each player's battlefield.
+- Enduring Angel isn't in the reference, so the review compared the life totals after 28,974 random
+  damage events and 12,000 Exsanguinates (with Worship, Tainted Remedy, Boon Reflection, Bloodletter of
+  Aclazotz, Archon of Coronation, teams) with a small model written from the rules. That found the
+  Remedy applied twice to one event; now they agree.
+- 7c: the review dealt the same damage in two orders on 17,213 random boards. Only the two cases left
+  to the engine's order (above) came out differently.
