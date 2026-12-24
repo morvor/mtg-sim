@@ -51,6 +51,9 @@ keep (85: Milne 2015, on two Comeuppances) | 58 (same) `card-type-target-judged-
 `noted-mana-excludes-cost-increases`: Ice Cauldron notes only the mana spent on {X}, not Suppression Field's {2}: keep (85; goes with item 19) | 60 (same) `phyrexian-symbol-announced-as-life-isnt-reduced`: Morophon doesn't remove a
 Phyrexian symbol announced as 2 life; announce mana to have it reduced: keep (80; adds a case to the user's Nov 11 entry) | 61 (same) `rest-put-in-the-library-at-the-same-time`: surveil Nexus of Fate and keep another card on
 top: the other card is on top after the shuffle: keep (85: Long 2018, Milne 2017)
+62 (added 01:25 Dec 24, from engine-fixes-dec23) `permanent-cant-be-attacked-at-declaration`: The Aetherspark attached to a creature "can't be attacked": Hero of Bladehold's tokens can still enter attacking it: keep (85: 508.4c, Tabak 2016) |
+63 (same) `could-produce-with-an-x-in-the-cost`: Reflecting Pool beside Dreadship Reef with no counters: X counts as 1 or more, so it can make blue or black: keep (85: 106.7) | 64 (same; a policy) `source-exiled-or-exerted-for-mana-last`:
+automatic payment may exile or exert a permanent for mana (Ether, Arena of Glory) as a last resort: keep
 
 C. Project: 32 merge PR #4: done Dec 23, 21:07 | 33 card-data refresh once the running workers land (row 55) | 34 judge-audit-3 (row 51), roundtrip-probe-1, property-tests-3 (row 58): start | 35 RulesGuru's ~20
 unregistered questions (asked because expert Q&A corpora weren't approved) | 36 CLAUDE.md: scheduled CI and stack-diff (a worker's edit was refused by a permission check)
