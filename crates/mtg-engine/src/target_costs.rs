@@ -374,6 +374,13 @@ impl<'a> TargetCosts<'a> {
     ) -> bool {
         let Some((&(k, i), rest)) = left.split_first() else {
             *tries = tries.saturating_sub(1);
+            // (The differential harness's record; off unless enabled.)
+            if crate::costs_export::recording_targets() && self.obeys(g, ctx, chosen) {
+                let a = self.announcing;
+                self.with(g, chosen, |g, x| {
+                    crate::costs_export::targets_tried(g, a.p, a.id, a.chars, a.opt, x, &self.extra)
+                });
+            }
             return *tries > 0 && self.payable(g, chosen) && self.obeys(g, ctx, chosen);
         };
         let spec = &self.modes[k].1[i];

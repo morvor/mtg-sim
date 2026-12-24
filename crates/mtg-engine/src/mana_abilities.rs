@@ -3674,18 +3674,37 @@ fn solve_payment(
             u.restriction_ok &= !u.card && u.source.is_none_or(may);
         }
     }
-    let mut planner = Planner::new(reqs, &units, sources, means.life, need_infos(spend));
-    planner.life_for = crate::payment_rules::life_for_mana(g, p);
-    planner.x_distinct = spend.x_spend.is_some_and(|x| x.distinct);
-    planner.cards_left = spend.fed.generic;
-    // "Players can't pay life to cast spells ..." (Phyrexian mana, CR 107.4f; see
-    // `rule_statics::payment`).
-    planner.phyrexian_life = !crate::rule_statics::payment::forbids_life(g, p, spend.cost_of);
-    planner.first = means
-        .first
-        .map(|first| First::new(first, &first_units, sources));
-    if !planner.solve_first(0, &[]) {
-        return None;
+    // With at most `twos` {2/C} symbols paid with two mana.
+    let solved = |twos: usize| {
+        let mut planner = Planner::new(reqs, &units, sources, means.life, need_infos(spend));
+        planner.twos_left = twos;
+        planner.life_for = crate::payment_rules::life_for_mana(g, p);
+        planner.x_distinct = spend.x_spend.is_some_and(|x| x.distinct);
+        planner.cards_left = spend.fed.generic;
+        // "Players can't pay life to cast spells ..." (Phyrexian mana, CR 107.4f; see
+        // `rule_statics::payment`).
+        planner.phyrexian_life = !crate::rule_statics::payment::forbids_life(g, p, spend.cost_of);
+        planner.first = means
+            .first
+            .map(|first| First::new(first, &first_units, sources));
+        planner.solve_first(0, &[]).then_some(planner)
+    };
+    let all = reqs.len();
+    let mut planner = solved(all)?;
+    // The first payment found may pay a {2/C} symbol with two mana because an earlier symbol
+    // took the only unit of its color, where another would have done (Kin-Tree Severance's
+    // {2/W}{2/B}{2/G} with Savannah, Scrubland and Bayou): as few of them as can be, for no
+    // more life.
+    while all > planner.twos_left {
+        let fewer = solved(all - planner.twos_left - 1);
+        let life = |p: &Planner| p.life_used + p.damage_in_use();
+        match fewer.filter(|f| life(f) <= life(&planner)) {
+            Some(mut f) => {
+                f.twos_left += planner.twos_left + 1;
+                planner = f;
+            }
+            None => break,
+        }
     }
     // Which sources are used, and what each of their units should produce, in the order
     // they're to be activated (`Planner::in_order`, `pay_mana`).
@@ -3821,6 +3840,8 @@ struct Planner<'a> {
     assign: Vec<(usize, ManaType)>,
     /// Generic mana owed for {2/C} symbols paid with two generic mana.
     extra_generic: usize,
+    /// How many more {2/C} symbols may be paid so.
+    twos_left: usize,
     /// How many more cards may be exiled for delve ([`SpendContext::fed`]).
     cards_left: usize,
     /// The life a use of each source costs ([`ManaSource::life`]).
@@ -4070,6 +4091,7 @@ impl<'a> Planner<'a> {
             in_use: vec![0; n],
             assign: Vec::new(),
             extra_generic: 0,
+            twos_left: usize::MAX,
             cards_left: 0,
             source_life: sources.iter().map(|s| s.life).collect(),
             life_used: 0,
@@ -4665,7 +4687,13 @@ impl<'a> Planner<'a> {
         }
         let masks: Vec<u8> = rest
             .iter()
-            .filter_map(|r| r.type_mask(&self.life_for))
+            .filter_map(|r| match r {
+                // Paid with one mana of its color, if no more of them may take two.
+                Req::TwoHybrid(c) if self.twos_left == 0 => {
+                    Req::Colored(*c).type_mask(&self.life_for)
+                }
+                r => r.type_mask(&self.life_for),
+            })
             .collect();
         let all = masks.iter().fold(0, |a, m| a | m);
         // Each nonempty subset of the types these symbols can be paid with.
@@ -4853,11 +4881,15 @@ impl<'a> Planner<'a> {
                 if self.try_each(i, &mut tried) {
                     return true;
                 }
-                self.extra_generic += 2;
-                if self.solve_next(i, &tried) {
-                    return true;
+                if self.twos_left > 0 {
+                    self.twos_left -= 1;
+                    self.extra_generic += 2;
+                    if self.solve_next(i, &tried) {
+                        return true;
+                    }
+                    self.extra_generic -= 2;
+                    self.twos_left += 1;
                 }
-                self.extra_generic -= 2;
                 false
             }
             // One mana of any type (CR 609.4b): paid with the generic mana at the end.

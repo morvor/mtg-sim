@@ -3,9 +3,11 @@
 //! spell cast and ability activated is compared.
 
 use super::{Opts, Tally};
+use mtg_engine::card::CardDef;
 use mtg_engine::decision::Answer;
 use mtg_engine::keywords::KeywordKind;
-use mtg_engine::object::CastMethod;
+use mtg_engine::mana::ManaCost;
+use mtg_engine::object::{CastMethod, Characteristics, Zone};
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
 use mtg_engine::types::*;
@@ -696,7 +698,80 @@ pub fn scenarios() -> Vec<(&'static str, Build)> {
             let c = t.hand(P0, "Sol Ring");
             cast(t, P0, c, &[]);
         }),
+        // Hinata makes Fireball cost {1} less for each target and Fireball itself {1} more for
+        // each beyond the first: no choice of targets has both the most of the one and the
+        // least of the other (item diff-triage-3).
+        (FIREBALL, |t| {
+            main_phase(t, P0);
+            t.battlefield(P0, "Hinata, Dawn-Crowned");
+            t.battlefield(P1, "Grizzly Bears");
+            t.lands(P0, "Mountain", 3);
+            let c = t.hand(P0, "Fireball");
+            cast(t, P0, c, &[pl(P1)]);
+        }),
+        // Tamiyo's {G/U/P} announced as {U}: the Defilers' {G}{G} takes only the {G}
+        // (CR 601.2b, 601.2f).
+        (TAMIYO, |t| tamiyo(t, "{U}")),
+        ("Tamiyo's {G/U/P} as {G}, two Defilers of Vigor", |t| {
+            tamiyo(t, "{G}")
+        }),
+        // The Phyrexian symbols left open: 4 life and no mana, or {C} and 2 life.
+        (OPEN_PHYREXIAN, |t| {
+            main_phase(t, P0);
+            choose_creature_type(t, P0, "Cleric");
+            t.enter(P0, "Morophon, the Boundless");
+            t.battlefield(P0, "Helm of Awakening");
+            for l in ["Plains", "Swamp", "Mountain", "Wastes"] {
+                t.lands(P0, l, 2);
+            }
+            let c = t.custom(P0, cleric("{B}{B/P}{W/P}{1}{C/W}"), Zone::Hand(P0));
+            cast(t, P0, c, &[]);
+        }),
     ]
+}
+
+/// A greatest X that the targets decide.
+const FIREBALL: &str = "Fireball's X with Hinata, Dawn-Crowned";
+
+/// A hybrid Phyrexian symbol announced as the color a reduction doesn't reduce.
+const TAMIYO: &str = "Tamiyo's {G/U/P} as {U}, two Defilers of Vigor";
+
+/// Phyrexian symbols whose ways aren't announced, with colored reductions.
+const OPEN_PHYREXIAN: &str = "Phyrexian symbols left open, with Morophon";
+
+/// Casts Tamiyo, Compleated Sage ({2}{G}{G/U/P}{U}) with two Defilers of Vigor, 2 life paid
+/// for each, and the {G/U/P} announced as `way`.
+fn tamiyo(t: &mut TestGame, way: &str) {
+    main_phase(t, P0);
+    for _ in 0..2 {
+        t.battlefield(P0, "Defiler of Vigor");
+    }
+    for l in ["Forest", "Island", "Wastes"] {
+        t.lands(P0, l, 3);
+    }
+    t.answer(P0, DecisionKind::OptionalCost, Answer::Bool(true));
+    t.answer(P0, DecisionKind::OptionalCost, Answer::Bool(true));
+    // Its ways: either way, {G}, {U}, 2 life.
+    let pick = if way == "{G}" { 1 } else { 2 };
+    t.answer(P0, DecisionKind::Option, Answer::Index(pick));
+    let c = t.hand(P0, "Tamiyo, Compleated Sage");
+    cast(t, P0, c, &[]);
+}
+
+/// A 1/1 Cleric with the given mana cost.
+fn cleric(cost: &str) -> CardDef {
+    CardDef::custom(Characteristics {
+        name: "Test Cleric".into(),
+        mana_cost: ManaCost::parse(cost),
+        card_types: TypeLine::parse("Creature — Cleric").card_types,
+        subtypes: TypeLine::parse("Creature — Cleric")
+            .subtypes
+            .into_iter()
+            .collect(),
+        power: Some(1),
+        toughness: Some(1),
+        ..Default::default()
+    })
 }
 
 /// A permanent sacrificed for its mana, its card then exiled for delve.
@@ -865,6 +940,63 @@ mod tests {
             exiled(json!([barbarian]), json!([bears])),
             ["payment replay"]
         );
+    }
+
+    /// The greatest X is compared with the targets the engine tried (item diff-triage-3): one
+    /// it could have offered is reported still.
+    #[test]
+    fn a_doctored_record_of_a_greatest_x_the_targets_decide_is_reported() {
+        let rec = record(FIREBALL);
+        assert_eq!(mismatches(&rec), [""; 0]);
+        let eng = &rec["engine"];
+        assert_eq!(eng["x_offered"][1], json!(3));
+        // X = 4, which only the cost changes no one choice of targets has would leave payable.
+        assert_eq!(eng["x_next"]["x"], json!(4));
+        let tried = eng["x_next"]["by_targets"].as_array().unwrap().clone();
+        assert!(!tried.is_empty());
+        // An engine that stopped at X = 2.
+        let mut r = rec.clone();
+        r["engine"]["x_offered"] = json!([0, 2]);
+        r["engine"]["x_next"]["x"] = json!(3);
+        assert_eq!(mismatches(&r), ["greatest X offered"]);
+        // One that didn't look at any targets.
+        let mut r = rec.clone();
+        r["engine"]["x_next"]
+            .as_object_mut()
+            .unwrap()
+            .remove("by_targets");
+        assert_eq!(mismatches(&r), ["greatest X offered"]);
+    }
+
+    /// The engine's total with a {G/U/P} announced as {U} taken by a reduction of {G}, as it
+    /// was before item diff-triage-3.
+    #[test]
+    fn a_doctored_record_of_a_reduction_of_the_other_color_is_reported() {
+        let rec = record(TAMIYO);
+        assert_eq!(mismatches(&rec), [""; 0]);
+        let mana = rec["engine"]["total"].to_string();
+        let mut r = rec.clone();
+        r["engine"]["total"] =
+            record("Tamiyo's {G/U/P} as {G}, two Defilers of Vigor")["engine"]["total"].clone();
+        assert_ne!(r["engine"]["total"].to_string(), mana);
+        assert!(
+            mismatches(&r).iter().any(|f| f == "total cost"),
+            "{:?}",
+            mismatches(&r)
+        );
+    }
+
+    /// A total that leaves more to pay than another order of the reductions would is reported,
+    /// also when the ways of paying Phyrexian symbols are left open.
+    #[test]
+    fn a_doctored_record_of_a_dearer_order_of_reductions_is_reported() {
+        let rec = record(OPEN_PHYREXIAN);
+        assert_eq!(mismatches(&rec), [""; 0]);
+        let mut r = rec.clone();
+        let open = &mut r["engine"]["total_open"];
+        let symbols = open["symbols"].as_array_mut().expect("the symbols");
+        symbols.push(json!("{1}"));
+        assert_eq!(mismatches(&r), ["total cost: order of reductions"]);
     }
 
     /// Every scenario is recorded and the engine agrees with the reference on it, except

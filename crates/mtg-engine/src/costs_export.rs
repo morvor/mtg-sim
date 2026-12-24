@@ -72,6 +72,9 @@ struct Recorder {
     x_offered: Option<(XFor, i64, i64)>,
     /// X one more than the greatest offered (`x_next_spell`, `x_next_ability`).
     x_next: Option<J>,
+    /// The cost changes with each choice of targets tried for that X, while they're recorded
+    /// (`x_next_targets`).
+    by_targets: Option<Vec<J>>,
     /// The total cost before the ways of paying its hybrid and Phyrexian symbols are
     /// announced (CR 118.13a, `choose_payment_ways_for`).
     total_open: Option<Cost>,
@@ -373,6 +376,61 @@ pub(crate) fn x_next_spell(
     });
     let j = j.unwrap_or_else(|e| json!({"x": n, "skip": e}));
     with_rec(|r| r.x_next = Some(j));
+}
+
+/// Whether some targets the spell of the last [`x_next_spell`] could have with that X leave
+/// it a cost that could be paid (CR 601.2c, 601.2f: Fireball's "{1} more to cast for each
+/// target beyond the first", Hinata's "{1} less to cast for each target"), as `payable`, the
+/// engine's own check, says. If none does, the cost changes with each choice of targets tried
+/// are recorded (`by_targets`), for the harness to check that none of them can be paid for;
+/// `x_next_spell`'s own changes suppose the targets that make it cheapest.
+pub(crate) fn x_next_targets(payable: impl FnOnce() -> bool) {
+    if !recording() {
+        return;
+    }
+    with_rec(|r| r.by_targets = Some(vec![]));
+    let ok = payable();
+    with_rec(|r| {
+        let tried = r.by_targets.take().unwrap_or_default();
+        if let Some(next) = r.x_next.as_mut().filter(|_| !ok) {
+            next["by_targets"] = json!(tried);
+        }
+    });
+}
+
+/// Whether the choices of targets tried are recorded ([`x_next_targets`]).
+pub(crate) fn recording_targets() -> bool {
+    recording() && with_rec(|r| r.by_targets.is_some()).unwrap_or(false)
+}
+
+/// The spell `id` with the targets it now has was tried ([`x_next_targets`]): the changes of
+/// its total cost, unless other targets gave the same.
+pub(crate) fn targets_tried(
+    g: &Game,
+    p: PlayerId,
+    id: ObjectId,
+    chars: &crate::object::Characteristics,
+    opt: &CastOption,
+    x: u32,
+    extra: &Cost,
+) {
+    let j = guarded(|| {
+        begin_total();
+        let _ = g.total_cost_ways(p, id, chars, opt, x, extra);
+        end_total();
+        let (effects, skip) = take_changes();
+        Ok(json!({
+            "effects": effects,
+            "minimum": minimum_of(g, p, id, chars),
+            "skip": skip,
+        }))
+    });
+    let j = j.unwrap_or_else(|e| json!({ "skip": e }));
+    with_rec(|r| {
+        if let Some(tried) = r.by_targets.as_mut().filter(|v| !v.contains(&j)) {
+            tried.push(j);
+        }
+    });
 }
 
 /// [`x_next_spell`] for an activated ability's X (`allowed`: the text's bounds and
@@ -1261,9 +1319,14 @@ pub(crate) fn cast_determined(
         }
         changes.extend(way.iter().cloned());
         let x_next = x_next.map(|mut j| {
-            if let Some(e) = j["effects"].as_array_mut() {
-                e.extend(way.iter().cloned());
-            }
+            let with_way = |j: &mut J| {
+                if let Some(e) = j["effects"].as_array_mut() {
+                    e.extend(way.iter().cloned());
+                }
+            };
+            with_way(&mut j);
+            let tried = j.get_mut("by_targets").and_then(J::as_array_mut);
+            tried.into_iter().flatten().for_each(with_way);
             j
         });
         if opt

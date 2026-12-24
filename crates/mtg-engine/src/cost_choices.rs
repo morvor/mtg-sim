@@ -516,6 +516,28 @@ impl<'a> Announcing<'a> {
         })
     }
 
+    /// [`Self::targets_payable`] with `x` as the spell's X.
+    pub(crate) fn targets_payable_with_x(
+        &self,
+        g: &mut Game,
+        extra: &Cost,
+        body: &Body,
+        ctx: &Ctx,
+        x: i64,
+        tries: &mut u32,
+    ) -> bool {
+        let id = self.id.0 as usize;
+        let mut ctx = ctx.clone();
+        ctx.x = x as i32;
+        let si = g.objects[id].stack.as_mut();
+        let before = si.map(|si| si.x.replace(x as i32));
+        let ok = self.targets_payable(g, extra, body, &ctx, tries);
+        if let (Some(si), Some(x)) = (g.objects[id].stack.as_mut(), before) {
+            si.x = x;
+        }
+        ok
+    }
+
     /// The most modes, up to `most`, that could be paid for together: `picked` and others
     /// `from` those left to pick.
     fn most_modes(

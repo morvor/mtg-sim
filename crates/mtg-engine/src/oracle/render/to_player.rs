@@ -120,7 +120,11 @@ pub(crate) fn in_one_sentence(s: &str) -> String {
             (true, "then") => ", ",
             (true, _) => ", then ",
         });
-        out.push_str(p);
+        // ("You may choose new targets for the copy", a sentence of its own on the cards.)
+        match p.strip_prefix("You ").filter(|_| one) {
+            Some(rest) => out.push_str(&format!("you {rest}")),
+            None => out.push_str(p),
+        }
     }
     out
 }

@@ -1134,8 +1134,10 @@ fn read_by<T: Serialize + DeserializeOwned>(
     let mut ctx = ctx.clone();
     ctx.controller = by;
     let mut root = serde_json::to_value(x).ok()?;
+    let of_others = performed_by_others(g, reader, &mut root, &ctx);
     let mut paths = Vec::new();
     nodes(&root, String::new(), &mut paths);
+    paths.retain(|p| !within(p, &of_others));
     let valid = |j: &Json| T::deserialize(j).is_ok();
     let opponents: Vec<PlayerId> = g
         .players_in_game()
@@ -1189,6 +1191,57 @@ fn read_by<T: Serialize + DeserializeOwned>(
         }
     }
     T::deserialize(&root).ok()
+}
+
+/// Reads the instructions of `root` that name the player who performs them ("that player
+/// ...") for that player, not for the one who performs the whole ("you" in them is that
+/// player): what `reader` performs is said to them, without the name, and so is the delayed
+/// trigger a player makes, which has no word for who made it ("at the beginning of the next
+/// end step, ..."). The rest stay instructions for their player, in which the renderer says
+/// "they" for "you". Returns the JSON pointers of what is read then.
+fn performed_by_others(g: &Game, reader: PlayerId, root: &mut Json, ctx: &Ctx) -> Vec<String> {
+    let mut read: Vec<String> = Vec::new();
+    let mut paths = Vec::new();
+    nodes(root, String::new(), &mut paths);
+    // Outer ones first.
+    for path in paths.into_iter().rev() {
+        if within(&path, &read) {
+            continue;
+        }
+        let Some(inner) = root.pointer(&path).and_then(|n| n.get("AsPlayer")) else {
+            continue;
+        };
+        let (Ok(who), Ok(effect)) = (
+            PlayerRef::deserialize(&inner["who"]),
+            Effect::deserialize(&inner["effect"]),
+        ) else {
+            continue;
+        };
+        // "Each player" of the instruction itself isn't anyone yet.
+        let unknown = matches!(who, PlayerRef::Iterated) && path.contains("/ForEachPlayer/");
+        let named = match g.eval_players(&who, ctx)[..] {
+            [q] if !unknown && !names_several(&who) => Some(q),
+            _ => None,
+        };
+        let said = named
+            .filter(|q| *q == reader || matches!(effect, Effect::DelayedTrigger { .. }))
+            .and_then(|q| read_by(g, reader, &effect, q, ctx))
+            .and_then(|e| serde_json::to_value(e).ok());
+        match (said, root.pointer_mut(&path)) {
+            (Some(said), Some(node)) => {
+                *node = said;
+                read.push(path);
+            }
+            _ => read.push(format!("{path}/AsPlayer/effect")),
+        }
+    }
+    read
+}
+
+/// Whether the node at the JSON pointer `path` is one of `nodes`, or in one.
+fn within(path: &str, nodes: &[String]) -> bool {
+    let rest = nodes.iter().filter_map(|n| path.strip_prefix(n.as_str()));
+    rest.into_iter().any(|r| r.is_empty() || r.starts_with('/'))
 }
 
 /// The JSON pointers of the nodes of `j`, inner ones first.

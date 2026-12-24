@@ -61,7 +61,8 @@ enum Red {
     Generic(u32),
 }
 
-/// Every way for a reduction to apply (which Phyrexian symbol a color takes is free).
+/// Every way for a reduction to apply (which Phyrexian symbol a color takes is free). `phy`:
+/// the colors each may still be paid with.
 fn apply(c: &Plain, phy: &[(char, char)], r: Red) -> Vec<(Plain, Vec<(char, char)>)> {
     let letters = match r {
         Red::Generic(n) => {
@@ -153,6 +154,9 @@ fn expected(symbols: &[&str], said: &[(String, usize, Vec<String>)], reds: &[Red
                 .collect();
             if options[pick] == "2 life" {
                 life += 2;
+            } else if let ['{', c, '}'] = options[pick].chars().collect::<Vec<_>>()[..] {
+                // Announced to be paid with one of its colors (CR 601.2b): only that color.
+                phy.push((c, c));
             } else {
                 phy.push((colors[0], *colors.last().unwrap()));
             }

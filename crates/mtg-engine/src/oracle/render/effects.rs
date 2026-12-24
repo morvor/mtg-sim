@@ -10832,6 +10832,10 @@ pub(crate) fn join_words(parts: &[String]) -> String {
 
 /// Lowercases the first letter.
 pub(crate) fn lower_first(s: &str) -> String {
+    // (A player's name, in a question: "P1 draws a card".)
+    if s.starts_with('P') && s[1..].starts_with(|c: char| c.is_ascii_digit()) {
+        return s.into();
+    }
     let mut c = s.chars();
     match c.next() {
         Some(f) => f.to_lowercase().collect::<String>() + c.as_str(),
