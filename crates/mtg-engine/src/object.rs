@@ -438,9 +438,10 @@ pub struct EventInfo {
     /// source may have left. `None` when it isn't known (`Game::detect_triggers`).
     #[serde(default)]
     pub seen_by: Option<Arc<Vec<(ObjectId, PlayerId, Ability)>>>,
-    /// For "whenever [a player] attacks [a player or permanent]" (CR 508.3e), the player whose
-    /// attack made the ability trigger: "that player" of "Whenever an opponent attacks you,
-    /// ... that player" and "that attacking player", even when several players attack
+    /// For "whenever [a player] attacks ([a player or permanent])" (CR 508.3d-e), the player
+    /// whose attack made the ability trigger: "that player" of "Whenever an opponent attacks
+    /// you, ... that player", "that attacking player" and "the attacking player" (Norn's
+    /// Decree), even when several players attack
     /// together (shared team turns, CR 805.10a; register
     /// `attacking-player-with-shared-team-turns`).
     #[serde(default, skip_serializing_if = "Option::is_none")]

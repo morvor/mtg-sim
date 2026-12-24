@@ -295,7 +295,7 @@ fn any_type_for(g: &Game, p: PlayerId, mana_cost: &ManaCost, cost: &mut Cost) ->
         }
     }
     // A hybrid symbol whose half was announced before the reductions applied is a symbol of
-    // that half (`hybrid_halves`).
+    // that half (`hybrid_halves`); so is a hybrid Phyrexian one.
     let whole: Vec<bool> = of.iter().map(Option::is_some).collect();
     for i in halved {
         let mut seen = whole.clone();
@@ -328,10 +328,14 @@ fn find_half(
     of: &mut [Option<usize>],
     seen: &mut [bool],
 ) -> bool {
-    let halves = crate::cost_rules::halves(mana_cost[i])
-        .into_iter()
-        .flatten();
-    let halves: Vec<ManaSymbol> = halves.map(crate::cost_rules::half_symbol).collect();
+    let halves: Vec<ManaSymbol> = match mana_cost[i] {
+        // (Announced as one of its colors: that color's, `cost_rules::hold_announced`.)
+        ManaSymbol::PhyrexianHybrid(a, b) => [a, b].map(ManaSymbol::Phyrexian).into(),
+        s => {
+            let halves = crate::cost_rules::halves(s).into_iter().flatten();
+            halves.map(crate::cost_rules::half_symbol).collect()
+        }
+    };
     for j in (0..total.len()).rev() {
         if seen[j] || !halves.contains(&total[j]) {
             continue;

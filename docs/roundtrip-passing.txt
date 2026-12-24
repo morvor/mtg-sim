@@ -581,6 +581,7 @@ Alms of the Vein
 Aloe Alchemist
 Along the Crooked Way
 Alora, Merry Thief
+Aloy, Savior of Meridian
 Alpha Authority
 Alpha Deathclaw
 Alpha Kavu
@@ -1665,6 +1666,7 @@ Azure Drake
 Azure Mage
 Azusa's Many Journeys // Likeness of the Seeker
 Azusa, Lost but Seeking
+B'Elanna Torres, Scrapper
 Ba Sing Se
 Baboon Spirit
 Back for More
@@ -3553,13 +3555,17 @@ Captain America, Living Legend
 Captain America, Skybound
 Captain America, Steve Rogers
 Captain America, Wings of Freedom
+Captain James T. Kirk
 Captain Janeway, Endgame
 Captain Jean-Luc Picard
+Captain Jonathan Archer
+Captain Kathryn Janeway
 Captain Kirk, Boldly Going
 Captain Lannery Storm
 Captain Mar-Vell, Space-Born
 Captain Marvel, Apex Avenger
 Captain Marvel, Earth's Protector
+Captain Michael Burnham
 Captain Pike, Fullness of Time
 Captain Ripley Vance
 Captain Sisay
@@ -3945,6 +3951,7 @@ Chandler
 Chandra Ablaze
 Chandra Nalaar
 Chandra's Defeat
+Chandra's Embercat
 Chandra's Emberling
 Chandra's Firemaw
 Chandra's Flame Wave
@@ -4575,6 +4582,7 @@ Commandeer
 Commander Eesha
 Commander Greven il-Vec
 Commander Mustard
+Commander Raffi Musiker
 Commander Sofia Daguerre
 Commander William Riker
 Commander's Authority
@@ -4660,6 +4668,7 @@ Confirm Suspicions
 Confiscate
 Conflagrate
 Conflux
+Conformer Shuriken
 Confound
 Confounding Riddle
 Confront the Past
@@ -5579,6 +5588,7 @@ Dashing Bloodsucker
 Data, Exploring Humanity
 Data, New Life
 Data, Professor of Humanities
+Dathon and Picard at El-Adrel
 Daughter of Autumn
 Daughter of the Deep
 Daunting Defender
@@ -6561,6 +6571,7 @@ Downwind Ambusher
 Dowsing Dagger // Lost Vale
 Dowsing Device // Geode Grotto
 Dowsing Shaman
+Dr. Leonard "Bones" McCoy
 Dr. Madison Li
 Dr. Pulaski, Cynical Clinician
 Dracogenesis
@@ -7643,6 +7654,7 @@ Enraged Revolutionary
 Enraging Licid
 Enshrined Memories
 Enshrouding Mist
+Ensign Harry Kim, Operations
 Enslave
 Enslaved Dwarf
 Enslaved Horror
@@ -11666,6 +11678,7 @@ Hobgoblin Bandit Lord
 Hobgoblin Captain
 Hobgoblin Dragoon
 Hobgoblin, Mantled Marauder
+Hofri Ghostforge
 Hog-Monkey
 Hogaak, Arisen Necropolis
 Hokori, Dust Drinker
@@ -14233,6 +14246,7 @@ Lier, Disciple of the Drowned
 Liesa, Forgotten Archangel
 Liesa, Shroud of Dusk
 Lieutenant Commander Data
+Lieutenant Hikaru Sulu
 Lieutenant Kirtar
 Lieutenants of the Guard
 Life // Death
@@ -16278,6 +16292,7 @@ Mox Ruby
 Mox Sapphire
 Mox Tantalite
 Moxite Refinery
+Mr. Foxglove
 Mr. Orfeo, the Boulder
 Mr. Spock, Science Officer
 Ms. Bumbleflower
@@ -20506,6 +20521,7 @@ Rolling Thunder
 Rom and Leeta, Unlikely Pair
 Romana II
 Romantic Rendezvous
+Romulan Bird-of-Prey
 Romulus
 Rona's Vortex
 Rona, Disciple of Gix
@@ -21088,6 +21104,7 @@ Sarah Jane Smith
 Sarcatog
 Sarcomancy
 Sarcomite Myr
+Sarcophagus, Ship of the Dead
 Sardian Avenger
 Sardian Cliffstomper
 Sarevok's Tome
@@ -24039,6 +24056,7 @@ Stonybrook Banneret
 Stonybrook Schoolmaster
 Stop Cold
 Storage Matrix
+Storied Veteran
 Storm Caller
 Storm Crow
 Storm Elemental
@@ -25210,6 +25228,7 @@ Test of Courage
 Test of Endurance
 Test of Faith
 Test of Identity
+Test of Loyalty
 Test of Priorities
 Test of Talents
 Testament Bearer
@@ -25979,6 +25998,7 @@ Timetwister
 Timid Drake
 Timid Shieldbearer
 Timin, Youthful Geist
+Timothar, Baron of Bats
 Tin Street Dodger
 Tin Street Gossip
 Tin Street Hooligan
@@ -26235,6 +26255,7 @@ Tracker
 Tracker's Instincts
 Tractor Beam
 Trade Caravan
+Trade Route Envoy
 Trade Routes
 Trade the Helm
 Tradewind Rider
@@ -26393,6 +26414,7 @@ Trespasser's Curse
 Trespassing Souleater
 Tresserhorn Sinks
 Tresserhorn Skyknight
+Tresserhorn's Lord, Returned
 Trestle Troll
 Treva's Attendant
 Treva's Charm

@@ -95,6 +95,17 @@ impl Renderer<'_> {
                 }
             }
         }
+        // "if it has greater power than ~".
+        if let Condition::Compare(Value::PowerOf(a), Cmp::Gt, Value::PowerOf(b)) = c {
+            if matches!(b.as_ref(), Sel::This) && !matches!(a.as_ref(), Sel::This) {
+                let subj = self.sel(a, super::players::Case::Subj);
+                let poss = super::players::decline(subj.clone(), super::players::Case::Poss);
+                let me = self.me();
+                return Some(format!(
+                    "{{alt:{poss} power is greater than {me}'s power|{subj} has greater power than {me}}}"
+                ));
+            }
+        }
         // "if it has greater power or toughness than ~": its power is greater than ~'s
         // or its toughness is greater than ~'s (both said of the same object, which
         // naming ~ for the comparison doesn't make "that creature").
@@ -135,6 +146,13 @@ impl Renderer<'_> {
             }
         }
         match c {
+            // "If you don't draw a card this way" (`draw_rules::you_drew_none_this_way`).
+            Condition::Compare(Value::CountSel(sel), Cmp::Eq, Value::Const(0))
+                if matches!(sel.as_ref(), Sel::Matching(s, Filter::OwnedBy(PlayerRel::You))
+                    if matches!(s.as_ref(), Sel::Var(v) if *v == crate::draw_rules::DRAWN_THIS_WAY)) =>
+            {
+                Some("you {alt:don't draw a card|didn't draw cards} this way".into())
+            }
             Condition::Compare(Value::CountSel(sel), Cmp::Ge, Value::Const(n))
                 if matches!(sel.as_ref(), Sel::Matching(s, Filter::Custom(q))
                     if matches!(s.as_ref(), Sel::TriggerObjects)

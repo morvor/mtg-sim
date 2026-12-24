@@ -5,7 +5,7 @@ use mtg_engine::replace_log::capture;
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
 use mtg_engine::*;
-use mtg_replace_compare::compare::{Comparison, Status};
+use mtg_replace_compare::compare::{Comparison, Status, N};
 use mtg_replace_compare::{compare_records, scenarios, Summary};
 
 fn statuses(name: &str) -> Vec<Status> {
@@ -96,6 +96,71 @@ fn the_sides_agree_on_the_order_of_what_a_permanent_enters_with() {
             .map(|c| format!("{}: {:?}", c.label, c.status))
             .collect();
         assert!(skipped.is_empty(), "{name}: {skipped:?}");
+    }
+}
+
+/// Counters several players put on one permanent at once are one event with a part for each
+/// player (register `damage-counters-put-by-different-players-one-event`): which effects apply,
+/// whose part a fixed change is made to, and who puts how many in the end.
+#[test]
+fn the_sides_agree_on_counters_several_players_put_at_once() {
+    for (name, expected) in [
+        (
+            "doom_counters_of_two_players_and_winding_constrictor",
+            vec![(0, 1), (1, 2)],
+        ),
+        (
+            "doom_counters_of_two_players_and_doubling_season",
+            vec![(0, 2), (1, 2)],
+        ),
+        ("doom_counters_of_two_players_and_solemnity", vec![]),
+        (
+            "doom_counters_of_two_players_winding_constrictor_then_vorinclex",
+            vec![(1, 4)],
+        ),
+        (
+            "doom_counters_of_two_players_vorinclex_then_winding_constrictor",
+            vec![(1, 3)],
+        ),
+        (
+            "infect_damage_of_two_opponents_and_vizier_of_remedies",
+            vec![(1, 2), (2, 1)],
+        ),
+        (
+            "infect_damage_of_two_opponents_and_two_viziers_of_remedies",
+            vec![(1, 2)],
+        ),
+        (
+            "infect_damage_of_two_opponents_and_vorinclex",
+            vec![(1, 1), (2, 1)],
+        ),
+        (
+            "infect_and_toxic_attackers_and_winding_constrictor",
+            vec![(0, 3)],
+        ),
+        (
+            "infect_blockers_of_two_teammates_and_vizier_of_remedies",
+            vec![(2, 1), (3, 1)],
+        ),
+        (
+            "infect_attackers_of_two_teammates_and_winding_constrictor",
+            vec![(0, 1), (1, 3)],
+        ),
+    ] {
+        agrees(name);
+        let s = scenarios::all().into_iter().find(|s| s.name == name);
+        let compared = compare_records(&scenarios::run(&s.unwrap()));
+        let skipped = |c: &Comparison| matches!(c.status, Status::Skipped(_));
+        assert!(!compared.iter().any(skipped), "{name}");
+        // Theirs, which `agrees` found the same as ours: who puts how many.
+        let put = compared
+            .iter()
+            .flat_map(|c| &c.theirs)
+            .find_map(|n| match n {
+                N::Counters { by, .. } => Some(by.clone()),
+                _ => None,
+            });
+        assert_eq!(put.unwrap_or_default(), expected, "{name}");
     }
 }
 
@@ -263,11 +328,10 @@ fn every_scenario_disagreement_is_at_a_registered_reading() {
     assert_eq!(nothing_compared, nothing_applies);
 }
 
-/// Lotus Vale with a land that can't be sacrificed (Assault Suit on Dryad Arbor): ours doesn't
-/// count it among the two (CR 118.3, 701.21a), and the reference does, so the entry is
-/// skipped, with that reason. Without the Suit the same entry agrees.
+/// Lotus Vale with a land that can't be sacrificed (Assault Suit on Dryad Arbor): neither
+/// counts it among the two (CR 118.3, 701.21a), so with one other land nothing is sacrificed.
 #[test]
-fn a_sacrifice_isnt_compared_while_a_permanent_cant_be_sacrificed() {
+fn a_land_that_cant_be_sacrificed_doesnt_pay_for_lotus_vale_on_either_side() {
     for equipped in [false, true] {
         let (_, recs) = capture("lotus_vale", || {
             let mut t = TestGame::new(2);
@@ -288,12 +352,8 @@ fn a_sacrifice_isnt_compared_while_a_permanent_cant_be_sacrificed() {
             .map(|c| c.status)
             .filter(|s| !matches!(s, Status::Trivial))
             .collect();
-        let as_expected = |s: &Status| match s {
-            Status::Skipped(why) => equipped && why.contains("can't be sacrificed"),
-            s => !equipped && matches!(s, Status::Agree),
-        };
         assert!(
-            !st.is_empty() && st.iter().all(as_expected),
+            !st.is_empty() && st.iter().all(|s| matches!(s, Status::Agree)),
             "{equipped}: {st:?}"
         );
     }

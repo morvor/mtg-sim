@@ -249,7 +249,7 @@ fn normalize_impl(text: &str, ctx: &CompileContext, alt: bool) -> String {
             // "General Kudro" (General Kudro of Drannith): a title and a name.
             let titled = short
                 .split_once(' ')
-                .is_some_and(|(title, name)| is_title(title) && !name.contains(' '));
+                .is_some_and(|(title, name)| self_refs::is_title(title) && !name.contains(' '));
             if !short.contains(' ') || titled {
                 names.push(short.to_string());
             }
@@ -260,6 +260,8 @@ fn normalize_impl(text: &str, ctx: &CompileContext, alt: bool) -> String {
                 names.push(short.to_string());
             }
         }
+        // "Captain Kirk" (Captain James T. Kirk).
+        names.extend(self_refs::title_and_surname(ctx.card_name));
     }
     names.sort_by_key(|n| std::cmp::Reverse(n.len()));
     // In a quoted ability granted to other objects, "named [the card's name]" is that name,
@@ -351,14 +353,6 @@ pub fn normalize_neuter(text: &str, ctx: &CompileContext) -> String {
     self_refs::singular_self(&s)
 }
 
-/// A title before a legendary character's name ("General Kudro").
-fn is_title(w: &str) -> bool {
-    matches!(
-        w,
-        "General" | "Captain" | "Lord" | "Lady" | "King" | "Queen" | "Sir" | "Doctor"
-    )
-}
-
 /// The first word of a legendary card's name when it can stand for the card: not a
 /// subtype ("Ajani", "Sliver"), a title ("Captain", "General") or an article.
 fn short_first_name<'a>(ctx: &CompileContext<'a>, alt: bool) -> Option<&'a str> {
@@ -378,22 +372,10 @@ fn short_first_name<'a>(ctx: &CompileContext<'a>, alt: bool) -> Option<&'a str> 
             || (alt
                 && crate::types::subtype_kind(first) == Some(crate::types::SubtypeKind::Planeswalker)
                 && ctx.type_line.subtypes.iter().any(|s| s.as_str() == first)))
+        && !self_refs::is_title(first)
         && !matches!(
             first,
-            "The"
-                | "Captain"
-                | "General"
-                | "Lord"
-                | "Lady"
-                | "King"
-                | "Queen"
-                | "Space"
-                | "Lander"
-                | "Marit"
-                | "Mitotic"
-                | "Doctor"
-                | "Professor"
-                | "Sir"
+            "The" | "Space" | "Lander" | "Marit" | "Mitotic" | "Professor"
         );
     ok.then_some(first)
 }
@@ -540,6 +522,29 @@ pub fn parse_ability(block: &str, ctx: &CompileContext) -> Option<Vec<Ability>> 
     statics::parse_static(text, ctx).map(|v| v.into_iter().collect())
 }
 
+/// Whether `s` is written like a title: every word begins with a capital letter but
+/// articles, "and" and short prepositions ("Shaka, When the Walls Fell").
+pub(crate) fn is_title_cased(s: &str) -> bool {
+    s.split_whitespace().all(|w| {
+        w.starts_with(|c: char| c.is_uppercase())
+            || matches!(
+                w,
+                "of" | "the"
+                    | "a"
+                    | "an"
+                    | "and"
+                    | "to"
+                    | "in"
+                    | "on"
+                    | "for"
+                    | "with"
+                    | "from"
+                    | "at"
+                    | "by"
+            )
+    })
+}
+
 /// Strips a leading ability word ("Landfall — ", "Threshold — ").
 pub fn strip_ability_word(text: &str) -> &str {
     if let Some((head, rest)) = text.split_once(" — ") {
@@ -550,24 +555,7 @@ pub fn strip_ability_word(text: &str) -> &str {
         // New Recipe! — {1}{G}{U}, {T}: ...").
         // So can a title-cased one before any other ability ("The Will of the Hive Mind —
         // Other creatures you control ...", "Top of the Food Chain — ~'s power is ...").
-        let title_cased = head.split_whitespace().all(|w| {
-            w.starts_with(|c: char| c.is_uppercase())
-                || matches!(
-                    w,
-                    "of" | "the"
-                        | "a"
-                        | "an"
-                        | "and"
-                        | "to"
-                        | "in"
-                        | "on"
-                        | "for"
-                        | "with"
-                        | "from"
-                        | "at"
-                        | "by"
-                )
-        });
+        let title_cased = is_title_cased(head);
         // A flavor word may contain a comma when it's title-cased ("In You, All Things
         // Are Possible — Whenever ...", CR 207.2d).
         let long_flavor_word = (!head.contains(',') || title_cased)

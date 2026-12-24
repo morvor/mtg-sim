@@ -266,6 +266,7 @@ fn vesuva_copying_a_land_gets_its_enters_abilities() {
 #[test]
 fn vesuva_cant_copy_a_land_entering_with_it() {
     cr!("614.12", "707.2");
+    rulesguru!(6384);
     ruling!(
         "Vesuva",
         "If Vesuva somehow enters the battlefield at the same time as another land, Vesuva can't become a copy of that land. You may choose only a land that's already on the battlefield."

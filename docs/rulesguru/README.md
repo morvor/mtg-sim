@@ -53,7 +53,7 @@ rules of (the less cited section on a tie).
 | `rg-07` | 100 | 601–603. Done (rulesguru-rg07) |
 | `rg-08` | 100 | 603–608 |
 | `rg-09` | 100 | 608–613. Done (rulesguru-2) |
-| `rg-10` | 90 | 613–615 |
+| `rg-10` | 90 | 613–615. Done (rulesguru-10) |
 | `rg-11` | 86 | 616–701 |
 | `rg-12` | 100 | 702 |
 | `rg-13` | 105 | 703–712 |

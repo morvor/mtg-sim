@@ -18,6 +18,20 @@ use crate::types::*;
 /// draws, on which its later instructions act, are `vars::REVEALED` (CR 614.11b).
 pub const DRAWN_THIS_WAY: Var = vars::USER + 6061;
 
+/// "If you don't draw a card this way", "if you didn't draw cards this way": none of the cards
+/// [`DRAWN_THIS_WAY`] is yours. A draw a replacement effect replaced with something else
+/// isn't one, though the instruction was performed (CR 614.6; Cut a Deal rulings).
+pub fn you_drew_none_this_way() -> Condition {
+    Condition::Compare(
+        Value::CountSel(Box::new(Sel::Matching(
+            Box::new(Sel::Var(DRAWN_THIS_WAY)),
+            Filter::OwnedBy(PlayerRel::You),
+        ))),
+        Cmp::Eq,
+        Value::c(0),
+    )
+}
+
 /// How many more cards `p` may draw this turn because of effects that say a player can't
 /// draw more than N cards each turn (or can't draw cards at all). `None`: no limit.
 pub fn draws_left(g: &Game, p: PlayerId) -> Option<u32> {
@@ -448,16 +462,19 @@ pub fn can_choose(g: &Game, e: &Effect, ctx: &Ctx) -> bool {
         }
         // Named effects a keyword implements (e.g. exiling craft materials, CR 702.167a).
         Effect::Custom(name) => crate::kw::custom_effect_possible(g, name, ctx).unwrap_or(true),
-        // "You may search ...": a player who can't search libraries can't choose to (so
+        // "You may search ...": a player who can't search the library can't choose to (so
         // they don't shuffle either, CR 118.12b).
-        Effect::Search { who, .. } => {
+        Effect::Search { who, whose, .. } => {
             let mut searchers = g.eval_players(who, ctx);
             if searchers.is_empty() {
                 searchers.push(ctx.controller);
             }
-            searchers
-                .into_iter()
-                .any(|p| !g.player_restricted(p, |r| matches!(r, Restriction::CantSearch(_))))
+            searchers.into_iter().any(|p| {
+                let mut c = ctx.clone();
+                c.iter_player = Some(p);
+                let owner = g.eval_player(whose, &c).unwrap_or(p);
+                crate::search_rules::can_search(g, p, owner, ctx)
+            })
         }
         Effect::SearchCards(spec) => crate::search_rules::possible(g, spec, ctx),
         _ => true,

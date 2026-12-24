@@ -336,7 +336,17 @@ impl Game {
                 ctx.set_done(paid, false);
             }
             Effect::ForEach { sel, var, effect } => {
-                let items = self.resolve_sel(sel, ctx);
+                let mut items = self.resolve_sel(sel, ctx);
+                // "For each Aura and Equipment attached to ~" (Stangg, Echo Warrior) once ~
+                // has left the battlefield: what was attached to it as it last existed there
+                // (CR 608.2h), an Aura that has gone to the graveyard since included.
+                if let Sel::All(f) = sel {
+                    for a in self.left_attachments_matching(f, ctx) {
+                        if !items.contains(&Entity::Object(a)) {
+                            items.push(Entity::Object(a));
+                        }
+                    }
+                }
                 let stack_before = self.stack.len();
                 // "For each of those creatures, copy that spell" (Feather, Radiant
                 // Arbiter): one copy event, so the copies an effect adds (Twinning Staff)
@@ -2356,11 +2366,9 @@ impl Game {
                     searchers.push(ctx.controller);
                 }
                 // CR 118.12b: "If you do" after a search checks whether the player
-                // searched (one who can't search libraries doesn't), not whether they
+                // searched (one who can't search the library doesn't), not whether they
                 // found anything or took the additional actions.
-                let searched = searchers.iter().any(|p| {
-                    !self.player_restricted(*p, |r| matches!(r, Restriction::CantSearch(_)))
-                });
+                let mut searched = false;
                 // CR 701.23i: several players searching at once look at the cards at the
                 // same time and choose in APNAP order; then the found cards move.
                 let mut founds: Vec<(PlayerId, PlayerId, Vec<ObjectId>)> = Vec::new();
@@ -2368,6 +2376,7 @@ impl Game {
                     let mut c = ctx.clone();
                     c.iter_player = Some(p);
                     let owner = self.eval_player(whose, &c).unwrap_or(p);
+                    searched |= crate::search_rules::can_search(self, p, owner, &c);
                     let found = crate::library::search(self, p, owner, filter, n, &c);
                     founds.push((p, owner, found));
                 }

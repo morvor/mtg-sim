@@ -51,6 +51,9 @@ pub enum N {
         on: String,
         kind: String,
         n: u32,
+        /// Who puts them, and how many each, in the order of the players' ids; empty if
+        /// it isn't said.
+        by: Vec<(u32, u32)>,
     },
     LoseGame {
         player: u32,
@@ -227,12 +230,32 @@ fn ours(e: &EvSnap, rec: &Record) -> Option<N> {
             amount: *amount,
         },
         EvSnap::AddCounters {
-            target, kind, n, ..
+            target,
+            kind,
+            n,
+            by,
+            ..
         } => N::Counters {
             on: ent(*target),
             kind: kind.clone(),
             n: *n,
+            by: by.iter().map(|p| (u32::from(*p), *n)).collect(),
         },
+        EvSnap::AddCountersTogether {
+            target,
+            kind,
+            parts,
+        } => {
+            let each = parts.iter().filter_map(|p| Some((u32::from(p.0?), p.1)));
+            let mut by: Vec<(u32, u32)> = each.collect();
+            by.sort_unstable();
+            N::Counters {
+                on: ent(*target),
+                kind: kind.clone(),
+                n: parts.iter().map(|p| p.1).sum(),
+                by,
+            }
+        }
         EvSnap::CreateTokens { .. } => return None,
         EvSnap::Destroy { obj, .. } => N::Move {
             obj: *obj,
@@ -288,10 +311,11 @@ fn back_to_original(n: N, back: &BTreeMap<u32, u32>) -> N {
             amount,
             combat,
         },
-        N::Counters { on, kind, n } => N::Counters {
+        N::Counters { on, kind, n, by } => N::Counters {
             on: ent(on),
             kind,
             n,
+            by,
         },
         other => other,
     }
@@ -313,7 +337,7 @@ fn merge_entering_counters(v: Vec<N>) -> Vec<N> {
     let mut out = Vec::new();
     for n in v {
         match &n {
-            N::Counters { on, kind, n: k } => {
+            N::Counters { on, kind, n: k, .. } => {
                 let id = on.strip_prefix('#').and_then(|x| x.parse::<u32>().ok());
                 match id.filter(|i| entered.contains(i)) {
                     Some(i) => *put.entry(i).or_default().entry(kind.clone()).or_default() += k,
@@ -420,11 +444,17 @@ fn theirs(e: &Event, state: &r::GameState) -> Option<N> {
             target,
             counter,
             amount,
+            by,
+            parts,
             ..
         } => N::Counters {
             on: tgt(*target),
             kind: counter.clone(),
             n: *amount,
+            by: match by {
+                Some(p) => vec![(*p, *amount)],
+                None => parts.iter().map(|p| (p.by, p.amount)).collect(),
+            },
         },
         Event::WinGame { player } => N::WinGame { player: *player },
         Event::LoseGame { player } => N::LoseGame { player: *player },
@@ -669,9 +699,6 @@ struct Differences<'a> {
     /// (If they were compared.)
     groups: Option<&'a Grouping>,
     counted_before_the_cost: bool,
-    /// The permanents whose own effects replaced their entering (Lotus Vale), per the
-    /// reference.
-    replaced_entries: &'a [u32],
     /// The spells another player has gained control of (CR 110.2b), and that player.
     taken_spells: &'a [(u32, u32)],
     /// The choices among effects differ only in those that would put a card back into its
@@ -690,7 +717,6 @@ fn registered_reading(d: &Differences) -> Option<&'static str> {
         ref_applied,
         groups,
         counted_before_the_cost,
-        replaced_entries,
         taken_spells,
         return_to_library_not_offered,
     } = *d;
@@ -723,10 +749,10 @@ fn registered_reading(d: &Differences) -> Option<&'static str> {
     // Kismet, was labelled `land-played-this-way-enters-tapped-is-ordered` until
     // research-settled-1: ours keeps it too now, `settled-entry-survives-its-own-instead`, so
     // a difference there is a finding.)
-    // (Counters damage dealt at the same time causes, put by different players, were
-    // labelled `damage-counters-put-by-different-players-are-separate-events` until
-    // nversion-replacement-4: the reference now has them separate events too, its reading
-    // 6, so a difference there is a finding.)
+    // (Counters damage dealt at the same time causes, put by different players, are one event
+    // with a part for each player on both sides since user-decisions-dec23-d, the reference's
+    // reading 6, `damage-counters-put-by-different-players-one-event`: a difference there is
+    // a finding.)
     // (Kalitas's Zombie with the counter of a Grumgully dying in the same event, and
     // permanents entering together with one that paid a cost, were labelled
     // `replacing-instructions-run-as-the-effect-applies` until replace-ref-update: the
@@ -778,23 +804,9 @@ fn registered_reading(d: &Differences) -> Option<&'static str> {
     {
         return Some("taken-spell-stays-with-its-taker");
     }
-    // "Sacrifice two untapped lands instead" with only one: ours sacrifices nothing, since a
-    // cost isn't paid in part (`enter-sacrifice-instead-partial`); the reference's reading 4
-    // sacrifices what there is. Either way the land goes to the graveyard (or, as what's
-    // sacrificed, where another effect puts it instead: Leyline of the Void exiles both).
-    let gone = |n: &N, an_entry: bool| {
-        matches!(n, N::Move { obj, to, .. }
-            if to != "battlefield" && replaced_entries.contains(obj) == an_entry)
-    };
-    if kinds_in(&["events"])
-        && oa.is_empty()
-        && !ob.is_empty()
-        && ob.iter().all(|n| gone(n, false))
-        && ours.iter().any(|n| gone(n, true))
-        && theirs.iter().any(|n| gone(n, true))
-    {
-        return Some("enter-sacrifice-instead-partial");
-    }
+    // ("Sacrifice two untapped lands instead" with only one, Lotus Vale, was labelled
+    // `enter-sacrifice-instead-partial` until diff-triage-3: a cost isn't paid in part in the
+    // reference either now, its reading 4, so a difference there is a finding.)
     if findings.len() == 1 && findings[0].kind == "grouping" {
         let g = groups?;
         return GROUPING_READINGS
@@ -822,6 +834,13 @@ enum Pick {
         offered: Vec<u32>,
     },
     Players(Vec<u32>),
+    /// Whose part of the counters of `kind` several players put a fixed change is made to
+    /// (`counters_together.rs`), as `chooser` chose.
+    Part {
+        kind: String,
+        player: u32,
+        chooser: u32,
+    },
     Label(String),
     Targets(Vec<Target>),
     /// Ours applied a prevention shield, or a "the next N damage that would be dealt to ~ is
@@ -890,6 +909,14 @@ fn shields_used(rec: &Record, t: &Translated) -> Vec<Pick> {
             to,
         })
         .collect()
+}
+
+/// The kind of the counters of which our question asks which player's a change is made to
+/// ("Choose the player whose counters (doom) on ...").
+fn part_asked(body: &serde_json::Value) -> Option<String> {
+    let prompt = body.get("prompt")?.as_str()?;
+    let kind = prompt.strip_prefix(mtg_engine::counters_together::CHOOSE_PART)?;
+    Some(kind.strip_prefix(" (")?.split_once(')')?.0.to_string())
 }
 
 fn picks(g: &Group, t: &Translated) -> (Vec<Pick>, Vec<Choice>) {
@@ -1002,6 +1029,12 @@ fn picks(g: &Group, t: &Translated) -> (Vec<Pick>, Vec<Choice>) {
                                 .chain(players.iter().map(|p| Target::Player(*p)))
                                 .collect(),
                         ));
+                    } else if let (Some(kind), [player]) = (part_asked(&body), &players[..]) {
+                        out.push(Pick::Part {
+                            kind,
+                            player: *player,
+                            chooser: d.player as u32,
+                        });
                     } else if objs.is_empty() && !players.is_empty() {
                         out.push(Pick::Players(players));
                     } else {
@@ -1329,6 +1362,20 @@ fn answer_for(
             (DecisionKind::EnterChoice, Pick::Players(ps)) if ps.len() == 1 => {
                 let v = OptionValue::Player(ps[0]);
                 d.options.contains(&v).then_some(Answer::Value(v))
+            }
+            (
+                DecisionKind::CounterPart,
+                Pick::Part {
+                    kind,
+                    player,
+                    chooser,
+                },
+            ) if *chooser == d.chooser => {
+                let about = serde_json::from_str::<Event>(&d.about).ok();
+                let v = OptionValue::Player(*player);
+                let theirs = matches!(about, Some(Event::PutCounters { counter, .. })
+                    if counter == *kind);
+                (theirs && d.options.contains(&v)).then_some(Answer::Value(v))
             }
             (DecisionKind::ChooseTarget, Pick::Targets(ts)) if ts.len() == 1 => {
                 let v = OptionValue::Target(ts[0]);
@@ -2107,28 +2154,7 @@ pub fn compare(g: &Group, after: Option<&Record>) -> Comparison {
             .filter(|o| o.taken)
             .map(|o| (o.id, o.controller as u32))
             .collect();
-        let replaced_entries: Vec<u32> = (out.applications.iter())
-            .filter(|a| a.result == "replaced")
-            .filter(|a| {
-                (t.input.effects.iter().filter(|e| e.id == a.effect)).any(|e| {
-                    matches!(
-                        e.origin,
-                        r::Origin::Static {
-                            self_only: true,
-                            ..
-                        }
-                    )
-                })
-            })
-            .filter_map(|a| match &a.event {
-                Event::ZoneChange(z) if z.to == Zone::Battlefield => {
-                    Some(object_id(z, &t.input.state))
-                }
-                _ => None,
-            })
-            .collect();
         c.reading = registered_reading(&Differences {
-            replaced_entries: &replaced_entries,
             taken_spells: &taken_spells,
             return_to_library_not_offered: {
                 let steps: Vec<&StepSnap> = g.steps().filter(|s| s.no_return.is_some()).collect();
@@ -2435,36 +2461,6 @@ mod tests {
         assert!(!missing(&one, &[], &both));
         assert!(!missing(&one, &[choice(&[1, 3])], &[choice(&[1, 2])]));
         assert!(!missing(&[], &[], &[]));
-    }
-
-    #[test]
-    fn the_partial_sacrifice_label_needs_an_entry_that_fails_on_both_sides() {
-        let label = |ours: &[N], theirs: &[N], replaced: &[u32]| {
-            registered_reading(&Differences {
-                findings: &[Finding {
-                    kind: "events".into(),
-                    detail: String::new(),
-                }],
-                ours,
-                theirs,
-                replaced_entries: replaced,
-                ..Default::default()
-            })
-        };
-        // Lotus Vale (60) with one untapped land (66), which only the reference sacrifices.
-        let ours = [mv(60, "graveyard")];
-        let theirs = [mv(66, "graveyard"), mv(60, "graveyard")];
-        let id = Some("enter-sacrifice-instead-partial");
-        assert_eq!(label(&ours, &theirs, &[60]), id);
-        // With an opponent's Leyline of the Void, both are exiled instead.
-        let exiled = [mv(66, "exile"), mv(60, "exile")];
-        assert_eq!(label(&[mv(60, "exile")], &exiled, &[60]), id);
-        // Ours sacrifices more, Lotus Vale enters, or its entering wasn't replaced: a finding.
-        assert_eq!(label(&theirs, &ours, &[60]), None);
-        let entered = [mv(60, "battlefield")];
-        let paid = [mv(66, "graveyard"), mv(60, "battlefield")];
-        assert_eq!(label(&entered, &paid, &[60]), None);
-        assert_eq!(label(&ours, &theirs, &[]), None);
     }
 
     #[test]

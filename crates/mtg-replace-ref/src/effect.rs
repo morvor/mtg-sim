@@ -415,7 +415,8 @@ pub enum Action {
     ReplaceWith {
         events: Vec<Template>,
     },
-    /// "Instead [do these], then [the event]" (Sheltered Valley).
+    /// "Instead [do these], then [the event]" (Sheltered Valley): as far as possible (CR
+    /// 609.3).
     Before {
         events: Vec<Template>,
     },
@@ -424,7 +425,9 @@ pub enum Action {
         events: Vec<Template>,
     },
     /// "[Do cost] instead. If you do, [the event]. If you don't, put it into
-    /// [otherwise_to]." (Mox Diamond, Lotus Vale, Heart of Yavimaya.)
+    /// [otherwise_to]." (Mox Diamond, Lotus Vale, Heart of Yavimaya.) The cost, all its
+    /// parts together, is paid in full or not at all, also when it isn't `optional` (CR
+    /// 118.3; README reading 4); instructions that aren't a cost are `before`'s.
     IfYouDo {
         #[serde(default)]
         optional: bool,
@@ -511,8 +514,8 @@ pub enum Action {
         /// 23). `event_amount` in these is the amount prevented. Over damage dealt at the
         /// same time a resolved effect's happens once, with the total, or once for each
         /// recipient if it refers to it (`event_recipient` etc.); a static ability's once for
-        /// each recipient, and each source if the damage can't be prevented (README
-        /// reading 26).
+        /// each recipient. Damage that can't be prevented counts as damage it applies to, but
+        /// not in the amount (README reading 26).
         #[serde(default)]
         then: Vec<Template>,
     },
@@ -552,7 +555,9 @@ pub enum Action {
     },
     /// Counters, tokens, or life gained or lost: `count * multiply / divide + add`, the
     /// division rounded down ("half that many ..., rounded down", Vorinclex), never below
-    /// 0. A `divide` of 0 is 1.
+    /// 0. A `divide` of 0 is 1. Of counters several players put at the same time, a pattern
+    /// with `by` changes the parts of the players it names, each rounded on its own, any other
+    /// the whole; `add` is made once, in one part (README reading 6).
     ModifyCount {
         multiply: u32,
         #[serde(default = "one")]

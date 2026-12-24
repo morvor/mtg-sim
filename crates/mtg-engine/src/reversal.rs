@@ -234,13 +234,16 @@ fn perform_kept(g: &mut Game, mut r: Replay, whole: &[Arc<ManaActivation>], stri
             Event::CountersAdded {
                 target: Entity::Object(o),
                 kind,
-                n,
-                by: Some(by),
                 as_put: None,
                 ..
             } => {
-                let counters = r.entered_with.entry(*o).or_default();
-                counters.push((kind.clone(), *n, *by));
+                let put = e.counters_put().into_iter();
+                let put: Vec<_> = put
+                    .filter_map(|s| Some((kind.clone(), s.n, s.by?)))
+                    .collect();
+                if !put.is_empty() {
+                    r.entered_with.entry(*o).or_default().extend(put);
+                }
             }
             _ => {}
         }

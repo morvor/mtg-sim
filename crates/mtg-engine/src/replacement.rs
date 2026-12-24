@@ -352,6 +352,13 @@ pub enum ReplEvent {
         /// Whether by an effect, as a cost, as the result of damage, or by a game rule.
         origin: crate::events::CounterOrigin,
     },
+    /// Counters of one kind that several players put at the same time, with a part for each
+    /// player (`counters_together.rs`).
+    AddCountersTogether {
+        target: Entity,
+        kind: CounterKind,
+        parts: Vec<(crate::event_causes::CounterPut, u32)>,
+    },
     CreateTokens {
         controller: PlayerId,
         spec: Box<TokenCreate>,
@@ -1199,7 +1206,7 @@ impl Game {
                     if let ReplEvent::Move(m) = &ev {
                         self.choose_entering_lore(&mut cand, m);
                     }
-                    self.apply_replacement(&cand, ev, &applied)
+                    self.modify_counters_together(&cand, ev, &applied)
                 }
             };
             if let ReplKey::Static(src, uid) = cand.key {
@@ -1336,7 +1343,8 @@ impl Game {
             | ReplEvent::GainLife { player, .. }
             | ReplEvent::LoseLife { player, .. }
             | ReplEvent::LoseGame { player } => *player,
-            ReplEvent::AddCounters { target, .. } => match target {
+            ReplEvent::AddCounters { target, .. }
+            | ReplEvent::AddCountersTogether { target, .. } => match target {
                 Entity::Player(p) => *p,
                 Entity::Object(o) => self.obj(*o).controller,
             },
@@ -1434,6 +1442,10 @@ impl Game {
         let own = match ev {
             ReplEvent::Move(m) => Some(m.obj),
             ReplEvent::AddCounters {
+                target: Entity::Object(t),
+                ..
+            }
+            | ReplEvent::AddCountersTogether {
                 target: Entity::Object(t),
                 ..
             } => Some(*t),
@@ -1577,6 +1589,10 @@ impl Game {
         let entering_now = |g: &Self, id: ObjectId| g.entering.iter().any(|e| g.current(*e) == id);
         let entering_target = match ev {
             ReplEvent::AddCounters {
+                target: Entity::Object(t),
+                ..
+            }
+            | ReplEvent::AddCountersTogether {
                 target: Entity::Object(t),
                 ..
             } if entering_now(self, *t) => Some(*t),
@@ -2113,6 +2129,11 @@ impl Game {
         ev: &ReplEvent,
         locked: Option<&[ObjectId]>,
     ) -> bool {
+        // Counters several players put at once: those of any of them.
+        if let ReplEvent::AddCountersTogether { .. } = ev {
+            let parts = ev.apart();
+            return (parts.iter()).any(|e| self.repl_event_matches(pat, ctx, e, locked));
+        }
         // Ranges of influence are applied to the candidates afterwards (CR 801.13).
         let unranged;
         let ctx = if crate::multiplayer::range::option_used(self) {
@@ -2555,7 +2576,7 @@ impl Game {
         }
     }
 
-    fn apply_replacement(
+    pub(crate) fn apply_replacement(
         &mut self,
         cand: &Candidate,
         ev: ReplEvent,
@@ -2765,8 +2786,8 @@ impl Game {
                     // applied once: its instruction happens once, for all the damage
                     // (once for each recipient if it's about the recipient).
                     let per_recipient = crate::prevention::followup_about_recipient(&e);
-                    // An instruction that doesn't count the damage happens for each
-                    // damage event (one counter per source, Nine Lives); shield counters
+                    // Putting a fixed number of counters happens for each damage event ("If a
+                    // source would deal damage": one for each, Nine Lives); shield counters
                     // are one effect for all of it (CR 122.1c).
                     let per_event = crate::prevention::followup_each_event(&e)
                         && !crate::counter_rules::is_shield_prevention(&cand.key);
@@ -2777,10 +2798,9 @@ impl Game {
                     let about_source = crate::prevention::followup_about_source(&e);
                     let source_of = |c: &Ctx| c.event.as_ref().and_then(|i| i.other);
                     let this_source = source_of(&c);
-                    // Where a static ability (or shield counters) can't prevent the damage:
-                    // "only once per source of damage" (Unstable Footing's ruling), apart from
-                    // the damage it prevents (register `unpreventable-damage-once-per-source`).
-                    let key = (key, (unpreventable && inst.is_none()).then_some(source));
+                    // Damage that can't be prevented makes no difference to any of this: it's
+                    // still one application for all the damage dealt at once (CR 615.12a;
+                    // register `prevention-additional-effect-once-for-unpreventable-damage`).
                     match self.prevention_followups.as_mut() {
                         Some(list) if per_event => list.push((key, c, e)),
                         Some(list) => match list.iter_mut().find(|(k, c0, _)| {
@@ -3699,8 +3719,10 @@ fn repl_class(d: &ReplacementDef, ev: &ReplEvent) -> u8 {
     // that can't happen can be replaced only by a self-replacement effect (CR 614.17c), so
     // it applies before any other effect, which doesn't get to modify the event, and no
     // choice among them is offered.
-    if matches!(ev, ReplEvent::AddCounters { .. })
-        && matches!(d.action, ReplacementAction::Prevent)
+    if matches!(
+        ev,
+        ReplEvent::AddCounters { .. } | ReplEvent::AddCountersTogether { .. }
+    ) && matches!(d.action, ReplacementAction::Prevent)
         && !d.optional
     {
         return CANT_CLASS;
@@ -3809,6 +3831,9 @@ pub(crate) fn event_amount(ev: &ReplEvent) -> Option<u32> {
         | ReplEvent::GainLife { amount, .. }
         | ReplEvent::LoseLife { amount, .. } => Some(*amount),
         ReplEvent::AddCounters { n, .. } => Some(*n),
+        ReplEvent::AddCountersTogether { parts, .. } => {
+            Some(parts.iter().fold(0, |a, p| a.saturating_add(p.1)))
+        }
         ReplEvent::CreateTokens { count, .. } => Some(*count),
         ReplEvent::Action { amount, .. } => Some(*amount),
         _ => None,
@@ -3897,12 +3922,12 @@ pub fn event_info_of(ev: &ReplEvent) -> EventInfo {
             e.player = Some(*player);
             e.amount = signed(*amount);
         }
-        ReplEvent::AddCounters { target, n, .. } => {
+        ReplEvent::AddCounters { target, .. } | ReplEvent::AddCountersTogether { target, .. } => {
             match target {
                 Entity::Player(p) => e.player = Some(*p),
                 Entity::Object(o) => e.object = Some(*o),
             }
-            e.amount = signed(*n);
+            e.amount = signed(event_amount(ev).unwrap_or(0));
         }
         ReplEvent::CreateTokens {
             controller, count, ..

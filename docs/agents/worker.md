@@ -148,15 +148,16 @@ reviewer reported, and remaining gaps.
 Before a reading is registered provisional, and before one is put to the user, look for a judge's or official answer:
 
 - `WebSearch` (load it with ToolSearch; mode "extended"; name the cards, try several phrasings and other cards with the same wording), with
-  `allowed_domains` such as apps.magicjudges.org, blogs.magicjudges.org, www.cranial-insertion.com, magic.wizards.com, www.mtgsalvation.com,
-  tappedout.net, and without a filter. Naming reddit.com in the filter makes the call fail.
+  `allowed_domains` such as apps.magicjudges.org, blogs.magicjudges.org, www.cranial-insertion.com, magic.wizards.com, and without a
+  filter. Naming reddit.com in the filter makes the call fail.
 - Release notes, Comprehensive Rules bulletins (magic.wizards.com), the judge forum (apps.magicjudges.org), the judge blogs ("The Name of the Rule", Rules Tips)
   and Cranial Insertion can be read directly with curl. The judge forum's own keyword search finds NetRep answers a web search misses:
   `https://apps.magicjudges.org/forum/search/?action=search&keywords=Notion+Thief&author=&forum=73&search_in=all&sort_by=0&sort_dir=DESC&show_as=topics&search=Submit`
   (forum 73 is Rules Q&A); `https://blogs.magicjudges.org/nametherule/?s=...` searches that blog. The network is open since Dec 23 (new sessions). Also readable with curl: outsidetheasylum.blog,
-  tappedout.net, groups.google.com (Usenet's rules group), magicjudge.tumblr.com, www.mtgnexus.com, and Board Games Stack Exchange through its API
+  groups.google.com (Usenet's rules group), and Board Games Stack Exchange through its API
   (`https://api.stackexchange.com/2.3/search/advanced?site=boardgames&tagged=magic-the-gathering&q=...`, `/questions/<id>/answers?site=boardgames&filter=withbody`). www.mtgsalvation.com, aetherhub.com
-  and boardgames.stackexchange.com's own pages refuse automated reads. Search results from other hosts are used as the search shows them: never work around a block.
+  and boardgames.stackexchange.com's own pages refuse automated reads, and so do www.mtgnexus.com, reddit.com, forums.mtgo.com, help.mtgo.com and mtg.fandom.com. **tumblr.com (Ask a Magic Judge included) and tappedout.net shut out Anthropic's crawler in their
+  robots.txt (noticed Dec 24): don't open them, by any tool.** Before the first request to a new site, read its robots.txt: a rule for `ClaudeBot`, `anthropic-ai` or `Claude-Web` means leave it alone. Search results from other hosts are used as the search shows them: never work around a block.
 - Trust a source's quoted words, not a search summary's conclusion. Say what was read directly and what only through a search. Check that an old answer still
   holds under the current CR. Newer official wording on another card with the same template counts (Star Trek's release notes settled Graceful Reprieve).
 - The entry's Why names the sources (URL, date, author and standing) or says what was searched and that nothing was found.

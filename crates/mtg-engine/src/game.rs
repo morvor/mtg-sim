@@ -477,8 +477,9 @@ pub struct TurnHistory {
     /// with shared team turns, not always the one player whose turn it is.
     #[serde(default)]
     pub attacking_players: BTreeSet<PlayerId>,
-    /// The creatures that could have been declared as attackers during this turn's
-    /// declare attackers steps, as each began ([`crate::ability::Filter::CouldAttackThisTurn`]).
+    /// The creatures that attacked or could have during this turn's declare attackers steps:
+    /// in each, those that could have joined the attack made, or any legal attack if none was
+    /// ([`crate::ability::Filter::CouldAttackThisTurn`], `combat::who_could_attack`).
     #[serde(default)]
     pub could_attack: Vec<ObjectId>,
     /// (source, permanent) for each permanent tapped this turn to pay a cost of an
@@ -794,10 +795,9 @@ pub struct Game {
     pub rider_floor: usize,
     /// While simultaneous damage events are being replaced: the additional instructions of
     /// the prevention effects applied to them, one per prevention effect (keyed as in
-    /// `prevention::damage_prevented`), for all the damage it prevented (CR 615.5, 615.13),
-    /// and one per source for the damage a static ability couldn't prevent (that source).
-    #[allow(clippy::type_complexity)]
-    pub prevention_followups: Option<Vec<((u64, Option<ObjectId>), crate::eval::Ctx, Effect)>>,
+    /// `prevention::damage_prevented`), for all the damage it was applied to, whether or not
+    /// it could be prevented (CR 615.5, 615.12a, 615.13).
+    pub prevention_followups: Option<Vec<(u64, crate::eval::Ctx, Effect)>>,
     /// While simultaneous damage events are being replaced: how much damage each
     /// [`ReplacementAction::PreventPerSource`] effect (keyed as in
     /// `prevention::damage_prevented`) has prevented from each source so far, and how much

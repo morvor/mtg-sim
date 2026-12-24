@@ -1355,10 +1355,6 @@ pub enum TurnOrderStart {
     You,
     /// "starting with the next opponent in turn order".
     NextOpponent,
-    /// The active player first, then the others in turn order (APNAP order, CR 101.4):
-    /// players who decide and act one at a time, each knowing what those before did
-    /// (Rootweaver Druid's rulings).
-    Active,
 }
 
 /// A direction around the table (CR 101.4: the next player in turn order is usually the
@@ -1906,8 +1902,9 @@ pub enum Filter {
     /// 602.2b; recorded as the cost is paid, `TurnHistory::tapped_for_costs`).
     TappedToPayForAbilitiesOf(Box<Sel>),
     /// Could have been declared as an attacker during this turn's declare attackers step
-    /// (any of them): "creatures that couldn't attack" are the others (Season of the
-    /// Witch; recorded as each declare attackers step begins, `combat.rs`).
+    /// (any of them), with the attackers that were declared if there were any: "creatures
+    /// that couldn't attack" are the others (Season of the Witch; recorded as attackers are
+    /// declared, `combat.rs`).
     CouldAttackThisTurn,
     /// Was declared as an attacker in the current combat (CR 508.1): "creatures that
     /// player controls that didn't attack" as attackers are declared.
@@ -4295,7 +4292,7 @@ pub enum GameRule {
     CantBeCounteredBy { what: Filter, by: Filter },
     /// "Rather than pay {2} for each previous time you've cast ~ from the command zone
     /// this game, pay N life that many times." (Liesa): the source's commander tax
-    /// (CR 903.8) is paid with `life` life per previous cast instead of {2}.
+    /// (CR 903.8) is paid with `life` life per previous cast, in one payment, instead of {2}.
     CommanderTaxInLife { life: u32 },
     /// "[Players] draw cards from the bottom of [their] library rather than the top"
     /// (River Song): every card they draw is the bottom card (CR 121.1); it's still a
@@ -5366,7 +5363,8 @@ pub enum Effect {
     /// "Note the type [and amount] of mana spent to pay this activation cost": records the
     /// mana spent on the resolving ability's cost for the abilities linked to this one
     /// (CR 607.2e), read with [`ManaProduction::Noted`]. With `amount`, every mana spent
-    /// is noted; otherwise one type (its controller chooses if several types were spent).
+    /// is noted; otherwise one type: that of the mana that paid the activation cost, which
+    /// its controller says as they pay if several types were spent (`noted_mana::choose_type`).
     /// Noting again replaces the note; with no mana spent nothing is noted.
     NoteManaSpent {
         amount: bool,
