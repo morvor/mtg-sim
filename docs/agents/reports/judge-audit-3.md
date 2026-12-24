@@ -303,7 +303,28 @@ Not acted on, 11:
 
 ## Review
 
-(To be written once the reviewer has reported.)
+Two reviewers read everything before the landing: one the engine changes, their regression tests and the register entries, the other the
+changed test files, this report and its JSON. All they found is fixed.
+
+**Wrong in play:**
+- A copy of Bomb Squad's ability (Strionic Resonator) let the ability trigger again while the original was still on the stack: an error in
+  this item's own fix. A copy no longer counts.
+- Engine errors 9 and 10 above, both older than this item.
+
+**In the tests:**
+- Half of the regression test for error 5 tested nothing: no ability was waiting when the player left. Now one is.
+- Nothing tested that mana made in response to Pygmy Hippo's ability isn't taken, nor the draws of Tempt with Bunnies, Seize the Spotlight,
+  Braids and Hollow Marauder. Now something does.
+- Five citations of rules the tests don't exercise are gone.
+
+**In this report and the register:**
+- The report said that nothing changes for Tempt with Bunnies until the user answers item 78. Its draws did change.
+- `optional-action-on-each-when-some-cant` quoted as the user's a sentence that a work item had written.
+- The report said that adjudicators took all differences, named the wrong source for its list of high answers that rest on a reading, and
+  mislabelled two rows on Liesa.
+
+The second reviewer found no wrong assertion in the 108 changed test files. The first played 350 random games with 71 cards the changes
+touch, without a crash, hang or rule violation. Every regression test of this item was run against the engine without its fix, and fails.
 
 ## What's left
 

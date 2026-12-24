@@ -134,6 +134,31 @@ fn with_some_lands_tapped_the_drain_takes_the_others_mana() {
     assert_eq!(drain(3, 1), (20, true, 1, 2));
 }
 
+/// P1 taps both Forests for mana in response. No land can do it as the ability resolves, so the
+/// drain can't be chosen, though the mana is still in P1's pool: it isn't taken.
+#[test]
+fn mana_made_in_response_isnt_taken() {
+    cr!("118.3", "608.2d");
+    interp!("optional-action-on-each-when-some-cant");
+    let mut t = TestGame::new(2);
+    let hippo = t.battlefield(P0, "Pygmy Hippo");
+    let lands = t.lands(P1, "Forest", 2);
+    let attack = Answer::Attackers(vec![(hippo, Entity::Player(P1))]);
+    t.answer(P0, DecisionKind::Attackers, attack);
+    t.advance_to(P0, Step::DeclareBlockers);
+    t.settle();
+    assert_eq!(t.stack_len(), 1);
+    for l in lands {
+        t.activate(P1, l, 0, &[]).unwrap();
+    }
+    t.answer_yes(P0, true);
+    t.resolve();
+    assert_eq!(t.g.player(P1).mana_pool.total(), 2);
+    assert!(t.g.delayed_triggers.is_empty());
+    t.advance_to(P0, Step::EndOfCombat);
+    assert_eq!(t.life(P1), 18);
+}
+
 #[test]
 fn with_no_lands_the_drain_can_be_chosen_for_nothing() {
     // "Each land they control" is none: nothing in the action is impossible, as with discarding
