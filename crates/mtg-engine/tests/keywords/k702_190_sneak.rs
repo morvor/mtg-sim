@@ -194,20 +194,30 @@ fn it_attacks_the_same_planeswalker_as_the_returned_creature() {
 
 #[test]
 fn it_enters_tapped_even_if_the_planeswalker_is_gone() {
-    cr!("702.190b", "508.4a");
-    let mut t = TestGame::new(2);
-    t.lands(P0, "Swamp", 1);
-    let walker = t.battlefield(P1, "Jace Beleren");
-    let bears = t.battlefield(P0, "Grizzly Bears");
-    let c = t.hand(P0, SPLINTER);
-    to_blockers(&mut t, &[(bears, Entity::Object(walker))], &[]);
-    choose_objects(&mut t, P0, &[bears]);
-    t.cast(P0, c).method(SNEAK).go();
-    t.g.destroy(walker, None);
-    t.resolve_all();
-    let s = named(&t, SPLINTER)[0];
-    assert!(t.g.obj(s).tapped);
-    assert_eq!(attacking(&t, s), None);
+    cr!("702.190b", "506.4c", "508.4a");
+    // The planeswalker the returned creature is attacking leaves before the spell is cast (the
+    // creature goes on attacking, though nothing), or while it's on the stack.
+    for before in [true, false] {
+        let mut t = TestGame::new(2);
+        t.lands(P0, "Swamp", 1);
+        let walker = t.battlefield(P1, "Jace Beleren");
+        let bears = t.battlefield(P0, "Grizzly Bears");
+        let c = t.hand(P0, SPLINTER);
+        to_blockers(&mut t, &[(bears, Entity::Object(walker))], &[]);
+        if before {
+            t.g.destroy(walker, None);
+            t.settle();
+        }
+        choose_objects(&mut t, P0, &[bears]);
+        t.cast(P0, c).method(SNEAK).go();
+        if !before {
+            t.g.destroy(walker, None);
+        }
+        t.resolve_all();
+        let s = named(&t, SPLINTER)[0];
+        assert!(t.g.obj(s).tapped, "gone before: {before}");
+        assert_eq!(attacking(&t, s), None);
+    }
 }
 
 #[test]
