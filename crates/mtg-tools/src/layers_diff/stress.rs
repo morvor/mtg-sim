@@ -22,6 +22,25 @@ fn saproling(t: &mut TestGame, p: PlayerId) -> ObjectId {
     id
 }
 
+/// Bludgeon Brawl with only the part "is an Equipment": the equip ability it also grants has
+/// a number computed for each artifact, which isn't exported.
+fn brawl_types(t: &mut TestGame, p: PlayerId) -> ObjectId {
+    use mtg_engine::ability::*;
+    let mut def = (*mtg_engine::card::card("Bludgeon Brawl")).clone();
+    for a in &mut def.faces[0].chars.abilities {
+        let mut kind = a.kind.clone();
+        if let AbilityKind::Static(StaticAbility {
+            effect: StaticEffect::Continuous { mods, .. },
+            ..
+        }) = &mut kind
+        {
+            mods.retain(|m| matches!(m, Modification::SetSubtypes(_)));
+        }
+        *a = AbilityDef::new(kind, &a.text);
+    }
+    t.custom(p, def, mtg_engine::object::Zone::Battlefield)
+}
+
 fn choose_color(t: &mut TestGame, id: ObjectId, c: Color) {
     t.g.objects[id.0 as usize].choices.color = Some(c);
     t.g.dirty = true;
@@ -145,6 +164,40 @@ pub fn boards() -> Vec<(&'static str, Build)> {
         ("Volrath's Shapeshifter on Dryad Arbor", |t| {
             t.battlefield(P0, "Volrath's Shapeshifter");
             t.graveyard(P0, "Dryad Arbor");
+        }),
+        ("Angry Mob and Gaea's Liege under an older Godhead of Awe", |t| {
+            t.lands(P1, "Swamp", 2);
+            t.lands(P0, "Forest", 3);
+            t.battlefield(P1, "Godhead of Awe");
+            t.battlefield(P0, "Angry Mob");
+            t.battlefield(P0, "Gaea's Liege");
+            t.graveyard(P0, "Angry Mob");
+            t.hand(P0, "Gaea's Liege");
+            t.graveyard(P1, "Angry Mob");
+        }),
+        ("Bludgeon Brawl and other artifact types", |t| {
+            t.battlefield(P0, "Buried Treasure");
+            t.battlefield(P0, "The Underworld Cookbook");
+            t.battlefield(P0, "Smuggler's Copter");
+            t.battlefield(P0, "Darksteel Garrison");
+            t.battlefield(P0, "Great Furnace");
+            brawl_types(t, P1);
+        }),
+        ("Bludgeon Brawl under Mycosynth Lattice", |t| {
+            t.battlefield(P0, "Forest");
+            t.battlefield(P0, "Bitterblossom");
+            brawl_types(t, P1);
+            t.battlefield(P1, "Mycosynth Lattice");
+        }),
+        ("Bludgeon Brawl and Dan Lewis", |t| {
+            t.battlefield(P0, "Buried Treasure");
+            brawl_types(t, P0);
+            t.battlefield(P0, "Dan Lewis");
+        }),
+        ("Bludgeon Brawl and Gemcutter Buccaneer", |t| {
+            t.battlefield(P0, "Buried Treasure");
+            t.battlefield(P0, "Gemcutter Buccaneer");
+            brawl_types(t, P0);
         }),
         ("Tarmogoyf", |t| {
             t.battlefield(P0, "Tarmogoyf");
@@ -488,10 +541,7 @@ mod tests {
         // The disagreements registered readings explain (the report's table).
         assert_eq!(
             t.readings.keys().map(String::as_str).collect::<Vec<_>>(),
-            [
-                "full-text-undefined-mana-cost",
-                "subtype-gained-only-if-it-corresponds-as-the-effect-begins"
-            ]
+            ["subtype-gained-only-if-it-corresponds-as-the-effect-begins"]
         );
     }
 }

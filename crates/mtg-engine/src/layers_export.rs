@@ -2142,6 +2142,7 @@ impl Tx<'_> {
                 json!({ "copy": { "values": self.chars(&v, target)? } })
             }
             Modification::RemoveAllCreatureTypes => json!("lose_all_creature_types"),
+            Modification::SetSubtypes(ss) => json!({ "set_subtypes": Self::subtype_list(ss) }),
             Modification::SetBasicLandType(ts) => json!({ "set_subtypes": Self::subtype_list(ts) }),
             Modification::AddChosenType => {
                 if !g

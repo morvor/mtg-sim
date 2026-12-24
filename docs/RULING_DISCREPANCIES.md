@@ -343,6 +343,15 @@ no clear explanation goes to the coordinator as a conflict case first.
 - Engine: follows the first ruling and 608.2d: an Aura with nothing it could enchant isn't offered, and is offered later in the auction once something could be enchanted.
 - Recorded: no exemption; register `unenterable-aura-not-chosen`; test `tests/cards/loop_totals.rs` (`thieves_auction_puts_each_card_back_one_at_a_time_in_turn_order`, which cites the first ruling and, of the second, only that the Aura can still be chosen later).
 
+### Bludgeon Brawl: "The affected artifacts retain their other types"
+- Kind: inconsistent
+- Status: decided
+- Ruling, Bludgeon Brawl (2011-06-01): "The affected artifacts retain their other types and abilities."
+- Conflicts with: CR 205.1a: "... Similarly, when an effect sets one or more of an object’s subtypes, the new subtype(s) replaces any existing subtypes from the appropriate set (creature types, land types, artifact types, enchantment types, planeswalker types, or spell types). ..." and 205.1b, which keeps them only for "effects that use phrases such as “in addition to its other types” or that state that something is “still a [type, supertype, or subtype].”" The card has no such words: "Each noncreature, non-Equipment artifact is an Equipment with equip {X} and "Equipped creature gets +X/+0," where X is that artifact's mana value." Swift Reconfiguration's ruling (2022-02-18) replaces an artifact type the same way: "... that permanent becomes a Vehicle and loses the Equipment subtype. ..."
+- Evidence: the ruling's own card is the only source found for it; its "types" is right of card types and of subtypes of other sets (205.1a removes neither), and its "abilities" is right. Dan Lewis has the same ruling word for word, and for that card it's right: "Equipment in addition to their other types". Judges read the card by the rule: a meeting in Fort Wayne, Dec 9, 2014, "they are overwritten" (https://shinedex.wordpress.com/2014/12/10/ft-wayne-judges-meeting-2014-12-09/); RulesGuru question 603 (https://rulesguru.org/?603). Investigated in work item user-list-dec23 (docs/agents/reports/online-research-dec23-2/skeptic_5.md, case 7), which recommended following the ruling; the user, Dec 23: "25 should be changed but noted as a contradiction between the CR and the ruling, but all of the others are correct".
+- Engine: Equipment replaces the artifact's other artifact types (no Treasure, Food, Vehicle, Fortification); its card types, its subtypes of other sets and its abilities stay.
+- Recorded: exemption `docs/rulings-exemptions/user-decisions-dec23-d.tsv` (its "retain their other types", for artifact types); register `equipment-replaces-other-artifact-types`; tests `tests/cards/m_bludgeon_brawl.rs` (`equipment_replaces_the_other_artifact_types`, `subtypes_of_other_sets_stay`), which cite its "and abilities".
+
 ## Narrower than stated
 
 ### Tempt with Glory and the other tempting offers: "starting with the opponent on your left"

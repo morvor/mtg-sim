@@ -8979,6 +8979,7 @@ impl Renderer<'_> {
                     | Modification::AddTypes(_)
                     | Modification::AddSupertypes(_)
                     | Modification::AddSubtypes(_)
+                    | Modification::SetSubtypes(_)
                     | Modification::SetTypes { .. }
                     | Modification::SetBasicLandType(_)
                     | Modification::SetColors(_)
@@ -9321,6 +9322,10 @@ impl Renderer<'_> {
                 Modification::RemoveSubtypes(s) => {
                     let w: Vec<String> = s.iter().map(|x| x.to_string()).collect();
                     parts.push(format!("isn't {}", with_article(&join_list(&w, "or"))));
+                }
+                // "is an Equipment": instead of its other artifact types (CR 205.1a).
+                Modification::SetSubtypes(s) => {
+                    becomes.subtypes.extend(s.iter().map(|x| x.to_string()));
                 }
                 Modification::SetTypes { types, subtypes } => {
                     becomes.sets_types = subtypes.is_empty();

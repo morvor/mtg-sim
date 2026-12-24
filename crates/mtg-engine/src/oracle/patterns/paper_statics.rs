@@ -409,7 +409,11 @@ fn pt_during_your_turn(block: &str, ctx: &CompileContext) -> Option<Vec<Ability>
         return None;
     }
     let v = Value::If(Box::new(Condition::YourTurn), Box::new(a), Box::new(b));
-    Some(vec![super::statics_cda::cda(Some(v.clone()), Some(v), block)])
+    Some(vec![super::statics_cda::cda(
+        Some(v.clone()),
+        Some(v),
+        block,
+    )])
 }
 
 inventory::submit! { AbilityPattern { name: "paper statics: during your turn, ~'s P/T are each equal to ...; during turns other than yours, ...", priority: 100, parse: pt_during_your_turn } }

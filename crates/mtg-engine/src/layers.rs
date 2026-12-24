@@ -2564,6 +2564,21 @@ pub fn apply_mod(
             }
         }
         Modification::RemoveSubtypes(ss) => c.subtypes.retain(|s| !ss.contains(s)),
+        Modification::SetSubtypes(ss) => {
+            // CR 205.1a: "the new subtype(s) replaces any existing subtypes from the
+            // appropriate set".
+            let replaced: Vec<SubtypeKind> = ss.iter().flat_map(|s| subtype_kinds(s)).collect();
+            c.subtypes
+                .retain(|s| !subtype_kinds(s).iter().any(|k| replaced.contains(k)));
+            for s in ss {
+                if !c.subtypes.contains(s) {
+                    c.subtypes.push(s.clone());
+                }
+            }
+            if replaced.contains(&SubtypeKind::Creature) {
+                c.all_creature_types = false;
+            }
+        }
         Modification::SetTypes { types, subtypes } => {
             // CR 205.1a: the new card types replace the old ones, and the new subtypes
             // replace the existing subtypes of their sets. Other subtypes remain only if
