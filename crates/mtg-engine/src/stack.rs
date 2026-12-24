@@ -163,7 +163,7 @@ impl Game {
     ) -> bool {
         let controller = ctx.controller;
         // Choices made with the targets that their legality depends on (CR 601.2c).
-        if !crate::kw::choose_with_targets(self, id, body, ctx) {
+        if !crate::kw::choose_with_targets(self, id, body, ctx, costs) {
             return false;
         }
         // What must be among the targets, and the context before any of them is chosen.

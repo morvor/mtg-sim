@@ -93,6 +93,10 @@ pub struct Announcing<'a> {
     pub declined: std::cell::RefCell<Vec<SmolStr>>,
 }
 
+/// The spell whose cost depends on what's being chosen, with the additional costs announced for
+/// it (none for an ability, or a spell whose cost isn't paid).
+pub type Costs<'a> = Option<(&'a Announcing<'a>, &'a Cost)>;
+
 impl<'a> Announcing<'a> {
     pub fn new(p: PlayerId, id: ObjectId, chars: &'a Characteristics, opt: &'a CastOption) -> Self {
         Announcing {
@@ -202,15 +206,18 @@ impl<'a> Announcing<'a> {
     /// bargained"), as far as is known.
     fn needs(&self, g: &mut Game, extra: &Cost, paid: &[SmolStr], name: &SmolStr) -> bool {
         self.declines(name);
-        let ok = self.payable(g, extra, paid.to_vec()) && self.completable(g, extra, paid.to_vec());
+        // (`payable` judges the cost with X = 0, `completable` with each X.)
+        let known = self.completable(g, extra, paid.to_vec());
+        let ok = known.unwrap_or_else(|| self.payable(g, extra, paid.to_vec()));
         self.declined.borrow_mut().pop();
         !ok
     }
 
     /// Whether the spell could be paid for with the additional costs `extra`, recorded as
-    /// `paid`, and no other, with some X and some modes and targets that are legal together: as
-    /// far as is known, so yes if there's more to choose than one additional cost.
-    fn completable(&self, g: &mut Game, extra: &Cost, paid: Vec<SmolStr>) -> bool {
+    /// `paid`, and no other, with some X and some modes and targets that are legal together.
+    /// `None` if that isn't known: there's more to choose than one additional cost, or there
+    /// are more values of X than are tried.
+    fn completable(&self, g: &mut Game, extra: &Cost, paid: Vec<SmolStr>) -> Option<bool> {
         let (p, id) = (self.p, self.id);
         let offered = |(_, _, cm): &(ObjectId, PlayerId, CostModifier)| {
             matches!(
@@ -225,11 +232,9 @@ impl<'a> Announcing<'a> {
             || self.chars.has_subtype("Arcane")
             || matches!(self.opt.method, CastMethod::Keyword(KeywordKind::Emerge))
         {
-            return true;
+            return None;
         }
-        let Some(before) = g.obj(id).stack.clone() else {
-            return true;
-        };
+        let before = g.obj(id).stack.clone()?;
         let mut cast = before.cast.clone();
         cast.times_kicked = times_kicked(&paid);
         cast.paid = paid;
@@ -257,30 +262,30 @@ impl<'a> Announcing<'a> {
                     si.x = Some(n as i32);
                 }
                 ctx.x = n as i32;
-                last_payable = g.payable_with_x(p, id, self.chars, self.opt, extra, n as u32);
+                last_payable = match n {
+                    0 => g.total_cost_payable(p, id, self.chars, self.opt, extra),
+                    _ => g.payable_with_x(p, id, self.chars, self.opt, extra, n as u32),
+                };
+                // (Though one can't be paid for, a greater X may cost less: "Spells you cast
+                // with mana value 4 or greater cost {2} less to cast.")
                 if !last_payable {
-                    // (That X = 0 could be paid for was found another way.)
-                    if n == 0 {
-                        return true;
-                    }
-                    // (A greater X can cost less: "Spells you cast with mana value 4 or
-                    // greater cost {2} less to cast.")
                     continue;
                 }
                 if crate::default_x::spell_x_targets_possible(g, p, id, &cast, n)
                     && self.targets_payable(g, extra, &body, &ctx, &mut tries)
                 {
-                    return true;
+                    return Some(true);
                 }
             }
-            // (Not known if there are greater values that could be paid for.)
-            most > 0 && last_payable
+            // (There may be greater values that could be paid for.)
+            (most == 0 || !last_payable).then_some(false)
         });
         g.objects[id.0 as usize].stack = Some(before);
         ok
     }
 
-    /// [`Self::completable`] with `cost`, recorded as `name`, paid `n` times too.
+    /// [`Self::completable`] with `cost`, recorded as `name`, paid `n` times too, as far as is
+    /// known.
     fn completable_with(
         &self,
         g: &mut Game,
@@ -293,6 +298,7 @@ impl<'a> Announcing<'a> {
         let mut with = extra.clone();
         add_cost(&mut with, &self.times(g, cost, n));
         self.completable(g, &with, recorded(paid, name, n))
+            .unwrap_or(true)
     }
 
     /// Offers the additional cost `cost`, recorded as `name`, if it can be paid

@@ -143,6 +143,7 @@ impl KeywordRules for Rules {
         stack_obj: ObjectId,
         body: &Body,
         ctx: &mut Ctx,
+        _costs: crate::cost_choices::Costs<'_>,
     ) -> bool {
         if !marked(&body.effect) {
             return true;

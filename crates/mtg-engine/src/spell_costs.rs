@@ -143,8 +143,8 @@ impl Asked<'_> {
 /// Whether the spell `card` would be with the characteristics `chars` (cast for its mutate
 /// cost if `mutating`) could get a target `f` describes, while its targets aren't chosen yet: only then may "costs {2} less to cast
 /// if it targets a black permanent" apply. (`ctx`: of the ability that says so.) If that
-/// depends on something else still to be announced (X, if it isn't, another target, text spliced onto the
-/// spell), it's assumed it could.
+/// depends on something else still to be announced (X or a creature type, if it isn't, another
+/// target, text spliced onto the spell), it's assumed it could.
 fn could_target(
     g: &Game,
     card: ObjectId,
@@ -170,11 +170,14 @@ fn could_target(
     if mutating {
         specs.push(crate::kw::mutate::target_spec(g, card));
     }
+    let no_type = g.obj(card).choices.creature_type.is_none();
     let depends = |s: &TargetSpec| {
         s.per_player.is_some()
             || s.related_to.is_some()
             || serde_json::to_string(&s.what).map_or(true, |j| {
-                x.is_none() && j.contains("\"X\"") || j.contains("\"Target\"")
+                x.is_none() && j.contains("\"X\"")
+                    || no_type && j.contains("\"ChosenType\"")
+                    || j.contains("\"Target\"")
             })
     };
     chars.has_subtype("Arcane")

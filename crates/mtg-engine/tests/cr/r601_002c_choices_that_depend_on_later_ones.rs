@@ -85,6 +85,31 @@ fn an_additional_cost_neednt_be_paid_if_a_greater_x_costs_less() {
 }
 
 #[test]
+fn an_additional_cost_neednt_be_paid_if_only_x_0_costs_too_much() {
+    // Thalia, Guardian of Thraben: "Noncreature spells cost {1} more to cast." With The Scarlet
+    // Witch's power 4, X = 3 costs {3}{G}, {1} more and {4} less: {G}. X = 0 costs {1}{G}.
+    cr!("601.2b", "601.2f");
+    interp!("unaffordable-choices-arent-offered");
+    let theirs = &["Thalia, Guardian of Thraben", "Grizzly Bears"][..];
+    let march = "March of Burgeoning Life";
+    for (power, min) in [(4, 0), (2, 1)] {
+        let mine = &["The Scarlet Witch"][..];
+        let (mut t, c) = board(&[mine, theirs], &[("Forest", 1)], march);
+        let witch = of(&t, P0, "The Scarlet Witch").object().unwrap();
+        t.g.add_counters(Entity::Object(witch), "+1/+1", power - 2, None);
+        t.hand(P0, "Llanowar Elves");
+        t.library_top(P0, "Grizzly Bears");
+        t.answer(P0, DecisionKind::OptionalCost, Answer::Number(0));
+        assert_eq!(t.cast(P0, c).x(3).try_go().is_ok(), min == 0, "{power}");
+        let asked = first(&t, |d| match d {
+            Decision::OptionalCost { min, .. } => Some(*min),
+            _ => None,
+        });
+        assert_eq!(asked, Some(min), "{power}");
+    }
+}
+
+#[test]
 fn a_splice_cost_counts_the_targets_of_the_spliced_text() {
     // Hinata: "Spells you cast cost {1} less to cast for each target." The first two spells
     // have no targets of their own.
@@ -177,6 +202,65 @@ fn x_is_judged_with_the_creature_type_to_choose() {
             assert!(t.in_graveyard(P0, "Llanowar Elves") && t.in_hand(P0, "Bear Cub"));
         }
     }
+}
+
+/// The creature type chosen (none asked for: `None`).
+fn type_chosen(t: &TestGame, c: ObjectId) -> Option<String> {
+    let chosen = |o: ObjectId| t.g.obj(o).choices.creature_type.clone();
+    chosen(t.g.current(c)).map(|s| s.to_string())
+}
+
+#[test]
+fn the_default_creature_type_is_one_the_x_can_be_paid_for_with() {
+    // Icefall Regent (a Dragon): "Spells your opponents cast that target this creature cost {2}
+    // more to cast." Kopala, Warden of Waves: "Spells your opponents cast that target a Merfolk
+    // you control cost {2} more to cast." Killian, Ink Duelist: "Spells you cast that target a
+    // creature cost {2} less to cast." Elderwood Scion, Spellwild Ouphe: {2} less with it as a
+    // target.
+    cr!("601.2b", "601.2c", "601.2f", "601.2h");
+    interp!("unaffordable-choices-arent-offered");
+    let killian = &["Killian, Ink Duelist"][..];
+    let merfolk = "Merfolk of the Pearl Trident";
+    let bears = "Grizzly Bears";
+    let sea = &["Kopala, Warden of Waves", merfolk, merfolk, bears, bears][..];
+    let scion = &["Elderwood Scion"][..];
+    for (mine, theirs, islands, most, targets) in [
+        (&[][..], &["Icefall Regent", bears][..], 2, 1, &[bears][..]),
+        (&[], &["Icefall Regent", bears], 3, 1, &[bears]),
+        (&[], sea, 2, 1, &[bears]),
+        (&[], sea, 3, 2, &[bears, bears]),
+        // X is offered as far as the reductions for some type's creatures pay for it.
+        (killian, &[bears], 1, 1, killian),
+        (killian, &[bears; 3], 2, 3, &[bears; 3]),
+        (scion, &[], 1, 1, scion),
+        (&[], &["Spellwild Ouphe"], 1, 1, &["Spellwild Ouphe"]),
+    ] {
+        let case = format!("{mine:?} vs {theirs:?}, {islands} Islands");
+        let lands = [("Island", islands)];
+        let (mut t, c) = board(&[mine, theirs], &lands, "Selective Snare");
+        t.cast(P0, c).go();
+        assert_eq!(greatest_x(&t), Some(most), "{case}");
+        assert_eq!(names(&t), targets, "{case}");
+    }
+}
+
+#[test]
+fn the_default_creature_type_doesnt_tell_of_hidden_cards() {
+    // With no creature to target, the default is the same whatever is in the hands and
+    // libraries (CR 400.2).
+    cr!("400.2", "601.2c");
+    let mut types = BTreeSet::new();
+    for hidden in [None, Some("Goblin Piker"), Some("Woodland Changeling")] {
+        let (mut t, c) = board(&[&[], &[]], &[("Island", 1)], "Selective Snare");
+        if let Some(n) = hidden {
+            t.hand(P1, n);
+            t.library_top(P0, n);
+        }
+        t.cast(P0, c).go();
+        types.insert(type_chosen(&t, c));
+    }
+    assert_eq!(types.len(), 1, "{types:?}");
+    assert!(types.first().unwrap().is_some());
 }
 
 #[test]

@@ -79,13 +79,14 @@ pub trait KeywordRules: Sync + Send {
     /// (not targeted) whose graveyard the targets must come from, kept in `ctx` and the
     /// stack object for "that player". Returns false if a required choice can't be made.
     /// Called for every registered implementation; one acts only on a `body` its own
-    /// rule marks.
+    /// rule marks. (`costs`: what the spell's targets must leave it able to pay.)
     fn choose_with_targets(
         &self,
         g: &mut Game,
         stack_obj: ObjectId,
         body: &Body,
         ctx: &mut Ctx,
+        costs: crate::cost_choices::Costs<'_>,
     ) -> bool {
         true
     }
@@ -752,10 +753,16 @@ pub fn before_combat_damage_assignment(g: &mut Game, creatures: &[ObjectId]) {
 }
 
 /// See [`KeywordRules::choose_with_targets`].
-pub fn choose_with_targets(g: &mut Game, stack_obj: ObjectId, body: &Body, ctx: &mut Ctx) -> bool {
+pub fn choose_with_targets(
+    g: &mut Game,
+    stack_obj: ObjectId,
+    body: &Body,
+    ctx: &mut Ctx,
+    costs: crate::cost_choices::Costs<'_>,
+) -> bool {
     registry()
         .iter()
-        .all(|r| r.choose_with_targets(g, stack_obj, body, ctx))
+        .all(|r| r.choose_with_targets(g, stack_obj, body, ctx, costs))
 }
 
 /// See [`KeywordRules::cast_prohibited`].

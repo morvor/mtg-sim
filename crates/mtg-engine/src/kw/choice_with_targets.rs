@@ -89,18 +89,34 @@ pub(crate) fn with_each_type(g: &Game, body: &Body) -> Vec<(Option<Subtype>, Bod
         .collect()
 }
 
-/// The creature type the most objects that could be targets have, the default of the choice:
-/// how many targets there can be, and a cost that depends on them, follow from it.
-fn most_common_type(g: &Game, id: ObjectId, body: &Body, ctx: &Ctx) -> Option<Subtype> {
-    let mut best: Option<(usize, Subtype)> = None;
+/// The creature type the most objects that could be targets have, of those with enough of
+/// them, and with targets that the spell can be paid for with if there are any: the default of
+/// the choice. `None` if no type has any (the types of hidden cards aren't told).
+fn default_type(
+    g: &mut Game,
+    id: ObjectId,
+    body: &Body,
+    ctx: &Ctx,
+    costs: crate::cost_choices::Costs<'_>,
+) -> Option<Subtype> {
+    let mut found: Vec<(usize, Subtype, Body)> = Vec::new();
     for (t, body) in with_each_type(g, body) {
         let of = |s: &TargetSpec| g.legal_target_candidates(s, ctx, id).len();
         let n = body.targets.iter().map(of).sum();
-        if best.as_ref().is_none_or(|(most, _)| n > *most) {
-            best = Some((n, t?));
+        if n > 0 && g.targets_possible(&body.targets, ctx, id) {
+            found.push((n, t?, body));
         }
     }
-    best.map(|(_, t)| t)
+    found.sort_by_key(|(n, ..)| std::cmp::Reverse(*n));
+    let mut tries = crate::target_costs::TRIES;
+    let paid_for = costs.and_then(|(announcing, extra)| {
+        announcing.undecided(g, |g| {
+            (found.iter())
+                .position(|(.., b)| announcing.targets_payable(g, extra, b, ctx, &mut tries))
+        })
+    });
+    let best = paid_for.unwrap_or(0);
+    found.into_iter().nth(best).map(|(_, t, _)| t)
 }
 
 /// Whether the choice of the spell or ability being resolved (`ctx.source`) was already
@@ -126,6 +142,7 @@ impl KeywordRules for ChoiceWithTargets {
         stack_obj: ObjectId,
         body: &Body,
         ctx: &mut Ctx,
+        costs: crate::cost_choices::Costs<'_>,
     ) -> bool {
         let Some((who, kind)) = leading_choice(body) else {
             return true;
@@ -134,7 +151,7 @@ impl KeywordRules for ChoiceWithTargets {
         let p = g.eval_player(&who, ctx).unwrap_or(ctx.controller);
         let mut c = ctx.clone();
         c.source = Some(stack_obj);
-        let default = most_common_type(g, stack_obj, body, ctx);
+        let default = default_type(g, stack_obj, body, ctx, costs);
         crate::choices::make_choice_or(g, p, &kind, &mut c, default.as_deref());
         if let Some(si) = g.objects[stack_obj.0 as usize].stack.as_mut() {
             si.chosen_values.insert(CHOSEN_WITH_TARGETS_KEY, 1);

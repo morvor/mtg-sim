@@ -64,6 +64,7 @@ fn one_flagbearer_among_the_targets_of_all_the_modes_is_enough() {
     // Dromoka's Command: "Put a +1/+1 counter on target creature. / Target creature you control
     // fights target creature you don't control."
     cr!("601.2c", "700.2");
+    interp!("flagbearer-among-the-announced-number");
     let mine: &[&str] = &["Grizzly Bears", "Craw Wurm"];
     let theirs: &[&str] = &[GUARD, "Hill Giant"];
     let lands = [("Forest", 1), ("Plains", 1)];
@@ -94,6 +95,7 @@ fn one_flagbearer_among_the_targets_of_all_the_modes_is_enough() {
 #[test]
 fn targets_another_player_or_chance_chooses_neednt_be_flagbearers() {
     cr!("601.2c", "602.2b");
+    interp!("flagbearer-among-the-announced-number");
     ruling!(
         "Enroll in the Coalition",
         "If a player chooses targets for another player’s spell or ability, or if targets are chosen randomly, they don’t have to target a Flagbearer."
@@ -124,6 +126,7 @@ fn the_other_target_is_one_that_goes_with_the_flagbearer() {
     // Mutiny: "Target creature an opponent controls deals damage equal to its power to another
     // target creature that player controls."
     cr!("601.2c", "115.3");
+    interp!("flagbearer-among-the-announced-number");
     let p1: &[&str] = &["Grizzly Bears", "Hill Giant"];
     let p2: &[&str] = &[GUARD, "Craw Wurm"];
     let (mut t, c) = board(&[&[], p1, p2], &[("Mountain", 1)], "Mutiny");
@@ -197,6 +200,7 @@ fn the_flagbearer_and_its_partner_change_as_few_targets_as_can_be() {
     // Bioshift: "Move any number of +1/+1 counters from target creature onto another target
     // creature with the same controller."
     cr!("601.2c", "115.3");
+    interp!("flagbearer-among-the-announced-number");
     let p1: &[&str] = &["Grizzly Bears", "Hill Giant"];
     let p2: &[&str] = &[GUARD, "Craw Wurm"];
     let (mut t, c) = board(&[&[], p1, p2], &[("Island", 1)], "Bioshift");
@@ -217,6 +221,7 @@ fn the_flagbearer_and_its_partner_change_as_few_targets_as_can_be() {
 fn a_flagbearer_the_spell_can_be_paid_for_with_takes_the_targets_place() {
     // P1's costs {1} more with Callaphe, P2's doesn't.
     cr!("601.2c", "601.2f", "601.2h");
+    interp!("flagbearer-among-the-announced-number");
     interp!("unaffordable-choices-arent-offered");
     let p1: &[&str] = &[GUARD, "Callaphe, Beloved of the Sea"];
     let players = [&["Grizzly Bears"][..], p1, &[GUARD]];
@@ -230,6 +235,7 @@ fn a_flagbearer_the_spell_can_be_paid_for_with_takes_the_targets_place() {
 fn damage_is_divided_among_the_targets_with_the_flagbearer() {
     // Forked Bolt: "Forked Bolt deals 2 damage divided as you choose among one or two targets."
     cr!("601.2c", "601.2d");
+    interp!("flagbearer-among-the-announced-number");
     let p1: &[&str] = &["Grizzly Bears", "Hill Giant", GUARD];
     let (mut t, c) = board(&[&[], p1], &[("Mountain", 1)], "Forked Bolt");
     let [bears, giant] = ["Grizzly Bears", "Hill Giant"].map(|n| of(&t, P1, n));
