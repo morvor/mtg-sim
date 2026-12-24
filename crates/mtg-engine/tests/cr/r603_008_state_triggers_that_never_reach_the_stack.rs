@@ -95,7 +95,8 @@ fn a_state_trigger_of_a_player_who_left_triggers_again_for_the_next_controller()
             assert_eq!(trigger_controllers(&t, "Emperor Crocodile"), vec![P1]);
         } else {
             t.g.flush_events();
-            assert_eq!(t.stack_len(), 0);
+            t.g.check_state_triggers();
+            assert_eq!((t.g.pending_triggers.len(), t.stack_len()), (1, 0));
         }
         t.g.take_action(P1, Action::Concede);
         t.settle();

@@ -93,15 +93,19 @@ fn masked(g: &Game, obj: ObjectId) -> bool {
             .any(|s| g.obj(s).zone == Zone::Stack && followed(g, s) == Some(obj))
 }
 
-/// Turns `obj` face up instead, if it's such a permanent.
+/// Turns `obj` face up instead, if it's such a permanent. One that can't be turned face up
+/// (Karlov Watchdog) stays as it is, and the effect goes on applying to it: it "has not been
+/// turned face up".
 fn turn_up_instead(g: &mut Game, obj: ObjectId) {
     if !masked(g, obj) {
         return;
     }
     let by = g.obj(obj).controller;
-    g.log(|g| format!("{} is turned face up instead", g.describe(obj)));
-    crate::facedown::turn_face_up_by(g, obj, by);
-    forget(g, obj);
+    let before = g.describe(obj);
+    if crate::facedown::turn_face_up_by(g, obj, by) {
+        g.log(|_| format!("{before} is turned face up instead"));
+        forget(g, obj);
+    }
 }
 
 /// `obj` has been turned face up: the effect no longer applies to it ("has not been turned

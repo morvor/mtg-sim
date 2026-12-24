@@ -34,7 +34,7 @@ fn begin_ending(g: &mut Game) {
     // register `state-trigger-never-put-on-the-stack-triggers-again`.)
     g.flush_events();
     for t in std::mem::take(&mut g.pending_triggers) {
-        g.state_triggers_active.remove(&(t.source, t.ability.uid));
+        g.state_trigger_instance_gone((t.source, t.ability.uid), None);
     }
     // (b) Exile every object on the stack, including the one that's resolving. Abilities
     // and copies of spells exiled this way cease to exist.

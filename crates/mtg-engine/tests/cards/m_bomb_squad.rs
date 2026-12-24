@@ -128,6 +128,82 @@ fn its_controller_chooses_among_creatures_that_come_to_the_state_together() {
     }
 }
 
+/// Strionic Resonator — "{2}, {T}: Copy target triggered ability you control. You may choose
+/// new targets for the copy." The copy didn't trigger: what counts is whether the ability
+/// that did has left the stack.
+#[test]
+fn a_copy_of_the_ability_doesnt_count_as_the_ability() {
+    cr!("603.8", "707.10");
+    interp!("state-trigger-one-at-a-time");
+    for original_countered in [false, true] {
+        let mut t = TestGame::new(2);
+        t.set_step(P0, mtg_engine::turn::Step::PrecombatMain);
+        let squad = t.battlefield(P0, "Bomb Squad");
+        let resonator = t.battlefield(P0, "Strionic Resonator");
+        let wurm = t.battlefield(P1, "Craw Wurm");
+        let giant = t.battlefield(P1, "Hill Giant");
+        t.g.add_counters(Entity::Object(wurm), "fuse", 4, None);
+        t.settle();
+        let ability = t.g.stack[0];
+        t.lands(P0, "Mountain", 2);
+        t.activate(P0, resonator, 0, &[Entity::Object(ability)])
+            .unwrap();
+        t.resolve();
+        assert_eq!(t.stack_len(), 2);
+        t.g.add_counters(Entity::Object(giant), "fuse", 4, None);
+        t.settle();
+        assert_eq!(t.stack_len(), 2);
+        if original_countered {
+            // Stifle: "Counter target activated or triggered ability." The ability has left the
+            // stack, and triggers again although its copy is still there.
+            t.lands(P1, "Island", 1);
+            let stifle = t.hand(P1, "Stifle");
+            t.g.turn.priority = Some(P1);
+            t.cast(P1, stifle).target(ability).go();
+            t.resolve();
+            assert_eq!(t.stack_len(), 2);
+            assert!(!t.g.stack.contains(&ability));
+            continue;
+        }
+        // The copy resolves; the ability is still on the stack, so it doesn't trigger for the
+        // Giant, which is safe once Bomb Squad is gone.
+        t.resolve();
+        assert!(t.in_graveyard(P1, "Craw Wurm"));
+        assert_eq!(t.life(P1), 16);
+        assert_eq!(t.g.stack, vec![ability]);
+        t.g.destroy(squad, None);
+        t.resolve_all();
+        assert!(t.on_battlefield(giant));
+        assert_eq!(t.life(P1), 12);
+    }
+}
+
+/// Delney, Streetwise Lookout — "If a triggered ability of a creature you control with power 2
+/// or less triggers, that ability triggers an additional time." Bomb Squad (1/1) triggers twice
+/// for one creature, and for another one only once both abilities have left the stack.
+#[test]
+fn an_effect_can_have_it_trigger_an_additional_time() {
+    cr!("603.2d", "603.8");
+    interp!("state-trigger-one-at-a-time");
+    let mut t = TestGame::new(2);
+    t.battlefield(P0, "Bomb Squad");
+    t.battlefield(P0, "Delney, Streetwise Lookout");
+    let creatures = ["Craw Wurm", "Hill Giant"].map(|c| t.battlefield(P1, c));
+    for c in creatures {
+        t.g.add_counters(Entity::Object(c), "fuse", 4, None);
+        t.settle();
+        assert_eq!(t.stack_len(), 2);
+    }
+    t.resolve();
+    assert_eq!((t.stack_len(), t.life(P1)), (1, 16));
+    t.resolve();
+    assert!(t.in_graveyard(P1, "Craw Wurm"));
+    assert_eq!((t.stack_len(), t.life(P1)), (2, 12));
+    t.resolve_all();
+    assert!(t.in_graveyard(P1, "Hill Giant"));
+    assert_eq!((t.life(P0), t.life(P1)), (20, 4));
+}
+
 #[test]
 fn it_puts_fuse_counters_and_they_grow_each_upkeep() {
     cr!("602.2", "503.1a");

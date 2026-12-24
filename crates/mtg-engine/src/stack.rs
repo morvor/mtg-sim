@@ -2000,7 +2000,6 @@ impl Game {
                     }
                     if !holds {
                         self.remove_from_stack(id);
-                        self.state_triggers_active.remove(&(src, uid));
                         return;
                     }
                 }
@@ -2011,7 +2010,6 @@ impl Game {
         if all_illegal && !crate::game_rules::resolves_despite_illegal_targets(&body) {
             // CR 608.2b: doesn't resolve.
             self.remove_from_stack(id);
-            self.state_triggers_active.remove(&(src, uid));
             return;
         }
         // CR 603.7h: count the resolutions of this ability this turn (this one included).
@@ -2077,7 +2075,6 @@ impl Game {
         self.action_boundary();
         // CR 608.2n: the ability ceases to exist.
         self.remove_from_stack(id);
-        self.state_triggers_active.remove(&(src, uid));
         // CR 608.2p: then abilities that trigger when it resolves trigger.
         let controller = self.obj(id).controller;
         self.emit(Event::AbilityResolved {

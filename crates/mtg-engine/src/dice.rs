@@ -572,7 +572,11 @@ fn apply_modifiers(
             let k = if cands.len() == 1 {
                 0
             } else {
-                let opts = cands.iter().map(|c| c.3.text.clone()).collect();
+                // Each named by its own source, which isn't the roll's.
+                let name = |c: &(ObjectId, PlayerId, usize, DieModifier)| {
+                    crate::prompts::ability(&g.obj(c.0).chars.name, &c.3.text)
+                };
+                let opts = cands.iter().map(name).collect();
                 g.ask_option(
                     roller,
                     source,

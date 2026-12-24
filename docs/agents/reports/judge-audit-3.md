@@ -17,8 +17,8 @@ every test passed.
   2.35%). Without the 5 tests whose reading the user has since changed it's 1 in 195, below 2.5%. For the 130 tests of once
   hand-written cards it's 1 in 130, below 3.6%. The three audits together found 2 wrong tests in 458, a rate below 1.4%.
 - **C3's target, 0 confirmed wrong tests, isn't met.**
-- **More errors, outside the counted sample:** a second wrong test (Pygmy Hippo), and eight engine errors that no test asserted,
-  found by describers or while fixing tests (below).
+- **More errors, outside the counted sample:** a second wrong test (Pygmy Hippo), and ten engine errors that no test asserted,
+  found by describers, while fixing tests or in the review (below).
 - **Fixes:** all of them are in this commit series, each with regression tests.
 
 | Stratum | Tests | Questions | Agreed | Test wrong | Ambiguous, test and judge differ | Wrong-test bound (95%) |
@@ -92,8 +92,9 @@ for the two supplementary cases (which the session described itself), 6 adjudica
 
 **Fixed.** At most one instance of the ability waits or is on the stack, and it triggers again for the other creature once that one has
 left. The entry is replaced by `state-trigger-one-at-a-time`. It is provisional, because no rule says which creature the ability is
-about when several come to the state at the same moment: the engine has its controller choose. Tests:
-`it_triggers_for_one_creature_at_a_time`, `its_controller_chooses_among_creatures_that_come_to_the_state_together`.
+about when several are in the state as it triggers: the engine has its controller choose. A copy of the ability (Strionic Resonator)
+doesn't count as an instance of it. Tests: `it_triggers_for_one_creature_at_a_time`,
+`its_controller_chooses_among_creatures_that_come_to_the_state_together`, `a_copy_of_the_ability_doesnt_count_as_the_ability`.
 
 ### Supplementary: Pygmy Hippo's drain can't be chosen when every land is tapped
 
@@ -123,7 +124,7 @@ What happens when only *some* of the lands are tapped is ambiguous, below.
 
 ## Engine errors no test asserted
 
-Found by describers, or while fixing the tests. Each is fixed, with a regression test that fails without the fix.
+Found by describers, while fixing the tests, or in the review (9 and 10). Each is fixed, with a regression test that fails without the fix.
 1. **Xenosquirrels could change only one die of a roll** (`sup-002`, judged blind like a sampled test; the adjudicator and both refuters:
    engine wrong, high). Two dice rolled together are two die rolls ("the result of each of those rolls", 706.5), so "After you
    roll a die, you may remove a +1/+1 counter from this creature. If you do, increase or decrease the result by 1." can be used on each
@@ -141,6 +142,10 @@ Found by describers, or while fixing the tests. Each is fixed, with a regression
 7. **"For each flip you lose, Yusri deals 2 damage to you" was one damage event for each flip** (Yusri, Fortune's Flame); it's one event now.
 8. **Illusionary Mask's effect went on after the creature had been turned face up** another way and face down again ("If the creature ...
    has not been turned face up and would ...").
+9. **No effect made a state trigger trigger an additional time** (603.2d): with Delney, Streetwise Lookout, Bomb Squad's ability triggers
+   twice for a creature.
+10. **Illusionary Mask's effect ended when the creature couldn't be turned face up** (Karlov Watchdog, on its controller's turn). It "has not
+    been turned face up", so the effect applies again the next time.
 
 ## Ambiguous cases
 
@@ -205,8 +210,9 @@ case, and the adjudicator puts that reading at about 80%. What the entry doesn't
 *The question.* "You may have defending player activate a mana ability of *each* land they control": can it be chosen when one of the
 lands can't do it?
 
-*The record.* No rule or ruling says. The letter of 118.3 ("fully") and the user's own line on costs ("a cost isn't paid in part") point to
-18. The only official answer on this card that mentions a tapped land skips it (David DeLaney, June 25, 2002,
+*The record.* No rule or ruling says. The letter of 118.3 ("fully") and the user's decision of Dec 23 on a cost that names a number
+(`enter-sacrifice-instead-partial`; the records quote "a cost isn't paid in part" beside it, which is that entry's wording, not the user's)
+point to 18. The only official answer on this card that mentions a tapped land skips it (David DeLaney, June 25, 2002,
 https://groups.google.com/g/rec.games.trading-cards.magic.rules/c/3PiWu3C-PLc): "if able; the ones already tapped he/she can't do this for,
 of course". The adjudicator and both refuters would keep 20, narrowly.
 
@@ -305,7 +311,7 @@ Not acted on, 11:
 - `optional-action-on-each-when-some-cant`: Pygmy Hippo and Innocuous Researcher when only some of the lands can do it.
 - `die-modifier-once-for-each-die-rolled`: Xenosquirrels twice on one die.
 - `changing-a-target-to-a-named-one-is-choosing-it`: Spellskite and Psychic Battle.
-- `state-trigger-one-at-a-time`: who chooses the creature when several come to the state at once (that there is only one ability is settled).
+- `state-trigger-one-at-a-time`: who chooses the creature when several are in the state (that there is only one ability is settled).
 - `state-trigger-never-put-on-the-stack-triggers-again`.
 - Item 78 of docs/agents/items/user-list-dec23.md (Tempt with Bunnies): the evidence for both answers is under `rul-024` above. If the
   answer changes, the draws and tokens of "for each ..., you draw a card and you create ..." become a sequence again

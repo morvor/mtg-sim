@@ -172,6 +172,32 @@ fn an_ordinary_face_down_creature_isnt_turned_face_up() {
 /// "If the creature that spell becomes as it resolves *has not been turned face up* and
 /// would ...": once it has been turned face up, for its morph cost for example, the effect
 /// no longer applies to it, even when it's face down again.
+/// Karlov Watchdog — "Permanents your opponents control can't be turned face up during your
+/// turn." The creature becomes tapped, but stays face down. It "has not been turned face up",
+/// so the effect applies again the next time.
+#[test]
+fn one_that_couldnt_be_turned_face_up_is_turned_up_the_next_time() {
+    cr!("609.3", "614.1a");
+    let mut t = TestGame::new(2);
+    t.set_step(P0, Step::PrecombatMain);
+    let giant = t.hand(P0, "Hill Giant");
+    let fd = mask(&mut t, "Mountain", 4, giant).expect("a face-down creature");
+    t.battlefield(P1, "Karlov Watchdog");
+    t.set_step(P1, Step::PrecombatMain);
+    t.g.tap(fd);
+    t.g.recompute();
+    assert!(t.obj_now(fd).tapped && t.obj_now(fd).face_down);
+    // On P0's turn it can be turned face up.
+    t.set_step(P0, Step::PrecombatMain);
+    t.g.untap(fd);
+    t.g.recompute();
+    assert!(!t.obj_now(fd).tapped && t.obj_now(fd).face_down);
+    t.g.tap(fd);
+    t.g.recompute();
+    assert!(t.obj_now(fd).tapped && !t.obj_now(fd).face_down);
+    assert_eq!(t.pt(fd), (3, 3));
+}
+
 #[test]
 fn once_turned_face_up_another_way_the_effect_no_longer_applies() {
     cr!("614.1a", "702.37e", "708.2a");
