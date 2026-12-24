@@ -230,7 +230,7 @@ pub(crate) fn choose(
     for (k, r) in reqs.iter().enumerate() {
         // The targets after which this player and the later ones can still get the
         // targets they require.
-        let cands: Vec<Entity> = r
+        let mut cands: Vec<Entity> = r
             .cands
             .iter()
             .copied()
@@ -250,6 +250,13 @@ pub(crate) fn choose(
         let min = if last { r.need.max(1).min(max) } else { r.need };
         if max == 0 {
             continue;
+        }
+        // (Those first, for a default answer, and nothing else where there's room for one.)
+        if last {
+            cands.sort_by_key(|e| !needed.contains(e));
+            if max == 1 {
+                cands.retain(|e| needed.contains(e));
+            }
         }
         let ans = g.ask(
             chooser,

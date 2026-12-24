@@ -2940,10 +2940,8 @@ Found by its review; all pre-existing.
   different taxes); the evidence Urgent Necropsy asks for by its targets (S); activated abilities that cost more by their target
   (M; Royal Assassin with Kopala, Warden of Waves: `TargetCosts` is about spells only).
 - (Done by user-decisions-dec23-d, Dec 24: a Flagbearer among targets chosen "for each player", and for "up to" targets.)
-- **Two more cases of a Flagbearer that must be a target** (S each; `must_target.rs`). (1) One that another player chose as a target counts
-  (Cuombajj Witches: P1 chooses P2's Coalition Honor Guard, so P0's own target needn't be a Flagbearer), though "that player must choose at least one".
-  (2) One that's legal only with another first target is missed (Gauntlets of Chaos, "target artifact, creature, or land you control" and "target permanent an
-  opponent controls that shares one of those types with it": with a land chosen first, the opponent's Guard isn't legal, though it would be with a creature first).
+- (Done by the review of user-decisions-dec23-d, Dec 24: a Flagbearer that another player chose as a target counted, Cuombajj Witches; one that's
+  legal only with another first target was missed, Gauntlets of Chaos.)
 - **Life paid for mana and life paid for a target aren't added up** (S to M; `target_costs.rs`): Gut Shot ({R/P}) with no lands and 4 life may
   offer, and by default choose, Terror of the Peaks (3 life), and the casting is reversed. Its other targets work, but mtg-api, which
   tries the default, may drop the spell (Electrolyze with Mana Confluence and 3 life).

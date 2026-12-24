@@ -63,12 +63,16 @@ pub(crate) struct Way {
     pub others: Vec<usize>,
 }
 
+/// Whether the effect says that `e` must be chosen.
+fn must_be(g: &Game, (what, ctx): &(Filter, Ctx), e: &Entity) -> bool {
+    e.object().is_some_and(|o| g.matches(o, what, ctx))
+}
+
 /// How many of the effects the targets obey.
 fn obeyed(g: &Game, required: &Required, targets: &Targets) -> usize {
-    let is = |f: &Filter, ctx: &Ctx, e: &Entity| e.object().is_some_and(|o| g.matches(o, f, ctx));
     let all = || targets.iter().flatten().flatten();
-    let obeys = |(f, ctx): &&(Filter, Ctx)| all().any(|e| is(f, ctx, e));
-    required.iter().filter(obeys).count()
+    let obey = |r: &&(Filter, Ctx)| all().any(|e| must_be(g, r, e));
+    required.iter().filter(obey).count()
 }
 
 /// Whether the player casting the spell or activating the ability chooses the targets of the
@@ -101,28 +105,56 @@ pub(crate) struct Choosing<'a> {
 }
 
 impl Choosing<'_> {
-    /// Of the candidates `cands` for the slot `i` of the mode after the `earlier` ones, those
-    /// that must be chosen where nothing else obeys the effect that says so: not the targets
-    /// chosen so far (`mode`, those of this mode), and no candidate for a slot whose targets
-    /// are chosen later (`later`, in this mode).
-    pub fn needed(
+    /// Of the candidates `cands` for the slot `i` of the mode after the `earlier` ones, those with
+    /// which the most of the effects can be obeyed: the objects that must be chosen, first, and
+    /// targets with which one can be for a slot chosen later (a creature whose controller has
+    /// one, for "another target creature that player controls"). And whether fewer can be with
+    /// no target for this slot. `mode`: the targets of this mode chosen so far; `later`: its
+    /// slots whose targets are chosen later.
+    pub fn best(
         &self,
         g: &Game,
         cands: &[Entity],
         (mode, i, later): (&[Vec<Entity>], usize, &[usize]),
         ctx: &Ctx,
         id: ObjectId,
-    ) -> Vec<Entity> {
-        let k = self.earlier.len();
-        if self.required.is_empty() || !chosen_freely(&self.modes[k][i]) {
-            return vec![];
+    ) -> (Vec<Entity>, bool) {
+        let spec = &self.modes[self.earlier.len()][i];
+        if self.required.is_empty() || !chosen_freely(spec) {
+            return (cands.to_vec(), false);
         }
-        let is = |f: &Filter, c: &Ctx, e: &Entity| e.object().is_some_and(|o| g.matches(o, f, c));
-        // What could be chosen for the slots left.
-        let mut left: Vec<Entity> = Vec::new();
+        let with = |v: Vec<Entity>| {
+            let mut mode = mode.to_vec();
+            mode[i] = v;
+            self.can_be_obeyed(g, &mode, later, ctx, id)
+        };
+        let none = with(vec![]);
+        let alone = cands
+            .iter()
+            .filter(|e| goes_together(g, spec, &[**e], mode, ctx));
+        let mut v: Vec<(Entity, usize)> = alone.map(|e| (*e, with(vec![*e]))).collect();
+        let most = v.iter().map(|(_, n)| *n).max().unwrap_or(0);
+        v.retain(|(_, n)| *n == most);
+        let mut best: Vec<Entity> = v.into_iter().map(|(e, _)| e).collect();
+        best.sort_by_key(|e| !self.required.iter().any(|r| must_be(g, r, e)));
+        (best, most > none)
+    }
+
+    /// How many of the effects the targets chosen so far obey, or those for the slots left can.
+    fn can_be_obeyed(
+        &self,
+        g: &Game,
+        mode: &[Vec<Entity>],
+        later: &[usize],
+        ctx: &Ctx,
+        id: ObjectId,
+    ) -> usize {
+        let k = self.earlier.len();
+        let chosen = self.earlier.iter().flat_map(|m| &m.targets).chain(mode);
+        let mut all: Vec<Entity> = chosen.flatten().copied().collect();
         let mut look = |specs: &[TargetSpec], mode: &[Vec<Entity>], j: usize| {
             if chosen_freely(&specs[j]) && room(g, specs, mode, j, ctx) > 0 {
-                left.extend(legal_for(g, specs, mode, j, ctx, id));
+                all.extend(legal_for(g, specs, mode, j, ctx, id));
             }
         };
         later.iter().for_each(|j| look(self.modes[k], mode, *j));
@@ -130,19 +162,8 @@ impl Choosing<'_> {
             let none = vec![vec![]; specs.len()];
             (0..specs.len()).for_each(|j| look(specs, &none, j));
         }
-        let chosen = || {
-            let earlier = self.earlier.iter().flat_map(|m| &m.targets);
-            earlier.chain(mode).flatten()
-        };
-        let unmet: Vec<&(Filter, Ctx)> = (self.required.iter())
-            .filter(|(f, c)| !chosen().chain(&left).any(|e| is(f, c, e)))
-            .collect();
-        let spec = &self.modes[k][i];
-        let mut v = cands.to_vec();
-        v.retain(|e| {
-            unmet.iter().any(|(f, c)| is(f, c, e)) && goes_together(g, spec, &[*e], mode, ctx)
-        });
-        v
+        let can = |r: &&(Filter, Ctx)| all.iter().any(|e| must_be(g, r, e));
+        self.required.iter().filter(can).count()
     }
 }
 
@@ -189,10 +210,6 @@ pub(crate) fn made_legal(
         let legal = legal_for(g, specs, &mode, j, ctx, id);
         if mode[j].iter().all(|e| legal.contains(e)) {
             continue;
-        }
-        // (Those chosen for each player aren't chosen anew.)
-        if specs[j].per_player.is_some() {
-            return None;
         }
         let n = mode[j].len();
         let mut v: Vec<Entity> = mode[j].clone();
@@ -280,8 +297,7 @@ pub(crate) fn ways(
             }
             let cands = legal_for(g, specs, &before, i, ctx, id);
             for e in &cands {
-                let must = |(f, c): &(Filter, Ctx)| e.object().is_some_and(|o| g.matches(o, f, c));
-                if chosen.contains(e) || !required.iter().any(must) {
+                if chosen.contains(e) || !required.iter().any(|r| must_be(g, r, e)) {
                     continue;
                 }
                 let with = |v: Vec<Entity>| {

@@ -1179,7 +1179,10 @@ impl Game {
                     true => vec![],
                     false => {
                         let c = crate::per_player_targets::candidates(self, spec, ctx, stack_obj);
-                        choosing.needed(self, &c, at, ctx, stack_obj)
+                        match choosing.best(self, &c, at, ctx, stack_obj) {
+                            (best, true) => best,
+                            _ => vec![],
+                        }
                     }
                 };
                 let (t, ps) = crate::per_player_targets::choose(
@@ -1321,12 +1324,20 @@ impl Game {
                     (cands, min, spec_max) = (o.cands, o.min, o.max);
                 }
             }
-            // One at least, where it must be an object that has to be chosen (`must_target`).
-            if min == 0 && spec_max > 0 {
+            // Where an object has to be chosen as a target (`must_target`): one at least, if this
+            // slot needs one for it; those that go with it first, as a default answer takes the
+            // first ones listed; and nothing else where there's room for only one.
+            if spec_max > 0 && !choosing.required.is_empty() {
                 let at = (&out[..], i, &order[pos + 1..]);
-                if !choosing.needed(self, &cands, at, ctx, stack_obj).is_empty() {
-                    min = 1;
+                let (mut best, needed) = choosing.best(self, &cands, at, ctx, stack_obj);
+                if needed {
+                    min = min.max(1);
                 }
+                if spec_max > 1 {
+                    cands.retain(|c| !best.contains(c));
+                    best.append(&mut cands);
+                }
+                cands = best;
             }
             // Targets that must have a relationship with each other: a group of the
             // required size must exist, and a candidate that no legal group includes isn't

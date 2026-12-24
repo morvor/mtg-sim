@@ -12,7 +12,7 @@ use mtg_engine::turn::Step;
 use mtg_engine::*;
 use std::collections::BTreeSet;
 
-const GUARD: &str = "Coalition Honor Guard";
+pub(crate) const GUARD: &str = "Coalition Honor Guard";
 
 /// Each player's permanents (the first player's entered first), `lands` of P0, and `spell` in P0's hand.
 pub(crate) fn board(
@@ -76,11 +76,11 @@ fn one_flagbearer_among_the_targets_of_all_the_modes_is_enough() {
             ["Grizzly Bears", "Craw Wurm", GUARD],
         ),
         (GUARD, "Hill Giant", [GUARD, "Craw Wurm", "Hill Giant"]),
-        // It's no target: it takes the place of one, the first that it can.
+        // It's no target yet, so the last one that it can be has to be it.
         (
             "Grizzly Bears",
             "Hill Giant",
-            [GUARD, "Craw Wurm", "Hill Giant"],
+            ["Grizzly Bears", "Craw Wurm", GUARD],
         ),
     ] {
         let (mut t, c) = board(&[mine, theirs], &lands, "Dromoka's Command");
@@ -202,19 +202,30 @@ fn the_flagbearer_and_its_partner_change_as_few_targets_as_can_be() {
     cr!("601.2c", "115.3");
     interp!("flagbearer-must-be-chosen-whatever-the-number");
     let p1: &[&str] = &["Grizzly Bears", "Hill Giant"];
-    let p2: &[&str] = &[GUARD, "Craw Wurm"];
+    let p2: &[&str] = &["Craw Wurm", GUARD];
     let (mut t, c) = board(&[&[], p1, p2], &[("Island", 1)], "Bioshift");
     let [bears, giant] = ["Grizzly Bears", "Hill Giant"].map(|n| of(&t, P1, n));
     t.cast(P0, c).target(bears).target(giant).go();
     assert_eq!(names(&t), [GUARD, "Craw Wurm"]);
-    // Mutiny, with a Flagbearer of each player: P1's goes with a target already chosen.
-    let (mut t, c) = board(&[&[], &[], p2], &[("Mountain", 1)], "Mutiny");
-    for n in ["Grizzly Bears", "Hill Giant", "Standard Bearer"] {
-        t.battlefield(P1, n);
+    // (After it, the Craw Wurm is offered as the first: the Guard can be the second then.)
+    let first = t.asked().into_iter().find_map(|(_, d)| match d {
+        Decision::ChooseTargets { candidates, .. } => Some(candidates),
+        _ => None,
+    });
+    let theirs = [GUARD, "Craw Wurm"].map(|n| of(&t, P2, n));
+    assert_eq!(first.unwrap(), theirs);
+    // With a Flagbearer of each player, P1's goes with the target chosen first. Mutiny: "Target
+    // creature an opponent controls deals damage equal to its power to another target creature
+    // that player controls."
+    for (spell, land) in [("Bioshift", "Island"), ("Mutiny", "Mountain")] {
+        let (mut t, c) = board(&[&[], &[], p2], &[(land, 1)], spell);
+        for n in ["Grizzly Bears", "Hill Giant", "Standard Bearer"] {
+            t.battlefield(P1, n);
+        }
+        let [bears, giant] = ["Grizzly Bears", "Hill Giant"].map(|n| of(&t, P1, n));
+        t.cast(P0, c).target(bears).target(giant).go();
+        assert_eq!(names(&t), ["Grizzly Bears", "Standard Bearer"], "{spell}");
     }
-    let [bears, giant] = ["Grizzly Bears", "Hill Giant"].map(|n| of(&t, P1, n));
-    t.cast(P0, c).target(bears).target(giant).go();
-    assert_eq!(names(&t), ["Standard Bearer", "Hill Giant"]);
 }
 
 #[test]
@@ -266,7 +277,7 @@ fn an_ability_targets_a_flagbearer_too() {
 }
 
 /// The fewest and the most targets asked for, question by question.
-fn numbers(t: &TestGame) -> Vec<(u32, u32)> {
+pub(crate) fn numbers(t: &TestGame) -> Vec<(u32, u32)> {
     let asked = t.asked().into_iter();
     let number = |(_, d)| match d {
         Decision::ChooseTargets { min, max, .. } => Some((min, max)),
