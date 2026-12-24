@@ -140,6 +140,17 @@ fn fold_counters_put_with_a_move(v: Vec<N>) -> Vec<N> {
 /// (No object's: 0 is the game's first card.)
 const NO_ID: u32 = u32::MAX;
 
+/// The object the reference's zone change is of, as the comparison names it (`NO_ID` for a
+/// token it's creating).
+fn object_id(z: &r::ZoneChange, state: &r::GameState) -> u32 {
+    let created = z.from == Zone::Outside && state.obj(z.object).is_none_or(|o| o.token);
+    if created {
+        NO_ID
+    } else {
+        z.object
+    }
+}
+
 /// Ours: what one of our pipeline's output events is. `None`: not an event the
 /// comparison looks at (a creation, which is compared as the tokens entering).
 fn ours(e: &EvSnap, rec: &Record) -> Option<N> {
@@ -364,9 +375,8 @@ fn theirs(e: &Event, state: &r::GameState) -> Option<N> {
                     obj: 0,
                 });
             }
-            let created = z.from == Zone::Outside && state.obj(z.object).is_none_or(|o| o.token);
             N::Move {
-                obj: if created { NO_ID } else { z.object },
+                obj: object_id(z, state),
                 to: zname(z.to),
                 tapped: bf && z.enter.tapped,
                 // (Elsewhere, the counters it's put there with: "exile it with a void
@@ -2148,7 +2158,9 @@ pub fn compare(g: &Group, after: Option<&Record>) -> Comparison {
                 })
             })
             .filter_map(|a| match &a.event {
-                Event::ZoneChange(z) if z.to == Zone::Battlefield => Some(z.object),
+                Event::ZoneChange(z) if z.to == Zone::Battlefield => {
+                    Some(object_id(z, &t.input.state))
+                }
                 _ => None,
             })
             .collect();

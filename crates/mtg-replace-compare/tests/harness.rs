@@ -232,8 +232,6 @@ fn every_scenario_disagreement_is_at_a_registered_reading() {
         "doubling_season_and_noncombat_wither",
         "doubling_season_and_combat_wither",
         "melira_infect",
-        // (Skipped: `a_condition_about_who_cast_it_isnt_compared_once_its_controller_changes`.)
-        "gather_specimens_takes_a_creature_that_counts_who_cast_it",
         "notion_thief_after_a_draw_from_an_empty_library",
     ];
     let mut untriaged = Vec::new();

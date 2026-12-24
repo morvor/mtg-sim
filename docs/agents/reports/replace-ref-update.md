@@ -54,22 +54,22 @@ Every diff of the crate was read by the worker and by a reviewer.
 - The summary counts and names the effects that exist, aren't translated and weren't offered;
   damage dealt as though by a source with infect, and an effect of what entered during the
   event, are skipped with the reason.
-- 59 more scenarios (170 now, 72 before; the other 39 came with the merges).
+- About 60 more scenarios (171 now, 72 before; about 40 came with the merges).
 
 ## Counts
 
 Compared / agree / disagree / trivial / skipped; nothing to triage in either run.
 
-| Source | Before (engine 9a168b2, reference before the item) | After (merged with 3732e95b5) |
+| Source | Before (engine 9a168b2, reference before the item) | After (merged with b36aa0cb0) |
 |---|---|---|
-| Scenarios | 82 / 78 / 4 / 67 / 2 | 191 / 181 / 10 / 130 / 5 |
-| The engine's tests | 9,077 / 9,024 / 53 / 55,456 / 3,293 | 12,856 / 12,800 / 56 / 64,124 / 7,329 |
+| Scenarios | 82 / 78 / 4 / 67 / 2 | 193 / 180 / 13 / 131 / 4 |
+| The engine's tests | 9,077 / 9,024 / 53 / 55,456 / 3,293 | 12,901 / 12,834 / 67 / 64,554 / 7,411 |
 | Random decks, 300 games | 26 / 23 / 3 / 0 / 14 | 22 / 22 / 0 / 0 / 15 |
 | Random decks from the replacement pool, 300 games | 3,870 / 3,814 / 56 / 24,452 / 1,350 | 3,819 / 3,819 / 0 / 25,510 / 1,300 |
-| Corpus decks, 300 games | 7,067 / 6,765 / 302 / 19,439 / 43 | 7,098 / 6,974 / 124 / 19,420 / 21 |
-| All | 20,122 / 19,704 / 418 | 23,986 / 23,796 / 190 |
+| Corpus decks, 300 games | 7,067 / 6,765 / 302 / 19,439 / 43 | 7,047 / 6,879 / 168 / 19,501 / 20 |
+| All | 20,122 / 19,704 / 418 | 23,982 / 23,734 / 248 |
 
-The engine tests skip 4,036 more groups than before. About 3,200 of them have Wheel of Sun and
+The engine tests skip 4,118 more groups than before. About 3,200 of them have Wheel of Sun and
 Moon, which isn't translated, nearly all from three tests that repeat a process about a thousand
 times; the rest are more tests and the new reasons to skip.
 
@@ -84,21 +84,26 @@ After, all registered readings:
 
 | Reading | Scenarios | Tests | Corpus | All |
 |---|---|---|---|---|
-| `dig-chosen-then-rest-separate-moves` | 3 | 29 | 124 | 156 |
+| `dig-chosen-then-rest-separate-moves` | 3 | 29 | 141 | 173 |
+| `enter-sacrifice-instead-partial` (Lotus Vale with one land) | 3 | 11 | 27 | 41 |
 | `replacing-instructions-run-as-the-effect-applies` (Lich's Mirror) | 2 | 11 | | 13 |
 | `repeated-process-exiles-what-could-return-forever` | 1 | 7 | | 8 |
 | `mill-until-exiles-what-could-return-forever` | 2 | 6 | | 8 |
 | `taken-spell-stays-with-its-taker` | 1 | 2 | | 3 |
 | `entries-worked-out-before-anything-moves` (Land Equilibrium) | 1 | 1 | | 2 |
 
-The dig is provisional and unchanged. Lich's Mirror's differs only in when its shuffle is
-performed: the events and the game afterwards are the same. The loops are ones the
+The dig is provisional and unchanged. Lotus Vale's came with the last merge: the user decided on
+Dec 23 that ours sacrifices nothing when the whole number can't be (118.3, 118.12), and the
+reference's reading 4 still sacrifices the one land (without this reading the total is 207).
+Lich's Mirror's differs only in when its shuffle is performed: the events and the game afterwards are the same. The loops are ones the
 reference, which sees one event, can't know of.
 
 The first of the final runs left 4 to triage, all in tests that arrived with the merge and all
-limits of the harness, fixed with a scenario each: a token that never enters is numbered by each
+limits of the harness, fixed: a token that never enters is numbered by each
 side for itself (3), and a condition ("if you cast it") that the log had judged before Gather
-Specimens changed who controls the permanent (1, skipped now).
+Specimens changed who controls the permanent (1, skipped now; user-decisions-dec23-c had found the
+same, and its version is the one kept). The last run left 1: a token copy of Lotus Vale with one
+land, which the label didn't know by its number (a scenario now).
 
 ## Engine bugs found and fixed
 
@@ -169,7 +174,8 @@ merges after it (engine-fixes-dec23, -3, -5, research-settled-1) were resolved b
 and checked by the whole test suite and the full comparison; a third
 review read their hand resolutions, the harness since the second and the register's merge. It
 found no engine bug and nothing lost, and tightened two labels and the token numbering that
-could have hidden a finding (e62cd59ad), with a scenario and a test that fails without it.
+could have hidden a finding (e62cd59ad), with a scenario and a test that fails without it. The
+last merge (user-decisions-dec23-c) came after it; only the comparison's files conflicted.
 
 ## Left
 
@@ -197,6 +203,7 @@ could have hidden a finding (e62cd59ad), with a scenario and a test that fails w
     Nefarious Lich, Lich's Mirror and Szadek's mill isn't asked.
   - Two questions in `prompts.rs` are worded by seat (`mtg-sim --properties --property seat
     --seed 5000 --only 52 --players 2 --max-turns 40`).
+- Reference: reading 4 sacrifices Lotus Vale's one land; `diff-triage-3` item 3 has it changed.
 - Reference, outside its scope: two Channel Harms loop; "that many" counters on unpreventable
   damage (Polukranos); The Mimeoplasm, Ixidron, "sacrifice that many"; who controls what when a
   control effect ends as its player leaves (800.4g). The engine follows the Channel Harm and
@@ -208,7 +215,7 @@ could have hidden a finding (e62cd59ad), with a scenario and a test that fails w
 
 ## Checks
 
-On the merged tree: `cargo test --workspace` 38,074 passed, 0 failed, 7 ignored (before the
-last two harness fixes; `scripts/land.sh` runs it again), no build warnings, the register and
-rulings checks. Not run: the every-card sweep, the layers, combat and costs comparisons at the
-final head (they had no disagreement at the first merge), and a timing comparison.
+On the merged tree (b36aa0cb0): `cargo test -p mtg-engine` 36,825 passed, 0 failed, 4 ignored;
+the harness's tests; no build warnings; `scripts/land.sh` ran the whole workspace's tests. Not
+run: the every-card sweep, the layers, combat and costs comparisons at the final head (they had
+no disagreement at the first merge), and a timing comparison.

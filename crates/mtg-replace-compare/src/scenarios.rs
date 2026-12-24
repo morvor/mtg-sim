@@ -106,11 +106,11 @@ fn enter_together(t: &mut TestGame, objs: &[ObjectId], by: PlayerId, controller:
 
 /// Lotus Vale enters as a Forest its controller controls returns to their hand (one
 /// simultaneous zone change, the Forest's listed first or last), so that it can't be
-/// sacrificed for it (CR 614.13a); they control a Swamp too.
+/// sacrificed for it (CR 614.13a); they control two Swamps too, which are.
 fn lotus_vale_enters_as_a_forest_leaves(t: &mut TestGame, forest_first: bool) {
     let vale = t.hand(P0, "Lotus Vale");
     let forest = t.battlefield(P0, "Forest");
-    t.battlefield(P0, "Swamp");
+    t.lands(P0, "Swamp", 2);
     let mv = |obj, to, controller| MoveEv {
         obj,
         to,
@@ -1140,6 +1140,21 @@ pub fn all() -> Vec<Scenario> {
                 t.answer_yes(P1, true);
                 t.answer_choose(P1, &[o(f)]);
                 cast(t, P0, "Mox Diamond", "Island", 2, &[]);
+            },
+        },
+        Scenario {
+            name: "a_token_copy_of_lotus_vale_with_one_untapped_land",
+            mirrors: "cards_enter::lotus_vale_never_enters_without_the_sacrifice (reading 4)",
+            run: |t| {
+                t.battlefield(P1, "Living Plane");
+                let vale = t.battlefield(P1, "Lotus Vale");
+                t.lands(P0, "Island", 6);
+                let rite = t.hand(P0, "Rite of Replication");
+                t.cast(P0, rite).target(vale).go();
+                for (i, l) in t.named_on_battlefield("Island").into_iter().enumerate() {
+                    t.g.obj_mut(l).tapped = i > 0;
+                }
+                t.resolve_all();
             },
         },
         Scenario {
