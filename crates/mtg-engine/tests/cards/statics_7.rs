@@ -348,6 +348,37 @@ fn venser_returns_the_exiled_card_at_the_next_end_step() {
 }
 
 #[test]
+fn venser_returns_one_permanent_of_each_opponent() {
+    cr!("601.2c", "602.2b", "606.4", "400.3");
+    let mut t = TestGame::new(3);
+    let venser = t.battlefield(P0, "Venser, Visionary Traveler");
+    let loyalty = t.counters(venser, "loyalty");
+    // P1 controls a creature of yours: it goes to its owner's hand.
+    let stolen = t.battlefield(P0, "Grizzly Bears");
+    cast_at(&mut t, P1, "Ray of Command", stolen);
+    assert_eq!(t.obj_now(stolen).controller, P1);
+    let [elves, ring] = ["Llanowar Elves", "Sol Ring"].map(|n| t.battlefield(P2, n));
+    t.answer_targets(P0, &[stolen.into()]);
+    t.answer_targets(P0, &[ring.into()]);
+    t.activate(P0, venser, 1, &[]).unwrap();
+    t.resolve_all();
+    assert!(t.in_hand(P0, "Grizzly Bears") && t.in_hand(P2, "Sol Ring"));
+    assert!(t.on_battlefield(elves));
+    assert_eq!(t.counters(venser, "loyalty"), loyalty - 2);
+    // "Up to one": neither a second permanent of one opponent nor a land.
+    let mut t = TestGame::new(3);
+    let venser = t.battlefield(P0, "Venser, Visionary Traveler");
+    let two = ["Grizzly Bears", "Hill Giant"].map(|n| t.battlefield(P1, n));
+    let forest = t.battlefield(P2, "Forest");
+    t.battlefield(P2, "Llanowar Elves");
+    t.answer_targets(P0, &two.map(Entity::from));
+    t.answer_targets(P0, &[forest.into()]);
+    t.activate(P0, venser, 1, &[]).unwrap();
+    t.resolve_all();
+    assert_eq!((t.hand_size(P1), t.hand_size(P2)), (0, 0));
+}
+
+#[test]
 fn dominion_saboteur_enters_with_the_copied_permanents_counters() {
     cr!("707.5", "707.9e", "122.6a", "614.1c");
     ruling!(
@@ -1577,6 +1608,32 @@ fn meatsqueak_counts_foods_by_sevens() {
 }
 
 #[test]
+fn meatsqueak_makes_one_food_a_turn() {
+    cr!("603.2", "111.10b", "603.10a");
+    let foods = |t: &TestGame| t.named_on_battlefield("Food Token").len();
+    let mut t = TestGame::new(2);
+    let lord = t.battlefield(P0, "Meatsqueak, Hoard Lord");
+    // Any other creature, an opponent's too; no second one the same turn.
+    for (p, creature) in [(P1, "Hill Giant"), (P0, "Grizzly Bears")] {
+        let c = t.battlefield(p, creature);
+        cast_at(&mut t, P0, "Murder", c);
+        assert_eq!(foods(&t), 1, "{creature}");
+    }
+    // Two at once on the next turn, he among them: once for the other.
+    t.advance_to(P1, Step::PrecombatMain);
+    t.battlefield(P1, "Hill Giant");
+    cast_from_hand(&mut t, P1, "Wrath of God");
+    assert!(!t.on_battlefield(lord));
+    assert_eq!(foods(&t), 2);
+    // Dying alone, he makes none.
+    let mut t = TestGame::new(2);
+    let lord = t.battlefield(P0, "Meatsqueak, Hoard Lord");
+    cast_at(&mut t, P1, "Murder", lord);
+    assert!(!t.on_battlefield(lord));
+    assert_eq!(foods(&t), 0);
+}
+
+#[test]
 fn nephilim_epochal_leads_the_nephilim() {
     cr!("509.1b", "613.4c", "105.2");
     supported("Nephilim Epochal");
@@ -1832,6 +1889,61 @@ fn jace_taxes_attacks_on_jaces() {
     t.lands(P1, "Forest", 1);
     t.advance_to(P1, Step::PrecombatMain);
     assert!(t.g.can_attack_target(giant, jace.into()));
+}
+
+#[test]
+fn jace_exchanges_a_permanent_for_the_next_one_in_the_library() {
+    cr!("701.13a", "608.2b", "602.2b", "306.5b");
+    // "Exile another target planeswalker or creature you control. Reveal cards from the top
+    // of your library until you reveal a creature or planeswalker card. ..."
+    let start = |top: &str| {
+        let mut t = TestGame::new(2);
+        let jace = t.battlefield(P0, "Jace, Multiverse Architect");
+        let giant = t.battlefield(P0, "Hill Giant");
+        let next = t.library_top(P0, top);
+        let revealed = ["Shock", "Forest"].map(|n| t.library_top(P0, n));
+        (t, jace, giant, next, revealed)
+    };
+    let bottom = |t: &TestGame, cards: &[ObjectId]| {
+        let library = &t.g.player(P0).library;
+        cards.iter().all(|c| {
+            let at = library.iter().position(|o| *o == t.g.current(*c));
+            // The top of the library is its end.
+            at.is_some_and(|at| at < cards.len())
+        })
+    };
+    for (top, loyalty) in [("Serra Angel", 0), ("Chandra, Pyromaster", 4)] {
+        let (mut t, jace, giant, next, revealed) = start(top);
+        let (before, size) = (t.counters(jace, "loyalty"), t.library_size(P0));
+        t.activate(P0, jace, 1, &[giant.into()]).unwrap();
+        t.resolve_all();
+        assert_eq!(t.zone(giant), Zone::Exile);
+        let o = t.obj_now(next);
+        assert_eq!((o.zone, o.controller), (Zone::Battlefield, P0), "{top}");
+        assert_eq!(t.counters(next, "loyalty"), loyalty, "{top}");
+        assert!(bottom(&t, &revealed));
+        assert_eq!(t.library_size(P0), size - 1);
+        assert_eq!(t.counters(jace, "loyalty"), before - 3);
+    }
+    // Its only target gone, the ability does nothing.
+    let (mut t, jace, giant, next, _) = start("Serra Angel");
+    t.activate(P0, jace, 1, &[giant.into()]).unwrap();
+    cast_at(&mut t, P1, "Murder", giant);
+    t.resolve_all();
+    assert_eq!(t.zone(next), Zone::Library(P0));
+    // Neither Jace himself nor an opponent's creature.
+    let mut t = TestGame::new(2);
+    let jace = t.battlefield(P0, "Jace, Multiverse Architect");
+    let theirs = t.battlefield(P1, "Hill Giant");
+    for target in [jace, theirs] {
+        assert!(t.activate(P0, jace, 1, &[target.into()]).is_err());
+    }
+    // No such card: all of them are revealed and put on the bottom.
+    let bears = t.battlefield(P0, "Grizzly Bears");
+    let size = t.library_size(P0);
+    t.activate(P0, jace, 1, &[bears.into()]).unwrap();
+    t.resolve_all();
+    assert_eq!((t.zone(bears), t.library_size(P0)), (Zone::Exile, size));
 }
 
 #[test]
