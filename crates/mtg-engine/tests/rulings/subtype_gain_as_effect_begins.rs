@@ -3,6 +3,9 @@
 //! (CR 205.3d, 611.2c; register
 //! `subtype-gained-only-if-it-corresponds-as-the-effect-begins`, decided by the user Nov 19).
 //! One the object could gain then follows 205.3d continuously (Terror of Towashi's ruling).
+//! What a spell or ability says a permanent it puts onto the battlefield "is" (CR 611.2e)
+//! follows it continuously from the start (register
+//! `returned-permanent-is-the-type-whenever-it-can-be`, decided by the user Dec 23).
 //! See also `r_residue_type_change_layers.rs`
 //! (`shadow_puppeteers_on_a_creature_that_stopped_being_a_creature`) and `r_p129_misc.rs`
 //! (`terror_of_towashi_makes_a_lasting_phyrexian_only_while_a_creature`).
@@ -45,14 +48,39 @@ fn shadow_puppeteers_dragon_of_a_creature_goes_away_when_it_stops_being_one() {
     assert!(has_color(&mut t, crow, Color::Blue));
 }
 
-/// Terror of Towashi returning Heliod, God of the Sun while P0's devotion to white is below
-/// five: Heliod isn't a creature as the effect begins, so it never becomes a Phyrexian, even
-/// once it's a creature. (Terror of Towashi's ruling is about a creature that "stops being a
-/// creature after the ability has resolved": `r_p129_misc.rs`.)
+/// P0's God just put onto the battlefield with too little devotion to be a creature: it isn't
+/// a `ty` then, it is one once four more permanents (`devotee`, one mana symbol each) bring
+/// devotion to five, it isn't when devotion falls again, and it is again when it rises.
+fn is_the_type_whenever_a_creature(t: &mut TestGame, god: ObjectId, ty: &str, devotee: &str) {
+    assert!(t.on_battlefield(god));
+    assert!(!is_type(t, god, CardType::Creature));
+    assert!(!subtype(t, god, ty), "not a {ty} while it isn't a creature");
+    for _ in 0..2 {
+        let knights: Vec<_> = (0..4)
+            .map(|_| t.battlefield(P0, devotee))
+            .collect();
+        assert!(is_type(t, god, CardType::Creature));
+        assert!(subtype(t, god, ty), "a {ty} while it's a creature");
+        assert!(subtype(t, god, "God"));
+        for k in knights {
+            t.g.destroy(k, None);
+        }
+        t.settle();
+        assert!(!is_type(t, god, CardType::Creature));
+        assert!(!subtype(t, god, ty));
+    }
+}
+
+/// Terror of Towashi ("return target creature card ... It's a Phyrexian in addition to its
+/// other types") returning Heliod while P0's devotion to white is below five.
 #[test]
-fn terror_of_towashi_never_makes_a_noncreature_a_phyrexian() {
-    cr!("205.3d", "611.2c");
-    interp!("subtype-gained-only-if-it-corresponds-as-the-effect-begins");
+fn terror_of_towashi_makes_a_returned_god_a_phyrexian_whenever_its_a_creature() {
+    cr!("205.3d", "611.2e");
+    interp!("returned-permanent-is-the-type-whenever-it-can-be");
+    ruling!(
+        "Heliod, God of the Sun",
+        "always a creature card in other zones"
+    );
     supported("Terror of Towashi");
     let mut t = TestGame::new(2);
     t.lands(P0, "Swamp", 4);
@@ -63,26 +91,17 @@ fn terror_of_towashi_never_makes_a_noncreature_a_phyrexian() {
     attack_with(&mut t, &[(terror, Entity::Player(P1))]);
     t.resolve_all();
     let god = t.g.current(god);
-    assert!(t.on_battlefield(god));
-    assert!(!is_type(&mut t, god, CardType::Creature));
-    assert!(!subtype(&mut t, god, "Phyrexian"));
-    // Devotion to white five: Heliod is a creature, but not a Phyrexian.
-    for _ in 0..4 {
-        t.battlefield(P0, "Benalish Knight");
-    }
-    assert!(is_type(&mut t, god, CardType::Creature));
-    assert!(!subtype(&mut t, god, "Phyrexian"));
+    is_the_type_whenever_a_creature(&mut t, god, "Phyrexian", "Benalish Knight");
 }
 
-/// A characteristic rider on a permanent put onto the battlefield ("That creature is a black
-/// Zombie in addition to its other colors and types", an effect that applies as it enters,
-/// CR 611.2e) follows the same rule: Heliod, God of the Sun returned while P0's devotion to
-/// white is below five isn't a creature as the effect begins, so it never becomes a Zombie,
-/// even once it's a creature. It's black, in addition to white.
+/// "That creature is a black Zombie in addition to its other colors and types" (Rise from
+/// the Grave), an effect that applies as the permanent enters (CR 611.2e): Heliod is black
+/// at once, and a Zombie whenever he's a creature. His own "isn't a creature" applies first
+/// (CR 613.7n), so with enough devotion nothing stops "is a Zombie".
 #[test]
-fn rise_from_the_grave_never_makes_a_noncreature_a_zombie() {
-    cr!("205.3d", "611.2c", "611.2e", "205.1b");
-    interp!("subtype-gained-only-if-it-corresponds-as-the-effect-begins");
+fn rise_from_the_grave_makes_a_god_a_zombie_whenever_its_a_creature() {
+    cr!("205.3d", "611.2e", "613.7n", "205.1b");
+    interp!("returned-permanent-is-the-type-whenever-it-can-be");
     supported("Rise from the Grave");
     let mut t = TestGame::new(2);
     t.set_step(P0, mtg_engine::turn::Step::PrecombatMain);
@@ -90,18 +109,44 @@ fn rise_from_the_grave_never_makes_a_noncreature_a_zombie() {
     cast_new(&mut t, P0, "Rise from the Grave", &[obj(god)]);
     t.resolve();
     let god = t.g.current(god);
-    assert!(t.on_battlefield(god));
-    assert!(!is_type(&mut t, god, CardType::Creature));
-    assert!(!subtype(&mut t, god, "Zombie"));
     assert!(has_color(&mut t, god, Color::Black) && has_color(&mut t, god, Color::White));
-    // Devotion to white five: Heliod is a creature, but not a Zombie.
+    is_the_type_whenever_a_creature(&mut t, god, "Zombie", "Benalish Knight");
+    assert!(has_color(&mut t, god, Color::Black) && has_color(&mut t, god, Color::White));
+}
+
+/// The same with an instruction between the return and what the permanent is (Call a
+/// Surprise Witness: "Return target creature card ... Put a flying counter on it. It's a
+/// Spirit in addition to its other types."), and for a delayed return (Grave Betrayal).
+#[test]
+fn a_god_returned_with_an_instruction_between_or_by_a_delayed_trigger() {
+    cr!("205.3d", "611.2e");
+    interp!("returned-permanent-is-the-type-whenever-it-can-be");
+    supported("Call a Surprise Witness");
+    supported("Grave Betrayal");
+    let mut t = TestGame::new(2);
+    t.set_step(P0, mtg_engine::turn::Step::PrecombatMain);
+    let god = t.graveyard(P0, "Thassa, God of the Sea");
+    cast_new(&mut t, P0, "Call a Surprise Witness", &[obj(god)]);
+    t.resolve_all();
+    let god = t.g.current(god);
+    is_the_type_whenever_a_creature(&mut t, god, "Spirit", "Silvergill Adept");
+    // P1's Heliod is put into the graveyard as a creature; P0's Grave Betrayal returns it at
+    // the beginning of the next end step.
+    let mut t = TestGame::new(2);
+    t.battlefield(P0, "Grave Betrayal");
+    let god = t.battlefield(P1, "Heliod, God of the Sun");
     for _ in 0..4 {
-        t.battlefield(P0, "Benalish Knight");
+        t.battlefield(P1, "Benalish Knight");
     }
     assert!(is_type(&mut t, god, CardType::Creature));
-    assert!(!subtype(&mut t, god, "Zombie"));
-    assert!(subtype(&mut t, god, "God"));
-    assert!(has_color(&mut t, god, Color::Black));
+    t.g.sacrifice(god, P1);
+    t.settle();
+    t.resolve_all();
+    t.advance_to(P0, mtg_engine::turn::Step::End);
+    t.resolve_all();
+    let god = t.g.current(god);
+    assert_eq!(t.obj_now(god).controller, P0);
+    is_the_type_whenever_a_creature(&mut t, god, "Zombie", "Benalish Knight");
 }
 
 /// An effect that makes a noncreature a creature and gives it a creature type at once gives

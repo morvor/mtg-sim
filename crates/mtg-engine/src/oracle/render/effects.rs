@@ -5136,6 +5136,29 @@ impl Renderer<'_> {
             as_said.swap(i, i + 1);
             return self.seq(&as_said);
         }
+        // "Return target creature card ... to the battlefield. Put a flying counter on it.
+        // It's a Spirit in addition to its other types.": what the permanent is applies as it
+        // enters (CR 611.2e), said after the counters put on it.
+        if let [before @ .., Effect::Move { what, to }, counters] = v {
+            if !to.with_mods.is_empty()
+                && crate::oracle::patterns::becomes_grammar::counters_on_the_moved(counters)
+            {
+                let mut as_said = before.to_vec();
+                as_said.push(Effect::Move {
+                    what: what.clone(),
+                    to: Destination {
+                        with_mods: Vec::new(),
+                        ..to.clone()
+                    },
+                });
+                as_said.push(counters.clone());
+                let s = self.seq(&as_said);
+                let vp = self
+                    .mods_vp(&to.with_mods, true)
+                    .replace("becomes ", "{alt:becomes|is} ");
+                return format!("{}. It {vp}", s.trim_end_matches('.'));
+            }
+        }
         // "You may pay {X}. If you do, draw X cards. X can't be greater than the amount of
         // life you gained this turn.": the cap on the X chosen as the cost is paid (CR
         // 107.3a), stated after the instructions it applies to.
