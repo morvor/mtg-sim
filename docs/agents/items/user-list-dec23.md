@@ -58,6 +58,12 @@ automatic payment may exile or exert a permanent for mana (Ether, Arena of Glory
 `flagbearer-among-the-announced-number`: "up to two targets" and a Flagbearer: you may announce none; with one or more, a Flagbearer must be among them: keep (80: 601.2c) | 67 (same) `copy-keeps-the-defending-player`: Twincast on
 Yare: the copy keeps the original's defending player: keep (75: 707.10) | 68 (same) `drawing-once-for-each-age-counter-is-drawing-multiple-cards`: Psychic Vortex with Spirit of the Labyrinth and two age counters can't be paid: keep
 (80: 121.2b, 702.24a)
+69 (added 05:12 Dec 24, from replace-ref-update) `unpreventable-damage-once-per-source`: Phantom Tiger blocked by two creatures whose damage can't be prevented: one counter for each source: keep (65: Unstable Footing, Leyline of
+Punishment; against: Undergrowth Champion 2015) | 70 (same) `cant-effects-exist-as-the-replaced-event-is-proposed`: The Darkness Crystal exiling an opponent's Rampaging Ferocidon: you don't gain the 2 life: keep (75) |
+71 (registered by engine-fixes-dec23-2 and missed until now) `replaced-entry-is-the-entry-as-modified`: Lotus Vale enters together with the other permanents and as the instruction says (tapped with Splendid Reclamation): keep (85; follows
+from row 90) | 72-76 (from research-settled-1 and engine-fixes-dec23-2, to present once research-settled-1 has reported): `entering-counters-dont-count-as-it-enters`, `taken-spell-stays-with-its-taker`,
+`replaced-entry-does-nothing-as-it-enters`, `what-moves-with-an-entering-permanent-isnt-used-for-its-entering`, `single-source-lethal-damage-from-this-turns-damage` (row 19, confirmed 95). `dig-chosen-then-rest-separate-moves` and
+`land-played-this-way-enters-tapped-is-ordered` are research-settled-1's to settle (rows 91 and 90).
 
 C. Project: 32 merge PR #4: done Dec 23, 21:07 | 33 card-data refresh once the running workers land (row 55) | 34 judge-audit-3 (row 51), roundtrip-probe-1, property-tests-3 (row 58): start | 35 RulesGuru's ~20
 unregistered questions (asked because expert Q&A corpora weren't approved) | 36 CLAUDE.md: scheduled CI and stack-diff (a worker's edit was refused by a permission check)
