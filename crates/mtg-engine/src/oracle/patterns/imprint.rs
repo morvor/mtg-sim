@@ -42,12 +42,26 @@ pub(crate) fn exiled_card_ref(s: &str) -> Option<Sel> {
     })
 }
 
+/// [`exiled_card_ref`], or the card "the exiled card" names in an ability another object
+/// gains from the effect that exiled it (`grants_5::the_exiled_card_in_granted`).
+fn exiled_card(s: &str, b: &Builder) -> Option<Sel> {
+    if s == "the exiled card" {
+        if let Some((_, sel)) = b.named.iter().rev().find(|(n, _)| n == s) {
+            return Some(sel.clone());
+        }
+        if super::grants_5::reading_a_grant() {
+            return None;
+        }
+    }
+    exiled_card_ref(s)
+}
+
 /// "copy the exiled card", "copy a card exiled with ~".
 fn copy_exiled_card(l: &str, b: &mut Builder) -> Option<Effect> {
     if b.ctx.is_spell() {
         return None;
     }
-    let what = exiled_card_ref(end(l).strip_prefix("copy ")?)?;
+    let what = exiled_card(end(l).strip_prefix("copy ")?, b)?;
     Some(Effect::CopyCard { what, named: None })
 }
 
@@ -59,7 +73,7 @@ fn token_copy_of_exiled_card(l: &str, b: &mut Builder) -> Option<Effect> {
     if b.ctx.is_spell() {
         return None;
     }
-    let of = exiled_card_ref(end(l).strip_prefix("create a token that's a copy of ")?)?;
+    let of = exiled_card(end(l).strip_prefix("create a token that's a copy of ")?, b)?;
     Some(Effect::CreateTokenCopy {
         of,
         count: Value::c(1),

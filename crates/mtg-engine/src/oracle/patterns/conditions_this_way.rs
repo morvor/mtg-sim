@@ -174,6 +174,17 @@ fn if_you_do_after_conditional_may(l: &str, prev: &mut Effect, b: &mut Builder) 
     if !matches!(**otherwise, Effect::Noop) || matches!(cond, Condition::PrevHappened) {
         return false;
     }
+    // "If an artifact card is revealed this way, draw a card. If you don't draw a card this
+    // way, put two +1/+1 counters on ~." (B'Elanna Torres, Scrapper): whether you drew one,
+    // which you didn't if the draw was replaced with something else.
+    let drew_none = l.starts_with("if you don't draw a card this way, ")
+        && matches!(
+            **then,
+            Effect::Draw {
+                who: PlayerRef::You,
+                ..
+            }
+        );
     let optional = ends_optional(then);
     if !optional && (bare || !neg) {
         return false;
@@ -195,6 +206,18 @@ fn if_you_do_after_conditional_may(l: &str, prev: &mut Effect, b: &mut Builder) 
     let Some(e) = parsed else {
         return false;
     };
+    if drew_none {
+        let old = std::mem::take(prev);
+        *prev = Effect::seq(vec![
+            old,
+            Effect::If {
+                cond: crate::draw_rules::you_drew_none_this_way(),
+                then: Box::new(e),
+                otherwise: Box::new(Effect::Noop),
+            },
+        ]);
+        return true;
+    }
     if optional {
         let cond = if neg {
             Condition::Not(Box::new(this_way))
@@ -978,7 +1001,31 @@ pub(crate) fn if_this_way(l: &str, prev: &mut Effect, b: &mut Builder) -> bool {
         b.it = it.clone();
     }
     let first_new = b.targets.len();
-    let Some(e) = crate::oracle::effects::parse_clause(x, b) else {
+    // "Whenever ~ or another creature you control enters, exile up to one target instant or
+    // sorcery card .... If a card is exiled this way, that creature gains ..." (Massimo, the
+    // Magician): a card that isn't on the battlefield is called "that card", so "that
+    // creature" is the trigger's.
+    let named = b.named.len();
+    let arrived = matches!(&instr, Effect::Move { to, .. } if to.zone == ZoneKind::Battlefield);
+    if let Some(t) = b
+        .trigger_object
+        .clone()
+        .filter(|_| names_a_card(&f) && !arrived)
+    {
+        for noun in [
+            "creature",
+            "permanent",
+            "artifact",
+            "enchantment",
+            "land",
+            "planeswalker",
+        ] {
+            b.named.push((format!("that {noun}"), t.clone()));
+        }
+    }
+    let parsed = crate::oracle::effects::parse_clause(x, b);
+    b.named.truncate(named);
+    let Some(e) = parsed else {
         b.it = saved_it;
         b.targets.truncate(first_new);
         return false;
@@ -1031,6 +1078,15 @@ pub(crate) fn if_this_way(l: &str, prev: &mut Effect, b: &mut Builder) -> bool {
 }
 
 inventory::submit! { FollowupPattern { name: "if [objects] [verb] this way, [effect]", priority: 150, apply: if_this_way } }
+
+/// Whether a noun phrase speaks of cards ("a card", "a creature card").
+fn names_a_card(f: &Filter) -> bool {
+    match f {
+        Filter::Card => true,
+        Filter::And(v) => v.iter().any(names_a_card),
+        _ => false,
+    }
+}
 
 /// "If it doesn't, [effect]." after "[effect] if it [has ...]": what happens if the
 /// condition doesn't hold ("Draw a card if that creature has a +1/+1 counter on it. If it

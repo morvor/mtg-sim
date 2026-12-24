@@ -180,7 +180,9 @@ pub struct FlipHalf {
 #[serde(default)]
 pub struct Ability {
     /// The identity used by "loses [ability]" / "can't have [ability]" and by
-    /// [`Filter::HasAbility`]: a keyword ("Flying") or a short label. Compared ignoring case.
+    /// [`Filter::HasAbility`]: a keyword ("Flying"), a variant of one ("Hexproof from black",
+    /// "Trample over planeswalkers": effects naming the keyword mean it too, CR 702.11e and
+    /// reading 30 of the README) or a short label. Compared ignoring case.
     pub name: String,
     /// The ability's text, informational except that text-changing effects rewrite it.
     #[serde(skip_serializing_if = "String::is_empty")]
@@ -197,7 +199,8 @@ pub struct Ability {
     pub kinds: Vec<String>,
     /// The keyword this ability is an instance of (CR 702), for "has [keyword] as long as
     /// [object] has it" ([`Modification::AddKeywordsOf`]): `"Flying"`, `"Landwalk"`, ...
-    /// Compared ignoring case. Keyword counters (CR 122.1b) give instances of their keyword.
+    /// Compared ignoring case. A variant is an instance of its keyword (`"Hexproof"` for
+    /// "Hexproof from black"). Keyword counters (CR 122.1b) give instances of their keyword.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub keyword: Option<String>,
     /// The number of a keyword with a number ("Bushido 2": 2), for
@@ -780,9 +783,10 @@ pub enum Modification {
 
 /// A counter kind on an object, with the timestamp all counters of that kind share
 /// (CR 613.7c). `+X/+Y` / `-X/-Y` kinds modify power and toughness in layer 7c (CR 122.1a);
-/// keyword counters grant their keyword in layer 6 (CR 122.1b); `loyalty`/`defense` counters
+/// keyword counters grant their keyword, or the variant of one that they name ("hexproof from
+/// black", "trample over planeswalkers"), in layer 6 (CR 122.1b); `loyalty`/`defense` counters
 /// are a planeswalker's loyalty / battle's defense (CR 306.5c, 310.4c); `hone` counters on an
-/// Equipment give +1/+0 to the equipped creature (CR 122.1j).
+/// Equipment give +1/+0 to the equipped creature (CR 122.1j). Kinds are compared ignoring case.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Counter {
     pub kind: String,

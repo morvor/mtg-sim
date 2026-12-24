@@ -1,6 +1,6 @@
 //! Parsing triggered abilities: "When/Whenever/At [trigger], [if condition,] [effect]."
 
-use super::effects::parse_trigger_body;
+use super::patterns::source_condition_referents::{self, First};
 use super::phrases::*;
 use super::CompileContext;
 use crate::ability::*;
@@ -92,6 +92,8 @@ fn parse_triggered_at(
     // Intervening "if" clause (CR 603.4).
     let mut intervening = None;
     let mut body_it: Option<Sel> = None;
+    // How the effect after the clause first refers to an object.
+    let mut first = First::Nothing;
     let subject_is_source;
     let el = eff.to_lowercase();
     if let Some(r) = el.strip_prefix("if ") {
@@ -123,6 +125,7 @@ fn parse_triggered_at(
             .or_else(|| splits.first().copied())
             .map(|i| (&r[..i], &r[i + 2..]));
         if let Some((c, _)) = split {
+            first = source_condition_referents::first_reference(&eff[3 + c.len() + 2..]);
             // Conditions are parsed without a referent: "it" in them means the source
             // ("When ~ enters, if you cast it"), so it can't refer to another object
             // ("Whenever a creature enters, if you cast it" is about that creature).
@@ -184,17 +187,8 @@ fn parse_triggered_at(
                             // loyalty counter from ~ onto that planeswalker": "that
                             // [noun]" is still the trigger's object.
                             (Some(Sel::This), _)
-                                if !(matches!(it, Sel::TriggerObject)
-                                    && [
-                                        "creature",
-                                        "planeswalker",
-                                        "permanent",
-                                        "artifact",
-                                        "enchantment",
-                                        "land",
-                                    ]
-                                    .iter()
-                                    .any(|n| eff.contains(&format!(" that {n}")))) =>
+                                if !(first == First::EventObject
+                                    && source_condition_referents::is_event_object(&it)) =>
                             {
                                 body_it = Some(Sel::This)
                             }
@@ -211,9 +205,15 @@ fn parse_triggered_at(
                 parsed
             };
             if let Some(cond) = parsed {
-                // "Whenever you scry, if ~ is tapped, you may untap it": with no object of
-                // the trigger event's own, "it" is the condition's subject.
-                if matches!(it, Sel::None) && c.starts_with("~ ") && body_it.is_none() {
+                // "Whenever you scry, if ~ is tapped, you may untap it", "Whenever a creature
+                // dies, if ~ isn't a creature, put a charge counter on it" (Sarcophagus, Ship
+                // of the Dead): "it" is the object named last, the condition's subject. "That
+                // creature" is still the trigger's object, and so is "it" after it
+                // (`source_condition_referents`).
+                if source_condition_referents::about_the_source(c)
+                    && body_it.is_none()
+                    && (matches!(it, Sel::None) || first == First::Pronoun)
+                {
                     body_it = Some(Sel::This);
                 }
                 // "if enchanted Equipment is attached to a creature, destroy that
@@ -239,7 +239,9 @@ fn parse_triggered_at(
                 eff = &eff[3 + c.len() + 2..];
                 // "..., if ~ is an enchantment, it becomes a 3/3 Knight creature": the
                 // subject "it" is the condition's.
-                if c.starts_with("~ ") {
+                if c.starts_with("~ ")
+                    && !(source_condition_referents::is_event_object(&it) && body_it.is_none())
+                {
                     if let Some(r) = eff.strip_prefix("it ") {
                         subject_is_source = format!("~ {r}");
                         eff = &subject_is_source;
@@ -250,14 +252,25 @@ fn parse_triggered_at(
     }
     // "..., if this card is in your graveyard, you may pay {3}. If you do, you may cast
     // it ...": "it" is the card the condition is about.
-    let it = if intervening
+    let from_graveyard = intervening
         .as_ref()
-        .is_some_and(super::patterns::graveyard_order::requires_source_in_graveyard)
-    {
+        .is_some_and(super::patterns::graveyard_order::requires_source_in_graveyard);
+    // The trigger event's object, where the condition makes "it" the source instead.
+    let event_object = Some(it.clone()).filter(|o| {
+        first == First::Pronoun
+            && source_condition_referents::is_event_object(o)
+            && (from_graveyard || matches!(body_it, Some(Sel::This)))
+    });
+    let it = if from_graveyard {
         Sel::This
     } else {
         body_it.unwrap_or(it)
     };
+    let in_play = !from_graveyard
+        && intervening
+            .as_ref()
+            .and_then(super::patterns::conditions_state::required_source_zone)
+            .is_none();
     // A trigger condition with no single referent for "it" (e.g. several conditions
     // joined by "and whenever", or "whenever chaos ensues") gives the body's pronouns no
     // antecedent, as in a spell's text, until an instruction introduces one ("choose
@@ -295,11 +308,15 @@ fn parse_triggered_at(
         ) => PlayerRef::You,
         (_, p) => p,
     };
-    let trigger_it = it.clone();
-    // Phrases the trigger event names ("the blocking creature", "that Archer").
-    let named = super::patterns::trigger_grammar_combat_cast::name_referents(&trigger);
-    let mut body = parse_trigger_body(eff, ctx, it, it_player)?;
-    drop(named);
+    let (mut body, trigger_it) = source_condition_referents::parse_body(
+        eff,
+        ctx,
+        &trigger,
+        it,
+        event_object,
+        it_player,
+        in_play,
+    )?;
     super::patterns::each_other_player_of_trigger::rewrite(&mut body, &lower, eff);
     super::patterns::that_much_of_condition::that_much_of_condition(
         &mut body,

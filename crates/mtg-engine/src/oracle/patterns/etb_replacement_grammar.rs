@@ -542,40 +542,6 @@ fn s_played_enter_tapped(l: &str, text: &str, _ctx: &CompileContext) -> Option<V
 
 inventory::submit! { StaticPattern { name: "etb replacement grammar: creatures played by your opponents enter tapped", priority: 150, parse: s_played_enter_tapped } }
 
-/// "You may cast ~ from your graveyard. If you do, it enters with a finality counter on
-/// it." (Hundred-Battle Veteran): the permission, and an "as enters" replacement effect
-/// for the permanent the spell cast that way becomes (CR 614.1c, 601.2).
-fn a_cast_from_zone_enters_with(block: &str, ctx: &CompileContext) -> Option<Vec<Ability>> {
-    let t = block.trim();
-    let (first, second) = t.split_once(". ")?;
-    let lower = first.to_lowercase();
-    let zone = match lower.as_str() {
-        "you may cast ~ from your graveyard" => ZoneKind::Graveyard,
-        "you may cast ~ from exile" => ZoneKind::Exile,
-        _ => return None,
-    };
-    let s2 = second.to_lowercase();
-    let r = end(&s2).strip_prefix("if you do, it enters with ")?;
-    let (kind, n) = counters_on(r)?;
-    let mut out = crate::oracle::statics::parse_static(&format!("{first}."), ctx)?;
-    out.push(static_ability(
-        StaticEffect::Replacement(ReplacementDef {
-            event: ReplacementEvent::EntersBattlefield(Filter::Source),
-            action: ReplacementAction::AsEnters(Box::new(Effect::If {
-                cond: Condition::CastFrom(zone),
-                then: Box::new(Effect::EnterWithCounters { kind, n }),
-                otherwise: Box::new(Effect::Noop),
-            })),
-            self_replacement: false,
-            optional: false,
-        }),
-        t,
-    ));
-    Some(out)
-}
-
-inventory::submit! { super::AbilityPattern { name: "etb replacement grammar: you may cast ~ from your graveyard. if you do, it enters with counters", priority: 150, parse: a_cast_from_zone_enters_with } }
-
 /// "You may have ~ enter tapped. [If you do, ...]" (Mariposa Military Base): an optional
 /// "as enters" replacement (CR 614.1c, 614.12a).
 fn a_may_enter_tapped(block: &str, ctx: &CompileContext) -> Option<Vec<Ability>> {

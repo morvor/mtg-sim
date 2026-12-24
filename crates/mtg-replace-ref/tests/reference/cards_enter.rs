@@ -426,12 +426,12 @@ fn spelunking_entering_at_the_same_time() {
 
 /// "If this would enter, [cost] instead. If you do, put it onto the battlefield. If you
 /// don't, put it into its owner's graveyard."
-fn if_you_do(
+pub fn if_you_do(
     eff: EffectId,
     id: ObjectId,
     owner: PlayerId,
     optional: bool,
-    cost: Template,
+    cost: Vec<Template>,
 ) -> Effect {
     Effect::self_ability(
         eff,
@@ -440,7 +440,7 @@ fn if_you_do(
         Pattern::enters(ObjFilter::this()),
         Action::IfYouDo {
             optional,
-            cost: vec![cost],
+            cost,
             otherwise_to: Zone::Graveyard,
         },
     )
@@ -453,11 +453,11 @@ pub fn heart_of_yavimaya(s: &mut S, eff: EffectId, id: ObjectId, owner: PlayerId
         id,
         owner,
         false,
-        Template::Sacrifice {
+        vec![Template::Sacrifice {
             player: PlayerExpr::You,
             filter: ObjFilter::any().subtype("Forest"),
             count: Some(1),
-        },
+        }],
     ));
 }
 
@@ -474,7 +474,7 @@ pub fn forest(s: &mut S, id: ObjectId, controller: PlayerId) {
 
 #[test]
 fn heart_of_yavimaya_however_it_enters() {
-    cr!("614.1a", "609.3");
+    cr!("614.1a", "118.3");
     ruling!("Heart of Yavimaya", "You have to sacrifice a forest before this card is put onto the battlefield, and no matter how it is put onto the battlefield.");
     let mut s = S::new(2);
     heart_of_yavimaya(&mut s, 1, 10, P0, Zone::Hand);
@@ -497,59 +497,39 @@ fn heart_of_yavimaya_however_it_enters() {
 
 #[test]
 fn lotus_vale_never_enters_without_the_sacrifice() {
-    cr!("614.1a", "609.3");
+    cr!("614.1a", "118.3", "118.12");
     ruling!(
         "Lotus Vale",
         "If you don't sacrifice the lands, Lotus Vale never enters"
     );
-    let mut s = S::new(2);
-    s.add(10, P0, Zone::Hand, chars("Lotus Vale", &[Land]));
-    s.eff(if_you_do(
-        1,
-        10,
-        P0,
-        false,
-        Template::Sacrifice {
-            player: PlayerExpr::You,
-            filter: ObjFilter::typed(Land).tapped(false),
-            count: Some(2),
-        },
-    ));
-    forest(&mut s, 20, P0);
-    forest(&mut s, 21, P0);
-    s.obj(21).tapped = true;
-    s.step(vec![Event::play_land(10, P0)]);
-    let out = s.run();
-    // Only one untapped land: it's sacrificed (as much as possible), and Lotus Vale goes
-    // to the graveyard without entering (README reading).
-    assert_eq!(zone_of(&out, 10), Zone::Graveyard);
-    assert!(zone_changes(&out).iter().all(|z| z.to != Zone::Battlefield));
-    assert_eq!(zone_of(&out, 20), Zone::Graveyard);
-
-    let mut s = S::new(2);
-    s.add(10, P0, Zone::Hand, chars("Lotus Vale", &[Land]));
-    s.eff(if_you_do(
-        1,
-        10,
-        P0,
-        false,
-        Template::Sacrifice {
-            player: PlayerExpr::You,
-            filter: ObjFilter::typed(Land).tapped(false),
-            count: Some(2),
-        },
-    ));
-    for id in [20, 21, 22] {
-        forest(&mut s, id, P0);
+    // The two lands are a cost: with fewer untapped lands nothing is sacrificed, and Lotus
+    // Vale goes to the graveyard without entering (README reading 4).
+    for untapped in 0..=3 {
+        let mut s = S::new(2);
+        lotus_vale(&mut s, 1, 10);
+        forest(&mut s, 30, P0);
+        s.obj(30).tapped = true;
+        for id in 20..20 + untapped {
+            forest(&mut s, id, P0);
+        }
+        s.step(vec![Event::play_land(10, P0)]);
+        s.script(vec![Answer::Indices(vec![0, 2])]);
+        let out = s.run();
+        let order: Vec<ObjectId> = zone_changes(&out).iter().map(|z| z.object).collect();
+        assert_eq!(zone_of(&out, 30), Zone::Battlefield);
+        if untapped < 2 {
+            assert_eq!(order, vec![10], "{untapped}");
+            assert_eq!(zone_of(&out, 10), Zone::Graveyard);
+            assert_eq!(out.ignored.len(), 1);
+        } else {
+            // Exactly two: no choice; more: two of them.
+            let paid = [[20, 21], [20, 22]][usize::from(untapped == 3)];
+            assert_eq!(order, vec![paid[0], paid[1], 10]);
+            assert_eq!(zone_of(&out, 10), Zone::Battlefield);
+            assert!(out.ignored.is_empty());
+        }
+        assert_eq!(out.decisions.len(), usize::from(untapped == 3));
     }
-    s.step(vec![Event::play_land(10, P0)]);
-    s.script(vec![Answer::Indices(vec![0, 2])]);
-    let out = s.run();
-    assert_eq!(zone_of(&out, 10), Zone::Battlefield);
-    assert_eq!(
-        (zone_of(&out, 20), zone_of(&out, 21), zone_of(&out, 22)),
-        (Zone::Graveyard, Zone::Battlefield, Zone::Graveyard)
-    );
 }
 
 pub fn mox_diamond(s: &mut S, eff: EffectId, id: ObjectId, owner: PlayerId) {
@@ -559,11 +539,11 @@ pub fn mox_diamond(s: &mut S, eff: EffectId, id: ObjectId, owner: PlayerId) {
         id,
         owner,
         true,
-        Template::Discard {
+        vec![Template::Discard {
             player: PlayerExpr::You,
             filter: ObjFilter::typed(Land),
             count: 1,
-        },
+        }],
     ));
 }
 
@@ -807,31 +787,32 @@ fn breeding_pool_paid_by_the_player_who_will_control_it() {
     assert!(!pool.tapped);
 }
 
-fn lotus_vale(s: &mut S, eff: EffectId, id: ObjectId) {
+pub fn lotus_vale(s: &mut S, eff: EffectId, id: ObjectId) {
     s.add(id, P0, Zone::Hand, chars("Lotus Vale", &[Land]));
     s.eff(if_you_do(
         eff,
         id,
         P0,
         false,
-        Template::Sacrifice {
+        vec![Template::Sacrifice {
             player: PlayerExpr::You,
             filter: ObjFilter::typed(Land).tapped(false),
             count: Some(2),
-        },
+        }],
     ));
 }
 
 #[test]
 fn lotus_vales_entering_together_dont_share_the_lands() {
-    cr!("614.13a", "614.13", "609.3");
+    cr!("614.12b", "614.13a", "614.13", "118.3");
     // Two Lotus Vales enter together. No land pays for both, and neither Vale can be
     // sacrificed for the other. Which one is paid for first is the order of the input
     // (README reading 22).
     for (first, second) in [(10, 11), (11, 10)] {
         // For each number of other untapped lands: how many Vales enter, and how many of
-        // those lands are sacrificed (as many as possible, README reading 4).
-        for (lands, enter, gone) in [(2, 1, 2), (3, 1, 3), (4, 2, 4), (5, 2, 4)] {
+        // those lands are sacrificed (two for each Vale that enters, none for one that
+        // doesn't, README reading 4: with three lands one is left).
+        for (lands, enter, gone) in [(1, 0, 0), (2, 1, 2), (3, 1, 2), (4, 2, 4), (5, 2, 4)] {
             let mut s = S::new(2);
             lotus_vale(&mut s, 1, 10);
             lotus_vale(&mut s, 2, 11);
@@ -844,7 +825,11 @@ fn lotus_vales_entering_together_dont_share_the_lands() {
                 Event::enter(second, Zone::Hand, P0),
             ]);
             let out = s.run();
-            assert_eq!(zone_of(&out, first), Zone::Battlefield, "{lands}");
+            assert_eq!(
+                zone_of(&out, first),
+                [Zone::Graveyard, Zone::Battlefield][usize::from(enter >= 1)],
+                "{lands}"
+            );
             assert_eq!(
                 zone_of(&out, second),
                 [Zone::Graveyard, Zone::Battlefield][usize::from(enter == 2)],

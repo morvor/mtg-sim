@@ -1336,17 +1336,18 @@ impl Game {
     }
 
     /// For counting permanents "attached to" an object that has left the battlefield, or
-    /// phased out (CR 702.26b): the ones attached to it as it last existed there (CR 608.2h)
-    /// that the count of the battlefield misses. One that has left the battlefield too (an
-    /// Aura put into a graveyard as a state-based action, CR 704.5m: a new object, CR 400.7)
-    /// is judged as it last existed; one attached to another object since is judged as it
-    /// is. One still unattached on the battlefield is among [`Game::objects_matching`]
-    /// already (`Filter::AttachedToAnyOf` follows its `last_attached_to`), and one that was
-    /// unattached before the object left isn't among those it records.
-    fn left_attachments_matching(&self, f: &Filter, ctx: &Ctx) -> usize {
+    /// phased out (CR 702.26b), and for an instruction done "for each" of them: the ones
+    /// attached to it as it last existed there (CR 608.2h) that the battlefield doesn't show.
+    /// One that has left the battlefield too (an Aura put into a graveyard as a state-based
+    /// action, CR 704.5m: a new object, CR 400.7) is judged as it last existed; one attached
+    /// to another object since is judged as it is. One still unattached on the battlefield is
+    /// among [`Game::objects_matching`] already (`Filter::AttachedToAnyOf` follows its
+    /// `last_attached_to`), and one that was unattached before the object left isn't among
+    /// those it records.
+    pub(crate) fn left_attachments_matching(&self, f: &Filter, ctx: &Ctx) -> Vec<ObjectId> {
         // Target legality looks at what is attached now, as `Filter::AttachedToAnyOf`.
         if ctx.target_legality || f.zone().is_some_and(|z| z != ZoneKind::Battlefield) {
-            return 0;
+            return vec![];
         }
         let host = |x: &Filter| matches!(x, Filter::AttachedToAnyOf(_));
         // The host selection, and the rest of the filter.
@@ -1354,14 +1355,14 @@ impl Game {
             Filter::AttachedToAnyOf(s) => (s, Filter::Any),
             Filter::And(v) if v.iter().filter(|x| host(x)).count() == 1 => {
                 let Some(Filter::AttachedToAnyOf(s)) = v.iter().find(|x| host(x)) else {
-                    return 0;
+                    return vec![];
                 };
                 (
                     s,
                     Filter::And(v.iter().filter(|x| !host(x)).cloned().collect()),
                 )
             }
-            _ => return 0,
+            _ => return vec![],
         };
         let mut seen: Vec<ObjectId> = Vec::new();
         for h in self.eval_sel(sel, ctx).iter().filter_map(|e| e.object()) {
@@ -1392,7 +1393,7 @@ impl Game {
                 }
             }
         }
-        seen.len()
+        seen
     }
 
     /// Enumerates objects matching a filter in the filter's zone (battlefield by default).
@@ -1942,7 +1943,7 @@ impl Game {
             Value::Const(n) => *n as i64,
             Value::X => ctx.x as i64,
             Value::Count(f) => crate::relational::count(self, f, ctx).unwrap_or_else(|| {
-                (self.objects_matching(f, ctx).len() + self.left_attachments_matching(f, ctx))
+                (self.objects_matching(f, ctx).len() + self.left_attachments_matching(f, ctx).len())
                     as i64
             }),
             Value::CountSel(s) => self.info_sel_now(s, ctx).len() as i64,
