@@ -142,6 +142,7 @@ fn a_clone_entering_under_humility_has_no_copy_ability_and_is_a_1_1_clone() {
     // already exist included. Under Humility the Clone would have no abilities, so its
     // "enter as a copy" doesn't apply and nobody is asked; it enters as a 0/0 Clone.
     cr!("614.12", "613.1f", "613.4b");
+    rulesguru!(74);
     let mut t = TestGame::new(2);
     t.battlefield(P1, "Humility");
     t.battlefield(P1, "Serra Angel");

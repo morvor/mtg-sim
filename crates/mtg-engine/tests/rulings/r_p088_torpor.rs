@@ -414,6 +414,7 @@ fn hushwing_gryff_and_amulet_of_vigor() {
 #[test]
 fn containment_priest_doesnt_affect_creatures_entering_with_it() {
     cr!("614.12", "614.1a");
+    rulesguru!(161);
     ruling!(
         "Containment Priest",
         "If Containment Priest enters the battlefield at the same time as other creatures, its ability won't affect those creatures."
