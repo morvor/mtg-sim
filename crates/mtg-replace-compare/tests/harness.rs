@@ -5,7 +5,7 @@ use mtg_engine::replace_log::capture;
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
 use mtg_engine::*;
-use mtg_replace_compare::compare::{Comparison, Status};
+use mtg_replace_compare::compare::{Comparison, Status, N};
 use mtg_replace_compare::{compare_records, scenarios, Summary};
 
 fn statuses(name: &str) -> Vec<Status> {
@@ -96,6 +96,71 @@ fn the_sides_agree_on_the_order_of_what_a_permanent_enters_with() {
             .map(|c| format!("{}: {:?}", c.label, c.status))
             .collect();
         assert!(skipped.is_empty(), "{name}: {skipped:?}");
+    }
+}
+
+/// Counters several players put on one permanent at once are one event with a part for each
+/// player (register `damage-counters-put-by-different-players-one-event`): which effects apply,
+/// whose part a fixed change is made to, and who puts how many in the end.
+#[test]
+fn the_sides_agree_on_counters_several_players_put_at_once() {
+    for (name, expected) in [
+        (
+            "doom_counters_of_two_players_and_winding_constrictor",
+            vec![(0, 1), (1, 2)],
+        ),
+        (
+            "doom_counters_of_two_players_and_doubling_season",
+            vec![(0, 2), (1, 2)],
+        ),
+        ("doom_counters_of_two_players_and_solemnity", vec![]),
+        (
+            "doom_counters_of_two_players_winding_constrictor_then_vorinclex",
+            vec![(1, 4)],
+        ),
+        (
+            "doom_counters_of_two_players_vorinclex_then_winding_constrictor",
+            vec![(1, 3)],
+        ),
+        (
+            "infect_damage_of_two_opponents_and_vizier_of_remedies",
+            vec![(1, 2), (2, 1)],
+        ),
+        (
+            "infect_damage_of_two_opponents_and_two_viziers_of_remedies",
+            vec![(1, 2)],
+        ),
+        (
+            "infect_damage_of_two_opponents_and_vorinclex",
+            vec![(1, 1), (2, 1)],
+        ),
+        (
+            "infect_and_toxic_attackers_and_winding_constrictor",
+            vec![(0, 3)],
+        ),
+        (
+            "infect_blockers_of_two_teammates_and_vizier_of_remedies",
+            vec![(2, 1), (3, 1)],
+        ),
+        (
+            "infect_attackers_of_two_teammates_and_winding_constrictor",
+            vec![(0, 1), (1, 3)],
+        ),
+    ] {
+        agrees(name);
+        let s = scenarios::all().into_iter().find(|s| s.name == name);
+        let compared = compare_records(&scenarios::run(&s.unwrap()));
+        let skipped = |c: &Comparison| matches!(c.status, Status::Skipped(_));
+        assert!(!compared.iter().any(skipped), "{name}");
+        // Theirs, which `agrees` found the same as ours: who puts how many.
+        let put = compared
+            .iter()
+            .flat_map(|c| &c.theirs)
+            .find_map(|n| match n {
+                N::Counters { by, .. } => Some(by.clone()),
+                _ => None,
+            });
+        assert_eq!(put.unwrap_or_default(), expected, "{name}");
     }
 }
 

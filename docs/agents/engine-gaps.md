@@ -1180,7 +1180,9 @@ are this section's; "open" means not fixed when this inventory was written (fixe
   that depend on who puts the counters (Vorinclex). Register `entering-counter-modifiers-after-enters-with` and
   `entering-counters-one-event` updated. Test: `tests/cr/r614_005_tribute_counters_one_entry.rs`.
   (Since research-settled-1, Dec 23, the deviation itself is fixed, `src/entering_counters.rs`: such effects are
-  ordered among the "enters with" effects, each applied once to the whole entry.)
+  ordered among the "enters with" effects, each applied once to the whole entry. Since user-decisions-dec23-d the
+  counters are one event whoever puts them, `src/counters_together.rs`, and the permanent's controller chooses the part
+  that gets the one more.)
 - **GI04. Thorn Elemental's "as though it weren't blocked" isn't offered once the attacked planeswalker has left.**
   Oracle: "You may have this creature assign its combat damage as though it weren't blocked." `combat.rs` asks only
   while the creature still attacks something (`target.is_some()`), so a blocked Thorn Elemental whose planeswalker
@@ -1892,9 +1894,9 @@ card sets it up).
 register-sweep-2 (landed the same day) settled the first six: L1 and L3 registered (provisional), the next two and
 Q2 cited by decided entries, permissions.rs' two counted as latent gaps (no card). register-sweep-3 (Dec 3) registered
 the last two: `shuffle-instead-shuffled-by-the-owner` and `entering-counter-addition-goes-to-the-controllers-part`
-(both provisional then; the first decided by the user on Dec 23: the replacement effect's "you" shuffles; with P1's Vorinclex
-doubling the tribute part, the part does change the total: 4 counters where
-the controller choosing the part could have 5).
+(both provisional then, both decided by the user on Dec 23: the replacement effect's "you" shuffles, and the creature's
+controller chooses the part, which can change the total: with P1's Vorinclex doubling the tribute part, 5 counters where
+the first part would get 4).
 
 - triggers.rs L1: an attachment phasing out with its permanent sees it phase out (The War Doctor's ruling covers
   permanents phasing out together, not attachments; no pool Aura or Equipment has a phase-out trigger). Registered:
@@ -1924,6 +1926,7 @@ the controller choosing the part could have 5).
   Monstrous Raider halving one part): the first part, its controller's (register
   `entering-counter-addition-goes-to-the-controllers-part`, provisional); with effects that add or double, every
   choice gives the same total. No rule or ruling covers it.
+  **Switched by the user, Dec 23** (user-decisions-dec23-d): the permanent's controller chooses the part.
 
 ### Handed over by register-sweep-3 (Dec 3)
 
@@ -3101,7 +3104,7 @@ Two errors in Grand Melee, both older than the item, that its review found by re
 - **What a permanent does to its controller as it becomes tapped isn't a price of its mana** (S; `self_damage` and `ManaSource::cost_rank` in
   `mana_abilities.rs`): City of Brass ("Whenever this land becomes tapped, it deals 1 damage to you.") pays for Zealous Persecution beside Scrubland and
   Savannah as if it cost nothing. The planner counts only the damage the mana ability itself deals (Caves of Koilos).
-- **A question for the user, not a bug: a creature is sacrificed rather than 1 damage taken.** Disfigure with Caves of Koilos and Blood Pet sacrifices
+- **Answered by the user, Dec 24 (items/mana-payment-question.md): a creature is sacrificed rather than 1 damage taken.** Disfigure with Caves of Koilos and Blood Pet sacrifices
   Blood Pet, as `automatic-mana-payment` has it ("abilities that deal damage to the player, like a pain land's colored mana, after those that don't").
   Should the damage come before a sacrifice (Treasures apart)?
 - **Questions still put clumsily** (S; `prompts.rs`; the game itself is right): Change of Plans ("You may for each of Mistform Wall, you may have it
@@ -3119,3 +3122,14 @@ Both compile and do the wrong thing. Found by compiling made-up texts (`mtg-tool
 - **"That creature" after exiling a card** (S). "Whenever another creature you control enters, you may exile target creature card from a graveyard. If you do,
   that creature gets +1/+1 until end of turn.": the bonus goes to the exiled card. "That creature" is a permanent (CR 109.2), so it's the one that entered, as
   `if_this_way` (`oracle/patterns/conditions_this_way.rs`) now reads it after "if a card is exiled this way".
+
+## Left by the review of user-decisions-dec23-d, points 21, 22, 24, 27, 28 and 31 (Dec 24), not the item's
+
+- **Hundreds of token copies of an Equipment or a lord take minutes** (M; `depends_on` and `pick_next_effect` in `layers.rs`, `layer_independence.rs`).
+  The sweep stops game 1 of Primal Vigor as a hang on turn 21 (`mtg-sim --every-card --from 21111 --count 1 --game 1 --max-turns 30 --log`, in a pool of
+  33,038 cards), so the card isn't verified (`fuzz-clean`). With eight Primal Vigors on the battlefield each activation of Chrome Dome creates 256 copies of
+  Leather Armor, and as each of the second 256 enters, the whole board's characteristics are worked out, in time growing with the cube of the copies (each
+  time an effect of a layer is picked, the objects each effect applies to are listed again). `Filter::Other`, `Filter::Attached` and
+  `Filter::AttachedToSource` look at no characteristic, so `layer_independence.rs` can say so. Tried: not enough. It settles layer 7c ("equipped creature gets
+  +0/+1", "other artifact creatures you control get +1/+0"), but "and has ward {1}" (layer 6) looks at abilities, which its copies give too, though an
+  unattached one gives them to nothing. What's left: keep those lists from one pick to the next while no effect applied has touched an object.

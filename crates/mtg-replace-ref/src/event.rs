@@ -19,6 +19,32 @@ pub enum Target {
     Object(ObjectId),
 }
 
+/// The counters one player puts, of the counters several players put on one object or player
+/// at the same time (README reading 6).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CounterPart {
+    pub by: PlayerId,
+    pub amount: u32,
+}
+
+/// One part for each player who puts counters, in the order of the players' ids; players who
+/// put none have no part.
+pub(crate) fn tidy_parts(parts: &[CounterPart]) -> Vec<CounterPart> {
+    let mut by_player: BTreeMap<PlayerId, u32> = BTreeMap::new();
+    for p in parts.iter().filter(|p| p.amount > 0) {
+        let n = by_player.entry(p.by).or_default();
+        *n = n.saturating_add(p.amount);
+    }
+    by_player
+        .into_iter()
+        .map(|(by, amount)| CounterPart { by, amount })
+        .collect()
+}
+
+pub(crate) fn total(parts: &[CounterPart]) -> u32 {
+    parts.iter().fold(0, |n, p| n.saturating_add(p.amount))
+}
+
 /// How a zone change comes about. Replacement effects that say "destroyed", "sacrifice"
 /// or "discard" look at this, and it survives a change of destination (a card discarded
 /// into exile by Rest in Peace was still discarded).
@@ -63,6 +89,13 @@ pub struct EnterStatus {
     /// Who puts the counters of a kind it enters with, when the effect giving them names
     /// a player (CR 122.6a); a kind not listed: the permanent's controller.
     pub counters_by: BTreeMap<String, PlayerId>,
+    /// For a kind whose counters several players put (or when only these are put by the player
+    /// named, and what effects add isn't): who puts how many. `counters` has their total,
+    /// which the parts determine. What an effect adds is put by the player `counters_by` names
+    /// for the kind, else by the permanent's controller, and joins or becomes that player's
+    /// part.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub counter_parts: BTreeMap<String, Vec<CounterPart>>,
     /// It enters as a copy of this object (CR 707, 616.1c).
     pub copy_of: Option<ObjectId>,
     /// Types the copy effect adds ("except it's an artifact in addition ...").
@@ -157,6 +190,8 @@ pub enum Event {
     PutCounters {
         target: Target,
         counter: String,
+        /// All of them (with `parts`: their total, which they determine).
+        #[serde(default)]
         amount: u32,
         /// Put by an effect (a resolving spell or ability, or a replacement or prevention
         /// effect), not as a cost (CR 614.16).
@@ -167,6 +202,10 @@ pub enum Event {
         /// reading 16).
         #[serde(default)]
         by: Option<PlayerId>,
+        /// When several players put them at the same time: who puts how many (README reading
+        /// 6). `by` is then none. An event in which one player puts them has none, and `by`.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        parts: Vec<CounterPart>,
     },
     RemoveCounters {
         target: Target,
@@ -285,6 +324,36 @@ fn one() -> u32 {
 }
 
 impl Event {
+    /// Set the parts of a `put_counters` event, and with them its amount and `by`. One part
+    /// is an event of that player's; without any, it's nothing.
+    pub(crate) fn set_parts(&mut self, new: &[CounterPart]) {
+        let Event::PutCounters {
+            amount, by, parts, ..
+        } = self
+        else {
+            return;
+        };
+        let new = tidy_parts(new);
+        *amount = total(&new);
+        *by = match &new[..] {
+            [one] => Some(one.by),
+            _ => None,
+        };
+        *parts = if new.len() > 1 { new } else { vec![] };
+    }
+
+    /// An event of the input, with the totals and players its parts determine.
+    pub(crate) fn tidy(&mut self) {
+        match self {
+            Event::PutCounters { parts, .. } if !parts.is_empty() => {
+                let given = std::mem::take(parts);
+                self.set_parts(&given);
+            }
+            Event::ZoneChange(z) => z.enter.tidy(),
+            _ => {}
+        }
+    }
+
     /// The damage/life/count amount an "that much"/"that many" refers to.
     pub fn amount(&self) -> u32 {
         match self {
@@ -337,6 +406,30 @@ impl Event {
 }
 
 // ---- convenience constructors (used by tests and callers) ----
+
+impl EnterStatus {
+    /// Set who puts how many counters of a kind, and with that their number.
+    pub(crate) fn set_parts(&mut self, kind: &str, parts: &[CounterPart]) {
+        let parts = tidy_parts(parts);
+        if parts.is_empty() {
+            self.counters.remove(kind);
+            self.counter_parts.remove(kind);
+        } else {
+            self.counters.insert(kind.into(), total(&parts));
+            self.counter_parts.insert(kind.into(), parts);
+        }
+    }
+
+    fn tidy(&mut self) {
+        for (k, parts) in self.counter_parts.clone() {
+            if parts.is_empty() {
+                self.counter_parts.remove(&k);
+            } else {
+                self.set_parts(&k, &parts);
+            }
+        }
+    }
+}
 
 impl ZoneChange {
     pub fn new(object: ObjectId, from: Zone, to: Zone, cause: Cause) -> Self {
@@ -436,6 +529,17 @@ impl Event {
             amount,
             by_effect: true,
             by: None,
+            parts: vec![],
         }
+    }
+    /// Counters several players put at the same time: one event with a part for each.
+    pub fn put_counters_by(target: Target, counter: &str, parts: &[(PlayerId, u32)]) -> Event {
+        let parts: Vec<CounterPart> = parts
+            .iter()
+            .map(|&(by, amount)| CounterPart { by, amount })
+            .collect();
+        let mut ev = Event::put_counters(target, counter, 0);
+        ev.set_parts(&parts);
+        ev
     }
 }
