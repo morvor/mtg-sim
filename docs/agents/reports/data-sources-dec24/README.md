@@ -37,6 +37,9 @@ automated reads: the user would have to save the pages), Ironsmith (no licence).
   of actions cant be performed simultaneously, it must be a sequence." The engine makes one creation of all the Rabbits. On Tempt with Reflections, one action only, the same day
   (post 3ms4skozol22d): "Off the top of my head, that looks like it should be a simultaneous event", which supports item 22 of the user's list; on Aug 3, of another card's answer: "One of these answers
   is probably wrong."
+  **Correction, later the same day** (found by judge-audit-3; read by the coordinator): Matt Tabak had answered the same question the other way: Feb 19, 2025 (post 3likcn5ciis2a), "Once for the original
+  Rabbit, and then again if any opponent created a Rabbit, no matter how many opponents did.", and Feb 20 (3limcwq7syc2f), "the tokens enter as one just before", citing 608.2f. So did Dunks of a like card, Braids, Arisen Nightmare,
+  on Feb 20, 2026 (3mfdcrygxu22g): "you draw two cards", "maybe a bit ambiguous". The official answers conflict, and Dunks has said it needs another look.
 - **Kalitas and Thalia** (`replacing-instructions-run-as-the-effect-applies`, decided by the rules, not by the user). Matt Tabak, June 27-28, 2025 (posts 3lsmaq6bfmk22, 3lsmaq6hrps22,
   3lso7qawu3c2w): exile and create happen "sequentially, just like everything else", yet are "still part of the same event", with replacements applied "before anything actually
   happens". The tapped Zombie agrees with the engine; "simultaneously" doesn't.
