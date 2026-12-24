@@ -86,6 +86,51 @@ fn brazen_cannonade_permission_ends_before_the_postcombat_main_phase_of_a_turn_w
 }
 
 #[test]
+fn brazen_cannonade_permission_ends_with_the_first_of_several_combat_phases() {
+    cr!("500.5a", "505.1a", "611.2a");
+    interp!("end-of-combat-on-your-next-turn-without-combat");
+    supported("Aggravated Assault");
+    supported("Stonehorn Dignitary");
+    // P0 activates Aggravated Assault ("After this main phase, there is an additional combat
+    // phase followed by an additional main phase.") in the first main phase of their next
+    // turn, so that turn has two combat phases, or, after P1's Stonehorn Dignitary ("target
+    // opponent skips their next combat phase"), a skipped one and another.
+    for skip in [false, true] {
+        let mut t = TestGame::new(2);
+        let bolt = cannonade_exiles(&mut t, "Lightning Bolt");
+        let assault = t.battlefield(P0, "Aggravated Assault");
+        t.advance_to(P1, Step::PrecombatMain);
+        if skip {
+            t.enter(P1, "Stonehorn Dignitary");
+            t.resolve_all();
+        }
+        t.advance_to(P0, Step::PrecombatMain);
+        t.lands(P0, "Mountain", 5);
+        t.activate(P0, assault, 0, &[]).unwrap();
+        t.resolve_all();
+        if !skip {
+            t.advance_to(P0, Step::EndOfCombat);
+            assert_eq!(t.g.turn.combat_phases, 1);
+            mana(&mut t, P0);
+            assert!(
+                may_cast(&mut t, P0, bolt),
+                "during the additional combat phase"
+            );
+        }
+        // The additional main phase is a postcombat main phase (CR 505.1a).
+        t.advance_to(P0, Step::PostcombatMain);
+        assert_eq!(t.g.turn.combat_phases, u32::from(!skip));
+        mana(&mut t, P0);
+        assert!(!may_cast(&mut t, P0, bolt), "skipped: {skip}");
+        // The turn's own combat phase doesn't bring the permission back.
+        t.advance_to(P0, Step::EndOfCombat);
+        assert_eq!(t.g.turn.combat_phases, 1 + u32::from(!skip));
+        mana(&mut t, P0);
+        assert!(!may_cast(&mut t, P0, bolt), "skipped: {skip}");
+    }
+}
+
+#[test]
 fn niko_shards_copy_the_creature_until_the_next_end_step_then_it_returns() {
     cr!("500.4", "603.7a", "707.2");
     ruling!(
