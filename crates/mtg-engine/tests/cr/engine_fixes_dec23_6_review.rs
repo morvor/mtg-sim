@@ -3,12 +3,13 @@
 //! discarded into a hidden zone, spells cast from an opponent's hand, payments with several mana
 //! abilities that cost mana, spells and optional costs that could be paid for).
 
-use crate::engine_fixes_dec23_6::check;
+use crate::engine_fixes_dec23_6::{check, sen_triplets};
+use crate::r105_util::{card_from_text, put_in_hand};
 use crate::r601_audit_common::{can_cast, offered_x_max, untapped_lands, x_of};
 use crate::r614_audit_common::{cast_resolve, mana_for, obj, supported};
 use mtg_engine::card::card;
 use mtg_engine::decision::Decision;
-use mtg_engine::game::Variant;
+use mtg_engine::game::{GameConfig, Variant};
 use mtg_engine::object::CastMethod;
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
@@ -204,11 +205,136 @@ fn choosing_a_card_that_was_part_of_a_melded_permanent_chooses_that_card_only() 
         // The two cards become the next two objects as the spell resolves.
         let next = t.g.objects.len() + usize::from(pick == RATS[1]);
         t.answer_choose(P0, &[obj(ObjectId(next as u32))]);
+        let asked = t.asked().len();
         t.resolve_all();
+        assert_eq!(t.asked().len(), asked + 1, "{pick}: {:?}", t.asked());
         assert_eq!(t.hand_size(P1), 1, "{pick}: {}", t.dump_log());
         assert_eq!(t.graveyard_size(P1), 1, "{pick}: {}", t.dump_log());
         assert!(t.in_graveyard(P1, pick), "{pick}: {}", t.dump_log());
     }
+}
+
+#[test]
+fn cards_that_were_a_melded_permanent_are_revealed_and_chosen_as_cards() {
+    cr!("400.7", "713.8c");
+    // "Target player reveals a card at random from their hand, then loses life equal to that
+    // card's mana value.": Graf Rats' is 2, Midnight Scavengers' 5.
+    let mut lost = Vec::new();
+    for seed in 0..12 {
+        let config = GameConfig {
+            seed,
+            ..Default::default()
+        };
+        let mut t = TestGame::with_config(2, config);
+        t.set_step(P0, Step::PrecombatMain);
+        returned(&mut t, P1);
+        t.answer_targets(P0, &[Entity::Player(P1)]);
+        cast_resolve(&mut t, P0, "Singe-Mind Ogre", &[]);
+        lost.push(20 - t.life(P1));
+    }
+    lost.sort_unstable();
+    lost.dedup();
+    assert_eq!(lost, [2, 5]);
+    // "You choose from it a nonland card with mana value 3 or less and a card with mana value 4
+    // or greater. That player discards those cards."
+    let mut t = main_phase();
+    let both = returned(&mut t, P1);
+    t.answer_targets(P0, &[Entity::Player(P1)]);
+    t.answer_choose(P0, &[obj(both[0])]);
+    t.answer_choose(P0, &[obj(both[1])]);
+    cast_resolve(&mut t, P0, "Distended Mindbender", &[]);
+    assert_eq!(t.hand_size(P1), 0, "{}", t.dump_log());
+}
+
+#[test]
+fn both_cards_of_a_melded_permanent_sacrificed_for_a_cost_are_found() {
+    cr!("713.8c", "400.7j", "118.8");
+    // "{T}, Sacrifice this artifact and any number of creatures you control: This artifact deals
+    // X damage to any target, where X is the total power of the creatures sacrificed this way,
+    // then exile this artifact and those creature cards."
+    let mut t = main_phase();
+    let sword = t.battlefield(P0, "Sword of the Ages");
+    let host = melded(&mut t, P0, RATS, "Chittering Host");
+    let bears = t.battlefield(P0, "Grizzly Bears");
+    t.answer(P0, DecisionKind::X, Answer::Number(2));
+    t.answer_choose(P0, &objects(&[host, bears]));
+    t.activate(P0, sword, 0, &[Entity::Player(P1)]).unwrap();
+    t.resolve_all();
+    assert_eq!(t.life(P1), 20 - 5 - 2, "{}", t.dump_log());
+    for name in [RATS[0], RATS[1], "Grizzly Bears", "Sword of the Ages"] {
+        assert!(t.in_exile(name), "{name}: {}", t.dump_log());
+    }
+    // "As an additional cost to cast this spell, sacrifice a creature. Choose target creature
+    // card in your graveyard. Return that card and the sacrificed card to the battlefield under
+    // your control at the beginning of your next upkeep."
+    let mut t = main_phase();
+    let host = melded(&mut t, P0, RATS, "Chittering Host");
+    let bears = t.graveyard(P0, "Grizzly Bears");
+    t.library_top(P0, "Island");
+    t.library_top(P1, "Island");
+    mana_for(&mut t, P0, "Rescue from the Underworld");
+    let rescue = t.hand(P0, "Rescue from the Underworld");
+    t.answer_choose(P0, &[obj(host)]);
+    t.cast(P0, rescue).target(bears).go();
+    t.resolve_all();
+    t.advance_to(P1, Step::Upkeep);
+    t.advance_to(P0, Step::Upkeep);
+    t.resolve_all();
+    for name in [RATS[0], RATS[1], "Grizzly Bears"] {
+        assert_eq!(
+            t.named_on_battlefield(name).len(),
+            1,
+            "{name}: {}",
+            t.dump_log()
+        );
+    }
+}
+
+#[test]
+fn a_melded_permanent_each_player_moves_is_one_permanent() {
+    cr!("713.8e", "608.2h");
+    ruling!(
+        "Warp World",
+        "1) Each player counts the number of permanents they own."
+    );
+    // "Each other player sacrifices a creature of their choice. You create a 2/2 black Zombie
+    // creature token for each creature sacrificed this way.", and "... each opponent sacrifices
+    // a creature of their choice. Create a Food token for each creature sacrificed this way."
+    for (name, token) in [
+        ("Syphon Flesh", "Zombie Token"),
+        ("Voracious Fell Beast", "Food Token"),
+    ] {
+        let mut t = main_phase();
+        melded(&mut t, P1, RATS, "Chittering Host");
+        cast_resolve(&mut t, P0, name, &[]);
+        assert_eq!(t.graveyard_size(P1), 2, "{name}: {}", t.dump_log());
+        assert_eq!(
+            t.named_on_battlefield(token).len(),
+            1,
+            "{name}: {}",
+            t.dump_log()
+        );
+    }
+    // "Each player shuffles all permanents they own into their library, then reveals that many
+    // cards from the top of their library."
+    let mut t = main_phase();
+    melded(&mut t, P1, RATS, "Chittering Host");
+    t.battlefield(P1, "Grizzly Bears");
+    cast_resolve(&mut t, P0, "Warp World", &[]);
+    let revealed = t.dump_log().matches("P1 reveals ").count();
+    assert_eq!(revealed, 2, "{}", t.dump_log());
+    // A process that counts within itself.
+    let text = "Each player sacrifices any number of creatures, then draws that many cards.";
+    let def = card_from_text("Each Test", "{0}", "Sorcery", None, text);
+    let mut t = main_phase();
+    let host = melded(&mut t, P1, RATS, "Chittering Host");
+    let bears = t.battlefield(P1, "Grizzly Bears");
+    t.answer_choose(P1, &objects(&[host, bears]));
+    let test = put_in_hand(&mut t, P0, def);
+    t.cast(P0, test).go();
+    t.resolve_all();
+    assert_eq!(t.graveyard_size(P1), 3, "{}", t.dump_log());
+    assert_eq!(t.hand_size(P1), 2, "{}", t.dump_log());
 }
 
 #[test]
@@ -412,6 +538,64 @@ fn only_what_got_to_the_hand_was_returned_to_the_hand_this_way() {
     }
 }
 
+// --- 2. The defending player, when one is known -----------------------------------------------
+
+#[test]
+fn the_defending_player_is_chosen_only_among_several() {
+    cr!("508.5", "508.5a", "800.4a");
+    // "Whenever equipped creature deals damage to a blocking creature, this Equipment deals that
+    // much damage to each other creature defending player controls."
+    let which = |t: &TestGame| {
+        let asks = |d: &Decision| {
+            matches!(d, Decision::ChooseEntities { candidates, .. }
+                if candidates.iter().any(|c| matches!(c, Entity::Player(_))))
+        };
+        t.asked().iter().any(|(_, d)| asks(d))
+    };
+    // The equipped creature attacks P2, or it stays home and pings the creature P2 blocks with
+    // once P1 has lost the game.
+    for attacks in [true, false] {
+        let mut t = TestGame::new(3);
+        let sorcerer = t.battlefield(P0, "Prodigal Sorcerer");
+        let bears = t.battlefield(P0, "Grizzly Bears");
+        let giant = t.battlefield(P0, "Hill Giant");
+        let gama = t.battlefield(P0, "Kusari-Gama");
+        assert!(t.g.attach(gama, obj(sorcerer)));
+        let wall = t.battlefield(P2, "Wall of Stone");
+        let theirs = [P1, P2].map(|p| t.battlefield(p, "Ancient Brontodon"));
+        t.set_step(P0, Step::BeginningOfCombat);
+        let other = if attacks { sorcerer } else { giant };
+        let attackers = vec![(bears, Entity::Player(P1)), (other, Entity::Player(P2))];
+        t.answer(P0, DecisionKind::Attackers, Answer::Attackers(attackers));
+        t.answer(
+            P2,
+            DecisionKind::Blockers,
+            Answer::Blockers(vec![(wall, other)]),
+        );
+        t.advance_to(P0, Step::DeclareBlockers);
+        if attacks {
+            t.advance_to(P0, Step::CombatDamage);
+        } else {
+            t.g.players[1].life = 0;
+            t.settle();
+            t.activate(P0, sorcerer, 0, &[obj(wall)]).unwrap();
+        }
+        t.resolve_all();
+        assert_eq!(
+            t.obj_now(theirs[1]).damage,
+            1,
+            "{attacks}: {}",
+            t.dump_log()
+        );
+        assert!(
+            !attacks || t.obj_now(theirs[0]).damage == 0,
+            "{}",
+            t.dump_log()
+        );
+        assert!(!which(&t), "{attacks}: {:?}", t.asked());
+    }
+}
+
 // --- 3. Discarded cards put into a hidden zone ------------------------------------------------
 
 /// What happens to the cards a player discards.
@@ -498,6 +682,44 @@ fn a_card_discarded_onto_the_library_is_a_card_discarded_this_way() {
 }
 
 #[test]
+fn a_card_with_undefined_characteristics_isnt_a_land_card_nor_a_nonland_card() {
+    cr!("701.9c");
+    for to in [Graveyard, LibraryOfLeng, WheelOfSunAndMoon] {
+        let known = to != LibraryOfLeng;
+        for card in ["Forest", "Hill Giant", "Shock"] {
+            let land = card == "Forest";
+            let what = format!("{to:?}, {card}");
+            // "Target player discards a card. If a land card is discarded this way, return ~ to
+            // its owner's hand."
+            let (mut t, _) = discarding(P1, &[card], to);
+            cast_resolve(&mut t, P0, "Psychic Miasma", &[Entity::Player(P1)]);
+            assert_eq!(t.in_hand(P0, "Psychic Miasma"), known && land, "{what}");
+            // "Whenever an opponent discards a noncreature, nonland card, draw a card."
+            let (mut t, _) = discarding(P1, &[card], to);
+            t.battlefield(P0, "Waste Not");
+            cast_resolve(&mut t, P0, "Mind Rot", &[Entity::Player(P1)]);
+            assert_eq!(t.hand_size(P0) == 1, known && card == "Shock", "{what}");
+            // "Draw X cards, then discard X cards. Create a 1/1 white Spirit creature token with
+            // flying for each card type among cards discarded this way."
+            let (mut t, ids) = discarding(P0, &[card], to);
+            t.lands(P0, "Island", 2);
+            t.answer_choose(P0, &[obj(ids[0])]);
+            let epiphany = t.hand(P0, "Occult Epiphany");
+            t.cast(P0, epiphany).x(1).go();
+            t.resolve_all();
+            let spirits = t.named_on_battlefield("Spirit Token").len();
+            assert_eq!(spirits, usize::from(known), "{what}: {}", t.dump_log());
+            // "Each player discards a card. If you discarded a card this way, draw a card.": it's
+            // a card whatever it is.
+            let (mut t, _) = discarding(P0, &[card], to);
+            t.library_top(P0, "Swamp");
+            cast_resolve(&mut t, P0, "Fanatic of the Harrowing", &[]);
+            assert_eq!(t.hand_size(P0), 1, "{what}: {}", t.dump_log());
+        }
+    }
+}
+
+#[test]
 fn a_discarded_card_revealed_on_its_way_to_a_hidden_zone_is_known() {
     cr!("701.9c", "701.50a", "608.2h");
     ruling!("Wheel of Sun and Moon", "they are instead all revealed");
@@ -513,6 +735,13 @@ fn a_discarded_card_revealed_on_its_way_to_a_hidden_zone_is_known() {
             let informant = cast_resolve(&mut t, P0, "Raffine's Informant", &[]);
             let counters = t.counters(t.g.current(informant), types::counters::PLUS1);
             assert_eq!(counters == 1, known && !land, "{what}");
+            // Recruit: "Draw a card, then discard a card. If you discarded a nonland card, create a
+            // 1/1 white Human Soldier creature token."
+            let (mut t, ids) = discarding(P0, &[card], to);
+            t.answer_choose(P0, &[obj(ids[0])]);
+            cast_resolve(&mut t, P0, "Long Lake Nuisance", &[]);
+            let soldiers = t.named_on_battlefield("Human Soldier Token").len();
+            assert_eq!(soldiers == 1, known && !land, "{what}: {}", t.dump_log());
             // "This creature deals damage to that player equal to that card's mana value."
             let (mut t, _) = discarding(P1, &[card], to);
             t.answer_targets(P0, &[Entity::Player(P1)]);
@@ -530,6 +759,12 @@ fn a_discarded_card_revealed_on_its_way_to_a_hidden_zone_is_known() {
             cast_resolve(&mut t, P0, "Mind Rot", &[Entity::Player(P1)]);
             let zombies = t.named_on_battlefield("Zombie Token").len();
             assert_eq!(zombies == 1, known && !land, "{what}");
+            // "As this enchantment enters, discard your hand."
+            let (mut t, _) = discarding(P0, &[card], to);
+            t.battlefield(P1, "Waste Not");
+            cast_resolve(&mut t, P0, "Heightened Awareness", &[]);
+            let zombies = t.named_on_battlefield("Zombie Token").len();
+            assert_eq!(zombies == 1, known && !land, "{what}: {}", t.dump_log());
         }
     }
 }
@@ -607,7 +842,8 @@ fn a_card_discarded_into_a_hidden_zone_cant_be_found_there() {
         );
         t.advance_to(P0, Step::CombatDamage);
         t.resolve_all();
-        assert_eq!(t.on_battlefield(ids[0]), there, "{to:?} {}", t.dump_log());
+        let giants = t.named_on_battlefield("Hill Giant").len();
+        assert_eq!(giants, there as usize, "{to:?} {}", t.dump_log());
         assert_eq!(in_library(&t, ids[0]), !there, "{to:?} {}", t.dump_log());
         // "Whenever you discard a card, exile that card from your graveyard.", though the card
         // may be revealed on top of the library.
@@ -718,6 +954,34 @@ fn an_effect_about_your_hand_isnt_about_an_opponents() {
 }
 
 #[test]
+fn a_card_in_an_opponents_hand_is_judged_as_the_spell_cast_from_there() {
+    cr!("402.1", "601.2a", "601.2f", "601.3", "702.144a");
+    supported("The Twelfth Doctor");
+    for own in [false, true] {
+        // "Spells you cast from anywhere other than your hand cost {2} less to cast."
+        let (mut t, theirs) = sen_triplets("Hill Giant");
+        t.battlefield(P0, "Sage of the Beyond");
+        t.lands(P0, "Mountain", 2);
+        let mine = t.hand(P0, "Hill Giant");
+        let giant = if own { mine } else { theirs };
+        assert_eq!(can_cast(&mut t, P0, giant, CastMethod::Normal), !own);
+        // "The first spell you cast from anywhere other than your hand each turn has
+        // demonstrate."
+        let (mut t, theirs) = sen_triplets("Shock");
+        t.battlefield(P0, "The Twelfth Doctor");
+        t.lands(P0, "Mountain", 1);
+        let mine = t.hand(P0, "Shock");
+        let shock = if own { mine } else { theirs };
+        t.answer_yes(P0, true);
+        t.cast(P0, shock).target(P1).go();
+        t.resolve_all();
+        // (Its copy, the opponent's, and itself.)
+        let copies = if own { 0 } else { 2 };
+        assert_eq!(t.life(P1), 20 - 2 * (1 + copies), "{own}: {}", t.dump_log());
+    }
+}
+
+#[test]
 fn a_spell_cast_from_an_opponents_graveyard_isnt_cast_from_yours() {
     cr!("400.3", "601.2a", "603.2");
     // "Whenever Wrexial deals combat damage to a player, you may cast target instant or sorcery
@@ -790,6 +1054,13 @@ fn a_mana_ability_that_costs_mana_pays_for_another() {
         &["Izzet Signet", "Dimir Signet", "Mossfire Valley", "Swamp"],
         &["{R}{W/U}{R}{G}", "{R}{R}{G}{B}"],
         &["{R}{R}{G}{G}", "{5}"],
+    );
+    // The Plains pays for the Rugged Prairie, and that for the Cascade Bluffs: the Badlands is
+    // needed for {B}.
+    check(
+        &["Rugged Prairie", "Cascade Bluffs", "Badlands", "Plains"],
+        &["{B}{U}", "{1}{U}{R}{B}"],
+        &["{B}{B}{U}"],
     );
     let signets = ["Izzet", "Golgari", "Selesnya", "Boros", "Dimir"].map(|s| format!("{s} Signet"));
     let mut all: Vec<&str> = signets.iter().map(|s| s.as_str()).collect();
@@ -913,6 +1184,20 @@ fn a_creature_sacrificed_for_mana_isnt_there_to_be_tapped() {
         t.resolve_all();
         assert_eq!(t.life(P1), 20 - 3 * giants, "{}", t.dump_log());
     }
+    // New Blood ({2}{B}{B}): "As an additional cost to cast this spell, tap an untapped Vampire
+    // you control." Ashnod's Altar sacrifices another creature.
+    for (mine, can) in [
+        (&["Vampire Interloper"][..], false),
+        (&["Vampire Interloper", "Memnite"], true),
+    ] {
+        let mine = [&["Swamp", "Swamp", "Ashnod's Altar"][..], mine].concat();
+        let (mut t, blood) = with_spell(&mine, &["Rhox"], &[], "New Blood");
+        let castable = can_cast(&mut t, P0, blood, CastMethod::Normal);
+        assert_eq!(castable, can, "{mine:?}");
+        assert_eq!(t.cast(P0, blood).try_go().is_ok(), can, "{mine:?}");
+        let vampire = t.named_on_battlefield("Vampire Interloper")[0];
+        assert_eq!(t.obj(vampire).tapped, can, "{mine:?}");
+    }
 }
 
 #[test]
@@ -1007,6 +1292,18 @@ fn a_spell_must_be_payable_with_one_of_its_modes_whatever_is_spliced_onto_it() {
                 "{islands} Islands, {hand:?}"
             );
         }
+    }
+    // Phantom Interference ({U}): "+ {1} — Counter target spell unless its controller pays {2}."
+    // can be chosen only while there's a spell to target; "+ {3} — Create a 2/2 ..." always.
+    for (islands, spell, castable) in [(2, false, false), (2, true, true), (4, false, true)] {
+        let mine = times(islands, "Island", &[]);
+        let (mut t, card) = with_spell(&mine, &["Mountain"], &[], "Phantom Interference");
+        if spell {
+            let bolt = t.hand(P1, "Lightning Bolt");
+            t.cast(P1, bolt).target(P0).go();
+        }
+        let can = can_cast(&mut t, P0, card, CastMethod::Normal);
+        assert_eq!(can, castable, "{islands} Islands, a spell: {spell}");
     }
 }
 
@@ -1172,6 +1469,82 @@ fn a_splice_no_target_leaves_payable_isnt_offered() {
 }
 
 #[test]
+fn a_cost_is_offered_if_what_is_chosen_after_it_makes_the_spell_payable() {
+    cr!("601.2b", "601.2c", "601.2f", "702.56a", "702.47a", "702.174a");
+    interp!("unaffordable-choices-arent-offered");
+    // Djinn Illuminatus gives each spell replicate, for its mana cost. Kodama's Reach ({2}{G})
+    // has a creature to target only with Kodama's Might ({G}) spliced onto it, for which Killian
+    // takes off {2}: five Forests pay for replicating it once.
+    let most = |t: &TestGame| {
+        let offered = offers(t).into_iter();
+        let mut replicate = offered.filter(|(name, _)| name.starts_with("replicate"));
+        replicate.next().and_then(|(_, most)| most)
+    };
+    for (forests, hand, times_paid) in [
+        (5, &["Kodama's Might"][..], Some(1)),
+        (5, &["Everdream"], None),
+        (4, &["Kodama's Might"], None),
+    ] {
+        let mine = times(
+            forests,
+            "Forest",
+            &["Djinn Illuminatus", "Killian, Ink Duelist"],
+        );
+        let (mut t, reach) = with_spell(&mine, &[], hand, "Kodama's Reach");
+        let number = Answer::Number(times_paid.unwrap_or(0).into());
+        t.answer(P0, DecisionKind::OptionalCost, number);
+        t.cast(P0, reach).go();
+        assert_eq!(most(&t), times_paid, "{forests} Forests, {hand:?}");
+    }
+    // Into the Flood Maw ({U}) may target an artifact only if its gift is promised. (Hinata: "Spells
+    // you cast cost {1} less to cast for each target.")
+    let mine = times(4, "Island", &["Djinn Illuminatus", "Hinata, Dawn-Crowned"]);
+    let (mut t, maw) = with_spell(&mine, &["Sol Ring"], &[], "Into the Flood Maw");
+    t.answer(P0, DecisionKind::OptionalCost, Answer::Number(3));
+    t.cast(P0, maw).go();
+    assert_eq!(most(&t), Some(3));
+    t.resolve_all();
+    assert_eq!(t.hand_size(P1), 1, "{}", t.dump_log());
+}
+
+#[test]
+fn x_is_what_the_targets_of_a_spliced_card_leave_payable() {
+    cr!("107.3a", "601.2b", "601.2f", "702.47a", "702.47b");
+    // Nourishing Shoal ({X}{G}{G}, "You gain X life.") with Kodama's Might ({G}) spliced onto it
+    // targets a creature: Killian takes off {2}.
+    for (splice, most) in [(true, 4), (false, 3)] {
+        let mine = times(5, "Forest", &["Killian, Ink Duelist"]);
+        let (mut t, shoal) = with_spell(&mine, &[], &["Kodama's Might"], "Nourishing Shoal");
+        t.answer(P0, DecisionKind::OptionalCost, Answer::Bool(splice));
+        t.cast(P0, shoal).go();
+        assert_eq!(offered_x_max(&t, P0), Some(most), "spliced: {splice}");
+    }
+}
+
+#[test]
+fn a_card_isnt_spliced_onto_itself_to_make_it_cheaper() {
+    cr!("702.47a", "601.2f", "601.3");
+    ruling!(
+        "Torrent of Stone",
+        "A card with a splice ability can’t be spliced onto itself because the spell is on the stack (and not in your hand) when you reveal the cards you want to splice onto it."
+    );
+    // Torrent of Stone ({3}{R}, "Splice onto Arcane—Sacrifice two Mountains."). With Hinata it
+    // costs {2}{R} with one target, and {1}{R} with two.
+    let mine = ["Hinata, Dawn-Crowned", "Mountain", "Mountain"];
+    let theirs = ["Hill Giant", "Grizzly Bears"];
+    let torrent = "Torrent of Stone";
+    assert!(!listed(&mine, &theirs, &[], torrent));
+    let (mut t, spell) = with_spell(&mine, &theirs, &[torrent], torrent);
+    assert!(can_cast(&mut t, P0, spell, CastMethod::Normal));
+    let giant = t.named_on_battlefield("Hill Giant")[0];
+    let bears = t.named_on_battlefield("Grizzly Bears")[0];
+    t.cast(P0, spell).target(giant).target(bears).go();
+    assert!(t.named_on_battlefield("Mountain").is_empty());
+    t.resolve_all();
+    assert!(!t.on_battlefield(giant) && !t.on_battlefield(bears));
+}
+
+#[test]
 fn an_arcane_spell_has_only_the_targets_a_card_could_give_it() {
     cr!("702.47a", "702.47b", "601.2c", "601.2f", "601.3");
     ruling!(
@@ -1286,6 +1659,25 @@ fn a_reduction_is_counted_only_while_its_target_or_its_cost_is_possible() {
 }
 
 #[test]
+fn a_spell_only_a_greater_x_makes_payable_can_be_cast() {
+    cr!("202.3e", "107.3a", "601.2b", "601.2f", "601.3");
+    interp!("castability-is-optimistic");
+    // The Scarlet Witch (2/3): "Instant and sorcery spells you cast with mana value 4 or greater
+    // cost {X} less to cast, where X is The Scarlet Witch's power." Stroke of Genius ({X}{2}{U})
+    // costs {2}{U} for X = 0, but {1}{U} for X = 1.
+    for (islands, castable) in [(1, false), (2, true)] {
+        let mine = times(islands, "Island", &["The Scarlet Witch"]);
+        let (mut t, stroke) = with_spell(&mine, &[], &[], "Stroke of Genius");
+        let can = can_cast(&mut t, P0, stroke, CastMethod::Normal);
+        assert_eq!(can, castable, "{islands} Islands");
+        if castable {
+            let stroke = t.cast(P0, stroke).target(P0).go();
+            assert_eq!(x_of(&t, stroke), Some(1));
+        }
+    }
+}
+
+#[test]
 fn a_cost_is_paid_only_as_often_as_an_x_with_a_target_allows() {
     cr!("601.2b", "601.2c", "601.2f", "702.56a", "107.3a");
     ruling!(
@@ -1348,6 +1740,7 @@ fn creatures_that_make_the_mana_arent_there_to_be_tapped_for_teamwork() {
         // With one more creature the Elves are free to make the mana, or the Drum to tap one.
         (&["Grizzly Bears", "Llanowar Elves", "Memnite"], Some(3)),
         (&["Springleaf Drum", "Memnite", "Hill Giant"], Some(2)),
+        (&["Springleaf Drum", "Hill Giant", "Memnite"], Some(2)),
         (&["Springleaf Drum", "Grizzly Bears", "Memnite"], None),
         // The Myr is needed for the mana, and the others have enough power between them.
         (&["Palladium Myr", "Grizzly Bears", "Memnite"], Some(3)),
@@ -1380,12 +1773,75 @@ fn mana_abilities_leave_the_life_the_rest_of_the_cost_takes() {
         let castable = can_cast(&mut t, P0, triumph, CastMethod::Normal);
         assert_eq!(castable, life >= 4, "{life} life");
     }
+    // Ancient Tomb ("{T}: Add {C}{C}. This land deals 2 damage to you.") pays for a Signet, too.
+    let mine = ["Ancient Tomb", "Izzet Signet", "Rakdos Signet"];
+    for life in [3, 4, 5] {
+        let (mut t, triumph) = with_spell(&mine, &["Rhox"], &[], "Bitter Triumph");
+        t.g.players[0].life = life;
+        let castable = can_cast(&mut t, P0, triumph, CastMethod::Normal);
+        assert_eq!(castable, life == 5, "{life} life");
+    }
     let (mut t, triumph) = with_life(5);
     let rhox = t.g.permanents().find(|o| o.is_creature()).unwrap().id;
     t.cast(P0, triumph).target(rhox).go();
     assert_eq!(t.life(P0), 1);
     t.resolve_all();
     assert!(!t.on_battlefield(rhox));
+    // Ashiok: "If you would pay life while your library has at least that many cards in it, exile
+    // that many cards from the top of your library instead." No life is gone then.
+    for ashiok in [false, true] {
+        let mine: &[&str] = match ashiok {
+            true => &["Swamp", "Mana Confluence", "Ashiok, Wicked Manipulator"],
+            false => &["Swamp", "Mana Confluence"],
+        };
+        let (mut t, triumph) = with_spell(mine, &["Rhox"], &[], "Bitter Triumph");
+        t.g.players[0].life = 3;
+        let castable = can_cast(&mut t, P0, triumph, CastMethod::Normal);
+        assert_eq!(castable, ashiok);
+        if ashiok {
+            let library = t.library_size(P0);
+            let rhox = t.named_on_battlefield("Rhox")[0];
+            t.cast(P0, triumph).target(rhox).go();
+            assert_eq!((t.life(P0), library - t.library_size(P0)), (3, 4));
+        }
+    }
+}
+
+#[test]
+fn convoke_by_default_leaves_what_the_rest_of_the_cost_takes() {
+    cr!("702.51a", "702.194a", "601.2g", "601.2h", "119.4", "118.3");
+    // Stoke the Flames ({2}{R}{R}) costs 3 life more as it targets Terror of the Peaks: of 4 life,
+    // 1 is left for a Mana Confluence, so the Giant pays for the last {1}. Ancient Ziggurat's
+    // mana can't be spent on it (which the check whether it can be cast doesn't look at).
+    let mine = times(2, "Mana Confluence", &["Mountain", "Mountain"]);
+    let mine = [&mine[..], &["Ancient Ziggurat", "Hill Giant"]].concat();
+    let theirs = ["Terror of the Peaks"];
+    let (mut t, stoke) = with_spell(&mine, &theirs, &[], "Stoke the Flames");
+    t.g.players[0].life = 4;
+    let terror = t.named_on_battlefield("Terror of the Peaks")[0];
+    t.cast(P0, stoke).target(terror).go();
+    assert_eq!(t.life(P0), 0);
+    let giant = t.named_on_battlefield("Hill Giant")[0];
+    assert!(t.obj(giant).tapped);
+    // Wand of the Worldsoul: "The next spell you cast this turn has convoke." Heroic Teamwork
+    // ({2}{W}) with teamwork 3: the Elves, with power 3, are tapped for that and not for mana,
+    // which the Memnite pays for.
+    let mine = ["Llanowar Elves", "Memnite", "Ancient Ziggurat"];
+    let mine = [&mine[..], &["Plains", "Plains", "Wand of the Worldsoul"]].concat();
+    let (mut t, heroic) = with_spell(&mine, &[], &[], "Heroic Teamwork");
+    let elves = t.named_on_battlefield("Llanowar Elves")[0];
+    t.g.add_counters(obj(elves), types::counters::PLUS1, 2, None);
+    let wand = t.named_on_battlefield("Wand of the Worldsoul")[0];
+    t.g.obj_mut(wand).tapped = false;
+    t.activate(P0, wand, 1, &[]).unwrap();
+    t.resolve_all();
+    t.answer(P0, DecisionKind::OptionalCost, Answer::Bool(true));
+    t.cast(P0, heroic).target(elves).go();
+    let memnite = t.named_on_battlefield("Memnite")[0];
+    assert!(t.obj(memnite).tapped && t.obj(elves).tapped);
+    let hand = t.hand_size(P0);
+    t.resolve_all();
+    assert_eq!(t.hand_size(P0), hand + 1, "{}", t.dump_log());
 }
 
 #[test]

@@ -405,7 +405,7 @@ fn a_commander_put_into_the_command_zone_wasnt_put_into_or_returned_to_the_hand(
 // --- 8. Spells cast from an opponent's hand --------------------------------------------------
 
 /// P0's Sen Triplets lets them play cards from P1's hand this turn; it's P0's main phase.
-fn sen_triplets(name: &str) -> (TestGame, ObjectId) {
+pub fn sen_triplets(name: &str) -> (TestGame, ObjectId) {
     let mut t = TestGame::new(2);
     t.battlefield(P0, "Sen Triplets");
     let theirs = t.hand(P1, name);

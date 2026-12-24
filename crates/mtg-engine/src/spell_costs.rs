@@ -174,14 +174,15 @@ fn could_target(
     spell.casting_card = ctx.casting_card;
     let x = g.obj(card).stack.as_deref().and_then(|si| si.x);
     spell.x = x.unwrap_or(0);
-    // (Once they're chosen, their text is the spell's.)
-    let spliced = g.special.splices_decided == Some(card);
-    let own = if spliced { &g.obj(card).chars } else { chars };
-    let splices = match g.obj(card).zone {
-        Zone::Stack if !spliced => crate::splice::spliceable(g, spell.controller, card),
-        _ => Vec::new(),
+    let on_stack = g.obj(card).zone == Zone::Stack;
+    // (A spell being cast has the text of the cards spliced onto it, once they're chosen.)
+    let chars = if on_stack { &g.obj(card).chars } else { chars };
+    let splices = if on_stack && g.special.splices_decided != Some(card) {
+        crate::splice::spliceable(g, spell.controller, card)
+    } else {
+        Vec::new()
     };
-    let texts = std::iter::once(own).chain(splices.iter().map(|(_, chars, _)| chars));
+    let texts = std::iter::once(chars).chain(splices.iter().map(|(_, chars, _)| chars));
     let mut specs: Vec<TargetSpec> = Vec::new();
     for a in texts.flat_map(|c| &c.abilities) {
         if let AbilityKind::Spell(s) = &a.kind {
@@ -305,7 +306,6 @@ fn assume_targets(
 pub fn spells_change_applies(
     g: &Game,
     card: ObjectId,
-    chars: &Characteristics,
     f: &Filter,
     change: &CostChange,
     ctx: &Ctx,
@@ -313,6 +313,7 @@ pub fn spells_change_applies(
     let f = crate::casting::as_spell_filter(f);
     if undecided(g, card) && filter_has_targets(&f) {
         let mutating = crate::kw::mutate::cast_mutating(g, card);
+        let chars = &g.obj(card).chars;
         let could = |t: &Asked<'_>| could_target(g, card, chars, mutating, t, ctx);
         let known = |n: &str| {
             let cost = n.strip_prefix(crate::kw::offered_costs::PAID_OFFERED_COST)?;

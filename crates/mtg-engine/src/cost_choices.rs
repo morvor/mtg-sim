@@ -356,13 +356,17 @@ impl<'a> Announcing<'a> {
     ) -> Option<bool> {
         let (p, id) = (self.p, self.id);
         // (Which cards are spliced onto it is chosen after all of those: `splice::offer_splices`.)
-        if g.special.splices_decided != Some(id)
-            && (self.more_to_announce(g, &paid)
+        if g.special.splices_decided != Some(id) {
+            if self.more_to_announce(g, &paid)
                 || !crate::kw::offered_costs::offers_for(g, p, id).is_empty()
-                || self.chars.has_subtype("Arcane")
-                || matches!(self.opt.method, CastMethod::Keyword(KeywordKind::Emerge)))
-        {
-            return None;
+                || matches!(self.opt.method, CastMethod::Keyword(KeywordKind::Emerge))
+            {
+                return None;
+            }
+            let with_some = crate::splice::completable_with_some(g, self, extra, &paid, tries);
+            if with_some.is_some() {
+                return with_some;
+            }
         }
         let before = g.obj(id).stack.clone()?;
         let mut cast = before.cast.clone();

@@ -652,26 +652,23 @@ pub fn count_moved(g: &Game, sel: &Sel, found: Vec<Entity>, ctx: &Ctx) -> usize 
     if g.merges.left_together.is_empty() {
         return found.len();
     }
-    if let Sel::Matching(inner, f) = sel {
-        match inner.as_ref() {
+    match sel {
+        Sel::Matching(inner, f) if names_cards(f) => {
+            let Sel::Before(moved) = inner.as_ref() else {
+                return found.len();
+            };
             // As it last existed before it moved: the permanent, there once. Its cards are
             // what it became.
-            Sel::Before(moved) if names_cards(f) => {
-                let of_one = |o: ObjectId| first_of(g, o).is_some();
-                let cards = g.eval_sel_objects(moved, ctx).into_iter();
-                let cards = cards.filter(|o| of_one(*o) && g.matches(*o, f, ctx));
-                let others = found.iter().filter(
-                    |e| !matches!(e, Entity::Object(o) if g.obj(*o).next.is_some_and(of_one)),
-                );
-                return cards.count() + others.count();
-            }
-            Sel::Before(_) => return found.len(),
-            _ if names_cards(f) => return found.len(),
-            _ => {}
+            let of_one = |o: ObjectId| first_of(g, o).is_some();
+            let cards = g.eval_sel_objects(moved, ctx).into_iter();
+            let cards = cards.filter(|o| of_one(*o) && g.matches(*o, f, ctx));
+            let others = found
+                .iter()
+                .filter(|e| !matches!(e, Entity::Object(o) if g.obj(*o).next.is_some_and(of_one)));
+            return cards.count() + others.count();
         }
-    }
-    if !of_variables(sel) {
-        return found.len();
+        sel if !of_variables(sel) => return found.len(),
+        _ => {}
     }
     first_of_those(g, found, |first| moved_by(*first, ctx)).len()
 }

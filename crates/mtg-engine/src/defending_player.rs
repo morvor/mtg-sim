@@ -81,23 +81,14 @@ pub(crate) fn choose_as_it_resolves(
     if !named {
         return;
     }
-    let players: Vec<Entity> = players
-        .into_iter()
-        .filter(|p| g.player(*p).in_game())
-        .map(Entity::Player)
-        .collect();
-    let pick = match players.as_slice() {
-        [] => return,
-        [one] => vec![*one],
-        _ => g.ask_entities(
-            ctx.controller,
-            ctx.source,
-            "Choose the defending player this refers to",
-            players,
-            1,
-            1,
-        ),
-    };
+    let pick = g.ask_entities(
+        ctx.controller,
+        ctx.source,
+        "Choose the defending player this refers to",
+        players.into_iter().map(Entity::Player).collect(),
+        1,
+        1,
+    );
     ctx.set_var(DEFENDER_WITHOUT_ATTACKER, pick);
 }
 

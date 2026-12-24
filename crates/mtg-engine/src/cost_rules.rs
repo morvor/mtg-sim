@@ -743,14 +743,7 @@ fn spend_any_type_static(g: &Game, p: PlayerId, spell: ObjectId) -> bool {
         let ctx = Ctx::new(Some(*src), *ctl);
         matches!(cm.change, CostChange::SpendAnyType)
             && g.player_rel_matches(cm.who, p, &ctx)
-            && crate::spell_costs::spells_change_applies(
-                g,
-                spell,
-                &g.obj(spell).chars,
-                f,
-                &cm.change,
-                &ctx,
-            )
+            && crate::spell_costs::spells_change_applies(g, spell, f, &cm.change, &ctx)
     })
 }
 

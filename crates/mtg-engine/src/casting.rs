@@ -3281,7 +3281,7 @@ impl Game {
                     self.player_rel_matches(cm.who, p, &ctx)
                         && if self.obj(card).zone == Zone::Stack {
                             crate::spell_costs::spells_change_applies(
-                                self, card, chars, f, &cm.change, &ctx,
+                                self, card, f, &cm.change, &ctx,
                             )
                         } else {
                             crate::spell_costs::spells_change_applies_as(
@@ -5428,7 +5428,11 @@ impl Game {
                 ));
                 needs
             },
-            power_needed: crate::cost_needs::power_needed(self, p, parts.clone(), ctx),
+            power_needed: {
+                let mut needed = spend.power_needed.clone();
+                needed.extend(crate::cost_needs::power_needed(self, p, parts.clone(), ctx));
+                needed
+            },
             life_needed: spend.life_needed + crate::cost_needs::life_needed(self, p, parts, ctx),
             ..spend.clone()
         };

@@ -10,6 +10,7 @@ use crate::eval::Ctx;
 use crate::game::*;
 use crate::keywords::KeywordKind;
 use crate::object::Characteristics;
+use crate::target_costs::TRIES;
 use crate::types::*;
 use crate::{Answer, Decision};
 use smol_str::SmolStr;
@@ -131,34 +132,59 @@ fn has_targets((_, card, _): &Spliceable) -> bool {
     })
 }
 
+/// Whether the spell being cast (`announcing`), with the additional costs `extra` recorded as
+/// `paid` and no other but splice costs, could be cast with cards spliced onto it whose targets
+/// make it cheaper, or without them ([`Announcing::completable`]). `None` if there are none.
+pub(crate) fn completable_with_some(
+    g: &mut Game,
+    announcing: &Announcing<'_>,
+    extra: &Cost,
+    paid: &[SmolStr],
+    tries: &mut u32,
+) -> Option<bool> {
+    let (chars, spell) = (announcing.chars, announcing.id);
+    if !crate::target_costs::depends_on_targets(g, chars, announcing.opt) {
+        return None;
+    }
+    let mut cards = spliceable(g, announcing.p, spell);
+    cards.retain(has_targets);
+    if cards.is_empty() {
+        return None;
+    }
+    let before = g.special.splices_decided.replace(spell);
+    let ok = castable_with_some(g, announcing, (chars, extra), paid, &cards, tries);
+    g.special.splices_decided = before;
+    Some(ok)
+}
+
 /// Whether the spell being cast (`announcing`) could be cast with the text `chars` and the
-/// additional costs `extra`, with some of `later` spliced onto it too or none of them: with
-/// some X, modes and targets the total cost could be paid, and it depends on none that's still
-/// to be announced (CR 601.2f).
+/// additional costs `extra` (those announced recorded as `paid`), with some of `later` spliced
+/// onto it too or none of them: with some X, modes and targets the total cost could be paid, and
+/// it depends on none that's still to be announced (CR 601.2f). (`tries`: as for
+/// [`Announcing::completable`].)
 fn castable_with_some(
     g: &mut Game,
     announcing: &Announcing<'_>,
     (chars, extra): (&Characteristics, &Cost),
+    paid: &[SmolStr],
     later: &[Spliceable],
+    tries: &mut u32,
 ) -> bool {
     let (p, spell, opt) = (announcing.p, announcing.id, announcing.opt);
     // (Only for a target could the spell cost less with more cards spliced onto it.)
     let targeted = crate::target_costs::depends_on_targets(g, chars, opt);
     let mut later = later.to_vec();
     later.retain(|c| targeted && has_targets(c));
-    let paid = g.obj(spell).stack.as_deref();
-    let paid = paid.map_or_else(Vec::new, |si| si.cast.paid.clone());
-    let mut tries = crate::target_costs::TRIES;
     let mut castable = |chars: &Characteristics, extra: &Cost, look: Look| {
         let before = std::mem::replace(&mut g.objects[spell.0 as usize].chars, chars.clone());
         let announcing = Announcing {
             declined: announcing.declined.clone(),
             ..Announcing::new(p, spell, chars, opt)
         };
-        let ok = announcing.payable(g, extra, paid.clone())
+        let ok = announcing.payable(g, extra, paid.to_vec())
             && (look == Look::AtBest
                 || announcing
-                    .completable(g, extra, paid.clone(), &mut tries)
+                    .completable(g, extra, paid.to_vec(), tries)
                     .unwrap_or(true));
         g.objects[spell.0 as usize].chars = before;
         ok
@@ -177,8 +203,13 @@ pub(crate) fn offer_splices(g: &mut Game, announcing: &Announcing<'_>, extra: &C
     let mut committed = extra.clone();
     let mut chosen: Vec<(ObjectId, Cost)> = Vec::new();
     let cards = spliceable(g, p, spell);
+    let paid = g.obj(spell).stack.as_deref();
+    let paid = paid.map_or_else(Vec::new, |si| si.cast.paid.clone());
     // (Each check below is of the spell with certain cards spliced onto it.)
     g.special.splices_decided = Some(spell);
+    let castable = |g: &mut Game, with: (&Characteristics, &Cost), later: &[Spliceable]| {
+        castable_with_some(g, announcing, with, &paid, later, &mut TRIES.clone())
+    };
     for (i, offered) in cards.iter().enumerate() {
         let (card, chars, cost) = offered;
         let later = &cards[i + 1..];
@@ -186,10 +217,10 @@ pub(crate) fn offer_splices(g: &mut Game, announcing: &Announcing<'_>, extra: &C
         // (which apply to the splice costs too), those for targets still to be chosen included,
         // the ones the text of this card and of others that may be spliced asks for among them.
         let (spliced, with) = with_splice(&spell_chars, &committed, offered);
-        if !castable_with_some(g, announcing, (&spliced, &with), later) {
+        if !castable(g, (&spliced, &with), later) {
             continue;
         }
-        let needed = !castable_with_some(g, announcing, (&spell_chars, &committed), later);
+        let needed = !castable(g, (&spell_chars, &committed), later);
         let answer = g.ask(
             p,
             Decision::OptionalCost {
