@@ -108,6 +108,13 @@ Evidence: docs/agents/reports/online-research-dec23-2/ (the skeptic files first)
 | 67 | `copy-keeps-the-defending-player` | keep, and mark as unresolvable by the current rules | "Change 66 and I agree with the rest", Dec 24 |
 | 69 | `unpreventable-damage-once-per-source` | switch: one counter for all the damage dealt at once (Tabak, Oct 1, 2015: "combat damage is a single event"; 615.12a); "If a source would deal damage" effects (Nine Lives) stay one for each source | "Change 66 and I agree with the rest", Dec 24 |
 | 70 | `cant-effects-exist-as-the-replaced-event-is-proposed` | keep | "Change 66 and I agree with the rest", Dec 24 |
+| 71 | `replaced-entry-is-the-entry-as-modified` | keep | "agree with all six and I confirm my answer on 7", Dec 24 |
+| 72 | `entering-counters-dont-count-as-it-enters` | keep | "agree with all six and I confirm my answer on 7", Dec 24 |
+| 73 | `taken-spell-stays-with-its-taker` | keep | "agree with all six and I confirm my answer on 7", Dec 24 |
+| 74 | `replaced-entry-does-nothing-as-it-enters` | keep | "agree with all six and I confirm my answer on 7", Dec 24 |
+| 75 | `what-moves-with-an-entering-permanent-isnt-used-for-its-entering` | keep | "agree with all six and I confirm my answer on 7", Dec 24 |
+| 76 | `single-source-lethal-damage-from-this-turns-damage` | keep | "agree with all six and I confirm my answer on 7", Dec 24 |
+| 7 | `keyword-cost-reduction-on-an-alternative-cost-after-increases`, `alternative-keyword-cost-reduction-reduces-additional-costs` | keep, final (confirms the row above) | "agree with all six and I confirm my answer on 7", Dec 24 |
 
 ## Notes
 

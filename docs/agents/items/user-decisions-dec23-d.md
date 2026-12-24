@@ -1,4 +1,4 @@
-# user-decisions-dec23-d: implement the user's answers on the Dec 23 list, items 6 and 11-70 (and later answers)
+# user-decisions-dec23-d: implement the user's answers on the Dec 23 list, items 6, 7 and 11-76
 
 The answers with the user's words are in docs/agents/items/user-decisions-dec23.md, "answered in fives" (never edit it; implement every row there that no earlier item has, items 1-5 and 8-10 being
 user-decisions-dec23-c's); the evidence, the "cleaner form" and the reach are in docs/agents/reports/online-research-dec23-2/ (skeptic files, then arch files). Set each entry to "Decided by the user, Dec 23"
@@ -40,4 +40,6 @@ with their words and the sources; keep the old reading under Alternatives.
 69. `unpreventable-damage-once-per-source`: one application for all the damage dealt to the creature at once, preventable or not; rename the entry. "If a source would deal damage" (Nine Lives) stays one for each source. Log the rulings
     of Unstable Footing and Leyline of Punishment as narrower than stated in docs/RULING_DISCREPANCIES.md. A clean-room subagent updates the replacement reference's reading 26 from a rules-only brief (615.12a, 615.13, 120.4d and the
     cards' rulings).
+7 and 71-76. Keep: "Decided by the user, Dec 24" (7: both entries of the answers file's row). If research-settled-1 has changed one of 72-76 or its evidence since, keep the user's reading and add the evidence; if the evidence
+    contradicts it, say so in the report instead of changing it.
 Merge user-decisions-dec23-c first if it has landed. Reviewer at effort max. Land in chunks. Re-sweep the cards touched (`--names`, --threads 2). Notify.
