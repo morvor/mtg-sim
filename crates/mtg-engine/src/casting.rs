@@ -5460,8 +5460,8 @@ impl Game {
     /// 608.2f), but a land discarded for one and a land sacrificed for another aren't put into
     /// the graveyard together (CR 603.2c), and what the first does is seen by a creature that
     /// the next sacrifices (CR 603.10), also for a spell cast as another one resolves. (What
-    /// several players pay at the same time is one event, `batch_hold`, and what's paid while
-    /// replacement effects are applied is part of theirs, `trigger_timing`.)
+    /// players pay at the same time, or as permanents enter, is held together as one event:
+    /// [`Game::batch_hold`].)
     fn pay_parts(
         &mut self,
         p: PlayerId,
@@ -5476,10 +5476,10 @@ impl Game {
         let mut later = &order[..];
         let casting = ctx.cost_of == Some(crate::rule_statics::payment::CostOf::Spell);
         for instruction in &instructions {
-            match self.batch_hold {
-                0 if casting => self.sequential_step(),
-                0 => self.action_boundary(),
-                _ => {}
+            if casting {
+                self.sequential_step();
+            } else {
+                self.action_boundary();
             }
             for part in instruction {
                 later = &later[1..];

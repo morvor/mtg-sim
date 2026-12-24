@@ -165,3 +165,69 @@ fn two_instructions_are_two_events() {
         }
     }
 }
+
+/// What several players pay at the same time is one event, though each pays a cost: Fandaniel
+/// ("At the beginning of your end step, each opponent may sacrifice a nontoken creature of their
+/// choice. Each opponent who doesn't loses 2 life for each instant and sorcery card in your
+/// graveyard.") and Chainsaw ("Whenever one or more creatures die, put a rev counter on this
+/// Equipment.").
+#[test]
+fn what_several_players_pay_at_the_same_time_is_one_event() {
+    cr!("101.4", "118.12", "603.2c", "608.2e");
+    ruling!(
+        "Fandaniel, Telophoroi Ascian",
+        "Then each of the chosen creatures are sacrificed simultaneously."
+    );
+    let fandaniel = "Fandaniel, Telophoroi Ascian";
+    supported(fandaniel);
+    supported("Chainsaw");
+    let mut t = TestGame::new(3);
+    t.battlefield(P0, fandaniel);
+    t.graveyard(P0, "Divination");
+    let saw = t.battlefield(P0, "Chainsaw");
+    let theirs = [P1, P2].map(|p| {
+        let bears = t.battlefield(p, "Grizzly Bears");
+        t.answer_choose(p, &[bears.into()]);
+        t.answer_yes(p, true);
+        bears
+    });
+    t.advance_to(P0, Step::End);
+    t.resolve_all();
+    assert!(theirs.iter().all(|b| !t.on_battlefield(*b)));
+    assert_eq!((t.life(P1), t.life(P2)), (20, 20));
+    assert_eq!(t.counters(saw, "rev"), 1);
+}
+
+/// What players pay as permanents enter together is paid together, as part of that event
+/// (register `entries-worked-out-before-anything-moves`): each of two opponents pays 1 life for
+/// a Phyrexian Processor ("As this artifact enters, pay any amount of life.") that Open the
+/// Vaults returns, with Ob Nixilis ("Whenever one or more opponents each lose exactly 1 life,
+/// put a +1/+1 counter on Ob Nixilis. ...").
+#[test]
+fn what_is_paid_as_permanents_enter_together_is_one_event() {
+    cr!("603.2c", "614.1c", "614.6");
+    interp!("entries-worked-out-before-anything-moves");
+    ruling!(
+        "Ob Nixilis, Captive Kingpin",
+        "Ob Nixilis's last ability will trigger if an opponent is dealt exactly 1 damage, pays exactly 1 life"
+    );
+    let nixilis = "Ob Nixilis, Captive Kingpin";
+    for c in [nixilis, "Open the Vaults", "Phyrexian Processor"] {
+        supported(c);
+    }
+    let mut t = TestGame::new(3);
+    t.set_step(P0, Step::PrecombatMain);
+    t.battlefield(P0, nixilis);
+    for p in [P1, P2] {
+        t.graveyard(p, "Phyrexian Processor");
+        t.answer(p, DecisionKind::Number, Answer::Number(1));
+    }
+    t.lands(P0, "Plains", 6);
+    let vaults = t.hand(P0, "Open the Vaults");
+    t.cast(P0, vaults).go();
+    t.resolve();
+    t.settle();
+    assert_eq!(t.named_on_battlefield("Phyrexian Processor").len(), 2);
+    assert_eq!((t.life(P1), t.life(P2)), (19, 19));
+    assert_eq!(triggers_of(&t, nixilis), 1);
+}
