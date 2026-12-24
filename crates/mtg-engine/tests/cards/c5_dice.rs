@@ -475,12 +475,15 @@ fn mr_house_rolls_an_extra_die_for_each_mana_from_treasures() {
 
 #[test]
 fn wand_of_wonder_shuffles_the_rest_back_and_casts_from_the_cards_left_in_exile() {
-    cr!("706.3a", "701.24a");
+    cr!("706.3a", "701.24a", "701.24d");
     // P1 exiles a Mountain, then Divination; P2 exiles Opt. X is one: P0 casts
     // Divination; the Mountain was shuffled back, and Opt stays in exile.
     let mut t = TestGame::new(3);
     t.set_step(P0, Step::PrecombatMain);
     let wand = t.battlefield(P0, "Wand of Wonder");
+    // "Whenever a spell or ability causes a player to shuffle their library, ~ deals 2 damage
+    // to that player."
+    t.battlefield(P0, "Psychogenic Probe");
     let div = t.library_top(P1, "Divination");
     let mountain = t.library_top(P1, "Mountain");
     let opt = t.library_top(P2, "Opt");
@@ -511,4 +514,7 @@ fn wand_of_wonder_shuffles_the_rest_back_and_casts_from_the_cards_left_in_exile(
     assert_eq!(t.hand_size(P0), hand + 2, "Divination was cast");
     assert!(matches!(t.zone(mountain), mtg_engine::object::Zone::Library(p) if p == P1));
     assert_eq!(t.zone(opt), mtg_engine::object::Zone::Exile);
+    // Each opponent shuffled the rest of their own cards into their own library, once; P2 had
+    // nothing to shuffle into it, but shuffled it all the same (CR 701.24d).
+    assert_eq!([t.life(P1), t.life(P2)], [18, 18]);
 }
