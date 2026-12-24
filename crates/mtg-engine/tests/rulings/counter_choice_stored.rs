@@ -187,6 +187,14 @@ fn bolster_can_choose_a_creature_that_cant_have_counters() {
         assert_eq!(t.counters(angel, counters::PLUS1), on_angel);
         assert_eq!(t.counters(keepers, counters::PLUS1), 0);
     }
+    // A player who gives no answer bolsters the creature that gets the counters.
+    let mut t = TestGame::new(2);
+    t.set_step(P0, Step::PrecombatMain);
+    t.battlefield(P0, "Melira's Keepers");
+    let angel = t.battlefield(P0, "Serra Angel");
+    cast_new(&mut t, P0, "Honor's Reward", &[]);
+    t.resolve_all();
+    assert_eq!(t.counters(angel, counters::PLUS1), 2);
 }
 
 #[test]

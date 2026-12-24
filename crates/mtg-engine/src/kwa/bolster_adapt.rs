@@ -25,10 +25,12 @@ pub fn bolster(g: &mut Game, p: PlayerId, n: u32, source: Option<ObjectId>) -> O
     let least = mine.iter().map(|o| g.obj(*o).toughness()).min()?;
     // Choosing comes before putting the counters (CR 701.39a), so a creature that can't have
     // them can be chosen (register `counter-choice-excludes-what-cant-have-them`).
-    let tied: Vec<ObjectId> = mine
+    let mut tied: Vec<ObjectId> = mine
         .into_iter()
         .filter(|o| g.obj(*o).toughness() == least)
         .collect();
+    // (The first is the default: one that gets the counters, if there is one.)
+    tied.sort_by_key(|o| crate::counter_rules::counters_prevented(g, *o, counters::PLUS1));
     let pick = g
         .ask_objects(
             p,
