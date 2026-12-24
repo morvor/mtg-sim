@@ -297,8 +297,8 @@ fn spells_you_control_have(l: &str, text: &str, _ctx: &CompileContext) -> Option
         }
     }
     // Only keywords whose rules the engine applies to a spell on the stack (a damage
-    // source's lifelink and deathtouch, split second while it's on the stack). Others,
-    // such as rebound (not implemented), would compile to a grant that does nothing.
+    // source's lifelink and deathtouch, split second while it's on the stack). Others would
+    // compile to a grant that does nothing (Cast Through Time's rebound: `k702_084_097`).
     let kws = keyword_list(kws)?;
     if !kws.iter().all(|k| {
         matches!(

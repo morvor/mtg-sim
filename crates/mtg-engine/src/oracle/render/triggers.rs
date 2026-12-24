@@ -287,7 +287,13 @@ impl Renderer<'_> {
             s.push_str(" This ability triggers only once each turn.");
         }
         if t.do_once_per_turn {
-            s.push_str(" Do this only once each turn.");
+            // (Before "Whenever you reveal a card ... this way", a reflexive trigger:
+            // Priority Boarding.)
+            let once = " Do this only once each turn.";
+            match s.find(super::custom_nodes::WHENEVER_YOU_REVEAL) {
+                Some(at) => s.insert_str(at, once),
+                None => s.push_str(once),
+            }
         }
         match t.limit {
             Some(TriggerLimit::Once) => s.push_str(" This ability triggers only once."),
@@ -1467,28 +1473,6 @@ impl Renderer<'_> {
                     .cloned()
                     .unwrap_or(Filter::Any);
                 let n = self.noun_det(&f, Det::A);
-                Ev::new("you", format!("reveal {n} this way"))
-            }
-            // "Whenever you reveal a card with mana value less than the result this way"
-            // (Priority Boarding): revealed by the linked ability
-            // (`kw/revealed_this_way.rs`).
-            TriggerCond::Custom(n) if n == crate::kw::revealed_this_way::REVEALED_THIS_WAY => {
-                Ev::new("you", "reveal a card this way".to_string())
-            }
-            TriggerCond::Where {
-                trigger,
-                cond: Condition::SelMatches(Sel::TriggerObject, f),
-            } if matches!(trigger.as_ref(), TriggerCond::Custom(n)
-                if n == crate::kw::revealed_this_way::REVEALED_THIS_WAY) =>
-            {
-                let n = match f {
-                    Filter::ManaValue(Cmp::Lt, v)
-                        if matches!(v.as_ref(), Value::Custom(c) if c == crate::dice::THE_RESULT) =>
-                    {
-                        "a card with mana value less than the result".to_string()
-                    }
-                    f => self.noun_det(f, Det::A),
-                };
                 Ev::new("you", format!("reveal {n} this way"))
             }
             // "Whenever one or more creatures attack you": attacking you, not a

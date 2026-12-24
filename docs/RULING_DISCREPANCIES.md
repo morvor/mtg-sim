@@ -346,6 +346,15 @@ no clear explanation goes to the coordinator as a conflict case first.
 - Engine: follows the first ruling and 608.2d: an Aura with nothing it could enchant isn't offered, and is offered later in the auction once something could be enchanted.
 - Recorded: no exemption; register `unenterable-aura-not-chosen`; test `tests/cards/loop_totals.rs` (`thieves_auction_puts_each_card_back_one_at_a_time_in_turn_order`, which cites the first ruling and, of the second, only that the Aura can still be chosen later).
 
+### Bludgeon Brawl: "The affected artifacts retain their other types"
+- Kind: inconsistent
+- Status: decided
+- Ruling, Bludgeon Brawl (2011-06-01): "The affected artifacts retain their other types and abilities."
+- Conflicts with: CR 205.1a: "... Similarly, when an effect sets one or more of an object’s subtypes, the new subtype(s) replaces any existing subtypes from the appropriate set (creature types, land types, artifact types, enchantment types, planeswalker types, or spell types). ..." and 205.1b, which keeps them only for "effects that use phrases such as “in addition to its other types” or that state that something is “still a [type, supertype, or subtype].”" The card has no such words: "Each noncreature, non-Equipment artifact is an Equipment with equip {X} and "Equipped creature gets +X/+0," where X is that artifact's mana value." Swift Reconfiguration's ruling (2022-02-18) replaces an artifact type the same way: "... that permanent becomes a Vehicle and loses the Equipment subtype. ..."
+- Evidence: the ruling's own card is the only source found for it; its "types" is right of card types and of subtypes of other sets (205.1a removes neither), and its "abilities" is right. Dan Lewis has the same ruling word for word, and for that card it's right: "Equipment in addition to their other types". Judges read the card by the rule: a meeting in Fort Wayne, Dec 9, 2014, "they are overwritten" (https://shinedex.wordpress.com/2014/12/10/ft-wayne-judges-meeting-2014-12-09/); RulesGuru question 603 (https://rulesguru.org/?603). Investigated in work item user-list-dec23 (docs/agents/reports/online-research-dec23-2/skeptic_5.md, case 7), which recommended following the ruling; the user, Dec 23: "25 should be changed but noted as a contradiction between the CR and the ruling, but all of the others are correct".
+- Engine: Equipment replaces the artifact's other artifact types (no Treasure, Food, Vehicle, Fortification); its card types, its subtypes of other sets and its abilities stay.
+- Recorded: exemption `docs/rulings-exemptions/user-decisions-dec23-d.tsv` (its "retain their other types", for artifact types); register `equipment-replaces-other-artifact-types`; tests `tests/cards/m_bludgeon_brawl.rs` (`equipment_replaces_the_other_artifact_types`, `subtypes_of_other_sets_stay`), which cite its "and abilities".
+
 ## Narrower than stated
 
 ### Tempt with Glory and the other tempting offers: "starting with the opponent on your left"
@@ -1133,6 +1142,15 @@ no clear explanation goes to the coordinator as a conflict case first.
 - Evidence: the ruling (2017-09-29, given again on 2026-06-29) dates from when a commander could go to the command zone instead of being exiled. Since the change of 2020 (the year is the research report's; no dated CR text was compared) it is exiled first and moves afterwards. The number of lands is the same either way, and only the example in parentheses is out of date. Found in the outside research of Dec 23 (work item research-settled-2).
 - Engine: an attacking commander is exiled and counts, and its owner may then move it as a state-based action (the two halves are tested separately).
 - Recorded: no exemption: the ruling is cited without the example; tests `tests/rulings/r_p080_spells.rs` (`settle_the_wreckage_exiles_hexproof_attackers_and_counts_them`), `tests/cr/r903_commander.rs` (`a_commander_newly_in_a_graveyard_or_exile_may_go_to_the_command_zone`).
+
+### Volrath's Shapeshifter: "those characteristics are not acquired"
+- Kind: outdated
+- Status: decided
+- Ruling, Volrath's Shapeshifter (2004-10-04): "If the top card in the graveyard has any other undefined characteristics, then those characteristics are not acquired and the shapeshifter uses the characteristic from its own card."
+- Conflicts with: CR 612.6: "One card (Volrath’s Shapeshifter) states that an object has the “full text” of another object. This changes not just the text that appears in the object’s text box and type line, but also changes the text that represents its name, mana cost, color indicator, power, and toughness." and 202.3a: "The mana value of an object with no mana cost is 0, ..." With Dryad Arbor on top of the graveyard, the ruling keeps the Shapeshifter's {1}{U}{U}; the rule replaces it with the card's absent mana cost.
+- Evidence: the rule on "full text" first appears in the CR of 2009-07-08 (611.5; archived texts at https://github.com/pit142857/mtg-cr), after the ruling. Mark Gottlieb, then rules manager, Jan 29, 2009: "Volrath's Shapeshifter changes all its text, and expands the definition of "text" to include color and mana cost, among other things." The ruling goes back to newsgroup answers of 1998 about creatures with */* (Paul Barclay, Feb 27, 1998; Beth Moursund, Mar 31, 1998). Investigated in work item user-list-dec23 (docs/agents/reports/online-research-dec23-2/skeptic_1.md, case 3); the user, Dec 23: "I agree with all recommendations here".
+- Engine: the Shapeshifter has no mana cost, mana value 0, and only the card's colors (Dryad Arbor: green).
+- Recorded: exemption `docs/rulings-exemptions/user-decisions-dec23-d.tsv`; register `full-text-undefined-mana-cost`; test `tests/rulings/r_p024_misc.rs` (`volraths_shapeshifter_has_no_mana_cost_with_the_full_text_of_a_card_without_one`).
 
 ## Withdrawn rulings
 

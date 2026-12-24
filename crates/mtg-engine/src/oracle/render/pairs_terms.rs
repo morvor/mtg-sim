@@ -6,6 +6,54 @@ use super::players::Case;
 use super::*;
 
 impl Renderer<'_> {
+    /// "Sacrifice two Swamps. If you can't, ..." (Infernal Denizen), "exile two cards from your
+    /// graveyard. If you can't, ..." (Egon): an instruction followed only if there's enough
+    /// for all of it.
+    pub(crate) fn all_or_none(
+        &mut self,
+        cond: &Condition,
+        then: &Effect,
+        otherwise: &Effect,
+    ) -> Option<String> {
+        let Condition::Compare(Value::Count(enough), Cmp::Ge, n) = cond else {
+            return None;
+        };
+        let (filter, count) = match then {
+            Effect::Sacrifice {
+                who: PlayerRef::You,
+                filter,
+                count,
+            } => {
+                let can_be = Filter::Custom(
+                    crate::oracle::patterns::replacement_bodies::CAN_BE_SACRIFICED.into(),
+                );
+                (Filter::and(vec![filter.clone(), can_be]), count)
+            }
+            Effect::Exile {
+                what:
+                    Sel::Choose {
+                        chooser: PlayerRef::You,
+                        filter,
+                        count,
+                        up_to: false,
+                        ..
+                    },
+                ..
+            } => (filter.clone(), count),
+            _ => return None,
+        };
+        let same = format!("{enough:?} {n:?}") == format!("{filter:?} {count:?}");
+        if !same || matches!(otherwise, Effect::Noop) {
+            return None;
+        }
+        let instruction = self.effect(then);
+        let instead = self.effect(otherwise);
+        Some(format!(
+            "{instruction}. If you can't, {}",
+            lower_first(&instead)
+        ))
+    }
+
     /// "If ~ would enter, you may discard a land card instead. If you do, put ~ onto the
     /// battlefield. If you don't, put it into its owner's graveyard." (Mox Diamond, a
     /// choice) and "If ~ would enter, sacrifice a Forest instead. If you do, ..." (Lake of
@@ -215,7 +263,8 @@ impl Renderer<'_> {
         let Filter::And(v) = affected else {
             return None;
         };
-        let [Filter::Spell, Filter::ControlledBy(PlayerRel::You), Filter::Custom(n)] = v.as_slice()
+        let [Filter::Spell, Filter::ControlledBy(PlayerRel::You) | Filter::CastBy(PlayerRel::You), Filter::Custom(n)] =
+            v.as_slice()
         else {
             return None;
         };

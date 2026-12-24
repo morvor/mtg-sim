@@ -327,3 +327,15 @@ Format and kinds: `docs/agents/items/interpretation-register.md`; index:
 - Affects: in games with shared team turns only: Delirium, Arcum's Whistle, Nettling Imp, Norritt.
 - Code: `crates/mtg-engine/src/teams.rs` (`choose_active_player`, `active_player_of_a_target`); `crates/mtg-engine/src/eval.rs` (`PlayerRef::ActivePlayer`).
 - Tests: `tests/cr/r805_004a_your_turn_for_each_player.rs` (`delirium_can_target_a_creature_of_each_player_of_the_active_team`, `arcums_whistle_asks_the_active_player_who_controls_the_target`).
+
+## controls-the-most-with-none: When nobody controls a creature, every player "controls the most creatures"
+- Kind: interpretation
+- Status: provisional
+- Rules: 608.2c "The controller of the spell or ability follows its instructions in the order written. ..." (no rule defines "the most")
+- Question: No Witnesses: "Each player who controls the most creatures investigates. Then destroy all creatures." No player controls a creature. Does anyone investigate?
+- Decision: Provisional (work item other-engines-bugs-1, Dec 24). Everyone does: all are tied, with zero.
+- Alternatives: Nobody does: a player with no creatures doesn't "control the most creatures". In favor: Custodi Squire (2017-06-13), on votes: "If a choice has no votes, it can’t have the most votes. If all choices have zero votes, the voting ability has no effect." XMage does this.
+- Why: The nearest ruling on what players control, Tectonic Hellion (2019-08-23): "If more than one player controls the most lands, each of those players sacrifices two lands. If everyone controls the same number of lands, everyone sacrifices two lands." It makes no exception for zero (where it wouldn't matter). The ruling on votes is about choices nobody picked, in effects that read "with the most votes or tied for most votes". Forge and gorge give each player a Clue (https://github.com/adams-shaun/gorge-compliance/blob/main/docs/upstream-bugs.md, whose author found no ruling either). Searched online on Dec 24 (Gatherer's rulings, judges' answers): nothing on zero.
+- Affects: No Witnesses alone. Of the other cards that compare what players control, "each player who controls the most lands" (Tectonic Hellion), "defending player controls the most creatures or is tied for the most" (Hooded Horror) and "each player who controls the fewest creatures" (Gor Muldrak, Amphinologist) read ties the same way, and with none of the objects the question doesn't change anything or isn't in doubt.
+- Code: `crates/mtg-engine/src/oracle/patterns/choice_grammar.rs` ("each player who controls the most").
+- Tests: `tests/rulings/other_engines_xmage_2.rs` (`every_player_tied_for_the_most_creatures_investigates_even_with_none`).

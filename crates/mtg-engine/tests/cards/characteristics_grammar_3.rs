@@ -1,6 +1,6 @@
 //! Characteristic-changing grammar, the "other" family: life paid as a permanent entered
 //! (CR 607.2g, 614.12a), {X} defined by an activated ability's text (CR 107.3c),
-//! conditional power and toughness setting (not a CDA, CR 604.3a), counting an
+//! power and toughness defined under two opposite conditions (one CDA, CR 604.3a), counting an
 //! object's types, and "you lose all but 1 life".
 
 use crate::basic_effects_common::*;
@@ -115,7 +115,8 @@ fn soul_foundrys_x_is_the_mana_value_of_the_exiled_card() {
 
 #[test]
 fn gaeas_liege_counts_forests_of_the_defending_player_while_attacking() {
-    cr!("604.3a", "613.4b", "113.6");
+    cr!("604.3", "604.3a", "208.2a", "113.2c");
+    interp!("conditional-pt-setting-not-cda");
     ruling!(
         "Gaea's Liege",
         "use the \"not attacking\" power and toughness"
@@ -125,15 +126,14 @@ fn gaeas_liege_counts_forests_of_the_defending_player_while_attacking() {
     let liege = t.battlefield(P0, "Gaea's Liege");
     t.lands(P0, "Forest", 3);
     t.lands(P1, "Forest", 5);
-    // Abilities that set power and toughness only if a condition is met aren't
-    // characteristic-defining abilities (CR 604.3a(5)): they don't function off the
-    // battlefield, where the card is 0/0.
+    // Its two sentences are one characteristic-defining ability, which works in every zone:
+    // a card that isn't on the battlefield isn't attacking.
     let in_hand = t.hand(P0, "Gaea's Liege");
     let dead = t.graveyard(P0, "Gaea's Liege");
     t.g.recompute();
     assert_eq!(t.pt(liege), (3, 3));
-    assert_eq!(t.pt(in_hand), (0, 0));
-    assert_eq!(t.pt(dead), (0, 0));
+    assert_eq!(t.pt(in_hand), (3, 3));
+    assert_eq!(t.pt(dead), (3, 3));
     t.advance_to(P0, Step::BeginningOfCombat);
     t.answer(
         P0,
@@ -142,7 +142,46 @@ fn gaeas_liege_counts_forests_of_the_defending_player_while_attacking() {
     );
     t.advance_to(P0, Step::DeclareAttackers);
     assert_eq!(t.pt(liege), (5, 5));
+    assert_eq!(t.pt(dead), (3, 3));
     t.advance_to(P0, Step::EndOfCombat);
+    assert_eq!(t.life(P1), 15);
+}
+
+/// In a multiplayer game "defending player" is the player Gaea's Liege attacks, or the
+/// controller of the planeswalker it attacks. Sacrificed for Fling, it deals the damage of
+/// the power it last had, attacking.
+#[test]
+fn gaeas_liege_counts_forests_of_the_one_player_it_attacks() {
+    cr!("508.5", "508.5a", "608.2h", "604.3");
+    interp!("conditional-pt-setting-not-cda");
+    let board = |attacked: &dyn Fn(&mut TestGame) -> Entity| {
+        let mut t = TestGame::new(3);
+        t.set_step(P0, Step::PrecombatMain);
+        let liege = t.battlefield(P0, "Gaea's Liege");
+        t.lands(P0, "Forest", 3);
+        t.lands(P1, "Forest", 1);
+        t.lands(P2, "Forest", 5);
+        let to = attacked(&mut t);
+        t.advance_to(P0, Step::BeginningOfCombat);
+        t.answer(
+            P0,
+            DecisionKind::Attackers,
+            Answer::Attackers(vec![(liege, to)]),
+        );
+        t.advance_to(P0, Step::DeclareAttackers);
+        (t, liege)
+    };
+    let (t, liege) = board(&|t| Entity::Object(t.battlefield(P1, "Jace Beleren")));
+    assert_eq!(t.pt(liege), (1, 1));
+    let (mut t, liege) = board(&|_| Entity::Player(P2));
+    assert_eq!(t.pt(liege), (5, 5));
+    let fling = t.hand(P0, "Fling");
+    t.lands(P0, "Mountain", 2);
+    t.answer_choose(P0, &[Entity::Object(liege)]);
+    t.cast(P0, fling).target(P1).go();
+    assert!(t.in_graveyard(P0, "Gaea's Liege"));
+    assert_eq!(t.pt(liege), (3, 3));
+    t.resolve_all();
     assert_eq!(t.life(P1), 15);
 }
 
