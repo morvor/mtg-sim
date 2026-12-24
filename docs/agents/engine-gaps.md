@@ -3122,3 +3122,14 @@ Both compile and do the wrong thing. Found by compiling made-up texts (`mtg-tool
 - **"That creature" after exiling a card** (S). "Whenever another creature you control enters, you may exile target creature card from a graveyard. If you do,
   that creature gets +1/+1 until end of turn.": the bonus goes to the exiled card. "That creature" is a permanent (CR 109.2), so it's the one that entered, as
   `if_this_way` (`oracle/patterns/conditions_this_way.rs`) now reads it after "if a card is exiled this way".
+
+## Left by the review of user-decisions-dec23-d, points 21, 22, 24, 27, 28 and 31 (Dec 24), not the item's
+
+- **Hundreds of token copies of an Equipment or a lord take minutes** (M; `depends_on` and `pick_next_effect` in `layers.rs`, `layer_independence.rs`).
+  The sweep stops game 1 of Primal Vigor as a hang on turn 21 (`mtg-sim --every-card --from 21111 --count 1 --game 1 --max-turns 30 --log`, in a pool of
+  33,038 cards), so the card isn't verified (`fuzz-clean`). With eight Primal Vigors on the battlefield each activation of Chrome Dome creates 256 copies of
+  Leather Armor, and as each of the second 256 enters, the whole board's characteristics are worked out, in time growing with the cube of the copies (each
+  time an effect of a layer is picked, the objects each effect applies to are listed again). `Filter::Other`, `Filter::Attached` and
+  `Filter::AttachedToSource` look at no characteristic, so `layer_independence.rs` can say so. Tried: not enough. It settles layer 7c ("equipped creature gets
+  +0/+1", "other artifact creatures you control get +1/+0"), but "and has ward {1}" (layer 6) looks at abilities, which its copies give too, though an
+  unattached one gives them to nothing. What's left: keep those lists from one pick to the next while no effect applied has touched an object.
