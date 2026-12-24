@@ -626,33 +626,6 @@ impl Renderer<'_> {
                 then,
                 otherwise,
             } => self.if_effect(cond, then, otherwise),
-            // "You may play an additional land this turn": the permission is the choice
-            // (playing a land is optional anyway, CR 305.1), so the "may" is said once.
-            Effect::May { who, effect }
-                if same_player(who, &PlayerRef::You)
-                    && matches!(
-                        effect.as_ref(),
-                        Effect::AddPlayerEffect {
-                            who: PlayerRef::You,
-                            effect: PlayerModification::AdditionalLandPlays(_),
-                            duration: Duration::ThisTurn,
-                        }
-                    ) =>
-            {
-                self.effect(effect)
-            }
-            // "When ~ dies, you may cast it from your graveyard ...": a permission to cast
-            // is a choice already (CR 601.1a, 608.2d), so the "may" is said once.
-            Effect::May { who, effect }
-                if same_player(who, &PlayerRef::You)
-                    && matches!(
-                        effect.as_ref(),
-                        Effect::WithPlayTerms { effect: g, .. }
-                            if matches!(g.as_ref(), Effect::GrantPlayPermission { who: PlayerRef::You, .. })
-                    ) =>
-            {
-                self.effect(effect)
-            }
             // "You may repeat this process any number of times." (CR 608.2c): each time
             // it's done, you may again.
             Effect::May {

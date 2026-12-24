@@ -706,6 +706,24 @@ pub fn parse_effect_text(t: &str, b: &mut Builder) -> Option<Effect> {
     Some(crate::trigger_timing::join_instructions(effects))
 }
 
+/// Whether `e` only allows a player to play something for a while ("you may play an additional
+/// land this turn", CR 305.2; "you may cast it from your graveyard ... until the end of your
+/// next turn", CR 601.3): they choose to when they could play it, so there's nothing to choose
+/// as the effect is created.
+fn only_permits(e: &Effect) -> bool {
+    match e {
+        Effect::GrantPlayPermission { .. }
+        | Effect::AddPlayerEffect {
+            effect: PlayerModification::AdditionalLandPlays(_),
+            ..
+        } => true,
+        Effect::WithPlayTerms { effect, .. } | Effect::Repeat { effect, .. } => {
+            only_permits(effect)
+        }
+        _ => false,
+    }
+}
+
 /// Parses one sentence.
 pub fn parse_sentence(s: &str, b: &mut Builder) -> Option<Effect> {
     let lower = s.to_lowercase();
@@ -796,7 +814,7 @@ pub fn parse_sentence(s: &str, b: &mut Builder) -> Option<Effect> {
         }
         let e = parse_clause(r, b)?;
         // "You may pay {1}{G} any number of times": how many times is the choice.
-        if matches!(e, Effect::PayAnyNumberOfTimes { .. }) {
+        if matches!(e, Effect::PayAnyNumberOfTimes { .. }) || only_permits(&e) {
             return Some(e);
         }
         return Some(Effect::May {
