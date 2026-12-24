@@ -1,7 +1,7 @@
-//! CR 601.2g-h, 602.2b: a permanent sacrificed to another permanent's mana ability as a cost is
-//! paid may be one of the cards that the cost then exiles from its player's graveyard, if its
-//! card gets there and the cost doesn't need the permanent itself (register
-//! `default-cost-helpers`).
+//! CR 601.2g-h, 602.2b: a permanent sacrificed to another permanent's mana ability, or to its
+//! own that sacrifices any of a kind, as a cost is paid may be one of the cards that the cost
+//! then exiles from its player's graveyard, if its card gets there and the cost doesn't need
+//! the permanent itself (register `default-cost-helpers`).
 
 use crate::r105_util::card_from_text;
 use crate::r601_audit_common::*;
@@ -121,6 +121,35 @@ fn a_permanent_sacrificed_for_mana_is_the_creature_card_stitched_drake_exiles() 
         assert_eq!(r.is_ok(), castable, "{permanent}");
         assert_eq!(t.on_battlefield(permanent_id), !castable, "{permanent}");
         assert_eq!(t.zone(permanent_id) == Zone::Exile, castable, "{permanent}");
+    }
+}
+
+/// Skirk Prospector ("Sacrifice a Goblin: Add {R}."), Thermopod and Krark-Clan Ironworks may be
+/// sacrificed to their own ability, and be the second card exiled; Phyrexian Altar, which isn't
+/// a creature, may not.
+#[test]
+fn a_permanent_may_be_chosen_for_its_own_ability() {
+    cr!("118.3", "601.2g", "601.2h", "602.2b");
+    interp!("default-cost-helpers");
+    ruling!(
+        "Skirk Prospector",
+        "You can sacrifice any Goblin you control to activate Skirk Prospector’s activated ability, including Skirk Prospector itself."
+    );
+    for (permanent, payable) in [
+        ("Skirk Prospector", true),
+        ("Thermopod", true),
+        ("Krark-Clan Ironworks", true),
+        ("Phyrexian Altar", false),
+    ] {
+        supported(permanent);
+        let cost = "{1}, Exile two cards from your graveyard";
+        let (mut t, shrine) = shrine(cost, &[permanent], &["Forest"]);
+        assert_eq!(offered(&mut t, shrine), payable, "{permanent}");
+        let r = t.activate(P0, shrine, 0, &[]);
+        assert_eq!(r.is_ok(), payable, "{permanent}");
+        let exiled = if payable { 2 } else { 0 };
+        assert_eq!(t.g.exile.len(), exiled, "{permanent}");
+        assert_eq!(t.named_on_battlefield(permanent).is_empty(), payable);
     }
 }
 

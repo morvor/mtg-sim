@@ -3917,8 +3917,8 @@ struct Planner<'a> {
     cards_left: usize,
     /// Mana abilities put cards into the graveyard for another part of the cost
     /// ([`Req::Card`], [`FedToDelve::first`]), and every symbol to pay is a Phyrexian one: at
-    /// least one is then paid with mana. With 2 life for each, the total cost would include no mana payment, and no
-    /// mana ability could be activated (CR 601.2b, 601.2g).
+    /// least one is then paid with mana. With 2 life for each, the total cost would include no
+    /// mana payment, and no mana ability could be activated (CR 601.2b, 601.2g).
     one_with_mana: bool,
     /// The most sources that sacrifice their own permanent ([`FedToDelve::most`]). With such
     /// a limit there is another payment already, so that this search is given up after
@@ -5803,8 +5803,8 @@ pub(crate) fn activate_plan(
     Some(())
 }
 
-/// The mana abilities with which `p` could sacrifice one of `objects`, a permanent other than
-/// the ability's own, one at a time and for no mana, with each type of mana it could make.
+/// The mana abilities that sacrifice a permanent of `p`'s choice, one at a time and for no mana,
+/// for which they could choose one of `objects`, with each type of mana it could make.
 pub(crate) fn ways_to_feed(
     g: &Game,
     p: PlayerId,
@@ -5825,9 +5825,6 @@ pub(crate) fn ways_to_feed(
         types.sort_unstable();
         types.dedup();
         for &object in s.sac_pool.iter().filter(|o| objects.contains(o)) {
-            if object == s.obj {
-                continue;
-            }
             for &t in &types {
                 let of = |u: &Vec<ManaType>| {
                     if u.contains(&t) {

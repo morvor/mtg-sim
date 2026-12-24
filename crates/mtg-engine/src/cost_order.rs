@@ -623,8 +623,8 @@ pub(crate) fn matches_as_card(g: &Game, o: &GameObject, f: &Filter, ctx: &Ctx) -
 /// graveyard, CR 400.3) that nothing would put somewhere else instead ([`put_elsewhere`]).
 /// Left out, so that a payment that needs them isn't offered (register
 /// `default-cost-helpers`): an ability that costs mana itself (Chromatic Star), and, for
-/// delve, a permanent sacrificed to another one's ability (Phyrexian Altar;
-/// [`fed_by_another`] for the other parts).
+/// delve, a permanent chosen for an ability that sacrifices any of a kind (Phyrexian Altar;
+/// [`fed_by_choice`] for the other parts).
 pub(crate) fn sacrificed_for_own_mana(g: &Game, p: PlayerId) -> Vec<ObjectId> {
     let sacrifices_itself = |a: &Ability| {
         matches!(&a.kind, AbilityKind::Activated(act) if act.is_mana_ability
@@ -753,21 +753,22 @@ pub(crate) fn spend_with_fed_cards(
     ctx: &Ctx,
 ) -> Option<SpendContext> {
     spend_with_own_cards(g, p, need, parts, src, chars, spend, reserve, ctx)
-        .or_else(|| fed_by_another(g, p, need, parts, src, chars, spend, reserve, ctx))
+        .or_else(|| fed_by_choice(g, p, need, parts, src, chars, spend, reserve, ctx))
 }
 
-/// The most ways to sacrifice a permanent to another one's mana ability that are tried
-/// ([`fed_by_another`]).
+/// The most ways to choose a permanent for a mana ability that sacrifices one that are tried
+/// ([`fed_by_choice`]).
 const MAX_FED_WAYS: usize = 60;
 
-/// [`spend_with_fed_cards`] with a permanent sacrificed to another one's mana ability first, its
-/// card exiled for the cost: with an empty graveyard, Molten-Tail Masticore sacrificed to
-/// Phyrexian Altar for its own "{4}, Exile a creature card from your graveyard". Tried only
-/// when there's no other payment, with one such permanent, where its card is the last one the
-/// cost lacks: each try plays out the sacrifice on a copy of the game. (An ability exists
-/// independently of its source once it's been activated, CR 113.7a.)
+/// [`spend_with_fed_cards`] with a permanent chosen for a mana ability that sacrifices any of a
+/// kind first, its card exiled for the cost: with an empty graveyard, Molten-Tail Masticore
+/// sacrificed to Phyrexian Altar for its own "{4}, Exile a creature card from your graveyard".
+/// (Or the permanent with that ability: Skirk Prospector's "Sacrifice a Goblin: Add {R}.")
+/// Tried only when there's no other payment, with one such permanent, where its card is the
+/// last one the cost lacks: each try plays out the sacrifice on a copy of the game. (An
+/// ability exists independently of its source once it's been activated, CR 113.7a.)
 #[allow(clippy::too_many_arguments)]
-fn fed_by_another(
+fn fed_by_choice(
     g: &Game,
     p: PlayerId,
     need: &ManaCost,
