@@ -8,7 +8,7 @@
 use crate::r105_util::card_from_text;
 use crate::r601_audit_common::*;
 use mtg_engine::ability::AbilityKind;
-use mtg_engine::decision::Action;
+use mtg_engine::decision::{Action, Answer, Decision};
 use mtg_engine::keywords::KeywordKind;
 use mtg_engine::mana::ManaType;
 use mtg_engine::object::{CastMethod, ObjKind, Zone};
@@ -371,6 +371,34 @@ fn as_few_as_needed_are_sacrificed_with_a_mana_ability_that_costs_mana() {
     assert_eq!(vassals.map(|o| zone_now(&t, o)), [Zone::Exile; 2]);
     assert!(pets.iter().all(|o| t.on_battlefield(*o)));
     assert_eq!(pool_total(&t, P0), 0);
+}
+
+/// Ruthless Radrat ("Squad—Exile four cards from your graveyard.") with its squad cost paid seven
+/// times: 28 cards, two of them Blood Pets' sacrificed for the mana. The seven parts, all alike,
+/// are shared out as one. (Each multiplied the ways to do it by five, all kept in memory.)
+#[test]
+fn a_cost_that_exiles_cards_paid_many_times() {
+    cr!("601.2b", "601.2g", "601.2h", "702.157a");
+    supported("Ruthless Radrat");
+    let mut t = main_phase();
+    t.lands(P0, "Swamp", 1);
+    let pets = [(); 5].map(|_| t.battlefield(P0, "Blood Pet"));
+    for _ in 0..26 {
+        t.graveyard(P0, "Forest");
+    }
+    let radrat = t.hand(P0, "Ruthless Radrat");
+    t.answer(P0, DecisionKind::OptionalCost, Answer::Number(7));
+    let start = Instant::now();
+    t.cast(P0, radrat).go();
+    let time = start.elapsed();
+    assert!(time < Duration::from_secs(2), "{time:?}");
+    let most = t.asked().into_iter().find_map(|(_, d)| match d {
+        Decision::OptionalCost { max, .. } => max,
+        _ => None,
+    });
+    assert_eq!((most, t.graveyard_size(P0)), (Some(7), 0));
+    let left = pets.iter().filter(|o| t.on_battlefield(**o)).count();
+    assert_eq!((left, t.g.exile.len()), (3, 28));
 }
 
 /// That search ends in good time also with many permanents that could be sacrificed and several

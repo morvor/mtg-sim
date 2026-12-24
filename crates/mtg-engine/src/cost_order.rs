@@ -54,8 +54,8 @@ fn feeds_graveyard(part: &CostPart) -> bool {
 /// Orders the parts about to be paid, where the order matters, so that those that take cards
 /// from the graveyard come after the others, which may put cards there or need a Food:
 /// exiling a number of cards first, then collecting evidence, then foraging, which can do
-/// with any cards left. Also those that remove
-/// counters of one kind before those that remove counters of any kind.
+/// with any cards left. Also those that remove counters of one kind before those that remove
+/// counters of any kind.
 pub fn order_parts(parts: &mut [&CostPart]) {
     let rank = |c: &CostPart| match c {
         CostPart::Exile {
@@ -265,6 +265,32 @@ impl Takes {
             }
         }
         out
+    }
+
+    /// The same, with the parts that exile the same cards made one ("Squad—Exile four cards
+    /// from your graveyard." paid three times exiles twelve): each part multiplies the number
+    /// of [`Takes::ways`].
+    fn with_alike_exiles_joined(mut self) -> Self {
+        let mut i = 0;
+        while i < self.exiles.len() {
+            let e = &self.exiles[i];
+            let alike = |j: &usize| {
+                let o = &self.exiles[*j];
+                e.foods.is_empty()
+                    && o.foods.is_empty()
+                    && (&e.there, &e.permanents) == (&o.there, &o.permanents)
+                    && self.feeders.iter().all(|f| f.feeds[i] == f.feeds[*j])
+            };
+            let Some(j) = (i + 1..self.exiles.len()).find(alike) else {
+                i += 1;
+                continue;
+            };
+            self.exiles[i].count += self.exiles.remove(j).count;
+            for f in &mut self.feeders {
+                f.feeds.remove(j);
+            }
+        }
+        self
     }
 
     /// The ways to share out what the parts take: how many of each graveyard-exile part's
@@ -668,7 +694,7 @@ pub(crate) fn spend_with_fed_cards(
     reserve: Option<ObjectId>,
     ctx: &Ctx,
 ) -> Option<SpendContext> {
-    let takes = Takes::of(g, p, parts, src, Some(chars), ctx);
+    let takes = Takes::of(g, p, parts, src, Some(chars), ctx).with_alike_exiles_joined();
     // The context for the way `w` and how many permanents its payment sacrifices for their
     // own mana, `most` at most.
     let plan = |w: &Way, most: Option<usize>| {
