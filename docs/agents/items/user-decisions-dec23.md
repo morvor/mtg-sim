@@ -104,6 +104,10 @@ Evidence: docs/agents/reports/online-research-dec23-2/ (the skeptic files first)
 | 65 | `unaffordable-choices-arent-offered` | keep | "Agree with all except 64, which should not use exertion automatically", Dec 24 |
 | 68 | `drawing-once-for-each-age-counter-is-drawing-multiple-cards` | keep | "I agree with 68, the rest all need more research", Dec 24 |
 | 66, 67, 69, 70 | `the four others of that group` | researched further (docs/agents/reports/items-66-70-dec24.md); put to the user again: 69 now recommended to change | "I agree with 68, the rest all need more research", Dec 24 |
+| 66 | `flagbearer-among-the-announced-number` | switch: a spell or ability whose number of targets the player announces ("up to two", "any number of") and that could target a Flagbearer must target one, so none can't be announced (against the recommendation; Gottlieb, bulletin of Sept 30, 2009: "each spell you cast that could target a Flagbearer would have to do so") | "Change 66 and I agree with the rest", Dec 24 |
+| 67 | `copy-keeps-the-defending-player` | keep, and mark as unresolvable by the current rules | "Change 66 and I agree with the rest", Dec 24 |
+| 69 | `unpreventable-damage-once-per-source` | switch: one counter for all the damage dealt at once (Tabak, Oct 1, 2015: "combat damage is a single event"; 615.12a); "If a source would deal damage" effects (Nine Lives) stay one for each source | "Change 66 and I agree with the rest", Dec 24 |
+| 70 | `cant-effects-exist-as-the-replaced-event-is-proposed` | keep | "Change 66 and I agree with the rest", Dec 24 |
 
 ## Notes
 
