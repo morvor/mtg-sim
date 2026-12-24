@@ -3238,6 +3238,13 @@ fn solve_payment(
     planner.life_for = crate::payment_rules::life_for_mana(g, p);
     planner.x_distinct = spend.x_spend.is_some_and(|x| x.distinct);
     planner.cards_left = spend.fed.generic;
+    planner.one_with_mana = !spend.fed.needed.is_empty()
+        && reqs.iter().all(|r| {
+            matches!(
+                r,
+                Req::Card(_) | Req::Phyrexian(_) | Req::PhyrexianHybrid(..) | Req::PhyrexianAny
+            )
+        });
     planner.most_sacrificed = spend.fed.most;
     // "Players can't pay life to cast spells ..." (Phyrexian mana, CR 107.4f; see
     // `rule_statics::payment`).
@@ -3326,6 +3333,11 @@ struct Planner<'a> {
     extra_generic: usize,
     /// How many more cards may be exiled for delve ([`FedToDelve::generic`]).
     cards_left: usize,
+    /// Mana abilities put cards into the graveyard for another part of the cost
+    /// ([`Req::Card`]), and every symbol to pay is a Phyrexian one: at least one is then paid
+    /// with mana. With 2 life for each, the total cost would include no mana payment, and no
+    /// mana ability could be activated (CR 601.2b, 601.2g).
+    one_with_mana: bool,
     /// The most sources that sacrifice their own permanent ([`FedToDelve::most`]). With such
     /// a limit there is another payment already, so that this search is given up after
     /// `steps_left` symbols tried.
@@ -3499,6 +3511,7 @@ impl<'a> Planner<'a> {
             equal_from: 0,
             extra_generic: 0,
             cards_left: 0,
+            one_with_mana: false,
             most_sacrificed: None,
             steps_left: 2000,
             source_life: sources.iter().map(|s| s.life).collect(),
@@ -3984,6 +3997,10 @@ impl<'a> Planner<'a> {
             self.steps_left -= 1;
         }
         if i == self.reqs.len() {
+            let is_mana = |(u, _): &(usize, ManaType)| self.units[*u].card.is_none();
+            if self.one_with_mana && self.extra_generic == 0 && !self.assign.iter().any(is_mana) {
+                return false;
+            }
             let start = self.assign.len();
             if self.fill_generic(self.extra_generic) {
                 if self.life_left_for_symbols() {

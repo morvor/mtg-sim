@@ -188,6 +188,39 @@ fn a_cost_without_mana_isnt_fed() {
     assert!(offered(&mut t, shrine));
 }
 
+/// Phyrexian symbols all paid with 2 life (CR 601.2b) leave no mana payment in the total cost
+/// either. Escaping with Underworld Breach, two other cards in the graveyard: Blood Vassal's
+/// {B}{B} can't pay Mutagenic Growth's {G/P}, so the Vassal isn't sacrificed to be the third
+/// card. Lotus Petal can be: its mana pays the {G/P}, or one {B/P} of the {B/P}{B/P} that
+/// Dismember costs with Goblin Electromancer, whose other one costs 2 life.
+#[test]
+fn a_cost_paid_with_life_isnt_fed() {
+    cr!("107.4f", "601.2b", "601.2g", "702.138a");
+    let escape = CastMethod::Keyword(KeywordKind::Escape);
+    let board = |spell: &str, source: &str| {
+        let mut t = main_phase();
+        t.battlefield(P0, "Underworld Breach");
+        let goblin = t.battlefield(P0, "Goblin Electromancer");
+        let source = t.battlefield(P0, source);
+        let spell = t.graveyard(P0, spell);
+        t.graveyard(P0, "Forest");
+        t.graveyard(P0, "Forest");
+        (t, spell, source, goblin)
+    };
+    let (mut t, growth, vassal, _) = board("Mutagenic Growth", "Blood Vassal");
+    assert!(!can_cast(&mut t, P0, growth, escape.clone()));
+    t.activate(P0, vassal, 0, &[]).unwrap();
+    assert!(can_cast(&mut t, P0, growth, escape.clone()));
+    for (spell, life) in [("Mutagenic Growth", 20), ("Dismember", 18)] {
+        let (mut t, card, petal, goblin) = board(spell, "Lotus Petal");
+        assert!(can_cast(&mut t, P0, card, escape.clone()), "{spell}");
+        let cast = t.cast(P0, card).target(goblin).method(escape.clone());
+        cast.go();
+        assert_eq!(zone_now(&t, petal), Zone::Exile, "{spell}");
+        assert_eq!((t.life(P0), t.graveyard_size(P0)), (life, 0), "{spell}");
+    }
+}
+
 /// A spell's cost: Lightning Bolt escaping with Underworld Breach ({R} and exiling three
 /// other cards), two other cards in the graveyard, the third the Barbarian sacrificed for {R}.
 #[test]

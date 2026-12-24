@@ -735,6 +735,11 @@ pub fn scenarios() -> Vec<(&'static str, Build)> {
             let m = CastMethod::Keyword(KeywordKind::Escape);
             let _ = t.cast(P0, c).method(m).try_go();
         }),
+        // Memnite's escape cost of {0} and three other cards, two of them there: without a
+        // mana payment Blood Vassal can't be sacrificed for mana to be the third (CR 601.2g).
+        // With Sphere of Resistance it costs {1}, which the Vassal pays.
+        (VASSAL_WITHOUT_MANA, |t| escape_memnite(t, "Forest")),
+        (VASSAL_FED, |t| escape_memnite(t, "Sphere of Resistance")),
         // The same with delve (Teval, Arbiter of Virtue: "Spells you cast have delve."): the
         // {1} can't be paid by exiling the card discarded.
         (MADNESS_DELVE, |t| {
@@ -818,6 +823,10 @@ const MADNESS_ESCAPE: &str = "Tormenting Voice's escape cost and a discarded car
 /// A cost that only the reference calls payable.
 const VASSAL_NOT_PLANNED: &str = "Village Rites's escape cost with delve and a Blood Vassal";
 
+/// A card a mana ability would put into the graveyard, for a cost without mana and with.
+const VASSAL_WITHOUT_MANA: &str = "Memnite's escape cost and a Blood Vassal";
+const VASSAL_FED: &str = "Memnite's escape cost of {1} and a Blood Vassal";
+
 /// A made-up ability whose sacrifice feeds its graveyard-exile part, and a spell whose can't.
 const ALTAR: &str = "An ability that exiles the creature it sacrifices";
 const LAND_SACRIFICED: &str = "A spell that can't exile the land it sacrifices";
@@ -871,6 +880,21 @@ fn escape_tormenting_voice(t: &mut TestGame, hand: &str) {
         t.graveyard(P0, "Forest");
     }
     t.hand(P0, hand);
+    let m = CastMethod::Keyword(KeywordKind::Escape);
+    let _ = t.cast(P0, c).method(m).try_go();
+}
+
+/// Tries Memnite ({0}) with Underworld Breach's escape, two other cards there, with a Blood
+/// Vassal and `other` on the battlefield.
+fn escape_memnite(t: &mut TestGame, other: &str) {
+    main_phase(t, P0);
+    for name in ["Underworld Breach", "Blood Vassal", other] {
+        t.battlefield(P0, name);
+    }
+    let c = t.graveyard(P0, "Memnite");
+    for _ in 0..2 {
+        t.graveyard(P0, "Forest");
+    }
     let m = CastMethod::Keyword(KeywordKind::Escape);
     let _ = t.cast(P0, c).method(m).try_go();
 }
@@ -1043,6 +1067,25 @@ mod tests {
             out.partial,
             ["paid: the player's convoke, improvise or delve choices left the cost unpayable"]
         );
+    }
+
+    /// Mana abilities are activated only for a cost with a mana payment (CR 601.2g), whatever
+    /// the reference would do: an engine that activated one for {0} is reported.
+    #[test]
+    fn a_cost_without_mana_is_paid_without_mana_abilities() {
+        let rec = record(VASSAL_WITHOUT_MANA);
+        assert_eq!(rec["engine"]["can_pay"], json!(false));
+        assert_eq!(rec["engine"]["payment"]["ok"], json!(false));
+        assert_eq!(mismatches(&rec), [""; 0]);
+        let fed = record(VASSAL_FED);
+        let pay = &fed["engine"]["payment"];
+        assert_eq!(pay["ok"], json!(true));
+        assert_eq!(pay["fed_gone"], pay["permanents_gone"]);
+        assert_eq!(pay["fed_gone"].as_array().unwrap().len(), 1);
+        assert_eq!(mismatches(&fed), [""; 0]);
+        let mut r = rec.clone();
+        r["engine"]["payment"]["ok"] = json!(true);
+        assert_eq!(mismatches(&r), ["paid"]);
     }
 
     /// That the engine doesn't offer a cost it plans no payment for is left out of the
