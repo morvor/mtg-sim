@@ -130,7 +130,8 @@ pub enum LossInstruction {
     ExileSource,
     /// "Exile [this], then return it to the battlefield transformed under your control"
     /// (Liliana's Other Contract): a new object with its other face up (`other_face`); a card
-    /// with no other face stays in exile (712.11a).
+    /// with no other face stays in exile (712.11a), and so does one whose other face is an
+    /// instant or sorcery (712.11b), or a token (111.8).
     ExileSourceReturnTransformed,
     /// "You lose this emblem" (Puresteel Angel's emblem): the source ceases to exist.
     RemoveSource,
@@ -855,7 +856,7 @@ pub enum PlayerPredicate {
 pub enum AbilityKind {
     #[default]
     Other,
-    /// A Saga's chapter ability (CR 715.2); `final_chapter` if it is the final one (714.2e).
+    /// A Saga's chapter ability (CR 715.2); `final_chapter` if it is the final one (715.2e).
     Chapter { chapter: u32, final_chapter: bool },
     /// A dungeon's room ability (CR 309.4c).
     Room,

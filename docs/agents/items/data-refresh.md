@@ -1,7 +1,7 @@
 # data-refresh: refresh data/, re-check the CR and support the new cards
 
-**Approved Dec 24** (project item 33; this replaces "Only the user updates them" below). Run `scripts/new-set.sh` (docs/NEW_SET.md) once
-research-settled-1 and leftovers-dec23-1 have landed. The CR here is already the one effective 2026-11-06, so Part 1 applies only if a newer one is
+**Approved Dec 24** (project item 33; this replaces "Only the user updates them" below). Run `scripts/new-set.sh` (docs/NEW_SET.md) now:
+research-settled-1 and leftovers-dec23-1 have landed (Dec 24). The CR here is already the one effective 2026-11-06, so Part 1 applies only if a newer one is
 out. New rulings and Oracle changes can settle or contradict register entries: compare every changed ruling and Oracle text of a card an entry
 names, and report any that touches an entry the user decided instead of changing it.
 
