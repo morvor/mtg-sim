@@ -21,5 +21,6 @@ mod in_order;
 mod json;
 mod leaving_the_game;
 mod life_floor;
+mod prevention_loops;
 mod simultaneous;
 mod worked_out_first;

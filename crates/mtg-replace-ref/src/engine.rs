@@ -31,6 +31,7 @@ use crate::event::*;
 use crate::model::*;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
+use std::rc::Rc;
 
 /// The input of a run (also its JSON format).
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -88,6 +89,10 @@ pub struct Outcome {
     pub ignored: Vec<Ignored>,
     pub prevented: Vec<Prevented>,
     pub scheduled: Vec<Scheduled>,
+    /// The game is a draw: every player left lost at once (CR 104.4a), or the additional
+    /// effects of prevention effects formed a loop nobody can stop (104.4b, 733.4).
+    #[serde(default)]
+    pub draw: bool,
     pub state: GameState,
     /// The effects afterwards (uses and shields updated).
     pub effects: Vec<Effect>,
@@ -122,9 +127,11 @@ pub fn run(input: &Input) -> Outcome {
         split_off: vec![],
         owed: vec![],
         lineage_life: vec![],
+        barred: vec![],
     };
     for step in &input.steps {
         e.run_step(step.iter().map(|ev| Pending::new(ev.clone())).collect());
+        e.barred.clear();
     }
     e.out.state = e.state;
     e.out.effects = e.effects;
@@ -161,7 +168,32 @@ struct Pending {
     /// be done: it's done once every event of the step has been worked out (README reading
     /// 12).
     costs: Vec<EntryCost>,
+    /// "You may [have it happen]": the player asked as it would.
+    may: Option<PlayerId>,
+    /// It is an additional effect of a prevention effect (CR 615.5), a new event.
+    additional: bool,
+    /// The additional effects it comes from, the last one first (see [`Link`]).
+    chain: Option<Rc<Link>>,
 }
+
+/// An additional effect of a prevention effect (CR 615.5) that led to others: the damage it
+/// dealt was prevented by an effect with an additional effect, and so on. The chain is a loop
+/// when the same thing would happen in the same game again.
+#[derive(Debug)]
+struct Link {
+    before: Option<Rc<Link>>,
+    /// How many links there are up to this one.
+    length: usize,
+    events: Vec<Event>,
+    state: GameState,
+    effects: Vec<Effect>,
+    /// How many decisions had been made.
+    decisions: usize,
+}
+
+/// A chain of additional effects this long that doesn't come back to the same game (its
+/// damage grows, say) is taken for a loop.
+const LONGEST_CHAIN: usize = 256;
 
 #[derive(Clone, Debug)]
 struct EntryCost {
@@ -183,6 +215,9 @@ impl Pending {
             lineage: 0,
             of_result: false,
             costs: vec![],
+            may: None,
+            additional: false,
+            chain: None,
         }
     }
     /// An event that replaces this one, or is a part of it.
@@ -196,6 +231,9 @@ impl Pending {
             of_result: self.of_result,
             of_damage: self.of_damage,
             costs: vec![],
+            may: None,
+            additional: false,
+            chain: self.chain.clone(),
         }
     }
     fn is_draw(&self) -> bool {
@@ -304,6 +342,8 @@ struct Engine<'a> {
     /// For each `run_events` running, what the events of each lineage worked out so far do
     /// to the life totals (see [`Event::SetLife`]).
     lineage_life: Vec<BTreeMap<(usize, PlayerId), i64>>,
+    /// Choices that kept a loop going, which their player can't make again (CR 733.3).
+    barred: Vec<Decision>,
 }
 
 /// See [`Engine::thens`].
@@ -994,6 +1034,14 @@ impl<'a> Engine<'a> {
             return (0..options.len()).collect();
         }
         let chooser = self.state.still_in_game(chooser);
+        let barred = self.barred_options(chooser, kind, &about, &options);
+        if !barred.is_empty() {
+            // The player must make a different choice (CR 733.3).
+            let left: Vec<usize> = (0..options.len()).filter(|i| !barred.contains(i)).collect();
+            let kept = left.iter().map(|i| options[*i].clone()).collect();
+            let picked = self.decide(chooser, kind, rule, about, kept, min, max);
+            return picked.into_iter().map(|i| left[i]).collect();
+        }
         let (chosen, defaulted) = self
             .policy
             .answer(&mut self.next_answer, &options, min, max);
@@ -1025,11 +1073,152 @@ impl<'a> Engine<'a> {
 
     // ------------------------------------------------------------ the loop
 
-    /// Process events that would happen at the same time, then what follows them.
-    fn run_step(&mut self, pend: Vec<Pending>) {
-        if self.game_over || pend.is_empty() {
-            return;
+    /// The options of a decision its player can't choose again (see [`Engine::barred`]).
+    fn barred_options(
+        &self,
+        chooser: PlayerId,
+        kind: DecisionKind,
+        about: &str,
+        options: &[OptionValue],
+    ) -> BTreeSet<usize> {
+        self.barred
+            .iter()
+            .filter(|d| {
+                d.chooser == chooser && d.kind == kind && d.about == about && d.options == options
+            })
+            .flat_map(|d| d.chosen.iter().copied())
+            .collect()
+    }
+
+    /// The additional effects of a prevention effect are about to happen (CR 615.5): ask
+    /// whether they do, if they're optional, and stop them if they would go round a loop for
+    /// good (README reading 27). `None`: they don't happen.
+    fn begin_additional(&mut self, mut pend: Vec<Pending>) -> Option<Vec<Pending>> {
+        if !pend.iter().any(|p| p.additional) {
+            return Some(pend);
         }
+        let events: Vec<Event> = pend.iter().map(|p| p.ev.clone()).collect();
+        let before = pend.iter().find_map(|p| p.chain.clone());
+        let mut seen = before.as_deref();
+        while let Some(l) = seen {
+            if l.events == events && l.effects == self.effects && l.state == self.state {
+                break;
+            }
+            seen = l.before.as_deref();
+        }
+        let length = before.as_ref().map_or(0, |l| l.length) + 1;
+        let decisions = self.out.decisions.len();
+        let endless = length > LONGEST_CHAIN;
+        if seen.is_some() || endless {
+            let since = seen.map_or(0, |l| l.decisions);
+            if !self.must_choose_differently(since, endless) {
+                self.out.draw = true;
+                self.game_over = true;
+                return None;
+            }
+        }
+        if let Some(chooser) = pend.iter().find_map(|p| p.may) {
+            // An impossible option can't be chosen (CR 608.2d).
+            let mut no = !events.iter().any(|ev| self.can_happen(ev));
+            if !no {
+                let about = describe(&events[0]);
+                let options = vec![OptionValue::Yes, OptionValue::No];
+                let asked = self.state.still_in_game(chooser);
+                let stopped = endless
+                    || !self
+                        .barred_options(asked, DecisionKind::Optional, &about, &options)
+                        .is_empty();
+                no = stopped
+                    || self.decide_one(chooser, DecisionKind::Optional, "615.5", about, options)
+                        == 1;
+                if stopped {
+                    self.out.ignored.push(Ignored {
+                        event: events[0].clone(),
+                        reason: format!("player {asked} must end the loop (CR 733.3)"),
+                    });
+                }
+            }
+            if no {
+                return None;
+            }
+        }
+        let link = Rc::new(Link {
+            before,
+            length,
+            events,
+            state: self.state.clone(),
+            effects: self.effects.clone(),
+            decisions,
+        });
+        for p in &mut pend {
+            p.may = None;
+            p.chain = Some(link.clone());
+        }
+        Some(pend)
+    }
+
+    /// Whether an event a player may have happen could happen.
+    fn can_happen(&self, ev: &Event) -> bool {
+        !is_nothing(ev)
+            && !self.has_no_player(ev)
+            && self.restricted_by(ev).is_none()
+            && !matches!(ev, Event::Damage { recipient, .. }
+                if !self.can_be_dealt_damage(*recipient))
+    }
+
+    /// The game has come back to where it was `since` that many decisions: the first player in
+    /// APNAP order who made a choice in the loop, and could make another, must (CR 733.3),
+    /// about an optional additional effect if there is one (Channel Harm's ruling). False: there
+    /// is no such player, so the loop has only mandatory actions (104.4b, 733.4).
+    fn must_choose_differently(&mut self, since: usize, endless: bool) -> bool {
+        let made = &self.out.decisions[since..];
+        if made.iter().any(|d| self.barred.contains(d)) {
+            return true; // Its player is about to have to choose again.
+        }
+        let mut choices: Vec<Decision> = made
+            .iter()
+            .filter(|d| d.max == 1)
+            .filter(|d| {
+                let barred = self.barred_options(d.chooser, d.kind, &d.about, &d.options);
+                (0..d.options.len()).any(|i| !barred.contains(&i) && !d.chosen.contains(&i))
+            })
+            .cloned()
+            .collect();
+        if endless {
+            // Its choices aren't quite the same each time round: only "you may" is certain to
+            // stop it.
+            return choices.iter().any(|d| d.kind == DecisionKind::Optional);
+        }
+        choices.sort_by_key(|d| {
+            (
+                self.state.apnap_rank(d.chooser),
+                d.kind != DecisionKind::Optional,
+                d.seq,
+            )
+        });
+        let Some(d) = choices.into_iter().next() else {
+            return false;
+        };
+        self.barred.push(d);
+        true
+    }
+
+    /// Process events that would happen at the same time, then what follows them, each step
+    /// with what follows it before the next.
+    fn run_step(&mut self, pend: Vec<Pending>) {
+        let mut todo = vec![pend];
+        while let Some(pend) = todo.pop() {
+            if self.game_over || pend.is_empty() {
+                continue;
+            }
+            if let Some(pend) = self.begin_additional(pend) {
+                todo.extend(self.run_one_step(pend).into_iter().rev());
+            }
+        }
+    }
+
+    /// Process events that would happen at the same time, and return what follows them.
+    fn run_one_step(&mut self, pend: Vec<Pending>) -> Vec<Vec<Pending>> {
         self.frames.push(Frame::new(&self.state));
         let later = self.run_events(pend);
         if let Some(f) = self.frames.pop() {
@@ -1046,9 +1235,7 @@ impl<'a> Engine<'a> {
                 .prevented
                 .extend(f.prevented.into_values().filter(|p| p.amount > 0));
         }
-        for step in later {
-            self.run_step(step);
-        }
+        later
     }
 
     /// Put events with the ones of the step still to be processed: in APNAP order of the
@@ -1086,6 +1273,8 @@ impl<'a> Engine<'a> {
         // The rest of a sequence, from an instruction that sets a life total on: carried out
         // when what the instructions before it do is known (CR 608.2c).
         let mut held: std::collections::VecDeque<Vec<Pending>> = Default::default();
+        // The additional effects the damage dealt comes from.
+        let chain = pend.iter().find_map(|p| p.chain.clone());
         // Draws are performed one at a time, one player after another (CR 121.2, 121.2c):
         // what replaces one of several isn't simultaneous with the others.
         let several_draws = pend.iter().filter(|p| p.is_draw()).count() > 1;
@@ -1096,7 +1285,18 @@ impl<'a> Engine<'a> {
         // The effects applied to damage that replaced a result of damage.
         let mut had: BTreeSet<EffectId> = BTreeSet::new();
         loop {
-            while let Some(p) = queue.pop_front() {
+            while let Some(mut p) = queue.pop_front() {
+                if let Some(chooser) = p.may.take() {
+                    // "You may" as a part of what replaces an event.
+                    let options = vec![OptionValue::Yes, OptionValue::No];
+                    let kind = DecisionKind::Optional;
+                    if !self.can_happen(&p.ev)
+                        || self.decide_one(chooser, kind, "608.2d", describe(&p.ev), options) == 1
+                    {
+                        later.append(&mut p.after);
+                        continue;
+                    }
+                }
                 let rest: Vec<Event> = queue.iter().map(|p| p.ev.clone()).collect();
                 let to_move = rest
                     .iter()
@@ -1259,6 +1459,7 @@ impl<'a> Engine<'a> {
                 applied: had.clone(),
                 of_result: true,
                 of_damage: true,
+                chain: chain.clone(),
                 ..Pending::new(ev)
             });
             let results = results.chain(gains).collect();
@@ -1273,7 +1474,7 @@ impl<'a> Engine<'a> {
                 continue;
             };
             for tm in then.iter().filter(|tm| !gains_life(tm)) {
-                later.push(self.instantiate(tm, &t.effect, t.cx, &t.at, None, Some(t.total)));
+                later.push(self.additional_effect(tm, &t.effect, t.cx, &t.at, t.total));
             }
         }
 
@@ -1376,6 +1577,7 @@ impl<'a> Engine<'a> {
             last.won = true;
         }
         self.game_over = left.is_empty() || left.iter().any(|p| p.won);
+        self.out.draw |= left.is_empty();
     }
 
     /// Whether an event can't happen because a player has left the game: something that
@@ -2110,7 +2312,7 @@ impl<'a> Engine<'a> {
                     let steps: Vec<Vec<Pending>> = then
                         .iter()
                         .filter(|t| !gains_life(t))
-                        .map(|t| self.instantiate(t, eff, cx, p, None, Some(n)))
+                        .map(|t| self.additional_effect(t, eff, cx, p, n))
                         .collect();
                     p.after.extend(steps);
                     for t in then.iter().filter(|t| gains_life(t)) {
@@ -2137,7 +2339,7 @@ impl<'a> Engine<'a> {
                             None => {
                                 let steps: Vec<Vec<Pending>> = then
                                     .iter()
-                                    .map(|t| self.instantiate(t, eff, cx, p, None, Some(n)))
+                                    .map(|t| self.additional_effect(t, eff, cx, p, n))
                                     .collect();
                                 p.after.extend(steps);
                             }
@@ -2604,6 +2806,29 @@ impl<'a> Engine<'a> {
         }
     }
 
+    /// An additional effect of a prevention effect that prevented `total` damage. "The rest
+    /// of the effect takes place immediately afterward" (CR 615.5): these are new events, not
+    /// ones that replace the damage, so every effect has its opportunity on them (README
+    /// reading 27).
+    fn additional_effect(
+        &mut self,
+        t: &Template,
+        eff: &Effect,
+        cx: Ctx,
+        p: &Pending,
+        total: u32,
+    ) -> Vec<Pending> {
+        let mut out = self.instantiate(t, eff, cx, p, None, Some(total));
+        for q in &mut out {
+            q.applied.clear();
+            q.lineage = 0;
+            q.of_result = false;
+            q.of_damage = matches!(q.ev, Event::Damage { .. });
+            q.additional = true;
+        }
+        out
+    }
+
     /// Turn an effect's instruction into events (one simultaneous step).
     fn instantiate(
         &mut self,
@@ -2779,6 +3004,13 @@ impl<'a> Engine<'a> {
             },
             // Revealing moves nothing (CR 701.20b).
             Template::Reveal { .. } => vec![],
+            Template::May { template } => {
+                let mut out = self.instantiate(template, eff, cx, p, bind, prevented);
+                for q in &mut out {
+                    q.may = Some(cx.you);
+                }
+                return out;
+            }
             Template::ForEach { players, template } => {
                 let ps: Vec<PlayerId> = self
                     .state

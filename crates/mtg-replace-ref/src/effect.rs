@@ -368,6 +368,12 @@ pub enum Template {
         #[serde(default)]
         behold: bool,
     },
+    /// "You may [do it]": the effect's controller decides as it would happen ("you may have
+    /// ~ deal that much damage to target creature", Channel Harm). It isn't offered if it
+    /// can't happen (CR 608.2d).
+    May {
+        template: Box<Template>,
+    },
     /// The same instruction for each player (bound as `each`), at once.
     ForEach {
         players: PlayersExpr,
@@ -825,7 +831,9 @@ impl Template {
                 recipient(*on)
             }
             Template::RemoveAllDamage { object: o } | Template::Destroy { object: o } => object(*o),
-            Template::ForEach { template, .. } => template.refers_to_event(),
+            Template::ForEach { template, .. } | Template::May { template } => {
+                template.refers_to_event()
+            }
         }
     }
 }

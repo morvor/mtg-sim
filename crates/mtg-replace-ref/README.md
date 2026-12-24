@@ -103,6 +103,8 @@ The events of one step happen at the same time; steps happen in order.
 - `ignored` — instructions that couldn't be carried out (CR 614.6, 609.3, 614.17).
 - `prevented` — damage prevented, one record per prevention effect per step (615.13).
 - `scheduled` — what "skip ..., then ..." effects scheduled (614.10b).
+- `draw` — the game is a draw (default false): all the players left lost at once (104.4a), or
+  prevention effects' additional effects form a loop nobody can stop (104.4b; reading 27).
 - `state`, `effects` — the game and the effects afterwards.
 
 ### Answering decisions
@@ -142,7 +144,8 @@ For each step:
    instructed player choosing, APNAP) join the step's other events and are offered in
    turn; a `draw` of N cards is N draws, one at a time (121.2, 121.2c). Events an
    instruction or a replacement produces keep the effects already applied (614.5:
-   Thought Reflection's "draw two cards instead" isn't doubled again).
+   Thought Reflection's "draw two cards instead" isn't doubled again); a prevention's
+   additional effects are new events (615.5; reading 27).
 3. An effect either modifies the event (destination, amount, recipient, how it enters)
    or replaces it with a sequence of new events. Those are part of the same step (614.6)
    and join its other events, to be processed the same way, up to the first card draw:
@@ -293,7 +296,7 @@ library's cards that are entering aren't milled or exiled (614.13b).
    exile and Zombie, chosen first ended the destruction: the shield went unused, against
    616.1g and those rulings. Found by the comparison with our engine.)
 10. **The game ending.** Once a player wins, or all but one have lost (that one then wins,
-    whatever says they can't, 104.2a) or all have (a draw, 104.4a), nothing more is
+    whatever says they can't, 104.2a) or all have (a draw, 104.4a; for another, reading 27), nothing more is
     processed (104.1; Laboratory Maniac's ruling), nor what would follow the step: with
     Stunning Reversal, "you win the game as soon as everyone else has lost the game", before
     drawing (its ruling). A player who would both win and lose loses (104.3f). See
@@ -634,6 +637,45 @@ library's cards that are entering aren't milled or exiled (614.13b).
     (Until replace-ref-update it was once for each recipient, for every kind but
     `prevent_each`.)
 
+27. **A prevention effect's additional effect is a new event, and may be part of a loop.**
+    614.5 gives an effect "only one opportunity to affect an event or any modified events that
+    may replace that event". What a replacement effect has happen "instead" is such a modified
+    event (614.6). The additional effect of a prevention effect isn't: it "takes place
+    immediately afterward" (615.5). So every effect has its opportunity on it, those applied to
+    the damage prevented included.
+    - Channel Harm's ruling (2014-11-24) has it so: the other player's Channel Harm prevents the
+      damage the first one deals, the first one prevents what that deals, and "this forms a loop
+      that either player can break by choosing to not have Channel Harm try to deal damage". So
+      does an answer about Comeuppance, whose damage isn't optional: "This is considered a
+      different source of damage, so your Comeuppance applies again ... and the game ends up in
+      a draw" (Nathan Long, Magic Rules Tips, December 12, 2014,
+      https://blogs.magicjudges.org/rulestips/2014/12/comeuppance-and-blocking-creatures/; not in
+      `data/`). The reference takes it for every prevention effect and every additional effect
+      after the damage; damage that Deflecting Palm deals is doubled by Furnace of Rath whether
+      or not the damage it prevented was. Damage a *replacement* effect has dealt "instead"
+      keeps the effects applied, so these never loop.
+    - "You may have ~ deal that much damage" (`may`) is the choice of the effect's controller as
+      it would happen (`optional`, rule `615.5`). They aren't asked if it can't happen
+      (608.2d: the creature has left, or no damage was prevented).
+    - *A loop* is an additional effect that would do the same things, in the same game with the
+      same effects, as one it comes from. If nobody made a choice on the way round, all of it is
+      mandatory and the game is a draw (104.4b, 733.4; `draw`). Otherwise the active player, or
+      if they made no choice in it the first in turn order who did, "must then make a different
+      game choice so the loop does not continue" (733.3): what they chose is no longer
+      an option for them. That rule is about shortcuts and "independent actions"; using it for
+      choices within one event is this reference's own reading, which only decides who says no,
+      as "it doesn't matter which player breaks the loop". With a choice between several
+      prevention effects (616.1e) in the loop, but nothing optional, it is that choice that has
+      to be another. Here too the reference goes by 733.3: 733.5 ("No player can be forced to
+      perform an action that would end a loop other than actions called for by objects involved
+      in the loop") doesn't stand against it, since every effect to choose from is one that has
+      to be applied.
+    - Damage may change on its way round (Furnace of Rath with two Comeuppances). A chain of 256
+      additional effects that hasn't come back to the same game counts as a loop: a draw unless
+      something in it was optional, which is then not done.
+    (Until engine-fixes-dec24-1 the damage kept the effects applied, and two Channel Harms
+    stopped after one round, with the last damage dealt.)
+
 ## What it covers
 
 CR 614.1–614.13 (614.1a–d kinds, 614.4 timing, 614.5, 614.6, 614.7/614.7a, 614.8
@@ -771,12 +813,19 @@ forms are pinned by `json::json_forms_of_the_nversion_replacement_4_constructs`)
   "enter_optional_cost", "cost": [{"kind": "reveal", "player": "you", "filter":
   {"subtypes": ["Plains", "Island"]}}]}`. Reading 18.
 
+Added by engine-fixes-dec24-1 (each with tests):
+
+- **A prevention's additional effect as a new event, and loops of them** (Channel Harm,
+  Comeuppance, Deflecting Palm; CR 104.4b, 614.5, 615.5, 733.3–733.5; reading 27;
+  `prevention_loops`): template `{"kind": "may", "template": <template>}`, the effect's
+  controller deciding; the output's `"draw": true`. Channel Harm:
+  `{"kind": "prevent", "amount": "all", "then": [{"kind": "may", "template": {"kind":
+  "damage", "source": "source", "to": {"object": {"is": 10}}, "amount": "event_amount"}}]}`.
+
 ## What it doesn't cover
 
-- Loops of prevention effects: damage dealt by a prevention's additional effect keeps the
-  effects already applied to the damage prevented (614.5), so two Channel Harms on each
-  other's creatures stop after one round, with the last damage dealt. Channel Harm's ruling
-  has them form a loop that a player breaks, and "no damage will be dealt in either case".
+- Loops in a game with limited range of influence (104.4f), and any number of rounds a player
+  would like a loop to make (733.2).
 - 614.11b / 121.6c (an additional action on a drawn card when the draw is replaced),
   614.14 (linked "exiled with" abilities), 614.17a/b (can't-effects on costs) — no
   events for them in the model. Of 614.17d, the "can't" effects that modify *how* a

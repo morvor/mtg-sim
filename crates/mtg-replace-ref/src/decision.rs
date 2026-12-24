@@ -21,7 +21,7 @@ pub enum OptionValue {
     No,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum DecisionKind {
     /// Which replacement/prevention effect to apply next (CR 616.1). Options are
