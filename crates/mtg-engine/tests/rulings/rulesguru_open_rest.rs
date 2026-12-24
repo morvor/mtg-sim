@@ -5,6 +5,7 @@ use crate::r_p198_common::choose_words;
 use crate::r_residue_counters_common::{enter_together, obj, stack_library, supported};
 use crate::r_s06_common::activate_containing;
 use crate::r_s11_common::{can_turn_face_up, manifest_card, triggered_from, turn_face_up};
+use crate::r_s21_common::castable;
 use crate::r_s24_common::choose_creature_type;
 use crate::r_s25_common::abilities_from;
 use crate::rulesguru_common::*;
@@ -67,7 +68,7 @@ fn a_merged_permanent_doesnt_transform_into_a_sorcery_face() {
 
 #[test]
 fn a_manifested_grist_cant_be_turned_face_up() {
-    cr!("701.40b", "708.2");
+    cr!("701.40b", "708.2", "704.5i");
     interp!("manifested-card-is-a-creature-card-as-it-is-on-the-battlefield");
     rulesguru!(4415);
     supported("Grist, the Hunger Tide");
@@ -80,6 +81,10 @@ fn a_manifested_grist_cant_be_turned_face_up() {
     // A creature card can be turned face up.
     let bears = manifest_card(&mut t, P0, "Grizzly Bears");
     assert!(can_turn_face_up(&mut t, P0, bears));
+    // Another effect turns it face up: it's a planeswalker with no loyalty counters.
+    supported("Break Open");
+    cast_out(&mut t, P1, "Break Open", "RC", &[obj(grist)]);
+    assert!(t.in_graveyard(P0, "Grist, the Hunger Tide"));
 }
 
 #[test]
@@ -182,6 +187,7 @@ fn a_mana_filter_can_be_paid_by_sacrificing_the_filter() {
     let bears = t.battlefield(P1, "Grizzly Bears");
     let tactics = t.hand(P0, "Renegade Tactics");
     let hand = t.hand_size(P0);
+    assert!(castable(&mut t, P0, tactics));
     t.answer_choose(P0, &[obj(celebrant)]);
     t.cast_with(P0, tactics, &[obj(bears)]).expect("castable");
     assert!(!t.on_battlefield(celebrant) && t.in_graveyard(P0, "Blood Celebrant"));
@@ -190,6 +196,30 @@ fn a_mana_filter_can_be_paid_by_sacrificing_the_filter() {
     t.resolve_all();
     assert_eq!(t.hand_size(P0), hand);
     assert!(t.in_graveyard(P0, "Renegade Tactics"));
+}
+
+#[test]
+fn a_filter_sacrificed_for_its_own_cost_cant_pay_the_spells_other_costs() {
+    cr!("601.2g", "601.2h", "118.3", "118.8");
+    supported("Collateral Damage");
+    // Collateral Damage costs {R} and the sacrifice of a creature. Blood Celebrant makes the
+    // {R} if Phyrexian Tower sacrifices a creature for its {B}: that takes two creatures.
+    for two in [false, true] {
+        let mut t = main_phase(2);
+        t.battlefield(P0, "Blood Celebrant");
+        t.battlefield(P0, "Phyrexian Tower");
+        if two {
+            t.battlefield(P0, "Grizzly Bears");
+        }
+        let damage = t.hand(P0, "Collateral Damage");
+        assert_eq!(castable(&mut t, P0, damage), two);
+        assert_eq!(t.cast(P0, damage).target(P1).try_go().is_ok(), two);
+        t.resolve_all();
+        // (The attempt with one creature is reversed.)
+        assert_eq!(t.graveyard_size(P0), if two { 3 } else { 0 });
+        assert_eq!(t.life(P0), if two { 19 } else { 20 });
+        assert_eq!(t.life(P1), if two { 17 } else { 20 });
+    }
 }
 
 #[test]
@@ -230,28 +260,35 @@ fn a_restarted_game_has_no_last_turn() {
 }
 
 #[test]
-fn a_card_stays_encoded_on_a_creature_that_phases_out() {
-    cr!("702.99c", "702.26d", "702.26b");
+fn a_card_is_no_longer_encoded_on_a_creature_that_has_phased_out() {
+    cr!("702.99c", "702.26b", "702.26f");
+    interp!("encoding-ends-as-the-creature-phases-out");
     rulesguru!(5288);
     use mtg_engine::kw::cipher::encoded_on;
     supported("Warping Wurm");
     let mut t = main_phase(2);
     let wurm = t.battlefield(P0, "Warping Wurm");
+    let own = ability_count(&mut t, wurm);
     let card = t.hand(P0, "Paranoid Delusions");
     cast_for(&mut t, P0, card, "UB", &[Entity::Player(P1)]);
     t.answer_choose(P0, &[obj(wurm)]);
     t.resolve_all();
     let card = t.g.current(card);
     assert_eq!(encoded_on(&t.g, card), Some(wurm));
+    assert_eq!(ability_count(&mut t, wurm), own + 1);
     // Phasing: it phases out in P0's next untap step and in again in the one after.
     t.advance_to(P1, Step::Upkeep);
     t.advance_to(P0, Step::Upkeep);
     assert!(t.obj(wurm).phased_out);
+    assert_eq!(encoded_on(&t.g, card), None);
     t.advance_to(P1, Step::Upkeep);
     t.answer_yes(P0, false);
     t.advance_to(P0, Step::Upkeep);
     assert!(!t.obj(wurm).phased_out);
-    assert_eq!(encoded_on(&t.g, card), Some(wurm));
+    // The card stays exiled, but the Wurm hasn't cipher's ability any more.
+    assert_eq!(encoded_on(&t.g, card), None);
+    assert!(t.in_exile("Paranoid Delusions"));
+    assert_eq!(ability_count(&mut t, wurm), own);
 }
 
 #[test]

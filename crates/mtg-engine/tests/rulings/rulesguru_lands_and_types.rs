@@ -213,6 +213,13 @@ fn conversion_waits_for_magus_of_the_moon_only_if_it_depends_on_it() {
     t.battlefield(P0, "Magus of the Moon");
     assert_eq!(types(&mut t, peaks), "Land — Mountain");
     assert_eq!(taps_for(&mut t, peaks), "R");
+    // With Command Tower there, Magus changes what Conversion applies to: Conversion waits for
+    // it, and makes each Mountain a Plains.
+    let tower = t.battlefield(P0, "Command Tower");
+    for land in [peaks, tower] {
+        assert_eq!(types(&mut t, land), "Land — Plains");
+        assert_eq!(taps_for(&mut t, land), "W");
+    }
 }
 
 #[test]
@@ -403,7 +410,7 @@ fn hunting_wilds_untaps_only_lands_that_are_forests_on_the_battlefield() {
 
 #[test]
 fn urzas_saga_as_another_land_keeps_the_abilities_its_chapters_gave_it() {
-    cr!("305.7", "205.1a", "613.1f", "714.4", "715.3c", "611.2c");
+    cr!("305.7", "205.1a", "613.1f", "715.4", "715.3c", "611.2c");
     rulesguru!(4023, 6634);
     supported("Dreamwinder");
     supported("Zhao, the Moon Slayer");
@@ -565,14 +572,25 @@ fn an_aura_that_was_an_animate_dead_can_enchant_only_the_creature_it_put_there()
 fn a_copy_of_animate_dead_keeps_the_creature_it_put_onto_the_battlefield() {
     cr!("607.5", "707.2", "303.4f", "704.5m");
     supported("Copy Enchantment");
-    for name in ["Animate Dead", "Dance of the Dead"] {
+    for name in ["Animate Dead", "Dance of the Dead", "Necromancy"] {
         let mut t = main_phase(2);
+        // Necromancy is no Aura until its ability, which targets the card, resolves.
+        let necromancy = name == "Necromancy";
         let vampire = t.graveyard(P1, "Barony Vampire");
-        let first = cast_out(&mut t, P0, name, "BC", &[obj(vampire)]);
+        let first = if necromancy {
+            t.answer_targets(P0, &[obj(vampire)]);
+            cast_out(&mut t, P0, name, "BCC", &[])
+        } else {
+            cast_out(&mut t, P0, name, "BC", &[obj(vampire)])
+        };
         let monk = t.graveyard(P1, "Order of the Sacred Bell");
         t.answer_yes(P0, true);
         t.answer_choose(P0, &[obj(first)]);
-        t.answer_choose(P0, &[obj(monk)]);
+        if necromancy {
+            t.answer_targets(P0, &[obj(monk)]);
+        } else {
+            t.answer_choose(P0, &[obj(monk)]);
+        }
         let copy = t.enter(P0, "Copy Enchantment");
         t.settle();
         t.resolve_all();

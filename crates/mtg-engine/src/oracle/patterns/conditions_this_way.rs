@@ -324,10 +324,9 @@ fn outcome_followup(l: &str, prev: &mut Effect, b: &mut Builder) -> bool {
     };
     if let (false, Some(enough)) = (did, can_sacrifice_all(target)) {
         // Several: all of them, or none of them and X (CR 118.12, 118.3).
-        let last = parts.len() - 1;
         let mut parts = parts;
-        let sacrifice = std::mem::take(&mut parts[last]);
-        parts[last] = Effect::If {
+        let sacrifice = std::mem::take(&mut parts[i]);
+        parts[i] = Effect::If {
             cond: enough,
             then: Box::new(sacrifice),
             otherwise: Box::new(e),

@@ -665,7 +665,7 @@ fn champion_of_the_flame_survives_skullclamp() {
 
 #[test]
 fn attack_triggers_in_every_order_deal_24_26_or_28() {
-    cr!("603.3b", "608.2h", "702.91a", "506.4");
+    cr!("603.3b", "608.2h", "702.91a", "508.4");
     rulesguru!(32);
     supported("Hero of Bladehold");
     // Hero of Bladehold (battle cry, two attacking tokens), Nobilis of War (+2/+0) and

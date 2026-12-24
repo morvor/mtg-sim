@@ -52,6 +52,7 @@ fn a_spell_that_returns_itself_never_goes_to_the_graveyard() {
 #[test]
 fn lich_sacrifices_all_the_permanents_or_none() {
     cr!("118.12", "118.3", "101.2", "104.3e");
+    interp!("enter-sacrifice-instead-partial");
     rulesguru!(175);
     supported("Lich");
     // P0 controls Lich, `n` Forests and maybe Platinum Angel, and is dealt 3 damage.
@@ -89,6 +90,7 @@ fn lich_sacrifices_all_the_permanents_or_none() {
 #[test]
 fn infernal_denizen_with_one_swamp_keeps_it_and_is_tapped() {
     cr!("118.12", "118.3");
+    interp!("enter-sacrifice-instead-partial");
     supported("Infernal Denizen");
     for (swamps, left) in [(1, 1), (3, 1)] {
         let mut t = main_phase(2);
@@ -99,6 +101,30 @@ fn infernal_denizen_with_one_swamp_keeps_it_and_is_tapped() {
         t.resolve_all();
         assert_eq!(t.named_on_battlefield("Swamp").len(), left);
         assert_eq!(tapped(&t, denizen), swamps < 2);
+    }
+}
+
+#[test]
+fn an_instruction_after_the_sacrifice_is_followed_if_you_cant_too() {
+    cr!("118.12", "118.3", "608.2c");
+    interp!("enter-sacrifice-instead-partial");
+    // (No printed card has an instruction between the two and more than one permanent to
+    // sacrifice.)
+    let text = "Sacrifice two creatures and you lose 3 life. If you can't sacrifice two \
+                creatures, draw a card.";
+    for creatures in [1, 2] {
+        let mut t = main_phase(2);
+        for _ in 0..creatures {
+            t.battlefield(P0, "Grizzly Bears");
+        }
+        let def = crate::r_s01_common::custom_card("Hard Bargain", "Sorcery", "{B}", None, text);
+        let card = t.custom(P0, def, Zone::Hand(P0));
+        cast_for(&mut t, P0, card, "B", &[]);
+        let hand = t.hand_size(P0);
+        t.resolve_all();
+        assert_eq!(t.named_on_battlefield("Grizzly Bears").len(), creatures % 2);
+        assert_eq!(t.life(P0), 17);
+        assert_eq!(t.hand_size(P0), hand + creatures % 2);
     }
 }
 
@@ -263,7 +289,7 @@ fn each_granted_enters_trigger_triggers_separately() {
 
 #[test]
 fn palace_jailer_waits_for_an_opponent_to_become_the_monarch() {
-    cr!("610.3", "725.1", "725.2");
+    cr!("610.3", "726.1", "726.2");
     ruling!(
         "Palace Jailer",
         "If you're not the monarch as Palace Jailer's second ability resolves, the creature will be exiled until there's a new monarch and that player is one of your opponents. The creature won't immediately return just because an opponent is the monarch."
@@ -440,7 +466,7 @@ fn four_yidaros_cycled_before_any_trigger_resolves_all_enter() {
     rulesguru!(2093);
     supported("Yidaro, Wandering Monster");
     let mut t = main_phase(2);
-    // (Sakashima keeps the legend rule out of the way.)
+    // (Mirror Gallery keeps the legend rule out of the way.)
     t.battlefield(P0, "Mirror Gallery");
     let cards: Vec<ObjectId> = (0..4)
         .map(|_| t.hand(P0, "Yidaro, Wandering Monster"))

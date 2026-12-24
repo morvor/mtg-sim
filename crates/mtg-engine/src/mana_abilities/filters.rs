@@ -90,8 +90,8 @@ pub(super) fn plan_with_filter(
 /// creature: Add {B}{B}." An ability is activated while its source is there; the mana for its
 /// cost is made afterwards (CR 602.2b, 601.2g), and the ability exists independently of its
 /// source (CR 113.7a). So it's planned first, with nothing before it, and pays for itself as
-/// it's activated. Not if its cost taps or sacrifices its permanent (CR 601.2h), nor if other
-/// parts of the cost being paid take objects.
+/// it's activated. Not if its cost taps or sacrifices its permanent (CR 601.2h), nor if the
+/// other parts of the cost being paid can't do without it.
 fn paid_with_its_own_object(
     g: &Game,
     p: PlayerId,
@@ -102,44 +102,88 @@ fn paid_with_its_own_object(
     sources: &[ManaSource],
 ) -> Option<Plan> {
     let f = &ways[0];
-    let takes_it = |s: &ManaSource| s.obj != f.obj && s.sac_pool.contains(&f.obj);
-    if f.taps() || f.sacrifices() || !sources.iter().any(takes_it) {
+    // (A part that exiles cards from the graveyard might take its card: not planned.)
+    if f.taps() || f.sacrifices() || !spend.fed.needed.is_empty() {
         return None;
     }
-    if !spend.cost_needs.is_empty() || !spend.fed.needed.is_empty() {
+    // One such ability per payment: what's paid now for a planned mana ability's own cost is
+    // planned with ordinary sources only. (Ashnod's Altar can't make Blood Celebrant's {B}; the
+    // Celebrant itself would, for another {B}, and so on without end.)
+    if g.mana_planned.is_some() {
         return None;
     }
-    // What its mana is to be, as if its cost were paid.
-    let mut free = once_paid(ways);
-    free.extend(sources.iter().cloned());
-    let plan = solve_payment(g, p, reqs, spend, &Means::of(g, p, &free))?;
-    let (mut own, types) = plan.into_iter().find(|(s, _)| same_ability(s, f))?;
-    own.mana = f.mana.clone();
-    let mut now = looking_ahead(g);
-    let apart = now.player(p).mana_pool.mana.len();
-    let act = (own, types);
-    crate::costs_export::untracked(|| {
-        activate_planned(&mut now, p, &act, Vec::new(), apart, reserve)
-    })?;
-    if now.is_live(f.obj) {
-        return None;
+    // The mana abilities that could take it, each tried.
+    let mut takers: Vec<Taken> = Vec::new();
+    for s in sources {
+        let taken = Taken {
+            obj: f.obj,
+            by: (s.obj, s.ability.uid),
+        };
+        if s.obj != f.obj && s.sac_pool.contains(&f.obj) && !takers.contains(&taken) {
+            takers.push(taken);
+        }
     }
-    if now.dirty {
-        now.recompute();
+    takers.into_iter().find_map(|taken| {
+        // What its mana is to be, as if its cost were paid.
+        let mut free = once_paid(ways);
+        free.extend(taken.sources(sources.to_vec()));
+        let plan = solve_payment(g, p, reqs, spend, &Means::of(g, p, &free))?;
+        let (mut own, types) = plan.into_iter().find(|(s, _)| same_ability(s, f))?;
+        own.mana = f.mana.clone();
+        own.planned.taken = Some(taken);
+        let mut now = looking_ahead(g);
+        let apart = now.player(p).mana_pool.mana.len();
+        let act = (own, types);
+        crate::costs_export::untracked(|| {
+            activate_planned(&mut now, p, &act, Vec::new(), apart, reserve)
+        })?;
+        if now.is_live(f.obj) {
+            return None;
+        }
+        if now.dirty {
+            now.recompute();
+        }
+        // The rest of the payment, and the other parts of the cost, with what there is then.
+        let mut spend = spend.clone();
+        for need in &mut spend.cost_needs {
+            let taps = need.taps;
+            need.pool
+                .retain(|o| now.is_live(*o) && !(taps && now.obj(*o).tapped));
+        }
+        if !needs_met(&spend.cost_needs) {
+            return None;
+        }
+        let may_tap = spend.reserve_may_tap;
+        let repeats = units_needed(reqs);
+        let left = sources_inner(&now, p, reserve, may_tap, false, spend.beginning, repeats);
+        let rest = solve_payment(&now, p, reqs, &spend, &Means::of(&now, p, &left))?;
+        Some([vec![act], rest].concat())
+    })
+}
+
+/// A permanent taken to pay the mana cost of its own mana ability, and the mana ability that
+/// takes it: its source and its uid ([`paid_with_its_own_object`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Taken {
+    obj: ObjectId,
+    by: (ObjectId, u64),
+}
+
+impl Taken {
+    /// Those of `sources` that can pay for it: no other takes the permanent, nor is another
+    /// ability of the one that does used.
+    pub(super) fn sources(&self, sources: Vec<ManaSource>) -> Vec<ManaSource> {
+        let can = |s: ManaSource| {
+            if (s.obj, s.ability.uid) == self.by {
+                Some(s)
+            } else if s.obj == self.by.0 {
+                None
+            } else {
+                s.sparing(&[self.obj])
+            }
+        };
+        sources.into_iter().filter_map(can).collect()
     }
-    // The rest of the payment, with what there is then.
-    let may_tap = spend.reserve_may_tap;
-    let repeats = units_needed(reqs);
-    let left = sources_inner(&now, p, reserve, may_tap, false, spend.beginning, repeats);
-    let mut plan = vec![act];
-    plan.extend(solve_payment(
-        &now,
-        p,
-        reqs,
-        spend,
-        &Means::of(&now, p, &left),
-    )?);
-    Some(plan)
 }
 
 /// The mana abilities that cost mana which `p` could activate for a payment.
