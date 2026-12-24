@@ -1151,7 +1151,13 @@ impl Renderer<'_> {
                 // the subject again before a later instruction (the comparison reads the
                 // subject into each clause of the card's sentence).
                 let inner = super::pairs6_terms::subject_again(inner.trim(), &w);
-                let s = format!("{w} {}", third_person(inner.trim()));
+                // "At the beginning of the next end step, that player draws a card."
+                let s = match inner.trim().split_once(", ") {
+                    Some((when, does)) if when.starts_with("at the beginning of ") => {
+                        format!("{when}, {w} {}", third_person(does))
+                    }
+                    _ => format!("{w} {}", third_person(inner.trim())),
+                };
                 if self.in_as_player {
                     s
                 } else {
@@ -10830,8 +10836,11 @@ pub(crate) fn join_words(parts: &[String]) -> String {
         .join(" ")
 }
 
-/// Lowercases the first letter.
+/// Lowercases the first letter (but not of a player's name, "P1").
 pub(crate) fn lower_first(s: &str) -> String {
+    if s.starts_with('P') && s[1..].starts_with(|c: char| c.is_ascii_digit()) {
+        return s.to_string();
+    }
     let mut c = s.chars();
     match c.next() {
         Some(f) => f.to_lowercase().collect::<String>() + c.as_str(),

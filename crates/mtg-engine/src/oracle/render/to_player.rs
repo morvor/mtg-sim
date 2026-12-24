@@ -120,7 +120,10 @@ pub(crate) fn in_one_sentence(s: &str) -> String {
             (true, "then") => ", ",
             (true, _) => ", then ",
         });
-        out.push_str(p);
+        match p.strip_prefix("You ") {
+            Some(rest) if one => out.push_str(&format!("you {rest}")),
+            _ => out.push_str(p),
+        }
     }
     out
 }
