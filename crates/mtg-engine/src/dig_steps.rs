@@ -13,6 +13,7 @@
 use crate::ability::*;
 use crate::eval::Ctx;
 use crate::game::Game;
+use crate::library::Arrangement;
 use crate::object::Zone;
 use crate::types::*;
 
@@ -56,7 +57,7 @@ pub fn resolve(g: &mut Game, step: &DigStep, ctx: &mut Ctx) {
             let placed = place(g, cards, to, ctx);
             note_placed(ctx, &placed);
             // "for each card put into your graveyard this way".
-            ctx.nums.insert(vars::DUG, placed.len() as i64);
+            crate::one_move::count_there(g, &placed, to.zone, vars::DUG, ctx);
         }
         DigStep::Until {
             who,
@@ -209,31 +210,29 @@ pub(crate) fn rearrange_in_libraries(
             .copied()
             .filter(|o| g.obj(*o).owner == owner)
             .collect();
-        rearrange(
-            g,
-            owner,
-            mine.clone(),
-            to.position,
-            orderer.unwrap_or(owner),
-        );
+        let arrangement = Arrangement {
+            library: owner,
+            cards: ordered(g, &mine, to.position, orderer.unwrap_or(owner)),
+            pos: to.position,
+        };
+        crate::one_move::arrange(g, arrangement);
         out.extend(mine.iter().map(|o| g.current(*o)));
     }
     (out, elsewhere)
 }
 
-/// Puts cards that are in `owner`'s library at `pos` in it, in the order `orderer` (the
-/// player the text instructs to put them there, as Sealed Fate's ruling says) chooses, or
-/// in a random order.
-fn rearrange(
+/// `cards`, going to `pos` of the library they're in, in the order they go there
+/// ([`Arrangement::cards`]): the order `orderer` (the player the text instructs to put them
+/// there, as Sealed Fate's ruling says) chooses, or a random one.
+fn ordered(
     g: &mut Game,
-    owner: PlayerId,
-    cards: Vec<ObjectId>,
+    cards: &[ObjectId],
     pos: LibraryPosition,
     orderer: PlayerId,
-) {
+) -> Vec<ObjectId> {
     let ask = |g: &mut Game, prompt: &str| -> Vec<ObjectId> {
         if cards.len() < 2 {
-            return cards.clone();
+            return cards.to_vec();
         }
         let names = cards.iter().map(|c| g.describe(*c)).collect();
         g.ask_order(orderer, prompt, names)
@@ -242,30 +241,22 @@ fn rearrange(
             .collect()
     };
     match pos {
-        LibraryPosition::Top => {
-            let order = ask(g, "Order the cards to put on top (top first)");
-            crate::library::put_on_top(g, owner, &order);
-        }
+        LibraryPosition::Top => ask(g, "Order the cards to put on top (top first)"),
         LibraryPosition::Bottom => {
             // Listed top first; the last one ends up at the very bottom.
             let mut order = ask(g, "Order the cards to put on the bottom (top first)");
             order.reverse();
-            crate::library::put_on_bottom(g, owner, &order);
+            order
         }
         LibraryPosition::BottomRandom => {
             use rand::seq::SliceRandom;
-            let mut order = cards.clone();
+            let mut order = cards.to_vec();
             order.shuffle(&mut g.rng);
-            crate::library::put_on_bottom(g, owner, &order);
+            order
         }
-        // "Second from the top": in the order chosen, the first highest. (0: they stay where
-        // they are, `in_place`.)
-        LibraryPosition::FromTop(0) => {}
-        LibraryPosition::FromTop(n) => {
-            let order = ask(g, "Order the cards (top first)");
-            crate::library::put_from_top(g, owner, &order, n);
-        }
-        LibraryPosition::Shuffled => g.shuffle_library(owner),
+        // "Second from the top": in the order chosen, the first highest.
+        LibraryPosition::FromTop(n) if n > 0 => ask(g, "Order the cards (top first)"),
+        LibraryPosition::FromTop(_) | LibraryPosition::Shuffled => cards.to_vec(),
     }
 }
 
@@ -424,7 +415,7 @@ fn take(g: &mut Game, step: &DigStep, ctx: &mut Ctx) {
     ctx.set_done(n > 0 && event, n > 0);
     ctx.prev_affected = entities(&placed);
     // "for each card you put into your hand this way".
-    ctx.nums.insert(vars::DUG_CHOSEN, n as i64);
+    crate::one_move::count_there(g, &placed, to.zone, vars::DUG_CHOSEN, ctx);
     ctx.set_var(vars::IT, entities(&placed));
 }
 

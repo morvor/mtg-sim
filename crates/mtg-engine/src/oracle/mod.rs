@@ -200,6 +200,12 @@ pub fn compile(text: &str, ctx: &CompileContext) -> Compiled {
     out
 }
 
+/// The abilities of `block`, another of the card's blocks than the one being read ("It gains
+/// ~'s other abilities"), as [`compile`] reads them.
+pub(crate) fn parse_other_block(block: &str, ctx: &CompileContext) -> Option<Vec<Ability>> {
+    parse_ability(block, ctx).map(|v| crate::one_move::join(v, block))
+}
+
 /// `a` with the block text `text` (an ability parsed from another wording of its block
 /// keeps the block's own text).
 fn with_text(a: Ability, text: &str) -> Ability {

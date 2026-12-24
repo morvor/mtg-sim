@@ -1215,6 +1215,7 @@ fn tail_inner<'a>(
             count: None,
             to: Destination::zone(ZoneKind::Exile),
             or: vec![],
+            then: false,
         }];
     }
     // Shuffle.
@@ -1257,6 +1258,7 @@ fn tail_inner<'a>(
                 count: None,
                 to: d,
                 or: vec![],
+                then: false,
             }];
             spec.shuffle = SearchShuffle::Before;
             return Some(y);
@@ -1318,6 +1320,7 @@ fn put_dests<'a>(
             count: None,
             to,
             or,
+            then: false,
         }];
         return Some(r);
     }
@@ -1340,11 +1343,13 @@ fn put_dests<'a>(
             count: Some(n),
             to: first,
             or: vec![],
+            then: false,
         },
         SearchDest {
             count: None,
             to: second,
             or: vec![],
+            then: false,
         },
     ];
     Some(r)

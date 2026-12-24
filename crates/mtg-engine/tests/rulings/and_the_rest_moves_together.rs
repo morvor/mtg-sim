@@ -254,26 +254,135 @@ fn what_got_there_this_way_is_asked_once_the_cards_have_moved() {
 }
 
 #[test]
-fn a_grave_troll_found_with_oath_of_druids_doesnt_count_the_cards_put_into_the_graveyard_with_it() {
+fn a_chosen_land_that_cant_enter_is_one_of_the_rest() {
+    cr!("101.2", "608.2c", "608.2d");
+    interp!("dig-chosen-then-rest-separate-moves");
+    supported("Worms of the Earth");
+    // Worms of the Earth: "Lands can't enter the battlefield." No land card can be chosen to be
+    // put there, so it's one of the rest, whether the text says so with the same verb ("Put a
+    // land card from among them onto the battlefield and the rest into your graveyard.") or in
+    // the next sentence ("You may put a land card from among them onto the battlefield tapped.
+    // Put the rest into your graveyard.").
+    for name in ["Cavalier of Thorns", "Shigeki, Jukai Visionary"] {
+        supported(name);
+        let mut t = TestGame::new(2);
+        t.set_step(P0, Step::PrecombatMain);
+        t.battlefield(P1, "Worms of the Earth");
+        let ids = library(
+            &mut t,
+            &["Swamp", "Shock", "Opt", "Hill Giant", "Craw Wurm"],
+        );
+        t.answer_choose(P0, &[obj(ids[0])]);
+        t.answer_yes(P0, true);
+        let revealed = if name == "Cavalier of Thorns" {
+            t.enter(P0, name);
+            5
+        } else {
+            let shigeki = t.battlefield(P0, name);
+            t.lands(P0, "Forest", 2);
+            t.activate(P0, shigeki, 0, &[]).expect("activated");
+            4
+        };
+        t.resolve_all();
+        assert!(t.named_on_battlefield("Swamp").is_empty(), "{name}");
+        assert!(t.in_graveyard(P0, "Swamp"), "{name}");
+        assert_eq!(t.graveyard_size(P0), revealed, "{name}");
+    }
+}
+
+#[test]
+fn a_chosen_card_that_cant_enter_as_a_copy_stays_in_the_library() {
+    cr!("303.4g", "608.2c", "614.12a", "614.17d");
+    interp!("chosen-card-that-cant-enter-as-what-it-would-be");
+    ruling!(
+        "Mirrormade",
+        "If there's nothing legal for Mirrormade to enchant, it stays in its current zone (unless it's a spell, in which case it's put into its owner's graveyard)."
+    );
+    ruling!(
+        "Copy Enchantment",
+        "If there's nothing legal for the Aura to enchant, Copy Enchantment stays in its current zone (unless it's a spell, in which case it's put into its owner's graveyard)."
+    );
+    // "Put any number of permanent cards from among them onto the battlefield and the rest into
+    // your hand." One verb: the card was chosen for the battlefield, so it isn't one of the
+    // rest. Each of the first two would enter as a copy of Demonic Appetite ("Enchant creature
+    // you control"), and its player controls no creature; Clone, as a copy of Dryad Arbor with
+    // Worms of the Earth ("Lands can't enter the battlefield").
+    let copying = |name: &str| -> TestGame {
+        let mut t = TestGame::new(2);
+        let copied = if name == "Clone" {
+            t.battlefield(P1, "Worms of the Earth");
+            t.battlefield(P1, "Dryad Arbor")
+        } else {
+            let bears = t.battlefield(P1, "Grizzly Bears");
+            let aura = t.battlefield(P1, "Demonic Appetite");
+            assert!(t.g.attach(aura, obj(bears)));
+            aura
+        };
+        t.answer_yes(P0, true);
+        let ids = library(&mut t, &["Shock", name, "Opt"]);
+        t.answer_choose(P0, &[obj(ids[1])]);
+        t.answer_choose(P0, &[obj(copied)]);
+        t
+    };
+    supported("Demonic Appetite");
+    for name in ["Mirrormade", "Copy Enchantment", "Clone"] {
+        supported(name);
+        let mut t = copying(name);
+        let c = t.hand(P0, "Genesis Ultimatum");
+        ultimatum_mana(&mut t);
+        t.cast(P0, c).go();
+        t.resolve_all();
+        let last = *t.g.player(P0).library.last().unwrap();
+        assert_eq!(t.g.obj(last).chars.name, name, "{name}\n{}", t.dump_log());
+        assert!(t.in_hand(P0, "Shock"), "{name}");
+        assert!(t.in_hand(P0, "Opt"), "{name}");
+        assert!(!t.in_hand(P0, name), "{name}");
+    }
+    // "You may put a creature card from among them onto the battlefield. Put the rest on the
+    // bottom of your library in any order." Another sentence, done once the first has been:
+    // Clone wasn't put onto the battlefield, so it's one of the rest.
+    supported("Summoning Trap");
+    let mut t = copying("Clone");
+    cast_new(&mut t, P0, "Summoning Trap", &[]);
+    t.resolve_all();
+    let library = &t.g.player(P0).library;
+    let bottom = library[..7]
+        .iter()
+        .any(|o| t.g.obj(*o).chars.name == "Clone");
+    assert!(bottom, "Summoning Trap\n{}", t.dump_log());
+}
+
+#[test]
+fn a_grave_troll_doesnt_count_the_cards_put_into_the_graveyard_as_it_enters() {
     cr!("608.2f", "614.12");
     interp!("dig-chosen-then-rest-separate-moves");
+    supported("Animal Magnetism");
     supported("Golgari Grave-Troll");
-    // With one creature card in the graveyard already, and a creature card that isn't found
-    // among those revealed (Dryad Arbor is found instead), the Troll counts what's there as
-    // it's about to enter.
+    // "Reveal the top five cards of your library. An opponent chooses a creature card from
+    // among them. Put that card onto the battlefield and the rest into your graveyard."
+    // Golgari Grave-Troll "enters with a +1/+1 counter on it for each creature card in your
+    // graveyard": the one there already, not the two put there at the same time.
     let mut t = TestGame::new(2);
-    t.battlefield(P0, "Oath of Druids");
-    t.battlefield(P1, "Grizzly Bears");
-    t.graveyard(P0, "Hill Giant");
-    library(&mut t, &["Forest", "Shock", "Golgari Grave-Troll"]);
-    t.answer_targets(P0, &[Entity::Player(P1)]);
-    t.answer_yes(P0, true);
-    t.advance_to(P0, Step::End);
-    t.advance_to(P0, Step::Upkeep);
+    t.set_step(P0, Step::PrecombatMain);
+    t.graveyard(P0, "Grizzly Bears");
+    let ids = library(
+        &mut t,
+        &[
+            "Hill Giant",
+            "Shock",
+            "Golgari Grave-Troll",
+            "Craw Wurm",
+            "Forest",
+        ],
+    );
+    t.answer_choose(P1, &[obj(ids[2])]);
+    cast_new(&mut t, P0, "Animal Magnetism", &[]);
     t.resolve_all();
     let troll = t.named_on_battlefield("Golgari Grave-Troll")[0];
     assert_eq!(plus1(&t, troll), 1);
-    assert_eq!(t.graveyard_size(P0), 3);
+    for c in ["Hill Giant", "Shock", "Craw Wurm", "Forest"] {
+        assert!(t.in_graveyard(P0, c), "{c}");
+    }
 }
 
 /// The [`mtg_engine::ability::Effect::OneMove`]s in the abilities of `name`'s faces, and the

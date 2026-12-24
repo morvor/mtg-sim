@@ -120,7 +120,7 @@ fn gains_this_cards_other_abilities(l: &str, b: &mut Builder) -> Option<Effect> 
     READING_OTHERS.with(|r| r.set(true));
     let parsed: Option<Vec<Ability>> = blocks
         .iter()
-        .map(|blk| crate::oracle::parse_ability(blk, b.ctx))
+        .map(|blk| crate::oracle::parse_other_block(blk, b.ctx))
         .collect::<Option<Vec<Vec<Ability>>>>()
         .map(|v| v.into_iter().flatten().collect());
     READING_OTHERS.with(|r| r.set(false));

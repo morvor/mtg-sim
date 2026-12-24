@@ -529,6 +529,7 @@ fn those_players_put_found(l: &str, prev: &mut Effect, b: &mut Builder) -> bool 
         count: None,
         to,
         or: vec![],
+        then: false,
     }];
     spec.shuffle = SearchShuffle::After;
     let replacement = Effect::seq(vec![

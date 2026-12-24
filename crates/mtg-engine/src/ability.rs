@@ -756,6 +756,12 @@ pub struct SearchDest {
     /// other places the searcher may put these cards instead, chosen as they're put.
     #[serde(default)]
     pub or: Vec<Destination>,
+    /// A separate instruction: the cards of the destinations before it are put there first
+    /// ("Put one of them onto the battlefield .... Put two of them ...", CR 608.2c). The
+    /// others move at the same time ("put one onto the battlefield tapped and the other into
+    /// your hand").
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub then: bool,
 }
 
 /// When a searched library is shuffled.

@@ -48,6 +48,11 @@ pub struct ZoneState {
     /// How many special actions are being taken right now (CR 401.5).
     #[serde(default)]
     pub special_actions: u32,
+    /// How many moves of objects at the same time are being performed right now, one object
+    /// after the other: the states in between don't exist, so no card is revealed on top of a
+    /// library in one of them.
+    #[serde(default)]
+    pub moving_together: u32,
     /// Face-down cards in exile and the pile each was put in: cards exiled face down at
     /// the same time by the same source form a pile (CR 406.4).
     #[serde(default)]
@@ -752,11 +757,6 @@ pub fn move_forbidden(g: &Game, mv: &MoveEv) -> bool {
     crate::ante::move_forbidden(g, mv) || crate::commander_rules::outside_game_move_forbidden(g, mv)
 }
 
-/// Whether any of `objs` is in a `zone` zone.
-pub(crate) fn any_in_zone(g: &Game, objs: &[ObjectId], zone: ZoneKind) -> bool {
-    objs.iter().any(|o| g.obj(*o).zone.kind() == Some(zone))
-}
-
 /// CR 401.4, 404.3: cards put into the same library position, or into the same
 /// graveyard, at the same time: their owner arranges them in any order — or, for cards an
 /// effect puts into a library "in any order", the player it instructs
@@ -1049,18 +1049,25 @@ pub(crate) fn last_revealed_top(g: &Game, p: PlayerId) -> Option<ObjectId> {
 }
 
 /// Whether `id` is the top card of a library played with its top card revealed, but isn't
-/// revealed yet: it became the top card while a spell is being cast, an ability activated or
-/// a special action taken (CR 401.5). Meanwhile it gives no abilities (Conspicuous Snoop's
-/// ruling, `ability_grants.rs`) and conditions on the library's top card don't see it
-/// (register `top-card-conditions-read-an-unrevealed-card`).
+/// revealed yet ([`tops_wait`]): it became the top card while a spell is being cast, an
+/// ability activated or a special action taken (CR 401.5). Meanwhile it gives no abilities
+/// (Conspicuous Snoop's ruling, `ability_grants.rs`) and conditions on the library's top card
+/// don't see it (register `top-card-conditions-read-an-unrevealed-card`).
 pub fn top_not_revealed_yet(g: &Game, id: ObjectId) -> bool {
-    if g.special.casting == 0 && g.zones.special_actions == 0 {
+    if !tops_wait(g) {
         return false;
     }
     let Zone::Library(p) = g.obj(id).zone else {
         return false;
     };
     reveals_top(g, p) && revealed_top(g, p) != Some(id)
+}
+
+/// Whether a new top card of a library isn't revealed yet: while a spell is being cast, an
+/// ability activated or a special action taken (CR 401.5), and until all the objects that
+/// move at the same time have moved ([`ZoneState::moving_together`]).
+fn tops_wait(g: &Game) -> bool {
+    g.special.casting > 0 || g.zones.special_actions > 0 || g.zones.moving_together > 0
 }
 
 /// Whether [`update_revealed_tops`] has a new top card to reveal: what depends on the top
@@ -1112,11 +1119,12 @@ pub(crate) fn reveal_new_tops(g: &mut Game) {
 
 /// Brings the revealed (and looked-at) top cards of libraries up to date. While a spell
 /// is being cast, an ability activated, or a special action taken, a new top card isn't
-/// revealed and can't be looked at until that's finished (CR 401.5). A card that stopped
-/// being revealed for any length of time and is revealed again becomes a new object
+/// revealed and can't be looked at until that's finished (CR 401.5); nor is a card that's on
+/// top only until the rest of the objects moving at the same time have moved. A card that
+/// stopped being revealed for any length of time and is revealed again becomes a new object
 /// (CR 401.6).
 pub fn update_revealed_tops(g: &mut Game) {
-    if g.special.casting > 0 || g.zones.special_actions > 0 {
+    if tops_wait(g) {
         return;
     }
     // Other players' top cards a player may look at (CR 401.5).

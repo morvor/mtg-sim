@@ -73,7 +73,10 @@ pub fn shuffle_into(
 /// CR 701.24g: of the (replaced) moves of a simultaneous zone change, those that put an
 /// object into a position of a library that's shuffled at the same time are performed
 /// after the shuffles, so the result is a shuffled library with the object in that
-/// position. The order of the other moves is kept.
+/// position. Those that shuffle an object into a library are performed after the moves that
+/// take others out of it: a card put into a graveyard at the same time isn't shuffled, which
+/// would make it a new object if it's revealed (CR 701.20d; Cavalier of Thorns with Darksteel
+/// Colossus among the five cards). The order of the other moves is kept.
 ///
 /// A library is shuffled by the moves that shuffle an object into it, and because of an
 /// object an effect would have shuffled into it and another effect moves somewhere else
@@ -96,15 +99,21 @@ pub(crate) fn positions_after_shuffles(
             shuffled.push(p);
         }
     }
-    let positioned = |(_, e): &(usize, ReplEvent)| match e {
-        ReplEvent::Move(m) if m.pos != LibraryPosition::Shuffled => {
-            matches!(m.to, Zone::Library(p) if shuffled.contains(&p))
-        }
-        _ => false,
+    const POSITIONED: u8 = 2;
+    let turn = |(_, e): &(usize, ReplEvent)| match e {
+        ReplEvent::Move(m) => match m.to {
+            Zone::Library(_) if m.pos == LibraryPosition::Shuffled => 1,
+            Zone::Library(p) if shuffled.contains(&p) => POSITIONED,
+            _ => 0,
+        },
+        _ => 0,
     };
-    // A stable sort: positioned moves into those libraries go last, in their order.
-    finals.sort_by_key(positioned);
-    let first = finals.iter().position(positioned).unwrap_or(finals.len());
+    // A stable sort: the moves of each kind stay in their order.
+    finals.sort_by_key(turn);
+    let first = finals
+        .iter()
+        .position(|e| turn(e) == POSITIONED)
+        .unwrap_or(finals.len());
     (first, shuffles)
 }
 

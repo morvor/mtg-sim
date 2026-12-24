@@ -904,8 +904,10 @@ fn put_this_way(c: &str) -> Option<Condition> {
     if !rest.trim().is_empty() || !desc.ends_with(" card") {
         return None;
     }
+    // (Not one that went somewhere else instead: a commander, CR 903.9b.)
     Some(Condition::Exists(Filter::and(vec![
         Filter::In(Box::new(Sel::Var(vars::IT))),
+        Filter::InZone(ZoneKind::Hand),
         f,
     ])))
 }

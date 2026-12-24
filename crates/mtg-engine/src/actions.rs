@@ -6,6 +6,7 @@ use crate::eval::Ctx;
 use crate::events::{Event, LookbackSnapshot, MoveCause};
 use crate::game::*;
 use crate::keywords::KeywordKind;
+use crate::library::Arrangement;
 use crate::object::*;
 use crate::replacement::*;
 use crate::types::*;
@@ -73,6 +74,24 @@ impl Game {
         &mut self,
         moves: Vec<MoveEv>,
     ) -> (Vec<Option<ObjectId>>, Vec<bool>) {
+        self.move_objects_arranging(moves, Vec::new())
+    }
+
+    /// [`Game::move_objects_started`], and cards put in positions of the library they're in at
+    /// the same time ("put any number of them into your graveyard and the rest on top of your
+    /// library in any order"): they end up there also if that library is shuffled because of
+    /// one of the moves (CR 701.24g).
+    pub(crate) fn move_objects_arranging(
+        &mut self,
+        moves: Vec<MoveEv>,
+        arranged: Vec<Arrangement>,
+    ) -> (Vec<Option<ObjectId>>, Vec<bool>) {
+        if moves.is_empty() && !arranged.is_empty() {
+            for a in arranged {
+                crate::one_move::arrange(self, a);
+            }
+            return (Vec::new(), Vec::new());
+        }
         for m in &moves {
             // (Or a newly created object that hasn't been put anywhere yet, `can_move`.)
             if !self.is_new_object(m.obj) {
@@ -92,14 +111,15 @@ impl Game {
             .collect();
         // CR 400.6: an object a state-based action is moving at the same time.
         let mut moves = crate::zones::contradictory_moves(self, moves);
-        // The objects one instruction moves to several places move together.
-        if let Some(recorded) = crate::one_move::recorded(self, &moves) {
-            let started = recorded.iter().map(|o| o.is_some()).collect();
-            return (recorded, started);
-        }
-        // What an effect being applied to how a permanent enters has players move moves as
-        // the permanent enters.
-        if let Some(recorded) = crate::entry_actions::moved(self, &moves) {
+        // The objects one instruction moves to several places move together (`one_move.rs`),
+        // and what an effect being applied to how a permanent enters has players move moves
+        // as the permanent enters (`entry_actions.rs`).
+        let recorded = crate::one_move::recorded(self, &moves)
+            .or_else(|| crate::entry_actions::moved(self, &moves));
+        if let Some(recorded) = recorded {
+            for a in arranged {
+                crate::one_move::arrange(self, a);
+            }
             let started = recorded.iter().map(|o| o.is_some()).collect();
             return (recorded, started);
         }
@@ -316,6 +336,7 @@ impl Game {
             })
             .collect();
         crate::replace_log::batch_performed(&log);
+        self.zones.moving_together += 1;
         for (n, (i, e)) in finals.into_iter().enumerate() {
             if n == positioned {
                 for (library, by) in shuffles.drain(..) {
@@ -335,6 +356,10 @@ impl Game {
         for (library, by) in shuffles {
             self.shuffle_library_by(library, by);
         }
+        for a in &arranged {
+            crate::library::arrange(self, a);
+        }
+        self.zones.moving_together -= 1;
         // An object moved by the instructions that replaced its move (CR 614.6) is what they
         // made of it: "instead exile that card and create a 2/2 black Zombie creature token"
         // (Kalitas, Traitor of Ghet; the creature was destroyed all the same, Fumigate's

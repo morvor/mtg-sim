@@ -3193,6 +3193,9 @@ impl Game {
                     .objects_matching(filter, ctx)
                     .into_iter()
                     .filter(|o| !crate::zones::changing_zones_with_entering(self, *o))
+                    // "Return a creature card and a land card from your graveyard to your
+                    // hand": two cards.
+                    .filter(|o| !crate::one_move::already_put(self, *o))
                     .collect();
                 // CR 724.4: a controlled player can't be made to choose cards from
                 // outside the game.

@@ -19,6 +19,7 @@ use crate::decision::{Answer, Decision};
 use crate::eval::Ctx;
 use crate::events::{Event, MoveCause};
 use crate::game::Game;
+use crate::library::Arrangement;
 use crate::object::*;
 use crate::replacement::{EtbInfo, MoveEv};
 use crate::types::*;
@@ -149,38 +150,45 @@ pub fn perform(
         };
         splits.push(split);
     }
-    // ...and then the cards move at the same time.
-    let mut to_graveyard: Vec<MoveEv> = Vec::new();
-    for (p, (top, rest)) in players.iter().zip(&splits) {
-        match kind {
-            Look::Scry => crate::library::put_on_top_and_bottom(g, *p, top, rest),
-            Look::Surveil => crate::library::put_on_top(g, *p, top),
+    // ...and then the cards move at the same time. (Those kept on top of a library that's
+    // shuffled because of one put into the graveyard, such as Darksteel Colossus, are on top
+    // of it at the end, CR 701.24g.)
+    match kind {
+        Look::Scry => {
+            for (p, (top, rest)) in players.iter().zip(&splits) {
+                crate::library::put_on_top_and_bottom(g, *p, top, rest);
+            }
         }
-        // (Revealed cards put back become new objects, CR 701.20d.)
-        looked_result
-            .on_top
-            .extend(top.iter().map(|c| g.current(*c)));
-        match kind {
-            Look::Scry => {}
-            Look::Surveil => to_graveyard.extend(rest.iter().map(|c| MoveEv {
-                obj: *c,
-                to: Zone::Graveyard(*p),
-                pos: LibraryPosition::Top,
-                cause: MoveCause::Effect,
-                by: Some(*p),
-                etb: EtbInfo::default(),
-                source: None,
-            })),
-        }
-    }
-    if !to_graveyard.is_empty() {
-        looked_result.to_graveyard = g.move_objects(to_graveyard).into_iter().flatten().collect();
-        if kind == Look::Surveil {
+        Look::Surveil => {
+            let (mut to_graveyard, mut kept) = (Vec::new(), Vec::new());
+            for (p, (top, rest)) in players.iter().zip(&splits) {
+                kept.push(Arrangement {
+                    library: *p,
+                    cards: top.clone(),
+                    pos: LibraryPosition::Top,
+                });
+                to_graveyard.extend(rest.iter().map(|c| MoveEv {
+                    obj: *c,
+                    to: Zone::Graveyard(*p),
+                    pos: LibraryPosition::Top,
+                    cause: MoveCause::Effect,
+                    by: Some(*p),
+                    etb: EtbInfo::default(),
+                    source: None,
+                }));
+            }
+            let (moved, _) = g.move_objects_arranging(to_graveyard, kept);
+            looked_result.to_graveyard = moved.into_iter().flatten().collect();
             g.history
                 .surveilled
                 .extend(looked_result.to_graveyard.iter().copied());
         }
     }
+    // (Revealed cards put back become new objects, CR 701.20d.)
+    looked_result.on_top = splits
+        .iter()
+        .flat_map(|(top, _)| top.iter().map(|c| g.current(*c)))
+        .collect();
     // CR 701.22d, 701.25d: the abilities trigger after the process is complete.
     let name = match kind {
         Look::Scry => "scry",

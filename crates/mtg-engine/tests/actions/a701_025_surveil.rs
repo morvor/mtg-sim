@@ -107,3 +107,42 @@ fn surveilling_with_an_empty_library_still_triggers() {
     assert_eq!(t.counters(bug, "+1/+1"), 1);
     assert_eq!(t.zone(bug), Zone::Battlefield);
 }
+
+#[test]
+fn cards_kept_on_top_arent_shuffled_away_with_one_put_into_the_graveyard() {
+    cr!("701.25a", "701.24g");
+    // "Look at the top N cards of your library, then put any number of them into your
+    // graveyard and the rest on top of your library in any order" is one action. "If
+    // Progenitus would be put into a graveyard from anywhere, reveal Progenitus and shuffle it
+    // into its owner's library instead.": the others are on top of the shuffled library.
+    for name in [
+        "Progenitus",
+        "Darksteel Colossus",
+        "Blightsteel Colossus",
+        "Nexus of Fate",
+        "Legacy Weapon",
+    ] {
+        supported(name);
+        let mut t = TestGame::new(2);
+        let c = t.library_top(P0, "Forest");
+        let b = t.library_top(P0, name);
+        let a = t.library_top(P0, "Swamp");
+        t.answer(
+            P0,
+            DecisionKind::Surveil,
+            Answer::Split(vec![c, a], vec![b]),
+        );
+        surveil(&mut t, P0, 3);
+        assert_eq!(surveilled_cards(&t), vec![vec![a, b, c]]);
+        assert_eq!(t.graveyard_size(P0), 0, "{name}");
+        assert_eq!(t.g.find_in_zone(Zone::Library(P0), name).len(), 1);
+        let lib = &t.g.player(P0).library;
+        let top: Vec<&str> = lib
+            .iter()
+            .rev()
+            .take(2)
+            .map(|o| t.g.obj(*o).chars.name.as_str())
+            .collect();
+        assert_eq!(top, ["Forest", "Swamp"], "{name}");
+    }
+}

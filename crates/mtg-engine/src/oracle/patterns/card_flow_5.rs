@@ -812,6 +812,8 @@ fn search_split_with_opponent(
     let mut to = Destination::battlefield();
     to.tapped = true;
     to.controller = Some(PlayerRef::Var(SPLIT_OPPONENT));
+    // ("Put two of them ..." is another instruction, CR 608.2c.)
+    spec.dests[0].then = true;
     spec.dests.insert(
         0,
         SearchDest {
@@ -822,6 +824,7 @@ fn search_split_with_opponent(
             )),
             to,
             or: vec![],
+            then: false,
         },
     );
     let search = std::mem::replace(&mut s.body.effect, Effect::Noop);

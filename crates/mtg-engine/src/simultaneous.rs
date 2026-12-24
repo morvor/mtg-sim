@@ -11,6 +11,7 @@
 //!   them enters early enough to affect how the others enter (CR 614.12; a Clone can't
 //!   copy a creature entering with it), and choices for replacement effects that modify
 //!   how they enter are made only then, in APNAP order (CR 616.1);
+//! * so do those one verb puts in several places ([`Effect::OneMove`], `one_move.rs`);
 //! * the permanents they sacrifice are sacrificed together (CR 701.21a);
 //! * the token copies they create are created together, so none of them enters early
 //!   enough to affect how the others enter (CR 614.12; Zndrsplt's Judgment, Parallel
@@ -775,6 +776,9 @@ enum Plan {
         /// `Game::exec` records after the move (`record`).
         exiled: Option<(Sel, bool)>,
     },
+    /// What one verb puts in several places ([`Effect::OneMove`]): the instructions in it,
+    /// and what they recorded, to be moved together with the other players'.
+    OneMove(Effect, crate::one_move::Part),
     /// Permanents to sacrifice; `chosen` if the player chose them as the instruction
     /// resolved ("sacrifice a creature").
     Sacrifice {
@@ -842,6 +846,8 @@ struct Outcome {
     moved: Vec<Option<ObjectId>>,
     /// Whether any of the moves was started (`Game::move_objects_started`).
     started: bool,
+    /// What became of the objects of a `Plan::OneMove`.
+    one_move: Option<crate::one_move::Moved>,
     created: Vec<ObjectId>,
     /// What got counters (`Plan::Counters`).
     countered: Vec<Entity>,
@@ -877,6 +883,11 @@ fn plannable(g: &Game, e: &Effect, ctx: &Ctx, p: Option<PlayerId>) -> bool {
         Effect::Exile { what, .. } | Effect::SacrificeObjects { what } => {
             chosen_by(g, &[what], ctx, p)
         }
+        // "Each player who shuffled a nontoken creature into their library this way reveals
+        // cards ... until they reveal a creature card, then puts that card onto the battlefield
+        // and the rest on the bottom of their library" (Collision of Realms): each reveals and
+        // chooses in turn, then all the cards move (CR 101.4, 608.2e).
+        Effect::OneMove(_) => p.is_some(),
         Effect::Sacrifice { who, .. } | Effect::Discard { who, .. } => {
             p.is_some_and(|p| g.eval_players(who, ctx) == vec![p])
         }
@@ -1050,6 +1061,9 @@ fn plan_effect(
 ) -> Plan {
     match e {
         Effect::Noop => Plan::Nothing,
+        Effect::OneMove(inner) if p.is_some() => {
+            Plan::OneMove((**inner).clone(), crate::one_move::record(g, inner, ctx))
+        }
         Effect::May { who, effect } => {
             let asker = g.eval_player(who, ctx).unwrap_or(ctx.controller);
             // CR 121.2b, 121.3: a player can't choose to draw more cards than they may.
@@ -1984,6 +1998,17 @@ fn perform_plans(
             out[i].started = started[r].contains(&true);
         }
     }
+    let (at, mut parts): (Vec<usize>, Vec<_>) = plans
+        .iter_mut()
+        .enumerate()
+        .filter_map(|(i, p)| match p {
+            Some(Plan::OneMove(_, part)) => Some((i, part)),
+            _ => None,
+        })
+        .unzip();
+    for (i, moved) in at.into_iter().zip(crate::one_move::perform(g, &mut parts)) {
+        out[i].one_move = Some(moved);
+    }
     // Then the searchers shuffle, in APNAP order, each library they searched once: a player
     // who searched the same library again in this instruction made one search (CR 701.23h).
     let mut shuffled: Vec<(PlayerId, PlayerId)> = Vec::new();
@@ -2218,6 +2243,11 @@ fn record(g: &mut Game, plan: Plan, outcome: Outcome, ctx: &mut Ctx) {
         Plan::Control(grant) => crate::control_change::record(grant.as_ref(), ctx),
         Plan::PayLife { .. } => ctx.prev_happened = true,
         Plan::GainLife { .. } => {}
+        Plan::OneMove(inner, mut part) => {
+            if let Some(moved) = outcome.one_move {
+                crate::one_move::note(g, &inner, &mut part, moved, ctx);
+            }
+        }
         Plan::Counters { .. } => {
             // As `Effect::AddCounters` records them: whether any was put, and "it".
             ctx.prev_happened = !outcome.countered.is_empty();
