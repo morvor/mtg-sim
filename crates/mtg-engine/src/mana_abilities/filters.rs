@@ -764,7 +764,28 @@ impl Outline {
                 slots.push(each.filter(|(_, types)| *types != 0).collect());
             }
         }
-        self.settle(slots)
+        let paid = self.settle(slots.clone())?;
+        // Rather with mana that takes less life, which the rest may need.
+        let units = &self.parts[last].units;
+        let life = |u: usize| {
+            let source = units[u].source.map(|s| &self.all[s]);
+            source.map_or(0, |s| s.life + s.damage)
+        };
+        let most = paid.iter().map(|(u, _)| life(*u)).max().unwrap_or(0);
+        let mut less: Vec<u32> = slots.iter().flatten().map(|(u, _)| life(*u)).collect();
+        less.retain(|n| *n < most);
+        less.sort_unstable();
+        less.dedup();
+        let each = less.into_iter().map(|n| {
+            let taking = |slot: &Vec<(usize, u8)>| {
+                let slot = slot.iter().filter(|(u, _)| life(*u) <= n);
+                slot.copied().collect()
+            };
+            slots.iter().map(taking).collect::<Vec<_>>()
+        });
+        let each: Vec<_> = each.collect();
+        let better = each.into_iter().find_map(|slots| self.settle(slots));
+        Some(better.unwrap_or(paid))
     }
 
     /// A unit of mana for each of `slots`, the units that could pay it and the types they pay it

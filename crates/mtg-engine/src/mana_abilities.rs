@@ -3799,6 +3799,7 @@ fn solve_payment(
     }
     let mut planner = Planner::new(reqs, &units, sources, means.life, need_infos(spend));
     planner.life_for = crate::payment_rules::life_for_mana(g, p);
+    planner.life_needed = spend.life_needed > 0;
     planner.x_distinct = spend.x_spend.is_some_and(|x| x.distinct);
     planner.cards_left = spend.fed.generic;
     // "Players can't pay life to cast spells ..." (Phyrexian mana, CR 107.4f; see
@@ -3957,6 +3958,8 @@ struct Planner<'a> {
     /// Life paid so far for symbols (Phyrexian mana): it must be left after the damage
     /// the sources in use deal.
     symbol_life: u32,
+    /// The rest of the cost takes life too, which `life` doesn't include.
+    life_needed: bool,
     life: u32,
     /// Phyrexian symbols (and others an effect allows) may be paid with life.
     phyrexian_life: bool,
@@ -4206,6 +4209,7 @@ impl<'a> Planner<'a> {
             life_used: 0,
             source_damage: sources.iter().map(|s| s.damage).collect(),
             symbol_life: 0,
+            life_needed: false,
             life,
             phyrexian_life: true,
             life_for: Vec::new(),
@@ -4391,15 +4395,26 @@ impl<'a> Planner<'a> {
             .sum()
     }
 
-    /// Whether the life paid for symbols is left after the damage the sources in use deal
-    /// (CR 601.2g–h, 119.4).
-    fn life_left_for_symbols(&self) -> bool {
-        self.symbol_life == 0 || self.life_used + self.damage_in_use() <= self.life
+    /// Whether some of the cost is paid with life: symbols, or what else it takes
+    /// ([`SpendContext::life_needed`]). That's paid once the sources in use have dealt their
+    /// damage (CR 601.2g–h, 119.4).
+    fn cost_takes_life(&self) -> bool {
+        self.symbol_life > 0 || self.life_needed
     }
 
-    /// Whether the life left pays for using source `s` (if it isn't in use already).
+    /// Whether the life the cost takes is left after the damage the sources in use deal.
+    fn life_left_for_cost(&self) -> bool {
+        !self.cost_takes_life() || self.life_used + self.damage_in_use() <= self.life
+    }
+
+    /// Whether the life left pays for using source `s` (if it isn't in use already), and for
+    /// what the cost takes after its damage.
     fn affordable(&self, s: usize) -> bool {
-        self.in_use[s] > 0 || self.life_used + self.source_life[s] <= self.life
+        let mut taken = self.life_used + self.source_life[s];
+        if self.cost_takes_life() {
+            taken += self.damage_in_use() + self.source_damage[s];
+        }
+        self.in_use[s] > 0 || taken <= self.life
     }
 
     /// Whether a source can't be activated because a conflicting one is in use.
@@ -4946,7 +4961,7 @@ impl<'a> Planner<'a> {
         if i == self.reqs.len() {
             let start = self.assign.len();
             if self.fill_generic(self.extra_generic) {
-                if self.life_left_for_symbols() {
+                if self.life_left_for_cost() {
                     return true;
                 }
                 while self.assign.len() > start {
@@ -4973,7 +4988,7 @@ impl<'a> Planner<'a> {
             Req::Generic => {
                 let start = self.assign.len();
                 if self.fill_generic(self.reqs.len() - i + self.extra_generic) {
-                    if self.life_left_for_symbols() {
+                    if self.life_left_for_cost() {
                         return true;
                     }
                     while self.assign.len() > start {

@@ -1362,3 +1362,48 @@ fn creatures_that_make_the_mana_arent_there_to_be_tapped_for_teamwork() {
         assert_eq!(tapped.count(), taps.unwrap_or(1), "{mine:?}");
     }
 }
+
+#[test]
+fn mana_abilities_leave_the_life_the_rest_of_the_cost_takes() {
+    cr!("601.2g", "601.2h", "119.4", "118.3b");
+    // Bitter Triumph ({1}{B}): "As an additional cost to cast this spell, discard a card or
+    // pay 3 life." Tarnished Citadel makes {C}, or {B} and 3 damage; Mana Confluence makes {B}
+    // for 1 life. Only {C} and that {B} leave 3 life of 5.
+    let lands = ["Tarnished Citadel", "Mana Confluence"];
+    let with_life = |life| {
+        let (mut t, triumph) = with_spell(&lands, &["Rhox"], &[], "Bitter Triumph");
+        t.g.players[0].life = life;
+        (t, triumph)
+    };
+    for life in [2, 3, 4, 5, 6, 7] {
+        let (mut t, triumph) = with_life(life);
+        let castable = can_cast(&mut t, P0, triumph, CastMethod::Normal);
+        assert_eq!(castable, life >= 4, "{life} life");
+    }
+    let (mut t, triumph) = with_life(5);
+    let rhox = t.g.permanents().find(|o| o.is_creature()).unwrap().id;
+    t.cast(P0, triumph).target(rhox).go();
+    assert_eq!(t.life(P0), 1);
+    t.resolve_all();
+    assert!(!t.on_battlefield(rhox));
+}
+
+#[test]
+fn several_mana_abilities_that_cost_mana_are_paid_with_what_takes_the_least_life() {
+    cr!("605.3a", "601.2g", "601.2h", "119.4");
+    // Fire Covenant ({1}{B}{R}): "As an additional cost to cast this spell, pay X life." City of
+    // Brass pays for Izzet Signet, and its {U} for Dimir Signet: Treasonous Ogre's "Pay 3 life:
+    // Add {R}" would leave too little.
+    let mine = [
+        "Treasonous Ogre",
+        "City of Brass",
+        "Izzet Signet",
+        "Dimir Signet",
+    ];
+    let (mut t, covenant) = with_spell(&mine, &["Rhox"], &[], "Fire Covenant");
+    t.g.players[0].life = 5;
+    let rhox = t.named_on_battlefield("Rhox")[0];
+    let covenant = t.cast(P0, covenant).target(rhox).x(4).go();
+    assert_eq!(x_of(&t, covenant), Some(4));
+    assert_eq!(t.life(P0), 1);
+}
