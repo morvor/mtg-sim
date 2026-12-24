@@ -3104,7 +3104,7 @@ Two errors in Grand Melee, both older than the item, that its review found by re
 - **What a permanent does to its controller as it becomes tapped isn't a price of its mana** (S; `self_damage` and `ManaSource::cost_rank` in
   `mana_abilities.rs`): City of Brass ("Whenever this land becomes tapped, it deals 1 damage to you.") pays for Zealous Persecution beside Scrubland and
   Savannah as if it cost nothing. The planner counts only the damage the mana ability itself deals (Caves of Koilos).
-- **A question for the user, not a bug: a creature is sacrificed rather than 1 damage taken.** Disfigure with Caves of Koilos and Blood Pet sacrifices
+- **Answered by the user, Dec 24 (items/mana-payment-question.md): a creature is sacrificed rather than 1 damage taken.** Disfigure with Caves of Koilos and Blood Pet sacrifices
   Blood Pet, as `automatic-mana-payment` has it ("abilities that deal damage to the player, like a pain land's colored mana, after those that don't").
   Should the damage come before a sacrifice (Treasures apart)?
 - **Questions still put clumsily** (S; `prompts.rs`; the game itself is right): Change of Plans ("You may for each of Mistform Wall, you may have it
