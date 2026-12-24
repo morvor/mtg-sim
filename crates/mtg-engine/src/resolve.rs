@@ -2720,7 +2720,9 @@ impl Game {
                     .or(ctx.source);
                 // It triggers once for each time its event happened (CR 603.12a); the
                 // count is used up here, not carried into the ability's own resolution.
-                let times = ctx.reflexive_times.take().unwrap_or(1).max(1);
+                // Fewer than N of N counters put is no time at all
+                // (`reflexive-per-counters-put`).
+                let times = ctx.reflexive_times.take().unwrap_or(1);
                 let mut saved = ctx.clone();
                 saved.resolving_controller = None;
                 if saved.reflexive_parent.is_none() {
