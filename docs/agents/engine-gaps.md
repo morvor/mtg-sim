@@ -3034,3 +3034,22 @@ Found by its review; all pre-existing.
 - **Desertion isn't compared with the replacement reference** (S; `crates/mtg-replace-compare/src/corpus.rs`). Its effect isn't translated, so the 23
   records of the engine's tests with it are skipped: that the card of a spell it counters is a new object rests on the rules and
   tests/cr/r614_006_countered_this_way.rs alone.
+
+## Left by judge-audit-3 (Dec 24)
+
+Three cards whose "for each" parts are still performed one after another, found while making the draws of such parts one
+instruction (`simultaneous::combine_draws`, `tests/cr/r121_002a_one_draw_for_each.rs`). None is a card of the audit's sample.
+- **Decoy Gambit's opponents choose and act one by one** (S). Its ruling (2020-04-17): "After all choices are made, you draw the
+  appropriate number of cards. After you’ve drawn, the appropriate creatures are all simultaneously returned to their owners’ hands."
+  The engine has each opponent choose and then at once has its controller draw, or returns the creature, before the next one chooses
+  (seen in play with three opponents); Alms Collector so sees two draws of one card. `simultaneous.rs` plans an `Effect::PayOptional` only when the cost is life, a
+  sacrifice or a discard; "has you draw a card" (`CostPart::Effect(Effect::Draw)`) needs a plan too, performed before the other
+  parts' moves. `decoy_gambit_opponents_choose_from_the_active_or_next_opponent` cites the whole ruling and tests the order of the
+  choices only.
+- **Mutalith Vortex Beast flips, draws and deals damage opponent by opponent** (S). "Flip a coin for each opponent you have. For each
+  flip you win, draw a card. For each flip you lose, this creature deals 3 damage to that player." are three instructions in order
+  (CR 608.2c): all the flips, then one draw of that many cards, then the damage. It compiles to a flip for each opponent with the
+  draw or the damage at once after it.
+- **Starving Revenant's "for each card you put on top of your library, you draw a card and you lose 3 life"** (S, depends on item 78 of the
+  user's list). It compiles to the two actions repeated in turn, where a like part done for each of several players has each action
+  done once for all of them (register `for-each-tokens-counters-life-one-event`). Make the two alike once the user has answered.
