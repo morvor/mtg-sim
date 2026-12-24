@@ -311,6 +311,7 @@ fn a_monocolored_hybrid_symbol_isnt_paid_with_two_mana_where_one_would_do() {
     // Kin-Tree Severance costs {2/W}{2/B}{2/G}: Bayou, Savannah and Scrubland pay it, one mana
     // for each symbol, whichever is listed first.
     cr!("107.4e", "601.2h");
+    interp!("automatic-mana-payment");
     let duals = ["Bayou", "Savannah", "Scrubland"];
     for order in [
         [0, 1, 2],
@@ -346,6 +347,7 @@ fn fewer_mana_isnt_paid_with_life_instead() {
     // K'rrik, Son of Yawgmoth: "For each {B} in a cost, you may pay 2 life rather than pay that
     // mana." The payment made for the player doesn't pay life where mana does.
     cr!("107.4e", "119.4", "601.2h");
+    interp!("automatic-mana-payment");
     let mut t = TestGame::new(2);
     t.battlefield(P0, "K'rrik, Son of Yawgmoth");
     let x = t.battlefield(P1, "Craw Wurm");
