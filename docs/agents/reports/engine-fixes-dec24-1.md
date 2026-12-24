@@ -114,5 +114,7 @@ many" (3); who controls what once a player has left (31, 800.4a-g); test names a
   damage events and 12,000 Exsanguinates (with Worship, Tainted Remedy, Boon Reflection, Bloodletter of
   Aclazotz, Archon of Coronation, teams) with a small model written from the rules. That found the
   Remedy applied twice to one event; now they agree.
-- 7c: the review dealt the same damage in two orders on 17,213 random boards. Only the two cases left
-  to the engine's order (above) came out differently.
+- 7c: the review dealt the same damage in two orders on 17,213 random boards without the two cases
+  left to the engine's order (above): none came out differently. With those let in, 73 of 3,013 did.
+- Speed: 20 games with the default decks take 19.73 billion instructions (`--games 20 --seed 9`; 19.17
+  on Dec 12, docs/BENCHMARKS.md), 2% of them in all the moves of objects together.
