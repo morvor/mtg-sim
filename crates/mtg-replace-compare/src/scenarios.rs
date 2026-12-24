@@ -1068,6 +1068,16 @@ pub fn all() -> Vec<Scenario> {
             },
         },
         Scenario {
+            name: "lotus_vale_one_untapped_and_leyline_of_the_void",
+            mirrors: "cards_enter::lotus_vale_never_enters_without_the_sacrifice (reading 4)",
+            run: |t| {
+                t.battlefield(P1, "Leyline of the Void");
+                t.lands(P0, "Forest", 1);
+                let v = t.hand(P0, "Lotus Vale");
+                let _ = t.play_land(P0, v);
+            },
+        },
+        Scenario {
             name: "mox_diamond_discard",
             mirrors: "cards_enter::mox_diamond_discard_or_never_enter",
             run: |t| {
@@ -1130,14 +1140,6 @@ pub fn all() -> Vec<Scenario> {
                 t.answer_yes(P1, true);
                 t.answer_choose(P1, &[o(f)]);
                 cast(t, P0, "Mox Diamond", "Island", 2, &[]);
-            },
-        },
-        Scenario {
-            name: "gather_specimens_takes_a_creature_that_counts_who_cast_it",
-            mirrors: "cr608_003a: \"if you cast it\", judged for the player it enters under",
-            run: |t| {
-                cast(t, P1, "Gather Specimens", "Island", 6, &[]);
-                cast(t, P0, "Nine-Lives Familiar", "Swamp", 3, &[]);
             },
         },
         Scenario {

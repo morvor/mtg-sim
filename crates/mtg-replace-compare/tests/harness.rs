@@ -1,7 +1,11 @@
 //! A fast check of the comparison harness itself: a few scenarios, with the outcome each
 //! should have (the heavy runs are the CLI's, README.md).
 
-use mtg_replace_compare::compare::Status;
+use mtg_engine::replace_log::capture;
+use mtg_engine::testing::*;
+use mtg_engine::turn::Step;
+use mtg_engine::*;
+use mtg_replace_compare::compare::{Comparison, Status};
 use mtg_replace_compare::{compare_records, scenarios, Summary};
 
 fn statuses(name: &str) -> Vec<Status> {
@@ -142,18 +146,6 @@ fn damage_dealt_as_though_its_source_had_infect_isnt_compared() {
 }
 
 #[test]
-fn a_condition_about_who_cast_it_isnt_compared_once_its_controller_changes() {
-    // Nine-Lives Familiar "enters with eight revival counters on it if you cast it.", and
-    // Gather Specimens has it enter under another player's control: the log says how the
-    // condition was for its caster.
-    let st = statuses("gather_specimens_takes_a_creature_that_counts_who_cast_it");
-    assert!(
-        matches!(&st[..], [Status::Skipped(why)] if why.contains("condition")),
-        "{st:?}"
-    );
-}
-
-#[test]
 fn an_effect_of_what_entered_since_the_event_was_proposed_isnt_compared() {
     // With Thought Reflection one draw is two, and Words of Wilding creates a token instead
     // of each. The first token enters as a copy of Essence of the Wild, so it has an effect
@@ -181,6 +173,38 @@ fn a_registered_reading_shows_as_a_disagreement() {
         "{:?}",
         cs.iter().map(|c| &c.status).collect::<Vec<_>>()
     );
+}
+
+/// An effect our player isn't offered because a process would go on forever if they kept
+/// choosing it (CR 733.3): the reference offers it, and nothing else differs. The owner chose
+/// the shuffle before that, and both sides did it.
+#[test]
+fn a_choice_a_loop_takes_away_is_that_reading() {
+    for (name, reading) in [
+        (
+            "helm_of_obedience_mills_darksteel_colossus_into_leyline_of_the_void",
+            "mill-until-exiles-what-could-return-forever",
+        ),
+        (
+            "grindstone_mills_darksteel_colossus_and_progenitus_into_leyline_of_the_void",
+            "repeated-process-exiles-what-could-return-forever",
+        ),
+    ] {
+        let s = scenarios::all().into_iter().find(|s| s.name == name);
+        let cs = compare_records(&scenarios::run(&s.unwrap()));
+        assert!(
+            cs.iter().any(|c| matches!(c.status, Status::Agree)),
+            "{name}"
+        );
+        let differ: Vec<_> = cs
+            .iter()
+            .filter(|c| matches!(c.status, Status::Disagree(_)))
+            .collect();
+        assert!(!differ.is_empty(), "{name}");
+        for c in differ {
+            assert_eq!(c.reading, Some(reading), "{name}: {:?}", c.status);
+        }
+    }
 }
 
 #[test]
@@ -234,6 +258,86 @@ fn every_scenario_disagreement_is_at_a_registered_reading() {
     }
     assert!(untriaged.is_empty(), "{untriaged:#?}");
     assert_eq!(nothing_compared, nothing_applies);
+}
+
+/// Lotus Vale with a land that can't be sacrificed (Assault Suit on Dryad Arbor): ours doesn't
+/// count it among the two (CR 118.3, 701.21a), and the reference does, so the entry is
+/// skipped, with that reason. Without the Suit the same entry agrees.
+#[test]
+fn a_sacrifice_isnt_compared_while_a_permanent_cant_be_sacrificed() {
+    for equipped in [false, true] {
+        let (_, recs) = capture("lotus_vale", || {
+            let mut t = TestGame::new(2);
+            let arbor = t.battlefield(P0, "Dryad Arbor");
+            if equipped {
+                let suit = t.battlefield(P0, "Assault Suit");
+                assert!(t.g.attach(suit, Entity::Object(arbor)));
+                t.g.recompute();
+            }
+            t.lands(P0, "Forest", 1);
+            let vale = t.hand(P0, "Lotus Vale");
+            t.play_land(P0, vale).unwrap();
+            t.settle();
+            assert_eq!(t.in_graveyard(P0, "Lotus Vale"), equipped);
+        });
+        let st: Vec<Status> = compare_records(&recs)
+            .into_iter()
+            .map(|c| c.status)
+            .filter(|s| !matches!(s, Status::Trivial))
+            .collect();
+        let as_expected = |s: &Status| match s {
+            Status::Skipped(why) => equipped && why.contains("can't be sacrificed"),
+            s => !equipped && matches!(s, Status::Agree),
+        };
+        assert!(
+            !st.is_empty() && st.iter().all(as_expected),
+            "{equipped}: {st:?}"
+        );
+    }
+}
+
+/// Nine-Lives Familiar ("enters with eight revival counters on it if you cast it") taken by
+/// Gather Specimens as it enters: ours judges the condition for the player it enters under,
+/// who didn't cast it (CR 614.12); the log, and so the reference, has it as the event was
+/// proposed, for the player who did. That entry is skipped, with that reason; without Gather
+/// Specimens it agrees.
+#[test]
+fn an_if_you_condition_isnt_compared_when_the_permanent_enters_for_another_player() {
+    for taken in [false, true] {
+        let (_, recs) = capture("nine_lives_familiar", || {
+            let mut t = TestGame::new(2);
+            t.set_step(P0, Step::PrecombatMain);
+            t.lands(P0, "Swamp", 3);
+            t.lands(P1, "Island", 6);
+            let familiar = t.hand(P0, "Nine-Lives Familiar");
+            let familiar = t.cast(P0, familiar).go();
+            if taken {
+                let specimens = t.hand(P1, "Gather Specimens");
+                t.cast(P1, specimens).go();
+            }
+            t.resolve_all();
+            let now = t.obj_now(familiar);
+            assert_eq!(now.controller, if taken { P1 } else { P0 });
+            assert_eq!(now.counters.values().sum::<u32>(), 8 * u32::from(!taken));
+        });
+        let compared = compare_records(&recs);
+        let its = |c: &&Comparison| c.cards.iter().any(|n| n == "Nine-Lives Familiar");
+        let agrees = compared
+            .iter()
+            .filter(its)
+            .any(|c| matches!(c.status, Status::Agree));
+        // Every other group agrees in both games.
+        let other: Vec<&Status> = compared
+            .iter()
+            .map(|c| &c.status)
+            .filter(|s| !matches!(s, Status::Trivial | Status::Agree))
+            .collect();
+        let skipped = |s: &&Status| matches!(s, Status::Skipped(why) if why.contains("another player's control"));
+        assert!(
+            agrees != taken && other.len() == usize::from(taken) && other.iter().all(skipped),
+            "{taken}: {agrees} {other:?}"
+        );
+    }
 }
 
 /// `logs`: a group whose comparison panics (a panicking stub) is counted, and the groups

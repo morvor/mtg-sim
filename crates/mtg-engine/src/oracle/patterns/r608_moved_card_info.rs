@@ -16,6 +16,10 @@
 //!   (no ruling settles them), as "that creature's" does ("You gain life equal to that
 //!   creature's toughness.", Cleric Class).
 //!
+//! For a target, that is so even if the card never reaches the battlefield (Reanimate with
+//! Containment Priest or Grafdigger's Cage): the value is the target card's as it last was in
+//! the graveyard.
+//!
 //! CR 608.2h has an effect use an object's last known information once it's "no longer in"
 //! the zone "it was expected to be in"; which zone that is for a card the effect itself
 //! moved, the CR doesn't say, and this follows the rulings (register entry
@@ -69,7 +73,14 @@ fn moved_card_info(l: &str, prev: &mut Effect, b: &mut Builder) -> bool {
         return false;
     };
     let saved = b.it.clone();
-    b.it = Sel::Before(Box::new(Sel::Var(vars::IT)));
+    // A target in a graveyard still names the card as it last was there, whether or not it
+    // reached the battlefield (Containment Priest exiles it; Grafdigger's Cage keeps it
+    // there): "If the target is legal but not destroyed ..., you do lose life" (Feed the
+    // Swarm's ruling, on the same kind of sentence). With no target chosen there's no card.
+    b.it = match what {
+        Sel::Target(_) if from_a_graveyard => what.clone(),
+        _ => Sel::Before(Box::new(Sel::Var(vars::IT))),
+    };
     let e = crate::oracle::effects::parse_sentence(&format!("{head} equal to its {stat}"), b);
     b.it = saved;
     let Some(e) = e else {

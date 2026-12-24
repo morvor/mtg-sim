@@ -806,20 +806,42 @@ fn restriction_elsewhere(r: &RestrictionSnap, g: &Group) -> bool {
     }
 }
 
-/// Whether an effect changed under whose control the record's permanent enters (Gather
-/// Specimens), and what it enters with has a condition ("if you cast it", Nine-Lives
-/// Familiar): the log has the condition as it was for the first controller (`ReplSnap::cond`).
-fn condition_judged_for_another_controller(r: &Record) -> bool {
-    let controller = |e: &EvSnap| match e {
-        EvSnap::Move { controller, .. } => *controller,
-        _ => None,
+/// Whether an effect of the group has a player sacrifice something: one that exists, or an
+/// entering permanent's own ("If this land would enter, sacrifice two untapped lands
+/// instead").
+fn has_a_player_sacrifice(g: &Group) -> bool {
+    g.all().any(|rec| {
+        let own = rec.entering.iter().flat_map(|e| &e.repls);
+        (rec.statics.iter().map(|x| &x.def))
+            .chain(rec.instances.iter().map(|x| &x.def))
+            .chain(own.map(|x| &x.def))
+            .any(|def| def.to_string().contains("\"Sacrifice\""))
+    })
+}
+
+/// Whether an entering permanent's own effect has a condition or an amount about "you" ("enters
+/// with eight revival counters on it if you cast it", "a +1/+1 counter on it for each creature
+/// you control") and another effect has it enter under another player's control (Gather
+/// Specimens). Ours works it out for that player; the log has it as it was when the event was
+/// proposed, for the player the permanent would have entered under.
+fn enters_for_another_player_than_logged(rec: &Record) -> bool {
+    let EvSnap::Move {
+        obj, controller, ..
+    } = &rec.event
+    else {
+        return false;
     };
-    let first = controller(&r.event);
-    let conditional = |e: &ObjSnap| e.repls.iter().any(|x| x.cond.is_some());
-    r.entering.as_ref().is_some_and(conditional)
-        && (r.steps.iter().map(|s| &s.event).chain(&r.results))
-            .filter(|e| matches!(e, EvSnap::Move { to, .. } if to == "battlefield"))
-            .any(|e| controller(e) != first)
+    let Some(e) = &rec.entering else { return false };
+    let about_you = e
+        .repls
+        .iter()
+        .any(|x| (x.cond.is_some() || x.amount.is_some()) && x.def.to_string().contains("You\""));
+    let default = controller.unwrap_or(e.owner);
+    about_you
+        && rec.results.iter().any(|n| {
+            matches!(n, EvSnap::Move { obj: o, to, controller: c, .. }
+                if o == obj && to == "battlefield" && c.unwrap_or(default) != default)
+        })
 }
 
 /// Builds the reference's input for a group (without the policy, see `compare`), whose
@@ -874,11 +896,6 @@ pub fn translate(g: &Group, known: &[&ObjSnap]) -> Result<Translated, Skip> {
     }
     if g.all().any(|r| r.state.objects.iter().any(|o| o.merged)) {
         return Err("a merged permanent (CR 731; not in the reference)".into());
-    }
-    if g.all().any(condition_judged_for_another_controller) {
-        return Err(
-            "a condition of how a permanent enters, logged before its controller changed".into(),
-        );
     }
     // Copies (CR 707): what the copy enters with comes from the copied object's abilities,
     // which are translated when it's a permanent (its "this permanent ..." effects apply to
@@ -989,6 +1006,30 @@ pub fn translate(g: &Group, known: &[&ObjSnap]) -> Result<Translated, Skip> {
     }
     if let Some(r) = untranslated {
         return Err(format!("untranslated restriction: {}", r.source_name));
+    }
+    // "[A permanent] can't be sacrificed" (Assault Suit): such a permanent can't be used for
+    // a cost either ("sacrifice two untapped lands instead", CR 118.3, 701.21a). The
+    // reference knows that no sacrifice of it happens, but still offers it, and counts it,
+    // among what the cost can be paid with.
+    let cant_be_sacrificed = |p: &Pattern| {
+        matches!(p, Pattern::ZoneChange { causes, .. }
+            if *causes == [mtg_replace_ref::Cause::Sacrifice])
+    };
+    if shape_restrictions
+        .iter()
+        .any(|(_, p)| cant_be_sacrificed(p))
+        && has_a_player_sacrifice(g)
+    {
+        return Err(
+            "a sacrifice an effect calls for while a permanent can't be sacrificed (the reference offers it all the same)"
+                .into(),
+        );
+    }
+    if g.all().any(enters_for_another_player_than_logged) {
+        return Err(
+            "an entering permanent's \"if you ...\" or \"for each ... you ...\" as an effect has it enter under another player's control (the log has it for the player it would have entered under)"
+                .into(),
+        );
     }
     let mut objects: Vec<r::Object> = known.iter().map(|o| object(o)).collect();
     // A snapshot has the top cards of a library as objects. Those further down that the step

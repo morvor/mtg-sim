@@ -108,11 +108,9 @@ simultaneous event compared as one step, what's done instead of part of it inclu
    prints the shapes of those definitions, largest first) or one of a permanent that
    entered or became a copy during the event (the second of two tokens, once the first has
    entered as Essence of the Wild: the reference has the game as the event was proposed),
-   when the event is a keyword action our pipeline replaces as such, when damage is dealt
+   when the event is a keyword action our pipeline replaces as such, or when damage is dealt
    as though its source had wither or infect (Everlasting Torment, Phyrexian Unlife: the
-   reference goes by the source's keywords), or when an effect gave a permanent with a
-   condition of its own ("if you cast it") another controller as it entered (Gather
-   Specimens: the log has the condition as it was before). An effect that existed, isn't
+   reference goes by the source's keywords). An effect that existed, isn't
    translated and wasn't offered is left out, and the group is compared (or trivial): if
    our engine should have offered it, neither side shows that. Since the review of
    replace-ref-update the summary counts those groups and names the effects (each group
@@ -195,8 +193,11 @@ simultaneous event compared as one step, what's done instead of part of it inclu
    them would repeat a process forever (Darksteel Colossus milled into Leyline of the Void,
    `StepSnap::no_return`), with Helm of Obedience
    `mill-until-exiles-what-could-return-forever`, with Grindstone
-   `repeated-process-exiles-what-could-return-forever`), and the summary counts the
-   disagreements "to triage" apart. A label needs the difference to have that reading's shape (a card put into
+   `repeated-process-exiles-what-could-return-forever`;
+   added by user-decisions-dec23-c: Lotus Vale or Scorched Ruins with one untapped land,
+   which ours leaves alone and the reference's reading 4 sacrifices,
+   `enter-sacrifice-instead-partial` (the same events but for the reference's sacrifices)),
+   and the summary counts the disagreements "to triage" apart. A label needs the difference to have that reading's shape (a card put into
    a hand alone, then the rest, by one replacing effect; consecutive
    groups of ours that make up one group of the reference, each before the last the whole of
    what an instruction does instead of a loss of the game (Lich's Mirror's shuffle), which
@@ -239,7 +240,14 @@ simultaneous event compared as one step, what's done instead of part of it inclu
    instructions a replacement leaves for after several draws run after all of them,
    CR 121.7); a prevention effect that
    follows a permanent spell to the permanent it becomes (CR 400.7c) names the spell's
-   object, which the reference can't relate to the permanent.
+   object, which the reference can't relate to the permanent; the reference offers a
+   permanent that can't be sacrificed (Assault Suit) for a cost all the same, and counts it
+   (Lotus Vale's two lands, CR 118.3), so a group with such a permanent and an effect that
+   has a player sacrifice something is skipped (user-decisions-dec23-c); an "if you cast it"
+   or "for each ... you control" of an entering permanent is logged as it is for the player
+   it was going to enter under, so its entry is skipped if an effect has it enter under
+   another player's control (Nine-Lives Familiar with Gather Specimens, CR 614.12;
+   user-decisions-dec23-c).
 
 ## Sources
 

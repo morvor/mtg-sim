@@ -1,8 +1,9 @@
 //! CR 734.1's exceptions: "Players may not reverse actions that moved cards to a library,
 //! moved cards from a library to any zone other than the stack, caused a library to be
 //! shuffled, or caused cards from a library to be revealed." The engine reverses an
-//! illegal action by restoring the whole game, then performs those library actions again
-//! (`reversal.rs`, register entry `illegal-action-reversal-restores-libraries`); a cost's
+//! illegal action by restoring the whole game, then performs those library actions again,
+//! with the whole of the mana abilities that did them (`reversal.rs`, register entries
+//! `illegal-action-reversal-restores-libraries`, `reversal-undoes-mana-abilities`); a cost's
 //! library actions are paid after everything that can make the action illegal, so only
 //! replacement effects, rules applied in the middle of a payment and triggered mana
 //! abilities make them while an action can still turn out illegal. Which fully supported
@@ -83,18 +84,22 @@ fn a_reversed_action_keeps_a_draw_made_while_attempting_it() {
         .method(CastMethod::Normal)
         .try_go();
     assert!(r.is_err());
-    // CR 734.1: the draw can't be reversed. The card stays in the hand; the mana
-    // abilities (the Pilgrim's tap, both mana) and the cast are reversed.
+    // CR 734.1: the draw can't be reversed. The card stays in the hand, and the mana ability
+    // whose triggered mana ability drew it isn't reversed: the Pilgrim stays tapped, with
+    // both mana in the pool. The cast is reversed.
     let drawn = t.g.current(top);
     assert_eq!(t.g.obj(drawn).zone, Zone::Hand(P0));
     assert_eq!(
         (t.hand_size(P0), t.library_size(P0)),
         (hand + 1, library - 1)
     );
-    assert!(!t.g.obj(pilgrim).tapped);
-    assert!(t.g.player(P0).mana_pool.mana.is_empty());
+    assert!(t.g.obj(pilgrim).tapped);
+    assert_eq!(t.g.player(P0).mana_pool.mana.len(), 2);
     assert_eq!(t.g.obj(spell).zone, Zone::Hand(P0));
-    // With a second creature to tap, the same payment is legal and draws the next card.
+    // With the Pilgrim untapped, no mana left over and a second creature to tap, the same
+    // payment is legal and draws the next card.
+    t.g.untap(pilgrim);
+    t.g.player_mut(P0).mana_pool.mana.clear();
     t.battlefield(P0, "Grizzly Bears");
     let next = t.g.library_top(P0).unwrap();
     t.cast(P0, spell)
@@ -141,12 +146,31 @@ fn a_reversed_cast_reverses_its_mana_abilities() {
     assert_eq!(t.g.obj(spell).zone, Zone::Hand(P0));
 }
 
-/// A mill kept by a reversal still makes "whenever a player mills" abilities trigger, for a
-/// card that was revealed and shuffled into the library instead too.
+/// "Whenever you tap a creature for mana, add an additional {G} and mill a card." (a mana
+/// ability, CR 605.1b), and P1's Zellix, Sanity Flayer ("Whenever a player mills one or more
+/// creature cards, you create a 1/1 black Horror creature token.") and Lo and Li, Royal
+/// Advisors, which are returned ("Whenever an opponent discards a card or mills one or more
+/// cards, put a +1/+1 counter on each Advisor you control.").
+fn mills_for_mana(t: &mut TestGame) -> ObjectId {
+    let insight = custom_card(
+        "Withering Insight",
+        "Enchantment",
+        None,
+        "Whenever you tap a creature for mana, add an additional {G} and mill a card.",
+    );
+    t.custom(P0, insight, Zone::Battlefield);
+    t.battlefield(P1, "Zellix, Sanity Flayer");
+    t.battlefield(P1, "Lo and Li, Royal Advisors")
+}
+
+/// A mill kept by a reversal, with the mana ability that did it, still makes "whenever a
+/// player mills" abilities trigger, for a card that was revealed and shuffled into the library
+/// instead too.
 #[test]
 fn a_reversed_action_keeps_a_mill_of_a_card_shuffled_back() {
     cr!("605.1b", "734.1", "701.17a");
     interp!("illegal-action-reversal-restores-libraries");
+    interp!("reversal-undoes-mana-abilities");
     interp!("milled-card-revealed-into-a-hidden-zone-still-counts");
     let hollow = || {
         let mut spell = custom_card(
@@ -162,29 +186,70 @@ fn a_reversed_action_keeps_a_mill_of_a_card_shuffled_back() {
     };
     for top in ["Darksteel Colossus", "Grizzly Bears"] {
         let mut t = TestGame::new(2);
-        let insight = custom_card(
-            "Withering Insight",
-            "Enchantment",
-            None,
-            "Whenever you tap a creature for mana, add an additional {G} and mill a card.",
-        );
-        t.custom(P0, insight, Zone::Battlefield);
+        let advisors = mills_for_mana(&mut t);
         let pilgrim = t.battlefield(P0, "Avacyn's Pilgrim");
-        // "Whenever a player mills one or more creature cards, you create a 1/1 black Horror
-        // creature token."
-        t.battlefield(P1, "Zellix, Sanity Flayer");
         let card = t.library_top(P0, top);
         let library = t.library_size(P0);
         let spell = t.custom(P0, hollow(), Zone::Hand(P0));
         let r = t.cast(P0, spell).method(CastMethod::Normal).try_go();
         assert!(r.is_err(), "no artifact to sacrifice");
-        assert!(!t.g.obj(pilgrim).tapped, "the cast is reversed");
-        // The mill isn't.
+        assert_eq!(t.g.obj(spell).zone, Zone::Hand(P0));
+        // The Pilgrim's mana ability and the one that milled aren't reversed: {W} and {G}.
+        assert!(t.g.obj(pilgrim).tapped);
+        assert_eq!(t.g.player(P0).mana_pool.mana.len(), 2);
         assert_ne!(t.g.current(card), card);
         let back = usize::from(top == "Darksteel Colossus");
         assert_eq!(t.library_size(P0), library - 1 + back);
         t.resolve_all();
         let horrors = t.g.permanents().filter(|o| o.is_token()).count();
-        assert_eq!(horrors, 1, "{top}");
+        assert_eq!((horrors, t.counters(advisors, "+1/+1")), (1, 1), "{top}");
+    }
+}
+
+/// The same when the mill stays alone, without its mana ability, which can't be performed
+/// again (the test's doing: the Swamp it needs is there in the attempt only).
+#[test]
+fn a_mill_kept_without_its_mana_ability_counts_a_card_shuffled_back() {
+    cr!("734.1", "701.17a");
+    interp!("illegal-action-reversal-restores-libraries");
+    interp!("milled-card-revealed-into-a-hidden-zone-still-counts");
+    for top in ["Darksteel Colossus", "Grizzly Bears"] {
+        let mut t = TestGame::new(2);
+        let advisors = mills_for_mana(&mut t);
+        let acolyte = custom_card(
+            "Tainted Acolyte",
+            "Creature — Cleric",
+            Some((1, 1)),
+            "{T}: Add {B}. Activate only if you control a Swamp.",
+        );
+        let acolyte = t.custom(P0, acolyte, Zone::Battlefield);
+        let card = t.library_top(P0, top);
+        let library = t.library_size(P0);
+        let before = t.g.clone();
+        // The library, `None` for the card shuffled back, a new object.
+        let known = t.g.objects.len() as u32;
+        let order = |t: &TestGame| -> Vec<Option<ObjectId>> {
+            let library = t.g.player(P0).library.iter();
+            library.map(|o| (o.0 < known).then_some(*o)).collect()
+        };
+        t.lands(P0, "Swamp", 1);
+        t.activate(P0, acolyte, 0, &[]).unwrap();
+        let shuffled = order(&t);
+        let random = (t.g.rng.clone(), t.g.player_rngs.clone());
+        t.g.roll_back(before);
+        assert!(!t.g.obj(acolyte).tapped);
+        assert!(t.g.player(P0).mana_pool.mana.is_empty());
+        assert_ne!(t.g.current(card), card);
+        let back = usize::from(top == "Darksteel Colossus");
+        assert_eq!(t.library_size(P0), library - 1 + back);
+        assert_eq!(order(&t), shuffled, "{top}: as the attempt shuffled it");
+        if top == "Darksteel Colossus" {
+            // The next shuffle isn't the one the attempt made.
+            assert!((t.g.rng.clone(), t.g.player_rngs.clone()) == random);
+        }
+        t.settle();
+        t.resolve_all();
+        let horrors = t.g.permanents().filter(|o| o.is_token()).count();
+        assert_eq!((horrors, t.counters(advisors, "+1/+1")), (1, 1), "{top}");
     }
 }

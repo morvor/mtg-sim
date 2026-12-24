@@ -1924,6 +1924,8 @@ impl Game {
             o.tapped = m.etb.tapped;
             o.cast = m.etb.cast.clone().map(Box::new);
             o.phased_out = false;
+            o.before_phasing_out = None;
+            o.phased_out_now = None;
             o.timestamp = saved_next_ts;
             o.face = if m.etb.transformed {
                 FaceState::Back

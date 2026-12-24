@@ -537,54 +537,6 @@ impl Game {
             .unwrap_or(o.owner)
     }
 
-    /// The order in which `objs`, becoming attached to `to` at the same time (one effect
-    /// attaching several Auras or Equipment), receive their new timestamps (CR 613.7e): in
-    /// APNAP order, each player's in the order that player chooses (CR 613.7m) — which of
-    /// two Roles one player controls is kept, for example (CR 704.5z; the Role rulings:
-    /// "that player chooses which one to keep"). Objects that won't become attached keep
-    /// their places after the others.
-    pub(crate) fn order_simultaneous_attachments(
-        &mut self,
-        objs: Vec<ObjectId>,
-        to: Entity,
-    ) -> Vec<ObjectId> {
-        if self.dirty {
-            self.recompute();
-        }
-        let attaching: Vec<ObjectId> = objs
-            .iter()
-            .copied()
-            .filter(|o| {
-                self.is_live(*o)
-                    && self.obj(*o).zone == Zone::Battlefield
-                    && !self.obj(*o).phased_out
-                    && self.obj(*o).attached_to != Some(to)
-                    && crate::attach::can_attach_as(self, *o, to, false)
-            })
-            .collect();
-        if attaching.len() < 2 {
-            return objs;
-        }
-        let mut ordered: Vec<ObjectId> = Vec::new();
-        for p in self.apnap() {
-            let mine: Vec<ObjectId> = attaching
-                .iter()
-                .copied()
-                .filter(|o| self.obj(*o).controller == p)
-                .collect();
-            let order: Vec<usize> = if mine.len() >= 2 {
-                let names = mine.iter().map(|o| self.describe(*o)).collect();
-                self.ask_order(p, "Order objects becoming attached (first = oldest)", names)
-            } else {
-                (0..mine.len()).collect()
-            };
-            ordered.extend(order.into_iter().map(|i| mine[i]));
-        }
-        let rest: Vec<ObjectId> = objs.into_iter().filter(|o| !ordered.contains(o)).collect();
-        ordered.extend(rest);
-        ordered
-    }
-
     /// Reorders simultaneous moves onto the battlefield so they receive timestamps in
     /// APNAP order (CR 613.7m): each player's objects in the order that player chooses,
     /// the active player's first. Other moves keep their places.
@@ -695,8 +647,13 @@ impl Game {
 
     /// The status of permanent `id` now, kept as its last known information when it leaves
     /// the battlefield (CR 603.10a, 608.2h): combat, what's attached to it, whether it's
-    /// attached to something, its blocks.
+    /// attached to something, its blocks. A phased-out one's is what it was as it phased out
+    /// (CR 702.26b).
     pub(crate) fn battlefield_status(&self, id: ObjectId) -> LeftBattlefield {
+        let o = self.obj(id);
+        if let (true, Some(l)) = (o.phased_out, o.left_battlefield.as_deref()) {
+            return l.clone();
+        }
         let attachments = self.attachments_of(Entity::Object(id));
         let has = |s: &str| {
             attachments
@@ -2535,10 +2492,13 @@ impl Game {
         if combat {
             crate::combat_export::combat_damage_dealt(&dealt);
         }
-        self.put_batched_damage_counters(results.counters);
+        // CR 702.164c: toxic's poison counters are put with the others the damage causes, one
+        // event for each player given them and each player giving them (register
+        // `infect-and-toxic-poison-counters-are-separate-events`).
+        let mut counters = results.counters;
+        counters.extend(crate::keyword_impls::toxic_counters(self, &dealt, combat));
+        self.put_batched_damage_counters(counters);
         crate::excess_damage::record_excess(self, &excess_before, &dealt, combat);
-        // CR 702.164c: toxic's poison counters, one event for each player and controller.
-        crate::keyword_impls::toxic_counters(self, &dealt, combat);
         for (_, p, n) in lifelink_gains {
             self.gain_life(p, n);
         }
@@ -2690,7 +2650,7 @@ impl Game {
     }
 
     /// Puts the counters that damage dealt at the same time caused (CR 510.2, 120.3b,
-    /// 120.3d): those one player puts on the same recipient are put at once, as one
+    /// 120.3d, 120.3g): those one player puts on the same recipient are put at once, as one
     /// event, so a replacement effect modifying "one or more -1/-1 counters" applies to
     /// them once (Vizier of Remedies ruling: "If multiple creatures with wither and/or
     /// infect deal damage to a creature at once, Vizier of Remedies causes only one
@@ -2713,7 +2673,8 @@ impl Game {
         }
     }
 
-    /// Counters that are the result of damage (infect and wither, CR 120.3b, 120.3d),
+    /// Counters that are the result of damage (infect, wither and toxic, CR 120.3b, 120.3d,
+    /// 120.3g),
     /// as modified by replacement effects that interact with them (CR 120.4c).
     fn put_damage_counters(&mut self, target: Entity, kind: &str, n: u32, source: ObjectId) {
         // "You can't get poison counters" stops infect damage's counters too, as it does
@@ -2728,7 +2689,7 @@ impl Game {
         let how = crate::event_causes::CounterPut::damage(self, source);
         // What a replacement effect does right after the modified event ("..., and you
         // can't get additional poison counters this turn", Melira, the Living Cure) is
-        // done before the damage's next counters (another player's, toxic's), as
+        // done before the damage's next counters (another player's), as
         // `put_counters` does it; what the damage itself left to do still waits for it.
         self.rider_scope(|g| {
             for e in g.replace(ReplEvent::AddCounters {
@@ -3027,21 +2988,75 @@ impl Game {
         if self.dirty {
             self.recompute();
         }
-        if !self.is_live(obj) || self.obj(obj).zone != Zone::Battlefield {
-            return false;
+        let attaches = self.can_become_attached(obj, to, as_creature);
+        if attaches {
+            self.become_attached(obj, to);
         }
-        // CR 702.26b: a phased-out permanent is treated as though it doesn't exist; an
-        // effect can't attach it (Robe of Stars phased out in response to its equip).
-        if self.obj(obj).phased_out {
-            return false;
+        attaches
+    }
+
+    /// Attaches each of the objects to the object or player beside it, all at the same time
+    /// (CR 701.3; Reckless Crew's ruling: "All Equipment you decide to attach to tokens become
+    /// attached at the same time."). Whether each can be attached is judged before any of them
+    /// is (as for Auras returned together, Retether's ruling), so an Equipment that gives
+    /// protection from white doesn't keep out a white Aura attached with it: a state-based
+    /// action deals with the Aura afterwards (CR 704.5m).
+    ///
+    /// They receive their new timestamps (CR 613.7e) in APNAP order, each player's in the
+    /// order that player chooses (CR 613.7m): which of two Roles one player controls is kept,
+    /// for example (CR 704.5z; the Role rulings: "that player chooses which one to keep").
+    /// An object given twice is attached to the first it's given with. Returns the objects
+    /// that became attached.
+    pub fn attach_together(&mut self, pairs: Vec<(ObjectId, Entity)>) -> Vec<ObjectId> {
+        if self.dirty {
+            self.recompute();
         }
-        if self.obj(obj).attached_to == Some(to) {
+        let mut attaching: Vec<(ObjectId, Entity)> = Vec::new();
+        for (obj, to) in pairs {
+            self.assert_live(obj, "attach");
+            if let Some(o) = to.object() {
+                self.assert_live(o, "attach to");
+            }
+            if attaching.iter().all(|(o, _)| *o != obj) && self.can_become_attached(obj, to, false)
+            {
+                attaching.push((obj, to));
+            }
+        }
+        let mut ordered: Vec<(ObjectId, Entity)> = Vec::new();
+        for p in self.apnap() {
+            let mine: Vec<(ObjectId, Entity)> = attaching
+                .iter()
+                .copied()
+                .filter(|(o, _)| self.obj(*o).controller == p)
+                .collect();
+            let order: Vec<usize> = if mine.len() >= 2 {
+                let names = mine.iter().map(|(o, _)| self.describe(*o)).collect();
+                self.ask_order(p, "Order objects becoming attached (first = oldest)", names)
+            } else {
+                (0..mine.len()).collect()
+            };
+            ordered.extend(order.into_iter().map(|i| mine[i]));
+        }
+        for (obj, to) in &ordered {
+            self.become_attached(*obj, *to);
+        }
+        ordered.into_iter().map(|(obj, _)| obj).collect()
+    }
+
+    /// Whether `obj` would become attached to `to` if it were attached to it now (CR 701.3).
+    fn can_become_attached(&self, obj: ObjectId, to: Entity, as_creature: bool) -> bool {
+        let o = self.obj(obj);
+        self.is_live(obj)
+            && o.zone == Zone::Battlefield
+            // CR 702.26b: a phased-out permanent is treated as though it doesn't exist; an
+            // effect can't attach it (Robe of Stars phased out in response to its equip).
+            && !o.phased_out
             // CR 701.3b: already attached — nothing happens.
-            return false;
-        }
-        if !crate::attach::can_attach_as(self, obj, to, as_creature) {
-            return false;
-        }
+            && o.attached_to != Some(to)
+            && crate::attach::can_attach_as(self, obj, to, as_creature)
+    }
+
+    fn become_attached(&mut self, obj: ObjectId, to: Entity) {
         if let Some(prev) = self.obj(obj).attached_to {
             self.emit(Event::Unattached { obj, from: prev });
         }
@@ -3054,7 +3069,6 @@ impl Game {
         o.timestamp = ts;
         self.dirty = true;
         self.emit(Event::Attached { obj, to });
-        true
     }
 
     pub fn unattach(&mut self, obj: ObjectId) {

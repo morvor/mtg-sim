@@ -185,7 +185,7 @@ fn for_each_player(l: &str, b: &mut Builder) -> Option<Effect> {
         if !mentions_player_pronoun(y) && !qualified {
             return None;
         }
-        if let Some(e) = choose_for_each(who.clone(), y, b) {
+        if let Some(e) = choose_for_each(who.clone(), y, false, b) {
             return Some(e);
         }
         if let Some(e) = act_on_one_for_each(who.clone(), y, b) {
@@ -227,8 +227,10 @@ thread_local! {
 /// "up to one [object] that player controls" for each player: the controller chooses one
 /// object for each player (not targeted, CR 115.10), in turn order (CR 101.4). Later
 /// sentences name all the chosen objects ("those creatures", "the chosen cards",
-/// "creatures chosen this way", "all creatures they control not chosen this way").
-fn choose_for_each(who: PlayerRef, y: &str, b: &mut Builder) -> Option<Effect> {
+/// "creatures chosen this way", "all creatures they control not chosen this way"). What's
+/// chosen `to_destroy` it must be something that can be destroyed (register
+/// `chosen-permanents-to-destroy-can-be-destroyed`).
+fn choose_for_each(who: PlayerRef, y: &str, to_destroy: bool, b: &mut Builder) -> Option<Effect> {
     let r = y
         .strip_prefix("you choose ")
         .or_else(|| y.strip_prefix("choose "))?;
@@ -263,18 +265,21 @@ fn choose_for_each(who: PlayerRef, y: &str, b: &mut Builder) -> Option<Effect> {
     } else {
         noun
     };
+    let one = Sel::Choose {
+        chooser: PlayerRef::You,
+        filter: Filter::and(vec![f, Filter::InZone(zone), rel]),
+        count: Value::c(count),
+        up_to,
+        store: None,
+    };
+    let one = if to_destroy {
+        crate::impossible_options::destroyable_choice(&one).into_owned()
+    } else {
+        one
+    };
     let choose = Effect::Store {
         var: CHOSEN,
-        sel: Sel::Union(vec![
-            Sel::Var(CHOSEN),
-            Sel::Choose {
-                chooser: PlayerRef::You,
-                filter: Filter::and(vec![f, Filter::InZone(zone), rel]),
-                count: Value::c(count),
-                up_to,
-                store: None,
-            },
-        ]),
+        sel: Sel::Union(vec![Sel::Var(CHOSEN), one]),
     };
     name_chosen(b, noun);
     Some(Effect::seq(vec![
@@ -834,7 +839,7 @@ fn act_on_one_for_each(who: PlayerRef, y: &str, b: &mut Builder) -> Option<Effec
         return None;
     }
     let saved = (b.named.len(), b.it.clone());
-    let choose = choose_for_each(who, &format!("choose {det}{rest}"), b)?;
+    let choose = choose_for_each(who, &format!("choose {det}{rest}"), verb == "destroy", b)?;
     let act = parse_clause(&format!("{verb} the chosen permanents"), b);
     let Some(act) = act else {
         b.named.truncate(saved.0);
