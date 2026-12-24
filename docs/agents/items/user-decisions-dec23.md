@@ -90,6 +90,13 @@ Evidence: docs/agents/reports/online-research-dec23-2/ (the skeptic files first)
 | 53 | `other-target-than-the-last-of-its-kind` | keep | "I agree with all except 55, which needs more research if possible", Dec 24 |
 | 54 | `active-player-who-controls-the-target` | keep | "I agree with all except 55, which needs more research if possible", Dec 24 |
 | 55 | `stopped-control-gain-isnt-retried` | researched further (docs/agents/reports/guardian-beast-dec24.md): keep, about 93%; put to the user again | "I agree with all except 55, which needs more research if possible", Dec 24 |
+| 55 | `stopped-control-gain-isnt-retried` | keep (second answer, after the research) | "Agree with all of these", Dec 24 |
+| 56 | `token-copy-of-a-card-the-cost-exiled` | keep | "Agree with all of these", Dec 24 |
+| 56b | `exiled-cards-copied-only-while-in-exile` | switch (decided by the coordinator before): Baron Helmut Zemo copies a card its cost exiled from its last known information, though it has left exile (400.7j, 608.2h) | "Agree with all of these", Dec 24 |
+| 57 | `prevention-followup-loops` | keep | "Agree with all of these", Dec 24 |
+| 58 | `card-type-target-judged-by-its-type` | keep | "Agree with all of these", Dec 24 |
+| 59 | `noted-mana-excludes-cost-increases` | keep (goes with item 19) | "Agree with all of these", Dec 24 |
+| 60 | `phyrexian-symbol-announced-as-life-isnt-reduced` | keep | "Agree with all of these", Dec 24 |
 
 ## Notes
 
