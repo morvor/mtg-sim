@@ -31,6 +31,8 @@ pub struct Player {
     pub given: Vec<Target>,
     /// The card (or the face of one) the player is casting, as the scenario names it.
     pub casting: Option<String>,
+    /// The ability the player is activating, as the scenario words it.
+    pub activating: Option<String>,
     /// How much of what is divided each chosen recipient gets.
     amounts: Vec<(Entity, u32)>,
 }
@@ -57,6 +59,8 @@ pub struct Script {
     pub trace: Vec<String>,
     /// The last answer to whether to reveal a card for its miracle ability.
     pub miracle: Option<(String, bool)>,
+    /// What a player just said yes to, if the last question was one of yes or no.
+    pub accepted: Option<(PlayerId, String)>,
     pub declared: Option<Declared>,
 }
 
@@ -332,11 +336,23 @@ impl Script {
         g: &Game,
         p: PlayerId,
         from: &[Entity],
-        (min, max): (u32, u32),
+        bounds: (u32, u32),
         first: Which,
     ) -> Option<Vec<Entity>> {
+        self.pick_which(g, p, from, bounds, first, false)
+    }
+
+    /// [`Script::pick`], where the player may have said already that they'll choose.
+    fn pick_which(
+        &mut self,
+        g: &Game,
+        p: PlayerId,
+        from: &[Entity],
+        (min, max): (u32, u32),
+        first: Which,
+        mut accepted: bool,
+    ) -> Option<Vec<Entity>> {
         let mut got: Vec<Entity> = Vec::new();
-        let mut accepted = false;
         let other = match first {
             Which::Targets => Which::Choices,
             _ => Which::Targets,
@@ -354,8 +370,10 @@ impl Script {
             [first, other]
         };
         for which in order {
+            // (Once accepted, what declines is about a later question.)
+            let settled = accepted;
             // Declining: "up to", "you may".
-            if min == 0 && got.is_empty() {
+            if min == 0 && got.is_empty() && !settled {
                 match self.queue(p, which).first() {
                     Some(Say::Stop) => {
                         self.queue(p, which).remove(0);
@@ -388,6 +406,7 @@ impl Script {
                 let names = match &s {
                     Say::Pick(n) => n.clone(),
                     Say::PickAmount(n, _) => vec![n.clone()],
+                    Say::Stop if settled && got.is_empty() => break,
                     Say::Stop if i == 0 && got.len() as u32 >= min => {
                         self.queue(p, which).remove(0);
                         return Some(got);
@@ -459,6 +478,11 @@ impl Script {
             .map(|s| g.obj(s).chars.name.to_string())
             .unwrap_or_default();
         let at = |want: &str| -> Option<usize> {
+            // Both halves of a split card: only what casts both.
+            if let Some(both) = want.strip_prefix("Cast fused ") {
+                let is = |o: &String| o.eq_ignore_ascii_case(&format!("Cast {both}"));
+                return options.iter().position(is);
+            }
             let i = text::best(
                 want,
                 options.iter().map(|o| (o.clone(), vec![src.as_str()])),
@@ -495,6 +519,13 @@ impl Script {
             }
         }
         None
+    }
+
+    /// The option that says what the scenario said of the ability being activated.
+    fn said_with_action(&self, p: PlayerId, options: &[String]) -> Option<usize> {
+        let plain = |s: &str| s.to_lowercase().replace(" for ", " ");
+        let said = plain(self.players[p.idx()].activating.as_ref()?);
+        options.iter().position(|o| plain(o) == said)
     }
 
     fn given_targets(&mut self, g: &Game, p: PlayerId, from: &[Entity], max: u32) -> Vec<Entity> {
@@ -625,6 +656,7 @@ impl Script {
 
     fn answer(&mut self, g: &Game, p: PlayerId, d: &Decision) -> Answer {
         let strict = self.strict;
+        let accepted = self.accepted.take();
         match d {
             // The runner takes the actions itself.
             Decision::Priority { .. } => Answer::Action(mtg_engine::decision::Action::Pass),
@@ -702,6 +734,10 @@ impl Script {
                     Some(i) => Answer::Index(i),
                     // The scenario sets whether the flip is won, not what is called.
                     None if prompt.starts_with("Call the coin flip") => Answer::Index(0),
+                    // What the action said already: "Plot {2}{G}", of "Plot for {2}{G}".
+                    None if self.said_with_action(p, options).is_some() => {
+                        Answer::Index(self.said_with_action(p, options).unwrap_or(0))
+                    }
                     None => {
                         self.note(g, p, format!("option not answered: {prompt} {options:?}"));
                         Answer::Default
@@ -746,6 +782,9 @@ impl Script {
                         }
                         self.queue(p, Which::Choices).remove(0);
                         if max.is_some_and(|m| n >= m as i64) {
+                            // ("And not again", when it couldn't be.)
+                            let q = self.queue(p, Which::Choices);
+                            q.drain(..usize::from(q.first() == Some(&Say::No)));
                             break;
                         }
                     }
@@ -796,6 +835,7 @@ impl Script {
                 // "Yes" keeps the card a player revealed in a clash on top.
                 let a = a != prompt.starts_with("Clash: put the revealed card on the bottom");
                 self.miracle = miracle.map(|(name, _)| (name.to_string(), a));
+                self.accepted = a.then(|| (p, prompt.trim_end_matches('.').to_string()));
                 Answer::Bool(a)
             }
             Decision::ChooseTargets {
@@ -850,7 +890,10 @@ impl Script {
                         return Answer::Entities(v);
                     }
                 }
-                match self.pick(g, p, candidates, (*min, *max), Which::Choices) {
+                // The question just answered with yes, asked again for which: "You may cast an
+                // instant or sorcery spell from your graveyard."
+                let again = accepted == Some((p, prompt.trim_end_matches('.').to_string()));
+                match self.pick_which(g, p, candidates, (*min, *max), Which::Choices, again) {
                     Some(v) => Answer::Entities(v),
                     None => {
                         let same = candidates.iter().all(|c| match (c, candidates[0]) {

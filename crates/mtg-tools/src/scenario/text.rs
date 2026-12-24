@@ -223,10 +223,13 @@ pub fn printed(g: &Game, id: ObjectId) -> String {
 pub fn is_spell(g: &Game, id: ObjectId, want: &str) -> bool {
     let o = g.obj(id);
     let n = want.strip_prefix("Cast ").unwrap_or(want);
+    let n = n.strip_prefix("fused ").unwrap_or(n);
     let card = |c: &std::sync::Arc<mtg_engine::card::CardDef>| c.name.eq_ignore_ascii_case(n);
     o.zone == Zone::Stack
         && o.kind != ObjKind::StackAbility
-        && (o.chars.has_name(n) || (o.face_down && o.card.as_ref().is_some_and(card)))
+        && (o.chars.has_name(n)
+            || o.chars.name.eq_ignore_ascii_case(n)
+            || (o.face_down && o.card.as_ref().is_some_and(card)))
 }
 
 /// Whether an ability on the stack that has no text of its own (a delayed triggered ability,

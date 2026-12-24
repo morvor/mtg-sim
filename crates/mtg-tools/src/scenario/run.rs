@@ -531,11 +531,13 @@ impl Runner {
                         continue;
                     }
                     self.script().players[p.idx()].acts.remove(i);
+                    self.script().players[p.idx()].activating = Some(ability.clone());
                     let what = match source {
                         Some(s) => format!("activate {s}: {ability}"),
                         None => format!("activate {ability}"),
                     };
                     self.take(p, a, what, targets.clone());
+                    self.script().players[p.idx()].activating = None;
                     return;
                 }
             }
@@ -628,6 +630,8 @@ impl Runner {
 
     fn on_stack(&self, id: ObjectId, want: &str) -> bool {
         let (t, src) = text::stack_object(&self.g, id);
+        let unfused = want.replacen("Cast fused ", "Cast ", 1);
+        let want = unfused.as_str();
         // The card of a face-down spell names it: its caster knows it.
         if let Some(c) = &self.g.obj(id).card {
             let n = want.strip_prefix("Cast ").unwrap_or(want);
@@ -731,11 +735,15 @@ impl Runner {
             };
             let names = self.cast_names(p, *c, method);
             let by_label = card.starts_with('@');
+            let o = self.g.obj(*c);
             let face = if by_label {
                 self.named(*c, card)
             } else {
+                // (A creature card this way casts only the Adventure of isn't cast so.)
+                let faces = || o.card.iter().flat_map(|d| d.faces.iter());
+                let a_face = faces().any(|f| f.chars.name.eq_ignore_ascii_case(card));
                 names.iter().any(|(n, _)| n.eq_ignore_ascii_case(card))
-                    || self.g.obj(*c).chars.name.eq_ignore_ascii_case(card)
+                    || o.chars.name.eq_ignore_ascii_case(card) && (names.is_empty() || !a_face)
             };
             if !face {
                 continue;
@@ -921,7 +929,18 @@ impl Runner {
                         (Some(_), None) => false,
                         _ => true,
                     };
-                    let is = begins(&w, &word);
+                    // "Suspend 5", of a card with that.
+                    let n = word.strip_prefix("suspend ").filter(|_| w == "suspend");
+                    let suspends = n.is_some_and(|n| {
+                        let own = sp.object().map(|o| self.printed(o).to_lowercase());
+                        own.is_some_and(|t| {
+                            t.split("suspend ").skip(1).any(|t| {
+                                t.strip_prefix(n)
+                                    .is_some_and(|r| !r.starts_with(|c: char| c.is_ascii_digit()))
+                            })
+                        })
+                    });
+                    let is = begins(&w, &word) || suspends;
                     // "{2}{U}: Turn this face-down permanent face up."
                     let low = want.to_lowercase();
                     let up = matches!(sp, SpecialAction::TurnFaceUp { .. })

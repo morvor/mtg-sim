@@ -450,3 +450,176 @@ fn cards_from_the_opening_hand() {
     clean(&begins(Say::Yes, 1));
     clean(&begins(Say::No, 0));
 }
+
+/// "Cast fused Wear // Tear" is the spell with both halves, in the player's action, among the
+/// ways to cast the card, and on the stack.
+#[test]
+fn a_fused_spell_by_its_name() {
+    let both = || {
+        vec![
+            Target::Name("Sol Ring".into()),
+            Target::Name("Glorious Anthem".into()),
+        ]
+    };
+    let o = played(
+        true,
+        &[
+            (A, Hand, "Wear // Tear", 1),
+            (A, Battlefield, "Plateau", 3),
+            (B, Battlefield, "Sol Ring", 1),
+            (B, Battlefield, "Glorious Anthem", 1),
+            (B, Hand, "Counterspell", 1),
+            (B, Battlefield, "Island", 2),
+        ],
+        vec![
+            cast(A, "fused Wear // Tear", both()),
+            main_phase(
+                B,
+                Act::Cast {
+                    card: "Counterspell".into(),
+                    how: None,
+                    targets: vec![Target::Name("Cast fused Wear // Tear".into())],
+                    when: Some(When::OnStack("Cast fused Wear // Tear".into())),
+                },
+            ),
+            end_of_main(),
+            permanents(B, "Glorious Anthem", 1),
+            graveyard(B, "Counterspell", 1),
+            graveyard(A, "Wear // Tear", 1),
+        ],
+    );
+    clean(&o);
+}
+
+/// A creature card that can be cast only as its Adventure isn't castable by its own name.
+#[test]
+fn a_card_castable_only_as_its_adventure() {
+    let can = |spell: &str, yes: bool| {
+        main_phase(
+            A,
+            Act::Check(Check::Playable {
+                seat: A,
+                text: spell.into(),
+                is: yes,
+            }),
+        )
+    };
+    let cards = &[
+        (A, Hand, "Brazen Borrower", 1),
+        (A, Battlefield, "Island", 2),
+        (B, Battlefield, "Grizzly Bears", 1),
+    ];
+    let o = played(
+        true,
+        cards,
+        vec![
+            can("Cast Brazen Borrower", false),
+            can("Cast Petty Theft", true),
+            end_of_main(),
+        ],
+    );
+    clean(&o);
+    let creature = cast(A, "Brazen Borrower", vec![]);
+    let o = played(true, cards, vec![creature, end_of_main(), life(A, 20)]);
+    fails(&o, "can't cast Brazen Borrower");
+}
+
+/// Paying a cost once "and not again" is one answer though it couldn't be paid again.
+#[test]
+fn a_cost_paid_as_often_as_it_can_be() {
+    let cards = &[
+        (A, Hand, "Everflowing Chalice", 1),
+        (A, Battlefield, "Island", 2),
+    ];
+    let choice = |say| says(A, Queue::Choice, say);
+    let ops = vec![
+        cast(A, "Everflowing Chalice", vec![]),
+        choice(Say::Yes),
+        choice(Say::No),
+        end_of_main(),
+        permanents(A, "Everflowing Chalice", 1),
+    ];
+    clean(&played(true, cards, ops));
+}
+
+/// Saying yes to a spell to cast from the graveyard casts the one there is, though what
+/// comes next declines the spell's target.
+#[test]
+fn a_yes_isnt_undone_by_a_later_no() {
+    let o = played(
+        true,
+        &[
+            (A, Battlefield, "Diviner of Mist", 1),
+            (A, Where::Graveyard, "Opt", 1),
+        ],
+        vec![
+            Op::Do {
+                seat: A,
+                turn: 1,
+                step: Step::DeclareAttackers,
+                act: Act::Attack {
+                    attacker: "Diviner of Mist".into(),
+                    defender: Some(Target::Player(B)),
+                },
+            },
+            says(A, Queue::Choice, Say::Yes),
+            says(A, Queue::Target, Say::Stop),
+            run(1, Step::EndOfCombat),
+            Op::Check(Check::Exile {
+                owner: Some(A),
+                name: Some("Opt".into()),
+                n: 1,
+            }),
+        ],
+    );
+    assert_eq!(o.failures, Vec::<String>::new());
+}
+
+/// "Plot {2}{G}" pays the cost it names, of two; "Suspend 5" is of a card with just that.
+#[test]
+fn an_ability_by_its_cost_or_its_number() {
+    let tapped = |name: &str, n| {
+        Op::Check(Check::Tapped {
+            seat: Some(A),
+            name: name.into(),
+            tapped: true,
+            n,
+        })
+    };
+    for (cost, lands) in [("Plot {1}{G}", 2), ("Plot {2}{G}", 3)] {
+        let plot = Act::Activate {
+            source: None,
+            ability: cost.into(),
+            mana: false,
+            targets: vec![],
+            when: None,
+        };
+        let o = played(
+            true,
+            &[
+                (A, Battlefield, "Fblthp, Lost on the Range", 1),
+                (A, Library, "Beastbond Outcaster", 1),
+                (A, Battlefield, "Forest", 3),
+            ],
+            vec![main_phase(A, plot), end_of_main(), tapped("Forest", lands)],
+        );
+        clean(&o);
+    }
+    let can = |text: &str, is: bool| {
+        let text = text.into();
+        main_phase(A, Act::Check(Check::Playable { seat: A, text, is }))
+    };
+    let o = played(
+        true,
+        &[
+            (A, Hand, "Durkwood Baloth", 1),
+            (A, Battlefield, "Forest", 1),
+        ],
+        vec![
+            can("Suspend 5", true),
+            can("Suspend 3", false),
+            end_of_main(),
+        ],
+    );
+    clean(&o);
+}
