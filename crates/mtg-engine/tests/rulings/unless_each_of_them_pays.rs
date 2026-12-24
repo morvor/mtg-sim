@@ -89,12 +89,37 @@ fn fade_away_sacrifices_what_the_players_chose_at_the_same_time() {
 }
 
 #[test]
-fn a_permanent_used_to_pay_for_one_creature_isnt_sacrificed_for_another() {
-    cr!("608.2f", "118.12a");
+fn a_creature_sacrificed_to_pay_for_another_still_has_to_be_paid_for() {
+    cr!("608.2f", "608.2h", "118.12a");
     ruling!(
         "Fade Away",
         "you can’t sacrifice one creature in order to pay for another and thereby avoid payment for the first"
     );
+    supported("Phyrexian Altar");
+    // P0 pays for Grizzly Bears with Hill Giant ("Sacrifice a creature: Add one mana of any
+    // color."), and sacrifices an Island for the Giant, which they no longer control.
+    let mut t = TestGame::new(2);
+    t.set_step(P0, Step::PrecombatMain);
+    let bears = t.battlefield(P0, "Grizzly Bears");
+    let giant = t.battlefield(P0, "Hill Giant");
+    let altar = t.battlefield(P0, "Phyrexian Altar");
+    let islands = t.lands(P0, "Island", 3);
+    let fade = t.hand(P0, "Fade Away");
+    t.cast(P0, fade).go();
+    t.answer_yes(P0, true).answer_yes(P0, false);
+    for chosen in [giant, islands[0]] {
+        t.answer_choose(P0, &[Entity::Object(chosen)]);
+    }
+    t.resolve_all();
+    let there = [bears, giant, altar, islands[0], islands[1], islands[2]];
+    let there = there.map(|o| t.on_battlefield(o));
+    let expected = [true, false, true, false, true, true];
+    assert_eq!(there, expected, "{}", t.dump_log());
+}
+
+#[test]
+fn a_permanent_used_to_pay_for_one_creature_isnt_sacrificed_for_another() {
+    cr!("608.2f", "118.12a");
     // P0 chooses their Treasure for the first creature and an Island for the second, then
     // sacrifices the Treasure for the mana that pays for the third: they choose something else
     // for the first, not the Island again.
