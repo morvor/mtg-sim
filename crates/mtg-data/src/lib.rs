@@ -18,6 +18,7 @@
 pub mod decisions;
 pub mod discrepancies;
 pub mod interpretations;
+pub mod other_engines;
 pub mod release_notes;
 pub mod rules;
 pub mod rulesguru;
