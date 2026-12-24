@@ -69,7 +69,8 @@ pub fn rebind_other(tr: &mut TriggeredAbility, ctx: &CompileContext) {
 
 /// "Another target ..." of a dies trigger, in a graveyard: other than the card that just
 /// died. "Another target creature" when an Equipment becomes attached: other than the
-/// creature it's attached to.
+/// creature it's attached to. (No card says either in a trigger about one of several events
+/// or about "one or more" objects; there "other" stays other than the source.)
 fn rebind_target(trigger: &TriggerCond, target: &mut [Filter], ctx: &CompileContext) {
     let than = match trigger {
         // (The source itself: "when ~ dies, return another target ..." says it already.)

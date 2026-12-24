@@ -32,8 +32,9 @@
 //! - "creatures blocking it" where "it" isn't the source ([`blocking_it`]).
 
 use crate::ability::*;
-use crate::oracle::effects::Builder;
+use crate::oracle::effects::{named_card_types, Builder};
 use crate::oracle::CompileContext;
+use crate::types::CardType;
 
 /// The members of the group the latest group instruction affected.
 pub const GROUP: Var = vars::USER + 1100;
@@ -396,7 +397,8 @@ pub fn plural_object_ref(s: &str, b: &Builder) -> Option<Option<(Sel, String)>> 
     if !plural_referent(&b.it, b.ctx) {
         return Some(None);
     }
-    let it = several_targets(b).unwrap_or_else(|| b.it.clone());
+    let pronoun = &s[..s.len() - rest.len()];
+    let it = several_targets(pronoun, b).unwrap_or_else(|| b.it.clone());
     Some(Some((it, rest.to_string())))
 }
 
@@ -404,20 +406,31 @@ pub fn plural_object_ref(s: &str, b: &Builder) -> Option<Option<(Sel, String)>> 
 /// object: all of them ("Exile up to one target artifact you control and up to one target
 /// creature you control. Then return them to the battlefield under their owners'
 /// control.", "Until end of turn, target creature gets +3/+3, up to one other target
-/// creature gets +2/+2, ... Those creatures gain vigilance").
-fn several_targets(b: &Builder) -> Option<Sel> {
+/// creature gets +2/+2, ... Those creatures gain vigilance") that its noun can describe
+/// ("those creatures" aren't a target artifact named with them).
+fn several_targets(pronoun: &str, b: &Builder) -> Option<Sel> {
     let Sel::Target(last) = b.it else {
         return None;
     };
-    let single = |t: &TargetSpec| {
-        matches!(t.what, TargetKind::Object(_)) && matches!(t.max, Value::Const(1))
+    let single = |t: &TargetSpec| match &t.what {
+        TargetKind::Object(f) if matches!(t.max, Value::Const(1)) => Some(named_card_types(f)),
+        _ => None,
     };
-    if !single(b.targets.get(last as usize)?) {
-        return None;
-    }
+    single(b.targets.get(last as usize)?)?;
+    let noun = match pronoun.rsplit(' ').next()? {
+        "creatures" => Some(CardType::Creature),
+        "lands" => Some(CardType::Land),
+        "artifacts" => Some(CardType::Artifact),
+        _ => None,
+    };
     let all: Vec<Sel> = (0u8..)
         .zip(&b.targets)
-        .filter(|(_, t)| single(t))
+        .filter(|(_, t)| {
+            single(t).is_some_and(|types| match (types, noun) {
+                (Some(types), Some(noun)) => types.contains(noun),
+                _ => true,
+            })
+        })
         .map(|(i, _)| Sel::Target(i))
         .collect();
     (all.len() > 1).then_some(Sel::Union(all))
