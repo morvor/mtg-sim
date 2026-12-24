@@ -2317,14 +2317,20 @@ impl Game {
             (
                 ReplacementEvent::PutCountersBy { by, kind },
                 ReplEvent::AddCounters {
+                    target,
                     kind: k,
                     n,
                     by: putter,
                     ..
                 },
             ) => {
-                // CR 122.6a: the player who puts them, as the event says.
+                // "On a permanent or player" (CR 110.1): not on a card in exile (the time
+                // counters of suspend). CR 122.6a: the player who puts them, as the event
+                // says.
                 *n > 0
+                    && target
+                        .object()
+                        .is_none_or(|o| self.obj(o).zone == Zone::Battlefield)
                     && kind.as_ref().is_none_or(|x| x == k)
                     && putter.is_some_and(|p| self.player_rel_matches(*by, p, ctx))
             }

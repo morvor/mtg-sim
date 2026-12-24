@@ -9,13 +9,13 @@ Sections:
 - [Decided by the user](#decided-by-the-user) (196): the user chose the reading, newest first, by date: the user's own words where the entry quotes them, the reading chosen, the alternatives not chosen, and marks of low confidence ("for now", "not sure", "tentatively", ...) or of being on the "Revisit later" list.
 - [Decided by the sources](#decided-by-the-sources) (60): a Wizards ruling, a rule of the Comprehensive Rules or a dated change answers the question, and the entry says so; one line each, with that basis.
 - [Decided by the coordinator or a worker](#decided-by-the-coordinator-or-a-worker) (112): everything else decided: calls the coordinator, a worker or a review made, most of them defaults for choices an agent leaves unanswered. Those whose entry names no decider are listed apart; one line each, with the entry's reasoning.
-- [Provisional](#provisional) (30): calls a reasonable judge could make the other way, awaiting the user.
+- [Provisional](#provisional) (31): calls a reasonable judge could make the other way, awaiting the user.
 - [Revisit later](#revisit-later) (11): readings the user accepted for now but wants to look at again before the project is called done, copied from the finish-line plan.
 - [Ruling discrepancies](#ruling-discrepancies) (100): Wizards rulings the engine doesn't follow in full, or tests on another card than the one the data attaches them to, by kind and review status; a human checks each and reports the erroneous ones to Wizards.
 - [Policies the user set](#policies-the-user-set) (16): standing rules the user set for whole classes of cases (which source wins, who chooses), drawn from their register entries: the user-decided entries of kind policy whose Affects line names more than one case.
 - [Needs a source line](#needs-a-source-line) (0): decided entries whose words about who decided this file can't read; they need a "Decided by ..." line in the usual form, and are never guessed.
 
-398 register entries: 196 decided by the user, 60 by the sources, 112 by the coordinator or a worker (1 of them naming no decider), 30 provisional, 0 needing a source line.
+399 register entries: 196 decided by the user, 60 by the sources, 112 by the coordinator or a worker (1 of them naming no decider), 31 provisional, 0 needing a source line.
 
 ## Decided by the user
 
@@ -1003,6 +1003,9 @@ Awaiting the user.
 - **`text-changes-dont-depend-on-each-other`**: A text change doesn't depend on a later one that makes the word it replaces (interpretation, [characteristics-layers](interpretations/characteristics-layers.md#text-changes-dont-depend-on-each-other-a-text-change-doesnt-depend-on-a-later-one-that-makes-the-word-it-replaces))
   - Question: Cemetery Gate has protection from black. Trait Doctoring changes every "blue" in its text to "green"; then another one changes every "black" to "blue". Does it have protection from blue or from green?
   - Reading proposed: Provisional (work item rulesguru-1, Dec 24). From blue. Both effects apply in timestamp order: the older finds no "blue", then the newer makes one.
+- **`comparison-with-a-missing-object-is-false`**: "If the card's mana value is 1 or less" isn't true when there is no such card (interpretation, [characteristics-layers](interpretations/characteristics-layers.md#comparison-with-a-missing-object-is-false-if-the-cards-mana-value-is-1-or-less-isnt-true-when-there-is-no-such-card))
+  - Question: The hand has no nonland card, so nothing is chosen or exiled. Is "the card's mana value" 0, so that the controller makes a Spirit?
+  - Reading proposed: Provisional (work item other-engines-bugs-1, Dec 24). No: a condition that compares the power, toughness or mana value of one object the text refers to isn't true if there's no such object, whichever way it compares; neither is the opposite condition a card states next ("If it's greater, ...", Transmute Artifact). …
 - **`x-of-a-copiers-spell-isnt-a-copied-abilitys-x`**: X in an enters ability a permanent copied is 0, whatever X its own spell had (interpretation, [copy](interpretations/copy.md#x-of-a-copiers-spell-isnt-a-copied-abilitys-x-x-in-an-enters-ability-a-permanent-copied-is-0-whatever-x-its-own-spell-had))
   - Question: Altered Ego, cast with X = 4, enters as a copy of Gadwick, the Wizened ("When Gadwick enters, draw X cards."). How many cards are drawn? And as a copy of Walking Ballista ("enters with X +1/+1 counters on it"), does it get 4 counters or 8?
   - Reading proposed: Provisional (work item rulesguru-1, Dec 24). No cards, and 4 counters (those of its own exception). The ability came from a copy effect, so its X is 0 (107.3j); 107.3m is about the enters abilities the spell itself has.
