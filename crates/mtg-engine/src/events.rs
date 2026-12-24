@@ -76,6 +76,15 @@ pub enum MoveCause {
     Other,
 }
 
+/// What one player puts of the counters several players put on a permanent or player at once
+/// ([`Event::CountersAdded`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CounterShare {
+    pub by: Option<PlayerId>,
+    pub origin: CounterOrigin,
+    pub n: u32,
+}
+
 /// How counters come to be put on a permanent or player (CR 122.6). Only counters put by
 /// an effect are put "by an effect" (CR 609.1): "If an effect would put one or more
 /// counters on a permanent ..." doesn't apply to the others.
@@ -223,6 +232,10 @@ pub enum Event {
         /// Whether they were put by an effect, as a cost, as the result of damage, or by
         /// a game rule.
         origin: CounterOrigin,
+        /// What each player put, when several put them at once (`by` is `None` then;
+        /// `counters_together.rs`, [`Event::counters_put`]).
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        shares: Vec<CounterShare>,
         /// What the permanent was as they were put on it, for conditions about this
         /// turn's events (`None` for a player, a card in another zone, or counters a
         /// permanent entered with: what it was as it entered applies).

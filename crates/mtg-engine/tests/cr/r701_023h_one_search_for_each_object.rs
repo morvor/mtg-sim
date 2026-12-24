@@ -137,3 +137,73 @@ fn searching_for_each_of_two_objects_then_shuffling_is_one_search_and_one_shuffl
         assert!(!t.obj_now(now).tapped, "the other Marsh entered with it");
     }
 }
+
+/// P0 casts Tempt with Discovery with `library` on top of their library, in that order, and
+/// `with` controlled by P1; both opponents take the offer, if they can.
+fn tempt_with_discovery(library: &[&str], with: &str) -> TestGame {
+    let mut t = TestGame::new(3);
+    t.battlefield(P1, with);
+    for card in library.iter().rev() {
+        t.library_top(P0, card);
+    }
+    for p in [P1, P2] {
+        t.library_top(p, "Forest");
+        t.answer_yes(p, true);
+    }
+    t.lands(P0, "Forest", 4);
+    let spell = t.hand(P0, "Tempt with Discovery");
+    t.cast(P0, spell).go();
+    t.resolve_all();
+    t
+}
+
+/// The players who shuffled their libraries this turn, in order.
+fn shuffled(t: &TestGame) -> Vec<PlayerId> {
+    let shuffles = t.g.turn_events.iter().filter_map(|e| match e {
+        Event::Shuffled { player } => Some(*player),
+        _ => None,
+    });
+    shuffles.collect()
+}
+
+#[test]
+fn tempt_with_discoverys_first_and_extra_lands_are_found_in_one_search() {
+    cr!("701.23f", "701.23h");
+    interp!("tempt-with-discoverys-extra-lands-in-one-search");
+    // "If an opponent would search a library, that player searches the top four cards of that
+    // library instead.": the same four for the first land and the two extra ones, so P0 finds
+    // the Island and the Swamp and never sees the Plains.
+    let library = ["Island", "Swamp", "Shock", "Shock", "Plains", "Mountain"];
+    let t = tempt_with_discovery(&library, "Aven Mindcensor");
+    let found = ["Island", "Swamp", "Plains", "Mountain"].map(|n| t.named_on_battlefield(n).len());
+    assert_eq!(found, [1, 1, 0, 0], "{}", t.dump_log());
+    // "Whenever an opponent searches their library, that player ... loses 10 life.": once for
+    // P0, who found three lands, as for P2, who found one.
+    let t = tempt_with_discovery(&library, "Ob Nixilis, Unshackled");
+    assert_eq!(t.named_on_battlefield("Plains").len(), 1);
+    let life = [P0, P1, P2].map(|p| t.life(p));
+    assert_eq!(life, [10, 20, 10], "{}", t.dump_log());
+}
+
+#[test]
+fn only_the_players_who_searched_shuffle_after_tempt_with_discovery() {
+    cr!("101.2", "608.2c");
+    ruling!(
+        "Stranglehold",
+        "your opponents can’t choose to search, so they won’t shuffle"
+    );
+    ruling!(
+        "Ashiok, Dream Render",
+        "Spells and abilities your opponents control may cause other players to search their libraries"
+    );
+    let library = ["Island", "Swamp", "Plains", "Mountain"];
+    // P1's Stranglehold ("Your opponents can't search libraries."): only P1 searches.
+    let t = tempt_with_discovery(&library, "Stranglehold");
+    assert!(t.named_on_battlefield("Island").is_empty());
+    assert_eq!(shuffled(&t), [P1], "{}", t.dump_log());
+    // P1's Ashiok ("Spells and abilities your opponents control can't cause their controller
+    // to search their library."): P0's spell can't have P0 search, but P1 and P2 do.
+    let t = tempt_with_discovery(&library, "Ashiok, Dream Render");
+    assert!(t.named_on_battlefield("Island").is_empty());
+    assert_eq!(shuffled(&t), [P1, P2], "{}", t.dump_log());
+}

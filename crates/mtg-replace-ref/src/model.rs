@@ -92,8 +92,16 @@ pub struct Chars {
     /// Lower-case keyword abilities the reference looks at: "infect", "wither",
     /// "lifelink".
     pub keywords: Vec<String>,
+    /// Its total toxic value (CR 702.164b): the poison counters its controller gives a player
+    /// it deals combat damage to as a creature (120.3g). 0: none, or the caller gives them.
+    #[serde(skip_serializing_if = "is_zero")]
+    pub toxic: u32,
     pub power: Option<i64>,
     pub toughness: Option<i64>,
+}
+
+fn is_zero(n: &u32) -> bool {
+    *n == 0
 }
 
 impl Chars {
