@@ -24,3 +24,5 @@ Then costs-diff over the engine's tests on the final code (not repeated after le
 15. From user-decisions-dec23-d (docs/agents/engine-gaps.md): the layer code's time grows with the cube of many equal copies (Primal Vigor with Chrome Dome, a hang in the sweep; the note has a proposal): fix it, re-sweep the card, layers-diff.
 16. From the same: Lim-Dûl the Necromancer's returned creature isn't a Zombie as it enters (611.2e; after deep-review-dec24, whose point 1 changes that code); activated abilities whose cost depends on the target aren't narrowed to targets that can be
     paid for, nor is Urgent Necropsy's evidence.
+17. From other-engines-bugs-1: Dance with Calamity with an empty library keeps asking (about 100 times); Eye of the Storm asks twice whether to cast a copy; Taskmaster copying the same creature again: whether its power-up ability can be used once more
+    (602.5c supports that it can't): research it online, then a test and an entry (provisional unless a source settles it).
