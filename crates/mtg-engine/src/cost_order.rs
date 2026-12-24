@@ -577,8 +577,9 @@ pub(crate) fn matches_as_card(g: &Game, o: &GameObject, f: &Filter, ctx: &Ctx) -
 /// owns (a token isn't a card and ceases to exist, CR 111.7; a card goes to its owner's
 /// graveyard, CR 400.3) that nothing would put somewhere else instead ([`put_elsewhere`]).
 /// Left out, so that a payment that needs them isn't offered (register
-/// `default-cost-helpers`): an ability that costs mana itself (Chromatic Star), and a
-/// permanent sacrificed to another one's ability (Phyrexian Altar).
+/// `default-cost-helpers`): an ability that costs mana itself (Chromatic Star), and, for
+/// delve, a permanent sacrificed to another one's ability (Phyrexian Altar;
+/// [`fed_by_another`] for the other parts).
 pub(crate) fn sacrificed_for_own_mana(g: &Game, p: PlayerId) -> Vec<ObjectId> {
     let sacrifices_itself = |a: &Ability| {
         matches!(&a.kind, AbilityKind::Activated(act) if act.is_mana_ability
@@ -608,6 +609,19 @@ pub(crate) const PAY_TOO: [KeywordKind; 5] = [
     KeywordKind::Offering,
 ];
 
+/// Whether a payment may be planned that puts cards into the graveyard with mana abilities for
+/// the graveyard-exile part `part` of a cost ([`mana_permanents_for`]).
+fn may_feed(g: &Game, p: PlayerId, part: &CostPart, chars: &Characteristics, ctx: &Ctx) -> bool {
+    !(crate::x_cost_filters::part_has_x_filter(part)
+        || recording(g)
+        || g.special.casting_if_able == Some(p)
+        || ctx.cost_of == Some(CostOf::Spell)
+            && PAY_TOO
+                .iter()
+                .chain(&[KeywordKind::Delve])
+                .any(|k| chars.has_keyword(*k)))
+}
+
 /// The permanents of [`sacrificed_for_own_mana`] that the graveyard-exile part `part` of a
 /// cost could take once their mana ability has sacrificed them. None for the cost of a spell
 /// that something other than mana may help pay for (delve included, which has its own plan:
@@ -621,20 +635,9 @@ pub(crate) fn mana_permanents_for(
     chars: &Characteristics,
     ctx: &Ctx,
 ) -> Vec<ObjectId> {
-    let Some(filter) = exiled_filter(part) else {
+    let Some(filter) = exiled_filter(part).filter(|_| may_feed(g, p, part, chars, ctx)) else {
         return Vec::new();
     };
-    if crate::x_cost_filters::part_has_x_filter(part)
-        || recording(g)
-        || g.special.casting_if_able == Some(p)
-        || ctx.cost_of == Some(CostOf::Spell)
-            && PAY_TOO
-                .iter()
-                .chain(&[KeywordKind::Delve])
-                .any(|k| chars.has_keyword(*k))
-    {
-        return Vec::new();
-    }
     let mut out = sacrificed_for_own_mana(g, p);
     if out.is_empty() {
         return out;
@@ -694,6 +697,81 @@ pub(crate) fn spared(
 /// if other mana could pay (register `default-cost-helpers`).
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn spend_with_fed_cards(
+    g: &Game,
+    p: PlayerId,
+    need: &ManaCost,
+    parts: &[&CostPart],
+    src: Option<ObjectId>,
+    chars: &Characteristics,
+    spend: &SpendContext,
+    reserve: Option<ObjectId>,
+    ctx: &Ctx,
+) -> Option<SpendContext> {
+    spend_with_own_cards(g, p, need, parts, src, chars, spend, reserve, ctx)
+        .or_else(|| fed_by_another(g, p, need, parts, src, chars, spend, reserve, ctx))
+}
+
+/// The most ways to sacrifice a permanent to another one's mana ability that are tried
+/// ([`fed_by_another`]).
+const MAX_FED_WAYS: usize = 60;
+
+/// [`spend_with_fed_cards`] with a permanent sacrificed to another one's mana ability first, its
+/// card exiled for the cost: with an empty graveyard, Molten-Tail Masticore sacrificed to
+/// Phyrexian Altar for its own "{4}, Exile a creature card from your graveyard". Tried only
+/// when there's no other payment, with one such permanent. (An ability exists independently of
+/// its source once it's been activated, CR 113.7a.)
+#[allow(clippy::too_many_arguments)]
+fn fed_by_another(
+    g: &Game,
+    p: PlayerId,
+    need: &ManaCost,
+    parts: &[&CostPart],
+    src: Option<ObjectId>,
+    chars: &Characteristics,
+    spend: &SpendContext,
+    reserve: Option<ObjectId>,
+    ctx: &Ctx,
+) -> Option<SpendContext> {
+    let mut objects: Vec<ObjectId> = Vec::new();
+    for part in parts {
+        let Some(f) = exiled_filter(part).filter(|_| may_feed(g, p, part, chars, ctx)) else {
+            continue;
+        };
+        let f = anywhere(f);
+        let cards = g.permanents().filter(|o| {
+            o.controller == p
+                && o.owner == p
+                && !o.is_token()
+                && o.merged_with.is_empty()
+                && matches_as_card(g, o, &f, ctx)
+        });
+        objects.extend(cards.map(|o| o.id));
+    }
+    if objects.is_empty() {
+        return None;
+    }
+    let ways = crate::mana_abilities::ways_to_feed(g, p, spend, reserve, &objects);
+    // Whether the mana could be paid at all, before trying them.
+    if ways.is_empty() || plan_payment_by(g, p, need, spend, reserve).is_none() {
+        return None;
+    }
+    ways.into_iter().take(MAX_FED_WAYS).find_map(|first| {
+        if put_elsewhere(g, p, first.object, MoveCause::Sacrifice) {
+            return None;
+        }
+        let mut now = crate::mana_abilities::looking_ahead(g);
+        crate::costs_export::untracked(|| {
+            crate::mana_abilities::feed_first(&mut now, p, &first, reserve)
+        })?;
+        let mut s = spend_with_own_cards(&now, p, need, parts, src, chars, spend, reserve, ctx)?;
+        s.fed.first = Some(first);
+        Some(s)
+    })
+}
+
+/// [`spend_with_fed_cards`] with permanents sacrificed only for their own mana.
+#[allow(clippy::too_many_arguments)]
+fn spend_with_own_cards(
     g: &Game,
     p: PlayerId,
     need: &ManaCost,

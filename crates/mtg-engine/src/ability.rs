@@ -2547,7 +2547,7 @@ pub enum Duration {
     ThisTurnAndNextTurn,
     /// "until a player casts a creature spell" (Soul Sculptor): it ends as a player casts
     /// a spell matching the filter (as the spell becomes cast, CR 601.2i; see
-    /// `kw/until_spell_cast.rs`). The filter is evaluated for the spell relative to the
+    /// `until::end_until_spell_cast`). The filter is evaluated for the spell relative to the
     /// player casting it.
     UntilSpellCast(Filter),
 }

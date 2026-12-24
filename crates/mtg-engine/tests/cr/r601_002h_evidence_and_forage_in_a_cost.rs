@@ -274,7 +274,12 @@ fn the_only_food_is_kept_to_forage_with() {
         (3, 1, false, true),
         // The Ironworks can be sacrificed for its own mana.
         (0, 1, false, true),
-        (2, 0, true, false),
+        // The Ornithopter sacrificed for mana is the third card (601.2g, then 601.2h), or it
+        // and the Ironworks are the second and the third.
+        (2, 0, true, true),
+        (1, 0, true, true),
+        (0, 0, true, false),
+        (1, 0, false, false),
     ] {
         let what = format!("{cards} cards, {foods} Foods, Ornithopter: {ornithopter}");
         let (mut t, _) = graveyard(&vec!["Forest"; cards]);
