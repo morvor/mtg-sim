@@ -42,3 +42,9 @@ refreshed.
 DONE when `cr-coverage` is back at 0 uncovered on the new CR, every text change was read against
 the engine, the new cards are at the same tiers as the rest (round 7's items landed, each
 with its "Remaining" list), and the coverage reports are regenerated.
+
+## Part 3: rulings Scryfall lacks (added Dec 24)
+
+docs/agents/reports/data-sources-dec24/D-official-sources.md, section 1. After the refresh about 680 card notes of three release notes (Marvel Super Heroes, Star Trek, Mystery Booster Commander Edition;
+magic.wizards.com) are still missing from Scryfall, though Gatherer has at least some. Don't commit the notes. List which cards they are about and put them into the rulings batches, with a way to cite a release note by its link
+and date where `ruling!` can't find the text. When Scryfall gains them, `ruling!` replaces it.
