@@ -17,6 +17,7 @@
 
 use crate::ability::*;
 use crate::eval::Ctx;
+use crate::events::MoveCause;
 use crate::game::Game;
 use crate::keywords::KeywordKind;
 use crate::object::Zone;
@@ -47,6 +48,57 @@ pub(crate) struct PreparedDestination {
     attach_to: Option<Option<Entity>>,
     /// "In any order": who arranges the cards put into a library position together.
     arranged_by: Option<PlayerId>,
+}
+
+/// "Instead exile it and create a 2/2 black Zombie creature token" (Kalitas, Traitor of
+/// Ghet): where the object whose zone change this replaces goes instead, with the counters
+/// that are put on it there ("instead exile it and put a hit counter on it"), and what else
+/// happens in the same event (CR 614.6). `None` for other instructions, or if they need the
+/// card to have been exiled first. `own`: the effect is an ability of that object.
+pub(crate) fn exiled_instead(effect: &Effect, own: bool) -> Option<(Destination, Option<Effect>)> {
+    // Whether an instruction uses what the one before it did: the objects it moved, or
+    // whether it did anything ("If you do, ...").
+    fn uses_result(j: &serde_json::Value) -> bool {
+        match j {
+            serde_json::Value::String(s) => {
+                matches!(s.as_str(), "PrevHappened" | "PrevAffectedAny")
+            }
+            serde_json::Value::Object(m) => m.iter().any(|(k, x)| {
+                k == "Var" && x.as_u64() == Some(u64::from(vars::IT)) || uses_result(x)
+            }),
+            serde_json::Value::Array(a) => a.iter().any(uses_result),
+            _ => false,
+        }
+    }
+    let Effect::Seq(v) = effect else {
+        return None;
+    };
+    let (first, rest) = v.split_first()?;
+    let Effect::Exile {
+        what,
+        face_down: false,
+        ..
+    } = first
+    else {
+        return None;
+    };
+    if !(matches!(what, Sel::TriggerObject) || own && matches!(what, Sel::This)) {
+        return None;
+    }
+    let mut to = Destination::zone(ZoneKind::Exile);
+    let mut others = Vec::new();
+    for e in rest {
+        match e {
+            Effect::AddCounters {
+                what: Sel::Var(vars::IT),
+                kind,
+                n: n @ Value::Const(_),
+            } => to.with_counters.push((kind.clone(), n.clone())),
+            e if serde_json::to_value(e).map_or(true, |j| uses_result(&j)) => return None,
+            e => others.push(e.clone()),
+        }
+    }
+    Some((to, (!others.is_empty()).then_some(Effect::Seq(others))))
 }
 
 /// How a library position is offered.
@@ -142,7 +194,8 @@ impl Game {
 
     /// Has a proposed zone change go to the prepared destination instead (CR 614.6): the
     /// modified event moves the object to that zone and position, entering the way the
-    /// destination says.
+    /// destination says. One that was to enter the battlefield and goes elsewhere takes
+    /// nothing of how it was to enter there ([`EtbInfo::put_elsewhere_instead`]).
     pub(crate) fn redirect_move(
         &mut self,
         d: &PreparedDestination,
@@ -150,11 +203,12 @@ impl Game {
         owner: PlayerId,
         ctx: &Ctx,
     ) {
-        // The counters it would have entered the battlefield with don't go elsewhere with it
-        // (CR 614.6: it never enters).
         if m.to == Zone::Battlefield && d.zone != ZoneKind::Battlefield {
-            m.etb.counters.clear();
-            m.etb.counters_by.clear();
+            m.etb = std::mem::take(&mut m.etb).put_elsewhere_instead();
+        }
+        let from = self.obj(m.obj).zone;
+        if d.zone == ZoneKind::Battlefield && from == Zone::Stack && m.cause == MoveCause::Counter {
+            self.countered_card_enters_as_a_new_object(m.obj);
         }
         m.to = d.zone(owner);
         m.pos = d.pos;

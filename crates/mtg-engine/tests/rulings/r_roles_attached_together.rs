@@ -42,6 +42,8 @@ fn kept_of_two_roles_moved_together(order: Vec<usize>) -> (ObjectId, [ObjectId; 
     let roles = roles_on(&t, blademaster);
     assert_eq!(roles.len(), 1, "only one of P0's two Roles stays (704.5z)");
     assert!(roles_on(&t, a).is_empty() && roles_on(&t, b).is_empty());
+    let left = t.g.permanents().filter(|o| o.chars.has_subtype("Role"));
+    assert_eq!(left.count(), 1, "the other one is gone");
     (roles[0], [role_a, role_b])
 }
 
@@ -53,9 +55,8 @@ fn roles_attached_together_by_one_effect_are_kept_as_their_controller_chooses() 
         "If two or more Roles controlled by the same player become attached to a permanent at the same time (perhaps due to an effect such as that of Doubling Season), that player chooses which one to keep"
     );
     // The Role ordered last has the most recent timestamp and is kept.
-    let (kept, [first, second]) = kept_of_two_roles_moved_together(vec![0, 1]);
+    let (kept, [_, second]) = kept_of_two_roles_moved_together(vec![0, 1]);
     assert_eq!(kept, second);
-    let (kept, [first_again, _]) = kept_of_two_roles_moved_together(vec![1, 0]);
-    assert_eq!(kept, first_again);
-    assert_eq!(first, first_again);
+    let (kept, [first, _]) = kept_of_two_roles_moved_together(vec![1, 0]);
+    assert_eq!(kept, first);
 }

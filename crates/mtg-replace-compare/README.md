@@ -8,7 +8,8 @@ rules alone (its README has its model and its readings). Items: nversion-replace
 copies, the corpus-biased random decks), nversion-replacement-4
 (`docs/agents/reports/nversion-replacement-4.md`: conditions, entering costs, copy
 exceptions, token copies, "can't" effects by kind, life and counters with the game
-afterwards).
+afterwards), replace-ref-update (`docs/agents/reports/replace-ref-update.md`: one
+simultaneous event compared as one step, what's done instead of part of it included).
 
 ## How it works
 
@@ -17,20 +18,26 @@ afterwards).
    variants) is logged as a `Record`: the game as the event is proposed (players' life,
    counters and library; every permanent and the objects the event and the effects name,
    with characteristics now and, for an entering permanent, as it would exist on the
-   battlefield), the replacement, prevention and "can't" effects that exist, the event,
+   battlefield; one that has left its zone, the source of an effect, is marked `gone`), the
+   replacement, prevention and "can't" effects that exist, the event,
    each step of the pipeline (the effects of the class chosen among, CR 616.1a–e; the
    chooser; the pick; whether the player was asked; an optional effect declined), the
-   decisions made, and the events that came out. Events replaced as one simultaneous zone
-   change (`move_objects`) or one batch of damage (`deal_damage_batch`) share a `batch`;
+   decisions made, and the events that came out. (Not an event that no effect could apply
+   to: none exists, and no permanent enters with it that might bring one.) Events replaced
+   as one simultaneous zone change (`move_objects`) or one batch of damage
+   (`deal_damage_batch`) share a `batch`;
    the events that follow from it in the same action (damage results, payments and
    sacrifices of "as enters" costs, a replacement's additional instructions) are its
-   `followup`s, and an `after` record holds the game once they are done. Off, each hook is
-   a thread-local flag check; nothing the engine does changes.
+   `followup`s, and an `after` record holds the game once they are done. What an effect has
+   happen instead of one of the batch's events, or besides the exile it changes it into
+   (Kalitas's Zombie), our engine does right after the others, and the log marks it
+   `instead_of` that event's record: it's compared as one group of simultaneous events with
+   them. Off, each hook is a thread-local flag check; nothing the engine does changes.
 2. **Translation** (`translate.rs`, `ast.rs`, `corpus.rs`): a batch becomes one step of
    simultaneous events of the reference's `Input`; our snapshot becomes its `GameState` (the
-   game as the batch's first event was proposed: `Group::objects`, since a permanent that
-   instructions replacing one event of the batch put onto the battlefield is there already
-   when our pipeline logs the next);
+   game as the batch's first event was proposed: `Group::objects`, since our engine may
+   have carried out what replaces that event, as Lich's Mirror's shuffle, when it logs the
+   next);
    the effects that exist are translated from the permanents' static abilities, the
    entering objects' own abilities (logged as they would exist on the battlefield, with
    the amount an "enters with X counters" would put), the effects by which the rules have a
@@ -72,9 +79,10 @@ afterwards).
    left out (nothing the reference's events show); "choose odd or even", a card name or a
    number are choices (the last two as one placeholder: our engine asks them as decisions
    the replay doesn't match, and what's chosen changes nothing the events show); "you gain
-   that much life plus N"; "sacrifice a [permanent]" instructions; a permanent's own "as
-   this enters" effect our ability language marks as a self-replacement (to apply it
-   first) is translated as the static ability it is; "enter as a copy ..., except
+   that much life plus N"; "sacrifice a [permanent]" instructions; the parts of a
+   permanent's own "enter as a copy" ability our ability language marks as
+   self-replacements (to apply them before the copy effect they complete: "if you do, it
+   ...") are translated as the static abilities they are; "enter as a copy ..., except
    [exceptions]" is one copy effect with the card types the exceptions add (subtypes,
    supertypes, keywords and abilities added change nothing the events show; other
    exceptions aren't translated); a token copy of a permanent that enters after the event
@@ -94,16 +102,47 @@ afterwards).
    umbra armor's "remove all damage from it and destroy this Aura" (our nested
    destruction and the zone change it becomes are one event, as the reference's); reveal
    and behold entering costs.
-   `corpus.rs` still translates, per card, the ~45 cards whose effects need more (costs
+   `corpus.rs` still translates, per card, the ~50 cards whose effects need more (costs
    and choices as a permanent enters, conditions). A group is skipped, with the reason
    counted, when our pipeline offered an effect neither translates (`logs --shapes`
-   prints the shapes of those definitions, largest first), or the event is a keyword
-   action our pipeline replaces as such.
+   prints the shapes of those definitions, largest first) or one of a permanent that
+   entered or became a copy during the event (the second of two tokens, once the first has
+   entered as Essence of the Wild: the reference has the game as the event was proposed),
+   when the event is a keyword action our pipeline replaces as such, or when damage is dealt
+   as though its source had wither or infect (Everlasting Torment, Phyrexian Unlife: the
+   reference goes by the source's keywords). An effect that existed, isn't
+   translated and wasn't offered is left out, and the group is compared (or trivial): if
+   our engine should have offered it, neither side shows that. Since the review of
+   replace-ref-update the summary counts those groups and names the effects (each group
+   with `MTG_REPLACE_COMPARE_DEBUG=1`). In the log of the engine's tests then, about 60
+   compared groups and 2,300 trivial ones had one; where the effect was about the group's
+   kind of event, the test was one of the effect's own card and checks that it doesn't
+   apply.
    A destruction (`destroy`, lethal damage) is logged as a batch of its own, the zone
    changes it becomes following from it: the group compares the destruction's effects
    (regeneration, shield counters; "can't be regenerated" is logged with the event) and
    the zone change's ("dies", Rest in Peace) together with the reference's one zone
-   change, and the game afterwards.
+   change, and the game afterwards. The destructions and the losses of the game of a check
+   of state-based actions are one batch, and its other zone changes (0 toughness, the
+   legend rule, a commander's) join the step (CR 704.3), also when nothing is destroyed
+   (since replace-ref-update). A loss replaced by moving everything its player owns
+   (Lich's Mirror) is skipped when the check would also move something they own: its
+   controller chooses (CR 400.6, the Mirror's ruling), and the reference has no such choice.
+   So is a step in which an instruction moves, as its effect applies, what another event of
+   the step moves ("instead sacrifice an enchantment", one that's being destroyed).
+   The reference is told which permanents an effect gives their controller control of: they
+   go back to their owner as that player loses and leaves the game, before the cards drawn
+   instead of part of the step (CR 121.7, 800.4a; its reading 24).
+   What enters as a copy of a permanent has the copied permanent's own "If this artifact
+   would enter, ... instead" (Mox Diamond, Lotus Vale), also when that effect's own
+   instruction puts the copy onto the battlefield.
+   The game given to the reference is the one as the first event was proposed (since the
+   review of replace-ref-update): a permanent that had left (`gone`) isn't on the
+   battlefield, and a card an instruction of the step moved (one Lich's Mirror shuffled into
+   its owner's library instead of a loss of the game) is that card where it was, not another
+   one already in the library; both had hidden what our engine offers that isn't there. The
+   cards of a library below the ten a snapshot has as objects are taken from the group's
+   later records.
    A permanent our pipeline had enter that our engine then didn't put onto the battlefield
    because a "can't enter" effect stops it (CR 614.17d: ours checks after the pipeline;
    the permanent spell goes to its owner's graveyard, 608.3e) is compared as not entering
@@ -121,71 +160,91 @@ afterwards).
    status — tapped, counters, controller, copy, back face —, damage, life, counters,
    draws, tokens entering, game wins and losses) as multisets; the choices among effects
    (chooser and options; a choice offered by one side only is a finding); other decisions
-   either side asked and the other didn't; life totals afterwards (so life paid); and
+   either side asked and the other didn't, and the objects a choice of objects offered
+   (what to copy, sacrifice or discard; since the review of replace-ref-update); life
+   totals afterwards (so life paid); and
    every permanent there before and after that either side changed: tapped, damage
    marked and counters (so counters removed, by a shield counter's effect, and
    regeneration's tapping and removing of damage).
 5. **Known readings**: a disagreement that comes from a reading registered in
    `docs/interpretations/replacement-prevention.md`, where the two sides knowingly read the
    rules differently, is labelled with the entry (`compare::registered_reading`:
-   `dig-chosen-then-rest-separate-moves`,
+   `dig-chosen-then-rest-separate-moves` (no longer: ours moves them together too since
+   research-settled-1),
    `replacing-instructions-run-as-the-effect-applies`,
-   `life-floor-counts-life-gained-in-the-same-damage-event`,
+   `life-floor-counts-life-gained-in-the-same-damage-event` (no longer: the reference
+   reads it the same since replace-ref-update, its reading 23),
    `damage-counters-put-by-different-players-are-separate-events` (no longer: the
    reference reads it the same since nversion-replacement-4, its reading 6); added by
    nversion-replacement-3: `entering-counter-modifiers-after-enters-with` (no longer:
    since research-settled-1 our engine orders the effects modifying how many counters are
    put among the "enters with" effects, as the reference does, and the label is gone),
-   `land-played-this-way-enters-tapped-is-ordered`,
-   `prevented-this-way-once-per-instance`; added by nversion-replacement-4: permanents
-   entering together, some with a cost paid as they enter, which ours has enter at the same
-   time and the reference's reading 3 one after another, and Kalitas's Zombie with the
-   counter of a Grumgully dying in the same event, which the reference's reading 3 has
-   enter once Grumgully is gone, `replacing-instructions-run-as-the-effect-applies`; each
-   needs the effects of its reading, `LabelFacts`, since the review: an entering cost the
-   reference applied, an "enters with" effect ours applied and the reference didn't whose
-   source left the battlefield in the event; the label for a face-down card the reference's
-   Grafdigger's Cage stops went with research-settled-2, which made ours stop it too;
-   added by research-settled-1: the life gained as The Darkness Crystal exiles a creature
-   instead of its dying, where ours still applies that creature's effect on it, a
-   replacement effect (Plague Drone), `replacing-instructions-run-as-the-effect-applies`,
-   or a "can't" effect (Rampaging Ferocidon),
-   `cant-effects-exist-as-the-replaced-event-is-proposed`, and the reference's reading 3
-   performs the sequence once it's gone; a cost paid instead of a permanent's entering
-   (Lotus Vale) with an object that enters or leaves in the same event, which the
-   reference offers and ours doesn't,
-   `what-moves-with-an-entering-permanent-isnt-used-for-its-entering`;
-   added by engine-fixes-dec23-2's review: permanents entering together whose own effects
-   replaced their entering (two Lotus Vales, two Sheltered Valleys), which ours has enter at
-   the same time, none of them sacrificed for another, and the reference's reading 3 one
-   after another, `replaced-entry-is-the-entry-as-modified` (it needs two such permanents,
-   `LabelFacts::replaced_entries`, and nothing but their moves to differ; or, since
-   research-settled-1, one that enters, or goes elsewhere, with other objects in ours and
-   apart from them in the reference, with nothing else to differ but when what's sacrificed
-   for it moves and that the reference offers what entered before it for that)),
-   and the summary counts the disagreements "to triage" apart. A label needs the difference to have that
-   reading's shape (the same events and totals with the life lost split per source; only
-   the life lost to a player who gains life in the same event; a card put into a hand
-   alone, then the rest; the same groups, ordered alike once the replacing sequences'
-   one-exile and one-token groups are left out; one life gain of the whole amount against
-   one per recipient), not just the card. (A destruction's
-   effects before those on the zone change it is, `destruction-replacements-before-zone-change-replacements`,
-   were labelled too until nversion-replacement-3's review found 616.1g decides it and
-   fixed the reference, reading 9.) Each disagreement to
-   triage is a finding: our bug, the reference's, or a new reading to register
-   (`docs/agents/reports/nversion-replacement-2.md` has the triage of the first run).
+   `land-played-this-way-enters-tapped-is-ordered` (no longer: since research-settled-1 such
+   a land enters tapped in either order in ours too),
+   `prevented-this-way-once-per-instance` (no longer: the reference reads it the same since
+   replace-ref-update, its reading 26); added by replace-ref-update:
+   `entries-worked-out-before-anything-moves`, for Land Equilibrium applied after Heart of
+   Yavimaya's own effect with nothing else moving, where the reference, its reading 12,
+   still counts the Forest and ours has sacrificed it, and the count falls short only
+   without that Forest; added by the review of research-settled-1's point 2: a permanent
+   spell another player gained control of (`ObjSnap::taken`), which ours leaves with that
+   player when Gather Specimens or its own text would have it enter under someone else's
+   control, and the reference, which is told only who would control it, doesn't,
+   `taken-spell-stays-with-its-taker`; the choice among effects ours doesn't offer when one of
+   them would repeat a process forever (Darksteel Colossus milled into Leyline of the Void,
+   `StepSnap::no_return`), with Helm of Obedience
+   `mill-until-exiles-what-could-return-forever`, with Grindstone
+   `repeated-process-exiles-what-could-return-forever`),
+   and the summary counts the disagreements "to triage" apart. A label needs the difference to have that reading's shape (a card put into
+   a hand alone, then the rest, by one replacing effect; consecutive
+   groups of ours that make up one group of the reference, each before the last the whole of
+   what an instruction does instead of a loss of the game (Lich's Mirror's shuffle), which
+   our engine does as the effect applies and the log nests in the record of the event
+   replaced, moves to one zone; what's done instead of any other event has to be one group
+   with the step in both, since the review of replace-ref-update; ours offering each choice
+   the reference does but for the effects that would put the card back into its library, and
+   no other; the spell entering in ours under the control of the player who took it), not just
+   the card.
+   Labels that are gone, so that a difference there is a finding: a destruction's effects
+   before those on the zone change it is
+   (`destruction-replacements-before-zone-change-replacements`), since nversion-replacement-3's
+   review found 616.1g decides it and fixed the reference, reading 9; a face-down card the
+   reference's Grafdigger's Cage stopped and ours let enter, since research-settled-2 had ours
+   stop it too (`face-down-entry-checked-in-the-zone-it-leaves`); and, since
+   replace-ref-update made the reference's reading 3 one simultaneous step that all the
+   effects that existed before it apply to, those for what it had performed one after
+   another: permanents entering with one that paid a cost, Kalitas's Zombie with a dying
+   Grumgully's counter and The Darkness Crystal's life for a dying Plague Drone
+   (`replacing-instructions-run-as-the-effect-applies`), or for a dying Rampaging Ferocidon
+   (`cant-effects-exist-as-the-replaced-event-is-proposed`), permanents entering together
+   whose own effects replaced their entering (two Lotus Vales, two Sheltered Valleys;
+   `replaced-entry-is-the-entry-as-modified`), one with the counter of what's sacrificed for
+   it (Heart of Yavimaya and a Grumgully that is a Forest,
+   `entry-effects-of-a-leaving-source`), and one of them paid for with what enters or
+   leaves in the same event (`what-moves-with-an-entering-permanent-isnt-used-for-its-entering`);
+   the life gained for the damage a one-use effect prevents to several recipients at the
+   same time (Awe Strike on a trampler, `prevented-this-way-once-per-instance`); and Lotus
+   Vale or Scorched Ruins with one untapped land, which the reference's reading 4 leaves alone
+   too since diff-triage-3 (`enter-sacrifice-instead-partial`).
+   Each disagreement to triage is a finding: our bug, the reference's, or a new reading to
+   register (`docs/agents/reports/nversion-replacement-2.md` has the triage of the first
+   run).
 
    What the translation can't show: the snapshot gives the reference our count of the
-   cards a player drew in their draw step, so reference reading 13 (an attempted draw from
-   an empty library counts as "the first one they draw") never shows as a disagreement
-   (register `first-draw-in-draw-step-is-a-card-drawn`); damage marked, counters removed,
+   cards a player drew in their draw step, so how the reference counts "the first one they
+   draw" itself (its reading 13; the same as ours since replace-ref-update, register
+   `first-draw-in-draw-step-is-a-card-drawn`) is never compared; damage marked, counters removed,
    tapping and life paid are compared through the game afterwards, which only a batch has
    (since nversion-replacement-4 a life gain, a life loss and counters put outside any
    batch are batches of their own, so they have one too; a draw doesn't: the
    instructions a replacement leaves for after several draws run after all of them,
    CR 121.7); a prevention effect that
    follows a permanent spell to the permanent it becomes (CR 400.7c) names the spell's
-   object, which the reference can't relate to the permanent.
+   object, which the reference can't relate to the permanent; an "if you cast it"
+   or "for each ... you control" of an entering permanent is logged as it is for the player
+   it was going to enter under, so its entry is skipped if an effect has it enter under
+   another player's control (Nine-Lives Familiar with Gather Specimens, CR 614.12;
+   user-decisions-dec23-c).
 
 ## Sources
 

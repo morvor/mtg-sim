@@ -46,6 +46,10 @@ pub struct EndState {
     /// interrupt a loop of mandatory actions (CR 104.4b).
     #[serde(skip)]
     pub forced_asks: u64,
+    /// The instructions replacement and prevention effects left for after events that are
+    /// being performed, to notice when they loop (CR 104.4b, 733.3).
+    #[serde(skip)]
+    pub followups: crate::followup_loops::FollowupLoop,
     /// A restart of the game requested by a resolving effect (CR 104.6, 728).
     #[serde(skip)]
     pub restart: Option<crate::restart::RestartRequest>,
@@ -53,6 +57,24 @@ pub struct EndState {
     /// they leave the game together once all of them have lost (CR 800.4a).
     #[serde(default)]
     pub leaving: Vec<PlayerId>,
+}
+
+/// Losses of the game, part of one event, that have been offered to the replacement
+/// effects ([`Game::offer_losses`]).
+#[derive(Default)]
+pub(crate) struct Losses {
+    /// Those that weren't replaced, still to happen ([`Game::perform_losses`]).
+    events: Vec<ReplEvent>,
+    /// What the effects applied to the others left for after the event
+    /// ([`Game::finish_losses`]).
+    after: Vec<(crate::eval::Ctx, Effect)>,
+}
+
+impl Losses {
+    /// Whether the effects applied left something for after the event (CR 121.7).
+    pub(crate) fn leave_instructions(&self) -> bool {
+        !self.after.is_empty()
+    }
 }
 
 impl Game {
@@ -156,33 +178,9 @@ impl Game {
     }
 
     /// A player would lose the game because of a state-based action or an effect
-    /// (CR 104.3b–e): "can't lose" effects win (CR 101.2), then replacement effects apply
-    /// (CR 614). Conceding doesn't go through here (CR 104.3a).
+    /// (CR 104.3b–e). Conceding doesn't go through here (CR 104.3a).
     pub fn lose_game(&mut self, p: PlayerId) {
-        if !self.player(p).in_game() || self.result.is_some() || self.cant_lose_game(p) {
-            return;
-        }
-        let who = self.team_loss_replacer(p);
-        // (The replacement log: what a replacement effect does instead follows from it.)
-        let log = crate::replace_log::batch_begin();
-        let evs = self.replace(ReplEvent::LoseGame { player: who });
-        let log = crate::replace_log::batch_end(&log);
-        crate::replace_log::batch_performed(&log);
-        for e in evs {
-            self.execute_repl_event(e);
-        }
-        // A replacement effect's card draws happen once it has been applied (CR 121.7),
-        // e.g. "if you would lose the game, instead ... draw seven cards" (CR 704.7).
-        self.run_post_replacement_effects();
-        crate::replace_log::followup_end(self, log);
-    }
-
-    /// Whether a replacement effect would replace `p`'s loss of the game (CR 614.1a).
-    pub(crate) fn loss_would_be_replaced(&mut self, p: PlayerId) -> bool {
-        let who = self.team_loss_replacer(p);
-        !self
-            .applicable_replacements(&ReplEvent::LoseGame { player: who })
-            .is_empty()
+        self.lose_game_simultaneously(&[p]);
     }
 
     /// In Two-Headed Giant a player losing is their team losing (CR 810.8a), so a
@@ -210,33 +208,118 @@ impl Game {
         p
     }
 
-    /// Several players lose the game at the same time (CR 104.4a): the result is decided
-    /// only once all of them have lost. In Two-Headed Giant a team loses once, however many
-    /// of its players would lose (CR 810.8a): its other players lose with it.
+    /// Several players would lose the game at the same time (CR 104.4a), in one event: the
+    /// losses that aren't replaced happen, then what the replacement effects left for after
+    /// it ("instead draw seven cards", CR 121.7).
     pub fn lose_game_simultaneously(&mut self, ps: &[PlayerId]) {
-        let was = self.losing_simultaneously;
-        self.losing_simultaneously = true;
-        let mut teams_done: Vec<u8> = Vec::new();
-        // In APNAP order (CR 101.4), so that what happens as each of them loses doesn't
-        // depend on where the players sit.
+        // (The replacement log: the losses are a batch, what their replacement effects
+        // left for after it follows from it.)
+        let log = crate::replace_log::batch_begin();
+        let mut losses = self.offer_losses(ps);
+        let log = crate::replace_log::batch_end(&log);
+        crate::replace_log::batch_performed(&log);
+        self.perform_losses(&mut losses);
+        self.finish_losses(losses);
+        crate::replace_log::followup_end(self, log);
+    }
+
+    /// Offers the losses of the game of `ps`, which would happen at the same time, to the
+    /// replacement effects (CR 614), in APNAP order (CR 101.4, 616.1). "Can't lose" effects
+    /// win (CR 101.2) and, like the static replacement effects, are those that exist as the
+    /// losses are proposed (CR 614.4): what replaces one of them ("instead shuffle ... all
+    /// permanents you own into your library", Lich's Mirror) doesn't take the others'
+    /// Platinum Angel or Mirror from them. In Two-Headed Giant a team loses once, however
+    /// many of its players would lose (CR 810.8a): its other players lose with it.
+    ///
+    /// The losses that aren't replaced happen with the rest of the event they're part of
+    /// ([`Game::perform_losses`]): for state-based actions, the whole check (CR 704.3).
+    pub(crate) fn offer_losses(&mut self, ps: &[PlayerId]) -> Losses {
         let order = self.apnap();
-        let mut ps = ps.to_vec();
-        ps.sort_by_key(|p| order.iter().position(|q| q == p).unwrap_or(order.len()));
-        for p in ps {
-            if self.config.variant == Variant::TwoHeadedGiant {
-                let team = self.player(p).team;
-                if teams_done.contains(&team) {
-                    continue;
-                }
-                teams_done.push(team);
+        let mut losers: Vec<PlayerId> = Vec::new();
+        for p in order {
+            let same_team = |q: &PlayerId| {
+                self.config.variant == Variant::TwoHeadedGiant
+                    && self.player(*q).team == self.player(p).team
+            };
+            if ps.contains(&p)
+                && self.result.is_none()
+                && self.player(p).in_game()
+                && !self.cant_lose_game(p)
+                && !losers.iter().any(same_team)
+            {
+                losers.push(p);
             }
-            self.lose_game(p);
         }
-        self.losing_simultaneously = was;
-        if !was {
+        if losers.is_empty() {
+            return Losses::default();
+        }
+        let queued = self.post_replacement_effects.len();
+        self.batch_hold += 1;
+        let prev_statics = self.open_batch_statics(losers.len() > 1);
+        let mut events = Vec::new();
+        for p in losers {
+            let player = self.team_loss_replacer(p);
+            events.extend(self.replace(ReplEvent::LoseGame { player }));
+        }
+        self.close_batch_statics(prev_statics);
+        self.batch_hold -= 1;
+        Losses {
+            events,
+            after: self.instructions_queued_since(queued),
+        }
+    }
+
+    /// The losses that weren't replaced happen, at the same time: the result is decided
+    /// only once all of these players have lost (CR 104.4a).
+    pub(crate) fn perform_losses(&mut self, losses: &mut Losses) {
+        let queued = self.post_replacement_effects.len();
+        self.batch_hold += 1;
+        let outer = self.begin_losing_together();
+        for e in std::mem::take(&mut losses.events) {
+            self.execute_repl_event(e);
+        }
+        self.batch_hold -= 1;
+        losses.after.extend(self.instructions_queued_since(queued));
+        self.end_losing_together(outer);
+    }
+
+    /// The players who lose the game from here on until [`Game::end_losing_together`],
+    /// which is given what this returns, lose at the same time, in one event: the result is
+    /// decided (CR 104.4a), and they leave the game (CR 800.4a), once all of it has
+    /// happened. So the game is a draw if Flame Rift would deal 4 damage to each player and
+    /// neither can exile that many cards from their graveyard for their Nefarious Lich.
+    pub(crate) fn begin_losing_together(&mut self) -> bool {
+        std::mem::replace(&mut self.losing_simultaneously, true)
+    }
+
+    pub(crate) fn end_losing_together(&mut self, outer: bool) {
+        self.losing_simultaneously = outer;
+        if !outer {
             self.finish_leaving();
             self.check_game_over();
         }
+    }
+
+    /// Does what the replacement effects applied to losses of the game left for after the
+    /// event those are part of (CR 121.7: the draws wait for the parts of the event that
+    /// weren't replaced, the other players' losses and, for state-based actions, the rest
+    /// of the check, CR 704.3), unless the game is over: "you win the game as soon as
+    /// everyone else has lost the game" (Stunning Reversal's ruling).
+    pub(crate) fn finish_losses(&mut self, losses: Losses) {
+        if self.result.is_some() || losses.after.is_empty() {
+            return;
+        }
+        // An event of its own, after the losses' (CR 121.7).
+        self.end_event_batch();
+        self.post_replacement_effects.extend(losses.after);
+        self.run_post_replacement_effects();
+    }
+
+    /// Takes the instructions replacement effects left for after an event since there were
+    /// `queued` of them.
+    fn instructions_queued_since(&mut self, queued: usize) -> Vec<(crate::eval::Ctx, Effect)> {
+        let queued = queued.min(self.post_replacement_effects.len());
+        self.post_replacement_effects.split_off(queued)
     }
 
     /// The players who lost at the same time leave the game together (CR 800.4a): their
@@ -490,9 +573,16 @@ impl Game {
             return false;
         }
         self.end.loop_states.clear();
-        let involved: Vec<PlayerId> = std::mem::take(&mut self.end.loop_controllers)
-            .into_iter()
-            .collect();
+        let involved = std::mem::take(&mut self.end.loop_controllers);
+        self.loop_is_a_draw(involved);
+        true
+    }
+
+    /// The game entered a loop of mandatory actions in which objects controlled by
+    /// `involved` are involved: it's a draw (CR 104.4b) — with the limited range of
+    /// influence option, only for those players and those within their ranges of influence
+    /// (CR 104.4f, 801.16).
+    pub(crate) fn loop_is_a_draw(&mut self, involved: BTreeSet<PlayerId>) {
         self.log(|_g| "a loop of mandatory actions".to_string());
         let limited = involved
             .iter()
@@ -511,7 +601,6 @@ impl Game {
         } else {
             self.draw_game();
         }
-        true
     }
 
     /// Notes a decision about to be asked: one with a single possible answer (choosing

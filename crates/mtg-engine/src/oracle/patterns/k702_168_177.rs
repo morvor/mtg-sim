@@ -461,12 +461,9 @@ fn spells_you_cast_gain_cost_keyword(
     }
     let quality = match CardType::from_word(subject) {
         Some(t) => Filter::Type(t),
-        None => {
-            let mut c = subject.chars();
-            let name: String = c.next()?.to_uppercase().chain(c).collect();
-            crate::types::subtype_kind(&name)?;
-            Filter::Subtype(SmolStr::new(name))
-        }
+        None => Filter::Subtype(SmolStr::new(crate::types::subtype_from_lowercase(
+            &subject.to_lowercase(),
+        )?)),
     };
     let mut s = StaticAbility::new(StaticEffect::Continuous {
         affected: Filter::and(vec![

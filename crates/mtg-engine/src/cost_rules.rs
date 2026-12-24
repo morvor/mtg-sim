@@ -9,6 +9,7 @@ use crate::game::Game;
 use crate::mana::{ManaCost, ManaSymbol};
 use crate::types::*;
 use smallvec::smallvec;
+use std::collections::{BTreeMap, VecDeque};
 
 /// Keys in a spell's `chosen_values` recording which half of each hybrid mana symbol of a
 /// cost reduction the player chose (CR 118.7e): `REDUCTION_HALF_KEY + i` for the i-th
@@ -53,16 +54,13 @@ pub fn halves(s: ManaSymbol) -> Option<[Half; 2]> {
 /// `phyrexian-symbol-colored-reduction`). Returns the generic mana it would still reduce the
 /// cost by, but `cost` hasn't: 1 or 0.
 pub(crate) fn reduce_one_colored(cost: &mut ManaCost, c: Color, colored_only: bool) -> u32 {
-    let phyrexian_with_c = |s: &ManaSymbol| match *s {
-        ManaSymbol::PhyrexianHybrid(a, b) => a == c || b == c,
-        ManaSymbol::Phyrexian(a) => a == c,
-        _ => false,
-    };
-    if let Some(i) = cost
-        .symbols
-        .iter()
-        .position(|s| *s == ManaSymbol::Colored(c))
-        .or_else(|| cost.symbols.iter().position(phyrexian_with_c))
+    // Last a hybrid Phyrexian symbol left open, which mana of its other color reduces too.
+    let hybrid_with_c =
+        |s: &ManaSymbol| matches!(*s, ManaSymbol::PhyrexianHybrid(a, b) if a == c || b == c);
+    let find = |f: &dyn Fn(&ManaSymbol) -> bool| cost.symbols.iter().position(f);
+    if let Some(i) = find(&|s| *s == ManaSymbol::Colored(c))
+        .or_else(|| find(&|s| *s == ManaSymbol::Phyrexian(c)))
+        .or_else(|| find(&hybrid_with_c))
     {
         cost.symbols.remove(i);
         0
@@ -262,8 +260,24 @@ pub fn chosen_half(g: &Game, spell: ObjectId, i: usize, cost: &ManaCost, s: Mana
 /// Keys in the `chosen_values` of a spell or activated ability on the stack recording how
 /// its controller announced they'll pay the k-th Phyrexian mana symbol of its cost
 /// (CR 601.2b, 602.2b): `PHYREXIAN_WAY_KEY + k`, the option index of the question
-/// [`choose_payment_ways`] asks.
+/// [`choose_payment_ways`] asks, plus [`WAYS`] times which symbol it is
+/// ([`phyrexian_colors`]).
 pub const PHYREXIAN_WAY_KEY: u16 = 0x7d00;
+
+/// More than the options for paying one symbol.
+const WAYS: i64 = 8;
+
+/// Which Phyrexian symbol `s` is, as a number for its colors: the same once mana of any
+/// type may pay it ([`ManaSymbol::PhyrexianAny`]). A multiple of 6 for each first color,
+/// plus the second one, or 5.
+fn phyrexian_colors(s: ManaSymbol) -> Option<i64> {
+    let (a, b) = match s {
+        ManaSymbol::Phyrexian(a) | ManaSymbol::PhyrexianAny(a, None) => (a, 5),
+        ManaSymbol::PhyrexianHybrid(a, b) | ManaSymbol::PhyrexianAny(a, Some(b)) => (a, b as i64),
+        _ => return None,
+    };
+    Some(a as i64 * 6 + b)
+}
 
 /// The ways a mana symbol can be paid (CR 118.13): its halves (or its color, for a
 /// Phyrexian symbol) and whether 2 life can pay it; `None` for a symbol paid one way.
@@ -325,8 +339,10 @@ pub fn announce_phyrexian(g: &mut Game, p: PlayerId, stack_obj: ObjectId, cost: 
             &format!("How will you pay {s}?"),
             labels,
         );
+        let symbol = phyrexian_colors(s).unwrap_or_default();
         if let Some(si) = g.objects[stack_obj.0 as usize].stack.as_mut() {
-            si.chosen_values.insert(PHYREXIAN_WAY_KEY + k, pick as i64);
+            si.chosen_values
+                .insert(PHYREXIAN_WAY_KEY + k, symbol * WAYS + pick as i64);
         }
         k += 1;
     }
@@ -334,6 +350,11 @@ pub fn announce_phyrexian(g: &mut Game, p: PlayerId, stack_obj: ObjectId, cost: 
 
 /// The announced way to pay the k-th Phyrexian symbol of the cost of `stack_obj`.
 pub(crate) fn announced_phyrexian(g: &Game, stack_obj: Option<ObjectId>, k: u16) -> Option<usize> {
+    phyrexian_announcement(g, stack_obj, k).map(|(_, way)| way)
+}
+
+/// The same with which symbol it is ([`phyrexian_colors`]).
+fn phyrexian_announcement(g: &Game, stack_obj: Option<ObjectId>, k: u16) -> Option<(i64, usize)> {
     let v = g
         .obj(stack_obj?)
         .stack
@@ -341,7 +362,90 @@ pub(crate) fn announced_phyrexian(g: &Game, stack_obj: Option<ObjectId>, k: u16)
         .chosen_values
         .get(&(PHYREXIAN_WAY_KEY + k))
         .copied()?;
-    Some(v.max(0) as usize)
+    Some((v / WAYS, (v % WAYS) as usize))
+}
+
+/// The single-color Phyrexian symbol a hybrid one ({G/U/P}) stands for once one of its
+/// colors is announced for it (CR 601.2b), as a number ([`phyrexian_colors`]) and the way
+/// announced for that symbol; the others as they are.
+fn with_announced_color(symbol: i64, way: usize) -> (i64, usize) {
+    match (symbol % 6, way) {
+        (5, _) => (symbol, way),
+        (_, 1) => (symbol - symbol % 6 + 5, 1),
+        (b, 2) => (b * 6 + 5, 1),
+        _ => (symbol, way),
+    }
+}
+
+/// The Phyrexian symbols of a spell's cost its controller announced they'd pay 2 life for,
+/// held out of the cost while its reductions apply ([`hold_announced`]).
+#[derive(Clone)]
+pub(crate) struct HeldLife {
+    symbols: Vec<ManaSymbol>,
+    /// For each Phyrexian symbol of the cost, in order, whether it's held.
+    order: Vec<bool>,
+}
+
+/// CR 601.2b, 601.2f: how each Phyrexian symbol is paid is announced before the total cost
+/// is determined, so the reductions see what was announced for `stack_obj` (a spell, or an
+/// ability, CR 602.2b):
+///
+/// * a symbol announced to be paid with 2 life is no longer part of the cost's mana, and a
+///   reduction by mana of its color can't remove it (interpretation
+///   `phyrexian-symbol-announced-as-life-isnt-reduced`): it's taken out of `cost`, and
+///   [`HeldLife::put_back`] returns it;
+/// * a hybrid Phyrexian symbol announced as one of its colors ({G/U/P} as {U}) becomes that
+///   color's ({U/P}), which a reduction by the other color doesn't reduce (interpretation
+///   `hybrid-half-for-a-reduction`). It stays so: [`choose_payment_ways_for`] finds its
+///   announcement.
+pub(crate) fn hold_announced(g: &Game, stack_obj: ObjectId, cost: &mut Cost) -> Option<HeldLife> {
+    let mana = cost.mana.as_mut()?;
+    let mut held = HeldLife {
+        symbols: vec![],
+        order: vec![],
+    };
+    let mut k = 0u16;
+    mana.symbols.retain(|s| {
+        let Some((options, true)) = payment_options(*s) else {
+            return true;
+        };
+        let way = announced_phyrexian(g, Some(stack_obj), k);
+        let life = way == Some(options.len() + 1);
+        k += 1;
+        held.order.push(life);
+        if life {
+            held.symbols.push(*s);
+        } else if let (ManaSymbol::PhyrexianHybrid(a, b), Some(way @ (1 | 2))) = (*s, way) {
+            *s = ManaSymbol::Phyrexian([a, b][way - 1]);
+        }
+        !life
+    });
+    (!held.symbols.is_empty()).then_some(held)
+}
+
+impl HeldLife {
+    /// Returns the symbols to the reduced cost, among its other Phyrexian symbols where
+    /// [`choose_payment_ways_for`] looks for them: as many of the first symbols announced
+    /// to be paid with mana as the reductions removed are gone.
+    pub(crate) fn put_back(self, cost: &mut Cost) {
+        let mana = cost.mana.get_or_insert_with(ManaCost::default);
+        let phyrexian = |s: &ManaSymbol| matches!(payment_options(*s), Some((_, true)));
+        let left: Vec<ManaSymbol> = mana.symbols.iter().copied().filter(phyrexian).collect();
+        mana.symbols.retain(|s| !phyrexian(s));
+        let with_mana = self.order.iter().filter(|life| !**life).count();
+        let mut gone = with_mana.saturating_sub(left.len());
+        let (mut held, mut left) = (self.symbols.into_iter(), left.into_iter());
+        for life in self.order {
+            if life {
+                mana.symbols.extend(held.next());
+            } else if gone > 0 {
+                gone -= 1;
+            } else {
+                mana.symbols.extend(left.next());
+            }
+        }
+        mana.symbols.extend(left);
+    }
 }
 
 /// CR 118.13a–c: for each mana symbol of a cost that can be paid in more than one way
@@ -369,39 +473,28 @@ pub fn choose_payment_ways_for(
         return 0;
     };
     // The ways announced for the cost's Phyrexian symbols as the spell was proposed
-    // (CR 601.2b), in order. A colored cost reduction may have removed some of those
-    // symbols since (`phyrexian-symbol-colored-reduction`): the symbols removed are taken
-    // to be ones announced to be paid with mana, so the announcements of mana payments are
-    // dropped first and the rest apply to the remaining symbols in order.
-    let mut ways: Vec<usize> = (0u16..)
-        .map_while(|k| announced_phyrexian(g, announced, k))
-        .collect();
-    let phyrexian_left = mana
-        .symbols
-        .iter()
-        .filter(|s| matches!(payment_options(**s), Some((_, true))))
-        .count();
-    if ways.len() > phyrexian_left {
+    // (CR 601.2b), by symbol, in order. A colored cost reduction may have removed some of
+    // those symbols since (`phyrexian-symbol-colored-reduction`): ones announced to be paid
+    // with mana ([`hold_announced`]), so the first announcements of mana payments for
+    // the same symbol are dropped and the rest apply to the remaining symbols in order. (A
+    // hybrid Phyrexian symbol announced as one of its colors is that color's since.)
+    let mut ways: BTreeMap<i64, VecDeque<usize>> = BTreeMap::new();
+    for (symbol, way) in (0u16..).map_while(|k| phyrexian_announcement(g, announced, k)) {
+        let (symbol, way) = with_announced_color(symbol, way);
+        ways.entry(symbol).or_default().push_back(way);
+    }
+    for (symbol, ways) in &mut ways {
+        let same = |s: &&ManaSymbol| phyrexian_colors(**s) == Some(*symbol);
+        let left = mana.symbols.iter().filter(same).count();
         // The option announcing 2 life, as the announcement numbered it (for the original
-        // symbol, before a permission made it `PhyrexianAny`).
-        let life_pick = mana
-            .symbols
-            .iter()
-            .find_map(|s| match (payment_options(*s), s) {
-                (Some(_), ManaSymbol::PhyrexianAny(_, Some(_))) => Some(3),
-                (Some((o, true)), _) => Some(o.len() + 1),
-                _ => None,
-            });
-        let mut extra = ways.len() - phyrexian_left;
+        // symbol, before a permission made it `PhyrexianAny`): after its one or two colors.
+        let life_pick = if symbol % 6 == 5 { 2 } else { 3 };
+        let mut extra = ways.len().saturating_sub(left);
         ways.retain(|w| {
-            if extra > 0 && Some(*w) != life_pick {
-                extra -= 1;
-                false
-            } else {
-                true
-            }
+            let gone = extra > 0 && *w != life_pick;
+            extra -= usize::from(gone);
+            !gone
         });
-        ways.truncate(phyrexian_left);
     }
     // Life paid for Phyrexian symbols (CR 107.4f), and for other symbols an effect lets
     // the player pay with life.
@@ -410,7 +503,6 @@ pub fn choose_payment_ways_for(
     let mut mana_as_life = 0;
     let mut out: Vec<ManaSymbol> = Vec::new();
     let mut settled: Vec<ManaSymbol> = Vec::new();
-    let mut k = 0usize;
     for s in mana.symbols.clone() {
         let instead = life_instead(s, &life_for);
         let options = payment_options(s).or_else(|| match (s, instead) {
@@ -426,15 +518,10 @@ pub fn choose_payment_ways_for(
         let life_option = if phyrexian { Some(2) } else { instead };
         let labels = payment_labels(s, &options, life_option);
         let n = labels.len();
-        let before = if phyrexian {
-            k += 1;
-            ways.get(k - 1)
-                .copied()
-                .map(|i| announced_way_as(s, i))
-                .filter(|i| *i < n)
-        } else {
-            None
-        };
+        let before = phyrexian_colors(s)
+            .and_then(|c| ways.get_mut(&c)?.pop_front())
+            .map(|i| announced_way_as(s, i))
+            .filter(|i| *i < n);
         // A hybrid symbol whose controller already left it to the automatic payment, asked
         // before the total cost was determined (`hybrid_halves::announce`).
         let said = settled.iter().filter(|x| **x == s).count() as u32;
@@ -489,11 +576,10 @@ pub fn choose_payment_ways_for(
 
 /// The way `i` announced for the Phyrexian symbol `s` stands for (CR 601.2b) as an option
 /// of the question [`choose_payment_ways_for`] asks for `s`: for a hybrid Phyrexian symbol
-/// that mana of any type may pay ([`ManaSymbol::PhyrexianAny`]), either color's mana is
-/// one mana of any type, and the life option moves down one.
+/// that mana of any type may pay ([`ManaSymbol::PhyrexianAny`]), the life option moves down
+/// one. (One announced as a color is that color's symbol by then, [`hold_announced`].)
 fn announced_way_as(s: ManaSymbol, i: usize) -> usize {
     match (s, i) {
-        (ManaSymbol::PhyrexianAny(_, Some(_)), 2) => 1,
         (ManaSymbol::PhyrexianAny(_, Some(_)), 3) => 2,
         _ => i,
     }

@@ -71,6 +71,7 @@ fn without_an_exiled_creature_card_it_is_a_two_four_shapeshifter() {
 #[test]
 fn it_has_the_characteristics_of_the_last_creature_card_exiled_with_it() {
     cr!("607.2a", "613.4b", "613.7d");
+    rulesguru!(1302);
     ruling!(
         "Panharmonicon",
         "If a triggered ability is linked to a second ability, additional instances of that triggered ability are also linked to that second ability."

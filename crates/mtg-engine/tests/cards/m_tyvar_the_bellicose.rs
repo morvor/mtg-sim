@@ -21,16 +21,28 @@ fn creatures_get_counters_for_mana_they_produce_once_each_turn() {
     t.activate(P0, elf, 0, &[]).unwrap();
     t.resolve_all();
     assert_eq!(t.counters(elf, "+1/+1"), 1);
+    // Another creature's ability can still trigger this turn.
+    let other = t.battlefield(P0, "Llanowar Elves");
+    t.activate(P0, other, 0, &[]).unwrap();
+    t.resolve_all();
+    assert_eq!(t.counters(other, "+1/+1"), 1);
 }
 
 #[test]
 fn as_many_counters_as_the_mana_produced() {
-    cr!("605.3b", "603.2");
+    cr!("605.3b", "605.5a", "603.2");
     // Palladium Myr: "{T}: Add {C}{C}."
     let mut t = TestGame::new(2);
     t.battlefield(P0, "Tyvar the Bellicose");
     let myr = t.battlefield(P0, "Palladium Myr");
     t.activate(P0, myr, 0, &[]).unwrap();
+    // The mana ability resolved without using the stack; the ability that triggered on it
+    // produces no mana, so it does use the stack.
+    assert_eq!(t.stack_len(), 0);
+    assert_eq!(t.g.player(P0).mana_pool.total(), 2);
+    t.settle();
+    assert_eq!(t.stack_len(), 1);
+    assert_eq!(t.counters(myr, "+1/+1"), 0);
     t.resolve_all();
     assert_eq!(t.counters(myr, "+1/+1"), 2);
 }

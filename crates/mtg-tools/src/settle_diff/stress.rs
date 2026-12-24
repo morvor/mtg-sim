@@ -491,6 +491,21 @@ pub fn boards() -> Vec<Board> {
             },
         ),
         (
+            "702.89a, 614: umbra armor saves one creature as Rest in Peace exiles another",
+            2,
+            std2,
+            |t| {
+                let a = t.battlefield(P0, "Grizzly Bears");
+                let umbra = t.battlefield(P0, "Hyena Umbra");
+                attach(t, umbra, Entity::Object(a));
+                let b = t.battlefield(P1, "Hill Giant");
+                t.battlefield(P1, "Rest in Peace");
+                t.battlefield(P1, "Blood Artist");
+                damage(t, a, 3);
+                damage(t, b, 3);
+            },
+        ),
+        (
             "801: Blood Artist sees only deaths within its controller's range",
             5,
             ranged,

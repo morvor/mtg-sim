@@ -18,6 +18,20 @@ use crate::types::*;
 /// draws, on which its later instructions act, are `vars::REVEALED` (CR 614.11b).
 pub const DRAWN_THIS_WAY: Var = vars::USER + 6061;
 
+/// "If you don't draw a card this way", "if you didn't draw cards this way": none of the cards
+/// [`DRAWN_THIS_WAY`] is yours. A draw a replacement effect replaced with something else
+/// isn't one, though the instruction was performed (CR 614.6; Cut a Deal rulings).
+pub fn you_drew_none_this_way() -> Condition {
+    Condition::Compare(
+        Value::CountSel(Box::new(Sel::Matching(
+            Box::new(Sel::Var(DRAWN_THIS_WAY)),
+            Filter::OwnedBy(PlayerRel::You),
+        ))),
+        Cmp::Eq,
+        Value::c(0),
+    )
+}
+
 /// How many more cards `p` may draw this turn because of effects that say a player can't
 /// draw more than N cards each turn (or can't draw cards at all). `None`: no limit.
 pub fn draws_left(g: &Game, p: PlayerId) -> Option<u32> {
@@ -117,6 +131,23 @@ pub fn draws_cards(e: &Effect) -> bool {
     }
 }
 
+/// The instructions of `e` before the first one that draws cards, if there are any, and the
+/// rest (CR 121.7: an event's parts that aren't card draws happen before the card draws a
+/// replacement effect makes).
+pub fn split_at_draws(e: Effect) -> (Option<Effect>, Effect) {
+    let Effect::Seq(mut v) = e else {
+        return (None, e);
+    };
+    let Some(i) = v.iter().position(draws_cards) else {
+        return (None, Effect::Seq(v));
+    };
+    let mut rest = v.split_off(i);
+    let (first, inner) = split_at_draws(std::mem::replace(&mut rest[0], Effect::Noop));
+    rest[0] = inner;
+    v.extend(first);
+    ((!v.is_empty()).then_some(Effect::Seq(v)), Effect::Seq(rest))
+}
+
 /// What an instruction to do something to one or more objects does it to (for `Attach`,
 /// what's attached and what to).
 fn acted_on(e: &Effect) -> [Option<&Sel>; 2] {
@@ -135,6 +166,92 @@ fn acted_on(e: &Effect) -> [Option<&Sel>; 2] {
         Effect::Attach { what, to } => [Some(what), Some(to)],
         _ => [None, None],
     }
+}
+
+/// The players a "you may" leaves its first choice of a player to ([`possible_first_choice`]),
+/// for the effect that asks for it (`choices::choose`).
+pub const PLAYERS_LEFT: Var = vars::USER + 6062;
+
+/// The instructions `e` of a "you may" the player chose to do, whose first choice (of an
+/// object or a player) offers only what the rest can be done with, as a player can't choose
+/// an impossible option (CR 608.2d): an Equipment some Samurai can have attached
+/// (Gilgamesh, Master-at-Arms), an opponent some Curse can be attached to (Lynde, Cheerful
+/// Tormentor). None when there's no such choice to narrow; players are left in
+/// [`PLAYERS_LEFT`].
+pub(crate) fn possible_first_choice(g: &Game, e: &Effect, ctx: &mut Ctx) -> Option<Effect> {
+    let Effect::Seq(v) = e else {
+        return None;
+    };
+    let (first, rest) = v.split_first()?;
+    match first {
+        Effect::Store {
+            var,
+            sel:
+                Sel::Choose {
+                    chooser,
+                    filter,
+                    count: count @ Value::Const(1),
+                    up_to: false,
+                    store,
+                },
+        } => {
+            let all = g.objects_matching(filter, ctx);
+            let left: Vec<ObjectId> = (all.iter().copied())
+                .filter(|o| {
+                    let mut ctx = ctx.clone();
+                    ctx.vars.insert(*var, vec![Entity::Object(*o)]);
+                    in_order(g, rest, &ctx)
+                })
+                .collect();
+            if left.is_empty() || left.len() == all.len() {
+                return None;
+            }
+            let mut v = v.clone();
+            v[0] = Effect::Store {
+                var: *var,
+                sel: Sel::Choose {
+                    chooser: chooser.clone(),
+                    filter: Filter::and(vec![filter.clone(), Filter::Objects(left)]),
+                    count: count.clone(),
+                    up_to: false,
+                    store: *store,
+                },
+            };
+            Some(Effect::Seq(v))
+        }
+        Effect::Choose {
+            who,
+            kind: kind @ (ChoiceKind::Opponent | ChoiceKind::Player),
+        } => {
+            let left = players_possible(g, who, kind, rest, ctx);
+            ctx.vars
+                .insert(PLAYERS_LEFT, left.into_iter().map(Entity::Player).collect());
+            None
+        }
+        _ => None,
+    }
+}
+
+/// The players that can be chosen (`Effect::Choose` of `who` and `kind`) for the
+/// instructions `rest` to be possible.
+fn players_possible(
+    g: &Game,
+    who: &PlayerRef,
+    kind: &ChoiceKind,
+    rest: &[Effect],
+    ctx: &Ctx,
+) -> Vec<PlayerId> {
+    let chooser = g.eval_player(who, ctx).unwrap_or(ctx.controller);
+    let among = match kind {
+        ChoiceKind::Opponent => g.opponents(chooser),
+        _ => g.players_in_game(),
+    };
+    let possible = |p: &PlayerId| {
+        let mut ctx = ctx.clone();
+        ctx.chosen_player = Some(*p);
+        in_order(g, rest, &ctx)
+    };
+    among.into_iter().filter(possible).collect()
 }
 
 /// Whether the instructions `v` can be performed one after the other ([`can_choose`]), for
@@ -175,23 +292,20 @@ fn in_order(g: &Game, v: &[Effect], ctx: &Ctx) -> bool {
         Effect::Choose {
             who,
             kind: kind @ (ChoiceKind::Opponent | ChoiceKind::Player),
-        } => {
-            let chooser = g.eval_player(who, ctx).unwrap_or(ctx.controller);
-            let among = match kind {
-                ChoiceKind::Opponent => g.opponents(chooser),
-                _ => g.players_in_game(),
-            };
-            among.into_iter().any(|p| {
-                let mut ctx = ctx.clone();
-                ctx.chosen_player = Some(p);
-                in_order(g, rest, &ctx)
-            })
-        }
+        } => !players_possible(g, who, kind, rest, ctx).is_empty(),
         // What the revealed hand allows isn't known before it's revealed ("you may have
         // target player reveal their hand. If you do, choose a nonland card from it").
         Effect::RevealHand { .. } => true,
         _ => in_order(g, rest, ctx),
     }
+}
+
+/// Whether the permanent can become untapped: it's tapped (CR 701.26b), and nothing says that
+/// it can't (Blossombind ruling). One whose untapping a stun counter replaces still can be
+/// untapped, as far as a cost is concerned (CR 122.1d; Stall for Time ruling).
+pub(crate) fn could_untap(g: &Game, o: ObjectId) -> bool {
+    let x = g.obj(o);
+    x.tapped && !x.phased_out && !crate::prohibitions::object_cant(g, o, ObjectAction::Untapped)
 }
 
 /// Whether a player may choose to have `e` performed (a "you may draw" choice, or a cost
@@ -299,6 +413,17 @@ pub fn can_choose(g: &Game, e: &Effect, ctx: &Ctx) -> bool {
             ) || crate::granted_by::is_bound_granter(what) =>
         {
             crate::cost_effects::payable(g, e, ctx).unwrap_or(true)
+        }
+        // "You may have defending player activate a mana ability of each land they control":
+        // not if none of their lands has one that can be activated (CR 118.3).
+        Effect::ActivateManaAbilities { who, filter } => {
+            crate::mana_abilities::can_activate_one_of_each(g, who, filter, ctx)
+        }
+        // "You may untap all lands you control. If you do, ..." (Innocuous Researcher): not
+        // if every one of them is already untapped (CR 701.26b), or can't become untapped.
+        Effect::Untap { what: Sel::All(f) } => {
+            let there = g.objects_matching(f, ctx);
+            there.is_empty() || there.into_iter().any(|o| could_untap(g, o))
         }
         // "You may discard two cards" / "you may discard a creature card": enough such
         // cards in hand (CR 701.9a: only cards can be discarded).

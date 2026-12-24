@@ -916,3 +916,216 @@ fn a_land_gaining_a_basic_type_gets_its_intrinsic_ability_beside_an_identical_ow
         "{names:?}"
     );
 }
+
+/// diff-triage-3: a counter named for a variant of a keyword gave nothing.
+#[test]
+fn a_counter_named_for_a_variant_gives_that_variant() {
+    cr!("122.1b", "613.1f", "702.11d", "702.19c");
+    ruling!(
+        "Kathril, Aspect Warper",
+        "a counter of each variant kind will be put onto a creature"
+    );
+    let out = run(
+        vec![perm("bear", 1, grizzly_bears())
+            .with_counter("hexproof", 1)
+            .with_counter("hexproof from white", 1)
+            .with_counter("Hexproof From Black", 2)
+            .with_counter("trample over planeswalkers", 1)
+            .with_counter("hexproof from Dragons", 0)],
+        vec![],
+    );
+    let bear = out.o("bear");
+    // Each is named as a printed one is, one instance for each counter.
+    assert_eq!(
+        bear.ability_names(),
+        vec![
+            "Hexproof",
+            "Hexproof from white",
+            "Hexproof from Black",
+            "Hexproof from Black",
+            "Trample over planeswalkers",
+        ]
+    );
+    assert!(bear.has_ability("Hexproof from black"));
+    // A variant is an instance of its keyword.
+    let keywords: Vec<&str> = bear
+        .abilities
+        .iter()
+        .map(|a| a.keyword.as_deref().unwrap())
+        .collect();
+    assert_eq!(
+        keywords,
+        vec!["Hexproof", "Hexproof", "Hexproof", "Hexproof", "Trample"]
+    );
+}
+
+#[test]
+fn a_counter_that_names_no_keyword_or_variant_gives_nothing() {
+    cr!("122.1b");
+    ruling!(
+        "Kathril, Aspect Warper",
+        "a counter of each variant kind will be put onto a creature"
+    );
+    for kind in [
+        "flying carpet",
+        "first strike from white",
+        "hexproof from",
+        "hexproof fromage",
+        "hexproofing",
+        "trample over",
+        "trample over creatures",
+        "trample over planeswalkers twice",
+        "super haste",
+        "protection from black",
+        "stun",
+    ] {
+        let out = run(
+            vec![perm("bear", 1, grizzly_bears())
+                .with_counter(kind, 1)
+                .with_counter("hexproof from white", 1)],
+            vec![],
+        );
+        assert_eq!(
+            out.o("bear").ability_names(),
+            vec!["Hexproof from white"],
+            "{kind}"
+        );
+    }
+}
+
+/// The abilities left on a bear with a counter of `kind`, put on it at 3 or at 10, that is
+/// affected by `m` from 5 on.
+fn counter_against(kind: &str, m: Modification) -> [Vec<String>; 2] {
+    [3, 10].map(|counter_ts| {
+        run(
+            vec![perm("bear", 1, grizzly_bears()).with_counter_at(kind, 1, counter_ts)],
+            vec![eff("m", 5, &["bear"], vec![m.clone()])],
+        )
+        .o("bear")
+        .ability_names()
+        .into_iter()
+        .map(String::from)
+        .collect()
+    })
+}
+
+#[test]
+fn counters_of_variants_against_effects_that_remove_abilities() {
+    cr!("113.11", "122.1b", "613.1f", "613.7c", "702.11e", "702.19c");
+    for (kind, name, keyword) in [
+        ("hexproof from black", "Hexproof from black", "Hexproof"),
+        (
+            "trample over planeswalkers",
+            "Trample over planeswalkers",
+            "Trample",
+        ),
+    ] {
+        let none = Vec::<String>::new;
+        let kept = || vec![name.to_string()];
+        // An older counter's ability is lost, a newer one's isn't (613.7c).
+        for m in [
+            Modification::RemoveAllAbilities,
+            Modification::remove_abilities(&[keyword]),
+            Modification::remove_abilities(&[name]),
+        ] {
+            assert_eq!(
+                counter_against(kind, m.clone()),
+                [none(), kept()],
+                "{kind}, {m:?}"
+            );
+        }
+        // "It's also impossible for an effect or keyword counter to add that ability."
+        for x in [keyword, name] {
+            let m = Modification::CantHave(vec![x.into()]);
+            assert_eq!(counter_against(kind, m), [none(), none()], "{kind}, {x}");
+        }
+        // Effects naming another keyword or another variant leave it alone.
+        for x in ["Flying", "Hexproof from white", "Trample over"] {
+            for m in [
+                Modification::remove_abilities(&[x]),
+                Modification::CantHave(vec![x.into()]),
+            ] {
+                assert_eq!(
+                    counter_against(kind, m.clone()),
+                    [kept(), kept()],
+                    "{kind}, {m:?}"
+                );
+            }
+        }
+        // And an effect naming the variant leaves the keyword itself.
+        let m = Modification::remove_abilities(&[name]);
+        assert_eq!(
+            counter_against(keyword, m),
+            [vec![keyword.to_string()], vec![keyword.to_string()]]
+        );
+    }
+}
+
+/// Reading 30: trample over planeswalkers, "a variant of trample" (702.19c), is a trample
+/// ability for effects that name trample, as hexproof from [quality] is one of hexproof.
+#[test]
+fn effects_naming_trample_mean_trample_over_planeswalkers_too() {
+    cr!("702.1c", "702.1d", "702.19c");
+    ruling!(
+        "Odric, Blood-Cursed",
+        "Variants of an ability are counted as that ability"
+    );
+    ruling!(
+        "Akroma, Vision of Ixidor",
+        "if a creature has multiple variants of the same keyword"
+    );
+    // Thrasta, Tempest's Roar has both, printed.
+    let thrasta = || {
+        Characteristics::creature("Thrasta, Tempest's Roar", "{10}{G}{G}", &["Dinosaur"], 7, 7)
+            .with_ability(kw("Trample").keyword("Trample"))
+            .with_ability(kw("Haste").keyword("Haste"))
+            .with_ability(kw("Trample over planeswalkers").keyword("Trample"))
+    };
+    for m in [
+        Modification::remove_abilities(&["Trample"]),
+        Modification::CantHave(vec!["Trample".into()]),
+    ] {
+        let out = run(
+            vec![perm("thrasta", 1, thrasta())],
+            vec![eff("m", 5, &["thrasta"], vec![m])],
+        );
+        assert_eq!(out.o("thrasta").ability_names(), vec!["Haste"]);
+    }
+    // "Creatures with trample get +1/+1" and "has trample as long as a creature has it":
+    // a counter's variant counts, and is the ability gained.
+    let anthem = Characteristics::card("Anthem", "{2}", &[Enchantment])
+        .with_ability(Ability::static_(
+            "Creatures with trample get +1/+1.",
+            EffectSpec::new(
+                Affects::matching(Filter::and(vec![
+                    creatures(),
+                    Filter::HasAbility("Trample".into()),
+                ])),
+                vec![Modification::modify_pt(1, 1)],
+            ),
+        ))
+        .with_ability(Ability::static_(
+            "This has trample as long as a creature has trample.",
+            EffectSpec::new(
+                Affects::Source,
+                vec![Modification::AddKeywordsOf {
+                    keywords: vec!["Trample".into()],
+                    filter: creatures(),
+                    zones: None,
+                }],
+            ),
+        ));
+    let out = run(
+        vec![
+            perm("anthem", 1, anthem),
+            perm("bear", 2, grizzly_bears()).with_counter("trample over planeswalkers", 1),
+            perm("ogre", 3, gray_ogre()).with_counter("trample over creatures", 1),
+        ],
+        vec![],
+    );
+    assert_eq!(out.o("bear").pt(), Some((3, 3)));
+    assert_eq!(out.o("ogre").pt(), Some((2, 2)));
+    let gained = out.o("anthem");
+    assert!(gained.has_ability("Trample over planeswalkers"));
+    assert!(!gained.has_ability("Trample"));
+}

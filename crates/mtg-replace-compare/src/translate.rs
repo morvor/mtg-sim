@@ -38,21 +38,36 @@ impl Group<'_> {
         self.steps().filter(|s| !s.declined).count()
     }
     /// The game's objects as the first event was proposed, with those the later events of the
-    /// step name: not a permanent that entered since, as our pipeline carried out the
-    /// instructions replacing an earlier event of the step (the Zombie Kalitas, Traitor of
-    /// Ghet creates for one of the creatures dying together).
-    pub fn objects(&self) -> Vec<&ObjSnap> {
+    /// step name. Not what the instructions replacing an earlier event of the step made, as our
+    /// pipeline carried them out: a permanent that has entered since, or the object a card they
+    /// moved became, the same card (`renamed`, CR 400.7: what Lich's Mirror shuffled into a
+    /// library instead of its player losing the game, as another player's loss is proposed).
+    pub fn objects(&self, renamed: &[(u32, u32)]) -> Vec<&ObjSnap> {
         let mut out: Vec<&ObjSnap> = Vec::new();
+        let mut moved: Vec<u32> = Vec::new();
         for (i, rec) in self.primary.iter().enumerate() {
             for o in &rec.state.objects {
-                let entered_since = i > 0 && o.zone == "battlefield";
-                if !entered_since && !out.iter().any(|x| x.id == o.id) {
+                let made = i > 0 && o.zone == "battlefield"
+                    || (renamed.iter()).any(|(from, to)| *to == o.id && moved.contains(from));
+                if !made && !out.iter().any(|x| x.id == o.id) {
                     out.push(o);
                 }
             }
+            moved.extend(moved_within(rec));
         }
         out
     }
+}
+
+/// The objects the instructions of the effects applied to a record's event moved.
+pub fn moved_within(rec: &Record) -> Vec<u32> {
+    let results = rec.nested.iter().flat_map(|n| &n.results);
+    results
+        .filter_map(|e| match e {
+            EvSnap::Move { obj, .. } => Some(*obj),
+            _ => None,
+        })
+        .collect()
 }
 
 /// Groups records by batch: a batch's events are one group, with the records that follow
@@ -86,6 +101,44 @@ pub fn groups(records: &[Record]) -> Vec<Group<'_>> {
     out
 }
 
+/// The permanents whose destruction the batch offered.
+fn destroyed(g: &Group) -> Vec<u32> {
+    g.primary
+        .iter()
+        .filter_map(|r| match r.event {
+            EvSnap::Destroy { obj, .. } => Some(obj),
+            _ => None,
+        })
+        .collect()
+}
+
+/// The batch of the zone changes that are one step with the group's own: destructions, or
+/// the losses of the game of a check of state-based actions. Such a check is one event (CR
+/// 704.3), its zone changes performed after the destructions and losses have been offered:
+/// the destroyed permanents', and those of a creature with 0 toughness, the legend rule, a
+/// sacrificed Saga, a commander.
+pub fn step_moves(g: &Group) -> Option<u64> {
+    let destroyed = destroyed(g);
+    let losing = g
+        .primary
+        .iter()
+        .any(|r| matches!(r.event, EvSnap::LoseGame { .. }));
+    if destroyed.is_empty() && !losing {
+        return None;
+    }
+    // (The batch of the destroyed permanents' zone changes, or, when none is left to move,
+    // the first one of a check's.)
+    let checks = |r: &&&Record| {
+        matches!(&r.event, EvSnap::Move { cause, .. }
+            if ["StateBased", "Destroy", "Sacrifice", "Commander"].contains(&cause.as_str()))
+    };
+    let later = || g.later.iter().filter(|r| !r.pre);
+    later()
+        .find(|r| matches!(&r.event, EvSnap::Move { obj, .. } if destroyed.contains(obj)))
+        .or_else(|| later().find(checks))
+        .and_then(|r| r.batch)
+}
+
 /// The game after each batch and what followed from it, by (label, batch).
 pub fn afters(records: &[Record]) -> BTreeMap<(String, u64), &Record> {
     records
@@ -112,6 +165,10 @@ pub struct Translated {
     pub keymap: Vec<KeyMap>,
     /// Names of the corpus cards whose effects were given to the reference.
     pub cards: Vec<String>,
+    /// The replacement and prevention effects that existed as the first event was proposed
+    /// and that the reference isn't given, being outside the translation: each one's source
+    /// and text. (Not what a permanent's own entering does: it has entered.)
+    pub left_out: Vec<String>,
 }
 
 impl Translated {
@@ -241,7 +298,10 @@ fn object(o: &ObjSnap) -> r::Object {
         id: o.id,
         owner: o.owner as u32,
         controller: matches!(z, Zone::Battlefield | Zone::Stack).then_some(o.controller as u32),
-        zone: z,
+        control_effect: o.control_effect,
+        // (The source of an effect that has left: as it last existed, but not there to be
+        // chosen, copied or counted, nor for its static abilities to work.)
+        zone: if o.gone { Zone::Outside } else { z },
         // (A copy of a spell or card isn't a card either: the reference's only "not a
         // card" is a token.)
         token: o.token || o.copy,
@@ -746,8 +806,34 @@ fn restriction_elsewhere(r: &RestrictionSnap, g: &Group) -> bool {
     }
 }
 
-/// Builds the reference's input for a group (without the policy, see `compare`).
-pub fn translate(g: &Group) -> Result<Translated, Skip> {
+/// Whether an entering permanent's own effect has a condition or an amount about "you" ("enters
+/// with eight revival counters on it if you cast it", "a +1/+1 counter on it for each creature
+/// you control") and another effect has it enter under another player's control (Gather
+/// Specimens). Ours works it out for that player; the log has it as it was when the event was
+/// proposed, for the player the permanent would have entered under.
+fn enters_for_another_player_than_logged(rec: &Record) -> bool {
+    let EvSnap::Move {
+        obj, controller, ..
+    } = &rec.event
+    else {
+        return false;
+    };
+    let Some(e) = &rec.entering else { return false };
+    let about_you = e
+        .repls
+        .iter()
+        .any(|x| (x.cond.is_some() || x.amount.is_some()) && x.def.to_string().contains("You\""));
+    let default = controller.unwrap_or(e.owner);
+    about_you
+        && rec.results.iter().any(|n| {
+            matches!(n, EvSnap::Move { obj: o, to, controller: c, .. }
+                if o == obj && to == "battlefield" && c.unwrap_or(default) != default)
+        })
+}
+
+/// Builds the reference's input for a group (without the policy, see `compare`), whose
+/// objects are `known` ([`Group::objects`]).
+pub fn translate(g: &Group, known: &[&ObjSnap]) -> Result<Translated, Skip> {
     let first = g.primary[0];
     if first.state.players.iter().any(|p| p.won) {
         return Err("the game is over (CR 104.1)".into());
@@ -773,6 +859,19 @@ pub fn translate(g: &Group) -> Result<Translated, Skip> {
     {
         return Err(
             "damage dealt as though its source had wither (a rule effect, not the sources' keywords; not in the reference's input)"
+                .into(),
+        );
+    }
+    // (The same for "all damage is dealt to you as though its source had infect", Phyrexian
+    // Unlife, with 0 or less life.)
+    if g.all().any(|r| {
+        std::iter::once(&r.event).chain(&r.results).any(|e| {
+            matches!(e, EvSnap::Damage { target: EntSnap::Player(p), .. }
+                if r.state.players.iter().any(|x| x.id == *p && x.damage_as_infect))
+        })
+    }) {
+        return Err(
+            "damage dealt to a player as though its source had infect (a rule effect, not the source's keyword; not in the reference's input)"
                 .into(),
         );
     }
@@ -895,7 +994,22 @@ pub fn translate(g: &Group) -> Result<Translated, Skip> {
     if let Some(r) = untranslated {
         return Err(format!("untranslated restriction: {}", r.source_name));
     }
-    let mut objects: Vec<r::Object> = g.objects().into_iter().map(object).collect();
+    if g.all().any(enters_for_another_player_than_logged) {
+        return Err(
+            "an entering permanent's \"if you ...\" or \"for each ... you ...\" as an effect has it enter under another player's control (the log has it for the player it would have entered under)"
+                .into(),
+        );
+    }
+    let mut objects: Vec<r::Object> = known.iter().map(|o| object(o)).collect();
+    // A snapshot has the top cards of a library as objects. Those further down that the step
+    // gets to (Stunning Reversal's seven draws, each replaced by Underrealm Lich's "look at
+    // the top three cards of your library") are as the later records have them there.
+    let library = |id: u32| first.state.players.iter().any(|p| p.library.contains(&id));
+    for o in g.later.iter().flat_map(|rec| &rec.state.objects) {
+        if o.zone == "library" && library(o.id) && !objects.iter().any(|x| x.id == o.id) {
+            objects.push(object(o));
+        }
+    }
     let players: Vec<r::Player> = first
         .state
         .players
@@ -938,40 +1052,11 @@ pub fn translate(g: &Group) -> Result<Translated, Skip> {
         }
         steps.push(ev);
     }
-    // Destructions: the zone changes they became are performed with others at the same
-    // time (a state-based action check's other moves, CR 704.3): those join the step.
-    let destroyed: Vec<u32> = g
-        .primary
-        .iter()
-        .filter_map(|r| match r.event {
-            EvSnap::Destroy { obj, .. } => Some(obj),
-            _ => None,
-        })
-        .collect();
-    if !destroyed.is_empty() {
-        // (The batch of the destroyed permanents' zone changes, or, when none is left to
-        // move, the first one from the battlefield that follows.)
-        let from_bf =
-            |r: &&&Record| matches!(&r.event, EvSnap::Move { from, .. } if from == "battlefield");
-        let batch = g
-            .later
-            .iter()
-            .filter(|r| !r.pre)
-            .find(|r| matches!(&r.event, EvSnap::Move { obj, .. } if destroyed.contains(obj)))
-            .or_else(|| g.later.iter().filter(|r| !r.pre).find(from_bf))
-            .and_then(|r| r.batch);
-        // (A player losing the game in the same check of state-based actions, CR 704.3,
-        // is part of the same step.)
-        for r in g.later.iter().filter(|r| !r.pre) {
-            if let EvSnap::LoseGame { .. } = &r.event {
-                steps.push(event(&r.event, r)?);
-            }
-        }
-        for r in g
-            .later
-            .iter()
-            .filter(|r| batch.is_some() && r.batch == batch)
-        {
+    // The zone changes of a check of state-based actions that aren't a destruction's join
+    // the step ([`step_moves`]).
+    if let Some(batch) = step_moves(g) {
+        let destroyed = destroyed(g);
+        for r in g.later.iter().filter(|r| r.batch == Some(batch)) {
             if let EvSnap::Move { obj, .. } = &r.event {
                 if !destroyed.contains(obj) {
                     for o in &r.state.objects {
@@ -1028,6 +1113,32 @@ pub fn translate(g: &Group) -> Result<Translated, Skip> {
             }
         }
     };
+    // What each permanent entering as a copy enters as a copy of (that it's put onto the
+    // battlefield by the copied ability's own instruction counts too: "If this artifact
+    // would enter, ... If you do, put this artifact onto the battlefield").
+    let copies: Vec<(u32, u32)> = g
+        .all()
+        .flat_map(|rec| {
+            let nested = rec.nested.iter().flat_map(|n| &n.results);
+            std::iter::once(&rec.event)
+                .chain(&rec.results)
+                .chain(nested)
+        })
+        .filter_map(|e| match e {
+            EvSnap::Move {
+                obj,
+                to,
+                copy_of: Some(x),
+                ..
+            } if to == "battlefield" => Some((*obj, *x)),
+            _ => None,
+        })
+        .collect();
+    let proposed_as_copy = |x: u32| {
+        g.primary
+            .iter()
+            .any(|r| matches!(&r.event, EvSnap::Move { obj, copy_of: Some(_), .. } if *obj == x))
+    };
     // Static abilities of permanents (one translation per object, whatever number of
     // abilities ours compiled it into).
     let mut done: Vec<u32> = Vec::new();
@@ -1044,15 +1155,28 @@ pub fn translate(g: &Group) -> Result<Translated, Skip> {
             .iter()
             .find(|s| s.source == o.id)
             .map_or(o.timestamp, |s| s.timestamp);
-        if let Some(list) = corpus::effects(
-            &o.name,
-            o.id,
-            o.controller as u32,
-            ts,
-            o.attached_to,
-            wher,
-            &mut next,
-        ) {
+        let mut effects_as = |wher: Where| {
+            corpus::effects(
+                &o.name,
+                o.id,
+                o.controller as u32,
+                ts,
+                o.attached_to,
+                wher,
+                &mut next,
+            )
+        };
+        if let Some(mut list) = effects_as(wher) {
+            // (A permanent's effects on its own entering are over, but what a copy effect has
+            // enter as its copy has them: the reference finds them by the permanent copied,
+            // CR 614.12, 707.5. A token created as a copy is given them below.)
+            if list.is_empty()
+                && copies
+                    .iter()
+                    .any(|(obj, x)| *x == o.id && !proposed_as_copy(*obj))
+            {
+                list = effects_as(Where::Entering).unwrap_or_default();
+            }
             done.push(o.id);
             add(
                 list,
@@ -1214,13 +1338,20 @@ pub fn translate(g: &Group) -> Result<Translated, Skip> {
     }
     // Cards in a graveyard or in exile a permanent may enter as a copy of (Body Double,
     // Echoing Deeps, the log gives them with their replacement abilities): their "this
-    // permanent ..." effects, which a copy of one has as it enters (CR 707.2, 614.12).
+    // permanent ..." effects, which a copy of one has as it enters (CR 707.2, 614.12). (Not
+    // those of a card that's entering itself, which are given below: they're the same
+    // abilities, and would apply to its entering twice.)
     let mut copy_keys: Vec<KeyMap> = Vec::new();
+    let enters = |x: u32| {
+        g.primary.iter().any(|r| {
+            r.entering.is_some() && matches!(&r.event, EvSnap::Move { obj, .. } if *obj == x)
+        })
+    };
     for o in first
         .state
         .objects
         .iter()
-        .filter(|o| o.zone != "battlefield" && !o.repls.is_empty())
+        .filter(|o| o.zone != "battlefield" && !o.repls.is_empty() && !enters(o.id))
     {
         let own = o.repls.iter().filter(|x| !x.conditional);
         for (_, parts) in &by_ability(own, |x| (&x.text, &x.def)) {
@@ -1604,19 +1735,41 @@ pub fn translate(g: &Group) -> Result<Translated, Skip> {
                 .into(),
         );
     }
-    // - an object two simultaneous events would move: a loss replaced by moving everything
-    //   its player owns, with the same check's other zone changes (Lich's Mirror's ruling:
-    //   its controller chooses which happens).
-    let moves_all = effects.iter().any(|e| {
-        matches!(&e.action, Action::ReplaceWith { events }
-            if events.iter().any(|t| matches!(t, Template::MoveAll { .. })))
+    // - an object two simultaneous events would move, one of which happens as its controller
+    //   chooses (CR 400.6): a loss replaced by moving everything its player owns, with the
+    //   same check's destruction or zone change of something they own (Lich's Mirror's
+    //   ruling); or an instruction that moves, as its effect applies, what another event of
+    //   the step moves ("instead sacrifice an enchantment", one that's being destroyed).
+    let moves_all = |p: u32| {
+        effects.iter().any(|e| {
+            e.controller == p
+                && matches!(&e.action, Action::ReplaceWith { events }
+                    if events.iter().any(|t| matches!(t, Template::MoveAll { .. })))
+        })
+    };
+    let owner = |id: u32| objects.iter().find(|o| o.id == id).map(|o| o.owner);
+    let moved = |p: u32| {
+        steps
+            .iter()
+            .any(|e| matches!(e, Event::ZoneChange(z) if owner(z.object) == Some(p)))
+    };
+    let instructed = g.all().any(|r| {
+        let of_event = match &r.event {
+            EvSnap::Move { obj, .. } | EvSnap::Destroy { obj, .. } => Some(*obj),
+            _ => None,
+        };
+        r.nested.iter().flat_map(|n| &n.results).any(|e| {
+            matches!(e, EvSnap::Move { obj, .. } if of_event != Some(*obj)
+                && steps.iter().any(|s| matches!(s, Event::ZoneChange(z) if z.object == *obj)))
+        })
     });
-    if moves_all
-        && steps.iter().any(|e| matches!(e, Event::LoseGame { .. }))
-        && steps.iter().any(|e| matches!(e, Event::ZoneChange(_)))
+    if instructed
+        || steps.iter().any(
+            |e| matches!(e, Event::LoseGame { player } if moves_all(*player) && moved(*player)),
+        )
     {
         return Err(
-            "an object two simultaneous events would move (CR 400.6, Lich's Mirror's ruling: its controller chooses; not in the reference)"
+            "an object two simultaneous events would move (CR 400.6: its controller chooses; not in the reference)"
                 .into(),
         );
     }
@@ -1687,28 +1840,14 @@ pub fn translate(g: &Group) -> Result<Translated, Skip> {
     // to the copied permanent's effects.
     keymap.extend(copy_keys);
     let mut aliases: Vec<KeyMap> = Vec::new();
-    let copies: Vec<(u32, u32)> = g
-        .all()
-        .flat_map(|rec| std::iter::once(&rec.event).chain(rec.results.iter()))
-        .filter_map(|e| match e {
-            EvSnap::Move {
-                obj,
-                to,
-                copy_of: Some(x),
-                ..
-            } if to == "battlefield"
-                && (on_bf(*x)
-                    || first
-                        .state
-                        .objects
-                        .iter()
-                        .any(|o| o.id == *x && !o.repls.is_empty())) =>
-            {
-                Some((*obj, *x))
-            }
-            _ => None,
-        })
-        .collect();
+    let copies = copies.into_iter().filter(|(_, x)| {
+        on_bf(*x)
+            || first
+                .state
+                .objects
+                .iter()
+                .any(|o| o.id == *x && !o.repls.is_empty())
+    });
     // (Our candidate's text is "[the copied card's name]: [the ability's text]". An effect
     // with an amount evaluated for the copied permanent — "a +1/+1 counter for each creature
     // card in your graveyard", "for each mana spent to cast it" — isn't the copy's: not
@@ -1772,9 +1911,41 @@ pub fn translate(g: &Group) -> Result<Translated, Skip> {
         steps: vec![steps],
         policy: r::Policy::FirstListed,
     };
-    Ok(Translated {
+    let mut t = Translated {
         input,
         keymap,
         cards,
-    })
+        left_out: vec![],
+    };
+    let own_entering = serde_json::json!({ "EntersBattlefield": "Source" });
+    let statics = first
+        .statics
+        .iter()
+        .filter(|st| st.def["event"] != own_entering)
+        .map(|st| {
+            let key = format!("static:{}:{}", st.source, st.uid);
+            (key, format!("{}: {}", st.source_name, st.text))
+        });
+    let instances = first.instances.iter().map(|i| {
+        let event = &i.def["event"];
+        let event = event.as_object().and_then(|o| o.keys().next());
+        let event = event.map_or("", |k| k.as_str());
+        let text = format!("{}: (an effect on {event})", i.source_name);
+        (format!("instance:{}", i.id), text)
+    });
+    for (key, text) in statics.chain(instances) {
+        let c = CandSnap {
+            key,
+            source: None,
+            controller: 0,
+            text,
+            class: 0,
+            optional: false,
+            def: None,
+        };
+        if t.effect_of(&c).is_none() && !t.left_out.contains(&c.text) {
+            t.left_out.push(c.text);
+        }
+    }
+    Ok(t)
 }

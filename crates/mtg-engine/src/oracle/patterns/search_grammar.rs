@@ -766,12 +766,7 @@ fn head(h: &str) -> Option<Filter> {
 }
 
 fn is_land_type(w: &str) -> bool {
-    let mut c = w.chars();
-    let cap: String = c
-        .next()
-        .map(|f| f.to_uppercase().chain(c).collect())
-        .unwrap_or_default();
-    crate::types::is_land_type(&cap)
+    crate::types::subtype_from_lowercase(&w.to_lowercase()).is_some_and(crate::types::is_land_type)
 }
 
 /// "with mana value ...", "with power or toughness 6 or greater", "with flashback or
@@ -1215,6 +1210,7 @@ fn tail_inner<'a>(
             count: None,
             to: Destination::zone(ZoneKind::Exile),
             or: vec![],
+            then: false,
         }];
     }
     // Shuffle.
@@ -1257,6 +1253,7 @@ fn tail_inner<'a>(
                 count: None,
                 to: d,
                 or: vec![],
+                then: false,
             }];
             spec.shuffle = SearchShuffle::Before;
             return Some(y);
@@ -1318,6 +1315,7 @@ fn put_dests<'a>(
             count: None,
             to,
             or,
+            then: false,
         }];
         return Some(r);
     }
@@ -1340,11 +1338,13 @@ fn put_dests<'a>(
             count: Some(n),
             to: first,
             or: vec![],
+            then: false,
         },
         SearchDest {
             count: None,
             to: second,
             or: vec![],
+            then: false,
         },
     ];
     Some(r)
@@ -1985,6 +1985,13 @@ mod tests {
         c.unsupported
             .is_empty()
             .then(|| format!("{:?}", c.abilities))
+    }
+
+    /// A land type with a capital inside a word (CR 205.3i: "Power-Plant") is one too.
+    #[test]
+    fn land_types_with_capitals_inside() {
+        assert!(is_land_type("power-plant") && is_land_type("locus"));
+        assert!(!is_land_type("jem'hadar"));
     }
 
     #[test]

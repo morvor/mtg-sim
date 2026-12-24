@@ -2470,18 +2470,11 @@ fn s_activated_abilities_of_graveyard_cards(
         "your graveyard" => "your",
         _ => return None,
     };
-    let known = crate::types::CardType::from_word(kind).is_some()
-        || crate::types::is_creature_type(&kind_title(kind));
-    if !known {
-        return None;
-    }
-    let name = format!(
-        "{ACTIVATED_ABILITIES_OF_GRAVEYARD}{scope}:{}",
-        match crate::types::CardType::from_word(kind) {
-            Some(_) => kind.to_string(),
-            None => kind_title(kind),
-        }
-    );
+    let kind = match crate::types::CardType::from_word(kind) {
+        Some(_) => kind,
+        None => crate::types::creature_type_from_word(kind)?,
+    };
+    let name = format!("{ACTIVATED_ABILITIES_OF_GRAVEYARD}{scope}:{kind}");
     let st = StaticAbility::new(StaticEffect::Continuous {
         affected: Filter::Source,
         mods: vec![Modification::Custom {
@@ -2490,15 +2483,6 @@ fn s_activated_abilities_of_graveyard_cards(
         }],
     });
     Some(vec![AbilityDef::new(AbilityKind::Static(st), text)])
-}
-
-/// "elf" → "Elf".
-fn kind_title(w: &str) -> String {
-    let mut c = w.chars();
-    match c.next() {
-        Some(f) => f.to_uppercase().collect::<String>() + c.as_str(),
-        None => String::new(),
-    }
 }
 
 inventory::submit! { super::StaticPattern { name: "hand/graveyard grammar: has all activated abilities of cards in graveyards", priority: 960, parse: s_activated_abilities_of_graveyard_cards } }
@@ -2897,6 +2881,10 @@ fn p_you_may_clause(l: &str, b: &mut Builder) -> Option<Effect> {
         (b.it, b.it_player) = (saved.1, saved.2);
         return None;
     };
+    // "You may pay {1}{G} any number of times": how many times is the choice.
+    if matches!(e, Effect::PayAnyNumberOfTimes { .. }) {
+        return Some(e);
+    }
     Some(Effect::May {
         who: PlayerRef::You,
         effect: Box::new(e),

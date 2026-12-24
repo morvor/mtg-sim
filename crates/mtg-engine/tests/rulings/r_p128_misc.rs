@@ -177,9 +177,7 @@ fn phasing_out_ends_for_as_long_as_durations_and_takes_attachments() {
     t.resolve_all();
     assert_eq!(t.obj_now(bears).controller, P1);
     t.lands(P0, "Island", 2);
-    for yes in [true, true, false] {
-        t.answer_yes(P0, yes);
-    }
+    t.answer(P0, DecisionKind::Number, Answer::Number(1));
     t.answer_targets(P0, &[obj(flayer)]);
     t.enter(P0, "Spectral Adversary");
     t.resolve_all();
@@ -190,9 +188,7 @@ fn phasing_out_ends_for_as_long_as_durations_and_takes_attachments() {
     let bears = t.battlefield(P1, "Grizzly Bears");
     let rancor = attach_new(&mut t, P1, "Rancor", obj(bears));
     t.lands(P0, "Island", 2);
-    for yes in [true, true, false] {
-        t.answer_yes(P0, yes);
-    }
+    t.answer(P0, DecisionKind::Number, Answer::Number(1));
     t.answer_targets(P0, &[obj(bears)]);
     t.enter(P0, "Spectral Adversary");
     t.resolve_all();

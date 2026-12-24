@@ -18,6 +18,7 @@ use crate::ability::*;
 use crate::eval::Ctx;
 use crate::game::Game;
 use crate::object::Zone;
+use crate::replacement::MoveEv;
 use crate::target_groups::{all_ok, entities, most_of};
 use crate::types::*;
 
@@ -30,6 +31,10 @@ pub const SEARCH_PORTION: &str = "search portion:";
 #[derive(Clone, Debug, Default)]
 pub struct SearchState {
     pub open: Vec<(PlayerId, PlayerId, Option<ObjectId>)>,
+    /// The cards each search in progress has found, by its library's owner: a card found
+    /// and left in the library isn't found again by a further instruction of the same
+    /// search (CR 701.23h: a single search "for all those cards").
+    pub found: Vec<(PlayerId, PlayerId, ObjectId)>,
 }
 
 /// How many cards from the top of `owner`'s library `searcher` searches, if an effect
@@ -75,17 +80,53 @@ pub fn quantity_only(f: &Filter) -> bool {
 pub fn begin(g: &mut Game, searcher: PlayerId, owner: PlayerId, ctx: &Ctx) -> bool {
     let key = (searcher, owner, ctx.stack_obj.or(ctx.source));
     // Only one spell or ability resolves at a time: searches for any other are over.
-    g.searches.open.retain(|(_, _, s)| *s == key.2);
-    if g.searches.open.contains(&key) {
+    let SearchState { open, found } = &mut g.searches;
+    open.retain(|(_, _, s)| *s == key.2);
+    if open.contains(&key) {
         return false;
     }
-    g.searches.open.push(key);
+    found.retain(|(s, o, _)| open.iter().any(|(s2, o2, _)| s == s2 && o == o2));
+    open.push(key);
     true
+}
+
+/// Whether `card` was already found by the search of `owner`'s library that `searcher` is
+/// making for the resolving spell or ability in `ctx` (an earlier instruction of it: the
+/// library hasn't been shuffled since, CR 701.23h).
+pub fn already_found(
+    g: &Game,
+    searcher: PlayerId,
+    owner: PlayerId,
+    card: ObjectId,
+    ctx: &Ctx,
+) -> bool {
+    let key = (searcher, owner, ctx.stack_obj.or(ctx.source));
+    g.searches.open.contains(&key)
+        && g.searches
+            .found
+            .iter()
+            .any(|(s, o, c)| *s == searcher && *o == owner && g.current(*c) == card)
+}
+
+/// Records the cards a search ([`begin`]) found.
+pub fn note_found(
+    g: &mut Game,
+    searcher: PlayerId,
+    owner: PlayerId,
+    cards: &[ObjectId],
+    ctx: &Ctx,
+) {
+    let key = (searcher, owner, ctx.stack_obj.or(ctx.source));
+    if g.searches.open.contains(&key) {
+        let found = cards.iter().map(|c| (searcher, owner, *c));
+        g.searches.found.extend(found);
+    }
 }
 
 /// A library was shuffled: searches of it are over.
 pub fn library_shuffled(g: &mut Game, owner: PlayerId) {
     g.searches.open.retain(|(_, o, _)| *o != owner);
+    g.searches.found.retain(|(_, o, _)| *o != owner);
 }
 
 /// `Condition::Custom`: the player of the current "for each player" iteration can search
@@ -207,7 +248,8 @@ pub fn perform(g: &mut Game, spec: &SearchSpec, ctx: &mut Ctx) {
     }
     let searched = !founds.is_empty();
     let mut all: Vec<ObjectId> = Vec::new();
-    let mut moves = Vec::new();
+    // What each instruction moves (`SearchDest::then`).
+    let mut moves: Vec<Vec<MoveEv>> = vec![Vec::new()];
     let mut shuffles: Vec<PlayerId> = Vec::new();
     // Found cards that stay in a library that's shuffled are revealed after the shuffle:
     // they aren't part of it (CR 701.24b), so they don't become new objects (CR 701.20d).
@@ -246,28 +288,44 @@ pub fn perform(g: &mut Game, spec: &SearchSpec, ctx: &mut Ctx) {
         let shuffle = f.library_searched && spec.shuffle != SearchShuffle::No;
         if spec.shuffle == SearchShuffle::Before {
             // CR 701.24b, 701.24g: the library is shuffled except the found cards, which
-            // are then put where the effect says (they don't change zones).
-            if shuffle {
-                g.shuffle_library(f.owner);
-            }
-            place_in_library(g, f.searcher, f.owner, &cards, spec);
+            // are then put where the effect says (they don't change zones). "Shuffle and put
+            // those cards on top in any order" is one action: the card on top before they're
+            // put there in the order chosen isn't revealed (Vampiric Tutor's ruling).
+            crate::zones::at_the_same_time(g, |g| {
+                if shuffle {
+                    g.shuffle_library(f.owner);
+                    for c in &mut cards {
+                        *c = crate::shuffle_rules::still_in_its_library(g, *c);
+                    }
+                }
+                place_in_library(g, f.searcher, f.owner, &cards, spec);
+            });
             all.extend(cards);
             continue;
         }
         if spec.dests.is_empty() {
             all.extend(cards.iter().copied());
         } else {
-            for (objs, to) in split(g, f.searcher, &cards, spec, &c) {
-                moves.extend(g.found_card_moves(f.searcher, objs, &to, &mut c));
+            let mut instruction = 0;
+            let places = split(g, f.searcher, &cards, spec, &c);
+            for ((objs, to), dest) in places.into_iter().zip(&spec.dests) {
+                instruction += usize::from(dest.then);
+                if moves.len() <= instruction {
+                    moves.push(Vec::new());
+                }
+                moves[instruction].extend(g.found_card_moves(f.searcher, objs, &to, &mut c));
             }
         }
         if shuffle && !shuffles.contains(&f.owner) {
             shuffles.push(f.owner);
         }
     }
-    // The found cards are put where they go at the same time.
+    // The found cards one instruction puts somewhere go there at the same time.
     let mut from_hand: Vec<Entity> = Vec::new();
-    if !moves.is_empty() {
+    for moves in moves.into_iter().filter(|m| !m.is_empty()) {
+        if !all.is_empty() {
+            crate::one_move::next_action(g);
+        }
         let in_hand: Vec<bool> = moves
             .iter()
             .map(|m| matches!(g.obj(m.obj).zone, Zone::Hand(_)))
@@ -286,7 +344,11 @@ pub fn perform(g: &mut Game, spec: &SearchSpec, ctx: &mut Ctx) {
         g.shuffle_library(o);
     }
     for (p, cards, c) in late_reveals {
-        let live: Vec<ObjectId> = cards.into_iter().filter(|o| g.is_live(*o)).collect();
+        let live: Vec<ObjectId> = cards
+            .into_iter()
+            .map(|o| crate::shuffle_rules::still_in_its_library(g, o))
+            .filter(|o| g.is_live(*o))
+            .collect();
         crate::reveal::reveal_in(g, p, &live, Some(&c));
     }
     ctx.prev_affected = all.iter().map(|o| Entity::Object(*o)).collect();
@@ -360,6 +422,9 @@ fn search_one(
             _ => {}
         }
     }
+    if library_searched {
+        cands.retain(|c| !already_found(g, p, owner, *c, ctx));
+    }
     let cards = if library_searched && p == owner {
         // "While they're searching their libraries" (CR 724.2).
         crate::player_control::while_searching(g, p, |g| {
@@ -374,6 +439,9 @@ fn search_one(
             player: p,
             library: owner,
         });
+    }
+    if library_searched {
+        note_found(g, p, owner, &cards, ctx);
     }
     Some(Found {
         searcher: p,
@@ -723,26 +791,30 @@ pub fn custom_effect(g: &mut Game, name: &str, ctx: &mut Ctx) -> bool {
     let (in_library, elsewhere): (Vec<ObjectId>, Vec<ObjectId>) = objs
         .into_iter()
         .partition(|o| g.obj(*o).zone == Zone::Library(g.obj(*o).owner));
-    let moved = g.move_to_destination(elsewhere, &Destination::library_top(), ctx);
-    let all: Vec<ObjectId> = in_library.into_iter().chain(moved).collect();
-    let mut owners: Vec<PlayerId> = all.iter().map(|o| g.obj(*o).owner).collect();
-    owners.dedup();
-    owners.sort_unstable_by_key(|p| p.idx());
-    owners.dedup();
-    for owner in owners {
-        let cards: Vec<ObjectId> = all
-            .iter()
-            .copied()
-            .filter(|o| g.obj(*o).owner == owner && g.player(owner).library.contains(o))
-            .collect();
-        let names = cards
-            .iter()
-            .map(|c| g.obj(*c).chars.name.to_string())
-            .collect();
-        let order = g.ask_order(owner, "Order the cards (first on top)", names);
-        let ordered: Vec<ObjectId> = order.into_iter().map(|i| cards[i]).collect();
-        crate::library::put_on_top(g, owner, &ordered);
-    }
+    // (It's one action: only the card on top in the end is revealed there.)
+    let all = crate::zones::at_the_same_time(g, |g| {
+        let moved = g.move_to_destination(elsewhere, &Destination::library_top(), ctx);
+        let all: Vec<ObjectId> = in_library.into_iter().chain(moved).collect();
+        let mut owners: Vec<PlayerId> = all.iter().map(|o| g.obj(*o).owner).collect();
+        owners.dedup();
+        owners.sort_unstable_by_key(|p| p.idx());
+        owners.dedup();
+        for owner in owners {
+            let cards: Vec<ObjectId> = all
+                .iter()
+                .copied()
+                .filter(|o| g.obj(*o).owner == owner && g.player(owner).library.contains(o))
+                .collect();
+            let names = cards
+                .iter()
+                .map(|c| g.obj(*c).chars.name.to_string())
+                .collect();
+            let order = g.ask_order(owner, "Order the cards (first on top)", names);
+            let ordered: Vec<ObjectId> = order.into_iter().map(|i| cards[i]).collect();
+            crate::library::put_on_top(g, owner, &ordered);
+        }
+        all
+    });
     // (A revealed card put back becomes a new object, CR 701.20d.)
     let all: Vec<ObjectId> = all.into_iter().map(|o| g.current(o)).collect();
     ctx.set_var(vars::IT, all.into_iter().map(Entity::Object).collect());

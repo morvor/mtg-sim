@@ -144,15 +144,34 @@ fn rearranged(g: &mut Game, p: PlayerId, cards: &[ObjectId], before: Before) {
 /// is followed.
 pub fn put_on_top(g: &mut Game, p: PlayerId, top_first: &[ObjectId]) {
     set_top(g, p, top_first);
+    tell_position(g, p, top_first, LibraryPosition::Top);
 }
 
-fn to_bottom(g: &mut Game, p: PlayerId, cards: &[ObjectId]) {
-    let cards = in_library_now(g, p, cards);
-    let before = Before::of(g, p, &cards);
-    to_bottom_knowing(g, p, &cards, before);
+/// Tells every player that `cards`, in `p`'s library, were put at `pos` of it by an
+/// instruction, whether or not that changed where they were
+/// ([`crate::zones::library_position_event`]). They're told in the order of the cards'
+/// objects, not the order the cards were put there, which isn't revealed (CR 401.4).
+fn tell_position(g: &mut Game, p: PlayerId, cards: &[ObjectId], pos: LibraryPosition) {
+    let mut cards = cards.to_vec();
+    cards.sort_unstable();
+    for c in in_library_now(g, p, &cards) {
+        if let Some(e) = crate::zones::library_position_event(p, c, pos) {
+            g.emit(e);
+        }
+    }
 }
 
-/// [`to_bottom`] of cards already followed ([`in_library_now`]), with what was true of
+/// `cards` in a random order, for an instruction to put them on the bottom of `p`'s
+/// library in a random order: with that player's randomness, as their library is shuffled
+/// ([`Game::rng_for`]).
+pub(crate) fn random_order<T: Clone>(g: &mut Game, p: PlayerId, cards: &[T]) -> Vec<T> {
+    use rand::seq::SliceRandom;
+    let mut order = cards.to_vec();
+    order.shuffle(g.rng_for(p));
+    order
+}
+
+/// Puts cards already followed ([`in_library_now`]) on the bottom, with what was true of
 /// them before.
 fn to_bottom_knowing(g: &mut Game, p: PlayerId, cards: &[ObjectId], before: Before) {
     let lib = &mut g.players[p.idx()].library;
@@ -172,11 +191,56 @@ pub fn put_from_top(g: &mut Game, p: PlayerId, cards: &[ObjectId], n: u32) {
     let before = Before::of(g, p, &cards);
     let lib = &mut g.players[p.idx()].library;
     lib.retain(|c| !cards.contains(c));
+    // CR 401.7: the bottom, if the library has too few cards.
+    let pos = if lib.len() < n as usize {
+        LibraryPosition::Bottom
+    } else {
+        LibraryPosition::FromTop(n)
+    };
     let idx = lib.len().saturating_sub(n as usize);
     for c in cards.iter() {
         lib.insert(idx, *c);
     }
     rearranged(g, p, &cards, before);
+    tell_position(g, p, &cards, pos);
+}
+
+/// Cards an instruction puts in a position of the library they're already in, in the order
+/// they go there. They don't change zones (CR 400.7), so this isn't one of the moves of
+/// [`Game::move_objects`]; one instruction can do both at the same time
+/// ([`crate::one_move::arrange`]).
+#[derive(Clone, Debug)]
+pub struct Arrangement {
+    /// Whose library.
+    pub library: PlayerId,
+    /// The first highest; for a position at the bottom, the first lowest.
+    pub cards: Vec<ObjectId>,
+    pub pos: LibraryPosition,
+}
+
+impl Arrangement {
+    /// `library` is shuffled.
+    pub(crate) fn shuffled(library: PlayerId) -> Arrangement {
+        Arrangement {
+            library,
+            cards: Vec::new(),
+            pos: LibraryPosition::Shuffled,
+        }
+    }
+}
+
+/// Puts the cards of `a` in their position.
+pub(crate) fn arrange(g: &mut Game, a: &Arrangement) {
+    match a.pos {
+        LibraryPosition::Top => put_on_top(g, a.library, &a.cards),
+        LibraryPosition::Bottom | LibraryPosition::BottomRandom => {
+            put_on_bottom(g, a.library, &a.cards)
+        }
+        // (0: they stay where they are, `dig_steps::in_place`.)
+        LibraryPosition::FromTop(0) => {}
+        LibraryPosition::FromTop(n) => put_from_top(g, a.library, &a.cards, n),
+        LibraryPosition::Shuffled => g.shuffle_library(a.library),
+    }
 }
 
 /// Puts cards already in `p`'s library on its bottom (`bottom`, the first at the very
@@ -192,6 +256,8 @@ pub fn put_on_top_and_bottom(g: &mut Game, p: PlayerId, top: &[ObjectId], bottom
     set_top_knowing(g, p, &top, before_top);
     // (The bottom card's place is where it was before both parts.)
     to_bottom_knowing(g, p, &bottom, before_bottom);
+    tell_position(g, p, &top, LibraryPosition::Top);
+    tell_position(g, p, &bottom, LibraryPosition::Bottom);
 }
 
 /// CR 701.22a: look at the top N cards, put any number on the bottom in any order and
@@ -210,7 +276,10 @@ pub fn surveil(g: &mut Game, p: PlayerId, n: u32) {
 /// not in that library are ignored; a card that became a new object there (CR 401.6) is
 /// followed.
 pub fn put_on_bottom(g: &mut Game, p: PlayerId, cards: &[ObjectId]) {
-    to_bottom(g, p, cards);
+    let cards = in_library_now(g, p, cards);
+    let before = Before::of(g, p, &cards);
+    to_bottom_knowing(g, p, &cards, before);
+    tell_position(g, p, &cards, LibraryPosition::Bottom);
 }
 
 /// Searches `owner`'s library for up to `n` cards matching `filter` (CR 701.23). The
@@ -257,6 +326,7 @@ pub fn search_excluding(
         .take(portion)
         .copied()
         .filter(|c| !taken.contains(c) && g.matches(*c, filter, ctx))
+        .filter(|c| !crate::search_rules::already_found(g, searcher, owner, *c, ctx))
         .collect();
     // "Any number of creature cards with total mana value 6 or less": one with mana value 7
     // can't be among the cards found, and no more are found than can be together ("with
@@ -338,6 +408,7 @@ pub fn search_excluding(
             library: owner,
         });
     }
+    crate::search_rules::note_found(g, searcher, owner, &found, ctx);
     found
 }
 
@@ -393,23 +464,37 @@ pub fn dig(
         k,
         ctx,
     );
+    // (A card kept on top of the library doesn't leave it, CR 400.7: Aladdin's Lamp.)
+    let by = Some(ctx.controller);
+    let (kept, leaving) = crate::dig_steps::rearrange_in_libraries(g, taken.clone(), take_to, by);
+    let moves = g.destination_moves(leaving, take_to, ctx);
+    let chosen: Vec<ObjectId> = moves.iter().map(|m| m.obj).collect();
+    let (moved, started) = g.move_objects_started(moves);
+    // A chosen card that can't enter the battlefield (a land with Worms of the Earth, CR
+    // 101.2) is one of the rest, as when steps take the cards (`dig_steps.rs`).
+    let stayed = |c: &ObjectId| {
+        let i = chosen.iter().position(|o| o == c);
+        take_to.zone == ZoneKind::Battlefield
+            && i.is_some_and(|i| moved[i].is_none() && !started[i])
+    };
     let rest: Vec<ObjectId> = cards
         .iter()
         .copied()
-        .filter(|c| !taken.contains(c))
+        .filter(|c| !taken.contains(c) || stayed(c))
         .collect();
-    let moves = g.destination_moves(taken, take_to, ctx);
-    let (moved, started) = g.move_objects_started(moves);
-    let moved: Vec<ObjectId> = moved.into_iter().flatten().collect();
+    let moved: Vec<ObjectId> = kept
+        .into_iter()
+        .chain(moved.into_iter().flatten())
+        .collect();
     // "Look at the top four cards ..., exile one of them face down".
-    crate::zones::looked_then_exiled(g, ctx.controller, &moved);
+    crate::one_move::looked_then_exiled(g, ctx.controller, &moved);
     ctx.set_var(vars::IT, moved.iter().map(|o| Entity::Object(*o)).collect());
     ctx.prev_affected = moved.iter().map(|o| Entity::Object(*o)).collect();
     // "You may put a land card from among them onto the battlefield tapped. If you don't,
     // ...": whether a card began to move (CR 118.12); "if you didn't put a card into your
     // hand this way" (`Condition::PutThisWay`): whether one got there.
     if take > 0 {
-        let event = crate::zones::any_in_zone(g, &moved, take_to.zone);
+        let event = crate::one_move::got_there(g, &moved, take_to.zone);
         ctx.set_done(event, started.contains(&true));
     }
     if take == 0 {
@@ -417,6 +502,9 @@ pub fn dig(
         ctx.set_var(vars::IT, cards.iter().map(|o| Entity::Object(*o)).collect());
     }
     crate::dig_steps::note_placed(ctx, &moved);
+    if rest_to.zone != ZoneKind::Library {
+        crate::one_move::next_action(g);
+    }
     let placed = place_rest(g, p, rest, rest_to, ctx);
     crate::dig_steps::note_placed(ctx, &placed);
 }
@@ -433,20 +521,16 @@ pub(crate) fn place_rest(
     ctx: &mut Ctx,
 ) -> Vec<ObjectId> {
     if rest_to.zone != ZoneKind::Library {
+        // (One revealed on top again since is still one of them, CR 401.6.)
+        let now = |c: &ObjectId| crate::zones::revealed_again(g, *c);
+        let rest: Vec<ObjectId> = rest.iter().map(now).collect();
         return g.move_to_destination(rest, rest_to, ctx);
     }
-    // (Cards rearranged in their library stay the same objects, CR 400.7, except revealed
-    // ones, CR 701.20d; a card revealed again on top meanwhile is a new one, CR 401.6.)
-    let current = |g: &Game, rest: &[ObjectId]| -> Vec<ObjectId> {
-        rest.iter().map(|c| g.current(*c)).collect()
-    };
-    let all = rest.clone();
-    match rest_to.position {
+    let pos = rest_to.position;
+    let order = match pos {
         LibraryPosition::Top => {
-            let order = choose_order(g, p, &rest, "Order the cards to put on top (top first)");
-            set_top(g, p, &order);
+            choose_order(g, p, &rest, "Order the cards to put on top (top first)")
         }
-        LibraryPosition::FromTop(_) => {}
         LibraryPosition::Bottom => {
             // Listed top first; the last one ends up at the very bottom.
             let mut order = choose_order(
@@ -456,17 +540,23 @@ pub(crate) fn place_rest(
                 "Order the cards to put on the bottom (top first)",
             );
             order.reverse();
-            to_bottom(g, p, &order);
+            order
         }
-        LibraryPosition::BottomRandom => {
-            use rand::seq::SliceRandom;
-            let mut order = rest;
-            order.shuffle(&mut g.rng);
-            to_bottom(g, p, &order);
-        }
-        LibraryPosition::Shuffled => g.shuffle_library(p),
-    }
-    current(g, &all)
+        LibraryPosition::BottomRandom => random_order(g, p, &rest),
+        LibraryPosition::Shuffled => rest.clone(),
+        LibraryPosition::FromTop(_) => return rest,
+    };
+    crate::one_move::arrange(
+        g,
+        Arrangement {
+            library: p,
+            cards: order,
+            pos,
+        },
+    );
+    // (Cards rearranged in their library stay the same objects, CR 400.7, except revealed
+    // ones, CR 701.20d; a card revealed again on top meanwhile is a new one, CR 401.6.)
+    rest.iter().map(|c| g.current(*c)).collect()
 }
 
 /// Asks `p` to order `cards` (known to them); returns them in the chosen order.
@@ -514,11 +604,13 @@ pub fn reveal_until(
     if found_to.zone == ZoneKind::Exile && rest_to.zone == ZoneKind::Exile {
         let mut rest_moved = Vec::new();
         for c in revealed {
+            let c = crate::zones::revealed_again(g, c);
             rest_moved.extend(g.move_to_destination(vec![c], rest_to, ctx));
             g.one_at_a_time_step();
         }
         let found_moved = match found {
             Some(f) => {
+                let f = crate::zones::revealed_again(g, f);
                 let m = g.move_to_destination(vec![f], found_to, ctx);
                 g.one_at_a_time_step();
                 m
@@ -554,10 +646,16 @@ pub fn reveal_until(
     }
     let mut dug: Vec<Entity> = ctx.vars.get(&vars::IT).cloned().unwrap_or_default();
     ctx.set_var(vars::DUG_FOUND, dug.clone());
+    if dug.is_empty() {
+        // One that can't enter the battlefield was revealed all the same ("damage to you equal
+        // to the number of cards revealed this way", Madcap Experiment).
+        dug.extend(found.map(Entity::Object));
+    }
     if rest_to.zone == ZoneKind::Library {
         dug.extend(revealed.iter().map(|o| Entity::Object(*o)));
         place_rest(g, p, revealed, rest_to, ctx);
     } else {
+        crate::one_move::next_action(g);
         // A later instruction can find the other cards ("put the rest on the bottom of
         // your library in a random order" after exiling them).
         let moved = g.move_to_destination(revealed, rest_to, ctx);

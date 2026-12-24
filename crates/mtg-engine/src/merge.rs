@@ -18,7 +18,7 @@ use crate::card::{CardDb, CardDef};
 use crate::eval::Ctx;
 use crate::events::{Event, MoveCause};
 use crate::game::Game;
-use crate::object::{Characteristics, EventInfo, FaceState, ObjKind, Zone};
+use crate::object::{Characteristics, EventInfo, FaceState, GameObject, ObjKind, Zone};
 use crate::replacement::{EtbInfo, MoveEv};
 use crate::types::*;
 use smol_str::SmolStr;
@@ -91,8 +91,12 @@ fn new_component(g: &mut Game, obj: ObjectId) -> ObjectId {
         c.linked_choices
             .insert(crate::ability::PREGAME_LINK, ch.clone());
     }
+    // A double-faced token (CR 707.8a) is a double-faced component (CR 731.2i, 731.2j).
+    if o.kind == ObjKind::Token && double_faced_card(&o).is_some() {
+        c.card = o.card.clone();
+    }
     // A double-faced component keeps the face it has up; a flipped one stays flipped.
-    if matches!(o.face, FaceState::Back | FaceState::Flipped) && c.kind == ObjKind::Card {
+    if matches!(o.face, FaceState::Back | FaceState::Flipped) && c.card.is_some() {
         c.face = o.face;
     }
     if o.face == FaceState::Melded {
@@ -103,12 +107,27 @@ fn new_component(g: &mut Game, obj: ObjectId) -> ObjectId {
     id
 }
 
+/// The faces of a double-faced card or token (CR 712.1, 707.8a). A melded permanent isn't
+/// one.
+fn double_faced_card(o: &GameObject) -> Option<&Arc<CardDef>> {
+    o.card.as_ref().filter(|card| {
+        matches!(o.kind, ObjKind::Card | ObjKind::Token)
+            && o.face != FaceState::Melded
+            && card.layout.is_double_faced()
+            && card.faces.len() > 1
+    })
+}
+
 /// The characteristics a component contributes (its printed ones, CR 731.2a): those of
 /// the face it has up — a double-faced component turned to its other face (CR 731.2i).
 fn component_chars(g: &Game, c: ObjectId) -> Characteristics {
     let o = g.obj(c);
-    match &o.card {
-        Some(card) if o.kind == ObjKind::Card && o.face != FaceState::Melded => {
+    let faces = match &o.card {
+        Some(card) if o.kind == ObjKind::Card && o.face != FaceState::Melded => Some(card),
+        _ => double_faced_card(o),
+    };
+    match faces {
+        Some(card) => {
             let face = match o.face {
                 FaceState::Back | FaceState::Flipped => o.face,
                 _ => FaceState::Front,
@@ -152,16 +171,11 @@ fn refresh(g: &mut Game, id: ObjectId) {
     g.dirty = true;
 }
 
-/// Whether `id` contains a component represented by a double-faced card that can
-/// transform (CR 731.2i, 731.2j).
+/// Whether `id` contains a component that's a double-faced card or token (CR 731.2j).
 fn has_double_faced_component(g: &Game, id: ObjectId) -> bool {
-    physical_components(g, id).iter().any(|c| {
-        let o = g.obj(*c);
-        o.kind == ObjKind::Card
-            && o.card
-                .as_ref()
-                .is_some_and(|card| card.layout.is_double_faced() && card.faces.len() > 1)
-    })
+    physical_components(g, id)
+        .iter()
+        .any(|c| double_faced_card(g.obj(*c)).is_some())
 }
 
 /// `Effect::Custom` name: "flip [this permanent]" (CR 710).
@@ -268,12 +282,9 @@ pub fn transform_merged(g: &mut Game, id: ObjectId) -> bool {
     let mut any = false;
     for c in physical_components(g, id) {
         let co = g.obj(c);
-        let Some(card) = co.card.clone() else {
+        let Some(card) = double_faced_card(co).cloned() else {
             continue;
         };
-        if co.kind != ObjKind::Card || !card.layout.is_double_faced() || card.faces.len() < 2 {
-            continue;
-        }
         let (new_face, idx) = match co.face {
             FaceState::Back => (FaceState::Front, 0),
             _ => (FaceState::Back, 1),
@@ -472,6 +483,8 @@ pub fn after_leaving(g: &mut Game, old: ObjectId, new: ObjectId, m: &MoveEv) {
                 link: m.etb.link,
                 shuffled_by: m.etb.shuffled_by,
                 shuffled_along: library.is_some_and(|p| shuffled.contains(&p)),
+                // "Exile that card with an ice counter on it instead": each of them.
+                counters: m.etb.counters.clone(),
                 ..Default::default()
             },
             source: m.source,

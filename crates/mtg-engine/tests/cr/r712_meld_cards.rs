@@ -335,6 +335,30 @@ fn an_effect_that_finds_the_new_object_finds_both_cards() {
 }
 
 #[test]
+fn both_cards_a_melded_creature_becomes_have_the_counters_its_exiled_with() {
+    cr!("713.8c", "713.8d");
+    // Draugr Necromancer: "If a nontoken creature an opponent controls would die, exile that
+    // card with an ice counter on it instead." Ravenloft Adventurer: "If a creature an
+    // opponent controls would die, instead exile it and put a hit counter on it."
+    for (exiler, counter) in [
+        ("Draugr Necromancer", "ice"),
+        ("Ravenloft Adventurer", "hit"),
+    ] {
+        supported(exiler);
+        let mut t = TestGame::new(2);
+        let host = chittering_host(&mut t, P0);
+        t.battlefield(P1, exiler);
+        t.g.destroy(host, None);
+        t.settle();
+        for card in ["Graf Rats", "Midnight Scavengers"] {
+            let exiled = t.g.find_in_zone(Zone::Exile, card);
+            assert_eq!(exiled.len(), 1, "{exiler}: {card}");
+            assert_eq!(t.counters(exiled[0], counter), 1, "{exiler}: {card}");
+        }
+    }
+}
+
+#[test]
 fn a_replacement_effect_applied_to_one_card_applies_to_both() {
     cr!("713.8d");
     // Leyline of the Void: "If a card would be put into an opponent's graveyard from

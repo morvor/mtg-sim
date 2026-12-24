@@ -21,8 +21,9 @@
 use crate::ability::{Filter, TargetGroup, TargetSpec};
 use crate::eval::Ctx;
 use crate::game::Game;
-use crate::object::{Characteristics, GameObject};
+use crate::object::{Characteristics, ChosenMode, GameObject};
 use crate::types::*;
+use std::collections::{BTreeMap, BTreeSet};
 
 fn creature_types(c: &Characteristics) -> impl Iterator<Item = &Subtype> {
     c.subtypes.iter().filter(|s| is_creature_type(s))
@@ -57,37 +58,126 @@ fn stat(g: &Game, group: &TargetGroup, o: &GameObject) -> i64 {
     }
 }
 
-/// Whether each object can stand for a different card type it has (a matching of the
-/// objects to card types, found by augmenting paths).
+/// Whether each object can stand for a different card type it has.
 fn one_per_card_type(objs: &[&GameObject]) -> bool {
-    fn assign(
-        k: usize,
-        objs: &[&GameObject],
-        owner: &mut Vec<(CardType, usize)>,
-        seen: &mut Vec<CardType>,
-    ) -> bool {
-        for t in objs[k].chars.card_types.iter() {
-            if seen.contains(&t) {
-                continue;
-            }
-            seen.push(t);
-            let free = match owner.iter().position(|(c, _)| *c == t) {
-                None => true,
-                Some(i) => {
-                    let other = owner[i].1;
-                    assign(other, objs, owner, seen)
+    // The sets of types the objects so far can use up.
+    let mut used = BTreeSet::from([0u16]);
+    for o in objs {
+        let types = || o.chars.card_types.iter().map(|t| CardTypeSet::single(t).0);
+        used = used
+            .iter()
+            .flat_map(|u| types().filter(move |t| u & t == 0).map(move |t| u | t))
+            .collect();
+    }
+    !used.is_empty()
+}
+
+/// The card types something can stand for, each with how much that's preferred.
+type TypeChoices = Vec<(CardType, u32)>;
+
+/// How much standing for the same type as before is preferred: over any number of others.
+const KEPT: u32 = 100;
+
+/// The card types `o` can stand for: `kept`, the one it stood for, is preferred, then those
+/// printed on it (its controller would rather not rely on an effect that may end).
+fn type_choices(o: &GameObject, kept: Option<CardType>) -> TypeChoices {
+    let preferred = |t| match kept {
+        Some(k) if k == t => KEPT,
+        _ => u32::from(o.base.is(t)),
+    };
+    o.chars
+        .card_types
+        .iter()
+        .map(|t| (t, preferred(t)))
+        .collect()
+}
+
+/// A different card type for each, the most preferred ones in total (then for the earlier
+/// ones), if there are such types.
+fn different_types(choices: &[TypeChoices]) -> Option<Vec<CardType>> {
+    // For each set of types the choices so far can use up: the best way to do it, by how
+    // much it's preferred (in total, then each).
+    type Way = ((u32, Vec<u32>), Vec<CardType>);
+    let mut ways: BTreeMap<u16, Way> = BTreeMap::from([(0, Way::default())]);
+    for types in choices {
+        let mut next: BTreeMap<u16, Way> = BTreeMap::new();
+        for (used, ((total, each), chosen)) in &ways {
+            for (t, preferred) in types {
+                let bit = CardTypeSet::single(*t).0;
+                if used & bit != 0 {
+                    continue;
                 }
-            };
-            if free {
-                owner.retain(|(c, _)| *c != t);
-                owner.push((t, k));
-                return true;
+                let mut way = ((total + preferred, each.clone()), chosen.clone());
+                way.0 .1.push(*preferred);
+                way.1.push(*t);
+                let best = next.entry(used | bit).or_insert_with(|| way.clone());
+                if best.0 < way.0 {
+                    *best = way;
+                }
             }
         }
-        false
+        ways = next;
     }
-    let mut owner = Vec::new();
-    (0..objs.len()).all(|k| assign(k, objs, &mut owner, &mut Vec::new()))
+    ways.into_values()
+        .reduce(|a, b| if a.0 < b.0 { b } else { a })
+        .map(|(_, types)| types)
+}
+
+/// The card type each target was chosen for, per slot of `specs`, for slots with one
+/// target for each card type (`ChosenMode::target_types`); empty if there's no such slot.
+/// If the targets could stand for card types in several ways, the engine takes one with as
+/// many types printed on the cards as possible (register
+/// `card-type-target-judged-by-its-type`).
+///
+/// `before`: the targets these were changed from (CR 115.7). A target that stays also
+/// stands for the type it stood for, even one it no longer has (it stays illegal), unless
+/// the new targets need that type (CR 115.7e: only the final set of targets is evaluated).
+/// A slot whose targets can't all stand for different types has none.
+pub fn target_types(
+    g: &Game,
+    specs: &[TargetSpec],
+    targets: &[Vec<Entity>],
+    before: Option<&ChosenMode>,
+) -> Vec<Vec<CardType>> {
+    let per_type = |s: &TargetSpec| matches!(s.together, Some(TargetGroup::OnePerCardType));
+    if !specs.iter().any(per_type) {
+        return vec![];
+    }
+    // The type the target at `slot`, `pos` stood for, if it's the same one.
+    let kept = |slot: usize, pos: usize| -> Option<CardType> {
+        let b = before?;
+        let same = b.targets.get(slot)?.get(pos)? == targets.get(slot)?.get(pos)?;
+        same.then(|| b.target_types.get(slot)?.get(pos).copied())?
+    };
+    let types_of = |slot: usize, v: &[Entity]| -> Option<Vec<CardType>> {
+        let mut choices = Vec::new();
+        for (pos, e) in v.iter().enumerate() {
+            let o = g.obj(e.object()?);
+            let kept = kept(slot, pos);
+            let mut types = type_choices(o, kept);
+            types.extend(kept.filter(|t| !o.is(*t)).map(|t| (t, KEPT)));
+            choices.push(types);
+        }
+        different_types(&choices)
+    };
+    targets
+        .iter()
+        .enumerate()
+        .map(|(i, v)| match specs.get(i) {
+            Some(s) if per_type(s) => types_of(i, v).unwrap_or_default(),
+            _ => vec![],
+        })
+        .collect()
+}
+
+/// Whether the target `e` still has the card type it was chosen for (`of`), if it was
+/// chosen for one. Each such target has its own requirement, so one that no longer meets
+/// it is illegal alone (CR 608.2b).
+pub fn has_its_card_type(g: &Game, e: Entity, of: Option<CardType>) -> bool {
+    match (of, e.object()) {
+        (Some(t), Some(o)) => g.obj(o).is(t),
+        _ => true,
+    }
 }
 
 /// Whether these targets, taken together, have the relationship. Objects that left their
@@ -251,12 +341,13 @@ pub fn holds_on_resolution(
         | TargetGroup::DifferentManaValues
         | TargetGroup::DifferentPowers
         | TargetGroup::EqualToughness
-        | TargetGroup::OnePerCardType
         | TargetGroup::TotalAtMost(..)
         | TargetGroup::TotalAtLeast(..)
         | TargetGroup::TotalExactly(..)
         | TargetGroup::ManaSymbolsAmong(..)
         | TargetGroup::CardTypesAmong(_) => group_ok(g, group, legal, ctx),
+        // Each target was chosen for its own card type (see [`has_its_card_type`]).
+        TargetGroup::OnePerCardType => true,
     }
 }
 
@@ -457,6 +548,18 @@ pub fn can_complete(
     search(&ok, &more, n, &mut v, &mut budget) || budget == 0
 }
 
+/// A group of `n` with the relationship, `e` and others of the candidates, if there is one.
+pub(crate) fn group_with(
+    g: &Game,
+    group: &TargetGroup,
+    e: Entity,
+    cands: &[Entity],
+    n: usize,
+    ctx: &Ctx,
+) -> Option<Vec<Entity>> {
+    find_all_from(g, std::slice::from_ref(group), &[e], cands, n, ctx)
+}
+
 /// The targets `picked`, changed so that `e` is one of them (CR 601.2c: an effect says that
 /// it must be chosen as a target): `e` and those of them that can go with it, in the order
 /// chosen; while they're fewer than `min`, the player chooses the rest (`ask`) among the
@@ -479,7 +582,8 @@ pub fn including(
     let others = picked.iter().copied().filter(|x| *x != e);
     let first = std::iter::once(e).chain(others).collect();
     // (Every part of the result with `size` targets or more has the relationship.)
-    let mut out = complete_group(g, groups, first, cands, size, ctx, ask);
+    let fits = |g: &Game, v: &[Entity]| find_all_from(g, groups, v, cands, size, ctx).is_some();
+    let mut out = complete_group(g, &fits, first, cands, size, ask);
     out.truncate(max);
     Some(out)
 }
@@ -506,7 +610,8 @@ pub fn fit(
     g.sort_apnap(&mut ordered);
     let groups = std::slice::from_ref(group);
     find_all(g, groups, &ordered, min, ctx)?;
-    Some(complete_group(g, groups, picked, &ordered, min, ctx, ask))
+    let fits = |g: &Game, v: &[Entity]| find_all_from(g, groups, v, &ordered, min, ctx).is_some();
+    Some(complete_group(g, &fits, picked, &ordered, min, ask))
 }
 
 /// Whether the targets chosen for `spec` have the relationship it requires with the
@@ -539,7 +644,7 @@ pub fn related_ok(
 
 /// Whether slots `i` and `j` must have different targets ("another target creature", "a
 /// third target creature", `TargetSpec::distinct_from`).
-fn must_differ(specs: &[TargetSpec], i: usize, j: usize) -> bool {
+pub(crate) fn must_differ(specs: &[TargetSpec], i: usize, j: usize) -> bool {
     specs[i].distinct_from.contains(&(j as u8)) || specs[j].distinct_from.contains(&(i as u8))
 }
 
@@ -962,13 +1067,13 @@ pub fn fit_together(
     else {
         return Vec::new();
     };
+    let fits = |g: &Game, v: &[Entity]| find_all_from(g, &groups, v, &all, size, ctx).is_some();
     complete_group(
         g,
-        &groups,
+        &fits,
         entities(&picked),
         &all,
         size,
-        ctx,
         &mut |g, c, lo, hi| {
             let objs = c.iter().filter_map(|e| e.object()).collect();
             entities(&ask(g, objs, lo, hi))
@@ -979,21 +1084,18 @@ pub fn fit_together(
     .collect()
 }
 
-/// A group of `size` with the relationships, which exists among the candidates `all`: the
-/// members of `picked` that can be part of one (past `size`, those that keep the
-/// relationships), in order, and the rest chosen by the player (`ask`) among the candidates
-/// that can complete it.
-fn complete_group(
+/// A group of `size` that `fits`, which exists among the candidates `all`: the members of
+/// `picked` that can be part of one (past `size`, those that keep fitting), in order, and
+/// the rest chosen by the player (`ask`) among the candidates that can complete it. `fits`
+/// says whether some objects can be (part of) a group of that size.
+pub(crate) fn complete_group(
     g: &mut Game,
-    groups: &[TargetGroup],
+    fits: &dyn Fn(&Game, &[Entity]) -> bool,
     picked: Vec<Entity>,
     all: &[Entity],
     size: usize,
-    ctx: &Ctx,
     ask: &mut AskEntities<'_>,
 ) -> Vec<Entity> {
-    // Whether `v` can be (part of) a group of the size to reach.
-    let fits = |g: &Game, v: &[Entity]| find_all_from(g, groups, v, all, size, ctx).is_some();
     let mut kept: Vec<Entity> = Vec::new();
     for e in picked {
         kept.push(e);

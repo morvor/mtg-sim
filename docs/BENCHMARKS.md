@@ -6,6 +6,7 @@ Criterion benchmarks of the engine, in `crates/mtg-engine/benches/`:
 |---|---|---|
 | `engine` | `game/random_game_seed_7` | A whole two-player game (`Game::new` + `Game::run`) between `RandomAgent`s, seed 7, two fixed 40-card decks of verified cards (red burn and creatures, green creatures). |
 | `engine` | `recompute/layered_board_43_permanents` | `Game::recompute()` on 43 permanents under layered statics: anthems (Glorious Anthem, Honor of the Pure, Crusade, Bad Moon), lords (Goblin King, Elvish Archdruid), ability grants (Akroma's Memorial, Archetype of Courage, Concordant Crossroads), type and color changes (Mycosynth Lattice, Blood Moon, Conspiracy, Painter's Servant, Darksteel Forge, Kormus Bell), Humility, characteristic-defining P/T (Tarmogoyf). |
+| `engine` | `recompute/64_phoenix_fleet_airships` | `Game::recompute()` on 64 copies of a permanent whose type depends on how many of them there are ("As long as you control eight or more permanents named Phoenix Fleet Airship, this Vehicle is an artifact creature."): 64 effects in layer 4, none depending on another (CR 613.8a). |
 | `engine` | `mana/can_pay_hybrid_cost_24_sources` | The payment solver (`Game::can_pay_cost`): `{4}{W/U}{W/U}{R/G}{G}{G}{W}` from 19 lands (basics, duals, painlands, City of Brass, Ancient Tomb) and 5 mana creatures (Birds of Paradise, Elvish Archdruid, elves). |
 | `engine` | `mana/can_pay_unpayable_cost_24_sources` | The same board and a cost it can't pay (`{10}{U}{U}{U}{B}{B}`): the solver's exhaustive case. |
 | `engine` | `mana/pay_hybrid_cost_24_sources` | Paying the hybrid cost (`Game::pay_cost`: choosing and activating the mana abilities), on a clone of the game. |
@@ -39,6 +40,13 @@ runs made back to back only.
 | `combat/damage_10_attackers_16_blockers` | 2.00 ms | 1.98 – 2.02 ms | 107 µs | 100 | 1.81 ms |
 | `card_pool/load_oracle_cards` | 746 ms | 723 – 749 ms | 5.7 ms | 10 | (not rerun: commit `9c57242`) |
 | `card_pool/compile_32159_cards` | 26.6 s | 26.4 – 26.7 s | 150 ms | 10 | (not rerun: commit `9c57242`) |
+
+`recompute/64_phoenix_fleet_airships` was added later (item engine-fixes-dec23-5, Dec 23; the machine
+otherwise shared): median 1.02 ms (95% CI 1.019 – 1.023 ms, MAD 8 µs, 100 samples), against 32 ms
+before the item, timed once by hand when the slowness was found. The time grew with about the cube of
+the number of copies (0.1, 4.5 and 32 ms for 8, 32 and 64) as each pair of effects was compared by
+applying one on trial; effects that plainly don't depend on each other no longer are
+(`layer_independence.rs`). `layered_board_43_permanents` measured 1.24 ms in the same run.
 
 `recompute` is 16% faster (criterion: −18 to −15%). The others are within this VM's run-to-run
 noise: three more alternating runs of `combat` (each binary first in turn) gave −0.1 to +5%,

@@ -58,7 +58,7 @@ fn enters_or_face_up_choice(l: &str, text: &str, ctx: &CompileContext) -> Option
                 ReplacementDef {
                     event: ReplacementEvent::TurnedFaceUp,
                     action: ReplacementAction::AsEnters(Box::new(face_up)),
-                    self_replacement: true,
+                    self_replacement: false,
                     optional: false,
                 },
             ))),

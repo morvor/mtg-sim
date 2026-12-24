@@ -2,13 +2,14 @@
 //! library, moved cards from a library to any zone other than the stack, caused a library
 //! to be shuffled, or caused cards from a library to be revealed." The engine restores the
 //! game from before the attempt and performs those library actions again
-//! (`reversal::keep_library_actions`). The in-game tests of each card that reaches the
+//! (`reversal::keep_library_actions`), and with them the whole of each mana ability that did
+//! them (`kept_mana_abilities.rs`): it isn't reversed. The in-game tests of each card that reaches the
 //! exceptions are in `r733_001_reversal_reachability.rs` (`a_reversed_cast_keeps_...`).
 
 use crate::r506_common::custom_card;
 use mtg_engine::events::Event;
 use mtg_engine::game::EventObserver;
-use mtg_engine::mana::ManaCost;
+use mtg_engine::mana::{ManaCost, ManaType};
 use mtg_engine::object::{CastMethod, Zone};
 use mtg_engine::testing::*;
 use mtg_engine::types::*;
@@ -30,9 +31,18 @@ fn creature_toll(t: &mut TestGame, cost: &str) -> ObjectId {
     t.custom(P0, def, Zone::Hand(P0))
 }
 
+/// The mana in P0's pool, sorted.
+fn pool(t: &TestGame) -> Vec<ManaType> {
+    let mana = &t.g.player(P0).mana_pool.mana;
+    let mut v: Vec<ManaType> = mana.iter().map(|m| m.ty).collect();
+    v.sort();
+    v
+}
+
 #[test]
 fn a_draw_a_replacement_effect_makes_of_life_gained_for_mana_stays() {
     cr!("734.1", "605.1a", "121.1");
+    interp!("reversal-undoes-mana-abilities");
     interp!("illegal-action-reversal-restores-libraries");
     interp!("reversal-kept-library-actions-trigger");
     let mut t = TestGame::new(2);
@@ -62,9 +72,10 @@ fn a_draw_a_replacement_effect_makes_of_life_gained_for_mana_stays() {
         .turn_events
         .iter()
         .any(|e| matches!(e, Event::Drew { player, card: c, .. } if *player == P0 && *c == card)));
-    // The mana ability is reversed: the Talisman untaps, no mana, no life change.
-    assert!(!t.g.obj(talisman).tapped);
-    assert!(t.g.player(P0).mana_pool.mana.is_empty());
+    // The mana ability moved a card from the library, so it isn't reversed: the Talisman
+    // stays tapped and its mana stays in the pool.
+    assert!(t.g.obj(talisman).tapped);
+    assert_eq!(pool(&t), [ManaType::C]);
     assert_eq!(t.g.player(P0).life, life);
     assert_eq!(t.zone(spell), Zone::Hand(P0));
 }
@@ -165,7 +176,7 @@ fn a_kept_shuffle_puts_a_reordered_revealed_card_where_the_attempt_put_it() {
 }
 
 #[test]
-fn a_kept_move_triggers_as_a_zone_change_but_not_as_the_sacrifice_it_was_paid_as() {
+fn abilities_trigger_on_what_a_kept_mana_ability_did_its_sacrifice_included() {
     cr!("734.1", "603.2", "603.10a");
     interp!("illegal-action-reversal-restores-libraries");
     interp!("reversal-kept-library-actions-trigger");
@@ -195,14 +206,15 @@ fn a_kept_move_triggers_as_a_zone_change_but_not_as_the_sacrifice_it_was_paid_as
         .try_go();
     assert!(r.is_err());
     assert_eq!(t.zone(t.g.current(colossus)), Zone::Library(P0));
-    // The Colossus left the battlefield, which stays; its being sacrificed was the
-    // payment, which is canceled (CR 734.1: no abilities trigger from an undone action).
-    let sources: Vec<ObjectId> = t.g.pending_triggers.iter().map(|p| p.source).collect();
-    assert_eq!(sources, vec![leaves]);
-    assert!(!sources.contains(&sacrificed));
+    // Ashnod's Altar's ability isn't reversed, nor the sacrifice that paid for it: both
+    // abilities trigger, once each (CR 734.1: none trigger from an undone action).
+    assert_eq!(pool(&t), [ManaType::C, ManaType::C]);
+    let mut sources: Vec<ObjectId> = t.g.pending_triggers.iter().map(|p| p.source).collect();
+    sources.sort();
+    assert_eq!(sources, vec![leaves, sacrificed]);
     t.settle();
     t.resolve_all();
-    assert_eq!(t.g.player(P0).life, 21);
+    assert_eq!(t.g.player(P0).life, 22);
 }
 
 #[test]
@@ -260,18 +272,19 @@ fn a_library_card_revealed_while_attempting_an_action_stays_known() {
             })
             .collect();
     assert_eq!(revealed, vec![top]);
-    // Revealing doesn't move it; the rest is undone.
+    // Revealing doesn't move it. The mana ability caused the triggered one to trigger, so
+    // it isn't reversed either: the Pilgrim stays tapped, both abilities' mana in the pool.
     assert_eq!(t.g.player(P0).library, library);
-    assert!(!t.g.obj(pilgrim).tapped);
-    assert!(t.g.player(P0).mana_pool.mana.is_empty());
+    assert!(t.g.obj(pilgrim).tapped);
+    assert_eq!(pool(&t), [ManaType::W, ManaType::G]);
     assert_eq!(t.zone(spell), Zone::Hand(P0));
 }
 
-#[test]
-fn a_permanent_put_onto_the_battlefield_from_a_library_keeps_the_counters_it_entered_with() {
-    cr!("734.1", "605.1b", "122.6");
-    interp!("illegal-action-reversal-restores-libraries");
-    let mut t = TestGame::new(2);
+/// "Whenever you tap a creature for mana, add an additional {G} and put the top card of your
+/// library onto the battlefield." (a mana ability, CR 605.1b), and Doubling Season ("If an
+/// effect would put one or more counters on a permanent you control, it puts twice that many
+/// ...").
+fn teeming_grove(t: &mut TestGame) {
     let grove = custom_card(
         "Teeming Grove",
         "Enchantment",
@@ -279,9 +292,15 @@ fn a_permanent_put_onto_the_battlefield_from_a_library_keeps_the_counters_it_ent
         "Whenever you tap a creature for mana, add an additional {G} and put the top card of your library onto the battlefield.",
     );
     t.custom(P0, grove, Zone::Battlefield);
-    // "If an effect would put one or more counters on a permanent you control, it puts twice
-    // that many ..."
     t.battlefield(P0, "Doubling Season");
+}
+
+#[test]
+fn a_permanent_put_onto_the_battlefield_from_a_library_keeps_the_counters_it_entered_with() {
+    cr!("734.1", "605.1b", "122.6");
+    interp!("illegal-action-reversal-restores-libraries");
+    let mut t = TestGame::new(2);
+    teeming_grove(&mut t);
     let pilgrim = t.battlefield(P0, "Avacyn's Pilgrim");
     // "Spike Feeder enters with two +1/+1 counters on it." (A 0/0.)
     let feeder = t.library_top(P0, "Spike Feeder");
@@ -306,8 +325,36 @@ fn a_permanent_put_onto_the_battlefield_from_a_library_keeps_the_counters_it_ent
     let feeder = t.g.current(feeder);
     assert!(t.on_battlefield(feeder));
     assert_eq!(t.counters(feeder, counters::PLUS1), 4);
-    assert!(!t.g.obj(pilgrim).tapped);
+    assert!(t.g.obj(pilgrim).tapped);
     assert_eq!(t.zone(spell), Zone::Hand(P0));
+}
+
+#[test]
+fn a_permanent_that_stays_without_its_mana_ability_keeps_the_counters_it_entered_with() {
+    cr!("734.1", "605.1b", "122.6");
+    interp!("illegal-action-reversal-restores-libraries");
+    // The Acolyte's ability can't be performed again (the test's doing: the Swamp it needs is
+    // there in the attempt only), so only what it did with the library stays.
+    let mut t = TestGame::new(2);
+    teeming_grove(&mut t);
+    let acolyte = custom_card(
+        "Tainted Acolyte",
+        "Creature — Cleric",
+        Some((1, 1)),
+        "{T}: Add {B}. Activate only if you control a Swamp.",
+    );
+    let acolyte = t.custom(P0, acolyte, Zone::Battlefield);
+    let feeder = t.library_top(P0, "Spike Feeder");
+    let before = t.g.clone();
+    t.lands(P0, "Swamp", 1);
+    t.activate(P0, acolyte, 0, &[]).unwrap();
+    assert_eq!(t.counters(t.g.current(feeder), counters::PLUS1), 4);
+    t.g.roll_back(before);
+    assert!(!t.g.obj(acolyte).tapped && pool(&t).is_empty());
+    t.settle();
+    let feeder = t.g.current(feeder);
+    assert!(t.on_battlefield(feeder), "{}", t.dump_log());
+    assert_eq!(t.counters(feeder, counters::PLUS1), 4);
 }
 
 #[test]
@@ -327,16 +374,28 @@ fn the_rollback_property_accepts_a_reversal_that_kept_library_actions() {
         .method(CastMethod::Normal)
         .try_go();
     assert!(r.is_err());
-    // The game differs (the Colossus is in the library), but not in what the reversal
-    // must undo (docs/PROPERTIES.md, rollback identity).
+    // The game differs (the Colossus is in the library, and the mana it was sacrificed for
+    // in the pool), but not in what the reversal must undo (docs/PROPERTIES.md, rollback
+    // identity).
     assert!(t.g.reversals.kept > before.reversals.kept);
     assert_ne!(rollback_view(&before), rollback_view(&t.g));
     assert_eq!(undone_difference(&before, &t.g), None);
-    // A payment left in place would be noticed.
+    // A spell left on the stack would be noticed. With no mana ability kept whole, so would
+    // the mana of one, or a payment left in place. (What a kept one may leave:
+    // `the_rollback_property_checks_what_a_kept_mana_ability_left`.)
     let mut wrong = t.g.clone();
-    wrong.objects[mountain.0 as usize].tapped = true;
-    assert!(undone_difference(&before, &wrong).is_some());
+    wrong.stack.clear();
+    let mut stacked = before.clone();
+    stacked.stack.push(fling);
+    assert!(undone_difference(&stacked, &wrong).is_some());
     let mut wrong = t.g.clone();
+    wrong.reversals = before.reversals.clone();
+    assert!(undone_difference(&before, &wrong).is_some(), "the mana");
+    wrong.player_mut(P0).mana_pool.mana.clear();
+    assert_eq!(undone_difference(&before, &wrong), None);
+    let mut tapped = wrong.clone();
+    tapped.objects[mountain.0 as usize].tapped = true;
+    assert!(undone_difference(&before, &tapped).is_some());
     wrong.player_mut(P0).life -= 1;
     assert!(undone_difference(&before, &wrong).is_some());
 }
@@ -355,4 +414,58 @@ fn a_reversal_without_library_actions_restores_the_game_exactly() {
     assert_eq!(format!("{:?}", t.g.players), before);
     assert_eq!(t.g.objects.len(), objects);
     assert_eq!(t.g.reversals.kept, 0);
+}
+
+/// A custom instant with mana cost `cost`: "As an additional cost to cast this spell,
+/// sacrifice an artifact.\nYou gain 1 life."
+fn artifact_toll(t: &mut TestGame, cost: &str) -> ObjectId {
+    let mut def = custom_card(
+        "Artifact Toll",
+        "Instant",
+        None,
+        "As an additional cost to cast this spell, sacrifice an artifact.\nYou gain 1 life.",
+    );
+    let cost = ManaCost::parse(cost).unwrap();
+    def.faces[0].chars.colors = cost.colors();
+    def.faces[0].chars.mana_cost = Some(cost);
+    t.custom(P0, def, Zone::Hand(P0))
+}
+
+#[test]
+fn mana_abilities_whose_mana_paid_for_a_kept_one_stay_too() {
+    cr!("734.1", "605.3b");
+    interp!("reversal-undoes-mana-abilities");
+    let mut t = TestGame::new(2);
+    // A triggered mana ability that draws a card (CR 605.1b).
+    let insight = custom_card(
+        "Fertile Insight",
+        "Enchantment",
+        None,
+        "Whenever you tap a creature for mana, add an additional {G} and draw a card.",
+    );
+    t.custom(P0, insight, Zone::Battlefield);
+    let prism = custom_card(
+        "Living Prism",
+        "Creature — Construct",
+        Some((1, 1)),
+        "{1}, {T}: Add {R}{R}.",
+    );
+    let prism = t.custom(P0, prism, Zone::Battlefield);
+    t.g.objects[prism.0 as usize].summoning_sick = false;
+    let forest = t.lands(P0, "Forest", 1)[0];
+    let island = t.lands(P0, "Island", 1)[0];
+    let top = t.library_top(P0, "Shock");
+    // {U}{R}{R}: the Prism's ability, whose {1} the Forest pays, and the Island's.
+    let spell = artifact_toll(&mut t, "{U}{R}{R}");
+    let r = t.cast(P0, spell).method(CastMethod::Normal).try_go();
+    assert!(r.is_err());
+    assert_eq!(t.zone(t.g.current(top)), Zone::Hand(P0));
+    // "... unless mana from those abilities ... was spent on another mana ability that
+    // wasn't reversed": the Forest stays tapped, its mana spent. The Island's is reversed.
+    assert!(t.g.obj(prism).tapped);
+    assert!(t.g.obj(forest).tapped);
+    assert!(!t.g.obj(island).tapped);
+    assert_eq!(pool(&t), [ManaType::R, ManaType::R, ManaType::G]);
+    assert_eq!(t.zone(spell), Zone::Hand(P0));
+    assert!(t.g.stack.is_empty());
 }

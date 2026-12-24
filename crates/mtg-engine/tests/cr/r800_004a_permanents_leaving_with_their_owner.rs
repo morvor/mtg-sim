@@ -85,6 +85,32 @@ fn a_permanent_that_left_the_game_left_the_battlefield_under_its_controllers_con
 }
 
 #[test]
+fn another_players_ability_stays_as_its_source_leaves_with_its_owner() {
+    cr!("113.7a", "113.8", "608.2h", "800.4a");
+    supported("Prodigal Pyromancer");
+    // "{T}: This creature deals 1 damage to any target." P0 activates it of P2's Pyromancer,
+    // and P2 of P0's, which each of them controls; then P2 leaves the game. P0's ability
+    // resolves, although its source is gone; P2's ceased to exist, although its source is P0's.
+    let mut t = TestGame::with_config(3, GameConfig::free_for_all());
+    let theirs = t.battlefield(P2, "Prodigal Pyromancer");
+    let mine = t.battlefield(P0, "Prodigal Pyromancer");
+    lend(&mut t, P0, theirs);
+    lend(&mut t, P2, mine);
+    t.set_step(P0, Step::PrecombatMain);
+    for (p, source) in [(P0, theirs), (P2, mine)] {
+        t.g.objects[source.0 as usize].summoning_sick = false;
+        let ability = t.activate(p, source, 0, &[Entity::Player(P1)]);
+        assert!(ability.is_ok(), "{ability:?}");
+    }
+    assert_eq!(t.stack_len(), 2);
+    concede(&mut t, P2);
+    assert_eq!(t.stack_len(), 1);
+    assert!(!t.on_battlefield(theirs) && t.on_battlefield(mine));
+    t.resolve_all();
+    assert_eq!(t.life(P1), 19, "{}", t.dump_log());
+}
+
+#[test]
 fn an_attacking_token_leaving_with_its_owner_was_attacking() {
     cr!("506.4", "603.6c", "608.2h", "800.4a");
     supported("Zurgo Stormrender");

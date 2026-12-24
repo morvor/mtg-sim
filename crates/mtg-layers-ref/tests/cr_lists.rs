@@ -3,7 +3,7 @@
 //! one fails its test.
 
 use mtg_data::{comprehensive_rules, cr};
-use mtg_layers_ref::engine::{KEYWORD_COUNTERS, PARTY};
+use mtg_layers_ref::engine::{KEYWORD_COUNTERS, KEYWORD_COUNTER_VARIANTS, PARTY};
 use mtg_layers_ref::mana;
 use mtg_layers_ref::model::{CardType, Color, Supertype, Zone};
 use mtg_layers_ref::subtypes::BASIC_LAND_TYPES;
@@ -79,6 +79,33 @@ fn keyword_counters() {
         ", as well as any variants",
     );
     assert_same("122.1b", &cr, &KEYWORD_COUNTERS.map(String::from));
+}
+
+/// "..., as well as any variants of those keywords": every "X is a variant of [keyword]" in
+/// the sections of 702 on those keywords.
+#[test]
+fn variants_of_the_keyword_counters_keywords() {
+    cr!("122.1b", "702.11d", "702.19c");
+    let rules = comprehensive_rules();
+    let mut cr = Vec::new();
+    for keyword in KEYWORD_COUNTERS {
+        let section = rules
+            .all()
+            .find(|r| r.id.starts_with("702.") && r.text.trim().eq_ignore_ascii_case(keyword))
+            .unwrap_or_else(|| panic!("no section on {keyword}"));
+        let lettered = |id: &str| {
+            id.strip_prefix(section.id.as_str())
+                .is_some_and(|x| x.starts_with(|c: char| c.is_ascii_lowercase()))
+        };
+        for rule in rules.all().filter(|r| lettered(&r.id)) {
+            if let Some((name, _)) = rule.text.split_once(" is a variant of ") {
+                let name = name.trim_matches(['\u{201c}', '\u{201d}', '"']);
+                cr.push(format!("{}: {keyword}", name.to_lowercase()));
+            }
+        }
+    }
+    let ours = KEYWORD_COUNTER_VARIANTS.map(|(form, keyword)| format!("{form}: {keyword}"));
+    assert_same("702", &cr, &ours);
 }
 
 #[test]

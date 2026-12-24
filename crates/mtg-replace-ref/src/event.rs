@@ -264,6 +264,20 @@ pub enum Event {
         count: u32,
         to: Zone,
     },
+    /// The player's life total becomes `amount`: they gain or lose the necessary amount of
+    /// life (CR 119.5), worked out when this instruction is carried out.
+    SetLife {
+        player: PlayerId,
+        amount: u32,
+        #[serde(default)]
+        source: Option<ObjectId>,
+    },
+    /// Every object the player owns in `zones` at the time is put into `to`.
+    MoveAll {
+        player: PlayerId,
+        zones: Vec<Zone>,
+        to: Zone,
+    },
 }
 
 fn one() -> u32 {
@@ -306,6 +320,8 @@ impl Event {
                 | Event::Sacrifice { .. }
                 | Event::Discard { .. }
                 | Event::MoveChosen { .. }
+                | Event::SetLife { .. }
+                | Event::MoveAll { .. }
         ) || matches!(self, Event::Draw { count, .. } if *count != 1)
             || matches!(self, Event::CreateTokens { .. })
     }

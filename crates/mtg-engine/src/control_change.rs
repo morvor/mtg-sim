@@ -60,6 +60,11 @@ pub fn plan_gain_control(
         .filter(|o| g.is_live(*o) && !crate::kw::phasing::is_phased_out(g, *o))
         .collect();
     let p = g.eval_player(who, ctx)?;
+    // "Other players can't gain control of them" (Guardian Beast): one the player can't gain
+    // control of as the effect begins isn't among the objects it affects (CR 101.2, 611.2c),
+    // so it doesn't change hands later, once the prohibition is gone (register
+    // `stopped-control-gain-isnt-retried`).
+    let objs: Vec<ObjectId> = objs.into_iter().filter(|o| !cant_gain(g, *o, p)).collect();
     if objs.is_empty() {
         return None;
     }
@@ -84,6 +89,11 @@ pub fn plan_gain_control(
         },
         changed,
     })
+}
+
+/// Whether `p` can't gain control of `o`, which someone else controls now.
+fn cant_gain(g: &Game, o: ObjectId, p: PlayerId) -> bool {
+    crate::prohibitions::control_gain_prohibited(g, o, g.obj(o).controller, p)
 }
 
 /// A "for as long as [player condition]" duration with the players it names fixed as the
@@ -216,6 +226,11 @@ pub fn exchange(g: &mut Game, a: &Sel, b: &Sel, ctx: &mut Ctx) {
         return;
     };
     if ca == cb {
+        return;
+    }
+    // CR 701.12a: if one of the players can't gain control of their side (Guardian Beast),
+    // no part of the exchange occurs.
+    if xs.iter().any(|o| cant_gain(g, *o, cb)) || ys.iter().any(|o| cant_gain(g, *o, ca)) {
         return;
     }
     for (objs, to) in [(xs, cb), (ys, ca)] {

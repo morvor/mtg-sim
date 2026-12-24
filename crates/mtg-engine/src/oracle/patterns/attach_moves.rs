@@ -88,9 +88,9 @@ fn attach_to_random_other_opponent(
 inventory::submit! { super::EffectPattern { name: "attach moves: attach ~ to another one of your opponents chosen at random", priority: 90, parse: attach_to_random_other_opponent } }
 
 /// "Attach target Aura attached to a creature or land to another permanent of that type."
-/// (Enchantment Alteration): to another creature if its host is a creature, else to
-/// another land (CR 701.3a); a host that's both is treated as a creature, the first type
-/// named.
+/// (Enchantment Alteration): to another creature if its host is a creature, to another land
+/// if it's a land (CR 701.3a), and to either, as the spell's controller chooses, if it's
+/// both (CR 205.2b; register `alteration-host-of-two-types`).
 fn to_another_permanent_of_that_type(block: &str, ctx: &CompileContext) -> Option<Vec<Ability>> {
     let head = block.strip_suffix(" to another permanent of that type.")?;
     if !ctx.is_spell() || block.contains('\n') {
@@ -115,12 +115,17 @@ fn to_another_permanent_of_that_type(block: &str, ctx: &CompileContext) -> Optio
         targets = Some(s.body.targets.clone());
         branches.push((ty, s.body.effect.clone()));
     }
-    let [(ty1, e1), (_, e2)] = <[_; 2]>::try_from(branches).ok()?;
-    let host = Sel::HostOf(Box::new(Sel::Target(0)));
+    let [(ty1, e1), (ty2, e2)] = <[_; 2]>::try_from(branches).ok()?;
+    let either = attach_to_either(&e1, &e2)?;
+    let host_is = |f| Condition::SelMatches(Sel::HostOf(Box::new(Sel::Target(0))), f);
     let effect = Effect::If {
-        cond: Condition::SelMatches(host, Filter::Type(ty1)),
-        then: Box::new(e1),
-        otherwise: Box::new(e2),
+        cond: host_is(Filter::and(vec![Filter::Type(ty1), Filter::Type(ty2)])),
+        then: Box::new(either),
+        otherwise: Box::new(Effect::If {
+            cond: host_is(Filter::Type(ty1)),
+            then: Box::new(e1),
+            otherwise: Box::new(e2),
+        }),
     };
     let mut body = Body::effect(effect);
     body.targets = targets?;
@@ -128,6 +133,32 @@ fn to_another_permanent_of_that_type(block: &str, ctx: &CompileContext) -> Optio
         AbilityKind::Spell(SpellAbility { body }),
         block,
     )])
+}
+
+/// One attachment to a permanent chosen among those either of two could choose.
+fn attach_to_either(a: &Effect, b: &Effect) -> Option<Effect> {
+    let (
+        Effect::Attach {
+            to: Sel::Choose { filter: f1, .. },
+            ..
+        },
+        Effect::Attach { to, .. },
+    ) = (a, b)
+    else {
+        return None;
+    };
+    let Sel::Choose { filter: f2, .. } = to else {
+        return None;
+    };
+    let mut both = a.clone();
+    if let Effect::Attach {
+        to: Sel::Choose { filter, .. },
+        ..
+    } = &mut both
+    {
+        *filter = Filter::Or(vec![f1.clone(), f2.clone()]);
+    }
+    Some(both)
 }
 
 inventory::submit! { AbilityPattern { name: "attach moves: attach target Aura to another permanent of that type", priority: 40, parse: to_another_permanent_of_that_type } }

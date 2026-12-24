@@ -228,7 +228,7 @@ pub fn cost_reductions_from_keywords(
     p: PlayerId,
     card: ObjectId,
     chars: &Characteristics,
-    method: &crate::object::CastMethod,
+    opt: &crate::casting::CastOption,
     cost: &mut Cost,
     x: u32,
 ) {
@@ -239,7 +239,7 @@ pub fn cost_reductions_from_keywords(
             m.reduce_generic(n);
         }
     }
-    crate::kw::cost_reductions(g, p, card, chars, method, cost, x);
+    crate::kw::cost_reductions(g, p, card, chars, opt, cost, x);
 }
 
 /// How much less an affinity ability makes `card` cost to cast for `p` (CR 702.41a:
@@ -474,23 +474,26 @@ pub fn after_damage(g: &mut Game, source: ObjectId, target: Entity, amount: u32,
     crate::kw::after_damage(g, source, target, amount, combat);
 }
 
-/// CR 702.164c toxic: combat damage dealt to a player by a creature with toxic causes that
+/// CR 702.164c: combat damage dealt to a player by a creature with toxic causes that
 /// creature's controller to give the player poison counters equal to its total toxic value
 /// (CR 702.164b), in addition to the damage's other results. The counters that creatures
-/// one player controls give a player with simultaneous combat damage are put as a single
-/// event ("If more than one creature with toxic deals combat damage to a player at the
-/// same time, those counters are placed as a single event"); they're a result of damage,
-/// not an effect.
-pub fn toxic_counters(g: &mut Game, dealt: &[(ObjectId, Entity, u32)], combat: bool) {
+/// one player controls give a player with simultaneous combat damage, infect's included,
+/// are put as a single event ("If more than one creature with toxic deals combat damage to
+/// a player at the same time, those counters are placed as a single event";
+/// `Game::put_batched_damage_counters`); they're a result of damage, not an effect.
+pub fn toxic_counters(
+    g: &Game,
+    dealt: &[(ObjectId, Entity, u32)],
+    combat: bool,
+) -> Vec<crate::actions::DamageCounters> {
     if !combat {
-        return;
+        return vec![];
     }
-    // (controller, player, total toxic value, first source)
-    let mut groups: Vec<(PlayerId, PlayerId, u32, ObjectId)> = Vec::new();
+    let mut out = Vec::new();
     for (source, target, _) in dealt {
-        let Entity::Player(p) = target else {
+        if !matches!(target, Entity::Player(_)) {
             continue;
-        };
+        }
         let toxic: i32 = g
             .obj(*source)
             .chars
@@ -498,19 +501,11 @@ pub fn toxic_counters(g: &mut Game, dealt: &[(ObjectId, Entity, u32)], combat: b
             .filter(|k| k.kind == KeywordKind::Toxic)
             .map(|k| k.n.unwrap_or(0))
             .sum();
-        if toxic <= 0 {
-            continue;
-        }
-        let ctl = g.obj(*source).controller;
-        match groups.iter_mut().find(|(c, q, _, _)| *c == ctl && q == p) {
-            Some(gr) => gr.2 += toxic as u32,
-            None => groups.push((ctl, *p, toxic as u32, *source)),
+        if toxic > 0 {
+            out.push((*target, counters::POISON, toxic as u32, *source));
         }
     }
-    for (_, p, n, source) in groups {
-        let how = crate::event_causes::CounterPut::damage(g, source);
-        g.put_counters(Entity::Player(p), counters::POISON, n, how);
-    }
+    out
 }
 
 /// CR 502.1 / 702.26: phasing during the untap step.

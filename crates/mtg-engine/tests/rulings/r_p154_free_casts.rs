@@ -338,7 +338,7 @@ fn kellan_uses_the_mana_value_of_the_split_half_cast() {
     cr!("202.3d", "709.3a", "709.4b");
     ruling!(
         "Kellan, the Kid",
-        "If the spell you cast that caused Kellan, the Kid’s last ability to trigger is represented by a split card, the characteristics of the half you didn’t cast are ignored while that spell is on the stack. For example, if you cast the Cease half of Cease // Desist from the Murders at Karlov Manor release, that spell’s mana value is 2 because Cease’s mana cost is {1}{B}{G}."
+        "If the spell you cast that caused Kellan, the Kid’s last ability to trigger is represented by a split card, the characteristics of the half you didn’t cast are ignored while that spell is on the stack. For example, if you cast the Cease half of Cease // Desist from the Murders at Karlov Manor release, that spell’s mana value is 2 because Cease’s mana cost is {1}{B/G}."
     );
     supported("Kellan, the Kid");
     supported("Refuse // Cooperate");
@@ -368,8 +368,7 @@ fn kellan_uses_the_mana_value_of_the_split_half_cast() {
     assert!(!was_offered(&t, P0, from, giant));
     assert_eq!(count_named(&t, "Grizzly Bears"), 1);
     assert_eq!(t.life(P0), 16, "Shock and its copy");
-    // Cease itself ({1}{B/G}): mana value 2 on the stack (the ruling's "{1}{B}{G}" is a
-    // typo for the card's cost, see docs/RULING_DISCREPANCIES.md), 8 as a card.
+    // Cease itself ({1}{B/G}): mana value 2 on the stack, 8 as a card.
     let mut t = TestGame::new(2);
     let cd = t.hand(P0, "Cease // Desist");
     assert_eq!(mana_value(&t, cd), 8, "both halves off the stack");

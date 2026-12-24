@@ -642,12 +642,19 @@ pub struct SpendContext {
 /// Permanents that may help pay a cost twice over: the mana ability that sacrifices each
 /// ("Sacrifice this creature: Add {B}{B}.") is activated before the total cost is paid (CR
 /// 601.2g–h), and its card, by then in the payer's graveyard, may be exiled for delve
-/// rather than pay a generic mana (CR 702.66a), `generic` of them at most. Only the
-/// planner uses it (`mana_abilities::plan_payment`), for `kw/delve.rs`.
+/// rather than pay a generic mana (CR 702.66a: `permanents`, `generic` of them at most); or
+/// it may be among the cards that the cost's "exile [cards] from your graveyard" parts take
+/// (`needed`: for each such part, the permanents it accepts and how many of them it takes).
+/// Only the planner uses it (`mana_abilities::plan_payment`), for `kw/delve.rs` and
+/// `cost_order.rs`.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct FedToDelve {
     pub permanents: Vec<ObjectId>,
     pub generic: usize,
+    pub needed: Vec<(Vec<ObjectId>, usize)>,
+    /// The most permanents the payment may sacrifice for their own mana, when there's a
+    /// payment that sacrifices more (`None`: any number).
+    pub most: Option<usize>,
 }
 
 /// Objects another part of a cost takes ("As an additional cost to cast this spell,
@@ -799,6 +806,19 @@ impl PartialEq for ManaRider {
 }
 impl Eq for ManaRider {}
 
+/// Which activation of a mana ability made a unit of mana (`kept_mana_abilities`; 0: none).
+/// Units made by different activations are otherwise the same mana, so comparing two units
+/// ignores it.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct MadeIn(pub u32);
+
+impl PartialEq for MadeIn {
+    fn eq(&self, _: &Self) -> bool {
+        true
+    }
+}
+impl Eq for MadeIn {}
+
 /// A single unit of mana in a pool.
 #[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
 pub struct Mana {
@@ -827,6 +847,9 @@ pub struct Mana {
     /// (Word of Command, `player_control::PlayerControlState::activations`); 0 otherwise.
     #[serde(default)]
     pub activation: u32,
+    /// The activation that made it, for reversing illegal actions (CR 734.1).
+    #[serde(skip)]
+    pub made_in: MadeIn,
 }
 
 impl Mana {
@@ -841,6 +864,7 @@ impl Mana {
             rider: None,
             turn: 0,
             activation: 0,
+            made_in: MadeIn::default(),
         }
     }
     pub fn can_spend(&self, ctx: &SpendContext) -> bool {

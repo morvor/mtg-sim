@@ -74,11 +74,13 @@ fn parse_condition(c: &str) -> Option<Condition> {
         "you lost life last turn" => custom("you_lost_life_last_turn"),
         // CR 400.7d: the spell that became this permanent.
         "you cast it from your hand" | "you cast ~ from your hand" => {
-            Condition::CastFrom(ZoneKind::Hand)
+            Condition::ByYou(Box::new(Condition::CastFrom(ZoneKind::Hand)))
         }
-        "you cast it from exile" | "you cast ~ from exile" => Condition::CastFrom(ZoneKind::Exile),
+        "you cast it from exile" | "you cast ~ from exile" => {
+            Condition::ByYou(Box::new(Condition::CastFrom(ZoneKind::Exile)))
+        }
         "you cast it from your graveyard" | "you cast ~ from your graveyard" => {
-            Condition::CastFrom(ZoneKind::Graveyard)
+            Condition::ByYou(Box::new(Condition::CastFrom(ZoneKind::Graveyard)))
         }
         "no creatures are on the battlefield" => {
             Condition::Not(Box::new(Condition::Exists(Filter::creature())))
@@ -150,7 +152,8 @@ fn parse_counted(c: &str) -> Option<Condition> {
         r.strip_suffix(" in your graveyard")?
     };
     let filter = if phrase == "cards" {
-        Filter::Any
+        // Only cards count: a token in a graveyard isn't a card (CR 108.2b).
+        Filter::Card
     } else {
         let (f, plural, tail) = parse_object_phrase(phrase)?;
         if !plural || !end(tail).is_empty() {

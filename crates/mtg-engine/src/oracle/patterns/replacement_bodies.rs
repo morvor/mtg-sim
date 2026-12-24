@@ -425,11 +425,16 @@ fn enter_only_if_paid(block: &str, _ctx: &CompileContext) -> Option<Vec<Ability>
     )])
 }
 
+/// `Filter::Custom`: a permanent the player can sacrifice as they're instructed to, not
+/// itself changing zones with an entering permanent (`kw/whole_sacrifice.rs`).
+pub const CAN_BE_SACRIFICED: &str = "can be sacrificed";
+
 /// "If ~ would enter, sacrifice a Forest instead. If you do, put ~ onto the battlefield. If
 /// you don't, put it into its owner's graveyard." (Lake of the Dead, Lotus Vale): an
-/// instruction, not an offer: with a Forest, it's sacrificed and ~ enters. It sacrifices
-/// as many as it can (CR 609.3); "if you do" is true only if it sacrificed all of them
-/// (Lotus Vale with one untapped land loses it and goes to the graveyard).
+/// instruction, not an offer: with a Forest, it's sacrificed and ~ enters. What "if you do"
+/// refers to is a cost (CR 118.12), and a cost is paid in full or not at all (CR 118.3): with
+/// one untapped land, Lotus Vale goes to the graveyard and the land stays (register
+/// `enter-sacrifice-instead-partial`).
 fn enter_only_if_sacrificed(text: &str, cost: &Cost) -> Option<Vec<Ability>> {
     let [CostPart::Sacrifice { filter, count }] = cost.parts.as_slice() else {
         return None;
@@ -437,24 +442,35 @@ fn enter_only_if_sacrificed(text: &str, cost: &Cost) -> Option<Vec<Ability>> {
     if cost.mana.is_some() {
         return None;
     }
-    let effect = Effect::seq(vec![
-        Effect::Sacrifice {
-            who: PlayerRef::You,
-            filter: filter.clone(),
-            count: count.clone(),
-        },
-        Effect::If {
-            cond: Condition::Compare(Value::Prev, Cmp::Ge, count.clone()),
-            then: Box::new(Effect::Move {
-                what: Sel::This,
-                to: Destination::battlefield(),
-            }),
-            otherwise: Box::new(Effect::Move {
-                what: Sel::This,
-                to: Destination::zone(ZoneKind::Graveyard),
-            }),
-        },
-    ]);
+    let to_graveyard = || {
+        Box::new(Effect::Move {
+            what: Sel::This,
+            to: Destination::zone(ZoneKind::Graveyard),
+        })
+    };
+    let can_be_sacrificed = Value::Count(Filter::and(vec![
+        filter.clone(),
+        Filter::Custom(CAN_BE_SACRIFICED.into()),
+    ]));
+    let effect = Effect::If {
+        cond: Condition::Compare(can_be_sacrificed, Cmp::Ge, count.clone()),
+        then: Box::new(Effect::seq(vec![
+            Effect::Sacrifice {
+                who: PlayerRef::You,
+                filter: filter.clone(),
+                count: count.clone(),
+            },
+            Effect::If {
+                cond: Condition::Compare(Value::Prev, Cmp::Ge, count.clone()),
+                then: Box::new(Effect::Move {
+                    what: Sel::This,
+                    to: Destination::battlefield(),
+                }),
+                otherwise: to_graveyard(),
+            },
+        ])),
+        otherwise: to_graveyard(),
+    };
     let def = ReplacementDef {
         event: ReplacementEvent::EntersBattlefield(Filter::Source),
         action: ReplacementAction::Instead(Box::new(effect)),

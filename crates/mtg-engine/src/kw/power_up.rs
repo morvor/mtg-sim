@@ -74,34 +74,36 @@ impl KeywordRules for PowerUp {
     }
 
     /// CR 702.193a–b: reduced by the permanent's mana cost if it entered this turn.
-    fn activation_cost(&self, g: &Game, _p: PlayerId, src: ObjectId, a: &Ability, cost: &mut Cost) {
+    fn activation_cost_changes(
+        &self,
+        g: &Game,
+        _p: PlayerId,
+        src: ObjectId,
+        a: &Ability,
+    ) -> Vec<CostChange> {
         if !is_power_up(a) {
-            return;
+            return vec![];
         }
         let o = g.obj(src);
         // "Power-up abilities of other creatures you control cost {N} less to activate."
-        for (s, ctl, name) in &g.statics.customs {
-            let Some(n) = name
-                .strip_prefix(OTHERS_COST_LESS)
-                .and_then(|n| n.parse::<u32>().ok())
-            else {
-                continue;
-            };
-            if *s != src && *ctl == o.controller && o.is_creature() {
-                if let Some(m) = cost.mana.as_mut() {
-                    m.reduce_generic(n);
-                }
-            }
-        }
-        if o.zone != Zone::Battlefield || o.entered_turn != g.turn.number {
-            return;
-        }
-        let (Some(by), Some(m)) = (o.chars.mana_cost.clone(), cost.mana.as_mut()) else {
-            return;
-        };
-        crate::cost_rules::reduce_by(m, &by, false, |_, cur, s| {
-            crate::cost_rules::default_half(cur, s)
+        let others = g.statics.customs.iter().filter_map(|(s, ctl, name)| {
+            let n = name.strip_prefix(OTHERS_COST_LESS)?.parse().ok()?;
+            let applies = *s != src && *ctl == o.controller && o.is_creature();
+            applies.then_some(CostChange::ReduceGeneric(Value::Const(n)))
         });
+        let mut changes: Vec<CostChange> = others.collect();
+        if o.zone == Zone::Battlefield && o.entered_turn == g.turn.number {
+            changes.extend(
+                o.chars
+                    .mana_cost
+                    .clone()
+                    .map(|mana| CostChange::ReduceMana {
+                        mana,
+                        colored_only: false,
+                    }),
+            );
+        }
+        changes
     }
 
     fn on_event(&self, g: &mut Game, ev: &Event) {

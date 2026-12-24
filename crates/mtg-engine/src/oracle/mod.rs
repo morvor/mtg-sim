@@ -173,7 +173,9 @@ pub fn compile(text: &str, ctx: &CompileContext) -> Compiled {
             Some(mut abilities) => {
                 // A static permission and its "this way" rider (CR 607.2h).
                 patterns::played_this_way::link_riders(&mut abilities, bi);
-                out.abilities.append(&mut abilities)
+                // "... and the rest ..." with one verb: one move (CR 608.2f).
+                out.abilities
+                    .append(&mut crate::one_move::join(abilities, &block))
             }
             None => {
                 out.unsupported.push(block.clone());
@@ -196,6 +198,12 @@ pub fn compile(text: &str, ctx: &CompileContext) -> Compiled {
     }
     CARD_NAME.with(|r| *r.borrow_mut() = prev_name);
     out
+}
+
+/// The abilities of `block`, another of the card's blocks than the one being read ("It gains
+/// ~'s other abilities"), as [`compile`] reads them.
+pub(crate) fn parse_other_block(block: &str, ctx: &CompileContext) -> Option<Vec<Ability>> {
+    parse_ability(block, ctx).map(|v| crate::one_move::join(v, block))
 }
 
 /// `a` with the block text `text` (an ability parsed from another wording of its block

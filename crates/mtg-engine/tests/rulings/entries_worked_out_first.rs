@@ -490,6 +490,7 @@ fn what_is_used_instead_of_entering_or_as_a_permanent_enters_goes_to_the_first_e
 #[test]
 fn kalitas_zombie_enters_tapped_when_thalia_dies_alone() {
     cr!("614.4", "614.6", "616.1f", "616.2");
+    rulesguru!(1735);
     interp!("replacing-instructions-run-as-the-effect-applies");
     supported("Kalitas, Traitor of Ghet");
     supported("Thalia, Heretic Cathar");

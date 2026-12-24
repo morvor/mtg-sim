@@ -42,9 +42,50 @@ row 93)
 Ooze and Amy Rose can't choose themselves as "other target creature": keep, high (Wizards' Japanese printings say "not this one")
 54 (added 20:55, from shared-turns-your-turn) `active-player-who-controls-the-target`: Two-Headed Giant, Delirium on the opposing team's turn: any active player's creature can be the target, and its controller is
 "that player" (also Arcum's Whistle, Nettling Imp, Norritt): keep, medium (805.9 read to the letter has the choice made again as the effect is applied; no source on it)
+41, new evidence (Dec 24, 00:30): two judges' answers on cipher itself (Kitachewsky, NetRep, 2013; James Bennett, Cranial Insertion 855, 2013: "the trigger can use its last known information and make a copy"), and the
+rulings for "no copy" (Isochron Scepter, Spellweaver Helix) are about linked abilities (607.2a), which cipher isn't: recommend **change** (70), withdrawing "keep".
+55 (added 00:30 Dec 24, from engine-fixes-dec23-3) `stopped-control-gain-isnt-retried`: Metallic Mastery on an artifact Guardian Beast protects does nothing, also after the Beast becomes tapped: keep (80) |
+56 (same) `token-copy-of-a-card-the-cost-exiled`: Osgir's tokens are made though the exiled card has left exile: keep (80); and `exiled-cards-copied-only-while-in-exile` (Baron Helmut Zemo, decided by the coordinator, not the
+user) should then **change** to match (75: 400.7j, 608.2h, release notes of June 12, 2026) | 57 (same) `prevention-followup-loops`: two Comeuppances answering each other: a draw; if someone has a choice, they must choose differently:
+keep (85: Milne 2015, on two Comeuppances) | 58 (same) `card-type-target-judged-by-its-type`: Uldaros Theorix: only the target that lost the type it was chosen for is illegal: keep (75) | 59 (same)
+`noted-mana-excludes-cost-increases`: Ice Cauldron notes only the mana spent on {X}, not Suppression Field's {2}: keep (85; goes with item 19) | 60 (same) `phyrexian-symbol-announced-as-life-isnt-reduced`: Morophon doesn't remove a
+Phyrexian symbol announced as 2 life; announce mana to have it reduced: keep (80; adds a case to the user's Nov 11 entry) | 61 (same) `rest-put-in-the-library-at-the-same-time`: surveil Nexus of Fate and keep another card on
+top: the other card is on top after the shuffle: keep (85: Long 2018, Milne 2017)
+62 (added 01:25 Dec 24, from engine-fixes-dec23) `permanent-cant-be-attacked-at-declaration`: The Aetherspark attached to a creature "can't be attacked": Hero of Bladehold's tokens can still enter attacking it: keep (85: 508.4c, Tabak 2016) |
+63 (same) `could-produce-with-an-x-in-the-cost`: Reflecting Pool beside Dreadship Reef with no counters: X counts as 1 or more, so it can make blue or black: keep (85: 106.7) | 64 (same; a policy) `source-exiled-or-exerted-for-mana-last`:
+automatic payment may exile or exert a permanent for mana (Ether, Arena of Glory) as a last resort: keep
+65 (added 02:25 Dec 24, from engine-fixes-dec23-5; a policy) `unaffordable-choices-arent-offered`: targets, numbers of targets, modes and X that no way of paying could complete aren't offered: keep | 66 (same)
+`flagbearer-among-the-announced-number`: "up to two targets" and a Flagbearer: you may announce none; with one or more, a Flagbearer must be among them: keep (80: 601.2c) | 67 (same) `copy-keeps-the-defending-player`: Twincast on
+Yare: the copy keeps the original's defending player: keep (75: 707.10) | 68 (same) `drawing-once-for-each-age-counter-is-drawing-multiple-cards`: Psychic Vortex with Spirit of the Labyrinth and two age counters can't be paid: keep
+(80: 121.2b, 702.24a)
+69 (added 05:12 Dec 24, from replace-ref-update) `unpreventable-damage-once-per-source`: Phantom Tiger blocked by two creatures whose damage can't be prevented: one counter for each source: keep (65: Unstable Footing, Leyline of
+Punishment; against: Undergrowth Champion 2015) | 70 (same) `cant-effects-exist-as-the-replaced-event-is-proposed`: The Darkness Crystal exiling an opponent's Rampaging Ferocidon: you don't gain the 2 life: keep (75) |
+71 (registered by engine-fixes-dec23-2 and missed until now) `replaced-entry-is-the-entry-as-modified`: Lotus Vale enters together with the other permanents and as the instruction says (tapped with Splendid Reclamation): keep (85; follows
+from row 90) | 72-76 (from research-settled-1 and engine-fixes-dec23-2, to present once research-settled-1 has reported): `entering-counters-dont-count-as-it-enters`, `taken-spell-stays-with-its-taker`,
+`replaced-entry-does-nothing-as-it-enters`, `what-moves-with-an-entering-permanent-isnt-used-for-its-entering`, `single-source-lethal-damage-from-this-turns-damage` (row 19, confirmed 95). `dig-chosen-then-rest-separate-moves` and
+`land-played-this-way-enters-tapped-is-ordered` are research-settled-1's to settle (rows 91 and 90).
 
-C. Project: 32 merge PR #4 after diff-triage-1 | 33 card-data refresh once the running workers land (row 55) | 34 judge-audit-3 (row 51), roundtrip-probe-1, property-tests-3 (row 58): start | 35 RulesGuru's ~20
+77 (added Dec 24, from research-settled-1 point 4) `chosen-card-that-cant-enter-as-what-it-would-be`. Row 90 is still with research-settled-1.
+78 (added Dec 24, from Jess Dunks's answer of Aug 2, 2026: docs/agents/reports/data-sources-dec24/README.md) `for-each-tokens-counters-life-one-event`: Tempt with Bunnies, a repeated series of different actions. Asked Dec 24.
+79-89 (added Dec 24, from rulesguru-1; researched online by an investigator and a skeptic): 79 `since-your-last-turn-ended-without-a-last-turn`, 80 `duration-ended-by-its-own-effect`, 81 `triggers-put-on-the-stack-one-after-another`,
+82 `could-produce-from-a-card-the-unpaid-cost-would-mill`, 83 `cornered-market-names-the-card-played`, 84 `x-of-a-copiers-spell-isnt-a-copied-abilitys-x`, 85 `aura-judged-as-it-would-be-on-the-battlefield`,
+86 `already-on-the-battlefield-isnt-put-onto-it`, 87 `replacement-effects-modify-an-exchange-of-zones`, 88 `volraths-shapeshifter-over-volraths-shapeshifter`, 89 `text-changes-dont-depend-on-each-other`.
+Evidence against a decided reading, for final-decision-review: `conditional-attack-requirements-in-force` (RulesGuru 1210, not official).
+78, corrected Dec 24: the evidence is split, so "keep, marked unresolvable by the current rules" is now recommended (about 55%): Matt Tabak answered the same question the other way (Feb 19 and 20, 2025), and Jess Dunks's answer of Feb 20,
+2026 on Braids, Arisen Nightmare too; Dunks, Aug 3, 2026: "One of these answers is probably wrong." (docs/agents/reports/judge-audit-3.md)
+90-94 (added Dec 24, from judge-audit-3): 90 `state-trigger-one-at-a-time`, 91 `state-trigger-never-put-on-the-stack-triggers-again`, 92 `changing-a-target-to-a-named-one-is-choosing-it`,
+93 `optional-action-on-each-when-some-cant`, 94 `die-modifier-once-for-each-die-rolled`.
+72 (kept): more evidence both ways in judge-audit-3's report, to be added to the entry.
+95 (added Dec 24, from roundtrip-probe-1): `another-target-than-the-triggering-object`.
+96-98 (added Dec 24, from user-decisions-dec23-d): 96 `type-given-on-returning-goes-with-the-creature-type`, 97 `replaced-spell-or-ability-exiles-the-permanent-too`, 98 `a-cost-isnt-a-spell-or-ability-exiling-a-permanent` (97 and 98
+are what the answer on item 6 leaves open).
+99-100 (added Dec 24, from rulesguru-2): 99 `soulbond-pair-ends-as-either-creature-phases-out`, 100 `manifested-card-is-a-creature-card-as-it-is-on-the-battlefield`.
+To tell the user: Lich and Infernal Denizen now sacrifice all or nothing, following their Lotus Vale answer (RulesGuru 175 disagrees; Egon's ruling of 2021-02-05 and CR 118.12 support it).
+101 (added Dec 24, from diff-triage-3; a policy of the automatic payment, which no outside source decides) `automatic-mana-payment`: Disfigure with Caves of Koilos and Blood Pet: take 1 damage or sacrifice the Pet? The entry says both.
+
+C. Project: 32 merge PR #4: done Dec 23, 21:07 | 33 card-data refresh once the running workers land (row 55) | 34 judge-audit-3 (row 51), roundtrip-probe-1, property-tests-3 (row 58): start | 35 RulesGuru's ~20
 unregistered questions (asked because expert Q&A corpora weren't approved) | 36 CLAUDE.md: scheduled CI and stack-diff (a worker's edit was refused by a permission check)
+37 (Dec 24, from data-refresh): conjure on paper cards (14 cards): supported (recommended), with "perpetually" and boons still deferred? Its rules are only in the Mystery Booster Commander Edition release notes (2026-08-03).
 
 Weak contradictions where the recommendation is to leave the user's answer: Araumi's encore; Corruption of Towashi; row 74; Archenemy subgames; subgame first player; conspiracies with two players; Desecrated Tomb with
 Torpor Orb (withdrawn ruling); Burning-Rune Demon; Faebloom Trick with Doubling Season; Twilight Diviner; number guesses.

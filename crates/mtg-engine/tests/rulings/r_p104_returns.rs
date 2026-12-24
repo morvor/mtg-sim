@@ -171,6 +171,28 @@ fn admiral_brass_base_pt_overwrites_earlier_setters_only() {
     assert_eq!(t.pt(pirate), (6, 6));
 }
 
+/// "It has base power and toughness 4/4" applies simultaneously with the Pirate's entering
+/// (CR 611.2e, "has [characteristic]"): Garruk's Uprising ("Whenever a creature you control
+/// with power 4 or greater enters, draw a card.") sees a 4/4. The haste it "gains" comes after.
+#[test]
+fn a_pirate_admiral_brass_returns_enters_with_base_power_4() {
+    cr!("611.2e", "603.6a");
+    supported("Garruk's Uprising");
+    let mut t = TestGame::new(2);
+    t.battlefield(P0, "Admiral Brass, Unsinkable");
+    t.battlefield(P0, "Garruk's Uprising");
+    let pirate = t.graveyard(P0, "Siren Stormtamer");
+    let hand = t.hand_size(P0);
+    t.answer_yes(P0, true);
+    t.answer_targets(P0, &[obj(pirate)]);
+    t.advance_to(P0, Step::BeginningOfCombat);
+    t.resolve_all();
+    assert_eq!(t.pt(pirate), (4, 4));
+    let haste = mtg_engine::keywords::KeywordKind::Haste;
+    assert!(crate::r_p052_common::has_kw(&t, pirate, haste));
+    assert_eq!(t.hand_size(P0), hand + 1);
+}
+
 /// The cards were returned to the battlefield: Hangarback Walker (first) entered with no
 /// counters and died as a 0/0, so it's a new object in the graveyard.
 fn assert_returned(t: &TestGame, cards: &[ObjectId]) {

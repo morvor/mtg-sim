@@ -2382,6 +2382,20 @@ pub(crate) fn name_referents(trigger: &TriggerCond) -> NamedGuard {
     NamedGuard
 }
 
+/// Adds phrases to those the trigger condition being compiled names, which keep their
+/// meaning (see `source_condition_referents`).
+pub(crate) fn name_also(more: Vec<(String, Sel)>) {
+    NAMED.with(|n| {
+        if let Some(v) = n.borrow_mut().as_mut() {
+            for (p, s) in more {
+                if !v.iter().any(|(q, _)| *q == p) {
+                    v.push((p, s));
+                }
+            }
+        }
+    });
+}
+
 pub(crate) struct NamedGuard;
 
 impl Drop for NamedGuard {

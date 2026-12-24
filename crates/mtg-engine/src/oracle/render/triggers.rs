@@ -287,7 +287,13 @@ impl Renderer<'_> {
             s.push_str(" This ability triggers only once each turn.");
         }
         if t.do_once_per_turn {
-            s.push_str(" Do this only once each turn.");
+            // (Before "Whenever you reveal a card ... this way", a reflexive trigger:
+            // Priority Boarding.)
+            let once = " Do this only once each turn.";
+            match s.find(super::custom_nodes::WHENEVER_YOU_REVEAL) {
+                Some(at) => s.insert_str(at, once),
+                None => s.push_str(once),
+            }
         }
         match t.limit {
             Some(TriggerLimit::Once) => s.push_str(" This ability triggers only once."),
@@ -1469,28 +1475,6 @@ impl Renderer<'_> {
                 let n = self.noun_det(&f, Det::A);
                 Ev::new("you", format!("reveal {n} this way"))
             }
-            // "Whenever you reveal a card with mana value less than the result this way"
-            // (Priority Boarding): revealed by the linked ability
-            // (`kw/revealed_this_way.rs`).
-            TriggerCond::Custom(n) if n == crate::kw::revealed_this_way::REVEALED_THIS_WAY => {
-                Ev::new("you", "reveal a card this way".to_string())
-            }
-            TriggerCond::Where {
-                trigger,
-                cond: Condition::SelMatches(Sel::TriggerObject, f),
-            } if matches!(trigger.as_ref(), TriggerCond::Custom(n)
-                if n == crate::kw::revealed_this_way::REVEALED_THIS_WAY) =>
-            {
-                let n = match f {
-                    Filter::ManaValue(Cmp::Lt, v)
-                        if matches!(v.as_ref(), Value::Custom(c) if c == crate::dice::THE_RESULT) =>
-                    {
-                        "a card with mana value less than the result".to_string()
-                    }
-                    f => self.noun_det(f, Det::A),
-                };
-                Ev::new("you", format!("reveal {n} this way"))
-            }
             // "Whenever one or more creatures attack you": attacking you, not a
             // planeswalker or battle (the attacked permanent, CR 506.3, 508.1b).
             TriggerCond::Where {
@@ -1975,6 +1959,20 @@ impl Renderer<'_> {
                 }
             }
             TriggerCond::Batched { trigger, per } => {
+                // "Whenever enchanted player is attacked" (once, whoever attacks them).
+                if let (
+                    TriggerCond::PlayerAttacked {
+                        attacker: PlayerRel::Any,
+                        defender,
+                        with: Filter::Type(CardType::Creature),
+                        min: 1,
+                    },
+                    BatchPer::Player,
+                ) = (trigger.as_ref(), per)
+                {
+                    let d = self.player_filter_object(defender);
+                    return Ev::new("", format!("{d} is attacked"));
+                }
                 // Once per object (or per source) in a batch is how "whenever a creature is
                 // dealt damage" works anyway (CR 603.2c); once per batch or per player is
                 // "one or more".
@@ -2063,11 +2061,10 @@ impl Renderer<'_> {
                         format!(" with {} or more {n}", number_word(*m as i32))
                     }
                 };
-                // "Whenever enchanted player is attacked".
                 if a == "a player" && w == " with one or more creatures" {
                     return Ev::new(
                         "",
-                        format!("{{alt:a player attacks {d}{w}|a player attacks {d}|{d} is attacked}}"),
+                        format!("a player attacks {d} {{opt:with one or more creatures}}"),
                     );
                 }
                 // Only creatures attack (CR 508.1a): "whenever you attack a player" is

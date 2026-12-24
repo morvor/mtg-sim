@@ -672,8 +672,8 @@ pub fn sources_dealt_damage_to_it(
 
 /// "If that creature has haste and ~ doesn't, put a haste counter on ~. Do the same for
 /// flying, first strike, ..., and vigilance." (Super-Adaptoid): the sentence again for
-/// each listed keyword in place of the first (each a keyword counter, CR 122.1b), in that
-/// order.
+/// each listed keyword in place of the first (each a keyword counter, CR 122.1b; one of each
+/// variant of the keyword, CR 702.1c), in that order.
 fn do_the_same_for(block: &str, ctx: &crate::oracle::CompileContext) -> Option<Vec<Ability>> {
     let t = block.trim();
     let lower = t.to_lowercase();
@@ -720,6 +720,9 @@ fn do_the_same_for(block: &str, ctx: &crate::oracle::CompileContext) -> Option<V
             .map(|a| {
                 let mut d = (*a).clone();
                 d.text = t.to_string();
+                if let AbilityKind::Triggered(t) = &mut d.kind {
+                    super::keyword_repetition::variant_counters_on_this(&mut t.body.effect);
+                }
                 std::sync::Arc::new(d)
             })
             .collect(),

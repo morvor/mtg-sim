@@ -501,6 +501,11 @@ pub fn copied_referent(phrase: &str, it: &Sel) -> Sel {
 /// That includes a permanent remembered in a variable as the card it became when it left
 /// the battlefield ("Whenever you sacrifice ~ or another artifact, ... at the beginning of
 /// the next end step, create a token that's a copy of that artifact").
+///
+/// "The exiled card" the ability's cost exiled ("Exile an artifact card ... from your
+/// graveyard: Create two tokens that are copies of the exiled card", Osgir) is that card
+/// (CR 400.7j), copied as it last existed in exile once it has left (CR 608.2h;
+/// interpretation `token-copy-of-a-card-the-cost-exiled`).
 pub fn token_copy_sources(g: &mut Game, sel: &Sel, ctx: &mut Ctx) -> Vec<ObjectId> {
     // CR 608.2h: an Aura that was attached to nothing as it last existed on the battlefield
     // (its permanent left first) has no "enchanted permanent" to copy.
@@ -594,13 +599,21 @@ pub fn copy_cards(
             // "Copy that card" (God-Eternal Kefnet): the card the trigger names, as it
             // last existed if it has since left that zone (CR 608.2h); the copy is still
             // created where the card was (interpretation
-            // `copy-of-a-card-that-left-is-made-where-it-was`). Cards described by where
-            // they are ("the exiled card", cards exiled with ~) aren't copied once they've
-            // left it (CR 607.2a; Isochron Scepter's ruling).
-            let trigger_card = matches!(what, Sel::TriggerObject);
+            // `copy-of-a-card-that-left-is-made-where-it-was`). So are the cards the
+            // ability's own cost exiled ("Copy those exiled cards", Baron Helmut Zemo; CR
+            // 400.7j; interpretation
+            // `cards-the-cost-exiled-copied-from-last-known-information`) and an encoded
+            // card (interpretation `cipher-copies-the-card-from-last-known-information`).
+            // Cards a linked ability exiled ("the exiled card", cards exiled with ~) aren't
+            // copied once they've left exile (CR 607.2a; Isochron Scepter's ruling).
+            let known_card = match what {
+                Sel::TriggerObject => true,
+                Sel::Var(v) => [crate::zones::COST_EXILED, crate::kw::cipher::ENCODED].contains(v),
+                _ => false,
+            };
             // CR 707.12: created in the zone the object is in.
             for o in g.resolve_objects(what, ctx) {
-                if !g.is_live(o) && !enchanted && !trigger_card {
+                if !g.is_live(o) && !enchanted && !known_card {
                     continue;
                 }
                 let ob = g.obj(o).clone();

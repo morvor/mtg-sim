@@ -38,6 +38,13 @@ pub struct Ctx {
     /// these instead of the permanents now.
     #[serde(skip)]
     pub battlefield_before: Option<std::sync::Arc<Vec<ObjectId>>>,
+    /// For what's done instead of one of several simultaneous events: the objects, by
+    /// number, that the event's other parts have put where they are. It's one event (CR
+    /// 614.6), so it doesn't find them there: Nefarious Lich's "exile that many cards from
+    /// your graveyard instead" doesn't find a card milled instead of other damage
+    /// (`Game::carry_out_instead`).
+    #[serde(skip)]
+    pub arrived_meanwhile: Option<std::ops::Range<u32>>,
     /// Current player in a "for each player" loop.
     pub iter_player: Option<PlayerId>,
     /// Whether the last instruction was done, as "If [a player] [does, doesn't, or can't]"
@@ -1087,11 +1094,14 @@ impl Game {
             // ("When ~ dies, return another target artifact card from your graveyard").
             Filter::Other => ctx.source.is_none_or(|s| s != id && self.current(s) != id),
             Filter::In(sel) => self.eval_sel(sel, ctx).contains(&Entity::Object(id)),
-            // CR 609.7a: a chosen permanent spell is also the permanent it becomes.
+            // CR 400.7c, 609.7a: a chosen permanent spell is also the permanent it becomes as
+            // it resolves (which has a record of how it was cast; the card of a countered
+            // one that Desertion puts onto the battlefield hasn't).
             Filter::Objects(v) => v.iter().any(|x| {
                 *x == id
                     || (self.obj(*x).zone == Zone::Stack
                         && o.zone == Zone::Battlefield
+                        && o.cast.is_some()
                         && self.current(*x) == id)
             }),
             Filter::AttachedToSource => ctx.source.is_some_and(|s| {
@@ -1325,18 +1335,19 @@ impl Game {
             .collect()
     }
 
-    /// For counting permanents "attached to" an object that has left the battlefield: the
-    /// ones attached to it as it last existed there (CR 608.2h) that the count of the
-    /// battlefield misses. One that has left the battlefield too (an Aura put into a
-    /// graveyard as a state-based action, CR 704.5m: a new object, CR 400.7) is judged as
-    /// it last existed; one attached to another object since is judged as it is. One
-    /// still unattached on the battlefield is among [`Game::objects_matching`] already
-    /// (`Filter::AttachedToAnyOf` follows its `last_attached_to`), and one that was
-    /// unattached before the object left isn't among those it records.
-    fn left_attachments_matching(&self, f: &Filter, ctx: &Ctx) -> usize {
+    /// For counting permanents "attached to" an object that has left the battlefield, or
+    /// phased out (CR 702.26b), and for an instruction done "for each" of them: the ones
+    /// attached to it as it last existed there (CR 608.2h) that the battlefield doesn't show.
+    /// One that has left the battlefield too (an Aura put into a graveyard as a state-based
+    /// action, CR 704.5m: a new object, CR 400.7) is judged as it last existed; one attached
+    /// to another object since is judged as it is. One still unattached on the battlefield is
+    /// among [`Game::objects_matching`] already (`Filter::AttachedToAnyOf` follows its
+    /// `last_attached_to`), and one that was unattached before the object left isn't among
+    /// those it records.
+    pub(crate) fn left_attachments_matching(&self, f: &Filter, ctx: &Ctx) -> Vec<ObjectId> {
         // Target legality looks at what is attached now, as `Filter::AttachedToAnyOf`.
         if ctx.target_legality || f.zone().is_some_and(|z| z != ZoneKind::Battlefield) {
-            return 0;
+            return vec![];
         }
         let host = |x: &Filter| matches!(x, Filter::AttachedToAnyOf(_));
         // The host selection, and the rest of the filter.
@@ -1344,18 +1355,20 @@ impl Game {
             Filter::AttachedToAnyOf(s) => (s, Filter::Any),
             Filter::And(v) if v.iter().filter(|x| host(x)).count() == 1 => {
                 let Some(Filter::AttachedToAnyOf(s)) = v.iter().find(|x| host(x)) else {
-                    return 0;
+                    return vec![];
                 };
                 (
                     s,
                     Filter::And(v.iter().filter(|x| !host(x)).cloned().collect()),
                 )
             }
-            _ => return 0,
+            _ => return vec![],
         };
         let mut seen: Vec<ObjectId> = Vec::new();
         for h in self.eval_sel(sel, ctx).iter().filter_map(|e| e.object()) {
-            if self.is_live(h) {
+            // (As it last existed: it may have left the game while phased out, CR 702.26k.)
+            let phased_out = self.obj(h).phased_out;
+            if self.is_live(h) && !phased_out {
                 continue;
             }
             let Some(l) = self.obj(h).left_battlefield.as_deref() else {
@@ -1364,8 +1377,15 @@ impl Game {
             for a in &l.attachments {
                 // Still on the battlefield: counted there unless attached to another
                 // object since; phased out, it's treated as though it doesn't exist (CR
-                // 702.26b).
-                if self.is_live(*a) && (self.obj(*a).phased_out || self.matches(*a, f, ctx)) {
+                // 702.26b), unless `h` phased out with it.
+                let ob = self.obj(*a);
+                if self.is_live(*a)
+                    && if ob.phased_out {
+                        !phased_out
+                    } else {
+                        self.matches(*a, f, ctx)
+                    }
+                {
                     continue;
                 }
                 if !seen.contains(a) && self.matches(*a, &rest, ctx) {
@@ -1373,7 +1393,7 @@ impl Game {
                 }
             }
         }
-        seen.len()
+        seen
     }
 
     /// Enumerates objects matching a filter in the filter's zone (battlefield by default).
@@ -1429,6 +1449,10 @@ impl Game {
                     .collect();
             }
         }
+        let there = |id: &ObjectId| {
+            let new = ctx.arrived_meanwhile.as_ref();
+            new.is_none_or(|new| !new.contains(&id.0))
+        };
         // "All cards from target player's hand and graveyard": several zones.
         if f.zone().is_none() {
             if let Some(mut zones) = alternative_zones(f) {
@@ -1441,7 +1465,7 @@ impl Game {
                 return zones
                     .into_iter()
                     .flat_map(|z| self.objects_in_zone_kind(z))
-                    .filter(|id| self.matches(*id, f, ctx))
+                    .filter(|id| there(id) && self.matches(*id, f, ctx))
                     .collect();
             }
         }
@@ -1451,7 +1475,7 @@ impl Game {
             _ => self.objects_in_zone_kind(zone),
         };
         ids.into_iter()
-            .filter(|id| self.matches(*id, f, ctx))
+            .filter(|id| there(id) && self.matches(*id, f, ctx))
             .collect()
     }
 
@@ -1500,8 +1524,15 @@ impl Game {
             Sel::AllTargets => ctx.targets.iter().flatten().copied().collect(),
             // CR 731.3c: an effect that finds the new object a merged permanent became
             // finds all of them.
+            // (A card revealed on top of its library again is still the one stored, CR 401.6.)
             Sel::Var(v) => {
-                crate::merge::with_components_of(self, ctx.vars.get(v).cloned().unwrap_or_default())
+                let mut stored = ctx.vars.get(v).cloned().unwrap_or_default();
+                for e in &mut stored {
+                    if let Entity::Object(o) = e {
+                        *o = crate::zones::revealed_again(self, *o);
+                    }
+                }
+                crate::merge::with_components_of(self, stored)
             }
             Sel::EventsDuring(w, cond) => crate::history_query::objects_during(self, w, cond, ctx)
                 .into_iter()
@@ -1899,7 +1930,7 @@ impl Game {
             Value::Const(n) => *n as i64,
             Value::X => ctx.x as i64,
             Value::Count(f) => crate::relational::count(self, f, ctx).unwrap_or_else(|| {
-                (self.objects_matching(f, ctx).len() + self.left_attachments_matching(f, ctx))
+                (self.objects_matching(f, ctx).len() + self.left_attachments_matching(f, ctx).len())
                     as i64
             }),
             Value::CountSel(s) => self.info_sel_now(s, ctx).len() as i64,
@@ -2311,6 +2342,39 @@ impl Game {
                 .cast_info(ctx)
                 .is_some_and(|c| c.paid.iter().any(|p| p == name)),
             Condition::WasCast => self.cast_info(ctx).is_some_and(|c| c.was_cast),
+            Condition::ByYou(c) => {
+                // The part that says which object was cast.
+                fn about(c: &Condition) -> Option<&Condition> {
+                    match c {
+                        Condition::SelMatches(..) => Some(c),
+                        Condition::And(v) | Condition::Or(v) => v.iter().find_map(about),
+                        Condition::Not(c) => about(c),
+                        _ => None,
+                    }
+                }
+                // "From your hand" (graveyard, library): not from an opponent's.
+                fn from_yours(g: &Game, c: &Condition, ctx: &Ctx) -> bool {
+                    match c {
+                        Condition::CastFrom(ZoneKind::Hand) => g
+                            .cast_info(ctx)
+                            .is_some_and(|i| i.from_hand_of == Some(ctx.controller)),
+                        Condition::CastFrom(ZoneKind::Graveyard | ZoneKind::Library) => {
+                            ctx.source.is_some_and(|s| g.obj(s).owner == ctx.controller)
+                        }
+                        Condition::And(v) => v.iter().all(|c| from_yours(g, c, ctx)),
+                        _ => true,
+                    }
+                }
+                let you = |i: Option<&CastInfo>| i.is_some_and(|i| i.by == Some(ctx.controller));
+                let by_you = match about(c).unwrap_or(c) {
+                    Condition::SelMatches(sel, _) => self
+                        .eval_sel_objects(sel, ctx)
+                        .into_iter()
+                        .all(|o| you(crate::kw::cast_history::object_cast(self, o))),
+                    _ => you(self.cast_info(ctx)),
+                };
+                by_you && from_yours(self, c, ctx) && self.eval_cond(c, ctx)
+            }
             Condition::PrevHappened => ctx.prev_happened,
             Condition::PutThisWay(_) => ctx.prev_happened && !ctx.only_started,
             Condition::PrevChosen => ctx.prev_chosen,
@@ -2411,12 +2475,12 @@ impl Game {
 }
 
 impl Game {
-    /// Whether `gone`, a permanent that has left the battlefield during this combat, was
-    /// part of the block of `blocker` and `attacker` as it last existed on the battlefield
-    /// (CR 113.7a, 608.2h): "target creature blocking or blocked by it" after the source
-    /// left.
+    /// Whether `gone`, a permanent that has left the battlefield (or phased out, CR 702.26b)
+    /// during this combat, was part of the block of `blocker` and `attacker` as it last
+    /// existed there (CR 113.7a, 608.2h): "target creature blocking or blocked by it" after
+    /// the source left.
     pub fn left_combat_pair(&self, gone: ObjectId, blocker: ObjectId, attacker: ObjectId) -> bool {
-        !self.is_live(gone)
+        (!self.is_live(gone) || crate::kw::phasing::is_phased_out(self, gone))
             && self
                 .obj(gone)
                 .left_battlefield

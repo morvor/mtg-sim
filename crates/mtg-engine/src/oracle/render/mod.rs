@@ -194,6 +194,8 @@ pub fn render_face(face: &FaceDef) -> RenderedFace {
 
 /// Renders a list of abilities of an object described by `info`.
 pub fn render_abilities(abilities: &[Ability], info: &FaceInfo) -> RenderedFace {
+    let abilities: Vec<Ability> = abilities.iter().map(crate::one_move::unjoined).collect();
+    let abilities = &abilities[..];
     let mut out = render_abilities_with(abilities, info, false);
     // (The players a creature can't attack may stand for a condition: "~ can't attack if
     // defending player controls ...".)
@@ -548,7 +550,7 @@ fn backup_n(a: &Ability, later: &[Ability]) -> Option<i32> {
 /// Renders a single ability (for tests and diagnostics). Gaps are returned as `Err`.
 pub fn render_ability(a: &Ability, info: &FaceInfo) -> Result<String, Vec<String>> {
     let mut r = Renderer::new(info);
-    let s = r.ability(a);
+    let s = r.ability(&crate::one_move::unjoined(a));
     if r.gaps.is_empty() {
         Ok(s)
     } else {
@@ -876,6 +878,8 @@ pub struct Renderer<'a> {
     /// Inside an instruction about the opponents of another player ("each of that
     /// player's opponents may draw a card"): that player, possessive.
     pub(crate) opponents_of: Option<String>,
+    /// Within what each player does or is subject to in turn: "that player" is no one yet.
+    pub(crate) each_in_turn: bool,
     /// See [`RenderedFace::static_if`].
     pub(crate) static_if: bool,
     /// The zone the ability being rendered functions from.
@@ -1131,6 +1135,7 @@ impl<'a> Renderer<'a> {
             last_actor_other: false,
             in_as_player: false,
             opponents_of: None,
+            each_in_turn: false,
             static_if: false,
             zone: FunctionZone::Battlefield,
             self_salient: false,

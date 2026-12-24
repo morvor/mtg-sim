@@ -242,6 +242,7 @@ fn search_destination_instead(l: &str, prev: &mut Effect, b: &mut Builder) -> bo
                 count: None,
                 to: to.clone(),
                 or: vec![],
+                then: false,
             }],
             shuffle: if *shuffle {
                 SearchShuffle::After
@@ -806,6 +807,11 @@ fn instead_chosen_cards_battlefield_or_hand(l: &str, prev: &mut Effect, b: &mut 
         then: Box::new(choose),
         otherwise: Box::new(Effect::Move { what, to }),
     };
+    if !rest.is_empty() {
+        // One verb puts the chosen cards and the rest where they go (`one_move.rs`).
+        let halves: Vec<Effect> = v.drain(i..=i + 1).collect();
+        v.insert(i, Effect::OneMove(Box::new(Effect::seq(halves))));
+    }
     true
 }
 

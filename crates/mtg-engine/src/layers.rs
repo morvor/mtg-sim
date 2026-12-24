@@ -756,7 +756,10 @@ impl Game {
         };
         let mut control_changed: Vec<ObjectId> = Vec::new();
         for (id, prev) in prev_controllers {
-            if !self.is_live(id) {
+            // CR 702.26d: phasing out doesn't change who controls a permanent, whatever
+            // phased out with it; if an effect that gave control of it ends meanwhile, that
+            // shows as it phases in (CR 702.26f).
+            if !self.is_live(id) || self.obj(id).phased_out {
                 continue;
             }
             let now = self.obj(id).controller;
@@ -797,6 +800,8 @@ impl Game {
         }
         // CR 400.11c: cards outside the game have only their own CDAs applied.
         crate::zones::outside_game_characteristics(self);
+        // CR 113.7a, 702.26b: phased-out permanents keep their last known information.
+        crate::kw::phasing::as_it_last_existed(self);
         self.collect_statics();
         self.compute_player_effects();
         if side_effects {
@@ -1527,6 +1532,18 @@ impl Game {
             return d;
         }
         let (a, b) = (&effs[i], &effs[j]);
+        // Most pairs plainly don't depend on each other, whatever's on the battlefield.
+        let ability = |e: &LayerEff| match &st.abilities.get(&e.key)?.kind {
+            AbilityKind::Static(s) => Some(s),
+            _ => None,
+        };
+        if let (EffKey::Static(src, _), Some(x), Some(y)) = (a.key, ability(a), ability(b)) {
+            let on_battlefield = self.obj(src).zone == Zone::Battlefield;
+            if crate::layer_independence::certain(x, on_battlefield, y, layer) {
+                memo.dep[i * memo.n + j] = Some(false);
+                return false;
+            }
+        }
         if memo.footprint[i].is_none() {
             memo.footprint[i] = Some(self.effect_footprint(a, layer, live, st));
         }
@@ -1861,17 +1878,18 @@ impl Game {
             let mut dt = 0i32;
             for (k, n) in &o.counters {
                 if let Some((p, t)) = parse_pt_counter(k) {
-                    dp += p * *n as i32;
-                    dt += t * *n as i32;
+                    let n = i32::try_from(*n).unwrap_or(i32::MAX);
+                    dp = dp.saturating_add(p.saturating_mul(n));
+                    dt = dt.saturating_add(t.saturating_mul(n));
                 }
             }
             if dp != 0 || dt != 0 {
                 let o = &mut self.objects[id.0 as usize];
                 if let Some(p) = o.chars.power.as_mut() {
-                    *p += dp;
+                    *p = p.saturating_add(dp);
                 }
                 if let Some(t) = o.chars.toughness.as_mut() {
-                    *t += dt;
+                    *t = t.saturating_add(dt);
                 }
             }
         }
@@ -2125,7 +2143,6 @@ impl Game {
                 _ => {}
             }
         }
-        st.restrictions.append(&mut self.kept_restrictions());
         crate::special_actions::apply_ignoring(self, &mut st.restrictions);
         self.statics = st;
     }
@@ -2246,6 +2263,11 @@ fn mod_values(g: &Game, mods: &[Modification], layer: Layer, ctx: &Ctx) -> Vec<i
     let mut out = Vec::new();
     for m in mods.iter().filter(|m| m.layer() == layer) {
         match m {
+            // "You control enchanted creature": who "you" are is what another effect in this
+            // layer can change (Confiscate on Control Magic).
+            Modification::SetController(r) => {
+                out.push(g.eval_player(r, ctx).map_or(i64::MIN, |p| i64::from(p.0)))
+            }
             Modification::CdaPT(p, t) | Modification::SetPT(p, t) => {
                 out.push(p.as_ref().map_or(i64::MIN, |v| g.eval_value(v, ctx)));
                 out.push(t.as_ref().map_or(i64::MIN, |v| g.eval_value(v, ctx)));
@@ -2260,17 +2282,33 @@ fn mod_values(g: &Game, mods: &[Modification], layer: Layer, ctx: &Ctx) -> Vec<i
                 out.extend(crate::ability_grants::copied_uids(g, from, which, ctx))
             }
             Modification::AddKeywordsOf { kinds, from } => {
-                out.extend(keywords_of(g, kinds, from, ctx).iter().map(|k| {
-                    use std::hash::{Hash, Hasher};
-                    let mut h = std::collections::hash_map::DefaultHasher::new();
-                    format!("{k:?}").hash(&mut h);
-                    h.finish() as i64
-                }))
+                let kws = keywords_of(g, kinds, from, ctx);
+                out.extend(kws.iter().map(|k| number_for(&format!("{k:?}"))))
+            }
+            // "... has the ... creature types of the last creature card exiled with it": another
+            // effect in this layer can change that card's (Arcane Adaptation).
+            Modification::CreatureTypesOf(from) => {
+                if let Some(o) = g.eval_sel_objects(from, ctx).first() {
+                    let c = &g.obj(*o).chars;
+                    let types = c.subtypes.iter().filter(|s| is_creature_type(s));
+                    let mut types: Vec<i64> = types.map(|s| number_for(s)).collect();
+                    types.sort_unstable();
+                    out.push(i64::from(c.all_creature_types));
+                    out.extend(types);
+                }
             }
             _ => {}
         }
     }
     out
+}
+
+/// A number that stands for `text` among an effect's values ([`mod_values`]).
+fn number_for(text: &str) -> i64 {
+    use std::hash::{Hash, Hasher};
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    text.hash(&mut h);
+    h.finish() as i64
 }
 
 /// Parses a P/T counter kind like "+1/+1", "-1/-1", "+1/+0", "-0/-1".
@@ -2298,6 +2336,10 @@ fn keyword_counter_kind(o: &crate::object::GameObject, idx: u8) -> Option<Counte
 /// quality of a variant ("from white"); `None` for a variant whose wording can't be told
 /// (its text names several qualities none of which is this one's alone).
 pub fn keyword_counter_name(kw: &Keyword) -> Option<CounterKind> {
+    // CR 702.19c: trample over planeswalkers is a variant of trample.
+    if crate::kw::trample::is_over_planeswalkers(kw) {
+        return Some(CounterKind::new(crate::kw::trample::OVER_PLANESWALKERS));
+    }
     let base = KEYWORD_COUNTERS
         .iter()
         .find(|k| keyword_counter(k).is_some_and(|b| b.kind == kw.kind))?;
@@ -2333,9 +2375,14 @@ pub fn keyword_counter_name(kw: &Keyword) -> Option<CounterKind> {
 }
 
 /// Keyword counters (CR 122.1b), and those of a variant of one of the keywords they can be
-/// ("hexproof from white": "The keywords that a keyword counter can be are flying, ... as
-/// well as any variants of those keywords.").
+/// ("hexproof from white", "trample over planeswalkers": "The keywords that a keyword
+/// counter can be are flying, ... as well as any variants of those keywords.").
 pub fn keyword_counter(k: &str) -> Option<Keyword> {
+    if k == crate::kw::trample::OVER_PLANESWALKERS {
+        let mut kw = Keyword::new(KeywordKind::Trample);
+        kw.text = Some(k.into());
+        return Some(kw);
+    }
     if let Some(rest) = k.strip_prefix("hexproof from ") {
         let mut kw = Keyword::new(KeywordKind::Hexproof);
         kw.text = Some(k.into());
@@ -2381,7 +2428,7 @@ fn keyword_counter_ability(name: &str, kw: &Keyword, i: u32) -> Ability {
     let mut g = m.lock().unwrap();
     g.entry((name.to_string(), i))
         .or_insert_with(|| {
-            let text = if kw.filter.is_some() {
+            let text = if kw.filter.is_some() || kw.text.is_some() {
                 name.to_string()
             } else {
                 kw.kind.name().to_string()
@@ -2409,9 +2456,15 @@ pub fn keywords_of(g: &Game, kinds: &[KeywordKind], from: &Filter, ctx: &Ctx) ->
             .keywords()
             .filter(|k| kinds.contains(&k.kind))
         {
+            // (Trample over planeswalkers is a variant of trample, CR 702.19c.)
             let key = format!(
-                "{:?}{:?}{:?}{:?}{:?}",
-                k.kind, k.n, k.cost, k.costs, k.filter
+                "{:?}{:?}{:?}{:?}{:?}{}",
+                k.kind,
+                k.n,
+                k.cost,
+                k.costs,
+                k.filter,
+                crate::kw::trample::is_over_planeswalkers(k)
             );
             if !seen.contains(&key) {
                 seen.push(key);
@@ -2502,17 +2555,11 @@ pub fn apply_mod(
             }
         }
         Modification::RemoveTypes(ts) => {
+            let before = c.card_types;
             for t in ts {
                 c.card_types.remove(*t);
             }
-            // Subtypes that no longer correspond to a card type are removed (CR 205.1a; they
-            // stay removed if a later effect gives the card type back: register
-            // `subtypes-removed-with-a-card-type-stay-removed-once-it-returns`).
-            let types = c.card_types;
-            c.subtypes.retain(|s| subtype_still_valid(s, types));
-            if !types.contains(CardType::Creature) && !types.contains(CardType::Kindred) {
-                c.all_creature_types = false;
-            }
+            drop_subtypes_of_removed_types(c, before);
         }
         Modification::AddSupertypes(ts) => {
             for t in ts {
@@ -2532,29 +2579,40 @@ pub fn apply_mod(
             }
         }
         Modification::RemoveSubtypes(ss) => c.subtypes.retain(|s| !ss.contains(s)),
+        Modification::SetSubtypes(ss) => {
+            // CR 205.1a: "the new subtype(s) replaces any existing subtypes from the
+            // appropriate set".
+            let replaced: Vec<SubtypeKind> = ss.iter().flat_map(|s| subtype_kinds(s)).collect();
+            c.subtypes
+                .retain(|s| !subtype_kinds(s).iter().any(|k| replaced.contains(k)));
+            for s in ss {
+                if !c.subtypes.contains(s) {
+                    c.subtypes.push(s.clone());
+                }
+            }
+            if replaced.contains(&SubtypeKind::Creature) {
+                c.all_creature_types = false;
+            }
+        }
         Modification::SetTypes { types, subtypes } => {
             // CR 205.1a: the new card types replace the old ones, and the new subtypes
-            // replace the existing subtypes of their sets. Other subtypes remain only if
-            // they're correlated with a card type the object still has.
+            // replace the existing subtypes of their sets. The subtypes of the card types
+            // it no longer has go with them.
+            let before = c.card_types;
             c.card_types = types.iter().copied().collect();
-            let new_types = c.card_types;
             let replaced: Vec<SubtypeKind> =
                 subtypes.iter().flat_map(|s| subtype_kinds(s)).collect();
             c.subtypes.retain(|s| {
                 let kinds = subtype_kinds(s);
-                !kinds.is_empty()
-                    && !kinds.iter().any(|k| replaced.contains(k))
-                    && subtype_still_valid(s, new_types)
+                !kinds.is_empty() && !kinds.iter().any(|k| replaced.contains(k))
             });
+            drop_subtypes_of_removed_types(c, before);
             for s in subtypes {
                 if !c.subtypes.contains(s) {
                     c.subtypes.push(s.clone());
                 }
             }
-            if replaced.contains(&SubtypeKind::Creature)
-                || !(new_types.contains(CardType::Creature)
-                    || new_types.contains(CardType::Kindred))
-            {
+            if replaced.contains(&SubtypeKind::Creature) {
                 c.all_creature_types = false;
             }
         }
@@ -2885,6 +2943,33 @@ fn drop_ungainable_subtypes(c: &mut Characteristics, orig: &Characteristics) {
         && !orig.all_creature_types
         && !(types.contains(CardType::Creature) || types.contains(CardType::Kindred))
     {
+        c.all_creature_types = false;
+    }
+}
+
+/// Removes from `c`, which had the card types `before`, the subtypes that go with those it
+/// has lost (CR 205.1a "If an object's card type is removed, the subtypes correlated with
+/// that card type will remain if they are also the subtypes of a card type the object
+/// currently has; otherwise, they are also removed"). They stay removed if a later effect
+/// gives the card type back (register
+/// `subtypes-removed-with-a-card-type-stay-removed-once-it-returns`).
+///
+/// A subtype that goes with none of the card types lost is left alone, even one the object
+/// has no card type for at the moment: Grist, the Hunger Tide returned as a Zombie, a
+/// planeswalker, is a Zombie once Luxior, Giada's Gift makes it a creature that "isn't a
+/// planeswalker" (register `returned-permanent-is-the-type-whenever-it-can-be`; CR 205.3d is
+/// checked at the end of layer 4).
+fn drop_subtypes_of_removed_types(c: &mut Characteristics, before: CardTypeSet) {
+    let types = c.card_types;
+    let lost: CardTypeSet = before.iter().filter(|t| !types.contains(*t)).collect();
+    if lost.is_empty() {
+        return;
+    }
+    c.subtypes
+        .retain(|s| subtype_still_valid(s, types) || !subtype_still_valid(s, lost));
+    let creature_types =
+        |t: CardTypeSet| t.contains(CardType::Creature) || t.contains(CardType::Kindred);
+    if creature_types(lost) && !creature_types(types) {
         c.all_creature_types = false;
     }
 }

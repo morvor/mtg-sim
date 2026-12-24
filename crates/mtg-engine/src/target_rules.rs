@@ -58,7 +58,7 @@ pub(crate) fn described_object(g: &Game, id: ObjectId, f: &Filter, ctx: &Ctx) ->
     g.matches(id, f, ctx)
 }
 
-fn target_matches(
+pub(crate) fn target_matches(
     g: &Game,
     e: Entity,
     objects: &Option<Filter>,
@@ -123,6 +123,13 @@ fn entity_at(chosen: &[ChosenMode], i: Instance) -> Entity {
     chosen[i.cm].targets[i.slot][i.pos]
 }
 
+/// What the spell or ability already targets as its targets are changed: an object or player
+/// that was its target for another instance of the word "target" doesn't become its target
+/// again.
+fn already_targets(orig: &[ChosenMode], instances: &[Instance]) -> Vec<Entity> {
+    instances.iter().map(|i| entity_at(orig, *i)).collect()
+}
+
 /// The context a target at `i` is evaluated in: its mode's targets, and for a target
 /// chosen for a player ("target creature that player controls"), that player.
 fn ctx_at(g: &Game, id: ObjectId, chosen: &[ChosenMode], i: Instance) -> Ctx {
@@ -133,6 +140,13 @@ fn ctx_at(g: &Game, id: ObjectId, chosen: &[ChosenMode], i: Instance) -> Ctx {
         ctx.iter_player = Some(*p);
     }
     ctx
+}
+
+/// The card types the targets of `new`, changed from those of `old`, stand for ("one target
+/// card of each card type", [`crate::target_groups::target_types`]).
+fn retype(g: &Game, body: &Body, new: &mut ChosenMode, old: &ChosenMode) {
+    let specs = specs_for(body, old);
+    new.target_types = crate::target_groups::target_types(g, specs, &new.targets, Some(old));
 }
 
 /// Whether the target at `i` is legal given the whole set of targets `chosen`: legal for
@@ -166,8 +180,13 @@ fn legal_at(g: &Game, id: ObjectId, body: &Body, chosen: &[ChosenMode], i: Insta
     }
     let ctx = ctx_at(g, id, chosen, i);
     // Targets that must have a relationship with each other ("from a single graveyard").
+    let for_type = cm.target_types.get(i.slot).and_then(|v| v.get(i.pos));
+    if !crate::target_groups::has_its_card_type(g, e, for_type.copied()) {
+        return false;
+    }
     if let Some(grp) = &spec.together {
-        if !crate::target_groups::group_ok(g, grp, &cm.targets[i.slot], &ctx) {
+        if for_type.is_none() && !crate::target_groups::group_ok(g, grp, &cm.targets[i.slot], &ctx)
+        {
             return false;
         }
     }
@@ -435,6 +454,9 @@ fn change_targets_among_inner(
         }
     }
     crate::stack_export::change_attempt(&cur);
+    for (new, old) in cur.iter_mut().zip(&orig) {
+        retype(g, &body, new, old);
+    }
     // CR 115.7e: only the final set of targets is evaluated.
     let final_ok = instances.iter().enumerate().all(|(j, i)| {
         let changed = entity_at(&cur, *i) != entity_at(&orig, *i);
@@ -457,7 +479,7 @@ fn change_targets_among_inner(
         si.chosen = cur;
     }
     g.log(|_| format!("the targets of {id} are changed"));
-    let mut seen = Vec::new();
+    let mut seen: Vec<Entity> = already_targets(&orig, &instances);
     for t in new_targets {
         if !seen.contains(&t) {
             seen.push(t);
@@ -519,6 +541,7 @@ pub fn reselect_at_random(g: &mut Game, id: ObjectId, except: &[Entity]) -> bool
             .filter(|c| {
                 let mut trial = cur.clone();
                 trial[i.cm].targets[i.slot][i.pos] = *c;
+                retype(g, &body, &mut trial[i.cm], &orig[i.cm]);
                 legal_at(g, id, &body, &trial, *i)
             })
             .collect();
@@ -527,6 +550,7 @@ pub fn reselect_at_random(g: &mut Game, id: ObjectId, except: &[Entity]) -> bool
         }
         let k = g.random_range(0, cands.len() as u32 - 1) as usize;
         cur[i.cm].targets[i.slot][i.pos] = cands[k];
+        retype(g, &body, &mut cur[i.cm], &orig[i.cm]);
     }
     let changed: Vec<Instance> = instances
         .iter()
@@ -551,7 +575,7 @@ pub fn reselect_at_random(g: &mut Game, id: ObjectId, except: &[Entity]) -> bool
         si.chosen = cur.clone();
     }
     g.log(|_| format!("the targets of {id} are reselected at random"));
-    let mut seen = Vec::new();
+    let mut seen = already_targets(&orig, &instances);
     for i in changed {
         let t = entity_at(&cur, i);
         if !seen.contains(&t) {

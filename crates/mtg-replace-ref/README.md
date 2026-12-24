@@ -55,7 +55,9 @@ permanent while `discard` and `move_chosen` default to one). The types are docum
 in the source:
 
 - `model.rs` — `GameState`, `Player` (life, counters, library top first, `cant_win`,
-  cards drawn this step), `Object` (owner, controller, zone, token, `chars`, tapped,
+  `won`, `lost`, `left_game`, cards drawn this step), `Object` (owner, controller,
+  `control_effect`: an effect gives that player control, default false, reading 24; zone,
+  token, `chars`, tapped,
   damage, counters, in combat, `abilities_from`/`copiable` for copies, "as enters"
   choices).
 - `event.rs` — `Event`: `zone_change` (with `cause`, the player putting it there `by`,
@@ -68,12 +70,14 @@ in the source:
   `mark_damage`, `draw`, `create_tokens`, `tap`, `untap`, `remove_all_damage`,
   `remove_from_combat`, `begin_step`, `begin_turn`, `win_game`, `lose_game`; and
   instructions that expand into events: `mill`, `exile_top`,
-  `look_at_top_put_one_in_hand`, `sacrifice`, `discard`, `move_chosen` (and `draw` with a
+  `look_at_top_put_one_in_hand`, `sacrifice`, `discard`, `move_chosen`, `set_life`,
+  `move_all` (and `draw` with a
   count above 1, `create_tokens`).
 - `effect.rs` — `Effect` (id, source, controller, timestamp, `origin`: `static`
-  (optionally `self_only`: "this permanent ..."), `resolved` (a shield or "this turn"
-  effect) or `self_replacement` of a resolving spell; `pattern`: which events;
-  `condition`; `action`: what it does; `uses` for "the next time ..."; `shield` for
+  (optionally `self_only`: "this permanent ..."; its "you" is whoever controls `source`
+  at the time, CR 109.5, not `controller`), `resolved` (a shield or "this turn" effect;
+  its "you" is always `controller`) or `self_replacement` of a resolving spell (likewise);
+  `pattern`: which events; `condition`; `action`: what it does; `uses` for "the next time ..."; `shield` for
   "prevent the next N" and "the next N damage ... is dealt to ... instead"),
   `Restriction` ("can't"), and the filter language.
 - `decision.rs` — `Policy` (`"first_listed"` or `{"scripted": [answers]}`) and the
@@ -84,6 +88,10 @@ The events of one step happen at the same time; steps happen in order.
 ### Output (`Outcome`)
 
 - `groups` — the events that happened, in order; each group happened at the same time.
+  One step is one group, with what replaced its events; before it, if a permanent
+  entering in it required something first, a group of those costs (one per part of a
+  cost with several parts, and the draws a cost was replaced with); after it, a group for
+  each draw, "then" and additional effect of a prevention that follows it (reading 3).
 - `decisions` — every choice a player made: chooser, kind (`apply_effect`, `optional`,
   `copy_choice`, `enter_choice`, `choose_objects`, `shield_amount` (also how much damage
   a `redirect_next` takes from an event, rule `614.9`), `choose_target`), the
@@ -92,7 +100,8 @@ The events of one step happen at the same time; steps happen in order.
   take) isn't a decision: it isn't recorded and takes no scripted answer.
 - `applications` — each effect applied, to which event (before), under which step of
   616.1, with what result.
-- `ignored` — instructions that couldn't be carried out (CR 614.6, 609.3, 614.17).
+- `ignored` — instructions that couldn't be carried out (CR 614.6, 609.3, 614.17),
+  and those of a mandatory cost that wasn't paid (118.3, reading 4).
 - `prevented` — damage prevented, one record per prevention effect per step (615.13).
 - `scheduled` — what "skip ..., then ..." effects scheduled (614.10b).
 - `state`, `effects` — the game and the effects afterwards.
@@ -120,9 +129,9 @@ For each step:
    never happens and no effect applies to it (614.7).
 2. For each event, the effects that apply are found (an effect exists if it's a resolved
    effect; a self-replacement of the spell that produced the event; or a static ability
-   whose source is on the battlefield before the event — except "this permanent ..."
-   abilities, which also apply as their own permanent (or a copy of it) enters,
-   614.12). An event that can't happen (a restriction) is open only to self-replacement
+   whose source is on the battlefield as the step is proposed, 614.4 — except "this
+   permanent ..." abilities, which also apply as their own permanent (or a copy of it)
+   enters, 614.12). An event that can't happen (a restriction) is open only to self-replacement
    effects (614.17c). The candidates are narrowed by 616.1g (a destruction's effects
    before those on the zone change it is, reading 9) and 616.1a–d (self-replacement;
    control of an entering object; copy as it enters; back face up), and one is chosen — a
@@ -136,23 +145,35 @@ For each step:
    instruction or a replacement produces keep the effects already applied (614.5:
    Thought Reflection's "draw two cards instead" isn't doubled again).
 3. An effect either modifies the event (destination, amount, recipient, how it enters)
-   or replaces it with a sequence of new events, processed the same way. One effect may
-   modify the event in several ways at once (`all`: "This creature enters tapped with
-   three stun counters on it" is one replacement effect, CR 614.1c, chosen once among the
-   others, 616.1; added by nversion-replacement-3).
-4. The results of the damage that will be dealt (120.3, 120.4c: life loss, poison and
-   -1/-1 counters, marked damage, loyalty and defense counters removed, lifelink) are
-   part of the same event: they go through steps 1–3 after the step's other events, so
-   the effects that exist as the step happens modify them (Ali from Cairo destroyed at
-   the same time still applies). The surviving events happen together, the zone changes
+   or replaces it with a sequence of new events. Those are part of the same step (614.6)
+   and join its other events, to be processed the same way, up to the first card draw:
+   the draws, one at a time, and what the sequence has after them follow the step
+   (121.7; reading 3). One effect may modify the event in several ways at once (`all`:
+   "This creature enters tapped with three stun counters on it" is one replacement
+   effect, CR 614.1c, chosen once among the others, 616.1; added by
+   nversion-replacement-3).
+4. When every event of the step has been through this, what its entering permanents need
+   done first (a cost, the objects they move as they enter) happens, all of it together.
+   Until then nothing has been done: applying an effect only settles what will be
+   (reading 12).
+5. The results of the damage that will be dealt (120.3, 120.4c: life loss, poison and
+   -1/-1 counters, marked damage, loyalty and defense counters removed, lifelink), and
+   the life a prevention effect has a player gain (120.4d's example; reading 23), are
+   part of the same event: they go through steps 1–3 last, so the effects that exist as
+   the step happens modify them (Ali from Cairo destroyed at the same time still
+   applies). The surviving events happen together, as one group, the zone changes
    last (damage to a creature destroyed at the same time is dealt); restrictions are
-   checked against the game before any of them. Then the replacing sequences run.
+   checked against the game before any of them. Then what follows the step happens, each
+   as a step of its own, to which the effects that exist by then apply: the draws, what a
+   text puts after the event with "then" (Land Equilibrium's sacrifice), and the
+   other additional effects of prevention effects (615.5).
 
 "Enters" effects see the permanent as it would exist on the battlefield (614.12: a copy
 effect already applied changes it; `enter.chars` lets the caller give an effect that
-would apply there). "As enters" choices are made before it enters (614.12a), never
-choosing objects entering at the same time or already chosen (614.13a), and a library's
-cards that are entering aren't milled or exiled (614.13b).
+would apply there). "As enters" choices are made before it enters (614.12a). A choice of
+objects that will change zones never includes an object entering or leaving any zone in
+the same step, or already chosen for such an effect (614.13a; reading 22), and a
+library's cards that are entering aren't milled or exiled (614.13b).
 
 ## Readings where the rules leave room (judgment calls)
 
@@ -168,45 +189,118 @@ cards that are entering aren't milled or exiled (614.13b).
    chooses how much of the shield to spend here (`shield_amount`), between what the
    other damage can't absorb and all of it. The first listed option spends as much as
    possible. A player's own simultaneous events are taken in input order.
-3. **Simultaneous events replaced by sequences.** When some events of a step are
-   replaced by a sequence of events (Kalitas: exile and create a token), the unreplaced
-   and modified events of the step happen first, together, then each sequence in APNAP
-   order (as CR 121.7 has it for draws). The rules say all of it happens "instead" at
-   that moment; the reference linearizes it. The same holds for a permanent whose
-   entering requires paying or moving something (Breeding Pool's life, devour's
-   sacrifices, Sutured Ghoul's exile, Mox Diamond's discard, the sacrifices of Heart of
-   Yavimaya, Lotus Vale and Sheltered Valley): its cost happens, then it enters, after
-   the permanents entering at the same time without one, and such permanents one after
-   another. The exception, following Thunder-Thrash Elder's ruling that, when two
-   creatures with devour enter together, "All creatures devoured this way are
-   sacrificed at the same time": the objects that permanents entering at the same time
-   move as they enter ("as enters" choices of objects: devour's sacrifices, Sutured
-   Ghoul's exile) move at the same time, then those permanents enter together (until
-   nversion-replacement-2 each moved in a step of its own).
-   A known defect of this linearization (found by nversion-replacement-2's review, not
-   fixed: it needs the restructure into one simultaneous step): a static ability of a
-   permanent that leaves in the step no longer applies to what a replacing sequence puts
-   onto the battlefield, against CR 614.4 and Rhythm of the Wild's ruling (2019-05-03,
-   "If Rhythm of the Wild leaves the battlefield at the same time that a nontoken
-   creature enters the battlefield ..., that creature still gets a +1/+1 counter or
-   haste."): Kalitas's Zombie gets no counter from a Grumgully, the Generous destroyed at
-   the same time (our engine gives it one; register
-   `replacing-instructions-run-as-the-effect-applies`). Another (found by
-   engine-fixes-dec23-2's review, not fixed for the same reason): whether each permanent's
-   cost can be paid is checked as its effect applies, before any cost of the step is paid,
-   and a permanent that entered in an earlier sequence of the step can be sacrificed for a
-   later one. Two Lotus Vales put onto the battlefield at the same time with exactly two
-   other untapped lands both enter, the second sacrificing only the first, and of two
-   Sheltered Valleys the second sacrifices the first, though they enter at the same time
-   (CR 614.13a; our engine has one Lotus Vale and both Sheltered Valleys enter; register
-   `replaced-entry-is-the-entry-as-modified`).
-4. **"If you do" after a replaced cost.** An "if you do" cost that the player performed,
-   even if another effect replaced part of it (a discard exiled by Rest in Peace, a life
-   payment Ashiok turns into exiling cards), counts as done; Breeding Pool paid through
-   Ashiok enters untapped. A mandatory cost that can't be paid in full is paid as far as
-   possible (609.3) and "if you do" is false (Lotus Vale with one untapped land
-   sacrifices it and goes to the graveyard). An optional cost that can't be paid in full
-   can't be chosen (608.2d).
+3. **One simultaneous step.** What replaces one of several simultaneous events is part of
+   that simultaneous event (614.6: the replaced event "never happens. A modified event
+   occurs instead"). For a single event an official answer says so: when Thalia, Heretic
+   Cathar would die and Kalitas replaces that, "Thalia ends up exiled and the token that was
+   created enters the battlefield tapped" by Thalia's ability (Nathan Long, Magic Rules
+   NetRep, January 4, 2018, https://apps.magicjudges.org/forum/topic/40342/; not in
+   `data/`). For several events at once: Kalitas's exile and Zombie, umbra armor's removal of damage and
+   destruction of the Aura, and the other creatures dying are one group. So the effects
+   that apply to any of it are those that existed as the step was proposed (614.4:
+   "Replacement effects must exist before the appropriate event occurs"): Kalitas's Zombie
+   gets the counter of a Grumgully, the Generous dying at the same time, and an effect
+   whose source arrives in the step applies to none of its events (614.12 lets the
+   entering permanent's own "this permanent" abilities apply to its own entering).
+   What an entering permanent needs done first (Breeding Pool's life, devour's sacrifices,
+   Sutured Ghoul's exile, Mox Diamond's discard, the sacrifices of Heart of Yavimaya, Lotus
+   Vale and Sheltered Valley) is a group before it: "You have to sacrifice a forest before
+   this card is put onto the battlefield" (Heart of Yavimaya's ruling). How it's
+   worked out and when it is done is reading 12. This follows from it, or is this
+   reference's own reading:
+   - **A cost's own events are judged by the effects that existed as the whole step was
+     proposed**, not by those left as the cost is paid: they are settled with the rest of
+     the step, before anything moves (reading 12). Rhythm of the Wild's ruling (2019-05-03)
+     has such a cost paid "at the same time that" the creature enters: "If Rhythm of the
+     Wild leaves the battlefield at the same time that a nontoken creature enters the
+     battlefield (most likely because that creature has a replacement effect, such as that
+     of Rescuer Sphinx), that creature still gets a +1/+1 counter or haste." So an effect
+     whose source one cost moves applies to the others (Samurai of the Pale Curtain,
+     devoured with devour 3 before another creature is with devour 5).
+   - **Draws that replace a cost come before the permanent enters** (its own reading; no rule
+     or ruling states it). 121.7 puts draws after
+     the parts "of the original event that haven't been replaced"; the reference takes the
+     original event to be the cost's (the sacrifice, the payment), not the entering it is
+     paid for, so that the cost is finished before the permanent enters. Taking the cost for
+     a part of the entering, as the first of these readings does for which effects exist,
+     would put the draws after it.
+   What the rules put after the event stays after it: card draws ("if there are any
+   parts of the original event that haven't been replaced, those parts occur first, then
+   the card draws happen one at a time", 121.7) and what the replacing sequence has after
+   them (Lich's Mirror: "then draw seven cards and your life total becomes 20"), "then"
+   (Land Equilibrium) and the additional effects of prevention effects (615.5), except the
+   life they have a player gain (reading 23). There the effects that exist by then apply
+   (614.4). So they do to the draws that replace a part of a cost, wherever these come: a
+   Notion Thief devoured as a creature enters has left before them (121.7) and doesn't apply
+   to them (The Darkness Crystal with Nefarious Lich). What replaces one of several players'
+   draws isn't simultaneous with the other draws either (121.2, 121.2c).
+   If two events of the step would move one object, the first one processed does, and the
+   other is `ignored` without effects applying to it. This is a simplification: if they are
+   contradictory, the object's controller (or its owner, if it has no controller) chooses
+   (400.6). An event that takes cards from the top of a library takes other cards than the
+   step's earlier events do, and an instruction to sacrifice, discard or move a number of
+   objects takes others than the step's earlier such instructions chose: Dralnu, Lich Lord
+   dealt damage by two sources has its controller sacrifice for each, and one permanent
+   can't be sacrificed twice (701.21a). It can still be one that is being moved otherwise,
+   destroyed say (reading 22), which the rules don't exclude.
+   (Until replace-ref-update the step's unreplaced events happened first and then each
+   replacing sequence, and each permanent with a cost entered after the others, as steps
+   of their own: an effect whose source left in the step didn't apply to them.)
+4. **"[Do something]. If you do, ... If you don't, ...": a cost, paid in full or not at
+   all.** Lotus Vale: "If this land would enter, sacrifice two untapped lands instead. If you
+   do, put this land onto the battlefield. If you don't, put it into its owner's
+   graveyard." With fewer than two untapped lands its controller sacrifices none, and it
+   goes to the graveyard.
+   - 118.12, on "[Do something]. If [a player] [does, doesn't, or can't], [effect]": "The
+     action [do something] is a cost, paid when the spell or ability resolves." It says so
+     of the wording without "may" too ("a mandatory cost"), Standstill's in its example.
+     And 118.3: "A player can't pay a cost without having the necessary resources to pay it
+     fully." So 609.3 ("If an effect attempts to do something impossible, it does only as
+     much as possible") has no part of a cost done.
+   - Rulings on this shape and on "unless": Egon, God of Death (2021-02-05), whose "exile two
+     cards from your graveyard. If you can't, ..." has no "may" either: "If there's only one
+     card in your graveyard, you won't exile it." Hecatomb (2004-10-04): "If you have less
+     than 4 creatures, you do not partially sacrifice. You pay 4 creatures or none."
+     Dreamshaper Shaman (2020-01-24): "The cost must be paid in full or not at all."
+   - The room that is left: 118.12 names "spells, activated abilities, and triggered
+     abilities", and Lotus Vale's is a static ability whose replacement effect does this. The
+     reference takes the same words to mean the same there: 614.12b speaks of "the combined
+     costs of those effects" for the replacement effects that modify how permanents enter,
+     and nothing else in the rules tells what such a cost would be. No ruling in the data
+     is about Lotus Vale or Scorched Ruins with one untapped land ("If you don't sacrifice
+     the lands, Lotus Vale never enters" fits both readings).
+
+   What it decides (`if_you_do`, and `enter_optional_cost`, where it was so before):
+   - A mandatory cost that can be paid in full has to be paid ("You can't choose not to exile
+     cards and sacrifice Egon instead"). One that can't be is not paid at all, "if you do" is
+     false, and its `sacrifice`, `discard` and `move_chosen` parts are `ignored` (reason: CR
+     118.3). An optional one isn't offered (608.2d).
+   - All the parts of a cost count together: none is done if one can't be, two payments of
+     life need the sum, and an object pays for one part only. The objects chosen for one
+     part must leave the later ones payable: others aren't offered, and an answer that
+     combines them otherwise is invalid (the first valid objects are taken).
+   - An object that can't be sacrificed (or moved as the cost says) doesn't pay: "If an event
+     can't happen, a player can't choose to pay a cost that includes that event" (614.17b;
+     Assault Suit's ruling). Nor is it chosen for an instruction to sacrifice a number of
+     permanents, or for devour (608.2d; "You can't try to sacrifice the equipped creature,
+     fail, and therefore ignore the effect", the same card's ruling).
+   - Of two Lotus Vales entering together with three other untapped lands, one enters for two
+     of them and the third stays (614.12b, 118.3; which one enters: reading 22).
+   - A counted instruction that no "if you do" makes a cost is followed as far as possible
+     (609.3): `sacrifice`, `discard` and `move_chosen` in a step, in `replace_with`,
+     `before` and `after`.
+   - A cost that the player paid, even if another effect replaced part of it (a discard exiled
+     by Rest in Peace, a life payment Ashiok turns into exiling cards), counts as done:
+     118.12 looks at whether the player paid or started to, "regardless of what events
+     actually occurred". Breeding Pool paid through Ashiok enters untapped.
+
+   Not looked at: whether a cost's other parts (`mill`, `exile_top`, `remove_counters`,
+   `for_each`) can be done, which are taken to be possible, and a player who can't pay life or
+   can't lose life (614.17b, 119.8).
+   (Until diff-triage-3 a mandatory cost that couldn't be paid in full was paid as far as
+   possible: Lotus Vale with one untapped land sacrificed it. Each part of a cost was judged
+   by itself, and an object that can't be sacrificed could be chosen, the cost then counting
+   as paid.)
 5. **Counters from damage and "if an effect would put counters"** (614.16). -1/-1 and
    poison counters that are the result of damage aren't put "by an effect", whether the
    damage is combat damage or dealt by a resolving spell or ability (Doubling Season
@@ -224,18 +318,17 @@ cards that are entering aren't milled or exiled (614.13b).
    replacement effects look at who puts them (Vorinclex, Monstrous Raider's ruling,
    "cares deeply about who is putting the counters"). (Until nversion-replacement-4 they
    were one event whoever put them.)
-   (Our engine reads the life lost the same way since Dec 23, `damage-life-loss-per-source`,
-   decided by the user.)
 7. **Who "you" is for a permanent's own ability as it enters**: the player it will enter
    under the control of (Breeding Pool's payment, Clone's choice, Heart of Yavimaya's
    sacrifice), also for a card that has no controller yet (CR 109.5 makes "you" a card's
    owner while it has no controller; the reference looks at the permanent as it would
    exist on the battlefield, as 614.12 has replacement effects look at it).
 8. **Leaving and arriving permanents.** A static ability of a permanent applies to the
-   event that moves that permanent off the battlefield (Rest in Peace destroyed is
-   exiled; Kalitas dying with other creatures exiles them) but not to a permanent
-   entering at the same time as it (Containment Priest, Vizier of Remedies, Spelunking,
-   Solemnity, Orb of Dreams), following the rulings.
+   events of the step in which that permanent leaves the battlefield (Rest in Peace
+   destroyed is exiled; Kalitas dying with other creatures exiles them) but not to those
+   of the step in which it arrives, a permanent entering at the same time as it included
+   (Containment Priest, Vizier of Remedies, Spelunking, Solemnity, Orb of Dreams),
+   following 614.4 and the rulings (reading 3).
 9. **A destruction and the zone change it is.** Destroying a permanent is moving it to
    its owner's graveyard (701.8a), worded as creating a token is putting it onto the
    battlefield (701.7a), which 616.1g's example calls "an event contained within the event
@@ -248,21 +341,97 @@ cards that are entering aren't milled or exiled (614.13b).
    under 616.1e, and an effect replacing the death with a sequence of events, Kalitas's
    exile and Zombie, chosen first ended the destruction: the shield went unused, against
    616.1g and those rulings. Found by the comparison with our engine.)
-10. **The game ending.** Once a player wins (or all but one lose), nothing more is
-    processed (104.1; Laboratory Maniac's ruling).
+10. **The game ending.** Once a player wins, or all but one have lost (that one then wins,
+    whatever says they can't, 104.2a) or all have (a draw, 104.4a), nothing more is
+    processed (104.1; Laboratory Maniac's ruling), nor what would follow the step: with
+    Stunning Reversal, "you win the game as soon as everyone else has lost the game", before
+    drawing (its ruling). A player who would both win and lose loses (104.3f). See
+    reading 24 for a loss that doesn't end the game.
 11. **Choices offered by expansion instructions** (which card Underrealm Lich keeps,
     which permanent is sacrificed) are made by the instructed player; "first listed"
     picks the first in the state's object order.
-12. **A cost paid while a permanent enters comes first.** The cost an "as enters" or
-    "If this would enter" effect requires is paid as soon as that effect is applied, and
-    the remaining replacement effects are then applied (616.1f) to the game as it is
-    after the payment: Land Equilibrium applied after Heart of Yavimaya's replacement
-    counts the lands without the sacrificed Forest (applied before it, it counts the
-    Forest). Land Equilibrium's ruling ("After applying one, if the other one would
-    still be applicable, it's then applied") leaves the moment open.
-13. **"The first one they draw."** "Except the first one they draw in each of their
-    draw steps" (Notion Thief) counts the draws that happened, an attempted draw from an
-    empty library included, not a draw another effect replaced.
+12. **How every permanent enters is worked out first, then what the effects have players
+    do is done, then the permanents enter.** Applying an effect carries nothing out: every
+    choice, condition and count sees the other objects where they are and the life
+    totals as they are, whatever has been chosen to be sacrificed, discarded, removed
+    or paid. When all the step's events have been worked out, all of that is done together,
+    as a group before the one in which the permanents enter. Judges' answers and rulings
+    have it so (the web pages aren't in `data/`):
+    - "to 'apply' a replacement effect is not to perform the actions it describes, but
+      instead to modify the set of instructions you're about to carry out" (Callum Milne,
+      January 6, 2017, https://apps.magicjudges.org/forum/topic/31843/): Erebos, God of the
+      Dead, having devoured the creatures that make it one, still enters tapped under
+      Imposing Sovereign.
+    - "you first need to lay out exactly how all the involved replacements are going to
+      affect the event that's about to happen, and only after making all of those decisions
+      will anything actually happen and things actually start moving" (Callum Milne, Cranial Insertion,
+      December 8, 2014, https://www.cranial-insertion.com/article/1470): what Mycoloth
+      devours can't be exiled for Sutured Ghoul entering with it, being "still on the
+      battlefield".
+    - "All creatures devoured this way are sacrificed at the same time" (Mycoloth's ruling);
+      "You sacrifice the permanents before Shimatsu enters" (Shimatsu the Bloodcloaked's);
+      Ixidron's, that the other creatures "will be face down before Ixidron enters".
+    - The Mimeoplasm "looks at the power of the creature card as it existed in the
+      graveyard, not the power of the creature card in exile" (Nathan Long, October 23, 2014,
+      https://apps.magicjudges.org/forum/topic/13514/). That fits, but the answer rests on
+      what "those cards" means, comparing Fling, not on when the exile happens.
+
+    It follows that Thromok the Insatiable devouring Corpsejack Menace enters with twice the
+    counters, and that Rescuer Sphinx returning Metallic Mimic gets the Mimic's counter
+    whichever effect is applied first.
+
+    What one effect uses, another can't: an object chosen to be moved (614.13a), life
+    (614.12b), and counters (`enter_remove_counters`: of several Thieves of Blood entering
+    together one "will enter with additional +1/+1 counters due to its own ability and the
+    others will not").
+
+    Two things are this reference's own readings:
+    - **What is done "as this enters" isn't done if the permanent doesn't enter after all**,
+      because an effect applied later puts it elsewhere or it can't enter: Thunder-Thrash
+      Elder, exiled by Containment Priest instead of entering, devours nothing, whichever
+      effect is applied first. It would modify an event that never happens (614.6). What was
+      chosen is then free for permanents worked out later. Against it: the choice was made,
+      and no rule or ruling speaks of the case.
+    - **What is done instead of entering** ("sacrifice a Forest instead. If you do, put this
+      land onto the battlefield": Heart of Yavimaya, Lotus Vale, Mox Diamond, Sheltered
+      Valley) is chosen and waits in the same way, and is done wherever another effect then
+      puts the permanent. So Land Equilibrium, applied after Heart of Yavimaya's effect,
+      still counts the Forest that will be sacrificed, whether the Heart enters alone or
+      with other permanents. For it: the first answer above is about applying any
+      replacement effect, and what else enters shouldn't change what a land's own effects do.
+      Against it: "put this land onto the battlefield" is an instruction after the sacrifice
+      (608.2c), "you have to sacrifice a forest before this card is put onto the
+      battlefield" (Heart of Yavimaya's ruling), and Land Equilibrium's "After applying one,
+      if the other one would still be applicable, it's then applied" may mean that the
+      sacrifice can make it inapplicable (or only that a land which isn't paid for goes to
+      the graveyard).
+
+    (Until replace-ref-update such a cost was paid before the permanent's remaining effects
+    were applied, and they saw the game after it.)
+13. **"The first one they draw."** "If an opponent would draw a card except the first one
+    they draw in each of their draw steps" (Notion Thief, Chains of Mephistopheles)
+    counts the cards the player has drawn in the step: the exemption lasts until they
+    have drawn one.
+    - A draw another effect replaced doesn't count: "that draw didn't happen" (Narset's and
+      Leovold's rulings; 614.6).
+    - An attempted draw from an empty library doesn't count either. That is this reference's
+      inference: no rule or ruling says whether it is "the first one they draw". For it: "A
+      player draws a card by putting the top card of their library into their hand" (121.1);
+      a player with an empty library "attempts to draw a card" (121.4; 704.5b, "attempted to
+      draw"); one who has to draw more cards than are left "draw[s] the remaining cards"
+      (104.3c). Rulings: "you'll draw a card, or more accurately, attempt to draw a card
+      from your empty library" (Gollum, Scheming Guide, 2023-06-16); "You'll then be forced
+      to draw three cards and fail to draw one" (Cruel Ultimatum, 2017-03-14); "If you try
+      to draw from an empty library, nothing happens" (Rules Lawyer, 2025-01-24). Against
+      it: effects that replace a draw apply to such a draw (614.11, 121.6a), so it is a draw
+      for them, and some rulings call it drawing: "drawing a card from an empty library"
+      (Liliana's Undead Minion, 2024-11-08), "for drawing a card from a library with no
+      cards in it" (Amass the Components, 2017-11-17).
+    Chains of Mephistopheles' ruling (2007-09-16), "A player's normal card draw on their
+    turn is exempt from this effect. All other draws will be affected.", describes the
+    normal case, in which the turn-based draw (504.1) is the first card drawn; the text
+    doesn't name the turn-based draw. The rulings of Notion Thief don't bear on it.
+    (Until replace-ref-update an attempted draw counted.)
 14. **"Enter tapped as a copy" (Vesuva).** Tapped is part of how the copy effect has it
     enter, only when a copy is chosen (Vesuva's ruling: declining, it "enters the
     battlefield untapped as itself"). It isn't an exception of the copy that a later
@@ -278,6 +447,12 @@ cards that are entering aren't milled or exiled (614.13b).
     card revealed from the hand ("If a Plains or Island is entering the battlefield from
     your hand at the same time as Port Town, you may reveal the other land"); nothing
     rules on copies.
+    A permanent chosen to be sacrificed or returned as something enters can be copied too,
+    whichever effect is applied first: it is still on the battlefield (reading 12). Clone
+    can copy the creature that Thunder-Thrash Elder, entering with it, devours. In the same
+    way Lakeside Shack doesn't see the life paid for a Breeding Pool entering with it: "use
+    the life totals of all players before choices are made for that shock land's replacement
+    effect" (its ruling of 2024-09-20).
 16. **Who puts counters when the input doesn't say.** A `put_counters` event without
     `by`: the player controlling the object (its owner if it has none), or the player
     the counters are put on. Counters an effect's instruction puts (a `put_counters`
@@ -300,7 +475,7 @@ cards that are entering aren't milled or exiled (614.13b).
     Island card from your hand", or behold) happens as the effect applies, records no
     decision for which card and no event (nothing moves, CR 701.20b); the permanent then
     enters with the step's other events, as nothing has to happen first (unlike the
-    costs of reading 3). The entering card itself is never revealed.
+    costs of reading 12). The entering card itself is never revealed.
 19. **"Can't enter the battlefield" (614.17d) and 614.17c.** An entering event is
     checked against "can't" effects as modified so far, each time an effect is to be
     chosen, and once more as it would happen: once it can't happen, only
@@ -314,25 +489,212 @@ cards that are entering aren't milled or exiled (614.13b).
     libraries" (Grafdigger's Cage) look at the card where it is (`object_in_from_zone`),
     following its ruling.
 20. **Umbra armor's instructions.** "Remove all damage marked on it and destroy this
-    Aura" happens in that order, after the step's other events (reading 3). The Aura is
+    Aura" happens with the step's other events (reading 3). The Aura is
     destroyed by what was destroying the creature (its ruling: the spell, or the
     state-based action for lethal damage): it has that destruction's `cause` and
-    `produced_by`. When the Aura is destroyed at the same time as the creature, that
-    destruction happens with the step and the umbra's later one finds it gone (CR 400.7)
-    — "the result is the same as destroying it once".
+    `produced_by`. When the Aura is destroyed at the same time as the creature, its two
+    destructions are one (CR 400.6) — "the result is the same as destroying it once".
 21. **A card changing zones off the battlefield keeps no counters.** It is a new object
     (CR 400.7) with only the counters it is put there with (`with_counters`, Dauthi
     Voidwalker's void counter). Until nversion-replacement-4 a card moving between
     zones other than the battlefield kept its counters.
+22. **What can't be chosen as a permanent enters (614.13a).** "While applying an effect
+    that modifies how a permanent enters the battlefield, you may have to choose a number
+    of objects that will also change zones. You can't choose the object that will become
+    that permanent or any other object entering or leaving any zone at the same time that
+    object is entering."
+    - It covers every way such an effect has a player choose objects that will move: the
+      objects moved "as this enters" (`enter_move_chosen`: devour, Sutured Ghoul) and the
+      costs that sacrifice, discard, exile or return objects (`enter_optional_cost`,
+      `if_you_do`), and what `before` has them do. A cost for which too few objects can be
+      chosen can't be paid in full, and so isn't paid at all, optional or not (118.3,
+      608.2d; reading 4); `before`'s instructions are followed as far as possible (609.3).
+    - "If this land would enter, sacrifice a Forest instead. If you do, put this land onto
+      the battlefield" (Heart of Yavimaya, Lotus Vale, Mox Diamond) is such an effect,
+      though 614.12 points to 614.1c–d ("enters with", "as ... enters", "enters ...") and
+      it is worded with "instead" (614.1a), which decides whether the permanent enters.
+      An ability of a card functions only on the battlefield unless a rule says otherwise
+      (113.6), and the only one that makes this ability function where the card is
+      entering from ("no matter how it is put onto the battlefield", its ruling) is
+      113.6h: "An object's ability that modifies how that particular object enters the
+      battlefield functions as that object is entering the battlefield. See rule 614.12."
+      So it is an effect that modifies how the permanent enters, and applying it has the
+      player choose an object that will change zones. (Read otherwise, a Forest that is
+      being destroyed in the same event could be sacrificed too, two moves of one object,
+      400.6.) An official answer, which names no rule, has it so for such a cost (Callum
+      Milne, August 4, 2015, https://apps.magicjudges.org/forum/topic/19866/; not in `data/`):
+      Loxodon Smiter is discarded to Mind Rot together with a land card and is put onto the
+      battlefield instead, entering as a copy of Mox Diamond. "The land has already been
+      chosen to be discarded to Mind Rot, and so cannot also be chosen to be discarded for
+      the Moxodon's ability." Another treats such an ability as 614.12 does those that modify
+      how a permanent enters: asked whether Scorched Ruins ("If this land would enter,
+      sacrifice two untapped lands instead") needs the sacrifice under Blood Sun, it answers
+      that "if the land will not have one of the abilities printed on it once it's on the
+      battlefield, that ability does not apply as that land is entering the battlefield"
+      (Callum Milne, January 23, 2018, https://apps.magicjudges.org/forum/topic/41038/).
+    - Choices that move nothing aren't restricted: what to copy (reading 15), a color or a
+      player, what to reveal (Port Town's ruling: a land entering at the same time).
+      Neither are the choices of other instructions in the step ("each player sacrifices a
+      creature").
+    - An object leaves at the same time only if its move happens as such: a creature whose
+      destruction regeneration or umbra armor replaces stays and can be chosen. So the
+      choice is made after the step's other events of the choosing player that may move
+      such objects have been through the effects; those of other players still to be
+      processed count as they stand.
+    - Choices are made one effect at a time, each among what the earlier ones left (614.12b:
+      the combined costs must be payable): a cost that nothing is left for can't be paid.
+      So of two Lotus Vales entering together with two or three other untapped lands, one
+      gets two lands and enters, and the other goes to the graveyard with no land sacrificed
+      for it (reading 4); neither can be sacrificed for the other. The rules leave open which
+      one: the order in which one player's simultaneous events are taken is nowhere given. The
+      reference takes the first in the input and records no decision; a caller who wants the
+      other lists it first. (The lands
+      can't be split so that neither enters: each cost is paid in full or not at all.)
+    - Not looked at: what an effect still to be applied will need. Lotus Vale and Heart of
+      Yavimaya entering together with a Forest and two Plains can both be paid for, so the
+      player may not sacrifice the Forest for Lotus Vale (614.12b); the reference offers it
+      if Lotus Vale comes first, and the Heart is then not paid for.
+    (Until replace-ref-update only objects entering at the same time were excluded, as
+    614.13a had it, and the objects of a cost were chosen as it was paid.)
+23. **"Damage that would reduce your life total to less than N reduces it to N instead"**
+    (`life_floor`: Worship, Ali from Cairo, Fortune Thief, Elderscale Wurm) looks at what
+    the damage event as a whole does to the life total: the life the player loses for the
+    damage and the life they gain in the same damage event. 120.4d's example decides it:
+    at 2 life, with 5 damage dealt and 5 prevented by Awe Strike, "the damage event is now
+    [the defending player loses 5 life, the defending player gains 5 life]. Worship's
+    effect sees that the damage event would not reduce the player's life total to less
+    than 1, so Worship's effect is not applied." Life gained from lifelink is a result of
+    the damage too (120.3f), of all the damage dealt at once (510.2): "the damage it deals
+    will cause you to simultaneously lose and gain life. If your life total is 1, you won't
+    lose the game" (Spawn of Mayhem's ruling; Firesong and Sunspeaker's: "Your life total
+    doesn't change").
+    - It applies if the total is N or more before the event (Fortune Thief: at less than
+      1, it "won't apply at all") and would be less than N after it.
+    - What it does then is leave the total at N after the event: "It reduces your life
+      total to 1, not the damage to 1" (Worship's ruling). The loss becomes what takes the
+      total there, the gain counted: at 3 life, 6 damage taken and 2 life gained make a
+      loss of 4 and a total of 1. No rule or ruling has an example of this; the other
+      reading (a loss of 2, then a total of 3) would have the effect leave the total above
+      the number it names.
+    - The gain counts as the effects on it leave it (120.4c: Boon Reflection's double, or
+      none if the player can't gain life), so the loss is offered to a `life_floor` after
+      the player's gains in the event have been through theirs.
+    - Only the damage event counts. Another player's gain doesn't (an attacker's lifelink),
+      nor does a later one, nor what else happens in the step: a gain that isn't part of
+      the damage event, or a loss that isn't from damage ("Fortune Thief's effect applies
+      only if your life total is being reduced by damage. Other effects or costs ... can
+      reduce your life total below 1 as normal"), which is lost on top of it. 120.4d speaks
+      of "the damage event" only; the rules don't have an example of the rest.
+    - The example has the life Awe Strike has the player gain in the damage event ("the
+      damage event becomes [5 damage is dealt to the defending player, the defending player
+      gains 5 life]"), while 615.5 has the additional effect of a prevention effect take
+      place "immediately afterward". The reference follows the example for what it is
+      about, life gained, which goes through the effects with the damage's results and
+      happens in the damage's group; it follows 615.5 for every other additional effect
+      (counters, draws, damage), which is a step after it.
+    (Until replace-ref-update it looked at the life loss alone, and the life gained for
+    prevented damage came in a group after the damage.)
+24. **A player who loses leaves the game at once** (104.5, 800.4a), when the step in which
+    they lose has happened: what follows the step finds neither them nor their permanents.
+    P0 loses in the check in which P0's creature is exiled for P1's The Darkness Crystal,
+    and P1's Nefarious Lich turns the 2 life P1 gains into two draws, which come after the
+    step (121.7): P0's Notion Thief has left, and P1 draws both (if a third player is still
+    in the game; otherwise P1 has won, reading 10). The effects of the player's permanents
+    did apply to the step itself, simultaneous with the loss (704.3).
+    - Every object they own goes to `outside`, and their library is emptied. An object of
+      another player they control returns to its owner's control if `control_effect` says an
+      effect gave them control, else it is exiled, as a group of its own that nothing
+      replaces (this reference's own reading: 800.4a is no effect or state-based action, and
+      says nothing about replacing it).
+    - A static ability of an object returned to its owner is then its owner's: its "you" is
+      "the current controller of the object it's on" (109.5) as the step it would apply to is
+      proposed (614.4), for replacement, prevention and "can't" effects. P1, who controls
+      P2's Notion Thief because of an effect, loses in the check in which P1's creature is
+      exiled for P0's The Darkness Crystal: the two draws P0's Nefarious Lich makes come after
+      the check, when P0 is an opponent of the Thief's controller P2, so P2 draws both. For
+      the check itself the Thief was P1's.
+    - Nothing later is done by, given to or enters under the control of that player
+      (800.4a, 800.4b): such events are `ignored`. Resolved effects of theirs (a prevention
+      shield, or a "can't") stay, and "you" in them is still that player, whoever controls
+      their source now: 800.4a ends only effects that give control, and theirs last "as long
+      as stated" (611.2a). A choice one gives them is made by the next player in turn order
+      (800.4h; for a choice an object rather than a rule requires, 800.4g has the object's
+      controller choose who makes it, which isn't modeled).
+    (Until replace-ref-update a loss was only recorded, and the last player left wasn't
+    marked as having won.)
+
+25. **An instruction is worked out when it is carried out.** "The controller of the spell or
+    ability follows its instructions in the order written" (608.2c, which the reference
+    takes to hold for the instructions of a replacement effect too). "Your life total becomes
+    N" (`set_life`) gains or loses "the necessary amount of life to end up with the new total"
+    (119.5) given what the instructions before it did: at 0 life with Lich's Mirror, and
+    Words of Worship replacing one of the seven draws, the player gains 5, then 15.
+    `move_all` moves what is in the zones then, cards just drawn included.
+    - Without a draw before it, `set_life` stays a part of the step (reading 3), and counts
+      what the earlier instructions of its sequence do in the step, but not the step's other
+      events, which are simultaneous with it.
+    - `move_all` after another instruction, and `set_life` after damage dealt by an earlier
+      one, follow the step instead: an object moves only once in a step, and the
+      results of damage are worked out last. This is the reference's own arrangement.
+    (Until replace-ref-update both were worked out as the replacement effect was applied.)
+
+26. **How often a prevention effect's additional effect happens** (615.5) for damage dealt
+    at the same time. Its amount is always all the damage it's about that was prevented.
+    - *One-use, on a source* ("The next time target creature would deal damage this turn",
+      Awe Strike; Ria Ivor, Shadowbane): once, over all recipients. The effect prevents "the
+      next instance of damage from that source, regardless of how much damage that is"
+      (615.8), which for damage dealt simultaneously (510.2) is one, whoever it's dealt to:
+      Ria Ivor's is "the next time target creature would deal combat damage to one or more
+      players". 615.13 speaks of a prevention effect "applied to one or more simultaneous
+      damage events", and life gained "equal to the number" of something "is gained as one
+      event" (Ajani's Pridemate's ruling). 2 to a blocker and 4 to a player are one gain of
+      6. (The work item also quotes rules managers' and judges' answers to this effect, on
+      Awe Strike with Heartless Hidetsugu and on Channel Harm; they aren't in `data/`, and
+      weren't read for this.)
+    - *One-use, on a recipient* ("The next time a source of your choice would deal damage to
+      you", Reverse Damage, Deflecting Palm): once; it's one source's damage to one player.
+    - *A shield of N damage* (615.7: Refraction Trap, Divine Deflection, Vengeful Archon) or
+      *for the turn* (Chant of Vitu-Ghazi, Channel Harm), from a resolved spell or ability:
+      once each time it prevents damage, over all sources and recipients. "You gain life
+      each time that shield prevents 1 or more damage" (Chant of Vitu-Ghazi's ruling);
+      "you might choose to prevent the next 2 damage it would deal to you and the next 1
+      damage it would deal to a creature you control", and "as part of that same prevention
+      effect, Refraction Trap deals its damage" (Refraction Trap's). That these are one
+      deal of 3, not of 2 and 1, is this reference's reading of them, with 615.13. The other
+      side: 616.1 has each player or permanent's controller apply the effect to their own
+      damage, and no ruling adds up two recipients' amounts.
+    - *A static ability* ("If damage would be dealt to this creature", Undergrowth
+      Champion, Oathsworn Knight, the Phantoms): once for each recipient, for the damage from
+      all sources ("its prevention effect will apply once to all that damage"). No rule or
+      ruling counts the additional effects of one over several recipients; Vigor's counters
+      ("on that creature") have to be per recipient, and 615.10 has a static ability "apply
+      separately to damage from other applicable events". For Hostility (one spell damaging
+      two opponents) 615.13 could as well make it once; the tokens are as many either way.
+      "If a source would deal damage" (Nine Lives, `prevent_each`): once for each source.
+    - *Damage that can't be prevented* (615.12): a static ability's happens "only once per
+      source of damage" (Unstable Footing's and Leyline of Punishment's rulings), so a
+      Phantom Tiger dealt such damage by two creatures loses two counters, and one more for
+      all the damage prevented at the same time. The other side: "only once" may be meant
+      just to rule out trying again (615.12a), and Undergrowth Champion's later ruling, "once
+      to all that damage", isn't limited to damage that can be prevented; that would remove
+      one. The reference follows the rulings that are about such damage. They're about
+      static abilities: a resolved effect's (it "will still work (if possible)") happens
+      once, as above.
+    - Whatever the kind, an additional effect about the recipient ("that creature":
+      `event_recipient`, `event_player`, `event_object`) happens for each recipient, and one
+      about the source of damage to a player (`event_object` is then the source;
+      Comeuppance's "to that creature") for each source.
+    (Until replace-ref-update it was once for each recipient, for every kind but
+    `prevent_each`.)
 
 ## What it covers
 
 CR 614.1–614.13 (614.1a–d kinds, 614.4 timing, 614.5, 614.6, 614.7/614.7a, 614.8
 regeneration, 614.9 redirection, 614.10 skips and 614.10a–b, 614.11/614.11a draws,
-614.12 and 614.12a–c, 614.13a–b), 614.15 self-replacement, 614.16, 614.17/614.17c/614.17d;
+614.12 and 614.12a–c, 614.13 and 614.13a–b), 614.15 self-replacement, 614.16, 614.17/614.17c/614.17d;
 615.1 through 615.13; 616.1, 616.1a–g, 616.2; and the replacement effects of counters
 (122.1c–d, 122.1h, 122.6a), 119.7, 119.10, 120.3–120.4, 121.2/121.4/121.6, 306.5b, 310.4b,
-701.4a (behold), 701.8, 701.19, 701.20b, 702.89a (umbra armor), 707.2.
+121.1, 121.7 and 122.2 (added by replace-ref-update), 701.4a (behold), 701.8, 701.19, 701.20b, 702.89a (umbra armor), 707.2.
 
 Tests: every example in CR 614–616 (`cr_example!`), the rules above (`cr!`), and the
 rulings of the replacement and prevention cards named by the work item (`ruling!`):
@@ -345,7 +707,32 @@ and Essence of the Wild, Soul-Scar Mage, Breeding Pool, Mending Hands, Thought
 Reflection, Black Vise, Thunder-Thrash Elder, Fortune Thief (Progenitus and Kitchen
 Finks modeled without rulings); added by nversion-replacement-4: Vesuva, Body Double,
 Grafdigger's Cage, Vorinclex, Monstrous Raider, Harm's Way, Dauthi Voidwalker,
-Grumgully, the Generous, Hyena Umbra, Port Town (Theorist's Sanctum without rulings).
+Grumgully, the Generous, Hyena Umbra, Port Town (Theorist's Sanctum without rulings);
+added by replace-ref-update: Rhythm of the Wild (with Rescuer Sphinx); Awe Strike and
+Boon Reflection in 120.4d's examples.
+
+Added by replace-ref-update: one simultaneous step (reading 3; `simultaneous`), CR 614.4,
+614.6, 121.7; 614.13a as it is worded now, objects leaving any zone at the same time
+included (reading 22; `enter_choices`); a floor on a life total and the life gained in
+the same damage event, CR 120.4d with both its examples (reading 23; `life_floor`); an
+attempted draw isn't a card drawn, CR 121.1 (reading 13); a player losing and leaving the
+game, and winning as the last one left, CR 104.1, 104.2a, 104.3f, 104.4a, 104.5, 800.4a–b,
+800.4h (readings 10 and 24; `leaving_the_game`); a static ability's "you" as the current
+controller of its object, CR 109.5 (reading 24; `leaving_the_game`); how often a prevention
+effect's additional effect happens, CR 615.5, 615.8, 615.12 (reading 26;
+`additional_effects`); two "sacrifice a
+permanent" in one step (reading 3;
+`simultaneous::two_sacrifices_in_a_step_take_two_permanents`); the condition
+"a player has N or less life" (Lakeside Shack):
+`{"kind": "a_player_has_life_at_most", "life": 13}`; how all of a step's permanents enter
+worked out before anything is done (reading 12; `worked_out_first`), with Thief of Blood's
+`{"kind": "enter_remove_counters", "filter": {}, "counters_each": ["+1/+1", 1]}` (`filter`:
+the permanents, by default all); instructions worked out in order, CR 119.5, 608.2c
+(reading 25; `in_order`), with the events `{"kind": "set_life", "player": 0, "amount": 20}`
+and `{"kind": "move_all", "player": 0, "zones": ["hand"], "to": "library"}`.
+
+Added by diff-triage-3: costs paid in full or not at all, CR 118.3, 118.12, 614.17b (reading
+4; `costs_in_full`), with Assault Suit's rulings.
 
 Added by nversion-replacement-3 (each with a test): one effect doing several
 modifications (`Action::All`, CR 614.1c, 616.1; `cards_counters::one_ability_entering_tapped_with_counters_is_one_effect`);
@@ -361,7 +748,8 @@ incarnation counter on ~", Nine Lives's and Ironscale Hydra's rulings;
 `cr615::r615_5_a_source_wording_prevention_puts_a_counter_for_each_source`). Fixed by
 nversion-replacement-3: `prevent`'s additional effect (CR 615.5) happens once for all the
 damage it prevents to one recipient at the same time, not once per damage event
-(Undergrowth Champion's, Oathsworn Knight's and Phantom Tiger's rulings;
+(Undergrowth Champion's, Oathsworn Knight's and Phantom Tiger's rulings; since
+replace-ref-update a resolved effect's once for all recipients, reading 26;
 `cr615::r615_5_a_prevention_effects_additional_effect_happens_once_for_damage_from_several_sources`).
 Fixed by nversion-replacement-3's review: 616.1g for a destruction and the zone change it
 is (reading 9; `cr616::r616_1g_a_destruction_contains_the_zone_change_it_is`), and an
@@ -441,25 +829,39 @@ forms are pinned by `json::json_forms_of_the_nversion_replacement_4_constructs`)
 
 ## What it doesn't cover
 
+- Loops of prevention effects: damage dealt by a prevention's additional effect keeps the
+  effects already applied to the damage prevented (614.5), so two Channel Harms on each
+  other's creatures stop after one round, with the last damage dealt. Channel Harm's ruling
+  has them form a loop that a player breaks, and "no damage will be dealt in either case".
 - 614.11b / 121.6c (an additional action on a drawn card when the draw is replaced),
-  614.14 (linked "exiled with" abilities), 614.17a/b (can't-effects on costs) — no
-  events for them in the model. Of 614.17d, the "can't" effects that modify *how* a
+  614.14 (linked "exiled with" abilities), 614.17a — no
+  events for them in the model. 614.17b (can't-effects on costs) beyond objects that can't
+  be moved (reading 4). Of 614.17d, the "can't" effects that modify *how* a
   permanent enters (rather than whether) aren't modeled, beyond counters it can't get.
 - Replacement effects on the *number* of cards drawn by one instruction (121.2a), on
-  mana, on casting, on turning face up (614.1e), on game losses, and "excess damage"
-  (120.4a).
+  mana, on casting, on turning face up (614.1e), and "excess damage" (120.4a).
 - Layers: characteristics are given by the caller (`chars`, `enter.chars`, `copiable`).
   A copy takes the copied object's copiable values plus the "except" types.
 - 101.4d (restarting APNAP order); team play; "as though" effects.
+- "Sacrifice that many permanents" (Dralnu, Lich Lord): `sacrifice` takes a fixed `count`, so
+  its caller gives the number for the damage in question.
+- "It enters as a copy of one of those cards with ... counters ... equal to the power of the
+  other" (The Mimeoplasm), and turning other permanents face down as one enters (Ixidron).
+- "Any target" chosen for damage an effect's instruction deals (`choose_any`) is chosen as
+  the effect is applied, not when that instruction is carried out.
+- Of a player leaving the game: control effects are only what `control_effect` says (after
+  one ends, the object is its owner's, not that of an earlier control effect), and the ante
+  zone (800.4n), limited range of influence (104.3h) and the choices of 800.4g aren't modeled.
 - Shield counters' "destroyed as the result of an effect" is `cause: destroy`; a
   destruction by lethal damage or deathtouch (CR 704.5g–h) is `state_based_destroy`
   (`Pattern::destroyed` matches both, `Pattern::destroyed_by_effect` only the first), so
   a shield counter doesn't stop it (Protection Magic's ruling). (Until
   nversion-replacement-2 the two weren't distinguished.)
 - A card put into a library goes on top (no shuffling or positions).
-- (Found by nversion-replacement-3, left out:) an object two simultaneous events would
-  move to different zones (CR 400.6: its controller chooses; Lich's Mirror's ruling with a
-  creature dying at the same time); which objects can enter transformed and what a
+- The choice between two simultaneous events that would move one object (CR 400.6: its
+  controller, or its owner if it has none, chooses; Lich's Mirror's ruling with a creature
+  dying at the same time). The first one processed moves it (reading 3).
+- (Found by nversion-replacement-3, left out:) which objects can enter transformed and what a
   permanent entering transformed has (701.27j, 712.11a; the caller gives `enter.chars`
   only for the face as proposed). ("Can't enter the battlefield" effects, 614.17d, were
   added by nversion-replacement-4.)
@@ -467,5 +869,5 @@ forms are pinned by `json::json_forms_of_the_nversion_replacement_4_constructs`)
   permanent it enchants (`{"is": id}`).
 
 Not in this edition of the CR: the work item mentions 616.3–616.5 and "614.16 (if you
-do)"; the CR effective 2026-09-25 has only 616.1–616.2, and 614.16 is about tokens and
-counters created by replacement effects. "If you do" is covered under reading 4.
+do)"; the CR effective November 6, 2026 has only 616.1–616.2, and 614.16 is about tokens
+and counters created by replacement effects. "If you do" is covered under reading 4.

@@ -17,17 +17,23 @@
 
 use crate::ability::*;
 use crate::eval::Ctx;
-use crate::events::Event;
+use crate::events::{Event, LookbackSnapshot};
 use crate::game::Game;
 use crate::object::*;
-use crate::replacement::{MoveEv, ReplEvent};
+use crate::replacement::{MoveEv, ReplEvent, ReplKey};
 use crate::types::*;
 use serde::{Deserialize, Serialize};
 use smol_str::SmolStr;
+use std::sync::Arc;
 
 /// Per-game zone bookkeeping.
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct ZoneState {
+    /// While the instructions a replacement effect has happen instead of an event are
+    /// carried out, the controller of that effect: what they exile, its ability exiles
+    /// ([`crate::game::TurnHistory::exiled_by_replacement`]).
+    #[serde(default)]
+    pub replacing_for: Option<PlayerId>,
     /// Face-down cards in exile and the players allowed to look at them (CR 406.3). A
     /// permission ends when the card leaves exile, as it becomes a new object.
     pub may_look: Vec<(ObjectId, PlayerId)>,
@@ -37,6 +43,10 @@ pub struct ZoneState {
     /// Library cards that were revealed as the top card and then stopped being revealed
     /// (CR 401.6).
     pub unrevealed: Vec<ObjectId>,
+    /// Library cards that became new objects as they were revealed on top again (CR 401.6):
+    /// each as the object it was before ([`revealed_again`]).
+    #[serde(default)]
+    pub revealed_again: Vec<ObjectId>,
     /// The top card of each library its owner may currently look at because of an effect
     /// ("you may look at the top card of your library any time", CR 401.5).
     pub looked_top: Vec<(PlayerId, ObjectId)>,
@@ -48,6 +58,11 @@ pub struct ZoneState {
     /// How many special actions are being taken right now (CR 401.5).
     #[serde(default)]
     pub special_actions: u32,
+    /// How many moves of objects at the same time are being performed right now, one object
+    /// after the other (or other things done together, [`at_the_same_time`]): the states in
+    /// between don't exist, so no card is revealed on top of a library in one of them.
+    #[serde(default)]
+    pub moving_together: u32,
     /// Face-down cards in exile and the pile each was put in: cards exiled face down at
     /// the same time by the same source form a pile (CR 406.4).
     #[serde(default)]
@@ -67,8 +82,8 @@ pub struct ZoneState {
     pub recording_entry: Option<crate::entry_actions::EntryRecording>,
     /// The objects of the move being performed that were to leave their zone without entering
     /// the battlefield: effects modifying how others of its objects, or one of these that is
-    /// put onto the battlefield instead, enter can't choose them (CR 614.13a; see
-    /// [`changing_zones_with_entering`]).
+    /// put onto the battlefield instead (Loxodon Smiter, discarded), enter can't choose them
+    /// (CR 614.13a; see [`changing_zones_with_entering`]).
     #[serde(default)]
     pub leaving_together: Vec<ObjectId>,
     /// Life and energy chosen to be paid as the objects of the move being performed enter
@@ -92,18 +107,14 @@ pub struct ZoneState {
     /// to the batch's other events (Kalitas, Traitor of Ghet exiling another Kalitas
     /// instead of its dying, the other's effect still applies to the creatures dying at the
     /// same time); one whose source those instructions put onto the battlefield doesn't.
-    /// So do the "can't" effects that existed then (CR 614.17a). See
-    /// [`Game::open_batch_statics`].
+    /// With them, the "can't" effects that existed then (CR 614.17a).
+    /// See [`Game::open_batch_statics`].
     #[serde(skip)]
     pub batch_statics: Option<EventStatics>,
-    /// While the instructions that replace an event happening alone are carried out (see
-    /// [`Game::do_instead`]): the static replacement abilities and "can't" effects, as the
-    /// event was proposed, of the object whose event it is. They still apply to the
-    /// instructions' other events (Thalia, Heretic Cathar dying alone to an opponent's
-    /// Kalitas, Traitor of Ghet: the Zombie enters tapped; Rampaging Ferocidon dying alone
-    /// to an opponent's The Darkness Crystal: that player gains no life).
+    /// While an instruction that moves objects to several places is performed
+    /// (`Effect::OneMove`): the moves so far, all to be done together.
     #[serde(skip)]
-    pub instead_statics: Option<EventStatics>,
+    pub one_move: Option<crate::one_move::OneMove>,
     /// While damage events dealt at the same time are being replaced (see
     /// [`Game::deal_damage_batch`]): the limited-use replacement effects used up by one of
     /// them. "The next time damage would be dealt ..." applies to all the damage dealt at
@@ -111,6 +122,16 @@ pub struct ZoneState {
     /// CR 615.8: "the next instance of damage").
     #[serde(skip)]
     pub damage_batch_uses: Option<Vec<u32>>,
+    /// While zone changes, destructions or damage events that happen at the same time are
+    /// being replaced: what the effects applied to them have happen instead of one
+    /// ("sacrifice that many permanents instead", Dralnu, Lich Lord; "remove all damage from
+    /// it and destroy this Aura", umbra armor), or with the exile of an object that would
+    /// have died ("instead exile it and you gain 2 life"). It's part of the same event (CR
+    /// 510.2, 614.6, 704.3), so it's carried out right after the others, which aren't
+    /// affected by it: Whip of Erebos, sacrificed for Dralnu, still gives the creatures
+    /// dealing that damage lifelink (see [`Game::do_waiting_instead`]).
+    #[serde(skip)]
+    pub instead_waiting: Option<Vec<Instead>>,
     /// While the results of damage events dealt at the same time are being applied (see
     /// [`Game::deal_damage_batch`]): the players that damage is dealt to as though its
     /// source had infect (`game_rules::damage_as_though_infect`), determined once, before
@@ -119,6 +140,10 @@ pub struct ZoneState {
     /// `as-though-infect-checked-once-for-simultaneous-damage`).
     #[serde(skip)]
     pub damage_batch_as_infect: Option<Vec<PlayerId>>,
+    /// While the card of a countered spell is put onto the battlefield: the spell, as it was
+    /// (see `Game::countered_card_enters_as_a_new_object`).
+    #[serde(skip)]
+    pub countered_spell: Option<Box<crate::object::GameObject>>,
     /// The zone moves of the state-based actions being performed while replaced losses of
     /// the game are applied (CR 704.3; see [`contradictory_moves`]).
     #[serde(skip)]
@@ -127,11 +152,12 @@ pub struct ZoneState {
     /// move over the replacement's (so they were destroyed, sacrificed, ...).
     #[serde(skip)]
     pub sba_moves_chosen: Vec<ObjectId>,
-    /// While a state-based action check destroys permanents: the permanents regenerated
-    /// instead, whose regeneration (CR 701.19a) happens with the check's zone changes,
-    /// after them (CR 704.3: one event; `Game::check_sbas`).
+    /// While permanents are destroyed at the same time (by a check of state-based actions,
+    /// `Game::check_sbas`, or by an effect, [`Game::destroy_all_by`]): the permanents
+    /// regenerated instead, whose regeneration (CR 701.19a) happens with the zone changes of
+    /// the others, after them (one event: CR 614.6, 704.3).
     #[serde(skip)]
-    pub sba_regenerated: Option<Vec<ObjectId>>,
+    pub regenerated_instead: Option<Vec<ObjectId>>,
     /// During a state-based action check: the bestowed Auras the check found attached to
     /// an illegal object or player (one still there), which become unattached and cease to
     /// be bestowed with the check's other actions (CR 702.103f, 704.3).
@@ -201,47 +227,11 @@ pub const PUT_FROM_TOP: &str = "put into a library from the top";
 /// permanent or any other object entering or leaving any zone at the same time that object
 /// is entering."). An "as enters" effect that moves nothing it chooses (a counter put on a
 /// permanent, a host to enter attached to) runs with the leaving objects cleared (see
-/// [`as_enters_moves_objects`]); entering objects can't be chosen by any.
+/// [`crate::entry_replacement_order::moves_objects`]); entering objects can't be chosen by any.
 pub fn changing_zones_with_entering(g: &Game, id: ObjectId) -> bool {
     g.entering.contains(&id)
         || (!g.entering.is_empty() && g.zones.leaving_together.contains(&id))
         || g.zones.claimed_by_entry(id)
-}
-
-/// Whether an "as [this] enters" effect may move objects it chooses to another zone (CR
-/// 614.13a restricts only choices of "objects that will also change zones"). Unknown
-/// effects may: only effects known to move nothing (choosing and remembering, counters,
-/// what it enters with or as, the host it enters attached to) don't.
-pub fn as_enters_moves_objects(e: &crate::ability::Effect) -> bool {
-    use crate::ability::Effect;
-    match e {
-        Effect::Noop
-        | Effect::EnterTapped
-        | Effect::EnterPrepared
-        | Effect::EnterCopyExceptions(_)
-        | Effect::EnterAs(_)
-        | Effect::EnterWithCounters { .. }
-        | Effect::AddCounters { .. }
-        | Effect::RemoveCounters { .. }
-        | Effect::TurnFaceDown { .. }
-        | Effect::Choose { .. }
-        | Effect::ChooseSource { .. }
-        | Effect::Store { .. }
-        | Effect::StoreValue { .. }
-        | Effect::Note { .. }
-        | Effect::NoteLinked { .. }
-        | Effect::NoteManaSpent { .. }
-        | Effect::SetX { .. } => false,
-        Effect::Custom(name) => name != crate::kw::enters_attached::ENTER_ATTACHED_TO_CHOSEN,
-        Effect::ChooseCounterKind { then, .. } => as_enters_moves_objects(then),
-        Effect::OnEntry(e) => as_enters_moves_objects(e),
-        Effect::Seq(v) => v.iter().any(as_enters_moves_objects),
-        Effect::If {
-            then, otherwise, ..
-        } => as_enters_moves_objects(then) || as_enters_moves_objects(otherwise),
-        Effect::May { effect, .. } => as_enters_moves_objects(effect),
-        _ => true,
-    }
 }
 
 /// The [`PUT_ON_TOP`]-style event for a card put into `p`'s library at `pos`.
@@ -744,11 +734,6 @@ pub fn move_forbidden(g: &Game, mv: &MoveEv) -> bool {
     crate::ante::move_forbidden(g, mv) || crate::commander_rules::outside_game_move_forbidden(g, mv)
 }
 
-/// Whether any of `objs` is in a `zone` zone.
-pub(crate) fn any_in_zone(g: &Game, objs: &[ObjectId], zone: ZoneKind) -> bool {
-    objs.iter().any(|o| g.obj(*o).zone.kind() == Some(zone))
-}
-
 /// CR 401.4, 404.3: cards put into the same library position, or into the same
 /// graveyard, at the same time: their owner arranges them in any order — or, for cards an
 /// effect puts into a library "in any order", the player it instructs
@@ -808,9 +793,8 @@ pub fn order_simultaneous(g: &mut Game, finals: &mut [(usize, ReplEvent)]) {
         };
         if pos == Some(LibraryPosition::BottomRandom) {
             // "In a random order": nobody chooses.
-            use rand::seq::SliceRandom;
-            let mut order: Vec<usize> = (0..slots.len()).collect();
-            order.shuffle(&mut g.rng);
+            let all: Vec<usize> = (0..slots.len()).collect();
+            let order = crate::library::random_order(g, owner, &all);
             for (k, i) in slots.iter().enumerate() {
                 finals[*i] = events[order[k]].clone();
             }
@@ -1041,18 +1025,37 @@ pub(crate) fn last_revealed_top(g: &Game, p: PlayerId) -> Option<ObjectId> {
 }
 
 /// Whether `id` is the top card of a library played with its top card revealed, but isn't
-/// revealed yet: it became the top card while a spell is being cast, an ability activated or
-/// a special action taken (CR 401.5). Meanwhile it gives no abilities (Conspicuous Snoop's
-/// ruling, `ability_grants.rs`) and conditions on the library's top card don't see it
-/// (register `top-card-conditions-read-an-unrevealed-card`).
+/// revealed yet ([`tops_wait`]): it became the top card while a spell is being cast, an
+/// ability activated or a special action taken (CR 401.5). Meanwhile it gives no abilities
+/// (Conspicuous Snoop's ruling, `ability_grants.rs`) and conditions on the library's top card
+/// don't see it (register `top-card-conditions-read-an-unrevealed-card`).
 pub fn top_not_revealed_yet(g: &Game, id: ObjectId) -> bool {
-    if g.special.casting == 0 && g.zones.special_actions == 0 {
+    if !tops_wait(g) {
         return false;
     }
     let Zone::Library(p) = g.obj(id).zone else {
         return false;
     };
     reveals_top(g, p) && revealed_top(g, p) != Some(id)
+}
+
+/// Whether a new top card of a library isn't revealed yet: while a spell is being cast, an
+/// ability activated or a special action taken (CR 401.5), and until all the objects that
+/// move at the same time have moved ([`ZoneState::moving_together`]).
+fn tops_wait(g: &Game) -> bool {
+    g.special.casting > 0 || g.zones.special_actions > 0 || g.zones.moving_together > 0
+}
+
+/// Does what happens at the same time though it's done in steps (what's done instead of some
+/// of several simultaneous events, [`Game::do_waiting_instead`]; shuffling cards into a
+/// library, `shuffle_rules::shuffle_into`): a card that's on top of a library only between two
+/// of the steps isn't revealed ([`ZoneState::moving_together`]).
+pub(crate) fn at_the_same_time<R>(g: &mut Game, steps: impl FnOnce(&mut Game) -> R) -> R {
+    g.zones.moving_together += 1;
+    let done = steps(g);
+    g.zones.moving_together -= 1;
+    g.dirty |= has_top_to_reveal(g);
+    done
 }
 
 /// Whether [`update_revealed_tops`] has a new top card to reveal: what depends on the top
@@ -1104,11 +1107,12 @@ pub(crate) fn reveal_new_tops(g: &mut Game) {
 
 /// Brings the revealed (and looked-at) top cards of libraries up to date. While a spell
 /// is being cast, an ability activated, or a special action taken, a new top card isn't
-/// revealed and can't be looked at until that's finished (CR 401.5). A card that stopped
-/// being revealed for any length of time and is revealed again becomes a new object
+/// revealed and can't be looked at until that's finished (CR 401.5); nor is a card that's on
+/// top only until the rest of the objects moving at the same time have moved. A card that
+/// stopped being revealed for any length of time and is revealed again becomes a new object
 /// (CR 401.6).
 pub fn update_revealed_tops(g: &mut Game) {
-    if g.special.casting > 0 || g.zones.special_actions > 0 {
+    if tops_wait(g) {
         return;
     }
     // Other players' top cards a player may look at (CR 401.5).
@@ -1145,6 +1149,7 @@ pub fn update_revealed_tops(g: &mut Game) {
         if let Some(i) = g.zones.unrevealed.iter().position(|x| *x == top) {
             g.zones.unrevealed.remove(i);
             let new = g.create_incarnation(top, Zone::Library(p));
+            g.zones.revealed_again.push(top);
             if let Some(slot) = g.players[p.idx()].library.iter_mut().find(|x| **x == top) {
                 *slot = new;
             }
@@ -1175,6 +1180,23 @@ pub fn update_revealed_tops(g: &mut Game) {
         .filter(|id| g.is_live(*id) && matches!(g.obj(*id).zone, Zone::Library(_)))
         .collect();
     g.zones.unrevealed = live;
+    let mut again = std::mem::take(&mut g.zones.revealed_again);
+    again.retain(|id| matches!(g.obj(g.current(*id)).zone, Zone::Library(_)));
+    g.zones.revealed_again = again;
+}
+
+/// The object the card `o` is now, if all that happened to it is that it was revealed as the
+/// top card of its library again (CR 401.6): it hasn't moved, so an instruction about it
+/// ("the rest") still finds it. Not once it was shuffled or reordered (CR 701.20d).
+pub(crate) fn revealed_again(g: &Game, mut o: ObjectId) -> ObjectId {
+    while let Some(next) = g
+        .obj(o)
+        .next
+        .filter(|_| g.zones.revealed_again.contains(&o))
+    {
+        o = next;
+    }
+    o
 }
 
 /// A library was shuffled: its revealed top card stops being revealed (CR 401.6), and no
@@ -1525,33 +1547,69 @@ pub type BatchStatic = (ObjectId, PlayerId, Timestamp, Ability, ReplacementDef);
 /// The effects of static abilities that existed as events were proposed, kept while those
 /// events are replaced: "Replacement effects must exist before the appropriate event
 /// occurs" (CR 614.4), and so must "can't" effects, which "follow similar rules" (CR
-/// 614.17, 614.17a). See [`ZoneState::batch_statics`] and [`ZoneState::instead_statics`].
+/// 614.17, 614.17a). See [`ZoneState::batch_statics`].
 #[derive(Clone, Debug, Default)]
 pub struct EventStatics {
     pub replacements: Vec<BatchStatic>,
     /// The "can't" effects: their source, its controller, and what can't happen.
     pub restrictions: Vec<(ObjectId, PlayerId, Restriction)>,
-    /// The triggered abilities that existed then, for those that look back in time (CR
-    /// 603.10a), taken as instructions replace the first of a batch's events: they move
-    /// objects before the rest of the batch is performed, and it's all one event.
-    pub lookback: Option<std::sync::Arc<crate::events::LookbackSnapshot>>,
+    /// Once something has been done instead of one of a batch's events and the rest haven't
+    /// happened yet: the game as it was before all of it.
+    pub before: Option<Arc<BeforeBatch>>,
+}
+
+/// The game as it was before a batch of events part of which has happened.
+#[derive(Debug)]
+pub struct BeforeBatch {
+    /// What the abilities that look back in time see (CR 603.10a).
+    pub lookback: Arc<LookbackSnapshot>,
+    /// The permanents: one that leaves in the rest of the batch last existed on the
+    /// battlefield like this (CR 608.2h), with this status (`GameObject::left_battlefield`).
+    permanents: Vec<(GameObject, LeftBattlefield)>,
+    /// How many objects there had been: those the batch has put somewhere since are
+    /// numbered from this ([`crate::eval::Ctx::arrived_meanwhile`]).
+    pub(crate) objects: u32,
+}
+
+impl BeforeBatch {
+    pub fn permanent(&self, id: ObjectId) -> Option<&(GameObject, LeftBattlefield)> {
+        self.permanents.iter().find(|(o, _)| o.id == id)
+    }
+}
+
+/// What an effect has happen instead of an event ([`Game::carry_out_instead`]), as it
+/// applies or once the events that happen at the same time have happened
+/// ([`ZoneState::instead_waiting`]).
+#[derive(Clone, Debug)]
+pub struct Instead {
+    pub ctx: Ctx,
+    /// What's part of the event.
+    pub effect: Option<Effect>,
+    /// Card draws, and what comes after them, happen after the event (CR 121.7).
+    pub after: Option<Effect>,
+    /// The effects applied to the event it replaces so far (CR 614.5).
+    pub applied: Vec<ReplKey>,
+    /// That event's record in the replacement log.
+    pub log: Option<u64>,
 }
 
 impl Game {
     /// CR 614.4: a simultaneous batch of events is about to be offered to the replacement
     /// effects. The static replacement abilities that exist now are the ones that apply to
     /// all its events ([`ZoneState::batch_statics`], read by the pipeline's candidates):
-    /// also once a replacement of an earlier event has carried out instructions that moved
-    /// their source (register `replacing-instructions-run-as-the-effect-applies`: the
-    /// instructions run as the effect applies), and not those of a permanent those
-    /// instructions put onto the battlefield. A batch whose events are part of an
-    /// enclosing batch's (a replacement's instructions, the zone changes destructions
+    /// also once what's done instead of some of them has moved their source (register
+    /// `replacing-instructions-run-as-the-effect-applies`), and not those of a permanent
+    /// that puts onto the battlefield. A batch whose events are part of an enclosing
+    /// batch's (what's done instead of one of its events, the zone changes destructions
     /// become) happens at the same time as it (CR 614.6): the enclosing batch's are the
-    /// ones that apply to it, so the effect of a permanent an earlier event's instructions
-    /// put onto the battlefield doesn't apply to these either. `simultaneous`: the batch
+    /// ones that apply to it, so the effect of a permanent put onto the battlefield instead
+    /// of an earlier event doesn't apply to these either. `simultaneous`: the batch
     /// has two or more events (with one, nothing changes unless it's part of an enclosing
-    /// batch). Returns the enclosing batch's, which the caller restores
-    /// ([`Game::close_batch_statics`]) once its events are performed.
+    /// batch, or an effect replaces it with several things, `Game::exec_replacing`). Returns
+    /// the enclosing batch's, which the caller gives to [`Game::close_batch_statics`] once its
+    /// events are performed.
+    ///
+    /// The "can't" effects that exist now are kept too ([`Game::cant_effects`]).
     pub(crate) fn open_batch_statics(&mut self, simultaneous: bool) -> Option<EventStatics> {
         let prev = self.zones.batch_statics.take();
         if simultaneous || prev.is_some() {
@@ -1563,59 +1621,83 @@ impl Game {
                 None => EventStatics {
                     replacements: self.statics.replacements.clone(),
                     restrictions: self.statics.restrictions.clone(),
-                    lookback: None,
+                    before: None,
                 },
             });
         }
         prev
     }
 
-    /// The batch [`Game::open_batch_statics`] opened is over: `prev`, what it returned,
-    /// applies again.
-    pub(crate) fn close_batch_statics(&mut self, prev: Option<EventStatics>) {
-        let kept = std::mem::replace(&mut self.zones.batch_statics, prev);
-        self.forget_kept_restrictions(kept.as_ref());
+    /// The batch [`Game::open_batch_statics`] opened is done; `outer` is what that returned.
+    pub(crate) fn close_batch_statics(&mut self, outer: Option<EventStatics>) {
+        let closed = std::mem::replace(&mut self.zones.batch_statics, outer);
+        // What was done in it was part of the enclosing batch.
+        if let (Some(outer), Some(closed)) = (&mut self.zones.batch_statics, closed) {
+            if outer.before.is_none() {
+                outer.before = closed.before;
+            }
+        }
     }
 
-    /// Instructions are about to replace one of the open batch's events, before any of the
-    /// others is performed: keeps the triggered abilities that exist now, for those that look
-    /// back in time ([`EventStatics::lookback`]).
-    pub(crate) fn keep_batch_lookback(&mut self) {
-        if self
-            .zones
-            .batch_statics
-            .as_ref()
-            .is_none_or(|b| b.lookback.is_some())
-        {
+    /// Something is about to be done instead of one event of a simultaneous batch: what
+    /// leaves after that leaves as it is now, before any of the batch (CR 608.2h), and the
+    /// abilities that look back in time (CR 603.10a) see the game as it is now. Blood Artist,
+    /// shuffled into a library for Lich's Mirror, sees the creatures that die in the same
+    /// check, and Ascendant Evincar still gives them -1/-1.
+    pub(crate) fn keep_before(&mut self) {
+        if !matches!(&self.zones.batch_statics, Some(b) if b.before.is_none()) {
             return;
         }
         if self.dirty {
             self.recompute();
         }
-        let now = std::sync::Arc::new(self.lookback_snapshot());
-        if let Some(b) = self.zones.batch_statics.as_mut() {
-            b.lookback = Some(now);
+        let permanents = self
+            .permanents()
+            .map(|o| (o.clone(), self.battlefield_status(o.id)));
+        let before = Arc::new(BeforeBatch {
+            permanents: permanents.collect(),
+            lookback: Arc::new(self.lookback_snapshot()),
+            objects: self.objects.len() as u32,
+        });
+        if let Some(b) = &mut self.zones.batch_statics {
+            b.before = Some(before);
         }
     }
 
-    /// The "can't" effects `kept` applied beyond their source's leaving, if any, no longer
-    /// do ([`Game::kept_restrictions`]).
-    pub(crate) fn forget_kept_restrictions(&mut self, kept: Option<&EventStatics>) {
-        if kept.is_some_and(|k| k.restrictions.iter().any(|r| !self.is_live(r.0))) {
-            self.dirty = true;
+    /// Does what replaces some events of a simultaneous batch (CR 614.6), its other events
+    /// having happened. It's all one event: for the abilities that trigger once for one or
+    /// more objects (CR 603.2c: two Zombies created for Kalitas, Traitor of Ghet as two
+    /// creatures would die), for those that look back, and for the effects that apply to it
+    /// (`self.zones.batch_statics`, as they were before the batch). What follows it (CR
+    /// 121.7, 615.5) waits for the caller's `run_post_replacement_effects`.
+    pub(crate) fn do_waiting_instead(&mut self, waiting: Vec<Instead>) {
+        if waiting.is_empty() {
+            return;
         }
+        self.batch_hold += 1;
+        self.atomically(|g| {
+            at_the_same_time(g, |g| {
+                for instead in waiting {
+                    g.keep_before();
+                    let outer = crate::replace_log::instead_of(instead.log);
+                    g.carry_out_instead(instead);
+                    crate::replace_log::instead_of(outer);
+                }
+            })
+        });
+        self.batch_hold -= 1;
     }
 
-    /// The "can't" effects of permanents that have left in the middle of the events being
-    /// replaced, which existed as those events were proposed: they still apply to them (CR
-    /// 614.17a).
-    pub(crate) fn kept_restrictions(&self) -> Vec<(ObjectId, PlayerId, Restriction)> {
-        [&self.zones.batch_statics, &self.zones.instead_statics]
-            .into_iter()
-            .flatten()
-            .flat_map(|kept| kept.restrictions.iter())
-            .filter(|r| !self.is_live(r.0))
-            .cloned()
-            .collect()
+    /// The "can't" effects of static abilities that apply to an event. They must exist
+    /// before it (CR 614.17a), so for the events of a simultaneous batch, and for all that's
+    /// done instead of one event, they're those that existed as it was proposed
+    /// ([`Game::open_batch_statics`]), whatever has left or arrived in it since: Giant
+    /// Cindermaw's "Players can't gain life", exiled for The Darkness Crystal's "instead
+    /// exile it and you gain 2 life".
+    pub(crate) fn cant_effects(&self) -> &[(ObjectId, PlayerId, Restriction)] {
+        match &self.zones.batch_statics {
+            Some(batch) => &batch.restrictions,
+            None => &self.statics.restrictions,
+        }
     }
 }

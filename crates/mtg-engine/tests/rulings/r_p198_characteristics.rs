@@ -138,6 +138,32 @@ fn trench_gorger_is_a_6_6_while_its_ability_is_on_the_stack() {
 }
 
 #[test]
+fn trench_gorger_that_exiles_no_land_cards_is_0_0_but_6_6_if_you_dont_search() {
+    cr!("107.1c", "608.2c", "704.5f");
+    interp!("if-you-do-any-number-removed");
+    ruling!(
+        "Trench Gorger",
+        "If you choose not to search, Trench Gorger will simply be 6/6."
+    );
+    // "You may search your library for any number of land cards, exile them, then shuffle. If
+    // you do, this creature has base power and base toughness each equal to the number of
+    // cards exiled this way.": P0 who searches and picks none has done it.
+    for search in [true, false] {
+        let mut t = TestGame::new(2);
+        stack_library(&mut t, P0, &["Forest", "Island"]);
+        t.answer_yes(P0, search);
+        t.answer_choose(P0, &[]);
+        let g = t.enter(P0, "Trench Gorger");
+        t.resolve_all();
+        assert!(!t.in_exile("Forest") && !t.in_exile("Island"));
+        assert_eq!(t.on_battlefield(g), !search, "{}", t.dump_log());
+        if !search {
+            assert_eq!(t.pt(g), (6, 6));
+        }
+    }
+}
+
+#[test]
 fn princess_yue_as_moon_doesnt_share_a_name_with_princess_yue() {
     cr!("704.5j");
     ruling!(

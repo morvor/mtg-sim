@@ -140,6 +140,46 @@ fn vorinclex_counters_a_permanent_enters_with() {
     assert_eq!(out.applied().len(), 2);
 }
 
+/// Only the ability that would modify the event is applicable (CR 616.1): counters an
+/// opponent puts are for the second ability alone, so there is nothing to choose between,
+/// and the first neither applies nor is offered, whatever a policy would answer.
+#[test]
+fn vorinclex_offers_only_the_ability_that_applies() {
+    cr!("616.1", "616.1e", "122.6a");
+    ruling!(
+        "Vorinclex, Monstrous Raider",
+        "to determine which of its two last abilities applies"
+    );
+    ruling!(
+        "Vorinclex, Monstrous Raider",
+        "If the effect doesn't specify a player, the object's controller puts those counters on it."
+    );
+    for (putter, applies, left) in [(P1, 2, 2), (P0, 1, 10)] {
+        for script in [vec![], vec![pick_effect(1)], vec![pick_effect(2)]] {
+            let mut s = S::new(2);
+            assert_eq!(vorinclex(&mut s, 1, 20, P0), (1, 2));
+            // A permanent of the putter's entering with five counters (its controller
+            // puts them), and one already on the battlefield getting five.
+            s.add(10, putter, Zone::Hand, creature_chars("Hydra", 0, 0));
+            s.creature(11, putter, "Bear", 2, 2);
+            let Event::ZoneChange(mut z) = Event::enter(10, Zone::Hand, putter) else {
+                unreachable!()
+            };
+            z.enter.counters.insert("+1/+1".into(), 5);
+            s.step(vec![Event::ZoneChange(z)]);
+            s.step(vec![put(Target::Object(11), "+1/+1", 5, putter)]);
+            s.script(script);
+            let out = s.run();
+            assert_eq!(out.decisions, vec![]);
+            // One application for each event, of that ability.
+            assert_eq!(out.applied(), vec![applies, applies]);
+            assert!(out.applications.iter().all(|a| a.result == "modified"));
+            assert_eq!(count(&out, Target::Object(10), "+1/+1"), left);
+            assert_eq!(count(&out, Target::Object(11), "+1/+1"), left);
+        }
+    }
+}
+
 #[test]
 fn vorinclex_and_another_effect_in_the_permanents_controllers_order() {
     cr!("616.1", "616.1e", "616.1f");

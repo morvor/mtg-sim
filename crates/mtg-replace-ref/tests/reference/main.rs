@@ -1,6 +1,7 @@
 //! Tests of the replacement/prevention reference: every example of CR 614–616 and the
 //! rulings of replacement-heavy cards.
 
+mod additional_effects;
 mod cards_copies;
 mod cards_counters;
 mod cards_counters_by;
@@ -12,7 +13,14 @@ mod cards_enter_reveal;
 mod cards_redirect;
 mod cards_zones;
 mod common;
+mod costs_in_full;
 mod cr614;
 mod cr615;
 mod cr616;
+mod enter_choices;
+mod in_order;
 mod json;
+mod leaving_the_game;
+mod life_floor;
+mod simultaneous;
+mod worked_out_first;

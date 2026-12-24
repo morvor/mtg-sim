@@ -335,7 +335,11 @@ pub fn random_answer(req: &Request, rng: &mut ChaCha8Rng) -> JsonAnswer {
             max,
             distinct,
             budget,
+            combinations,
         } => {
+            if let Some(set) = combinations.as_ref().and_then(|sets| sets.choose(rng)) {
+                return JsonAnswer::indices(set.clone());
+            }
             let hi = if *distinct {
                 (*max as usize).min(n)
             } else {

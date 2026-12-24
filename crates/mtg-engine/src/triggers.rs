@@ -65,6 +65,19 @@ pub fn triggers_on_an_ability_triggering(a: &AbilityDef) -> bool {
     matches!(&a.kind, AbilityKind::Triggered(t) if cond(&t.trigger))
 }
 
+/// Those of `sources` that trigger on another ability triggering (`EventInfo::seen_by`).
+fn watching_abilities_trigger(
+    sources: &[(ObjectId, PlayerId, Ability)],
+) -> Arc<Vec<(ObjectId, PlayerId, Ability)>> {
+    Arc::new(
+        sources
+            .iter()
+            .filter(|(_, _, a)| triggers_on_an_ability_triggering(a))
+            .cloned()
+            .collect(),
+    )
+}
+
 /// Extra keys used in [`GameObject::triggers_this_turn`] besides plain ability uids
 /// (ability uids are small counters, so the high bits are free).
 pub mod turn_keys {
@@ -534,6 +547,10 @@ impl Game {
         crate::monarch_initiative::detect_batch(self, batch);
         let mut sources = self.current_trigger_sources();
         sources.retain(|(id, _, _)| !born_later.contains(id));
+        // An ability that triggers on an ability triggering doesn't look back in time (CR
+        // 603.10): one whose permanent left in this batch (Strict Proctor devoured by the
+        // creature entering) doesn't see what the batch triggers.
+        let seen_by = watching_abilities_trigger(&sources);
         // Leaves-the-battlefield look back in time (CR 603.10a): the abilities that existed
         // immediately before the batch's events still see those that look back, whether
         // their permanent left in this batch (it keeps its last known information, zone
@@ -881,7 +898,8 @@ impl Game {
                     // (register `once-each-turn-caps-additional-triggers`).
                     let wanted = if t.once_per_turn { 1 } else { 1 + extra };
                     let times = crate::trigger_limits::allowed(self, src, a.uid, t.limit, wanted);
-                    let info = self.seen_as_triggered(info);
+                    let mut info = self.seen_as_triggered(info);
+                    info.seen_by = Some(seen_by.clone());
                     for _ in 0..times {
                         self.trigger_order += 1;
                         found.push(PendingTrigger {
@@ -1121,6 +1139,24 @@ impl Game {
             // Keywords' sourceless triggered abilities (e.g. speed's, CR 702.179d).
             crate::kw::on_event(self, ev);
         }
+        // CR 603.2, 603.3a: an ability that triggers on another ability triggering does so
+        // when that ability triggers, under the control of the player who controls its source
+        // then: those recorded then (their source may have left since), not those that
+        // function as the ability is put on the stack.
+        let seen_by = ability_that_triggered(self, ev).and_then(|(a, _)| {
+            self.obj(a)
+                .stack
+                .as_deref()?
+                .event
+                .as_ref()?
+                .seen_by
+                .clone()
+        });
+        if let Some(seen_by) = seen_by {
+            sources.retain(|(_, _, a)| !triggers_on_an_ability_triggering(a));
+            sources.extend(seen_by.iter().cloned());
+        }
+        let seen_by = watching_abilities_trigger(&sources);
         let mut found: Vec<PendingTrigger> = Vec::new();
         for (src, ctl, a) in sources {
             let AbilityKind::Triggered(t) = &a.kind else {
@@ -1214,7 +1250,8 @@ impl Game {
                 // would trigger, additional times included (Acrobatic Cheerleader's
                 // rulings).
                 let times = crate::trigger_limits::allowed(self, src, a.uid, t.limit, times);
-                let info = self.seen_as_triggered(info);
+                let mut info = self.seen_as_triggered(info);
+                info.seen_by = Some(seen_by.clone());
                 for _ in 0..times {
                     self.trigger_order += 1;
                     found.push(PendingTrigger {
@@ -3007,20 +3044,8 @@ impl Game {
                         continue;
                     }
                 }
-                self.state_triggers_active.insert(key);
-                self.trigger_order += 1;
-                found.push(PendingTrigger {
-                    source: src,
-                    controller: ctl,
-                    ability: a.clone(),
-                    // Its trigger time (CR 603.8): the period of its "for as long as"
-                    // durations starts then (CR 611.2b; `duration_windows::start`).
-                    event: self.stamped_now(EventInfo::default()),
-                    source_lki: Some(Box::new(self.obj(src).chars.clone())),
-                    saved: None,
-                    body: None,
-                    order: self.trigger_order,
-                });
+                let t = self.state_triggered(src, ctl, &a, EventInfo::default());
+                found.extend(t);
             }
         }
         self.pending_triggers.extend(found);
@@ -3029,11 +3054,11 @@ impl Game {
         }
     }
 
-    /// [`TriggerCond::StateOf`]: a state trigger for each permanent in the state (CR 603.8).
-    /// It triggers again for a permanent only once its ability for that permanent has left
-    /// the stack.
+    /// [`TriggerCond::StateOf`]: a state trigger about one of the permanents in the state (CR
+    /// 603.8). However many there are, the ability doesn't trigger again until it has left the
+    /// stack. If several are in the state as it triggers, its controller chooses which one it
+    /// is about (register `state-trigger-one-at-a-time`).
     fn check_state_triggers_of_objects(&mut self, sources: Vec<(ObjectId, PlayerId, Ability)>) {
-        let mut found = Vec::new();
         for (src, ctl, a) in sources {
             let AbilityKind::Triggered(t) = &a.kind else {
                 continue;
@@ -3041,54 +3066,83 @@ impl Game {
             let TriggerCond::StateOf(f) = &t.trigger else {
                 continue;
             };
+            let key = (src, a.uid);
+            if self.state_triggers_active.contains(&key) {
+                continue;
+            }
+            let about = |o: ObjectId| EventInfo {
+                object: Some(o),
+                ..Default::default()
+            };
             let ctx = Ctx::new(Some(src), ctl);
-            let objs: Vec<ObjectId> = self.objects_matching(f, &ctx);
-            for o in objs {
-                let waiting = |e: &EventInfo| e.object == Some(o);
-                let pending =
-                    self.pending_triggers
-                        .iter()
-                        .chain(found.iter())
-                        .any(|p: &PendingTrigger| {
-                            p.source == src && p.ability.uid == a.uid && waiting(&p.event)
-                        });
-                let on_stack = self.stack.iter().any(|&id| {
-                    matches!(self.obj(id).stack.as_deref().map(|s| &s.kind),
-                        Some(StackKind::Triggered { source, ability })
-                            if *source == src && ability.uid == a.uid)
-                        && self.stack_ctx(id).event.as_ref().is_some_and(waiting)
-                });
-                if pending || on_stack {
-                    continue;
-                }
-                // CR 603.4: an intervening "if" clause must hold as it triggers.
-                if let Some(i) = &t.intervening_if {
+            let mut objs = self.objects_matching(f, &ctx);
+            // CR 603.4: an intervening "if" clause must hold as it triggers.
+            if let Some(i) = &t.intervening_if {
+                objs.retain(|o| {
                     let mut c = ctx.clone();
-                    c.event = Some(EventInfo {
-                        object: Some(o),
-                        ..Default::default()
-                    });
-                    if !self.eval_cond(i, &c) {
-                        continue;
-                    }
+                    c.event = Some(about(*o));
+                    self.eval_cond(i, &c)
+                });
+            }
+            let obj = match objs[..] {
+                [] => continue,
+                [o] => o,
+                _ => {
+                    let labels = objs.iter().map(|o| self.describe(*o)).collect();
+                    let prompt = "Choose the permanent the ability triggers for";
+                    let k = self.ask_option(ctl, Some(src), prompt, labels);
+                    objs[k.min(objs.len() - 1)]
                 }
+            };
+            let t = self.state_triggered(src, ctl, &a, about(obj));
+            self.pending_triggers.extend(t);
+        }
+    }
+
+    /// The state trigger `a` of `src` triggers (CR 603.8), with `event` saying what about. It
+    /// can't trigger again until it has left the stack ([`Game::state_trigger_gone`]). Effects
+    /// may have it trigger additional times (CR 603.2d; Delney, Streetwise Lookout); not those
+    /// about an event that causes an ability to trigger (Panharmonicon), since it triggers on
+    /// a state "rather than triggering when an event occurs" (CR 603.8).
+    fn state_triggered(
+        &mut self,
+        src: ObjectId,
+        ctl: PlayerId,
+        a: &Ability,
+        event: EventInfo,
+    ) -> Vec<PendingTrigger> {
+        self.state_triggers_active.insert((src, a.uid));
+        let additional = self
+            .statics
+            .other
+            .iter()
+            .filter(|(s, c, e)| match e {
+                StaticEffect::AdditionalTrigger {
+                    sources,
+                    cause: None,
+                } => self.matches(src, sources, &Ctx::new(Some(*s), *c)),
+                _ => false,
+            })
+            .count();
+        // Its trigger time (CR 603.8): the period of its "for as long as" durations starts
+        // then (CR 611.2b; `duration_windows::start`).
+        let event = self.stamped_now(event);
+        let source_lki = Some(Box::new(self.obj(src).chars.clone()));
+        (0..=additional)
+            .map(|_| {
                 self.trigger_order += 1;
-                found.push(PendingTrigger {
+                PendingTrigger {
                     source: src,
                     controller: ctl,
                     ability: a.clone(),
-                    event: self.stamped_now(EventInfo {
-                        object: Some(o),
-                        ..Default::default()
-                    }),
-                    source_lki: Some(Box::new(self.obj(src).chars.clone())),
+                    event: event.clone(),
+                    source_lki: source_lki.clone(),
                     saved: None,
                     body: None,
                     order: self.trigger_order,
-                });
-            }
-        }
-        self.pending_triggers.extend(found);
+                }
+            })
+            .collect()
     }
 
     /// Puts all waiting triggered abilities on the stack in APNAP order, each player
@@ -3121,8 +3175,9 @@ impl Game {
         // (Historian's Boon, Strict Proctor, Aboleth Spawn, Firebender Ascension). The
         // engine sees them trigger as that ability is put on the stack (or removed from it
         // for want of a legal target, 603.3d, or not put there because its controller left
-        // the game, 800.4d), so they're waiting now: each player in APNAP
-        // order puts theirs on the stack before state-based actions are checked again.
+        // the game, 800.4d): those that functioned as it triggered (`EventInfo::seen_by`). So
+        // they're waiting now: each player in APNAP order puts theirs on the stack before
+        // state-based actions are checked again.
         // Abilities that triggered on anything else meanwhile (an ability becoming the
         // target of one being put on the stack: ward, heroic) wait for that check ("then
         // abilities that triggered during this process go on the stack").
@@ -3197,6 +3252,7 @@ impl Game {
         );
         self.stack.retain(|x| *x != id);
         self.objects[id.0 as usize].zone = Zone::Nowhere;
+        self.state_trigger_gone(id);
         // No modes or targets were chosen for it (CR 603.3c): one with none to choose is
         // complete as it is; one that needed them has none (a copy of it does nothing, like
         // a copy of one removed for want of a target; interpretation
@@ -3212,6 +3268,7 @@ impl Game {
                     targets: vec![],
                     divided: vec![],
                     target_players: vec![],
+                    target_types: vec![],
                 }];
             }
         }
@@ -3224,6 +3281,52 @@ impl Game {
             obj: Some(id),
             amount: 0,
         });
+    }
+
+    /// CR 603.8: the ability `id`, if it's a state trigger, has left the stack (or isn't put
+    /// there; register `state-trigger-never-put-on-the-stack-triggers-again`), so that ability
+    /// can trigger again. A copy of one didn't trigger (CR 707.10), so its leaving the stack
+    /// changes nothing.
+    pub(crate) fn state_trigger_gone(&mut self, id: ObjectId) {
+        if let Some(key) = self.triggered_key(id) {
+            self.state_trigger_instance_gone(key, Some(id));
+        }
+    }
+
+    /// An instance of the state trigger `key` (its source and ability), the object `id` if it
+    /// was put on the stack, is gone: the ability can trigger again, unless another instance
+    /// of it still waits (it triggered additional times, CR 603.2d).
+    pub(crate) fn state_trigger_instance_gone(
+        &mut self,
+        key: (ObjectId, u64),
+        id: Option<ObjectId>,
+    ) {
+        if self.state_triggers_active.contains(&key) && !self.state_trigger_waits(key, id) {
+            self.state_triggers_active.remove(&key);
+        }
+    }
+
+    /// Whether an instance of the state trigger `key` other than the object `but` waits to be
+    /// put on the stack or is on it (in Grand Melee, on any turn marker's, CR 807.5).
+    fn state_trigger_waits(&self, key: (ObjectId, u64), but: Option<ObjectId>) -> bool {
+        let elsewhere = crate::multiplayer::grand_melee::other_stacks(self);
+        self.pending_triggers
+            .iter()
+            .any(|t| (t.source, t.ability.uid) == key)
+            || (self.stack.iter().copied().chain(elsewhere))
+                .any(|s| Some(s) != but && self.triggered_key(s) == Some(key))
+    }
+
+    /// The source and ability of the triggered ability `id`, if it triggered: a copy of one
+    /// (CR 707.10), whose window starts as it's put onto the stack, didn't.
+    fn triggered_key(&self, id: ObjectId) -> Option<(ObjectId, u64)> {
+        let si = self.obj(id).stack.as_deref()?;
+        match &si.kind {
+            StackKind::Triggered { source, ability } if si.window.from.is_none() => {
+                Some((*source, ability.uid))
+            }
+            _ => None,
+        }
     }
 
     fn put_trigger_on_stack(&mut self, t: PendingTrigger) {
@@ -3316,8 +3419,7 @@ impl Game {
             // not reversed as an illegal action is, CR 734.1.)
             self.stack.retain(|x| *x != id);
             self.objects[id.0 as usize].zone = Zone::Nowhere;
-            self.state_triggers_active
-                .remove(&(t.source, t.ability.uid));
+            self.state_trigger_gone(id);
             // It triggered all the same: abilities that trigger on it triggering do (CR
             // 603.2, 603.3b).
             self.emit(Event::Custom {

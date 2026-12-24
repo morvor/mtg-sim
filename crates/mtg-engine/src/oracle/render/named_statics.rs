@@ -73,6 +73,32 @@ impl Renderer<'_> {
                 "you may spend {what} only as though it were colorless mana"
             ));
         }
+        // CR 903.5e: "A deck with this commander can have artifact creature and Equipment cards
+        // of any color identity and any basic land cards."
+        if let Some(r) = name.strip_prefix(crate::commander_rules::ANY_IDENTITY) {
+            let (groups, basics) = match r.strip_suffix(crate::commander_rules::ANY_BASIC_LANDS) {
+                Some(g) => (g, " and any basic land cards"),
+                None => (r, ""),
+            };
+            let words = |g: &str| -> String {
+                g.split(' ')
+                    .map(|w| {
+                        // Card types are lowercase, subtypes capitalized.
+                        let mut cs = w.chars();
+                        match (CardType::from_word(w), cs.next()) {
+                            (None, Some(f)) => f.to_uppercase().collect::<String>() + cs.as_str(),
+                            _ => w.to_string(),
+                        }
+                    })
+                    .collect::<Vec<_>>()
+                    .join(" ")
+            };
+            let types: Vec<String> = groups.split('|').map(words).collect();
+            return Some(format!(
+                "a deck with this commander can have {} cards of any color identity{basics}",
+                types.join(" and ")
+            ));
+        }
         // "If ~ is in a graveyard, effects from spells named Flame Burst count it as a card
         // named Flame Burst."
         if let Some(n) = name.strip_prefix(crate::counts_as_named::PREFIX) {

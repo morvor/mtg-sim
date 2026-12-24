@@ -79,13 +79,14 @@ pub trait KeywordRules: Sync + Send {
     /// (not targeted) whose graveyard the targets must come from, kept in `ctx` and the
     /// stack object for "that player". Returns false if a required choice can't be made.
     /// Called for every registered implementation; one acts only on a `body` its own
-    /// rule marks.
+    /// rule marks. (`costs`: what the spell's targets must leave it able to pay.)
     fn choose_with_targets(
         &self,
         g: &mut Game,
         stack_obj: ObjectId,
         body: &Body,
         ctx: &mut Ctx,
+        costs: crate::cost_choices::Costs<'_>,
     ) -> bool {
         true
     }
@@ -302,10 +303,19 @@ pub trait KeywordRules: Sync + Send {
     ) -> bool {
         true
     }
-    /// Changes a keyword's rules make to the total cost of activating the ability `a` of
-    /// `src` (CR 601.2f, 602.2b), after cost-modifying effects: e.g. a power-up ability's
-    /// cost is reduced by its permanent's mana cost the turn it entered (CR 702.193a).
-    fn activation_cost(&self, g: &Game, p: PlayerId, src: ObjectId, a: &Ability, cost: &mut Cost) {}
+    /// The increases and reductions a keyword's rules make to the total cost of `p` activating
+    /// the ability `a` of `src`, applied with those of effects (CR 601.2f, 602.2b): e.g. a
+    /// power-up ability's cost is reduced by its permanent's mana cost the turn it entered (CR
+    /// 702.193a).
+    fn activation_cost_changes(
+        &self,
+        g: &Game,
+        p: PlayerId,
+        src: ObjectId,
+        a: &Ability,
+    ) -> Vec<CostChange> {
+        vec![]
+    }
     fn attack_declaration_ok(&self, g: &Game, decl: &[(ObjectId, Entity)]) -> bool {
         true
     }
@@ -452,10 +462,15 @@ pub trait KeywordRules: Sync + Send {
     ) -> Option<crate::mana::ManaRestriction> {
         None
     }
-    /// Additional times `p` may activate loyalty abilities of the planeswalker `src` this
+    /// Additional times `p` may activate one loyalty ability of the planeswalker `src` this
     /// turn (CR 606.3), on top of the usual once.
-    fn extra_loyalty_activations(&self, g: &Game, p: PlayerId, src: ObjectId) -> u32 {
-        0
+    fn extra_loyalty_activations(
+        &self,
+        g: &Game,
+        p: PlayerId,
+        src: ObjectId,
+    ) -> Vec<crate::activation_costs::ExtraLoyaltyActivations> {
+        vec![]
     }
     /// Evaluates a named [`Condition::Custom`] this implementation defines, if it's one.
     fn custom_condition(&self, g: &Game, name: &str, ctx: &Ctx) -> Option<bool> {
@@ -519,6 +534,18 @@ pub trait KeywordRules: Sync + Send {
         ctx: &crate::eval::Ctx,
     ) -> Option<bool> {
         None
+    }
+    /// Once the total cost of `spell` is locked in (CR 601.2f), and before any of it is paid:
+    /// activates the mana abilities (CR 601.2g) that put something where this keyword then
+    /// takes it from to pay part of `cost` ([`Self::pay_mana_otherwise`]): a permanent
+    /// sacrificed for mana, whose card is exiled for delve.
+    fn activate_mana_abilities_first(
+        &self,
+        g: &mut Game,
+        p: PlayerId,
+        spell: ObjectId,
+        cost: &Cost,
+    ) {
     }
     /// Once the total cost of `spell` is locked in (CR 601.2f), ways this keyword lets its
     /// controller pay part of it other than with mana, performed as the total cost is paid
@@ -752,10 +779,16 @@ pub fn before_combat_damage_assignment(g: &mut Game, creatures: &[ObjectId]) {
 }
 
 /// See [`KeywordRules::choose_with_targets`].
-pub fn choose_with_targets(g: &mut Game, stack_obj: ObjectId, body: &Body, ctx: &mut Ctx) -> bool {
+pub fn choose_with_targets(
+    g: &mut Game,
+    stack_obj: ObjectId,
+    body: &Body,
+    ctx: &mut Ctx,
+    costs: crate::cost_choices::Costs<'_>,
+) -> bool {
     registry()
         .iter()
-        .all(|r| r.choose_with_targets(g, stack_obj, body, ctx))
+        .all(|r| r.choose_with_targets(g, stack_obj, body, ctx, costs))
 }
 
 /// See [`KeywordRules::cast_prohibited`].
@@ -784,12 +817,13 @@ pub fn announce(
     g: &mut Game,
     p: PlayerId,
     spell: ObjectId,
-    method: &CastMethod,
+    opt: &CastOption,
     extra: &mut Cost,
 ) -> Result<(), Illegal> {
-    for kw in &distinct_kinds(&g.obj(spell).chars) {
+    let kws = distinct_kinds_cast_with(&g.obj(spell).chars, opt);
+    for kw in &kws {
         for r in impls_for(kw.kind) {
-            r.announce(g, p, spell, kw, method, extra)?;
+            r.announce(g, p, spell, kw, &opt.method, extra)?;
         }
     }
     Ok(())
@@ -879,19 +913,24 @@ pub fn cost_changing_keywords(
     out
 }
 
+/// The reductions the keywords of `card` make to its total cost `cost` as it's cast with
+/// `opt` (see [`KeywordRules::cost_reduction`]): each instance's (undaunted, CR 702.125c),
+/// but of the keyword whose cost it's cast for only the instance's with that cost.
 pub fn cost_reductions(
     g: &Game,
     p: PlayerId,
     card: ObjectId,
     chars: &Characteristics,
-    method: &CastMethod,
+    opt: &CastOption,
     cost: &mut Cost,
     x: u32,
 ) {
-    let kws: Vec<Keyword> = chars.keywords().cloned().collect();
-    for kw in &kws {
+    let cast_for = |k: &&Keyword| opt.method == CastMethod::Keyword(k.kind);
+    let used = distinct_kinds_cast_with(chars, opt);
+    let others = chars.keywords().filter(|k| !cast_for(k));
+    for kw in others.chain(used.iter().filter(cast_for)) {
         for r in impls_for(kw.kind) {
-            r.cost_reduction(g, p, card, kw, method, cost, x);
+            r.cost_reduction(g, p, card, kw, &opt.method, cost, x);
         }
     }
 }
@@ -1070,11 +1109,17 @@ pub fn block_allowed(g: &Game, blocker: ObjectId, attacker: ObjectId) -> bool {
         .all(|r| r.block_allowed(g, blocker, attacker))
 }
 
-/// See [`KeywordRules::activation_cost`].
-pub fn activation_cost(g: &Game, p: PlayerId, src: ObjectId, a: &Ability, cost: &mut Cost) {
-    for r in registry() {
-        r.activation_cost(g, p, src, a, cost);
-    }
+/// See [`KeywordRules::activation_cost_changes`].
+pub fn activation_cost_changes(
+    g: &Game,
+    p: PlayerId,
+    src: ObjectId,
+    a: &Ability,
+) -> Vec<CostChange> {
+    registry()
+        .iter()
+        .flat_map(|r| r.activation_cost_changes(g, p, src, a))
+        .collect()
 }
 
 pub fn activation_allowed(g: &Game, p: PlayerId, src: ObjectId, a: &Ability) -> bool {
@@ -1264,11 +1309,15 @@ pub fn became_unattached(g: &mut Game, obj: ObjectId) {
 }
 
 /// See [`KeywordRules::extra_loyalty_activations`].
-pub fn extra_loyalty_activations(g: &Game, p: PlayerId, src: ObjectId) -> u32 {
+pub fn extra_loyalty_activations(
+    g: &Game,
+    p: PlayerId,
+    src: ObjectId,
+) -> Vec<crate::activation_costs::ExtraLoyaltyActivations> {
     registry()
         .iter()
-        .map(|k| k.extra_loyalty_activations(g, p, src))
-        .sum()
+        .flat_map(|k| k.extra_loyalty_activations(g, p, src))
+        .collect()
 }
 
 /// See [`KeywordRules::added_mana_restriction`].
@@ -1438,6 +1487,35 @@ fn distinct_kinds(chars: &Characteristics) -> Vec<Keyword> {
         }
     }
     out
+}
+
+/// [`distinct_kinds`] of a spell cast with `opt`: of several instances of the keyword whose
+/// cost it's cast for, the one with that cost. The abilities an instance stands for are
+/// linked: "this spell's emerge cost" and "the sacrificed creature" are its own (CR 607.1,
+/// 607.5; Herigast, Erupting Nullkite gives a creature spell another emerge ability).
+fn distinct_kinds_cast_with(chars: &Characteristics, opt: &CastOption) -> Vec<Keyword> {
+    let mut out = distinct_kinds(chars);
+    if let (CastMethod::Keyword(kind), Some(cast_for)) = (&opt.method, &opt.alt_cost) {
+        let its_cost = |c: &Cost| c.mana == cast_for.mana;
+        let used = chars
+            .keywords()
+            .find(|k| k.kind == *kind && k.cost.as_ref().is_some_and(its_cost));
+        let first = out.iter_mut().find(|k| k.kind == *kind);
+        if let (Some(used), Some(first)) = (used, first) {
+            *first = used.clone();
+        }
+    }
+    out
+}
+
+/// CR 601.2g: activates the mana abilities keywords of the spell need activated before they
+/// pay part of its total cost (see [`KeywordRules::activate_mana_abilities_first`]).
+pub fn activate_mana_abilities_first(g: &mut Game, p: PlayerId, spell: ObjectId, cost: &Cost) {
+    for kw in distinct_kinds(&g.obj(spell).chars) {
+        for r in impls_for(kw.kind) {
+            r.activate_mana_abilities_first(g, p, spell, cost);
+        }
+    }
 }
 
 /// CR 601.2h: lets keywords of the spell pay part of its total cost other than with mana.

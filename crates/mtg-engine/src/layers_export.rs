@@ -1526,6 +1526,13 @@ impl Tx<'_> {
         }
         Ok(match v {
             Value::Const(n) => json!(n),
+            // "During your turn, ... equal to [A]. During turns other than yours, ... [B]"
+            // (Angry Mob's characteristic-defining ability): whose turn it is and what's
+            // attacking don't change while characteristics are computed.
+            Value::If(c, a, b) if char_free_condition(c) => {
+                let v = if self.g.eval_cond(c, ctx) { a } else { b };
+                self.value(v, ctx, src)?
+            }
             // The last known information of objects that are gone (CR 608.2h): fixed.
             Value::CountSel(sel)
             | Value::PowerOf(sel)
@@ -2135,6 +2142,7 @@ impl Tx<'_> {
                 json!({ "copy": { "values": self.chars(&v, target)? } })
             }
             Modification::RemoveAllCreatureTypes => json!("lose_all_creature_types"),
+            Modification::SetSubtypes(ss) => json!({ "set_subtypes": Self::subtype_list(ss) }),
             Modification::SetBasicLandType(ts) => json!({ "set_subtypes": Self::subtype_list(ts) }),
             Modification::AddChosenType => {
                 if !g
@@ -2802,6 +2810,16 @@ fn char_free_custom_value(name: &str) -> bool {
         || name == crate::kw::value_counts::PLAYERS_WHO_LOST
 }
 
+/// Conditions that don't look at characteristics: whose turn it is, the source's status.
+fn char_free_condition(c: &Condition) -> bool {
+    match c {
+        Condition::Always | Condition::Never | Condition::YourTurn | Condition::NotYourTurn => true,
+        Condition::Not(c) => char_free_condition(c),
+        Condition::SelMatches(Sel::This, f) => context_free_atom(f),
+        _ => false,
+    }
+}
+
 /// Selections that pick objects without looking at characteristics: the source, what it's
 /// attached to or what's attached to it, linked and noted objects, targets, the top or
 /// bottom cards of a library or graveyard.
@@ -2918,12 +2936,18 @@ pub fn observe(g: &Game, ids: &BTreeSet<ObjectId>) -> J {
     let mut out = Map::new();
     for id in ids {
         let o = g.obj(*id);
-        let mut m = chars_observed(&o.chars);
-        m.insert("controller".into(), json!(o.controller.0));
+        // A phased-out permanent's `chars` are its last known information
+        // (`kw::phasing::as_it_last_existed`); the reference computes what it has now.
+        let (controller, chars, copiable, base_pt) = match o.phased_out_now.as_deref() {
+            Some(n) => (n.controller, &n.chars, &n.copiable, n.base_pt),
+            None => (o.controller, &o.chars, &o.copiable, o.base_pt),
+        };
+        let mut m = chars_observed(chars);
+        m.insert("controller".into(), json!(controller.0));
         m.insert("zone".into(), json!(zone_name(o.zone)));
-        m.insert("base_power".into(), json!(o.base_pt.0));
-        m.insert("base_toughness".into(), json!(o.base_pt.1));
-        m.insert("copiable".into(), J::Object(chars_observed(&o.copiable)));
+        m.insert("base_power".into(), json!(base_pt.0));
+        m.insert("base_toughness".into(), json!(base_pt.1));
+        m.insert("copiable".into(), J::Object(chars_observed(copiable)));
         out.insert(oid(*id), J::Object(m));
     }
     J::Object(out)

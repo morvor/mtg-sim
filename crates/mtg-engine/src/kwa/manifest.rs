@@ -169,7 +169,7 @@ pub fn manifest_dread(g: &mut Game, p: PlayerId, source: Option<ObjectId>) -> Op
         manifested = put_face_down(g, pick, p, MANIFESTED, source);
         let rest: Vec<MoveEv> = cards
             .iter()
-            .copied()
+            .map(|c| crate::zones::revealed_again(g, *c))
             // The cards looked at that weren't manifested.
             .filter(|c| g.is_live(*c) && g.obj(*c).zone == Zone::Library(p))
             .map(|c| MoveEv {
@@ -245,6 +245,7 @@ impl KeywordActionRules for Manifest {
                     for c in cards {
                         // One at a time (CR 701.40e, 701.58e).
                         g.end_event_batch();
+                        let c = crate::zones::revealed_again(g, c);
                         out.extend(put_face_down_entering(g, c, p, kind, ctx.source, tapped));
                     }
                 }

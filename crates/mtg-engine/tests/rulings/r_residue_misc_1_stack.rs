@@ -258,12 +258,12 @@ fn whirlwind_denial_opponents_choose_in_turn_order_then_all_are_countered_at_onc
             cast_at(&mut t, p, "Shock", &[Entity::Player(P0)])
         })
         .collect();
-    let seen = crate::r_s01_common::watch(
-        &mut t,
-        P1,
-        |d| matches!(d, Decision::YesNo { .. }),
-        |g| g.stack.len(),
-    );
+    let shocks = |g: &Game| {
+        let names = g.stack.iter().map(|o| g.obj(*o).chars.name.to_string());
+        names.filter(|n| n == "Shock").count()
+    };
+    let seen =
+        crate::r_s01_common::watch(&mut t, P1, |d| matches!(d, Decision::YesNo { .. }), shocks);
     // P2 pays; P3 and P1 don't.
     t.answer_yes(P2, true);
     t.answer_yes(P3, false);

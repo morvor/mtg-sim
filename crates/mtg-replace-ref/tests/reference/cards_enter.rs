@@ -426,12 +426,12 @@ fn spelunking_entering_at_the_same_time() {
 
 /// "If this would enter, [cost] instead. If you do, put it onto the battlefield. If you
 /// don't, put it into its owner's graveyard."
-fn if_you_do(
+pub fn if_you_do(
     eff: EffectId,
     id: ObjectId,
     owner: PlayerId,
     optional: bool,
-    cost: Template,
+    cost: Vec<Template>,
 ) -> Effect {
     Effect::self_ability(
         eff,
@@ -440,28 +440,28 @@ fn if_you_do(
         Pattern::enters(ObjFilter::this()),
         Action::IfYouDo {
             optional,
-            cost: vec![cost],
+            cost,
             otherwise_to: Zone::Graveyard,
         },
     )
 }
 
-fn heart_of_yavimaya(s: &mut S, eff: EffectId, id: ObjectId, owner: PlayerId, zone: Zone) {
+pub fn heart_of_yavimaya(s: &mut S, eff: EffectId, id: ObjectId, owner: PlayerId, zone: Zone) {
     s.add(id, owner, zone, chars("Heart of Yavimaya", &[Land]));
     s.eff(if_you_do(
         eff,
         id,
         owner,
         false,
-        Template::Sacrifice {
+        vec![Template::Sacrifice {
             player: PlayerExpr::You,
             filter: ObjFilter::any().subtype("Forest"),
             count: Some(1),
-        },
+        }],
     ));
 }
 
-fn forest(s: &mut S, id: ObjectId, controller: PlayerId) {
+pub fn forest(s: &mut S, id: ObjectId, controller: PlayerId) {
     s.bf(
         id,
         controller,
@@ -474,7 +474,7 @@ fn forest(s: &mut S, id: ObjectId, controller: PlayerId) {
 
 #[test]
 fn heart_of_yavimaya_however_it_enters() {
-    cr!("614.1a", "609.3");
+    cr!("614.1a", "118.3");
     ruling!("Heart of Yavimaya", "You have to sacrifice a forest before this card is put onto the battlefield, and no matter how it is put onto the battlefield.");
     let mut s = S::new(2);
     heart_of_yavimaya(&mut s, 1, 10, P0, Zone::Hand);
@@ -497,73 +497,53 @@ fn heart_of_yavimaya_however_it_enters() {
 
 #[test]
 fn lotus_vale_never_enters_without_the_sacrifice() {
-    cr!("614.1a", "609.3");
+    cr!("614.1a", "118.3", "118.12");
     ruling!(
         "Lotus Vale",
         "If you don't sacrifice the lands, Lotus Vale never enters"
     );
-    let mut s = S::new(2);
-    s.add(10, P0, Zone::Hand, chars("Lotus Vale", &[Land]));
-    s.eff(if_you_do(
-        1,
-        10,
-        P0,
-        false,
-        Template::Sacrifice {
-            player: PlayerExpr::You,
-            filter: ObjFilter::typed(Land).tapped(false),
-            count: Some(2),
-        },
-    ));
-    forest(&mut s, 20, P0);
-    forest(&mut s, 21, P0);
-    s.obj(21).tapped = true;
-    s.step(vec![Event::play_land(10, P0)]);
-    let out = s.run();
-    // Only one untapped land: it's sacrificed (as much as possible), and Lotus Vale goes
-    // to the graveyard without entering (README reading).
-    assert_eq!(zone_of(&out, 10), Zone::Graveyard);
-    assert!(zone_changes(&out).iter().all(|z| z.to != Zone::Battlefield));
-    assert_eq!(zone_of(&out, 20), Zone::Graveyard);
-
-    let mut s = S::new(2);
-    s.add(10, P0, Zone::Hand, chars("Lotus Vale", &[Land]));
-    s.eff(if_you_do(
-        1,
-        10,
-        P0,
-        false,
-        Template::Sacrifice {
-            player: PlayerExpr::You,
-            filter: ObjFilter::typed(Land).tapped(false),
-            count: Some(2),
-        },
-    ));
-    for id in [20, 21, 22] {
-        forest(&mut s, id, P0);
+    // The two lands are a cost: with fewer untapped lands nothing is sacrificed, and Lotus
+    // Vale goes to the graveyard without entering (README reading 4).
+    for untapped in 0..=3 {
+        let mut s = S::new(2);
+        lotus_vale(&mut s, 1, 10);
+        forest(&mut s, 30, P0);
+        s.obj(30).tapped = true;
+        for id in 20..20 + untapped {
+            forest(&mut s, id, P0);
+        }
+        s.step(vec![Event::play_land(10, P0)]);
+        s.script(vec![Answer::Indices(vec![0, 2])]);
+        let out = s.run();
+        let order: Vec<ObjectId> = zone_changes(&out).iter().map(|z| z.object).collect();
+        assert_eq!(zone_of(&out, 30), Zone::Battlefield);
+        if untapped < 2 {
+            assert_eq!(order, vec![10], "{untapped}");
+            assert_eq!(zone_of(&out, 10), Zone::Graveyard);
+            assert_eq!(out.ignored.len(), 1);
+        } else {
+            // Exactly two: no choice; more: two of them.
+            let paid = [[20, 21], [20, 22]][usize::from(untapped == 3)];
+            assert_eq!(order, vec![paid[0], paid[1], 10]);
+            assert_eq!(zone_of(&out, 10), Zone::Battlefield);
+            assert!(out.ignored.is_empty());
+        }
+        assert_eq!(out.decisions.len(), usize::from(untapped == 3));
     }
-    s.step(vec![Event::play_land(10, P0)]);
-    s.script(vec![Answer::Indices(vec![0, 2])]);
-    let out = s.run();
-    assert_eq!(zone_of(&out, 10), Zone::Battlefield);
-    assert_eq!(
-        (zone_of(&out, 20), zone_of(&out, 21), zone_of(&out, 22)),
-        (Zone::Graveyard, Zone::Battlefield, Zone::Graveyard)
-    );
 }
 
-fn mox_diamond(s: &mut S, eff: EffectId, id: ObjectId, owner: PlayerId) {
+pub fn mox_diamond(s: &mut S, eff: EffectId, id: ObjectId, owner: PlayerId) {
     s.add(id, owner, Zone::Stack, chars("Mox Diamond", &[Artifact]));
     s.eff(if_you_do(
         eff,
         id,
         owner,
         true,
-        Template::Discard {
+        vec![Template::Discard {
             player: PlayerExpr::You,
             filter: ObjFilter::typed(Land),
             count: 1,
-        },
+        }],
     ));
 }
 
@@ -603,29 +583,30 @@ fn mox_diamond_discard_or_never_enter() {
     assert_eq!(zone_of(&out, 20), Zone::Exile);
 }
 
+fn sheltered_valley(s: &mut S, eff: EffectId, id: ObjectId, zone: Zone) {
+    s.add(id, P0, zone, chars("Sheltered Valley", &[Land]));
+    s.eff(Effect::self_ability(
+        eff,
+        id,
+        P0,
+        Pattern::enters(ObjFilter::this()),
+        Action::Before {
+            events: vec![Template::Sacrifice {
+                player: PlayerExpr::You,
+                filter: ObjFilter::any().named("Sheltered Valley").other(),
+                count: None,
+            }],
+        },
+    ));
+}
+
 #[test]
 fn sheltered_valley_sacrifices_the_others_first() {
     cr!("614.1a");
     let mut s = S::new(2);
-    let valley = |s: &mut S, id: ObjectId, zone: Zone| {
-        s.add(id, P0, zone, chars("Sheltered Valley", &[Land]));
-        s.eff(Effect::self_ability(
-            id,
-            id,
-            P0,
-            Pattern::enters(ObjFilter::this()),
-            Action::Before {
-                events: vec![Template::Sacrifice {
-                    player: PlayerExpr::You,
-                    filter: ObjFilter::any().named("Sheltered Valley").other(),
-                    count: None,
-                }],
-            },
-        ));
-    };
-    valley(&mut s, 10, Zone::Battlefield);
-    valley(&mut s, 11, Zone::Battlefield);
-    valley(&mut s, 12, Zone::Hand);
+    sheltered_valley(&mut s, 10, 10, Zone::Battlefield);
+    sheltered_valley(&mut s, 11, 11, Zone::Battlefield);
+    sheltered_valley(&mut s, 12, 12, Zone::Hand);
     s.step(vec![Event::play_land(12, P0)]);
     let out = s.run();
     assert_eq!(
@@ -643,7 +624,7 @@ fn sheltered_valley_sacrifices_the_others_first() {
 /// Land Equilibrium: "If an opponent who controls at least as many lands as you do
 /// would put a land onto the battlefield, that player instead puts that land onto the
 /// battlefield then sacrifices a land of their choice."
-fn land_equilibrium(s: &mut S, eff: EffectId, id: ObjectId, controller: PlayerId) {
+pub fn land_equilibrium(s: &mut S, eff: EffectId, id: ObjectId, controller: PlayerId) {
     s.bf(id, controller, chars("Land Equilibrium", &[Enchantment]));
     s.eff(
         Effect::static_ability(
@@ -746,12 +727,10 @@ fn land_equilibrium_and_the_lands_own_replacement() {
         assert_eq!(order, vec![21, 10, 22], "first {first}");
     }
 
-    // README reading 12: Land Equilibrium's condition is checked when it's applied. P0
-    // controls a land and P1 one Forest. Heart of Yavimaya first: its Forest is
-    // sacrificed, then P1 controls fewer lands and Land Equilibrium no longer applies.
-    // Land Equilibrium first: it applies, and its rider sacrifices P1's only land left,
-    // the Heart.
-    for (first, heart) in [(2, Zone::Battlefield), (1, Zone::Graveyard)] {
+    // README reading 12: P0 controls a land and P1 one Forest. Whichever effect is applied
+    // first, the Forest is still there as the other is, so Land Equilibrium applies, and has
+    // P1 sacrifice the only land left, the Heart.
+    for first in [2, 1] {
         let mut s = S::new(2);
         land_equilibrium(&mut s, 1, 20, P0);
         forest(&mut s, 23, P0);
@@ -761,8 +740,8 @@ fn land_equilibrium_and_the_lands_own_replacement() {
         s.script(vec![pick_effect(first)]);
         let out = s.run();
         assert_eq!(zone_of(&out, 21), Zone::Graveyard);
-        assert_eq!(zone_of(&out, 10), heart, "first {first}");
-        assert_eq!(out.applied().contains(&1), first == 1, "first {first}");
+        assert_eq!(zone_of(&out, 10), Zone::Graveyard, "first {first}");
+        assert!(out.applied().contains(&1), "first {first}");
     }
 }
 
@@ -806,4 +785,112 @@ fn breeding_pool_paid_by_the_player_who_will_control_it() {
     let pool = out.state.obj(10).unwrap();
     assert_eq!(pool.controller, Some(P0));
     assert!(!pool.tapped);
+}
+
+pub fn lotus_vale(s: &mut S, eff: EffectId, id: ObjectId) {
+    s.add(id, P0, Zone::Hand, chars("Lotus Vale", &[Land]));
+    s.eff(if_you_do(
+        eff,
+        id,
+        P0,
+        false,
+        vec![Template::Sacrifice {
+            player: PlayerExpr::You,
+            filter: ObjFilter::typed(Land).tapped(false),
+            count: Some(2),
+        }],
+    ));
+}
+
+#[test]
+fn lotus_vales_entering_together_dont_share_the_lands() {
+    cr!("614.12b", "614.13a", "614.13", "118.3");
+    // Two Lotus Vales enter together. No land pays for both, and neither Vale can be
+    // sacrificed for the other. Which one is paid for first is the order of the input
+    // (README reading 22).
+    for (first, second) in [(10, 11), (11, 10)] {
+        // For each number of other untapped lands: how many Vales enter, and how many of
+        // those lands are sacrificed (two for each Vale that enters, none for one that
+        // doesn't, README reading 4: with three lands one is left).
+        for (lands, enter, gone) in [(1, 0, 0), (2, 1, 2), (3, 1, 2), (4, 2, 4), (5, 2, 4)] {
+            let mut s = S::new(2);
+            lotus_vale(&mut s, 1, 10);
+            lotus_vale(&mut s, 2, 11);
+            let others: Vec<ObjectId> = (20..20 + lands).collect();
+            for id in &others {
+                forest(&mut s, *id, P0);
+            }
+            s.step(vec![
+                Event::enter(first, Zone::Hand, P0),
+                Event::enter(second, Zone::Hand, P0),
+            ]);
+            let out = s.run();
+            assert_eq!(
+                zone_of(&out, first),
+                [Zone::Graveyard, Zone::Battlefield][usize::from(enter >= 1)],
+                "{lands}"
+            );
+            assert_eq!(
+                zone_of(&out, second),
+                [Zone::Graveyard, Zone::Battlefield][usize::from(enter == 2)],
+                "{lands}"
+            );
+            let sacrificed = |out: &Outcome| -> Vec<ObjectId> {
+                let mut v: Vec<ObjectId> = zone_changes(out)
+                    .iter()
+                    .filter(|z| z.cause == Cause::Sacrifice)
+                    .map(|z| z.object)
+                    .collect();
+                v.sort();
+                v
+            };
+            let paid = sacrificed(&out);
+            assert_eq!(paid.len(), gone, "{lands}");
+            assert!(paid.iter().all(|o| others.contains(o)), "{paid:?}");
+            // Neither Vale is ever offered.
+            for d in &out.decisions {
+                for v in [10, 11] {
+                    assert!(!d.options.contains(&OptionValue::Object(v)));
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn sheltered_valleys_entering_together_both_enter() {
+    cr!("614.12", "614.13", "110.1");
+    // Two Sheltered Valleys enter together: neither is a permanent as the other's effect has
+    // its controller sacrifice "each other permanent named Sheltered Valley you control".
+    // One that was already there is sacrificed (once), and both enter.
+    for there in [false, true] {
+        let mut s = S::new(2);
+        for (eff, id, zone) in [
+            (1, 10, Zone::Hand),
+            (2, 11, Zone::Hand),
+            (
+                3,
+                12,
+                if there {
+                    Zone::Battlefield
+                } else {
+                    Zone::Exile
+                },
+            ),
+        ] {
+            sheltered_valley(&mut s, eff, id, zone);
+        }
+        s.step(vec![
+            Event::enter(10, Zone::Hand, P0),
+            Event::enter(11, Zone::Hand, P0),
+        ]);
+        let out = s.run();
+        assert_eq!(zone_of(&out, 10), Zone::Battlefield);
+        assert_eq!(zone_of(&out, 11), Zone::Battlefield);
+        assert_eq!(
+            zone_of(&out, 12),
+            if there { Zone::Graveyard } else { Zone::Exile }
+        );
+        assert_eq!(zone_changes(&out).len(), 2 + usize::from(there));
+    }
 }

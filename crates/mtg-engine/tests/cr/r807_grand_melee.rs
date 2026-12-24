@@ -478,7 +478,7 @@ fn spells_go_on_one_stack_and_target_only_objects_on_it() {
 }
 
 /// The source of the triggered ability `id` on the stack, if it is one.
-fn trigger_source(g: &mtg_engine::Game, id: ObjectId) -> Option<ObjectId> {
+pub fn trigger_source(g: &mtg_engine::Game, id: ObjectId) -> Option<ObjectId> {
     match g.obj(id).stack.as_ref().map(|s| &s.kind) {
         Some(mtg_engine::object::StackKind::Triggered { source, .. }) => Some(*source),
         _ => None,

@@ -34,13 +34,16 @@ pub enum AnswerSpec {
     /// Pick between `min` and `max` options: `{"indices": [i, j, ...]}`. Unless
     /// `distinct` is false, each option at most once. Options with a `group` may be
     /// chosen at most `group_max` times per group. With `budget`, the options' `cost`s
-    /// may total at most that.
+    /// may total at most that. With `combinations`, only those sets of options
+    /// can be paid for together (choosing others is an illegal casting, which is reversed).
     ChooseMany {
         min: u32,
         max: u32,
         distinct: bool,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         budget: Option<u32>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        combinations: Option<Vec<Vec<usize>>>,
     },
     /// Order all the options: `{"indices": [...]}`, a permutation of the option indices,
     /// first = first in the order described by the prompt.
@@ -577,6 +580,7 @@ pub fn prepare(
                     max: *n,
                     distinct: true,
                     budget: None,
+                    combinations: None,
                 },
                 entity_options(&cards.iter().map(|c| Entity::Object(*c)).collect::<Vec<_>>()),
             ),
@@ -587,6 +591,7 @@ pub fn prepare(
                 allow_repeat,
                 available,
                 pawprint_budget,
+                combinations,
                 ..
             } => {
                 let avail: Vec<usize> = if available.is_empty() {
@@ -608,6 +613,13 @@ pub fn prepare(
                         ..Default::default()
                     })
                     .collect();
+                // The sets of modes that can be chosen, as sets of options.
+                let combinations = combinations.as_ref().map(|sets| {
+                    let option = |m: &usize| avail.iter().position(|a| a == m);
+                    sets.iter()
+                        .map(|s| s.iter().filter_map(option).collect())
+                        .collect()
+                });
                 let max = if *allow_repeat {
                     *max
                 } else {
@@ -632,6 +644,7 @@ pub fn prepare(
                         max,
                         distinct: !allow_repeat,
                             budget: *pawprint_budget,
+                        combinations,
                     },
                     (views, avail.into_iter().map(Payload::Index).collect()),
                 )
@@ -653,6 +666,7 @@ pub fn prepare(
                 source,
                 name,
                 repeatable,
+                min,
                 max,
             } => {
                 let prompt = mtg_engine::prompts::optional_cost(g, *source, name, *repeatable);
@@ -660,7 +674,7 @@ pub fn prepare(
                     (
                         prompt,
                         AnswerSpec::Number {
-                            min: 0,
+                            min: i64::from(*min),
                             max: max.map(i64::from),
                         },
                         (vec![], vec![]),
@@ -682,6 +696,7 @@ pub fn prepare(
                     max: *max,
                     distinct: true,
                     budget: None,
+                    combinations: None,
                 },
                 entity_options(candidates),
             ),
@@ -714,6 +729,7 @@ pub fn prepare(
                     max: *max,
                     distinct: true,
                     budget: None,
+                    combinations: None,
                 },
                 entity_options(candidates),
             ),
@@ -780,6 +796,7 @@ pub fn prepare(
                         max: options.len() as u32,
                         distinct: true,
                         budget: None,
+                        combinations: None,
                     },
                     (views, pay),
                 )
@@ -812,6 +829,7 @@ pub fn prepare(
                         max: n,
                         distinct: true,
                             budget: None,
+                            combinations: None,
                     },
                     (views, pay),
                 )
@@ -1062,6 +1080,7 @@ impl Prepared {
                 max,
                 distinct,
                 budget,
+                ..
             } => {
                 let v = ans
                     .indices

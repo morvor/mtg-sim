@@ -6,9 +6,10 @@
 //! planned by the automatic payment (`automatic-mana-payment`), so the spells they pay for
 //! are offered and cast.
 
+use crate::r105_util::card_from_text;
 use mtg_engine::decision::{Action, Decision};
 use mtg_engine::mana::ManaType;
-use mtg_engine::object::CastMethod;
+use mtg_engine::object::{CastMethod, Zone};
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
 use mtg_engine::*;
@@ -97,6 +98,54 @@ fn a_permanent_tapped_for_its_own_mana_isnt_also_tapped_for_another_cost() {
     assert!(tapped(&t, druid));
     assert!(elves.iter().all(|e| tapped(&t, *e)));
     assert_eq!(t.g.player(P0).mana_pool.total(), 0);
+}
+
+/// Birchlore Rangers ("Tap two untapped Elves you control: Add one mana of any color.") and
+/// one other Elf make one mana between them, two with a third Elf. The answer must come at
+/// once: counting on two without the third, the planner went through every way to pay the
+/// colored symbols with the other permanents (minutes, with the four Gilded Lotuses).
+#[test]
+fn elves_that_tap_for_mana_or_for_another_ability_count_once() {
+    cr!("118.3", "605.3a", "601.2g");
+    interp!("mana-abilities-planned-with-the-objects-their-costs-take");
+    let cost = "{11}{W/U}{W/U}{W/U}{W/U}{G}{U}{R}";
+    for third in [false, true] {
+        let mut t = main_phase();
+        // Sixteen mana without the Elves; the cost is eighteen.
+        for name in ["Stomping Ground", "Lotus Petal", "Utopia Tree", "Tundra"] {
+            t.battlefield(P0, name);
+            t.battlefield(P0, "Gilded Lotus");
+        }
+        t.battlefield(P0, "Birchlore Rangers");
+        t.battlefield(P0, "Llanowar Elves");
+        if third {
+            t.battlefield(P0, "Elvish Mystic");
+        }
+        let giant = card_from_text("Test Giant", cost, "Creature — Giant", Some((9, 9)), "");
+        let giant = t.custom(P0, giant, Zone::Hand(P0));
+        assert_eq!(offered(&mut t, P0, giant), third);
+    }
+}
+
+/// Blood Pet ("Sacrifice this creature: Add {B}.") under Cryptolith Rite ("Creatures you
+/// control have "{T}: Add one mana of any color."") is tapped for {G} and then sacrificed for
+/// {B}, which pays for Grizzly Bears, though Springleaf Drum ("{T}, Tap an untapped creature
+/// you control: Add one mana of any color.") could tap it too: that would be a third mana.
+#[test]
+fn a_creature_is_tapped_and_then_sacrificed_for_its_own_mana() {
+    cr!("118.3", "605.3a", "601.2g");
+    interp!("mana-abilities-planned-with-the-objects-their-costs-take");
+    let mut t = main_phase();
+    for name in ["Blood Pet", "Cryptolith Rite", "Springleaf Drum"] {
+        t.battlefield(P0, name);
+    }
+    let bears = t.hand(P0, "Grizzly Bears");
+    let courser = t.hand(P0, "Centaur Courser");
+    assert!(!offered(&mut t, P0, courser));
+    assert!(offered(&mut t, P0, bears));
+    t.cast(P0, bears).go();
+    assert!(on_stack(&t, "Grizzly Bears"));
+    assert!(t.in_graveyard(P0, "Blood Pet"));
 }
 
 #[test]
@@ -488,4 +537,43 @@ fn skirge_familiar_doesnt_discard_the_card_being_cycled() {
     let asked = cost_choices(&t, "discard");
     assert_eq!(asked.len(), 2, "{asked:?}");
     assert!(asked.iter().all(|c| !c.contains(&Entity::Object(cycled))));
+}
+
+#[test]
+fn a_permanent_given_back_for_mana_may_be_sacrificed_for_the_next_mana() {
+    cr!("601.2g", "605.3b", "610.3", "118.3");
+    interp!("automatic-mana-payment");
+    // Phyrexian Altar: "Sacrifice a creature: Add one mana of any color." Hostage Taker,
+    // sacrificed first, gives back the Colossus it exiled. It's a new object the payment
+    // wasn't planned with, but which creature is sacrificed next is the player's choice.
+    for next in ["Hill Giant", "Darksteel Colossus"] {
+        let mut t = main_phase();
+        let colossus = t.battlefield(P0, "Darksteel Colossus");
+        t.answer_targets(P0, &[Entity::Object(colossus)]);
+        let taker = t.enter(P0, "Hostage Taker");
+        t.settle();
+        t.resolve_all();
+        assert_eq!(t.zone(t.g.current(colossus)), Zone::Exile);
+        t.battlefield(P0, "Phyrexian Altar");
+        let giant = t.battlefield(P0, "Hill Giant");
+        let second = if next == "Hill Giant" {
+            giant
+        } else {
+            colossus
+        };
+        t.answer_choose(P0, &[Entity::Object(taker)]);
+        t.answer_choose_moved(P0, &[Entity::Object(second)]);
+        let strike = t.hand(P0, "Lightning Strike");
+        t.cast(P0, strike).target(P1).go();
+        assert!(on_stack(&t, "Lightning Strike"));
+        assert!(t.in_graveyard(P0, "Hostage Taker"));
+        let zone = |o| t.zone(t.g.current(o));
+        // (The Colossus is shuffled into its owner's library instead of dying.)
+        let (left, there) = if next == "Hill Giant" {
+            (Zone::Graveyard(P0), Zone::Battlefield)
+        } else {
+            (Zone::Battlefield, Zone::Library(P0))
+        };
+        assert_eq!((zone(giant), zone(colossus)), (left, there), "{next}");
+    }
 }

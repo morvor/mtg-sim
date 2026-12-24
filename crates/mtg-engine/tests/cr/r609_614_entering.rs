@@ -500,8 +500,11 @@ fn lands_leaving_as_lotus_vale_or_overlaid_terrain_enters_arent_sacrificed_for_i
     // graveyard." Overlaid Terrain: "As this enchantment enters, sacrifice all lands you
     // control." Either enters as a Forest returns to its owner's hand: the Forest is still
     // on the battlefield, but it can't be sacrificed.
-    cr!("614.13a", "614.6", "614.1c");
-    interp!("what-moves-with-an-entering-permanent-isnt-used-for-its-entering");
+    cr!("614.13a", "614.6", "614.1c", "118.3");
+    interp!(
+        "what-moves-with-an-entering-permanent-isnt-used-for-its-entering",
+        "enter-sacrifice-instead-partial"
+    );
     for name in ["Lotus Vale", "Overlaid Terrain"] {
         for leaving_first in [true, false] {
             // (With one other land, Lotus Vale can't be put onto the battlefield.)
@@ -525,10 +528,16 @@ fn lands_leaving_as_lotus_vale_or_overlaid_terrain_enters_arent_sacrificed_for_i
                 t.settle();
                 let case = format!("{name}, {leaving_first}, {others} other lands");
                 assert_eq!(t.zone(t.g.current(forest)), Zone::Hand(P0), "{case}");
-                for l in &lands {
-                    assert_eq!(t.zone(t.g.current(*l)), Zone::Graveyard(P0), "{case}");
-                }
                 let enters = name == "Overlaid Terrain" || others == 2;
+                for l in &lands {
+                    // (One land isn't sacrificed for Lotus Vale, which needs two.)
+                    let zone = if enters {
+                        Zone::Graveyard(P0)
+                    } else {
+                        Zone::Battlefield
+                    };
+                    assert_eq!(t.zone(t.g.current(*l)), zone, "{case}");
+                }
                 assert_eq!(
                     t.named_on_battlefield(name).len(),
                     enters as usize,
@@ -537,6 +546,28 @@ fn lands_leaving_as_lotus_vale_or_overlaid_terrain_enters_arent_sacrificed_for_i
                 assert_eq!(t.in_graveyard(P0, name), !enters, "{case}");
             }
         }
+    }
+}
+
+#[test]
+fn lotus_vale_takes_the_lands_of_the_player_it_enters_under() {
+    // P1's Lotus Vale is put onto the battlefield under P0's control: P0 sacrifices two
+    // lands, or, with only one, sacrifices nothing and the Vale goes to P1's graveyard.
+    cr!("614.12", "701.21a", "118.3");
+    interp!("enter-sacrifice-instead-partial");
+    for (lands, entered) in [(1, 0), (2, 1)] {
+        let mut t = TestGame::new(2);
+        let vale = t.hand(P1, "Lotus Vale");
+        t.lands(P0, "Forest", lands);
+        t.lands(P1, "Swamp", 3);
+        t.g.move_object_ev(to_battlefield(vale, P0));
+        t.settle();
+        let vales = t.named_on_battlefield("Lotus Vale");
+        assert_eq!(vales.len(), entered, "{}", t.dump_log());
+        assert!(vales.iter().all(|v| t.obj_now(*v).controller == P0));
+        assert_eq!(t.in_graveyard(P1, "Lotus Vale"), entered == 0);
+        assert_eq!(t.named_on_battlefield("Forest").len(), lands - 2 * entered);
+        assert_eq!(t.named_on_battlefield("Swamp").len(), 3);
     }
 }
 

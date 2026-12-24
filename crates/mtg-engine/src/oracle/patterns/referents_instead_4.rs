@@ -611,7 +611,8 @@ pub const INSTEAD_CHOSEN: Var = vars::USER + 14_012;
 /// spell was bargained, you may put one of those cards with mana value 4 or less onto the
 /// battlefield instead of putting it into your hand." (Back for Seconds): if the
 /// condition holds, one of the cards may go to the battlefield and the others to the
-/// hand (CR 608.2c).
+/// hand, all at the same time: the sentence changes where the one instruction to return
+/// them puts one of them (CR 608.2c).
 fn one_of_those_instead(l: &str, prev: &mut Effect, b: &mut Builder) -> bool {
     let l = end(l);
     let Some(r) = l.strip_prefix("if ") else {
@@ -663,17 +664,19 @@ fn one_of_those_instead(l: &str, prev: &mut Effect, b: &mut Builder) -> bool {
                 store: None,
             },
         },
-        Effect::Move {
-            what: chosen.clone(),
-            to: Destination::battlefield(),
-        },
-        Effect::Move {
-            what: Sel::All(Filter::and(vec![
-                Filter::In(Box::new(what.clone())),
-                Filter::not(Filter::In(Box::new(chosen))),
-            ])),
-            to: to.clone(),
-        },
+        Effect::OneMove(Box::new(Effect::seq(vec![
+            Effect::Move {
+                what: chosen.clone(),
+                to: Destination::battlefield(),
+            },
+            Effect::Move {
+                what: Sel::All(Filter::and(vec![
+                    Filter::In(Box::new(what.clone())),
+                    Filter::not(Filter::In(Box::new(chosen))),
+                ])),
+                to: to.clone(),
+            },
+        ]))),
     ]);
     let replace = |single: Effect| Effect::If {
         cond: cond.clone(),

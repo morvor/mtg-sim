@@ -1474,19 +1474,25 @@ fn more_conditions(c: &str) -> Option<Condition> {
                 Value::c(1),
             ))
         }
-        "you cast it from your hand"
-        | "you cast ~ from your hand"
-        | "~ was cast from your hand" => {
+        "~ was cast from your hand" => {
             return Some(Condition::And(vec![
                 Condition::WasCast,
                 Condition::CastFrom(ZoneKind::Hand),
             ]))
         }
-        "you didn't cast it from your hand" | "you didn't cast ~ from your hand" => {
-            return Some(Condition::Not(Box::new(Condition::And(vec![
+        "you cast it from your hand" | "you cast ~ from your hand" => {
+            return Some(Condition::ByYou(Box::new(Condition::And(vec![
                 Condition::WasCast,
                 Condition::CastFrom(ZoneKind::Hand),
             ]))))
+        }
+        "you didn't cast it from your hand" | "you didn't cast ~ from your hand" => {
+            return Some(Condition::Not(Box::new(Condition::ByYou(Box::new(
+                Condition::And(vec![
+                    Condition::WasCast,
+                    Condition::CastFrom(ZoneKind::Hand),
+                ]),
+            )))))
         }
         _ => {}
     }

@@ -456,28 +456,29 @@ fn a_tapped_for_mana_trigger_with_a_condition_is_planned_when_it_holds() {
 /// mana), with the life their costs take and the damage they deal.
 type Made = (Vec<(ManaType, bool)>, u32, u32);
 
-/// Each way a source's units could turn out: its units of one type all of one type.
+/// Each way a source's units could turn out: each run of its units of one type all of one
+/// type.
 fn unit_choices(s: &ManaSource) -> Vec<Vec<ManaType>> {
-    let one = s.one_type.min(s.units.len());
     let mut out: Vec<Vec<ManaType>> = vec![vec![]];
-    if one > 0 {
-        out = s.units[0]
+    let mut i = 0;
+    while i < s.units.len() {
+        let len = s
+            .one_type
             .iter()
-            .filter(|t| s.units[..one].iter().all(|u| u.contains(t)))
-            .map(|t| vec![*t; one])
-            .collect();
-    }
-    for u in &s.units[one..] {
+            .find(|r| r.start == i)
+            .map_or(1, |r| r.len);
+        assert!(s.units[i..i + len].iter().all(|u| *u == s.units[i]));
         out = out
             .iter()
             .flat_map(|r| {
-                u.iter().map(move |t| {
+                s.units[i].iter().map(move |t| {
                     let mut r = r.clone();
-                    r.push(*t);
+                    r.extend(vec![*t; len]);
                     r
                 })
             })
             .collect();
+        i += len;
     }
     out
 }

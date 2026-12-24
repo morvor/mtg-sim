@@ -66,6 +66,29 @@ pub fn enchant_filter(chars: &Characteristics) -> Option<Filter> {
     Some(Filter::and(fs))
 }
 
+/// Whether the enchant abilities of the Aura `obj` allow it to enchant the object `to` (CR
+/// 303.4c): all of them (CR 702.5c), each with the objects linked to it ("enchant creature put
+/// onto the battlefield with this Aura", which a copy of Animate Dead gains linked to the copy's
+/// own abilities, CR 607.5).
+pub fn enchants_object(g: &Game, obj: ObjectId, to: ObjectId) -> bool {
+    let o = g.obj(obj);
+    let mut ctx = Ctx::new(Some(obj), o.controller);
+    let mut any = false;
+    for a in &o.chars.abilities {
+        let Some(k) = a.keyword().filter(|k| k.kind == KeywordKind::Enchant) else {
+            continue;
+        };
+        any = true;
+        ctx.link = a.link;
+        let allowed = enchant_kw_player(k).is_none()
+            && k.filter.as_ref().is_some_and(|f| g.matches(to, f, &ctx));
+        if !allowed {
+            return false;
+        }
+    }
+    any
+}
+
 /// Whether the Aura's enchant abilities allow enchanting players ("Enchant player",
 /// "Enchant opponent"). Every instance must allow it (CR 702.5c, 702.5d).
 pub fn enchant_player(chars: &Characteristics) -> Option<PlayerFilter> {
@@ -217,10 +240,7 @@ pub fn could_have_enchanted(g: &Game, obj: ObjectId, to: ObjectId) -> bool {
     if !o.chars.has_subtype("Aura") || o.is_creature() || obj == to {
         return false;
     }
-    let Some(f) = enchant_filter(&o.chars) else {
-        return false;
-    };
-    g.matches(to, &f, &Ctx::new(Some(obj), o.controller)) && !aura_protection_applies(g, to, obj)
+    enchants_object(g, obj, to) && !aura_protection_applies(g, to, obj)
 }
 
 /// Whether `obj` could be attached to `to` now (CR 701.3a): legal as each of its attachment
@@ -280,7 +300,8 @@ fn can_attach_by(g: &Game, obj: ObjectId, to: Entity, as_creature: bool, aura_on
 /// spell or ability (`resolve.rs`, before state triggers are looked for); and, for an object
 /// moved otherwise (a cost, a spell's last instruction), as the settle loop starts, before
 /// state triggers are looked for, and as any check begins, before its state-based actions are
-/// found. A phased-out permanent keeps its attachment until it phases in (CR 702.26i).
+/// found. A phased-out permanent keeps its attachment until it phases in, then unattached
+/// without having become so (CR 702.26i-j, `kw::phasing::phase_in`).
 /// Returns whether anything became unattached.
 pub fn detach_orphans(g: &mut Game) -> bool {
     let orphans: Vec<ObjectId> = g
@@ -288,16 +309,22 @@ pub fn detach_orphans(g: &mut Game) -> bool {
         .iter()
         .copied()
         .filter(|id| !g.obj(*id).phased_out)
-        .filter(|id| match g.obj(*id).attached_to {
-            Some(Entity::Object(h)) => !g.is_live(h),
-            Some(Entity::Player(p)) => !g.player(p).in_game(),
-            None => false,
-        })
+        .filter(|id| is_orphan(g, *id))
         .collect();
     for id in &orphans {
         g.unattach(*id);
     }
     !orphans.is_empty()
+}
+
+/// Whether `id` is recorded as attached to an object that has left the zone it was in, or
+/// to a player who has left the game (CR 701.3d, 702.26i).
+pub(crate) fn is_orphan(g: &Game, id: ObjectId) -> bool {
+    match g.obj(id).attached_to {
+        Some(Entity::Object(h)) => !g.is_live(h),
+        Some(Entity::Player(p)) => !g.player(p).in_game(),
+        None => false,
+    }
 }
 
 /// Whether `obj` attached to `to` is legal (used by SBAs 704.5m/n): legal as each of its
@@ -317,7 +344,7 @@ pub fn legal_aura_attachment(g: &Game, obj: ObjectId, to: Entity) -> bool {
 
 /// CR 701.3a: "An Aura, Equipment, or Fortification can't be attached to an object or player
 /// it couldn't enchant, equip, or fortify, respectively": a permanent with several of those
-/// subtypes (an Aura or a Fortification that Bludgeon Brawl makes an Equipment) must be legal
+/// subtypes (an Aura under Bludgeon Brawl, a Fortification under Dan Lewis) must be legal
 /// as each. `aura_only` checks an Aura only as an Aura.
 fn legal_attachment_by(
     g: &Game,
@@ -380,10 +407,7 @@ fn legal_attachment_by(
                 if o.is_creature() {
                     return false;
                 }
-                let Some(f) = enchant_filter(chars) else {
-                    return false;
-                };
-                if !g.matches(t, &f, &Ctx::new(Some(obj), o.controller)) {
+                if !enchants_object(g, obj, t) {
                     return false;
                 }
                 // "can't be enchanted by other Auras", "can't be enchanted" (CR 303.4c).
@@ -449,7 +473,9 @@ fn might_enter_as_aura(g: &Game, mv: &MoveEv) -> bool {
         // Lion): what an effect says it is as it enters.
         || mv.etb.with_mods.as_ref().is_some_and(|(_, _, mods)| {
             mods.iter().any(|m| match m {
-                Modification::SetTypes { subtypes, .. } | Modification::AddSubtypes(subtypes) => {
+                Modification::SetTypes { subtypes, .. }
+                | Modification::AddSubtypes(subtypes)
+                | Modification::SetSubtypes(subtypes) => {
                     subtypes.iter().any(|s| s == "Aura")
                 }
                 _ => false,
@@ -475,8 +501,10 @@ fn aura_entry_hosts(g: &Game, id: ObjectId) -> Vec<Entity> {
 }
 
 /// Whether the card `id` could be put onto the battlefield under `controller`'s control
-/// by an effect that doesn't say what it's attached to. An Aura with nothing it could
-/// legally enchant can't (CR 303.4g), so an effect offering a choice of cards to put onto
+/// by an effect that doesn't say what it's attached to. A card an effect says can't enter
+/// the battlefield (a land with Worms of the Earth, CR 101.2, 614.17d) can't, nor can an
+/// Aura with nothing it could legally enchant (CR 303.4g). A player can't choose an
+/// impossible option (CR 608.2d), so an effect offering a choice of cards to put onto
 /// the battlefield doesn't offer it ("you can't choose to put it onto the battlefield at
 /// all").
 pub(crate) fn could_enter_unspecified(g: &mut Game, id: ObjectId, controller: PlayerId) -> bool {
@@ -490,14 +518,28 @@ pub(crate) fn could_enter_unspecified(g: &mut Game, id: ObjectId, controller: Pl
         source: None,
     };
     mv.etb.controller = Some(controller);
-    if !might_enter_as_aura(g, &mv) {
-        return true;
+    !g.cant_enter(&mv) && !aura_cant_enter(g, &mv)
+}
+
+/// Whether what would enter with `mv` is an Aura that has nothing it could legally enchant,
+/// or that would enter attached to something it can't: it stays where it is (CR 303.4g,
+/// 303.4i). (What replacement effects make of it as it enters isn't considered.)
+pub(crate) fn aura_cant_enter(g: &mut Game, mv: &MoveEv) -> bool {
+    let specified = mv.etb.attach_specified || mv.etb.attach_to.is_some();
+    if !might_enter_as_aura(g, mv) {
+        return false;
     }
-    g.with_hypothetical_entry(&mv, |g| {
+    let (id, target) = (mv.obj, mv.etb.attach_to);
+    g.with_hypothetical_entry(mv, |g| {
         let o = g.obj(id);
-        !(o.chars.has_subtype("Aura") && o.is(CardType::Enchantment))
-            || o.is(CardType::Battle)
-            || !aura_entry_hosts(g, id).is_empty()
+        o.chars.has_subtype("Aura")
+            && o.is(CardType::Enchantment)
+            && !o.is(CardType::Battle)
+            && if specified {
+                !target.is_some_and(|t| can_enchant(g, id, t))
+            } else {
+                aura_entry_hosts(g, id).is_empty()
+            }
     })
 }
 
@@ -509,11 +551,11 @@ fn enters_unattached(to: &Destination) -> bool {
 }
 
 /// Keeps among `cards`, offered for a choice of what to put where `to` says, only those
-/// that can be put there: an Aura with nothing it could legally enchant can't enter the
-/// battlefield when nothing says what it's attached to ([`could_enter_unspecified`]), so it
-/// can't be chosen (CR 303.4g, 608.2d; Genesis Ultimatum's ruling: "If the Aura can't
-/// legally be attached to anything, you can't choose to put it onto the battlefield";
-/// register `unenterable-aura-not-chosen`).
+/// that can be put there ([`could_enter_unspecified`]): not one an effect says can't enter
+/// (a land with Worms of the Earth), nor an Aura with nothing it could legally enchant when
+/// nothing says what it's attached to (CR 303.4g, 608.2d; Genesis Ultimatum's ruling: "If
+/// the Aura can't legally be attached to anything, you can't choose to put it onto the
+/// battlefield"; register `unenterable-aura-not-chosen`).
 pub(crate) fn retain_enterable(
     g: &mut Game,
     cards: &mut Vec<ObjectId>,
@@ -584,15 +626,23 @@ pub(crate) fn entry_attachment(g: &mut Game, mv: &mut MoveEv) -> bool {
         && o.chars.has_subtype("Aura")
         && !o.face_down;
     if aura_spell {
-        // CR 303.4i: an Aura spell whose target "can't be enchanted" (CR 303.4) can't be
-        // attached to it; its target is still legal (CR 702.5a), so it resolves and is
-        // put into its owner's graveyard instead.
-        if let Some(Entity::Object(t)) = mv.etb.attach_to {
-            if crate::prohibitions::cant_be_enchanted(g, t, true) {
-                return false;
-            }
+        // An Aura spell whose target "can't be enchanted" (CR 303.4), or can't be by the Aura
+        // it would be on the battlefield (one that's colorless there because of Thran Lens, a
+        // creature with protection from colorless, CR 702.16c), can't be attached to it. Its
+        // target is still legal (CR 702.5a), so it resolves and is put into its owner's
+        // graveyard instead (CR 303.4i, 608.3e; register
+        // `aura-judged-as-it-would-be-on-the-battlefield`).
+        let Some(t) = mv.etb.attach_to else {
+            return true;
+        };
+        if matches!(t, Entity::Object(o) if crate::prohibitions::cant_be_enchanted(g, o, true)) {
+            return false;
         }
-        return true;
+        let id = mv.obj;
+        return g.with_hypothetical_entry(mv, |g| {
+            // (What replacement effects make of it, a copy of something else, isn't judged.)
+            !g.obj(id).chars.has_subtype("Aura") || can_enchant(g, id, t)
+        });
     }
     let id = mv.obj;
     let target = mv.etb.attach_to;
@@ -629,7 +679,7 @@ pub(crate) fn entry_attachment(g: &mut Game, mv: &mut MoveEv) -> bool {
             let Some(first) = candidates.first().copied() else {
                 return false;
             };
-            let controller = g.entry_controller(mv);
+            let controller = g.entering_controller(mv);
             let chosen = g.ask_entities(
                 controller,
                 Some(id),

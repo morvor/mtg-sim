@@ -477,6 +477,9 @@ impl Game {
             self.objects[id.0 as usize].zone = Zone::Nowhere;
             self.dirty = true;
         }
+        // What replacement effects leave for after the check's events ("instead draw that
+        // many cards") waits until all of them have happened (CR 121.7, 615.5, 704.3).
+        self.batch_hold += 1;
         let mut moves: Vec<MoveEv> = Vec::new();
         for id in &to_graveyard {
             let owner = self.obj(*id).owner;
@@ -490,27 +493,35 @@ impl Game {
                 source: None,
             });
         }
-        // What replacement effects do instead of destroying a permanent (regenerating it,
-        // CR 701.19) happens with the check's zone changes, after them, so the permanents
-        // leaving keep their last known information from before (CR 704.3).
+        // What replacement effects do instead of destroying a permanent (regenerating it, CR
+        // 701.19; destroying an Aura with umbra armor) happens with the check's zone changes,
+        // after them, so the permanents leaving keep their last known information from before
+        // (CR 704.3).
         let mut instead: Vec<ReplEvent> = Vec::new();
         // CR 614.4: the static replacement effects that exist as the check's events are
         // proposed apply to all of them (umbra armor's "destroy this Aura instead" for one
-        // destruction doesn't take the Aura's effects from the others), as in
-        // `move_objects`.
-        let prev_batch_statics = if to_destroy.is_empty() {
-            None
-        } else {
-            Some(self.open_batch_statics(to_destroy.len() + moves.len() > 1))
-        };
-        let outer_regenerated = self.zones.sba_regenerated.replace(Vec::new());
-        // (The replacement log: the destructions are a batch, the check's moves follow.)
-        let log = if to_destroy.is_empty() {
-            None
-        } else {
+        // destruction doesn't take the Aura's effects from the others, nor does Lich's
+        // Mirror's shuffle for a loss of the game take Leyline of the Void's from the
+        // creatures dying in the same check), as in `move_objects`.
+        let replaced_first = !to_destroy.is_empty() || !losers.is_empty();
+        let events =
+            to_destroy.len() + moves.len() + sacrifice.len() + commander_moves.len() + losers.len();
+        let prev_batch_statics = replaced_first.then(|| self.open_batch_statics(events > 1));
+        let outer_regenerated = self.zones.regenerated_instead.replace(Vec::new());
+        let prev_waiting = self.zones.instead_waiting.replace(Vec::new());
+        // (The replacement log: the destructions and the losses of the game are a batch,
+        // the check's moves follow.)
+        let log = if replaced_first {
             crate::replace_log::batch_begin()
+        } else {
+            None
         };
-        for id in &to_destroy {
+        // CR 616.1: the players choose among replacement effects in APNAP order. (The
+        // permanents are moved in the order found.)
+        let mut in_apnap_order = to_destroy.clone();
+        self.sort_by_affected_controller(&mut in_apnap_order, |id| *id);
+        let destroyed_from = moves.len();
+        for id in &in_apnap_order {
             // Lethal damage destroys it: no spell or ability does (CR 701.8b, 704.5g–h).
             for e in self.replace(ReplEvent::Destroy {
                 obj: *id,
@@ -534,10 +545,14 @@ impl Game {
                 }
             }
         }
-        let log = crate::replace_log::batch_end(&log);
-        crate::replace_log::batch_performed(&log);
-        let regenerated = std::mem::replace(&mut self.zones.sba_regenerated, outer_regenerated)
+        moves[destroyed_from..].sort_by_key(|m| to_destroy.iter().position(|o| *o == m.obj));
+        let regenerated = std::mem::replace(&mut self.zones.regenerated_instead, outer_regenerated)
             .unwrap_or_default();
+        let waiting =
+            std::mem::replace(&mut self.zones.instead_waiting, prev_waiting).unwrap_or_default();
+        if !(waiting.is_empty() && instead.is_empty()) {
+            self.keep_before();
+        }
         for id in &sacrifice {
             let owner = self.obj(*id).owner;
             let ctl = self.obj(*id).controller;
@@ -551,6 +566,12 @@ impl Game {
                 source: None,
             });
         }
+        // Their owners decide in APNAP order (CR 101.4).
+        let apnap = self.apnap();
+        commander_moves.sort_by_key(|id| {
+            let owner = self.obj(*id).owner;
+            apnap.iter().position(|q| *q == owner).unwrap_or(usize::MAX)
+        });
         for id in commander_moves {
             let owner = self.obj(id).owner;
             if self.ask_yes_no(
@@ -570,15 +591,15 @@ impl Game {
                 });
             }
         }
-        // CR 704.3, 400.6: a loss that a replacement effect replaces is replaced with the
-        // game as it is, before the other state-based actions move anything ("instead exile
-        // this creature"); an object both would move moves as its controller chooses.
-        let (replaced, losers): (Vec<PlayerId>, Vec<PlayerId>) = losers
-            .into_iter()
-            .partition(|p| self.loss_would_be_replaced(*p));
-        if !replaced.is_empty() {
+        // CR 704.3, 400.6: the losses of the game are offered to the replacement effects
+        // with the game as it is, before the check's other actions move anything ("instead
+        // exile this creature"); an object both would move moves as its controller chooses.
+        // Those that aren't replaced happen below.
+        let mut losses = crate::game_end::Losses::default();
+        if !losers.is_empty() {
+            let losers: Vec<PlayerId> = losers.into_iter().collect();
             self.zones.sba_moves = moves.clone();
-            self.lose_game_simultaneously(&replaced);
+            losses = self.offer_losses(&losers);
             self.zones.sba_moves.clear();
             // An object the replacement moved instead wasn't destroyed or sacrificed.
             let chosen = std::mem::take(&mut self.zones.sba_moves_chosen);
@@ -586,6 +607,8 @@ impl Game {
             to_destroy.retain(|id| !moved_instead(self, id));
             sacrifice.retain(|id| !moved_instead(self, id));
         }
+        let log = crate::replace_log::batch_end(&log);
+        crate::replace_log::batch_performed(&log);
         if !moves.is_empty() {
             let sac_ids: Vec<(ObjectId, PlayerId)> = sacrifice
                 .iter()
@@ -612,9 +635,6 @@ impl Game {
                 }
             }
         }
-        if let Some(prev) = prev_batch_statics {
-            self.close_batch_statics(prev);
-        }
         for e in instead {
             self.execute_repl_event(e);
         }
@@ -623,7 +643,16 @@ impl Game {
                 self.regenerate_now(id);
             }
         }
-        crate::replace_log::followup_end(self, log);
+        self.do_waiting_instead(waiting);
+        if let Some(prev) = prev_batch_statics {
+            self.close_batch_statics(prev);
+        }
+        // (What was left for after the check follows from it, below.)
+        let followed =
+            losses.leave_instructions() || self.post_replacement_effects.len() > self.rider_floor;
+        if !followed {
+            crate::replace_log::followup_end(self, log);
+        }
         start_speeds(self, &speed_starts);
         crate::variants::variant_sbas(self);
         // Unattaching and removing counters happen at the same time as the zone changes
@@ -643,9 +672,8 @@ impl Game {
             }
         }
 
-        // Players who lose at the same time lose simultaneously (CR 104.4a, 704.3); "can't
-        // lose" effects apply (CR 101.2).
-        self.lose_game_simultaneously(&losers);
+        // Players who lose at the same time lose simultaneously (CR 104.4a, 704.3).
+        self.perform_losses(&mut losses);
         // What was attached to the permanents this check moved, to the objects that left
         // the game with a player who lost, or to that player, became unattached as they left
         // (CR 701.3d, 800.4a): in this check, not by a state-based action of the next one.
@@ -655,8 +683,15 @@ impl Game {
         // when no zone change ran them: a permanent regenerating alone, or along with one
         // its umbra armor saved, whose Aura's destruction leaves them waiting for this
         // event (`Game::rider_scope`).
+        self.batch_hold -= 1;
         if self.result.is_none() {
             self.run_post_replacement_effects();
+        }
+        // "... instead draw seven cards": the draws come after the check's other actions,
+        // the parts of the event that weren't replaced (CR 121.7, 704.3).
+        self.finish_losses(losses);
+        if followed {
+            crate::replace_log::followup_end(self, log);
         }
         self.recompute();
         true

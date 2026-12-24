@@ -191,6 +191,10 @@ fn targets_and_a_card() {
                 let r = t.battlefield(P1, "Sol Ring");
                 let all = objs(&[a, b]);
                 let c = pay(t, P0, n);
+                if team {
+                    // Its power is 2: that isn't enough, and the Giant is tapped instead.
+                    t.answer_choose(P0, &[obj(piker)]);
+                }
                 t.cast(P0, c)
                     .kicked(team)
                     .targets(if both { &all } else { &all[1..] })
@@ -819,6 +823,7 @@ fn texts_asked(t: &TestGame) -> Vec<(PlayerId, String)> {
     let text = |d| match d {
         Decision::YesNo { prompt, .. }
         | Decision::ChooseEntities { prompt, .. }
+        | Decision::ChooseNumber { prompt, .. }
         | Decision::ChooseOption { prompt, .. } => Some(prompt),
         Decision::ChooseTargets { text, .. } => Some(text),
         Decision::OptionalCost {
@@ -847,7 +852,7 @@ fn a_question_says_what_it_decides() {
         cast_resolve(t, P0, n, &[pl(P1)]);
     };
     // The card, how it's played, who is asked, and one of the questions they're asked.
-    let rows: [(&str, Play, PlayerId, &str); 39] = [
+    let rows: [(&str, Play, PlayerId, &str); 43] = [
         // "... untap up to five lands, ..."
         (
             "Finale of Revelation",
@@ -1037,7 +1042,7 @@ fn a_question_says_what_it_decides() {
                 t.resolve_all();
             },
             P0,
-            "You may pay {1}{U} any number of times.",
+            "Pay {1}{U} how many times?",
         ),
         // "For each land, destroy that land unless any player pays 1 life."
         (
@@ -1072,6 +1077,15 @@ fn a_question_says_what_it_decides() {
         // "Look at the top three cards of your library. Put one of them into your hand and
         // the rest on the bottom of your library in any order."
         ("Experimental Augury", RESOLVE, P0, "Put a card from among them into your hand"),
+        // "Look at the top three cards of your library. Put one of those cards into your hand,
+        // one into your graveyard, and one on the bottom of your library.": each of the three
+        // choices says where that card goes.
+        ("Moment of Truth", RESOLVE, P0, "Choose one of those three cards. Return it to its owner's hand"),
+        ("Moment of Truth", RESOLVE, P0, "Choose one of those three cards. Put it into its owner's graveyard"),
+        // "Put one of those cards into your hand, one on top of your library, and one on the
+        // bottom of your library."
+        ("Telling Time", RESOLVE, P0, "Choose one of those three cards. Put it on top of its owner's library"),
+        ("Telling Time", RESOLVE, P0, "Choose one of those three cards. Put it on the bottom of its owner's library"),
         // "Look at the top six cards of your library. Put up to two creature cards with mana
         // value 3 or less from among them onto the battlefield."
         (

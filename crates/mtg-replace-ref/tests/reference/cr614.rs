@@ -2,7 +2,7 @@
 
 use crate::common::*;
 
-fn regen_shield(eff: EffectId, controller: PlayerId, obj: ObjectId) -> Effect {
+pub fn regen_shield(eff: EffectId, controller: PlayerId, obj: ObjectId) -> Effect {
     Effect::resolved(
         eff,
         None,
@@ -340,7 +340,7 @@ fn r614_10_skipping() {
 }
 
 /// "The next time you would draw a card this turn, you gain 5 life instead."
-fn words_of_worship(eff: EffectId, source: ObjectId) -> Effect {
+pub fn words_of_worship(eff: EffectId, source: ObjectId) -> Effect {
     Effect::resolved(
         eff,
         Some(source),
@@ -700,7 +700,7 @@ fn r614_13a_cant_choose_objects_entering_at_the_same_time() {
     assert_eq!(zone_of(&out, 10), Zone::Battlefield);
 }
 
-fn devour(eff: EffectId, source: ObjectId, n: u32) -> Effect {
+pub fn devour(eff: EffectId, source: ObjectId, n: u32) -> Effect {
     Effect::self_ability(
         eff,
         source,

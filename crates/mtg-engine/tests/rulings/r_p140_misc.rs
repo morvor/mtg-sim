@@ -57,9 +57,12 @@ fn teferi_a_stolen_creature_phases_in_under_its_owner_in_the_thiefs_untap_step()
     assert_eq!(t.obj(bears).controller, P1);
     teferi_ultimate(&mut t, P1);
     assert!(phased_out(&t, bears));
-    // P1's turn: the control effect has ended; Teferi's effect keeps it phased out.
+    // P1's turn: the control effect has ended; Teferi's effect keeps it phased out. (What needs
+    // its controller meanwhile uses its last known information; whose it is now shows as it
+    // phases in.)
+    interp!("phased-out-source-still-acts");
     t.advance_to(P1, Step::Upkeep);
-    assert_eq!(t.obj(bears).controller, P0);
+    assert_eq!(t.obj(bears).controller, P1);
     assert!(
         phased_out(&t, bears),
         "can't phase in until the end of P0's next turn"

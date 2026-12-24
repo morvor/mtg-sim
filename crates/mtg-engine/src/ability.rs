@@ -756,6 +756,12 @@ pub struct SearchDest {
     /// other places the searcher may put these cards instead, chosen as they're put.
     #[serde(default)]
     pub or: Vec<Destination>,
+    /// A separate instruction: the cards of the destinations before it are put there first
+    /// ("Put one of them onto the battlefield .... Put two of them ...", CR 608.2c). The
+    /// others move at the same time ("put one onto the battlefield tapped and the other into
+    /// your hand").
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub then: bool,
 }
 
 /// When a searched library is shuffled.
@@ -2367,8 +2373,13 @@ pub enum Condition {
     NotYourTurn,
     /// The spell was kicked / a particular additional or alternative cost was paid.
     CostPaid(SmolStr),
-    /// Spell was cast (for ETB "if you cast it").
+    /// The spell was cast, by whoever ("if it was cast"; "if you cast it" is this in
+    /// [`Condition::ByYou`]).
     WasCast,
+    /// "If you cast it [from your hand]": this is true of how the spell was cast, and it's
+    /// the controller of this ability who cast it, not one who only gained control of the
+    /// spell (Aethersnatch; CR 601.2a, 608.3a).
+    ByYou(Box<Condition>),
     /// The previous "you may" / optional cost in this resolution was taken ("if you do").
     PrevHappened,
     /// "You put a card onto the battlefield / into your hand this way", about the previous
@@ -2505,7 +2516,7 @@ pub enum Duration {
     /// controller's turn next begins (CR 500.4).
     UntilYourNextStep(TriggerStep),
     /// "until end of combat on your next turn": until the first combat phase of the
-    /// controller's next turn ends, or that turn ends if it has none (see
+    /// controller's next turn ends, or its postcombat main phase begins if it has none (see
     /// `next_turn::expire_end_of_combat_on_next_turn`).
     UntilEndOfCombatOnYourNextTurn,
     /// "until the next end step": until the next end step (of any turn) begins (CR 500.4).
@@ -2624,6 +2635,10 @@ pub enum Modification {
     RemoveSupertypes(Vec<Supertype>),
     AddSubtypes(Vec<Subtype>),
     RemoveSubtypes(Vec<Subtype>),
+    /// "is an Equipment" without "in addition to its other types": these subtypes replace
+    /// the object's other subtypes of the same sets (artifact types, creature types, ...),
+    /// and its card types and its subtypes of other sets stay (CR 205.1a).
+    SetSubtypes(Vec<Subtype>),
     /// Set card types (removes others) but keep supertypes unless listed.
     SetTypes {
         types: Vec<CardType>,
@@ -2778,6 +2793,7 @@ impl Modification {
             | RemoveSupertypes(_)
             | AddSubtypes(_)
             | RemoveSubtypes(_)
+            | SetSubtypes(_)
             | SetTypes { .. }
             | AllCreatureTypes
             | RemoveAllCreatureTypes
@@ -2943,7 +2959,12 @@ pub enum ManaProduction {
 pub struct ReplacementDef {
     pub event: ReplacementEvent,
     pub action: ReplacementAction,
-    /// Self-replacement effects apply first (CR 614.15).
+    /// Self-replacement effects apply first (CR 614.15): those of a resolving spell or
+    /// ability, replacing its own effects. A static ability's effect isn't one ("As ~ enters
+    /// / is turned face up / transforms, ...", CR 614.1c, 614.1e). Nor are the exceptions and
+    /// extra instructions of "enter as a copy ..., except ..." (`EnterCopyExceptions`,
+    /// `EnterCopyExtra`), which only complete the copy effect of the same ability: they're
+    /// applied right before it (CR 616.1c, `replacement::is_copy_rider`).
     pub self_replacement: bool,
     /// Optional replacement ("you may").
     pub optional: bool,
@@ -4982,11 +5003,10 @@ pub enum TriggerCond {
     /// "Whenever a spell or ability an opponent controls causes you to discard" etc. use Custom.
     /// State triggers (CR 603.8): "When you control no Islands, sacrifice this".
     State(Condition),
-    /// A state trigger for each object in a state (CR 603.8): "Whenever a creature has four
-    /// or more fuse counters on it, ..." (Bomb Squad): it triggers for each permanent
-    /// matching the filter (one that says the state), and doesn't trigger again for that
-    /// permanent while that ability is waiting to be put on the stack or is on the stack.
-    /// Event object = the permanent.
+    /// A state trigger about an object in a state (CR 603.8): "Whenever a creature has four
+    /// or more fuse counters on it, ..." (Bomb Squad): it triggers for a permanent matching
+    /// the filter (one that says the state), and doesn't trigger again, for that one or
+    /// another, until the ability has left the stack. Event object = the permanent.
     StateOf(Filter),
     /// "Whenever you gain control of" etc.
     ControlChanged(Filter),
@@ -5069,11 +5089,11 @@ pub enum TriggerCond {
         name: SmolStr,
         who: PlayerRel,
     },
-    /// "Whenever [attacker] attacks [defender] [with N or more [filter]]", "whenever
-    /// [defender] is attacked" (CR 508.3b, 508.3e): once for each player attacked by
-    /// creatures the attacking player controls, when attackers are declared. Needs at least
-    /// `min` attackers matching `with` attacking that player. Event player = the attacked
-    /// player, objects = the creatures attacking them, amount = their number.
+    /// "Whenever [attacker] attacks [defender] [with N or more [filter]]" (CR 508.3e): once
+    /// for each player attacked by creatures the attacking player controls, when attackers
+    /// are declared. Needs at least `min` attackers matching `with` attacking that player.
+    /// Event player = the attacked player, objects = the creatures attacking them, amount =
+    /// their number. Batched per player, "whenever [defender] is attacked" (CR 508.3b).
     PlayerAttacked {
         attacker: PlayerRel,
         defender: PlayerFilter,
@@ -5293,6 +5313,17 @@ pub enum Effect {
     Repeat {
         times: Value,
         effect: Box<Effect>,
+    },
+    /// "Put that card onto the battlefield and the rest into your graveyard.": one verb, so
+    /// everything the instructions in it move moves at the same time (CR 608.2c, 608.2f;
+    /// see `one_move.rs`).
+    OneMove(Box<Effect>),
+    /// "You may pay [cost] any number of times" (CR 608.2d): the controller chooses how many
+    /// times, then pays the cost that often; X is that number for the instructions after it
+    /// and the reflexive abilities it creates ("when you pay this cost one or more times ...
+    /// that many", CR 603.12a). See [`crate::pay_times`].
+    PayAnyNumberOfTimes {
+        cost: Cost,
     },
     /// "[instructions]. If [condition], repeat this process." / "You may repeat this
     /// process any number of times.": the process (`body`) is performed, and performed

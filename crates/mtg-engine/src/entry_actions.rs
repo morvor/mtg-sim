@@ -32,9 +32,9 @@ use crate::eval::Ctx;
 use crate::events::Event;
 use crate::game::Game;
 use crate::object::Zone;
-use crate::replacement::{MoveEv, ReplEvent, ReplKey};
+use crate::replacement::{MoveEv, ReplEvent};
 use crate::types::*;
-use crate::zones::ZoneState;
+use crate::zones::{Instead, ZoneState};
 
 /// Something to be done as the objects of a move enter the battlefield.
 #[derive(Clone, Debug)]
@@ -101,7 +101,7 @@ impl EntryRecording {
 }
 
 /// Whether what the effect being applied has players do is recorded.
-fn recording(g: &Game) -> bool {
+pub(crate) fn recording(g: &Game) -> bool {
     let applying = g.zones.recording_entry.as_ref();
     applying.is_some_and(|r| !r.at_once)
 }
@@ -123,8 +123,7 @@ fn record(g: &mut Game, acts: impl IntoIterator<Item = EntryAct>) {
 
 /// Applies an effect that replaces the entering of `m`'s object ("If this land would enter,
 /// sacrifice two untapped lands instead. If you do, put this land onto the battlefield. If
-/// you don't, put it into its owner's graveyard."; `applied`: the replacement effects
-/// applied to the event so far, CR 614.5) and returns what becomes of that event.
+/// you don't, put it into its owner's graveyard.") and returns what becomes of that event.
 ///
 /// Its choices are made now, in the order the effects of the objects entering together are
 /// applied, and what it has players do is recorded like what an "as this enters" effect
@@ -134,32 +133,21 @@ fn record(g: &mut Game, acts: impl IntoIterator<Item = EntryAct>) {
 /// of its move and as the one the original instruction puts there (CR 614.6; register
 /// `replaced-entry-is-the-entry-as-modified`), with what it keeps of how it was to enter
 /// ([`crate::replacement::EtbInfo::put_there_instead`]).
-pub(crate) fn instead_of_entering(
-    g: &mut Game,
-    mut m: MoveEv,
-    mut ctx: Ctx,
-    effect: &Effect,
-    applied: Vec<ReplKey>,
-) -> Vec<ReplEvent> {
+pub(crate) fn instead_of_entering(g: &mut Game, mut m: MoveEv, instead: Instead) -> Vec<ReplEvent> {
     let mut moving = g.entering.iter().chain(&g.zones.leaving_together);
     let at_once = moving.all(|o| *o == m.obj);
+    let you = instead.ctx.controller;
     let outer = g.zones.recording_entry.replace(EntryRecording {
         entering: m.obj,
         instead: true,
         at_once,
         put: None,
     });
-    if at_once {
-        g.do_instead(ctx, effect, applied, None);
-    } else {
-        g.repl_context.push(applied);
-        g.rider_scope(|g| g.exec(effect, &mut ctx));
-        g.repl_context.pop();
-    }
+    g.do_instead(instead, false);
     let applying = std::mem::replace(&mut g.zones.recording_entry, outer);
     match applying.and_then(|r| r.put) {
         Some(put) if put.to == Zone::Battlefield => {
-            m.etb = m.etb.put_there_instead(put.etb);
+            m.etb = m.etb.put_there_instead(put.etb, you);
             vec![ReplEvent::Move(m)]
         }
         Some(put) => vec![ReplEvent::Move(*put)],
@@ -360,10 +348,15 @@ pub(crate) fn instruct(g: &mut Game, e: &Effect, ctx: &mut Ctx) -> bool {
         }
         // "Put a phylactery counter on an artifact you control" (Phylactery Lich): which
         // one is chosen now (CR 614.12a). (Counters on the entering permanent itself
-        // modify how it enters: `Game::effect_on_entering_object`.)
+        // modify how it enters: `Game::effect_on_entering_object`.) What can have the
+        // counters is settled now too, among the permanents there before the event: a "can't"
+        // effect that exists as it's proposed applies (CR 614.17a), also Suncleanser's when
+        // another of these entries sacrifices it (`counter-choice-excludes-what-cant-have-them`).
         Effect::AddCounters { what, kind, n } => {
             let n = g.eval_value(n, ctx);
-            let objs = g.resolve_objects(what, ctx);
+            let chosen = crate::kw::counter_choice::chosen_for_counters(what, kind);
+            let mut objs = g.resolve_objects(&chosen, ctx);
+            objs.retain(|o| !crate::counter_rules::counters_prevented(g, *o, kind));
             ctx.prev_happened = !objs.is_empty();
             if !objs.is_empty() {
                 let e = Effect::AddCounters {

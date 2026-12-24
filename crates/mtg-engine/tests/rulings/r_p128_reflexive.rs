@@ -271,9 +271,7 @@ fn adversaries_get_their_counters_as_the_reflexive_ability_resolves() {
     let forest = t.battlefield(P0, "Forest");
     let pend = t.battlefield(P0, "Pendelhaven");
     t.lands(P0, "Forest", 4);
-    for yes in [true, true, true, false] {
-        t.answer_yes(P0, yes);
-    }
+    t.answer(P0, DecisionKind::Number, Answer::Number(2));
     t.answer_targets(P0, &[obj(forest), obj(pend)]);
     let pa = t.enter(P0, "Primal Adversary");
     resolve_then_reflexive(
@@ -300,9 +298,7 @@ fn adversaries_get_their_counters_as_the_reflexive_ability_resolves() {
     let mut t = TestGame::new(2);
     let bears = t.battlefield(P1, "Grizzly Bears");
     t.lands(P0, "Island", 2);
-    for yes in [true, true, false] {
-        t.answer_yes(P0, yes);
-    }
+    t.answer(P0, DecisionKind::Number, Answer::Number(1));
     t.answer_targets(P0, &[obj(bears)]);
     let sa = t.enter(P0, "Spectral Adversary");
     resolve_then_reflexive(
@@ -316,9 +312,7 @@ fn adversaries_get_their_counters_as_the_reflexive_ability_resolves() {
     supported("Intrepid Adversary");
     let mut t = TestGame::new(2);
     t.lands(P0, "Plains", 2);
-    for yes in [true, true, false] {
-        t.answer_yes(P0, yes);
-    }
+    t.answer(P0, DecisionKind::Number, Answer::Number(1));
     let ia = t.enter(P0, "Intrepid Adversary");
     resolve_then_reflexive(&mut t, |t| t.counters(ia, "valor") == 0, "Intrepid");
     assert_eq!(t.counters(ia, "valor"), 1);
@@ -326,9 +320,7 @@ fn adversaries_get_their_counters_as_the_reflexive_ability_resolves() {
     // Tainted Adversary: pay once; a counter and two Zombies.
     let mut t = TestGame::new(2);
     t.lands(P0, "Swamp", 3);
-    for yes in [true, true, false] {
-        t.answer_yes(P0, yes);
-    }
+    t.answer(P0, DecisionKind::Number, Answer::Number(1));
     let ta = t.enter(P0, "Tainted Adversary");
     resolve_then_reflexive(
         &mut t,
@@ -342,9 +334,7 @@ fn adversaries_get_their_counters_as_the_reflexive_ability_resolves() {
     let mut t = TestGame::new(2);
     let bolt = t.graveyard(P0, "Lightning Bolt");
     t.lands(P0, "Mountain", 3);
-    for yes in [true, true] {
-        t.answer_yes(P0, yes);
-    }
+    t.answer(P0, DecisionKind::Number, Answer::Number(1));
     t.answer_targets(P0, &[obj(bolt)]);
     t.answer_yes(P0, true);
     t.answer_targets(P0, &[Entity::Player(P1)]);
@@ -371,9 +361,7 @@ fn bloodthirsty_adversary_copies_are_cast_during_resolution_ignoring_timing() {
     t.set_step(P1, Step::BeginningOfCombat);
     let spike = t.graveyard(P0, "Lava Spike");
     t.lands(P0, "Mountain", 3);
-    for yes in [true, true] {
-        t.answer_yes(P0, yes);
-    }
+    t.answer(P0, DecisionKind::Number, Answer::Number(1));
     t.answer_targets(P0, &[obj(spike)]);
     t.answer_yes(P0, true);
     t.answer_targets(P0, &[Entity::Player(P1)]);
@@ -384,9 +372,7 @@ fn bloodthirsty_adversary_copies_are_cast_during_resolution_ignoring_timing() {
     let mut t = TestGame::new(2);
     let spike = t.graveyard(P0, "Lava Spike");
     t.lands(P0, "Mountain", 3);
-    for yes in [true, true] {
-        t.answer_yes(P0, yes);
-    }
+    t.answer(P0, DecisionKind::Number, Answer::Number(1));
     t.answer_targets(P0, &[obj(spike)]);
     t.answer_yes(P0, false);
     t.enter(P0, "Bloodthirsty Adversary");

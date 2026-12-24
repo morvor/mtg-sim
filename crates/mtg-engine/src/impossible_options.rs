@@ -10,9 +10,11 @@
 //! An option counts as impossible only when its words are the instruction itself (not a word
 //! such as "self" whose consequences follow it, which can always be chosen: Feed the
 //! Machine's ruling) and every instruction in it is one this module
-//! knows to be impossible now — discarding with no card in hand that could be discarded,
-//! sacrificing with no permanent that could be sacrificed — besides bookkeeping
-//! (`Store`, `Noop`). Anything else is treated as possible.
+//! knows to be impossible now — discarding or sacrificing N with fewer than N that could be
+//! discarded or sacrificed (Remorseless Punishment's ruling: "The player can’t choose to
+//! discard two cards unless they have at least two cards in hand.") — besides bookkeeping
+//! (`Store`, `Noop`). Anything else is treated as possible (register
+//! `impossible-choice-options-not-offered`).
 
 use crate::ability::*;
 use crate::eval::Ctx;
@@ -41,27 +43,30 @@ fn impossible(g: &Game, e: &Effect, ctx: &Ctx) -> bool {
             None => false,
         },
         Effect::Discard { who, n, filter, .. } => {
-            if g.eval_value(n, ctx) <= 0 {
-                return false;
-            }
+            let n = g.eval_value(n, ctx);
             g.eval_players(who, ctx).into_iter().all(|p| {
-                !g.player(p)
-                    .hand
+                let hand = &g.player(p).hand;
+                let able = hand
                     .iter()
-                    .any(|c| g.obj(*c).is_card() && g.matches(*c, filter, ctx))
+                    .filter(|c| g.obj(**c).is_card() && g.matches(**c, filter, ctx))
+                    .count();
+                (able as i64) < n
             })
         }
         Effect::Sacrifice { who, filter, count } => {
-            if g.eval_value(count, ctx) <= 0 {
-                return false;
-            }
+            let n = g.eval_value(count, ctx);
             let cause = crate::rule_statics::sacrifice_causes::cause_of(ctx);
             g.eval_players(who, ctx).into_iter().all(|p| {
                 let mut pctx = ctx.clone();
                 pctx.iter_player = Some(p);
-                !g.objects_matching(filter, &pctx)
+                let able = g
+                    .objects_matching(filter, &pctx)
                     .into_iter()
-                    .any(|o| g.obj(o).controller == p && !g.sacrifice_forbidden(o, cause.as_ref()))
+                    .filter(|o| {
+                        g.obj(*o).controller == p && !g.sacrifice_forbidden(*o, cause.as_ref())
+                    })
+                    .count();
+                (able as i64) < n
             })
         }
         _ => false,

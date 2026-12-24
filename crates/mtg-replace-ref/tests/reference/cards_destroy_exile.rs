@@ -89,9 +89,57 @@ fn dauthi_voidwalker_from_anywhere_still_discarded() {
     assert_eq!(zone_of(&out, 50), Zone::Graveyard);
 }
 
+/// CR 122.2: "Counters on an object are not retained if that object moves from one zone to
+/// another. The counters are not "removed"; they simply cease to exist." Between any two
+/// zones, not only from the battlefield: a card suspended with time counters (702.62a).
+#[test]
+fn counters_cease_to_exist_between_zones_other_than_the_battlefield() {
+    cr!("122.2", "400.7");
+    let suspended = |s: &mut S, id: ObjectId, owner: PlayerId| {
+        s.add(id, owner, Zone::Exile, chars("Suspended Card", &[Sorcery]));
+        s.obj(id).counters.insert("time".into(), 3);
+    };
+    let moved = |id: ObjectId, to: Zone| {
+        Event::ZoneChange(ZoneChange::new(id, Zone::Exile, to, Cause::Effect))
+    };
+    for to in [Zone::Hand, Zone::Graveyard, Zone::Library, Zone::Stack] {
+        let mut s = S::new(2);
+        suspended(&mut s, 10, P1);
+        s.step(vec![moved(10, to)]);
+        let out = s.run();
+        let card = out.state.obj(10).unwrap();
+        assert_eq!(card.zone, to);
+        assert!(card.counters.is_empty(), "{to:?}: {:?}", card.counters);
+        // They aren't "removed": the move is all that happens.
+        assert_eq!(out.events().len(), 1);
+    }
+}
+
+/// The same with a replacement effect that changes where the card goes: exiled (from
+/// exile, a new object, CR 400.7) with the counter that effect gives it and no other.
+#[test]
+fn a_suspended_card_dauthi_voidwalker_exiles_again_has_the_void_counter_only() {
+    cr!("122.2", "400.7", "614.1a");
+    let mut s = S::new(2);
+    dauthi(&mut s, 1, 20, P0);
+    s.add(10, P1, Zone::Exile, chars("Suspended Card", &[Sorcery]));
+    s.obj(10).counters.insert("time".into(), 3);
+    s.step(vec![Event::ZoneChange(ZoneChange::new(
+        10,
+        Zone::Exile,
+        Zone::Graveyard,
+        Cause::Effect,
+    ))]);
+    let out = s.run();
+    assert_eq!(out.applied(), vec![1]);
+    let card = out.state.obj(10).unwrap();
+    assert_eq!(card.zone, Zone::Exile);
+    assert_eq!(card.counters, BTreeMap::from([("void".to_string(), 1)]));
+}
+
 /// Hyena Umbra enchanting `creature`: "Umbra armor (If enchanted creature would be
 /// destroyed, instead remove all damage from it and destroy this Aura.)" (CR 702.89a).
-fn umbra(s: &mut S, eff: EffectId, id: ObjectId, controller: PlayerId, creature: ObjectId) {
+pub fn umbra(s: &mut S, eff: EffectId, id: ObjectId, controller: PlayerId, creature: ObjectId) {
     s.bf(id, controller, chars("Hyena Umbra", &[Enchantment]));
     s.obj(id).chars.subtypes = vec!["Aura".into()];
     s.eff(

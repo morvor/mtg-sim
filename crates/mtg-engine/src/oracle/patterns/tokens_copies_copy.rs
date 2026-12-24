@@ -364,7 +364,7 @@ pub(crate) fn copy_exceptions(
                 }
                 let block = crate::oracle::normalize(line, ctx);
                 let _ = name;
-                for a in crate::oracle::parse_ability(&block, ctx)? {
+                for a in crate::oracle::parse_other_block(&block, ctx)? {
                     match &a.kind {
                         AbilityKind::Unsupported(_) => return None,
                         AbilityKind::Keyword(k) => out.push(Modification::AddKeyword(k.clone())),

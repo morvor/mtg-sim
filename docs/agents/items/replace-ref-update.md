@@ -1,5 +1,7 @@
 # replace-ref-update: bring the clean-room replacement reference up to the CR of 2026-11-06
 
+DONE Dec 24 (docs/agents/reports/replace-ref-update.md).
+
 `crates/mtg-replace-ref` only. Clean-room rule (its README): the code and tests are written by a subagent that has read only that crate, `data/` and `crates/mtg-data`'s macros, never the engine, other
 reference crates, docs/interpretations or docs/agents. Give it rules-only briefs.
 1. 614.13a as the CR of 2026-11-06 words it (objects entering *or leaving any zone* at the same time; only choices of objects that will change zones), with its examples; the old 614.13b is merged into it.

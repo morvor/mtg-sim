@@ -226,12 +226,17 @@ pub fn remove_player_objects(g: &mut Game, p: PlayerId) {
         next_turn_would_have_begun: false,
     };
     g.multiplayer.departed.insert(p, info);
-    // Objects owned by the player leave the game — except in the ante zone (CR 800.4n).
+    // Objects owned by the player leave the game — except in the ante zone (CR 800.4n). An
+    // ability on the stack has no owner: one that another player controls exists there
+    // independently of its source (CR 113.7a), which may leave.
     let owned: Vec<ObjectId> = g
         .objects
         .iter()
         .filter(|o| {
-            o.owner == p && o.next.is_none() && !matches!(o.zone, Zone::Nowhere | Zone::Ante)
+            o.owner == p
+                && o.kind != ObjKind::StackAbility
+                && o.next.is_none()
+                && !matches!(o.zone, Zone::Nowhere | Zone::Ante)
         })
         .map(|o| o.id)
         .collect();
@@ -297,6 +302,7 @@ pub fn remove_player_objects(g: &mut Game, p: PlayerId) {
     // With those control effects gone, control reverts to each object's default
     // controller (CR 110.2b) before checking what the player still controls.
     g.recompute();
+    crate::kw::phasing::controller_left(g, p);
     // Spells and abilities the player controls on the stack that aren't represented by
     // cards cease to exist (copies of spells, activated and triggered abilities).
     let stack: Vec<ObjectId> = g
@@ -308,6 +314,8 @@ pub fn remove_player_objects(g: &mut Game, p: PlayerId) {
     for s in stack {
         g.stack.retain(|x| *x != s);
         g.objects[s.0 as usize].zone = Zone::Nowhere;
+        // A permanent they had taken control of triggers for its next controller (CR 603.8).
+        g.state_trigger_gone(s);
     }
     // Any other objects the player still controls are exiled (CR 800.4a): permanents, and
     // spells represented by cards they don't own.
@@ -381,18 +389,8 @@ pub fn stays_in_zone(g: &Game, m: &crate::replacement::MoveEv) -> bool {
     if !matches!(m.to, Zone::Battlefield | Zone::Stack) {
         return false;
     }
-    let o = g.obj(m.obj);
-    let controller = m
-        .etb
-        .controller
-        .or(if o.zone == Zone::Stack {
-            Some(o.controller)
-        } else {
-            None
-        })
-        .or(m.by)
-        .unwrap_or(o.owner);
-    !g.player(controller).in_game() || !g.player(o.owner).in_game()
+    let owner = g.obj(m.obj).owner;
+    !g.player(g.entering_controller(m)).in_game() || !g.player(owner).in_game()
 }
 
 /// Whether a player who has left the game can't pay a cost: a cost that an object
