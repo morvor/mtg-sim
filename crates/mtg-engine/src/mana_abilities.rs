@@ -2494,8 +2494,9 @@ fn sources_inner(
                     // "{T}, Exile this artifact: Add {U}." (Ether)
                     CostPart::ExileSelf => rank = rank.max(3),
                     // "{T}, Exert this creature: Add two mana of any one color." (Oasis
-                    // Ritualist)
-                    CostPart::ExertSelf => rank = rank.max(2),
+                    // Ritualist): never activated for the player, who does it with priority
+                    // (register `never-exerted-for-mana-automatically`).
+                    CostPart::ExertSelf => ok = false,
                     // "Sacrifice a Food", "Sacrifice a creature": other permanents the
                     // player controls, never the object the payment is for.
                     CostPart::Sacrifice { filter, count } if sac_pool.is_empty() => {

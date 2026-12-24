@@ -1495,7 +1495,8 @@ position (marked on the entries above).
 Done by gaps-fixes-2 (Dec 3): points 2, 3 and 5 above (Indominus Rex `2574319`, K'rrik `7665c81`, several kinds of
 tokens `705ab06`); of the gaps other items found: Wonderscape Sage's order (`07dd893`), several Squirrel-Whackers'
 exchange order (`f6594c8`, CR 616.1), Liesa's tax as that many payments of 2 life (`655f19e`: Ashiok, Wicked
-Manipulator and Font of Agonies see each payment; register `commander-tax-in-life-separate-payments`, provisional;
+Manipulator and Font of Agonies see each payment; register `commander-tax-in-life-separate-payments`, provisional
+then; since Dec 24 it's one payment of the total, by the user's decision, `commander-tax-in-life-one-payment`;
 the review, `fde33e9`, made the payability check pay them in turn: each payment had been checked against the whole
 life total, so at 3 life with two payments due she was offered and the cast then failed),
 the loop fingerprint's effects by object and its command zone,
@@ -2942,12 +2943,10 @@ Found by its review; all pre-existing.
   `target_costs::TRIES` (S to M; Fireball, Crackle with Power, Rolling Thunder with Hinata and six or more creatures with
   different taxes); the evidence Urgent Necropsy asks for by its targets (S); activated abilities that cost more by their target
   (M; Royal Assassin with Kopala, Warden of Waves: `TargetCosts` is about spells only).
-- **A Flagbearer isn't asked for among targets chosen "for each player"** (S; `must_target.rs`, `chosen_freely`): such a slot's
-  targets are taken as they are.
-- **Two more cases of a Flagbearer that must be a target** (S each; `must_target.rs`). (1) One that another player chose as a target counts
-  (Cuombajj Witches: P1 chooses P2's Coalition Honor Guard, so P0's own target needn't be a Flagbearer), though "that player must choose at least one".
-  (2) One that's legal only with another first target is missed (Gauntlets of Chaos, "target artifact, creature, or land you control" and "target permanent an
-  opponent controls that shares one of those types with it": with a land chosen first, the opponent's Guard isn't legal, though it would be with a creature first).
+- (Done by user-decisions-dec23-d, Dec 24: a Flagbearer among targets chosen "for each player", and for "up to" targets.)
+- (Done by the review of user-decisions-dec23-d, Dec 24: a Flagbearer that another player chose as a target counted, Cuombajj Witches; one that's
+  legal only with another first target was missed, Gauntlets of Chaos; targets that must go together were offered though no Flagbearer
+  goes with them, V.A.T.S., Incriminate.)
 - **Life paid for mana and life paid for a target aren't added up** (S to M; `target_costs.rs`): Gut Shot ({R/P}) with no lands and 4 life may
   offer, and by default choose, Terror of the Peaks (3 life), and the casting is reversed. Its other targets work, but mtg-api, which
   tries the default, may drop the spell (Electrolyze with Mana Confluence and 3 life).
@@ -3024,8 +3023,8 @@ Found by its review; all pre-existing.
   {W}{B}, {1} and {1}: 0 mana and 4 life, or {C} and 2 life). (That one is fixed by leftovers-dec23-1.) `settle-diff`: a permanent with both a regeneration shield and umbra armor,
   whose controller chose umbra armor (`replacement_choices_for_permanents_destroyed_together_...`): the reference knows only regeneration,
   and `kept_by_replacement` (`settle_diff/known.rs`) explains umbra armor only beside a destruction, not beside its `regenerated`.
-  `layers-diff`: a "trample over planeswalkers" counter (`super_adaptoid_gets_a_counter_of_each_trample_variant`): the reference has the
-  fifteen keywords of CR 122.1b without their variants, so such a board should be skipped. **Done (diff-triage-3, Dec 24):** the harness fixed for
+  `layers-diff`: a "trample over planeswalkers" counter (`super_adaptoid_gets_a_counter_of_each_trample_variant`): the reference had the
+  fifteen keywords of CR 122.1b without their variants. **Done (diff-triage-3 and user-decisions-dec23-d, Dec 24):** the harness fixed for
   the first three, and the layers reference has the variants now (CR 122.1b, 702.1c).
 
 ## Left by the review of research-settled-1, point 2 (Dec 23)
