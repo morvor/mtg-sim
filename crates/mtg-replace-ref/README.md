@@ -59,7 +59,8 @@ in the source:
   `control_effect`: an effect gives that player control, default false, reading 24; zone,
   token, `chars`, tapped,
   damage, counters, in combat, `abilities_from`/`copiable` for copies, "as enters"
-  choices).
+  choices; `face_down`, with the `face_up_chars` it has again elsewhere, and
+  `no_abilities`, a copy of a face-down permanent: all default to no, reading 30).
 - `event.rs` — `Event`: `zone_change` (with `cause`, the player putting it there `by`,
   for entering the battlefield an `enter` status: controller, tapped, counters and who
   puts them (`counters_by`), copy, back face up, cast, the characteristics it would have
@@ -67,7 +68,8 @@ in the source:
   `with_counters`), `damage` (source, recipient, amount, combat, preventable),
   `gain_life`, `lose_life` (`from_damage`), `pay_life`, `put_counters` (`by_effect`, the
   player putting them `by`), `remove_counters`,
-  `mark_damage`, `draw`, `create_tokens`, `tap`, `untap`, `remove_all_damage`,
+  `mark_damage`, `draw`, `create_tokens`, `tap`, `untap`, `turn_face_down`,
+  `remove_all_damage`,
   `remove_from_combat`, `begin_step`, `begin_turn`, `win_game`, `lose_game`; and
   instructions that expand into events: `mill`, `exile_top`,
   `look_at_top_put_one_in_hand`, `sacrifice`, `discard`, `move_chosen`, `set_life`,
@@ -730,6 +732,34 @@ library's cards that are entering aren't milled or exiled (614.13b).
       ruling or judge's answer was found for this; players who discussed it had it so. This is
       the reference's own reading, as in 14.
 
+30. **Ixidron: other creatures turned face down as it enters** (`enter_turn_face_down`; no other
+    card does it). The creatures "will be face down before Ixidron enters" and there "is
+    never a moment when Ixidron is on the battlefield and the creatures are face-up" (its
+    rulings), so they are turned face down with the other costs of entering (reading 12), all
+    at once, in the group before it. If it doesn't enter after all, they aren't.
+    - A creature entering at the same time "enters face up" (its ruling), and one that is face
+      down already isn't turned (708.2b). A creature it turns is a 2/2 without a name, subtypes or
+      abilities, which is also what a copy of it gets (708.2a). Leaving the battlefield it
+      is revealed, and has its own characteristics again (708.9).
+    - *The effects of the creatures it turns face down still apply to what enters with it*, and
+      to Ixidron itself: Imposing Sovereign has them enter tapped, Containment Priest exiles an
+      Ixidron that wasn't cast. They "must exist before the appropriate event occurs" (614.4),
+      and they do: 614.12 looks at the effects there are while how the permanents enter is
+      worked out, and turning creatures face down is part of the event that comes of it. It
+      can't go back and undo what gave rise to it, just as Erebos, having devoured the creatures
+      that make it one, still enters tapped (reading 12). For what enters later they are
+      gone (708.2). No ruling or judge's answer was found on exactly this: for the
+      creatures Ixidron turns face down it is this reference's own reading.
+    - *A permanent entering with Ixidron as a copy of a creature* it turns face down is a copy of
+      it face up: of Clone and Ixidron returned together with a Barbarian Horde on the
+      battlefield, "the Clone will be a face-up copy of that, and the final board state will be
+      a face-up Clone (copying Barbarian Horde), a face-up Ixidron, and then face-down
+      creatures" (Cranial Insertion, https://www.cranial-insertion.com/article/3105). A Clone
+      entering later as a copy of Ixidron turns Ixidron face down.
+    - Double-faced permanents and meld cards on the battlefield can't be turned face down
+      (712.13, 713.7). The input doesn't say which objects those are, so the caller leaves them
+      out of `filter` (`not_is`).
+
 ## What it covers
 
 CR 614.1–614.13 (614.1a–d kinds, 614.4 timing, 614.5, 614.6, 614.7/614.7a, 614.8
@@ -888,6 +918,11 @@ Added by engine-fixes-dec24-1 (each with tests):
   (The Mimeoplasm; CR 107.1b, 614.12a, 614.13a, 616.1c, 616.1f, 707.9e; reading 29;
   `mimeoplasm`): action `{"kind": "enter_as_copy_of_one_exiled", "of": {"types":
   ["creature"]}, "optional": true}`, and `"counter"` (default `"+1/+1"`).
+- **Turning other creatures face down as a permanent enters** (Ixidron; CR 614.4, 614.12,
+  708.2–708.2b, 708.9, 712.13, 713.7; reading 30; `ixidron`): action `{"kind":
+  "enter_turn_face_down", "filter": {"types": ["creature"], "token": false, "other": true}}`,
+  event `{"kind": "turn_face_down", "object": 12}`, and `"face_down"`, `"face_up_chars"` and
+  `"no_abilities"` of an object.
 
 ## What it doesn't cover
 
@@ -902,7 +937,8 @@ Added by engine-fixes-dec24-1 (each with tests):
 - Layers: characteristics are given by the caller (`chars`, `enter.chars`, `copiable`).
   A copy takes the copied object's copiable values plus the "except" types.
 - 101.4d (restarting APNAP order); team play; "as though" effects.
-- Turning other permanents face down as one enters (Ixidron).
+- Face-down permanents beyond reading 30: entering face down (708.3), being turned face up,
+  and which cards can't be turned face down.
 - Amounts that are a multiple or a part of the damage ("mill twice that many cards", Angel of
   Suffering; "half that many", Sokrates, Athenian Teacher), and what counts the counters
   really removed (Bloatfly Swarm's rad counters, Magma Pummeler's triggered ability).

@@ -137,11 +137,37 @@ pub struct Object {
     pub copiable: Option<Chars>,
     /// Choices made as it entered ("choose a color" ...), label → value.
     pub choices: BTreeMap<String, String>,
+    /// A face-down permanent (CR 708.2): `chars` are those it has face down, and the
+    /// abilities given with it as their source don't exist.
+    pub face_down: bool,
+    /// Of a face-down permanent: the characteristics it has face up, and has again once it
+    /// leaves the battlefield. `None`: `chars` stay as they are.
+    pub face_up_chars: Option<Chars>,
+    /// It has no abilities: a copy of a face-down permanent (CR 707.2, 708.2a).
+    pub no_abilities: bool,
+}
+
+impl Chars {
+    /// What a permanent turned face down becomes: "a 2/2 face-down creature with no text, no
+    /// name, no subtypes, and no mana cost" (CR 708.2a).
+    pub fn face_down() -> Chars {
+        Chars {
+            types: vec![CardType::Creature],
+            power: Some(2),
+            toughness: Some(2),
+            ..Default::default()
+        }
+    }
 }
 
 impl Object {
     pub fn controller_or_owner(&self) -> PlayerId {
         self.controller.unwrap_or(self.owner)
+    }
+
+    /// Whether the abilities given with this object as their source exist.
+    pub fn has_abilities(&self) -> bool {
+        !self.face_down && !self.no_abilities
     }
 }
 

@@ -18,6 +18,7 @@ mod cr615;
 mod cr616;
 mod enter_choices;
 mod in_order;
+mod ixidron;
 mod json;
 mod leaving_the_game;
 mod life_floor;

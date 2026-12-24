@@ -517,6 +517,13 @@ pub enum Action {
         #[serde(default)]
         counters_each: Option<(String, u32)>,
     },
+    /// "As ~ enters, turn all other nontoken creatures face down" (Ixidron): the permanents
+    /// matching `filter`, other than those face down already or entering at the same time.
+    /// README reading 30.
+    EnterTurnFaceDown {
+        #[serde(default)]
+        filter: ObjFilter,
+    },
     /// "As this enters, remove all counters from [permanents matching `filter`]. It enters
     /// with N [counter] counters for each counter removed this way." (Thief of Blood).
     /// Counters another such effect removes as something else enters at the same time

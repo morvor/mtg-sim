@@ -470,14 +470,16 @@ impl<'a> Engine<'a> {
     // ------------------------------------------------------------------ views
 
     /// The object, as it last existed on the battlefield if it left it earlier in the step
-    /// being processed (as a cost an entering permanent required): the step's other
-    /// events happen at the same time as its leaving.
+    /// being processed (as a cost an entering permanent required), and as it was face up if
+    /// it was turned face down then (Ixidron): the step's other events happen at the same
+    /// time.
     fn known(&self, id: ObjectId) -> Option<&Object> {
         let now = self.state.obj(id)?;
         self.frames
             .last()
             .and_then(|f| f.before.obj(id))
-            .filter(|b| b.zone == Zone::Battlefield && now.zone != Zone::Battlefield)
+            .filter(|b| b.zone == Zone::Battlefield)
+            .filter(|b| now.zone != Zone::Battlefield || now.face_down && !b.face_down)
             .or(Some(now))
     }
 
@@ -516,7 +518,16 @@ impl<'a> Engine<'a> {
     /// The object as it would exist on the battlefield (CR 614.12).
     fn entering_chars(&self, z: &ZoneChange) -> Chars {
         let o = self.state.obj(z.object);
-        let mut c = if let Some(src) = z.enter.copy_of.and_then(|s| self.state.obj(s)) {
+        let copied = z.enter.copy_of.and_then(|s| {
+            // Still face up as the copy effect was applied, if something entering at the
+            // same time turned it face down (README reading 30).
+            let now = self.state.obj(s)?;
+            if now.face_down {
+                return self.known(s);
+            }
+            Some(now)
+        });
+        let mut c = if let Some(src) = copied {
             src.copiable.clone().unwrap_or_else(|| src.chars.clone())
         } else if let Some(c) = &z.enter.chars {
             c.clone()
@@ -562,11 +573,15 @@ impl<'a> Engine<'a> {
         self.known(id).and_then(|o| o.abilities_from).unwrap_or(id)
     }
 
-    /// Whose abilities an entering object will have.
-    fn entering_holder(&self, z: &ZoneChange) -> ObjectId {
+    /// Whose abilities an entering object will have; nobody's if it enters as a copy of a
+    /// face-down permanent.
+    fn entering_holder(&self, z: &ZoneChange) -> Option<ObjectId> {
         match z.enter.copy_of {
-            Some(src) => self.holder_of(src),
-            None => z.object,
+            Some(src) => self
+                .known(src)
+                .is_none_or(Object::has_abilities)
+                .then(|| self.holder_of(src)),
+            None => Some(z.object),
         }
     }
 
@@ -654,6 +669,7 @@ impl<'a> Engine<'a> {
             Event::MarkDamage { object, .. }
             | Event::Tap { object }
             | Event::Untap { object }
+            | Event::TurnFaceDown { object }
             | Event::RemoveAllDamage { object }
             | Event::RemoveFromCombat { object } => obj_ctrl(*object),
         }
@@ -683,7 +699,7 @@ impl<'a> Engine<'a> {
                 if *self_only {
                     // As the object (or a copy of it) enters (CR 614.12).
                     if let Some(z) = ev.entering() {
-                        if self.entering_holder(z) == src {
+                        if self.entering_holder(z) == Some(src) {
                             return Some(Some(z.object));
                         }
                     }
@@ -692,7 +708,9 @@ impl<'a> Engine<'a> {
                         .objects
                         .iter()
                         .filter(|o| {
-                            zones.contains(&o.zone) && o.abilities_from.unwrap_or(o.id) == src
+                            zones.contains(&o.zone)
+                                && o.has_abilities()
+                                && o.abilities_from.unwrap_or(o.id) == src
                         })
                         .map(|o| o.id)
                         .collect();
@@ -705,7 +723,7 @@ impl<'a> Engine<'a> {
                         .map(|h| Some(*h))
                 } else {
                     let o = before.obj(src)?;
-                    zones.contains(&o.zone).then_some(Some(src))
+                    (zones.contains(&o.zone) && o.has_abilities()).then_some(Some(src))
                 }
             }
         }
@@ -2253,6 +2271,28 @@ impl<'a> Engine<'a> {
                 });
                 Applied::Continue
             }
+            Action::EnterTurnFaceDown { filter } => {
+                if p.ev.entering().is_none() {
+                    return Applied::Continue;
+                }
+                let step: Vec<Pending> = self
+                    .state
+                    .objects
+                    .iter()
+                    .filter(|o| {
+                        o.zone == Zone::Battlefield && !o.face_down && self.was_on_battlefield(o.id)
+                    })
+                    .filter(|o| filter_matches(filter, &self.view(o.id).unwrap(), cx))
+                    .map(|o| p.child(Event::TurnFaceDown { object: o.id }))
+                    .collect();
+                if !step.is_empty() {
+                    p.costs.push(EntryCost {
+                        steps: vec![step],
+                        as_enters: true,
+                    });
+                }
+                Applied::Continue
+            }
             Action::EnterRemoveCounters {
                 filter,
                 counters_each: (kind, each),
@@ -3466,6 +3506,7 @@ impl<'a> Engine<'a> {
         | Event::MarkDamage { object, .. }
         | Event::Tap { object }
         | Event::Untap { object }
+        | Event::TurnFaceDown { object }
         | Event::RemoveAllDamage { object }
         | Event::RemoveFromCombat { object } = &ev
         {
@@ -3493,7 +3534,10 @@ impl<'a> Engine<'a> {
                     o.tapped = z.enter.tapped;
                     o.counters = z.enter.counters.clone();
                     o.chars = chars;
-                    o.abilities_from = (holder != z.object).then_some(holder);
+                    o.abilities_from = holder.filter(|h| *h != z.object);
+                    o.no_abilities = holder.is_none();
+                    o.face_down = false;
+                    o.face_up_chars = None;
                     o.copiable = None;
                     o.choices = z.enter.choices.clone();
                     o.in_combat = z.enter.attacking;
@@ -3507,6 +3551,13 @@ impl<'a> Engine<'a> {
                         o.in_combat = false;
                         o.abilities_from = None;
                         o.choices.clear();
+                        o.no_abilities = false;
+                        if std::mem::take(&mut o.face_down) {
+                            // It's revealed (CR 708.9).
+                            if let Some(c) = o.face_up_chars.take() {
+                                o.chars = c;
+                            }
+                        }
                     }
                     o.zone = z.to;
                     o.control_effect = false;
@@ -3593,6 +3644,16 @@ impl<'a> Engine<'a> {
             }
             Event::Untap { object } => {
                 self.state.obj_mut(*object)?.tapped = false;
+                Some(ev)
+            }
+            Event::TurnFaceDown { object } => {
+                let o = self.state.obj_mut(*object)?;
+                if o.zone != Zone::Battlefield || o.face_down {
+                    return None; // CR 708.2b
+                }
+                o.face_down = true;
+                o.face_up_chars = Some(std::mem::replace(&mut o.chars, Chars::face_down()));
+                o.copiable = None;
                 Some(ev)
             }
             Event::RemoveAllDamage { object } => {
@@ -3941,6 +4002,7 @@ fn event_objects(ev: &Event) -> Vec<ObjectId> {
         Event::MarkDamage { object, .. }
         | Event::Tap { object }
         | Event::Untap { object }
+        | Event::TurnFaceDown { object }
         | Event::RemoveAllDamage { object }
         | Event::RemoveFromCombat { object } => vec![*object],
         _ => vec![],
