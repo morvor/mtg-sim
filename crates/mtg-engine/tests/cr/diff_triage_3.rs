@@ -3,6 +3,7 @@
 //! the battlefield (CR 608.2h), and the automatic payment of {2/C} symbols.
 
 use mtg_engine::decision::{Answer, Decision};
+use mtg_engine::object::Zone;
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
 use mtg_engine::types::*;
@@ -86,6 +87,40 @@ fn a_hybrid_phyrexian_symbol_announced_as_a_color_is_only_that_color_to_a_reduct
     }
     // Announced to be paid with life: neither the {G} nor the {U} takes it.
     assert_eq!(cast_with_defilers(tamiyo, vigor, "2 life").0.len(), 3);
+}
+
+#[test]
+fn north_star_pays_a_hybrid_phyrexian_symbol_announced_as_a_color() {
+    // "For one spell this turn, you may spend mana as though it were mana of any type to pay
+    // that spell's mana cost." Tamiyo's {G/U/P} announced as {U} is a part of the mana cost
+    // still: with two Defilers of Vigor she costs {2}{U}{U}, which four Mountains pay then.
+    cr!("601.2b", "601.2f", "609.4b", "107.4f");
+    interp!("hybrid-half-for-a-reduction");
+    for (star, castable) in [(true, true), (false, false)] {
+        let mut t = TestGame::new(2);
+        t.set_step(P0, Step::PrecombatMain);
+        for _ in 0..2 {
+            t.battlefield(P0, "Defiler of Vigor");
+        }
+        if star {
+            let star = t.battlefield(P0, "North Star");
+            t.lands(P0, "Swamp", 4);
+            t.activate(P0, star, 0, &[]).unwrap();
+            t.resolve_all();
+        }
+        let mountains = t.lands(P0, "Mountain", 4);
+        let tamiyo = t.hand(P0, "Tamiyo, Compleated Sage");
+        t.answer(P0, DecisionKind::OptionalCost, Answer::Bool(true));
+        t.answer(P0, DecisionKind::OptionalCost, Answer::Bool(true));
+        // {G/U/P}: either way, {G}, {U} or 2 life.
+        t.answer(P0, DecisionKind::Option, Answer::Index(2));
+        let r = t.cast(P0, tamiyo).try_go();
+        assert_eq!(r.is_ok(), castable, "North Star {star}: {r:?}");
+        let tapped = mountains.iter().filter(|l| t.g.obj(**l).tapped).count();
+        assert_eq!(tapped, if castable { 4 } else { 0 });
+        // 2 life for each Defiler, and none for the symbol.
+        assert_eq!(t.life(P0), if castable { 16 } else { 20 });
+    }
 }
 
 // --- 4a. What was attached to a creature that left the battlefield --------------------------
@@ -577,28 +612,57 @@ fn a_monocolored_hybrid_symbol_is_paid_with_two_mana_rather_than_at_a_dearer_pri
 }
 
 #[test]
+fn one_dear_source_isnt_replaced_by_a_dearer_one() {
+    // Two Swamps pay two of Beseech the Queen's {2/B}{2/B}{2/B}; the third takes Blood Pet's
+    // {B} ("Sacrifice this creature: Add {B}."), not a card from the hand for Cadaverous Bloom's
+    // ("Exile a card from your hand: Add {B}{B} or {G}{G}.").
+    cr!("107.4e", "601.2g", "601.2h");
+    interp!("automatic-mana-payment");
+    let mut t = TestGame::new(2);
+    let pet = t.battlefield(P0, "Blood Pet");
+    t.battlefield(P0, "Cadaverous Bloom");
+    let kept = t.hand(P0, "Grizzly Bears");
+    let lands = t.lands(P0, "Swamp", 2);
+    t.set_step(P0, Step::PrecombatMain);
+    let queen = t.hand(P0, "Beseech the Queen");
+    t.cast(P0, queen).go();
+    assert!(lands.iter().all(|l| t.obj_now(*l).tapped));
+    assert_eq!(t.zone(pet), Zone::Graveyard(P0));
+    assert_eq!(t.zone(kept), Zone::Hand(P0));
+}
+
+#[test]
 fn fewer_mana_isnt_paid_with_life_instead() {
     // K'rrik, Son of Yawgmoth: "For each {B} in a cost, you may pay 2 life rather than pay that
     // mana." The payment made for the player doesn't pay life where mana does.
     cr!("107.4e", "119.4", "601.2h");
     interp!("automatic-mana-payment");
     let krrik = "K'rrik, Son of Yawgmoth";
-    for (card, lands, target) in [
+    for (card, lands, target, life) in [
         (
             "Kin-Tree Severance",
             &["Plains", "Forest", "Island", "Island"][..],
             true,
+            0,
         ),
         // Two of three {2/B}: with four Islands rather than two and 2 life.
         (
             "Beseech the Queen",
             &["Island", "Island", "Swamp", "Island", "Island"],
             false,
+            0,
+        ),
+        // One of them has to be paid with 2 life, not two.
+        (
+            "Beseech the Queen",
+            &["Island", "Swamp", "Island"],
+            false,
+            2,
         ),
     ] {
         let mut board = vec![krrik];
         board.extend(lands);
-        assert_eq!(paid(card, &board, target), (lands.len(), vec![], 0));
+        assert_eq!(paid(card, &board, target), (lands.len(), vec![], life));
     }
 }
 
