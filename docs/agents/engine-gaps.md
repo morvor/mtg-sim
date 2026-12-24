@@ -2453,7 +2453,9 @@ docs/agents/items/layers-perf-1.md, Review), not fixed there.
   cost is then sacrificed for another (Springleaf Drum's creature; the register's
   `mana-abilities-planned-with-the-objects-their-costs-take`), and one where a creature whose own mana ability
   sacrifices something is then sacrificed for the cost of the one that costs mana (Priest of Yawgmoth, for Selvala,
-  Heart of the Wilds with Phyrexian Altar). Underestimates; no plan has mana that can't be made. Size: M.
+  Heart of the Wilds with Phyrexian Altar). And one whose permanent is sacrificed for its own mana cost (rulesguru-2:
+  Blood Celebrant to Phyrexian Tower) isn't planned with mana already in the pool for that cost: with {G} there, Nomadic
+  Elf's {1}{G} and the Tower don't pay {W}{B}. Underestimates; no plan has mana that can't be made. Size: M.
 - **A card cast from a graveyard is still counted there while castability is judged** (pre-existing; leftovers-dec23-1's
   third review, by random boards paid by hand): Crypt of Agadeem ("{2}, {T}: Add {B} for each black creature card in your
   graveyard.") counts the black creature card that Underworld Breach would let its player cast, so a spell one {B} too

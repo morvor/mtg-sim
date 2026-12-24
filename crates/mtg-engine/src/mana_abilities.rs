@@ -117,6 +117,8 @@ pub struct PlannedMana {
     pub made: Vec<ManaType>,
     /// For the triggered mana abilities that trigger on it (CR 605.4a).
     pub triggered: Vec<ManaType>,
+    /// If the ability's own mana cost is paid by taking its permanent, which mana ability does.
+    pub taken: Option<filters::Taken>,
 }
 
 /// A run of the units of mana a source makes that are all of one type, chosen for them
@@ -3460,7 +3462,7 @@ pub fn plan_payment(
         return solve_payment(g, p, &reqs, spend, &Means::of(g, p, &[]));
     }
     let repeats = units_needed(&reqs);
-    let sources = sources_inner(
+    let mut sources = sources_inner(
         g,
         p,
         reserve,
@@ -3469,6 +3471,9 @@ pub fn plan_payment(
         spend.beginning,
         repeats,
     );
+    if let Some(taken) = g.mana_planned.as_ref().and_then(|m| m.taken) {
+        sources = taken.sources(sources);
+    }
     if let Some(plan) = solve_payment(g, p, &reqs, spend, &Means::of(g, p, &sources)) {
         return Some(fewer_objects(g, p, &reqs, spend, sources, plan));
     }

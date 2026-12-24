@@ -94,6 +94,24 @@ fn this_way_trigger(l: &str) -> Option<(TriggerCond, bool, &str)> {
     Some((cond, once, x))
 }
 
+/// "... gains all activated abilities of that card": the card the permission is for, as it
+/// existed in the zone it was cast from (Havengul Lich's ruling), not the spell.
+fn abilities_of_the_card(e: &mut Effect) {
+    match e {
+        Effect::Seq(v) => v.iter_mut().for_each(abilities_of_the_card),
+        Effect::Modify { mods, .. } => {
+            for m in mods {
+                if let Modification::AddAbilitiesOf { from, .. } = m {
+                    if matches!(**from, Sel::TriggerObject) {
+                        *from = Box::new(Sel::Before(Box::new(Sel::TriggerObject)));
+                    }
+                }
+            }
+        }
+        _ => {}
+    }
+}
+
 /// After an effect that gives a permission to play cards.
 fn f_when_played_this_way(l: &str, prev: &mut Effect, b: &mut Builder) -> bool {
     if !matches!(last(prev), Effect::GrantPlayPermission { .. }) {
@@ -102,9 +120,10 @@ fn f_when_played_this_way(l: &str, prev: &mut Effect, b: &mut Builder) -> bool {
     let Some((trigger, once, x)) = this_way_trigger(end(l).trim()) else {
         return false;
     };
-    let Some(body) = body_about(x, b, Sel::TriggerObject) else {
+    let Some(mut body) = body_about(x, b, Sel::TriggerObject) else {
         return false;
     };
+    abilities_of_the_card(&mut body.effect);
     let e = Effect::DelayedTrigger {
         trigger,
         body: Box::new(body),
