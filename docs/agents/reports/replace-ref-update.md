@@ -54,7 +54,7 @@ Every diff of the crate was read by the worker and by a reviewer.
 - The summary counts and names the effects that exist, aren't translated and weren't offered;
   damage dealt as though by a source with infect, and an effect of what entered during the
   event, are skipped with the reason.
-- About 90 more scenarios.
+- 59 more scenarios (170 now, 72 before; the other 39 came with the merges).
 
 ## Counts
 
@@ -62,15 +62,16 @@ Compared / agree / disagree / trivial / skipped; nothing to triage in either run
 
 | Source | Before (engine 9a168b2, reference before the item) | After (merged with 3732e95b5) |
 |---|---|---|
-| Scenarios | 82 / 78 / 4 / 67 / 2 | 188 / 179 / 9 / 130 / 5 |
+| Scenarios | 82 / 78 / 4 / 67 / 2 | 191 / 181 / 10 / 130 / 5 |
 | The engine's tests | 9,077 / 9,024 / 53 / 55,456 / 3,293 | 12,856 / 12,800 / 56 / 64,124 / 7,329 |
 | Random decks, 300 games | 26 / 23 / 3 / 0 / 14 | 22 / 22 / 0 / 0 / 15 |
 | Random decks from the replacement pool, 300 games | 3,870 / 3,814 / 56 / 24,452 / 1,350 | 3,819 / 3,819 / 0 / 25,510 / 1,300 |
 | Corpus decks, 300 games | 7,067 / 6,765 / 302 / 19,439 / 43 | 7,098 / 6,974 / 124 / 19,420 / 21 |
-| All | 20,122 / 19,704 / 418 | 23,983 / 23,794 / 189 |
+| All | 20,122 / 19,704 / 418 | 23,986 / 23,796 / 190 |
 
-The engine tests skip more than before because effects that aren't translated are counted now,
-and there are more tests.
+The engine tests skip 4,036 more groups than before. About 3,200 of them have Wheel of Sun and
+Moon, which isn't translated, nearly all from three tests that repeat a process about a thousand
+times; the rest are more tests and the new reasons to skip.
 
 Disagreements by cause, before (418): `damage-life-loss-per-source` 235,
 `dig-chosen-then-rest-separate-moves` 134, `replacing-instructions-run-as-the-effect-applies`
@@ -86,7 +87,7 @@ After, all registered readings:
 | `dig-chosen-then-rest-separate-moves` | 3 | 29 | 124 | 156 |
 | `replacing-instructions-run-as-the-effect-applies` (Lich's Mirror) | 2 | 11 | | 13 |
 | `repeated-process-exiles-what-could-return-forever` | 1 | 7 | | 8 |
-| `mill-until-exiles-what-could-return-forever` | 1 | 6 | | 7 |
+| `mill-until-exiles-what-could-return-forever` | 2 | 6 | | 8 |
 | `taken-spell-stays-with-its-taker` | 1 | 2 | | 3 |
 | `entries-worked-out-before-anything-moves` (Land Equilibrium) | 1 | 1 | | 2 |
 
@@ -159,13 +160,16 @@ rulings and sources):
 
 ## Reviews
 
-Two, both at max effort. The first read every reference change, label and engine change up to
+Three, all at max effort. The first read every reference change, label and engine change up to
 the first merge, made about 60 mutations and found 14 engine bugs (8 of them fixed on the
 development branch meanwhile, not counted) and the reference's readings 3, 12 and 25 still
 incomplete. The second read what came after, made 35 mutations (29 caught, the other 6 explained), found four more engine bugs and the difference reading 26
 settles, and ran the settle comparison, 1,200 games of random decks and the properties. The
 merges after it (engine-fixes-dec23, -3, -5, research-settled-1) were resolved by the worker
-and checked by the whole test suite and the full comparison; @REVIEW3@
+and checked by the whole test suite and the full comparison; a third
+review read their hand resolutions, the harness since the second and the register's merge. It
+found no engine bug and nothing lost, and tightened two labels and the token numbering that
+could have hidden a finding (e62cd59ad), with a scenario and a test that fails without it.
 
 ## Left
 
