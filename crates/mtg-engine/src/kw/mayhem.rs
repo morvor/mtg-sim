@@ -24,12 +24,19 @@ use crate::types::*;
 /// The name recorded in `CastInfo::paid` when a spell is cast for its mayhem cost.
 pub const MAYHEM: &str = "mayhem";
 
-/// Whether `p` discarded `card` this turn and it's still in their graveyard.
+/// Whether `p` discarded `card` this turn and it's still in their graveyard: the card as it
+/// was discarded there, or put there by the madness ability that found it discarded into
+/// exile ("After resolving a madness triggered ability, if the exiled card wasn't cast and
+/// was moved to a public zone, effects referencing the discarded card can find that
+/// object.", CR 400.7k, 702.35c).
 pub fn discarded_this_turn(g: &Game, p: PlayerId, card: ObjectId) -> bool {
     let o = g.obj(card);
-    o.zone == Zone::Graveyard(p)
-        && o.owner == p
-        && crate::special_actions::marked(g, card, KeywordKind::Mayhem) == Some(g.turn.number)
+    let there = crate::special_actions::marked(g, card, KeywordKind::Mayhem) == Some(g.turn.number);
+    let after_madness = || {
+        o.prev
+            .is_some_and(|x| crate::kw::madness::found_after_madness(g, x) == Some(card))
+    };
+    o.zone == Zone::Graveyard(p) && o.owner == p && (there || after_madness())
 }
 
 fn mayhem(o: &GameObject) -> Option<&Keyword> {

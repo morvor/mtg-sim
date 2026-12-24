@@ -1306,6 +1306,7 @@ impl Game {
             // Checked by whatever chooses the objects together (`relational.rs`).
             Filter::Together(_) => true,
             Filter::Custom(name) => crate::mana_value::custom_parity_filter(self, name, id, c)
+                .or_else(|| crate::search_rules::characteristics_filter(name, c))
                 .unwrap_or_else(|| crate::custom::custom_filter(self, name, id, ctx)),
         }
     }
@@ -1676,11 +1677,19 @@ impl Game {
                 // The same for the spell or ability whose earlier instruction moved that
                 // object ("destroy enchanted land and ~ deals 2 damage to that land's
                 // controller": that land as it last existed, 608.2c, 608.2h).
+                // And while the game looks back to just before that creature left (603.10a:
+                // "Whenever a creature dealt damage by equipped creature this turn dies",
+                // Scythe of the Wretched, as both die at once).
+                let there_before = |h: &Entity| match (h, &ctx.battlefield_before) {
+                    (Entity::Object(h), Some(b)) => b.contains(h),
+                    _ => false,
+                };
                 let attached = |s: ObjectId| {
                     let o = self.obj(s);
                     o.attached_to.or_else(|| {
-                        o.last_attached_to.filter(|_| {
+                        o.last_attached_to.filter(|h| {
                             !self.is_live(s)
+                                || there_before(h)
                                 || ctx.stack_obj.is_some() && o.unattached_while == ctx.stack_obj
                         })
                     })

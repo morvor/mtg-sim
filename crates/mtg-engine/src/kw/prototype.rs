@@ -59,12 +59,15 @@ fn apply(chars: &mut Characteristics) {
 /// Whether the object was cast as a prototyped spell: the spell, a copy of it, or the
 /// permanent either became (CR 719.3b–719.3d).
 pub fn is_prototyped(o: &GameObject) -> bool {
-    let paid = match o.zone {
-        Zone::Stack => o.stack.as_deref().map(|s| &s.cast.paid),
-        Zone::Battlefield => o.cast.as_deref().map(|c| &c.paid),
-        _ => None,
-    };
-    paid.is_some_and(|v| v.iter().any(|p| p == PROTOTYPE))
+    match o.zone {
+        Zone::Stack => paid(o.stack.as_deref().map(|s| &s.cast)),
+        Zone::Battlefield => paid(o.cast.as_deref()),
+        _ => false,
+    }
+}
+
+fn paid(cast: Option<&CastInfo>) -> bool {
+    cast.is_some_and(|c| c.paid.iter().any(|p| p == PROTOTYPE))
 }
 
 /// Layer 1: prototyped spells and permanents have the prototype's power, toughness, mana
@@ -75,6 +78,14 @@ pub fn prototyped_characteristics(g: &mut Game, live: &[ObjectId]) {
         let o = &g.objects[id.0 as usize];
         if o.face_down || !is_prototyped(o) {
             continue;
+        }
+        // A merged permanent has only its topmost component's characteristics (CR 731.2a):
+        // the prototype's only if the prototyped card is the one on top
+        // (`merge::new_component` keeps how it was cast).
+        if let Some(top) = o.merged_with.first() {
+            if !paid(g.obj(*top).cast.as_deref()) {
+                continue;
+            }
         }
         let mut c = std::mem::take(&mut g.objects[id.0 as usize].chars);
         apply(&mut c);

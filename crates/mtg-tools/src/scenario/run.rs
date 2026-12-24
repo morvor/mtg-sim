@@ -389,6 +389,7 @@ impl Runner {
                     self.script().players[p.idx()].acts.remove(i);
                     let acts = self.g.legal_actions(p);
                     let a = self.cast(p, card, how.as_deref(), &acts);
+                    self.script().players[p.idx()].casting = Some(card.clone());
                     let how = how.as_deref().map(|h| format!(" ({h})")).unwrap_or_default();
                     self.take(p, a, format!("cast {card}{how}"), targets.clone());
                     return;
@@ -500,8 +501,28 @@ impl Runner {
                 return true;
             }
         }
+        if t.to_lowercase().starts_with(&want.to_lowercase()) {
+            return true;
+        }
+        // A keyword's ability by what its reminder text says it does.
+        let reminder = self.reminder(id, &t);
         let (w, t) = (text::plain(want, &[&src]), text::plain(&t, &[&src]));
-        t.contains(&w) || text::fit(&w, &t) >= 20
+        t.contains(&w)
+            || text::fit(&w, &t) >= 20
+            || reminder.is_some_and(|r| r.contains(&want.to_lowercase()))
+    }
+
+    /// The reminder text of the keyword whose ability on the stack has the text `t`.
+    fn reminder(&self, id: ObjectId, t: &str) -> Option<String> {
+        let (mtg_engine::object::StackKind::Activated { source, .. } | mtg_engine::object::StackKind::Triggered { source, .. }) =
+            &self.g.obj(id).stack.as_ref()?.kind
+        else {
+            return None;
+        };
+        let word = t.split_whitespace().next()?.to_lowercase();
+        let printed = self.printed(*source).to_lowercase();
+        let line = printed.lines().find(|l| l.starts_with(&word))?;
+        line.split_once('(').map(|(_, r)| r.to_string())
     }
 
     fn named(&self, id: ObjectId, name: &str) -> bool {
@@ -545,6 +566,10 @@ impl Runner {
             }),
             _ => None,
         };
+        // "You may sacrifice a creature as you cast this spell": offering, a way of its own.
+        let offers = |a: &Action| matches!(a, Action::Cast { method, .. } if method_name(method) == Some("Offering"));
+        let offering = how.is_none().then(|| self.script().players[p.idx()].choices.first().cloned()).flatten();
+        let mut offered = false;
         let mut found: Vec<(u32, Action)> = Vec::new();
         for a in acts {
             let Action::Cast { card: c, method } = a else {
@@ -591,10 +616,18 @@ impl Runner {
                     CastMethod::Keyword(_) => 5,
                 },
             };
+            let score = match &offering {
+                Some(Say::Yes) if offers(a) => 12,
+                _ => score,
+            };
+            offered |= offers(a);
             found.push((score, a.clone()));
         }
         let best = found.iter().map(|(s, _)| *s).max()?;
         let a = found.into_iter().find(|(s, _)| *s == best).map(|(_, a)| a)?;
+        if offered && matches!(offering, Some(Say::Yes | Say::No)) {
+            self.script().players[p.idx()].choices.remove(0);
+        }
         // Used up unless the engine will ask between ways of one method.
         if let (Some(t), Action::Cast { card: c, method }) = (&named, &a) {
             let ways = self.g.cast_options(p, *c).iter().filter(|x| x.method == *method).count();
@@ -622,7 +655,10 @@ impl Runner {
         }
         let mut best: Option<(u32, Action)> = None;
         let mut offer = |f: u32, a: Action| {
-            if f > 0 && best.as_ref().is_none_or(|(b, _)| f > *b) {
+            // "{5}:" is the ability written out rather than the keyword listed before it
+            // (reconfigure's attaching and unattaching).
+            let last = want.ends_with(':');
+            if f > 0 && best.as_ref().is_none_or(|(b, _)| f > *b || last && f == *b) {
                 best = Some((f, a));
             }
         };
@@ -636,6 +672,23 @@ impl Runner {
             }
             let name = self.g.obj(*src).chars.name.to_string();
             let mut f = text::ability_fit(want, a, &name);
+            // The keyword it comes from: "Equip legendary creature {3}", "Slivercycling {3}".
+            if f == 0 {
+                let mana = |c: Option<&mtg_engine::ability::Cost>| c.and_then(|c| c.mana.clone());
+                let own = match &a.kind {
+                    AbilityKind::Activated(x) => mana(Some(&x.cost)),
+                    _ => None,
+                };
+                let o = self.g.obj(*src);
+                f = o.chars.abilities.iter().map(|x| match &x.kind {
+                    AbilityKind::Keyword(k)
+                        if a.text.starts_with(k.kind.name()) && mana(k.cost.as_ref()) == own =>
+                    {
+                        text::ability_fit(want, x, &name)
+                    }
+                    _ => 0,
+                }).max().unwrap_or(0);
+            }
             if f == 0 {
                 let printed = self.printed(*src);
                 f = text::after_ability_word(want, &printed)
@@ -685,7 +738,14 @@ impl Runner {
                     let up = matches!(sp, SpecialAction::TurnFaceUp { .. })
                         && (low.contains(": turn") || low.ends_with("}:"));
                     if src_ok && (is || up) {
-                        offer(if is || low.contains(": turn") { 70 } else { 10 }, a.clone());
+                        // The one whose morph (or the like) costs that.
+                        let cost = low.split_once(':').map(|(c, _)| c.trim().to_string());
+                        let own = cost.is_some_and(|c| {
+                            let printed = sp.object().map(|o| self.printed(o)).unwrap_or_default();
+                            up && printed.to_lowercase().contains(&c)
+                        });
+                        let f = if is || low.contains(": turn") { 70 } else { 10 };
+                        offer(f + u32::from(own), a.clone());
                     } else if let SpecialAction::Static { source: s, ability } = sp {
                         let o = self.g.obj(*s);
                         let name = o.chars.name.to_string();
@@ -1073,7 +1133,8 @@ impl Runner {
                 a = full.and_then(|n| self.cast(p, &n, None, &acts));
             }
             self.script().players[p.idx()].choices = saved;
-            return a.is_some();
+            // (The engine's own list is optimistic: what can't be completed isn't playable.)
+            return a.is_some_and(|a| mtg_api::legal::can_take(&self.g, p, &a));
         }
         if want.starts_with("Play ") {
             return self.ability(p, None, want, false).is_some();

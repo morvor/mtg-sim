@@ -855,3 +855,27 @@ pub fn x_bound(g: &Game, p: PlayerId, act: &ActivatedAbility) -> i64 {
         .max(described)
         .max(by_part)
 }
+
+/// `act`, an activated ability of `src`, with a cost of paying `src`'s own mana cost
+/// (`CostPart::PayManaCostOf`: "The scavenge cost is equal to its mana cost.") written as
+/// that mana cost, so that what changes the total cost changes it (CR 601.2f, 602.2b:
+/// Embalmer's Tools with a scavenge cost Varolz gives); X in it is 0 (CR 107.3h). `None` if
+/// its cost has no such part, or `src` no mana cost (it can't be paid, CR 118.6).
+pub fn with_own_mana_cost(
+    g: &Game,
+    src: ObjectId,
+    act: &ActivatedAbility,
+) -> Option<ActivatedAbility> {
+    let own = |c: &CostPart| matches!(c, CostPart::PayManaCostOf(s) if matches!(**s, Sel::This));
+    if !act.cost.parts.iter().any(own) {
+        return None;
+    }
+    let printed = g.obj(src).chars.mana_cost.as_ref()?.with_x(0);
+    let mut act = act.clone();
+    act.cost.parts.retain(|c| !own(c));
+    act.cost
+        .mana
+        .get_or_insert_with(crate::mana::ManaCost::default)
+        .add(&printed);
+    Some(act)
+}

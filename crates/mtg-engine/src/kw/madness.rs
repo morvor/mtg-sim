@@ -46,20 +46,14 @@ fn cost_key(kw: &Keyword) -> String {
     serde_json::to_string(&kw.cost).unwrap_or_default()
 }
 
-/// The madness cost the ability with cost key `key` casts `card` for. A madness ability
-/// granted with "The madness cost is equal to its mana cost" has no cost of its own.
-fn madness_cost(g: &Game, card: ObjectId, key: &str) -> Option<Cost> {
+/// The madness cost the ability with cost key `key` casts `card` for as `face`. A madness
+/// ability granted with "The madness cost is equal to its mana cost" has no cost of its
+/// own: it's the mana cost of the face the card is cast as.
+fn madness_cost(g: &Game, card: ObjectId, face: FaceState, key: &str) -> Option<Cost> {
     let cost: Option<Cost> = serde_json::from_str(key).ok()?;
     Some(match cost {
         Some(c) => c,
-        // A card with no mana cost has an unpayable madness cost (CR 118.6).
-        None => Cost::mana(
-            g.obj(card)
-                .chars
-                .mana_cost
-                .clone()
-                .unwrap_or_else(crate::cost_rules::unpayable),
-        ),
+        None => Cost::mana(crate::cast_faces::mana_cost_as(g, card, face)),
     })
 }
 
@@ -189,27 +183,27 @@ pub fn cast_madness(g: &mut Game, ctx: &mut Ctx, key: &str) {
         return;
     }
     let owner = g.obj(card).owner;
-    if let Some(cost) = madness_cost(g, card, key) {
-        let name = g.obj(card).chars.name.clone();
-        if g.ask_yes_no(
-            owner,
-            Some(card),
-            &format!("Cast {name} for its madness cost?"),
-            true,
-        ) {
-            let mut opt = CastOption::normal(FaceState::Front);
-            opt.method = CastMethod::Keyword(KeywordKind::Madness);
-            opt.alt_cost = Some(cost);
-            // Timing permissions based on card type don't apply (CR 702.35 rulings).
-            opt.any_time = true;
-            opt.tag = Some(MADNESS);
-            if g.cast_with_option(owner, card, opt).is_ok() {
-                return;
-            }
+    let name = g.obj(card).chars.name.clone();
+    if g.ask_yes_no(
+        owner,
+        Some(card),
+        &format!("Cast {name} for its madness cost?"),
+        true,
+    ) {
+        // "Its owner may cast it": as any face or half it could be cast as.
+        let face = crate::casting::choose_face_to_cast(g, owner, card, None);
+        let mut opt = CastOption::normal(face);
+        opt.method = CastMethod::Keyword(KeywordKind::Madness);
+        opt.alt_cost = madness_cost(g, card, face, key);
+        // Timing permissions based on card type don't apply (CR 702.35 rulings).
+        opt.any_time = true;
+        opt.tag = Some(MADNESS);
+        if g.cast_with_option(owner, card, opt).is_ok() {
+            return;
         }
     }
     if g.is_live(card) && g.obj(card).zone == Zone::Exile {
-        g.move_object_ev(MoveEv {
+        let new = g.move_object_ev(MoveEv {
             obj: card,
             to: Zone::Graveyard(owner),
             pos: LibraryPosition::Top,
@@ -218,6 +212,10 @@ pub fn cast_madness(g: &mut Game, ctx: &mut Ctx, key: &str) {
             etb: EtbInfo::default(),
             source: Some(card),
         });
+        // Effects referencing the discarded card can find it there (`found_after_madness`).
+        if let Some(new) = new {
+            crate::special_actions::mark(g, new, KeywordKind::Madness);
+        }
     }
 }
 
@@ -240,7 +238,10 @@ pub fn found_after_madness(g: &Game, discarded: ObjectId) -> Option<ObjectId> {
     if !matches!(prev.zone, Zone::Hand(_)) || !discarded_this_way {
         return None;
     }
+    // The madness ability moved it as it resolved, not another effect before that
+    // (interpretation `madness-card-found-only-where-its-ability-put-it`).
     let next = o.next?;
+    crate::special_actions::marked(g, next, KeywordKind::Madness)?;
     let public = !matches!(
         g.obj(next).zone,
         Zone::Hand(_) | Zone::Library(_) | Zone::Outside(_) | Zone::Nowhere | Zone::Stack

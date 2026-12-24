@@ -539,11 +539,7 @@ impl Game {
                 let objs: Vec<ObjectId> = self
                     .resolve_objects(what, ctx)
                     .into_iter()
-                    .filter_map(|o| {
-                        let e = Entity::Object(o);
-                        let found = self.found_after_move(e, ctx);
-                        crate::zones::target_not_source_moved(ctx, what, e, found).object()
-                    })
+                    .flat_map(|o| self.found_to_move(what, o, ctx))
                     .collect();
                 let prev_link = self.current_link;
                 self.current_link = ctx.link;
@@ -704,11 +700,7 @@ impl Game {
                 let mut objs: Vec<ObjectId> = self
                     .resolve_objects(what, ctx)
                     .into_iter()
-                    .filter_map(|o| {
-                        let e = Entity::Object(o);
-                        let found = self.found_after_move(e, ctx);
-                        crate::zones::target_not_source_moved(ctx, what, e, found).object()
-                    })
+                    .flat_map(|o| self.found_to_move(what, o, ctx))
                     .collect();
                 // What's on the battlefield already can't be put onto it (CR 101.3): it stays
                 // the same object (only exile and the command zone make a new one of an object
@@ -916,8 +908,8 @@ impl Game {
                 let mut got = Vec::new();
                 // A choice offers only what can have the counters (Agitator Ant's ruling).
                 let chosen = crate::kw::counter_choice::chosen_for_counters(what, kind);
-                for t in self.resolve_sel(&chosen, ctx) {
-                    let t = self.found_after_move(t, ctx);
+                let on = self.resolve_sel(&chosen, ctx);
+                for t in self.found_after_moves(on, ctx) {
                     // An object that has left its zone is a new object (CR 400.7): nothing
                     // is put on it, so "if you do" sees no counters put (Thought Gorger).
                     let Some(t) = self.present_entity(t) else {
@@ -1133,7 +1125,7 @@ impl Game {
                 let objs: Vec<ObjectId> = self
                     .resolve_objects(what, ctx)
                     .into_iter()
-                    .filter_map(|o| self.found_after_move(Entity::Object(o), ctx).object())
+                    .flat_map(|o| self.all_found_after_move(o, ctx))
                     .filter(|o| self.is_live(*o) && !crate::kw::phasing::is_phased_out(self, *o))
                     .collect();
                 ctx.set_var(
@@ -2877,7 +2869,19 @@ impl Game {
             } => {
                 let p = self.eval_player(who, ctx).unwrap_or(ctx.controller);
                 let mut played = false;
-                for o in self.resolve_objects(what, ctx) {
+                let mut cards = self.resolve_objects(what, ctx);
+                // Several cards ("the exiled card" of a hideaway ability that triggered
+                // twice, CR 607.3): the player plays them one after another, in an order
+                // they choose.
+                if cards.len() > 1 {
+                    let names = cards
+                        .iter()
+                        .map(|o| crate::prompts::playable_card(self, p, *o))
+                        .collect();
+                    let order = self.ask_order(p, "Order to play the cards", names);
+                    cards = order.into_iter().map(|i| cards[i]).collect();
+                }
+                for o in cards {
                     let prompt = || crate::prompts::whether_to(self, p, "Play", o, *free);
                     if let Some(prompt) = optional.then(prompt) {
                         if !self.ask_yes_no(p, Some(o), &prompt, true) {
@@ -3313,6 +3317,48 @@ impl Game {
             }
             _ => e,
         }
+    }
+
+    /// The objects an instruction to move `what` moves for `o`, one of the objects `what`
+    /// selects: `o`, or what it became when an earlier part of the effect or the cost moved
+    /// it ([`Self::all_found_after_move`]).
+    pub(crate) fn found_to_move(&self, what: &Sel, o: ObjectId, ctx: &Ctx) -> Vec<ObjectId> {
+        let e = Entity::Object(o);
+        let found = self.found_after_move(e, ctx);
+        match crate::zones::target_not_source_moved(ctx, what, e, found) {
+            Entity::Object(n) if n != o => crate::merge::found_objects(self, n),
+            Entity::Object(n) => vec![n],
+            Entity::Player(_) => vec![],
+        }
+    }
+
+    /// [`Self::found_after_move`], each of the cards and tokens a melded or merged permanent
+    /// became if an earlier part of the effect or the cost moved it (CR 713.8c, 731.3c:
+    /// "exile target creature ... and put a hit counter on that card").
+    pub(crate) fn all_found_after_move(&self, o: ObjectId, ctx: &Ctx) -> Vec<ObjectId> {
+        match self.found_after_move(Entity::Object(o), ctx) {
+            Entity::Object(n) if n != o => crate::merge::found_objects(self, n),
+            _ => vec![o],
+        }
+    }
+
+    /// [`Self::all_found_after_move`] for each object of `es`; players stay.
+    pub(crate) fn found_after_moves(&self, es: Vec<Entity>, ctx: &Ctx) -> Vec<Entity> {
+        let mut out = Vec::with_capacity(es.len());
+        for e in es {
+            match e {
+                Entity::Object(o) => {
+                    for n in self.all_found_after_move(o, ctx) {
+                        // (Found through more than one of the cards of one permanent.)
+                        if n == o || !out.contains(&Entity::Object(n)) {
+                            out.push(Entity::Object(n));
+                        }
+                    }
+                }
+                p => out.push(p),
+            }
+        }
+        out
     }
 
     /// CR 400.7j: an object an earlier part of the same effect moved to a public zone can
@@ -4170,7 +4216,7 @@ impl Game {
             Some(
                 self.eval_filter_specific(f, ctx)
                     .into_iter()
-                    .filter_map(|o| self.found_after_move(Entity::Object(o), ctx).object())
+                    .flat_map(|o| self.all_found_after_move(o, ctx))
                     .collect(),
             )
         } else {

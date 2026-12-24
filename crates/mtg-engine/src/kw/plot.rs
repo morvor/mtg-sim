@@ -264,7 +264,7 @@ impl KeywordRules for Plot {
         opt.method = CastMethod::Keyword(KeywordKind::Plot);
         opt.alt_cost = Some(Cost::free());
         opt.tag = Some("plot");
-        vec![opt]
+        crate::cast_faces::for_each_face(g, card, opt)
     }
 
     /// "It becomes plotted" (CR 702.170c).

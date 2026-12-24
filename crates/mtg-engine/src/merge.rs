@@ -87,6 +87,10 @@ fn new_component(g: &mut Game, obj: ObjectId) -> ObjectId {
     // CR 903.3: the commander designation is an attribute of the card; a choice made
     // for it before the game follows it (CR 607.2p).
     c.is_commander = o.is_commander;
+    // A prototyped card stays one (CR 719.3b), above or under the others.
+    if crate::kw::prototype::is_prototyped(&o) {
+        c.cast = o.cast.clone();
+    }
     if let Some(ch) = o.linked_choices.get(&crate::ability::PREGAME_LINK) {
         c.linked_choices
             .insert(crate::ability::PREGAME_LINK, ch.clone());
@@ -337,7 +341,9 @@ pub fn with_components_of(g: &Game, sel: Vec<Entity>) -> Vec<Entity> {
 
 /// The objects in `objs`, each followed by the other objects the merged permanent it came
 /// from became as it left the battlefield, if they're still in that zone: an effect that
-/// can find the new object a merged permanent became finds all of them (CR 731.3c).
+/// can find the new object a merged permanent became finds all of them (CR 731.3c). Of
+/// objects that have moved on together (Hofri Ghostforge exiles both cards of a melded
+/// permanent from the graveyard), those that went where `o` went.
 pub fn with_components(g: &Game, objs: Vec<ObjectId>) -> Vec<ObjectId> {
     let mut out = Vec::with_capacity(objs.len());
     for o in objs {
@@ -346,8 +352,15 @@ pub fn with_components(g: &Game, objs: Vec<ObjectId>) -> Vec<ObjectId> {
         }
         if let Some(sibs) = g.merges.left_together.get(&o) {
             let zone = g.obj(o).zone;
+            let live = g.is_live(o);
+            let now = g.obj(g.current(o)).zone;
             for s in sibs {
-                if !out.contains(s) && g.is_live(*s) && g.obj(*s).zone == zone {
+                let together = g.is_live(*s) == live
+                    && g.obj(*s).zone == zone
+                    && g.obj(g.current(*s)).zone == now;
+                // (`o` has left and they haven't: what's still there can be found.)
+                let still_there = !live && g.is_live(*s) && g.obj(*s).zone == zone;
+                if !out.contains(s) && (together || still_there) {
                     out.push(*s);
                 }
             }
@@ -571,11 +584,16 @@ pub fn found_all(g: &Game, ids: Vec<ObjectId>) -> Vec<ObjectId> {
 /// relative timestamp order of its cards.
 fn order_components(g: &mut Game, old: ObjectId, news: &[ObjectId], m: &MoveEv) {
     let zone = g.obj(news[0]).zone;
-    let here: Vec<ObjectId> = news
+    let mut here: Vec<ObjectId> = news
         .iter()
         .copied()
         .filter(|n| g.is_live(*n) && g.obj(*n).zone == zone)
         .collect();
+    // A token component ceases to exist there (CR 111.7): it takes no place among a
+    // library's cards.
+    if let Some(list) = g.zone_list_mut(zone) {
+        here.retain(|n| list.contains(n));
+    }
     if here.len() < 2 {
         return;
     }

@@ -42,6 +42,7 @@ pub mod card_tiers;
 pub mod cards;
 pub mod cases;
 pub mod cast_rules;
+pub mod cast_faces;
 pub mod casting;
 pub mod casual;
 pub mod choices;

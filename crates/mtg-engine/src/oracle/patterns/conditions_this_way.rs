@@ -599,6 +599,15 @@ fn this_way_condition_q(c: &str) -> Option<(Filter, Verb, &str, bool, bool, Quan
     Some((f, verb(v)?, v, false, false, q))
 }
 
+/// Whether a description is of a card ("a creature card").
+fn of_a_card(f: &Filter) -> bool {
+    match f {
+        Filter::Card => true,
+        Filter::And(v) => v.iter().any(of_a_card),
+        _ => false,
+    }
+}
+
 /// The player an instruction that discards or mills cards is about: those cards are in
 /// that player's hand or library, so the player owns them (CR 400.3).
 fn card_actor(e: &Effect) -> Option<&PlayerRef> {
@@ -870,7 +879,11 @@ pub(crate) fn if_this_way(l: &str, prev: &mut Effect, b: &mut Builder) -> bool {
         // "Destroy target creature. If a white creature dies this way, ~ deals damage to
         // that creature's controller equal to the creature's power": the destroyed
         // creature as it last existed on the battlefield.
-        (Some(t), "put into a graveyard", false) => (vec![any_matches.clone()], Some(t.clone())),
+        // "If a creature card is put into a graveyard this way, return it": the card there,
+        // not every card a melded permanent became (CR 713.8c).
+        (Some(t), "put into a graveyard", false) if !of_a_card(&f) => {
+            (vec![any_matches.clone()], Some(t.clone()))
+        }
         _ => (vec![any_matches.clone()], Some(Sel::Var(THIS_WAY))),
     };
     let cond = if conds.len() == 1 {

@@ -543,6 +543,21 @@ fn replacement_effects_that_apply_only_to_cards_and_token_components() {
 }
 
 #[test]
+fn a_card_under_a_token_goes_where_the_token_permanent_goes() {
+    cr!("731.3", "731.3e");
+    for to in [Zone::Graveyard(P0), Zone::Library(P0), Zone::Hand(P0)] {
+        let mut t = TestGame::new(2);
+        let token = soldier_token(&mut t, P0);
+        mutate_with(&mut t, P0, "Dreamtail Heron", token, false);
+        assert!(t.g.obj(token).is_token());
+        t.g.move_object(token, to, MoveCause::Effect, None);
+        t.settle();
+        assert_eq!(t.g.find_in_zone(to, "Dreamtail Heron").len(), 1, "{to:?}");
+        assert!(t.g.find_in_zone(to, "Soldier").is_empty());
+    }
+}
+
+#[test]
 fn a_flipped_merged_permanent_uses_its_flip_components_alternative_characteristics() {
     cr!("731.2h");
     // Akki Lavarunner (Haste; "Whenever this creature deals damage to an opponent, flip

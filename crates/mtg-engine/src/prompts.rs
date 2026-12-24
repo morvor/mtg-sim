@@ -576,10 +576,26 @@ pub(crate) fn taking(filter: &Filter, count: usize, up_to: bool, to: &Destinatio
     }
 }
 
+/// The name of `card`, which `p` may play, if they know it: also one exiled face down that
+/// they may look at (CR 406.3).
+pub(crate) fn playable_card(g: &Game, p: PlayerId, card: ObjectId) -> String {
+    let hidden = || {
+        let o = g.try_obj(card).filter(|o| o.face_down && o.zone == Zone::Exile)?;
+        let may = crate::facedown::can_look_at(g, p, card);
+        o.card
+            .as_ref()
+            .filter(|_| may)
+            .map(|c| c.front().chars.name.to_string())
+    };
+    object(g, p, card)
+        .or_else(hidden)
+        .unwrap_or_else(|| "this card".into())
+}
+
 /// Whether to `act` ("cast", "play") with `card`: "Cast Lightning Bolt without paying its
 /// mana cost?".
 pub(crate) fn whether_to(g: &Game, p: PlayerId, act: &str, card: ObjectId, free: bool) -> String {
-    let what = object(g, p, card).unwrap_or_else(|| "this card".into());
+    let what = playable_card(g, p, card);
     let how = match free {
         true => " without paying its mana cost",
         false => "",

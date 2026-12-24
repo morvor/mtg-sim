@@ -60,9 +60,6 @@ pub fn custom_filter(g: &Game, name: &str, id: ObjectId, ctx: &Ctx) -> bool {
         return b;
     }
     // "with a mana ability", "with enchant creature" (search descriptions, CR 701.23).
-    if let Some(b) = crate::search_rules::custom_filter(g, name, id, ctx) {
-        return b;
-    }
     // "if that creature doesn't have vanishing" in a copy exception (CR 707.9f).
     if let Some(b) = crate::copy_rules::custom_filter(g, name, id, ctx) {
         return b;
@@ -680,7 +677,6 @@ pub fn custom_effect(g: &mut Game, name: &str, ctx: &mut Ctx) {
     }
     match name {
         crate::kw::suspend::CAST_SUSPENDED => crate::kw::suspend::cast_suspended(g, ctx),
-        crate::kw::miracle::CAST_MIRACLE => crate::kw::miracle::cast_miracle(g, ctx),
         _ => {}
     }
 }

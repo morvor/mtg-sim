@@ -29,6 +29,8 @@ pub struct Player {
     pub choices: Vec<Say>,
     /// The targets given with the action being taken.
     pub given: Vec<Target>,
+    /// The card (or the face of one) the player is casting, as the scenario names it.
+    pub casting: Option<String>,
     /// How much of what is divided each chosen recipient gets.
     amounts: Vec<(Entity, u32)>,
 }
@@ -46,6 +48,8 @@ pub struct Script {
     pub failures: Vec<String>,
     /// Every question and its answer.
     pub trace: Vec<String>,
+    /// The last answer to whether to reveal a card for its miracle ability.
+    pub miracle: Option<(String, bool)>,
 }
 
 pub struct ScriptedPlayer {
@@ -77,18 +81,33 @@ fn brief(s: &str, n: usize) -> String {
     }
 }
 
+/// Whether the object is a copy: of a spell or card, a token that's a copy of a card (it has a
+/// card's name), or a card that's copying something (its name isn't its own).
+fn is_copy(g: &Game, id: ObjectId) -> bool {
+    let o = g.obj(id);
+    match o.kind {
+        ObjKind::SpellCopy | ObjKind::CardCopy => true,
+        ObjKind::Token => mtg_engine::card::CardDb::global().get(&o.chars.name).is_some(),
+        ObjKind::Card => o
+            .card
+            .as_ref()
+            .is_some_and(|c| !o.face_down && c.faces.iter().all(|f| f.chars.name != o.chars.name)),
+        _ => false,
+    }
+}
+
 /// Whether the object has that name (or label, or began text for an ability on the stack).
 pub fn is_named(g: &Game, labels: &BTreeMap<String, ObjectId>, id: ObjectId, name: &str) -> bool {
     let o = g.obj(id);
     let mut name = name;
     if let Some(n) = name.strip_suffix("[no copy]") {
-        if matches!(o.kind, ObjKind::SpellCopy | ObjKind::CardCopy | ObjKind::Token) {
+        if is_copy(g, id) {
             return false;
         }
         name = n.trim();
     }
     if let Some(n) = name.strip_suffix("[only copy]") {
-        if !matches!(o.kind, ObjKind::SpellCopy | ObjKind::CardCopy | ObjKind::Token) {
+        if !is_copy(g, id) {
             return false;
         }
         name = n.trim();
@@ -356,6 +375,95 @@ impl Script {
         got
     }
 
+    fn yes_no(&mut self, g: &Game, p: PlayerId, prompt: &str) -> bool {
+        // A copy keeps its targets unless the scenario gives it others.
+        if prompt == "Choose new targets for the copy?"
+            && self.queue(p, Which::Choices).is_empty()
+            && self.queue(p, Which::Targets).is_empty()
+        {
+            return false;
+        }
+        // A card already chosen to be played is played, unless the next answer says no.
+        let head = self.queue(p, Which::Choices).first();
+        if prompt.starts_with("Play ") && matches!(head, Some(Say::Pick(_) | Say::PickAmount(..))) {
+            return true;
+        }
+        // Naming what's offered accepts it.
+        if let Some(Say::Pick(v)) = self.queue(p, Which::Choices).first().cloned() {
+            let low = prompt.to_lowercase();
+            let hit = v.iter().position(|n| {
+                let n = n.strip_prefix("Cast ").unwrap_or(n).to_lowercase();
+                !n.is_empty() && n.len() > 3 && low.contains(&n)
+            });
+            if let Some(i) = hit {
+                let q = self.queue(p, Which::Choices);
+                // Which replacement effect, then whether to apply it.
+                if prompt.starts_with("Apply: ") && matches!(q.get(1), Some(Say::Yes | Say::No)) {
+                    q.remove(0);
+                    return q.remove(0) == Say::Yes;
+                }
+                if v.len() == 1 {
+                    q.remove(0);
+                } else if let Some(Say::Pick(v)) = q.first_mut() {
+                    v.remove(i);
+                }
+                return true;
+            }
+        }
+        match self.queue(p, Which::Choices).first().cloned() {
+            Some(s @ (Say::Yes | Say::No)) => {
+                self.queue(p, Which::Choices).remove(0);
+                return s == Say::Yes;
+            }
+            Some(Say::Stop) => {
+                self.queue(p, Which::Choices).remove(0);
+                return false;
+            }
+            _ => {}
+        }
+        if let Some(s) =
+            self.take(g, p, Which::Choices, |s| matches!(s, Say::Yes | Say::No))
+        {
+            return s == Say::Yes;
+        }
+        let more = !self.queue(p, Which::Choices).is_empty()
+            || !self.queue(p, Which::Targets).is_empty();
+        self.note(g, p, format!("not answered: {prompt}"));
+        more || !self.strict
+    }
+
+    /// Which spells to cast of several, in order: each named and then confirmed, the last
+    /// one only confirmed.
+    fn casts(&mut self, g: &Game, p: PlayerId, from: &[Entity]) -> Option<Vec<Entity>> {
+        let mut out: Vec<Entity> = Vec::new();
+        while out.len() < from.len() {
+            let last = out.len() + 1 == from.len();
+            match self.queue(p, Which::Choices).first().cloned() {
+                Some(Say::Pick(v)) => {
+                    let r = self.resolve(g, &v, from, &out);
+                    if r.is_empty() {
+                        break;
+                    }
+                    out.extend(r);
+                    self.queue(p, Which::Choices).remove(0);
+                    if self.queue(p, Which::Choices).first() == Some(&Say::Yes) {
+                        self.queue(p, Which::Choices).remove(0);
+                    }
+                }
+                Some(Say::Yes) if last => {
+                    self.queue(p, Which::Choices).remove(0);
+                    out.extend(from.iter().find(|e| !out.contains(e)).copied());
+                }
+                Some(Say::No | Say::Stop) => {
+                    self.queue(p, Which::Choices).remove(0);
+                    return Some(out);
+                }
+                _ => break,
+            }
+        }
+        (!out.is_empty()).then_some(out)
+    }
+
     fn answer(&mut self, g: &Game, p: PlayerId, d: &Decision) -> Answer {
         let strict = self.strict;
         match d {
@@ -418,6 +526,14 @@ impl Script {
                 }
             }
             Decision::ChooseCastingMethod { card, options } => {
+                // "airbend: Roost Seek": the way it's cast, then the face.
+                if let Some(c) = &self.players[p.idx()].casting {
+                    let face = format!(": {}", c.to_lowercase());
+                    let mut of = (0..options.len()).filter(|i| options[*i].to_lowercase().ends_with(&face));
+                    if let (Some(i), None) = (of.next(), of.next()) {
+                        return Answer::Index(i);
+                    }
+                }
                 match self.option(g, p, Some(*card), options) {
                     Some(i) => Answer::Index(i),
                     None => {
@@ -503,43 +619,18 @@ impl Script {
                 if engine_only(prompt) {
                     return Answer::Default;
                 }
-                // Naming what's offered accepts it.
-                if let Some(Say::Pick(v)) = self.queue(p, Which::Choices).first().cloned() {
-                    let low = prompt.to_lowercase();
-                    let hit = v.iter().position(|n| {
-                        let n = n.strip_prefix("Cast ").unwrap_or(n).to_lowercase();
-                        !n.is_empty() && n.len() > 3 && low.contains(&n)
-                    });
-                    if let Some(i) = hit {
-                        let q = self.queue(p, Which::Choices);
-                        if v.len() == 1 {
-                            q.remove(0);
-                        } else if let Some(Say::Pick(v)) = q.first_mut() {
-                            v.remove(i);
-                        }
-                        return Answer::Bool(true);
+                // One question for each miracle ability; scenarios answer for the card.
+                let miracle = prompt.strip_prefix("Reveal ").and_then(|x| x.split_once(" (miracle "));
+                if let (Some((name, _)), Some((of, a))) = (miracle, &self.miracle) {
+                    if of == name {
+                        return Answer::Bool(*a);
                     }
                 }
-                match self.queue(p, Which::Choices).first().cloned() {
-                    Some(s @ (Say::Yes | Say::No)) => {
-                        self.queue(p, Which::Choices).remove(0);
-                        return Answer::Bool(s == Say::Yes);
-                    }
-                    Some(Say::Stop) => {
-                        self.queue(p, Which::Choices).remove(0);
-                        return Answer::Bool(false);
-                    }
-                    _ => {}
-                }
-                if let Some(s) =
-                    self.take(g, p, Which::Choices, |s| matches!(s, Say::Yes | Say::No))
-                {
-                    return Answer::Bool(s == Say::Yes);
-                }
-                let more = !self.queue(p, Which::Choices).is_empty()
-                    || !self.queue(p, Which::Targets).is_empty();
-                self.note(g, p, format!("not answered: {prompt}"));
-                Answer::Bool(more || !strict)
+                let a = self.yes_no(g, p, prompt);
+                // "Yes" keeps the card a player revealed in a clash on top.
+                let a = a != prompt.starts_with("Clash: put the revealed card on the bottom");
+                self.miracle = miracle.map(|(name, _)| (name.to_string(), a));
+                Answer::Bool(a)
             }
             Decision::ChooseTargets { text, candidates, min, max, .. } => {
                 let got = self.given_targets(g, p, candidates, *min, *max);
@@ -563,6 +654,11 @@ impl Script {
                 }
             }
             Decision::ChooseEntities { prompt, candidates, min, max, .. } => {
+                if prompt.starts_with("You may cast any number of spells") {
+                    if let Some(v) = self.casts(g, p, candidates) {
+                        return Answer::Entities(v);
+                    }
+                }
                 match self.pick(g, p, candidates, (*min, *max), Which::Choices) {
                     Some(v) => Answer::Entities(v),
                     None => {
@@ -847,8 +943,9 @@ fn likely(g: &Game, p: PlayerId, d: &Decision, from: &[Entity]) -> Entity {
     let source = source_of(d);
     let t = source.map_or(String::new(), |s| {
         let (t, _) = text::stack_object(g, s);
-        let printed = g.obj(s).chars.rules_text.to_string();
-        format!("{t} {printed}").to_lowercase()
+        // (Without reminder text: flashback's "Then exile it" does no harm.)
+        let printed = text::plain(&g.obj(s).chars.rules_text, &[]);
+        format!("{} {printed}", text::plain(&t, &[]))
     });
     let harms = ["damage", "destroy", "exile", "discard", "loses", "mill", "sacrifice", "/-", "tap target"];
     let harmful = harms.iter().any(|w| t.contains(w));
@@ -870,7 +967,7 @@ fn likely(g: &Game, p: PlayerId, d: &Decision, from: &[Entity]) -> Entity {
 /// the creature a spell mutates onto.
 fn yes_option(options: &[String]) -> usize {
     let second = &options[1];
-    let other = (options[0].starts_with("pay the ") && second.starts_with("pay "))
+    let other = options[0].starts_with("pay the ")
         || (options[0] == "On top" && second == "Under");
     usize::from(other)
 }

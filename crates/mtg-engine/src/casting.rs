@@ -174,7 +174,7 @@ pub fn face_method(face: FaceState) -> CastMethod {
 }
 
 /// The face or half `p` chooses to cast `card` with (CR 709.3, 712.8b, 716.3, 721.3).
-fn choose_face_to_cast(
+pub(crate) fn choose_face_to_cast(
     g: &mut Game,
     p: PlayerId,
     card: ObjectId,
@@ -1071,7 +1071,7 @@ impl Game {
     /// flashback"), that ability continues to apply to the spell `spell` it became, even
     /// though the effect no longer applies to that new object. `inset` is the keyword an
     /// effect gave the card only with the characteristics of the inset spell it's cast as
-    /// (CR 601.3e; [`crate::adventure::granted_inset_keyword`]).
+    /// (CR 601.3e; [`crate::cast_faces::keyword_as`]).
     fn keep_granted_casting_keyword(
         &mut self,
         card: ObjectId,
@@ -2270,9 +2270,9 @@ impl Game {
         // which the spell keeps (CR 400.7g; see `keep_granted_casting_keyword`).
         let inset_keyword = match opt.method {
             CastMethod::Keyword(k)
-                if opt.face == FaceState::Half(1) && !self.obj(card).chars.has_keyword(k) =>
+                if opt.face != FaceState::Front && !self.obj(card).chars.has_keyword(k) =>
             {
-                crate::adventure::granted_inset_keyword(self, card, k)
+                crate::cast_faces::keyword_as(self, card, opt.face, k)
             }
             _ => None,
         };
@@ -3244,7 +3244,7 @@ impl Game {
         }
         // X has its announced value before cost reductions apply (CR 601.2f, 107.3b).
         // The generic mana the X symbols represent ({X}{X}: twice X).
-        let x_part = x * cost.mana.as_ref().map_or(0, |m| m.x_count());
+        let x_part = cost.mana.as_ref().map_or(0, |m| m.x_amount(x));
         if let Some(m) = cost.mana.as_mut() {
             *m = m.with_x(x);
         }
@@ -3815,13 +3815,15 @@ impl Game {
         alt: Option<&Cost>,
         every_order: bool,
     ) -> crate::hybrid_halves::Reduced {
+        let own = crate::activation_costs::with_own_mana_cost(self, src, act);
+        let act = own.as_ref().unwrap_or(act);
         let mut cost = match alt {
             Some(c) => crate::activation_costs::with_alternative(self, src, a, act, c),
             None => act.cost.clone(),
         };
         // X has its announced value before cost reductions apply (CR 601.2f, 107.3b).
         // The generic mana the X symbols represent ({X}{X}: twice X).
-        let x_part = x * cost.mana.as_ref().map_or(0, |m| m.x_count());
+        let x_part = cost.mana.as_ref().map_or(0, |m| m.x_amount(x));
         if let Some(m) = cost.mana.as_mut() {
             *m = m.with_x(x);
         }
@@ -3944,7 +3946,8 @@ impl Game {
         let AbilityKind::Activated(act) = &a.kind else {
             return Err(Illegal("not an activated ability".into()));
         };
-        let act = act.clone();
+        let act = crate::activation_costs::with_own_mana_cost(self, src, act)
+            .unwrap_or_else(|| act.clone());
         if !self.can_activate(p, src, &a, &act) {
             return Err(Illegal("can't activate".into()));
         }
