@@ -11,9 +11,13 @@ Oracle texts and the rulings first, then a test asserts it, then the engine runs
 | `gorge-bugs` | the bugs of XMage, Forge and phase.rs that [gorge-compliance](https://github.com/adams-shaun/gorge-compliance) (Apache-2.0) confirmed or suspects, `docs/upstream-bugs.md` | <https://github.com/adams-shaun/gorge-compliance/blob/7eb242e6a810128dfc9952aea87b5e5158de401e/> |
 | `gorge-verdicts` | its verdicts marked `xmage_wrong` or `gorge_wrong` (`oracle/compliance/verdicts/*.jsonl`), by the verdict's id | the same |
 | `gorge-drafts` | its drafts of bug reports with no row in `upstream-bugs.md` | the same |
+| `mtgo` | [Magic Online's patch notes](https://www.mtgo.com/news/), June 2022 to December 2026: the fixes that say how a card or rule should behave | <https://www.mtgo.com/news/> |
 
-Read Dec 24, 2026, at that commit. Its `oracle/xengine/diagnosed*.tsv` (about 250 more differences, most of them variants of the rows here)
+Read Dec 24, 2026 (gorge-compliance at that commit). Its `oracle/xengine/diagnosed*.tsv` (about 250 more differences, most of them variants of the rows here)
 isn't indexed.
+
+The lines of the patch notes about the interface, the store, events, display, sounds, undo or crashes with no situation given
+aren't indexed, and a fix announced twice has one row. A note that doesn't say what the program did is described by the situation.
 
 Never copy the code or scripts of XMage or Forge (Forge is GPL-3.0), nor the text of an entry: describe the situation in our own words
 and link to it.

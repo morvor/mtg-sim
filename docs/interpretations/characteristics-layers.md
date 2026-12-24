@@ -290,3 +290,15 @@ Judgment calls about how characteristics are determined (CR 604.3, 613). Format 
 - Affects: Trait Doctoring, Mind Bend, Sleight of Mind, Magical Hack, Artificial Evolution and other text changes to the same object.
 - Code: `crates/mtg-engine/src/layers.rs` (`depends_on`, `effect_footprint`).
 - Tests: `tests/rulings/rulesguru_open_effects.rs` (`an_earlier_text_change_doesnt_depend_on_the_later_one_that_makes_its_word`).
+
+## comparison-with-a-missing-object-is-false: "If the card's mana value is 1 or less" isn't true when there is no such card
+- Kind: interpretation
+- Status: provisional
+- Rules: 107.2 "If anything needs to use a number that can’t be determined, either as a result or in a calculation, it uses 0 instead." / 608.2c "The controller of the spell or ability follows its instructions in the order written. ..." / Soul Search: "Target opponent reveals their hand. You choose a nonland card from it. Exile that card. If the card's mana value is 1 or less, create a 1/1 white and black Spirit creature token with flying."
+- Question: The hand has no nonland card, so nothing is chosen or exiled. Is "the card's mana value" 0, so that the controller makes a Spirit?
+- Decision: Provisional (work item other-engines-bugs-1, Dec 24). No: a condition that compares the power, toughness or mana value of one object the text refers to isn't true if there's no such object. An object that exists without the characteristic still counts as 0 (Soul Search's ruling: "If the exiled card doesn't have a mana cost, its mana value is 0"), an object that left uses its last known information, an amount taken from a missing object is still 0, and the total of a group is 0 when the group is empty.
+- Alternatives: 107.2 makes the missing card's mana value 0, which is "1 or less", so there is a Spirit (the engine until Dec 24).
+- Why: The sentence says something about a card, and no card is there for it to be true of; 107.2 speaks of numbers that are used "as a result or in a calculation". For the decision: Magic Online changed Soul Search to make no Spirit when nothing was exiled (its patch notes, `mtgo-blog-02272024` in docs/other-engines/index.tsv), and Prototype Portal's ruling (2011-01-01) treats a missing card's mana value as no number at all: "You may not activate the second ability if no card has been exiled with Prototype Portal. In that case, the value of {X} is undefined and can't be paid." Against it: Bishop of Binding's ruling (2018-01-19) uses 0 for a missing card's power, though for an amount and not a condition: "If there is no exiled card as Bishop of Binding’s last ability resolves, ..., X is 0." Searched online Dec 24 (Soul Search with no nonland card in the hand; 107.2 with a missing card's mana value): only the card's own text and rulings, nothing on this case.
+- Affects: Soul Search; the same wording on other cards when nothing was exiled, revealed or sacrificed, where the comparison is one that 0 would meet.
+- Code: `crates/mtg-engine/src/eval.rs` (`of_no_object`, `Condition::Compare`).
+- Tests: `tests/rulings/other_engines_mtgo_2.rs` (`soul_search_makes_a_spirit_only_for_a_cheap_card_it_exiled`).

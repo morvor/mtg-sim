@@ -1924,6 +1924,19 @@ impl Game {
     // Values
     // ------------------------------------------------------------------
 
+    /// Whether a value is a characteristic of one object the text refers to, and there's no
+    /// such object. The characteristics of a group ("the total power of creatures you
+    /// control") are summed, 0 for an empty one.
+    fn of_no_object(&self, v: &Value, ctx: &Ctx) -> bool {
+        match v {
+            Value::PowerOf(s) | Value::ToughnessOf(s) | Value::ManaValueOf(s) => {
+                !matches!(**s, Sel::All(_) | Sel::Union(_) | Sel::Matching(..))
+                    && self.info_sel_objects(s, ctx).is_empty()
+            }
+            _ => false,
+        }
+    }
+
     pub fn eval_value(&self, v: &Value, ctx: &Ctx) -> i64 {
         match v {
             Value::Const(n) => *n as i64,
@@ -2307,6 +2320,11 @@ impl Game {
             Condition::And(v) => v.iter().all(|x| self.eval_cond(x, ctx)),
             Condition::Or(v) => v.iter().any(|x| self.eval_cond(x, ctx)),
             Condition::Compare(a, cmp, b) => {
+                // "If the card's mana value is 1 or less" (Soul Search), with no card: no
+                // object has the characteristic, so nothing the condition says is true.
+                if self.of_no_object(a, ctx) || self.of_no_object(b, ctx) {
+                    return false;
+                }
                 cmp.eval(self.eval_value(a, ctx), self.eval_value(b, ctx))
             }
             Condition::Exists(f) => !self.objects_matching(f, ctx).is_empty(),
