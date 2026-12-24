@@ -1151,7 +1151,7 @@ impl Game {
     /// Removes continuous effects whose duration matches.
     pub fn expire_effects(&mut self, pred: impl Fn(&Duration) -> bool) {
         // "Until end of combat on your next turn" ends with the first combat phase of that
-        // turn, or with the turn.
+        // turn (without one: `expire_effects_at_step_begin`), or at the latest with the turn.
         if pred(&Duration::EndOfCombat) || pred(&Duration::EndOfTurn) {
             crate::next_turn::expire_end_of_combat_on_next_turn(self);
         }
@@ -1270,6 +1270,12 @@ impl Game {
             .retain(|e| !until(&e.duration, e.controller));
         self.play_grants
             .retain(|g| !until(&g.duration, g.duration_player()));
+        // "Until end of combat on your next turn", in a turn whose combat was skipped: its
+        // end would have been before this phase (register
+        // `end-of-combat-on-your-next-turn-without-combat`).
+        if matches!(step, Step::PostcombatMain | Step::End) {
+            crate::next_turn::expire_end_of_combat_on_next_turn(self);
+        }
         self.dirty = true;
     }
 

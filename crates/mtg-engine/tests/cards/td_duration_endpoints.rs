@@ -63,8 +63,8 @@ fn brazen_cannonade_card_is_playable_until_end_of_combat_on_your_next_turn() {
 }
 
 #[test]
-fn brazen_cannonade_permission_ends_with_a_next_turn_that_has_no_combat() {
-    cr!("611.2a");
+fn brazen_cannonade_permission_ends_before_the_postcombat_main_phase_of_a_turn_without_combat() {
+    cr!("611.2a", "505.1a");
     interp!("end-of-combat-on-your-next-turn-without-combat");
     let mut t = TestGame::new(2);
     let bolt = cannonade_exiles(&mut t, "Lightning Bolt");
@@ -74,10 +74,13 @@ fn brazen_cannonade_permission_ends_with_a_next_turn_that_has_no_combat() {
     mana(&mut t, P1);
     t.cast_with(P1, ruse, &[Entity::Player(P0)]).unwrap();
     t.resolve_all();
-    t.advance_to(P0, Step::End);
+    t.advance_to(P0, Step::PrecombatMain);
     mana(&mut t, P0);
-    assert!(may_cast(&mut t, P0, bolt), "still P0's next turn");
-    t.advance_to(P1, Step::Upkeep);
+    assert!(may_cast(&mut t, P0, bolt), "before where combat would be");
+    // The combat phase is skipped: the second main phase is still a postcombat main phase
+    // (CR 505.1a), after the point the permission names.
+    t.advance_to(P0, Step::PostcombatMain);
+    assert_eq!(t.g.turn.combat_phases, 0);
     mana(&mut t, P0);
     assert!(!may_cast(&mut t, P0, bolt));
 }
