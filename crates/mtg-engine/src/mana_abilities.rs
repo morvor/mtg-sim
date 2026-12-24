@@ -3758,7 +3758,7 @@ fn solve_payment(
     planner.life_for = crate::payment_rules::life_for_mana(g, p);
     planner.x_distinct = spend.x_spend.is_some_and(|x| x.distinct);
     planner.cards_left = spend.fed.generic;
-    planner.one_with_mana = !spend.fed.needed.is_empty()
+    planner.one_with_mana = (!spend.fed.needed.is_empty() || spend.fed.first.is_some())
         && reqs.iter().all(|r| {
             matches!(
                 r,
@@ -3916,8 +3916,8 @@ struct Planner<'a> {
     /// How many more cards may be exiled for delve ([`FedToDelve::generic`]).
     cards_left: usize,
     /// Mana abilities put cards into the graveyard for another part of the cost
-    /// ([`Req::Card`]), and every symbol to pay is a Phyrexian one: at least one is then paid
-    /// with mana. With 2 life for each, the total cost would include no mana payment, and no
+    /// ([`Req::Card`], [`FedToDelve::first`]), and every symbol to pay is a Phyrexian one: at
+    /// least one is then paid with mana. With 2 life for each, the total cost would include no mana payment, and no
     /// mana ability could be activated (CR 601.2b, 601.2g).
     one_with_mana: bool,
     /// The most sources that sacrifice their own permanent ([`FedToDelve::most`]). With such

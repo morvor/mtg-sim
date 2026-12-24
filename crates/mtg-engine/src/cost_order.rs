@@ -424,6 +424,18 @@ impl Takes {
         needs_met(&needs).then_some(out)
     }
 
+    /// Whether there are different objects for all that the parts take but one of the cards that
+    /// the `i`th of [`Takes::exiles`] does.
+    fn met_but_for_one(&self, i: usize) -> bool {
+        let mut takes = self.clone();
+        let Some(fewer) = takes.exiles[i].count.checked_sub(1) else {
+            return false;
+        };
+        takes.exiles[i].count = fewer;
+        let takes = takes.with_alike_exiles_joined();
+        takes.ways().iter().any(|w| takes.met(w))
+    }
+
     /// Whether the parts can all be paid with what's there now.
     fn payable(&self) -> bool {
         let mut ways = self.ways().into_iter();
@@ -751,8 +763,9 @@ const MAX_FED_WAYS: usize = 60;
 /// [`spend_with_fed_cards`] with a permanent sacrificed to another one's mana ability first, its
 /// card exiled for the cost: with an empty graveyard, Molten-Tail Masticore sacrificed to
 /// Phyrexian Altar for its own "{4}, Exile a creature card from your graveyard". Tried only
-/// when there's no other payment, with one such permanent. (An ability exists independently of
-/// its source once it's been activated, CR 113.7a.)
+/// when there's no other payment, with one such permanent, where its card is the last one the
+/// cost lacks: each try plays out the sacrifice on a copy of the game. (An ability exists
+/// independently of its source once it's been activated, CR 113.7a.)
 #[allow(clippy::too_many_arguments)]
 fn fed_by_another(
     g: &Game,
@@ -765,12 +778,15 @@ fn fed_by_another(
     reserve: Option<ObjectId>,
     ctx: &Ctx,
 ) -> Option<SpendContext> {
+    let takes = Takes::of(g, p, parts, src, Some(chars), ctx);
+    let exiling = parts.iter().filter(|c| judged_together(c));
+    let exiling = exiling.filter_map(|c| Some((c, exiled_filter(c)?)));
     let mut objects: Vec<ObjectId> = Vec::new();
-    for part in parts {
-        let Some(f) = exiled_filter(part).filter(|_| may_feed(g, p, part, chars, ctx)) else {
+    for (i, (part, filter)) in exiling.enumerate() {
+        if !may_feed(g, p, part, chars, ctx) || !takes.met_but_for_one(i) {
             continue;
-        };
-        let f = anywhere(f);
+        }
+        let f = anywhere(filter);
         let cards = g.permanents().filter(|o| {
             o.controller == p
                 && o.owner == p
@@ -796,9 +812,13 @@ fn fed_by_another(
         crate::costs_export::untracked(|| {
             crate::mana_abilities::feed_first(&mut now, p, &first, reserve)
         })?;
-        let mut s = spend_with_own_cards(&now, p, need, parts, src, chars, spend, reserve, ctx)?;
-        s.fed.first = Some(first);
-        Some(s)
+        // What the cost taps or reveals must still be there.
+        if !needs_met(&Takes::of(&now, p, parts, src, None, ctx).kept) {
+            return None;
+        }
+        let mut spend = spend.clone();
+        spend.fed.first = Some(first);
+        spend_with_own_cards(&now, p, need, parts, src, chars, &spend, reserve, ctx)
     })
 }
 
@@ -833,6 +853,7 @@ fn spend_with_own_cards(
                 .map(|(e, k)| (e.permanents.clone(), *k))
                 .collect(),
             most,
+            first: spend.fed.first.clone(),
             ..Default::default()
         };
         let plan = plan_payment_by(g, p, need, &s, reserve)?;
