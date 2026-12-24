@@ -444,6 +444,35 @@ fn tap_targets_and_put_a_stun_counter_on_each_of_them() {
     }
 }
 
+/// Targets named one by one (`tests/cards/roundtrip_probe_1.rs` has the cards): "those
+/// creatures" are the creatures among them.
+#[test]
+fn those_creatures_after_an_artifact_and_two_creatures_named_one_by_one() {
+    cr!("608.2c");
+    let def = compile_card(
+        "Rally the Watch",
+        "Instant",
+        "{W}",
+        "Untap target artifact. Target creature gets +1/+1 until end of turn and up to one other target creature gets +2/+2 until end of turn. Those creatures gain vigilance until end of turn.",
+    )
+    .expect("compiles");
+    let mut t = TestGame::new(2);
+    t.lands(P0, "Plains", 1);
+    let ring = t.battlefield(P0, "Sol Ring");
+    let bears = t.battlefield(P0, "Grizzly Bears");
+    let giant = t.battlefield(P0, "Hill Giant");
+    let spell = t.custom(P0, def, Zone::Hand(P0));
+    t.cast(P0, spell)
+        .target(ring)
+        .target(bears)
+        .target(giant)
+        .go();
+    t.resolve_all();
+    assert!(has(&t, bears, KeywordKind::Vigilance));
+    assert!(has(&t, giant, KeywordKind::Vigilance));
+    assert!(!has(&t, ring, KeywordKind::Vigilance));
+}
+
 // ---------------------------------------------------------------------------
 // The targets of a triggering spell; "them" as a player; a pair's own name
 // ---------------------------------------------------------------------------

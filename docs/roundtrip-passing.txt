@@ -1155,6 +1155,7 @@ Ark of Hunger
 Arlinn Kord // Arlinn, Embraced by the Moon
 Arlinn's Wolf
 Arlinn, Voice of the Pack
+Arm the Cathars
 Arm with Aether
 Arm-Mounted Anchor
 Armada Wurm
@@ -2217,6 +2218,7 @@ Biomass Mutation
 Biomathematician
 Biomechan Engineer
 Bionic Blow
+Bioplasm
 Biorganic Carapace
 Biorhythm
 Bioshift
@@ -17125,6 +17127,7 @@ On the Trail
 Onakke Javelineer
 Onakke Oathkeeper
 Onakke Ogre
+Once and Future
 Ondu Champion
 Ondu Cleric
 Ondu Giant
@@ -17929,6 +17932,7 @@ Phyrexian Gremlins
 Phyrexian Grimoire
 Phyrexian Hulk
 Phyrexian Infiltrator
+Phyrexian Ingester
 Phyrexian Ironfoot
 Phyrexian Ironworks
 Phyrexian Juggernaut
