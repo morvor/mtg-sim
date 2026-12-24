@@ -165,16 +165,19 @@ pub fn boards() -> Vec<(&'static str, Build)> {
             t.battlefield(P0, "Volrath's Shapeshifter");
             t.graveyard(P0, "Dryad Arbor");
         }),
-        ("Angry Mob and Gaea's Liege under an older Godhead of Awe", |t| {
-            t.lands(P1, "Swamp", 2);
-            t.lands(P0, "Forest", 3);
-            t.battlefield(P1, "Godhead of Awe");
-            t.battlefield(P0, "Angry Mob");
-            t.battlefield(P0, "Gaea's Liege");
-            t.graveyard(P0, "Angry Mob");
-            t.hand(P0, "Gaea's Liege");
-            t.graveyard(P1, "Angry Mob");
-        }),
+        (
+            "Angry Mob and Gaea's Liege under an older Godhead of Awe",
+            |t| {
+                t.lands(P1, "Swamp", 2);
+                t.lands(P0, "Forest", 3);
+                t.battlefield(P1, "Godhead of Awe");
+                t.battlefield(P0, "Angry Mob");
+                t.battlefield(P0, "Gaea's Liege");
+                t.graveyard(P0, "Angry Mob");
+                t.hand(P0, "Gaea's Liege");
+                t.graveyard(P1, "Angry Mob");
+            },
+        ),
         ("Bludgeon Brawl and other artifact types", |t| {
             t.battlefield(P0, "Buried Treasure");
             t.battlefield(P0, "The Underworld Cookbook");

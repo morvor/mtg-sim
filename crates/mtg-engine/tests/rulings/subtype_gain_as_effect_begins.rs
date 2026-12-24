@@ -56,9 +56,7 @@ fn is_the_type_whenever_a_creature(t: &mut TestGame, god: ObjectId, ty: &str, de
     assert!(!is_type(t, god, CardType::Creature));
     assert!(!subtype(t, god, ty), "not a {ty} while it isn't a creature");
     for _ in 0..2 {
-        let knights: Vec<_> = (0..4)
-            .map(|_| t.battlefield(P0, devotee))
-            .collect();
+        let knights: Vec<_> = (0..4).map(|_| t.battlefield(P0, devotee)).collect();
         assert!(is_type(t, god, CardType::Creature));
         assert!(subtype(t, god, ty), "a {ty} while it's a creature");
         assert!(subtype(t, god, "God"));

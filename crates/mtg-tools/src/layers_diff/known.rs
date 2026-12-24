@@ -231,12 +231,10 @@ mod tests {
     /// Each reading explains its own board.
     #[test]
     fn the_readings_explain_their_boards() {
-        for (label, id) in [
-            (
-                "reading 11: every creature type given to a noncreature",
-                "subtype-gained-only-if-it-corresponds-as-the-effect-begins",
-            ),
-        ] {
+        for (label, id) in [(
+            "reading 11: every creature type given to a noncreature",
+            "subtype-gained-only-if-it-corresponds-as-the-effect-begins",
+        )] {
             let (state, observed) = board(label);
             let out = compare(&state, &observed).unwrap();
             assert!(out.mismatches.is_empty(), "{label}: {:?}", out.mismatches);
