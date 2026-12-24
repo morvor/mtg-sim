@@ -227,15 +227,21 @@ pub(crate) fn run(g: &mut Game) {
     }
 }
 
-/// [`crate::replacement::FOLLOW_IT`]: "it" is the object the event moved, as it is now.
+/// [`crate::replacement::FOLLOW_IT`]: "it" is the object the event moved, as it is now (of a
+/// melded or merged permanent, each of the cards it became, CR 713.8c, 731.3c).
 fn follow_it(g: &Game, ctx: &mut Ctx) {
     if ctx.nums.remove(&crate::replacement::FOLLOW_IT).is_none() {
         return;
     }
+    let mut moved = Vec::new();
     for e in ctx.vars.get_mut(&vars::IT).into_iter().flatten() {
         if let Entity::Object(o) = e {
             *o = g.current(*o);
+            moved.push(*o);
         }
+    }
+    for o in moved {
+        crate::merge::note_moved(g, o, ctx);
     }
 }
 

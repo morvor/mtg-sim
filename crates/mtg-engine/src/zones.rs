@@ -613,19 +613,31 @@ pub fn note_source_moved(ctx: &mut Ctx, what: &Sel, moved: &[ObjectId]) {
     }
 }
 
-/// `found` (what [`Game::found_after_move`] found for an object `what` selected) unless
-/// `what` is a target and `found` is what an instruction about the source, or one
-/// choosing objects, moved: then the target is the object that moved, which is gone
-/// (CR 400.7).
-pub fn target_not_source_moved(ctx: &Ctx, what: &Sel, e: Entity, found: Entity) -> Entity {
-    let moved_source = [SOURCE_MOVED, CHOSEN_MOVED]
-        .iter()
-        .any(|var| ctx.vars.get(var).is_some_and(|v| v.contains(&found)));
-    if found != e && moved_source && matches!(what, Sel::Target(_)) {
-        e
-    } else {
-        found
+/// What an instruction to move `what` moves, for the objects `what` selected: of one that an
+/// earlier part of the effect or its cost moved, what it became
+/// ([`Game::all_found_after_move`]), unless `what` is a target and an instruction about the
+/// source, or one choosing objects, moved it: then the target is the object that moved, which
+/// is gone (CR 400.7).
+pub fn found_to_move(g: &Game, what: &Sel, objs: Vec<ObjectId>, ctx: &Ctx) -> Vec<ObjectId> {
+    let other_moved = |found: &Entity| {
+        [SOURCE_MOVED, CHOSEN_MOVED]
+            .iter()
+            .any(|var| ctx.vars.get(var).is_some_and(|v| v.contains(found)))
+    };
+    let mut out = Vec::with_capacity(objs.len());
+    for o in objs {
+        let e = Entity::Object(o);
+        let mut found = g.all_found_after_move(e, ctx);
+        if found != [e] && matches!(what, Sel::Target(_)) && found.iter().any(other_moved) {
+            found = vec![e];
+        }
+        for f in found.into_iter().filter_map(|f| f.object()) {
+            if !out.contains(&f) {
+                out.push(f);
+            }
+        }
     }
+    out
 }
 
 /// Whether a cost exiles cards other than its source ("Exile a creature card from your

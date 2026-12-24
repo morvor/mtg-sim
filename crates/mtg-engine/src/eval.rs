@@ -1105,9 +1105,11 @@ impl Game {
             }
             Filter::HasAbilities => !c.has_no_abilities(),
             Filter::Source => ctx.source == Some(id),
-            // "Another": not the source, nor the card it became after it left
-            // ("When ~ dies, return another target artifact card from your graveyard").
-            Filter::Other => ctx.source.is_none_or(|s| s != id && self.current(s) != id),
+            // "Another": not the source, nor the card it became after it left, or any of the
+            // cards ("When ~ dies, return another target artifact card from your graveyard").
+            Filter::Other => ctx.source.is_none_or(|s| {
+                s != id && self.current(s) != id && !crate::merge::became(self, s, id)
+            }),
             Filter::In(sel) => self.eval_sel(sel, ctx).contains(&Entity::Object(id)),
             // CR 400.7c, 609.7a: a chosen permanent spell is also the permanent it becomes as
             // it resolves (which has a record of how it was cast; the card of a countered

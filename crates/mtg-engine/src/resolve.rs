@@ -592,15 +592,8 @@ impl Game {
             } => {
                 // As for moving it: what an earlier part of the effect or the cost moved
                 // (CR 400.7j).
-                let objs: Vec<ObjectId> = self
-                    .resolve_objects(what, ctx)
-                    .into_iter()
-                    .filter_map(|o| {
-                        let e = Entity::Object(o);
-                        let found = self.found_after_move(e, ctx);
-                        crate::zones::target_not_source_moved(ctx, what, e, found).object()
-                    })
-                    .collect();
+                let objs = self.resolve_objects(what, ctx);
+                let objs = crate::zones::found_to_move(self, what, objs, ctx);
                 let prev_link = self.current_link;
                 self.current_link = ctx.link;
                 // "... can't cause you to sacrifice or exile [permanents]" (CR 701.21).
@@ -757,15 +750,8 @@ impl Game {
             }
             Effect::Move { what, to } => {
                 let what = &crate::attach::only_enterable(self, what, to, ctx);
-                let objs: Vec<ObjectId> = self
-                    .resolve_objects(what, ctx)
-                    .into_iter()
-                    .filter_map(|o| {
-                        let e = Entity::Object(o);
-                        let found = self.found_after_move(e, ctx);
-                        crate::zones::target_not_source_moved(ctx, what, e, found).object()
-                    })
-                    .collect();
+                let objs = self.resolve_objects(what, ctx);
+                let objs = crate::zones::found_to_move(self, what, objs, ctx);
                 // Cards put in a position of the library they're in are rearranged there,
                 // not moved (CR 400.7, 701.20d: `library::rearranged`). (Shuffled into it:
                 // see `move_objects`.)
@@ -965,8 +951,9 @@ impl Game {
                 let mut got = Vec::new();
                 // A choice offers only what can have the counters (Agitator Ant's ruling).
                 let chosen = crate::kw::counter_choice::chosen_for_counters(what, kind);
-                for t in self.resolve_sel(&chosen, ctx) {
-                    let t = self.found_after_move(t, ctx);
+                let on = self.resolve_sel(&chosen, ctx).into_iter();
+                let on: Vec<Entity> = on.flat_map(|t| self.all_found_after_move(t, ctx)).collect();
+                for t in on {
                     // An object that has left its zone is a new object (CR 400.7): nothing
                     // is put on it, so "if you do" sees no counters put (Thought Gorger).
                     let Some(t) = self.present_entity(t) else {
@@ -1182,7 +1169,8 @@ impl Game {
                 let objs: Vec<ObjectId> = self
                     .resolve_objects(what, ctx)
                     .into_iter()
-                    .filter_map(|o| self.found_after_move(Entity::Object(o), ctx).object())
+                    .flat_map(|o| self.all_found_after_move(Entity::Object(o), ctx))
+                    .filter_map(|e| e.object())
                     .filter(|o| self.is_live(*o) && !crate::kw::phasing::is_phased_out(self, *o))
                     .collect();
                 ctx.set_var(
@@ -3373,7 +3361,9 @@ impl Game {
     /// CR 400.7e: an ability that triggers when an object moves from one zone to another
     /// can find the new object it became in the zone it moved to, if that zone is public
     /// ("When ~ dies, return it to its owner's hand"). Information about the object (its
-    /// power, etc.) still uses last known information, via `eval_sel`.
+    /// power, etc.) still uses last known information, via `eval_sel`. A merged permanent that
+    /// was a token is found though that has ceased to exist: the cards it had are there still
+    /// (CR 731.3c, [`crate::merge::found_objects`]).
     pub(crate) fn follow_zone_change_trigger_object(&self, e: Entity, ctx: &Ctx) -> Entity {
         let Entity::Object(id) = e else {
             return e;
@@ -3386,11 +3376,11 @@ impl Game {
         };
         match (ev.lki, ev.object) {
             (Some(old), Some(new)) if old == id && new != id => {
-                let public = !matches!(
-                    self.obj(new).zone,
-                    Zone::Hand(_) | Zone::Library(_) | Zone::Outside(_) | Zone::Nowhere
-                );
-                if public {
+                let o = self.obj(new);
+                let merged = self.merges.left_together.contains_key(&new);
+                let ceased = o.ceased_in.filter(|_| merged);
+                let zone = ceased.map_or(o.zone, |z| Zone::of_kind(z, o.owner));
+                if zone.is_public() && zone != Zone::Nowhere {
                     Entity::Object(new)
                 } else {
                     e
@@ -3438,6 +3428,18 @@ impl Game {
             Entity::Object(now)
         } else {
             e
+        }
+    }
+
+    /// What [`Game::found_after_move`] finds for `e`; of a melded or merged permanent, each of
+    /// the cards it became (CR 713.8c, 731.3c).
+    pub(crate) fn all_found_after_move(&self, e: Entity, ctx: &Ctx) -> Vec<Entity> {
+        match self.found_after_move(e, ctx) {
+            Entity::Object(o) if Entity::Object(o) != e => {
+                let all = crate::merge::found_objects(self, o).into_iter();
+                all.map(Entity::Object).collect()
+            }
+            found => vec![found],
         }
     }
 
@@ -4255,7 +4257,8 @@ impl Game {
             Some(
                 self.eval_filter_specific(f, ctx)
                     .into_iter()
-                    .filter_map(|o| self.found_after_move(Entity::Object(o), ctx).object())
+                    .flat_map(|o| self.all_found_after_move(Entity::Object(o), ctx))
+                    .filter_map(|e| e.object())
                     .collect(),
             )
         } else {

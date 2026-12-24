@@ -5,8 +5,9 @@
 
 use crate::engine_fixes_dec23_6::{check, sen_triplets};
 use crate::r105_util::{card_from_text, put_in_hand};
-use crate::r601_audit_common::{can_cast, offered_x_max, untapped_lands, x_of};
+use crate::r601_audit_common::{can_cast, offered_x_max, options, untapped_lands, x_of};
 use crate::r614_audit_common::{cast_resolve, mana_for, obj, supported};
+use crate::r730_merging::{mutate_with, soldier_token};
 use mtg_engine::ability::{CostPart, Filter, PlayerRel, Value};
 use mtg_engine::card::card;
 use mtg_engine::decision::Decision;
@@ -14,7 +15,7 @@ use mtg_engine::eval::Ctx;
 use mtg_engine::game::{GameConfig, Variant};
 use mtg_engine::mana::{ManaCost, SpendContext};
 use mtg_engine::mana_abilities::{pay_mana, plan_payment};
-use mtg_engine::object::CastMethod;
+use mtg_engine::object::{CastMethod, Zone};
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
 use mtg_engine::*;
@@ -397,6 +398,440 @@ fn creatures_that_died_are_read_as_they_last_existed_on_the_battlefield() {
     let dinosaur = t.named_on_battlefield("Fungus Dinosaur Token");
     assert_eq!(dinosaur.len(), 1, "{}", t.dump_log());
     assert_eq!(t.pt(dinosaur[0]), (total, total), "{}", t.dump_log());
+}
+
+/// The zones the cards named `names` that `t`'s players own are in, in that order.
+fn zones_of(t: &TestGame, names: [&str; 2]) -> Vec<Zone> {
+    let all = t.g.objects.iter().enumerate();
+    let now = |name: &str| {
+        let is = |o: &object::GameObject| o.card.as_ref().is_some_and(|c| c.name == name);
+        let live = |i: usize| t.g.is_live(ObjectId(i as u32));
+        let mut found = all.clone().filter(|(i, o)| is(o) && live(*i));
+        let (_, o) = found.next().unwrap_or_else(|| panic!("no {name}"));
+        assert!(found.next().is_none(), "{name}\n{}", t.dump_log());
+        o.zone
+    };
+    names.iter().map(|n| now(n)).collect()
+}
+
+#[test]
+fn an_effect_that_moved_a_melded_permanent_finds_both_cards() {
+    cr!("400.7j", "713.8c");
+    ruling!(
+        "Phyrexian Dragon Engine",
+        "If an effect moves a melded permanent to a new zone and then affects \"that card,\" it affects both cards."
+    );
+    let host = |t: &mut TestGame| melded(t, P0, RATS, "Chittering Host");
+    let both = |t: &TestGame, zone: Zone| {
+        assert_eq!(zones_of(t, RATS), [zone; 2], "{}", t.dump_log());
+    };
+    let controlled_by = |t: &TestGame, p: PlayerId| {
+        for name in RATS {
+            let id = t.named_on_battlefield(name)[0];
+            assert_eq!(t.g.obj(id).controller, p, "{name}\n{}", t.dump_log());
+        }
+    };
+    // "Exile target creature. You draw cards equal to that creature's power. At the beginning
+    // of your next upkeep, return that card to the battlefield under its owner's control."
+    let mut t = main_phase();
+    let one = host(&mut t);
+    for _ in 0..8 {
+        t.library_top(P0, "Island");
+    }
+    cast_resolve(&mut t, P0, "Vanish into Memory", &[obj(one)]);
+    assert_eq!(t.hand_size(P0), 5, "{}", t.dump_log());
+    both(&t, Zone::Exile);
+    t.advance_to(P0, Step::Upkeep);
+    t.resolve_all();
+    both(&t, Zone::Battlefield);
+    // "Destroy target creature. If a creature card is put into a graveyard this way, return it
+    // to the battlefield under your control. Sacrifice it at the beginning of your next end
+    // step."
+    let mut t = TestGame::new(2);
+    let one = host(&mut t);
+    t.set_step(P1, Step::PrecombatMain);
+    cast_resolve(&mut t, P1, "Come Back Wrong", &[obj(one)]);
+    both(&t, Zone::Battlefield);
+    controlled_by(&t, P1);
+    t.advance_to(P1, Step::End);
+    t.resolve_all();
+    both(&t, Zone::Graveyard(P0));
+    // "If a permanent you control would be put into a graveyard from the battlefield this
+    // turn, exile it instead. Return it to the battlefield under its owner's control at the
+    // beginning of the next end step."
+    let mut t = main_phase();
+    let one = host(&mut t);
+    cast_resolve(&mut t, P0, "Cosmic Intervention", &[]);
+    t.g.destroy(one, None);
+    t.settle();
+    both(&t, Zone::Exile);
+    t.advance_to(P0, Step::End);
+    t.resolve_all();
+    both(&t, Zone::Battlefield);
+    // "Each creature has "When this creature dies, choose target opponent. That player puts
+    // this card from its owner's graveyard onto the battlefield under their control at the
+    // beginning of the next end step.""
+    let mut t = main_phase();
+    t.battlefield(P0, "Endless Whispers");
+    let one = host(&mut t);
+    t.g.destroy(one, None);
+    t.resolve_all();
+    both(&t, Zone::Graveyard(P0));
+    t.advance_to(P0, Step::End);
+    t.resolve_all();
+    both(&t, Zone::Battlefield);
+    controlled_by(&t, P1);
+    // "When this creature enters, exile target creature an opponent controls until this
+    // creature leaves the battlefield."
+    let mut t = main_phase();
+    let one = host(&mut t);
+    t.answer_targets(P1, &[obj(one)]);
+    let priest = t.enter(P1, "Banisher Priest");
+    t.resolve_all();
+    both(&t, Zone::Exile);
+    t.g.destroy(priest, None);
+    t.settle();
+    both(&t, Zone::Battlefield);
+    controlled_by(&t, P0);
+    // "As an additional cost to cast this spell, exile a creature you control. ... When this
+    // creature leaves the battlefield, put each card exiled with it into its owner's hand."
+    let mut t = main_phase();
+    host(&mut t);
+    cast_resolve(&mut t, P0, "Fear of Abduction", &[]);
+    both(&t, Zone::Exile);
+    let fear = t.named_on_battlefield("Fear of Abduction")[0];
+    t.g.destroy(fear, None);
+    t.resolve_all();
+    both(&t, Zone::Hand(P0));
+}
+
+#[test]
+fn both_cards_of_a_melded_permanent_were_put_there_from_the_battlefield() {
+    cr!("400.7", "713.8", "713.8c");
+    // "Return to the battlefield all permanent cards in your graveyard that were put there from
+    // the battlefield this turn."
+    let mut t = main_phase();
+    died(&mut t, P0, RATS, "Chittering Host");
+    cast_resolve(&mut t, P0, "Faith's Reward", &[]);
+    let back = zones_of(&t, RATS);
+    assert_eq!(back, [Zone::Battlefield; 2], "{}", t.dump_log());
+    // "When this creature enters, return to your hand all cards in your graveyard that were put
+    // there from the battlefield this turn."
+    let mut t = main_phase();
+    died(&mut t, P0, RATS, "Chittering Host");
+    t.enter(P0, "Twilight Shepherd");
+    t.resolve_all();
+    assert_eq!(zones_of(&t, RATS), [Zone::Hand(P0); 2], "{}", t.dump_log());
+    // "Once during each of your turns, you may cast a creature spell from among cards in your
+    // graveyard that were put there from anywhere other than the battlefield this turn."
+    let mut t = main_phase();
+    t.battlefield(P0, "Banon, the Returners' Leader");
+    let died = died(&mut t, P0, RATS, "Chittering Host");
+    t.lands(P0, "Swamp", 5);
+    for card in died {
+        let ways = options(&mut t, P0, card);
+        assert!(ways.is_empty(), "{ways:?}\n{}", t.dump_log());
+    }
+    // "Return to your hand target creature or planeswalker card in your graveyard that wasn't
+    // put there this combat."
+    let mut t = main_phase();
+    let storrev = t.battlefield(P0, "Storrev, Devkarin Lich");
+    let one = melded(&mut t, P0, RATS, "Chittering Host");
+    let attack = Answer::Attackers(vec![(storrev, Entity::Player(P1))]);
+    t.answer(P0, DecisionKind::Attackers, attack);
+    t.advance_to(P0, Step::DeclareAttackers);
+    t.g.destroy(one, None);
+    t.settle();
+    t.advance_to(P0, Step::EndOfCombat);
+    assert!(t.life(P1) < 20, "{}", t.dump_log());
+    let graveyard = [Zone::Graveyard(P0); 2];
+    assert_eq!(zones_of(&t, RATS), graveyard, "{}", t.dump_log());
+    // Cards a history clause describes by what they were before.
+    let text = "Return all creature cards in your graveyard that died this combat to your hand.";
+    let def = card_from_text("Combat Test", "{0}", "Instant", None, text);
+    assert!(def.is_fully_supported(), "{:?}", def.unsupported_text());
+    let mut t = main_phase();
+    let test = put_in_hand(&mut t, P0, def);
+    let bears = t.battlefield(P0, "Grizzly Bears");
+    let one = melded(&mut t, P0, RATS, "Chittering Host");
+    let attack = Answer::Attackers(vec![(bears, Entity::Player(P1))]);
+    t.answer(P0, DecisionKind::Attackers, attack);
+    t.advance_to(P0, Step::DeclareAttackers);
+    t.g.destroy(one, None);
+    t.settle();
+    t.cast(P0, test).go();
+    t.resolve_all();
+    assert_eq!(zones_of(&t, RATS), [Zone::Hand(P0); 2], "{}", t.dump_log());
+}
+
+#[test]
+fn neither_card_of_a_sacrificed_melded_permanent_is_another_card() {
+    cr!("400.7", "713.8c");
+    ruling!(
+        "Deadly Brew",
+        "You cannot return the same permanent card that you sacrificed."
+    );
+    ruling!(
+        "Rise of the Witch-king",
+        "You cannot return the same permanent card that you sacrificed."
+    );
+    // "Each player sacrifices a creature [or planeswalker] of their choice. If you sacrificed
+    // a [creature] this way, you may return another permanent card from your graveyard to
+    // [your hand / the battlefield]."
+    for (name, to) in [
+        ("Deadly Brew", Zone::Hand(P0)),
+        ("Rise of the Witch-king", Zone::Battlefield),
+    ] {
+        for bears in [true, false] {
+            let mut t = main_phase();
+            melded(&mut t, P0, RATS, "Chittering Host");
+            let other = bears.then(|| t.graveyard(P0, "Grizzly Bears"));
+            t.answer_yes(P0, true);
+            cast_resolve(&mut t, P0, name, &[]);
+            let graveyard = [Zone::Graveyard(P0); 2];
+            assert_eq!(zones_of(&t, RATS), graveyard, "{name}\n{}", t.dump_log());
+            if let Some(o) = other {
+                let now = t.g.obj(t.g.current(o)).zone;
+                assert_eq!(now, to, "{name}\n{}", t.dump_log());
+            }
+        }
+    }
+}
+
+#[test]
+fn a_card_a_merged_permanent_became_isnt_another_card_for_it() {
+    cr!("115.1", "400.7", "407.4", "731.3c");
+    // "When this creature dies, return another target artifact card from your graveyard to your
+    // hand." "When this creature enters or leaves the battlefield, return another target
+    // creature card from your graveyard to your hand." Of a permanent that is Gemrazer too.
+    for (name, other) in [
+        ("Myr Retriever", "Sol Ring"),
+        ("Deadwood Treefolk", "Grizzly Bears"),
+    ] {
+        for (on_top, there) in [(true, true), (true, false), (false, true), (false, false)] {
+            let mut t = main_phase();
+            let one = t.battlefield(P0, name);
+            mutate_with(&mut t, P0, "Gemrazer", one, on_top);
+            if there {
+                t.graveyard(P0, other);
+            }
+            t.g.destroy(one, None);
+            t.resolve_all();
+            let of_it = zones_of(&t, [name, "Gemrazer"]);
+            assert_eq!(of_it, [Zone::Graveyard(P0); 2], "{}", t.dump_log());
+            assert_eq!(t.in_hand(P0, other), there, "{}", t.dump_log());
+        }
+    }
+    // "{T}: Ante this artifact. If you do, put all other cards you own from the ante into your
+    // graveyard, then draw a card.", with "Each noncreature artifact is an artifact creature
+    // with power and toughness each equal to its mana value."
+    let config = GameConfig {
+        ante: true,
+        ..Default::default()
+    };
+    let mut t = TestGame::with_config(2, config);
+    t.set_step(P0, Step::PrecombatMain);
+    t.battlefield(P0, "March of the Machines");
+    let bird = t.battlefield(P0, "Jeweled Bird");
+    t.g.recompute();
+    mutate_with(&mut t, P0, "Gemrazer", bird, true);
+    t.custom(P0, (*card("Grizzly Bears")).clone(), Zone::Ante);
+    t.activate(P0, bird, 0, &[]).expect("activated");
+    t.resolve_all();
+    let of_it = zones_of(&t, ["Jeweled Bird", "Gemrazer"]);
+    assert_eq!(of_it, [Zone::Ante; 2], "{}", t.dump_log());
+    assert!(t.in_graveyard(P0, "Grizzly Bears"), "{}", t.dump_log());
+}
+
+#[test]
+fn a_copy_of_a_merged_permanent_that_has_left_is_one_token() {
+    cr!("608.2h", "713.8", "731.3");
+    ruling!(
+        "Esoteric Duplicator",
+        "The token copies exactly what was printed on the original artifact and nothing else"
+    );
+    // "Whenever you sacrifice this artifact or another artifact, you may pay {2}. If you do, at
+    // the beginning of the next end step, create a token that's a copy of that artifact."
+    let copies = |t: &mut TestGame, artifact: ObjectId, name: &str| {
+        t.battlefield(P0, "Esoteric Duplicator");
+        t.lands(P0, "Swamp", 2);
+        t.answer_yes(P0, true);
+        t.g.sacrifice(artifact, P0);
+        t.resolve_all();
+        t.advance_to(P0, Step::End);
+        t.settle();
+        t.resolve();
+        let tokens: Vec<ObjectId> = t.g.battlefield.iter().copied().collect();
+        let tokens = tokens.into_iter().filter(|o| t.g.obj(*o).is_token());
+        let names: Vec<String> = tokens.map(|o| t.g.obj(o).chars.name.to_string()).collect();
+        assert_eq!(names, [name], "{}", t.dump_log());
+    };
+    let mut t = main_phase();
+    let memnite = t.battlefield(P0, "Memnite");
+    mutate_with(&mut t, P0, "Gemrazer", memnite, false);
+    copies(&mut t, memnite, "Memnite");
+    // Mishra's own ability: "Whenever Mishra enters or attacks, choose three": discard, menace
+    // and trample, -1/-1.
+    let mut t = main_phase();
+    t.answer(P0, DecisionKind::Modes, Answer::Indices(vec![0, 3, 4]));
+    let halves = ["Mishra, Claimed by Gix", "Phyrexian Dragon Engine"];
+    let mishra = melded(&mut t, P0, halves, "Mishra, Lost to Phyrexia");
+    copies(&mut t, mishra, "Mishra, Lost to Phyrexia");
+}
+
+#[test]
+fn cards_beneath_a_token_are_found_when_it_leaves() {
+    cr!("111.7", "731.3c", "731.3e");
+    ruling!(
+        "Luminous Broodmoth",
+        "Luminous Broodmoth's ability triggers if a token creature without flying dies, but the token won't be returned to the battlefield. If that token was a merged creature, any cards that were part of it will be returned to the battlefield."
+    );
+    // A Soldier token with Gemrazer merged beneath it, and with it beneath Gemrazer.
+    let merged = |t: &mut TestGame, on_top: bool| {
+        let token = soldier_token(t, P0);
+        mutate_with(t, P0, "Gemrazer", token, on_top);
+        assert_eq!(t.g.obj(token).is_token(), !on_top);
+        token
+    };
+    for on_top in [false, true] {
+        // "Whenever a creature you control without flying dies, return it to the battlefield
+        // under its owner's control with a flying counter on it."
+        let mut t = main_phase();
+        t.battlefield(P0, "Luminous Broodmoth");
+        let one = merged(&mut t, on_top);
+        t.g.destroy(one, None);
+        t.resolve_all();
+        let back = t.named_on_battlefield("Gemrazer");
+        assert_eq!(back.len(), 1, "on top {on_top}\n{}", t.dump_log());
+        assert_eq!(t.counters(back[0], "flying"), 1);
+        // "Until end of turn, target creature gains "When this creature dies, return it to the
+        // battlefield tapped under its owner's control with a +1/+1 counter on it."", "Target
+        // creature gains undying until end of turn.": also with "If a card would be put into
+        // an opponent's graveyard from anywhere, exile it instead.", which exiles the cards of
+        // a token that dies.
+        for spell in ["Feign Death", "Undying Evil"] {
+            for leyline in [false, true] {
+                let mut t = main_phase();
+                let one = merged(&mut t, on_top);
+                if leyline {
+                    t.battlefield(P1, "Leyline of the Void");
+                }
+                cast_resolve(&mut t, P0, spell, &[obj(one)]);
+                t.g.destroy(one, None);
+                t.resolve_all();
+                let back = t.named_on_battlefield("Gemrazer");
+                // (With Gemrazer on top it isn't a token, and it's exiled without dying.)
+                let died = !leyline || !on_top;
+                let at = format!("{spell} {leyline} {on_top}");
+                assert_eq!(back.len(), usize::from(died), "{at}\n{}", t.dump_log());
+                if let [back] = back[..] {
+                    assert_eq!(t.counters(back, types::counters::PLUS1), 1, "{at}");
+                }
+            }
+        }
+        // "Exile target creature. At the beginning of the next end step, return that card to
+        // the battlefield under its owner's control with a +1/+1 counter on it."
+        let mut t = main_phase();
+        let one = merged(&mut t, on_top);
+        cast_resolve(&mut t, P0, "Otherworldly Journey", &[obj(one)]);
+        assert!(t.in_exile("Gemrazer"), "{}", t.dump_log());
+        t.advance_to(P0, Step::End);
+        t.resolve_all();
+        let back = t.named_on_battlefield("Gemrazer");
+        assert_eq!(back.len(), 1, "on top {on_top}\n{}", t.dump_log());
+        // Returned to a hand, it isn't found there: "Return target creature you control to its
+        // owner's hand." and Feign Death's ability asks for a creature that died.
+        let mut t = main_phase();
+        let one = merged(&mut t, on_top);
+        cast_resolve(&mut t, P0, "Feign Death", &[obj(one)]);
+        cast_resolve(&mut t, P1, "Unsummon", &[obj(one)]);
+        assert!(t.in_hand(P0, "Gemrazer"), "{}", t.dump_log());
+    }
+}
+
+#[test]
+fn abilities_of_and_about_a_merged_permanent_find_each_of_its_cards() {
+    cr!("702.55b", "702.55c", "702.167c", "713.8c", "731.3c");
+    // Blind Hunter with Gemrazer merged on top of it or beneath it: "Haunt (When this creature
+    // dies, exile it haunting target creature.)", "When this creature enters or the creature it
+    // haunts dies, target player loses 2 life and you gain 2 life."
+    for on_top in [false, true] {
+        let mut t = main_phase();
+        let hunter = t.battlefield(P0, "Blind Hunter");
+        let giant = t.battlefield(P1, "Hill Giant");
+        mutate_with(&mut t, P0, "Gemrazer", hunter, on_top);
+        t.answer_targets(P0, &[obj(giant)]);
+        t.g.destroy(hunter, None);
+        t.resolve_all();
+        let exiled = [Zone::Exile; 2];
+        let both = zones_of(&t, ["Blind Hunter", "Gemrazer"]);
+        assert_eq!(both, exiled, "on top {on_top}\n{}", t.dump_log());
+        t.answer_targets(P0, &[Entity::Player(P1)]);
+        t.g.destroy(giant, None);
+        t.resolve_all();
+        let life = (t.life(P0), t.life(P1));
+        assert_eq!(life, (22, 18), "on top {on_top}\n{}", t.dump_log());
+    }
+    // "Craft with one or more creatures": "Wretched Bonemass's power and toughness are each
+    // equal to the total power of the exiled cards used to craft it.", the 2 and the 3 of a
+    // Chittering Host's cards.
+    let mut t = main_phase();
+    let altar = t.battlefield(P0, "Altar of the Wretched // Wretched Bonemass");
+    let host = melded(&mut t, P0, RATS, "Chittering Host");
+    t.lands(P0, "Swamp", 4);
+    t.answer_choose(P0, &[obj(host)]);
+    t.activate(P0, altar, 1, &[]).expect("craft");
+    t.resolve_all();
+    assert_eq!(zones_of(&t, RATS), [Zone::Exile; 2], "{}", t.dump_log());
+    let bonemass = t.named_on_battlefield("Wretched Bonemass");
+    assert_eq!(bonemass.len(), 1, "{}", t.dump_log());
+    assert_eq!(t.pt(bonemass[0]), (5, 5), "{}", t.dump_log());
+    // "Exile enchanted creature and all Auras attached to it. At the beginning of the next end
+    // step, return that card to the battlefield under its owner's control. If you do, return the
+    // other cards exiled this way ...": both cards return first, at the same time. "Whenever
+    // Satoru and/or one or more other nontoken creatures you control enter, if none of them were
+    // cast or no mana was spent to cast them, draw a card."
+    let mut t = main_phase();
+    let host = melded(&mut t, P0, RATS, "Chittering Host");
+    t.lands(P0, "Plains", 6);
+    cast_resolve(&mut t, P0, "Flickerform", &[obj(host)]);
+    let aura = t.named_on_battlefield("Flickerform")[0];
+    t.activate(P0, aura, 0, &[]).expect("activated");
+    t.resolve_all();
+    t.battlefield(P0, "Satoru, the Infiltrator");
+    t.library_top(P0, "Island");
+    t.library_top(P0, "Island");
+    let hand = t.hand_size(P0);
+    t.advance_to(P0, Step::End);
+    t.resolve_all();
+    assert_eq!(
+        zones_of(&t, RATS),
+        [Zone::Battlefield; 2],
+        "{}",
+        t.dump_log()
+    );
+    assert_eq!(t.named_on_battlefield("Flickerform").len(), 1);
+    assert_eq!(t.hand_size(P0), hand + 1, "{}", t.dump_log());
+    // "Exile target creature and all Auras attached to it. Note the number and kind of counters
+    // that were on that creature. When this artifact leaves the battlefield or becomes untapped,
+    // return that exiled card to the battlefield under its owner's control tapped with the noted
+    // number and kind of counters on it."
+    let mut t = main_phase();
+    let coffin = t.battlefield(P0, "Tawnos's Coffin");
+    let host = melded(&mut t, P1, RATS, "Chittering Host");
+    t.g.add_counters(obj(host), types::counters::PLUS1, 2, None);
+    t.lands(P0, "Swamp", 3);
+    t.activate(P0, coffin, 0, &[obj(host)]).expect("activated");
+    t.resolve_all();
+    assert_eq!(zones_of(&t, RATS), [Zone::Exile; 2], "{}", t.dump_log());
+    t.g.destroy(coffin, None);
+    t.resolve_all();
+    for name in RATS {
+        let back = t.named_on_battlefield(name);
+        assert_eq!(back.len(), 1, "{name}\n{}", t.dump_log());
+        assert_eq!(t.counters(back[0], types::counters::PLUS1), 2, "{name}");
+        assert!(t.g.obj(back[0]).tapped, "{name}");
+    }
 }
 
 // --- 4. The choice of a copy of Primal Clay --------------------------------------------------

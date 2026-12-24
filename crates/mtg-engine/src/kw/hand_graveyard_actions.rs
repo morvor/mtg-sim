@@ -72,10 +72,13 @@ impl KeywordRules for HandGraveyardActions {
         ctx: &Ctx,
     ) -> Option<bool> {
         if name == SOURCE_OR_NEXT {
-            return Some(
-                ctx.source
-                    .is_some_and(|s| s == id || g.obj(s).next == Some(id)),
-            );
+            return Some(ctx.source.is_some_and(|s| {
+                s == id
+                    || g.obj(s).next.is_some_and(|n| {
+                        // (Each of a melded or merged permanent's cards: CR 713.8c, 731.3c.)
+                        n == id || crate::merge::found_objects(g, n).contains(&id)
+                    })
+            }));
         }
         if name == TOP_OF_GRAVEYARD {
             let o = g.obj(id);
@@ -100,7 +103,7 @@ impl KeywordRules for HandGraveyardActions {
             return Some(true);
         }
         // The zone it was in before (its previous incarnation, CR 400.7).
-        let prev_zone = o.prev.map(|p| g.obj(p).zone);
+        let prev_zone = crate::merge::left_as(g, id).map(|p| g.obj(p).zone);
         Some(match (from, prev_zone) {
             ("battlefield", Some(crate::object::Zone::Battlefield)) => true,
             ("library", Some(crate::object::Zone::Library(_))) => true,

@@ -421,10 +421,10 @@ impl KeywordRules for Craft {
                     source: Some(src),
                 })
                 .collect();
-            let exiled: Vec<ObjectId> = g
-                .move_objects(moves)
+            let exiled: Vec<ObjectId> = g.move_objects(moves).into_iter().flatten().collect();
+            // (Each of a melded or merged permanent's cards: CR 713.8c, 731.3c.)
+            let exiled = crate::merge::found_all(g, exiled)
                 .into_iter()
-                .flatten()
                 .filter(|o| g.obj(*o).zone == Zone::Exile)
                 .collect();
             g.objects[src.0 as usize].linked.insert(CRAFT_LINK, exiled);

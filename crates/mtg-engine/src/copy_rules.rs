@@ -543,18 +543,20 @@ pub fn token_copy_sources(g: &mut Game, sel: &Sel, ctx: &mut Ctx) -> Vec<ObjectI
     if !matches!(sel, Sel::Var(_)) {
         return objs;
     }
-    objs.into_iter()
-        .map(|o| match g.obj(o).prev {
-            Some(p)
-                if g.obj(o).zone != Zone::Battlefield
-                    && !g.is_live(p)
-                    && g.obj(p).zone == Zone::Battlefield =>
-            {
-                p
-            }
-            _ => o,
-        })
-        .collect()
+    let mut sources = Vec::new();
+    for o in objs {
+        let left = crate::merge::left_as(g, o).filter(|p| {
+            g.obj(o).zone != Zone::Battlefield
+                && !g.is_live(*p)
+                && g.obj(*p).zone == Zone::Battlefield
+        });
+        match left {
+            // Each card of a melded or merged permanent was that one permanent.
+            Some(p) if sources.contains(&p) => {}
+            _ => sources.push(left.unwrap_or(o)),
+        }
+    }
+    sources
 }
 
 /// Creates a copy of a card as an object of kind `CardCopy` in `zone`.

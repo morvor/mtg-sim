@@ -1246,15 +1246,8 @@ fn plan_effect(
         Effect::Move { what, to } => {
             let what = &earlier.narrowed(g, what, ctx);
             let what = &crate::attach::only_enterable(g, what, to, ctx);
-            let objs: Vec<ObjectId> = g
-                .resolve_objects(what, ctx)
-                .into_iter()
-                .filter_map(|o| {
-                    let e = Entity::Object(o);
-                    let found = g.found_after_move(e, ctx);
-                    crate::zones::target_not_source_moved(ctx, what, e, found).object()
-                })
-                .collect();
+            let objs = g.resolve_objects(what, ctx);
+            let objs = crate::zones::found_to_move(g, what, objs, ctx);
             earlier.note(g, what, &objs, ctx);
             let mut moves = g.destination_moves(objs, to, ctx);
             g.put_by_chooser(what, to, ctx, &mut moves);
@@ -1273,14 +1266,7 @@ fn plan_effect(
             // As `Game::exec` exiles them: what an earlier part of the effect or the cost
             // moved (CR 400.7j), and not what the spell or ability can't cause its player to
             // exile (CR 101.2; The Master, Multiplied).
-            let objs: Vec<ObjectId> = objs
-                .into_iter()
-                .filter_map(|o| {
-                    let e = Entity::Object(o);
-                    let found = g.found_after_move(e, ctx);
-                    crate::zones::target_not_source_moved(ctx, what, e, found).object()
-                })
-                .collect();
+            let objs = crate::zones::found_to_move(g, what, objs, ctx);
             let cause = crate::rule_statics::sacrifice_causes::cause_of(ctx);
             let moves = objs
                 .iter()
@@ -1746,7 +1732,7 @@ fn plan_effect(
             let what = g
                 .resolve_sel(what, ctx)
                 .into_iter()
-                .map(|t| g.found_after_move(t, ctx))
+                .flat_map(|t| g.all_found_after_move(t, ctx))
                 .collect();
             Plan::Counters {
                 how: crate::event_causes::CounterPut::of(ctx),

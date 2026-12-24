@@ -2980,3 +2980,16 @@ Left by the review fixes of work item cr-update-2026-11 (Dec 12).
   `automatic-mana-payment`; `plan_with_filters`): those that cost mana are only planned when nothing else pays, and one of them, with whatever
   the rest takes, before several. {3} with two Mountains, Izzet Signet and Skirk Prospector sacrifices the Prospector, and {U}{R}{1} with a
   Mountain, Izzet and Golgari Signet, Ashnod's Altar and Memnite the Memnite. (Where several are planned, nothing is taken unless it has to be.)
+- **Life paid for mana counts as gone with Ashiok, Wicked Manipulator** (S-M; older; `mana_abilities.rs`, `Planner`, `life_lasts`): "If you would
+  pay life while your library has at least that many cards in it, exile that many cards from the top of your library instead." So at 1 life two
+  Mana Confluences can both be activated (119.4), but Night's Whisper isn't listed, nor is that payment planned. And the life the cost's other
+  parts take isn't kept from what the mana takes (`cost_needs::life_needed` is 0 then): Bitter Triumph is listed at 3 life with two Caves of
+  Koilos, whose damage leaves 2, and casting it is reversed.
+- **"Another card" in a trigger about another creature doesn't leave out that creature** (S; older; `oracle/patterns/other_than_trigger_object.rs`):
+  "another" is read as "other than the source" (`Filter::Other`), so when Grizzly Bears with three +1/+1 counters dies, its own card is
+  offered for Colfenor, the Last Yew ("one other target creature card with lesser toughness"; ruling 2020-11-10: it can't be targeted), Puca's
+  Covenant and Illicit Masquerade. No other card's trigger has this shape. `rebind_other` does this for the intervening "if" only; the targets
+  of a "dies" trigger need the same (`Not(In(TriggerObject))`, which must stand for each card of a melded or merged creature, 713.8c).
+- **A payment that takes many objects for mana that depends on them is planned slowly** (S, speed only; older; `mana_abilities.rs`,
+  `fewer_objects`): it's planned again without each of them in turn. {50} with Squandered Resources and 27 lands takes 1.1 s in a debug build,
+  {80} with 42 lands 9 s. Lands alike needn't each be left out.

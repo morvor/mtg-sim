@@ -123,6 +123,12 @@ pub fn exec_exile_until(g: &mut Game, objs: Vec<ObjectId>, until: &UntilEvent, c
     if exiled.is_empty() {
         return;
     }
+    // Each of the cards of a melded or merged permanent returns (CR 713.8c, 731.3c).
+    let each = |(o, zone): (ObjectId, Zone)| {
+        let of_it = crate::merge::found_objects(g, o).into_iter();
+        of_it.map(move |o| (o, zone))
+    };
+    let exiled = exiled.into_iter().flat_map(each).collect();
     let id = g.new_effect_id();
     g.untils.push(UntilEffect {
         id,

@@ -40,7 +40,8 @@ pub const TESTED_PRIOR: Var = vars::USER + 31_401;
 /// (and what it was before its latest zone change as [`TESTED_PRIOR`]).
 pub fn history_holds(g: &Game, id: ObjectId, cond: &Condition, ctx: &Ctx) -> bool {
     let mut c = testing(ctx, id);
-    let prior: Vec<Entity> = g.obj(id).prev.map(Entity::Object).into_iter().collect();
+    let prior = crate::merge::left_as(g, id).map(Entity::Object);
+    let prior: Vec<Entity> = prior.into_iter().collect();
     c.vars.insert(TESTED_PRIOR, prior);
     g.eval_cond(cond, &c)
 }
