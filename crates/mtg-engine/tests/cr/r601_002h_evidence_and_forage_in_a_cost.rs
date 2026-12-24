@@ -181,6 +181,29 @@ fn a_mana_ability_doesnt_exile_the_evidence() {
     }
 }
 
+/// Crimestopper Sprite ({2}{U}) with Teval, Arbiter of Virtue ("Spells you cast have delve.")
+/// and one Island: Craw Wurm, of mana value 6, is left as the evidence and two of the six
+/// Llanowar Elves pay for {2}, wherever in the graveyard the Wurm is.
+#[test]
+fn delve_leaves_the_evidence() {
+    cr!("118.3", "601.2b", "601.2h", "701.59a", "701.59b", "702.66a");
+    interp!("default-cost-helpers");
+    supported("Teval, Arbiter of Virtue");
+    for place in [0, 3, 6] {
+        let mut cards = vec!["Llanowar Elves"; 6];
+        cards.insert(place, "Craw Wurm");
+        let (mut t, _) = graveyard(&cards);
+        t.battlefield(P0, "Teval, Arbiter of Virtue");
+        t.lands(P0, "Island", 1);
+        let sprite = t.hand(P0, "Crimestopper Sprite");
+        assert!(can_cast(&mut t, P0, sprite, CastMethod::Normal));
+        t.cast(P0, sprite).kicked(true).go();
+        assert!(asked_to_pay(&t, "collect evidence"), "{place}");
+        let taken = ["Craw Wurm", "Llanowar Elves", "Llanowar Elves"];
+        assert_eq!(exiled(&t), taken, "{place}");
+    }
+}
+
 /// Camellia, the Seedmiser ("{2}, Forage: ...") with Krark-Clan Ironworks ("Sacrifice an
 /// artifact: Add {C}{C}."): the only Food isn't sacrificed for the mana.
 #[test]

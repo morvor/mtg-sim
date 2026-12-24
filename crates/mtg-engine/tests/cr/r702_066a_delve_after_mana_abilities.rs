@@ -104,6 +104,35 @@ fn a_spell_only_delve_after_a_mana_ability_can_pay_for_is_castable() {
 }
 
 #[test]
+fn mana_that_may_be_spent_only_on_some_spells_counts_too() {
+    cr!("106.6", "601.2g", "702.66a");
+    interp!("castability-is-optimistic");
+    // Tasigur, the Golden Fang ({5}{B}): {B} from Delighted Halfling ("{T}: Add one mana of any
+    // color. Spend this mana only to cast a legendary spell, and that spell can't be
+    // countered."), {R}{R} from Tinder Wall ("Sacrifice this creature: Add {R}{R}."), two
+    // cards in the graveyard and then the Wall's. Gurmag Angler ({6}{B}, not legendary) with
+    // one card more is listed as well, but casting it is reversed.
+    for (name, cards, castable) in [
+        ("Tasigur, the Golden Fang", 2, true),
+        ("Gurmag Angler", 3, false),
+    ] {
+        supported(name);
+        let mut t = TestGame::new(2);
+        t.battlefield(P0, "Delighted Halfling");
+        let wall = t.battlefield(P0, "Tinder Wall");
+        for _ in 0..cards {
+            t.graveyard(P0, "Forest");
+        }
+        t.set_step(P0, Step::PrecombatMain);
+        let card = t.hand(P0, name);
+        assert!(can_cast(&mut t, P0, card, CastMethod::Normal), "{name}");
+        assert_eq!(t.cast(P0, card).try_go().is_ok(), castable, "{name}");
+        assert_eq!(t.in_exile("Tinder Wall"), castable, "{name}");
+        assert_eq!(t.on_battlefield(wall), !castable, "{name}");
+    }
+}
+
+#[test]
 fn mana_of_a_chosen_color_is_the_color_the_payment_needs() {
     cr!("601.2g", "601.2h", "702.66a");
     // Lotus Petal: "{T}, Sacrifice this artifact: Add one mana of any color." With five

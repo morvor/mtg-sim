@@ -596,14 +596,15 @@ pub(crate) fn mana_permanents_for(
 
 /// Those of `cards`, in `p`'s graveyard, that something other than `parts` of the cost of the
 /// spell `spell` can take (delve) with the parts still payable: in order, each that can go
-/// with those before it. No card pays for both (CR 118.3): Treasure Cruise escaping with
-/// Underworld Breach leaves three cards for the escape cost.
+/// with those before it, but if evidence is collected those of the least mana value first, so
+/// that as many as possible can go. No card pays for both (CR 118.3): Treasure Cruise
+/// escaping with Underworld Breach leaves three cards for the escape cost.
 pub(crate) fn spared(
     g: &Game,
     p: PlayerId,
     parts: &[CostPart],
     spell: ObjectId,
-    cards: Vec<ObjectId>,
+    mut cards: Vec<ObjectId>,
 ) -> Vec<ObjectId> {
     let parts: Vec<&CostPart> = parts.iter().collect();
     if !parts.iter().any(|c| judged_together(c)) {
@@ -612,6 +613,9 @@ pub(crate) fn spared(
     let mut ctx = Ctx::new(Some(spell), p);
     ctx.cost_of = Some(CostOf::Spell);
     let mut takes = Takes::of(g, p, &parts, Some(spell), None, &ctx);
+    if !takes.evidence.0.is_empty() {
+        cards.sort_by_key(|c| g.mana_value_of(*c));
+    }
     let mut out = Vec::new();
     for c in cards {
         let mut rest = takes.clone();

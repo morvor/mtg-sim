@@ -78,7 +78,8 @@ impl KeywordRules for Delve {
         let spared =
             |g: &Game, cards: Vec<ObjectId>| cost_order::spared(g, p, &cost.parts, spell, cards);
         let there = spared(g, g.player(p).graveyard.clone()).len() as u32;
-        if let Some((plan, _)) = plan_with_fed_cards(g, p, spell, &chars, &method, cost, there) {
+        let plan = plan_with_fed_cards(g, p, spell, &chars, &method, cost, there, false);
+        if let Some((plan, _)) = plan {
             for (src, types) in plan {
                 activate_planned(g, p, &src, types, Some(spell));
             }
@@ -171,9 +172,9 @@ impl KeywordRules for Delve {
         let cards = g.player(p).graveyard.iter().copied();
         let cards = cards.filter(|c| *c != card).collect();
         let there = cost_order::spared(g, p, &cost.parts, card, cards).len() as u32;
-        let fed = plan_with_fed_cards(g, p, card, chars, method, cost, there).map_or(0, |x| x.1);
+        let plan = plan_with_fed_cards(g, p, card, chars, method, cost, there, true);
         if let Some(m) = cost.mana.as_mut() {
-            m.reduce_generic(there + fed);
+            m.reduce_generic(there + plan.map_or(0, |(_, fed)| fed));
         }
     }
 
@@ -232,7 +233,10 @@ fn fed_by_mana_abilities(
 /// first ([`fed_by_mana_abilities`]): the planned activations of those permanents' mana
 /// abilities, in order, and how many of their cards are exiled. `None` if the cost can be
 /// paid without them, or if no such payment is found. Whether the spell can be cast and how
-/// it's paid for are both decided with this, so a cast that's offered can be paid for.
+/// it's paid for are both decided with this, so a cast that's offered can be paid for (but
+/// for mana that may be spent only on some spells, which the check, `check_only`, counts for
+/// any: register `castability-is-optimistic`).
+#[allow(clippy::too_many_arguments)]
 fn plan_with_fed_cards(
     g: &Game,
     p: PlayerId,
@@ -241,6 +245,7 @@ fn plan_with_fed_cards(
     method: &CastMethod,
     cost: &Cost,
     there: u32,
+    check_only: bool,
 ) -> Option<(Vec<(ManaSource, Vec<ManaType>)>, u32)> {
     let m = cost.mana.as_ref()?;
     let left = generic(m).checked_sub(there).filter(|n| *n > 0)?;
@@ -249,6 +254,7 @@ fn plan_with_fed_cards(
         return None;
     }
     let mut spend = spend_context(g, p, spell, chars, method, cost, KeywordKind::Delve);
+    spend.check_only = check_only;
     if there > 0 {
         spend.cost_needs.push(exiled_for_delve(g, p, spell, there));
     }
