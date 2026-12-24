@@ -34,6 +34,7 @@ use mtg_engine::keywords::KeywordKind;
 use mtg_engine::mana::{Mana, ManaType};
 use mtg_engine::object::{CastMethod, Characteristics, FaceState, Zone};
 use mtg_engine::properties::layer_order;
+use mtg_engine::turn::Step;
 use mtg_engine::types::CardType;
 use mtg_engine::card::CardDef;
 use mtg_engine::{Game, GameConfig, ObjectId, PlayerId};
@@ -539,7 +540,7 @@ fn activation_reasons(g: &Game, p: PlayerId, b: &Board, src: ObjectId, a: &Abili
     // Rules the word before the ability adds to it. Something may allow activating exhaust
     // abilities again (CR 702.177b), or change what has attacked.
     let begins = |w: &str| text.starts_with(w);
-    let so_far = |m: &std::collections::BTreeMap<u64, u32>| m.get(&a.uid).copied().unwrap_or(0);
+    let so_far = |m: &BTreeMap<u64, u32>| m.get(&a.uid).copied().unwrap_or(0);
     if begins("max speed") && g.player(p).speed != Some(4) {
         r.hard.push("without max speed (702.178a)");
     }

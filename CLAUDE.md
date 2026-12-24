@@ -56,7 +56,7 @@ tiers.
 | `card.rs` | `CardDef` from Scryfall, `CardDb`, `card("Name")` |
 | `card_tiers.rs` | Card tiers (unsupported < compiled < round-trip < verified), the `docs/verified-cards.tsv` loader, the strict-mode deck check |
 | `testing.rs` | `TestGame` harness + `ScriptedAgent` |
-| `properties/` | Metamorphic properties of whole games (seat symmetry, snapshots, rollback, determinism; `docs/PROPERTIES.md`), tested by `tests/properties/` |
+| `properties/` | Metamorphic properties of whole games (seat symmetry, snapshots, rollback, determinism; copies, payments, combat damage, layer order; `docs/PROPERTIES.md`; legal actions and hidden cards shown: `mtg-api`'s `exact.rs`, `shown.rs`), tested by `tests/properties/` |
 | `agents.rs` | `RandomAgent` |
 | `cards/` | **Hand-written card abilities**, a staging area being emptied by compiling them (`ManualAbility`, one file per card; policy in `cards/mod.rs`) |
 | `kwa/` | **Keyword action registry** (CR 701): one file per action; see also `keyword_actions*.rs` |

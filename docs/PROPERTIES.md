@@ -481,6 +481,10 @@ Each was fixed, with a regression test citing the rules:
 | hidden | A request's `id` was the number of decisions the game had asked of every player, so a seat could tell that another player had been asked something private (whether to begin the game with a Leyline from their opening hand) | 400.2, 402.3, 103.6 | the id numbers the seat's own decisions (`ProtocolAgent`; `docs/AGENT_PROTOCOL.md`) | `crates/mtg-api/tests/hidden_information.rs` (`request_ids_dont_count_other_players_hidden_decisions`) |
 | hidden | Cards looked at and then exiled face down by a separate instruction ("Look at the top two cards of target opponent's library and exile those cards face down", Petty Larceny) couldn't be looked at, though they could be cast: the offer to cast one depended on what it was | 406.3, 406.3b | the player who looked at them may go on looking at them | `tests/cr/r406_003_look_then_exile_face_down.rs` |
 | determinism, snapshot | The loop watch's game states (hashes of the game at priority, CR 733.3, 104.4b) held the ids of abilities in continuous effects and of mana riders, drawn from the process-wide counter, so two runs of one game, or a game and its copy, saw different states (`--seed 41`, game 18 of 120, judge-audit-2's review) | 733.3, 104.4b | the fingerprint leaves those ids out (`ability::without_ability_uids`; register `mandatory-loop-detection`) | `tests/properties/loop_watch.rs` |
+| payment (14) | Mana that could be spent as though it were mana of any color (Chromatic Orrery, Mycosynth Lattice) couldn't pay a Phyrexian symbol, so spells were neither offered nor castable | 107.4f, 609.4b | such mana pays every colored symbol (`as_though::payment_cost`) | `tests/cr/property_tests_3.rs` |
+| payment (14) | "Can't reduce the mana in that cost to less than one mana" (Training Grounds) counted a Phyrexian symbol announced as life as the one mana, so an ability cost no mana | 107.4f, 118.7, 601.2b, 601.2f | the mana announced is what's counted (`hybrid_halves::reduced_to_one_mana`; register, provisional: `one-mana-minimum-counts-the-mana-announced`) | same file |
+| actions (9) | Casting for a mutate cost was offered with no non-Human creature its owner owns to target | 601.2c, 702.140a | the targets a way of casting adds are checked (`KeywordRules::added_targets`) | same file |
+| seat, `--kind range` (12) | When the game was a draw for several players (limited range of influence), they left one by one in seat order, so the last one's objects stayed in a game already over | 104.4e, 104.5, 801.15 | they leave together (`Game::draw_for`, `finish_leaving`) | same file |
 
 Not bugs in the rules, but found and handled by the properties:
 
@@ -530,22 +534,29 @@ Not bugs in the rules, but found and handled by the properties:
 * **Rollback checks are sampled in long games**: the first 30 actions a game's players
   start, then every fifth (each check copies and prints the whole game).
 * **Copies.** The static check copies permanents in four ways and spells by
-  `copy::copy_spell`; copies of activated and triggered abilities aren't covered, and a
-  spell copy's resolution is only compared for permanent spells (as a token). "Enters as
-  a copy" uses Clone, Sculpting Steel, Copy Enchantment or Vesuva, so a planeswalker or
-  battle is copied only as a token and by becoming a copy. About 745 copies couldn't be made in
+  `copy::copy_spell`. Property 11 compares the copies of abilities and of instants and
+  sorceries as they resolve, in its fixture: about 5,600 whose text asks how they were cast
+  or activated aren't compared, a copy keeps the original's targets (choosing new ones, CR
+  707.10c, isn't covered), and abilities the fixture doesn't trigger aren't reached. About 745 copies couldn't be made in
   the fixture (mostly spells with no legal target there or costs it can't pay). The
   dynamic check's script is short (entering, the first four activated abilities with the
   default choices, an attack, the next turn), and it stops once the card leaves the
   battlefield.
 * **Hidden information** is checked where random play goes: decisions random agents
   reach, with random decks and two fixed decks of secrets. Cards a decision shows from a
-  library are taken to be legitimately shown; a decision that wrongly showed another
-  player's library card wouldn't be caught.
+  library are checked against the texts of what's resolving (property 13), which bounds
+  them: with "that many" or X, any number of the top cards passes, and the cards *told* to
+  a player outside a decision's options are left to property 6.
 * **Mana payment** covers the 21 sources of the catalog: no mana abilities that cost mana
   (filter lands, which the payer plans one per payment), no conditional mana (Eldrazi
-  Temple), no cost changes, convoke, delve or improvise, no "as though mana of any color",
-  and at most five sources.
+  Temple), no convoke, delve or improvise, the cost changes and "as though" permissions of
+  property 14 only, and at most five sources.
+* **Legal actions** (property 9) are tried with the engine's own casting and activation, so
+  an action both the list and the casting get wrong in the same way shows only when a reason
+  read from the texts speaks against it. Reasons are read with simple patterns: the soft ones
+  ("another object or effect may forbid it") are only counted. Modes, targets, alternative
+  payments and combat declarations aren't tried one by one (`castability-is-optimistic`
+  lists what the list leaves open).
 * **Combat damage** covers two players, blockers blocking several attackers only through
   bands, no "bands with other", no damage prevention or redirection, and no "assigns
   combat damage as though it weren't blocked".

@@ -1,6 +1,7 @@
 //! Bugs the properties 9 to 14 of `docs/PROPERTIES.md` found (work item property-tests-3).
 
 use crate::r601_audit_common::{can_cast, supported, untapped_lands};
+use crate::r800_common::ranged;
 use mtg_engine::decision::Answer;
 use mtg_engine::keywords::KeywordKind;
 use mtg_engine::object::CastMethod;
@@ -153,5 +154,42 @@ fn a_spell_is_offered_for_its_mutate_cost_only_with_a_creature_to_target() {
         let c = t.hand(P0, "Migratory Greathorn");
         assert_eq!(can_cast(&mut t, P0, c, mutate.clone()), ok, "{creature:?}");
         assert!(can_cast(&mut t, P0, c, CastMethod::Normal), "{creature:?}");
+    }
+}
+
+/// Divine Intervention: "When you remove the last intervention counter from this enchantment,
+/// the game is a draw." With a range of influence of one, in a game of four, the game is a draw
+/// for its controller and both neighbors, who leave together (104.4e, 104.5), and the last
+/// player has won at once (104.2a): nobody's objects leave a game that's over, whatever the seats
+/// (limited-range games, property 1, seat symmetry). The engine took the objects of the first of
+/// them to leave, not of the last.
+#[test]
+fn players_for_whom_the_game_is_a_draw_leave_it_together() {
+    cr!("104.2a", "104.4e", "104.5");
+    supported("Divine Intervention");
+    for seat in 0..4 {
+        let mut t = ranged(4, 1);
+        let p = |i: u8| PlayerId((seat + i) % 4);
+        for i in 0..4 {
+            t.battlefield(p(i), "Grizzly Bears");
+            t.lands(p(i), "Forest", 2);
+        }
+        let di = t.battlefield(p(0), "Divine Intervention");
+        t.g.objects[di.0 as usize]
+            .counters
+            .insert("intervention".into(), 1);
+        t.set_step(p(3), Step::End);
+        t.advance_to(p(0), Step::Upkeep);
+        t.resolve_all();
+        assert_eq!(t.g.result, Some(mtg_engine::game::GameResult::Win(vec![p(2)])));
+        for i in [3, 0, 1] {
+            assert!(t.g.drew_game(p(i)), "seat {seat}: {i}");
+            assert!(t.g.player(p(i)).left_game, "seat {seat}: {i}");
+        }
+        for i in 0..4 {
+            let bears = t.g.find_in_zone(Zone::Battlefield, "Grizzly Bears");
+            let theirs = bears.iter().filter(|b| t.g.obj(**b).owner == p(i));
+            assert_eq!(theirs.count(), 1, "seat {seat}: {i}");
+        }
     }
 }
