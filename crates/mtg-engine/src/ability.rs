@@ -5362,7 +5362,8 @@ pub enum Effect {
     /// "Note the type [and amount] of mana spent to pay this activation cost": records the
     /// mana spent on the resolving ability's cost for the abilities linked to this one
     /// (CR 607.2e), read with [`ManaProduction::Noted`]. With `amount`, every mana spent
-    /// is noted; otherwise one type (its controller chooses if several types were spent).
+    /// is noted; otherwise one type: that of the mana that paid the activation cost, which
+    /// its controller says as they pay if several types were spent (`noted_mana::choose_type`).
     /// Noting again replaces the note; with no mana spent nothing is noted.
     NoteManaSpent {
         amount: bool,
