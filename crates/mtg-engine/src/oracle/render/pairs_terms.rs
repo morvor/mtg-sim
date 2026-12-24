@@ -215,7 +215,8 @@ impl Renderer<'_> {
         let Filter::And(v) = affected else {
             return None;
         };
-        let [Filter::Spell, Filter::ControlledBy(PlayerRel::You), Filter::Custom(n)] = v.as_slice()
+        let [Filter::Spell, Filter::ControlledBy(PlayerRel::You) | Filter::CastBy(PlayerRel::You), Filter::Custom(n)] =
+            v.as_slice()
         else {
             return None;
         };

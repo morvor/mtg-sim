@@ -68,6 +68,57 @@ fn shadow_gives_split_second_to_spells_cast_with_artifact_mana() {
 }
 
 #[test]
+fn shadows_split_second_lasts_while_shadow_is_there_and_reaches_spells_on_the_stack() {
+    // "Each spell you cast has split second if mana from an artifact was spent to cast it":
+    // a continuous effect, which "applies at any given moment to whatever its text indicates"
+    // (CR 611.3a) while Shadow is on the battlefield (CR 611.3b).
+    cr!("611.3a", "611.3b", "702.61a", "702.61b");
+    interp!("cast-grant-have-after-cast");
+    assert_supported(&["Shadow the Hedgehog", "Commandeer"]);
+    // P0 sacrifices Shadow to Ashnod's Altar (a mana ability, CR 702.61b) with Divination on
+    // the stack: P1 can respond to it again.
+    let mut t = TestGame::new(2);
+    let shadow = t.battlefield(P0, "Shadow the Hedgehog");
+    t.lands(P0, "Island", 2);
+    treasure(&mut t, P0);
+    t.lands(P1, "Mountain", 1);
+    let bolt = t.hand(P1, "Lightning Bolt");
+    let divination = t.hand(P0, "Divination");
+    let spell = t.cast(P0, divination).go();
+    assert!(has(&mut t, spell, KeywordKind::SplitSecond));
+    // (Put there now, so that paying for Divination didn't use it.)
+    let altar = t.battlefield(P0, "Ashnod's Altar");
+    assert!(t.cast(P1, bolt).target(P0).try_go().is_err());
+    t.answer_choose(P0, &[Entity::Object(shadow)]);
+    t.activate(P0, altar, 0, &[]).unwrap();
+    assert!(!has(&mut t, spell, KeywordKind::SplitSecond));
+    t.cast(P1, bolt).target(P0).go();
+    // Shadow arriving gives it to a spell already on the stack if its controller cast that
+    // spell with mana from an artifact, whoever controls it now: P1 gained control of P0's
+    // Divination with Commandeer.
+    for (whose, artifact) in [(P0, true), (P1, true), (P0, false)] {
+        let mut t = TestGame::new(2);
+        t.lands(P0, "Island", 2);
+        if artifact {
+            treasure(&mut t, P0);
+        } else {
+            t.lands(P0, "Island", 1);
+        }
+        t.lands(P1, "Island", 7);
+        let commandeer = t.hand(P1, "Commandeer");
+        let divination = t.hand(P0, "Divination");
+        let spell = t.cast(P0, divination).go();
+        t.cast(P1, commandeer).target(spell).go();
+        t.resolve();
+        assert_eq!(t.obj_now(spell).controller, P1);
+        assert!(!has(&mut t, spell, KeywordKind::SplitSecond));
+        t.battlefield(whose, "Shadow the Hedgehog");
+        let has_it = has(&mut t, spell, KeywordKind::SplitSecond);
+        assert_eq!(has_it, whose == P0 && artifact, "{whose:?} {artifact}");
+    }
+}
+
+#[test]
 fn rain_of_riches_gives_cascade_to_the_first_spell_cast_with_treasure_mana() {
     cr!("106.3", "702.85a");
     assert_supported(&["Rain of Riches"]);
