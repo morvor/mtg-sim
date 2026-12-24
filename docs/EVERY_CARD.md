@@ -31,6 +31,9 @@ cargo run --release -p mtg-sim -- --every-card --from 6437 --count 1 --game 0 --
   The opening hand holds two copies and enough lands (a stacked start,
   `GameConfig::top_of_library`), and the first draws bring the lands up to its mana
   value (or the mana value of its most expensive activated ability, if greater).
+  A few cards random cheap spells of their colors hardly ever make castable (Red Elemental
+  Blast, Hex, Daybreak Coronet) get chosen ones instead, of any color (`HELPERS`), and a
+  card that refers to the draft (Regicide) a drafted copy for each player (CR 905.2b).
   Cards that need more get the right game (`--kind`):
   - `commander`: a Commander game with the card as commander, or with a commander of its
     colors (a Background goes with a commander that can choose one);

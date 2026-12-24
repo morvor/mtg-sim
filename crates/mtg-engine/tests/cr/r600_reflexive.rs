@@ -2,6 +2,7 @@
 
 use super::r600_common::*;
 use mtg_engine::ability::*;
+use mtg_engine::decision::Answer;
 use mtg_engine::object::*;
 use mtg_engine::testing::*;
 use mtg_engine::types::*;
@@ -94,11 +95,8 @@ fn paying_a_cost_several_times_triggers_a_reflexive_ability_only_once() {
     // decayed."
     let mut t = TestGame::new(2);
     t.lands(P0, "Swamp", 7);
-    // Yes to "you may", then pay twice and stop.
-    t.answer_yes(P0, true);
-    t.answer_yes(P0, true);
-    t.answer_yes(P0, true);
-    t.answer_yes(P0, false);
+    // Pay twice: one choice of how many times.
+    t.answer(P0, DecisionKind::Number, Answer::Number(2));
     let a = t.enter(P0, "Tainted Adversary");
     t.settle();
     t.resolve();
@@ -115,8 +113,7 @@ fn paying_a_cost_several_times_triggers_a_reflexive_ability_only_once() {
     // Paying zero times: nothing triggers.
     let mut t = TestGame::new(2);
     t.lands(P0, "Swamp", 3);
-    t.answer_yes(P0, true);
-    t.answer_yes(P0, false);
+    t.answer(P0, DecisionKind::Number, Answer::Number(0));
     let a = t.enter(P0, "Tainted Adversary");
     t.settle();
     t.resolve();

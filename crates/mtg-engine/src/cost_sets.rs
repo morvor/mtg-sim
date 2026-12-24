@@ -341,13 +341,18 @@ inventory::submit! { crate::kw::KeywordRegistration(&TimesAnnounced) }
 /// stack), or those not announced yet while the spell's optional costs are being offered:
 /// the number of times is announced as it's cast (CR 601.2b), and paying it zero times is
 /// the least it can cost, so whether the spell could be cast doesn't depend on paying them.
-pub fn unannounced_repeats_left_out(g: &Game, card: ObjectId, c: &Cost) -> Cost {
+/// (With a number of times assumed, `CastOption::assumed_repeats`, in `ctx`, they count as
+/// announced that often.)
+pub fn unannounced_repeats_left_out(g: &Game, card: ObjectId, c: &Cost, ctx: &Ctx) -> Cost {
     if !crate::spell_costs::undecided(g, card) {
         return c.clone();
     }
     let announced = |name: &str| {
-        let si = g.obj(card).stack.as_deref();
-        si.is_some_and(|si| si.cast.paid.iter().any(|p| p.as_str() == name))
+        let on_stack = g.obj(card).stack.as_deref().map(|si| &si.cast);
+        on_stack
+            .into_iter()
+            .chain(ctx.cast.as_ref())
+            .any(|c| c.paid.iter().any(|p| p.as_str() == name))
     };
     let prefix = crate::kw::spell_cost_grammar::paid_times("");
     let mut out = c.clone();

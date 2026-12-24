@@ -34,11 +34,13 @@ pub fn custom_filter(g: &Game, name: &str, _id: ObjectId, _ctx: &Ctx) -> Option<
     }
 }
 
-/// Whether an instruction to discard `n` cards matching `filter` names cards chosen before
-/// it ("discard up to two cards" is a choice, then the discard), so that all of `cards`,
-/// the ones in the hand, are discarded and there's nothing left to choose.
-pub fn already_chosen(filter: &Filter, n: u32, cards: &[ObjectId]) -> bool {
-    matches!(filter, Filter::In(_)) && n as usize == cards.len()
+/// Whether an instruction to discard `n` cards matching `filter` leaves nothing to choose among
+/// `cards`, the ones in the hand: it discards all of them ("discards all nonland cards"), or
+/// names cards chosen before it ("discard up to two cards" is a choice, then the discard). The
+/// order they're put into the graveyard in is asked on its own (CR 404.3).
+pub fn no_choice(filter: &Filter, n: &Value, k: u32, cards: &[ObjectId]) -> bool {
+    let all = matches!(n, Value::HandSize(_)) || matches!(filter, Filter::In(_));
+    all && k as usize == cards.len()
 }
 
 /// Whether a filter asks nothing about the object's characteristics ("a card").

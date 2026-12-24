@@ -80,6 +80,7 @@ impl KeywordRules for ChoiceDefiningX {
         stack_obj: ObjectId,
         body: &Body,
         ctx: &mut Ctx,
+        _costs: crate::cost_choices::Costs<'_>,
     ) -> bool {
         // Already chosen (a copy of the ability copies the choice, CR 707.10).
         if ctx.vars.contains_key(&CHOSEN_DEFINING_X) || !activated_with_x(g, stack_obj) {

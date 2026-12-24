@@ -17,6 +17,7 @@ use crate::eval::Ctx;
 use crate::game::Game;
 use crate::keywords::KeywordKind;
 use crate::mana::ManaCost;
+use crate::object::{CastMethod, Characteristics};
 use crate::types::*;
 
 /// Context variables: the source and the ability uid of the activated ability whose cost
@@ -24,16 +25,31 @@ use crate::types::*;
 const ABILITY_SOURCE: Var = vars::USER + 4250;
 const ABILITY_UID: Var = vars::USER + 4251;
 /// Noted in the context of a cost reduction for a spell whose targets aren't chosen yet
-/// (`spell_costs::undecided`).
+/// (`spell_costs::undecided`): the most targets its text lets it have
+/// (`spell_cost_grammar::target_slots`), as the face being cast and the way it's cast.
 const TARGETS_UNDECIDED: Var = vars::USER + 4252;
 
 /// Notes in the context of the cost change `change` for the spell (or card) `spell` that a
 /// reduction counts the most targets it could have, while they aren't chosen yet: which
 /// costs could be paid is judged with the choices that make the spell cheapest.
-pub fn note_undecided_targets(g: &Game, spell: ObjectId, change: &CostChange, ctx: &mut Ctx) {
+pub fn note_undecided_targets(
+    g: &Game,
+    spell: ObjectId,
+    chars: &Characteristics,
+    method: &CastMethod,
+    change: &CostChange,
+    ctx: &mut Ctx,
+) {
     if crate::spell_costs::undecided(g, spell) && crate::spell_costs::is_reduction(change) {
-        ctx.nums.insert(TARGETS_UNDECIDED, 1);
+        let mutating = matches!(method, CastMethod::Keyword(KeywordKind::Mutate));
+        let slots = super::spell_cost_grammar::target_slots(g, spell, chars, mutating);
+        ctx.nums.insert(TARGETS_UNDECIDED, slots);
     }
+}
+
+/// The most targets noted for the spell ([`note_undecided_targets`]).
+pub(crate) fn slots_noted(ctx: &Ctx) -> Option<i64> {
+    ctx.nums.get(&TARGETS_UNDECIDED).copied()
 }
 
 /// Notes in the context of a cost-modifying effect the ability whose cost it changes.
@@ -76,10 +92,10 @@ impl KeywordRules for CostModifierValues {
 
     fn custom_value(&self, g: &Game, name: &str, ctx: &Ctx) -> Option<i64> {
         if name == SPELL_TARGETS {
-            if let Some(card) =
-                spell_of(g, ctx).filter(|_| ctx.nums.contains_key(&TARGETS_UNDECIDED))
-            {
-                return Some(super::spell_cost_grammar::most_targets(g, card, None));
+            if let (Some(card), Some(slots)) = (spell_of(g, ctx), slots_noted(ctx)) {
+                return Some(super::spell_cost_grammar::most_targets(
+                    g, card, slots, None,
+                ));
             }
             // The players and objects that are targets, each counted once (Hinata ruling:
             // "target creature" twice targeting the same creature counts one).

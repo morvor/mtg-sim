@@ -1635,6 +1635,18 @@ impl Game {
         prompt: &str,
         options: Vec<String>,
     ) -> usize {
+        self.ask_option_or(player, source, prompt, options, 0)
+    }
+
+    /// [`Self::ask_option`] with the option `default` as the default.
+    pub(crate) fn ask_option_or(
+        &mut self,
+        player: PlayerId,
+        source: Option<ObjectId>,
+        prompt: &str,
+        options: Vec<String>,
+        default: usize,
+    ) -> usize {
         if options.len() <= 1 {
             return 0;
         }
@@ -1648,7 +1660,7 @@ impl Game {
             },
         ) {
             Answer::Index(i) if i < n => i,
-            _ => 0,
+            _ => default,
         }
     }
 

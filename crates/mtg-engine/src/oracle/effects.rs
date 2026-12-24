@@ -795,6 +795,10 @@ pub fn parse_sentence(s: &str, b: &mut Builder) -> Option<Effect> {
             }
         }
         let e = parse_clause(r, b)?;
+        // "You may pay {1}{G} any number of times": how many times is the choice.
+        if matches!(e, Effect::PayAnyNumberOfTimes { .. }) {
+            return Some(e);
+        }
         return Some(Effect::May {
             who: PlayerRef::You,
             effect: Box::new(e),

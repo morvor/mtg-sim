@@ -2893,49 +2893,56 @@ Left by the review fixes of work item cr-update-2026-11 (Dec 12).
   verified; with 40 games it was cast. A sweep that covers it could take it off the verified list. Counting only the other
   lands (`colors[(i - i / 3) % colors.len()]`) would fix it, and changes the decks of two-color cards with Wastes too.
 
-## Left by verified-gap-5 (Dec 23)
+## Left by engine-fixes-dec23-5 (Dec 23)
 
-- **"Defending player" chosen with a target isn't remembered** (S). With several defending players, "target creature
-  defending player controls" (Yare, False Orders) stays legal if another defending player gains control of the target
-  before the spell resolves (CR 508.5a, 608.2b): `defending_player.rs` accepts any of them.
-- **The X offered doesn't count reductions that depend on the targets** (S). Killian, Ink Duelist and Fireball targeting a
-  creature: the maximum X offered is {2} too low (`default_x.rs`). Under-offered.
-- **Costs offered too often in combination** (S; the cast is reversed, as `castability-is-optimistic` says). An optional cost
-  after another one that changes the cost was declined (Hamlet Glutton's bargain); a combination of spree modes within the
-  offered maximum; a number of targets under Hinata, Dawn-Crowned; Bouncer's Beatdown's green creature when only a black one
-  makes it affordable.
-- **A question asked although every candidate must be chosen** (S). `Game::ask_entities` asks for "discards all" (Amnesia,
-  Trapfinder's Trick); register `questions-only-for-a-choice`. A change there reaches every caller.
-- **"Pay any number of times"** is asked as one question, then again for each payment (S).
-- **Rare impossible "you may" offers** (S). Gilgamesh, Master-at-Arms can offer an Equipment that no Samurai could have
-  attached, and Lynde, Cheerful Tormentor an opponent no Curse could be attached to (CR 608.2d; `draw_rules::can_choose`).
-- **Many copies of a permanent whose type depends on how many there are are slow to recompute** (M, speed only). `recompute`
-  takes 0.1 ms with 8 Phoenix Fleet Airships ("As long as you control eight or more permanents named Phoenix Fleet Airship,
-  this Vehicle is an artifact creature."), 4.5 ms with 32 and 32 ms with 64: about the cube of their number. One of the
-  card's two sweep games makes a token copy for each at every end step and is stopped after 60 seconds, so the card isn't
-  verified though every one of its structures is tested.
-
-### Found by the review of verified-gap-5's last fix (Dec 23), all older than the item, confirmed by scratch tests
-
-- **Awaken the Blood Avatar isn't listed when only sacrifices make it affordable** (S; a missing legal play). The back face of Extus,
-  Oriq Overlord costs {6}{B}{R}, {2} less for each creature sacrificed. With 2 Badlands and 3 creatures `Game::legal_actions`
-  has no cast of it, though casting it directly with 3 sacrificed works (register `castability-is-optimistic`).
-  `most_times_payable` (`kw/spell_cost_grammar.rs`) reads the abilities of the card in hand, its front face's: search the other
-  faces' too (the cost's name identifies it). By a text search, the only such card.
-- **Jötun Grunt survives on a partial payment** (M). CR 702.24a: "... either the entire set of costs is paid, or none of them is
-  paid. Partial payments aren't allowed." With 3 age counters and graveyards of 5 cards and 1 it stays, the split its ruling of
-  2006-07-15 forbids; also with 2 counters and graveyards of 2 and 0, 3 and 0, 3 and 1. `scaled` (`kw/cumulative_upkeep.rs`) has
-  no form for the part, so its copies are each judged alone. Fix: a joint check beside `life_payments_payable` (`casting.rs`),
-  a separate group for each (`target_groups::find_together`), made before anything is paid (734.1).
-- **Psychic Vortex survives when its controller can draw only one card a turn** (S-M). CR 121.2b: the player "can't pay a cost that
-  includes drawing multiple cards". With Spirit of the Labyrinth, Narset, Parter of Veils or Leovold, Emissary of Trest and 2 or
-  3 age counters, one card is drawn and it stays. Same cause and place: compare the sum of the draws with `draw_rules::draws_left`
-  (not "draw N cards", which 121.2a treats differently).
-- **`most_times_payable` counts objects that can't pay** (S; listed but never castable, the cast is reversed). It ignores the zone, the
-  tapped state and whether a permanent may be sacrificed: Torgaar and Dargo with creature cards in the graveyard, exile or
-  hand, Torgaar under Yasharn, Explosive Singularity with tapped creatures. Fix: `cost_needs::need_of` for the part.
-- **Two costs that remove counters are judged separately** (S; the cast is refused, nothing is paid). Hierophant Bio-Titan cast with
-  Falco Spara, Pactweaver or Dawnhand Dissident: with 8 lands and 2 counters it's listed and 2 are offered, one too many.
+- **A choice of objects or players with one possible answer is still asked** (M; harmless, register
+  `questions-only-for-a-choice`). An instruction to discard all of some cards no longer asks, but `Game::ask_entities` does with
+  one candidate, or when all of them must be chosen (the last Equipment, "sacrifice two lands" with two). Skipping it there
+  isn't right for every caller: some read the order of the answer (The Mimeoplasm: the first of the two cards exiled is the
+  one copied), and about 90 tests of what's offered look at such a question.
+- **Many copies of a permanent whose type depends on how many objects of a type there are** (S, speed only: "as long as you
+  control eight or more creatures, this is a creature" would still take time growing with the cube of their number;
+  `layer_independence.rs` is about effects that plainly don't change what the others count). A text search for "as long as
+  you control ... is a creature" found no other card than Phoenix Fleet Airship.
+- **`RandomAgent` doesn't look at which sets of modes can be paid for together** (S; `agents.rs`: `available` and `combinations`
+  of `Decision::ChooseModes`), so it sometimes picks one that can't and the casting is reversed. Changing it changes the
+  games of every sweep and seed.
+- **A permanent can be counted both for its mana and to be tapped for improvise or convoke when the cost of a spell depends
+  on its targets** (S; Bottle-Cap Blast; optimistic, register `castability-is-optimistic`): the spell is listed, then reversed.
+- **What isn't tried in full when a spell's cost depends on its targets** (register `unaffordable-choices-arent-offered`; everything
+  legal is offered then, so a default answer can be one that can't be paid for): X too high with more choices of targets than
+  `target_costs::TRIES` (S to M; Fireball, Crackle with Power, Rolling Thunder with Hinata and six or more creatures with
+  different taxes); the evidence Urgent Necropsy asks for by its targets (S); activated abilities that cost more by their target
+  (M; Royal Assassin with Kopala, Warden of Waves: `TargetCosts` is about spells only).
+- **A Flagbearer isn't asked for among targets chosen "for each player"** (S; `must_target.rs`, `chosen_freely`): such a slot's
+  targets are taken as they are.
+- **Two more cases of a Flagbearer that must be a target** (S each; `must_target.rs`). (1) One that another player chose as a target counts
+  (Cuombajj Witches: P1 chooses P2's Coalition Honor Guard, so P0's own target needn't be a Flagbearer), though "that player must choose at least one".
+  (2) One that's legal only with another first target is missed (Gauntlets of Chaos, "target artifact, creature, or land you control" and "target permanent an
+  opponent controls that shares one of those types with it": with a land chosen first, the opponent's Guard isn't legal, though it would be with a creature first).
+- **Life paid for mana and life paid for a target aren't added up** (S to M; `target_costs.rs`): Gut Shot ({R/P}) with no lands and 4 life may
+  offer, and by default choose, Terror of the Peaks (3 life), and the casting is reversed. Its other targets work, but mtg-api, which
+  tries the default, may drop the spell (Electrolyze with Mana Confluence and 3 life).
+- **A splice or a gift that the spell can't be cast without has `min` 0 and isn't paid by default** (S to M; `splice.rs`, `kw/gift.rs`; Into the
+  Flood Maw with only Bonesplitter to return; Kodama's Reach and Kodama's Might with Killian, Ink Duelist and two Forests). mtg-api tries them, so
+  the spell is among the options. A spell that can't be paid for itself but can with a splice (a cheaper total, for the targets the splice adds)
+  isn't listed at all: Rend Spirit or Kodama's Reach with Torrent of Stone, Hinata, Dawn-Crowned and too few lands (`can_begin_cast_checking` doesn't
+  look at splices). Splices are offered in the order of the hand, each judged with those chosen before it: Evermind, which only a later Torrent of
+  Stone's targets would pay for, isn't offered.
+- **An optional cost that an increase for the targets makes unpayable is still offered** (S; Into the Roil's kicker with four Islands and only an
+  opponent's Hinata to target; Probe, Pyromatics); a cost that's needed and isn't repeatable says so only in the engine's `min`: mtg-api shows
+  a plain yes/no question (Fight with Fire with no creature).
+- **A cost that a permanent gives a spell hides that another one is needed** (S; `cost_choices.rs`, `completable`): with Djinn Illuminatus, Wort or
+  Anhelo giving a March replicate, conspire or casualty, exiling cards isn't said to be necessary (`min` 0), the default casting fails and mtg-api
+  drops the spell; beside The Scarlet Witch `min` can be 1 though X = 3 needs nothing exiled. Those three costs change neither the total cost of the
+  original spell's other parts nor its targets, so they could be taken as declined there.
+- **Aphetto Dredging is listed for a reduction its targets can't have** (S, harmless; `spell_costs::could_target`): with Killian, Ink Duelist
+  ("target a creature") and two or three Swamps it's listed, then reversed; its targets are cards in a graveyard. mtg-api drops it.
+- **A reduction that depends on mana value doesn't count X while the card is still in hand** (S; `can_begin_cast_checking`): with The Scarlet
+  Witch ("mana value 4 or greater cost {X} less"), March of Otherworldly Light with three Plains and X = 3 isn't listed, nor Blaze or Repeal on similar
+  boards. While costs are announced, a cost that only some X > 0 leaves payable isn't offered either (Comet Storm's multikicker with the Witch).
+- **The automatic payment can tap one land too many for hybrid symbols** (S; Kin-Tree Severance with Bayou, Savannah, Scrubland and two Islands
+  taps four where three would do).
 
 ## Left by engine-fixes-dec23-3 (Dec 23)
 

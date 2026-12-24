@@ -307,6 +307,7 @@ fn random_answers_to_degenerate_requests_dont_panic() {
             max: u32::MAX,
             distinct: false,
             budget: Some(u32::MAX),
+            combinations: None,
         };
         let a = random_answer(&req, &mut rng);
         assert!(a.indices.unwrap().len() <= 1, "one pick spends the budget");
@@ -315,6 +316,7 @@ fn random_answers_to_degenerate_requests_dont_panic() {
             max: u32::MAX,
             distinct: false,
             budget: None,
+            combinations: None,
         };
         let a = random_answer(&req, &mut rng);
         assert!(a.indices.unwrap().len() <= 4096);

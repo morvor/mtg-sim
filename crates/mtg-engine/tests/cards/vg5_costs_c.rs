@@ -543,11 +543,13 @@ fn static_cost_changes_for_targets() {
                 let target = [blocker, attacker, idle][who];
                 let generic = if who == 0 { 0 } else { 1 };
                 let s = costs(t, n, &["Swamp"], generic, &[&[obj(target)]]);
-                offers(
-                    t,
-                    &[obj(attacker), obj(blocker), obj(idle)],
-                    &[obj(ring), pl(P0)],
-                );
+                // With just {B}, only the blocking creature can be paid for.
+                if who == 0 {
+                    offers(t, &[obj(blocker)], &[obj(attacker), obj(idle), obj(ring)]);
+                } else {
+                    let creatures = [obj(attacker), obj(blocker), obj(idle)];
+                    offers(t, &creatures, &[obj(ring), pl(P0)]);
+                }
                 if who > 0 {
                     continue;
                 }
@@ -583,7 +585,12 @@ fn static_cost_changes_for_targets() {
                 let target = if blue { u } else { r };
                 let generic = if blue { 0 } else { 2 };
                 costs(t, n, &["Island"], generic, &[&[obj(target)]]);
-                offers(t, &[obj(u), obj(r)], &[]);
+                // With just {U}, only the blue spell can be paid for.
+                if blue {
+                    offers(t, &[obj(u)], &[obj(r)]);
+                } else {
+                    offers(t, &[obj(u), obj(r)], &[]);
+                }
                 t.answer_yes(P1, true);
                 t.resolve_all();
                 let paid = mana == 3;
@@ -603,7 +610,12 @@ fn static_cost_changes_for_targets() {
                 let target = if creature { c } else { s };
                 let generic = if creature { 0 } else { 2 };
                 costs(t, n, &["Island", "Island"], generic, &[&[obj(target)]]);
-                offers(t, &[obj(c), obj(s)], &[]);
+                // With just {U}{U}, only the creature spell can be paid for.
+                if creature {
+                    offers(t, &[obj(c)], &[obj(s)]);
+                } else {
+                    offers(t, &[obj(c), obj(s)], &[]);
+                }
                 t.resolve_all();
                 assert_eq!(count_named(t, P1, "Hill Giant"), !creature as usize);
                 assert_eq!(t.in_graveyard(P1, "Hill Giant"), creature, "countered");
@@ -620,13 +632,17 @@ fn static_cost_changes_for_targets() {
             costs(t, n, &["Forest"], 0, &[&[obj(dino)], &[obj(wall)]]);
             let cs = target_choices(t, P0);
             let (first, second) = (&cs[cs.len() - 2], &cs[cs.len() - 1]);
-            assert!(first.contains(&obj(giant)) && !first.contains(&obj(wall)));
+            // (With just {G}, only the Dinosaur can be paid for.)
+            assert_eq!(first, &[obj(dino)]);
             assert!(second.contains(&obj(theirs)) && !second.contains(&obj(giant)));
             t.resolve_all();
             assert_eq!(t.counters(dino, "+1/+1"), 1);
             assert_eq!(damage(t, wall), 4, "the counter first, then the fight");
             // P1's Dinosaur (1/7) as the other target doesn't make it cheaper.
             costs(t, n, &["Forest"], 2, &[&[obj(giant)], &[obj(theirs)]]);
+            let cs = target_choices(t, P0);
+            let first = &cs[cs.len() - 2];
+            assert!(first.contains(&obj(giant)) && !first.contains(&obj(wall)));
             t.resolve_all();
             assert_eq!(pt(t, giant), (4, 4));
             assert_eq!((damage(t, giant), damage(t, theirs)), (1, 4));
@@ -666,7 +682,9 @@ fn static_cost_changes_for_targets() {
                 costs(t, n, &["Forest"], generic, &[&[obj(mine)], &[obj(theirs)]]);
                 let cs = target_choices(t, P0);
                 let (first, second) = (&cs[cs.len() - 2], &cs[cs.len() - 1]);
-                assert!(first.contains(&obj(other)) && !first.contains(&obj(theirs)));
+                // (With just {G}, only a Mount or Vehicle can be paid for.)
+                assert_eq!(first.contains(&obj(other)), generic > 0);
+                assert!(first.contains(&obj(mine)) && !first.contains(&obj(theirs)));
                 assert_eq!(second, &[obj(theirs)], "only an opponent's");
                 t.resolve_all();
                 assert_eq!(damage(t, theirs), power, "damage equal to its power");
@@ -682,7 +700,9 @@ fn static_cost_changes_for_targets() {
             for (c, generic) in [(mine, 0), (theirs, 0), (bears, 1)] {
                 let before = pt(t, c);
                 costs(t, n, &["Forest"], generic, &[&[obj(c)]]);
-                offers(t, &[obj(mine), obj(theirs), obj(bears)], &[obj(axe)]);
+                offers(t, &[obj(mine), obj(theirs)], &[obj(axe)]);
+                // (With just {G}, only a Spider can be paid for.)
+                assert_eq!(offered(t).contains(&obj(bears)), generic > 0);
                 t.resolve_all();
                 assert_eq!(pt(t, c), (before.0 + 4, before.1 + 4));
             }
@@ -695,10 +715,12 @@ fn static_cost_changes_for_targets() {
             let thopter = t.battlefield(P1, "Ornithopter");
             let l = t.battlefield(P1, "Forest");
             costs(t, n, &["Plains"], 2, &[&[obj(axe)]]);
-            offers(t, &[obj(axe), obj(thopter)], &[obj(l), pl(P1)]);
+            // (With three mana, no creature can be paid for.)
+            offers(t, &[obj(axe)], &[obj(thopter), obj(l), pl(P1)]);
             t.resolve_all();
             assert!(t.in_exile("Bonesplitter") && t.on_battlefield(thopter));
             costs(t, n, &["Plains"], 5, &[&[obj(thopter)]]);
+            offers(t, &[obj(thopter)], &[obj(l), pl(P1)]);
             t.resolve_all();
             assert!(t.in_exile("Ornithopter"), "an artifact creature");
         }),
