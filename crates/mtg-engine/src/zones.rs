@@ -407,6 +407,24 @@ pub fn moved_to_hidden_lki(g: &Game, e: Entity, ctx: &Ctx) -> Entity {
         .map_or(e, Entity::Object)
 }
 
+/// For what a value asks about the objects of a "one or more" trigger event, `found`
+/// ("the total power of those creatures" that died): each that left the battlefield, as it
+/// last existed there (CR 608.2h; The Skullspore Nexus's ruling), a melded or merged
+/// permanent once.
+pub fn left_battlefield_lki(g: &Game, found: Vec<Entity>) -> Vec<Entity> {
+    let mut out = Vec::with_capacity(found.len());
+    for e in found {
+        let was = |o: ObjectId| {
+            crate::merge::left_as(g, o).filter(|p| g.obj(*p).zone == Zone::Battlefield)
+        };
+        let e = e.object().and_then(was).map_or(e, Entity::Object);
+        if !out.contains(&e) {
+            out.push(e);
+        }
+    }
+    out
+}
+
 /// The cards revealed from a hand to pay the cost of the spell or ability being resolved
 /// ("the revealed card"): as they are in the hand, or as they last existed there.
 pub const COST_REVEALED: Var = vars::USER + 7522;

@@ -64,11 +64,13 @@ impl Game {
             ctx.only_started = false;
         }
         let asking = crate::prompts::begin(self, e, ctx);
+        let objects = self.objects.len();
         if crate::trigger_timing::is_sequencing(e) {
             self.exec_effect(e, ctx);
         } else {
             self.atomically(|g| g.exec_effect(e, ctx));
         }
+        crate::merge::note_left(self, objects, ctx);
         self.asking = asking;
         self.current_link = prev_link;
     }
@@ -527,6 +529,9 @@ impl Game {
                         .into_iter()
                         .map(|e| self.found_after_move(e, ctx))
                         .collect();
+                    ctx.stored.remove(var);
+                } else {
+                    ctx.stored.insert(*var);
                 }
                 ctx.vars.insert(*var, v);
             }

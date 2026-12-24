@@ -1877,7 +1877,9 @@ fn perform_instruction(
         p.as_ref()
             .is_some_and(|p| !matches!(p, Plan::Nothing | Plan::Exec(_)))
     });
+    let objects = g.objects.len();
     let mut outcomes = perform_plans(g, &mut plans, frames, ctx);
+    crate::merge::note_left(g, objects, ctx);
     g.end_apnap_choices(round);
     let mut process_done = simultaneous_done;
     for i in 0..n {

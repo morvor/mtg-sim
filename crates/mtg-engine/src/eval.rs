@@ -95,6 +95,17 @@ pub struct Ctx {
     #[serde(default)]
     pub reflexive_times: Option<u32>,
     pub prev_affected: Vec<Entity>,
+    /// The melded and merged permanents that left the battlefield as this effect's
+    /// instructions were followed, each by the first of the objects it became: the effect
+    /// counts each as one object that moved, and as several cards (CR 713.8e, 731.3;
+    /// `merge::count_moved`).
+    #[serde(default)]
+    pub left_as_one: Vec<ObjectId>,
+    /// The variables that hold exactly the objects an [`Effect::Store`] selected: a card
+    /// chosen from a hand or graveyard doesn't bring the other cards of the melded
+    /// permanent it was (`merge::found_in_variable`).
+    #[serde(default)]
+    pub stored: std::collections::BTreeSet<Var>,
     pub cast: Option<CastInfo>,
     pub ability_uid: u64,
     pub link: u16,
@@ -243,6 +254,7 @@ impl Ctx {
                 self.vars.remove(&placed);
             }
         }
+        self.stored.remove(&v);
         self.vars.insert(v, e);
     }
     /// `p`'s running total under `var` (0 if none).
@@ -1538,7 +1550,7 @@ impl Game {
                         *o = crate::zones::revealed_again(self, *o);
                     }
                 }
-                crate::merge::with_components_of(self, stored)
+                crate::merge::found_in_variable(self, *v, stored, ctx)
             }
             Sel::EventsDuring(w, cond) => crate::history_query::objects_during(self, w, cond, ctx)
                 .into_iter()
@@ -1869,7 +1881,8 @@ impl Game {
     /// (`Sel::TriggerObject`, CR 400.7), is read as it last existed (`Sel::TriggerLki`):
     /// "if it's no longer in that zone ... the effect uses the object's last known
     /// information". So is an object the effect itself has moved from a public zone to a
-    /// hidden one ([`crate::zones::moved_to_hidden_lki`]).
+    /// hidden one ([`crate::zones::moved_to_hidden_lki`]), and each of the permanents a "one
+    /// or more" event had leave the battlefield ([`crate::zones::left_battlefield_lki`]).
     ///
     /// Without last known information (an event about a card in a hidden zone, such as a
     /// card an opponent drew), the event's object is read only if it was in a public zone
@@ -1877,7 +1890,10 @@ impl Game {
     /// 701.20a: a card revealed stays revealed while the ability its reveal triggered
     /// waits): a card that was never public isn't looked at (CR 400.2).
     pub fn info_sel(&self, sel: &Sel, ctx: &Ctx) -> Vec<Entity> {
-        let found = self.info_sel_now(sel, ctx);
+        let mut found = self.info_sel_now(sel, ctx);
+        if matches!(sel, Sel::TriggerObjects) {
+            found = crate::zones::left_battlefield_lki(self, found);
+        }
         if !ctx.vars.contains_key(&crate::zones::MOVED_TO_HIDDEN) {
             return found;
         }
