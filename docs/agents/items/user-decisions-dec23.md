@@ -115,8 +115,19 @@ Evidence: docs/agents/reports/online-research-dec23-2/ (the skeptic files first)
 | 75 | `what-moves-with-an-entering-permanent-isnt-used-for-its-entering` | keep | "agree with all six and I confirm my answer on 7", Dec 24 |
 | 76 | `single-source-lethal-damage-from-this-turns-damage` | keep | "agree with all six and I confirm my answer on 7", Dec 24 |
 | 7 | `keyword-cost-reduction-on-an-alternative-cost-after-increases`, `alternative-keyword-cost-reduction-reduces-additional-costs` | keep, final (confirms the row above) | "agree with all six and I confirm my answer on 7", Dec 24 |
+| 77 | `chosen-card-that-cant-enter-as-what-it-would-be` | keep | "Agree with all of the above, and at the end of the project, we should have an agent go back to do deep research on all descisions we made to confirm them. We should also leverage rulesguru as much as possible.", Dec 24 |
+| A | `together-targets-replaced-by-the-first-group` | the review's addition confirmed (at most as many targets as can go together are offered; an answer of more is fitted) | the same |
+| B | `castability-is-optimistic` | the two added limits confirmed (a reduction for a target only while one is possible; a choice of additional costs only if one can be paid) | the same |
+| 33 | card-data refresh | yes: items/data-refresh.md, once the running workers have landed | the same |
+| 34 | judge-audit-3, roundtrip-probe-1, property-tests-3 | yes, start | the same |
+| 35 | RulesGuru | yes, and beyond the 20 questions: "as much as possible" (items/rulesguru.md) | the same |
+| 36 | CLAUDE.md | yes, done Dec 24 | the same |
+| new | research every decision again at the end of the project | items/final-decision-review.md | the same |
 
 ## Notes
+
+- **RulesGuru waits for one answer** (asked Dec 24): its terms allow non-commercial use with attribution, and not "for the development of
+  machine learning models without first obtaining explicit permission". Is the engine meant for either?
 
 - **Row 45.** First answered "keep" ("a player may only shuffle their own library"); told that CR 721.3d and the
   rulings of Green Sun's Zenith and Elixir of Immortality have a player shuffle another player's library, the user
