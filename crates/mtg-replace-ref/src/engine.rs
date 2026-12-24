@@ -2700,6 +2700,9 @@ impl<'a> Engine<'a> {
                 let n = count.unwrap_or(0);
                 self.can_choose(n, *player, Zone::Battlefield, filter, cx, ev)
             }
+            Template::SacrificeThatMany { player, filter } => {
+                self.can_choose(ev.amount(), *player, Zone::Battlefield, filter, cx, ev)
+            }
             Template::Discard {
                 player,
                 filter,
@@ -2951,6 +2954,11 @@ impl<'a> Engine<'a> {
                 player: pl(self, *player),
                 filter: self.bind_this(filter, cx),
                 count: *count,
+            }],
+            Template::SacrificeThatMany { player, filter } => vec![Event::Sacrifice {
+                player: pl(self, *player),
+                filter: self.bind_this(filter, cx),
+                count: Some(amt(self, AmountExpr::EventAmount)),
             }],
             Template::Discard {
                 player,

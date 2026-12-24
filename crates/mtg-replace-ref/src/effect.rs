@@ -313,6 +313,13 @@ pub enum Template {
         #[serde(default)]
         count: Option<u32>,
     },
+    /// "Sacrifice that many permanents instead" (Dralnu, Lich Lord): as `sacrifice`, as many
+    /// as the event's amount.
+    SacrificeThatMany {
+        player: PlayerExpr,
+        #[serde(default)]
+        filter: ObjFilter,
+    },
     Discard {
         player: PlayerExpr,
         #[serde(default)]
@@ -823,6 +830,7 @@ impl Template {
             | Template::LoseLife { player: who, .. }
             | Template::PayLife { player: who, .. }
             | Template::Sacrifice { player: who, .. }
+            | Template::SacrificeThatMany { player: who, .. }
             | Template::Discard { player: who, .. }
             | Template::MoveChosen { player: who, .. }
             | Template::ExileTop { player: who, .. }

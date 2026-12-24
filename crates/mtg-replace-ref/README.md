@@ -245,6 +245,12 @@ library's cards that are entering aren't milled or exiled (614.13b).
    dealt damage by two sources has its controller sacrifice for each, and one permanent
    can't be sacrificed twice (701.21a). It can still be one that is being moved otherwise,
    destroyed say (reading 22), which the rules don't exclude.
+   Her "sacrifice that many permanents instead" (`sacrifice_that_many`) counts the damage of
+   the event as it is when the effect is applied, after what was applied before it (Furnace
+   of Rath: 616.1f) and not what would have been afterwards, since there's no damage left.
+   Each source's damage is an event of its own, so her effect applies once to each (614.5),
+   and the counts add up. With fewer permanents than that, all are sacrificed (609.3; her
+   ruling).
    (Until replace-ref-update the step's unreplaced events happened first and then each
    replacing sequence, and each permanent with a cost entered after the others, as steps
    of their own: an effect whose source left in the step didn't apply to them.)
@@ -854,6 +860,9 @@ Added by engine-fixes-dec24-1 (each with tests):
   amount `"event_damage"`, wherever `"event_amount"` can be. `{"kind": "prevent", "amount":
   "all", "then": [{"kind": "remove_counters", "on": {"object": "source"}, "counter":
   "+1/+1", "amount": "event_damage"}]}`.
+- **"Sacrifice that many permanents instead"** (Dralnu, Lich Lord, the only card worded so; CR
+  609.3, 614.5, 616.1, 701.21a; reading 3; `that_many`): template `{"kind":
+  "sacrifice_that_many", "player": "you"}`, with a `filter` (default: any permanent).
 
 ## What it doesn't cover
 
@@ -868,8 +877,6 @@ Added by engine-fixes-dec24-1 (each with tests):
 - Layers: characteristics are given by the caller (`chars`, `enter.chars`, `copiable`).
   A copy takes the copied object's copiable values plus the "except" types.
 - 101.4d (restarting APNAP order); team play; "as though" effects.
-- "Sacrifice that many permanents" (Dralnu, Lich Lord): `sacrifice` takes a fixed `count`, so
-  its caller gives the number for the damage in question.
 - "It enters as a copy of one of those cards with ... counters ... equal to the power of the
   other" (The Mimeoplasm), and turning other permanents face down as one enters (Ixidron).
 - Amounts that are a multiple or a part of the damage ("mill twice that many cards", Angel of

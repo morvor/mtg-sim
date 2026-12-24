@@ -1,5 +1,5 @@
 //! "Prevent that damage and [remove / put] that many ..." when the damage can't be prevented
-//! (CR 615.12; README reading 28).
+//! (CR 615.12; README reading 28), and "sacrifice that many permanents instead" (reading 3).
 
 use crate::common::*;
 
@@ -295,6 +295,147 @@ fn json_form_of_event_damage() {
             on: RecipientExpr::Object(ObjExpr::Source),
             counter: "+1/+1".into(),
             amount: AmountExpr::EventDamage,
+        }
+    );
+}
+
+/// Dralnu, Lich Lord (object 10, P0's), with `relics` other permanents (100, 101, ...):
+/// "If damage would be dealt to Dralnu, sacrifice that many permanents instead."
+fn dralnu(relics: u32) -> S {
+    let mut s = S::new(2);
+    s.creature(P, P0, "Dralnu, Lich Lord", 3, 3);
+    s.eff(Effect::self_ability(
+        1,
+        P,
+        P0,
+        Pattern::damage(ObjFilter::any(), RecipientFilter::object(ObjFilter::this())),
+        Action::ReplaceWith {
+            events: vec![Template::SacrificeThatMany {
+                player: PlayerExpr::You,
+                filter: ObjFilter::any(),
+            }],
+        },
+    ));
+    for i in 0..relics {
+        s.bf(100 + i, P0, chars("Relic", &[Artifact]));
+    }
+    for id in [20, 21] {
+        s.creature(id, P1, "Source", 3, 3);
+    }
+    s
+}
+
+/// How many of P0's permanents are left, and how many were sacrificed.
+fn sacrificed(out: &Outcome) -> usize {
+    let mine = |zone| {
+        let objects = out.state.objects.iter();
+        objects.filter(|o| o.owner == P0 && o.zone == zone).count()
+    };
+    assert_eq!(out.state.obj(P).unwrap().damage, 0);
+    assert!(mine(Zone::Battlefield) + mine(Zone::Graveyard) > 0);
+    mine(Zone::Graveyard)
+}
+
+#[test]
+fn dralnu_sacrifices_as_many_permanents_as_the_damage() {
+    cr!("614.6", "701.21a", "609.3");
+    ruling!(
+        "Dralnu, Lich Lord",
+        "Dralnu may be one of the permanents you sacrifice while applying its replacement effect."
+    );
+    ruling!(
+        "Dralnu, Lich Lord",
+        "If Dralnu would be dealt more damage than the number of permanents you control, instead you sacrifice all permanents you control."
+    );
+    for (damage, relics) in [(1, 5), (3, 5), (6, 5), (9, 5)] {
+        let mut s = dralnu(relics);
+        s.step(vec![hit(20, damage, true)]);
+        let out = s.run();
+        assert_eq!(sacrificed(&out) as u32, damage.min(relics + 1));
+        assert!(damage_dealt(&out).is_empty());
+        // A choice only if some would be left.
+        assert_eq!(out.decisions.len(), usize::from(damage <= relics));
+        for d in &out.decisions {
+            assert_eq!(
+                (d.chooser, d.min, d.max),
+                (P0, damage as usize, damage as usize)
+            );
+        }
+        assert_eq!(out.ignored.len(), usize::from(damage > relics + 1));
+    }
+}
+
+#[test]
+fn dralnu_dealt_damage_by_two_sources_at_once() {
+    cr!("614.5", "616.1", "701.21a", "609.3");
+    // 2 and 3 damage: five permanents in all, chosen for each source's damage in turn.
+    let mut s = dralnu(6);
+    s.step(vec![hit(20, 2, true), hit(21, 3, true)]);
+    let out = s.run();
+    assert_eq!(sacrificed(&out), 5);
+    assert_eq!(out.applied(), vec![1, 1]);
+    assert_eq!(out.groups.len(), 1);
+    let sizes: Vec<_> = out
+        .decisions
+        .iter()
+        .map(|d| (d.options.len(), d.max))
+        .collect();
+    assert_eq!(sizes, vec![(7, 2), (5, 3)]);
+    // With four permanents, all of them.
+    let mut s = dralnu(3);
+    s.step(vec![hit(20, 2, true), hit(21, 3, true)]);
+    assert_eq!(sacrificed(&s.run()), 4);
+}
+
+#[test]
+fn damage_to_dralnu_is_doubled_only_before_her_effect() {
+    cr!("616.1", "616.1f", "614.6");
+    // Furnace of Rath and Dralnu both apply to 2 damage: Dralnu's controller chooses.
+    for (first, count, applied) in [(1, 2, vec![1]), (2, 4, vec![2, 1])] {
+        let mut s = dralnu(6);
+        furnace(&mut s, 2, 30, P1);
+        s.step(vec![hit(20, 2, true)]);
+        s.script(vec![pick_effect(first)]);
+        let out = s.run();
+        assert_eq!(out.decisions[0].chooser, P0);
+        assert_eq!(out.applied(), applied);
+        assert_eq!(sacrificed(&out), count);
+    }
+}
+
+#[test]
+fn a_permanent_sacrificed_for_dralnu_still_deals_its_damage() {
+    cr!("614.6", "510.2");
+    ruling!(
+        "Dralnu, Lich Lord",
+        "If any of the sacrificed permanents would deal or be dealt damage at the same time as Dralnu, they deal or are dealt damage at the same time that they're sacrificed."
+    );
+    // Combat: Dralnu and a Bear block two creatures; the Bear is the permanent sacrificed.
+    let mut s = dralnu(0);
+    s.creature(11, P0, "Bear", 2, 2);
+    s.step(vec![
+        hit(20, 1, true),
+        Event::damage(21, Target::Object(11), 3),
+        Event::damage(11, Target::Object(21), 2),
+    ]);
+    s.script(vec![pick_object(11)]);
+    let out = s.run();
+    assert_eq!(zone_of(&out, 11), Zone::Graveyard);
+    let dealt = damage_dealt(&out);
+    assert!(dealt.contains(&(21, Target::Object(11), 3)));
+    assert!(dealt.contains(&(11, Target::Object(21), 2)));
+    assert_eq!(out.groups.len(), 1);
+}
+
+#[test]
+fn json_form_of_sacrifice_that_many() {
+    let t: Template =
+        serde_json::from_str(r#"{"kind": "sacrifice_that_many", "player": "you"}"#).unwrap();
+    assert_eq!(
+        t,
+        Template::SacrificeThatMany {
+            player: PlayerExpr::You,
+            filter: ObjFilter::any(),
         }
     );
 }
