@@ -263,7 +263,39 @@ fn boone_attack_with(setup: &[&str], theirs: &[&str]) -> (u32, usize) {
 }
 
 #[test]
-fn reflexive_count_per_n_counters_rounds_down_and_needs_a_counter_put() {
+fn dimension_x_pizzasaur_with_one_counter_put_destroys_nothing() {
+    cr!("603.12", "614.1a");
+    interp!("reflexive-per-counters-put");
+    ruling!(
+        "Dimension X Pizzasaur",
+        "a second \"reflexive\" ability triggers when you put two +1/+1 counters on the target creature this way"
+    );
+    supported("Dimension X Pizzasaur");
+    // P1's Vorinclex, Monstrous Raider halves the two counters to one: P0 didn't put two
+    // +1/+1 counters on the Bears, and nothing triggers.
+    for vorinclex in [false, true] {
+        let mut t = TestGame::new(2);
+        let bears = t.battlefield(P0, "Grizzly Bears");
+        if vorinclex {
+            t.battlefield(P1, "Vorinclex, Monstrous Raider");
+        }
+        t.answer_targets(P0, &[obj(bears)]);
+        t.enter(P0, "Dimension X Pizzasaur");
+        t.settle();
+        t.resolve();
+        let n = if vorinclex { (1, 0) } else { (2, 1) };
+        assert_eq!(
+            (
+                t.counters(bears, "+1/+1"),
+                triggers_named(&t, "Dimension X Pizzasaur")
+            ),
+            n
+        );
+    }
+}
+
+#[test]
+fn reflexive_count_per_n_counters_rounds_down() {
     cr!("603.12", "603.12a", "614.1a");
     interp!("reflexive-per-counters-put");
     ruling!(
@@ -279,11 +311,11 @@ fn reflexive_count_per_n_counters_rounds_down_and_needs_a_counter_put() {
     );
     // Solemnity: no counter can be put on it, so it didn't "do", and nothing triggers.
     assert_eq!(boone_attack(&["Solemnity"]), (0, 0));
-    // An opponent's Vorinclex, Monstrous Raider halves the two to one: fewer than two
-    // put, but some, triggers it once (the provisional part of the entry).
+    // An opponent's Vorinclex, Monstrous Raider halves the two to one: two quest counters
+    // weren't put on it, so nothing triggers.
     assert_eq!(
         boone_attack_with(&[], &["Vorinclex, Monstrous Raider"]),
-        (1, 1)
+        (1, 0)
     );
     // The same template with +1/+1 counters (Dimension X Pizzasaur, "put two +1/+1
     // counters on target creature. When you do, ..."): Hardened Scales makes it three,

@@ -316,39 +316,45 @@ fn boarding_trigger_on_stack() -> (TestGame, ObjectId) {
 }
 
 #[test]
-fn priority_boarding_has_two_linked_triggered_abilities_and_round_trips() {
-    cr!("607.1");
+fn priority_boardings_second_sentence_is_a_reflexive_trigger_and_round_trips() {
+    cr!("603.12");
     let def = mtg_engine::card::card("Priority Boarding");
-    let abilities = &def.faces[0].chars.abilities;
-    assert_eq!(abilities.len(), 2);
-    assert!(abilities[0].link != 0 && abilities[0].link == abilities[1].link);
+    assert_eq!(def.faces[0].chars.abilities.len(), 1);
     let r = mtg_engine::oracle::render::compare::check_card(&def);
     assert!(r.pass, "{r:?}");
 }
 
 #[test]
-fn priority_boarding_does_nothing_more_if_it_left_the_battlefield_before_the_reveal() {
-    // The second ability is Priority Boarding's own triggered ability: it triggers only if
-    // the permanent has it as the card is revealed (CR 603.2, 603.6).
-    cr!("603.2", "607.1");
+fn priority_boarding_still_exiles_if_it_left_the_battlefield_before_the_reveal() {
+    // "Whenever you reveal a card ... this way" is a reflexive triggered ability (CR 603.12)
+    // the resolving ability creates, and that ability doesn't depend on its source (CR
+    // 113.7a): it triggers though Priority Boarding is in the graveyard.
+    cr!("603.12", "113.7a");
+    interp!("linked-this-way-includes-copies");
     let (mut t, pb) = boarding_trigger_on_stack();
-    // Priority Boarding leaves before its first ability resolves.
     t.g.move_object(
         pb,
         mtg_engine::object::Zone::Graveyard(P0),
         mtg_engine::events::MoveCause::Effect,
         None,
     );
-    t.resolve_all();
+    t.resolve();
     assert!(!t.in_exile("Hill Giant"));
+    t.settle();
+    assert_eq!(t.g.stack.len(), 1, "the reflexive trigger: {:?}", t.g.stack);
+    t.resolve_all();
+    assert!(t.in_exile("Hill Giant"));
+    let giant = t.g.exile[t.g.exile.len() - 1];
+    mana(&mut t, P0);
+    t.cast(P0, giant).go();
+    t.resolve_all();
+    assert_eq!(t.named_on_battlefield("Hill Giant").len(), 1);
 }
 
 #[test]
-fn priority_boarding_doesnt_trigger_if_it_lost_its_abilities_before_the_reveal() {
-    // Decided by the user on Nov 4: the second ability is the permanent's own triggered
-    // ability linked to the first (CR 603.2, 607.1), not part of the first; a Priority
-    // Boarding without abilities as the card is revealed has nothing to trigger.
-    cr!("603.2", "607.1");
+fn priority_boarding_still_exiles_if_it_lost_its_abilities_before_the_reveal() {
+    cr!("603.12", "113.7a");
+    interp!("linked-this-way-includes-copies");
     let (mut t, pb) = boarding_trigger_on_stack();
     let mut ctx = mtg_engine::eval::Ctx::new(None, P1);
     ctx.targets = vec![vec![Entity::Object(pb)]];
@@ -361,19 +367,15 @@ fn priority_boarding_doesnt_trigger_if_it_lost_its_abilities_before_the_reveal()
         &mut ctx,
     );
     t.g.recompute();
-    let lib = t.g.player(P0).library.len();
     t.resolve_all();
-    // The first ability (independent of its source, CR 113.7a) revealed the card, but
-    // nothing exiled it.
-    assert!(!t.in_exile("Hill Giant"));
-    assert_eq!(t.g.player(P0).library.len(), lib);
+    assert!(t.in_exile("Hill Giant"));
 }
 
 #[test]
 fn priority_boarding_triggers_for_a_reveal_by_a_copy_of_its_first_ability() {
-    // A copy of the first ability has the same source (CR 707.10b): its reveal is "this
-    // way", and "the result" is the copied ability's roll.
-    cr!("607.1", "707.10b");
+    // A copy of the ability creates its own reflexive trigger as it resolves (CR 603.12,
+    // 707.10), with the copied ability's roll as "the result".
+    cr!("603.12", "707.10");
     interp!("linked-this-way-includes-copies");
     let (mut t, _pb) = boarding_trigger_on_stack();
     let resonator = t.battlefield(P0, "Strionic Resonator");
@@ -383,12 +385,12 @@ fn priority_boarding_triggers_for_a_reveal_by_a_copy_of_its_first_ability() {
     t.activate(P0, resonator, 0, &[]).unwrap();
     t.resolve();
     assert_eq!(t.g.stack.len(), 2, "the copy is on the stack");
-    // The copy resolves first: it reveals, and the linked ability triggers and resolves.
+    // The copy resolves first: it reveals, and its reflexive ability triggers and resolves.
     t.resolve();
     assert_eq!(
         t.g.stack.len(),
         2,
-        "the linked ability triggered: {:?}",
+        "the reflexive ability triggered: {:?}",
         t.g.stack
     );
     t.resolve();

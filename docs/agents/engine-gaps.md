@@ -1945,7 +1945,7 @@ spend-as-any-type permission on gaps-fixes-3's brief. New here:
 - **A reading, registered by the item's review** (noticed while pinning `shuffle-instead-shuffled-by-the-owner`, not
   in a swept passage; now `modified-event-caused-only-by-a-resolving-spell-or-ability`, decided by the user on Dec 23, with
   Lich's Mirror read the same way; Kalitas, Traitor of Ghet and Rest in Peace with Hero of Bretagard and Ranar are
-  `exile-by-your-replacement-effect-isnt-your-ability-exiling`, provisional): "Whenever a spell or ability causes a
+  `exiled-by-the-ability-whose-replacement-effect-exiles`, decided the same day the other way): "Whenever a spell or ability causes a
   player to shuffle their library" (Psychogenic Probe; Widespread Panic's "causes its controller to") looks for the
   spell or ability resolving as the event happens (`kw/trigger_events.rs`, `CAUSED_BY_SPELL_OR_ABILITY`:
   `g.resolving`), as the engine reads a replacement effect's modified event as caused by what caused the event it
@@ -3077,3 +3077,11 @@ Two errors in Grand Melee, both older than the item, that its review found by re
   asked of the targeting object itself. `stack_export.rs` has the same reading, so `stack-diff` can't see it: change both. Test:
   `tests/cards/restriction_grammar_rules.rs` with `target_candidates`, Grizzly Bears with Spectral Shield and Shanna against Ulamog.
 - New cards that compile to the wrong thing: `docs/agents/items/cards7-review.md`.
+
+## Left by the review of user-decisions-dec23-d, points 13, 14, 18 and 25 (Dec 24)
+
+- **The creature Lim-Dûl the Necromancer returns isn't a Zombie as it enters** (S, one card). "If it's a creature, it's a Zombie in addition to its
+  other creature types." compiles to a change made once the card is on the battlefield (`conditional_rider` leaves a condition about the
+  permanent itself to `conditional_followups`), so Noxious Ghoul doesn't see a Zombie enter. What an effect says a permanent it returns "is"
+  applies as the permanent enters (CR 611.2e), as it does for Grave Betrayal and the rest: `Destination::with_mods` needs a condition that
+  looks at the permanent as it enters.

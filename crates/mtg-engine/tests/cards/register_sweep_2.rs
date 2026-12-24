@@ -192,37 +192,50 @@ fn zemo(t: &mut TestGame) -> (ObjectId, Vec<ObjectId>) {
 }
 
 /// Baron Helmut Zemo's boast, "Copy those exiled cards.", when one of the cards its cost
-/// exiled has left exile before the ability resolves: the cards still in exile are copied,
-/// the one that left isn't (as Isochron Scepter's ruling has it for its imprinted card),
-/// rather than a copy made from its last known information (God-Eternal Kefnet's ruling
-/// for a card that left a hand).
+/// exiled has left exile before the ability resolves: it's copied with the others, from its
+/// last known information, and can be cast from exile.
 #[test]
-fn baron_helmut_zemo_doesnt_copy_an_exiled_card_that_left_exile() {
-    // The ability finds the cards its cost exiled (CR 400.7j); the one that left exile is
-    // a new object (CR 400.7).
-    cr!("400.7j", "400.7");
-    interp!("exiled-cards-copied-only-while-in-exile");
+fn baron_helmut_zemo_copies_a_card_its_cost_exiled_that_left_exile() {
+    // The ability finds the cards its cost exiled (CR 400.7j); for the one that left exile
+    // it uses the card's last known information (CR 608.2h).
+    cr!("400.7j", "608.2h", "707.12");
+    interp!("cards-the-cost-exiled-copied-from-last-known-information");
     supported("Baron Helmut Zemo");
-    let mut t = TestGame::new(2);
-    let (zemo, cards) = self::zemo(&mut t);
-    t.answer(P0, DecisionKind::X, Answer::Number(6));
-    let all: Vec<Entity> = cards.iter().map(|c| Entity::Object(*c)).collect();
-    t.answer_choose(P0, &all);
-    assert!(t.activate(P0, zemo, 0, &[]).is_ok());
-    // Necropotence leaves exile while the ability waits.
-    let necro = t.g.current(cards[1]);
-    assert_eq!(t.zone(necro), Zone::Exile);
-    t.g.move_object(necro, Zone::Graveyard(P0), MoveCause::Effect, None);
-    t.settle();
-    t.resolve();
-    let made: Vec<String> =
-        t.g.objects
-            .iter()
-            .filter(|o| o.kind == ObjKind::CardCopy)
-            .map(|o| o.chars.name.to_string())
-            .collect();
-    assert_eq!(made.len(), 5, "{made:?}");
-    assert!(!made.iter().any(|n| n == "Necropotence"), "{made:?}");
+    // Resolves the boast after Necropotence has left exile, casting `cast` (if any) of the
+    // copies; returns the game and the copies made.
+    let run = |cast: Option<ObjectId>| {
+        let mut t = TestGame::new(2);
+        let (zemo, cards) = self::zemo(&mut t);
+        t.answer(P0, DecisionKind::X, Answer::Number(6));
+        let all: Vec<Entity> = cards.iter().map(|c| Entity::Object(*c)).collect();
+        t.answer_choose(P0, &all);
+        assert!(t.activate(P0, zemo, 0, &[]).is_ok());
+        let necro = t.g.current(cards[1]);
+        assert_eq!(t.zone(necro), Zone::Exile);
+        t.g.move_object(necro, Zone::Graveyard(P0), MoveCause::Effect, None);
+        t.settle();
+        if let Some(c) = cast {
+            t.answer_choose(P0, &[Entity::Object(c)]);
+        }
+        t.resolve();
+        let made: Vec<(String, ObjectId)> =
+            t.g.objects
+                .iter()
+                .filter(|o| o.kind == ObjKind::CardCopy)
+                .map(|o| (o.chars.name.to_string(), o.id))
+                .collect();
+        (t, made)
+    };
+    // A first run, casting none, names the copies: six, one of them of Necropotence.
+    let (_, made) = run(None);
+    assert_eq!(made.len(), 6, "{made:?}");
+    let copy = made.iter().find(|(n, _)| n == "Necropotence");
+    let (_, copy) = copy.unwrap_or_else(|| panic!("no copy of Necropotence: {made:?}"));
+    // That copy can be cast; the card itself stays in the graveyard.
+    let (mut t, _) = run(Some(*copy));
+    t.resolve_all();
+    assert_eq!(t.named_on_battlefield("Necropotence").len(), 1);
+    assert!(t.in_graveyard(P0, "Necropotence"), "{}", t.dump_log());
 }
 
 /// The legend rule with a permanent that has several names: Spy Kit's equipped creature
