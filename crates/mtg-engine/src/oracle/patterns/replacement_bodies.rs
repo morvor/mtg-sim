@@ -420,8 +420,8 @@ fn enter_only_if_paid(block: &str, _ctx: &CompileContext) -> Option<Vec<Ability>
 }
 
 /// `Filter::Custom`: a permanent the player can sacrifice as they're instructed to, not
-/// itself changing zones with the entering permanent (`kw/whole_sacrifice.rs`).
-pub const CAN_BE_SACRIFICED: &str = "sacrifice as a permanent enters: can be sacrificed";
+/// itself changing zones with an entering permanent (`kw/whole_sacrifice.rs`).
+pub const CAN_BE_SACRIFICED: &str = "can be sacrificed";
 
 /// "If ~ would enter, sacrifice a Forest instead. If you do, put ~ onto the battlefield. If
 /// you don't, put it into its owner's graveyard." (Lake of the Dead, Lotus Vale): an

@@ -191,6 +191,10 @@ fn targets_and_a_card() {
                 let r = t.battlefield(P1, "Sol Ring");
                 let all = objs(&[a, b]);
                 let c = pay(t, P0, n);
+                if team {
+                    // Its power is 2: that isn't enough, and the Giant is tapped instead.
+                    t.answer_choose(P0, &[obj(piker)]);
+                }
                 t.cast(P0, c)
                     .kicked(team)
                     .targets(if both { &all } else { &all[1..] })

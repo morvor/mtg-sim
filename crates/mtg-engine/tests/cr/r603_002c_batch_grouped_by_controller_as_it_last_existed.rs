@@ -62,6 +62,20 @@ fn p1s_creatures_die(t: &mut TestGame) {
     assert!(t.in_graveyard(P2, "Hill Giant"));
 }
 
+/// A creature of P1's and one of P2's are destroyed at once.
+fn a_creature_of_each_dies(t: &mut TestGame) {
+    let both = [P1, P2].map(|p| t.battlefield(p, "Grizzly Bears"));
+    apply(
+        t,
+        P0,
+        Effect::Destroy {
+            what: Sel::Target(0),
+            no_regen: false,
+        },
+        &both,
+    );
+}
+
 #[test]
 fn creatures_that_died_are_grouped_by_who_controlled_them() {
     cr!("603.2c", "603.10a");
@@ -80,6 +94,12 @@ fn creatures_that_died_are_grouped_by_who_controlled_them() {
     assert_eq!(t.stack_len(), 1, "{}", t.dump_log());
     t.resolve_all();
     assert_eq!((t.life(P1), t.life(P2)), (19, 20));
+    // Creatures of both opponents: it triggers once for each of them.
+    a_creature_of_each_dies(&mut t);
+    t.settle();
+    assert_eq!(t.stack_len(), 2, "{}", t.dump_log());
+    t.resolve_all();
+    assert_eq!((t.life(P1), t.life(P2)), (18, 19));
 }
 
 #[test]
@@ -106,4 +126,10 @@ fn a_delayed_ability_groups_creatures_that_died_by_who_controlled_them() {
     assert_eq!(t.stack_len(), 1, "{}", t.dump_log());
     t.resolve_all();
     assert_eq!((t.life(P1), t.life(P2)), (19, 20));
+    // Creatures of both opponents: it triggers once for each of them.
+    a_creature_of_each_dies(&mut t);
+    t.settle();
+    assert_eq!(t.stack_len(), 2, "{}", t.dump_log());
+    t.resolve_all();
+    assert_eq!((t.life(P1), t.life(P2)), (18, 19));
 }

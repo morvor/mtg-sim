@@ -14,7 +14,7 @@ fn vecna(t: &mut TestGame) -> ObjectId {
 
 #[test]
 fn equipped_creature_gets_the_bonus() {
-    cr!("603.2");
+    cr!("603.2", "611.2d");
     ruling!(
         "Hand of Vecna",
         "uses the number of cards in your hand as it resolves"
@@ -27,8 +27,15 @@ fn equipped_creature_gets_the_bonus() {
         t.hand(P0, "Island");
     }
     t.advance_to(P0, Step::BeginningOfCombat);
+    t.settle();
+    assert_eq!(t.stack_len(), 1);
+    // A fourth card in hand before it resolves counts ...
+    t.hand(P0, "Island");
     t.resolve_all();
-    assert_eq!(t.pt(bear), (5, 5));
+    assert_eq!(t.pt(bear), (6, 6));
+    // ... and a fifth afterwards doesn't.
+    t.hand(P0, "Island");
+    assert_eq!(t.pt(bear), (6, 6));
 }
 
 #[test]
@@ -54,7 +61,8 @@ fn may_choose_a_creature_named_vecna_instead() {
 
 #[test]
 fn unattached_it_can_still_pump_vecna() {
-    cr!("603.2");
+    // Attached to nothing, it has no equipped creature: only Vecna can get the bonus.
+    cr!("301.5a", "603.2");
     let mut t = TestGame::new(2);
     t.battlefield(P0, "Hand of Vecna");
     let bear = t.battlefield(P0, "Grizzly Bears");

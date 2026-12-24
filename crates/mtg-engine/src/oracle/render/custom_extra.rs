@@ -40,9 +40,6 @@ pub(crate) struct ExtraState {
     /// its event ("If a card would be put into your graveyard from anywhere this turn"):
     /// taken by the event's words, else said after the effect.
     pub event_duration: Option<String>,
-    /// In an instruction for each player: "that player" is each of them, not the player
-    /// for whom an instruction before it is performed (`to_player::Naming`).
-    pub each_player: bool,
 }
 
 /// The past tense of a past participle ("drawn" -> "drew").

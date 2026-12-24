@@ -338,10 +338,15 @@ pub(crate) fn instruct(g: &mut Game, e: &Effect, ctx: &mut Ctx) -> bool {
         }
         // "Put a phylactery counter on an artifact you control" (Phylactery Lich): which
         // one is chosen now (CR 614.12a). (Counters on the entering permanent itself
-        // modify how it enters: `Game::effect_on_entering_object`.)
+        // modify how it enters: `Game::effect_on_entering_object`.) What can have the
+        // counters is settled now too, among the permanents there before the event: a "can't"
+        // effect that exists as it's proposed applies (CR 614.17a), also Suncleanser's when
+        // another of these entries sacrifices it (`counter-choice-excludes-what-cant-have-them`).
         Effect::AddCounters { what, kind, n } => {
             let n = g.eval_value(n, ctx);
-            let objs = g.resolve_objects(what, ctx);
+            let chosen = crate::kw::counter_choice::chosen_for_counters(what, kind);
+            let mut objs = g.resolve_objects(&chosen, ctx);
+            objs.retain(|o| !crate::counter_rules::counters_prevented(g, *o, kind));
             ctx.prev_happened = !objs.is_empty();
             if !objs.is_empty() {
                 let e = Effect::AddCounters {

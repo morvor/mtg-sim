@@ -190,6 +190,7 @@ fn the_flesh_is_weak_kills_a_damaged_creature_before_its_counter() {
 #[test]
 fn avatar_of_the_resolute_doesnt_count_creatures_entering_with_it() {
     cr!("614.12", "614.1c");
+    rulesguru!(393);
     ruling!(
         "Avatar of the Resolute",
         "When determining how many +1/+1 counters Avatar of the Resolute enters the battlefield with, don't count any creatures entering the battlefield at the same time, even if those creatures enter the battlefield with +1/+1 counters on them."

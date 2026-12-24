@@ -7,7 +7,7 @@ use crate::r_s02_common::create_token;
 use crate::r_s03_common::*;
 use mtg_engine::events::Event;
 use mtg_engine::kw::cipher::{encoded_cards, encoded_on};
-use mtg_engine::object::Zone;
+use mtg_engine::object::{ObjKind, Zone};
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
 use mtg_engine::*;
@@ -420,9 +420,9 @@ fn only_a_creature_can_be_chosen_to_encode_the_card_on() {
 }
 
 #[test]
-fn no_copy_is_made_of_an_encoded_card_that_has_left_exile() {
-    cr!("702.99a", "702.99c", "400.7");
-    interp!("cipher-copies-only-a-card-still-in-exile");
+fn an_encoded_card_that_has_left_exile_is_copied_in_exile_from_its_last_known_information() {
+    cr!("608.2h", "702.99a", "707.12");
+    interp!("cipher-copies-the-card-from-last-known-information");
     ruling!(
         "Hidden Strings",
         "The copy of the card with cipher is created in and cast from exile."
@@ -430,7 +430,7 @@ fn no_copy_is_made_of_an_encoded_card_that_has_left_exile() {
     supported("Pull from Eternity");
     // The trigger of a creature Hidden Strings is encoded on waits on the stack when Pull
     // from Eternity ("Put target face-up exiled card into its owner's graveyard.") takes
-    // the card out of exile: nothing is copied.
+    // the card out of exile: it's copied all the same, and the copy cast from exile.
     for pulled in [false, true] {
         let mut t = TestGame::new(2);
         let bears = t.battlefield(P0, "Grizzly Bears");
@@ -446,13 +446,26 @@ fn no_copy_is_made_of_an_encoded_card_that_has_left_exile() {
             t.cast(P1, pull).target(exiled).go();
             t.resolve();
             assert!(t.in_graveyard(P0, "Hidden Strings"));
+            assert_eq!(encoded_on(&t.g, t.g.current(card)), None);
         }
         t.answer_yes(P0, true);
         let from = t.g.log.len();
-        t.resolve_all();
+        t.resolve();
         let cast = t.g.log[from..]
             .iter()
             .any(|e| e.text.contains("casts Hidden Strings"));
-        assert_eq!(cast, !pulled, "{}", t.dump_log());
+        assert!(cast, "{}", t.dump_log());
+        // It was created in exile, whatever zone the card is in.
+        let copy = *t.g.stack.last().expect("the copy is on the stack");
+        assert_eq!(t.g.obj(copy).kind, ObjKind::CardCopy);
+        let made = t.g.obj(copy).prev.expect("it was cast from a zone");
+        assert_eq!(t.g.obj(made).zone, Zone::Exile);
+        t.resolve_all();
+        // The creature has the ability no longer: the next damage makes no copy.
+        if pulled {
+            t.g.deal_damage(bears, Entity::Player(P1), 2, true);
+            t.settle();
+            assert!(t.g.stack.is_empty(), "{}", t.dump_log());
+        }
     }
 }

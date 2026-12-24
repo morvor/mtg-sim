@@ -75,7 +75,12 @@ fn two_channel_harms_answering_each_other_end_by_a_players_choice() {
     cast_resolve(&mut t, P1, "Lightning Bolt", &[Entity::Player(P0)]);
     assert_eq!(t.g.result, None, "{}", t.dump_log());
     assert_eq!((t.life(P0), t.life(P1)), (20, 20));
+    assert!(t.on_battlefield(mine) && t.on_battlefield(theirs));
     assert_eq!((t.obj_now(mine).damage, t.obj_now(theirs).damage), (0, 0));
+    // The active player, P0, had to choose differently.
+    let log = t.dump_log();
+    let told = |p: PlayerId| log.contains(&format!("{p} must choose differently to end a loop"));
+    assert_eq!((told(P0), told(P1)), (true, false), "{log}");
     // The next time damage is prevented, both can choose freely again: P0's Channel Harm
     // tries to deal 3 damage, P1's prevents it, and P1 declines.
     t.clear_answers();
@@ -83,11 +88,13 @@ fn two_channel_harms_answering_each_other_end_by_a_players_choice() {
     t.answer_yes(P1, false);
     let from = t.asked().len();
     cast_resolve(&mut t, P1, "Lightning Bolt", &[Entity::Player(P0)]);
-    let asked = t.asked()[from..]
+    let asked: Vec<PlayerId> = t.asked()[from..]
         .iter()
         .filter(|(_, d)| matches!(d, mtg_engine::decision::Decision::YesNo { .. }))
-        .count();
-    assert_eq!(asked, 2);
+        .map(|(p, _)| *p)
+        .collect();
+    assert_eq!(asked, [P0, P1]);
+    assert!(t.on_battlefield(mine) && t.on_battlefield(theirs));
 }
 
 #[test]

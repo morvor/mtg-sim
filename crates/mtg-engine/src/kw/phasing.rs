@@ -210,6 +210,7 @@ pub fn phase_out(g: &mut Game, objs: Vec<ObjectId>) {
     }
     for id in &phased {
         crate::combat::remove_from_combat(g, *id);
+        crate::kw::cipher::phased_out(g, *id);
     }
     // "Phases out" abilities of everything that phased out look back in time (CR 603.10b).
     for id in phased {

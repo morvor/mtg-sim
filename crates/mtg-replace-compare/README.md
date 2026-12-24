@@ -193,10 +193,7 @@ simultaneous event compared as one step, what's done instead of part of it inclu
    them would repeat a process forever (Darksteel Colossus milled into Leyline of the Void,
    `StepSnap::no_return`), with Helm of Obedience
    `mill-until-exiles-what-could-return-forever`, with Grindstone
-   `repeated-process-exiles-what-could-return-forever`;
-   added by user-decisions-dec23-c: Lotus Vale or Scorched Ruins with one untapped land,
-   which ours leaves alone and the reference's reading 4 sacrifices,
-   `enter-sacrifice-instead-partial` (the same events but for the reference's sacrifices)),
+   `repeated-process-exiles-what-could-return-forever`),
    and the summary counts the disagreements "to triage" apart. A label needs the difference to have that reading's shape (a card put into
    a hand alone, then the rest, by one replacing effect; consecutive
    groups of ours that make up one group of the reference, each before the last the whole of
@@ -224,8 +221,10 @@ simultaneous event compared as one step, what's done instead of part of it inclu
    it (Heart of Yavimaya and a Grumgully that is a Forest,
    `entry-effects-of-a-leaving-source`), and one of them paid for with what enters or
    leaves in the same event (`what-moves-with-an-entering-permanent-isnt-used-for-its-entering`);
-   and the life gained for the damage a one-use effect prevents to several recipients at the
-   same time (Awe Strike on a trampler, `prevented-this-way-once-per-instance`).
+   the life gained for the damage a one-use effect prevents to several recipients at the
+   same time (Awe Strike on a trampler, `prevented-this-way-once-per-instance`); and Lotus
+   Vale or Scorched Ruins with one untapped land, which the reference's reading 4 leaves alone
+   too since diff-triage-3 (`enter-sacrifice-instead-partial`).
    Each disagreement to triage is a finding: our bug, the reference's, or a new reading to
    register (`docs/agents/reports/nversion-replacement-2.md` has the triage of the first
    run).
@@ -240,10 +239,7 @@ simultaneous event compared as one step, what's done instead of part of it inclu
    instructions a replacement leaves for after several draws run after all of them,
    CR 121.7); a prevention effect that
    follows a permanent spell to the permanent it becomes (CR 400.7c) names the spell's
-   object, which the reference can't relate to the permanent; the reference offers a
-   permanent that can't be sacrificed (Assault Suit) for a cost all the same, and counts it
-   (Lotus Vale's two lands, CR 118.3), so a group with such a permanent and an effect that
-   has a player sacrifice something is skipped (user-decisions-dec23-c); an "if you cast it"
+   object, which the reference can't relate to the permanent; an "if you cast it"
    or "for each ... you control" of an entering permanent is logged as it is for the player
    it was going to enter under, so its entry is skipped if an effect has it enter under
    another player's control (Nine-Lives Familiar with Gather Specimens, CR 614.12;

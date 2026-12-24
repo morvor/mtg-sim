@@ -436,7 +436,8 @@ fn cards_one_verb_takes_out_of_a_graveyard_leave_it_together() {
     );
     supported("Tormod, the Desecrator");
     // Tormod: "Whenever one or more cards leave your graveyard, create a tapped 2/2 black
-    // Zombie creature token."
+    // Zombie creature token." Two cards leave each time: one trigger, and one token as it
+    // resolves.
     for name in ["Sudden Reclamation", "Druidic Ritual"] {
         // "Mill four cards, then return a creature card and a land card from your graveyard to
         // your hand.", "You may mill three cards. Then return up to one creature card and up
@@ -451,6 +452,8 @@ fn cards_one_verb_takes_out_of_a_graveyard_leave_it_together() {
         t.answer_choose(P0, &[obj(giant)]);
         t.answer_choose(P0, &[obj(forest)]);
         cast_new(&mut t, P0, name, &[]);
+        t.resolve();
+        assert_eq!(t.stack_len(), 1, "{name}");
         t.resolve_all();
         assert!(t.in_hand(P0, "Hill Giant"), "{name}");
         assert!(t.in_hand(P0, "Forest"), "{name}");
@@ -465,6 +468,8 @@ fn cards_one_verb_takes_out_of_a_graveyard_leave_it_together() {
     t.graveyard(P0, "Forest");
     t.answer_choose(P0, &[obj(arbor)]);
     cast_new(&mut t, P0, "Sudden Reclamation", &[]);
+    t.resolve();
+    assert_eq!(t.stack_len(), 1);
     t.resolve_all();
     assert!(t.in_hand(P0, "Dryad Arbor"));
     assert!(t.in_hand(P0, "Forest"));
@@ -486,6 +491,8 @@ fn cards_one_verb_takes_out_of_a_graveyard_leave_it_together() {
     t.cast(P0, spell).targets(&[obj(giant), obj(wurm)]).go();
     t.answer_yes(P0, true);
     t.answer_choose(P0, &[obj(giant)]);
+    t.resolve();
+    assert_eq!(t.stack_len(), 1, "Back for Seconds");
     t.resolve_all();
     assert_eq!(t.named_on_battlefield("Hill Giant").len(), 1);
     assert!(t.in_hand(P0, "Craw Wurm"));

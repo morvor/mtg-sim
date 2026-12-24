@@ -66,6 +66,17 @@ impl Renderer<'_> {
             .is_some_and(|t| t.max.as_const() != Some(1))
     }
 
+    /// Whether these are all the ability's targets, several single objects named before.
+    fn all_named_targets(&self, v: &[Sel]) -> bool {
+        v.len() > 1
+            && v.len() == self.targets.len()
+            && v.iter().enumerate().all(|(n, s)| {
+                matches!(s, Sel::Target(i) if *i as usize == n
+                    && self.introduced[n]
+                    && !self.slot_is_player(*i))
+            })
+    }
+
     /// The first mention of target slot `i` ("target creature", "up to two target
     /// creatures"); later mentions are pronouns.
     pub(crate) fn target_phrase(&mut self, i: u8) -> String {
@@ -646,7 +657,7 @@ impl Renderer<'_> {
 
     /// A selection of objects/players.
     pub(crate) fn sel(&mut self, s: &Sel, case: Case) -> String {
-        if let Some(n) = self.names.and_then(|n| n.selection(s)) {
+        if let Some(n) = self.selection_name(s) {
             return decline(n, case);
         }
         if let Some(r) = self.sel_extra(s, case) {
@@ -851,6 +862,14 @@ impl Renderer<'_> {
                 };
                 let c = (**c).clone();
                 self.sel(&c, case)
+            }
+            // "the exiled card" in an ability granted by the effect that exiled it, while it
+            // remains in exile (`granted_captures`).
+            Sel::All(Filter::And(v))
+                if matches!(v.as_slice(), [Filter::In(s), Filter::InZone(ZoneKind::Exile)]
+                    if matches!(s.as_ref(), Sel::Var(x) if *x == crate::granted_captures::CAPTURED_EXILED)) =>
+            {
+                decline("the exiled card".into(), case)
             }
             // The cards exiled with this object that are still in exile: "the exiled card"
             // (an object that exiles one card, as with imprint) or "each card exiled with
@@ -1088,8 +1107,21 @@ impl Renderer<'_> {
                     }) =>
             {
                 let linked = v.iter().find(|p| is_linked_exiled(p)).cloned().unwrap_or(Sel::None);
+                if is_linked_creature(&linked) {
+                    return decline("the exiled creature card".into(), case);
+                }
                 self.sel(&linked, case)
             }
+            // The same, of an ability that exiled the creature card itself (Bioplasm).
+            Sel::Union(v)
+                if matches!(v.as_slice(), [Sel::Var(c), Sel::Matching(x, Filter::InZone(ZoneKind::Exile))]
+                    if *c == crate::zones::COST_EXILED && matches!(x.as_ref(), Sel::Var(i) if *i == vars::IT)) =>
+            {
+                decline("the exiled creature card".into(), case)
+            }
+            // "Exile up to one target artifact you control and up to one target creature you
+            // control. Then return them": every target, each named before.
+            Sel::Union(v) if self.all_named_targets(v) => them(case),
             Sel::Union(v) if self.block_pair_both(v, case).is_some() => {
                 self.block_pair_both(v, case).unwrap_or_default()
             }
@@ -1621,7 +1653,7 @@ impl Renderer<'_> {
             PlayerFilter::Opponent => base("opponent"),
             PlayerFilter::NotYou => base("other player"),
             PlayerFilter::You | PlayerFilter::Controller => "you".into(),
-            PlayerFilter::Is(_) => "that player".into(),
+            PlayerFilter::Is(p) => self.that_player(*p),
             PlayerFilter::Monarch => "the monarch".into(),
             PlayerFilter::Defending => "defending player".into(),
             PlayerFilter::Active => "the active player".into(),
@@ -1687,7 +1719,7 @@ impl Renderer<'_> {
             PlayerFilter::Defending => "defending player".into(),
             PlayerFilter::Active => "the active player".into(),
             PlayerFilter::Ref(r) => self.player(r, Case::Obj),
-            PlayerFilter::Is(_) => "that player".into(),
+            PlayerFilter::Is(p) => self.that_player(*p),
             other => {
                 let n = self.player_filter_noun(other, Num::One);
                 with_article(&n)
@@ -1982,7 +2014,16 @@ fn unbounded_choice(filter: &Filter, count: &Value) -> bool {
 
 /// The cards exiled with this object that are still in exile (CR 607.2a).
 fn is_linked_exiled(s: &Sel) -> bool {
-    matches!(s, Sel::All(Filter::And(v)) if v.len() == 2
+    is_linked_creature(s)
+        || matches!(s, Sel::All(Filter::And(v)) if v.len() == 2
         && matches!(&v[0], Filter::In(x) if matches!(x.as_ref(), Sel::Linked))
         && matches!(v[1], Filter::InZone(ZoneKind::Exile)))
+}
+
+/// Of those cards, the creature cards: "the exiled creature card".
+fn is_linked_creature(s: &Sel) -> bool {
+    matches!(s, Sel::All(Filter::And(v)) if v.len() == 3
+        && matches!(&v[0], Filter::In(x) if matches!(x.as_ref(), Sel::Linked))
+        && matches!(v[1], Filter::InZone(ZoneKind::Exile))
+        && matches!(v[2], Filter::Type(CardType::Creature)))
 }

@@ -438,7 +438,7 @@ fn could_produce_counts_abilities_that_arent_mana_abilities() {
     cr!("106.7", "106.12", "605.1a", "605.1b", "603.4");
     ruling!(
         "Reflecting Pool",
-        "Reflecting Pool checks the effects of all mana-producing abilities of lands you control"
+        "Reflecting Pool's ability checks the effects of all mana-producing abilities of lands you control"
     );
     ruling!(
         "Deathrite Shaman",
@@ -519,7 +519,7 @@ fn could_produce_ignores_what_x_in_a_cost_could_be() {
     interp!("could-produce-with-an-x-in-the-cost");
     ruling!(
         "Reflecting Pool",
-        "Reflecting Pool checks the effects of all mana-producing abilities of lands you control, but it doesn't check their costs."
+        "Reflecting Pool's ability checks the effects of all mana-producing abilities of lands you control, but it doesn't check their costs or legality."
     );
     // The types of mana P0's Reflecting Pool ("{T}: Add one mana of any type that a land you
     // control could produce.") can make beside a land without a storage counter, or a Goat.

@@ -3,9 +3,18 @@
 use mtg_engine::testing::*;
 use mtg_engine::*;
 
+/// Who was asked whether to flip again, in order.
+fn deciders(t: &TestGame) -> Vec<PlayerId> {
+    t.asked()
+        .iter()
+        .filter(|(_, d)| matches!(d, Decision::YesNo { .. }))
+        .map(|(p, _)| *p)
+        .collect()
+}
+
 #[test]
 fn the_stakes_double_and_the_winner_decides() {
-    cr!("705.1");
+    cr!("705.2");
     ruling!(
         "Game of Chaos",
         "To “double the life stakes” means to double the amount of life lost or gained"
@@ -22,11 +31,12 @@ fn the_stakes_double_and_the_winner_decides() {
     // +1/-1, then -2/+2.
     assert_eq!(t.life(P0), 19);
     assert_eq!(t.life(P1), 21);
+    assert_eq!(deciders(&t), [P0, P1]);
 }
 
 #[test]
 fn stops_when_the_winner_declines() {
-    cr!("705.1");
+    cr!("705.2");
     let mut t = TestGame::new(2);
     t.g.dice.loaded_coins.extend([true]);
     t.lands(P0, "Mountain", 3);
@@ -36,13 +46,14 @@ fn stops_when_the_winner_declines() {
     t.resolve();
     assert_eq!(t.life(P0), 21);
     assert_eq!(t.life(P1), 19);
+    assert_eq!(deciders(&t), [P0]);
 }
 
 /// Life totals are 32-bit numbers: P0, winning every flip, stops at the largest and P1 at
 /// the smallest, and the stakes stop doubling at 2^30, however long P0 goes on flipping.
 #[test]
 fn life_totals_and_stakes_stop_at_the_engines_bounds() {
-    cr!("705.1", "119.3");
+    cr!("705.2", "119.3");
     interp!("life-totals-and-life-stakes-bounded");
     let mut t = TestGame::new(2);
     t.g.dice.loaded_coins.extend([true; 33]);

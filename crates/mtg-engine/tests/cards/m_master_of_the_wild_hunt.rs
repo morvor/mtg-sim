@@ -1,6 +1,7 @@
 //! Master of the Wild Hunt (compiled: `Effect::DealDamageDividedAmong` after the Wolves' damage).
 
 use mtg_engine::testing::*;
+use mtg_engine::types::{Color, ColorSet};
 use mtg_engine::*;
 
 #[test]
@@ -91,16 +92,30 @@ fn by_default_the_damage_back_is_divided_evenly() {
 
 #[test]
 fn its_upkeep_trigger_creates_a_wolf() {
-    cr!("603.2", "111.1");
+    cr!("603.2", "111.1", "111.2", "111.3");
+    let wolves = |t: &TestGame| -> Vec<ObjectId> {
+        t.g.battlefield
+            .iter()
+            .copied()
+            .filter(|w| t.g.obj(*w).is_token() && t.g.obj(*w).chars.has_subtype("Wolf"))
+            .collect()
+    };
     let mut t = TestGame::new(2);
     t.battlefield(P0, "Master of the Wild Hunt");
     t.set_step(P1, mtg_engine::turn::Step::End);
     t.advance_to(P0, mtg_engine::turn::Step::Draw);
     t.resolve_all();
-    let wolves =
-        t.g.battlefield
-            .iter()
-            .filter(|w| t.g.obj(**w).is_token() && t.g.obj(**w).chars.has_subtype("Wolf"))
-            .count();
-    assert_eq!(wolves, 1);
+    let made = wolves(&t);
+    assert_eq!(made.len(), 1);
+    // A 2/2 green Wolf under P0's control.
+    assert_eq!(t.g.obj(made[0]).controller, P0);
+    assert_eq!(t.pt(made[0]), (2, 2));
+    assert_eq!(
+        t.g.obj(made[0]).chars.colors,
+        ColorSet::single(Color::Green)
+    );
+    // "Your upkeep": P1's upkeep makes no other.
+    t.advance_to(P1, mtg_engine::turn::Step::Draw);
+    t.resolve_all();
+    assert_eq!(wolves(&t), made);
 }

@@ -31,7 +31,7 @@ first obtaining explicit permission." This project is neither commercial nor use
 | `open` | not looked at yet |
 | `agrees` | the rules, RulesGuru and the engine agree, and a test cites the question. Also where RulesGuru calls the answer unclear and the engine's is one it leaves open: the note then starts with "RulesGuru: unclear" and the ref names the register entry, if the reading needs one |
 | `covered` | an existing test, named, already asserts the same thing |
-| `differs` | RulesGuru's answer isn't the engine's: the note and the register entry say why |
+| `differs` | RulesGuru's answer isn't the engine's: the note says why, with a dated source or the register entry |
 | `outdated` | a dated rules or Oracle change overtook the answer |
 | `out-of-scope` | cards of `docs/DEFERRED.md`, tournament policy, nothing an engine can test |
 
@@ -43,8 +43,8 @@ rules of (the less cited section on a tie).
 
 | Batch | Questions | CR sections |
 |---|---|---|
-| `rg-00` | 58 | those tagged "Unsupported answers" (their authors say the rules don't settle them), up to id 4159 |
-| `rg-01` | 18 | those with the same tag after id 4159 |
+| `rg-00` | 58 | those tagged "Unsupported answers" (their authors say the rules don't settle them), up to id 4159. Done (rulesguru-1), so no longer in `batches.tsv` |
+| `rg-01` | 18 | those with the same tag after id 4159. Done (rulesguru-2) |
 | `rg-02` | 102 | 100–110 |
 | `rg-03` | 111 | 111–118 |
 | `rg-04` | 99 | 119–302 |
@@ -52,8 +52,8 @@ rules of (the less cited section on a tie).
 | `rg-06` | 100 | 502–601 |
 | `rg-07` | 100 | 601–603 |
 | `rg-08` | 100 | 603–608 |
-| `rg-09` | 100 | 608–613 |
-| `rg-10` | 90 | 613–615 |
+| `rg-09` | 100 | 608–613. Done (rulesguru-2) |
+| `rg-10` | 90 | 613–615. Done (rulesguru-10) |
 | `rg-11` | 86 | 616–701 |
 | `rg-12` | 100 | 702 |
 | `rg-13` | 105 | 703–712 |

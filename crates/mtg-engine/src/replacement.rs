@@ -123,6 +123,11 @@ pub struct EtbInfo {
     /// [`MoveEv::source`] stays what caused the move: a discard a spell causes is still
     /// that spell's doing once a replacement effect exiles the card (CR 614.6).
     pub exiled_with: Option<ObjectId>,
+    /// For a move to exile caused by the replacement effect of a spell or ability: the
+    /// player who controls it, the "you" of "a spell or ability you control exiles one or
+    /// more permanents" (register `exiled-by-the-ability-whose-replacement-effect-exiles`).
+    /// `None` for an effect no spell or ability generates (a finality counter's, CR 122.1h).
+    pub exiled_by: Option<PlayerId>,
     /// For a move into a library a replacement effect shuffles it into: the player who
     /// follows the modified event's instruction, the controller of that effect, unless its
     /// text names another ("reveal ~ and shuffle it into its owner's library instead": for
@@ -162,6 +167,15 @@ impl EtbInfo {
         self.before_copy = effects.into_iter().map(|(e, _)| e).collect();
         self.as_enters_effects.clear();
         self.copiable_mods.clear();
+    }
+
+    /// It enters as a copy: the value of X chosen for the spell it was isn't that of the
+    /// abilities the copy effect gives it, which is 0 (CR 107.3j; Altered Ego copying Gadwick,
+    /// the Wizened: register `x-of-a-copiers-spell-isnt-a-copied-abilitys-x`).
+    fn copied_abilities_have_no_x(&mut self) {
+        if let Some(cast) = &mut self.cast {
+            cast.x = None;
+        }
     }
 
     /// The continuous effects copy effects and "as this enters" abilities have it enter with,
@@ -394,6 +408,13 @@ fn instead_shuffled_by(
             controller
         },
     )
+}
+
+/// The player controlling the spell or ability whose replacement effect `cand` moves an object
+/// to `dest`, if that's exile ([`EtbInfo::exiled_by`]).
+fn exiled_by(dest: &Destination, cand: &Candidate) -> Option<PlayerId> {
+    (dest.zone == ZoneKind::Exile && !crate::counter_rules::made_by_a_counter(cand.key))
+        .then_some(cand.controller)
 }
 
 /// Identifies a replacement effect for the "only once per event" rule (CR 614.5).
@@ -2998,6 +3019,7 @@ impl Game {
                         m.etb.copy_of = Some(o);
                         m.etb.copy_values = Some((o, Box::new(self.obj(o).copiable.clone())));
                         m.etb.copy_effect = Some(self.new_effect_id());
+                        m.etb.copied_abilities_have_no_x();
                     }
                     // CR 614.1c: "it enters with haste" — performed on the permanent as
                     // it's put onto the battlefield.
@@ -3075,6 +3097,7 @@ impl Game {
                     m.etb.copy_of = Some(*o);
                     m.etb.copy_values = Some((*o, Box::new(self.obj(*o).copiable.clone())));
                     m.etb.copy_effect = Some(self.new_effect_id());
+                    m.etb.copied_abilities_have_no_x();
                     // "Enter tapped as a copy of": only as a copy (Vesuva's rulings).
                     if tapped {
                         m.etb.tapped = true;
@@ -3152,6 +3175,7 @@ impl Game {
                     m.etb.exiled_with = cand.source;
                     m.etb.link = Some(cand.link);
                 }
+                m.etb.exiled_by = exiled_by(&dest, &cand);
                 vec![ReplEvent::Move(m)]
             }
             (ReplacementAction::MoveInstead(dest), ReplEvent::Destroy { obj, .. }) => {
@@ -3159,6 +3183,7 @@ impl Game {
                 let prepared = self.prepare_destination(&dest, &mut ctx);
                 let mut etb = self.destination_etb(&prepared, owner, &ctx);
                 etb.shuffled_by = instead_shuffled_by(&dest, cand.controller, owner);
+                etb.exiled_by = exiled_by(&dest, &cand);
                 vec![ReplEvent::Move(MoveEv {
                     obj,
                     to: prepared.zone(owner),
@@ -3647,7 +3672,9 @@ impl Game {
         let outer_statics =
             (!crate::draw_rules::draws_cards(effect)).then(|| self.open_batch_statics(true));
         self.repl_context.push(applied.to_vec());
+        let outer = self.zones.replacing_for.replace(c.controller);
         self.rider_scope(|g| g.exec(effect, c));
+        self.zones.replacing_for = outer;
         self.repl_context.pop();
         if let Some(outer) = outer_statics {
             self.close_batch_statics(outer);

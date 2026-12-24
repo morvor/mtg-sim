@@ -826,19 +826,6 @@ fn restriction_elsewhere(r: &RestrictionSnap, g: &Group) -> bool {
     }
 }
 
-/// Whether an effect of the group has a player sacrifice something: one that exists, or an
-/// entering permanent's own ("If this land would enter, sacrifice two untapped lands
-/// instead").
-fn has_a_player_sacrifice(g: &Group) -> bool {
-    g.all().any(|rec| {
-        let own = rec.entering.iter().flat_map(|e| &e.repls);
-        (rec.statics.iter().map(|x| &x.def))
-            .chain(rec.instances.iter().map(|x| &x.def))
-            .chain(own.map(|x| &x.def))
-            .any(|def| def.to_string().contains("\"Sacrifice\""))
-    })
-}
-
 /// Whether an entering permanent's own effect has a condition or an amount about "you" ("enters
 /// with eight revival counters on it if you cast it", "a +1/+1 counter on it for each creature
 /// you control") and another effect has it enter under another player's control (Gather
@@ -1026,24 +1013,6 @@ pub fn translate(g: &Group, known: &[&ObjSnap]) -> Result<Translated, Skip> {
     }
     if let Some(r) = untranslated {
         return Err(format!("untranslated restriction: {}", r.source_name));
-    }
-    // "[A permanent] can't be sacrificed" (Assault Suit): such a permanent can't be used for
-    // a cost either ("sacrifice two untapped lands instead", CR 118.3, 701.21a). The
-    // reference knows that no sacrifice of it happens, but still offers it, and counts it,
-    // among what the cost can be paid with.
-    let cant_be_sacrificed = |p: &Pattern| {
-        matches!(p, Pattern::ZoneChange { causes, .. }
-            if *causes == [mtg_replace_ref::Cause::Sacrifice])
-    };
-    if shape_restrictions
-        .iter()
-        .any(|(_, p)| cant_be_sacrificed(p))
-        && has_a_player_sacrifice(g)
-    {
-        return Err(
-            "a sacrifice an effect calls for while a permanent can't be sacrificed (the reference offers it all the same)"
-                .into(),
-        );
     }
     if g.all().any(enters_for_another_player_than_logged) {
         return Err(

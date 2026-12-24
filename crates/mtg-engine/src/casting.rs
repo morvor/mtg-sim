@@ -2234,6 +2234,14 @@ impl Game {
     ) -> Result<ObjectId, Illegal> {
         let from = self.obj(card).zone;
         let from_kind = from.kind();
+        // CR 702.37c, 708.4: a card cast face down is turned face down before it's put onto
+        // the stack, so a 2/2 creature card is what leaves the graveyard (or exile).
+        if matches!(opt.method, CastMethod::FaceDown(_)) && from.is_public() {
+            let base = self.option_characteristics(card, opt);
+            self.objects[card.0 as usize].base = base;
+            self.dirty = true;
+            self.recompute();
+        }
         // Abilities that trigger when a card leaves a graveyard look back (CR 603.10a).
         let lookback = matches!(from, Zone::Graveyard(_))
             .then(|| std::sync::Arc::new(self.lookback_snapshot()));
@@ -2609,16 +2617,7 @@ impl Game {
                         )
                         && !g.proposed_cast_prohibited(p, card, id, n)
                 });
-                could_be && {
-                    ctx.x = n as i32;
-                    let si = g.objects[id.0 as usize].stack.as_mut();
-                    let before = si.map(|si| si.x.replace(n as i32));
-                    let ok = announcing.targets_payable(g, &extra, &body, &ctx, &mut tries);
-                    if let (Some(si), Some(x)) = (g.objects[id.0 as usize].stack.as_mut(), before) {
-                        si.x = x;
-                    }
-                    ok
-                }
+                could_be && announcing.targets_payable_with_x(g, &extra, &body, &ctx, n, &mut tries)
             };
             let greatest = announcing.undecided(self, |g| {
                 let mut values = (x_min..=max).rev().filter(|n| x_ok(*n));
@@ -2637,7 +2636,13 @@ impl Game {
                 announcing.undecided(self, |g| {
                     crate::costs_export::x_next_spell(
                         g, p, card, id, &chars, opt, &extra, &cast_info, n, allowed,
-                    )
+                    );
+                    let mut tries = 4 * crate::target_costs::TRIES;
+                    crate::costs_export::x_next_targets(|| {
+                        let ok = announcing
+                            .targets_payable_with_x(g, &extra, &body, &ctx, n, &mut tries);
+                        (tries > 0).then_some(ok)
+                    });
                 });
             }
             let answer = self.ask(
@@ -2682,15 +2687,16 @@ impl Game {
             si.x = Some(x as i32);
             si.cast = cast_info.clone();
         }
-        // CR 601.2b: how each Phyrexian symbol of the cost will be paid is announced now.
+        // CR 601.2b: how each Phyrexian symbol of the cost will be paid is announced now (in
+        // the order the total cost has them, `total_cost_reduced`).
         let mut announced = match &opt.alt_cost {
             Some(c) => c.mana.clone(),
             None => chars.mana_cost.clone(),
         }
         .unwrap_or_default();
         for m in [
-            &extra.mana,
             &opt.extra_cost.as_ref().and_then(|c| c.mana.clone()),
+            &extra.mana,
         ]
         .into_iter()
         .flatten()
@@ -3374,9 +3380,9 @@ impl Game {
             cost = crate::kwa::bending::with_waterbend_x(cost, x);
         }
         let generic = |c: &Cost| c.mana.as_ref().map_or(0, |m| m.generic_amount());
-        // A Phyrexian symbol announced to be paid with 2 life isn't mana to reduce (CR
-        // 601.2b, 601.2f).
-        let held = crate::cost_rules::hold_announced_life(self, card, &mut cost);
+        // A Phyrexian symbol announced to be paid with 2 life isn't mana to reduce, and a
+        // hybrid one announced as a color is mana of that color (CR 601.2b, 601.2f).
+        let held = crate::cost_rules::hold_announced(self, card, &mut cost);
         let half = |i: usize, cur: &ManaCost, s: ManaSymbol| {
             crate::cost_rules::chosen_half(self, card, i, cur, s)
         };
@@ -3473,6 +3479,22 @@ impl Game {
         a: &Ability,
         act: &ActivatedAbility,
     ) -> bool {
+        // CR 602.2, 605.3a: abilities are activated by a player with priority; mana
+        // abilities also while a mana payment is being made (casting, activating, or an
+        // effect asking for a payment).
+        (self.has_priority(p) || (act.is_mana_ability && self.mana_hint.is_some()))
+            && self.can_activate_when_told(p, src, a, act)
+    }
+
+    /// [`can_activate`](Self::can_activate), whoever has priority: whether `p` could activate
+    /// the ability if an effect told them to (CR 605.3a).
+    pub(crate) fn can_activate_when_told(
+        &self,
+        p: PlayerId,
+        src: ObjectId,
+        a: &Ability,
+        act: &ActivatedAbility,
+    ) -> bool {
         let o = self.obj(src);
         if !self.ability_functions(o, act.zone, false) {
             return false;
@@ -3502,12 +3524,6 @@ impl Game {
         }
         // CR 801.6: not the abilities of an object outside the player's range of influence.
         if who != p && !crate::multiplayer::range::object_in_range(self, p, src) {
-            return false;
-        }
-        // CR 602.2, 605.3a: abilities are activated by a player with priority; mana
-        // abilities also while a mana payment is being made (casting, activating, or an
-        // effect asking for a payment).
-        if !self.has_priority(p) && !(act.is_mana_ability && self.mana_hint.is_some()) {
             return false;
         }
         // Timing (an effect may let it be activated any time its controller could cast an
@@ -3845,6 +3861,11 @@ impl Game {
             &mut cost,
             &mut changes,
         );
+        // Those a keyword's rules make (power-up, CR 702.193a).
+        let ctx = Ctx::new(Some(src), p);
+        for change in crate::kw::activation_cost_changes(self, p, src, a) {
+            changes.add(self, &mut cost, &change, &ctx);
+        }
         // CR 606.5: multiple costs to add or remove loyalty counters combine into one.
         let loyalty: Vec<i32> = cost
             .parts
@@ -3860,6 +3881,10 @@ impl Game {
                 .insert(0, CostPart::Loyalty(loyalty.iter().sum()));
         }
         let generic = |c: &Cost| c.mana.as_ref().map_or(0, |m| m.generic_amount());
+        // What was announced for its Phyrexian symbols, as for a spell (CR 602.2b, 601.2b).
+        let held = stack
+            .or(announced)
+            .and_then(|id| crate::cost_rules::hold_announced(self, id, &mut cost));
         let half =
             |_: usize, cur: &ManaCost, s: ManaSymbol| crate::cost_rules::default_half(cur, s);
         let mut costs = crate::hybrid_halves::reduced(self, announced, &cost, &|cost| {
@@ -3870,8 +3895,9 @@ impl Game {
             };
             let before = generic(cost);
             let finish = |mut cost: Cost| {
-                // Keyword rules that change the cost (power-up, CR 702.193a).
-                crate::kw::activation_cost(self, p, src, a, &mut cost);
+                if let Some(h) = held.clone() {
+                    h.put_back(&mut cost);
+                }
                 let x_left = crate::payment_rules::x_left(x_part, before, generic(&cost));
                 (cost, x_left)
             };

@@ -878,6 +878,8 @@ pub struct Renderer<'a> {
     /// Inside an instruction about the opponents of another player ("each of that
     /// player's opponents may draw a card"): that player, possessive.
     pub(crate) opponents_of: Option<String>,
+    /// Within what each player does or is subject to in turn: "that player" is no one yet.
+    pub(crate) each_in_turn: bool,
     /// See [`RenderedFace::static_if`].
     pub(crate) static_if: bool,
     /// The zone the ability being rendered functions from.
@@ -1133,6 +1135,7 @@ impl<'a> Renderer<'a> {
             last_actor_other: false,
             in_as_player: false,
             opponents_of: None,
+            each_in_turn: false,
             static_if: false,
             zone: FunctionZone::Battlefield,
             self_salient: false,

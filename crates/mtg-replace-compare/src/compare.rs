@@ -606,9 +606,6 @@ struct Differences<'a> {
     ref_applied: &'a [String],
     /// (If they were compared.)
     groups: Option<&'a Grouping>,
-    /// The permanents whose own effects replaced their entering (Lotus Vale), per the
-    /// reference.
-    replaced_entries: &'a [u32],
     /// The spells another player has gained control of (CR 110.2b), and that player.
     taken_spells: &'a [(u32, u32)],
     /// The choices among effects differ only in those that would put a card back into its
@@ -626,7 +623,6 @@ fn registered_reading(d: &Differences) -> Option<&'static str> {
         theirs,
         ref_applied,
         groups,
-        replaced_entries,
         taken_spells,
         return_to_library_not_offered,
     } = *d;
@@ -702,23 +698,9 @@ fn registered_reading(d: &Differences) -> Option<&'static str> {
     {
         return Some("taken-spell-stays-with-its-taker");
     }
-    // "Sacrifice two untapped lands instead" with only one: ours sacrifices nothing, since a
-    // cost isn't paid in part (`enter-sacrifice-instead-partial`); the reference's reading 4
-    // sacrifices what there is. Either way the land goes to the graveyard (or, as what's
-    // sacrificed, where another effect puts it instead: Leyline of the Void exiles both).
-    let gone = |n: &N, an_entry: bool| {
-        matches!(n, N::Move { obj, to, .. }
-            if to != "battlefield" && replaced_entries.contains(obj) == an_entry)
-    };
-    if kinds_in(&["events"])
-        && oa.is_empty()
-        && !ob.is_empty()
-        && ob.iter().all(|n| gone(n, false))
-        && ours.iter().any(|n| gone(n, true))
-        && theirs.iter().any(|n| gone(n, true))
-    {
-        return Some("enter-sacrifice-instead-partial");
-    }
+    // ("Sacrifice two untapped lands instead" with only one, Lotus Vale, was labelled
+    // `enter-sacrifice-instead-partial` until diff-triage-3: a cost isn't paid in part in the
+    // reference either now, its reading 4, so a difference there is a finding.)
     if findings.len() == 1 && findings[0].kind == "grouping" {
         let g = groups?;
         return GROUPING_READINGS
@@ -2037,28 +2019,7 @@ pub fn compare(g: &Group, after: Option<&Record>) -> Comparison {
             .filter(|o| o.taken)
             .map(|o| (o.id, o.controller as u32))
             .collect();
-        let replaced_entries: Vec<u32> = (out.applications.iter())
-            .filter(|a| a.result == "replaced")
-            .filter(|a| {
-                (t.input.effects.iter().filter(|e| e.id == a.effect)).any(|e| {
-                    matches!(
-                        e.origin,
-                        r::Origin::Static {
-                            self_only: true,
-                            ..
-                        }
-                    )
-                })
-            })
-            .filter_map(|a| match &a.event {
-                Event::ZoneChange(z) if z.to == Zone::Battlefield => {
-                    Some(object_id(z, &t.input.state))
-                }
-                _ => None,
-            })
-            .collect();
         c.reading = registered_reading(&Differences {
-            replaced_entries: &replaced_entries,
             taken_spells: &taken_spells,
             return_to_library_not_offered: {
                 let steps: Vec<&StepSnap> = g.steps().filter(|s| s.no_return.is_some()).collect();
@@ -2357,35 +2318,5 @@ mod tests {
         assert!(!missing(&one, &[], &both));
         assert!(!missing(&one, &[choice(&[1, 3])], &[choice(&[1, 2])]));
         assert!(!missing(&[], &[], &[]));
-    }
-
-    #[test]
-    fn the_partial_sacrifice_label_needs_an_entry_that_fails_on_both_sides() {
-        let label = |ours: &[N], theirs: &[N], replaced: &[u32]| {
-            registered_reading(&Differences {
-                findings: &[Finding {
-                    kind: "events".into(),
-                    detail: String::new(),
-                }],
-                ours,
-                theirs,
-                replaced_entries: replaced,
-                ..Default::default()
-            })
-        };
-        // Lotus Vale (60) with one untapped land (66), which only the reference sacrifices.
-        let ours = [mv(60, "graveyard")];
-        let theirs = [mv(66, "graveyard"), mv(60, "graveyard")];
-        let id = Some("enter-sacrifice-instead-partial");
-        assert_eq!(label(&ours, &theirs, &[60]), id);
-        // With an opponent's Leyline of the Void, both are exiled instead.
-        let exiled = [mv(66, "exile"), mv(60, "exile")];
-        assert_eq!(label(&[mv(60, "exile")], &exiled, &[60]), id);
-        // Ours sacrifices more, Lotus Vale enters, or its entering wasn't replaced: a finding.
-        assert_eq!(label(&theirs, &ours, &[60]), None);
-        let entered = [mv(60, "battlefield")];
-        let paid = [mv(66, "graveyard"), mv(60, "battlefield")];
-        assert_eq!(label(&entered, &paid, &[60]), None);
-        assert_eq!(label(&ours, &theirs, &[]), None);
     }
 }

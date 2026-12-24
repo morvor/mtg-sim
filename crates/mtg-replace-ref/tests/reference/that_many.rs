@@ -48,7 +48,7 @@ fn hydra(counters: u32, needs_one: bool, remove: bool, amount: AmountExpr) -> S 
     s
 }
 
-fn hit(source: ObjectId, amount: u32, preventable: bool) -> Event {
+pub fn hit(source: ObjectId, amount: u32, preventable: bool) -> Event {
     Event::Damage {
         source,
         recipient: Target::Object(P),
@@ -301,7 +301,7 @@ fn json_form_of_event_damage() {
 
 /// Dralnu, Lich Lord (object 10, P0's), with `relics` other permanents (100, 101, ...):
 /// "If damage would be dealt to Dralnu, sacrifice that many permanents instead."
-fn dralnu(relics: u32) -> S {
+pub fn dralnu(relics: u32) -> S {
     let mut s = S::new(2);
     s.creature(P, P0, "Dralnu, Lich Lord", 3, 3);
     s.eff(Effect::self_ability(

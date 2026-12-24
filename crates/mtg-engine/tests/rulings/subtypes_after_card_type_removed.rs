@@ -49,3 +49,30 @@ fn grizzly_bears_under_swift_reconfiguration_crewed_has_no_creature_types() {
     assert!(!subtype(&mut t, bears, "Bear"));
     assert_eq!(pt_now(&mut t, bears), (2, 2));
 }
+
+/// Being every creature type goes the same way: changeling applies first in layer 4 (CR 613.3),
+/// Swift Reconfiguration takes every creature type with the creature card type, and crewing
+/// gives back the card type alone.
+#[test]
+fn woodland_changeling_under_swift_reconfiguration_crewed_has_no_creature_types() {
+    cr!("205.1a", "613.3", "702.73a", "702.122a");
+    interp!("subtypes-removed-with-a-card-type-stay-removed-once-it-returns");
+    supported("Woodland Changeling");
+    let mut t = TestGame::new(2);
+    t.set_step(P0, Step::PrecombatMain);
+    let changeling = t.battlefield(P0, "Woodland Changeling");
+    let giants = [
+        t.battlefield(P0, "Hill Giant"),
+        t.battlefield(P0, "Hill Giant"),
+    ];
+    assert!(subtype(&mut t, changeling, "Goblin"));
+    cast_new(&mut t, P0, "Swift Reconfiguration", &[obj(changeling)]);
+    t.resolve_all();
+    assert!(!is_type(&mut t, changeling, CardType::Creature));
+    assert!(!subtype(&mut t, changeling, "Goblin"));
+    assert!(crate::r_s04_common::crew(&mut t, P0, changeling, &giants));
+    t.resolve_all();
+    assert!(is_type(&mut t, changeling, CardType::Creature), "crewed");
+    assert!(!subtype(&mut t, changeling, "Goblin"));
+    assert!(creature_types(&mut t, changeling).is_empty());
+}

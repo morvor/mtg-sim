@@ -35,6 +35,7 @@ fn damage_bounced_between_two_palisade_giants_stops_on_the_second() {
 #[test]
 fn two_thought_reflections_make_one_draw_four() {
     cr!("614.5", "616.2");
+    rulesguru!(174);
     supported("Thought Reflection");
     let mut t = TestGame::new(2);
     t.battlefield(P0, "Thought Reflection");

@@ -123,6 +123,13 @@ fn entity_at(chosen: &[ChosenMode], i: Instance) -> Entity {
     chosen[i.cm].targets[i.slot][i.pos]
 }
 
+/// What the spell or ability already targets as its targets are changed: an object or player
+/// that was its target for another instance of the word "target" doesn't become its target
+/// again.
+fn already_targets(orig: &[ChosenMode], instances: &[Instance]) -> Vec<Entity> {
+    instances.iter().map(|i| entity_at(orig, *i)).collect()
+}
+
 /// The context a target at `i` is evaluated in: its mode's targets, and for a target
 /// chosen for a player ("target creature that player controls"), that player.
 fn ctx_at(g: &Game, id: ObjectId, chosen: &[ChosenMode], i: Instance) -> Ctx {
@@ -472,7 +479,7 @@ fn change_targets_among_inner(
         si.chosen = cur;
     }
     g.log(|_| format!("the targets of {id} are changed"));
-    let mut seen = Vec::new();
+    let mut seen: Vec<Entity> = already_targets(&orig, &instances);
     for t in new_targets {
         if !seen.contains(&t) {
             seen.push(t);
@@ -568,7 +575,7 @@ pub fn reselect_at_random(g: &mut Game, id: ObjectId, except: &[Entity]) -> bool
         si.chosen = cur.clone();
     }
     g.log(|_| format!("the targets of {id} are reselected at random"));
-    let mut seen = Vec::new();
+    let mut seen = already_targets(&orig, &instances);
     for i in changed {
         let t = entity_at(&cur, i);
         if !seen.contains(&t) {

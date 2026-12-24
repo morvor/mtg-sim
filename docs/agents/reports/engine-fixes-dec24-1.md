@@ -15,9 +15,9 @@ Item: docs/agents/items/engine-fixes-dec24-1.md. Tests are in
 | 7a | Dralnu and Control Magic | The creature held through the Aura sacrificed for the first damage can be sacrificed for the second | 510.2, 614.6 | `a_creature_whose_control_ends_in_the_event_can_be_sacrificed_in_it` |
 | 7b | A custom card, "If this creature would be destroyed, instead put a +1/+1 counter on it. When you do, ..." | A "When you do" or a delayed trigger made inside an "instead" finds what arrived in the event. No printed card looks for anything in such a trigger, so the test isn't on a real card. (The wording of Nemata, Primeval Warden, all the test had at first, makes its trigger after the event, so it alone didn't test this) | 603.7a, 603.12 | `a_trigger_made_as_part_of_the_event_finds_what_it_put_somewhere` |
 | 7c | Szadek, Nefarious Lich, Lich's Mirror, Crumbling Sanctuary | Not asked, on purpose: see below. The cards milled or exiled are the ones on top before the event, whichever damage is worked out first, and a player loses last, and once | 510.2, 614.6, 701.17a, 104.3e, the ruling of 2008-10-01 | `cards_milled_in_the_event_are_those_on_top_of_the_library_before_it`, `cards_exiled_from_a_library_in_the_event_are_those_on_top_of_it_before`, `a_player_who_loses_for_several_parts_of_an_event_loses_once` |
-| 8 | Snort, Chain of Silence, Horn of Plenty | All four questions (diff-triage-3's two included) read right, the same from every seat, and those of other cards the review found (below) | 608.2d | `r608_002d_questions_to_a_player_who_follows_an_instruction.rs` |
+| 8 | Snort, Chain of Silence, Horn of Plenty | All four questions read right (diff-triage-3 landed first and did all four; the merge keeps its functions, with this item's joining of sentences and its tests), the same from every seat, and those of other cards the review found (below) | 608.2d | `r608_002d_questions_to_a_player_who_follows_an_instruction.rs` |
 | 9 | Land Equilibrium, Heart of Yavimaya | The Forest still to be sacrificed counts, alone too (`at_once` gone) | 616.1f, 614.12a | `r616_001_reference_comparison_readings.rs`: `land_equilibrium_applied_after_heart_of_yavimaya_counts_the_forest_still_to_be_sacrificed` |
-| 10 | The reference | Seven commits by a clean-room agent, below | | 312 tests (257 before) |
+| 10 | The reference | Seven commits by a clean-room agent, and its merge with diff-triage-3's, below | | 322 tests (257 before) |
 
 **7c, why there's no question.** By `replacing-instructions-run-as-the-effect-applies` (decided) all
 of it is one event, and nothing in it sees another part half done. The cards Szadek mills, or
@@ -57,7 +57,19 @@ Written by a clean-room agent from a rules-only brief; the worker, who read the 
 it. Two Channel Harms end (reading 27: optional loops by 733.3, mandatory ones are a draw); "that many"
 counts damage that can't be prevented (28); The Mimeoplasm (29); Ixidron (30); Dralnu's "sacrifice that
 many" (3); who controls what once a player has left (31, 800.4a-g); test names and citations for
-614.13a/b. Readings 4 and 26 weren't touched.
+614.13a/b. Reading 26 wasn't touched.
+
+diff-triage-3 changed the same crate meanwhile (a cost before "if you do" is paid in full or not at
+all). A second clean-room agent merged the two: one check of a cost, for "sacrifice that many" and The
+Mimeoplasm too, all tests of both sides kept as they were, five more where the two meet. One thing
+differs from this item's version (reading 4): a cost that isn't optional and that only players still
+in the game pay is paid although the effect's controller has left, as 800.4f is about the player who
+has to pay.
+
+Left in it: "you may [sacrifice, discard or move N]" as a prevention's additional effect is offered
+though there's nothing to choose; multiples and halves of damage (Angel of Suffering, Sokrates);
+counters actually removed (Bloatfly Swarm); entering face down or being turned face up; ante, teams
+and range of influence; events that give a player control during a step.
 
 ## Also found
 

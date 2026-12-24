@@ -11,7 +11,9 @@
 //!   them enters early enough to affect how the others enter (CR 614.12; a Clone can't
 //!   copy a creature entering with it), and choices for replacement effects that modify
 //!   how they enter are made only then, in APNAP order (CR 616.1);
-//! * so do those one verb puts in several places ([`Effect::OneMove`], `one_move.rs`);
+//! * so do those one verb puts in several places ([`Effect::OneMove`], `one_move.rs`), and
+//!   those they shuffle into libraries, which are then shuffled (Collision of Realms: "All
+//!   creatures are shuffled into their owners' libraries at the same time.");
 //! * the permanents they sacrifice are sacrificed together (CR 701.21a);
 //! * the token copies they create are created together, so none of them enters early
 //!   enough to affect how the others enter (CR 614.12; Zndrsplt's Judgment, Parallel
@@ -19,7 +21,8 @@
 //! * the cards they discard are discarded once all of them have chosen;
 //! * "[effect] unless they pay [life / sacrifice ... / discard ...]": each decides whether
 //!   to pay and chooses what to pay with, then the payments are made with the others'
-//!   actions (CR 101.4, 118.12; Killing Wave, Torment of Hailfire);
+//!   actions (CR 101.4, 118.12; Killing Wave, Torment of Hailfire); mana is paid as each
+//!   decides to pay it, before the actions (Whirlwind Denial, Tariff, Fade Away);
 //! * damage dealt to each of them is dealt at once, so a source with lifelink causes one
 //!   life gain event (CR 120.3f, 608.2f);
 //! * a search: each searches, then the cards found are moved together (also "for each land
@@ -35,6 +38,9 @@
 //!   them ("for each opponent, you create a token", "for each opponent who does, put a
 //!   +1/+1 counter on each creature you control": one instruction, one event;
 //!   `for_each_events`);
+//! * the cards they have one player draw are one instruction to draw that many cards
+//!   ("for each opponent who can't, you draw a card"; [`combine_draws`]), also as payments
+//!   ("... unless its controller has you draw a card"; [`combine_drawn_payments`]);
 //! * control changes: every player's objects are determined (and chosen, by whoever
 //!   chooses them, each chooser knowing the earlier choices) before any control changes,
 //!   then control of all of them changes at the same time ("each player gains control of
@@ -140,10 +146,16 @@ pub fn for_each_object(g: &mut Game, objects: Vec<Entity>, var: Var, body: &Effe
 }
 
 /// The player named as making the choice in a "for each object" body that starts with
-/// one ("its owner chooses ...", "its owner puts it on their choice of ...").
+/// one ("its owner chooses ...", "its owner puts it on their choice of ...", "return it to its
+/// owner's hand unless that player pays {3}").
 fn deciding_player(body: &Effect) -> Option<&PlayerRef> {
     match body {
         Effect::ChooseOne { who, .. } | Effect::AsPlayer { who, .. } => Some(who),
+        // (Not "unless any player pays 1 life", Cleansing.)
+        Effect::PayOptional {
+            who: who @ (PlayerRef::ControllerOf(_) | PlayerRef::OwnerOf(_)),
+            ..
+        } => Some(who),
         _ => None,
     }
 }
@@ -223,10 +235,7 @@ impl Instruction {
 /// The body's instructions (CR 608.2e: its separate sentences and clauses).
 fn instructions(body: &Effect) -> Vec<Instruction> {
     let list: Vec<Effect> = match body {
-        // A choice stored for counters offers only what can have them (Eye of Doom).
-        Effect::Seq(v) if !crate::trigger_timing::creates_tokens_together(v) => {
-            crate::kw::counter_choice::narrowed_stored_choices(v).unwrap_or_else(|| v.clone())
-        }
+        Effect::Seq(v) if !crate::trigger_timing::creates_tokens_together(v) => v.clone(),
         e => vec![e.clone()],
     };
     let mut out: Vec<Instruction> = Vec::new();
@@ -560,6 +569,16 @@ pub(crate) fn performed_for(ctx: &Ctx) -> Option<Entity> {
         .or_else(|| ctx.iter_player.map(Entity::Player))
 }
 
+impl Frame {
+    /// The player this is for, if it's for one.
+    fn player(&self) -> Option<PlayerId> {
+        match self.item {
+            Item::Player(p) => Some(p),
+            Item::Object(..) => None,
+        }
+    }
+}
+
 struct Frames {
     /// In APNAP order (CR 101.4, 608.2f).
     frames: Vec<Frame>,
@@ -848,14 +867,17 @@ enum Plan {
         /// `Game::exec` records after the move (`record`).
         exiled: Option<(Sel, bool)>,
     },
-    /// What one verb puts in several places ([`Effect::OneMove`]): the instructions in it,
-    /// and what they recorded, to be moved together with the other players'.
+    /// What one verb puts in several places ([`Effect::OneMove`]), or some of the cards a
+    /// player revealed somewhere ([`Effect::DigStep`]): the instructions, and what they
+    /// recorded, to be moved together with the other players'.
     OneMove(Effect, crate::one_move::Part),
-    /// Permanents to sacrifice; `chosen` if the player chose them as the instruction
-    /// resolved ("sacrifice a creature").
+    /// Objects to shuffle into libraries, together with the other players'.
+    Shuffle(crate::shuffle_rules::Shuffling),
+    /// Permanents to sacrifice; `chosen`: the instruction, if the player chose them as it
+    /// was performed ("sacrifice a creature").
     Sacrifice {
         what: Vec<(ObjectId, PlayerId)>,
-        chosen: bool,
+        chosen: Option<Effect>,
     },
     Discard {
         player: PlayerId,
@@ -889,9 +911,10 @@ enum Plan {
     },
     /// A control change, made together with the other players' (`None`: nothing).
     Control(Option<crate::control_change::Grant>),
-    /// Life the player chose to pay for "[effect] unless they pay N life", paid together
-    /// with the other players' actions (CR 101.4, 118.12).
-    PayLife { player: PlayerId, cost: Cost },
+    /// What the player chose to pay for "[effect] unless they pay N life" or "unless they
+    /// have you draw a card", paid together with the other players' actions (CR 101.4,
+    /// 118.12).
+    Pay { player: PlayerId, cost: Cost },
     /// Tokens to create (controller, token, how many, source), created together with the
     /// other players' (CR 101.4, 614.12): the same tokens for the same player as one
     /// creation (`for_each_events`), unless `apart`.
@@ -934,6 +957,7 @@ impl Plan {
             Plan::Nothing => true,
             Plan::Move { moves, .. } => moves.is_empty(),
             Plan::OneMove(_, part) => part.is_empty(),
+            Plan::Shuffle(part) => part.is_empty(),
             Plan::Sacrifice { what, .. } => what.is_empty(),
             Plan::Discard { cards, .. } => cards.is_empty(),
             Plan::Destroy { what, .. } => what.is_empty(),
@@ -944,10 +968,22 @@ impl Plan {
             Plan::Counters { what, .. } => what.is_empty(),
             Plan::Then(plan, _) => plan.does_nothing(),
             Plan::Search { .. }
-            | Plan::PayLife { .. }
+            | Plan::Pay { .. }
             | Plan::GainLife { .. }
             | Plan::LoseLife { .. }
             | Plan::Exec(_) => false,
+        }
+    }
+
+    /// Leaves out the objects that have left since this was planned, to pay for another part (a
+    /// Spirit sacrificed for the mana that pays for another one, Cut the Tethers).
+    fn leave_out_gone(&mut self, g: &Game) {
+        match self {
+            Plan::Move { moves, .. } => moves.retain(|m| g.is_live(m.obj)),
+            Plan::Sacrifice { what, .. } => what.retain(|(o, _)| g.is_live(*o)),
+            Plan::Destroy { what, .. } => what.retain(|o| g.is_live(*o)),
+            Plan::Discard { cards, .. } => cards.retain(|c| g.is_live(*c)),
+            _ => {}
         }
     }
 }
@@ -994,12 +1030,16 @@ fn plannable(g: &Game, e: &Effect, ctx: &Ctx, p: Option<PlayerId>) -> bool {
         // "Each player who shuffled a nontoken creature into their library this way reveals
         // cards ... until they reveal a creature card, then puts that card onto the battlefield
         // and the rest on the bottom of their library" (Collision of Realms): each reveals and
-        // chooses in turn, then all the cards move (CR 101.4, 608.2e).
+        // chooses in turn, then all the cards move (CR 101.4, 608.2e). So do "all permanent
+        // cards they revealed this way", then "the rest" (Over the Top).
         Effect::OneMove(_) => p.is_some(),
+        Effect::DigStep(step) => p.is_some() && puts_somewhere(step),
         // Whoever chooses, the choices are all made first (CR 101.4, 608.2f; register
         // `choices-for-each-player-made-in-turn`).
         Effect::Move { .. }
         | Effect::Exile { .. }
+        | Effect::ShuffleInto { .. }
+        | Effect::ShuffleIntoLibrary { .. }
         | Effect::SacrificeObjects { .. }
         | Effect::Destroy { .. }
         | Effect::Attach { .. }
@@ -1028,7 +1068,8 @@ fn plannable(g: &Game, e: &Effect, ctx: &Ctx, p: Option<PlayerId>) -> bool {
         Effect::GainControl { .. } => true,
         // "For each creature, its controller sacrifices it unless they pay X life" (Killing
         // Wave): each player decides whether to pay, then they all pay and sacrifice
-        // together (CR 101.4, 118.12).
+        // together (CR 101.4, 118.12). So with "unless its controller has you draw a card"
+        // (Decoy Gambit).
         Effect::PayOptional {
             who,
             cost,
@@ -1040,16 +1081,21 @@ fn plannable(g: &Game, e: &Effect, ctx: &Ctx, p: Option<PlayerId>) -> bool {
             // permanent or discards a card" (Torment of Hailfire): each player chooses
             // what to sacrifice or discard, then it's done together (CR 101.4).
             let own_objects = choice_cost(cost).is_some() && p.is_some_and(|p| payers == vec![p]);
-            (life_amount(cost).is_some() || own_objects)
+            let one = payers.len() == 1
+                && (life_amount(cost).is_some() || own_objects || has_drawn(cost).is_some());
+            let as_decided = paid_as_decided(&payers, cost);
+            (one || as_decided)
                 && matches!(**then, Effect::Noop)
-                && payers.len() == 1
                 // "... loses 3 life unless ...": the amount is fixed as it's planned.
                 && (plannable(g, otherwise, ctx, p)
                     || matches!(**otherwise, Effect::LoseLife { .. } | Effect::GainLife { .. })
                     // "For each opponent, you create a token unless that player sacrifices
                     // a creature" (Acererak the Archlich): each decides, then the
                     // sacrifices and the token creation happen together (CR 101.4).
-                    || token_plan(g, otherwise, ctx).is_some())
+                    || token_plan(g, otherwise, ctx).is_some()
+                    // Performed for each of them once all have decided, unless there's more to
+                    // decide first ("may pay {1} or {2}", Winter's Chill).
+                    || as_decided && !matches!(**otherwise, Effect::PayOptional { .. }))
         }
         // "Each opponent may search their library ...", "for each land destroyed this way,
         // its controller may search their library ..." (Krenko's Buzzcrusher): each searcher
@@ -1063,12 +1109,54 @@ fn plannable(g: &Game, e: &Effect, ctx: &Ctx, p: Option<PlayerId>) -> bool {
     }
 }
 
+/// Whether `step` only puts cards already looked at or revealed somewhere.
+fn puts_somewhere(step: &DigStep) -> bool {
+    matches!(step, DigStep::Take { .. } | DigStep::Rest { .. })
+}
+
 /// The life `cost` consists of, if it's only a payment of life.
 fn life_amount(cost: &Cost) -> Option<Value> {
     match (&cost.mana, cost.parts.as_slice()) {
         (None, [CostPart::PayLife(v)]) => Some(v.clone()),
         _ => None,
     }
+}
+
+/// Whether `cost` is only a payment of mana.
+fn only_mana(cost: &Cost) -> bool {
+    let of_a_card = |c: &CostPart| matches!(c, CostPart::PayManaCostOf(_));
+    (cost.mana.is_some() || !cost.parts.is_empty()) && cost.parts.iter().all(of_a_card)
+}
+
+/// Whether what `payers` pay is paid as each of them decides to, before what it stops is done
+/// for all the players or objects: mana ("... chooses which spells and/or abilities to pay for,
+/// then pays that amount. Then each other opponent in turn order does the same. Then all spells
+/// and abilities that weren't paid for are countered at the same time.", Whirlwind Denial's
+/// ruling), and life several players may pay for one object ("destroy that land unless any
+/// player pays 1 life", Cleansing).
+fn paid_as_decided(payers: &[PlayerId], cost: &Cost) -> bool {
+    only_mana(cost) || payers.len() > 1 && life_amount(cost).is_some()
+}
+
+/// The player `cost` has draw cards, and how many, if that's all it is ("unless its controller
+/// has you draw a card").
+fn has_drawn(cost: &Cost) -> Option<(&PlayerRef, i32)> {
+    match cost.parts.as_slice() {
+        [CostPart::Effect(e)] if cost.mana.is_none() => match &**e {
+            Effect::Draw {
+                who,
+                n: Value::Const(n),
+            } => Some((who, *n)),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
+/// The cost of having `who` draw `n` cards.
+fn drawing_cost(who: PlayerRef, n: i32) -> Cost {
+    let n = Value::Const(n);
+    Cost::free().with(CostPart::Effect(Box::new(Effect::Draw { who, n })))
 }
 
 /// A cost that is only sacrificing or discarding chosen objects: its one part.
@@ -1136,7 +1224,7 @@ fn plan_choice_cost(
     match part {
         CostPart::Sacrifice { .. } => Plan::Sacrifice {
             what: pick.into_iter().map(|o| (o, q)).collect(),
-            chosen: false,
+            chosen: None,
         },
         _ => Plan::Discard {
             player: q,
@@ -1173,6 +1261,9 @@ fn plan_effect(
         Effect::Noop => Plan::Nothing,
         Effect::OneMove(inner) if p.is_some() => {
             Plan::OneMove((**inner).clone(), crate::one_move::record(g, inner, ctx))
+        }
+        Effect::DigStep(step) if p.is_some() && puts_somewhere(step) => {
+            Plan::OneMove(e.clone(), crate::one_move::record(g, e, ctx))
         }
         Effect::May { who, effect } => {
             let asker = g.eval_player(who, ctx).unwrap_or(ctx.controller);
@@ -1324,6 +1415,12 @@ fn plan_effect(
                 exiled: Some((what.clone(), *face_down)),
             }
         }
+        Effect::ShuffleInto { what } | Effect::ShuffleIntoLibrary { what, .. } => {
+            let what = &earlier.narrowed(g, what, ctx);
+            let (part, objs) = crate::shuffle_rules::plan(g, e, what, ctx);
+            earlier.note(g, what, &objs, ctx);
+            Plan::Shuffle(part)
+        }
         Effect::SacrificeObjects { what } => {
             let own_source = matches!(what, Sel::This);
             let what = &earlier.narrowed(g, what, ctx);
@@ -1339,10 +1436,7 @@ fn plan_effect(
                 .filter(|o| !own_source || g.obj(*o).controller == ctx.controller)
                 .map(|o| (o, g.obj(o).controller))
                 .collect();
-            Plan::Sacrifice {
-                what,
-                chosen: false,
-            }
+            Plan::Sacrifice { what, chosen: None }
         }
         // Permanents destroyed together with the other parts' (CR 608.2f): Giant Albatross.
         Effect::Destroy { what, no_regen } => {
@@ -1416,7 +1510,7 @@ fn plan_effect(
             g.record_apnap_choice(q, pick.clone());
             Plan::Sacrifice {
                 what: pick.into_iter().map(|o| (o, q)).collect(),
-                chosen: true,
+                chosen: Some(e.clone()),
             }
         }
         Effect::Discard {
@@ -1561,6 +1655,13 @@ fn plan_effect(
             then,
             otherwise,
         } if plannable(g, e, ctx, p) => {
+            if paid_as_decided(&g.eval_players(who, ctx), cost) {
+                if g.offer_payment(who, cost, then, otherwise, ctx) {
+                    return Plan::Nothing;
+                }
+                return token_plan(g, otherwise, ctx)
+                    .unwrap_or_else(|| plan(g, otherwise, ctx, p, earlier));
+            }
             // CR 733.6: whether a decline is declining the [B] of "[A] unless [B]".
             let unless = crate::shortcuts::is_unless_payment(then, otherwise, ctx);
             if let (Some(q), Some(part)) = (g.eval_player(who, ctx), choice_cost(cost)) {
@@ -1592,27 +1693,41 @@ fn plan_effect(
                     }
                 };
             }
-            let (Some(q), Some(n)) = (g.eval_player(who, ctx), life_amount(cost)) else {
+            let Some(q) = g.eval_player(who, ctx) else {
                 return Plan::Nothing;
             };
-            let n = g.eval_value(&n, ctx).max(0);
-            // The life this player already chose to pay in this instruction counts against
-            // what they can pay (CR 119.4).
-            let committed: i64 = earlier
-                .plans
-                .iter()
-                .flatten()
-                .map(|pl| match pl {
-                    Plan::PayLife { player, cost } if *player == q => {
-                        life_amount(cost).map_or(0, |v| g.eval_value(&v, ctx))
-                    }
-                    _ => 0,
-                })
-                .sum();
-            let total = Cost::free().with(CostPart::PayLife(Value::Const((n + committed) as i32)));
+            // What was already chosen to be paid in this instruction.
+            let paid = earlier.plans.iter().flatten().filter_map(|pl| match pl {
+                Plan::Pay { player, cost } => Some((*player, cost)),
+                _ => None,
+            });
+            let (cost, total) = if let Some(n) = life_amount(cost) {
+                let n = g.eval_value(&n, ctx).max(0);
+                // The life this player already chose to pay counts against what they can pay
+                // (CR 119.4).
+                let committed: i64 = paid
+                    .filter(|(player, _)| *player == q)
+                    .filter_map(|(_, cost)| life_amount(cost))
+                    .map(|n| g.eval_value(&n, ctx))
+                    .sum();
+                let life = |n: i64| Cost::free().with(CostPart::PayLife(Value::Const(n as i32)));
+                (life(n), life(n + committed))
+            } else if let Some((who, n)) = has_drawn(cost) {
+                // The cards the players before had that player ("you") draw count against how
+                // many they can draw (CR 121.2b).
+                let drawing = g.eval_players(who, ctx);
+                let committed: i32 = paid
+                    .filter_map(|(_, cost)| has_drawn(cost))
+                    .filter(|(w, _)| g.eval_players(w, ctx) == drawing)
+                    .map(|(_, n)| n)
+                    .sum();
+                let total = drawing_cost(who.clone(), n + committed);
+                (cost.clone(), total)
+            } else {
+                return Plan::Nothing;
+            };
             let can =
                 !crate::multiplayer::cant_pay(g, q) && g.can_pay_cost(q, &total, ctx.source, ctx);
-            let cost = Cost::free().with(CostPart::PayLife(Value::Const(n as i32)));
             let pays = can && {
                 let prompt = crate::prompts::pay(g, q, &cost, then, otherwise, ctx);
                 g.ask_yes_no(q, ctx.source, &prompt, false)
@@ -1620,7 +1735,7 @@ fn plan_effect(
             ctx.prev_happened = pays;
             crate::once_each_turn::offered(g, ctx, pays);
             if pays {
-                Plan::PayLife { player: q, cost }
+                Plan::Pay { player: q, cost }
             } else {
                 // CR 733.6: declining the [B] of "[A] unless [B]".
                 if can && unless {
@@ -1845,10 +1960,7 @@ fn perform_instruction(
             continue;
         }
         let before = frames.enter(i, ctx);
-        let p = match frames.frames[i].item {
-            Item::Player(p) => Some(p),
-            Item::Object(..) => None,
-        };
+        let p = frames.frames[i].player();
         let early = match &ins.action {
             Some(a) => ins.pre.is_empty() || plannable(g, a, ctx, p),
             None => true,
@@ -1889,6 +2001,32 @@ fn perform_instruction(
         }
         plans[i] = Some(plan);
     }
+    // A permanent a player chose to sacrifice for one object and then used to pay for another
+    // isn't there to be sacrificed: they choose another one ("you can't sacrifice one creature
+    // in order to pay for another and thereby avoid payment for the first", Fade Away's
+    // ruling).
+    for i in 0..n {
+        let again = match &plans[i] {
+            Some(Plan::Sacrifice {
+                what,
+                chosen: Some(e),
+            }) if what.iter().any(|(o, _)| !g.is_live(*o)) => e.clone(),
+            _ => continue,
+        };
+        let before = frames.enter(i, ctx);
+        let earlier = Earlier {
+            plans: &plans[..i],
+            picks: &picks,
+        };
+        let plan = plan(g, &again, ctx, frames.frames[i].player(), earlier);
+        frames.leave(i, ctx, before, false);
+        plans[i] = Some(plan);
+    }
+    for plan in plans.iter_mut().flatten() {
+        plan.leave_out_gone(g);
+    }
+    combine_draws(g, &mut plans, frames, ctx);
+    combine_drawn_payments(g, &mut plans, frames, ctx);
     // Whether any part is an action performed for all of them at once: the first process
     // then follows it, as a batch of its own (CR 608.2f, 603.2c).
     let simultaneous_done = plans.iter().any(|p| {
@@ -1929,7 +2067,10 @@ fn perform_instruction(
             None => {
                 // The whole instruction, for this player, in turn (CR 608.2f).
                 for (k, e) in ins.pre.iter().chain(&ins.action).enumerate() {
+                    // (A question names this player, not the one before.)
+                    let before = frames.enter(i, ctx);
                     let asking = crate::prompts::follow(g, e, ins.after(k, later), ctx);
+                    frames.leave(i, ctx, before, true);
                     frames.run(g, i, e, ctx);
                     g.asking = asking;
                 }
@@ -1946,6 +2087,83 @@ fn perform_instruction(
         }
         for e in &ins.post {
             frames.run(g, i, e, ctx);
+        }
+    }
+}
+
+/// "For each opponent who can't, you draw a card" (Refurbished Familiar), "for each creature
+/// exiled this way, its controller draws a card" (Martyr's Cry): a player who would draw for
+/// several of the parts is given one instruction to draw all those cards (CR 121.2a;
+/// `for_each_events`). The first part that draws then does it for all of them, the players
+/// drawing in turn order (CR 121.2c).
+fn combine_draws(g: &Game, plans: &mut [Option<Plan>], frames: &mut Frames, ctx: &mut Ctx) {
+    let mut parts: Vec<usize> = Vec::new();
+    let mut cards: BTreeMap<PlayerId, u32> = BTreeMap::new();
+    let mut several = false;
+    for (i, plan) in plans.iter().enumerate() {
+        let Some(Plan::Exec(Effect::Draw { who, n })) = plan else {
+            continue;
+        };
+        let before = frames.enter(i, ctx);
+        let k = g.eval_value(n, ctx).max(0) as u32;
+        let times = crate::draw_rules::times_named(g, who, ctx);
+        for p in g.eval_players(who, ctx) {
+            several |= cards.contains_key(&p);
+            *cards.entry(p).or_default() += k * crate::draw_rules::times_of(&times, p);
+        }
+        frames.leave(i, ctx, before, true);
+        parts.push(i);
+    }
+    if !several {
+        return;
+    }
+    let players = crate::draw_rules::draw_order(g, cards.keys().copied().collect());
+    let draw = |p: PlayerId| Effect::Draw {
+        who: PlayerRef::Player(p),
+        n: Value::Const(cards[&p] as i32),
+    };
+    let mut draws: Vec<Effect> = players.into_iter().map(draw).collect();
+    let all = match draws.len() {
+        1 => draws.remove(0),
+        _ => Effect::Seq(draws),
+    };
+    for i in &parts {
+        plans[*i] = Some(Plan::Nothing);
+    }
+    plans[parts[0]] = Some(Plan::Exec(all));
+}
+
+/// The same for what several players have one player draw as a payment (Decoy Gambit: "After
+/// all choices are made, you draw the appropriate number of cards."): the first of them pays
+/// for the whole draw, and nothing is left to pay for the others.
+fn combine_drawn_payments(
+    g: &Game,
+    plans: &mut [Option<Plan>],
+    frames: &mut Frames,
+    ctx: &mut Ctx,
+) {
+    let mut firsts: Vec<(Vec<PlayerId>, usize)> = Vec::new();
+    for i in 0..plans.len() {
+        let Some(Plan::Pay { cost, .. }) = &plans[i] else {
+            continue;
+        };
+        let Some((who, n)) = has_drawn(cost) else {
+            continue;
+        };
+        let before = frames.enter(i, ctx);
+        let drawing = g.eval_players(who, ctx);
+        frames.leave(i, ctx, before, true);
+        let Some((_, first)) = firsts.iter().find(|(players, _)| *players == drawing) else {
+            firsts.push((drawing, i));
+            continue;
+        };
+        if let Some(Plan::Pay { cost, .. }) = &mut plans[*first] {
+            if let Some((who, before)) = has_drawn(cost) {
+                *cost = drawing_cost(who.clone(), before + n);
+            }
+        }
+        if let Some(Plan::Pay { cost, .. }) = &mut plans[i] {
+            *cost = Cost::free();
         }
     }
 }
@@ -2126,9 +2344,11 @@ fn perform_plans(
     ctx: &mut Ctx,
 ) -> Vec<Outcome> {
     let mut out: Vec<Outcome> = (0..plans.len()).map(|_| Outcome::default()).collect();
-    // Life the players chose to pay (CR 118.12), paid with the other actions.
+    // What the players chose to pay (CR 118.12), paid with the other actions: first, as a card
+    // drawn is ("After you've drawn, the appropriate creatures are all simultaneously returned
+    // to their owners' hands.", Decoy Gambit's ruling).
     for (i, plan) in plans.iter().enumerate() {
-        if let Some(Plan::PayLife { player, cost }) = plan {
+        if let Some(Plan::Pay { player, cost }) = plan {
             let before = frames.enter(i, ctx);
             g.last_paid = None;
             if g.pay_cost(*player, cost, ctx.source, ctx) {
@@ -2264,6 +2484,21 @@ fn perform_plans(
         .unzip();
     for (i, moved) in at.into_iter().zip(crate::one_move::perform(g, &mut parts)) {
         out[i].one_move = Some(moved);
+    }
+    let (at, parts): (Vec<usize>, Vec<_>) = plans
+        .iter()
+        .enumerate()
+        .filter_map(|(i, p)| match p {
+            Some(Plan::Shuffle(part)) => Some((i, part.clone())),
+            _ => None,
+        })
+        .unzip();
+    if !parts.is_empty() {
+        let done = crate::shuffle_rules::perform(g, &parts);
+        for (i, (moved, started)) in at.into_iter().zip(done) {
+            out[i].moved = moved.into_iter().map(Some).collect();
+            out[i].started = started;
+        }
     }
     // Then the searchers shuffle, in APNAP order, each library they searched once: a player
     // who searched the same library again in this instruction made one search (CR 701.23h).
@@ -2531,7 +2766,7 @@ fn record(g: &mut Game, plan: Plan, outcome: Outcome, ctx: &mut Ctx) {
         // (`Plan::Then` is taken apart before the plans are performed.)
         Plan::Nothing | Plan::Exec(_) | Plan::Then(..) => {}
         Plan::Control(grant) => crate::control_change::record(grant.as_ref(), ctx),
-        Plan::PayLife { .. } => ctx.prev_happened = true,
+        Plan::Pay { .. } => ctx.prev_happened = true,
         Plan::GainLife { .. } => {}
         // As `Effect::LoseLife` records it.
         Plan::LoseLife { .. } => ctx.set_prev_value(i64::from(outcome.life_lost)),
@@ -2539,6 +2774,10 @@ fn record(g: &mut Game, plan: Plan, outcome: Outcome, ctx: &mut Ctx) {
             if let Some(moved) = outcome.one_move {
                 crate::one_move::note(g, &inner, &mut part, moved, ctx);
             }
+        }
+        Plan::Shuffle(_) => {
+            let moved = outcome.moved.into_iter().flatten().collect();
+            crate::shuffle_rules::record(g, moved, outcome.started, ctx);
         }
         Plan::Counters { .. } => {
             // As `Effect::AddCounters` records them: whether any was put, and "it".
@@ -2644,7 +2883,7 @@ fn record(g: &mut Game, plan: Plan, outcome: Outcome, ctx: &mut Ctx) {
                 .iter()
                 .map(|(o, _)| Entity::Object(*o))
                 .collect();
-            if chosen {
+            if chosen.is_some() {
                 ctx.prev_affected
                     .extend(what.iter().map(|(o, _)| Entity::Object(*o)));
                 ctx.set_prev_value(all.len() as i64);

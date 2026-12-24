@@ -24,6 +24,7 @@ fn offered(t: &mut TestGame, p: PlayerId, card: ObjectId) -> bool {
 #[test]
 fn a_departed_players_last_turn_is_found_until_their_next_turn_would_have_begun() {
     cr!("800.4i", "800.4k");
+    release_note!("Avenge", "9c7b5e8e");
     // Avenge: "This spell costs {2} less to cast if a player attacked you during their last
     // turn." P1 attacks P0, then leaves the game during that turn.
     let mut t = TestGame::with_config(3, GameConfig::free_for_all());

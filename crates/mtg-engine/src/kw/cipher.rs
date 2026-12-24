@@ -10,13 +10,13 @@
 //! targeted). The relation (CR 702.99b) is kept on the card in exile, linked under
 //! [`CIPHER_LINK`] to the creature, and lasts as long as the card stays exiled and the
 //! creature stays on the battlefield, even if it changes controller or stops being a
-//! creature (CR 702.99c). Meanwhile the creature has the triggered ability, granted by an
-//! ability-adding effect of the card: a creature that loses it doesn't trigger, but the
-//! card stays encoded. Whoever controls the creature controls the ability, and casts the
-//! copy from exile during its resolution. The effect is created as the card is encoded,
-//! with a timestamp from when it's exiled (as the card's static ability would have,
-//! CR 613.7a, 613.7d), rather than being a static ability the keyword stands for, because
-//! the granted ability refers to the one card that granted it.
+//! creature (CR 702.99c); it ends as the creature phases out ([`phased_out`]). Meanwhile the
+//! creature has the triggered ability, granted by an ability-adding effect of the card: a
+//! creature that loses it doesn't trigger, but the card stays encoded. Whoever controls the
+//! creature controls the ability, and casts the copy from exile during its resolution. The
+//! effect is created as the card is encoded, with a timestamp from when it's exiled (as the
+//! card's static ability would have, CR 613.7a, 613.7d), rather than being a static ability
+//! the keyword stands for, because the granted ability refers to the one card that granted it.
 
 use super::{KeywordRegistration, KeywordRules};
 use crate::ability::*;
@@ -37,6 +37,8 @@ const ENCODE: &str = "cipher:you may exile this card encoded on a creature you c
 /// `Effect::Custom` prefix, followed by the encoded card's id: "you may copy the encoded
 /// card and you may cast the copy without paying its mana cost".
 const CAST_COPY: &str = "cipher:copy and cast #";
+/// The encoded card a cipher trigger copies, for [`cast_copy`].
+pub const ENCODED: Var = vars::USER + 47029;
 /// `Condition::Custom`: the source of the context (an exiled card) is still encoded on a
 /// creature.
 const STILL_ENCODED: &str = "cipher:this card is encoded on a creature";
@@ -64,6 +66,16 @@ pub fn encoded_cards(g: &Game, creature: ObjectId) -> Vec<ObjectId> {
         .copied()
         .filter(|c| encoded_on(g, *c) == Some(creature))
         .collect()
+}
+
+/// `creature` has phased out. The rule that keeps a card encoded on it "as long as ... the
+/// creature remains on the battlefield" (CR 702.99c) doesn't see it any more, so the cards are
+/// no longer encoded on it, nor again once it phases in (CR 702.26b, 702.26f; register
+/// `encoding-ends-as-the-creature-phases-out`).
+pub fn phased_out(g: &mut Game, creature: ObjectId) {
+    for card in encoded_cards(g, creature) {
+        g.objects[card.0 as usize].linked.remove(&CIPHER_LINK);
+    }
 }
 
 impl KeywordRules for Cipher {
@@ -192,17 +204,15 @@ fn encode(g: &mut Game, ctx: &mut Ctx) {
 }
 
 /// The granted triggered ability: its controller may copy the encoded card (in exile) and
-/// may cast the copy without paying its mana cost, during its resolution.
+/// may cast the copy without paying its mana cost, during its resolution. A card that has
+/// left exile is copied as it last existed there, and the copy is still created in exile
+/// (CR 608.2h, 707.12; register `cipher-copies-the-card-from-last-known-information`).
 fn cast_copy(g: &mut Game, ctx: &mut Ctx, card: ObjectId) {
-    if !g.is_live(card) || g.obj(card).zone != Zone::Exile {
-        return;
-    }
-    const CARD: Var = vars::USER + 71;
-    ctx.set_var(CARD, vec![Entity::Object(card)]);
+    ctx.set_var(ENCODED, vec![Entity::Object(card)]);
     g.exec(
         &Effect::Seq(vec![
             Effect::CopyCard {
-                what: Sel::Var(CARD),
+                what: Sel::Var(ENCODED),
                 named: None,
             },
             Effect::CastCard {

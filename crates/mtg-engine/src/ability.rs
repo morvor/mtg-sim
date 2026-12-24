@@ -2516,7 +2516,7 @@ pub enum Duration {
     /// controller's turn next begins (CR 500.4).
     UntilYourNextStep(TriggerStep),
     /// "until end of combat on your next turn": until the first combat phase of the
-    /// controller's next turn ends, or that turn ends if it has none (see
+    /// controller's next turn ends, or its postcombat main phase begins if it has none (see
     /// `next_turn::expire_end_of_combat_on_next_turn`).
     UntilEndOfCombatOnYourNextTurn,
     /// "until the next end step": until the next end step (of any turn) begins (CR 500.4).
@@ -2635,6 +2635,10 @@ pub enum Modification {
     RemoveSupertypes(Vec<Supertype>),
     AddSubtypes(Vec<Subtype>),
     RemoveSubtypes(Vec<Subtype>),
+    /// "is an Equipment" without "in addition to its other types": these subtypes replace
+    /// the object's other subtypes of the same sets (artifact types, creature types, ...),
+    /// and its card types and its subtypes of other sets stay (CR 205.1a).
+    SetSubtypes(Vec<Subtype>),
     /// Set card types (removes others) but keep supertypes unless listed.
     SetTypes {
         types: Vec<CardType>,
@@ -2789,6 +2793,7 @@ impl Modification {
             | RemoveSupertypes(_)
             | AddSubtypes(_)
             | RemoveSubtypes(_)
+            | SetSubtypes(_)
             | SetTypes { .. }
             | AllCreatureTypes
             | RemoveAllCreatureTypes
@@ -5002,11 +5007,10 @@ pub enum TriggerCond {
     /// "Whenever a spell or ability an opponent controls causes you to discard" etc. use Custom.
     /// State triggers (CR 603.8): "When you control no Islands, sacrifice this".
     State(Condition),
-    /// A state trigger for each object in a state (CR 603.8): "Whenever a creature has four
-    /// or more fuse counters on it, ..." (Bomb Squad): it triggers for each permanent
-    /// matching the filter (one that says the state), and doesn't trigger again for that
-    /// permanent while that ability is waiting to be put on the stack or is on the stack.
-    /// Event object = the permanent.
+    /// A state trigger about an object in a state (CR 603.8): "Whenever a creature has four
+    /// or more fuse counters on it, ..." (Bomb Squad): it triggers for a permanent matching
+    /// the filter (one that says the state), and doesn't trigger again, for that one or
+    /// another, until the ability has left the stack. Event object = the permanent.
     StateOf(Filter),
     /// "Whenever you gain control of" etc.
     ControlChanged(Filter),

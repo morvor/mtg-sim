@@ -90,7 +90,9 @@ fn reflexive_continues(l: &str, prev: &mut Effect, b: &mut Builder) -> bool {
     };
     body.targets = sub.targets;
     let old = std::mem::take(&mut body.effect);
-    body.effect = Effect::seq(vec![old, e]);
+    let mut v = vec![old, e];
+    super::becomes_grammar::is_as_it_enters(l, &mut v);
+    body.effect = Effect::seq(v);
     true
 }
 

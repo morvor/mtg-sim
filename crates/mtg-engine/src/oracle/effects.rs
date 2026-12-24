@@ -15,7 +15,7 @@ use smol_str::SmolStr;
 
 /// The card types the words of a description name ("artifact or land", "attacking creature",
 /// "Equipment", which is an artifact); `None` if they name none ("nonland permanent").
-fn named_card_types(f: &Filter) -> Option<CardTypeSet> {
+pub(super) fn named_card_types(f: &Filter) -> Option<CardTypeSet> {
     match f {
         Filter::Type(t) => Some(CardTypeSet::single(*t)),
         Filter::Subtype(s) => {
@@ -84,6 +84,10 @@ pub struct Builder<'c> {
     /// is that token even where "it" is still something else (see
     /// `patterns::created_token_delayed_unless`).
     pub it_at_creation: Option<Sel>,
+    /// The object of the trigger event this body is the effect of: "that creature" after a
+    /// condition about something that can't be one ("If a card is exiled this way, that
+    /// creature gains ...").
+    pub trigger_object: Option<Sel>,
     pub ctx: &'c CompileContext<'c>,
 }
 
@@ -111,6 +115,7 @@ impl<'c> Builder<'c> {
             chose_one_or_more: false,
             it_before_sacrifice: None,
             it_at_creation: None,
+            trigger_object: None,
             ctx,
         }
     }
@@ -317,6 +322,9 @@ pub fn parse_trigger_body(
     if matches!(it, Sel::TriggerSpell) {
         b.named.push(("that spell".into(), Sel::TriggerSpell));
     }
+    if matches!(it, Sel::TriggerObject | Sel::TriggerLki) {
+        b.trigger_object = Some(it.clone());
+    }
     b.it = it;
     b.it_player = it_player;
     let effect = parse_effect_text(t, &mut b)?;
@@ -462,13 +470,15 @@ pub(crate) fn parse_modal(
 }
 
 /// A mode's text without its flavor word ("Cure Wounds — You gain 2 life."): flavor words
-/// have no rules meaning (CR 207.2d).
+/// have no rules meaning (CR 207.2d). One with a comma is written like a title ("Temba, His
+/// Arms Wide — ...").
 pub fn strip_flavor_word(mode: &str) -> &str {
     match mode.split_once(" — ") {
         Some((head, rest))
             if !head.is_empty()
                 && head.split_whitespace().count() <= 6
-                && !head.contains(['{', ':', '"', '.', ','])
+                && !head.contains(['{', ':', '"', '.'])
+                && (!head.contains(',') || super::is_title_cased(head))
                 && head
                     .chars()
                     .next()
@@ -504,7 +514,10 @@ pub fn split_sentences(t: &str) -> Vec<String> {
                 .get(i + 2)
                 .is_some_and(|c| c.is_uppercase() || *c == '~' || c.is_ascii_digit());
         if quote_ends_sentence
-            || *ch == '.' && !in_quote && (i + 1 == chars.len() || chars[i + 1] == ' ')
+            || *ch == '.'
+                && !in_quote
+                && (i + 1 == chars.len()
+                    || chars[i + 1] == ' ' && !super::self_refs::ends_in_abbreviated_title(&cur))
         {
             let s = cur.trim().to_string();
             if !s.is_empty() {
@@ -569,6 +582,9 @@ pub fn parse_effect_text(t: &str, b: &mut Builder) -> Option<Effect> {
             last_defines_x = false;
             continue;
         }
+        // "Gain control of target creature an opponent controls. Untap it. That opponent draws
+        // a card.": who controlled it before (see `patterns::player_before_control_change`).
+        super::patterns::player_before_control_change::before_sentence(&s, &mut effects, b);
         // Sentences that modify the previous one ("It can't be regenerated.").
         let before_followup = (b.it.clone(), b.targets.len());
         let followed_up = match effects.last_mut() {
@@ -591,9 +607,13 @@ pub fn parse_effect_text(t: &str, b: &mut Builder) -> Option<Effect> {
             b.sentences += 1;
         } else {
             let before = (b.it.clone(), b.targets.len());
-            let parsed = parse_sentence(&s, b).and_then(|e| {
-                super::patterns::filters_relational::resolve_in_sentence(e, b, before)
-            });
+            let parsed = if super::patterns::delayed_grammar::is_about_delayed(&s, effects.last()) {
+                None
+            } else {
+                parse_sentence(&s, b).and_then(|e| {
+                    super::patterns::filters_relational::resolve_in_sentence(e, b, before)
+                })
+            };
             let Some(mut e) = parsed else {
                 // "Mill a card. You may put a land card milled this way into your hand. You
                 // gain 2 life if a Lesson card is milled this way.": a sentence about what
@@ -624,6 +644,7 @@ pub fn parse_effect_text(t: &str, b: &mut Builder) -> Option<Effect> {
             super::patterns::oracle_hardening_referents::note_player_mention(&s, b);
             super::patterns::oracle_hardening_referents::note_counters_on_source(&mut e, b);
             effects.push(e);
+            super::patterns::becomes_grammar::is_as_it_enters(&s, &mut effects);
             b.sentences += 1;
         }
         // "Create an X/X ... token, where X is half your life total, rounded up. It deals X
@@ -923,6 +944,11 @@ pub fn parse_clause(l: &str, b: &mut Builder) -> Option<Effect> {
     }
     for sep in [", then ", " and then ", ". then ", ", and ", " and "] {
         if let Some((a, c)) = l.split_once(sep) {
+            // "Sacrifice ~ unless you sacrifice a land and lose 3 life": the second half is
+            // part of what "unless" offers.
+            if super::patterns::unless_grammar::offers_both(a, c, sep.contains("then")) {
+                continue;
+            }
             let saved_targets = b.targets.len();
             let saved_it = b.it.clone();
             // "That player" may name a player target of the first half (see

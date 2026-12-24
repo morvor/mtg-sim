@@ -22,7 +22,7 @@ fn effect(eff: EffectId, id: ObjectId) -> Effect {
 
 /// The Mimeoplasm (object 10, effect 1) resolving; creature cards 20 (3/2, P0's) and 21 (5/4,
 /// P1's) and an instant 22 in graveyards.
-fn mimeoplasm() -> S {
+pub fn mimeoplasm() -> S {
     let mut s = S::new(2);
     s.add(10, P0, Zone::Stack, creature_chars("The Mimeoplasm", 0, 0));
     s.eff(effect(1, 10));

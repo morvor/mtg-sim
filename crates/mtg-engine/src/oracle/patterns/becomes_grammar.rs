@@ -2,8 +2,8 @@
 //! predicates that each change what the subject is, applied together as one continuous
 //! effect for one duration (CR 611.2):
 //!
-//! * "Until end of turn, ~ has base power and toughness 5/3, gains trample, and isn't a
-//!   Human." (Werewolf Pack Leader)
+//! * "Until end of turn, ~ has base power and toughness 5/3, gains trample, and is a
+//!   Werewolf." (Werewolf Pack Leader)
 //! * "Target creature gets +1/+0, becomes black, and gains shadow until end of turn."
 //!   (Traitor's Clutch)
 //! * "each creature target opponent controls loses all abilities, becomes a Coward in
@@ -14,9 +14,9 @@
 //! Each predicate is one of: "gets +N/+N" (7c), "gains/has [keywords]" (6), "loses [keyword
 //! | all abilities]" (6), "becomes [colors]" (5), "becomes [type words]" (4, and 7b for a
 //! "with base power and toughness N/N" in them), "has base power [and toughness] N[/N]"
-//! (7b), "isn't a [type]" / "isn't [supertype]" (4), "loses all creature types" (4). The
-//! modifications are applied in layer order; within a layer, in the order written
-//! (CR 613.7, 613.1f).
+//! (7b), "is a [type]" after another predicate (4, what "becomes a [type]" says), "isn't
+//! a [type]" / "isn't [supertype]" (4), "loses all creature types" (4). The modifications
+//! are applied in layer order; within a layer, in the order written (CR 613.7, 613.1f).
 
 use super::planeswalkers_modal_becomes::{makes_creature, subject};
 use super::statics::{type_predicate_mods, Subject};
@@ -887,6 +887,11 @@ fn trigger_object_is_creature(b: &Builder, pred: &str) -> bool {
 /// turn"): such a predicate is its own instruction about the same object.
 const OTHER_VERBS: &[&str] = &["can't ", "can "];
 
+/// "gains trample, and is a Werewolf" (Werewolf Pack Leader): a later predicate that sets
+/// what the object is for the duration, as "becomes a Werewolf" does (CR 205.1a). It never
+/// ends the subject ("target creature that is a ...").
+const LATER_VERBS: &[&str] = &["can't ", "can ", "is a ", "is an "];
+
 /// "[subject] [predicate], [predicate], and [predicate] [duration]".
 fn subject_predicates(l: &str, b: &mut Builder) -> Option<Effect> {
     let l = end(l)
@@ -909,7 +914,7 @@ fn subject_predicates(l: &str, b: &mut Builder) -> Option<Effect> {
     let (subj_text, rest) = (&core[..i], &core[i + 1..]);
     // "up to two target creatures each have ..."
     let subj_text = subj_text.strip_suffix(" each").unwrap_or(subj_text);
-    let preds = split_predicates_with(rest, OTHER_VERBS);
+    let preds = split_predicates_with(rest, LATER_VERBS);
     let saved = (b.targets.clone(), b.it.clone());
     // A subject only this grammar reads (a list of subtypes, a card named for two
     // characters as "they").
@@ -955,7 +960,11 @@ fn subject_predicates(l: &str, b: &mut Builder) -> Option<Effect> {
         let mut choice: Option<Vec<(String, Vec<Modification>)>> = None;
         let mut pending = Vec::new();
         for p in &preds {
-            if let Some(m) = predicate_mods(p, &subj, b) {
+            let becomes = ["is a ", "is an "]
+                .iter()
+                .any(|v| p.starts_with(v))
+                .then(|| p.replacen("is ", "becomes ", 1));
+            if let Some(m) = predicate_mods(becomes.as_deref().unwrap_or(p), &subj, b) {
                 mods.extend(m);
                 continue;
             }
@@ -1298,7 +1307,12 @@ fn is_predicates(pred: &str, subj: &Subject, b: &mut Builder) -> Option<Vec<Modi
     for p in split_predicates_with(&format!("is {pred}"), STATIC_VERBS) {
         mods.extend(static_predicate_mods(p, subj, b)?);
     }
-    let ok = !mods.is_empty()
+    are_characteristics(&mods).then_some(mods)
+}
+
+/// Whether `mods` say only what types and colors an object is.
+fn are_characteristics(mods: &[Modification]) -> bool {
+    !mods.is_empty()
         && mods.iter().all(|m| {
             matches!(
                 m,
@@ -1308,8 +1322,19 @@ fn is_predicates(pred: &str, subj: &Subject, b: &mut Builder) -> Option<Vec<Modi
                     | Modification::SetColors(_)
                     | Modification::AddColors(_)
             )
-        });
-    ok.then_some(mods)
+        })
+}
+
+/// "Put a flying counter on it.": counters on the object an instruction before put onto the
+/// battlefield.
+pub(crate) fn counters_on_the_moved(e: &Effect) -> bool {
+    matches!(
+        e,
+        Effect::AddCounters {
+            what: Sel::Var(vars::IT),
+            ..
+        }
+    )
 }
 
 /// The last instruction of `e`, if it puts objects onto the battlefield.
@@ -1404,6 +1429,43 @@ fn its_a_effect(l: &str, b: &mut Builder) -> Option<Effect> {
 }
 
 inventory::submit! { EffectPattern { name: "becomes grammar: it's [type words]", priority: 1100, parse: its_a_effect } }
+
+/// CR 611.2e: what a spell or ability says a permanent it puts onto the battlefield "is"
+/// applies as the permanent enters, also when the sentence `l` that says so follows
+/// counters put on it ("Return target creature card ... Put a flying counter on it. It's a
+/// Spirit in addition to its other types.", Call a Surprise Witness) or continues a
+/// reflexive or delayed triggered ability (Terror of Towashi, Grave Betrayal). `v` ends with
+/// the effect `l` was compiled to.
+pub(crate) fn is_as_it_enters(l: &str, v: &mut Vec<Effect>) {
+    if is_referent_subject(end(&l.to_lowercase())).is_none() {
+        return;
+    }
+    let Some(Effect::Modify {
+        what,
+        mods,
+        duration: Duration::Permanent,
+    }) = v.last()
+    else {
+        return;
+    };
+    if !are_characteristics(mods) {
+        return;
+    }
+    let (what, mods) = (what.clone(), mods.clone());
+    let n = v.len() - 1;
+    let Some(at) = v[..n].iter().rposition(|e| !counters_on_the_moved(e)) else {
+        return;
+    };
+    let Effect::Move { what: moved, to } = &mut v[at] else {
+        return;
+    };
+    let same = matches!(what, Sel::Var(vars::IT)) || format!("{what:?}") == format!("{moved:?}");
+    if to.zone != ZoneKind::Battlefield || !to.with_mods.is_empty() || !same {
+        return;
+    }
+    to.with_mods = mods;
+    v.pop();
+}
 
 /// "Attacking creatures become blocked.", "X target attacking creatures become blocked."
 /// (CR 509.1h).
@@ -1829,7 +1891,7 @@ inventory::submit! { super::FilterSuffixPattern { name: "becomes grammar: [perma
 
 #[cfg(test)]
 mod tests {
-    use super::split_predicates;
+    use super::{split_predicates, split_predicates_with, LATER_VERBS};
 
     #[test]
     fn splits_at_verbs_only() {
@@ -1839,6 +1901,17 @@ mod tests {
                 "has base power and toughness 5/3",
                 "gains trample",
                 "isn't a human"
+            ]
+        );
+        assert_eq!(
+            split_predicates_with(
+                "has base power and toughness 5/3, gains trample, and is a werewolf",
+                LATER_VERBS
+            ),
+            vec![
+                "has base power and toughness 5/3",
+                "gains trample",
+                "is a werewolf"
             ]
         );
         assert_eq!(

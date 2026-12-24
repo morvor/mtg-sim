@@ -115,11 +115,24 @@ fn each_player_cant_cast_spells_sharing_a_color_with_the_last_spell() {
     t.custom(P1, def, Zone::Battlefield);
     t.g.recompute();
     t.lands(P0, "Mountain", 2);
+    t.lands(P0, "Forest", 1);
+    t.lands(P1, "Mountain", 1);
     let a = t.hand(P0, "Lightning Bolt");
     let b = t.hand(P0, "Shock");
+    let theirs = t.hand(P1, "Shock");
+    let fog = t.hand(P0, "Fog");
     t.cast(P0, a).target(P1).go();
     t.resolve();
+    // After a red spell, neither player can cast another one.
     assert!(t.cast(P0, b).target(P1).try_go().is_err());
+    assert!(t.cast(P1, theirs).target(P0).try_go().is_err());
+    t.clear_answers();
+    // A green one can be cast, and then a red one again.
+    t.cast(P0, fog).go();
+    t.resolve();
+    t.cast(P1, theirs).target(P0).go();
+    t.resolve();
+    assert_eq!((t.life(P0), t.life(P1)), (18, 17));
 }
 
 #[test]

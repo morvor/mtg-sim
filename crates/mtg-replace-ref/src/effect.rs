@@ -435,7 +435,8 @@ pub enum Action {
     ReplaceWith {
         events: Vec<Template>,
     },
-    /// "Instead [do these], then [the event]" (Sheltered Valley).
+    /// "Instead [do these], then [the event]" (Sheltered Valley): as far as possible (CR
+    /// 609.3).
     Before {
         events: Vec<Template>,
     },
@@ -444,7 +445,9 @@ pub enum Action {
         events: Vec<Template>,
     },
     /// "[Do cost] instead. If you do, [the event]. If you don't, put it into
-    /// [otherwise_to]." (Mox Diamond, Lotus Vale, Heart of Yavimaya.)
+    /// [otherwise_to]." (Mox Diamond, Lotus Vale, Heart of Yavimaya.) The cost, all its
+    /// parts together, is paid in full or not at all, also when it isn't `optional` (CR
+    /// 118.3; README reading 4); instructions that aren't a cost are `before`'s.
     IfYouDo {
         #[serde(default)]
         optional: bool,
@@ -844,6 +847,24 @@ impl Template {
         };
         match self {
             Template::MoveEventObject { .. } => (false, true),
+            Template::Damage { source, to, .. } => {
+                let (affected, to_object) = recipient(*to);
+                (affected, to_object || object(*source).1)
+            }
+            Template::PutCounters { on, .. } | Template::RemoveCounters { on, .. } => {
+                recipient(*on)
+            }
+            Template::RemoveAllDamage { object: o } | Template::Destroy { object: o } => object(*o),
+            Template::ForEach { template, .. } | Template::May { template } => {
+                template.refers_to_event()
+            }
+            _ => self.who().map_or((false, false), player),
+        }
+    }
+
+    /// The player the instruction is for, if it names one.
+    pub(crate) fn who(&self) -> Option<PlayerExpr> {
+        match self {
             Template::CreateTokens {
                 controller: who, ..
             }
@@ -860,18 +881,14 @@ impl Template {
             | Template::WinGame { player: who }
             | Template::SetLife { player: who, .. }
             | Template::MoveAll { player: who, .. }
-            | Template::Reveal { player: who, .. } => player(*who),
-            Template::Damage { source, to, .. } => {
-                let (affected, to_object) = recipient(*to);
-                (affected, to_object || object(*source).1)
-            }
-            Template::PutCounters { on, .. } | Template::RemoveCounters { on, .. } => {
-                recipient(*on)
-            }
-            Template::RemoveAllDamage { object: o } | Template::Destroy { object: o } => object(*o),
-            Template::ForEach { template, .. } | Template::May { template } => {
-                template.refers_to_event()
-            }
+            | Template::Reveal { player: who, .. } => Some(*who),
+            Template::ForEach { template, .. } | Template::May { template } => template.who(),
+            Template::MoveEventObject { .. }
+            | Template::Damage { .. }
+            | Template::PutCounters { .. }
+            | Template::RemoveCounters { .. }
+            | Template::RemoveAllDamage { .. }
+            | Template::Destroy { .. } => None,
         }
     }
 }

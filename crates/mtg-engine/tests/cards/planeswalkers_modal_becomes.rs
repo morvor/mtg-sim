@@ -238,11 +238,10 @@ fn mishras_factory_becomes_an_assembly_worker_and_keeps_its_abilities() {
 
 #[test]
 fn mutavault_has_all_creature_types_but_not_changeling() {
+    // Its ruling of 2008-04-01 said so in words ("... it does not have the changeling keyword
+    // ability."); Wizards withdrew it (docs/RULING_DISCREPANCIES.md, "Withdrawn rulings"). The
+    // rules and the card's text ("becomes a 2/2 creature with all creature types") still do.
     cr!("205.3m", "613.1d");
-    ruling!(
-        "Mutavault",
-        "it does not have the changeling keyword ability"
-    );
     let mut t = TestGame::new(2);
     let vault = t.battlefield(P0, "Mutavault");
     t.lands(P0, "Wastes", 1);

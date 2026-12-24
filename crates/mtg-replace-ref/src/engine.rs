@@ -2103,7 +2103,7 @@ impl<'a> Engine<'a> {
                 Applied::Replaced(plan)
             }
             Action::Before { events } => {
-                let steps = self.entry_costs(events, eff, cx, p);
+                let steps = self.entry_costs(events, false, eff, cx, p);
                 p.costs.push(EntryCost {
                     steps,
                     as_enters: false,
@@ -2123,11 +2123,10 @@ impl<'a> Engine<'a> {
                 cost,
                 otherwise_to,
             } => {
-                // A player who has left pays nothing (CR 800.4f).
-                let possible = !self.has_left_game(chooser_you)
-                    && cost.iter().all(|t| self.cost_possible(t, eff, cx, &p.ev));
-                let mut doing = possible;
-                if *optional && possible {
+                // Paid in full or not at all (CR 118.3; README reading 4).
+                let payable = self.cost_payable(cost, *optional, cx, &p.ev);
+                let mut doing = payable.is_ok();
+                if *optional && doing {
                     let i = self.decide_one(
                         chooser_you,
                         DecisionKind::Optional,
@@ -2137,21 +2136,27 @@ impl<'a> Engine<'a> {
                     );
                     doing = i == 0;
                 }
-                let mut steps: Vec<Vec<Pending>> = vec![];
-                if doing || !*optional {
-                    // A mandatory cost that can't be paid in full is still paid as far as
-                    // possible (CR 609.3); "if you do" is then false.
-                    steps = self.entry_costs(cost, eff, cx, p);
+                if doing {
+                    let steps = self.entry_costs(cost, true, eff, cx, p);
+                    p.costs.push(EntryCost {
+                        steps,
+                        as_enters: false,
+                    });
+                    return Applied::Continue;
                 }
-                if !doing {
-                    if let Event::ZoneChange(z) = &mut p.ev {
-                        z.to = *otherwise_to;
+                if let (Err(why), false) = (payable, *optional) {
+                    for t in cost {
+                        if let Some(event) = self.choice(t, cx, &p.ev, None, None) {
+                            self.out.ignored.push(Ignored {
+                                event,
+                                reason: format!("part of a cost {why}"),
+                            });
+                        }
                     }
                 }
-                p.costs.push(EntryCost {
-                    steps,
-                    as_enters: false,
-                });
+                if let Event::ZoneChange(z) = &mut p.ev {
+                    z.to = *otherwise_to;
+                }
                 Applied::Continue
             }
             Action::EnterTapped { tapped } => {
@@ -2239,6 +2244,14 @@ impl<'a> Engine<'a> {
                 optional,
                 counter,
             } => {
+                let choice = ObjectChoice {
+                    player: chooser_you,
+                    zone: Zone::Graveyard,
+                    filter: of,
+                    count: Some(2),
+                    to: Zone::Exile,
+                    cause: Cause::Effect,
+                };
                 let cands: Vec<ObjectId> = self
                     .state
                     .objects
@@ -2246,9 +2259,11 @@ impl<'a> Engine<'a> {
                     .filter(|o| o.zone == Zone::Graveyard && self.stays(o.id))
                     .filter(|o| filter_matches(of, &self.view(o.id).unwrap(), cx))
                     .map(|o| o.id)
+                    .filter(|o| self.can_move(&choice, *o))
                     .collect();
-                // Two or none (The Mimeoplasm's ruling).
-                if p.ev.entering().is_none() || cands.len() < 2 {
+                // A cost: two or none (The Mimeoplasm's ruling; CR 118.3), and none for a
+                // player who has left (800.4f).
+                if p.ev.entering().is_none() || cands.len() < 2 || self.has_left_game(chooser_you) {
                     return Applied::Continue;
                 }
                 let about = describe(&p.ev);
@@ -2359,6 +2374,14 @@ impl<'a> Engine<'a> {
                     return Applied::Continue;
                 };
                 let me = z.object;
+                let choice = ObjectChoice {
+                    player: chooser_you,
+                    zone: *from,
+                    filter,
+                    count: None,
+                    to: *to,
+                    cause: *cause,
+                };
                 let cands: Vec<ObjectId> = self
                     .state
                     .objects
@@ -2366,6 +2389,7 @@ impl<'a> Engine<'a> {
                     .filter(|o| o.zone == *from && o.id != me && self.stays(o.id))
                     .filter(|o| filter_matches(filter, &self.view(o.id).unwrap(), cx))
                     .map(|o| o.id)
+                    .filter(|o| self.can_move(&choice, *o))
                     .collect();
                 let hi = max.map_or(cands.len(), |m| (m as usize).min(cands.len()));
                 let lo = (*min as usize).min(hi);
@@ -2476,10 +2500,7 @@ impl<'a> Engine<'a> {
                 Applied::Continue
             }
             Action::EnterOptionalCost { cost } => {
-                // A player who has left pays nothing (CR 800.4f).
-                let possible = !self.has_left_game(chooser_you)
-                    && cost.iter().all(|t| self.cost_possible(t, eff, cx, &p.ev));
-                let pay = possible && {
+                let pay = self.cost_payable(cost, true, cx, &p.ev).is_ok() && {
                     let i = self.decide_one(
                         chooser_you,
                         DecisionKind::Optional,
@@ -2496,7 +2517,7 @@ impl<'a> Engine<'a> {
                     return Applied::Continue;
                 }
                 // Revealing a card: nothing happens (CR 701.20b).
-                let mut plan = self.entry_costs(cost, eff, cx, p);
+                let mut plan = self.entry_costs(cost, true, eff, cx, p);
                 plan.retain(|step| !step.is_empty());
                 if plan.is_empty() {
                     // Nothing to do first: it enters with the step's other events (README
@@ -2824,18 +2845,21 @@ impl<'a> Engine<'a> {
         hi - i as u32
     }
 
-    /// The steps that pay a cost required as a permanent enters. The objects it moves are
+    /// The steps that do what is required as a permanent enters. The objects it moves are
     /// chosen now (CR 614.13a, 614.12b: what they're spent on can't be paid with them
-    /// again), and the life it takes is committed until it's paid.
+    /// again), and the life it takes is committed until it's paid. `is_cost`: it is a cost,
+    /// already found payable, and what is chosen for one part leaves the others payable (CR
+    /// 118.3); else instructions, each followed as far as possible (609.3).
     fn entry_costs(
         &mut self,
         cost: &[Template],
+        is_cost: bool,
         eff: &Effect,
         cx: Ctx,
         p: &Pending,
     ) -> Vec<Vec<Pending>> {
         let mut steps = vec![];
-        for t in cost {
+        for (i, t) in cost.iter().enumerate() {
             let mut step = vec![];
             for mut q in self.instantiate(t, eff, cx, p, None, None) {
                 if let Event::PayLife { player, amount } = q.ev {
@@ -2846,9 +2870,17 @@ impl<'a> Engine<'a> {
                 }
                 match object_choice(&q.ev) {
                     Some(c) if c.count.is_some() && p.ev.entering().is_some() => {
-                        let mut cands = self.choosable(c.player, c.zone, c.filter, None);
-                        cands.retain(|o| self.stays(*o));
-                        let chosen = self.choose_objects(c.player, cands, c.count, &q.ev);
+                        let cands = self.candidates(&c, true);
+                        let later: Vec<CostPart> = cost[i + 1..]
+                            .iter()
+                            .filter(|_| is_cost)
+                            .filter_map(|t| self.cost_part(t, cx, &p.ev))
+                            .collect();
+                        let chosen = if later.is_empty() {
+                            self.choose_objects(c.player, cands, c.count, &q.ev)
+                        } else {
+                            self.choose_leaving(c.player, cands, c.count, &q.ev, &later)
+                        };
                         self.choose_to_move(&chosen);
                         step.extend(chosen.into_iter().map(|o| q.child(c.moves(o))));
                     }
@@ -2903,11 +2935,11 @@ impl<'a> Engine<'a> {
             | Action::IfYouDo { cost, .. }
             | Action::Before { events: cost } => cost
                 .iter()
-                .filter_map(|t| match t {
-                    Template::Sacrifice { count: Some(_), .. } => Some(Zone::Battlefield),
-                    Template::Discard { .. } => Some(Zone::Hand),
-                    Template::MoveChosen { zone, .. } => Some(*zone),
-                    _ => None,
+                .filter_map(|t| {
+                    let e = self.choice(t, cx, ev, None, None)?;
+                    object_choice(&e)
+                        .filter(|c| c.count.is_some())
+                        .map(|c| c.zone)
                 })
                 .collect(),
             _ => return None,
@@ -2924,76 +2956,132 @@ impl<'a> Engine<'a> {
             .map(|i| i + 1)
     }
 
-    fn cost_possible(&self, t: &Template, eff: &Effect, cx: Ctx, ev: &Event) -> bool {
-        match t {
-            Template::PayLife { player, amount } => {
-                let p = self.player_expr(*player, cx, ev, None);
-                let n = self.amount_expr(*amount, ev, None) as i64;
-                let committed = self
-                    .frames
-                    .last()
-                    .and_then(|f| f.life_committed.get(&p))
-                    .copied()
-                    .unwrap_or(0);
-                n == 0
-                    || self
-                        .state
-                        .player(p)
-                        .is_some_and(|x| x.life - committed >= n) // CR 119.4, 614.12b
-            }
-            Template::Sacrifice {
-                player,
-                filter,
-                count,
-            } => {
-                let n = count.unwrap_or(0);
-                self.can_choose(n, *player, Zone::Battlefield, filter, cx, ev)
-            }
-            Template::SacrificeThatMany { player, filter } => {
-                self.can_choose(ev.amount(), *player, Zone::Battlefield, filter, cx, ev)
-            }
-            Template::Discard {
-                player,
-                filter,
-                count,
-            } => self.can_choose(*count, *player, Zone::Hand, filter, cx, ev),
-            Template::MoveChosen {
-                player,
-                zone,
-                filter,
-                count,
-                ..
-            } => self.can_choose(*count, *player, *zone, filter, cx, ev),
-            Template::Reveal {
-                player,
-                filter,
-                behold,
-            } => !self.revealable(*player, filter, *behold, cx, ev).is_empty(),
-            _ => {
-                let _ = eff;
-                true
-            }
-        }
-    }
-
-    /// Whether a cost that has a player choose `n` objects to move can be paid in full
-    /// (CR 608.2d; as a permanent enters, 614.13a).
-    fn can_choose(
+    /// Whether a cost can be paid in full, all its parts together (CR 118.3): one that can't
+    /// be isn't offered (608.2d), and none of it is paid (README reading 4). What other
+    /// effects of the step already spend is gone (614.12b, 614.13a), and an event that can't
+    /// happen can't be paid with (614.17b). A player who has left the game pays nothing, nor,
+    /// if it's `optional`, chooses to have it paid (800.4f). The error says why not.
+    fn cost_payable(
         &self,
-        n: u32,
-        player: PlayerExpr,
-        zone: Zone,
-        filter: &ObjFilter,
+        cost: &[Template],
+        optional: bool,
         cx: Ctx,
         ev: &Event,
-    ) -> bool {
-        let p = self.player_expr(player, cx, ev, None);
-        let entering = ev.entering().is_some();
-        self.choosable(p, zone, filter, cx.this)
-            .into_iter()
-            .filter(|o| !entering || self.stays(*o))
-            .count()
-            >= n as usize
+    ) -> Result<(), &'static str> {
+        const LEFT: &str = "for a player who has left the game (CR 800.4f)";
+        const SHORT: &str = "that can't be paid in full (CR 118.3)";
+        if optional && self.has_left_game(cx.you) {
+            return Err(LEFT);
+        }
+        let mut life = self
+            .frames
+            .last()
+            .map(|f| f.life_committed.clone())
+            .unwrap_or_default();
+        let mut parts = vec![];
+        for t in cost {
+            // An instruction that names no player is its controller's.
+            let p = self.player_expr(t.who().unwrap_or(PlayerExpr::You), cx, ev, None);
+            if self.has_left_game(p) {
+                return Err(LEFT);
+            }
+            match t {
+                Template::PayLife { amount, .. } => {
+                    let n = self.amount_expr(*amount, ev, None) as i64;
+                    let paid = life.entry(p).or_default();
+                    *paid += n;
+                    // CR 119.4, 614.12b
+                    if n > 0 && self.state.player(p).is_none_or(|x| x.life < *paid) {
+                        return Err(SHORT);
+                    }
+                }
+                Template::Reveal {
+                    player,
+                    filter,
+                    behold,
+                } => {
+                    if self.revealable(*player, filter, *behold, cx, ev).is_empty() {
+                        return Err(SHORT);
+                    }
+                }
+                _ => parts.extend(self.cost_part(t, cx, ev)),
+            }
+        }
+        all_fit(&parts).then_some(()).ok_or(SHORT)
+    }
+
+    /// The part of a cost that has a player choose a number of objects to move.
+    fn cost_part(&self, t: &Template, cx: Ctx, ev: &Event) -> Option<CostPart> {
+        let e = self.choice(t, cx, ev, None, None)?;
+        let c = object_choice(&e)?;
+        Some(CostPart {
+            count: c.count? as usize,
+            from: self.candidates(&c, ev.entering().is_some()),
+        })
+    }
+
+    /// The objects a player can choose to move: not one a "can't" effect keeps where it is
+    /// (CR 608.2d, 614.17b), nor, as a permanent enters, one that moves otherwise (614.13a).
+    fn candidates(&self, c: &ObjectChoice, entering: bool) -> Vec<ObjectId> {
+        let mut cands = self.choosable(c.player, c.zone, c.filter, None);
+        cands.retain(|o| (!entering || self.stays(*o)) && self.can_move(c, *o));
+        cands
+    }
+
+    fn can_move(&self, c: &ObjectChoice, o: ObjectId) -> bool {
+        self.restricted_by(&c.moves(o)).is_none()
+    }
+
+    /// [`Self::choose_objects`] for a part of a cost that can be paid in full, so that its
+    /// `later` parts still can be. An answer that leaves them unpayable isn't valid.
+    fn choose_leaving(
+        &mut self,
+        p: PlayerId,
+        mut cands: Vec<ObjectId>,
+        count: Option<u32>,
+        ev: &Event,
+        later: &[CostPart],
+    ) -> Vec<ObjectId> {
+        let n = count.map_or(cands.len(), |n| n as usize);
+        let this = CostPart {
+            count: n,
+            from: cands.clone(),
+        };
+        // Whether these can be among the objects chosen.
+        let fits = |chosen: &[ObjectId]| {
+            let without = |part: &CostPart, count: usize| CostPart {
+                count,
+                from: (part.from.iter().copied())
+                    .filter(|o| !chosen.contains(o))
+                    .collect(),
+            };
+            let mut parts = vec![without(&this, n - chosen.len())];
+            parts.extend(later.iter().map(|l| without(l, l.count)));
+            all_fit(&parts)
+        };
+        if n > 0 {
+            cands.retain(|o| fits(&[*o]));
+        }
+        let chosen = self.choose_objects(p, cands.clone(), count, ev);
+        if fits(&chosen) {
+            return chosen;
+        }
+        let mut first: Vec<ObjectId> = vec![];
+        for o in &cands {
+            if first.len() < n {
+                first.push(*o);
+                if !fits(&first) {
+                    first.pop();
+                }
+            }
+        }
+        if let Some(d) = self.out.decisions.last_mut() {
+            d.chosen = (0..cands.len())
+                .filter(|i| first.contains(&cands[*i]))
+                .collect();
+            d.defaulted = matches!(self.policy, Policy::Scripted(_));
+        }
+        first
     }
 
     /// The cards `player` could reveal from their hand (and, to behold, the permanents
@@ -3100,6 +3188,57 @@ impl<'a> Engine<'a> {
         out
     }
 
+    /// The event of an instruction that has a player choose objects to move.
+    fn choice(
+        &self,
+        t: &Template,
+        cx: Ctx,
+        ev: &Event,
+        bind: Option<PlayerId>,
+        prevented: Option<DamageCount>,
+    ) -> Option<Event> {
+        let pl = |e: PlayerExpr| self.player_expr(e, cx, ev, bind);
+        Some(match t {
+            Template::Sacrifice {
+                player,
+                filter,
+                count,
+            } => Event::Sacrifice {
+                player: pl(*player),
+                filter: self.bind_this(filter, cx),
+                count: *count,
+            },
+            Template::SacrificeThatMany { player, filter } => Event::Sacrifice {
+                player: pl(*player),
+                filter: self.bind_this(filter, cx),
+                count: Some(self.amount_expr(AmountExpr::EventAmount, ev, prevented)),
+            },
+            Template::Discard {
+                player,
+                filter,
+                count,
+            } => Event::Discard {
+                player: pl(*player),
+                filter: self.bind_this(filter, cx),
+                count: *count,
+            },
+            Template::MoveChosen {
+                player,
+                zone,
+                filter,
+                count,
+                to,
+            } => Event::MoveChosen {
+                player: pl(*player),
+                zone: *zone,
+                filter: self.bind_this(filter, cx),
+                count: *count,
+                to: *to,
+            },
+            _ => return None,
+        })
+    }
+
     /// Turn an effect's instruction into events (one simultaneous step).
     fn instantiate(
         &mut self,
@@ -3196,44 +3335,13 @@ impl<'a> Engine<'a> {
                 }],
                 None => vec![],
             },
-            Template::Sacrifice {
-                player,
-                filter,
-                count,
-            } => vec![Event::Sacrifice {
-                player: pl(self, *player),
-                filter: self.bind_this(filter, cx),
-                count: *count,
-            }],
-            Template::SacrificeThatMany { player, filter } => vec![Event::Sacrifice {
-                player: pl(self, *player),
-                filter: self.bind_this(filter, cx),
-                count: Some(amt(self, AmountExpr::EventAmount)),
-            }],
-            Template::Discard {
-                player,
-                filter,
-                count,
-            } => vec![Event::Discard {
-                player: pl(self, *player),
-                filter: self.bind_this(filter, cx),
-                count: *count,
-            }],
-            Template::MoveChosen {
-                player,
-                zone,
-                filter,
-                count,
-                to,
-            } => {
-                vec![Event::MoveChosen {
-                    player: pl(self, *player),
-                    zone: *zone,
-                    filter: self.bind_this(filter, cx),
-                    count: *count,
-                    to: *to,
-                }]
-            }
+            Template::Sacrifice { .. }
+            | Template::SacrificeThatMany { .. }
+            | Template::Discard { .. }
+            | Template::MoveChosen { .. } => self
+                .choice(t, cx, ev, bind, prevented)
+                .into_iter()
+                .collect(),
             Template::ExileTop { player, count } => vec![Event::ExileTop {
                 player: pl(self, *player),
                 count: amt(self, *count),
@@ -3423,7 +3531,9 @@ impl<'a> Engine<'a> {
         if let Some(c) = object_choice(ev) {
             let mut cands = self.choosable(c.player, c.zone, c.filter, None);
             if let (Some(_), Some(f)) = (c.count, self.frames.last()) {
-                cands.retain(|o| !f.picked.contains(o));
+                // Nor one that can't move (608.2d; Assault Suit's ruling: "you must
+                // sacrifice one of them").
+                cands.retain(|o| !f.picked.contains(o) && self.can_move(&c, *o));
             }
             let chosen = self.choose_objects(c.player, cands, c.count, ev);
             if let (Some(_), Some(f)) = (c.count, self.frames.last_mut()) {
@@ -4092,6 +4202,43 @@ fn forget_control(o: &mut Object) {
     o.control_effect = false;
     o.control_effects.clear();
     o.default_controller = None;
+}
+
+/// A part of a cost: this many of these objects.
+struct CostPart {
+    count: usize,
+    from: Vec<ObjectId>,
+}
+
+/// Whether every part can have its number of objects, none of them used for two.
+fn all_fit(parts: &[CostPart]) -> bool {
+    /// Finds one more object for `part`, another part giving one up for others if need be.
+    fn place(
+        part: usize,
+        parts: &[CostPart],
+        used: &mut BTreeMap<ObjectId, usize>,
+        seen: &mut BTreeSet<ObjectId>,
+    ) -> bool {
+        for o in &parts[part].from {
+            if !seen.insert(*o) {
+                continue;
+            }
+            let free = match used.get(o).copied() {
+                None => true,
+                Some(other) => place(other, parts, used, seen),
+            };
+            if free {
+                used.insert(*o, part);
+                return true;
+            }
+        }
+        false
+    }
+    let mut used = BTreeMap::new();
+    parts.iter().enumerate().all(|(i, part)| {
+        part.count <= part.from.len()
+            && (0..part.count).all(|_| place(i, parts, &mut used, &mut BTreeSet::new()))
+    })
 }
 
 /// Adds to a count, saturating: amounts come from the input and can be anything.

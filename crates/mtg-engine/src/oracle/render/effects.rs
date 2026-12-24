@@ -454,6 +454,14 @@ impl Renderer<'_> {
         }
     }
 
+    /// The instruction `e`, performed for each of several players in turn.
+    fn each_in_turn(&mut self, e: &Effect) -> String {
+        let saved = std::mem::replace(&mut self.each_in_turn, true);
+        let s = self.effect(e);
+        self.each_in_turn = saved;
+        s
+    }
+
     /// An effect as text (sentences separated by ". ").
     pub(crate) fn effect(&mut self, e: &Effect) -> String {
         // Who performed the instruction an "if they do" after it refers to.
@@ -468,11 +476,7 @@ impl Renderer<'_> {
             Effect::Seq(_) | Effect::If { .. } | Effect::Noop => None,
             _ => Some(false),
         };
-        // "That player", in what each player does, is each of them in turn.
-        let outer = self.extra.each_player;
-        self.extra.each_player |= matches!(e, Effect::ForEachPlayer { .. });
         let s = self.effect_inner(e);
-        self.extra.each_player = outer;
         if let Some(x) = actor_other {
             self.last_actor_other = x;
         }
@@ -1023,7 +1027,7 @@ impl Renderer<'_> {
                 if matches!(effect.as_ref(), Effect::DealDamage { to: Sel::Players(PlayerRef::Iterated), .. })
                     && matches!(who, PlayerRef::EachOpponent | PlayerRef::EachPlayer) =>
             {
-                let inner = self.effect(effect);
+                let inner = self.each_in_turn(effect);
                 let w = self.player(who, Case::Subj);
                 let Effect::DealDamage { source, amount, .. } = effect.as_ref() else {
                     return format!("for {w}, {inner}");
@@ -1043,7 +1047,7 @@ impl Renderer<'_> {
                 format!("{{alt:for {w}, {inner}|{all}}}")
             }
             Effect::ForEachPlayer { who, effect } => {
-                let inner = self.effect(effect);
+                let inner = self.each_in_turn(effect);
                 let w = self.player(who, Case::Subj);
                 // "Each opponent loses 2 life": each player does it in turn.
                 let rest = inner.strip_prefix("that player ").or_else(|| {
@@ -5146,6 +5150,29 @@ impl Renderer<'_> {
             as_said.swap(i, i + 1);
             return self.seq(&as_said);
         }
+        // "Return target creature card ... to the battlefield. Put a flying counter on it.
+        // It's a Spirit in addition to its other types.": what the permanent is applies as it
+        // enters (CR 611.2e), said after the counters put on it.
+        if let [before @ .., Effect::Move { what, to }, counters] = v {
+            if !to.with_mods.is_empty()
+                && crate::oracle::patterns::becomes_grammar::counters_on_the_moved(counters)
+            {
+                let mut as_said = before.to_vec();
+                as_said.push(Effect::Move {
+                    what: what.clone(),
+                    to: Destination {
+                        with_mods: Vec::new(),
+                        ..to.clone()
+                    },
+                });
+                as_said.push(counters.clone());
+                let s = self.seq(&as_said);
+                let vp = self
+                    .mods_vp(&to.with_mods, true)
+                    .replace("becomes ", "{alt:becomes|is} ");
+                return format!("{}. It {vp}", s.trim_end_matches('.'));
+            }
+        }
         // "You may pay {X}. If you do, draw X cards. X can't be greater than the amount of
         // life you gained this turn.": the cap on the X chosen as the cost is paid (CR
         // 107.3a), stated after the instructions it applies to.
@@ -6563,6 +6590,7 @@ impl Renderer<'_> {
             .skips_next_this_turn(cond, then, otherwise)
             .or_else(|| self.double_life_total(cond, then, otherwise))
             .or_else(|| self.dig_all_instead(cond, then, otherwise))
+            .or_else(|| self.all_or_none(cond, then, otherwise))
         {
             return s;
         }
@@ -7645,8 +7673,9 @@ impl Renderer<'_> {
         }
         // "Return target commander you own from the battlefield to your hand": permanents
         // (an object described without a zone or "card" is a permanent, CR 109.2) may be
-        // said to come from the battlefield.
-        if matches!(to.zone, ZoneKind::Hand | ZoneKind::Command)
+        // said to come from the battlefield. (Not one a question names.)
+        if self.names.is_none()
+            && matches!(to.zone, ZoneKind::Hand | ZoneKind::Command)
             && matches!(what, Sel::Target(_) | Sel::All(_))
             && matches!(self.sel_zone(what), None | Some(ZoneKind::Battlefield))
             && !w.contains(" card")
@@ -8966,6 +8995,7 @@ impl Renderer<'_> {
                     | Modification::AddTypes(_)
                     | Modification::AddSupertypes(_)
                     | Modification::AddSubtypes(_)
+                    | Modification::SetSubtypes(_)
                     | Modification::SetTypes { .. }
                     | Modification::SetBasicLandType(_)
                     | Modification::SetColors(_)
@@ -9309,6 +9339,10 @@ impl Renderer<'_> {
                     let w: Vec<String> = s.iter().map(|x| x.to_string()).collect();
                     parts.push(format!("isn't {}", with_article(&join_list(&w, "or"))));
                 }
+                // "is an Equipment": instead of its other artifact types (CR 205.1a).
+                Modification::SetSubtypes(s) => {
+                    becomes.subtypes.extend(s.iter().map(|x| x.to_string()));
+                }
                 Modification::SetTypes { types, subtypes } => {
                     becomes.sets_types = subtypes.is_empty();
                     becomes.add_types.extend(types.iter().copied());
@@ -9492,6 +9526,34 @@ impl Renderer<'_> {
                 (join_list(&ps, "and"), still)
             })
         };
+        // An effect that sets the power and toughness first and the creature types last, each
+        // with a verb of its own: "has base power and toughness 5/3, gains trample, and is a
+        // Werewolf" (Werewolf Pack Leader).
+        let apart = (gains
+            && parts.iter().all(|p| p == BECOMES || p == GRANTS)
+            && matches!(mods.first(), Some(Modification::SetPT(Some(_), Some(_))))
+            && !matches!(mods.last(), Some(Modification::SetPT(..)))
+            && !becomes.subtypes.is_empty()
+            && becomes.add_types.is_empty()
+            && becomes.replaces_creature_types)
+            .then(|| {
+                let pt = Becomes {
+                    pt: becomes.pt.take(),
+                    ..Default::default()
+                };
+                let types = becomes.render(self, &[], &[], gains);
+                let base = pt.render(self, &[], &[], gains);
+                becomes.pt = pt.pt;
+                let mut ps = vec![base?.0];
+                let mut grants = keywords.clone();
+                grants.extend(abilities.iter().cloned());
+                if !grants.is_empty() {
+                    ps.push(format!("{has} {}", join_list(&grants, "and")));
+                }
+                ps.push(types?.0);
+                Some(join_list(&ps, "and"))
+            })
+            .flatten();
         parts.retain(|p| p != BECOMES);
         if let Some((b, still)) = becomes.render(self, &keywords, &abilities, gains) {
             // Negations come first ("except it isn't legendary and is a 4/4 Hero").
@@ -9518,7 +9580,10 @@ impl Renderer<'_> {
             }
             parts.retain(|p| p != GRANTS);
             parts.sort_by_key(|p| !p.starts_with("isn't"));
-            let s = join_list(&parts, "and");
+            let mut s = join_list(&parts, "and");
+            if let Some(a) = apart {
+                s = format!("{{alt:{s}|{a}}}");
+            }
             return match in_order {
                 Some((s2, _)) if s2 != s => (format!("{{alt:{s}|{s2}}}"), where_clauses.concat()),
                 _ => (s, where_clauses.concat()),
@@ -10842,8 +10907,9 @@ pub(crate) fn join_words(parts: &[String]) -> String {
 
 /// Lowercases the first letter (but not of a player's name, "P1").
 pub(crate) fn lower_first(s: &str) -> String {
+    // (A player's name, in a question: "P1 draws a card".)
     if s.starts_with('P') && s[1..].starts_with(|c: char| c.is_ascii_digit()) {
-        return s.to_string();
+        return s.into();
     }
     let mut c = s.chars();
     match c.next() {

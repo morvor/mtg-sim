@@ -314,6 +314,8 @@ pub fn remove_player_objects(g: &mut Game, p: PlayerId) {
     for s in stack {
         g.stack.retain(|x| *x != s);
         g.objects[s.0 as usize].zone = Zone::Nowhere;
+        // A permanent they had taken control of triggers for its next controller (CR 603.8).
+        g.state_trigger_gone(s);
     }
     // Any other objects the player still controls are exiled (CR 800.4a): permanents, and
     // spells represented by cards they don't own.

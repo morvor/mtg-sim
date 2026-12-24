@@ -115,9 +115,6 @@ impl Game {
         match e {
             Effect::Noop | Effect::ResolvesDespiteIllegalTargets => {}
             Effect::Seq(v) => {
-                // A choice stored for counters only what can have them may get (Eye of Doom).
-                let narrowed = crate::kw::counter_choice::narrowed_stored_choices(v);
-                let v = narrowed.as_ref().unwrap_or(v);
                 // "Create a [token] and a [token]" is one instruction that the compiler
                 // splits into one creation per kind: the tokens enter at the same time, as
                 // one batch of events (CR 603.2c, 608.2c). The compiler gives separate
@@ -229,16 +226,7 @@ impl Game {
                                 | Sel::Var(_)),
                         } => {
                             let mut able = self.resolve_objects(what, ctx);
-                            able.retain(|&o| {
-                                let x = self.obj(o);
-                                x.tapped
-                                    && !x.phased_out
-                                    && !crate::prohibitions::object_cant(
-                                        self,
-                                        o,
-                                        ObjectAction::Untapped,
-                                    )
-                            });
+                            able.retain(|&o| crate::draw_rules::could_untap(self, o));
                             Some(able)
                         }
                         _ => None,
@@ -339,49 +327,7 @@ impl Game {
                 then,
                 otherwise,
             } => {
-                let had_x = ctx.cost_has_x;
-                ctx.cost_has_x = crate::defined_x_costs::contains_x(cost);
-                let cost = &crate::mana_abilities::bind_x_for_payment(self, cost, ctx);
-                // "[cost] for each ...": the total is determined now (CR 702.24a).
-                let cost = &crate::kw::cumulative_upkeep::expand_repeated(self, cost, ctx);
-                let players = self.eval_players(who, ctx);
-                // CR 733.6: declining it is declining the [B] of "[A] unless [B]" when
-                // paying does nothing more and not paying does something ("[A] unless you
-                // pay {1}", "you may pay {1}. If you don't, [A]"); "you may pay {1}. If you
-                // do, [C]" offers an optional action (CR 104.4b).
-                let unless = crate::shortcuts::is_unless_payment(then, otherwise, ctx);
-                let mut paid = false;
-                for p in players {
-                    // CR 800.4f: a player who has left the game doesn't pay.
-                    if crate::multiplayer::cant_pay(self, p) {
-                        continue;
-                    }
-                    if !crate::entry_costs::can_pay(self, p, cost, ctx) {
-                        continue;
-                    }
-                    let prompt = crate::prompts::pay(self, p, cost, then, otherwise, ctx);
-                    let pays = self.ask_yes_no(p, ctx.source, &prompt, false);
-                    self.last_paid = None;
-                    if pays && crate::entry_costs::pay(self, p, cost, ctx) {
-                        // The first payment is the one "if they do" refers to; the
-                        // remaining players are still offered the cost, to no further
-                        // effect (CR 118.12a; `any-player-may-after-a-payment`).
-                        if !paid {
-                            crate::kw::payment_mana::note(self, ctx);
-                            crate::cost_effects::note_paid(self, cost, ctx);
-                        }
-                        self.last_paid = None;
-                        paid = true;
-                        continue;
-                    }
-                    if !pays && unless {
-                        // CR 733.6: declining the [B] of "[A] unless [B]".
-                        crate::shortcuts::declined_unless(self);
-                    }
-                }
-                ctx.cost_has_x = had_x;
-                ctx.prev_happened = paid;
-                crate::once_each_turn::offered(self, ctx, paid);
+                let paid = self.offer_payment(who, cost, then, otherwise, ctx);
                 if paid {
                     self.exec(then, ctx);
                 } else {
@@ -390,7 +336,17 @@ impl Game {
                 ctx.set_done(paid, false);
             }
             Effect::ForEach { sel, var, effect } => {
-                let items = self.resolve_sel(sel, ctx);
+                let mut items = self.resolve_sel(sel, ctx);
+                // "For each Aura and Equipment attached to ~" (Stangg, Echo Warrior) once ~
+                // has left the battlefield: what was attached to it as it last existed there
+                // (CR 608.2h), an Aura that has gone to the graveyard since included.
+                if let Sel::All(f) = sel {
+                    for a in self.left_attachments_matching(f, ctx) {
+                        if !items.contains(&Entity::Object(a)) {
+                            items.push(Entity::Object(a));
+                        }
+                    }
+                }
                 let stack_before = self.stack.len();
                 // "For each of those creatures, copy that spell" (Feather, Radiant
                 // Arbiter): one copy event, so the copies an effect adds (Twinning Staff)
@@ -752,7 +708,7 @@ impl Game {
             }
             Effect::Move { what, to } => {
                 let what = &crate::attach::only_enterable(self, what, to, ctx);
-                let objs: Vec<ObjectId> = self
+                let mut objs: Vec<ObjectId> = self
                     .resolve_objects(what, ctx)
                     .into_iter()
                     .filter_map(|o| {
@@ -761,6 +717,13 @@ impl Game {
                         crate::zones::target_not_source_moved(ctx, what, e, found).object()
                     })
                     .collect();
+                // What's on the battlefield already can't be put onto it (CR 101.3): it stays
+                // the same object (only exile and the command zone make a new one of an object
+                // put into the zone it's in, CR 400.8, 400.10). "Return enchanted creature card
+                // to the battlefield" a second time (Animate Dead with Yarok).
+                if to.zone == ZoneKind::Battlefield {
+                    objs.retain(|o| self.obj(*o).zone != Zone::Battlefield);
+                }
                 // Cards put in a position of the library they're in are rearranged there,
                 // not moved (CR 400.7, 701.20d: `library::rearranged`). (Shuffled into it:
                 // see `move_objects`.)
@@ -1039,7 +1002,9 @@ impl Game {
             Effect::RemoveCountersUpTo { what, kind, max } => {
                 let max = max.as_ref().map(|v| self.eval_value(v, ctx).max(0) as u32);
                 let mut total = 0;
-                for t in self.resolve_sel(what, ctx) {
+                let from = self.resolve_sel(what, ctx);
+                let present = from.iter().any(|t| self.present_entity(*t).is_some());
+                for t in from {
                     total += crate::counter_rules::remove_up_to_counters(
                         self,
                         t,
@@ -1050,7 +1015,9 @@ impl Game {
                     );
                 }
                 ctx.set_prev_value(total as i64);
-                ctx.prev_happened = total > 0;
+                // "You may remove any number of counters. If you do, ...": choosing zero is
+                // doing it (register `if-you-do-any-number-removed`).
+                ctx.prev_happened = present;
             }
             Effect::MoveCounters { from, to, kind, n } => {
                 let from = self.resolve_objects(from, ctx).into_iter().next();
@@ -1106,7 +1073,8 @@ impl Game {
                     ctx,
                 );
                 ctx.set_prev_value(n as i64);
-                ctx.prev_happened = n > 0;
+                // ("Any number": zero can be chosen, as for `RemoveCountersUpTo`.)
+                ctx.prev_happened = n > 0 || matches!(min, Value::Const(0));
             }
             Effect::DistributeCounters {
                 n,
@@ -1760,11 +1728,11 @@ impl Game {
                         forced.as_deref(),
                     );
                     // A player chose new targets for it (CR 115.7): "whenever a player
-                    // chooses one or more targets" (`kw/put_onto_stack.rs`). Not when the
-                    // effect names the new target itself ("change the target of target
-                    // spell or ability to ~"): the player chooses nothing.
-                    let named = forced.as_ref().is_some_and(|v| v.len() == 1);
-                    if this && !quiet && !named {
+                    // chooses one or more targets" (`kw/put_onto_stack.rs`). Also when the
+                    // effect names the new target ("change a target of target spell or
+                    // ability to this creature"): to change a target is to choose a new one
+                    // (glossary; register changing-a-target-to-a-named-one-is-choosing-it).
+                    if this && !quiet {
                         crate::kw::put_onto_stack::report_new_targets(self, p, o);
                     }
                     changed |= this;
@@ -2487,42 +2455,10 @@ impl Game {
                     crate::one_move::arrange(self, crate::library::Arrangement::shuffled(p));
                 }
             }
-            Effect::ShuffleInto { what } => {
-                // Into their owners' libraries (CR 701.24c).
-                let objs = self.resolve_objects(what, ctx);
-                // No player named: the instruction's player, its controller (CR 608.2c).
-                let (moved, started) = crate::shuffle_rules::shuffle_into(
-                    self,
-                    &objs,
-                    Vec::new(),
-                    ctx,
-                    Some(ctx.controller),
-                );
-                crate::zones::note_moved_to_hidden(self, ctx, &moved, true);
-                let moved: Vec<Entity> = moved.into_iter().map(Entity::Object).collect();
-                // What was shuffled in, as for `ShuffleIntoLibrary`.
-                ctx.set_prev_value(moved.len() as i64);
-                ctx.set_done(!moved.is_empty(), started);
-                ctx.prev_affected = moved.clone();
-                ctx.set_var(vars::IT, moved);
-            }
-            Effect::ShuffleIntoLibrary { what, library } => {
-                let libraries = self.eval_players(library, ctx);
-                // "Target player shuffles [target cards] into their library": an illegal
-                // target player performs no action, so nothing moves (CR 608.2b).
-                let (moved, started) =
-                    if matches!(library, PlayerRef::Target(_)) && libraries.is_empty() {
-                        (Vec::new(), false)
-                    } else {
-                        let objs = self.resolve_objects(what, ctx);
-                        crate::shuffle_rules::shuffle_into(self, &objs, libraries, ctx, None)
-                    };
-                crate::zones::note_moved_to_hidden(self, ctx, &moved, true);
-                let moved: Vec<Entity> = moved.into_iter().map(Entity::Object).collect();
-                ctx.set_prev_value(moved.len() as i64);
-                ctx.set_done(!moved.is_empty(), started);
-                ctx.prev_affected = moved.clone();
-                ctx.set_var(vars::IT, moved);
+            e @ (Effect::ShuffleInto { what } | Effect::ShuffleIntoLibrary { what, .. }) => {
+                let (part, _) = crate::shuffle_rules::plan(self, e, what, ctx);
+                let (moved, started) = crate::shuffle_rules::perform(self, &[part]).remove(0);
+                crate::shuffle_rules::record(self, moved, started, ctx);
             }
             Effect::Dig {
                 who,
@@ -2722,7 +2658,9 @@ impl Game {
                     .or(ctx.source);
                 // It triggers once for each time its event happened (CR 603.12a); the
                 // count is used up here, not carried into the ability's own resolution.
-                let times = ctx.reflexive_times.take().unwrap_or(1).max(1);
+                // Fewer than N of N counters put is no time at all
+                // (`reflexive-per-counters-put`).
+                let times = ctx.reflexive_times.take().unwrap_or(1);
                 let mut saved = ctx.clone();
                 saved.resolving_controller = None;
                 saved.arrived_meanwhile = None;
@@ -3669,6 +3607,20 @@ impl Game {
                         let chosen = ctx.source.map(|s| &self.obj(s).choices);
                         crate::choices::filter_refers_to_undefined_choice(f, chosen)
                     }) => {}
+                // "It ... gains \"enchant creature put onto the battlefield with this Aura.\""
+                // of a copy of Animate Dead: linked to the ability that gives it (CR 607.5).
+                Modification::AddKeyword(k)
+                    if ctx.link != 0
+                        && k.kind == KeywordKind::Enchant
+                        && k.filter.as_ref().is_some_and(refers_to_linked) =>
+                {
+                    let kind = AbilityKind::Keyword(k.clone());
+                    fixed.push(Modification::AddAbility(AbilityDef::with_link(
+                        kind,
+                        k.kind.name(),
+                        ctx.link,
+                    )))
+                }
                 Modification::AddKeywordsOf { kinds, from } => fixed.extend(
                     crate::layers::keywords_of(self, kinds, from, ctx)
                         .into_iter()
@@ -4966,6 +4918,63 @@ pub(crate) fn performed_by(mut body: Body, p: PlayerId) -> Body {
 }
 
 impl Game {
+    /// Asks each of `who` whether they pay `cost` as a spell or ability resolves (CR 118.12),
+    /// `then` being what happens if they do and `otherwise` if they don't; they pay as they
+    /// decide to. Returns whether anyone paid.
+    pub(crate) fn offer_payment(
+        &mut self,
+        who: &PlayerRef,
+        cost: &Cost,
+        then: &Effect,
+        otherwise: &Effect,
+        ctx: &mut Ctx,
+    ) -> bool {
+        let had_x = ctx.cost_has_x;
+        ctx.cost_has_x = crate::defined_x_costs::contains_x(cost);
+        let cost = &crate::mana_abilities::bind_x_for_payment(self, cost, ctx);
+        // "[cost] for each ...": the total is determined now (CR 702.24a).
+        let cost = &crate::kw::cumulative_upkeep::expand_repeated(self, cost, ctx);
+        let players = self.eval_players(who, ctx);
+        // CR 733.6: declining it is declining the [B] of "[A] unless [B]" when
+        // paying does nothing more and not paying does something ("[A] unless you
+        // pay {1}", "you may pay {1}. If you don't, [A]"); "you may pay {1}. If you
+        // do, [C]" offers an optional action (CR 104.4b).
+        let unless = crate::shortcuts::is_unless_payment(then, otherwise, ctx);
+        let mut paid = false;
+        for p in players {
+            // CR 800.4f: a player who has left the game doesn't pay.
+            if crate::multiplayer::cant_pay(self, p) {
+                continue;
+            }
+            if !crate::entry_costs::can_pay(self, p, cost, ctx) {
+                continue;
+            }
+            let prompt = crate::prompts::pay(self, p, cost, then, otherwise, ctx);
+            let pays = self.ask_yes_no(p, ctx.source, &prompt, false);
+            self.last_paid = None;
+            if pays && crate::entry_costs::pay(self, p, cost, ctx) {
+                // The first payment is the one "if they do" refers to; the
+                // remaining players are still offered the cost, to no further
+                // effect (CR 118.12a; `any-player-may-after-a-payment`).
+                if !paid {
+                    crate::kw::payment_mana::note(self, ctx);
+                    crate::cost_effects::note_paid(self, cost, ctx);
+                }
+                self.last_paid = None;
+                paid = true;
+                continue;
+            }
+            if !pays && unless {
+                // CR 733.6: declining the [B] of "[A] unless [B]".
+                crate::shortcuts::declined_unless(self);
+            }
+        }
+        ctx.cost_has_x = had_x;
+        ctx.prev_happened = paid;
+        crate::once_each_turn::offered(self, ctx, paid);
+        paid
+    }
+
     /// CR 701.19a: a regeneration shield for this turn on each object, with the rider
     /// `then` performed when it's used ("When it regenerates this way, ...").
     fn regenerate(&mut self, what: &Sel, then: Option<&Effect>, ctx: &mut Ctx) {
@@ -4996,5 +5005,16 @@ impl Game {
                 remaining: None,
             });
         }
+    }
+}
+
+/// Whether a filter is about the objects linked to the ability it's in ("put onto the
+/// battlefield with ~", CR 607.2).
+fn refers_to_linked(f: &Filter) -> bool {
+    match f {
+        Filter::In(s) => matches!(**s, Sel::Linked),
+        Filter::And(v) | Filter::Or(v) => v.iter().any(refers_to_linked),
+        Filter::Not(f) => refers_to_linked(f),
+        _ => false,
     }
 }

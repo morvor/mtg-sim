@@ -138,27 +138,55 @@ fn enchantment_alteration_moves_an_aura_on_a_land_to_another_land() {
 }
 
 #[test]
-fn enchantment_alteration_treats_a_land_creature_host_as_a_creature() {
-    cr!("701.3a");
+fn enchantment_alteration_moves_an_aura_on_a_land_creature_to_either_type() {
+    // Wild Growth on an animated Treetop Village: its host satisfies "creature" and "land"
+    // alike (CR 205.2b), so P0 may move it to another creature it can enchant or to another
+    // land. Wild Growth enchants lands only.
+    cr!("205.2b", "701.3a");
     interp!("alteration-host-of-two-types");
-    let mut t = TestGame::new(2);
-    let arbor = t.battlefield(P1, "Dryad Arbor");
-    let bears = t.battlefield(P1, "Grizzly Bears");
-    t.battlefield(P1, "Forest");
-    // Faith's Fetters can enchant any permanent.
-    let ff = t.battlefield(P0, "Faith's Fetters");
-    t.g.attach(ff, Entity::Object(arbor));
-    t.lands(P0, "Island", 1);
-    let ea = t.hand(P0, "Enchantment Alteration");
-    t.answer_choose(P0, &[Entity::Object(bears)]);
-    t.cast(P0, ea).target(Entity::Object(ff)).go();
-    t.resolve();
-    assert_eq!(t.obj_now(ff).attached_to, Some(Entity::Object(bears)));
-    let offered = t.asked().into_iter().find_map(|(_, d)| match d {
-        decision::Decision::ChooseEntities { candidates, .. } => Some(candidates),
-        _ => None,
-    });
-    assert_eq!(offered, Some(vec![Entity::Object(bears)]));
+    assert_supported("Treetop Village");
+    // Faith's Fetters can enchant any permanent: another creature and another land.
+    for (name, to_land) in [
+        ("Faith's Fetters", false),
+        ("Faith's Fetters", true),
+        ("Wild Growth", true),
+    ] {
+        let mut t = TestGame::new(2);
+        t.set_step(P0, turn::Step::PrecombatMain);
+        let village = t.battlefield(P0, "Treetop Village");
+        let bears = t.battlefield(P1, "Grizzly Bears");
+        let forest = t.battlefield(P1, "Forest");
+        let rock = t.battlefield(P1, "Ornithopter");
+        let ring = t.battlefield(P1, "Sol Ring");
+        t.lands(P0, "Forest", 2);
+        // {1}{G}: Until end of turn, this land becomes a 3/3 green Ape creature with trample.
+        t.activate(P0, village, 1, &[]).unwrap();
+        t.resolve_all();
+        assert!(t.obj_now(village).is(types::CardType::Creature));
+        assert!(t.obj_now(village).is(types::CardType::Land));
+        let aura = t.battlefield(P0, name);
+        t.g.attach(aura, Entity::Object(village));
+        t.lands(P0, "Island", 1);
+        let ea = t.hand(P0, "Enchantment Alteration");
+        let to = if to_land { forest } else { bears };
+        t.answer_choose(P0, &[Entity::Object(to)]);
+        let from = t.asked().len();
+        t.cast(P0, ea).target(Entity::Object(aura)).go();
+        t.resolve();
+        assert_eq!(t.obj_now(aura).attached_to, Some(Entity::Object(to)));
+        let offered = t.asked()[from..]
+            .iter()
+            .find_map(|(_, d)| match d {
+                decision::Decision::ChooseEntities { candidates, .. } => Some(candidates.clone()),
+                _ => None,
+            })
+            .expect("a permanent was chosen");
+        let has = |o: ObjectId| offered.contains(&Entity::Object(o));
+        assert!(has(forest) && !has(village) && !has(ring), "{offered:?}");
+        // Only what the Aura can enchant.
+        let any = name == "Faith's Fetters";
+        assert_eq!((has(bears), has(rock)), (any, any), "{offered:?}");
+    }
 }
 
 #[test]

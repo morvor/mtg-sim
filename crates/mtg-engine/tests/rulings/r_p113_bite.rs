@@ -324,7 +324,7 @@ fn each_other_creature_uses_the_power_as_it_resolves() {
     cr!("608.2h", "608.2b");
     ruling!(
         "Chandra's Ignition",
-        "Use the power of the target creature as Chandra's Ignition resolves to determine how much damage it deals to each other creature and each opponent."
+        "Use the power of the target creature as this spell resolves to determine how much damage that creature deals to each other creature and each opponent."
     );
     ruling!(
         "Nibelheim Aflame",
@@ -349,7 +349,7 @@ fn each_other_creature_spells_with_an_illegal_target_dont_resolve() {
     cr!("608.2b", "702.34a");
     ruling!(
         "Chandra's Ignition",
-        "If the creature becomes an illegal target by the time Chandra's Ignition tries to resolve (perhaps because another player controls it or it's left the battlefield), Chandra's Ignition won't resolve and none of its effects will happen. No damage will be dealt."
+        "If the creature becomes an illegal target by the time this spell tries to resolve (perhaps because another player controls it or it's left the battlefield), this spell won't resolve and none of its effects will happen. No damage will be dealt."
     );
     ruling!(
         "Nibelheim Aflame",

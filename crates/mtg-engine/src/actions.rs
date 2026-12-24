@@ -769,8 +769,7 @@ impl Game {
         let from = self.obj(old_id).zone;
         let kind = self.obj(old_id).kind;
         if kind == ObjKind::StackAbility {
-            self.stack.retain(|x| *x != old_id);
-            self.objects[old_id.0 as usize].zone = Zone::Nowhere;
+            self.remove_from_stack(old_id);
             return None;
         }
         // CR 708.9: a face-down permanent or spell is revealed as it leaves.
@@ -965,10 +964,12 @@ impl Game {
                         layer1: None,
                         created_turn: self.turn.number,
                     });
-                    // CR 205.3d: not a subtype it can't have as it enters (Rise from the
-                    // Grave returning a noncreature God, `subtype_gain.rs`).
-                    crate::subtype_gain::lock_ungainable_parts(self, first);
-                    // CR 113.11: nor an ability it can't have (Valkyrie's Call's "It has
+                    // What it "is" applies from now on, with CR 205.3d checked
+                    // continuously: a subtype it can't have as it enters (Rise from the
+                    // Grave returning a God that isn't a creature) isn't lost for good, so
+                    // it's a Zombie whenever it's a creature (register
+                    // `returned-permanent-is-the-type-whenever-it-can-be`). An ability it
+                    // can't have isn't added at all (CR 113.11: Valkyrie's Call's "It has
                     // flying" for a creature that can't have flying, `kw/cant_have.rs`).
                     crate::kw::cant_have::drop_ungrantable_keywords(self, first);
                 }
@@ -1057,7 +1058,10 @@ impl Game {
                 }
                 // CR 310.9a: as a battle enters, its controller chooses its protector.
                 crate::battle::choose_protector_as_it_enters(self, new_id);
-                // "As this enters" effects (CR 614.1c).
+                // "As this enters" effects (CR 614.1c). They're part of the event of its
+                // entering (CR 603.6d), like the counters it was given above, so that its own
+                // abilities see both ("Whenever a +1/+1 counter is put on ~").
+                self.batch_hold += 1;
                 for (mut c, e) in m.etb.as_enters.clone().into_iter().chain(copy_extras) {
                     c.source = Some(new_id);
                     c.controller = controller;
@@ -1065,6 +1069,7 @@ impl Game {
                     self.exec(&e, &mut c);
                     crate::layers::as_enters_copiable(self, new_id, before);
                 }
+                self.batch_hold -= 1;
                 if let Some(eid) = copy_effect {
                     // CR 607.2d, 707.9: choices made as it entered by the abilities it has
                     // through the copy effect belong to those abilities as copied.
@@ -1164,6 +1169,14 @@ impl Game {
         }
         if from == Zone::Battlefield {
             self.history.permanents_left.push(old_id);
+            // "A spell or ability you control exiles": one whose replacement effect does.
+            let instead = self
+                .zones
+                .replacing_for
+                .filter(|_| m.cause == MoveCause::Exile);
+            if let (Zone::Exile, Some(p)) = (m.to, m.etb.exiled_by.or(instead)) {
+                self.history.exiled_by_replacement.push((old_id, p));
+            }
             if old_was_creature && matches!(m.to, Zone::Graveyard(_)) {
                 self.history.creatures_died.push(old_id);
             }

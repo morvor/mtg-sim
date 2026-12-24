@@ -44,11 +44,24 @@ fn declining_takes_the_turn_and_it_stays_tapped() {
 #[test]
 fn an_untapped_vault_offers_no_skip() {
     cr!("614.10");
-    let mut t = TestGame::new(2);
-    let vault = t.battlefield(P0, "Time Vault");
-    t.set_step(P1, Step::PrecombatMain);
-    t.advance_to(P0, Step::Upkeep);
-    assert!(!t.obj_now(vault).tapped);
+    ruling!("Time Vault", "only if Time Vault is tapped at that time");
+    for tapped in [true, false] {
+        let mut t = TestGame::new(2);
+        let vault = t.battlefield(P0, "Time Vault");
+        if tapped {
+            t.g.tap(vault);
+        }
+        t.set_step(P1, Step::PrecombatMain);
+        t.advance_to(P0, Step::Upkeep);
+        // P0 is asked about their turn only with the vault tapped, and takes it by default.
+        let offers = t
+            .asked()
+            .iter()
+            .filter(|(p, d)| *p == P0 && matches!(d, Decision::YesNo { .. }))
+            .count();
+        assert_eq!(offers, usize::from(tapped));
+        assert_eq!(t.obj_now(vault).tapped, tapped);
+    }
 }
 
 #[test]
@@ -96,6 +109,7 @@ fn skipping_skips_one_turn_however_many_extra_turns_it_made() {
 #[test]
 fn the_vault_untaps_as_the_next_turn_that_actually_occurs_begins() {
     cr!("614.10b");
+    rulesguru!(842);
     ruling!(
         "Time Vault",
         "Time Vault untaps before anything else happens in the next turn"

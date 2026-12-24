@@ -444,6 +444,10 @@ pub struct TurnHistory {
     pub spells_cast: Vec<(PlayerId, ObjectId)>,
     pub creatures_died: Vec<ObjectId>,
     pub permanents_left: Vec<ObjectId>,
+    /// Permanents (as they last existed) exiled by the replacement effect of a spell or
+    /// ability ("exile it instead"), with the controller of that spell or ability.
+    #[serde(default)]
+    pub exiled_by_replacement: Vec<(ObjectId, PlayerId)>,
     /// Permanents that entered the battlefield this turn, with the player under whose
     /// control each one entered and what each was as it entered ("if two or more nonland
     /// permanents entered the battlefield under your control this turn", "if a face-down

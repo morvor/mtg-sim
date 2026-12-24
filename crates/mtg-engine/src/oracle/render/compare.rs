@@ -238,7 +238,7 @@ pub const EQUIVALENCES: &[Equivalence] = &[
               creature's owner\" (as \"the owner of ~\").",
     },
     Equivalence {
-        pattern: r"\bif (\S+ or more) ([a-z ]+?cards?) (?:are|is) in (your|their|a) graveyard\b",
+        pattern: r"\bif (\S+ or more) ([a-z ]*?cards?) (?:are|is) in (your|their|a) graveyard\b",
         replacement: "if there are $1 $2 in $3 graveyard",
         why: "Wording only (word order): \"if twenty or more creature cards are in your \
               graveyard\" and \"if there are twenty or more creature cards in your \
@@ -1313,6 +1313,8 @@ pub fn self_names(def: &CardDef, face: usize) -> Vec<String> {
             if words.len() > 1 && words[0].len() >= 3 && words[0] != "The" {
                 v.push(words[0].to_string());
             }
+            // "Captain Kirk" (Captain James T. Kirk).
+            v.extend(crate::oracle::self_refs::title_and_surname(n));
         }
     }
     v
@@ -1842,7 +1844,7 @@ fn sentence_rewrites(s: &str) -> String {
     // either way (CR 601.2c, 602.2b); the instruction that first uses it names it.
     static CHOOSE_TARGET: OnceLock<Option<Regex>> = OnceLock::new();
     if let Some(re) = CHOOSE_TARGET.get_or_init(|| {
-        Regex::new(r"(^|[.:—•] |\n|, )choose ((?:up to (?:one|1) |any number of )?target [^.,]+?)\. ((?:[a-z+/0-9{},-]+ ){1,8}?)(?:each of them|it|thatit|them|that creature|that permanent|that card|the chosen creature|the chosen card)\b").ok()
+        Regex::new(r"(^|[.:—•] |\n|, )choose ((?:up to (?:one|1) |any number of )?(?:other )?target [^.,]+?)\. ((?:[a-z+/0-9{},-]+ ){1,8}?)(?:each of them|it|thatit|them|that creature|that permanent|that card|the chosen creature|the chosen card)\b").ok()
     }) {
         // Only an instruction that acts on it ("tap it", "put a +1/+1 counter on it"),
         // not a condition about something else ("if you control a creature with a
@@ -2228,7 +2230,9 @@ fn strip_ability_word(line: &str) -> String {
     let flavor = !words.is_empty()
         && words.len() <= 7
         && head.chars().next().is_some_and(|c| c.is_uppercase())
-        && !head.contains(['{', ':', '"', ',', '\n', '•', '|'])
+        && !head.contains(['{', ':', '"', '\n', '•', '|'])
+        // One with a comma is written like a title ("Temba, His Arms Wide — ").
+        && (!head.contains(',') || crate::oracle::is_title_cased(head))
         && (!head.contains('~') || self_named)
         && !head.chars().any(|c| c.is_ascii_digit())
         && !NOT_FLAVOR.iter().any(|n| h.starts_with(n))

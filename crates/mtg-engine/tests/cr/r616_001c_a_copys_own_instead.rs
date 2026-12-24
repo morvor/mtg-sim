@@ -130,10 +130,10 @@ fn cursed_mirror_becoming_a_creature_mox_diamond_as_it_enters_is_that_mox() {
 
 #[test]
 fn a_back_face_with_such_an_effect_is_still_the_face_up() {
-    // The same for the face a double-faced card enters with. (No card has such an effect
-    // on its back face.)
-    cr!("614.12", "614.6");
-    interp!("instead-of-entering-keeps-the-copy");
+    // The same for the face a double-faced card enters with, which the instruction that puts
+    // it onto the battlefield says. (No card has such an effect on its back face.)
+    cr!("614.12", "614.6", "712.11a");
+    interp!("replaced-entry-is-the-entry-as-modified");
     for (layout, etb) in [
         (
             Layout::Transform,
