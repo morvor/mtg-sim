@@ -85,6 +85,11 @@ Evidence: docs/agents/reports/online-research-dec23-2/ (the skeptic files first)
 | 48 | `leaving-event-owner-not-judged-for-range` | keep | "Keep all five", Dec 24 |
 | 49 | `one-source-one-recipient-at-once-is-one-damage-event` | keep | "Keep all five", Dec 24 |
 | 50 | `other-than-damaged-and-equipped-creature` | keep | "Keep all five", Dec 24 |
+| 51 | `vampiric-embrace-counter-on-the-enchanted-creature` | keep | "I agree with all except 55, which needs more research if possible", Dec 24 |
+| 52 | `sentence-after-a-declined-may-still-applies` | keep | "I agree with all except 55, which needs more research if possible", Dec 24 |
+| 53 | `other-target-than-the-last-of-its-kind` | keep | "I agree with all except 55, which needs more research if possible", Dec 24 |
+| 54 | `active-player-who-controls-the-target` | keep | "I agree with all except 55, which needs more research if possible", Dec 24 |
+| 55 | `stopped-control-gain-isnt-retried` | researched further (docs/agents/reports/guardian-beast-dec24.md): keep, about 93%; put to the user again | "I agree with all except 55, which needs more research if possible", Dec 24 |
 
 ## Notes
 

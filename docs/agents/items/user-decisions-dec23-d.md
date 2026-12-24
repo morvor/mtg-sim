@@ -1,4 +1,4 @@
-# user-decisions-dec23-d: implement the user's answers on the Dec 23 list, items 6 and 11-50 (and later answers)
+# user-decisions-dec23-d: implement the user's answers on the Dec 23 list, items 6 and 11-55 (and later answers)
 
 The answers with the user's words are in docs/agents/items/user-decisions-dec23.md, "answered in fives" (never edit it; implement every row there that no earlier item has, items 1-5 and 8-10 being
 user-decisions-dec23-c's); the evidence, the "cleaner form" and the reach are in docs/agents/reports/online-research-dec23-2/ (skeptic files, then arch files). Set each entry to "Decided by the user, Dec 23"
@@ -28,5 +28,6 @@ with their words and the sources; keep the old reading under Alternatives.
 31. `entering-counter-addition-goes-to-the-controllers-part`: the entering creature's controller chooses which player's part gets the extra counter when there are two; one part alone takes it, as now.
 37. Keep; add the new evidence (docs/agents/reports/until-end-of-turn-triggers-dec23.md) to the entry. 38. Keep, marked unresolvable like 26. 39. and 40. Keep: "Decided by the user".
 41. `cipher-copies-only-a-card-still-in-exile`: the trigger copies the encoded card from its last known information (608.2h), the copy created in exile (707.12); rename the entry. The rulings on linked abilities (Isochron
-    Scepter, Spellweaver Helix, Prototype Portal; 607.2a) stay as they are. 42-50. Keep: "Decided by the user, Dec 24".
+    Scepter, Spellweaver Helix, Prototype Portal; 607.2a) stay as they are. 42-54. Keep: "Decided by the user, Dec 24". 55. Keep unless user-decisions-dec23.md says otherwise by then; add the Archetype rulings
+    (docs/agents/reports/guardian-beast-dec24.md) to the entry.
 Merge user-decisions-dec23-c first if it has landed. Reviewer at effort max. Land in chunks. Re-sweep the cards touched (`--names`, --threads 2). Notify.
