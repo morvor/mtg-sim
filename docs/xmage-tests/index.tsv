@@ -3670,9 +3670,9 @@ cards/replacement/DrawEffectsTest#testAlmsCollector	pass
 cards/replacement/DrawEffectsTest#testAlmsCollectorReflection1	pass		
 cards/replacement/DrawEffectsTest#testAlmsCollectorReflection2	pass		
 cards/replacement/DrawEffectsTest#testAlmsCollectorReflection3	pass		
-cards/replacement/DrawEffectsTest#testAncientExcavation	fail		P0 graveyard "Shock": expected 1, got 0
-cards/replacement/DrawEffectsTest#testAncientExcavationAlmsCollector	fail		P0 graveyard "Shock": expected 1, got 0
-cards/replacement/DrawEffectsTest#testAncientExcavationNotionThief	fail		P0 graveyard "Shock": expected 1, got 0
+cards/replacement/DrawEffectsTest#testAncientExcavation	pass	tests/cr/r121_cards_drawn_this_way.rs::each_card_drawn_because_of_a_replaced_draw_was_drawn_this_way	an engine bug it found, fixed
+cards/replacement/DrawEffectsTest#testAncientExcavationAlmsCollector	pass	tests/cr/r121_cards_drawn_this_way.rs::a_card_another_player_drew_instead_was_drawn_this_way	an engine bug it found, fixed
+cards/replacement/DrawEffectsTest#testAncientExcavationNotionThief	pass	tests/cr/r121_cards_drawn_this_way.rs::a_card_another_player_drew_instead_was_drawn_this_way	an engine bug it found, fixed
 cards/replacement/DrawEffectsTest#testAsmodeus1	pass		
 cards/replacement/DrawEffectsTest#testAsmodeus2	pass		
 cards/replacement/DrawEffectsTest#testAsmodeus3	pass		

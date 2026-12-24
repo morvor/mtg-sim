@@ -19,9 +19,8 @@
 //! - Referents: "the chosen creature" after bolster (CR 701.39a), "the [description]" of
 //!   an earlier target ("the creature you control"), "the discarded card", "those cards"
 //!   of "If two or more of those cards have the same name" (CR 201.2a).
-//! - Results: "If that spell is countered this way", "If you didn't draw cards this way",
-//!   "If those creatures have total power 8 or greater", "If that player discards a card
-//!   this way" after "unless they [pay a cost]".
+//! - Results: "If that spell is countered this way", "If those creatures have total power 8
+//!   or greater", "If that player discards a card this way" after "unless they [pay a cost]".
 //! - [`lookback`]: a sentence about an instruction of an earlier sentence, read against
 //!   all the instructions so far.
 
@@ -677,70 +676,6 @@ fn choose_one_of_them_and_copy_it(l: &str, b: &mut Builder) -> Option<Effect> {
 }
 
 inventory::submit! { super::EffectPattern { name: "choose one of them (at random) and copy it", priority: 140, parse: choose_one_of_them_and_copy_it } }
-
-/// The number of cards a draw instruction that a "didn't draw cards this way" condition
-/// asks about was to draw, determined as it was performed.
-pub const DRAW_COUNT: Var = vars::USER + 14_005;
-
-/// "Draw cards equal to [value]. If you didn't draw cards this way, [effect]." (Mr.
-/// Foxglove): the number is determined once, as the draw is performed (CR 608.2h); a
-/// number of 0 or less draws nothing (CR 107.1b).
-fn if_you_didnt_draw(l: &str, prev: &mut Effect, b: &mut Builder) -> bool {
-    let l = end(l);
-    let Some(x) = [
-        "if you didn't draw cards this way, ",
-        "if you didn't draw a card this way, ",
-        "if you drew no cards this way, ",
-    ]
-    .iter()
-    .find_map(|p| l.strip_prefix(p)) else {
-        return false;
-    };
-    let last = match &*prev {
-        Effect::Seq(v) => v.last(),
-        other => Some(other),
-    };
-    let Some(Effect::Draw {
-        who: PlayerRef::You,
-        n,
-    }) = last
-    else {
-        return false;
-    };
-    let n = n.clone();
-    let parsed = match x.strip_prefix("you may ") {
-        Some(y) => parse_clause(y, b).map(|e| Effect::May {
-            who: PlayerRef::You,
-            effect: Box::new(e),
-        }),
-        None => parse_clause(x, b),
-    };
-    let Some(e) = parsed else {
-        return false;
-    };
-    let mut v = match std::mem::replace(prev, Effect::Noop) {
-        Effect::Seq(v) => v,
-        other => vec![other],
-    };
-    v.pop();
-    v.push(Effect::StoreValue {
-        var: DRAW_COUNT,
-        value: n,
-    });
-    v.push(Effect::Draw {
-        who: PlayerRef::You,
-        n: Value::Var(DRAW_COUNT),
-    });
-    v.push(Effect::If {
-        cond: Condition::Compare(Value::Var(DRAW_COUNT), Cmp::Le, Value::c(0)),
-        then: Box::new(e),
-        otherwise: Box::new(Effect::Noop),
-    });
-    *prev = Effect::Seq(v);
-    true
-}
-
-inventory::submit! { FollowupPattern { name: "if you didn't draw cards this way, [effect]", priority: 140, apply: if_you_didnt_draw } }
 
 /// A sentence about what an instruction of an earlier sentence (not just the previous
 /// one) did, read against all the instructions so far: "Mill a card. You may put a land

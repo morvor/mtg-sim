@@ -1004,8 +1004,12 @@ pub fn this_way_count(r: &str, b: &mut Builder) -> Option<(Value, String)> {
         "discarded" => crate::discard_rules::DISCARDED,
         "revealed" if acted(b) => crate::kw::reveal_from_hand::REVEALED,
         "exiled" if acted(b) => AFFECTED,
-        // The cards the latest draw instruction drew (see `Effect::Draw`).
-        "drawn" => vars::REVEALED,
+        // The cards the latest draw instruction drew (see `Effect::Draw`), wherever they are
+        // now.
+        "drawn" if matches!(noun, "card" | "cards") => {
+            return Some((crate::draw_rules::drawn_this_way(), rest.to_string()));
+        }
+        "drawn" => crate::draw_rules::DRAWN_THIS_WAY,
         _ => return None,
     };
     let (f, _, tail) = parse_object_phrase(noun)?;

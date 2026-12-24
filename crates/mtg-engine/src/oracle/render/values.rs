@@ -97,6 +97,11 @@ impl Renderer<'_> {
                 let n = self.noun(&Filter::In(Box::new((**s).clone())), Num::Many);
                 format!("the number of {n}")
             }
+            // "the number of cards they drew this way" (Malignant Growth).
+            v if crate::draw_rules::as_drew_this_way(v).is_some() => {
+                let who = crate::draw_rules::as_drew_this_way(v).unwrap_or(PlayerRel::Any);
+                format!("the number of cards {} drew this way", self.rel_subject(who))
+            }
             Value::CountSel(s)
                 if matches!(s.as_ref(), Sel::Var(v) if *v == vars::IT)
                     && self.it_done.is_some() =>

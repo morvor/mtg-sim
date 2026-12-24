@@ -9,13 +9,13 @@ Sections:
 - [Decided by the user](#decided-by-the-user) (143): the user chose the reading, newest first, by date: the user's own words where the entry quotes them, the reading chosen, the alternatives not chosen, and marks of low confidence ("for now", "not sure", "tentatively", ...) or of being on the "Revisit later" list.
 - [Decided by the sources](#decided-by-the-sources) (60): a Wizards ruling, a rule of the Comprehensive Rules or a dated change answers the question, and the entry says so; one line each, with that basis.
 - [Decided by the coordinator or a worker](#decided-by-the-coordinator-or-a-worker) (115): everything else decided: calls the coordinator, a worker or a review made, most of them defaults for choices an agent leaves unanswered. Those whose entry names no decider are listed apart; one line each, with the entry's reasoning.
-- [Provisional](#provisional) (66): calls a reasonable judge could make the other way, awaiting the user.
+- [Provisional](#provisional) (67): calls a reasonable judge could make the other way, awaiting the user.
 - [Revisit later](#revisit-later) (11): readings the user accepted for now but wants to look at again before the project is called done, copied from the finish-line plan.
 - [Ruling discrepancies](#ruling-discrepancies) (95): Wizards rulings the engine doesn't follow in full, or tests on another card than the one the data attaches them to, by kind and review status; a human checks each and reports the erroneous ones to Wizards.
 - [Policies the user set](#policies-the-user-set) (12): standing rules the user set for whole classes of cases (which source wins, who chooses), drawn from their register entries: the user-decided entries of kind policy whose Affects line names more than one case.
 - [Needs a source line](#needs-a-source-line) (0): decided entries whose words about who decided this file can't read; they need a "Decided by ..." line in the usual form, and are never guessed.
 
-384 register entries: 143 decided by the user, 60 by the sources, 115 by the coordinator or a worker (1 of them naming no decider), 66 provisional, 0 needing a source line.
+385 register entries: 143 decided by the user, 60 by the sources, 115 by the coordinator or a worker (1 of them naming no decider), 67 provisional, 0 needing a source line.
 
 ## Decided by the user
 
@@ -866,6 +866,9 @@ Awaiting the user.
 - **`replacement-effects-modify-an-exchange-of-zones`**: A replacement effect that sends the cards of an exchanged zone elsewhere doesn't stop the exchange (interpretation, [replacement-prevention](interpretations/replacement-prevention.md#replacement-effects-modify-an-exchange-of-zones-a-replacement-effect-that-sends-the-cards-of-an-exchanged-zone-elsewhere-doesnt-stop-the-exchange))
   - Question: Morality Shift: "Exchange your graveyard and library. Then shuffle your library." An opponent has Leyline of the Void ("If a card would be put into an opponent's graveyard from anywhere, exile it instead."). …
   - Reading proposed: Provisional (work item rulesguru-1, Dec 24). The exchange happens as modified: the cards of the library are exiled, those of the graveyard become the library, and it's shuffled.
+- **`cards-drawn-this-way-whoever-drew-them`**: "For each card drawn this way" counts every card drawn as the instruction was followed, also one another player drew instead (interpretation, [replacement-prevention](interpretations/replacement-prevention.md#cards-drawn-this-way-whoever-drew-them-for-each-card-drawn-this-way-counts-every-card-drawn-as-the-instruction-was-followed-also-one-another-player-drew-instead))
+  - Question: You cast Read the Runes ("Draw X cards. For each card drawn this way, discard a card unless you sacrifice a permanent.") or Ancient Excavation, and a replacement effect changes the draws. Cards you draw because "draw two cards instead" replaced a draw count: the two rulings say so. …
+  - Reading proposed: Provisional (review of work item xmage-tests-1, Dec 24): they do, where the text doesn't say who drew ("each card drawn this way", "the number of cards drawn this way"). With Notion Thief an opponent draws the two cards of your Ancient Excavation, and you still discard two. …
 - **`planned-mana-goes-to-the-player-paying`**: A mana ability the automatic payment activates that has a chosen player add the mana gives it to the player paying (policy, [stack-casting-costs](interpretations/stack-casting-costs.md#planned-mana-goes-to-the-player-paying-a-mana-ability-the-automatic-payment-activates-that-has-a-chosen-player-add-the-mana-gives-it-to-the-player-paying))
   - Question: The engine's automatic payment (`automatic-mana-payment`) chooses which mana abilities pay a cost, and plans Victory Chimes ("{T}: A player of your choice adds {C}."), Spectral Searchlight and Valleymaker ("Choose a player. That player adds ...") as mana for the player paying. …
   - Reading proposed: Provisional (work item diff-triage-1, Dec 23). The payment does: the player paying adds the mana, without being asked, as the payment already gives an ability that makes one of several types the type it planned. …

@@ -2048,14 +2048,15 @@ impl Game {
                 let mut drawn = Vec::new();
                 // CR 121.2c: the active player draws first, then the others in turn order.
                 let players = crate::draw_rules::draw_order(self, self.eval_players(who, ctx));
-                let total = |g: &Game| g.history.cards_drawn.values().sum::<u32>();
-                let before = total(self);
+                let drew =
+                    |g: &Game, p: PlayerId| g.history.cards_drawn.get(&p).copied().unwrap_or(0);
                 let start = self.history.drawn.len();
                 // A player named twice ("you and that player each draw that many cards" when
                 // that player is you) is given one instruction to draw twice that many
                 // (interpretation `player-named-twice-draws-twice`).
                 let times = crate::draw_rules::times_named(self, who, ctx);
-                let mut expected = 0;
+                // Whether each of them drew at least as many cards as they were told to.
+                let mut event = k > 0 && !players.is_empty();
                 // A player who can't draw can't start to (CR 101.2, 121.3), nor can one with
                 // no cards to draw (CR 101.3), unless they chose to (`Effect::May`).
                 let mut started = false;
@@ -2064,21 +2065,21 @@ impl Game {
                         && crate::draw_rules::draws_left(self, p) != Some(0)
                         && !self.player(p).library.is_empty();
                     let t = crate::draw_rules::times_of(&times, p);
-                    expected += k * t;
+                    let before = drew(self, p);
                     drawn.extend(self.draw_cards(p, k * t));
+                    event &= drew(self, p).saturating_sub(before) >= k * t;
                 }
                 let all = self.history.drawn.get(start..).unwrap_or_default().to_vec();
                 ctx.set_var(
                     crate::draw_rules::DRAWN_THIS_WAY,
                     all.into_iter().map(Entity::Object).collect(),
                 );
-                // "Draw four cards. When you do, ...": done only if at least that many cards
-                // were drawn (a draw from an empty library or a draw replaced by something
-                // else isn't one, CR 614.6, 603.12), counting cards drawn by replacement
-                // effects ("draw two cards instead"). See The Royal Scions rulings. "If you
-                // do" asks whether the player started to draw (CR 118.12), or chose to
-                // ("you may draw": see `Effect::May`).
-                let event = k > 0 && total(self).saturating_sub(before) >= expected;
+                // "Draw four cards. When you do, ...": done only if the player drew at least
+                // that many cards (a draw from an empty library or a draw replaced by
+                // something else, another player's draw included, isn't one, CR 614.6,
+                // 603.12), counting cards drawn by replacement effects ("draw two cards
+                // instead"). See The Royal Scions rulings. "If you do" asks whether the player
+                // started to draw (CR 118.12), or chose to ("you may draw": see `Effect::May`).
                 ctx.set_done(event, started);
                 ctx.set_prev_value(drawn.len() as i64);
                 ctx.set_var(

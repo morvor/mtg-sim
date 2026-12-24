@@ -18,6 +18,33 @@ use crate::types::*;
 /// draws, on which its later instructions act, are `vars::REVEALED` (CR 614.11b).
 pub const DRAWN_THIS_WAY: Var = vars::USER + 6061;
 
+/// "For each card drawn this way", "the number of cards drawn this way": how many cards the
+/// latest draw instruction drew, whoever drew them (interpretation
+/// `cards-drawn-this-way-whoever-drew-them`).
+pub fn drawn_this_way() -> Value {
+    Value::CountSel(Box::new(Sel::Var(DRAWN_THIS_WAY)))
+}
+
+/// "The number of cards they drew this way", "if you don't draw a card this way": how many of
+/// the cards the latest draw instruction drew were drawn by `who`.
+pub fn drew_this_way(who: PlayerRel) -> Value {
+    Value::CountSel(Box::new(Sel::Matching(
+        Box::new(Sel::Var(DRAWN_THIS_WAY)),
+        Filter::OwnedBy(who),
+    )))
+}
+
+/// Whose draws `v` counts, if it's [`drew_this_way`].
+pub fn as_drew_this_way(v: &Value) -> Option<PlayerRel> {
+    let Value::CountSel(s) = v else { return None };
+    match s.as_ref() {
+        Sel::Matching(drawn, Filter::OwnedBy(who)) => {
+            matches!(drawn.as_ref(), Sel::Var(v) if *v == DRAWN_THIS_WAY).then_some(*who)
+        }
+        _ => None,
+    }
+}
+
 /// How many more cards `p` may draw this turn because of effects that say a player can't
 /// draw more than N cards each turn (or can't draw cards at all). `None`: no limit.
 pub fn draws_left(g: &Game, p: PlayerId) -> Option<u32> {

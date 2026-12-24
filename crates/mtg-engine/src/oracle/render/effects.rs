@@ -1141,7 +1141,7 @@ impl Renderer<'_> {
                 // permanent": a choice made once for each (what's counted is named
                 // before the instruction that's repeated).
                 if matches!(effect.as_ref(), Effect::PayOptional { .. })
-                    && matches!(times, Value::Count(_))
+                    && matches!(times, Value::Count(_) | Value::CountSel(_))
                 {
                     let v = self.value(times);
                     if let Some(rest) = v.strip_prefix("the number of ") {
