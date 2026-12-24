@@ -187,7 +187,7 @@ Every rules judgment call the engine makes has an entry: an **interpretation** (
   - Decision: Provisional (work item rulesguru-1, Dec 24). (a) No, and with nothing else to enchant it stays where it is. (b) It never enters: the creature can't be enchanted by the permanent the spell would become, so its controller can't put it onto the battlefield (608.3e) and it goes from the stack to the graveyard, whether or not another creature could be enchanted.
 - **already-on-the-battlefield-isnt-put-onto-it** (interpretation, [zones-objects](interpretations/zones-objects.md)): Returning to the battlefield what is on the battlefield already does nothing: it stays the same object
   - Question: Yarok, the Desecrated makes Animate Dead's own ability trigger twice. The first one returns the creature card and attaches the Aura to the creature. What does the second one's "Return enchanted creature card to the battlefield under your control and attach this Aura to it" do?
-  - Decision: Provisional (work item rulesguru-1, Dec 24). Nothing: the enchanted object is a creature now, not a creature card. It isn't a new object, no enters ability triggers again, and the Aura stays attached.
+  - Decision: Provisional (work item rulesguru-1, Dec 24). Nothing: what the Aura enchants is on the battlefield already, a creature and no longer a creature card. It isn't a new object, no enters ability triggers again, and the Aura stays attached.
 
 ## All entries
 
