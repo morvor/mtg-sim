@@ -10,6 +10,8 @@ use mtg_engine::object::CastMethod;
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
 use mtg_engine::*;
+use rand::{Rng, SeedableRng};
+use rand_chacha::ChaCha8Rng;
 
 fn tapped(t: &TestGame, id: ObjectId) -> bool {
     t.obj_now(id).tapped
@@ -85,6 +87,134 @@ fn a_flexible_land_pays_rather_than_a_creature_or_a_sacrifice() {
             }
         }
     }
+}
+
+/// No symbol takes the mana another needs, where that one then costs the player a permanent or
+/// life.
+#[test]
+fn a_payment_costs_no_more_than_tapped_permanents_where_they_pay_for_it() {
+    cr!("601.2g", "601.2h", "605.3a", "119.4");
+    interp!("automatic-mana-payment");
+    // Zealous Persecution ({W}{B}): Savannah's {W} and Scrubland's {B}, not Scrubland's {W} and
+    // then {B} from the third permanent.
+    for other in [
+        "Blood Pet",
+        "Lotus Petal",
+        "Caves of Koilos",
+        "Mana Confluence",
+        "Phyrexian Altar",
+    ] {
+        let mut names = vec!["Scrubland", "Savannah", other];
+        for _ in 0..names.len() {
+            names.rotate_right(1);
+            let mut t = TestGame::new(2);
+            t.set_step(P0, Step::PrecombatMain);
+            let mine: Vec<ObjectId> = names.iter().map(|n| t.battlefield(P0, n)).collect();
+            let c = t.hand(P0, "Zealous Persecution");
+            t.cast(P0, c).go();
+            for (o, name) in mine.iter().zip(&names) {
+                assert!(t.on_battlefield(*o), "{names:?}: {name}");
+                assert_eq!(tapped(&t, *o), *name != other, "{names:?}: {name}");
+            }
+            assert_eq!(t.life(P0), 20, "{names:?}");
+        }
+    }
+    // Assassin's Trophy ({B}{G}) with one dual land: 1 damage for the other symbol, as Blood
+    // Pet isn't sacrificed to save it.
+    let mut t = TestGame::new(2);
+    t.set_step(P0, Step::PrecombatMain);
+    let pet = t.battlefield(P0, "Blood Pet");
+    t.battlefield(P0, "Llanowar Wastes");
+    t.battlefield(P0, "Bayou");
+    let target = t.battlefield(P1, "Grizzly Bears");
+    let c = t.hand(P0, "Assassin's Trophy");
+    t.cast(P0, c).target(target).go();
+    assert!(t.on_battlefield(pet));
+    assert_eq!(t.life(P0), 19);
+}
+
+/// The same for random boards: with what costs more than a tapped permanent added to permanents
+/// that pay for a spell, none of it is used.
+#[test]
+fn what_costs_more_than_a_tapped_permanent_isnt_used_where_the_rest_pays() {
+    cr!("601.2g", "601.2h", "605.3a");
+    interp!("automatic-mana-payment");
+    let taps = [
+        "Plains",
+        "Swamp",
+        "Forest",
+        "Mountain",
+        "Wastes",
+        "Scrubland",
+        "Savannah",
+        "Bayou",
+        "Badlands",
+        "Plateau",
+        "Taiga",
+        "Llanowar Elves",
+        "Birds of Paradise",
+        "Sol Ring",
+    ];
+    let costly = [
+        "Blood Pet",
+        "Lotus Petal",
+        "Caves of Koilos",
+        "Llanowar Wastes",
+        "Mana Confluence",
+        "Ancient Tomb",
+        "Phyrexian Altar",
+    ];
+    let spells = [
+        // {1}{W}{B}{G}, {1}{G/W}{G/W}, {R/G}{R/G}{R/G}, {1}{B/P}
+        "Siege Rhino",
+        "Kitchen Finks",
+        "Boggart Ram-Gang",
+        "Vault Skirge",
+        // {2/W}{2/B}{2/G}, {2/W}{2/W}{2/W}, {2/B}{2/B}{2/B}
+        "Kin-Tree Severance",
+        "Spectral Procession",
+        "Beseech the Queen",
+        // {3}{B}{B}{B}, {1}{B}{B}{G}
+        "Lich's Mastery",
+        "Deathsprout",
+    ];
+    let mut paid = 0;
+    for seed in 0..400 {
+        let mut rng = ChaCha8Rng::seed_from_u64(seed);
+        let spell = spells[rng.gen_range(0..spells.len())];
+        let some = |rng: &mut ChaCha8Rng, from: &[&'static str], n: usize| {
+            let one = |_| from[rng.gen_range(0..from.len())];
+            (0..n).map(one).collect::<Vec<&str>>()
+        };
+        let n = rng.gen_range(2..7);
+        let cheap = some(&mut rng, &taps, n);
+        let n = rng.gen_range(1..4);
+        let mut all = cheap.clone();
+        for c in some(&mut rng, &costly, n) {
+            all.insert(rng.gen_range(0..=all.len()), c);
+        }
+        let pay = |names: &[&str]| {
+            let mut t = TestGame::new(2);
+            t.set_step(P0, Step::PrecombatMain);
+            t.battlefield(P1, "Grizzly Bears");
+            let mine: Vec<ObjectId> = names.iter().map(|n| t.battlefield(P0, n)).collect();
+            let c = t.hand(P0, spell);
+            let ok = t.cast(P0, c).try_go().is_ok();
+            let there: Vec<bool> = mine.iter().map(|o| t.on_battlefield(*o)).collect();
+            (ok, t.life(P0), there)
+        };
+        let (ok, life, _) = pay(&cheap);
+        if !ok || life < 20 {
+            continue;
+        }
+        paid += 1;
+        let (ok, life, there) = pay(&all);
+        assert!(ok && life == 20, "{seed}: {spell} with {all:?}: {life}");
+        for (name, stays) in all.iter().zip(there) {
+            assert!(stays, "{seed}: {spell} with {all:?}: {name}");
+        }
+    }
+    assert!(paid > 50, "{paid}");
 }
 
 #[test]
