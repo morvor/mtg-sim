@@ -55,11 +55,24 @@ fn exiling_is_mandatory_casting_is_not() {
         "A spell exiled this way was never actually countered."
     );
     let (mut t, spell) = setup();
+    // "Whenever a spell you've cast is countered, draw a card."
+    t.battlefield(P1, "Multani's Presence");
     t.answer_yes(P0, false);
     counter_it(&mut t, spell);
     assert_eq!(t.stack_len(), 0);
     assert!(t.in_exile("Hill Giant"));
     assert!(!t.in_graveyard(P1, "Hill Giant"));
+    assert_eq!(t.hand_size(P1), 0);
+    // P1's own Counterspell counters a spell as usual, and P1 draws a card.
+    t.lands(P1, "Mountain", 1);
+    let bolt = t.hand(P1, "Lightning Bolt");
+    let spell = t.cast(P1, bolt).target(P0).go();
+    t.lands(P1, "Island", 2);
+    let cs = t.hand(P1, "Counterspell");
+    t.cast(P1, cs).target(spell).go();
+    t.resolve_all();
+    assert!(t.in_graveyard(P1, "Lightning Bolt"));
+    assert_eq!(t.hand_size(P1), 1);
 }
 
 #[test]

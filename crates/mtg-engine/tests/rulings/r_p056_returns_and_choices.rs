@@ -433,6 +433,7 @@ fn councils_judgment_every_player_votes_and_exile_follows_at_once() {
 #[test]
 fn councils_judgment_with_no_votes_exiles_nothing() {
     cr!("701.38a");
+    rulesguru!(1981);
     ruling!(
         "Council's Judgment",
         "In the unusual case that no permanents have any votes, nothing is exiled."

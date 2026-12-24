@@ -32,7 +32,7 @@ fn damage_from_positive_life_is_dealt_normally_then_as_infect() {
 
 #[test]
 fn only_its_controller_is_affected() {
-    cr!("120.3a");
+    cr!("120.3a", "104.3b");
     let mut t = TestGame::new(2);
     t.battlefield(P0, "Phyrexian Unlife");
     t.g.players[0].life = -1;
@@ -43,6 +43,8 @@ fn only_its_controller_is_affected() {
     t.resolve();
     assert_eq!(t.g.player(P1).poison(), 0);
     assert_eq!(t.life(P1), -1);
+    // Both are at -1 life: P1 loses the game, P0 doesn't.
+    assert!(t.has_lost(P1) && !t.has_lost(P0));
 }
 
 #[test]

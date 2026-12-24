@@ -4,6 +4,18 @@ use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
 use mtg_engine::*;
 
+/// Who chose "left" or "right", in order: P1 for each creature divided into the piles,
+/// then P0 for each attacking creature.
+fn sides_chosen(t: &TestGame) -> Vec<PlayerId> {
+    t.asked()
+        .into_iter()
+        .filter_map(|(p, d)| match d {
+            Decision::ChooseOption { prompt, .. } if prompt.ends_with("left or right?") => Some(p),
+            _ => None,
+        })
+        .collect()
+}
+
 #[test]
 fn an_attacker_can_be_blocked_only_from_its_side() {
     cr!("509.1b", "700.3");
@@ -32,6 +44,7 @@ fn a_creature_on_the_same_side_can_block() {
     t.answer(P1, DecisionKind::Option, Answer::Index(1));
     t.answer(P0, DecisionKind::Option, Answer::Index(1));
     t.attack(&[(bear, Entity::Player(P1))], &[(giant, bear)]);
+    assert_eq!(sides_chosen(&t), [P1, P0]);
     assert_eq!(t.life(P1), 20);
     assert!(t.in_graveyard(P0, "Grizzly Bears"));
 }
@@ -76,10 +89,12 @@ fn a_creature_that_entered_later_cant_block() {
         "If a creature enters (or something becomes a creature) after the ability resolves, that creature will not be able to block"
     );
     let mut t = TestGame::new(2);
-    let (late, _, _) =
+    let (late, bear, _) =
         piles_then_blocks(&mut t, "Grizzly Bears", |late, bear, _| vec![(late, bear)]);
+    // Only the Giant was put into a pile, before the Bears entered.
+    assert_eq!(sides_chosen(&t), [P1, P0, P0]);
     // The block was illegal: both attackers were unblocked.
-    assert_eq!(t.obj_now(late).damage, 0);
+    assert!(t.on_battlefield(late) && t.on_battlefield(bear));
     assert_eq!(t.life(P1), 16);
 }
 

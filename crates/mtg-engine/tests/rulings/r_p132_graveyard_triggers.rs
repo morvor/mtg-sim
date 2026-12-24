@@ -79,6 +79,7 @@ fn erebos_titan_with_lethal_damage_is_destroyed_once_it_loses_indestructible() {
 #[test]
 fn erebos_titan_does_not_trigger_when_a_player_leaves_the_game() {
     cr!("800.4a", "603.2");
+    rulesguru!(312, 1176);
     ruling!(
         "Erebos's Titan",
         "In a multiplayer game, the last ability won't trigger when a player with a creature card in their graveyard leaves the game."

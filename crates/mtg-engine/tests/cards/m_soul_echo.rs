@@ -38,9 +38,14 @@ fn damage_removes_echo_counters_instead_once_the_opponent_chooses() {
 
 #[test]
 fn damage_is_dealt_normally_if_the_opponent_declines() {
-    cr!("614.1a");
+    cr!("608.2d", "120.3a");
     let mut t = TestGame::new(2);
     let echo = to_upkeep(&mut t, false);
+    // P1 was asked as the ability resolved, and declined.
+    assert!(t
+        .asked()
+        .iter()
+        .any(|(p, d)| *p == P1 && matches!(d, Decision::YesNo { .. })));
     let src = t.battlefield(P1, "Grizzly Bears");
     t.g.deal_damage(src, Entity::Player(P0), 2, false);
     t.settle();

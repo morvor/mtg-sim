@@ -25,6 +25,16 @@
 //!   combined ([`merge_creations`] in `Game::create_tokens_in_groups`; the counter and life
 //!   plans in `simultaneous::perform_plans`).
 //!
+//! The same for cards drawn: "For each opponent who can't, you draw a card." (Refurbished
+//! Familiar) is one instruction to draw that many cards, so an effect that refers to the
+//! number of cards drawn (Alms Collector, Quantum Riddler) sees them all (CR 121.2a). Alms
+//! Collector's ruling (2017-08-25): "To determine whether a player is instructed to draw
+//! multiple once or instructed multiple times to draw one card, count how many times the word
+//! “draw” is used." ([`repeat_as_one`]; `simultaneous::combine_draws`). And for damage a
+//! repeated part deals ("For each flip you lose, ~ deals 2 damage to you.", Yusri, Fortune's
+//! Flame): Culmination of Studies's ruling (2021-04-16), "If multiple red cards are exiled,
+//! all of the damage is dealt as a single event." ([`repeat_as_one`]).
+//!
 //! What stays several events: what different players do (each player is a different "you":
 //! "each player creates a token", the opponents' part of a tempting offer), separate
 //! instructions ("create a token. Then create ..."), a keyword action done several times
@@ -55,10 +65,10 @@ use crate::replacement::TokenCreate;
 use crate::types::*;
 
 /// `effect` repeated `times` times as one instruction, if it's a single creation of
-/// tokens, putting of counters (on objects chosen by no one) or life gain: the same action
-/// with the amount multiplied. (`Effect::Repeat` also carries "Repeat the following process
-/// X times." (Torment of Hailfire), whose repetitions are separate events; no card compiles
-/// that around a single creation, counter placement or life gain.)
+/// tokens, putting of counters or dealing of damage (on or to what no one chooses), life gain
+/// or draw: the same action with the amount multiplied. (`Effect::Repeat` also carries "Repeat
+/// the following process X times." (Torment of Hailfire), whose repetitions are separate
+/// events; no card compiles that around one of these alone.)
 pub(crate) fn repeat_as_one(effect: &Effect, times: i64) -> Option<Effect> {
     if times < 2 {
         return None;
@@ -82,6 +92,21 @@ pub(crate) fn repeat_as_one(effect: &Effect, times: i64) -> Option<Effect> {
             who: who.clone(),
             n: mul(n),
         }),
+        Effect::Draw { who, n } => Some(Effect::Draw {
+            who: who.clone(),
+            n: mul(n),
+        }),
+        Effect::DealDamage { source, amount, to }
+            if ![source, to]
+                .into_iter()
+                .any(crate::simultaneous::has_choice) =>
+        {
+            Some(Effect::DealDamage {
+                source: source.clone(),
+                amount: mul(amount),
+                to: to.clone(),
+            })
+        }
         Effect::AddCounters { what, kind, n } if !crate::simultaneous::has_choice(what) => {
             Some(Effect::AddCounters {
                 what: what.clone(),

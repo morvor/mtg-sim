@@ -799,6 +799,17 @@ fn a_permanent_sharing_no_type_with_another_isnt_offered() {
         t.answer_targets(P0, &[obj(a), obj(b)]);
         t.cast(P0, c).method(CastMethod::Half(1)).go();
         offers(t, &[obj(a), obj(b)], &[obj(anthem)]);
+        t.resolve_all();
+        assert_eq!([a, b, anthem].map(|x| ctrl(t, x)), [P1, P0, P1]);
+        // With another enchantment it's offered, but it isn't exchanged for a creature.
+        t.battlefield(P0, "Propaganda");
+        mana(t, P0, "UCCCC");
+        let c = t.hand(P0, n);
+        t.answer_targets(P0, &[obj(b), obj(anthem)]);
+        t.cast(P0, c).method(CastMethod::Half(1)).go();
+        offers(t, &[obj(a), obj(b), obj(anthem)], &[]);
+        t.resolve_all();
+        assert_eq!(ctrl(t, anthem), P1);
     })]);
 }
 

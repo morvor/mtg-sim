@@ -107,8 +107,14 @@ fn tamanoa_triggers_for_any_recipient_but_you_can_lose_first() {
 // Blaze Commando
 // ---------------------------------------------------------------------------------------
 
+/// How many tokens `p` has, each of which is a 1/1 Soldier.
 fn soldiers(t: &TestGame, p: PlayerId) -> usize {
-    crate::r_s01_common::tokens(t, p).len()
+    let tokens = crate::r_s01_common::tokens(t, p);
+    for id in &tokens {
+        assert!(t.obj_now(*id).chars.has_subtype("Soldier"));
+        assert_eq!(t.pt(*id), (1, 1));
+    }
+    tokens.len()
 }
 
 #[test]

@@ -34,6 +34,8 @@ fn nothing_happens_if_it_left_before_the_ability_resolved() {
     t.answer_targets(P0, &[Entity::Object(bear)]);
     let oub = t.enter(P0, "Oubliette");
     t.settle();
+    // Its ability is on the stack, targeting the Bears.
+    assert_eq!(t.stack_len(), 1);
     t.g.destroy(oub, None);
     t.resolve_all();
     assert!(!t.obj_now(bear).phased_out);
@@ -59,4 +61,9 @@ fn phasing_in_tapped_doesnt_trigger_becomes_tapped_abilities() {
     t.resolve_all();
     assert!(t.obj_now(sage).tapped);
     assert_eq!(t.hand_size(P1), hand, "no card drawn");
+    // Going from untapped to tapped while it's on the battlefield does trigger it.
+    t.g.untap(sage);
+    t.g.tap(sage);
+    t.resolve_all();
+    assert_eq!(t.hand_size(P1), hand + 1);
 }

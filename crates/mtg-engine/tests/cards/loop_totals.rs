@@ -65,6 +65,7 @@ fn eureka_goes_around_until_a_full_pass_puts_nothing() {
 #[test]
 fn eureka_puts_permanents_sequentially_and_triggers_wait() {
     cr!("608.2c", "603.3");
+    rulesguru!(1365);
     ruling!(
         "Eureka",
         "Anything that triggers during the resolution of this will wait"

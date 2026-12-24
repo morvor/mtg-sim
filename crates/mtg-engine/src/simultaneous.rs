@@ -38,6 +38,9 @@
 //!   them ("for each opponent, you create a token", "for each opponent who does, put a
 //!   +1/+1 counter on each creature you control": one instruction, one event;
 //!   `for_each_events`);
+//! * the cards they have one player draw are one instruction to draw that many cards
+//!   ("for each opponent who can't, you draw a card"; [`combine_draws`]), also as payments
+//!   ("... unless its controller has you draw a card"; [`combine_drawn_payments`]);
 //! * control changes: every player's objects are determined (and chosen, by whoever
 //!   chooses them, each chooser knowing the earlier choices) before any control changes,
 //!   then control of all of them changes at the same time ("each player gains control of
@@ -1136,6 +1139,12 @@ fn has_drawn(cost: &Cost) -> Option<(&PlayerRef, i32)> {
     }
 }
 
+/// The cost of having `who` draw `n` cards.
+fn drawing_cost(who: PlayerRef, n: i32) -> Cost {
+    let n = Value::Const(n);
+    Cost::free().with(CostPart::Effect(Box::new(Effect::Draw { who, n })))
+}
+
 /// A cost that is only sacrificing or discarding chosen objects: its one part.
 fn choice_cost(cost: &Cost) -> Option<&CostPart> {
     match (&cost.mana, cost.parts.as_slice()) {
@@ -1698,11 +1707,7 @@ fn plan_effect(
                     .filter(|(w, _)| g.eval_players(w, ctx) == drawing)
                     .map(|(_, n)| n)
                     .sum();
-                let draw = Effect::Draw {
-                    who: who.clone(),
-                    n: Value::Const(n + committed),
-                };
-                let total = Cost::free().with(CostPart::Effect(Box::new(draw)));
+                let total = drawing_cost(who.clone(), n + committed);
                 (cost.clone(), total)
             } else {
                 return Plan::Nothing;
@@ -2000,6 +2005,8 @@ fn perform_instruction(
     for plan in plans.iter_mut().flatten() {
         plan.leave_out_gone(g);
     }
+    combine_draws(g, &mut plans, frames, ctx);
+    combine_drawn_payments(g, &mut plans, frames, ctx);
     // Whether any part is an action performed for all of them at once: the first process
     // then follows it, as a batch of its own (CR 608.2f, 603.2c).
     let simultaneous_done = plans.iter().any(|p| {
@@ -2060,6 +2067,83 @@ fn perform_instruction(
         }
         for e in &ins.post {
             frames.run(g, i, e, ctx);
+        }
+    }
+}
+
+/// "For each opponent who can't, you draw a card" (Refurbished Familiar), "for each creature
+/// exiled this way, its controller draws a card" (Martyr's Cry): a player who would draw for
+/// several of the parts is given one instruction to draw all those cards (CR 121.2a;
+/// `for_each_events`). The first part that draws then does it for all of them, the players
+/// drawing in turn order (CR 121.2c).
+fn combine_draws(g: &Game, plans: &mut [Option<Plan>], frames: &mut Frames, ctx: &mut Ctx) {
+    let mut parts: Vec<usize> = Vec::new();
+    let mut cards: BTreeMap<PlayerId, u32> = BTreeMap::new();
+    let mut several = false;
+    for (i, plan) in plans.iter().enumerate() {
+        let Some(Plan::Exec(Effect::Draw { who, n })) = plan else {
+            continue;
+        };
+        let before = frames.enter(i, ctx);
+        let k = g.eval_value(n, ctx).max(0) as u32;
+        let times = crate::draw_rules::times_named(g, who, ctx);
+        for p in g.eval_players(who, ctx) {
+            several |= cards.contains_key(&p);
+            *cards.entry(p).or_default() += k * crate::draw_rules::times_of(&times, p);
+        }
+        frames.leave(i, ctx, before, true);
+        parts.push(i);
+    }
+    if !several {
+        return;
+    }
+    let players = crate::draw_rules::draw_order(g, cards.keys().copied().collect());
+    let draw = |p: PlayerId| Effect::Draw {
+        who: PlayerRef::Player(p),
+        n: Value::Const(cards[&p] as i32),
+    };
+    let mut draws: Vec<Effect> = players.into_iter().map(draw).collect();
+    let all = match draws.len() {
+        1 => draws.remove(0),
+        _ => Effect::Seq(draws),
+    };
+    for i in &parts {
+        plans[*i] = Some(Plan::Nothing);
+    }
+    plans[parts[0]] = Some(Plan::Exec(all));
+}
+
+/// The same for what several players have one player draw as a payment (Decoy Gambit: "After
+/// all choices are made, you draw the appropriate number of cards."): the first of them pays
+/// for the whole draw, and nothing is left to pay for the others.
+fn combine_drawn_payments(
+    g: &Game,
+    plans: &mut [Option<Plan>],
+    frames: &mut Frames,
+    ctx: &mut Ctx,
+) {
+    let mut firsts: Vec<(Vec<PlayerId>, usize)> = Vec::new();
+    for i in 0..plans.len() {
+        let Some(Plan::Pay { cost, .. }) = &plans[i] else {
+            continue;
+        };
+        let Some((who, n)) = has_drawn(cost) else {
+            continue;
+        };
+        let before = frames.enter(i, ctx);
+        let drawing = g.eval_players(who, ctx);
+        frames.leave(i, ctx, before, true);
+        let Some((_, first)) = firsts.iter().find(|(players, _)| *players == drawing) else {
+            firsts.push((drawing, i));
+            continue;
+        };
+        if let Some(Plan::Pay { cost, .. }) = &mut plans[*first] {
+            if let Some((who, before)) = has_drawn(cost) {
+                *cost = drawing_cost(who.clone(), before + n);
+            }
+        }
+        if let Some(Plan::Pay { cost, .. }) = &mut plans[i] {
+            *cost = Cost::free();
         }
     }
 }

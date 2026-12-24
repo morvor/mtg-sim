@@ -28,15 +28,27 @@ fn enters_as_a_copy_of_one_with_counters_for_the_others_power() {
 
 #[test]
 fn without_two_creature_cards_it_enters_as_itself() {
-    cr!("614.1c");
+    cr!("614.1c", "704.5f");
     ruling!(
         "The Mimeoplasm",
         "You can't choose to exile just one creature card"
     );
     let mut t = TestGame::new(2);
-    t.graveyard(P1, "Craw Wurm");
+    let wurm = t.graveyard(P1, "Craw Wurm");
+    // P0 would exile the Wurm alone, but isn't offered that.
+    t.answer_yes(P0, true);
+    t.answer_choose(P0, &[Entity::Object(wurm)]);
     let m = t.enter(P0, "The Mimeoplasm");
-    t.resolve_all();
+    t.g.recompute();
+    assert!(!t
+        .asked()
+        .iter()
+        .any(|(_, d)| matches!(d, Decision::YesNo { .. })));
+    assert!(t.on_battlefield(m));
     assert_eq!(t.obj_now(m).chars.name, "The Mimeoplasm");
+    assert_eq!(t.pt(m), (0, 0));
     assert!(t.in_graveyard(P1, "Craw Wurm"));
+    // A 0/0, it's put into the graveyard.
+    t.resolve_all();
+    assert!(t.in_graveyard(P0, "The Mimeoplasm"));
 }

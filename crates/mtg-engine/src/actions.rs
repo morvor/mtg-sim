@@ -762,8 +762,7 @@ impl Game {
         let from = self.obj(old_id).zone;
         let kind = self.obj(old_id).kind;
         if kind == ObjKind::StackAbility {
-            self.stack.retain(|x| *x != old_id);
-            self.objects[old_id.0 as usize].zone = Zone::Nowhere;
+            self.remove_from_stack(old_id);
             return None;
         }
         // CR 708.9: a face-down permanent or spell is revealed as it leaves.
