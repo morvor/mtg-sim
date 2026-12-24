@@ -3679,7 +3679,6 @@ fn solve_payment(
     let solved = |twos: usize, left_out: &[bool], life: bool| {
         let mut planner = Planner::new(reqs, &units, sources, means.life, need_infos(spend));
         planner.twos_left = twos;
-        planner.left_out = left_out.to_vec();
         planner.life_for = crate::payment_rules::life_for_mana(g, p);
         planner.x_distinct = spend.x_spend.is_some_and(|x| x.distinct);
         planner.cards_left = spend.fed.generic;
@@ -3690,6 +3689,12 @@ fn solve_payment(
         planner.first = means
             .first
             .map(|first| First::new(first, &first_units, sources));
+        planner.left_out = left_out.to_vec();
+        // (The mana ability whose cost is paid first is activated whatever it costs.)
+        if let Some(first) = &planner.first {
+            let of = planner.left_out.iter_mut().zip(&first.of);
+            of.for_each(|(out, of)| *out &= !*of);
+        }
         planner.solve_first(0, &[]).then_some(planner)
     };
     let mut planner = solved(reqs.len(), &vec![false; sources.len()], true)?;

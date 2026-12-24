@@ -17,6 +17,11 @@ pub(crate) trait Naming {
     fn relation(&self, r: PlayerRel) -> Option<String>;
 }
 
+/// Whether who `p` is depends on "each player" ("that player", "the player to their left").
+pub(crate) fn of_each_player(p: &PlayerRef) -> bool {
+    format!("{p:?}").contains("Iterated")
+}
+
 impl<'a> Renderer<'a> {
     /// A renderer whose references are named by `names`.
     pub(crate) fn naming(info: &'a FaceInfo, names: &'a dyn Naming) -> Renderer<'a> {
@@ -34,8 +39,14 @@ impl<'a> Renderer<'a> {
 
     /// The name for the player `p`, who isn't anyone yet within what each player does.
     pub(crate) fn player_name(&self, p: &PlayerRef) -> Option<String> {
-        let unknown = self.each_in_turn && matches!(p, PlayerRef::Iterated);
+        let unknown = self.each_in_turn && of_each_player(p);
         self.names.filter(|_| !unknown)?.player(p)
+    }
+
+    /// The player `p`, who is one the text named.
+    pub(crate) fn that_player(&self, p: PlayerId) -> String {
+        self.player_name(&PlayerRef::Player(p))
+            .unwrap_or_else(|| "that player".into())
     }
 
     /// The name for the player `r` is about.

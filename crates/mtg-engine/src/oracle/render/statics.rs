@@ -2795,6 +2795,7 @@ impl Renderer<'_> {
                 let a = subj(self, attackers);
                 let who = match controller {
                     PlayerFilter::You => "you control".to_string(),
+                    PlayerFilter::Is(p) => format!("{} controls", self.that_player(*p)),
                     _ => "a player controls".to_string(),
                 };
                 format!("{a} can't attack a permanent {who}")

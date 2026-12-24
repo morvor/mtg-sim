@@ -402,6 +402,34 @@ fn a_question_about_several_players_says_who_does_what() {
         ]
     );
 
+    // "Starting with you and proceeding in the chosen direction, each player chooses a creature
+    // controlled by the next player in that direction. Each player gains control of the creature
+    // they chose."
+    let mut t = TestGame::new(2);
+    for p in [P0, P1] {
+        t.battlefield(p, "Grizzly Bears");
+        t.battlefield(p, "Hill Giant");
+    }
+    t.lands(P0, "Island", 4);
+    main(&mut t);
+    let order = t.hand(P0, "Order of Succession");
+    t.cast(P0, order).go();
+    t.resolve();
+    for (p, whose) in [(P0, "P1"), (P1, "P0")] {
+        let asked = questions_and_choices(&t, p);
+        let about = |q: &String| q.starts_with(&format!("Choose a creature {whose} controls"));
+        let asked: Vec<_> = asked.into_iter().filter(about).collect();
+        assert_eq!(asked.len(), 1, "{asked:?}");
+        let (_, then) = asked[0].split_once(". ").unwrap();
+        // (Not "P0 controls" and "P1 controls", which is so only for the one who's asked.)
+        assert!(then.starts_with("Each player gains control of"), "{then}");
+        assert!(!then.contains("P0") && !then.contains("P1"), "{then}");
+        assert!(
+            then.contains("the next player in the chosen direction"),
+            "{then}"
+        );
+    }
+
     // "Each player may discard their hand and draw five cards. Then Snort deals 5 damage to
     // each opponent who discarded their hand this way."
     let mut t = TestGame::new(2);
@@ -473,6 +501,60 @@ fn a_question_about_several_players_says_who_does_what() {
         asked.len() == 1 && asked[0].starts_with(question),
         "{asked:?}"
     );
+
+    // "At the beginning of combat on each opponent's turn, that player may exile a card from
+    // their graveyard. If the player doesn't, creatures they control can't attack you this turn."
+    let mut t = TestGame::new(2);
+    t.battlefield(P0, "Web of Inertia");
+    t.graveyard(P1, "Hill Giant");
+    t.set_step(P1, Step::PrecombatMain);
+    t.advance_to(P1, Step::BeginningOfCombat);
+    t.settle();
+    t.resolve();
+    let question = "You may exile a card in your graveyard. If you don't, creatures you control can't attack P0 this turn.";
+    let asked = questions_and_choices(&t, P1);
+    assert_eq!(asked.first().map(String::as_str), Some(question));
+
+    // "Whenever Willie Lumpkin deals combat damage to an opponent, you draw a card and that
+    // player may draw a card. If they do, that player can't attack you or permanents you
+    // control during their next turn."
+    let mut t = TestGame::new(2);
+    let willie = t.battlefield(P0, "Willie Lumpkin, Postman");
+    t.set_step(P0, Step::PrecombatMain);
+    t.attack(&[(willie, Entity::Player(P1))], &[]);
+    assert_eq!(
+        questions_and_choices(&t, P1),
+        ["You may draw a card. If you do, during your next turn, creatures you control can't attack P0. Creatures you control can't attack a permanent P0 controls."]
+    );
+}
+
+#[test]
+fn a_question_before_an_opponent_is_chosen_doesnt_name_the_last_one() {
+    cr!("608.2c", "608.2d");
+    // "At the beginning of each player's upkeep, that player gains control of this enchantment.
+    // When you gain control of this enchantment from another player, choose a creature you
+    // control and an opponent. Flip a coin. If you lose the flip, that opponent gains control of
+    // that creature." P1 chose P0 the turn before.
+    let mut t = TestGame::new(2);
+    t.battlefield(P0, "Risky Move");
+    for p in [P0, P1] {
+        t.battlefield(p, "Grizzly Bears");
+        t.battlefield(p, "Hill Giant");
+    }
+    t.set_step(P0, Step::End);
+    for p in [P1, P0] {
+        t.advance_to(p, Step::Upkeep);
+        for _ in 0..2 {
+            t.settle();
+            t.resolve();
+        }
+        let asked = questions_and_choices(&t, p);
+        assert_eq!(
+            asked.first().map(String::as_str),
+            Some("Choose a creature you control on the battlefield. Choose an opponent. Flip a coin. If you lose the flip, that player gains control of it"),
+            "{asked:?}"
+        );
+    }
 }
 
 // --- 4c. {2/C} symbols -----------------------------------------------------------------------

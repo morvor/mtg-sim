@@ -19,7 +19,7 @@ use crate::game::Game;
 use crate::kw::each_player_collect::{COLLECT, COLLECTED, PICK};
 use crate::object::{CastMethod, GameObject, ObjKind, StackKind, Zone};
 use crate::oracle::render::players::Case;
-use crate::oracle::render::to_player::{offered, plain, whole, Naming};
+use crate::oracle::render::to_player::{of_each_player, offered, plain, whole, Naming};
 use crate::oracle::render::{capitalize, join_list, number_word, FaceInfo, Renderer};
 use crate::scry_rules::{OPTED, OPT_IN};
 use crate::types::*;
@@ -189,10 +189,17 @@ fn consequence<'a>(
         Question::TakePart => return accepted(&after.cloned().collect::<Vec<_>>()),
         Question::Which(v) => {
             let v = if *v == PICK { COLLECTED } else { *v };
-            after
+            let mut chosen = None;
+            let e = after
                 .flat_map(|e| chosen_in_turn(e).unwrap_or(std::slice::from_ref(e)))
                 .filter(|e| !matches!(e, Effect::Store { .. } | Effect::StoreValue { .. }))
-                .find(|e| mentions(e, v))?
+                .inspect(|e| chosen = choose_a_player(e).then_some(*e).or(chosen))
+                .find(|e| mentions(e, v))?;
+            // "Choose a creature you control and an opponent": who that is comes first.
+            match chosen.filter(|_| format!("{e:?}").contains("ChosenOpponent")) {
+                Some(c) => return Some((Effect::Seq(vec![c.clone(), e.clone()]), None)),
+                None => e,
+            }
         }
     };
     Some((e.clone(), None))
@@ -1056,8 +1063,19 @@ fn say(g: &Game, reader: PlayerId, said: &[(&Effect, PlayerId)], ctx: &Ctx) -> O
 /// As [`say`], to go on a sentence with ("if you do, " ...).
 fn phrase(g: &Game, reader: PlayerId, said: &[(&Effect, PlayerId)], ctx: &Ctx) -> Option<String> {
     let mut v = Vec::new();
+    let choosing = said.iter().any(|(e, _)| choose_a_player(e));
     for (e, by) in said {
-        v.push(read_by(g, reader, *e, *by, ctx)?);
+        // The player chosen the last time isn't the one these instructions choose.
+        let unchosen = choosing
+            .then(|| replaced(e, &json!(PlayerRef::ChosenOpponent), &json!(CHOSEN_LATER)))
+            .flatten();
+        v.push(read_by(
+            g,
+            reader,
+            unchosen.as_ref().unwrap_or(e),
+            *by,
+            ctx,
+        )?);
     }
     let e = match v.len() {
         1 => v.pop()?,
@@ -1074,6 +1092,18 @@ fn phrase(g: &Game, reader: PlayerId, said: &[(&Effect, PlayerId)], ctx: &Ctx) -
         r.opponents_of = theirs;
         r.effect(e)
     })
+}
+
+/// The player chosen by the instructions said themselves: "that player", no one yet.
+const CHOSEN_LATER: PlayerRef = PlayerRef::Var(vars::USER + 60_103);
+
+/// Whether a player is chosen as `e` is performed ("choose an opponent").
+fn choose_a_player(e: &Effect) -> bool {
+    match e {
+        Effect::Choose { kind, .. } => matches!(kind, ChoiceKind::Opponent | ChoiceKind::Player),
+        Effect::Seq(v) => v.iter().any(choose_a_player),
+        _ => false,
+    }
 }
 
 /// The first letter of each sentence as a capital.
@@ -1138,6 +1168,7 @@ fn read_by<T: Serialize + DeserializeOwned>(
     let mut ctx = ctx.clone();
     ctx.controller = by;
     let mut root = serde_json::to_value(x).ok()?;
+    on_their_turn(g, &mut root, &ctx);
     decide(g, &mut root, &ctx);
     let of_others = performed_by_others(g, reader, &mut root, &ctx);
     let mut paths = instructions(&root);
@@ -1148,6 +1179,14 @@ fn read_by<T: Serialize + DeserializeOwned>(
         .into_iter()
         .filter(|q| g.are_opponents(by, *q))
         .collect();
+    // (Before anything is reworded: the player next to "you" is another one for `by`.)
+    let is_reader = |path: &&String| {
+        let who = root.pointer(path).map(PlayerRef::deserialize);
+        who.and_then(Result::ok).is_some_and(|p| {
+            !matches!(p, PlayerRef::You) && known_player(g, &p, path, &ctx) == Some(reader)
+        })
+    };
+    let readers: Vec<String> = paths.iter().filter(is_reader).cloned().collect();
     for path in paths {
         let Some(node) = root.pointer(&path) else {
             continue;
@@ -1168,18 +1207,12 @@ fn read_by<T: Serialize + DeserializeOwned>(
             }
             _ => vec![],
         };
-        let new = if new.is_empty() {
-            match PlayerRef::deserialize(node) {
-                Ok(p)
-                    if !matches!(p, PlayerRef::You)
-                        && known_player(g, &p, &path, &ctx) == Some(reader) =>
-                {
-                    vec![json!("You")]
-                }
-                _ => continue,
-            }
-        } else {
+        let new = if !new.is_empty() {
             new
+        } else if readers.contains(&path) {
+            vec![json!("You")]
+        } else {
+            continue;
         };
         for n in new {
             let Some(old) = root.pointer_mut(&path).map(|x| std::mem::replace(x, n)) else {
@@ -1233,11 +1266,33 @@ fn performed_by_others(g: &Game, reader: PlayerId, root: &mut Json, ctx: &Ctx) -
     read
 }
 
+/// Says in what happens "during [player]'s next turn" who "that player" is, if that's known.
+fn on_their_turn(g: &Game, root: &mut Json, ctx: &Ctx) {
+    for path in instructions(root) {
+        let Some(node) = root.pointer(&path).and_then(|n| n.get("DuringNext")) else {
+            continue;
+        };
+        let (Ok(who), Ok(effect)) = (
+            PlayerRef::deserialize(&node["who"]),
+            Effect::deserialize(&node["effect"]),
+        ) else {
+            continue;
+        };
+        let said = known_player(g, &who, &path, ctx)
+            .map(|q| json!(PlayerRef::Player(q)))
+            .and_then(|q| replaced(&effect, &json!(PlayerRef::Iterated), &q));
+        let effect = root.pointer_mut(&format!("{path}/DuringNext/effect"));
+        if let (Some(said), Some(effect)) = (said, effect) {
+            *effect = json!(said);
+        }
+    }
+}
+
 /// Which player `who`, in the instruction at the JSON pointer `path`, is, if that's one
 /// player and known.
 fn known_player(g: &Game, who: &PlayerRef, path: &str, ctx: &Ctx) -> Option<PlayerId> {
     // "Each player" of the instruction itself isn't anyone yet.
-    let unknown = matches!(who, PlayerRef::Iterated) && path.contains("/ForEachPlayer/effect");
+    let unknown = path.contains("/ForEachPlayer/effect") && of_each_player(who);
     match g.eval_players(who, ctx)[..] {
         [q] if !unknown && !names_several(who) => Some(q),
         _ => None,
