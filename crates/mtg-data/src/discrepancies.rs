@@ -11,6 +11,8 @@
 //!   narrower than stated | misleading
 //! - Status: open for review | decided | reported | confirmed
 //! - Ruling, <Card Name> (<published_at>): "<the ruling's text, verbatim>"   (one or more)
+//! - Former ruling, <Card Name> (<published_at>): "<text>"   (a ruling Wizards has since
+//!   corrected or withdrawn)
 //! - Conflicts with: <the Oracle text, CR rule or other rulings, quoted with dates>
 //! - Evidence: <the likely origin, with dates>
 //! - Engine: <what the engine does>
@@ -25,7 +27,8 @@
 //!   ([`needs_log`]), has an entry quoting that ruling under that card;
 //! - every entry has every field, a known kind and status, and at least one ruling; each
 //!   quoted ruling is one of that card's rulings, word for word (compared after
-//!   [`normalize_text`](crate::normalize_text)), with its `published_at` date;
+//!   [`normalize_text`](crate::normalize_text)), with its `published_at` date; and a former
+//!   ruling is no longer one of them;
 //! - the files, tests and register ids an entry's `Recorded` field names exist: test
 //!   functions named after a file (`` `file.rs` (`fn_a`, `fn_b`) ``) are defined in it, and
 //!   an exemption file named there exempts one of the entry's rulings.
@@ -74,12 +77,15 @@ pub const LOGGED_REASONS: &[&str] = &[
     "ruling-contradicting-oracle-gives-way",
 ];
 
-/// One quoted ruling of an entry: `- Ruling, <card> (<date>): "<text>"`.
+/// One quoted ruling of an entry: `- Ruling, <card> (<date>): "<text>"`, or
+/// `- Former ruling, ...` for one that the data no longer has.
 #[derive(Clone, Debug)]
 pub struct LoggedRuling {
     pub card: String,
     pub date: String,
     pub text: String,
+    /// Corrected or withdrawn by Wizards since: not in the rulings data any more.
+    pub former: bool,
     /// 1-based line in the log.
     pub line: usize,
 }
@@ -131,12 +137,16 @@ pub fn parse(text: &str) -> (Vec<LogEntry>, Vec<(usize, String)>) {
         let Some(e) = current.as_mut() else {
             continue;
         };
-        if let Some(rest) = line.strip_prefix("- Ruling, ") {
+        let quoted = [("- Ruling, ", false), ("- Former ruling, ", true)]
+            .into_iter()
+            .find_map(|(prefix, former)| Some((line.strip_prefix(prefix)?, former)));
+        if let Some((rest, former)) = quoted {
             match parse_ruling(rest) {
                 Some((card, date, text)) => e.rulings.push(LoggedRuling {
                     card,
                     date,
                     text,
+                    former,
                     line: i + 1,
                 }),
                 None => malformed.push((i + 1, line.to_string())),
@@ -360,6 +370,17 @@ pub fn check(root: &Path) -> Vec<String> {
                 .into_iter()
                 .filter(|x| crate::normalize_text(&x.comment) == n)
                 .collect();
+            if r.former {
+                // An exemption can't set aside a ruling the data doesn't have, so it isn't
+                // logged for one.
+                if !same.is_empty() {
+                    problems.push(format!(
+                        "{at}: {:?}'s ruling is quoted as a former one, but the data still has it: {:?}",
+                        r.card, r.text
+                    ));
+                }
+                continue;
+            }
             if same.is_empty() {
                 problems.push(format!(
                     "{at}: {:?} has no ruling with exactly this text (quote it verbatim): {:?}",
@@ -467,6 +488,15 @@ mod tests {
                 vec!["a_test".to_string(), "b_test".to_string()]
             )]
         );
+    }
+
+    #[test]
+    fn parses_former_rulings() {
+        let text = "### Card: corrected\n- Former ruling, Tarmogoyf (2020-01-01): \"Old words.\"\n- Ruling, Tarmogoyf (2021-01-01): \"New words.\"\n";
+        let (entries, malformed) = parse(text);
+        assert!(malformed.is_empty());
+        let former: Vec<bool> = entries[0].rulings.iter().map(|r| r.former).collect();
+        assert_eq!(former, [true, false]);
     }
 
     #[test]

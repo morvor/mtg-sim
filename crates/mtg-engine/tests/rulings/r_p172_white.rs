@@ -583,7 +583,7 @@ fn march_of_the_canonized_devotion() {
     );
     ruling!(
         "March of the Canonized",
-        "The back face of a transforming double-faced permanent has no mana cost. Mana symbols on a transforming double-faced permanent's front face don't count toward your devotion to any color while it's on the battlefield with its back face up."
+        "The back face of a nonmodal double-faced permanent has no mana cost. Mana symbols on a nonmodal double-faced permanent's front face don't count toward your devotion to any color while it's on the battlefield with its back face up."
     );
     supported("March of the Canonized");
     fn nothing(_: &mut TestGame) {}

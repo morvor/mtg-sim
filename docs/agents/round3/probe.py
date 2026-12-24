@@ -97,6 +97,11 @@ def run(probes, tools):
                 name, d = make_probe(i, p)
                 names.append(name)
                 f.write(json.dumps(d) + "\n")
+            # A token by a card's name (CR 111.11) is looked up in the card data.
+            texts = "\n".join(p["text"] for p in probes)
+            for d in cards().values():
+                if d["name"] in texts:
+                    f.write(json.dumps(d) + "\n")
         for extra in ("rulings.jsonl.gz", "oracle_tags.jsonl.gz", "comprehensive-rules.txt"):
             src = os.path.join(ROOT, "data", extra)
             if extra == "comprehensive-rules.txt":

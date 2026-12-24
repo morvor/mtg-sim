@@ -161,3 +161,36 @@ fn a_creature_entering_attacking_or_reselected_may_attack_it_while_attached() {
     assert_eq!(t.counters(spark, "loyalty"), loyalty - 3);
     assert_eq!(t.life(P1), 20);
 }
+
+/// The same of a restriction on how many creatures may attack a planeswalker, which has a
+/// ruling: Tomik's stops a second creature only from being declared as attacking it.
+#[test]
+fn tomik_limits_only_the_declaration_of_attackers() {
+    cr!("508.1c", "508.4c");
+    interp!("permanent-cant-be-attacked-at-declaration");
+    ruling!(
+        "Tomik, Orzhov Lawmage",
+        "An effect can still cause another creature to enter attacking a planeswalker you control that's already being attacked by a creature"
+    );
+    // Hero of Bladehold attacks Karn, and so do the two Soldiers it makes: 3 damage and 1 or
+    // 2 from each token (as battle cry and the tokens are stacked).
+    let mut t = TestGame::new(2);
+    t.battlefield(P1, "Tomik, Orzhov Lawmage");
+    let karn = t.battlefield(P1, "Karn Liberated");
+    t.g.add_counters(Entity::Object(karn), "loyalty", 20, None);
+    let hero = t.battlefield(P0, "Hero of Bladehold");
+    let bear = t.battlefield(P0, "Grizzly Bears");
+    let loyalty = t.counters(karn, "loyalty");
+    t.advance_to(P0, Step::BeginningOfCombat);
+    let at = |x| (x, Entity::Object(karn));
+    let options = mtg_engine::combat::attack_options(&t.g);
+    let legal = |a: &[_]| mtg_engine::combat::attack_declaration_legal(&t.g, &options, a);
+    assert!(legal(&[at(hero)]));
+    assert!(!legal(&[at(hero), at(bear)]));
+    t.answer_choose(P0, &[Entity::Object(karn)]);
+    t.answer_choose(P0, &[Entity::Object(karn)]);
+    t.attack(&[at(hero)], &[]);
+    let lost = loyalty - t.counters(karn, "loyalty");
+    assert!((5..=7).contains(&lost), "{lost}: {}", t.dump_log());
+    assert_eq!(t.life(P1), 20, "{}", t.dump_log());
+}
