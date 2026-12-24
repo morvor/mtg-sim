@@ -829,8 +829,12 @@ pub struct Game {
     /// Cards exiled before the game began by an ability of a card with a given name:
     /// (player who exiled it, that card's name, the exiled card) (CR 607.2n).
     pub named_exiles: Vec<(PlayerId, SmolStr, ObjectId)>,
-    /// Hint of which mana types an automatic payment needs (for "any color" choices).
+    /// Hint of which mana types an automatic payment needs (for "any color" choices): those of
+    /// the mana being made, of the activated mana ability's own (`PlannedMana::own`) and then
+    /// of the triggered mana abilities.
     pub mana_hint: Option<Vec<crate::mana::ManaType>>,
+    /// While a mana ability a payment planned resolves: what it planned for its mana.
+    pub mana_planned: Option<crate::mana_abilities::PlannedMana>,
     /// The object whose cost an automatic mana payment is for: the mana abilities it
     /// activates don't sacrifice it to pay their own costs (a Food's own ability can't
     /// also be paid for by sacrificing that Food to Gilded Goose).
@@ -1066,6 +1070,7 @@ impl Game {
             losing_simultaneously: false,
             named_exiles: vec![],
             mana_hint: None,
+            mana_planned: None,
             mana_reserve: None,
             mana_keep: Vec::new(),
             paid_otherwise: Vec::new(),
@@ -1148,6 +1153,9 @@ impl Game {
                 let id = g.create_card_object(card, pid, Zone::Library(pid));
                 g.players[i].library.push(id);
             }
+        }
+        for i in 0..g.players.len() {
+            crate::limited_basics::stock(&mut g, PlayerId(i as u8));
         }
         g.recompute();
         g
@@ -1513,17 +1521,24 @@ impl Game {
         prompt: &str,
         default: bool,
     ) -> bool {
-        let b = match self.ask(
-            player,
-            Decision::YesNo {
-                source,
-                prompt: prompt.to_string(),
-            },
-        ) {
-            Answer::Bool(b) => b,
-            _ => default,
+        let question = (source, prompt);
+        let b = match crate::followup_loops::open_answers(self, player, question, 2).as_deref() {
+            // CR 733.3: the other answer would keep a loop going.
+            Some([only]) => *only == 1,
+            _ => {
+                let decision = Decision::YesNo {
+                    source,
+                    prompt: prompt.to_string(),
+                };
+                let b = match self.ask(player, decision) {
+                    Answer::Bool(b) => b,
+                    _ => default,
+                };
+                crate::replace_log::resolved_answer(Answer::Bool(b));
+                b
+            }
         };
-        crate::replace_log::resolved_answer(Answer::Bool(b));
+        crate::followup_loops::chose(self, player, question, 2, usize::from(b));
         b
     }
 

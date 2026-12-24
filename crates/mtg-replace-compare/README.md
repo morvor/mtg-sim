@@ -72,9 +72,10 @@ afterwards).
    left out (nothing the reference's events show); "choose odd or even", a card name or a
    number are choices (the last two as one placeholder: our engine asks them as decisions
    the replay doesn't match, and what's chosen changes nothing the events show); "you gain
-   that much life plus N"; "sacrifice a [permanent]" instructions; a permanent's own "as
-   this enters" effect our ability language marks as a self-replacement (to apply it
-   first) is translated as the static ability it is; "enter as a copy ..., except
+   that much life plus N"; "sacrifice a [permanent]" instructions; the parts of a
+   permanent's own "enter as a copy" ability our ability language marks as
+   self-replacements (to apply them before the copy effect they complete: "if you do, it
+   ...") are translated as the static abilities they are; "enter as a copy ..., except
    [exceptions]" is one copy effect with the card types the exceptions add (subtypes,
    supertypes, keywords and abilities added change nothing the events show; other
    exceptions aren't translated); a token copy of a permanent that enters after the event
@@ -94,7 +95,7 @@ afterwards).
    umbra armor's "remove all damage from it and destroy this Aura" (our nested
    destruction and the zone change it becomes are one event, as the reference's); reveal
    and behold entering costs.
-   `corpus.rs` still translates, per card, the ~45 cards whose effects need more (costs
+   `corpus.rs` still translates, per card, the ~50 cards whose effects need more (costs
    and choices as a permanent enters, conditions). A group is skipped, with the reason
    counted, when our pipeline offered an effect neither translates (`logs --shapes`
    prints the shapes of those definitions, largest first), or the event is a keyword
@@ -136,7 +137,8 @@ afterwards).
    nversion-replacement-3: `entering-counter-modifiers-after-enters-with` (no longer:
    since research-settled-1 our engine orders the effects modifying how many counters are
    put among the "enters with" effects, as the reference does, and the label is gone),
-   `land-played-this-way-enters-tapped-is-ordered`,
+   `land-played-this-way-enters-tapped-is-ordered` (no longer: since research-settled-1 such
+   a land enters tapped in either order in ours too),
    `prevented-this-way-once-per-instance`; added by nversion-replacement-4: permanents
    entering together, some with a cost paid as they enter, which ours has enter at the same
    time and the reference's reading 3 one after another, and Kalitas's Zombie with the
@@ -162,7 +164,19 @@ afterwards).
    `LabelFacts::replaced_entries`, and nothing but their moves to differ; or, since
    research-settled-1, one that enters, or goes elsewhere, with other objects in ours and
    apart from them in the reference, with nothing else to differ but when what's sacrificed
-   for it moves and that the reference offers what entered before it for that)),
+   for it moves and that the reference offers what entered before it for that));
+   added by the review of research-settled-1's point 2: a permanent spell another player
+   gained control of (`ObjSnap::taken`), which ours leaves with that player when Gather
+   Specimens or its own text would have it enter under someone else's control, and the
+   reference, which is told only who would control it, doesn't,
+   `taken-spell-stays-with-its-taker`; the counter of an "enters with" effect whose source is
+   sacrificed for the permanent's own "instead" (Heart of Yavimaya and a Grumgully that is a
+   Forest), which ours applies before anything moves and the reference's reading 3 no longer
+   finds, `entry-effects-of-a-leaving-source`; the choice among effects ours doesn't offer
+   when one of them would repeat a process forever (Darksteel Colossus milled into Leyline of
+   the Void, `StepSnap::no_return`), with Helm of Obedience
+   `mill-until-exiles-what-could-return-forever`, with Grindstone
+   `repeated-process-exiles-what-could-return-forever`),
    and the summary counts the disagreements "to triage" apart. A label needs the difference to have that
    reading's shape (the same events and totals with the life lost split per source; only
    the life lost to a player who gains life in the same event; a card put into a hand

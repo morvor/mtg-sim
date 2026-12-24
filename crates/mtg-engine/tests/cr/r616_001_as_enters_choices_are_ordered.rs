@@ -102,3 +102,89 @@ fn outpost_siege_entering_under_orb_of_dreams_orders_its_choice_with_orbs_effect
         );
     }
 }
+
+/// Cursed Mirror: "As this artifact enters, you may have it become a copy of any creature on
+/// the battlefield until end of turn, except it has haste." It's a static ability's effect
+/// (614.1c), not a self-replacement effect (614.15), and one that makes the object a copy
+/// as it enters (616.1c): an effect that changes under whose control it enters is applied
+/// first (616.1b), and then its new controller chooses.
+#[test]
+fn cursed_mirror_taken_by_gather_specimens_copies_what_its_new_controller_chooses() {
+    cr!("614.1c", "614.12", "614.15", "616.1b", "616.1c");
+    ruling!(
+        "Gather Specimens",
+        "If Clone would enter under an opponent's control, you choose which creature it copies as it enters under your control."
+    );
+    for name in ["Cursed Mirror", "Gather Specimens", "March of the Machines"] {
+        supported(name);
+    }
+    let mut t = TestGame::new(2);
+    // March of the Machines ("Each noncreature artifact is an artifact creature with power
+    // and toughness each equal to its mana value.") makes Cursed Mirror a creature as it
+    // would exist on the battlefield, so Gather Specimens ("If a creature would enter the
+    // battlefield under an opponent's control this turn, it enters under your control
+    // instead.") applies from the start.
+    t.battlefield(P0, "March of the Machines");
+    let bears = t.battlefield(P0, "Grizzly Bears");
+    let giant = t.battlefield(P0, "Hill Giant");
+    t.lands(P1, "Island", 6);
+    let gather = t.hand(P1, "Gather Specimens");
+    t.cast(P1, gather).go();
+    t.resolve();
+    t.lands(P0, "Mountain", 3);
+    let mirror = t.hand(P0, "Cursed Mirror");
+    t.answer_yes(P1, true);
+    t.answer_choose(P1, &[Entity::Object(giant)]);
+    // (What P0 would choose, if P0 were asked.)
+    t.answer_yes(P0, true);
+    t.answer_choose(P0, &[Entity::Object(bears)]);
+    let mirror = t.cast(P0, mirror).go();
+    t.resolve();
+    let m = t.obj_now(mirror);
+    assert_eq!(m.controller, P1, "{}", t.dump_log());
+    assert_eq!(m.chars.name, "Hill Giant", "{}", t.dump_log());
+    assert!(m.has_keyword(mtg_engine::keywords::KeywordKind::Haste));
+}
+
+/// P0 controls March of the Machines, Grumgully, the Generous and `creature`, and casts Cursed
+/// Mirror, having it become a copy of that creature.
+fn mirror_copying(creature: &str) -> (TestGame, ObjectId) {
+    let mut t = TestGame::new(2);
+    for name in [
+        "Cursed Mirror",
+        "March of the Machines",
+        "Grumgully, the Generous",
+        creature,
+    ] {
+        supported(name);
+    }
+    t.battlefield(P0, "March of the Machines");
+    t.battlefield(P0, "Grumgully, the Generous");
+    let original = t.battlefield(P0, creature);
+    t.answer_yes(P0, true);
+    t.answer_choose(P0, &[Entity::Object(original)]);
+    let mirror = cast_resolve(&mut t, P0, "Cursed Mirror", &[]);
+    let mirror = t.g.current(mirror);
+    assert_eq!(t.obj_now(mirror).chars.name, creature, "{}", t.dump_log());
+    (t, mirror)
+}
+
+#[test]
+fn cursed_mirror_becomes_a_copy_before_other_effects_apply() {
+    cr!("616.1", "616.1c", "616.1f", "614.12");
+    ruling!(
+        "Grumgully, the Generous",
+        "If a non-Human creature enters the battlefield as a copy of a Human creature, it won't get a +1/+1 counter."
+    );
+    // With March of the Machines Cursed Mirror would be a non-Human artifact creature on the
+    // battlefield, so Grumgully's effect ("Each other non-Human creature you control enters with
+    // an additional +1/+1 counter on it.") applies from the start. The effect that makes it a
+    // copy must be chosen first (616.1c): as a copy of a Human it gets no counter (616.1f), as a
+    // copy of another creature it does, and there's no order to choose.
+    let (t, mirror) = mirror_copying("Elite Vanguard");
+    assert_eq!(plus_counters(&t, mirror), 0, "{}", t.dump_log());
+    assert!(replacement_choices(&t).is_empty());
+    let (t, mirror) = mirror_copying("Grizzly Bears");
+    assert_eq!(plus_counters(&t, mirror), 1, "{}", t.dump_log());
+    assert!(replacement_choices(&t).is_empty());
+}

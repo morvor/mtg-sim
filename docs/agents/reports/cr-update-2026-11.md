@@ -156,13 +156,14 @@ final review fixes; after them the cr and mtg-data binaries pass, and land.sh re
 
 Follow-ups in `docs/agents/engine-gaps.md`, "CR 2026-11-06 follow-ups (cr-update-2026-11)":
 - the clean-room replacement reference (`crates/mtg-replace-ref`) still models the old 614.13a (a clean-room update);
-- 614.13a for "as enters" costs paid through `pay_cost`, and for a batch whose only battlefield entry is a
+(engine-fixes-dec23, Dec 23, fixed the ones marked *)
+- * 614.13a for "as enters" costs paid through `pay_cost`, and for a batch whose only battlefield entry is a
   replacement redirect;
-- round-trip rendering of assimilate, the 903.5e static and the faced-a-dilemma condition (cards legal nowhere);
+- * round-trip rendering of assimilate, the 903.5e static and the faced-a-dilemma condition (cards legal nowhere);
 - other rulebreaker wordings (playtest cards legal nowhere);
 - untested dilemma paths (a removed trigger's retraction, copies) and `modal_history` on a removed trigger;
-- a merged permanent with a double-faced token component (pre-existing);
-- `as_enters_moves_objects` duplicating `effect_reach`'s list.
+- * a merged permanent with a double-faced token component (pre-existing);
+- * `as_enters_moves_objects` duplicating `effect_reach`'s list.
 
 Not done: renaming the test files whose section moved (`r712_meld_cards.rs` → 713, `r713_*`…`r733_*` → +1),
 cosmetic and conflict-prone with parallel sessions. Tiers weren't regenerated (no card changed tier by this item:

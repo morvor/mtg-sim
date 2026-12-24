@@ -243,6 +243,87 @@ fn a_face_up_merged_permanent_with_a_double_faced_component_cant_be_turned_face_
     assert_eq!(component_faces_down(&t, gargoyle), vec![false, false]);
 }
 
+/// A token that's a copy of Thraben Gargoyle (Cackling Counterpart, "Create a token that's a
+/// copy of target creature you control."): a double-faced token (CR 707.8a).
+fn gargoyle_token(t: &mut TestGame) -> ObjectId {
+    let gargoyle = t.battlefield(P0, "Thraben Gargoyle");
+    t.lands(P0, "Island", 3);
+    let counterpart = t.hand(P0, "Cackling Counterpart");
+    t.cast(P0, counterpart).target(gargoyle).go();
+    t.resolve();
+    let token = t
+        .named_on_battlefield("Thraben Gargoyle")
+        .into_iter()
+        .find(|o| t.g.obj(*o).kind == ObjKind::Token)
+        .expect("the token");
+    token
+}
+
+#[test]
+fn a_double_faced_token_component_keeps_a_merged_permanent_face_up() {
+    // Ixidron: "As this creature enters, turn all other nontoken creatures face down." With
+    // Gemrazer on top the merged permanent isn't a token (731.2d), but its other component
+    // is a double-faced token.
+    cr!("731.2d", "731.2j", "712.13", "707.8a");
+    let mut t = TestGame::new(2);
+    let token = gargoyle_token(&mut t);
+    mutate_gemrazer(&mut t, P0, token, true);
+    assert_ne!(t.g.obj(token).kind, ObjKind::Token);
+    let bears = t.battlefield(P0, "Grizzly Bears");
+    let ixidron = t.hand(P0, "Ixidron");
+    t.lands(P0, "Island", 5);
+    t.cast(P0, ixidron).go();
+    t.resolve();
+    assert!(t.g.obj(bears).face_down);
+    assert!(!t.g.obj(token).face_down, "{}", t.dump_log());
+    assert_eq!(t.g.obj(token).chars.name, "Gemrazer");
+    // Nor under Gemrazer.
+    let token = gargoyle_token(&mut t);
+    mutate_gemrazer(&mut t, P0, token, false);
+    assert_eq!(t.g.obj(token).chars.name, "Thraben Gargoyle");
+    assert!(!facedown::turn_face_down(&mut t.g, token));
+    assert_eq!(component_faces_down(&t, token), vec![false, false]);
+}
+
+#[test]
+fn a_double_faced_token_component_transforms_and_keeps_its_face() {
+    cr!("731.2a", "731.2i", "707.8a");
+    let mut t = TestGame::new(2);
+    let token = gargoyle_token(&mut t);
+    // Merged with its back face up, Stonewing Antagonizer (Flying).
+    assert!(mtg_engine::dfc::transform(&mut t.g, token));
+    mutate_gemrazer(&mut t, P0, token, true);
+    t.g.recompute();
+    let has = |t: &TestGame, k| t.g.obj(token).has_keyword(k);
+    assert_eq!(t.g.obj(token).chars.name, "Gemrazer");
+    assert!(has(&t, KeywordKind::Flying) && !has(&t, KeywordKind::Defender));
+    // Transforming the merged permanent turns the token's front face up (Defender).
+    assert!(mtg_engine::dfc::transform(&mut t.g, token));
+    t.g.recompute();
+    assert_eq!(t.g.obj(token).chars.name, "Gemrazer");
+    assert!(!has(&t, KeywordKind::Flying) && has(&t, KeywordKind::Defender));
+    // As the topmost component, the token's face that's up is what the permanent is.
+    let token = gargoyle_token(&mut t);
+    mutate_gemrazer(&mut t, P0, token, false);
+    assert!(mtg_engine::dfc::transform(&mut t.g, token));
+    t.g.recompute();
+    assert_eq!(t.g.obj(token).chars.name, "Stonewing Antagonizer");
+    assert_eq!(t.g.obj(token).kind, ObjKind::Token);
+    // It leaves as both: the token ceases to exist, Gemrazer goes to its owner's graveyard.
+    t.g.destroy(token, None);
+    t.settle();
+    let names: Vec<_> =
+        t.g.player(P0)
+            .graveyard
+            .iter()
+            .map(|c| t.g.obj(*c).chars.name.to_string())
+            .collect();
+    assert_eq!(names.iter().filter(|n| *n == "Gemrazer").count(), 1);
+    assert!(!names
+        .iter()
+        .any(|n| n.contains("Gargoyle") || n.contains("Stonewing")));
+}
+
 #[test]
 fn a_merged_permanent_with_a_meld_card_component_cant_be_turned_face_down() {
     // 713.7: "Meld cards on the battlefield can't be turned face down." A meld card under

@@ -46,6 +46,10 @@ pub struct EndState {
     /// interrupt a loop of mandatory actions (CR 104.4b).
     #[serde(skip)]
     pub forced_asks: u64,
+    /// The instructions replacement and prevention effects left for after events that are
+    /// being performed, to notice when they loop (CR 104.4b, 733.3).
+    #[serde(skip)]
+    pub followups: crate::followup_loops::FollowupLoop,
     /// A restart of the game requested by a resolving effect (CR 104.6, 728).
     #[serde(skip)]
     pub restart: Option<crate::restart::RestartRequest>,
@@ -490,9 +494,16 @@ impl Game {
             return false;
         }
         self.end.loop_states.clear();
-        let involved: Vec<PlayerId> = std::mem::take(&mut self.end.loop_controllers)
-            .into_iter()
-            .collect();
+        let involved = std::mem::take(&mut self.end.loop_controllers);
+        self.loop_is_a_draw(involved);
+        true
+    }
+
+    /// The game entered a loop of mandatory actions in which objects controlled by
+    /// `involved` are involved: it's a draw (CR 104.4b) — with the limited range of
+    /// influence option, only for those players and those within their ranges of influence
+    /// (CR 104.4f, 801.16).
+    pub(crate) fn loop_is_a_draw(&mut self, involved: BTreeSet<PlayerId>) {
         self.log(|_g| "a loop of mandatory actions".to_string());
         let limited = involved
             .iter()
@@ -511,7 +522,6 @@ impl Game {
         } else {
             self.draw_game();
         }
-        true
     }
 
     /// Notes a decision about to be asked: one with a single possible answer (choosing

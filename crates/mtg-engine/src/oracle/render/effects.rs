@@ -5133,6 +5133,14 @@ impl Renderer<'_> {
         {
             return s;
         }
+        // "Put the chosen cards into your graveyard and the rest into your hand": the rest,
+        // which are moved first, are named second.
+        let rest_first = crate::oracle::patterns::choice_grammar_objects::rest_moved_first;
+        if let Some(i) = v.windows(2).position(|w| rest_first(&w[0], &w[1])) {
+            let mut as_said = v.to_vec();
+            as_said.swap(i, i + 1);
+            return self.seq(&as_said);
+        }
         // "You may pay {X}. If you do, draw X cards. X can't be greater than the amount of
         // life you gained this turn.": the cap on the X chosen as the cost is paid (CR
         // 107.3a), stated after the instructions it applies to.
@@ -10423,6 +10431,7 @@ impl Renderer<'_> {
                     K::Convert => "convert",
                     K::Harness => "harness",
                     K::Airbend => "airbend",
+                    K::Assimilate => "assimilate",
                     K::Earthbend => "earthbend",
                     K::Waterbend => "waterbend",
                     K::Behold => "behold",

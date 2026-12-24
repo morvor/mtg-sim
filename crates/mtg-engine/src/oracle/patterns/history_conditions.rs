@@ -1410,14 +1410,18 @@ fn cast_status_clause(c: &str, b: &mut Option<&mut Builder>) -> Option<Condition
             let w = whose(word, b.as_deref_mut())?;
             let cond = match rest.trim() {
                 "" => was_cast(&w),
-                "from anywhere other than your hand" => Condition::And(vec![
-                    was_cast(&w),
-                    not(cast_from(&w, ZoneKind::Hand, false)),
-                ]),
+                "from anywhere other than your hand" => {
+                    Condition::And(vec![was_cast(&w), not(cast_from(&w, ZoneKind::Hand, true))])
+                }
                 z => {
                     let z = z.strip_prefix("from ")?;
                     cast_from(&w, zone_phrase(z)?, yours(z))
                 }
+            };
+            // (A spell whose casting made the ability trigger: the trigger says who cast it.)
+            let cond = match w {
+                Whose::TriggerSpell => cond,
+                _ => Condition::ByYou(Box::new(cond)),
             };
             return Some(if neg { not(cond) } else { cond });
         }

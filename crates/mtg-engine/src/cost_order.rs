@@ -673,7 +673,7 @@ pub(crate) fn spend_with_fed_cards(
         };
         let plan = plan_payment_by(g, p, need, &s, reserve)?;
         let sacrificed = plan.iter().filter(|(x, _)| x.sacrifices()).count();
-        // (A plan with a mana ability that costs mana doesn't keep to `most`.)
+        // (A plan with a mana ability that costs mana may not keep to `most`.)
         most.is_none_or(|m| sacrificed <= m)
             .then_some((sacrificed, s))
     };

@@ -28,8 +28,9 @@ pub fn is_outside_commander_identity(f: Option<&crate::ability::Filter>) -> bool
 }
 
 /// `Effect::Custom` prefix: "you may activate ~'s loyalty ability N more times this turn"
-/// (`game rules:more loyalty activations:N`): N more activations of loyalty abilities of
-/// the source this turn, on top of the once each turn of CR 606.3.
+/// (`game rules:more loyalty activations:N`): N more activations this turn of the source's
+/// loyalty ability this effect is part of, on top of the once each turn of CR 606.3. Other
+/// loyalty abilities it gained don't count (Comet, Stellar Pup's ruling).
 pub const MORE_LOYALTY: &str = "game rules:more loyalty activations:";
 
 /// `Value::Custom` name: how many differently named dungeons the player has completed
@@ -51,7 +52,8 @@ pub fn reduce_highest_speed_args(name: &str) -> Option<(u32, u32)> {
     Some((n.parse().ok()?, f.parse().ok()?))
 }
 
-/// Records of [`MORE_LOYALTY`]: (turn, permanent, controller, how many more).
+/// Records of [`MORE_LOYALTY`]: (turn, permanent, controller, how many more, the ability's
+/// uid, how often that ability had been activated this turn).
 const MORE_LOYALTY_ROWS: &str = "game rules:more loyalty activations";
 
 /// The effect "you may activate ~'s loyalty ability `n` more times this turn".
@@ -104,9 +106,14 @@ impl KeywordRules for GameRules4 {
         let Some(src) = ctx.source.map(|s| g.ability_source_of(s)) else {
             return true;
         };
-        let src = g.current(src);
+        // A planeswalker that left and came back is a new object (CR 400.7).
+        if !g.is_live(src) {
+            return true;
+        }
         use crate::linked_notes::{LinkKey, Noted};
         let turn = g.turn.number;
+        let done = g.obj(src).activations_this_turn.get(&ctx.ability_uid);
+        let done = done.copied().unwrap_or(0);
         let key = LinkKey::rule(MORE_LOYALTY_ROWS);
         g.linked_notes.retain(&key, |r| r[0] == Noted::Turn(turn));
         g.linked_notes.push(
@@ -116,12 +123,21 @@ impl KeywordRules for GameRules4 {
                 Noted::Object(src),
                 Noted::Player(ctx.controller),
                 Noted::Number(i64::from(n)),
+                Noted::Ability {
+                    uid: ctx.ability_uid,
+                },
+                Noted::Number(i64::from(done)),
             ],
         );
         true
     }
 
-    fn extra_loyalty_activations(&self, g: &Game, p: PlayerId, src: ObjectId) -> u32 {
+    fn extra_loyalty_activations(
+        &self,
+        g: &Game,
+        p: PlayerId,
+        src: ObjectId,
+    ) -> Vec<crate::activation_costs::ExtraLoyaltyActivations> {
         use crate::linked_notes::{LinkKey, Noted};
         let row = [
             Noted::Turn(g.turn.number),
@@ -132,9 +148,14 @@ impl KeywordRules for GameRules4 {
             .records(&LinkKey::rule(MORE_LOYALTY_ROWS))
             .iter()
             .filter(|r| r[..3] == row)
-            .filter_map(|r| r[3].number())
-            .map(|n| n as u32)
-            .sum()
+            .filter_map(|r| {
+                Some(crate::activation_costs::ExtraLoyaltyActivations {
+                    ability: r[4].ability()?,
+                    n: r[3].number()? as u32,
+                    after: r[5].number()? as u32,
+                })
+            })
+            .collect()
     }
 
     fn custom_value(&self, g: &Game, name: &str, ctx: &Ctx) -> Option<i64> {

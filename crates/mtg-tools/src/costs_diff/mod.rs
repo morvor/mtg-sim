@@ -450,8 +450,44 @@ fn paid_in<'a>(game: &'a Game, tc: &TotalCost) -> Cow<'a, Game> {
     game
 }
 
+/// `rec` with each permanent's mana abilities that sacrifice it listed last. The reference
+/// goes through a permanent's mana abilities once, in the order listed, but a permanent can
+/// be tapped for mana and then sacrificed for more (CR 601.2g: the player activates them in
+/// any order), and no other order allows more.
+fn sacrifices_last(rec: &J) -> J {
+    let mut rec = rec.clone();
+    // Where each ability moved: (permanent, its index in the record) to its new index.
+    let mut moved: BTreeMap<(u64, u64), usize> = BTreeMap::new();
+    let permanents = rec.get_mut("permanents").and_then(J::as_array_mut);
+    for p in permanents.into_iter().flatten() {
+        let id = p["id"].as_u64().unwrap_or(0);
+        let Some(list) = p.get_mut("mana_abilities").and_then(J::as_array_mut) else {
+            continue;
+        };
+        let mut all: Vec<(usize, J)> = std::mem::take(list).into_iter().enumerate().collect();
+        all.sort_by_key(|(_, a)| a["sacrifice"].as_bool().unwrap_or(false));
+        for (new, (old, a)) in all.into_iter().enumerate() {
+            moved.insert((id, old as u64), new);
+            list.push(a);
+        }
+    }
+    let activated = rec
+        .pointer_mut("/engine/payment/mana_abilities")
+        .and_then(J::as_array_mut);
+    for a in activated.into_iter().flatten() {
+        let key = (a["source"].as_u64(), a["ability"].as_u64());
+        if let (Some(o), Some(i)) = key {
+            if let Some(new) = moved.get(&(o, i)) {
+                a["ability"] = J::from(*new);
+            }
+        }
+    }
+    rec
+}
+
 /// Compares one record.
 pub fn compare(rec: &J) -> Result<Outcome, Failure> {
+    let rec = &sacrifices_last(rec);
     let mut out = Outcome::default();
     let subj = subject(rec).map_err(Failure::Error)?;
     let x_raw = rec["x"].as_u64().unwrap_or(0);

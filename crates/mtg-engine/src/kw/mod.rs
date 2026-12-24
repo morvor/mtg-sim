@@ -452,10 +452,15 @@ pub trait KeywordRules: Sync + Send {
     ) -> Option<crate::mana::ManaRestriction> {
         None
     }
-    /// Additional times `p` may activate loyalty abilities of the planeswalker `src` this
+    /// Additional times `p` may activate one loyalty ability of the planeswalker `src` this
     /// turn (CR 606.3), on top of the usual once.
-    fn extra_loyalty_activations(&self, g: &Game, p: PlayerId, src: ObjectId) -> u32 {
-        0
+    fn extra_loyalty_activations(
+        &self,
+        g: &Game,
+        p: PlayerId,
+        src: ObjectId,
+    ) -> Vec<crate::activation_costs::ExtraLoyaltyActivations> {
+        vec![]
     }
     /// Evaluates a named [`Condition::Custom`] this implementation defines, if it's one.
     fn custom_condition(&self, g: &Game, name: &str, ctx: &Ctx) -> Option<bool> {
@@ -519,6 +524,18 @@ pub trait KeywordRules: Sync + Send {
         ctx: &crate::eval::Ctx,
     ) -> Option<bool> {
         None
+    }
+    /// Once the total cost of `spell` is locked in (CR 601.2f), and before any of it is paid:
+    /// activates the mana abilities (CR 601.2g) that put something where this keyword then
+    /// takes it from to pay part of `cost` ([`Self::pay_mana_otherwise`]): a permanent
+    /// sacrificed for mana, whose card is exiled for delve.
+    fn activate_mana_abilities_first(
+        &self,
+        g: &mut Game,
+        p: PlayerId,
+        spell: ObjectId,
+        cost: &Cost,
+    ) {
     }
     /// Once the total cost of `spell` is locked in (CR 601.2f), ways this keyword lets its
     /// controller pay part of it other than with mana, performed as the total cost is paid
@@ -1270,11 +1287,15 @@ pub fn became_unattached(g: &mut Game, obj: ObjectId) {
 }
 
 /// See [`KeywordRules::extra_loyalty_activations`].
-pub fn extra_loyalty_activations(g: &Game, p: PlayerId, src: ObjectId) -> u32 {
+pub fn extra_loyalty_activations(
+    g: &Game,
+    p: PlayerId,
+    src: ObjectId,
+) -> Vec<crate::activation_costs::ExtraLoyaltyActivations> {
     registry()
         .iter()
-        .map(|k| k.extra_loyalty_activations(g, p, src))
-        .sum()
+        .flat_map(|k| k.extra_loyalty_activations(g, p, src))
+        .collect()
 }
 
 /// See [`KeywordRules::added_mana_restriction`].
@@ -1463,6 +1484,16 @@ fn distinct_kinds_cast_with(chars: &Characteristics, opt: &CastOption) -> Vec<Ke
         }
     }
     out
+}
+
+/// CR 601.2g: activates the mana abilities keywords of the spell need activated before they
+/// pay part of its total cost (see [`KeywordRules::activate_mana_abilities_first`]).
+pub fn activate_mana_abilities_first(g: &mut Game, p: PlayerId, spell: ObjectId, cost: &Cost) {
+    for kw in distinct_kinds(&g.obj(spell).chars) {
+        for r in impls_for(kw.kind) {
+            r.activate_mana_abilities_first(g, p, spell, cost);
+        }
+    }
 }
 
 /// CR 601.2h: lets keywords of the spell pay part of its total cost other than with mana.
