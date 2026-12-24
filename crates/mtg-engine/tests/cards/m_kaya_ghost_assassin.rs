@@ -30,16 +30,32 @@ fn exiles_the_target_and_returns_it_next_upkeep() {
 
 #[test]
 fn may_exile_kaya_instead() {
-    cr!("606.3");
+    cr!("608.2d", "603.7");
+    ruling!(
+        "Kaya, Ghost Assassin",
+        "you choose whether to exile Kaya or that creature as the ability resolves"
+    );
     let mut t = TestGame::new(2);
     let kaya = t.battlefield(P0, "Kaya, Ghost Assassin");
     let bear = t.battlefield(P1, "Grizzly Bears");
-    t.answer(P0, DecisionKind::Option, Answer::Index(0));
+    let chosen = |t: &TestGame| {
+        t.asked()
+            .iter()
+            .any(|(p, d)| *p == P0 && matches!(d, Decision::ChooseOption { .. }))
+    };
     t.activate(P0, kaya, 0, &[Entity::Object(bear)]).unwrap();
+    // The Bears are targeted; which of the two to exile isn't chosen yet.
+    assert!(!chosen(&t));
+    t.answer(P0, DecisionKind::Option, Answer::Index(0));
     t.resolve_all();
+    assert!(chosen(&t));
     assert!(t.in_exile("Kaya, Ghost Assassin"));
     assert!(t.on_battlefield(bear));
+    assert_eq!(t.life(P0), 18);
+    // Kaya returns in P0's next upkeep, not in P1's.
     t.advance_to(P1, Step::Upkeep);
+    t.resolve_all();
+    assert!(t.in_exile("Kaya, Ghost Assassin"));
     t.advance_to(P0, Step::Upkeep);
     t.resolve_all();
     assert_eq!(t.named_on_battlefield("Kaya, Ghost Assassin").len(), 1);

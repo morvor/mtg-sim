@@ -126,6 +126,8 @@ fn enduring_angel_two_players_whose_copies_cant_transform_draw_the_game() {
     t.cast(P0, rift).go();
     t.resolve_all();
     assert_eq!(t.g.result, Some(GameResult::Draw), "{}", t.dump_log());
+    // Each copy's effect applied, though the copy couldn't transform.
+    assert_eq!((t.life(P0), t.life(P1)), (3, 3), "{}", t.dump_log());
 }
 
 #[test]

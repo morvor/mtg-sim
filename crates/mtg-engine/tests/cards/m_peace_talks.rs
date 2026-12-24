@@ -64,7 +64,7 @@ fn activated_abilities_cant_target() {
 
 #[test]
 fn triggered_abilities_can_still_target() {
-    cr!("115.4", "603.3d");
+    cr!("603.3d");
     let mut t = TestGame::new(2);
     let bears = t.battlefield(P1, "Grizzly Bears");
     peace(&mut t);
@@ -76,7 +76,7 @@ fn triggered_abilities_can_still_target() {
 
 #[test]
 fn the_turn_after_next_allows_targeting_again() {
-    cr!("115.4");
+    cr!("601.2c", "611.2a");
     let mut t = TestGame::new(2);
     peace(&mut t);
     t.advance_to(P1, Step::PrecombatMain);
@@ -99,9 +99,16 @@ fn in_multiplayer_it_affects_exactly_two_turns() {
         "In a multiplayer game it affects exactly two turns, not a full round of turns."
     );
     let mut t = TestGame::new(3);
+    let a = t.battlefield(P0, "Grizzly Bears");
+    let b = t.battlefield(P1, "Grizzly Bears");
     let c = t.battlefield(P2, "Grizzly Bears");
     peace(&mut t);
     // P0's turn and P1's turn are affected; P2's isn't.
+    t.attack(&[(a, Entity::Player(P1))], &[]);
+    assert_eq!(t.life(P1), 20);
+    t.advance_to(P1, Step::BeginningOfCombat);
+    t.attack(&[(b, Entity::Player(P0))], &[]);
+    assert_eq!(t.life(P0), 20);
     t.advance_to(P2, Step::BeginningOfCombat);
     t.attack(&[(c, Entity::Player(P0))], &[]);
     assert_eq!(t.life(P0), 18);

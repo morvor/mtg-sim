@@ -20,7 +20,7 @@ fn auras_with_enchant_creature_have_flash() {
 
 #[test]
 fn other_auras_and_spells_dont() {
-    cr!("702.5a");
+    cr!("117.1a", "302.1", "303.1", "702.5a");
     let mut t = TestGame::new(2);
     t.battlefield(P0, "Rootwater Shaman");
     let forest = t.battlefield(P0, "Forest");
@@ -31,6 +31,11 @@ fn other_auras_and_spells_dont() {
     assert!(t.cast(P0, wg).target(forest).try_go().is_err());
     let bear = t.hand(P0, "Grizzly Bears");
     assert!(t.cast(P0, bear).try_go().is_err());
+    // P0 can cast both of them in their main phase.
+    t.set_step(P0, Step::PrecombatMain);
+    t.cast(P0, wg).target(forest).go();
+    t.resolve();
+    t.cast(P0, bear).go();
     // Without the Shaman, Pacifism can't be cast now.
     let mut t = TestGame::new(2);
     let bear = t.battlefield(P1, "Grizzly Bears");

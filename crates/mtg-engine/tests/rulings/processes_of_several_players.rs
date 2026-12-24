@@ -186,23 +186,26 @@ fn indomitable_creativity_the_exiled_cards_enter_at_the_same_time() {
     // their library until an artifact or creature card is revealed and exiles that card.
     // Those players put the exiled cards onto the battlefield, then shuffle.": the reveals
     // are one per object, but the cards are put onto the battlefield by a separate
-    // instruction for those players, together. P1's Soul Warden sees P0's Bears.
-    let mut t = TestGame::new(2);
-    let mine = t.battlefield(P0, "Hill Giant");
-    let theirs = t.battlefield(P1, "Hill Giant");
-    t.library_top(P0, "Grizzly Bears");
-    t.library_top(P1, "Soul Warden");
-    t.lands(P0, "Mountain", 5);
-    let s = t.hand(P0, "Indomitable Creativity");
-    t.cast(P0, s)
-        .x(2)
-        .targets(&[Entity::Object(mine), Entity::Object(theirs)])
-        .go();
-    t.resolve();
-    t.resolve_all();
-    assert_eq!(t.named_on_battlefield("Grizzly Bears").len(), 1);
-    assert_eq!(t.named_on_battlefield("Soul Warden").len(), 1);
-    assert_eq!(gained(&t, P1), 1, "{}", t.dump_log());
+    // instruction for those players, together. Whoever's Soul Warden it is, it sees the other
+    // player's Bears (with one player after the other, it wouldn't in one of the two games).
+    for (warden, bears) in [(P1, P0), (P0, P1)] {
+        let mut t = TestGame::new(2);
+        let mine = t.battlefield(P0, "Hill Giant");
+        let theirs = t.battlefield(P1, "Hill Giant");
+        t.library_top(bears, "Grizzly Bears");
+        t.library_top(warden, "Soul Warden");
+        t.lands(P0, "Mountain", 5);
+        let s = t.hand(P0, "Indomitable Creativity");
+        t.cast(P0, s)
+            .x(2)
+            .targets(&[Entity::Object(mine), Entity::Object(theirs)])
+            .go();
+        t.resolve();
+        t.resolve_all();
+        assert_eq!(t.named_on_battlefield("Grizzly Bears").len(), 1);
+        assert_eq!(t.named_on_battlefield("Soul Warden").len(), 1);
+        assert_eq!(gained(&t, warden), 1, "{warden}: {}", t.dump_log());
+    }
 }
 
 #[test]

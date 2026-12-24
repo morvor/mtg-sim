@@ -4,6 +4,7 @@
 //! (item diff-triage-1: costs-diff game seed 2,000,860 offered X = 1 for Empty the Pits).
 
 use crate::r601_audit_common::*;
+use mtg_engine::decision::Decision;
 use mtg_engine::object::{CastMethod, Zone};
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
@@ -130,9 +131,21 @@ fn a_player_who_exiles_nothing_has_the_casting_reversed() {
     let angler = t.hand(P0, "Gurmag Angler");
     t.answer_choose(P0, &[]);
     assert!(t.cast_with(P0, angler, &[]).is_err());
+    // The Vassal had been sacrificed by then: its card was the one delve could exile.
+    let asked = t.asked();
+    let offered: Vec<usize> = asked
+        .iter()
+        .filter_map(|(_, d)| match d {
+            Decision::ChooseEntities { candidates, .. } => Some(candidates.len()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(offered, [1]);
     assert!(t.on_battlefield(vassal));
+    assert!(t.g.player(P0).graveyard.is_empty());
     assert!(t.in_hand(P0, "Gurmag Angler"));
     assert_eq!(t.g.player(P0).mana_pool.total(), 0);
+    assert_eq!(untapped_lands(&t, P0), 4);
 }
 
 #[test]
