@@ -2976,10 +2976,7 @@ Left by the review fixes of work item cr-update-2026-11 (Dec 12).
 - **"For each Aura and Equipment attached to it" looks only at the battlefield** (S). Stangg, Echo Warrior and Arna Kennerüd,
   Skycaptain create a token copy of each permanent attached to a creature; if the creature died or phased out in response, what
   was attached to it as it last existed there isn't used (CR 608.2h).
-- **Two questions with garbled words** (S, wording only; `prompts.rs`). "You may sacrifice a land. If you do, you P1s may copy Chain of
-  Silence ...": in `read_by`, "you" inside an `AsPlayer` is that player, not the one performing the whole instruction. "Pay {1}? If you do,
-  you ats the beginning of the next end step, p1 draws a card": a delayed trigger has no player to put before it. The seat property doesn't
-  know "P1s" and "p1" as players, so it reports such a game (`mtg-sim --properties --property seat --seed 241223`, games 20 and 52).
+- ~~Two questions with garbled words~~ (`prompts.rs`): fixed by engine-fixes-dec24-1 (Dec 24).
 - **A hybrid Phyrexian symbol announced as one of its colors is still removed by a reduction of the other** (S, very rare: Tamiyo, Compleated Sage
   {2}{G}{G/U/P}{U}, its {G/U/P} announced as {U}, with two Defilers of Vigor; CR 601.2b). `hybrid-half-for-a-reduction` (decided) has a reduction see
   the half announced; `hold_announced_life` (`cost_rules.rs`) takes only the symbols announced as 2 life out of the cost while it's reduced. The
