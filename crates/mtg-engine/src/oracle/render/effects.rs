@@ -10365,6 +10365,11 @@ impl Renderer<'_> {
         };
         let vp = match action {
             K::Proliferate => self.repeated("proliferate", n),
+            // Every damage marked on it (CR 701.69a).
+            K::Heal if has_what && matches!(n, Value::Const(-1)) => {
+                let w = self.sel(what, Case::Obj);
+                return format!("all damage already dealt to {w} is healed");
+            }
             K::Investigate => self.repeated("investigate", n),
             K::Populate => self.repeated("populate", n),
             K::TimeTravel => self.repeated("time travel", n),

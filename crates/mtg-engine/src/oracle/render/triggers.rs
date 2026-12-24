@@ -229,7 +229,19 @@ impl Renderer<'_> {
                 .unwrap_or_default(),
             _ => Vec::new(),
         };
-        let trig = self.trigger_text(&t.trigger);
+        let mut trig = self.trigger_text(&t.trigger);
+        // "Whenever a creature blocks ~": once for each blocker, as "whenever ~ becomes
+        // blocked by a creature" (CR 509.3d).
+        if let TriggerCond::BlockedByCreature {
+            attacker: Filter::Source,
+            ..
+        } = &t.trigger
+        {
+            let other_way = trig
+                .strip_prefix("whenever ~ becomes blocked by ")
+                .map(|by| format!("whenever {{alt:~ becomes blocked by {by}|{by} blocks ~}}"));
+            trig = other_way.unwrap_or(trig);
+        }
         self.trigger_names_opponent =
             trig.contains("an opponent controls") || trig.contains("your opponents control");
         let saved_salient = self.self_salient;

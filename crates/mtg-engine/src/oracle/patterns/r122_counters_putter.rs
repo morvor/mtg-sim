@@ -242,12 +242,21 @@ fn put_counters_def(l: &str) -> Option<ReplacementDef> {
             .strip_prefix(" counters")?,
         None => r,
     };
-    let ok_tail = match (on_players.is_some(), kind.is_some()) {
-        (true, _) => " on that permanent or player instead",
-        (false, false) => " on that permanent instead",
-        (false, true) => " on it instead",
+    let on = r.strip_prefix(" on ")?.strip_suffix(" instead")?;
+    let ok = if on_players.is_some() {
+        on == "that permanent or player"
+    } else {
+        // "it", "that permanent", or the kind of permanent the text named ("on a creature
+        // you control ... on that creature").
+        let named = who.strip_suffix(" you control").unwrap_or(who);
+        let named = named.split_once(' ').map_or("", |(_, noun)| noun);
+        matches!(on, "it" | "that permanent")
+            || (matches!(
+                named,
+                "creature" | "artifact" | "enchantment" | "land" | "planeswalker"
+            ) && on.strip_prefix("that ") == Some(named))
     };
-    if r != ok_tail {
+    if !ok {
         return None;
     }
     Some(ReplacementDef {
@@ -324,8 +333,19 @@ mod tests {
             "if you would put one or more counters on a permanent you control, put that many plus one of each of those kinds of counters on that permanent instead",
             "if you would put one or more counters on a creature or planeswalker you control or on yourself, put that many plus one of each of those kinds of counters on that permanent or player instead",
             "if you would put one or more +1/+1 counters on a creature you control, put that many plus one +1/+1 counters on it instead",
+            "if you would put one or more counters on a creature you control, put twice that many of each of those kinds of counters on that creature instead",
+            "if you would put one or more charge counters on an artifact you control, put twice that many charge counters on that artifact instead",
+            "if you would put one or more +1/+1 counters on a creature you control, put twice that many +1/+1 counters on that creature instead",
         ] {
             assert!(put_counters_def(l).is_some(), "{l}");
+        }
+        for l in [
+            // Another permanent, or another kind of counter.
+            "if you would put one or more counters on a creature you control, put twice that many of each of those kinds of counters on that artifact instead",
+            "if you would put one or more charge counters on an artifact you control, put twice that many +1/+1 counters on that artifact instead",
+            "if you would put one or more counters on a creature you control, put twice that many of each of those kinds of counters on that creature or player instead",
+        ] {
+            assert!(put_counters_def(l).is_none(), "{l}");
         }
     }
 }

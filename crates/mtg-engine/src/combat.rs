@@ -395,13 +395,9 @@ impl Game {
                 }
                 // "can't attack a permanent you control": a planeswalker or battle that
                 // player controls (not one they protect).
-                Restriction::CantAttackPermanentsOf {
-                    attackers,
-                    controller,
-                } => {
+                Restriction::CantAttackPermanents { attackers, what } => {
                     let ctx = Ctx::new(*s, *c);
-                    matches!(target, Entity::Object(o)
-                        if self.player_filter_matches(controller, self.obj(o).controller, &ctx))
+                    matches!(target, Entity::Object(o) if self.matches(o, what, &ctx))
                         && self.restriction_applies(id, attackers, &ctx, locked)
                 }
                 _ => false,

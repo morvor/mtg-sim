@@ -2830,6 +2830,15 @@ impl Game {
                 m.etb.tapped = false;
                 vec![ReplEvent::Move(m)]
             }
+            (ReplacementAction::EnterAttacking, ReplEvent::Move(mut m)) => {
+                m.etb.tapped = true;
+                // What another effect says it's attacking still applies (CR 508.4e).
+                if m.etb.attacking.is_none() {
+                    let p = self.entering_controller(&m);
+                    m.etb.attacking = crate::combat::choose_attack_target_for_new_attacker(self, p);
+                }
+                vec![ReplEvent::Move(m)]
+            }
             (ReplacementAction::EnterWithCounters(k, v), ReplEvent::Move(mut m)) => {
                 let n = self.enter_counters_amount(&ctx, cand.source, &m, &v);
                 if k.as_str() == crate::ability::EACH_KIND_ON_SOURCE {

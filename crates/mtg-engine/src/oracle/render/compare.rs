@@ -799,6 +799,12 @@ pub const EQUIVALENCES: &[Equivalence] = &[
               (see [`token_eq`]).",
     },
     Equivalence {
+        pattern: r"\bthat artifact creature enters\b",
+        replacement: "it enters",
+        why: "Wording only (anaphora): \"If you cast a spell this way, that artifact creature \
+              enters with a finality counter on it\": the permanent the spell becomes.",
+    },
+    Equivalence {
         pattern: r"\bthat (creature or planeswalker|creature or vehicle|artifact or creature|spell or ability)\b",
         replacement: "it",
         why: "Wording only (anaphora): \"that creature or planeswalker\" refers back to the \

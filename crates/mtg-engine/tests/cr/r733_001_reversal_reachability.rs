@@ -1216,6 +1216,7 @@ fn replacement_action_now(a: &ReplacementAction, now: &mut Now) {
         ReplacementAction::TokenCopiesInstead { .. } => now.events.push(Ev::Enters),
         ReplacementAction::EnterTapped
         | ReplacementAction::EnterUntapped
+        | ReplacementAction::EnterAttacking
         | ReplacementAction::EnterWithCounters(..)
         | ReplacementAction::EnterAsCopy { .. }
         | ReplacementAction::EnterUnderControl(_)

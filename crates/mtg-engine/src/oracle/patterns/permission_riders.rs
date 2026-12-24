@@ -59,7 +59,15 @@ fn enters_rider(x: &str) -> Option<(Effect, bool)> {
         "~ enters ",
     ]
     .iter()
-    .find_map(|p| x.strip_prefix(p))?;
+    .find_map(|p| x.strip_prefix(p))
+    // "that artifact creature enters ...".
+    .or_else(|| {
+        let (kinds, r) = x.strip_prefix("that ")?.split_once(" enters ")?;
+        kinds
+            .split(' ')
+            .all(|k| crate::types::CardType::from_word(k).is_some())
+            .then_some(r)
+    })?;
     let (parts, tapped) = if r == "tapped" {
         (vec![Effect::EnterTapped], true)
     } else {

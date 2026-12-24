@@ -184,7 +184,15 @@ pub fn copy_extra_counters(
             let mut c = x.ctx.clone();
             c.source = Some(id);
             let k = g.eval_value(n, &c).max(0) as u32;
-            if k > 0 {
+            if kind.as_str() == EACH_KIND_ON_COPIED {
+                // "the same number and kinds of counters the copied permanent has on it".
+                let on_it = copied.map(|o| &g.obj(o).counters).into_iter().flatten();
+                out.added.extend(
+                    on_it
+                        .filter(|(_, on)| **on > 0 && k > 0)
+                        .map(|(kind, on)| (kind.clone(), on * k)),
+                );
+            } else if k > 0 {
                 out.added.push((kind.clone(), k));
             }
         }

@@ -222,15 +222,6 @@ impl Renderer<'_> {
             "skip extra turns" => {
                 "if a player would begin an extra turn, that player skips that turn instead".into()
             }
-            "tap_total_power:Crew:toughness" => {
-                format!("{m} crews Vehicles using its toughness rather than its power")
-            }
-            "tap_total_power:Saddle:toughness" => {
-                format!("{m} saddles Mounts using its toughness rather than its power")
-            }
-            "tap_total_power:Station:toughness" => {
-                format!("{m} stations permanents using its toughness rather than its power")
-            }
             // "Enchanted creature can't attack, block, or crew Vehicles."
             "tap_total_power:Crew:attached can't" => {
                 let a = self.attached_noun();
