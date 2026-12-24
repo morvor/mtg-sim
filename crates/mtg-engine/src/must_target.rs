@@ -247,8 +247,8 @@ pub(crate) fn goes_together(
 
 /// Each way of obeying more of the effects by putting an object that must be chosen in the
 /// place of one of the `targets` of the `modes`, or by choosing it too where there can be more
-/// targets; none if the targets are already ones the player may choose. `ctx`: of the spell or ability, no defending player chosen with its
-/// targets.
+/// targets; none if the targets are already ones the player may choose. `ctx`: of the spell or
+/// ability, no defending player chosen with its targets.
 pub(crate) fn ways(
     g: &Game,
     required: &Required,

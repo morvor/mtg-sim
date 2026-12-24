@@ -1087,8 +1087,9 @@ impl Game {
     /// Asks the controller to choose targets for each slot. Returns None if impossible.
     /// `only_players`, if given, are the only players that may be chosen as targets ("each
     /// mode must target a different player", see `mode_players`). `costs`: the costs of a spell
-    /// being cast that depend on its targets, with the modes before this one. `choosing`: what must
-    /// be among the targets. Returns the targets per slot and, for slots chosen for each player, the player each target is for.
+    /// being cast that depend on its targets, with the modes before this one. `choosing`: what
+    /// must be among the targets. Returns the targets per slot and, for slots chosen for each
+    /// player, the player each target is for.
     #[allow(clippy::type_complexity)]
     fn choose_targets_for(
         &mut self,
@@ -1448,7 +1449,8 @@ impl Game {
     /// of the effects that say that an object must be chosen as a target (CR 601.2c,
     /// `must_target`): the player's other targets stay as far as they're legal with it. Of
     /// several ways, the first one the spell can be paid for with, that has as many targets as
-    /// were chosen and changes only one target if there is one. (`before`: the context before any target was chosen.)
+    /// were chosen and changes only one target if there is one. (`before`: the context before any
+    /// target was chosen.)
     #[allow(clippy::too_many_arguments)]
     fn obey_must_target(
         &mut self,

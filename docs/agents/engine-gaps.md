@@ -3018,8 +3018,8 @@ Found by its review; all pre-existing.
   {W}{B}, {1} and {1}: 0 mana and 4 life, or {C} and 2 life). (That one is fixed by leftovers-dec23-1.) `settle-diff`: a permanent with both a regeneration shield and umbra armor,
   whose controller chose umbra armor (`replacement_choices_for_permanents_destroyed_together_...`): the reference knows only regeneration,
   and `kept_by_replacement` (`settle_diff/known.rs`) explains umbra armor only beside a destruction, not beside its `regenerated`.
-  `layers-diff`: a "trample over planeswalkers" counter (`super_adaptoid_gets_a_counter_of_each_trample_variant`): the reference has the
-  fifteen keywords of CR 122.1b without their variants, so such a board should be skipped.
+  `layers-diff`: a "trample over planeswalkers" counter (`super_adaptoid_gets_a_counter_of_each_trample_variant`): the reference had the
+  fifteen keywords of CR 122.1b without their variants. (Done with user-decisions-dec23-d, Dec 24: the reference knows a keyword's variants.)
 
 ## Left by the review of research-settled-1, point 2 (Dec 23)
 
