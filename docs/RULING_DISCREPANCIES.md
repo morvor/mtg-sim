@@ -458,7 +458,7 @@ no clear explanation goes to the coordinator as a conflict case first.
 - Ruling, Season of the Witch (2013-09-20): "At the beginning of every end step, regardless of whose turn it is, the second ability triggers. When it resolves every creature that could have been declared as an attacker during that turn’s Declare Attackers Step but wasn’t will be destroyed."
 - Conflicts with: the card's Oracle text, which destroys only creatures that are untapped then: "At the beginning of the end step, destroy all untapped creatures that didn't attack this turn, except for creatures that couldn't attack."
 - Evidence: the ruling explains which creatures "couldn't attack" and leaves out the card's "untapped". A creature has to be untapped to be declared as an attacker (CR 508.1a), so the two agree for one that stays untapped, the usual case; a creature that could have attacked, didn't, and was tapped later in the turn (to pay a cost, by an effect) isn't destroyed. Found by work item judge-audit-3 (Dec 24): the blind judge noticed it too and followed the Oracle text.
-- Engine: only the creatures that are untapped as the ability resolves are destroyed.
+- Engine: only the creatures that are untapped as the ability resolves are destroyed. And once some creature attacked, only those that could have joined that attack (decided by the user, Dec 23: a second one with Silent Arbiter couldn't), where the ruling's words can be read as every creature that some other attack could have included.
 - Recorded: no exemption: the ruling stays cited for which creatures could have attacked; register `could-attack-is-an-attack-option-as-attackers-are-declared`; test `tests/cards/m_season_of_the_witch.rs` (`tapped_creatures_survive`).
 
 ## Misleading rulings

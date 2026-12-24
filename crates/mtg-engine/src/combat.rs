@@ -1133,6 +1133,9 @@ struct Declarations<'a> {
     /// that does.
     max: u32,
     best: &'a [(ObjectId, Entity)],
+    /// The attack made, if any creature attacked: only declarations with these attackers
+    /// and others count, and only the others' costs.
+    made: &'a [(ObjectId, Entity)],
 }
 
 impl Declarations<'_> {
@@ -1146,22 +1149,25 @@ impl Declarations<'_> {
     /// that doesn't have to can't attack instead of one that attacks if able, CR 508.1d),
     /// with a few others: those a creature needs that can't attack alone, or unless others
     /// attack (Mogg Flunkies, Orcish Conscripts, Scarred Puma), or those that attack if
-    /// able. If none of these is legal, any other is looked for. `tries`: how many
-    /// declarations with a few others are tried.
+    /// able. If none of these is legal, any other is looked for. If an attack was made
+    /// (`made`), it's one that adds the creature, and a few others, to that attack. `tries`:
+    /// how many declarations with a few others are tried.
     fn including(&self, creature: ObjectId, tries: u32) -> Option<Vec<(ObjectId, Entity)>> {
-        if self.best.iter().any(|(c, _)| *c == creature) {
-            return Some(self.best.to_vec());
+        let joining = !self.made.is_empty();
+        let start = if joining { self.made } else { self.best };
+        if start.iter().any(|(c, _)| *c == creature) {
+            return Some(start.to_vec());
         }
         let (_, targets) = self.options.iter().find(|(c, _)| *c == creature)?;
-        let mut starts = vec![self.best.to_vec()];
-        if self.best.len() > 1 {
-            starts.extend((0..self.best.len()).map(|i| {
-                let mut without = self.best.to_vec();
+        let mut starts = vec![start.to_vec()];
+        if !joining && start.len() > 1 {
+            starts.extend((0..start.len()).map(|i| {
+                let mut without = start.to_vec();
                 without.remove(i);
                 without
             }));
         }
-        if !self.best.is_empty() {
+        if !joining && !start.is_empty() {
             starts.push(vec![]);
         }
         let mut budget = tries;
@@ -1178,7 +1184,7 @@ impl Declarations<'_> {
         }
         let alone = targets
             .iter()
-            .any(|t| self.obeys_restrictions(&[(creature, *t)]));
+            .any(|t| self.obeys_restrictions(&[self.made, &[(creature, *t)]].concat()));
         let mut others = self.companions(creature);
         if alone {
             others.retain(|(c, _)| self.required(*c));
@@ -1190,6 +1196,25 @@ impl Declarations<'_> {
         let found = (1..=most).find_map(|n| with(&others, n));
         if found.is_some() || self.reqs.is_empty() {
             return found;
+        }
+        if joining {
+            // "If this creature attacks, all creatures you control attack if able" (Viashino
+            // Bey): with every other one that could join, too.
+            let mut decl = self.made.to_vec();
+            let others = others.iter().filter(|(c, _)| self.required(*c));
+            for (c, ts) in std::iter::once(&(creature, targets.clone())).chain(others) {
+                let joined = ts
+                    .iter()
+                    .filter(|t| !attack_requires_cost(self.g, &[(*c, **t)]))
+                    .map(|t| [&decl[..], &[(*c, *t)]].concat())
+                    .find(|d| self.rules.room(d).is_some());
+                decl = joined.unwrap_or(decl);
+            }
+            let mut budget = 1;
+            let joined = decl.iter().any(|(c, _)| *c == creature);
+            return joined
+                .then(|| self.extend(&[], 0, &mut decl, &mut budget))
+                .flatten();
         }
         // The creatures that matter to it come first, so that the search ends early; on a
         // big board only those are searched, and many of them only for "if a creature
@@ -1220,11 +1245,11 @@ impl Declarations<'_> {
         self.reqs.iter().any(|r| r.creature() == Some(creature))
     }
 
-    /// The creatures that could attack with `creature`: those without conditions of their
-    /// own first.
+    /// The creatures that could attack with `creature` (and with those that do, if an attack
+    /// was made): those without conditions of their own first.
     fn companions(&self, creature: ObjectId) -> Vec<(ObjectId, Vec<Entity>)> {
         let mut v = self.options.to_vec();
-        v.retain(|(c, _)| *c != creature);
+        v.retain(|(c, _)| *c != creature && !self.made.iter().any(|(m, _)| m == c));
         v.sort_by_key(|(c, _)| {
             self.rules.cant_alone.contains(c) || self.rules.min_others.contains_key(c)
         });
@@ -1244,7 +1269,8 @@ impl Declarations<'_> {
             return None;
         }
         *budget -= 1;
-        if attack_requires_cost(self.g, decl) {
+        // (Every declaration tried starts with the attack made.)
+        if attack_requires_cost(self.g, &decl[self.made.len()..]) {
             return None;
         }
         if n == 0 {
@@ -1277,25 +1303,28 @@ impl Declarations<'_> {
     }
 }
 
-/// Notes the creatures that could be declared as attackers now (`TurnHistory::could_attack`:
+/// The creatures that could be declared as attackers now (`TurnHistory::could_attack`:
 /// "except for creatures that couldn't attack", Season of the Witch's rulings): able to
 /// attack something without paying a cost to attack it, as a player isn't required to pay
 /// one (CR 508.1d; registers `could-attack-is-an-attack-option-as-attackers-are-declared`,
-/// `could-attack-if-its-cost-to-attack-could-be-paid`). `max` and `best`: [`best_attack`].
-fn note_who_could_attack(
-    g: &mut Game,
+/// `could-attack-if-its-cost-to-attack-could-be-paid`). If an attack is `made`, those that
+/// could join it, alone or with others that stay home (Silent Arbiter's one attacker leaves
+/// no room for another). `max` and `best`: [`best_attack`].
+fn who_could_attack(
+    g: &Game,
     options: &[(ObjectId, Vec<Entity>)],
     reqs: &[AttackRequirement],
     max: u32,
     best: &[(ObjectId, Entity)],
-) {
+    made: &[(ObjectId, Entity)],
+) -> Vec<ObjectId> {
     let unlisted: Vec<ObjectId> = options
         .iter()
         .map(|(c, _)| *c)
         .filter(|c| !g.history.could_attack.contains(c))
         .collect();
     if unlisted.is_empty() {
-        return;
+        return vec![];
     }
     let declarations = Declarations {
         g,
@@ -1304,6 +1333,7 @@ fn note_who_could_attack(
         reqs,
         max,
         best,
+        made,
     };
     let tries = (20_000 / unlisted.len() as u32).clamp(200, 2_000);
     let mut could: Vec<ObjectId> = Vec::new();
@@ -1316,7 +1346,7 @@ fn note_who_could_attack(
     could.sort();
     could.dedup();
     could.retain(|c| !g.history.could_attack.contains(c));
-    g.history.could_attack.extend(could);
+    could
 }
 
 /// "[creature] can't attack (block) unless at least N other creatures attack (block)"
@@ -2071,7 +2101,6 @@ pub fn declare_attackers_step(g: &mut Game) {
     let options = attack_options(g);
     let reqs = attack_requirements(g);
     let (max, best) = best_attack(g, &options, &reqs);
-    note_who_could_attack(g, &options, &reqs, max, &best);
     crate::combat_export::attack_begins(g, &options, &reqs, max);
     // "You choose which creatures attack this turn" (Master Warcraft).
     let chooser = crate::attack_choice::attack_decider(g).filter(|p| *p != ap);
@@ -2111,11 +2140,15 @@ pub fn declare_attackers_step(g: &mut Game) {
             })
         });
     let snapshot = may_cost.then(|| g.clone());
+    let could = who_could_attack(g, &options, &reqs, max, &best, &declared);
+    g.history.could_attack.extend(could);
     if !perform_attack_declaration(g, ap, declared, &had_to, true) {
         if let Some(snapshot) = snapshot {
             // CR 508.1j / 734: the costs couldn't be paid; return to the moment before the
             // declaration and declare a legal attack that needs no payment.
             g.roll_back(snapshot);
+            let could = who_could_attack(g, &options, &reqs, max, &best, &best);
+            g.history.could_attack.extend(could);
             let had_to = creatures_that_had_to_attack(&reqs, &best);
             perform_attack_declaration(g, ap, best, &had_to, false);
         }

@@ -478,7 +478,8 @@ pub struct TurnHistory {
     #[serde(default)]
     pub attacking_players: BTreeSet<PlayerId>,
     /// The creatures that could have been declared as attackers during this turn's
-    /// declare attackers steps, as each began ([`crate::ability::Filter::CouldAttackThisTurn`]).
+    /// declare attackers steps, as each began: with those that were, if any were
+    /// ([`crate::ability::Filter::CouldAttackThisTurn`]).
     #[serde(default)]
     pub could_attack: Vec<ObjectId>,
     /// (source, permanent) for each permanent tapped this turn to pay a cost of an

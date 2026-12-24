@@ -1897,8 +1897,9 @@ pub enum Filter {
     /// 602.2b; recorded as the cost is paid, `TurnHistory::tapped_for_costs`).
     TappedToPayForAbilitiesOf(Box<Sel>),
     /// Could have been declared as an attacker during this turn's declare attackers step
-    /// (any of them): "creatures that couldn't attack" are the others (Season of the
-    /// Witch; recorded as each declare attackers step begins, `combat.rs`).
+    /// (any of them), with the attackers that were declared if there were any: "creatures
+    /// that couldn't attack" are the others (Season of the Witch; recorded as attackers are
+    /// declared, `combat.rs`).
     CouldAttackThisTurn,
     /// Was declared as an attacker in the current combat (CR 508.1): "creatures that
     /// player controls that didn't attack" as attackers are declared.
