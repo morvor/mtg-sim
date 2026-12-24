@@ -3529,10 +3529,96 @@ fn plan_mana(
         spend.beginning,
         repeats,
     );
-    if let Some(plan) = solve_payment(g, p, &reqs, spend, &Means::of(g, p, spend, &sources)) {
-        return Some(fewer_objects(g, p, &reqs, spend, sources, plan));
+    let means = Means::of(g, p, spend, &sources);
+    let plan = solve_payment(g, p, &reqs, spend, &means).and_then(|plan| {
+        let plan = fewer_objects(g, p, &reqs, spend, sources.clone(), plan);
+        as_it_works(g, p, plan, spend, reserve)
+    });
+    plan.or_else(|| plan_with_filters(g, p, &reqs, spend, reserve, &sources))
+}
+
+/// `plan` as it works: if the mana of some of its activations depends on the object they take
+/// ([`ManaSource::exact`]), the order matters, and those after the last mana ability that costs
+/// mana are put in one that works ([`in_a_working_order`]). `None` if none is found.
+fn as_it_works(
+    g: &Game,
+    p: PlayerId,
+    mut plan: Plan,
+    spend: &SpendContext,
+    reserve: Option<ObjectId>,
+) -> Option<Plan> {
+    let filter = plan.iter().rposition(|(s, _)| s.mana.is_some());
+    let start = filter.map_or(0, |at| at + 1);
+    let changing = plan.iter().filter(|(s, _)| s.changes_what_counts());
+    if changing.count() < 2 || !plan[start..].iter().any(|(s, _)| s.exact) {
+        return Some(plan);
     }
-    plan_with_filters(g, p, &reqs, spend, reserve, &sources)
+    let mut then = looking_ahead(g);
+    crate::costs_export::untracked(|| {
+        activate_plan(&mut then, p, &plan, spend, reserve, |_, k| k == start)
+    })?;
+    let rest = plan.split_off(start);
+    let mut tries = rest.len() + MAX_TO_ORDER;
+    plan.extend(in_a_working_order(
+        &then, p, rest, spend, reserve, &mut tries,
+    )?);
+    Some(plan)
+}
+
+/// How many activations are looked ahead to for the order of one payment, besides those of the
+/// order tried first ([`in_a_working_order`]).
+const MAX_TO_ORDER: usize = 40;
+
+/// `plan`, with its activations in an order in which each makes the mana planned for it; `None`
+/// if none is found. What one takes can be what the mana of another counts, or what the other
+/// takes: Squandered Resources ("Sacrifice a land: Add one mana of any type the sacrificed land
+/// could produce.") sacrifices Nykthos, Shrine to Nyx before a creature that adds to its devotion
+/// is taken; but Lake of the Dead sacrifices a land that's a Swamp because of Urborg, Tomb of
+/// Yawgmoth before Squandered Resources sacrifices Urborg. They're activated on copies of the
+/// game, at most `tries` in all; the order they're in is tried first.
+fn in_a_working_order(
+    g: &Game,
+    p: PlayerId,
+    mut plan: Plan,
+    spend: &SpendContext,
+    reserve: Option<ObjectId>,
+    tries: &mut usize,
+) -> Option<Plan> {
+    if plan.is_empty() {
+        return Some(plan);
+    }
+    let of = |g: &Game, t: ManaType| {
+        let pool = &g.player(p).mana_pool.mana;
+        pool.iter().filter(|m| m.ty == t).count()
+    };
+    for k in 0..plan.len() {
+        // (Those that change nothing the others count stay where they are.)
+        if k > 0 && !(plan[0].0.changes_what_counts() && plan[k].0.changes_what_counts()) {
+            continue;
+        }
+        *tries = tries.checked_sub(1)?;
+        plan[..=k].rotate_right(1);
+        let (_, types) = &plan[0];
+        let mut then = looking_ahead(g);
+        let keep = kept_for_later(g, &planned_infos(g, &plan, spend));
+        let activated = crate::costs_export::untracked(|| {
+            activate_planned(&mut then, p, &plan[0], keep, 0, reserve)
+        });
+        let made = |t: &ManaType| {
+            let planned = types.iter().filter(|u| *u == t).count();
+            of(&then, *t) >= of(g, *t) + planned
+        };
+        if activated.is_some() && types.iter().all(made) {
+            let rest = plan[1..].to_vec();
+            if let Some(rest) = in_a_working_order(&then, p, rest, spend, reserve, tries) {
+                plan.truncate(1);
+                plan.extend(rest);
+                return Some(plan);
+            }
+        }
+        plan[..=k].rotate_left(1);
+    }
+    None
 }
 
 /// How many objects a plan's activations take (sacrifice, exile, discard or tap), their own
@@ -3965,8 +4051,6 @@ struct Planner<'a> {
     life_used: u32,
     /// The damage the use of each source deals to the player ([`ManaSource::damage`]).
     source_damage: Vec<u32>,
-    /// Whether each source's mana depends on the object it takes ([`ManaSource::exact`]).
-    exact: Vec<bool>,
     /// Life paid so far for symbols (Phyrexian mana): it must be left after the damage
     /// the sources in use deal.
     symbol_life: u32,
@@ -4220,7 +4304,6 @@ impl<'a> Planner<'a> {
             source_life: sources.iter().map(|s| s.life).collect(),
             life_used: 0,
             source_damage: sources.iter().map(|s| s.damage).collect(),
-            exact: sources.iter().map(|s| s.exact).collect(),
             symbol_life: 0,
             life_needed: false,
             life,
@@ -4272,11 +4355,8 @@ impl<'a> Planner<'a> {
     /// - those whose costs take no object for good, so that they count what the others take: first
     ///   those that tap others, which may then be taken for good;
     /// - those that pay the cost of a mana ability ([`FirstCost`]), then that ability;
-    /// - the others: first those whose mana depends on the object they take (the mana Nykthos,
-    ///   Shrine to Nyx could make, sacrificed to Squandered Resources, before a creature that
-    ///   adds to its devotion is taken), then those that sacrifice or exile their own
-    ///   permanent, or deal damage (after those whose costs take life: CR 119.4), then those
-    ///   whose costs take others.
+    /// - the others: first those that sacrifice or exile their own permanent, or deal damage
+    ///   (after those whose costs take life: CR 119.4), then those whose costs take others.
     ///
     /// Of those whose costs take other objects, one whose permanent another's cost could take
     /// comes before that one: Molt Tender is tapped for mana, and then Ashnod's Altar
@@ -4288,6 +4368,9 @@ impl<'a> Planner<'a> {
     /// An ability that sacrifices or exiles its own permanent comes after that permanent's
     /// others: Ancient Tomb is tapped for {C}{C}, and then sacrificed for {B} (Rain of Filth).
     /// If it pays the cost of a mana ability, they come before all that pay it.
+    ///
+    /// (Where the mana of some depends on the object they take, another order may be needed:
+    /// [`in_a_working_order`].)
     fn in_order(&self, acts: &mut [(usize, bool)]) {
         let gone = acts
             .iter()
@@ -4327,7 +4410,7 @@ impl<'a> Planner<'a> {
     }
 
     /// What source `s` goes by in [`Planner::in_order`].
-    fn place(&self, s: usize, pays_first: bool) -> (u8, [bool; 5], usize) {
+    fn place(&self, s: usize, pays_first: bool) -> (u8, bool, bool, bool, bool, usize) {
         let takes = self.sac[s].takes() > 0;
         let taps = self.sac[s].tap_count > 0 && self.sac[s].count == 0;
         let damage = self.source_damage[s] > 0;
@@ -4340,12 +4423,7 @@ impl<'a> Planner<'a> {
         } else {
             3
         };
-        let not_exact = !self.exact[s];
-        (
-            part,
-            [!taps, not_exact, takes, damage, !self.sac[s].taps_self],
-            s,
-        )
+        (part, !taps, takes, damage, !self.sac[s].taps_self, s)
     }
 
     /// For each source not in use: activating it too would leave the sources in use

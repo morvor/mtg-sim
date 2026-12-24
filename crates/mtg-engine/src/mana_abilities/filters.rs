@@ -135,7 +135,7 @@ impl WithFilter<'_> {
         let cost = expand(self.f.mana.as_ref()?, None)?;
         let spend = payer_spend(g, p, &cost_spend(self.f));
         // Its cost is paid without taking any object if possible; then with any source; then
-        // sparing the objects that left it too little to make.
+        // sparing the objects that left it, or what comes after it, too little to make.
         let mut spared: Vec<ObjectId> = self.others.iter().flat_map(|s| s.could_take()).collect();
         for round in 0..=MAX_SPARING {
             let first = FirstCost {
@@ -164,7 +164,8 @@ impl WithFilter<'_> {
 
     /// `plan` if the filter makes what's planned once its cost is paid; otherwise with the rest
     /// planned anew with what there is then. If there's no such plan, the objects taken to pay
-    /// its cost that the filter counts.
+    /// its cost that the filter counts; or all, if it's what comes after the filter that doesn't
+    /// work then ([`as_it_works`]).
     fn as_it_turns_out(&self, mut plan: Plan) -> Result<Plan, Vec<ObjectId>> {
         let at = |plan: &Plan| plan.iter().position(|(s, _)| s.mana.is_some());
         let f = plan[at(&plan).ok_or_else(Vec::new)?].0.clone();
@@ -173,12 +174,13 @@ impl WithFilter<'_> {
         let paid = plan[paying(&plan).ok_or_else(Vec::new)?].to_vec();
         for _ in 0..3 {
             let end = at(&plan).ok_or_else(Vec::new)?;
-            if !plan[..end].iter().any(|(s, _)| s.changes_what_counts()) {
-                return Ok(plan);
-            }
-            let then = self.looking_ahead(&plan, 0).ok_or_else(Vec::new)?;
-            if as_planned(&plan, &then.ways) {
-                return Ok(plan);
+            let works = !plan[..end].iter().any(|(s, _)| s.changes_what_counts()) || {
+                let then = self.looking_ahead(&plan, 0).ok_or_else(Vec::new)?;
+                as_planned(&plan, &then.ways)
+            };
+            if works {
+                let plan = as_it_works(self.g, self.p, plan, self.spend, self.reserve);
+                return plan.ok_or_else(|| paid.iter().flat_map(|(s, _)| s.could_take()).collect());
             }
             // Once only what pays its cost has been activated.
             let from = paying(&plan).ok_or_else(Vec::new)?.start;
@@ -459,7 +461,8 @@ pub(super) fn plan_with_filters(
 ) -> Option<Plan> {
     plan_with_filter(g, p, reqs, spend, reserve, sources).or_else(|| {
         let mut tries = MAX_TRIES;
-        plan_with_several(g, p, reqs, spend, reserve, sources, &mut tries)
+        let plan = plan_with_several(g, p, reqs, spend, reserve, sources, &mut tries)?;
+        as_it_works(g, p, plan, spend, reserve)
     })
 }
 

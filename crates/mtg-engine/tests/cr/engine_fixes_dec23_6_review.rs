@@ -1181,6 +1181,95 @@ fn a_land_is_sacrificed_for_mana_it_could_make_before_what_that_mana_counts() {
         &["{G}{G}{B}"],
         &["{G}{G}{G}", "{G}{G}{B}{B}"],
     );
+    // Reflecting Pool could produce black mana only as long as Nykthos could.
+    check(
+        &[
+            "Nykthos, Shrine to Nyx",
+            "Squandered Resources",
+            "Hill Giant",
+            "Reflecting Pool",
+        ],
+        &["{B}{R}{C}{B}", "{B}{B}{G}", "{B}{B}{C}{C}"],
+        &["{B}{B}{G}{R}", "{B}{B}{B}{B}"],
+    );
+    // With Nykthos's own mana too: its {2} isn't paid with the Goblin that gives it devotion to
+    // red, or the Goblin is sacrificed after it.
+    check(
+        &[
+            "Squandered Resources",
+            "Illuminor Szeras",
+            "Nykthos, Shrine to Nyx",
+            "Raging Goblin",
+            "Ornithopter",
+            "Island",
+        ],
+        &["{G}{R}", "{U}{U}{R}"],
+        &["{G}{R}{R}", "{R}{R}{R}"],
+    );
+    check(
+        &[
+            "Illuminor Szeras",
+            "Squandered Resources",
+            "Nykthos, Shrine to Nyx",
+            "Raging Goblin",
+            "Island",
+            "Dryad Arbor",
+        ],
+        &["{2}{R}{R}", "{3}{R}{R}"],
+        &["{2}{R}{R}{R}"],
+    );
+    // And with several mana abilities that cost mana.
+    check(
+        &[
+            "Izzet Signet",
+            "Golgari Signet",
+            "Nykthos, Shrine to Nyx",
+            "Squandered Resources",
+            "Hill Giant",
+            "Reflecting Pool",
+            "Island",
+            "Island",
+        ],
+        &["{U}{R}{B}{G}{B}{B}{B}", "{U}{R}{B}{G}{B}{B}{B}{B}"],
+        &["{U}{R}{B}{G}{B}{B}{B}{B}{B}"],
+    );
+    check(
+        &[
+            "Dimir Signet",
+            "Boros Signet",
+            "Reflecting Pool",
+            "Plains",
+            "Gaea's Cradle",
+            "Squandered Resources",
+            "Island",
+            "Island",
+            "Blood Pet",
+        ],
+        &["{3}{U}{U}{U}{G}{B}{G}{B}"],
+        &["{B}{B}{B}"],
+    );
+}
+
+#[test]
+fn a_land_is_a_swamp_until_what_makes_it_one_is_sacrificed() {
+    cr!("605.3a", "601.2g", "118.3");
+    interp!("mana-abilities-planned-with-the-objects-their-costs-take");
+    // "{T}, Sacrifice a Swamp: Add {B}{B}{B}{B}.": the Island, a Swamp because of Urborg, before
+    // Urborg is sacrificed to Squandered Resources.
+    check(
+        &[
+            "Squandered Resources",
+            "Lake of the Dead",
+            "Urborg, Tomb of Yawgmoth",
+            "Island",
+        ],
+        &["{U}{B}{B}{B}{B}{B}{B}{B}", "{U}{U}{B}{B}{B}{B}{B}{B}"],
+        &["{U}{B}{B}{B}{B}{B}{B}{B}{B}", "{U}{U}{U}"],
+    );
+    // However many mana abilities it takes.
+    let mut permanents = vec!["Swamp"; 21];
+    permanents.push("Squandered Resources");
+    check(&permanents, &["{42}"], &["{43}"]);
 }
 
 /// [`check`], with another part of the cost, paid once the mana abilities are activated (CR
