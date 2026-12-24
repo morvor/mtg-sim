@@ -1671,7 +1671,11 @@ fn each_player_effect(p: &Perm, zone: ZoneKind, ctx: &CompileContext) -> Option<
         effect: Box::new(grant),
     }];
     if p.no_hand {
-        let hand = Filter::InZone(ZoneKind::Hand);
+        // "Their hand": that of the player the restriction is checked for.
+        let hand = Filter::and(vec![
+            Filter::InZone(ZoneKind::Hand),
+            Filter::OwnedBy(PlayerRel::Iterated),
+        ]);
         v.push(Effect::AddRestriction {
             restriction: Restriction::CantCast {
                 who: PlayerFilter::Any,

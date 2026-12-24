@@ -1,9 +1,10 @@
 //! Review of the engine fixes of `engine_fixes_dec23_6.rs`, further boards: cards that were a
 //! melded permanent before the effect that counts or chooses them.
 
-use crate::r614_audit_common::{cast_resolve, mana_for, obj};
+use crate::r614_audit_common::{cast_resolve, mana_for, obj, supported};
 use mtg_engine::card::card;
 use mtg_engine::game::Variant;
+use mtg_engine::object::CastMethod;
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
 use mtg_engine::*;
@@ -646,5 +647,105 @@ fn a_card_discarded_into_a_hidden_zone_cant_be_found_there() {
         };
         let offered = |(_, d): &(PlayerId, Decision)| matches!(d, Decision::ChooseEntities { candidates, .. } if candidates.iter().any(elves));
         assert!(!t.asked().iter().any(offered), "{to:?} {:?}", t.asked());
+    }
+}
+
+// --- 8. Spells cast from an opponent's hand --------------------------------------------------
+
+#[test]
+fn an_effect_about_your_hand_isnt_about_an_opponents() {
+    cr!("402.1", "118.9", "101.2", "601.3", "305.1");
+    ruling!(
+        "Access Maze",
+        "The spells you cast using Access Maze's ability have an alternative cost that's paying life equal to their mana value."
+    );
+    // P0's Sen Triplets: "... You may play lands and cast spells from that player's hand this
+    // turn."
+    let sen_triplets = || {
+        let mut t = TestGame::new(2);
+        t.battlefield(P0, "Sen Triplets");
+        t.advance_to(P0, Step::Upkeep);
+        t.answer_targets(P0, &[Entity::Player(P1)]);
+        t.resolve_all();
+        t.advance_to(P0, Step::PrecombatMain);
+        t
+    };
+    let castable = |t: &mut TestGame, id: ObjectId| {
+        t.g.turn.priority = Some(P0);
+        t.g.legal_actions(P0)
+            .iter()
+            .any(|a| matches!(a, mtg_engine::decision::Action::Cast { card, .. } if *card == id))
+    };
+    for whose in [P0, P1] {
+        let own = whose == P0;
+        // "Once each turn, you may pay {0} rather than pay the mana cost for a colorless spell
+        // you cast from your hand."
+        let mut t = sen_triplets();
+        t.battlefield(P0, "Darksteel Monolith");
+        let colorless = t.hand(whose, "Ulamog, the Ceaseless Hunger");
+        assert_eq!(castable(&mut t, colorless), own, "{whose:?}");
+        // "Once during each of your turns, you may cast a spell from your hand by paying life
+        // equal to its mana value rather than paying its mana cost."
+        let mut t = sen_triplets();
+        let room = t.battlefield(P0, "Cramped Vents // Access Maze");
+        assert!(mtg_engine::rooms::unlock(&mut t.g, room, 1, P0));
+        t.settle();
+        let giant = t.hand(whose, "Hill Giant");
+        assert_eq!(castable(&mut t, giant), own, "{whose:?}");
+        // "You can't play lands or cast spells from your hand."
+        let mut t = sen_triplets();
+        t.battlefield(P0, "Experimental Frenzy");
+        let (giant, forest) = (t.hand(whose, "Hill Giant"), t.hand(whose, "Forest"));
+        mana_for(&mut t, P0, "Hill Giant");
+        assert_eq!(castable(&mut t, giant), !own, "{whose:?}");
+        assert_eq!(t.play_land(P0, forest).is_ok(), !own, "{whose:?}");
+        // "... Until your next turn, players may play cards they exiled this way, and they
+        // can't play cards from their hand."
+        let mut t = sen_triplets();
+        let vessel = t.battlefield(P0, "Memory Vessel");
+        let (giant, forest) = (t.hand(whose, "Hill Giant"), t.hand(whose, "Forest"));
+        t.activate(P0, vessel, 0, &[]).unwrap();
+        t.resolve_all();
+        mana_for(&mut t, P0, "Hill Giant");
+        assert_eq!(castable(&mut t, giant), !own, "{whose:?}");
+        assert_eq!(t.play_land(P0, forest).is_ok(), !own, "{whose:?}");
+    }
+}
+
+#[test]
+fn a_spell_cast_from_an_opponents_graveyard_isnt_cast_from_yours() {
+    cr!("400.3", "601.2a", "603.2");
+    // "Whenever Wrexial deals combat damage to a player, you may cast target instant or sorcery
+    // card from that player's graveyard without paying its mana cost."; "Whenever you cast a
+    // spell from your graveyard, draw a card." (Secrets of the Dead); "Whenever a player casts a
+    // spell from a graveyard, draw a card." (River Kelpie).
+    supported("Wrexial, the Risen Deep");
+    for (watcher, any) in [("Secrets of the Dead", false), ("River Kelpie", true)] {
+        supported(watcher);
+        let mut t = main_phase();
+        let wrexial = t.battlefield(P0, "Wrexial, the Risen Deep");
+        t.battlefield(P0, watcher);
+        // "Draw a card. Flashback {2}{U}" in P0's graveyard, "~ deals 3 damage to target player
+        // or planeswalker." in P1's.
+        let think = t.graveyard(P0, "Think Twice");
+        let spike = t.graveyard(P1, "Lava Spike");
+        t.answer_targets(P0, &[obj(spike)]);
+        t.answer_yes(P0, true);
+        t.answer_targets(P0, &[Entity::Player(P1)]);
+        let attack = vec![(wrexial, Entity::Player(P1))];
+        t.answer(P0, DecisionKind::Attackers, Answer::Attackers(attack));
+        let hand = t.hand_size(P0);
+        t.advance_to(P0, Step::CombatDamage);
+        t.resolve_all();
+        assert_eq!(t.life(P1), 20 - 5 - 3, "{watcher}: {}", t.dump_log());
+        assert_eq!(t.hand_size(P0) - hand, usize::from(any), "{watcher}");
+        t.advance_to(P0, Step::PostcombatMain);
+        t.lands(P0, "Island", 3);
+        let hand = t.hand_size(P0);
+        t.cast(P0, think)
+            .method(CastMethod::Keyword(keywords::KeywordKind::Flashback))
+            .go();
+        t.resolve_all();
+        assert_eq!(t.hand_size(P0) - hand, 2, "{watcher}: {}", t.dump_log());
     }
 }

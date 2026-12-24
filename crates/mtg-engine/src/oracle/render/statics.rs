@@ -2223,6 +2223,8 @@ impl Renderer<'_> {
                 Filter::Not(x) if matches!(**x, Filter::OwnedBy(PlayerRel::You)) => {
                     quals.push_str(" that you don't own")
                 }
+                // (Whose hand "from your hand" is.)
+                Filter::OwnedBy(PlayerRel::You) if quals.ends_with(" from your hand") => {}
                 Filter::ManaValue(Cmp::Le, v) => match &**v {
                     Value::Const(n) => quals.push_str(&format!(" with mana value {n} or less")),
                     other => {

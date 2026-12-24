@@ -2952,9 +2952,6 @@ Left by the review fixes of work item cr-update-2026-11 (Dec 12).
 
 ## Left by engine-fixes-dec23-6 (Dec 24)
 
-- **"A spell ... from your graveyard" is read as from any graveyard** (S; `oracle/patterns/triggers.rs`, the spell filter's "from your graveyard"
-  and "from a graveyard" give the same `Filter::CastFrom(Graveyard)`): a trigger on casting such a spell would also trigger on one you cast
-  from another player's graveyard (Wrexial, the Risen Deep). `r601_cost_by_cast_zone.rs` and `spell_cost_grammar.rs` ask whose it is.
 - **Break Out leaves a creature card Containment Priest exiles in exile** (S; `oracle/patterns/conditions_this_way.rs`,
   `if_you_do_after_conditional_may`): "If you didn't put the revealed card onto the battlefield this way, put it into your hand" asks, by
   `put-a-card-this-way-asks-where-it-went`, whether it got there; it didn't, and the effect can find the card in exile (400.7j), so it would go
