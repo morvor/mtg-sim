@@ -56,7 +56,8 @@ in the source:
 
 - `model.rs` — `GameState`, `Player` (life, counters, library top first, `cant_win`,
   `won`, `lost`, `left_game`, cards drawn this step), `Object` (owner, controller,
-  `control_effect`: an effect gives that player control, default false, reading 24; zone,
+  `control_effect`: an effect gives that player control, default false, reading 24;
+  `control_effects`, a list of `{"player", "source"}`, and `default_controller`, reading 31; zone,
   token, `chars`, tapped,
   damage, counters, in combat, `abilities_from`/`copiable` for copies, "as enters"
   choices; `face_down`, with the `face_up_chars` it has again elsewhere, and
@@ -96,7 +97,7 @@ The events of one step happen at the same time; steps happen in order.
   each draw, "then" and additional effect of a prevention that follows it (reading 3).
 - `decisions` — every choice a player made: chooser, kind (`apply_effect`, `optional`,
   `copy_choice`, `enter_choice`, `choose_objects`, `shield_amount` (also how much damage
-  a `redirect_next` takes from an event, rule `614.9`), `choose_target`), the
+  a `redirect_next` takes from an event, rule `614.9`), `choose_target`, `choose_player`, reading 31), the
   rule giving the choice, the options, the bounds, what was chosen and whether the policy
   defaulted. A choice with only one legal answer (one option; all of them, or none, to
   take) isn't a decision: it isn't recorded and takes no scripted answer.
@@ -560,9 +561,9 @@ library's cards that are entering aren't milled or exiled (614.13b).
     in the game; otherwise P1 has won, reading 10). The effects of the player's permanents
     did apply to the step itself, simultaneous with the loss (704.3).
     - Every object they own goes to `outside`, and their library is emptied. An object of
-      another player they control returns to its owner's control if `control_effect` says an
-      effect gave them control, else it is exiled, as a group of its own that nothing
-      replaces (this reference's own reading: 800.4a is no effect or state-based action, and
+      another player they control because of an effect (`control_effect`) is controlled by
+      whoever reading 31 says, by default its owner; one they control without such an effect
+      is exiled, as a group of its own that nothing replaces (this reference's own reading: 800.4a is no effect or state-based action, and
       says nothing about replacing it).
     - A static ability of an object returned to its owner is then its owner's: its "you" is
       "the current controller of the object it's on" (109.5) as the step it would apply to is
@@ -575,9 +576,7 @@ library's cards that are entering aren't milled or exiled (614.13b).
       (800.4a, 800.4b): such events are `ignored`. Resolved effects of theirs (a prevention
       shield, or a "can't") stay, and "you" in them is still that player, whoever controls
       their source now: 800.4a ends only effects that give control, and theirs last "as long
-      as stated" (611.2a). A choice one gives them is made by the next player in turn order
-      (800.4h; for a choice an object rather than a rule requires, 800.4g has the object's
-      controller choose who makes it, which isn't modeled).
+      as stated" (611.2a). For the choices these give them see reading 31.
     (Until replace-ref-update a loss was only recorded, and the last player left wasn't
     marked as having won.)
 
@@ -760,6 +759,41 @@ library's cards that are entering aren't milled or exiled (614.13b).
       (712.13, 713.7). The input doesn't say which objects those are, so the caller leaves them
       out of `filter` (`not_is`).
 
+31. **Who controls what, and who chooses, once a player has left** (800.4a, 800.4c, 800.4f–h).
+    - `control_effects` are the effects giving control of an object, oldest first: the last one
+      decides (613.7), and `controller` says whom it names. When one ends, the last of
+      the others does; without any, the object is its default controller's (`default_controller`,
+      110.2: the player under whose control it entered; its owner if not given). An effect
+      ends when the player it gives control to leaves the game (800.4a), and one with a
+      `source` when that leaves the battlefield. If the object is then controlled by a player
+      who has left, it is exiled (800.4a, or 800.4c when the effect ends later on). So a
+      judge's answer on MTG Salvation (thread 513051; not in `data/`): the player with the most
+      recent effect still there gets it, and it is exiled if there is none and its
+      default controller is gone.
+    - All this happens after the step in which the effect ends, until nothing changes: a
+      source that is exiled ends its own effects. Each round's exiles are a group.
+    - An effect without a `player` is a static ability's of its source ("You control enchanted
+      creature"), and gives control to whoever controls that (109.5). If P0 leaves while
+      an effect gives P0 control of P1's Mind Control, the enchanted creature is P1's with it: a
+      static ability's effect "applies at any given moment to whatever its text indicates"
+      (611.3a), so nothing but P0's part in it has ended. 800.4a's "any effects which give
+      that player control of any objects ... end" could be read otherwise; this is the
+      reference's own reading.
+    - A permanent spell controlled because of an effect stays so as a permanent, and by default
+      it is controlled by the player who cast it (110.2b, 400.7a). Any other move ends the
+      effects (400.7). (Until engine-fixes-dec24-1 `control_effect` was forgotten as the spell
+      resolved, and the permanent exiled as its controller left.)
+    - *Choices.* One a rule requires (the order of effects, 616.1; how a prevention shield is
+      divided, 615.7) is made by the next player in turn order (800.4h). One an object requires
+      ("any target", "you may") is made by a player its controller chooses (800.4g, a
+      `choose_player` decision, not recorded with one player to choose): "another player", "another
+      opponent if possible", and every player who left was an opponent of an object's
+      controller who hasn't, so the controller can't choose themself. The object is the
+      effect's `source`, and its controller the one it has now. A resolved spell's card has no
+      controller any more: then the next player in turn order chooses. The rules don't say who
+      does; this is the reference's own reading.
+    - A cost they would be asked to pay isn't paid (800.4f).
+
 ## What it covers
 
 CR 614.1–614.13 (614.1a–d kinds, 614.4 timing, 614.5, 614.6, 614.7/614.7a, 614.8
@@ -923,6 +957,11 @@ Added by engine-fixes-dec24-1 (each with tests):
   "enter_turn_face_down", "filter": {"types": ["creature"], "token": false, "other": true}}`,
   event `{"kind": "turn_face_down", "object": 12}`, and `"face_down"`, `"face_up_chars"` and
   `"no_abilities"` of an object.
+- **Who controls what when a control effect ends, and the choices of players who left** (CR
+  110.2, 110.2b, 400.7a, 800.4a, 800.4c, 800.4f–h; readings 24 and 31; `control_effects`): of an
+  object `"control_effects": [{"player": 1}, {"player": 0, "source": 20}, {"source": 21}]` and
+  `"default_controller": 2` (defaults: none, and the owner); the decision kind
+  `choose_player`, rule `800.4g`.
 
 ## What it doesn't cover
 
@@ -944,9 +983,11 @@ Added by engine-fixes-dec24-1 (each with tests):
   really removed (Bloatfly Swarm's rad counters, Magma Pummeler's triggered ability).
 - "Any target" chosen for damage an effect's instruction deals (`choose_any`) is chosen as
   the effect is applied, not when that instruction is carried out.
-- Of a player leaving the game: control effects are only what `control_effect` says (after
-  one ends, the object is its owner's, not that of an earlier control effect), and the ante
-  zone (800.4n), limited range of influence (104.3h) and the choices of 800.4g aren't modeled.
+- Of a player leaving the game: the ante zone (800.4n), limited range of influence (104.3h),
+  teams, and effects controlling players aren't modeled. Copies of spells and abilities on the
+  stack are exiled like cards, rather than ceasing to exist (800.4a). Nothing in a step gives
+  a player control of an object that's already on the battlefield: control effects come
+  with the input, and those that end at a time (end of turn) are for the caller to remove.
 - Shield counters' "destroyed as the result of an effect" is `cause: destroy`; a
   destruction by lethal damage or deathtouch (CR 704.5g–h) is `state_based_destroy`
   (`Pattern::destroyed` matches both, `Pattern::destroyed_by_effect` only the first), so

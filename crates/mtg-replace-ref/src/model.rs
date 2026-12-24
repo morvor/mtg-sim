@@ -119,9 +119,17 @@ pub struct Object {
     /// player the rules treat as affected (CR 616.1).
     pub controller: Option<PlayerId>,
     /// On the battlefield: an effect gives its controller control of it, which ends as that
-    /// player leaves the game (CR 800.4a; its owner controls it then). False: it's under
-    /// that player's control by default, and is exiled as they leave if they don't own it.
+    /// player leaves the game (CR 800.4a; its default controller controls it then). False:
+    /// it's under that player's control by default, and is exiled as they leave if they
+    /// don't own it. `control_effects` says more.
     pub control_effect: bool,
+    /// The effects giving players control of it that exist now, oldest first: the last one's
+    /// player controls it (CR 613.7), who should be `controller`. README reading 31.
+    pub control_effects: Vec<ControlEffect>,
+    /// The player who controls it by default (CR 110.2, 110.2b): under whose control it
+    /// entered, or who put it onto the stack. `None`: its owner (without a control effect,
+    /// `controller`).
+    pub default_controller: Option<PlayerId>,
     pub zone: Zone,
     pub token: bool,
     pub chars: Chars,
@@ -145,6 +153,18 @@ pub struct Object {
     pub face_up_chars: Option<Chars>,
     /// It has no abilities: a copy of a face-down permanent (CR 707.2, 708.2a).
     pub no_abilities: bool,
+}
+
+/// An effect that gives a player control of an object (CR 613.1b).
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ControlEffect {
+    /// The player it gives control to. `None`: whoever controls `source`, for a static
+    /// ability ("You control enchanted creature", Mind Control; CR 109.5).
+    pub player: Option<PlayerId>,
+    /// The permanent it needs on the battlefield ("for as long as ~ remains on the
+    /// battlefield", or a static ability of it): the effect ends as that leaves.
+    pub source: Option<ObjectId>,
 }
 
 impl Chars {

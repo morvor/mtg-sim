@@ -128,6 +128,7 @@ pub fn run(input: &Input) -> Outcome {
         owed: vec![],
         lineage_life: vec![],
         barred: vec![],
+        requiring: None,
     };
     for step in &input.steps {
         e.run_step(step.iter().map(|ev| Pending::new(ev.clone())).collect());
@@ -168,8 +169,9 @@ struct Pending {
     /// be done: it's done once every event of the step has been worked out (README reading
     /// 12).
     costs: Vec<EntryCost>,
-    /// "You may [have it happen]": the player asked as it would.
-    may: Option<PlayerId>,
+    /// "You may [have it happen]": the player asked as it would, and the object that has them
+    /// choose.
+    may: Option<(PlayerId, Option<ObjectId>)>,
     /// It is an additional effect of a prevention effect (CR 615.5), a new event.
     additional: bool,
     /// The additional effects it comes from, the last one first (see [`Link`]).
@@ -344,6 +346,9 @@ struct Engine<'a> {
     lineage_life: Vec<BTreeMap<(usize, PlayerId), i64>>,
     /// Choices that kept a loop going, which their player can't make again (CR 733.3).
     barred: Vec<Decision>,
+    /// The object whose effect is being applied, which requires the choices made for it (CR
+    /// 800.4g).
+    requiring: Option<ObjectId>,
 }
 
 /// The damage an additional effect of a prevention effect counts (CR 615.5, 615.12).
@@ -1061,7 +1066,7 @@ impl<'a> Engine<'a> {
         if min >= options.len() {
             return (0..options.len()).collect();
         }
-        let chooser = self.state.still_in_game(chooser);
+        let chooser = self.stand_in(chooser, rule);
         let barred = self.barred_options(chooser, kind, &about, &options);
         if !barred.is_empty() {
             // The player must make a different choice (CR 733.3).
@@ -1145,20 +1150,20 @@ impl<'a> Engine<'a> {
                 return None;
             }
         }
-        if let Some(chooser) = pend.iter().find_map(|p| p.may) {
+        if let Some((chooser, source)) = pend.iter().find_map(|p| p.may) {
             // An impossible option can't be chosen (CR 608.2d).
             let mut no = !events.iter().any(|ev| self.can_happen(ev));
             if !no {
                 let about = describe(&events[0]);
                 let options = vec![OptionValue::Yes, OptionValue::No];
-                let asked = self.state.still_in_game(chooser);
+                self.requiring = source;
+                let asked = self.stand_in(chooser, "615.5");
                 let stopped = endless
                     || !self
                         .barred_options(asked, DecisionKind::Optional, &about, &options)
                         .is_empty();
                 no = stopped
-                    || self.decide_one(chooser, DecisionKind::Optional, "615.5", about, options)
-                        == 1;
+                    || self.decide_one(asked, DecisionKind::Optional, "615.5", about, options) == 1;
                 if stopped {
                     self.out.ignored.push(Ignored {
                         event: events[0].clone(),
@@ -1314,7 +1319,8 @@ impl<'a> Engine<'a> {
         let mut had: BTreeSet<EffectId> = BTreeSet::new();
         loop {
             while let Some(mut p) = queue.pop_front() {
-                if let Some(chooser) = p.may.take() {
+                if let Some((chooser, source)) = p.may.take() {
+                    self.requiring = source;
                     // "You may" as a part of what replaces an event.
                     let options = vec![OptionValue::Yes, OptionValue::No];
                     let kind = DecisionKind::Optional;
@@ -1552,6 +1558,13 @@ impl<'a> Engine<'a> {
         }
         if !losers.is_empty() {
             self.leave_game(&losers);
+        } else if self
+            .state
+            .objects
+            .iter()
+            .any(|o| !o.control_effects.is_empty())
+        {
+            self.end_control_effects(&[]);
         }
         for id in pushed {
             if let Some(i) = self.entering.iter().position(|x| *x == id) {
@@ -1573,28 +1586,14 @@ impl<'a> Engine<'a> {
                 p.library.clear();
             }
         }
-        let mut exiled = vec![];
         for o in &mut self.state.objects {
             if players.contains(&o.owner) {
                 o.zone = Zone::Outside;
                 o.controller = None;
-                o.control_effect = false;
-            } else if o.controller.is_some_and(|c| players.contains(&c)) {
-                if o.control_effect {
-                    o.controller = Some(o.owner);
-                    o.control_effect = false;
-                } else if matches!(o.zone, Zone::Battlefield | Zone::Stack) {
-                    exiled.push(ZoneChange::new(o.id, o.zone, Zone::Exile, Cause::Effect));
-                }
+                forget_control(o);
             }
         }
-        let group: Vec<Event> = exiled
-            .into_iter()
-            .filter_map(|z| self.execute(Event::ZoneChange(z)))
-            .collect();
-        if !group.is_empty() {
-            self.out.groups.push(group);
-        }
+        self.end_control_effects(players);
         let mut left: Vec<_> = self
             .state
             .players
@@ -1606,6 +1605,142 @@ impl<'a> Engine<'a> {
         }
         self.game_over = left.is_empty() || left.iter().any(|p| p.won);
         self.out.draw |= left.is_empty();
+    }
+
+    /// Control effects end as their player leaves the game (CR 800.4a) or their source leaves
+    /// the battlefield: another one still there, or else the player who controls the object by
+    /// default, decides who controls it then. What a player who left controls after that is
+    /// exiled (800.4a, 800.4c). `leaving`: the players leaving now. README reading 31.
+    fn end_control_effects(&mut self, leaving: &[PlayerId]) {
+        loop {
+            let mut changed = self.settle_control(false);
+            // What a static ability of a permanent they still control gives them ends too.
+            changed.extend(self.settle_control(true));
+            let exiled: Vec<ZoneChange> = self
+                .state
+                .objects
+                .iter()
+                .filter(|o| matches!(o.zone, Zone::Battlefield | Zone::Stack))
+                .filter(|o| {
+                    o.controller.is_some_and(|c| {
+                        self.has_left_game(c) && (leaving.contains(&c) || changed.contains(&o.id))
+                    })
+                })
+                .map(|o| ZoneChange::new(o.id, o.zone, Zone::Exile, Cause::Effect))
+                .collect();
+            let group: Vec<Event> = exiled
+                .into_iter()
+                .filter_map(|z| self.execute(Event::ZoneChange(z)))
+                .collect();
+            if group.is_empty() {
+                return;
+            }
+            // Their leaving may end effects of theirs.
+            self.out.groups.push(group);
+        }
+    }
+
+    /// Remove the control effects that have ended and work out who controls the objects they
+    /// apply to; returns the objects whose controller or effects changed. A static ability's
+    /// effect that gives control to a player who left ends only if `all`: its source may
+    /// itself be about to come under another player's control.
+    fn settle_control(&mut self, all: bool) -> BTreeSet<ObjectId> {
+        let mut changed = BTreeSet::new();
+        // Each pass follows one more source whose controller changed.
+        for _ in 0..=self.state.objects.len() {
+            let mut again = false;
+            for i in 0..self.state.objects.len() {
+                let o = &self.state.objects[i];
+                if !(o.control_effect || !o.control_effects.is_empty())
+                    || !matches!(o.zone, Zone::Battlefield | Zone::Stack)
+                {
+                    continue;
+                }
+                let default = o.default_controller.unwrap_or(o.owner);
+                let (controller, lasting) = if o.control_effects.is_empty() {
+                    // Only that there is an effect is known.
+                    match o.controller.filter(|c| !self.has_left_game(*c)) {
+                        Some(_) => continue,
+                        None => (default, vec![]),
+                    }
+                } else {
+                    let mut controller = default;
+                    let mut lasting = vec![];
+                    for e in &o.control_effects {
+                        if let Some(p) = self.control_given(e) {
+                            if !self.has_left_game(p) || (e.player.is_none() && !all) {
+                                controller = p;
+                                lasting.push(e.clone());
+                            }
+                        }
+                    }
+                    (controller, lasting)
+                };
+                if o.controller == Some(controller) && o.control_effects == lasting {
+                    continue;
+                }
+                let o = &mut self.state.objects[i];
+                o.controller = Some(controller);
+                o.control_effect = !lasting.is_empty();
+                o.control_effects = lasting;
+                changed.insert(o.id);
+                again = true;
+            }
+            if !again {
+                break;
+            }
+        }
+        changed
+    }
+
+    /// Whom an effect gives control of its object to; `None` if it has ended.
+    fn control_given(&self, e: &ControlEffect) -> Option<PlayerId> {
+        let source = match e.source {
+            Some(s) => Some(self.state.obj(s).filter(|o| o.zone == Zone::Battlefield)?),
+            None => None,
+        };
+        // A static ability's effect needs the ability (Ixidron may have turned it face down).
+        e.player.or_else(|| {
+            source
+                .filter(|o| o.has_abilities())
+                .map(Object::controller_or_owner)
+        })
+    }
+
+    fn has_left_game(&self, p: PlayerId) -> bool {
+        self.state.player(p).is_some_and(|x| x.left_game)
+    }
+
+    /// Who makes a choice of a player who may have left the game. If a rule requires it, the
+    /// next player in turn order (CR 800.4h); if an object does, a player its controller
+    /// chooses: another opponent, as the one who left was (there are no teams here; 800.4g).
+    fn stand_in(&mut self, chooser: PlayerId, rule: &str) -> PlayerId {
+        if !self.has_left_game(chooser) {
+            return chooser;
+        }
+        let by_a_rule = rule.starts_with("616.1") || rule == "615.7";
+        let controller = self
+            .requiring
+            .filter(|_| !by_a_rule)
+            .and_then(|o| self.state.obj(o)?.controller)
+            .filter(|c| !self.has_left_game(*c));
+        let Some(controller) = controller else {
+            return self.state.still_in_game(chooser);
+        };
+        let others: Vec<PlayerId> = self
+            .state
+            .players
+            .iter()
+            .filter(|p| !p.left_game && p.id != controller)
+            .map(|p| p.id)
+            .collect();
+        if others.is_empty() {
+            return controller;
+        }
+        let options = others.iter().map(|p| OptionValue::Player(*p)).collect();
+        let about = format!("player {controller} chooses who makes player {chooser}'s choice");
+        let kind = DecisionKind::ChoosePlayer;
+        others[self.decide_one(controller, kind, "800.4g", about, options)]
     }
 
     /// Whether an event can't happen because a player has left the game: something that
@@ -1942,6 +2077,7 @@ impl<'a> Engine<'a> {
 
     fn apply(&mut self, eff: &Effect, cx: Ctx, p: &mut Pending, rest: &[Event]) -> Applied {
         let chooser_you = cx.you;
+        self.requiring = eff.source;
         match &eff.action {
             Action::ChangeDestination { to, counters } => {
                 if let Event::ZoneChange(z) = &mut p.ev {
@@ -1987,7 +2123,9 @@ impl<'a> Engine<'a> {
                 cost,
                 otherwise_to,
             } => {
-                let possible = cost.iter().all(|t| self.cost_possible(t, eff, cx, &p.ev));
+                // A player who has left pays nothing (CR 800.4f).
+                let possible = !self.has_left_game(chooser_you)
+                    && cost.iter().all(|t| self.cost_possible(t, eff, cx, &p.ev));
                 let mut doing = possible;
                 if *optional && possible {
                     let i = self.decide_one(
@@ -2338,7 +2476,9 @@ impl<'a> Engine<'a> {
                 Applied::Continue
             }
             Action::EnterOptionalCost { cost } => {
-                let possible = cost.iter().all(|t| self.cost_possible(t, eff, cx, &p.ev));
+                // A player who has left pays nothing (CR 800.4f).
+                let possible = !self.has_left_game(chooser_you)
+                    && cost.iter().all(|t| self.cost_possible(t, eff, cx, &p.ev));
                 let pay = possible && {
                     let i = self.decide_one(
                         chooser_you,
@@ -2948,6 +3088,7 @@ impl<'a> Engine<'a> {
         p: &Pending,
         total: DamageCount,
     ) -> Vec<Pending> {
+        self.requiring = eff.source;
         let mut out = self.instantiate(t, eff, cx, p, None, Some(total));
         for q in &mut out {
             q.applied.clear();
@@ -3142,7 +3283,7 @@ impl<'a> Engine<'a> {
             Template::May { template } => {
                 let mut out = self.instantiate(template, eff, cx, p, bind, prevented);
                 for q in &mut out {
-                    q.may = Some(cx.you);
+                    q.may = Some((cx.you, eff.source));
                 }
                 return out;
             }
@@ -3528,9 +3669,18 @@ impl<'a> Engine<'a> {
                     let holder = self.entering_holder(&z);
                     let ctrl = self.would_be_controller(&z);
                     let o = self.state.obj_mut(z.object).unwrap();
+                    if o.zone == Zone::Stack
+                        && (o.control_effect || !o.control_effects.is_empty())
+                        && o.controller == Some(ctrl)
+                    {
+                        // An effect on a permanent spell goes on applying to the permanent, which
+                        // the player who cast it controls by default (CR 110.2b, 400.7a).
+                    } else {
+                        forget_control(o);
+                        o.default_controller = (ctrl != o.owner).then_some(ctrl);
+                    }
                     o.zone = Zone::Battlefield;
                     o.controller = Some(ctrl);
-                    o.control_effect = false;
                     o.tapped = z.enter.tapped;
                     o.counters = z.enter.counters.clone();
                     o.chars = chars;
@@ -3560,7 +3710,7 @@ impl<'a> Engine<'a> {
                         }
                     }
                     o.zone = z.to;
-                    o.control_effect = false;
+                    forget_control(o);
                     o.controller = matches!(z.to, Zone::Stack).then_some(o.owner);
                     // A new object (CR 400.7), with only the counters it's put there with.
                     o.counters = z.with_counters.clone();
@@ -3935,6 +4085,13 @@ fn object_choice(ev: &Event) -> Option<ObjectChoice<'_>> {
         to,
         cause,
     })
+}
+
+/// The object has moved, or left the game: no control effect applies to it.
+fn forget_control(o: &mut Object) {
+    o.control_effect = false;
+    o.control_effects.clear();
+    o.default_controller = None;
 }
 
 /// Adds to a count, saturating: amounts come from the input and can be anything.
