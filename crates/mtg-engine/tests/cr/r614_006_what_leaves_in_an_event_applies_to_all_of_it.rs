@@ -111,8 +111,9 @@ fn a_player_loses_with_the_creature_they_control() {
     // P3's Blood Tyrant ("Whenever a player loses the game, put five +1/+1 counters on this
     // creature."), which P1 controls with Control Magic. P1 and P2 lose in the same check: P1
     // controlled it as they did, so its abilities are those of a player who has left the game,
-    // and P3 gets it back without counters.
+    // and P3 gets it back without counters. P0's own gets five for each of them.
     let mut t = TestGame::new(4);
+    let own = t.battlefield(P0, "Blood Tyrant");
     let tyrant = t.battlefield(P3, "Blood Tyrant");
     let aura = t.battlefield(P1, "Control Magic");
     t.g.objects[aura.0 as usize].attached_to = Some(o(tyrant));
@@ -127,7 +128,8 @@ fn a_player_loses_with_the_creature_they_control() {
     assert!(t.has_lost(P1) && t.has_lost(P2));
     assert!(t.on_battlefield(tyrant));
     assert_eq!(t.obj_now(tyrant).controller, P3);
-    assert_eq!(t.counters(tyrant, "+1/+1"), 0, "{}", t.dump_log());
+    let counters = [tyrant, own].map(|c| t.counters(c, "+1/+1"));
+    assert_eq!(counters, [0, 10], "{}", t.dump_log());
     assert!(!t.has_lost(P0) && !t.has_lost(P3));
 }
 
@@ -219,7 +221,8 @@ fn a_creature_whose_control_ends_in_the_event_can_be_sacrificed_in_it() {
     interp!("replacing-instructions-run-as-the-effect-applies");
     // Two creatures deal 1 damage to Dralnu ("If damage would be dealt to Dralnu, sacrifice
     // that many permanents instead.") at the same time. Control Magic, sacrificed for the
-    // first, still gives P0 control of P1's Grizzly Bears, sacrificed for the second.
+    // first, still gives P0 control of P1's Grizzly Bears, sacrificed for the second. The
+    // Bears deal their damage at the same time.
     let mut t = TestGame::new(2);
     let dralnu = t.battlefield(P0, "Dralnu, Lich Lord");
     t.battlefield(P0, "Island");
@@ -231,35 +234,46 @@ fn a_creature_whose_control_ends_in_the_event_can_be_sacrificed_in_it() {
     let elves = ["Llanowar Elves", "Elvish Mystic"].map(|c| t.battlefield(P1, c));
     t.answer_choose(P0, &[o(aura)]);
     t.answer_choose(P0, &[o(bears)]);
-    combat_damage(&mut t, &elves.map(|e| (e, o(dralnu), 1)));
+    let [first, second] = elves.map(|e| (e, o(dralnu), 1));
+    combat_damage(&mut t, &[first, second, (bears, Entity::Player(P1), 2)]);
     assert!(t.on_battlefield(dralnu));
+    assert_eq!(t.life(P1), 18);
     assert!(t.in_graveyard(P0, "Control Magic"), "{}", t.dump_log());
     assert!(t.in_graveyard(P1, "Grizzly Bears"), "{}", t.dump_log());
 }
 
 #[test]
 fn a_trigger_made_as_part_of_the_event_finds_what_it_put_somewhere() {
-    cr!("603.12", "614.6", "608.2h");
+    cr!("603.7a", "603.12", "614.6", "608.2h");
     interp!("replacing-instructions-run-as-the-effect-applies");
-    // "If a creature an opponent controls would die, exile it instead. When you do, ..." as on
-    // Nemata, Primeval Warden and Head of the Hunt, whose triggered abilities don't look for
-    // anything. This one resolves after the event, and finds P0's Grizzly Bears, which died
-    // in it.
-    let mut t = TestGame::new(2);
-    let warden = custom_card(
-        "Warden",
-        "Enchantment",
-        None,
-        "If a creature an opponent controls would die, exile it instead. When you do, return all creature cards from your graveyard to your hand.",
-    );
-    assert!(warden.is_fully_supported());
-    t.custom(P0, warden, Zone::Battlefield);
-    t.battlefield(P0, "Grizzly Bears");
-    t.battlefield(P1, "Hill Giant");
-    t.set_step(P0, Step::PrecombatMain);
-    cast_resolve(&mut t, P0, "Day of Judgment", &[]);
-    assert!(t.in_exile("Hill Giant"));
-    assert!(t.in_hand(P0, "Grizzly Bears"), "{}", t.dump_log());
+    // P0's Warden puts a counter on itself instead of being destroyed by the Day of Judgment
+    // that destroys their Grizzly Bears. That happens as part of the event, but what triggers
+    // on it, or later in the turn, resolves once the event is over, and finds the Bears in the
+    // graveyard. So does the trigger of "exile it instead. When you do, ..." (Nemata, Primeval
+    // Warden). (No printed card has a trigger made in an "instead" look for anything.)
+    let counter = "If this creature would be destroyed, instead put a +1/+1 counter on it.";
+    let exile = "If a creature an opponent controls would die, exile it instead.";
+    for (instead, trigger) in [
+        (counter, "When you do"),
+        (counter, "At the beginning of the next end step"),
+        (exile, "When you do"),
+    ] {
+        let text = format!(
+            "{instead} {trigger}, return all creature cards from your graveyard to your hand."
+        );
+        let warden = custom_card("Warden", "Creature — Treefolk", Some((2, 6)), &text);
+        let mut t = TestGame::new(2);
+        let warden = t.custom(P0, warden, Zone::Battlefield);
+        t.battlefield(P0, "Grizzly Bears");
+        t.battlefield(P1, "Hill Giant");
+        t.set_step(P0, Step::PrecombatMain);
+        cast_resolve(&mut t, P0, "Day of Judgment", &[]);
+        t.advance_to(P0, Step::End);
+        t.resolve_all();
+        assert_eq!(t.on_battlefield(warden), instead == counter, "{text}");
+        assert_eq!(t.in_exile("Hill Giant"), instead == exile, "{text}");
+        assert!(t.in_hand(P0, "Grizzly Bears"), "{text}: {}", t.dump_log());
+    }
 }
 
 #[test]
@@ -373,20 +387,25 @@ fn damage_to_several_opponents_is_prevented_separately_for_each() {
     );
     // The Mindskinner: "If a source you control would deal damage to an opponent, prevent that
     // damage and each opponent mills that many cards." P0's Grizzly Bears deal 2 to P1 as Hill
-    // Giant deals 3 to P2, or to P1 too: each opponent mills two cards, and three cards. The
-    // Water Crystal ("If an opponent would mill one or more cards, they mill that many cards
-    // plus four instead.") adds four to each.
-    supported("The Mindskinner");
-    supported("The Water Crystal");
+    // Giant deals 3 to P2, or to P1 too: each opponent mills two cards, and three cards. A
+    // second Mindskinner changes nothing (Mirror Gallery: "The "legend rule" doesn't apply.").
+    // The Water Crystal ("If an opponent would mill one or more cards, they mill that many
+    // cards plus four instead.") adds four to each, and two of them eight.
+    for name in ["The Mindskinner", "The Water Crystal", "Mirror Gallery"] {
+        supported(name);
+    }
     for giants_opponent in [P2, P1] {
-        for (crystal, milled) in [(false, 5), (true, 13)] {
+        for (skinners, crystals, milled) in [(1, 0, 5), (2, 0, 5), (1, 1, 13), (1, 2, 21)] {
             let mut t = TestGame::new(3);
-            t.battlefield(P0, "The Mindskinner");
-            if crystal {
+            t.battlefield(P0, "Mirror Gallery");
+            for _ in 0..skinners {
+                t.battlefield(P0, "The Mindskinner");
+            }
+            for _ in 0..crystals {
                 t.battlefield(P0, "The Water Crystal");
             }
             for p in [P1, P2] {
-                for _ in 0..20 {
+                for _ in 0..milled {
                     t.library_top(p, "Forest");
                 }
             }
@@ -401,7 +420,8 @@ fn damage_to_several_opponents_is_prevented_separately_for_each() {
             );
             assert_eq!([t.life(P1), t.life(P2)], [20, 20]);
             let graveyards = [t.graveyard_size(P1), t.graveyard_size(P2)];
-            assert_eq!(graveyards, [milled; 2], "{giants_opponent:?}");
+            let case = format!("{skinners} {crystals} {giants_opponent:?}");
+            assert_eq!(graveyards, [milled; 2], "{case}");
         }
     }
     // Hostility: "If a spell you control would deal damage to an opponent, prevent that damage.

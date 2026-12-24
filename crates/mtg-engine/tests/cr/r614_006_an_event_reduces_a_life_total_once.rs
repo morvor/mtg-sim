@@ -252,6 +252,38 @@ fn life_lost_instead_of_gained_is_part_of_what_the_event_does() {
 }
 
 #[test]
+fn life_lost_instead_of_gained_comes_on_top_of_a_life_floor() {
+    cr!("614.1a", "614.6", "120.3a", "120.3f", "120.4c");
+    interp!("life-total-reduced-by-an-event-replaced-once");
+    ruling!(
+        "Worship",
+        "Worship does not prevent loss of life, so loss of life bypasses Worship."
+    );
+    // Worship: "If you control a creature, damage that would reduce your life total to less than
+    // 1 reduces it to 1 instead." P0 is dealt 6 damage as their Baneslayer Angel deals 5, and P1
+    // controls Tainted Remedy: from 3 life, the damage leaves 1, and they lose 5 besides. From 8
+    // life, the damage alone doesn't reduce their life total to less than 1. (Platinum Angel
+    // keeps them in the game.)
+    supported("Worship");
+    for (life, ends_at) in [(3, -4), (8, -3)] {
+        let mut t = TestGame::new(2);
+        t.battlefield(P0, "Worship");
+        t.battlefield(P0, "Platinum Angel");
+        t.battlefield(P1, "Tainted Remedy");
+        set_life(&mut t, &[P0], life);
+        let baneslayer = t.battlefield(P0, "Baneslayer Angel");
+        let wurm = t.battlefield(P1, "Craw Wurm");
+        let damage = [
+            (wurm, Entity::Player(P0), 6),
+            (baneslayer, Entity::Player(P1), 5),
+        ];
+        t.g.deal_damage_batch(damage.to_vec(), true);
+        t.settle();
+        assert_eq!(t.life(P0), ends_at, "at {life} life");
+    }
+}
+
+#[test]
 fn a_life_total_that_cant_change_isnt_reduced() {
     cr!("614.17c", "120.3a", "120.3f", "120.4c");
     ruling!(
