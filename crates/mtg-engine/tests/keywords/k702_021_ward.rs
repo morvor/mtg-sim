@@ -306,3 +306,39 @@ fn a_ward_cost_can_be_an_action_the_paying_player_performs() {
     assert_eq!(t.g.player(P0).counter("poison"), 0);
     assert_eq!(t.obj_now(society).damage, 3);
 }
+
+/// Lightning Bolt cast at `name` by P1, who controls the Mountain it was cast with and
+/// `memnites` Memnites, and pays the ward cost if they can: whether the spell resolved, and
+/// how many permanents P1 has left.
+fn bolt_at(name: &str, memnites: usize) -> (bool, usize) {
+    assert_supported(name);
+    let mut t = TestGame::new(2);
+    let target = t.battlefield(P0, name);
+    t.lands(P1, "Mountain", 1);
+    for _ in 0..memnites {
+        t.battlefield(P1, "Memnite");
+    }
+    let bolt = t.hand(P1, "Lightning Bolt");
+    t.cast(P1, bolt).target(target).go();
+    t.settle();
+    assert_eq!(ward_triggers_on_stack(&t), 1);
+    t.answer_yes(P1, true);
+    t.resolve_all();
+    let left = t.g.battlefield.iter();
+    let left = left.filter(|id| t.g.obj(**id).controller == P1).count();
+    (t.obj_now(target).damage == 3, left)
+}
+
+#[test]
+fn a_ward_cost_of_several_permanents_is_paid_in_full_or_not_at_all() {
+    cr!("702.21a", "118.3");
+    // "Ward—Sacrifice two permanents." The Mountain is one.
+    assert_eq!(bolt_at("Ulamog, the Defiler", 0), (false, 1));
+    assert_eq!(bolt_at("Ulamog, the Defiler", 1), (true, 0));
+    // "Ward—Sacrifice three permanents."
+    assert_eq!(bolt_at("Emrakul, the Exigent Doom", 1), (false, 2));
+    assert_eq!(bolt_at("Emrakul, the Exigent Doom", 2), (true, 0));
+    // "Ward—Sacrifice three nonland permanents." The Mountain isn't one.
+    assert_eq!(bolt_at("Valgavoth, Terror Eater", 2), (false, 3));
+    assert_eq!(bolt_at("Valgavoth, Terror Eater", 3), (true, 1));
+}

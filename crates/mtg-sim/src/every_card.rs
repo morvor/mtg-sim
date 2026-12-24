@@ -304,7 +304,7 @@ const PHRASES: [(&str, &str); 18] = [
 /// Cards that can hardly be cast, or not at all, in games of random cheap spells of their
 /// colors, and cards to put in the decks with them that make them castable: a target of
 /// another color, nonbasic lands, big permanents, spells from graveyards, mana.
-const HELPERS: [(&str, &[&str]); 36] = [
+const HELPERS: [(&str, &[&str]); 37] = [
     ("Aura Finesse", &["Flight", "Arcane Flight", "Flying Men"]),
     ("Blue Elemental Blast", &["Raging Goblin", "Dragon Fodder"]),
     ("Brace for Impact", &["Watchwolf", "Goblin Legionnaire"]),
@@ -364,6 +364,7 @@ const HELPERS: [(&str, &[&str]); 36] = [
         "Mutiny",
         &["Dragon Fodder", "Krenko's Command", "Raging Goblin"],
     ),
+    ("Null Elemental Blast", &["Watchwolf", "Goblin Legionnaire"]),
     ("Outwit", &["Lava Spike", "Shock"]),
     ("Postmortem Lunge", &["Stitcher's Supplier", "Memnite"]),
     ("Radiant's Judgment", &["Juggernaut", "Su-Chi"]),
