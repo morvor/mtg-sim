@@ -387,11 +387,11 @@ inventory::submit! { AbilityPattern { name: "paper statics: as ~ enters, sacrifi
 
 /// "During your turn, ~'s power and toughness are each equal to 2 plus the number of
 /// Swamps your opponents control. During turns other than yours, ~'s power and toughness
-/// are each 2." (Angry Mob): each sentence sets them only if a condition is met, so
-/// neither is a characteristic-defining ability (CR 604.3a(5)); like Gaea's Liege's
-/// "As long as ..." (`statics_cda::conditional_cda`), each is a static ability that sets
-/// the permanent's power and toughness (layer 7b, CR 613.4b) on the battlefield. Elsewhere
-/// the card has its printed 2+* with * as 0 (CR 208.2a).
+/// are each 2." (Angry Mob): one ability (CR 113.2c) that sets them on every turn, so it
+/// doesn't set them "only if certain conditions are met" (CR 604.3a(5)): like Gaea's Liege's
+/// "As long as ..." (`statics_cda::conditional_cda`), one characteristic-defining ability
+/// with the condition inside its value, in every zone and in layer 7a (register
+/// `conditional-pt-setting-not-cda`).
 fn pt_during_your_turn(block: &str, ctx: &CompileContext) -> Option<Vec<Ability>> {
     let lower = block.trim().to_lowercase();
     let l = end(&lower);
@@ -408,18 +408,8 @@ fn pt_during_your_turn(block: &str, ctx: &CompileContext) -> Option<Vec<Ability>
     if !rest.trim().is_empty() || b.as_const().is_none() {
         return None;
     }
-    let set = |v: Value, cond: Condition| {
-        let mut s = StaticAbility::new(StaticEffect::Continuous {
-            affected: Filter::Source,
-            mods: vec![Modification::SetPT(Some(v.clone()), Some(v))],
-        });
-        s.condition = Some(cond);
-        AbilityDef::new(AbilityKind::Static(s), block)
-    };
-    Some(vec![
-        set(a, Condition::YourTurn),
-        set(b, Condition::Not(Box::new(Condition::YourTurn))),
-    ])
+    let v = Value::If(Box::new(Condition::YourTurn), Box::new(a), Box::new(b));
+    Some(vec![super::statics_cda::cda(Some(v.clone()), Some(v), block)])
 }
 
 inventory::submit! { AbilityPattern { name: "paper statics: during your turn, ~'s P/T are each equal to ...; during turns other than yours, ...", priority: 100, parse: pt_during_your_turn } }

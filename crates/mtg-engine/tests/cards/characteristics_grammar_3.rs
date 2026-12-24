@@ -115,7 +115,8 @@ fn soul_foundrys_x_is_the_mana_value_of_the_exiled_card() {
 
 #[test]
 fn gaeas_liege_counts_forests_of_the_defending_player_while_attacking() {
-    cr!("604.3a", "613.4b", "113.6");
+    cr!("604.3", "604.3a", "208.2a", "113.2c");
+    interp!("conditional-pt-setting-not-cda");
     ruling!(
         "Gaea's Liege",
         "use the \"not attacking\" power and toughness"
@@ -125,15 +126,14 @@ fn gaeas_liege_counts_forests_of_the_defending_player_while_attacking() {
     let liege = t.battlefield(P0, "Gaea's Liege");
     t.lands(P0, "Forest", 3);
     t.lands(P1, "Forest", 5);
-    // Abilities that set power and toughness only if a condition is met aren't
-    // characteristic-defining abilities (CR 604.3a(5)): they don't function off the
-    // battlefield, where the card is 0/0.
+    // Its two sentences are one characteristic-defining ability, which works in every zone:
+    // a card that isn't on the battlefield isn't attacking.
     let in_hand = t.hand(P0, "Gaea's Liege");
     let dead = t.graveyard(P0, "Gaea's Liege");
     t.g.recompute();
     assert_eq!(t.pt(liege), (3, 3));
-    assert_eq!(t.pt(in_hand), (0, 0));
-    assert_eq!(t.pt(dead), (0, 0));
+    assert_eq!(t.pt(in_hand), (3, 3));
+    assert_eq!(t.pt(dead), (3, 3));
     t.advance_to(P0, Step::BeginningOfCombat);
     t.answer(
         P0,
@@ -142,6 +142,7 @@ fn gaeas_liege_counts_forests_of_the_defending_player_while_attacking() {
     );
     t.advance_to(P0, Step::DeclareAttackers);
     assert_eq!(t.pt(liege), (5, 5));
+    assert_eq!(t.pt(dead), (3, 3));
     t.advance_to(P0, Step::EndOfCombat);
     assert_eq!(t.life(P1), 15);
 }

@@ -1526,6 +1526,13 @@ impl Tx<'_> {
         }
         Ok(match v {
             Value::Const(n) => json!(n),
+            // "During your turn, ... equal to [A]. During turns other than yours, ... [B]"
+            // (Angry Mob's characteristic-defining ability): whose turn it is and what's
+            // attacking don't change while characteristics are computed.
+            Value::If(c, a, b) if char_free_condition(c) => {
+                let v = if self.g.eval_cond(c, ctx) { a } else { b };
+                self.value(v, ctx, src)?
+            }
             // The last known information of objects that are gone (CR 608.2h): fixed.
             Value::CountSel(sel)
             | Value::PowerOf(sel)
@@ -2800,6 +2807,16 @@ fn char_free_custom_value(name: &str) -> bool {
     .any(|p| name.starts_with(p))
         || name == "commander:times cast from the command zone"
         || name == crate::kw::value_counts::PLAYERS_WHO_LOST
+}
+
+/// Conditions that don't look at characteristics: whose turn it is, the source's status.
+fn char_free_condition(c: &Condition) -> bool {
+    match c {
+        Condition::Always | Condition::Never | Condition::YourTurn | Condition::NotYourTurn => true,
+        Condition::Not(c) => char_free_condition(c),
+        Condition::SelMatches(Sel::This, f) => context_free_atom(f),
+        _ => false,
+    }
 }
 
 /// Selections that pick objects without looking at characteristics: the source, what it's

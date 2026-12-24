@@ -988,6 +988,11 @@ impl Renderer<'_> {
         let subj = self.affected_subject(affected);
         let subj = nouns::possessive(&subj);
         match (p, t) {
+            // One ability with a value for each of two opposite conditions (Angry Mob, Gaea's
+            // Liege).
+            (Some(Value::If(c, a, b)), Some(u)) if format!("{:?}", p.as_ref()) == format!("{:?}", Some(u)) => {
+                self.cda_pt_either(&subj, c, a, b)
+            }
             (Some(a), Some(b)) if format!("{a:?}") == format!("{b:?}") => {
                 let v = self.value(a);
                 format!("{subj} power and toughness are each equal to {v}")
@@ -1015,6 +1020,39 @@ impl Renderer<'_> {
             }
             (None, None) => self.gap("CdaPT without values"),
         }
+    }
+
+    /// "During your turn, ~'s power and toughness are each equal to A. During turns other than
+    /// yours, ~'s power and toughness are each 2." or "As long as [c], ~'s power and toughness
+    /// are each equal to A. As long as [not c], ...".
+    fn cda_pt_either(&mut self, subj: &str, c: &Condition, a: &Value, b: &Value) -> String {
+        let (when, otherwise) = if matches!(c, Condition::YourTurn) {
+            (
+                "during your turn".to_string(),
+                "During turns other than yours".to_string(),
+            )
+        } else {
+            let not = match c {
+                Condition::Not(x) => (**x).clone(),
+                c => Condition::Not(Box::new(c.clone())),
+            };
+            (
+                format!("as long as {}", self.condition(c)),
+                format!("As long as {}", self.condition(&not)),
+            )
+        };
+        // "As long as ~ isn't attacking, its power and toughness ..."
+        let subj = if matches!(c, Condition::YourTurn) {
+            subj
+        } else {
+            "~it's"
+        };
+        let mut each = |v: &Value| match v {
+            Value::Const(n) => format!("{subj} power and toughness are each {n}"),
+            v => format!("{subj} power and toughness are each equal to {}", self.value(v)),
+        };
+        let (a, b) = (each(a), each(b));
+        format!("{when}, {a}. {otherwise}, {b}")
     }
 
     fn player_filter_as_ref(&mut self, pf: &PlayerFilter) -> PlayerRef {
