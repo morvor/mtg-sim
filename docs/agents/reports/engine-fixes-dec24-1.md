@@ -17,7 +17,7 @@ Item: docs/agents/items/engine-fixes-dec24-1.md. Tests are in
 | 7c | Szadek, Nefarious Lich, Lich's Mirror, Crumbling Sanctuary | Not asked, on purpose: see below. The cards milled or exiled are the ones on top before the event, whichever damage is worked out first, and a player loses last, and once | 510.2, 614.6, 701.17a, 104.3e, the ruling of 2008-10-01 | `cards_milled_in_the_event_are_those_on_top_of_the_library_before_it`, `cards_exiled_from_a_library_in_the_event_are_those_on_top_of_it_before`, `a_player_who_loses_for_several_parts_of_an_event_loses_once` |
 | 8 | Snort, Chain of Silence, Horn of Plenty | All four questions read right (diff-triage-3 landed first and did all four; the merge keeps its functions, with this item's joining of sentences and its tests), the same from every seat, and those of other cards the review found (below) | 608.2d | `r608_002d_questions_to_a_player_who_follows_an_instruction.rs` |
 | 9 | Land Equilibrium, Heart of Yavimaya | The Forest still to be sacrificed counts, alone too (`at_once` gone) | 616.1f, 614.12a | `r616_001_reference_comparison_readings.rs`: `land_equilibrium_applied_after_heart_of_yavimaya_counts_the_forest_still_to_be_sacrificed` |
-| 10 | The reference | Seven commits by a clean-room agent, and its merge with diff-triage-3's, below | | 322 tests (257 before) |
+| 10 | The reference | Seven commits by a clean-room agent, and its merge with diff-triage-3's, below | | 340 tests (257 before) |
 
 **7c, why there's no question.** By `replacing-instructions-run-as-the-effect-applies` (decided) all
 of it is one event, and nothing in it sees another part half done. The cards Szadek mills, or
@@ -131,14 +131,14 @@ and range of influence; events that give a player control during a step.
 - Speed: 20 games with the default decks take 19.73 billion instructions (`--games 20 --seed 9`; 19.17
   on Dec 12, docs/BENCHMARKS.md), 2% of them in all the moves of objects together.
 - On the merged tree that landed (diff-triage-3, cards7-names, user-decisions-dec23-d): `cargo test
-  --workspace` 38,938 passed, 0 failed; the replacement comparison over the engine tests' records:
-  13,293 groups compared, 27 differ at registered readings, none to triage (before the last merge); the
+  --workspace` 38,976 passed, 0 failed; the replacement comparison over the engine tests' records:
+  13,319 groups compared, 27 differ at registered readings, none to triage; the
   live comparisons of layers, combat, settle, stack and costs, 30 games each with their scenarios: 0
   disagreements.
 - Sweep on the merged engine of 1,125 cards (those above and the ones the review's changes to life
   totals and questions touch): 2,250 games, only Shahrazad's two stopped at 60 s, and both end cleanly
   with `--slow 560`. 18 of them again after the last merge, 36 games, no failure. 26,943 verified
-  cards (26,914 before).
+  cards.
 - After the last merge The Mindskinner and Hostility also do the rest for each source and each opponent
   where the damage can't be prevented, as the user's decision on
   `prevention-additional-effect-once-for-unpreventable-damage` has it for effects that name the source.
