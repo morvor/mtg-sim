@@ -91,12 +91,14 @@ fn the_next_spell_draws_a_card_at_the_time() {
     assert_eq!(t.hand_size(P0), 1, "only the next one");
 }
 
+/// Whether a delayed ability did what it says is known only as it resolves, and the object it
+/// puts onto the battlefield exists only then: a sentence about either must be part of that
+/// ability. As an instruction of the ability that creates it, it would be about nothing or
+/// about another object, so where the grammar doesn't put it into the delayed ability, the
+/// text isn't understood.
 #[test]
-fn if_you_do_after_a_delayed_ability_is_part_of_it_or_not_understood() {
+fn a_sentence_about_a_delayed_ability_is_part_of_it_or_not_understood() {
     cr!("603.7", "608.2c");
-    // Whether you paid is known only as the delayed ability resolves, so the sentence must be
-    // part of that ability; as an instruction of the ability that creates it, it would ask
-    // about nothing.
     for event in [
         "choose target creature. When it dies this turn, ",
         "whenever a creature you control dies this turn, ",
@@ -106,18 +108,43 @@ fn if_you_do_after_a_delayed_ability_is_part_of_it_or_not_understood() {
             "you may pay {2}. If you do, draw a card.",
             "you may pay {2}. If you don't, you lose 2 life.",
             "you may discard a card. If you do, draw a card.",
+            "return that card to its owner's hand at the beginning of the next end step. When you do, draw a card.",
+            "return that card to the battlefield under its owner's control. It gains haste.",
+            "return that card to the battlefield under its owner's control at the beginning of the next end step. It gains haste.",
+            "return that card to the battlefield under its owner's control at the beginning of the next end step. Put a +1/+1 counter on that creature.",
         ] {
             let text = format!("{event}{rest}");
             assert!(!understood(&creature(&text)), "{text}");
         }
-        // Without the second sentence it's understood.
-        let text = format!("{event}you may draw a card.");
-        assert!(understood(&creature(&text)), "{text}");
+        // Without the second sentence, or with one about something else, it's understood.
+        for rest in [
+            "you may draw a card.",
+            "return that card to its owner's hand at the beginning of the next end step.",
+            "return that card to the battlefield under its owner's control at the beginning of the next end step.",
+            "return that card to the battlefield under its owner's control at the beginning of the next end step. You gain 2 life.",
+        ] {
+            let text = format!("{event}{rest}");
+            assert!(understood(&creature(&text)), "{text}");
+        }
     }
-    // An ability that waits for a time alone.
-    let exile = "exile it at the beginning of the next end step.";
-    assert!(understood(&creature(exile)));
-    assert!(!understood(&creature(&format!(
-        "{exile} If you do, draw a card."
-    ))));
+}
+
+#[test]
+fn if_you_do_after_a_time_asks_what_the_delayed_ability_did() {
+    cr!("603.7", "603.7c", "608.2c");
+    let text = "exile it at the beginning of the next end step. If you do, draw a card.";
+    let (mut t, _) = cast(text);
+    assert_eq!(t.hand_size(P0), 0, "not as the first ability resolves");
+    t.advance_to(P0, Step::End);
+    t.resolve_all();
+    assert!(t.in_exile("Test Creature"));
+    assert_eq!(t.hand_size(P0), 1);
+    // It died before: there's nothing to exile, and no card.
+    let (mut t, _) = cast(text);
+    let c = t.named_on_battlefield("Test Creature")[0];
+    t.g.destroy(c, None);
+    t.advance_to(P0, Step::End);
+    t.resolve_all();
+    assert!(t.in_graveyard(P0, "Test Creature"));
+    assert_eq!(t.hand_size(P0), 0);
 }

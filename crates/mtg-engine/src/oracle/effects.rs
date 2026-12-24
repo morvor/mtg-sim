@@ -607,8 +607,7 @@ pub fn parse_effect_text(t: &str, b: &mut Builder) -> Option<Effect> {
             b.sentences += 1;
         } else {
             let before = (b.it.clone(), b.targets.len());
-            let parsed = if super::patterns::delayed_grammar::asks_about_delayed(&s, effects.last())
-            {
+            let parsed = if super::patterns::delayed_grammar::is_about_delayed(&s, effects.last()) {
                 None
             } else {
                 parse_sentence(&s, b).and_then(|e| {

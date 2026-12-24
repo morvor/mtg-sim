@@ -708,23 +708,47 @@ fn last_delayed(e: &mut Effect) -> Option<&mut Effect> {
     }
 }
 
-/// Whether a sentence asks if what a delayed ability does was done, right after the sentence
-/// that creates the ability ("When it dies this turn, you may pay {2}. If you do, draw a
-/// card."): only a reading that puts it into the ability can answer (`f_delayed_continues`,
-/// `this_turn_trigger_followup`); as the creating ability's own next instruction it would be
-/// about nothing.
-pub(crate) fn asks_about_delayed(s: &str, prev: Option<&Effect>) -> bool {
-    fn ends_with_delayed(e: &Effect) -> bool {
-        match e {
-            Effect::Seq(v) => v.last().is_some_and(ends_with_delayed),
-            Effect::If { then, .. } => ends_with_delayed(then),
-            Effect::DelayedTrigger { .. } | Effect::AtNext { .. } => true,
-            _ => false,
-        }
+/// Whether an effect's last instruction creates a delayed ability.
+fn ends_with_delayed(e: &Effect) -> bool {
+    match e {
+        Effect::Seq(v) => v.last().is_some_and(ends_with_delayed),
+        Effect::If { then, .. } => ends_with_delayed(then),
+        Effect::DelayedTrigger { .. } | Effect::AtNext { .. } => true,
+        _ => false,
     }
+}
+
+/// Whether an effect's last instruction creates a delayed ability that will put an object
+/// onto the battlefield.
+fn ends_with_delayed_entry(e: &Effect) -> bool {
+    match e {
+        Effect::Seq(v) => v.last().is_some_and(ends_with_delayed_entry),
+        Effect::If { then, .. } => ends_with_delayed_entry(then),
+        Effect::DelayedTrigger { body, .. } => {
+            enters_battlefield(&body.effect) || ends_with_delayed_entry(&body.effect)
+        }
+        Effect::AtNext { effect, .. } => {
+            enters_battlefield(effect) || ends_with_delayed_entry(effect)
+        }
+        _ => false,
+    }
+}
+
+/// Whether a sentence is about what a delayed ability does, right after the sentence that
+/// creates the ability: it asks if that was done ("When it dies this turn, you may pay {2}.
+/// If you do, draw a card.") or is about the object the ability will put onto the battlefield
+/// ("When it dies this turn, return that card to the battlefield. It gains haste."). Only a
+/// reading that puts it into the ability can be right (`f_delayed_continues`,
+/// `f_when_delayed_done`, `this_turn_trigger_followup`, `damage_removal`): the creating
+/// ability would perform it at once, about nothing or about another object.
+pub(crate) fn is_about_delayed(s: &str, prev: Option<&Effect>) -> bool {
     let l = s.trim().to_lowercase();
-    (l.starts_with("if you do, ") || l.starts_with("if you don't, "))
-        && prev.is_some_and(ends_with_delayed)
+    prev.is_some_and(|e| {
+        let asks = ["if you do, ", "if you don't, ", "when you do, "]
+            .iter()
+            .any(|p| l.starts_with(p));
+        asks && ends_with_delayed(e) || mentions_object(&l) && ends_with_delayed_entry(e)
+    })
 }
 
 /// The sequence the delayed ability is the last effect of (to put captures before it); a
@@ -853,7 +877,13 @@ fn f_when_delayed_done(l: &str, prev: &mut Effect, b: &mut Builder) -> bool {
         // `damage_removal` reads "it" as the sacrificed permanent.
         Some(Effect::SacrificeObjects { .. }) if l.starts_with("if you do, ") => false,
         Some(_) => when || if_you,
-        None => when && last_delayed(prev).is_some(),
+        // (Not when what the delayed ability does waits too: "When it dies this turn, return
+        // that card to its owner's hand at the beginning of the next end step. When you do,
+        // ..." is about the second delay.)
+        None => {
+            when && matches!(last_delayed(prev),
+                Some(Effect::DelayedTrigger { body, .. }) if !ends_with_delayed(&body.effect))
+        }
     };
     if !follows || split_delay(l).is_some() {
         return false;
