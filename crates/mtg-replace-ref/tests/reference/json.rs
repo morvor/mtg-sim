@@ -329,3 +329,45 @@ fn json_harms_way_and_dauthi_voidwalker_run() {
     assert_eq!(last[0]["kind"], "zone_change");
     assert_eq!(last[0]["with_counters"], serde_json::json!({"void": 1}));
 }
+
+#[test]
+fn json_forms_of_a_life_condition_and_of_control_by_an_effect() {
+    cr!("614.1c", "800.4a");
+    let c: Condition =
+        serde_json::from_str(r#"{"kind": "a_player_has_life_at_most", "life": 13}"#).unwrap();
+    assert_eq!(c, Condition::APlayerHasLifeAtMost { life: 13 });
+    // Left out, `control_effect` is false.
+    for (text, by_effect) in [("", false), (r#", "control_effect": true"#, true)] {
+        let o: Object = serde_json::from_str(&format!(
+            r#"{{"id": 1, "owner": 0, "controller": 1{text}}}"#
+        ))
+        .unwrap();
+        assert_eq!(o.control_effect, by_effect);
+    }
+}
+
+#[test]
+fn json_forms_of_instructions_in_order_and_of_removing_counters() {
+    cr!("119.5", "608.2c", "614.1c");
+    let a: Action =
+        serde_json::from_str(r#"{"kind": "enter_remove_counters", "counters_each": ["+1/+1", 1]}"#)
+            .unwrap();
+    assert_eq!(
+        a,
+        Action::EnterRemoveCounters {
+            filter: ObjFilter::any(),
+            counters_each: ("+1/+1".into(), 1),
+        }
+    );
+    // As events of a step.
+    let out = run_json(
+        r#"{"state": {"players": [{"id": 0, "life": 3}],
+                      "objects": [{"id": 5, "owner": 0, "zone": "graveyard"}]},
+            "steps": [[{"kind": "set_life", "player": 0, "amount": 10},
+                       {"kind": "move_all", "player": 0, "zones": ["graveyard"], "to": "exile"}]]}"#,
+    )
+    .unwrap();
+    let out: serde_json::Value = serde_json::from_str(&out).unwrap();
+    assert_eq!(out["state"]["players"][0]["life"], 10);
+    assert_eq!(out["state"]["objects"][0]["zone"], "exile");
+}

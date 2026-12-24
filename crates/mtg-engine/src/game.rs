@@ -618,7 +618,8 @@ impl std::fmt::Debug for Agents {
 
 /// Callbacks that see every event as [`Game::flush_events`] processes it, with the game
 /// as it is then (before triggered abilities are detected for it), and each return to an
-/// earlier state after an illegal action (CR 734.1), whose events never happened. For
+/// earlier state after an illegal action (CR 734.1), whose events never happened (those of
+/// what the reversal keeps are seen after it). For
 /// simulations and coverage tools: they don't change the game. Cloning a [`Game`] shares
 /// the observer; clear it on a clone used to look ahead.
 #[derive(Clone)]
@@ -789,8 +790,10 @@ pub struct Game {
     pub rider_floor: usize,
     /// While simultaneous damage events are being replaced: the additional instructions of
     /// the prevention effects applied to them, one per prevention effect (keyed as in
-    /// `prevention::damage_prevented`), for all the damage it prevented (CR 615.5, 615.13).
-    pub prevention_followups: Option<Vec<(u64, crate::eval::Ctx, Effect)>>,
+    /// `prevention::damage_prevented`), for all the damage it prevented (CR 615.5, 615.13),
+    /// and one per source for the damage a static ability couldn't prevent (that source).
+    #[allow(clippy::type_complexity)]
+    pub prevention_followups: Option<Vec<((u64, Option<ObjectId>), crate::eval::Ctx, Effect)>>,
     /// While simultaneous damage events are being replaced: how much damage each
     /// [`ReplacementAction::PreventPerSource`] effect (keyed as in
     /// `prevention::damage_prevented`) has prevented from each source so far, and how much
@@ -1161,7 +1164,6 @@ impl Game {
         g
     }
 
-    /// Replaces the agents (e.g. on a cloned game used for search).
     /// Returns to `snapshot`, a copy of the game taken before an action that turned out
     /// to be illegal (CR 734.1), keeping the agents and the library actions the attempt
     /// took, which can't be reversed (`reversal::keep_library_actions`).
@@ -1171,12 +1173,19 @@ impl Game {
         // Positions in the event feed don't go back: readers that saw the attempt's events
         // see what follows the reversal.
         self.event_feed.skip_to(attempted.event_feed.len());
+        self.tell_rolled_back();
         crate::reversal::keep_library_actions(self, &attempted);
+    }
+
+    /// Tells the observer that the game is back in an earlier state: what it sees from now on
+    /// (what a reversal keeps, performed again, included) follows that state.
+    pub(crate) fn tell_rolled_back(&self) {
         if let Some(f) = self.observer.as_ref().and_then(|o| o.on_rollback.clone()) {
             f(self);
         }
     }
 
+    /// Replaces the agents (e.g. on a cloned game used for search).
     pub fn set_agents(&mut self, agents: Vec<Box<dyn Agent>>) {
         self.agents = Agents(Arc::new(Mutex::new(agents)));
     }
@@ -1489,6 +1498,23 @@ impl Game {
         } else {
             decision
         };
+        // Every caller validates the answer against the decision's options, by looking at
+        // the objects it names: one naming objects or players that don't exist is replaced
+        // here, so that none has to check for that.
+        let checked = |g: &Game, answer: Answer| {
+            if answer.names_only_existing(g.objects.len(), g.players.len()) {
+                answer
+            } else {
+                Answer::Default
+            }
+        };
+        // A mana ability a reversal keeps, performed again: the decision was made when it was
+        // first activated (CR 734.1).
+        if let Some(answer) = crate::kept_mana_abilities::decided_before(self, player) {
+            let answer = checked(self, answer);
+            crate::kept_mana_abilities::decided(self, player, &answer);
+            return answer;
+        }
         let decision = crate::prompts::named(self, decider, decision);
         let agents = self.agents.clone();
         let mut guard = agents
@@ -1497,20 +1523,15 @@ impl Game {
             .expect("agent mutex poisoned (re-entrant ask?)");
         let answer = guard[decider.idx()].decide(self, player, &decision);
         drop(guard);
-        // Every caller validates the answer against the decision's options, by looking at
-        // the objects it names: one naming objects or players that don't exist is replaced
-        // here, so that none has to check for that.
-        let answer = if answer.names_only_existing(self.objects.len(), self.players.len()) {
-            answer
-        } else {
-            Answer::Default
-        };
+        let answer = checked(self, answer);
         crate::replace_log::decision(player, &decision, &answer);
-        if decider != player {
+        let answer = if decider != player {
             crate::player_control::check_answer(answer)
         } else {
             answer
-        }
+        };
+        crate::kept_mana_abilities::decided(self, player, &answer);
+        answer
     }
 
     /// Asks a yes/no question; `Default` answers `default`.
@@ -1633,6 +1654,18 @@ impl Game {
         prompt: &str,
         options: Vec<String>,
     ) -> usize {
+        self.ask_option_or(player, source, prompt, options, 0)
+    }
+
+    /// [`Self::ask_option`] with the option `default` as the default.
+    pub(crate) fn ask_option_or(
+        &mut self,
+        player: PlayerId,
+        source: Option<ObjectId>,
+        prompt: &str,
+        options: Vec<String>,
+        default: usize,
+    ) -> usize {
         if options.len() <= 1 {
             return 0;
         }
@@ -1646,7 +1679,7 @@ impl Game {
             },
         ) {
             Answer::Index(i) if i < n => i,
-            _ => 0,
+            _ => default,
         }
     }
 

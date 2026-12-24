@@ -59,8 +59,47 @@ fn r615_4_effect_must_exist_before_the_damage() {
 #[test]
 fn r615_5_additional_effect_happens_right_after() {
     cr!("615.5");
+    // "Prevent the next 3 damage ... For each 1 damage prevented this way, put a +1/+1
+    // counter on [creature 11]."
+    let mut s = S::new(2);
+    s.creature(10, P1, "Shocker", 1, 1);
+    s.creature(11, P0, "Counted", 1, 1);
+    let mut e = prevent_next(1, P0, Target::Player(P0), 3);
+    e.action = Action::Prevent {
+        amount: PreventAmount::Shield,
+        then: vec![Template::PutCounters {
+            on: RecipientExpr::Object(ObjExpr::Is(11)),
+            counter: "+1/+1".into(),
+            amount: AmountExpr::EventAmount,
+        }],
+    };
+    s.eff(e);
+    s.step(vec![Event::damage(10, Target::Player(P0), 5)]);
+    let out = s.run();
+    // 2 damage is dealt (with its result, the life loss: life 18), then the counters are
+    // put.
+    assert_eq!(out.groups.len(), 2);
+    assert!(matches!(
+        out.groups[0][..],
+        [
+            Event::Damage { amount: 2, .. },
+            Event::LoseLife { amount: 2, .. }
+        ]
+    ));
+    assert!(matches!(
+        out.groups[1][..],
+        [Event::PutCounters { amount: 3, .. }]
+    ));
+    assert_eq!(life(&out, P0), 18);
+}
+
+#[test]
+fn r615_5_life_gained_for_the_damage_prevented_is_in_the_damage_event() {
     // "Prevent the next 3 damage ... You gain life equal to the damage prevented this
-    // way."
+    // way." 120.4d's Worship example has such a gain in the damage event: "[5 damage is
+    // dealt to the defending player, the defending player gains 5 life]" (README reading
+    // 23; until replace-ref-update the reference put it in a group of its own after it).
+    cr!("615.5", "120.4d");
     let mut s = S::new(2);
     s.creature(10, P1, "Shocker", 1, 1);
     let mut e = prevent_next(1, P0, Target::Player(P0), 3);
@@ -74,19 +113,14 @@ fn r615_5_additional_effect_happens_right_after() {
     s.eff(e);
     s.step(vec![Event::damage(10, Target::Player(P0), 5)]);
     let out = s.run();
-    // 2 damage is dealt (with its result, the life loss: life 18), then 3 life is
-    // gained.
-    assert_eq!(out.groups.len(), 2);
+    assert_eq!(out.groups.len(), 1);
     assert!(matches!(
         out.groups[0][..],
         [
             Event::Damage { amount: 2, .. },
-            Event::LoseLife { amount: 2, .. }
+            Event::LoseLife { amount: 2, .. },
+            Event::GainLife { amount: 3, .. }
         ]
-    ));
-    assert!(matches!(
-        out.groups[1][..],
-        [Event::GainLife { amount: 3, .. }]
     ));
     assert_eq!(life(&out, P0), 21);
 }

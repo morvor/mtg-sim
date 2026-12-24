@@ -462,6 +462,46 @@ fn a_replacement_effect_applied_to_a_merged_permanent_applies_to_all_its_compone
 }
 
 #[test]
+fn each_card_a_merged_creature_becomes_has_the_counters_its_exiled_with() {
+    cr!("731.3c", "731.3d");
+    // "If a nontoken creature an opponent controls would die, exile that card with an ice
+    // counter on it instead.", "If a card would be put into an opponent's graveyard from
+    // anywhere, instead exile it with a void counter on it.", "If a creature an opponent
+    // controls would die, instead exile it and put a hit counter on it."
+    for (exiler, counter) in [
+        ("Draugr Necromancer", "ice"),
+        ("Dauthi Voidwalker", "void"),
+        ("Ravenloft Adventurer", "hit"),
+    ] {
+        for on_top in [true, false] {
+            let mut t = TestGame::new(2);
+            let bears = t.battlefield(P0, "Grizzly Bears");
+            mutate_gemrazer(&mut t, P0, bears, on_top);
+            t.battlefield(P1, exiler);
+            t.g.destroy(bears, None);
+            t.settle();
+            for card in ["Gemrazer", "Grizzly Bears"] {
+                let exiled = t.g.find_in_zone(Zone::Exile, card);
+                assert_eq!(exiled.len(), 1, "{exiler}: {card}");
+                assert_eq!(t.counters(exiled[0], counter), 1, "{exiler}: {card}");
+            }
+        }
+    }
+    // A token with a card among its components: the token is exiled with a hit counter, and
+    // the card moves the same way.
+    let mut t = TestGame::new(2);
+    let token = soldier_token(&mut t, P0);
+    mutate_with(&mut t, P0, "Dreamtail Heron", token, false);
+    assert!(t.g.obj(token).is_token());
+    t.battlefield(P1, "Ravenloft Adventurer");
+    t.g.destroy(token, None);
+    t.settle();
+    let heron = t.g.find_in_zone(Zone::Exile, "Dreamtail Heron");
+    assert_eq!(heron.len(), 1);
+    assert_eq!(t.counters(heron[0], "hit"), 1);
+}
+
+#[test]
 fn replacement_effects_that_apply_only_to_cards_and_token_components() {
     cr!("731.3e");
     // A merged permanent that isn't a token: all its components, its token too, are

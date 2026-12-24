@@ -538,3 +538,42 @@ fn skirge_familiar_doesnt_discard_the_card_being_cycled() {
     assert_eq!(asked.len(), 2, "{asked:?}");
     assert!(asked.iter().all(|c| !c.contains(&Entity::Object(cycled))));
 }
+
+#[test]
+fn a_permanent_given_back_for_mana_may_be_sacrificed_for_the_next_mana() {
+    cr!("601.2g", "605.3b", "610.3", "118.3");
+    interp!("automatic-mana-payment");
+    // Phyrexian Altar: "Sacrifice a creature: Add one mana of any color." Hostage Taker,
+    // sacrificed first, gives back the Colossus it exiled. It's a new object the payment
+    // wasn't planned with, but which creature is sacrificed next is the player's choice.
+    for next in ["Hill Giant", "Darksteel Colossus"] {
+        let mut t = main_phase();
+        let colossus = t.battlefield(P0, "Darksteel Colossus");
+        t.answer_targets(P0, &[Entity::Object(colossus)]);
+        let taker = t.enter(P0, "Hostage Taker");
+        t.settle();
+        t.resolve_all();
+        assert_eq!(t.zone(t.g.current(colossus)), Zone::Exile);
+        t.battlefield(P0, "Phyrexian Altar");
+        let giant = t.battlefield(P0, "Hill Giant");
+        let second = if next == "Hill Giant" {
+            giant
+        } else {
+            colossus
+        };
+        t.answer_choose(P0, &[Entity::Object(taker)]);
+        t.answer_choose_moved(P0, &[Entity::Object(second)]);
+        let strike = t.hand(P0, "Lightning Strike");
+        t.cast(P0, strike).target(P1).go();
+        assert!(on_stack(&t, "Lightning Strike"));
+        assert!(t.in_graveyard(P0, "Hostage Taker"));
+        let zone = |o| t.zone(t.g.current(o));
+        // (The Colossus is shuffled into its owner's library instead of dying.)
+        let (left, there) = if next == "Hill Giant" {
+            (Zone::Graveyard(P0), Zone::Battlefield)
+        } else {
+            (Zone::Battlefield, Zone::Library(P0))
+        };
+        assert_eq!((zone(giant), zone(colossus)), (left, there), "{next}");
+    }
+}

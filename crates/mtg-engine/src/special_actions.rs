@@ -72,6 +72,9 @@ pub struct SpecialState {
     /// chosen yet: a cost reduction that depends on those is assumed to apply, as for a card
     /// only considered for casting (`spell_costs::undecided`).
     pub undecided: Option<ObjectId>,
+    /// The names of the optional additional costs of that spell that won't be paid: offered
+    /// and declined, or not payable (`cost_choices::Announcing::declined`).
+    pub declined: Vec<smol_str::SmolStr>,
     /// The player casting a spell "if able" during a resolution right now (Wild
     /// Evocation's "casts it without paying its mana cost if able", CR 608.2g): they may
     /// still decline to activate mana abilities for it (CR 601.2g; see
@@ -79,7 +82,9 @@ pub struct SpecialState {
     pub casting_if_able: Option<PlayerId>,
     /// That player once they've declined: casting the spell again, they pay its cost from
     /// their mana pool alone, none of their mana abilities (nor special actions that add
-    /// mana) planned or activated (`mana_abilities::sources_inner`, `Effect::CastCard`).
+    /// mana) planned or activated (`mana_abilities::sources_inner`, `Effect::CastCard`). Also
+    /// the player of a mana ability performed again as an illegal action is reversed
+    /// (`kept_mana_abilities::perform_again`).
     pub pool_only: Option<PlayerId>,
     /// The activated abilities being activated right now, innermost last (CR 602.2):
     /// (player, source, ability uid).

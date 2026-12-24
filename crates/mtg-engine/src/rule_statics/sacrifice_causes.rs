@@ -60,7 +60,7 @@ fn cause_matches(g: &Game, by: SacrificeCauses, you: PlayerId, cause: &Cause) ->
 /// Whether an effect says `cause` can't make its player sacrifice (or, with `exile`,
 /// exile) the permanent `obj`.
 pub fn forbidden(g: &Game, obj: ObjectId, cause: &Cause, exile: bool) -> bool {
-    g.statics.restrictions.iter().any(|(s, c, r)| match r {
+    g.cant_effects().iter().any(|(s, c, r)| match r {
         Restriction::CantCauseSacrifice {
             what,
             by,

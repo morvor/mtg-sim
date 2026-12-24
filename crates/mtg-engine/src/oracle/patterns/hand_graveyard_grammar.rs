@@ -2881,6 +2881,10 @@ fn p_you_may_clause(l: &str, b: &mut Builder) -> Option<Effect> {
         (b.it, b.it_player) = (saved.1, saved.2);
         return None;
     };
+    // "You may pay {1}{G} any number of times": how many times is the choice.
+    if matches!(e, Effect::PayAnyNumberOfTimes { .. }) {
+        return Some(e);
+    }
     Some(Effect::May {
         who: PlayerRef::You,
         effect: Box::new(e),

@@ -16,6 +16,7 @@ use crate::keywords::KeywordKind;
 use crate::object::*;
 use crate::replace_log::NoReturn;
 use crate::types::*;
+use crate::zones::Instead;
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -1399,31 +1400,36 @@ impl Game {
             CandScope::NotEntry => !matches!(d.event, ReplacementEvent::EntersBattlefield(_)),
         };
         // Static abilities of objects (CR 614.12: include the entering object's own
-        // abilities for ETB replacements).
-        let mut sources: Vec<(ObjectId, PlayerId, Ability, ReplacementDef)> = self
-            .statics
-            .replacements
+        // abilities for ETB replacements). CR 614.4: to the events of a simultaneous batch,
+        // the ones that existed as it was proposed (`ZoneState::batch_statics`), "you" being
+        // who controlled their source then (CR 109.5), whatever an earlier event's
+        // replacement has moved or changed since: Kalitas, Traitor of Ghet dying with
+        // another, the first one's "instead exile that card and create a 2/2 black Zombie
+        // creature token" carried out, still replaces the creatures dying at the same time,
+        // and a Grumgully, the Generous controlled because of a Sower of Temptation dying
+        // with them still gives the Zombie its counter. Not one whose source an earlier
+        // event's replacement put onto the battlefield (or gave the ability), save the
+        // event's own object's abilities (CR 614.12, below).
+        let own = match ev {
+            ReplEvent::Move(m) => Some(m.obj),
+            ReplEvent::AddCounters {
+                target: Entity::Object(t),
+                ..
+            } => Some(*t),
+            _ => None,
+        };
+        let batch = self.zones.batch_statics.as_ref();
+        let existed = batch.map_or(&self.statics.replacements, |b| &b.replacements);
+        let its_own = self.statics.replacements.iter().filter(|r| {
+            batch.is_some()
+                && Some(r.0) == own
+                && !existed.iter().any(|b| b.0 == r.0 && b.3.uid == r.3.uid)
+        });
+        let mut sources: Vec<(ObjectId, PlayerId, Ability, ReplacementDef)> = existed
             .iter()
+            .chain(its_own)
             .map(|(s, c, _, a, d)| (*s, *c, a.clone(), d.clone()))
             .collect();
-        // CR 614.4: in a simultaneous batch, only the static abilities that existed as it was
-        // proposed apply to its events (`ZoneState::batch_statics`): not one whose source an
-        // earlier event's replacement put onto the battlefield (or gave the ability), save
-        // the event's own object's abilities (CR 614.12, below).
-        if let Some(batch) = &self.zones.batch_statics {
-            let own = match ev {
-                ReplEvent::Move(m) => Some(m.obj),
-                ReplEvent::AddCounters {
-                    target: Entity::Object(t),
-                    ..
-                } => Some(*t),
-                _ => None,
-            };
-            sources.retain(|(s, _, a, _)| {
-                let existed = |b: &crate::zones::BatchStatic| b.0 == *s && b.3.uid == a.uid;
-                Some(*s) == own || batch.replacements.iter().any(existed)
-            });
-        }
         if let ReplEvent::Move(m) = ev {
             if m.to == Zone::Battlefield {
                 let o = self.obj(m.obj);
@@ -1541,26 +1547,6 @@ impl Game {
                     .any(|(src, _, ab, _)| *src == own.0 && ab.uid == own.2.uid)
                 {
                     sources.push(own);
-                }
-            }
-        }
-        // CR 614.4: the static replacement abilities that existed as a simultaneous batch of
-        // zone changes was proposed apply to all its events, also once an earlier event's
-        // replacement has moved their source ("instead exile that card and create a 2/2
-        // black Zombie creature token" carried out for a Kalitas, Traitor of Ghet dying with
-        // another: the other's effect still applies to the creatures dying at the same
-        // time, as Kalitas's ruling has it for a Kalitas dying with them).
-        // Likewise the abilities of an object leaving in an event that happens alone, for
-        // the instructions that replace it (`ZoneState::instead_statics`).
-        let batches = [&self.zones.batch_statics, &self.zones.instead_statics];
-        for batch in batches.into_iter().flatten() {
-            for (s, c, _, a, d) in &batch.replacements {
-                if !self.is_live(*s)
-                    && !sources
-                        .iter()
-                        .any(|(src, _, ab, _)| src == s && ab.uid == a.uid)
-                {
-                    sources.push((*s, *c, a.clone(), d.clone()));
                 }
             }
         }
@@ -1938,6 +1924,8 @@ impl Game {
             o.tapped = m.etb.tapped;
             o.cast = m.etb.cast.clone().map(Box::new);
             o.phased_out = false;
+            o.before_phasing_out = None;
+            o.phased_out_now = None;
             o.timestamp = saved_next_ts;
             o.face = if m.etb.transformed {
                 FaceState::Back
@@ -2055,7 +2043,7 @@ impl Game {
                     return true;
                 }
             } else if let Some(zone) = self.obj(m.obj).zone.kind() {
-                let any = self.statics.restrictions.iter().any(
+                let any = self.cant_effects().iter().any(
                     |(_, _, r)| matches!(r, Restriction::CantEnterFrom { zones, .. } if zones.contains(&zone)),
                 ) || self.rule_effects.iter().any(
                     |e| matches!(&e.restriction, Restriction::CantEnterFrom { zones, .. } if zones.contains(&zone)),
@@ -2065,7 +2053,7 @@ impl Game {
                 }
             }
         }
-        let any = self.statics.restrictions.iter().any(|(_, _, r)| {
+        let any = self.cant_effects().iter().any(|(_, _, r)| {
             matches!(
                 r,
                 Restriction::CantEnter(_) | Restriction::CantEnterBattlefield(_)
@@ -2081,7 +2069,7 @@ impl Game {
         }
         self.with_hypothetical_entry(m, |g| {
             let id = m.obj;
-            g.statics.restrictions.iter().any(|(s, c, r)| match r {
+            g.cant_effects().iter().any(|(s, c, r)| match r {
                 Restriction::CantEnter(f) | Restriction::CantEnterBattlefield(f) => {
                     g.matches(id, f, &Ctx::new(Some(*s), *c))
                 }
@@ -2605,6 +2593,21 @@ impl Game {
             crate::reveal::reveal_in(self, who, &[m.obj], Some(&ctx));
             action = ReplacementAction::MoveInstead(dest.clone());
         }
+        // "Instead exile it and you gain 2 life": as with "exile it instead", its zone change
+        // goes on to exile (CR 614.6), so it leaves with the others leaving at the same time,
+        // still destroyed or sacrificed; the rest happens in the same event.
+        if let (ReplacementAction::Instead(effect), ReplEvent::Move(m)) = (&action, &ev) {
+            if m.to != Zone::Battlefield {
+                if let Some((dest, rest)) =
+                    crate::destinations::exiled_instead(effect, cand.source == Some(m.obj))
+                {
+                    if let Some(rest) = rest {
+                        self.do_instead(instead_of(rest, &ev, &ctx, applied), true);
+                    }
+                    action = ReplacementAction::MoveInstead(dest);
+                }
+            }
+        }
         match (action, ev) {
             (
                 ReplacementAction::Prevent
@@ -2753,6 +2756,10 @@ impl Game {
                     let about_source = crate::prevention::followup_about_source(&e);
                     let source_of = |c: &Ctx| c.event.as_ref().and_then(|i| i.other);
                     let this_source = source_of(&c);
+                    // Where a static ability (or shield counters) can't prevent the damage:
+                    // "only once per source of damage" (Unstable Footing's ruling), apart from
+                    // the damage it prevents (register `unpreventable-damage-once-per-source`).
+                    let key = (key, (unpreventable && inst.is_none()).then_some(source));
                     match self.prevention_followups.as_mut() {
                         Some(list) if per_event => list.push((key, c, e)),
                         Some(list) => match list.iter_mut().find(|(k, c0, _)| {
@@ -3094,7 +3101,7 @@ impl Game {
                 // CR 701.19a: remove all damage, tap it, remove it from combat (during a
                 // state-based action check, with the check's other actions: `check_sbas`).
                 self.history.regenerated.push(obj);
-                match self.zones.sba_regenerated.as_mut() {
+                match self.zones.regenerated_instead.as_mut() {
                     Some(v) => v.push(obj),
                     None => self.regenerate_now(obj),
                 }
@@ -3432,49 +3439,22 @@ impl Game {
                 out
             }
             (ReplacementAction::Instead(effect), ev) => {
-                let mut c = ctx.clone();
-                c.event = Some(event_info_of(&ev));
-                // CR 614.6: the modified event is caused by what caused the replaced one. A
-                // spell or ability that would have destroyed a permanent destroys what the
-                // replacement effect destroys instead; lethal damage's state-based action
-                // does if it would have (umbra armor, CR 702.89a).
-                if let ReplEvent::Destroy { source, by, .. } = &ev {
-                    c.cause = Some(crate::event_causes::Cause {
-                        obj: *source,
-                        by: *by,
-                    });
-                }
-                // CR 121.7: card draws resulting from a replacement or prevention effect
-                // happen after the parts of the original event that weren't replaced. A
-                // keyword action replaced entirely leaves no such part, and its instructions
-                // must run while this effect is known to have applied (CR 614.5: "instead
-                // you draw a card, then that creature connives").
-                if !matches!(ev, ReplEvent::Draw { .. } | ReplEvent::Action { .. })
-                    && crate::draw_rules::draws_cards(&effect)
-                {
-                    c.repl_applied = applied.to_vec();
-                    self.post_replacement_effects.push((c, *effect));
-                    return vec![];
-                }
-                // What's done instead of an object's entering is part of working out how the
-                // objects of the move enter (`entry_actions.rs`).
-                let ev = match ev {
+                let instead = instead_of(*effect, &ev, &ctx, applied);
+                match ev {
+                    // What's done instead of an object's entering is part of working out how
+                    // the objects of the move enter (`entry_actions.rs`).
                     ReplEvent::Move(m) if m.to == Zone::Battlefield => {
-                        let applied = applied.to_vec();
-                        return crate::entry_actions::instead_of_entering(
-                            self, m, c, &effect, applied,
-                        );
+                        crate::entry_actions::instead_of_entering(self, m, instead)
                     }
-                    ev => ev,
-                };
-                // The object whose own destruction or zone change is replaced.
-                let own = match &ev {
-                    ReplEvent::Move(m) => Some(m.obj),
-                    ReplEvent::Destroy { obj, .. } => Some(*obj),
-                    _ => None,
-                };
-                self.do_instead(c, &effect, applied.to_vec(), own);
-                vec![]
+                    ReplEvent::Damage { .. } | ReplEvent::Destroy { .. } => {
+                        self.do_instead(instead, true);
+                        vec![]
+                    }
+                    _ => {
+                        self.do_instead(instead, false);
+                        vec![]
+                    }
+                }
             }
             (ReplacementAction::Also(effect), ev) => {
                 let mut c = ctx.clone();
@@ -3494,60 +3474,65 @@ impl Game {
         }
     }
 
-    /// Carries out the instructions that replace an event. `applied`: the effects already
-    /// applied to it (CR 614.5). `own`: the object whose destruction or zone change it is.
-    /// They're part of the event, also of one that happens alone: that object's replacement
-    /// effects, which exist as it's proposed, apply to them (CR 614.4, 614.6;
-    /// [`ZoneState::instead_statics`]), so Kalitas's Zombie enters tapped when the creature
-    /// dying alone is Thalia, Heretic Cathar; and so do its "can't" effects (CR 614.17a;
-    /// Rampaging Ferocidon exiled by The Darkness Crystal, "you gain 2 life"). (Those of
-    /// another permanent the instructions move don't: Lich's Mirror shuffles a Nefarious
-    /// Lich into the library, "then" the player draws seven cards and their life total
-    /// becomes 20.) An event these instructions cause may be replaced in turn (Dralnu, Lich
-    /// Lord dealt 1 damage has its controller sacrifice Thalia, which an opponent's Kalitas
-    /// exiles instead): the effects of the object it happens to are added to those of the
-    /// events around it.
-    pub(crate) fn do_instead(
-        &mut self,
-        mut c: Ctx,
-        effect: &Effect,
-        applied: Vec<ReplKey>,
-        own: Option<ObjectId>,
-    ) {
-        // Those that replace one of several simultaneous events happen at the same time as the
-        // others (CR 614.6): abilities that look back see the whole event (CR 603.10a), and
-        // "one or more" abilities trigger once for it (CR 603.2c). Blood Artist, exiled by
-        // Kalitas as a token dies, triggers for the token.
-        let simultaneous = self.zones.batch_statics.is_some();
-        if simultaneous {
-            self.keep_batch_lookback();
-            self.batch_hold += 1;
-        }
-        let prev_batch = self.open_batch_statics(false);
-        let enclosing = self.zones.instead_statics.clone();
-        // (All those that exist as a batch is proposed apply to what replaces its events.)
-        if let (None, Some(own)) = (&self.zones.batch_statics, own) {
-            if self.dirty {
-                self.recompute();
+    /// Does what an effect has happen instead of an event, or with what it changed that event
+    /// into: as the effect applies to it, or (`waits`) once the events that happen at the same
+    /// time have happened ([`crate::zones::ZoneState::instead_waiting`]).
+    pub(crate) fn do_instead(&mut self, instead: Instead, waits: bool) {
+        if instead.effect.is_some() {
+            if let (true, Some(waiting)) = (waits, &mut self.zones.instead_waiting) {
+                waiting.push(instead);
+                return;
             }
-            let kept = self.zones.instead_statics.get_or_insert_default();
-            let its = self.statics.replacements.iter().filter(|b| b.0 == own);
-            kept.replacements.extend(its.cloned());
-            let its = self.statics.restrictions.iter().filter(|r| r.0 == own);
-            kept.restrictions.extend(its.cloned());
+            self.keep_before();
         }
-        self.repl_context.push(applied);
-        // The instructions effects applied earlier left for after the modified event wait
-        // for it: the events these instructions cause (Heart of Yavimaya's Forest sacrifice)
-        // don't run them (CR 614.6, 616.1).
-        self.rider_scope(|g| g.exec(effect, &mut c));
-        self.repl_context.pop();
-        let kept = std::mem::replace(&mut self.zones.instead_statics, enclosing);
-        self.forget_kept_restrictions(kept.as_ref());
-        self.close_batch_statics(prev_batch);
-        // (What replacement effects left for after these events waits for the whole event,
-        // whose owner runs it, `run_post_replacement_effects`.)
+        // (With the events at the same time, it's one event: CR 603.2c, 614.6.)
+        let simultaneous = self.zones.batch_statics.is_some();
+        self.batch_hold += simultaneous as u32;
+        self.carry_out_instead(instead);
         self.batch_hold -= simultaneous as u32;
+    }
+
+    /// Does what an effect has happen instead of an event, and leaves the draws for after
+    /// the event. In what's done of a batch it's one event with the rest of it (CR 614.6), so
+    /// it doesn't find what that has put somewhere.
+    pub(crate) fn carry_out_instead(&mut self, instead: Instead) {
+        let mut c = instead.ctx;
+        let batch = self.zones.batch_statics.as_ref();
+        let before = batch.and_then(|b| b.before.as_ref());
+        c.arrived_meanwhile = before.map(|b| b.objects..self.objects.len() as u32);
+        if let Some(effect) = &instead.effect {
+            self.exec_replacing(effect, &mut c, &instead.applied);
+        }
+        if let Some(rest) = instead.after {
+            // (Which finds everything the event has put somewhere.)
+            c.arrived_meanwhile = None;
+            c.repl_applied = instead.applied;
+            self.post_replacement_effects.push((c, rest));
+        }
+    }
+
+    /// Carries out the instructions that replace an event as their effect applies to it,
+    /// after the effects `applied` to it so far. The instructions effects applied earlier
+    /// left for after the modified event wait for it: the events these cause (Heart of
+    /// Yavimaya's Forest sacrifice) don't run them (CR 614.6, 616.1).
+    ///
+    /// What they do is one event, however many things that is: the static effects that
+    /// existed before it apply to all of it (CR 614.4), also one whose source it moves.
+    /// Thalia, Heretic Cathar, exiled for Kalitas, Traitor of Ghet, has the Zombie created
+    /// for her enter tapped (register `replacing-instructions-run-as-the-effect-applies`).
+    /// Not for instructions that draw cards: the draws come one at a time after what's
+    /// before them (CR 121.7), so the effects there by then apply to each (Blood
+    /// Scrivener's "while you have no cards in hand", once Chains of Mephistopheles had
+    /// its player discard their last card).
+    fn exec_replacing(&mut self, effect: &Effect, c: &mut Ctx, applied: &[ReplKey]) {
+        let outer_statics =
+            (!crate::draw_rules::draws_cards(effect)).then(|| self.open_batch_statics(true));
+        self.repl_context.push(applied.to_vec());
+        self.rider_scope(|g| g.exec(effect, c));
+        self.repl_context.pop();
+        if let Some(outer) = outer_statics {
+            self.close_batch_statics(outer);
+        }
     }
 
     /// `amount` of the damage `source` would deal to `from` is dealt to `to` instead (CR
@@ -3807,6 +3792,45 @@ pub(crate) fn event_amount(ev: &ReplEvent) -> Option<u32> {
 /// (`ReplacementAction::Then`) is the object the event moved, wherever it went ("exile it
 /// instead. Return it to the battlefield ...", CR 400.7: the same card, followed).
 pub const FOLLOW_IT: Var = vars::USER + 4242;
+
+/// What `effect`, applied after `applied`, has happen instead of `ev`, or with what it changed
+/// `ev` into ([`Game::do_instead`]).
+fn instead_of(effect: Effect, ev: &ReplEvent, ctx: &Ctx, applied: &[ReplKey]) -> Instead {
+    let mut c = ctx.clone();
+    c.event = Some(event_info_of(ev));
+    // CR 614.6: the modified event is caused by what caused the replaced one. A spell or
+    // ability that would have destroyed a permanent destroys what the replacement effect
+    // destroys instead; lethal damage's state-based action does if it would have (umbra armor,
+    // CR 702.89a).
+    if let ReplEvent::Destroy { source, by, .. } = ev {
+        c.cause = Some(crate::event_causes::Cause {
+            obj: *source,
+            by: *by,
+        });
+    }
+    // CR 121.7: card draws resulting from a replacement or prevention effect happen after the
+    // parts of the original event that weren't replaced. A keyword action replaced entirely
+    // leaves no such part, and its instructions must run while this effect is known to have
+    // applied (CR 614.5: "instead you draw a card, then that creature connives").
+    let draws_after = !matches!(ev, ReplEvent::Draw { .. } | ReplEvent::Action { .. })
+        && crate::draw_rules::draws_cards(&effect);
+    // What it does before the draws ("instead shuffle your hand, your graveyard, and all
+    // permanents you own into your library, then draw seven cards") is part of the event (CR
+    // 614.6).
+    let (effect, after) = if draws_after {
+        let (first, rest) = crate::draw_rules::split_at_draws(effect);
+        (first, Some(rest))
+    } else {
+        (Some(effect), None)
+    };
+    Instead {
+        ctx: c,
+        effect,
+        after,
+        applied: applied.to_vec(),
+        log: crate::replace_log::open_record(),
+    }
+}
 
 /// An event's amount as life totals and [`EventInfo::amount`] count, stopping at the largest
 /// (`life-totals-and-life-stakes-bounded`).

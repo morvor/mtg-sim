@@ -272,6 +272,32 @@ fn a_taken_permanent_is_its_casters_again_once_the_player_who_took_it_leaves_the
 }
 
 #[test]
+fn a_taken_creature_that_phased_out_is_its_casters_once_the_player_who_took_it_has_left() {
+    cr!("110.2b", "702.26d", "702.26n", "800.4a");
+    // P0 took P1's Grizzly Bears as they were cast, and P2 has them phase out (Reality Ripple:
+    // "Target artifact, creature, or land phases out."). They're still P0's until P0 leaves
+    // the game and the effect that gave P0 control ends.
+    let mut t = game(3, &[], &[]);
+    let bears = take(&mut t, "Grizzly Bears", "Aethersnatch");
+    t.resolve_all();
+    let bears = t.g.current(bears);
+    cast(&mut t, P2, "Reality Ripple", &[obj(bears)]);
+    t.resolve_all();
+    assert!(t.g.obj(bears).phased_out);
+    assert_eq!(t.g.obj(bears).controller, P0);
+    t.g.player_loses(P0);
+    t.settle();
+    assert!(t.g.is_live(bears) && t.g.obj(bears).phased_out);
+    assert_eq!(t.g.obj(bears).controller, P1);
+    // P0's next turn would have begun after P2's: they phase in in P1's untap step after it.
+    t.advance_to(P2, Step::Upkeep);
+    assert!(t.g.obj(bears).phased_out);
+    t.advance_to(P1, Step::Upkeep);
+    assert!(!t.g.obj(bears).phased_out);
+    assert_eq!(t.g.obj(bears).controller, P1);
+}
+
+#[test]
 fn a_taken_spell_whose_caster_left_the_game_still_enters_under_the_player_who_took_it() {
     cr!("110.2b", "800.4a", "800.4b");
     // P1 casts P2's Runeclaw Bear, exiled with Gonti, Lord of Luxury, and P0 takes the

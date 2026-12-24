@@ -67,6 +67,10 @@ pub struct Record {
     /// Players who won or lost the game while the event was being replaced.
     pub won: Vec<u8>,
     pub lost: Vec<u8>,
+    /// What an effect had happen instead of the event of the record with this `seq`, or with
+    /// what it changed that event into, once the events at the same time had happened, as
+    /// part of the same event (`Game::do_waiting_instead`).
+    pub instead_of: Option<u64>,
     /// In an "after" record: the objects the batch's events named and each object they
     /// became since (CR 400.7), (named id, later id).
     pub renamed: Vec<(u32, u32)>,
@@ -100,6 +104,8 @@ pub struct PlayerSnap {
     pub won: bool,
     /// An effect says this player can't win the game (CR 104.3f, 101.2).
     pub cant_win: bool,
+    /// Damage would be dealt to this player as though its source had infect (Phyrexian Unlife).
+    pub damage_as_infect: bool,
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
@@ -109,8 +115,15 @@ pub struct ObjSnap {
     pub name: String,
     pub owner: u8,
     pub controller: u8,
+    /// A permanent an effect gives its controller control of (Act of Treason): that ends as
+    /// that player leaves the game, while one that entered under their control is exiled then
+    /// (CR 800.4a).
+    pub control_effect: bool,
     /// "battlefield", "graveyard", "library", "hand", "stack", "exile", "command", ...
     pub zone: String,
+    /// It has left that zone, or is phased out: the source of an effect or of damage, as it
+    /// last existed there.
+    pub gone: bool,
     pub token: bool,
     pub types: Vec<String>,
     pub subtypes: Vec<String>,
@@ -482,8 +495,11 @@ struct State {
     label: Option<String>,
     /// A top-level event outside any batch whose replacement left instructions for after it
     /// (CR 121.7: "draw that many cards instead"): it was made a batch of its own, and
-    /// [`post_begin`] makes those instructions its followups.
+    /// [`post_begin`] makes those instructions its followups. Or a batch whose followups wait
+    /// for the rest of its instruction ([`followup_end`]).
     pending_post: Option<u64>,
+    /// What's being done now is done instead of this record's event ([`instead_of`]).
+    instead_of: Option<u64>,
 }
 
 thread_local! {
@@ -615,6 +631,7 @@ pub fn new_game() {
             s.followup = None;
             s.performed = false;
             s.nested_batch = None;
+            s.instead_of = None;
             s.pending.clear();
             s.logged_batches.clear();
             s.batch_objects.clear();
@@ -693,6 +710,23 @@ pub fn batch_performed(log: &Option<Option<u64>>) {
     }
 }
 
+/// The event being replaced: its record's `seq`.
+pub fn open_record() -> Option<u64> {
+    if !enabled() {
+        return None;
+    }
+    STATE.with(|s| s.borrow().open.as_ref().map(|r| r.seq))
+}
+
+/// From now on, what's logged is done instead of the event of the record `of`
+/// ([`Record::instead_of`]). Returns what it was before.
+pub fn instead_of(of: Option<u64>) -> Option<u64> {
+    if !enabled() {
+        return None;
+    }
+    STATE.with(|s| std::mem::replace(&mut s.borrow_mut().instead_of, of))
+}
+
 /// The instructions replacement effects left for after an event are about to run: when
 /// the event was a top-level one outside any batch (see `pending_post`), what they do
 /// follows from it until [`followup_end`].
@@ -718,6 +752,15 @@ pub fn followup_end(g: &Game, outer: Option<Option<u64>>) {
     let Some(outer) = outer else {
         return;
     };
+    // What the batch's replacements left for after it waits for the rest of the instruction it
+    // belongs to ("each player", `Game::batch_hold`): it follows from the batch as it runs.
+    if outer.is_none() && g.batch_hold > 0 && g.post_replacement_effects.len() > g.rider_floor {
+        STATE.with(|s| {
+            let mut s = s.borrow_mut();
+            s.pending_post = s.followup.take();
+        });
+        return;
+    }
     let done = STATE.with(|s| {
         let mut s = s.borrow_mut();
         let cur = s.followup;
@@ -798,8 +841,11 @@ pub fn begin(g: &mut Game, ev: &ReplEvent, entry: &str) -> Token {
             .flatten()
             .any(|b| s.logged_batches.contains(&b))
     });
-    // A permanent entering may bring its own replacement effects ("as this enters").
-    let entering = matches!(ev, ReplEvent::Move(m) if m.to == Zone::Battlefield);
+    // A permanent entering may bring its own replacement effects ("as this enters"), also for
+    // what moves at the same time as it (a land leaving as Lotus Vale enters, offered first,
+    // can't be sacrificed for it, CR 614.13a).
+    let entering =
+        !g.entering.is_empty() || matches!(ev, ReplEvent::Move(m) if m.to == Zone::Battlefield);
     if !in_batch
         && !entering
         && g.statics.replacements.is_empty()
@@ -988,6 +1034,7 @@ pub fn begin(g: &mut Game, ev: &ReplEvent, entry: &str) -> Token {
         rec.followup = s.followup;
         rec.pre = s.followup.is_some() && !s.performed;
         rec.label = s.label.clone().unwrap_or_else(thread_label);
+        rec.instead_of = s.instead_of;
         rec.decisions = std::mem::take(&mut s.pending);
         if rec.followup.is_none() {
             s.pending_post = None;
@@ -1237,7 +1284,9 @@ pub fn obj_snap(g: &Game, id: ObjectId) -> ObjSnap {
         name: c.name.to_string(),
         owner: o.owner.0,
         controller: o.controller.0,
+        control_effect: o.zone == Zone::Battlefield && o.controller != o.base_controller,
         zone: zone_name(o.zone),
+        gone: o.next.is_some() || o.phased_out,
         token: matches!(o.kind, crate::object::ObjKind::Token),
         types: c.card_types.iter().map(lower).collect(),
         subtypes: c.subtypes.iter().map(|s| s.to_string()).collect(),
@@ -1335,6 +1384,7 @@ fn state_snap(g: &Game, ev: Option<&ReplEvent>) -> StateSnap {
                 lost: p.has_lost,
                 won: p.has_won,
                 cant_win: g.cant_win_game(p.id),
+                damage_as_infect: crate::game_rules::damage_as_though_infect(g, p.id),
             })
             .collect(),
         objects: ids.into_iter().map(|id| obj_snap(g, id)).collect(),

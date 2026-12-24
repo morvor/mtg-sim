@@ -3,7 +3,7 @@
 //! reference's debatable readings. Each runs with the replacement log captured; the
 //! records are compared like any other.
 
-use mtg_engine::ability::LibraryPosition;
+use mtg_engine::ability::{Duration, Effect, LibraryPosition, PlayerRef, Sel};
 use mtg_engine::decision::Answer;
 use mtg_engine::events::MoveCause;
 use mtg_engine::object::Zone;
@@ -11,7 +11,7 @@ use mtg_engine::replace_log::{capture, Record};
 use mtg_engine::replacement::{EtbInfo, MoveEv};
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
-use mtg_engine::types::Color;
+use mtg_engine::types::{counters, Color};
 use mtg_engine::*;
 
 pub struct Scenario {
@@ -71,6 +71,13 @@ fn o(id: ObjectId) -> Entity {
     Entity::Object(id)
 }
 
+/// P0's Grizzly Bears, enchanted with Hyena Umbra, and Hill Giant.
+fn umbra_and_giant(t: &mut TestGame) {
+    let bears = t.battlefield(P0, "Grizzly Bears");
+    t.battlefield(P0, "Hill Giant");
+    cast(t, P0, "Hyena Umbra", "Plains", 1, &[o(bears)]);
+}
+
 fn pl(p: PlayerId) -> Entity {
     Entity::Player(p)
 }
@@ -97,9 +104,153 @@ fn enter_together(t: &mut TestGame, objs: &[ObjectId], by: PlayerId, controller:
     t.settle();
 }
 
+/// Lotus Vale enters as a Forest its controller controls returns to their hand (one
+/// simultaneous zone change, the Forest's listed first or last), so that it can't be
+/// sacrificed for it (CR 614.13a); they control two Swamps too, which are.
+fn lotus_vale_enters_as_a_forest_leaves(t: &mut TestGame, forest_first: bool) {
+    let vale = t.hand(P0, "Lotus Vale");
+    let forest = t.battlefield(P0, "Forest");
+    t.lands(P0, "Swamp", 2);
+    let mv = |obj, to, controller| MoveEv {
+        obj,
+        to,
+        pos: LibraryPosition::Top,
+        cause: MoveCause::Effect,
+        by: Some(P0),
+        etb: EtbInfo {
+            controller,
+            ..Default::default()
+        },
+        source: None,
+    };
+    let mut moves = vec![
+        mv(vale, Zone::Battlefield, Some(P0)),
+        mv(forest, Zone::Hand(P0), None),
+    ];
+    if forest_first {
+        moves.reverse();
+    }
+    t.g.move_objects(moves);
+    t.settle();
+}
+
 /// Answers the next choice among replacement effects (CR 616.1) with option `index`.
 fn pick(t: &mut TestGame, p: PlayerId, index: usize) {
     t.answer(p, DecisionKind::Replacement, Answer::Index(index));
+}
+
+/// Perennation returns Mox Diamond with a hexproof counter and an indestructible counter, for
+/// a Forest card.
+fn perennation_on_mox_diamond(t: &mut TestGame) {
+    t.lands(P0, "Plains", 1);
+    t.lands(P0, "Swamp", 1);
+    t.lands(P0, "Forest", 4);
+    let forest = t.hand(P0, "Forest");
+    let mox = t.graveyard(P0, "Mox Diamond");
+    let spell = t.hand(P0, "Perennation");
+    t.answer_yes(P0, true);
+    t.answer_choose(P0, &[o(forest)]);
+    t.cast(P0, spell).target(mox).go();
+    t.resolve_all();
+}
+
+/// The same with Doubling Season, the effect `first` in the list being applied first.
+fn doubled_mox_diamond(t: &mut TestGame, first: usize) {
+    t.battlefield(P0, "Doubling Season");
+    pick(t, P0, first);
+    perennation_on_mox_diamond(t);
+}
+
+/// Lotus Vale is played for two Forests while an opponent controls Kismet, the effect `first`
+/// in the list being applied first.
+fn lotus_vale_against_kismet(t: &mut TestGame, first: usize) {
+    t.battlefield(P1, "Kismet");
+    t.lands(P0, "Forest", 2);
+    let vale = t.hand(P0, "Lotus Vale");
+    pick(t, P0, first);
+    t.play_land(P0, vale).expect("Lotus Vale is played");
+    t.settle();
+}
+
+/// Puts cards on top of `p`'s library, for the draws of a scenario.
+fn stock(t: &mut TestGame, p: PlayerId) {
+    for _ in 0..10 {
+        t.library_top(p, "Forest");
+    }
+}
+
+/// `id` (a 2/2) has 0 toughness from the next check of state-based actions on.
+fn no_toughness(t: &mut TestGame, id: ObjectId) {
+    t.g.objects[id.0 as usize]
+        .counters
+        .insert(counters::MINUS1.into(), 2);
+    t.g.dirty = true;
+}
+
+/// `p` gains control of `id`.
+fn give_control(t: &mut TestGame, id: ObjectId, p: PlayerId) {
+    let mut ctx = mtg_engine::eval::Ctx::new(None, p);
+    ctx.targets = vec![vec![o(id)]];
+    t.g.exec(
+        &Effect::GainControl {
+            what: Sel::Target(0),
+            who: PlayerRef::You,
+            duration: Duration::Permanent,
+        },
+        &mut ctx,
+    );
+    t.settle();
+}
+
+/// P1 loses the game as their Grizzly Bears dies, exiled for P0's The Darkness Crystal ("...
+/// instead exile it and you gain 2 life"); P0's Nefarious Lich makes two draws of the life,
+/// after the check (CR 121.7). P1 controls a Notion Thief ("If an opponent would draw a card
+/// ..., instead that player skips that draw and you draw a card") until then: their own, or
+/// `of_p2`: P2's, which entered under P1's control.
+fn losing_with_notion_thief(t: &mut TestGame, of_p2: bool) {
+    *t = TestGame::new(3);
+    stock(t, P0);
+    stock(t, P2);
+    t.battlefield(P0, "The Darkness Crystal");
+    t.battlefield(P0, "Nefarious Lich");
+    if of_p2 {
+        let thief = t.graveyard(P2, "Notion Thief");
+        enter_together(t, &[thief], P1, Some(P1));
+    } else {
+        t.battlefield(P1, "Notion Thief");
+    }
+    let bears = t.battlefield(P1, "Grizzly Bears");
+    no_toughness(t, bears);
+    t.g.players[1].life = 0;
+    t.settle();
+}
+
+/// Thunder-Thrash Elder (devour 3) and Heart of Yavimaya enter together, with Dryad Arbor
+/// the only creature and the only Forest P0 controls: `first` is whose effect is applied
+/// first (0: the Elder's), and each is given the Arbor if it's offered.
+fn elder_and_heart(t: &mut TestGame, first: usize) {
+    let arbor = t.battlefield(P0, "Dryad Arbor");
+    let elder = t.graveyard(P0, "Thunder-Thrash Elder");
+    let heart = t.graveyard(P0, "Heart of Yavimaya");
+    pick(t, P0, first);
+    t.answer_choose(P0, &[o(arbor)]);
+    enter_together(t, &[elder, heart], P0, None);
+}
+
+/// Puts `n` counters of `kind` on `id`.
+fn put(t: &mut TestGame, id: ObjectId, kind: &str, n: u32) {
+    t.g.add_counters(o(id), kind, n, None);
+}
+
+/// P0's `name`, with nine +1/+1 counters, attacks and is blocked by P1's Hill Giant and
+/// Grizzly Bears, whose damage can't be prevented (P1 controls Leyline of Punishment).
+fn unpreventable_from_two_blockers(t: &mut TestGame, name: &str) {
+    t.battlefield(P1, "Leyline of Punishment");
+    let c = t.battlefield(P0, name);
+    put(t, c, "+1/+1", 9);
+    let a = t.battlefield(P1, "Hill Giant");
+    let b = t.battlefield(P1, "Grizzly Bears");
+    t.attack(&[(c, pl(P1))], &[(a, c), (b, c)]);
 }
 
 /// Mox Diamond is a creature Grumgully gives a counter.
@@ -148,6 +299,27 @@ fn take(t: &mut TestGame, spell: &str, with: &str, islands: usize) {
     let c = t.hand(P1, spell);
     let id = t.cast(P1, c).go();
     cast(t, P0, with, "Island", islands, &[o(id)]);
+}
+
+/// Helm of Obedience mills P1's library, an Island and a Darksteel Colossus P1 has shuffled
+/// back into it as long as they may, with P0's `exiling`.
+fn helm_mills_a_colossus(t: &mut TestGame, exiling: &[&str]) {
+    let helm = t.battlefield(P0, "Helm of Obedience");
+    for c in exiling {
+        t.battlefield(P0, c);
+    }
+    t.lands(P0, "Plains", 1);
+    t.g.player_mut(P1).library.clear();
+    for c in ["Darksteel Colossus", "Island"] {
+        t.library_top(P1, c);
+    }
+    // (The Colossus's own effect is found last; without it, the first of the others.)
+    for _ in 0..20 {
+        pick(t, P1, exiling.len());
+    }
+    t.answer(P0, DecisionKind::X, Answer::Number(1));
+    let _ = t.activate(P0, helm, 0, &[pl(P1)]);
+    t.resolve();
 }
 
 pub fn all() -> Vec<Scenario> {
@@ -525,6 +697,17 @@ pub fn all() -> Vec<Scenario> {
             },
         },
         Scenario {
+            name: "furnace_and_phyrexian_unlife",
+            mirrors: "Phyrexian Unlife's ruling: damage that takes you to 0 or less life isn't changed, what you're dealt next is poison (which isn't compared)",
+            run: |t| {
+                t.battlefield(P0, "Furnace of Rath");
+                t.battlefield(P1, "Phyrexian Unlife");
+                t.g.players[1].life = 4;
+                bolt(t, P0, P1);
+                bolt(t, P0, P1);
+            },
+        },
+        Scenario {
             name: "two_furnaces",
             mirrors: "cards_damage::furnace_of_rath_two_of_them_and_the_source",
             run: |t| {
@@ -609,6 +792,8 @@ pub fn all() -> Vec<Scenario> {
                 t.battlefield(P0, "Soul-Scar Mage");
                 let giant = t.battlefield(P1, "Hill Giant");
                 bolt(t, P0, giant);
+                // (After the prowess trigger.)
+                t.resolve_all();
             },
         },
         Scenario {
@@ -619,6 +804,7 @@ pub fn all() -> Vec<Scenario> {
                 t.battlefield(P1, "Furnace of Rath");
                 let giant = t.battlefield(P1, "Hill Giant");
                 bolt(t, P0, giant);
+                t.resolve_all();
             },
         },
         Scenario {
@@ -807,6 +993,25 @@ pub fn all() -> Vec<Scenario> {
             },
         },
         Scenario {
+            // One draw is two, each of which is a token instead: the first token, an
+            // Essence of the Wild too, has an effect on how the second enters. (The next
+            // draw is just two.)
+            name: "a_token_instead_of_each_of_two_draws_with_essence_of_the_wild",
+            mirrors: "(corpus decks: an effect of what entered since the draw was proposed)",
+            run: |t| {
+                t.battlefield(P0, "Essence of the Wild");
+                t.battlefield(P0, "Thought Reflection");
+                let w = t.battlefield(P0, "Words of Wilding");
+                t.lands(P0, "Forest", 2);
+                for _ in 0..2 {
+                    let _ = t.activate(P0, w, 0, &[]);
+                    t.resolve();
+                }
+                cast(t, P0, "Opt", "Island", 1, &[]);
+                cast(t, P0, "Opt", "Island", 1, &[]);
+            },
+        },
+        Scenario {
             name: "essence_of_the_wild_and_clone",
             mirrors: "cards_enter::essence_of_the_wild_and_clone_in_either_order",
             run: |t| {
@@ -858,6 +1063,16 @@ pub fn all() -> Vec<Scenario> {
             run: |t| {
                 let l = t.lands(P0, "Forest", 2);
                 t.g.objects[l[1].0 as usize].tapped = true;
+                let v = t.hand(P0, "Lotus Vale");
+                let _ = t.play_land(P0, v);
+            },
+        },
+        Scenario {
+            name: "lotus_vale_one_untapped_and_leyline_of_the_void",
+            mirrors: "cards_enter::lotus_vale_never_enters_without_the_sacrifice (reading 4)",
+            run: |t| {
+                t.battlefield(P1, "Leyline of the Void");
+                t.lands(P0, "Forest", 1);
                 let v = t.hand(P0, "Lotus Vale");
                 let _ = t.play_land(P0, v);
             },
@@ -925,6 +1140,31 @@ pub fn all() -> Vec<Scenario> {
                 t.answer_yes(P1, true);
                 t.answer_choose(P1, &[o(f)]);
                 cast(t, P0, "Mox Diamond", "Island", 2, &[]);
+            },
+        },
+        Scenario {
+            name: "a_token_copy_of_lotus_vale_with_one_untapped_land",
+            mirrors: "cards_enter::lotus_vale_never_enters_without_the_sacrifice (reading 4)",
+            run: |t| {
+                t.battlefield(P1, "Living Plane");
+                let vale = t.battlefield(P1, "Lotus Vale");
+                t.lands(P0, "Island", 6);
+                let rite = t.hand(P0, "Rite of Replication");
+                t.cast(P0, rite).target(vale).go();
+                for (i, l) in t.named_on_battlefield("Island").into_iter().enumerate() {
+                    t.g.obj_mut(l).tapped = i > 0;
+                }
+                t.resolve_all();
+            },
+        },
+        Scenario {
+            name: "a_token_copy_of_mox_diamond_with_no_land_card",
+            mirrors: "cr614_006: a token its own \"instead\" puts into the graveyard",
+            run: |t| {
+                let saheeli = t.battlefield(P0, "Saheeli Rai");
+                let mox = t.battlefield(P0, "Mox Diamond");
+                let _ = t.activate(P0, saheeli, 1, &[o(mox)]);
+                t.resolve();
             },
         },
         Scenario {
@@ -1033,21 +1273,12 @@ pub fn all() -> Vec<Scenario> {
         Scenario {
             name: "helm_of_obedience_mills_darksteel_colossus_into_leyline_of_the_void",
             mirrors: "tests/cards/paper_loops.rs",
-            run: |t| {
-                let helm = t.battlefield(P0, "Helm of Obedience");
-                t.battlefield(P0, "Leyline of the Void");
-                t.lands(P0, "Plains", 1);
-                t.g.player_mut(P1).library.clear();
-                for c in ["Darksteel Colossus", "Island"] {
-                    t.library_top(P1, c);
-                }
-                for _ in 0..20 {
-                    pick(t, P1, 1);
-                }
-                t.answer(P0, DecisionKind::X, Answer::Number(1));
-                let _ = t.activate(P0, helm, 0, &[pl(P1)]);
-                t.resolve();
-            },
+            run: |t| helm_mills_a_colossus(t, &["Leyline of the Void"]),
+        },
+        Scenario {
+            name: "helm_of_obedience_mills_darksteel_colossus_with_two_effects_exiling_it",
+            mirrors: "tests/cards/paper_loops.rs, with a choice left once the shuffle isn't one",
+            run: |t| helm_mills_a_colossus(t, &["Leyline of the Void", "Rest in Peace"]),
         },
         Scenario {
             name: "grindstone_mills_darksteel_colossus_and_progenitus_into_leyline_of_the_void",
@@ -1275,39 +1506,14 @@ pub fn all() -> Vec<Scenario> {
             },
         },
         Scenario {
-            name: "darkness_crystal_exiling_plague_drone",
-            mirrors: "reading 3: a replacement effect of the creature whose dying is replaced",
-            run: |t| {
-                t.battlefield(P0, "The Darkness Crystal");
-                let d = t.battlefield(P1, "Plague Drone");
-                cast(t, P0, "Murder", "Swamp", 3, &[o(d)]);
-            },
-        },
-        Scenario {
             name: "lotus_vale_entering_as_a_forest_returns_to_hand",
             mirrors: "corpus: Lotus Vale, with an object that leaves in the same event",
-            run: |t| {
-                let vale = t.hand(P0, "Lotus Vale");
-                let forest = t.battlefield(P0, "Forest");
-                t.battlefield(P0, "Swamp");
-                let mv = |obj, to, controller| MoveEv {
-                    obj,
-                    to,
-                    pos: LibraryPosition::Top,
-                    cause: MoveCause::Effect,
-                    by: Some(P0),
-                    etb: EtbInfo {
-                        controller,
-                        ..Default::default()
-                    },
-                    source: None,
-                };
-                t.g.move_objects(vec![
-                    mv(vale, Zone::Battlefield, Some(P0)),
-                    mv(forest, Zone::Hand(P0), None),
-                ]);
-                t.settle();
-            },
+            run: |t| lotus_vale_enters_as_a_forest_leaves(t, false),
+        },
+        Scenario {
+            name: "a_forest_returning_to_hand_as_lotus_vale_enters",
+            mirrors: "corpus: the same, with the object that leaves offered first",
+            run: |t| lotus_vale_enters_as_a_forest_leaves(t, true),
         },
         Scenario {
             name: "land_equilibrium_first_then_heart",
@@ -1345,11 +1551,573 @@ pub fn all() -> Vec<Scenario> {
                 cast(t, P1, "Opt", "Island", 1, &[]);
             },
         },
+        // ---- replace-ref-update: the reference's one-step reading 3, its reading 22 (what
+        // can't be chosen as a permanent enters) and 23 (life floors) ----
+        Scenario {
+            name: "worship_with_a_lifelink_blocker",
+            mirrors: "CR 120.4d (reading 23): the life the same damage event gains",
+            run: |t| {
+                t.battlefield(P1, "Worship");
+                let child = t.battlefield(P1, "Child of Night");
+                t.g.players[1].life = 3;
+                let maw = t.battlefield(P0, "Colossal Dreadmaw");
+                let bears = t.battlefield(P0, "Grizzly Bears");
+                t.attack(&[(maw, pl(P1)), (bears, pl(P1))], &[(child, bears)]);
+            },
+        },
+        Scenario {
+            name: "worship_and_awe_strike",
+            mirrors: "CR 120.4d's example: two 5/5s, 2 life, Awe Strike on one",
+            run: |t| {
+                t.battlefield(P1, "Worship");
+                t.battlefield(P1, "Memnite");
+                t.g.players[1].life = 2;
+                let a = t.battlefield(P0, "Shivan Dragon");
+                let b = t.battlefield(P0, "Shivan Dragon");
+                cast(t, P1, "Awe Strike", "Plains", 1, &[o(b)]);
+                t.set_step(P0, Step::BeginningOfCombat);
+                t.attack(&[(a, pl(P1)), (b, pl(P1))], &[]);
+            },
+        },
+        Scenario {
+            name: "kalitas_and_grumgully_dying_together",
+            mirrors: "reading 3: an effect that existed as the step was proposed (614.4)",
+            run: |t| {
+                t.battlefield(P0, "Kalitas, Traitor of Ghet");
+                t.battlefield(P0, "Grumgully, the Generous");
+                t.battlefield(P1, "Grizzly Bears");
+                cast(t, P0, "Day of Judgment", "Plains", 4, &[]);
+                t.resolve_all();
+            },
+        },
+        Scenario {
+            name: "kalitas_and_two_creatures_dying_in_one_check",
+            mirrors: "CR 704.3: the state-based actions of one check are one event",
+            run: |t| {
+                t.battlefield(P0, "Kalitas, Traitor of Ghet");
+                t.battlefield(P1, "Grizzly Bears");
+                t.battlefield(P1, "Hill Giant");
+                cast(t, P0, "Sweltering Suns", "Mountain", 3, &[]);
+                t.resolve_all();
+            },
+        },
+        Scenario {
+            name: "imposing_sovereign_dying_alone_to_kalitas",
+            mirrors: "reading 3, for the step's only event (the judge forum's topic 40342)",
+            run: |t| {
+                t.battlefield(P0, "Kalitas, Traitor of Ghet");
+                let sovereign = t.battlefield(P1, "Imposing Sovereign");
+                cast(t, P0, "Murder", "Swamp", 3, &[o(sovereign)]);
+                t.resolve_all();
+            },
+        },
+        Scenario {
+            name: "plague_drone_dying_alone_to_the_darkness_crystal",
+            mirrors: "reading 3, for the step's only event: the life gained instead",
+            run: |t| {
+                t.battlefield(P0, "The Darkness Crystal");
+                let drone = t.battlefield(P1, "Plague Drone");
+                cast(t, P0, "Murder", "Swamp", 3, &[o(drone)]);
+                t.resolve_all();
+            },
+        },
+        Scenario {
+            name: "giant_cindermaw_dying_alone_to_the_darkness_crystal",
+            mirrors: "CR 614.17a: a \"can't\" effect that existed before the event",
+            run: |t| {
+                t.battlefield(P0, "The Darkness Crystal");
+                let maw = t.battlefield(P1, "Giant Cindermaw");
+                cast(t, P0, "Murder", "Swamp", 3, &[o(maw)]);
+                t.resolve_all();
+            },
+        },
+        Scenario {
+            name: "forests_dying_with_ambush_commander_to_the_darkness_crystal",
+            mirrors: "CR 614.6: the others are as they were before what replaces part of it",
+            run: |t| {
+                t.battlefield(P0, "The Darkness Crystal");
+                t.battlefield(P1, "Ambush Commander");
+                t.battlefield(P1, "Forest");
+                t.battlefield(P1, "Forest");
+                cast(t, P0, "Day of Judgment", "Plains", 4, &[]);
+                t.resolve_all();
+            },
+        },
+        Scenario {
+            name: "hyena_umbra_destroyed_as_another_creature_is",
+            mirrors: "CR 702.89a, 614.6: one event with the other creature's",
+            run: |t| {
+                umbra_and_giant(t);
+                cast(t, P0, "Day of Judgment", "Plains", 4, &[]);
+                t.resolve_all();
+            },
+        },
+        Scenario {
+            name: "hyena_umbra_destroyed_in_the_check_another_creature_dies_in",
+            mirrors: "CR 702.89a, 704.3: one event with the other creature's",
+            run: |t| {
+                umbra_and_giant(t);
+                cast(t, P0, "Sweltering Suns", "Mountain", 3, &[]);
+                t.resolve_all();
+            },
+        },
+        Scenario {
+            name: "crumbling_sanctuary_with_a_lifelink_blocker",
+            mirrors: "CR 510.2, 614.6: cards exiled instead of damage, life gained for other damage",
+            run: |t| {
+                for _ in 0..3 {
+                    t.library_top(P1, "Forest");
+                }
+                t.battlefield(P0, "Crumbling Sanctuary");
+                let child = t.battlefield(P1, "Child of Night");
+                let giant = t.battlefield(P0, "Hill Giant");
+                let bears = t.battlefield(P0, "Grizzly Bears");
+                t.attack(&[(giant, pl(P1)), (bears, pl(P1))], &[(child, giant)]);
+            },
+        },
+        Scenario {
+            name: "cards_drawn_instead_of_life_gained_for_lifelink",
+            mirrors: "CR 121.7: the draws come after the damage event and all its life gains",
+            run: |t| {
+                for _ in 0..3 {
+                    t.library_top(P1, "Forest");
+                }
+                t.battlefield(P1, "Nefarious Lich");
+                let nighthawk = t.battlefield(P1, "Vampire Nighthawk");
+                let giant = t.battlefield(P1, "Hill Giant");
+                let hawk = t.battlefield(P0, "Healer's Hawk");
+                let corpse = t.battlefield(P0, "Walking Corpse");
+                let damage = vec![(nighthawk, o(corpse), 2), (hawk, o(giant), 1)];
+                t.g.deal_damage_batch(damage, true);
+                t.resolve_all();
+            },
+        },
+        Scenario {
+            name: "giant_cindermaw_and_a_bear_dying_to_the_darkness_crystal",
+            mirrors: "CR 614.17a: a \"can't\" effect that existed before the event",
+            run: |t| {
+                t.battlefield(P0, "The Darkness Crystal");
+                t.battlefield(P1, "Giant Cindermaw");
+                t.battlefield(P1, "Grizzly Bears");
+                cast(t, P0, "Day of Judgment", "Plains", 4, &[]);
+                t.resolve_all();
+            },
+        },
+        Scenario {
+            name: "elder_devours_grumgully",
+            mirrors: "reading 3: Rhythm of the Wild's ruling (2019-05-03), a source leaving as the cost",
+            run: |t| {
+                let g = t.battlefield(P0, "Grumgully, the Generous");
+                t.answer_choose(P0, &[o(g)]);
+                cast(t, P0, "Thunder-Thrash Elder", "Mountain", 3, &[]);
+            },
+        },
+        Scenario {
+            name: "stunning_reversal_and_a_creature_dying_together",
+            mirrors: "CR 121.7, 704.3: the draws come after the rest of the check",
+            run: |t| {
+                for _ in 0..10 {
+                    t.library_top(P0, "Forest");
+                }
+                cast(t, P0, "Stunning Reversal", "Swamp", 4, &[]);
+                t.battlefield(P1, "Grizzly Bears");
+                t.g.players[0].life = 2;
+                t.lands(P0, "Mountain", 3);
+                let quake = t.hand(P0, "Earthquake");
+                t.g.turn.priority = Some(P0);
+                t.cast(P0, quake).x(2).go();
+                t.resolve_all();
+            },
+        },
+        Scenario {
+            name: "two_devourers_one_devours_samurai_of_the_pale_curtain",
+            mirrors: "simultaneous::creatures_sacrificed_for_two_devour_abilities_leave_in_the_same_step",
+            run: |t| {
+                let a = t.battlefield(P0, "Samurai of the Pale Curtain");
+                let b = t.battlefield(P0, "Grizzly Bears");
+                let e1 = t.graveyard(P0, "Thunder-Thrash Elder");
+                let e2 = t.graveyard(P0, "Thunder-Thrash Elder");
+                t.answer_choose(P0, &[o(a)]);
+                t.answer_choose(P0, &[o(b)]);
+                enter_together(t, &[e1, e2], P0, None);
+            },
+        },
+        Scenario {
+            name: "notion_thief_devoured_and_the_draws_its_exile_causes",
+            mirrors: "simultaneous::draws_that_follow_a_cost_see_the_effects_the_cost_left",
+            run: |t| {
+                for _ in 0..6 {
+                    t.library_top(P0, "Forest");
+                    t.library_top(P1, "Forest");
+                }
+                let thief = t.battlefield(P0, "Notion Thief");
+                t.battlefield(P1, "The Darkness Crystal");
+                t.battlefield(P1, "Nefarious Lich");
+                t.answer_choose(P0, &[o(thief)]);
+                cast(t, P0, "Thunder-Thrash Elder", "Mountain", 3, &[]);
+            },
+        },
         Scenario {
             name: "black_vise_enters",
             mirrors: "corpus: Black Vise",
             run: |t| {
                 cast(t, P0, "Black Vise", "Island", 1, &[]);
+            },
+        },
+        // ---- losing the game: what replaces it happens with the rest of the check ----
+        Scenario {
+            name: "stunning_reversal_draws_each_replaced_by_underrealm_lich",
+            mirrors: "CR 121.2, 121.7; cards_draw::underrealm_lich_rulings",
+            run: |t| {
+                for _ in 0..3 {
+                    stock(t, P0);
+                }
+                t.battlefield(P0, "Underrealm Lich");
+                cast(t, P0, "Stunning Reversal", "Swamp", 4, &[]);
+                t.g.players[0].life = 0;
+                t.settle();
+            },
+        },
+        Scenario {
+            name: "stunning_reversal_and_everyone_else_losing",
+            mirrors: "CR 104.2a, 704.3: the game is over before the draws",
+            run: |t| {
+                stock(t, P0);
+                cast(t, P0, "Stunning Reversal", "Swamp", 4, &[]);
+                t.g.players[0].life = 0;
+                t.g.players[1].life = 0;
+                t.settle();
+            },
+        },
+        Scenario {
+            name: "stunning_reversal_and_one_of_two_opponents_losing",
+            mirrors: "CR 121.7, 704.3: the draws come after the other player lost",
+            run: |t| {
+                *t = TestGame::new(3);
+                stock(t, P0);
+                cast(t, P0, "Stunning Reversal", "Swamp", 4, &[]);
+                t.battlefield(P1, "Razorkin Needlehead");
+                t.g.players[0].life = 0;
+                t.g.players[1].life = 0;
+                t.settle();
+                t.resolve_all();
+            },
+        },
+        Scenario {
+            name: "notion_thief_leaving_with_its_player_before_the_draws",
+            mirrors: "leaving_the_game::a_losing_players_effects_dont_apply_to_what_follows_the_step",
+            run: |t| losing_with_notion_thief(t, false),
+        },
+        Scenario {
+            name: "notion_thief_that_entered_under_a_leaving_players_control",
+            mirrors: "reading 24: it's exiled as that player leaves the game",
+            run: |t| losing_with_notion_thief(t, true),
+        },
+        Scenario {
+            name: "lichs_mirror_and_a_creature_dying_together",
+            mirrors: "CR 614.6, 704.3: the shuffle and the death are one event",
+            run: |t| {
+                stock(t, P0);
+                t.battlefield(P0, "Lich's Mirror");
+                t.battlefield(P0, "Hill Giant");
+                let bears = t.battlefield(P1, "Grizzly Bears");
+                no_toughness(t, bears);
+                t.g.players[0].life = 0;
+                t.settle();
+            },
+        },
+        Scenario {
+            name: "lichs_mirror_shuffles_leyline_of_the_void_away",
+            mirrors: "CR 614.4: the effects that exist as the check is made apply to all of it",
+            run: |t| {
+                stock(t, P0);
+                t.battlefield(P0, "Lich's Mirror");
+                t.battlefield(P0, "Leyline of the Void");
+                let bears = t.battlefield(P1, "Grizzly Bears");
+                no_toughness(t, bears);
+                t.g.players[0].life = 0;
+                t.settle();
+            },
+        },
+        Scenario {
+            name: "lichs_mirror_shuffles_another_players_mirror_away",
+            mirrors: "CR 614.4: the effects that exist as the check is made apply to all of it",
+            run: |t| {
+                stock(t, P0);
+                stock(t, P1);
+                t.battlefield(P0, "Lich's Mirror");
+                let lent = t.battlefield(P0, "Lich's Mirror");
+                give_control(t, lent, P1);
+                t.g.players[0].life = 0;
+                t.g.players[1].life = 0;
+                t.settle();
+            },
+        },
+        // ---- what can't be chosen as a permanent enters (CR 614.13a) ----
+        Scenario {
+            name: "forest_devoured_before_heart_of_yavimaya_needs_it",
+            mirrors: "enter_choices: an object devoured can't be sacrificed for another entering",
+            run: |t| elder_and_heart(t, 0),
+        },
+        Scenario {
+            name: "forest_sacrificed_for_heart_of_yavimaya_before_the_devourer",
+            mirrors: "enter_choices: an object sacrificed as one enters can't be devoured",
+            run: |t| elder_and_heart(t, 1),
+        },
+        Scenario {
+            name: "mox_diamond_and_a_land_entering_together",
+            mirrors: "enter_choices: a card entering too can't be discarded for it",
+            run: |t| {
+                let mox = t.hand(P0, "Mox Diamond");
+                let arbor = t.hand(P0, "Dryad Arbor");
+                t.answer_yes(P0, true);
+                enter_together(t, &[mox, arbor], P0, None);
+            },
+        },
+        Scenario {
+            name: "mox_diamond_a_land_entering_together_and_another_land",
+            mirrors: "enter_choices: a card entering too can't be discarded for it",
+            run: |t| {
+                let mox = t.hand(P0, "Mox Diamond");
+                let arbor = t.hand(P0, "Dryad Arbor");
+                let forest = t.hand(P0, "Forest");
+                t.answer_yes(P0, true);
+                t.answer_choose(P0, &[o(forest)]);
+                enter_together(t, &[mox, arbor], P0, None);
+            },
+        },
+        // ---- a copy whose own effect replaces its entering ----
+        Scenario {
+            name: "sculpting_steel_as_a_mox_diamond",
+            mirrors: "CR 616.1c, 614.12: the copied effect replaces the entering of the copy",
+            run: |t| {
+                let mox = t.battlefield(P1, "Mox Diamond");
+                let forest = t.hand(P0, "Forest");
+                t.answer_yes(P0, true);
+                t.answer_choose(P0, &[o(mox)]);
+                t.answer_yes(P0, true);
+                t.answer_choose(P0, &[o(forest)]);
+                cast(t, P0, "Sculpting Steel", "Island", 3, &[]);
+            },
+        },
+        Scenario {
+            name: "vesuva_as_a_lotus_vale",
+            mirrors: "CR 616.1c, 614.12: the copied effect replaces the entering of the copy",
+            run: |t| {
+                let vale = t.battlefield(P1, "Lotus Vale");
+                let lands = t.lands(P0, "Island", 3);
+                t.answer_yes(P0, true);
+                t.answer_choose(P0, &[o(vale)]);
+                t.answer_choose(P0, &[o(lands[0]), o(lands[1])]);
+                let vesuva = t.hand(P0, "Vesuva");
+                t.play_land(P0, vesuva).unwrap();
+                t.settle();
+            },
+        },
+        Scenario {
+            name: "two_vesuvas_entering_together_from_the_graveyard",
+            mirrors: "CR 616.1c: each one's copy effect applies to its own entering, once",
+            run: |t| {
+                let vale = t.battlefield(P1, "Lotus Vale");
+                let lands = t.lands(P0, "Island", 2);
+                let a = t.graveyard(P0, "Vesuva");
+                let b = t.graveyard(P0, "Vesuva");
+                t.answer_yes(P0, true);
+                t.answer_choose(P0, &[o(vale)]);
+                t.answer_choose(P0, &[o(lands[0]), o(lands[1])]);
+                enter_together(t, &[a, b], P0, None);
+            },
+        },
+        // ---- entering with a permanent whose own effect puts it onto the battlefield ----
+        Scenario {
+            name: "vesuva_entering_with_heart_of_yavimaya",
+            mirrors: "CR 614.6, 614.12: it isn't on the battlefield yet to be copied",
+            run: |t| {
+                let forest = t.battlefield(P0, "Forest");
+                let wastes = t.battlefield(P0, "Wastes");
+                let heart = t.graveyard(P0, "Heart of Yavimaya");
+                let vesuva = t.graveyard(P0, "Vesuva");
+                t.answer_choose(P0, &[o(forest)]);
+                t.answer_choose(P0, &[o(wastes)]);
+                enter_together(t, &[heart, vesuva], P0, None);
+            },
+        },
+        Scenario {
+            name: "metamorph_entering_with_mox_diamond",
+            mirrors: "CR 614.6, 614.12: it isn't on the battlefield yet to be copied",
+            run: |t| {
+                let ring = t.battlefield(P0, "Sol Ring");
+                let forest = t.hand(P0, "Forest");
+                let mox = t.graveyard(P0, "Mox Diamond");
+                let metamorph = t.graveyard(P0, "Phyrexian Metamorph");
+                t.answer_yes(P0, true);
+                t.answer_choose(P0, &[o(forest)]);
+                t.answer_choose(P0, &[o(ring)]);
+                enter_together(t, &[mox, metamorph], P0, None);
+            },
+        },
+        Scenario {
+            name: "echoing_deeps_entering_with_mox_diamond",
+            mirrors: "simultaneous-entries-ordered-by-controller: the land card just discarded",
+            run: |t| {
+                let wastes = t.graveyard(P0, "Wastes");
+                let forest = t.hand(P0, "Forest");
+                let mox = t.graveyard(P0, "Mox Diamond");
+                let deeps = t.graveyard(P0, "Echoing Deeps");
+                t.answer_yes(P0, true);
+                t.answer_choose(P0, &[o(forest)]);
+                t.answer_choose(P0, &[o(wastes)]);
+                enter_together(t, &[mox, deeps], P0, None);
+            },
+        },
+        Scenario {
+            name: "blackcleave_cliffs_entering_with_heart_of_yavimaya",
+            mirrors: "reading 12: what an effect looks at is the game after the payment",
+            run: |t| {
+                t.battlefield(P0, "Forest");
+                t.lands(P0, "Wastes", 2);
+                let heart = t.graveyard(P0, "Heart of Yavimaya");
+                let cliffs = t.graveyard(P0, "Blackcleave Cliffs");
+                enter_together(t, &[heart, cliffs], P0, None);
+            },
+        },
+        Scenario {
+            name: "heart_of_yavimaya_and_a_devourer_each_with_its_own_sacrifice",
+            mirrors: "reading 3: permanents entering at the same time pay at the same time",
+            run: |t| {
+                let forest = t.battlefield(P0, "Forest");
+                let bears = t.battlefield(P0, "Grizzly Bears");
+                let elder = t.graveyard(P0, "Thunder-Thrash Elder");
+                let heart = t.graveyard(P0, "Heart of Yavimaya");
+                pick(t, P0, 1);
+                t.answer_choose(P0, &[o(forest)]);
+                t.answer_choose(P0, &[o(bears)]);
+                enter_together(t, &[elder, heart], P0, None);
+            },
+        },
+        Scenario {
+            name: "perennation_returning_mox_diamond",
+            mirrors: "replaced-entry-is-the-entry-as-modified: counters",
+            run: perennation_on_mox_diamond,
+        },
+        // An opponent's Kismet, or Doubling Season, applied before its own effect, then after.
+        Scenario {
+            name: "kismet_before_lotus_vales_own_effect",
+            mirrors: "settled-entry-survives-its-own-instead",
+            run: |t| lotus_vale_against_kismet(t, 0),
+        },
+        Scenario {
+            name: "kismet_after_lotus_vales_own_effect",
+            mirrors: "settled-entry-survives-its-own-instead",
+            run: |t| lotus_vale_against_kismet(t, 1),
+        },
+        Scenario {
+            name: "doubling_season_before_mox_diamonds_own_effect",
+            mirrors: "settled-entry-survives-its-own-instead: counters",
+            run: |t| doubled_mox_diamond(t, 1),
+        },
+        Scenario {
+            name: "doubling_season_after_mox_diamonds_own_effect",
+            mirrors: "settled-entry-survives-its-own-instead: counters",
+            run: |t| doubled_mox_diamond(t, 0),
+        },
+        Scenario {
+            name: "splendid_reclamation_against_land_equilibrium",
+            mirrors: "Land Equilibrium: the land enters as the instruction has it, tapped",
+            run: |t| {
+                t.battlefield(P1, "Land Equilibrium");
+                t.lands(P0, "Forest", 4);
+                t.graveyard(P0, "Plains");
+                let spell = t.hand(P0, "Splendid Reclamation");
+                t.cast(P0, spell).go();
+                t.resolve_all();
+            },
+        },
+        // ---- how often a prevention effect's additional effect happens for damage dealt at the
+        // same time (CR 615.5; the reference's reading 26) ----
+        Scenario {
+            name: "awe_strike_on_a_blocked_trampler",
+            mirrors: "reading 26: one instance of a source's damage (615.8), one life gain",
+            run: |t| {
+                t.battlefield(P1, "Leyline of Hope");
+                let bears = t.battlefield(P1, "Grizzly Bears");
+                let maw = t.battlefield(P0, "Colossal Dreadmaw");
+                cast(t, P1, "Awe Strike", "Plains", 1, &[o(maw)]);
+                t.set_step(P0, Step::BeginningOfCombat);
+                t.attack(&[(maw, pl(P1))], &[(bears, maw)]);
+            },
+        },
+        Scenario {
+            name: "awe_strike_on_heartless_hidetsugu",
+            mirrors: "reading 26: one source's damage to each player, one life gain",
+            run: |t| {
+                t.battlefield(P1, "Leyline of Hope");
+                let h = t.battlefield(P0, "Heartless Hidetsugu");
+                cast(t, P1, "Awe Strike", "Plains", 1, &[o(h)]);
+                t.activate(P0, h, 0, &[]).unwrap();
+                t.resolve_all();
+            },
+        },
+        Scenario {
+            name: "chant_of_vitu_ghazi_over_a_combat",
+            mirrors: "reading 26: a \"this turn\" effect over several sources and recipients",
+            run: |t| {
+                t.battlefield(P1, "Leyline of Hope");
+                let giant = t.battlefield(P1, "Hill Giant");
+                let a = t.battlefield(P0, "Grizzly Bears");
+                let b = t.battlefield(P0, "Colossal Dreadmaw");
+                cast(t, P1, "Chant of Vitu-Ghazi", "Plains", 8, &[]);
+                t.set_step(P0, Step::BeginningOfCombat);
+                t.attack(&[(a, pl(P1)), (b, pl(P1))], &[(giant, a)]);
+            },
+        },
+        Scenario {
+            name: "nine_lives_and_unpreventable_damage_from_two_attackers",
+            mirrors: "reading 26: \"if a source would deal damage\", once for each source",
+            run: |t| {
+                t.battlefield(P0, "Leyline of Punishment");
+                t.battlefield(P1, "Nine Lives");
+                let a = t.battlefield(P0, "Hill Giant");
+                let b = t.battlefield(P0, "Grizzly Bears");
+                t.attack(&[(a, pl(P1)), (b, pl(P1))], &[]);
+            },
+        },
+        Scenario {
+            name: "undergrowth_champion_and_unpreventable_damage_from_two_blockers",
+            mirrors: "reading 26: damage that can't be prevented (615.12), from two sources",
+            run: |t| unpreventable_from_two_blockers(t, "Undergrowth Champion"),
+        },
+        Scenario {
+            name: "phantom_tiger_and_unpreventable_damage_from_two_blockers",
+            mirrors: "reading 26: damage that can't be prevented (615.12), from two sources",
+            run: |t| unpreventable_from_two_blockers(t, "Phantom Tiger"),
+        },
+        Scenario {
+            name: "unbreathing_horde_and_unpreventable_damage_from_two_blockers",
+            mirrors: "reading 26: damage that can't be prevented (615.12), from two sources",
+            run: |t| unpreventable_from_two_blockers(t, "Unbreathing Horde"),
+        },
+        Scenario {
+            name: "a_shield_counter_and_unpreventable_damage_from_two_blockers",
+            mirrors: "reading 26, CR 122.1c: damage that can't be prevented, from two sources",
+            run: |t| {
+                t.battlefield(P1, "Leyline of Punishment");
+                let maw = t.battlefield(P0, "Colossal Dreadmaw");
+                put(t, maw, "shield", 3);
+                let a = t.battlefield(P1, "Grizzly Bears");
+                let b = t.battlefield(P1, "Memnite");
+                t.attack(&[(maw, pl(P1))], &[(a, maw), (b, maw)]);
+            },
+        },
+        Scenario {
+            name: "undergrowth_champion_blocked_by_excruciator_and_another",
+            mirrors: "reading 26: damage that can be prevented and damage that can't at once",
+            run: |t| {
+                let champion = t.battlefield(P0, "Undergrowth Champion");
+                put(t, champion, "+1/+1", 9);
+                let a = t.battlefield(P1, "Excruciator");
+                let b = t.battlefield(P1, "Memnite");
+                t.attack(&[(champion, pl(P1))], &[(a, champion), (b, champion)]);
             },
         },
     ]

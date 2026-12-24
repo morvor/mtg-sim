@@ -756,7 +756,10 @@ impl Game {
         };
         let mut control_changed: Vec<ObjectId> = Vec::new();
         for (id, prev) in prev_controllers {
-            if !self.is_live(id) {
+            // CR 702.26d: phasing out doesn't change who controls a permanent, whatever
+            // phased out with it; if an effect that gave control of it ends meanwhile, that
+            // shows as it phases in (CR 702.26f).
+            if !self.is_live(id) || self.obj(id).phased_out {
                 continue;
             }
             let now = self.obj(id).controller;
@@ -797,6 +800,8 @@ impl Game {
         }
         // CR 400.11c: cards outside the game have only their own CDAs applied.
         crate::zones::outside_game_characteristics(self);
+        // CR 113.7a, 702.26b: phased-out permanents keep their last known information.
+        crate::kw::phasing::as_it_last_existed(self);
         self.collect_statics();
         self.compute_player_effects();
         if side_effects {
@@ -1527,6 +1532,18 @@ impl Game {
             return d;
         }
         let (a, b) = (&effs[i], &effs[j]);
+        // Most pairs plainly don't depend on each other, whatever's on the battlefield.
+        let ability = |e: &LayerEff| match &st.abilities.get(&e.key)?.kind {
+            AbilityKind::Static(s) => Some(s),
+            _ => None,
+        };
+        if let (EffKey::Static(src, _), Some(x), Some(y)) = (a.key, ability(a), ability(b)) {
+            let on_battlefield = self.obj(src).zone == Zone::Battlefield;
+            if crate::layer_independence::certain(x, on_battlefield, y, layer) {
+                memo.dep[i * memo.n + j] = Some(false);
+                return false;
+            }
+        }
         if memo.footprint[i].is_none() {
             memo.footprint[i] = Some(self.effect_footprint(a, layer, live, st));
         }
@@ -2126,7 +2143,6 @@ impl Game {
                 _ => {}
             }
         }
-        st.restrictions.append(&mut self.kept_restrictions());
         crate::special_actions::apply_ignoring(self, &mut st.restrictions);
         self.statics = st;
     }

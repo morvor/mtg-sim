@@ -9,6 +9,7 @@ use crate::r_residue_misc_2c_common::*;
 use mtg_engine::ability::{Duration, Effect, Modification, Sel, Value};
 use mtg_engine::decision::{Answer, Decision};
 use mtg_engine::events::Event;
+use mtg_engine::game::GameResult;
 use mtg_engine::object::{FaceState, Zone};
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
@@ -101,6 +102,30 @@ fn enduring_angel_a_single_faced_copy_cant_transform_and_loses_the_game() {
     assert_eq!(named_by(&t, P0, "Enduring Angel").len(), 1);
     damage_to(&mut t, original, 25, pl(P0));
     assert!(t.has_lost(P0), "{}", t.dump_log());
+}
+
+#[test]
+fn enduring_angel_two_players_whose_copies_cant_transform_draw_the_game() {
+    cr!("104.4a", "120.3a", "614.6");
+    ruling!(
+        "Enduring Angel // Angelic Enforcer",
+        "if a single-faced permanent has become a copy of it. In that situation, you will lose the game."
+    );
+    interp!("replacing-instructions-run-as-the-effect-applies");
+    // Flame Rift's 4 damage to each player, both at 4 life, is one event.
+    let mut t = TestGame::new(2);
+    let original = t.battlefield(P1, ANGEL);
+    for p in [P0, P1] {
+        let bears = t.battlefield(p, "Grizzly Bears");
+        become_copy(&mut t, bears, original);
+        t.g.player_mut(p).life = 4;
+    }
+    t.g.destroy_all(vec![original], None, false);
+    t.lands(P0, "Mountain", 2);
+    let rift = t.hand(P0, "Flame Rift");
+    t.cast(P0, rift).go();
+    t.resolve_all();
+    assert_eq!(t.g.result, Some(GameResult::Draw), "{}", t.dump_log());
 }
 
 #[test]

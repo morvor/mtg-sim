@@ -229,7 +229,7 @@ pub fn perform(g: &mut Game, p: &Procedure, ctx: &mut Ctx) {
 }
 
 fn of_kind(g: &Game, id: ObjectId, kind: Option<CardType>) -> bool {
-    kind.is_none_or(|k| g.obj(id).chars.is(k))
+    kind.is_none_or(|k| crate::kw::phasing::chars_now(g, id).is(k))
 }
 
 fn phase_in_and_out(g: &mut Game, kind: Option<CardType>) {

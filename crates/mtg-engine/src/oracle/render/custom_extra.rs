@@ -855,10 +855,7 @@ impl Renderer<'_> {
                 return Some((s, v.len()));
             }
         }
-        let [Effect::May {
-            who: PlayerRef::You,
-            effect,
-        }, Effect::If {
+        let [Effect::PayAnyNumberOfTimes { cost }, Effect::If {
             cond,
             then,
             otherwise,
@@ -866,7 +863,6 @@ impl Renderer<'_> {
         else {
             return None;
         };
-        let cost = paid_any_number_of_times(effect)?;
         if !matches!(cond, Condition::Compare(Value::X, Cmp::Ge, Value::Const(1)))
             || !matches!(otherwise.as_ref(), Effect::Noop)
         {
@@ -887,53 +883,6 @@ impl Renderer<'_> {
             2,
         ))
     }
-}
-
-/// The cost of "you may pay [cost] any number of times" with the times counted as X:
-/// a payment repeated until the player declines, counted, then X set to the count.
-pub(super) fn paid_any_number_of_times(e: &Effect) -> Option<&Cost> {
-    let Effect::Seq(v) = e else {
-        return None;
-    };
-    let [Effect::StoreValue {
-        var: count,
-        value: Value::Const(0),
-    }, Effect::StoreValue {
-        var: stop,
-        value: Value::Const(0),
-    }, Effect::Repeat { effect, .. }, Effect::SetX {
-        value: Value::Var(x),
-    }] = v.as_slice()
-    else {
-        return None;
-    };
-    if x != count {
-        return None;
-    }
-    let Effect::If {
-        cond: Condition::Compare(Value::Var(s), Cmp::Eq, Value::Const(0)),
-        then,
-        otherwise,
-    } = effect.as_ref()
-    else {
-        return None;
-    };
-    if s != stop || !matches!(otherwise.as_ref(), Effect::Noop) {
-        return None;
-    }
-    let Effect::PayOptional {
-        who: PlayerRef::You,
-        cost,
-        then,
-        otherwise,
-    } = then.as_ref()
-    else {
-        return None;
-    };
-    let counts = matches!(then.as_ref(), Effect::StoreValue { var, value: Value::Sum(p) }
-        if var == count && matches!(p.as_slice(), [Value::Var(a), Value::Const(1)] if a == count));
-    let stops = matches!(otherwise.as_ref(), Effect::StoreValue { var, value: Value::Const(1) } if var == stop);
-    (counts && stops).then_some(cost)
 }
 
 impl Renderer<'_> {

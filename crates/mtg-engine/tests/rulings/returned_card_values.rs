@@ -11,6 +11,7 @@
 //! battlefield: "the exiled card" is the card in exile (Deicide's rulings).
 
 use crate::r_p067_common::{exiled, mana, o};
+use crate::r_p212_common::back_face;
 use crate::r_s01_common::supported;
 use mtg_engine::mana::ManaType;
 use mtg_engine::object::{CastMethod, Zone};
@@ -174,4 +175,178 @@ fn deicide_checks_the_card_in_exile_not_the_god_the_permanent_was() {
         "{}",
         t.dump_log()
     );
+}
+
+#[test]
+fn the_value_of_a_card_that_never_arrives_is_the_target_cards_in_the_graveyard() {
+    cr!("608.2h", "609.3", "614.1a");
+    interp!("returned-card-values-by-wording");
+    ruling!(
+        "Reanimate",
+        "The amount of life you lose is determined by the mana value of the card in your graveyard, not the creature once it's on the battlefield."
+    );
+    ruling!(
+        "Feed the Swarm",
+        "If the target is legal but not destroyed (most likely because it has indestructible), you do lose life."
+    );
+    // Hill Giant (mana value 4): Containment Priest exiles it, Grafdigger's Cage keeps it in
+    // the graveyard. The caster still loses (or gains) 4 life.
+    for (stopper, zone) in [
+        ("Containment Priest", Zone::Exile),
+        ("Grafdigger's Cage", Zone::Graveyard(P0)),
+    ] {
+        // The spells: (name, half, kicked, life after).
+        for (name, half, kicked, life) in [
+            ("Reanimate", false, false, 16),
+            ("Life // Death", true, false, 16),
+            ("Sheoldred's Restoration", false, false, 16),
+            ("Sheoldred's Restoration", false, true, 24),
+        ] {
+            supported(name);
+            let mut t = TestGame::new(2);
+            t.battlefield(P1, stopper);
+            let giant = t.graveyard(P0, "Hill Giant");
+            let spell = t.hand(P0, name);
+            mana(&mut t, P0, ManaType::B, 4);
+            mana(&mut t, P0, ManaType::W, 3);
+            let c = t.cast(P0, spell).target(giant).kicked(kicked);
+            if half {
+                c.method(CastMethod::Half(1))
+            } else {
+                c
+            }
+            .go();
+            t.resolve_all();
+            assert_eq!(t.zone(t.g.current(giant)), zone, "{name}, {stopper}");
+            assert_eq!(t.life(P0), life, "{name}, {stopper}: {}", t.dump_log());
+        }
+        // The creatures, whose ability triggers as they enter (Priest exiles only what
+        // wasn't cast, so they're put there before it).
+        for (name, life) in [("Phyrexian Delver", 16), ("Sister Hospitaller", 24)] {
+            supported(name);
+            let mut t = TestGame::new(2);
+            let giant = t.graveyard(P0, "Hill Giant");
+            t.answer_targets(P0, &[o(giant)]);
+            t.enter(P0, name);
+            t.settle();
+            t.battlefield(P1, stopper);
+            t.g.recompute();
+            t.resolve_all();
+            assert_eq!(t.zone(t.g.current(giant)), zone, "{name}, {stopper}");
+            assert_eq!(t.life(P0), life, "{name}, {stopper}: {}", t.dump_log());
+        }
+    }
+}
+
+#[test]
+fn queens_bay_paladin_with_and_without_a_target_that_never_arrives() {
+    cr!("608.2h", "609.3");
+    interp!("returned-card-values-by-wording");
+    supported("Queen's Bay Paladin");
+    // "Up to one target": with none there's no card, and no life is lost. With Vampire
+    // Nighthawk (mana value 3), exiled by Containment Priest: 3 life.
+    for (target, life) in [(false, 20), (true, 17)] {
+        let mut t = TestGame::new(2);
+        let hawk = t.graveyard(P0, "Vampire Nighthawk");
+        let targets: Vec<Entity> = target.then(|| o(hawk)).into_iter().collect();
+        t.answer_targets(P0, &targets);
+        t.enter(P0, "Queen's Bay Paladin");
+        t.settle();
+        t.battlefield(P1, "Containment Priest");
+        t.g.recompute();
+        t.resolve_all();
+        assert!(!t.on_battlefield(hawk));
+        assert_eq!(t.life(P0), life, "{}", t.dump_log());
+    }
+}
+
+#[test]
+fn that_creatures_toughness_is_nothing_when_no_creature_arrives() {
+    cr!("608.2h", "109.2");
+    interp!("returned-card-values-by-wording");
+    supported("Cleric Class");
+    // "Return target creature card from your graveyard to the battlefield. You gain life
+    // equal to that creature's toughness.": no creature, no life.
+    let mut t = TestGame::new(2);
+    let giant = t.graveyard(P0, "Hill Giant");
+    let class = t.battlefield(P0, "Cleric Class");
+    t.battlefield(P1, "Containment Priest");
+    mana(&mut t, P0, ManaType::W, 12);
+    t.activate(P0, class, 0, &[]).expect("level 2");
+    t.resolve_all();
+    t.answer_targets(P0, &[o(giant)]);
+    t.activate(P0, class, 1, &[]).expect("level 3");
+    t.resolve_all();
+    assert!(exiled(&t, giant), "{}", t.dump_log());
+    assert_eq!(t.life(P0), 20, "{}", t.dump_log());
+}
+
+#[test]
+fn deicide_searches_for_nothing_if_it_exiled_a_token() {
+    cr!("111.6", "400.7j");
+    interp!("returned-card-values-by-wording");
+    ruling!(
+        "Deicide",
+        "Deicide looks at the card in exile, not the permanent that was exiled, to determine if it is a God."
+    );
+    // A token that's a copy of Heliod isn't a card, so there's no God card in exile, and the
+    // Heliod in P1's hand stays there although P0 would choose it.
+    let mut t = TestGame::new(2);
+    let heliod = t.battlefield(P0, "Heliod, God of the Sun");
+    let copy = mtg_engine::ability::Effect::CreateTokenCopy {
+        of: mtg_engine::ability::Sel::Var(1),
+        count: mtg_engine::ability::Value::c(1),
+        controller: mtg_engine::ability::PlayerRef::You,
+        tapped: false,
+        attacking: false,
+        mods: vec![],
+    };
+    let mut ctx = mtg_engine::eval::Ctx::new(None, P1);
+    ctx.vars.insert(1, vec![o(heliod)]);
+    t.g.exec(&copy, &mut ctx);
+    t.settle();
+    let token = t.g.permanents().find(|x| x.is_token()).expect("the token");
+    assert_eq!(token.chars.name, "Heliod, God of the Sun");
+    let token = token.id;
+    let in_hand = t.hand(P1, "Heliod, God of the Sun");
+    let deicide = t.hand(P0, "Deicide");
+    mana(&mut t, P0, ManaType::W, 2);
+    t.answer_choose(P0, &[o(in_hand)]);
+    t.cast(P0, deicide).target(token).go();
+    t.resolve_all();
+    assert!(!t.on_battlefield(token), "{}", t.dump_log());
+    assert_eq!(t.zone(t.g.current(in_hand)), Zone::Hand(P1));
+}
+
+#[test]
+fn deicide_searches_for_the_name_of_the_card_in_exile() {
+    cr!("400.7j", "712.6a", "201.2");
+    interp!("returned-card-values-by-wording");
+    ruling!(
+        "Deicide",
+        "Deicide looks at the card in exile, not the permanent that was exiled, to determine if it is a God."
+    );
+    supported("Deicide");
+    // The Prismatic Bridge, the back face of Esika, God of the Tree: in exile the card has
+    // only its front face's characteristics, so it's a God card named Esika, God of the
+    // Tree. P1's graveyard, hand and library are searched for cards with that name.
+    const ESIKA: &str = "Esika, God of the Tree // The Prismatic Bridge";
+    let mut t = TestGame::new(2);
+    let bridge = back_face(&mut t, P1, ESIKA);
+    t.g.recompute();
+    assert_eq!(t.obj_now(bridge).chars.name, "The Prismatic Bridge");
+    let others = [
+        t.graveyard(P1, ESIKA),
+        t.hand(P1, ESIKA),
+        t.library_top(P1, ESIKA),
+    ];
+    let deicide = t.hand(P0, "Deicide");
+    mana(&mut t, P0, ManaType::W, 2);
+    t.answer_choose(P0, &others.map(o));
+    t.cast(P0, deicide).target(bridge).go();
+    t.resolve_all();
+    assert!(exiled(&t, bridge), "{}", t.dump_log());
+    for c in others {
+        assert!(exiled(&t, c), "{} {:?}", t.dump_log(), t.asked());
+    }
 }

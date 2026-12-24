@@ -4,6 +4,7 @@
 use super::canon::Canon;
 use super::choices::ChoiceSource;
 use crate::decision::*;
+use crate::events::Event;
 use crate::game::Game;
 use crate::object::CastMethod;
 use crate::turn::Step;
@@ -42,6 +43,8 @@ pub struct Recorder {
     /// Of those, the reversals that kept library actions (CR 734.1), which are checked
     /// for what they must undo only (see [`undone_difference`]).
     pub rollbacks_keeping_library_actions: u64,
+    /// Of those, the ones that kept mana abilities whole (`kept_mana_abilities`).
+    pub rollbacks_keeping_mana_abilities: u64,
     pub violations: Vec<String>,
 }
 
@@ -96,6 +99,8 @@ impl Recorder {
                         // CR 734.1: the library actions stay, and what they cause (a
                         // triggered ability, a token ceasing to exist) follows.
                         self.rollbacks_keeping_library_actions += 1;
+                        let kept = |g: &Game| g.reversals.kept_abilities;
+                        self.rollbacks_keeping_mana_abilities += u64::from(kept(g) > kept(&before));
                         if let Some(d) = undone_difference(&before, g) {
                             self.violations.push(format!(
                                 "turn {}: an action of player {} was reversed keeping its \
@@ -305,36 +310,65 @@ pub fn rollback_view(g: &Game) -> String {
 /// counters and mana pool; each permanent that's still on the battlefield, as it was
 /// (tapped, counters, damage, controller); and the stack, which may only have triggered
 /// abilities added on top.
+/// A mana ability that did one of the library actions is kept whole (its cost, its mana, the
+/// life it gained: `kept_mana_abilities`): it was performed again on the game the reversal
+/// returned to, so what it changed is in the events and in the log of mana abilities since
+/// then, and nothing else may have changed.
 pub fn undone_difference(before: &Game, after: &Game) -> Option<String> {
+    if after.stack.get(..before.stack.len()) != Some(&before.stack[..]) {
+        return Some("the stack changed".into());
+    }
+    let events = if after.reversals.kept_abilities > before.reversals.kept_abilities {
+        crate::reversal::attempt_events(before, after)
+    } else {
+        Vec::new()
+    };
+    let about: Vec<String> = events.iter().map(crate::reversal::event_text).collect();
+    let explained = |what: String| about.iter().any(|e| e.contains(&what));
+    let life = |p: PlayerId| -> i64 {
+        let change = |e: &Event| match e {
+            Event::LifeGained { player, amount } if *player == p => i64::from(*amount),
+            Event::LifeLost { player, amount } if *player == p => -i64::from(*amount),
+            _ => 0,
+        };
+        events.iter().map(change).sum()
+    };
     for (a, b) in before.players.iter().zip(&after.players) {
-        if a.life != b.life {
+        if i64::from(a.life) + life(a.id) != i64::from(b.life) {
             return Some(format!(
                 "{}'s life went from {} to {}",
                 a.id, a.life, b.life
             ));
         }
-        if a.counters != b.counters {
+        if a.counters != b.counters && !explained(format!("{:?}", a.id)) {
             return Some(format!("{}'s counters changed", a.id));
         }
-        if format!("{:?}", a.mana_pool) != format!("{:?}", b.mana_pool) {
-            return Some(format!("{}'s mana pool changed", a.id));
-        }
+    }
+    let sorted = |mana: Vec<crate::mana::Mana>| -> Vec<String> {
+        let unit = |m: &crate::mana::Mana| format!("{:?} of {:?}, {:?}", m.ty, m.source, m.made_in);
+        let mut v: Vec<String> = mana.iter().map(unit).collect();
+        v.sort();
+        v
+    };
+    let pools = after.players.iter().flat_map(|p| &p.mana_pool.mana);
+    let now = sorted(pools.cloned().collect());
+    let expected = sorted(crate::kept_mana_abilities::unspent_since(before, after));
+    if now != expected {
+        return Some(format!("the mana pools have {now:?}, not {expected:?}"));
     }
     for id in &before.battlefield {
         if !after.is_in_zone(*id, crate::object::Zone::Battlefield) {
             continue;
         }
         let (x, y) = (before.obj(*id), after.obj(*id));
-        if x.tapped != y.tapped
+        if (x.tapped != y.tapped
             || x.counters != y.counters
             || x.damage != y.damage
-            || x.controller != y.controller
+            || x.controller != y.controller)
+            && !explained(format!("{id:?}"))
         {
             return Some(format!("{} changed on the battlefield", y.chars.name));
         }
-    }
-    if after.stack.get(..before.stack.len()) != Some(&before.stack[..]) {
-        return Some("the stack changed".into());
     }
     None
 }
@@ -499,8 +533,12 @@ impl AgentState {
                 min,
                 max,
                 available,
+                combinations,
                 ..
             } => {
+                if let Some(sets) = combinations.as_ref().filter(|s| !s.is_empty()) {
+                    return Answer::Indices(sets[self.rng.gen_range(0..sets.len())].clone());
+                }
                 let mut idx: Vec<usize> = if available.is_empty() {
                     (0..modes.len()).collect()
                 } else {

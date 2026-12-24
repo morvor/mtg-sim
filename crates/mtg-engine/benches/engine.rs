@@ -150,7 +150,28 @@ fn recompute(c: &mut Criterion) {
             black_box(t.g.battlefield.len())
         })
     });
+    let mut t = airships(64);
+    g.bench_function("64_phoenix_fleet_airships", |b| {
+        b.iter(|| {
+            t.g.dirty = true;
+            t.g.recompute();
+            black_box(t.g.battlefield.len())
+        })
+    });
     g.finish();
+}
+
+/// `n` copies of a permanent whose type depends on how many of them there are (Phoenix Fleet
+/// Airship: "As long as you control eight or more permanents named Phoenix Fleet Airship, this
+/// Vehicle is an artifact creature."): as many effects in layer 4, none of which depends on
+/// another (CR 613.8a).
+fn airships(n: usize) -> TestGame {
+    let mut t = TestGame::new(2);
+    for _ in 0..n {
+        t.battlefield(P0, "Phoenix Fleet Airship");
+    }
+    t.g.recompute();
+    t
 }
 
 /// 24 mana sources of every kind (basics, duals, painlands, five-color lands, mana

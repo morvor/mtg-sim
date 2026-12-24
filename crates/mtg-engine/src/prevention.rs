@@ -582,8 +582,7 @@ pub fn exec_choose_source(g: &mut Game, who: &PlayerRef, filter: &Filter, var: V
 
 /// Whether damage can't be prevented right now (CR 615.12).
 pub fn damage_cant_be_prevented(g: &Game) -> bool {
-    g.statics
-        .restrictions
+    g.cant_effects()
         .iter()
         .any(|(_, _, r)| matches!(r, Restriction::DamageCantBePrevented))
         || g.rule_effects

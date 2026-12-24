@@ -245,7 +245,8 @@ impl Game {
                     };
                     // Effects that can fail to do what they say (sacrificing, paying,
                     // countering) record whether they did it ("if you do", "when you do").
-                    self.exec(effect, ctx);
+                    let narrowed = crate::draw_rules::possible_first_choice(self, effect, ctx);
+                    self.exec(narrowed.as_ref().unwrap_or(effect), ctx);
                     if let Some(able) = could_untap {
                         let untapped = able.iter().any(|&o| !self.obj(o).tapped);
                         ctx.set_done(untapped, !able.is_empty());
@@ -545,6 +546,7 @@ impl Game {
                         .number = Some(n);
                 }
             }
+            Effect::PayAnyNumberOfTimes { cost } => crate::pay_times::run(self, cost, ctx),
             Effect::NoteManaSpent { amount } => crate::noted_mana::note(self, *amount, ctx),
             Effect::SetX { value } => {
                 // A value about one object picked from several has the controller choose
@@ -1816,12 +1818,9 @@ impl Game {
                     // An object that has left the battlefield isn't attached, and nothing is
                     // attached to one (CR 400.7, 701.3b).
                     if self.present_entity(t).is_some() {
-                        // Several becoming attached at once get their new timestamps in
-                        // the order CR 613.7m gives.
-                        let present = self.all_present(objs);
-                        for o in self.order_simultaneous_attachments(present, t) {
-                            any |= self.attach(o, t);
-                        }
+                        let present = self.all_present(objs).into_iter();
+                        let attached = self.attach_together(present.map(|o| (o, t)).collect());
+                        any = !attached.is_empty();
                     }
                 }
                 ctx.prev_happened = any;
@@ -2167,7 +2166,7 @@ impl Game {
                         let mut h = hand.clone();
                         h.shuffle(g.rng_for(p));
                         h.into_iter().take(k as usize).collect()
-                    } else if crate::discard_rules::already_chosen(filter, k, &hand) {
+                    } else if crate::discard_rules::no_choice(filter, n, k, &hand) {
                         hand
                     } else {
                         g.ask_objects(p, rctx.source, "Choose cards to discard", hand, k, k)

@@ -226,12 +226,17 @@ pub fn remove_player_objects(g: &mut Game, p: PlayerId) {
         next_turn_would_have_begun: false,
     };
     g.multiplayer.departed.insert(p, info);
-    // Objects owned by the player leave the game — except in the ante zone (CR 800.4n).
+    // Objects owned by the player leave the game — except in the ante zone (CR 800.4n). An
+    // ability on the stack has no owner: one that another player controls exists there
+    // independently of its source (CR 113.7a), which may leave.
     let owned: Vec<ObjectId> = g
         .objects
         .iter()
         .filter(|o| {
-            o.owner == p && o.next.is_none() && !matches!(o.zone, Zone::Nowhere | Zone::Ante)
+            o.owner == p
+                && o.kind != ObjKind::StackAbility
+                && o.next.is_none()
+                && !matches!(o.zone, Zone::Nowhere | Zone::Ante)
         })
         .map(|o| o.id)
         .collect();
@@ -297,6 +302,7 @@ pub fn remove_player_objects(g: &mut Game, p: PlayerId) {
     // With those control effects gone, control reverts to each object's default
     // controller (CR 110.2b) before checking what the player still controls.
     g.recompute();
+    crate::kw::phasing::controller_left(g, p);
     // Spells and abilities the player controls on the stack that aren't represented by
     // cards cease to exist (copies of spells, activated and triggered abilities).
     let stack: Vec<ObjectId> = g

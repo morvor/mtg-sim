@@ -274,6 +274,7 @@ fn main() {
             logging,
             check,
             commanders: vec![],
+            draft: Default::default(),
             focus: None,
             usage: None,
         };

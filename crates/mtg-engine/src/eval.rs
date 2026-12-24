@@ -38,6 +38,13 @@ pub struct Ctx {
     /// these instead of the permanents now.
     #[serde(skip)]
     pub battlefield_before: Option<std::sync::Arc<Vec<ObjectId>>>,
+    /// For what's done instead of one of several simultaneous events: the objects, by
+    /// number, that the event's other parts have put where they are. It's one event (CR
+    /// 614.6), so it doesn't find them there: Nefarious Lich's "exile that many cards from
+    /// your graveyard instead" doesn't find a card milled instead of other damage
+    /// (`Game::carry_out_instead`).
+    #[serde(skip)]
+    pub arrived_meanwhile: Option<std::ops::Range<u32>>,
     /// Current player in a "for each player" loop.
     pub iter_player: Option<PlayerId>,
     /// Whether the last instruction was done, as "If [a player] [does, doesn't, or can't]"
@@ -1328,13 +1335,13 @@ impl Game {
             .collect()
     }
 
-    /// For counting permanents "attached to" an object that has left the battlefield: the
-    /// ones attached to it as it last existed there (CR 608.2h) that the count of the
-    /// battlefield misses. One that has left the battlefield too (an Aura put into a
-    /// graveyard as a state-based action, CR 704.5m: a new object, CR 400.7) is judged as
-    /// it last existed; one attached to another object since is judged as it is. One
-    /// still unattached on the battlefield is among [`Game::objects_matching`] already
-    /// (`Filter::AttachedToAnyOf` follows its `last_attached_to`), and one that was
+    /// For counting permanents "attached to" an object that has left the battlefield, or
+    /// phased out (CR 702.26b): the ones attached to it as it last existed there (CR 608.2h)
+    /// that the count of the battlefield misses. One that has left the battlefield too (an
+    /// Aura put into a graveyard as a state-based action, CR 704.5m: a new object, CR 400.7)
+    /// is judged as it last existed; one attached to another object since is judged as it
+    /// is. One still unattached on the battlefield is among [`Game::objects_matching`]
+    /// already (`Filter::AttachedToAnyOf` follows its `last_attached_to`), and one that was
     /// unattached before the object left isn't among those it records.
     fn left_attachments_matching(&self, f: &Filter, ctx: &Ctx) -> usize {
         // Target legality looks at what is attached now, as `Filter::AttachedToAnyOf`.
@@ -1358,7 +1365,9 @@ impl Game {
         };
         let mut seen: Vec<ObjectId> = Vec::new();
         for h in self.eval_sel(sel, ctx).iter().filter_map(|e| e.object()) {
-            if self.is_live(h) {
+            // (As it last existed: it may have left the game while phased out, CR 702.26k.)
+            let phased_out = self.obj(h).phased_out;
+            if self.is_live(h) && !phased_out {
                 continue;
             }
             let Some(l) = self.obj(h).left_battlefield.as_deref() else {
@@ -1367,8 +1376,15 @@ impl Game {
             for a in &l.attachments {
                 // Still on the battlefield: counted there unless attached to another
                 // object since; phased out, it's treated as though it doesn't exist (CR
-                // 702.26b).
-                if self.is_live(*a) && (self.obj(*a).phased_out || self.matches(*a, f, ctx)) {
+                // 702.26b), unless `h` phased out with it.
+                let ob = self.obj(*a);
+                if self.is_live(*a)
+                    && if ob.phased_out {
+                        !phased_out
+                    } else {
+                        self.matches(*a, f, ctx)
+                    }
+                {
                     continue;
                 }
                 if !seen.contains(a) && self.matches(*a, &rest, ctx) {
@@ -1432,6 +1448,10 @@ impl Game {
                     .collect();
             }
         }
+        let there = |id: &ObjectId| {
+            let new = ctx.arrived_meanwhile.as_ref();
+            new.is_none_or(|new| !new.contains(&id.0))
+        };
         // "All cards from target player's hand and graveyard": several zones.
         if f.zone().is_none() {
             if let Some(mut zones) = alternative_zones(f) {
@@ -1444,7 +1464,7 @@ impl Game {
                 return zones
                     .into_iter()
                     .flat_map(|z| self.objects_in_zone_kind(z))
-                    .filter(|id| self.matches(*id, f, ctx))
+                    .filter(|id| there(id) && self.matches(*id, f, ctx))
                     .collect();
             }
         }
@@ -1454,7 +1474,7 @@ impl Game {
             _ => self.objects_in_zone_kind(zone),
         };
         ids.into_iter()
-            .filter(|id| self.matches(*id, f, ctx))
+            .filter(|id| there(id) && self.matches(*id, f, ctx))
             .collect()
     }
 
@@ -2454,12 +2474,12 @@ impl Game {
 }
 
 impl Game {
-    /// Whether `gone`, a permanent that has left the battlefield during this combat, was
-    /// part of the block of `blocker` and `attacker` as it last existed on the battlefield
-    /// (CR 113.7a, 608.2h): "target creature blocking or blocked by it" after the source
-    /// left.
+    /// Whether `gone`, a permanent that has left the battlefield (or phased out, CR 702.26b)
+    /// during this combat, was part of the block of `blocker` and `attacker` as it last
+    /// existed there (CR 113.7a, 608.2h): "target creature blocking or blocked by it" after
+    /// the source left.
     pub fn left_combat_pair(&self, gone: ObjectId, blocker: ObjectId, attacker: ObjectId) -> bool {
-        !self.is_live(gone)
+        (!self.is_live(gone) || crate::kw::phasing::is_phased_out(self, gone))
             && self
                 .obj(gone)
                 .left_battlefield

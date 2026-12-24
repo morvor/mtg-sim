@@ -31,7 +31,9 @@ def log(text):
 
 def choose_many(spec, options):
     """Between min and max distinct options, at most `group_max` of each group, within
-    the pawprint budget if any."""
+    the pawprint budget if any; or one of the combinations, if only those can be chosen."""
+    if spec.get("combinations"):
+        return rng.choice(spec["combinations"])
     lo, hi = spec["min"], min(spec["max"], len(options) if spec["distinct"] else spec["max"])
     want = rng.randint(lo, max(lo, hi))
     order = list(range(len(options)))

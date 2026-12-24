@@ -93,6 +93,11 @@ pub enum Decision {
         /// have in total (a mode's pawprints are the `{P}` symbols that begin its text).
         #[serde(default)]
         pawprint_budget: Option<u32>,
+        /// For modes with costs of their own (CR 700.2h), if some sets of the available ones
+        /// couldn't be paid for together with the rest of the spell's cost: the sets that
+        /// could (each in ascending order). `None`: any of them within `min` and `max`.
+        #[serde(default)]
+        combinations: Option<Vec<Vec<usize>>>,
     },
     /// Announce X (CR 107.3). Answer `Number`, from `min` to `max`: the text of the
     /// spell or ability may limit it ("X can't be 0", CR 107.3a).
@@ -110,11 +115,16 @@ pub enum Decision {
     /// Pay an optional additional cost (kicker, buyback, ...). Answer `Bool` (or `Number`
     /// for multikicker: how many times). Asked only if it could be paid with the rest of
     /// the spell's total cost (CR 118.3); `max` is the most times a repeatable one could
-    /// be, if there's a limit.
+    /// be, if there's a limit, and `min` the fewest times it must be paid for the spell to be
+    /// one its controller can pay for ("costs {2} less to cast for each creature sacrificed
+    /// this way"; 1 for one that isn't repeatable but must be paid). By default it's paid
+    /// `min` times.
     OptionalCost {
         source: ObjectId,
         name: String,
         repeatable: bool,
+        #[serde(default)]
+        min: u32,
         #[serde(default)]
         max: Option<u32>,
     },
@@ -251,6 +261,37 @@ pub fn checked_sum(v: &[i64]) -> Option<i64> {
 }
 
 impl Answer {
+    /// This answer with each object it names replaced by what `f` gives for it (an answer to
+    /// a priority decision is returned unchanged).
+    pub(crate) fn with_objects(&self, f: impl Fn(ObjectId) -> ObjectId) -> Answer {
+        let ent = |e: &Entity| match e {
+            Entity::Object(o) => Entity::Object(f(*o)),
+            Entity::Player(p) => Entity::Player(*p),
+        };
+        let all = |v: &[ObjectId]| v.iter().map(|o| f(*o)).collect();
+        match self {
+            Answer::Entities(v) => Answer::Entities(v.iter().map(ent).collect()),
+            Answer::Attackers(v) => {
+                Answer::Attackers(v.iter().map(|(a, t)| (f(*a), ent(t))).collect())
+            }
+            Answer::Blockers(v) => {
+                Answer::Blockers(v.iter().map(|(b, a)| (f(*b), f(*a))).collect())
+            }
+            Answer::Split(a, b) => Answer::Split(all(a), all(b)),
+            other => other.clone(),
+        }
+    }
+
+    /// The objects the answer names (see [`Answer::with_objects`]).
+    pub(crate) fn objects(&self) -> Vec<ObjectId> {
+        let named = std::cell::RefCell::new(Vec::new());
+        self.with_objects(|o| {
+            named.borrow_mut().push(o);
+            o
+        });
+        named.into_inner()
+    }
+
     /// Whether every object and player the answer names exists: an object id below
     /// `objects` (any object the game has had, in any zone, is a valid id to name) and a
     /// player id below `players`. An answer naming one that doesn't exist can't be any

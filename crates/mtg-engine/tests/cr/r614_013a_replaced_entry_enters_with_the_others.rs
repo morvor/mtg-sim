@@ -410,12 +410,19 @@ fn mox_diamond_cant_discard_a_land_card_entering_with_it() {
 #[test]
 fn a_land_card_being_discarded_isnt_discarded_for_a_mox_diamond_entering_instead() {
     cr!("614.13a", "614.6");
-    interp!("what-moves-with-an-entering-permanent-isnt-used-for-its-entering");
+    interp!(
+        "instead-of-entering-keeps-the-copy",
+        "what-moves-with-an-entering-permanent-isnt-used-for-its-entering"
+    );
     // A judge forum question (Rules Q&A, "Discarding Twice the Same Card?", July 21, 2015,
-    // https://apps.magicjudges.org/forum/topic/19866/), answered by a forum moderator on
-    // August 4, 2015: "No, Norin cannot discard the land for both the Moxodon and the Mind
-    // Rot. ... Norin will have to discard some other land card if he wants to keep the
-    // Moxodon".
+    // https://apps.magicjudges.org/forum/topic/19866/), answered by a forum moderator
+    // (Callum Milne, Rules NetRep) on August 4, 2015: "No, Norin cannot discard the land for
+    // both the Moxodon and the Mind Rot. ... The land has already been chosen to be discarded
+    // to Mind Rot, and so cannot also be chosen to be discarded for the Moxodon's ability.
+    // Norin will have to discard some other land card if he wants to keep the Moxodon; if
+    // Norin does not have another land card he's willing to discard, he's going to be unable
+    // to fill the Moxodon's requirement and end up with nothing on the battlefield and both a
+    // land and Smiter in the graveyard."
     for island in [false, true] {
         let mut t = TestGame::new(2);
         // An animated Mox Diamond enchanted with Infinite Reflection: "Nontoken creatures you

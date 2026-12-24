@@ -1,8 +1,12 @@
 //! A fast check of the comparison harness itself: a few scenarios, with the outcome each
 //! should have (the heavy runs are the CLI's, README.md).
 
-use mtg_replace_compare::compare::Status;
-use mtg_replace_compare::{compare_records, scenarios};
+use mtg_engine::replace_log::capture;
+use mtg_engine::testing::*;
+use mtg_engine::turn::Step;
+use mtg_engine::*;
+use mtg_replace_compare::compare::{Comparison, Status};
+use mtg_replace_compare::{compare_records, scenarios, Summary};
 
 fn statuses(name: &str) -> Vec<Status> {
     let s = scenarios::all()
@@ -41,7 +45,22 @@ fn the_sides_agree_where_the_rules_are_plain() {
         "breeding_pool_pay",
         "mox_diamond_discard_with_rest_in_peace",
         "two_devourers_entering_together",
+        "stunning_reversal_and_everyone_else_losing",
+        "stunning_reversal_and_one_of_two_opponents_losing",
+        "lichs_mirror_shuffles_another_players_mirror_away",
+        "sculpting_steel_as_a_mox_diamond",
+        "vesuva_as_a_lotus_vale",
         "copy_artifact_copies_an_artifact_under_kismet",
+        "two_lotus_vales_entering_together",
+        "two_sheltered_valleys_entering_together",
+        "lotus_vale_entering_as_a_forest_returns_to_hand",
+        "a_forest_returning_to_hand_as_lotus_vale_enters",
+        "plague_drone_dying_alone_to_the_darkness_crystal",
+        "giant_cindermaw_dying_alone_to_the_darkness_crystal",
+        "forests_dying_with_ambush_commander_to_the_darkness_crystal",
+        "hyena_umbra_destroyed_as_another_creature_is",
+        "hyena_umbra_destroyed_in_the_check_another_creature_dies_in",
+        "cards_drawn_instead_of_life_gained_for_lifelink",
     ] {
         agrees(name);
     }
@@ -87,6 +106,7 @@ fn the_sides_agree_on_what_becomes_of_an_entry_that_is_replaced() {
         "creature_mox_diamond_given_grumgullys_counter_before_the_discard",
         "creature_mox_diamond_given_grumgullys_counter_after_the_discard",
         "gather_specimens_takes_a_creature_mox_diamond",
+        "a_token_copy_of_mox_diamond_with_no_land_card",
         "two_vesuvas_returned_together",
         "heart_of_yavimaya_tapped_untapped_then_paid_for",
         "heart_of_yavimaya_untapped_paid_for_then_tapped",
@@ -115,6 +135,29 @@ fn doubling_season_doesnt_double_counters_from_damage_on_either_side() {
 }
 
 #[test]
+fn damage_dealt_as_though_its_source_had_infect_isnt_compared() {
+    // Phyrexian Unlife: "As long as you have 0 or less life, all damage is dealt to you as
+    // though its source had infect." The reference goes by the source's keywords.
+    let st = statuses("furnace_and_phyrexian_unlife");
+    assert!(
+        matches!(&st[..], [Status::Agree, Status::Skipped(why)] if why.contains("infect")),
+        "{st:?}"
+    );
+}
+
+#[test]
+fn an_effect_of_what_entered_since_the_event_was_proposed_isnt_compared() {
+    // With Thought Reflection one draw is two, and Words of Wilding creates a token instead
+    // of each. The first token enters as a copy of Essence of the Wild, so it has an effect
+    // on how the second enters: one the game the reference is given doesn't have.
+    let st = statuses("a_token_instead_of_each_of_two_draws_with_essence_of_the_wild");
+    assert!(
+        matches!(&st[..], [Status::Skipped(why), Status::Agree] if why.contains("entered or became a copy")),
+        "{st:?}"
+    );
+}
+
+#[test]
 fn a_registered_reading_shows_as_a_disagreement() {
     // `dig-chosen-then-rest-separate-moves`: ours moves the chosen card, then the rest;
     // the reference moves them together.
@@ -132,25 +175,167 @@ fn a_registered_reading_shows_as_a_disagreement() {
     );
 }
 
+/// An effect our player isn't offered because a process would go on forever if they kept
+/// choosing it (CR 733.3): the reference offers it, and nothing else differs. The owner chose
+/// the shuffle before that, and both sides did it.
+#[test]
+fn a_choice_a_loop_takes_away_is_that_reading() {
+    for (name, reading) in [
+        (
+            "helm_of_obedience_mills_darksteel_colossus_into_leyline_of_the_void",
+            "mill-until-exiles-what-could-return-forever",
+        ),
+        (
+            "grindstone_mills_darksteel_colossus_and_progenitus_into_leyline_of_the_void",
+            "repeated-process-exiles-what-could-return-forever",
+        ),
+    ] {
+        let s = scenarios::all().into_iter().find(|s| s.name == name);
+        let cs = compare_records(&scenarios::run(&s.unwrap()));
+        assert!(
+            cs.iter().any(|c| matches!(c.status, Status::Agree)),
+            "{name}"
+        );
+        let differ: Vec<_> = cs
+            .iter()
+            .filter(|c| matches!(c.status, Status::Disagree(_)))
+            .collect();
+        assert!(!differ.is_empty(), "{name}");
+        for c in differ {
+            assert_eq!(c.reading, Some(reading), "{name}: {:?}", c.status);
+        }
+    }
+}
+
+#[test]
+fn the_sides_agree_on_what_another_effect_said_of_an_entering_replaced_since() {
+    // `settled-entry-survives-its-own-instead`: it stays, applied before the permanent's own
+    // "instead" effect or after it.
+    for name in [
+        "kismet_after_lotus_vales_own_effect",
+        "doubling_season_after_mox_diamonds_own_effect",
+        "kismet_before_lotus_vales_own_effect",
+        "doubling_season_before_mox_diamonds_own_effect",
+    ] {
+        agrees(name);
+    }
+}
+
 #[test]
 fn every_scenario_disagreement_is_at_a_registered_reading() {
     // A new disagreement is a finding to triage (README.md): our bug, the reference's, or
-    // a reading to register.
+    // a reading to register. A scenario that compares nothing shows none (one whose spell
+    // can't be cast, or never resolves): only these are about an effect that applies to
+    // nothing on either side.
+    let nothing_applies = [
+        "doubling_season_opponents_creature",
+        "doubling_season_and_noncombat_wither",
+        "doubling_season_and_combat_wither",
+        "melira_infect",
+        "notion_thief_after_a_draw_from_an_empty_library",
+    ];
     let mut untriaged = Vec::new();
+    let mut nothing_compared = Vec::new();
     for s in scenarios::all() {
+        let mut compared = false;
         // (A scenario that stops half-way would compare only what came before.)
         let Ok(recs) = scenarios::run_to_the_end(&s) else {
             panic!("scenario {} panicked", s.name);
         };
         for c in compare_records(&recs) {
+            compared |= matches!(c.status, Status::Agree | Status::Disagree(_));
             if let Status::Disagree(f) = &c.status {
                 if c.reading.is_none() {
                     untriaged.push(format!("{}: {f:?}", c.label));
                 }
             }
         }
+        if !compared {
+            nothing_compared.push(s.name);
+        }
     }
     assert!(untriaged.is_empty(), "{untriaged:#?}");
+    assert_eq!(nothing_compared, nothing_applies);
+}
+
+/// Lotus Vale with a land that can't be sacrificed (Assault Suit on Dryad Arbor): ours doesn't
+/// count it among the two (CR 118.3, 701.21a), and the reference does, so the entry is
+/// skipped, with that reason. Without the Suit the same entry agrees.
+#[test]
+fn a_sacrifice_isnt_compared_while_a_permanent_cant_be_sacrificed() {
+    for equipped in [false, true] {
+        let (_, recs) = capture("lotus_vale", || {
+            let mut t = TestGame::new(2);
+            let arbor = t.battlefield(P0, "Dryad Arbor");
+            if equipped {
+                let suit = t.battlefield(P0, "Assault Suit");
+                assert!(t.g.attach(suit, Entity::Object(arbor)));
+                t.g.recompute();
+            }
+            t.lands(P0, "Forest", 1);
+            let vale = t.hand(P0, "Lotus Vale");
+            t.play_land(P0, vale).unwrap();
+            t.settle();
+            assert_eq!(t.in_graveyard(P0, "Lotus Vale"), equipped);
+        });
+        let st: Vec<Status> = compare_records(&recs)
+            .into_iter()
+            .map(|c| c.status)
+            .filter(|s| !matches!(s, Status::Trivial))
+            .collect();
+        let as_expected = |s: &Status| match s {
+            Status::Skipped(why) => equipped && why.contains("can't be sacrificed"),
+            s => !equipped && matches!(s, Status::Agree),
+        };
+        assert!(
+            !st.is_empty() && st.iter().all(as_expected),
+            "{equipped}: {st:?}"
+        );
+    }
+}
+
+/// Nine-Lives Familiar ("enters with eight revival counters on it if you cast it") taken by
+/// Gather Specimens as it enters: ours judges the condition for the player it enters under,
+/// who didn't cast it (CR 614.12); the log, and so the reference, has it as the event was
+/// proposed, for the player who did. That entry is skipped, with that reason; without Gather
+/// Specimens it agrees.
+#[test]
+fn an_if_you_condition_isnt_compared_when_the_permanent_enters_for_another_player() {
+    for taken in [false, true] {
+        let (_, recs) = capture("nine_lives_familiar", || {
+            let mut t = TestGame::new(2);
+            t.set_step(P0, Step::PrecombatMain);
+            t.lands(P0, "Swamp", 3);
+            t.lands(P1, "Island", 6);
+            let familiar = t.hand(P0, "Nine-Lives Familiar");
+            let familiar = t.cast(P0, familiar).go();
+            if taken {
+                let specimens = t.hand(P1, "Gather Specimens");
+                t.cast(P1, specimens).go();
+            }
+            t.resolve_all();
+            let now = t.obj_now(familiar);
+            assert_eq!(now.controller, if taken { P1 } else { P0 });
+            assert_eq!(now.counters.values().sum::<u32>(), 8 * u32::from(!taken));
+        });
+        let compared = compare_records(&recs);
+        let its = |c: &&Comparison| c.cards.iter().any(|n| n == "Nine-Lives Familiar");
+        let agrees = compared
+            .iter()
+            .filter(its)
+            .any(|c| matches!(c.status, Status::Agree));
+        // Every other group agrees in both games.
+        let other: Vec<&Status> = compared
+            .iter()
+            .map(|c| &c.status)
+            .filter(|s| !matches!(s, Status::Trivial | Status::Agree))
+            .collect();
+        let skipped = |s: &&Status| matches!(s, Status::Skipped(why) if why.contains("another player's control"));
+        assert!(
+            agrees != taken && other.len() == usize::from(taken) && other.iter().all(skipped),
+            "{taken}: {agrees} {other:?}"
+        );
+    }
 }
 
 /// `logs`: a group whose comparison panics (a panicking stub) is counted, and the groups
@@ -185,4 +370,84 @@ fn a_comparison_that_panics_is_counted_and_the_run_goes_on() {
         sum.agree + sum.disagree + sum.trivial + sum.skipped.values().sum::<usize>(),
         compared
     );
+}
+
+#[test]
+fn an_effect_the_reference_isnt_given_is_counted() {
+    // Nefarious Lich's "If damage would be dealt to you, exile that many cards from your
+    // graveyard instead" isn't translated. Nobody is dealt damage here; were our engine to
+    // miss it where it applies, only this count would show it.
+    let name = "notion_thief_devoured_and_the_draws_its_exile_causes";
+    let all = scenarios::all();
+    let s = all.iter().find(|s| s.name == name).expect(name);
+    let mut summary = Summary::default();
+    for c in compare_records(&scenarios::run(s)) {
+        summary.add(&c);
+    }
+    assert_eq!(summary.left_out.0, 1);
+    let effects: Vec<&String> = summary.effects_left_out.keys().collect();
+    assert_eq!(effects.len(), 1, "{effects:?}");
+    assert!(
+        effects[0].starts_with("Nefarious Lich: If damage would be dealt to you"),
+        "{effects:?}"
+    );
+}
+
+/// The label for Land Equilibrium applied after Heart of Yavimaya's own effect (register
+/// `entries-worked-out-before-anything-moves`) is for a count that only the Forest sacrificed
+/// for the Heart makes fall short: had the player a land to spare, our engine's not applying
+/// Land Equilibrium would be a bug.
+#[test]
+fn what_land_equilibrium_counts_is_labelled_only_if_the_sacrificed_land_makes_the_difference() {
+    let name = "land_equilibrium_and_heart_of_yavimaya";
+    let all = scenarios::all();
+    let s = all.iter().find(|s| s.name == name).expect(name);
+    let mut recs = scenarios::run(s);
+    let disagreements = |recs: &[mtg_engine::replace_log::Record]| -> Vec<Option<&'static str>> {
+        (compare_records(recs).into_iter())
+            .filter(|c| matches!(c.status, Status::Disagree(_)))
+            .map(|c| c.reading)
+            .collect()
+    };
+    let reading = Some("entries-worked-out-before-anything-moves");
+    assert_eq!(disagreements(&recs), [reading]);
+    // The same log, but for one more land under the player's control all along.
+    for r in &mut recs {
+        let plains = (r.state.objects.iter())
+            .find(|o| o.name == "Plains" && o.controller == 1 && o.zone == "battlefield");
+        let mut spare = plains.expect("P1's Plains").clone();
+        spare.id = 9999;
+        r.state.objects.push(spare);
+    }
+    assert_eq!(disagreements(&recs), [None]);
+}
+
+/// The label for a card its owner may not have shuffled back into their library forever
+/// (register `mill-until-exiles-what-could-return-forever`) is for that effect alone: were
+/// another one missing from the choice as well, that would be a bug of our engine's.
+#[test]
+fn a_choice_that_would_go_on_forever_is_labelled_only_if_the_shuffle_alone_isnt_offered() {
+    let name = "helm_of_obedience_mills_darksteel_colossus_with_two_effects_exiling_it";
+    let all = scenarios::all();
+    let s = all.iter().find(|s| s.name == name).expect(name);
+    let mut recs = scenarios::run(s);
+    let disagreements = |recs: &[mtg_engine::replace_log::Record]| -> Vec<Option<&'static str>> {
+        (compare_records(recs).into_iter())
+            .filter(|c| matches!(c.status, Status::Disagree(_)))
+            .map(|c| c.reading)
+            .collect()
+    };
+    let reading = Some("mill-until-exiles-what-could-return-forever");
+    assert_eq!(disagreements(&recs), [reading]);
+    // The same log, had ours offered nothing beside Leyline of the Void's effect.
+    let steps = recs.iter_mut().flat_map(|r| &mut r.steps);
+    let mut doctored = 0;
+    for step in steps.filter(|s| s.no_return.is_some()) {
+        assert_eq!((step.cands.len(), step.picked, step.asked), (2, 0, true));
+        step.cands.truncate(1);
+        step.asked = false;
+        doctored += 1;
+    }
+    assert_eq!(doctored, 1);
+    assert_eq!(disagreements(&recs), [None]);
 }

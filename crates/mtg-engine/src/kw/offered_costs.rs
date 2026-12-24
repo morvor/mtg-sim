@@ -210,7 +210,7 @@ pub fn extend_cast_options(g: &Game, p: PlayerId, card: ObjectId, out: &mut Vec<
                 g,
                 card,
                 &chars,
-                matches!(opt.method, CastMethod::FaceDown(_)),
+                &opt.method,
                 &offer.spells,
                 &change,
                 &ctx,
@@ -310,24 +310,10 @@ pub fn paid_name(name: &str, src: ObjectId) -> SmolStr {
     SmolStr::new(format!("{name}@{}", src.0))
 }
 
-/// Announces the optional additional costs and choices between additional costs other
-/// objects offer for `spell` (with the characteristics `chars`) as `p` casts it
-/// (CR 601.2b, 118.8): "As an additional cost to cast green permanent spells, you may pay 2
-/// life." Each object's cost is offered once; what's chosen is added to `extra` and
-/// recorded in `paid` under [`paid_name`]. A cost that can't be paid can't be chosen.
-/// "Any amount of mana" is announced as a number and paid with the total cost (CR 601.2f–h):
-/// an amount the player can't pay reverses the casting (734.1) like an X they can't pay,
-/// and one greater than any game could pay (`mana::MAX_X`) is reversed at once (register
-/// entry `x-announced-beyond-a-million-is-unpayable`).
-pub fn announce(
-    g: &mut Game,
-    a: &crate::cost_choices::Announcing<'_>,
-    extra: &mut Cost,
-    paid: &mut Vec<SmolStr>,
-) -> Result<(), Illegal> {
-    let (p, spell) = (a.p, a.id);
-    let offers: Vec<(ObjectId, CostChange)> = g
-        .statics
+/// The optional additional costs and choices between additional costs other objects offer `p`
+/// for `spell`, with the object that offers each.
+pub(crate) fn offers_for(g: &Game, p: PlayerId, spell: ObjectId) -> Vec<(ObjectId, CostChange)> {
+    g.statics
         .cost_modifiers
         .iter()
         .filter(|(src, ctl, cm)| {
@@ -345,7 +331,26 @@ pub fn announce(
                 && crate::spell_costs::spells_change_applies(g, spell, f, &cm.change, &ctx)
         })
         .map(|(src, _, cm)| (*src, cm.change.clone()))
-        .collect();
+        .collect()
+}
+
+/// Announces the optional additional costs and choices between additional costs other
+/// objects offer for `spell` (with the characteristics `chars`) as `p` casts it
+/// (CR 601.2b, 118.8): "As an additional cost to cast green permanent spells, you may pay 2
+/// life." Each object's cost is offered once; what's chosen is added to `extra` and
+/// recorded in `paid` under [`paid_name`]. A cost that can't be paid can't be chosen.
+/// "Any amount of mana" is announced as a number and paid with the total cost (CR 601.2f–h):
+/// an amount the player can't pay reverses the casting (734.1) like an X they can't pay,
+/// and one greater than any game could pay (`mana::MAX_X`) is reversed at once (register
+/// entry `x-announced-beyond-a-million-is-unpayable`).
+pub fn announce(
+    g: &mut Game,
+    a: &crate::cost_choices::Announcing<'_>,
+    extra: &mut Cost,
+    paid: &mut Vec<SmolStr>,
+) -> Result<(), Illegal> {
+    let (p, spell) = (a.p, a.id);
+    let offers = offers_for(g, p, spell);
     for (src, change) in offers {
         let from = g.obj(src).chars.name.clone();
         match change {
@@ -358,6 +363,7 @@ pub fn announce(
                 let one = Cost::mana(crate::mana::ManaCost::generic(1));
                 let max = a.most_times(g, extra, paid, &paid_as, &one);
                 if max == Some(0) {
+                    a.declines(&paid_as);
                     continue;
                 }
                 let answer = g.ask(
@@ -366,6 +372,7 @@ pub fn announce(
                         source: spell,
                         name: format!("{name} ({from})"),
                         repeatable: true,
+                        min: 0,
                         max,
                     },
                 );
@@ -384,29 +391,22 @@ pub fn announce(
                 if n > 0 {
                     crate::casting::add_cost(extra, &Cost::mana(crate::mana::ManaCost::generic(n)));
                     paid.extend(std::iter::repeat_n(paid_as, n as usize));
+                } else {
+                    a.declines(&paid_as);
                 }
             }
             CostChange::OptionalAdditionalCost { name, cost } => {
-                if a.may_pay(g, extra, paid, &paid_name(&name, src), &cost)
-                    && matches!(
-                        g.ask(
-                            p,
-                            Decision::OptionalCost {
-                                source: spell,
-                                name: format!("{name} ({from})"),
-                                repeatable: false,
-                                max: None,
-                            }
-                        ),
-                        Answer::Bool(true)
-                    )
-                {
+                let shown = format!("{name} ({from})");
+                if a.offer(g, extra, paid, &paid_name(&name, src), &cost, &shown) {
                     crate::casting::add_cost(extra, &cost);
                     paid.push(paid_name(&name, src));
+                } else {
+                    a.declines(&paid_name(&name, src));
                 }
             }
             CostChange::AdditionalCostChoice(options) => {
-                let pool = a.choosable(g, extra, paid, options, &|n| paid_name(n, src));
+                let pool = a.choosable(g, extra, paid, &options, &|n| paid_name(n, src));
+                let names: Vec<SmolStr> = options.iter().map(|(n, _)| n.clone()).collect();
                 let i = g.ask_option(
                     p,
                     Some(spell),
@@ -415,6 +415,9 @@ pub fn announce(
                 );
                 if let Some((name, cost)) = pool.into_iter().nth(i) {
                     crate::casting::add_cost(extra, &cost);
+                    for n in names.iter().filter(|n| **n != name) {
+                        a.declines(&paid_name(n, src));
+                    }
                     paid.push(paid_name(&name, src));
                 }
             }

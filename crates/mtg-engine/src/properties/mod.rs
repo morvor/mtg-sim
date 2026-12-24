@@ -111,6 +111,8 @@ pub struct Summary {
     pub rollbacks: u64,
     /// Of those, the reversals that kept library actions (CR 734.1).
     pub rollbacks_keeping_library_actions: u64,
+    /// Of those, the ones that kept mana abilities whole.
+    pub rollbacks_keeping_mana_abilities: u64,
 }
 
 /// One game being played for a check, with its agents' states and recorder.
@@ -280,6 +282,7 @@ impl Run {
             result: r.canon.result(&self.game),
             rollbacks: r.rollbacks_checked,
             rollbacks_keeping_library_actions: r.rollbacks_keeping_library_actions,
+            rollbacks_keeping_mana_abilities: r.rollbacks_keeping_mana_abilities,
         }
     }
 

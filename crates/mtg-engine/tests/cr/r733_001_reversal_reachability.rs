@@ -674,6 +674,13 @@ fn effect_now(e: &Effect, now: &mut Now) {
             effect_now(then, now);
             effect_now(otherwise, now);
         }
+        Effect::PayAnyNumberOfTimes { cost } => {
+            let mut paying = Now::default();
+            cost.parts.iter().for_each(|p| part_now(p, &mut paying));
+            now.lib.extend(paying.lib);
+            now.events.extend(paying.events);
+            now.payments.push(cost.clone());
+        }
         Effect::ChooseForEachPlayer { act, each, .. } => {
             effect_now(act, now);
             effect_now(each, now);
@@ -2460,7 +2467,7 @@ fn context(a: &AbilityDef, path: &[String]) -> CostContext {
                 CostContext::Activation
             }
         }
-        (["cost", "PayOptional"], _) => CostContext::Resolution,
+        (["cost", "PayOptional" | "PayAnyNumberOfTimes"], _) => CostContext::Resolution,
         (["cost", "AttackCost" | "BlockCost" | "BlockCostAgainst" | "OptionalAttackCost"], _) => {
             CostContext::AttackBlock
         }
@@ -4368,6 +4375,14 @@ fn toll(t: &mut TestGame, name: &str, what: &str) -> ObjectId {
     t.custom(P0, def, Zone::Hand(P0))
 }
 
+/// The mana in P0's pool, sorted.
+fn mana_pool(t: &TestGame) -> Vec<ManaType> {
+    let mana = &t.g.player(P0).mana_pool.mana;
+    let mut v: Vec<ManaType> = mana.iter().map(|m| m.ty).collect();
+    v.sort();
+    v
+}
+
 /// The state of the game's random generators.
 fn randomness(t: &TestGame) -> String {
     format!("{:?} {:?}", t.g.rng, t.g.player_rngs)
@@ -4421,11 +4436,11 @@ fn a_reversed_cast_keeps_a_card_shuffled_into_a_library_by_a_replacement_effect(
     assert_eq!(lib, expected);
     assert_ne!(randomness(&t), random);
     assert_eq!(t.g.reversals.kept, 2);
-    // Everything else is undone: the mana ability (its mana, the Mountain's tap), the
-    // cast.
+    // The Altar's ability isn't reversed: its {C}{C} stays in the pool. Everything else is
+    // undone: the Mountain's ability, the cast.
     assert!(t.on_battlefield(altar));
     assert!(!t.g.obj(mountain).tapped);
-    assert!(t.g.player(P0).mana_pool.mana.is_empty());
+    assert_eq!(mana_pool(&t), [ManaType::C, ManaType::C]);
     assert_eq!(t.g.obj(fling).zone, Zone::Hand(P0));
     assert!(t.g.stack.is_empty());
 }
@@ -4465,9 +4480,10 @@ fn a_reversed_cast_keeps_a_mill_a_replacement_effect_made_of_a_lands_damage() {
     assert!(t.g.turn_events.iter().any(
         |e| matches!(e, Event::Milled { player, cards } if *player == P0 && cards.len() == 2)
     ));
-    // The damage, its prevention and the mana ability are undone.
+    // The mana ability isn't undone: the Reef stays tapped, its mana in the pool.
     assert_eq!(t.g.player(P0).life, 20);
-    assert!(!t.g.obj(reef).tapped);
+    assert!(t.g.obj(reef).tapped);
+    assert_eq!(mana_pool(&t), [ManaType::R]);
     assert_eq!(t.g.obj(spell).zone, Zone::Hand(P0));
 }
 
@@ -4514,10 +4530,11 @@ fn a_reversed_cast_keeps_cards_exiled_instead_of_paying_life_for_mana() {
     assert_eq!(m.kept, vec![(top, Zone::Library(P0), Zone::Exile)]);
     assert_eq!(t.zone(t.g.current(top)), Zone::Exile);
     assert_eq!(t.g.player(P0).library, library[..library.len() - 1]);
-    // The rest is undone: the Bears are back, Mana Confluence untapped, the life (never
-    // paid) as it was.
+    // Mana Confluence's ability isn't reversed: it stays tapped, with its mana in the
+    // pool. The Altar's is: the Bears are back.
     assert!(t.on_battlefield(bears));
-    assert!(!t.g.obj(confluence).tapped);
+    assert!(t.g.obj(confluence).tapped);
+    assert_eq!(mana_pool(&t), [ManaType::R]);
     assert_eq!(t.g.player(P0).life, 20);
     assert_eq!(t.g.obj(fling).zone, Zone::Hand(P0));
 }
@@ -4565,10 +4582,11 @@ fn a_reversed_cast_keeps_a_draw_a_redirected_lands_damage_causes() {
     assert_eq!(t.g.player(P0).hand, expected);
     assert_eq!(t.g.player(P0).library, library[..library.len() - 1]);
     assert_eq!(t.g.history.cards_drawn.get(&P0).copied(), Some(drawn + 1));
-    // The damage, its redirection and prevention, and the mana ability are undone.
+    // The Reef's ability isn't reversed: it stays tapped, its mana in the pool.
     assert!(t.on_battlefield(swans));
     assert_eq!(t.g.obj(swans).damage, 0);
-    assert!(!t.g.obj(reef).tapped);
+    assert!(t.g.obj(reef).tapped);
+    assert_eq!(mana_pool(&t), [ManaType::R]);
     assert_eq!(t.g.obj(spell).zone, Zone::Hand(P0));
 }
 
@@ -4626,9 +4644,10 @@ fn a_reversed_cast_keeps_what_lichs_mirror_does_with_a_loss_in_the_middle_of_a_p
     // returns to the hand with the seven cards drawn.
     assert_eq!(t.hand_size(P0), 8);
     assert_eq!(t.g.obj(spell).zone, Zone::Hand(P0));
-    // The loss, the damage and "your life total becomes 20" are undone.
+    // All of what the mana ability did stays: "your life total becomes 20", and its mana.
     assert!(t.g.player(P0).in_game());
-    assert_eq!(t.g.player(P0).life, 7);
+    assert_eq!(t.g.player(P0).life, 20);
+    assert_eq!(mana_pool(&t), [ManaType::R]);
     // Nefarious Lich left the battlefield, which stays: its leaves-the-battlefield
     // ability triggers (CR 603.10a).
     assert!(t
@@ -4684,22 +4703,21 @@ fn a_reversed_cast_keeps_a_creature_shuffled_into_a_library_as_an_exile_ends() {
         "{:?}",
         m.attempt
     );
-    // CR 734.1: moving the card to a library stays, though the Priest's leaving, which
-    // made it return, is undone.
-    assert_eq!(m.kept, vec![(exiled, Zone::Exile, Zone::Library(P1))]);
+    // CR 734.1: moving the card to a library stays, and so does the mana ability that made
+    // it return: the Priest stays sacrificed, its mana in the pool.
+    assert_eq!(
+        m.kept,
+        vec![
+            (priest, Zone::Battlefield, Zone::Graveyard(P0)),
+            (exiled, Zone::Exile, Zone::Library(P1))
+        ]
+    );
     drop(m);
     let now = t.g.current(exiled);
     assert_eq!(t.zone(now), Zone::Library(P1));
     assert_eq!(t.g.player(P1).library.len(), library.len() + 1);
-    assert!(t.on_battlefield(priest));
-    // The exile has nothing left to return when the Priest leaves.
-    let priest_card = t.g.current(priest);
-    t.g.move_object(
-        priest_card,
-        Zone::Graveyard(P0),
-        mtg_engine::events::MoveCause::Effect,
-        None,
-    );
+    assert_eq!(t.zone(t.g.current(priest)), Zone::Graveyard(P0));
+    assert_eq!(mana_pool(&t), [ManaType::C, ManaType::C]);
     t.settle();
     assert_eq!(t.zone(t.g.current(exiled)), Zone::Library(P1));
     assert!(t.named_on_battlefield("Grizzly Bears").is_empty());

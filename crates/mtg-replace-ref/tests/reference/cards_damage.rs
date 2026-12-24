@@ -255,7 +255,7 @@ fn gisela_prevention_and_another_effect_in_the_recipients_order() {
 
 /// Worship: "If you control a creature, damage that would reduce your life total to
 /// less than 1 reduces it to 1 instead."
-fn worship(s: &mut S, eff: EffectId, id: ObjectId, controller: PlayerId) -> EffectId {
+pub fn worship(s: &mut S, eff: EffectId, id: ObjectId, controller: PlayerId) -> EffectId {
     s.bf(id, controller, chars("Worship", &[Enchantment]));
     s.eff(
         Effect::static_ability(
@@ -625,7 +625,7 @@ fn mirrorwood_treefolk_redirects_all_simultaneous_damage() {
 
 /// "If you would gain life, you gain twice that much life instead." (Boon Reflection, an
 /// enchantment; Rhox Faithmender, a creature.)
-fn life_doubler(s: &mut S, eff: EffectId, id: ObjectId, controller: PlayerId, name: &str) {
+pub fn life_doubler(s: &mut S, eff: EffectId, id: ObjectId, controller: PlayerId, name: &str) {
     if name == "Rhox Faithmender" {
         s.creature(id, controller, name, 3, 5);
     } else {

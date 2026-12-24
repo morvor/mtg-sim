@@ -54,7 +54,7 @@ fn anafenza(s: &mut S, eff: EffectId, id: ObjectId, controller: PlayerId) -> Eff
 
 /// Kalitas, Traitor of Ghet: "If a nontoken creature an opponent controls would die,
 /// instead exile that card and create a 2/2 black Zombie creature token."
-fn kalitas(s: &mut S, eff: EffectId, id: ObjectId, controller: PlayerId) -> EffectId {
+pub fn kalitas(s: &mut S, eff: EffectId, id: ObjectId, controller: PlayerId) -> EffectId {
     s.creature(id, controller, "Kalitas, Traitor of Ghet", 3, 4);
     s.eff(Effect::static_ability(
         eff,
@@ -87,7 +87,7 @@ fn kalitas(s: &mut S, eff: EffectId, id: ObjectId, controller: PlayerId) -> Effe
 
 /// Containment Priest: "If a nontoken creature would enter and it wasn't cast, exile
 /// it instead."
-fn containment_priest(
+pub fn containment_priest(
     s: &mut S,
     eff: EffectId,
     id: ObjectId,
@@ -466,7 +466,7 @@ fn kalitas_sacrificed_at_the_same_time() {
 /// Lich's Mirror: "If you would lose the game, instead shuffle your hand, your graveyard,
 /// and all permanents you own into your library, then draw seven cards and your life
 /// total becomes 20."
-fn lich_s_mirror(s: &mut S, eff: EffectId, id: ObjectId, controller: PlayerId) {
+pub fn lich_s_mirror(s: &mut S, eff: EffectId, id: ObjectId, controller: PlayerId) {
     s.bf(id, controller, chars("Lich's Mirror", &[Artifact]));
     s.eff(Effect::static_ability(
         eff,

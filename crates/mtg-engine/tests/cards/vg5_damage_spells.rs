@@ -301,16 +301,17 @@ fn vg5_spells_about_damage() {
             t.lands(P0, "Wastes", 1);
             assert!(t.cast(P0, c).target(other).try_go().is_err(), "undamaged");
             t.clear_answers();
+            t.lands(P0, "Wastes", 1);
             t.cast(P0, c).target(hurt).go();
             offers(t, &[obj(hurt), obj(other), obj(src)], &[obj(axe), pl(P1)]);
-            assert_eq!(open_mana(t, P0), 2, "{{B}}");
+            assert_eq!(open_mana(t, P0), 3, "{{B}}");
             t.resolve_all();
             assert_eq!(t.zone(hurt), Zone::Graveyard(P1));
             assert!(t.on_battlefield(other));
             assert_eq!((t.life(P0), t.life(P1)), (20, 18));
             // An undamaged creature: the full {3}{B}.
             cast_resolve(t, P0, n, &[obj(other)]);
-            assert_eq!(open_mana(t, P0), 2, "the two lands left over");
+            assert_eq!(open_mana(t, P0), 3, "the three lands left over");
             assert_eq!((t.on_battlefield(other), t.life(P1)), (false, 16));
             // Dealt damage in an earlier turn.
             let mut t = TestGame::new(2);
