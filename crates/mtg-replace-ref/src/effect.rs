@@ -479,6 +479,19 @@ pub enum Action {
         #[serde(default)]
         tapped: bool,
     },
+    /// "As ~ enters, you may exile two creature cards from graveyards. If you do, it enters as
+    /// a copy of one of those cards with a number of additional +1/+1 counters on it equal to
+    /// the power of the other card" (The Mimeoplasm). `of` says which cards, in any graveyard;
+    /// they are chosen as `enter_move_chosen`'s (614.13a), and `counter` is the kind of
+    /// counter. README reading 29.
+    EnterAsCopyOfOneExiled {
+        #[serde(default)]
+        of: ObjFilter,
+        #[serde(default)]
+        optional: bool,
+        #[serde(default = "plus_one_counter")]
+        counter: String,
+    },
     /// "... enters transformed" (CR 616.1d).
     EnterBackFaceUp,
     /// "As this enters, choose a ..." (CR 614.12a: chosen before it enters).
@@ -707,7 +720,9 @@ impl Effect {
         fn of(a: &Action) -> Tier {
             match a {
                 Action::EnterUnderYourControl => Tier::ControlOnEnter,
-                Action::EnterAsCopy { .. } => Tier::CopyOnEnter,
+                Action::EnterAsCopy { .. } | Action::EnterAsCopyOfOneExiled { .. } => {
+                    Tier::CopyOnEnter
+                }
                 Action::EnterBackFaceUp => Tier::BackFaceOnEnter,
                 // One effect modifying the event in several ways falls under the first of
                 // 616.1b–d any of its modifications does ("If any of the ... effects would
@@ -852,6 +867,10 @@ impl Template {
             }
         }
     }
+}
+
+fn plus_one_counter() -> String {
+    "+1/+1".into()
 }
 
 // ---- filter builders ----

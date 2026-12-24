@@ -709,6 +709,27 @@ library's cards that are entering aren't milled or exiled (614.13b).
       for lethal damage", which is what the rulings are about.
     (Until engine-fixes-dec24-1 there was only the damage prevented to count.)
 
+29. **The Mimeoplasm: a copy of one card exiled as it enters, with counters for the other**
+    (`enter_as_copy_of_one_exiled`; no other card is worded so).
+    - It is one effect, and since it would have the permanent enter as a copy, it is chosen
+      among those of 616.1c. Its choices are made as it's applied (614.12a): whether to exile;
+      which two cards, never one ("You can't choose to exile just one creature card"), from
+      whichever graveyards; which of them it copies. They can't be the card entering, nor
+      cards moving at the same time or chosen for another such effect (614.13a).
+    - The cards are exiled as every other cost of entering (reading 12): before the permanent
+      enters, and not if it doesn't enter after all. The power is the one the card has in the
+      graveyard (Nathan Long's answer there); a power less than 0 counts as 0 (107.1b).
+    - The copied card's own "as it enters" and "enters with" abilities then work: "Treat The
+      Mimeoplasm as though it were the creature card it's copying entering the battlefield".
+      616.1f has them applied next, and their counters are added to those for the power (its
+      ruling). Copying Sutured Ghoul, it can't exile the same two cards again.
+    - *The copied card may itself enter as a copy* (Clone). The Mimeoplasm then copies something
+      else with the counters it already had. 707.9e would take away what a copy effect's
+      *exception* does besides ("except it enters with ..."), but these counters aren't worded
+      as an exception: "it enters as a copy ... with a number of additional +1/+1 counters". No
+      ruling or judge's answer was found for this; players who discussed it had it so. This is
+      the reference's own reading, as in 14.
+
 ## What it covers
 
 CR 614.1–614.13 (614.1a–d kinds, 614.4 timing, 614.5, 614.6, 614.7/614.7a, 614.8
@@ -863,6 +884,10 @@ Added by engine-fixes-dec24-1 (each with tests):
 - **"Sacrifice that many permanents instead"** (Dralnu, Lich Lord, the only card worded so; CR
   609.3, 614.5, 616.1, 701.21a; reading 3; `that_many`): template `{"kind":
   "sacrifice_that_many", "player": "you"}`, with a `filter` (default: any permanent).
+- **Entering as a copy of one of two exiled cards, with counters for the power of the other**
+  (The Mimeoplasm; CR 107.1b, 614.12a, 614.13a, 616.1c, 616.1f, 707.9e; reading 29;
+  `mimeoplasm`): action `{"kind": "enter_as_copy_of_one_exiled", "of": {"types":
+  ["creature"]}, "optional": true}`, and `"counter"` (default `"+1/+1"`).
 
 ## What it doesn't cover
 
@@ -877,8 +902,7 @@ Added by engine-fixes-dec24-1 (each with tests):
 - Layers: characteristics are given by the caller (`chars`, `enter.chars`, `copiable`).
   A copy takes the copied object's copiable values plus the "except" types.
 - 101.4d (restarting APNAP order); team play; "as though" effects.
-- "It enters as a copy of one of those cards with ... counters ... equal to the power of the
-  other" (The Mimeoplasm), and turning other permanents face down as one enters (Ixidron).
+- Turning other permanents face down as one enters (Ixidron).
 - Amounts that are a multiple or a part of the damage ("mill twice that many cards", Angel of
   Suffering; "half that many", Sokrates, Athenian Teacher), and what counts the counters
   really removed (Bloatfly Swarm's rad counters, Magma Pummeler's triggered ability).

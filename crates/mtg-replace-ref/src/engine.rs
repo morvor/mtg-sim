@@ -2078,6 +2078,74 @@ impl<'a> Engine<'a> {
                 }
                 Applied::Continue
             }
+            Action::EnterAsCopyOfOneExiled {
+                of,
+                optional,
+                counter,
+            } => {
+                let cands: Vec<ObjectId> = self
+                    .state
+                    .objects
+                    .iter()
+                    .filter(|o| o.zone == Zone::Graveyard && self.stays(o.id))
+                    .filter(|o| filter_matches(of, &self.view(o.id).unwrap(), cx))
+                    .map(|o| o.id)
+                    .collect();
+                // Two or none (The Mimeoplasm's ruling).
+                if p.ev.entering().is_none() || cands.len() < 2 {
+                    return Applied::Continue;
+                }
+                let about = describe(&p.ev);
+                if *optional {
+                    let options = vec![OptionValue::Yes, OptionValue::No];
+                    let kind = DecisionKind::Optional;
+                    if self.decide_one(chooser_you, kind, "614.12a", about.clone(), options) == 1 {
+                        return Applied::Continue;
+                    }
+                }
+                let as_options = |ids: &[ObjectId]| -> Vec<OptionValue> {
+                    ids.iter().map(|o| OptionValue::Object(*o)).collect()
+                };
+                let chosen: Vec<ObjectId> = if cands.len() == 2 {
+                    cands
+                } else {
+                    let kind = DecisionKind::ChooseObjects;
+                    let options = as_options(&cands);
+                    self.decide(chooser_you, kind, "614.13a", about.clone(), options, 2, 2)
+                        .into_iter()
+                        .map(|i| cands[i])
+                        .collect()
+                };
+                self.choose_to_move(&chosen);
+                let kind = DecisionKind::CopyChoice;
+                let i = self.decide_one(chooser_you, kind, "614.1c", about, as_options(&chosen));
+                // The power of the other as it is in the graveyard (reading 12); a negative
+                // number counts as 0 (CR 107.1b).
+                let power = self.view(chosen[1 - i]).and_then(|v| v.chars.power);
+                let power = u32::try_from(power.unwrap_or(0).max(0)).unwrap_or(u32::MAX);
+                if let Event::ZoneChange(z) = &mut p.ev {
+                    z.enter.copy_of = Some(chosen[i]);
+                    z.enter.copy_add_types = vec![];
+                    z.enter.chars = None;
+                    if power > 0 {
+                        add_to(z.enter.counters.entry(counter.clone()).or_default(), power);
+                    }
+                }
+                let moves = chosen
+                    .iter()
+                    .map(|o| {
+                        let (from, to) = (Zone::Graveyard, Zone::Exile);
+                        let mut m = ZoneChange::new(*o, from, to, Cause::Effect);
+                        m.by = Some(chooser_you);
+                        p.child(Event::ZoneChange(m))
+                    })
+                    .collect();
+                p.costs.push(EntryCost {
+                    steps: vec![moves],
+                    as_enters: true,
+                });
+                Applied::Continue
+            }
             Action::EnterBackFaceUp => {
                 if let Event::ZoneChange(z) = &mut p.ev {
                     z.enter.back_face_up = true;
@@ -2650,6 +2718,7 @@ impl<'a> Engine<'a> {
         ev.entering()?;
         let from = match action {
             Action::EnterMoveChosen { from, .. } => vec![*from],
+            Action::EnterAsCopyOfOneExiled { .. } => vec![Zone::Graveyard],
             Action::EnterOptionalCost { cost }
             | Action::IfYouDo { cost, .. }
             | Action::Before { events: cost } => cost
