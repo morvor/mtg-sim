@@ -19,6 +19,7 @@ pub mod decisions;
 pub mod discrepancies;
 pub mod interpretations;
 pub mod rules;
+pub mod rulesguru;
 pub mod rulings;
 pub mod scryfall;
 pub mod tags;
@@ -200,6 +201,17 @@ macro_rules! ruling {
 macro_rules! interp {
     ($($id:literal),+ $(,)?) => {
         $( $crate::interpretations::assert_interpretation_exists($id); )+
+    };
+}
+
+/// Cite a question of RulesGuru (rulesguru.org) whose situation a test plays out:
+/// `rulesguru!(1234)`. Panics (failing the test) unless `docs/rulesguru/index.tsv` has a
+/// row with that id; `cargo test -p mtg-data` checks that the row names the test. The
+/// question's text never goes in the repository. See [`rulesguru`].
+#[macro_export]
+macro_rules! rulesguru {
+    ($($id:literal),+ $(,)?) => {
+        $( $crate::rulesguru::assert_question_exists($id); )+
     };
 }
 
