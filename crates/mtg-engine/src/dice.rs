@@ -530,7 +530,11 @@ pub fn roll_dice(
 /// CR 706.2a, 706.2b: optional modifiers. Effects that reroll dice are considered first,
 /// then effects that increase or decrease results; when several could apply, the player
 /// who rolled chooses which one is considered next. Each modifier's controller decides
-/// whether to use it (and pays its cost; mana abilities can be activated while paying).
+/// whether to use it (and pays its cost; mana abilities can be activated while paying). Two
+/// dice rolled at once are two die rolls (CR 706.5), so "after you roll a die, you may ..."
+/// (Xenosquirrels) can be used on each of them, once and for a payment of its own
+/// (interpretation `die-modifier-once-for-each-die-rolled`), unless it says "do this only once
+/// each turn"; "reroll one or more dice" (Monitor Monitor) is one use for all of them.
 /// For the planar die (`planar`), only modifiers that don't refer to a number of sides or
 /// a natural result are considered, and those that increase or decrease the result can be
 /// used (and their costs paid, using up a "once each turn" modifier) but change nothing:
@@ -579,9 +583,16 @@ fn apply_modifiers(
             let (src, ctl, i, m) = cands[k].clone();
             considered.push((src, i));
             let mut paid = false;
-            for d in dice.iter_mut() {
+            // "Reroll one or more dice": all of them are chosen before any is rerolled.
+            let mut rerolled = Vec::new();
+            for (n, d) in dice.iter_mut().enumerate() {
                 if !modifies(&m, d) {
                     continue;
+                }
+                // Another die, another use, paid for again (CR 118.10).
+                let cx = Ctx::new(Some(src), ctl);
+                if !paid && !g.can_pay_cost(ctl, &m.cost, Some(src), &cx) {
+                    break;
                 }
                 let prompt = if planar {
                     let face = crate::planechase::face_for(d.natural as u32);
@@ -597,7 +608,7 @@ fn apply_modifiers(
                     continue;
                 }
                 if !paid {
-                    if !g.pay_cost(ctl, &m.cost, Some(src), &Ctx::new(Some(src), ctl)) {
+                    if !g.pay_cost(ctl, &m.cost, Some(src), &cx) {
                         break;
                     }
                     paid = true;
@@ -608,14 +619,10 @@ fn apply_modifiers(
                 match m.kind {
                     // No numerical result to change (CR 706.7).
                     ModifierKind::Add(_) | ModifierKind::AddOrSubtract(_) if planar => break,
-                    // CR 706.2b: a rerolled die's first roll never happened.
-                    ModifierKind::Reroll => {
-                        d.natural = natural(g, d.sides);
-                        d.adjust = 0;
-                    }
+                    ModifierKind::Reroll => rerolled.push(n),
                     ModifierKind::Add(x) => {
                         d.adjust += x;
-                        break;
+                        paid = false;
                     }
                     ModifierKind::AddOrSubtract(x) => {
                         let opts = vec![
@@ -624,9 +631,18 @@ fn apply_modifiers(
                         ];
                         let k = g.ask_option(ctl, Some(src), "Change the result", opts);
                         d.adjust += if k == 1 { -x } else { x };
-                        break;
+                        paid = false;
                     }
                 }
+                // "Do this only once each turn" (Night Shift of the Living Dead): one die.
+                if m.once_per_turn && !paid {
+                    break;
+                }
+            }
+            // CR 706.2b: a rerolled die's first roll never happened.
+            for n in rerolled {
+                dice[n].natural = natural(g, dice[n].sides);
+                dice[n].adjust = 0;
             }
         }
     }
