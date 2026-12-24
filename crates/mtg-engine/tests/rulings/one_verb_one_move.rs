@@ -744,3 +744,31 @@ fn the_card_aladdins_lamp_leaves_on_top_isnt_put_into_the_library() {
     assert_eq!(top(&t, P0, 1), ["Island"]);
     assert_eq!(creature_tokens(&t, P0), 0);
 }
+
+#[test]
+fn no_card_is_revealed_between_two_mills_that_replace_damage_dealt_at_once() {
+    cr!("401.5", "510.2", "614.6");
+    interp!("replacing-instructions-run-as-the-effect-applies");
+    supported("Undead Alchemist");
+    // "If a Zombie you control would deal combat damage to a player, instead that player mills
+    // that many cards." The damage of both Zombies is one event, so both mills are, and only
+    // the card on top after both is revealed (Goblin Spy: "Play with the top card of your
+    // library revealed.").
+    let mut t = TestGame::new(2);
+    let alchemist = t.battlefield(P0, "Undead Alchemist");
+    let corpse = t.battlefield(P0, "Walking Corpse");
+    t.battlefield(P1, "Goblin Spy");
+    let cards = [
+        "Shock", "Opt", "Forest", "Island", "Swamp", "Plains", "Mountain",
+    ];
+    stack_library(&mut t, P1, &cards);
+    t.resolve_all();
+    let from = t.g.turn_events.len();
+    let player = Entity::Player(P1);
+    attack_with(&mut t, &[(alchemist, player), (corpse, player)]);
+    t.advance_to(P0, Step::PostcombatMain);
+    assert_eq!(t.life(P1), 20);
+    assert_eq!(t.graveyard_size(P1), 6, "{}", t.dump_log());
+    assert_eq!(top(&t, P1, 1), ["Mountain"]);
+    assert_eq!(revealed_on_top(&t, P1, from), ["Mountain"]);
+}

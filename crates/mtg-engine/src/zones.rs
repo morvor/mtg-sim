@@ -54,8 +54,9 @@ pub struct ZoneState {
     #[serde(default)]
     pub special_actions: u32,
     /// How many moves of objects at the same time are being performed right now, one object
-    /// after the other: the states in between don't exist, so no card is revealed on top of a
-    /// library in one of them.
+    /// after the other (or what's done instead of some of several simultaneous events,
+    /// [`Game::do_waiting_instead`]): the states in between don't exist, so no card is revealed
+    /// on top of a library in one of them.
     #[serde(default)]
     pub moving_together: u32,
     /// Face-down cards in exile and the pile each was put in: cards exiled face down at
@@ -1658,6 +1659,8 @@ impl Game {
             return;
         }
         self.batch_hold += 1;
+        // (So no card is revealed on top of a library between two of them.)
+        self.zones.moving_together += 1;
         self.atomically(|g| {
             for instead in waiting {
                 g.keep_before();
@@ -1666,6 +1669,8 @@ impl Game {
                 crate::replace_log::instead_of(outer);
             }
         });
+        self.zones.moving_together -= 1;
+        self.dirty |= has_top_to_reveal(self);
         self.batch_hold -= 1;
     }
 
