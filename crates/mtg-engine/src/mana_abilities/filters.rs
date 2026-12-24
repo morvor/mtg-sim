@@ -426,7 +426,7 @@ impl WithFilter<'_> {
         // The two parts were planned apart: what all their activations take must be distinct
         // objects in that order, and their life there.
         match_sacrifices(&planned_infos(&plan, self.spend), None)?;
-        life_lasts(&plan, payable_life(self.g, self.p)).then_some(plan)
+        life_lasts(&plan, payable_life(self.g, self.p), self.spend.life_kept).then_some(plan)
     }
 
     /// Of the objects `taken` to pay the filter's cost, those whose loss alone leaves it less

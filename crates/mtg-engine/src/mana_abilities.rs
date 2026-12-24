@@ -3768,6 +3768,8 @@ fn solve_payment(
     let solved = |twos: usize, left_out: &[bool], life: bool| {
         let mut planner = Planner::new(reqs, &units, sources, means.life, need_infos(spend));
         planner.twos_left = twos;
+        planner.life_kept = spend.life_kept;
+        planner.life_used += spend.life_kept;
         planner.life_for = crate::payment_rules::life_for_mana(g, p);
         planner.x_distinct = spend.x_spend.is_some_and(|x| x.distinct);
         planner.cards_left = spend.fed.generic;
@@ -3854,7 +3856,7 @@ fn solve_payment(
         };
         f.cost_mana = by.iter().filter_map(of_source).collect();
     }
-    life_lasts(&out, means.life).then_some(out)
+    life_lasts(&out, means.life, spend.life_kept).then_some(out)
 }
 
 /// The payment to make, given the first one the search finds and how to look for others: with at
@@ -3931,14 +3933,15 @@ fn cheapest<'a>(
 }
 
 /// Whether `life` pays for the life the activations of `plan` cost, in order: damage they deal
-/// leaves less for the ones after them (CR 119.4; Ancient Tomb, then Mana Confluence).
-fn life_lasts(plan: &Plan, life: u32) -> bool {
+/// leaves less for the ones after them (CR 119.4; Ancient Tomb, then Mana Confluence), and for
+/// the `kept` life the rest of the cost takes.
+fn life_lasts(plan: &Plan, life: u32, kept: u32) -> bool {
     let mut left = life;
     plan.iter().all(|(s, _)| {
         let enough = s.life <= left;
         left = left.saturating_sub(s.life + s.damage);
         enough
-    })
+    }) && kept <= left
 }
 
 /// What to choose as the mana of a planned activation of `s` is made, given the type planned for
@@ -4037,6 +4040,9 @@ struct Planner<'a> {
     /// Life paid so far for symbols (Phyrexian mana): it must be left after the damage
     /// the sources in use deal.
     symbol_life: u32,
+    /// Life the rest of the cost takes, which must be left too ([`SpendContext::life_kept`];
+    /// counted in `life_used` from the start).
+    life_kept: u32,
     life: u32,
     /// Phyrexian symbols (and others an effect allows) may be paid with life.
     phyrexian_life: bool,
@@ -4291,6 +4297,7 @@ impl<'a> Planner<'a> {
                 1
             },
             symbol_life: 0,
+            life_kept: 0,
             life,
             phyrexian_life: true,
             life_for: Vec::new(),
@@ -4510,10 +4517,10 @@ impl<'a> Planner<'a> {
         life <= other_life && ranks <= other_ranks
     }
 
-    /// Whether the life paid for symbols is left after the damage the sources in use deal
+    /// Whether the life paid for symbols and for the rest of the cost is left after the damage the sources in use deal
     /// (CR 601.2g–h, 119.4).
     fn life_left_for_symbols(&self) -> bool {
-        self.symbol_life == 0 || self.life_used + self.damage_in_use() <= self.life
+        self.symbol_life + self.life_kept == 0 || self.life_used + self.damage_in_use() <= self.life
     }
 
     /// Whether the life left pays for using source `s` (if it isn't in use already).

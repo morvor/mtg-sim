@@ -1,6 +1,7 @@
 //! Bugs the properties 9 to 14 of `docs/PROPERTIES.md` found (work item property-tests-3).
 
 use crate::r601_audit_common::{can_cast, supported, untapped_lands};
+use crate::r105_util::card_from_text;
 use crate::r800_common::ranged;
 use mtg_engine::decision::{Action, Answer};
 use mtg_engine::keywords::KeywordKind;
@@ -261,5 +262,60 @@ fn a_spell_only_some_mana_pays_for_is_offered_only_with_that_mana() {
         let mut t = main_phase(&vec![source; n], &[]);
         let c = t.hand(P0, card);
         assert_eq!(can_cast(&mut t, P0, c, CastMethod::Normal), ok, "{card}, {n} {source}");
+    }
+}
+
+/// Mana abilities are activated before costs are paid (601.2g, 601.2h), so the damage they deal
+/// leaves less life to pay (119.4). At 2 life, with Karplusan Forest ("{T}: Add {C}. / {T}: Add
+/// {R} or {G}. This land deals 1 damage to you.") and Swamp, a spell costing {2/R}{U/P} can be
+/// paid for with {C}{B} and 2 life, not with {R}, one land and 2 life. The engine chose {R} for
+/// the hybrid symbol and couldn't pay the life (property 14, payment). At 3 life either will do.
+#[test]
+fn mana_that_costs_life_is_left_when_the_cost_takes_the_life() {
+    cr!("107.4f", "119.4", "601.2g", "601.2h");
+    supported("Karplusan Forest");
+    for (life, ok) in [(2, true), (3, true), (1, false)] {
+        let mut t = main_phase(&["Karplusan Forest"], &["Swamp"]);
+        let spell = card_from_text("Dear Price", "{2/R}{U/P}", "Sorcery", None, "Draw a card.");
+        let c = t.custom(P0, spell, Zone::Hand(P0));
+        t.g.players[0].life = life;
+        assert_eq!(can_cast(&mut t, P0, c, CastMethod::Normal), ok, "life {life}");
+        if ok {
+            t.cast(P0, c).go();
+            assert!(matches!(t.life(P0), 0 | 1), "life {life}: {}", t.life(P0));
+        }
+    }
+}
+
+/// Ghostfire Blade: "Equip {3} / This Equipment's equip ability costs {2} less to activate if it
+/// targets a colorless creature." The targets are chosen before the total cost is determined
+/// (601.2c, 601.2f, 602.2b), so with one land it can be activated only if there's a colorless
+/// creature to target. The engine offered it with a green creature alone (property 9, legal
+/// actions; a spell's own reductions already looked for such a target).
+#[test]
+fn a_reduction_for_a_target_counts_only_if_there_is_such_a_target() {
+    cr!("601.2c", "601.2f", "602.2b");
+    interp!("castability-is-optimistic");
+    supported("Ghostfire Blade");
+    for (creature, lands, ok) in [
+        ("Grizzly Bears", 1, false),
+        ("Grizzly Bears", 3, true),
+        ("Ornithopter", 1, true),
+    ] {
+        let mut t = main_phase(&["Ghostfire Blade", creature], &vec!["Plains"; lands]);
+        let blade = t
+            .g
+            .battlefield
+            .iter()
+            .copied()
+            .find(|id| t.g.obj(*id).chars.name == "Ghostfire Blade")
+            .unwrap();
+        t.g.recompute();
+        let listed = t
+            .g
+            .legal_actions(P0)
+            .iter()
+            .any(|a| matches!(a, Action::Activate { source, .. } if *source == blade));
+        assert_eq!(listed, ok, "{creature}, {lands} lands");
     }
 }

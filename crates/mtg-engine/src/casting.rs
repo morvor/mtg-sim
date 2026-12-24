@@ -4863,6 +4863,7 @@ impl Game {
                 reserve_may_tap: !cost.has_tap(),
                 ..spend
             };
+            spend.life_kept = crate::cost_needs::life_needed(self, &cost.parts, ctx);
             if together {
                 return crate::cost_order::spend_with_fed_cards(
                     self, p, &need, &parts, src, chars, &spend, reserve, ctx,
@@ -5526,7 +5527,10 @@ impl Game {
         } else {
             None
         };
+        let parts: Vec<&CostPart> = parts.collect();
         let spend = SpendContext {
+            life_kept: spend.life_kept
+                + crate::cost_needs::life_needed(self, parts.iter().copied(), ctx),
             reserve_may_tap: !cost.has_tap(),
             // "Spend this mana only to ... pay a cost that contains {C}" (still {C}
             // when mana of any type may pay it, CR 609.4b).

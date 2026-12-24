@@ -18,6 +18,22 @@ use crate::object::Zone;
 use crate::target_groups::{find_together, together_of};
 use crate::types::*;
 
+/// The life the cost parts `parts` take ([`crate::mana::SpendContext::life_kept`]), a symbol
+/// announced as paid with life included (CR 601.2b).
+pub fn life_needed<'a>(
+    g: &Game,
+    parts: impl IntoIterator<Item = &'a CostPart>,
+    ctx: &Ctx,
+) -> u32 {
+    parts
+        .into_iter()
+        .map(|part| match part {
+            CostPart::PayLife(v) => g.eval_value(v, ctx).max(0) as u32,
+            _ => 0,
+        })
+        .sum()
+}
+
 /// What the cost parts `parts` (paid with `src`'s cost, by `p`) take once the mana abilities
 /// are activated. Parts whose objects depend on X are left out (they're checked for each
 /// value of X elsewhere), and so are parts about the source itself (the payment keeps the

@@ -13,7 +13,8 @@
 //!   that target a Merfolk you control cost {2} more") look at the ability's targets,
 //!   which are chosen before its total cost is determined (CR 601.2c, 601.2f). Before
 //!   that (while checking whether it could be activated) a reduction is assumed to apply
-//!   and an increase not to.
+//!   if the ability could have such a target ([`could_target`]) and an increase not to
+//!   (register `castability-is-optimistic`).
 //! * Alternative activation costs ("you may pay {0} rather than pay the equip cost of the
 //!   first equip ability you activate each turn") are announced as the ability is
 //!   activated (CR 601.2b, 118.9a: at most one); the rest of the total cost applies to
@@ -429,7 +430,8 @@ fn activated_one_this_turn(g: &Game, p: PlayerId, scope: &AbilityScope, ctx: &Ct
 /// Whether the ability `a` of `src` that `p` activates (or would activate) is one of the
 /// abilities `scope` describes, relative to `ctx` (the effect's source and controller).
 /// `stack`: the ability on the stack, once its targets are chosen; before that, a
-/// requirement on its targets is assumed met when `optimistic` and not met otherwise.
+/// requirement on its targets is assumed met when `optimistic`, if it could have such a
+/// target, and not met otherwise.
 #[allow(clippy::too_many_arguments)]
 pub fn scope_matches(
     g: &Game,
@@ -451,7 +453,7 @@ pub fn scope_matches(
     if let Some(t) = &scope.targeting {
         let met = match stack {
             Some(id) => g.matches(id, &Filter::Targets(Box::new(t.clone())), ctx),
-            None => optimistic,
+            None => optimistic && could_target(g, p, src, act, &|o| g.matches(o, t, ctx)),
         };
         if !met {
             return false;
@@ -466,6 +468,38 @@ pub fn scope_matches(
         Some(t) => !activated_one_targeting_this_turn(g, p, stack, t, ctx),
         None => !activated_one_this_turn(g, p, scope, ctx),
     }
+}
+
+/// Whether the ability `act` of `src` could have, activated by `p`, an object as a target that
+/// is `such`, as far as that can be told before anything is chosen: a target that depends on X,
+/// a chosen type or another target may be one.
+fn could_target(
+    g: &Game,
+    p: PlayerId,
+    src: ObjectId,
+    act: &ActivatedAbility,
+    such: &dyn Fn(ObjectId) -> bool,
+) -> bool {
+    let ctx = Ctx::new(Some(src), p);
+    let modes = act.body.modal.iter().flat_map(|m| &m.modes);
+    let mut specs = act
+        .body
+        .targets
+        .iter()
+        .chain(modes.flat_map(|m| m.targets.iter()));
+    specs.any(|s| {
+        s.per_player.is_some()
+            || s.related_to.is_some()
+            || s.chosen_by_opponent
+            || serde_json::to_string(&s.what).map_or(true, |j| {
+                ["\"X\"", "\"ChosenType\"", "\"Target\""]
+                    .iter()
+                    .any(|w| j.contains(w))
+            })
+            || g.legal_target_candidates(s, &ctx, src)
+                .iter()
+                .any(|e| matches!(e, Entity::Object(o) if such(*o)))
+    })
 }
 
 /// Whether `p` activated an ability earlier this turn (not the one being activated,
@@ -757,8 +791,23 @@ pub fn add_change_for_targets(
     if !is_reduction(change) {
         return;
     }
-    // A condition on the targets is assumed met; any other condition must hold.
-    if condition.is_some_and(|c| !mentions_targets(c) && !g.eval_cond(c, &base)) {
+    // A condition on the targets is assumed met, if some target would meet it; any other
+    // condition must hold.
+    let met = |c: &Condition| {
+        if !mentions_targets(c) {
+            return g.eval_cond(c, &base);
+        }
+        let Some(src) = base.source.filter(|_| act.body.targets.len() == 1) else {
+            return true;
+        };
+        let with = |o| {
+            let mut ctx = base.clone();
+            ctx.targets = vec![vec![Entity::Object(o)]];
+            g.eval_cond(c, &ctx)
+        };
+        could_target(g, base.controller, src, act, &with)
+    };
+    if !condition.is_none_or(met) {
         return;
     }
     if !mentions_targets(change) {
