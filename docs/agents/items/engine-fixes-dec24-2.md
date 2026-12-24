@@ -12,3 +12,4 @@ Then costs-diff over the engine's tests on the final code (not repeated after le
    60-second limit in the sweep (a registered known loop, or a bug?); docs/verified-cards.tsv for Phyrexian Ingester and Bioplasm, which now pass the round trip.
 9. From docs/agents/engine-gaps.md, "Left by judge-audit-3": Mutalith Vortex Beast flips, draws and deals damage opponent by opponent; two errors in Grand Melee about the other turn markers' stacks when a player leaves. (Starving
    Revenant waits for item 78 of user-list-dec23.md.)
+10. From docs/agents/engine-gaps.md, "Left by the review of data-refresh": a targeting restriction takes a "When you cast this spell" trigger for a spell (Spectral Shield wrongly stops Ulamog's trigger; Shanna wrongly allows it).
