@@ -636,7 +636,7 @@ pub(crate) fn entry_attachment(g: &mut Game, mv: &mut MoveEv) -> bool {
             let Some(first) = candidates.first().copied() else {
                 return false;
             };
-            let controller = g.entry_controller(mv);
+            let controller = g.entering_controller(mv);
             let chosen = g.ask_entities(
                 controller,
                 Some(id),
