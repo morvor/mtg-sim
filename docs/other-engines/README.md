@@ -20,9 +20,9 @@ and link to it.
 
 ## The index
 
-`index.tsv` has a row for each entry: `source`, `link`, `cards`, `status`, `ref` (tests as `tests/<dir>/<file>.rs::<fn>` in
-`crates/mtg-engine` and register entries as `interp:<id>`, separated by `; `) and `note`, in our own words: what the other program does,
-unless it says otherwise.
+`index.tsv` has a row for each entry: `source`, `link`, `cards` (those the source names; if it names none, those the tests play),
+`status`, `ref` (tests as `tests/<dir>/<file>.rs::<fn>` in `crates/mtg-engine` and register entries as `interp:<id>`, separated by `; `)
+and `note`, in our own words: what the other program does, unless it says otherwise.
 
 | Status | Meaning |
 |---|---|

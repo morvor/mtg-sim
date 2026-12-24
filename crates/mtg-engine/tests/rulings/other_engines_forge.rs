@@ -1,13 +1,15 @@
 //! Situations Forge got wrong, or that a comparison of engines suspected (docs/other-engines/
 //! index.tsv, source gorge-compliance).
 
-use crate::r_p081_common::{colors, tapped};
+use crate::other_engines_xmage_2::stacked_at;
+use crate::r_p081_common::{casts_targeting, colors, tapped};
 use crate::r_p108_common::{obj, put_counters};
 use crate::r_p144_common::on_top;
-use crate::r_s01_common::{attack_with, creatures, supported, tokens, with_subtype};
+use crate::r_s01_common::{attack_with, supported, tokens, with_subtype};
 use crate::r_s02_common::destroy;
+use crate::r_s04_common::graveyard_names;
 use crate::r_s06_common::{activate_containing, attach_new, has_kw};
-use crate::r_s25_common::cast_new;
+use crate::r_s25_common::{cast_new, name_now};
 use mtg_engine::decision::{Answer, Decision};
 use mtg_engine::keywords::KeywordKind;
 use mtg_engine::object::Zone;
@@ -26,6 +28,14 @@ fn game() -> TestGame {
     t
 }
 
+/// The subtypes of the permanent now, in alphabetical order.
+fn subtypes(t: &TestGame, id: ObjectId) -> Vec<String> {
+    let chars = &t.obj_now(id).chars;
+    let mut v: Vec<String> = chars.subtypes.iter().map(|s| s.to_string()).collect();
+    v.sort();
+    v
+}
+
 /// The players who shuffled their library this turn.
 fn shufflers(t: &TestGame) -> Vec<PlayerId> {
     t.g.turn_events
@@ -39,7 +49,7 @@ fn shufflers(t: &TestGame) -> Vec<PlayerId> {
 
 #[test]
 fn adrenaline_jockey_damages_the_player_who_cast_the_spell() {
-    cr!("603.4", "608.2h");
+    cr!("603.2", "603.4");
     supported("Adrenaline Jockey");
     let mut t = game();
     t.battlefield(P1, "Adrenaline Jockey");
@@ -58,7 +68,7 @@ fn adrenaline_jockey_damages_the_player_who_cast_the_spell() {
 
 #[test]
 fn moving_a_card_within_the_library_doesnt_shuffle_it() {
-    cr!("701.24a", "401.4");
+    cr!("701.24a", "401.2");
     let rest = ["Plains", "Island", "Swamp", "Mountain"];
     for (name, needle) in [
         ("Bucolic Ranch", "Look at"),
@@ -113,22 +123,24 @@ fn hollow_marauder_draws_for_each_who_didnt_discard_a_big_card() {
 }
 
 #[test]
-fn primos_token_is_green_and_blue() {
+fn zimones_token_is_green_and_blue() {
     cr!("111.3", "105.2b");
-    supported("Primo, the Unbounded");
+    supported("Zimone, All-Questioning");
+    // "... create Primo, the Indivisible, a legendary 0/0 green and blue Fractal creature
+    // token, then put that many +1/+1 counters on it."
     let mut t = game();
-    let primo = t.battlefield(P0, "Primo, the Unbounded");
-    put_counters(&mut t, primo, "+1/+1", 4);
-    t.attack(&[(primo, pl(P1))], &[]);
+    t.battlefield(P0, "Zimone, All-Questioning");
+    t.lands(P0, "Forest", 2);
+    t.enter(P0, "Island");
+    assert_eq!(stacked_at(&mut t, P0, Step::End), 1);
     t.resolve_all();
-    assert_eq!(t.life(P1), 16);
     let made = tokens(&t, P0);
     assert_eq!(made.len(), 1);
-    let mut c = colors(&t, made[0]);
-    c.sort_by_key(|c| *c as u8);
-    assert_eq!(c.len(), 2);
+    assert_eq!(name_now(&t, made[0]), "Primo, the Indivisible");
+    let c = colors(&t, made[0]);
+    assert_eq!(c.len(), 2, "{c:?}");
     assert!(c.contains(&Color::Green) && c.contains(&Color::Blue));
-    assert_eq!(t.pt(made[0]), (4, 4));
+    assert_eq!(t.pt(made[0]), (3, 3));
 }
 
 #[test]
@@ -159,7 +171,7 @@ fn the_objects_controller_puts_the_counters_it_enters_with() {
 
 #[test]
 fn state_based_actions_of_one_check_happen_together_with_a_player_losing() {
-    cr!("704.3", "704.5a", "704.5g", "614.1a");
+    cr!("704.3", "704.5a", "704.5g", "614.1a", "104.2a");
     supported("The Darkness Crystal");
     // One Earthquake brings P1 to 0 life and deals lethal damage to P2's creature: P2's
     // creature is exiled, and P0 gains 2 life, in the check in which P1 loses.
@@ -174,6 +186,19 @@ fn state_based_actions_of_one_check_happen_together_with_a_player_losing() {
     t.resolve_all();
     assert!(t.g.player(P1).has_lost);
     assert_eq!(t.zone(other), Zone::Exile);
+    assert_eq!(t.life(P0), 20 - 3 + 2);
+    // Nor is the rest of the check left out if the game ends in it: here P1, the only
+    // opponent, controls the creature.
+    let mut t = game();
+    t.battlefield(P0, "The Darkness Crystal");
+    t.g.players[1].life = 3;
+    let giant = t.battlefield(P1, "Hill Giant");
+    t.lands(P0, "Mountain", 4);
+    let quake = t.hand(P0, "Earthquake");
+    t.cast(P0, quake).x(3).go();
+    t.resolve_all();
+    assert_eq!(t.g.result, Some(game::GameResult::Win(vec![P0])));
+    assert_eq!(t.zone(giant), Zone::Exile);
     assert_eq!(t.life(P0), 20 - 3 + 2);
 }
 
@@ -268,7 +293,7 @@ fn losing_all_abilities_leaves_devoid_and_changeling_their_effect() {
 
 #[test]
 fn putting_the_rest_into_your_graveyard_shuffles_nothing() {
-    cr!("701.24a", "401.4");
+    cr!("701.24a", "401.2");
     supported("Wakanda Forever!");
     let mut t = game();
     let ids = on_top(
@@ -304,27 +329,40 @@ fn permanents_dying_in_one_check_are_arranged_by_their_owner() {
     cr!("704.3", "404.3");
     supported("Volcanic Salvo");
     // A creature with lethal damage and a planeswalker with loyalty 0 go to the graveyard at
-    // the same time.
-    let mut t = game();
-    let giant = t.battlefield(P1, "Hill Giant");
-    let chandra = t.battlefield(P1, "Chandra, Acolyte of Flame");
-    let from = t.asked().len();
-    t.answer_targets(P0, &[obj(giant), obj(chandra)]);
-    cast_new(&mut t, P0, "Volcanic Salvo", &[]);
-    t.resolve_all();
-    assert_eq!(t.g.player(P1).graveyard.len(), 2);
-    let ordered = t.asked()[from..]
-        .iter()
-        .filter(|(p, d)| *p == P1 && matches!(d, Decision::Order { .. }))
-        .count();
-    assert_eq!(ordered, 1);
+    // the same time: their owner puts either one on top.
+    let names = ["Hill Giant", "Chandra, Acolyte of Flame"];
+    for order in [[0, 1], [1, 0]] {
+        let mut t = game();
+        let [giant, chandra] = names.map(|n| t.battlefield(P1, n));
+        let from = t.asked().len();
+        t.answer_targets(P0, &[obj(giant), obj(chandra)]);
+        cast_new(&mut t, P0, "Volcanic Salvo", &[]);
+        t.answer(P1, DecisionKind::Order, Answer::Indices(order.to_vec()));
+        t.resolve_all();
+        let asked: Vec<_> = t.asked()[from..]
+            .iter()
+            .filter_map(|(p, d)| match d {
+                Decision::Order { items, .. } => Some((*p, items.clone())),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(asked.len(), 1);
+        let (player, items) = &asked[0];
+        assert_eq!((*player, items.len()), (P1, 2));
+        let yard = graveyard_names(&t, P1);
+        assert_eq!(yard.len(), 2);
+        for (i, name) in order.into_iter().zip(&yard) {
+            assert!(items[i].starts_with(name.as_str()), "{items:?}: {yard:?}");
+        }
+    }
 }
 
 #[test]
 fn an_entering_aura_that_takes_the_ability_away_doesnt_trigger_it() {
-    cr!("603.6a", "613.1f", "611.3c");
-    // Unable to Scream: "Enchanted creature loses all abilities ...". As it has entered the
-    // battlefield attached, the creature has no eerie ability any more.
+    cr!("603.6a", "603.10", "611.3b", "613.1f");
+    // Unable to Scream: "Enchanted creature loses all abilities ...". Right after it entered
+    // the battlefield attached, when abilities are checked, the creature has no eerie ability
+    // any more.
     for name in ["Erratic Apparition", "Unwilling Vessel"] {
         supported(name);
         for (aura, triggers) in [("Unable to Scream", 0), ("Pacifism", 1)] {
@@ -341,12 +379,16 @@ fn an_entering_aura_that_takes_the_ability_away_doesnt_trigger_it() {
 fn a_spacecraft_with_a_cloaking_device() {
     cr!("702.11b", "722.2b");
     supported("Romulan Bird-of-Prey");
+    // "As long as this Spacecraft isn't a creature, it has hexproof."
     let mut t = game();
     let ship = t.battlefield(P0, "Romulan Bird-of-Prey");
     assert!(has_kw(&t, ship, KeywordKind::Hexproof));
+    assert!(!casts_targeting(&mut t, P1, "Shatter", obj(ship)));
+    assert!(casts_targeting(&mut t, P0, "Shatter", obj(ship)));
     put_counters(&mut t, ship, "charge", 8);
     assert!(t.obj_now(ship).is(CardType::Creature));
     assert!(!has_kw(&t, ship, KeywordKind::Hexproof));
+    assert!(casts_targeting(&mut t, P1, "Shatter", obj(ship)));
     // As a creature it doesn't get charge counters either.
     cast_new(&mut t, P0, "Opt", &[]);
     t.resolve_all();
@@ -443,21 +485,154 @@ fn an_intervening_if_counts_what_entered_this_turn() {
 }
 
 #[test]
-fn a_printed_type_line_with_three_creature_types_has_all_three() {
-    cr!("205.3b", "205.3m");
+fn only_an_effect_that_sets_the_creature_types_leaves_a_mutant_ninja_turtle_just_a_turtle() {
+    cr!("205.3b", "205.3m", "205.1a");
     supported("Donatello, Way with Machines");
     let mut t = game();
     let don = t.battlefield(P0, "Donatello, Way with Machines");
-    for ty in ["Mutant", "Ninja", "Turtle"] {
-        assert!(t.obj_now(don).chars.has_subtype(ty), "{ty}");
+    assert_eq!(subtypes(&t, don), ["Mutant", "Ninja", "Turtle"]);
+    assert_eq!(with_subtype(&t, P0, "Ninja"), [don]);
+    // Retro-Mutation: "Enchanted creature is a Turtle with base power and toughness 0/1. ...
+    // (It also loses all other creature types.)"
+    supported("Retro-Mutation");
+    cast_new(&mut t, P1, "Retro-Mutation", &[obj(don)]);
+    t.resolve_all();
+    assert_eq!(subtypes(&t, don), ["Turtle"]);
+    assert!(t.obj_now(don).is(CardType::Creature));
+    assert_eq!(t.pt(don), (0, 1));
+}
+
+#[test]
+fn a_creature_made_a_citizen_has_no_other_creature_type() {
+    cr!("205.1a", "613.1d");
+    // Honest Work and Witness Protection: "Enchanted creature loses all abilities and is a
+    // ... Citizen ... (It loses all other ... creature types ...)".
+    for aura in ["Honest Work", "Witness Protection"] {
+        supported(aura);
+        for (name, printed) in [
+            ("Grizzly Bears", vec!["Bear"]),
+            ("Elite Vanguard", vec!["Human", "Soldier"]),
+            ("Mysterio's Phantasm", vec!["Illusion", "Villain"]),
+        ] {
+            let mut t = game();
+            let it = t.battlefield(P1, name);
+            assert_eq!(subtypes(&t, it), printed);
+            cast_new(&mut t, P0, aura, &[obj(it)]);
+            t.resolve_all();
+            assert!(t.obj_now(it).is(CardType::Creature));
+            assert_eq!(subtypes(&t, it), ["Citizen"], "{aura}, {name}");
+        }
     }
-    assert_eq!(with_subtype(&t, P0, "Turtle"), [don]);
-    assert_eq!(creatures(&t, P0), [don]);
+}
+
+#[test]
+fn only_the_tapped_creature_gets_the_stun_counter() {
+    cr!("608.2c", "115.1");
+    // Homesickness: "Target player draws two cards. Tap up to two target creatures. Put a
+    // stun counter on each of them." Mind Spiral and Sygg's Command: "tap target creature ...
+    // put a stun counter on it". The player is a target too, but no stun counter is for them.
+    for (name, cards) in [
+        ("Homesickness", 2),
+        ("Mind Spiral", 3),
+        ("Sygg's Command", 1),
+    ] {
+        supported(name);
+        let mut t = game();
+        let giant = t.battlefield(P1, "Hill Giant");
+        let hand = t.hand_size(P1);
+        match name {
+            "Sygg's Command" => {
+                crate::r_s25_common::lands_for_cost(&mut t, P0, name);
+                let card = t.hand(P0, name);
+                t.cast(P0, card)
+                    .modes(&[2, 3])
+                    .target(P1)
+                    .target(giant)
+                    .go();
+            }
+            _ => {
+                // Mind Spiral has the second target only if its gift is promised.
+                t.answer(P0, DecisionKind::OptionalCost, Answer::Bool(true));
+                cast_new(&mut t, P0, name, &[pl(P1), obj(giant)]);
+            }
+        }
+        t.resolve_all();
+        assert_eq!(t.hand_size(P1), hand + cards, "{name}");
+        assert!(tapped(&t, giant), "{name}");
+        assert_eq!(t.counters(giant, "stun"), 1, "{name}");
+        for p in [P0, P1] {
+            assert!(t.g.player(p).counters.is_empty(), "{name}, {p:?}");
+        }
+    }
+}
+
+#[test]
+fn a_solved_case_triggers_once_each_combat_and_isnt_solved_again() {
+    cr!("720.3a", "720.3c", "702.169c", "603.2b");
+    supported("Case of the Shattered Pact");
+    // "To solve — There are five colors among permanents you control. Solved — At the
+    // beginning of combat on your turn, target creature you control gains flying, double
+    // strike, and vigilance until end of turn."
+    let mut t = game();
+    let case = t.battlefield(P0, "Case of the Shattered Pact");
+    let [knight, ..] = [
+        "White Knight",
+        "Fugitive Wizard",
+        "Scathe Zombies",
+        "Hill Giant",
+    ]
+    .map(|n| t.battlefield(P0, n));
+    assert_eq!(stacked_at(&mut t, P0, Step::BeginningOfCombat), 0);
+    assert_eq!(stacked_at(&mut t, P0, Step::End), 0, "four colors");
+    t.battlefield(P0, "Grizzly Bears");
+    assert_eq!(stacked_at(&mut t, P1, Step::End), 0, "not your end step");
+    assert_eq!(stacked_at(&mut t, P0, Step::BeginningOfCombat), 0);
+    assert_eq!(stacked_at(&mut t, P0, Step::End), 1, "five colors");
+    t.resolve_all();
+    assert!(cases::is_solved(&t.g, case));
+    assert_eq!(stacked_at(&mut t, P1, Step::BeginningOfCombat), 0);
+    t.answer_targets(P0, &[obj(knight)]);
+    assert_eq!(stacked_at(&mut t, P0, Step::BeginningOfCombat), 1);
+    t.resolve_all();
+    assert!(has_kw(&t, knight, KeywordKind::DoubleStrike));
+    assert_eq!(stacked_at(&mut t, P0, Step::End), 0, "already solved");
+}
+
+#[test]
+fn an_ability_can_be_the_crime_that_triggers_its_own_source() {
+    cr!("700.13", "603.2");
+    ruling!(
+        "Blood Hustler",
+        "As soon as you’re finished casting the spell, activating the ability, or putting the triggered ability on the stack, you’ve committed a crime."
+    );
+    supported("Blood Hustler");
+    // "Whenever you commit a crime, put a +1/+1 counter on this creature. This ability
+    // triggers only once each turn. {3}{B}: Target opponent loses 1 life and you gain 1 life."
+    let mut t = game();
+    let hustler = t.battlefield(P0, "Blood Hustler");
+    t.lands(P0, "Swamp", 12);
+    let crime = |t: &mut TestGame| {
+        t.activate(P0, hustler, 0, &[pl(P1)]).unwrap();
+        t.settle();
+        t.stack_len()
+    };
+    assert_eq!(crime(&mut t), 2, "the ability, and the trigger above it");
+    t.resolve();
+    assert_eq!(t.counters(hustler, "+1/+1"), 1);
+    assert_eq!(t.life(P1), 20);
+    t.resolve_all();
+    assert_eq!(t.life(P1), 19);
+    assert_eq!(crime(&mut t), 1, "once each turn");
+    t.resolve_all();
+    t.advance_to(P1, Step::PrecombatMain);
+    assert_eq!(crime(&mut t), 2, "another turn");
+    t.resolve_all();
+    assert_eq!(t.counters(hustler, "+1/+1"), 2);
 }
 
 #[test]
 fn hurkyl_puts_the_rest_on_the_bottom_without_shuffling() {
-    cr!("701.24a", "401.4");
+    cr!("701.24a", "401.2");
     supported("Hurkyl, Master Wizard");
     let mut t = game();
     t.battlefield(P0, "Hurkyl, Master Wizard");

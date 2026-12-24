@@ -2,6 +2,7 @@
 //! gorge-compliance): resolving spells and abilities, delayed triggered abilities, zones
 //! and combat.
 
+use crate::r_p015_common::attacking;
 use crate::r_p081_common::{priority_steps, tapped};
 use crate::r_p108_common::obj;
 use crate::r_p144_common::on_top;
@@ -29,7 +30,7 @@ fn game() -> TestGame {
 }
 
 /// The number of abilities on the stack as `p` gets priority in their `step`.
-fn stacked_at(t: &mut TestGame, p: PlayerId, step: Step) -> usize {
+pub fn stacked_at(t: &mut TestGame, p: PlayerId, step: Step) -> usize {
     t.advance_to(p, step);
     t.settle();
     t.stack_len()
@@ -37,7 +38,7 @@ fn stacked_at(t: &mut TestGame, p: PlayerId, step: Step) -> usize {
 
 #[test]
 fn a_delayed_ability_is_created_even_with_nothing_for_it_to_do() {
-    cr!("603.7a", "603.7c", "608.2c");
+    cr!("603.7a", "608.2c");
     interp!("delayed-ability-created-with-nothing-to-do");
     // "Return that card ... at the beginning of the next end step": the spell or ability
     // creates the delayed ability as it resolves, whether or not it exiled or made
@@ -54,8 +55,9 @@ fn a_delayed_ability_is_created_even_with_nothing_for_it_to_do() {
         t.enter(P0, name);
         t.resolve_all();
         assert_eq!(stacked_at(&mut t, P0, Step::End), 1, "{name}");
+        let before = t.g.battlefield.clone();
         t.resolve_all();
-        assert_eq!(t.stack_len(), 0);
+        assert_eq!(t.g.battlefield, before, "{name}");
     }
     for name in [
         "Eerie Interlude",
@@ -126,17 +128,20 @@ fn myriad_creates_its_delayed_ability_only_with_a_token() {
         "If the defending player is your only opponent, no tokens are put onto the battlefield."
     );
     supported("Broodbirth Viper");
-    // "If one or more tokens are created this way, exile the tokens at end of combat."
-    for players in [2, 3] {
+    // "If one or more tokens are created this way, exile the tokens at end of combat": one
+    // ability, however many tokens there are.
+    for players in [2, 3, 4] {
         let mut t = TestGame::new(players);
         let viper = t.battlefield(P0, "Broodbirth Viper");
-        t.answer_yes(P0, true);
+        for _ in 2..players {
+            t.answer_yes(P0, true);
+        }
         attack_with(&mut t, &[(viper, pl(P1))]);
         t.resolve_all();
         assert_eq!(tokens(&t, P0).len(), players - 2);
         assert_eq!(
             stacked_at(&mut t, P0, Step::EndOfCombat),
-            players - 2,
+            usize::from(players > 2),
             "{players} players"
         );
         t.resolve_all();
@@ -157,6 +162,7 @@ fn one_instruction_about_several_tokens_is_one_delayed_ability() {
     assert_eq!(stacked_at(&mut t, P0, Step::End), 1);
     t.resolve_all();
     assert!(tokens(&t, P0).is_empty());
+    assert_eq!(stacked_at(&mut t, P1, Step::End), 0, "it triggers once");
 
     supported("Firecat Blitz");
     let mut t = game();
@@ -194,7 +200,14 @@ fn tokens_created_for_each_opponent_are_one_delayed_ability() {
         };
         attack_with(&mut t, &[(it, pl(P1))]);
         t.resolve_all();
-        assert_eq!(tokens(&t, P0).len(), made, "{name}, {players} players");
+        // Each token attacks the opponent it was created for: with Shredder every one but
+        // P1, whom Shredder itself attacks.
+        let first = players - made;
+        let attacked: Vec<_> = tokens(&t, P0).iter().map(|c| attacking(&t, *c)).collect();
+        let expected: Vec<_> = (first..players)
+            .map(|p| Some(pl(PlayerId(p as u8))))
+            .collect();
+        assert_eq!(attacked, expected, "{name}, {players} players");
         assert_eq!(stacked_at(&mut t, P0, step), 1, "{name}, {players} players");
         t.resolve_all();
         assert!(tokens(&t, P0).is_empty(), "{name}, {players} players");
@@ -259,7 +272,7 @@ fn return_x_target_cards_can_be_cast_with_x_0() {
 
 #[test]
 fn artifact_ward_isnt_protection_from_artifacts() {
-    cr!("509.1b", "615.1", "702.16d");
+    cr!("509.1b", "615.1");
     supported("Artifact Ward");
     let mut t = game();
     let bears = t.battlefield(P0, "Grizzly Bears");
@@ -292,13 +305,27 @@ fn artifact_ward_isnt_protection_from_artifacts() {
 fn an_enters_ability_with_up_to_x_targets_resolves_with_x_0() {
     cr!("115.6", "603.3d", "107.3m");
     supported("Extraordinary Journey");
-    let mut t = game();
-    let bears = t.battlefield(P1, "Grizzly Bears");
-    t.lands(P0, "Island", 2);
-    let card = t.hand(P0, "Extraordinary Journey");
-    t.cast(P0, card).x(0).go();
-    t.resolve_all();
-    assert!(t.on_battlefield(card) && t.on_battlefield(bears));
+    // "When this enchantment enters, exile up to X target creatures." ({X}{X}{U}{U})
+    for x in [0, 1] {
+        let mut t = game();
+        let bears = t.battlefield(P1, "Grizzly Bears");
+        t.lands(P0, "Island", 4);
+        let card = t.hand(P0, "Extraordinary Journey");
+        t.cast(P0, card).x(x).go();
+        if x == 1 {
+            t.answer_targets(P0, &[obj(bears)]);
+        }
+        let from = t.asked().len();
+        t.resolve();
+        t.settle();
+        assert_eq!(t.stack_len(), 1, "it triggers, X = {x}");
+        // With X = 0 there's no creature to choose.
+        let offered = target_candidates(&t, P0, from);
+        assert_eq!(offered.iter().any(|c| c.contains(&obj(bears))), x == 1);
+        t.resolve_all();
+        assert!(t.on_battlefield(card));
+        assert_eq!(t.on_battlefield(bears), x == 0);
+    }
 }
 
 #[test]
@@ -339,7 +366,7 @@ fn casting_from_the_top_of_the_library_isnt_playing_a_land() {
 
 #[test]
 fn each_player_in_range_keeps_creatures_and_sacrifices_the_others() {
-    cr!("801.2a", "701.21a", "101.4");
+    cr!("801.10", "701.21a");
     supported("Destined Confrontation");
     let mut t = TestGame::with_config(
         5,
@@ -370,7 +397,7 @@ fn each_player_in_range_keeps_creatures_and_sacrifices_the_others() {
 
 #[test]
 fn a_card_with_another_half_or_face_enters_with_the_counter() {
-    cr!("122.6a", "122.1b");
+    cr!("122.6", "122.1b");
     supported("Unbreakable Bond");
     for name in [
         "Delver of Secrets // Insectile Aberration",
@@ -399,7 +426,8 @@ fn a_fighting_creature_deals_damage_equal_to_its_whole_power() {
     let card = t.hand(P0, "Plow Through");
     t.cast(P0, card)
         .modes(&[0])
-        .targets(&[obj(mine), obj(theirs)])
+        .target(mine)
+        .target(theirs)
         .go();
     t.resolve_all();
     assert!(!t.on_battlefield(theirs));
@@ -460,10 +488,10 @@ fn that_creature_is_the_spider_that_was_dealt_damage() {
     let mut t = game();
     let slayer = t.battlefield(P0, "Spider-Slayer, Hatred Honed");
     let spider = t.battlefield(P1, "Giant Spider");
-    let bears = t.battlefield(P1, "Wall of Stone");
-    crate::r_s06_common::damage(&mut t, slayer, 1, bears);
+    let wall = t.battlefield(P1, "Wall of Stone");
+    crate::r_s06_common::damage(&mut t, slayer, 1, wall);
     t.resolve_all();
-    assert!(t.on_battlefield(bears));
+    assert!(t.on_battlefield(wall));
     crate::r_s06_common::damage(&mut t, slayer, 1, spider);
     t.resolve_all();
     assert!(!t.on_battlefield(spider));
@@ -472,19 +500,36 @@ fn that_creature_is_the_spider_that_was_dealt_damage() {
 
 #[test]
 fn a_declared_attacker_leaving_doesnt_skip_the_rest_of_combat() {
-    cr!("508.8", "506.1", "117.3a");
-    supported("Daemogoth Titan");
-    // The Titan's attack trigger makes its controller sacrifice it, the only attacker.
-    let mut t = game();
-    let titan = t.battlefield(P0, "Daemogoth Titan");
-    let seen = priority_steps(&mut t, P0);
-    attack_with(&mut t, &[(titan, pl(P1))]);
-    t.resolve_all();
-    assert!(!t.on_battlefield(titan));
-    t.advance_to(P0, Step::PostcombatMain);
-    let seen = seen.lock().unwrap().clone();
-    for step in [Step::DeclareBlockers, Step::CombatDamage, Step::EndOfCombat] {
-        assert!(seen.contains(&step), "{step:?}: {seen:?}");
+    cr!("508.8", "506.1", "506.4", "117.3a");
+    // The only attacker is sacrificed to its own attack trigger, is sacrificed for the cost
+    // of its own ability, or is exiled.
+    for (name, by) in [
+        ("Daemogoth Titan", ""),
+        ("Duergar Assailant", "Sacrifice"),
+        ("Grizzly Bears", "Settle the Wreckage"),
+    ] {
+        supported(name);
+        let mut t = game();
+        let attacker = t.battlefield(P0, name);
+        let seen = priority_steps(&mut t, P0);
+        attack_with(&mut t, &[(attacker, pl(P1))]);
+        match by {
+            "" => {}
+            "Sacrifice" => {
+                t.activate(P0, attacker, 0, &[obj(attacker)]).unwrap();
+            }
+            _ => {
+                supported(by);
+                cast_new(&mut t, P1, by, &[pl(P0)]);
+            }
+        }
+        t.resolve_all();
+        assert!(!t.on_battlefield(attacker), "{name}");
+        t.advance_to(P0, Step::PostcombatMain);
+        let seen = seen.lock().unwrap().clone();
+        for step in [Step::DeclareBlockers, Step::CombatDamage, Step::EndOfCombat] {
+            assert!(seen.contains(&step), "{name}, {step:?}: {seen:?}");
+        }
     }
     // With no attacker declared those two steps are skipped, though not the declare
     // attackers step, even if nothing could attack.
@@ -524,7 +569,7 @@ fn both_combat_damage_steps_give_priority_with_no_damage_to_deal() {
 
 #[test]
 fn a_waterbend_x_ability_can_be_paid_for_by_tapping_alone() {
-    cr!("701.67a", "107.3b");
+    cr!("701.67a", "107.3a");
     supported("Katara, Water Tribe's Hope");
     // No mana anywhere: X = 2 is paid by tapping an artifact and a creature.
     let mut t = game();
@@ -580,16 +625,24 @@ fn a_spell_isnt_a_target_for_itself() {
     assert_eq!(t.stack_len(), 1);
     t.resolve_all();
     assert!(!tapped(&t, ring));
+    // With another spell on the stack, that one is offered, and only that one.
+    let mut t = game();
+    let shock = cast_new(&mut t, P1, "Shock", &[pl(P0)]);
+    t.lands(P0, "Island", 4);
+    let card = t.hand(P0, "Katara's Reversal");
+    let from = t.asked().len();
+    t.answer_targets(P0, &[obj(shock)]);
+    t.cast(P0, card).go();
+    assert_eq!(target_candidates(&t, P0, from)[0], [obj(shock)]);
+    t.resolve_all();
+    assert_eq!(t.life(P0), 20);
+    assert!(t.in_graveyard(P1, "Shock"));
 }
 
 #[test]
 fn every_player_tied_for_the_most_creatures_investigates_even_with_none() {
     cr!("608.2c", "701.16a");
     interp!("controls-the-most-with-none");
-    ruling!(
-        "Tectonic Hellion",
-        "If everyone controls the same number of lands, everyone sacrifices two lands."
-    );
     supported("No Witnesses");
     for (mine, theirs, clues) in [
         (0, 0, (1, 1)),
@@ -612,6 +665,33 @@ fn every_player_tied_for_the_most_creatures_investigates_even_with_none() {
         );
         assert_eq!(got, clues, "{mine} and {theirs} creatures");
         assert!(creatures(&t, P0).is_empty() && creatures(&t, P1).is_empty());
+    }
+}
+
+#[test]
+fn every_player_tied_for_the_most_lands_sacrifices() {
+    cr!("608.2c", "701.21a");
+    ruling!(
+        "Tectonic Hellion",
+        "If more than one player controls the most lands, each of those players sacrifices two lands. If everyone controls the same number of lands, everyone sacrifices two lands."
+    );
+    supported("Tectonic Hellion");
+    // "Whenever this creature attacks, each player who controls the most lands sacrifices two
+    // lands of their choice."
+    for (lands, left) in [([3, 3, 3], [1, 1, 1]), ([3, 2, 3], [1, 2, 1])] {
+        let mut t = TestGame::new(3);
+        let hellion = t.battlefield(P0, "Tectonic Hellion");
+        for (p, n) in lands.into_iter().enumerate() {
+            t.lands(PlayerId(p as u8), "Mountain", n);
+        }
+        attack_with(&mut t, &[(hellion, pl(P1))]);
+        t.resolve_all();
+        let now = [P0, P1, P2].map(|p| {
+            t.g.permanents()
+                .filter(|o| o.controller == p && o.is(CardType::Land))
+                .count()
+        });
+        assert_eq!(now, left, "{lands:?}");
     }
 }
 

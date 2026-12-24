@@ -67,15 +67,47 @@ fn an_animated_changeling_artifact_is_still_every_creature_type() {
 }
 
 #[test]
+fn each_mode_of_wild_shape_makes_its_own_creature_type() {
+    cr!("700.2", "205.1a", "613.1d", "613.4b");
+    supported("Wild Shape");
+    // "Until end of turn, target creature you control has that base power and toughness,
+    // becomes that creature type, and gains that ability."
+    for (mode, ty, pt, kw) in [
+        (0, "Turtle", (1, 3), KeywordKind::Hexproof),
+        (1, "Spider", (1, 5), KeywordKind::Reach),
+        (2, "Elephant", (3, 3), KeywordKind::Trample),
+    ] {
+        let mut t = game();
+        let memnite = t.battlefield(P0, "Memnite");
+        t.lands(P0, "Forest", 1);
+        let card = t.hand(P0, "Wild Shape");
+        t.cast(P0, card).modes(&[mode]).target(memnite).go();
+        t.resolve_all();
+        let types: Vec<_> = t.obj_now(memnite).chars.subtypes.to_vec();
+        assert_eq!(types, [ty], "no longer a Construct");
+        assert_eq!(t.pt(memnite), pt);
+        assert!(has_kw(&t, memnite, kw), "{ty}");
+    }
+}
+
+#[test]
 fn an_exhaust_ability_that_adds_mana_doesnt_use_the_stack() {
     cr!("605.1a", "605.3b", "702.177a");
     supported("Loot, the Pathfinder");
+    // "Exhaust — {G}, {T}: Add three mana of any one color."
     let mut t = game();
     let loot = t.battlefield(P0, "Loot, the Pathfinder");
-    t.lands(P0, "Forest", 1);
+    t.lands(P0, "Forest", 2);
+    t.lands(P0, "Island", 1);
     activate_containing(&mut t, P0, loot, "Add three mana").unwrap();
     assert_eq!(t.stack_len(), 0);
     assert_eq!(t.g.player(P0).mana_pool.total(), 3);
+    // A mana ability, but still an exhaust ability: only once, also after Loot untaps. Its
+    // other exhaust abilities haven't been activated.
+    t.g.objects[loot.0 as usize].tapped = false;
+    assert!(activate_containing(&mut t, P0, loot, "Add three mana").is_err());
+    activate_containing(&mut t, P0, loot, "Draw three cards").unwrap();
+    assert_eq!(t.stack_len(), 1);
 }
 
 /// March of the World Ooze: "Creatures you control have base power and toughness 6/6 and are
@@ -179,7 +211,7 @@ fn a_back_faces_loyalty_ability_outlives_the_planeswalker_as_that_face() {
 
 #[test]
 fn a_room_has_only_its_unlocked_halfs_color() {
-    cr!("709.5", "709.5d", "202.2a");
+    cr!("709.5", "709.5d", "202.2");
     use Color::*;
     for (room, halves) in [
         ("Restricted Office // Lecture Hall", [White, Blue]),
@@ -305,7 +337,8 @@ fn a_once_each_turn_death_trigger_doesnt_trigger_again_as_its_source_dies() {
         cast_new(&mut t, P0, "Day of Judgment", &[]);
         t.resolve_all();
         assert!(!t.on_battlefield(zek));
-        // Once in the turn, whether or not Zek was there to see the first death.
+        // Once in the turn, whether two creatures die at the same time as Zek or one of them
+        // died before.
         assert_eq!(with_subtype(&t, P0, "Treasure").len(), 1, "{earlier}");
     }
     // It triggers again in the next turn, and then as it dies with another creature.
@@ -323,7 +356,7 @@ fn a_once_each_turn_death_trigger_doesnt_trigger_again_as_its_source_dies() {
 
 #[test]
 fn a_return_ability_doesnt_move_the_card_after_it_left_and_came_back() {
-    cr!("400.7", "608.2b", "113.7a");
+    cr!("400.7", "113.7a");
     supported("Reassembling Skeleton");
     supported("Hungry Ghoul");
     // Two return abilities are on the stack. The later one returns the Skeleton, which is
@@ -373,7 +406,7 @@ fn leaving_the_graveyard_together_doesnt_trigger_a_card_that_left_with_them() {
 
 #[test]
 fn an_aura_follows_its_creature_into_the_graveyard_in_the_next_check() {
-    cr!("704.3", "704.5f", "704.5g", "704.5m", "404.2");
+    cr!("704.3", "704.5f", "704.5g", "704.5m", "404.1");
     // The Aura is older than the second creature. Both creatures die in one check of the
     // state-based actions, the Aura only in the next: it ends up on top.
     for (spell, card) in [
@@ -498,18 +531,30 @@ fn a_condition_right_after_the_trigger_event_stops_it_from_triggering() {
     // Evercoat Ursine: "Whenever this creature deals combat damage to a player, if there are
     // cards exiled with it, you may play one of them ..."
     supported("Evercoat Ursine");
-    let mut t = game();
-    let ursine = t.battlefield(P0, "Evercoat Ursine");
-    declare(&mut t, &[ursine]);
-    t.advance_to(P0, Step::CombatDamage);
-    assert_eq!(t.life(P1), 14);
-    t.settle();
-    assert_eq!(t.stack_len(), 0, "nothing was exiled with it");
+    for hidden in [false, true] {
+        let mut t = game();
+        // Its hideaway abilities have exiled cards only if it entered with cards to look at.
+        let ursine = if hidden {
+            crate::r_p144_common::on_top(&mut t, P0, &["Forest", "Grizzly Bears", "Opt"]);
+            let ursine = t.enter(P0, "Evercoat Ursine");
+            t.resolve_all();
+            assert_eq!(t.g.exile.len(), 2);
+            t.g.objects[ursine.0 as usize].summoning_sick = false;
+            ursine
+        } else {
+            t.battlefield(P0, "Evercoat Ursine")
+        };
+        declare(&mut t, &[ursine]);
+        t.advance_to(P0, Step::CombatDamage);
+        assert_eq!(t.life(P1), 14);
+        t.settle();
+        assert_eq!(t.stack_len(), usize::from(hidden), "cards exiled: {hidden}");
+    }
 }
 
 #[test]
 fn veteran_survivor_counts_the_cards_exiled_with_this_object() {
-    cr!("607.2a", "400.7", "115.6");
+    cr!("607.2a", "400.7");
     supported("Veteran Survivor");
     // "Survival — At the beginning of your second main phase, if this creature is tapped,
     // exile up to one target card from a graveyard. As long as there are three or more cards
@@ -542,7 +587,7 @@ fn veteran_survivor_counts_the_cards_exiled_with_this_object() {
 
 #[test]
 fn living_brain_triggers_on_your_turn_only() {
-    cr!("603.2", "507.1");
+    cr!("603.2b", "603.3d");
     supported("Living Brain, Mechanical Marvel");
     // "At the beginning of combat on your turn, target non-Equipment artifact you control
     // becomes an artifact creature with base power and toughness 3/3 until end of turn. Untap
@@ -571,8 +616,40 @@ fn living_brain_triggers_on_your_turn_only() {
 }
 
 #[test]
+fn a_cost_of_x_defined_by_the_exiled_card_cant_be_paid_without_one() {
+    cr!("107.3c", "602.2b");
+    ruling!(
+        "Prototype Portal",
+        "You may not activate the second ability if no card has been exiled with Prototype Portal. In that case, the value of {X} is undefined and can't be paid."
+    );
+    // Soul Foundry: "{X}, {T}: Create a token that's a copy of the exiled card. X is the mana
+    // value of that card." Elite Arcanist: "{X}, {T}: Copy the exiled card. ... X is the mana
+    // value of the exiled card." The same words as the Portal's, so not {0} (CR 107.2) either.
+    for (name, card) in [
+        ("Prototype Portal", "Ornithopter"),
+        ("Soul Foundry", "Memnite"),
+        ("Elite Arcanist", "Shock"),
+    ] {
+        supported(name);
+        for exiled in [false, true] {
+            let mut t = game();
+            let card_id = t.hand(P0, card);
+            t.answer_yes(P0, exiled);
+            t.answer_choose_moved(P0, &[obj(card_id)]);
+            let it = t.enter(P0, name);
+            t.resolve_all();
+            assert_eq!(t.in_exile(card), exiled, "{name}");
+            t.clear_answers();
+            t.g.objects[it.0 as usize].summoning_sick = false;
+            t.lands(P0, "Wastes", 3);
+            assert_eq!(t.activate(P0, it, 0, &[]).is_ok(), exiled, "{name}");
+        }
+    }
+}
+
+#[test]
 fn a_creature_needs_its_tap_symbol_for_an_ability_equipment_gives_it() {
-    cr!("602.5a", "302.6", "602.2b");
+    cr!("602.5a", "302.6", "107.5");
     supported("Lotus Ring");
     // "Equipped creature ... has ... '{T}, Sacrifice this creature: Add three mana of any one
     // color.'"
