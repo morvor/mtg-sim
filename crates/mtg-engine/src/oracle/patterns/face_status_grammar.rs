@@ -635,6 +635,7 @@ fn p_face_up_or_down(l: &str, b: &mut Builder) -> Option<Effect> {
             chose_one_or_more: b.chose_one_or_more,
             it_before_sacrifice: b.it_before_sacrifice.clone(),
             it_at_creation: b.it_at_creation.clone(),
+            trigger_object: b.trigger_object.clone(),
             ctx: b.ctx,
         };
         let down = parse_clause(&format!("{head} face down"), &mut again)?;
