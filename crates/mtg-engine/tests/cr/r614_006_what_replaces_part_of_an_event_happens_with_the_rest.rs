@@ -411,6 +411,59 @@ fn cards_drawn_instead_are_drawn_once_the_event_has_happened() {
 }
 
 #[test]
+fn cards_drawn_instead_are_drawn_once_an_aura_is_destroyed_for_umbra_armor() {
+    cr!("121.7", "614.6", "702.89a", "702.52a");
+    interp!("replacing-instructions-run-as-the-effect-applies");
+    // P0's The Darkness Crystal exiles P1's Hill Giant and has P0 gain 2 life, so P0's
+    // Nefarious Lich has them draw two cards instead. For Umbra Mystic ("Auras attached to
+    // permanents you control have umbra armor.") the Moldervine Cloak on P0's Grizzly Bears is
+    // destroyed instead of them, in the event: it's in the graveyard for the draws, one of
+    // which P0 replaces with its dredge 2.
+    let mut t = TestGame::new(2);
+    t.battlefield(P0, "The Darkness Crystal");
+    t.battlefield(P0, "Nefarious Lich");
+    t.battlefield(P0, "Umbra Mystic");
+    let bears = t.battlefield(P0, "Grizzly Bears");
+    let cloak = t.battlefield(P0, "Moldervine Cloak");
+    t.g.attach(cloak, o(bears));
+    let giant = t.battlefield(P1, "Hill Giant");
+    let (hand, library) = (t.hand_size(P0), t.library_size(P0));
+    t.answer_yes(P0, true);
+    cast_sorcery(&mut t, P0, "Day of Judgment", &[("Plains", 4)]);
+    assert_eq!(t.zone(t.g.current(giant)), Zone::Exile);
+    assert!(t.on_battlefield(bears) && t.in_graveyard(P0, "Umbra Mystic"));
+    assert!(t.in_hand(P0, "Moldervine Cloak"));
+    assert_eq!(t.hand_size(P0), hand + 2);
+    assert_eq!(t.library_size(P0), library - 3);
+}
+
+#[test]
+fn cards_drawn_instead_of_a_devoured_creature_dying_are_drawn_once_its_gone() {
+    cr!("121.7", "614.6", "702.82a");
+    interp!("replacing-instructions-run-as-the-effect-applies");
+    // As P0's Mycoloth enters with another creature it devours Notion Thief ("If an opponent
+    // would draw a card except the first one they draw in each of their draw steps, instead
+    // that player skips that draw and you draw a card."). P1's The Darkness Crystal exiles it
+    // and has P1 gain 2 life, for which P1's Nefarious Lich has them draw two cards instead,
+    // after the event in which the Thief left.
+    let mut t = TestGame::new(2);
+    t.battlefield(P1, "The Darkness Crystal");
+    t.battlefield(P1, "Nefarious Lich");
+    let thief = t.battlefield(P0, "Notion Thief");
+    for name in ["Mycoloth", "Grizzly Bears"] {
+        t.graveyard(P0, name);
+    }
+    t.answer_choose(P0, &[o(thief)]);
+    let hands = [t.hand_size(P0), t.hand_size(P1)];
+    cast_sorcery(&mut t, P0, "Rise of the Dark Realms", &[("Swamp", 9)]);
+    assert_eq!(t.zone(t.g.current(thief)), Zone::Exile);
+    let mycoloth = t.named_on_battlefield("Mycoloth")[0];
+    assert_eq!(t.counters(mycoloth, "+1/+1"), 2);
+    assert_eq!(t.life(P1), 20);
+    assert_eq!([t.hand_size(P0), t.hand_size(P1)], [hands[0], hands[1] + 2]);
+}
+
+#[test]
 fn cards_drawn_instead_of_lifes_gained_for_lifelink_are_drawn_after_the_damage_event() {
     // P0 attacks with Undead Alchemist ("If a Zombie you control would deal combat damage to
     // a player, instead that player mills that many cards.") and Walking Corpse, blocked by

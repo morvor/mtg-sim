@@ -1,15 +1,14 @@
 //! The static replacement effects that exist as a simultaneous batch of events is proposed
 //! (zone changes, damage, destructions, a check of state-based actions) apply to all its
-//! events (CR 614.4, 614.6), also once an earlier event's replacement has carried out
-//! instructions that moved their source (register
-//! `replacing-instructions-run-as-the-effect-applies`: the instructions run as the effect
-//! applies), and only those: not the effect of a permanent such instructions put onto the
-//! battlefield, nor in a batch the instructions make. Found by nversion-replacement-3's
-//! review in the comparison with the clean-room reference (corpus-deck games: two
-//! Kalitases, two Anafenzas dying together): the engine exiled the first Kalitas before the
-//! other events were offered, and its effect no longer reached the creatures dying with it;
-//! damage and destructions by nversion-replacement-4 (Kill-Suit Cultist with Torbran,
-//! Dralnu with Furnace of Rath), batches inside batches by its review.
+//! events (CR 614.4, 614.6), also once what replaces one of them has moved their source
+//! (register `replacing-instructions-run-as-the-effect-applies`: all of it is one event), and
+//! only those: not the effect of a permanent such instructions put onto the battlefield, nor
+//! in a batch the instructions make. Found by nversion-replacement-3's review in the
+//! comparison with the clean-room reference (corpus-deck games: two Kalitases, two Anafenzas
+//! dying together): the engine exiled the first Kalitas before the other events were offered,
+//! and its effect no longer reached the creatures dying with it; damage and destructions by
+//! nversion-replacement-4 (Kill-Suit Cultist with Torbran, Dralnu with Furnace of Rath),
+//! batches inside batches by its review.
 
 use crate::r614_audit_common::{
     cast_resolve, controller, is_tapped, option_index, pick_replacements, plus_counters,
@@ -668,6 +667,33 @@ fn an_effect_of_the_only_creature_dying_applies_to_the_counters_and_life_instead
     t.settle();
     assert_eq!(t.zone(t.g.current(drone)), Zone::Exile);
     assert_eq!(t.life(P0), 18);
+}
+
+#[test]
+fn an_effect_of_the_land_sacrificed_instead_of_an_entry_applies_to_the_entry() {
+    cr!("614.4", "614.6", "616.1f");
+    interp!("replacing-instructions-run-as-the-effect-applies");
+    // Heart of Yavimaya: "If this land would enter, sacrifice a Forest instead. If you do,
+    // put this land onto the battlefield." The Forest is Archelos, Lagoon Mystic ("As long as
+    // Archelos is tapped, other permanents enter tapped."), one because of Ashaya, Soul of the
+    // Wild ("Nontoken creatures you control are Forest lands in addition to their other
+    // types."). Its effect existed before the event, so it applies to the Heart after the
+    // Heart's own.
+    let mut t = TestGame::new(2);
+    t.set_step(P0, Step::PrecombatMain);
+    t.battlefield(P0, "Ashaya, Soul of the Wild");
+    let archelos = t.battlefield(P0, "Archelos, Lagoon Mystic");
+    t.g.tap(archelos);
+    let heart = t.hand(P0, "Heart of Yavimaya");
+    t.answer_choose(P0, &[Entity::Object(archelos)]);
+    pick_replacements(&mut t, P0, &[1]);
+    t.play_land(P0, heart).unwrap();
+    t.settle();
+    let options = replacement_choices(&t).remove(0).1;
+    assert_eq!(option_index(&options, "Heart of Yavimaya"), 1);
+    assert!(t.in_graveyard(P0, "Archelos, Lagoon Mystic"));
+    assert!(t.on_battlefield(t.g.current(heart)));
+    assert!(is_tapped(&t, heart));
 }
 
 #[test]
