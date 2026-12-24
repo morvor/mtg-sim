@@ -18,3 +18,6 @@ Then costs-diff over the engine's tests on the final code (not repeated after le
 12. From rulesguru-3 (docs/agents/items/rulesguru.md, its note): a permanent entering together with one whose "as this enters" effect pays life or discards triggers on that (Vilis, Broker of Blood with Phyrexian Processor; Bone Miser
     with Heightened Awareness). No test or entry pins it: 603.6d and 603.10 for it, Shimatsu the Bloodcloaked's ruling perhaps against. Research it online, then a test and an entry (provisional unless a source settles it).
 13. No re-sweep followed rulesguru-3's two engine fixes (batches of entering permanents; Phylactery Lich): sweep the cards with "as ~ enters" effects and "one or more ... enter" triggers.
+14. From diff-triage-3 (last section of docs/agents/engine-gaps.md): a mana ability that costs mana is planned only when nothing else pays (Zealous Persecution with Plains, Fetid Heath and Blood Pet sacrifices the Pet); City of Brass's damage
+    isn't counted as a price; two permanents sacrificed where a third alone would do (Night's Whisper with two Blood Pets and Blood Vassal); the clumsy questions listed there. The layer, combat, stack and replacement comparisons over
+    the whole suite's records weren't rerun after its last merge.

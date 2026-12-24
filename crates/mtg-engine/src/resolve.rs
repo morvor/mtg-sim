@@ -336,7 +336,17 @@ impl Game {
                 ctx.set_done(paid, false);
             }
             Effect::ForEach { sel, var, effect } => {
-                let items = self.resolve_sel(sel, ctx);
+                let mut items = self.resolve_sel(sel, ctx);
+                // "For each Aura and Equipment attached to ~" (Stangg, Echo Warrior) once ~
+                // has left the battlefield: what was attached to it as it last existed there
+                // (CR 608.2h), an Aura that has gone to the graveyard since included.
+                if let Sel::All(f) = sel {
+                    for a in self.left_attachments_matching(f, ctx) {
+                        if !items.contains(&Entity::Object(a)) {
+                            items.push(Entity::Object(a));
+                        }
+                    }
+                }
                 let stack_before = self.stack.len();
                 // "For each of those creatures, copy that spell" (Feather, Radiant
                 // Arbiter): one copy event, so the copies an effect adds (Twinning Staff)

@@ -236,7 +236,7 @@ fn r614_13a_costs_paid_as_a_permanent_enters() {
 
 #[test]
 fn r614_13a_if_this_would_enter_costs() {
-    cr!("614.13a", "113.6h", "609.3");
+    cr!("614.13a", "614.12b", "113.6h", "118.3");
     ruling!(
         "Heart of Yavimaya",
         "You have to sacrifice a forest before this card is put onto the battlefield"

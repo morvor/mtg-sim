@@ -18,8 +18,10 @@
 //!   first. Its controller then chooses the order of the reductions, if that changes the
 //!   total cost (`activation_costs::choose_total`).
 //!
-//! Phyrexian symbols, hybrid ones ({G/U/P}) included, aren't part of this: a colored
-//! reduction reduces them as `phyrexian-symbol-colored-reduction` says.
+//! Phyrexian symbols, hybrid ones ({G/U/P}) included, aren't part of this: how each is paid
+//! is always asked, and a colored reduction reduces them as
+//! `phyrexian-symbol-colored-reduction` says, a hybrid one announced as a color as a symbol
+//! of that color alone (`cost_rules::hold_announced`).
 
 use crate::ability::{Cost, CostPart};
 use crate::cost_rules::{half_symbol, halves, payment_labels};

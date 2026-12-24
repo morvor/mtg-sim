@@ -320,11 +320,10 @@ fn every_scenario_disagreement_is_at_a_registered_reading() {
     assert_eq!(nothing_compared, nothing_applies);
 }
 
-/// Lotus Vale with a land that can't be sacrificed (Assault Suit on Dryad Arbor): ours doesn't
-/// count it among the two (CR 118.3, 701.21a), and the reference does, so the entry is
-/// skipped, with that reason. Without the Suit the same entry agrees.
+/// Lotus Vale with a land that can't be sacrificed (Assault Suit on Dryad Arbor): neither
+/// counts it among the two (CR 118.3, 701.21a), so with one other land nothing is sacrificed.
 #[test]
-fn a_sacrifice_isnt_compared_while_a_permanent_cant_be_sacrificed() {
+fn a_land_that_cant_be_sacrificed_doesnt_pay_for_lotus_vale_on_either_side() {
     for equipped in [false, true] {
         let (_, recs) = capture("lotus_vale", || {
             let mut t = TestGame::new(2);
@@ -345,12 +344,8 @@ fn a_sacrifice_isnt_compared_while_a_permanent_cant_be_sacrificed() {
             .map(|c| c.status)
             .filter(|s| !matches!(s, Status::Trivial))
             .collect();
-        let as_expected = |s: &Status| match s {
-            Status::Skipped(why) => equipped && why.contains("can't be sacrificed"),
-            s => !equipped && matches!(s, Status::Agree),
-        };
         assert!(
-            !st.is_empty() && st.iter().all(as_expected),
+            !st.is_empty() && st.iter().all(|s| matches!(s, Status::Agree)),
             "{equipped}: {st:?}"
         );
     }

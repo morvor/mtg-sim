@@ -18,6 +18,20 @@ use crate::types::*;
 /// draws, on which its later instructions act, are `vars::REVEALED` (CR 614.11b).
 pub const DRAWN_THIS_WAY: Var = vars::USER + 6061;
 
+/// "If you don't draw a card this way", "if you didn't draw cards this way": none of the cards
+/// [`DRAWN_THIS_WAY`] is yours. A draw a replacement effect replaced with something else
+/// isn't one, though the instruction was performed (CR 614.6; Cut a Deal rulings).
+pub fn you_drew_none_this_way() -> Condition {
+    Condition::Compare(
+        Value::CountSel(Box::new(Sel::Matching(
+            Box::new(Sel::Var(DRAWN_THIS_WAY)),
+            Filter::OwnedBy(PlayerRel::You),
+        ))),
+        Cmp::Eq,
+        Value::c(0),
+    )
+}
+
 /// How many more cards `p` may draw this turn because of effects that say a player can't
 /// draw more than N cards each turn (or can't draw cards at all). `None`: no limit.
 pub fn draws_left(g: &Game, p: PlayerId) -> Option<u32> {

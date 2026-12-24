@@ -8,7 +8,7 @@
 //!   it's a creature with that base power and toughness in addition to its other types
 //!   (CR 722.2a, 722.2b); compiled in `oracle/patterns/r721_station.rs`.
 //! * Outside the battlefield a station card has no power or toughness (CR 722.2c): the
-//!   P/T box belongs to its highest station symbol's striation (`card.rs`).
+//!   P/T box belongs to the striation of one of its station symbols (`card.rs`).
 //! * The number of counters is determined as the ability resolves, from the tapped
 //!   creature as it currently exists or as it last existed on the battlefield; a negative
 //!   power puts none. Static abilities may make a creature station using another

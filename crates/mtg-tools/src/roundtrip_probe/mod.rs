@@ -650,8 +650,8 @@ mod tests {
         assert!(n >= KNOWN_FOUND, "{n} of {} found", found.len());
     }
 
-    const KNOWN_IN_ABILITY: usize = 67;
-    const KNOWN_FOUND: usize = 60;
+    const KNOWN_IN_ABILITY: usize = 77;
+    const KNOWN_FOUND: usize = 65;
 
     #[test]
     fn words_with_rules_weight_are_hits() {

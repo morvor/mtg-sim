@@ -103,7 +103,8 @@ The events of one step happen at the same time; steps happen in order.
   take) isn't a decision: it isn't recorded and takes no scripted answer.
 - `applications` — each effect applied, to which event (before), under which step of
   616.1, with what result.
-- `ignored` — instructions that couldn't be carried out (CR 614.6, 609.3, 614.17).
+- `ignored` — instructions that couldn't be carried out (CR 614.6, 609.3, 614.17),
+  and those of a mandatory cost that wasn't paid (118.3, reading 4).
 - `prevented` — damage prevented, one record per prevention effect per step (615.13).
 - `scheduled` — what "skip ..., then ..." effects scheduled (614.10b).
 - `state`, `effects` — the game and the effects afterwards.
@@ -248,13 +249,61 @@ library's cards that are entering aren't milled or exiled (614.13b).
    (Until replace-ref-update the step's unreplaced events happened first and then each
    replacing sequence, and each permanent with a cost entered after the others, as steps
    of their own: an effect whose source left in the step didn't apply to them.)
-4. **"If you do" after a replaced cost.** An "if you do" cost that the player performed,
-   even if another effect replaced part of it (a discard exiled by Rest in Peace, a life
-   payment Ashiok turns into exiling cards), counts as done; Breeding Pool paid through
-   Ashiok enters untapped. A mandatory cost that can't be paid in full is paid as far as
-   possible (609.3) and "if you do" is false (Lotus Vale with one untapped land
-   sacrifices it and goes to the graveyard). An optional cost that can't be paid in full
-   can't be chosen (608.2d).
+4. **"[Do something]. If you do, ... If you don't, ...": a cost, paid in full or not at
+   all.** Lotus Vale: "If this land would enter, sacrifice two untapped lands instead. If you
+   do, put this land onto the battlefield. If you don't, put it into its owner's
+   graveyard." With fewer than two untapped lands its controller sacrifices none, and it
+   goes to the graveyard.
+   - 118.12, on "[Do something]. If [a player] [does, doesn't, or can't], [effect]": "The
+     action [do something] is a cost, paid when the spell or ability resolves." It says so
+     of the wording without "may" too ("a mandatory cost"), Standstill's in its example.
+     And 118.3: "A player can't pay a cost without having the necessary resources to pay it
+     fully." So 609.3 ("If an effect attempts to do something impossible, it does only as
+     much as possible") has no part of a cost done.
+   - Rulings on this shape and on "unless": Egon, God of Death (2021-02-05), whose "exile two
+     cards from your graveyard. If you can't, ..." has no "may" either: "If there's only one
+     card in your graveyard, you won't exile it." Hecatomb (2004-10-04): "If you have less
+     than 4 creatures, you do not partially sacrifice. You pay 4 creatures or none."
+     Dreamshaper Shaman (2020-01-24): "The cost must be paid in full or not at all."
+   - The room that is left: 118.12 names "spells, activated abilities, and triggered
+     abilities", and Lotus Vale's is a static ability whose replacement effect does this. The
+     reference takes the same words to mean the same there: 614.12b speaks of "the combined
+     costs of those effects" for the replacement effects that modify how permanents enter,
+     and nothing else in the rules tells what such a cost would be. No ruling in the data
+     is about Lotus Vale or Scorched Ruins with one untapped land ("If you don't sacrifice
+     the lands, Lotus Vale never enters" fits both readings).
+
+   What it decides (`if_you_do`, and `enter_optional_cost`, where it was so before):
+   - A mandatory cost that can be paid in full has to be paid ("You can't choose not to exile
+     cards and sacrifice Egon instead"). One that can't be is not paid at all, "if you do" is
+     false, and its `sacrifice`, `discard` and `move_chosen` parts are `ignored` (reason: CR
+     118.3). An optional one isn't offered (608.2d).
+   - All the parts of a cost count together: none is done if one can't be, two payments of
+     life need the sum, and an object pays for one part only. The objects chosen for one
+     part must leave the later ones payable: others aren't offered, and an answer that
+     combines them otherwise is invalid (the first valid objects are taken).
+   - An object that can't be sacrificed (or moved as the cost says) doesn't pay: "If an event
+     can't happen, a player can't choose to pay a cost that includes that event" (614.17b;
+     Assault Suit's ruling). Nor is it chosen for an instruction to sacrifice a number of
+     permanents, or for devour (608.2d; "You can't try to sacrifice the equipped creature,
+     fail, and therefore ignore the effect", the same card's ruling).
+   - Of two Lotus Vales entering together with three other untapped lands, one enters for two
+     of them and the third stays (614.12b, 118.3; which one enters: reading 22).
+   - A counted instruction that no "if you do" makes a cost is followed as far as possible
+     (609.3): `sacrifice`, `discard` and `move_chosen` in a step, in `replace_with`,
+     `before` and `after`.
+   - A cost that the player paid, even if another effect replaced part of it (a discard exiled
+     by Rest in Peace, a life payment Ashiok turns into exiling cards), counts as done:
+     118.12 looks at whether the player paid or started to, "regardless of what events
+     actually occurred". Breeding Pool paid through Ashiok enters untapped.
+
+   Not looked at: whether a cost's other parts (`mill`, `exile_top`, `remove_counters`,
+   `for_each`) can be done, which are taken to be possible, and a player who can't pay life or
+   can't lose life (614.17b, 119.8).
+   (Until diff-triage-3 a mandatory cost that couldn't be paid in full was paid as far as
+   possible: Lotus Vale with one untapped land sacrificed it. Each part of a cost was judged
+   by itself, and an object that can't be sacrificed could be chosen, the cost then counting
+   as paid.)
 5. **Counters from damage and "if an effect would put counters"** (614.16). -1/-1 and
    poison counters that are the result of damage aren't put "by an effect", whether the
    damage is combat damage or dealt by a resolving spell or ability (Doubling Season
@@ -485,9 +534,9 @@ library's cards that are entering aren't milled or exiled (614.13b).
     - It covers every way such an effect has a player choose objects that will move: the
       objects moved "as this enters" (`enter_move_chosen`: devour, Sutured Ghoul) and the
       costs that sacrifice, discard, exile or return objects (`enter_optional_cost`,
-      `if_you_do`, `before`). A cost for which too few objects can be chosen can't be
-      paid in full (so an optional one isn't offered, 608.2d; a mandatory one is paid as
-      far as possible, reading 4).
+      `if_you_do`), and what `before` has them do. A cost for which too few objects can be
+      chosen can't be paid in full, and so isn't paid at all, optional or not (118.3,
+      608.2d; reading 4); `before`'s instructions are followed as far as possible (609.3).
     - "If this land would enter, sacrifice a Forest instead. If you do, put this land onto
       the battlefield" (Heart of Yavimaya, Lotus Vale, Mox Diamond) is such an effect,
       though 614.12 points to 614.1c–d ("enters with", "as ... enters", "enters ...") and
@@ -522,13 +571,17 @@ library's cards that are entering aren't milled or exiled (614.13b).
       processed count as they stand.
     - Choices are made one effect at a time, each among what the earlier ones left (614.12b:
       the combined costs must be payable): a cost that nothing is left for can't be paid.
-      So of two Lotus Vales entering together with two other untapped lands, one gets both
-      lands and enters, and the other goes to the graveyard; neither can be sacrificed for
-      the other. The rules leave open which one: the order in which one player's
-      simultaneous events are taken is nowhere given. The reference takes the first in the
-      input and records no decision; a caller who wants the other lists it first. (The lands
-      can't be split so that neither enters: each effect has the player sacrifice as many of
-      the two as possible, 609.3.)
+      So of two Lotus Vales entering together with two or three other untapped lands, one
+      gets two lands and enters, and the other goes to the graveyard with no land sacrificed
+      for it (reading 4); neither can be sacrificed for the other. The rules leave open which
+      one: the order in which one player's simultaneous events are taken is nowhere given. The
+      reference takes the first in the input and records no decision; a caller who wants the
+      other lists it first. (The lands
+      can't be split so that neither enters: each cost is paid in full or not at all.)
+    - Not looked at: what an effect still to be applied will need. Lotus Vale and Heart of
+      Yavimaya entering together with a Forest and two Plains can both be paid for, so the
+      player may not sacrifice the Forest for Lotus Vale (614.12b); the reference offers it
+      if Lotus Vale comes first, and the Heart is then not paid for.
     (Until replace-ref-update only objects entering at the same time were excluded, as
     614.13a had it, and the objects of a cost were chosen as it was paid.)
 23. **"Damage that would reduce your life total to less than N reduces it to N instead"**
@@ -705,6 +758,9 @@ worked out before anything is done (reading 12; `worked_out_first`), with Thief 
 the permanents, by default all); instructions worked out in order, CR 119.5, 608.2c
 (reading 25; `in_order`), with the events `{"kind": "set_life", "player": 0, "amount": 20}`
 and `{"kind": "move_all", "player": 0, "zones": ["hand"], "to": "library"}`.
+
+Added by diff-triage-3: costs paid in full or not at all, CR 118.3, 118.12, 614.17b (reading
+4; `costs_in_full`), with Assault Suit's rulings.
 
 Added by nversion-replacement-3 (each with a test): one effect doing several
 modifications (`Action::All`, CR 614.1c, 616.1; `cards_counters::one_ability_entering_tapped_with_counters_is_one_effect`);
@@ -884,8 +940,9 @@ event. A "can't" effect stops only those players' parts (each `ignored` on its o
   other's creatures stop after one round, with the last damage dealt. Channel Harm's ruling
   has them form a loop that a player breaks, and "no damage will be dealt in either case".
 - 614.11b / 121.6c (an additional action on a drawn card when the draw is replaced),
-  614.14 (linked "exiled with" abilities), 614.17a/b (can't-effects on costs) — no
-  events for them in the model. Of 614.17d, the "can't" effects that modify *how* a
+  614.14 (linked "exiled with" abilities), 614.17a — no
+  events for them in the model. 614.17b (can't-effects on costs) beyond objects that can't
+  be moved (reading 4). Of 614.17d, the "can't" effects that modify *how* a
   permanent enters (rather than whether) aren't modeled, beyond counters it can't get.
 - Replacement effects on the *number* of cards drawn by one instruction (121.2a), on
   mana, on casting, on turning face up (614.1e), and "excess damage" (120.4a).
