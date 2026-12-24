@@ -1,5 +1,7 @@
 # nversion-replacement-ref-tests-1: two reference behaviours no test pins
 
+DONE Dec 23 by replace-ref-update (8164cb9).
+
 WHY: nversion-replacement-4's review (Dec 12; docs/agents/reports/nversion-replacement-4.md,
 "Review") mutated each construct the clean-room agent added to `crates/mtg-replace-ref`
 (16 mutants). 14 fail a test; two don't, though what they change is behaviour the rules

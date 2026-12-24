@@ -107,9 +107,9 @@ afterwards).
    prints the shapes of those definitions, largest first), the event is a keyword
    action our pipeline replaces as such, damage is dealt as though its source had wither
    or infect (Everlasting Torment, Phyrexian Unlife: the reference goes by the source's
-   keywords), or a player isn't offered an effect because choosing it again would go on
-   forever (CR 733.3, a card shuffled back into its library during Helm of Obedience's
-   process: `Record::loop_choice`). An effect that existed, isn't translated and
+   keywords), or a permanent with a condition of its own ("if you cast it") was given
+   another controller by an effect as it entered (Gather Specimens: the log has the
+   condition as it was before). An effect that existed, isn't translated and
    wasn't offered is left out, and the group is compared (or trivial): if our engine should
    have offered it, neither side shows that. Since the review of replace-ref-update the
    summary counts those groups and names the effects (each group with
@@ -184,7 +184,7 @@ afterwards).
    `entries-worked-out-before-anything-moves`, for Land Equilibrium applied after Heart of
    Yavimaya's own effect with nothing else moving, where the reference, its reading 12,
    still counts the Forest and ours has sacrificed it, and the count falls short only
-   without that Forest); added by the review of research-settled-1's point 2: a permanent
+   without that Forest; added by the review of research-settled-1's point 2: a permanent
    spell another player gained control of (`ObjSnap::taken`), which ours leaves with that
    player when Gather Specimens or its own text would have it enter under someone else's
    control, and the reference, which is told only who would control it, doesn't,
@@ -213,7 +213,9 @@ afterwards).
    (`replacing-instructions-run-as-the-effect-applies`), or for a dying Rampaging Ferocidon
    (`cant-effects-exist-as-the-replaced-event-is-proposed`), permanents entering together
    whose own effects replaced their entering (two Lotus Vales, two Sheltered Valleys;
-   `replaced-entry-is-the-entry-as-modified`), and one of them paid for with what enters or
+   `replaced-entry-is-the-entry-as-modified`), one with the counter of what's sacrificed for
+   it (Heart of Yavimaya and a Grumgully that is a Forest,
+   `entry-effects-of-a-leaving-source`), and one of them paid for with what enters or
    leaves in the same event (`what-moves-with-an-entering-permanent-isnt-used-for-its-entering`);
    and the life gained for the damage a one-use effect prevents to several recipients at the
    same time (Awe Strike on a trampler, `prevented-this-way-once-per-instance`).

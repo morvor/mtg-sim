@@ -163,6 +163,8 @@ fn ours(e: &EvSnap, rec: &Record) -> Option<N> {
                 .find(|o| o.id == *obj)
                 .map(|o| o.owner as u32);
             let ctl = controller.map(u32::from).or(by.map(u32::from)).or(owner);
+            let created =
+                from == "nowhere" && (rec.state.objects.iter()).any(|o| o.id == *obj && o.token);
             if bf && (from == "nowhere" || from == "outside") {
                 return Some(N::TokenEnters {
                     controller: ctl.unwrap_or(0),
@@ -172,7 +174,7 @@ fn ours(e: &EvSnap, rec: &Record) -> Option<N> {
                 });
             }
             N::Move {
-                obj: if from == "nowhere" { NO_ID } else { *obj },
+                obj: if created { NO_ID } else { *obj },
                 to: translate::zone(to).pipe(zname),
                 tapped: bf && *tapped,
                 counters: if bf {
