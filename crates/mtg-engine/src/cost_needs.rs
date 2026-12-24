@@ -13,7 +13,7 @@
 use crate::ability::*;
 use crate::eval::Ctx;
 use crate::game::Game;
-use crate::mana::CostNeed;
+use crate::mana::{CostNeed, PowerNeed, SpendContext};
 use crate::object::Zone;
 use crate::types::*;
 
@@ -71,6 +71,95 @@ pub fn cost_needs<'a>(
                 });
             }
         }
+    }
+    out
+}
+
+/// The creatures the cost parts `parts` tap for their total power.
+pub fn power_needed<'a>(
+    g: &Game,
+    p: PlayerId,
+    parts: impl IntoIterator<Item = &'a CostPart>,
+    ctx: &Ctx,
+) -> Vec<PowerNeed> {
+    let need = |part: &CostPart| match part {
+        CostPart::TapTotalPower {
+            filter,
+            power,
+            keyword,
+        } => Some(PowerNeed {
+            pool: crate::kw::crew::with_power(g, p, filter, *keyword, ctx),
+            total: g.eval_value(power, ctx),
+        }),
+        _ => None,
+    };
+    parts.into_iter().filter_map(need).collect()
+}
+
+/// How many ways to reach a total power are looked at.
+const WAYS: usize = 32;
+
+/// `spend` with the total power its cost's other parts need ([`SpendContext::power_needed`])
+/// as numbers of creatures to tap ([`SpendContext::cost_needs`]), in each way: so many with
+/// that power, and so many with another, none more than needed.
+pub(crate) fn each_way_to_tap(spend: &SpendContext) -> Vec<SpendContext> {
+    /// Adds to `ways` each way to have `total` more power from `groups`, creatures by their
+    /// power, the greatest first, with those `chosen`.
+    fn add(
+        groups: &[(i64, Vec<ObjectId>)],
+        total: i64,
+        chosen: Vec<CostNeed>,
+        ways: &mut Vec<Vec<CostNeed>>,
+    ) {
+        if total <= 0 {
+            ways.push(chosen);
+            return;
+        }
+        let Some(((power, pool), rest)) = groups.split_first() else {
+            return;
+        };
+        let most = pool
+            .len()
+            .min(total.unsigned_abs().div_ceil(power.unsigned_abs()) as usize);
+        for count in (0..=most).rev() {
+            if ways.len() >= WAYS {
+                return;
+            }
+            let mut chosen = chosen.clone();
+            if count > 0 {
+                chosen.push(CostNeed {
+                    pool: pool.clone(),
+                    count,
+                    taps: true,
+                });
+            }
+            add(rest, total - power * count as i64, chosen, ways);
+        }
+    }
+    let mut out = vec![SpendContext {
+        power_needed: Vec::new(),
+        ..spend.clone()
+    }];
+    for need in &spend.power_needed {
+        let mut groups: Vec<(i64, Vec<ObjectId>)> = Vec::new();
+        for (o, power) in &need.pool {
+            let power = (*power).min(need.total);
+            match groups.iter_mut().find(|(n, _)| *n == power) {
+                Some((_, group)) => group.push(*o),
+                None => groups.push((power, vec![*o])),
+            }
+        }
+        groups.sort_by_key(|(power, _)| std::cmp::Reverse(*power));
+        let mut ways = Vec::new();
+        add(&groups, need.total, Vec::new(), &mut ways);
+        let with = |s: &SpendContext| {
+            let mut all = vec![s.clone(); ways.len()];
+            for (s, way) in all.iter_mut().zip(&ways) {
+                s.cost_needs.extend(way.iter().cloned());
+            }
+            all
+        };
+        out = out.iter().flat_map(with).take(WAYS).collect();
     }
     out
 }

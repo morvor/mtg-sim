@@ -634,6 +634,9 @@ pub struct SpendContext {
     /// out of what its mana abilities sacrifice, exile, discard or tap (see
     /// `cost_needs.rs`).
     pub cost_needs: Vec<CostNeed>,
+    /// The creatures those other parts tap for their total power (teamwork): the payment
+    /// keeps enough of them untapped too (`cost_needs::each_way_to_tap`).
+    pub power_needed: Vec<PowerNeed>,
     /// The life the other parts of the cost being paid take (CR 119.4): what's paid for the
     /// mana, and the damage its mana abilities deal, must leave it (`cost_needs::life_needed`).
     pub life_needed: u32,
@@ -651,6 +654,14 @@ pub struct SpendContext {
 pub struct FedToDelve {
     pub permanents: Vec<ObjectId>,
     pub generic: usize,
+}
+
+/// "Tap any number of creatures you control with total power 3 or more", another part of a
+/// cost: the creatures it could tap, each with the power it counts for, and the total.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct PowerNeed {
+    pub pool: Vec<(ObjectId, i64)>,
+    pub total: i64,
 }
 
 /// Objects another part of a cost takes ("As an additional cost to cast this spell,

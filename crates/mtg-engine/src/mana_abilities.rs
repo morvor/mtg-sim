@@ -13,6 +13,7 @@ use crate::mana::*;
 use crate::object::{GameObject, Zone};
 use crate::types::*;
 use filters::{counted_later, plan_with_filters, planned_infos, units_for_cost};
+use std::borrow::Cow;
 
 mod filters;
 
@@ -3475,6 +3476,34 @@ pub fn plan_payment(
     spend: &SpendContext,
     reserve: Option<ObjectId>,
 ) -> Option<Plan> {
+    plan_keeping(g, p, cost, spend, reserve).map(|(plan, _)| plan)
+}
+
+/// [`plan_payment`], and `spend` with what the plan leaves for the cost's other parts: as many
+/// creatures of some powers for a total power ([`SpendContext::power_needed`]).
+fn plan_keeping<'a>(
+    g: &Game,
+    p: PlayerId,
+    cost: &ManaCost,
+    spend: &'a SpendContext,
+    reserve: Option<ObjectId>,
+) -> Option<(Plan, Cow<'a, SpendContext>)> {
+    if spend.power_needed.is_empty() {
+        return Some((plan_mana(g, p, cost, spend, reserve)?, Cow::Borrowed(spend)));
+    }
+    crate::cost_needs::each_way_to_tap(spend)
+        .into_iter()
+        .find_map(|s| Some((plan_mana(g, p, cost, &s, reserve)?, Cow::Owned(s))))
+}
+
+/// [`plan_payment`] with nothing left to choose among for the cost's other parts.
+fn plan_mana(
+    g: &Game,
+    p: PlayerId,
+    cost: &ManaCost,
+    spend: &SpendContext,
+    reserve: Option<ObjectId>,
+) -> Option<Plan> {
     let reqs = expand(cost, spend.x_spend)?;
     // No mana may be spent: neither the pool's nor any mana ability's (only life pays).
     if spend.no_mana {
@@ -5486,16 +5515,21 @@ pub fn pay_mana(
         // list of castable spells has only the first kind, `can_pay_cost_optimistic`.)
         let lax = SpendContext {
             cost_needs: Vec::new(),
+            power_needed: Vec::new(),
             life_needed: 0,
             ..spend.clone()
         };
-        let (plan, spend) = match plan_payment(g, p, cost, spend, reserve) {
-            Some(plan) => (plan, spend),
-            None if !spend.cost_needs.is_empty() || spend.life_needed > 0 => {
-                (plan_payment(g, p, cost, &lax, reserve)?, &lax)
+        let (plan, spend) = match plan_keeping(g, p, cost, spend, reserve) {
+            Some(found) => found,
+            None if !spend.cost_needs.is_empty()
+                || !spend.power_needed.is_empty()
+                || spend.life_needed > 0 =>
+            {
+                (plan_payment(g, p, cost, &lax, reserve)?, Cow::Owned(lax))
             }
             None => return None,
         };
+        let spend = &*spend;
         // Triggered mana abilities (CR 605.4a, "whenever enchanted land is tapped for mana, ...
         // adds an additional {G}") may add enough before all of the plan is activated.
         activate_plan(g, p, &plan, spend, reserve, |g, _| try_pool(g, 0).is_some())?;

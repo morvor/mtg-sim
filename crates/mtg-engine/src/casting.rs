@@ -2397,7 +2397,7 @@ impl Game {
         // additional costs ("you may behold a Dragon", "behold a Kithkin or pay {2}").
         crate::cost_choices::announce(self, &announcing, &mut extra, &mut cast_info.paid)?;
         // CR 601.2b: choices keywords record with the costs (e.g. promising a gift).
-        crate::kw::announce_choices(self, p, id, &mut cast_info.paid);
+        crate::kw::announce_choices(self, &announcing, &extra, &mut cast_info.paid);
         // CR 601.2b: choices the way it's cast calls for (e.g. emerge's sacrifice).
         crate::kw::announce(self, p, id, &opt.method, &mut extra)?;
         // CR 702.33d: a spell whose controller declared the intention to pay any of its
@@ -4764,6 +4764,7 @@ impl Game {
                 // What the cost's other parts take once the mana abilities are activated
                 // (CR 601.2g–h): Bone Splinters' creature isn't also sacrificed for {B}.
                 cost_needs: crate::cost_needs::cost_needs(self, p, &cost.parts, src, ctx),
+                power_needed: crate::cost_needs::power_needed(self, p, &cost.parts, ctx),
                 life_needed: crate::cost_needs::life_needed(self, p, &cost.parts, ctx),
                 ..spend
             };
@@ -5427,6 +5428,7 @@ impl Game {
                 ));
                 needs
             },
+            power_needed: crate::cost_needs::power_needed(self, p, parts.clone(), ctx),
             life_needed: spend.life_needed + crate::cost_needs::life_needed(self, p, parts, ctx),
             ..spend.clone()
         };

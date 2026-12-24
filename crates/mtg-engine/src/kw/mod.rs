@@ -13,6 +13,7 @@
 
 use crate::ability::*;
 use crate::casting::{CastOption, Illegal};
+use crate::cost_choices::Announcing;
 use crate::decision::{Action, SpecialAction};
 use crate::eval::Ctx;
 use crate::events::Event;
@@ -154,13 +155,13 @@ pub trait KeywordRules: Sync + Send {
     /// Choices announced as `spell` is proposed (CR 601.2b) that are recorded by name in
     /// its `CastInfo::paid` (`paid`), such as promising a gift to an opponent
     /// (CR 702.174a, 702.174k). Called once per keyword kind the spell has, after its
-    /// optional additional costs are announced.
+    /// optional additional costs (`extra`) are announced.
     fn announce_choices(
         &self,
         g: &mut Game,
-        p: PlayerId,
-        spell: ObjectId,
+        spell: &Announcing<'_>,
         kw: &Keyword,
+        extra: &Cost,
         paid: &mut Vec<SmolStr>,
     ) {
     }
@@ -820,10 +821,15 @@ pub fn announce(
 }
 
 /// See [`KeywordRules::announce_choices`].
-pub fn announce_choices(g: &mut Game, p: PlayerId, spell: ObjectId, paid: &mut Vec<SmolStr>) {
-    for kw in &distinct_kinds(&g.obj(spell).chars) {
+pub fn announce_choices(
+    g: &mut Game,
+    spell: &Announcing<'_>,
+    extra: &Cost,
+    paid: &mut Vec<SmolStr>,
+) {
+    for kw in &distinct_kinds(&g.obj(spell.id).chars) {
         for r in impls_for(kw.kind) {
-            r.announce_choices(g, p, spell, kw, paid);
+            r.announce_choices(g, spell, kw, extra, paid);
         }
     }
 }
@@ -1751,6 +1757,7 @@ pub(crate) fn spend_context(
         no_mana: payment_rules::no_mana(&rules),
         only_from: payment_rules::only_from(&rules),
         cost_needs,
+        power_needed: crate::cost_needs::power_needed(g, p, &cost.parts, &ctx),
         life_needed: crate::cost_needs::life_needed(g, p, &cost.parts, &ctx),
         ..Default::default()
     }

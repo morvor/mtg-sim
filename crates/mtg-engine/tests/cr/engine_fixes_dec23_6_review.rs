@@ -1312,3 +1312,53 @@ fn a_cost_is_paid_only_as_often_as_an_x_with_a_target_allows() {
         );
     }
 }
+
+#[test]
+fn a_gift_without_which_the_spell_cant_be_paid_for_is_promised_by_default() {
+    cr!("702.174a", "702.174k", "601.2b", "601.2f");
+    interp!("unaffordable-choices-arent-offered");
+    // Wildfire Howl ({1}{R}{R}) has a target only if the gift was promised, and then Hinata
+    // ("Spells you cast cost {1} less to cast for each target.") makes it cost {R}{R}.
+    for (mountains, needed) in [(2, true), (3, false)] {
+        let mine = times(mountains, "Mountain", &["Hinata, Dawn-Crowned"]);
+        assert!(listed(&mine, &[], &[], "Wildfire Howl"));
+        assert!(!listed(&mine[1..], &[], &[], "Wildfire Howl") || !needed);
+        let (mut t, howl) = with_spell(&mine, &[], &[], "Wildfire Howl");
+        t.cast(P0, howl).go();
+        let min = t.asked().iter().find_map(|(_, d)| match d {
+            Decision::OptionalCost { min, .. } => Some(*min),
+            _ => None,
+        });
+        assert_eq!(min, Some(u32::from(needed)), "{mountains} Mountains");
+        t.resolve_all();
+        assert_eq!(t.hand_size(P1), usize::from(needed), "{}", t.dump_log());
+        assert_eq!(untapped_lands(&t, P0), 0);
+    }
+}
+
+#[test]
+fn creatures_that_make_the_mana_arent_there_to_be_tapped_for_teamwork() {
+    cr!("702.194a", "601.2b", "601.2g", "601.2h", "118.3");
+    interp!("unaffordable-choices-arent-offered");
+    // Heroic Teamwork ({2}{W}) with teamwork 3 ("you may tap any number of creatures you
+    // control with total power 3 or more").
+    for (mine, taps) in [
+        (&["Plains", "Grizzly Bears", "Llanowar Elves"][..], Some(2)),
+        (&["Grizzly Bears", "Llanowar Elves"], None),
+        // With one more creature the Elves are free to make the mana, or the Drum to tap one.
+        (&["Grizzly Bears", "Llanowar Elves", "Memnite"], Some(3)),
+        (&["Springleaf Drum", "Memnite", "Hill Giant"], Some(2)),
+        (&["Springleaf Drum", "Grizzly Bears", "Memnite"], None),
+        // The Myr is needed for the mana, and the others have enough power between them.
+        (&["Palladium Myr", "Grizzly Bears", "Memnite"], Some(3)),
+        (&["Palladium Myr", "Memnite"], None),
+    ] {
+        let mine = times(2, "Plains", mine);
+        let (mut t, heroic) = with_spell(&mine, &["Rhox"], &[], "Heroic Teamwork");
+        t.answer(P0, DecisionKind::OptionalCost, Answer::Bool(true));
+        t.cast(P0, heroic).go();
+        assert_eq!(offers(&t).len(), usize::from(taps.is_some()), "{mine:?}");
+        let tapped = t.g.permanents().filter(|o| o.is_creature() && o.tapped);
+        assert_eq!(tapped.count(), taps.unwrap_or(1), "{mine:?}");
+    }
+}

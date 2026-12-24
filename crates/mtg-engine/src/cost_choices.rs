@@ -333,7 +333,11 @@ impl<'a> Announcing<'a> {
         self.declines(name);
         // (`payable` judges the cost with X = 0, `completable` with each X.)
         let known = self.completable(g, extra, paid.to_vec(), &mut TRIES.clone());
-        let ok = known.unwrap_or_else(|| self.payable(g, extra, paid.to_vec()));
+        let ok = known.unwrap_or_else(|| {
+            self.payable(g, extra, paid.to_vec())
+                && (self.more_to_announce(g, paid)
+                    || enough_targets(g, self.p, self.id, paid.to_vec()))
+        });
         self.declined.borrow_mut().pop();
         !ok
     }
@@ -355,7 +359,6 @@ impl<'a> Announcing<'a> {
         if g.special.splices_decided != Some(id)
             && (self.more_to_announce(g, &paid)
                 || !crate::kw::offered_costs::offers_for(g, p, id).is_empty()
-                || self.chars.has_keyword(KeywordKind::Gift)
                 || self.chars.has_subtype("Arcane")
                 || matches!(self.opt.method, CastMethod::Keyword(KeywordKind::Emerge)))
         {
@@ -419,9 +422,13 @@ impl<'a> Announcing<'a> {
         let declined = self.declined.borrow();
         let open = |n: &SmolStr| !paid.contains(n) && !declined.contains(n);
         let copies = ["replicate#", "conspire#", "casualty#"];
+        let gift = self.chars.has_keyword(KeywordKind::Gift);
+        let gift = gift.then(|| SmolStr::new_static(crate::kw::gift::GIFT));
         crate::keyword_impls::optional_additional_costs(g, self.id)
             .iter()
-            .any(|(n, ..)| open(n) && !copies.iter().any(|c| n.starts_with(c)))
+            .map(|(n, ..)| n)
+            .chain(&gift)
+            .any(|n| open(n) && !copies.iter().any(|c| n.starts_with(c)))
             || own_choices(self.chars).iter().any(|c| match c {
                 CostChange::OptionalAdditionalCost { name, .. } => open(name),
                 CostChange::AdditionalCostChoice(v) => v.iter().all(|(n, _)| !paid.contains(n)),

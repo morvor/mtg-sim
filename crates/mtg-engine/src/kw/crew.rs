@@ -160,6 +160,23 @@ fn candidates(g: &Game, p: PlayerId, filter: &Filter, kw: KeywordKind, ctx: &Ctx
         .collect()
 }
 
+/// The creatures `p` could tap to pay a total-power cost for `kw`, each with the power it
+/// counts for, if that's any.
+pub(crate) fn with_power(
+    g: &Game,
+    p: PlayerId,
+    filter: &Filter,
+    kw: KeywordKind,
+    ctx: &Ctx,
+) -> Vec<(ObjectId, i64)> {
+    let mut all = candidates(g, p, filter, kw, ctx)
+        .into_iter()
+        .map(|c| (c, power_for(g, kw, c)))
+        .collect::<Vec<_>>();
+    all.retain(|(_, power)| *power > 0);
+    all
+}
+
 /// Whether `p` could pay "tap any number of [filter] with total power N or greater".
 pub fn total_power_payable(
     g: &Game,
@@ -171,11 +188,8 @@ pub fn total_power_payable(
     ctx: &Ctx,
 ) -> bool {
     let need = g.eval_value(power, ctx);
-    let available: i64 = candidates(g, p, filter, kw, ctx)
-        .into_iter()
-        .map(|c| power_for(g, kw, c).max(0))
-        .sum();
-    available >= need
+    let available = with_power(g, p, filter, kw, ctx);
+    available.iter().map(|(_, power)| power).sum::<i64>() >= need
 }
 
 /// Pays "tap any number of [filter] with total power N or greater": the player chooses
