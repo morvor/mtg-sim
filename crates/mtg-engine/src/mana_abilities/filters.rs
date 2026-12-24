@@ -21,6 +21,9 @@
 //! copy of the game up to the filter, and if it then makes less, the rest is planned anew with
 //! what there is then. If that's too little, both are planned together again in other ways
 //! ([`TooLittle::instead_of`]): without taking what the filter counts, or with the less it makes.
+//!
+//! A filter may also be sacrificed for the mana that pays its own cost
+//! ([`paid_with_its_own_object`]).
 
 use super::*;
 
@@ -60,7 +63,7 @@ pub(super) fn plan_with_filter(
             None => filters.push(vec![s]),
         }
     }
-    filters.iter().take(MAX_FILTERS).find_map(|ways| {
+    let planned = filters.iter().take(MAX_FILTERS).find_map(|ways| {
         let f = &ways[0];
         let others = sources.iter().filter(|s| !s.conflicts_with(f));
         let with = WithFilter {
@@ -74,7 +77,69 @@ pub(super) fn plan_with_filter(
             others: others.cloned().collect(),
         };
         with.plan()
+    });
+    planned.or_else(|| {
+        let mut filters = filters.iter().take(MAX_FILTERS);
+        filters.find_map(|ways| paid_with_its_own_object(g, p, reqs, spend, reserve, ways, sources))
     })
+}
+
+/// The payment of `reqs` with the mana ability of `ways`, whose own mana cost is paid by
+/// sacrificing (or exiling) its own permanent to another mana ability: Blood Celebrant's
+/// "{B}, Pay 1 life: Add one mana of any color." with Phyrexian Tower's "{T}, Sacrifice a
+/// creature: Add {B}{B}." An ability is activated while its source is there; the mana for its
+/// cost is made afterwards (CR 602.2b, 601.2g), and the ability exists independently of its
+/// source (CR 113.7a). So it's planned first, with nothing before it, and pays for itself as
+/// it's activated. Not if its cost taps or sacrifices its permanent (CR 601.2h), nor if other
+/// parts of the cost being paid take objects.
+fn paid_with_its_own_object(
+    g: &Game,
+    p: PlayerId,
+    reqs: &[Req],
+    spend: &SpendContext,
+    reserve: Option<ObjectId>,
+    ways: &[ManaSource],
+    sources: &[ManaSource],
+) -> Option<Plan> {
+    let f = &ways[0];
+    let takes_it = |s: &ManaSource| s.obj != f.obj && s.sac_pool.contains(&f.obj);
+    if f.taps() || f.sacrifices() || !sources.iter().any(takes_it) {
+        return None;
+    }
+    if !spend.cost_needs.is_empty() || !spend.fed.needed.is_empty() {
+        return None;
+    }
+    // What its mana is to be, as if its cost were paid.
+    let mut free = once_paid(ways);
+    free.extend(sources.iter().cloned());
+    let plan = solve_payment(g, p, reqs, spend, &Means::of(g, p, &free))?;
+    let (mut own, types) = plan.into_iter().find(|(s, _)| same_ability(s, f))?;
+    own.mana = f.mana.clone();
+    let mut now = looking_ahead(g);
+    let apart = now.player(p).mana_pool.mana.len();
+    let act = (own, types);
+    crate::costs_export::untracked(|| {
+        activate_planned(&mut now, p, &act, Vec::new(), apart, reserve)
+    })?;
+    if now.is_live(f.obj) {
+        return None;
+    }
+    if now.dirty {
+        now.recompute();
+    }
+    // The rest of the payment, with what there is then.
+    let may_tap = spend.reserve_may_tap;
+    let repeats = units_needed(reqs);
+    let left = sources_inner(&now, p, reserve, may_tap, false, spend.beginning, repeats);
+    let mut plan = vec![act];
+    plan.extend(solve_payment(
+        &now,
+        p,
+        reqs,
+        spend,
+        &Means::of(&now, p, &left),
+    )?);
+    Some(plan)
 }
 
 /// The mana abilities that cost mana which `p` could activate for a payment.

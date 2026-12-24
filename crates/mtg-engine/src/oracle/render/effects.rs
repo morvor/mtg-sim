@@ -6553,6 +6553,7 @@ impl Renderer<'_> {
             .skips_next_this_turn(cond, then, otherwise)
             .or_else(|| self.double_life_total(cond, then, otherwise))
             .or_else(|| self.dig_all_instead(cond, then, otherwise))
+            .or_else(|| self.all_or_none(cond, then, otherwise))
         {
             return s;
         }

@@ -1484,9 +1484,7 @@ impl Tx<'_> {
                     _ => None,
                 };
                 let legal = match t {
-                    Entity::Object(h) => {
-                        crate::attach::enchant_filter(c).is_some_and(|f| g.matches(h, &f, &ctx))
-                    }
+                    Entity::Object(h) => crate::attach::enchants_object(g, id, h),
                     Entity::Player(p) => crate::attach::enchant_player(c)
                         .is_some_and(|pf| g.player_filter_matches(&pf, p, &ctx)),
                 };

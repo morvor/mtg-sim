@@ -2263,6 +2263,11 @@ fn mod_values(g: &Game, mods: &[Modification], layer: Layer, ctx: &Ctx) -> Vec<i
     let mut out = Vec::new();
     for m in mods.iter().filter(|m| m.layer() == layer) {
         match m {
+            // "You control enchanted creature": who "you" are is what another effect in this
+            // layer can change (Confiscate on Control Magic).
+            Modification::SetController(r) => {
+                out.push(g.eval_player(r, ctx).map_or(i64::MIN, |p| i64::from(p.0)))
+            }
             Modification::CdaPT(p, t) | Modification::SetPT(p, t) => {
                 out.push(p.as_ref().map_or(i64::MIN, |v| g.eval_value(v, ctx)));
                 out.push(t.as_ref().map_or(i64::MIN, |v| g.eval_value(v, ctx)));
