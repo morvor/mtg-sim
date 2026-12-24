@@ -19,9 +19,13 @@ Standard library only. Subcommands:
                                when a file changed.
   new-names PREV.jsonl.gz NEW.jsonl.gz OUT
                                Card names in NEW but not in PREV (one per line).
+  sweep-names PREV.jsonl.gz NEW.jsonl.gz PREV_TIERS.tsv NEW_TIERS.tsv NEW_OUT SWEEP_OUT
+                               The counted cards PREV_TIERS doesn't list (new names, and
+                               cards that became legal) into NEW_OUT; those and the cards
+                               whose text changed, which the sweep needs, into SWEEP_OUT.
   cr-diff PREV.txt NEW.txt OUT.json
                                Rule numbers added, removed and changed.
-  report BASE.tsv NEW.tsv NEW_NAMES CR_DIFF.json CR_COVERAGE.md REPO OUT.md
+  report BASE.tsv NEW.tsv NEW_NAMES NEW_CARDS CR_DIFF.json CR_COVERAGE.md REPO OUT.md
                                The markdown report: tiers before (BASE.tsv) and after
                                (NEW.tsv), new cards by tier, new rules without tests
                                (CR_COVERAGE.md from `mtg-tools cr-coverage --write`),
@@ -40,7 +44,7 @@ import urllib.request
 
 BULK_API = "https://api.scryfall.com/bulk-data"
 RULES_PAGE = "https://magic.wizards.com/en/rules"
-UA = {"User-Agent": "mtg-sim-new-set/1.0", "Accept": "application/json;q=0.9,*/*;q=0.8"}
+UA = {"User-Agent": "card-data-refresh/1.0", "Accept": "application/json;q=0.9,*/*;q=0.8"}
 # Scryfall bulk-data type -> file in data/ (and key in manifest.json).
 SCRYFALL_FILES = {
     "oracle_cards": "oracle_cards",
@@ -282,6 +286,35 @@ def new_names(prev, new, out):
     print(f"{len(added)} card names in the new data that the previous data doesn't have")
 
 
+def oracle_texts(path):
+    """Card name -> what the compiler reads: its faces' type lines, costs, texts and stats."""
+    out = {}
+    with gzip.open(path, "rt", encoding="utf-8") as f:
+        for line in f:
+            c = json.loads(line)
+            key = [
+                [x.get(k) for k in ("mana_cost", "type_line", "oracle_text", "power", "toughness",
+                                    "loyalty", "defense")]
+                for x in [c, *(c.get("card_faces") or [])]
+            ]
+            out.setdefault(c["name"], []).append(key)
+    return {n: sorted(map(json.dumps, v)) for n, v in out.items()}
+
+
+def sweep_names(prev_cards, new_cards, prev_tiers, new_tiers, new_out, sweep_out):
+    """The counted cards the previous sweep says nothing about: those the previous tier file
+    doesn't list (new names, and cards that became legal), into `new_out`; these and the
+    ones whose text changed into `sweep_out`."""
+    before, after = read_tiers(prev_tiers), read_tiers(new_tiers)
+    old, new = oracle_texts(prev_cards), oracle_texts(new_cards)
+    listed = [n for n in after if n not in before]
+    changed = [n for n in after if n in before and old.get(n) != new.get(n)]
+    for path, names in ((new_out, listed), (sweep_out, sorted(listed + changed))):
+        with open(path, "w") as f:
+            f.writelines(n + "\n" for n in names)
+    print(f"{len(listed)} new cards in the counted pool, {len(changed)} with a changed text")
+
+
 RULE = re.compile(r"^(\d{3}(?:\.\d+[a-z]*)?)\.?\s+(.*)$")
 
 
@@ -368,10 +401,12 @@ def citations(repo, ids):
     return out
 
 
-def report(base_tsv, new_tsv, names_file, crdiff_json, cr_cov_md, repo, out):
+def report(base_tsv, new_tsv, names_file, listed_file, crdiff_json, cr_cov_md, repo, out):
     base, new = read_tiers(base_tsv), read_tiers(new_tsv)
     with open(names_file) as f:
         new_names = [l.strip() for l in f if l.strip()]
+    with open(listed_file) as f:
+        listed_new = [l.strip() for l in f if l.strip()]
     with open(crdiff_json) as f:
         crd = json.load(f)
     uncovered = uncovered_rules(cr_cov_md)
@@ -386,9 +421,11 @@ def report(base_tsv, new_tsv, names_file, crdiff_json, cr_cov_md, repo, out):
         a = sum(1 for v in new.values() if v[0] == t)
         L.append(f"| {t} | {b} | {a} | {a - b:+d} |")
     L.append(f"| total listed | {len(base)} | {len(new)} | {len(new) - len(base):+d} |\n")
-    listed_new = [n for n in new_names if n in new]
-    L.append(f"## New cards ({len(listed_new)} listed, {len(new_names) - len(listed_new)} "
-             "more names not in the counted pool: tokens, unplayable or unreleased cards)\n")
+    unlisted = sum(n not in new for n in new_names)
+    L.append(f"## New cards ({len(listed_new)} listed, of which "
+             f"{sum(n in new_names for n in listed_new)} have names new in the data and the others "
+             f"became legal; {unlisted} more new names are not in the counted pool: tokens, "
+             "digital-only, unplayable or unreleased cards)\n")
     for t in reversed(TIERS):
         group = [n for n in listed_new if new[n][0] == t]
         L.append(f"### {t} ({len(group)})\n")
@@ -440,6 +477,8 @@ def main(argv):
         refresh_manifests(*args)
     elif cmd == "new-names":
         new_names(*args)
+    elif cmd == "sweep-names":
+        sweep_names(*args)
     elif cmd == "cr-diff":
         cr_diff(*args)
     elif cmd == "report":

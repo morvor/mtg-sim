@@ -38,12 +38,15 @@ reported to Wizards of the Coast (say when and where). *confirmed*: Wizards chan
 confirmed the ruling (say how).
 
 **Entries.** Each entry gives the card the ruling is attached to and the ruling, verbatim
-with its `published_at` date (`- Ruling, <card> (<date>): "<text>"`, one line each); the
+with its `published_at` date (`- Ruling, <card> (<date>): "<text>"`, one line each; `- Former
+ruling, ...` for one that Wizards has since corrected or withdrawn, so that the data no longer
+has it); the
 source it conflicts with, quoted and dated; the evidence (the likely origin, release notes,
 rules changes); what the engine does; and where it is recorded (exemption files, tests and
 register ids, in backticks; test paths are relative to `crates/mtg-engine`). Oracle texts
 and rulings are quoted from Scryfall's bulk data in `data/` (`oracle_cards.jsonl.gz` and
-`rulings.jsonl.gz`, both updated 2026-09-24, per `data/manifest.json`); an Oracle text
+`rulings.jsonl.gz`, both updated 2026-12-24, per `data/manifest.json`; 2026-09-24 until the
+refresh of Dec 24, 2026); an Oracle text
 quoted without a date is the text of that snapshot. Rules text is quoted from
 `data/comprehensive-rules.txt` (effective 2026-11-06); earlier rules text from the archived
 Comprehensive Rules at https://github.com/pit142857/mtg-cr (commit 8351b94f; the files are
@@ -254,7 +257,7 @@ no clear explanation goes to the coordinator as a conflict case first.
 - Ruling, Syndicate Heavy (2024-02-02): "You may pay {W}{B} a maximum of one time for each extort triggered ability. You decide whether to pay when the ability resolves."
 - Ruling, Sorin of House Markov // Sorin, Ravenous Neonate (2024-06-07): "You may pay {W}{B} a maximum of one time for each extort triggered ability. You decide whether to pay when the ability resolves."
 - Conflicts with: the cards' Oracle text, which has one hybrid mana symbol where each ruling has two mana symbols: Taeko "Whenever Taeko attacks, you may pay {U/B}. When you do, target attacking creature can't be blocked this turn."; Slinza "Whenever Slinza or another creature with power 4 or greater enters, you may pay {1}{R/G}. When you do, Slinza fights target creature you don't control."; Syndicate Heavy and Sorin of House Markov (both faces) "Extort (Whenever you cast a spell, you may pay {W/B}. If you do, each opponent loses 1 life and you gain that much life.)", as CR 702.101a defines it: "“Extort” means “Whenever you cast a spell, you may pay {W/B}. If you do, each opponent loses 1 life and you gain life equal to the total life lost this way.”" CR 107.4e: "Each one represents a cost that can be paid in one of two ways, as represented by the two halves of the symbol. A hybrid symbol such as {W/U} can be paid with either white or blue mana, ...": {U/B} is one blue or one black mana, where {U}{B} is two mana, one of each.
-- Evidence: Wizards' own text keeps each hybrid symbol whole; the two-symbol text is only in Scryfall's copy of the rulings (`data/rulings.jsonl.gz`, source "wotc"). The release notes (read in work item web-research-1, Nov 20): the Magic: The Gathering Foundations Release Notes (compiled by Eric Levine, posted 2024-11-01, with the Foundations Jumpstart cards; https://magic.wizards.com/en/news/feature/foundations-release-notes) have Taeko's "You don't choose a target for Taeko's last ability at the time it triggers. Rather, a second "reflexive" ability triggers when you pay {U/B} this way. ..." and Slinza's "... a second "reflexive" ability triggers when you pay {1}{R/G} this way. ...", beside Hurska Sweet-Tooth's "{G/W}"; the Murders at Karlov Manor Release Notes (Eric Levine, posted 2024-01-26, with the Ravnica: Clue Edition cards; https://magic.wizards.com/en/news/feature/murders-at-karlov-manor-release-notes) have Syndicate Heavy's "You may pay {W/B} a maximum of one time for each extort triggered ability. You decide whether to pay when the ability resolves."; the Modern Horizons 3 Release Notes (Eric Levine, posted 2024-05-31; https://magic.wizards.com/en/news/feature/modern-horizons-3-release-notes) have the same words for Sorin of House Markov. Gatherer stores all of them with the symbol whole (its pages' data: "triggers when you pay {U/B} this way", "triggers when you pay {1}{R/G} this way", "You may pay {W/B} a maximum of one time for each extort triggered ability. ..."), drawing a hybrid symbol as two half-symbol images (read as text, its page shows "One blue mana{/}One black mana"). Each ruling is a template filled in with the card's name and cost: Taeko's and Slinza's the reflexive-trigger template, which the data keeps whole on Hurska Sweet-Tooth the same day ("... a second "reflexive" ability triggers when you pay {G/W} this way. ...", 2024-11-08); the extort ruling the one on the 14 other extort cards, where the data has "{W/B}" too ("You may pay {W/B} a maximum of one time for each extort triggered ability. You decide whether to pay when the ability resolves.", Basilica Guards, Crypt Ghast, Syndic of Tithes and 11 more, all 2024-01-12). Kellan, the Kid's "Cease's mana cost is {1}{B}{G}" (2024-04-12) is the same copying error (the Outlaws of Thunder Junction Release Notes and Gatherer: "{1}{B/G}"); it doesn't contradict Kellan's own text and stays cited (noted under "Not yet investigated"). No dated rules or Oracle change is involved. Logged first as a template error, while the release notes couldn't be read (Taeko's found in work item rulings-residue-reflexive-refund, the others in its review); reclassified as a copying error by work item web-research-1. The error is in Scryfall's copy, so a report would go to Scryfall.
+- Evidence: Wizards' own text keeps each hybrid symbol whole; the two-symbol text is only in Scryfall's copy of the rulings (`data/rulings.jsonl.gz`, source "wotc"). The release notes (read in work item web-research-1, Nov 20): the Magic: The Gathering Foundations Release Notes (compiled by Eric Levine, posted 2024-11-01, with the Foundations Jumpstart cards; https://magic.wizards.com/en/news/feature/foundations-release-notes) have Taeko's "You don't choose a target for Taeko's last ability at the time it triggers. Rather, a second "reflexive" ability triggers when you pay {U/B} this way. ..." and Slinza's "... a second "reflexive" ability triggers when you pay {1}{R/G} this way. ...", beside Hurska Sweet-Tooth's "{G/W}"; the Murders at Karlov Manor Release Notes (Eric Levine, posted 2024-01-26, with the Ravnica: Clue Edition cards; https://magic.wizards.com/en/news/feature/murders-at-karlov-manor-release-notes) have Syndicate Heavy's "You may pay {W/B} a maximum of one time for each extort triggered ability. You decide whether to pay when the ability resolves."; the Modern Horizons 3 Release Notes (Eric Levine, posted 2024-05-31; https://magic.wizards.com/en/news/feature/modern-horizons-3-release-notes) have the same words for Sorin of House Markov. Gatherer stores all of them with the symbol whole (its pages' data: "triggers when you pay {U/B} this way", "triggers when you pay {1}{R/G} this way", "You may pay {W/B} a maximum of one time for each extort triggered ability. ..."), drawing a hybrid symbol as two half-symbol images (read as text, its page shows "One blue mana{/}One black mana"). Each ruling is a template filled in with the card's name and cost: Taeko's and Slinza's the reflexive-trigger template, which the data keeps whole on Hurska Sweet-Tooth the same day ("... a second "reflexive" ability triggers when you pay {G/W} this way. ...", 2024-11-08); the extort ruling the one on the 14 other extort cards, where the data has "{W/B}" too ("You may pay {W/B} a maximum of one time for each extort triggered ability. You decide whether to pay when the ability resolves.", Basilica Guards, Crypt Ghast, Syndic of Tithes and 11 more, all 2024-01-12). Kellan, the Kid's former "Cease's mana cost is {1}{B}{G}" (2024-04-12; corrected in the data of 2026-12-24) was the same copying error (the Outlaws of Thunder Junction Release Notes and Gatherer: "{1}{B/G}"); it doesn't contradict Kellan's own text and stays cited (noted under "Not yet investigated"). No dated rules or Oracle change is involved. Logged first as a template error, while the release notes couldn't be read (Taeko's found in work item rulings-residue-reflexive-refund, the others in its review); reclassified as a copying error by work item web-research-1. The error is in Scryfall's copy, so a report would go to Scryfall.
 - Engine: as the cards say: one blue or one black mana pays Taeko's {U/B}, two mana ({1} and one red or green) pay Slinza's {1}{R/G}, and one white or one black mana pays extort's {W/B}; the reflexive abilities then target as their rulings say, and extort is paid at most once for each trigger, as it resolves.
 - Recorded: exemptions `docs/rulings-exemptions/rulings-P130.tsv` (Taeko's "when you pay {U}{B} this way" and Slinza's "when you pay {1}{R}{G} this way") and `docs/rulings-exemptions/rulings-P214.tsv` (the extort ruling's "You may pay {W}{B}", for both cards); the rest of each ruling stays cited; register `ruling-contradicting-oracle-gives-way`; tests `tests/rulings/r_residue_reflexive_refund.rs` (`taeko_targets_an_attacking_creature_after_paying`, `slinza_pays_its_hybrid_cost_with_two_mana`), `tests/rulings/r_s07_extort.rs` (`extort_is_paid_at_most_once_per_trigger_as_it_resolves`).
 
@@ -749,12 +752,12 @@ no clear explanation goes to the coordinator as a conflict case first.
 
 ### The Golden-Gear Colossus: "only transforming double-faced cards and transforming tokens can transform"
 - Kind: outdated
-- Status: open for review
-- Ruling, Tetzin, Gnome Champion // The Golden-Gear Colossus (2023-11-10): "You can target any double-faced artifact you control with The Golden-Gear Colossus's triggered ability, but only transforming double-faced cards and transforming tokens can transform. Choosing an artifact represented by a modal double-faced card (Pestilent Cauldron from Strixhaven, for example) won't cause that permanent to transform."
+- Status: confirmed
+- Former ruling, Tetzin, Gnome Champion // The Golden-Gear Colossus (2023-11-10): "You can target any double-faced artifact you control with The Golden-Gear Colossus's triggered ability, but only transforming double-faced cards and transforming tokens can transform. Choosing an artifact represented by a modal double-faced card (Pestilent Cauldron from Strixhaven, for example) won't cause that permanent to transform."
 - Conflicts with: CR 701.27a (as above). The Golden-Gear Colossus: "Whenever The Golden-Gear Colossus enters or attacks, transform up to one other target double-faced artifact you control. ..."
-- Evidence: the ruling (2023-11-10) gives the old rule as its reason, outdated by the same Marvel's Spider-Man CR update (effective 2025-09-19), dated in the entry for the modal double-faced cards' "can't be transformed" above. Its example still holds for another reason: Pestilent Cauldron's other face, Restorative Burst, is a sorcery, and a permanent doesn't transform into an instant or sorcery face (CR 701.27e). A modal double-faced artifact whose other face is a permanent face (Tergrid's Lantern, the back face of Tergrid, God of Fright) would transform. Cited for its example, with a dated comment (work item ruling-conflicts-1, with cases 11, 12 and 21). Scryfall's data of Dec 22, 2026, has the ruling corrected by Wizards (compared in work item research-settled-2, Dec 23); once `data/` is refreshed this entry can be marked confirmed.
+- Evidence: the ruling (2023-11-10) gives the old rule as its reason, outdated by the same Marvel's Spider-Man CR update (effective 2025-09-19), dated in the entry for the modal double-faced cards' "can't be transformed" above. Its example still holds for another reason: Pestilent Cauldron's other face, Restorative Burst, is a sorcery, and a permanent doesn't transform into an instant or sorcery face (CR 701.27e). A modal double-faced artifact whose other face is a permanent face (Tergrid's Lantern, the back face of Tergrid, God of Fright) would transform. Cited for its example, with a dated comment (work item ruling-conflicts-1, with cases 11, 12 and 21). Corrected by Wizards, with the date left as it was: since the refresh of Dec 24, 2026, the ruling reads "You can target any double-faced artifact you control with The Golden-Gear Colossus's triggered ability. Due to a 2025 rules change, all double-faced cards and transforming tokens can transform." Nothing is left to report.
 - Engine: the Colossus can target any double-faced artifact you control; a modal double-faced one transforms only if its other face is a permanent face.
-- Recorded: no exemption: cited for its example; test `tests/rulings/r_p226_golden_gear_colossus.rs` (`golden_gear_colossus_can_target_pestilent_cauldron_but_it_doesnt_transform`).
+- Recorded: no exemption: the corrected ruling is cited; test `tests/rulings/r_p226_golden_gear_colossus.rs` (`golden_gear_colossus_can_target_pestilent_cauldron_but_it_doesnt_transform`).
 
 ### Dance of the Dead: two Dances on one creature
 - Kind: outdated
@@ -1122,6 +1125,27 @@ no clear explanation goes to the coordinator as a conflict case first.
 - Engine: an attacking commander is exiled and counts, and its owner may then move it as a state-based action (the two halves are tested separately).
 - Recorded: no exemption: the ruling is cited without the example; tests `tests/rulings/r_p080_spells.rs` (`settle_the_wreckage_exiles_hexproof_attackers_and_counts_them`), `tests/cr/r903_commander.rs` (`a_commander_newly_in_a_graveyard_or_exile_may_go_to_the_command_zone`).
 
+## Withdrawn rulings
+
+Rulings that tests cited and Wizards has since withdrawn: gone from Scryfall's data of
+2026-12-24 and from the card's Gatherer page (read on Dec 24, 2026), with no newer wording of
+the same statement. None contradicted the rules, so none was an entry above; the engine still
+does what each said, from the rules now named in its test. (A ruling reworded in place is
+re-cited in its new words and isn't listed.)
+
+- **Reflecting Pool** (2004-10-04): "Any replacement effects are considered by Reflecting Pool
+  when determining the types of mana a land can produce." Its other four rulings of 2004 and
+  2008 were replaced by four of 2025-07-25 (the Edge of Eternities release). CR 106.7 says it:
+  "... taking into account any applicable replacement effects in any possible order." Test
+  `tests/rulings/r_p199_lands_and_legends.rs` (`reflecting_pool_considers_replacement_effects`).
+- **Mutavault** (2008-04-01): "Although Mutavault has all creature types while it's animated, it
+  does not have the changeling keyword ability." Replaced, with the ruling of 2008-08-01 about
+  attacking, by one ruling of 2025-07-25 about attacking. Test
+  `tests/cards/planeswalkers_modal_becomes.rs` (`mutavault_has_all_creature_types_but_not_changeling`).
+- **Engineered Explosives** (2020-08-07): "Tokens that aren't a copy of something else don't have
+  a mana cost. Anything without a mana cost normally has a mana value of 0." Its rulings are
+  dated 2026-10-07 now. CR 202.3a says it. Test `tests/cards/vg2d_destroy_3.rs`.
+
 ## Not yet investigated
 
 Possible further instances found while compiling this log. They haven't been through the
@@ -1212,6 +1236,8 @@ decides whether they become a conflict case.
   (`tests/rulings/r_p154_free_casts.rs`, `kellan_uses_the_mana_value_of_the_split_half_cast`:
   Cooperate cast by aftermath has mana value 3, not the combined 7, and Cease cast from
   hand has mana value 2, not 3 or the combined 8).
+  Corrected since: in the data of 2026-12-24 (and on Gatherer) the ruling has "{1}{B/G}",
+  with the same date. Nothing is left to report.
 - **Palladia-Mors, the Ruiner** (rulings-P196 review): "If a triggered ability triggers at
   the same time that Paladia-Mors deals damage for the first time, targets are chosen for
   that ability after Palladia-Mors no longer has hexproof." (2018-07-13) spells the card's

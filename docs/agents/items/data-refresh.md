@@ -5,6 +5,10 @@ research-settled-1 and leftovers-dec23-1 have landed (Dec 24). The CR here is al
 out. New rulings and Oracle changes can settle or contradict register entries: compare every changed ruling and Oracle text of a card an entry
 names, and report any that touches an entry the user decided instead of changing it.
 
+**Done Dec 24** (data of 2026-12-24). Part 1 didn't apply: the newest CR is still 2026-11-06. Part 2's plan is docs/agents/card-support-plan-7.md
+(`cards7-*`) and docs/agents/items/rulings-oct26.md (the new rulings, and Part 3's release notes, listed in docs/release-notes/). The register
+report is docs/agents/reports/data-refresh-register.md. The items themselves are still to run.
+
 WHY: docs/agents/finish-line-plan.md, phase C item C3 and decision D6. The data files are the
 source of truth (CLAUDE.md): Scryfall bulk data of 2026-09-24 and the CR effective 2026-09-25.
 Only the user updates them (Nov 4: "No new card data for now"). When they do, two things

@@ -94,12 +94,14 @@ Decided 2026-10-01.
 
 Decided 2026-10-02.
 
-- **Scope:** about 2,050 paper cards with no format where they are legal or restricted:
-  playtest cards (737), Un-set cards that aren't legal anywhere (474, including the acorn
-  cards), planes and phenomena (212), cards from sets that weren't out yet when the data
-  was fetched on 2026-09-24 (189, from Star Trek and three Commander products), schemes
-  (102), cards banned everywhere (34: the 9 ante cards and 25 conspiracies), vanguards and
-  memorabilia. All the dexterity cards but Chaos Orb and Falling Star are in this group
+- **Scope:** 1,999 paper cards with no format where they are legal or restricted (data of
+  2026-12-24): playtest cards and Un-set cards that aren't legal anywhere (including the
+  acorn cards), planes and phenomena, schemes (102), cards banned everywhere (the 9 ante
+  cards and the conspiracies), vanguards, memorabilia, and 10 previewed cards of sets that
+  aren't out yet (Marvel: Darkhold Destiny and Nauctis: The Sunken Realm Commander). The 189
+  unreleased cards that were here with the data of 2026-09-24 (Star Trek and three Commander
+  products) are out and counted now. Seven previewed cards of Nauctis: The Sunken Realm
+  (2027-02-05) are counted already: Scryfall lists them as legal in its "future" format. All the dexterity cards but Chaos Orb and Falling Star are in this group
   (those two are legal or restricted in Old School; see "Dexterity cards" below).
 - **Already implemented:** the variant and ante rules themselves (Planechase, Archenemy,
   Vanguard, Conspiracy draft, ante; CR 407 and 900-905) are in the engine and tested, and

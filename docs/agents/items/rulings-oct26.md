@@ -1,0 +1,32 @@
+# rulings-oct26: the rulings the data refresh of Dec 24 brought
+
+WHY: the refresh added 486 ruling texts that no test covers (492 OPEN with the 6 there were before; `python3 scripts/rulings_batches.py summary`),
+and 619 card notes that Wizards published and Scryfall lacks (`docs/release-notes/README.md`). The script regrouped every text into 230 batches, so
+**a batch id (P001 ...) no longer names the texts it named before Dec 24**, and the new texts are spread over 162 of them, one to thirteen in each.
+So they are worked by set, not by batch.
+
+Each item is a rulings batch in every respect (the "Rulings batch" brief in docs/agents/worker.md). Tests go in
+`crates/mtg-engine/tests/rulings/r_oct26_<n>.rs`. Its texts:
+
+| Slug | Texts | How to list them |
+|---|---:|---|
+| `rulings-oct26-1` | 144 | Reality Fracture and its Commander decks: `python3 scripts/rulings_batches.py open fra frc` |
+| `rulings-oct26-2` | about 117 | Star Trek, cards from A to K: `python3 scripts/rulings_batches.py open trk`, the first half |
+| `rulings-oct26-3` | about 116 | Star Trek, the second half |
+| `rulings-oct26-4` | about 110 | Star Trek Commander and the few others: `python3 scripts/rulings_batches.py open`, what is left after 1 to 3 |
+| `rulings-notes-1` | 160 | release notes, batches N01 and N02 (Marvel Super Heroes) |
+| `rulings-notes-2` | 160 | N03 and N04 (Marvel Super Heroes) |
+| `rulings-notes-3` | 160 | N05 (Marvel Super Heroes) and N06 (Marvel Super Heroes, Mystery Booster Commander Edition) |
+| `rulings-notes-4` | 139 | N07 and N08 (Mystery Booster Commander Edition, Reality Fracture, Star Trek) |
+
+Order: after the `cards7` items, which make the cards playable (docs/agents/card-support-plan-7.md); 1 and the notes on Marvel Super Heroes don't
+depend on them.
+
+Read first:
+
+- `docs/agents/reports/data-refresh-register.md`: the new rulings that bear on register entries. The dilemma tests
+  (`tests/cr/r700_017_dilemma.rs`) can now cite Seven of Nine's and Cmdr. Troi's rulings, and `history-counts-players-who-left` Own the Day's.
+- Many of the notes repeat a ruling in new words ("If a creature has {X} in its mana cost, X is 0 ..."): cite the note in the test that covers the ruling, if
+  the card's wording is the same. The wording that differs is where the bugs are: Dauthi Voidwalker's note says "own" where the ruling says
+  "control", and Chaos Warp's adds battles to the permanents that can enter.
+- Draconic Visitor's ruling (a token-creation replacement doesn't see what Mycosynth Lattice will make of the token) is worth a test by itself.
