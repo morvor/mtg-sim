@@ -205,7 +205,11 @@ afterwards).
    object, which the reference can't relate to the permanent; the reference offers a
    permanent that can't be sacrificed (Assault Suit) for a cost all the same, and counts it
    (Lotus Vale's two lands, CR 118.3), so a group with such a permanent and an effect that
-   has a player sacrifice something is skipped (user-decisions-dec23-c).
+   has a player sacrifice something is skipped (user-decisions-dec23-c); an "if you cast it"
+   or "for each ... you control" of an entering permanent is logged as it is for the player
+   it was going to enter under, so its entry is skipped if an effect has it enter under
+   another player's control (Nine-Lives Familiar with Gather Specimens, CR 614.12;
+   user-decisions-dec23-c).
 
 ## Sources
 

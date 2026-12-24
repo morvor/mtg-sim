@@ -91,7 +91,7 @@ fn unattached(part: &CostPart) -> Option<(&Filter, usize)> {
 }
 
 /// What one cost part takes, if it takes objects other than the source.
-fn need_of(
+pub(crate) fn need_of(
     g: &Game,
     p: PlayerId,
     part: &CostPart,

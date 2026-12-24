@@ -1158,7 +1158,9 @@ fn plan_effect(
             if yes {
                 // "Do this only once each turn." (as `Game::exec` notes it).
                 let before = crate::once_each_turn::chosen(g, ctx);
-                let plan = plan(g, effect, ctx, p, earlier);
+                // Only what the rest can be done with is offered first (CR 608.2d).
+                let narrowed = crate::draw_rules::possible_first_choice(g, effect, ctx);
+                let plan = plan(g, narrowed.as_ref().unwrap_or(effect), ctx, p, earlier);
                 crate::once_each_turn::performed(g, ctx, before, !plan.does_nothing());
                 plan
             } else {
@@ -1416,7 +1418,7 @@ fn plan_effect(
                 let mut h = hand;
                 h.shuffle(g.rng_for(q));
                 h.into_iter().take(k as usize).collect()
-            } else if crate::discard_rules::already_chosen(filter, k, &hand) {
+            } else if crate::discard_rules::no_choice(filter, n, k, &hand) {
                 hand
             } else {
                 g.ask_objects(q, ctx.source, "Choose cards to discard", hand, k, k)

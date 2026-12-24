@@ -25,7 +25,8 @@ use crate::coverage::{tracked_abilities, Focus, Tracked, Usage, Use};
 use crate::decks::DeckList;
 use crate::runner::{kind_of, play, GameSpec, Outcome};
 use mtg_engine::card::Layout;
-use mtg_engine::types::{CardType, Supertype};
+use mtg_engine::draft::{Draft, DraftInfo, DraftStyle};
+use mtg_engine::types::{CardType, Color, Supertype};
 use mtg_engine::*;
 use rand::rngs::StdRng;
 use rand::seq::SliceRandom;
@@ -220,6 +221,8 @@ pub struct Setup {
     pub config: GameConfig,
     pub decks: Vec<DeckList>,
     pub commanders: Vec<Vec<SmolStr>>,
+    /// The draft the players' decks come from, for a card that refers to it.
+    pub draft: DraftInfo,
     /// What kind of game: "standard", "commander", "planechase", ...
     pub kind: &'static str,
 }
@@ -287,6 +290,101 @@ const PHRASES: [(&str, &str); 18] = [
         "destroy target",
     ),
 ];
+
+/// Cards that can hardly be cast, or not at all, in games of random cheap spells of their
+/// colors, and cards to put in the decks with them that make them castable: a target of
+/// another color, nonbasic lands, big permanents, spells from graveyards, mana.
+const HELPERS: [(&str, &[&str]); 36] = [
+    ("Aura Finesse", &["Flight", "Arcane Flight", "Flying Men"]),
+    ("Blue Elemental Blast", &["Raging Goblin", "Dragon Fodder"]),
+    ("Brace for Impact", &["Watchwolf", "Goblin Legionnaire"]),
+    // Colorless creature cards that stay in hand.
+    (
+        "Calamity of the Titans",
+        &[
+            "Eldrazi Devastator",
+            "Breaker of Armies",
+            "Kozilek's Channeler",
+        ],
+    ),
+    ("Chained to the Rocks", &["Raging Goblin", "Dragon Fodder"]),
+    ("Chef's Kiss", &["Shock", "Lightning Bolt", "Raging Goblin"]),
+    ("Combust", &["Flying Men", "Savannah Lions"]),
+    ("Confront the Past", &["Liliana of the Veil"]),
+    ("Crumble to Dust", &["Great Furnace"]),
+    (
+        "Daybreak Coronet",
+        &["Holy Strength", "Savannah Lions", "Hyena Umbra"],
+    ),
+    ("Despark", &["Juggernaut", "Su-Chi"]),
+    ("Devout Decree", &["Raging Goblin", "Vampire Lacerator"]),
+    (
+        "Earthquake Dragon",
+        &[
+            "Scaled Nurturer",
+            "Dragon Hatchling",
+            "Dragon Whelp",
+            "Shivan Dragon",
+        ],
+    ),
+    ("Encase in Ice", &["Llanowar Elves", "Raging Goblin"]),
+    (
+        "Feast of Blood",
+        &["Vampire Lacerator", "Vampire Interloper"],
+    ),
+    (
+        "Flashfreeze",
+        &["Raging Goblin", "Dragon Fodder", "Llanowar Elves"],
+    ),
+    ("Hex", &["Memnite", "Ornithopter", "Dragon Fodder"]),
+    ("Hindering Light", &["Unsummon", "Vapor Snag", "Flying Men"]),
+    ("Humble the Brute", &["Juggernaut", "Su-Chi"]),
+    (
+        "It That Betrays",
+        &["Sol Ring", "Worn Powerstone", "Thran Dynamo"],
+    ),
+    (
+        "Karador, Ghost Chieftain",
+        &["Stitcher's Supplier", "Satyr Wayfinder", "Llanowar Elves"],
+    ),
+    ("Laquatus's Disdain", &["Think Twice", "Faithless Looting"]),
+    ("Lava Blister", &["Great Furnace"]),
+    ("Mind Harness", &["Llanowar Elves", "Raging Goblin"]),
+    (
+        "Mutiny",
+        &["Dragon Fodder", "Krenko's Command", "Raging Goblin"],
+    ),
+    ("Outwit", &["Lava Spike", "Shock"]),
+    ("Postmortem Lunge", &["Stitcher's Supplier", "Memnite"]),
+    ("Radiant's Judgment", &["Juggernaut", "Su-Chi"]),
+    (
+        "Red Elemental Blast",
+        &["Flying Men", "Merfolk of the Pearl Trident"],
+    ),
+    ("Regicide", &["Raging Goblin", "Savannah Lions"]),
+    ("Spell Blast", &["Ornithopter", "Memnite", "Flying Men"]),
+    ("Suffocation", &["Shock", "Lightning Bolt", "Lava Spike"]),
+    ("Terminal Criticism", &["Raging Goblin", "Flying Men"]),
+    (
+        "Time Lord Regeneration",
+        &["Susan Foreman", "The Master, Formed Anew"],
+    ),
+    ("Uncontrolled Infestation", &["Great Furnace"]),
+    ("Volcanic Offering", &["Great Furnace", "Raging Goblin"]),
+];
+
+/// The draft before a game with `def`, whose text refers to it ("the colors chosen as you
+/// drafted cards named Regicide"): each of two players drafted one, red, white and green
+/// being chosen (CR 905.2b).
+fn drafted(def: &Arc<CardDef>) -> DraftInfo {
+    let packs = vec![vec![vec![def.clone()]]; 2];
+    let mut draft = Draft::new(packs, DraftStyle::Conspiracy, 1);
+    for p in [PlayerId(0), PlayerId(1)] {
+        draft.preset_colors(p, [Color::Red, Color::White, Color::Green]);
+        draft.pick(p, &[0]).expect("the only card of the pack");
+    }
+    draft.finish().1
+}
 
 impl<'a> Picker<'a> {
     pub fn new(pool: &'a [PoolCard]) -> Self {
@@ -575,7 +673,21 @@ impl<'a> Picker<'a> {
                 }
             }
         }
-        extra_filler.extend(self.synergy(x, mask, rng));
+        let helpers = HELPERS
+            .iter()
+            .find(|(n, _)| *n == name)
+            .map_or(&[][..], |(_, with)| with);
+        for c in helpers {
+            // (One below the tier the sweep is limited to, `--cards`, isn't in the pool.)
+            let Some(i) = self.pool.iter().position(|x| x.def.name == **c) else {
+                continue;
+            };
+            mask |= self.pool[i].mask;
+            extra_filler.extend(std::iter::repeat_n(self.def(i), 4));
+        }
+        if helpers.is_empty() {
+            extra_filler.extend(self.synergy(x, mask, rng));
+        }
         let colors: Vec<usize> = (0..5).filter(|c| mask & (1 << c) != 0).collect();
         let land = |i: usize| -> SmolStr {
             if wastes && i % 3 == 2 {
@@ -648,6 +760,9 @@ impl<'a> Picker<'a> {
                 .filter(|n| *n != name)
                 .collect();
             names.shuffle(rng);
+            // The cards chosen to go with it are drawn first, two of each.
+            let first = helpers.iter().chain(helpers).map(|c| SmolStr::new(c));
+            names.splice(0..0, first);
             let mut filler_names = names.into_iter();
             while top.len() < 7 {
                 match filler_names.next() {
@@ -682,6 +797,11 @@ impl<'a> Picker<'a> {
             config,
             decks,
             commanders,
+            draft: if x.text.contains("as you draft it") {
+                drafted(&x.def)
+            } else {
+                DraftInfo::default()
+            },
             kind,
         }
     }
@@ -849,6 +969,7 @@ fn run_card(picker: &Picker, index: usize, o: &Options, out: &Mutex<()>) -> Card
             logging: true,
             check: o.check,
             commanders: setup.commanders,
+            draft: setup.draft,
             focus: Some(focus.clone()),
             usage: Some(usage.clone()),
         };
@@ -1325,6 +1446,15 @@ mod tests {
             .collect::<Vec<_>>()
             .join("\n");
         wants_wastes(&def, &text)
+    }
+
+    #[test]
+    fn every_helper_is_a_card() {
+        for (name, with) in HELPERS {
+            for n in std::iter::once(&name).chain(with) {
+                assert!(CardDb::global().get(n).is_some(), "{n}");
+            }
+        }
     }
 
     #[test]

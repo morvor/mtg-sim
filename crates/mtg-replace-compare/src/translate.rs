@@ -759,6 +759,31 @@ fn has_a_player_sacrifice(g: &Group) -> bool {
     })
 }
 
+/// Whether an entering permanent's own effect has a condition or an amount about "you" ("enters
+/// with eight revival counters on it if you cast it", "a +1/+1 counter on it for each creature
+/// you control") and another effect has it enter under another player's control (Gather
+/// Specimens). Ours works it out for that player; the log has it as it was when the event was
+/// proposed, for the player the permanent would have entered under.
+fn enters_for_another_player_than_logged(rec: &Record) -> bool {
+    let EvSnap::Move {
+        obj, controller, ..
+    } = &rec.event
+    else {
+        return false;
+    };
+    let Some(e) = &rec.entering else { return false };
+    let about_you = e
+        .repls
+        .iter()
+        .any(|x| (x.cond.is_some() || x.amount.is_some()) && x.def.to_string().contains("You\""));
+    let default = controller.unwrap_or(e.owner);
+    about_you
+        && rec.results.iter().any(|n| {
+            matches!(n, EvSnap::Move { obj: o, to, controller: c, .. }
+                if o == obj && to == "battlefield" && c.unwrap_or(default) != default)
+        })
+}
+
 /// Builds the reference's input for a group (without the policy, see `compare`).
 pub fn translate(g: &Group) -> Result<Translated, Skip> {
     let first = g.primary[0];
@@ -923,6 +948,12 @@ pub fn translate(g: &Group) -> Result<Translated, Skip> {
     {
         return Err(
             "a sacrifice an effect calls for while a permanent can't be sacrificed (the reference offers it all the same)"
+                .into(),
+        );
+    }
+    if g.all().any(enters_for_another_player_than_logged) {
+        return Err(
+            "an entering permanent's \"if you ...\" or \"for each ... you ...\" as an effect has it enter under another player's control (the log has it for the player it would have entered under)"
                 .into(),
         );
     }

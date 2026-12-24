@@ -54,6 +54,10 @@ top: the other card is on top after the shuffle: keep (85: Long 2018, Milne 2017
 62 (added 01:25 Dec 24, from engine-fixes-dec23) `permanent-cant-be-attacked-at-declaration`: The Aetherspark attached to a creature "can't be attacked": Hero of Bladehold's tokens can still enter attacking it: keep (85: 508.4c, Tabak 2016) |
 63 (same) `could-produce-with-an-x-in-the-cost`: Reflecting Pool beside Dreadship Reef with no counters: X counts as 1 or more, so it can make blue or black: keep (85: 106.7) | 64 (same; a policy) `source-exiled-or-exerted-for-mana-last`:
 automatic payment may exile or exert a permanent for mana (Ether, Arena of Glory) as a last resort: keep
+65 (added 02:25 Dec 24, from engine-fixes-dec23-5; a policy) `unaffordable-choices-arent-offered`: targets, numbers of targets, modes and X that no way of paying could complete aren't offered: keep | 66 (same)
+`flagbearer-among-the-announced-number`: "up to two targets" and a Flagbearer: you may announce none; with one or more, a Flagbearer must be among them: keep (80: 601.2c) | 67 (same) `copy-keeps-the-defending-player`: Twincast on
+Yare: the copy keeps the original's defending player: keep (75: 707.10) | 68 (same) `drawing-once-for-each-age-counter-is-drawing-multiple-cards`: Psychic Vortex with Spirit of the Labyrinth and two age counters can't be paid: keep
+(80: 121.2b, 702.24a)
 
 C. Project: 32 merge PR #4: done Dec 23, 21:07 | 33 card-data refresh once the running workers land (row 55) | 34 judge-audit-3 (row 51), roundtrip-probe-1, property-tests-3 (row 58): start | 35 RulesGuru's ~20
 unregistered questions (asked because expert Q&A corpora weren't approved) | 36 CLAUDE.md: scheduled CI and stack-diff (a worker's edit was refused by a permission check)

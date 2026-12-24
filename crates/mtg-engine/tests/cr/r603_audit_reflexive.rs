@@ -12,7 +12,7 @@ use mtg_engine::testing::*;
 use mtg_engine::types::*;
 use mtg_engine::*;
 
-/// Queues the answers for "you may pay [cost] any number of times" paying it `n` times:
+/// Queues the answers for "you may pay {G} up to three times" paying it `n` times:
 /// "yes" to the "may", "yes" to each payment, then "no" (just "no" for none).
 fn pay_times(t: &mut TestGame, p: PlayerId, n: usize) {
     if n > 0 {
@@ -22,6 +22,11 @@ fn pay_times(t: &mut TestGame, p: PlayerId, n: usize) {
         t.answer_yes(p, true);
     }
     t.answer_yes(p, false);
+}
+
+/// Scripts paying a cost "any number of times" as `n` times, in one answer.
+fn pay_number(t: &mut TestGame, p: PlayerId, n: i64) {
+    t.answer(p, DecisionKind::Number, Answer::Number(n));
 }
 
 #[test]
@@ -42,7 +47,7 @@ fn paying_a_cost_several_times_triggers_the_reflexive_ability_once() {
         1,
         "the enters ability"
     );
-    pay_times(&mut t, P0, 3);
+    pay_number(&mut t, P0, 3);
     t.resolve();
     let adv = t.g.current(adv);
     // The reflexive ability is on the stack, once; the counters aren't there yet.
@@ -62,7 +67,7 @@ fn not_paying_the_cost_triggers_nothing() {
     let adv = t.hand(P0, "Intrepid Adversary");
     t.cast(P0, adv).go();
     t.resolve();
-    pay_times(&mut t, P0, 0);
+    pay_number(&mut t, P0, 0);
     t.resolve();
     assert_eq!(t.stack_len(), 0);
     assert_eq!(t.counters(t.g.current(adv), "valor"), 0);
@@ -239,9 +244,7 @@ fn a_reflexive_ability_of_an_enters_ability_isnt_caused_by_the_permanent_enterin
     assert_eq!(triggers_of(&t, "Intrepid Adversary"), 1, "P0 paid {{2}}");
     // P0 pays {1}{W} once. The "When you pay this cost one or more times" ability
     // triggers on that payment, not on the Adversary entering.
-    t.answer_yes(P0, true);
-    t.answer_yes(P0, true);
-    t.answer_yes(P0, false);
+    pay_number(&mut t, P0, 1);
     t.resolve();
     assert_eq!(
         triggers_of(&t, "Intrepid Adversary"),

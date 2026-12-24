@@ -160,10 +160,10 @@ Fields that would be empty, false, zero or absent are omitted throughout.
 | `priority` | `choose_one` | Every legal action (CR 117.1): pass (always option 0), each castable spell with each way of casting it, each land play, each activated ability, each mana ability, each special action, and conceding (always last). |
 | `mulligan` | `yes_no` | yes = take a mulligan, no = keep (CR 103.5). |
 | `put_on_bottom` | `choose_many` (exactly n) | Cards in hand (London mulligan). |
-| `choose_modes` | `choose_many` | Only the modes that may be chosen (CR 700.2); with pawprints, each option has a `cost` and the spec a `budget` (CR 700.2i). |
+| `choose_modes` | `choose_many` | Only the modes that may be chosen (CR 700.2); with pawprints, each option has a `cost` and the spec a `budget` (CR 700.2i). When modes have costs (spree) and not every set of them could be paid for together, the spec lists the sets that could as `combinations` (CR 118.3, 700.2h). |
 | `choose_x` | `number` | The value of X (CR 107.3), between the spec's `min` (1 when the text says "X can't be 0", CR 107.3a) and `max`. |
 | `casting_method` | `choose_one` | Ways to cast a spell. |
-| `optional_cost` | `yes_no`, or `number` for a cost that may be paid any number of times (multikicker) | Asked only if the cost can be paid with the rest of the spell's total cost (CR 118.3) and leaves it enough targets. A `number` goes up to `max`, the most times it can be paid (absent if there's no limit). |
+| `optional_cost` | `yes_no`, or `number` for a cost that may be paid any number of times (multikicker) | Asked only if the cost can be paid with the rest of the spell's total cost (CR 118.3) and leaves it enough targets. A `number` goes from `min`, the fewest times it must be paid for the spell to be paid for ("costs {2} less to cast for each creature sacrificed this way"), up to `max`, the most times it can be paid (absent if there's no limit). |
 | `targets` | `choose_many` | Legal targets for one target slot (CR 115). |
 | `divide` | `divide` | Recipients of damage or counters divided as the spell is cast (CR 601.2d). |
 | `yes_no` | `yes_no` | "You may …" |
@@ -253,7 +253,7 @@ array included, is invalid). `id` is optional; when present it must be the reque
 | `answer.type` | Answer | Rules |
 |---|---|---|
 | `choose_one` | `{"index": 3}` | A valid option index. |
-| `choose_many` (`min`, `max`, `distinct`, `budget`?) | `{"indices": [0, 2]}` | Between `min` and `max` indices; each at most once if `distinct`; at most `group_max` options of a group; option `cost`s totalling at most `budget`. |
+| `choose_many` (`min`, `max`, `distinct`, `budget`?, `combinations`?) | `{"indices": [0, 2]}` | Between `min` and `max` indices; each at most once if `distinct`; at most `group_max` options of a group; option `cost`s totalling at most `budget`; with `combinations`, one of those sets of indices (choosing others is an illegal casting, which is reversed, CR 734.1). |
 | `order` | `{"indices": [2, 0, 1]}` | A permutation of all option indices, first first. |
 | `number` (`min`, `max`?) | `{"number": 2}` | `min` ≤ n ≤ `max` (no upper bound if `max` is absent). |
 | `divide` (`total`, `min_each`) | `{"numbers": [2, 1]}` | One number per option, each ≥ `min_each`, adding up to `total`. |
@@ -527,6 +527,13 @@ Compatible additions to version 1:
   chosen together (cards with different names, targets with different controllers, a total
   mana value, modes that can be paid for together; it could be more); a question asked for
   each of several objects or players names the one it's about.
+* 2026-12-23: `choose_modes` may list the sets of modes that can be paid for together as
+  `combinations`; `targets` offers only the targets, and numbers of them, that a spell whose
+  cost depends on them can be paid for with, and `choose_x` counts the reductions that
+  targets still to be chosen can give; which cards to discard isn't asked for "discards all
+  nonland cards"; "you may pay {1}{G} any number of times" is one
+  `choose_number` (it was a yes-or-no question and another for each payment).
+* 2026-12-23: the `min` of a repeatable `optional_cost` can be more than 0 (it was always 0).
 * 2026-12-23: a hybrid symbol of a spell's or ability's cost whose half changes its total
   cost once cost reductions apply (CR 601.2b, 601.2f) is asked about (`choose_option`,
   "How will you pay {2/U}?") as the spell or ability is proposed, before its targets; any

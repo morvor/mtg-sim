@@ -3,8 +3,9 @@
 
 use mtg_engine::replace_log::capture;
 use mtg_engine::testing::*;
+use mtg_engine::turn::Step;
 use mtg_engine::*;
-use mtg_replace_compare::compare::Status;
+use mtg_replace_compare::compare::{Comparison, Status};
 use mtg_replace_compare::{compare_records, scenarios};
 
 fn statuses(name: &str) -> Vec<Status> {
@@ -220,6 +221,50 @@ fn a_sacrifice_isnt_compared_while_a_permanent_cant_be_sacrificed() {
         assert!(
             !st.is_empty() && st.iter().all(as_expected),
             "{equipped}: {st:?}"
+        );
+    }
+}
+
+/// Nine-Lives Familiar ("enters with eight revival counters on it if you cast it") taken by
+/// Gather Specimens as it enters: ours judges the condition for the player it enters under,
+/// who didn't cast it (CR 614.12); the log, and so the reference, has it as the event was
+/// proposed, for the player who did. That entry is skipped, with that reason; without Gather
+/// Specimens it agrees.
+#[test]
+fn an_if_you_condition_isnt_compared_when_the_permanent_enters_for_another_player() {
+    for taken in [false, true] {
+        let (_, recs) = capture("nine_lives_familiar", || {
+            let mut t = TestGame::new(2);
+            t.set_step(P0, Step::PrecombatMain);
+            t.lands(P0, "Swamp", 3);
+            t.lands(P1, "Island", 6);
+            let familiar = t.hand(P0, "Nine-Lives Familiar");
+            let familiar = t.cast(P0, familiar).go();
+            if taken {
+                let specimens = t.hand(P1, "Gather Specimens");
+                t.cast(P1, specimens).go();
+            }
+            t.resolve_all();
+            let now = t.obj_now(familiar);
+            assert_eq!(now.controller, if taken { P1 } else { P0 });
+            assert_eq!(now.counters.values().sum::<u32>(), 8 * u32::from(!taken));
+        });
+        let compared = compare_records(&recs);
+        let its = |c: &&Comparison| c.cards.iter().any(|n| n == "Nine-Lives Familiar");
+        let agrees = compared
+            .iter()
+            .filter(its)
+            .any(|c| matches!(c.status, Status::Agree));
+        // Every other group agrees in both games.
+        let other: Vec<&Status> = compared
+            .iter()
+            .map(|c| &c.status)
+            .filter(|s| !matches!(s, Status::Trivial | Status::Agree))
+            .collect();
+        let skipped = |s: &&Status| matches!(s, Status::Skipped(why) if why.contains("another player's control"));
+        assert!(
+            agrees != taken && other.len() == usize::from(taken) && other.iter().all(skipped),
+            "{taken}: {agrees} {other:?}"
         );
     }
 }

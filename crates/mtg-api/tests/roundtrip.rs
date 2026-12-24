@@ -56,6 +56,7 @@ fn samples(t: &mut TestGame) -> Vec<(Decision, JsonAnswer, Answer)> {
                 allow_repeat: false,
                 available: vec![0, 2],
                 pawprint_budget: None,
+                combinations: None,
             },
             // Option 1 is the second available mode, mode 2.
             JsonAnswer::indices(vec![1, 0]),
@@ -83,6 +84,7 @@ fn samples(t: &mut TestGame) -> Vec<(Decision, JsonAnswer, Answer)> {
                 source: bolt,
                 name: "kicker".into(),
                 repeatable: false,
+                min: 0,
                 max: None,
             },
             JsonAnswer::index(1),
@@ -93,6 +95,7 @@ fn samples(t: &mut TestGame) -> Vec<(Decision, JsonAnswer, Answer)> {
                 source: bolt,
                 name: "multikicker".into(),
                 repeatable: true,
+                min: 0,
                 max: None,
             },
             JsonAnswer::number(2),

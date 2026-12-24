@@ -39,7 +39,8 @@ fn a_strive_spell_may_have_no_targets_and_cant_target_the_same_creature_twice() 
             _ => None,
         })
         .collect();
-    assert_eq!(asked, vec![(0, 2)]);
+    // (Up to one: a second would cost {2}{W} more.)
+    assert_eq!(asked, vec![(0, 1)]);
     assert!(chosen_targets(&t, spell).is_empty());
     t.resolve_all();
     assert!(resolved(&t, spell));

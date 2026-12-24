@@ -15,6 +15,19 @@ use smol_str::SmolStr;
 pub const MAX_CHOSEN_NUMBER: i32 = 1_000_000;
 
 pub fn make_choice(g: &mut Game, p: PlayerId, kind: &ChoiceKind, ctx: &mut Ctx) {
+    make_choice_or(g, p, kind, ctx, None)
+}
+
+/// [`make_choice`] with the creature type `default`, if there's one, as the default of a
+/// choice of a creature type.
+pub(crate) fn make_choice_or(
+    g: &mut Game,
+    p: PlayerId,
+    kind: &ChoiceKind,
+    ctx: &mut Ctx,
+    default: Option<&str>,
+) {
+    let default_of = |list: &[String]| list.iter().position(|t| Some(t.as_str()) == default);
     let Some(src) = ctx.source else { return };
     match kind {
         ChoiceKind::Color => {
@@ -88,12 +101,14 @@ pub fn make_choice(g: &mut Game, p: PlayerId, kind: &ChoiceKind, ctx: &mut Ctx) 
                 .filter(|t| !except.contains(t))
                 .cloned()
                 .collect();
-            let i = g.ask_option(p, Some(src), "Choose a creature type", list.clone());
+            let or = default_of(&list).unwrap_or(0);
+            let i = g.ask_option_or(p, Some(src), "Choose a creature type", list.clone(), or);
             g.objects[src.0 as usize].choices.creature_type = list.get(i).map(SmolStr::new);
         }
         ChoiceKind::CreatureType => {
             let list: Vec<String> = subtype_lists().creature.clone();
-            let i = g.ask_option(p, Some(src), "Choose a creature type", list.clone());
+            let or = default_of(&list).unwrap_or(0);
+            let i = g.ask_option_or(p, Some(src), "Choose a creature type", list.clone(), or);
             g.objects[src.0 as usize].choices.creature_type = list.get(i).map(SmolStr::new);
         }
         ChoiceKind::BasicLandType => {
@@ -160,6 +175,15 @@ pub fn make_choice(g: &mut Game, p: PlayerId, kind: &ChoiceKind, ctx: &mut Ctx) 
             // CR 801.5a: a player within the chooser's range of influence.
             .filter(|q| crate::multiplayer::range::player_in_range(g, p, *q))
             .collect();
+            // CR 608.2d: one that what follows can be done with ("you may attach a Curse
+            // attached to you to one of your opponents").
+            let cands = match ctx.vars.remove(&crate::draw_rules::PLAYERS_LEFT) {
+                Some(left) if cands.iter().any(|q| left.contains(&Entity::Player(*q))) => {
+                    let left = |q: &PlayerId| left.contains(&Entity::Player(*q));
+                    cands.into_iter().filter(left).collect()
+                }
+                _ => cands,
+            };
             // "Choose an opponent", and "an opponent [does something]" (the controller
             // picks the opponent, `choosing_opponent`): offered in turn order from the
             // next opponent, who is the default.

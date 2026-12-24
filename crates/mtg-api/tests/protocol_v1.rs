@@ -429,6 +429,7 @@ fn decisions(t: &mut TestGame) -> Vec<(&'static str, Decision)> {
                 allow_repeat: false,
                 available: vec![0, 1],
                 pawprint_budget: Some(3),
+                combinations: None,
             },
         ),
         (
@@ -452,6 +453,7 @@ fn decisions(t: &mut TestGame) -> Vec<(&'static str, Decision)> {
                 source: bolt,
                 name: "kicker".into(),
                 repeatable: false,
+                min: 0,
                 max: None,
             },
         ),
@@ -461,6 +463,7 @@ fn decisions(t: &mut TestGame) -> Vec<(&'static str, Decision)> {
                 source: bolt,
                 name: "multikicker".into(),
                 repeatable: true,
+                min: 0,
                 max: None,
             },
         ),

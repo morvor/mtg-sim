@@ -7,6 +7,7 @@
 
 use crate::r608_each_player_common::*;
 use mtg_engine::ability::*;
+use mtg_engine::decision::Decision;
 use mtg_engine::object::Zone;
 use mtg_engine::testing::*;
 use mtg_engine::types::*;
@@ -183,6 +184,57 @@ fn what_you_destroy_for_an_opponent_is_something_that_can_be_destroyed() {
         .filter(|(_, d)| format!("{d:?}").contains(&format!("{colossus:?}")))
         .count();
     assert_eq!(offered, 0);
+}
+
+#[test]
+fn what_you_may_choose_for_an_opponent_is_something_the_rest_can_be_done_with() {
+    cr!("608.2d", "701.3a");
+    // "For each opponent, you may choose an Equipment you control and attach it to a creature
+    // that player controls." Konda's Banner "can be attached only to a legendary creature":
+    // to P2's, not to P1's, so it isn't offered for P1.
+    let there = |f: Filter, whose: PlayerRel| {
+        let zone = Filter::InZone(ZoneKind::Battlefield);
+        you_choose(Filter::and(vec![f, zone, Filter::ControlledBy(whose)]))
+    };
+    let can_have_it = Filter::and(vec![
+        Filter::creature(),
+        Filter::CanBeAttachedBy(Box::new(Sel::Var(vars::USER))),
+    ]);
+    let mut t = TestGame::new(3);
+    let banner = t.battlefield(P0, "Konda's Banner");
+    let sword = t.battlefield(P0, "Short Sword");
+    let bears = t.battlefield(P1, "Grizzly Bears");
+    let dog = t.battlefield(P2, "Isamaru, Hound of Konda");
+    cast_body(
+        &mut t,
+        for_each_opponent(Effect::May {
+            who: PlayerRef::You,
+            effect: Box::new(Effect::Seq(vec![
+                Effect::Store {
+                    var: vars::USER,
+                    sel: there(Filter::Subtype("Equipment".into()), PlayerRel::You),
+                },
+                Effect::Attach {
+                    what: Sel::Var(vars::USER),
+                    to: there(can_have_it, PlayerRel::Iterated),
+                },
+            ])),
+        }),
+    );
+    t.answer_yes(P0, true);
+    t.answer_yes(P0, true);
+    let from = t.asked().len();
+    t.resolve_all();
+    let offered: Vec<Vec<Entity>> = t.asked()[from..]
+        .iter()
+        .filter_map(|(_, d)| match d {
+            Decision::ChooseEntities { candidates, .. } => Some(candidates.clone()),
+            _ => None,
+        })
+        .collect();
+    let [banner, sword, bears, dog] = [banner, sword, bears, dog].map(Entity::Object);
+    let expected = [vec![sword], vec![bears], vec![banner, sword], vec![dog]];
+    assert_eq!(offered, expected, "{}", t.dump_log());
 }
 
 #[test]
