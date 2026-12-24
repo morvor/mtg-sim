@@ -421,6 +421,7 @@ fn the_immortal_sun_reduces_a_flashback_cost() {
 #[test]
 fn a_land_discarded_and_a_land_sacrificed_for_one_cost() {
     cr!("601.2h", "602.2b", "603.2c");
+    interp!("a-costs-instructions-are-separate-events");
     rulesguru!(3000);
     let mut t = game(&["The Gitrog Monster", "Dreamscape Artist"]);
     let frog = t.battlefield(P0, "The Gitrog Monster");

@@ -990,7 +990,7 @@ id	status	ref	note
 2985	open		
 2991	open		
 2999	open		
-3000	agrees	tests/rulings/rulesguru_rg07_casting.rs::a_land_discarded_and_a_land_sacrificed_for_one_cost	Twice: a discard and a sacrifice are two events. Engine bug: the parts of a cost were one event
+3000	agrees	tests/rulings/rulesguru_rg07_casting.rs::a_land_discarded_and_a_land_sacrificed_for_one_cost; interp:a-costs-instructions-are-separate-events	Twice: a discard and a sacrifice are two events. Engine bug: the parts of a cost were one event
 3002	agrees	tests/rulings/rulesguru_open_objects.rs::discarding_two_lands_as_one_cost_is_one_event_for_gitrog	One card: the discard is one event
 3057	open		
 3079	agrees	tests/rulings/rulesguru_rg07_triggers.rs::volraths_shapeshifter_as_syr_konrad_sees_the_card_it_copies_leave	1: the card as it was in the graveyard had the copied ability, the real one doesn't see itself there
