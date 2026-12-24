@@ -5,6 +5,8 @@
 //!
 //! `docs/xmage-tests/README.md` says how to use it and what the index records.
 
+// (The syntax tree is whole; the translator reads the parts of it the tests need.)
+#[allow(dead_code)]
 pub mod java;
 pub mod translate;
 
@@ -84,8 +86,6 @@ pub fn run(args: &[String]) {
         }
         return;
     }
-    let refused = fates.len();
-    let played = games.len();
     let (res, details) = play_all(games, jobs, limit, trace);
     fates.extend(res);
     let failed: Vec<(&String, &String)> = fates
@@ -120,6 +120,10 @@ pub fn run(args: &[String]) {
             }
         }
     }
+    // (A card we don't have or don't support is found as the game is set up.)
+    let refused = fates.values().filter(|f| matches!(f, Fate::Refused(_)));
+    let refused = refused.count();
+    let played = fates.len() - refused;
     println!(
         "{} tests: {} can't be translated, {played} played: {} pass, {} fail",
         refused + played,

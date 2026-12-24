@@ -13,6 +13,13 @@ WHY and evidence: docs/agents/reports/data-sources-dec24/ (README.md first, then
 `mtg-tools xmage-tests <checkout>`: read each test, play it with `TestGame`'s machinery, compare every assertion; classify passed / failed / can't translate, with the construct that stops it. Then triage
 the failures of the first 1,000 that translate. Skip `@Ignore`d tests. gorge-compliance's `cmd/xmageport` did this for another engine (Apache-2.0): read its method and its `known_bugs.tsv` first. Later sessions: the rest.
 
+## xmage-tests-2 and on: the rest of XMage's tests
+xmage-tests-1 (Dec 24) built the tool and triaged the first 1,000 tests played (`docs/xmage-tests/README.md`). Left, in this order:
+1. The 327 rows with status `fail` in `docs/xmage-tests/index.tsv`, about 215 classes; the largest: RoomCardTest 10, VengeanceCardsTest 7, SpellskiteTest 7, CopySpellTest 6. In the first 1,000
+   most of the failures of the first runs came from the harness (a question answered with another's answer), so begin with the trace. Run `--index` first: it keeps the triaged rows.
+2. What stops the others, by tests gained: the base classes with other seats (CardTestCommander4Players 213, CardTestMultiPlayerBase 169, CardTestCommanderDuelBase 128) and with AI help (461, many of
+   which only let the AI answer one question); `runCode` (152), `getPermanent` (148) and `currentGame` (119) with their own Java; custom cards and effects (218); names written without their accents (18).
+
 ## parun-scenarios-1 (C, sections 1-2): Parun's scenarios
 `parun-mtg/parun`, `data/scenarios` (42,132 files; format in its README). `mtg-tools parun-scenarios <checkout>`: the same runner behind a second reader. Triage by rule area; an AI wrote most of
 them, so expect wrong ones. Start with those citing the CR on layers, replacement, copies, combat and team variants. Report how many translate, agree, differ, and why.

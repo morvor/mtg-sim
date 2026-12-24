@@ -116,10 +116,14 @@ pub fn play(s: &Scenario, progress: Arc<Progress>) -> Result<Outcome, String> {
     })
 }
 
-/// A card by name, and the face the name is of.
+/// A card by name, and the face the name is of; an error if we don't have the card or don't
+/// support all of its text, so that a game without some of it says nothing.
 pub fn find_card(name: &str) -> Result<(Arc<CardDef>, usize), String> {
     let db = CardDb::global();
     let def = db.get(name).ok_or_else(|| format!("no card {name:?}"))?;
+    if !def.is_fully_supported() {
+        return Err(format!("unsupported card {name:?}"));
+    }
     let face = def
         .faces
         .iter()

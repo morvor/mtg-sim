@@ -3077,3 +3077,10 @@ Two errors in Grand Melee, both older than the item, that its review found by re
   asked of the targeting object itself. `stack_export.rs` has the same reading, so `stack-diff` can't see it: change both. Test:
   `tests/cards/restriction_grammar_rules.rs` with `target_candidates`, Grizzly Bears with Spectral Shield and Shanna against Ulamog.
 - New cards that compile to the wrong thing: `docs/agents/items/cards7-review.md`.
+
+## Left by xmage-tests-1 (Dec 24)
+
+- **A spell only an opponent's mana could pay for isn't listed as castable with assist** (S; 702.132a, 601.2h). `kw/assist.rs` counts only teammates' mana when it says what can be cast, since an
+  opponent pays nothing by default, so a player whose opponent would agree to pay can't start casting it. Listing it means offering a cast that may have to be reversed (734.1), which
+  `legal_actions` avoids elsewhere: decide that first. XMage's `AlternateManaPaymentNonOwnerControllerTest#test_AssistCountsOpponentsManaForStolenSpell_PlayOfTheGame` plays it with Play of the Game.
+- The failures of XMage's tests beyond the first 1,000 (`fail` in `docs/xmage-tests/index.tsv`), not looked at yet: `docs/agents/items/outside-sources.md`, "xmage-tests-2".
