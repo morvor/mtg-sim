@@ -820,6 +820,7 @@ Angrath's Marauders
 Angrath's Rampage
 Angrath, Captain of Chaos
 Angrath, the Flame-Chained
+Angry Mob
 Angry Rabble
 Anguished Unmaking
 Angus Mackenzie
@@ -9423,6 +9424,7 @@ Gaea's Cradle
 Gaea's Embrace
 Gaea's Gift
 Gaea's Herald
+Gaea's Liege
 Gaea's Might
 Gaea's Protector
 Gaea's Revenge

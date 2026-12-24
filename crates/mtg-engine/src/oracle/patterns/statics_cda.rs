@@ -10,7 +10,8 @@ use crate::oracle::patterns::StaticPattern;
 use crate::oracle::phrases::end;
 use crate::oracle::CompileContext;
 
-fn cda(p: Option<Value>, t: Option<Value>, text: &str) -> Ability {
+/// A characteristic-defining ability that sets the object's own power and/or toughness.
+pub(super) fn cda(p: Option<Value>, t: Option<Value>, text: &str) -> Ability {
     let mut s = StaticAbility::new(StaticEffect::Continuous {
         affected: Filter::Source,
         mods: vec![Modification::CdaPT(p, t)],
@@ -113,35 +114,41 @@ fn parse_cda(l: &str, text: &str, ctx: &CompileContext) -> Option<Vec<Ability>> 
 
 /// "As long as ~ isn't attacking, its power and toughness are each equal to the number of
 /// Forests you control. As long as ~ is attacking, its power and toughness are each equal
-/// to the number of Forests defending player controls." (Gaea's Liege). An ability that
-/// sets power and toughness only if a condition is met isn't a characteristic-defining
-/// ability (CR 604.3a(5)): each is an ordinary static ability that sets the permanent's
-/// power and toughness (layer 7b, CR 613.4b) and functions only on the battlefield
-/// (CR 113.6), so elsewhere the card is 0/0 (CR 208.2a).
+/// to the number of Forests defending player controls." (Gaea's Liege): one paragraph is one
+/// ability (CR 113.2c), and one of its two sentences always applies, so it doesn't set the
+/// values "only if certain conditions are met" (CR 604.3a(5)): a single
+/// characteristic-defining ability with the condition inside its value, in every zone
+/// (CR 604.3, 208.2a) and in layer 7a (CR 613.4a). Two sentences whose conditions aren't
+/// each other's opposites aren't read here (register `conditional-pt-setting-not-cda`).
 fn conditional_cda(l: &str, text: &str, ctx: &CompileContext) -> Option<Vec<Ability>> {
     if !is_star(ctx.power) || !is_star(ctx.toughness) {
         return None;
     }
-    let l = end(l);
-    let mut out = Vec::new();
-    for part in l.split(". ") {
+    let sentence = |part: &str| {
         let r = part.strip_prefix("as long as ")?;
         let (c, amount) = r.split_once(", its power and toughness are each equal to ")?;
         let cond = crate::oracle::statics::parse_condition(c, ctx)?;
         let v = parse_amount(amount, Some(&Sel::This)).or_else(|| grammar_amount(amount, ctx))?;
-        let mut st = StaticAbility::new(StaticEffect::Continuous {
-            affected: Filter::Source,
-            mods: vec![Modification::SetPT(Some(v.clone()), Some(v))],
-        });
-        st.condition = Some(cond);
-        out.push(AbilityDef::new(AbilityKind::Static(st), text));
+        Some((cond, v))
+    };
+    let (first, second) = end(l).split_once(". ")?;
+    let ((c1, v1), (c2, v2)) = (sentence(first)?, sentence(second)?);
+    if !opposites(&c1, &c2) {
+        return None;
     }
-    (out.len() >= 2).then_some(out)
+    let v = Value::If(Box::new(c1), Box::new(v1), Box::new(v2));
+    Some(vec![cda(Some(v.clone()), Some(v), text)])
+}
+
+/// Whether exactly one of two conditions always holds: one is the other negated.
+fn opposites(a: &Condition, b: &Condition) -> bool {
+    let negates = |x: &Condition, y: &Condition| matches!(x, Condition::Not(z) if format!("{z:?}") == format!("{y:?}"));
+    negates(a, b) || negates(b, a)
 }
 
 inventory::submit! {
     StaticPattern {
-        name: "statics: conditional power/toughness setting (not CDAs)",
+        name: "statics: a power/toughness CDA with a value for each of two opposite conditions",
         priority: 50,
         parse: conditional_cda,
     }

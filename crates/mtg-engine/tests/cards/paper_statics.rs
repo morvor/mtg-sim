@@ -273,20 +273,148 @@ fn dracoplasm_gets_the_total_power_and_toughness_of_the_sacrificed_creatures() {
 
 #[test]
 fn angry_mob_counts_opposing_swamps_only_during_your_turn() {
-    cr!("613.4b", "604.3a");
+    cr!("604.3", "604.3a", "208.2a", "113.2c");
     interp!("conditional-pt-setting-not-cda");
     supported("Angry Mob");
     let mut t = TestGame::new(2);
     let mob = t.battlefield(P0, "Angry Mob");
     t.lands(P1, "Swamp", 3);
     t.lands(P0, "Swamp", 1);
+    // One characteristic-defining ability: the same in every zone.
+    let elsewhere = [
+        t.hand(P0, "Angry Mob"),
+        t.graveyard(P0, "Angry Mob"),
+        t.exile(P0, "Angry Mob"),
+        t.library_top(P0, "Angry Mob"),
+    ];
+    // P1's Mob: it isn't P1's turn.
+    let theirs = t.graveyard(P1, "Angry Mob");
+    t.g.recompute();
     assert_eq!(t.pt(mob), (5, 5));
-    // Not a characteristic-defining ability (CR 604.3a(5)): outside the battlefield,
-    // during your turn too, it's 2/2.
-    let in_hand = t.hand(P0, "Angry Mob");
-    assert_eq!(t.pt(in_hand), (2, 2));
-    t.advance_to(P1, Step::PrecombatMain);
+    for id in elsewhere {
+        assert_eq!(t.pt(id), (5, 5), "{:?}", t.zone(id));
+    }
+    assert_eq!(t.pt(theirs), (2, 2));
+    t.advance_to(P1, Step::Upkeep);
     assert_eq!(t.pt(mob), (2, 2));
+    for id in elsewhere {
+        assert_eq!(t.pt(id), (2, 2), "{:?}", t.zone(id));
+    }
+    // P0 controls a Swamp.
+    assert_eq!(t.pt(theirs), (3, 3));
+}
+
+/// On the stack "your" is the spell's controller. The ability follows a change of control, and
+/// without its abilities (Dress Down) Angry Mob is 2+* with * as 0.
+#[test]
+fn angry_mob_as_a_spell_without_abilities_and_under_another_player() {
+    cr!("604.3", "109.5", "208.2a");
+    interp!("conditional-pt-setting-not-cda");
+    let mut t = TestGame::new(2);
+    t.set_step(P0, Step::PrecombatMain);
+    t.lands(P1, "Swamp", 3);
+    t.lands(P0, "Plains", 8);
+    t.battlefield(P0, "Vedalken Orrery");
+    let mob = t.hand(P0, "Angry Mob");
+    let spell = t.cast(P0, mob).go();
+    assert_eq!(t.zone(spell), Zone::Stack);
+    assert_eq!(t.pt(spell), (5, 5));
+    t.resolve();
+    let mob = t.g.current(spell);
+    let dress_down = t.battlefield(P0, "Dress Down");
+    t.settle();
+    assert_eq!(t.pt(mob), (2, 2));
+    t.g.destroy(dress_down, None);
+    t.settle();
+    assert_eq!(t.pt(mob), (5, 5));
+    t.advance_to(P1, Step::PrecombatMain);
+    let second = t.hand(P0, "Angry Mob");
+    let spell = t.cast(P0, second).go();
+    assert_eq!(t.pt(spell), (2, 2));
+    t.resolve();
+    // P1's Mob on P1's turn: P0 controls two Swamps.
+    t.lands(P0, "Swamp", 2);
+    t.lands(P1, "Island", 4);
+    let magic = t.hand(P1, "Control Magic");
+    t.cast(P1, magic).target(mob).go();
+    t.resolve();
+    assert_eq!(controller(&t, mob), P1);
+    assert_eq!(t.pt(mob), (4, 4));
+    t.advance_to(P0, Step::Upkeep);
+    assert_eq!(t.pt(mob), (2, 2));
+}
+
+/// Text-changing effects: Magical Hack changes the ability's "Swamps", and Volrath's
+/// Shapeshifter acquires the ability with Angry Mob's full text as a characteristic-defining
+/// one (CR 604.3a), which an older Godhead of Awe's effect overrides.
+#[test]
+fn text_changing_effects_change_or_give_angry_mobs_ability() {
+    cr!("612.1", "612.2", "612.6", "604.3a", "613.4a");
+    interp!("conditional-pt-setting-not-cda");
+    let mut t = TestGame::new(2);
+    t.set_step(P0, Step::PrecombatMain);
+    t.lands(P1, "Swamp", 3);
+    t.lands(P1, "Forest", 1);
+    let mob = t.battlefield(P0, "Angry Mob");
+    t.lands(P0, "Island", 1);
+    let hack = t.hand(P0, "Magical Hack");
+    // Swamp (of the five basic land types) becomes Forest (of the other four).
+    t.answer(P0, DecisionKind::Option, Answer::Index(2));
+    t.answer(P0, DecisionKind::Option, Answer::Index(3));
+    t.cast(P0, hack).target(mob).go();
+    t.resolve();
+    assert_eq!(t.pt(mob), (3, 3));
+    let mut t = TestGame::new(2);
+    t.lands(P1, "Swamp", 3);
+    let godhead = t.battlefield(P1, "Godhead of Awe");
+    let shifter = t.battlefield(P0, "Volrath's Shapeshifter");
+    t.graveyard(P0, "Angry Mob");
+    t.settle();
+    assert_eq!(t.obj_now(shifter).chars.name, "Angry Mob");
+    assert_eq!(t.pt(shifter), (1, 1));
+    t.g.destroy(godhead, None);
+    t.settle();
+    assert_eq!(t.pt(shifter), (5, 5));
+}
+
+/// Angry Mob's ability applies in layer 7a, before an effect that sets power and toughness
+/// in layer 7b, even an older one.
+#[test]
+fn an_older_effect_that_sets_base_power_and_toughness_overrides_angry_mob() {
+    cr!("613.4a", "613.4b", "613.3");
+    interp!("conditional-pt-setting-not-cda");
+    supported("Godhead of Awe");
+    let mut t = TestGame::new(2);
+    t.lands(P1, "Swamp", 3);
+    t.lands(P0, "Forest", 4);
+    t.battlefield(P1, "Godhead of Awe");
+    let mob = t.battlefield(P0, "Angry Mob");
+    let liege = t.battlefield(P0, "Gaea's Liege");
+    t.g.recompute();
+    assert_eq!(t.pt(mob), (1, 1));
+    assert_eq!(t.pt(liege), (1, 1));
+}
+
+/// "Create a token that's a copy of it, except it's a 4/4 black Zombie" (The Scarab God):
+/// the token doesn't have the ability that defines the copied card's power and toughness.
+#[test]
+fn a_copy_given_power_and_toughness_lacks_angry_mobs_ability() {
+    cr!("707.9d", "604.3a");
+    interp!("conditional-pt-setting-not-cda");
+    supported("The Scarab God");
+    for name in ["Angry Mob", "Gaea's Liege"] {
+        let mut t = TestGame::new(2);
+        t.lands(P1, "Swamp", 5);
+        t.lands(P0, "Forest", 7);
+        let god = t.battlefield(P0, "The Scarab God");
+        let dead = t.graveyard(P0, name);
+        t.lands(P0, "Watery Grave", 4);
+        t.activate(P0, god, 0, &[Entity::Object(dead)]).unwrap();
+        t.resolve_all();
+        let token = t.named_on_battlefield(name)[0];
+        assert!(t.obj_now(token).is_token());
+        assert_eq!(t.pt(token), (4, 4), "{name}");
+    }
 }
 
 #[test]
