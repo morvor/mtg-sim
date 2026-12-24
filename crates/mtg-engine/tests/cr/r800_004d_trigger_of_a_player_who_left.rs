@@ -155,3 +155,111 @@ fn aboleth_spawns_copy_of_a_targeted_ability_never_put_on_the_stack_has_no_targe
     );
     assert_eq!(t.stack_len(), 0);
 }
+
+#[test]
+fn an_aboleth_spawn_that_leaves_with_the_leaving_player_triggered_for_its_controller() {
+    // The Spawn is P1's, under P2's control: it leaves the game with its owner (800.4a), but
+    // it triggered as the Visionary's ability triggered (603.2), under the control of the
+    // player who controlled it then (603.3a).
+    cr!("603.2", "603.3a", "603.3b", "800.4a", "800.4d", "707.10");
+    interp!("copy-of-a-trigger-never-put-on-the-stack");
+    ruling!(
+        "Reanimate",
+        "In a multiplayer game, if a player leaves the game, all cards that player owns leave as well."
+    );
+    supported("Aboleth Spawn");
+    supported("Control Magic");
+    let mut t = TestGame::with_config(3, GameConfig::free_for_all());
+    let spawn = t.battlefield(P1, "Aboleth Spawn");
+    // Control Magic: "Enchant creature. You control enchanted creature."
+    let magic = t.battlefield(P2, "Control Magic");
+    assert!(t.g.attach(magic, Entity::Object(spawn)));
+    t.settle();
+    t.g.recompute();
+    assert_eq!(t.obj_now(spawn).controller, P2);
+    t.answer_yes(P2, true);
+    let hands = (t.hand_size(P0), t.hand_size(P2));
+    reanimate_into_leaving(&mut t, "Elvish Visionary", 2);
+    assert!(!t.on_battlefield(spawn), "{}", t.dump_log());
+    assert_eq!(
+        trigger_controllers(&t, "Aboleth Spawn"),
+        vec![P2],
+        "{}",
+        t.dump_log()
+    );
+    t.resolve_all();
+    assert_eq!(
+        (t.hand_size(P0), t.hand_size(P2)),
+        (hands.0, hands.1 + 1),
+        "{}",
+        t.dump_log()
+    );
+}
+
+/// P1 casts Twilight's Call ("Each player returns all creature cards from their graveyard to
+/// the battlefield.") with Elvish Visionary and Elesh Norn, Grand Cenobite in their graveyard,
+/// and returns what P2 drew.
+fn twilights_call(t: &mut TestGame) -> i64 {
+    supported("Twilight's Call");
+    supported("Elesh Norn, Grand Cenobite");
+    supported("Elvish Visionary");
+    t.set_step(P1, Step::PrecombatMain);
+    t.graveyard(P1, "Elvish Visionary");
+    t.graveyard(P1, "Elesh Norn, Grand Cenobite");
+    let call = t.hand(P1, "Twilight's Call");
+    t.lands(P1, "Swamp", 6);
+    t.answer_yes(P2, true);
+    let hand = t.hand_size(P2) as i64;
+    t.cast(P1, call).go();
+    t.resolve_all();
+    assert_eq!(t.named_on_battlefield("Elvish Visionary").len(), 1);
+    t.hand_size(P2) as i64 - hand
+}
+
+#[test]
+fn an_aboleth_spawn_that_dies_before_the_ability_is_put_on_the_stack_triggered() {
+    // Elesh Norn ("Creatures your opponents control get -2/-2.") enters with the Visionary:
+    // the damaged Spawn dies in the check that precedes putting the Visionary's ability on
+    // the stack, after that ability triggered.
+    cr!("603.2", "603.3", "603.3b", "704.3", "704.5g");
+    supported("Aboleth Spawn");
+    let mut t = TestGame::with_config(3, GameConfig::free_for_all());
+    let spawn = t.battlefield(P2, "Aboleth Spawn");
+    t.g.obj_mut(spawn).damage = 1;
+    let drew = twilights_call(&mut t);
+    assert!(!t.on_battlefield(spawn), "{}", t.dump_log());
+    assert_eq!(drew, 1, "{}", t.dump_log());
+}
+
+#[test]
+fn a_strict_proctor_that_dies_at_once_saw_an_ability_of_one_or_more_entering_trigger() {
+    // Tocasia's Welcome: "Whenever one or more creatures you control with mana value 3 or less
+    // enter, draw a card. This ability triggers only once each turn." The Bears enter with Elesh
+    // Norn, which the damaged Proctor doesn't survive.
+    cr!("603.2", "603.3", "603.3b", "704.3", "704.5g");
+    for name in [
+        "Twilight's Call",
+        "Elesh Norn, Grand Cenobite",
+        "Strict Proctor",
+        "Tocasia's Welcome",
+    ] {
+        supported(name);
+    }
+    let mut t = TestGame::new(2);
+    t.battlefield(P0, "Tocasia's Welcome");
+    let proctor = t.battlefield(P1, "Strict Proctor");
+    t.g.obj_mut(proctor).damage = 1;
+    t.graveyard(P0, "Grizzly Bears");
+    t.graveyard(P0, "Elesh Norn, Grand Cenobite");
+    let call = t.hand(P0, "Twilight's Call");
+    t.lands(P0, "Swamp", 6);
+    t.cast(P0, call).go();
+    let hand = t.hand_size(P0);
+    t.resolve();
+    assert!(t.in_graveyard(P1, "Strict Proctor"), "{}", t.dump_log());
+    assert_eq!(triggers_of(&t, "Tocasia's Welcome"), 1);
+    assert_eq!(triggers_of(&t, "Strict Proctor"), 1, "{}", t.dump_log());
+    // P0 has no {2} left to pay: the ability is countered.
+    t.resolve_all();
+    assert_eq!(t.hand_size(P0), hand);
+}

@@ -905,7 +905,7 @@ fn a_copy_until_turned_face_down(block: &str, ctx: &CompileContext) -> Option<Ve
             ReplacementDef {
                 event: ReplacementEvent::TurnedFaceUp,
                 action: ReplacementAction::AsEnters(Box::new(become_copy)),
-                self_replacement: true,
+                self_replacement: false,
                 optional: false,
             },
         ))),

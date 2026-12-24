@@ -1177,7 +1177,14 @@ impl Game {
         // Where in the library it went, for every player to know (Tolarian Contempt's
         // ruling; `zones::library_position_event`).
         if let Zone::Library(p) = m.to {
-            if let Some(e) = crate::zones::library_position_event(p, new_id, m.pos) {
+            // CR 401.7: the bottom, if the library had too few cards.
+            let pos = match m.pos {
+                LibraryPosition::FromTop(n) if self.player(p).library.len() <= n as usize => {
+                    LibraryPosition::Bottom
+                }
+                pos => pos,
+            };
+            if let Some(e) = crate::zones::library_position_event(p, new_id, pos) {
                 self.emit(e);
             }
         }
@@ -2987,6 +2994,17 @@ impl Game {
             self.emit(Event::Unattached { obj, from: prev });
             crate::kw::became_unattached(self, obj);
         }
+    }
+
+    /// `obj` is no longer attached to anything, though nothing triggers on it: it phased in
+    /// after what it was attached to had gone (CR 702.26i-j).
+    pub(crate) fn unattach_quietly(&mut self, obj: ObjectId) {
+        let o = &mut self.objects[obj.0 as usize];
+        o.attached_to = None;
+        o.last_attached_to = None;
+        o.unattached_while = None;
+        self.dirty = true;
+        crate::kw::became_unattached(self, obj);
     }
 
     // ------------------------------------------------------------------

@@ -431,6 +431,13 @@ pub struct EventInfo {
     /// existed, in whatever order they moved.
     #[serde(default)]
     pub seen_in_new_zone: Vec<ObjectId>,
+    /// The abilities that trigger on an ability triggering (Aboleth Spawn, Strict Proctor)
+    /// that functioned as the ability triggered on this event, with their sources and those
+    /// sources' controllers then: they trigger at that moment (CR 603.2, 603.3a), though the
+    /// engine finds it out only as the ability is put on the stack (CR 603.3b), when their
+    /// source may have left. `None` when it isn't known (`Game::detect_triggers`).
+    #[serde(default)]
+    pub seen_by: Option<Arc<Vec<(ObjectId, PlayerId, Ability)>>>,
     /// For "whenever [a player] attacks [a player or permanent]" (CR 508.3e), the player whose
     /// attack made the ability trigger: "that player" of "Whenever an opponent attacks you,
     /// ... that player" and "that attacking player", even when several players attack

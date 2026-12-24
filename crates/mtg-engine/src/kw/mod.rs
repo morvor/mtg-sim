@@ -526,6 +526,18 @@ pub trait KeywordRules: Sync + Send {
     ) -> Option<bool> {
         None
     }
+    /// Once the total cost of `spell` is locked in (CR 601.2f), and before any of it is paid:
+    /// activates the mana abilities (CR 601.2g) that put something where this keyword then
+    /// takes it from to pay part of `cost` ([`Self::pay_mana_otherwise`]): a permanent
+    /// sacrificed for mana, whose card is exiled for delve.
+    fn activate_mana_abilities_first(
+        &self,
+        g: &mut Game,
+        p: PlayerId,
+        spell: ObjectId,
+        cost: &Cost,
+    ) {
+    }
     /// Once the total cost of `spell` is locked in (CR 601.2f), ways this keyword lets its
     /// controller pay part of it other than with mana, performed as the total cost is paid
     /// (CR 601.2h): e.g. tapping creatures for convoke (CR 702.51a–b), or sacrificing the
@@ -1454,6 +1466,16 @@ fn distinct_kinds(chars: &Characteristics) -> Vec<Keyword> {
         }
     }
     out
+}
+
+/// CR 601.2g: activates the mana abilities keywords of the spell need activated before they
+/// pay part of its total cost (see [`KeywordRules::activate_mana_abilities_first`]).
+pub fn activate_mana_abilities_first(g: &mut Game, p: PlayerId, spell: ObjectId, cost: &Cost) {
+    for kw in distinct_kinds(&g.obj(spell).chars) {
+        for r in impls_for(kw.kind) {
+            r.activate_mana_abilities_first(g, p, spell, cost);
+        }
+    }
 }
 
 /// CR 601.2h: lets keywords of the spell pay part of its total cost other than with mana.

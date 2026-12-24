@@ -148,9 +148,9 @@ pub fn phase_out(g: &mut Game, objs: Vec<ObjectId>) {
 
 /// Phases a permanent in (CR 702.26c) along with everything that phased out indirectly
 /// with it. An Aura, Equipment, or Fortification that phased out directly phases in
-/// attached to what it was attached to; if that's gone, state-based actions deal with it
-/// (CR 702.26i). Phasing in doesn't cause attach or zone-change triggers (CR 702.26d,
-/// 702.26j).
+/// attached to what it was attached to; if that's gone, it phases in unattached, and
+/// state-based actions deal with it (CR 702.26i). Phasing in doesn't cause attach or
+/// zone-change triggers (CR 702.26d, 702.26j).
 pub fn phase_in(g: &mut Game, id: ObjectId) {
     if !g.obj(id).phased_out {
         return;
@@ -180,6 +180,12 @@ pub fn phase_in(g: &mut Game, id: ObjectId) {
         ob.phased_out = false;
         ob.phased_out_indirectly = false;
         ob.phased_out_under = None;
+    }
+    // CR 702.26i-j: one whose object left its zone, or whose player left the game, while it
+    // was phased out phases in unattached, which triggers nothing. (What phased out
+    // indirectly is attached to a permanent phasing in.)
+    if crate::attach::is_orphan(g, id) {
+        g.unattach_quietly(id);
     }
     // A permanent that phases in prepared gets a new copy of its prepare spell (CR 723.3c).
     for o in &all {

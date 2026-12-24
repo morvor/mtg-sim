@@ -2853,7 +2853,7 @@ impl Game {
                 // zones: an effect that moves nothing it chooses ("put a counter on an
                 // artifact you control") may choose an object leaving a zone at the same
                 // time, or one another entering permanent devours.
-                let unmoved = (!crate::zones::as_enters_moves_objects(&e)).then(|| {
+                let unmoved = (!crate::entry_replacement_order::moves_objects(&e)).then(|| {
                     (
                         std::mem::take(&mut self.zones.leaving_together),
                         self.zones.hide_claimed_objects(),

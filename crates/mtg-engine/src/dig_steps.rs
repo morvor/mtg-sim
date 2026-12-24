@@ -301,9 +301,7 @@ fn rearrange(
             crate::library::put_on_bottom(g, owner, &order);
         }
         LibraryPosition::BottomRandom => {
-            use rand::seq::SliceRandom;
-            let mut order = cards.clone();
-            order.shuffle(&mut g.rng);
+            let order = crate::library::random_order(g, owner, &cards);
             crate::library::put_on_bottom(g, owner, &order);
         }
         // "Second from the top": in the order chosen, the first highest. (0: they stay where

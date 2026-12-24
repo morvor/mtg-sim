@@ -144,15 +144,34 @@ fn rearranged(g: &mut Game, p: PlayerId, cards: &[ObjectId], before: Before) {
 /// is followed.
 pub fn put_on_top(g: &mut Game, p: PlayerId, top_first: &[ObjectId]) {
     set_top(g, p, top_first);
+    tell_position(g, p, top_first, LibraryPosition::Top);
 }
 
-fn to_bottom(g: &mut Game, p: PlayerId, cards: &[ObjectId]) {
-    let cards = in_library_now(g, p, cards);
-    let before = Before::of(g, p, &cards);
-    to_bottom_knowing(g, p, &cards, before);
+/// Tells every player that `cards`, in `p`'s library, were put at `pos` of it by an
+/// instruction, whether or not that changed where they were
+/// ([`crate::zones::library_position_event`]). They're told in the order of the cards'
+/// objects, not the order the cards were put there, which isn't revealed (CR 401.4).
+fn tell_position(g: &mut Game, p: PlayerId, cards: &[ObjectId], pos: LibraryPosition) {
+    let mut cards = cards.to_vec();
+    cards.sort_unstable();
+    for c in in_library_now(g, p, &cards) {
+        if let Some(e) = crate::zones::library_position_event(p, c, pos) {
+            g.emit(e);
+        }
+    }
 }
 
-/// [`to_bottom`] of cards already followed ([`in_library_now`]), with what was true of
+/// `cards` in a random order, for an instruction to put them on the bottom of `p`'s
+/// library in a random order: with that player's randomness, as their library is shuffled
+/// ([`Game::rng_for`]).
+pub(crate) fn random_order<T: Clone>(g: &mut Game, p: PlayerId, cards: &[T]) -> Vec<T> {
+    use rand::seq::SliceRandom;
+    let mut order = cards.to_vec();
+    order.shuffle(g.rng_for(p));
+    order
+}
+
+/// Puts cards already followed ([`in_library_now`]) on the bottom, with what was true of
 /// them before.
 fn to_bottom_knowing(g: &mut Game, p: PlayerId, cards: &[ObjectId], before: Before) {
     let lib = &mut g.players[p.idx()].library;
@@ -172,11 +191,18 @@ pub fn put_from_top(g: &mut Game, p: PlayerId, cards: &[ObjectId], n: u32) {
     let before = Before::of(g, p, &cards);
     let lib = &mut g.players[p.idx()].library;
     lib.retain(|c| !cards.contains(c));
+    // CR 401.7: the bottom, if the library has too few cards.
+    let pos = if lib.len() < n as usize {
+        LibraryPosition::Bottom
+    } else {
+        LibraryPosition::FromTop(n)
+    };
     let idx = lib.len().saturating_sub(n as usize);
     for c in cards.iter() {
         lib.insert(idx, *c);
     }
     rearranged(g, p, &cards, before);
+    tell_position(g, p, &cards, pos);
 }
 
 /// Puts cards already in `p`'s library on its bottom (`bottom`, the first at the very
@@ -192,6 +218,8 @@ pub fn put_on_top_and_bottom(g: &mut Game, p: PlayerId, top: &[ObjectId], bottom
     set_top_knowing(g, p, &top, before_top);
     // (The bottom card's place is where it was before both parts.)
     to_bottom_knowing(g, p, &bottom, before_bottom);
+    tell_position(g, p, &top, LibraryPosition::Top);
+    tell_position(g, p, &bottom, LibraryPosition::Bottom);
 }
 
 /// CR 701.22a: look at the top N cards, put any number on the bottom in any order and
@@ -210,7 +238,10 @@ pub fn surveil(g: &mut Game, p: PlayerId, n: u32) {
 /// not in that library are ignored; a card that became a new object there (CR 401.6) is
 /// followed.
 pub fn put_on_bottom(g: &mut Game, p: PlayerId, cards: &[ObjectId]) {
-    to_bottom(g, p, cards);
+    let cards = in_library_now(g, p, cards);
+    let before = Before::of(g, p, &cards);
+    to_bottom_knowing(g, p, &cards, before);
+    tell_position(g, p, &cards, LibraryPosition::Bottom);
 }
 
 /// Searches `owner`'s library for up to `n` cards matching `filter` (CR 701.23). The
@@ -257,6 +288,7 @@ pub fn search_excluding(
         .take(portion)
         .copied()
         .filter(|c| !taken.contains(c) && g.matches(*c, filter, ctx))
+        .filter(|c| !crate::search_rules::already_found(g, searcher, owner, *c, ctx))
         .collect();
     // "Any number of creature cards with total mana value 6 or less": one with mana value 7
     // can't be among the cards found, and no more are found than can be together ("with
@@ -338,6 +370,7 @@ pub fn search_excluding(
             library: owner,
         });
     }
+    crate::search_rules::note_found(g, searcher, owner, &found, ctx);
     found
 }
 
@@ -447,7 +480,7 @@ pub(crate) fn place_rest(
     match rest_to.position {
         LibraryPosition::Top => {
             let order = choose_order(g, p, &rest, "Order the cards to put on top (top first)");
-            set_top(g, p, &order);
+            put_on_top(g, p, &order);
         }
         LibraryPosition::FromTop(_) => {}
         LibraryPosition::Bottom => {
@@ -459,13 +492,11 @@ pub(crate) fn place_rest(
                 "Order the cards to put on the bottom (top first)",
             );
             order.reverse();
-            to_bottom(g, p, &order);
+            put_on_bottom(g, p, &order);
         }
         LibraryPosition::BottomRandom => {
-            use rand::seq::SliceRandom;
-            let mut order = rest;
-            order.shuffle(&mut g.rng);
-            to_bottom(g, p, &order);
+            let order = random_order(g, p, &rest);
+            put_on_bottom(g, p, &order);
         }
         LibraryPosition::Shuffled => g.shuffle_library(p),
     }

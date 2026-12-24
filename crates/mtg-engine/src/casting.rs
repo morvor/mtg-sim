@@ -2848,6 +2848,9 @@ impl Game {
         crate::costs_export::cast_determined(self, p, id, opt, &chars, x, &extra, &total);
         // CR 702.51a–b: once the total cost is determined, keywords such as convoke may
         // pay part of it other than with mana (the X part first, as for reductions).
+        // (Delve may exile what a mana ability sacrifices, CR 601.2g–h: what those activated
+        // for it tap is tapped for mana, not to pay for the spell.)
+        crate::kw::activate_mana_abilities_first(self, p, id, &total);
         let generic = |c: &Cost| c.mana.as_ref().map_or(0, |m| m.generic_amount());
         let before = generic(&total);
         let untapped: Vec<ObjectId> = self
@@ -3366,6 +3369,38 @@ impl Game {
         out
     }
 
+    /// Whether it's the turn and step an ability `p` activates may be activated in ("Activate
+    /// only during your turn", "only during combat", CR 602.5b). Not whether a sorcery or an
+    /// instant could be cast (CR 602.5d-e).
+    pub(crate) fn is_activation_turn_and_step(
+        &self,
+        p: PlayerId,
+        timing: ActivationTiming,
+    ) -> bool {
+        match timing {
+            ActivationTiming::Instant | ActivationTiming::Sorcery | ActivationTiming::AsInstant => {
+                true
+            }
+            ActivationTiming::YourUpkeep => {
+                self.is_active_player(p) && self.turn.step == crate::turn::Step::Upkeep
+            }
+            ActivationTiming::Combat => self.turn.step.is_combat(),
+            ActivationTiming::YourTurn => self.is_active_player(p),
+            ActivationTiming::OpponentsTurn => !self.is_active_player(p),
+            // CR 506.8, 506.8g: combat timing windows.
+            ActivationTiming::CombatWindow(t) => crate::combat::combat_timing_ok(self, t),
+            // CR 506.8b, 506.8d–e, 506.8g: "only before blockers are declared".
+            ActivationTiming::BeforeBlockers => crate::combat::combat_timing_ok(
+                self,
+                CombatTiming {
+                    point: CombatPoint::BlockersDeclared,
+                    after: false,
+                    during_combat: false,
+                },
+            ),
+        }
+    }
+
     pub fn can_activate(
         &self,
         p: PlayerId,
@@ -3425,33 +3460,8 @@ impl Game {
         {
             return false;
         }
-        match act.timing {
-            ActivationTiming::YourUpkeep
-                if !(self.is_active_player(p) && self.turn.step == crate::turn::Step::Upkeep) =>
-            {
-                return false
-            }
-            ActivationTiming::Combat if !self.turn.step.is_combat() => return false,
-            ActivationTiming::YourTurn if !self.is_active_player(p) => return false,
-            ActivationTiming::OpponentsTurn if self.is_active_player(p) => return false,
-            // CR 506.8, 506.8g: combat timing windows.
-            ActivationTiming::CombatWindow(t) if !crate::combat::combat_timing_ok(self, t) => {
-                return false
-            }
-            // CR 506.8b, 506.8d–e, 506.8g: "only before blockers are declared".
-            ActivationTiming::BeforeBlockers
-                if !crate::combat::combat_timing_ok(
-                    self,
-                    CombatTiming {
-                        point: CombatPoint::BlockersDeclared,
-                        after: false,
-                        during_combat: false,
-                    },
-                ) =>
-            {
-                return false
-            }
-            _ => {}
+        if !self.is_activation_turn_and_step(p, act.timing) {
+            return false;
         }
         // Loyalty abilities: once per turn per permanent (CR 606.3), unless an effect
         // allows more.
@@ -4127,6 +4137,10 @@ impl Game {
             self.player_control.current_activation = outer;
             crate::structure::record(a, &src_chars.name, "mana");
             self.mana_ability_resolving = None;
+            // The types left to choose are of the triggered mana abilities (CR 605.4a).
+            if let Some(planned) = self.mana_planned.take() {
+                self.mana_hint = Some(planned.triggered);
+            }
             let added: Vec<(PlayerId, Vec<crate::mana::ManaType>)> = self
                 .players
                 .iter()
@@ -5050,6 +5064,7 @@ impl Game {
                     .filter(|c| {
                         Some(**c) != src
                             && crate::draw_rules::usable_for_cost(self, **c, filter, ctx)
+                            && !crate::zones::changing_zones_with_entering(self, **c)
                     })
                     .count()
                     >= n
@@ -5926,7 +5941,9 @@ impl Game {
                     .iter()
                     .copied()
                     .filter(|c| {
-                        Some(*c) != src && crate::draw_rules::usable_for_cost(self, *c, filter, ctx)
+                        Some(*c) != src
+                            && crate::draw_rules::usable_for_cost(self, *c, filter, ctx)
+                            && !crate::zones::changing_zones_with_entering(self, *c)
                     })
                     .collect();
                 let pick = self.ask_objects(

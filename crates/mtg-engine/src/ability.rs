@@ -2959,7 +2959,12 @@ pub enum ManaProduction {
 pub struct ReplacementDef {
     pub event: ReplacementEvent,
     pub action: ReplacementAction,
-    /// Self-replacement effects apply first (CR 614.15).
+    /// Self-replacement effects apply first (CR 614.15): those of a resolving spell or
+    /// ability, replacing its own effects. A static ability's effect isn't one ("As ~ enters
+    /// / is turned face up / transforms, ...", CR 614.1c, 614.1e). Nor are the exceptions and
+    /// extra instructions of "enter as a copy ..., except ..." (`EnterCopyExceptions`,
+    /// `EnterCopyExtra`), which only complete the copy effect of the same ability: they're
+    /// applied right before it (CR 616.1c, `replacement::is_copy_rider`).
     pub self_replacement: bool,
     /// Optional replacement ("you may").
     pub optional: bool,

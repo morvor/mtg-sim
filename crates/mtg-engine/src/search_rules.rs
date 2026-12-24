@@ -30,6 +30,10 @@ pub const SEARCH_PORTION: &str = "search portion:";
 #[derive(Clone, Debug, Default)]
 pub struct SearchState {
     pub open: Vec<(PlayerId, PlayerId, Option<ObjectId>)>,
+    /// The cards each search in progress has found, by its library's owner: a card found
+    /// and left in the library isn't found again by a further instruction of the same
+    /// search (CR 701.23h: a single search "for all those cards").
+    pub found: Vec<(PlayerId, PlayerId, ObjectId)>,
 }
 
 /// How many cards from the top of `owner`'s library `searcher` searches, if an effect
@@ -75,17 +79,53 @@ pub fn quantity_only(f: &Filter) -> bool {
 pub fn begin(g: &mut Game, searcher: PlayerId, owner: PlayerId, ctx: &Ctx) -> bool {
     let key = (searcher, owner, ctx.stack_obj.or(ctx.source));
     // Only one spell or ability resolves at a time: searches for any other are over.
-    g.searches.open.retain(|(_, _, s)| *s == key.2);
-    if g.searches.open.contains(&key) {
+    let SearchState { open, found } = &mut g.searches;
+    open.retain(|(_, _, s)| *s == key.2);
+    if open.contains(&key) {
         return false;
     }
-    g.searches.open.push(key);
+    found.retain(|(s, o, _)| open.iter().any(|(s2, o2, _)| s == s2 && o == o2));
+    open.push(key);
     true
+}
+
+/// Whether `card` was already found by the search of `owner`'s library that `searcher` is
+/// making for the resolving spell or ability in `ctx` (an earlier instruction of it: the
+/// library hasn't been shuffled since, CR 701.23h).
+pub fn already_found(
+    g: &Game,
+    searcher: PlayerId,
+    owner: PlayerId,
+    card: ObjectId,
+    ctx: &Ctx,
+) -> bool {
+    let key = (searcher, owner, ctx.stack_obj.or(ctx.source));
+    g.searches.open.contains(&key)
+        && g.searches
+            .found
+            .iter()
+            .any(|(s, o, c)| *s == searcher && *o == owner && g.current(*c) == card)
+}
+
+/// Records the cards a search ([`begin`]) found.
+pub fn note_found(
+    g: &mut Game,
+    searcher: PlayerId,
+    owner: PlayerId,
+    cards: &[ObjectId],
+    ctx: &Ctx,
+) {
+    let key = (searcher, owner, ctx.stack_obj.or(ctx.source));
+    if g.searches.open.contains(&key) {
+        let found = cards.iter().map(|c| (searcher, owner, *c));
+        g.searches.found.extend(found);
+    }
 }
 
 /// A library was shuffled: searches of it are over.
 pub fn library_shuffled(g: &mut Game, owner: PlayerId) {
     g.searches.open.retain(|(_, o, _)| *o != owner);
+    g.searches.found.retain(|(_, o, _)| *o != owner);
 }
 
 /// `Condition::Custom`: the player of the current "for each player" iteration can search
@@ -367,6 +407,9 @@ fn search_one(
             _ => {}
         }
     }
+    if library_searched {
+        cands.retain(|c| !already_found(g, p, owner, *c, ctx));
+    }
     let cards = if library_searched && p == owner {
         // "While they're searching their libraries" (CR 724.2).
         crate::player_control::while_searching(g, p, |g| {
@@ -381,6 +424,9 @@ fn search_one(
             player: p,
             library: owner,
         });
+    }
+    if library_searched {
+        note_found(g, p, owner, &cards, ctx);
     }
     Some(Found {
         searcher: p,

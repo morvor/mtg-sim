@@ -11,4 +11,5 @@ From docs/agents/engine-gaps.md. Each with a regression test on real cards (rule
    (`as_enters_moves_objects`, `effect_reach`).
 7. Speed only: Morphic Tide and Over the Top compile slowly in debug builds.
 8. "Left by engine-fixes-dec23-3": Vega, the Watcher and similar ("from anywhere other than your hand") with a spell cast from an opponent's hand.
+9. "Left by engine-fixes-dec23": two Basal Slivers (a spell offered whose cast is reversed), and the payable spells not offered, the ones that ordinary cards meet first (Izzet and Golgari Signet together).
 Reviewer at effort max. Re-sweep the cards touched (`--names`, --threads 2). Notify.

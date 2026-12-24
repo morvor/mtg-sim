@@ -829,8 +829,12 @@ pub struct Game {
     /// Cards exiled before the game began by an ability of a card with a given name:
     /// (player who exiled it, that card's name, the exiled card) (CR 607.2n).
     pub named_exiles: Vec<(PlayerId, SmolStr, ObjectId)>,
-    /// Hint of which mana types an automatic payment needs (for "any color" choices).
+    /// Hint of which mana types an automatic payment needs (for "any color" choices): those of
+    /// the mana being made, of the activated mana ability's own (`PlannedMana::own`) and then
+    /// of the triggered mana abilities.
     pub mana_hint: Option<Vec<crate::mana::ManaType>>,
+    /// While a mana ability a payment planned resolves: what it planned for its mana.
+    pub mana_planned: Option<crate::mana_abilities::PlannedMana>,
     /// The object whose cost an automatic mana payment is for: the mana abilities it
     /// activates don't sacrifice it to pay their own costs (a Food's own ability can't
     /// also be paid for by sacrificing that Food to Gilded Goose).
@@ -1066,6 +1070,7 @@ impl Game {
             losing_simultaneously: false,
             named_exiles: vec![],
             mana_hint: None,
+            mana_planned: None,
             mana_reserve: None,
             mana_keep: Vec::new(),
             paid_otherwise: Vec::new(),

@@ -342,7 +342,9 @@ filters), and the alternative and additional costs become the card's own. The co
 - the engine's payment replayed through this crate's decisions (`pay` with a policy that
   answers as the engine paid, backtracking over choices the record doesn't pin down, then
   the answers found replayed as `Policy::Scripted`): legal, and the same mana abilities,
-  mana spent and left, objects and life.
+  mana spent and left, objects and life. (A permanent's mana abilities that sacrifice it are
+  listed last for this crate, which goes through them in order: it may be tapped for mana
+  first.)
 
 Resources this crate can't model (mana abilities with other costs or effects, restricted
 mana) are left out of the payer's resources and the record says so: what this crate can

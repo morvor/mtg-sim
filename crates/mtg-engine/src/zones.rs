@@ -215,47 +215,11 @@ pub const PUT_FROM_TOP: &str = "put into a library from the top";
 /// permanent or any other object entering or leaving any zone at the same time that object
 /// is entering."). An "as enters" effect that moves nothing it chooses (a counter put on a
 /// permanent, a host to enter attached to) runs with the leaving objects cleared (see
-/// [`as_enters_moves_objects`]); entering objects can't be chosen by any.
+/// [`crate::entry_replacement_order::moves_objects`]); entering objects can't be chosen by any.
 pub fn changing_zones_with_entering(g: &Game, id: ObjectId) -> bool {
     g.entering.contains(&id)
         || (!g.entering.is_empty() && g.zones.leaving_together.contains(&id))
         || g.zones.claimed_by_entry(id)
-}
-
-/// Whether an "as [this] enters" effect may move objects it chooses to another zone (CR
-/// 614.13a restricts only choices of "objects that will also change zones"). Unknown
-/// effects may: only effects known to move nothing (choosing and remembering, counters,
-/// what it enters with or as, the host it enters attached to) don't.
-pub fn as_enters_moves_objects(e: &crate::ability::Effect) -> bool {
-    use crate::ability::Effect;
-    match e {
-        Effect::Noop
-        | Effect::EnterTapped
-        | Effect::EnterPrepared
-        | Effect::EnterCopyExceptions(_)
-        | Effect::EnterAs(_)
-        | Effect::EnterWithCounters { .. }
-        | Effect::AddCounters { .. }
-        | Effect::RemoveCounters { .. }
-        | Effect::TurnFaceDown { .. }
-        | Effect::Choose { .. }
-        | Effect::ChooseSource { .. }
-        | Effect::Store { .. }
-        | Effect::StoreValue { .. }
-        | Effect::Note { .. }
-        | Effect::NoteLinked { .. }
-        | Effect::NoteManaSpent { .. }
-        | Effect::SetX { .. } => false,
-        Effect::Custom(name) => name != crate::kw::enters_attached::ENTER_ATTACHED_TO_CHOSEN,
-        Effect::ChooseCounterKind { then, .. } => as_enters_moves_objects(then),
-        Effect::OnEntry(e) => as_enters_moves_objects(e),
-        Effect::Seq(v) => v.iter().any(as_enters_moves_objects),
-        Effect::If {
-            then, otherwise, ..
-        } => as_enters_moves_objects(then) || as_enters_moves_objects(otherwise),
-        Effect::May { effect, .. } => as_enters_moves_objects(effect),
-        _ => true,
-    }
 }
 
 /// The [`PUT_ON_TOP`]-style event for a card put into `p`'s library at `pos`.
@@ -822,9 +786,8 @@ pub fn order_simultaneous(g: &mut Game, finals: &mut [(usize, ReplEvent)]) {
         };
         if pos == Some(LibraryPosition::BottomRandom) {
             // "In a random order": nobody chooses.
-            use rand::seq::SliceRandom;
-            let mut order: Vec<usize> = (0..slots.len()).collect();
-            order.shuffle(&mut g.rng);
+            let all: Vec<usize> = (0..slots.len()).collect();
+            let order = crate::library::random_order(g, owner, &all);
             for (k, i) in slots.iter().enumerate() {
                 finals[*i] = events[order[k]].clone();
             }

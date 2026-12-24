@@ -66,12 +66,22 @@ enum Reach {
     /// number of additional +1/+1 counters on it equal to Master Biomancer's power") can
     /// depend on that permanent too.
     Reads,
-    /// Uses up objects or counters another one could use: removes counters, exiles,
-    /// sacrifices or discards objects, returns a permanent to its owner's hand (as the
-    /// permanents enter, `entry_actions.rs`).
+    /// Uses up counters another one could use, but moves no object: removes counters (as
+    /// the permanents enter, `entry_actions.rs`).
+    ClaimsCounters,
+    /// Uses up objects another one could use: exiles, sacrifices or discards objects,
+    /// returns a permanent to its owner's hand (as the permanents enter too).
     Claims,
     /// May change the game as it's applied.
     Acts,
+}
+
+/// Whether an "as [this] enters" effect may move objects it chooses to another zone (CR
+/// 614.13a restricts only choices of "objects that will also change zones"). Unknown
+/// effects may: only effects known to move nothing they choose (choosing and remembering,
+/// counters, what it enters with or as, the host it enters attached to) don't.
+pub(crate) fn moves_objects(e: &Effect) -> bool {
+    effect_reach(e) >= Reach::Claims
 }
 
 /// How far an effect performed while a permanent enters reaches (see [`Reach`]). Unknown
@@ -123,10 +133,18 @@ fn effect_reach(e: &Effect) -> Reach {
             };
             own.max(effect_reach(then)).max(effect_reach(otherwise))
         }
+        Effect::ChooseCounterKind { then, .. } => effect_reach(then).max(Reach::Reads),
+        // The host it enters attached to: it changes only how it enters.
+        Effect::Custom(name) if name == crate::kw::enters_attached::ENTER_ATTACHED_TO_CHOSEN => {
+            Reach::Reads
+        }
+        // "As this artifact enters, you may have it become a copy of any creature on the
+        // battlefield until end of turn" (Cursed Mirror): like Clone's, the copied object
+        // stays where it is.
+        Effect::BecomeCopy { .. } | Effect::BecomeCopyExcept { .. } => Reach::Reads,
         // Remembering a choice or a number, and effects on the entering permanent itself
         // performed as it enters.
         Effect::Choose { .. }
-        | Effect::ChooseCounterKind { .. }
         | Effect::ChooseSource { .. }
         | Effect::Store { .. }
         | Effect::StoreValue { .. }
@@ -158,8 +176,8 @@ fn effect_reach(e: &Effect) -> Reach {
         | Effect::Sacrifice { .. }
         | Effect::Exile { .. }
         | Effect::Discard { .. }
-        | Effect::DiscardHand { .. }
-        | Effect::RemoveCounters { .. } => Reach::Claims,
+        | Effect::DiscardHand { .. } => Reach::Claims,
+        Effect::RemoveCounters { .. } => Reach::ClaimsCounters,
         Effect::Procedure(p) if matches!(**p, Procedure::EnterAsCopyOfOneExiled { .. }) => {
             Reach::Claims
         }
@@ -271,7 +289,7 @@ impl EntryOrder {
                     reaching.push(i);
                     acts |= reach == Reach::Acts;
                 }
-                if reach == Reach::Claims {
+                if matches!(reach, Reach::ClaimsCounters | Reach::Claims) {
                     claiming.push(i);
                 }
             }
