@@ -381,10 +381,10 @@ pub(crate) fn x_next_spell(
 /// Whether some targets the spell of the last [`x_next_spell`] could have with that X leave
 /// it a cost that could be paid (CR 601.2c, 601.2f: Fireball's "{1} more to cast for each
 /// target beyond the first", Hinata's "{1} less to cast for each target"), as `payable`, the
-/// engine's own check, says. If none does, the cost changes with each choice of targets tried
-/// are recorded (`by_targets`), for the harness to check that none of them can be paid for;
-/// `x_next_spell`'s own changes suppose the targets that make it cheapest.
-pub(crate) fn x_next_targets(payable: impl FnOnce() -> bool) {
+/// engine's own check, says (`None`: too many to try). If none does, the cost changes with each
+/// choice of targets are recorded (`by_targets`), for the harness to check that none of them can
+/// be paid for; `x_next_spell`'s own changes suppose the targets that make it cheapest.
+pub(crate) fn x_next_targets(payable: impl FnOnce() -> Option<bool>) {
     if !recording() {
         return;
     }
@@ -392,8 +392,13 @@ pub(crate) fn x_next_targets(payable: impl FnOnce() -> bool) {
     let ok = payable();
     with_rec(|r| {
         let tried = r.by_targets.take().unwrap_or_default();
-        if let Some(next) = r.x_next.as_mut().filter(|_| !ok) {
-            next["by_targets"] = json!(tried);
+        let Some(next) = r.x_next.as_mut() else {
+            return;
+        };
+        match ok {
+            Some(true) => {}
+            Some(false) => next["by_targets"] = json!(tried),
+            None => next["skip"] = json!("too many choices of targets"),
         }
     });
 }

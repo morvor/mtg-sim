@@ -226,6 +226,17 @@ fn attachments(rec: &J) -> Attached {
     v
 }
 
+/// The Auras of the record's states that a replacement moves instead of what they're
+/// attached to (umbra armor, an Emergence Aura).
+fn going_instead(rec: &J) -> BTreeSet<String> {
+    let states = rec["steps"].as_array().into_iter().flatten();
+    states
+        .filter_map(|s| s["state"]["goes_instead"].as_array())
+        .flatten()
+        .map(super::s)
+        .collect()
+}
+
 /// The object of a move that can happen instead of a destruction: destroyed (umbra armor),
 /// sacrificed (an Emergence Aura), or sent elsewhere by a replacement of that move.
 fn moved_instead(a: &str) -> Option<&str> {
@@ -245,15 +256,15 @@ struct Kept {
     for_regeneration: Vec<String>,
 }
 
-/// The permanents whose destruction a check replaced by moving an Aura attached to them
-/// (umbra armor, CR 702.89a; an Emergence Aura), if that explains the whole "actions"
-/// difference: the reference destroys each permanent, and what was attached to it becomes
-/// unattached (701.3d), or regenerates it, the only replacement it knows (the engine asked
-/// its controller which one applies, 616.1); the engine moves one Aura for each instead. The
-/// same check may have sent other permanents elsewhere (Kalitas's exile). Any other
-/// difference, such as the Aura staying or the permanent destroyed or regenerated as well,
-/// isn't explained.
-fn kept_by_replacement(m: &Mismatch, on: &Attached) -> Option<Kept> {
+/// The permanents whose destruction a check replaced by moving an Aura attached to them, one
+/// of `instead` (umbra armor, CR 702.89a; an Emergence Aura), if that explains the whole
+/// "actions" difference: the reference destroys each permanent, and what was attached to it
+/// becomes unattached (701.3d), or regenerates it, the only replacement it knows (the engine
+/// asked its controller which one applies, 616.1); the engine moves one Aura for each
+/// instead. The same check may have sent other permanents elsewhere (Kalitas's exile). Any
+/// other difference, such as the Aura staying, another one going or the permanent destroyed
+/// or regenerated as well, isn't explained.
+fn kept_by_replacement(m: &Mismatch, on: &Attached, instead: &BTreeSet<String>) -> Option<Kept> {
     if m.field != "actions" {
         return None;
     }
@@ -283,6 +294,7 @@ fn kept_by_replacement(m: &Mismatch, on: &Attached) -> Option<Kept> {
     let explained = !kept.is_empty()
         && auras.len() == e.len()
         && auras.len() == kept.len()
+        && auras.iter().all(|a| instead.contains(*a))
         && kept.iter().all(|h| auras.iter().any(|a| is_on(a, h)))
         && r.iter().all(|a| {
             destroyed(a).is_some()
@@ -470,7 +482,7 @@ pub fn explain(rec: &J, out: &mut Outcome) {
             .mismatches
             .iter()
             .any(|m| exile_instead_of_graveyard(m, &exiling));
-    let on = attachments(rec);
+    let (on, instead) = (attachments(rec), going_instead(rec));
     let triggers = |m: &Mismatch| matches!(m.field.as_str(), "triggered" | "stack order");
     // What a replacement demonstrably did in this loop: the differences in the abilities
     // that triggered are put down to it only then.
@@ -480,7 +492,7 @@ pub fn explain(rec: &J, out: &mut Outcome) {
         for k in out
             .mismatches
             .iter()
-            .filter_map(|m| kept_by_replacement(m, &on))
+            .filter_map(|m| kept_by_replacement(m, &on, &instead))
         {
             kept.permanents.extend(k.permanents);
             kept.for_regeneration.extend(k.for_regeneration);
@@ -504,7 +516,7 @@ pub fn explain(rec: &J, out: &mut Outcome) {
         } else if !multi.is_empty() && only_about(&m, &multi) {
             Some(AURA_EQUIPMENT)
         } else if !kept.permanents.is_empty()
-            && (kept_by_replacement(&m, &on).is_some()
+            && (kept_by_replacement(&m, &on, &instead).is_some()
                 || final_zones_with_kept(&m, &kept, &on)
                 || (!redirect && triggers(&m)))
         {
@@ -749,6 +761,26 @@ mod tests {
             let counters = json!({"a": "counters", "object": 999, "counter": "x", "amount": 1});
             bug("counters go", None, Some(counters));
         }
+    }
+
+    /// An Aura without umbra armor destroyed instead of the one that has it.
+    #[test]
+    fn the_wrong_aura_destroyed_instead_stays_a_disagreement() {
+        let (rec, ids) = umbra_armor_loop(&["Hyena Umbra", "Pacifism"], &[]);
+        assert!(explained(&rec).mismatches.is_empty());
+        let (umbra, other) = (ids[4], ids[5]);
+        let mut rec = rec.clone();
+        let steps = rec["steps"].as_array_mut().unwrap();
+        let check = steps.iter_mut().find(|s| s["at"] == "check").unwrap();
+        let actions = check["actions"].as_array_mut().unwrap();
+        let destroyed = actions.iter_mut().find(|a| a["object"] == umbra.0);
+        destroyed.expect("Hyena Umbra is destroyed")["object"] = json!(other.0);
+        let out = explained(&rec);
+        assert!(
+            out.mismatches.iter().any(|m| m.field == "actions"),
+            "{:?}",
+            out.known
+        );
     }
 
     /// Beside a permanent sent elsewhere, only abilities the engine lacks (those that would

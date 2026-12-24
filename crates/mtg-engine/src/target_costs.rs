@@ -294,7 +294,10 @@ impl<'a> TargetCosts<'a> {
         cands: &[Entity],
         left: &[(usize, usize)],
     ) -> Vec<Vec<Entity>> {
-        if self.modes[k].1[i].together.is_some()
+        // (The differential harness is told what each choice costs, not what's taken for the same
+        // here.)
+        if crate::costs_export::recording_targets()
+            || self.modes[k].1[i].together.is_some()
             || left
                 .iter()
                 .any(|(m, j)| *m == k && depends_on_other_slots(&self.modes[*m].1[*j]))

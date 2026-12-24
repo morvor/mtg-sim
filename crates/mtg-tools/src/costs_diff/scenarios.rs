@@ -709,6 +709,17 @@ pub fn scenarios() -> Vec<(&'static str, Build)> {
             let c = t.hand(P0, "Fireball");
             cast(t, P0, c, &[pl(P1)]);
         }),
+        // Elderwood Scion: "Spells you cast that target this creature cost {2} less to cast."
+        // Only one of the targets Blaze could have makes X = 4 payable.
+        ("Blaze's X with Elderwood Scion", |t| {
+            main_phase(t, P0);
+            t.battlefield(P1, "Grizzly Bears");
+            let scion = t.battlefield(P0, "Elderwood Scion");
+            t.lands(P0, "Mountain", 3);
+            let c = t.hand(P0, "Blaze");
+            t.answer(P0, DecisionKind::X, Answer::Number(4));
+            cast(t, P0, c, &[o(scion)]);
+        }),
         // Tamiyo's {G/U/P} announced as {U}: the Defilers' {G}{G} takes only the {G}
         // (CR 601.2b, 601.2f).
         (TAMIYO, |t| tamiyo(t, "{U}")),

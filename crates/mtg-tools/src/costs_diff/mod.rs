@@ -21,7 +21,7 @@
 //! - **X offered**: X one more than the greatest the engine offered must be one the
 //!   reference can't pay, unless the engine's own check of the targets, prohibitions and
 //!   the text rules it out (its total cost from the cost changes the engine applied at that
-//!   X, recorded with it, and with each choice of targets when none it tried can be paid for);
+//!   X, recorded with it, and with each choice of targets when it can pay for none);
 //! - **payability**: the engine's verdict (`can_pay_cost`) and whether it paid, against the
 //!   reference's `can_pay`;
 //! - **payment replay**: the engine's payment (mana abilities activated with the mana
@@ -837,9 +837,10 @@ fn x_next_check(rec: &J, out: &mut Outcome) -> Result<(), Failure> {
     };
     // The cost changes recorded suppose the targets that make it cheapest, which no single
     // choice of targets may do ({1} less for each target and {1} more for each beyond the
-    // first). When the engine found no choice that can be paid for, those it tried are
-    // recorded: X + 1 is payable if one of them is.
-    let tried = next["by_targets"].as_array();
+    // first). When the engine found no choice that can be paid for, every one is recorded:
+    // X + 1 is payable if one of them is.
+    // (None at all, where the engine's own check finds targets, is an engine that didn't look.)
+    let tried = next["by_targets"].as_array().filter(|t| !t.is_empty());
     let mut with_targets = "";
     if let (true, Some(tried)) = (x_paid, tried) {
         x_paid = false;
@@ -860,7 +861,7 @@ fn x_next_check(rec: &J, out: &mut Outcome) -> Result<(), Failure> {
                 }
             }
         }
-        with_targets = " with targets the engine tried";
+        with_targets = " with some targets";
     }
     out.check("greatest X offered");
     if x_paid {
