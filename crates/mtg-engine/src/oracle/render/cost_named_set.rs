@@ -10,7 +10,12 @@ impl Renderer<'_> {
         let rest: Vec<&CostPart> = c
             .parts
             .iter()
-            .filter(|p| !matches!(p, CostPart::Tap | CostPart::Untap | CostPart::Loyalty(_)))
+            .filter(|p| {
+                !matches!(
+                    p,
+                    CostPart::Tap | CostPart::Untap | CostPart::Loyalty(_) | CostPart::And
+                )
+            })
             .collect();
         let (verb, items) = match rest.split_first()? {
             (CostPart::ExileSelf, items) => ("Exile", items),

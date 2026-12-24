@@ -21,6 +21,7 @@
 //! others ([`order_parts`]).
 
 use crate::ability::*;
+use crate::casting::cost_part_pays_last;
 use crate::cost_needs::{cost_needs, need_of};
 use crate::entry_actions::recording;
 use crate::eval::Ctx;
@@ -51,13 +52,44 @@ fn feeds_graveyard(part: &CostPart) -> bool {
     )
 }
 
-/// Orders the parts about to be paid, where the order matters, so that those that take cards
-/// from the graveyard come after the others, which may put cards there or need a Food:
-/// exiling a number of cards first, then collecting evidence, then foraging, which can do
-/// with any cards left. Also those that remove counters of one kind before those that remove
-/// counters of any kind.
-pub fn order_parts(parts: &mut [&CostPart]) {
-    let rank = |c: &CostPart| match c {
+/// An instruction of a cost: a part, or the parts that [`CostPart::And`] joins.
+pub(crate) type Instruction<'a> = Vec<&'a CostPart>;
+
+/// The instructions that the parts of a cost are, in the order they're written in.
+pub(crate) fn instructions(parts: &[CostPart]) -> Vec<Instruction<'_>> {
+    let mut out: Vec<Instruction<'_>> = Vec::new();
+    let mut joined = false;
+    for part in parts {
+        if matches!(part, CostPart::And) {
+            joined = true;
+            continue;
+        }
+        match out.last_mut().filter(|_| joined) {
+            Some(i) => i.push(part),
+            None => out.push(vec![part]),
+        }
+        joined = false;
+    }
+    out
+}
+
+/// Whether the instruction is paid after the others that don't (CR 601.2h): it involves random
+/// elements or moves cards from a library to a public zone.
+pub(crate) fn pays_last(i: &Instruction<'_>) -> bool {
+    i.iter().any(|c| cost_part_pays_last(c))
+}
+
+/// Orders the instructions about to be paid. Those that involve random elements or move cards
+/// from a library to a public zone are last (CR 601.2h). Of the others, where the order
+/// matters, those that take cards from the graveyard come after those that may put cards there
+/// or need a Food: exiling a number of cards first, then collecting evidence, then foraging,
+/// which can do with any cards left. Also those that remove counters of one kind before those
+/// that remove counters of any kind.
+pub(crate) fn order_parts(instructions: &mut [Instruction<'_>]) {
+    instructions.sort_by_key(pays_last);
+    let early = instructions.partition_point(|i| !pays_last(i));
+    let early = &mut instructions[..early];
+    let rank_of = |c: &CostPart| match c {
         CostPart::Exile {
             zone: ZoneKind::Graveyard,
             ..
@@ -66,26 +98,27 @@ pub fn order_parts(parts: &mut [&CostPart]) {
         CostPart::Forage => 3,
         _ => 0,
     };
-    let has = |r: u8| parts.iter().any(|c| rank(c) == r);
-    let fed = has(1) && parts.iter().any(|c| feeds_graveyard(c));
-    if fed || has(3) || parts.iter().filter(|c| rank(c) > 0).count() > 1 {
-        parts.sort_by_key(|c| rank(c));
+    let rank = |i: &Instruction<'_>| i.iter().map(|c| rank_of(c)).max().unwrap_or(0);
+    let has = |r: u8| early.iter().any(|i| rank(i) == r);
+    let fed = has(1) && early.iter().flatten().any(|c| feeds_graveyard(c));
+    if fed || has(3) || early.iter().filter(|i| rank(i) > 0).count() > 1 {
+        early.sort_by_key(rank);
     }
     // Counters of one kind before counters of any kind: removing "a counter" first could
     // take one that only the other part can use.
-    let of_any_kind = |c: &CostPart| match c {
-        CostPart::RemoveCountersFromAmong { kind, .. }
-        | CostPart::RemoveCountersFromOne { kind, .. } => Some(kind.is_none()),
-        CostPart::RemoveCounters { .. } => Some(false),
+    let of_any_kind = |i: &Instruction<'_>| match i[..] {
+        [CostPart::RemoveCountersFromAmong { kind, .. }
+        | CostPart::RemoveCountersFromOne { kind, .. }] => Some(kind.is_none()),
+        [CostPart::RemoveCounters { .. }] => Some(false),
         _ => None,
     };
-    let at: Vec<usize> = (0..parts.len())
-        .filter(|i| of_any_kind(parts[*i]).is_some())
+    let at: Vec<usize> = (0..early.len())
+        .filter(|i| of_any_kind(&early[*i]).is_some())
         .collect();
-    let mut removals: Vec<&CostPart> = at.iter().map(|i| parts[*i]).collect();
-    removals.sort_by_key(|c| of_any_kind(c));
+    let mut removals: Vec<Instruction<'_>> = at.iter().map(|i| early[*i].clone()).collect();
+    removals.sort_by_key(of_any_kind);
     for (i, c) in at.into_iter().zip(removals) {
-        parts[i] = c;
+        early[i] = c;
     }
 }
 

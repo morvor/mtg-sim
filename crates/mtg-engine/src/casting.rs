@@ -2,6 +2,7 @@
 //! (CR 305.1), special actions (CR 116), costs (CR 118), and legal-action enumeration.
 
 use crate::ability::*;
+use crate::cost_order::Instruction;
 use crate::decision::{Action, Answer, Decision, SpecialAction};
 use crate::eval::Ctx;
 use crate::events::{Event, MoveCause};
@@ -4932,6 +4933,7 @@ impl Game {
     ) -> bool {
         let so = src.map(|s| self.obj(s));
         match part {
+            CostPart::And => true,
             CostPart::Tap | CostPart::Untap => {
                 let Some(o) = so else { return false };
                 if o.zone != Zone::Battlefield {
@@ -5365,31 +5367,34 @@ impl Game {
             has_x: spend.has_x || defined_x,
             ..spend.clone()
         };
-        let first = |c: &CostPart| match before_mana {
-            BeforeMana::Nothing => false,
-            BeforeMana::Taps => matches!(c, CostPart::TapUntapped { .. }),
-            BeforeMana::OtherParts => !cost_part_pays_last(c),
-        };
-        if before_mana == BeforeMana::OtherParts {
-            let mut early: Vec<&CostPart> = cost.parts.iter().filter(|c| first(c)).collect();
-            self.check_parts_payable(p, cost, &early, src, ctx)?;
-            crate::cost_order::order_parts(&mut early);
-            for (i, part) in early.iter().enumerate() {
-                self.end_event_batch();
-                let later = &early[i + 1..];
-                self.pay_cost_part(p, part, later, src, cost.has_untap(), ctx, &mut paid)?;
-            }
-            self.end_event_batch();
-        }
-        if before_mana == BeforeMana::Taps {
-            for part in cost.parts.iter().filter(|c| first(c)) {
-                if !self.cost_part_payable(p, part, src, cost.has_tap(), cost.has_untap(), ctx) {
-                    return Err(Illegal(format!("can't pay {part:?}")));
+        let untaps_src = cost.has_untap();
+        let (first, rest): (Vec<Instruction>, Vec<Instruction>) =
+            crate::cost_order::instructions(&cost.parts)
+                .into_iter()
+                .partition(|i| match before_mana {
+                    BeforeMana::Nothing => false,
+                    BeforeMana::Taps => i.iter().any(|c| matches!(c, CostPart::TapUntapped { .. })),
+                    BeforeMana::OtherParts => !crate::cost_order::pays_last(i),
+                });
+        match before_mana {
+            BeforeMana::Nothing => {}
+            BeforeMana::Taps => {
+                for instruction in first {
+                    for part in &instruction {
+                        if !self.cost_part_payable(p, part, src, cost.has_tap(), untaps_src, ctx) {
+                            return Err(Illegal(format!("can't pay {part:?}")));
+                        }
+                    }
+                    self.pay_parts(p, vec![instruction], src, untaps_src, ctx, &mut paid)?;
                 }
-                self.pay_cost_part(p, part, &[], src, cost.has_untap(), ctx, &mut paid)?;
+            }
+            BeforeMana::OtherParts => {
+                let all: Vec<&CostPart> = cost.parts.iter().collect();
+                self.check_parts_payable(p, cost, &all, src, ctx)?;
+                self.pay_parts(p, first, src, untaps_src, ctx, &mut paid)?;
             }
         }
-        let parts: Vec<&CostPart> = cost.parts.iter().filter(|c| !first(c)).collect();
+        let parts: Vec<&CostPart> = rest.iter().flatten().copied().collect();
         let together = parts.iter().any(|c| crate::cost_order::judged_together(c));
         // Mana first (mana abilities must be activated before costs are paid, 601.2g),
         // but a source the cost taps can't also be tapped for mana, and one the cost
@@ -5446,26 +5451,45 @@ impl Game {
         if before_mana != BeforeMana::OtherParts {
             self.check_parts_payable(p, cost, &parts, src, ctx)?;
         }
-        // CR 601.2h: costs that involve random elements or moving objects from a library
-        // to a public zone are paid after all other costs.
-        let (late, mut early): (Vec<&CostPart>, Vec<&CostPart>) =
-            parts.into_iter().partition(|c| cost_part_pays_last(c));
-        // Discarding and sacrificing before exiling from the graveyard: the cards they put
-        // there may be exiled too.
-        crate::cost_order::order_parts(&mut early);
-        let untaps_src = cost.has_untap();
-        let order: Vec<&CostPart> = early.into_iter().chain(late).collect();
-        for (i, part) in order.iter().enumerate() {
-            // CR 601.2h: the parts are paid one after another, so a land discarded for one
-            // and a land sacrificed for another aren't put into the graveyard together
-            // (CR 603.2c).
-            self.end_event_batch();
-            self.pay_cost_part(p, part, &order[i + 1..], src, untaps_src, ctx, &mut paid)?;
-        }
-        if !order.is_empty() {
-            self.end_event_batch();
-        }
+        self.pay_parts(p, rest, src, untaps_src, ctx, &mut paid)?;
         Ok(paid)
+    }
+
+    /// Pays instructions of a cost, one after another, in an order they can be paid in (CR
+    /// 601.2h). What one instruction does is one event ("Sacrifice a Swamp and a Forest", CR
+    /// 608.2f), but a land discarded for one and a land sacrificed for another aren't put into
+    /// the graveyard together (CR 603.2c), and what the first does is seen by a creature that
+    /// the next sacrifices (CR 603.10), also for a spell cast as another one resolves. (What
+    /// several players pay at the same time is one event, `batch_hold`, and what's paid while
+    /// replacement effects are applied is part of theirs, `trigger_timing`.)
+    fn pay_parts(
+        &mut self,
+        p: PlayerId,
+        mut instructions: Vec<Instruction>,
+        src: Option<ObjectId>,
+        untaps_src: bool,
+        ctx: &Ctx,
+        paid: &mut PaidCost,
+    ) -> Result<(), Illegal> {
+        crate::cost_order::order_parts(&mut instructions);
+        let order: Vec<&CostPart> = instructions.iter().flatten().copied().collect();
+        let mut later = &order[..];
+        let casting = ctx.cost_of == Some(crate::rule_statics::payment::CostOf::Spell);
+        for instruction in &instructions {
+            match self.batch_hold {
+                0 if casting => self.sequential_step(),
+                0 => self.action_boundary(),
+                _ => {}
+            }
+            for part in instruction {
+                later = &later[1..];
+                self.pay_cost_part(p, part, later, src, untaps_src, ctx, paid)?;
+            }
+        }
+        if !instructions.is_empty() {
+            self.end_event_batch();
+        }
+        Ok(())
     }
 
     /// Whether `parts` of `cost` can all be paid, each and together ("Partial payments are
@@ -5631,6 +5655,7 @@ impl Game {
             return bad("its source has left");
         }
         match part {
+            CostPart::And => {}
             CostPart::Tap => {
                 let s = src.ok_or_else(|| Illegal("no source".into()))?;
                 if !self.tap_with(s, false, Some(p), false) {

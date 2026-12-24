@@ -685,6 +685,11 @@ pub enum CostPart {
     /// contains {X}: mana that may be spent only on such costs may pay it (CR 106.6; see
     /// `defined_x_costs.rs`).
     DefinedX(Value),
+    /// Between two parts that are one instruction: "Sacrifice a Swamp and a Forest", "Exile ~
+    /// and two other cards named ~ from your graveyard". What it does to all of them happens
+    /// at the same time (CR 118.1, 608.2f), where a cost's other parts are paid one after
+    /// another (CR 601.2h; see `cost_order::instructions`). It costs nothing itself.
+    And,
 }
 
 // ---------------------------------------------------------------------------

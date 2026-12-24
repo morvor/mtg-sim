@@ -1086,6 +1086,8 @@ fn part_now(part: &CostPart, now: &mut Now) {
         | CostPart::CollectEvidence(_)
         | CostPart::CollectEvidenceOf(_)
         | CostPart::Forage
+        // Joins two parts of one instruction.
+        | CostPart::And
         // Mana ("{X}, where X is ...").
         | CostPart::DefinedX(_) => {}
     }
@@ -1105,7 +1107,8 @@ fn part_lib(part: &CostPart) -> Now {
 fn part_can_fail(part: &CostPart) -> bool {
     match part {
         // Never an error once checked (a mill or a return takes what's left).
-        CostPart::DiscardHand
+        CostPart::And
+        | CostPart::DiscardHand
         | CostPart::ExileSelf
         | CostPart::ReturnSelfToHand
         | CostPart::ReturnToHand { .. }
