@@ -428,14 +428,20 @@ pub(crate) fn perform(g: &mut Game, actions: Vec<EntryAction>, finals: &mut [(us
     let first = together.len();
     together.append(&mut moves);
     if !together.is_empty() {
-        let by: Vec<Option<PlayerId>> = together.iter().map(|m| m.by).collect();
+        let was: Vec<(ObjectId, Option<PlayerId>, bool)> = together
+            .iter()
+            .map(|m| (m.obj, m.by, crate::reveal::is_revealed(g, m.obj)))
+            .collect();
+        let since = g.events.len();
         let news = g.move_objects(together);
         g.note_sacrificed(&sacrificed);
         for (i, cause) in discards {
-            if let (Some(card), Some(player)) = (news[first + i], by[first + i]) {
+            if let (Some(card), (old, Some(player), shown)) = (news[first + i], was[first + i]) {
+                let known = crate::discard_rules::known(g, old, card, shown, since);
                 g.emit(Event::Discarded {
                     player,
                     card,
+                    known,
                     by: cause,
                 });
             }

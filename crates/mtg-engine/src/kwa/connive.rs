@@ -39,7 +39,7 @@ pub fn connive(g: &mut Game, obj: ObjectId, n: u32, source: Option<ObjectId>) {
         let is_land = g.obj(c).chars.is_land();
         // (Undefined characteristics: not a nonland card, CR 701.9c.)
         let discarded = g.discard(p, c, source);
-        if discarded.is_some_and(|d| !g.obj(d).undefined) && !is_land {
+        if discarded.is_some_and(|d| !crate::discard_rules::is_undefined(g, d)) && !is_land {
             nonland += 1;
         }
     }

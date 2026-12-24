@@ -332,3 +332,246 @@ fn only_what_got_to_the_hand_was_returned_to_the_hand_this_way() {
         assert_eq!(birds, 1 + hands, "{}", t.dump_log());
     }
 }
+
+// --- 3. Discarded cards put into a hidden zone ------------------------------------------------
+
+/// What happens to the cards a player discards.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum To {
+    Graveyard,
+    /// "... discard it, but you may put it on top of your library instead of into your
+    /// graveyard": not revealed.
+    LibraryOfLeng,
+    /// "If a card would be put into enchanted player's graveyard from anywhere, instead that
+    /// card is revealed and put on the bottom of that player's library."
+    WheelOfSunAndMoon,
+}
+
+use To::*;
+
+/// `p` has `hand` in their hand, and what they discard goes where `to` says.
+fn discarding(p: PlayerId, hand: &[&str], to: To) -> (TestGame, Vec<ObjectId>) {
+    let mut t = main_phase();
+    for _ in 0..3 {
+        t.library_top(P0, "Island");
+        t.library_top(P1, "Island");
+    }
+    match to {
+        Graveyard => {}
+        LibraryOfLeng => {
+            t.battlefield(p, "Library of Leng");
+        }
+        WheelOfSunAndMoon => {
+            t.lands(P0, "Plains", 2);
+            let wheel = t.hand(P0, "Wheel of Sun and Moon");
+            t.cast(P0, wheel).target(p).go();
+            t.resolve_all();
+        }
+    }
+    let ids: Vec<ObjectId> = hand.iter().map(|c| t.hand(p, c)).collect();
+    // (Library of Leng's option.)
+    for _ in ids.iter().filter(|_| to == LibraryOfLeng) {
+        t.answer_yes(p, true);
+    }
+    (t, ids)
+}
+
+fn in_library(t: &TestGame, card: ObjectId) -> bool {
+    matches!(t.g.obj(t.g.current(card)).zone, object::Zone::Library(_))
+}
+
+#[test]
+fn a_card_discarded_onto_the_library_is_a_card_discarded_this_way() {
+    cr!("701.9c");
+    ruling!(
+        "Library of Leng",
+        "The ability replaces the normal discard action with a discard action"
+    );
+    for to in [Graveyard, LibraryOfLeng, WheelOfSunAndMoon] {
+        // "Each other player discards a card. You draw a card for each card discarded this way."
+        let (mut t, ids) = discarding(P1, &["Hill Giant"], to);
+        cast_resolve(&mut t, P0, "Syphon Mind", &[]);
+        assert_eq!(in_library(&t, ids[0]), to != Graveyard, "{to:?}");
+        assert_eq!(t.hand_size(P0), 1, "{to:?} {}", t.dump_log());
+        // "Target opponent discards two cards. If fewer than two cards were discarded this way,
+        // you draw cards equal to the difference."
+        let (mut t, _) = discarding(P1, &["Hill Giant", "Forest"], to);
+        cast_resolve(&mut t, P0, "Skull Raid", &[Entity::Player(P1)]);
+        assert_eq!((t.hand_size(P0), t.hand_size(P1)), (0, 0), "{to:?}");
+        // "... each opponent discards a card. For each opponent who can't, you draw a card."
+        let (mut t, _) = discarding(P1, &["Hill Giant"], to);
+        cast_resolve(&mut t, P0, "Refurbished Familiar", &[]);
+        assert_eq!((t.hand_size(P0), t.hand_size(P1)), (0, 0), "{to:?}");
+        // "... discard your hand. Each opponent sacrifices a creature of their choice for each
+        // card discarded this way."
+        let (mut t, _) = discarding(P0, &["Hill Giant", "Forest"], to);
+        for _ in 0..3 {
+            t.battlefield(P1, "Grizzly Bears");
+        }
+        cast_resolve(&mut t, P0, "Malfegor", &[]);
+        let left = t.named_on_battlefield("Grizzly Bears").len();
+        assert_eq!(left, 1, "{to:?} {}", t.dump_log());
+        // "... then draws as many cards as they discarded this way."
+        let (mut t, _) = discarding(P1, &["Hill Giant", "Forest"], to);
+        cast_resolve(&mut t, P0, "Forget", &[Entity::Player(P1)]);
+        assert_eq!(t.hand_size(P1), 2, "{to:?} {}", t.dump_log());
+    }
+}
+
+#[test]
+fn a_discarded_card_revealed_on_its_way_to_a_hidden_zone_is_known() {
+    cr!("701.9c", "701.50a", "608.2h");
+    ruling!("Wheel of Sun and Moon", "they are instead all revealed");
+    for to in [Graveyard, LibraryOfLeng, WheelOfSunAndMoon] {
+        // Only Library of Leng's card has undefined characteristics.
+        let known = to != LibraryOfLeng;
+        for card in ["Hill Giant", "Forest"] {
+            let land = card == "Forest";
+            let what = format!("{to:?}, {card}");
+            // Connive.
+            let (mut t, ids) = discarding(P0, &[card], to);
+            t.answer_choose(P0, &[obj(ids[0])]);
+            let informant = cast_resolve(&mut t, P0, "Raffine's Informant", &[]);
+            let counters = t.counters(t.g.current(informant), types::counters::PLUS1);
+            assert_eq!(counters == 1, known && !land, "{what}");
+            // "This creature deals damage to that player equal to that card's mana value."
+            let (mut t, _) = discarding(P1, &[card], to);
+            t.answer_targets(P0, &[Entity::Player(P1)]);
+            cast_resolve(&mut t, P0, "Hellhole Rats", &[]);
+            let damage = 20 - t.life(P1);
+            assert_eq!(damage, if known && !land { 4 } else { 0 }, "{what}");
+            // "... You gain 3 life for each land card discarded this way."
+            let (mut t, _) = discarding(P1, &[card], to);
+            cast_resolve(&mut t, P0, "Gerrard's Verdict", &[Entity::Player(P1)]);
+            assert_eq!(t.life(P0) == 23, known && land, "{what}");
+            // "Whenever an opponent discards a creature card, create a 2/2 black Zombie
+            // creature token."
+            let (mut t, _) = discarding(P1, &[card], to);
+            t.battlefield(P0, "Waste Not");
+            cast_resolve(&mut t, P0, "Mind Rot", &[Entity::Player(P1)]);
+            let zombies = t.named_on_battlefield("Zombie Token").len();
+            assert_eq!(zombies == 1, known && !land, "{what}");
+        }
+    }
+}
+
+#[test]
+fn a_card_revealed_as_its_discarded_is_known_wherever_it_goes() {
+    cr!("701.9c", "701.20a");
+    ruling!(
+        "Library of Leng",
+        "the card is not revealed unless the spell or ability requiring the discard specifically says it is"
+    );
+    ruling!(
+        "Nephalia Academy",
+        "When you apply Nephalia Academy\u{2019}s effect, the card was still discarded."
+    );
+    let zombies = |t: &TestGame| t.named_on_battlefield("Zombie Token").len();
+    // "Target opponent reveals their hand. You choose a card from it. That player discards that
+    // card.": Library of Leng's card was revealed.
+    let (mut t, ids) = discarding(P1, &["Hill Giant"], LibraryOfLeng);
+    t.battlefield(P0, "Waste Not");
+    t.answer_choose(P0, &[obj(ids[0])]);
+    cast_resolve(&mut t, P0, "Coercion", &[Entity::Player(P1)]);
+    assert!(in_library(&t, ids[0]), "{}", t.dump_log());
+    assert_eq!(zombies(&t), 1, "{}", t.dump_log());
+    // "Your opponents play with their hands revealed.", and "Play with the top card of your
+    // library revealed."
+    for (p, shows) in [(P0, "Telepathy"), (P1, "Courser of Kruphix")] {
+        let (mut t, ids) = discarding(P1, &["Hill Giant"], LibraryOfLeng);
+        t.battlefield(p, shows);
+        t.battlefield(P0, "Waste Not");
+        cast_resolve(&mut t, P0, "Mind Rot", &[Entity::Player(P1)]);
+        assert!(in_library(&t, ids[0]), "{shows}: {}", t.dump_log());
+        assert_eq!(zombies(&t), 1, "{shows}: {}", t.dump_log());
+    }
+    // "... you may reveal that card and put it on top of your library instead", and "If
+    // Darksteel Colossus would be put into a graveyard from anywhere, reveal Darksteel Colossus
+    // and shuffle it into its owner's library instead."
+    for (card, academy, damage) in [("Hill Giant", true, 4), ("Darksteel Colossus", false, 11)] {
+        let (mut t, ids) = discarding(P1, &[card], Graveyard);
+        if academy {
+            t.battlefield(P1, "Nephalia Academy");
+            t.answer_yes(P1, true);
+        }
+        t.battlefield(P0, "Waste Not");
+        t.answer_targets(P0, &[Entity::Player(P1)]);
+        cast_resolve(&mut t, P0, "Hellhole Rats", &[]);
+        assert!(in_library(&t, ids[0]), "{card}: {}", t.dump_log());
+        assert_eq!((20 - t.life(P1), zombies(&t)), (damage, 1), "{card}");
+    }
+}
+
+#[test]
+fn a_card_discarded_into_a_hidden_zone_cant_be_found_there() {
+    cr!("400.7j", "701.9c", "608.2h");
+    ruling!(
+        "Necropotence",
+        "If a discarded card isn\u{2019}t put into your graveyard"
+    );
+    for to in [Graveyard, LibraryOfLeng, WheelOfSunAndMoon] {
+        let there = to == Graveyard;
+        // "... draw a card, then discard a card. If there are four or more chorus counters on
+        // Malcolm, you may cast the discarded card without paying its mana cost."
+        let (mut t, ids) = discarding(P0, &["Hill Giant"], to);
+        let malcolm = t.battlefield(P0, "Malcolm, Alluring Scoundrel");
+        t.g.add_counters(obj(malcolm), "chorus", 4, None);
+        t.answer_choose(P0, &[obj(ids[0])]);
+        if to != LibraryOfLeng {
+            t.answer_yes(P0, true);
+        }
+        t.set_step(P0, Step::BeginningOfCombat);
+        t.answer(
+            P0,
+            DecisionKind::Attackers,
+            Answer::Attackers(vec![(malcolm, Entity::Player(P1))]),
+        );
+        t.advance_to(P0, Step::CombatDamage);
+        t.resolve_all();
+        assert_eq!(t.on_battlefield(ids[0]), there, "{to:?} {}", t.dump_log());
+        assert_eq!(in_library(&t, ids[0]), !there, "{to:?} {}", t.dump_log());
+        // "Whenever you discard a card, exile that card from your graveyard.", though the card
+        // may be revealed on top of the library.
+        for courser in [false, true] {
+            let (mut t, ids) = discarding(P0, &["Hill Giant"], to);
+            t.battlefield(P0, "Necropotence");
+            if courser {
+                t.battlefield(P0, "Courser of Kruphix");
+            }
+            cast_resolve(&mut t, P0, "Mind Rot", &[Entity::Player(P0)]);
+            assert_eq!(t.g.exile.len(), there as usize, "{to:?} {}", t.dump_log());
+            assert_eq!(in_library(&t, ids[0]), !there, "{to:?} {}", t.dump_log());
+        }
+        // "Whenever you discard a creature card, you may pay {2}{U}. If you do, create a tapped
+        // token that's a copy of that card, except it's a 4/4 black Zombie.": it's copied as it
+        // last existed, once it's known that a creature card was discarded.
+        let (mut t, _) = discarding(P0, &["Serra Angel"], to);
+        t.battlefield(P0, "Hashaton, Scarab's Fist");
+        t.lands(P0, "Island", 3);
+        for _ in 0..2 {
+            t.answer_yes(P0, true);
+        }
+        cast_resolve(&mut t, P0, "Mind Rot", &[Entity::Player(P0)]);
+        let made = t.named_on_battlefield("Serra Angel");
+        assert_eq!(made.len(), (to != LibraryOfLeng) as usize, "{to:?}");
+        for token in made {
+            assert_eq!(t.pt(token), (4, 4));
+            assert!(t.obj(token).chars.has_subtype("Zombie"), "{to:?}");
+        }
+        // "You may choose an artifact or creature card with mana value 1 you discarded this way
+        // ...": a card in the library isn't among the choices.
+        let (mut t, ids) = discarding(P0, &["Llanowar Elves"], to);
+        let kayla = t.battlefield(P0, "Queen Kayla bin-Kroog");
+        t.lands(P0, "Island", 4);
+        t.answer_choose_moved(P0, &[obj(ids[0])]);
+        t.activate(P0, kayla, 0, &[]).unwrap();
+        t.resolve_all();
+        assert_eq!(t.on_battlefield(ids[0]), there, "{to:?} {}", t.dump_log());
+        let elves = |c: &Entity| {
+            c.object()
+                .is_some_and(|o| !t.g.is_live(o) && t.g.obj(o).stand_in.is_some())
+        };
+        let offered = |(_, d): &(PlayerId, Decision)| matches!(d, Decision::ChooseEntities { candidates, .. } if candidates.iter().any(elves));
+        assert!(!t.asked().iter().any(offered), "{to:?} {:?}", t.asked());
+    }
+}

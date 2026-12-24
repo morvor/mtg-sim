@@ -852,7 +852,7 @@ impl Game {
 
     pub fn matches_view(&self, view: &dyn View, id: ObjectId, f: &Filter, ctx: &Ctx) -> bool {
         let o = self.obj(id);
-        if o.undefined {
+        if crate::discard_rules::is_undefined(self, id) {
             return crate::discard_rules::undefined_matches(self, view, id, f, ctx) == Some(true);
         }
         let c = view.chars(self, id);
@@ -1460,10 +1460,12 @@ impl Game {
                 return out;
             }
             if let Some(sel) = sel {
+                // (What stands for a card discarded into a hidden zone counts as that card.)
+                let there = |id: &ObjectId| self.is_live(*id) || self.obj(*id).stand_in.is_some();
                 return self
                     .eval_sel_objects(&sel, ctx)
                     .into_iter()
-                    .filter(|id| self.is_live(*id) && self.matches(*id, f, ctx))
+                    .filter(|id| there(id) && self.matches(*id, f, ctx))
                     .collect();
             }
         }

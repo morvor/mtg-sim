@@ -2959,6 +2959,14 @@ Left by the review fixes of work item cr-update-2026-11 (Dec 12).
   `if_you_do_after_conditional_may`): "If you didn't put the revealed card onto the battlefield this way, put it into your hand" asks, by
   `put-a-card-this-way-asks-where-it-went`, whether it got there; it didn't, and the effect can find the card in exile (400.7j), so it would go
   to the hand. The pattern reads only "a card", and `Var(0)` holds only what got onto the battlefield.
+- **Indominus Rex knows the card Library of Leng puts on top** (S; `entry_actions.rs`, `discarded`): the cards it discards as it enters are moved
+  with it, after its counters were counted, so a creature card with flying put on top of the library gives it a flying counter though its
+  characteristics are undefined (701.9c).
+- **Captain Howler, Sea Scourge does nothing when you discard** (S; older; `oracle/patterns/value_results.rs`): "Whenever you discard one or more
+  cards, target creature gets +2/+0 until end of turn for each card discarded this way" counts `discard_rules::DISCARDED`, which only an effect or
+  a cost sets, not the cards the ability triggered on.
+- **Library of Leng is offered for "You may discard a card. If you do, ..."** (S; older): that discard is a cost paid as the spell or ability
+  resolves (118.12), as in "unless you discard a card", for which it isn't (`SpecialState::cost_discards`; its ruling: "costs aren't effects").
 - **Over the Top still takes 0.6 s to compile in a debug build** (S, speed only; Morphic Tide 2.8 s -> 0.3 s): the patterns that split a clause at
   ", " and " and " try each part with and without the comma left at its end. Refusing clauses that end with a comma halves it, but Warren
   Weirding ("creates two 1/1 black Goblin Rogue creature tokens, and those tokens gain haste") needs one.

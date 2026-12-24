@@ -2840,6 +2840,8 @@ impl Game {
                     Some(v) => v.iter().map(|(o, _)| *o).collect(),
                     None => self.resolve_objects(what, ctx),
                 };
+                // A card put into a hidden zone can't be found (CR 400.7j).
+                objs.retain(|o| self.obj(*o).stand_in.is_none());
                 // Casting several of them: the player chooses the order in which they're
                 // cast (rulings of Dance with Calamity, Mizzix's Mastery, ...), then
                 // whether to cast each in turn.
@@ -3213,6 +3215,8 @@ impl Game {
                 let mut cands: Vec<ObjectId> = self
                     .objects_matching(filter, ctx)
                     .into_iter()
+                    // (Not a card put into a hidden zone, CR 400.7j.)
+                    .filter(|o| self.obj(*o).stand_in.is_none())
                     .filter(|o| !crate::zones::changing_zones_with_entering(self, *o))
                     // "Return a creature card and a land card from your graveyard to your
                     // hand": two cards.
