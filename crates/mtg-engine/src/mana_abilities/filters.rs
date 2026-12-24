@@ -22,6 +22,8 @@
 //! what there is then.
 
 use super::*;
+use std::cmp::Reverse;
+use std::collections::{BTreeMap, HashSet};
 
 /// The most mana abilities that cost mana tried for one payment.
 const MAX_FILTERS: usize = 8;
@@ -193,7 +195,7 @@ impl WithFilter<'_> {
     /// How things are once the cost of `plan`'s filter is paid, of the activations before it
     /// only those `from` there on carried out.
     fn looking_ahead(&self, plan: &Plan, from: usize) -> Option<CostPaid> {
-        let infos = planned_infos(plan, self.spend);
+        let infos = planned_infos(self.g, plan, self.spend);
         let (g, p) = (self.g, self.p);
         once_cost_paid(g, p, plan, &infos, from, None, self.spend, self.reserve)
     }
@@ -261,7 +263,7 @@ impl WithFilter<'_> {
         plan.extend(later);
         // The two parts were planned apart: what all their activations take must be distinct
         // objects in that order, and their life there.
-        match_sacrifices(&planned_infos(&plan, self.spend), None)?;
+        match_sacrifices(&planned_infos(self.g, &plan, self.spend), None)?;
         life_lasts(&plan, means_life(self.g, self.p, self.spend), self.spend).then_some(plan)
     }
 
@@ -286,9 +288,9 @@ impl WithFilter<'_> {
 
 /// What each of the planned activations `plan` takes, then what the other parts of the cost
 /// being paid take, once the mana abilities are activated.
-pub(super) fn planned_infos(plan: &Plan, spend: &SpendContext) -> Vec<SacInfo> {
+pub(super) fn planned_infos(g: &Game, plan: &Plan, spend: &SpendContext) -> Vec<SacInfo> {
     let mut infos: Vec<SacInfo> = plan.iter().map(|(s, _)| s.sac_info()).collect();
-    infos.extend(need_infos(spend));
+    infos.extend(need_infos(g, spend));
     infos
 }
 
@@ -440,8 +442,10 @@ const MAX_TRIES: usize = 12;
 const MAX_SEVERAL: usize = 8;
 const MAX_AGAIN: usize = 3;
 
-/// How many assignments of mana are looked for in one payment ([`Outline::assign`]).
+/// How many assignments of mana are looked for in one payment, and for one order of its filters
+/// ([`Outline::settle`]).
 const MAX_ASSIGNMENTS: usize = 600;
+const MAX_FOR_ORDER: usize = 60;
 
 /// The payment of `reqs`, which `sources` can't pay alone, with mana abilities that cost mana:
 /// one of them if that does, otherwise several.
@@ -465,9 +469,10 @@ pub(super) fn plan_with_filters(
 /// Mountain). Orders to activate them in for which there's enough mana of the right types are
 /// looked for ([`Outline`]). The first of them is then activated on a copy of the game, with
 /// what makes the mana for its cost, and the rest is planned with what there is then, its mana
-/// included: at most `tries` times in all. Their costs are paid without taking any object if
-/// possible (which one is taken could matter to the rest), and only then with any source
-/// (Phyrexian Tower sacrificing a creature for {B}{B}, for two Signets).
+/// included: at most `tries` times in all. No mana whose ability takes another object
+/// (sacrifices, exiles, discards or taps it) is planned if that does; otherwise only for the
+/// cost being paid, not for theirs (which object is taken could matter to the rest); and only
+/// then for any (Phyrexian Tower sacrificing a creature for {B}{B}, for two Signets).
 fn plan_with_several(
     g: &Game,
     p: PlayerId,
@@ -521,13 +526,14 @@ fn plan_with_several(
     let needed = |f: &ManaSource| as_if_free.iter().any(|(s, _)| same_ability(s, f));
     filters.sort_by_key(|f| !needed(f));
     let mut tried: Vec<Vec<(ObjectId, u64, Vec<ObjectId>, Vec<ManaType>)>> = Vec::new();
-    for taking in [false, true] {
-        let mut filters = filters.clone();
-        if !taking {
-            filters.retain(|f| !f.takes_others());
-        } else if !filters.iter().chain(sources).any(ManaSource::takes_others) {
-            break;
-        }
+    let mut alone = sources.to_vec();
+    alone.retain(|s| !s.takes_others());
+    let passes: &[(&[ManaSource], bool)] = if alone.len() == sources.len() {
+        &[(sources, false)]
+    } else {
+        &[(&alone, false), (sources, false), (sources, true)]
+    };
+    for &(sources, taking) in passes {
         let mut outline = Outline::new(g, p, reqs, spend, sources, &filters, taking);
         let begun = outline.orders(|outline, order, paid| {
             let (mut plan, first) = outline.plan(order, paid);
@@ -548,7 +554,7 @@ fn plan_with_several(
             plan.extend(rest);
             // The two parts were planned apart: what all their activations take must be
             // distinct objects in that order, and their life there.
-            match_sacrifices(&planned_infos(&plan, spend), None)?;
+            match_sacrifices(&planned_infos(g, &plan, spend), None)?;
             life_lasts(&plan, means_life(g, p, spend), spend).then_some(Some(plan))
         });
         if let Some(plan) = begun {
@@ -578,9 +584,14 @@ struct Outline {
     needs: Vec<SacInfo>,
     /// Whether anything takes objects.
     takes: bool,
+    /// How much more mana the cost being paid takes than there could be without the filters.
+    missing: isize,
     /// How many more assignments may be looked for.
     left: usize,
 }
+
+/// For each symbol to pay, the units of mana that could pay it and the types they pay it as.
+type Slots = Vec<Vec<(usize, u8)>>;
 
 /// A mana cost to pay: its symbols (but for those life could pay), as the types of mana that
 /// pay them, and the units of mana as that payment sees them (CR 106.6).
@@ -647,14 +658,21 @@ impl Outline {
         let units = units_for(g, p, spend, &all, &[], &[]);
         let first = |s: usize| units.iter().position(|u| u.source == Some(s));
         let starts = (0..all.len()).map(|s| first(s).unwrap_or(0)).collect();
+        let needs = need_infos(g, spend);
+        let mut plain = units.clone();
+        plain.retain(|u| u.source.is_none_or(|s| s < sources.len()));
+        plain.iter_mut().for_each(|u| u.restriction_ok = true);
+        let life = means_life(g, p, spend);
+        let planner = Planner::new(&[], &plain, sources, life, needs.clone());
+        let without_filters = planner.capacity(&|_| true) as isize;
         parts.push(Part::new(reqs, units, &life_for));
-        let needs = need_infos(spend);
         Outline {
             plain: sources.len(),
             costs: filters.iter().map(|f| f.mana.clone()).collect(),
             taking,
             takes: !needs.is_empty() || all.iter().any(ManaSource::takes_others),
             needs,
+            missing: parts[filters.len()].symbols.len() as isize - without_filters,
             all,
             starts,
             parts,
@@ -665,67 +683,49 @@ impl Outline {
     /// Each order of at least two filters for which there's mana, fewer first, and which mana
     /// pays for them and then for the rest, until `f` returns something for one.
     fn orders<T>(&mut self, mut f: impl FnMut(&Self, &[usize], &[Paid]) -> Option<T>) -> Option<T> {
-        let n = self.costs.len();
-        // How much mana each makes more than it costs, the most first.
-        let cost = |i: usize| self.parts[i].symbols.len() as isize;
-        let gain = |i: usize| self.all[self.plain + i].units.len() as isize - cost(i);
-        let mut gains: Vec<isize> = (0..n).map(gain).collect();
+        let mut gains: Vec<isize> = (0..self.costs.len()).map(|i| self.gain(i)).collect();
         gains.sort_unstable_by_key(|x| -x);
-        let missing = cost(n) - self.without_filters() as isize;
-        for len in 2..=MAX_SEVERAL.min(n) {
-            if gains[..len].iter().sum::<isize>() < missing {
-                continue;
-            }
-            let mut set: Vec<usize> = (0..len).collect();
-            loop {
-                // One of two alike is used first.
-                let first_alike = set.iter().all(|&j| {
-                    let twin = (0..j).rev().find(|&i| self.alike(i, j));
-                    twin.is_none_or(|i| set.contains(&i))
-                });
-                let apart = |i: &usize, j: &usize| {
-                    let (a, b) = (&self.all[self.plain + i], &self.all[self.plain + j]);
-                    !a.conflicts_with(b)
-                };
-                let together = (1..len).all(|k| set[..k].iter().all(|i| apart(i, &set[k])));
-                // (In no order yet: each could pay for the others.)
-                if first_alike && together && self.assign(&set, false, true).is_some() {
-                    if let Some(out) = self.permutations(&mut Vec::new(), &set, &mut f) {
-                        return Some(out);
-                    }
-                }
-                if self.left == 0 {
-                    return None;
-                }
-                // The next set of that many.
-                let Some(k) = (0..len).rev().find(|&k| set[k] < n - len + k) else {
-                    break;
-                };
-                set[k] += 1;
-                for j in k + 1..len {
-                    set[j] = set[j - 1] + 1;
-                }
-            }
-        }
-        None
+        let most = MAX_SEVERAL.min(gains.len());
+        (2..=most).find_map(|n| self.sets(&mut Vec::new(), &gains[..n], &mut f))
     }
 
-    /// The most mana there could be without the filters: the pool's, and of what each permanent
-    /// taps for, the most.
-    fn without_filters(&self) -> usize {
-        let units = &self.parts[self.parts.len() - 1].units;
-        let pool = units.iter().filter(|u| u.source.is_none()).count();
-        let mut tapped: Vec<(ObjectId, usize)> = Vec::new();
-        let mut other = 0;
-        for s in &self.all[..self.plain] {
-            let n = s.units.len();
-            match tapped.iter_mut().find(|(o, _)| *o == s.obj) {
-                _ if !s.taps() => other += n,
-                Some((_, most)) => *most = n.max(*most),
-                None => tapped.push((s.obj, n)),
-            }
+    /// How much more mana filter `i` makes than it costs.
+    fn gain(&self, i: usize) -> isize {
+        self.all[self.plain + i].units.len() as isize - self.parts[i].symbols.len() as isize
+    }
+
+    /// [`Outline::orders`] of as many filters as there are `gains` (the most that many can make
+    /// more than they cost), `set` and others after them.
+    fn sets<T>(
+        &mut self,
+        set: &mut Vec<usize>,
+        gains: &[isize],
+        f: &mut impl FnMut(&Self, &[usize], &[Paid]) -> Option<T>,
+    ) -> Option<T> {
+        let others = gains.len() - set.len();
+        let gain = set.iter().map(|&i| self.gain(i)).sum::<isize>();
+        if gain + gains[..others].iter().sum::<isize>() < self.missing || self.left == 0 {
+            return None;
         }
-        pool + other + tapped.iter().map(|(_, n)| n).sum::<usize>()
+        if others == 0 {
+            // (In no order yet: each could pay for the others.)
+            self.assign(set, false, true)?;
+            return self.permutations(&mut Vec::new(), set, f);
+        }
+        let from = set.last().map_or(0, |i| i + 1);
+        (from..self.costs.len()).find_map(|next| {
+            // One of two alike is used first.
+            let twin = (0..next).rev().find(|&i| self.alike(i, next));
+            let filter = |i: usize| &self.all[self.plain + i];
+            let conflicts = |&i: &usize| filter(i).conflicts_with(filter(next));
+            if twin.is_some_and(|i| !set.contains(&i)) || set.iter().any(conflicts) {
+                return None;
+            }
+            set.push(next);
+            let out = self.sets(set, gains, f);
+            set.pop();
+            out
+        })
     }
 
     /// [`Outline::orders`] that begin with `order` and go on with the rest of `set`.
@@ -774,7 +774,7 @@ impl Outline {
         if whole {
             of.push(last);
         }
-        let mut slots: Vec<Vec<(usize, u8)>> = Vec::new();
+        let mut slots: Slots = Vec::new();
         for (at, &part) in of.iter().enumerate() {
             let part_of = &self.parts[part];
             let may = |u: &usize| match part_of.units[*u].source {
@@ -814,9 +814,9 @@ impl Outline {
                 let slot = slot.iter().filter(|(u, _)| life(*u) <= n);
                 slot.copied().collect()
             };
-            slots.iter().map(taking).collect::<Vec<_>>()
+            slots.iter().map(taking).collect()
         });
-        let each: Vec<_> = each.collect();
+        let each: Vec<Slots> = each.collect();
         let better = each.into_iter().find_map(|slots| self.settle(slots, order));
         Some(better.unwrap_or(paid))
     }
@@ -824,11 +824,36 @@ impl Outline {
     /// A unit of mana for each of `slots`, the units that could pay it and the types they pay it
     /// as: none twice, no two of sources that conflict, each run of units of one type as one type
     /// ([`ManaSource::one_type`]), and with the filters activated in this `order` (if any), enough
-    /// objects for what all of them take.
-    fn settle(&mut self, slots: Vec<Vec<(usize, u8)>>, order: &[usize]) -> Option<Vec<Paid>> {
-        self.left = self.left.checked_sub(1)?;
+    /// objects for what all of them take. Each assignment that fails says which slots to try
+    /// instead ([`Outline::settled`]): the first of them first, others the later the more often
+    /// they aren't the first.
+    fn settle(&mut self, slots: Slots, order: &[usize]) -> Option<Vec<Paid>> {
+        let mut seen: HashSet<Slots> = HashSet::new();
+        let mut next = BTreeMap::from([((0, Reverse(0)), slots)]);
+        let mut count = 0;
+        while let Some(((off, _), slots)) = next.pop_first() {
+            if !seen.insert(slots.clone()) {
+                continue;
+            }
+            self.left = self.left.checked_sub(1)?;
+            let instead = match self.settled(&slots, order) {
+                Ok(paid) => return Some(paid),
+                Err(_) if seen.len() == MAX_FOR_ORDER => return None,
+                Err(instead) => instead,
+            };
+            for (i, slots) in instead.into_iter().enumerate() {
+                count += 1;
+                next.insert((off + i, Reverse(count)), slots);
+            }
+        }
+        None
+    }
+
+    /// The assignment [`Outline::settle`] looks for if any units that could pay for the slots do;
+    /// otherwise the slots with less in them that don't lead to what's wrong with it.
+    fn settled(&self, slots: &Slots, order: &[usize]) -> Result<Vec<Paid>, Vec<Slots>> {
         let units = &self.parts[self.parts.len() - 1].units;
-        let by = matched(&slots, units.len())?;
+        let by = matched(slots, units.len()).ok_or_else(Vec::new)?;
         let types = |i: usize| {
             let of = slots[i].iter().find(|(u, _)| *u == by[i]);
             of.map_or(0, |(_, types)| *types)
@@ -841,10 +866,8 @@ impl Outline {
                     continue;
                 };
                 if a != b && self.all[a].conflicts_with(&self.all[b]) {
-                    let without = |s| self.only(&slots, |_, u| units[u].source != Some(s));
-                    let (one, other) = (without(a), without(b));
-                    let one = self.settle(one, order);
-                    return one.or_else(|| self.settle(other, order));
+                    let without = |s| self.only(slots, |_, u| units[u].source != Some(s));
+                    return Err(vec![without(a), without(b)]);
                 }
             }
         }
@@ -860,19 +883,17 @@ impl Outline {
         if let Some(i) = (0..by.len()).find(|&i| as_one(i) == 0) {
             let r = run(i);
             let could = units[by[i]].types.iter().map(|t| type_bit(*t));
-            let each: Vec<Vec<Vec<(usize, u8)>>> = could
-                .map(|t| {
-                    let one = |&(u, types): &(usize, u8)| {
-                        let of_it = units[u].run.map(|x| x.id) == r;
-                        (u, if of_it { types & t } else { types })
-                    };
-                    let one = |slot: &Vec<(usize, u8)>| {
-                        slot.iter().map(one).filter(|(_, m)| *m != 0).collect()
-                    };
-                    slots.iter().map(one).collect()
-                })
-                .collect();
-            return each.into_iter().find_map(|slots| self.settle(slots, order));
+            let each = could.map(|t| {
+                let one = |&(u, types): &(usize, u8)| {
+                    let of_it = units[u].run.map(|x| x.id) == r;
+                    (u, if of_it { types & t } else { types })
+                };
+                let one = |slot: &Vec<(usize, u8)>| {
+                    slot.iter().map(one).filter(|(_, m)| *m != 0).collect()
+                };
+                slots.iter().map(one).collect()
+            });
+            return Err(each.collect());
         }
         // Too few objects for what all of them take.
         if self.takes && !order.is_empty() {
@@ -880,8 +901,7 @@ impl Outline {
             let infos = used.iter().map(|&s| self.all[s].sac_info());
             let infos: Vec<SacInfo> = infos.chain(self.needs.iter().cloned()).collect();
             if match_sacrifices(&infos, None).is_none() {
-                let less = self.taking_less(&slots, order, &by, &used);
-                return less.into_iter().find_map(|slots| self.settle(slots, order));
+                return Err(self.taking_less(slots, order, &by, &used));
             }
         }
         let paid = (0..by.len()).map(|i| {
@@ -889,15 +909,11 @@ impl Outline {
             let t = unit.types.iter().find(|t| types & type_bit(**t) != 0);
             (by[i], unit.made_as(t.copied().unwrap_or(ManaType::C)))
         });
-        Some(paid.collect())
+        Ok(paid.collect())
     }
 
     /// Those of `slots`' units that `keep` (the slot, the unit) says.
-    fn only(
-        &self,
-        slots: &[Vec<(usize, u8)>],
-        keep: impl Fn(usize, usize) -> bool,
-    ) -> Vec<Vec<(usize, u8)>> {
+    fn only(&self, slots: &[Vec<(usize, u8)>], keep: impl Fn(usize, usize) -> bool) -> Slots {
         let of = |(i, slot): (usize, &Vec<(usize, u8)>)| {
             let kept = slot.iter().filter(|(u, _)| keep(i, *u));
             kept.copied().collect()
@@ -926,7 +942,7 @@ impl Outline {
         order: &[usize],
         by: &[usize],
         used: &[usize],
-    ) -> Vec<Vec<Vec<(usize, u8)>>> {
+    ) -> Vec<Slots> {
         let units = &self.parts[self.parts.len() - 1].units;
         // (An activation planned with one object stands for itself.)
         let same = |a: usize, b: usize| {
@@ -934,15 +950,16 @@ impl Outline {
             a == b || !x.exact && b < self.plain && same_ability(x, y)
         };
         let mut out = Vec::new();
+        let infos = used.iter().map(|&s| self.all[s].sac_info());
+        let infos: Vec<SacInfo> = infos.chain(self.needs.iter().cloned()).collect();
         for &a in used.iter().filter(|&&a| a < self.plain) {
-            let could = |b: &usize| {
-                let b = &self.all[*b];
-                b.sac_pool
-                    .iter()
-                    .chain(&b.tap_pool)
-                    .any(|o| *o == self.all[a].obj)
-            };
-            if used.iter().any(could) {
+            // (One that only taps itself does that before it's taken for good.)
+            let src = &self.all[a];
+            let another = infos.iter().any(|i| {
+                i.tap_pool.contains(&src.obj) && (src.taps() || src.sacrifices())
+                    || i.pool.contains(&src.obj) && src.sacrifices()
+            });
+            if another {
                 out.push(self.only(slots, |_, u| units[u].source != Some(a)));
             }
         }

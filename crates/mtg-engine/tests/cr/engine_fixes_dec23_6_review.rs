@@ -7,9 +7,13 @@ use crate::engine_fixes_dec23_6::{check, sen_triplets};
 use crate::r105_util::{card_from_text, put_in_hand};
 use crate::r601_audit_common::{can_cast, offered_x_max, untapped_lands, x_of};
 use crate::r614_audit_common::{cast_resolve, mana_for, obj, supported};
+use mtg_engine::ability::{CostPart, Filter, PlayerRel, Value};
 use mtg_engine::card::card;
 use mtg_engine::decision::Decision;
+use mtg_engine::eval::Ctx;
 use mtg_engine::game::{GameConfig, Variant};
+use mtg_engine::mana::{ManaCost, SpendContext};
+use mtg_engine::mana_abilities::{pay_mana, plan_payment};
 use mtg_engine::object::CastMethod;
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
@@ -1158,6 +1162,352 @@ fn a_creature_is_tapped_for_mana_before_it_is_sacrificed_for_a_signet() {
 }
 
 #[test]
+fn a_land_is_sacrificed_for_mana_it_could_make_before_what_that_mana_counts() {
+    cr!("106.7", "605.3a", "601.2g");
+    interp!("mana-abilities-planned-with-the-objects-their-costs-take");
+    // "Sacrifice a land: Add one mana of any type the sacrificed land could produce.": red only
+    // as long as there's devotion to red, and green only as long as there's a creature.
+    check(
+        &[
+            "Nykthos, Shrine to Nyx",
+            "Squandered Resources",
+            "Skirk Prospector",
+        ],
+        &["{C}{R}{R}", "{C}{G}{R}", "{R}{R}"],
+        &["{C}{R}{R}{R}", "{C}{U}"],
+    );
+    check(
+        &["Gaea's Cradle", "Squandered Resources", "Blood Pet"],
+        &["{G}{G}{B}"],
+        &["{G}{G}{G}", "{G}{G}{B}{B}"],
+    );
+}
+
+/// [`check`], with another part of the cost, paid once the mana abilities are activated (CR
+/// 601.2g-h): `n` creatures of P0's sacrificed, or with `tap`, untapped ones tapped.
+fn check_with(permanents: &[&str], n: usize, tap: bool, yes: &[&str], no: &[&str]) {
+    let mut t = TestGame::new(2);
+    for p in permanents {
+        supported(p);
+        t.battlefield(P0, p);
+    }
+    let filter = Filter::and(vec![
+        Filter::creature(),
+        Filter::ControlledBy(PlayerRel::You),
+    ]);
+    let count = Value::c(n as i32);
+    let part = if tap {
+        CostPart::TapUntapped { filter, count }
+    } else {
+        CostPart::Sacrifice { filter, count }
+    };
+    let ctx = Ctx::new(None, P0);
+    let spend = SpendContext {
+        cost_needs: cost_needs::cost_needs(&t.g, P0, &[part], None, &ctx),
+        ..Default::default()
+    };
+    for (cost, payable) in [(yes, true), (no, false)]
+        .iter()
+        .flat_map(|(costs, payable)| costs.iter().map(|c| (*c, *payable)))
+    {
+        let mana = ManaCost::parse(cost).unwrap();
+        let planned = plan_payment(&t.g, P0, &mana, &spend, None).is_some();
+        let mut after = t.g.clone();
+        let paid = pay_mana(&mut after, P0, &mana, &spend, None).is_some();
+        let left = |o: &&ObjectId| after.is_live(**o) && !(tap && after.obj(**o).tapped);
+        let left = spend.cost_needs[0].pool.iter().filter(left).count();
+        let of = format!("{permanents:?}: {cost} and {n} creatures (tapped: {tap})");
+        assert_eq!(planned, payable, "planned: {of}");
+        assert_eq!(paid && left >= n, payable, "paid: {of}");
+    }
+}
+
+#[test]
+fn mana_for_several_mana_abilities_leaves_what_the_rest_of_the_cost_takes() {
+    cr!("601.2g", "601.2h", "605.3a", "118.3");
+    interp!("repeatable-mana-abilities-planned-per-activation");
+    // Llanowar Elves are tapped for the Boros Signet's {1}, whose {W} pays the Dimir Signet's, and
+    // Skirk Prospector for the cost: it isn't sacrificed to itself for {R}.
+    let signets = [
+        "Boros Signet",
+        "Dimir Signet",
+        "Skirk Prospector",
+        "Llanowar Elves",
+        "Underground Sea",
+    ];
+    check_with(
+        &signets,
+        1,
+        true,
+        &["{U}{U}{R}{B}", "{U}{B}{R}{R}"],
+        &["{U}{U}{U}"],
+    );
+    // Thermopod is sacrificed for {R}, or for the cost, not both.
+    let mine = [
+        "Izzet Signet",
+        "Transmogrant Altar",
+        "Prophetic Prism",
+        "Thermopod",
+        "Elvish Visionary",
+    ];
+    check_with(
+        &mine,
+        1,
+        false,
+        &["{R}{R}", "{R}{U}"],
+        &["{R}{R}{R}", "{R}{C}"],
+    );
+    // The Elves, the only creature, can't make {G} before they're tapped for the cost.
+    let mine = [
+        "Prophetic Prism",
+        "Dimir Signet",
+        "School of the Unseen",
+        "Ashnod's Altar",
+        "Wastes",
+        "Swamp",
+        "Llanowar Elves",
+    ];
+    check_with(
+        &mine,
+        1,
+        true,
+        &["{3}{G}", "{C}{G}"],
+        &["{4}{G}", "{G}{G}{G}"],
+    );
+    // Without that cost, they make {G}, and are then sacrificed to Ashnod's Altar.
+    check(&mine, &["{C}{G}{B}{W}{R}"], &["{C}{G}{B}{W}{R}{U}"]);
+    // Skyshroud Elf is tapped for {G}, then sacrificed to Phyrexian Altar for {U}, and Skirk
+    // Prospector is left.
+    let mine = [
+        "Golgari Signet",
+        "Skyshroud Elf",
+        "Boros Signet",
+        "Skirk Prospector",
+        "Phyrexian Altar",
+        "Forest",
+    ];
+    check_with(
+        &mine,
+        1,
+        true,
+        &["{W}{G}{U}{B}{W}"],
+        &["{W}{G}{U}{B}{W}{W}"],
+    );
+}
+
+#[test]
+fn many_mana_abilities_that_cost_mana_pay_for_one_cost() {
+    cr!("605.3a", "601.2g", "106.4");
+    interp!("repeatable-mana-abilities-planned-per-activation");
+    // Each Signet makes one mana more than it costs: eight of the ten pay for {10} with two lands.
+    let signets = [
+        "Azorius Signet",
+        "Boros Signet",
+        "Dimir Signet",
+        "Golgari Signet",
+        "Gruul Signet",
+        "Izzet Signet",
+        "Orzhov Signet",
+        "Rakdos Signet",
+        "Selesnya Signet",
+        "Simic Signet",
+        "Swamp",
+        "Forest",
+    ];
+    check(
+        &signets,
+        &["{8}", "{10}", "{W}{U}{B}{R}{G}{3}", "{W}{W}{W}{W}{3}"],
+        &["{W}{W}{W}{W}{W}{3}", "{C}{W}{U}"],
+    );
+    // Which of several alike makes no difference.
+    let alike = [
+        &["Boros Signet"; 3][..],
+        &["Simic Signet"; 3],
+        &["Dimir Signet"; 2],
+        &["Orzhov Signet"; 2],
+        &["Llanowar Elves", "Snow-Covered Mountain"],
+        &["Ashnod's Altar", "Springleaf Drum"],
+    ];
+    check(&alike.concat(), &["{B}{G}{B}{R}{G}{R}"], &["{C}{C}{C}"]);
+}
+
+#[test]
+fn an_order_without_enough_objects_doesnt_end_the_search_for_others() {
+    cr!("601.2g", "605.3a", "118.3");
+    interp!("repeatable-mana-abilities-planned-per-activation");
+    // Jaspera Sentinel is tapped for Springleaf Drum's {B}, for Transmogrant Altar, whose {C}{C}
+    // {C} takes one of the three creatures; another is tapped for the cost.
+    let mine = [
+        "Prophetic Prism",
+        "Transmogrant Altar",
+        "School of the Unseen",
+        "Jaspera Sentinel",
+        "Springleaf Drum",
+        "Skyshroud Elf",
+        "Llanowar Elves",
+    ];
+    check_with(
+        &mine,
+        1,
+        true,
+        &["{2}{G}{W}", "{2}{U}{R}", "{3}{U}{R}"],
+        &["{4}{U}{R}"],
+    );
+    // Both creatures are sacrificed for the cost, so Krark-Clan Ironworks takes the tapped Izzet
+    // Signet or itself: {G} for the Signet, {U} for Mystic Gate, {C}{C} for the School.
+    let mine = [
+        "Izzet Signet",
+        "Mystic Gate",
+        "School of the Unseen",
+        "Krark-Clan Ironworks",
+        "Thermopod",
+        "Llanowar Elves",
+    ];
+    check_with(&mine, 2, false, &["{W}{R}{W}{W}"], &["{R}{R}{R}"]);
+    // School of the Unseen's {C}, then one Signet pays for the other.
+    let mine = [
+        "School of the Unseen",
+        "Izzet Signet",
+        "Boros Signet",
+        "Ashnod's Altar",
+        "Skyshroud Elf",
+    ];
+    check_with(&mine, 1, true, &["{2}{R}", "{W}{R}{U}"], &["{3}{R}"]);
+    // Both Crystal Quarries, "{5}, {T}: Add {W}{U}{B}{R}{G}.", make a {B}, the first paying for
+    // most of the second, with what Krark-Clan Ironworks makes; one creature is left untapped.
+    let mine = [
+        "Crystal Quarry",
+        "Crystal Quarry",
+        "Transmogrant Altar",
+        "Selesnya Signet",
+        "Skirk Prospector",
+        "Krark-Clan Ironworks",
+        "Skirk Prospector",
+        "Taiga",
+        "Llanowar Elves",
+    ];
+    check_with(&mine, 1, true, &["{B}{B}{R}"], &["{B}{B}{B}{B}"]);
+    // Both Wastes are tapped, and then sacrificed to Squandered Resources, for the {2} of the
+    // Schools, which are then sacrificed to it, too.
+    let mine = [
+        "School of the Unseen",
+        "School of the Unseen",
+        "Jaspera Sentinel",
+        "Squandered Resources",
+        "Springleaf Drum",
+        "Wastes",
+        "Raging Goblin",
+        "Wastes",
+        "Llanowar Elves",
+    ];
+    check(
+        &mine,
+        &["{U}{G}{B}{G}{R}{G}"],
+        &["{U}{G}{B}{G}{R}{G}{G}{G}"],
+    );
+}
+
+#[test]
+fn what_pays_for_the_first_mana_ability_leaves_the_others_what_they_take() {
+    cr!("601.2g", "605.3a", "118.3");
+    interp!("repeatable-mana-abilities-planned-per-activation");
+    // {G} or {C} for the Golgari Signet and the School; Blood Pet, sacrificed for its own {B}, isn't
+    // the creature Ashnod's Altar takes.
+    let mine = [
+        "School of the Unseen",
+        "Golgari Signet",
+        "Ashnod's Altar",
+        "Blood Pet",
+        "Memnite",
+        "Llanowar Elves",
+        "Isamaru, Hound of Konda",
+    ];
+    check(&mine, &["{R}{B}{B}{C}"], &["{R}{R}"]);
+    // The Elves are tapped for {G}, and then sacrificed to Phyrexian Altar, for the {2} of Nykthos,
+    // whose {W}{W}{W} pays for the Signet, too, or whose {2} the Signet pays part of.
+    let mine = [
+        "Phyrexian Altar",
+        "Llanowar Elves",
+        "Nykthos, Shrine to Nyx",
+        "Glorious Anthem",
+        "Honor of the Pure",
+        "Golgari Signet",
+    ];
+    check(
+        &mine,
+        &["{W}{W}{B}{G}", "{W}{W}{W}{B}"],
+        &["{W}{W}{W}{B}{G}"],
+    );
+}
+
+#[test]
+fn a_mana_ability_that_costs_mana_is_paid_with_the_mana_planned_for_it() {
+    cr!("601.2g", "605.3a", "106.4");
+    // Izzet Boilerworks ("{T}: Add {U}{R}."): one of its mana pays for the Golgari Signet, whose
+    // {B} or {G} pays for the Boros Signet (or the other way round), and the other for the spell.
+    check(
+        &["Izzet Boilerworks", "Golgari Signet", "Boros Signet"],
+        &["{U}{B}{R}{W}", "{R}{R}{B}{W}", "{U}{B}{G}{W}"],
+        &["{U}{U}{B}{W}", "{U}{B}{B}{W}"],
+    );
+}
+
+#[test]
+fn nothing_is_taken_for_several_mana_abilities_unless_it_has_to_be() {
+    cr!("601.2g", "605.3a");
+    interp!("repeatable-mana-abilities-planned-per-activation");
+    // Two Signets pay with the lands' mana, for which Transmogrant Altar ("{B}, {T}, Sacrifice a
+    // creature: Add {C}{C}{C}.") would take Memnite.
+    let altar = [
+        "Transmogrant Altar",
+        "Izzet Signet",
+        "Golgari Signet",
+        "Swamp",
+        "Forest",
+        "Memnite",
+    ];
+    // The Selesnya Signet's {W} pays for the Izzet Signet, whose {R} Skirk Prospector could make.
+    let prospector = [
+        "Izzet Signet",
+        "Skirk Prospector",
+        "Selesnya Signet",
+        "Mystic Gate",
+        "Llanowar Elves",
+        "Swamp",
+    ];
+    // Ashnod's Altar makes the {1} and the {C}, but pays for neither the Elf nor the Signet.
+    let ashnod = [
+        "Skyshroud Elf",
+        "Memnite",
+        "Snow-Covered Mountain",
+        "Swamp",
+        "Dimir Signet",
+        "Boros Signet",
+        "Raging Goblin",
+        "Ashnod's Altar",
+    ];
+    for (mine, cost, taken) in [
+        (&altar[..], "{2}{U}{R}", 0),
+        (&altar, "{3}{U}{R}", 1),
+        (&prospector, "{R}{G}{C}{G}{U}", 0),
+        (&ashnod, "{1}{G}{C}{W}{W}", 1),
+    ] {
+        let mut t = TestGame::new(2);
+        for c in mine {
+            t.battlefield(P0, c);
+        }
+        let mana = ManaCost::parse(cost).unwrap();
+        let spend = SpendContext::default();
+        assert!(
+            pay_mana(&mut t.g, P0, &mana, &spend, None).is_some(),
+            "{cost}"
+        );
+        let left = t.g.permanents().filter(|o| o.controller == P0).count();
+        assert_eq!(mine.len() - left, taken, "{mine:?}: {cost}");
+    }
+}
+
+#[test]
 fn a_mana_ability_that_costs_mana_and_an_object_takes_only_one() {
     cr!("605.3a", "601.2g", "118.3");
     interp!("repeatable-mana-abilities-planned-per-activation");
@@ -1914,6 +2264,23 @@ fn mana_abilities_leave_the_life_the_rest_of_the_cost_takes() {
     t.g.players[0].life = 2;
     assert!(can_cast(&mut t, P0, elemental, CastMethod::Normal));
     t.cast(P0, elemental).go();
+    assert_eq!(t.life(P0), -1);
+    // So too if both pay for the same mana ability: "{5}, {T}: Add {W}{U}{B}{R}{G}."
+    let mine = [
+        "Ancient Tomb",
+        "Crystal Quarry",
+        "Golgari Signet",
+        "Swamp",
+        "Forest",
+        "Mana Confluence",
+    ];
+    let mut t = TestGame::new(2);
+    for c in mine {
+        t.battlefield(P0, c);
+    }
+    t.g.players[0].life = 2;
+    let mana = ManaCost::parse("{U}{B}{B}{R}{G}{G}").unwrap();
+    assert!(pay_mana(&mut t.g, P0, &mana, &SpendContext::default(), None).is_some());
     assert_eq!(t.life(P0), -1);
     // Ashiok: "If you would pay life while your library has at least that many cards in it, exile
     // that many cards from the top of your library instead." No life is gone then.

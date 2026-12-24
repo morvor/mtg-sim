@@ -3074,12 +3074,15 @@ impl SacInfo {
         self.count + self.tap_count
     }
 
-    /// The objects another part of the cost being paid takes, as the last activation.
-    fn of_need(n: &CostNeed) -> Self {
+    /// The objects another part of the cost being paid takes, as the last activation, of those
+    /// there.
+    fn of_need(g: &Game, n: &CostNeed) -> Self {
+        let there = |o: &&ObjectId| g.is_live(**o) && !(n.taps && g.obj(**o).tapped);
+        let pool = n.pool.iter().filter(there).copied().collect();
         let (pool, count, tap_pool, tap_count) = if n.taps {
-            (Vec::new(), 0, n.pool.clone(), n.count)
+            (Vec::new(), 0, pool, n.count)
         } else {
-            (n.pool.clone(), n.count, Vec::new(), 0)
+            (pool, n.count, Vec::new(), 0)
         };
         SacInfo {
             obj: ObjectId(u32::MAX),
@@ -3095,9 +3098,11 @@ impl SacInfo {
 }
 
 /// What the other parts of the cost being paid take ([`SpendContext::cost_needs`]), as
-/// activations after all the mana abilities (CR 601.2g–h).
-fn need_infos(spend: &SpendContext) -> Vec<SacInfo> {
-    spend.cost_needs.iter().map(SacInfo::of_need).collect()
+/// activations after all the mana abilities (CR 601.2g–h). `g` may look ahead to when some of
+/// those have been activated: what they took isn't there then.
+fn need_infos(g: &Game, spend: &SpendContext) -> Vec<SacInfo> {
+    let needs = spend.cost_needs.iter();
+    needs.map(|n| SacInfo::of_need(g, n)).collect()
 }
 
 /// Matches what the activations `acts` (in the order they're activated) sacrifice, exile,
@@ -3802,7 +3807,7 @@ fn solve_payment(
             u.restriction_ok &= !u.card && u.source.is_none_or(may);
         }
     }
-    let mut planner = Planner::new(reqs, &units, sources, means.life, need_infos(spend));
+    let mut planner = Planner::new(reqs, &units, sources, means.life, need_infos(g, spend));
     planner.life_for = crate::payment_rules::life_for_mana(g, p);
     planner.life_needed = spend.life_needed > 0;
     planner.x_distinct = spend.x_spend.is_some_and(|x| x.distinct);
@@ -3960,6 +3965,8 @@ struct Planner<'a> {
     life_used: u32,
     /// The damage the use of each source deals to the player ([`ManaSource::damage`]).
     source_damage: Vec<u32>,
+    /// Whether each source's mana depends on the object it takes ([`ManaSource::exact`]).
+    exact: Vec<bool>,
     /// Life paid so far for symbols (Phyrexian mana): it must be left after the damage
     /// the sources in use deal.
     symbol_life: u32,
@@ -4213,6 +4220,7 @@ impl<'a> Planner<'a> {
             source_life: sources.iter().map(|s| s.life).collect(),
             life_used: 0,
             source_damage: sources.iter().map(|s| s.damage).collect(),
+            exact: sources.iter().map(|s| s.exact).collect(),
             symbol_life: 0,
             life_needed: false,
             life,
@@ -4264,8 +4272,11 @@ impl<'a> Planner<'a> {
     /// - those whose costs take no object for good, so that they count what the others take: first
     ///   those that tap others, which may then be taken for good;
     /// - those that pay the cost of a mana ability ([`FirstCost`]), then that ability;
-    /// - the others: first those that sacrifice or exile their own permanent, or deal damage
-    ///   (after those whose costs take life: CR 119.4), then those whose costs take others.
+    /// - the others: first those whose mana depends on the object they take (the mana Nykthos,
+    ///   Shrine to Nyx could make, sacrificed to Squandered Resources, before a creature that
+    ///   adds to its devotion is taken), then those that sacrifice or exile their own
+    ///   permanent, or deal damage (after those whose costs take life: CR 119.4), then those
+    ///   whose costs take others.
     ///
     /// Of those whose costs take other objects, one whose permanent another's cost could take
     /// comes before that one: Molt Tender is tapped for mana, and then Ashnod's Altar
@@ -4316,7 +4327,7 @@ impl<'a> Planner<'a> {
     }
 
     /// What source `s` goes by in [`Planner::in_order`].
-    fn place(&self, s: usize, pays_first: bool) -> (u8, bool, bool, bool, bool, usize) {
+    fn place(&self, s: usize, pays_first: bool) -> (u8, [bool; 5], usize) {
         let takes = self.sac[s].takes() > 0;
         let taps = self.sac[s].tap_count > 0 && self.sac[s].count == 0;
         let damage = self.source_damage[s] > 0;
@@ -4329,7 +4340,12 @@ impl<'a> Planner<'a> {
         } else {
             3
         };
-        (part, !taps, takes, damage, !self.sac[s].taps_self, s)
+        let not_exact = !self.exact[s];
+        (
+            part,
+            [!taps, not_exact, takes, damage, !self.sac[s].taps_self],
+            s,
+        )
     }
 
     /// For each source not in use: activating it too would leave the sources in use
@@ -5688,7 +5704,7 @@ pub(crate) fn activate_plan(
     reserve: Option<ObjectId>,
     enough: impl Fn(&Game, usize) -> bool,
 ) -> Option<()> {
-    let infos = planned_infos(plan, spend);
+    let infos = planned_infos(g, plan, spend);
     // What comes to be meanwhile (a card drawn for mana, a permanent Hostage Taker gives back as
     // it's sacrificed for mana) isn't planned for anything: the player may choose it for a cost
     // (CR 601.2g), unless the mana depends on what that cost takes.

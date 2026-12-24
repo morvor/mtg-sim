@@ -2976,3 +2976,7 @@ Left by the review fixes of work item cr-update-2026-11 (Dec 12).
 - **A waterbend cost's mana is paid apart from the spell's** (S; older; `kwa/bending.rs`): the first payment doesn't leave what the second
   needs, which matters only for life: Ruinous Waterbending with 2 life, two Swamps, three Mana Confluences and Ancient Tomb is offered its
   waterbend cost, which then can't be paid, though paying with the Confluences before the Tomb would do.
+- **The payment sacrifices a permanent though a mana ability that costs mana would do without it** (S-M; older; policy,
+  `automatic-mana-payment`; `plan_with_filters`): those that cost mana are only planned when nothing else pays, and one of them, with whatever
+  the rest takes, before several. {3} with two Mountains, Izzet Signet and Skirk Prospector sacrifices the Prospector, and {U}{R}{1} with a
+  Mountain, Izzet and Golgari Signet, Ashnod's Altar and Memnite the Memnite. (Where several are planned, nothing is taken unless it has to be.)
