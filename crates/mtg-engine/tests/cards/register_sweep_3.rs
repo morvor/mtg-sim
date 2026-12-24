@@ -359,7 +359,7 @@ fn a_nexus_of_fate_exiled_by_flashback_still_has_its_library_shuffled() {
 #[test]
 fn cirdan_the_players_who_received_no_votes_put_their_permanents_onto_the_battlefield_at_once() {
     cr!("608.2e", "101.4", "603.6a");
-    interp!("processes-of-several-players-one-after-another");
+    interp!("each-player-instructions-at-once-against-a-cards-ruling");
     ruling!(
         "Soul Warden",
         "If this creature enters at the same time as one or more other creatures, its ability will trigger for each of those other creatures."
@@ -369,8 +369,8 @@ fn cirdan_the_players_who_received_no_votes_put_their_permanents_onto_the_battle
     // one at a time in turn order ("Then, if the first player received no votes, they may
     // put a permanent card from their hand onto the battlefield. Then each other player in
     // turn order does the same."); the engine performs the "each player" instruction for
-    // all of them at once (CR 608.2e), as the register entry says (the ruling is in
-    // docs/RULING_DISCREPANCIES.md, "Not yet investigated").
+    // all of them at once (CR 608.2e; decided by the user, Dec 23; the ruling is in
+    // docs/RULING_DISCREPANCIES.md).
     let mut t = TestGame::new(3);
     t.set_step(P0, Step::PrecombatMain);
     let bears = t.hand(P0, "Grizzly Bears");

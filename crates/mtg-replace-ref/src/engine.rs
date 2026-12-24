@@ -124,7 +124,12 @@ pub fn run(input: &Input) -> Outcome {
         lineage_life: vec![],
     };
     for step in &input.steps {
-        e.run_step(step.iter().map(|ev| Pending::new(ev.clone())).collect());
+        let tidied = step.iter().map(|ev| {
+            let mut ev = ev.clone();
+            ev.tidy();
+            Pending::new(ev)
+        });
+        e.run_step(tidied.collect());
     }
     e.out.state = e.state;
     e.out.effects = e.effects;
@@ -496,6 +501,30 @@ impl<'a> Engine<'a> {
             .unwrap_or_else(|| self.would_be_controller(z))
     }
 
+    /// Who puts how many counters of a kind on an entering permanent.
+    fn enter_parts(&self, z: &ZoneChange, kind: &str) -> Vec<CounterPart> {
+        if let Some(parts) = z.enter.counter_parts.get(kind) {
+            return parts.clone();
+        }
+        vec![CounterPart {
+            by: self.enter_putter(z, kind),
+            amount: z.enter.counters.get(kind).copied().unwrap_or(0),
+        }]
+    }
+
+    /// An effect has a permanent enter with `n` more counters of a kind.
+    fn add_enter_counters(&self, z: &mut ZoneChange, kind: &str, n: u32) {
+        let c = z.enter.counters.entry(kind.into()).or_default();
+        *c = c.saturating_add(n);
+        if let Some(mut parts) = z.enter.counter_parts.get(kind).cloned() {
+            parts.push(CounterPart {
+                by: self.enter_putter(z, kind),
+                amount: n,
+            });
+            z.enter.set_parts(kind, &parts);
+        }
+    }
+
     /// The player counters put on `t` belong with when the putter isn't given: the
     /// object's controller (its owner if it has none), or the player (README reading 16).
     fn holder_player(&self, t: Target) -> PlayerId {
@@ -760,13 +789,18 @@ impl<'a> Engine<'a> {
                     counter: k,
                     by_effect,
                     by,
+                    parts,
                     ..
                 },
             ) => {
                 counter.as_ref().is_none_or(|c| c == k)
                     && (!effect_only || *by_effect)
                     && by_rel.is_none_or(|r| {
-                        rel_matches(r, by.unwrap_or_else(|| self.holder_player(*target)), cx.you)
+                        if parts.is_empty() {
+                            let by = by.unwrap_or_else(|| self.holder_player(*target));
+                            return rel_matches(r, by, cx.you);
+                        }
+                        parts.iter().any(|p| rel_matches(r, p.by, cx.you))
                     })
                     && self.recipient_matches(on, *target, ev, cx)
             }
@@ -789,7 +823,10 @@ impl<'a> Engine<'a> {
                 z.enter.counters.iter().any(|(k, n)| {
                     *n > 0
                         && counter.as_ref().is_none_or(|c| c == k)
-                        && by_rel.is_none_or(|r| rel_matches(r, self.enter_putter(z, k), cx.you))
+                        && by_rel.is_none_or(|r| {
+                            let parts = self.enter_parts(z, k);
+                            parts.iter().any(|p| rel_matches(r, p.by, cx.you))
+                        })
                         && !self.probe_entered(
                             z,
                             &chars,
@@ -800,6 +837,7 @@ impl<'a> Engine<'a> {
                                 amount: *n,
                                 by_effect: true,
                                 by: Some(self.enter_putter(z, k)),
+                                parts: vec![],
                             },
                         )
                 }) && self.recipient_matches(on, Target::Object(z.object), ev, cx)
@@ -1554,6 +1592,7 @@ impl<'a> Engine<'a> {
             }
         }
         loop {
+            self.strip_blocked_parts(&mut p.ev);
             if is_nothing(&p.ev) {
                 // CR 614.7a, 119.10: no event to replace.
                 self.owe(p.costs, false);
@@ -1626,7 +1665,15 @@ impl<'a> Engine<'a> {
             let before = p.ev.clone();
             let riders = p.after.len();
             let costs = p.costs.len();
+            let others = self.set_aside(&eff, cx, &mut p.ev);
             let result = self.apply(&eff, cx, &mut p, rest);
+            if let Some(others) = others {
+                match result {
+                    Applied::Continue => p.ev = before.clone(),
+                    // What the other players put is still put.
+                    Applied::Gone | Applied::Replaced(_) => self.split_off.push(p.child(others)),
+                }
+            }
             // Whether it prevented or replaced anything: a prevention's additional effect
             // on damage it couldn't prevent doesn't count (CR 615.12).
             let changed = match result {
@@ -1706,6 +1753,134 @@ impl<'a> Engine<'a> {
         }
     }
 
+    // ------------------------------------------------------ parts of counters
+
+    /// Which parts of the counters several players put a pattern matches: with `by`, those of
+    /// the players it names.
+    fn matching_parts(&self, pat: &Pattern, ev: &Event, cx: Ctx) -> Vec<bool> {
+        let Event::PutCounters { parts, .. } = ev else {
+            return vec![];
+        };
+        parts
+            .iter()
+            .map(|part| self.pattern_matches(pat, &only_part(ev, *part), cx))
+            .collect()
+    }
+
+    /// The parts of a counters event that a "can't" effect about who puts them stops don't
+    /// happen (CR 614.17); the rest does. (If it stops them all, the event can't happen.)
+    fn strip_blocked_parts(&mut self, ev: &mut Event) {
+        let Event::PutCounters { parts, .. } = &*ev else {
+            return;
+        };
+        let (mut kept, mut blocked) = (vec![], vec![]);
+        for part in parts {
+            let alone = only_part(ev, *part);
+            match self.restricted_by(&alone) {
+                Some(r) => blocked.push(Ignored {
+                    event: alone,
+                    reason: format!("can't happen (restriction {r}, CR 614.17)"),
+                }),
+                None => kept.push(*part),
+            }
+        }
+        if !kept.is_empty() && !blocked.is_empty() {
+            self.out.ignored.extend(blocked);
+            ev.set_parts(&kept);
+        }
+    }
+
+    /// An effect that asks who puts the counters replaces only those players' parts: leave
+    /// them in the event, and return the event of the others, if there are any. (What
+    /// `modify_count` does to each part is worked out in [`Engine::modify_parts`].)
+    fn set_aside(&self, eff: &Effect, cx: Ctx, ev: &mut Event) -> Option<Event> {
+        if matches!(eff.action, Action::ModifyCount { .. } | Action::All { .. }) {
+            return None;
+        }
+        let hits = self.matching_parts(&eff.pattern, ev, cx);
+        if hits.iter().all(|h| *h) {
+            return None;
+        }
+        let Event::PutCounters { parts, .. } = &*ev else {
+            return None;
+        };
+        let parts = parts.clone();
+        let pick = |hit: bool| -> Vec<CounterPart> {
+            let it = parts.iter().zip(&hits).filter(|(_, h)| **h == hit);
+            it.map(|(p, _)| *p).collect()
+        };
+        let mut others = ev.clone();
+        others.set_parts(&pick(false));
+        ev.set_parts(&pick(true));
+        Some(others)
+    }
+
+    /// `modify_count` on counters several players put, `about` (README reading 6). `each`: the
+    /// effect asks who puts them, and changes each of the parts that `hits` marks. Otherwise it
+    /// changes the total once. What isn't a change of each part (a fixed number, or what the
+    /// parts lose by being rounded separately) is made in one of them, of `chooser`'s choice.
+    fn modify_parts(
+        &mut self,
+        about: &Event,
+        hits: &[bool],
+        each: bool,
+        (multiply, divide, add): (u32, u32, i64),
+        chooser: PlayerId,
+    ) -> Vec<CounterPart> {
+        let Event::PutCounters { parts, .. } = about else {
+            return vec![];
+        };
+        let scale = |n: i128| n * i128::from(multiply) / i128::from(divide.max(1));
+        let old: i128 = parts
+            .iter()
+            .zip(hits)
+            .filter(|(_, h)| **h)
+            .map(|(p, _)| i128::from(p.amount))
+            .sum();
+        let mut new: Vec<(PlayerId, i128)> = parts
+            .iter()
+            .zip(hits)
+            .map(|(p, h)| {
+                let n = i128::from(p.amount);
+                (p.by, if *h { scale(n) } else { n })
+            })
+            .collect();
+        let mut open: Vec<usize> = (0..new.len()).filter(|i| hits[*i]).collect();
+        let scaled: i128 = open.iter().map(|i| new[*i].1).sum();
+        let whole = if each { scaled } else { scale(old) };
+        let mut change = (whole + i128::from(add)).max(0) - scaled;
+        while change != 0 {
+            if change < 0 {
+                open.retain(|i| new[*i].1 > 0);
+            }
+            let k = match open.len() {
+                0 => break,
+                1 => 0,
+                _ => {
+                    let options = open.iter().map(|i| OptionValue::Player(new[*i].0));
+                    self.decide_one(
+                        chooser,
+                        DecisionKind::CounterPart,
+                        "616.1",
+                        describe(about),
+                        options.collect(),
+                    )
+                }
+            };
+            // A part can't lose more than it has: the rest is taken from another.
+            let n = &mut new[open.remove(k)].1;
+            *n += change;
+            change = (*n).min(0);
+            *n = (*n).max(0);
+        }
+        new.into_iter()
+            .map(|(by, n)| CounterPart {
+                by,
+                amount: u32::try_from(n).unwrap_or(u32::MAX),
+            })
+            .collect()
+    }
+
     // ------------------------------------------------------------ applying
 
     fn apply(&mut self, eff: &Effect, cx: Ctx, p: &mut Pending, rest: &[Event]) -> Applied {
@@ -1714,14 +1889,13 @@ impl<'a> Engine<'a> {
             Action::ChangeDestination { to, counters } => {
                 if let Event::ZoneChange(z) = &mut p.ev {
                     z.to = *to;
-                    // Onto the battlefield, they're counters it enters with (CR 122.6).
-                    let m = if *to == Zone::Battlefield {
-                        &mut z.enter.counters
-                    } else {
-                        &mut z.with_counters
-                    };
                     for (k, n) in counters {
-                        let c = m.entry(k.clone()).or_default();
+                        if *to == Zone::Battlefield {
+                            // They're counters it enters with (CR 122.6).
+                            self.add_enter_counters(z, k, *n);
+                            continue;
+                        }
+                        let c = z.with_counters.entry(k.clone()).or_default();
                         *c = c.saturating_add(*n);
                     }
                 }
@@ -1799,8 +1973,7 @@ impl<'a> Engine<'a> {
             }
             Action::EnterWithCounters { counter, amount } => {
                 if let Event::ZoneChange(z) = &mut p.ev {
-                    let n = z.enter.counters.entry(counter.clone()).or_default();
-                    *n = n.saturating_add(*amount);
+                    self.add_enter_counters(z, counter, *amount);
                 }
                 Applied::Continue
             }
@@ -1966,8 +2139,7 @@ impl<'a> Engine<'a> {
                 if let (Some((k, n)), Event::ZoneChange(z)) = (counters_each, &mut p.ev) {
                     let add = n.saturating_mul(chosen.len() as u32);
                     if add > 0 {
-                        let c = z.enter.counters.entry(k.clone()).or_default();
-                        *c = c.saturating_add(add);
+                        self.add_enter_counters(z, k, add);
                     }
                 }
                 if chosen.is_empty() {
@@ -2022,8 +2194,7 @@ impl<'a> Engine<'a> {
                     f.uncountered.extend(from);
                 }
                 if let Event::ZoneChange(z) = &mut p.ev {
-                    let c = z.enter.counters.entry(kind.clone()).or_default();
-                    *c = c.saturating_add(removed.saturating_mul(*each));
+                    self.add_enter_counters(z, kind, removed.saturating_mul(*each));
                 }
                 p.costs.push(EntryCost {
                     steps: vec![step],
@@ -2238,6 +2409,15 @@ impl<'a> Engine<'a> {
                     Pattern::PutCounters { counter, by, .. } => (counter.clone(), *by),
                     _ => (None, None),
                 };
+                let how = (*multiply, *divide, *add);
+                let each = asks_who(&eff.pattern);
+                let chooser = self.affected_player(&p.ev);
+                let hits = self.matching_parts(&eff.pattern, &p.ev, cx);
+                if !hits.is_empty() {
+                    let new = self.modify_parts(&p.ev, &hits, each, how, chooser);
+                    p.ev.set_parts(&new);
+                    return Applied::Continue;
+                }
                 match &mut p.ev {
                     Event::PutCounters { amount, .. } => *amount = f(*amount),
                     Event::CreateTokens { count, .. } => *count = f(*count),
@@ -2256,13 +2436,29 @@ impl<'a> Engine<'a> {
                                 **n > 0
                                     && kind.as_ref().is_none_or(|c| c == *k)
                                     && by_rel.is_none_or(|r| {
-                                        rel_matches(r, self.enter_putter(z, k), cx.you)
+                                        let parts = self.enter_parts(z, k);
+                                        parts.iter().any(|p| rel_matches(r, p.by, cx.you))
                                     })
                             })
                             .map(|(k, _)| k.clone())
                             .collect();
                         for k in kinds {
-                            if let Some(n) = z.enter.counters.get_mut(&k) {
+                            if let Some(parts) = z.enter.counter_parts.get(&k).cloned() {
+                                let hits: Vec<bool> = parts
+                                    .iter()
+                                    .map(|p| by_rel.is_none_or(|r| rel_matches(r, p.by, cx.you)))
+                                    .collect();
+                                let about = Event::PutCounters {
+                                    target: Target::Object(z.object),
+                                    counter: k.clone(),
+                                    amount: total(&parts),
+                                    by_effect: true,
+                                    by: None,
+                                    parts,
+                                };
+                                let new = self.modify_parts(&about, &hits, each, how, chooser);
+                                z.enter.set_parts(&k, &new);
+                            } else if let Some(n) = z.enter.counters.get_mut(&k) {
                                 *n = f(*n);
                             }
                         }
@@ -2791,6 +2987,7 @@ impl<'a> Engine<'a> {
                     by_effect: true,
                     // The effect's controller puts them (README reading 16).
                     by: Some(cx.you),
+                    parts: vec![],
                 }],
                 None => vec![],
             },
@@ -3178,6 +3375,7 @@ impl<'a> Engine<'a> {
                 amount: *n,
                 by_effect: true,
                 by: Some(self.enter_putter(z, k)),
+                parts: vec![],
             };
             if self.probe_entered(z, &chars, ctrl, &probe) {
                 blocked.push(k.clone());
@@ -3186,7 +3384,7 @@ impl<'a> Engine<'a> {
         let before = ev.clone();
         let Event::ZoneChange(z) = ev else { return };
         for k in blocked {
-            z.enter.counters.remove(&k);
+            z.enter.set_parts(&k, &[]);
             self.out.ignored.push(Ignored {
                 event: before.clone(),
                 reason: format!("{k} counters can't be put on it (CR 614.17)"),
@@ -3459,7 +3657,10 @@ impl<'a> Engine<'a> {
     /// The results of damage that is dealt (CR 120.3, 120.4c).
     fn damage_results(&self, group: &[Event]) -> Vec<Event> {
         let mut life_loss: BTreeMap<PlayerId, u32> = BTreeMap::new();
-        let mut counters: BTreeMap<(Target, String, PlayerId), u32> = BTreeMap::new();
+        // The counters of one kind put on one creature or player are one event, whoever
+        // puts them, with a part for each player who does (README reading 6).
+        let mut counters: BTreeMap<(Target, String), Vec<CounterPart>> = BTreeMap::new();
+        let mut toxic: BTreeSet<(ObjectId, PlayerId)> = BTreeSet::new();
         let mut marked: BTreeMap<ObjectId, u32> = BTreeMap::new();
         let mut removed: BTreeMap<(Target, String), u32> = BTreeMap::new();
         let mut lifelink: BTreeMap<ObjectId, (PlayerId, u32)> = BTreeMap::new();
@@ -3468,6 +3669,7 @@ impl<'a> Engine<'a> {
                 source,
                 recipient,
                 amount,
+                combat,
                 ..
             } = ev
             else {
@@ -3476,14 +3678,26 @@ impl<'a> Engine<'a> {
             let src = self.known(*source);
             let kw = |k: &str| src.is_some_and(|o| o.chars.has_keyword(k));
             // The source's controller puts the counters (CR 120.3b, 120.3d).
-            let putter = src.map(|o| o.controller_or_owner()).unwrap_or(0);
+            let part = |amount: u32| CounterPart {
+                by: src.map(|o| o.controller_or_owner()).unwrap_or(0),
+                amount,
+            };
             match recipient {
                 Target::Player(p) => {
                     if kw("infect") {
-                        let key = (*recipient, "poison".to_string(), putter);
-                        add_to(counters.entry(key).or_default(), *amount);
+                        let key = (*recipient, "poison".to_string());
+                        counters.entry(key).or_default().push(part(*amount));
                     } else {
                         add_to(life_loss.entry(*p).or_default(), *amount);
+                    }
+                    // Combat damage by a creature with toxic (CR 120.3g, 702.164c), however
+                    // many damage events a redirection made of it.
+                    let n = src
+                        .filter(|o| *combat && o.chars.has_type(CardType::Creature))
+                        .map_or(0, |o| o.chars.toxic);
+                    if n > 0 && toxic.insert((*source, *p)) {
+                        let key = (*recipient, "poison".to_string());
+                        counters.entry(key).or_default().push(part(n));
                     }
                 }
                 Target::Object(o) => {
@@ -3504,8 +3718,8 @@ impl<'a> Engine<'a> {
                     }
                     if obj.chars.has_type(CardType::Creature) {
                         if kw("wither") || kw("infect") {
-                            let key = (*recipient, "-1/-1".to_string(), putter);
-                            add_to(counters.entry(key).or_default(), *amount);
+                            let key = (*recipient, "-1/-1".to_string());
+                            counters.entry(key).or_default().push(part(*amount));
                         } else {
                             add_to(marked.entry(*o).or_default(), *amount);
                         }
@@ -3526,18 +3740,21 @@ impl<'a> Engine<'a> {
                 from_damage: true,
             });
         }
-        for ((t, k, by), n) in counters {
+        for ((t, k), parts) in counters {
             // Counters that are the result of damage (CR 120.3b, 120.3d) aren't put by an
             // effect (CR 614.16), whether the damage is combat damage or not: Selesnya Loft
             // Gardens' ruling (2012-06-01), "Any -1/-1 counters that are placed on a
             // creature because of wither or infect are also not doubled."
-            out.push(Event::PutCounters {
+            let mut ev = Event::PutCounters {
                 target: t,
                 counter: k,
-                amount: n,
+                amount: 0,
                 by_effect: false,
-                by: Some(by),
-            });
+                by: None,
+                parts: vec![],
+            };
+            ev.set_parts(&parts);
+            out.push(ev);
         }
         for (o, n) in marked {
             out.push(Event::MarkDamage {
@@ -3678,6 +3895,23 @@ fn on_destruction(p: &Pattern) -> bool {
             && causes
                 .iter()
                 .all(|c| matches!(c, Cause::Destroy | Cause::StateBasedDestroy)))
+}
+
+/// The counters event one player's part would be if it were alone.
+fn only_part(ev: &Event, part: CounterPart) -> Event {
+    let mut one = ev.clone();
+    one.set_parts(&[part]);
+    one
+}
+
+/// Whether an effect asks who puts the counters ("if you would put", "if an opponent would
+/// put"): it then applies to those players' parts, not to the whole event.
+fn asks_who(p: &Pattern) -> bool {
+    match p {
+        Pattern::AnyOf { patterns } => patterns.iter().any(asks_who),
+        Pattern::PutCounters { by, .. } => by.is_some_and(|r| r != PlayerRel::Any),
+        _ => false,
+    }
 }
 
 /// Cut a sequence before the first instruction after its first that sets a life total, and

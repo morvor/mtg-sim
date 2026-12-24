@@ -1001,14 +1001,28 @@ impl Game {
                         .map(|(k, n)| (k.clone(), *n, controller))
                         .chain(m.etb.counters_by.iter().cloned()),
                 );
-                for (kind, n, putter) in given {
-                    let ev = ReplEvent::AddCounters {
-                        target: Entity::Object(new_id),
-                        kind,
-                        n,
-                        source: None,
-                        by: Some(putter),
-                        origin: crate::events::CounterOrigin::Effect,
+                // One event for each kind, whoever puts them (`counters_together.rs`).
+                let mut kinds: Vec<CounterKind> = Vec::new();
+                for (kind, ..) in &given {
+                    if !kinds.contains(kind) {
+                        kinds.push(kind.clone());
+                    }
+                }
+                for kind in kinds {
+                    let of_kind = given.iter().filter(|x| x.0 == kind).map(|x| {
+                        let how = crate::event_causes::CounterPut {
+                            source: None,
+                            by: Some(x.2),
+                            origin: crate::events::CounterOrigin::Effect,
+                        };
+                        (how, x.1)
+                    });
+                    let Some(ev) = ReplEvent::counters(
+                        Entity::Object(new_id),
+                        kind.clone(),
+                        of_kind.collect(),
+                    ) else {
+                        continue;
                     };
                     let replaced = if m.etb.counters_settled {
                         vec![ev]
@@ -1016,35 +1030,31 @@ impl Game {
                         self.replace(ev)
                     };
                     for e in replaced {
-                        if let ReplEvent::AddCounters {
-                            target: Entity::Object(t),
-                            kind,
-                            n,
-                            by,
-                            origin,
-                            ..
-                        } = e
-                        {
-                            if t == new_id {
-                                let ts = self.new_timestamp();
-                                let ob = &mut self.objects[t.0 as usize];
-                                *ob.counters.entry(kind.clone()).or_insert(0) += n;
-                                ob.counter_timestamps.insert(kind.clone(), ts);
-                                // Its characteristics can depend on its counters.
-                                self.dirty = true;
-                                // Counters it's given as it enters are "put" on it (CR 122.6),
-                                // e.g. a Saga's first lore counter triggers chapter I (715.3a).
-                                if n > 0 {
-                                    self.history.counters_put += n;
-                                    self.emit(Event::CountersAdded {
-                                        target: Entity::Object(t),
-                                        kind,
-                                        n,
-                                        by,
-                                        origin,
-                                        as_put: None,
-                                    });
-                                }
+                        let (ReplEvent::AddCounters { target, kind, .. }
+                        | ReplEvent::AddCountersTogether { target, kind, .. }) = &e
+                        else {
+                            continue;
+                        };
+                        let parts = e.counter_parts();
+                        let n = crate::replacement::event_amount(&e).unwrap_or(0);
+                        if *target == Entity::Object(new_id) {
+                            let ts = self.new_timestamp();
+                            let ob = &mut self.objects[new_id.0 as usize];
+                            *ob.counters.entry(kind.clone()).or_insert(0) += n;
+                            ob.counter_timestamps.insert(kind.clone(), ts);
+                            // Its characteristics can depend on its counters.
+                            self.dirty = true;
+                            // Counters it's given as it enters are "put" on it (CR 122.6),
+                            // e.g. a Saga's first lore counter triggers chapter I (715.3a).
+                            if n > 0 {
+                                self.history.counters_put =
+                                    self.history.counters_put.saturating_add(n);
+                                self.emit(Event::counters_added(
+                                    *target,
+                                    kind.clone(),
+                                    &parts,
+                                    None,
+                                ));
                             }
                         }
                     }
@@ -1258,13 +1268,14 @@ impl Game {
             ReplEvent::GainLife { player, amount } => self.perform_gain_life(player, amount),
             ReplEvent::LoseLife { player, amount, .. } => self.perform_lose_life(player, amount),
             ReplEvent::AddCounters {
-                target,
-                kind,
-                n,
-                by,
-                origin,
-                ..
-            } => self.perform_add_counters(target, kind, n, by, origin),
+                target, ref kind, ..
+            }
+            | ReplEvent::AddCountersTogether {
+                target, ref kind, ..
+            } => {
+                let kind = kind.clone();
+                self.perform_add_counters(target, kind, &e.counter_parts())
+            }
             ReplEvent::CreateTokens {
                 controller,
                 spec,
@@ -1985,21 +1996,36 @@ impl Game {
         n: u32,
         how: crate::event_causes::CounterPut,
     ) -> u32 {
+        let placed = self.put_counters_together(target, kind, vec![(how, n)]);
+        placed.iter().fold(0, |a, p| a.saturating_add(p.1))
+    }
+
+    /// Puts counters of one kind on an object or player at once, each player theirs, as one
+    /// event (`counters_together.rs`). Returns the parts of what was actually placed.
+    pub(crate) fn put_counters_together(
+        &mut self,
+        target: Entity,
+        kind: &str,
+        parts: Vec<(crate::event_causes::CounterPut, u32)>,
+    ) -> Vec<(crate::event_causes::CounterPut, u32)> {
         if let Some(o) = target.object() {
             self.assert_live(o, "put counters");
         }
         // An object that has left its zone is a new object (CR 400.7): nothing is put on
         // it, so "if you do" sees no counters put (Thought Gorger).
-        if n == 0 || target.object().is_some_and(|o| !self.is_live(o)) {
-            return 0;
+        if target.object().is_some_and(|o| !self.is_live(o)) {
+            return vec![];
         }
+        let Some(ev) = ReplEvent::counters(target, kind.into(), parts) else {
+            return vec![];
+        };
         // A phased-out permanent can't be affected by anything (CR 702.26b): Out of Time
         // that phased itself out gets no time counters.
         if target
             .object()
             .is_some_and(|o| self.obj(o).zone == Zone::Battlefield && self.obj(o).phased_out)
         {
-            return 0;
+            return vec![];
         }
         if self.dirty {
             self.recompute();
@@ -2007,25 +2033,16 @@ impl Game {
         // "You can't get poison counters" (with shared poison counters, for the team,
         // CR 810.10c).
         if crate::multiplayer::two_headed::cant_get_counters(self, target, kind) {
-            return 0;
+            return vec![];
         }
-        let mut placed = 0;
+        let mut placed = Vec::new();
         // (The replacement log: a batch of its own, so that the game afterwards is logged.)
         let log = crate::replace_log::batch_begin();
-        let evs = self.replace(ReplEvent::AddCounters {
-            target,
-            kind: kind.into(),
-            n,
-            source: how.source,
-            by: how.by,
-            origin: how.origin,
-        });
+        let evs = self.replace(ev);
         let log = crate::replace_log::batch_end(&log);
         crate::replace_log::batch_performed(&log);
         for e in evs {
-            if let ReplEvent::AddCounters { n, .. } = &e {
-                placed += *n;
-            }
+            placed.extend(e.counter_parts());
             self.execute_repl_event(e);
         }
         self.run_post_replacement_effects();
@@ -2066,10 +2083,9 @@ impl Game {
         &mut self,
         target: Entity,
         kind: CounterKind,
-        n: u32,
-        by: Option<PlayerId>,
-        origin: crate::events::CounterOrigin,
+        parts: &[(crate::event_causes::CounterPut, u32)],
     ) {
+        let n = parts.iter().fold(0u32, |a, p| a.saturating_add(p.1));
         if n == 0 {
             return;
         }
@@ -2097,14 +2113,7 @@ impl Game {
         }
         self.history.counters_put = self.history.counters_put.saturating_add(n);
         self.dirty = true;
-        self.emit(Event::CountersAdded {
-            target,
-            kind,
-            n,
-            by,
-            origin,
-            as_put,
-        });
+        self.emit(Event::counters_added(target, kind, parts, as_put));
     }
 
     /// Removes up to `n` counters of a kind. Returns the number removed.
@@ -2525,8 +2534,9 @@ impl Game {
             crate::combat_export::combat_damage_dealt(&dealt);
         }
         // CR 702.164c: toxic's poison counters are put with the others the damage causes, one
-        // event for each player given them and each player giving them (register
-        // `infect-and-toxic-poison-counters-are-separate-events`).
+        // event for each player given them (register
+        // `infect-and-toxic-poison-counters-are-separate-events`), with a part for each player
+        // giving them.
         let mut counters = results.counters;
         counters.extend(crate::keyword_impls::toxic_counters(self, &dealt, combat));
         self.put_batched_damage_counters(counters);
@@ -2677,38 +2687,36 @@ impl Game {
     ) {
         match batch {
             Some(r) => r.counters.push((target, kind, n, source)),
-            None => self.put_damage_counters(target, kind, n, source),
+            None => self.put_damage_counters(target, kind, &[(source, n)]),
         }
     }
 
     /// Puts the counters that damage dealt at the same time caused (CR 510.2, 120.3b,
-    /// 120.3d, 120.3g): those one player puts on the same recipient are put at once, as one
+    /// 120.3d, 120.3g): those of one kind on the same recipient are put at once, as one
     /// event, so a replacement effect modifying "one or more -1/-1 counters" applies to
     /// them once (Vizier of Remedies ruling: "If multiple creatures with wither and/or
     /// infect deal damage to a creature at once, Vizier of Remedies causes only one
-    /// counter fewer to be put on that creature."). The first source dealing such
-    /// damage stands for them as the source.
+    /// counter fewer to be put on that creature."). The event has a part for each player who
+    /// puts some (`counters_together.rs`), for which the first of their sources dealing such
+    /// damage stands as the source.
     fn put_batched_damage_counters(&mut self, batch: Vec<DamageCounters>) {
-        let mut groups: Vec<(Entity, &'static str, Option<PlayerId>, u32, ObjectId)> = vec![];
+        type Sources = Vec<(ObjectId, u32)>;
+        let mut events: Vec<(Entity, &'static str, Sources)> = vec![];
         for (target, kind, n, source) in batch {
-            let by = crate::event_causes::CounterPut::damage(self, source).by;
-            match groups
-                .iter_mut()
-                .find(|(t, k, b, _, _)| *t == target && *k == kind && *b == by)
-            {
-                Some(g) => g.3 += n,
-                None => groups.push((target, kind, by, n, source)),
+            match events.iter_mut().find(|e| (e.0, e.1) == (target, kind)) {
+                Some(e) => e.2.push((source, n)),
+                None => events.push((target, kind, vec![(source, n)])),
             }
         }
-        for (target, kind, _, n, source) in groups {
-            self.put_damage_counters(target, kind, n, source);
+        for (target, kind, from) in events {
+            self.put_damage_counters(target, kind, &from);
         }
     }
 
     /// Counters that are the result of damage (infect, wither and toxic, CR 120.3b, 120.3d,
-    /// 120.3g),
-    /// as modified by replacement effects that interact with them (CR 120.4c).
-    fn put_damage_counters(&mut self, target: Entity, kind: &str, n: u32, source: ObjectId) {
+    /// 120.3g) dealt `from` sources, how many for each, as modified by replacement effects
+    /// that interact with them (CR 120.4c).
+    fn put_damage_counters(&mut self, target: Entity, kind: &str, from: &[(ObjectId, u32)]) {
         // "You can't get poison counters" stops infect damage's counters too, as it does
         // other counters (`put_counters`; Melira, Sylvok Outcast).
         if self.dirty {
@@ -2718,20 +2726,17 @@ impl Game {
             return;
         }
         // The source's controller puts them, and not by an effect (CR 702.80a, 702.90b–c).
-        let how = crate::event_causes::CounterPut::damage(self, source);
+        let of = |(s, n): &(ObjectId, u32)| (crate::event_causes::CounterPut::damage(self, *s), *n);
+        let Some(ev) = ReplEvent::counters(target, kind.into(), from.iter().map(of).collect())
+        else {
+            return;
+        };
         // What a replacement effect does right after the modified event ("..., and you
         // can't get additional poison counters this turn", Melira, the Living Cure) is
-        // done before the damage's next counters (another player's), as
+        // done before the damage's next counters (another recipient's), as
         // `put_counters` does it; what the damage itself left to do still waits for it.
         self.rider_scope(|g| {
-            for e in g.replace(ReplEvent::AddCounters {
-                target,
-                kind: kind.into(),
-                n,
-                source: Some(source),
-                by: how.by,
-                origin: how.origin,
-            }) {
+            for e in g.replace(ev) {
                 g.execute_repl_event(e);
             }
             g.run_post_replacement_effects_now();

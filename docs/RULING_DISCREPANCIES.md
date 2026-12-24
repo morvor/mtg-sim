@@ -355,6 +355,24 @@ no clear explanation goes to the coordinator as a conflict case first.
 - Engine: Equipment replaces the artifact's other artifact types (no Treasure, Food, Vehicle, Fortification); its card types, its subtypes of other sets and its abilities stay.
 - Recorded: exemption `docs/rulings-exemptions/user-decisions-dec23-d.tsv` (its "retain their other types", for artifact types); register `equipment-replaces-other-artifact-types`; tests `tests/cards/m_bludgeon_brawl.rs` (`equipment_replaces_the_other_artifact_types`, `subtypes_of_other_sets_stay`), which cite its "and abilities".
 
+### Rootweaver Druid: its opponents put their lands onto the battlefield one after another
+- Kind: inconsistent
+- Status: decided
+- Ruling, Rootweaver Druid (2020-11-10): "When the triggered ability resolves, first the next opponent in turn order (or, if it's an opponent's turn, the opponent whose turn it is) decides whether or not to search their library and puts the land cards onto the battlefield as instructed. Each opponent will know what players before them did when deciding what they are going to do. Then each player who searched their library shuffles it."
+- Conflicts with: CR 608.2e: "Some spells and abilities have multiple steps or actions, denoted by separate sentences or clauses, that involve multiple players. In these cases, the choices for the first action are made in APNAP order, and then the first action is processed simultaneously. ..." and 101.4 "... Then the actions happen simultaneously. ..." Pir's Whim's ruling (2018-06-08) on "Each friend searches their library for a land card, puts it onto the battlefield tapped, then shuffles.": "... Then all the lands are put onto the battlefield at the same time."
+- Evidence: Show and Tell's (2008-04-01), Iwamori of the Open Fist's (2018-03-16) and Kynaios and Tiro of Meletis's (2016-11-08) rulings agree with the CR on the same kind of instruction. For the ruling: the Commander Legends Release Notes, compiled by Eli Shiffrin and Matt Tabak; Nathan Long (NetRep), Apr 19, 2019, JF 49709, on a card's rulings: "Judges should accept them as an official clarification of how cards work." Noted by work item ruling-conflicts-14's review (Dec 2); docs/agents/reports/online-research-dec23-2/skeptic_3.md, case 4d; decided by the user, Dec 23, with Círdan the Shipwright's.
+- Engine: the opponents decide in turn order, each knowing what the ones before them decided; those who search do so before any land moves, and all their lands enter at once. The rest of the ruling is followed.
+- Recorded: exemption `docs/rulings-exemptions/user-decisions-dec23-d.tsv` (its "puts the land cards onto the battlefield as instructed"); register `each-player-instructions-at-once-against-a-cards-ruling`; test `tests/cards/cards6_per_player_results.rs` (`rootweaver_druid_the_opponents_search_and_put_their_lands_at_once`).
+
+### Círdan the Shipwright: the players without votes put their permanents onto the battlefield one after another
+- Kind: inconsistent
+- Status: decided
+- Ruling, Círdan the Shipwright (2023-06-16): "After the votes are revealed, first the player whose turn it is draws a card for each vote they received, then each other player in turn order does so. Then, if the first player received no votes, they may put a permanent card from their hand onto the battlefield. Then each other player in turn order does the same."
+- Conflicts with: CR 608.2e and 101.4 ("... Then the actions happen simultaneously. ..."), as for Rootweaver Druid's ruling above: "Each player who received no votes may put a permanent card from their hand onto the battlefield." is one instruction to several players.
+- Evidence: as for Rootweaver Druid's ruling above, decided by the user, Dec 23, with it. Draws of several players are performed one player after another anyway (CR 121.2c), so the ruling's first sentence agrees with the CR.
+- Engine: the permanents enter at once, after each such player in turn order has chosen theirs (P1's Soul Warden sees P0's Grizzly Bears enter with it). The rest of the ruling is followed.
+- Recorded: exemption `docs/rulings-exemptions/user-decisions-dec23-d.tsv` (its "Then each other player in turn order does the same."); register `each-player-instructions-at-once-against-a-cards-ruling`; test `tests/cards/register_sweep_3.rs` (`cirdan_the_players_who_received_no_votes_put_their_permanents_onto_the_battlefield_at_once`).
+
 ## Narrower than stated
 
 ### Tempt with Glory and the other tempting offers: "starting with the opponent on your left"
@@ -433,9 +451,9 @@ no clear explanation goes to the coordinator as a conflict case first.
 - Status: open for review
 - Ruling, Nissa's Encouragement (2017-07-14): "You can find any or all of the cards listed with Nissa’s Encouragement. You could even find none, but that wouldn’t be very encouraging."
 - Conflicts with: CR 701.23b: "If a player is searching a hidden zone for cards with a stated quality, such as a card with a certain card type or color, that player isn’t required to find some or all of those cards even if they’re present in that zone." Its example, of a search of the same kind of zones for all cards with a name, has "Splinter’s controller must find the Howling Mine in the graveyard, but may choose to find zero, one, or two of the Howling Mines in the library." The rulings that say so for other cards: Counterbore (2008-05-01): "The cards you’re searching for must be found if they’re in the graveyard, because that’s a zone everyone can see. Finding those cards in the hand and library is optional, though." Shimian Specter (2012-07-01): "The cards you’re searching for must be found and exiled if they’re in the graveyard because it’s a public zone. ..." The card's Oracle text: "Search your library and graveyard for a card named Forest, a card named Brambleweft Behemoth, and a card named Nissa, Genesis Mage. Reveal those cards, put them into your hand, then shuffle."
-- Evidence: right for the cards in the library, a hidden zone, whichever of them are there. It doesn't mention the graveyard, which the card searches too, and a graveyard is a public zone (CR 400.2). The Hour of Devastation Release Notes (https://magic.wizards.com/en/news/feature/hour-devastation-release-notes-2017-06-30, 2017-06-30) have the same text and nothing on a card in the graveyard. No judge's answer on this card was found (Dec 23; what was searched is in the register entry); two on searches for "all cards with that name" say that those in the graveyard must be found: Cranial Insertion on Lobotomy (https://www.cranial-insertion.com/article/4185, Feb 12, 2024, Carsten Haese), "You have to find and exile all Slimes from your graveyard because the graveyard is a public zone", and on Extirpate (https://www.cranial-insertion.com/article/137, Aug 20, 2007, Eli Shiffrin), "Graveyard? It's revealed. You must remove all Dread Returns in your graveyard." Found in the review of work item verified-gap-5 (Dec 23). The CR's example is about "all cards", so that it also holds for "a card named ..." is a reading, provisional until the user decides.
+- Evidence: right for the cards in the library, a hidden zone, whichever of them are there. It doesn't mention the graveyard, which the card searches too, and a graveyard is a public zone (CR 400.2). The Hour of Devastation Release Notes (https://magic.wizards.com/en/news/feature/hour-devastation-release-notes-2017-06-30, 2017-06-30) have the same text and nothing on a card in the graveyard. No judge's answer on this card was found (Dec 23; what was searched is in the register entry); two on searches for "all cards with that name" say that those in the graveyard must be found: Cranial Insertion on Lobotomy (https://www.cranial-insertion.com/article/4185, Feb 12, 2024, Carsten Haese), "You have to find and exile all Slimes from your graveyard because the graveyard is a public zone", and on Extirpate (https://www.cranial-insertion.com/article/137, Aug 20, 2007, Eli Shiffrin), "Graveyard? It's revealed. You must remove all Dread Returns in your graveyard." Found in the review of work item verified-gap-5 (Dec 23). The CR's example is about "all cards", so that it also holds for "a card named ..." is a reading, which the user accepted on Dec 24 (item 44 of the list of Dec 23).
 - Engine: each listed card with a match in the graveyard is found: that one or one in the library. A listed card whose matches are all in the library may be left there.
-- Recorded: no exemption: the ruling stays cited for cards in the library; register `graveyard-match-must-be-found` (provisional); tests `tests/cr/r701_023b_graveyard_matches_are_found.rs` (`each_card_a_search_lists_is_found_if_its_in_the_graveyard`), `tests/cards/search_grammar.rs` (`a_card_named_forest_isn_t_any_forest`).
+- Recorded: no exemption: the ruling stays cited for cards in the library; register `graveyard-match-must-be-found` (decided); tests `tests/cr/r701_023b_graveyard_matches_are_found.rs` (`each_card_a_search_lists_is_found_if_its_in_the_graveyard`), `tests/cards/search_grammar.rs` (`a_card_named_forest_isn_t_any_forest`).
 
 ### Unstable Footing and Leyline of Punishment: additional effects "applied only once per source of damage"
 - Kind: narrower than stated
@@ -453,7 +471,7 @@ no clear explanation goes to the coordinator as a conflict case first.
 - Ruling, Season of the Witch (2013-09-20): "At the beginning of every end step, regardless of whose turn it is, the second ability triggers. When it resolves every creature that could have been declared as an attacker during that turn’s Declare Attackers Step but wasn’t will be destroyed."
 - Conflicts with: the card's Oracle text, which destroys only creatures that are untapped then: "At the beginning of the end step, destroy all untapped creatures that didn't attack this turn, except for creatures that couldn't attack."
 - Evidence: the ruling explains which creatures "couldn't attack" and leaves out the card's "untapped". A creature has to be untapped to be declared as an attacker (CR 508.1a), so the two agree for one that stays untapped, the usual case; a creature that could have attacked, didn't, and was tapped later in the turn (to pay a cost, by an effect) isn't destroyed. Found by work item judge-audit-3 (Dec 24): the blind judge noticed it too and followed the Oracle text.
-- Engine: only the creatures that are untapped as the ability resolves are destroyed.
+- Engine: only the creatures that are untapped as the ability resolves are destroyed. And once some creature attacked, only those that could have joined that attack (decided by the user, Dec 23: a second one with Silent Arbiter couldn't), where the ruling's words can be read as every creature that some other attack could have included.
 - Recorded: no exemption: the ruling stays cited for which creatures could have attacked; register `could-attack-is-an-attack-option-as-attackers-are-declared`; test `tests/cards/m_season_of_the_witch.rs` (`tapped_creatures_survive`).
 
 ## Misleading rulings
@@ -1325,40 +1343,6 @@ decides whether they become a conflict case.
   (register `ability-triggered-cause-is-the-event`). It was removed from Gatherer by May 2025 (The
   Name of the Rule, not official, https://blogs.magicjudges.org/nametherule/tdm-uub/) and isn't in
   `data/rulings.jsonl.gz`, so there is nothing to report.
-- **Rootweaver Druid** (work item ruling-conflicts-14's review, Dec 2): "When the triggered
-  ability resolves, first the next opponent in turn order (or, if it's an opponent's turn, the
-  opponent whose turn it is) decides whether or not to search their library and puts the land
-  cards onto the battlefield as instructed. Each opponent will know what players before them
-  did when deciding what they are going to do. Then each player who searched their library
-  shuffles it." (2020-11-10; the Commander Legends Release Notes, compiled by Eli Shiffrin and
-  Matt Tabak) has each opponent search and put lands onto the battlefield one at a time,
-  where Pir's Whim's ruling on "Each friend searches their library for a land card, puts it
-  onto the battlefield tapped, then shuffles." has the friends' lands enter together: "When
-  Pir’s Whim resolves and your friends perform their actions, first the next friend in turn
-  order (or, if it’s a friend’s turn, that friend) searches their library for a land without
-  revealing the card they choose, then each other friend in turn order does the same. Then all
-  the lands are put onto the battlefield at the same time." (2018-06-08; the Battlebond
-  Release Notes, compiled by Eli Shiffrin, whose general notes add "Friends perform their
-  actions simultaneously with other friends, and foes with other foes. However, if choices
-  have to be made, these are made in turn order before those actions are performed."), as
-  CR 608.2e has each step of an instruction that involves several players processed
-  simultaneously once their choices are made. The engine follows each card's ruling
-  (Rootweaver Druid's `Effect::InTurnOrder`, `src/oracle/patterns/per_player_results_6.rs`;
-  both rulings are cited). Whether its opponents
-  should act at once is a question for the user (Dec 23, with Círdan the Shipwright's below); not
-  an entry.
-- **Círdan the Shipwright** (work item ruling-conflicts-14's review, Dec 2): "After the votes
-  are revealed, first the player whose turn it is draws a card for each vote they received,
-  then each other player in turn order does so. Then, if the first player received no votes,
-  they may put a permanent card from their hand onto the battlefield. Then each other player
-  in turn order does the same." (2023-06-16) reads as the players who received no votes
-  putting their permanents onto the battlefield one at a time, against CR 608.2e and 101.4
-  ("Then the actions happen simultaneously."). The engine puts them onto the battlefield at
-  once (a scratch probe: P1's Soul Warden saw P0's Grizzly Bears enter); the ruling is cited
-  by a test of the draws and of one player's put, which can't tell the order of several puts
-  (`tests/cards/choices_votes.rs`,
-  `cirdan_each_player_draws_for_votes_received_and_the_others_may_put_a_permanent`). Not
-  investigated; not an entry.
 - Work item ruling-conflicts-3 took up the craft copy ruling (now an
   outdated entry above), Run Out of Town and Sanguine Spy (copying errors), Caller of
   the Untamed (the ruling agrees with CR 601.2b; the engine was changed), and Araumi of the
@@ -1420,5 +1404,5 @@ decides whether they become a conflict case.
   which the investigation updated, for the user. The item's skeptic upheld conclusion C but
   found the line between the two kinds of instruction weaker than that: Rootweaver Druid's and
   Círdan the Shipwright's rulings have "each opponent" and "each player" instructions performed
-  one player at a time (both noted above), so Wizards' rulings on several players' processes
+  one player at a time (inconsistent entries above, not followed since Dec 23), so Wizards' rulings on several players' processes
   don't all agree with one another.

@@ -11,7 +11,7 @@ Then costs-diff over the engine's tests on the final code (not repeated after le
 8. From rulesguru-1: the `Effect::Move` arm in simultaneous.rs lacks the filter the other arms got (no card reaches it: fix it or remove the arm); Magister of Worth with Hidden Horror, a sacrifice-and-return loop past the
    60-second limit in the sweep (a registered known loop, or a bug?); docs/verified-cards.tsv for Phyrexian Ingester and Bioplasm, which now pass the round trip.
 9. From docs/agents/engine-gaps.md, "Left by judge-audit-3": Mutalith Vortex Beast flips, draws and deals damage opponent by opponent; two errors in Grand Melee about the other turn markers' stacks when a player leaves. (Starving
-   Revenant waits for item 78 of user-list-dec23.md.)
+   Revenant: done by deep-review-dec24.)
 10. From docs/agents/engine-gaps.md, "Left by the review of data-refresh": a targeting restriction takes a "When you cast this spell" trigger for a spell (Spectral Shield wrongly stops Ulamog's trigger; Shanna wrongly allows it).
 11. From research-settled-1 (docs/agents/reports/research-settled-1.md, "Left"): `Game::ask_entities_together` asks when only one choice is possible, against `questions-only-for-a-choice` (decided): engine-wide; Sword-Point Diplomacy's
    controller orders its cards (its ruling).
@@ -21,3 +21,6 @@ Then costs-diff over the engine's tests on the final code (not repeated after le
 14. From diff-triage-3 (last section of docs/agents/engine-gaps.md): a mana ability that costs mana is planned only when nothing else pays (Zealous Persecution with Plains, Fetid Heath and Blood Pet sacrifices the Pet); City of Brass's damage
     isn't counted as a price; two permanents sacrificed where a third alone would do (Night's Whisper with two Blood Pets and Blood Vassal); the clumsy questions listed there. The layer, combat, stack and replacement comparisons over
     the whole suite's records weren't rerun after its last merge.
+15. From user-decisions-dec23-d (docs/agents/engine-gaps.md): the layer code's time grows with the cube of many equal copies (Primal Vigor with Chrome Dome, a hang in the sweep; the note has a proposal): fix it, re-sweep the card, layers-diff.
+16. From the same: Lim-Dûl the Necromancer's returned creature isn't a Zombie as it enters (611.2e; after deep-review-dec24, whose point 1 changes that code); activated abilities whose cost depends on the target aren't narrowed to targets that can be
+    paid for, nor is Urgent Necropsy's evidence.

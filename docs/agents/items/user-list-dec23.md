@@ -89,6 +89,11 @@ answers of Dec 23 that the evidence contradicts:
 102 (item 6, `exiled-by-the-ability-whose-replacement-effect-exiles`): your own Rest in Peace, a creature dying in combat: umbra armor's ruling says the replacement effect isn't what does it (70% that the answer is wrong).
 103 (row 40, `modified-event-caused-only-by-a-resolving-spell-or-ability`): paying a cost "causes": Dunks, Aug 11, 2026, says it does.
 104 (row 18 and item 96, `returned-permanent-is-the-type-whenever-it-can-be`): Ghouls' Night Out's ruling and Tabak, Mar 28, 2026: a permanent returned as a noncreature never gets the type.
+Answered Dec 24: 104, 102 and 103 switch, 98 and 78 keep ("Agree with all five"). 79, 92 and 93 keep (79 unresolvable, 93 unresolved by Wizards), 101 switches with a question to the player, 37 deferred. Nothing left; new items start at 105.
+
+105-108 (added Dec 24; researched before they're asked): 105 `flagbearer-that-cant-be-paid-for-stops-the-spell`, 106 `tempt-with-discoverys-extra-lands-in-one-search`, 107 `fixed-change-to-several-players-counters-in-one-chosen-part`
+(from user-decisions-dec23-d), 108 The Wrath of Khan's delayed ability (from cards7-review, docs/interpretations/triggers-durations.md). Also item 59 again: an official answer on Jeweled Amulet has the mana named at payment; Ice Cauldron?
+110 `controls-the-most-with-none`, 111 `delayed-ability-created-with-nothing-to-do` (from other-engines-bugs-1, part 1; researched with the others).
 
 C. Project: 32 merge PR #4: done Dec 23, 21:07 | 33 card-data refresh once the running workers land (row 55) | 34 judge-audit-3 (row 51), roundtrip-probe-1, property-tests-3 (row 58): start | 35 RulesGuru's ~20
 unregistered questions (asked because expert Q&A corpora weren't approved) | 36 CLAUDE.md: scheduled CI and stack-diff (a worker's edit was refused by a permission check)
