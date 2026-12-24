@@ -465,8 +465,9 @@ pub(super) fn plan_with_filters(
 /// Mountain). Orders to activate them in for which there's enough mana of the right types are
 /// looked for ([`Outline`]). The first of them is then activated on a copy of the game, with
 /// what makes the mana for its cost, and the rest is planned with what there is then, its mana
-/// included: at most `tries` times in all. (Its cost is paid only with sources that take no
-/// other object: which they take could matter to the rest.)
+/// included: at most `tries` times in all. Their costs are paid without taking any object if
+/// possible (which one is taken could matter to the rest), and only then with any source
+/// (Phyrexian Tower sacrificing a creature for {B}{B}, for two Signets).
 fn plan_with_several(
     g: &Game,
     p: PlayerId,
@@ -499,8 +500,7 @@ fn plan_with_several(
     let mut filters: Vec<ManaSource> = Vec::new();
     for f in filters_of(g, p, spend, reserve) {
         let cost = f.mana.as_ref().and_then(|m| expand(m, None));
-        // (An ability whose cost takes other objects isn't activated first.)
-        if cost.is_none_or(|c| c.is_empty()) || f.sac_count > 0 || f.tap_count > 0 {
+        if cost.is_none_or(|c| c.is_empty()) {
             continue;
         }
         let times = if f.taps() || f.sacrifices() {
@@ -520,26 +520,47 @@ fn plan_with_several(
     // Those that such a payment needs are tried first.
     let needed = |f: &ManaSource| as_if_free.iter().any(|(s, _)| same_ability(s, f));
     filters.sort_by_key(|f| !needed(f));
-    let mut outline = Outline::new(g, p, reqs, spend, sources, &filters);
-    let begun = outline.orders(|outline, order, paid| {
-        if *tries == 0 {
-            return Some(None);
+    let mut tried: Vec<Vec<(ObjectId, u64, Vec<ObjectId>, Vec<ManaType>)>> = Vec::new();
+    for taking in [false, true] {
+        let mut filters = filters.clone();
+        if !taking {
+            filters.retain(|f| !f.takes_others());
+        } else if !filters.iter().chain(sources).any(ManaSource::takes_others) {
+            break;
         }
-        *tries -= 1;
-        let mut plan = outline.first(order, paid);
-        let rest = after_first(g, p, reqs, spend, reserve, &plan, tries)?;
-        plan.extend(rest);
-        // The two parts were planned apart: what all their activations take must be distinct
-        // objects in that order, and their life there.
-        match_sacrifices(&planned_infos(&plan, spend), None)?;
-        life_lasts(&plan, means_life(g, p, spend), spend).then_some(Some(plan))
-    });
-    begun.flatten()
+        let mut outline = Outline::new(g, p, reqs, spend, sources, &filters, taking);
+        let begun = outline.orders(|outline, order, paid| {
+            let (mut plan, first) = outline.plan(order, paid);
+            let act = |(s, types): &(ManaSource, Vec<ManaType>)| {
+                (s.obj, s.ability.uid, s.sac_pool.clone(), types.clone())
+            };
+            let acts: Vec<_> = plan.iter().map(act).collect();
+            if tried.contains(&acts) {
+                return None;
+            }
+            tried.push(acts);
+            if *tries == 0 {
+                return Some(None);
+            }
+            *tries -= 1;
+            let rest = after_first(g, p, reqs, spend, reserve, &plan, first, tries)?;
+            plan.truncate(first);
+            plan.extend(rest);
+            // The two parts were planned apart: what all their activations take must be
+            // distinct objects in that order, and their life there.
+            match_sacrifices(&planned_infos(&plan, spend), None)?;
+            life_lasts(&plan, means_life(g, p, spend), spend).then_some(Some(plan))
+        });
+        if let Some(plan) = begun {
+            return plan;
+        }
+    }
+    None
 }
 
-/// Which mana could pay for several filters and for the cost being paid, by its types alone:
-/// what else their activations take, and what that changes, is seen as they're activated on a
-/// copy of the game ([`plan_with_several`]).
+/// Which mana could pay for several filters and for the cost being paid, by its types and by the
+/// objects their activations take: what that changes is seen as they're activated on a copy of
+/// the game ([`plan_with_several`]).
 struct Outline {
     /// The sources, then the filters as if their costs were paid.
     all: Vec<ManaSource>,
@@ -551,6 +572,12 @@ struct Outline {
     parts: Vec<Part>,
     /// The mana costs of the filters.
     costs: Vec<Option<ManaCost>>,
+    /// Whether mana whose ability takes other objects pays for the filters too.
+    taking: bool,
+    /// What the other parts of the cost being paid take.
+    needs: Vec<SacInfo>,
+    /// Whether anything takes objects.
+    takes: bool,
     /// How many more assignments may be looked for.
     left: usize,
 }
@@ -605,6 +632,7 @@ impl Outline {
         spend: &SpendContext,
         sources: &[ManaSource],
         filters: &[ManaSource],
+        taking: bool,
     ) -> Self {
         let mut all = sources.to_vec();
         all.extend(once_paid(filters));
@@ -620,9 +648,13 @@ impl Outline {
         let first = |s: usize| units.iter().position(|u| u.source == Some(s));
         let starts = (0..all.len()).map(|s| first(s).unwrap_or(0)).collect();
         parts.push(Part::new(reqs, units, &life_for));
+        let needs = need_infos(spend);
         Outline {
             plain: sources.len(),
             costs: filters.iter().map(|f| f.mana.clone()).collect(),
+            taking,
+            takes: !needs.is_empty() || all.iter().any(ManaSource::takes_others),
+            needs,
             all,
             starts,
             parts,
@@ -749,9 +781,9 @@ impl Outline {
                 None => true,
                 Some(s) if s < self.plain => {
                     let src = &self.all[s];
-                    let takes = src.sac_count > 0 || src.tap_count > 0;
                     let blocks = |f: &usize| self.all[self.plain + f].conflicts_with(src);
-                    !(takes && part != last) && !order.iter().any(blocks)
+                    (self.taking || part == last || !src.takes_others())
+                        && !order.iter().any(blocks)
                 }
                 Some(s) => {
                     let place = order.iter().position(|f| self.plain + f == s);
@@ -764,7 +796,8 @@ impl Outline {
                 slots.push(each.filter(|(_, types)| *types != 0).collect());
             }
         }
-        let paid = self.settle(slots.clone())?;
+        let order = if ordered { order } else { &[] };
+        let paid = self.settle(slots.clone(), order)?;
         // Rather with mana that takes less life, which the rest may need.
         let units = &self.parts[last].units;
         let life = |u: usize| {
@@ -784,14 +817,15 @@ impl Outline {
             slots.iter().map(taking).collect::<Vec<_>>()
         });
         let each: Vec<_> = each.collect();
-        let better = each.into_iter().find_map(|slots| self.settle(slots));
+        let better = each.into_iter().find_map(|slots| self.settle(slots, order));
         Some(better.unwrap_or(paid))
     }
 
     /// A unit of mana for each of `slots`, the units that could pay it and the types they pay it
-    /// as: none twice, no two of sources that conflict, and each run of units of one type as one
-    /// type ([`ManaSource::one_type`]).
-    fn settle(&mut self, slots: Vec<Vec<(usize, u8)>>) -> Option<Vec<Paid>> {
+    /// as: none twice, no two of sources that conflict, each run of units of one type as one type
+    /// ([`ManaSource::one_type`]), and with the filters activated in this `order` (if any), enough
+    /// objects for what all of them take.
+    fn settle(&mut self, slots: Vec<Vec<(usize, u8)>>, order: &[usize]) -> Option<Vec<Paid>> {
         self.left = self.left.checked_sub(1)?;
         let units = &self.parts[self.parts.len() - 1].units;
         let by = matched(&slots, units.len())?;
@@ -807,15 +841,10 @@ impl Outline {
                     continue;
                 };
                 if a != b && self.all[a].conflicts_with(&self.all[b]) {
-                    let without = |s: usize| -> Vec<Vec<(usize, u8)>> {
-                        let left = |slot: &Vec<(usize, u8)>| {
-                            let other = |(u, _): &&(usize, u8)| units[*u].source != Some(s);
-                            slot.iter().filter(other).copied().collect()
-                        };
-                        slots.iter().map(left).collect()
-                    };
+                    let without = |s| self.only(&slots, |_, u| units[u].source != Some(s));
                     let (one, other) = (without(a), without(b));
-                    return self.settle(one).or_else(|| self.settle(other));
+                    let one = self.settle(one, order);
+                    return one.or_else(|| self.settle(other, order));
                 }
             }
         }
@@ -843,7 +872,17 @@ impl Outline {
                     slots.iter().map(one).collect()
                 })
                 .collect();
-            return each.into_iter().find_map(|slots| self.settle(slots));
+            return each.into_iter().find_map(|slots| self.settle(slots, order));
+        }
+        // Too few objects for what all of them take.
+        if self.takes && !order.is_empty() {
+            let used = self.in_order(order, &by);
+            let infos = used.iter().map(|&s| self.all[s].sac_info());
+            let infos: Vec<SacInfo> = infos.chain(self.needs.iter().cloned()).collect();
+            if match_sacrifices(&infos, None).is_none() {
+                let less = self.taking_less(&slots, order, &by, &used);
+                return less.into_iter().find_map(|slots| self.settle(slots, order));
+            }
         }
         let paid = (0..by.len()).map(|i| {
             let (unit, types) = (&units[by[i]], as_one(i));
@@ -853,9 +892,128 @@ impl Outline {
         Some(paid.collect())
     }
 
-    /// The activations that begin the payment `paid` with the filters `order`: what makes the
-    /// mana for the cost of the first, then itself.
-    fn first(&self, order: &[usize], paid: &[Paid]) -> Plan {
+    /// Those of `slots`' units that `keep` (the slot, the unit) says.
+    fn only(
+        &self,
+        slots: &[Vec<(usize, u8)>],
+        keep: impl Fn(usize, usize) -> bool,
+    ) -> Vec<Vec<(usize, u8)>> {
+        let of = |(i, slot): (usize, &Vec<(usize, u8)>)| {
+            let kept = slot.iter().filter(|(u, _)| keep(i, *u));
+            kept.copied().collect()
+        };
+        slots.iter().enumerate().map(of).collect()
+    }
+
+    /// The slots of each cost: of the filters `order`, then of the one being paid.
+    fn costs_of(&self, order: &[usize]) -> Vec<std::ops::Range<usize>> {
+        let mut at = 0;
+        let parts = order.iter().copied().chain([self.parts.len() - 1]);
+        let slots = parts.map(|part| {
+            let from = at;
+            at += self.parts[part].symbols.len();
+            from..at
+        });
+        slots.collect()
+    }
+
+    /// `slots` with more objects left for what's `used` to take, each way to: without the mana of
+    /// one that could be taken, with an activation less of an ability that takes some, or with
+    /// none of its mana for one of the costs it pays (`by`: the unit for each slot).
+    fn taking_less(
+        &self,
+        slots: &[Vec<(usize, u8)>],
+        order: &[usize],
+        by: &[usize],
+        used: &[usize],
+    ) -> Vec<Vec<Vec<(usize, u8)>>> {
+        let units = &self.parts[self.parts.len() - 1].units;
+        // (An activation planned with one object stands for itself.)
+        let same = |a: usize, b: usize| {
+            let (x, y) = (&self.all[a], &self.all[b]);
+            a == b || !x.exact && b < self.plain && same_ability(x, y)
+        };
+        let mut out = Vec::new();
+        for &a in used.iter().filter(|&&a| a < self.plain) {
+            let could = |b: &usize| {
+                let b = &self.all[*b];
+                b.sac_pool
+                    .iter()
+                    .chain(&b.tap_pool)
+                    .any(|o| *o == self.all[a].obj)
+            };
+            if used.iter().any(could) {
+                out.push(self.only(slots, |_, u| units[u].source != Some(a)));
+            }
+        }
+        for (k, &a) in used.iter().enumerate() {
+            let one_before = used[..k].iter().any(|&b| same(a, b));
+            if a >= self.plain || !self.all[a].takes_others() || one_before {
+                continue;
+            }
+            let of_it = |u: usize| units[u].source.is_some_and(|s| same(a, s));
+            let times = used.iter().filter(|&&b| same(a, b)).count();
+            let repeat = |u: usize| units[u].source.map_or(0, |s| self.all[s].repeat as usize);
+            out.push(self.only(slots, |_, u| !of_it(u) || repeat(u) + 1 < times));
+            for cost in self.costs_of(order) {
+                if by
+                    .iter()
+                    .enumerate()
+                    .any(|(i, u)| cost.contains(&i) && of_it(*u))
+                {
+                    out.push(self.only(slots, |i, u| !cost.contains(&i) || !of_it(u)));
+                }
+            }
+        }
+        out.retain(|less| less != slots);
+        out
+    }
+
+    /// What's activated for a payment with the filters `order`, each of them after what makes
+    /// the mana for its cost, given the unit `by` which each symbol is paid. What an ability
+    /// could take for good makes its own mana before that, and so does what taps others
+    /// (Llanowar Elves, then sacrificed to Ashnod's Altar); what costs life comes before any
+    /// damage (Mana Confluence, then Ancient Tomb: CR 119.4).
+    fn in_order(&self, order: &[usize], by: &[usize]) -> Vec<usize> {
+        let units = &self.parts[self.parts.len() - 1].units;
+        let paying = |cost: &std::ops::Range<usize>| {
+            let of = by.iter().enumerate().filter(|(i, _)| cost.contains(i));
+            let mut of: Vec<usize> = of.filter_map(|(_, u)| units[*u].source).collect();
+            of.sort_unstable();
+            of.dedup();
+            of
+        };
+        let used = paying(&(0..by.len()));
+        let damage = used.iter().any(|&s| self.all[s].damage > 0);
+        let early = |s: &usize| {
+            let src = &self.all[*s];
+            let taken = || {
+                used.iter()
+                    .any(|t| self.all[*t].sac_pool.contains(&src.obj))
+            };
+            let takes = src.sac_count > 0 || src.sacrifices();
+            let first = src.tap_count > 0 || src.life > 0 && damage || taken();
+            *s < self.plain && !takes && first
+        };
+        let mut out: Vec<usize> = Vec::new();
+        for (k, cost) in self.costs_of(order).iter().enumerate() {
+            let mut payers = paying(cost);
+            if k == 0 {
+                let others = used.iter().filter(|s| early(s) && !payers.contains(s));
+                out.extend(others);
+                payers.sort_by_key(|s| !early(s));
+            }
+            payers.retain(|s| !out.contains(s));
+            out.extend(payers);
+            // (A filter whose own mana isn't needed is activated too.)
+            out.extend(order.get(k).map(|part| self.plain + part));
+        }
+        out
+    }
+
+    /// The activations of the payment `paid` with the filters `order`, and how many of them there
+    /// are up to the first filter.
+    fn plan(&self, order: &[usize], paid: &[Paid]) -> (Plan, usize) {
         let units = &self.parts[self.parts.len() - 1].units;
         let act = |s: usize| {
             let mut src = self.all[s].clone();
@@ -865,23 +1023,31 @@ impl Outline {
             src.planned = planned_mana(&src, &types);
             (src, types.into_iter().map(|(_, t)| t).collect())
         };
-        let by = &paid[..self.parts[order[0]].symbols.len()];
-        let mut payers: Vec<usize> = by.iter().filter_map(|(u, _)| units[*u].source).collect();
-        payers.sort_unstable();
-        payers.dedup();
-        let mut plan: Plan = payers.iter().map(|s| act(*s)).collect();
-        let (mut f, types) = act(self.plain + order[0]);
-        f.mana = self.costs[order[0]].clone();
-        let pool = by.iter().filter_map(|(u, _)| units[*u].pool_index);
-        f.cost_pool = pool.collect();
-        f.cost_sources = payers.len();
-        let made = |&(u, t): &Paid| {
-            let s = units[u].source?;
-            Some((self.all[s].maker(u - self.starts[s]), t))
-        };
-        f.cost_mana = by.iter().filter_map(made).collect();
-        plan.push((f, types));
-        plan
+        let by: Vec<usize> = paid.iter().map(|(u, _)| *u).collect();
+        let used = self.in_order(order, &by);
+        let mut plan: Plan = used.iter().map(|s| act(*s)).collect();
+        let at = |part: usize| used.iter().position(|s| *s == self.plain + part);
+        for (&part, cost) in order.iter().zip(self.costs_of(order)) {
+            let (by, Some(k)) = (&paid[cost], at(part)) else {
+                continue;
+            };
+            // (What's activated for it, just before it.)
+            let pays = |s: &&usize| {
+                **s < self.plain && by.iter().any(|(u, _)| units[*u].source == Some(**s))
+            };
+            let f = &mut plan[k].0;
+            f.mana = self.costs[part].clone();
+            let pool = by.iter().filter_map(|(u, _)| units[*u].pool_index);
+            f.cost_pool = pool.collect();
+            f.cost_sources = used[..k].iter().rev().take_while(pays).count();
+            let made = |&(u, t): &Paid| {
+                let s = units[u].source?;
+                Some((self.all[s].maker(u - self.starts[s]), t))
+            };
+            f.cost_mana = by.iter().filter_map(made).collect();
+        }
+        let first = order.first().and_then(|part| at(*part));
+        (plan, first.map_or(0, |k| k + 1))
     }
 }
 
@@ -919,7 +1085,9 @@ fn matched(slots: &[Vec<(usize, u8)>], n: usize) -> Option<Vec<usize>> {
     Some(by)
 }
 
-/// The rest of the payment of `reqs`, once the activations of `plan` are done.
+/// The rest of the payment of `reqs`, once the `first` activations of `plan` are done (taking
+/// nothing that the others need).
+#[allow(clippy::too_many_arguments)]
 fn after_first(
     g: &Game,
     p: PlayerId,
@@ -927,11 +1095,12 @@ fn after_first(
     spend: &SpendContext,
     reserve: Option<ObjectId>,
     plan: &Plan,
+    first: usize,
     tries: &mut usize,
 ) -> Option<Plan> {
     let mut now = looking_ahead(g);
     crate::costs_export::untracked(|| {
-        activate_plan(&mut now, p, plan, spend, reserve, |_, _| false)
+        activate_plan(&mut now, p, plan, spend, reserve, |_, k| k == first)
     })?;
     if now.dirty {
         now.recompute();

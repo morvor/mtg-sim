@@ -1069,6 +1069,121 @@ fn a_mana_ability_that_costs_mana_pays_for_another() {
 }
 
 #[test]
+fn objects_taken_for_mana_pay_for_several_mana_abilities_that_cost_mana() {
+    cr!("605.3a", "601.2g", "118.3", "106.4");
+    interp!("repeatable-mana-abilities-planned-per-activation");
+    // "{T}, Sacrifice a creature: Add {B}{B}." pays for both Signets, or for one that pays for
+    // the other.
+    let mine = ["Phyrexian Tower", "Memnite", "Boros Signet", "Izzet Signet"];
+    check(
+        &mine,
+        &["{2}{R}{U}", "{W}{R}{U}{R}", "{B}{W}{U}{R}"],
+        &["{B}{B}{U}{R}", "{C}{W}{U}{R}", "{5}"],
+    );
+    // Kykar costs {1}{U}{R}{W}. ({U}{R}{W} would take only the Tower's {C}.)
+    let (mut t, kykar) = with_spell(&mine, &[], &[], "Kykar, Wind's Fury");
+    assert!(can_cast(&mut t, P0, kykar, CastMethod::Normal));
+    t.cast(P0, kykar).go();
+    assert!(t.in_graveyard(P0, "Memnite"));
+    let (mut t, charm) = with_spell(&mine, &[], &[], "Jeskai Charm");
+    t.cast(P0, charm)
+        .modes(&[1])
+        .target(Entity::Player(P1))
+        .go();
+    assert!(!t.in_graveyard(P0, "Memnite"));
+    // An artifact is sacrificed for {C}{C} once its own mana has been made, also for the other
+    // Signet, and the Ironworks last.
+    let works = [
+        "Golgari Signet",
+        "Izzet Signet",
+        "Krark-Clan Ironworks",
+        "Llanowar Elves",
+    ];
+    check(
+        &works,
+        &["{3}{G}{R}{U}{B}", "{6}{G}{U}{R}", "{9}"],
+        &["{7}{G}{U}{R}", "{G}{G}{B}{B}"],
+    );
+    // The creature makes its own mana, or is tapped for the Drum's, before it's sacrificed.
+    check(
+        &[
+            "Golgari Signet",
+            "Prophetic Prism",
+            "Ashnod's Altar",
+            "Llanowar Elves",
+        ],
+        &["{U}{B}{G}{C}"],
+        &["{U}{B}{G}{C}{C}", "{U}{W}"],
+    );
+    check(
+        &[
+            "Izzet Signet",
+            "Boros Signet",
+            "Phyrexian Tower",
+            "Springleaf Drum",
+            "Memnite",
+        ],
+        &["{3}{B}{G}", "{R}{G}{R}{B}"],
+        &["{4}{B}{G}", "{B}{B}{G}{G}"],
+    );
+    // "{B}, {T}, Sacrifice a creature: Add {C}{C}{C}." is the first of two itself.
+    check(
+        &["Transmogrant Altar", "Izzet Signet", "Swamp", "Memnite"],
+        &["{U}{R}{C}{C}"],
+        &["{U}{R}{C}{C}{C}", "{B}{U}"],
+    );
+}
+
+#[test]
+fn a_creature_is_tapped_for_mana_before_it_is_sacrificed_for_a_signet() {
+    cr!("605.3a", "601.2g", "118.3");
+    interp!("repeatable-mana-abilities-planned-per-activation");
+    // "{T}, Tap an untapped creature you control: Add one mana of any color.", then "Sacrifice a
+    // creature: Add {C}{C}." for the Signet's {1}.
+    let mine = [
+        "Izzet Signet",
+        "Ashnod's Altar",
+        "Springleaf Drum",
+        "Memnite",
+    ];
+    check(
+        &mine,
+        &["{R}{G}", "{G}{U}{R}", "{C}{G}{U}{R}"],
+        &["{G}{G}", "{C}{C}{G}{U}{R}"],
+    );
+    let (mut t, charm) = with_spell(&mine, &[], &[], "Temur Charm");
+    assert!(can_cast(&mut t, P0, charm, CastMethod::Normal));
+    t.cast(P0, charm).modes(&[2]).go();
+    assert!(t.in_graveyard(P0, "Memnite"));
+}
+
+#[test]
+fn a_mana_ability_that_costs_mana_and_an_object_takes_only_one() {
+    cr!("605.3a", "601.2g", "118.3");
+    interp!("repeatable-mana-abilities-planned-per-activation");
+    // "{B}, {T}, Sacrifice a creature: Add {C}{C}{C}."
+    check(
+        &["Transmogrant Altar", "Swamp", "Memnite"],
+        &["{C}{C}{C}", "{3}"],
+        &["{C}{C}{C}{B}", "{4}"],
+    );
+    // "{B}, {T}, Discard a card: Add {B}{B}{B}." (Not the one being cast.)
+    let mine = ["Bog Witch", "Swamp"];
+    for (others, castable) in [(&[][..], false), (&["Grizzly Bears"], true)] {
+        let (mut t, geralf) = with_spell(&mine, &[], others, "Geralf's Messenger");
+        assert_eq!(
+            can_cast(&mut t, P0, geralf, CastMethod::Normal),
+            castable,
+            "{others:?}"
+        );
+        if castable {
+            t.cast(P0, geralf).go();
+            assert!(t.in_graveyard(P0, "Grizzly Bears"));
+        }
+    }
+}
+
+#[test]
 fn a_mana_ability_that_costs_mana_is_activated_more_than_once() {
     cr!("605.3a", "601.2g", "106.4");
     // "{T}: Add {G}." "{1}: Add {R} or {W}." and "{T}: Add {C}{C}."
@@ -1787,6 +1902,19 @@ fn mana_abilities_leave_the_life_the_rest_of_the_cost_takes() {
     assert_eq!(t.life(P0), 1);
     t.resolve_all();
     assert!(!t.on_battlefield(rhox));
+    // Mana Confluence's life is paid before Ancient Tomb deals its damage (the last this player
+    // does, but it's a payment).
+    let mine = [
+        "Ancient Tomb",
+        "Izzet Signet",
+        "Golgari Signet",
+        "Mana Confluence",
+    ];
+    let (mut t, elemental) = with_spell(&mine, &[], &[], "Fusion Elemental");
+    t.g.players[0].life = 2;
+    assert!(can_cast(&mut t, P0, elemental, CastMethod::Normal));
+    t.cast(P0, elemental).go();
+    assert_eq!(t.life(P0), -1);
     // Ashiok: "If you would pay life while your library has at least that many cards in it, exile
     // that many cards from the top of your library instead." No life is gone then.
     for ashiok in [false, true] {

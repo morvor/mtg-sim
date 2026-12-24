@@ -2990,6 +2990,11 @@ impl ManaSource {
         }
     }
 
+    /// Whether its cost takes other objects: sacrifices, exiles, discards or taps some.
+    fn takes_others(&self) -> bool {
+        self.sac_count > 0 || self.tap_count > 0
+    }
+
     /// The objects activating this ability could sacrifice, exile or discard, its own permanent
     /// included.
     fn could_take(&self) -> Vec<ObjectId> {
@@ -4256,11 +4261,11 @@ impl<'a> Planner<'a> {
     /// Puts `acts`, sources and whether each pays what's paid first ([`FirstCost`]), in the
     /// order they're activated in (`pay_mana`; the matching of sacrifices assumes it):
     ///
-    /// - those whose costs take no object, so that they count what the others take;
+    /// - those whose costs take no object for good, so that they count what the others take: first
+    ///   those that tap others, which may then be taken for good;
     /// - those that pay the cost of a mana ability ([`FirstCost`]), then that ability;
-    /// - the others: first those whose costs tap others, which may then be taken for good, then
-    ///   those that sacrifice or exile their own permanent, or deal damage (after those whose
-    ///   costs take life: CR 119.4), then those whose costs take others.
+    /// - the others: first those that sacrifice or exile their own permanent, or deal damage
+    ///   (after those whose costs take life: CR 119.4), then those whose costs take others.
     ///
     /// Of those whose costs take other objects, one whose permanent another's cost could take
     /// comes before that one: Molt Tender is tapped for mana, and then Ashnod's Altar
@@ -4319,7 +4324,7 @@ impl<'a> Planner<'a> {
             1
         } else if self.first.as_ref().is_some_and(|f| f.of[s]) {
             2
-        } else if !takes && !self.sac[s].self_sac && !damage {
+        } else if (taps || !takes) && !self.sac[s].self_sac && !damage {
             0
         } else {
             3
@@ -4340,10 +4345,9 @@ impl<'a> Planner<'a> {
                 .map(|t| (t, self.pays_first(t)))
                 .collect();
             // The mana ability whose cost is paid first will be activated too.
-            if let Some(of) = self.first.as_ref().map(|f| &f.of) {
-                if !in_use.iter().any(|(t, _)| of[*t]) {
-                    in_use.extend(of.iter().position(|x| *x).map(|t| (t, false)));
-                }
+            let paid_first = |t: usize| self.first.as_ref().is_some_and(|f| f.of[t]);
+            if !in_use.iter().any(|(t, _)| paid_first(*t)) {
+                in_use.extend((0..n).find(|&t| paid_first(t)).map(|t| (t, false)));
             }
             let blocked = |s: usize, first: bool| {
                 if self.sac[s].takes() == 0
@@ -4353,6 +4357,8 @@ impl<'a> Planner<'a> {
                     return false;
                 }
                 let mut acts = in_use.clone();
+                // (Once, whichever way its mana turns out.)
+                acts.retain(|(t, _)| !(paid_first(s) && paid_first(*t)));
                 acts.push((s, first));
                 self.in_order(&mut acts);
                 let mut infos: Vec<SacInfo> = acts

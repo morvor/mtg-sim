@@ -2450,13 +2450,11 @@ docs/agents/items/layers-perf-1.md, Review), not fixed there.
   to make less (Tolarian Academy under Damping Sphere, once an artifact is sacrificed so that it makes one {U}), and one
   where a creature whose own mana ability sacrifices something is then sacrificed for the cost of the one that costs mana
   (Priest of Yawgmoth, for Selvala, Heart of the Wilds with Phyrexian Altar), and one whose {B} K'rrik, Son of Yawgmoth
-  lets its controller pay with life (Graven Cairns or Blood Celebrant with no other mana, for {R}). (An object tapped for
-  one planned cost and then sacrificed for another, Springleaf Drum's creature, is planned since the review of
-  engine-fixes-dec23-6.) Of several that cost mana, each but the last must take no other object for its cost, nor may what
-  pays that cost (Krark-Clan Ironworks sacrificed to itself for School of the Unseen, with Skyshroud Elf and a Swamp, for
-  {R}{U}), and at most eight activations of them are planned, one that neither taps nor sacrifices its permanent at most
-  three times (`mana_abilities/filters.rs`, `plan_with_several`, `Outline`). Underestimates; no plan has mana that can't
-  be made. Size: M.
+  lets its controller pay with life (Graven Cairns or Blood Celebrant with no other mana, for {R}). (Since the review of
+  engine-fixes-dec23-6, an object tapped for one planned cost is then sacrificed for another, Springleaf Drum's creature,
+  and several that cost mana are paid for with what takes objects, Phyrexian Tower for two Signets.) At most eight
+  activations of those that cost mana are planned, of one that neither taps nor sacrifices its permanent at most three
+  (`mana_abilities/filters.rs`, `plan_with_several`). Underestimates; no plan has mana that can't be made. Size: M.
 - **Two type-dependent triggered mana abilities on a source with more than 16 ways** (two Kinnan, Bonder Prodigy
   with Axebane Guardian and two other creatures with defender): planned for each type one unit could be, with what
   both add for the mana surely made (`each_type_of_one_unit`), so a payment needing their mana of two different
