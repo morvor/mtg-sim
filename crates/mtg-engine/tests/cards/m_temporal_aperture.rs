@@ -5,16 +5,19 @@
 use mtg_engine::testing::*;
 use mtg_engine::*;
 
-/// Casts `card` with the first way a permission allows.
-fn cast_free(t: &mut TestGame, card: ObjectId) -> Result<ObjectId, mtg_engine::casting::Illegal> {
+/// The first way a permission allows to cast `card`.
+fn way_to_cast(t: &mut TestGame, card: ObjectId) -> Option<mtg_engine::object::CastMethod> {
     t.g.recompute();
     t.g.turn.priority = Some(P0);
-    let Some(m) =
-        t.g.cast_options(P0, card)
-            .into_iter()
-            .find(|o| t.g.can_begin_cast(P0, card, o))
-            .map(|o| o.method)
-    else {
+    t.g.cast_options(P0, card)
+        .into_iter()
+        .find(|o| t.g.can_begin_cast(P0, card, o))
+        .map(|o| o.method)
+}
+
+/// Casts `card` with the first way a permission allows.
+fn cast_free(t: &mut TestGame, card: ObjectId) -> Result<ObjectId, mtg_engine::casting::Illegal> {
+    let Some(m) = way_to_cast(t, card) else {
         return Err(mtg_engine::casting::Illegal("no way to cast it".into()));
     };
     t.cast(P0, card).method(m).try_go()
@@ -43,7 +46,7 @@ fn the_top_card_may_be_played_free_while_it_stays_on_top() {
 
 #[test]
 fn not_once_another_card_is_on_top() {
-    cr!("611.2b");
+    cr!("611.2a");
     let mut t = TestGame::new(2);
     let ap = t.battlefield(P0, "Temporal Aperture");
     let lib = t.g.players[0].library.clone();
@@ -55,6 +58,7 @@ fn not_once_another_card_is_on_top() {
     t.lands(P0, "Plains", 5);
     t.activate(P0, ap, 0, &[]).unwrap();
     t.resolve_all();
+    assert!(way_to_cast(&mut t, giant).is_some());
     t.library_top(P0, "Island");
     t.g.recompute();
     assert!(cast_free(&mut t, giant).is_err());
@@ -62,7 +66,7 @@ fn not_once_another_card_is_on_top() {
 
 #[test]
 fn the_permission_doesnt_return_when_the_card_is_on_top_again() {
-    cr!("611.2b");
+    cr!("611.2a");
     ruling!("Temporal Aperture", "If your library is shuffled or that card otherwise leaves the top of your library, the effect ends");
     let mut t = TestGame::new(2);
     let ap = t.battlefield(P0, "Temporal Aperture");
@@ -75,6 +79,7 @@ fn the_permission_doesnt_return_when_the_card_is_on_top_again() {
     t.lands(P0, "Plains", 5);
     t.activate(P0, ap, 0, &[]).unwrap();
     t.resolve_all();
+    assert!(way_to_cast(&mut t, giant).is_some());
     // Another card is put on top, then drawn: the Giant is on top again, but the effect
     // has ended.
     t.library_top(P0, "Island");

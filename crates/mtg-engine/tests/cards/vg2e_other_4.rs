@@ -14,6 +14,7 @@ use mtg_engine::*;
 /// of `owner`'s library (0 = the top).
 fn nth_from_top(t: &TestGame, id: ObjectId, owner: PlayerId, n: usize) {
     assert_eq!(t.zone(id), Zone::Library(owner), "in its owner's library");
+    assert_ne!(t.g.current(id), id, "a new object");
     assert_eq!(
         top_n(t, owner, n + 1)[n],
         t.g.current(id),
@@ -25,6 +26,7 @@ fn nth_from_top(t: &TestGame, id: ObjectId, owner: PlayerId, n: usize) {
 /// library.
 fn at_bottom(t: &TestGame, id: ObjectId, owner: PlayerId) {
     assert_eq!(t.zone(id), Zone::Library(owner), "in its owner's library");
+    assert_ne!(t.g.current(id), id, "a new object");
     assert_eq!(bottom_n(t, owner, 1)[0], t.g.current(id), "on the bottom");
 }
 

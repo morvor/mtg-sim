@@ -1090,8 +1090,10 @@ pub fn export(g: &Game) -> Result<J, Skip> {
             }
         };
         let (state_trigger, from_scheme) = match si.map(|s| &s.kind) {
+            // (A copy of a state trigger didn't trigger, CR 707.10: it doesn't keep the
+            // ability from triggering again, CR 603.8.)
             Some(StackKind::Triggered { ability, source }) => (
-                trigger_flags(ability).1,
+                trigger_flags(ability).1 && si.is_some_and(|s| s.window.from.is_none()),
                 g.try_obj(*source).is_some_and(|s| s.is(CardType::Scheme)),
             ),
             _ => (false, false),

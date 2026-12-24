@@ -45,9 +45,21 @@ fn red_spells_keep_their_color_for_targeting() {
     let walker = t.battlefield(P1, "Paladin en-Vec");
     t.lands(P0, "Mountain", 1);
     let b = t.hand(P0, "Lightning Bolt");
-    // The creature isn't a legal target: the spell can't be cast targeting it.
-    let _ = t.cast(P0, b).target(walker).try_go();
+    // The Paladin isn't among the legal targets; the Bolt is cast targeting P1.
+    t.cast(P0, b).target(P1).go();
+    let candidates: Vec<Entity> = t
+        .asked()
+        .into_iter()
+        .filter_map(|(p, d)| match d {
+            Decision::ChooseTargets { candidates, .. } if p == P0 => Some(candidates),
+            _ => None,
+        })
+        .flatten()
+        .collect();
+    assert!(candidates.contains(&Entity::Player(P1)));
+    assert!(!candidates.contains(&Entity::Object(walker)));
     t.resolve_all();
+    assert_eq!(t.life(P1), 17);
     assert_eq!(t.obj_now(walker).damage, 0);
     assert!(t.on_battlefield(walker));
 }

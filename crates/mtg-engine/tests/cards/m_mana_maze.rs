@@ -80,7 +80,7 @@ fn the_last_spells_colors_are_those_it_had_as_it_was_put_on_the_stack() {
     t.resolve();
     assert_eq!(t.life(P1), 15);
     // Opt is blue: it shares a color with the Blast as the Blast was announced.
-    t.lands(P0, "Island", 1);
+    t.lands(P0, "Island", 2);
     let opt = t.hand(P0, "Opt");
     assert!(t.cast(P0, opt).try_go().is_err());
     // A green spell shares none.
@@ -89,4 +89,7 @@ fn the_last_spells_colors_are_those_it_had_as_it_was_put_on_the_stack() {
     t.cast(P0, bears).go();
     t.resolve();
     assert_eq!(t.named_on_battlefield("Grizzly Bears").len(), 1);
+    // Now that the last spell cast is green, Opt is fine.
+    let opt = t.g.current(opt);
+    t.cast(P0, opt).go();
 }

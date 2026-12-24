@@ -151,7 +151,7 @@ fn the_player_who_puts_it_there_counts_not_the_abilitys_controller() {
     cr!("508.1c");
     ruling!(
         "Arboria",
-        "It’s unusual for an ability to care who put a permanent onto the battlefield"
+        "who put a permanent onto the battlefield, as opposed to under whose control it entered"
     );
     // P1's Oath of Druids: "At the beginning of each player's upkeep, that player chooses
     // target player who controls more creatures than they do and is their opponent. The
@@ -171,6 +171,30 @@ fn the_player_who_puts_it_there_counts_not_the_abilitys_controller() {
     t.advance_to(P1, Step::BeginningOfCombat);
     t.attack(&[(b, Entity::Player(P0))], &[]);
     assert_eq!(t.life(P0), 18);
+    // P0's Eldrazi Displacer: "{2}{C}: Exile another target creature, then return it to the
+    // battlefield tapped under its owner's control." P0 puts P1's Hill Giant there, though it
+    // enters under P1's control: during P0's turn, P0 did it that turn; during P1's turn, P1
+    // did nothing.
+    for (turn, attackable) in [(P0, true), (P1, false)] {
+        let next = if turn == P0 { P1 } else { P0 };
+        let mut t = TestGame::new(2);
+        t.battlefield(P0, "Arboria");
+        let displacer = t.battlefield(P0, "Eldrazi Displacer");
+        t.lands(P0, "Wastes", 3);
+        let giant = t.battlefield(P1, "Hill Giant");
+        let b = t.battlefield(next, "Grizzly Bears");
+        t.set_step(next, Step::End);
+        t.advance_to(turn, Step::PrecombatMain);
+        t.activate(P0, displacer, 0, &[Entity::Object(giant)])
+            .unwrap();
+        t.resolve_all();
+        assert_ne!(t.g.current(giant), giant);
+        assert_eq!(t.obj_now(giant).controller, P1);
+        t.advance_to(next, Step::BeginningOfCombat);
+        t.attack(&[(b, Entity::Player(turn))], &[]);
+        let life = if attackable { 18 } else { 20 };
+        assert_eq!(t.life(turn), life, "{turn:?}");
+    }
 }
 
 #[test]

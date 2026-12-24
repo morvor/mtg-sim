@@ -45,17 +45,22 @@ fn play_your_card_and_lesser_ones_free() {
 
 #[test]
 fn not_a_card_with_greater_mana_value() {
-    cr!("601.2");
+    cr!("601.3");
     let mut t = TestGame::new(2);
     t.battlefield(P0, "Triple Triad");
-    t.library_top(P0, "Grizzly Bears");
+    let mine = t.library_top(P0, "Grizzly Bears");
     let greater = t.library_top(P1, "Hill Giant");
     t.set_step(P1, Step::End);
     t.advance_to(P0, Step::Upkeep);
     t.resolve_all();
+    assert!(t.in_exile("Grizzly Bears"));
+    assert!(t.in_exile("Hill Giant"));
     t.advance_to(P0, Step::PrecombatMain);
+    let mine = t.g.current(mine);
     let greater = t.g.current(greater);
     assert!(cast_free(&mut t, greater).is_err());
+    // Your own card can be cast at that moment.
+    assert!(cast_free(&mut t, mine).is_ok());
 }
 
 #[test]

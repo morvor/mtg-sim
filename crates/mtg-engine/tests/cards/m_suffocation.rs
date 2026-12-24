@@ -48,6 +48,10 @@ fn it_cant_be_cast_without_such_damage() {
     t.lands(P0, "Island", 2);
     let s = t.hand(P0, "Suffocation");
     assert!(t.cast_with(P0, s, &[]).is_err());
+    // Only the damage was missing: after a Shock, the same two Islands cast it.
+    burn(&mut t, P1, "Shock", P0);
+    assert_eq!(t.life(P0), 18);
+    assert!(t.cast_with(P0, s, &[]).is_ok());
 }
 
 #[test]
@@ -65,4 +69,8 @@ fn a_sorcery_that_isnt_red_doesnt_count() {
     t.lands(P0, "Island", 2);
     let s = t.hand(P0, "Suffocation");
     assert!(t.cast_with(P0, s, &[]).is_err());
+    // After a red spell's damage, the same two Islands cast it.
+    burn(&mut t, P1, "Shock", P0);
+    assert_eq!(t.life(P0), 12);
+    assert!(t.cast_with(P0, s, &[]).is_ok());
 }
