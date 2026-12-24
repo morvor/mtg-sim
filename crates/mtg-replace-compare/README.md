@@ -169,7 +169,8 @@ simultaneous event compared as one step, what's done instead of part of it inclu
 5. **Known readings**: a disagreement that comes from a reading registered in
    `docs/interpretations/replacement-prevention.md`, where the two sides knowingly read the
    rules differently, is labelled with the entry (`compare::registered_reading`:
-   `dig-chosen-then-rest-separate-moves`,
+   `dig-chosen-then-rest-separate-moves` (no longer: ours moves them together too since
+   research-settled-1),
    `replacing-instructions-run-as-the-effect-applies`,
    `life-floor-counts-life-gained-in-the-same-damage-event` (no longer: the reference
    reads it the same since replace-ref-update, its reading 23),

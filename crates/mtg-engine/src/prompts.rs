@@ -190,11 +190,25 @@ fn consequence<'a>(
         Question::Which(v) => {
             let v = if *v == PICK { COLLECTED } else { *v };
             after
+                .flat_map(|e| chosen_in_turn(e).unwrap_or(std::slice::from_ref(e)))
                 .filter(|e| !matches!(e, Effect::Store { .. } | Effect::StoreValue { .. }))
                 .find(|e| mentions(e, v))?
         }
     };
     Some((e.clone(), None))
+}
+
+/// The instructions of a move for which more is chosen in it ("Put one of those cards into
+/// your hand, one into your graveyard, and one on the bottom of your library"): each choice is
+/// about one of them.
+fn chosen_in_turn(e: &Effect) -> Option<&[Effect]> {
+    let Effect::OneMove(inner) = e else {
+        return None;
+    };
+    match &**inner {
+        Effect::Seq(v) if v.iter().any(|e| matches!(e, Effect::Store { .. })) => Some(v),
+        _ => None,
+    }
 }
 
 fn about_the_answer(c: &Condition) -> bool {

@@ -673,17 +673,14 @@ fn color_pair_picks(g: &mut Game, n: u32, ctx: &mut Ctx) {
             source: src,
         })
         .collect();
-    if !moves.is_empty() {
-        g.move_objects(moves);
-    }
-    // The rest on the bottom in a random order.
-    let rest: Vec<ObjectId> = cards
-        .into_iter()
-        .map(|c| crate::zones::revealed_again(g, c))
-        .filter(|c| g.is_live(*c) && g.obj(*c).zone == Zone::Library(you))
-        .collect();
-    let rest = crate::library::random_order(g, you, &rest);
-    crate::library::put_on_bottom(g, you, &rest);
+    // The rest on the bottom in a random order, at the same time.
+    let rest: Vec<ObjectId> = cards.into_iter().filter(|c| !chosen.contains(c)).collect();
+    let rest = crate::library::Arrangement {
+        library: you,
+        cards: crate::library::random_order(g, you, &rest),
+        pos: LibraryPosition::Bottom,
+    };
+    g.move_objects_arranging(moves, vec![rest]);
 }
 
 fn return_auras_onto(g: &mut Game, onto: &Filter, ctx: &mut Ctx) {

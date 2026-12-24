@@ -145,7 +145,6 @@ fn pile_to(var: crate::ability::Var, s: &str) -> Option<Effect> {
     Some(Effect::DigStep(Box::new(DigStep::Rest {
         from: Sel::Var(var),
         to,
-        with_taken: false,
     })))
 }
 

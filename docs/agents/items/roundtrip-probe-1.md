@@ -1,5 +1,8 @@
 # roundtrip-probe-1: find the round-trip mismatches that are behavioral before the wording ones
 
+**Approved Dec 24** (project item 34). Written in November: measure its numbers again first, and check rule numbers against data/ (reversing
+illegal actions is CR 734 now).
+
 WHY: docs/agents/finish-line-plan.md, risk 1 and item A5. 3,464 fully supported cards mismatch
 the round trip (Nov 5); about 3,100 of them are single-card differences nobody has read. Of the
 69 parser bugs the round trip has found, about 20 were referents bound to the wrong antecedent

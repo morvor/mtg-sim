@@ -1005,7 +1005,11 @@ fn for_each_put_into_hand_in_process(l: &str, prev: &mut Effect, b: &mut Builder
     let Some(e) = super::value_grammar::with_x_defined(true, || parse_clause(&clause, b)) else {
         return false;
     };
-    let count = Value::CountSel(Box::new(Sel::Var(PUT_IN_HAND_IN_PROCESS)));
+    // (Not one that went somewhere else instead: a commander, CR 903.9b.)
+    let count = Value::CountSel(Box::new(Sel::Matching(
+        Box::new(Sel::Var(PUT_IN_HAND_IN_PROCESS)),
+        Filter::InZone(ZoneKind::Hand),
+    )));
     let total = match n.as_const() {
         Some(1) => count,
         _ => Value::Mul(Box::new(n), Box::new(count)),

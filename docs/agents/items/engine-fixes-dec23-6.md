@@ -5,7 +5,7 @@ From docs/agents/engine-gaps.md. Each with a regression test on real cards (rule
 2. Kusari-Gama's defending player when the equipped creature isn't attacking and there are several (508.5a: the controller chooses). (engine-fixes-dec23-5, which changed defending_player.rs, has landed.)
 3. A discarded card Library of Leng puts on top of the library has undefined characteristics (701.9c) for the spell or ability that had it discarded too (about 80 cards).
 4. Cursed Mirror that copied Primal Clay or Primal Plasma: the choice's card type. Whether the choice outlasts the copy effect: read the rulings and research online first; provisional if open.
-5. Draws replaced: Trade Route Envoy, Mr. Foxglove, Transcendent Archaic; the same reading for Puppet Master, Expand the Sphere, Courier of Comestibles (register `put-a-card-this-way-asks-where-it-went`, item 39 of
+5. Draws replaced: Trade Route Envoy, Mr. Foxglove, Transcendent Archaic; the same reading for Puppet Master, Courier of Comestibles (Expand the Sphere done, Dec 24; register `put-a-card-this-way-asks-where-it-went`, item 39 of
    the user's list: don't change the reading).
 6. Kynaios and Tiro of Meletis with Worms of the Earth; a merged permanent with a double-faced token component turned face down (731.2j, 712.13); the two effect lists that can drift apart
    (`as_enters_moves_objects`, `effect_reach`).

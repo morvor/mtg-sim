@@ -1,4 +1,9 @@
-# data-refresh: after the user refreshes data/, re-check the CR and support the new cards
+# data-refresh: refresh data/, re-check the CR and support the new cards
+
+**Approved Dec 24** (project item 33; this replaces "Only the user updates them" below). Run `scripts/new-set.sh` (docs/NEW_SET.md) once
+research-settled-1 and leftovers-dec23-1 have landed. The CR here is already the one effective 2026-11-06, so Part 1 applies only if a newer one is
+out. New rulings and Oracle changes can settle or contradict register entries: compare every changed ruling and Oracle text of a card an entry
+names, and report any that touches an entry the user decided instead of changing it.
 
 WHY: docs/agents/finish-line-plan.md, phase C item C3 and decision D6. The data files are the
 source of truth (CLAUDE.md): Scryfall bulk data of 2026-09-24 and the CR effective 2026-09-25.

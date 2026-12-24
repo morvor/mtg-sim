@@ -756,6 +756,12 @@ pub struct SearchDest {
     /// other places the searcher may put these cards instead, chosen as they're put.
     #[serde(default)]
     pub or: Vec<Destination>,
+    /// A separate instruction: the cards of the destinations before it are put there first
+    /// ("Put one of them onto the battlefield .... Put two of them ...", CR 608.2c). The
+    /// others move at the same time ("put one onto the battlefield tapped and the other into
+    /// your hand").
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub then: bool,
 }
 
 /// When a searched library is shuffled.
@@ -1033,18 +1039,7 @@ pub enum DigStep {
         to: Destination,
     },
     /// "Put the rest [destination]": the cards of `from` still where they were.
-    Rest {
-        from: Sel,
-        to: Destination,
-        /// "Put up to two of them back on top of your library in any order and the rest into
-        /// your graveyard", "put one of those cards into that player's graveyard and the rest
-        /// on top of their library": at the same time as the chosen cards (those the
-        /// instruction before this one put somewhere), so a card that shuffles itself into the
-        /// library instead of being put into the graveyard doesn't shuffle the others away
-        /// (CR 701.24g).
-        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-        with_taken: bool,
-    },
+    Rest { from: Sel, to: Destination },
     /// "Reveal (exile) cards from the top of [player]'s library until [they] reveal
     /// (exile) [count] [filter] cards" (CR 701.20a): the revealed cards are stored in
     /// [`vars::DUG`], those matching in [`vars::DUG_FOUND`] and `vars::IT`.
@@ -5315,6 +5310,10 @@ pub enum Effect {
         times: Value,
         effect: Box<Effect>,
     },
+    /// "Put that card onto the battlefield and the rest into your graveyard.": one verb, so
+    /// everything the instructions in it move moves at the same time (CR 608.2c, 608.2f;
+    /// see `one_move.rs`).
+    OneMove(Box<Effect>),
     /// "You may pay [cost] any number of times" (CR 608.2d): the controller chooses how many
     /// times, then pays the cost that often; X is that number for the instructions after it
     /// and the reflexive abilities it creates ("when you pay this cost one or more times ...

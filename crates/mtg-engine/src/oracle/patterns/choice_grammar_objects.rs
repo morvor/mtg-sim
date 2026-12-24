@@ -631,9 +631,9 @@ fn chooses_and_sacrifices(l: &str, b: &mut Builder) -> Option<Effect> {
 
 inventory::submit! { EffectPattern { name: "choice grammar: [player] chooses and sacrifices one of them", priority: 116, parse: chooses_and_sacrifices } }
 
-/// Whether the second of two instructions is about the chosen ones ("Put the chosen cards
-/// into your graveyard", "Shuffle the chosen cards into your library") and the first about
-/// the rest, which the text names after them: [`chosen_and_the_rest`] has those moved first.
+/// Whether the second of two instructions is about the chosen ones ("Shuffle the chosen cards
+/// into your library") and the first about the rest, which the text names after them:
+/// [`chosen_and_the_rest`] has those moved first.
 pub(crate) fn rest_moved_first(first: &Effect, second: &Effect) -> bool {
     let Effect::Move {
         what: Sel::All(Filter::And(rest)),
@@ -642,20 +642,17 @@ pub(crate) fn rest_moved_first(first: &Effect, second: &Effect) -> bool {
     else {
         return false;
     };
-    let chosen = match second {
-        Effect::Move {
-            what: Sel::Var(v),
-            to,
-        } if to.zone == ZoneKind::Graveyard => *v,
-        Effect::ShuffleIntoLibrary {
-            what: Sel::Var(v), ..
-        } => *v,
-        _ => return false,
+    let Effect::ShuffleIntoLibrary {
+        what: Sel::Var(chosen),
+        ..
+    } = second
+    else {
+        return false;
     };
     let [Filter::In(_), Filter::Not(not)] = &rest[..] else {
         return false;
     };
-    matches!(&**not, Filter::In(s) if matches!(&**s, Sel::Var(v) if *v == chosen))
+    matches!(&**not, Filter::In(s) if matches!(&**s, Sel::Var(v) if v == chosen))
 }
 
 /// "Put that card into your graveyard and the rest into your hand.", "You put that card
@@ -711,22 +708,14 @@ fn chosen_and_the_rest(l: &str, b: &mut Builder) -> Option<Effect> {
             continue;
         };
         // "the rest"/"the other" mean the objects not chosen, not what "it" now is.
-        let Some(mut c) = crate::oracle::effects::parse_simple(&second, b) else {
+        let Some(c) = crate::oracle::effects::parse_simple(&second, b) else {
             restore(b);
             continue;
         };
-        super::dig_grammar::put_together(&a, &mut c);
         // "Shuffle the chosen cards into your library and put the rest into your hand":
         // the rest are moved first (revealed cards in a library that's shuffled become
-        // new objects, CR 701.20d). So are they if the chosen ones go to the graveyard at
-        // the same time: one may be shuffled into the library instead (CR 701.24g).
-        let zone = |e: &Effect| match e {
-            Effect::Move { to, .. } => Some(to.zone),
-            _ => None,
-        };
-        let leave_first = zone(&a) == Some(ZoneKind::Graveyard)
-            && zone(&c).is_some_and(|z| z != ZoneKind::Library);
-        if verb == "shuffle " || leave_first {
+        // new objects, CR 701.20d).
+        if verb == "shuffle " {
             return Some(Effect::seq(vec![c, a]));
         }
         return Some(Effect::seq(vec![a, c]));

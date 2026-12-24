@@ -848,7 +848,7 @@ fn a_question_says_what_it_decides() {
         cast_resolve(t, P0, n, &[pl(P1)]);
     };
     // The card, how it's played, who is asked, and one of the questions they're asked.
-    let rows: [(&str, Play, PlayerId, &str); 39] = [
+    let rows: [(&str, Play, PlayerId, &str); 43] = [
         // "... untap up to five lands, ..."
         (
             "Finale of Revelation",
@@ -1073,6 +1073,15 @@ fn a_question_says_what_it_decides() {
         // "Look at the top three cards of your library. Put one of them into your hand and
         // the rest on the bottom of your library in any order."
         ("Experimental Augury", RESOLVE, P0, "Put a card from among them into your hand"),
+        // "Look at the top three cards of your library. Put one of those cards into your hand,
+        // one into your graveyard, and one on the bottom of your library.": each of the three
+        // choices says where that card goes.
+        ("Moment of Truth", RESOLVE, P0, "Choose one of those three cards. Return it to its owner's hand"),
+        ("Moment of Truth", RESOLVE, P0, "Choose one of those three cards. Put it into its owner's graveyard"),
+        // "Put one of those cards into your hand, one on top of your library, and one on the
+        // bottom of your library."
+        ("Telling Time", RESOLVE, P0, "Choose one of those three cards. Put it on top of its owner's library"),
+        ("Telling Time", RESOLVE, P0, "Choose one of those three cards. Put it on the bottom of its owner's library"),
         // "Look at the top six cards of your library. Put up to two creature cards with mana
         // value 3 or less from among them onto the battlefield."
         (

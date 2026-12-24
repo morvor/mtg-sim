@@ -53,6 +53,12 @@ pub struct ZoneState {
     /// How many special actions are being taken right now (CR 401.5).
     #[serde(default)]
     pub special_actions: u32,
+    /// How many moves of objects at the same time are being performed right now, one object
+    /// after the other (or what's done instead of some of several simultaneous events,
+    /// [`Game::do_waiting_instead`]): the states in between don't exist, so no card is revealed
+    /// on top of a library in one of them.
+    #[serde(default)]
+    pub moving_together: u32,
     /// Face-down cards in exile and the pile each was put in: cards exiled face down at
     /// the same time by the same source form a pile (CR 406.4).
     #[serde(default)]
@@ -76,12 +82,6 @@ pub struct ZoneState {
     /// (CR 614.13a; see [`changing_zones_with_entering`]).
     #[serde(default)]
     pub leaving_together: Vec<ObjectId>,
-    /// Cards in libraries (the first on top) that the instruction about to move other
-    /// objects puts on top of those libraries at the same time ("... into your graveyard and
-    /// the rest on top of your library"): a library one of the moves shuffles ends up
-    /// shuffled with them on top (CR 701.24g). Taken by the next [`Game::move_objects`].
-    #[serde(skip)]
-    pub placed_on_top: Vec<(PlayerId, Vec<ObjectId>)>,
     /// Life and energy chosen to be paid as the objects of the move being performed enter
     /// the battlefield at the same time ("as this land enters, you may pay 2 life"). They're
     /// paid once every entering object's replacement effects have been applied (CR 614.12b;
@@ -107,6 +107,10 @@ pub struct ZoneState {
     /// See [`Game::open_batch_statics`].
     #[serde(skip)]
     pub batch_statics: Option<EventStatics>,
+    /// While an instruction that moves objects to several places is performed
+    /// (`Effect::OneMove`): the moves so far, all to be done together.
+    #[serde(skip)]
+    pub one_move: Option<crate::one_move::OneMove>,
     /// While damage events dealt at the same time are being replaced (see
     /// [`Game::deal_damage_batch`]): the limited-use replacement effects used up by one of
     /// them. "The next time damage would be dealt ..." applies to all the damage dealt at
@@ -726,11 +730,6 @@ pub fn move_forbidden(g: &Game, mv: &MoveEv) -> bool {
     crate::ante::move_forbidden(g, mv) || crate::commander_rules::outside_game_move_forbidden(g, mv)
 }
 
-/// Whether any of `objs` is in a `zone` zone.
-pub(crate) fn any_in_zone(g: &Game, objs: &[ObjectId], zone: ZoneKind) -> bool {
-    objs.iter().any(|o| g.obj(*o).zone.kind() == Some(zone))
-}
-
 /// CR 401.4, 404.3: cards put into the same library position, or into the same
 /// graveyard, at the same time: their owner arranges them in any order — or, for cards an
 /// effect puts into a library "in any order", the player it instructs
@@ -1022,18 +1021,25 @@ pub(crate) fn last_revealed_top(g: &Game, p: PlayerId) -> Option<ObjectId> {
 }
 
 /// Whether `id` is the top card of a library played with its top card revealed, but isn't
-/// revealed yet: it became the top card while a spell is being cast, an ability activated or
-/// a special action taken (CR 401.5). Meanwhile it gives no abilities (Conspicuous Snoop's
-/// ruling, `ability_grants.rs`) and conditions on the library's top card don't see it
-/// (register `top-card-conditions-read-an-unrevealed-card`).
+/// revealed yet ([`tops_wait`]): it became the top card while a spell is being cast, an
+/// ability activated or a special action taken (CR 401.5). Meanwhile it gives no abilities
+/// (Conspicuous Snoop's ruling, `ability_grants.rs`) and conditions on the library's top card
+/// don't see it (register `top-card-conditions-read-an-unrevealed-card`).
 pub fn top_not_revealed_yet(g: &Game, id: ObjectId) -> bool {
-    if g.special.casting == 0 && g.zones.special_actions == 0 {
+    if !tops_wait(g) {
         return false;
     }
     let Zone::Library(p) = g.obj(id).zone else {
         return false;
     };
     reveals_top(g, p) && revealed_top(g, p) != Some(id)
+}
+
+/// Whether a new top card of a library isn't revealed yet: while a spell is being cast, an
+/// ability activated or a special action taken (CR 401.5), and until all the objects that
+/// move at the same time have moved ([`ZoneState::moving_together`]).
+fn tops_wait(g: &Game) -> bool {
+    g.special.casting > 0 || g.zones.special_actions > 0 || g.zones.moving_together > 0
 }
 
 /// Whether [`update_revealed_tops`] has a new top card to reveal: what depends on the top
@@ -1085,11 +1091,12 @@ pub(crate) fn reveal_new_tops(g: &mut Game) {
 
 /// Brings the revealed (and looked-at) top cards of libraries up to date. While a spell
 /// is being cast, an ability activated, or a special action taken, a new top card isn't
-/// revealed and can't be looked at until that's finished (CR 401.5). A card that stopped
-/// being revealed for any length of time and is revealed again becomes a new object
+/// revealed and can't be looked at until that's finished (CR 401.5); nor is a card that's on
+/// top only until the rest of the objects moving at the same time have moved. A card that
+/// stopped being revealed for any length of time and is revealed again becomes a new object
 /// (CR 401.6).
 pub fn update_revealed_tops(g: &mut Game) {
-    if g.special.casting > 0 || g.zones.special_actions > 0 {
+    if tops_wait(g) {
         return;
     }
     // Other players' top cards a player may look at (CR 401.5).
@@ -1652,6 +1659,8 @@ impl Game {
             return;
         }
         self.batch_hold += 1;
+        // (So no card is revealed on top of a library between two of them.)
+        self.zones.moving_together += 1;
         self.atomically(|g| {
             for instead in waiting {
                 g.keep_before();
@@ -1660,6 +1669,8 @@ impl Game {
                 crate::replace_log::instead_of(outer);
             }
         });
+        self.zones.moving_together -= 1;
+        self.dirty |= has_top_to_reveal(self);
         self.batch_hold -= 1;
     }
 

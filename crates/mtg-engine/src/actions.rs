@@ -6,6 +6,7 @@ use crate::eval::Ctx;
 use crate::events::{Event, LookbackSnapshot, MoveCause};
 use crate::game::*;
 use crate::keywords::KeywordKind;
+use crate::library::Arrangement;
 use crate::object::*;
 use crate::replacement::*;
 use crate::types::*;
@@ -74,9 +75,25 @@ impl Game {
         &mut self,
         moves: Vec<MoveEv>,
     ) -> (Vec<Option<ObjectId>>, Vec<bool>) {
-        // CR 701.24g: the cards put on top of libraries at the same time as these moves (not
-        // those of the events they cause).
-        let placed_on_top = std::mem::take(&mut self.zones.placed_on_top);
+        self.move_objects_arranging(moves, Vec::new())
+    }
+
+    /// [`Game::move_objects_started`], and cards put in positions of the library they're in at
+    /// the same time ("put any number of them into your graveyard and the rest on top of your
+    /// library in any order"): they end up there also if that library is shuffled at the same
+    /// time, because of one of the moves or as one of the arrangements (CR 701.24g).
+    pub(crate) fn move_objects_arranging(
+        &mut self,
+        moves: Vec<MoveEv>,
+        mut arranged: Vec<Arrangement>,
+    ) -> (Vec<Option<ObjectId>>, Vec<bool>) {
+        arranged.sort_by_key(|a| a.pos != LibraryPosition::Shuffled);
+        if moves.is_empty() && !arranged.is_empty() {
+            for a in arranged {
+                crate::one_move::arrange(self, a);
+            }
+            return (Vec::new(), Vec::new());
+        }
         for m in &moves {
             // (Or a newly created object that hasn't been put anywhere yet, `can_move`.)
             if !self.is_new_object(m.obj) {
@@ -96,9 +113,15 @@ impl Game {
             .collect();
         // CR 400.6: an object a state-based action is moving at the same time.
         let mut moves = crate::zones::contradictory_moves(self, moves);
-        // What an effect being applied to how a permanent enters has players move moves as
-        // the permanent enters.
-        if let Some(recorded) = crate::entry_actions::moved(self, &moves) {
+        // The objects one instruction moves to several places move together (`one_move.rs`),
+        // and what an effect being applied to how a permanent enters has players move moves
+        // as the permanent enters (`entry_actions.rs`).
+        let recorded = crate::one_move::recorded(self, &moves)
+            .or_else(|| crate::entry_actions::moved(self, &moves));
+        if let Some(recorded) = recorded {
+            for a in arranged {
+                crate::one_move::arrange(self, a);
+            }
             let started = recorded.iter().map(|o| o.is_some()).collect();
             return (recorded, started);
         }
@@ -329,28 +352,21 @@ impl Game {
             were.insert(m.obj, was);
         }
         crate::replace_log::batch_performed(&log);
+        self.zones.moving_together += 1;
         for (n, (i, e)) in finals.into_iter().enumerate() {
             if n == positioned {
                 for (library, by) in shuffles.drain(..) {
                     self.shuffle_library_by(library, by);
-                    crate::shuffle_rules::put_back_on_top(self, library, &placed_on_top);
                 }
             }
             match e {
                 ReplEvent::Move(mut m) => {
                     let was = were.remove(&m.obj);
                     m.obj = crate::shuffle_rules::still_in_its_library(self, m.obj);
-                    let shuffled = match (m.pos, m.to) {
-                        (LibraryPosition::Shuffled, Zone::Library(p)) => Some(p),
-                        _ => None,
-                    };
                     let r = match was {
                         Some(was) if self.is_live(m.obj) => self.leave_as(was, m, lookback.clone()),
                         _ => self.perform_move(m, lookback.clone()),
                     };
-                    if let Some(p) = shuffled {
-                        crate::shuffle_rules::put_back_on_top(self, p, &placed_on_top);
-                    }
                     if out[i].is_none() {
                         out[i] = r;
                     }
@@ -360,8 +376,11 @@ impl Game {
         }
         for (library, by) in shuffles {
             self.shuffle_library_by(library, by);
-            crate::shuffle_rules::put_back_on_top(self, library, &placed_on_top);
         }
+        for a in &arranged {
+            crate::library::arrange(self, a);
+        }
+        self.zones.moving_together -= 1;
         // An object moved by the instructions that replaced its move (CR 614.6) is what they
         // made of it (a creature was destroyed all the same, Fumigate's ruling); so is a melded
         // or merged commander split up as it goes to the command zone (CR 903.9c,

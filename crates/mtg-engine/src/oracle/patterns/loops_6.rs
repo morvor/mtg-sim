@@ -68,7 +68,6 @@ fn pass_step(s: &str, b: &mut Builder) -> Option<Effect> {
             return Some(Effect::DigStep(Box::new(DigStep::Rest {
                 from: Sel::Var(LOOKED_AT_LAST),
                 to,
-                with_taken: false,
             })));
         }
     }
@@ -162,17 +161,16 @@ fn shuffle_and_put_looked_on_top(l: &str, prev: &mut Effect, _b: &mut Builder) -
         _ => return false,
     }
     let before = std::mem::take(prev);
-    *prev = Effect::seq(vec![
-        before,
-        Effect::Shuffle {
-            who: PlayerRef::You,
-        },
-        Effect::DigStep(Box::new(DigStep::Rest {
-            from: Sel::Var(LOOKED_AT_LAST),
-            to: Destination::library_top(),
-            with_taken: true,
-        })),
-    ]);
+    let shuffle = Effect::Shuffle {
+        who: PlayerRef::You,
+    };
+    let put = Effect::DigStep(Box::new(DigStep::Rest {
+        from: Sel::Var(LOOKED_AT_LAST),
+        to: Destination::library_top(),
+    }));
+    // (At the same time, CR 701.24g: `one_move.rs`.)
+    let shuffle_and_put = Effect::OneMove(Box::new(Effect::seq(vec![shuffle, put])));
+    *prev = Effect::seq(vec![before, shuffle_and_put]);
     true
 }
 

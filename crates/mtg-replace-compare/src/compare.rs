@@ -490,12 +490,6 @@ pub struct Comparison {
 /// the other way: the order of the simultaneous groups differs, nothing else, and in the
 /// way that reading has it (the card, the register entry, the shape of the difference).
 const GROUPING_READINGS: &[(&str, &str, GroupingShape)] = &[
-    // The chosen card is put into the hand, then the rest are put into the graveyard.
-    (
-        "Underrealm Lich",
-        "dig-chosen-then-rest-separate-moves",
-        GroupingShape::ChosenThenRest,
-    ),
     // What replaces one of several simultaneous events happens with the others in both. But
     // ours performs what replaces a loss of the game (Lich's Mirror's shuffle) before the
     // check's zone changes and records it as a group of its own; the reference has the whole
@@ -533,10 +527,6 @@ fn replaced_first(e: &EvSnap) -> bool {
 /// How the simultaneous groups of a registered grouping reading differ.
 #[derive(Clone, Copy)]
 enum GroupingShape {
-    /// Where the reference has one group, ours has two in a row that make it up, both from
-    /// one replacing effect's instructions: a card put into a hand alone, then the rest
-    /// (`dig-chosen-then-rest-separate-moves`).
-    ChosenThenRest,
     /// Where the reference has one group, ours has two or more in a row that make it up,
     /// each before the last from an instruction of an effect that replaced a loss of the
     /// game ([`replaced_first`]): zone changes to one zone
@@ -552,33 +542,6 @@ enum GroupingShape {
 impl GroupingShape {
     fn matches(self, ours: &[Simultaneous], theirs: &[Vec<N>]) -> bool {
         match self {
-            GroupingShape::ChosenThenRest => {
-                let (mut i, mut j, mut splits) = (0, 0, 0);
-                while i < ours.len() && j < theirs.len() {
-                    if ours[i].events == theirs[j] {
-                        i += 1;
-                        j += 1;
-                        continue;
-                    }
-                    let alone_to_hand = matches!(ours[i].events.as_slice(),
-                        [N::Move { to, .. }] if to == "hand");
-                    let Some(rest) = ours.get(i + 1) else {
-                        return false;
-                    };
-                    let mut both: Vec<N> =
-                        ours[i].events.iter().chain(&rest.events).cloned().collect();
-                    both.sort();
-                    let one_effect =
-                        ours[i].instead_of.is_some() && ours[i].instead_of == rest.instead_of;
-                    if !one_effect || !alone_to_hand || both != theirs[j] {
-                        return false;
-                    }
-                    splits += 1;
-                    i += 2;
-                    j += 1;
-                }
-                splits > 0 && i == ours.len() && j == theirs.len()
-            }
             GroupingShape::OneStep => {
                 // The instruction a group is from: the event replaced, and the zone it moves
                 // objects to.
@@ -2276,29 +2239,6 @@ mod tests {
     #[test]
     fn a_grouping_reading_labels_only_its_own_shape() {
         use GroupingShape::*;
-        // Underrealm Lich: the chosen card alone into the hand, then the rest.
-        let lich = [
-            instead(0, vec![mv(1, "hand")]),
-            instead(0, vec![mv(2, "graveyard"), mv(3, "graveyard")]),
-        ];
-        assert!(ChosenThenRest.matches(&lich, &[one(&lich)]));
-        // Not a card put into a hand first, or not both by one replacing effect: another
-        // grouping difference.
-        let lands = [
-            instead(0, vec![mv(2, "graveyard")]),
-            instead(0, vec![mv(3, "graveyard")]),
-        ];
-        assert!(!ChosenThenRest.matches(&lands, &[one(&lands)]));
-        for rest in [
-            own(lich[1].events.clone()),
-            instead(1, lich[1].events.clone()),
-        ] {
-            let apart = [lich[0].clone(), rest];
-            assert!(!ChosenThenRest.matches(&apart, &[one(&apart)]));
-        }
-        // The same split, but another group differs too.
-        let more = [&lich[..], &[own(vec![mv(4, "exile")])]].concat();
-        assert!(!ChosenThenRest.matches(&more, &[one(&lich), vec![mv(4, "graveyard")]]));
         // Two Lich's Mirrors: each shuffle as it applies, before the deaths of the check, and
         // one step in the reference.
         let mirrors = [
@@ -2356,6 +2296,13 @@ mod tests {
         assert!(!OneStep.matches(&shuffled, &[one(&shuffled)]));
         let then = [&shuffled[..], &[kalitas[2].clone()]].concat();
         assert!(!OneStep.matches(&then, &[one(&then)]));
+        // Nor "put one into your hand and the rest into your graveyard" done as two moves
+        // (Underrealm Lich; register `dig-chosen-then-rest-separate-moves`).
+        let lich = [
+            instead(0, vec![mv(1, "hand")]),
+            instead(0, vec![mv(2, "graveyard"), mv(3, "graveyard")]),
+        ];
+        assert!(!OneStep.matches(&lich, &[one(&lich)]));
         // Nor the step's own events split apart, with or without something replaced in it,
         // and whatever zones they go to.
         let deaths = [

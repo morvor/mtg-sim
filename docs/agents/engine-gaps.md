@@ -2858,8 +2858,9 @@ Left by the review fixes of work item cr-update-2026-11 (Dec 12).
   - "If you don't draw a card this way" (Trade Route Envoy), "If you didn't draw cards this way" (Mr. Foxglove)
     and "If you draw one or more cards this way" (Transcendent Archaic) don't look at whether the draw was replaced
     (register `put-a-card-this-way-asks-where-it-went`) (S).
-  - The same reading for Puppet Master (its commander goes to the command zone and it still offers {U}{U}{U}),
-    Expand the Sphere (compares the number of cards chosen) and Courier of Comestibles (by its compiled form) (S).
+  - The same reading for Puppet Master (its commander goes to the command zone and it still offers {U}{U}{U})
+    and Courier of Comestibles (by its compiled form) (S). (Expand the Sphere, and the clauses that count such
+    cards, follow it since the review of research-settled-1, Dec 24.)
   - `dig_steps.rs` `take` counts a card Grafdigger's Cage keeps where it is as started; `simultaneous.rs` sets
     `prev_happened` in two places without clearing `only_started`. No card needs either.
   - No card needs these yet: per-player counters replaced with none (`simultaneous.rs` `Plan::Counters`), several

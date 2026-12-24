@@ -14,9 +14,11 @@
 //! entered before it.
 
 use crate::r_s01_common::{custom_card, supported};
+use mtg_engine::decision::Decision;
 use mtg_engine::object::Zone;
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
+use mtg_engine::types::counters;
 use mtg_engine::*;
 
 /// The life `p` has gained (each player starts at 20).
@@ -131,6 +133,43 @@ fn collision_of_realms_the_players_creature_cards_enter_at_the_same_time() {
     };
     assert_eq!((back("Grizzly Bears", P0), back("Soul Warden", P1)), (1, 1));
     assert_eq!(gained(&t, P1), 1, "{}", t.dump_log());
+}
+
+#[test]
+fn collision_of_realms_a_clone_cant_copy_a_creature_entering_with_it() {
+    cr!("608.2e", "614.12a");
+    interp!("dig-chosen-then-rest-separate-moves");
+    ruling!(
+        "Collision of Realms",
+        "Then all creature cards revealed this way enter the battlefield at the same time."
+    );
+    supported("Clone");
+    // P0's Grizzly Bears and P1's Clone (alive with a +1/+1 counter) are the only creature
+    // cards in the libraries they're shuffled into. The Bears aren't on the battlefield yet
+    // when the choice for Clone is made, though P0 performs the instruction first.
+    let mut t = TestGame::new(2);
+    let bears = t.battlefield(P0, "Grizzly Bears");
+    let clone = t.battlefield(P1, "Clone");
+    t.g.add_counters(Entity::Object(clone), counters::PLUS1, 1, None);
+    t.lands(P0, "Mountain", 7);
+    let s = t.hand(P0, "Collision of Realms");
+    t.cast(P0, s).go();
+    t.resolve_all();
+    let copying = |t: &TestGame| {
+        let asked = t.asked();
+        let to_copy = asked.iter().filter(|(p, d)| {
+            *p == P1
+                && matches!(d, Decision::ChooseEntities { prompt, .. } if prompt.contains("copy"))
+        });
+        to_copy.count()
+    };
+    assert_eq!(copying(&t), 0, "{}", t.dump_log());
+    assert_eq!(t.named_on_battlefield("Grizzly Bears").len(), 1);
+    assert_ne!(t.zone(bears), Zone::Library(P0));
+    assert!(t.in_graveyard(P1, "Clone"));
+    // The same Clone entering later may copy the Bears.
+    t.enter(P1, "Clone");
+    assert_eq!(copying(&t), 1);
 }
 
 #[test]

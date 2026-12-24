@@ -499,17 +499,28 @@ pub(crate) fn could_enter_unspecified(g: &mut Game, id: ObjectId, controller: Pl
         source: None,
     };
     mv.etb.controller = Some(controller);
-    if g.cant_enter(&mv) {
+    !g.cant_enter(&mv) && !aura_cant_enter(g, &mv)
+}
+
+/// Whether what would enter with `mv` is an Aura that has nothing it could legally enchant,
+/// or that would enter attached to something it can't: it stays where it is (CR 303.4g,
+/// 303.4i). (What replacement effects make of it as it enters isn't considered.)
+pub(crate) fn aura_cant_enter(g: &mut Game, mv: &MoveEv) -> bool {
+    let specified = mv.etb.attach_specified || mv.etb.attach_to.is_some();
+    if !might_enter_as_aura(g, mv) {
         return false;
     }
-    if !might_enter_as_aura(g, &mv) {
-        return true;
-    }
-    g.with_hypothetical_entry(&mv, |g| {
+    let (id, target) = (mv.obj, mv.etb.attach_to);
+    g.with_hypothetical_entry(mv, |g| {
         let o = g.obj(id);
-        !(o.chars.has_subtype("Aura") && o.is(CardType::Enchantment))
-            || o.is(CardType::Battle)
-            || !aura_entry_hosts(g, id).is_empty()
+        o.chars.has_subtype("Aura")
+            && o.is(CardType::Enchantment)
+            && !o.is(CardType::Battle)
+            && if specified {
+                !target.is_some_and(|t| can_enchant(g, id, t))
+            } else {
+                aura_entry_hosts(g, id).is_empty()
+            }
     })
 }
 

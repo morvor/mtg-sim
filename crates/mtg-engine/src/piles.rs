@@ -58,6 +58,8 @@ pub const ALL_OTHER: Var = vars::USER + 707;
 const COUNT: Var = vars::USER + 708;
 /// (A number) the player who separated the piles (who has seen the face-down ones).
 const SEPARATOR: Var = vars::USER + 709;
+/// Where [`PileAction::ExileAsPile`] notes the cards it exiled.
+pub(crate) const EXILED_PILES: [Var; 4] = [PILE_A, PILE_B, PILE_C, FACE_DOWN];
 /// The first variable of the per-player families: [`SLOTS`] variables per player.
 // Above the range `kwa/vote.rs` hashes vote names into (USER + 2000 .. USER + 22000).
 const PER_PLAYER: Var = vars::USER + 24000;
@@ -433,7 +435,7 @@ pub fn perform(g: &mut Game, action: &PileAction, ctx: &mut Ctx) {
             );
             let exiled = pile(ctx, vars::IT);
             if let Some(s) = seer {
-                crate::zones::looked_then_exiled(g, s, &exiled);
+                crate::one_move::looked_then_exiled(g, s, &exiled);
             }
             let st = Store(None);
             let i = (*i).min(2) as usize;

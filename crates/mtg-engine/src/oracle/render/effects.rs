@@ -1161,6 +1161,8 @@ impl Renderer<'_> {
             // "... If [condition], repeat this process." (CR 608.2c)
             Effect::RepeatProcess { body } => self.effect(body),
             Effect::RepeatThisProcess => "repeat this process".into(),
+            // Rendered as the instructions in it (`one_move::unjoined`).
+            Effect::OneMove(e) => self.effect(e),
             Effect::Repeat { times, effect } => {
                 // "For each card drawn this way, discard a card unless you sacrifice a
                 // permanent": a choice made once for each (what's counted is named
@@ -5126,8 +5128,8 @@ impl Renderer<'_> {
         {
             return s;
         }
-        // "Put the chosen cards into your graveyard and the rest into your hand": the rest,
-        // which are moved first, are named second.
+        // "Shuffle the chosen cards into your library and put the rest into your hand": the
+        // rest, which are moved first, are named second.
         let rest_first = crate::oracle::patterns::choice_grammar_objects::rest_moved_first;
         if let Some(i) = v.windows(2).position(|w| rest_first(&w[0], &w[1])) {
             let mut as_said = v.to_vec();

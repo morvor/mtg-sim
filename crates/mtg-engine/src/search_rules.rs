@@ -18,6 +18,7 @@ use crate::ability::*;
 use crate::eval::Ctx;
 use crate::game::Game;
 use crate::object::Zone;
+use crate::replacement::MoveEv;
 use crate::target_groups::{all_ok, entities, most_of};
 use crate::types::*;
 
@@ -247,7 +248,8 @@ pub fn perform(g: &mut Game, spec: &SearchSpec, ctx: &mut Ctx) {
     }
     let searched = !founds.is_empty();
     let mut all: Vec<ObjectId> = Vec::new();
-    let mut moves = Vec::new();
+    // What each instruction moves (`SearchDest::then`).
+    let mut moves: Vec<Vec<MoveEv>> = vec![Vec::new()];
     let mut shuffles: Vec<PlayerId> = Vec::new();
     // Found cards that stay in a library that's shuffled are revealed after the shuffle:
     // they aren't part of it (CR 701.24b), so they don't become new objects (CR 701.20d).
@@ -300,17 +302,26 @@ pub fn perform(g: &mut Game, spec: &SearchSpec, ctx: &mut Ctx) {
         if spec.dests.is_empty() {
             all.extend(cards.iter().copied());
         } else {
-            for (objs, to) in split(g, f.searcher, &cards, spec, &c) {
-                moves.extend(g.found_card_moves(f.searcher, objs, &to, &mut c));
+            let mut instruction = 0;
+            let places = split(g, f.searcher, &cards, spec, &c);
+            for ((objs, to), dest) in places.into_iter().zip(&spec.dests) {
+                instruction += usize::from(dest.then);
+                if moves.len() <= instruction {
+                    moves.push(Vec::new());
+                }
+                moves[instruction].extend(g.found_card_moves(f.searcher, objs, &to, &mut c));
             }
         }
         if shuffle && !shuffles.contains(&f.owner) {
             shuffles.push(f.owner);
         }
     }
-    // The found cards are put where they go at the same time.
+    // The found cards one instruction puts somewhere go there at the same time.
     let mut from_hand: Vec<Entity> = Vec::new();
-    if !moves.is_empty() {
+    for moves in moves.into_iter().filter(|m| !m.is_empty()) {
+        if !all.is_empty() {
+            crate::one_move::next_action(g);
+        }
         let in_hand: Vec<bool> = moves
             .iter()
             .map(|m| matches!(g.obj(m.obj).zone, Zone::Hand(_)))

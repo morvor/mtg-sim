@@ -51,6 +51,10 @@ fn the_sides_agree_where_the_rules_are_plain() {
         "sculpting_steel_as_a_mox_diamond",
         "vesuva_as_a_lotus_vale",
         "copy_artifact_copies_an_artifact_under_kismet",
+        // `dig-chosen-then-rest-separate-moves`: "put one into your hand and the rest into
+        // your graveyard" is one move on both sides.
+        "underrealm_lich_draw",
+        "underrealm_lich_and_rest_in_peace",
         "two_lotus_vales_entering_together",
         "two_sheltered_valleys_entering_together",
         "lotus_vale_entering_as_a_forest_returns_to_hand",
@@ -159,17 +163,18 @@ fn an_effect_of_what_entered_since_the_event_was_proposed_isnt_compared() {
 
 #[test]
 fn a_registered_reading_shows_as_a_disagreement() {
-    // `dig-chosen-then-rest-separate-moves`: ours moves the chosen card, then the rest;
-    // the reference moves them together.
+    // `replacing-instructions-run-as-the-effect-applies`: ours performs what replaces a loss
+    // of the game (Lich's Mirror's shuffle) before the check's zone changes; the reference
+    // does with them.
     let s = scenarios::all()
         .into_iter()
-        .find(|s| s.name == "underrealm_lich_draw")
+        .find(|s| s.name == "lichs_mirror_and_a_creature_dying_together")
         .unwrap();
     let cs = compare_records(&scenarios::run(&s));
     assert!(
         cs.iter().any(|c| matches!(&c.status, Status::Disagree(f)
             if f.iter().any(|x| x.kind == "grouping"))
-            && c.reading == Some("dig-chosen-then-rest-separate-moves")),
+            && c.reading == Some("replacing-instructions-run-as-the-effect-applies")),
         "{:?}",
         cs.iter().map(|c| &c.status).collect::<Vec<_>>()
     );

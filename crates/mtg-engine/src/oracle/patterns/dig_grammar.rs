@@ -573,7 +573,6 @@ fn split_selection(prev: &mut Effect) -> Option<usize> {
             v.push(Effect::DigStep(Box::new(DigStep::Rest {
                 from: dug_sel(),
                 to: rest_to.clone(),
-                with_taken: false,
             })));
         }
         *prev = Effect::Seq(v);
@@ -690,7 +689,6 @@ fn otherwise_put_untaken(l: &str, prev: &mut Effect, _b: &mut Builder) -> bool {
     let step = Effect::DigStep(Box::new(DigStep::Rest {
         from: dug_sel(),
         to,
-        with_taken: false,
     }));
     let step = if may {
         Effect::May {
@@ -906,8 +904,10 @@ fn put_this_way(c: &str) -> Option<Condition> {
     if !rest.trim().is_empty() || !desc.ends_with(" card") {
         return None;
     }
+    // (Not one that went somewhere else instead: a commander, CR 903.9b.)
     Some(Condition::Exists(Filter::and(vec![
         Filter::In(Box::new(Sel::Var(vars::IT))),
+        Filter::InZone(ZoneKind::Hand),
         f,
     ])))
 }
@@ -1615,7 +1615,6 @@ fn rest_step(dest: &str, rest: &Sel) -> Option<Effect> {
     Some(Effect::DigStep(Box::new(DigStep::Rest {
         from: rest.clone(),
         to,
-        with_taken: false,
     })))
 }
 
@@ -1639,7 +1638,6 @@ fn parse_rest(l: &str, rest: &Sel) -> Option<Effect> {
         return Some(Effect::DigStep(Box::new(DigStep::Rest {
             from: rest_of(all, rest),
             to,
-            with_taken: false,
         })));
     }
     if let Some(r) = l.strip_prefix("exile ") {
@@ -1650,7 +1648,6 @@ fn parse_rest(l: &str, rest: &Sel) -> Option<Effect> {
         return Some(Effect::DigStep(Box::new(DigStep::Rest {
             from: rest_of(all, rest),
             to: Destination::zone(ZoneKind::Exile),
-            with_taken: false,
         })));
     }
     None
@@ -1703,34 +1700,6 @@ fn rest_tail(s: &str, rest: &Sel, mut builder: Option<&mut Builder>) -> Option<V
         }
     }
     None
-}
-
-/// "Put [some of them somewhere] and the rest [elsewhere]" puts them there at the same time.
-/// It matters if some go to a graveyard and the others are put in a position of a library,
-/// which one of those may be shuffled into instead (CR 701.24g; [`DigStep::Rest`]).
-pub(super) fn put_together(taken: &Effect, rest: &mut Effect) {
-    let first = match taken {
-        Effect::Move { to, .. } => to,
-        Effect::DigStep(s) => match &**s {
-            DigStep::Take { to, .. } => to,
-            _ => return,
-        },
-        _ => return,
-    };
-    let on_top =
-        |d: &Destination| d.zone == ZoneKind::Library && matches!(d.position, LibraryPosition::Top);
-    if let Effect::DigStep(s) = rest {
-        if let DigStep::Rest { to, with_taken, .. } = &mut **s {
-            *with_taken = match first.zone {
-                ZoneKind::Library => on_top(first) && to.zone == ZoneKind::Graveyard,
-                ZoneKind::Graveyard => {
-                    to.zone == ZoneKind::Library
-                        && !matches!(to.position, LibraryPosition::Shuffled)
-                }
-                _ => false,
-            };
-        }
-    }
 }
 
 /// A selection step, possibly followed by the rest ("Put a land card from among them
@@ -1911,11 +1880,6 @@ fn parse_take(l: &str, b: &mut Builder) -> Option<Vec<Effect>> {
     }))];
     let rest = rest_sel(b);
     out.extend(rest_tail(tail, &rest, Some(b))?);
-    if tail.starts_with(" and ") {
-        if let [taken, rest] = &mut out[..] {
-            put_together(taken, rest);
-        }
-    }
     let has_rest = out
         .iter()
         .any(|e| matches!(e, Effect::DigStep(s) if matches!(**s, DigStep::Rest { .. })));

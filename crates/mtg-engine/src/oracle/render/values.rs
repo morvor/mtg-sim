@@ -1488,6 +1488,13 @@ impl Renderer<'_> {
                 let there = self.exists_plain(f, negated);
                 return format!("{{alt:{there}|{n} is exiled with {m}}}");
             }
+            // "if you put an artifact card into your hand this way".
+            if let [Filter::In(it), Filter::InZone(ZoneKind::Hand), kind @ ..] = v.as_slice() {
+                if matches!(it.as_ref(), Sel::Var(vars::IT)) && !kind.is_empty() {
+                    let n = self.noun_det(&Filter::and(kind.to_vec()), Det::A);
+                    return format!("you put {n} into your hand this way");
+                }
+            }
         }
         self.exists_plain(f, negated)
     }

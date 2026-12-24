@@ -8,7 +8,7 @@
 //!   (CR 701.24e); each of several simultaneous shuffles triggers them (CR 701.24f).
 //! * An object put into a certain position of a library at the same time that library is
 //!   shuffled ends up in that position of the shuffled library (CR 701.24g):
-//!   [`order_around_shuffles`].
+//!   [`positions_after_shuffles`].
 
 use crate::ability::LibraryPosition;
 use crate::eval::Ctx;
@@ -112,18 +112,6 @@ pub(crate) fn positions_after_shuffles(
     finals.sort_by_key(when);
     let first = finals.iter().position(|f| when(f) == 2);
     (first.unwrap_or(finals.len()), shuffles)
-}
-
-/// CR 701.24g: after `library` was shuffled, puts the cards an effect put on top of it at the
-/// same time (`placed`) back there, in order.
-pub(crate) fn put_back_on_top(
-    g: &mut Game,
-    library: PlayerId,
-    placed: &[(PlayerId, Vec<ObjectId>)],
-) {
-    for (_, cards) in placed.iter().filter(|(p, _)| *p == library) {
-        crate::library::put_on_top(g, library, cards);
-    }
 }
 
 /// "If one or more creatures would enter from exile ..., their owners shuffle them into their
