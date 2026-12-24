@@ -863,6 +863,14 @@ impl Renderer<'_> {
                 let c = (**c).clone();
                 self.sel(&c, case)
             }
+            // "the exiled card" in an ability granted by the effect that exiled it, while it
+            // remains in exile (`granted_captures`).
+            Sel::All(Filter::And(v))
+                if matches!(v.as_slice(), [Filter::In(s), Filter::InZone(ZoneKind::Exile)]
+                    if matches!(s.as_ref(), Sel::Var(x) if *x == crate::granted_captures::CAPTURED_EXILED)) =>
+            {
+                decline("the exiled card".into(), case)
+            }
             // The cards exiled with this object that are still in exile: "the exiled card"
             // (an object that exiles one card, as with imprint) or "each card exiled with
             // ~".

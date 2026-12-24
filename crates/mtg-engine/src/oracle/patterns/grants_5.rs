@@ -254,6 +254,11 @@ std::thread_local! {
     static CAPTURING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
+/// Whether an ability granted by the effect that exiled "the exiled card" is being read.
+pub(crate) fn reading_a_grant() -> bool {
+    CAPTURING.with(|c| c.get())
+}
+
 /// The sentence that grants an ability referring to "the exiled card": the card the
 /// previous instructions exiled is stored for the grant (`granted_captures.rs`).
 fn grants_ability_about_the_exiled_card(l: &str, prev: &mut Effect, b: &mut Builder) -> bool {
@@ -267,8 +272,22 @@ fn grants_ability_about_the_exiled_card(l: &str, prev: &mut Effect, b: &mut Buil
     let Some(exiled) = last_exiled(prev) else {
         return false;
     };
+    let mut before = prev.clone();
     CAPTURING.with(|c| c.set(true));
-    let e = parse_sentence(l, b);
+    let e = parse_sentence(l, b).or_else(|| {
+        // "If a card is exiled this way, that creature gains "... copy the exiled card.
+        // ..."" (Massimo, the Magician).
+        let mut trial = before.clone();
+        if !super::conditions_this_way::if_this_way(l, &mut trial, b) {
+            return None;
+        }
+        let Effect::Seq(mut v) = trial else {
+            return None;
+        };
+        let e = v.pop().filter(|e| matches!(e, Effect::If { .. }))?;
+        before = Effect::Seq(v);
+        Some(e)
+    });
     CAPTURING.with(|c| c.set(false));
     let Some(e) = e else {
         return false;
@@ -298,8 +317,7 @@ fn grants_ability_about_the_exiled_card(l: &str, prev: &mut Effect, b: &mut Buil
         },
         e => Effect::seq(vec![store, e]),
     };
-    let old = std::mem::take(prev);
-    *prev = Effect::seq(vec![old, e]);
+    *prev = Effect::seq(vec![before, e]);
     true
 }
 

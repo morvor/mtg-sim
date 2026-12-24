@@ -3107,3 +3107,15 @@ Two errors in Grand Melee, both older than the item, that its review found by re
 - **Questions still put clumsily** (S; `prompts.rs`; the game itself is right): Change of Plans ("You may for each of Mistform Wall, you may have it
   phases out."), Stronghold Gambit ("... the least mana value among the creature cards among it among the creature cards among it ..."), Order of
   Succession and Winnowing ("each permanent among it ..."), Obzedat, Ghost Council ("under that player's control" for its owner's).
+
+## Left by the review of cards7-review, part 1 (Dec 24), older than the item; no card has these wordings
+
+Both compile and do the wrong thing. Found by compiling made-up texts (`mtg-tools unsupported --text "..." --type Sorcery --ast`), not played.
+
+- **Who chooses a target inside a delayed instruction** (S). "At the beginning of your next upkeep, gain control of target creature an opponent
+  controls." alone has the delayed ability choose it as it's put on the stack (CR 603.3d), but with a sentence after it ("Untap it.") the target is
+  the spell's: `delayed_trigger` (`oracle/patterns/triggers_delayed.rs`) captures it, where `oracle/patterns/delayed_grammar.rs`, which reads "the next
+  combat phase this turn", gives it to the delayed ability.
+- **"That creature" after exiling a card** (S). "Whenever another creature you control enters, you may exile target creature card from a graveyard. If you do,
+  that creature gets +1/+1 until end of turn.": the bonus goes to the exiled card. "That creature" is a permanent (CR 109.2), so it's the one that entered, as
+  `if_this_way` (`oracle/patterns/conditions_this_way.rs`) now reads it after "if a card is exiled this way".
