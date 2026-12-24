@@ -2165,6 +2165,14 @@ impl Game {
     ) -> Result<ObjectId, Illegal> {
         let from = self.obj(card).zone;
         let from_kind = from.kind();
+        // CR 702.37c, 708.4: a card cast face down is turned face down before it's put onto
+        // the stack, so a 2/2 creature card is what leaves the graveyard (or exile).
+        if matches!(opt.method, CastMethod::FaceDown(_)) && from.is_public() {
+            let base = self.option_characteristics(card, opt);
+            self.objects[card.0 as usize].base = base;
+            self.dirty = true;
+            self.recompute();
+        }
         // Abilities that trigger when a card leaves a graveyard look back (CR 603.10a).
         let lookback = matches!(from, Zone::Graveyard(_))
             .then(|| std::sync::Arc::new(self.lookback_snapshot()));

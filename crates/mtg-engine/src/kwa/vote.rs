@@ -216,6 +216,10 @@ impl KeywordActionRules for Vote {
         let mut cast: Vec<(PlayerId, usize, Option<ObjectId>)> = Vec::new();
         // The players voted for: (voter, player).
         let mut cast_for_players: Vec<(PlayerId, PlayerId)> = Vec::new();
+        // Whether any player could vote: with nothing to vote for, no player votes
+        // (CR 701.38a, 101.3), and none finishes voting. A vote for "up to one" can always
+        // be cast, for nothing.
+        let mut voting = !words.is_empty() || !objects.is_empty() || up_to;
         for voter in order {
             if !g.player(voter).in_game() {
                 continue;
@@ -242,6 +246,7 @@ impl KeywordActionRules for Vote {
                     else {
                         continue;
                     };
+                    voting = true;
                     if let Some(e) = player_votes.iter_mut().find(|(q, _)| *q == pick) {
                         e.1 += 1;
                     }
@@ -341,8 +346,10 @@ impl KeywordActionRules for Vote {
         ctx.set_var(WINNERS, winners);
         // The vote's number this turn identifies its votes for the abilities that
         // trigger on it (`voted_like`).
-        let serial = finished_votes(g) + 1;
-        emit(g, FINISHED_VOTING, ctx.controller, None, serial);
+        if voting {
+            let serial = finished_votes(g) + 1;
+            emit(g, FINISHED_VOTING, ctx.controller, None, serial);
+        }
     }
 }
 

@@ -53,7 +53,12 @@ impl KeywordRules for Morph {
         // permission judged by the face-down characteristics (CR 601.3e).
         let allowed = o.zone == Zone::Hand(p)
             || (g.permitted_cards(p).contains(&card)
-                && g.permission_allows(p, card, &g.option_characteristics(card, &opt), false));
+                && g.permission_allows(
+                    p,
+                    card,
+                    &crate::spell_preview::spell_characteristics(g, p, card, &opt),
+                    false,
+                ));
         if allowed {
             vec![opt]
         } else {
