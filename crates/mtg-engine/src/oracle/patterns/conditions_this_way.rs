@@ -971,11 +971,24 @@ pub(crate) fn if_this_way(l: &str, prev: &mut Effect, b: &mut Builder) -> bool {
     let first_new = b.targets.len();
     // "Whenever ~ or another creature you control enters, exile up to one target instant or
     // sorcery card .... If a card is exiled this way, that creature gains ..." (Massimo, the
-    // Magician): not the card, but the trigger's creature.
+    // Magician): a card that isn't on the battlefield is called "that card", so "that
+    // creature" is the trigger's.
     let named = b.named.len();
-    if matches!(f, Filter::Card) {
-        if let Some(t) = b.trigger_object.clone() {
-            b.named.push(("that creature".into(), t));
+    let arrived = matches!(&instr, Effect::Move { to, .. } if to.zone == ZoneKind::Battlefield);
+    if let Some(t) = b
+        .trigger_object
+        .clone()
+        .filter(|_| names_a_card(&f) && !arrived)
+    {
+        for noun in [
+            "creature",
+            "permanent",
+            "artifact",
+            "enchantment",
+            "land",
+            "planeswalker",
+        ] {
+            b.named.push((format!("that {noun}"), t.clone()));
         }
     }
     let parsed = crate::oracle::effects::parse_clause(x, b);
@@ -1033,6 +1046,15 @@ pub(crate) fn if_this_way(l: &str, prev: &mut Effect, b: &mut Builder) -> bool {
 }
 
 inventory::submit! { FollowupPattern { name: "if [objects] [verb] this way, [effect]", priority: 150, apply: if_this_way } }
+
+/// Whether a noun phrase speaks of cards ("a card", "a creature card").
+fn names_a_card(f: &Filter) -> bool {
+    match f {
+        Filter::Card => true,
+        Filter::And(v) => v.iter().any(names_a_card),
+        _ => false,
+    }
+}
 
 /// "If it doesn't, [effect]." after "[effect] if it [has ...]": what happens if the
 /// condition doesn't hold ("Draw a card if that creature has a +1/+1 counter on it. If it

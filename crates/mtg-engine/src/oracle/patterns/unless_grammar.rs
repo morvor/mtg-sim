@@ -410,6 +410,29 @@ fn payments(action: &str, b: &mut Builder) -> Option<Vec<Payment>> {
     (!out.is_empty()).then_some(out)
 }
 
+/// Whether "[first] and [second]" (`then`: "[first], then [second]") is one sentence whose
+/// "unless" offers both halves, so that the second isn't an instruction of its own:
+/// "sacrifice ~ unless you sacrifice a land and lose 3 life", "destroy target creature unless
+/// any opponent has you draw a card and gain 2 life". ("Counter target spell unless its
+/// controller pays {2} and draw a card": its controller "pays" and would "draw" only as
+/// "draws".)
+pub(crate) fn offers_both(first: &str, second: &str, then: bool) -> bool {
+    let Some((effect, offer)) = first.rsplit_once(" unless ") else {
+        return false;
+    };
+    // (Not one in a quoted ability.)
+    if effect.matches('"').count() % 2 == 1 {
+        return false;
+    }
+    second.starts_with("have ")
+        || (!then
+            && (offer.starts_with("you ")
+                || offer.contains(" has you ")
+                || offer.contains(" have you ")
+                || second.starts_with("that player ")
+                || second.starts_with("they ")))
+}
+
 /// "[A], [B], and have target opponent draw three cards" after "unless you": one payment,
 /// whose last part is what the target does (Tresserhorn's Lord, Returned). It can't be paid
 /// if the target can't draw that many cards (CR 121.2b, 121.3a). The payer is "you" only:

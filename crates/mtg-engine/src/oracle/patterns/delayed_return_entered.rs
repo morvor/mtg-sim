@@ -1,12 +1,12 @@
-//! A condition on how the returned permanent entered, after an exile and a delayed return
+//! What the returned permanent does or how it entered, after an exile and a delayed return
 //! in the form `damage_removal::f_return_exiled` reads ("At the beginning of the next end
 //! step, return that card to the battlefield under its owner's control."): "If it entered
-//! under your control, put a +1/+1 counter on ~." (Phelia, Exuberant Shepherd) is part of
-//! the delayed ability. It's checked as the card returns, about the new object it
-//! returned as (CR 400.7, 603.7): not as the exile happens, and not about who controlled
-//! the permanent then; a card that doesn't return (a token, CR 111.8) didn't enter.
-//! (`delayed_grammar::f_delayed_continues` does the same for the delayed abilities its
-//! grammar creates.)
+//! under your control, put a +1/+1 counter on ~." (Phelia, Exuberant Shepherd) and "It gains
+//! haste." are part of the delayed ability. They happen as the card returns, to the new
+//! object it returned as (CR 400.7, 603.7; Obzedat, Ghost Council's ruling of 2017-03-14):
+//! not as the exile happens, and not about who controlled the permanent then; a card that
+//! doesn't return (a token, CR 111.8) didn't enter. (`delayed_grammar::f_delayed_continues`
+//! does the same for the delayed abilities its grammar creates.)
 
 use super::FollowupPattern;
 use crate::ability::*;
@@ -35,7 +35,8 @@ fn delayed_return(prev: &mut Effect) -> Option<&mut Effect> {
 
 fn f_delayed_return_entered(l: &str, prev: &mut Effect, b: &mut Builder) -> bool {
     let l = end(l);
-    if !l.starts_with("if it entered ") || delayed_return(prev).is_none() {
+    let about_it = ["if it entered ", "it gains ", "it gets "];
+    if !about_it.iter().any(|p| l.starts_with(p)) || delayed_return(prev).is_none() {
         return false;
     }
     // "It" is what the return put onto the battlefield (the move sets `vars::IT` to what
@@ -56,4 +57,4 @@ fn f_delayed_return_entered(l: &str, prev: &mut Effect, b: &mut Builder) -> bool
     true
 }
 
-inventory::submit! { FollowupPattern { name: "delayed return: if it entered under your control", priority: 44, apply: f_delayed_return_entered } }
+inventory::submit! { FollowupPattern { name: "delayed return: if it entered under your control / it gains", priority: 44, apply: f_delayed_return_entered } }

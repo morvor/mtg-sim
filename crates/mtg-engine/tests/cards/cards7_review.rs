@@ -162,7 +162,7 @@ fn lord(pay: bool, setup: impl FnOnce(&mut TestGame)) -> (TestGame, ObjectId) {
 
 #[test]
 fn tresserhorns_lord_stays_if_everything_was_paid() {
-    cr!("118.12a", "121.3a");
+    cr!("118.12a");
     let (t, lord) = lord(true, |_| {});
     assert!(t.on_battlefield(lord), "{}", t.dump_log());
     assert!(t.named_on_battlefield("Grizzly Bears").is_empty());
@@ -202,7 +202,7 @@ fn tresserhorns_lord_cant_be_kept_if_the_opponent_cant_draw_three_cards() {
 
 #[test]
 fn rules_of_acquisition_the_opponent_who_lost_the_permanent_draws() {
-    cr!("608.2c", "608.2h");
+    cr!("608.2c");
     supported("Rules of Acquisition");
     let mut t = TestGame::new(3);
     t.lands(P0, "Island", 5);
@@ -522,10 +522,6 @@ fn plus_ones(t: &TestGame, name: &str) -> u32 {
 #[test]
 fn belanna_torres_gets_counters_unless_you_drew_a_card() {
     cr!("608.2c", "614.6");
-    ruling!(
-        "B'Elanna Torres, Scrapper",
-        "to clarify her function if you choose not to reveal the top card of your library"
-    );
     const B: &str = "B'Elanna Torres, Scrapper";
     // An artifact card revealed: a card is drawn.
     let t = belanna("Sol Ring", true, false);
@@ -613,10 +609,6 @@ fn mr_foxglove_didnt_draw_if_the_draw_was_replaced() {
 #[test]
 fn a_finality_counter_only_with_the_cards_own_permission() {
     cr!("601.3", "614.1c");
-    ruling!(
-        "Storied Veteran",
-        "with the permission from its last ability"
-    );
     for (name, land) in [
         ("Storied Veteran", "Swamp"),
         ("Hundred-Battle Veteran", "Swamp"),

@@ -367,8 +367,11 @@ fn delayed_trigger(l: &str, b: &mut Builder) -> Option<Effect> {
     if inner.is_empty() || has_object_pronoun(inner) {
         return None;
     }
-    let effect = parse_sentence(inner, b)?;
-    let (stores, effect) = capture(&effect)?;
+    let parsed = parse_sentence(inner, b)?;
+    let (stores, effect) = capture(&parsed)?;
+    // "At the beginning of your next upkeep, gain control of target creature. Untap it.":
+    // the next sentences about it are part of the delayed ability.
+    super::delayed_grammar::name_result(&parsed, b.it.clone(), b);
     let mut seq: Vec<Effect> = now.into_iter().collect();
     seq.extend(stores);
     seq.push(Effect::DelayedTrigger {

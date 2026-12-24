@@ -577,6 +577,9 @@ pub fn parse_effect_text(t: &str, b: &mut Builder) -> Option<Effect> {
             last_defines_x = false;
             continue;
         }
+        // "Gain control of target creature an opponent controls. Untap it. That opponent draws
+        // a card.": who controlled it before (see `patterns::player_before_control_change`).
+        super::patterns::player_before_control_change::before_sentence(&s, &mut effects, b);
         // Sentences that modify the previous one ("It can't be regenerated.").
         let before_followup = (b.it.clone(), b.targets.len());
         let followed_up = match effects.last_mut() {
@@ -931,9 +934,9 @@ pub fn parse_clause(l: &str, b: &mut Builder) -> Option<Effect> {
     }
     for sep in [", then ", " and then ", ". then ", ", and ", " and "] {
         if let Some((a, c)) = l.split_once(sep) {
-            // "Sacrifice ~ unless you pay 3 life and have target opponent draw three
-            // cards": the second half is part of what "unless" offers.
-            if a.contains(" unless ") && c.starts_with("have ") {
+            // "Sacrifice ~ unless you sacrifice a land and lose 3 life": the second half is
+            // part of what "unless" offers.
+            if super::patterns::unless_grammar::offers_both(a, c, sep.contains("then")) {
                 continue;
             }
             let saved_targets = b.targets.len();
