@@ -60,7 +60,7 @@ but the item is the tool, not the triage.
 
 `mtg-tools roundtrip --probe` (`crates/mtg-tools/src/roundtrip_probe/`); how it works and every
 measured number: docs/ROUNDTRIP.md, "The probe". Measured again first: 3,283 of 32,076 fully
-supported cards mismatched (3,281 after this item).
+supported cards mismatched (3,281 after this item, 3,279 after the merge).
 
 - The text level found most of the known bugs, so the checks of the compiled ability are only
   those the text can't show: pronouns (`it`, `them`), "that [noun]", "another", and the zone.
@@ -89,7 +89,7 @@ parser and renderer change), and update the ranges below.
 3. `roundtrip-pairs-9` and `-10`: ranks 501-1000 (about 420 unread).
 4. Then stop and look at the yield: of the known bugs 49 of 67 would be in the first 1,000. If
    the items for ranks 501-1000 confirm fewer than 2 bugs each, the remaining flagged cards
-   (about 550 unread) and the 1,645 unflagged mismatches are renderer work, not bug hunting, and
+   (about 550 unread) and the 1,643 unflagged mismatches are renderer work, not bug hunting, and
    a random 100 of them is enough to say so.
 
 For each card: read the hit, then the compiled ability (`roundtrip --card NAME --ast`), and test in play

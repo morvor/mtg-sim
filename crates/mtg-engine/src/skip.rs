@@ -81,59 +81,129 @@ fn skip_candidates(g: &Game, kind: StepKind, active: PlayerId) -> Vec<SkipCand> 
     cands
 }
 
-/// Descriptions of the "skip" effects [`static_skip`] would apply, for a choice among
-/// them and other effects that would skip the same step (CR 616.1).
-pub fn static_skip_options(g: &Game, kind: StepKind, active: PlayerId) -> Vec<String> {
-    skip_candidates(g, kind, active)
-        .into_iter()
-        .map(|c| c.6)
-        .collect()
+/// One thing that would skip the step or turn about to begin.
+enum Skip {
+    /// A static ability or one-shot effect ([`skip_candidates`]).
+    Effect(Box<SkipCand>),
+    /// "If a player would begin an extra turn, that player skips that turn instead."
+    ExtraTurn(String),
+    /// A "skip your next [step/turn]" effect waiting to apply.
+    Next,
 }
 
-/// Applies static "skip" replacement effects ("Skip your draw step", "Players skip their
-/// upkeep steps", "If you would begin your draw step, you may skip that step instead")
-/// to a step that is about to begin. Returns true if the step is skipped. An effect that
-/// also has the player take another action queues it as the first thing that happens in
-/// the next step that actually occurs (CR 614.10b).
-pub fn static_skip(g: &mut Game, kind: StepKind, active: PlayerId) -> bool {
-    let cands = skip_candidates(g, kind, active);
-    for (who, src, ctl, d, uid, one_shot, _) in cands {
-        let prompt = format!("Skip your {}?", crate::prompts::step(kind));
-        if d.optional && !g.ask_yes_no(who, src, &prompt, false) {
+/// Whether a "skip" effect does nothing but skip, any number of times and without a choice:
+/// several of these for one step do the same thing.
+fn plain(c: &SkipCand) -> bool {
+    let (d, one_shot) = (&c.3, &c.5);
+    !d.optional
+        && one_shot.is_none()
+        && !matches!(
+            d.action,
+            ReplacementAction::Instead(_) | ReplacementAction::Also(_)
+        )
+}
+
+/// Whether the step or turn (`extra`: an extra turn) that `active` would begin is skipped by
+/// a replacement effect (CR 614.1b, 614.10): a static "skip" effect ("Skip your draw step",
+/// "If you would begin your turn while ~ is tapped, you may skip that turn instead"), one
+/// that skips extra turns, or a "skip your next [step/turn]" effect. When several apply, the
+/// player chooses which does (CR 616.1, 616.1f): a "next" one that doesn't waits for the next
+/// occurrence it can skip (CR 614.10a), and one that does is used up (the others then have
+/// nothing to replace, CR 614.7). An effect that also has the player take another action
+/// queues it as the first thing that happens in the next step that actually occurs
+/// (CR 614.10b).
+fn skipped(g: &mut Game, kind: StepKind, active: PlayerId, extra: bool) -> bool {
+    let mut options: Vec<(Skip, String)> = Vec::new();
+    let mut plain_found = false;
+    for c in skip_candidates(g, kind, active) {
+        if plain(&c) && std::mem::replace(&mut plain_found, true) {
             continue;
         }
-        // A limited one-shot effect ("skips their next combat phase this turn") is used
-        // up.
-        if let Some(r) = one_shot.and_then(|id| g.replacements.iter_mut().find(|r| r.id == id)) {
-            if let Some(u) = r.uses.as_mut() {
-                *u = u.saturating_sub(1);
+        let text = c.6.clone();
+        options.push((Skip::Effect(Box::new(c)), text));
+    }
+    if let Some(text) = extra
+        .then(|| extra_turn_skip_effect(g, active))
+        .flatten()
+        .filter(|_| !plain_found)
+    {
+        options.push((Skip::ExtraTurn(text.clone()), text));
+    }
+    if has_pending_skip(g, active, kind) {
+        let what = crate::prompts::step(kind);
+        options.push((
+            Skip::Next,
+            format!("Skip your next {what} (waiting to apply)"),
+        ));
+    }
+    while !options.is_empty() {
+        let i = if options.len() > 1 {
+            let texts = options.iter().map(|(_, t)| t.clone()).collect();
+            match g.ask(
+                active,
+                crate::decision::Decision::ChooseReplacement { options: texts },
+            ) {
+                crate::decision::Answer::Index(i) if i < options.len() => i,
+                _ => 0,
             }
-        }
-        if let (Some(src), Some(uid)) = (src, uid) {
-            crate::structure::record_replacement(g, src, uid);
-        }
-        match &d.action {
-            ReplacementAction::Instead(e) | ReplacementAction::Also(e) => {
-                g.step_start_actions
-                    .push((Ctx::new(src, ctl), (**e).clone()));
+        } else {
+            0
+        };
+        let done = match options.remove(i).0 {
+            // Declining a "may" leaves the other effects.
+            Skip::Effect(c) => apply_skip(g, kind, *c),
+            Skip::ExtraTurn(text) => {
+                g.log(|_| format!("An extra turn is skipped: {text}"));
+                true
             }
-            _ => {}
+            // With shared team turns, a skip of any player on the team (CR 805.8).
+            Skip::Next => consume_skip(g, active, kind),
+        };
+        if done {
+            return true;
         }
-        return true;
     }
     false
 }
 
-/// Whether a turn `p` would begin is skipped instead by a replacement effect ("If you
-/// would begin your turn while ~ is tapped, you may skip that turn instead. If you do,
-/// untap ~.", CR 614.10): a static ability's, applied as the turn would begin; what the
-/// effect has its controller do happens as the next turn that actually occurs begins
-/// (CR 614.10b).
-pub fn turn_begin_replaced(g: &mut Game, p: PlayerId) -> bool {
+/// Applies one static or one-shot "skip" effect, if it isn't declined.
+fn apply_skip(g: &mut Game, kind: StepKind, cand: SkipCand) -> bool {
+    let (who, src, ctl, d, uid, one_shot, _) = cand;
+    let prompt = format!("Skip your {}?", crate::prompts::step(kind));
+    if d.optional && !g.ask_yes_no(who, src, &prompt, false) {
+        return false;
+    }
+    // A limited one-shot effect ("skips their next combat phase this turn") is used up.
+    if let Some(r) = one_shot.and_then(|id| g.replacements.iter_mut().find(|r| r.id == id)) {
+        if let Some(u) = r.uses.as_mut() {
+            *u = u.saturating_sub(1);
+        }
+    }
+    if let (Some(src), Some(uid)) = (src, uid) {
+        crate::structure::record_replacement(g, src, uid);
+    }
+    match &d.action {
+        ReplacementAction::Instead(e) | ReplacementAction::Also(e) => {
+            g.step_start_actions
+                .push((Ctx::new(src, ctl), (**e).clone()));
+        }
+        _ => {}
+    }
+    true
+}
+
+/// Whether the step `active` would begin is skipped instead (see [`skipped`]).
+pub fn step_skipped(g: &mut Game, kind: StepKind, active: PlayerId) -> bool {
+    skipped(g, kind, active, false)
+}
+
+/// Whether the turn (`extra`: an extra turn) `p` would begin is skipped instead (see
+/// [`skipped`]).
+pub fn turn_skipped(g: &mut Game, p: PlayerId, extra: bool) -> bool {
     if g.dirty {
         g.recompute();
     }
-    static_skip(g, StepKind::Turn, p)
+    skipped(g, StepKind::Turn, p, extra)
 }
 
 /// Performs actions that a skip effect scheduled as the first thing that happens during
@@ -192,18 +262,25 @@ pub const SKIP_EXTRA_TURNS: &str = "skip extra turns";
 /// skips that turn instead." (Stranglehold).
 pub const OPPONENTS_SKIP_EXTRA_TURNS: &str = "opponents skip extra turns";
 
-/// Whether an extra turn `p` would begin is skipped instead (CR 614.10): a replacement
-/// effect of a permanent on the battlefield as the turn would begin, not when the turn was
-/// created.
-pub fn extra_turn_skipped(g: &Game, p: PlayerId) -> bool {
-    g.statics
+/// The text of an effect that skips the extra turn `p` would begin instead (CR 614.10), if
+/// one does: a replacement effect of a permanent on the battlefield as the turn would begin,
+/// not when the turn was created.
+fn extra_turn_skip_effect(g: &Game, p: PlayerId) -> Option<String> {
+    let (src, _, _) = g
+        .statics
         .customs
         .iter()
-        .any(|(_, ctl, name)| match name.as_str() {
+        .find(|(_, ctl, name)| match name.as_str() {
             SKIP_EXTRA_TURNS => true,
             OPPONENTS_SKIP_EXTRA_TURNS => g.are_opponents(*ctl, p),
             _ => false,
-        })
+        })?;
+    Some(format!("{}: skip that extra turn", g.obj(*src).chars.name))
+}
+
+/// Whether an effect skips the extra turn `p` would begin (see [`extra_turn_skip_effect`]).
+pub fn extra_turn_skipped(g: &Game, p: PlayerId) -> bool {
+    extra_turn_skip_effect(g, p).is_some()
 }
 
 /// Queues an extra turn for `p` (CR 500.7) and what happens as that turn begins (see

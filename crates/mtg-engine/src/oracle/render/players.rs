@@ -1099,7 +1099,17 @@ impl Renderer<'_> {
                     }) =>
             {
                 let linked = v.iter().find(|p| is_linked_exiled(p)).cloned().unwrap_or(Sel::None);
+                if is_linked_creature(&linked) {
+                    return decline("the exiled creature card".into(), case);
+                }
                 self.sel(&linked, case)
+            }
+            // The same, of an ability that exiled the creature card itself (Bioplasm).
+            Sel::Union(v)
+                if matches!(v.as_slice(), [Sel::Var(c), Sel::Matching(x, Filter::InZone(ZoneKind::Exile))]
+                    if *c == crate::zones::COST_EXILED && matches!(x.as_ref(), Sel::Var(i) if *i == vars::IT)) =>
+            {
+                decline("the exiled creature card".into(), case)
             }
             // "Exile up to one target artifact you control and up to one target creature you
             // control. Then return them": every target, each named before.
@@ -1996,7 +2006,16 @@ fn unbounded_choice(filter: &Filter, count: &Value) -> bool {
 
 /// The cards exiled with this object that are still in exile (CR 607.2a).
 fn is_linked_exiled(s: &Sel) -> bool {
-    matches!(s, Sel::All(Filter::And(v)) if v.len() == 2
+    is_linked_creature(s)
+        || matches!(s, Sel::All(Filter::And(v)) if v.len() == 2
         && matches!(&v[0], Filter::In(x) if matches!(x.as_ref(), Sel::Linked))
         && matches!(v[1], Filter::InZone(ZoneKind::Exile)))
+}
+
+/// Of those cards, the creature cards: "the exiled creature card".
+fn is_linked_creature(s: &Sel) -> bool {
+    matches!(s, Sel::All(Filter::And(v)) if v.len() == 3
+        && matches!(&v[0], Filter::In(x) if matches!(x.as_ref(), Sel::Linked))
+        && matches!(v[1], Filter::InZone(ZoneKind::Exile))
+        && matches!(v[2], Filter::Type(CardType::Creature)))
 }

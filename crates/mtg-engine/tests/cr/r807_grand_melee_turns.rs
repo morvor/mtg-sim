@@ -317,6 +317,43 @@ fn a_marker_holders_extra_turn_can_be_skipped() {
 }
 
 #[test]
+fn a_marker_holder_may_skip_their_turn_with_time_vault() {
+    cr!("807.4c", "614.1b", "614.10");
+    // "If you would begin your turn while this artifact is tapped, you may skip that turn
+    // instead. If you do, untap this artifact.": P1's turn, as the marker reaches them.
+    for skip in [true, false] {
+        let mut t = gm(10);
+        let vault = t.battlefield(P1, "Time Vault");
+        t.g.tap(vault);
+        t.answer_yes(P1, skip);
+        let mut p1_turn = false;
+        assert!(t.g.run_until(60_000, |g| {
+            p1_turn |= g.turn.active == P1;
+            g.turn.active == P2 && g.turn.step == Step::Draw
+        }));
+        assert_eq!(p1_turn, !skip);
+        assert_eq!(t.obj_now(vault).tapped, !skip);
+    }
+}
+
+#[test]
+fn a_table_that_skips_every_turn_still_goes_on() {
+    cr!("807.4c", "614.10");
+    // Two players, one marker, a tapped Time Vault each, and both always skip: Time Vault untaps
+    // only as a turn begins, so a limit ends it.
+    let mut t = gm(2);
+    for p in [P0, P1] {
+        let vault = t.battlefield(p, "Time Vault");
+        t.g.tap(vault);
+        for _ in 0..200 {
+            t.answer_yes(p, true);
+        }
+    }
+    let turn = t.g.turn.number;
+    assert!(t.g.run_until(60_000, |g| g.turn.number > turn));
+}
+
+#[test]
 fn an_extra_turn_before_the_next_turn_can_be_skipped() {
     cr!("807.4j", "614.10");
     // Time Warp gives P1 (no marker) an extra turn; P2's Stranglehold skips it, and P1

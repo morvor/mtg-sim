@@ -11,7 +11,7 @@ instead of relying on memory. Notably: combat damage assignment order no longer 
 ## Crates
 
 - `crates/mtg-data` — loaders: Scryfall cards/rulings/tags, CR parser. Defines the
-  `cr!`, `ruling!` and `interp!` citation macros and the interpretation-register check.
+  `cr!`, `ruling!`, `interp!` and `rulesguru!` citation macros and the interpretation-register check.
 - `crates/mtg-engine` — the engine.
 - `crates/mtg-api` — external decision interface: per-player observations, every legal
   option for every decision, the JSON agent protocol (`docs/AGENT_PROTOCOL.md`),
@@ -141,6 +141,7 @@ Acquisitions and Deal Broker). Don't implement those; note anything new you run 
   register, `docs/interpretations/<area>.md` (index: `docs/INTERPRETATIONS.md`, regenerate with
   `mtg-tools interpretations --write`): add an entry, or cite an existing one, with
   `interp!("<id>")` in the tests that pin it (`cargo test -p mtg-data` checks the register).
+- Tests playing out a RulesGuru question cite its id, `rulesguru!(1234);`, and never its text (`docs/rulesguru/README.md`).
 - Rules that have genuinely no engine-testable behavior (purely informational text,
   physical-card presentation, tournament/draft procedures) may be listed in
   `docs/cr-exemptions/<area>.tsv` as `rule<TAB>reason` (one file per area, to avoid merge conflicts). Be conservative: deck-construction rules,
@@ -166,6 +167,7 @@ cargo run --release -p mtg-tools -- card-coverage
 cargo run --release -p mtg-tools -- manual-check   # hand-written abilities: current, compiled-first, tested
 cargo run --release -p mtg-tools -- interpretations --write   # judgment-call register index docs/INTERPRETATIONS.md
 cargo run --release -p mtg-tools -- rulings-coverage --card "Tarmogoyf"
+cargo run --release -p mtg-tools -- rulesguru-coverage   # RulesGuru's questions by status and batch (docs/rulesguru/README.md)
 cargo run --release -p mtg-tools -- unsupported --limit 50 --filter "enters"
 cargo run --release -p mtg-tools -- roundtrip --probe --limit 50   # round-trip mismatches likeliest to be misreadings first (docs/ROUNDTRIP.md, "The probe"; --known: its recall)
 rm -rf target/structlog && MTG_STRUCTURE_LOG=$PWD/target/structlog cargo test --workspace

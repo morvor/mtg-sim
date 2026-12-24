@@ -339,49 +339,7 @@ impl Game {
                 then,
                 otherwise,
             } => {
-                let had_x = ctx.cost_has_x;
-                ctx.cost_has_x = crate::defined_x_costs::contains_x(cost);
-                let cost = &crate::mana_abilities::bind_x_for_payment(self, cost, ctx);
-                // "[cost] for each ...": the total is determined now (CR 702.24a).
-                let cost = &crate::kw::cumulative_upkeep::expand_repeated(self, cost, ctx);
-                let players = self.eval_players(who, ctx);
-                // CR 733.6: declining it is declining the [B] of "[A] unless [B]" when
-                // paying does nothing more and not paying does something ("[A] unless you
-                // pay {1}", "you may pay {1}. If you don't, [A]"); "you may pay {1}. If you
-                // do, [C]" offers an optional action (CR 104.4b).
-                let unless = crate::shortcuts::is_unless_payment(then, otherwise, ctx);
-                let mut paid = false;
-                for p in players {
-                    // CR 800.4f: a player who has left the game doesn't pay.
-                    if crate::multiplayer::cant_pay(self, p) {
-                        continue;
-                    }
-                    if !crate::entry_costs::can_pay(self, p, cost, ctx) {
-                        continue;
-                    }
-                    let prompt = crate::prompts::pay(self, p, cost, then, otherwise, ctx);
-                    let pays = self.ask_yes_no(p, ctx.source, &prompt, false);
-                    self.last_paid = None;
-                    if pays && crate::entry_costs::pay(self, p, cost, ctx) {
-                        // The first payment is the one "if they do" refers to; the
-                        // remaining players are still offered the cost, to no further
-                        // effect (CR 118.12a; `any-player-may-after-a-payment`).
-                        if !paid {
-                            crate::kw::payment_mana::note(self, ctx);
-                            crate::cost_effects::note_paid(self, cost, ctx);
-                        }
-                        self.last_paid = None;
-                        paid = true;
-                        continue;
-                    }
-                    if !pays && unless {
-                        // CR 733.6: declining the [B] of "[A] unless [B]".
-                        crate::shortcuts::declined_unless(self);
-                    }
-                }
-                ctx.cost_has_x = had_x;
-                ctx.prev_happened = paid;
-                crate::once_each_turn::offered(self, ctx, paid);
+                let paid = self.offer_payment(who, cost, then, otherwise, ctx);
                 if paid {
                     self.exec(then, ctx);
                 } else {
@@ -752,7 +710,7 @@ impl Game {
             }
             Effect::Move { what, to } => {
                 let what = &crate::attach::only_enterable(self, what, to, ctx);
-                let objs: Vec<ObjectId> = self
+                let mut objs: Vec<ObjectId> = self
                     .resolve_objects(what, ctx)
                     .into_iter()
                     .filter_map(|o| {
@@ -761,6 +719,13 @@ impl Game {
                         crate::zones::target_not_source_moved(ctx, what, e, found).object()
                     })
                     .collect();
+                // What's on the battlefield already can't be put onto it (CR 101.3): it stays
+                // the same object (only exile and the command zone make a new one of an object
+                // put into the zone it's in, CR 400.8, 400.10). "Return enchanted creature card
+                // to the battlefield" a second time (Animate Dead with Yarok).
+                if to.zone == ZoneKind::Battlefield {
+                    objs.retain(|o| self.obj(*o).zone != Zone::Battlefield);
+                }
                 // Cards put in a position of the library they're in are rearranged there,
                 // not moved (CR 400.7, 701.20d: `library::rearranged`). (Shuffled into it:
                 // see `move_objects`.)
@@ -2486,42 +2451,10 @@ impl Game {
                     crate::one_move::arrange(self, crate::library::Arrangement::shuffled(p));
                 }
             }
-            Effect::ShuffleInto { what } => {
-                // Into their owners' libraries (CR 701.24c).
-                let objs = self.resolve_objects(what, ctx);
-                // No player named: the instruction's player, its controller (CR 608.2c).
-                let (moved, started) = crate::shuffle_rules::shuffle_into(
-                    self,
-                    &objs,
-                    Vec::new(),
-                    ctx,
-                    Some(ctx.controller),
-                );
-                crate::zones::note_moved_to_hidden(self, ctx, &moved, true);
-                let moved: Vec<Entity> = moved.into_iter().map(Entity::Object).collect();
-                // What was shuffled in, as for `ShuffleIntoLibrary`.
-                ctx.set_prev_value(moved.len() as i64);
-                ctx.set_done(!moved.is_empty(), started);
-                ctx.prev_affected = moved.clone();
-                ctx.set_var(vars::IT, moved);
-            }
-            Effect::ShuffleIntoLibrary { what, library } => {
-                let libraries = self.eval_players(library, ctx);
-                // "Target player shuffles [target cards] into their library": an illegal
-                // target player performs no action, so nothing moves (CR 608.2b).
-                let (moved, started) =
-                    if matches!(library, PlayerRef::Target(_)) && libraries.is_empty() {
-                        (Vec::new(), false)
-                    } else {
-                        let objs = self.resolve_objects(what, ctx);
-                        crate::shuffle_rules::shuffle_into(self, &objs, libraries, ctx, None)
-                    };
-                crate::zones::note_moved_to_hidden(self, ctx, &moved, true);
-                let moved: Vec<Entity> = moved.into_iter().map(Entity::Object).collect();
-                ctx.set_prev_value(moved.len() as i64);
-                ctx.set_done(!moved.is_empty(), started);
-                ctx.prev_affected = moved.clone();
-                ctx.set_var(vars::IT, moved);
+            e @ (Effect::ShuffleInto { what } | Effect::ShuffleIntoLibrary { what, .. }) => {
+                let (part, _) = crate::shuffle_rules::plan(self, e, what, ctx);
+                let (moved, started) = crate::shuffle_rules::perform(self, &[part]).remove(0);
+                crate::shuffle_rules::record(self, moved, started, ctx);
             }
             Effect::Dig {
                 who,
@@ -4962,6 +4895,63 @@ pub(crate) fn performed_by(mut body: Body, p: PlayerId) -> Body {
 }
 
 impl Game {
+    /// Asks each of `who` whether they pay `cost` as a spell or ability resolves (CR 118.12),
+    /// `then` being what happens if they do and `otherwise` if they don't; they pay as they
+    /// decide to. Returns whether anyone paid.
+    pub(crate) fn offer_payment(
+        &mut self,
+        who: &PlayerRef,
+        cost: &Cost,
+        then: &Effect,
+        otherwise: &Effect,
+        ctx: &mut Ctx,
+    ) -> bool {
+        let had_x = ctx.cost_has_x;
+        ctx.cost_has_x = crate::defined_x_costs::contains_x(cost);
+        let cost = &crate::mana_abilities::bind_x_for_payment(self, cost, ctx);
+        // "[cost] for each ...": the total is determined now (CR 702.24a).
+        let cost = &crate::kw::cumulative_upkeep::expand_repeated(self, cost, ctx);
+        let players = self.eval_players(who, ctx);
+        // CR 733.6: declining it is declining the [B] of "[A] unless [B]" when
+        // paying does nothing more and not paying does something ("[A] unless you
+        // pay {1}", "you may pay {1}. If you don't, [A]"); "you may pay {1}. If you
+        // do, [C]" offers an optional action (CR 104.4b).
+        let unless = crate::shortcuts::is_unless_payment(then, otherwise, ctx);
+        let mut paid = false;
+        for p in players {
+            // CR 800.4f: a player who has left the game doesn't pay.
+            if crate::multiplayer::cant_pay(self, p) {
+                continue;
+            }
+            if !crate::entry_costs::can_pay(self, p, cost, ctx) {
+                continue;
+            }
+            let prompt = crate::prompts::pay(self, p, cost, then, otherwise, ctx);
+            let pays = self.ask_yes_no(p, ctx.source, &prompt, false);
+            self.last_paid = None;
+            if pays && crate::entry_costs::pay(self, p, cost, ctx) {
+                // The first payment is the one "if they do" refers to; the
+                // remaining players are still offered the cost, to no further
+                // effect (CR 118.12a; `any-player-may-after-a-payment`).
+                if !paid {
+                    crate::kw::payment_mana::note(self, ctx);
+                    crate::cost_effects::note_paid(self, cost, ctx);
+                }
+                self.last_paid = None;
+                paid = true;
+                continue;
+            }
+            if !pays && unless {
+                // CR 733.6: declining the [B] of "[A] unless [B]".
+                crate::shortcuts::declined_unless(self);
+            }
+        }
+        ctx.cost_has_x = had_x;
+        ctx.prev_happened = paid;
+        crate::once_each_turn::offered(self, ctx, paid);
+        paid
+    }
+
     /// CR 701.19a: a regeneration shield for this turn on each object, with the rider
     /// `then` performed when it's used ("When it regenerates this way, ...").
     fn regenerate(&mut self, what: &Sel, then: Option<&Effect>, ctx: &mut Ctx) {

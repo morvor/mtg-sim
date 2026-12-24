@@ -196,6 +196,7 @@ fn copy_that_becomes_a_creature_in_addition_to_its_types() {
 #[test]
 fn a_copy_that_is_one_one_doesnt_copy_a_pt_defining_ability() {
     cr!("707.9d", "707.9b");
+    rulesguru!(1761, 2958);
     ruling!(
         "Nightmare Shepherd",
         "the token doesn't copy the ability that defines its power and toughness"

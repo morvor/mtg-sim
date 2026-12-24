@@ -306,11 +306,6 @@ fn note_for_waiting(g: &mut Game, except: Option<usize>) {
     crate::duration_windows::note_while_away(g, &waiting, from);
 }
 
-/// Whether `p` has an extra turn waiting to be taken immediately before their next turn.
-fn has_extra_before_next(g: &Game, p: PlayerId) -> bool {
-    gm(g).extra_before_next.contains(&p)
-}
-
 /// Queues an extra turn for `p` immediately before their next turn, with what happens as
 /// it begins (CR 807.4i, 807.4j).
 fn push_extra_before_next(g: &mut Game, p: PlayerId, actions: Vec<(Ctx, Effect)>) {
@@ -322,31 +317,30 @@ fn push_extra_before_next(g: &mut Game, p: PlayerId, actions: Vec<(Ctx, Effect)>
     gm.extra_before_actions.push(actions);
 }
 
-/// Whether the extra turn `p` would begin is skipped instead (CR 614.10: a "skip your
-/// next turn" effect, or one that skips extra turns).
-fn extra_turn_skipped(g: &mut Game, p: PlayerId) -> bool {
-    crate::skip::consume_turn_skip(g, p) || crate::skip::extra_turn_skipped(g, p)
-}
-
 /// Begins the turn of marker `i`'s holder in that marker's context (which must be the
 /// current one). An extra turn waiting for them comes first (CR 807.4i, 807.4j). An extra
 /// turn may be skipped (CR 614.10); then the marker passes on, or the holder's normal
 /// turn begins.
 fn begin_marker_turn(g: &mut Game, i: usize, extra: bool) {
+    begin_marker_turn_after(g, i, extra, 0);
+}
+
+/// [`begin_marker_turn`] once `skipped` turns in a row were skipped. As in
+/// `Game::next_step`, a limit ends a table that skips every turn (each player with a tapped
+/// Time Vault).
+fn begin_marker_turn_after(g: &mut Game, i: usize, extra: bool, skipped: usize) {
     let holder = gm(g).markers[i].holder;
     let mut extra = extra;
     let mut actions = Vec::new();
     if extra {
         actions = std::mem::take(&mut gm_mut(g).markers[i].extra_actions);
-        if extra_turn_skipped(g, holder) {
+        if crate::skip::turn_skipped(g, holder, true) {
             gm_mut(g).markers[i].keep_for_extra = false;
-            pass_marker(g, i);
+            pass_marker_after(g, i, skipped + 1);
             return;
         }
     } else {
-        let mut had_extra = false;
         while let Some(k) = gm(g).extra_before_next.iter().position(|p| *p == holder) {
-            had_extra = true;
             let acts = {
                 let gm = gm_mut(g);
                 gm.extra_before_next.remove(k);
@@ -356,7 +350,7 @@ fn begin_marker_turn(g: &mut Game, i: usize, extra: bool) {
                     Vec::new()
                 }
             };
-            if extra_turn_skipped(g, holder) {
+            if crate::skip::turn_skipped(g, holder, true) {
                 continue;
             }
             gm_mut(g).markers[i].then_normal_turn = true;
@@ -364,10 +358,10 @@ fn begin_marker_turn(g: &mut Game, i: usize, extra: bool) {
             actions = acts;
             break;
         }
-        // Every extra turn waiting was skipped: their normal turn may be skipped too
-        // (`pass_marker` leaves that check to here when an extra turn was waiting).
-        if had_extra && !extra && crate::skip::consume_turn_skip(g, holder) {
-            pass_marker(g, i);
+        // Without an extra turn (or with every one skipped), their normal turn may be
+        // skipped, whether the marker just reached them or they waited (CR 807.4d).
+        if !extra && skipped < 100 && crate::skip::turn_skipped(g, holder, false) {
+            pass_marker_after(g, i, skipped + 1);
             return;
         }
     }
@@ -498,12 +492,7 @@ fn what_comes_next(g: &mut Game) {
     // (CR 807.4i, 807.4j).
     if gm(g).markers[i].then_normal_turn && g.turn.extra && g.player(holder).in_game() {
         gm_mut(g).markers[i].then_normal_turn = false;
-        // Another extra turn waiting comes first, and may be the one skipped.
-        if !has_extra_before_next(g, holder) && crate::skip::consume_turn_skip(g, holder) {
-            pass_marker(g, i);
-        } else {
-            begin_marker_turn(g, i, false);
-        }
+        begin_marker_turn(g, i, false);
         return;
     }
     gm_mut(g).markers[i].then_normal_turn = false;
@@ -562,32 +551,28 @@ fn what_comes_next(g: &mut Game) {
 
 /// CR 807.4c: the holder of marker `i` passes it to the player on their left (still in
 /// the game), who begins their turn unless another marker is within the three seats to
-/// their left (CR 807.4d). A skipped turn passes the marker on again (CR 614.10).
+/// their left (CR 807.4d). A skipped turn passes the marker on again (CR 614.10;
+/// `begin_marker_turn`).
 fn pass_marker(g: &mut Game, i: usize) {
-    let mut holder = gm(g).markers[i].holder;
-    for _ in 0..g.players.len() {
-        let next = left_of(g, holder);
-        {
-            let m = &mut gm_mut(g).markers[i];
-            m.holder = next;
-            m.taking_turn = false;
-            m.keep_for_extra = false;
-        }
-        departed_passed(g, i, holder, next);
-        // The marker moved on: a departed player waiting with another marker may now
-        // begin (CR 807.4d).
-        departed_waits_over(g);
-        if !can_begin(g, i) {
-            return;
-        }
-        // An extra turn waiting comes first, and may be the one skipped
-        // (`begin_marker_turn`).
-        if !has_extra_before_next(g, next) && crate::skip::consume_turn_skip(g, next) {
-            holder = next;
-            continue;
-        }
-        begin_marker_turn(g, i, false);
-        return;
+    pass_marker_after(g, i, 0);
+}
+
+/// [`pass_marker`] once `skipped` turns in a row were skipped.
+fn pass_marker_after(g: &mut Game, i: usize, skipped: usize) {
+    let holder = gm(g).markers[i].holder;
+    let next = left_of(g, holder);
+    {
+        let m = &mut gm_mut(g).markers[i];
+        m.holder = next;
+        m.taking_turn = false;
+        m.keep_for_extra = false;
+    }
+    departed_passed(g, i, holder, next);
+    // The marker moved on: a departed player waiting with another marker may now
+    // begin (CR 807.4d).
+    departed_waits_over(g);
+    if can_begin(g, i) {
+        begin_marker_turn_after(g, i, false, skipped);
     }
 }
 

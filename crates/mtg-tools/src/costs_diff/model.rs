@@ -160,6 +160,7 @@ fn card(v: &J, owner: PlayerId) -> Result<Card, String> {
     c.colors_override = Some(colors(&v["colors"])?);
     c.snow = v["snow"].as_bool().unwrap_or(false);
     c.power = v["power"].as_i64().unwrap_or(0);
+    c.discard_misses_graveyard = v["not_to_graveyard"].as_bool().unwrap_or(false);
     Ok(c)
 }
 
