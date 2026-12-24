@@ -6,6 +6,7 @@ use crate::common_k702_052_066::{destroy, run_effect, stack_triggers};
 use mtg_engine::ability::*;
 use mtg_engine::kw::soulbond::partner;
 use mtg_engine::testing::*;
+use mtg_engine::turn::Step;
 use mtg_engine::types::CardType;
 use mtg_engine::*;
 
@@ -277,6 +278,39 @@ fn a_pair_breaks_when_either_stops_being_a_creature_or_leaves() {
     t.settle();
     assert!(unpaired(&t, wolfir));
     assert_eq!(t.pt(wolfir), (4, 4));
+}
+
+#[test]
+fn a_pair_breaks_when_either_phases_out() {
+    // "... for as long as both remain creatures on the battlefield under your control" ends as
+    // one of them phases out, and doesn't begin again as it phases in.
+    cr!("702.95a", "702.26b", "702.26f");
+    interp!("soulbond-pair-ends-as-either-creature-phases-out");
+    for soulbond_phases_out in [false, true] {
+        let mut t = TestGame::new(2);
+        t.set_step(P0, Step::PrecombatMain);
+        let bears = t.battlefield(P0, "Grizzly Bears");
+        let wolfir = silverheart_paired_with(&mut t, P0, bears);
+        let (out, stays) = if soulbond_phases_out {
+            (wolfir, bears)
+        } else {
+            (bears, wolfir)
+        };
+        let base = t.pt(stays);
+        assert_eq!(base, if soulbond_phases_out { (6, 6) } else { (8, 8) });
+        t.lands(P0, "Island", 2);
+        let ripple = t.hand(P0, "Reality Ripple");
+        t.cast(P0, ripple).target(out).go();
+        t.resolve_all();
+        assert!(t.obj(out).phased_out);
+        assert!(unpaired(&t, stays), "soulbond: {soulbond_phases_out}");
+        assert_eq!(t.pt(stays), (base.0 - 4, base.1 - 4));
+        t.advance_to(P1, Step::Upkeep);
+        t.advance_to(P0, Step::Upkeep);
+        assert!(!t.obj(out).phased_out);
+        assert!(unpaired(&t, stays) && unpaired(&t, out));
+        assert_eq!((t.pt(bears), t.pt(wolfir)), ((2, 2), (4, 4)));
+    }
 }
 
 #[test]

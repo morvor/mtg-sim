@@ -1165,10 +1165,25 @@ pub fn export(g: &Game) -> Result<J, Skip> {
         || g.replacements
             .iter()
             .any(|r| destroy_replacement(&r.def.event, &r.def.action));
+    // The Auras that go instead of what they're attached to, by either.
+    let goes_instead: Vec<u32> = g
+        .permanent_ids()
+        .iter()
+        .filter(|id| {
+            let o = g.obj(**id);
+            o.attached_to.is_some()
+                && (has_kw(o, KeywordKind::UmbraArmor)
+                    || g.statics.replacements.iter().any(|(source, _, _, _, d)| {
+                        source == *id && destroy_replacement(&d.event, &d.action)
+                    }))
+        })
+        .map(|id| id.0)
+        .collect();
     Ok(json!({
         "zone_replacements": zone_replacements,
         "destroy_replacements": destroy_replacements,
         "umbra_armor": umbra_armor,
+        "goes_instead": goes_instead,
         "players": players,
         "active_player": g.turn.active.0,
         "priority_player": g.turn.priority.map(|p| p.0),
@@ -1486,9 +1501,7 @@ impl Tx<'_> {
                     _ => None,
                 };
                 let legal = match t {
-                    Entity::Object(h) => {
-                        crate::attach::enchant_filter(c).is_some_and(|f| g.matches(h, &f, &ctx))
-                    }
+                    Entity::Object(h) => crate::attach::enchants_object(g, id, h),
                     Entity::Player(p) => crate::attach::enchant_player(c)
                         .is_some_and(|pf| g.player_filter_matches(&pf, p, &ctx)),
                 };

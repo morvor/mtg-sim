@@ -77,6 +77,14 @@ Evidence against a decided reading, for final-decision-review: `conditional-atta
 93 `optional-action-on-each-when-some-cant`, 94 `die-modifier-once-for-each-die-rolled`.
 72 (kept): more evidence both ways in judge-audit-3's report, to be added to the entry.
 95 (added Dec 24, from roundtrip-probe-1): `another-target-than-the-triggering-object`.
+96-98 (added Dec 24, from user-decisions-dec23-d): 96 `type-given-on-returning-goes-with-the-creature-type`, 97 `replaced-spell-or-ability-exiles-the-permanent-too`, 98 `a-cost-isnt-a-spell-or-ability-exiling-a-permanent` (97 and 98
+are what the answer on item 6 leaves open).
+99-100 (added Dec 24, from rulesguru-2): 99 `soulbond-pair-ends-as-either-creature-phases-out`, 100 `manifested-card-is-a-creature-card-as-it-is-on-the-battlefield`.
+To tell the user: Lich and Infernal Denizen now sacrifice all or nothing, following their Lotus Vale answer (RulesGuru 175 disagrees; Egon's ruling of 2021-02-05 and CR 118.12 support it).
+101 (added Dec 24, from diff-triage-3; a policy of the automatic payment, which no outside source decides) `automatic-mana-payment`: Disfigure with Caves of Koilos and Blood Pet: take 1 damage or sacrifice the Pet? The entry says both.
+
+Items 78-100 and 37 (Dec 24, the user: "Can you run deep review on all open questions for me? I want to skip any that are answerable from outside sources"): each is being researched without sight of our answer, then
+checked by a skeptic. What outside sources settle is recorded in user-decisions-dec23.md as settled from them (not as the user's decision); only the rest goes to the user. Until then workers leave these readings as they are.
 
 C. Project: 32 merge PR #4: done Dec 23, 21:07 | 33 card-data refresh once the running workers land (row 55) | 34 judge-audit-3 (row 51), roundtrip-probe-1, property-tests-3 (row 58): start | 35 RulesGuru's ~20
 unregistered questions (asked because expert Q&A corpora weren't approved) | 36 CLAUDE.md: scheduled CI and stack-diff (a worker's edit was refused by a permission check)

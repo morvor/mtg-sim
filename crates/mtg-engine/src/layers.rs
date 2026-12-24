@@ -2263,6 +2263,11 @@ fn mod_values(g: &Game, mods: &[Modification], layer: Layer, ctx: &Ctx) -> Vec<i
     let mut out = Vec::new();
     for m in mods.iter().filter(|m| m.layer() == layer) {
         match m {
+            // "You control enchanted creature": who "you" are is what another effect in this
+            // layer can change (Confiscate on Control Magic).
+            Modification::SetController(r) => {
+                out.push(g.eval_player(r, ctx).map_or(i64::MIN, |p| i64::from(p.0)))
+            }
             Modification::CdaPT(p, t) | Modification::SetPT(p, t) => {
                 out.push(p.as_ref().map_or(i64::MIN, |v| g.eval_value(v, ctx)));
                 out.push(t.as_ref().map_or(i64::MIN, |v| g.eval_value(v, ctx)));
@@ -2277,17 +2282,33 @@ fn mod_values(g: &Game, mods: &[Modification], layer: Layer, ctx: &Ctx) -> Vec<i
                 out.extend(crate::ability_grants::copied_uids(g, from, which, ctx))
             }
             Modification::AddKeywordsOf { kinds, from } => {
-                out.extend(keywords_of(g, kinds, from, ctx).iter().map(|k| {
-                    use std::hash::{Hash, Hasher};
-                    let mut h = std::collections::hash_map::DefaultHasher::new();
-                    format!("{k:?}").hash(&mut h);
-                    h.finish() as i64
-                }))
+                let kws = keywords_of(g, kinds, from, ctx);
+                out.extend(kws.iter().map(|k| number_for(&format!("{k:?}"))))
+            }
+            // "... has the ... creature types of the last creature card exiled with it": another
+            // effect in this layer can change that card's (Arcane Adaptation).
+            Modification::CreatureTypesOf(from) => {
+                if let Some(o) = g.eval_sel_objects(from, ctx).first() {
+                    let c = &g.obj(*o).chars;
+                    let types = c.subtypes.iter().filter(|s| is_creature_type(s));
+                    let mut types: Vec<i64> = types.map(|s| number_for(s)).collect();
+                    types.sort_unstable();
+                    out.push(i64::from(c.all_creature_types));
+                    out.extend(types);
+                }
             }
             _ => {}
         }
     }
     out
+}
+
+/// A number that stands for `text` among an effect's values ([`mod_values`]).
+fn number_for(text: &str) -> i64 {
+    use std::hash::{Hash, Hasher};
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    text.hash(&mut h);
+    h.finish() as i64
 }
 
 /// Parses a P/T counter kind like "+1/+1", "-1/-1", "+1/+0", "-0/-1".

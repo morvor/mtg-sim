@@ -94,10 +94,16 @@ fn verb_one_of_them(l: &str, b: &mut Builder) -> Option<Effect> {
         (b.it, b.it_player) = (saved.1, saved.2);
         return None;
     };
-    // A later "it" is what the instruction made it (the exiled card), or has no
-    // antecedent: never the batch.
+    // A later "it" or "that card" is the chosen object, never the batch: what it became
+    // where the instruction moved it ("If you do, put that card onto the battlefield tapped
+    // at the beginning of the next end step.", Goramou the Coral-Taken; CR 400.7), or the
+    // sacrificed permanent as it last existed.
     if matches!(b.it, Sel::Var(ONE_OF_THEM)) {
-        b.it = saved.1;
+        match e {
+            Effect::Exile { .. } | Effect::Move { .. } => b.it = Sel::Var(vars::IT),
+            _ if head == "sacrifice" => b.it = Sel::Var(vars::SACRIFICED),
+            _ => {}
+        }
     }
     Some(Effect::seq(vec![choose, e]))
 }

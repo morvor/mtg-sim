@@ -279,6 +279,28 @@ fn only_totals_that_can_be_paid_are_offered() {
     }
 }
 
+#[test]
+fn a_power_up_abilitys_own_reduction_is_ordered_with_the_others() {
+    cr!("601.2f", "602.2b", "702.193a", "702.193b");
+    interp!("cost-reduction-order-asked-when-totals-differ");
+    // Ultron Drone ({3}): "Power-up \u{2014} {6}: ...", {3} less the turn it entered. Two
+    // Training Grounds ("Activated abilities of creatures you control cost {2} less to activate.
+    // This effect can't reduce the mana in that cost to less than one mana."): both first, {6}
+    // costs {2}, then {0}; with only one of them before the Drone's own reduction, {1}.
+    for (order, total) in [(0, 0), (1, 1)] {
+        let mut t = TestGame::new(2);
+        t.set_step(P0, Step::PrecombatMain);
+        t.battlefield(P0, "Training Grounds");
+        t.battlefield(P0, "Training Grounds");
+        let drone = t.enter(P0, "Ultron Drone");
+        t.g.players[P0.idx()].mana_pool.add_type(ManaType::C, 1);
+        t.answer(P0, DecisionKind::Option, Answer::Index(order));
+        t.activate(P0, drone, 0, &[]).expect("activated");
+        assert_eq!(orders_asked(&t), vec![vec!["{0}", "{1}"]]);
+        assert_eq!(t.g.player(P0).mana_pool.total(), 1 - total);
+    }
+}
+
 /// North Star: "For one spell this turn, you may spend mana as though it were mana of
 /// any type to pay that spell's mana cost." Temur Tawnyback ({2/G}{2/U}{2/R}) with Defiler of
 /// Vigor (2 life paid: {G} less) and Herald's Horn naming Beast ({1} less) costs {1}{R} if it's

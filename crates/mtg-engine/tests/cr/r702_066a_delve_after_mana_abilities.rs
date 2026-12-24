@@ -377,7 +377,7 @@ fn a_permanent_tapped_for_mana_before_the_cards_are_exiled_can_still_be_sacrific
 fn delve_exiles_the_card_of_a_permanent_sacrificed_for_mana_not_of_one_exiled_for_it() {
     cr!("601.2g", "601.2h", "702.66a");
     interp!("default-cost-helpers");
-    interp!("source-exiled-or-exerted-for-mana-last");
+    interp!("never-exerted-for-mana-automatically");
     // Ether has "{T}, Exile this artifact: Add {U}. ..." and, a Food with Ragost ("Artifacts you
     // control are Foods in addition to their other types ..."), Ninja Pizza's "{T}, Sacrifice
     // this artifact: Add one mana of any color.". Only its sacrifice puts a card into the

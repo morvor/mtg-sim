@@ -11,7 +11,8 @@
 //! A choice is left out only once every way of completing it was tried. Candidates that make
 //! no difference to each other are tried as one ([`TargetCosts::classes`]), and when there are
 //! too many ways left ([`TRIES`]), every legal target is offered. Targets that leave out an
-//! object that must be among them (a Flagbearer, `must_target`) aren't a choice the player has.
+//! object that must be among them (a Flagbearer, `must_target`), or too few to have one, aren't
+//! a choice the player has.
 //! (Targets chosen for each player, by another player or at random are taken to work.)
 
 use crate::ability::*;
@@ -294,7 +295,10 @@ impl<'a> TargetCosts<'a> {
         cands: &[Entity],
         left: &[(usize, usize)],
     ) -> Vec<Vec<Entity>> {
-        if self.modes[k].1[i].together.is_some()
+        // (The differential harness is told what each choice costs, not what's taken for the same
+        // here.)
+        if crate::costs_export::recording_targets()
+            || self.modes[k].1[i].together.is_some()
             || left
                 .iter()
                 .any(|(m, j)| *m == k && depends_on_other_slots(&self.modes[*m].1[*j]))
@@ -353,7 +357,7 @@ impl<'a> TargetCosts<'a> {
     }
 
     /// Whether the player may choose the targets `chosen`: no object that must be a target
-    /// could be one in the place of another (`must_target`).
+    /// could be one in the place of another, or one more (`must_target`).
     fn obeys(&self, g: &Game, ctx: &Ctx, chosen: &Targets) -> bool {
         self.required.is_empty() || {
             let modes: Vec<&[TargetSpec]> = self.modes.iter().map(|(_, s)| &s[..]).collect();
@@ -374,6 +378,13 @@ impl<'a> TargetCosts<'a> {
     ) -> bool {
         let Some((&(k, i), rest)) = left.split_first() else {
             *tries = tries.saturating_sub(1);
+            // (The differential harness's record; off unless enabled.)
+            if crate::costs_export::recording_targets() && self.obeys(g, ctx, chosen) {
+                let a = self.announcing;
+                self.with(g, chosen, |g, x| {
+                    crate::costs_export::targets_tried(g, a.p, a.id, a.chars, a.opt, x, &self.extra)
+                });
+            }
             return *tries > 0 && self.payable(g, chosen) && self.obeys(g, ctx, chosen);
         };
         let spec = &self.modes[k].1[i];
@@ -397,13 +408,7 @@ impl<'a> TargetCosts<'a> {
         }
         cands.retain(|c| crate::target_groups::related_ok(g, spec, &[*c], &chosen[k], &ctx));
         let min = g.target_min(spec, &ctx);
-        let mut max = (g.eval_value(&spec.max, &ctx).max(0) as usize).min(cands.len());
-        // (At least 1 of what's divided for each of them, CR 601.2d.)
-        if let Some(d) = &spec.divide {
-            if !crate::stack::amount_awaits_costs(d, &ctx) {
-                max = max.min(g.eval_value(d, &ctx).max(0) as usize);
-            }
-        }
+        let max = g.target_most(spec, &ctx).min(cands.len());
         if max < min {
             return false;
         }

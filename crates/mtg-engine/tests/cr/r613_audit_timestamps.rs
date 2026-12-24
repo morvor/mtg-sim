@@ -106,6 +106,7 @@ fn rune_of_flight_on_colossus_hammer_with_real_cards() {
     // flying"; when the Hammer is attached to another creature both abilities get new
     // timestamps in the same relative order (CR 613.7e).
     cr!("613.7a", "613.7e", "613.1f", "613.9");
+    rulesguru!(2965);
     ruling!(
         "Colossus Hammer",
         "If the equipped creature gains flying after Colossus Hammer became attached to it, it will keep flying"

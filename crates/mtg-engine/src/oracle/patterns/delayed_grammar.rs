@@ -458,6 +458,12 @@ pub(crate) fn delayed_instruction(l: &str, b: &mut Builder) -> Option<Effect> {
     if inner.is_empty() || inner.contains(" at the beginning of ") || inner.starts_with("at ") {
         return None;
     }
+    // "When it dies this turn, return that card to the battlefield ... at the beginning of
+    // the next end step." (Dr. Leonard "Bones" McCoy): the time belongs to the instruction of
+    // the ability that triggers, which is what waits.
+    if super::triggers_delayed::has_own_event(inner) {
+        return None;
+    }
     // "At the beginning of the next end step, you may pay {3}{B}. If you don't, ...": what
     // the payment decides is in the next sentence, which the delayed ability must include
     // (the payment patterns read the pair).
@@ -592,12 +598,7 @@ pub(crate) fn delayed_instruction(l: &str, b: &mut Builder) -> Option<Effect> {
             return None;
         }
     }
-    // "Return it to the battlefield ... at the beginning of your next upkeep. It gains
-    // haste.": a permanent the delayed instruction puts onto the battlefield is what the
-    // next sentences talk about (see `f_delayed_continues`).
-    if enters_battlefield(&effect) {
-        b.named.push((DELAYED_RESULT.to_string(), result_it));
-    }
+    name_result(&effect, result_it, b);
     let (mut stores, effect) = capture_refs(&effect, n0 as u8, Capture::All)?;
     if blocks_of_referent {
         stores.insert(
@@ -655,8 +656,20 @@ fn next_sentence_start(l: &str) -> Option<String> {
 }
 
 /// A [`Builder::named`] key (never a phrase of Oracle text) recording what "it" is after a
-/// delayed instruction that puts a permanent onto the battlefield.
+/// delayed instruction that puts a permanent onto the battlefield or gives you one.
 const DELAYED_RESULT: &str = "\u{1}delayed result";
+
+/// Records what "it" is after a delayed instruction, for the sentences after it (see
+/// `f_delayed_continues`): "Return it to the battlefield ... at the beginning of your next
+/// upkeep. It gains haste." is about the permanent the instruction puts onto the battlefield,
+/// and "At the beginning of the next combat this turn, gain control of that creature until
+/// end of turn. Untap it. It gains haste until end of turn." (The Wrath of Khan) about the
+/// one it gives you (interpretation `sentences-after-a-delayed-gain-of-control`).
+pub(crate) fn name_result(effect: &Effect, it: Sel, b: &mut Builder) {
+    if enters_battlefield(effect) || gains_control(effect) {
+        b.named.push((DELAYED_RESULT.to_string(), it));
+    }
+}
 
 /// Whether the effect puts objects onto the battlefield (or creates them there).
 fn enters_battlefield(e: &Effect) -> bool {
@@ -672,6 +685,19 @@ fn enters_battlefield(e: &Effect) -> bool {
     }
 }
 
+/// Whether one of the effect's instructions gives you control of a permanent ("gain control
+/// of that creature until end of turn and untap it").
+fn gains_control(e: &Effect) -> bool {
+    match e {
+        Effect::GainControl {
+            who: PlayerRef::You,
+            ..
+        } => true,
+        Effect::Seq(v) => v.iter().any(gains_control),
+        _ => false,
+    }
+}
+
 /// The delayed ability this grammar's last instruction created, if `e` ends with one.
 fn last_delayed(e: &mut Effect) -> Option<&mut Effect> {
     match e {
@@ -680,6 +706,49 @@ fn last_delayed(e: &mut Effect) -> Option<&mut Effect> {
         d @ Effect::DelayedTrigger { .. } => Some(d),
         _ => None,
     }
+}
+
+/// Whether an effect's last instruction creates a delayed ability.
+fn ends_with_delayed(e: &Effect) -> bool {
+    match e {
+        Effect::Seq(v) => v.last().is_some_and(ends_with_delayed),
+        Effect::If { then, .. } => ends_with_delayed(then),
+        Effect::DelayedTrigger { .. } | Effect::AtNext { .. } => true,
+        _ => false,
+    }
+}
+
+/// Whether an effect's last instruction creates a delayed ability that will put an object
+/// onto the battlefield.
+fn ends_with_delayed_entry(e: &Effect) -> bool {
+    match e {
+        Effect::Seq(v) => v.last().is_some_and(ends_with_delayed_entry),
+        Effect::If { then, .. } => ends_with_delayed_entry(then),
+        Effect::DelayedTrigger { body, .. } => {
+            enters_battlefield(&body.effect) || ends_with_delayed_entry(&body.effect)
+        }
+        Effect::AtNext { effect, .. } => {
+            enters_battlefield(effect) || ends_with_delayed_entry(effect)
+        }
+        _ => false,
+    }
+}
+
+/// Whether a sentence is about what a delayed ability does, right after the sentence that
+/// creates the ability: it asks if that was done ("When it dies this turn, you may pay {2}.
+/// If you do, draw a card.") or is about the object the ability will put onto the battlefield
+/// ("When it dies this turn, return that card to the battlefield. It gains haste."). Only a
+/// reading that puts it into the ability can be right (`f_delayed_continues`,
+/// `f_when_delayed_done`, `this_turn_trigger_followup`, `damage_removal`): the creating
+/// ability would perform it at once, about nothing or about another object.
+pub(crate) fn is_about_delayed(s: &str, prev: Option<&Effect>) -> bool {
+    let l = s.trim().to_lowercase();
+    prev.is_some_and(|e| {
+        let asks = ["if you do, ", "if you don't, ", "when you do, "]
+            .iter()
+            .any(|p| l.starts_with(p));
+        asks && ends_with_delayed(e) || mentions_object(&l) && ends_with_delayed_entry(e)
+    })
 }
 
 /// The sequence the delayed ability is the last effect of (to put captures before it); a
@@ -714,10 +783,10 @@ fn mentions_object(l: &str) -> bool {
 /// "Return it to the battlefield under its owner's control at the beginning of your next
 /// upkeep. It gains haste.", "... at the beginning of your next upkeep. If you do, discard
 /// cards equal to that creature's toughness.": sentences about the permanent the delayed
-/// instruction will put onto the battlefield are part of the delayed ability (they happen
-/// when it does, to the new object, CR 400.7). (A return at the next end step right after
-/// an exile is read by `damage_removal::f_return_exiled` instead; Phelia's "If it entered
-/// under your control, ..." after it, by `delayed_return_entered.rs`.)
+/// instruction will put onto the battlefield or give you control of are part of the delayed
+/// ability (they happen when it does, to the new object, CR 400.7). (A return at the next
+/// end step right after an exile is read by `damage_removal::f_return_exiled` instead, and
+/// the sentences about the returned permanent after it by `delayed_return_entered.rs`.)
 fn f_delayed_continues(l: &str, prev: &mut Effect, b: &mut Builder) -> bool {
     let Some(result) = b
         .named
@@ -748,12 +817,22 @@ fn f_delayed_continues(l: &str, prev: &mut Effect, b: &mut Builder) -> bool {
     let Some((stores, e)) = capture_refs(&e, n0 as u8, Capture::All) else {
         return false;
     };
+    continue_delayed(l, prev, stores, e)
+}
+
+/// Makes `e`, compiled from the sentence `l`, the next instruction of the delayed ability
+/// `prev` ends with, and adds the
+/// captures `stores` it needs that aren't made yet.
+fn continue_delayed(l: &str, prev: &mut Effect, stores: Vec<Effect>, e: Effect) -> bool {
     let Some(seq) = delayed_seq(prev) else {
         return false;
     };
     let Some(Effect::DelayedTrigger { body, .. }) = seq.last_mut() else {
         return false;
     };
+    if body.modal.is_some() {
+        return false;
+    }
     let mut v = vec![std::mem::take(&mut body.effect), e];
     super::becomes_grammar::is_as_it_enters(l, &mut v);
     body.effect = Effect::seq(v);
@@ -772,6 +851,66 @@ fn f_delayed_continues(l: &str, prev: &mut Effect, b: &mut Builder) -> bool {
     }
     true
 }
+
+/// The instruction `e` ends with that waits for the next step (`Effect::AtNext`: "At the
+/// beginning of the next end step, return it to its owner's hand.").
+fn last_at_next(e: &mut Effect) -> Option<&mut Effect> {
+    match e {
+        Effect::Seq(v) => last_at_next(v.last_mut()?),
+        Effect::If { then, .. } => last_at_next(then),
+        Effect::AtNext { effect, .. } => Some(effect),
+        _ => None,
+    }
+}
+
+/// "At the beginning of the next end step, put it on the bottom of your library. When you
+/// do, draw a card." (U.S.S. Farragut, Bold Explorer): what "you do" is the delayed
+/// instruction, so the reflexive ability is created as the delayed ability resolves
+/// (CR 603.12). So is it in "At the beginning of the next end step, return that creature to
+/// its owner's hand. If you do, create a Treasure token." (Alora, Cheerful Swashbuckler).
+fn f_when_delayed_done(l: &str, prev: &mut Effect, b: &mut Builder) -> bool {
+    let l = end(l);
+    let when = l.starts_with("when you do, ") || l.starts_with("when you don't, ");
+    let if_you = l.starts_with("if you do, ") || l.starts_with("if you don't, ");
+    let follows = match last_at_next(prev) {
+        // "Sacrifice it. If you do, you gain life equal to its toughness." (Spinal Embrace):
+        // `damage_removal` reads "it" as the sacrificed permanent.
+        Some(Effect::SacrificeObjects { .. }) if l.starts_with("if you do, ") => false,
+        Some(_) => when || if_you,
+        // (Not when what the delayed ability does waits too: "When it dies this turn, return
+        // that card to its owner's hand at the beginning of the next end step. When you do,
+        // ..." is about the second delay.)
+        None => {
+            when && matches!(last_delayed(prev),
+                Some(Effect::DelayedTrigger { body, .. }) if !ends_with_delayed(&body.effect))
+        }
+    };
+    if !follows || split_delay(l).is_some() {
+        return false;
+    }
+    let saved = save(b);
+    let n0 = b.targets.len();
+    let parsed = parse_sentence(l, b);
+    let new_targets = b.targets.len() > n0;
+    b.targets.truncate(n0);
+    restore(b, saved);
+    // The reflexive ability's targets are its own (none of them the creating ability's).
+    let Some(e) = parsed.filter(|_| !new_targets) else {
+        return false;
+    };
+    // An `AtNext` instruction is followed with what the creating ability knows.
+    if let Some(waiting) = last_at_next(prev) {
+        let first = std::mem::take(waiting);
+        *waiting = Effect::seq(vec![first, e]);
+        return true;
+    }
+    let Some((stores, e)) = capture_refs(&e, 0, Capture::All) else {
+        return false;
+    };
+    continue_delayed(l, prev, stores, e)
+}
+
+inventory::submit! { FollowupPattern { name: "delayed grammar: when/if you do (the delayed instruction)", priority: 40, apply: f_when_delayed_done } }
 
 /// "At the beginning of your next upkeep, choose a basic land type. ~ gains landwalk of
 /// the chosen type until the end of that turn." (Giant Slug): when the delayed

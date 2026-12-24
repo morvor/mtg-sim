@@ -336,7 +336,17 @@ impl Game {
                 ctx.set_done(paid, false);
             }
             Effect::ForEach { sel, var, effect } => {
-                let items = self.resolve_sel(sel, ctx);
+                let mut items = self.resolve_sel(sel, ctx);
+                // "For each Aura and Equipment attached to ~" (Stangg, Echo Warrior) once ~
+                // has left the battlefield: what was attached to it as it last existed there
+                // (CR 608.2h), an Aura that has gone to the graveyard since included.
+                if let Sel::All(f) = sel {
+                    for a in self.left_attachments_matching(f, ctx) {
+                        if !items.contains(&Entity::Object(a)) {
+                            items.push(Entity::Object(a));
+                        }
+                    }
+                }
                 let stack_before = self.stack.len();
                 // "For each of those creatures, copy that spell" (Feather, Radiant
                 // Arbiter): one copy event, so the copies an effect adds (Twinning Staff)
@@ -3593,6 +3603,20 @@ impl Game {
                         let chosen = ctx.source.map(|s| &self.obj(s).choices);
                         crate::choices::filter_refers_to_undefined_choice(f, chosen)
                     }) => {}
+                // "It ... gains \"enchant creature put onto the battlefield with this Aura.\""
+                // of a copy of Animate Dead: linked to the ability that gives it (CR 607.5).
+                Modification::AddKeyword(k)
+                    if ctx.link != 0
+                        && k.kind == KeywordKind::Enchant
+                        && k.filter.as_ref().is_some_and(refers_to_linked) =>
+                {
+                    let kind = AbilityKind::Keyword(k.clone());
+                    fixed.push(Modification::AddAbility(AbilityDef::with_link(
+                        kind,
+                        k.kind.name(),
+                        ctx.link,
+                    )))
+                }
                 Modification::AddKeywordsOf { kinds, from } => fixed.extend(
                     crate::layers::keywords_of(self, kinds, from, ctx)
                         .into_iter()
@@ -4977,5 +5001,16 @@ impl Game {
                 remaining: None,
             });
         }
+    }
+}
+
+/// Whether a filter is about the objects linked to the ability it's in ("put onto the
+/// battlefield with ~", CR 607.2).
+fn refers_to_linked(f: &Filter) -> bool {
+    match f {
+        Filter::In(s) => matches!(**s, Sel::Linked),
+        Filter::And(v) | Filter::Or(v) => v.iter().any(refers_to_linked),
+        Filter::Not(f) => refers_to_linked(f),
+        _ => false,
     }
 }

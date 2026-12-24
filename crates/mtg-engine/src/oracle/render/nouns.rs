@@ -576,10 +576,22 @@ impl Renderer<'_> {
                     // cards", "instant or sorcery card".
                     let kinds: Vec<Option<&'static str>> = v.iter().map(Self::kind_of).collect();
                     let shared = kinds[0].filter(|k| kinds.iter().all(|x| *x == Some(*k)));
+                    // "Kraken or Serpent creature card" where only the Serpent has to be a
+                    // creature card: the others are cards on their own.
+                    let own_kind = type_of_the_last_only(v)
+                        .then(|| kinds.iter().flatten().next().copied().unwrap_or("permanent"));
+                    let last = v.len() - 1;
                     let alts: Vec<String> = v
                         .iter()
-                        .map(|x| {
+                        .enumerate()
+                        .map(|(i, x)| {
                             let h = self.type_like_head(x);
+                            if let Some(k) = own_kind.filter(|_| i < last) {
+                                return match h.strip_suffix(k) {
+                                    Some(_) => h,
+                                    None => format!("{h} {k}"),
+                                };
+                            }
                             match shared {
                                 Some(k) if h != k => h
                                     .strip_suffix(&format!(" {k}"))
@@ -2385,6 +2397,23 @@ impl Renderer<'_> {
             }
         }
     }
+}
+
+/// `Or([Kraken, And([Serpent, creature])])`: subtypes of which only the last comes with a
+/// card type, a list whose words ("Kraken or Serpent creature") say that it covers them all.
+fn type_of_the_last_only(alts: &[Filter]) -> bool {
+    fn parts(f: &Filter) -> &[Filter] {
+        match f {
+            Filter::And(v) => v,
+            other => std::slice::from_ref(other),
+        }
+    }
+    let has_type = |f: &Filter| parts(f).iter().any(|x| matches!(x, Filter::Type(_)));
+    let has_subtype = |f: &Filter| parts(f).iter().any(|x| matches!(x, Filter::Subtype(_)));
+    let Some((last, rest)) = alts.split_last() else {
+        return false;
+    };
+    !rest.is_empty() && alts.iter().all(has_subtype) && has_type(last) && !rest.iter().any(has_type)
 }
 
 /// `And([Or([a, b]), c])` → `Or([And([a, c]), And([b, c])])` when the union isn't a
