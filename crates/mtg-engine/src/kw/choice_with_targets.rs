@@ -68,21 +68,17 @@ pub(crate) fn with_each_type(g: &Game, body: &Body) -> Vec<(Option<Subtype>, Bod
         Some((_, ChoiceKind::CreatureTypeOtherThan(except))) => except,
         _ => return vec![(None, body.clone())],
     };
-    let mut types: Vec<Subtype> = Vec::new();
-    // (The first of the list too: an object with every creature type may be the only one.)
-    let first = subtype_lists()
-        .creature
-        .iter()
-        .find(|t| !except.contains(t));
-    let had = g
-        .live_objects()
-        .into_iter()
-        .flat_map(|o| g.obj(o).chars.subtypes.clone());
-    for t in had.chain(first.map(Subtype::new)) {
-        if is_creature_type(&t) && !except.iter().any(|e| *e == t) && !types.contains(&t) {
-            types.push(t);
-        }
-    }
+    let objects = g.live_objects().into_iter();
+    let had: std::collections::HashSet<Subtype> = objects
+        .flat_map(|o| g.obj(o).chars.subtypes.clone())
+        .collect();
+    // In the order of the list, whatever objects have them (the default would tell of hidden
+    // ones). The first of the list too: an object with every creature type may be the only one.
+    let list = (subtype_lists().creature.iter()).filter(|t| !except.contains(t));
+    let types: Vec<Subtype> = (list.map(Subtype::new).enumerate())
+        .filter(|(i, t)| *i == 0 || had.contains(t))
+        .map(|(_, t)| t)
+        .collect();
     let bodies = types.into_iter();
     bodies
         .filter_map(|t| with_type(body, &t).map(|b| (Some(t), b)))

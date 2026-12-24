@@ -7,6 +7,7 @@ use crate::r601_002c_what_must_be_chosen_as_a_target::{board, chosen, names, of}
 use mtg_engine::decision::{Action, Answer, Decision};
 use mtg_engine::object::CastMethod;
 use mtg_engine::testing::*;
+use mtg_engine::turn::Step;
 use mtg_engine::*;
 use std::collections::BTreeSet;
 
@@ -80,6 +81,33 @@ fn an_additional_cost_neednt_be_paid_if_a_greater_x_costs_less() {
             });
             assert_eq!(asked, Some(min), "{spell}, {mine:?}");
             assert!(t.in_hand(P0, hand));
+        }
+    }
+}
+
+#[test]
+fn a_cost_offered_for_other_spells_doesnt_hide_that_one_is_needed() {
+    // Defiler of Vigor offers its controller an additional cost for "green permanent spells":
+    // nothing for P0, or for a March. {X}{W} with one Plains: exiling a card, X can be 2.
+    cr!("601.2b", "601.2f");
+    interp!("unaffordable-choices-arent-offered");
+    for theirs in [
+        &["Grizzly Bears"][..],
+        &["Grizzly Bears", "Defiler of Vigor"],
+    ] {
+        for mine in [&[][..], &["Defiler of Vigor"]] {
+            let lands = [("Plains", 1)];
+            let light = "March of Otherworldly Light";
+            let (mut t, c) = board(&[mine, theirs], &lands, light);
+            t.hand(P0, "Savannah Lions");
+            assert!(listed(&t, c));
+            t.cast(P0, c).go();
+            let asked = first(&t, |d| match d {
+                Decision::OptionalCost { min, .. } => Some(*min),
+                _ => None,
+            });
+            assert_eq!(asked, Some(1), "{mine:?} vs {theirs:?}");
+            assert!(!t.in_hand(P0, "Savannah Lions"));
         }
     }
 }
@@ -230,7 +258,7 @@ fn the_default_creature_type_is_one_the_x_can_be_paid_for_with() {
         (&[], sea, 2, 1, &[bears]),
         (&[], sea, 3, 2, &[bears, bears]),
         // X is offered as far as the reductions for some type's creatures pay for it.
-        (killian, &[bears], 1, 1, killian),
+        (killian, &[bears], 1, 1, &[bears]),
         (killian, &[bears; 3], 2, 3, &[bears; 3]),
         (scion, &[], 1, 1, scion),
         (&[], &["Spellwild Ouphe"], 1, 1, &["Spellwild Ouphe"]),
@@ -261,6 +289,22 @@ fn the_default_creature_type_doesnt_tell_of_hidden_cards() {
     }
     assert_eq!(types.len(), 1, "{types:?}");
     assert!(types.first().unwrap().is_some());
+    // Nor does it break a tie: one creature card of each type in P1's graveyard.
+    let mut types = BTreeSet::new();
+    for hidden in ["Goblin Piker", "Hill Giant", "Grizzly Bears"] {
+        let (mut t, _) = board(&[&[], &[]], &[], "Memnite");
+        t.hand(P0, hidden);
+        t.library_top(P0, hidden);
+        for n in ["Grizzly Bears", "Goblin Piker", "Hill Giant"] {
+            t.graveyard(P1, n);
+        }
+        t.set_step(P1, Step::PrecombatMain);
+        t.lands(P1, "Swamp", 4);
+        let c = t.hand(P1, "Aphetto Dredging");
+        t.cast(P1, c).go();
+        types.insert(type_chosen(&t, c));
+    }
+    assert_eq!(types.len(), 1, "{types:?}");
 }
 
 #[test]

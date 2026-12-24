@@ -219,15 +219,9 @@ impl<'a> Announcing<'a> {
     /// are more values of X than are tried.
     fn completable(&self, g: &mut Game, extra: &Cost, paid: Vec<SmolStr>) -> Option<bool> {
         let (p, id) = (self.p, self.id);
-        let offered = |(_, _, cm): &(ObjectId, PlayerId, CostModifier)| {
-            matches!(
-                cm.change,
-                CostChange::OptionalAdditionalCost { .. } | CostChange::AdditionalCostChoice(_)
-            )
-        };
         let own = crate::keyword_impls::optional_additional_costs(g, id).len();
         if own + own_choices(self.chars).len() != 1
-            || g.statics.cost_modifiers.iter().any(offered)
+            || !crate::kw::offered_costs::offers_for(g, p, id).is_empty()
             || self.chars.has_keyword(KeywordKind::Gift)
             || self.chars.has_subtype("Arcane")
             || matches!(self.opt.method, CastMethod::Keyword(KeywordKind::Emerge))

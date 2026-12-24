@@ -2908,6 +2908,12 @@ Left by the review fixes of work item cr-update-2026-11 (Dec 12).
 - **An optional cost that an increase for the targets makes unpayable is still offered** (S; Into the Roil's kicker with four Islands and only an
   opponent's Hinata to target; Probe, Pyromatics); a cost that's needed and isn't repeatable says so only in the engine's `min`: mtg-api shows
   a plain yes/no question (Fight with Fire with no creature).
+- **A cost that a permanent gives a spell hides that another one is needed** (S; `cost_choices.rs`, `completable`): with Djinn Illuminatus, Wort or
+  Anhelo giving a March replicate, conspire or casualty, exiling cards isn't said to be necessary (`min` 0), the default casting fails and mtg-api
+  drops the spell; beside The Scarlet Witch `min` can be 1 though X = 3 needs nothing exiled. Those three costs change neither the total cost of the
+  original spell's other parts nor its targets, so they could be taken as declined there.
+- **Aphetto Dredging is listed for a reduction its targets can't have** (S, harmless; `spell_costs::could_target`): with Killian, Ink Duelist
+  ("target a creature") and two or three Swamps it's listed, then reversed; its targets are cards in a graveyard. mtg-api drops it.
 - **A reduction that depends on mana value doesn't count X while the card is still in hand** (S; `can_begin_cast_checking`): with The Scarlet
   Witch ("mana value 4 or greater cost {X} less"), March of Otherworldly Light with three Plains and X = 3 isn't listed, nor Blaze or Repeal on similar
   boards. While costs are announced, a cost that only some X > 0 leaves payable isn't offered either (Comet Storm's multikicker with the Witch).
