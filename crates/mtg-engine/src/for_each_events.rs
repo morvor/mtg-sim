@@ -35,9 +35,18 @@
 //! Flame): Culmination of Studies's ruling (2021-04-16), "If multiple red cards are exiled,
 //! all of the damage is dealt as a single event." ([`repeat_as_one`]).
 //!
+//! And for cards a repeated part has a player choose or find: "For each Redhorn Pass vote,
+//! search your library for a basic land card and put it onto the battlefield tapped." is one
+//! search for all of them (CR 701.23h), and "For each Mines of Moria vote, return a card from
+//! your graveyard to your hand." (Travel Through Caradhras) returns them together (CR 608.2f),
+//! as "You may put a permanent card from your hand onto the battlefield for each free vote."
+//! (Selvala's Stampede) and "Exile a card from your graveyard for each 1 damage prevented
+//! this way." (Immortal Coil) move theirs ([`repeat_as_one`]).
+//!
 //! What stays several events: what different players do (each player is a different "you":
-//! "each player creates a token", the opponents' part of a tempting offer), separate
-//! instructions ("create a token. Then create ..."), a keyword action done several times
+//! "each player creates a token", the opponents' part of a tempting offer; but the counters
+//! they put on one object at once are one event with a part for each, `counters_together`),
+//! separate instructions ("create a token. Then create ..."), a keyword action done several times
 //! (investigate twice: sequential, Tamiyo Meets the Story Circle's ruling), and each part's
 //! own tokens when a later instruction of the part refers to them ("For each opponent,
 //! create two 3/3 ... tokens with flying that attack that opponent this turn if able. They
@@ -58,7 +67,7 @@
 //! performed for all of them (`followup_each_player::independent_instructions`), so the
 //! tokens are one creation.
 
-use crate::ability::{Effect, Value};
+use crate::ability::{Effect, Sel, Value};
 use crate::eval::Ctx;
 use crate::game::Game;
 use crate::replacement::TokenCreate;
@@ -66,9 +75,11 @@ use crate::types::*;
 
 /// `effect` repeated `times` times as one instruction, if it's a single creation of
 /// tokens, putting of counters or dealing of damage (on or to what no one chooses), life gain
-/// or draw: the same action with the amount multiplied. (`Effect::Repeat` also carries "Repeat
-/// the following process X times." (Torment of Hailfire), whose repetitions are separate
-/// events; no card compiles that around one of these alone.)
+/// or draw, or a move of chosen or found cards (and a note of what it did): the same action
+/// with the amount multiplied.
+/// (`Effect::Repeat` also carries "Repeat the following process X times." (Torment of
+/// Hailfire), whose repetitions are separate events; no card compiles that around one of these
+/// alone.)
 pub(crate) fn repeat_as_one(effect: &Effect, times: i64) -> Option<Effect> {
     if times < 2 {
         return None;
@@ -113,6 +124,51 @@ pub(crate) fn repeat_as_one(effect: &Effect, times: i64) -> Option<Effect> {
                 kind: kind.clone(),
                 n: mul(n),
             })
+        }
+        // Searching a library again before it's shuffled continues the same search, for all
+        // those cards (CR 701.23h).
+        Effect::Search { shuffle: false, .. }
+        | Effect::Move {
+            what: Sel::Choose { .. },
+            ..
+        }
+        | Effect::Exile {
+            what: Sel::Choose { .. },
+            ..
+        } => {
+            let mut all = effect.clone();
+            if let Effect::Search { count: n, .. }
+            | Effect::Move {
+                what: Sel::Choose { count: n, .. },
+                ..
+            }
+            | Effect::Exile {
+                what: Sel::Choose { count: n, .. },
+                ..
+            } = &mut all
+            {
+                *n = mul(n);
+            }
+            Some(all)
+        }
+        // A part that also notes what it did, for later instructions: noted once, all of it.
+        Effect::Seq(v) => {
+            let (first, notes) = v.split_first()?;
+            let note = |e: &Effect| {
+                matches!(
+                    e,
+                    Effect::Store {
+                        sel: Sel::Var(_),
+                        ..
+                    }
+                )
+            };
+            if !notes.iter().all(note) {
+                return None;
+            }
+            let mut all = vec![repeat_as_one(first, times)?];
+            all.extend_from_slice(notes);
+            Some(Effect::Seq(all))
         }
         _ => None,
     }

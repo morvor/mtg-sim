@@ -8,7 +8,12 @@ use crate::common::*;
 /// player instead. If an opponent would put one or more counters on a permanent or
 /// player, they put half that many of each of those kinds of counters on that permanent
 /// or player instead, rounded down."
-fn vorinclex(s: &mut S, eff: EffectId, id: ObjectId, controller: PlayerId) -> (EffectId, EffectId) {
+pub fn vorinclex(
+    s: &mut S,
+    eff: EffectId,
+    id: ObjectId,
+    controller: PlayerId,
+) -> (EffectId, EffectId) {
     s.creature(id, controller, "Vorinclex, Monstrous Raider", 6, 6);
     let on = RecipientFilter::either(
         PlayerRel::Any,
@@ -59,6 +64,7 @@ fn put(target: Target, counter: &str, amount: u32, by: PlayerId) -> Event {
         amount,
         by_effect: true,
         by: Some(by),
+        parts: vec![],
     }
 }
 
@@ -211,8 +217,9 @@ fn vorinclex_and_another_effect_in_the_permanents_controllers_order() {
 fn vorinclex_and_counters_from_damage() {
     cr!("120.3b", "120.3d");
     // Damage results: the source's controller puts the poison and -1/-1 counters. One
-    // creature dealt wither damage by sources of two players gets two events, one per
-    // player putting counters (README reading 6): P0's 2 doubled, P1's 2 halved.
+    // creature dealt wither damage by sources of two players gets one event with a part for
+    // each (README reading 6): P0's 2 doubled, P1's 2 halved. Both abilities apply to that
+    // event, so its controller orders them.
     let mut s = S::new(2);
     vorinclex(&mut s, 1, 20, P0);
     let kw = |s: &mut S, id: ObjectId, owner: PlayerId, k: &str| {
@@ -237,4 +244,7 @@ fn vorinclex_and_counters_from_damage() {
     assert_eq!(count(&out, Target::Player(P0), "poison"), 1);
     assert_eq!(count(&out, Target::Object(32), "-1/-1"), 1);
     assert_eq!(count(&out, Target::Object(33), "-1/-1"), 5);
+    assert_eq!(out.decisions.len(), 1);
+    assert_eq!(out.decisions[0].kind, DecisionKind::ApplyEffect);
+    assert_eq!(out.decisions[0].chooser, P1);
 }
