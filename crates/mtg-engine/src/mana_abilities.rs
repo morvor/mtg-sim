@@ -3756,7 +3756,7 @@ fn solve_payment(
 fn life_lasts(plan: &Plan, life: u32, spend: &SpendContext) -> bool {
     let mut left = i64::from(life);
     let lasts = plan.iter().all(|(s, _)| {
-        let enough = i64::from(s.life) <= left;
+        let enough = i64::from(s.life) <= left.max(0);
         left -= i64::from(s.life) + i64::from(s.damage);
         enough
     });

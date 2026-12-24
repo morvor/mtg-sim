@@ -350,13 +350,16 @@ impl<'a> Announcing<'a> {
     ) -> bool {
         // (Not one that no targets it could have leave payable: "Spells your opponents cast that
         // target this creature cost {1} more".)
-        if !self.may_pay(g, extra, paid, name, cost)
-            || !self.completable_with(g, extra, paid, name, cost, 1)
-        {
+        if !self.may_pay(g, extra, paid, name, cost) {
             return false;
         }
-        let needed =
-            self.needs(g, extra, paid, name) && self.payable_with(g, extra, paid, name, cost, 1);
+        let completable = self.completable_with(g, extra, paid, name, cost, 1);
+        if !completable && self.payable(g, extra, paid.to_vec()) {
+            return false;
+        }
+        let needed = completable
+            && self.needs(g, extra, paid, name)
+            && self.payable_with(g, extra, paid, name, cost, 1);
         let answer = g.ask(
             self.p,
             Decision::OptionalCost {
