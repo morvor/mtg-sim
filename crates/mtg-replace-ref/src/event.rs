@@ -200,6 +200,11 @@ pub enum Event {
     Untap {
         object: ObjectId,
     },
+    /// The permanent is turned face down and becomes a 2/2 creature without a name, subtypes
+    /// or abilities (CR 708.2a). Nothing happens to one that is face down (708.2b).
+    TurnFaceDown {
+        object: ObjectId,
+    },
     RemoveAllDamage {
         object: ObjectId,
     },

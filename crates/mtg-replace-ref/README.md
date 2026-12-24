@@ -56,10 +56,12 @@ in the source:
 
 - `model.rs` — `GameState`, `Player` (life, counters, library top first, `cant_win`,
   `won`, `lost`, `left_game`, cards drawn this step), `Object` (owner, controller,
-  `control_effect`: an effect gives that player control, default false, reading 24; zone,
+  `control_effect`: an effect gives that player control, default false, reading 24;
+  `control_effects`, a list of `{"player", "source"}`, and `default_controller`, reading 31; zone,
   token, `chars`, tapped,
   damage, counters, in combat, `abilities_from`/`copiable` for copies, "as enters"
-  choices).
+  choices; `face_down`, with the `face_up_chars` it has again elsewhere, and
+  `no_abilities`, a copy of a face-down permanent: all default to no, reading 30).
 - `event.rs` — `Event`: `zone_change` (with `cause`, the player putting it there `by`,
   for entering the battlefield an `enter` status: controller, tapped, counters and who
   puts them (`counters_by`), copy, back face up, cast, the characteristics it would have
@@ -67,7 +69,8 @@ in the source:
   `with_counters`), `damage` (source, recipient, amount, combat, preventable),
   `gain_life`, `lose_life` (`from_damage`), `pay_life`, `put_counters` (`by_effect`, the
   player putting them `by`), `remove_counters`,
-  `mark_damage`, `draw`, `create_tokens`, `tap`, `untap`, `remove_all_damage`,
+  `mark_damage`, `draw`, `create_tokens`, `tap`, `untap`, `turn_face_down`,
+  `remove_all_damage`,
   `remove_from_combat`, `begin_step`, `begin_turn`, `win_game`, `lose_game`; and
   instructions that expand into events: `mill`, `exile_top`,
   `look_at_top_put_one_in_hand`, `sacrifice`, `discard`, `move_chosen`, `set_life`,
@@ -94,7 +97,7 @@ The events of one step happen at the same time; steps happen in order.
   each draw, "then" and additional effect of a prevention that follows it (reading 3).
 - `decisions` — every choice a player made: chooser, kind (`apply_effect`, `optional`,
   `copy_choice`, `enter_choice`, `choose_objects`, `shield_amount` (also how much damage
-  a `redirect_next` takes from an event, rule `614.9`), `choose_target`), the
+  a `redirect_next` takes from an event, rule `614.9`), `choose_target`, `choose_player`, reading 31), the
   rule giving the choice, the options, the bounds, what was chosen and whether the policy
   defaulted. A choice with only one legal answer (one option; all of them, or none, to
   take) isn't a decision: it isn't recorded and takes no scripted answer.
@@ -103,6 +106,8 @@ The events of one step happen at the same time; steps happen in order.
 - `ignored` — instructions that couldn't be carried out (CR 614.6, 609.3, 614.17).
 - `prevented` — damage prevented, one record per prevention effect per step (615.13).
 - `scheduled` — what "skip ..., then ..." effects scheduled (614.10b).
+- `draw` — the game is a draw (default false): all the players left lost at once (104.4a), or
+  prevention effects' additional effects form a loop nobody can stop (104.4b; reading 27).
 - `state`, `effects` — the game and the effects afterwards.
 
 ### Answering decisions
@@ -142,7 +147,8 @@ For each step:
    instructed player choosing, APNAP) join the step's other events and are offered in
    turn; a `draw` of N cards is N draws, one at a time (121.2, 121.2c). Events an
    instruction or a replacement produces keep the effects already applied (614.5:
-   Thought Reflection's "draw two cards instead" isn't doubled again).
+   Thought Reflection's "draw two cards instead" isn't doubled again); a prevention's
+   additional effects are new events (615.5; reading 27).
 3. An effect either modifies the event (destination, amount, recipient, how it enters)
    or replaces it with a sequence of new events. Those are part of the same step (614.6)
    and join its other events, to be processed the same way, up to the first card draw:
@@ -242,6 +248,12 @@ library's cards that are entering aren't milled or exiled (614.13b).
    dealt damage by two sources has its controller sacrifice for each, and one permanent
    can't be sacrificed twice (701.21a). It can still be one that is being moved otherwise,
    destroyed say (reading 22), which the rules don't exclude.
+   Her "sacrifice that many permanents instead" (`sacrifice_that_many`) counts the damage of
+   the event as it is when the effect is applied, after what was applied before it (Furnace
+   of Rath: 616.1f) and not what would have been afterwards, since there's no damage left.
+   Each source's damage is an event of its own, so her effect applies once to each (614.5),
+   and the counts add up. With fewer permanents than that, all are sacrificed (609.3; her
+   ruling).
    (Until replace-ref-update the step's unreplaced events happened first and then each
    replacing sequence, and each permanent with a cost entered after the others, as steps
    of their own: an effect whose source left in the step didn't apply to them.)
@@ -293,7 +305,7 @@ library's cards that are entering aren't milled or exiled (614.13b).
    exile and Zombie, chosen first ended the destruction: the shield went unused, against
    616.1g and those rulings. Found by the comparison with our engine.)
 10. **The game ending.** Once a player wins, or all but one have lost (that one then wins,
-    whatever says they can't, 104.2a) or all have (a draw, 104.4a), nothing more is
+    whatever says they can't, 104.2a) or all have (a draw, 104.4a; for another, reading 27), nothing more is
     processed (104.1; Laboratory Maniac's ruling), nor what would follow the step: with
     Stunning Reversal, "you win the game as soon as everyone else has lost the game", before
     drawing (its ruling). A player who would both win and lose loses (104.3f). See
@@ -549,9 +561,9 @@ library's cards that are entering aren't milled or exiled (614.13b).
     in the game; otherwise P1 has won, reading 10). The effects of the player's permanents
     did apply to the step itself, simultaneous with the loss (704.3).
     - Every object they own goes to `outside`, and their library is emptied. An object of
-      another player they control returns to its owner's control if `control_effect` says an
-      effect gave them control, else it is exiled, as a group of its own that nothing
-      replaces (this reference's own reading: 800.4a is no effect or state-based action, and
+      another player they control because of an effect (`control_effect`) is controlled by
+      whoever reading 31 says, by default its owner; one they control without such an effect
+      is exiled, as a group of its own that nothing replaces (this reference's own reading: 800.4a is no effect or state-based action, and
       says nothing about replacing it).
     - A static ability of an object returned to its owner is then its owner's: its "you" is
       "the current controller of the object it's on" (109.5) as the step it would apply to is
@@ -564,9 +576,7 @@ library's cards that are entering aren't milled or exiled (614.13b).
       (800.4a, 800.4b): such events are `ignored`. Resolved effects of theirs (a prevention
       shield, or a "can't") stay, and "you" in them is still that player, whoever controls
       their source now: 800.4a ends only effects that give control, and theirs last "as long
-      as stated" (611.2a). A choice one gives them is made by the next player in turn order
-      (800.4h; for a choice an object rather than a rule requires, 800.4g has the object's
-      controller choose who makes it, which isn't modeled).
+      as stated" (611.2a). For the choices these give them see reading 31.
     (Until replace-ref-update a loss was only recorded, and the last player left wasn't
     marked as having won.)
 
@@ -633,6 +643,156 @@ library's cards that are entering aren't milled or exiled (614.13b).
       Comeuppance's "to that creature") for each source.
     (Until replace-ref-update it was once for each recipient, for every kind but
     `prevent_each`.)
+
+27. **A prevention effect's additional effect is a new event, and may be part of a loop.**
+    614.5 gives an effect "only one opportunity to affect an event or any modified events that
+    may replace that event". What a replacement effect has happen "instead" is such a modified
+    event (614.6). The additional effect of a prevention effect isn't: it "takes place
+    immediately afterward" (615.5). So every effect has its opportunity on it, those applied to
+    the damage prevented included.
+    - Channel Harm's ruling (2014-11-24) has it so: the other player's Channel Harm prevents the
+      damage the first one deals, the first one prevents what that deals, and "this forms a loop
+      that either player can break by choosing to not have Channel Harm try to deal damage". So
+      does an answer about Comeuppance, whose damage isn't optional: "This is considered a
+      different source of damage, so your Comeuppance applies again ... and the game ends up in
+      a draw" (Nathan Long, Magic Rules Tips, December 12, 2014,
+      https://blogs.magicjudges.org/rulestips/2014/12/comeuppance-and-blocking-creatures/; not in
+      `data/`). The reference takes it for every prevention effect and every additional effect
+      after the damage; damage that Deflecting Palm deals is doubled by Furnace of Rath whether
+      or not the damage it prevented was. Damage a *replacement* effect has dealt "instead"
+      keeps the effects applied, so these never loop.
+    - "You may have ~ deal that much damage" (`may`) is the choice of the effect's controller as
+      it would happen (`optional`, rule `615.5`). They aren't asked if it can't happen
+      (608.2d: the creature has left, or no damage was prevented).
+    - *A loop* is an additional effect that would do the same things, in the same game with the
+      same effects, as one it comes from. If nobody made a choice on the way round, all of it is
+      mandatory and the game is a draw (104.4b, 733.4; `draw`). Otherwise the active player, or
+      if they made no choice in it the first in turn order who did, "must then make a different
+      game choice so the loop does not continue" (733.3): what they chose is no longer
+      an option for them. That rule is about shortcuts and "independent actions"; using it for
+      choices within one event is this reference's own reading, which only decides who says no,
+      as "it doesn't matter which player breaks the loop". With a choice between several
+      prevention effects (616.1e) in the loop, but nothing optional, it is that choice that has
+      to be another. Here too the reference goes by 733.3: 733.5 ("No player can be forced to
+      perform an action that would end a loop other than actions called for by objects involved
+      in the loop") doesn't stand against it, since every effect to choose from is one that has
+      to be applied.
+    - Damage may change on its way round (Furnace of Rath with two Comeuppances). A chain of 256
+      additional effects that hasn't come back to the same game counts as a loop: a draw unless
+      something in it was optional, which is then not done.
+    (Until engine-fixes-dec24-1 the damage kept the effects applied, and two Channel Harms
+    stopped after one round, with the last damage dealt.)
+28. **"That many" for damage that can't be prevented** (615.12: "Those effects won't prevent
+    any damage, but any additional effects they have will take place"). What an additional
+    effect counts depends on its words:
+    - *"Prevent that damage and remove that many +1/+1 counters"*: that much damage would be
+      dealt, prevented or not (`event_damage`). "If damage that can't be prevented is dealt to
+      Polukranos, the damage is dealt and you'll simultaneously remove that many +1/+1 counters
+      from it" (its ruling of 2020-01-24); so say those of Protean Hydra, Bloatfly Swarm, Jared
+      Carthalion, True Heir, Gatta and Luzzu, Sekki, Seasons' Guide, Gloom Surgeon and Angel of
+      Suffering. Ugin's Conjurant, Magma Pummeler, Anti-Venom, Horrifying Healer, Panther Habit
+      and The Mindskinner ("prevent that damage and each opponent mills that many cards") are
+      worded the same, without a ruling on such damage.
+    - *"For each 1 damage prevented this way"*, *"equal to the damage prevented this way"* and
+      *"if damage is prevented this way, ... that much"*: only the damage prevented
+      (`event_amount`), so nothing if none was: Phyrexian Hydra's, Stormwild Capridor's,
+      Refraction Trap's and Vengeful Archon's rulings. That is also the "additional effects that
+      don't depend on the amount of damage prevented" of Unstable Footing's and Leyline of
+      Punishment's rulings.
+    - "That damage" is the damage as the effect is applied to it: if it can't be prevented and
+      is then doubled (Furnace of Rath), the counters removed are for the damage before that.
+      This follows from 616.1; no ruling has an example.
+    - More damage than there are counters removes them all (609.3; the rulings of Polukranos and
+      Protean Hydra); the `remove_counters` event still has the whole amount.
+    - The rulings of Polukranos, Jared Carthalion and Ironscale Hydra have the counters move
+      "simultaneously" with the damage; 615.5 has them "immediately afterward". The reference
+      goes by the rule, in a group after the damage. Either way it's "before the game checks
+      for lethal damage", which is what the rulings are about.
+    (Until engine-fixes-dec24-1 there was only the damage prevented to count.)
+
+29. **The Mimeoplasm: a copy of one card exiled as it enters, with counters for the other**
+    (`enter_as_copy_of_one_exiled`; no other card is worded so).
+    - It is one effect, and since it would have the permanent enter as a copy, it is chosen
+      among those of 616.1c. Its choices are made as it's applied (614.12a): whether to exile;
+      which two cards, never one ("You can't choose to exile just one creature card"), from
+      whichever graveyards; which of them it copies. They can't be the card entering, nor
+      cards moving at the same time or chosen for another such effect (614.13a).
+    - The cards are exiled as every other cost of entering (reading 12): before the permanent
+      enters, and not if it doesn't enter after all. The power is the one the card has in the
+      graveyard (Nathan Long's answer there); a power less than 0 counts as 0 (107.1b).
+    - The copied card's own "as it enters" and "enters with" abilities then work: "Treat The
+      Mimeoplasm as though it were the creature card it's copying entering the battlefield".
+      616.1f has them applied next, and their counters are added to those for the power (its
+      ruling). Copying Sutured Ghoul, it can't exile the same two cards again.
+    - *The copied card may itself enter as a copy* (Clone). The Mimeoplasm then copies something
+      else with the counters it already had. 707.9e would take away what a copy effect's
+      *exception* does besides ("except it enters with ..."), but these counters aren't worded
+      as an exception: "it enters as a copy ... with a number of additional +1/+1 counters". No
+      ruling or judge's answer was found for this; players who discussed it had it so. This is
+      the reference's own reading, as in 14.
+
+30. **Ixidron: other creatures turned face down as it enters** (`enter_turn_face_down`; no other
+    card does it). The creatures "will be face down before Ixidron enters" and there "is
+    never a moment when Ixidron is on the battlefield and the creatures are face-up" (its
+    rulings), so they are turned face down with the other costs of entering (reading 12), all
+    at once, in the group before it. If it doesn't enter after all, they aren't.
+    - A creature entering at the same time "enters face up" (its ruling), and one that is face
+      down already isn't turned (708.2b). A creature it turns is a 2/2 without a name, subtypes or
+      abilities, which is also what a copy of it gets (708.2a). Leaving the battlefield it
+      is revealed, and has its own characteristics again (708.9).
+    - *The effects of the creatures it turns face down still apply to what enters with it*, and
+      to Ixidron itself: Imposing Sovereign has them enter tapped, Containment Priest exiles an
+      Ixidron that wasn't cast. They "must exist before the appropriate event occurs" (614.4),
+      and they do: 614.12 looks at the effects there are while how the permanents enter is
+      worked out, and turning creatures face down is part of the event that comes of it. It
+      can't go back and undo what gave rise to it, just as Erebos, having devoured the creatures
+      that make it one, still enters tapped (reading 12). For what enters later they are
+      gone (708.2). No ruling or judge's answer was found on exactly this: for the
+      creatures Ixidron turns face down it is this reference's own reading.
+    - *A permanent entering with Ixidron as a copy of a creature* it turns face down is a copy of
+      it face up: of Clone and Ixidron returned together with a Barbarian Horde on the
+      battlefield, "the Clone will be a face-up copy of that, and the final board state will be
+      a face-up Clone (copying Barbarian Horde), a face-up Ixidron, and then face-down
+      creatures" (Cranial Insertion, https://www.cranial-insertion.com/article/3105). A Clone
+      entering later as a copy of Ixidron turns Ixidron face down.
+    - Double-faced permanents and meld cards on the battlefield can't be turned face down
+      (712.13, 713.7). The input doesn't say which objects those are, so the caller leaves them
+      out of `filter` (`not_is`).
+
+31. **Who controls what, and who chooses, once a player has left** (800.4a, 800.4c, 800.4f–h).
+    - `control_effects` are the effects giving control of an object, oldest first: the last one
+      decides (613.7), and `controller` says whom it names. When one ends, the last of
+      the others does; without any, the object is its default controller's (`default_controller`,
+      110.2: the player under whose control it entered; its owner if not given). An effect
+      ends when the player it gives control to leaves the game (800.4a), and one with a
+      `source` when that leaves the battlefield. If the object is then controlled by a player
+      who has left, it is exiled (800.4a, or 800.4c when the effect ends later on). So a
+      judge's answer on MTG Salvation (thread 513051; not in `data/`): the player with the most
+      recent effect still there gets it, and it is exiled if there is none and its
+      default controller is gone.
+    - All this happens after the step in which the effect ends, until nothing changes: a
+      source that is exiled ends its own effects. Each round's exiles are a group.
+    - An effect without a `player` is a static ability's of its source ("You control enchanted
+      creature"), and gives control to whoever controls that (109.5). If P0 leaves while
+      an effect gives P0 control of P1's Mind Control, the enchanted creature is P1's with it: a
+      static ability's effect "applies at any given moment to whatever its text indicates"
+      (611.3a), so nothing but P0's part in it has ended. 800.4a's "any effects which give
+      that player control of any objects ... end" could be read otherwise; this is the
+      reference's own reading.
+    - A permanent spell controlled because of an effect stays so as a permanent, and by default
+      it is controlled by the player who cast it (110.2b, 400.7a). Any other move ends the
+      effects (400.7). (Until engine-fixes-dec24-1 `control_effect` was forgotten as the spell
+      resolved, and the permanent exiled as its controller left.)
+    - *Choices.* One a rule requires (the order of effects, 616.1; how a prevention shield is
+      divided, 615.7) is made by the next player in turn order (800.4h). One an object requires
+      ("any target", "you may") is made by a player its controller chooses (800.4g, a
+      `choose_player` decision, not recorded with one player to choose): "another player", "another
+      opponent if possible", and every player who left was an opponent of an object's
+      controller who hasn't, so the controller can't choose themself. The object is the
+      effect's `source`, and its controller the one it has now. A resolved spell's card has no
+      controller any more: then the next player in turn order chooses. The rules don't say who
+      does; this is the reference's own reading.
+    - A cost they would be asked to pay isn't paid (800.4f).
 
 ## What it covers
 
@@ -771,12 +931,42 @@ forms are pinned by `json::json_forms_of_the_nversion_replacement_4_constructs`)
   "enter_optional_cost", "cost": [{"kind": "reveal", "player": "you", "filter":
   {"subtypes": ["Plains", "Island"]}}]}`. Reading 18.
 
+Added by engine-fixes-dec24-1 (each with tests):
+
+- **A prevention's additional effect as a new event, and loops of them** (Channel Harm,
+  Comeuppance, Deflecting Palm; CR 104.4b, 614.5, 615.5, 733.3–733.5; reading 27;
+  `prevention_loops`): template `{"kind": "may", "template": <template>}`, the effect's
+  controller deciding; the output's `"draw": true`. Channel Harm:
+  `{"kind": "prevent", "amount": "all", "then": [{"kind": "may", "template": {"kind":
+  "damage", "source": "source", "to": {"object": {"is": 10}}, "amount": "event_amount"}}]}`.
+- **"That many" of a prevention's additional effect, for damage that can't be prevented**
+  (Polukranos, Unchained, Protean Hydra, Jared Carthalion, True Heir, Gatta and Luzzu, Sekki,
+  Seasons' Guide, Gloom Surgeon; CR 615.5, 615.12, 615.12a; reading 28; `that_many`): the
+  amount `"event_damage"`, wherever `"event_amount"` can be. `{"kind": "prevent", "amount":
+  "all", "then": [{"kind": "remove_counters", "on": {"object": "source"}, "counter":
+  "+1/+1", "amount": "event_damage"}]}`.
+- **"Sacrifice that many permanents instead"** (Dralnu, Lich Lord, the only card worded so; CR
+  609.3, 614.5, 616.1, 701.21a; reading 3; `that_many`): template `{"kind":
+  "sacrifice_that_many", "player": "you"}`, with a `filter` (default: any permanent).
+- **Entering as a copy of one of two exiled cards, with counters for the power of the other**
+  (The Mimeoplasm; CR 107.1b, 614.12a, 614.13a, 616.1c, 616.1f, 707.9e; reading 29;
+  `mimeoplasm`): action `{"kind": "enter_as_copy_of_one_exiled", "of": {"types":
+  ["creature"]}, "optional": true}`, and `"counter"` (default `"+1/+1"`).
+- **Turning other creatures face down as a permanent enters** (Ixidron; CR 614.4, 614.12,
+  708.2–708.2b, 708.9, 712.13, 713.7; reading 30; `ixidron`): action `{"kind":
+  "enter_turn_face_down", "filter": {"types": ["creature"], "token": false, "other": true}}`,
+  event `{"kind": "turn_face_down", "object": 12}`, and `"face_down"`, `"face_up_chars"` and
+  `"no_abilities"` of an object.
+- **Who controls what when a control effect ends, and the choices of players who left** (CR
+  110.2, 110.2b, 400.7a, 800.4a, 800.4c, 800.4f–h; readings 24 and 31; `control_effects`): of an
+  object `"control_effects": [{"player": 1}, {"player": 0, "source": 20}, {"source": 21}]` and
+  `"default_controller": 2` (defaults: none, and the owner); the decision kind
+  `choose_player`, rule `800.4g`.
+
 ## What it doesn't cover
 
-- Loops of prevention effects: damage dealt by a prevention's additional effect keeps the
-  effects already applied to the damage prevented (614.5), so two Channel Harms on each
-  other's creatures stop after one round, with the last damage dealt. Channel Harm's ruling
-  has them form a loop that a player breaks, and "no damage will be dealt in either case".
+- Loops in a game with limited range of influence (104.4f), and any number of rounds a player
+  would like a loop to make (733.2).
 - 614.11b / 121.6c (an additional action on a drawn card when the draw is replaced),
   614.14 (linked "exiled with" abilities), 614.17a/b (can't-effects on costs) — no
   events for them in the model. Of 614.17d, the "can't" effects that modify *how* a
@@ -786,15 +976,18 @@ forms are pinned by `json::json_forms_of_the_nversion_replacement_4_constructs`)
 - Layers: characteristics are given by the caller (`chars`, `enter.chars`, `copiable`).
   A copy takes the copied object's copiable values plus the "except" types.
 - 101.4d (restarting APNAP order); team play; "as though" effects.
-- "Sacrifice that many permanents" (Dralnu, Lich Lord): `sacrifice` takes a fixed `count`, so
-  its caller gives the number for the damage in question.
-- "It enters as a copy of one of those cards with ... counters ... equal to the power of the
-  other" (The Mimeoplasm), and turning other permanents face down as one enters (Ixidron).
+- Face-down permanents beyond reading 30: entering face down (708.3), being turned face up,
+  and which cards can't be turned face down.
+- Amounts that are a multiple or a part of the damage ("mill twice that many cards", Angel of
+  Suffering; "half that many", Sokrates, Athenian Teacher), and what counts the counters
+  really removed (Bloatfly Swarm's rad counters, Magma Pummeler's triggered ability).
 - "Any target" chosen for damage an effect's instruction deals (`choose_any`) is chosen as
   the effect is applied, not when that instruction is carried out.
-- Of a player leaving the game: control effects are only what `control_effect` says (after
-  one ends, the object is its owner's, not that of an earlier control effect), and the ante
-  zone (800.4n), limited range of influence (104.3h) and the choices of 800.4g aren't modeled.
+- Of a player leaving the game: the ante zone (800.4n), limited range of influence (104.3h),
+  teams, and effects controlling players aren't modeled. Copies of spells and abilities on the
+  stack are exiled like cards, rather than ceasing to exist (800.4a). Nothing in a step gives
+  a player control of an object that's already on the battlefield: control effects come
+  with the input, and those that end at a time (end of turn) are for the caller to remove.
 - Shield counters' "destroyed as the result of an effect" is `cause: destroy`; a
   destruction by lethal damage or deathtouch (CR 704.5g–h) is `state_based_destroy`
   (`Pattern::destroyed` matches both, `Pattern::destroyed_by_effect` only the first), so

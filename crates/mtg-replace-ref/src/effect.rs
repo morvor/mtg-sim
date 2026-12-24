@@ -230,8 +230,15 @@ pub enum ObjExpr {
 #[serde(rename_all = "snake_case")]
 pub enum AmountExpr {
     Fixed(u32),
-    /// "that much" / "that many": the replaced event's amount.
+    /// "that much" / "that many": the replaced event's amount. In an additional effect of a
+    /// prevention effect, the damage prevented ("for each 1 damage prevented this way", "if
+    /// damage is prevented this way, ... that much").
     EventAmount,
+    /// In an additional effect of a prevention effect: the damage it was applied to,
+    /// whether or not it could be prevented (CR 615.12): "prevent that damage and remove that
+    /// many +1/+1 counters from it" (Polukranos, Unchained). Elsewhere as `event_amount`.
+    /// README reading 28.
+    EventDamage,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -306,6 +313,13 @@ pub enum Template {
         #[serde(default)]
         count: Option<u32>,
     },
+    /// "Sacrifice that many permanents instead" (Dralnu, Lich Lord): as `sacrifice`, as many
+    /// as the event's amount.
+    SacrificeThatMany {
+        player: PlayerExpr,
+        #[serde(default)]
+        filter: ObjFilter,
+    },
     Discard {
         player: PlayerExpr,
         #[serde(default)]
@@ -367,6 +381,12 @@ pub enum Template {
         filter: ObjFilter,
         #[serde(default)]
         behold: bool,
+    },
+    /// "You may [do it]": the effect's controller decides as it would happen ("you may have
+    /// ~ deal that much damage to target creature", Channel Harm). It isn't offered if it
+    /// can't happen (CR 608.2d).
+    May {
+        template: Box<Template>,
     },
     /// The same instruction for each player (bound as `each`), at once.
     ForEach {
@@ -459,6 +479,19 @@ pub enum Action {
         #[serde(default)]
         tapped: bool,
     },
+    /// "As ~ enters, you may exile two creature cards from graveyards. If you do, it enters as
+    /// a copy of one of those cards with a number of additional +1/+1 counters on it equal to
+    /// the power of the other card" (The Mimeoplasm). `of` says which cards, in any graveyard;
+    /// they are chosen as `enter_move_chosen`'s (614.13a), and `counter` is the kind of
+    /// counter. README reading 29.
+    EnterAsCopyOfOneExiled {
+        #[serde(default)]
+        of: ObjFilter,
+        #[serde(default)]
+        optional: bool,
+        #[serde(default = "plus_one_counter")]
+        counter: String,
+    },
     /// "... enters transformed" (CR 616.1d).
     EnterBackFaceUp,
     /// "As this enters, choose a ..." (CR 614.12a: chosen before it enters).
@@ -484,6 +517,13 @@ pub enum Action {
         #[serde(default)]
         counters_each: Option<(String, u32)>,
     },
+    /// "As ~ enters, turn all other nontoken creatures face down" (Ixidron): the permanents
+    /// matching `filter`, other than those face down already or entering at the same time.
+    /// README reading 30.
+    EnterTurnFaceDown {
+        #[serde(default)]
+        filter: ObjFilter,
+    },
     /// "As this enters, remove all counters from [permanents matching `filter`]. It enters
     /// with N [counter] counters for each counter removed this way." (Thief of Blood).
     /// Counters another such effect removes as something else enters at the same time
@@ -508,7 +548,8 @@ pub enum Action {
         amount: PreventAmount,
         /// Additional effect, after the prevention (CR 615.5), except that life gained is
         /// a part of the damage event (`gain_life`; CR 120.4d's example, README reading
-        /// 23). `event_amount` in these is the amount prevented. Over damage dealt at the
+        /// 23). `event_amount` in these is the amount prevented, `event_damage` the amount it
+        /// was applied to, which differs for damage that can't be prevented. Over damage dealt at the
         /// same time a resolved effect's happens once, with the total, or once for each
         /// recipient if it refers to it (`event_recipient` etc.); a static ability's once for
         /// each recipient, and each source if the damage can't be prevented (README
@@ -686,7 +727,9 @@ impl Effect {
         fn of(a: &Action) -> Tier {
             match a {
                 Action::EnterUnderYourControl => Tier::ControlOnEnter,
-                Action::EnterAsCopy { .. } => Tier::CopyOnEnter,
+                Action::EnterAsCopy { .. } | Action::EnterAsCopyOfOneExiled { .. } => {
+                    Tier::CopyOnEnter
+                }
                 Action::EnterBackFaceUp => Tier::BackFaceOnEnter,
                 // One effect modifying the event in several ways falls under the first of
                 // 616.1b–d any of its modifications does ("If any of the ... effects would
@@ -809,6 +852,7 @@ impl Template {
             | Template::LoseLife { player: who, .. }
             | Template::PayLife { player: who, .. }
             | Template::Sacrifice { player: who, .. }
+            | Template::SacrificeThatMany { player: who, .. }
             | Template::Discard { player: who, .. }
             | Template::MoveChosen { player: who, .. }
             | Template::ExileTop { player: who, .. }
@@ -825,9 +869,15 @@ impl Template {
                 recipient(*on)
             }
             Template::RemoveAllDamage { object: o } | Template::Destroy { object: o } => object(*o),
-            Template::ForEach { template, .. } => template.refers_to_event(),
+            Template::ForEach { template, .. } | Template::May { template } => {
+                template.refers_to_event()
+            }
         }
     }
+}
+
+fn plus_one_counter() -> String {
+    "+1/+1".into()
 }
 
 // ---- filter builders ----

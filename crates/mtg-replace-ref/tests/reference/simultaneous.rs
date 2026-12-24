@@ -578,7 +578,10 @@ fn what_replaces_draws_of_several_players_isnt_simultaneous() {
 /// many cards in it, exile that many cards from the top of your library instead."
 #[test]
 fn payments_made_together_exile_different_cards() {
-    cr!("614.13b", "614.12b", "614.6");
+    cr!("614.13", "614.12a", "614.6");
+    // Neither Breeding Pool enters from the library, so 614.13b has no part in this: each
+    // payment, chosen before the lands enter, is replaced by exiling two cards, and no card
+    // is exiled for both.
     for (cards, life_left) in [(4, 20), (3, 18)] {
         let mut s = S::new(2);
         breeding_pool(&mut s, 1, 10, P0, Zone::Hand);
