@@ -130,3 +130,15 @@ and range of influence; events that give a player control during a step.
   left to the engine's order (above): none came out differently. With those let in, 73 of 3,013 did.
 - Speed: 20 games with the default decks take 19.73 billion instructions (`--games 20 --seed 9`; 19.17
   on Dec 12, docs/BENCHMARKS.md), 2% of them in all the moves of objects together.
+- On the merged tree that landed (diff-triage-3, cards7-names, user-decisions-dec23-d): `cargo test
+  --workspace` 38,938 passed, 0 failed; the replacement comparison over the engine tests' records:
+  13,293 groups compared, 27 differ at registered readings, none to triage (before the last merge); the
+  live comparisons of layers, combat, settle, stack and costs, 30 games each with their scenarios: 0
+  disagreements.
+- Sweep on the merged engine of 1,125 cards (those above and the ones the review's changes to life
+  totals and questions touch): 2,250 games, only Shahrazad's two stopped at 60 s, and both end cleanly
+  with `--slow 560`. 18 of them again after the last merge, 36 games, no failure. 26,943 verified
+  cards (26,914 before).
+- After the last merge The Mindskinner and Hostility also do the rest for each source and each opponent
+  where the damage can't be prevented, as the user's decision on
+  `prevention-additional-effect-once-for-unpreventable-damage` has it for effects that name the source.
