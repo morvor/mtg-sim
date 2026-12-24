@@ -3009,3 +3009,14 @@ Left by the review fixes of work item cr-update-2026-11 (Dec 12).
 - **Desertion isn't compared with the replacement reference** (S; `crates/mtg-replace-compare/src/corpus.rs`). Its effect isn't translated, so the 23
   records of the engine's tests with it are skipped: that the card of a spell it counters is a new object rests on the rules and
   tests/cr/r614_006_countered_this_way.rs alone.
+
+## Left by the review of research-settled-1, point 4 (Dec 24), none of them the item's
+
+- **Nobody orders Sword-Point Diplomacy's cards** (S). Ruling (2017-09-29): "each opponent in turn order chooses whether to pay life for one card
+  before proceeding to the next card. You choose the order to perform this process for the cards". The opponents are asked card by card, in the order
+  the cards were revealed: `per_object_order.rs` asks for the next object only when the process is performed for one object after another, and here
+  only the payments are (`simultaneous.rs`, `paid_as_decided`). It changes nothing but what the opponents know as they decide.
+- **Some instructions to several players are still performed one player after another** (S each): what is nested in another instruction (Step Between
+  Worlds' shuffles), each player's search for a number of cards (Scholarship Sponsor, Enigma Ridges) and one player's of every library (Jace, Architect of
+  Thought), mill, "discard your hand", the cards "reveal until" exiles, and Natural Balance's lands kept and sacrificed. No printed card was found
+  that shows a difference; "each player loses life" is engine-fixes-dec24-1's (its point 3).
