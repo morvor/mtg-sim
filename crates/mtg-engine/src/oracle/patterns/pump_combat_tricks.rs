@@ -557,14 +557,7 @@ fn predicate_list(l: &str, b: &mut Builder) -> Option<Effect> {
                     .strip_prefix("a ")
                     .or_else(|| t.strip_prefix("an "))
                     .unwrap_or(t);
-                let mut c = t.chars();
-                let t: String = match c.next() {
-                    Some(f) => f.to_uppercase().chain(c).collect(),
-                    None => return None,
-                };
-                if !crate::types::is_creature_type(&t) {
-                    return None;
-                }
+                let t = crate::types::creature_type_from_word(t)?;
                 mods.push(Modification::AddSubtypes(vec![t.into()]));
             }
             Verb::LoseAll => {

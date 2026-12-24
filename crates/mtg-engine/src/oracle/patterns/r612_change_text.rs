@@ -84,7 +84,7 @@ fn new_word_cant_be(s: &str, prev: &mut Effect, _b: &mut Builder) -> bool {
     let l = s.to_lowercase();
     let Some(word) = end(&l)
         .strip_prefix("the new creature type can't be ")
-        .filter(|w| !w.contains(' '))
+        .and_then(crate::types::creature_type_from_word)
     else {
         return false;
     };
@@ -96,11 +96,7 @@ fn new_word_cant_be(s: &str, prev: &mut Effect, _b: &mut Builder) -> bool {
     else {
         return false;
     };
-    let mut w = word.to_string();
-    if let Some(first) = w.get_mut(0..1) {
-        first.make_ascii_uppercase();
-    }
-    exclude.push(SmolStr::new(w));
+    exclude.push(SmolStr::new(word));
     true
 }
 

@@ -30,8 +30,8 @@ fn herigast_creature_spells_have_emerge_for_their_mana_cost() {
     t.battlefield(P0, "Herigast, Erupting Nullkite");
     let giant = t.battlefield(P0, "Hill Giant");
     let wurm = t.hand(P0, "Craw Wurm");
-    t.lands(P0, "Forest", 3);
-    // {4}{G}{G} reduced by Hill Giant's mana value 3: {1}{G}{G}.
+    t.lands(P0, "Forest", 2);
+    // {4}{G}{G} reduced by Hill Giant's mana value 4 ({3}{R}): {G}{G}.
     t.answer_choose(P0, &[Entity::Object(giant)]);
     t.cast(P0, wurm)
         .method(CastMethod::Keyword(KeywordKind::Emerge))

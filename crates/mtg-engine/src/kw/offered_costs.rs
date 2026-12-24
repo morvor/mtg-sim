@@ -366,13 +366,14 @@ pub fn announce(
                     a.declines(&paid_as);
                     continue;
                 }
+                let min = a.least_times(g, extra, paid, &paid_as, &one, max);
                 let answer = g.ask(
                     p,
                     Decision::OptionalCost {
                         source: spell,
                         name: format!("{name} ({from})"),
                         repeatable: true,
-                        min: 0,
+                        min,
                         max,
                     },
                 );
@@ -386,6 +387,7 @@ pub fn announce(
                     }
                     Answer::Number(n) if n > 0 => n as u32,
                     Answer::Bool(true) => 1,
+                    Answer::Default => min,
                     _ => 0,
                 };
                 if n > 0 {
@@ -405,13 +407,8 @@ pub fn announce(
                 }
             }
             CostChange::AdditionalCostChoice(options) => {
-                let payable: Vec<(SmolStr, Cost)> = options
-                    .iter()
-                    .filter(|(n, c)| a.may_pay(g, extra, paid, &paid_name(n, src), c))
-                    .cloned()
-                    .collect();
+                let pool = a.choosable(g, extra, paid, &options, &|n| paid_name(n, src));
                 let names: Vec<SmolStr> = options.iter().map(|(n, _)| n.clone()).collect();
-                let pool = if payable.is_empty() { options } else { payable };
                 let i = g.ask_option(
                     p,
                     Some(spell),
