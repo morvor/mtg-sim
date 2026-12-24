@@ -485,6 +485,11 @@ Each was fixed, with a regression test citing the rules:
 | payment (14) | "Can't reduce the mana in that cost to less than one mana" (Training Grounds) counted a Phyrexian symbol announced as life as the one mana, so an ability cost no mana | 107.4f, 118.7, 601.2b, 601.2f | the mana announced is what's counted (`hybrid_halves::reduced_to_one_mana`; register, provisional: `one-mana-minimum-counts-the-mana-announced`) | same file |
 | actions (9) | Casting for a mutate cost was offered with no non-Human creature its owner owns to target | 601.2c, 702.140a | the targets a way of casting adds are checked (`KeywordRules::added_targets`) | same file |
 | seat, `--kind range` (12) | When the game was a draw for several players (limited range of influence), they left one by one in seat order, so the last one's objects stayed in a game already over | 104.4e, 104.5, 801.15 | they leave together (`Game::draw_for`, `finish_leaving`) | same file |
+| rollback, `--kind range` and `grand-melee` (12) | Illegal actions reversed one after another counted as repetitions of a loop of mandatory actions, so a game where a player tried several of them was a draw | 104.4b, 734.1, 734.2 | a reversed action takes the choices made in it back and isn't a step of a loop (`Game::reversed_choices`, `check_mandatory_loop`) | same file |
+| actions (9) | A spell with two alternative targets ("Choose target creature with mana value 3 or less. If this spell was kicked, instead choose target creature.") was offered with neither there: each was taken for one that might not be needed (Expel the Unworthy) | 601.2c | one of two slots with opposite conditions is always required (`stack.rs`, `each_slot_possible`) | same file |
+| actions (9) | "Spend only mana produced by basic lands / creatures to cast this spell" wasn't looked at when listing what can be cast (Imperiosaur, Myr Superion) | 601.2h | the list's check of the mana has the spell's own restriction too (`mana_abilities.rs`, `may_pay_for`) | same file |
+| actions (9) | An ability's reduction for a target ("This Equipment's equip ability costs {2} less to activate if it targets a colorless creature.") was assumed with no such target there, as a spell's no longer was (Ghostfire Blade) | 601.2c, 601.2f, 602.2b | it counts only if the ability could have such a target (`activation_costs.rs`, `could_target`) | same file |
+| payment (14) | At 2 life, the mana plan used a land that deals damage though the cost also took 2 life (a Phyrexian symbol announced as paid with life), and the cost couldn't be paid while another plan would do | 119.4, 601.2g, 601.2h | the plan keeps the life the cost's other parts take (`SpendContext::life_kept`) | same file |
 
 Not bugs in the rules, but found and handled by the properties:
 
@@ -596,9 +601,7 @@ Properties 5–8, at 87fd708 (`--jobs 3`):
 | payment | 200,000 boards (`--seed 5`) | 73,216 payable | 0 | 32 s |
 | damage | 20,000 combats (`--seed 5`), 285 skipped | 234,851 joint assignments | 0 | 23 s |
 
-The six properties of property-tests-3 (legal-action exactness, layer order-independence,
-ability copies, multiplayer kinds) don't exist (the item is parked by the user), so they
-weren't run.
+Properties 9–14 were built later: "Runs of properties 9–14" below.
 
 ### Earlier runs
 
