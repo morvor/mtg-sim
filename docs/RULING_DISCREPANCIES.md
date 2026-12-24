@@ -1122,6 +1122,15 @@ no clear explanation goes to the coordinator as a conflict case first.
 - Engine: an attacking commander is exiled and counts, and its owner may then move it as a state-based action (the two halves are tested separately).
 - Recorded: no exemption: the ruling is cited without the example; tests `tests/rulings/r_p080_spells.rs` (`settle_the_wreckage_exiles_hexproof_attackers_and_counts_them`), `tests/cr/r903_commander.rs` (`a_commander_newly_in_a_graveyard_or_exile_may_go_to_the_command_zone`).
 
+### Volrath's Shapeshifter: "those characteristics are not acquired"
+- Kind: outdated
+- Status: decided
+- Ruling, Volrath's Shapeshifter (2004-10-04): "If the top card in the graveyard has any other undefined characteristics, then those characteristics are not acquired and the shapeshifter uses the characteristic from its own card."
+- Conflicts with: CR 612.6: "One card (Volrath’s Shapeshifter) states that an object has the “full text” of another object. This changes not just the text that appears in the object’s text box and type line, but also changes the text that represents its name, mana cost, color indicator, power, and toughness." and 202.3a: "The mana value of an object with no mana cost is 0, ..." With Dryad Arbor on top of the graveyard, the ruling keeps the Shapeshifter's {1}{U}{U}; the rule replaces it with the card's absent mana cost.
+- Evidence: the rule on "full text" first appears in the CR of 2009-07-08 (611.5; archived texts at https://github.com/pit142857/mtg-cr), after the ruling. Mark Gottlieb, then rules manager, Jan 29, 2009: "Volrath's Shapeshifter changes all its text, and expands the definition of "text" to include color and mana cost, among other things." The ruling goes back to newsgroup answers of 1998 about creatures with */* (Paul Barclay, Feb 27, 1998; Beth Moursund, Mar 31, 1998). Investigated in work item user-list-dec23 (docs/agents/reports/online-research-dec23-2/skeptic_1.md, case 3); the user, Dec 23: "I agree with all recommendations here".
+- Engine: the Shapeshifter has no mana cost, mana value 0, and only the card's colors (Dryad Arbor: green).
+- Recorded: exemption `docs/rulings-exemptions/user-decisions-dec23-d.tsv`; register `full-text-undefined-mana-cost`; test `tests/rulings/r_p024_misc.rs` (`volraths_shapeshifter_has_no_mana_cost_with_the_full_text_of_a_card_without_one`).
+
 ## Not yet investigated
 
 Possible further instances found while compiling this log. They haven't been through the
