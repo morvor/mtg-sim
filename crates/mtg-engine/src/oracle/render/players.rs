@@ -66,6 +66,17 @@ impl Renderer<'_> {
             .is_some_and(|t| t.max.as_const() != Some(1))
     }
 
+    /// Whether these are all the ability's targets, several single objects named before.
+    fn all_named_targets(&self, v: &[Sel]) -> bool {
+        v.len() > 1
+            && v.len() == self.targets.len()
+            && v.iter().enumerate().all(|(n, s)| {
+                matches!(s, Sel::Target(i) if *i as usize == n
+                    && self.introduced[n]
+                    && !self.slot_is_player(*i))
+            })
+    }
+
     /// The first mention of target slot `i` ("target creature", "up to two target
     /// creatures"); later mentions are pronouns.
     pub(crate) fn target_phrase(&mut self, i: u8) -> String {
@@ -1100,6 +1111,9 @@ impl Renderer<'_> {
             {
                 decline("the exiled creature card".into(), case)
             }
+            // "Exile up to one target artifact you control and up to one target creature you
+            // control. Then return them": every target, each named before.
+            Sel::Union(v) if self.all_named_targets(v) => them(case),
             Sel::Union(v) if self.block_pair_both(v, case).is_some() => {
                 self.block_pair_both(v, case).unwrap_or_default()
             }

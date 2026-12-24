@@ -15,7 +15,7 @@ use smol_str::SmolStr;
 
 /// The card types the words of a description name ("artifact or land", "attacking creature",
 /// "Equipment", which is an artifact); `None` if they name none ("nonland permanent").
-fn named_card_types(f: &Filter) -> Option<CardTypeSet> {
+pub(super) fn named_card_types(f: &Filter) -> Option<CardTypeSet> {
     match f {
         Filter::Type(t) => Some(CardTypeSet::single(*t)),
         Filter::Subtype(s) => {
