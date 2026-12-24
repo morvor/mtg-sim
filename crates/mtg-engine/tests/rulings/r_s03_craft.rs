@@ -237,6 +237,10 @@ fn a_copy_of_a_craft_card_that_isnt_double_faced_stays_in_exile() {
         "Tithing Blade // Consuming Sepulcher",
         "If a card that isn't a transforming double-faced card becomes a copy of a card with craft, it'll stay in exile if you activate the craft ability. It won't return to the battlefield."
     );
+    ruling!(
+        "Altar of the Wretched // Wretched Bonemass",
+        "If a card that isn't a double-faced card becomes a copy of a card with craft, it'll stay in exile if you activate the craft ability."
+    );
     supported(BLADE);
     supported("Phyrexian Metamorph");
     // Tithing Blade: "Craft with creature {4}{B}". Phyrexian Metamorph enters as a copy of

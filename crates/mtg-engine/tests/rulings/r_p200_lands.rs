@@ -161,7 +161,7 @@ fn reflecting_pools_dont_help_each_other() {
     cr!("106.7");
     ruling!(
         "Reflecting Pool",
-        "Multiple Reflecting Pools won't help each other produce mana. If you control a Reflecting Pool, and all other lands you control either lack mana abilities or are other Reflecting Pools, you may still activate Reflecting Pool's ability — it just won't produce any mana."
+        "Multiple Reflecting Pools won't help each other produce mana. If you control a Reflecting Pool, and all other lands you control either lack mana abilities or are other Reflecting Pools, you may still activate Reflecting Pool's ability—it just won't produce any mana."
     );
     supported("Maze of Ith");
     let mut t = TestGame::new(2);
@@ -188,9 +188,24 @@ fn reflecting_pool_ignores_the_costs_of_other_lands_mana_abilities() {
     cr!("106.7");
     ruling!(
         "Reflecting Pool",
-        "Reflecting Pool checks the effects of all mana-producing abilities of lands you control, but it doesn't check their costs."
+        "Reflecting Pool's ability checks the effects of all mana-producing abilities of lands you control, but it doesn't check their costs or legality."
     );
     supported("Vivid Crag");
+    supported("Spire of Industry");
+    // The ruling's example, Spire of Industry ("{T}, Pay 1 life: Add one mana of any color.
+    // Activate only if you control an artifact."), tapped, without an artifact, and without a
+    // life payment.
+    let mut t = TestGame::new(2);
+    let pool = t.battlefield(P0, "Reflecting Pool");
+    let spire = t.battlefield(P0, "Spire of Industry");
+    t.g.objects[spire.0 as usize].tapped = true;
+    let (opts, ok) = mana_options(&mut t, P0, pool);
+    assert!(ok);
+    for c in ["W", "U", "B", "R", "G"] {
+        assert!(opts.iter().any(|o| o == c), "{c}: {opts:?}");
+    }
+    assert_eq!(pool_total(&t, P0), 1);
+    assert_eq!(t.life(P0), 20);
     // Vivid Crag with no charge counter, and tapped: the Pool still makes any color.
     let mut t = TestGame::new(2);
     let pool = t.battlefield(P0, "Reflecting Pool");
@@ -210,7 +225,7 @@ fn reflecting_pool_ignores_restrictions_on_other_lands_mana() {
     cr!("106.7", "106.6");
     ruling!(
         "Reflecting Pool",
-        "Reflecting Pool doesn't care about any restrictions or riders your lands put on the mana they produce, such as Pillar of the Paruns and Hall of the Bandit Lord do. It just cares about types of mana."
+        "Reflecting Pool's ability doesn't care about any restrictions or riders your lands put on the mana they produce, such as those of Plaza of Heroes or Power Depot. It just produces one mana of the appropriate type, with no restrictions or riders."
     );
     supported("Pillar of the Paruns");
     let mut t = TestGame::new(2);
