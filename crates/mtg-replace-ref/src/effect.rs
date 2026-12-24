@@ -230,8 +230,15 @@ pub enum ObjExpr {
 #[serde(rename_all = "snake_case")]
 pub enum AmountExpr {
     Fixed(u32),
-    /// "that much" / "that many": the replaced event's amount.
+    /// "that much" / "that many": the replaced event's amount. In an additional effect of a
+    /// prevention effect, the damage prevented ("for each 1 damage prevented this way", "if
+    /// damage is prevented this way, ... that much").
     EventAmount,
+    /// In an additional effect of a prevention effect: the damage it was applied to,
+    /// whether or not it could be prevented (CR 615.12): "prevent that damage and remove that
+    /// many +1/+1 counters from it" (Polukranos, Unchained). Elsewhere as `event_amount`.
+    /// README reading 28.
+    EventDamage,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -514,7 +521,8 @@ pub enum Action {
         amount: PreventAmount,
         /// Additional effect, after the prevention (CR 615.5), except that life gained is
         /// a part of the damage event (`gain_life`; CR 120.4d's example, README reading
-        /// 23). `event_amount` in these is the amount prevented. Over damage dealt at the
+        /// 23). `event_amount` in these is the amount prevented, `event_damage` the amount it
+        /// was applied to, which differs for damage that can't be prevented. Over damage dealt at the
         /// same time a resolved effect's happens once, with the total, or once for each
         /// recipient if it refers to it (`event_recipient` etc.); a static ability's once for
         /// each recipient, and each source if the damage can't be prevented (README

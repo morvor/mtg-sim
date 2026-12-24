@@ -675,6 +675,33 @@ library's cards that are entering aren't milled or exiled (614.13b).
       something in it was optional, which is then not done.
     (Until engine-fixes-dec24-1 the damage kept the effects applied, and two Channel Harms
     stopped after one round, with the last damage dealt.)
+28. **"That many" for damage that can't be prevented** (615.12: "Those effects won't prevent
+    any damage, but any additional effects they have will take place"). What an additional
+    effect counts depends on its words:
+    - *"Prevent that damage and remove that many +1/+1 counters"*: that much damage would be
+      dealt, prevented or not (`event_damage`). "If damage that can't be prevented is dealt to
+      Polukranos, the damage is dealt and you'll simultaneously remove that many +1/+1 counters
+      from it" (its ruling of 2020-01-24); so say those of Protean Hydra, Bloatfly Swarm, Jared
+      Carthalion, True Heir, Gatta and Luzzu, Sekki, Seasons' Guide, Gloom Surgeon and Angel of
+      Suffering. Ugin's Conjurant, Magma Pummeler, Anti-Venom, Horrifying Healer, Panther Habit
+      and The Mindskinner ("prevent that damage and each opponent mills that many cards") are
+      worded the same, without a ruling on such damage.
+    - *"For each 1 damage prevented this way"*, *"equal to the damage prevented this way"* and
+      *"if damage is prevented this way, ... that much"*: only the damage prevented
+      (`event_amount`), so nothing if none was: Phyrexian Hydra's, Stormwild Capridor's,
+      Refraction Trap's and Vengeful Archon's rulings. That is also the "additional effects that
+      don't depend on the amount of damage prevented" of Unstable Footing's and Leyline of
+      Punishment's rulings.
+    - "That damage" is the damage as the effect is applied to it: if it can't be prevented and
+      is then doubled (Furnace of Rath), the counters removed are for the damage before that.
+      This follows from 616.1; no ruling has an example.
+    - More damage than there are counters removes them all (609.3; the rulings of Polukranos and
+      Protean Hydra); the `remove_counters` event still has the whole amount.
+    - The rulings of Polukranos, Jared Carthalion and Ironscale Hydra have the counters move
+      "simultaneously" with the damage; 615.5 has them "immediately afterward". The reference
+      goes by the rule, in a group after the damage. Either way it's "before the game checks
+      for lethal damage", which is what the rulings are about.
+    (Until engine-fixes-dec24-1 there was only the damage prevented to count.)
 
 ## What it covers
 
@@ -821,6 +848,12 @@ Added by engine-fixes-dec24-1 (each with tests):
   controller deciding; the output's `"draw": true`. Channel Harm:
   `{"kind": "prevent", "amount": "all", "then": [{"kind": "may", "template": {"kind":
   "damage", "source": "source", "to": {"object": {"is": 10}}, "amount": "event_amount"}}]}`.
+- **"That many" of a prevention's additional effect, for damage that can't be prevented**
+  (Polukranos, Unchained, Protean Hydra, Jared Carthalion, True Heir, Gatta and Luzzu, Sekki,
+  Seasons' Guide, Gloom Surgeon; CR 615.5, 615.12, 615.12a; reading 28; `that_many`): the
+  amount `"event_damage"`, wherever `"event_amount"` can be. `{"kind": "prevent", "amount":
+  "all", "then": [{"kind": "remove_counters", "on": {"object": "source"}, "counter":
+  "+1/+1", "amount": "event_damage"}]}`.
 
 ## What it doesn't cover
 
@@ -839,6 +872,9 @@ Added by engine-fixes-dec24-1 (each with tests):
   its caller gives the number for the damage in question.
 - "It enters as a copy of one of those cards with ... counters ... equal to the power of the
   other" (The Mimeoplasm), and turning other permanents face down as one enters (Ixidron).
+- Amounts that are a multiple or a part of the damage ("mill twice that many cards", Angel of
+  Suffering; "half that many", Sokrates, Athenian Teacher), and what counts the counters
+  really removed (Bloatfly Swarm's rad counters, Magma Pummeler's triggered ability).
 - "Any target" chosen for damage an effect's instruction deals (`choose_any`) is chosen as
   the effect is applied, not when that instruction is carried out.
 - Of a player leaving the game: control effects are only what `control_effect` says (after

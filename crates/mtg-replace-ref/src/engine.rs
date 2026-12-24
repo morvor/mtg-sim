@@ -346,6 +346,16 @@ struct Engine<'a> {
     barred: Vec<Decision>,
 }
 
+/// The damage an additional effect of a prevention effect counts (CR 615.5, 615.12).
+#[derive(Clone, Copy)]
+struct DamageCount {
+    /// What was prevented ("for each 1 damage prevented this way").
+    prevented: u32,
+    /// What would have been dealt as the effect was applied, whether or not it could be
+    /// prevented ("prevent that damage and remove that many ... counters").
+    all: u32,
+}
+
 /// See [`Engine::thens`].
 struct PendingThen {
     effect: Effect,
@@ -353,7 +363,7 @@ struct PendingThen {
     /// See [`happens_once_for`].
     about: (Option<Target>, Option<ObjectId>),
     at: Pending,
-    total: u32,
+    total: DamageCount,
     /// The life it has a player gain was put into the damage event.
     gained: bool,
 }
@@ -2308,15 +2318,19 @@ impl<'a> Engine<'a> {
                 }
                 // CR 615.5: the rest of the effect happens right after; not for each of the
                 // damage events it applies to at the same time, unless it's `each`.
+                let count = DamageCount {
+                    prevented: n,
+                    all: amount,
+                };
                 if !then.is_empty() && each {
                     let steps: Vec<Vec<Pending>> = then
                         .iter()
                         .filter(|t| !gains_life(t))
-                        .map(|t| self.additional_effect(t, eff, cx, p, n))
+                        .map(|t| self.additional_effect(t, eff, cx, p, count))
                         .collect();
                     p.after.extend(steps);
                     for t in then.iter().filter(|t| gains_life(t)) {
-                        let gains = self.instantiate(t, eff, cx, p, None, Some(n));
+                        let gains = self.instantiate(t, eff, cx, p, None, Some(count));
                         self.gains.extend(gains);
                     }
                 } else if !then.is_empty() {
@@ -2326,20 +2340,23 @@ impl<'a> Engine<'a> {
                             .find(|x| x.effect.id == eff.id && x.about == about && !x.gained)
                     });
                     match waiting {
-                        Some(x) => x.total = x.total.saturating_add(n),
+                        Some(x) => {
+                            add_to(&mut x.total.prevented, count.prevented);
+                            add_to(&mut x.total.all, count.all);
+                        }
                         None => match self.thens.last_mut() {
                             Some(v) => v.push(PendingThen {
                                 effect: eff.clone(),
                                 cx,
                                 about,
                                 at: p.clone(),
-                                total: n,
+                                total: count,
                                 gained: false,
                             }),
                             None => {
                                 let steps: Vec<Vec<Pending>> = then
                                     .iter()
-                                    .map(|t| self.additional_effect(t, eff, cx, p, n))
+                                    .map(|t| self.additional_effect(t, eff, cx, p, count))
                                     .collect();
                                 p.after.extend(steps);
                             }
@@ -2799,14 +2816,15 @@ impl<'a> Engine<'a> {
         }
     }
 
-    fn amount_expr(&self, a: AmountExpr, ev: &Event, prevented: Option<u32>) -> u32 {
+    fn amount_expr(&self, a: AmountExpr, ev: &Event, prevented: Option<DamageCount>) -> u32 {
         match a {
             AmountExpr::Fixed(n) => n,
-            AmountExpr::EventAmount => prevented.unwrap_or_else(|| ev.amount()),
+            AmountExpr::EventAmount => prevented.map_or_else(|| ev.amount(), |c| c.prevented),
+            AmountExpr::EventDamage => prevented.map_or_else(|| ev.amount(), |c| c.all),
         }
     }
 
-    /// An additional effect of a prevention effect that prevented `total` damage. "The rest
+    /// An additional effect of a prevention effect, for `total` damage. "The rest
     /// of the effect takes place immediately afterward" (CR 615.5): these are new events, not
     /// ones that replace the damage, so every effect has its opportunity on them (README
     /// reading 27).
@@ -2816,7 +2834,7 @@ impl<'a> Engine<'a> {
         eff: &Effect,
         cx: Ctx,
         p: &Pending,
-        total: u32,
+        total: DamageCount,
     ) -> Vec<Pending> {
         let mut out = self.instantiate(t, eff, cx, p, None, Some(total));
         for q in &mut out {
@@ -2837,7 +2855,7 @@ impl<'a> Engine<'a> {
         cx: Ctx,
         p: &Pending,
         bind: Option<PlayerId>,
-        prevented: Option<u32>,
+        prevented: Option<DamageCount>,
     ) -> Vec<Pending> {
         let ev = &p.ev;
         let pl = |s: &Self, e: PlayerExpr| s.player_expr(e, cx, ev, bind);
