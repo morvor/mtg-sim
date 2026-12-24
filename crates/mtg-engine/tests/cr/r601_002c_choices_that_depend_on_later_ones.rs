@@ -254,7 +254,14 @@ fn the_default_creature_type_is_one_the_x_can_be_paid_for_with() {
     let scion = &["Elderwood Scion"][..];
     for (mine, theirs, islands, most, targets) in [
         (&[][..], &["Icefall Regent", bears][..], 2, 1, &[bears][..]),
-        (&[], &["Icefall Regent", bears], 3, 1, &[bears]),
+        // (Giant comes after Dragon in the list of types.)
+        (
+            &[],
+            &["Icefall Regent", "Hill Giant"],
+            3,
+            1,
+            &["Hill Giant"],
+        ),
         (&[], sea, 2, 1, &[bears]),
         (&[], sea, 3, 2, &[bears, bears]),
         // X is offered as far as the reductions for some type's creatures pay for it.
