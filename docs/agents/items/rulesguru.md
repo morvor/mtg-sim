@@ -18,6 +18,9 @@ misreading. It isn't official: the CR, Oracle texts and rulings win over it, and
   Leave `from` out or generic: never the project's or the user's name.
 
 ## rulesguru-1: the tool, the triage and the first 58
+DONE Dec 24. The 58 (rg-00): 42 agree, 9 covered, 7 differ, 0 outdated. The site has the tag "Unsupported answers" on 76 questions, not 58: the other
+18, after id 4159, are batch rg-01. The API gave nothing for ids 2270-2329 and 4160-4163 (docs/rulesguru/README.md).
+
 
 1. Fetch every question (all levels, complexities and legalities, `"tags":[]`) into the session's scratchpad, outside the
    repository. The API fails on some ids: step past them and list them.
