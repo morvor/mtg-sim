@@ -4,9 +4,9 @@
 //! sacrificed for its own mana, a permanent sacrificed or a card discarded for another part
 //! may be among the cards exiled, and no card or permanent pays for two parts (nor for two
 //! that sacrifice). Foraging and collecting evidence exile cards from there too. A cost that's
-//! offered is paid, by default and with random choices. What each permanent and each cost needs is written out by hand
-//! ([`ways`], [`COSTS`]) and every combination is tried; nothing of the engine's payment
-//! planner is used. MTG_EXILE_SEED and MTG_EXILE_BOARDS try other boards.
+//! offered is paid, by default and with random choices. What each permanent and each cost
+//! needs is written out by hand ([`ways`], [`COSTS`]) and every combination is tried; nothing
+//! of the engine's payment planner is used. MTG_EXILE_SEED and MTG_EXILE_BOARDS try other boards.
 
 use crate::r105_util::card_from_text;
 use crate::r601_audit_common::*;
@@ -21,12 +21,12 @@ use mtg_engine::turn::Step;
 use mtg_engine::*;
 
 /// One mana: the types it can be, each a letter of "WUBRGC".
-type Mana = &'static str;
+pub(crate) type Mana = &'static str;
 const ANY: Mana = "WUBRG";
 
 /// What a card is, as far as the costs here ask.
 #[derive(Clone, Copy, PartialEq, Debug)]
-enum Is {
+pub(crate) enum Is {
     Any,
     Creature,
     Artifact,
@@ -35,7 +35,7 @@ enum Is {
 }
 
 /// Whether the card `name` is a card of that kind.
-fn is(name: &str, what: Is) -> bool {
+pub(crate) fn is(name: &str, what: Is) -> bool {
     let (creature, artifact) = match name {
         "Reckless Barbarian" | "Blood Vassal" | "Basal Thrull" | "Tinder Wall"
         | "Grizzly Bears" | "Hill Giant" | "Llanowar Elves" => (true, false),
@@ -88,7 +88,7 @@ const SOURCES: [&str; 17] = [
 
 /// What a permanent's mana abilities can give one payment, each with whether it's
 /// sacrificed.
-fn ways(name: &str, tapped: bool) -> Vec<(Vec<Mana>, bool)> {
+pub(crate) fn ways(name: &str, tapped: bool) -> Vec<(Vec<Mana>, bool)> {
     let tap = |v: Vec<(Vec<Mana>, bool)>| if tapped { vec![] } else { v };
     match name {
         "Swamp" => tap(vec![(vec!["B"], false)]),
@@ -426,27 +426,71 @@ const COSTS: [Cost; 42] = [
 ];
 
 /// A small deterministic generator (xorshift).
-struct Rng(u64);
+pub(crate) struct Rng(u64);
 
 impl Rng {
-    fn below(&mut self, n: usize) -> usize {
+    pub(crate) fn new(seed: u64) -> Rng {
+        let mut r = Rng(seed.wrapping_mul(0x9e37_79b9_7f4a_7c15) | 1);
+        for _ in 0..4 {
+            r.below(2);
+        }
+        r
+    }
+    pub(crate) fn below(&mut self, n: usize) -> usize {
         self.0 ^= self.0 << 13;
         self.0 ^= self.0 >> 7;
         self.0 ^= self.0 << 17;
         ((self.0 >> 11) % n as u64) as usize
     }
-    fn one_in(&mut self, n: usize) -> bool {
+    pub(crate) fn one_in(&mut self, n: usize) -> bool {
         self.below(n) == 0
     }
 }
 
 /// A permanent of P0's.
-struct Perm {
-    id: ObjectId,
-    name: &'static str,
-    tapped: bool,
+pub(crate) struct Perm {
+    pub(crate) id: ObjectId,
+    pub(crate) name: &'static str,
+    pub(crate) tapped: bool,
     /// Its card would be put into P0's graveyard: it isn't a token, and P0 owns it.
-    card: bool,
+    pub(crate) card: bool,
+}
+
+impl Perm {
+    pub(crate) fn describe(&self) -> String {
+        let marks = [(self.tapped, " (tapped)"), (!self.card, " (token or P1's)")];
+        let marks = marks.iter().filter(|(b, _)| *b).map(|(_, m)| *m);
+        format!("{}{}", self.name, marks.collect::<String>())
+    }
+}
+
+/// One to five of [`SOURCES`] on the battlefield, a few of them tapped, tokens or P1's.
+pub(crate) fn random_permanents(t: &mut TestGame, r: &mut Rng) -> Vec<Perm> {
+    let mut perms = Vec::new();
+    for _ in 0..1 + r.below(5) {
+        let name = SOURCES[r.below(SOURCES.len())];
+        let (token, theirs) = (r.one_in(9), r.one_in(11));
+        let owner = if theirs { P1 } else { P0 };
+        let id = if token {
+            let mut ctx = Ctx::new(None, owner);
+            mtg_engine::tokens::create_named_tokens(&mut t.g, &format!("1:{name}"), &mut ctx);
+            let id = *t.g.battlefield.last().unwrap();
+            assert!(t.obj(id).is_token() && t.obj(id).name() == name);
+            id
+        } else {
+            t.battlefield(owner, name)
+        };
+        let o = &mut t.g.objects[id.0 as usize];
+        o.base_controller = P0;
+        o.tapped = r.one_in(8);
+        perms.push(Perm {
+            id,
+            name,
+            tapped: o.tapped,
+            card: !token && !theirs,
+        });
+    }
+    perms
 }
 
 struct Board {
@@ -464,10 +508,7 @@ struct Board {
 
 impl Board {
     fn random(seed: u64) -> Board {
-        let mut r = Rng(seed.wrapping_mul(0x9e37_79b9_7f4a_7c15) | 1);
-        for _ in 0..4 {
-            r.below(2);
-        }
+        let mut r = Rng::new(seed);
         let mut t = TestGame::new(2);
         t.battlefield(P1, "Grizzly Bears");
         let cost = &COSTS[r.below(COSTS.len())];
@@ -491,30 +532,7 @@ impl Board {
             }
             How::Escape => t.graveyard(P0, cost.name),
         };
-        let mut perms = Vec::new();
-        for _ in 0..1 + r.below(5) {
-            let name = SOURCES[r.below(SOURCES.len())];
-            let (token, theirs) = (r.one_in(9), r.one_in(11));
-            let owner = if theirs { P1 } else { P0 };
-            let id = if token {
-                let mut ctx = Ctx::new(None, owner);
-                mtg_engine::tokens::create_named_tokens(&mut t.g, &format!("1:{name}"), &mut ctx);
-                let id = *t.g.battlefield.last().unwrap();
-                assert!(t.obj(id).is_token() && t.obj(id).name() == name);
-                id
-            } else {
-                t.battlefield(owner, name)
-            };
-            let o = &mut t.g.objects[id.0 as usize];
-            o.base_controller = P0;
-            o.tapped = r.one_in(8);
-            perms.push(Perm {
-                id,
-                name,
-                tapped: o.tapped,
-                card: !token && !theirs,
-            });
-        }
+        let perms = random_permanents(&mut t, &mut r);
         let mut others = Vec::new();
         if r.one_in(4) {
             others = vec![OTHERS[r.below(OTHERS.len())]];
@@ -635,17 +653,12 @@ impl Board {
             How::Adept => " with Osteomancer Adept",
             _ => "",
         };
-        let of = |s: &Perm| {
-            let marks = [(s.tapped, " (tapped)"), (!s.card, " (token or P1's)")];
-            let marks = marks.iter().filter(|(b, _)| *b).map(|(_, m)| *m);
-            format!("{}{}", s.name, marks.collect::<String>())
-        };
         format!(
             "{}{how} with {:?} in the graveyard, {:?} in hand, {:?}, others {:?}{}",
             self.cost.name,
             self.graveyard,
             self.hand,
-            self.perms.iter().map(of).collect::<Vec<_>>(),
+            self.perms.iter().map(Perm::describe).collect::<Vec<_>>(),
             self.others,
             if self.rest_in_peace {
                 ", Rest in Peace"
@@ -761,7 +774,7 @@ fn sacrifices<'a>(parts: &[(usize, Is)], left: &[&'a Perm]) -> Vec<Vec<&'a Perm>
 /// Whether `parts` can exile different ones of `cards` and leave some with total mana value
 /// `evidence` or greater. Each card with whether it was in the graveyard before the cost was
 /// paid: only those are evidence (register `default-cost-helpers`).
-fn exilable(parts: &[(usize, Is)], evidence: u32, cards: &[(&str, bool)]) -> bool {
+pub(crate) fn exilable(parts: &[(usize, Is)], evidence: u32, cards: &[(&str, bool)]) -> bool {
     let Some(((n, what), later)) = parts.split_first() else {
         let there = cards.iter().filter(|(_, before)| *before);
         return there.map(|(c, _)| mana_value(c)).sum::<u32>() >= evidence;
