@@ -368,8 +368,9 @@ fn moved_by(first: ObjectId, ctx: &Ctx) -> bool {
 }
 
 /// The objects in `objs`, each followed by the other objects the merged permanent it came
-/// from became as it left the battlefield, if they're still in that zone: an effect that
-/// can find the new object a merged permanent became finds all of them (CR 731.3c).
+/// from became as it left the battlefield, if they're still in that zone, or in the one its
+/// owner didn't put it into with its commander component (CR 903.9c): an effect that can find
+/// the new object a merged permanent became finds all of them (CR 731.3c).
 pub fn with_components(g: &Game, objs: Vec<ObjectId>) -> Vec<ObjectId> {
     let mut out = Vec::with_capacity(objs.len());
     for o in objs {
@@ -379,7 +380,9 @@ pub fn with_components(g: &Game, objs: Vec<ObjectId>) -> Vec<ObjectId> {
         if let Some(sibs) = g.merges.left_together.get(&o) {
             let zone = g.obj(o).zone;
             for s in sibs {
-                if !out.contains(s) && g.is_live(*s) && g.obj(*s).zone == zone {
+                let there = g.obj(*s).zone;
+                let split = [zone, there].contains(&Zone::Command);
+                if !out.contains(s) && g.is_live(*s) && (there == zone || split) {
                     out.push(*s);
                 }
             }

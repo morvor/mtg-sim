@@ -728,6 +728,10 @@ pub struct GameObject {
     /// being revealed (`discard_rules::as_known_to_its_effect`).
     #[serde(default)]
     pub undefined: bool,
+    /// The zone a token or a copy of a card was in as it ceased to exist there (CR 704.5d,
+    /// 704.5e), which leaves it in no zone.
+    #[serde(default)]
+    pub ceased_in: Option<ZoneKind>,
 }
 
 /// Status a permanent had as it last existed on the battlefield ("if it was attacking",
@@ -918,6 +922,7 @@ impl GameObject {
             left_battlefield: None,
             dealt_damage: (false, false),
             undefined: false,
+            ceased_in: None,
         }
     }
 

@@ -262,3 +262,73 @@ fn creatures_that_died_are_read_as_they_last_existed_on_the_battlefield() {
     assert_eq!(dinosaur.len(), 1, "{}", t.dump_log());
     assert_eq!(t.pt(dinosaur[0]), (total, total), "{}", t.dump_log());
 }
+
+// --- 5. Cards returned to a hand this way ----------------------------------------------------
+
+#[test]
+fn only_what_got_to_the_hand_was_returned_to_the_hand_this_way() {
+    cr!("608.2c", "614.6", "903.9b", "704.5d");
+    interp!("put-a-card-this-way-asks-where-it-went");
+    ruling!(
+        "The Eagles Are Coming!",
+        "Any creature tokens that were returned to your hand are counted by the delayed triggered ability. You'll get a Bird Soldier token for each of them."
+    );
+    // P0's commander Isamaru and another creature of theirs are returned; Isamaru goes to the
+    // command zone instead if `command`.
+    for command in [false, true] {
+        let board = |other: &str| {
+            let mut t = main_phase();
+            t.g.config.variant = Variant::Commander;
+            let hound = t.battlefield(P0, "Isamaru, Hound of Konda");
+            t.g.obj_mut(hound).is_commander = true;
+            let second = match other {
+                "Goblin Token" => {
+                    cast_resolve(&mut t, P0, "Dragon Fodder", &[]);
+                    t.named_on_battlefield(other)[0]
+                }
+                _ => t.battlefield(P0, other),
+            };
+            t.answer_yes(P0, command);
+            (t, [obj(hound), obj(second)])
+        };
+        let hands = usize::from(!command);
+        // "Return any number of target nonland, nontoken permanents you control to their
+        // owners' hands. Draw a card for each card returned to your hand this way."
+        let (mut t, both) = board("Grizzly Bears");
+        for _ in 0..3 {
+            t.library_top(P0, "Island");
+        }
+        mana_for(&mut t, P0, "Paradoxical Outcome");
+        let outcome = t.hand(P0, "Paradoxical Outcome");
+        t.answer_targets(P0, &both);
+        t.cast(P0, outcome).go();
+        t.resolve_all();
+        assert_eq!(t.g.command.len(), usize::from(command));
+        assert_eq!(t.hand_size(P0), 2 * (1 + hands), "{}", t.dump_log());
+        // "Return one or two target nonland permanents to their owners' hands. Then if you
+        // control a Merfolk, create a 1/1 white and blue Merfolk creature token for each
+        // permanent returned to its owner's hand this way."
+        let (mut t, both) = board("Goblin Token");
+        t.battlefield(P0, "Merfolk of the Pearl Trident");
+        mana_for(&mut t, P0, "Wanderwine Farewell");
+        let farewell = t.hand(P0, "Wanderwine Farewell");
+        t.cast(P0, farewell).targets(&both).go();
+        t.resolve_all();
+        let merfolk = t.named_on_battlefield("Merfolk Token").len();
+        assert_eq!(merfolk, 1 + hands, "{}", t.dump_log());
+        // "Return any number of target creatures you own to your hand [kicked]. At the
+        // beginning of the next upkeep, create a 4/4 white Bird Soldier creature token with
+        // flying for each creature returned to your hand this way."
+        let (mut t, both) = board("Goblin Token");
+        mana_for(&mut t, P0, "The Eagles Are Coming!");
+        t.lands(P0, "Plains", 4);
+        let eagles = t.hand(P0, "The Eagles Are Coming!");
+        t.cast(P0, eagles).kicked(true).targets(&both).go();
+        t.resolve_all();
+        assert!(!t.on_battlefield(both[1].object().unwrap()));
+        t.advance_to(P1, Step::Upkeep);
+        t.resolve_all();
+        let birds = t.named_on_battlefield("Bird Soldier Token").len();
+        assert_eq!(birds, 1 + hands, "{}", t.dump_log());
+    }
+}

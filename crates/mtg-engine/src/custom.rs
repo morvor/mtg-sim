@@ -33,6 +33,11 @@ pub const IN_CASTERS_HAND: &str = "in_casters_hand";
 /// Wash Away), whoever cast it: `Filter::CastFrom(ZoneKind::Hand)` is about the caster's.
 pub const CAST_FROM_OWNERS_HAND: &str = "cast_from_owners_hand";
 
+/// A card or token an effect put into a hand ("for each creature returned to your hand this
+/// way", The Eagles Are Coming!), also one that has left it or ceased to exist there since (CR
+/// 704.5d): not a commander put into the command zone instead (CR 903.9b).
+pub const PUT_INTO_HAND: &str = "put_into_hand";
+
 pub fn custom_filter(g: &Game, name: &str, id: ObjectId, ctx: &Ctx) -> bool {
     let _ = (g, id, ctx);
     // Filters evaluated by keyword implementations (e.g. convoke, CR 702.51c).
@@ -116,6 +121,10 @@ pub fn custom_filter(g: &Game, name: &str, id: ObjectId, ctx: &Ctx) -> bool {
             }
             _ => false,
         },
+        PUT_INTO_HAND => {
+            let o = g.obj(id);
+            o.zone.kind().or(o.ceased_in) == Some(crate::ability::ZoneKind::Hand)
+        }
         CAST_FROM_OWNERS_HAND => {
             let o = g.obj(id);
             o.stack

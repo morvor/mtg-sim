@@ -2955,9 +2955,10 @@ Left by the review fixes of work item cr-update-2026-11 (Dec 12).
 - **"A spell ... from your graveyard" is read as from any graveyard** (S; `oracle/patterns/triggers.rs`, the spell filter's "from your graveyard"
   and "from a graveyard" give the same `Filter::CastFrom(Graveyard)`): a trigger on casting such a spell would also trigger on one you cast
   from another player's graveyard (Wrexial, the Risen Deep). `r601_cost_by_cast_zone.rs` and `spell_cost_grammar.rs` ask whose it is.
-- **"For each card returned to your hand this way" counts a commander put into the command zone instead** (S; Paradoxical Outcome, The Eagles
-  Are Coming!, Wanderwine Farewell). By the register's `put-a-card-this-way-asks-where-it-went` (provisional) a clause that names the
-  destination asks where the card went, as "for each card put into your hand this way" already does; these count what was returned (`Var(0)`).
+- **Break Out leaves a creature card Containment Priest exiles in exile** (S; `oracle/patterns/conditions_this_way.rs`,
+  `if_you_do_after_conditional_may`): "If you didn't put the revealed card onto the battlefield this way, put it into your hand" asks, by
+  `put-a-card-this-way-asks-where-it-went`, whether it got there; it didn't, and the effect can find the card in exile (400.7j), so it would go
+  to the hand. The pattern reads only "a card", and `Var(0)` holds only what got onto the battlefield.
 - **Over the Top still takes 0.6 s to compile in a debug build** (S, speed only; Morphic Tide 2.8 s -> 0.3 s): the patterns that split a clause at
   ", " and " and " try each part with and without the comma left at its end. Refusing clauses that end with a comma halves it, but Warren
   Weirding ("creates two 1/1 black Goblin Rogue creature tokens, and those tokens gain haste") needs one.

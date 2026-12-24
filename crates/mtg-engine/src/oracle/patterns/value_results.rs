@@ -1665,6 +1665,13 @@ pub fn this_way_sel(r: &str, b: &Builder) -> Option<(Sel, String)> {
             ])),
             Filter::InZone(ZoneKind::Graveyard),
         )))
+    } else if head.contains(" returned to ") {
+        // "Returned to your hand this way": those that got there (register
+        // `put-a-card-this-way-asks-where-it-went`).
+        Sel::Before(Box::new(Sel::Matching(
+            Box::new(Sel::Var(vars::IT)),
+            Filter::Custom(crate::custom::PUT_INTO_HAND.into()),
+        )))
     } else if [vars::IT, DISCARDED].contains(&var) {
         Sel::Before(Box::new(Sel::Var(var)))
     } else if head.ends_with(" revealed") {
