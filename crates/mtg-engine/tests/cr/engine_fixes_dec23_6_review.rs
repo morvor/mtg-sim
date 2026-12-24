@@ -1,6 +1,10 @@
-//! Review of the engine fixes of `engine_fixes_dec23_6.rs`, further boards: cards that were a
-//! melded permanent before the effect that counts or chooses them.
+//! Review of the engine fixes of `engine_fixes_dec23_6.rs`: further boards for its points (cards
+//! that were a melded permanent before, copies of Primal Clay, cards returned to a hand or
+//! discarded into a hidden zone, spells cast from an opponent's hand, payments with several mana
+//! abilities that cost mana).
 
+use crate::engine_fixes_dec23_6::check;
+use crate::r601_audit_common::can_cast;
 use crate::r614_audit_common::{cast_resolve, mana_for, obj, supported};
 use mtg_engine::card::card;
 use mtg_engine::game::Variant;
@@ -748,4 +752,87 @@ fn a_spell_cast_from_an_opponents_graveyard_isnt_cast_from_yours() {
         t.resolve_all();
         assert_eq!(t.hand_size(P0) - hand, 2, "{watcher}: {}", t.dump_log());
     }
+}
+
+// --- 9. Payments with several mana abilities that cost mana ------------------------------------
+
+#[test]
+fn a_mana_ability_that_costs_mana_pays_for_another() {
+    cr!("605.3a", "601.2g", "106.4");
+    // "{U/R}, {T}: Add {U}{U}, {U}{R}, or {R}{R}." makes the {U} for "{W/U}, {T}: Add {W}{W},
+    // {W}{U}, or {U}{U}.", also if none of the mana it makes is needed otherwise.
+    let lands = ["Mystic Gate", "Cascade Bluffs", "Mountain"];
+    check(
+        &lands,
+        &["{W}", "{W}{W}{U}", "{W}{U}{R}", "{C}{C}{R}"],
+        &["{W}{W}{U}{1}", "{W}{C}", "{B}"],
+    );
+    let mut t = main_phase();
+    for land in lands {
+        t.battlefield(P0, land);
+    }
+    let giant = t.battlefield(P1, "Hill Giant");
+    let swords = t.hand(P0, "Swords to Plowshares");
+    assert!(can_cast(&mut t, P0, swords, CastMethod::Normal));
+    t.cast(P0, swords).target(obj(giant)).go();
+    t.resolve_all();
+    assert_eq!(t.life(P1), 23);
+    // "{2}, {T}: Add one mana of any color."
+    check(
+        &["Celestial Prism", "Izzet Signet", "Forest"],
+        &["{B}", "{U}{R}"],
+        &["{B}{1}", "{C}"],
+    );
+    // Three in a row: the Swamp pays for the Izzet Signet, that for the Dimir Signet, and that
+    // for the Mossfire Valley.
+    check(
+        &["Izzet Signet", "Dimir Signet", "Mossfire Valley", "Swamp"],
+        &["{R}{W/U}{R}{G}", "{R}{R}{G}{B}"],
+        &["{R}{R}{G}{G}", "{5}"],
+    );
+    let signets = ["Izzet", "Golgari", "Selesnya", "Boros", "Dimir"].map(|s| format!("{s} Signet"));
+    let mut all: Vec<&str> = signets.iter().map(|s| s.as_str()).collect();
+    all.push("Wastes");
+    check(&all, &["{1}{W}{U}{B}{R}{G}"], &["{7}", "{C}{W}"]);
+}
+
+#[test]
+fn a_mana_ability_that_costs_mana_is_activated_more_than_once() {
+    cr!("605.3a", "601.2g", "106.4");
+    // "{T}: Add {G}." "{1}: Add {R} or {W}." and "{T}: Add {C}{C}."
+    check(
+        &["Skyshroud Elf", "Sol Ring"],
+        &["{1}{R}{R}", "{R}{W}{R}", "{G}{R}{W}"],
+        &["{R}{R}{R}{1}", "{U}"],
+    );
+    // "{T}: Add three mana of any one color.": one {U} for a Signet, whose {G} pays for the
+    // other, or one for each.
+    check(
+        &["Selesnya Signet", "Golgari Signet", "Gilded Lotus"],
+        &["{R/G}{B/W}{W}{U}{G}", "{U}{U}{B}{G}{W}"],
+        &["{U}{U}{U}{G}", "{U}{R}"],
+    );
+}
+
+#[test]
+fn the_permanent_that_gives_the_mana_ability_is_sacrificed_after_one_that_pays_for_a_signet() {
+    cr!("605.3b", "604.2", "611.3a");
+    // "All Slivers have 'Sacrifice this permanent: Add {B}{B}.'": the Metallic Sliver first,
+    // for the Signet's {1}, then the Basal Sliver.
+    for slivers in [
+        ["Basal Sliver", "Metallic Sliver"],
+        ["Metallic Sliver", "Basal Sliver"],
+    ] {
+        check(
+            &[&slivers[..], &["Izzet Signet"]].concat(),
+            &["{U}{R}{B}{B}{B}", "{B}{B}{B}{B}"],
+            &["{U}{R}{B}{B}{B}{B}"],
+        );
+    }
+    // "All Slivers have '{T}: Add one mana of any color.'": both are tapped for mana first.
+    check(
+        &["Basal Sliver", "Gemhide Sliver"],
+        &["{G}{R}{B}{B}{B}{B}"],
+        &["{G}{R}{W}{B}{B}{B}"],
+    );
 }

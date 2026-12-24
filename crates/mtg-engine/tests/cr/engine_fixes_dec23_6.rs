@@ -504,7 +504,7 @@ fn payable(t: &TestGame, cost: &str) -> bool {
     planned
 }
 
-fn check(permanents: &[&str], yes: &[&str], no: &[&str]) {
+pub(crate) fn check(permanents: &[&str], yes: &[&str], no: &[&str]) {
     let mut t = TestGame::new(2);
     for p in permanents {
         supported(p);

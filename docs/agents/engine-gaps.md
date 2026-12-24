@@ -2451,9 +2451,11 @@ docs/agents/items/layers-perf-1.md, Review), not fixed there.
   an object tapped for one planned cost is then sacrificed for another (Springleaf Drum's creature; the register's
   `mana-abilities-planned-with-the-objects-their-costs-take`), and one where a creature whose own mana ability sacrifices
   something is then sacrificed for the cost of the one that costs mana (Priest of Yawgmoth, for Selvala, Heart of the
-  Wilds with Phyrexian Altar). Of two or more, the first must cost one mana and take nothing but its own permanent, and at
-  most 12 ways to pay for the first ones are tried (`mana_abilities/filters.rs`, `plan_with_several`). Underestimates; no
-  plan has mana that can't be made. Size: M.
+  Wilds with Phyrexian Altar). Of several that cost mana, each but the last must take no other object for its cost, nor
+  may what pays that cost (Krark-Clan Ironworks sacrificed to itself for School of the Unseen, with Skyshroud Elf and a
+  Swamp, for {R}{U}), and at most eight activations of them are planned, one that neither taps nor sacrifices its
+  permanent at most three times (`mana_abilities/filters.rs`, `plan_with_several`, `Outline`). Underestimates; no plan
+  has mana that can't be made. Size: M.
 - **Two type-dependent triggered mana abilities on a source with more than 16 ways** (two Kinnan, Bonder Prodigy
   with Axebane Guardian and two other creatures with defender): planned for each type one unit could be, with what
   both add for the mana surely made (`each_type_of_one_unit`), so a payment needing their mana of two different

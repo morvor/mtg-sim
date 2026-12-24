@@ -2808,16 +2808,58 @@ fn sources_inner(
     };
     // Prefer cheap, less flexible sources first: among equally cheap abilities, those of
     // permanents that make fewer types of mana, so a payment of {R} taps a Mountain
-    // rather than a Volcanic Island and keeps the island's {U} available.
+    // rather than a Volcanic Island and keeps the island's {U} available. One that gives others
+    // the ability it's sacrificed for comes after them.
+    let givers = givers(g, &out);
     out.sort_by_cached_key(|s| {
         (
             s.cost_rank,
             s.units.iter().map(|u| u.len()).sum::<usize>(),
             flex_of(s.obj),
+            s.sacrifices() && givers.contains(&s.obj),
             s.obj,
         )
     });
     out
+}
+
+/// The permanents among `sources` sacrificed for their own mana that give others of them the
+/// mana ability they're sacrificed for ("All Slivers have 'Sacrifice this permanent: Add
+/// {B}{B}.'", Basal Sliver): they lose it as that one leaves the battlefield (CR 604.2, 611.3a).
+fn givers(g: &Game, sources: &[ManaSource]) -> Vec<ObjectId> {
+    fn given(m: &Modification) -> Option<&Ability> {
+        match m {
+            Modification::AddAbility(a) => Some(a),
+            _ => None,
+        }
+    }
+    let gives = |o: ObjectId| -> Vec<&Ability> {
+        let statics = g.obj(o).chars.abilities.iter().map(|a| match &a.kind {
+            AbilityKind::Static(StaticAbility {
+                effect: StaticEffect::Continuous { mods, .. },
+                ..
+            }) => mods.as_slice(),
+            _ => &[],
+        });
+        statics.flatten().filter_map(given).collect()
+    };
+    let gone = |s: &&ManaSource| s.offer.is_none() && s.sacrifices();
+    let mut out = Vec::new();
+    for s in sources.iter().filter(gone) {
+        let given = gives(s.obj);
+        let has = |t: &ManaSource| given.iter().any(|a| same_words(a, &t.ability));
+        let others = || sources.iter().filter(gone).filter(|t| t.obj != s.obj);
+        if !given.is_empty() && !out.contains(&s.obj) && others().any(has) {
+            out.push(s.obj);
+        }
+    }
+    out
+}
+
+/// Whether two abilities do the same (they're one, or two like each other).
+fn same_words(a: &Ability, b: &Ability) -> bool {
+    let words = |a: &Ability| crate::ability::without_ability_uids(|| format!("{:?}", a.kind));
+    a.uid == b.uid || words(a) == words(b)
 }
 
 /// The most uses of one special action planned for a payment.
@@ -5536,7 +5578,6 @@ pub(crate) fn activate_plan(
     reserve: Option<ObjectId>,
     enough: impl Fn(&Game, usize) -> bool,
 ) -> Option<()> {
-    let plan = &granters_last(g, p, plan);
     let infos = planned_infos(plan, spend);
     // What comes to be meanwhile (a card drawn for mana, a permanent Hostage Taker gives back as
     // it's sacrificed for mana) isn't planned for anything: the player may choose it for a cost
@@ -5566,57 +5607,6 @@ pub(crate) fn activate_plan(
     Some(())
 }
 
-/// `plan` with each permanent that gives others the mana abilities planned for them ("All Slivers
-/// have 'Sacrifice this permanent: Add {B}{B}.'", Basal Sliver) sacrificed for its own mana after
-/// theirs: they lose the abilities as it leaves the battlefield (CR 611.3a, 604.2).
-fn granters_last(g: &Game, p: PlayerId, plan: &Plan) -> Plan {
-    let gives = |o: ObjectId| {
-        g.obj(o).chars.abilities.iter().any(|a| match &a.kind {
-            AbilityKind::Static(StaticAbility {
-                effect: StaticEffect::Continuous { mods, .. },
-                ..
-            }) => mods.iter().any(|m| {
-                matches!(
-                    m,
-                    Modification::AddAbility(_) | Modification::AddAbilitiesOf { .. }
-                )
-            }),
-            _ => false,
-        })
-    };
-    let goes = |s: &ManaSource| s.offer.is_none() && s.sac_info().self_sac && gives(s.obj);
-    if plan.len() < 2
-        || plan.iter().any(|(s, _)| s.mana.is_some())
-        || !plan.iter().any(|(s, _)| goes(s))
-    {
-        return plan.clone();
-    }
-    let mut left = plan.clone();
-    let mut out = Plan::new();
-    let mut now = std::borrow::Cow::Borrowed(g);
-    while !left.is_empty() {
-        // The first whose loss leaves the others their abilities.
-        let keeps = |k: usize| -> Option<Option<Game>> {
-            if !goes(&left[k].0) {
-                return Some(None);
-            }
-            let then = without(&now, p, left[k].0.obj);
-            let others = left.iter().enumerate().filter(|(i, _)| *i != k);
-            let mut others = others.filter(|(_, (s, _))| s.offer.is_none());
-            others
-                .all(|(_, (s, _))| ability_now(&then, s).is_some())
-                .then_some(Some(then))
-        };
-        let next = (0..left.len()).find_map(|k| keeps(k).map(|then| (k, then)));
-        let (k, then) = next.unwrap_or((0, None));
-        if let Some(then) = then {
-            now = std::borrow::Cow::Owned(then);
-        }
-        out.push(left.remove(k));
-    }
-    out
-}
-
 /// The planned mana ability as its permanent has it now: another one just like it, if what gave
 /// it that one is gone (each of two Basal Slivers gives both of them one).
 fn ability_now(g: &Game, s: &ManaSource) -> Option<u64> {
@@ -5624,9 +5614,9 @@ fn ability_now(g: &Game, s: &ManaSource) -> Option<u64> {
     if has.iter().any(|a| a.uid == s.ability.uid) {
         return Some(s.ability.uid);
     }
-    let words = |a: &Ability| crate::ability::without_ability_uids(|| format!("{:?}", a.kind));
-    let planned = words(&s.ability);
-    has.iter().find(|a| words(a) == planned).map(|a| a.uid)
+    has.iter()
+        .find(|a| same_words(a, &s.ability))
+        .map(|a| a.uid)
 }
 
 /// Activates a planned mana ability, or takes a planned special action, as a cost is paid (CR
