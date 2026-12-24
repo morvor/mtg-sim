@@ -11,7 +11,7 @@ fn paper_cards_with_an_online_only_oracle_printing() {
     for (name, set) in [
         ("City of Traitors", "tpr"),
         ("Fastbond", "vma"),
-        ("Memnite", "td2"),
+        ("Phyrexian Juggernaut", "td2"),
         ("Raging Goblin", "oana"),
         ("Pyrogoyf", "aa2"),
         // Fallen Empires; its oracle record is Masters Edition's.
