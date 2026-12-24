@@ -328,6 +328,9 @@ errors in Grand Melee, which are in engine-gaps.md.
 
 The second reviewer found no wrong assertion in the 108 changed test files. The first played 350 random games with 71 cards the changes
 touch, without a crash, hang or rule violation. Every regression test of this item was run against the engine without its fix, and fails.
+The engine agreed with the clean-room references everywhere they were compared: state-based actions and triggers in 835 settle loops (595
+recorded from the state-trigger and related tests, 51 stress boards, 189 from 24 random games), targets and resolution in 384 records (its
+scenarios and 16 random games).
 
 ## What's left
 
