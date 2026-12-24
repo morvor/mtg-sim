@@ -97,10 +97,15 @@ pub fn effects(
         name,
         "Clone"
             | "Phyrexian Metamorph"
+            | "Balduvian Trading Post"
             | "Heart of Yavimaya"
+            | "Kjeldoran Outpost"
+            | "Lake of the Dead"
             | "Lotus Vale"
             | "Mox Diamond"
+            | "Scorched Ruins"
             | "Sheltered Valley"
+            | "Soldevi Excavations"
             | "Breeding Pool"
             | "Stuffy Doll"
             | "Black Vise"
@@ -561,19 +566,34 @@ pub fn effects(
                 },
             ),
         )],
-        "Heart of Yavimaya" => vec![e(
-            "sacrifice a forest",
-            if_you_do(
-                id(),
-                false,
-                Template::Sacrifice {
-                    player: PlayerExpr::You,
-                    filter: ObjFilter::any().subtype("Forest"),
-                    count: Some(1),
-                },
-            ),
-        )],
-        "Lotus Vale" => vec![e(
+        "Balduvian Trading Post"
+        | "Heart of Yavimaya"
+        | "Kjeldoran Outpost"
+        | "Lake of the Dead"
+        | "Soldevi Excavations" => {
+            // "Sacrifice a Forest", "sacrifice an untapped Island".
+            let land = |subtype: &str| ObjFilter::any().subtype(subtype);
+            let (hint, filter) = match name {
+                "Balduvian Trading Post" => ("untapped mountain", land("Mountain").tapped(false)),
+                "Heart of Yavimaya" => ("sacrifice a forest", land("Forest")),
+                "Kjeldoran Outpost" => ("sacrifice a plains", land("Plains")),
+                "Lake of the Dead" => ("sacrifice a swamp instead", land("Swamp")),
+                _ => ("untapped island", land("Island").tapped(false)),
+            };
+            vec![e(
+                hint,
+                if_you_do(
+                    id(),
+                    false,
+                    Template::Sacrifice {
+                        player: PlayerExpr::You,
+                        filter,
+                        count: Some(1),
+                    },
+                ),
+            )]
+        }
+        "Lotus Vale" | "Scorched Ruins" => vec![e(
             "sacrifice two",
             if_you_do(
                 id(),
@@ -691,10 +711,15 @@ pub const CORPUS: &[&str] = &[
     "Melira, Sylvok Outcast",
     "Clone",
     "Phyrexian Metamorph",
+    "Balduvian Trading Post",
     "Heart of Yavimaya",
+    "Kjeldoran Outpost",
+    "Lake of the Dead",
     "Lotus Vale",
     "Mox Diamond",
+    "Scorched Ruins",
     "Sheltered Valley",
+    "Soldevi Excavations",
     "Breeding Pool",
     "Stuffy Doll",
     "Black Vise",

@@ -74,6 +74,9 @@ impl Game {
         &mut self,
         moves: Vec<MoveEv>,
     ) -> (Vec<Option<ObjectId>>, Vec<bool>) {
+        // CR 701.24g: the cards put on top of libraries at the same time as these moves (not
+        // those of the events they cause).
+        let placed_on_top = std::mem::take(&mut self.zones.placed_on_top);
         for m in &moves {
             // (Or a newly created object that hasn't been put anywhere yet, `can_move`.)
             if !self.is_new_object(m.obj) {
@@ -330,14 +333,24 @@ impl Game {
             if n == positioned {
                 for (library, by) in shuffles.drain(..) {
                     self.shuffle_library_by(library, by);
+                    crate::shuffle_rules::put_back_on_top(self, library, &placed_on_top);
                 }
             }
             match e {
-                ReplEvent::Move(m) => {
-                    let r = match were.remove(&m.obj) {
+                ReplEvent::Move(mut m) => {
+                    let was = were.remove(&m.obj);
+                    m.obj = crate::shuffle_rules::still_in_its_library(self, m.obj);
+                    let shuffled = match (m.pos, m.to) {
+                        (LibraryPosition::Shuffled, Zone::Library(p)) => Some(p),
+                        _ => None,
+                    };
+                    let r = match was {
                         Some(was) if self.is_live(m.obj) => self.leave_as(was, m, lookback.clone()),
                         _ => self.perform_move(m, lookback.clone()),
                     };
+                    if let Some(p) = shuffled {
+                        crate::shuffle_rules::put_back_on_top(self, p, &placed_on_top);
+                    }
                     if out[i].is_none() {
                         out[i] = r;
                     }
@@ -347,6 +360,7 @@ impl Game {
         }
         for (library, by) in shuffles {
             self.shuffle_library_by(library, by);
+            crate::shuffle_rules::put_back_on_top(self, library, &placed_on_top);
         }
         // An object moved by the instructions that replaced its move (CR 614.6) is what they
         // made of it (a creature was destroyed all the same, Fumigate's ruling); so is a melded
@@ -506,7 +520,10 @@ impl Game {
             && o.kind != ObjKind::StackAbility
     }
 
-    /// The player who will control a permanent entering the battlefield with this move.
+    /// The player a permanent enters the battlefield under the control of with this move by
+    /// default: for a permanent spell, the player who put it onto the stack, though an effect
+    /// that gave another player control of it goes on applying to the permanent (CR 110.2b;
+    /// [`Game::entering_controller`]).
     pub fn entry_controller(&self, m: &MoveEv) -> PlayerId {
         let o = self.obj(m.obj);
         m.etb
@@ -584,7 +601,7 @@ impl Game {
         let mut entries: Vec<Option<(usize, ReplEvent)>> =
             slots.iter().map(|i| Some(finals[*i].clone())).collect();
         let controller = |g: &Game, e: &ReplEvent| match e {
-            ReplEvent::Move(m) => g.entry_controller(m),
+            ReplEvent::Move(m) => g.entering_controller(m),
             _ => g.turn.active,
         };
         // Each player's objects are listed (and, by default, given timestamps) in an order
@@ -744,7 +761,12 @@ impl Game {
     ) -> Option<ObjectId> {
         // "As this enters" choices are part of the move: no trigger check happens in the
         // middle of it (see `trigger_timing`).
-        self.atomically(|g| g.perform_move_now(m, lookback))
+        let from = self.obj(m.obj).zone;
+        let to = self.atomically(|g| g.perform_move_now(m, lookback));
+        if let Zone::Outside(p) = from {
+            crate::limited_basics::stock(self, p);
+        }
+        to
     }
 
     fn perform_move_now(
@@ -788,7 +810,9 @@ impl Game {
         if from == Zone::Exile && kind == ObjKind::CardCopy {
             crate::designations::prepared_copy_left_exile(self, old_id);
         }
-        let old_controller = self.obj(old_id).controller;
+        // Who'll control the permanent it becomes, by default and as it is.
+        let default_controller = self.entry_controller(&m);
+        let entering_controller = self.entering_controller(&m);
         let old_was_creature = self.obj(old_id).is_creature();
         // An Aura, Equipment, or Fortification leaving the battlefield becomes unattached.
         let was_attached_to = if from == Zone::Battlefield {
@@ -882,20 +906,11 @@ impl Game {
         }
         match m.to {
             Zone::Battlefield => {
-                let controller = m
-                    .etb
-                    .controller
-                    .or(if from == Zone::Stack {
-                        Some(old_controller)
-                    } else {
-                        None
-                    })
-                    .or(m.by)
-                    .unwrap_or(self.obj(new_id).owner);
+                let controller = entering_controller;
                 {
                     let n = &mut self.objects[new_id.0 as usize];
                     n.controller = controller;
-                    n.base_controller = controller;
+                    n.base_controller = default_controller;
                     n.tapped = m.etb.tapped;
                     n.summoning_sick = true;
                     n.cast = m.etb.cast.clone().map(Box::new);
@@ -1199,7 +1214,14 @@ impl Game {
         // Where in the library it went, for every player to know (Tolarian Contempt's
         // ruling; `zones::library_position_event`).
         if let Zone::Library(p) = m.to {
-            if let Some(e) = crate::zones::library_position_event(p, new_id, m.pos) {
+            // CR 401.7: the bottom, if the library had too few cards.
+            let pos = match m.pos {
+                LibraryPosition::FromTop(n) if self.player(p).library.len() <= n as usize => {
+                    LibraryPosition::Bottom
+                }
+                pos => pos,
+            };
+            if let Some(e) = crate::zones::library_position_event(p, new_id, pos) {
                 self.emit(e);
             }
         }
@@ -1330,46 +1352,14 @@ impl Game {
     /// Only the instructions left by the events of the current [`Game::rider_scope`] run:
     /// those of an event still being modified wait for it.
     pub(crate) fn run_post_replacement_effects_now(&mut self) {
-        let log = crate::replace_log::post_begin();
-        self.run_post_replacement_effects_queue();
-        crate::replace_log::followup_end(self, log);
-    }
-
-    fn run_post_replacement_effects_queue(&mut self) {
         // They come after the event (CR 121.7, 615.5), so the effects there by then apply to
         // them, not those kept for the event (`Game::open_batch_statics`): a Nefarious Lich
         // that Lich's Mirror shuffled into the library doesn't replace the life gained as
         // "your life total becomes 20".
         let statics = self.zones.batch_statics.take();
-        let mut batch = std::collections::VecDeque::new();
-        loop {
-            let floor = self.rider_floor.min(self.post_replacement_effects.len());
-            let queued = self.post_replacement_effects.split_off(floor);
-            for item in queued.into_iter().rev() {
-                batch.push_front(item);
-            }
-            let Some((mut c, e)) = batch.pop_front() else {
-                break;
-            };
-            if c.nums.remove(&crate::replacement::FOLLOW_IT).is_some() {
-                if let Some(v) = c.vars.get_mut(&vars::IT) {
-                    for e in v.iter_mut() {
-                        if let Entity::Object(o) = e {
-                            *o = self.current(*o);
-                        }
-                    }
-                }
-            }
-            // CR 614.5: the replacement effects that already applied to the event this
-            // effect replaced don't apply to the events it causes.
-            if c.repl_applied.is_empty() {
-                self.exec(&e, &mut c);
-            } else {
-                self.repl_context.push(std::mem::take(&mut c.repl_applied));
-                self.exec(&e, &mut c);
-                self.repl_context.pop();
-            }
-        }
+        let log = crate::replace_log::post_begin();
+        crate::followup_loops::run(self);
+        crate::replace_log::followup_end(self, log);
         self.zones.batch_statics = statics;
     }
 
@@ -1789,7 +1779,11 @@ impl Game {
         let outer_regenerated = self.zones.regenerated_instead.replace(Vec::new());
         let prev_waiting = self.zones.instead_waiting.replace(vec![]);
         let log = crate::replace_log::batch_begin();
-        for obj in objs {
+        let mut order: Vec<usize> = (0..objs.len()).collect();
+        self.sort_by_affected_controller(&mut order, |i| objs[*i]);
+        let mut slots: Vec<usize> = Vec::new();
+        for slot in order {
+            let obj = objs[slot];
             // (One may leave as an earlier one's destruction is replaced: "destroy this
             // Aura instead", CR 702.89a.)
             // Not a phased-out permanent (CR 702.26b; see `destroy_by`).
@@ -1818,6 +1812,7 @@ impl Game {
                 match e {
                     ReplEvent::Destroy { obj, source, by } => {
                         let owner = self.obj(obj).owner;
+                        slots.push(slot);
                         causes.push((source, by));
                         moves.push(MoveEv {
                             obj,
@@ -1835,6 +1830,13 @@ impl Game {
         }
         let log = crate::replace_log::batch_end(&log);
         crate::replace_log::batch_performed(&log);
+        // (They're moved in the order given; only the choices above were made in APNAP order.)
+        let mut destroyed: Vec<_> = slots
+            .into_iter()
+            .zip(moves.into_iter().zip(causes))
+            .collect();
+        destroyed.sort_by_key(|(slot, _)| *slot);
+        let (moves, causes): (Vec<_>, Vec<_>) = destroyed.into_iter().map(|(_, x)| x).unzip();
         let regenerated = std::mem::replace(&mut self.zones.regenerated_instead, outer_regenerated)
             .unwrap_or_default();
         let instead =
@@ -1871,6 +1873,22 @@ impl Game {
         self.run_post_replacement_effects();
         crate::replace_log::followup_end(self, log);
         res.into_iter().flatten().collect()
+    }
+
+    /// Sorts what simultaneous events happen to (each one's permanent: `obj`) by its
+    /// controller, in APNAP order: where several players choose among replacement effects for
+    /// events that happen at the same time, they choose in that order (CR 101.4, 616.1). One
+    /// player's keep their order.
+    pub(crate) fn sort_by_affected_controller<T>(
+        &self,
+        items: &mut [T],
+        obj: impl Fn(&T) -> ObjectId,
+    ) {
+        let apnap = self.apnap();
+        items.sort_by_key(|x| {
+            let p = self.obj(obj(x)).controller;
+            apnap.iter().position(|q| *q == p).unwrap_or(usize::MAX)
+        });
     }
 
     /// Keys of all regeneration replacement effects (shields and static regeneration).
@@ -2076,17 +2094,19 @@ impl Game {
                 // CR 613.7c: every counter of this kind gets the new counter's timestamp.
                 let ts = self.new_timestamp();
                 let ob = &mut self.objects[o.0 as usize];
-                *ob.counters.entry(kind.clone()).or_insert(0) += n;
+                let has = ob.counters.entry(kind.clone()).or_insert(0);
+                *has = has.saturating_add(n);
                 ob.counter_timestamps.insert(kind.clone(), ts);
             }
             Entity::Player(p) => {
-                *self.players[p.idx()]
+                let has = self.players[p.idx()]
                     .counters
                     .entry(kind.clone())
-                    .or_insert(0) += n;
+                    .or_insert(0);
+                *has = has.saturating_add(n);
             }
         }
-        self.history.counters_put += n;
+        self.history.counters_put = self.history.counters_put.saturating_add(n);
         self.dirty = true;
         self.emit(Event::CountersAdded {
             target,
@@ -2344,6 +2364,18 @@ impl Game {
 
     /// Deals several damage events simultaneously (e.g. combat damage, CR 510.2).
     pub fn deal_damage_batch(&mut self, events: Vec<(ObjectId, Entity, u32)>, combat: bool) {
+        self.deal_damage_events(events, combat, true);
+    }
+
+    /// [`Game::deal_damage_batch`]. Unless `finish`, the instructions prevention and
+    /// replacement effects leave for after the damage are left waiting for the caller to
+    /// perform (`followup_loops::run`).
+    pub(crate) fn deal_damage_events(
+        &mut self,
+        events: Vec<(ObjectId, Entity, u32)>,
+        combat: bool,
+        finish: bool,
+    ) {
         // The source may have left: it deals the damage as it last existed (CR 608.2h).
         // The recipient is the object as it is now.
         for (_, t, _) in &events {
@@ -2517,7 +2549,9 @@ impl Game {
         self.batch_hold -= 1;
         self.close_batch_statics(prev_batch_statics);
         self.end_losing_together(outer_losing);
-        self.run_post_replacement_effects();
+        if finish {
+            self.run_post_replacement_effects();
+        }
         crate::replace_log::followup_end(self, log);
         self.recompute();
     }
@@ -2578,7 +2612,8 @@ impl Game {
                         None => self.lose_life_from_damage(p, amount),
                     }
                 }
-                *self.history.damage_dealt_to_players.entry(p).or_insert(0) += amount;
+                let dealt = self.history.damage_dealt_to_players.entry(p).or_insert(0);
+                *dealt = dealt.saturating_add(amount);
                 if combat && src.is_commander {
                     // CR 903.10a
                     let key = crate::commander_rules::commander_damage_key(self, source);
@@ -3037,6 +3072,17 @@ impl Game {
             self.emit(Event::Unattached { obj, from: prev });
             crate::kw::became_unattached(self, obj);
         }
+    }
+
+    /// `obj` is no longer attached to anything, though nothing triggers on it: it phased in
+    /// after what it was attached to had gone (CR 702.26i-j).
+    pub(crate) fn unattach_quietly(&mut self, obj: ObjectId) {
+        let o = &mut self.objects[obj.0 as usize];
+        o.attached_to = None;
+        o.last_attached_to = None;
+        o.unattached_while = None;
+        self.dirty = true;
+        crate::kw::became_unattached(self, obj);
     }
 
     // ------------------------------------------------------------------

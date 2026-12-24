@@ -516,7 +516,12 @@ impl Game {
         } else {
             None
         };
-        for id in &to_destroy {
+        // CR 616.1: the players choose among replacement effects in APNAP order. (The
+        // permanents are moved in the order found.)
+        let mut in_apnap_order = to_destroy.clone();
+        self.sort_by_affected_controller(&mut in_apnap_order, |id| *id);
+        let destroyed_from = moves.len();
+        for id in &in_apnap_order {
             // Lethal damage destroys it: no spell or ability does (CR 701.8b, 704.5g–h).
             for e in self.replace(ReplEvent::Destroy {
                 obj: *id,
@@ -540,6 +545,7 @@ impl Game {
                 }
             }
         }
+        moves[destroyed_from..].sort_by_key(|m| to_destroy.iter().position(|o| *o == m.obj));
         let regenerated = std::mem::replace(&mut self.zones.regenerated_instead, outer_regenerated)
             .unwrap_or_default();
         let waiting =
@@ -560,6 +566,12 @@ impl Game {
                 source: None,
             });
         }
+        // Their owners decide in APNAP order (CR 101.4).
+        let apnap = self.apnap();
+        commander_moves.sort_by_key(|id| {
+            let owner = self.obj(*id).owner;
+            apnap.iter().position(|q| *q == owner).unwrap_or(usize::MAX)
+        });
         for id in commander_moves {
             let owner = self.obj(id).owner;
             if self.ask_yes_no(

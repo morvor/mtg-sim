@@ -51,6 +51,7 @@ pub fn spell_characteristics(
             method: opt.method.clone(),
             from: from.kind(),
             was_cast: true,
+            by: Some(p),
             turn: g.turn.number,
             ..Default::default()
         };

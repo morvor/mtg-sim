@@ -856,9 +856,6 @@ pub fn translate(g: &Group, known: &[&ObjSnap]) -> Result<Translated, Skip> {
     if first.state.limited_range {
         return Err("limited range of influence (CR 801; not in the reference)".into());
     }
-    if g.all().any(|r| r.loop_choice) {
-        return Err("a choice that would go on forever (CR 733.3; not in the reference)".into());
-    }
     if g.all().any(|r| r.state.objects.iter().any(|o| o.merged)) {
         return Err("a merged permanent (CR 731; not in the reference)".into());
     }

@@ -3,8 +3,8 @@
 //! effect, which the player who will control the land orders with the land's own
 //! replacement effect ("If this land would enter, sacrifice a Forest instead. If you do,
 //! put this land onto the battlefield.", Heart of Yavimaya). Applied first, it modifies an
-//! event that Heart's effect then replaces (CR 614.6) and doesn't apply again to the land
-//! Heart's effect puts onto the battlefield (CR 614.5): Heart enters untapped. Applied
+//! event that Heart's effect then replaces (CR 614.6), and how the land was to enter is
+//! kept (register `settled-entry-survives-its-own-instead`): Heart enters tapped. Applied
 //! second, it applies to that land, which was played all the same: Heart enters tapped.
 //! Found by the review of verified-refresh-final: the tapped term travelled with the land
 //! play's own move, and the engine never offered the second order.
@@ -65,10 +65,12 @@ fn play_exiled_heart(first: &str) -> (TestGame, ObjectId) {
 }
 
 #[test]
-fn heart_of_yavimaya_played_this_way_enters_tapped_or_not_as_its_player_orders_the_effects() {
+fn heart_of_yavimaya_played_this_way_enters_tapped_in_whichever_order_its_player_applies_the_effects(
+) {
     cr!("614.1d", "616.1", "616.1e", "616.1f", "614.5", "614.6");
     interp!("land-played-this-way-enters-tapped-is-ordered");
     interp!("land-play-replaced-by-its-own-instead-is-played");
+    interp!("settled-entry-survives-its-own-instead");
     ruling!(
         "Heart of Yavimaya",
         "You have to sacrifice a forest before this card is put onto the battlefield, and no matter how it is put onto the battlefield."
@@ -79,11 +81,12 @@ fn heart_of_yavimaya_played_this_way_enters_tapped_or_not_as_its_player_orders_t
         t.obj_now(heart).tapped,
         "Heart's effect first: enters tapped"
     );
-    // The tapped effect first: Heart's effect replaces the event it modified.
+    // The tapped effect first: Heart's effect replaces the event it modified, and the land
+    // it puts onto the battlefield enters as that event had it enter.
     let (t, heart) = play_exiled_heart("Lightstall Inquisitor");
     assert!(
-        !t.obj_now(heart).tapped,
-        "the tapped effect first: enters untapped"
+        t.obj_now(heart).tapped,
+        "the tapped effect first: enters tapped"
     );
     // The effect was made for the land play only.
     assert!(
@@ -178,13 +181,14 @@ fn assert_ordered_once(t: &TestGame, index: usize, first: &str) {
 }
 
 #[test]
-fn what_any_other_effect_says_is_ordered_with_the_permanents_own_effect_the_same_way() {
+fn what_any_other_effect_says_stays_when_the_permanents_own_effect_is_applied_after_it() {
     // P1's Kismet: "Artifacts, creatures, and lands your opponents control enter tapped."
     // Applied before "If this land would enter, sacrifice two untapped lands instead. If you
-    // do, put this land onto the battlefield.", it modifies the entering that effect replaces.
+    // do, put this land onto the battlefield.", it modifies the entering that effect
+    // replaces, and what it says of that entering stays.
     cr!("614.1d", "614.5", "614.6", "616.1e", "616.1f");
-    interp!("land-played-this-way-enters-tapped-is-ordered");
-    for (index, first, tapped) in [(0, "Kismet", false), (1, "Lotus Vale", true)] {
+    interp!("settled-entry-survives-its-own-instead");
+    for (index, first) in [(0, "Kismet"), (1, "Lotus Vale")] {
         let mut t = TestGame::new(2);
         t.battlefield(P1, "Kismet");
         t.lands(P0, "Forest", 2);
@@ -195,12 +199,12 @@ fn what_any_other_effect_says_is_ordered_with_the_permanents_own_effect_the_same
         assert_ordered_once(&t, index, first);
         assert!(t.on_battlefield(vale), "{first}: {}", t.dump_log());
         assert!(t.named_on_battlefield("Forest").is_empty(), "{first}");
-        assert_eq!(t.obj_now(vale).tapped, tapped, "{first} first");
+        assert!(t.obj_now(vale).tapped, "{first} first");
     }
     // Doubling Season: "If an effect would put one or more counters on a permanent you control,
     // it puts twice that many of those counters on that permanent instead.", as Perennation
     // returns Mox Diamond "with a hexproof counter and an indestructible counter on it".
-    for (index, first, n) in [(1, "Doubling Season", 1), (0, "Mox Diamond", 2)] {
+    for (index, first) in [(1, "Doubling Season"), (0, "Mox Diamond")] {
         let mut t = TestGame::new(2);
         t.battlefield(P0, "Doubling Season");
         for (land, n) in [("Plains", 1), ("Swamp", 1), ("Forest", 4)] {
@@ -217,7 +221,7 @@ fn what_any_other_effect_says_is_ordered_with_the_permanents_own_effect_the_same
         assert!(t.on_battlefield(mox), "{first}: {}", t.dump_log());
         assert!(t.in_graveyard(P0, "Island"), "{first}");
         for kind in ["hexproof", "indestructible"] {
-            assert_eq!(t.counters(mox, kind), n, "{first} first: {kind}");
+            assert_eq!(t.counters(mox, kind), 2, "{first} first: {kind}");
         }
     }
 }

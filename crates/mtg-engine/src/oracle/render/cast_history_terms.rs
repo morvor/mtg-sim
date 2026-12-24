@@ -116,13 +116,17 @@ impl Renderer<'_> {
         let [Condition::SelMatches(a, Filter::Custom(w)), Condition::Not(n)] = v else {
             return None;
         };
-        let Condition::SelMatches(b, Filter::Custom(z)) = n.as_ref() else {
+        let Condition::SelMatches(b, f) = n.as_ref() else {
+            return None;
+        };
+        // (Not an opponent's hand: that's elsewhere, too.)
+        let (z, Some(PlayerRel::You)) = history_atoms(f)? else {
             return None;
         };
         if w != ch::WAS_CAST || format!("{a:?}") != format!("{b:?}") {
             return None;
         }
-        let z = zone_from(z.strip_prefix(ch::CAST_FROM)?, None)?;
+        let z = zone_from(z.strip_prefix(ch::CAST_FROM)?, Some(PlayerRel::You))?;
         let s = self.sel(a, Case::Obj);
         Some(format!("you cast {s} from anywhere other than {z}"))
     }

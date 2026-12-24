@@ -78,9 +78,10 @@ afterwards).
    left out (nothing the reference's events show); "choose odd or even", a card name or a
    number are choices (the last two as one placeholder: our engine asks them as decisions
    the replay doesn't match, and what's chosen changes nothing the events show); "you gain
-   that much life plus N"; "sacrifice a [permanent]" instructions; a permanent's own "as
-   this enters" effect our ability language marks as a self-replacement (to apply it
-   first) is translated as the static ability it is; "enter as a copy ..., except
+   that much life plus N"; "sacrifice a [permanent]" instructions; the parts of a
+   permanent's own "enter as a copy" ability our ability language marks as
+   self-replacements (to apply them before the copy effect they complete: "if you do, it
+   ...") are translated as the static abilities they are; "enter as a copy ..., except
    [exceptions]" is one copy effect with the card types the exceptions add (subtypes,
    supertypes, keywords and abilities added change nothing the events show; other
    exceptions aren't translated); a token copy of a permanent that enters after the event
@@ -100,7 +101,7 @@ afterwards).
    umbra armor's "remove all damage from it and destroy this Aura" (our nested
    destruction and the zone change it becomes are one event, as the reference's); reveal
    and behold entering costs.
-   `corpus.rs` still translates, per card, the ~45 cards whose effects need more (costs
+   `corpus.rs` still translates, per card, the ~50 cards whose effects need more (costs
    and choices as a permanent enters, conditions). A group is skipped, with the reason
    counted, when our pipeline offered an effect neither translates (`logs --shapes`
    prints the shapes of those definitions, largest first), the event is a keyword
@@ -176,17 +177,24 @@ afterwards).
    nversion-replacement-3: `entering-counter-modifiers-after-enters-with` (no longer:
    since research-settled-1 our engine orders the effects modifying how many counters are
    put among the "enters with" effects, as the reference does, and the label is gone),
-   `land-played-this-way-enters-tapped-is-ordered`,
+   `land-played-this-way-enters-tapped-is-ordered` (no longer: since research-settled-1 such
+   a land enters tapped in either order in ours too),
    `prevented-this-way-once-per-instance` (no longer: the reference reads it the same since
    replace-ref-update, its reading 26); added by replace-ref-update:
    `entries-worked-out-before-anything-moves`, for Land Equilibrium applied after Heart of
    Yavimaya's own effect with nothing else moving, where the reference, its reading 12,
    still counts the Forest and ours has sacrificed it, and the count falls short only
-   without that Forest), and the summary counts the
+   without that Forest); added by the review of research-settled-1's point 2: a permanent
+   spell another player gained control of (`ObjSnap::taken`), which ours leaves with that
+   player when Gather Specimens or its own text would have it enter under someone else's
+   control, and the reference, which is told only who would control it, doesn't,
+   `taken-spell-stays-with-its-taker`; the choice among effects ours doesn't offer when one of
+   them would repeat a process forever (Darksteel Colossus milled into Leyline of the Void,
+   `StepSnap::no_return`), with Helm of Obedience
+   `mill-until-exiles-what-could-return-forever`, with Grindstone
+   `repeated-process-exiles-what-could-return-forever`), and the summary counts the
    disagreements "to triage" apart. A label needs the difference to have that reading's shape (a card put into
-   a hand alone, then the rest, by one replacing effect; a permanent whose own effect
-   replaced its entering in the reference after another effect had modified it, entering as
-   modified there and in ours tapped or with counters only as first proposed; consecutive
+   a hand alone, then the rest, by one replacing effect; consecutive
    groups of ours that make up one group of the reference, each before the last the whole of
    what an instruction does instead of a loss of the game (Lich's Mirror's shuffle), which
    our engine does as the effect applies and the log nests in the record of the event

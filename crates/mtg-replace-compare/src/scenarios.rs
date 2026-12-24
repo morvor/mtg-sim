@@ -11,7 +11,7 @@ use mtg_engine::replace_log::{capture, Record};
 use mtg_engine::replacement::{EtbInfo, MoveEv};
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
-use mtg_engine::types::counters;
+use mtg_engine::types::{counters, Color};
 use mtg_engine::*;
 
 pub struct Scenario {
@@ -251,6 +251,54 @@ fn unpreventable_from_two_blockers(t: &mut TestGame, name: &str) {
     let a = t.battlefield(P1, "Hill Giant");
     let b = t.battlefield(P1, "Grizzly Bears");
     t.attack(&[(c, pl(P1))], &[(a, c), (b, c)]);
+}
+
+/// Mox Diamond is a creature Grumgully gives a counter.
+const CREATURE_MOX: [(PlayerId, &str); 2] = [
+    (P0, "March of the Machines"),
+    (P0, "Grumgully, the Generous"),
+];
+
+/// P0 casts Mox Diamond, discarding a land card for it, with `others` on the battlefield;
+/// the effect with index `first` is applied first.
+fn mox_diamond_with(t: &mut TestGame, others: &[(PlayerId, &str)], first: usize) {
+    for (p, c) in others {
+        t.battlefield(*p, c);
+    }
+    let f = t.hand(P0, "Forest");
+    pick(t, P0, first);
+    t.answer_yes(P0, true);
+    t.answer_choose(P0, &[o(f)]);
+    cast(t, P0, "Mox Diamond", "Island", 2, &[]);
+}
+
+/// P0 plays Heart of Yavimaya, sacrificing a Forest, with Root Maze ("Artifacts and lands
+/// enter tapped.") and Spelunking ("Lands you control enter untapped."), applying the
+/// effects named `first` before the third.
+fn heart_with_root_maze_and_spelunking(t: &mut TestGame, first: [&str; 2]) {
+    t.battlefield(P0, "Root Maze");
+    t.battlefield(P0, "Spelunking");
+    let f = t.battlefield(P0, "Forest");
+    let h = t.hand(P0, "Heart of Yavimaya");
+    // The options are in the order Root Maze's, Spelunking's, Heart of Yavimaya's.
+    let mut left = vec!["Root Maze", "Spelunking", "Heart of Yavimaya"];
+    for name in first {
+        let i = left.iter().position(|l| *l == name).expect("an option");
+        left.remove(i);
+        pick(t, P0, i);
+    }
+    t.answer_choose(P0, &[o(f)]);
+    let _ = t.play_land(P0, h);
+}
+
+/// P1 casts `spell` and P0 gains control of it with `with`, paid for with `islands`. The
+/// spell is still on the stack.
+fn take(t: &mut TestGame, spell: &str, with: &str, islands: usize) {
+    t.set_step(P1, Step::PrecombatMain);
+    t.lands(P1, "Forest", 2);
+    let c = t.hand(P1, spell);
+    let id = t.cast(P1, c).go();
+    cast(t, P0, with, "Island", islands, &[o(id)]);
 }
 
 pub fn all() -> Vec<Scenario> {
@@ -1028,6 +1076,219 @@ pub fn all() -> Vec<Scenario> {
                 cast(t, P0, "Mox Diamond", "Island", 2, &[]);
             },
         },
+        // What was settled about an entry its own "instead" replaces (register
+        // `settled-entry-survives-its-own-instead`): in each order.
+        Scenario {
+            name: "mox_diamond_tapped_by_manglehorn_before_the_discard",
+            mirrors: "reading 3: what is settled before an entry's own \"instead\"",
+            run: |t| mox_diamond_with(t, &[(P1, "Manglehorn")], 0),
+        },
+        Scenario {
+            name: "mox_diamond_tapped_by_manglehorn_after_the_discard",
+            mirrors: "reading 3: what is settled before an entry's own \"instead\"",
+            run: |t| mox_diamond_with(t, &[(P1, "Manglehorn")], 1),
+        },
+        Scenario {
+            name: "creature_mox_diamond_given_grumgullys_counter_before_the_discard",
+            mirrors: "reading 3: what is settled before an entry's own \"instead\"",
+            run: |t| mox_diamond_with(t, &CREATURE_MOX, 0),
+        },
+        Scenario {
+            name: "creature_mox_diamond_given_grumgullys_counter_after_the_discard",
+            mirrors: "reading 3: what is settled before an entry's own \"instead\"",
+            run: |t| mox_diamond_with(t, &CREATURE_MOX, 1),
+        },
+        Scenario {
+            name: "gather_specimens_takes_a_creature_mox_diamond",
+            mirrors: "reading 3: what is settled before an entry's own \"instead\"",
+            run: |t| {
+                t.battlefield(P0, "March of the Machines");
+                t.battlefield(P1, "Grumgully, the Generous");
+                cast(t, P1, "Gather Specimens", "Island", 6, &[]);
+                let f = t.hand(P1, "Forest");
+                t.answer_yes(P1, true);
+                t.answer_choose(P1, &[o(f)]);
+                cast(t, P0, "Mox Diamond", "Island", 2, &[]);
+            },
+        },
+        Scenario {
+            name: "two_vesuvas_returned_together",
+            mirrors: "two cards that may enter as copies, each still in the graveyard",
+            run: |t| {
+                t.battlefield(P1, "Root Maze");
+                t.battlefield(P1, "Orb of Dreams");
+                let city = t.battlefield(P1, "City of Brass");
+                let [a, b] = [0, 1].map(|_| t.graveyard(P0, "Vesuva"));
+                // One copies City of Brass, the other nothing.
+                t.answer_choose(P0, &[o(city)]);
+                t.answer_choose(P0, &[]);
+                enter_together(t, &[a, b], P0, Some(P0));
+            },
+        },
+        Scenario {
+            name: "heart_of_yavimaya_tapped_untapped_then_paid_for",
+            mirrors: "reading 3: what is settled before an entry's own \"instead\"",
+            run: |t| heart_with_root_maze_and_spelunking(t, ["Root Maze", "Spelunking"]),
+        },
+        Scenario {
+            name: "heart_of_yavimaya_untapped_paid_for_then_tapped",
+            mirrors: "reading 3: what is settled before an entry's own \"instead\"",
+            run: |t| heart_with_root_maze_and_spelunking(t, ["Spelunking", "Heart of Yavimaya"]),
+        },
+        Scenario {
+            name: "soldevi_excavations_with_a_tapped_and_an_untapped_island",
+            mirrors: "reading 3: what is settled before an entry's own \"instead\"",
+            run: |t| {
+                t.battlefield(P1, "Kismet");
+                let tapped = t.battlefield(P0, "Island");
+                t.g.obj_mut(tapped).tapped = true;
+                t.battlefield(P0, "Island");
+                let s = t.hand(P0, "Soldevi Excavations");
+                pick(t, P0, 0);
+                let _ = t.play_land(P0, s);
+            },
+        },
+        Scenario {
+            name: "the_other_lands_that_cost_a_land_with_kismet",
+            mirrors: "reading 3: what is settled before an entry's own \"instead\"",
+            run: |t| {
+                t.battlefield(P1, "Kismet");
+                for (land, cost, n) in [
+                    ("Balduvian Trading Post", "Mountain", 1),
+                    ("Kjeldoran Outpost", "Plains", 1),
+                    ("Lake of the Dead", "Swamp", 1),
+                    ("Scorched Ruins", "Forest", 2),
+                ] {
+                    t.lands(P0, cost, n);
+                    let l = t.hand(P0, land);
+                    pick(t, P0, 0);
+                    let _ = t.play_land(P0, l);
+                    t.g.players[0].lands_played_this_turn = 0;
+                }
+            },
+        },
+        Scenario {
+            name: "heart_of_yavimaya_sacrifices_a_grumgully_that_is_a_forest",
+            mirrors: "reading 3: an entry effect whose source is sacrificed for the entry",
+            run: |t| {
+                t.battlefield(P0, "Ashaya, Soul of the Wild");
+                t.battlefield(P0, "Nature's Revolt");
+                let g = t.battlefield(P0, "Grumgully, the Generous");
+                let h = t.hand(P0, "Heart of Yavimaya");
+                pick(t, P0, 1);
+                t.answer_choose(P0, &[o(g)]);
+                let _ = t.play_land(P0, h);
+            },
+        },
+        // An entry sent to another zone takes nothing of how it was to enter there.
+        Scenario {
+            name: "manifested_card_exiled_by_containment_priest",
+            mirrors: "cr614: an entry replaced by a move elsewhere",
+            run: |t| {
+                t.battlefield(P1, "Containment Priest");
+                t.library_top(P0, "Runeclaw Bear");
+                cast(t, P0, "Soul Summons", "Plains", 2, &[]);
+            },
+        },
+        Scenario {
+            name: "an_aura_enters_as_containment_priest_exiles_a_creature",
+            mirrors: "Show and Tell: what the Aura enchants isn't a replacement's choice",
+            run: |t| {
+                let bear = t.battlefield(P0, "Runeclaw Bear");
+                t.battlefield(P0, "Containment Priest");
+                let aura = t.hand(P0, "Pacifism");
+                let other = t.hand(P0, "Grizzly Bears");
+                t.answer_choose(P0, &[o(bear)]);
+                enter_together(t, &[aura, other], P0, Some(P0));
+            },
+        },
+        Scenario {
+            name: "loyal_cathar_returned_into_containment_priests_exile",
+            mirrors: "cr614: an entry replaced by a move elsewhere",
+            run: |t| {
+                let cathar = t.battlefield(P0, "Loyal Cathar");
+                t.battlefield(P1, "Containment Priest");
+                bolt(t, P0, cathar);
+                t.advance_to(P0, Step::End);
+                t.resolve_all();
+            },
+        },
+        // The owner may not have the card shuffled back forever (CR 733.3).
+        Scenario {
+            name: "helm_of_obedience_mills_darksteel_colossus_into_leyline_of_the_void",
+            mirrors: "tests/cards/paper_loops.rs",
+            run: |t| {
+                let helm = t.battlefield(P0, "Helm of Obedience");
+                t.battlefield(P0, "Leyline of the Void");
+                t.lands(P0, "Plains", 1);
+                t.g.player_mut(P1).library.clear();
+                for c in ["Darksteel Colossus", "Island"] {
+                    t.library_top(P1, c);
+                }
+                for _ in 0..20 {
+                    pick(t, P1, 1);
+                }
+                t.answer(P0, DecisionKind::X, Answer::Number(1));
+                let _ = t.activate(P0, helm, 0, &[pl(P1)]);
+                t.resolve();
+            },
+        },
+        Scenario {
+            name: "grindstone_mills_darksteel_colossus_and_progenitus_into_leyline_of_the_void",
+            mirrors: "tests/cr/r701_017c_milled_card_shuffled_back.rs",
+            run: |t| {
+                let blue = Color::ALL.iter().position(|c| *c == Color::Blue);
+                t.answer(P0, DecisionKind::Option, Answer::Index(blue.unwrap_or(0)));
+                t.enter(P0, "Painter's Servant");
+                t.battlefield(P0, "Leyline of the Void");
+                let stone = t.battlefield(P0, "Grindstone");
+                t.lands(P0, "Wastes", 3);
+                t.g.player_mut(P1).library.clear();
+                for c in ["Darksteel Colossus", "Progenitus"] {
+                    t.library_top(P1, c);
+                }
+                for _ in 0..20 {
+                    pick(t, P1, 1);
+                }
+                let _ = t.activate(P0, stone, 0, &[pl(P1)]);
+                t.resolve();
+            },
+        },
+        // A permanent spell another player gained control of enters as theirs (CR 110.2b).
+        Scenario {
+            name: "commandeered_mox_diamond_under_its_casters_manglehorn",
+            mirrors: "reading 7: the player who will control it",
+            run: |t| {
+                t.battlefield(P1, "Manglehorn");
+                take(t, "Mox Diamond", "Commandeer", 7);
+                let f = t.hand(P0, "Forest");
+                t.answer_yes(P0, true);
+                t.answer_choose(P0, &[o(f)]);
+                t.resolve();
+            },
+        },
+        Scenario {
+            name: "taken_bears_with_both_players_grumgullys",
+            mirrors: "reading 7: the player who will control it",
+            run: |t| {
+                for p in [P0, P1] {
+                    t.battlefield(p, "Grumgully, the Generous");
+                    t.battlefield(p, "Doubling Season");
+                }
+                take(t, "Grizzly Bears", "Aethersnatch", 6);
+                t.resolve();
+            },
+        },
+        Scenario {
+            name: "taken_bears_gather_specimens_would_take",
+            mirrors: "reading 7: the player who will control it",
+            run: |t| {
+                t.battlefield(P0, "Grumgully, the Generous");
+                take(t, "Grizzly Bears", "Aethersnatch", 6);
+                cast(t, P1, "Gather Specimens", "Island", 6, &[]);
+                t.resolve();
+            },
+        },
         Scenario {
             name: "lotus_vale_returned_tapped",
             mirrors: "reading 3: what the instruction says about how the land enters",
@@ -1206,21 +1467,6 @@ pub fn all() -> Vec<Scenario> {
             name: "a_forest_returning_to_hand_as_lotus_vale_enters",
             mirrors: "corpus: the same, with the object that leaves offered first",
             run: |t| lotus_vale_enters_as_a_forest_leaves(t, true),
-        },
-        Scenario {
-            name: "helm_of_obedience_and_a_colossus_its_owner_keeps_shuffling_back",
-            mirrors: "CR 733.3: the other choice is made in the end (no loops in the reference)",
-            run: |t| {
-                let helm = t.battlefield(P0, "Helm of Obedience");
-                t.battlefield(P0, "Leyline of the Void");
-                t.lands(P0, "Plains", 1);
-                t.g.player_mut(P1).library.clear();
-                t.library_top(P1, "Darksteel Colossus");
-                pick(t, P1, 1);
-                t.answer(P0, DecisionKind::X, Answer::Number(1));
-                let _ = t.activate(P0, helm, 0, &[Entity::Player(P1)]);
-                t.resolve_all();
-            },
         },
         Scenario {
             name: "land_equilibrium_first_then_heart",
@@ -1710,22 +1956,22 @@ pub fn all() -> Vec<Scenario> {
         // An opponent's Kismet, or Doubling Season, applied before its own effect, then after.
         Scenario {
             name: "kismet_before_lotus_vales_own_effect",
-            mirrors: "land-played-this-way-enters-tapped-is-ordered",
+            mirrors: "settled-entry-survives-its-own-instead",
             run: |t| lotus_vale_against_kismet(t, 0),
         },
         Scenario {
             name: "kismet_after_lotus_vales_own_effect",
-            mirrors: "land-played-this-way-enters-tapped-is-ordered",
+            mirrors: "settled-entry-survives-its-own-instead",
             run: |t| lotus_vale_against_kismet(t, 1),
         },
         Scenario {
             name: "doubling_season_before_mox_diamonds_own_effect",
-            mirrors: "land-played-this-way-enters-tapped-is-ordered: counters",
+            mirrors: "settled-entry-survives-its-own-instead: counters",
             run: |t| doubled_mox_diamond(t, 1),
         },
         Scenario {
             name: "doubling_season_after_mox_diamonds_own_effect",
-            mirrors: "land-played-this-way-enters-tapped-is-ordered: counters",
+            mirrors: "settled-entry-survives-its-own-instead: counters",
             run: |t| doubled_mox_diamond(t, 0),
         },
         Scenario {

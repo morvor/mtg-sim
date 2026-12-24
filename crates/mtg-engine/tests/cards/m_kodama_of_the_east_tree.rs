@@ -1,5 +1,6 @@
 //! Kodama of the East Tree (formerly hand-written; compiled by `src/oracle/patterns/with_this_ability.rs`).
 
+use mtg_engine::card::card;
 use mtg_engine::testing::*;
 use mtg_engine::*;
 
@@ -7,19 +8,42 @@ use mtg_engine::*;
 fn a_permanent_it_put_onto_the_battlefield_doesnt_trigger_it_again() {
     cr!("603.4");
     let mut t = TestGame::new(2);
-    t.battlefield(P0, "Kodama of the East Tree");
+    let kodama = t.battlefield(P0, "Kodama of the East Tree");
     let ogre = t.hand(P0, "Gray Ogre");
-    let bear = t.hand(P0, "Grizzly Bears");
+    t.hand(P0, "Grizzly Bears");
     // A 3-drop enters: put the Ogre (3) in; it doesn't trigger the ability to put the
     // Bears in.
+    t.enter(P0, "Hill Giant");
+    t.settle();
+    assert_eq!(trigger_sources(&t), [kodama]);
     t.answer_yes(P0, true);
     t.answer_choose(P0, &[Entity::Object(ogre)]);
-    t.answer_yes(P0, true);
-    t.answer_choose(P0, &[Entity::Object(bear)]);
-    t.enter(P0, "Hill Giant");
-    t.resolve_all();
+    t.resolve();
     assert_eq!(t.named_on_battlefield("Gray Ogre").len(), 1);
+    assert!(trigger_sources(&t).is_empty());
     assert!(t.in_hand(P0, "Grizzly Bears"));
+}
+
+#[test]
+fn a_lotus_vale_it_put_onto_the_battlefield_doesnt_trigger_it_again() {
+    cr!("603.4", "614.6");
+    // Lotus Vale: "If this land would enter, sacrifice two untapped lands instead. If you do,
+    // put this land onto the battlefield." Its entering is still Kodama's doing, as modified:
+    // the Ornithopter isn't put onto the battlefield too.
+    assert!(card("Lotus Vale").is_fully_supported());
+    let mut t = TestGame::new(2);
+    t.battlefield(P0, "Kodama of the East Tree");
+    t.lands(P0, "Forest", 2);
+    let vale = t.hand(P0, "Lotus Vale");
+    t.hand(P0, "Ornithopter");
+    t.enter(P0, "Hill Giant");
+    t.settle();
+    t.answer_yes(P0, true);
+    t.answer_choose(P0, &[Entity::Object(vale)]);
+    t.resolve();
+    assert_eq!(t.named_on_battlefield("Lotus Vale").len(), 1);
+    assert!(trigger_sources(&t).is_empty());
+    assert!(t.in_hand(P0, "Ornithopter"));
 }
 
 #[test]
@@ -59,9 +83,11 @@ fn trigger_sources(t: &TestGame) -> Vec<ObjectId> {
 fn another_kodamas_ability_triggers_for_what_this_one_put_there() {
     cr!("603.4", "607.2c");
     interp!("with-this-ability-is-this-objects-ability");
-    // Two Kodamas: a permanent one of them put onto the battlefield triggers the other's
-    // ability, not its own (each remembers only what its own ability did).
+    // Two Kodamas (Mirror Gallery: "The "legend rule" doesn't apply."): a permanent one of
+    // them put onto the battlefield triggers the other's ability, not its own (each remembers
+    // only what its own ability did).
     let mut t = TestGame::new(2);
+    t.battlefield(P0, "Mirror Gallery");
     let k1 = t.battlefield(P0, "Kodama of the East Tree");
     let k2 = t.battlefield(P0, "Kodama of the East Tree");
     let ogre = t.hand(P0, "Gray Ogre");
@@ -82,4 +108,5 @@ fn another_kodamas_ability_triggers_for_what_this_one_put_there() {
     // The Ogre triggers only the other Kodama: its ability for the Giant is still waiting,
     // and its new one for the Ogre is on top.
     assert_eq!(trigger_sources(&t), vec![other, other]);
+    assert!(t.on_battlefield(k1) && t.on_battlefield(k2));
 }

@@ -649,6 +649,14 @@ pub fn scenarios() -> Vec<(&'static str, Build)> {
         // ("Sacrifice this creature: Add {B}{B}.") pays with its mana, then with its card for
         // delve (item diff-triage-1).
         (VASSAL_DELVED, |t| empty_the_pits(t, P0)),
+        // Blood Vassal, tapped for {G} (Cryptolith Rite) and then sacrificed for {B}{B}.
+        (VASSAL_TAPPED, |t| {
+            main_phase(t, P0);
+            t.battlefield(P0, "Cryptolith Rite");
+            t.battlefield(P0, "Blood Vassal");
+            let c = t.hand(P0, "Phyrexian Rager");
+            cast(t, P0, c, &[]);
+        }),
         // A card another player owns goes to that player's graveyard (CR 400.3), and Rest in
         // Peace exiles the card instead: only the mana pays.
         ("Empty the Pits's X with P1's Blood Vassal", |t| {
@@ -693,6 +701,9 @@ pub fn scenarios() -> Vec<(&'static str, Build)> {
 
 /// A permanent sacrificed for its mana, its card then exiled for delve.
 const VASSAL_DELVED: &str = "Empty the Pits's X with a Blood Vassal";
+
+/// A permanent tapped for mana, then sacrificed for more.
+const VASSAL_TAPPED: &str = "Phyrexian Rager with a Blood Vassal tapped, then sacrificed";
 
 /// A permanent sacrificed for its mana, its card then exiled for another part of the cost.
 const BARBARIAN_EXILED: &str = "Vault Robber exiling what its mana sacrificed";
@@ -783,6 +794,24 @@ mod tests {
         r
     }
 
+    /// A permanent tapped for mana and then sacrificed for more pays (CR 601.2g), whichever
+    /// ability it has first; the comparison still tells what each ability made.
+    #[test]
+    fn a_permanent_tapped_and_then_sacrificed_for_mana_pays() {
+        let rec = record(VASSAL_TAPPED);
+        let pay = &rec["engine"]["payment"];
+        assert_eq!(pay["ok"], json!(true));
+        assert_eq!(pay["mana_abilities"].as_array().unwrap().len(), 2);
+        assert_eq!(mismatches(&rec), [""; 0]);
+        // The abilities swapped: the one that sacrifices makes one mana, the other {B}{B}.
+        let swapped = with_payment(&rec, &|p| {
+            for a in p["mana_abilities"].as_array_mut().unwrap() {
+                a["ability"] = json!(1 - a["ability"].as_u64().unwrap());
+            }
+        });
+        assert_eq!(mismatches(&swapped), ["payment replay"]);
+    }
+
     /// The comparison of a payment whose cards were permanents as it began hides nothing: a
     /// card the engine says was exiled, or doesn't say, is reported.
     #[test]
@@ -856,14 +885,15 @@ mod tests {
         assert!(t.skipped.is_empty(), "{:?}", t.skipped);
         assert_eq!(t.disagreed, 0, "{:?}", t.groups.keys().collect::<Vec<_>>());
         assert!(t.total_compared() >= scenarios().len());
-        // The disagreement a registered reading explains (the nversion-costs-2 report):
-        // Morophon reducing Vault Skirge's {B/P} announced as life.
+        // No registered reading explains a disagreement (`known.rs`): Trinisphere doesn't
+        // count Gitaxian Probe's {U/P} paid with life, and Morophon doesn't reduce Vault
+        // Skirge's {B/P} announced as life, in the engine as in the reference.
         assert_eq!(
             t.readings
                 .iter()
                 .map(|(k, v)| (k.as_str(), *v))
                 .collect::<Vec<_>>(),
-            vec![("phyrexian-symbol-colored-reduction", 1)]
+            vec![]
         );
     }
 }

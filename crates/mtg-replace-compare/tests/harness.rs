@@ -91,6 +91,32 @@ fn the_sides_agree_on_the_order_of_what_a_permanent_enters_with() {
     }
 }
 
+/// An entry that a permanent's own "instead" replaces keeps what was settled about it
+/// (register `settled-entry-survives-its-own-instead`), one sent to another zone nothing of
+/// it, and a permanent spell another player gained control of enters as that player's.
+#[test]
+fn the_sides_agree_on_what_becomes_of_an_entry_that_is_replaced() {
+    for name in [
+        "mox_diamond_tapped_by_manglehorn_before_the_discard",
+        "mox_diamond_tapped_by_manglehorn_after_the_discard",
+        "creature_mox_diamond_given_grumgullys_counter_before_the_discard",
+        "creature_mox_diamond_given_grumgullys_counter_after_the_discard",
+        "gather_specimens_takes_a_creature_mox_diamond",
+        "two_vesuvas_returned_together",
+        "heart_of_yavimaya_tapped_untapped_then_paid_for",
+        "heart_of_yavimaya_untapped_paid_for_then_tapped",
+        "soldevi_excavations_with_a_tapped_and_an_untapped_island",
+        "the_other_lands_that_cost_a_land_with_kismet",
+        "manifested_card_exiled_by_containment_priest",
+        "an_aura_enters_as_containment_priest_exiles_a_creature",
+        "loyal_cathar_returned_into_containment_priests_exile",
+        "commandeered_mox_diamond_under_its_casters_manglehorn",
+        "taken_bears_with_both_players_grumgullys",
+    ] {
+        agrees(name);
+    }
+}
+
 #[test]
 fn doubling_season_doesnt_double_counters_from_damage_on_either_side() {
     // Selesnya Loft Gardens' ruling; the reference doubled those of noncombat damage until
@@ -127,19 +153,6 @@ fn an_effect_of_what_entered_since_the_event_was_proposed_isnt_compared() {
 }
 
 #[test]
-fn a_choice_that_would_go_on_forever_isnt_compared() {
-    // Helm of Obedience mills Darksteel Colossus, whose owner may shuffle it into their
-    // library rather than have Leyline of the Void exile it. Milled again as the last card
-    // left, it's exiled: they must make the other choice (CR 733.3). The reference has no
-    // loops and would offer both again.
-    let st = statuses("helm_of_obedience_and_a_colossus_its_owner_keeps_shuffling_back");
-    assert!(
-        matches!(&st[..], [Status::Agree, Status::Skipped(why)] if why.contains("733.3")),
-        "{st:?}"
-    );
-}
-
-#[test]
 fn a_registered_reading_shows_as_a_disagreement() {
     // `dig-chosen-then-rest-separate-moves`: ours moves the chosen card, then the rest;
     // the reference moves them together.
@@ -158,28 +171,16 @@ fn a_registered_reading_shows_as_a_disagreement() {
 }
 
 #[test]
-fn what_another_effect_added_to_an_entering_replaced_since_is_labelled() {
-    // `land-played-this-way-enters-tapped-is-ordered`: applied before the permanent's own
-    // "instead" effect, ours drops it and the reference carries it on. Applied after it, it's
-    // there on both sides.
+fn the_sides_agree_on_what_another_effect_said_of_an_entering_replaced_since() {
+    // `settled-entry-survives-its-own-instead`: it stays, applied before the permanent's own
+    // "instead" effect or after it.
     for name in [
         "kismet_after_lotus_vales_own_effect",
         "doubling_season_after_mox_diamonds_own_effect",
-    ] {
-        agrees(name);
-    }
-    for name in [
         "kismet_before_lotus_vales_own_effect",
         "doubling_season_before_mox_diamonds_own_effect",
     ] {
-        let s = scenarios::all().into_iter().find(|s| s.name == name);
-        let readings: Vec<_> = compare_records(&scenarios::run(&s.unwrap()))
-            .into_iter()
-            .filter(|c| matches!(c.status, Status::Disagree(_)))
-            .map(|c| c.reading)
-            .collect();
-        let reading = Some("land-played-this-way-enters-tapped-is-ordered");
-        assert_eq!(readings, [reading], "{name}");
+        agrees(name);
     }
 }
 

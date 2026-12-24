@@ -156,10 +156,6 @@ pub fn perform(
             Look::Scry => crate::library::put_on_top_and_bottom(g, *p, top, rest),
             Look::Surveil => crate::library::put_on_top(g, *p, top),
         }
-        // (Revealed cards put back become new objects, CR 701.20d.)
-        looked_result
-            .on_top
-            .extend(top.iter().map(|c| g.current(*c)));
         match kind {
             Look::Scry => {}
             Look::Surveil => to_graveyard.extend(rest.iter().map(|c| MoveEv {
@@ -174,12 +170,33 @@ pub fn perform(
         }
     }
     if !to_graveyard.is_empty() {
-        looked_result.to_graveyard = g.move_objects(to_graveyard).into_iter().flatten().collect();
+        // The cards kept go on top at the same time: a card that shuffles itself into the
+        // library instead of being put into the graveyard (Nexus of Fate) doesn't shuffle
+        // them away (CR 701.24g).
+        g.zones.placed_on_top = players
+            .iter()
+            .zip(&splits)
+            .map(|(p, (top, _))| (*p, top.clone()))
+            .collect();
+        // (Not one put somewhere else instead: "if you put a card into your graveyard this
+        // way", CR 614.6.)
+        looked_result.to_graveyard = g
+            .move_objects(to_graveyard)
+            .into_iter()
+            .flatten()
+            .filter(|c| matches!(g.obj(*c).zone, Zone::Graveyard(_)))
+            .collect();
         if kind == Look::Surveil {
             g.history
                 .surveilled
                 .extend(looked_result.to_graveyard.iter().copied());
         }
+    }
+    // (Revealed cards put back become new objects, CR 701.20d.)
+    for (top, _) in &splits {
+        looked_result
+            .on_top
+            .extend(top.iter().map(|c| g.current(*c)));
     }
     // CR 701.22d, 701.25d: the abilities trigger after the process is complete.
     let name = match kind {

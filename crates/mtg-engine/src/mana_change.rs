@@ -36,9 +36,22 @@ pub fn targets(c: &ManaChange) -> Vec<ManaType> {
     }
 }
 
+/// Whether the change applies to the mana a permanent would produce now: there's as much of
+/// it as it takes ("tapped for two or more mana") and some of it is mana it changes
+/// ("instead of white mana"). One that doesn't apply yet can once another replacement effect
+/// has changed the mana (CR 616.1f).
+pub fn applies(c: &ManaChange, types: &[ManaType]) -> bool {
+    types.len() as u32 >= c.min_amount && types.iter().any(|t| affects(c, *t))
+}
+
+/// [`applies`], for units of mana, each with the types it could be.
+pub fn applies_to_units(c: &ManaChange, units: &[Vec<ManaType>]) -> bool {
+    units.len() as u32 >= c.min_amount && units.iter().flatten().any(|t| affects(c, *t))
+}
+
 /// Applies the change to the produced types, with `to` the type the changed mana becomes.
 fn apply_with(c: &ManaChange, types: &[ManaType], to: ManaType) -> Vec<ManaType> {
-    if (types.len() as u32) < c.min_amount || !types.iter().any(|t| affects(c, *t)) {
+    if !applies(c, types) {
         return types.to_vec();
     }
     match c.amount {
@@ -48,21 +61,6 @@ fn apply_with(c: &ManaChange, types: &[ManaType], to: ManaType) -> Vec<ManaType>
             .iter()
             .map(|t| if affects(c, *t) { to } else { *t })
             .collect(),
-    }
-}
-
-/// The types produced, without asking for a choice: every possible type is listed for a
-/// choice of color (for what a permanent "could produce", CR 106.7, and payment hints).
-pub fn apply_any(c: &ManaChange, types: &[ManaType]) -> Vec<ManaType> {
-    match c.to {
-        ManaChangeTo::Type(t) => apply_with(c, types, t),
-        ManaChangeTo::ChosenColor => types.to_vec(),
-        ManaChangeTo::ColorOfChoice => {
-            if apply_with(c, types, ManaType::W) == types {
-                return types.to_vec();
-            }
-            COLORS.to_vec()
-        }
     }
 }
 
@@ -79,9 +77,7 @@ pub fn apply(
         ManaChangeTo::Type(t) => t,
         ManaChangeTo::ChosenColor => return types.to_vec(),
         ManaChangeTo::ColorOfChoice => {
-            if apply_with(c, types, ManaType::W) == types
-                && apply_with(c, types, ManaType::U) == types
-            {
+            if !applies(c, types) {
                 return types.to_vec();
             }
             g.choose_mana_color(p, ctx, &COLORS)
@@ -94,7 +90,7 @@ pub fn apply(
 /// payment (see `mana_abilities::replaced_units`).
 pub fn apply_units(c: &ManaChange, units: Vec<Vec<ManaType>>) -> Vec<Vec<ManaType>> {
     let affected = |u: &Vec<ManaType>| u.iter().any(|t| affects(c, *t));
-    if (units.len() as u32) < c.min_amount || !units.iter().any(affected) {
+    if !applies_to_units(c, &units) {
         return units;
     }
     let to = targets(c);

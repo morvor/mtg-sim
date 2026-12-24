@@ -136,6 +136,7 @@ fn record(g: &mut Game, acts: impl IntoIterator<Item = EntryAct>) {
 pub(crate) fn instead_of_entering(g: &mut Game, mut m: MoveEv, instead: Instead) -> Vec<ReplEvent> {
     let mut moving = g.entering.iter().chain(&g.zones.leaving_together);
     let at_once = moving.all(|o| *o == m.obj);
+    let you = instead.ctx.controller;
     let outer = g.zones.recording_entry.replace(EntryRecording {
         entering: m.obj,
         instead: true,
@@ -146,7 +147,7 @@ pub(crate) fn instead_of_entering(g: &mut Game, mut m: MoveEv, instead: Instead)
     let applying = std::mem::replace(&mut g.zones.recording_entry, outer);
     match applying.and_then(|r| r.put) {
         Some(put) if put.to == Zone::Battlefield => {
-            m.etb = m.etb.put_there_instead(put.etb);
+            m.etb = m.etb.put_there_instead(put.etb, you);
             vec![ReplEvent::Move(m)]
         }
         Some(put) => vec![ReplEvent::Move(*put)],
