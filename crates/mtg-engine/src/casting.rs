@@ -3473,6 +3473,22 @@ impl Game {
         a: &Ability,
         act: &ActivatedAbility,
     ) -> bool {
+        // CR 602.2, 605.3a: abilities are activated by a player with priority; mana
+        // abilities also while a mana payment is being made (casting, activating, or an
+        // effect asking for a payment).
+        (self.has_priority(p) || (act.is_mana_ability && self.mana_hint.is_some()))
+            && self.can_activate_when_told(p, src, a, act)
+    }
+
+    /// [`can_activate`](Self::can_activate), whoever has priority: whether `p` could activate
+    /// the ability if an effect told them to (CR 605.3a).
+    pub(crate) fn can_activate_when_told(
+        &self,
+        p: PlayerId,
+        src: ObjectId,
+        a: &Ability,
+        act: &ActivatedAbility,
+    ) -> bool {
         let o = self.obj(src);
         if !self.ability_functions(o, act.zone, false) {
             return false;
@@ -3502,12 +3518,6 @@ impl Game {
         }
         // CR 801.6: not the abilities of an object outside the player's range of influence.
         if who != p && !crate::multiplayer::range::object_in_range(self, p, src) {
-            return false;
-        }
-        // CR 602.2, 605.3a: abilities are activated by a player with priority; mana
-        // abilities also while a mana payment is being made (casting, activating, or an
-        // effect asking for a payment).
-        if !self.has_priority(p) && !(act.is_mana_ability && self.mana_hint.is_some()) {
             return false;
         }
         // Timing (an effect may let it be activated any time its controller could cast an

@@ -229,16 +229,7 @@ impl Game {
                                 | Sel::Var(_)),
                         } => {
                             let mut able = self.resolve_objects(what, ctx);
-                            able.retain(|&o| {
-                                let x = self.obj(o);
-                                x.tapped
-                                    && !x.phased_out
-                                    && !crate::prohibitions::object_cant(
-                                        self,
-                                        o,
-                                        ObjectAction::Untapped,
-                                    )
-                            });
+                            able.retain(|&o| crate::draw_rules::could_untap(self, o));
                             Some(able)
                         }
                         _ => None,

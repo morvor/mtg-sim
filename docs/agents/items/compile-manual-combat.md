@@ -159,6 +159,8 @@ Review (Dec 3):
   ruling's reading, not a judgment call. Pygmy Hippo's "If you do" after "you may have defending player ..." is
   true when you choose to, whatever was lost (CR 118.12), so the delayed mana ability is
   created for 0 mana too: the rule's reading.
+  (Corrected Dec 24, judge-audit-3: that holds for a defending player who controls no lands. If they control lands and none
+  can activate a mana ability, every one of them tapped for example, the drain can't be chosen at all: CR 118.3, 608.2d.)
 - Blocks made by Camouflage's piles and by the exchanges of blocks are judged creature
   by creature (`can_block`), so the limits on how many creatures block an attacker
   (menace) aren't applied: provisional entries `camouflage-piles-judged-creature-by-creature`
