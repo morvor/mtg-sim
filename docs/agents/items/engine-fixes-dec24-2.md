@@ -13,3 +13,5 @@ Then costs-diff over the engine's tests on the final code (not repeated after le
 9. From docs/agents/engine-gaps.md, "Left by judge-audit-3": Mutalith Vortex Beast flips, draws and deals damage opponent by opponent; two errors in Grand Melee about the other turn markers' stacks when a player leaves. (Starving
    Revenant waits for item 78 of user-list-dec23.md.)
 10. From docs/agents/engine-gaps.md, "Left by the review of data-refresh": a targeting restriction takes a "When you cast this spell" trigger for a spell (Spectral Shield wrongly stops Ulamog's trigger; Shanna wrongly allows it).
+11. From research-settled-1 (docs/agents/reports/research-settled-1.md, "Left"): `Game::ask_entities_together` asks when only one choice is possible, against `questions-only-for-a-choice` (decided): engine-wide; Sword-Point Diplomacy's
+   controller orders its cards (its ruling).
