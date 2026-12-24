@@ -3032,3 +3032,54 @@ Found by its review; all pre-existing.
 - **Desertion isn't compared with the replacement reference** (S; `crates/mtg-replace-compare/src/corpus.rs`). Its effect isn't translated, so the 23
   records of the engine's tests with it are skipped: that the card of a spell it counters is a new object rests on the rules and
   tests/cr/r614_006_countered_this_way.rs alone.
+
+## Left by the review of research-settled-1, point 4 (Dec 24), none of them the item's
+
+- **Nobody orders Sword-Point Diplomacy's cards** (S). Ruling (2017-09-29): "each opponent in turn order chooses whether to pay life for one card
+  before proceeding to the next card. You choose the order to perform this process for the cards". The opponents are asked card by card, in the order
+  the cards were revealed: `per_object_order.rs` asks for the next object only when the process is performed for one object after another, and here
+  only the payments are (`simultaneous.rs`, `paid_as_decided`). It changes nothing but what the opponents know as they decide.
+- **Some instructions to several players are still performed one player after another** (S each): what is nested in another instruction (Step Between
+  Worlds' shuffles), each player's search for a number of cards (Scholarship Sponsor, Enigma Ridges) and one player's of every library (Jace, Architect of
+  Thought), mill, "discard your hand", the cards "reveal until" exiles, and Natural Balance's lands kept and sacrificed. No printed card was found
+  that shows a difference; "each player loses life" is engine-fixes-dec24-1's (its point 3).
+
+## Left by judge-audit-3 (Dec 24)
+
+Two cards whose "for each" parts are still performed one after another, found while making the draws of such parts one
+instruction (`simultaneous::combine_draws`, `tests/cr/r121_002a_one_draw_for_each.rs`). Neither is a card of the audit's sample.
+- **Mutalith Vortex Beast flips, draws and deals damage opponent by opponent** (S). "Flip a coin for each opponent you have. For each
+  flip you win, draw a card. For each flip you lose, this creature deals 3 damage to that player." are three instructions in order
+  (CR 608.2c): all the flips, then one draw of that many cards, then the damage. It compiles to a flip for each opponent with the
+  draw or the damage at once after it.
+- **Starving Revenant's "for each card you put on top of your library, you draw a card and you lose 3 life"** (S, depends on item 78 of the
+  user's list). It compiles to the two actions repeated in turn, where a like part done for each of several players has each action
+  done once for all of them (register `for-each-tokens-counters-life-one-event`). Make the two alike once the user has answered.
+
+Two errors in Grand Melee, both older than the item, that its review found by reading (neither was played):
+- **A turn marker removed while its holder waits to begin a turn takes its stack with it** (S). `trigger_stack` (`multiplayer/grand_melee.rs`)
+  also offers the stack of such a marker. If a player then leaves and the marker is removed at once (807.4g), what is on that stack is
+  lost, and a state trigger among it never triggers again: its key stays in `state_triggers_active`. No rule was found on what becomes of
+  such a stack.
+- **A player who leaves leaves their abilities behind on the other markers' stacks** (S). `remove_player_objects` (`multiplayer/mod.rs`)
+  takes what isn't represented by a card off the current marker's stack only, against 800.4a.
+
+## Left by the review of data-refresh (Dec 24), older than the item
+
+- **Whether a "When you cast this spell" trigger is a spell** (S). Such a trigger's source is a spell on the stack, and a targeting
+  restriction asks whether the *source* is a spell, not whether the ability is one (`TargetRestriction::Sources` and `OpponentsSources` in
+  `stack.rs`, matched on `ability_source_of`). So "can't be the target of spells" (Spectral Shield, Dense Foliage) wrongly stops
+  Ulamog, the Infinite Gyre's trigger, against Spectral Shield's ruling (2009-10-01) "The enchanted creature can still be the target of abilities.",
+  and "can't be the target of abilities" (Shanna, Sisay's Legacy, Species 8472, Artifact Ward) wrongly allows it. Found by reading, not
+  played. The other qualities are the source's (CR 113.7), but `Filter::Spell` and `Filter::SpellOnStack`, also inside `Not`, `And` and `Or`, should be
+  asked of the targeting object itself. `stack_export.rs` has the same reading, so `stack-diff` can't see it: change both. Test:
+  `tests/cards/restriction_grammar_rules.rs` with `target_candidates`, Grizzly Bears with Spectral Shield and Shanna against Ulamog.
+- New cards that compile to the wrong thing: `docs/agents/items/cards7-review.md`.
+
+## Left by the review of user-decisions-dec23-d, points 13, 14, 18 and 25 (Dec 24)
+
+- **The creature Lim-Dûl the Necromancer returns isn't a Zombie as it enters** (S, one card). "If it's a creature, it's a Zombie in addition to its
+  other creature types." compiles to a change made once the card is on the battlefield (`conditional_rider` leaves a condition about the
+  permanent itself to `conditional_followups`), so Noxious Ghoul doesn't see a Zombie enter. What an effect says a permanent it returns "is"
+  applies as the permanent enters (CR 611.2e), as it does for Grave Betrayal and the rest: `Destination::with_mods` needs a condition that
+  looks at the permanent as it enters.

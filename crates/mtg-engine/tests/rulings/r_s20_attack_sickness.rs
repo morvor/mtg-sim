@@ -54,7 +54,7 @@ fn mutavault_can_attack_and_tap_only_if_controlled_since_the_turn_began() {
     cr!("302.6", "508.1a");
     ruling!(
         "Mutavault",
-        "A noncreature permanent that turns into a creature can attack, and its {T} abilities can be activated, only if its controller has continuously controlled that permanent since the beginning of their most recent turn. It doesn't matter how long the permanent has been a creature."
+        "If this land becomes a creature but you haven't controlled it continuously since your most recent turn began, you won't be able to activate its mana ability or attack with it that turn."
     );
     supported("Mutavault");
     let mut t = TestGame::new(2);

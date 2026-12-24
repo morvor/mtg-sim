@@ -90,7 +90,7 @@ fn an_artifact_it_affected_stays_affected_after_it_leaves_though_a_later_effect_
     t.set_step(P0, Step::PrecombatMain);
     let song = t.battlefield(P0, "Titania's Song");
     let stone = t.battlefield(P1, "Mind Stone");
-    t.battlefield(P0, "March of the Machines");
+    let march = t.battlefield(P0, "March of the Machines");
     t.g.recompute();
     assert!(is_creature(&t, stone));
     assert!(t.obj_now(stone).chars.abilities.is_empty());
@@ -104,8 +104,25 @@ fn an_artifact_it_affected_stays_affected_after_it_leaves_though_a_later_effect_
     assert_eq!(t.obj_now(stone).chars.power, Some(2));
     assert_eq!(t.obj_now(stone).chars.toughness, Some(2));
     assert!(t.obj_now(stone).chars.abilities.is_empty());
-    // In the next turn only March of the Machines applies: a 2/2 with its abilities.
+    // The Song's continuing effect does all of that by itself: it's the same with March of
+    // the Machines gone too.
+    let mut without_march = t.g.clone();
+    without_march.destroy(march, None);
+    without_march.settle();
+    without_march.recompute();
+    let o = without_march.obj(stone);
+    assert!(o.is_creature() && o.chars.abilities.is_empty());
+    assert_eq!((o.power(), o.toughness()), (2, 2));
+    // In the next turn only March of the Machines applies: a 2/2 with its two abilities.
     t.advance_to(P1, Step::Upkeep);
     assert!(is_creature(&t, stone));
-    assert!(!t.obj_now(stone).chars.abilities.is_empty());
+    assert_eq!(t.pt(stone), (2, 2));
+    let abilities = &t.obj_now(stone).chars.abilities;
+    assert_eq!(abilities.len(), 2);
+    for printed in ["Add {C}", "Draw a card"] {
+        assert!(
+            abilities.iter().any(|a| a.text.contains(printed)),
+            "{printed}"
+        );
+    }
 }

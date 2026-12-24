@@ -1390,31 +1390,52 @@ pub fn activate_mana_abilities_of_each(g: &mut Game, who: &PlayerRef, filter: &F
     g.mana_hint = prev_hint;
 }
 
+/// Whether "[player] activates a mana ability of each [filter] they control" can be chosen as
+/// an optional action ("you may have defending player activate a mana ability of each land
+/// they control and lose all unspent mana. If you do, ...", Pygmy Hippo): a cost paid as the
+/// ability resolves (CR 118.12), so not one that can't be paid (CR 118.3, 608.2d). It can if
+/// at least one of those permanents has a mana ability that can be activated (the others are
+/// skipped, interpretation `optional-action-on-each-when-some-cant`), or if there are none.
+pub(crate) fn can_activate_one_of_each(
+    g: &Game,
+    who: &PlayerRef,
+    filter: &Filter,
+    ctx: &Ctx,
+) -> bool {
+    g.eval_players(who, ctx).into_iter().all(|p| {
+        let perms = controlled(g, p, filter, ctx);
+        perms.is_empty() || perms.iter().any(|o| !usable(g, p, *o).is_empty())
+    })
+}
+
+/// The permanents matching `filter` that `p` controls.
+fn controlled(g: &Game, p: PlayerId, filter: &Filter, ctx: &Ctx) -> Vec<ObjectId> {
+    g.permanents()
+        .filter(|o| o.controller == p)
+        .map(|o| o.id)
+        .filter(|id| g.matches(*id, filter, ctx))
+        .collect()
+}
+
+/// The mana abilities of `perm` that `p` can activate when an effect tells them to.
+fn usable(g: &Game, p: PlayerId, perm: ObjectId) -> Vec<Ability> {
+    let can = |a: &&Ability| match &a.kind {
+        AbilityKind::Activated(act) => {
+            act.is_mana_ability && g.can_activate_when_told(p, perm, a, act)
+        }
+        _ => false,
+    };
+    let abilities = &g.obj(perm).chars.abilities;
+    abilities.iter().filter(can).cloned().collect()
+}
+
 fn activate_each(g: &mut Game, who: &PlayerRef, filter: &Filter, ctx: &Ctx) {
     for p in g.eval_players(who, ctx) {
-        let perms: Vec<ObjectId> = g
-            .permanents()
-            .filter(|o| o.controller == p)
-            .map(|o| o.id)
-            .filter(|id| g.matches(*id, filter, ctx))
-            .collect();
-        for perm in perms {
+        for perm in controlled(g, p, filter, ctx) {
             if !g.is_live(perm) || g.obj(perm).zone != Zone::Battlefield {
                 continue;
             }
-            let usable: Vec<Ability> = g
-                .obj(perm)
-                .chars
-                .abilities
-                .iter()
-                .filter(|a| match &a.kind {
-                    AbilityKind::Activated(act) => {
-                        act.is_mana_ability && g.can_activate(p, perm, a, act)
-                    }
-                    _ => false,
-                })
-                .cloned()
-                .collect();
+            let usable = usable(g, p, perm);
             if usable.is_empty() {
                 continue;
             }

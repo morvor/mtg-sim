@@ -101,11 +101,14 @@ fn an_older_member_of_a_dependency_loop_doesnt_wait_for_what_a_younger_one_depen
 
 #[test]
 fn maskwood_nexus_life_and_limb_and_a_newer_yavimaya() {
-    // Maskwood Nexus (your creatures are every creature type) and Life and Limb depend on each
-    // other; Life and Limb also depends on Yavimaya, Cradle of Growth ("Each land is a Forest
-    // in addition to its other land types."). Nexus, Life and Limb, Yavimaya: the Plains is a
-    // Forest only once Life and Limb has applied, so it's no creature, whether or not a basic
-    // Forest is there.
+    // Life and Limb depends on Maskwood Nexus (your creatures are every creature type) and on
+    // Yavimaya, Cradle of Growth ("Each land is a Forest in addition to its other land
+    // types."). With a basic Forest, which it makes a creature, the Nexus depends on it too;
+    // but the Nexus, the older of that loop, depends on nothing else, so it applies first
+    // either way. Then Life and Limb makes the Bears, by now a Saproling, a land, so Yavimaya
+    // depends on it in turn: a loop in which Life and Limb is the older. Nexus, Life and Limb,
+    // Yavimaya: the Plains is a Forest only once Life and Limb has applied, so it's no
+    // creature, whether or not a basic Forest is there.
     cr!("613.8a", "613.8b", "613.8c");
     interp!("dependency-loop-starts-with-its-oldest-member");
     ruling!(
@@ -119,15 +122,17 @@ fn maskwood_nexus_life_and_limb_and_a_newer_yavimaya() {
         t.battlefield(P0, "Yavimaya, Cradle of Growth");
         let bears = t.battlefield(P0, "Grizzly Bears");
         let plains = t.battlefield(P0, "Plains");
-        if basic_forest {
-            t.battlefield(P0, "Forest");
-        }
+        let forest = basic_forest.then(|| t.battlefield(P0, "Forest"));
         t.g.recompute();
         assert!(!is_type(&t, plains, CardType::Creature), "{basic_forest}");
         assert!(has_subtype(&t, plains, "Plains") && has_subtype(&t, plains, "Forest"));
-        assert!(is_type(&t, bears, CardType::Land) && has_subtype(&t, bears, "Forest"));
         assert!(has_subtype(&t, bears, "Goblin"));
-        assert_eq!(t.pt(bears), (1, 1));
+        // (The ruling is about those that are one as Life and Limb applies.)
+        for id in [Some(bears), forest].into_iter().flatten() {
+            assert!(is_type(&t, id, CardType::Creature) && is_type(&t, id, CardType::Land));
+            assert!(has_subtype(&t, id, "Forest") && has_subtype(&t, id, "Saproling"));
+            assert_eq!(t.pt(id), (1, 1));
+        }
     }
 }
 
@@ -209,8 +214,10 @@ fn every_creature_type_given_to_a_noncreature_counts_once_it_becomes_a_creature(
     // Amorphous Axe's "is every creature type" applies to a Heliod that isn't a creature;
     // Opalescence, later in layer 4, makes Heliod a creature. A static ability's subtypes
     // are checked against the object's card types at the end of layer 4 (CR 205.3d applied
-    // continuously), so Heliod is every creature type. The clean-room reference doesn't give
-    // a subtype to an object that lacks the card type as the effect applies.
+    // continuously), so Heliod is every creature type, whether the Axe's effect, the older
+    // one, applies first or it depends on Opalescence and waits for it (CR 613.8a-b). The
+    // clean-room reference doesn't give a subtype to an object that lacks the card type as the
+    // effect applies.
     cr!("205.3d", "613.1d");
     interp!("subtype-gained-only-if-it-corresponds-as-the-effect-begins");
     let mut t = TestGame::new(2);

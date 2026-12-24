@@ -23,7 +23,7 @@ import sys
 import urllib.request
 
 BULK_API = "https://api.scryfall.com/bulk-data"
-UA = {"User-Agent": "mtg-sim-arena-map/1.0", "Accept": "application/json;q=0.9,*/*;q=0.8"}
+UA = {"User-Agent": "card-data-refresh/1.0", "Accept": "application/json;q=0.9,*/*;q=0.8"}
 CACHE = os.path.join("data", "cache")
 
 

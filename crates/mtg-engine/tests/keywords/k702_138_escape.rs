@@ -250,6 +250,7 @@ fn escapes_with_an_ability() {
 #[test]
 fn a_granted_escape_costs_the_cards_mana_cost_plus_more() {
     cr!("702.138a");
+    rulesguru!(1480);
     ruling!(
         "Underworld Breach",
         "If a card has no mana cost, its escape cost is an unpayable cost, so you can't cast it for that cost."

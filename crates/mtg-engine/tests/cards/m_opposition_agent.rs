@@ -84,8 +84,10 @@ fn colorless_mana_symbols_still_need_colorless_mana() {
     let mut t = TestGame::new(2);
     // {3}{C}: colored mana can't pay the {C}.
     let seer = tutor_exiles(&mut t, "Thought-Knot Seer");
-    t.lands(P0, "Mountain", 4);
+    let mountains = t.lands(P0, "Mountain", 4);
     assert!(t.cast(P0, seer).try_go().is_err());
+    // Four lands to tap again, one of them for {C}.
+    t.g.tap(mountains[0]);
     t.lands(P0, "Wastes", 1);
     t.cast(P0, seer).go();
     t.resolve();

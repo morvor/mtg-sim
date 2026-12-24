@@ -3,6 +3,7 @@
 
 use super::{Opts, Tally};
 use mtg_engine::testing::*;
+use mtg_engine::turn::Step;
 use mtg_engine::types::*;
 
 type Build = fn(&mut TestGame);
@@ -49,6 +50,20 @@ fn choose_color(t: &mut TestGame, id: ObjectId, c: Color) {
 fn attach(t: &mut TestGame, aura: ObjectId, to: ObjectId) {
     t.g.attach(aura, Entity::Object(to));
     t.g.dirty = true;
+}
+
+/// Crews `vehicle` with a new Hill Giant of player `p`'s.
+fn crew(t: &mut TestGame, p: PlayerId, vehicle: ObjectId) {
+    let giant = t.battlefield(p, "Hill Giant");
+    t.answer_choose(p, &[Entity::Object(giant)]);
+    let abilities = t.obj_now(vehicle).chars.abilities.clone();
+    let crew = abilities
+        .iter()
+        .filter(|a| matches!(a.kind, mtg_engine::ability::AbilityKind::Activated(_)))
+        .position(|a| a.text.starts_with("Crew"))
+        .expect("a crew ability");
+    t.activate(p, vehicle, crew, &[]).expect("crewed");
+    t.resolve_all();
 }
 
 /// Casts `card` from hand (with enough lands), targeting `targets`, and resolves it.
@@ -391,6 +406,54 @@ pub fn boards() -> Vec<(&'static str, Build)> {
                 t.battlefield(P0, "Opalescence");
             },
         ),
+        (
+            "reading 11: a creature land made an Angel, animated again",
+            |t| {
+                // Archangel Elspeth's "It becomes an Angel in addition to its other types" has
+                // no duration; the second animation is later.
+                let factory = t.battlefield(P0, "Mishra's Factory");
+                let elspeth = t.battlefield(P0, "Archangel Elspeth");
+                t.lands(P0, "Wastes", 1);
+                t.set_step(P0, Step::PrecombatMain);
+                t.activate(P0, factory, 1, &[]).expect("animated");
+                t.resolve_all();
+                t.activate(P0, elspeth, 1, &[Entity::Object(factory)])
+                    .expect("Elspeth's second ability");
+                t.resolve_all();
+                t.advance_to(P1, Step::PrecombatMain);
+                t.lands(P0, "Wastes", 1);
+                t.activate(P0, factory, 1, &[]).expect("animated again");
+                t.resolve_all();
+            },
+        ),
+        (
+            "reading 11: a Vehicle returned as a Zombie, crewed again",
+            |t| {
+                t.battlefield(P0, "Grave Betrayal");
+                let copter = t.battlefield(P1, "Smuggler's Copter");
+                crew(t, P1, copter);
+                t.g.destroy(copter, None);
+                t.resolve_all();
+                t.advance_to(P0, Step::End);
+                t.resolve_all();
+                let copter = t.g.current(copter);
+                crew(t, P0, copter);
+            },
+        ),
+        (
+            "reading 11: a planeswalker returned as a Zombie, made a creature",
+            |t| {
+                let grist = t.graveyard(P0, "Grist, the Hunger Tide");
+                cast_at(t, P0, "Rise from the Grave", "Swamp", 5, &[grist]);
+                let grist = t.g.current(grist);
+                let luxior = t.battlefield(P0, "Luxior, Giada's Gift");
+                t.lands(P0, "Swamp", 1);
+                let equip_planeswalker = 0;
+                t.activate(P0, luxior, equip_planeswalker, &[Entity::Object(grist)])
+                    .expect("equipped");
+                t.resolve_all();
+            },
+        ),
         ("Glorious Anthem and counters", |t| {
             let b = t.battlefield(P0, "Grizzly Bears");
             t.battlefield(P0, "Glorious Anthem");
@@ -544,7 +607,10 @@ mod tests {
         // The disagreements registered readings explain (the report's table).
         assert_eq!(
             t.readings.keys().map(String::as_str).collect::<Vec<_>>(),
-            ["subtype-gained-only-if-it-corresponds-as-the-effect-begins"]
+            [
+                "returned-permanent-is-the-type-whenever-it-can-be",
+                "subtype-gained-only-if-it-corresponds-as-the-effect-begins"
+            ]
         );
     }
 }

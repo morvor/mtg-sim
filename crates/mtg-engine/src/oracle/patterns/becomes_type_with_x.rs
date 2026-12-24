@@ -2,10 +2,10 @@
 //! creature gets +X/+0", where X is that artifact's mana value." (Bludgeon Brawl): each
 //! affected permanent gets a subtype that replaces its other subtypes of that set (CR
 //! 205.1a, layer 4: it doesn't say "in addition to its other types", so a Treasure is no
-//! longer one; register `equipment-replaces-other-artifact-types`), a keyword whose {X} is defined for it (CR 702.1b, 107.3; layer 6) and a quoted ability
-//! (layer 6) whose X is the same value measured by that permanent (the object that has the
-//! ability, `Sel::This` inside it). It keeps its card types, its subtypes of other sets and
-//! its abilities.
+//! longer one; register `equipment-replaces-other-artifact-types`), a keyword whose {X} is
+//! defined for it (CR 702.1b, 107.3; layer 6) and a quoted ability (layer 6) whose X is the
+//! same value measured by that permanent (the object that has the ability, `Sel::This`
+//! inside it). It keeps its card types, its subtypes of other sets and its abilities.
 
 use super::StaticPattern;
 use crate::ability::*;

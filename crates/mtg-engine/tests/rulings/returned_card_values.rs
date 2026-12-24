@@ -10,7 +10,7 @@
 //! Also the card-or-permanent half of the same split for a card exiled from the
 //! battlefield: "the exiled card" is the card in exile (Deicide's rulings).
 
-use crate::r_p067_common::{exiled, mana, o};
+use crate::r_p067_common::{exiled, mana, o, offered_since};
 use crate::r_p212_common::back_face;
 use crate::r_s01_common::supported;
 use mtg_engine::mana::ManaType;
@@ -190,7 +190,9 @@ fn the_value_of_a_card_that_never_arrives_is_the_target_cards_in_the_graveyard()
         "If the target is legal but not destroyed (most likely because it has indestructible), you do lose life."
     );
     // Hill Giant (mana value 4): Containment Priest exiles it, Grafdigger's Cage keeps it in
-    // the graveyard. The caster still loses (or gains) 4 life.
+    // the graveyard. The caster still loses (or gains) 4 life, although no creature arrived.
+    // (A card's mana value is the same in exile: the tests above, where the card enters as a
+    // copy, tell the one in the graveyard from the one where the card is now.)
     for (stopper, zone) in [
         ("Containment Priest", Zone::Exile),
         ("Grafdigger's Cage", Zone::Graveyard(P0)),
@@ -335,6 +337,7 @@ fn deicide_searches_for_the_name_of_the_card_in_exile() {
     let bridge = back_face(&mut t, P1, ESIKA);
     t.g.recompute();
     assert_eq!(t.obj_now(bridge).chars.name, "The Prismatic Bridge");
+    assert!(!t.obj_now(bridge).chars.has_subtype("God"));
     let others = [
         t.graveyard(P1, ESIKA),
         t.hand(P1, ESIKA),
@@ -343,9 +346,13 @@ fn deicide_searches_for_the_name_of_the_card_in_exile() {
     let deicide = t.hand(P0, "Deicide");
     mana(&mut t, P0, ManaType::W, 2);
     t.answer_choose(P0, &others.map(o));
+    let from = t.asked().len();
     t.cast(P0, deicide).target(bridge).go();
     t.resolve_all();
     assert!(exiled(&t, bridge), "{}", t.dump_log());
+    // P0 chooses among the cards with that name in all three zones.
+    let offered = offered_since(&t, from);
+    assert_eq!(offered, [others.map(o).to_vec()], "{}", t.dump_log());
     for c in others {
         assert!(exiled(&t, c), "{} {:?}", t.dump_log(), t.asked());
     }

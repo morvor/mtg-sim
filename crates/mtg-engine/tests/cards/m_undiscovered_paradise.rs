@@ -21,10 +21,16 @@ fn returns_to_hand_during_your_next_untap_step() {
 fn stays_if_not_tapped_for_mana() {
     cr!("502.3");
     let mut t = TestGame::new(2);
+    let used = t.battlefield(P0, "Undiscovered Paradise");
+    t.activate(P0, used, 0, &[]).unwrap();
+    // Another one, which something else tapped, untaps as the first returns to P0's hand.
     let land = t.battlefield(P0, "Undiscovered Paradise");
+    t.g.tap(land);
     t.advance_to(P1, Step::Upkeep);
     t.advance_to(P0, Step::Upkeep);
-    assert!(t.on_battlefield(land));
+    assert!(t.in_hand(P0, "Undiscovered Paradise"));
+    assert_eq!(t.named_on_battlefield("Undiscovered Paradise"), [land]);
+    assert!(!t.obj_now(land).tapped);
 }
 
 #[test]

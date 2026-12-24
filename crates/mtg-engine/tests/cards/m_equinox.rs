@@ -1,5 +1,6 @@
 //! Equinox (formerly hand-written; compiled by `src/oracle/patterns/counter_if_it_would_destroy.rs`).
 
+use mtg_engine::events::Event;
 use mtg_engine::testing::*;
 use mtg_engine::*;
 
@@ -13,9 +14,16 @@ fn setup() -> (TestGame, ObjectId, ObjectId) {
     (t, land, eq)
 }
 
+/// Whether `spell` was countered this turn.
+fn countered(t: &TestGame, spell: ObjectId) -> bool {
+    t.g.turn_events
+        .iter()
+        .any(|e| matches!(e, Event::Countered { what, .. } if *what == spell))
+}
+
 #[test]
 fn counters_a_spell_that_would_destroy_your_land() {
-    cr!("701.6a", "608.2b");
+    cr!("701.6a");
     ruling!(
         "Equinox",
         "determine whether the targeted spell would destroy a land if it resolved right then"
@@ -32,7 +40,7 @@ fn counters_a_spell_that_would_destroy_your_land() {
 
 #[test]
 fn other_spells_arent_countered() {
-    cr!("608.2b");
+    cr!("602.2b", "601.2c");
     ruling!(
         "Equinox",
         "The ability can target any spell, even one that would not destroy a land"
@@ -48,21 +56,30 @@ fn other_spells_arent_countered() {
 
 #[test]
 fn a_destroy_all_lands_spell_is_countered() {
-    cr!("608.2b");
+    cr!("701.6a");
+    ruling!(
+        "Equinox",
+        "determine whether the targeted spell would destroy a land if it resolved right then"
+    );
     let (mut t, land, _) = setup();
     // Armageddon: {3}{W}, "Destroy all lands."
-    t.lands(P1, "Mountain", 3);
-    t.lands(P1, "Plains", 1);
+    let mut theirs = t.lands(P1, "Mountain", 3);
+    theirs.extend(t.lands(P1, "Plains", 1));
     let arm = t.hand(P1, "Armageddon");
     let spell = t.cast(P1, arm).go();
     t.activate(P0, land, 1, &[Entity::Object(spell)]).unwrap();
     t.resolve_all();
+    assert!(countered(&t, spell));
+    assert!(t.in_graveyard(P1, "Armageddon"));
+    // None of its effects occur: P1's lands stay too.
     assert!(t.on_battlefield(land));
+    assert!(theirs.iter().all(|l| t.on_battlefield(*l)));
 }
 
 #[test]
 fn a_spell_destroying_another_players_land_isnt_countered() {
-    cr!("608.2b");
+    cr!("109.5");
+    // P0 activates the ability: "a land you control" is a land P0 controls.
     let (mut t, land, _) = setup();
     let theirs = t.battlefield(P1, "Island");
     t.lands(P1, "Mountain", 3);
@@ -70,6 +87,7 @@ fn a_spell_destroying_another_players_land_isnt_countered() {
     let spell = t.cast(P1, rain).target(theirs).go();
     t.activate(P0, land, 1, &[Entity::Object(spell)]).unwrap();
     t.resolve_all();
+    assert!(!countered(&t, spell));
     assert!(!t.on_battlefield(theirs), "Stone Rain resolved");
 }
 
@@ -122,6 +140,7 @@ fn each_chosen_mode_is_checked_with_its_own_targets() {
         .go();
     t.activate(P0, land, 1, &[Entity::Object(spell)]).unwrap();
     t.resolve_all();
+    assert!(countered(&t, spell));
     assert!(t.in_graveyard(P1, "Casualties of War"));
     assert!(t.on_battlefield(land), "Casualties of War was countered");
     assert!(t.on_battlefield(jace));

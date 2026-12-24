@@ -37,11 +37,23 @@ fn no_prevention_if_every_opponent_is_attacked() {
 #[test]
 fn two_players_no_other_opponent() {
     cr!("603.4");
-    let mut t = TestGame::new(2);
-    t.battlefield(P1, "Suppressor Skyguard");
-    let bear = t.battlefield(P0, "Grizzly Bears");
-    t.attack(&[(bear, Entity::Player(P1))], &[]);
-    assert_eq!(t.life(P1), 18);
+    // The condition is checked as the attack is declared: the ability triggers if there's a
+    // third player, whom nobody attacks, and doesn't trigger at all without one.
+    for (players, triggered, life) in [(3, 1, 20), (2, 0, 18)] {
+        let mut t = TestGame::new(players);
+        t.battlefield(P1, "Suppressor Skyguard");
+        let bear = t.battlefield(P0, "Grizzly Bears");
+        t.answer(
+            P0,
+            DecisionKind::Attackers,
+            Answer::Attackers(vec![(bear, Entity::Player(P1))]),
+        );
+        t.advance_to(P0, Step::DeclareAttackers);
+        t.settle();
+        assert_eq!(t.stack_len(), triggered, "{players} players");
+        t.advance_to(P0, Step::EndOfCombat);
+        assert_eq!(t.life(P1), life, "{players} players");
+    }
 }
 
 #[test]

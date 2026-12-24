@@ -98,9 +98,9 @@ fn a_result_above_six_grants_nothing_but_doubles_still_count() {
     }
     t.set_step(P0, Step::PrecombatMain);
     t.g.dice.loaded.extend([6, 6]);
-    // The first Xenosquirrels: on the first die, increase. The second: not on the first
-    // die (now 7), on the second, increase.
-    for a in [true, false, true] {
+    // The first Xenosquirrels: on the first die, increase, and not on the second. The other:
+    // not on the first die (now 7), on the second, increase.
+    for a in [true, false, false, true] {
         t.answer_yes(P0, a);
     }
     for _ in 0..3 {
@@ -113,5 +113,68 @@ fn a_result_above_six_grants_nothing_but_doubles_still_count() {
         keywords(&t, id),
         [KeywordKind::DoubleStrike],
         "7 and 7: doubles only"
+    );
+}
+
+/// Celebr-8000 rolls a 3 and a 5 with a Xenosquirrels with `counters` +1/+1 counters on P0's
+/// battlefield; P0 answers `uses` when offered it (each time to increase the result). Its
+/// abilities, how often P0 was offered it, and the counters left before state-based actions.
+fn with_xenosquirrels(counters: u32, uses: &[bool]) -> (Vec<KeywordKind>, usize, u32) {
+    let mut t = TestGame::new(2);
+    let id = t.battlefield(P0, "Celebr-8000");
+    let s = t.battlefield(P0, "Xenosquirrels");
+    // (Kept alive without counters.)
+    t.battlefield(P0, "Glorious Anthem");
+    t.g.objects[s.0 as usize]
+        .counters
+        .insert(counters::PLUS1.into(), counters);
+    t.set_step(P0, Step::PrecombatMain);
+    t.g.dice.loaded.extend([3, 5]);
+    for u in uses {
+        t.answer_yes(P0, *u);
+        if *u {
+            t.answer(P0, DecisionKind::Option, Answer::Index(0));
+        }
+    }
+    t.advance_to(P0, Step::BeginningOfCombat);
+    t.resolve_all();
+    let offered = t
+        .asked()
+        .iter()
+        .filter(|(p, d)| *p == P0 && matches!(d, Decision::YesNo { .. }))
+        .count();
+    let left = t.g.obj(s).counter(counters::PLUS1);
+    (keywords(&t, id), offered, left)
+}
+
+#[test]
+fn xenosquirrels_can_change_each_die_for_a_counter_of_its_own() {
+    // Two dice rolled at once are two die rolls (706.5: "the result of each of those rolls";
+    // The Space Family Goblinson's ruling, 2022-10-07: "If you roll more than one die at a time,
+    // however, that does count as multiple die rolls."), so "After you roll a die, you may
+    // remove a +1/+1 counter ..." is offered for each, and each use removes a counter (118.10).
+    // (Judge audit 3: it was offered for one die only.)
+    cr!("706.2", "706.5", "118.10");
+    use KeywordKind::*;
+    // 3 and 5 become 4 and 6.
+    let both = with_xenosquirrels(2, &[true, true]);
+    assert_eq!(both, (vec![Lifelink, Indestructible], 2, 0));
+    // Only the second.
+    let second = with_xenosquirrels(2, &[false, true]);
+    assert_eq!(second, (vec![Vigilance, Indestructible], 2, 1));
+    // With one counter, it can't be used again once that is removed (118.3).
+    let one = with_xenosquirrels(1, &[true, true]);
+    assert_eq!(one, (vec![Lifelink, Flying], 1, 0));
+}
+
+#[test]
+fn xenosquirrels_can_change_a_die_only_once() {
+    cr!("706.2", "706.2b");
+    interp!("die-modifier-once-for-each-die-rolled");
+    // The 3 is increased and the 5 isn't; there's a counter left, but it isn't offered again.
+    let once = with_xenosquirrels(2, &[true, false]);
+    assert_eq!(
+        once,
+        (vec![KeywordKind::Lifelink, KeywordKind::Flying], 2, 1)
     );
 }
