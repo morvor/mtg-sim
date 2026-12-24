@@ -3773,11 +3773,13 @@ fn solve_payment(
 /// where another would have done (Kin-Tree Severance's {2/W}{2/B}{2/G} with Savannah, Scrubland and
 /// Bayou). So:
 ///
-/// 1. Lands tapped for mana pay for all of it wherever they can, and other tapped permanents where
-///    they can't. Otherwise no life is paid for symbols, and none of what costs the player more (the
-///    worst first) is used, where the rest pays without costing more in another way
-///    ([`Planner::price`]): no damage is saved by a sacrifice, nor the reverse.
-/// 2. As few {2/C} symbols as can be are paid with two mana, at no higher price.
+/// 1. Permanents tapped for mana pay for all of it, with no life or damage, wherever they can.
+/// 2. No life is paid for symbols where mana pays without using more of what costs the player
+///    more than a tapped land.
+/// 3. None of that (the worst first) is used where the rest pays without costing more in another
+///    way ([`Planner::price`]): creatures aren't tapped where lands pay, no damage is saved by a
+///    sacrifice, nor the reverse.
+/// 4. As few {2/C} symbols as can be are paid with two mana, at no higher price.
 fn cheapest<'a>(
     first: Planner<'a>,
     solved: impl Fn(usize, &[bool], bool) -> Option<Planner<'a>>,
@@ -3785,17 +3787,11 @@ fn cheapest<'a>(
     let all = first.reqs.len();
     let mut planner = first;
     let sources = planner.in_use.len();
-    for rank in planner.least_rank..=2 {
-        let more = |s: usize| planner.life_or_damage(s) > 0 || planner.source_rank[s] >= rank;
-        let left_out: Vec<bool> = (0..sources).map(more).collect();
-        let mut used = left_out.iter().zip(&planner.in_use);
-        if planner.symbol_life == 0 && !used.any(|(more, n)| *more && *n > 0) {
-            break;
-        }
-        if let Some(without) = solved(all, &left_out, false) {
-            planner = without;
-            break;
-        }
+    let not_just_tapped = |s: usize| planner.life_or_damage(s) > 0 || planner.source_rank[s] > 1;
+    let left_out: Vec<bool> = (0..sources).map(not_just_tapped).collect();
+    let mut used = left_out.iter().zip(&planner.in_use);
+    if planner.symbol_life > 0 || used.any(|(more, n)| *more && *n > 0) {
+        planner = solved(all, &left_out, false).unwrap_or(planner);
     }
     let dear = |planner: &Planner, s: usize| planner.dear(s) != (0, 0);
     let unused = |planner: &Planner| -> Vec<bool> {

@@ -4,11 +4,14 @@
 //! limits, loops the engine doesn't recognize, and scaled combat taxes that come to
 //! {0}.
 
+use mtg_engine::card::CardDef;
 use mtg_engine::decision::{Action, Answer};
 use mtg_engine::game::{GameConfig, GameResult};
-use mtg_engine::object::CastMethod;
+use mtg_engine::mana::ManaCost;
+use mtg_engine::object::{CastMethod, Characteristics, Zone};
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
+use mtg_engine::types::TypeLine;
 use mtg_engine::*;
 use rand::{Rng, SeedableRng};
 use rand_chacha::ChaCha8Rng;
@@ -64,6 +67,18 @@ fn a_flexible_land_pays_rather_than_a_creature_or_a_sacrifice() {
             "Consume Spirit",
             Some(1),
             &["Swamp", "Wastes", "Orzhov Guildgate"],
+            "Blood Pet",
+        ),
+        // {X}{2}{B}, "Spend only black and/or red mana on X.": black mana for the {B} and for X.
+        (
+            "Soul Burn",
+            Some(1),
+            &[
+                "Rakdos Guildgate",
+                "Rakdos Guildgate",
+                "Mountain",
+                "Mountain",
+            ],
             "Blood Pet",
         ),
     ] {
@@ -131,6 +146,42 @@ fn a_payment_costs_no_more_than_tapped_lands_where_they_pay_for_it() {
     let c = t.hand(P0, "Assassin's Trophy");
     t.cast(P0, c).target(target).go();
     assert!(t.on_battlefield(pet));
+    assert_eq!(t.life(P0), 19);
+    // Ajani, Sleeper Agent ({1}{G}{G/W/P}{W}): Elvish Mystic's {G}, not 1 damage from Caves of
+    // Koilos.
+    let mut t = TestGame::new(2);
+    t.set_step(P0, Step::PrecombatMain);
+    let mystic = t.battlefield(P0, "Elvish Mystic");
+    t.battlefield(P0, "Savannah");
+    t.battlefield(P0, "Swamp");
+    let caves = t.battlefield(P0, "Caves of Koilos");
+    t.battlefield(P0, "Bayou");
+    let c = t.hand(P0, "Ajani, Sleeper Agent");
+    t.cast(P0, c).go();
+    assert!(tapped(&t, mystic) && !tapped(&t, caves));
+    assert_eq!(t.life(P0), 20);
+}
+
+/// No 2 life for a Phyrexian symbol where the permanents used pay for it too, at less life.
+#[test]
+fn no_life_is_paid_for_a_symbol_where_mana_pays_for_less() {
+    cr!("107.4f", "601.2g", "601.2h");
+    interp!("automatic-mana-payment");
+    // {2/B}{W/P}{G/W}: Llanowar Wastes's {B} at 1 damage, Plains's {W} and Taiga's {G}, rather
+    // than two mana for the first symbol and 2 life for the second.
+    let mut t = TestGame::new(2);
+    t.set_step(P0, Step::PrecombatMain);
+    for land in ["Taiga", "Plains", "Llanowar Wastes"] {
+        t.battlefield(P0, land);
+    }
+    let sorcery = CardDef::custom(Characteristics {
+        name: "Test Sorcery".into(),
+        mana_cost: ManaCost::parse("{2/B}{W/P}{G/W}"),
+        card_types: TypeLine::parse("Sorcery").card_types,
+        ..Default::default()
+    });
+    let c = t.custom(P0, sorcery, Zone::Hand(P0));
+    t.cast(P0, c).go();
     assert_eq!(t.life(P0), 19);
 }
 
