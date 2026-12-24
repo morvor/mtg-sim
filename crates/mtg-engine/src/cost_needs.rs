@@ -15,6 +15,7 @@ use crate::eval::Ctx;
 use crate::game::Game;
 use crate::mana::CostNeed;
 use crate::object::Zone;
+use crate::target_groups::{find_together, together_of};
 use crate::types::*;
 
 /// What the cost parts `parts` (paid with `src`'s cost, by `p`) take once the mana abilities
@@ -131,16 +132,21 @@ pub(crate) fn need_of(
             // The source of an activated ability may pay for its own ability (CR 602.2b);
             // a spell can't (it's on the stack, CR 601.2a).
             let own = matches!(ctx.cost_of, Some(CostOf::Ability | CostOf::ManaAbility));
-            removed(
-                g.exile_cost_cards(p, *zone, filter, ctx)
-                    .into_iter()
-                    .filter(|c| {
-                        (Some(*c) != src || own)
-                            && crate::draw_rules::usable_for_cost(g, *c, filter, ctx)
-                    })
-                    .collect(),
-                n(count),
-            )
+            let pool: Vec<ObjectId> = g
+                .exile_cost_cards(p, *zone, filter, ctx)
+                .into_iter()
+                .filter(|c| {
+                    (Some(*c) != src || own)
+                        && crate::draw_rules::usable_for_cost(g, *c, filter, ctx)
+                })
+                .collect();
+            // Cards the graveyard lacks are those that the cost's other parts put there first
+            // (`cost_order.rs`).
+            let count = match zone {
+                ZoneKind::Graveyard => n(count).min(pool.len()),
+                _ => n(count),
+            };
+            removed(pool, count)
         }
         // Discarded at random: as many cards are needed, whichever they are.
         CostPart::Discard { filter, count, .. }
@@ -167,6 +173,18 @@ pub(crate) fn need_of(
             count: n(count),
             taps: true,
         }),
+        // Any number: the fewest there must be. If they must have something together ("with
+        // four or more card types among them", Nethergoyf), one set of so few that do.
+        CostPart::AnyNumberOf { part, min } => {
+            let min = *min as usize;
+            let (cands, filter, _) = g.set_cost_candidates(p, part, src, ctx)?;
+            if together_of(filter).is_empty() {
+                return removed(cands, min);
+            }
+            let set = (min..=cands.len()).find_map(|n| find_together(g, filter, &cands, n, ctx))?;
+            let count = set.len();
+            removed(set, count)
+        }
         // "Unattach an Equipment from ~" (Captain America, First Avenger): the Equipment
         // stays on the battlefield, but must be there, attached, as the cost is paid.
         CostPart::Effect(_) => {

@@ -19,6 +19,7 @@ use crate::decision::{Answer, Decision};
 use crate::eval::Ctx;
 use crate::game::Game;
 use crate::keywords::KeywordKind;
+use crate::mana::ManaCost;
 use crate::object::{CastMethod, Characteristics, ChosenMode};
 use crate::types::*;
 use smol_str::SmolStr;
@@ -195,10 +196,43 @@ impl<'a> Announcing<'a> {
         name: &SmolStr,
         cost: &Cost,
     ) -> bool {
+        let without = |g: &mut Game| {
+            // (Declined, it doesn't make the spell cheaper.)
+            self.declines(name);
+            let ok = self.payable(g, extra, paid.to_vec());
+            self.declined.borrow_mut().pop();
+            ok
+        };
         self.payable_with(g, extra, paid, name, cost, 1)
-            || (!self.payable(g, extra, paid.to_vec())
+            || (!without(g)
                 && g.can_pay_cost_optimistic(self.p, cost, Some(self.id), self.chars)
                 && leaves_targets(g, self.p, self.id, paid, name, 1))
+    }
+
+    /// Which of the additional costs `options`, one of which must be paid ("discard a card or
+    /// pay 3 life"), can be chosen on top of those announced so far: those the total cost can
+    /// be paid with (CR 118.3, 601.2h). If there are none, those that could be paid
+    /// themselves (as [`Self::may_pay`]), and if there are none of those either, all of them:
+    /// paying the one chosen will fail. `recorded_as`: the name one is recorded by.
+    pub fn choosable(
+        &self,
+        g: &mut Game,
+        extra: &Cost,
+        paid: &[SmolStr],
+        options: &[(SmolStr, Cost)],
+        recorded_as: &dyn Fn(&SmolStr) -> SmolStr,
+    ) -> Vec<(SmolStr, Cost)> {
+        let mut out = options.to_vec();
+        out.retain(|(n, c)| self.payable_with(g, extra, paid, &recorded_as(n), c, 1));
+        if out.is_empty() {
+            out = options.to_vec();
+            out.retain(|(n, c)| self.may_pay(g, extra, paid, &recorded_as(n), c));
+        }
+        if out.is_empty() {
+            options.to_vec()
+        } else {
+            out
+        }
     }
 
     /// Whether the spell couldn't be paid for, or would have no legal targets, without the
@@ -332,7 +366,9 @@ impl<'a> Announcing<'a> {
 
     /// The fewest times the additional cost `cost`, recorded as `name`, must be paid for the
     /// spell to be paid for: 0 unless paying it makes the spell cheaper ("costs {2} less to
-    /// cast for each creature sacrificed this way"). `max`: the most ([`Self::most_times`]).
+    /// cast for each creature sacrificed this way") or adds the only mana there is to pay
+    /// (`cost_order::may_leave_no_mana`; Everflowing Chalice). `max`: the most
+    /// ([`Self::most_times`]).
     pub fn least_times(
         &self,
         g: &mut Game,
@@ -342,8 +378,7 @@ impl<'a> Announcing<'a> {
         cost: &Cost,
         max: Option<u32>,
     ) -> u32 {
-        let own = crate::kw::spell_cost_grammar::repeated_cost(self.chars, name).is_some();
-        let Some(max) = max.filter(|_| own && self.needs(g, extra, paid, name)) else {
+        let Some(max) = max.filter(|_| self.needs(g, extra, paid, name)) else {
             return 0;
         };
         (1..=max)
@@ -371,13 +406,20 @@ impl<'a> Announcing<'a> {
         let mut most = 0;
         if let Some(one) = &own {
             // Paying it more often can make the spell cheaper ("costs {2} less to cast for
-            // each creature sacrificed this way"): each number is looked at.
+            // each creature sacrificed this way"): each number is looked at. (With mana to
+            // pay, the cards it exiles from the graveyard can be those of permanents
+            // sacrificed for that mana, `cost_order.rs`.)
             for n in 1..=MANY_TIMES {
                 if self.payable_with(g, extra, paid, name, cost, n) {
                     most = n;
                 } else if most > 0 || {
                     let alone = self.times(g, one, n);
-                    !g.can_pay_cost_optimistic(self.p, &alone, Some(self.id), self.chars)
+                    let with_mana = Cost {
+                        mana: Some(ManaCost::generic(1)),
+                        ..alone.clone()
+                    };
+                    let can = |c| g.can_pay_cost_optimistic(self.p, c, Some(self.id), self.chars);
+                    !can(&alone) && !can(&with_mana)
                 } {
                     break;
                 }
@@ -718,17 +760,7 @@ pub fn announce(
                 }
             }
             CostChange::AdditionalCostChoice(options) => {
-                let payable: Vec<(SmolStr, Cost)> = options
-                    .iter()
-                    .filter(|(n, c)| a.may_pay(g, extra, paid, n, c))
-                    .cloned()
-                    .collect();
-                // If none can be paid, the first is chosen (and paying it will fail).
-                let pool = if payable.is_empty() {
-                    options.clone()
-                } else {
-                    payable
-                };
+                let pool = a.choosable(g, extra, paid, &options, &|n| n.clone());
                 let i = g.ask_option(
                     p,
                     Some(spell),

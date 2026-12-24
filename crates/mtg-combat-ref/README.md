@@ -2,13 +2,23 @@
 
 A small, explicit model of Magic combat (CR 506–511 and the combat keywords of CR 702),
 written from the Comprehensive Rules text in `data/comprehensive-rules.txt` (effective
-2026-09-25), card Oracle text and Scryfall rulings alone, without looking at the engine.
+2026-11-06; see "Rules version"), card Oracle text and Scryfall rulings alone, without
+looking at the engine.
 It is an oracle for differential testing: a harness (nversion-combat-2) extracts states
 from `crates/mtg-engine`, feeds them here as JSON, and compares the results.
 
 It prefers obviously-correct over fast: requirement maximization (508.1d, 509.1c) is an
 explicit search over every alternative declaration, and damage assignments can be
 enumerated outright and checked one by one.
+
+## Rules version
+
+The crate was written from the CR effective 2026-09-25 and compared with the one effective
+2026-11-06 on 2026-12-23. No rule the crate cites was renumbered, and none changed in
+substance: 508.1, 509.1 and 510.1e now refer to rule 734, "Handling Illegal Actions" (it was
+733), and the others are word for word the same. The one new combat rule, 508.4e (several
+effects putting one creature onto the battlefield attacking), is about a step the crate
+leaves to its caller (see "Out of scope"). No behaviour changed.
 
 ## Scope
 
@@ -107,7 +117,10 @@ Out of scope (say so in any comparison):
 - Effects that put creatures onto the battlefield attacking or blocking, reselect what a
   creature attacks, or make a creature blocked/unblocked are modeled only as states: write
   the resulting `Combat` (e.g. `blocked: true` with no blockers for Choking Vines, and for
-  the whole band, 702.22i).
+  the whole band, 702.22i). What a creature put onto the battlefield attacking attacks (508.4)
+  is the caller's to work out, including when several effects put it there, each with its own
+  specification of what it's attacking (508.4e: all of them apply, in any order): write the
+  one `target` that results. The crate doesn't check that choice.
 - Phasing, regeneration and "remove from combat" effects: use `Combat::remove`.
 - Last strike, and 506.4d's blocking planeswalker. Optional costs as a creature attacks (508.1g, e.g. enlist).
   Special actions that make an effect stop applying (Lost in Thought's "exile three cards
@@ -457,7 +470,7 @@ earlier treatment of costs of {0}.
    trampler itself. Debatable: the other reading counts only the trampler's own deathtouch.
    The engine takes the same reading (part of `marked-deathtouch-damage-isnt-lethal-for-trample`,
    decided by the user Nov 18).
-6. **"Damage from other creatures being assigned" (702.19b, 702.19c) across announcements.**
+6. **"Damage from other creatures that's being assigned" (702.19b, 702.19c) across announcements.**
    Each announcement (a player's, or under shared team turns a team's, 805.10f) is one
    decision covering all the creatures it assigns for. The lethal-damage and loyalty checks
    count damage in the same announcement and in earlier ones (`prior`); damage announced
@@ -615,8 +628,8 @@ earlier treatment of costs of {0}.
     creature attacks doesn't remove it from combat (506.4a; The Aetherspark ruling). Follows
     the rulings.
 
-33. **Multiplayer variants (803, 807, 809).** "Seated to their left" is the next player in the
-    state's seat (turn) order (103.1: turn order proceeds clockwise; 807.4c passes turn
+33. **Multiplayer variants (803, 807, 809).** "Seated immediately to their left" is the next player
+    in the state's seat (turn) order (103.1: turn order proceeds clockwise; 807.4c passes turn
     markers to the left). Under attack left or right the neighbor in that direction is the
     only defending player, and if it's a teammate nobody can be attacked (803.1a-b). Grand
     Melee's several simultaneous turns don't share a combat: each active player's combat is
