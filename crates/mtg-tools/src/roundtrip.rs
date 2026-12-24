@@ -151,19 +151,19 @@ have is a habit of the renderer's and counts for less.\n\
 so also on passing cards: a pronoun bound to something other than the nearest object, \"that [noun]\" where nothing \
 referred to is one, \"another\" as other than a source that can't be one, \"them\" as only the last of several targets, and the zone an ability functions from.\n\n\
 Measured Dec 24, 2026 (a card is *flagged* from score 4):\n\n\
-- Recall: 84 rows of the bug table above, recreated in `known_bugs.tsv` (`--known`). 7 weren't in the compiled ability. \
-Of the other 77, 61 are flagged (79%); 19 would rank among the first 100 hits, 39 among the first 500, 53 among the \
-first 1,000. The probe was tuned on rows 1 to 74 (56 of 67, 84%), of which 73 and 74 were found while writing it. Rows 75 to 84 \
-were found by reading the cards of a new set (item cards7-review), without the probe: 5 of 10 are flagged, which is what to expect of bugs nobody \
-has seen. Missed of those ten: Tresserhorn's Lord, Returned; Rules of Acquisition; Goramou the Coral-Taken; U.S.S. Farragut and The Wrath of Khan; \
-Massimo, the Magician. Missed of the others, scored too low: Ulvenwald Tracker; Graveyard Trespasser; Sauron, the Necromancer; \
+- Recall: 86 rows of the bug table above, recreated in `known_bugs.tsv` (`--known`). 7 weren't in the compiled ability. \
+Of the other 79, 61 are flagged (77%); 19 would rank among the first 100 hits, 39 among the first 500, 53 among the \
+first 1,000. The probe was tuned on rows 1 to 74 (56 of 67, 84%), of which 73 and 74 were found while writing it. Rows 75 to 86 \
+were found by reading the cards of a new set (item cards7-review), without the probe: 5 of 12 are flagged, which is what to expect of bugs nobody \
+has seen. Missed of those twelve: Tresserhorn's Lord, Returned; Rules of Acquisition; Goramou the Coral-Taken; U.S.S. Prometheus, Prototype; \
+U.S.S. Farragut and The Wrath of Khan; Massimo, the Magician; Borg Incursion. Missed of the others, scored too low: Ulvenwald Tracker; Graveyard Trespasser; Sauron, the Necromancer; \
 Devouring Rage; Vesuva; Biotransference; Deafening Silence; Gollum, Scheming Guide; Gamble. Missed, no hit at all: Crackdown \
 Construct (a zone the text doesn't name, CR 109.2) and Tempt with Glory (whom \"for each opponent who does\" counts; the \
 old reading would pass the round trip today).\n\
-- False positives: 47 of the 29,214 passing cards are flagged (0.16%); of 100 random ones (`--sample 100`) none or one, depending on the seed and on which cards pass. \
-All 47 were read and none is a misreading. Only the checks of the compiled ability can flag a passing card, so this \
+- False positives: 48 of the 29,348 passing cards are flagged (0.16%); of 100 random ones (`--sample 100`) none or one, depending on the seed and on which cards pass. \
+All 48 were read and none is a misreading. Only the checks of the compiled ability can flag a passing card, so this \
 says nothing about the text level.\n\
-- Precision: 1,640 of the 3,329 mismatching cards are flagged, and most are probably only wordings. The first 100 were \
+- Precision: 1,594 of the 3,195 mismatching cards are flagged, and most are probably only wordings. The first 100 were \
 read, most by the listed difference alone, and no misreading was seen in them, after the ones found while writing the probe \
 were fixed: Arm the Cathars at the text level, the five cards of row 73 by the checks of the compiled ability. That is \
 not a precision: nobody has worked the list yet. Read from the top; the rank is worth more than the flag.\n\n";

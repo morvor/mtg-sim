@@ -1461,3 +1461,147 @@ fn spot_makes_food_for_nontoken_legendary_permanents() {
     t.resolve_all();
     assert!(t.in_graveyard(P1, "Sol Ring"));
 }
+
+// --- The other abilities of cards above -------------------------------------------------
+
+#[test]
+fn worzels_cat_adds_loyalty_and_the_last_ability_makes_ten_sprites() {
+    cr!("606.4", "111.1");
+    let mut t = TestGame::new(2);
+    let w = t.battlefield(P0, "Worzel, the Protector");
+    let theirs = t.battlefield(P1, "Ajani, Caller of the Pride");
+    set_counters(&mut t, w, counters::LOYALTY, 3);
+    set_counters(&mut t, theirs, counters::LOYALTY, 4);
+    t.activate(P0, w, 0, &[]).unwrap();
+    t.resolve_all();
+    assert_eq!(t.counters(w, counters::LOYALTY), 3, "0");
+    let cats = of_type(&t, P0, "Cat");
+    assert_eq!(cats.len(), 1);
+    assert_eq!(t.pt(cats[0]), (1, 1));
+    // "{T}": not until your next turn (CR 302.6).
+    assert!(t.activate(P0, cats[0], 0, &[]).is_err());
+    t.advance_to(P1, Step::Upkeep);
+    t.advance_to(P0, Step::PrecombatMain);
+    t.activate(P0, cats[0], 0, &[]).unwrap();
+    t.resolve_all();
+    assert_eq!(t.counters(w, counters::LOYALTY), 4, "{}", t.dump_log());
+    assert_eq!(t.counters(theirs, counters::LOYALTY), 4);
+    set_counters(&mut t, w, counters::LOYALTY, 9);
+    t.activate(P0, w, 2, &[]).unwrap();
+    t.resolve_all();
+    assert_eq!(t.counters(w, counters::LOYALTY), 1);
+    let sprites = t.named_on_battlefield("Scryb Sprites");
+    assert_eq!(sprites.len(), 10, "{}", t.dump_log());
+    for s in sprites {
+        let o = t.g.obj(s);
+        assert!(o.is_token() && o.controller == P0);
+        assert!(o.chars.has_subtype("Faerie") && o.chars.has_keyword(KeywordKind::Flying));
+        assert_eq!(t.pt(s), (1, 1));
+    }
+}
+
+#[test]
+fn genesis_device_finds_a_basic_land_or_planet_card() {
+    cr!("603.6a", "701.23a");
+    let mut t = TestGame::new(2);
+    let forest = t.library_top(P0, "Forest");
+    let groves = t.library_top(P0, "Scattered Groves");
+    let planet = t.library_top(P0, "Evendo, Waking Haven");
+    t.enter(P0, "Genesis Device");
+    t.answer_choose(P0, &[Entity::Object(planet)]);
+    t.resolve_all();
+    let candidates = t
+        .asked()
+        .into_iter()
+        .find_map(|(_, d)| match d {
+            Decision::ChooseEntities { candidates, .. }
+                if candidates.contains(&Entity::Object(planet)) =>
+            {
+                Some(candidates)
+            }
+            _ => None,
+        })
+        .expect("the search");
+    assert!(candidates.contains(&Entity::Object(forest)));
+    assert!(!candidates.contains(&Entity::Object(groves)));
+    let found = t.named_on_battlefield("Evendo, Waking Haven");
+    assert_eq!(found.len(), 1, "{}", t.dump_log());
+    assert!(t.g.obj(found[0]).tapped);
+    assert_eq!(named(&t, "Forest"), 0);
+}
+
+#[test]
+fn facing_a_dilemma_triggers_before_the_modal_spell_resolves() {
+    cr!("603.2", "700.17");
+    ruling!(
+        "Jett Reno, Problem Solver",
+        "An ability that triggers whenever a player faces a dilemma will resolve before the spell or ability that caused it to trigger."
+    );
+    ruling!(
+        "Tell Me What You See",
+        "An ability that triggers whenever a player faces a dilemma will resolve before the spell or ability that caused it to trigger."
+    );
+    let mut t = TestGame::new(2);
+    let jett = t.battlefield(P0, "Jett Reno, Problem Solver");
+    let theirs = t.battlefield(P1, "Jett Reno, Problem Solver");
+    t.battlefield(P0, "Tell Me What You See");
+    t.lands(P0, "Plains", 2);
+    // Not modal.
+    let wall = t.hand(P0, "Savannah Lions");
+    t.cast(P0, wall).go();
+    t.resolve_all();
+    assert_eq!(t.counters(jett, counters::PLUS1), 0);
+    let salve = t.hand(P0, "Healing Salve");
+    t.answer_yes(P0, true);
+    t.cast(P0, salve).modes(&[0]).target(P0).go();
+    t.settle();
+    assert_eq!(t.stack_len(), 3, "{}", t.dump_log());
+    t.resolve();
+    t.resolve();
+    assert_eq!(t.life(P0), 20);
+    assert_eq!(t.counters(jett, counters::PLUS1), 1, "{}", t.dump_log());
+    assert_eq!(t.counters(theirs, counters::PLUS1), 0);
+    assert!(t.in_hand(P0, "Tell Me What You See"));
+    t.resolve_all();
+    assert_eq!(t.life(P0), 23);
+}
+
+#[test]
+fn queens_diamond_is_a_creature_at_eight() {
+    cr!("722.2", "702.184b");
+    ruling!(
+        "Queen's Diamond",
+        "it's not a creature unless it has the appropriate number of charge counters on it"
+    );
+    let mut t = TestGame::new(2);
+    let d = t.battlefield(P0, "Queen's Diamond");
+    set_counters(&mut t, d, counters::CHARGE, 7);
+    assert!(!t.g.obj(d).chars.is(CardType::Creature));
+    set_counters(&mut t, d, counters::CHARGE, 8);
+    assert!(t.g.obj(d).chars.is(CardType::Creature));
+    assert_eq!(t.pt(d), (5, 5));
+    for k in [
+        KeywordKind::Flying,
+        KeywordKind::Vigilance,
+        KeywordKind::Haste,
+    ] {
+        assert!(t.g.obj(d).chars.has_keyword(k));
+    }
+}
+
+#[test]
+fn hundred_battle_veteran_counts_kinds_of_counters_among_your_creatures() {
+    cr!("611.3a", "122.1");
+    let mut t = TestGame::new(2);
+    let v = t.battlefield(P0, "Hundred-Battle Veteran");
+    let bears = t.battlefield(P0, "Grizzly Bears");
+    let theirs = t.battlefield(P1, "Grizzly Bears");
+    set_counters(&mut t, bears, counters::PLUS1, 2);
+    set_counters(&mut t, bears, counters::STUN, 1);
+    set_counters(&mut t, theirs, counters::CHARGE, 1);
+    // Two kinds among yours, however many counters.
+    set_counters(&mut t, v, counters::STUN, 1);
+    assert_eq!(t.pt(v), (4, 2));
+    set_counters(&mut t, v, counters::CHARGE, 1);
+    assert_eq!(t.pt(v), (6, 6));
+}

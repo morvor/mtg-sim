@@ -650,7 +650,7 @@ mod tests {
         assert!(n >= KNOWN_FOUND, "{n} of {} found", found.len());
     }
 
-    const KNOWN_IN_ABILITY: usize = 77;
+    const KNOWN_IN_ABILITY: usize = 79;
     const KNOWN_FOUND: usize = 65;
 
     #[test]
