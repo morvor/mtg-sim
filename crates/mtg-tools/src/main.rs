@@ -11,6 +11,8 @@
 //! * `roundtrip [--card NAME] [--filter TEXT] [--limit N] [--list] [--clusters N]
 //!   [--write PATH] [--check] [--ast]` — renders every fully supported card's compiled
 //!   abilities back to Oracle-style text and compares it with its Oracle text.
+//! * `roundtrip --probe [--limit N] [--write PATH] [--card NAME] [--known]
+//!   [--sample N [--seed S]]` — ranks its mismatches by how likely they are misreadings.
 //! * `manual-check` — checks the hand-written card abilities (`mtg-engine/src/cards/`):
 //!   none stale, none the compiler can now parse, none duplicated, every card tested.
 //! * `manual-list [--write]` — the hand-written abilities with their work group
@@ -78,6 +80,7 @@ mod structure_coverage;
 mod verified;
 
 mod roundtrip;
+mod roundtrip_probe;
 
 use mtg_data::rules::RuleKind;
 use regex::Regex;

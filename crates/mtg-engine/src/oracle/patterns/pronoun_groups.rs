@@ -22,6 +22,7 @@
 //! - plural pronouns never refer to the source itself or to a single object a trigger is
 //!   about ([`plural_referent`]); singular "it" after a group keeps its earlier referent
 //!   ([`singular_it`]);
+//! - after several single targets, a plural pronoun is all of them ([`several_targets`]);
 //! - "those creatures" after "whenever you cast a spell that targets one or more
 //!   creatures" are the spell's targets ([`Filter::TargetOf`]);
 //! - "they" in a "one or more (objects) attack/become blocked/..." trigger are the
@@ -395,7 +396,31 @@ pub fn plural_object_ref(s: &str, b: &Builder) -> Option<Option<(Sel, String)>> 
     if !plural_referent(&b.it, b.ctx) {
         return Some(None);
     }
-    Some(Some((b.it.clone(), rest.to_string())))
+    let it = several_targets(b).unwrap_or_else(|| b.it.clone());
+    Some(Some((it, rest.to_string())))
+}
+
+/// What a plural pronoun means where "it" is the last of several targets, each a single
+/// object: all of them ("Exile up to one target artifact you control and up to one target
+/// creature you control. Then return them to the battlefield under their owners'
+/// control.", "Until end of turn, target creature gets +3/+3, up to one other target
+/// creature gets +2/+2, ... Those creatures gain vigilance").
+fn several_targets(b: &Builder) -> Option<Sel> {
+    let Sel::Target(last) = b.it else {
+        return None;
+    };
+    let single = |t: &TargetSpec| {
+        matches!(t.what, TargetKind::Object(_)) && matches!(t.max, Value::Const(1))
+    };
+    if !single(b.targets.get(last as usize)?) {
+        return None;
+    }
+    let all: Vec<Sel> = (0u8..)
+        .zip(&b.targets)
+        .filter(|(_, t)| single(t))
+        .map(|(i, _)| Sel::Target(i))
+        .collect();
+    (all.len() > 1).then_some(Sel::Union(all))
 }
 
 /// "them" as a damage recipient that is a player: "Whenever an opponent draws a card, ~

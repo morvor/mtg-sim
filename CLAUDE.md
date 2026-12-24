@@ -167,6 +167,7 @@ cargo run --release -p mtg-tools -- manual-check   # hand-written abilities: cur
 cargo run --release -p mtg-tools -- interpretations --write   # judgment-call register index docs/INTERPRETATIONS.md
 cargo run --release -p mtg-tools -- rulings-coverage --card "Tarmogoyf"
 cargo run --release -p mtg-tools -- unsupported --limit 50 --filter "enters"
+cargo run --release -p mtg-tools -- roundtrip --probe --limit 50   # round-trip mismatches likeliest to be misreadings first (docs/ROUNDTRIP.md, "The probe"; --known: its recall)
 rm -rf target/structlog && MTG_STRUCTURE_LOG=$PWD/target/structlog cargo test --workspace
 cargo run --release -p mtg-tools -- structure-coverage --write docs/STRUCTURE_COVERAGE.md   # structures no test exercises
 cargo run --release -p mtg-tools -- structure-coverage --card "Fetid Heath" --show-fingerprints
