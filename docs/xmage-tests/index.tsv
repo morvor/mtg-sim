@@ -2839,7 +2839,7 @@ cards/cost/modaldoublefaced/ModalDoubleFacedCardsTest#test_ETB_OnlyActualSideCar
 cards/cost/modaldoublefaced/ModalDoubleFacedCardsTest#test_ETB_OnlySideCardsCanAddAbilitiesToGame	pass		
 cards/cost/modaldoublefaced/ModalDoubleFacedCardsTest#test_ExileAndReturnToBattlefield_AsCreature	pass		
 cards/cost/modaldoublefaced/ModalDoubleFacedCardsTest#test_ExileAndReturnToBattlefield_AsLand	pass		
-cards/cost/modaldoublefaced/ModalDoubleFacedCardsTest#test_ExileAsSecondSideAndReturnAsMainSide	fail		T1 PrecombatMain exile "Akoum Teeth": expected 0, got 1
+cards/cost/modaldoublefaced/ModalDoubleFacedCardsTest#test_ExileAsSecondSideAndReturnAsMainSide	pass		
 cards/cost/modaldoublefaced/ModalDoubleFacedCardsTest#test_FindMovedPermanentByCard	pass		
 cards/cost/modaldoublefaced/ModalDoubleFacedCardsTest#test_Graveyard_MustApplyCardTypes	pass		
 cards/cost/modaldoublefaced/ModalDoubleFacedCardsTest#test_ManaValue_MDFC_BackFace	untranslated		the test method getPermanent
@@ -2881,7 +2881,7 @@ cards/cost/modification/AbilitiesCostReductionTest#test_NinjutsuCostLess_SilverF
 cards/cost/modification/AbilitiesCostReductionTest#test_OtherAbilityNotLess_AuriokSteelshaper	pass		
 cards/cost/modification/AbilitiesCostReductionTest#test_PowerUpOfItselfNotLess_HulkGammaGoliath	pass		
 cards/cost/modification/AbilitiesCostReductionTest#test_PowerUpOfOtherCreaturesCostLess_HulkGammaGoliath	pass		
-cards/cost/modification/AbilitiesCostReductionTest#test_UnlockCostLess_InquisitiveGlimmer	fail		T1 PrecombatMain P0 can't activate {4}{U}: Unlock the right half.
+cards/cost/modification/AbilitiesCostReductionTest#test_UnlockCostLess_InquisitiveGlimmer	pass		
 cards/cost/modification/ArcaneMeleeTest#testInHand	pass		
 cards/cost/modification/ArcaneMeleeTest#testMultiArcaneMelee	pass		
 cards/cost/modification/ArcaneMeleeTest#testNonInstantAndSorcery	pass		
@@ -3018,25 +3018,25 @@ cards/cost/splitcards/CastSplitCardsFromOtherZonesTest#testCastSpliHalfFromExile
 cards/cost/splitcards/CastSplitCardsFromOtherZonesTest#testCastTearFromOpponentsHand	pass		
 cards/cost/splitcards/CastSplitCardsFromOtherZonesTest#testCastWearFromOpponentsHand	pass		
 cards/cost/splitcards/RoomCardTest#testBottomlessPoolETB	pass		
-cards/cost/splitcards/RoomCardTest#testBottomlessPoolUnlock	fail		T1 PrecombatMain P0 can play "{U}: Unlock the left half.": expected true, got false
+cards/cost/splitcards/RoomCardTest#testBottomlessPoolUnlock	pass		
 cards/cost/splitcards/RoomCardTest#testCardViewBothHalves	untranslated		the test method runCode
 cards/cost/splitcards/RoomCardTest#testCardViewFullyLocked	untranslated		the test method runCode
 cards/cost/splitcards/RoomCardTest#testCardViewLeftHalf	untranslated		the test method runCode
 cards/cost/splitcards/RoomCardTest#testCardViewRightHalf	untranslated		the test method runCode
-cards/cost/splitcards/RoomCardTest#testCopyOnBattlefield	fail		T1 PrecombatMain P0 can't activate {U}: Unlock the left half.
+cards/cost/splitcards/RoomCardTest#testCopyOnBattlefield	pass		
 cards/cost/splitcards/RoomCardTest#testCopyOnStack	pass		
 cards/cost/splitcards/RoomCardTest#testCounterspellThenReanimate	pass		
-cards/cost/splitcards/RoomCardTest#testEerie	fail		T1 PrecombatMain P0 can't activate {4}{U}: Unlock the right half.
-cards/cost/splitcards/RoomCardTest#testFlickerCanBeUnlockedAgain	fail		T1 PrecombatMain P0 can play "{U}: Unlock the left half.": expected true, got false
+cards/cost/splitcards/RoomCardTest#testEerie	pass		
+cards/cost/splitcards/RoomCardTest#testFlickerCanBeUnlockedAgain	pass		
 cards/cost/splitcards/RoomCardTest#testFlickerNameAndManaCost	pass		
-cards/cost/splitcards/RoomCardTest#testLockerRoomCombatDamageTrigger	fail		T1 CombatDamage stack size: expected 2, got 1
-cards/cost/splitcards/RoomCardTest#testNameMatchOnFieldFromHalf	fail		T1 PrecombatMain P0 can't activate {4}{U}: Unlock the right half.
-cards/cost/splitcards/RoomCardTest#testNameMatchOnFieldFromLocked	fail		T1 PrecombatMain P0 can't activate {4}{U}: Unlock the right half.
-cards/cost/splitcards/RoomCardTest#testNameMatchOnFieldFromUnlocked	fail		T1 PrecombatMain P0 can't activate {4}{U}: Unlock the right half.
+cards/cost/splitcards/RoomCardTest#testLockerRoomCombatDamageTrigger	xmage-wrong	603.2c	"one or more creatures" that deal combat damage to a player at once are one occurrence: one trigger, not one for each
+cards/cost/splitcards/RoomCardTest#testNameMatchOnFieldFromHalf	pass		
+cards/cost/splitcards/RoomCardTest#testNameMatchOnFieldFromLocked	pass		
+cards/cost/splitcards/RoomCardTest#testNameMatchOnFieldFromUnlocked	pass		
 cards/cost/splitcards/RoomCardTest#testNameMatchOnStack	pass		
-cards/cost/splitcards/RoomCardTest#testPithingNeedleActivatedAbility	fail		T1 PrecombatMain P0 can't activate {4}{U}: Unlock the right half.
+cards/cost/splitcards/RoomCardTest#testPithingNeedleActivatedAbility	pass		
 cards/cost/splitcards/RoomCardTest#testSakashimaCopiesRoomCard	pass		
-cards/cost/splitcards/RoomCardTest#testUnlockingPermanentMakeCopyOfOtherRoom	fail		T1 PrecombatMain P0 can't activate {4}{U}: Unlock the right half.
+cards/cost/splitcards/RoomCardTest#testUnlockingPermanentMakeCopyOfOtherRoom	pass		
 cards/cost/splitcards/SplitCardCmcTest#testSplitCardCmcInHand	pass		
 cards/cost/splitcards/SplitCardCmcTest#testSplitCardCmcOnStack	pass		
 cards/cost/splitcards/SplitCardsReboundTest#test_FireIce	ignored		
@@ -3322,7 +3322,7 @@ cards/facedown/FaceDownDoubleFacedTest#test_WallOfDeceit_AbilityGainedByDoubleFa
 cards/facedown/FaceDownDoubleFacedTest#test_WallOfDeceit_AbilityGainedBySingleFacedCard_TurnsFaceDown	pass		
 cards/facedown/FaceDownDoubleFacedTest#test_WallOfDeceit_SelfTurnFaceDownAndMorphFaceUp	pass		
 cards/facedown/FaceDownRoomTest#test_CopyOfManifestedRoom_GlassworksShatteredYard_HasNoDoorAbilities	pass		
-cards/facedown/FaceDownRoomTest#test_ManifestAndTurnedFaceUp_SecretArcadeDustyParlor_EntersLockedAndCanUnlock	fail		T1 PostcombatMain P0 can't activate {4}{W}: Unlock the left half.
+cards/facedown/FaceDownRoomTest#test_ManifestAndTurnedFaceUp_SecretArcadeDustyParlor_EntersLockedAndCanUnlock	pass		
 cards/facedown/FaceDownRoomTest#test_ManifestWithGainedAbility_GlassworksShatteredYard_KeepsGainedAbility	pass		
 cards/facedown/FaceDownRoomTest#test_Manifest_GlassworksShatteredYard_DoesNotTriggerDoor	pass		
 cards/facedown/FaceDownRoomTest#test_TurnedFaceDownAndFaceUp_GlassworksShatteredYard_KeepsUnlockedDoor	pass		
@@ -3528,7 +3528,7 @@ cards/mana/conditional/ConditionalSpellManaTest#test_CannotCastNonEnchantmentFro
 cards/mana/conditional/ConditionalSpellManaTest#test_CastDisturbEnchantmentWithConditionalMana_CreepingPeeper	pass		
 cards/mana/conditional/ConditionalSpellManaTest#test_CastEquipmentAndEquipWithConditionalMana_FreyaCrescent	pass		
 cards/mana/conditional/ConditionalSpellManaTest#test_CastEquipmentAndEquipWithConditionalMana_RoninShadowStalker	pass		
-cards/mana/conditional/ConditionalSpellManaTest#test_CastRoomSpellAndUnlockDoorWithConditionalMana_SmokyLoungeMistySalon	fail		T5 PrecombatMain P0 can play "{3}{U}: Unlock the right half.": expected true, got false
+cards/mana/conditional/ConditionalSpellManaTest#test_CastRoomSpellAndUnlockDoorWithConditionalMana_SmokyLoungeMistySalon	pass		
 cards/mana/conditional/CrypticTrilobiteTest#testAvailableManaCalculation	untranslated		the name currentGame
 cards/mana/conditional/CrypticTrilobiteTest#testCantUse	pass		
 cards/mana/conditional/CrypticTrilobiteTest#testUse	untranslated		the name currentGame
@@ -3581,7 +3581,7 @@ cards/planeswalker/JaceTest#TelepathUnboundSecondAbility	pass
 cards/planeswalker/JaceTest#rollbackDoesntUnflipJaceTest	untranslated		the test method rollbackTurns
 cards/planeswalker/JaceTest#testContainmentPriestWithFlipPlaneswalker	pass		
 cards/planeswalker/JaceTest#testJaceUnravelerOfSecretsEmblem	pass		
-cards/planeswalker/JaceTest#vrynCannotCastAncestralVisions	fail		T3 PrecombatMain P0 can't activate -3:
+cards/planeswalker/JaceTest#vrynCannotCastAncestralVisions	pass		open: a check of nothing
 cards/planeswalker/LilianaDefiantNecromancerTest#testMinusAbilityShouldNotReturnHigherCmcCreature	untranslated		a try statement (a test that expects to fail)
 cards/planeswalker/LilianaDefiantNecromancerTest#testMinusAbilityShouldNotReturnLegendaryCreature	pass		
 cards/planeswalker/LilianaDefiantNecromancerTest#testMinusAbilityShouldReturnNonLegendaryCreature	pass		
@@ -4128,7 +4128,7 @@ cards/rules/DiesReturnTransformedMutateTest#test_NonDfcCopyDiesThenReanimated_Ac
 cards/rules/DiesReturnTransformedMutateTest#test_NonDfcCopyDiesThenReanimated_OjerPakpatiqDeepestEpoch	pass		
 cards/rules/DiesReturnTransformedMutateTest#test_NonDfcCopyDies_AccursedWitch	pass		
 cards/rules/DiesReturnTransformedMutateTest#test_NonDfcCopyDies_OptimusPrimeHero	pass		
-cards/rules/DiesReturnTransformedMutateTest#test_NonDfcCopyDies_VengefulStrangler	pass		open: an answer nobody asked for (3 times)
+cards/rules/DiesReturnTransformedMutateTest#test_NonDfcCopyDies_VengefulStrangler	pass		
 cards/rules/DiesReturnTransformedMutateTest#test_NonDfcCopySacrificed_BiolumeEgg	pass		
 cards/rules/DiesReturnTransformedMutateTest#test_ProtectedPlayerDies_AccursedWitch	untranslated		the test method addCustomEffect_TargetDestroy
 cards/rules/DiesReturnTransformedMutateTest#test_StolenDiesReturnsUnderOwnerControl_OptimusPrimeHero	untranslated		the test method addCustomEffect_TargetDestroy
@@ -4137,11 +4137,11 @@ cards/rules/DoThisOnlyOnceEachTurnTest#testAbilityCantTriggerSameTurn	pass
 cards/rules/DoThisOnlyOnceEachTurnTest#testAbilityFizzlesSameTurn	pass		
 cards/rules/DoThisOnlyOnceEachTurnTest#testAbilityRefusedThenTriggers	pass		
 cards/rules/DoThisOnlyOnceEachTurnTest#testAbilityTriggersNextTurn	pass		
-cards/rules/DoThisOnlyOnceEachTurnTest#testEmetSelch	fail		T1 PostcombatMain P0 activate {T}:: can't target [Player(1)]
+cards/rules/DoThisOnlyOnceEachTurnTest#testEmetSelch	pass		open: an answer nobody asked for
 cards/rules/DoThisOnlyOnceEachTurnTest#testOnduSpiritdancer	pass		
 cards/rules/DontUntapTest#TestAjaniVengeantFirst	pass		
 cards/rules/DontUntapTest#testExhaustionEffect	pass		
-cards/rules/DontUntapTest#testIcebreakerKrakenEffect	fail		T2 End P0 can't activate {1}{B}:
+cards/rules/DontUntapTest#testIcebreakerKrakenEffect	pass		
 cards/rules/DontUntapTest#testManaVaporsEffect	pass		
 cards/rules/DontUntapTest#testMisstepEffect	pass		
 cards/rules/DontUntapTest#testPollenLullabyEffect	pass		open: an answer nobody asked for
@@ -4186,7 +4186,7 @@ cards/rules/EnterBattlefieldMultiPartReplacementTest#test_DiesAndReturnTransform
 cards/rules/EnterBattlefieldMultiPartReplacementTest#test_DiesAndReturnTransformed_ValkyriesCall	untranslated		currentGame.setDaytime
 cards/rules/EnterBattlefieldMultiPartReplacementTest#test_FlickerDoubleFaced_VanishIntoMemory	pass		
 cards/rules/EnterBattlefieldMultiPartReplacementTest#test_PlayDoubleFacedFromGraveyard_JornGodOfWinter	pass		
-cards/rules/EnterBattlefieldMultiPartReplacementTest#test_PlayExiledModalDoubleFacedLand_LightstallInquisitor	fail		P1 permanents "Tidechannel Pathway": expected 1, got 0
+cards/rules/EnterBattlefieldMultiPartReplacementTest#test_PlayExiledModalDoubleFacedLand_LightstallInquisitor	pass		
 cards/rules/EnterBattlefieldMultiPartReplacementTest#test_ReanimateDoubleFaced_WhatMustBeDone	pass		
 cards/rules/EnterBattlefieldMultiPartReplacementTest#test_ReanimateTransformed_NecromanticSummons	untranslated		currentGame.setDaytime
 cards/rules/EnterBattlefieldMultiPartReplacementTest#test_ReanimateTransformed_Recommission	untranslated		currentGame.setDaytime
@@ -4345,7 +4345,7 @@ cards/rules/TransformedPermanentEnterEffectsTest#test_CastDayboundAtNight_ArenaO
 cards/rules/TransformedPermanentEnterEffectsTest#test_CastDayboundAtNight_BrutalCathar	untranslated		currentGame.setDaytime
 cards/rules/TransformedPermanentEnterEffectsTest#test_CastDayboundAtNight_HallOfTheBanditLord	untranslated		currentGame.setDaytime
 cards/rules/TransformedPermanentEnterEffectsTest#test_CastDayboundAtNight_JadeOrbOfDragonkind	untranslated		currentGame.setDaytime
-cards/rules/TransformedPermanentEnterEffectsTest#test_CastMulticolorRoomAndUnlockSecondDoor_SmokyLoungeMistySalon	fail		T1 PrecombatMain P0 can't activate {3}{U}: Unlock the right half.
+cards/rules/TransformedPermanentEnterEffectsTest#test_CastMulticolorRoomAndUnlockSecondDoor_SmokyLoungeMistySalon	pass		
 cards/rules/TransformedPermanentEnterEffectsTest#test_CastRoomDoor_MycosynthLatticeAndIngeniousArtillerist	pass		
 cards/rules/TransformedPermanentEnterEffectsTest#test_FlickerDayboundAtNight_EssenceFlux	untranslated		currentGame.setDaytime
 cards/rules/TransformedPermanentEnterEffectsTest#test_PutDayboundAtNight_AnimateDead	untranslated		currentGame.setDaytime
@@ -4417,7 +4417,7 @@ cards/single/_5ed/AnHavvaConstableTest#testAnHavva	untranslated		the method getH
 cards/single/acr/AdrestiaTest#testAdrestia	pass		
 cards/single/acr/AppleOfEdenIsuRelicTest#testActivateOnlyAsSorcery	pass		
 cards/single/acr/AppleOfEdenIsuRelicTest#testCardsDrawnLaterAreNotExiled	pass		
-cards/single/acr/AppleOfEdenIsuRelicTest#testExileHandAndPlayCards	fail		T1 PostcombatMain P0 can't play Forest
+cards/single/acr/AppleOfEdenIsuRelicTest#testExileHandAndPlayCards	pass		
 cards/single/acr/AppleOfEdenIsuRelicTest#testLandPlayFollowsNormalRules	pass		
 cards/single/acr/AppleOfEdenIsuRelicTest#testOpponentWithEmptyHand	pass		
 cards/single/acr/AppleOfEdenIsuRelicTest#testUnplayedCardsReturnAtEndStep	pass		
@@ -4689,12 +4689,12 @@ cards/single/bro/HurkylMasterWizardTest#test_TakeNothingWithoutCardOfCastType	pa
 cards/single/bro/MishraDominationTest#test_Boost	pass		
 cards/single/bro/MishraDominationTest#test_CantBlock	fail		P1 never did (T1 DeclareBlockers): block Memnite with Grizzly Bears
 cards/single/bro/MishraDominationTest#test_Threaten_Boosted	pass		
-cards/single/bro/OneWithTheMultiverseTest#castFromHandForFree	pass		open: an answer nobody asked for
-cards/single/bro/OneWithTheMultiverseTest#castFromHandForFreeThenNormalFromHand	pass		open: an answer nobody asked for
-cards/single/bro/OneWithTheMultiverseTest#castFromHandForFreeThenNormalFromTop	fail		tapped "Volcanic Island": expected 11, got 10
-cards/single/bro/OneWithTheMultiverseTest#castFromTopForFree	pass		open: an answer nobody asked for
-cards/single/bro/OneWithTheMultiverseTest#castFromTopForFreeThenNormalFromHand	fail		tapped "Volcanic Island": expected 10, got 11
-cards/single/bro/OneWithTheMultiverseTest#castFromTopForFreeThenNormalFromTop	pass		open: an answer nobody asked for
+cards/single/bro/OneWithTheMultiverseTest#castFromHandForFree	pass		
+cards/single/bro/OneWithTheMultiverseTest#castFromHandForFreeThenNormalFromHand	pass		
+cards/single/bro/OneWithTheMultiverseTest#castFromHandForFreeThenNormalFromTop	pass		
+cards/single/bro/OneWithTheMultiverseTest#castFromTopForFree	pass		
+cards/single/bro/OneWithTheMultiverseTest#castFromTopForFreeThenNormalFromHand	pass		
+cards/single/bro/OneWithTheMultiverseTest#castFromTopForFreeThenNormalFromTop	pass		
 cards/single/bro/OneWithTheMultiverseTest#castNormalFromHandThenFreeFromHand	pass		open: an answer nobody asked for (2 times)
 cards/single/bro/OneWithTheMultiverseTest#castNormalFromHandThenFreeFromTop	pass		open: an answer nobody asked for (2 times)
 cards/single/bro/OneWithTheMultiverseTest#castNormalFromTopThenFreeFromHand	pass		open: an answer nobody asked for (2 times)
@@ -4979,7 +4979,7 @@ cards/single/dka/ArchangelsLightTest#testCard	untranslated		currentGame.getPlaye
 cards/single/dka/ClingingMistsTest#testCard	pass		
 cards/single/dka/ClingingMistsTest#testCardExile1	pass		
 cards/single/dka/ClingingMistsTest#testCardExile2	pass		
-cards/single/dka/CounterlashTest#testCard	fail		P1 life: expected 40, got 20
+cards/single/dka/CounterlashTest#testCard	pass		
 cards/single/dka/DungeonGeistsTest#testCard	pass		
 cards/single/dka/DungeonGeistsTest#testCard1	pass		
 cards/single/dka/DungeonGeistsTest#testCard2	pass		
@@ -6607,7 +6607,7 @@ cards/single/msc/DoomsTimePlatformTest#test_GainedSuspend_CastWithoutPayingAndHa
 cards/single/msc/DoomsTimePlatformTest#test_NoNonlandCardInYourGraveyard_NoTarget	pass		
 cards/single/msc/ExtractPowerTest#test_CastOwnAndOpponentsCardsWithoutPaying	pass		
 cards/single/msc/ExtractPowerTest#test_ModalDoubleFacedAndAdventureCards	pass		
-cards/single/msc/ExtractPowerTest#test_PlayLand_AndCastOnLaterTurn	fail		T1 PostcombatMain P0 can't play Forest
+cards/single/msc/ExtractPowerTest#test_PlayLand_AndCastOnLaterTurn	pass		
 cards/single/msc/FightForTheThroneTest#test_OpponentCreatureDiesInFight_CommanderNotOnBattlefield_NoMonarch	untranslated		the base class CardTestCommander4Players
 cards/single/msc/FightForTheThroneTest#test_OpponentCreatureDiesInFight_ControlCommander_BecomeMonarch	untranslated		the base class CardTestCommander4Players
 cards/single/msc/FightForTheThroneTest#test_OpponentCreatureDiesNextTurn_NoMonarch	untranslated		the base class CardTestCommander4Players
@@ -6874,7 +6874,7 @@ cards/single/ncc/ResourcefulDefenseTest#testSomeAllSingleCounters	pass
 cards/single/ncc/ShieldBrokerTest#testCommander	untranslated		the base class CardTestCommander4Players
 cards/single/ncc/ShieldBrokerTest#testNonCommander	untranslated		the base class CardTestCommander4Players
 cards/single/ncc/SinisterConciergeTest#testWorking	pass		
-cards/single/ncc/SkywayRobberTest#testCast	fail		P0 permanents "Sol Ring": expected 1, got 0
+cards/single/ncc/SkywayRobberTest#testCast	pass		
 cards/single/ncc/SkywayRobberTest#testNoOption	pass		
 cards/single/ncc/SmugglersShareTest#testDraw	untranslated		the base class CardTestCommander4Players
 cards/single/ncc/SmugglersShareTest#testDrawAndTreasure	untranslated		the base class CardTestCommander4Players
@@ -7879,7 +7879,7 @@ cards/single/vow/SaviorOfOllenbockTest#test_ExileCard	pass
 cards/single/vow/SaviorOfOllenbockTest#test_ExileCardAndReturn	pass		
 cards/single/vow/SaviorOfOllenbockTest#test_ExilePermanent	pass		
 cards/single/vow/SaviorOfOllenbockTest#test_ExilePermanentAndReturn	pass		
-cards/single/vow/VoltaicVisionaryTest#test_CastDoubleFacedCard_Transform	fail		T1 PrecombatMain P0 can't cast Kazandu Mammoth
+cards/single/vow/VoltaicVisionaryTest#test_CastDoubleFacedCard_Transform	pass		
 cards/single/war/GodEternalKefnetTest#test_DeclineRevealWithOtherReplacement_NotAskedAgain	pass		open: an answer nobody asked for
 cards/single/war/GodEternalKefnetTest#test_Reduce_Adventure	pass		
 cards/single/war/GodEternalKefnetTest#test_Reduce_NormalSpell	pass		
@@ -7944,10 +7944,10 @@ cards/single/woc/CourtOfGarenbrigTest#testOneTargetMonarch	pass
 cards/single/woc/CourtOfGarenbrigTest#testOneTargetNotMonarch	pass		
 cards/single/woc/CourtOfGarenbrigTest#testTwoTargetMonarch	pass		
 cards/single/woc/CourtOfGarenbrigTest#testTwoTargetNotMonarch	pass		
-cards/single/woc/CourtOfLocthwainTest#testMonarchArmageddon	pass		open: an answer nobody asked for
-cards/single/woc/CourtOfLocthwainTest#testMonarchChoiceCastForFree	fail		tapped "Scrubland": expected 0, got 2
+cards/single/woc/CourtOfLocthwainTest#testMonarchArmageddon	pass		
+cards/single/woc/CourtOfLocthwainTest#testMonarchChoiceCastForFree	pass		
 cards/single/woc/CourtOfLocthwainTest#testMonarchChoiceCastForMana	pass		open: an answer nobody asked for
-cards/single/woc/CourtOfLocthwainTest#testMonarchChoiceCastMDFCForFree	fail		tapped "Swamp": expected 0, got 2
+cards/single/woc/CourtOfLocthwainTest#testMonarchChoiceCastMDFCForFree	pass		open: an answer nobody asked for
 cards/single/woc/CourtOfLocthwainTest#testMonarchDoubleCast	fail		tapped "Scrubland": expected 2, got 4
 cards/single/woc/CourtOfLocthwainTest#testNoMonarch	pass		
 cards/single/woc/KorvoldGleefulGluttonTest#testEffects	pass		
@@ -7987,7 +7987,7 @@ cards/single/woe/AshiokWickedManipulatorTest#finalPayment_4	pass
 cards/single/woe/AshiokWickedManipulatorTest#finalPayment_5	pass		
 cards/single/woe/CurseOfTheWerefoxTest#noTokenCreated	pass		
 cards/single/woe/CurseOfTheWerefoxTest#usualBehavior	pass		open: an answer nobody asked for
-cards/single/woe/DecadentDragonTest#test_MDFC_And_Split	fail		T1 PrecombatMain P0 can play "Play Blackbloom Bog": expected true, got false
+cards/single/woe/DecadentDragonTest#test_MDFC_And_Split	pass		
 cards/single/woe/FaerieFencingTest#testEffect	pass		
 cards/single/woe/GracefulTakedownTest#cantDamageWithTwoNonEnchanted	untranslated		a try statement (a test that expects to fail)
 cards/single/woe/GracefulTakedownTest#oneCreatureDealingDamage	fail		damage on "Indomitable Ancients": expected 2, got 0

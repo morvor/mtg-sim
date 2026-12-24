@@ -9,7 +9,7 @@ use super::{Act, Name, Say, Seat, Step, Target};
 use crate::game_guard::Progress;
 use mtg_engine::decision::{Agent, Answer, Decision};
 use mtg_engine::game::Game;
-use mtg_engine::object::ObjKind;
+use mtg_engine::object::{ObjKind, Zone};
 use mtg_engine::types::{Entity, ObjectId, PlayerId};
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
@@ -31,8 +31,9 @@ pub struct Player {
     pub given: Vec<Target>,
     /// The card (or the face of one) the player is casting, as the scenario names it.
     pub casting: Option<String>,
-    /// The ability the player is activating, as the scenario words it.
-    pub activating: Option<String>,
+    /// The ability the player is activating or the land they're playing, as the scenario
+    /// says it.
+    pub doing: Option<String>,
     /// How much of what is divided each chosen recipient gets.
     amounts: Vec<(Entity, u32)>,
 }
@@ -221,8 +222,25 @@ fn is_copy(g: &Game, id: ObjectId) -> bool {
     }
 }
 
-/// Whether the object has that name (or label, or began text for an ability on the stack).
+/// Whether that name (or label, or began text for an ability on the stack) means the object:
+/// a card that isn't a permanent or spell also by the name of a face it doesn't have there.
 pub fn is_named(g: &Game, labels: &BTreeMap<String, ObjectId>, id: ObjectId, name: &str) -> bool {
+    known_as(g, labels, id, name, true)
+}
+
+/// Whether the object counts as one of that name: not a card in a graveyard, say, by its back
+/// face's or its Adventure's name (712.6a, 716.4). Its whole name ("Fire // Ice") does name it.
+pub fn has_name(g: &Game, labels: &BTreeMap<String, ObjectId>, id: ObjectId, name: &str) -> bool {
+    known_as(g, labels, id, name, false)
+}
+
+fn known_as(
+    g: &Game,
+    labels: &BTreeMap<String, ObjectId>,
+    id: ObjectId,
+    name: &str,
+    other_faces: bool,
+) -> bool {
     let o = g.obj(id);
     let mut name = name;
     if let Some(n) = name.strip_suffix("[no copy]") {
@@ -252,18 +270,23 @@ pub fn is_named(g: &Game, labels: &BTreeMap<String, ObjectId>, id: ObjectId, nam
     if name.is_empty() {
         return !o.chars.has_a_name();
     }
-    if o.chars.has_name(name) || o.chars.name.eq_ignore_ascii_case(name) {
+    if o.chars.name.eq_ignore_ascii_case(name) {
         return true;
     }
-    // Where a card isn't a permanent or spell, its other faces' and whole name name it.
-    if o.zone != mtg_engine::object::Zone::Battlefield && !o.face_down {
-        if let Some(c) = &o.card {
-            return c.name.eq_ignore_ascii_case(name)
-                || (c.name.contains(" // ")
-                    && c.name.split(" // ").any(|n| n.eq_ignore_ascii_case(name)));
-        }
+    // (A Room with both doors unlocked is told from one with one of them by its whole name.)
+    if o.zone == Zone::Battlefield && o.chars.name.contains(" // ") {
+        return false;
     }
-    false
+    if o.chars.has_name(name) {
+        return true;
+    }
+    if matches!(o.zone, Zone::Battlefield | Zone::Stack) || o.face_down {
+        return false;
+    }
+    let is = |n: &str| n.eq_ignore_ascii_case(name);
+    o.card
+        .as_ref()
+        .is_some_and(|c| is(&c.name) || other_faces && c.name.split(" // ").any(is))
 }
 
 impl Script {
@@ -359,6 +382,15 @@ impl Script {
         };
         // An answer to another question, still to come, doesn't decline this one.
         let head = |s: &mut Self, w: Which| match s.queue(p, w).first().cloned() {
+            // ("Yes, that one", to a choice of its own.)
+            Some(Say::Yes)
+                if min == 0 && matches!((w, first), (Which::Choices, Which::Choices)) =>
+            {
+                match s.queue(p, w).get(1).cloned() {
+                    Some(Say::Pick(n)) => !s.resolve(g, &n, from, &[]).is_empty(),
+                    _ => false,
+                }
+            }
             Some(Say::Pick(n)) => !s.resolve(g, &n, from, &[]).is_empty(),
             Some(Say::PickAmount(n, _)) => !s.resolve(g, &[n], from, &[]).is_empty(),
             _ => false,
@@ -521,10 +553,10 @@ impl Script {
         None
     }
 
-    /// The option that says what the scenario said of the ability being activated.
+    /// The option that says what the scenario said of the action being taken.
     fn said_with_action(&self, p: PlayerId, options: &[String]) -> Option<usize> {
         let plain = |s: &str| s.to_lowercase().replace(" for ", " ");
-        let said = plain(self.players[p.idx()].activating.as_ref()?);
+        let said = plain(self.players[p.idx()].doing.as_ref()?);
         options.iter().position(|o| plain(o) == said)
     }
 
@@ -734,7 +766,8 @@ impl Script {
                     Some(i) => Answer::Index(i),
                     // The scenario sets whether the flip is won, not what is called.
                     None if prompt.starts_with("Call the coin flip") => Answer::Index(0),
-                    // What the action said already: "Plot {2}{G}", of "Plot for {2}{G}".
+                    // What the action said already: "Plot {2}{G}", of "Plot for {2}{G}"; the
+                    // face of a land to play.
                     None if self.said_with_action(p, options).is_some() => {
                         Answer::Index(self.said_with_action(p, options).unwrap_or(0))
                     }
@@ -906,7 +939,8 @@ impl Script {
                             self.note(g, p, format!("choice not answered: {prompt}"));
                         }
                         // Paying less mana with cards isn't what a player gains by.
-                        let pays = prompt.contains("delve") || prompt.contains("cost");
+                        let free = prompt.contains("without paying");
+                        let pays = prompt.contains("delve") || prompt.contains("cost") && !free;
                         if *min == 0 && !strict && !pays && !candidates.is_empty() {
                             return Answer::Entities(vec![candidates[0]]);
                         }

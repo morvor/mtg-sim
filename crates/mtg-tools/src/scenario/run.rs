@@ -1,6 +1,6 @@
 //! Plays a [`Scenario`] with the engine and compares its checks.
 
-use super::ask::{is_named, seat, Declared, Queued, Script, ScriptedPlayer};
+use super::ask::{has_name, is_named, seat, Declared, Queued, Script, ScriptedPlayer};
 use super::{
     text, Act, Among, Check, Name, Op, Placement, Queue, Say, Scenario, Seat, Step, Target, When,
     Where,
@@ -491,7 +491,9 @@ impl Runner {
                     self.script().players[p.idx()].acts.remove(i);
                     let acts = self.g.legal_actions(p);
                     let a = self.land(p, card, &acts);
+                    self.script().players[p.idx()].doing = Some(card.clone());
                     self.take(p, a, format!("play {card}"), vec![]);
+                    self.script().players[p.idx()].doing = None;
                     return;
                 }
                 Act::Cast {
@@ -531,13 +533,13 @@ impl Runner {
                         continue;
                     }
                     self.script().players[p.idx()].acts.remove(i);
-                    self.script().players[p.idx()].activating = Some(ability.clone());
+                    self.script().players[p.idx()].doing = Some(ability.clone());
                     let what = match source {
                         Some(s) => format!("activate {s}: {ability}"),
                         None => format!("activate {ability}"),
                     };
                     self.take(p, a, what, targets.clone());
-                    self.script().players[p.idx()].activating = None;
+                    self.script().players[p.idx()].doing = None;
                     return;
                 }
             }
@@ -670,9 +672,18 @@ impl Runner {
     }
 
     fn land(&self, _p: PlayerId, card: &str, acts: &[Action]) -> Option<Action> {
+        // (A face-down card too: its player knows it.)
+        let is = |c: ObjectId| self.named(c, card) || self.is_face_down(c, card);
         acts.iter()
-            .find(|a| matches!(a, Action::PlayLand { card: c } if self.named(*c, card)))
+            .find(|a| matches!(a, Action::PlayLand { card: c } if is(*c)))
             .cloned()
+    }
+
+    /// Whether the object is a face-down card with a face of that name.
+    fn is_face_down(&self, id: ObjectId, name: &str) -> bool {
+        let o = self.g.obj(id);
+        let mut faces = o.card.iter().flat_map(|c| c.faces.iter());
+        o.face_down && faces.any(|f| f.chars.name.eq_ignore_ascii_case(name))
     }
 
     /// The faces casting a card with this method can cast.
@@ -714,9 +725,11 @@ impl Runner {
         // An alternative cost the player's next answer names.
         let named = match self.script().players[p.idx()].choices.first() {
             Some(Say::Pick(v)) => v.first().and_then(|t| {
+                let free = t.to_lowercase().starts_with("without paying mana");
                 let t = t
                     .strip_prefix("Cast with ")
-                    .or_else(|| t.strip_prefix("Cast "))?;
+                    .or_else(|| t.strip_prefix("Cast "))
+                    .or(free.then_some("free"))?;
                 Some(t.to_string())
             }),
             _ => None,
@@ -762,6 +775,7 @@ impl Runner {
                     let by_name =
                         way.is_some_and(|w| t.to_lowercase().starts_with(&w.to_lowercase()));
                     match method {
+                        CastMethod::Free if t == "free" => 10,
                         _ if by_name => 10,
                         CastMethod::Alternative(_) => 8,
                         CastMethod::Free => 7,
@@ -885,6 +899,8 @@ impl Runner {
                 f = text::after_ability_word(want, &printed)
                     .map_or(0, |w| text::ability_fit(&w, a, &name));
             }
+            // (A mana ability that fits as well is another one than what's meant.)
+            let f = f.saturating_sub(u32::from(!mana && f > 1 && a.is_mana_ability()));
             offer(
                 f,
                 Action::Activate {
@@ -940,7 +956,19 @@ impl Runner {
                             })
                         })
                     });
-                    let is = begins(&w, &word) || suspends;
+                    // "{4}{U}: Unlock the right half.", of a Room whose right half costs that.
+                    let halves = ["unlock the left half", "unlock the right half"];
+                    let door = halves.iter().position(|h| want.to_lowercase().contains(h));
+                    let opens = door.is_some_and(|h| {
+                        let cost = want.split(':').next().unwrap_or("").trim();
+                        let room = sp
+                            .object()
+                            .and_then(|o| mtg_engine::rooms::room_card(&self.g, o));
+                        let half = room.and_then(|c| c.faces.get(h)?.chars.mana_cost.clone());
+                        w == format!("{}{h}", mtg_engine::rooms::UNLOCK_ACTION)
+                            && half.is_some_and(|m| m.to_string() == cost)
+                    });
+                    let is = begins(&w, &word) || suspends || opens;
                     // "{2}{U}: Turn this face-down permanent face up."
                     let low = want.to_lowercase();
                     let up = matches!(sp, SpecialAction::TurnFaceUp { .. })
@@ -1019,11 +1047,7 @@ impl Runner {
                 let o = self.g.obj(**id);
                 // A face-down card in exile too: the check knows the card.
                 let is = |n: &Name| {
-                    self.named(**id, n)
-                        || (o.face_down
-                            && o.card.as_ref().is_some_and(|c| {
-                                c.faces.iter().any(|f| f.chars.name.eq_ignore_ascii_case(n))
-                            }))
+                    has_name(&self.g, &self.script().labels, **id, n) || self.is_face_down(**id, n)
                 };
                 // (The copy of a prepare spell too.)
                 matches!(o.kind, ObjKind::Card | ObjKind::CardCopy) && name.is_none_or(is)

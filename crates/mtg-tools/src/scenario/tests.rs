@@ -623,3 +623,205 @@ fn an_ability_by_its_cost_or_its_number() {
     );
     clean(&o);
 }
+
+fn play_land(card: &str) -> Op {
+    main_phase(A, Act::PlayLand { card: card.into() })
+}
+
+fn activate(ability: &str) -> Op {
+    let ability = ability.into();
+    let (source, mana, targets, when) = (None, false, vec![], None);
+    main_phase(
+        A,
+        Act::Activate {
+            source,
+            ability,
+            mana,
+            targets,
+            when,
+        },
+    )
+}
+
+fn wait() -> Op {
+    main_phase(A, Act::WaitStack { one: false })
+}
+
+/// A land is played with the face the action names, a face-down card in exile by what its
+/// player knows it to be. Off the battlefield a card has only its front face's name.
+#[test]
+fn a_land_by_the_face_that_is_played() {
+    let o = played(
+        true,
+        &[
+            (A, Hand, "Barkchannel Pathway", 1),
+            (A, Where::Graveyard, "Branchloft Pathway", 1),
+            (A, Where::Graveyard, "Fire // Ice", 1),
+        ],
+        vec![
+            play_land("Tidechannel Pathway"),
+            end_of_main(),
+            permanents(A, "Tidechannel Pathway", 1),
+            graveyard(A, "Branchloft Pathway", 1),
+            graveyard(A, "Branchloft Pathway // Boulderloft Pathway", 1),
+            graveyard(A, "Boulderloft Pathway", 0),
+            // (A split card has both its names.)
+            graveyard(A, "Ice", 1),
+        ],
+    );
+    clean(&o);
+    let o = played(
+        true,
+        &[
+            (A, Hand, "Decadent Dragon", 1),
+            (A, Battlefield, "Swamp", 3),
+            (B, Library, "Forest", 1),
+        ],
+        vec![
+            cast(A, "Expensive Taste", vec![Target::Player(B)]),
+            wait(),
+            play_land("Forest"),
+            end_of_main(),
+            permanents(A, "Forest", 1),
+        ],
+    );
+    clean(&o);
+}
+
+/// "{4}{U}: Unlock the right half." is of a Room whose right half costs that; a Room with
+/// both doors unlocked is known by its whole name.
+#[test]
+fn a_room_by_its_doors() {
+    let pool = "Bottomless Pool // Locker Room";
+    let cards = &[(A, Hand, pool, 2), (A, Battlefield, "Island", 11)];
+    let ops = vec![
+        cast(A, "Locker Room", vec![]),
+        wait(),
+        cast(A, "Locker Room", vec![]),
+        wait(),
+        activate("{U}: Unlock the left half."),
+        end_of_main(),
+        permanents(A, pool, 1),
+        permanents(A, "Locker Room", 1),
+        permanents(A, "Bottomless Pool", 0),
+    ];
+    clean(&played(true, cards, ops));
+    let ops = vec![
+        cast(A, "Locker Room", vec![]),
+        wait(),
+        activate("{4}{U}: Unlock the right half."),
+        end_of_main(),
+        permanents(A, "Locker Room", 1),
+    ];
+    fails(&played(true, cards, ops), "can't activate {4}{U}");
+}
+
+/// "{T}:" is an ability that uses the stack if there is one, not a land's mana ability;
+/// "without paying manacost" is the way to cast a spell for free.
+#[test]
+fn what_a_short_text_means() {
+    let o = played(
+        true,
+        &[
+            (A, Battlefield, "Forest", 1),
+            (A, Battlefield, "Voltaic Visionary", 1),
+        ],
+        vec![activate("{T}:"), end_of_main(), life(A, 18)],
+    );
+    clean(&o);
+    let untapped = Op::Check(Check::AllTapped {
+        name: "Forest".into(),
+        tapped: false,
+    });
+    let o = played(
+        true,
+        &[
+            (A, Battlefield, "Forest", 2),
+            (A, Battlefield, "Omniscience", 1),
+            (A, Hand, "Grizzly Bears", 1),
+        ],
+        vec![
+            cast(A, "Grizzly Bears", vec![]),
+            says(A, Queue::Choice, pick("Without paying manacost: ")),
+            end_of_main(),
+            permanents(A, "Grizzly Bears", 1),
+            untapped,
+        ],
+    );
+    clean(&o);
+}
+
+/// "Yes, that one" answers a choice, not the question about targets before it that has an
+/// answer of its own.
+#[test]
+fn a_yes_and_the_choice_after_it_belong_together() {
+    let o = played(
+        true,
+        &[
+            (A, Hand, "Bottomless Pool // Locker Room", 1),
+            (A, Hand, "Clever Impersonator", 1),
+            (A, Battlefield, "Island", 5),
+            (A, Battlefield, "Memnite", 1),
+            (A, Battlefield, "Ornithopter", 1),
+        ],
+        vec![
+            cast(A, "Bottomless Pool", vec![]),
+            says(A, Queue::Target, Say::Stop),
+            wait(),
+            cast(A, "Clever Impersonator", vec![]),
+            says(A, Queue::Choice, Say::Yes),
+            says(A, Queue::Choice, pick("Ornithopter")),
+            end_of_main(),
+            permanents(A, "Memnite", 1),
+            permanents(A, "Ornithopter", 2),
+        ],
+    );
+    clean(&o);
+    // A target said for later isn't the choice's answer.
+    let o = played(
+        true,
+        &[
+            (A, Hand, "Clever Impersonator", 1),
+            (A, Hand, "Unsummon", 1),
+            (A, Battlefield, "Island", 5),
+            (A, Battlefield, "Memnite", 1),
+            (A, Battlefield, "Ornithopter", 1),
+        ],
+        vec![
+            cast(A, "Clever Impersonator", vec![]),
+            says(A, Queue::Choice, Say::Yes),
+            says(A, Queue::Choice, pick("Ornithopter")),
+            wait(),
+            cast(A, "Unsummon", vec![]),
+            says(A, Queue::Target, pick("Memnite")),
+            end_of_main(),
+            permanents(A, "Memnite", 0),
+            permanents(A, "Ornithopter", 2),
+        ],
+    );
+    clean(&o);
+}
+
+/// A player who says nothing casts what costs nothing, in a scenario that isn't strict. (Of
+/// the cards that could pay a cost they choose none.)
+#[test]
+fn a_willing_player_casts_for_free() {
+    let cards = &[
+        (A, Battlefield, "Sunbird's Invocation", 1),
+        (A, Battlefield, "Forest", 2),
+        (A, Hand, "Grizzly Bears", 1),
+        (A, Library, "Memnite", 1),
+    ];
+    let bears = || {
+        vec![
+            cast(A, "Grizzly Bears", vec![]),
+            end_of_main(),
+            permanents(A, "Memnite", 1),
+        ]
+    };
+    assert_eq!(played(false, cards, bears()).failures, Vec::<String>::new());
+    fails(
+        &played(true, cards, bears()),
+        "permanents \"Memnite\": expected 1, got 0",
+    );
+}
