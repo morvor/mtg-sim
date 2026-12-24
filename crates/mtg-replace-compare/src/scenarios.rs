@@ -82,6 +82,42 @@ fn pl(p: PlayerId) -> Entity {
     Entity::Player(p)
 }
 
+/// Eye of Doom enters under P0's control ("When this artifact enters, each player chooses a
+/// nonland permanent and puts a doom counter on it."), and both players choose P0's Darksteel
+/// Relic: counters of two players in one event. P0 applies the effects on them in `order` (the
+/// position of each among those offered), and has a change to only one player's counters made
+/// to `part`'s.
+fn both_players_doom_a_relic(t: &mut TestGame, order: &[usize], part: PlayerId) {
+    let relic = t.battlefield(P0, "Darksteel Relic");
+    for p in [P0, P1] {
+        t.answer_choose(p, &[o(relic)]);
+    }
+    for i in order {
+        t.answer(P0, DecisionKind::Replacement, Answer::Index(*i));
+    }
+    t.answer_choose(P0, &[pl(part)]);
+    t.enter(P0, "Eye of Doom");
+    t.resolve_all();
+}
+
+/// In a game of three players, P0's Living Inferno ("Each of those creatures deals damage equal
+/// to its power to this creature.") is dealt damage by P1's Septic Rats and P2's at once, with
+/// P0's `with` on the battlefield. P0 has a change to only one player's counters made to P2's.
+fn infect_damage_of_two_opponents(t: &mut TestGame, with: &[&str]) {
+    *t = TestGame::new(3);
+    t.set_step(P0, Step::PrecombatMain);
+    for card in with {
+        t.battlefield(P0, card);
+        t.answer_choose(P0, &[pl(P2)]);
+    }
+    let inferno = t.battlefield(P0, "Living Inferno");
+    let rats = [P1, P2].map(|p| o(t.battlefield(p, "Septic Rats")));
+    t.answer_targets(P0, &rats);
+    t.answer(P0, DecisionKind::Divide, Answer::Numbers(vec![4, 4]));
+    t.activate(P0, inferno, 0, &[]).unwrap();
+    t.resolve_all();
+}
+
 /// Moves `objs` onto the battlefield at the same time (one simultaneous zone change), put
 /// there by `by` under `controller`'s control (`None`: the default).
 fn enter_together(t: &mut TestGame, objs: &[ObjectId], by: PlayerId, controller: Option<PlayerId>) {
@@ -2107,6 +2143,75 @@ pub fn all() -> Vec<Scenario> {
                 let a = t.battlefield(P1, "Grizzly Bears");
                 let b = t.battlefield(P1, "Memnite");
                 t.attack(&[(maw, pl(P1))], &[(a, maw), (b, maw)]);
+            },
+        },
+        // ---- counters several players put at once ----
+        Scenario {
+            name: "doom_counters_of_two_players_and_winding_constrictor",
+            mirrors: "reading 6: one counter more in all, in the part the affected player chooses",
+            run: |t| {
+                t.battlefield(P0, "Winding Constrictor");
+                both_players_doom_a_relic(t, &[], P1);
+            },
+        },
+        Scenario {
+            name: "doom_counters_of_two_players_and_doubling_season",
+            mirrors: "reading 6: twice each player's counters",
+            run: |t| {
+                t.battlefield(P0, "Doubling Season");
+                both_players_doom_a_relic(t, &[], P1);
+            },
+        },
+        Scenario {
+            name: "doom_counters_of_two_players_and_solemnity",
+            mirrors: "reading 6: a \"can't\" effect stops them all",
+            run: |t| {
+                t.battlefield(P0, "Solemnity");
+                t.battlefield(P0, "Winding Constrictor");
+                both_players_doom_a_relic(t, &[], P1);
+            },
+        },
+        Scenario {
+            name: "doom_counters_of_two_players_winding_constrictor_then_vorinclex",
+            mirrors: "reading 6: an effect that asks who puts the counters, after a fixed change",
+            run: |t| {
+                t.battlefield(P0, "Winding Constrictor");
+                t.battlefield(P1, "Vorinclex, Monstrous Raider");
+                both_players_doom_a_relic(t, &[0], P1);
+            },
+        },
+        Scenario {
+            name: "doom_counters_of_two_players_vorinclex_then_winding_constrictor",
+            mirrors: "reading 6: an effect that asks who puts the counters, before a fixed change",
+            run: |t| {
+                t.battlefield(P0, "Winding Constrictor");
+                t.battlefield(P1, "Vorinclex, Monstrous Raider");
+                both_players_doom_a_relic(t, &[1, 1], P1);
+            },
+        },
+        Scenario {
+            name: "infect_damage_of_two_opponents_and_vizier_of_remedies",
+            mirrors: "reading 6: one counter fewer in all",
+            run: |t| infect_damage_of_two_opponents(t, &["Vizier of Remedies"]),
+        },
+        Scenario {
+            name: "infect_damage_of_two_opponents_and_two_viziers_of_remedies",
+            mirrors: "reading 6: two counters fewer in all",
+            run: |t| infect_damage_of_two_opponents(t, &["Vizier of Remedies"; 2]),
+        },
+        Scenario {
+            name: "infect_damage_of_two_opponents_and_vorinclex",
+            mirrors: "reading 6: half of each opponent's counters",
+            run: |t| infect_damage_of_two_opponents(t, &["Vorinclex, Monstrous Raider"]),
+        },
+        Scenario {
+            name: "infect_and_toxic_attackers_and_winding_constrictor",
+            mirrors: "reading 6: the poison counters of infect and toxic (CR 120.3g) are one event",
+            run: |t| {
+                t.battlefield(P1, "Winding Constrictor");
+                let mamba = t.battlefield(P0, "Blight Mamba");
+                let chorus = t.battlefield(P0, "Crawling Chorus");
+                t.attack(&[(mamba, pl(P1)), (chorus, pl(P1))], &[]);
             },
         },
         Scenario {

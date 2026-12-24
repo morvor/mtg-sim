@@ -129,6 +129,8 @@ pub struct ObjSnap {
     pub subtypes: Vec<String>,
     pub colors: Vec<String>,
     pub keywords: Vec<String>,
+    /// Its total toxic value (CR 702.164b).
+    pub toxic: u32,
     pub power: Option<i32>,
     pub toughness: Option<i32>,
     pub tapped: bool,
@@ -420,8 +422,8 @@ pub enum EvSnap {
         origin: String,
         by: Option<u8>,
     },
-    /// Counters several players put at once: each part's player, number and origin. (Among
-    /// the results of an event, each part is an event of its own.)
+    /// Counters several players put at once, one event: each part's player, number and origin
+    /// (`counters_together.rs`).
     AddCountersTogether {
         target: EntSnap,
         kind: String,
@@ -1299,6 +1301,7 @@ pub fn obj_snap(g: &Game, id: ObjectId) -> ObjSnap {
         subtypes: c.subtypes.iter().map(|s| s.to_string()).collect(),
         colors: c.colors.iter().map(lower).collect(),
         keywords,
+        toxic: crate::keyword_impls::total_toxic_value(g, id),
         power: c.power,
         toughness: c.toughness,
         tapped: o.tapped,
@@ -1426,8 +1429,7 @@ fn ev_objects(ev: &ReplEvent) -> Vec<ObjectId> {
 }
 
 fn result_snaps(g: &Game, out: &[ReplEvent]) -> Vec<EvSnap> {
-    let events = out.iter().flat_map(ReplEvent::apart);
-    events.map(|e| ev_snap(g, &e)).collect()
+    out.iter().map(|e| ev_snap(g, e)).collect()
 }
 
 pub fn ev_snap(g: &Game, ev: &ReplEvent) -> EvSnap {

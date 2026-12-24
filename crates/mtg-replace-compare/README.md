@@ -174,10 +174,9 @@ simultaneous event compared as one step, what's done instead of part of it inclu
    `replacing-instructions-run-as-the-effect-applies`,
    `life-floor-counts-life-gained-in-the-same-damage-event` (no longer: the reference
    reads it the same since replace-ref-update, its reading 23),
-   (counters different players put at once are one event in ours since
-   user-decisions-dec23-d, `damage-counters-put-by-different-players-one-event`, and one for
-   each player in the reference, its reading 6: a group in which an effect modifies them is
-   skipped); added by
+   `damage-counters-put-by-different-players-are-separate-events` (no longer: they're one
+   event with a part for each player on both sides since user-decisions-dec23-d,
+   `damage-counters-put-by-different-players-one-event`, the reference's reading 6); added by
    nversion-replacement-3: `entering-counter-modifiers-after-enters-with` (no longer:
    since research-settled-1 our engine orders the effects modifying how many counters are
    put among the "enters with" effects, as the reference does, and the label is gone),

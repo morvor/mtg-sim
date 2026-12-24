@@ -287,6 +287,7 @@ pub fn chars(o: &ObjSnap) -> Chars {
         },
         colors: o.colors.iter().filter_map(|c| color(c)).collect(),
         keywords: o.keywords.clone(),
+        toxic: o.toxic,
         power: o.power.map(i64::from),
         toughness: o.toughness.map(i64::from),
     }
@@ -432,11 +433,24 @@ pub fn event(ev: &EvSnap, rec: &Record) -> Result<Event, Skip> {
             counter: kind.clone(),
             amount: *n,
             by_effect: origin == "Effect",
+            parts: vec![],
         },
-        // The reference puts each player's counters in an event of its own (its reading 6);
-        // ours are one event (`damage-counters-put-by-different-players-one-event`).
-        EvSnap::AddCountersTogether { .. } => {
-            return Err("counters several players put at once".into())
+        // One event with a part for each player (`damage-counters-put-by-different-players-one-event`,
+        // the reference's reading 6).
+        EvSnap::AddCountersTogether {
+            target: t,
+            kind,
+            parts,
+        } => {
+            let each = parts.iter().map(|(by, n, _)| Some((u32::from((*by)?), *n)));
+            let Some(each) = each.collect::<Option<Vec<_>>>() else {
+                return Err("counters no player puts, with some a player does".into());
+            };
+            let mut e = Event::put_counters_by(target(*t), kind, &each);
+            if let Event::PutCounters { by_effect, .. } = &mut e {
+                *by_effect = parts.iter().all(|p| p.2 == "Effect");
+            }
+            e
         }
         EvSnap::CreateTokens {
             controller,
@@ -855,31 +869,6 @@ pub fn translate(g: &Group, known: &[&ObjSnap]) -> Result<Translated, Skip> {
     let first = g.primary[0];
     if first.state.players.iter().any(|p| p.won) {
         return Err("the game is over (CR 104.1)".into());
-    }
-    // Counters several players put at once, modified: one event in ours, with a part for each
-    // player (`damage-counters-put-by-different-players-one-event`), the affected player
-    // choosing the part a fixed change is made to; an event for each player, or one player's
-    // part alone for a permanent entering, in the reference (its reading 6).
-    let of_several = |r: &Record| {
-        let modified = |s: &StepSnap| matches!(s.event, EvSnap::AddCountersTogether { .. });
-        let part_chosen = |d: &DecisionSnap| {
-            (d.decision.to_string()).contains(mtg_engine::counters_together::CHOOSE_PART)
-        };
-        r.steps.iter().any(modified) || r.decisions.iter().any(part_chosen)
-    };
-    if g.all().any(of_several) {
-        return Err("counters several players put at once, modified".into());
-    }
-    // Toxic (CR 702.164c) gives poison counters as a result of combat damage, which the
-    // reference doesn't model.
-    if g.all().any(|r| {
-        r.state.objects.iter().any(|o| {
-            o.keywords.iter().any(|k| k == "toxic")
-                && g.all()
-                    .any(|x| matches!(&x.event, EvSnap::Damage { source, .. } if *source == o.id))
-        })
-    }) {
-        return Err("damage from a source with toxic (CR 702.164c; not in the reference)".into());
     }
     // "All damage is dealt as though its source had wither" (Everlasting Torment): a rule
     // the sources' keywords as logged don't carry.
