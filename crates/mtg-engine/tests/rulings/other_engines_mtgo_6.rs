@@ -299,7 +299,7 @@ fn cast_new_with_what_there_is(t: &mut TestGame, name: &str) {
 
 #[test]
 fn butcher_orgg_attacks_a_player_without_creatures() {
-    cr!("510.1b", "510.1c");
+    cr!("510.1b");
     supported("Butcher Orgg");
     let mut t = game();
     let orgg = t.battlefield(P0, "Butcher Orgg");

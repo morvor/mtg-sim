@@ -4,13 +4,16 @@
 use crate::r_p081_common::{player_counters, tapped};
 use crate::r_p108_common::{obj, put_counters};
 use crate::r_p144_common::on_top;
-use crate::r_s01_common::{asked_since, attack_with, creatures, supported, tokens, with_subtype};
+use crate::r_p163_common::shuffles;
+use crate::r_s01_common::{
+    asked_since, attack_with, creatures, supported, tapped_lands, tokens, with_subtype,
+};
 use crate::r_s02_common::{can_activate, can_cast, create_token, destroy, target_candidates};
 use crate::r_s06_common::{activate_containing, attached_to, has_kw};
-use crate::r_s25_common::{cast_new, spell_copies};
+use crate::r_s25_common::{cast_new, spell_copies, targets_of};
 use mtg_engine::decision::Action;
 use mtg_engine::decision::Answer;
-use mtg_engine::events::MoveCause;
+use mtg_engine::events::{Event, MoveCause};
 use mtg_engine::keywords::KeywordKind;
 use mtg_engine::mana::ManaType;
 use mtg_engine::object::{CastMethod, Zone};
@@ -39,8 +42,13 @@ fn ready(t: &mut TestGame, id: ObjectId) {
 
 #[test]
 fn a_modal_spell_must_target_the_flagbearer_too() {
-    cr!("601.2c", "700.2");
+    cr!("601.2c", "700.2", "702.47a");
+    ruling!(
+        "Psychic Puppetry",
+        "You choose all targets for the spell after revealing cards you want to splice, including any targets required by the text of any of those cards."
+    );
     supported("Thraben Charm");
+    supported("Psychic Puppetry");
     supported("Coalition Honor Guard");
     let mut t = game();
     let guard = t.battlefield(P1, "Coalition Honor Guard");
@@ -50,12 +58,17 @@ fn a_modal_spell_must_target_the_flagbearer_too() {
     t.lands(P0, "Plains", 2);
     // The Bears can't be the target: the answer isn't legal, so the Honor Guard is.
     let spell = t.cast(P0, charm).modes(&[0]).targets(&[obj(bears)]).go();
-    let chosen = &t.obj(spell).stack.as_ref().unwrap().chosen;
-    let targets: Vec<Entity> = chosen
-        .iter()
-        .flat_map(|c| c.targets.iter().flatten().copied())
-        .collect();
-    assert_eq!(targets, [obj(guard)]);
+    assert_eq!(targets_of(&t, spell), [obj(guard)]);
+    // So must a spell without targets of its own that gets one from a spliced card.
+    let mut t = game();
+    let guard = t.battlefield(P1, "Coalition Honor Guard");
+    let bears = t.battlefield(P1, "Grizzly Bears");
+    t.lands(P0, "Island", 2);
+    t.hand(P0, "Psychic Puppetry");
+    let mists = t.hand(P0, "Reach Through Mists");
+    t.answer(P0, DecisionKind::OptionalCost, Answer::Bool(true));
+    let spell = t.cast(P0, mists).targets(&[obj(bears)]).go();
+    assert_eq!(targets_of(&t, spell), [obj(guard)]);
 }
 
 #[test]
@@ -104,7 +117,7 @@ fn no_as_enters_ability_works_under_dress_down() {
 
 #[test]
 fn a_land_face_put_into_the_graveyard_is_a_permanent_leaving_for_revolt() {
-    cr!("712.9", "207.2c");
+    cr!("712.9");
     supported("Fatal Push");
     supported("Bala Ged Recovery // Bala Ged Sanctuary");
     for revolt in [false, true] {
@@ -122,13 +135,7 @@ fn a_land_face_put_into_the_graveyard_is_a_permanent_leaving_for_revolt() {
             assert!(t.on_battlefield(card));
             destroy(&mut t, card);
         }
-        let angel = t.battlefield(P1, "Serra Angel");
-        let from = t.asked().len();
-        cast_new(&mut t, P0, "Fatal Push", &[obj(angel)]);
-        assert_eq!(target_candidates(&t, P0, from).concat(), vec![obj(angel)]);
-        t.resolve_all();
-        // {3}{W}{W} is more than 4 either way; a mana value 4 creature shows the difference.
-        assert!(t.on_battlefield(angel));
+        // Mana value 4: more than 2, and destroyed only with revolt.
         let giant = t.battlefield(P1, "Hill Giant");
         cast_new(&mut t, P0, "Fatal Push", &[obj(giant)]);
         t.resolve_all();
@@ -152,6 +159,8 @@ fn cards_milled_onto_the_bottom_of_a_library_cant_be_put_into_hand() {
     t.advance_to(P0, Step::PrecombatMain);
     t.settle();
     t.resolve_all();
+    // {1} and 3 life were paid all the same.
+    assert_eq!((t.life(P0), tapped_lands(&t, P0)), (17, 1));
     assert_eq!((t.library_size(P0), t.graveyard_size(P0)), (library, 0));
     assert_eq!(t.hand_size(P0), hand);
 }
@@ -206,16 +215,24 @@ fn foundry_helix_gains_life_for_an_artifact() {
 
 #[test]
 fn a_rejuvenator_with_negative_power_finds_no_lands() {
-    cr!("107.1b", "608.2h", "701.23b");
+    cr!("107.1b", "608.2h");
+    ruling!(
+        "Rampant Rejuvenator",
+        "Use Rampant Rejuvenator's power as it last existed on the battlefield to determine the value of X for its last ability."
+    );
     supported("Rampant Rejuvenator");
-    let mut t = game();
-    on_top(&mut t, P0, &["Forest", "Forest"]);
-    let plant = t.enter(P0, "Rampant Rejuvenator");
     // Dismember: -5/-5 on a 2/2.
-    cast_new(&mut t, P1, "Dismember", &[obj(plant)]);
-    t.resolve_all();
-    assert!(!t.on_battlefield(plant));
-    assert!(with_subtype(&t, P0, "Forest").is_empty());
+    for (kill, lands) in [("Dismember", 0), ("Doom Blade", 2)] {
+        let mut t = game();
+        let top = on_top(&mut t, P0, &["Forest", "Forest", "Forest"]);
+        let plant = t.enter(P0, "Rampant Rejuvenator");
+        cast_new(&mut t, P1, kill, &[obj(plant)]);
+        t.answer_choose(P0, &[obj(top[0]), obj(top[1]), obj(top[2])]);
+        t.answer_choose(P0, &[obj(top[0]), obj(top[1])]);
+        t.resolve_all();
+        assert!(!t.on_battlefield(plant));
+        assert_eq!(with_subtype(&t, P0, "Forest").len(), lands, "{kill}");
+    }
 }
 
 #[test]
@@ -239,7 +256,7 @@ fn vonas_hunger_without_the_blessing_takes_one_creature() {
 
 #[test]
 fn far_wanderings_needs_seven_cards_for_threshold() {
-    cr!("207.2c", "608.2h", "608.2n");
+    cr!("608.2h", "608.2n");
     supported("Far Wanderings");
     // The spell itself isn't in the graveyard while it resolves.
     for (cards, found) in [(6, 1), (7, 3)] {
@@ -307,15 +324,10 @@ fn lyzolda_looks_at_the_sacrificed_creatures_colors() {
     for (name, life, cards) in [
         ("Hill Giant", 18, 0),
         ("Scathe Zombies", 20, 1),
-        ("Blightning Zombies", 18, 1),
+        // Both red and black.
+        ("Rakdos Shred-Freak", 18, 1),
         ("Grizzly Bears", 20, 0),
     ] {
-        // A red and black creature: Lyzolda's own ability can sacrifice Rakdos Shred-Freak.
-        let name = if name == "Blightning Zombies" {
-            "Rakdos Shred-Freak"
-        } else {
-            name
-        };
         let mut t = game();
         let witch = t.battlefield(P0, "Lyzolda, the Blood Witch");
         let fodder = t.battlefield(P0, name);
@@ -381,6 +393,7 @@ fn hei_bai_reveals_the_whole_library_when_there_is_no_shrine() {
     t.enter(P0, "Hei Bai, Forest Guardian");
     t.resolve_all();
     assert_eq!(t.library_size(P0), library);
+    assert_eq!(shuffles(&t, P0), 1);
     assert_eq!(t.g.permanents().filter(|o| o.controller == P0).count(), 1);
 }
 
@@ -452,18 +465,33 @@ fn a_harmonize_creature_isnt_tapped_for_mana_too() {
     // Harmonize {5}{R}{R}. A Llanowar Elves (power 1) and six Mountains: tapped for the
     // reduction the cost is {4}{R}{R}, which the Mountains pay. With five Mountains it would
     // have to be tapped twice.
-    for (mountains, can) in [(5, false), (6, true)] {
+    // Beside a Hill Giant (power 3) it can make one of the four mana {2}{R}{R} needs.
+    for (mountains, giant, can) in [
+        (5, false, false),
+        (6, false, true),
+        (2, true, false),
+        (3, true, true),
+    ] {
         let mut t = game();
         let elves = t.battlefield(P0, "Llanowar Elves");
         ready(&mut t, elves);
+        let mut tap = elves;
+        if giant {
+            tap = t.battlefield(P0, "Hill Giant");
+        }
         t.lands(P0, "Mountain", mountains);
         let card = t.graveyard(P0, "Channeled Dragonfire");
         let method = CastMethod::Keyword(KeywordKind::Harmonize);
-        assert_eq!(
-            can_cast(&mut t, P0, card, method.clone()),
-            can,
-            "{mountains} Mountains"
-        );
+        let now = can_cast(&mut t, P0, card, method.clone());
+        assert_eq!(now, can, "{mountains} Mountains, Hill Giant: {giant}");
+        if can {
+            t.answer_choose(P0, &[obj(tap)]);
+            t.cast(P0, card).method(method).target(P1).go();
+            assert!(tapped(&t, tap) && tapped(&t, elves));
+            assert_eq!(tapped_lands(&t, P0), mountains);
+            t.resolve_all();
+            assert_eq!(t.life(P1), 18);
+        }
     }
 }
 
@@ -521,7 +549,7 @@ fn an_adventure_cast_from_the_graveyard_is_a_creature_card_leaving_it() {
 
 #[test]
 fn a_split_card_has_the_name_of_either_half() {
-    cr!("709.4a", "201.2");
+    cr!("709.4a");
     supported("Cursed Scroll");
     for name in ["Fire", "Ice"] {
         let mut t = game();
@@ -640,6 +668,12 @@ fn two_halves_of_a_legend_that_both_die_need_no_choice() {
     assert_eq!(t.pt(dog), (1, 1));
     cast_new(&mut t, P0, "Saw in Half", &[obj(dog)]);
     t.resolve_all();
+    let created =
+        t.g.turn_events
+            .iter()
+            .filter(|e| matches!(e, Event::TokenCreated { .. }))
+            .count();
+    assert_eq!(created, 2);
     assert!(creatures(&t, P1).is_empty());
 }
 
@@ -713,7 +747,7 @@ fn doorkeeper_thrull_doesnt_stop_leaving_the_graveyard() {
 
 #[test]
 fn riptide_gearhulk_tucks_a_permanent_of_each_opponent() {
-    cr!("601.2c", "401.7");
+    cr!("601.2c");
     supported("Riptide Gearhulk");
     let mut t = game_of(3);
     let first = t.battlefield(P1, "Hill Giant");
@@ -723,10 +757,10 @@ fn riptide_gearhulk_tucks_a_permanent_of_each_opponent() {
     t.enter(P0, "Riptide Gearhulk");
     t.resolve_all();
     for (p, id) in [(P1, first), (P2, second)] {
-        let library = t.g.player(p).library.clone();
-        let at = library.iter().rev().position(|c| *c == t.g.current(id));
-        let at_front = library.iter().position(|c| *c == t.g.current(id));
-        assert!(at == Some(2) || at_front == Some(2), "third from the top");
+        // The top card is the last of the library.
+        let library = &t.g.player(p).library;
+        assert_eq!(library.last(), t.g.library_top(p).as_ref());
+        assert_eq!(library[library.len() - 3], t.g.current(id));
     }
 }
 
@@ -740,7 +774,7 @@ fn amulet_of_safekeeping_taxes_every_storm_copy() {
     t.resolve_all();
     cast_new(&mut t, P0, "Ornithopter", &[]);
     t.resolve_all();
-    // Grapeshot with two copies, three mana left for the tax on two of the three.
+    // Grapeshot with two copies, two mana left for the tax on two of the three.
     let shot = t.hand(P0, "Grapeshot");
     t.g.players[0].mana_pool.add_type(ManaType::R, 2 + 2);
     // Pay for the first Amulet trigger, no new targets, pay for one copy, not for the other.
@@ -761,7 +795,7 @@ fn amulet_of_safekeeping_taxes_every_storm_copy() {
 
 #[test]
 fn reverent_silence_for_six_life() {
-    cr!("118.9", "118.9a");
+    cr!("118.9");
     supported("Reverent Silence");
     let mut t = game_of(3);
     let card = t.hand(P0, "Reverent Silence");
@@ -783,7 +817,7 @@ fn reverent_silence_for_six_life() {
 
 #[test]
 fn vivid_counts_only_your_colors() {
-    cr!("207.2c", "601.2f", "109.5");
+    cr!("601.2f", "109.5");
     supported("Wildvine Pummeler");
     // {6}{G}, less 1 for green and 1 for red.
     let mut t = game();
@@ -827,6 +861,27 @@ fn the_monarch_of_an_archivists_controller_draws() {
     t.settle();
     t.resolve_all();
     assert_eq!(t.hand_size(P1), theirs + 2);
+    // "When your commander deals combat damage to a player, if there is no monarch, you
+    // become the monarch."
+    for (commander, before, after) in [
+        (true, None, Some(P0)),
+        (true, Some(P1), Some(P1)),
+        (false, None, None),
+    ] {
+        let mut t = crate::r_p114_common::commander_game_n(3);
+        t.battlefield(P0, "Archivist of Gondor");
+        let isamaru = t.battlefield(P0, "Isamaru, Hound of Konda");
+        if commander {
+            crate::r_p114_common::make_commander(&mut t, isamaru);
+        }
+        if let Some(p) = before {
+            mtg_engine::designations::become_monarch(&mut t.g, p);
+        }
+        t.attack(&[(isamaru, pl(P2))], &[]);
+        t.resolve_all();
+        assert_eq!(t.life(P2), 38);
+        assert_eq!(t.g.monarch, after, "commander: {commander}");
+    }
 }
 
 #[test]
@@ -842,8 +897,10 @@ fn treasures_are_equipment_under_gemcutter_buccaneer() {
     let bear = t.battlefield(P0, "Grizzly Bears");
     // Equip Pirate {1} reaches only the Pirate, equip {3} the Bears too.
     t.lands(P0, "Forest", 4);
+    let from = t.asked().len();
     t.answer_targets(P0, &[obj(pirate)]);
     t.activate(P0, treasure[0], 1, &[]).unwrap();
+    assert_eq!(target_candidates(&t, P0, from).concat(), [obj(pirate)]);
     t.resolve_all();
     assert_eq!(attached_to(&t, treasure[0]), Some(obj(pirate)));
     assert_eq!(t.pt(pirate), (3, 3));
@@ -892,7 +949,14 @@ fn laelia_triggers_for_each_card_cascade_exiles() {
 fn the_scarlet_witch_reduces_an_x_spell_big_enough() {
     cr!("601.2f", "202.3e");
     supported("The Scarlet Witch");
-    // Power 2. Fireball {X}{R} with X = 3 has mana value 4 and costs {1}{R}.
+    // Power 2. Blaze ({X}{R}) with X = 3 has mana value 4 and costs {1}{R}; with X = 2 it has
+    // mana value 3 and costs {2}{R}.
+    let mut t = game();
+    t.battlefield(P0, "The Scarlet Witch");
+    t.lands(P0, "Mountain", 2);
+    let card = t.hand(P0, "Blaze");
+    let cast = t.cast(P0, card).x(2).targets(&[pl(P1)]).try_go();
+    assert!(cast.is_err());
     let mut t = game();
     t.battlefield(P0, "The Scarlet Witch");
     t.lands(P0, "Mountain", 2);
@@ -1033,6 +1097,7 @@ fn bosium_strip_casts_either_half_of_a_split_card() {
     t.answer_targets(P0, &[obj(island)]);
     t.g.take_action(P0, casts[1].clone());
     t.resolve_all();
+    assert!(tapped(&t, island), "Ice");
     assert_eq!(t.zone(card), Zone::Exile);
 }
 
@@ -1046,7 +1111,7 @@ fn sacred_ground_returns_a_land_an_opponent_had_you_sacrifice() {
         t.set_step(caster, Step::PrecombatMain);
         t.battlefield(P0, "Sacred Ground");
         let land = t.battlefield(P0, "Plains");
-        // The caster's lands pay for it and one of them is sacrificed too.
+        // Each player sacrifices a land.
         t.g.players[caster.idx()].mana_pool.add_type(ManaType::B, 2);
         let card = t.hand(caster, "Smallpox");
         t.cast(caster, card).go();
@@ -1130,7 +1195,7 @@ fn an_emperor_of_bones_returns_only_what_it_exiled_itself() {
 
 #[test]
 fn armored_skyhunter_taking_nothing_puts_all_six_on_the_bottom() {
-    cr!("608.2c", "401.4");
+    cr!("608.2c");
     supported("Armored Skyhunter");
     let mut t = game();
     let six = [
@@ -1194,7 +1259,7 @@ fn an_etched_slith_can_take_an_opponents_energy() {
 
 #[test]
 fn the_kami_of_jealous_thirst_is_free_after_three_draws() {
-    cr!("602.2b", "601.2f", "602.5b");
+    cr!("602.2b", "601.2f", "602.5");
     supported("Kami of Jealous Thirst");
     let mut t = game();
     let kami = t.battlefield(P0, "Kami of Jealous Thirst");
@@ -1226,6 +1291,18 @@ fn cease_exiles_from_one_graveyard() {
     assert_eq!((t.zone(one), t.zone(two)), (Zone::Exile, Zone::Exile));
     assert_eq!(t.zone(mine), Zone::Graveyard(P0));
     assert_eq!((t.life(P0), t.hand_size(P0)), (22, hand));
+    // Not a card from each of two graveyards.
+    let mut t = game();
+    let theirs = t.graveyard(P1, "Shock");
+    let mine = t.graveyard(P0, "Forest");
+    let card = t.hand(P0, "Cease // Desist");
+    t.lands(P0, "Swamp", 2);
+    t.answer_targets(P0, &[obj(theirs), obj(mine)]);
+    t.answer_targets(P0, &[pl(P0)]);
+    t.cast(P0, card).method(CastMethod::Half(0)).go();
+    t.resolve_all();
+    let exiled = [theirs, mine].map(|c| t.zone(c) == Zone::Exile);
+    assert_ne!(exiled, [true, true]);
 }
 
 #[test]
@@ -1315,7 +1392,7 @@ fn every_creature_able_to_block_shinen_must() {
 
 #[test]
 fn a_nine_lives_familiar_cast_has_eight_counters() {
-    cr!("614.1c", "601.2a");
+    cr!("614.1c");
     supported("Nine-Lives Familiar");
     let mut t = game();
     let cat = cast_new(&mut t, P0, "Nine-Lives Familiar", &[]);

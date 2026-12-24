@@ -70,12 +70,11 @@ fn seasoned_dungeoneer_targets_only_attacking_creatures_of_its_types() {
     let mut t = game();
     let dungeoneer = t.battlefield(P0, "Seasoned Dungeoneer");
     let bear = t.battlefield(P0, "Grizzly Bears");
-    let wizard = t.battlefield(P0, "Merfolk Looter");
-    let rogue_home = t.battlefield(P0, "Invisible Stalker");
-    assert!(t.obj_now(rogue_home).chars.has_subtype("Rogue"));
+    // A Goblin Warrior, and a Rogue that stays at home.
+    let piker = t.battlefield(P0, "Goblin Piker");
+    let rogue = t.battlefield(P0, "Merfolk Looter");
+    assert!(t.obj_now(rogue).chars.has_subtype("Rogue"));
     let from = t.asked().len();
-    t.battlefield(P0, "Goblin Piker"); // Goblin Warrior, attacks
-    let piker = t.named_on_battlefield("Goblin Piker")[0];
     attack_with(
         &mut t,
         &[(dungeoneer, pl(P1)), (bear, pl(P1)), (piker, pl(P1))],
@@ -85,11 +84,7 @@ fn seasoned_dungeoneer_targets_only_attacking_creatures_of_its_types() {
     offered.sort();
     let mut expected = vec![obj(dungeoneer), obj(piker)];
     expected.sort();
-    assert_eq!(
-        offered, expected,
-        "neither Bears nor the {} at home",
-        wizard.0
-    );
+    assert_eq!(offered, expected, "neither the Bears nor the Rogue at home");
 }
 
 #[test]
@@ -109,6 +104,10 @@ fn an_ability_about_other_creatures_leaves_its_source_alone() {
     assert_eq!((t.pt(genius), t.pt(bear)), ((2, 2), (3, 2)));
     assert!(has_kw(&t, bear, KeywordKind::Menace) && has_kw(&t, bear, KeywordKind::Haste));
     assert!(!has_kw(&t, genius, KeywordKind::Menace) && !has_kw(&t, genius, KeywordKind::Haste));
+    // Nor is a creature that enters afterwards affected.
+    let late = t.enter(P0, "Grizzly Bears");
+    assert_eq!(t.pt(late), (2, 2));
+    assert!(!has_kw(&t, late, KeywordKind::Menace) && !has_kw(&t, late, KeywordKind::Haste));
 }
 
 #[test]
@@ -125,6 +124,9 @@ fn one_artifact_creature_card_leaving_the_graveyard_triggers_once() {
     t.answer_targets(P0, &[obj(card)]);
     activate_containing(&mut t, P0, ooze, "Exile target").unwrap();
     t.answer_targets(P0, &[obj(bear)]);
+    t.resolve();
+    t.settle();
+    assert_eq!(t.stack_len(), 1, "one trigger");
     t.resolve_all();
     assert_eq!(t.zone(card), Zone::Exile);
     assert_eq!(t.counters(bear, "+1/+1"), 1);
@@ -235,6 +237,7 @@ fn an_oil_counter_ability_doesnt_work_from_the_graveyard() {
             t.g.sacrifice(t.g.current(fang), P0);
             t.settle();
             assert!(t.in_graveyard(P0, "Atraxa's Skitterfang"));
+            assert_eq!(t.counters(fang, "oil"), 0);
         }
         let from = t.asked().len();
         t.answer_yes(P0, true);
@@ -337,6 +340,7 @@ fn igneous_elemental_targets_only_creatures() {
     let mut t = game();
     let bear = t.battlefield(P1, "Grizzly Bears");
     t.battlefield(P1, "Darksteel Ingot");
+    t.battlefield(P1, "Chandra, Pyromaster");
     let from = t.asked().len();
     let elemental = t.enter(P0, "Igneous Elemental");
     t.settle();
@@ -365,7 +369,7 @@ fn tokens_that_entered_tapped_untap_in_their_controllers_untap_step() {
 
 #[test]
 fn a_token_returned_to_a_hand_cant_be_discarded() {
-    cr!("111.7", "111.8", "704.5d", "701.9a");
+    cr!("111.6", "111.7", "111.8", "704.5d", "701.9a");
     supported("Recoil");
     // "Return target permanent to its owner's hand. Then that player discards a card."
     for cards_in_hand in [0, 1] {
@@ -413,9 +417,8 @@ fn what_a_spell_does_if_it_was_kicked_is_only_done_then() {
         let from = t.asked().len();
         let card = t.hand(P0, "Rona's Vortex");
         t.cast(P0, card).kicked(kicked).target(theirs).go();
-        for offered in target_candidates(&t, P0, from) {
-            assert!(!offered.contains(&obj(mine)));
-        }
+        let offered = target_candidates(&t, P0, from).concat();
+        assert!(offered.contains(&obj(theirs)) && !offered.contains(&obj(mine)));
         t.resolve_all();
         let to = if kicked {
             Zone::Library(P1)
@@ -502,7 +505,7 @@ fn x_cards_as_an_additional_cost_are_as_many_as_the_mana_paid_for_x() {
 
 #[test]
 fn only_the_back_face_of_ratchet_is_limited_to_once_each_turn() {
-    cr!("603.2h", "712.6c", "712.6d");
+    cr!("603.2", "712.6c", "712.6d");
     supported("Ratchet, Field Medic");
     // "Whenever you gain life, you may convert Ratchet." triggers each time.
     let mut t = game();
@@ -528,6 +531,12 @@ fn only_the_back_face_of_ratchet_is_limited_to_once_each_turn() {
         t.resolve_all();
         if triggers == 1 {
             assert_eq!(name_now(&t, ratchet), "Ratchet, Field Medic");
+            // The front face's ability isn't limited by it.
+            t.g.gain_life(P0, 1);
+            t.settle();
+            assert_eq!(t.stack_len(), 1);
+            t.answer_yes(P0, false);
+            t.resolve_all();
             transform(&mut t, ratchet);
         }
         assert_eq!(name_now(&t, ratchet), "Ratchet, Rescue Racer");
@@ -571,7 +580,7 @@ fn a_battle_put_onto_the_battlefield_works_as_a_cast_one() {
     let id = t.g.current(battle);
     assert_eq!(mtg_engine::battle::protector(&t.g, id), Some(P1));
     let defense = t.counters(battle, "defense");
-    assert!(defense > 0);
+    assert_eq!(defense, 3);
     // Its last defense counter removed: P0 may cast it transformed though P1 owns it.
     t.answer_yes(P0, true);
     crate::r_s06_common::damage(&mut t, rat, defense as i32, battle);
@@ -604,7 +613,7 @@ fn a_double_faced_permanent_counts_as_what_it_was_on_the_battlefield() {
 
 #[test]
 fn a_token_is_sacrificed_though_the_permanent_that_made_it_changed_controllers() {
-    cr!("603.7d", "701.21a", "613.1b");
+    cr!("603.7e", "701.21a");
     supported("Fable of the Mirror-Breaker");
     let mut t = game();
     let kiki = t.battlefield(P0, "Fable of the Mirror-Breaker");
@@ -623,7 +632,7 @@ fn a_token_is_sacrificed_though_the_permanent_that_made_it_changed_controllers()
 
 #[test]
 fn a_cost_that_gives_an_opponent_life_lets_you_choose_which() {
-    cr!("118.9");
+    cr!("118.9", "702.47a");
     interp!("controller-picks-the-choosing-opponent");
     supported("Invigorate");
     let mut t = TestGame::new(3);
@@ -646,11 +655,22 @@ fn a_cost_that_gives_an_opponent_life_lets_you_choose_which() {
     assert_eq!((t.life(P1), t.life(P2)), (20, 23));
     t.resolve_all();
     assert_eq!(t.pt(bear), (6, 6));
+    // A splice cost too: "Splice onto Arcane—An opponent gains 5 life."
+    supported("Roar of Jukai");
+    let mut t = TestGame::new(3);
+    t.set_step(P0, Step::PrecombatMain);
+    t.lands(P0, "Island", 1);
+    t.hand(P0, "Roar of Jukai");
+    let mists = t.hand(P0, "Reach Through Mists");
+    t.answer(P0, DecisionKind::OptionalCost, Answer::Bool(true));
+    t.answer_choose(P0, &[pl(P2)]);
+    t.cast(P0, mists).go();
+    assert_eq!((t.life(P1), t.life(P2)), (20, 25));
 }
 
 #[test]
 fn aegar_doesnt_trigger_on_damage_that_isnt_excess() {
-    cr!("120.10", "510.2");
+    cr!("120.10");
     supported("Aegar, the Freezing Flame");
     for (attacker, draws) in [("Hill Giant", 0), ("Grizzly Bears", 1)] {
         let mut t = TestGame::new(2);

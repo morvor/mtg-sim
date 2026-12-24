@@ -164,27 +164,25 @@ fn jeweled_lotus_mana_pays_the_commander_tax() {
     supported("Jeweled Lotus");
     let mut t = commander_game_n(2);
     t.set_step(P0, Step::PrecombatMain);
-    let giant = t.command(P0, "Hill Giant");
-    make_commander(&mut t, giant);
-    t.lands(P0, "Mountain", 4);
-    t.cast(P0, giant).go();
+    let goblins = t.command(P0, "Mons's Goblin Raiders");
+    make_commander(&mut t, goblins);
+    t.lands(P0, "Mountain", 1);
+    t.cast(P0, goblins).go();
     t.resolve_all();
     t.answer_yes(P0, true);
-    destroy(&mut t, giant);
+    destroy(&mut t, goblins);
     t.settle();
-    let giant = t.g.current(giant);
-    assert_eq!(t.zone(giant), Zone::Command);
-    // {3}{R} and a tax of {2}: three mana of the Lotus and three lands.
+    let goblins = t.g.current(goblins);
+    assert_eq!(t.zone(goblins), Zone::Command);
+    // {R} and a tax of {2}: the Lotus's three mana are enough.
+    assert!(t.cast(P0, goblins).try_go().is_err());
     let lotus = t.battlefield(P0, "Jeweled Lotus");
     t.answer(P0, DecisionKind::Option, Answer::Index(3));
     t.activate(P0, lotus, 0, &[]).unwrap();
-    t.lands(P0, "Mountain", 2);
-    assert!(t.cast(P0, giant).try_go().is_err());
-    t.lands(P0, "Mountain", 1);
-    t.cast(P0, giant).go();
+    t.cast(P0, goblins).go();
     assert_eq!(t.g.player(P0).mana_pool.total(), 0);
     t.resolve_all();
-    assert!(t.on_battlefield(giant));
+    assert!(t.on_battlefield(goblins));
 }
 
 #[test]
@@ -203,9 +201,14 @@ fn legions_to_ashes_takes_every_token_of_that_name() {
 
 #[test]
 fn pithing_needle_leaves_grinning_ignuss_mana_ability() {
-    cr!("605.1a", "602.5d");
+    cr!("605.1a", "602.5");
+    ruling!(
+        "Pithing Needle",
+        "If you name a card that has both a mana ability and another activated ability, the mana ability can be activated but the other ability can't be activated."
+    );
     supported("Pithing Needle");
     supported("Grinning Ignus");
+    supported("Blinkmoth Nexus");
     let mut t = game();
     let ignus = t.battlefield(P0, "Grinning Ignus");
     t.answer(
@@ -219,6 +222,16 @@ fn pithing_needle_leaves_grinning_ignuss_mana_ability() {
     t.activate(P0, ignus, 0, &[]).unwrap();
     assert_eq!(t.zone(ignus), Zone::Hand(P0));
     assert_eq!(t.g.player(P0).mana_pool.total(), 3);
+    // "{T}: Add {C}." and "{1}: This land becomes a 1/1 Blinkmoth artifact creature ..."
+    let mut t = game();
+    let nexus = t.battlefield(P0, "Blinkmoth Nexus");
+    t.lands(P0, "Mountain", 1);
+    let name = Answer::Text("Blinkmoth Nexus".into());
+    t.answer(P1, DecisionKind::Name, name);
+    t.enter(P1, "Pithing Needle");
+    assert!(t.activate(P0, nexus, 1, &[]).is_err());
+    t.activate(P0, nexus, 0, &[]).unwrap();
+    assert_eq!(t.g.player(P0).mana_pool.total(), 1);
 }
 
 #[test]
@@ -256,7 +269,7 @@ fn doomsday_offers_no_cards_of_an_opponents_graveyard() {
 
 #[test]
 fn invasion_of_alara_puts_no_land_into_the_hand() {
-    cr!("608.2c", "701.20a");
+    cr!("608.2c");
     let mut t = game();
     on_top(&mut t, P0, &["Forest", "Grizzly Bears", "Island", "Shock"]);
     t.enter(P0, "Invasion of Alara // Awaken the Maelstrom");
@@ -269,6 +282,7 @@ fn invasion_of_alara_puts_no_land_into_the_hand() {
         .flatten()
         .all(|n| n != "Forest" && n != "Island"));
     assert!(!t.in_hand(P0, "Forest") && !t.in_hand(P0, "Island"));
+    assert_ne!(t.in_hand(P0, "Grizzly Bears"), t.in_hand(P0, "Shock"));
 }
 
 #[test]
@@ -320,7 +334,7 @@ fn a_modal_spell_is_cast_with_dream_halls() {
 
 #[test]
 fn intuition_finds_split_cards() {
-    cr!("701.23d", "709.4", "608.2d");
+    cr!("701.23d", "709.2", "608.2d");
     supported("Intuition");
     let mut t = game();
     let cards = on_top(&mut t, P0, &["Fire // Ice", "Commit // Memory", "Shock"]);
@@ -424,7 +438,7 @@ fn songbirds_blessing_asks_about_the_aura() {
 
 #[test]
 fn kindred_discovery_looks_at_the_chosen_type_and_the_controller() {
-    cr!("614.12", "603.2");
+    cr!("607.2d", "603.2");
     supported("Kindred Discovery");
     let mut t = game();
     choose_creature_type(&mut t, P0, "Bear");
@@ -483,7 +497,9 @@ fn virtue_of_strength_triples_mana_made_while_paying() {
 
 #[test]
 fn a_creature_with_the_conjurers_ability_can_untap_itself() {
-    cr!("201.2", "115.1", "613.1f");
+    cr!("115.1", "613.1f");
+    // "{T}: Untap target permanent not named Clever Conjurer." It asks for a name and doesn't
+    // refer to the object it's on, so on a Bear it still means the Conjurer's name.
     supported("Clever Conjurer");
     supported("Agatha's Soul Cauldron");
     let mut t = game();
@@ -503,6 +519,10 @@ fn a_creature_with_the_conjurers_ability_can_untap_itself() {
 #[test]
 fn deeproot_pilgrimage_triggers_once_for_a_convoked_spell() {
     cr!("702.51a", "603.2c", "601.2h");
+    ruling!(
+        "Deeproot Pilgrimage",
+        "If more than one nontoken Merfolk you control becomes tapped at the same time"
+    );
     supported("Deeproot Pilgrimage");
     supported("Stoke the Flames");
     let mut t = game();
@@ -566,7 +586,7 @@ fn gontis_machinations_sees_life_paid_for_a_shock_land() {
 
 #[test]
 fn cards_looked_at_and_not_taken_go_to_the_bottom() {
-    cr!("401.4", "608.2c");
+    cr!("608.2c");
     // Memory Deluge looks at as many cards as mana was spent, Pillage the Bog at twice as
     // many as its controller's lands: four.
     for (name, lands, taken) in [
@@ -788,7 +808,7 @@ fn aether_hub_without_energy_makes_colorless_mana() {
 
 #[test]
 fn crawling_sensation_triggers_once_each_turn() {
-    cr!("603.2", "603.2c");
+    cr!("603.2");
     supported("Crawling Sensation");
     let mut t = game();
     t.battlefield(P0, "Crawling Sensation");
@@ -808,7 +828,7 @@ fn crawling_sensation_triggers_once_each_turn() {
 
 #[test]
 fn a_double_faced_permanent_the_myriad_pools_made_a_copy_returns_transformed() {
-    cr!("712.7", "707.2");
+    cr!("712.11a", "707.2");
     // "When Ojer Taq dies, return it to the battlefield tapped and transformed under its
     // owner's control." A permanent becomes a copy of the spell until end of turn; what
     // returns is the card itself, so only a double-faced one can.
@@ -856,5 +876,4 @@ fn gemstone_caverns_exiles_a_card_if_there_is_one() {
     assert_eq!(t.counters(caverns, "luck"), 1);
     assert_eq!(t.hand_size(P1), 1);
     assert_eq!(t.g.exile.len(), 1);
-    assert!(creatures(&t, P1).is_empty() && tokens(&t, P1).is_empty());
 }

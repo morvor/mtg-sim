@@ -40,7 +40,7 @@ fn hidden_strings_may_leave_both_targets_alone() {
     cr!("608.2d");
     // "You may tap or untap target permanent, then you may tap or untap another target
     // permanent."
-    for (first, second) in [(false, false), (false, true), (true, false)] {
+    for (first, second) in [(false, false), (false, true), (true, false), (true, true)] {
         let mut t = game_of(2);
         let a = t.battlefield(P1, "Grizzly Bears");
         let b = t.battlefield(P1, "Hill Giant");
@@ -87,8 +87,9 @@ fn awaken_the_maelstrom_copies_a_permanent_that_is_no_artifact() {
 }
 
 #[test]
-fn minds_aglow_goes_on_when_a_player_concedes_while_paying() {
+fn minds_aglow_goes_on_when_a_player_concedes_with_it_on_the_stack() {
     cr!("104.3a", "800.4a");
+    interp!("concede-with-priority");
     // "Each player may pay any amount of mana. Each player draws X cards, where X is the
     // total amount of mana paid this way." P1 concedes with the spell on the stack.
     let mut t = game_of(3);
@@ -131,10 +132,11 @@ fn braids_under_kenriths_transformation_gives_no_choice() {
 }
 
 #[test]
-fn the_swarmlord_counts_only_your_own_casts_of_your_commander() {
+fn the_swarmlord_and_jeska_count_only_your_own_casts_of_a_commander() {
     cr!("903.8", "122.6");
     // "The Swarmlord enters with two +1/+1 counters on it for each time you've cast your
-    // commander from the command zone this game."
+    // commander from the command zone this game."; Jeska enters "with a loyalty counter on
+    // her for each time you've cast a commander from the command zone this game".
     let mut t = game_of(2);
     for (p, n) in [(P0, 1), (P1, 3)] {
         let c = t.command(p, "Liesa, Shroud of Dusk");
@@ -147,6 +149,8 @@ fn the_swarmlord_counts_only_your_own_casts_of_your_commander() {
     }
     let swarm = t.enter(P0, "The Swarmlord");
     assert_eq!(t.counters(swarm, counters::PLUS1), 2);
+    let jeska = t.enter(P0, "Jeska, Thrice Reborn");
+    assert_eq!(t.counters(jeska, "loyalty"), 1);
 }
 
 #[test]
@@ -254,7 +258,7 @@ fn agility_bobblehead_gives_all_its_abilities() {
 
 #[test]
 fn the_mysterious_stranger_takes_one_card_from_each_graveyard() {
-    cr!("115.1", "601.2c");
+    cr!("115.1", "603.3d");
     // "For each graveyard with an instant or sorcery card in it, exile target instant or
     // sorcery card from that graveyard."
     let mut t = game_of(2);
@@ -421,10 +425,10 @@ fn taskmaster_can_use_the_power_up_ability_of_each_creature_he_copies() {
     let mut t = game_of(2);
     let task = t.battlefield(P0, "Taskmaster, Mercenary Mimic");
     let brawler = t.battlefield(P1, "Brave Brawler");
-    let specialist = t.battlefield(P1, "Unliving Legionnaire");
+    let legionnaire = t.battlefield(P1, "Unliving Legionnaire");
     t.lands(P0, "Plains", 9);
     t.lands(P0, "Swamp", 9);
-    for creature in [brawler, specialist] {
+    for creature in [brawler, legionnaire] {
         t.advance_to(P1, Step::PrecombatMain);
         t.answer_targets(P0, &[ob(creature)]);
         t.advance_to(P0, Step::PrecombatMain);
@@ -444,12 +448,17 @@ fn taskmaster_can_use_the_power_up_ability_of_each_creature_he_copies() {
 
 #[test]
 fn the_turn_of_a_player_who_concedes_goes_on() {
-    cr!("800.4j");
+    cr!("800.4j", "514.2");
     let mut t = game_of(3);
-    t.battlefield(P1, "Grizzly Bears");
+    let bears = t.battlefield(P1, "Grizzly Bears");
+    cast_new(&mut t, P0, "Giant Growth", &[ob(bears)]);
+    t.resolve_all();
     let turn = t.g.turn.number;
     concede(&mut t, P0);
     assert_eq!(t.g.turn.number, turn);
+    // What P0's spell does "until end of turn" goes on until then.
+    t.advance_to(P0, Step::End);
+    assert_eq!((t.g.turn.number, t.pt(bears)), (turn, (5, 5)));
     t.hand(P1, "Lightning Bolt");
     t.lands(P1, "Mountain", 1);
     // The other players get priority in what is left of the turn.
@@ -467,14 +476,32 @@ fn the_turn_of_a_player_who_concedes_goes_on() {
     t.advance_to(P1, Step::Upkeep);
     assert_eq!(t.g.turn.number, turn + 1);
     assert_eq!(t.life(P2), 17);
+    assert_eq!(t.pt(bears), (2, 2));
 }
 
 #[test]
-fn a_restarted_game_knows_nothing_of_the_monarch() {
-    cr!("728.1");
+fn a_restarted_game_knows_nothing_of_the_monarch_and_the_spells_cast_before() {
+    cr!("728.1", "726.1");
+    ruling!(
+        "Karn Liberated",
+        "No actions taken in the game that was restarted apply to the new game."
+    );
     // Karn Liberated: "−14: Restart the game, ..."
     let mut t = game_of(2);
     mtg_engine::designations::become_monarch(&mut t.g, P1);
+    cast_new(&mut t, P0, "Shock", &[pl(P1)]);
+    t.resolve_all();
+    // "If this spell is the first spell you've cast this game, you may cast it without
+    // paying its mana cost."
+    let free = |t: &mut TestGame| {
+        let card = t.hand(P0, "Once Upon a Time");
+        t.g.turn.priority = Some(P0);
+        t.g.recompute();
+        t.g.legal_actions(P0)
+            .iter()
+            .any(|a| matches!(a, Action::Cast { card: c, .. } if *c == card))
+    };
+    assert!(!free(&mut t));
     let karn = t.battlefield(P0, "Karn Liberated");
     t.g.objects[karn.0 as usize]
         .counters
@@ -482,6 +509,9 @@ fn a_restarted_game_knows_nothing_of_the_monarch() {
     t.activate(P0, karn, 2, &[]).unwrap();
     t.g.resolve_top();
     assert_eq!(t.g.monarch, None);
+    assert!(free(&mut t));
+    mtg_engine::designations::become_monarch(&mut t.g, P1);
+    assert_eq!(t.g.monarch, Some(P1));
 }
 
 #[test]

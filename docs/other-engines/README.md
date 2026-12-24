@@ -34,7 +34,7 @@ and `note`, in our own words: what the other program does, unless it says otherw
 | `covered` | an older test, named, already asserts the same thing |
 | `differs` | the source is wrong: the note says why |
 | `outdated` | a dated rules or Oracle change overtook the entry |
-| `out-of-scope` | nothing an engine can test: no situation given, dropped by the source, the other program's interface, cards of `docs/DEFERRED.md` |
+| `out-of-scope` | nothing an engine can test: no situation given, dropped by the source, the other program's interface, cards of `docs/DEFERRED.md` or not supported yet, conceding without priority (`interp:concede-with-priority`) |
 
 `cargo test -p mtg-data` checks that the rows are well formed and that the tests and entries they name exist
 (`crates/mtg-data/src/other_engines.rs`).

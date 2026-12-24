@@ -67,6 +67,10 @@ struct UntapEffect {
 /// untap it"), which the other effects may replace in turn.
 const UNTAPS: Var = 7_390;
 
+/// The effect of a stun counter, as an option.
+const STUN_TEXT: &str =
+    "If this permanent would become untapped, remove a stun counter from it instead.";
+
 fn untap_noted(e: Effect) -> Effect {
     match e {
         Effect::Untap { what } => Effect::Store {
@@ -91,7 +95,8 @@ fn untap_noted(e: Effect) -> Effect {
 /// after that. Its controller chooses which applies first (CR 616.1); one that untaps it if
 /// something else was done leaves it to the others, each of which gets one opportunity (CR
 /// 614.5, 616.1f): enchanted by two Bewitching Leechcrafts, a creature untaps only if two
-/// counters are removed.
+/// counters are removed. A stun counter's effect (CR 122.1d) is one of those to choose from;
+/// when it's the only one left, it applies as the permanent would untap ([`Game::untap`]).
 fn would_untap(g: &mut Game, id: ObjectId, effects: &[UntapEffect]) -> bool {
     let mut left: Vec<&UntapEffect> = effects.iter().collect();
     loop {
@@ -104,7 +109,7 @@ fn would_untap(g: &mut Game, id: ObjectId, effects: &[UntapEffect]) -> bool {
         let Some(&first) = applicable.first() else {
             return true;
         };
-        let texts: Vec<_> = applicable
+        let mut texts: Vec<_> = applicable
             .iter()
             .map(|i| {
                 (
@@ -114,13 +119,21 @@ fn would_untap(g: &mut Game, id: ObjectId, effects: &[UntapEffect]) -> bool {
                 )
             })
             .collect();
+        let chooser = g.obj(id).controller;
+        let stunned = g.obj(id).counter(counters::STUN) > 0;
+        if stunned {
+            texts.push((STUN_TEXT, None, chooser));
+        }
         let picked = if texts.iter().all(|t| *t == texts[0]) {
             first
         } else {
             let options = crate::prompts::told_apart(&texts);
-            let chooser = g.obj(id).controller;
             match g.ask(chooser, Decision::ChooseReplacement { options }) {
                 Answer::Index(i) if i < applicable.len() => applicable[i],
+                Answer::Index(i) if stunned && i == applicable.len() => {
+                    crate::counter_rules::stun_instead_of_untap(g, id);
+                    return false;
+                }
                 _ => first,
             }
         };

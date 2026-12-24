@@ -6,7 +6,10 @@ use crate::r_p022_common::choose_color;
 use crate::r_p081_common::{phased_out, tapped};
 use crate::r_p108_common::{obj, put_counters};
 use crate::r_p144_common::on_top;
-use crate::r_s01_common::{attack_with, creatures, custom_card, supported, tokens, with_subtype};
+use crate::r_s01_common::{
+    asked_since, attack_with, block_and_finish, creatures, custom_card, stack_library, supported,
+    tapped_lands, tokens, with_subtype,
+};
 use crate::r_s02_common::{can_cast, create_token, destroy, target_candidates};
 use crate::r_s06_common::{activate_containing, attach_new, attached_to, give_control, has_kw};
 use crate::r_s24_common::choose_creature_type;
@@ -80,7 +83,7 @@ fn a_sacrifice_you_may_make_is_of_your_own_permanents() {
 
 #[test]
 fn no_counters_removed_means_no_mana() {
-    cr!("608.2c", "107.1b");
+    cr!("608.2c");
     supported("Coalition Relic");
     for counters in [0, 1] {
         let mut t = TestGame::new(2);
@@ -141,7 +144,7 @@ fn saruman_copies_a_card_of_no_more_than_the_second_spells_mana_value() {
 
 #[test]
 fn each_of_two_leechcrafts_wants_a_counter() {
-    cr!("614.5", "614.6", "616.1", "502.3");
+    cr!("614.5", "614.6", "616.1f", "502.3");
     supported("Bewitching Leechcraft");
     // "If this creature would untap during your untap step, remove a +1/+1 counter from it
     // instead. If you do, untap it." Untapping it because of one effect is still untapping
@@ -157,6 +160,41 @@ fn each_of_two_leechcrafts_wants_a_counter() {
         t.advance_to(P1, Step::Upkeep);
         assert_eq!(tapped(&t, bear), !untaps, "{counters} counters");
         assert_eq!(t.counters(bear, "+1/+1"), left, "{counters} counters");
+    }
+    // One on each of two creatures: only the one with a counter untaps.
+    let mut t = TestGame::new(2);
+    let bears = [0, 1].map(|n| {
+        let bear = t.battlefield(P1, "Grizzly Bears");
+        put_counters(&mut t, bear, "+1/+1", n);
+        attach_new(&mut t, P0, "Bewitching Leechcraft", bear);
+        t.g.objects[bear.0 as usize].tapped = true;
+        bear
+    });
+    t.set_step(P0, Step::End);
+    t.advance_to(P1, Step::Upkeep);
+    assert_eq!(bears.map(|b| tapped(&t, b)), [true, false]);
+    assert_eq!(bears.map(|b| t.counters(b, "+1/+1")), [0, 0]);
+}
+
+#[test]
+fn the_leechcraft_or_a_stun_counter_applies_first_as_the_creatures_controller_chooses() {
+    cr!("616.1", "122.1d");
+    // Either way the Bears stay tapped and lose the stun counter: "If a permanent with a stun
+    // counter on it would become untapped, instead remove a stun counter from it." If the
+    // Leechcraft's effect applies first, they lose the +1/+1 counter as well.
+    for (first, left) in [(0, 0), (1, 1)] {
+        let mut t = TestGame::new(2);
+        let bear = t.battlefield(P1, "Grizzly Bears");
+        put_counters(&mut t, bear, "+1/+1", 1);
+        put_counters(&mut t, bear, "stun", 1);
+        attach_new(&mut t, P0, "Bewitching Leechcraft", bear);
+        t.g.objects[bear.0 as usize].tapped = true;
+        t.set_step(P0, Step::End);
+        t.answer(P1, DecisionKind::Replacement, Answer::Index(first));
+        t.advance_to(P1, Step::Upkeep);
+        assert!(tapped(&t, bear));
+        assert_eq!(t.counters(bear, "stun"), 0);
+        assert_eq!(t.counters(bear, "+1/+1"), left, "{first}");
     }
 }
 
@@ -186,14 +224,18 @@ fn trinispheres_minimum_can_be_paid_with_convoke_and_delve() {
     t.answer_choose(P0, &[obj(fodder)]);
     t.cast(P0, knot).x(0).target(spell).go();
     assert_eq!(t.zone(fodder), Zone::Exile);
-    // Nothing in the graveyard: it can't be cast.
+    // Two Islands more and nothing in the graveyard: it can't be cast, and with a card there
+    // it can.
     let knot = t.hand(P0, "Logic Knot");
+    t.lands(P0, "Island", 2);
     assert!(!can_cast(&mut t, P0, knot, CastMethod::Normal));
+    t.graveyard(P0, "Forest");
+    assert!(can_cast(&mut t, P0, knot, CastMethod::Normal));
 }
 
 #[test]
 fn merry_has_first_strike_only_while_equipped() {
-    cr!("611.3a", "301.5f");
+    cr!("611.3a", "301.5a");
     supported("Merry, Esquire of Rohan");
     let mut t = game();
     let merry = t.battlefield(P0, "Merry, Esquire of Rohan");
@@ -211,7 +253,7 @@ fn merry_has_first_strike_only_while_equipped() {
 
 #[test]
 fn creating_no_tokens_isnt_replaced() {
-    cr!("614.1a", "111.1");
+    cr!("614.1a", "614.7");
     supported("Peregrin Took");
     supported("Horn of Gondor");
     // "Create X 1/1 white Human Soldier creature tokens, where X is the number of Humans you
@@ -232,10 +274,9 @@ fn creating_no_tokens_isnt_replaced() {
 }
 
 #[test]
-fn forth_eorlingas_makes_you_the_monarch_whoever_had_it() {
+fn forth_eorlingas_makes_you_the_monarch_though_you_were_damaged_in_that_combat() {
     cr!("603.7a", "726.3");
     supported("Forth Eorlingas!");
-    // P1, the monarch, deals combat damage to P0 with nothing here: P0's Knights take it.
     let mut t = game();
     mtg_engine::designations::become_monarch(&mut t.g, P1);
     t.lands(P0, "Plains", 3);
@@ -245,17 +286,28 @@ fn forth_eorlingas_makes_you_the_monarch_whoever_had_it() {
     t.resolve_all();
     let knights = with_subtype(&t, P0, "Knight");
     assert_eq!(knights.len(), 2);
-    t.attack(&[(knights[0], pl(P1)), (knights[1], pl(P1))], &[]);
+    attack_with(&mut t, &[(knights[0], pl(P1)), (knights[1], pl(P1))]);
+    // P1, the monarch, damages P0 before the Knights deal their damage.
+    cast_new(&mut t, P1, "Lightning Bolt", &[pl(P0)]);
     t.resolve_all();
-    assert_eq!(t.g.monarch, Some(P0));
+    assert_eq!((t.life(P0), t.g.monarch), (17, Some(P1)));
+    block_and_finish(&mut t, P1, &[]);
+    t.resolve_all();
     assert_eq!(t.life(P1), 16);
+    assert_eq!(t.g.monarch, Some(P0));
 }
 
 #[test]
 fn hexproof_and_protection_given_to_a_player_stop_their_opponents() {
-    cr!("702.11c", "702.16b");
-    supported("Blossoming Calm");
-    supported("Seht's Tiger");
+    cr!("702.11c", "702.16b", "702.16j");
+    for name in [
+        "Blossoming Calm",
+        "Seht's Tiger",
+        "The Stasis Coffin",
+        "Teferi's Protection",
+    ] {
+        supported(name);
+    }
     let bolt_can_target = |t: &mut TestGame, by: PlayerId, at: PlayerId| {
         crate::r_p081_common::can_target_with(t, by, "Lightning Bolt", pl(at))
     };
@@ -277,11 +329,30 @@ fn hexproof_and_protection_given_to_a_player_stop_their_opponents() {
     assert!(!bolt_can_target(&mut t, P1, P0));
     t.advance_to(P1, Step::Upkeep);
     assert!(bolt_can_target(&mut t, P1, P0));
+    // "Protection from everything until your next turn": from that player's own spells too.
+    for name in ["The Stasis Coffin", "Teferi's Protection"] {
+        let mut t = game();
+        if name == "The Stasis Coffin" {
+            let coffin = t.battlefield(P0, name);
+            t.lands(P0, "Wastes", 2);
+            activate_containing(&mut t, P0, coffin, "protection from everything").unwrap();
+        } else {
+            cast_new(&mut t, P0, name, &[]);
+        }
+        t.resolve_all();
+        for (by, at, can) in [(P1, P0, false), (P0, P0, false), (P1, P1, true)] {
+            assert_eq!(bolt_can_target(&mut t, by, at), can, "{name}: {by} at {at}");
+        }
+        t.advance_to(P1, Step::End);
+        assert!(!bolt_can_target(&mut t, P1, P0), "{name}");
+        t.advance_to(P0, Step::Upkeep);
+        assert!(bolt_can_target(&mut t, P1, P0), "{name}");
+    }
 }
 
 #[test]
 fn mowu_adds_a_counter_to_those_it_enters_with() {
-    cr!("614.12", "614.13", "122.6a");
+    cr!("614.12", "122.6");
     supported("Mowu, Loyal Companion");
     let mut t = game();
     let mowu = t.battlefield(P0, "Mowu, Loyal Companion");
@@ -490,7 +561,7 @@ fn sacred_ground_ignores_lands_no_opponent_put_there() {
 
 #[test]
 fn a_copy_of_a_spark_double_has_one_additional_counter() {
-    cr!("707.9e", "707.3", "616.1");
+    cr!("707.9e", "707.3");
     supported("Spark Double");
     let mut t = game();
     let bear = t.battlefield(P0, "Grizzly Bears");
@@ -656,8 +727,17 @@ fn a_countered_cast_trigger_costs_the_spell_no_abilities() {
 fn soul_search_makes_a_spirit_only_for_a_cheap_card_it_exiled() {
     cr!("608.2c", "608.2h");
     interp!("comparison-with-a-missing-object-is-false");
+    ruling!(
+        "Soul Search",
+        "If the exiled card doesn't have a mana cost, its mana value is 0."
+    );
     supported("Soul Search");
-    for (name, spirit) in [("Shock", true), ("Hill Giant", false), ("Forest", false)] {
+    for (name, spirit) in [
+        ("Shock", true),
+        ("Ancestral Vision", true),
+        ("Hill Giant", false),
+        ("Forest", false),
+    ] {
         let mut t = game();
         let card = t.hand(P1, name);
         t.answer_choose(P0, &[obj(card)]);
@@ -670,6 +750,54 @@ fn soul_search_makes_a_spirit_only_for_a_cheap_card_it_exiled() {
         );
         let exiled = t.zone(card) == Zone::Exile;
         assert_eq!(exiled, name != "Forest", "{name}");
+    }
+}
+
+#[test]
+fn a_card_not_found_has_no_mana_value_to_compare() {
+    cr!("608.2c", "701.23b");
+    interp!("comparison-with-a-missing-object-is-false");
+    // Anchor to Reality: "If it has mana value less than the sacrificed permanent's mana
+    // value, scry 2." An Equipment of mana value 1 for a sacrificed Mind Stone, or none.
+    supported("Anchor to Reality");
+    for found in [true, false] {
+        let mut t = game();
+        let equipment = stack_library(&mut t, P0, &["Bonesplitter", "Forest", "Island"])[0];
+        t.battlefield(P0, "Mind Stone");
+        let find: &[Entity] = if found { &[obj(equipment)] } else { &[] };
+        cast_new(&mut t, P0, "Anchor to Reality", &[]);
+        t.answer_choose(P0, find);
+        let from = t.asked().len();
+        t.resolve_all();
+        assert_eq!(t.on_battlefield(equipment), found);
+        let scried = asked_since(&t, from)
+            .iter()
+            .any(|(_, d)| matches!(d, Decision::Scry { .. }));
+        assert_eq!(scried, found);
+    }
+    // Transmute Artifact: "If that card's mana value is less than or equal to the sacrificed
+    // artifact's mana value, put it onto the battlefield. If it's greater, you may pay {X}
+    // ...": with no card found, neither, and nothing is asked.
+    supported("Transmute Artifact");
+    for found in [true, false] {
+        let mut t = game();
+        let stone = t.library_top(P0, "Mind Stone");
+        let thopter = t.battlefield(P0, "Ornithopter");
+        t.lands(P0, "Island", 2);
+        let find: &[Entity] = if found { &[obj(stone)] } else { &[] };
+        cast_new(&mut t, P0, "Transmute Artifact", &[]);
+        t.answer_choose(P0, &[obj(thopter)]);
+        t.answer_choose(P0, find);
+        t.answer_yes(P0, true);
+        let from = t.asked().len();
+        t.resolve_all();
+        assert_eq!(t.zone(thopter), Zone::Graveyard(P0));
+        assert_eq!(t.on_battlefield(stone), found);
+        let paid = asked_since(&t, from)
+            .iter()
+            .any(|(_, d)| matches!(d, Decision::YesNo { .. }));
+        assert_eq!(paid, found);
+        assert_eq!(tapped_lands(&t, P0), 2 + 2 * found as usize);
     }
 }
 
@@ -832,7 +960,11 @@ fn furious_rise_lets_only_the_last_exiled_card_be_played() {
 
 #[test]
 fn narset_lets_only_noncreature_spells_be_cast() {
-    cr!("305.9", "601.3b");
+    cr!("305.1", "601.3");
+    ruling!(
+        "Narset, Enlightened Master",
+        "You can't play any land cards exiled with Narset."
+    );
     supported("Narset, Enlightened Master");
     let mut t = game();
     let narset = t.battlefield(P0, "Narset, Enlightened Master");
@@ -916,7 +1048,7 @@ fn a_cast_trigger_cant_target_a_creature_with_hexproof_from_abilities() {
 
 #[test]
 fn a_bestowed_aura_phases_in_as_an_aura() {
-    cr!("702.26g", "702.103g");
+    cr!("702.26g", "702.26i", "702.103g");
     supported("Boon Satyr");
     let mut t = game();
     let bear = t.battlefield(P0, "Grizzly Bears");
@@ -938,6 +1070,17 @@ fn a_bestowed_aura_phases_in_as_an_aura() {
     assert!(!t.obj_now(satyr).is(CardType::Creature));
     assert!(t.obj_now(satyr).chars.has_subtype("Aura"));
     assert_eq!(t.pt(bear), (6, 4));
+    // Phased out by itself, it phases in unattached if the creature has left: a creature.
+    mtg_engine::keyword_impls::phase_out(&mut t.g, vec![satyr]);
+    t.settle();
+    assert!(!phased_out(&t, bear) && phased_out(&t, satyr));
+    destroy(&mut t, bear);
+    t.advance_to(P1, Step::Upkeep);
+    t.advance_to(P0, Step::Upkeep);
+    assert!(!phased_out(&t, satyr));
+    assert_eq!(attached_to(&t, satyr), None);
+    assert!(t.obj_now(satyr).is(CardType::Creature));
+    assert_eq!(t.pt(satyr), (4, 2));
 }
 
 #[test]
@@ -992,7 +1135,7 @@ fn a_manifested_card_asks_nothing_as_it_enters() {
 
 #[test]
 fn a_land_creature_nadu_reveals_is_exiled_by_containment_priest() {
-    cr!("614.1a", "614.12", "109.2a");
+    cr!("614.1a", "614.12", "205.2b");
     supported("Nadu, Winged Wisdom");
     let mut t = game();
     t.battlefield(P1, "Containment Priest");
@@ -1014,23 +1157,29 @@ fn compleated_and_a_counter_doubler_apply_in_either_order() {
         "Other replacement effects that would change the number of loyalty counters Vraska enters with will apply as normal."
     );
     supported("Vraska, Betrayal's Sting");
-    supported("Doubling Season");
     // Six loyalty, 2 life paid: doubled first, 6 x 2 - 2 = 10; compleated first,
-    // (6 - 2) x 2 = 8. Vraska's controller chooses.
-    let mut results = vec![];
-    for order in 0..2 {
-        let mut t = game();
-        t.battlefield(P0, "Doubling Season");
-        t.lands(P0, "Swamp", 5);
-        let card = t.hand(P0, "Vraska, Betrayal's Sting");
-        t.answer(P0, DecisionKind::Replacement, Answer::Index(order));
-        t.cast(P0, card).go();
-        t.resolve_all();
-        assert_eq!(t.life(P0), 18);
-        results.push(t.counters(card, "loyalty"));
+    // (6 - 2) x 2 = 8. Vraska's controller chooses. Innkeeper's Talent at level 3 doubles the
+    // counters its controller puts, those a permanent of theirs enters with included.
+    for doubler in ["Doubling Season", "Innkeeper's Talent"] {
+        supported(doubler);
+        let mut results = vec![];
+        for order in 0..2 {
+            let mut t = game();
+            let d = t.battlefield(P0, doubler);
+            if doubler == "Innkeeper's Talent" {
+                mtg_engine::classes::set_level(&mut t.g, d, 3);
+            }
+            t.lands(P0, "Swamp", 5);
+            let card = t.hand(P0, "Vraska, Betrayal's Sting");
+            t.answer(P0, DecisionKind::Replacement, Answer::Index(order));
+            t.cast(P0, card).go();
+            t.resolve_all();
+            assert_eq!(t.life(P0), 18);
+            results.push(t.counters(card, "loyalty"));
+        }
+        results.sort();
+        assert_eq!(results, [8, 10], "{doubler}");
     }
-    results.sort();
-    assert_eq!(results, [8, 10]);
 }
 
 #[test]

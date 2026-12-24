@@ -4,12 +4,14 @@
 use crate::r_p081_common::tapped;
 use crate::r_p108_common::{obj, put_counters};
 use crate::r_p144_common::on_top;
-use crate::r_s01_common::{asked_since, attack_with, creatures, supported, tokens, with_subtype};
+use crate::r_s01_common::{
+    asked_since, attack_with, creatures, stack_library, supported, tokens, with_subtype,
+};
 use crate::r_s02_common::{can_activate, can_cast, create_token, destroy, target_candidates};
 use crate::r_s06_common::{activate_containing, attached_to, give_control, has_kw};
 use crate::r_s17_common::token_copy;
 use crate::r_s24_common::choose_creature_type;
-use crate::r_s25_common::cast_new;
+use crate::r_s25_common::{cast_new, lands_for_cost};
 use mtg_engine::decision::Action;
 use mtg_engine::decision::Answer;
 use mtg_engine::keywords::KeywordKind;
@@ -41,7 +43,7 @@ fn stacked_at(t: &mut TestGame, p: PlayerId, step: Step) -> usize {
 
 #[test]
 fn an_unstoppable_slasher_come_back_wrong_goes_back_to_its_owner() {
-    cr!("603.10a", "404.2", "122.1d");
+    cr!("603.10a", "400.3", "400.7");
     supported("Come Back Wrong");
     supported("Unstoppable Slasher");
     let mut t = game();
@@ -160,9 +162,10 @@ fn mana_for_creature_abilities_doesnt_pay_as_a_triggered_ability_resolves() {
 }
 
 #[test]
-fn oskar_costs_less_for_each_mana_value_in_the_graveyard() {
+fn oskar_and_eris_cost_less_for_each_mana_value_in_the_graveyard() {
     cr!("601.2f", "202.3");
     supported("Oskar, Rubbish Reclaimer");
+    supported("Eris, Roar of the Storm");
     // {3}{U}{B}: mana values 0, 1 and 2 (twice) make it {U}{B}.
     let mut t = game();
     for name in ["Forest", "Shock", "Mana Leak", "Grizzly Bears"] {
@@ -173,11 +176,30 @@ fn oskar_costs_less_for_each_mana_value_in_the_graveyard() {
     assert!(!can_cast(&mut t, P0, oskar, CastMethod::Normal));
     t.lands(P0, "Swamp", 1);
     assert!(can_cast(&mut t, P0, oskar, CastMethod::Normal));
+    // Eris ({8}{U}{R}) costs {2} less for each different mana value among instant and sorcery
+    // cards: 1 (twice), 2 and 3 make it {2}{U}{R}.
+    let mut t = game();
+    for name in [
+        "Forest",
+        "Shock",
+        "Opt",
+        "Mana Leak",
+        "Divination",
+        "Hill Giant",
+    ] {
+        t.graveyard(P0, name);
+    }
+    t.lands(P0, "Island", 2);
+    t.lands(P0, "Mountain", 1);
+    let eris = t.hand(P0, "Eris, Roar of the Storm");
+    assert!(!can_cast(&mut t, P0, eris, CastMethod::Normal));
+    t.lands(P0, "Mountain", 1);
+    assert!(can_cast(&mut t, P0, eris, CastMethod::Normal));
 }
 
 #[test]
 fn amped_raptor_casts_an_x_spell_with_x_0_and_only_after_a_cast_from_hand() {
-    cr!("107.3c", "118.9", "601.2b");
+    cr!("107.3b", "118.9", "601.2b");
     supported("Amped Raptor");
     supported("March of Otherworldly Light");
     // Cast from hand: March ({X}{W}, mana value 1) for {E} with X = 0.
@@ -205,6 +227,19 @@ fn amped_raptor_casts_an_x_spell_with_x_0_and_only_after_a_cast_from_hand() {
     t.resolve_all();
     assert_eq!(crate::r_p015_common::energy(&t, P0), 2);
     assert_eq!(t.zone(top), Zone::Library(P0));
+    // Cast from exile: the same.
+    let mut t = game();
+    let top = on_top(&mut t, P0, &["Amped Raptor", "Forest", "Shock"]);
+    cast_new(&mut t, P0, "Reckless Impulse", &[]);
+    t.resolve_all();
+    assert_eq!(t.zone(top[0]), Zone::Exile);
+    lands_for_cost(&mut t, P0, "Amped Raptor");
+    let raptor = t.g.current(top[0]);
+    t.cast(P0, raptor).go();
+    t.resolve_all();
+    assert!(t.on_battlefield(raptor));
+    assert_eq!(crate::r_p015_common::energy(&t, P0), 2);
+    assert_eq!(t.zone(top[2]), Zone::Library(P0));
 }
 
 #[test]
@@ -255,23 +290,37 @@ fn brainstorm_under_hullbreacher_puts_back_only_the_cards_there_are() {
 
 #[test]
 fn a_saproling_made_after_its_burst_is_gone_dies() {
-    cr!("113.7a", "704.5f", "608.2h");
+    cr!("107.2", "611.3a", "704.5f");
+    ruling!(
+        "Saproling Burst",
+        "Each token knows which Saproling Burst it came from."
+    );
     supported("Saproling Burst");
     let mut t = game();
     let burst = t.enter(P0, "Saproling Burst");
+    let other = t.enter(P0, "Saproling Burst");
     t.resolve_all();
-    assert_eq!(t.counters(burst, "fade"), 7);
-    let grave = t.battlefield(P0, "Grizzly Bears");
+    assert_eq!(
+        (t.counters(burst, "fade"), t.counters(other, "fade")),
+        (7, 7)
+    );
+    let bear = t.battlefield(P0, "Grizzly Bears");
     activate_containing(&mut t, P0, burst, "Remove a fade").unwrap();
     destroy(&mut t, burst);
     t.resolve_all();
+    // Its size is the number of counters on that Burst, not on the other one.
     assert!(tokens(&t, P0).is_empty());
-    assert_eq!(creatures(&t, P0), vec![grave]);
+    assert_eq!(creatures(&t, P0), vec![bear]);
+    activate_containing(&mut t, P0, other, "Remove a fade").unwrap();
+    t.resolve_all();
+    let saproling = tokens(&t, P0);
+    assert_eq!(saproling.len(), 1);
+    assert_eq!(t.pt(saproling[0]), (6, 6));
 }
 
 #[test]
 fn a_creature_valkyries_call_returns_enters_as_an_angel() {
-    cr!("614.12", "614.1c", "122.6a");
+    cr!("611.2e", "614.12", "614.1c", "122.6");
     supported("Valkyrie's Call");
     supported("Giada, Font of Hope");
     // Valkyrie's Call's counter, and Giada's one for the one Angel already here.
@@ -311,7 +360,7 @@ fn xolatoyac_untaps_every_permanent_with_a_counter() {
 
 #[test]
 fn counters_stay_on_creatures_without_abilities() {
-    cr!("613.1f", "613.4c", "122.1a", "122.1b");
+    cr!("613.1f", "613.4c", "122.1a");
     supported("Dress Down");
     let mut t = game();
     let bear = t.battlefield(P0, "Grizzly Bears");
@@ -347,7 +396,7 @@ fn an_artifact_sacrificed_as_a_cost_isnt_sacrificed_for_mana_too() {
 
 #[test]
 fn a_lifecraft_engine_without_abilities_gives_no_bonus() {
-    cr!("613.1f", "613.6", "613.1g");
+    cr!("613.1d", "613.1f", "613.1g");
     supported("Lifecraft Engine");
     let mut t = game();
     choose_creature_type(&mut t, P0, "Bear");
@@ -362,13 +411,15 @@ fn a_lifecraft_engine_without_abilities_gives_no_bonus() {
     t.answer_choose(P0, &[obj(giant)]);
     activate_containing(&mut t, P0, engine, "Crew").unwrap();
     t.resolve_all();
+    // It became a Bear before it lost the ability that makes it one.
     assert!(t.obj_now(engine).is(CardType::Creature));
+    assert!(t.obj_now(engine).chars.has_subtype("Bear"));
     assert_eq!(t.pt(bear), (2, 2));
 }
 
 #[test]
 fn haste_from_mana_spent_outlasts_an_earlier_loss_of_abilities() {
-    cr!("613.7b", "613.1f", "106.6a");
+    cr!("613.7b", "613.1f", "106.6");
     supported("Arena of Glory");
     supported("Dress Down");
     for dress_down_first in [true, false] {
@@ -392,7 +443,7 @@ fn haste_from_mana_spent_outlasts_an_earlier_loss_of_abilities() {
 
 #[test]
 fn sporocyst_with_x_0_finds_no_land() {
-    cr!("107.3m", "704.5f", "701.23b");
+    cr!("107.3m", "704.5f");
     supported("Sporocyst");
     for (x, lands) in [(0, 0), (1, 1)] {
         let mut t = game();
@@ -555,16 +606,19 @@ fn a_bounce_land_could_produce_colorless_under_a_damping_sphere() {
         let forest = t.battlefield(P1, "Forest");
         let wastes = t.battlefield(P1, "Wastes");
         let from = t.asked().len();
-        cast_new(&mut t, P0, "Break the Ice", &[obj(wastes)]);
+        let target = if sphere { karoo } else { wastes };
+        cast_new(&mut t, P0, "Break the Ice", &[obj(target)]);
         let offered = target_candidates(&t, P0, from).concat();
         assert_eq!(offered.contains(&obj(karoo)), sphere);
         assert!(offered.contains(&obj(wastes)) && !offered.contains(&obj(forest)));
+        t.resolve_all();
+        assert_eq!(t.zone(target), Zone::Graveyard(P1));
     }
 }
 
 #[test]
 fn an_enduring_glimmer_returns_past_containment_priest() {
-    cr!("614.12", "110.4c");
+    cr!("614.12", "611.2e", "205.1a");
     ruling!(
         "Containment Priest",
         "if a creature card wasn't cast and is entering the battlefield as a noncreature permanent"
@@ -581,7 +635,7 @@ fn an_enduring_glimmer_returns_past_containment_priest() {
 
 #[test]
 fn a_face_down_card_in_exile_has_no_abilities() {
-    cr!("406.3", "708.2", "113.6");
+    cr!("406.3a", "113.6");
     supported("Senu, Keen-Eyed Protector");
     for face_down in [false, true] {
         let mut t = game();
@@ -668,34 +722,42 @@ fn vorinclex_doubles_no_counters_on_cards_in_exile() {
 }
 
 #[test]
-fn prowl_needs_combat_damage() {
-    cr!("702.76a", "120.2a", "120.2b");
-    supported("Notorious Throng");
-    let throng_costs = |t: &mut TestGame, card: ObjectId| {
-        t.g.turn.priority = Some(P0);
-        t.g.recompute();
-        t.g.legal_actions(P0)
-            .iter()
-            .filter(|a| {
-                matches!(a, Action::Cast { card: c, method: CastMethod::Keyword(KeywordKind::Prowl) } if *c == card)
-            })
-            .count()
-    };
-    for combat in [true, false] {
-        let mut t = game();
-        t.lands(P0, "Island", 6);
-        let rogue = t.battlefield(P0, "Oona's Prowler");
-        assert!(t.obj_now(rogue).chars.has_subtype("Rogue"));
-        let card = t.hand(P0, "Notorious Throng");
-        if combat {
-            t.attack(&[(rogue, pl(P1))], &[]);
-            t.advance_to(P0, Step::PostcombatMain);
-        } else {
-            t.g.deal_damage(rogue, pl(P1), 3, false);
-            t.settle();
+fn prowl_and_freerunning_need_combat_damage() {
+    cr!("702.76a", "702.173a", "120.2a", "120.2b");
+    for (name, keyword, creature, subtype, power) in [
+        (
+            "Notorious Throng",
+            KeywordKind::Prowl,
+            "Oona's Prowler",
+            "Rogue",
+            3,
+        ),
+        (
+            "Eagle Vision",
+            KeywordKind::Freerunning,
+            "Nekrataal",
+            "Assassin",
+            2,
+        ),
+    ] {
+        supported(name);
+        for combat in [true, false] {
+            let mut t = game();
+            t.lands(P0, "Island", 6);
+            let source = t.battlefield(P0, creature);
+            assert!(t.obj_now(source).chars.has_subtype(subtype));
+            let card = t.hand(P0, name);
+            if combat {
+                t.attack(&[(source, pl(P1))], &[]);
+                t.advance_to(P0, Step::PostcombatMain);
+            } else {
+                t.g.deal_damage(source, pl(P1), power, false);
+                t.settle();
+            }
+            assert_eq!(t.life(P1), 20 - power as i32);
+            let method = CastMethod::Keyword(keyword);
+            assert_eq!(can_cast(&mut t, P0, card, method), combat, "{name}");
         }
-        assert_eq!(t.life(P1), 17);
-        assert_eq!(throng_costs(&mut t, card), combat as usize);
     }
 }
 
@@ -766,7 +828,41 @@ fn do_this_only_once_each_turn_stops_a_copy_of_the_ability_too() {
 }
 
 #[test]
-fn mizzixs_mastery_without_overload_casts_one_copy() {
+fn a_copy_of_an_ability_that_triggers_only_once_each_turn_works() {
+    cr!("707.10", "707.10b");
+    supported("Tom Bombadil");
+    supported("Strionic Resonator");
+    // "Whenever the final chapter ability of a Saga you control resolves, reveal cards ...
+    // until you reveal a Saga card. Put that card onto the battlefield ... This ability
+    // triggers only once each turn." A copy hasn't triggered, and nothing limits what it does.
+    let mut t = game();
+    t.battlefield(P0, "Tom Bombadil");
+    let resonator = t.battlefield(P0, "Strionic Resonator");
+    t.lands(P0, "Forest", 2);
+    let top = stack_library(
+        &mut t,
+        P0,
+        &["Forest", "The Eldest Reborn", "Forest", "Fall of the Thran"],
+    );
+    let saga = t.battlefield(P0, "History of Benalia");
+    put_counters(&mut t, saga, "lore", 2);
+    t.settle();
+    t.resolve_all();
+    put_counters(&mut t, saga, "lore", 1);
+    t.settle();
+    assert_eq!(t.stack_len(), 1, "the final chapter ability");
+    t.resolve();
+    t.settle();
+    assert_eq!(t.stack_len(), 1, "Tom Bombadil's ability");
+    let trigger = *t.g.stack.last().unwrap();
+    t.answer_targets(P0, &[obj(trigger)]);
+    activate_containing(&mut t, P0, resonator, "Copy target").unwrap();
+    t.resolve_all();
+    assert!(t.on_battlefield(top[1]) && t.on_battlefield(top[3]));
+}
+
+#[test]
+fn mizzixs_mastery_casts_one_copy_and_overloaded_each() {
     cr!("707.12", "702.96a");
     supported("Mizzix's Mastery");
     let mut t = game();
@@ -779,4 +875,19 @@ fn mizzixs_mastery_without_overload_casts_one_copy() {
     assert_eq!(t.life(P1), 17);
     assert_eq!(t.zone(bolt), Zone::Exile);
     assert_eq!(t.zone(shock), Zone::Graveyard(P0));
+    // Overloaded, it copies each of the cards.
+    let mut t = game();
+    let cards = ["Lightning Bolt", "Shock"].map(|n| t.graveyard(P0, n));
+    t.lands(P0, "Mountain", 8);
+    let mastery = t.hand(P0, "Mizzix's Mastery");
+    t.cast(P0, mastery)
+        .method(CastMethod::Keyword(KeywordKind::Overload))
+        .go();
+    for _ in cards {
+        t.answer_yes(P0, true);
+        t.answer_targets(P0, &[pl(P1)]);
+    }
+    t.resolve_all();
+    assert_eq!(t.life(P1), 15);
+    assert_eq!(cards.map(|c| t.zone(c)), [Zone::Exile; 2]);
 }
