@@ -539,9 +539,10 @@ Compatible additions to version 1:
   "How will you pay {2/U}?") as the spell or ability is proposed, before its targets; any
   other hybrid symbol is asked about as the cost is paid, as before.
 * 2026-12-24: `targets` asks for one target at least where an object that must be chosen
-  as a target can be one (a Flagbearer, CR 601.2c): it lists such objects first, and
-  where only one target can be chosen, only targets that leave it possible to choose one
-  (of several targets chosen without one, the engine replaces one). A spell that only a
-  mana ability with exert in its cost could pay for is offered once the player has
-  activated that ability (`mana_ability`). Jeweled Amulet's `choose_option` (which type
-  of mana it notes) comes as its ability is activated, no longer as it resolves.
+  as a target can be one (a Flagbearer, CR 601.2c): it lists such objects first, and only
+  targets that leave it possible to choose one (where only one target can be chosen, or
+  they must go together, "controlled by the same player"); of several targets chosen
+  without one, the engine replaces one. A spell that only a mana ability with exert in its
+  cost could pay for is offered once the player has activated that ability
+  (`mana_ability`). Jeweled Amulet's `choose_option` (which type of mana it notes) comes as
+  its ability is activated, no longer as it resolves.

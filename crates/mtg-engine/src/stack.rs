@@ -1325,13 +1325,15 @@ impl Game {
                 }
             }
             // Where an object has to be chosen as a target (`must_target`): one at least, if this
-            // slot needs one for it; those that go with it first, as a default answer takes the
-            // first ones listed; and nothing else where there's room for only one.
+            // slot needs one for it (`needed`); those that go with it first, as a default answer
+            // takes the first ones listed; and nothing else where there's room for only one.
+            let mut needed: Vec<Entity> = vec![];
             if spec_max > 0 && !choosing.required.is_empty() {
                 let at = (&out[..], i, &order[pos + 1..]);
-                let (mut best, needed) = choosing.best(self, &cands, at, ctx, stack_obj);
-                if needed {
+                let (mut best, one) = choosing.best(self, &cands, at, ctx, stack_obj);
+                if one {
                     min = min.max(1);
+                    needed.clone_from(&best);
                 }
                 if spec_max > 1 {
                     cands.retain(|c| !best.contains(c));
@@ -1341,17 +1343,13 @@ impl Game {
             }
             // Targets that must have a relationship with each other: a group of the
             // required size must exist, and a candidate that no legal group includes isn't
-            // one to choose (CR 601.2c).
+            // one to choose (CR 601.2c), nor one that goes with no object that must be.
             if let Some(grp) = &spec.together {
-                crate::target_groups::find_group(self, grp, &cands, min as usize, ctx)?;
-                crate::target_groups::retain_choosable(
-                    self,
-                    grp,
-                    &mut cands,
-                    min as usize,
-                    spec_max as usize,
-                    ctx,
-                );
+                use crate::target_groups::{find_group, retain_choosable, retain_choosable_with};
+                let (least, most) = (min as usize, spec_max as usize);
+                find_group(self, grp, &cands, least, ctx)?;
+                retain_choosable(self, grp, &mut cands, least, most, ctx);
+                retain_choosable_with(self, grp, &mut cands, &needed, (least, most), ctx);
             }
             // As many as can be chosen together ("with different names").
             let max = spec_max.min(cands.len() as u32);

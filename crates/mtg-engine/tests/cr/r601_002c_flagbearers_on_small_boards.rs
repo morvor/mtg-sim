@@ -16,7 +16,7 @@ use mtg_engine::object::{CastMethod, Zone};
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
 use mtg_engine::*;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// A spell P0 casts, or an activated ability of a permanent P0 controls, with what's announced
 /// before its targets (CR 601.2b).
@@ -171,12 +171,26 @@ fn check(a: &Announced, players: &[&[&str]]) -> bool {
     let got: BTreeSet<&Slots> = offered.iter().map(|(_, s)| s).collect();
     let right: BTreeSet<&Slots> = legal.into_iter().filter(|s| has(s) || !can).collect();
     assert_eq!(got, right, "{a:?} on {players:?}");
+    // (By the answers before a question: the targets listed, and those of a choice taken so.)
+    let mut listed: BTreeMap<&[Vec<Entity>], Vec<Entity>> = BTreeMap::new();
+    let mut taken: BTreeMap<&[Vec<Entity>], BTreeSet<Entity>> = BTreeMap::new();
     for (answers, got) in &offered {
         let (questions, _) = targets_of(a, players, answers, false).unwrap();
-        if questions.iter().all(|(_, _, max)| *max <= 1) {
-            let got: Vec<Entity> = got.iter().flatten().copied().collect();
-            assert_eq!(got, answers.concat(), "{a:?} on {players:?}");
+        let given: BTreeSet<Entity> = answers.iter().flatten().copied().collect();
+        if got.iter().flatten().copied().collect::<BTreeSet<_>>() != given {
+            let several = questions.iter().any(|(_, _, max)| *max > 1);
+            assert!(several, "{a:?} on {players:?}: {answers:?} became {got:?}");
+            continue;
         }
+        for (i, (cands, ..)) in questions.into_iter().enumerate() {
+            listed.insert(&answers[..i], cands);
+            taken.entry(&answers[..i]).or_default().extend(&answers[i]);
+        }
+    }
+    // Each target listed is one of a choice that's taken as it is.
+    for (before, cands) in listed {
+        let all: BTreeSet<Entity> = cands.into_iter().collect();
+        assert_eq!(all, taken[before], "{a:?} on {players:?} after {before:?}");
     }
     can
 }
@@ -292,6 +306,40 @@ fn the_first_target_leaves_the_second_one_a_flagbearer() {
     }
     // With no creature of the player's, it can't be one.
     assert!(!check(&gauntlets, &[&["Bonesplitter"], theirs]));
+}
+
+#[test]
+fn targets_that_must_go_together_go_with_a_flagbearer() {
+    // Incriminate: "Choose two target creatures controlled by the same player. ..." V.A.T.S.:
+    // "... Choose any number of target creatures with equal toughness. ..." A creature that
+    // goes with no Flagbearer isn't one to choose, unless no Flagbearer goes with another.
+    cr!("601.2c");
+    interp!("flagbearer-must-be-chosen-whatever-the-number");
+    let p0: &[&str] = &["Grizzly Bears", "Hill Giant"];
+    let boards: [&[&[&str]]; 3] = [
+        &[p0, &[GUARD, "Craw Wurm", "Gray Ogre"]],
+        &[p0, &[GUARD, "Craw Wurm"], &["Standard Bearer", "Gray Ogre"]],
+        &[p0, &[GUARD], &["Craw Wurm", "Gray Ogre"]],
+    ];
+    for (name, alone) in [
+        ("Incriminate", false),
+        ("Barrin's Spite", false),
+        // "Choose two target creatures controlled by the same opponent."
+        ("Trial of Agony", false),
+        // "... two target creatures controlled by different players", and any number of them.
+        ("Run Away Together", true),
+        ("Chaos Mutation", true),
+        ("V.A.T.S.", true),
+        // "Choose two target creatures that share no creature types."
+        ("Rivals' Duel", true),
+        // "Exchange control of two target permanents that share a permanent type."
+        ("Role Reversal", true),
+    ] {
+        // On the last board no other creature has the Flagbearer's controller.
+        for (players, can) in boards.iter().zip([true, true, alone]) {
+            assert_eq!(check(&spell(name, &[], None), players), can, "{name}");
+        }
+    }
 }
 
 #[test]

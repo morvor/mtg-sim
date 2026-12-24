@@ -910,4 +910,26 @@ fn a_spell_that_cant_be_paid_for_with_the_only_flagbearer_cant_be_cast() {
         assert_eq!(t.named_on_battlefield(GUARD).is_empty(), castable);
         assert!(t.on_battlefield(wurm));
     }
+    // Urgent Necropsy {2}{B}{G}: "As an additional cost to cast this spell, collect evidence X,
+    // where X is the total mana value of the permanents this spell targets. Destroy up to one
+    // target artifact, up to one target creature, up to one target enchantment, and up to one
+    // target planeswalker." The Flagbearer's mana value is 4.
+    for (theirs, evidence, wanted) in [
+        (GUARD, "Grizzly Bears", None),
+        (GUARD, "Hill Giant", Some(vec![GUARD])),
+        ("Hill Giant", "Grizzly Bears", Some(vec![])),
+    ] {
+        let lands = [("Swamp", 2), ("Forest", 2)];
+        let (mut t, c) = board(&[], &[theirs], &lands, "Urgent Necropsy");
+        t.graveyard(P0, evidence);
+        let spell = t.cast(P0, c).try_go().ok();
+        let targets = spell.map(|s| {
+            let chosen = &t.obj(s).stack.as_ref().unwrap().chosen[0];
+            let targets = chosen.targets.concat().into_iter();
+            let names = targets.map(|e| t.obj(e.object().unwrap()).chars.name.to_string());
+            names.collect::<Vec<_>>()
+        });
+        let wanted = wanted.map(|v| v.iter().map(|n: &&str| n.to_string()).collect::<Vec<_>>());
+        assert_eq!(targets, wanted, "{theirs}, {evidence}");
+    }
 }
