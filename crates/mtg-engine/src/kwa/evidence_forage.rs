@@ -20,6 +20,7 @@
 //! collected" stays false.
 
 use super::*;
+use crate::zones::changing_zones_with_entering;
 use std::collections::BTreeMap;
 
 /// `Event::Custom` name reported when a player collects evidence (the amount is N).
@@ -37,14 +38,15 @@ fn total_mana_value(g: &Game, cards: &[ObjectId]) -> u32 {
     cards.iter().map(|c| g.mana_value_of(*c)).sum()
 }
 
-/// The cards in `p`'s graveyard that could be exiled to collect evidence, other than
-/// `excluded`.
-fn evidence(g: &Game, p: PlayerId, excluded: &[ObjectId]) -> Vec<ObjectId> {
+/// The cards in `p`'s graveyard that could be exiled to forage or collect evidence, other
+/// than `excluded`: as a permanent enters, not those entering or leaving along with it (CR
+/// 614.13a).
+fn exilable(g: &Game, p: PlayerId, excluded: &[ObjectId]) -> Vec<ObjectId> {
     g.player(p)
         .graveyard
         .iter()
         .copied()
-        .filter(|c| !excluded.contains(c))
+        .filter(|c| !excluded.contains(c) && !changing_zones_with_entering(g, *c))
         .collect()
 }
 
@@ -96,7 +98,7 @@ pub fn can_collect_evidence(g: &Game, p: PlayerId, n: u32) -> bool {
 /// Whether `p` could collect evidence N without exiling the cards `excluded` (cards the
 /// same instruction exiles otherwise: "exile it and collect evidence 4").
 pub fn can_collect_evidence_without(g: &Game, p: PlayerId, n: u32, excluded: &[ObjectId]) -> bool {
-    total_mana_value(g, &evidence(g, p, excluded)) >= n
+    total_mana_value(g, &exilable(g, p, excluded)) >= n
 }
 
 /// `p` collects evidence N (CR 701.59a): they choose cards in their graveyard with total
@@ -118,7 +120,7 @@ pub(crate) fn collect_evidence_without(
     if !can_collect_evidence_without(g, p, n, excluded) {
         return false;
     }
-    let gy = evidence(g, p, excluded);
+    let gy = exilable(g, p, excluded);
     let picked = g.ask_objects(
         p,
         src,
@@ -164,17 +166,18 @@ pub(crate) fn collect_evidence_without(
     true
 }
 
-/// The Foods `p` controls.
+/// The Foods `p` controls that could be sacrificed to forage ([`exilable`]).
 pub(crate) fn foods(g: &Game, p: PlayerId) -> Vec<ObjectId> {
     g.permanents()
         .filter(|o| o.controller == p && o.chars.has_subtype("Food"))
         .map(|o| o.id)
+        .filter(|o| !changing_zones_with_entering(g, *o))
         .collect()
 }
 
 /// Whether `p` could forage.
 pub fn can_forage(g: &Game, p: PlayerId) -> bool {
-    g.player(p).graveyard.len() >= 3 || !foods(g, p).is_empty()
+    exilable(g, p, &[]).len() >= 3 || !foods(g, p).is_empty()
 }
 
 /// `p` forages (CR 701.61a): exiles three cards from their graveyard or sacrifices a
@@ -184,7 +187,7 @@ pub fn forage(g: &mut Game, p: PlayerId, src: Option<ObjectId>) -> bool {
         g.recompute();
     }
     let foods = foods(g, p);
-    let gy = g.player(p).graveyard.clone();
+    let gy = exilable(g, p, &[]);
     let can_exile = gy.len() >= 3;
     if !can_exile && foods.is_empty() {
         return false;

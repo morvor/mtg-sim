@@ -22,6 +22,7 @@
 
 use crate::ability::*;
 use crate::cost_needs::{cost_needs, need_of};
+use crate::entry_actions::recording;
 use crate::eval::Ctx;
 use crate::events::MoveCause;
 use crate::game::Game;
@@ -35,6 +36,7 @@ use crate::rule_statics::payment::CostOf;
 use crate::target_groups::{choose_together, complete_group, entities, together_of};
 use crate::types::*;
 use crate::x_cost_filters::part_has_x_filter;
+use crate::zones::changing_zones_with_entering;
 
 /// A part that puts cards into a graveyard before the graveyard-exile parts are paid:
 /// discarding or sacrificing, but not discarding at random, which is paid last (CR 601.2h).
@@ -176,6 +178,8 @@ impl Takes {
         ctx: &Ctx,
     ) -> Self {
         let free = |o: &ObjectId| Some(*o) != g.mana_reserve && !g.mana_keep.contains(o);
+        // What's paid as a permanent enters doesn't move what enters or leaves along with it.
+        let movable = |o: &ObjectId| free(o) && !changing_zones_with_entering(g, *o);
         let mut out = Takes::default();
         let mut filters = Vec::new();
         let cards = |filter: &Filter| {
@@ -186,7 +190,7 @@ impl Takes {
             there.retain(|c| {
                 crate::casting::cost_may_use_source(*c, src, ctx)
                     && !gone(c)
-                    && free(c)
+                    && movable(c)
                     && crate::draw_rules::usable_for_cost(g, *c, filter, ctx)
             });
             there
@@ -200,12 +204,13 @@ impl Takes {
                 CostPart::Exile { count, .. } => (g.eval_value(count, ctx).max(0), Vec::new()),
                 _ => (3, foods(g, p)),
             };
+            let permanents =
+                chars.map_or(Vec::new(), |c| mana_permanents_for(g, p, part, src, c, ctx));
             out.exiles.push(Exiled {
                 count: count as usize,
                 there: cards(filter),
-                permanents: chars
-                    .map_or(Vec::new(), |c| mana_permanents_for(g, p, part, src, c, ctx)),
-                foods: foods.into_iter().filter(free).collect(),
+                permanents: permanents.into_iter().filter(movable).collect(),
+                foods: foods.into_iter().filter(movable).collect(),
             });
             filters.push(anywhere(filter));
         }
@@ -226,18 +231,19 @@ impl Takes {
                 continue;
             }
             if let Some(mut f) = Feeder::of(g, p, part, src, &filters, ctx) {
-                f.pool.retain(free);
-                f.feeds.iter_mut().for_each(|v| v.retain(free));
+                f.pool.retain(movable);
+                f.feeds.iter_mut().for_each(|v| v.retain(movable));
                 out.feeders.push(f);
                 continue;
             }
             let Some(mut n) = need_of(g, p, part, src, ctx).filter(|n| n.count > 0) else {
                 continue;
             };
-            n.pool.retain(free);
             if n.taps || matches!(part, CostPart::RevealFromHand { .. }) {
+                n.pool.retain(free);
                 out.kept.push(n);
             } else {
+                n.pool.retain(movable);
                 out.others.push(n);
             }
         }
@@ -428,7 +434,9 @@ fn removed(pool: &[ObjectId], count: usize) -> CostNeed {
 /// Those of `pool` that a graveyard-exile part with `filter` (without its zone,
 /// [`anywhere`]) could exile once `part` has discarded or sacrificed them: the cards that go
 /// to `p`'s own graveyard (a token ceases to exist, CR 111.7; another player's card goes to
-/// that player's, CR 400.3) and aren't put somewhere else instead ([`put_elsewhere`]).
+/// that player's, CR 400.3) and aren't put somewhere else instead ([`put_elsewhere`]). None
+/// for a cost paid as a permanent enters: what it discards or sacrifices leaves along with
+/// the permanent's entering, so it can't be exiled for that too (CR 614.13a).
 fn fed(
     g: &Game,
     p: PlayerId,
@@ -437,7 +445,7 @@ fn fed(
     filter: &Filter,
     ctx: &Ctx,
 ) -> Vec<ObjectId> {
-    if !feeds_graveyard(part) {
+    if !feeds_graveyard(part) || recording(g) {
         return Vec::new();
     }
     let goes_there = |c: &ObjectId| {
@@ -551,7 +559,7 @@ pub(crate) const PAY_TOO: [KeywordKind; 5] = [
 /// cost could take once their mana ability has sacrificed them. None for the cost of a spell
 /// that something other than mana may help pay for (delve included, which has its own plan:
 /// `kw/delve.rs`), nor for a spell cast "if able" as something resolves, whose caster is
-/// asked about mana abilities later.
+/// asked about mana abilities later, nor for a cost paid as a permanent enters ([`fed`]).
 pub(crate) fn mana_permanents_for(
     g: &Game,
     p: PlayerId,
@@ -564,6 +572,7 @@ pub(crate) fn mana_permanents_for(
         return Vec::new();
     };
     if crate::x_cost_filters::part_has_x_filter(part)
+        || recording(g)
         || g.special.casting_if_able == Some(p)
         || ctx.cost_of == Some(CostOf::Spell)
             && PAY_TOO

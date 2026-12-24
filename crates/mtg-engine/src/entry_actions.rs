@@ -101,7 +101,7 @@ impl EntryRecording {
 }
 
 /// Whether what the effect being applied has players do is recorded.
-fn recording(g: &Game) -> bool {
+pub(crate) fn recording(g: &Game) -> bool {
     let applying = g.zones.recording_entry.as_ref();
     applying.is_some_and(|r| !r.at_once)
 }
