@@ -102,6 +102,8 @@ Evidence: docs/agents/reports/online-research-dec23-2/ (the skeptic files first)
 | 63 | `could-produce-with-an-x-in-the-cost` | keep | "Agree with all except 64, which should not use exertion automatically", Dec 24 |
 | 64 | `source-exiled-or-exerted-for-mana-last` | switch in part: the automatic payment never exerts a permanent (the player activates such an ability themselves); exiling its own permanent (Ether) as a last resort stays | "Agree with all except 64, which should not use exertion automatically", Dec 24 |
 | 65 | `unaffordable-choices-arent-offered` | keep | "Agree with all except 64, which should not use exertion automatically", Dec 24 |
+| 68 | `drawing-once-for-each-age-counter-is-drawing-multiple-cards` | keep | "I agree with 68, the rest all need more research", Dec 24 |
+| 66, 67, 69, 70 | `the four others of that group` | researched further (docs/agents/reports/items-66-70-dec24.md); put to the user again: 69 now recommended to change | "I agree with 68, the rest all need more research", Dec 24 |
 
 ## Notes
 
