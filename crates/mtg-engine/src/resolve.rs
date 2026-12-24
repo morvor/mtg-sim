@@ -1036,7 +1036,9 @@ impl Game {
             Effect::RemoveCountersUpTo { what, kind, max } => {
                 let max = max.as_ref().map(|v| self.eval_value(v, ctx).max(0) as u32);
                 let mut total = 0;
-                for t in self.resolve_sel(what, ctx) {
+                let from = self.resolve_sel(what, ctx);
+                let present = from.iter().any(|t| self.present_entity(*t).is_some());
+                for t in from {
                     total += crate::counter_rules::remove_up_to_counters(
                         self,
                         t,
@@ -1047,7 +1049,9 @@ impl Game {
                     );
                 }
                 ctx.set_prev_value(total as i64);
-                ctx.prev_happened = total > 0;
+                // "You may remove any number of counters. If you do, ...": choosing zero is
+                // doing it (register `if-you-do-any-number-removed`).
+                ctx.prev_happened = present;
             }
             Effect::MoveCounters { from, to, kind, n } => {
                 let from = self.resolve_objects(from, ctx).into_iter().next();
@@ -1103,7 +1107,8 @@ impl Game {
                     ctx,
                 );
                 ctx.set_prev_value(n as i64);
-                ctx.prev_happened = n > 0;
+                // ("Any number": zero can be chosen, as for `RemoveCountersUpTo`.)
+                ctx.prev_happened = n > 0 || matches!(min, Value::Const(0));
             }
             Effect::DistributeCounters {
                 n,

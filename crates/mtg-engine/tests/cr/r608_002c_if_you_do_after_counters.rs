@@ -47,12 +47,13 @@ fn putting_counters_on_several_creatures_triggers_when_you_do_once() {
 }
 
 #[test]
-fn if_you_do_after_removing_up_to_two_counters_follows_whether_any_were_removed() {
-    // "If you do" is "if one or more counters were removed": choosing to remove none
-    // isn't doing it.
-    cr!("608.2c");
+fn if_you_do_after_removing_up_to_two_counters_holds_for_none_chosen() {
+    // Zero is a number P0 may choose (CR 107.1c), so P0, having said yes, did it (as Sanctum
+    // of Calm Waters' ruling has a player draw zero cards and then discard one). Saying no
+    // isn't doing it, and neither is a yes about a creature that's gone.
+    cr!("107.1c", "608.2c", "400.7");
     interp!("if-you-do-any-number-removed");
-    for removed in [2u32, 0] {
+    for (yes, removed) in [(true, 2u32), (true, 0), (false, 0)] {
         let mut t = TestGame::new(2);
         let c = custom_card(
             "Draining Husk",
@@ -65,17 +66,36 @@ fn if_you_do_after_removing_up_to_two_counters_follows_whether_any_were_removed(
         t.g.recompute();
         // P1's turn, then P0's upkeep: P0 chooses to remove counters, `removed` of them.
         t.advance_to(P1, Step::Upkeep);
-        t.answer_yes(P0, true);
+        t.answer_yes(P0, yes);
         t.answer(P0, DecisionKind::Number, Answer::Number(i64::from(removed)));
         t.advance_to(P0, Step::Upkeep);
         t.resolve_all();
         assert_eq!(t.counters(husk, "+1/+1"), 2 - removed, "{removed} removed");
         assert_eq!(
             t.life(P0),
-            if removed > 0 { 23 } else { 20 },
-            "{removed} removed: P0 did only if some were, and then gains 3 life"
+            if yes { 23 } else { 20 },
+            "{yes}, {removed} removed: P0 did if they said yes, and then gains 3 life"
         );
     }
+    // The creature left the battlefield with the ability on the stack: there's nothing to
+    // remove counters from (CR 400.7), so a yes does nothing.
+    let mut t = TestGame::new(2);
+    let c = custom_card(
+        "Draining Husk",
+        "Creature — Construct",
+        Some((1, 1)),
+        "At the beginning of your upkeep, you may remove up to two +1/+1 counters from this creature. If you do, you gain 3 life.",
+    );
+    let husk = t.custom(P0, c, Zone::Battlefield);
+    t.g.add_counters(obj(husk), "+1/+1", 2, None);
+    t.advance_to(P1, Step::Upkeep);
+    t.answer_yes(P0, true);
+    t.advance_to(P0, Step::Upkeep);
+    t.settle();
+    assert_eq!(t.stack_len(), 1);
+    t.g.move_object(husk, Zone::Graveyard(P0), MoveCause::Effect, None);
+    t.resolve_all();
+    assert_eq!(t.life(P0), 20);
 }
 
 #[test]

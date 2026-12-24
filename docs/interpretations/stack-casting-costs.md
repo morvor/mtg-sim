@@ -184,17 +184,17 @@ index: `docs/INTERPRETATIONS.md`.
 - Code: `crates/mtg-engine/src/cost_sets.rs` (`CHOOSE_TYPE_AND_BEHOLD`); `crates/mtg-engine/src/oracle/patterns/additional_cost_choices.rs` (`found_card_onto_battlefield_instead`).
 - Tests: `tests/cards/c5_costs_sets.rs` (`celestial_reunion_puts_a_card_of_the_chosen_type_onto_the_battlefield`).
 
-## if-you-do-any-number-removed: "You may remove any number of counters. If you do, ..." happens only if one or more were removed
+## if-you-do-any-number-removed: "You may remove any number of counters. If you do, ..." happens if the player says yes, though they choose zero
 - Kind: interpretation
 - Status: decided
 - Rules: 608.2c "The controller of the spell or ability follows its instructions in the order written. ..."
 - Question: Tetravus: "you may remove any number of +1/+1 counters from this creature. If you do, create that many ... tokens." If the player chooses to remove zero counters, did they "do" it?
-- Decision: Decided by the user, Nov 4. No: "If you do" is "if one or more counters were removed this way", and "that many" is the number removed.
-- Alternatives: Choosing to remove (even zero) is doing it: the result is the same (zero tokens), so the choice only matters for other "if you do" bodies.
-- Why: Removing zero counters removes nothing; the outcome for Tetravus is identical either way.
-- Affects: Tetravus.
-- Code: `crates/mtg-engine/src/oracle/patterns/set_results.rs` (`if_you_do_that_many_removed`).
-- Tests: `tests/cards/c5_costs_sets.rs` (`tetravus_turns_the_counters_removed_into_tetravites`); `tests/cr/r608_002c_if_you_do_after_counters.rs` (`if_you_do_after_removing_up_to_two_counters_follows_whether_any_were_removed`: "you may remove up to two +1/+1 counters ... If you do", a custom card, with two removed and with none).
+- Decision: Decided by the user, Dec 23, switching the reading: "16-20 all look good" (the recommendation: "saying yes and choosing zero counts as doing it"). A player who chooses to remove counters and picks zero has done it, and "that many" is zero; one who says no hasn't. Only for an optional action whose number the player picks: "Exile up to one target creature card ... If you do" with no target chosen isn't doing it (Uchuulon, Mirkwood Nurturer, Jacob Frye: no source says that counts), nor is a yes about an object that has left (400.7: there's nothing to remove counters from).
+- Alternatives: "If you do" is "if one or more counters were removed this way": the reading from Nov 4 to Dec 23.
+- Why: 107.1c lets a player told to choose "any number" choose zero, and 118.12 asks whether the player did what was optional. Sanctum of Calm Waters' ruling (2020-06-23), on "you may draw X cards ... If you do, discard a card" with X at 0: "you may choose to draw zero cards and discard one, or you may choose not to draw zero cards and not discard a card."; Halo Forager's (2023-04-14), on "you may pay {X}. When you do": "X can be 0." The engine follows both, so it contradicted itself here. Newer cards that want at least one say so ("When you discard one or more cards this way", Borborygmos and Fblthp). No printed card plays differently: Tetravus creates zero tokens and Galloping Lizrog puts twice zero counters either way.
+- Affects: Tetravus and Galloping Lizrog (no visible difference), and a future card with another "if you do" body.
+- Code: `crates/mtg-engine/src/oracle/patterns/set_results.rs` (`if_you_do_that_many_removed`); `crates/mtg-engine/src/resolve.rs` (`Effect::RemoveCountersUpTo`, `Effect::CountersFromAmong`).
+- Tests: `tests/cards/c5_costs_sets.rs` (`tetravus_turns_the_counters_removed_into_tetravites`); `tests/cr/r608_002c_if_you_do_after_counters.rs` (`if_you_do_after_removing_up_to_two_counters_holds_for_none_chosen`: "you may remove up to two +1/+1 counters ... If you do", a custom card, with two removed, with none, declined, and with the creature gone).
 
 ## may-gain-control-if-you-do-follows-the-choice: "You may gain control of [a permanent]. If you do, ..." follows the choice, even when the player gaining control already controls it
 - Kind: interpretation
