@@ -1,5 +1,6 @@
 //! Bomb Squad (formerly hand-written; compiled by `src/oracle/patterns/state_of_objects.rs`, `TriggerCond::StateOf`).
 
+use mtg_engine::decision::Answer;
 use mtg_engine::testing::*;
 use mtg_engine::*;
 
@@ -66,26 +67,65 @@ fn regeneration_doesnt_stop_the_damage() {
 }
 
 #[test]
-fn it_triggers_once_for_each_creature_and_not_again_while_on_the_stack() {
+fn it_triggers_for_one_creature_at_a_time() {
     cr!("603.8");
-    interp!("state-trigger-for-each-object");
+    interp!("state-trigger-one-at-a-time");
     let mut t = TestGame::new(2);
     t.battlefield(P0, "Bomb Squad");
     let wurm = t.battlefield(P1, "Craw Wurm");
     let bears = t.battlefield(P0, "Grizzly Bears");
     t.g.add_counters(Entity::Object(wurm), "fuse", 4, None);
-    t.g.add_counters(Entity::Object(bears), "fuse", 5, None);
     t.settle();
-    assert_eq!(t.stack_len(), 2, "one for each creature");
-    // Another counter while the abilities wait: no new trigger.
+    assert_eq!(t.stack_len(), 1);
+    // The Bears come to the state too, and the Wurm gets another counter, while the ability is
+    // on the stack: it doesn't trigger again.
+    t.g.add_counters(Entity::Object(bears), "fuse", 5, None);
     t.g.add_counters(Entity::Object(wurm), "fuse", 1, None);
     t.settle();
-    assert_eq!(t.stack_len(), 2);
-    t.resolve_all();
+    assert_eq!(t.stack_len(), 1);
+    t.resolve();
     assert!(t.in_graveyard(P1, "Craw Wurm"));
+    assert_eq!((t.life(P0), t.life(P1)), (20, 16));
+    // It has left the stack, and the Bears are still in the state: it triggers again.
+    assert_eq!(t.counters(bears, "fuse"), 5);
+    assert_eq!(t.stack_len(), 1);
+    t.resolve_all();
     assert!(t.in_graveyard(P0, "Grizzly Bears"));
-    assert_eq!(t.life(P1), 16);
-    assert_eq!(t.life(P0), 16);
+    assert_eq!((t.life(P0), t.life(P1)), (16, 16));
+}
+
+/// Bomb Squad's own ability can bring several creatures to the state at the same moment: its
+/// controller chooses which one the state trigger is about. If Bomb Squad has left the
+/// battlefield by the time that ability has left the stack, the other creature is safe.
+#[test]
+fn its_controller_chooses_among_creatures_that_come_to_the_state_together() {
+    cr!("603.8");
+    interp!("state-trigger-one-at-a-time");
+    for pick in [0, 1] {
+        let mut t = TestGame::new(2);
+        let squad = t.battlefield(P0, "Bomb Squad");
+        let creatures = ["Craw Wurm", "Hill Giant"].map(|c| t.battlefield(P1, c));
+        for c in creatures {
+            t.g.add_counters(Entity::Object(c), "fuse", 3, None);
+        }
+        t.set_step(P1, mtg_engine::turn::Step::End);
+        t.advance_to(P0, mtg_engine::turn::Step::Upkeep);
+        t.answer(P0, DecisionKind::Option, Answer::Index(pick));
+        t.resolve();
+        assert_eq!(creatures.map(|c| t.counters(c, "fuse")), [4, 4]);
+        assert_eq!(t.stack_len(), 1);
+        // P1 answers with a Shock for Bomb Squad.
+        t.lands(P1, "Mountain", 1);
+        let shock = t.hand(P1, "Shock");
+        t.g.turn.priority = Some(P1);
+        t.cast(P1, shock).target(squad).go();
+        t.resolve_all();
+        assert!(t.in_graveyard(P0, "Bomb Squad"));
+        let (chosen, other) = (creatures[pick], creatures[1 - pick]);
+        assert!(!t.on_battlefield(chosen) && t.on_battlefield(other));
+        assert_eq!(t.counters(other, "fuse"), 4);
+        assert_eq!((t.life(P0), t.life(P1)), (20, 16));
+    }
 }
 
 #[test]

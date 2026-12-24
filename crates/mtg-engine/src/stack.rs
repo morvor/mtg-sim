@@ -2173,12 +2173,7 @@ impl Game {
             o.zone = Zone::Nowhere;
             // CR 603.8: a state trigger can trigger again once it has left the stack
             // (resolved, been countered, or otherwise removed).
-            if let Some(StackKind::Triggered { source, ability }) =
-                o.stack.as_deref().map(|s| &s.kind)
-            {
-                let key = (*source, ability.uid);
-                self.state_triggers_active.remove(&key);
-            }
+            self.state_trigger_gone(id);
         }
         self.saved_ctx.remove(&id);
         self.dirty = true;
