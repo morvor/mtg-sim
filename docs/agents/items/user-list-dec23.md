@@ -65,6 +65,8 @@ from row 90) | 72-76 (from research-settled-1 and engine-fixes-dec23-2, to prese
 `replaced-entry-does-nothing-as-it-enters`, `what-moves-with-an-entering-permanent-isnt-used-for-its-entering`, `single-source-lethal-damage-from-this-turns-damage` (row 19, confirmed 95). `dig-chosen-then-rest-separate-moves` and
 `land-played-this-way-enters-tapped-is-ordered` are research-settled-1's to settle (rows 91 and 90).
 
+77 (added Dec 24, from research-settled-1 point 4) `chosen-card-that-cant-enter-as-what-it-would-be`. Row 90 is still with research-settled-1.
+
 C. Project: 32 merge PR #4: done Dec 23, 21:07 | 33 card-data refresh once the running workers land (row 55) | 34 judge-audit-3 (row 51), roundtrip-probe-1, property-tests-3 (row 58): start | 35 RulesGuru's ~20
 unregistered questions (asked because expert Q&A corpora weren't approved) | 36 CLAUDE.md: scheduled CI and stack-diff (a worker's edit was refused by a permission check)
 
