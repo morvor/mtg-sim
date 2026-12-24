@@ -9,13 +9,13 @@ Sections:
 - [Decided by the user](#decided-by-the-user) (149): the user chose the reading, newest first, by date: the user's own words where the entry quotes them, the reading chosen, the alternatives not chosen, and marks of low confidence ("for now", "not sure", "tentatively", ...) or of being on the "Revisit later" list.
 - [Decided by the sources](#decided-by-the-sources) (60): a Wizards ruling, a rule of the Comprehensive Rules or a dated change answers the question, and the entry says so; one line each, with that basis.
 - [Decided by the coordinator or a worker](#decided-by-the-coordinator-or-a-worker) (114): everything else decided: calls the coordinator, a worker or a review made, most of them defaults for choices an agent leaves unanswered. Those whose entry names no decider are listed apart; one line each, with the entry's reasoning.
-- [Provisional](#provisional) (69): calls a reasonable judge could make the other way, awaiting the user.
+- [Provisional](#provisional) (70): calls a reasonable judge could make the other way, awaiting the user.
 - [Revisit later](#revisit-later) (11): readings the user accepted for now but wants to look at again before the project is called done, copied from the finish-line plan.
 - [Ruling discrepancies](#ruling-discrepancies) (97): Wizards rulings the engine doesn't follow in full, or tests on another card than the one the data attaches them to, by kind and review status; a human checks each and reports the erroneous ones to Wizards.
 - [Policies the user set](#policies-the-user-set) (12): standing rules the user set for whole classes of cases (which source wins, who chooses), drawn from their register entries: the user-decided entries of kind policy whose Affects line names more than one case.
 - [Needs a source line](#needs-a-source-line) (0): decided entries whose words about who decided this file can't read; they need a "Decided by ..." line in the usual form, and are never guessed.
 
-392 register entries: 149 decided by the user, 60 by the sources, 114 by the coordinator or a worker (1 of them naming no decider), 69 provisional, 0 needing a source line.
+393 register entries: 149 decided by the user, 60 by the sources, 114 by the coordinator or a worker (1 of them naming no decider), 70 provisional, 0 needing a source line.
 
 ## Decided by the user
 
@@ -823,6 +823,9 @@ Awaiting the user.
 - **`text-changes-dont-depend-on-each-other`**: A text change doesn't depend on a later one that makes the word it replaces (interpretation, [characteristics-layers](interpretations/characteristics-layers.md#text-changes-dont-depend-on-each-other-a-text-change-doesnt-depend-on-a-later-one-that-makes-the-word-it-replaces))
   - Question: Cemetery Gate has protection from black. Trait Doctoring changes every "blue" in its text to "green"; then another one changes every "black" to "blue". Does it have protection from blue or from green?
   - Reading proposed: Provisional (work item rulesguru-1, Dec 24). From blue. Both effects apply in timestamp order: the older finds no "blue", then the newer makes one.
+- **`comparison-with-a-missing-object-is-false`**: "If the card's mana value is 1 or less" isn't true when there is no such card (interpretation, [characteristics-layers](interpretations/characteristics-layers.md#comparison-with-a-missing-object-is-false-if-the-cards-mana-value-is-1-or-less-isnt-true-when-there-is-no-such-card))
+  - Question: The hand has no nonland card, so nothing is chosen or exiled. Is "the card's mana value" 0, so that the controller makes a Spirit?
+  - Reading proposed: Provisional (work item other-engines-bugs-1, Dec 24). No: a condition that compares the power, toughness or mana value of one object the text refers to isn't true if there's no such object. …
 - **`required-attacker-takes-a-limited-place`**: Under a limit on attackers, a creature that a conditional requirement tells to attack comes before one that nothing does (interpretation, [combat](interpretations/combat.md#required-attacker-takes-a-limited-place-under-a-limit-on-attackers-a-creature-that-a-conditional-requirement-tells-to-attack-comes-before-one-that-nothing-does))
   - Question: Ekundu Cyclops: "If a creature you control attacks, this creature also attacks if able." Only so many creatures can attack (Silent Arbiter's one, Crawlspace's two), or the Cyclops "can only attack alone" (Errantry). …
   - Reading proposed: Provisional (the user decides; the published answers differ). The Cyclops has the place: the attack by the Bears brings its requirement into force, and an attack by the Cyclops obeys it where the Bears' doesn't, so the Bears can't attack alone under Silent Arbiter, nor while a Cyclops with Errantry stays home; with Crawlspace, a Crazed Goblin that must attack is joined by the Cyclops, not by the Bears.
