@@ -754,12 +754,17 @@ pub fn parse_object_phrase(s: &str) -> Option<(Filter, bool, &str)> {
             }
             // "Saga or enchantment creature", "Vehicle or artifact creature": a subtype
             // that isn't a creature type isn't narrowed by "creature" (no Saga is a
-            // creature); it is an alternative of its own.
+            // creature); it is an alternative of its own. One right before "creature"
+            // is: "Officers, Pilots, and Spacecraft creatures" are Spacecraft that are
+            // creatures (a Spacecraft not yet one isn't among them).
+            let foreign_type =
+                |h: &Filter| matches!(h, Filter::Subtype(st) if !is_creature_type(st));
             let (foreign, group): (Vec<Filter>, Vec<Filter>) =
-                if matches!(nf, Filter::Type(CardType::Creature)) && group.len() > 1 {
-                    group
-                        .into_iter()
-                        .partition(|h| matches!(h, Filter::Subtype(st) if !is_creature_type(st)))
+                if matches!(nf, Filter::Type(CardType::Creature))
+                    && group.len() > 1
+                    && !group.last().is_some_and(foreign_type)
+                {
+                    group.into_iter().partition(foreign_type)
                 } else {
                     (vec![], group)
                 };

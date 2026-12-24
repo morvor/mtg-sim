@@ -65,6 +65,9 @@ impl Renderer<'_> {
 
     /// The condition, if it's one this module words.
     pub(crate) fn one_off_condition(&mut self, c: &Condition) -> Option<String> {
+        if let Some(s) = self.cards7_condition(c) {
+            return Some(s);
+        }
         match c {
             // CR 706.5.
             Condition::Custom(n) if n == crate::dice::ROLLED_DOUBLES => {

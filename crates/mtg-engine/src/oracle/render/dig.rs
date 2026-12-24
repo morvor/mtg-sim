@@ -83,6 +83,7 @@ impl Renderer<'_> {
                 to,
                 ..
             } => {
+                let dug_kind = self.dug_kind.take();
                 if let Some(s) = self.take_for_each_kind(each_of, *up_to, to) {
                     return s;
                 }
@@ -250,6 +251,22 @@ impl Renderer<'_> {
                         {
                             format!("{{alt:{what} {among}|{} of them}}", number_word(*k))
                         }
+                        // "Reveal cards ... until you reveal two land cards. Put those
+                        // land cards onto the battlefield": all the cards found.
+                        None if matches!(filter, Filter::Any)
+                            && each_of.is_empty()
+                            && matches!(from, Sel::Var(v)
+                                if *v == vars::DUG_FOUND || *v == vars::DUG_CHOSEN)
+                            && dug_kind.is_some() =>
+                        {
+                            let those = dug_kind.unwrap_or_default();
+                            format!("{{alt:{what} {among}|those {those}}}")
+                        }
+                        // "Exile the top four cards of your library. Put all permanent cards
+                        // exiled this way onto the battlefield."
+                        _ if among == "from among them" && self.after_exile => {
+                            format!("{what} {{alt:from among them|exiled this way}}")
+                        }
                         _ => format!("{what} {among}"),
                     };
                     if d.is_empty() {
@@ -321,6 +338,7 @@ impl Renderer<'_> {
                     return self.with_subject(who, &vp, false);
                 }
                 let noun = self.card_noun(filter);
+                self.dug_kind = (!noun.contains(['{', '|', '}'])).then(|| plural(&noun));
                 // "until you reveal X nonland cards, where X is ..." (CR 107.3).
                 let mut where_x = String::new();
                 let n = match count {

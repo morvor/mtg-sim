@@ -198,6 +198,11 @@ impl Renderer<'_> {
         let many = count.as_deref().is_some_and(|c| c != "up to one");
         let num = if many { Num::Many } else { Num::One };
         let core = match &t.what {
+            // "target creature with the greatest power among creatures your opponents
+            // control": who controls it is said once.
+            TargetKind::Object(f) if matches!(num, Num::One) => self
+                .extreme_noun(f, &super::nouns::Det::Bare)
+                .unwrap_or_else(|| self.noun(f, num)),
             TargetKind::Object(f) => self.noun(f, num),
             TargetKind::Spell(f) => {
                 let n = self.noun(f, num);
@@ -1222,7 +1227,10 @@ impl Renderer<'_> {
                 // "each opponent and each creature and planeswalker they control".
                 if parts.first().is_some_and(|p| p == "each opponent") {
                     for p in parts.iter_mut().skip(1) {
-                        *p = p.replace("your opponents control", "they control");
+                        *p = p.replace(
+                            "your opponents control",
+                            "{alt:they control|your opponents control}",
+                        );
                     }
                 }
                 let joined = join_list(&parts, "and");
@@ -1552,6 +1560,17 @@ impl Renderer<'_> {
                     .unwrap_or(0);
                 self.target_vars[i].2 = true;
                 self.target_vars[i].1.clone()
+            }
+            // "Gain control of target nonland permanent an opponent controls. That opponent
+            // draws three cards."
+            PlayerRef::Var(
+                crate::oracle::patterns::player_before_control_change::CONTROLLED_BEFORE,
+            ) if self
+                .targets
+                .iter()
+                .any(|t| format!("{:?}", t.what).contains("ControlledBy(Opponent)")) =>
+            {
+                "{alt:that player|that opponent}".into()
             }
             PlayerRef::Var(_) => "that player".into(),
             // The active player: in an attack trigger, the attacking player (CR 506.2).

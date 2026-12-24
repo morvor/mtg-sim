@@ -158,6 +158,13 @@ impl Renderer<'_> {
                 // "conjure:[count]:[zone]:each:[name]".
                 let parts: Vec<&str> = n["conjure:".len()..].splitn(4, ':').collect();
                 match parts.as_slice() {
+                    [_, "library", "all", names]
+                        if names
+                            .split('|')
+                            .eq(crate::oracle::patterns::conjure::POWER_NINE) =>
+                    {
+                        "conjure the Power Nine into your library".into()
+                    }
                     [count, zone, _, name] => {
                         let k: i32 = count.parse().unwrap_or(1);
                         let cards = if k == 1 {

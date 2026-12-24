@@ -280,6 +280,16 @@ impl Renderer<'_> {
         let about_them = format!("{body:?}").contains("Iterated");
         let b = self.effect(body);
         if about_them {
+            // "Each opponent who does can't attack you during their next turn": a player
+            // attacks with the creatures they control (CR 508.1a).
+            let next_turn = "can't attack you during {alt:that player's|their} next turn";
+            if b.contains(&format!("controls {next_turn}"))
+                && matches!(body, Effect::DuringNext { .. })
+            {
+                return format!(
+                    "{{alt:for each {q}, {b}|if a player does, {b}|each {q} {next_turn}}}"
+                );
+            }
             format!("{{alt:for each {q},|if a player does,}} {b}")
         } else if !b.contains('.') {
             // "For each opponent who does, put ..." is "put ... for each opponent who

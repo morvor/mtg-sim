@@ -9,7 +9,7 @@ use crate::ability::*;
 use crate::oracle::effects::{parse_sentence, Builder};
 
 /// The player who controlled the permanent an instruction gains control of.
-const CONTROLLED_BEFORE: Var = vars::USER + 6607;
+pub(crate) const CONTROLLED_BEFORE: Var = vars::USER + 6607;
 
 /// The target slot whose permanent the last instruction of `e` gives another controller.
 fn changes_control_of(e: &Effect) -> Option<u8> {

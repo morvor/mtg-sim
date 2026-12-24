@@ -618,10 +618,7 @@ impl Renderer<'_> {
                 } else {
                     let alts: Vec<String> = v.iter().map(|x| self.noun(x, Num::One)).collect();
                     let plain = join_list(&alts, "or");
-                    np.fixed = Some(match merged_alternatives(&alts) {
-                        Some(m) => format!("{{alt:{m}|{plain}}}"),
-                        None => plain,
-                    });
+                    np.fixed = Some(alternatives_once(&alts, plain));
                 }
             }
             Filter::Not(inner) => self.collect_not(inner, np),
@@ -2232,10 +2229,7 @@ impl Renderer<'_> {
                         let parts: Vec<String> =
                             v.iter().map(|x| self.noun_det(x, det.clone())).collect();
                         let plain = join_list(&parts, "or");
-                        match merged_alternatives(&parts) {
-                            Some(m) => format!("{{alt:{m}|{plain}}}"),
-                            None => plain,
-                        }
+                        alternatives_once(&parts, plain)
                     }
                     Num::Many => {
                         let parts: Vec<String> =
@@ -2707,6 +2701,35 @@ fn merged_alternatives(parts: &[String]) -> Option<String> {
     let k = all[0].len() - n + i;
     out[k] = join_list(&alts, "or");
     Some(out.join(" "))
+}
+
+/// The alternatives `alts`, joined as `plain`, or with the words they share said once.
+fn alternatives_once(alts: &[String], plain: String) -> String {
+    let mut forms: Vec<String> = merged_alternatives(alts).into_iter().collect();
+    forms.extend(shared_end(alts));
+    if forms.is_empty() {
+        return plain;
+    }
+    format!("{{alt:{}|{plain}}}", forms.join("|"))
+}
+
+/// "a Plains card or nonland permanent card with mana value 3 or less", "a planeswalker or
+/// basic Plains card": the quality every alternative ends with, or the word "card", said
+/// once after the last.
+fn shared_end(alts: &[String]) -> Option<String> {
+    if alts.len() < 2 || alts.iter().any(|a| a.contains(['{', '"'])) {
+        return None;
+    }
+    let first = &alts[0];
+    let end = match first.find(" with ") {
+        Some(i) => &first[i..],
+        None => " card",
+    };
+    let heads: Option<Vec<String>> = alts
+        .iter()
+        .map(|a| a.strip_suffix(end).map(str::to_string))
+        .collect();
+    Some(format!("{}{end}", join_list(&heads?, "or")))
 }
 
 /// Whether any of the alternatives has markup (an alternative or optional words).

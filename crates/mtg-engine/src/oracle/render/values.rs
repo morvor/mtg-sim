@@ -419,7 +419,7 @@ impl Renderer<'_> {
                     Among::ManaCosts => "different mana costs",
                     Among::Powers => "different powers",
                     Among::Names => "different names",
-                    Among::CounterKinds => "kinds of counters",
+                    Among::CounterKinds => "{opt:different} kinds of counters",
                     // "the greatest number of creatures you control that have a creature
                     // type in common".
                     Among::LargestCreatureTypeGroup => {

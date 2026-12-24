@@ -43,6 +43,13 @@ pub struct Equivalence {
 /// The allowed equivalences, applied in order.
 pub const EQUIVALENCES: &[Equivalence] = &[
     Equivalence {
+        pattern: r", until end of turn, (if [^.\n{}]+ instead)\.",
+        replacement: ", $1 until end of turn.",
+        why: "Wording only (word order): the duration of a replacement effect a triggered \
+              ability creates applies to all of it, before or after it (as for a leading \
+              duration, `SENTENCE_FORMS`).",
+    },
+    Equivalence {
         pattern: r"\b(creatures?|permanents?) that (?:isn't|aren't|is not|are not) (enchanted|equipped)\b",
         replacement: "un$2 $1",
         why: "Wording only (grammar): \"a creature that isn't enchanted\" and \"an \
@@ -602,6 +609,18 @@ pub const EQUIVALENCES: &[Equivalence] = &[
               (CR glossary, \"Life Total\").",
     },
     Equivalence {
+        pattern: r"\byour life total is (\d+|[a-z]+) or less\b",
+        replacement: "you have $1 or less life",
+        why: "Wording only (synonym): a player's life total is the amount of life they have \
+              (CR glossary, \"Life Total\").",
+    },
+    Equivalence {
+        pattern: r"\blegendary nontoken\b",
+        replacement: "nontoken legendary",
+        why: "Wording only (word order): \"another nontoken legendary permanent\" and \
+              \"another legendary nontoken permanent\" list the same two qualities.",
+    },
+    Equivalence {
         pattern: r"(^|[.:—•] |\n)for each (opponent|player), ([^.]+)\.",
         replacement: "$1$3 for each $2.",
         why: "Wording only (word order): \"for each opponent, create a token\" and \"create \
@@ -901,6 +920,13 @@ pub const EQUIVALENCES: &[Equivalence] = &[
               2021-11-19, so \"gains\" isn't rewritten.)",
     },
     Equivalence {
+        pattern: r"\breturned\b",
+        replacement: "put",
+        why: "Wording only (synonym): see \"return\" below: \"if a permanent was returned \
+              to your hand from the battlefield this turn\" is one put into your hand from \
+              the battlefield.",
+    },
+    Equivalence {
         pattern: r"\breturn(s?)\b",
         replacement: "put$1",
         why: "Wording only (synonym): \"return\" and \"put\" describe the same zone change, \
@@ -1089,10 +1115,11 @@ pub const EQUIVALENCES: &[Equivalence] = &[
               would be dealt to him\"): `~it`, the object itself.",
     },
     Equivalence {
-        pattern: r"\bher(\.|,|$| deal\b)",
-        replacement: "~it$1",
+        pattern: r"\bher\b",
+        replacement: "~it",
         why: "Wording only (anaphora): see \"he\": \"her\" as an object (\"put a +1/+1 \
-              counter on her\"), not the possessive.",
+              counter on her\") and as the possessive (\"her power\"), whose \"'s\" isn't \
+              compared.",
     },
     Equivalence {
         pattern: r"\bhis\b",
@@ -1368,6 +1395,8 @@ fn singular(w: &str) -> String {
         "doesn't" | "don't" => return "don't".into(),
         "isn't" | "aren't" => return "isn't".into(),
         "wasn't" | "weren't" => return "wasn't".into(),
+        // "When ~ die", of a card naming two characters.
+        "dies" => return "die".into(),
         _ => {}
     }
     // "Zombies", "Faeries", "Pixies": nouns ending in "ie".
@@ -2194,6 +2223,14 @@ const NOT_FLAVOR: &[&str] = &[
     "echo",
 ];
 
+/// A word with a digit in it other than an ordinal ("3rd", "98th": "Follow the 3rd Rule —"
+/// is a flavor word; "Equip 2 —" isn't).
+fn has_digit_but_no_ordinal(w: &str) -> bool {
+    let rest = w.trim_start_matches(|c: char| c.is_ascii_digit());
+    let ordinal = rest.len() < w.len() && matches!(rest, "st" | "nd" | "rd" | "th");
+    !ordinal && w.chars().any(|c| c.is_ascii_digit())
+}
+
 /// Strips a leading ability word (CR 207.2c) or flavor word (CR 207.2d): "Landfall — ".
 fn strip_ability_word(line: &str) -> String {
     let Some((head, rest)) = line.split_once(" — ") else {
@@ -2230,7 +2267,7 @@ fn strip_ability_word(line: &str) -> String {
         && head.chars().next().is_some_and(|c| c.is_uppercase())
         && !head.contains(['{', ':', '"', ',', '\n', '•', '|'])
         && (!head.contains('~') || self_named)
-        && !head.chars().any(|c| c.is_ascii_digit())
+        && !words.iter().any(|w| has_digit_but_no_ordinal(w))
         && !NOT_FLAVOR.iter().any(|n| h.starts_with(n))
         && !KeywordKind::ALL
             .iter()
@@ -2268,7 +2305,16 @@ pub fn oracle_units(text: &str, names: &[String]) -> Vec<String> {
                         let m = m.strip_prefix("~ — ").unwrap_or(m);
                         last.push_str(&strip_ability_word(m));
                     }
-                    None => last.push_str(l),
+                    // A striation's ability word ("8+ | Multivector Assault Mode —
+                    // Whenever ~ deals ...", CR 207.2c-d, 722.2).
+                    None => match l.split_once(" | ") {
+                        Some((level, m)) => {
+                            last.push_str(level);
+                            last.push_str(" | ");
+                            last.push_str(&strip_ability_word(m));
+                        }
+                        None => last.push_str(l),
+                    },
                 }
                 continue;
             }

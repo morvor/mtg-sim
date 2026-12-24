@@ -109,11 +109,29 @@ impl Renderer<'_> {
         } else {
             forms.push(pt.iter().map(|pt| format!("it's {pt}")).collect());
         }
-        let has = (!grants.is_empty()).then(|| format!("it has {}", join_list(&grants, "and")));
+        // "it's a Klingon Spy in addition to its other types and has menace": one subject
+        // for both clauses.
+        let has = (!grants.is_empty()).then(|| {
+            let it = if typed || pt.is_some() {
+                "{opt:it}"
+            } else {
+                "it"
+            };
+            format!("{it} has {}", join_list(&grants, "and"))
+        });
+        // "except they're 2/2 and they aren't legendary": the supertype last.
+        if let (false, Some(n), None) = (not_super.is_empty(), lead.last().cloned(), &has) {
+            if let Some(pt) = pt.iter().find(|_| !typed && !added_colors) {
+                let mut clauses = lead[..lead.len() - 1].to_vec();
+                clauses.extend([format!("it's {pt}"), n]);
+                forms.push(clauses);
+            }
+        }
         let out: Vec<String> = forms
             .into_iter()
             .map(|f| {
-                let mut clauses = lead.clone();
+                let said = f.iter().any(|c| lead.contains(c));
+                let mut clauses = if said { Vec::new() } else { lead.clone() };
                 clauses.extend(f);
                 clauses.extend(has.clone());
                 join_list(&clauses, "and")

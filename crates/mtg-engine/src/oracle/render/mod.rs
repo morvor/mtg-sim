@@ -15,6 +15,7 @@ mod activation_triggers;
 mod aura_returns;
 mod behold_terms;
 mod block_pairs;
+mod cards7_terms;
 mod cast_from_among;
 mod cast_history_terms;
 mod cast_rules;
@@ -856,6 +857,9 @@ pub struct Renderer<'a> {
     /// An earlier instruction of the sequence looked at the top card of your library, so
     /// "it" names that card ("you may cast it").
     pub(crate) top_looked: bool,
+    /// The kind of cards the dig just looked for, in the plural ("reveal cards from the top
+    /// of your library until you reveal two land cards"): "those land cards" after it.
+    pub(crate) dug_kind: Option<String>,
     /// Which target slots have been introduced ("target creature") already; later
     /// mentions are anaphoric ("it").
     pub(crate) introduced: Vec<bool>,
@@ -1116,6 +1120,7 @@ impl<'a> Renderer<'a> {
             targets: Vec::new(),
             token_self: None,
             top_looked: false,
+            dug_kind: None,
             introduced: Vec::new(),
             quote_depth: 0,
             grants_to_equipment: false,

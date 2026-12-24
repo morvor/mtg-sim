@@ -51,13 +51,22 @@ fn of_your_choice(l: &str, b: &mut Builder) -> Option<Effect> {
     }
     let text = l.replacen(phrase, chosen, 1);
     let e = crate::oracle::effects::parse_sentence(&text, b)?;
-    Some(Effect::seq(vec![
-        Effect::Choose {
-            who: PlayerRef::You,
-            kind: kind_of(phrase),
-        },
-        e,
-    ]))
+    let choose = Effect::Choose {
+        who: PlayerRef::You,
+        kind: kind_of(phrase),
+    };
+    // "Create two tokens, then artifact creatures you control gain protection from the color
+    // of your choice": chosen as the instruction naming it is followed, after those before
+    // it (CR 608.2c).
+    if let Effect::Seq(mut v) = e {
+        let i = v
+            .iter()
+            .position(|x| format!("{x:?}").contains("Chosen"))
+            .unwrap_or(0);
+        v.insert(i, choose);
+        return Some(Effect::seq(v));
+    }
+    Some(Effect::seq(vec![choose, e]))
 }
 
 inventory::submit! { EffectPattern { name: "choice grammar: [quality] of your choice", priority: 40, parse: of_your_choice } }

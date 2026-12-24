@@ -1,0 +1,1170 @@
+//! Cards of the autumn 2026 sets whose rendered text couldn't be matched with their Oracle
+//! text (work item cards7-review, part 2): what they do, with their rulings, and a fault the
+//! reading found: a triggered ability of an artifact spell counted as a spell for "can't be
+//! the target of abilities from artifact sources" and "... of spells".
+
+use mtg_engine::decision::{Answer, Decision};
+use mtg_engine::keywords::KeywordKind;
+use mtg_engine::object::Zone;
+use mtg_engine::testing::*;
+use mtg_engine::turn::Step;
+use mtg_engine::types::{counters, CardType, Supertype};
+use mtg_engine::*;
+
+fn named(t: &TestGame, name: &str) -> usize {
+    t.named_on_battlefield(name).len()
+}
+
+/// Casting a spell for an alternative cost another object's ability offers.
+const FOR_0: mtg_engine::object::CastMethod =
+    mtg_engine::object::CastMethod::Alternative(mtg_engine::kw::offered_costs::OFFERED_ALT_COST);
+
+/// Permanents with `sub` on the battlefield under `p`'s control.
+fn of_type(t: &TestGame, p: PlayerId, sub: &str) -> Vec<ObjectId> {
+    t.g.battlefield
+        .iter()
+        .copied()
+        .filter(|id| {
+            let o = t.g.obj(*id);
+            o.controller == p && o.chars.has_subtype(sub)
+        })
+        .collect()
+}
+
+fn set_counters(t: &mut TestGame, id: ObjectId, kind: &str, n: u32) {
+    t.g.objects[id.0 as usize].counters.insert(kind.into(), n);
+    t.g.recompute();
+}
+
+fn color(t: &mut TestGame, p: PlayerId, index: usize) {
+    t.answer(p, DecisionKind::Option, Answer::Index(index));
+}
+
+// --- Which permanents "Officers, ..., and Spacecraft creatures" are ---------------------
+
+#[test]
+fn kirk_pumps_only_creatures() {
+    cr!("722.2", "702.184b");
+    let mut t = TestGame::new(2);
+    let kirk = t.battlefield(P0, "Kirk, Man of Action");
+    let ship = t.battlefield(P0, "U.S.S. Voyager, Lone Wanderer");
+    let officer = t.battlefield(P0, "Beckett Mariner, Impetuous Ensign");
+    let bears = t.battlefield(P0, "Grizzly Bears");
+    let theirs = t.battlefield(P1, "Beckett Mariner, Impetuous Ensign");
+    // A Spacecraft that isn't a creature isn't a "Spacecraft creature".
+    t.g.recompute();
+    assert!(!t.g.obj(ship).chars.is(CardType::Creature));
+    assert_eq!(t.pt(kirk), (3, 3), "other creatures");
+    assert_eq!(t.pt(officer), (4, 3));
+    assert_eq!(t.pt(bears), (2, 2));
+    assert_eq!(t.pt(theirs), (2, 1));
+    // As a creature it is.
+    set_counters(&mut t, ship, counters::CHARGE, 8);
+    assert_eq!(t.pt(ship), (5, 5));
+}
+
+// --- "abilities from artifact sources" --------------------------------------------------
+
+#[test]
+fn species_8472_cant_be_the_target_of_an_artifact_spells_ability() {
+    // Cityscape Leveler is an artifact spell with "When you cast this spell ..., destroy up
+    // to one target nonland permanent." The trigger is an ability from an artifact source.
+    cr!("113.7a", "113.3c", "115.1");
+    let mut t = TestGame::new(2);
+    let species = t.battlefield(P0, "Species 8472");
+    let bears = t.battlefield(P0, "Grizzly Bears");
+    t.set_step(P1, Step::PrecombatMain);
+    t.lands(P1, "Mountain", 8);
+    let leveler = t.hand(P1, "Cityscape Leveler");
+    t.cast(P1, leveler).go();
+    t.settle();
+    let candidates: Vec<Entity> = t
+        .asked()
+        .into_iter()
+        .filter_map(|(_, d)| match d {
+            Decision::ChooseTargets { candidates, .. } => Some(candidates),
+            _ => None,
+        })
+        .next_back()
+        .expect("the trigger's target");
+    assert!(candidates.contains(&Entity::Object(bears)));
+    assert!(!candidates.contains(&Entity::Object(species)));
+    // An artifact spell itself may target it, and its own controller's sources too.
+    let mut t = TestGame::new(2);
+    let species = t.battlefield(P0, "Species 8472");
+    t.lands(P0, "Mountain", 8);
+    let leveler = t.hand(P0, "Cityscape Leveler");
+    t.answer_targets(P0, &[Entity::Object(species)]);
+    t.cast(P0, leveler).go();
+    t.resolve_all();
+    assert!(!t.on_battlefield(species), "{}", t.dump_log());
+}
+
+#[test]
+fn a_restriction_about_spells_doesnt_stop_a_spells_triggered_ability() {
+    // "Creatures can't be the targets of spells." The trigger isn't a spell (CR 112.1).
+    cr!("112.1", "113.3c", "113.7a");
+    let mut t = TestGame::new(2);
+    let foliage = t.battlefield(P0, "Dense Foliage");
+    let bears = t.battlefield(P0, "Grizzly Bears");
+    t.set_step(P1, Step::PrecombatMain);
+    t.lands(P1, "Mountain", 9);
+    let leveler = t.hand(P1, "Cityscape Leveler");
+    t.answer_targets(P1, &[Entity::Object(bears)]);
+    t.cast(P1, leveler).go();
+    t.resolve_all();
+    assert!(t.on_battlefield(foliage));
+    assert!(!t.on_battlefield(bears), "{}", t.dump_log());
+    // A spell can't.
+    let bears = t.battlefield(P0, "Grizzly Bears");
+    let slash = t.hand(P1, "Flame Slash");
+    assert!(t.cast(P1, slash).target(bears).try_go().is_err());
+}
+
+// --- Triggers and counters ----------------------------------------------------------------
+
+#[test]
+fn beckett_mariner_removes_all_three_and_deals_damage() {
+    cr!("608.2c", "122.1");
+    let mut t = TestGame::new(3);
+    let m = t.battlefield(P0, "Beckett Mariner, Impetuous Ensign");
+    for n in 1..=3 {
+        t.g.tap(m);
+        t.resolve_all();
+        assert_eq!(t.counters(m, "promotion"), if n < 3 { n } else { 0 });
+        assert_eq!(t.life(P1), if n < 3 { 20 } else { 18 }, "{}", t.dump_log());
+        t.g.untap(m);
+    }
+    assert_eq!((t.life(P0), t.life(P2)), (20, 18));
+}
+
+#[test]
+fn brad_boimler_adds_one_counter_of_each_kind_for_each_resolution() {
+    cr!("614.1a", "122.6");
+    ruling!(
+        "Brad Boimler, Eager Ensign",
+        "has resolved twice this turn, the number of counters put on a permanent you control is increased by two"
+    );
+    ruling!(
+        "Brad Boimler, Eager Ensign",
+        "it enters with that many counters plus one of each of those kinds of counters instead"
+    );
+    let mut t = TestGame::new(2);
+    let brad = t.battlefield(P0, "Brad Boimler, Eager Ensign");
+    let bears = t.battlefield(P0, "Grizzly Bears");
+    let theirs = t.battlefield(P1, "Grizzly Bears");
+    let put = |t: &mut TestGame, id: ObjectId, n: u32| {
+        t.g.add_counters(Entity::Object(id), counters::PLUS1, n, None);
+        t.settle();
+        t.counters(id, counters::PLUS1)
+    };
+    assert_eq!(put(&mut t, bears, 1), 1);
+    t.g.tap(brad);
+    t.resolve_all();
+    assert_eq!(put(&mut t, bears, 1), 1 + 2);
+    assert_eq!(put(&mut t, theirs, 1), 1, "a permanent you control");
+    // Triskelion enters with three +1/+1 counters.
+    let triskelion = t.enter(P0, "Triskelion");
+    assert_eq!(t.counters(triskelion, counters::PLUS1), 4);
+    t.g.untap(brad);
+    t.g.tap(brad);
+    t.resolve_all();
+    assert_eq!(put(&mut t, bears, 1), 3 + 3);
+    // Only this turn.
+    t.advance_to(P1, Step::Upkeep);
+    assert_eq!(put(&mut t, bears, 1), 7);
+}
+
+#[test]
+fn conquest_mission_creates_two_tokens_from_the_sixth_counter_on() {
+    cr!("608.2c", "111.1");
+    let mut t = TestGame::new(2);
+    let quest = t.battlefield(P0, "Conquest Mission");
+    set_counters(&mut t, quest, "quest", 4);
+    t.enter(P0, "Sol Ring");
+    t.resolve_all();
+    assert_eq!(
+        (t.counters(quest, "quest"), of_type(&t, P0, "Borg").len()),
+        (5, 1)
+    );
+    // The Borg tokens are artifacts, but tokens.
+    t.enter(P0, "Sol Ring");
+    t.resolve_all();
+    assert_eq!(
+        (t.counters(quest, "quest"), of_type(&t, P0, "Borg").len()),
+        (6, 3)
+    );
+}
+
+#[test]
+fn conquest_mission_gone_uses_the_counters_it_had() {
+    cr!("608.2h");
+    ruling!(
+        "Conquest Mission",
+        "use the number of quest counters it had on it before it left the battlefield"
+    );
+    for (had, tokens) in [(5, 1), (6, 2)] {
+        let mut t = TestGame::new(2);
+        let quest = t.battlefield(P0, "Conquest Mission");
+        set_counters(&mut t, quest, "quest", had);
+        t.enter(P0, "Sol Ring");
+        t.settle();
+        t.g.destroy(quest, None);
+        t.resolve_all();
+        assert_eq!(of_type(&t, P0, "Borg").len(), tokens, "{}", t.dump_log());
+    }
+}
+
+#[test]
+fn jett_reno_checks_her_power_as_she_last_was() {
+    cr!("608.2h", "701.25a");
+    ruling!(
+        "Jett Reno, Problem Solver",
+        "use her power as she last existed on the battlefield to determine whether to draw a card or surveil 1"
+    );
+    // (+1/+1 counters, whether she left the battlefield first)
+    for (n, gone) in [(2, false), (3, false), (2, true), (3, true)] {
+        let mut t = TestGame::new(2);
+        let jett = t.battlefield(P0, "Jett Reno, Problem Solver");
+        set_counters(&mut t, jett, counters::PLUS1, n);
+        t.g.tap(jett);
+        t.settle();
+        if gone {
+            t.g.destroy(jett, None);
+        }
+        t.resolve_all();
+        let surveiled = t
+            .asked()
+            .iter()
+            .any(|(_, d)| matches!(d, Decision::Surveil { .. }));
+        assert_eq!(
+            (t.hand_size(P0) == 1, surveiled),
+            (n == 3, n == 2),
+            "{n} {gone}"
+        );
+    }
+}
+
+#[test]
+fn gowron_draws_only_for_a_klingon() {
+    cr!("608.2c", "602.2b");
+    let mut t = TestGame::new(2);
+    let gowron = t.battlefield(P0, "Gowron, Eager for Battle");
+    for (name, klingon) in [("Grizzly Bears", false), ("The Duras Sisters", true)] {
+        let c = t.battlefield(P0, name);
+        let (hand, life) = (t.hand_size(P0), t.life(P0));
+        t.answer_choose(P0, &[Entity::Object(c)]);
+        t.activate(P0, gowron, 0, &[]).unwrap();
+        t.resolve_all();
+        assert!(t.g.obj(gowron).chars.has_keyword(KeywordKind::Trample));
+        let k = usize::from(klingon);
+        assert_eq!(t.hand_size(P0), hand + k, "{name}: {}", t.dump_log());
+        assert_eq!(t.life(P0), life - k as i32);
+    }
+    assert_eq!(t.counters(gowron, counters::PLUS1), 2);
+    // The Duras Sisters left a 2/1 Klingon Warrior with haste.
+    let k: Vec<ObjectId> = of_type(&t, P0, "Klingon")
+        .into_iter()
+        .filter(|id| *id != gowron)
+        .collect();
+    assert_eq!(k.len(), 1);
+    assert_eq!(t.pt(k[0]), (2, 1));
+    assert!(t.g.obj(k[0]).chars.has_keyword(KeywordKind::Haste));
+}
+
+#[test]
+fn dathon_puts_another_counter_and_burns_for_sagas() {
+    cr!("608.2c", "715.2b");
+    ruling!(
+        "Dathon, His Heart Open",
+        "Dathon's first ability resolves before the spell that caused it to trigger."
+    );
+    let mut t = TestGame::new(3);
+    let dathon = t.battlefield(P0, "Dathon, His Heart Open");
+    t.lands(P0, "Island", 10);
+    let saga = t.hand(P0, "Those Old Scientists");
+    let saga = t.cast(P0, saga).go();
+    t.settle();
+    assert_eq!(t.stack_len(), 2);
+    t.resolve();
+    assert_eq!(t.hand_size(P0), 1, "{}", t.dump_log());
+    assert_eq!([P0, P1, P2].map(|p| t.life(p)), [20, 18, 18]);
+    t.resolve();
+    let saga = t.g.current(saga);
+    assert_eq!(t.counters(saga, "lore"), 1);
+    t.resolve_all();
+    t.activate(P0, dathon, 0, &[Entity::Object(saga)]).unwrap();
+    t.resolve_all();
+    assert_eq!(t.counters(saga, "lore"), 2, "{}", t.dump_log());
+    // An enchantment that isn't a Saga: only the card.
+    t.lands(P0, "Forest", 3);
+    let life = t.life(P1);
+    let e = t.hand(P0, "Stable Wormhole");
+    t.cast(P0, e).go();
+    t.resolve_all();
+    assert_eq!(t.life(P1), life);
+}
+
+#[test]
+fn rikala_removes_every_tide_counter_at_four() {
+    cr!("608.2c", "605.1b");
+    let mut t = TestGame::new(2);
+    let r = t.battlefield(P0, "Rikala, Homarid King");
+    set_counters(&mut t, r, "tide", 2);
+    assert_eq!(t.pt(r), (2, 4));
+    let island = t.battlefield(P0, "Island");
+    let mana = |t: &mut TestGame, land: ObjectId| {
+        t.g.untap(land);
+        t.g.players[0].mana_pool.empty();
+        t.activate(P0, land, 0, &[]).unwrap();
+        t.settle();
+        t.g.players[0].mana_pool.mana.len()
+    };
+    assert_eq!(mana(&mut t, island), 1);
+    t.advance_to(P1, Step::Upkeep);
+    t.advance_to(P0, Step::Upkeep);
+    t.resolve_all();
+    assert_eq!(t.counters(r, "tide"), 3);
+    assert_eq!(t.pt(r), (3, 4));
+    assert_eq!(mana(&mut t, island), 2, "an additional {{U}}");
+    t.advance_to(P1, Step::Upkeep);
+    t.advance_to(P0, Step::Upkeep);
+    t.resolve_all();
+    assert_eq!(t.counters(r, "tide"), 0, "{}", t.dump_log());
+    assert_eq!(t.pt(r), (0, 4));
+}
+
+// --- Tokens -------------------------------------------------------------------------------
+
+#[test]
+fn holo_engineer_replaces_the_tokens_and_keeps_the_rest_of_the_effect() {
+    cr!("614.1a", "111.1");
+    ruling!(
+        "Holo-Engineer",
+        "Anything else specified in the effect creating the token (such as tapped, attacking, "
+    );
+    let mut t = TestGame::new(2);
+    t.battlefield(P0, "Holo-Engineer");
+    t.battlefield(P0, "Stable Wormhole");
+    let bears = t.battlefield(P0, "Grizzly Bears");
+    t.attack(&[(bears, Entity::Player(P1))], &[]);
+    // "Create a tapped Planet land token named New Planet with ...": a tapped Illusion.
+    assert_eq!(named(&t, "New Planet"), 0);
+    let ill = of_type(&t, P0, "Illusion");
+    assert_eq!(ill.len(), 1, "{}", t.dump_log());
+    let o = t.g.obj(ill[0]);
+    assert!(o.tapped && o.chars.abilities.is_empty());
+    assert!(!o.chars.is(CardType::Land));
+    assert_eq!(t.pt(ill[0]), (3, 3));
+    // Another player's tokens stay what they are.
+    t.battlefield(P1, "Conquest Mission");
+    t.enter(P1, "Sol Ring");
+    t.resolve_all();
+    assert_eq!(of_type(&t, P1, "Borg").len(), 1);
+}
+
+#[test]
+fn dominion_infiltration_copies_each_target_until_the_end_step() {
+    cr!("707.2", "603.7", "107.3a");
+    ruling!(
+        "Dominion Infiltration",
+        "abilities of a copied creature will trigger when the token enters"
+    );
+    let mut t = TestGame::new(2);
+    t.lands(P0, "Mountain", 5);
+    let a = t.battlefield(P1, "Elvish Visionary");
+    let b = t.battlefield(P1, "Hill Giant");
+    let spell = t.hand(P0, "Dominion Infiltration");
+    t.cast(P0, spell)
+        .x(2)
+        .targets(&[Entity::Object(a), Entity::Object(b)])
+        .go();
+    t.resolve_all();
+    let mine: Vec<ObjectId> = ["Elvish Visionary", "Hill Giant"]
+        .iter()
+        .flat_map(|n| t.named_on_battlefield(n))
+        .filter(|id| t.g.obj(*id).controller == P0)
+        .collect();
+    assert_eq!(mine.len(), 2, "{}", t.dump_log());
+    for id in &mine {
+        let c = &t.g.obj(*id).chars;
+        assert!(c.has_keyword(KeywordKind::Changeling) && c.has_subtype("Elf"));
+        assert!(c.has_keyword(KeywordKind::Haste));
+    }
+    assert_eq!(t.hand_size(P0), 1, "Elvish Visionary's token drew a card");
+    t.advance_to(P0, Step::End);
+    t.resolve_all();
+    assert!(mine.iter().all(|id| !t.on_battlefield(*id)));
+    assert!(t.on_battlefield(a) && t.on_battlefield(b));
+}
+
+#[test]
+fn mirror_universe_intrusion_kicked_targets_only_the_opponent() {
+    cr!("702.33a", "115.1", "707.2");
+    ruling!(
+        "Mirror Universe Intrusion",
+        "If Mirror Universe Intrusion is kicked, it targets an opponent and doesn't target any creatures."
+    );
+    for kicked in [false, true] {
+        let mut t = TestGame::new(3);
+        t.lands(P0, "Island", 4);
+        t.lands(P0, "Swamp", 5);
+        let a = t.battlefield(P1, "Hill Giant");
+        // Hexproof: it can't be the target, but the kicked spell copies it.
+        t.battlefield(P1, "Gladecover Scout");
+        t.battlefield(P2, "Grizzly Bears");
+        let spell = t.hand(P0, "Mirror Universe Intrusion");
+        let target = if kicked {
+            Entity::Player(P1)
+        } else {
+            Entity::Object(a)
+        };
+        t.cast(P0, spell).kicked(kicked).target(target).go();
+        t.resolve_all();
+        let mine: Vec<ObjectId> =
+            t.g.battlefield
+                .iter()
+                .copied()
+                .filter(|id| {
+                    let o = t.g.obj(*id);
+                    o.controller == P0 && o.chars.is(CardType::Creature)
+                })
+                .collect();
+        assert_eq!(mine.len(), if kicked { 2 } else { 1 }, "{}", t.dump_log());
+        for id in mine {
+            assert!(t.g.obj(id).chars.has_keyword(KeywordKind::Menace));
+        }
+    }
+}
+
+#[test]
+fn uugguu_makes_two_nonlegendary_2_2_copies() {
+    cr!("707.2", "707.9b", "603.10a");
+    let mut t = TestGame::new(2);
+    t.battlefield(P0, "Uugguu, the Omniplasm");
+    let acidic = t.battlefield(P0, "Acidic Slime");
+    let the = t.battlefield(P0, "The Mimeoplasm");
+    set_counters(&mut t, the, counters::PLUS1, 3);
+    t.answer_targets(P0, &[Entity::Object(acidic)]);
+    t.g.destroy(the, None);
+    t.settle();
+    t.answer_yes(P0, false);
+    t.answer_yes(P0, false);
+    t.resolve_all();
+    let copies = t.named_on_battlefield("The Mimeoplasm");
+    assert_eq!(copies.len(), 2, "not legendary: {}", t.dump_log());
+    for id in &copies {
+        assert_eq!(t.pt(*id), (2, 2));
+        assert!(!t.g.obj(*id).chars.supertypes.contains(Supertype::Legendary));
+    }
+    // A token Ooze doesn't trigger it.
+    t.g.destroy(copies[0], None);
+    t.resolve_all();
+    assert_eq!(named(&t, "The Mimeoplasm"), 1);
+}
+
+#[test]
+fn right_of_vengeance_works_through_indestructible() {
+    cr!("603.7a", "603.7d", "702.12b");
+    ruling!(
+        "Right of Vengeance",
+        "The Klingon Warrior creature token is created even if the creature isn't destroyed"
+    );
+    let mut t = TestGame::new(2);
+    let bears = t.battlefield(P1, "Grizzly Bears");
+    let god = t.battlefield(P1, "Darksteel Sentinel");
+    t.lands(P0, "Plains", 4);
+    t.set_step(P1, Step::BeginningOfCombat);
+    let spell = t.hand(P0, "Right of Vengeance");
+    t.cast(P0, spell).go();
+    t.resolve_all();
+    t.attack(
+        &[(bears, Entity::Player(P0)), (god, Entity::Player(P0))],
+        &[],
+    );
+    assert!(!t.on_battlefield(bears) && t.on_battlefield(god));
+    assert_eq!(of_type(&t, P0, "Klingon").len(), 2, "{}", t.dump_log());
+}
+
+// --- Lands and libraries --------------------------------------------------------------------
+
+/// `n` land cards under two Shocks on top of P0's library.
+fn library(t: &mut TestGame, lands: usize) {
+    for i in 0..lands {
+        t.library_top(P0, "Forest");
+        if i == 0 {
+            t.library_top(P0, "Shock");
+        }
+    }
+    t.library_top(P0, "Shock");
+}
+
+#[test]
+fn voyager_reveals_until_two_lands_or_the_whole_library() {
+    cr!("701.20a");
+    for lands in [3, 1, 0] {
+        let mut t = TestGame::new(2);
+        library(&mut t, lands);
+        let size = t.library_size(P0);
+        let ship = t.enter(P0, "U.S.S. Voyager, Lone Wanderer");
+        t.resolve_all();
+        let forests = t.named_on_battlefield("Forest");
+        assert_eq!(forests.len(), lands.min(2), "{}", t.dump_log());
+        assert!(forests.iter().all(|f| t.g.obj(*f).tapped));
+        assert_eq!(t.library_size(P0), size - forests.len());
+        assert!(!t.g.obj(ship).chars.is(CardType::Creature));
+    }
+}
+
+#[test]
+fn will_riker_sacrifices_only_those_lands() {
+    cr!("603.7", "603.7c");
+    let mut t = TestGame::new(2);
+    t.battlefield(P0, "Will Riker, First in the Field");
+    let own = t.battlefield(P0, "Forest");
+    library(&mut t, 2);
+    t.advance_to(P0, Step::BeginningOfCombat);
+    t.resolve_all();
+    let all = t.named_on_battlefield("Forest");
+    assert_eq!(all.len(), 3, "{}", t.dump_log());
+    assert!(all.iter().all(|f| !t.g.obj(*f).tapped));
+    t.advance_to(P0, Step::End);
+    t.resolve_all();
+    assert_eq!(t.named_on_battlefield("Forest"), vec![own]);
+}
+
+#[test]
+fn deep_space_9_puts_out_every_permanent_card() {
+    cr!("608.2c", "110.4a");
+    let mut t = TestGame::new(2);
+    for c in ["Shock", "Grizzly Bears", "Forest", "Sol Ring", "Shock"] {
+        t.library_top(P0, c);
+    }
+    let station = t.enter(P0, "Deep Space 9");
+    t.resolve_all();
+    for c in ["Grizzly Bears", "Forest", "Sol Ring"] {
+        assert_eq!(named(&t, c), 1, "{c}: {}", t.dump_log());
+    }
+    assert!(t.in_exile("Shock"));
+    set_counters(&mut t, station, counters::CHARGE, 9);
+    let bears = t.named_on_battlefield("Grizzly Bears")[0];
+    assert_eq!(t.pt(bears), (5, 5));
+}
+
+#[test]
+fn temporal_conqueror_creates_a_treasure_only_without_a_land_card() {
+    cr!("101.3", "608.2c");
+    ruling!(
+        "Temporal Conqueror",
+        "Returning a land card from your graveyard to your hand isn't optional."
+    );
+    for land in [true, false] {
+        let mut t = TestGame::new(2);
+        if land {
+            t.library_top(P0, "Forest");
+        }
+        t.enter(P0, "Temporal Conqueror");
+        t.resolve_all();
+        assert_eq!(t.in_hand(P0, "Forest"), land, "{}", t.dump_log());
+        assert_eq!(of_type(&t, P0, "Treasure").len(), usize::from(!land));
+        assert_eq!(t.graveyard_size(P0), if land { 2 } else { 3 });
+    }
+}
+
+#[test]
+fn genesis_device_searches_for_as_many_as_were_sacrificed() {
+    cr!("608.2c", "701.23a");
+    ruling!(
+        "Genesis Device",
+        "You choose how many lands you're sacrificing, which lands you're sacrificing, and then sacrifice the lands all as part of the resolution"
+    );
+    let mut t = TestGame::new(2);
+    t.lands(P0, "Forest", 5);
+    let device = t.battlefield(P0, "Genesis Device");
+    let libs: Vec<ObjectId> = (0..3).map(|_| t.library_top(P0, "Island")).collect();
+    let forests = t.named_on_battlefield("Forest");
+    t.activate(P0, device, 0, &[]).unwrap();
+    assert_eq!(named(&t, "Forest"), 5);
+    t.answer_choose(
+        P0,
+        &[Entity::Object(forests[0]), Entity::Object(forests[1])],
+    );
+    let two: Vec<Entity> = libs[..2].iter().map(|i| Entity::Object(*i)).collect();
+    t.answer_choose(P0, &two);
+    t.resolve_all();
+    assert_eq!(
+        (named(&t, "Forest"), named(&t, "Island")),
+        (3, 2),
+        "{}",
+        t.dump_log()
+    );
+    let max = t
+        .asked()
+        .into_iter()
+        .filter_map(|(_, d)| match d {
+            Decision::ChooseEntities {
+                candidates, max, ..
+            } if candidates.contains(&two[0]) => Some(max),
+            _ => None,
+        })
+        .next_back();
+    assert_eq!(max, Some(2));
+}
+
+#[test]
+fn those_old_scientists_shuffle_each_card_into_its_owners_library() {
+    cr!("701.24a", "400.3");
+    let mut t = TestGame::new(2);
+    let mine = t.graveyard(P0, "Shock");
+    let theirs = t.graveyard(P1, "Grizzly Bears");
+    let saga = t.battlefield(P0, "Those Old Scientists");
+    set_counters(&mut t, saga, "lore", 2);
+    let sizes = (t.library_size(P0), t.library_size(P1));
+    t.answer_targets(P0, &[Entity::Object(mine), Entity::Object(theirs)]);
+    t.g.add_counters(Entity::Object(saga), "lore", 1, None);
+    t.resolve_all();
+    assert_eq!(
+        t.zone(t.g.current(mine)),
+        Zone::Library(P0),
+        "{}",
+        t.dump_log()
+    );
+    assert_eq!(t.zone(t.g.current(theirs)), Zone::Library(P1));
+    assert_eq!(
+        (t.library_size(P0), t.library_size(P1)),
+        (sizes.0 + 1, sizes.1 + 1)
+    );
+}
+
+#[test]
+fn muad_dib_plays_from_the_top_with_delirium() {
+    cr!("113.6", "305.2");
+    let mut t = TestGame::new(2);
+    t.battlefield(P0, "Muad'Dib, Prophet Foretold");
+    for c in ["Shock", "Grizzly Bears", "Sol Ring"] {
+        t.graveyard(P0, c);
+    }
+    let forest = t.library_top(P0, "Forest");
+    assert!(t.play_land(P0, forest).is_err());
+    t.graveyard(P0, "Island");
+    t.g.recompute();
+    t.play_land(P0, forest).unwrap();
+    // Landfall: "you may mill a card".
+    t.answer_yes(P0, true);
+    let gy = t.graveyard_size(P0);
+    t.resolve_all();
+    assert_eq!(t.graveyard_size(P0), gy + 1);
+}
+
+#[test]
+fn benjamin_sisko_plays_lands_and_creatures_only() {
+    cr!("305.1", "601.2a");
+    ruling!(
+        "Benjamin Sisko, Besieged",
+        "doesn't allow you to play more than one land during each of your turns"
+    );
+    let mut t = TestGame::new(2);
+    t.battlefield(P0, "Benjamin Sisko, Besieged");
+    t.lands(P0, "Forest", 2);
+    let shock = t.library_top(P0, "Shock");
+    t.lands(P0, "Mountain", 1);
+    assert!(t.cast(P0, shock).target(P1).try_go().is_err());
+    t.clear_answers();
+    let second = t.library_top(P0, "Forest");
+    let bears = t.library_top(P0, "Grizzly Bears");
+    let first = t.library_top(P0, "Forest");
+    t.play_land(P0, first).unwrap();
+    // (A card revealed on top of a library is a new object: `current`.)
+    let bears = t.g.current(bears);
+    t.cast(P0, bears).go();
+    t.resolve_all();
+    assert_eq!(named(&t, "Grizzly Bears"), 1);
+    let second = t.g.current(second);
+    assert_eq!(t.g.players[0].library.last(), Some(&second));
+    assert!(t.play_land(P0, second).is_err());
+}
+
+#[test]
+fn worzel_and_theres_coffee_take_only_what_they_say() {
+    cr!("608.2c", "701.20a");
+    let taken = |t: &TestGame, ids: &[ObjectId]| -> Vec<bool> {
+        let c = t
+            .asked()
+            .into_iter()
+            .filter_map(|(_, d)| match d {
+                Decision::ChooseEntities { candidates, .. } => Some(candidates),
+                _ => None,
+            })
+            .next_back()
+            .expect("a choice");
+        ids.iter()
+            .map(|i| c.contains(&Entity::Object(*i)))
+            .collect()
+    };
+    let names = [
+        "Plains",
+        "Forest",
+        "Scattered Groves",
+        "Grizzly Bears",
+        "Shock",
+        "Ajani, Caller of the Pride",
+    ];
+    // "a planeswalker or basic Plains card"
+    let mut t = TestGame::new(2);
+    let w = t.battlefield(P0, "Worzel, the Protector");
+    let ids: Vec<ObjectId> = names.iter().map(|n| t.library_top(P0, n)).collect();
+    t.activate(P0, w, 1, &[]).unwrap();
+    t.answer_choose(P0, &[Entity::Object(ids[5])]);
+    t.resolve_all();
+    assert_eq!(taken(&t, &ids), [true, false, false, false, false, true]);
+    assert!(t.in_hand(P0, "Ajani, Caller of the Pride"));
+    // "a Plains card or nonland permanent card with mana value 3 or less" (five cards)
+    let mut t = TestGame::new(2);
+    t.lands(P0, "Plains", 2);
+    let ids: Vec<ObjectId> = [
+        "Plains",
+        "Scattered Groves",
+        "Grizzly Bears",
+        "Shock",
+        "Hill Giant",
+    ]
+    .iter()
+    .map(|n| t.library_top(P0, n))
+    .collect();
+    let s = t.hand(P0, "There's Coffee in that Nebula");
+    t.cast(P0, s).go();
+    t.answer_choose(P0, &[Entity::Object(ids[1])]);
+    t.resolve_all();
+    assert_eq!(taken(&t, &ids), [true, true, true, false, false]);
+    assert!(t.in_hand(P0, "Scattered Groves"));
+}
+
+// --- Another player's cards --------------------------------------------------------------------
+
+#[test]
+fn the_borg_queen_leaves_the_rest_in_that_players_library() {
+    cr!("608.2c", "400.3");
+    ruling!(
+        "The Borg Queen",
+        "The assimilated creature or creature card loses any other creature types it has"
+    );
+    let mut t = TestGame::new(2);
+    t.library_top(P1, "Dryad Arbor");
+    t.library_top(P1, "Shock");
+    t.library_top(P1, "Forest");
+    let size = t.library_size(P1);
+    t.answer_targets(P0, &[Entity::Player(P1)]);
+    t.enter(P0, "The Borg Queen");
+    t.resolve_all();
+    let arbor = t.named_on_battlefield("Dryad Arbor")[0];
+    let o = t.g.obj(arbor);
+    assert_eq!(o.controller, P0, "{}", t.dump_log());
+    assert!(o.chars.is(CardType::Artifact) && o.chars.is(CardType::Land));
+    assert!(o.chars.has_subtype("Borg") && o.chars.has_subtype("Forest"));
+    assert!(!o.chars.has_subtype("Dryad"));
+    assert_eq!(t.pt(arbor), (1 + 1 + 2, 1 + 1 + 2));
+    assert_eq!(t.library_size(P1), size - 1);
+    assert!(!t.in_exile("Shock") && !t.in_exile("Forest"));
+    // On the bottom: `library` is ordered from bottom to top.
+    let bottom: Vec<String> = t.g.players[1].library[..2]
+        .iter()
+        .map(|c| t.g.obj(*c).chars.name.to_string())
+        .collect();
+    assert!(bottom.contains(&"Shock".into()) && bottom.contains(&"Forest".into()));
+}
+
+#[test]
+fn lieutenant_uhura_casts_one_and_returns_the_rest() {
+    cr!("608.2g", "118.9");
+    ruling!(
+        "Lieutenant Nyota Uhura",
+        "only if its English name isn't exactly the same as another land you've already counted this way"
+    );
+    let mut t = TestGame::new(2);
+    let u = t.battlefield(P0, "Lieutenant Nyota Uhura");
+    t.lands(P0, "Forest", 2);
+    t.lands(P0, "Island", 1);
+    t.lands(P0, "Swamp", 1);
+    t.library_top(P1, "Shock");
+    let bolt = t.library_top(P1, "Lightning Bolt");
+    t.library_top(P1, "Grizzly Bears");
+    t.library_top(P1, "Shock");
+    let size = t.library_size(P1);
+    t.activate(P0, u, 0, &[Entity::Player(P1)]).unwrap();
+    t.answer_choose_moved(P0, &[Entity::Object(bolt)]);
+    t.answer_targets(P0, &[Entity::Player(P1)]);
+    t.resolve_all();
+    assert_eq!(t.life(P1), 17, "{}", t.dump_log());
+    assert!(t.in_graveyard(P1, "Lightning Bolt"));
+    // Three names: three cards exiled, two of them back in the library.
+    assert_eq!(t.library_size(P1), size - 1);
+    assert!(!t.in_exile("Shock") && !t.in_exile("Grizzly Bears"));
+}
+
+#[test]
+fn dragons_smile_exiles_as_many_cards_as_damage_and_casts_one_for_0() {
+    cr!("118.9", "608.2h");
+    let mut t = TestGame::new(2);
+    let smile = t.battlefield(P0, "Dragon's Smile");
+    let crew = t.battlefield(P0, "Hill Giant");
+    let a = t.library_top(P1, "Hill Giant");
+    let b = t.library_top(P1, "Grizzly Bears");
+    t.library_top(P1, "Forest");
+    t.library_top(P1, "Shock");
+    let size = t.library_size(P1);
+    t.answer_choose(P0, &[Entity::Object(crew)]);
+    t.activate(P0, smile, 0, &[]).unwrap();
+    t.resolve_all();
+    t.attack(&[(smile, Entity::Player(P1))], &[]);
+    t.resolve_all();
+    assert_eq!(t.life(P1), 16);
+    assert_eq!(t.library_size(P1), size - 4, "{}", t.dump_log());
+    t.advance_to(P0, Step::PostcombatMain);
+    // No mana: one of them may be cast for {0}, and only one.
+    let (a, b) = (t.g.current(a), t.g.current(b));
+    t.cast(P0, a).method(FOR_0).go();
+    t.resolve_all();
+    assert_eq!(t.g.obj(t.g.current(a)).controller, P0);
+    assert!(t.cast(P0, b).method(FOR_0).try_go().is_err());
+}
+
+#[test]
+fn zeros_exiled_card_stays_playable_for_its_owner_at_two_more() {
+    cr!("601.2f", "601.3");
+    let mut t = TestGame::new(2);
+    let bears = t.hand(P1, "Grizzly Bears");
+    let forest = t.hand(P1, "Forest");
+    t.answer_targets(P0, &[Entity::Player(P1)]);
+    t.enter(P0, "Zero, Incorporeal Sensate");
+    t.settle();
+    t.answer_choose(P0, &[Entity::Object(bears)]);
+    t.resolve_all();
+    let bears = t.g.current(bears);
+    assert_eq!(t.zone(bears), Zone::Exile, "{}", t.dump_log());
+    let offered = t.asked().into_iter().any(|(_, d)| {
+        matches!(d, Decision::ChooseEntities { candidates, .. } if candidates.contains(&Entity::Object(forest)))
+    });
+    assert!(!offered, "a nonland card");
+    t.advance_to(P1, Step::PrecombatMain);
+    t.lands(P1, "Forest", 3);
+    assert!(t.cast(P1, bears).try_go().is_err());
+    t.lands(P1, "Forest", 1);
+    t.cast(P1, bears).go();
+    t.resolve_all();
+    assert_eq!(named(&t, "Grizzly Bears"), 1);
+}
+
+#[test]
+fn zagorka_keeps_who_took_a_sanctum_from_attacking_you_next_turn() {
+    cr!("508.1c", "608.2c", "611.2c");
+    let mut t = TestGame::new(3);
+    t.battlefield(P0, "Zagorka, Mother of Sanctum");
+    let b1 = t.battlefield(P1, "Grizzly Bears");
+    let b2 = t.battlefield(P2, "Grizzly Bears");
+    t.advance_to(P0, Step::End);
+    t.answer_yes(P0, true);
+    t.answer_yes(P1, true);
+    t.answer_yes(P2, false);
+    t.resolve_all();
+    let s = t.named_on_battlefield("Sanctum");
+    assert_eq!(s.len(), 2, "{}", t.dump_log());
+    assert!(s.iter().all(|x| t.g.obj(*x).tapped));
+    // The options P1's and P2's creatures have, as they declare attackers.
+    let options = |t: &mut TestGame, p: PlayerId, c: ObjectId| -> Vec<Entity> {
+        t.advance_to(p, Step::EndOfCombat);
+        t.asked()
+            .into_iter()
+            .filter_map(|(q, d)| match d {
+                Decision::DeclareAttackers { options, .. } if q == p => Some(options),
+                _ => None,
+            })
+            .next_back()
+            .and_then(|o| o.into_iter().find(|(id, _)| *id == c).map(|(_, e)| e))
+            .unwrap_or_default()
+    };
+    assert_eq!(options(&mut t, P1, b1), vec![Entity::Player(P2)]);
+    let two = options(&mut t, P2, b2);
+    assert!(two.contains(&Entity::Player(P0)) && two.contains(&Entity::Player(P1)));
+}
+
+#[test]
+fn tell_me_what_you_see_costs_the_opponent_life_if_they_decline() {
+    cr!("608.2c", "118.12a");
+    for draw in [true, false] {
+        let mut t = TestGame::new(2);
+        t.answer_targets(P0, &[Entity::Player(P1)]);
+        t.enter(P0, "Tell Me What You See");
+        t.answer_yes(P1, draw);
+        t.resolve_all();
+        assert_eq!(t.life(P1), if draw { 20 } else { 16 }, "{}", t.dump_log());
+        assert_eq!(t.hand_size(P0), usize::from(draw));
+        let surveiled = t
+            .asked()
+            .iter()
+            .any(|(p, d)| *p == P0 && matches!(d, Decision::Surveil { .. }));
+        assert_eq!(surveiled, !draw);
+    }
+}
+
+// --- Life ------------------------------------------------------------------------------------------
+
+#[test]
+fn gul_dukat_gains_what_was_lost_to_his_ability() {
+    cr!("119.3", "614.1a");
+    ruling!(
+        "Gul Dukat, Colonial Prefect",
+        "the life you gain is based on the amount of life lost as a result of Gul Dukat's last ability"
+    );
+    for doubled in [false, true] {
+        let mut t = TestGame::new(3);
+        t.battlefield(P0, "Gul Dukat, Colonial Prefect");
+        t.g.lose_life(P1, 3);
+        t.g.lose_life(P2, 1);
+        if doubled {
+            t.battlefield(P0, "Bloodletter of Aclazotz");
+        }
+        t.advance_to(P0, Step::End);
+        t.resolve_all();
+        let k = if doubled { 2 } else { 1 };
+        assert_eq!(t.life(P1), 20 - 3 - 3 * k, "{}", t.dump_log());
+        assert_eq!(t.life(P2), 20 - 1 - k);
+        assert_eq!(t.life(P0), 20 + 4 * k);
+    }
+}
+
+#[test]
+fn georgiou_checks_the_life_total_after_the_loss() {
+    cr!("104.3b", "704.5a");
+    ruling!(
+        "Georgiou, Terran Emperor",
+        "If you're at 0 or less life and Georgiou leaves the battlefield, you'll lose the game"
+    );
+    let mut t = TestGame::new(2);
+    let g = t.battlefield(P0, "Georgiou, Terran Emperor");
+    t.g.lose_life(P0, 13);
+    t.advance_to(P0, Step::End);
+    t.resolve_all();
+    assert_eq!((t.life(P0), t.hand_size(P0)), (4, 1));
+    assert!(of_type(&t, P0, "Officer").is_empty());
+    t.g.lose_life(P0, 1);
+    t.advance_to(P1, Step::Upkeep);
+    t.advance_to(P0, Step::End);
+    t.resolve_all();
+    assert_eq!(t.life(P0), 0);
+    assert_eq!(of_type(&t, P0, "Officer").len(), 10, "{}", t.dump_log());
+    assert!(!t.has_lost(P0));
+    t.g.destroy(g, None);
+    t.settle();
+    assert!(t.has_lost(P0));
+}
+
+// --- One-off instructions ---------------------------------------------------------------------------
+
+#[test]
+fn common_goal_with_one_illegal_source() {
+    cr!("608.2b", "120.1");
+    ruling!(
+        "Common Goal",
+        "the creature you control that's still a legal target will still deal damage to the creature an opponent controls"
+    );
+    for gone in [false, true] {
+        let mut t = TestGame::new(2);
+        t.lands(P0, "Forest", 2);
+        let a = t.battlefield(P0, "Grizzly Bears");
+        let b = t.battlefield(P0, "Hill Giant");
+        let wall = t.battlefield(P1, "Wall of Stone");
+        let s = t.hand(P0, "Common Goal");
+        t.cast(P0, s)
+            .targets(&[Entity::Object(a), Entity::Object(b)])
+            .target(wall)
+            .go();
+        if gone {
+            t.g.destroy(a, None);
+        }
+        t.resolve_all();
+        assert_eq!(t.g.obj(wall).damage, if gone { 3 } else { 5 });
+    }
+}
+
+#[test]
+fn genesis_effect_creates_the_planet_without_the_destroyed_land() {
+    cr!("608.2b", "608.2c");
+    ruling!(
+        "Genesis Effect",
+        "As long as Genesis Effect resolves, you'll still create the New Planet token even if the land you control isn't destroyed."
+    );
+    let mut t = TestGame::new(2);
+    t.lands(P0, "Mountain", 5);
+    let land = t.battlefield(P0, "Darksteel Citadel");
+    let wall = t.battlefield(P1, "Wall of Stone");
+    let s = t.hand(P0, "Genesis Effect");
+    t.cast(P0, s).target(wall).target(land).go();
+    t.resolve_all();
+    assert!(t.on_battlefield(land));
+    assert_eq!(t.g.obj(wall).damage, 6);
+    let planet = t.named_on_battlefield("New Planet")[0];
+    let o = t.g.obj(planet);
+    assert!(o.tapped && o.chars.is(CardType::Land) && o.chars.has_subtype("Planet"));
+}
+
+#[test]
+fn borg_incursion_protects_the_new_tokens_from_a_color_chosen_after_them() {
+    cr!("608.2c", "608.2d", "702.16a");
+    let mut t = TestGame::new(2);
+    t.lands(P0, "Plains", 3);
+    let ring = t.battlefield(P0, "Sol Ring");
+    let s = t.hand(P0, "Borg Incursion");
+    t.cast(P0, s).go();
+    color(&mut t, P0, 3);
+    t.resolve_all();
+    let borg = of_type(&t, P0, "Borg");
+    assert_eq!(borg.len(), 2);
+    let protected =
+        |t: &TestGame, id: ObjectId| t.g.obj(id).chars.has_keyword(KeywordKind::Protection);
+    assert!(borg.iter().all(|b| protected(&t, *b)), "{}", t.dump_log());
+    assert!(!protected(&t, ring), "artifact creatures");
+    // Red was chosen, once the tokens were there.
+    t.set_step(P1, Step::PrecombatMain);
+    t.lands(P1, "Mountain", 1);
+    let slash = t.hand(P1, "Flame Slash");
+    assert!(t.cast(P1, slash).target(borg[0]).try_go().is_err());
+}
+
+#[test]
+fn de_evolve_makes_it_a_salamander_and_exiles_it_at_threshold() {
+    cr!("205.1a", "603.4", "303.4");
+    ruling!(
+        "De-evolve",
+        "checks your graveyard at the moment it would trigger to see if there are seven or more cards in your graveyard"
+    );
+    let mut t = TestGame::new(2);
+    t.lands(P0, "Swamp", 2);
+    let giant = t.battlefield(P1, "Hill Giant");
+    let aura = t.hand(P0, "De-evolve");
+    t.cast(P0, aura).target(giant).go();
+    t.resolve_all();
+    let o = t.g.obj(giant);
+    assert_eq!(t.pt(giant), (-1, 3));
+    assert!(o.chars.has_subtype("Salamander") && !o.chars.has_subtype("Giant"));
+    t.set_step(P0, Step::PrecombatMain);
+    let bears = t.battlefield(P0, "Grizzly Bears");
+    t.attack(&[(bears, Entity::Player(P1))], &[(giant, bears)]);
+    assert_eq!(t.life(P1), 18, "it can't block");
+    t.advance_to(P1, Step::Upkeep);
+    t.resolve_all();
+    assert!(t.on_battlefield(giant));
+    for _ in 0..7 {
+        t.graveyard(P0, "Shock");
+    }
+    t.advance_to(P0, Step::Upkeep);
+    t.resolve_all();
+    assert!(t.in_exile("Hill Giant"), "{}", t.dump_log());
+}
+
+#[test]
+fn miles_obrien_draws_for_a_permanent_returned_before_the_end_step() {
+    cr!("603.4");
+    ruling!(
+        "Miles O'Brien, Transporter Ops",
+        "Returning a permanent to your hand from the battlefield during an end step won't cause this ability to trigger."
+    );
+    let mut t = TestGame::new(2);
+    let bears = t.battlefield(P0, "Grizzly Bears");
+    t.battlefield(P1, "Sol Ring");
+    t.answer_targets(P0, &[Entity::Object(bears)]);
+    t.enter(P0, "Miles O'Brien, Transporter Ops");
+    t.resolve_all();
+    assert!(t.in_hand(P0, "Grizzly Bears"));
+    t.advance_to(P0, Step::End);
+    t.resolve_all();
+    assert_eq!(t.hand_size(P0), 2, "{}", t.dump_log());
+    // Nothing this turn: it doesn't trigger, even if something is returned in the end step.
+    t.advance_to(P1, Step::End);
+    t.settle();
+    assert_eq!(t.stack_len(), 0);
+    let hand = t.hand_size(P0);
+    let elf = t.battlefield(P0, "Elvish Visionary");
+    t.g.move_object(
+        elf,
+        Zone::Hand(P0),
+        mtg_engine::events::MoveCause::Effect,
+        None,
+    );
+    t.resolve_all();
+    assert_eq!(t.hand_size(P0), hand + 1);
+}
+
+#[test]
+fn queens_diamond_makes_mana_for_your_commander_only() {
+    cr!("106.6");
+    let mut t = TestGame::new(2);
+    let d = t.battlefield(P0, "Queen's Diamond");
+    set_counters(&mut t, d, counters::CHARGE, 3);
+    color(&mut t, P0, 4);
+    t.activate(P0, d, 0, &[]).unwrap();
+    assert_eq!(t.g.players[0].mana_pool.mana.len(), 3);
+    let bears = t.hand(P0, "Grizzly Bears");
+    assert!(t.cast(P0, bears).try_go().is_err());
+}
+
+#[test]
+fn nyota_uhura_counts_x_and_not_what_was_paid() {
+    cr!("202.3e", "614.12a");
+    ruling!(
+        "Nyota Uhura, Communications",
+        "For spells with {X} in their mana costs, use the value of X"
+    );
+    ruling!(
+        "Nyota Uhura, Communications",
+        "The numbers you may choose for Nyota Uhura's first ability include 0 and 10."
+    );
+    let mut t = TestGame::new(2);
+    t.answer(P0, DecisionKind::Number, Answer::Number(4));
+    t.enter(P0, "Nyota Uhura, Communications");
+    let range = t.asked().into_iter().find_map(|(_, d)| match d {
+        Decision::ChooseNumber { min, max, .. } => Some((min, max)),
+        _ => None,
+    });
+    assert_eq!(range, Some((0, 10)));
+    t.set_step(P1, Step::PrecombatMain);
+    t.lands(P1, "Mountain", 7);
+    let blaze = t.hand(P1, "Blaze");
+    t.cast(P1, blaze).x(3).target(P0).go();
+    t.resolve_all();
+    assert_eq!(t.hand_size(P0), 1, "{}", t.dump_log());
+    let blaze = t.hand(P1, "Blaze");
+    t.cast(P1, blaze).x(2).target(P0).go();
+    t.resolve_all();
+    assert_eq!(t.hand_size(P0), 1);
+}
+
+#[test]
+fn padishah_emperor_destroys_only_the_greatest_power() {
+    cr!("601.2c", "726.1");
+    let mut t = TestGame::new(3);
+    let small = t.battlefield(P1, "Grizzly Bears");
+    let big = t.battlefield(P2, "Hill Giant");
+    let own = t.battlefield(P0, "Siege Mastodon");
+    t.enter(P0, "Padishah Emperor Shaddam IV");
+    t.resolve_all();
+    assert_eq!(t.g.monarch, Some(P0));
+    t.answer_yes(P0, true);
+    t.g.destroy(own, None);
+    t.resolve_all();
+    assert_eq!((t.life(P0), of_type(&t, P0, "Treasure").len()), (19, 1));
+    t.advance_to(P0, Step::End);
+    t.settle();
+    let c = t
+        .asked()
+        .into_iter()
+        .filter_map(|(_, d)| match d {
+            Decision::ChooseTargets { candidates, .. } => Some(candidates),
+            _ => None,
+        })
+        .next_back()
+        .unwrap();
+    assert_eq!(c, vec![Entity::Object(big)]);
+    t.answer_yes(P0, false);
+    t.resolve_all();
+    assert!(!t.on_battlefield(big) && t.on_battlefield(small));
+}
