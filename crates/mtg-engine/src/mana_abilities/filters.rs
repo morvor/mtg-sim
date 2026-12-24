@@ -286,7 +286,7 @@ impl WithFilter<'_> {
 
 /// What each of the planned activations `plan` takes, then what the other parts of the cost
 /// being paid take, once the mana abilities are activated.
-fn planned_infos(plan: &Plan, spend: &SpendContext) -> Vec<SacInfo> {
+pub(super) fn planned_infos(plan: &Plan, spend: &SpendContext) -> Vec<SacInfo> {
     let mut infos: Vec<SacInfo> = plan.iter().map(|(s, _)| s.sac_info()).collect();
     infos.extend(need_infos(spend));
     infos

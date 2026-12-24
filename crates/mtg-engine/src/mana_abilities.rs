@@ -12,7 +12,7 @@ use crate::keywords::KeywordKind;
 use crate::mana::*;
 use crate::object::{GameObject, Zone};
 use crate::types::*;
-use filters::{counted_later, plan_with_filter, units_for_cost};
+use filters::{counted_later, plan_with_filter, planned_infos, units_for_cost};
 
 mod filters;
 
@@ -778,13 +778,14 @@ fn production_units_raw(g: &Game, e: &Effect, ctx: &Ctx) -> Option<Vec<Vec<ManaT
 }
 
 /// Whether the mana ability being activated was planned for a pending payment (CR 601.2g,
-/// 605.3a), which counts on its mana: `Game::mana_hint` names the types planned (it names
-/// none when an effect has the player activate mana abilities, with no payment pending).
+/// 605.3a), which counts on its mana, or on that of the triggered mana abilities that trigger
+/// on it: `Game::mana_planned` (no payment is pending when an effect has the player activate
+/// mana abilities), or the types `Game::mana_hint` names for a triggered one.
 /// The choices the ability asks for are then those the plan made: a player chosen to add
 /// the mana ("A player of your choice adds {C}", "Choose a player. That player adds ...")
 /// is the player paying (register `planned-mana-goes-to-the-player-paying`).
 pub(crate) fn planned_for_a_payment(g: &Game) -> bool {
-    g.mana_hint.as_ref().is_some_and(|h| !h.is_empty())
+    g.mana_planned.is_some() || g.mana_hint.as_ref().is_some_and(|h| !h.is_empty())
 }
 
 /// Among the options of a "choose one" effect that each add mana ("Add {W}{W}, {W}{U}, or
@@ -2891,9 +2892,16 @@ impl ManaSource {
 
     /// Whether activating this ability sacrifices or exiles its permanent.
     pub fn sacrifices(&self) -> bool {
-        self.leaves
+        self.exiles()
+            || self.leaves
             || matches!(&self.ability.kind, AbilityKind::Activated(a)
-                if a.cost.parts.iter().any(|p| matches!(p, CostPart::SacrificeSelf | CostPart::ExileSelf)))
+                if a.cost.parts.iter().any(|p| matches!(p, CostPart::SacrificeSelf)))
+    }
+
+    /// Whether activating this ability exiles its permanent, rather than sacrifice it.
+    fn exiles(&self) -> bool {
+        matches!(&self.ability.kind, AbilityKind::Activated(a)
+            if a.cost.parts.iter().any(|p| matches!(p, CostPart::ExileSelf)))
     }
 
     /// Whether activating this ability changes what others may count: it sacrifices or exiles
@@ -3622,7 +3630,7 @@ fn units_for(
                 card: false,
             });
         }
-        if s.sacrifices() && fed.contains(&s.obj) {
+        if s.sacrifices() && !s.exiles() && fed.contains(&s.obj) {
             units.push(Unit {
                 types: Vec::new(),
                 made: Vec::new(),
@@ -4120,9 +4128,24 @@ impl<'a> Planner<'a> {
     /// it, and otherwise only one order is tried.) Otherwise those that tap their permanent
     /// come first, as others may take what adds to the mana it's tapped for (Nyxbloom Ancient),
     /// and they're in the sources' order.
+    ///
+    /// An ability that sacrifices or exiles its own permanent comes after that permanent's
+    /// others: Ancient Tomb is tapped for {C}{C}, and then sacrificed for {B} (Rain of Filth).
+    /// If it pays the cost of a mana ability, they come before all that pay it.
     fn in_order(&self, acts: &mut [(usize, bool)]) {
-        acts.sort_by_key(|&(s, pays_first)| self.place(s, pays_first));
-        let part = |&(s, pays_first): &(usize, bool)| self.place(s, pays_first).0;
+        let gone = acts
+            .iter()
+            .filter(|(s, first)| *first && self.sac[*s].self_sac);
+        let gone: Vec<ObjectId> = gone.map(|(s, _)| self.sac[*s].obj).collect();
+        let place = |&(s, first): &(usize, bool)| {
+            let mut place = self.place(s, first);
+            if place.0 == 3 && gone.contains(&self.sac[s].obj) {
+                place.0 = 0;
+            }
+            place
+        };
+        acts.sort_by_key(place);
+        let part = |a: &(usize, bool)| place(a).0;
         for at in 0..acts.len() {
             let left = acts[at..].iter().take_while(|a| part(a) == part(&acts[at]));
             let left: Vec<&SacInfo> = left.map(|(s, _)| &self.sac[*s]).collect();
@@ -4137,6 +4160,13 @@ impl<'a> Planner<'a> {
             let free = |all: bool| left.iter().position(|i| !could_take(i, all));
             if let Some(next) = free(false).or_else(|| free(true)) {
                 acts[at..=at + next].rotate_right(1);
+            }
+        }
+        for at in (0..acts.len()).rev() {
+            let i = &self.sac[acts[at].0];
+            let own = |a: &(usize, bool)| self.sac[a.0].obj == i.obj && part(a) == part(&acts[at]);
+            if let Some(last) = acts.iter().rposition(own).filter(|_| i.self_sac) {
+                acts[at..=last].rotate_left(1);
             }
         }
     }
@@ -5350,37 +5380,16 @@ pub fn pay_mana(
             cost_needs: Vec::new(),
             ..spend.clone()
         };
-        let (plan, kept) = match plan_payment(g, p, cost, spend, reserve) {
-            Some(plan) => (plan, need_infos(spend)),
+        let (plan, spend) = match plan_payment(g, p, cost, spend, reserve) {
+            Some(plan) => (plan, spend),
             None if !spend.cost_needs.is_empty() => {
-                (plan_payment(g, p, cost, &lax, reserve)?, Vec::new())
+                (plan_payment(g, p, cost, &lax, reserve)?, &lax)
             }
             None => return None,
         };
-        // What each activation takes, then what the cost's other parts take once the mana
-        // abilities are activated.
-        let mut infos: Vec<SacInfo> = plan.iter().map(|(s, _)| s.sac_info()).collect();
-        infos.extend(kept);
-        // The mana that doesn't pay the cost of a mana ability planned: the pool's, and what's
-        // made before the sources planned for that cost ([`ManaSource::cost_sources`]).
-        let mut apart = 0;
-        for k in 0..plan.len() {
-            // Triggered mana abilities (CR 605.4a, "whenever enchanted land is tapped for
-            // mana, ... adds an additional {G}") may already have added enough.
-            if try_pool(g, 0).is_some() {
-                break;
-            }
-            let mut from_here = plan[k..].iter().enumerate();
-            if from_here.any(|(i, (s, _))| s.mana.is_some() && s.cost_sources == i) {
-                apart = g.player(p).mana_pool.mana.len();
-            }
-            let mut keep = kept_for_later(g, &infos[k..]);
-            let (acts, taking) = (&plan[k..], &infos[k..]);
-            keep.extend(counted_later(
-                g, p, acts, taking, &keep, apart, spend, reserve,
-            ));
-            activate_planned(g, p, &plan[k], keep, apart, reserve)?;
-        }
+        // Triggered mana abilities (CR 605.4a, "whenever enchanted land is tapped for mana, ...
+        // adds an additional {G}") may add enough before all of the plan is activated.
+        activate_plan(g, p, &plan, spend, reserve, |g, _| try_pool(g, 0).is_some())?;
     }
     // The life left after any life paid for mana (CR 119.4).
     let max_life = if crate::rule_statics::payment::forbids_life(g, p, spend.cost_of) {
@@ -5501,11 +5510,45 @@ pub fn pay_mana(
     Some(spent)
 }
 
+/// Activates the mana abilities `plan`ned for a payment, in order, until `enough` says that it
+/// needs no more of them, given how many have been activated. Each takes nothing that the later
+/// ones, or the other parts of the cost being paid ([`SpendContext::cost_needs`]), need. `None`
+/// if one can't be activated.
+pub(crate) fn activate_plan(
+    g: &mut Game,
+    p: PlayerId,
+    plan: &Plan,
+    spend: &SpendContext,
+    reserve: Option<ObjectId>,
+    enough: impl Fn(&Game, usize) -> bool,
+) -> Option<()> {
+    let infos = planned_infos(plan, spend);
+    // The mana that doesn't pay the cost of a mana ability planned: the pool's, and what's made
+    // before the sources planned for that cost ([`ManaSource::cost_sources`]).
+    let mut apart = 0;
+    for k in 0..plan.len() {
+        if enough(g, k) {
+            break;
+        }
+        let mut from_here = plan[k..].iter().enumerate();
+        if from_here.any(|(i, (s, _))| s.mana.is_some() && s.cost_sources == i) {
+            apart = g.player(p).mana_pool.mana.len();
+        }
+        let mut keep = kept_for_later(g, &infos[k..]);
+        let (acts, taking) = (&plan[k..], &infos[k..]);
+        keep.extend(counted_later(
+            g, p, acts, taking, &keep, apart, spend, reserve,
+        ));
+        activate_planned(g, p, &plan[k], keep, apart, reserve)?;
+    }
+    Some(())
+}
+
 /// Activates a planned mana ability, or takes a planned special action, as a cost is paid (CR
 /// 601.2g), to make mana of the types planned. Its cost takes none of `keep`, and is paid with
 /// the mana planned for it, if it costs mana ([`units_for_cost`]). `None` if it can't be
 /// activated.
-pub(crate) fn activate_planned(
+fn activate_planned(
     g: &mut Game,
     p: PlayerId,
     (src, types): &(ManaSource, Vec<ManaType>),

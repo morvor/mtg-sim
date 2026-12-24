@@ -2457,6 +2457,14 @@ docs/agents/items/layers-perf-1.md, Review), not fixed there.
   with Axebane Guardian and two other creatures with defender): planned for each type one unit could be, with what
   both add for the mana surely made (`each_type_of_one_unit`), so a payment needing their mana of two different
   types isn't found (an underestimate; no plan has mana that can't be made). Size: S.
+- **A permanent that gives others their mana ability, sacrificed for mana first** (pre-existing; the review of
+  engine-fixes-dec23's merge, by random boards paid by hand): with two Basal Slivers ("All Slivers have 'Sacrifice
+  this permanent: Add {B}{B}.'"), or a Basal Sliver that entered before a Metallic Sliver, a spell that needs both
+  Slivers' mana is offered, but the payment sacrifices the Basal Sliver whose ability the other still needs, and the
+  cast is reversed. The last one that gives the ability should go last.
+- **Gemstone Mine's card for delve** (pre-existing; the same review): "If there are no mining counters on this land,
+  sacrifice it" puts it into the graveyard as its last mana is made, but the payment doesn't count that card, so a
+  spell only it makes castable isn't offered.
 - **Mana abilities the payment never activates** (pre-existing; engine-fixes-dec23's review, which compared the mana
   the planner expects of every kind of mana ability, at most two cards of each, with the mana it makes, under 38 sets of
   effects that change or add mana). An agent has to activate them with priority first, and a spell only they could pay

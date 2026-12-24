@@ -291,6 +291,44 @@ fn a_permanent_is_used_before_another_ability_sacrifices_it() {
 }
 
 #[test]
+fn a_permanent_is_used_before_its_own_ability_sacrifices_it() {
+    cr!("118.3", "400.7", "601.2g", "605.3a");
+    interp!("repeatable-mana-abilities-planned-per-activation");
+    // Rain of Filth: "Until end of turn, lands you control gain "Sacrifice this land: Add
+    // {B}."" Each spell needs all the mana the lands can make so.
+    // Ancient Tomb: "{T}: Add {C}{C}. This land deals 2 damage to you."
+    // Phyrexian Tower: "{T}, Sacrifice a creature: Add {B}{B}."
+    // Twilight Mire: "{B/G}, {T}: Add {B}{B}, {B}{G}, or {G}{G}.", which only the {B} of the
+    // Tomb's sacrifice can pay for; Rumbling Baloth ({2}{G}{G}) takes the Tomb's {C}{C} too.
+    for (permanents, spell) in [
+        (&["Ancient Tomb"][..], "Phyrexian Rager"),
+        (&["Phyrexian Tower", "Memnite"], "Phyrexian Rager"),
+        (&["Ancient Tomb", "Twilight Mire"], "Rumbling Baloth"),
+    ] {
+        let mut t = main_phase();
+        let on: Vec<ObjectId> = permanents.iter().map(|n| t.battlefield(P0, n)).collect();
+        let rain = t.hand(P0, "Rain of Filth");
+        t.g.players[0].mana_pool.add_type(ManaType::B, 1);
+        t.cast(P0, rain).go();
+        t.resolve();
+        let card = t.hand(P0, spell);
+        assert!(offered(&mut t, P0, card), "{spell} with {permanents:?}");
+        let cast = t.cast_with(P0, card, &[]);
+        assert!(cast.is_ok(), "{spell} with {permanents:?}: {cast:?}");
+        assert!(!t.on_battlefield(on[0]));
+    }
+    // Its own sacrifice can't pay the {B/G} of the Mire, which is tapped for the rest.
+    let mut t = main_phase();
+    t.battlefield(P0, "Twilight Mire");
+    let rain = t.hand(P0, "Rain of Filth");
+    t.g.players[0].mana_pool.add_type(ManaType::B, 1);
+    t.cast(P0, rain).go();
+    t.resolve();
+    assert!(pays(&t, "{1}{B}"));
+    assert!(!pays(&t, "{G}"));
+}
+
+#[test]
 fn which_permanent_makes_the_mana_matters_to_a_cost_that_takes_others() {
     cr!("118.3", "601.2g", "605.3a");
     interp!("automatic-mana-payment");

@@ -2778,6 +2778,9 @@ impl Game {
         crate::costs_export::cast_determined(self, p, id, opt, &chars, x, &extra, &total);
         // CR 702.51a–b: once the total cost is determined, keywords such as convoke may
         // pay part of it other than with mana (the X part first, as for reductions).
+        // (Delve may exile what a mana ability sacrifices, CR 601.2g–h: what those activated
+        // for it tap is tapped for mana, not to pay for the spell.)
+        crate::kw::activate_mana_abilities_first(self, p, id, &total);
         let generic = |c: &Cost| c.mana.as_ref().map_or(0, |m| m.generic_amount());
         let before = generic(&total);
         let untapped: Vec<ObjectId> = self

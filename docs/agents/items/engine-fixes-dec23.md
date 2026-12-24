@@ -89,4 +89,11 @@ taking what moves with them, Sin's counters, and the eight cards whose own abili
 - Still needed for part 3, and kept: becoming a copy among the effects that move nothing (Cursed Mirror copying a creature that leaves), Frankenstein's
   Monster (`MAY_BE_TAKEN`), and three kinds of cost (`cost_sets.rs`'s two, and a card put from the hand on the library).
 - Every other engine fix of the item was kept: each has a test that failed on the development branch.
-- diff-triage-1's changes to the payment planner (what a payment keeps for convoke, delve and improvise) were combined with this item's.
+- diff-triage-1's changes to the payment planner (what a payment keeps for convoke, delve and improvise) were combined with this item's, and the
+  combination reviewed on its own, with random boards paid by hand and by the engine (9,000 with delve, 7,000 without). Fixed, each with a test: delve
+  counted a card exiled, not sacrificed, for mana (Ether); the player paying was asked who adds planned mana when only a trigger's mana was needed
+  (Spectral Searchlight); a permanent was sacrificed for mana before it was tapped for it (Ancient Tomb with Rain of Filth); and, there before, what's
+  sacrificed for mana and then exiled for delve went before the abilities that count it (Gaea's Cradle with Blood Vassal). Left, there before, in
+  `docs/agents/engine-gaps.md`: a permanent that gives others their mana ability sacrificed first, and Gemstone Mine's card for delve.
+- `mtg-tools costs-diff` reported an Eldrazi Spawn token tapped with Elven Chorus and then sacrificed as unpayable: the reference goes through a
+  permanent's mana abilities in the order listed, so the comparison now lists those that sacrifice it last.
