@@ -146,6 +146,7 @@ pub fn guard_search_opt_in(instruction: &Effect, opt_in: Effect) -> Effect {
     fn searches(e: &Effect) -> bool {
         match e {
             Effect::Search { .. } => true,
+            Effect::SearchCards(spec) => spec.zones == [ZoneKind::Library],
             Effect::Seq(v) => v.first().is_some_and(searches),
             Effect::AsPlayer { effect, .. } | Effect::May { effect, .. } => searches(effect),
             _ => false,

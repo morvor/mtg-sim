@@ -352,6 +352,24 @@ no clear explanation goes to the coordinator as a conflict case first.
 - Engine: Equipment replaces the artifact's other artifact types (no Treasure, Food, Vehicle, Fortification); its card types, its subtypes of other sets and its abilities stay.
 - Recorded: exemption `docs/rulings-exemptions/user-decisions-dec23-d.tsv` (its "retain their other types", for artifact types); register `equipment-replaces-other-artifact-types`; tests `tests/cards/m_bludgeon_brawl.rs` (`equipment_replaces_the_other_artifact_types`, `subtypes_of_other_sets_stay`), which cite its "and abilities".
 
+### Rootweaver Druid: its opponents put their lands onto the battlefield one after another
+- Kind: inconsistent
+- Status: decided
+- Ruling, Rootweaver Druid (2020-11-10): "When the triggered ability resolves, first the next opponent in turn order (or, if it's an opponent's turn, the opponent whose turn it is) decides whether or not to search their library and puts the land cards onto the battlefield as instructed. Each opponent will know what players before them did when deciding what they are going to do. Then each player who searched their library shuffles it."
+- Conflicts with: CR 608.2e: "Some spells and abilities have multiple steps or actions, denoted by separate sentences or clauses, that involve multiple players. In these cases, the choices for the first action are made in APNAP order, and then the first action is processed simultaneously. ..." and 101.4 "... Then the actions happen simultaneously. ..." Pir's Whim's ruling (2018-06-08) on "Each friend searches their library for a land card, puts it onto the battlefield tapped, then shuffles.": "... Then all the lands are put onto the battlefield at the same time."
+- Evidence: Show and Tell's (2008-04-01), Iwamori of the Open Fist's (2018-03-16) and Kynaios and Tiro of Meletis's (2016-11-08) rulings agree with the CR on the same kind of instruction. For the ruling: the Commander Legends Release Notes, compiled by Eli Shiffrin and Matt Tabak; Nathan Long (NetRep), Apr 19, 2019, JF 49709, on a card's rulings: "Judges should accept them as an official clarification of how cards work." Noted by work item ruling-conflicts-14's review (Dec 2); docs/agents/reports/online-research-dec23-2/skeptic_3.md, case 4d; decided by the user, Dec 23, with Círdan the Shipwright's.
+- Engine: the opponents decide in turn order, each knowing what the ones before them decided; those who search do so before any land moves, and all their lands enter at once. The rest of the ruling is followed.
+- Recorded: exemption `docs/rulings-exemptions/user-decisions-dec23-d.tsv` (its "puts the land cards onto the battlefield as instructed"); register `each-player-instructions-at-once-against-a-cards-ruling`; test `tests/cards/cards6_per_player_results.rs` (`rootweaver_druid_the_opponents_search_and_put_their_lands_at_once`).
+
+### Círdan the Shipwright: the players without votes put their permanents onto the battlefield one after another
+- Kind: inconsistent
+- Status: decided
+- Ruling, Círdan the Shipwright (2023-06-16): "After the votes are revealed, first the player whose turn it is draws a card for each vote they received, then each other player in turn order does so. Then, if the first player received no votes, they may put a permanent card from their hand onto the battlefield. Then each other player in turn order does the same."
+- Conflicts with: CR 608.2e and 101.4 ("... Then the actions happen simultaneously. ..."), as for Rootweaver Druid's ruling above: "Each player who received no votes may put a permanent card from their hand onto the battlefield." is one instruction to several players.
+- Evidence: as for Rootweaver Druid's ruling above, decided by the user, Dec 23, with it. Draws of several players are performed one player after another anyway (CR 121.2c), so the ruling's first sentence agrees with the CR.
+- Engine: the permanents enter at once, after each such player in turn order has chosen theirs (P1's Soul Warden sees P0's Grizzly Bears enter with it). The rest of the ruling is followed.
+- Recorded: exemption `docs/rulings-exemptions/user-decisions-dec23-d.tsv` (its "Then each other player in turn order does the same."); register `each-player-instructions-at-once-against-a-cards-ruling`; test `tests/cards/register_sweep_3.rs` (`cirdan_the_players_who_received_no_votes_put_their_permanents_onto_the_battlefield_at_once`).
+
 ## Narrower than stated
 
 ### Tempt with Glory and the other tempting offers: "starting with the opponent on your left"
@@ -1286,40 +1304,6 @@ decides whether they become a conflict case.
   (register `ability-triggered-cause-is-the-event`). It was removed from Gatherer by May 2025 (The
   Name of the Rule, not official, https://blogs.magicjudges.org/nametherule/tdm-uub/) and isn't in
   `data/rulings.jsonl.gz`, so there is nothing to report.
-- **Rootweaver Druid** (work item ruling-conflicts-14's review, Dec 2): "When the triggered
-  ability resolves, first the next opponent in turn order (or, if it's an opponent's turn, the
-  opponent whose turn it is) decides whether or not to search their library and puts the land
-  cards onto the battlefield as instructed. Each opponent will know what players before them
-  did when deciding what they are going to do. Then each player who searched their library
-  shuffles it." (2020-11-10; the Commander Legends Release Notes, compiled by Eli Shiffrin and
-  Matt Tabak) has each opponent search and put lands onto the battlefield one at a time,
-  where Pir's Whim's ruling on "Each friend searches their library for a land card, puts it
-  onto the battlefield tapped, then shuffles." has the friends' lands enter together: "When
-  Pir’s Whim resolves and your friends perform their actions, first the next friend in turn
-  order (or, if it’s a friend’s turn, that friend) searches their library for a land without
-  revealing the card they choose, then each other friend in turn order does the same. Then all
-  the lands are put onto the battlefield at the same time." (2018-06-08; the Battlebond
-  Release Notes, compiled by Eli Shiffrin, whose general notes add "Friends perform their
-  actions simultaneously with other friends, and foes with other foes. However, if choices
-  have to be made, these are made in turn order before those actions are performed."), as
-  CR 608.2e has each step of an instruction that involves several players processed
-  simultaneously once their choices are made. The engine follows each card's ruling
-  (Rootweaver Druid's `Effect::InTurnOrder`, `src/oracle/patterns/per_player_results_6.rs`;
-  both rulings are cited). Whether its opponents
-  should act at once is a question for the user (Dec 23, with Círdan the Shipwright's below); not
-  an entry.
-- **Círdan the Shipwright** (work item ruling-conflicts-14's review, Dec 2): "After the votes
-  are revealed, first the player whose turn it is draws a card for each vote they received,
-  then each other player in turn order does so. Then, if the first player received no votes,
-  they may put a permanent card from their hand onto the battlefield. Then each other player
-  in turn order does the same." (2023-06-16) reads as the players who received no votes
-  putting their permanents onto the battlefield one at a time, against CR 608.2e and 101.4
-  ("Then the actions happen simultaneously."). The engine puts them onto the battlefield at
-  once (a scratch probe: P1's Soul Warden saw P0's Grizzly Bears enter); the ruling is cited
-  by a test of the draws and of one player's put, which can't tell the order of several puts
-  (`tests/cards/choices_votes.rs`,
-  `cirdan_each_player_draws_for_votes_received_and_the_others_may_put_a_permanent`). Not
-  investigated; not an entry.
 - Work item ruling-conflicts-3 took up the craft copy ruling (now an
   outdated entry above), Run Out of Town and Sanguine Spy (copying errors), Caller of
   the Untamed (the ruling agrees with CR 601.2b; the engine was changed), and Araumi of the
@@ -1381,5 +1365,5 @@ decides whether they become a conflict case.
   which the investigation updated, for the user. The item's skeptic upheld conclusion C but
   found the line between the two kinds of instruction weaker than that: Rootweaver Druid's and
   Círdan the Shipwright's rulings have "each opponent" and "each player" instructions performed
-  one player at a time (both noted above), so Wizards' rulings on several players' processes
+  one player at a time (inconsistent entries above, not followed since Dec 23), so Wizards' rulings on several players' processes
   don't all agree with one another.

@@ -1350,10 +1350,6 @@ pub enum TurnOrderStart {
     You,
     /// "starting with the next opponent in turn order".
     NextOpponent,
-    /// The active player first, then the others in turn order (APNAP order, CR 101.4):
-    /// players who decide and act one at a time, each knowing what those before did
-    /// (Rootweaver Druid's rulings).
-    Active,
 }
 
 /// A direction around the table (CR 101.4: the next player in turn order is usually the

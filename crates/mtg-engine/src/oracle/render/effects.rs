@@ -901,7 +901,6 @@ impl Renderer<'_> {
                     }
                     (TurnOrderStart::You, SeatSide::Right) => "you and proceeding to the right",
                     (TurnOrderStart::NextOpponent, _) => "the next opponent in turn order",
-                    (TurnOrderStart::Active, _) => "the active player",
                 };
                 let w = self.player_filter_noun(who, Num::One);
                 // "Join forces — Starting with you, each player may pay any amount of mana."
