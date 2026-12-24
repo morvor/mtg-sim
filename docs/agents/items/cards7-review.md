@@ -47,7 +47,8 @@ Fix each, or make the parser refuse the text (an unsupported card is better than
 
 ## Part 2: the other new cards of tier `compiled`
 
-For each: why doesn't it pass the round trip? Render it, read the compiled form against the text and the rulings, fix the renderer or the compiler, and
+Start with `mtg-tools roundtrip --probe` (docs/ROUNDTRIP.md, "The probe"): it ranks the mismatches by how likely they are to be misreadings, and its
+committed list (`roundtrip-probe-1.hits.tsv`) was made before these cards were in the data. For each: why doesn't it pass the round trip? Render it, read the compiled form against the text and the rulings, fix the renderer or the compiler, and
 give the card a test when it does something no test shows. The review read them once and found nothing wrong with those not named above.
 
 ## What the round trip can't see
