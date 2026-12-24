@@ -13,7 +13,7 @@
 //! [`found_objects`]). Stickers on it stay with only one of the objects it becomes,
 //! chosen by its owner (CR 123.5c).
 
-use crate::ability::{Filter, LibraryPosition, Sel};
+use crate::ability::{Condition, Effect, Filter, LibraryPosition, Sel};
 use crate::card::{CardDb, CardDef};
 use crate::eval::Ctx;
 use crate::events::{Event, MoveCause};
@@ -376,6 +376,128 @@ pub fn picked_some(g: &Game, sel: &Sel, picked: &[Entity]) -> bool {
     !g.merges.left_together.is_empty()
         && matches!(sel, Sel::All(_) | Sel::Matching(..) | Sel::Choose { .. })
         && with_components_of(g, picked.to_vec()).len() != picked.len()
+}
+
+/// Carries out "If [`cond`], [`then`]. Otherwise, [`otherwise`]" when `cond` asks what the new
+/// object is that a melded or merged permanent became as it left the battlefield ("If it's a
+/// Spirit, put a +1/+1 counter on it"): an effect that finds that object finds each of its
+/// cards and does the same for each (CR 713.8c, 731.3c), so it's asked of each, and "it" then
+/// means those it's true of. (Register `an-if-about-the-cards-of-one-permanent-is-asked-of-each`.)
+/// Returns false, having done nothing, if `cond` isn't about several such cards.
+pub(crate) fn if_for_each(
+    g: &mut Game,
+    cond: &Condition,
+    then: &Effect,
+    otherwise: &Effect,
+    ctx: &mut Ctx,
+) -> bool {
+    if g.merges.left_together.is_empty() {
+        return false;
+    }
+    let Some(it) = asked_about(cond) else {
+        return false;
+    };
+    let cards = g.eval_sel_objects(it, ctx);
+    let whole = |o: &ObjectId| was_part_of(g, *o, ctx);
+    if cards.len() < 2
+        || whole(&cards[0]).is_none()
+        || cards.iter().any(|o| whole(o) != whole(&cards[0]))
+    {
+        return false;
+    }
+    let outer = ctx.left_out.clone();
+    let but = |some: &[ObjectId]| -> Vec<ObjectId> {
+        let others = cards.iter().filter(|o| !some.contains(o));
+        outer.iter().chain(others).copied().collect()
+    };
+    let mut true_of = Vec::new();
+    for card in &cards {
+        ctx.left_out = but(&[*card]);
+        if g.if_holds(cond, then, ctx) {
+            true_of.push(*card);
+        }
+    }
+    if true_of.is_empty() {
+        ctx.left_out = outer;
+        // (An instruction whose condition didn't hold wasn't done.)
+        if matches!(otherwise, Effect::Noop) {
+            ctx.prev_happened = false;
+        }
+        g.exec(otherwise, ctx);
+        return true;
+    }
+    let before = ctx.vars.clone();
+    ctx.left_out = but(&true_of);
+    g.exec(then, ctx);
+    let others: Vec<ObjectId> = but(&true_of)[outer.len()..].to_vec();
+    if !others.is_empty() {
+        // Each card's part starts with the same "it".
+        let after_then = std::mem::replace(&mut ctx.vars, before);
+        ctx.left_out = but(&others);
+        // What's done otherwise with the card is done with the others. (Anything else isn't
+        // done then: it was true of the object that was found.)
+        if acts_on(otherwise, it) {
+            g.exec(otherwise, ctx);
+        }
+        // What follows is about what each part made of its cards.
+        let among = |es: &[ObjectId], e: &Entity| e.object().is_some_and(|o| es.contains(&o));
+        for (v, mut es) in after_then {
+            let now = ctx.vars.entry(v).or_default();
+            if es != *now {
+                es.retain(|e| !among(&others, e));
+                now.retain(|e| !among(&true_of, e) && !es.contains(e));
+                es.append(now);
+                *now = es;
+            }
+        }
+    }
+    ctx.left_out = outer;
+    true
+}
+
+/// What `cond` asks about, if it's what an instruction or the trigger event found ("it").
+fn asked_about(cond: &Condition) -> Option<&Sel> {
+    match cond {
+        Condition::SelMatches(it @ (Sel::Var(_) | Sel::TriggerObject), _) => Some(it),
+        Condition::Not(c) => asked_about(c),
+        Condition::And(v) | Condition::Or(v) => v.iter().find_map(asked_about),
+        _ => None,
+    }
+}
+
+/// Whether `e` does something with `it`, what [`asked_about`] found.
+fn acts_on(e: &Effect, it: &Sel) -> bool {
+    let e = format!("{e:?}");
+    let mut names = vec![format!("{it:?}")];
+    if matches!(it, Sel::TriggerObject) {
+        // ("Return that card": what the permanent became.)
+        names.push(format!("{:?}", Sel::TriggerLki));
+    }
+    names.iter().any(|n| e.contains(n.as_str()))
+}
+
+/// The melded or merged permanent `o` is a card or token of: `o` is what that became as the
+/// permanent left the battlefield, or what the resolving spell or ability then made of it
+/// ("Exile target creature you control, then return that card to the battlefield").
+fn was_part_of(g: &Game, mut o: ObjectId, ctx: &Ctx) -> Option<ObjectId> {
+    loop {
+        let before = g.obj(o).prev?;
+        if g.obj(before).zone == Zone::Battlefield {
+            return is_merged(g, before).then_some(before);
+        }
+        // (Found there only if that was a public zone, CR 400.7.)
+        let moved_now = ctx.stack_obj.is_some_and(|s| o > s);
+        if !moved_now || !g.obj(before).zone.is_public() {
+            return None;
+        }
+        o = before;
+    }
+}
+
+/// Whether "it" means `e`, one of the objects it could be: not one left out meanwhile
+/// ([`if_for_each`]).
+pub(crate) fn is_meant(e: &Entity, ctx: &Ctx) -> bool {
+    ctx.left_out.is_empty() || e.object().is_none_or(|o| !ctx.left_out.contains(&o))
 }
 
 /// What each of `es` was before (`Sel::Before`), each object once: the cards a melded or

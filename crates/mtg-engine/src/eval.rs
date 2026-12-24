@@ -32,6 +32,11 @@ pub struct Ctx {
     /// variable with one of the cards means all of them (CR 713.8c, 731.3c).
     #[serde(default)]
     pub picked_some: Vec<Var>,
+    /// While an "if" about the cards a melded or merged permanent became is carried out for
+    /// some of them ("If it's a Spirit, put a +1/+1 counter on it"): the others, which "it"
+    /// doesn't mean meanwhile (`merge::if_for_each`; CR 713.8c, 731.3c).
+    #[serde(default)]
+    pub left_out: Vec<ObjectId>,
     pub nums: BTreeMap<Var, i64>,
     /// Each player's own running totals ([`Effect::AddToPlayerTally`],
     /// [`Value::PlayerTally`]): (variable, player, total).
@@ -1539,11 +1544,11 @@ impl Game {
                         *o = crate::zones::revealed_again(self, *o);
                     }
                 }
-                if ctx.picked_some.contains(v) {
-                    stored
-                } else {
-                    crate::merge::with_components_of(self, stored)
+                if !ctx.picked_some.contains(v) {
+                    stored = crate::merge::with_components_of(self, stored);
                 }
+                stored.retain(|e| crate::merge::is_meant(e, ctx));
+                stored
             }
             Sel::EventsDuring(w, cond) => crate::history_query::objects_during(self, w, cond, ctx)
                 .into_iter()
@@ -1617,6 +1622,7 @@ impl Game {
                     _ => true,
                 })
                 .map(Entity::Object)
+                .filter(|e| crate::merge::is_meant(e, ctx))
                 .collect(),
             // Last known information: a melded or merged permanent's own, not its cards'
             // (an effect that follows it to its new zone finds all of them, see

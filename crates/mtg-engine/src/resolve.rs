@@ -161,7 +161,9 @@ impl Game {
                 then,
                 otherwise,
             } => {
-                if self.if_holds(cond, then, ctx) {
+                if crate::merge::if_for_each(self, cond, then, otherwise, ctx) {
+                    // (About several cards that were one permanent: asked of each.)
+                } else if self.if_holds(cond, then, ctx) {
                     self.exec(then, ctx);
                 } else {
                     // "If it's a permanent card, you may put it onto the battlefield. If
@@ -3233,7 +3235,7 @@ impl Game {
                         _ => vec![followed],
                     };
                     for f in found {
-                        if !out.contains(&f) {
+                        if !out.contains(&f) && crate::merge::is_meant(&f, ctx) {
                             out.push(f);
                         }
                     }

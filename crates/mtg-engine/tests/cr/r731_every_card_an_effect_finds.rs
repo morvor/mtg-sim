@@ -29,22 +29,33 @@ fn gemrazer_over_bears(t: &mut TestGame, p: PlayerId) -> ObjectId {
 
 /// `p` casts Gemrazer (4/4) for its mutate cost, over their `creature`.
 fn gemrazer_over(t: &mut TestGame, p: PlayerId, creature: ObjectId) -> ObjectId {
+    mutate(t, p, "Gemrazer", creature, true);
+    assert_eq!(t.g.obj(creature).chars.name, "Gemrazer");
+    creature
+}
+
+/// `p` casts the creature `card` for its mutate cost, and puts it on top of or under their
+/// `creature`.
+fn mutate(t: &mut TestGame, p: PlayerId, card: &str, creature: ObjectId, on_top: bool) {
     // (A creature spell: in its controller's main phase.)
     let active = t.g.turn.active;
     t.set_step(p, Step::PrecombatMain);
-    let gem = t.hand(p, "Gemrazer");
+    let spell = t.hand(p, card);
     let pool = &mut t.g.players[p.idx()].mana_pool;
-    pool.add_type(ManaType::G, 3);
+    let before = pool.clone();
+    for m in [ManaType::W, ManaType::U, ManaType::G] {
+        pool.add_type(m, 3);
+    }
     t.g.turn.priority = Some(p);
-    t.cast(p, gem)
+    t.cast(p, spell)
         .method(CastMethod::Keyword(KeywordKind::Mutate))
         .target(creature)
         .go();
-    t.answer(p, DecisionKind::Option, Answer::Index(0));
+    t.g.players[p.idx()].mana_pool = before;
+    t.answer(p, DecisionKind::Option, Answer::Index(usize::from(!on_top)));
     t.resolve_all();
-    assert_eq!(t.g.obj(creature).chars.name, "Gemrazer");
+    assert!(merge::is_merged(&t.g, creature), "{}", t.dump_log());
     t.set_step(active, Step::PrecombatMain);
-    creature
 }
 
 /// How each is made, with the names of its cards.
@@ -424,4 +435,226 @@ fn cards_found_by_one_ability_twice_are_played_in_an_order_the_player_chooses() 
             .map(|s| t.g.obj(*s).chars.name.to_string())
             .collect();
     assert_eq!(spells, ["Llanowar Elves", "Craw Wurm"]);
+}
+
+/// `p` casts `spell` with the lands it needs, targeting `target`.
+fn resolve_at(t: &mut TestGame, p: PlayerId, spell: &str, lands: &[&str], target: ObjectId) {
+    for land in lands {
+        t.lands(p, land, 1);
+    }
+    let spell = t.hand(p, spell);
+    t.g.turn.priority = Some(p);
+    t.cast(p, spell).target(target).go();
+    t.resolve_all();
+}
+
+#[test]
+fn an_if_about_a_returned_creature_is_asked_of_each_of_its_cards() {
+    cr!("731.3c");
+    interp!("an-if-about-the-cards-of-one-permanent-is-asked-of-each");
+    ruling!(
+        "Essence Flux",
+        "Essence Flux checks whether the creature is a Spirit after it has returned from exile."
+    );
+    // Essence Flux: "Exile target creature you control, then return that card to the
+    // battlefield under its owner's control. If it's a Spirit, put a +1/+1 counter on it."
+    for on_top in [true, false] {
+        let mut t = TestGame::new(2);
+        let spirit = t.battlefield(P0, "Abuelo, Ancestral Echo");
+        mutate(&mut t, P0, "Sea-Dasher Octopus", spirit, on_top);
+        resolve_at(&mut t, P0, "Essence Flux", &["Island"], spirit);
+        for (name, counters) in [("Abuelo, Ancestral Echo", 1), ("Sea-Dasher Octopus", 0)] {
+            let back = t.named_on_battlefield(name);
+            assert_eq!(back.len(), 1, "{name}");
+            assert_eq!(t.counters(back[0], counters::PLUS1), counters, "{name}");
+        }
+    }
+    // Splash Portal: "Exile target creature you control, then return it to the battlefield
+    // under its owner's control. If that creature is a Bird, Frog, Otter, or Rat, draw a
+    // card." Drawing isn't done to the creatures: one card, for one Bird or for two.
+    for (mutating, creature, drawn) in [
+        ("Vulpikeet", "Memnite", 1),
+        ("Vulpikeet", "Birds of Paradise", 1),
+        ("Gemrazer", "Memnite", 0),
+    ] {
+        let mut t = TestGame::new(2);
+        let id = t.battlefield(P0, creature);
+        mutate(&mut t, P0, mutating, id, true);
+        resolve_at(&mut t, P0, "Splash Portal", &["Island"], id);
+        assert_eq!(t.named_on_battlefield(creature).len(), 1);
+        assert_eq!(t.hand_size(P0), drawn, "{mutating}, {creature}");
+    }
+}
+
+#[test]
+fn the_creature_card_of_a_melded_creature_comes_back_as_a_zombie() {
+    cr!("713.8c");
+    interp!("an-if-about-the-cards-of-one-permanent-is-asked-of-each");
+    // Lim-Dûl the Necromancer: "Whenever a creature an opponent controls dies, you may pay
+    // {1}{B}. If you do, return that card to the battlefield under your control. If it's a
+    // creature, it's a Zombie in addition to its other creature types."
+    let mut t = TestGame::new(2);
+    t.battlefield(P0, "Lim-Dûl the Necromancer");
+    t.lands(P0, "Swamp", 2);
+    let creature = township(&mut t, P1);
+    t.g.destroy(creature, None);
+    t.answer_yes(P0, true);
+    t.resolve_all();
+    for (name, zombie) in [("Hanweir Garrison", true), ("Hanweir Battlements", false)] {
+        let back = t.named_on_battlefield(name);
+        assert_eq!(back.len(), 1, "{name}");
+        assert_eq!(t.g.obj(back[0]).controller, P0);
+        assert_eq!(
+            t.g.obj(back[0]).chars.has_subtype("Zombie"),
+            zombie,
+            "{name}"
+        );
+    }
+}
+
+#[test]
+fn only_the_cards_it_is_true_of_are_moved() {
+    cr!("731.3c");
+    interp!("an-if-about-the-cards-of-one-permanent-is-asked-of-each");
+    ruling!(
+        "Oathkeeper, Takeno's Daisho",
+        "Oathkeeper's second ability checks whether the card's creature type is Samurai, not whether the creature was a Samurai when it left the battlefield."
+    );
+    // Oathkeeper: "Whenever equipped creature dies, return that card to the battlefield under
+    // your control if it's a Samurai card."
+    for on_top in [true, false] {
+        let mut t = TestGame::new(2);
+        let samurai = t.battlefield(P0, "Kitsune Blademaster");
+        mutate(&mut t, P0, "Gemrazer", samurai, on_top);
+        let oathkeeper = t.battlefield(P0, "Oathkeeper, Takeno's Daisho");
+        t.g.attach(oathkeeper, samurai.into());
+        t.g.destroy(samurai, None);
+        t.resolve_all();
+        assert_eq!(t.named_on_battlefield("Kitsune Blademaster").len(), 1);
+        assert_eq!(count(&t, Zone::Graveyard(P0), "Gemrazer"), 1);
+    }
+    // A manifested Lightning Bolt with a creature card under it, face down too (CR 731.2f).
+    let face_down = |t: &mut TestGame| {
+        t.library_top(P0, "Lightning Bolt");
+        let manifest = t.hand(P0, "Soul Summons");
+        t.lands(P0, "Plains", 2);
+        t.cast(P0, manifest).go();
+        t.resolve_all();
+        let bolt = t.g.battlefield.iter().copied();
+        let bolt = bolt.into_iter().find(|o| t.g.obj(*o).face_down).unwrap();
+        mutate(t, P0, "Sea-Dasher Octopus", bolt, false);
+        assert!(t.g.obj(bolt).face_down);
+        t.g.destroy(bolt, None);
+        t.resolve_all();
+    };
+    // Yarus, Roar of the Old Gods: "Whenever a face-down creature you control dies, return it
+    // to the battlefield face down under its owner's control if it's a permanent card, then
+    // turn it face up."
+    let mut t = TestGame::new(2);
+    t.battlefield(P0, "Yarus, Roar of the Old Gods");
+    face_down(&mut t);
+    let octopus = t.named_on_battlefield("Sea-Dasher Octopus");
+    assert_eq!(octopus.len(), 1);
+    assert!(!t.g.obj(octopus[0]).face_down);
+    assert_eq!(count(&t, Zone::Graveyard(P0), "Lightning Bolt"), 1);
+    // Cryptic Pursuit: "Whenever a face-down creature you control dies, exile it if it's an
+    // instant or sorcery card. You may cast that card until the end of your next turn."
+    let mut t = TestGame::new(2);
+    t.battlefield(P0, "Cryptic Pursuit");
+    face_down(&mut t);
+    assert_eq!(count(&t, Zone::Graveyard(P0), "Sea-Dasher Octopus"), 1);
+    let bolt = t.g.find_in_zone(Zone::Exile, "Lightning Bolt");
+    assert_eq!(bolt.len(), 1);
+    t.lands(P0, "Mountain", 1);
+    t.cast(P0, bolt[0]).target(P1).go();
+    t.resolve_all();
+    assert_eq!(t.life(P1), 17);
+}
+
+#[test]
+fn an_if_about_an_exiled_creature_is_asked_of_each_of_its_cards() {
+    cr!("731.3c", "702.62a");
+    interp!("an-if-about-the-cards-of-one-permanent-is-asked-of-each");
+    // Deicide: "Exile target enchantment. If the exiled card is a God card, search its
+    // controller's graveyard, hand, and library for any number of cards with the same name as
+    // that card and exile them. Then that player shuffles."
+    let mut t = TestGame::new(2);
+    t.battlefield(P1, "Khalni Hydra"); // (Eight {G}: Nylea is a creature.)
+    let god = t.battlefield(P1, "Nylea, Keen-Eyed");
+    mutate(&mut t, P1, "Gemrazer", god, false);
+    for name in ["Nylea, Keen-Eyed", "Gemrazer"] {
+        t.graveyard(P1, name);
+    }
+    resolve_at(&mut t, P0, "Deicide", &["Plains", "Plains"], god);
+    assert_eq!(count(&t, Zone::Exile, "Nylea, Keen-Eyed"), 2);
+    assert_eq!(count(&t, Zone::Exile, "Gemrazer"), 1);
+    assert_eq!(count(&t, Zone::Graveyard(P1), "Gemrazer"), 1);
+    // Suspend: "Exile target creature and put two time counters on it. If it doesn't have
+    // suspend, it gains suspend." Riftwing Cloudskate has it: one time counter is removed
+    // from each at the beginning of its owner's upkeep.
+    let mut t = TestGame::new(2);
+    let creature = t.battlefield(P1, "Riftwing Cloudskate");
+    mutate(&mut t, P1, "Gemrazer", creature, true);
+    resolve_at(&mut t, P0, "Suspend", &["Island"], creature);
+    t.advance_to(P1, Step::Upkeep);
+    t.resolve_all();
+    for name in ["Riftwing Cloudskate", "Gemrazer"] {
+        let exiled = t.g.find_in_zone(Zone::Exile, name);
+        assert_eq!(exiled.len(), 1, "{name}");
+        assert_eq!(t.counters(exiled[0], "time"), 1, "{name}");
+    }
+}
+
+#[test]
+fn what_is_done_otherwise_is_done_with_the_other_cards() {
+    cr!("731.3c", "608.2c");
+    interp!("an-if-about-the-cards-of-one-permanent-is-asked-of-each");
+    // No card has an "Otherwise" that could be done with one of the cards only (Hallowed
+    // Respite asks who controls the returned creature), so here are two that do.
+    let returned = |otherwise: &str| {
+        let text = format!(
+            "Exile target creature you control, then return that card to the battlefield under \
+             its owner's control. {otherwise}"
+        );
+        let mut t = TestGame::new(2);
+        let spirit = t.battlefield(P0, "Abuelo, Ancestral Echo");
+        mutate(&mut t, P0, "Sea-Dasher Octopus", spirit, true);
+        let flux =
+            super::r105_util::card_from_text("Half an Essence Flux", "{U}", "Instant", None, &text);
+        let flux = t.custom(P0, flux, Zone::Hand(P0));
+        t.lands(P0, "Island", 1);
+        t.cast(P0, flux).target(spirit).go();
+        t.resolve_all();
+        t
+    };
+    let t = returned("If it's a Spirit, put a +1/+1 counter on it. Otherwise, tap it.");
+    for (name, spirit) in [
+        ("Abuelo, Ancestral Echo", true),
+        ("Sea-Dasher Octopus", false),
+    ] {
+        let back = t.named_on_battlefield(name)[0];
+        assert_eq!(
+            t.counters(back, counters::PLUS1),
+            u32::from(spirit),
+            "{name}"
+        );
+        assert_eq!(t.g.obj(back).tapped, !spirit, "{name}");
+    }
+    // What follows is about both again.
+    for otherwise in ["", " Otherwise, tap it."] {
+        let t = returned(&format!(
+            "If it's a Spirit, put a +1/+1 counter on it.{otherwise} It gains haste until end of \
+             turn."
+        ));
+        for name in ["Abuelo, Ancestral Echo", "Sea-Dasher Octopus"] {
+            let back = t.named_on_battlefield(name)[0];
+            assert!(
+                t.g.obj(back).has_keyword(KeywordKind::Haste),
+                "{name}{otherwise}"
+            );
+        }
+    }
+    // What isn't done with the cards: one of them is a Spirit, so it's not otherwise.
+    let t = returned("If it's a Spirit, you gain 1 life. Otherwise, you lose 3 life.");
+    assert_eq!(t.life(P0), 21);
 }

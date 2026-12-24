@@ -9,13 +9,13 @@ Sections:
 - [Decided by the user](#decided-by-the-user) (143): the user chose the reading, newest first, by date: the user's own words where the entry quotes them, the reading chosen, the alternatives not chosen, and marks of low confidence ("for now", "not sure", "tentatively", ...) or of being on the "Revisit later" list.
 - [Decided by the sources](#decided-by-the-sources) (60): a Wizards ruling, a rule of the Comprehensive Rules or a dated change answers the question, and the entry says so; one line each, with that basis.
 - [Decided by the coordinator or a worker](#decided-by-the-coordinator-or-a-worker) (115): everything else decided: calls the coordinator, a worker or a review made, most of them defaults for choices an agent leaves unanswered. Those whose entry names no decider are listed apart; one line each, with the entry's reasoning.
-- [Provisional](#provisional) (65): calls a reasonable judge could make the other way, awaiting the user.
+- [Provisional](#provisional) (66): calls a reasonable judge could make the other way, awaiting the user.
 - [Revisit later](#revisit-later) (11): readings the user accepted for now but wants to look at again before the project is called done, copied from the finish-line plan.
 - [Ruling discrepancies](#ruling-discrepancies) (95): Wizards rulings the engine doesn't follow in full, or tests on another card than the one the data attaches them to, by kind and review status; a human checks each and reports the erroneous ones to Wizards.
 - [Policies the user set](#policies-the-user-set) (12): standing rules the user set for whole classes of cases (which source wins, who chooses), drawn from their register entries: the user-decided entries of kind policy whose Affects line names more than one case.
 - [Needs a source line](#needs-a-source-line) (0): decided entries whose words about who decided this file can't read; they need a "Decided by ..." line in the usual form, and are never guessed.
 
-383 register entries: 143 decided by the user, 60 by the sources, 115 by the coordinator or a worker (1 of them naming no decider), 65 provisional, 0 needing a source line.
+384 register entries: 143 decided by the user, 60 by the sources, 115 by the coordinator or a worker (1 of them naming no decider), 66 provisional, 0 needing a source line.
 
 ## Decided by the user
 
@@ -969,6 +969,9 @@ Awaiting the user.
 - **`madness-card-found-only-where-its-ability-put-it`**: Effects that refer to a discarded card find it after madness only where the madness ability put it, not where another effect moved it before (interpretation, [zones-objects](interpretations/zones-objects.md#madness-card-found-only-where-its-ability-put-it-effects-that-refer-to-a-discarded-card-find-it-after-madness-only-where-the-madness-ability-put-it-not-where-another-effect-moved-it-before))
   - Question: Fiery Temper is discarded into exile, and with its madness ability on the stack another effect puts it from exile into its owner's graveyard (Wasteland Strangler). The madness ability then resolves and does nothing. …
   - Reading proposed: Provisional (work item xmage-tests-1, Dec 24). No to both. The exception is for the move the madness ability makes as it resolves; a card another effect moved is a new object, as 400.7 has it.
+- **`an-if-about-the-cards-of-one-permanent-is-asked-of-each`**: "If it's a Spirit" about the object a melded or merged permanent became is asked of each of its cards, and what follows is done with those it's true of (interpretation, [zones-objects](interpretations/zones-objects.md#an-if-about-the-cards-of-one-permanent-is-asked-of-each-if-its-a-spirit-about-the-object-a-melded-or-merged-permanent-became-is-asked-of-each-of-its-cards-and-what-follows-is-done-with-those-its-true-of))
+  - Question: Sea-Dasher Octopus has mutated onto Abuelo, Ancestral Echo, a Spirit, and Essence Flux exiles that creature: "return that card to the battlefield under its owner's control. If it's a Spirit, put a +1/+1 counter on it." …
+  - Reading proposed: Provisional (review of work item xmage-tests-1, Dec 24). Each card is asked about on its own. What the instruction does with "it" is done with the cards the condition is true of, at the same time, and what "Otherwise" does with "it" with the others: only Abuelo gets a counter, only the Samurai card returns. …
 
 ## Revisit later
 
