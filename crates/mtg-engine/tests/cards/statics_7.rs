@@ -237,6 +237,89 @@ fn venser_counts_only_a_cast_from_your_hand() {
 }
 
 #[test]
+fn venser_looks_at_whose_hand_it_was_cast_from() {
+    cr!("400.3", "614.1c", "616.1b");
+    // Silent-Blade Oni: "Whenever this creature deals combat damage to a player, look at
+    // that player's hand. You may cast a spell from among those cards without paying its
+    // mana cost."
+    let oni = |theirs: bool| {
+        let mut t = TestGame::new(2);
+        t.battlefield(P0, "Venser, Visionary Traveler");
+        let (attacker, victim) = if theirs { (P1, P0) } else { (P0, P1) };
+        let blade = t.battlefield(attacker, "Silent-Blade Oni");
+        let bears = t.hand(victim, "Grizzly Bears");
+        if theirs {
+            t.advance_to(P1, Step::PrecombatMain);
+        }
+        t.answer_yes(attacker, true);
+        t.answer_choose(attacker, &[bears.into()]);
+        declare(&mut t, &[(blade, victim.into())]);
+        t.advance_to_step(Step::CombatDamage);
+        t.resolve();
+        assert_eq!(t.stack_len(), 1, "the Bears are being cast");
+        (t, bears)
+    };
+    // Cast from your hand by an opponent, and it enters under your control (Gather
+    // Specimens): no counters.
+    let (mut t, bears) = oni(true);
+    let specimens = t.hand(P0, "Gather Specimens");
+    rich(&mut t, P0);
+    t.cast(P0, specimens).go();
+    t.resolve_all();
+    let o = t.obj_now(bears);
+    assert_eq!((o.zone, o.controller), (Zone::Battlefield, P0));
+    assert_eq!(t.counters(bears, P1P1), 0);
+    // Cast by you from an opponent's hand: two.
+    let (mut t, bears) = oni(false);
+    t.resolve_all();
+    let o = t.obj_now(bears);
+    assert_eq!((o.zone, o.controller), (Zone::Battlefield, P0));
+    assert_eq!(t.counters(bears, P1P1), 2);
+}
+
+#[test]
+fn venser_counts_what_enters_as_a_creature() {
+    cr!("614.12", "701.40a", "702.37c", "305.1", "616.1c");
+    // Manifested: a creature that wasn't cast.
+    let mut t = TestGame::new(2);
+    t.battlefield(P0, "Venser, Visionary Traveler");
+    t.library_top(P0, "Sol Ring");
+    cast_from_hand(&mut t, P0, "Soul Summons");
+    let manifested: Vec<ObjectId> =
+        t.g.permanents()
+            .filter(|o| o.face_down)
+            .map(|o| o.id)
+            .collect();
+    assert_eq!(manifested.len(), 1);
+    assert_eq!(t.counters(manifested[0], P1P1), 2);
+    // Cast face down from your hand.
+    let morph = t.hand(P0, "Battering Craghorn");
+    t.cast(P0, morph)
+        .method(mtg_engine::object::CastMethod::FaceDown(KeywordKind::Morph))
+        .go();
+    t.resolve_all();
+    assert!(t.on_battlefield(morph));
+    assert_eq!(t.counters(morph, P1P1), 0);
+    // A land that's a creature is played, not cast.
+    let arbor = t.hand(P0, "Dryad Arbor");
+    t.play_land(P0, arbor).unwrap();
+    assert_eq!(t.counters(arbor, P1P1), 2);
+    // An artifact is a creature as it enters with March of the Machines.
+    t.battlefield(P1, "March of the Machines");
+    let heart = t.enter(P0, "Coldsteel Heart");
+    assert_eq!(t.counters(heart, P1P1), 2);
+    // A creature card that enters as a copy of a noncreature artifact isn't a creature.
+    let mut t = TestGame::new(2);
+    t.battlefield(P0, "Venser, Visionary Traveler");
+    let ring = t.battlefield(P0, "Sol Ring");
+    t.answer_yes(P0, true);
+    t.answer_choose(P0, &[ring.into()]);
+    let metamorph = t.enter(P0, "Phyrexian Metamorph");
+    assert_eq!(t.obj_now(metamorph).chars.name, "Sol Ring");
+    assert_eq!(t.counters(metamorph, P1P1), 0);
+}
+
+#[test]
 fn venser_returns_the_exiled_card_at_the_next_end_step() {
     cr!("603.7b", "400.7", "513.1");
     release_note!("Venser, Visionary Traveler", "59095b56");
@@ -389,6 +472,99 @@ fn dominion_saboteur_copying_a_copy_or_a_token() {
 }
 
 #[test]
+fn dominion_saboteur_copying_planeswalkers_sagas_and_spacecraft() {
+    cr!("306.5b", "715.3a", "715.2b", "122.6a", "707.5", "616.1");
+    ruling!(
+        "Dominion Saboteur",
+        "Any \"As [this permanent] enters\" or \"[This permanent] enters with\" abilities of the chosen permanent will also work."
+    );
+    let copy_of = |t: &mut TestGame, what: ObjectId| {
+        t.answer_yes(P0, true);
+        t.answer_choose(P0, &[what.into()]);
+        t.enter(P0, "Dominion Saboteur")
+    };
+    // Gideon Blackblade, a creature during his controller's turn: his own four loyalty
+    // counters and the six.
+    let mut t = TestGame::new(2);
+    let gideon = t.battlefield(P0, "Gideon Blackblade");
+    t.g.obj_mut(gideon).counters.insert("loyalty".into(), 6);
+    t.g.dirty = true;
+    let copy = copy_of(&mut t, gideon);
+    assert_eq!(t.counters(copy, "loyalty"), 10);
+    // A creature Saga with a lore counter: its own first one and the copied one, so the
+    // abilities of chapters I and II trigger.
+    let mut t = TestGame::new(2);
+    let shiva = t.battlefield(P1, "Summon: Shiva");
+    t.g.obj_mut(shiva).counters.insert("lore".into(), 1);
+    t.g.dirty = true;
+    let copy = copy_of(&mut t, shiva);
+    t.settle();
+    assert_eq!((t.counters(copy, "lore"), t.stack_len()), (2, 2));
+    // A Spacecraft's charge counters, and Zefram's two for a Spacecraft you control.
+    let mut t = TestGame::new(2);
+    t.battlefield(P0, "Zefram Cochrane, Warp Pioneer");
+    let ship = t.battlefield(P1, "Debris Field Crusher");
+    t.g.obj_mut(ship).counters.insert("charge".into(), 5);
+    t.g.dirty = true;
+    let copy = copy_of(&mut t, ship);
+    assert_eq!(t.counters(copy, "charge"), 7);
+    // Effects that change how many counters it enters with count these, kind by kind:
+    // Hardened Scales adds a +1/+1 counter, Dr. M'Benga doubles both kinds.
+    for (modifier, n) in [("Hardened Scales", (3, 1)), ("Dr. Joseph M'Benga", (4, 2))] {
+        let mut t = TestGame::new(2);
+        t.battlefield(P0, modifier);
+        let bears = t.battlefield(P1, "Grizzly Bears");
+        t.g.obj_mut(bears).counters.insert(P1P1.into(), 2);
+        t.g.obj_mut(bears).counters.insert("flying".into(), 1);
+        t.g.dirty = true;
+        let copy = copy_of(&mut t, bears);
+        assert_eq!(
+            (t.counters(copy, P1P1), t.counters(copy, "flying")),
+            n,
+            "{modifier}"
+        );
+    }
+}
+
+#[test]
+fn dominion_saboteurs_counters_are_lost_to_a_later_copy_effect() {
+    cr!("707.9e", "616.1c");
+    interp!("enters-with-if-it-copied-lost-to-a-later-copy-effect");
+    // It enters as a copy of a Clone that copied nothing, which has two +1/+1 counters, and
+    // the Clone's ability has it enter as a copy of a Hill Giant.
+    let mut t = TestGame::new(2);
+    t.answer_yes(P1, false);
+    let clone = t.battlefield(P1, "Clone");
+    t.g.obj_mut(clone).counters.insert(P1P1.into(), 2);
+    let giant = t.battlefield(P1, "Hill Giant");
+    t.g.obj_mut(giant).counters.insert("flying".into(), 1);
+    t.g.dirty = true;
+    for what in [clone, giant] {
+        t.answer_yes(P0, true);
+        t.answer_choose(P0, &[what.into()]);
+    }
+    let copy = t.enter(P0, "Dominion Saboteur");
+    let o = t.obj_now(copy);
+    assert_eq!(o.chars.name, "Hill Giant");
+    assert!(o.counters.values().all(|n| *n == 0), "{:?}", o.counters);
+    // A Saboteur that copied nothing, instead of the Clone: the copied ability's own
+    // counters are those of the Giant.
+    let mut t = TestGame::new(2);
+    let first = t.battlefield(P1, "Dominion Saboteur");
+    t.g.obj_mut(first).counters.insert(P1P1.into(), 2);
+    let giant = t.battlefield(P1, "Hill Giant");
+    t.g.obj_mut(giant).counters.insert("flying".into(), 1);
+    t.g.dirty = true;
+    for what in [first, giant] {
+        t.answer_yes(P0, true);
+        t.answer_choose(P0, &[what.into()]);
+    }
+    let copy = t.enter(P0, "Dominion Saboteur");
+    assert_eq!(t.obj_now(copy).chars.name, "Hill Giant");
+    assert_eq!((t.counters(copy, P1P1), t.counters(copy, "flying")), (0, 1));
+}
+
+#[test]
 fn kira_nerys_puts_creatures_into_the_attack() {
     cr!("508.4", "508.4c", "614.12", "614.12a");
     ruling!(
@@ -429,13 +605,12 @@ fn kira_nerys_puts_creatures_into_the_attack() {
 
 #[test]
 fn kira_nerys_lets_an_effect_say_what_is_attacked() {
-    cr!("508.4e", "508.4d");
+    cr!("508.4e", "702.116a");
     ruling!(
         "Kira Nerys, Firebrand",
         "In those cases, the creature will enter attacking that player or permanent and you won't get to choose."
     );
-    // Hero of Bladehold's Soldiers choose freely; Geist of Saint Traft's Angel too. A
-    // myriad token attacks the player the ability names.
+    // A myriad token attacks the player its ability names.
     let mut t = TestGame::new(3);
     t.battlefield(P0, "Kira Nerys, Firebrand");
     let myriad = t.battlefield(P0, "Herald of the Host");
@@ -450,6 +625,138 @@ fn kira_nerys_lets_an_effect_say_what_is_attacked() {
     assert_eq!(copies.len(), 1);
     assert_eq!(attacked_by(&t, copies[0]), Some(P2.into()));
     assert!(t.obj_now(copies[0]).tapped);
+}
+
+#[test]
+fn kira_nerys_looks_at_creatures_as_they_would_enter() {
+    cr!("614.12", "616.1b", "616.1c", "506.3a");
+    let start = || {
+        let mut t = TestGame::new(2);
+        let kira = t.battlefield(P0, "Kira Nerys, Firebrand");
+        (t, kira)
+    };
+    // An opponent's creature that enters under your control instead (Gather Specimens).
+    let (mut t, kira) = start();
+    declare(&mut t, &[(kira, P1.into())]);
+    cast_from_hand(&mut t, P0, "Gather Specimens");
+    let giant = t.enter(P1, "Hill Giant");
+    let o = t.obj_now(giant);
+    assert_eq!((o.controller, o.tapped), (P0, true));
+    assert_eq!(attacked_by(&t, giant), Some(P1.into()));
+    // An artifact that's a creature as it enters.
+    let (mut t, kira) = start();
+    t.battlefield(P1, "March of the Machines");
+    declare(&mut t, &[(kira, P1.into())]);
+    let heart = t.enter(P0, "Coldsteel Heart");
+    assert_eq!(attacked_by(&t, heart), Some(P1.into()));
+    // A creature card that enters as a copy of an artifact, and of a creature.
+    for (copied, attacks) in [("Sol Ring", false), ("Grizzly Bears", true)] {
+        let (mut t, kira) = start();
+        let what = t.battlefield(P1, copied);
+        declare(&mut t, &[(kira, P1.into())]);
+        t.answer_yes(P0, true);
+        t.answer_choose(P0, &[what.into()]);
+        let copy = t.enter(P0, "Phyrexian Metamorph");
+        let o = t.obj_now(copy);
+        assert_eq!((o.chars.name.as_str(), o.tapped), (copied, attacks));
+        assert_eq!(attacked_by(&t, copy).is_some(), attacks);
+    }
+    // Kira herself: her ability isn't about only her.
+    let mut t = TestGame::new(2);
+    let bears = t.battlefield(P0, "Grizzly Bears");
+    declare(&mut t, &[(bears, P1.into())]);
+    let kira = t.enter(P0, "Kira Nerys, Firebrand");
+    assert!(!t.obj_now(kira).tapped);
+    assert_eq!(attacked_by(&t, kira), None);
+}
+
+#[test]
+fn kira_nerys_needs_an_attacking_creature_you_control() {
+    cr!("506.4", "508.4d", "511.3");
+    // The attacking creature has left the battlefield.
+    let mut t = TestGame::new(2);
+    t.battlefield(P0, "Kira Nerys, Firebrand");
+    let bears = t.battlefield(P0, "Grizzly Bears");
+    declare(&mut t, &[(bears, P1.into())]);
+    cast_at(&mut t, P1, "Murder", bears);
+    let late = t.enter(P0, "Hill Giant");
+    assert!(!t.obj_now(late).tapped);
+    // After blockers: an unblocked creature. In the end of combat step it's still attacking.
+    let mut t = TestGame::new(2);
+    let kira = t.battlefield(P0, "Kira Nerys, Firebrand");
+    let wall = t.battlefield(P1, "Wall of Stone");
+    declare(&mut t, &[(kira, P1.into())]);
+    t.answer(
+        P1,
+        DecisionKind::Blockers,
+        Answer::Blockers(vec![(wall, kira)]),
+    );
+    t.advance_to_step(Step::DeclareBlockers);
+    let giant = t.enter(P0, "Hill Giant");
+    t.advance_to_step(Step::EndOfCombat);
+    // (Kira gave it +1/+1 as it entered.)
+    assert_eq!((t.life(P1), attacked_by(&t, giant)), (16, Some(P1.into())));
+    let last = t.enter(P0, "Hill Giant");
+    assert_eq!(attacked_by(&t, last), Some(P1.into()));
+    // A teammate's attacking creature isn't one you control.
+    let mut t = TestGame::with_config(
+        4,
+        GameConfig {
+            variant: Variant::TwoHeadedGiant,
+            teams: Some(vec![0, 0, 1, 1]),
+            ..Default::default()
+        },
+    );
+    t.battlefield(P0, "Kira Nerys, Firebrand");
+    let bears = t.battlefield(P1, "Grizzly Bears");
+    for p in [P0, P1] {
+        let attack = Answer::Attackers(vec![(bears, P2.into())]);
+        t.answer(p, DecisionKind::Attackers, attack);
+    }
+    t.advance_to_step(Step::DeclareAttackers);
+    assert_eq!(attacked_by(&t, bears), Some(P2.into()));
+    let mine = t.enter(P0, "Hill Giant");
+    assert!(!t.obj_now(mine).tapped);
+}
+
+#[test]
+fn kira_nerys_chooses_for_each_creature() {
+    cr!("508.4", "614.12a", "616.1", "614.5");
+    ruling!(
+        "Kira Nerys, Firebrand",
+        "you choose which opponent, planeswalker, or battle it's attacking as it enters."
+    );
+    // Two tokens created at once, with two Kiras: one attacks a planeswalker, the other
+    // another player.
+    let mut t = TestGame::new(3);
+    let kira = t.battlefield(P0, "Kira Nerys, Firebrand");
+    let mut other = (*card("Kira Nerys, Firebrand")).clone();
+    other.faces[0].chars.supertypes = Default::default();
+    t.place_def(P0, Arc::new(other), Zone::Battlefield);
+    let jace = t.battlefield(P1, "Jace Beleren");
+    declare(&mut t, &[(kira, P1.into())]);
+    t.answer_choose(P0, &[jace.into()]);
+    t.answer_choose(P0, &[P2.into()]);
+    cast_from_hand(&mut t, P0, "Raise the Alarm");
+    let soldiers = t.named_on_battlefield("Soldier Token");
+    let mut attacked: Vec<Option<Entity>> = soldiers.iter().map(|s| attacked_by(&t, *s)).collect();
+    attacked.sort_by_key(|e| *e != Some(jace.into()));
+    assert_eq!(attacked, [Some(jace.into()), Some(P2.into())]);
+    // Archelos: "As long as Archelos is untapped, other permanents enter untapped." The
+    // creature's controller chooses the order; attacking stays.
+    let mut tapped = Vec::new();
+    for first in [0usize, 1] {
+        let mut t = TestGame::new(2);
+        let kira = t.battlefield(P0, "Kira Nerys, Firebrand");
+        t.battlefield(P1, "Archelos, Lagoon Mystic");
+        declare(&mut t, &[(kira, P1.into())]);
+        t.answer(P0, DecisionKind::Replacement, Answer::Index(first));
+        let giant = t.enter(P0, "Hill Giant");
+        assert_eq!(attacked_by(&t, giant), Some(P1.into()));
+        tapped.push(t.obj_now(giant).tapped);
+    }
+    tapped.sort();
+    assert_eq!(tapped, [false, true]);
 }
 
 #[test]
@@ -527,6 +834,42 @@ fn overflow_submatrix_finality_counters_work_without_abilities_and_on_noncreatur
     assert!(t.in_exile("Sol Ring"));
     cast_at(&mut t, P0, "Murder", bears);
     assert!(t.in_exile("Serra Angel"));
+}
+
+#[test]
+fn overflow_submatrix_leaves_before_the_spell_resolves() {
+    cr!("614.1c", "601.3");
+    let mut t = TestGame::new(2);
+    let submatrix = t.battlefield(P0, "Overflow Submatrix");
+    let myr = t.graveyard(P0, "Darksteel Myr");
+    rich(&mut t, P0);
+    t.cast(P0, myr).go();
+    cast_at(&mut t, P1, "Murder", submatrix);
+    assert!(!t.on_battlefield(submatrix));
+    assert!(t.on_battlefield(myr));
+    assert_eq!(t.counters(myr, "finality"), 1);
+    // Another effect that lets you cast it from there: no counter.
+    let mut t = TestGame::new(2);
+    let submatrix = t.battlefield(P0, "Overflow Submatrix");
+    let lurrus = t.battlefield(P0, "Lurrus of the Dream-Den");
+    let memnite = t.graveyard(P0, "Memnite");
+    let thopter = t.graveyard(P0, "Ornithopter");
+    t.answer_choose(P0, &[lurrus.into()]);
+    t.cast(P0, memnite).go();
+    t.resolve_all();
+    assert_eq!(t.counters(memnite, "finality"), 0);
+    t.cast(P0, thopter).go();
+    t.resolve_all();
+    assert_eq!(t.counters(thopter, "finality"), 1);
+    let _ = submatrix;
+    // Not during another player's turn.
+    let mut t = TestGame::new(2);
+    t.battlefield(P0, "Overflow Submatrix");
+    t.battlefield(P0, "Leyline of Anticipation");
+    let memnite = t.graveyard(P0, "Memnite");
+    t.set_step(P1, Step::PrecombatMain);
+    t.g.turn.priority = Some(P0);
+    assert!(t.cast(P0, memnite).try_go().is_err());
 }
 
 // --- Triggers again --------------------------------------------------------------------
@@ -688,16 +1031,13 @@ fn lwaxana_troi_makes_a_creatures_abilities_trigger_again() {
     cast_from_hand(&mut t, P0, "Angel's Mercy");
     assert_eq!((t.counters(mate, P1P1), t.counters(other, P1P1)), (2, 1));
     // It lasts while she stays tapped, over your untap step if you choose.
-    t.answer_yes(P0, false);
     t.advance_to(P1, Step::Upkeep);
-    t.clear_answers();
-    t.answer_yes(P0, true);
+    t.answer_yes(P0, false);
     t.advance_to(P0, Step::PrecombatMain);
-    let tapped = t.obj_now(troi).tapped;
+    assert!(t.obj_now(troi).tapped);
     let before = t.counters(mate, P1P1);
     cast_from_hand(&mut t, P0, "Angel's Mercy");
-    let n = if tapped { 2 } else { 1 };
-    assert_eq!(t.counters(mate, P1P1), before + n);
+    assert_eq!(t.counters(mate, P1P1), before + 2);
     // Untapped: over, even once she's tapped again.
     t.g.untap(troi);
     let before = t.counters(mate, P1P1);
@@ -725,6 +1065,75 @@ fn lwaxana_troi_untapped_before_the_ability_resolves() {
     t.g.tap(troi);
     cast_from_hand(&mut t, P0, "Angel's Mercy");
     assert_eq!(t.counters(mate, P1P1), 1);
+}
+
+#[test]
+fn lwaxana_troi_and_a_creature_that_dies() {
+    cr!("603.2d", "603.10a", "611.2b", "603.6c");
+    let start = || {
+        let mut t = TestGame::new(2);
+        let troi = t.battlefield(P0, "Lwaxana Troi, Charming Guest");
+        let traveler = t.battlefield(P0, "Doomed Traveler");
+        rich(&mut t, P0);
+        t.activate(P0, troi, 0, &[traveler.into()]).unwrap();
+        t.resolve_all();
+        (t, troi, traveler)
+    };
+    let spirits = |t: &TestGame| t.named_on_battlefield("Spirit Token").len();
+    // "When this creature dies, create a 1/1 white Spirit creature token with flying."
+    let (mut t, _, traveler) = start();
+    cast_at(&mut t, P1, "Murder", traveler);
+    assert_eq!(spirits(&t), 2);
+    // Both die at once: she was tapped as it died.
+    let (mut t, ..) = start();
+    t.set_step(P1, Step::PrecombatMain);
+    cast_from_hand(&mut t, P1, "Wrath of God");
+    assert_eq!(spirits(&t), 2);
+    // She dies first.
+    let (mut t, troi, traveler) = start();
+    cast_at(&mut t, P1, "Murder", troi);
+    cast_at(&mut t, P1, "Murder", traveler);
+    assert_eq!(spirits(&t), 1);
+}
+
+#[test]
+fn lwaxana_troi_and_changes_of_control() {
+    cr!("603.2d", "611.2b", "611.2c");
+    let gain = |t: &mut TestGame, p: PlayerId| {
+        cast_from_hand(t, p, "Angel's Mercy");
+    };
+    // Two of her ("an additional time" each), and the creature under another player's
+    // control: its abilities still trigger additional times.
+    let mut t = TestGame::new(2);
+    let troi = t.battlefield(P0, "Lwaxana Troi, Charming Guest");
+    let mut second = (*card("Lwaxana Troi, Charming Guest")).clone();
+    second.faces[0].chars.supertypes = Default::default();
+    let second = t.place_def(P0, Arc::new(second), Zone::Battlefield);
+    let mate = t.battlefield(P0, "Ajani's Pridemate");
+    rich(&mut t, P0);
+    for her in [troi, second] {
+        t.activate(P0, her, 0, &[mate.into()]).unwrap();
+        t.resolve_all();
+    }
+    gain(&mut t, P0);
+    assert_eq!(t.counters(mate, P1P1), 3);
+    t.set_step(P1, Step::PrecombatMain);
+    cast_at(&mut t, P1, "Control Magic", mate);
+    gain(&mut t, P1);
+    assert_eq!(t.counters(mate, P1P1), 6);
+    // Another player controls her, still tapped.
+    let mut t = TestGame::new(2);
+    let troi = t.battlefield(P0, "Lwaxana Troi, Charming Guest");
+    let mate = t.battlefield(P0, "Ajani's Pridemate");
+    rich(&mut t, P0);
+    t.activate(P0, troi, 0, &[mate.into()]).unwrap();
+    t.resolve_all();
+    t.set_step(P1, Step::PrecombatMain);
+    cast_at(&mut t, P1, "Control Magic", troi);
+    assert_eq!(t.obj_now(troi).controller, P1);
+    t.set_step(P0, Step::PrecombatMain);
+    gain(&mut t, P0);
+    assert_eq!(t.counters(mate, P1P1), 2);
 }
 
 // --- Other replacements ----------------------------------------------------------------
@@ -822,6 +1231,95 @@ fn dr_mccoy_doesnt_replace_sacrifice_or_no_toughness() {
 }
 
 #[test]
+fn dr_mccoy_and_creatures_destroyed_together() {
+    cr!("614.4", "614.6", "704.3", "704.5g", "701.8b");
+    // Wrath of God destroys him too: his effect applies to the others' destruction.
+    let mut t = TestGame::new(2);
+    let mccoy = t.battlefield(P0, "Dr. McCoy, Surly Surgeon");
+    let bears = t.battlefield(P0, "Grizzly Bears");
+    let giant = t.battlefield(P0, "Hill Giant");
+    t.g.obj_mut(bears).counters.insert(P1P1.into(), 2);
+    t.g.obj_mut(mccoy).counters.insert(P1P1.into(), 1);
+    t.g.obj_mut(giant).counters.insert("flying".into(), 1);
+    t.g.dirty = true;
+    t.set_step(P1, Step::PrecombatMain);
+    cast_from_hand(&mut t, P1, "Wrath of God");
+    assert!(!t.on_battlefield(mccoy) && !t.on_battlefield(giant));
+    assert!(t.on_battlefield(bears));
+    assert_eq!(t.counters(bears, P1P1), 0);
+    // Lethal damage to both at once.
+    let mut t = TestGame::new(2);
+    let mccoy = t.battlefield(P0, "Dr. McCoy, Surly Surgeon");
+    let bears = t.battlefield(P0, "Grizzly Bears");
+    t.g.obj_mut(bears).counters.insert(P1P1.into(), 1);
+    t.g.dirty = true;
+    t.set_step(P1, Step::PrecombatMain);
+    cast_from_hand(&mut t, P1, "Anger of the Gods");
+    assert!(!t.on_battlefield(mccoy) && t.on_battlefield(bears));
+    assert_eq!((t.obj_now(bears).damage, t.pt(bears)), (0, (2, 2)));
+    // Two of him, each "another creature" for the other.
+    let mut t = TestGame::new(2);
+    let first = t.battlefield(P0, "Dr. McCoy, Surly Surgeon");
+    let mut other = (*card("Dr. McCoy, Surly Surgeon")).clone();
+    other.faces[0].chars.supertypes = Default::default();
+    let second = t.place_def(P0, Arc::new(other), Zone::Battlefield);
+    for c in [first, second] {
+        t.g.obj_mut(c).counters.insert(P1P1.into(), 1);
+    }
+    t.g.dirty = true;
+    t.set_step(P1, Step::PrecombatMain);
+    cast_from_hand(&mut t, P1, "Wrath of God");
+    for c in [first, second] {
+        assert!(t.on_battlefield(c));
+        assert_eq!(t.counters(c, P1P1), 0);
+    }
+}
+
+#[test]
+fn dr_mccoy_with_regeneration_indestructible_and_a_new_controller() {
+    cr!("616.1", "701.19a", "702.12b", "701.69a");
+    // A regeneration shield: the creature's controller chooses which effect applies.
+    let mut seen = Vec::new();
+    for first in [0usize, 1] {
+        let mut t = TestGame::new(2);
+        t.battlefield(P0, "Dr. McCoy, Surly Surgeon");
+        let boa = t.battlefield(P0, "River Boa");
+        t.g.obj_mut(boa).counters.insert(P1P1.into(), 1);
+        t.g.dirty = true;
+        rich(&mut t, P0);
+        t.activate(P0, boa, 0, &[]).unwrap();
+        t.resolve_all();
+        t.answer(P0, DecisionKind::Replacement, Answer::Index(first));
+        cast_at(&mut t, P1, "Murder", boa);
+        assert!(t.on_battlefield(boa));
+        seen.push((t.obj_now(boa).tapped, t.counters(boa, P1P1)));
+    }
+    seen.sort();
+    assert_eq!(seen, [(false, 0), (true, 1)]);
+    // Indestructible: it wouldn't be destroyed, so it keeps its counters.
+    let mut t = TestGame::new(2);
+    t.battlefield(P0, "Dr. McCoy, Surly Surgeon");
+    let myr = t.battlefield(P0, "Darksteel Myr");
+    t.g.obj_mut(myr).counters.insert(P1P1.into(), 1);
+    t.g.dirty = true;
+    cast_at(&mut t, P1, "Murder", myr);
+    assert_eq!(t.counters(myr, P1P1), 1);
+    // An opponent's creature while you control it. The damage healed counts no more for the
+    // rest of the turn: 2 more on a 2/2.
+    let mut t = TestGame::new(2);
+    t.battlefield(P0, "Dr. McCoy, Surly Surgeon");
+    let bears = t.battlefield(P1, "Grizzly Bears");
+    t.g.obj_mut(bears).counters.insert(P1P1.into(), 1);
+    t.g.dirty = true;
+    cast_at(&mut t, P0, "Act of Treason", bears);
+    cast_at(&mut t, P1, "Lightning Bolt", bears);
+    assert!(t.on_battlefield(bears));
+    assert_eq!((t.obj_now(bears).damage, t.pt(bears)), (0, (2, 2)));
+    cast_at(&mut t, P1, "Shock", bears);
+    assert!(t.in_graveyard(P1, "Grizzly Bears"));
+}
+
+#[test]
 fn flitwing_makes_clues_instead() {
     cr!("111.10f", "614.1a", "616.1e");
     release_note!("Flitwing, Lyev Detective", "1d9bdadd");
@@ -861,6 +1359,123 @@ fn flitwing_makes_clues_instead() {
     t.battlefield(P0, "Flitwing, Lyev Detective");
     cast_from_hand(&mut t, P1, "Raise the Alarm");
     assert_eq!(t.named_on_battlefield("Soldier Token").len(), 2);
+}
+
+#[test]
+fn one_choice_for_all_the_tokens_of_a_creation() {
+    cr!("614.5", "616.1f");
+    interp!("for-each-tokens-counters-life-one-event");
+    // Bestial Menace: "Create a 1/1 green Snake creature token, a 2/2 green Wolf creature
+    // token, and a 3/3 green Elephant creature token."
+    let menace = |with: &str, yes: bool, setup: &dyn Fn(&mut TestGame)| {
+        let mut t = TestGame::new(2);
+        t.battlefield(P0, with);
+        setup(&mut t);
+        t.answer_yes(P0, yes);
+        // (A second question would be answered the other way.)
+        t.answer_yes(P0, !yes);
+        cast_from_hand(&mut t, P0, "Bestial Menace");
+        let asked = |f: fn(&Decision) -> bool| t.asked().iter().filter(|(_, d)| f(d)).count();
+        let questions = asked(|d| matches!(d, Decision::YesNo { .. }));
+        assert_eq!(questions, 1, "{with}");
+        let mut names: Vec<String> =
+            t.g.permanents()
+                .filter(|o| o.is_token())
+                .map(|o| o.chars.name.to_string())
+                .collect();
+        names.sort();
+        names
+    };
+    let as_it_was = ["Elephant Token", "Snake Token", "Wolf Token"];
+    for with in ["Flitwing, Lyev Detective", "Jinnie Fay, Jetmir's Second"] {
+        assert_eq!(menace(with, false, &|_| ()), as_it_was, "{with}");
+    }
+    let flitwing = "Flitwing, Lyev Detective";
+    assert_eq!(menace(flitwing, true, &|_| ()), ["Clue Token"; 3]);
+    // Jinnie Fay: "that many 2/2 green Cat creature tokens with haste or that many 3/1
+    // green Dog creature tokens with vigilance."
+    let dogs = menace("Jinnie Fay, Jetmir's Second", true, &|t| {
+        t.answer(P0, DecisionKind::Option, Answer::Index(1));
+        t.answer(P0, DecisionKind::Option, Answer::Index(0));
+    });
+    assert_eq!(dogs, ["Dog Token"; 3]);
+    // Esix: "The first time you would create one or more tokens during each of your turns,
+    // you may instead choose a creature other than Esix and create that many tokens that
+    // are copies of that creature."
+    let copies = menace("Esix, Fractal Bloom", true, &|t| {
+        for what in ["Hill Giant", "Grizzly Bears"] {
+            let c = t.battlefield(P1, what);
+            t.answer_choose(P0, &[c.into()]);
+        }
+    });
+    assert_eq!(copies, ["Hill Giant"; 3]);
+}
+
+#[test]
+fn one_order_of_the_effects_on_a_creation_of_tokens() {
+    cr!("616.1", "614.5");
+    interp!("for-each-tokens-counters-life-one-event");
+    // Academy Manufactor: "If you would create a Clue, Food, or Treasure token, instead create
+    // one of each." Applied before Flitwing, two of each become six Clues; after her, it makes
+    // one of each of the two Clues.
+    let mut seen = Vec::new();
+    for first in [0usize, 1] {
+        let snack = custom_card(
+            "Test Snack",
+            "Sorcery",
+            None,
+            "Create a Food token and a Treasure token.",
+        );
+        let mut t = TestGame::new(2);
+        t.battlefield(P0, "Flitwing, Lyev Detective");
+        t.battlefield(P0, "Academy Manufactor");
+        rich(&mut t, P0);
+        let c = t.custom(P0, snack, Zone::Hand(P0));
+        t.answer(P0, DecisionKind::Replacement, Answer::Index(first));
+        // (A second question would be answered the other way.)
+        t.answer(P0, DecisionKind::Replacement, Answer::Index(1 - first));
+        t.answer_yes(P0, true);
+        t.answer_yes(P0, false);
+        t.cast(P0, c).go();
+        t.resolve_all();
+        seen.push(
+            ["Clue Token", "Food Token", "Treasure Token"]
+                .map(|name| t.named_on_battlefield(name).len()),
+        );
+    }
+    seen.sort();
+    assert_eq!(seen, [[2, 2, 2], [6, 0, 0]]);
+}
+
+#[test]
+fn a_choice_for_each_creation_of_tokens() {
+    cr!("614.5", "608.2c");
+    interp!("create-verbs-of-one-sentence-separate-instructions");
+    // Frost Fair Lure Fish: "create two 1/1 blue Fish creature tokens and create two tapped
+    // Treasure tokens".
+    let card = custom_card(
+        "Test Catch",
+        "Sorcery",
+        None,
+        "Create two 1/1 blue Fish creature tokens and create two tapped Treasure tokens.",
+    );
+    let mut t = TestGame::new(2);
+    t.battlefield(P0, "Flitwing, Lyev Detective");
+    rich(&mut t, P0);
+    let c = t.custom(P0, card, Zone::Hand(P0));
+    t.answer_yes(P0, false);
+    t.answer_yes(P0, true);
+    t.cast(P0, c).go();
+    t.resolve_all();
+    let n = |name: &str| t.named_on_battlefield(name).len();
+    assert_eq!(
+        (n("Fish Token"), n("Treasure Token"), n("Clue Token")),
+        (2, 0, 2)
+    );
+    assert!(t
+        .named_on_battlefield("Clue Token")
+        .iter()
+        .all(|c| t.obj_now(*c).tapped));
 }
 
 // --- Anthems ---------------------------------------------------------------------------
@@ -955,7 +1570,7 @@ fn nephilim_epochal_leads_the_nephilim() {
 
 #[test]
 fn extraction_integrant_weakens_each_blocker() {
-    cr!("509.3d", "702.111b", "603.2");
+    cr!("509.3b", "702.111b", "603.2");
     ruling!(
         "Extraction Integrant",
         "If an artifact creature you control is blocked by more than one creature, the triggered ability granted by Extraction Integrant will trigger once for each of those creatures."
@@ -987,6 +1602,26 @@ fn extraction_integrant_weakens_each_blocker() {
     let y = t.battlefield(P1, "Serra Angel");
     t.attack(&[(frog, P1.into())], &[(x, frog), (y, frog)]);
     assert_eq!((t.pt(x), t.pt(y)), ((3, 3), (3, 3)));
+}
+
+#[test]
+fn extraction_integrant_ignores_a_creature_put_onto_the_battlefield_blocking() {
+    cr!("509.3b", "509.4");
+    // Flash Foliage: "Create a 1/1 green Saproling creature token that's blocking target
+    // creature attacking you."
+    let foliage = |t: &mut TestGame, attacker: ObjectId| {
+        declare(t, &[(attacker, P1.into())]);
+        t.advance_to_step(Step::DeclareBlockers);
+        cast_at(t, P1, "Flash Foliage", attacker);
+        let saproling = t.named_on_battlefield("Saproling Token");
+        assert_eq!(saproling.len(), 1);
+        assert!(t.g.is_blocking(saproling[0]));
+        saproling[0]
+    };
+    let mut t = TestGame::new(2);
+    let borg = t.battlefield(P0, "Extraction Integrant");
+    let saproling = foliage(&mut t, borg);
+    assert_eq!(t.pt(saproling), (1, 1));
 }
 
 #[test]
@@ -1054,13 +1689,26 @@ fn quark_keeps_his_treasure() {
     t.resolve_all();
     let treasure = t.named_on_battlefield("Treasure Token")[0];
     assert_eq!(t.obj_now(treasure).controller, P0);
-    // Not for its own mana ability, nor to pay another cost.
+    // Not for its own mana ability, nor to pay another cost: Atog's "Sacrifice an artifact"
+    // needs another artifact.
     assert!(t.activate(P0, treasure, 0, &[]).is_err());
-    let altar = t.battlefield(P0, "Krark-Clan Ironworks");
+    let atog = t.battlefield(P0, "Atog");
+    assert!(t.activate(P0, atog, 0, &[]).is_err());
+    t.battlefield(P0, "Sol Ring");
     t.answer_choose(P0, &[treasure.into()]);
-    let _ = t.activate(P0, altar, 0, &[]);
-    t.clear_answers();
-    assert!(t.on_battlefield(treasure));
+    t.activate(P0, atog, 0, &[]).unwrap();
+    t.resolve_all();
+    assert!(t.on_battlefield(treasure) && t.in_graveyard(P0, "Sol Ring"));
+    // An opponent sacrifices theirs.
+    t.set_step(P1, Step::PrecombatMain);
+    cast_from_hand(&mut t, P1, "Strike It Rich");
+    let theirs = t
+        .named_on_battlefield("Treasure Token")
+        .into_iter()
+        .find(|c| t.obj_now(*c).controller == P1)
+        .unwrap();
+    t.activate(P1, theirs, 0, &[]).unwrap();
+    assert!(!t.on_battlefield(theirs));
 }
 
 #[test]

@@ -1,7 +1,8 @@
 //! Static, trigger and effect forms of the seventh round of card texts:
 //!
-//! - "Whenever a creature blocks ~, that creature gets ..." (Extraction Integrant): the
-//!   trigger event of "~ becomes blocked by a creature", once for each blocker (CR 509.3d);
+//! - "Whenever a creature blocks ~, that creature gets ..." (Extraction Integrant): once for
+//!   each creature that blocks it, but not one put onto the battlefield blocking it, which
+//!   never "blocked" (CR 509.3b, 509.4);
 //! - "For every seven Foods you control, Squirrels you control get +3/+3." (Meatsqueak): the
 //!   "... for every seven ..." static with the count written first;
 //! - "Creature spells you control and creature cards you own in any zone other than the
@@ -50,20 +51,21 @@ fn replacement(
 // Triggers
 // ---------------------------------------------------------------------------------------
 
-/// "[a creature] blocks ~": as "~ becomes blocked by [a creature]" (CR 509.3d: once for each
-/// creature that blocks it). "That creature" is the blocker.
+/// "[a creature] blocks ~" (CR 509.3b): about the creature that blocks, so it isn't "~
+/// becomes blocked by [a creature]" (CR 509.3d), which a creature put onto the battlefield
+/// blocking ~ triggers too. "That creature" is the blocker, the event's other object.
 fn blocks_this(r: &str) -> Option<(TriggerCond, Sel, PlayerRef)> {
     let subj = super::triggers::parse_subject(end(r).strip_suffix(" blocks ~")?)?;
     if subj.one_or_more || subj.self_only {
         return None;
     }
     Some((
-        TriggerCond::BlockedByCreature {
-            attacker: Filter::Source,
+        TriggerCond::BlocksCreature {
             blocker: subj.filter,
+            attacker: Filter::Source,
         },
-        Sel::TriggerObject,
-        PlayerRef::ControllerOf(Box::new(Sel::TriggerObject)),
+        Sel::TriggerOtherObject,
+        PlayerRef::ControllerOf(Box::new(Sel::TriggerOtherObject)),
     ))
 }
 
@@ -305,6 +307,11 @@ fn would_be_destroyed_instead(l: &str, text: &str, ctx: &CompileContext) -> Opti
     if !end(tail).is_empty() || f.zone().is_some_and(|z| z != ZoneKind::Battlefield) {
         return None;
     }
+    // "..., instead you may ...": an effect its controller may leave unapplied, and then the
+    // destruction happens (`replacement_grammar_zones.rs`).
+    if rest.starts_with("you may ") {
+        return None;
+    }
     let f = if other {
         Filter::and(vec![Filter::Other, f])
     } else {
@@ -343,7 +350,7 @@ fn enters_attacking_instead(l: &str, text: &str, ctx: &CompileContext) -> Option
     let (f, false, tail) = parse_object_phrase(one)? else {
         return None;
     };
-    if !end(tail).is_empty() {
+    if !end(tail).is_empty() || f.zone().is_some_and(|z| z != ZoneKind::Battlefield) {
         return None;
     }
     let mut s = replacement(
@@ -360,8 +367,9 @@ inventory::submit! { StaticPattern { name: "statics 7: if [a creature] would ent
 const NOT_CAST_FROM_YOUR_HAND: &str = " that wasn't cast from your hand";
 
 /// "Each nontoken creature you control that wasn't cast from your hand enters with two
-/// additional +1/+1 counters on it.": also one that wasn't cast at all. It was cast from your
-/// hand only if you cast your own card from there.
+/// additional +1/+1 counters on it.": also one that wasn't cast at all, or was cast from
+/// another player's hand. The cards in your hand are those you own (CR 400.3), whoever casts
+/// them from there (Silent-Blade Oni lets another player do so).
 fn not_cast_from_hand_enters_with(
     l: &str,
     text: &str,
@@ -379,7 +387,7 @@ fn not_cast_from_hand_enters_with(
     }
     let (kind, n) = super::etb_replacement_grammar::counters_on(rest)?;
     let from_your_hand = Condition::And(vec![
-        Condition::ByYou(Box::new(Condition::CastFrom(ZoneKind::Hand))),
+        Condition::CastFrom(ZoneKind::Hand),
         Condition::SelMatches(Sel::This, Filter::OwnedBy(PlayerRel::You)),
     ]);
     let action = ReplacementAction::AsEnters(Box::new(Effect::If {
@@ -418,11 +426,13 @@ fn copy_with_the_same_counters(block: &str, ctx: &CompileContext) -> Option<Vec<
         .iter()
         .map(|a| AbilityDef::new(a.kind.clone(), block))
         .collect();
+    // (Counters are on a permanent: not a copy of a card in a graveyard.)
     let copies = |a: &Ability| {
         matches!(&a.kind, AbilityKind::Static(StaticAbility {
             effect: StaticEffect::Replacement(d),
             ..
-        }) if matches!(d.action, ReplacementAction::EnterAsCopy { optional: true, .. }))
+        }) if matches!(&d.action, ReplacementAction::EnterAsCopy { filter, optional: true, .. }
+            if filter.zone().is_none_or(|z| z == ZoneKind::Battlefield)))
     };
     if !out.iter().any(copies) {
         return None;
@@ -504,6 +514,127 @@ mod tests {
         ] {
             assert_eq!(blocks_this(t).is_some(), ok, "{t}");
         }
+        // Not "becomes blocked by" (CR 509.3b, 509.3d), and "that creature" is the blocker.
+        assert!(matches!(
+            blocks_this("a creature blocks ~"),
+            Some((
+                TriggerCond::BlocksCreature { attacker: Filter::Source, .. },
+                Sel::TriggerOtherObject,
+                PlayerRef::ControllerOf(who),
+            )) if matches!(*who, Sel::TriggerOtherObject)
+        ));
+    }
+
+    /// Whether the text compiles as an ability of a card of that type.
+    fn compiles(type_line: &str, text: &str) -> bool {
+        let type_line = TypeLine::parse(type_line);
+        let ctx = CompileContext {
+            card_name: "Test Card",
+            full_name: "Test Card",
+            type_line: &type_line,
+            layout: crate::card::Layout::Normal,
+            face_index: 0,
+            keywords: &[],
+            power: None,
+            toughness: None,
+        };
+        crate::oracle::compile(text, &ctx).unsupported.is_empty()
+    }
+
+    #[test]
+    fn instead_you_may() {
+        // Declined, the event happens: the effect is optional, not what it does instead.
+        for (l, may) in [
+            (
+                "If another creature you control would be destroyed, instead you may exile it.",
+                true,
+            ),
+            (
+                "If another creature you control would be destroyed, you may exile it instead.",
+                true,
+            ),
+            (
+                "If another creature you control would be destroyed, instead exile it.",
+                false,
+            ),
+            (
+                "If another creature you control would be destroyed, instead you may draw a card.",
+                true,
+            ),
+            (
+                "If you would draw a card, instead you may create a Treasure token.",
+                true,
+            ),
+            (
+                "If a source would deal damage to you, instead you may draw a card.",
+                true,
+            ),
+        ] {
+            let type_line = TypeLine::parse("Enchantment");
+            let ctx = CompileContext {
+                card_name: "Test Card",
+                full_name: "Test Card",
+                type_line: &type_line,
+                layout: crate::card::Layout::Normal,
+                face_index: 0,
+                keywords: &[],
+                power: None,
+                toughness: None,
+            };
+            let c = crate::oracle::compile(l, &ctx);
+            assert!(c.unsupported.is_empty(), "{l}");
+            let optional = c.abilities.iter().any(|a| {
+                matches!(&a.kind, AbilityKind::Static(StaticAbility {
+                    effect: StaticEffect::Replacement(d),
+                    ..
+                }) if d.optional)
+            });
+            assert_eq!(optional, may, "{l}");
+        }
+    }
+
+    #[test]
+    fn copies_with_the_same_counters() {
+        // A card in a graveyard has no counters for the copy to enter with.
+        for (what, ok) in [
+            ("any creature on the battlefield", true),
+            ("any artifact or creature on the battlefield", true),
+            ("any creature card in a graveyard", false),
+        ] {
+            let text = format!(
+                "You may have this creature enter as a copy of {what}. If you do, it enters with \
+                 additional counters on it equal to the same number and kinds of counters the \
+                 copied permanent has on it."
+            );
+            assert_eq!(compiles("Creature — Shapeshifter", &text), ok, "{text}");
+        }
+    }
+
+    #[test]
+    fn that_artifact_creature() {
+        // Only the kind of spell the permission names.
+        for (cast, named, ok) in [
+            ("an artifact creature spell", "that artifact creature", true),
+            ("an artifact creature spell", "it", true),
+            (
+                "an artifact creature spell",
+                "that enchantment creature",
+                false,
+            ),
+            ("an artifact spell", "that artifact creature", false),
+            ("a creature spell", "that artifact creature", false),
+            (
+                "an artifact or creature spell",
+                "that artifact creature",
+                false,
+            ),
+        ] {
+            let text = format!(
+                "Once during each of your turns, you may cast {cast} from your graveyard. If you \
+                 cast a spell this way, {named} enters with a finality counter on it."
+            );
+            assert_eq!(compiles("Artifact", &text), ok, "{text}");
+        }
     }
 
     #[test]
@@ -520,6 +651,7 @@ mod tests {
             ("if another creature you control with a +1/+1 counter on it would be destroyed, instead remove all +1/+1 counters from it and all damage already dealt to it is healed", true),
             ("if an artifact creature you control would be destroyed, instead all damage already dealt to it is healed", true),
             ("if a creature you control would enter while you control an attacking creature, instead it enters tapped and attacking", true),
+            ("if a creature card in your hand would enter while you control an attacking creature, instead it enters tapped and attacking", false),
             ("each nontoken creature you control that wasn't cast from your hand enters with two additional +1/+1 counters on it", true),
             ("each artifact you control that wasn't cast from your hand enters with an additional charge counter on it", true),
             ("if you would create one or more tokens, you may create that many clue tokens instead", true),

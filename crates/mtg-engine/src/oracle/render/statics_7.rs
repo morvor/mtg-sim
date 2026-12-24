@@ -200,15 +200,13 @@ pub(super) fn join_copied_counters(a: &str, b: &str) -> Option<String> {
         .then(|| format!("{a}. {b}."))
 }
 
-/// You cast your own card from your hand.
+/// It's your card and was cast from a hand: yours.
 fn cast_from_your_hand(c: &Condition) -> bool {
-    let Condition::And(v) = c else {
-        return false;
-    };
-    let [Condition::ByYou(from), Condition::SelMatches(Sel::This, Filter::OwnedBy(PlayerRel::You))] =
-        v.as_slice()
-    else {
-        return false;
-    };
-    matches!(from.as_ref(), Condition::CastFrom(ZoneKind::Hand))
+    matches!(c, Condition::And(v) if matches!(
+        v.as_slice(),
+        [
+            Condition::CastFrom(ZoneKind::Hand),
+            Condition::SelMatches(Sel::This, Filter::OwnedBy(PlayerRel::You))
+        ]
+    ))
 }
