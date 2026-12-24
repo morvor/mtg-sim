@@ -1,5 +1,6 @@
 //! Soul Sculptor (formerly hand-written; compiled by `src/oracle/patterns/until_spell_cast.rs` and `src/kw/until_spell_cast.rs`).
 
+use mtg_engine::keywords::KeywordKind;
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
 use mtg_engine::types::CardType;
@@ -52,12 +53,14 @@ fn any_players_creature_spell_ends_it_even_an_artifact_creature() {
         .unwrap();
     t.resolve_all();
     assert!(!t.obj_now(angel).is_creature());
+    assert!(t.obj_now(angel).chars.abilities.is_empty());
     // The opponent casts Ornithopter (an artifact creature spell): the effect ends as it's
     // cast, before it resolves.
     t.advance_to(P1, Step::PrecombatMain);
     let thopter = t.hand(P1, "Ornithopter");
     t.cast(P1, thopter).go();
     assert_eq!(t.stack_len(), 1);
-    assert!(t.obj_now(angel).is_creature());
-    assert!(!t.obj_now(angel).chars.abilities.is_empty());
+    let o = t.obj_now(angel);
+    assert!(o.is_creature());
+    assert!(o.has_keyword(KeywordKind::Flying) && o.has_keyword(KeywordKind::Vigilance));
 }

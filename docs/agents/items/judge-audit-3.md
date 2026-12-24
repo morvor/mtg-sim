@@ -1,5 +1,8 @@
 # judge-audit-3: a third blind audit, over the card tests the second one didn't draw
 
+DONE Dec 24: docs/agents/reports/judge-audit-3.md. 1 confirmed wrong test in 200 (Bomb Squad), fixed, so C3's target isn't met. Left: the
+report's "What's left" and docs/agents/engine-gaps.md, "Left by judge-audit-3".
+
 WHY: approved by the user on Dec 24 (row 51 of decisions-brief-2.md; project item 34). Criterion C3 of docs/agents/finish-line-plan.md asks for a
 blind audit with no confirmed wrong test, and audit 2 confirmed one. It drew one test from each of the 153 files
 `tests/cards/m_<card>.rs`; those files hold 585 tests (Dec 24), so about 430 were never looked at. The cards are compiled now, but their tests

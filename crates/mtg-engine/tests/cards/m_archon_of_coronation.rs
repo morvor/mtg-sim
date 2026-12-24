@@ -1,13 +1,14 @@
 //! Archon of Coronation (formerly hand-written; compiled by `src/oracle/patterns/damage_doesnt_cause_life_loss.rs`): while its
 //! controller is the monarch, damage doesn't cause them to lose life.
 
+use mtg_engine::events::Event;
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
 use mtg_engine::*;
 
 #[test]
 fn damage_doesnt_cause_the_monarch_to_lose_life() {
-    cr!("120.3a", "614.1a");
+    cr!("120.3a", "120.4c");
     let mut t = TestGame::new(2);
     t.battlefield(P0, "Archon of Coronation");
     t.g.monarch = Some(P0);
@@ -16,6 +17,15 @@ fn damage_doesnt_cause_the_monarch_to_lose_life() {
     let bolt = t.hand(P1, "Lightning Bolt");
     t.cast(P1, bolt).target(P0).go();
     t.resolve();
+    // The damage is dealt; only its result, the loss of life, doesn't happen.
+    assert!(t.g.turn_events.iter().any(|e| matches!(
+        e,
+        Event::Damage {
+            target: Entity::Player(P0),
+            amount: 3,
+            ..
+        }
+    )));
     assert_eq!(t.life(P0), 20);
 }
 

@@ -59,7 +59,7 @@ fn setup(creatures: &[(&str, PlayerId, PlayerId)]) -> (TestGame, Vec<ObjectId>) 
 
 #[test]
 fn each_rejected_creatures_owner_chooses_top_or_bottom_for_it() {
-    cr!("608.2f", "608.2c");
+    cr!("101.4", "608.2c", "608.2e");
     ruling!(
         "Tolarian Contempt",
         "Each affected creature's owner chooses whether to put it on the top or bottom of their library."

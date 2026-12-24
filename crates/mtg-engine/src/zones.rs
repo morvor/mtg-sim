@@ -54,9 +54,8 @@ pub struct ZoneState {
     #[serde(default)]
     pub special_actions: u32,
     /// How many moves of objects at the same time are being performed right now, one object
-    /// after the other (or what's done instead of some of several simultaneous events,
-    /// [`Game::do_waiting_instead`]): the states in between don't exist, so no card is revealed
-    /// on top of a library in one of them.
+    /// after the other (or other things done together, [`at_the_same_time`]): the states in
+    /// between don't exist, so no card is revealed on top of a library in one of them.
     #[serde(default)]
     pub moving_together: u32,
     /// Face-down cards in exile and the pile each was put in: cards exiled face down at
@@ -1042,6 +1041,18 @@ fn tops_wait(g: &Game) -> bool {
     g.special.casting > 0 || g.zones.special_actions > 0 || g.zones.moving_together > 0
 }
 
+/// Does what happens at the same time though it's done in steps (what's done instead of some
+/// of several simultaneous events, [`Game::do_waiting_instead`]; shuffling cards into a
+/// library, `shuffle_rules::shuffle_into`): a card that's on top of a library only between two
+/// of the steps isn't revealed ([`ZoneState::moving_together`]).
+pub(crate) fn at_the_same_time<R>(g: &mut Game, steps: impl FnOnce(&mut Game) -> R) -> R {
+    g.zones.moving_together += 1;
+    let done = steps(g);
+    g.zones.moving_together -= 1;
+    g.dirty |= has_top_to_reveal(g);
+    done
+}
+
 /// Whether [`update_revealed_tops`] has a new top card to reveal: what depends on the top
 /// card ([`top_not_revealed_yet`]) is then to be computed again.
 fn has_top_to_reveal(g: &Game) -> bool {
@@ -1659,18 +1670,16 @@ impl Game {
             return;
         }
         self.batch_hold += 1;
-        // (So no card is revealed on top of a library between two of them.)
-        self.zones.moving_together += 1;
         self.atomically(|g| {
-            for instead in waiting {
-                g.keep_before();
-                let outer = crate::replace_log::instead_of(instead.log);
-                g.carry_out_instead(instead);
-                crate::replace_log::instead_of(outer);
-            }
+            at_the_same_time(g, |g| {
+                for instead in waiting {
+                    g.keep_before();
+                    let outer = crate::replace_log::instead_of(instead.log);
+                    g.carry_out_instead(instead);
+                    crate::replace_log::instead_of(outer);
+                }
+            })
         });
-        self.zones.moving_together -= 1;
-        self.dirty |= has_top_to_reveal(self);
         self.batch_hold -= 1;
     }
 

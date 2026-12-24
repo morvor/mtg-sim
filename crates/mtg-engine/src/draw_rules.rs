@@ -286,6 +286,14 @@ fn in_order(g: &Game, v: &[Effect], ctx: &Ctx) -> bool {
     }
 }
 
+/// Whether the permanent can become untapped: it's tapped (CR 701.26b), and nothing says that
+/// it can't (Blossombind ruling). One whose untapping a stun counter replaces still can be
+/// untapped, as far as a cost is concerned (CR 122.1d; Stall for Time ruling).
+pub(crate) fn could_untap(g: &Game, o: ObjectId) -> bool {
+    let x = g.obj(o);
+    x.tapped && !x.phased_out && !crate::prohibitions::object_cant(g, o, ObjectAction::Untapped)
+}
+
 /// Whether a player may choose to have `e` performed (a "you may draw" choice, or a cost
 /// that includes drawing cards): not if it would have a player draw more cards than an
 /// effect lets them draw — including any card at all for a player who can't draw cards
@@ -391,6 +399,17 @@ pub fn can_choose(g: &Game, e: &Effect, ctx: &Ctx) -> bool {
             ) || crate::granted_by::is_bound_granter(what) =>
         {
             crate::cost_effects::payable(g, e, ctx).unwrap_or(true)
+        }
+        // "You may have defending player activate a mana ability of each land they control":
+        // not if none of their lands has one that can be activated (CR 118.3).
+        Effect::ActivateManaAbilities { who, filter } => {
+            crate::mana_abilities::can_activate_one_of_each(g, who, filter, ctx)
+        }
+        // "You may untap all lands you control. If you do, ..." (Innocuous Researcher): not
+        // if every one of them is already untapped (CR 701.26b), or can't become untapped.
+        Effect::Untap { what: Sel::All(f) } => {
+            let there = g.objects_matching(f, ctx);
+            there.is_empty() || there.into_iter().any(|o| could_untap(g, o))
         }
         // "You may discard two cards" / "you may discard a creature card": enough such
         // cards in hand (CR 701.9a: only cards can be discarded).

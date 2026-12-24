@@ -82,11 +82,17 @@ fn it_enters_as_a_copy_until_it_is_turned_face_down() {
 #[test]
 fn turned_face_up_it_chooses_again() {
     cr!("614.1e", "707.2", "708.8", "702.37e");
+    ruling!(
+        "Vesuvan Shapeshifter",
+        "these abilities won't apply as Vesuvan Shapeshifter becomes a copy"
+    );
     let mut t = TestGame::new(2);
+    // "When Elvish Visionary enters, draw a card."
     let visionary = t.battlefield(P1, "Elvish Visionary");
     let giant = t.battlefield(P1, "Hill Giant");
-    let v = cast_choosing(&mut t, Some(visionary));
+    let v = cast_choosing(&mut t, Some(giant));
     t.resolve_all();
+    assert_eq!(t.obj_now(v).chars.name.as_str(), "Hill Giant");
     next_upkeep(&mut t, true);
     assert!(t.obj_now(v).face_down);
     // Its own morph turns it face up again ({1}{U}): the copy effect ended for good when
@@ -95,15 +101,15 @@ fn turned_face_up_it_chooses_again() {
     t.lands(P0, "Island", 2);
     assert!(can_turn_up(&mut t, P0, v));
     let hand = t.hand_size(P0);
-    t.answer_choose(P0, &[Entity::Object(giant)]);
+    t.answer_choose(P0, &[Entity::Object(visionary)]);
     t.g.perform_action(P0, turn_up(t.g.current(v))).unwrap();
     t.resolve_all();
     let o = t.obj_now(v);
     assert!(!o.face_down);
-    assert_eq!(o.chars.name.as_str(), "Hill Giant");
-    assert_eq!(t.pt(v), (3, 3));
+    assert_eq!(o.chars.name.as_str(), "Elvish Visionary");
+    assert_eq!(t.pt(v), (1, 1));
     assert!(has_upkeep_trigger(&t, v));
-    // Turning face up isn't entering: no enters ability triggered.
+    // Turning face up isn't entering: the Visionary's enters ability didn't trigger.
     assert_eq!(t.hand_size(P0), hand);
     // And it can be turned face down again.
     next_upkeep(&mut t, true);
@@ -298,7 +304,7 @@ fn copying_a_copy_it_copies_what_that_creature_is_copying() {
 
 #[test]
 fn x_in_the_copied_mana_cost_is_0() {
-    cr!("707.2", "107.3g");
+    cr!("707.2", "107.3g", "202.3e");
     ruling!(
         "Vesuvan Shapeshifter",
         "If a copied creature has {X} in its mana cost, X is 0."
@@ -308,10 +314,11 @@ fn x_in_the_copied_mana_cost_is_0() {
     let gadwick = t.battlefield(P1, "Gadwick, the Wizened");
     let hand = t.hand_size(P0);
     let v = cast_choosing(&mut t, Some(gadwick));
+    // Its enters ability triggered, with X = 0: no cards drawn.
+    assert_eq!(t.stack_len(), 1);
     t.resolve_all();
     assert_eq!(t.obj_now(v).chars.name.as_str(), "Gadwick, the Wizened");
     assert_eq!(t.g.mana_value_of(v), 3);
-    // Its enters ability triggered with X = 0: no cards drawn.
     assert_eq!(t.hand_size(P0), hand);
 }
 

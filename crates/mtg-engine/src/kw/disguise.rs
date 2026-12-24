@@ -46,7 +46,7 @@ impl KeywordRules for Disguise {
         opt.alt_cost = Some(face_down_cost());
         // From any zone it could normally be cast from, judged by the characteristics it
         // would have as a face-down spell (CR 601.3e, 708.4).
-        let fd = crate::facedown::face_down_spell_characteristics(KeywordKind::Disguise);
+        let fd = crate::spell_preview::spell_characteristics(g, p, card, &opt);
         let allowed = o.zone == Zone::Hand(p)
             || (g.permitted_cards(p).contains(&card) && g.permission_allows(p, card, &fd, false));
         if allowed {

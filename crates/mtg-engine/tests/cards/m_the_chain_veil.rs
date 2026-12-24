@@ -41,10 +41,15 @@ fn planeswalkers_that_come_under_your_control_later_count() {
     t.activate(P0, jace, 0, &[]).unwrap();
     t.resolve_all();
     assert!(t.activate(P0, jace, 0, &[]).is_err());
-    // An opponent's planeswalker isn't one you control.
+    // An opponent's planeswalker isn't one you control: P0 activates the Veil during P1's
+    // turn, and P1's Jace still has only one activation.
+    let mut t = TestGame::new(2);
+    let veil = t.battlefield(P0, "The Chain Veil");
+    t.lands(P0, "Island", 4);
     let theirs = t.battlefield(P1, "Jace Beleren");
-    t.g.turn.active = P1;
-    t.g.turn.priority = Some(P1);
+    t.advance_to(P1, Step::PrecombatMain);
+    t.activate(P0, veil, 0, &[]).unwrap();
+    t.resolve_all();
     t.activate(P1, theirs, 0, &[]).unwrap();
     t.resolve_all();
     assert!(t.activate(P1, theirs, 0, &[]).is_err());

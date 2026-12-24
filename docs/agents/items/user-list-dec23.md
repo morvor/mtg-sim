@@ -67,6 +67,15 @@ from row 90) | 72-76 (from research-settled-1 and engine-fixes-dec23-2, to prese
 
 77 (added Dec 24, from research-settled-1 point 4) `chosen-card-that-cant-enter-as-what-it-would-be`. Row 90 is still with research-settled-1.
 78 (added Dec 24, from Jess Dunks's answer of Aug 2, 2026: docs/agents/reports/data-sources-dec24/README.md) `for-each-tokens-counters-life-one-event`: Tempt with Bunnies, a repeated series of different actions. Asked Dec 24.
+79-89 (added Dec 24, from rulesguru-1; researched online by an investigator and a skeptic): 79 `since-your-last-turn-ended-without-a-last-turn`, 80 `duration-ended-by-its-own-effect`, 81 `triggers-put-on-the-stack-one-after-another`,
+82 `could-produce-from-a-card-the-unpaid-cost-would-mill`, 83 `cornered-market-names-the-card-played`, 84 `x-of-a-copiers-spell-isnt-a-copied-abilitys-x`, 85 `aura-judged-as-it-would-be-on-the-battlefield`,
+86 `already-on-the-battlefield-isnt-put-onto-it`, 87 `replacement-effects-modify-an-exchange-of-zones`, 88 `volraths-shapeshifter-over-volraths-shapeshifter`, 89 `text-changes-dont-depend-on-each-other`.
+Evidence against a decided reading, for final-decision-review: `conditional-attack-requirements-in-force` (RulesGuru 1210, not official).
+78, corrected Dec 24: the evidence is split, so "keep, marked unresolvable by the current rules" is now recommended (about 55%): Matt Tabak answered the same question the other way (Feb 19 and 20, 2025), and Jess Dunks's answer of Feb 20,
+2026 on Braids, Arisen Nightmare too; Dunks, Aug 3, 2026: "One of these answers is probably wrong." (docs/agents/reports/judge-audit-3.md)
+90-94 (added Dec 24, from judge-audit-3): 90 `state-trigger-one-at-a-time`, 91 `state-trigger-never-put-on-the-stack-triggers-again`, 92 `changing-a-target-to-a-named-one-is-choosing-it`,
+93 `optional-action-on-each-when-some-cant`, 94 `die-modifier-once-for-each-die-rolled`.
+72 (kept): more evidence both ways in judge-audit-3's report, to be added to the entry.
 
 C. Project: 32 merge PR #4: done Dec 23, 21:07 | 33 card-data refresh once the running workers land (row 55) | 34 judge-audit-3 (row 51), roundtrip-probe-1, property-tests-3 (row 58): start | 35 RulesGuru's ~20
 unregistered questions (asked because expert Q&A corpora weren't approved) | 36 CLAUDE.md: scheduled CI and stack-diff (a worker's edit was refused by a permission check)

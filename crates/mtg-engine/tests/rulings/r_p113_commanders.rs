@@ -257,6 +257,38 @@ fn several_monitor_monitors_on_the_same_roll() {
 }
 
 #[test]
+fn monitor_monitor_rerolls_several_dice_at_once() {
+    cr!("706.2a");
+    ruling!(
+        "Monitor Monitor",
+        "If you roll multiple dice at the same time, paying {1} will let you reroll any number of those dice."
+    );
+    let mut t = TestGame::new(2);
+    t.battlefield(P0, "Monitor Monitor");
+    t.lands(P0, "Forest", 2);
+    t.answer_yes(P0, true);
+    t.answer_yes(P0, true);
+    load_dice(&mut t, &[1, 2, 5, 6]);
+    // How many of the loaded results are left when P0 is asked about each die: the second is
+    // chosen before the first is rerolled.
+    let left = crate::r_s01_common::watch(
+        &mut t,
+        P0,
+        |d| matches!(d, Decision::YesNo { .. }),
+        |g| g.dice.loaded.len(),
+    );
+    let mut two = DieRoll::new(6);
+    two.count = Value::c(2);
+    run_from(&mut t, P0, None, Effect::RollDice(Box::new(two)), &[]);
+    assert_eq!(*left.lock().unwrap(), [2, 2]);
+    assert_eq!(
+        die_rolls(&t).iter().map(|r| r.3).collect::<Vec<_>>(),
+        [5, 6]
+    );
+    assert_eq!(tapped_lands(&t, P0), 1, "one payment for both");
+}
+
+#[test]
 fn research_shuffles_cards_from_outside_the_game_but_not_from_exile() {
     cr!("400.11", "400.11a");
     ruling!(

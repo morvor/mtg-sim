@@ -182,10 +182,15 @@ fn its_controller_arranges_the_cards_on_the_players_library() {
             .map(|(p, _)| *p)
             .collect();
         assert_eq!(orderers, vec![P0]);
-        let top = *t.g.player(P1).library.last().unwrap();
-        tops.push(t.obj_now(top).chars.name.clone());
+        let lib = &t.g.player(P1).library;
+        let top2: Vec<String> = lib[lib.len() - 2..]
+            .iter()
+            .map(|c| t.obj_now(*c).chars.name.to_string())
+            .collect();
+        tops.push(top2);
     }
-    assert_ne!(tops[0], tops[1]);
+    // They're put there one after the other in the order answered: the last one is on top.
+    assert_eq!(tops, [["Forest", "Island"], ["Island", "Forest"]]);
 }
 
 #[test]

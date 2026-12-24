@@ -50,7 +50,7 @@ fn reversing_it_twice_restores_the_original_order() {
 
 #[test]
 fn it_enters_tapped_and_exiling_it_is_part_of_the_cost() {
-    cr!("602.2");
+    cr!("614.1d", "107.5", "602.2", "602.2b");
     let mut t = TestGame::new(3);
     let engine = t.hand(P0, "Aeon Engine");
     t.lands(P0, "Wastes", 5);
@@ -58,8 +58,19 @@ fn it_enters_tapped_and_exiling_it_is_part_of_the_cost() {
     t.resolve_all();
     let engine = t.named_on_battlefield("Aeon Engine")[0];
     assert!(t.obj_now(engine).tapped);
+    // Tapped, it can't pay {T}, and it isn't exiled either.
     assert!(t.activate(P0, engine, 0, &[]).is_err());
+    assert!(t.on_battlefield(engine));
+    assert_eq!(t.stack_len(), 0);
+    // Untapped, it's exiled as the ability is activated; the order is reversed as the
+    // ability resolves.
+    t.g.untap(engine);
+    t.activate(P0, engine, 0, &[]).unwrap();
+    assert_eq!(t.stack_len(), 1);
+    assert!(t.in_exile("Aeon Engine"));
     assert!(!t.g.turn_order_reversed);
+    t.resolve_all();
+    assert!(t.g.turn_order_reversed);
 }
 
 #[test]

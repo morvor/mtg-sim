@@ -53,6 +53,7 @@ fn no_effect_while_tapped_or_on_expensive_spells() {
     t.lands(P0, "Mountain", 4);
     let giant = t.hand(P0, "Hill Giant");
     t.cast(P0, giant).go();
+    assert_eq!(untapped(&t, P0), 0);
     t.resolve();
     assert_eq!(t.named_on_battlefield("Hill Giant").len(), 1);
 }

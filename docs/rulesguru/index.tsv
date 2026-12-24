@@ -8,7 +8,7 @@ id	status	ref	note
 8	open		
 10	open		
 12	open		
-13	open		
+13	agrees	tests/rulings/rulesguru_open_objects.rs::ingester_gets_nothing_from_a_vehicle_that_was_a_creature	The Vehicle card in exile isn't a creature card, so it gives no bonus (Phyrexian Ingester ruling 2016-06-08). Found an engine bug, fixed
 15	open		
 17	open		
 19	open		
@@ -261,16 +261,16 @@ id	status	ref	note
 300	open		
 301	open		
 302	open		
-303	open		
+303	agrees	tests/rulings/rulesguru_open_players.rs::premature_burial_before_its_casters_first_turn_ended; interp:since-your-last-turn-ended-without-a-last-turn	RulesGuru: unclear. Before the end of its caster's first turn, every nonblack creature that has entered can be targeted
 304	open		
 305	open		
 306	open		
-307	open		
+307	agrees	tests/rulings/rulesguru_open_effects.rs::charmed_pendant_could_produce_nothing_without_a_milled_card; interp:could-produce-from-a-card-the-unpaid-cost-would-mill	RulesGuru: unclear. No card was milled, so the land could produce nothing with this ability
 308	open		
 309	open		
 310	open		
 311	open		
-312	open		
+312	differs	tests/rulings/rulesguru_open_players.rs::a_losing_players_creature_cards_dont_trigger_erebos_titan; tests/rulings/r_p132_graveyard_triggers.rs::erebos_titan_does_not_trigger_when_a_player_leaves_the_game	RulesGuru follows 800.4a and takes the ruling for a possible error; the engine follows the ruling (Erebos's Titan, 2015-06-22), which 603.6 and 400.11 support: leaving the game isn't a zone change, and 603.6c adds it for permanents only
 313	open		
 315	open		
 316	open		
@@ -360,7 +360,7 @@ id	status	ref	note
 494	open		
 496	open		
 497	open		
-498	open		
+498	differs	tests/rulings/rulesguru_open_players.rs::everyone_must_block_a_creature_only_one_can_block	RulesGuru reads 509.1c literally as also allowing no block, and says it's probably not intended; in the engine one of the two must block, each creature told to block being a requirement of its own (Nathan Long, NetRep, https://apps.magicjudges.org/forum/topic/21461/)
 499	open		
 500	open		
 501	open		
@@ -404,13 +404,13 @@ id	status	ref	note
 543	open		
 544	open		
 545	open		
-546	open		
+546	agrees	tests/rulings/rulesguru_open_effects.rs::charmed_pendant_could_produce_nothing_without_a_milled_card; interp:could-produce-from-a-card-the-unpaid-cost-would-mill	RulesGuru: unclear. As 307
 547	open		
 549	open		
 553	open		
 554	open		
 555	open		
-556	open		
+556	agrees	tests/rulings/rulesguru_open_objects.rs::a_borrowed_once_each_turn_ability_is_new_once_the_library_is_reordered; interp:library-reorder-which-cards	The revealed card of a reordered library is a new object, so its ability can be activated again
 557	open		
 559	open		
 560	open		
@@ -418,7 +418,7 @@ id	status	ref	note
 564	open		
 565	open		
 566	open		
-567	open		
+567	agrees	tests/rulings/rulesguru_open_effects.rs::rubinia_untapped_in_response_takes_only_the_second_target	The duration of the first activation ended before it resolved, so it does nothing (611.2b)
 568	open		
 570	open		
 575	open		
@@ -439,7 +439,7 @@ id	status	ref	note
 610	open		
 614	open		
 615	open		
-616	open		
+616	agrees	tests/rulings/rulesguru_open_effects.rs::doubling_season_doubles_entering_counters_once_wherever_its_applied; interp:entering-counter-modifiers-after-enters-with	RulesGuru: unclear. The entry reads it as Callum Milne (NetRep) does, https://apps.magicjudges.org/forum/topic/27002/
 617	open		
 619	open		
 620	open		
@@ -498,29 +498,29 @@ id	status	ref	note
 722	open		
 725	open		
 727	open		
-729	open		
+729	agrees	tests/rulings/rulesguru_open_effects.rs::time_vault_can_be_untapped_with_the_turn_ugins_nexus_would_skip	The player chooses which of the two effects skips the extra turn (616.1). Found an engine bug, fixed. (RulesGuru adds that Time Vault wouldn't untap by a literal reading of its text)
 730	open		
 735	open		
 738	open		
-744	open		
-745	open		
+744	agrees	tests/rulings/rulesguru_open_effects.rs::worship_does_nothing_to_a_life_total_already_below_1; tests/rulings/r_p041_life.rs::fortune_thief_does_nothing_below_1_life	A life total already below 1 goes down by all the damage
+745	agrees	tests/rulings/rulesguru_open_objects.rs::remand_on_a_spell_guile_exiles_doesnt_return_it_to_its_owners_hand	RulesGuru: unclear. Guile's effect replaces the countering that contains the move Remand would change (616.1g), and Guile's ruling (2007-10-01) says that the spell was never countered: it's exiled
 749	open		
 751	open		
 758	open		
 762	open		
 767	open		
-770	open		
+770	agrees	tests/rulings/rulesguru_open_effects.rs::a_regeneration_shield_ends_before_priority_in_the_cleanup_step	RulesGuru: unclear. A regeneration shield is a "this turn" effect and ends with the others (514.2)
 771	open		
 774	open		
 776	open		
 777	open		
 778	open		
 779	open		
-780	open		
+780	agrees	tests/rulings/rulesguru_open_effects.rs::charmed_pendant_could_produce_nothing_without_a_milled_card; interp:could-produce-from-a-card-the-unpaid-cost-would-mill	RulesGuru: unclear. As 307, with the top card revealed: it hasn't been milled
 781	open		
 783	open		
 784	open		
-785	open		
+785	agrees	tests/rulings/rulesguru_open_effects.rs::a_shapeshifter_with_a_licids_text_steals_nothing	Control effects (layer 2) are applied before its text changes (layer 3), so one in that text never applies (613.1b-c). RulesGuru mentions a contrary statement by a Wizards rules manager, since deleted
 790	open		
 791	open		
 792	open		
@@ -554,7 +554,7 @@ id	status	ref	note
 862	open		
 863	open		
 865	open		
-866	open		
+866	agrees	tests/rulings/rulesguru_open_effects.rs::forks_copy_of_one_half_of_a_split_card_is_only_red	Fork's exception replaces the copied colors
 868	open		
 869	open		
 871	open		
@@ -577,7 +577,7 @@ id	status	ref	note
 910	open		
 913	open		
 919	open		
-921	open		
+921	agrees	tests/rulings/rulesguru_open_objects.rs::kira_counters_the_targeting_ability_put_on_the_stack_first; interp:triggers-put-on-the-stack-one-after-another	RulesGuru: unclear. Only the ability put on the stack first is countered; its player chooses which that is
 926	open		
 928	open		
 933	open		
@@ -595,7 +595,7 @@ id	status	ref	note
 963	open		
 964	open		
 965	open		
-970	open		
+970	agrees	tests/rulings/rulesguru_open_objects.rs::a_land_with_morph_is_cast_from_the_graveyard_as_a_knight_spell	The permission is judged by the face-down spell it would be (601.3e), of the chosen type. Found an engine bug, fixed
 971	open		
 972	open		
 979	open		
@@ -622,11 +622,11 @@ id	status	ref	note
 1019	open		
 1022	open		
 1024	open		
-1025	open		
+1025	agrees	tests/rulings/rulesguru_open_effects.rs::altered_egos_x_isnt_the_x_of_an_ability_it_copies; interp:x-of-a-copiers-spell-isnt-a-copied-abilitys-x	RulesGuru: unclear. The copied ability's X is 0 (107.3j before 107.3m). The engine drew cards until now
 1029	open		
 1032	open		
 1034	open		
-1038	open		
+1038	agrees	tests/rulings/rulesguru_open_effects.rs::yawgmoths_will_and_a_pump_end_together_before_the_creature_dies	RulesGuru: unclear. Both effects end at the same time, and the creature dies after it: graveyard
 1040	open		
 1043	open		
 1045	open		
@@ -660,8 +660,8 @@ id	status	ref	note
 1125	open		
 1127	open		
 1128	open		
-1131	open		
-1132	open		
+1131	agrees	tests/rulings/rulesguru_open_effects.rs::an_aura_that_would_be_colorless_there_cant_be_put_onto_a_creature_protected_from_it; interp:aura-judged-as-it-would-be-on-the-battlefield	RulesGuru: unclear. The Aura is judged as the permanent it would be, so it must enchant another creature (and stays in the graveyard if there is none)
+1132	agrees	tests/rulings/rulesguru_open_effects.rs::an_aura_spell_that_cant_enchant_its_target_once_there_never_enters; interp:aura-judged-as-it-would-be-on-the-battlefield	RulesGuru: unclear. The spell resolves and goes to the graveyard without entering. The engine had it enter first until now
 1152	open		
 1154	open		
 1155	open		
@@ -673,7 +673,7 @@ id	status	ref	note
 1167	open		
 1172	open		
 1173	open		
-1176	open		
+1176	agrees	tests/rulings/rulesguru_open_players.rs::a_losing_players_creature_cards_dont_trigger_erebos_titan; tests/rulings/r_p132_graveyard_triggers.rs::erebos_titan_does_not_trigger_when_a_player_leaves_the_game	RulesGuru: unclear. (It weighs the ruling against 800.4a; see 312.) It doesn't trigger, by the ruling of 2015-06-22
 1177	open		
 1178	open		
 1180	open		
@@ -688,11 +688,11 @@ id	status	ref	note
 1199	open		
 1208	open		
 1209	open		
-1210	open		
-1211	open		
-1213	open		
+1210	differs	tests/rulings/rulesguru_open_players.rs::a_required_attacker_that_only_attacks_alone_attacks_alone; interp:conditional-attack-requirements-in-force; interp:required-attacker-takes-a-limited-place	RulesGuru leans towards allowing three declarations: the Bey alone, others without it, nobody. In the engine the Bey must attack, alone; the decided entry has RulesGuru's reading as evidence against
+1211	agrees	tests/rulings/rulesguru_open_players.rs::one_of_several_required_attackers_attacks_when_only_one_can	Exactly one of the two attacks, either one. (RulesGuru notes that the rules read literally would also allow no attack)
+1213	differs	tests/rulings/rulesguru_open_effects.rs::animate_deads_second_trigger_finds_the_creature_already_returned; interp:already-on-the-battlefield-isnt-put-onto-it	RulesGuru treats it as a new object. Here nothing happens to it: it's on the battlefield already (glossary, "Enters the Battlefield"), and only exile and the command zone make a new object of one that stays in its zone. The engine returned it again until now
 1215	open		
-1222	open		
+1222	agrees	tests/rulings/rulesguru_open_effects.rs::umbra_armor_chains_through_auras_that_are_destroyed_with_the_creature	RulesGuru: unclear. By Umbra Mystic's ruling the Aura destroyed instead of the creature is itself saved by the next one: only the last is destroyed
 1224	open		
 1225	open		
 1228	open		
@@ -702,7 +702,7 @@ id	status	ref	note
 1237	open		
 1239	open		
 1244	open		
-1251	open		
+1251	agrees	tests/rulings/rulesguru_open_objects.rs::collected_company_cant_put_creatures_in_past_grafdiggers_cage	The cards that can't enter go to the bottom with the rest
 1252	open		
 1253	open		
 1259	open		
@@ -715,15 +715,15 @@ id	status	ref	note
 1286	open		
 1287	open		
 1296	open		
-1302	open		
+1302	differs	tests/rulings/rulesguru_open_players.rs::duplicant_uses_the_card_still_exiled_when_another_left_exile; tests/cards/m_duplicant.rs::it_has_the_characteristics_of_the_last_creature_card_exiled_with_it	RulesGuru: 0/0, the card that left still being the last one exiled. Callum Milne (NetRep), https://apps.magicjudges.org/forum/topic/26386/ (Apr 25, 2016), answers this case: only cards still in exile count, so 3/3
 1304	open		
 1306	open		
 1344	open		
-1348	open		
+1348	agrees	tests/rulings/rulesguru_open_objects.rs::isochron_scepter_makes_no_copy_of_a_card_moved_out_of_exile_in_response; tests/rulings/r_p217_imprint.rs::the_scepter_leaving_doesnt_stop_the_copy_but_the_card_leaving_exile_does	No copy (Isochron Scepter ruling 2020-08-07)
 1355	open		
 1358	open		
 1360	open		
-1365	open		
+1365	differs	tests/rulings/rulesguru_open_players.rs::eureka_goes_around_the_table_one_player_at_a_time; tests/cards/loop_totals.rs::eureka_puts_permanents_sequentially_and_triggers_wait	RulesGuru has the other players put their cards simultaneously, and calls turn order possible. The rulings on the wording have the players do it one after another (Eureka 2004-10-04, Hypergenesis 2021-03-19)
 1366	open		
 1370	open		
 1390	open		
@@ -741,7 +741,7 @@ id	status	ref	note
 1460	open		
 1469	open		
 1479	open		
-1480	open		
+1480	covered	tests/keywords/k702_138_escape.rs::a_granted_escape_costs_the_cards_mana_cost_plus_more	A card without a mana cost can't be cast for a granted escape cost based on it (118.6, and the ruling cited)
 1487	open		
 1520	open		
 1528	open		
@@ -760,12 +760,12 @@ id	status	ref	note
 1596	open		
 1606	open		
 1613	open		
-1614	open		
+1614	agrees	tests/rulings/rulesguru_open_objects.rs::bottled_cloister_triggers_once_in_an_opposing_teams_upkeep	Once: the ability names no player of the team (805.4d)
 1622	open		
 1624	open		
 1628	open		
 1635	open		
-1640	open		
+1640	agrees	tests/rulings/rulesguru_open_players.rs::an_exchanged_library_is_exiled_under_leyline_of_the_void; interp:replacement-effects-modify-an-exchange-of-zones	RulesGuru: unclear. The exchange happens as modified: the library is exiled and the graveyard becomes the library
 1641	open		
 1643	open		
 1645	open		
@@ -781,7 +781,7 @@ id	status	ref	note
 1662	open		
 1663	open		
 1664	open		
-1666	open		
+1666	agrees	tests/rulings/rulesguru_open_objects.rs::a_card_cast_face_down_from_a_graveyard_leaves_it_as_a_creature_card	Turning it face down comes first (702.37c), so a creature card leaves the graveyard. Found an engine bug, fixed
 1678	open		
 1679	open		
 1681	open		
@@ -794,9 +794,9 @@ id	status	ref	note
 1723	open		
 1724	open		
 1727	open		
-1735	open		
+1735	covered	tests/rulings/entries_worked_out_first.rs::kalitas_zombie_enters_tapped_when_thalia_dies_alone	Exiling the creature and creating the token are one event, so the token enters tapped
 1742	open		
-1743	open		
+1743	agrees	tests/rulings/rulesguru_open_effects.rs::a_bestowed_aura_moved_to_another_creature_never_becomes_a_creature	Moved from one creature to another, it's never unattached
 1745	open		
 1746	open		
 1750	open		
@@ -805,7 +805,7 @@ id	status	ref	note
 1753	open		
 1756	open		
 1759	open		
-1761	open		
+1761	covered	tests/cards/tokens_copies_copy.rs::a_copy_that_is_one_one_doesnt_copy_a_pt_defining_ability	1/1: a copy effect that sets power and toughness doesn't copy the ability defining them (707.9d)
 1766	open		
 1768	open		
 1772	open		
@@ -860,7 +860,7 @@ id	status	ref	note
 1951	open		
 1952	open		
 1953	open		
-1955	open		
+1955	agrees	tests/rulings/rulesguru_open_objects.rs::a_vote_nobody_can_cast_doesnt_trigger_when_players_finish_voting	With nothing to vote for there is no vote (Nathan Long, NetRep, https://apps.magicjudges.org/forum/topic/11403/). Found an engine bug, fixed
 1958	open		
 1959	open		
 1966	open		
@@ -869,17 +869,17 @@ id	status	ref	note
 1971	open		
 1973	open		
 1978	open		
-1981	open		
+1981	covered	tests/rulings/r_p056_returns_and_choices.rs::councils_judgment_with_no_votes_exiles_nothing	Nothing is exiled (Council's Judgment ruling 2020-08-07)
 1984	open		
 1985	open		
 1989	open		
-1998	open		
+1998	agrees	tests/rulings/rulesguru_open_effects.rs::an_earlier_text_change_doesnt_depend_on_the_later_one_that_makes_its_word; interp:text-changes-dont-depend-on-each-other	RulesGuru: unclear. The two text changes don't depend on each other: protection from blue
 2002	open		
 2006	open		
 2008	open		
 2027	open		
 2029	open		
-2045	open		
+2045	agrees	tests/rulings/rulesguru_open_effects.rs::unpreventable_damage_still_removes_ugins_conjurants_counters	RulesGuru: unclear. All the damage is dealt, and as many counters are removed (615.12, and Gloom Surgeon's ruling on the same structure)
 2046	open		
 2049	open		
 2051	open		
@@ -902,7 +902,7 @@ id	status	ref	note
 2110	open		
 2113	open		
 2117	open		
-2139	open		
+2139	agrees	tests/rulings/rulesguru_open_objects.rs::two_gravebane_zombies_dying_together_go_on_top_in_the_order_their_owner_chooses	Their owner chooses the order (401.4)
 2143	open		
 2154	open		
 2163	open		
@@ -955,12 +955,12 @@ id	status	ref	note
 2744	open		
 2763	open		
 2768	open		
-2772	open		
+2772	agrees	tests/rulings/rulesguru_open_effects.rs::two_prevention_shields_on_one_attack_trigger_selfless_squire_twice	Two triggers, each counting what its own effect prevented (615.13). RulesGuru leaves open whether each counts all of it
 2777	open		
 2779	open		
 2783	open		
 2798	open		
-2810	open		
+2810	agrees	tests/rulings/rulesguru_open_effects.rs::a_manifested_card_made_a_copy_of_a_morph_is_turned_up_for_either_cost	It stays a face-down 2/2. It can be turned up for the copied morph cost, or for the mana cost of its own card, which is one of the two RulesGuru leaves open
 2811	open		
 2818	open		
 2821	open		
@@ -982,34 +982,34 @@ id	status	ref	note
 2939	open		
 2945	open		
 2946	open		
-2958	open		
+2958	covered	tests/cards/tokens_copies_copy.rs::a_copy_that_is_one_one_doesnt_copy_a_pt_defining_ability	1/1, as 1761
 2965	open		
 2966	open		
 2972	open		
-2984	open		
+2984	agrees	tests/rulings/rulesguru_open_effects.rs::a_vesuva_cant_be_played_while_a_nontoken_vesuva_is_on_the_battlefield; interp:cornered-market-names-the-card-played	RulesGuru: unclear. The name of the card played counts, not the one it would copy
 2985	open		
 2991	open		
 2999	open		
 3000	open		
-3002	open		
+3002	agrees	tests/rulings/rulesguru_open_objects.rs::discarding_two_lands_as_one_cost_is_one_event_for_gitrog	One card: the discard is one event
 3057	open		
 3079	open		
 3085	open		
 3086	open		
-3091	open		
-3095	open		
+3091	covered	tests/rulings/r_p069_costs.rs::reanimate_card_life_loss_uses_the_card_in_the_graveyard	RulesGuru: unclear. 4 life, the card's mana value in the graveyard: Reanimate's ruling (2025-09-19)
+3095	covered	tests/rulings/gap_event_causes.rs::karmic_justice_triggers_on_an_opponents_destroy_effects_only	It triggers for its own destruction too (ruling)
 3097	open		
 3107	open		
 3119	open		
 3126	open		
 3129	open		
-3137	open		
+3137	differs	tests/rulings/rulesguru_open_effects.rs::a_shapeshifter_reading_another_shapeshifter_is_one_with_two_discard_abilities; interp:volraths-shapeshifter-over-volraths-shapeshifter	RulesGuru: probably a draw by a loop. David DeLaney (NetRep, Nov 5, 2002) answers this very case: applying continuous effects isn't a loop in the game; it's a plain Volrath's Shapeshifter
 3141	open		
 3155	open		
 3164	open		
 3165	open		
 3168	open		
-3177	open		
+3177	covered	tests/rulings/r_p138_triggers.rs::ruthless_deathfang_triggers_on_any_sacrifice_but_not_the_legend_rule	It triggers on its own sacrifice (ruling)
 3188	open		
 3190	open		
 3195	open		
@@ -1020,7 +1020,7 @@ id	status	ref	note
 3224	open		
 3228	open		
 3236	open		
-3240	open		
+3240	agrees	tests/rulings/rulesguru_open_effects.rs::spark_double_copying_arixmethes_gets_both_kinds_of_counters	The copied slumber ability and the exception's counter both apply (707.5, 707.9e)
 3242	open		
 3247	open		
 3255	open		
@@ -1033,7 +1033,7 @@ id	status	ref	note
 3359	open		
 3362	open		
 3370	open		
-3388	open		
+3388	agrees	tests/rulings/rulesguru_open_effects.rs::old_man_of_the_sea_keeps_nothing_his_own_anthem_makes_too_big; interp:duration-ended-by-its-own-effect	RulesGuru: unclear. Control changes for an instant and comes back, so the creature can't attack
 3391	open		
 3428	open		
 3432	open		
@@ -1051,9 +1051,9 @@ id	status	ref	note
 3610	open		
 3613	open		
 3614	open		
-3630	open		
+3630	agrees	tests/rulings/rulesguru_open_effects.rs::five_damage_from_one_spell_at_once_loses_one_to_urzas_armor; interp:one-source-one-recipient-at-once-is-one-damage-event	One damage event, reduced once: 4
 3636	open		
-3657	open		
+3657	agrees	tests/rulings/rulesguru_open_effects.rs::lightning_coils_destroyed_in_response_has_no_counters_to_remove	RulesGuru: unclear. No counter can be removed from what has left, so no tokens, as the rulings on the same structure say (Bounty of the Luxa 2017-04-18, Sarulf, Realm Eater 2021-02-05)
 3660	open		
 3670	open		
 3677	open		
@@ -1087,7 +1087,7 @@ id	status	ref	note
 3915	open		
 3944	open		
 3947	open		
-3953	open		
+3953	agrees	tests/rulings/rulesguru_open_objects.rs::an_exiled_card_put_into_a_graveyard_under_rest_in_peace_is_exiled_anew	It becomes a new object in exile, without the counter (400.8)
 3993	open		
 3997	open		
 4020	open		
@@ -1109,7 +1109,7 @@ id	status	ref	note
 4134	open		
 4142	open		
 4147	open		
-4159	open		
+4159	covered	tests/rulings/r_residue_enchant_equip_triggers.rs::shadow_of_the_second_sun_in_the_starting_players_first_turn; interp:first-turn-skips-one-draw-step	RulesGuru: unclear. The starting player skips only the first draw step of the turn, as the user decided
 4164	open		
 4171	open		
 4172	open		
