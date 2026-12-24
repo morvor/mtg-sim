@@ -5,6 +5,7 @@
 
 use crate::ability::*;
 use crate::casting::add_cost;
+use crate::cost_choices::Announcing;
 use crate::eval::Ctx;
 use crate::game::*;
 use crate::keywords::KeywordKind;
@@ -20,11 +21,11 @@ pub const SPLICED: &str = "spliced";
 const SPLICES_TRIED: usize = 6;
 
 /// A card `p` may splice onto a spell: its characteristics, and the cost.
-type Spliceable = (ObjectId, Characteristics, Cost);
+pub(crate) type Spliceable = (ObjectId, Characteristics, Cost);
 
 /// The cards in `p`'s hand that can be spliced onto `spell` (CR 702.47a), the required
 /// choices (targets) of which are possible (CR 702.47b).
-fn spliceable(g: &Game, p: PlayerId, spell: ObjectId) -> Vec<Spliceable> {
+pub(crate) fn spliceable(g: &Game, p: PlayerId, spell: ObjectId) -> Vec<Spliceable> {
     let ctx = Ctx::new(Some(spell), p);
     let mut out = Vec::new();
     for card in g.player(p).hand.iter().copied().filter(|c| *c != spell) {
@@ -62,6 +63,16 @@ fn with_splice(
     (chars, extra)
 }
 
+/// How closely [`payable_with_some`] asks its `payable` to look.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Look {
+    /// At the text the spell would have, and what it would cost.
+    Whole,
+    /// Whether it could be paid for if its targets make it as cheap as they can: at the text of
+    /// more cards than those whose costs are counted.
+    AtBest,
+}
+
 /// Whether the spell `chars` with the additional costs `extra` could be paid for with some of
 /// `cards` spliced onto it, or none of them. (Another one's targets can make the total cost
 /// less: "Spells you cast cost {1} less to cast for each target", CR 601.2f.)
@@ -69,69 +80,116 @@ fn payable_with_some(
     chars: &Characteristics,
     extra: &Cost,
     cards: &[Spliceable],
-    payable: &mut dyn FnMut(&Characteristics, &Cost) -> bool,
+    payable: &mut dyn FnMut(&Characteristics, &Cost, Look) -> bool,
 ) -> bool {
-    if payable(chars, extra) {
-        return true;
-    }
+    payable(chars, extra, Look::Whole) || payable_with_one_of(chars, extra, cards, payable)
+}
+
+/// [`payable_with_some`] with at least one of them.
+fn payable_with_one_of(
+    chars: &Characteristics,
+    extra: &Cost,
+    cards: &[Spliceable],
+    payable: &mut dyn FnMut(&Characteristics, &Cost, Look) -> bool,
+) -> bool {
     let cards = &cards[..cards.len().min(SPLICES_TRIED)];
+    if cards.len() > 1 {
+        let mut all = chars.clone();
+        for (_, card, _) in cards {
+            all.abilities.extend(card.abilities.iter().cloned());
+        }
+        if !payable(&all, extra, Look::AtBest) {
+            return false;
+        }
+    }
     cards.iter().enumerate().any(|(i, c)| {
         let (chars, extra) = with_splice(chars, extra, c);
         payable_with_some(&chars, &extra, &cards[i + 1..], payable)
     })
 }
 
-/// Whether `card`, which `p` could cast as the spell `chars`, could be paid for only once
-/// cards are spliced onto it.
+/// Whether `card`, which `p` could cast as the spell `chars`, could be paid for with cards
+/// spliced onto it that have targets, which make it cheaper.
 pub(crate) fn payable_with_splices(
     g: &Game,
     p: PlayerId,
     card: ObjectId,
     chars: &Characteristics,
-    payable: &mut dyn FnMut(&Characteristics, &Cost) -> bool,
+    payable: &dyn Fn(&Characteristics, &Cost) -> bool,
 ) -> bool {
-    let cards = spliceable(g, p, card);
-    !cards.is_empty() && payable_with_some(chars, &Cost::free(), &cards, payable)
+    let mut cards = spliceable(g, p, card);
+    cards.retain(has_targets);
+    let mut payable = |chars: &Characteristics, extra: &Cost, _| payable(chars, extra);
+    payable_with_one_of(chars, &Cost::free(), &cards, &mut payable)
+}
+
+/// Whether the card has targets for the spell it's spliced onto.
+fn has_targets((_, card, _): &Spliceable) -> bool {
+    card.abilities.iter().any(|a| match &a.kind {
+        AbilityKind::Spell(s) => !s.body.targets.is_empty() || s.body.modal.is_some(),
+        _ => false,
+    })
+}
+
+/// Whether the spell being cast (`announcing`) could be cast with the text `chars` and the
+/// additional costs `extra`, with some of `later` spliced onto it too or none of them: with
+/// some X, modes and targets the total cost could be paid, and it depends on none that's still
+/// to be announced (CR 601.2f).
+fn castable_with_some(
+    g: &mut Game,
+    announcing: &Announcing<'_>,
+    (chars, extra): (&Characteristics, &Cost),
+    later: &[Spliceable],
+) -> bool {
+    let (p, spell, opt) = (announcing.p, announcing.id, announcing.opt);
+    // (Only for a target could the spell cost less with more cards spliced onto it.)
+    let targeted = crate::target_costs::depends_on_targets(g, chars, opt);
+    let mut later = later.to_vec();
+    later.retain(|c| targeted && has_targets(c));
+    let paid = g.obj(spell).stack.as_deref();
+    let paid = paid.map_or_else(Vec::new, |si| si.cast.paid.clone());
+    let mut tries = crate::target_costs::TRIES;
+    let mut castable = |chars: &Characteristics, extra: &Cost, look: Look| {
+        let before = std::mem::replace(&mut g.objects[spell.0 as usize].chars, chars.clone());
+        let announcing = Announcing {
+            declined: announcing.declined.clone(),
+            ..Announcing::new(p, spell, chars, opt)
+        };
+        let ok = announcing.payable(g, extra, paid.clone())
+            && (look == Look::AtBest
+                || announcing
+                    .completable(g, extra, paid.clone(), &mut tries)
+                    .unwrap_or(true));
+        g.objects[spell.0 as usize].chars = before;
+        ok
+    };
+    payable_with_some(chars, extra, &later, &mut castable)
 }
 
 /// CR 601.2b, 702.47a–b: offers a player to splice cards from their hand onto the spell
 /// they're casting, with the additional costs `extra` announced so far. Returns the splice
 /// costs to add to the spell's total cost.
-pub(crate) fn offer_splices(
-    g: &mut Game,
-    announcing: &crate::cost_choices::Announcing<'_>,
-    extra: &Cost,
-) -> Vec<Cost> {
-    let (p, spell, opt) = (announcing.p, announcing.id, announcing.opt);
+pub(crate) fn offer_splices(g: &mut Game, announcing: &Announcing<'_>, extra: &Cost) -> Vec<Cost> {
+    let (p, spell) = (announcing.p, announcing.id);
     // The spell, with the text of the cards chosen so far.
     let mut spell_chars = g.obj(spell).chars.clone();
     // The additional costs announced so far (the splice costs chosen included).
     let mut committed = extra.clone();
     let mut chosen: Vec<(ObjectId, Cost)> = Vec::new();
     let cards = spliceable(g, p, spell);
+    // (Each check below is of the spell with certain cards spliced onto it.)
+    g.special.splices_decided = Some(spell);
     for (i, offered) in cards.iter().enumerate() {
         let (card, chars, cost) = offered;
         let later = &cards[i + 1..];
         // CR 601.2f: what the total cost would be, with the cost increases and reductions
         // (which apply to the splice costs too), those for targets still to be chosen included,
         // the ones the text of this card and of others that may be spliced asks for among them.
-        let mut could_pay = |chars: &Characteristics, extra: &Cost, later: &[Spliceable]| {
-            announcing.undecided(g, |g| {
-                g.special.splices_decided = true;
-                let ok = payable_with_some(chars, extra, later, &mut |chars, extra| {
-                    g.total_costs_with(p, spell, chars, opt, 0, extra)
-                        .iter()
-                        .any(|total| g.can_pay_cost_optimistic(p, total, Some(spell), chars))
-                });
-                g.special.splices_decided = false;
-                ok
-            })
-        };
         let (spliced, with) = with_splice(&spell_chars, &committed, offered);
-        if !could_pay(&spliced, &with, later) {
+        if !castable_with_some(g, announcing, (&spliced, &with), later) {
             continue;
         }
-        let needed = !could_pay(&spell_chars, &committed, later);
+        let needed = !castable_with_some(g, announcing, (&spell_chars, &committed), later);
         let answer = g.ask(
             p,
             Decision::OptionalCost {

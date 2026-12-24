@@ -1,12 +1,13 @@
 //! Review of the engine fixes of `engine_fixes_dec23_6.rs`: further boards for its points (cards
 //! that were a melded permanent before, copies of Primal Clay, cards returned to a hand or
 //! discarded into a hidden zone, spells cast from an opponent's hand, payments with several mana
-//! abilities that cost mana).
+//! abilities that cost mana, spells and optional costs that could be paid for).
 
 use crate::engine_fixes_dec23_6::check;
-use crate::r601_audit_common::can_cast;
+use crate::r601_audit_common::{can_cast, offered_x_max, untapped_lands, x_of};
 use crate::r614_audit_common::{cast_resolve, mana_for, obj, supported};
 use mtg_engine::card::card;
+use mtg_engine::decision::Decision;
 use mtg_engine::game::Variant;
 use mtg_engine::object::CastMethod;
 use mtg_engine::testing::*;
@@ -835,4 +836,371 @@ fn the_permanent_that_gives_the_mana_ability_is_sacrificed_after_one_that_pays_f
         &["{G}{R}{B}{B}{B}{B}"],
         &["{G}{R}{W}{B}{B}{B}"],
     );
+}
+
+// --- 10. What could be paid for -----------------------------------------------------------------
+
+/// P0's main phase, with `mine` on the battlefield (`theirs`: P1's), `hand` in P0's hand and
+/// the card `spell` there too.
+fn with_spell(mine: &[&str], theirs: &[&str], hand: &[&str], spell: &str) -> (TestGame, ObjectId) {
+    supported(spell);
+    let mut t = main_phase();
+    for name in mine {
+        t.battlefield(P0, name);
+    }
+    for name in theirs {
+        t.battlefield(P1, name);
+    }
+    for name in hand {
+        t.hand(P0, name);
+    }
+    let spell = t.hand(P0, spell);
+    t.settle();
+    (t, spell)
+}
+
+/// Whether P0 could cast the card `spell` of [`with_spell`].
+fn listed(mine: &[&str], theirs: &[&str], hand: &[&str], spell: &str) -> bool {
+    let (mut t, spell) = with_spell(mine, theirs, hand, spell);
+    can_cast(&mut t, P0, spell, CastMethod::Normal)
+}
+
+/// The optional costs P0 was offered, each with the most times it could be paid.
+fn offers(t: &TestGame) -> Vec<(String, Option<u32>)> {
+    let offer = |(_, d): &(PlayerId, Decision)| match d {
+        Decision::OptionalCost { name, max, .. } => Some((name.clone(), *max)),
+        _ => None,
+    };
+    t.asked().iter().filter_map(offer).collect()
+}
+
+/// `n` times the card `name`, and `more`.
+fn times<'a>(n: usize, name: &'a str, more: &[&'a str]) -> Vec<&'a str> {
+    let mut all = vec![name; n];
+    all.extend(more);
+    all
+}
+
+#[test]
+fn a_spell_must_be_payable_with_one_of_its_modes_whatever_is_spliced_onto_it() {
+    cr!("700.2h", "702.172a", "601.2b", "601.2h", "702.47a");
+    ruling!(
+        "Jailbreak Scheme",
+        "You must choose at least one of the listed modes and pay its associated additional cost in order to cast a spell with spree."
+    );
+    interp!("castability-is-optimistic");
+    // {U}, "+ {3} — ...", "+ {2} — ...". Everdream: "Splice onto instant or sorcery {2}{U}".
+    for hand in [&[][..], &["Everdream"], &["Everdream", "Splicer's Skill"]] {
+        for (islands, castable) in [(1, false), (2, false), (3, true)] {
+            let mine = times(islands, "Island", &["Memnite"]);
+            assert_eq!(
+                listed(&mine, &[], hand, "Jailbreak Scheme"),
+                castable,
+                "{islands} Islands, {hand:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn an_additional_cost_is_offered_only_if_a_mode_could_be_paid_for_too() {
+    cr!("700.2h", "702.172a", "601.2b", "601.2f", "601.2h", "702.47a", "702.56a");
+    interp!("unaffordable-choices-arent-offered");
+    // Trash the Town {G}, "+ {2} — ...", "+ {1} — ...", "+ {1} — ...", and Everdream's splice
+    // cost {2}{U}: at least five mana.
+    for (forests, offered) in [(2, false), (3, false), (4, true)] {
+        let mine = times(forests, "Forest", &["Island", "Memnite"]);
+        let (mut t, spell) = with_spell(&mine, &[], &["Everdream"], "Trash the Town");
+        t.answer(P0, DecisionKind::OptionalCost, Answer::Bool(true));
+        t.cast(P0, spell).go();
+        let splice = || ("splice".to_string(), Some(1));
+        let all: Vec<_> = offers(&t).into_iter().map(|(n, _)| (n, Some(1))).collect();
+        assert_eq!(all, Vec::from_iter(offered.then(splice)), "{forests}");
+        let hand = t.hand_size(P0);
+        t.resolve_all();
+        assert_eq!(t.hand_size(P0) - hand, usize::from(offered), "{forests}");
+    }
+    // Djinn Illuminatus: "Each instant and sorcery spell you cast has replicate. The replicate
+    // cost is equal to its mana cost." Jailbreak Scheme with a mode that costs {2} and the
+    // rest of the mana for replicate's {U}.
+    for (islands, most) in [(3, None), (4, Some(1)), (5, Some(2))] {
+        let mine = times(islands, "Island", &["Djinn Illuminatus"]);
+        let (mut t, spell) = with_spell(&mine, &[], &[], "Jailbreak Scheme");
+        let all = Answer::Number(most.unwrap_or(0).into());
+        t.answer(P0, DecisionKind::OptionalCost, all);
+        t.cast(P0, spell).go();
+        let asked: Vec<_> = offers(&t).into_iter().map(|(_, max)| max).collect();
+        assert_eq!(asked, Vec::from_iter(most.map(Some)), "{islands} Islands");
+        assert_eq!(untapped_lands(&t, P0), 0, "{islands} Islands");
+    }
+}
+
+#[test]
+fn x_is_a_mana_value_that_can_be_sacrificed() {
+    cr!("107.3a", "601.2b", "601.2h", "118.3", "734.1");
+    ruling!(
+        "Nahiri's Sacrifice",
+        "You choose the value of X, the targets, and how damage will be divided as you cast Nahiri's Sacrifice."
+    );
+    interp!("unaffordable-choices-arent-offered");
+    // "As an additional cost to cast this spell, sacrifice an artifact or creature with mana
+    // value X. Nahiri's Sacrifice deals X damage divided as you choose among any number of
+    // target creatures." With a Hill Giant and a Grizzly Bears, X is 4 or 2.
+    for (x, sacrificed) in [(None, "Hill Giant"), (Some(2), "Grizzly Bears")] {
+        let mine = ["Mountain", "Mountain", "Hill Giant", "Grizzly Bears"];
+        let (mut t, spell) = with_spell(&mine, &["Rhox"], &[], "Nahiri's Sacrifice");
+        let rhox = t.named_on_battlefield("Rhox")[0];
+        let cast = t.cast(P0, spell).target(obj(rhox));
+        match x {
+            None => cast.go(),
+            Some(x) => cast.x(x).go(),
+        };
+        assert_eq!(offered_x_max(&t, P0), Some(4));
+        assert!(t.in_graveyard(P0, sacrificed), "{x:?}: {}", t.dump_log());
+        t.resolve_all();
+        let damage = t.obj(rhox).damage;
+        assert_eq!(damage, if x.is_none() { 4 } else { 2 }, "{x:?}");
+    }
+    // Nothing has mana value 3 (or 9): such a casting is illegal, and reversed.
+    for x in [3, 9] {
+        let mine = ["Mountain", "Mountain", "Hill Giant", "Grizzly Bears"];
+        let (mut t, spell) = with_spell(&mine, &["Rhox"], &[], "Nahiri's Sacrifice");
+        let rhox = t.named_on_battlefield("Rhox")[0];
+        let cast = t.cast(P0, spell).target(obj(rhox)).x(x).try_go();
+        assert!(cast.is_err(), "{x}: {}", t.dump_log());
+        assert_eq!(untapped_lands(&t, P0), 2, "{x}");
+        assert!(t.in_hand(P0, "Nahiri's Sacrifice"), "{x}");
+    }
+}
+
+#[test]
+fn delve_and_convoke_help_to_pay_for_a_splice_cost() {
+    cr!("702.47a", "601.2f", "702.66a", "702.66b", "702.51a", "702.51b");
+    ruling!(
+        "Treasure Cruise",
+        "It can also be used to pay for additional costs that include generic mana."
+    );
+    ruling!(
+        "Chord of Calling",
+        "When calculating a spell's total cost, include any alternative costs, additional costs, or anything else that increases or reduces the cost to cast the spell."
+    );
+    // Everdream: "Draw a card. Splice onto instant or sorcery {2}{U}". Treasure Cruise {7}{U}
+    // with it: {9}{U}{U}.
+    for (islands, cards, offered) in [(3, 8, true), (2, 9, true), (2, 8, false), (2, 7, false)] {
+        let mine = times(islands, "Island", &[]);
+        let (mut t, cruise) = with_spell(&mine, &[], &["Everdream"], "Treasure Cruise");
+        for _ in 0..cards {
+            t.graveyard(P0, "Memnite");
+        }
+        t.answer(P0, DecisionKind::OptionalCost, Answer::Bool(true));
+        assert_eq!(t.cast(P0, cruise).try_go().is_ok(), islands + cards >= 8);
+        assert_eq!(offers(&t).len(), usize::from(offered), "{islands} {cards}");
+        let hand = t.hand_size(P0);
+        t.resolve_all();
+        let drawn = 3 + usize::from(offered);
+        assert_eq!(t.hand_size(P0) - hand, drawn, "{islands} {cards}");
+    }
+    // Sprout Swarm {1}{G}, "Buyback {3}": a Forest, an Island and three Grizzly Bears pay for
+    // the buyback or the splice, {4}{G} or {3}{G}{U}.
+    for (bears, offered) in [(2, false), (3, true)] {
+        let mine = times(bears, "Grizzly Bears", &["Forest", "Island"]);
+        let (mut t, swarm) = with_spell(&mine, &[], &["Everdream"], "Sprout Swarm");
+        for pay in [false, true] {
+            t.answer(P0, DecisionKind::OptionalCost, Answer::Bool(pay));
+        }
+        t.cast(P0, swarm).go();
+        let names: Vec<_> = offers(&t).into_iter().map(|(name, _)| name).collect();
+        let expected = if offered {
+            &["buyback", "splice"][..]
+        } else {
+            &[]
+        };
+        assert_eq!(names, expected, "{bears} Grizzly Bears");
+        let hand = t.hand_size(P0);
+        t.resolve_all();
+        assert_eq!(t.hand_size(P0) - hand, usize::from(offered), "{bears}");
+    }
+}
+
+#[test]
+fn a_splice_no_target_leaves_payable_isnt_offered() {
+    cr!("702.47a", "702.47b", "601.2b", "601.2c", "601.2f", "118.3");
+    interp!("unaffordable-choices-arent-offered");
+    let asked = |mine: &[&str], theirs: &[&str], hand: &[&str], spell: &str| {
+        let (mut t, spell) = with_spell(mine, theirs, hand, spell);
+        t.answer(P0, DecisionKind::OptionalCost, Answer::Bool(true));
+        t.cast(P0, spell).go();
+        let splices = offers(&t).into_iter().filter(|(name, _)| name == "splice");
+        splices.count()
+    };
+    // March of Otherworldly Light ({X}{W}, "Exile target artifact, creature, or enchantment
+    // with mana value X or less.") with a Bonesplitter to exile needs X = 1; Everdream's splice
+    // cost is {2}{U}.
+    for (plains, splices) in [(3, 0), (4, 1)] {
+        let mine = times(plains, "Plains", &["Island"]);
+        let theirs = ["Bonesplitter"];
+        let n = asked(
+            &mine,
+            &theirs,
+            &["Everdream"],
+            "March of Otherworldly Light",
+        );
+        assert_eq!(n, splices, "{plains} Plains");
+    }
+    // Lightning Bolt with only creatures of an opponent's Callaphe ("Creatures and enchantments
+    // you control have 'Spells your opponents cast that target this permanent cost {1} more to
+    // cast.'") to target would cost {1}{R} (and Splicer's Skill {3}{W}), but it may target a
+    // player; Barrel Down Sokenzan ({2}{R}) only a creature.
+    for (lands, spell, splices) in [
+        (4, "Lightning Bolt", 1),
+        (6, "Barrel Down Sokenzan", 0),
+        (7, "Barrel Down Sokenzan", 1),
+    ] {
+        let mine = times(lands, "Plains", &["Mountain"]);
+        let theirs = ["Callaphe, Beloved of the Sea"];
+        let n = asked(&mine, &theirs, &["Splicer's Skill"], spell);
+        assert_eq!(n, splices, "{spell} with {lands} Plains");
+    }
+}
+
+#[test]
+fn an_arcane_spell_has_only_the_targets_a_card_could_give_it() {
+    cr!("702.47a", "702.47b", "601.2c", "601.2f", "601.3");
+    ruling!(
+        "Horobi's Whisper",
+        "You choose all targets for the spell after revealing cards you want to splice, including any targets required by the text of any of those cards."
+    );
+    interp!("castability-is-optimistic");
+    // Killian: "Spells you cast that target a creature cost {2} less to cast." Part the Veil
+    // ({3}{U}, "Return all creatures you control to their owner's hand.") targets one only with
+    // a card spliced onto it: Horobi's Whisper ("destroy target nonblack creature. Splice onto
+    // Arcane—Exile four cards from your graveyard."), not Everdream or Evermind.
+    let mine = ["Killian, Ink Duelist", "Island", "Swamp"];
+    let whisper = ["Horobi's Whisper"];
+    for (hand, cards, castable) in [
+        (&[][..], 0, false),
+        (&["Evermind", "Everdream"], 0, false),
+        (&whisper, 3, false),
+        (&whisper, 4, true),
+    ] {
+        let (mut t, veil) = with_spell(&mine, &["Grizzly Bears"], hand, "Part the Veil");
+        for _ in 0..cards {
+            t.graveyard(P0, "Memnite");
+        }
+        let context = format!("{hand:?}, {cards} cards");
+        let can = can_cast(&mut t, P0, veil, CastMethod::Normal);
+        assert_eq!(can, castable, "{context}");
+        assert_eq!(t.cast(P0, veil).try_go().is_ok(), castable, "{context}");
+        t.resolve_all();
+        let gone = t.named_on_battlefield("Grizzly Bears").is_empty();
+        assert_eq!(gone, castable, "{context}");
+    }
+}
+
+#[test]
+fn a_spell_whose_targets_depend_on_a_cost_needs_them_paid_or_not() {
+    cr!("601.2c", "601.3", "702.33a", "702.174m");
+    ruling!(
+        "Into the Flood Maw",
+        "Some instant or sorcery spells require alternative or additional targets if the gift was promised. You ignore these targeting requirements if the gifts aren’t promised for those spells."
+    );
+    interp!("castability-is-optimistic");
+    // "Return target creature an opponent controls to its owner's hand. If the gift was
+    // promised, instead return target nonland permanent an opponent controls to its owner's
+    // hand."
+    let maw = "Into the Flood Maw";
+    assert!(!listed(&["Island", "Memnite"], &["Forest"], &[], maw));
+    assert!(listed(&["Island"], &["Bonesplitter"], &[], maw));
+    assert!(listed(&["Island"], &["Memnite"], &[], maw));
+    // "Counter target creature spell. If the gift was promised, instead counter target spell."
+    let islands = ["Island", "Island"];
+    assert!(!listed(&islands, &["Memnite"], &[], "Long River's Pull"));
+    // "Fight with Fire deals 5 damage to target creature. If this spell was kicked, it deals 10
+    // damage divided as you choose among any number of targets instead." ({2}{R}, kicker
+    // {5}{R}): without a creature it must be kicked.
+    for (mountains, creature, castable) in [
+        (3, false, false),
+        (8, false, false),
+        (9, false, true),
+        (3, true, true),
+    ] {
+        let theirs = if creature { "Grizzly Bears" } else { "Forest" };
+        let mine = times(mountains, "Mountain", &[]);
+        let context = format!("{mountains} Mountains, {theirs}");
+        let fight = "Fight with Fire";
+        assert_eq!(listed(&mine, &[theirs], &[], fight), castable, "{context}");
+    }
+}
+
+#[test]
+fn a_reduction_is_counted_only_while_its_target_or_its_cost_is_possible() {
+    cr!("118.3", "601.2b", "601.2f", "601.3", "109.2");
+    ruling!(
+        "Hamlet Glutton",
+        "Bargain represents an optional additional cost."
+    );
+    interp!("castability-is-optimistic");
+    // Hamlet Glutton ({5}{G}{G}): "Bargain (You may sacrifice an artifact, enchantment, or token
+    // as you cast this spell.) This spell costs {2} less to cast if it's bargained."
+    let forests = |n, more: &[&'static str]| times(n, "Forest", more);
+    for (mine, castable) in [
+        (forests(5, &["Grizzly Bears"]), false),
+        (forests(5, &["Bonesplitter"]), true),
+        (forests(4, &["Bonesplitter"]), false),
+        (forests(7, &[]), true),
+    ] {
+        assert_eq!(
+            listed(&mine, &[], &[], "Hamlet Glutton"),
+            castable,
+            "{mine:?}"
+        );
+    }
+    // Bite Down on Crime ({3}{G}): "As an additional cost to cast this spell, you may collect
+    // evidence 6. This spell costs {2} less to cast if evidence was collected."
+    for (evidence, castable) in [(&["Rhox"][..], true), (&["Hill Giant"], false)] {
+        let mine = forests(2, &["Memnite"]);
+        let (mut t, bite) = with_spell(&mine, &["Memnite"], &[], "Bite Down on Crime");
+        for name in evidence {
+            t.graveyard(P0, name);
+        }
+        let can = can_cast(&mut t, P0, bite, CastMethod::Normal);
+        assert_eq!(can, castable, "{evidence:?}");
+    }
+    // Killian ("Spells you cast that target a creature cost {2} less to cast.") doesn't make
+    // Soulless Revival ({1}{B}, "Return target creature card from your graveyard to your hand.")
+    // cheaper.
+    let mine = ["Killian, Ink Duelist", "Swamp"];
+    let (mut t, revival) = with_spell(&mine, &[], &[], "Soulless Revival");
+    t.graveyard(P0, "Memnite");
+    assert!(!can_cast(&mut t, P0, revival, CastMethod::Normal));
+    t.battlefield(P0, "Swamp");
+    assert!(can_cast(&mut t, P0, revival, CastMethod::Normal));
+}
+
+#[test]
+fn a_cost_is_paid_only_as_often_as_an_x_with_a_target_allows() {
+    cr!("601.2b", "601.2c", "601.2f", "702.56a", "107.3a");
+    ruling!(
+        "Djinn Illuminatus",
+        "If you cast an instant or sorcery spell that has {X} in its mana cost, the value of X in the spell's replicate cost will be the same as the value of X you chose for its mana cost."
+    );
+    interp!("unaffordable-choices-arent-offered");
+    // Disembowel ({X}{B}, "Destroy target creature with mana value X.") with replicate {X}{B}:
+    // to destroy creatures with mana value 1, {1}{B} each. (With X = 0, five Swamps would pay
+    // for it four times more.)
+    for (swamps, most) in [(5, Some(1)), (6, Some(2)), (3, None)] {
+        let mine = times(swamps, "Swamp", &["Djinn Illuminatus"]);
+        let theirs = ["Raging Goblin", "Llanowar Elves", "Savannah Lions"];
+        let (mut t, spell) = with_spell(&mine, &theirs, &[], "Disembowel");
+        let times = most.unwrap_or(0);
+        t.answer(P0, DecisionKind::OptionalCost, Answer::Number(times.into()));
+        let spell = t.cast(P0, spell).go();
+        let asked: Vec<_> = offers(&t).into_iter().map(|(_, max)| max).collect();
+        assert_eq!(asked, Vec::from_iter(most.map(Some)), "{swamps} Swamps");
+        assert_eq!(x_of(&t, spell), Some(1), "{swamps} Swamps");
+        assert_eq!(
+            untapped_lands(&t, P0) as u32,
+            swamps as u32 - 2 * (times + 1)
+        );
+    }
 }

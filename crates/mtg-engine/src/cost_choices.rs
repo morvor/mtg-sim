@@ -19,7 +19,8 @@ use crate::decision::{Answer, Decision};
 use crate::eval::Ctx;
 use crate::game::Game;
 use crate::keywords::KeywordKind;
-use crate::object::{CastMethod, Characteristics, ChosenMode};
+use crate::object::{CastInfo, CastMethod, Characteristics, ChosenMode};
+use crate::target_costs::TRIES;
 use crate::types::*;
 use smol_str::SmolStr;
 
@@ -41,6 +42,27 @@ pub(crate) fn own_choices(chars: &Characteristics) -> Vec<CostChange> {
             },
             _ => None,
         })
+        .collect()
+}
+
+/// What the optional additional cost recorded as `name` may be for `card`, considered for
+/// casting as a spell with the characteristics `chars` (CR 118.8a). Empty if it's not known, or
+/// it's no cost to pay (a gift).
+pub(crate) fn optional_costs_named(
+    g: &Game,
+    card: ObjectId,
+    chars: &Characteristics,
+    name: &str,
+) -> Vec<Cost> {
+    let own = own_choices(chars).into_iter().filter_map(|c| match c {
+        CostChange::OptionalAdditionalCost { name, cost } => Some((name, cost)),
+        _ => None,
+    });
+    crate::keyword_impls::optional_additional_costs(g, card)
+        .into_iter()
+        .map(|(name, cost, _)| (name, cost))
+        .chain(own)
+        .filter_map(|(n, cost)| (n == name).then_some(cost))
         .collect()
 }
 
@@ -66,6 +88,70 @@ pub(crate) fn some_choice_payable(
         }
     }
     with_each(&own_choices(chars), &Cost::free(), payable)
+}
+
+/// The additional costs that would have to be paid for `card`, considered for casting, to have
+/// the targets `specs`: none, or some of the optional costs those depend on ("Destroy target
+/// creature or planeswalker with mana value 2 or less. If this spell was kicked, instead
+/// destroy target creature or planeswalker.", CR 601.2b, 601.2c). Each set of them that would
+/// do; empty if it has no legal targets whatever is paid.
+pub(crate) fn costs_for_targets(
+    g: &Game,
+    card: ObjectId,
+    chars: &Characteristics,
+    specs: &[TargetSpec],
+    ctx: &Ctx,
+) -> Vec<Cost> {
+    fn paid_in(c: &Condition, names: &mut Vec<SmolStr>) -> bool {
+        match c {
+            Condition::CostPaid(name) => {
+                if !names.contains(name) {
+                    names.push(name.clone());
+                }
+                true
+            }
+            Condition::Not(c) => paid_in(c, names),
+            Condition::And(v) | Condition::Or(v) => v.iter().all(|c| paid_in(c, names)),
+            _ => false,
+        }
+    }
+    let mut names = Vec::new();
+    let known = specs
+        .iter()
+        .filter_map(|s| s.condition.as_ref())
+        .all(|c| paid_in(c, &mut names));
+    // (Targets that depend on anything else are taken not to be required.)
+    if !known || names.is_empty() || names.len() > 4 {
+        let possible = g.targets_possible(specs, ctx, card);
+        return Vec::from_iter(possible.then(Cost::free));
+    }
+    let costs = |name: &SmolStr| {
+        let mut costs = optional_costs_named(g, card, chars, name);
+        if costs.is_empty() {
+            costs.push(Cost::free());
+        }
+        costs
+    };
+    let mut out = Vec::new();
+    for set in 0..1u32 << names.len() {
+        let paid = names.iter().enumerate().filter(|(i, _)| set >> i & 1 == 1);
+        let paid: Vec<SmolStr> = paid.map(|(_, name)| name.clone()).collect();
+        let mut ctx = ctx.clone();
+        ctx.cast = Some(CastInfo {
+            paid: paid.clone(),
+            ..ctx.cast.take().unwrap_or_default()
+        });
+        let specs = crate::default_x::with_conditions(g, specs, &ctx);
+        if !g.targets_possible(&specs, &ctx, card) {
+            continue;
+        }
+        let with = |all: Vec<Cost>, name: &SmolStr| with_each(&all, &costs(name));
+        out.extend(paid.iter().fold(vec![Cost::free()], with));
+        if set == 0 {
+            break;
+        }
+    }
+    out
 }
 
 /// The modes of a spell that could be paid for, the most of them that could together, and the
@@ -129,7 +215,7 @@ impl<'a> Announcing<'a> {
 
     /// Whether the spell could be paid for with the additional costs `extra` and those
     /// recorded as `paid`, with choices still to be made that make it cheapest.
-    fn payable(&self, g: &mut Game, extra: &Cost, paid: Vec<SmolStr>) -> bool {
+    pub(crate) fn payable(&self, g: &mut Game, extra: &Cost, paid: Vec<SmolStr>) -> bool {
         let id = self.id;
         // (How many times it's kicked is how many targets some spells have.)
         let set = |g: &mut Game, (kicked, names): (u32, Vec<SmolStr>)| {
@@ -145,17 +231,32 @@ impl<'a> Announcing<'a> {
         let before = set(g, (times_kicked(&paid), paid));
         // (Its X, if that has been announced already: as its modes are chosen.)
         let x = g.obj(id).stack.as_deref().and_then(|si| si.x);
-        let ok = self.undecided(g, |g| match x {
-            Some(x) if x > 0 => g.payable_with_x(self.p, id, self.chars, self.opt, extra, x as u32),
-            _ => {
-                g.total_cost_payable(self.p, id, self.chars, self.opt, extra)
-                    || x.is_none() && self.payable_with_some_x(g, extra)
-            }
+        let ok = self.undecided(g, |g| {
+            let mut extras = self.with_a_mode(g, extra).into_iter();
+            extras.any(|extra| match x {
+                Some(x) if x > 0 => {
+                    g.payable_with_x(self.p, id, self.chars, self.opt, &extra, x as u32)
+                }
+                _ => {
+                    g.total_cost_payable(self.p, id, self.chars, self.opt, &extra)
+                        || x.is_none() && self.payable_with_some_x(g, &extra)
+                }
+            })
         });
         if let Some(before) = before {
             set(g, before);
         }
         ok
+    }
+
+    /// [`with_a_mode`] for the spell as announced so far.
+    fn with_a_mode(&self, g: &Game, extra: &Cost) -> Vec<Cost> {
+        let mut ctx = Ctx::new(Some(self.id), self.p);
+        if let Some(si) = g.obj(self.id).stack.as_deref() {
+            ctx.x = si.x.unwrap_or(0);
+            ctx.cast = Some(si.cast.clone());
+        }
+        with_a_mode(g, self.id, self.chars, extra, &ctx, true)
     }
 
     /// Whether the spell, whose X is still to be announced, could be paid for with an X that
@@ -231,7 +332,7 @@ impl<'a> Announcing<'a> {
     fn needs(&self, g: &mut Game, extra: &Cost, paid: &[SmolStr], name: &SmolStr) -> bool {
         self.declines(name);
         // (`payable` judges the cost with X = 0, `completable` with each X.)
-        let known = self.completable(g, extra, paid.to_vec());
+        let known = self.completable(g, extra, paid.to_vec(), &mut TRIES.clone());
         let ok = known.unwrap_or_else(|| self.payable(g, extra, paid.to_vec()));
         self.declined.borrow_mut().pop();
         !ok
@@ -240,14 +341,23 @@ impl<'a> Announcing<'a> {
     /// Whether the spell could be paid for with the additional costs `extra`, recorded as
     /// `paid`, and no other, with some X and some modes and targets that are legal together.
     /// `None` if that isn't known: another additional cost that could matter is still to be
-    /// announced, or there are more values of X than are tried.
-    fn completable(&self, g: &mut Game, extra: &Cost, paid: Vec<SmolStr>) -> Option<bool> {
+    /// announced, or there are more values of X than are tried. (`tries`: how many choices of
+    /// targets may still be tried; if there are more, it's taken to be castable.)
+    pub(crate) fn completable(
+        &self,
+        g: &mut Game,
+        extra: &Cost,
+        paid: Vec<SmolStr>,
+        tries: &mut u32,
+    ) -> Option<bool> {
         let (p, id) = (self.p, self.id);
-        if self.more_to_announce(g, &paid)
-            || !crate::kw::offered_costs::offers_for(g, p, id).is_empty()
-            || self.chars.has_keyword(KeywordKind::Gift)
-            || self.chars.has_subtype("Arcane")
-            || matches!(self.opt.method, CastMethod::Keyword(KeywordKind::Emerge))
+        // (Which cards are spliced onto it is chosen after all of those: `splice::offer_splices`.)
+        if g.special.splices_decided != Some(id)
+            && (self.more_to_announce(g, &paid)
+                || !crate::kw::offered_costs::offers_for(g, p, id).is_empty()
+                || self.chars.has_keyword(KeywordKind::Gift)
+                || self.chars.has_subtype("Arcane")
+                || matches!(self.opt.method, CastMethod::Keyword(KeywordKind::Emerge)))
         {
             return None;
         }
@@ -270,7 +380,6 @@ impl<'a> Announcing<'a> {
         } else {
             0..=0
         };
-        let mut tries = crate::target_costs::TRIES;
         let most = *xs.end();
         let ok = self.undecided(g, |g| {
             let mut last_payable = false;
@@ -279,17 +388,18 @@ impl<'a> Announcing<'a> {
                     si.x = Some(n as i32);
                 }
                 ctx.x = n as i32;
-                last_payable = match n {
-                    0 => g.total_cost_payable(p, id, self.chars, self.opt, extra),
-                    _ => g.payable_with_x(p, id, self.chars, self.opt, extra, n as u32),
-                };
+                let mut extras = self.with_a_mode(g, extra).into_iter();
+                last_payable = extras.any(|extra| match n {
+                    0 => g.total_cost_payable(p, id, self.chars, self.opt, &extra),
+                    _ => g.payable_with_x(p, id, self.chars, self.opt, &extra, n as u32),
+                });
                 // (Though one can't be paid for, a greater X may cost less: "Spells you cast
                 // with mana value 4 or greater cost {2} less to cast.")
                 if !last_payable {
                     continue;
                 }
                 if crate::default_x::spell_x_targets_possible(g, p, id, &cast, n)
-                    && self.targets_payable(g, extra, &body, &ctx, &mut tries)
+                    && self.targets_payable(g, extra, &body, &ctx, tries)
                 {
                     return Some(true);
                 }
@@ -332,7 +442,7 @@ impl<'a> Announcing<'a> {
     ) -> bool {
         let mut with = extra.clone();
         add_cost(&mut with, &self.times(g, cost, n));
-        self.completable(g, &with, recorded(paid, name, n))
+        self.completable(g, &with, recorded(paid, name, n), &mut TRIES.clone())
             .unwrap_or(true)
     }
 
@@ -451,8 +561,10 @@ impl<'a> Announcing<'a> {
         if most >= MANY_TIMES {
             return None;
         }
-        // The targets it could have may cost more.
-        if crate::target_costs::depends_on_targets(g, self.chars, self.opt) {
+        // The targets it could have may cost more, or need an X that does.
+        if crate::target_costs::depends_on_targets(g, self.chars, self.opt)
+            || crate::default_x::cost_has_x(self.chars, self.opt, extra)
+        {
             while most > 0 && !self.completable_with(g, extra, paid, name, cost, most) {
                 most -= 1;
             }
@@ -495,7 +607,7 @@ impl<'a> Announcing<'a> {
         }
         let mut modes = available.to_vec();
         modes.retain(|m| self.payable_with_modes(g, extra, modal, &[*m]));
-        let mut tries = crate::target_costs::TRIES;
+        let mut tries = TRIES;
         let most = self.most_modes(g, extra, modal, &modes, &mut Vec::new(), most);
         if most < min.max(1) {
             return None;
@@ -632,33 +744,67 @@ impl<'a> Announcing<'a> {
     }
 }
 
-/// Whether the total cost of casting `card`, a spell with the characteristics `chars`, is
-/// `payable` with the cost of a mode it must have, if each of its modes has a cost (CR
-/// 700.2h: spree, tiered), as `card` is considered for casting. Its modes' targets are judged
-/// only with `targets`.
-pub(crate) fn some_mode_payable(
+/// Each of the costs `all` with each of `costs` added to it.
+pub(crate) fn with_each(all: &[Cost], costs: &[Cost]) -> Vec<Cost> {
+    let each = |extra: &Cost| {
+        let mut out = Vec::new();
+        for c in costs {
+            let mut with = extra.clone();
+            add_cost(&mut with, c);
+            out.push(with);
+        }
+        out
+    };
+    all.iter().flat_map(each).collect()
+}
+
+/// The costs of the modes of `card` (a spell with `modal`) that are possible, if it must have
+/// one of its modes and each of them has a cost (CR 700.2h: spree, tiered); otherwise `None`.
+/// The modes' targets are judged only with `targets`.
+fn mode_costs(
+    g: &Game,
+    card: ObjectId,
+    modal: &Modal,
+    ctx: &Ctx,
+    targets: bool,
+) -> Option<Vec<Cost>> {
+    if modal.optional
+        || modal.modes.iter().any(|m| m.cost.is_none())
+        || g.eval_value(&modal.min, ctx) <= 0
+    {
+        return None;
+    }
+    let possible = |m: &&Mode| !targets || g.targets_possible(&m.targets, ctx, card);
+    let modes = modal.modes.iter().filter(possible);
+    Some(modes.filter_map(|m| m.cost.clone()).collect())
+}
+
+/// The additional costs `extra` of casting `card`, a spell with the characteristics `chars`,
+/// with the cost of each mode it could have, if it must have one that costs something and none
+/// is chosen yet ([`mode_costs`]); otherwise just `extra`.
+pub(crate) fn with_a_mode(
     g: &Game,
     card: ObjectId,
     chars: &Characteristics,
+    extra: &Cost,
     ctx: &Ctx,
     targets: bool,
-    payable: &dyn Fn(&Cost) -> bool,
-) -> bool {
-    chars.abilities.iter().all(|a| {
+) -> Vec<Cost> {
+    let mut out = vec![extra.clone()];
+    let stack = g.obj(card).stack.as_deref();
+    if stack.is_some_and(|si| !si.chosen.is_empty()) {
+        return out;
+    }
+    for a in &chars.abilities {
         let AbilityKind::Spell(s) = &a.kind else {
-            return true;
+            continue;
         };
-        let Some(modal) = &s.body.modal else {
-            return true;
-        };
-        modal.optional
-            || modal.modes.iter().any(|m| m.cost.is_none())
-            || g.eval_value(&modal.min, ctx) <= 0
-            || modal.modes.iter().any(|m| {
-                (!targets || g.targets_possible(&m.targets, ctx, card))
-                    && m.cost.as_ref().is_some_and(payable)
-            })
-    })
+        let modal = s.body.modal.as_ref();
+        if let Some(costs) = modal.and_then(|m| mode_costs(g, card, m, ctx, targets)) {
+            out = with_each(&out, &costs);
+        }
+    }
+    out
 }
 
 /// Every set of `min` to `max` of the modes `from` (CR 700.2d; a mode more than once if it can

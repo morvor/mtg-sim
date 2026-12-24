@@ -97,23 +97,25 @@ pub fn announced(g: &Game, card: ObjectId, name: &str) -> Option<bool> {
 
 /// Whether the condition `c` of a spell's own cost change could turn out to be `want`,
 /// given what's announced so far: what isn't (its targets, the optional costs still to be
-/// offered) could go either way, `could` saying which targets the spell could have.
+/// offered) could go either way, `could` saying which targets the spell could have, and
+/// `known` whether an optional cost is known to be paid or not.
 fn could_be(
     g: &Game,
-    card: ObjectId,
     c: &Condition,
     want: bool,
     could: &dyn Fn(&Filter) -> bool,
+    known: &dyn Fn(&str) -> Option<bool>,
     ctx: &Ctx,
 ) -> bool {
+    let be = |c: &Condition, want| could_be(g, c, want, could, known, ctx);
     match c {
         Condition::SelMatches(Sel::This, Filter::Targets(f)) => !want || could(f),
-        Condition::CostPaid(name) => announced(g, card, name).is_none_or(|b| b == want),
-        Condition::Not(c) => could_be(g, card, c, !want, could, ctx),
-        Condition::And(v) if want => v.iter().all(|c| could_be(g, card, c, true, could, ctx)),
-        Condition::And(v) => v.iter().any(|c| could_be(g, card, c, false, could, ctx)),
-        Condition::Or(v) if want => v.iter().any(|c| could_be(g, card, c, true, could, ctx)),
-        Condition::Or(v) => v.iter().all(|c| could_be(g, card, c, false, could, ctx)),
+        Condition::CostPaid(name) => known(name).is_none_or(|b| b == want),
+        Condition::Not(c) => be(c, !want),
+        Condition::And(v) if want => v.iter().all(|c| be(c, true)),
+        Condition::And(v) => v.iter().any(|c| be(c, false)),
+        Condition::Or(v) if want => v.iter().any(|c| be(c, true)),
+        Condition::Or(v) => v.iter().all(|c| be(c, false)),
         _ => g.eval_cond(c, ctx) == want,
     }
 }
@@ -130,7 +132,9 @@ pub(crate) enum Asked<'a> {
 impl Asked<'_> {
     fn is(&self, g: &Game, e: Entity, ctx: &Ctx) -> bool {
         match self {
-            Asked::Object(f) => e.object().is_some_and(|o| g.matches(o, f, ctx)),
+            Asked::Object(f) => e
+                .object()
+                .is_some_and(|o| crate::target_rules::described_object(g, o, f, ctx)),
             Asked::Any(TargetsFilter::Count(_)) => true,
             Asked::Any(
                 TargetsFilter::Targets { objects, players }
@@ -153,9 +157,10 @@ pub(crate) fn depends_on_mana_value(g: &Game, chars: &Characteristics) -> bool {
 /// Whether the spell `card` would be with the characteristics `chars` (cast for its mutate
 /// cost if `mutating`) could get a target `f` describes, while its targets aren't chosen yet:
 /// only then may "costs {2} less to cast if it targets a black permanent" apply. (`ctx`: of the
-/// ability that says so.) If that depends on something else still to be announced (X or a
-/// creature type, if it isn't, another target, text spliced onto the spell unless `chars` has
-/// it), it's assumed it could.
+/// ability that says so.) The cards that may still be spliced onto a spell being cast could have
+/// one for it (for a card that's only considered for casting, the spell is judged with them too:
+/// `Game::can_begin_cast_checking`). If that depends on something else still to be announced (X
+/// or a creature type, if it isn't, another target), it's assumed it could.
 fn could_target(
     g: &Game,
     card: ObjectId,
@@ -169,8 +174,16 @@ fn could_target(
     spell.casting_card = ctx.casting_card;
     let x = g.obj(card).stack.as_deref().and_then(|si| si.x);
     spell.x = x.unwrap_or(0);
+    // (Once they're chosen, their text is the spell's.)
+    let spliced = g.special.splices_decided == Some(card);
+    let own = if spliced { &g.obj(card).chars } else { chars };
+    let splices = match g.obj(card).zone {
+        Zone::Stack if !spliced => crate::splice::spliceable(g, spell.controller, card),
+        _ => Vec::new(),
+    };
+    let texts = std::iter::once(own).chain(splices.iter().map(|(_, chars, _)| chars));
     let mut specs: Vec<TargetSpec> = Vec::new();
-    for a in &chars.abilities {
+    for a in texts.flat_map(|c| &c.abilities) {
         if let AbilityKind::Spell(s) = &a.kind {
             specs.extend(s.body.targets.iter().cloned());
             let modes = s.body.modal.iter().flat_map(|m| &m.modes);
@@ -191,13 +204,12 @@ fn could_target(
                     || j.contains("\"Target\"")
             })
     };
-    (chars.has_subtype("Arcane") && !g.special.splices_decided)
-        || specs.iter().any(|s| {
-            g.legal_target_candidates(s, &spell, card)
-                .iter()
-                .any(|e| f.is(g, *e, ctx))
-                || depends(s)
-        })
+    specs.iter().any(|s| {
+        g.legal_target_candidates(s, &spell, card)
+            .iter()
+            .any(|e| f.is(g, *e, ctx))
+            || depends(s)
+    })
 }
 
 /// Whether the spell's own cost change `cm` (an ability `s` of the spell `card`, which has
@@ -205,8 +217,8 @@ fn could_target(
 /// checked once the spell's targets and other choices are made; before that (while checking
 /// whether it could be cast, or which optional costs could be paid), a change that depends
 /// on those choices is assumed to apply if it's a reduction, unless the spell could have no
-/// such target or the optional cost it's for was declined, and not to apply if it's an
-/// increase, unless what's announced already makes it.
+/// such target or the optional cost it's for was declined or can't be paid, and not to apply
+/// if it's an increase, unless what's announced already makes it.
 pub fn own_change_applies(
     g: &Game,
     card: ObjectId,
@@ -221,10 +233,19 @@ pub fn own_change_applies(
     if undecided(g, card) && depends_on_choices(cond) {
         let mutating = crate::kw::mutate::cast_mutating(g, card);
         let could = |f: &Filter| could_target(g, card, chars, mutating, &Asked::Object(f), ctx);
+        let known = |name: &str| {
+            announced(g, card, name).or_else(|| {
+                let caster = ctx.event.as_ref().and_then(|e| e.player);
+                let p = caster.unwrap_or(ctx.controller);
+                let costs = crate::cost_choices::optional_costs_named(g, card, chars, name);
+                let payable = |c| g.can_pay_cost_optimistic(p, c, Some(card), chars);
+                (!costs.is_empty() && !costs.iter().any(payable)).then_some(false)
+            })
+        };
         return if is_reduction(&cm.change) {
-            could_be(g, card, cond, true, &could, ctx)
+            could_be(g, cond, true, &could, &known, ctx)
         } else {
-            !could_be(g, card, cond, false, &could, ctx)
+            !could_be(g, cond, false, &could, &known, ctx)
         };
     }
     g.eval_cond(cond, ctx)

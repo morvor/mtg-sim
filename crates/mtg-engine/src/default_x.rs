@@ -136,6 +136,9 @@ pub(crate) fn spell_x_cost_payable(
 ) -> bool {
     let mut ctx = Ctx::new(Some(id), p);
     ctx.x = n as i32;
+    // (What the cost describes with X, "sacrifice an artifact or creature with mana value X",
+    // must match that value.)
+    ctx.x_defined = true;
     ctx.cast = Some(cast.clone());
     let costs = g.total_costs_with(p, id, chars, opt, n.max(0) as u32, extra);
     let mut pay = ctx;
@@ -144,6 +147,19 @@ pub(crate) fn spell_x_cost_payable(
         crate::kw::payable_otherwise(g, p, id, chars, &opt.method, &mut cost);
         g.can_pay_cost_optimistic_in(p, &cost, Some(id), chars, &pay)
     })
+}
+
+/// The targets `specs` as the choices in `ctx` make them: one that's required only if a cost was
+/// paid ("If this spell was kicked, ...") is, or is no target at all (CR 601.2c).
+pub(crate) fn with_conditions(g: &Game, specs: &[TargetSpec], ctx: &Ctx) -> Vec<TargetSpec> {
+    let mut specs = specs.to_vec();
+    for s in &mut specs {
+        if s.condition.take().is_some_and(|c| !g.eval_cond(&c, ctx)) {
+            s.min = Value::Const(0);
+            s.per_player = None;
+        }
+    }
+    specs
 }
 
 /// Whether the spell `id` with `n` as its X would have enough legal targets, and modes
@@ -165,16 +181,8 @@ pub(crate) fn spell_x_targets_possible(
         return true;
     }
     let body = crate::keyword_impls::adjust_spell_body(g, id, g.spell_body(id));
-    let possible = |specs: &[TargetSpec]| {
-        let mut specs = specs.to_vec();
-        for s in &mut specs {
-            if s.condition.take().is_some_and(|c| !g.eval_cond(&c, &ctx)) {
-                s.min = Value::Const(0);
-                s.per_player = None;
-            }
-        }
-        g.targets_possible(&specs, &ctx, id)
-    };
+    let possible =
+        |specs: &[TargetSpec]| g.targets_possible(&with_conditions(g, specs, &ctx), &ctx, id);
     match &body.modal {
         None => crate::kw::choice_with_targets::with_each_type(g, &body)
             .iter()

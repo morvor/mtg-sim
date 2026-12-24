@@ -1225,11 +1225,14 @@ impl Game {
                 _ => None,
             })
             .collect();
-        let targets_with_x = |x: u32| {
+        // The optional costs that would have to be paid for each body to have its targets.
+        let for_targets = |b: &Body, x: u32| {
             let mut ctx = ctx.clone();
             ctx.x = x as i32;
-            bodies.iter().all(|b| match &b.modal {
-                None => self.targets_possible(&b.targets, &ctx, card),
+            match &b.modal {
+                None => {
+                    crate::cost_choices::costs_for_targets(self, card, &chars, &b.targets, &ctx)
+                }
                 // A modal spell needs as many modes that can be chosen as it must have:
                 // modes with legal targets (CR 700.2a), as `choose_modes_and_targets`
                 // requires when it's cast.
@@ -1238,10 +1241,12 @@ impl Game {
                     let possible = |m: &&Mode| self.targets_possible(&m.targets, &ctx, card);
                     let available = modal.modes.iter().filter(possible).count();
                     let needed = if modal.allow_repeat { min.min(1) } else { min };
-                    modal.optional || available >= needed
+                    let enough = modal.optional || available >= needed;
+                    Vec::from_iter(enough.then(Cost::free))
                 }
-            })
+            }
         };
+        let targets_with_x = |x: u32| bodies.iter().all(|b| !for_targets(b, x).is_empty());
         // X is announced before the targets are chosen (CR 601.2b-c), so targets that depend
         // on it ("target creature with power X or less") need only be possible for some X
         // that could be announced and paid for. If 0 can't be ("X can't be 0"), would be
@@ -1272,14 +1277,38 @@ impl Game {
             &given,
             opt.permission.as_ref(),
         );
-        // With one of each choice of additional costs and the modes it must have, for one
-        // value of X.
-        let payable = |x: u32| {
-            let with = |extra: &Cost| self.payable_with_x(p, card, &given, opt, extra, x);
+        // With one of each choice of additional costs, the modes it must have and what its
+        // targets need paid, for one value of X. (`spell`, `splices`: with the cards spliced
+        // onto it, and what they cost.)
+        let conditional = |b: &&Body| b.targets.iter().any(|s| s.condition.is_some());
+        let conditional: Vec<&Body> = bodies.iter().copied().filter(conditional).collect();
+        let payable_as = |spell: &Characteristics, splices: &Cost, x: u32| {
+            let mut extras = vec![splices.clone()];
+            for b in &conditional {
+                let costs = for_targets(b, x);
+                extras = crate::cost_choices::with_each(&extras, &costs);
+            }
             let mut ctx = ctx.clone();
             ctx.x = x as i32;
-            crate::cost_choices::some_choice_payable(&given, &with)
-                && crate::cost_choices::some_mode_payable(self, card, &given, &ctx, targets, &with)
+            let with_mode = |extra: &Cost| {
+                crate::cost_choices::with_a_mode(self, card, spell, extra, &ctx, targets)
+            };
+            extras.iter().flat_map(with_mode).any(|extra| {
+                crate::cost_choices::some_choice_payable(spell, &|choice| {
+                    let mut extra = extra.clone();
+                    add_cost(&mut extra, choice);
+                    self.payable_with_x(p, card, spell, opt, &extra, x)
+                })
+            })
+        };
+        let targeted = crate::target_costs::depends_on_targets(self, &given, opt);
+        let payable = |x: u32| {
+            payable_as(&given, &Cost::free(), x)
+                // The targets of cards spliced onto it may make it cheaper.
+                || targeted
+                    && crate::splice::payable_with_splices(self, p, card, &given, &|spell, cost| {
+                        payable_as(spell, cost, x)
+                    })
         };
         if !zero {
             return others.any(|x| possible(x) && payable(x));
@@ -1293,9 +1322,6 @@ impl Game {
             || crate::spell_costs::depends_on_mana_value(self, &given)
                 && crate::default_x::announceable(self, p, card, &chars, opt)
                     .any(|x| possible(x) && payable(x))
-            || crate::splice::payable_with_splices(self, p, card, &given, &mut |chars, extra| {
-                self.payable_with_x(p, card, chars, opt, extra, 0)
-            })
     }
 
     /// Whether the total cost of casting `card` with `opt` and the additional costs `extra`
