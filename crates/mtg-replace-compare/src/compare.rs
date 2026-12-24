@@ -137,7 +137,8 @@ fn fold_counters_put_with_a_move(v: Vec<N>) -> Vec<N> {
 
 /// The object of a move of a token that goes elsewhere as it's created (a token copy of Mox
 /// Diamond with no land card discarded for it): each side numbers the tokens it makes itself.
-const NO_ID: u32 = 0;
+/// (No object's: 0 is the game's first card.)
+const NO_ID: u32 = u32::MAX;
 
 /// Ours: what one of our pipeline's output events is. `None`: not an event the
 /// comparison looks at (a creation, which is compared as the tokens entering).
@@ -695,8 +696,8 @@ struct Differences<'a> {
     /// (If they were compared.)
     groups: Option<&'a Grouping>,
     counted_before_the_cost: bool,
-    /// The spells another player has gained control of (CR 110.2b).
-    taken_spells: &'a [u32],
+    /// The spells another player has gained control of (CR 110.2b), and that player.
+    taken_spells: &'a [(u32, u32)],
     /// The choices among effects differ only in those that would put a card back into its
     /// library, which ours didn't offer since they'd have repeated a process forever
     /// (`StepSnap::no_return`), and in which process.
@@ -775,7 +776,8 @@ fn registered_reading(d: &Differences) -> Option<&'static str> {
     // under someone else's control (Gather Specimens, Captive Audience's own): ours leaves it
     // with the player who took it, and that player's effects and choices with it, the
     // reference has it enter under the other's (`taken-spell-stays-with-its-taker`).
-    let taken = |v: &[N]| -> Option<BTreeMap<u32, Option<u32>>> {
+    let taker = |obj: &u32| (taken_spells.iter().find(|(o, _)| o == obj)).map(|(_, p)| *p);
+    let entered = |v: &[N]| -> Option<BTreeMap<u32, Option<u32>>> {
         v.iter()
             .map(|n| match n {
                 N::Move {
@@ -783,17 +785,18 @@ fn registered_reading(d: &Differences) -> Option<&'static str> {
                     to,
                     controller,
                     ..
-                } if to == "battlefield" && taken_spells.contains(obj) => Some((*obj, *controller)),
+                } if to == "battlefield" => Some((*obj, *controller)),
                 _ => None,
             })
             .collect()
     };
     if kinds_in(&["events", "decision"])
         && ref_applied.iter().any(|a| a.ends_with("[616.1b] modified"))
-        && taken(&oa).zip(taken(&ob)).is_some_and(|(o, t)| {
+        && entered(&oa).zip(entered(&ob)).is_some_and(|(o, t)| {
             !o.is_empty()
                 && o.keys().eq(t.keys())
-                && o.iter().all(|(obj, p)| p.is_some() && *p != t[obj])
+                && o.iter()
+                    .all(|(obj, p)| p.is_some() && *p == taker(obj) && *p != t[obj])
         })
     {
         return Some("taken-spell-stays-with-its-taker");
@@ -895,7 +898,7 @@ fn shields_used(rec: &Record, t: &Translated) -> Vec<Pick> {
         .collect()
 }
 
-fn picks(g: &Group, t: &Translated) -> (Vec<Pick>, Vec<(u32, Vec<r::EffectId>)>) {
+fn picks(g: &Group, t: &Translated) -> (Vec<Pick>, Vec<Choice>) {
     let asked: Vec<&StepSnap> = g.steps().filter(|s| s.asked).collect();
     let mut k = 0;
     let mut out = Vec::new();
@@ -1114,21 +1117,51 @@ fn picks(g: &Group, t: &Translated) -> (Vec<Pick>, Vec<(u32, Vec<r::EffectId>)>)
             .filter(|e| *e != 0)
             .map(Pick::Effect),
     );
-    let offered = asked
-        .iter()
-        .map(|s| {
-            let mut v: Vec<r::EffectId> = s
-                .cands
-                .iter()
-                .filter_map(|c| t.effect_of(c))
-                .filter(|e| *e != 0)
-                .collect();
-            v.sort();
-            v.dedup();
-            (s.chooser as u32, v)
-        })
-        .collect();
+    let offered = asked.iter().map(|s| choice_at(s, t)).collect();
     (out, offered)
+}
+
+/// A choice among effects (CR 616.1): the chooser and the options, in order.
+type Choice = (u32, Vec<r::EffectId>);
+
+/// What `s` chose among, asked or not: the reference's effects that its candidates are.
+fn choice_at(s: &StepSnap, t: &Translated) -> Choice {
+    let mut v: Vec<r::EffectId> = s
+        .cands
+        .iter()
+        .filter_map(|c| t.effect_of(c))
+        .filter(|e| *e != 0)
+        .collect();
+    v.sort();
+    v.dedup();
+    (s.chooser as u32, v)
+}
+
+/// Whether the choices among effects that only one side offered are the same ones but for the
+/// effects that would put a card back into its library (`returns`): those of the steps where
+/// ours leaves such effects out (`StepSnap::no_return`), which had `left` to choose among,
+/// asking (`true`) or, with one effect left, not.
+fn only_returns_missing(
+    left: &[(Choice, bool)],
+    only_ours: &[Choice],
+    only_ref: &[Choice],
+    returns: impl Fn(r::EffectId) -> bool,
+) -> bool {
+    let sorted = |mut v: Vec<Choice>| {
+        v.sort();
+        v
+    };
+    let asked = left.iter().filter(|(_, asked)| *asked);
+    let without = (only_ref.iter()).map(|(p, options)| {
+        (
+            *p,
+            (options.iter().copied().filter(|e| !returns(*e))).collect(),
+        )
+    });
+    !left.is_empty()
+        && (only_ref.iter()).all(|(_, options)| options.iter().any(|e| returns(*e)))
+        && sorted(asked.map(|(c, _)| c.clone()).collect()) == sorted(only_ours.to_vec())
+        && sorted(left.iter().map(|(c, _)| c.clone()).collect()) == sorted(without.collect())
 }
 
 fn color_of(label: &str) -> Option<r::Color> {
@@ -1176,17 +1209,20 @@ impl Instances {
         options.len() > 1 && options.iter().all(|e| Some(self.first(*e)) == first)
     }
 
-    /// The choices offered (chooser, options), with each ability once, in a fixed order.
-    fn options(&self, offered: &[(u32, Vec<r::EffectId>)]) -> Vec<(u32, Vec<r::EffectId>)> {
-        let mut v: Vec<(u32, Vec<r::EffectId>)> = offered
+    /// The choice, with each ability once.
+    fn each_once(&self, (p, options): &Choice) -> Choice {
+        let mut options: Vec<_> = options.iter().map(|e| self.first(*e)).collect();
+        options.sort();
+        options.dedup();
+        (*p, options)
+    }
+
+    /// The choices offered, with each ability once, in a fixed order.
+    fn options(&self, offered: &[Choice]) -> Vec<Choice> {
+        let mut v: Vec<Choice> = offered
             .iter()
             .filter(|(_, options)| !self.only(options))
-            .map(|(p, options)| {
-                let mut options: Vec<_> = options.iter().map(|e| self.first(*e)).collect();
-                options.sort();
-                options.dedup();
-                (*p, options)
-            })
+            .map(|c| self.each_once(c))
             .collect();
         v.sort();
         v
@@ -1944,7 +1980,7 @@ pub fn compare(g: &Group, after: Option<&Record>) -> Comparison {
         });
     }
     // Decisions among effects (CR 616.1): chooser and options.
-    let ref_offered: Vec<(u32, Vec<r::EffectId>)> = out
+    let ref_offered: Vec<Choice> = out
         .decisions
         .iter()
         .filter(|d| d.kind == DecisionKind::ApplyEffect)
@@ -2071,21 +2107,34 @@ pub fn compare(g: &Group, after: Option<&Record>) -> Comparison {
     }
     c.input = Some(t.input.clone());
     if !findings.is_empty() {
-        let taken_spells: Vec<u32> = g
+        let taken_spells: Vec<(u32, u32)> = g
             .all()
             .flat_map(|r| r.state.objects.iter())
             .filter(|o| o.taken)
-            .map(|o| o.id)
+            .map(|o| (o.id, o.controller as u32))
             .collect();
         c.reading = registered_reading(&Differences {
             taken_spells: &taken_spells,
             return_to_library_not_offered: {
                 let steps: Vec<&StepSnap> = g.steps().filter(|s| s.no_return.is_some()).collect();
-                let asked = steps.iter().filter(|s| s.asked).count();
+                let left: Vec<(Choice, bool)> = (steps.iter())
+                    .map(|s| (instances.each_once(&choice_at(s, &t)), s.asked))
+                    .collect();
                 let (only_ours, only_ref) = multiset_diff(&our_offered, &ref_offered);
+                let returns = |e: r::EffectId| {
+                    (t.input.effects.iter().filter(|x| x.id == e)).any(|x| {
+                        matches!(
+                            x.action,
+                            r::Action::ChangeDestination {
+                                to: Zone::Library,
+                                ..
+                            }
+                        )
+                    })
+                };
                 steps
                     .first()
-                    .filter(|_| only_ref.len() == steps.len() && only_ours.len() == asked)
+                    .filter(|_| only_returns_missing(&left, &only_ours, &only_ref, returns))
                     .and_then(|s| s.no_return)
             },
             findings: &findings,
@@ -2339,7 +2388,7 @@ mod tests {
             detail: String::new(),
         }];
         let specimens = vec!["Gather Specimens [616.1b] modified".to_string()];
-        let label = |theirs: &[N], applied: &[String], taken: &[u32]| {
+        let label = |theirs: &[N], applied: &[String], taken: &[(u32, u32)]| {
             registered_reading(&Differences {
                 findings: &findings,
                 ours: &ours,
@@ -2350,14 +2399,43 @@ mod tests {
             })
         };
         assert_eq!(
-            label(&theirs, &specimens, &[64]),
+            label(&theirs, &specimens, &[(64, 0)]),
             Some("taken-spell-stays-with-its-taker")
         );
-        // Not of another spell, nor a difference in how it enters under the same control,
-        // nor without an effect on whose control it enters under.
-        assert_eq!(label(&theirs, &specimens, &[63]), None);
-        assert_eq!(label(&[enters(64, 0, &[])], &specimens, &[64]), None);
-        assert_eq!(label(&theirs, &[], &[64]), None);
+        // Not of another spell, nor of one a third player took, nor a difference in how it
+        // enters under the same control, nor without an effect on whose control it enters
+        // under.
+        assert_eq!(label(&theirs, &specimens, &[(63, 0)]), None);
+        assert_eq!(label(&theirs, &specimens, &[(64, 2)]), None);
+        assert_eq!(label(&[enters(64, 0, &[])], &specimens, &[(64, 0)]), None);
+        assert_eq!(label(&theirs, &[], &[(64, 0)]), None);
+    }
+
+    #[test]
+    fn only_the_return_to_the_library_may_be_missing_from_ours() {
+        // Effects 1 and 3 exile the card, 2 and 4 put it back into its library.
+        let missing = |left: &[(Choice, bool)], ours: &[Choice], theirs: &[Choice]| {
+            only_returns_missing(left, ours, theirs, |e| e == 2 || e == 4)
+        };
+        let choice = |options: &[r::EffectId]| (1, options.to_vec());
+        // One effect left (not asked), and two (asked); two cards at the same time.
+        let one = [(choice(&[1]), false)];
+        assert!(missing(&one, &[], &[choice(&[1, 2])]));
+        let two = [(choice(&[1, 3]), true)];
+        assert!(missing(&two, &[choice(&[1, 3])], &[choice(&[1, 2, 3])]));
+        let cards = [one[0].clone(), two[0].clone()];
+        let both = [choice(&[1, 2, 3]), choice(&[1, 4])];
+        assert!(missing(&cards, &[choice(&[1, 3])], &both));
+        // Not another effect ours doesn't offer, or the reference doesn't, nor another
+        // player's choice, nor one at which ours leaves nothing out.
+        assert!(!missing(&one, &[], &[choice(&[1, 2, 3])]));
+        assert!(!missing(&two, &[choice(&[1, 3])], &[choice(&[1, 2])]));
+        assert!(!missing(&one, &[], &[(0, vec![1, 2])]));
+        assert!(!missing(&one, &[], &[choice(&[1])]));
+        assert!(!missing(&cards, &[choice(&[1, 3])], &both[..1]));
+        assert!(!missing(&one, &[], &both));
+        assert!(!missing(&one, &[choice(&[1, 3])], &[choice(&[1, 2])]));
+        assert!(!missing(&[], &[], &[]));
     }
 
     #[test]

@@ -319,3 +319,33 @@ fn what_land_equilibrium_counts_is_labelled_only_if_the_sacrificed_land_makes_th
     }
     assert_eq!(disagreements(&recs), [None]);
 }
+
+/// The label for a card its owner may not have shuffled back into their library forever
+/// (register `mill-until-exiles-what-could-return-forever`) is for that effect alone: were
+/// another one missing from the choice as well, that would be a bug of our engine's.
+#[test]
+fn a_choice_that_would_go_on_forever_is_labelled_only_if_the_shuffle_alone_isnt_offered() {
+    let name = "helm_of_obedience_mills_darksteel_colossus_with_two_effects_exiling_it";
+    let all = scenarios::all();
+    let s = all.iter().find(|s| s.name == name).expect(name);
+    let mut recs = scenarios::run(s);
+    let disagreements = |recs: &[mtg_engine::replace_log::Record]| -> Vec<Option<&'static str>> {
+        (compare_records(recs).into_iter())
+            .filter(|c| matches!(c.status, Status::Disagree(_)))
+            .map(|c| c.reading)
+            .collect()
+    };
+    let reading = Some("mill-until-exiles-what-could-return-forever");
+    assert_eq!(disagreements(&recs), [reading]);
+    // The same log, had ours offered nothing beside Leyline of the Void's effect.
+    let steps = recs.iter_mut().flat_map(|r| &mut r.steps);
+    let mut doctored = 0;
+    for step in steps.filter(|s| s.no_return.is_some()) {
+        assert_eq!((step.cands.len(), step.picked, step.asked), (2, 0, true));
+        step.cands.truncate(1);
+        step.asked = false;
+        doctored += 1;
+    }
+    assert_eq!(doctored, 1);
+    assert_eq!(disagreements(&recs), [None]);
+}

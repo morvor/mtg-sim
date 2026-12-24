@@ -8,7 +8,8 @@ rules alone (its README has its model and its readings). Items: nversion-replace
 copies, the corpus-biased random decks), nversion-replacement-4
 (`docs/agents/reports/nversion-replacement-4.md`: conditions, entering costs, copy
 exceptions, token copies, "can't" effects by kind, life and counters with the game
-afterwards).
+afterwards), replace-ref-update (`docs/agents/reports/replace-ref-update.md`: one
+simultaneous event compared as one step, what's done instead of part of it included).
 
 ## How it works
 
@@ -104,16 +105,18 @@ afterwards).
    `corpus.rs` still translates, per card, the ~50 cards whose effects need more (costs
    and choices as a permanent enters, conditions). A group is skipped, with the reason
    counted, when our pipeline offered an effect neither translates (`logs --shapes`
-   prints the shapes of those definitions, largest first), the event is a keyword
-   action our pipeline replaces as such, damage is dealt as though its source had wither
-   or infect (Everlasting Torment, Phyrexian Unlife: the reference goes by the source's
-   keywords), or a permanent with a condition of its own ("if you cast it") was given
-   another controller by an effect as it entered (Gather Specimens: the log has the
-   condition as it was before). An effect that existed, isn't translated and
-   wasn't offered is left out, and the group is compared (or trivial): if our engine should
-   have offered it, neither side shows that. Since the review of replace-ref-update the
-   summary counts those groups and names the effects (each group with
-   `MTG_REPLACE_COMPARE_DEBUG=1`). In the log of the engine's tests then, about 60
+   prints the shapes of those definitions, largest first) or one of a permanent that
+   entered or became a copy during the event (the second of two tokens, once the first has
+   entered as Essence of the Wild: the reference has the game as the event was proposed),
+   when the event is a keyword action our pipeline replaces as such, when damage is dealt
+   as though its source had wither or infect (Everlasting Torment, Phyrexian Unlife: the
+   reference goes by the source's keywords), or when an effect gave a permanent with a
+   condition of its own ("if you cast it") another controller as it entered (Gather
+   Specimens: the log has the condition as it was before). An effect that existed, isn't
+   translated and wasn't offered is left out, and the group is compared (or trivial): if
+   our engine should have offered it, neither side shows that. Since the review of
+   replace-ref-update the summary counts those groups and names the effects (each group
+   with `MTG_REPLACE_COMPARE_DEBUG=1`). In the log of the engine's tests then, about 60
    compared groups and 2,300 trivial ones had one; where the effect was about the group's
    kind of event, the test was one of the effect's own card and checks that it doesn't
    apply.
@@ -199,7 +202,10 @@ afterwards).
    what an instruction does instead of a loss of the game (Lich's Mirror's shuffle), which
    our engine does as the effect applies and the log nests in the record of the event
    replaced, moves to one zone; what's done instead of any other event has to be one group
-   with the step in both, since the review of replace-ref-update), not just the card.
+   with the step in both, since the review of replace-ref-update; ours offering each choice
+   the reference does but for the effects that would put the card back into its library, and
+   no other; the spell entering in ours under the control of the player who took it), not just
+   the card.
    Labels that are gone, so that a difference there is a finding: a destruction's effects
    before those on the zone change it is
    (`destruction-replacements-before-zone-change-replacements`), since nversion-replacement-3's

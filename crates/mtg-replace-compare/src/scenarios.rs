@@ -301,6 +301,27 @@ fn take(t: &mut TestGame, spell: &str, with: &str, islands: usize) {
     cast(t, P0, with, "Island", islands, &[o(id)]);
 }
 
+/// Helm of Obedience mills P1's library, an Island and a Darksteel Colossus P1 has shuffled
+/// back into it as long as they may, with P0's `exiling`.
+fn helm_mills_a_colossus(t: &mut TestGame, exiling: &[&str]) {
+    let helm = t.battlefield(P0, "Helm of Obedience");
+    for c in exiling {
+        t.battlefield(P0, c);
+    }
+    t.lands(P0, "Plains", 1);
+    t.g.player_mut(P1).library.clear();
+    for c in ["Darksteel Colossus", "Island"] {
+        t.library_top(P1, c);
+    }
+    // (The Colossus's own effect is found last; without it, the first of the others.)
+    for _ in 0..20 {
+        pick(t, P1, exiling.len());
+    }
+    t.answer(P0, DecisionKind::X, Answer::Number(1));
+    let _ = t.activate(P0, helm, 0, &[pl(P1)]);
+    t.resolve();
+}
+
 pub fn all() -> Vec<Scenario> {
     vec![
         // ---- zones: Rest in Peace, Leyline of the Void, Anafenza, Kalitas, Containment
@@ -1235,21 +1256,12 @@ pub fn all() -> Vec<Scenario> {
         Scenario {
             name: "helm_of_obedience_mills_darksteel_colossus_into_leyline_of_the_void",
             mirrors: "tests/cards/paper_loops.rs",
-            run: |t| {
-                let helm = t.battlefield(P0, "Helm of Obedience");
-                t.battlefield(P0, "Leyline of the Void");
-                t.lands(P0, "Plains", 1);
-                t.g.player_mut(P1).library.clear();
-                for c in ["Darksteel Colossus", "Island"] {
-                    t.library_top(P1, c);
-                }
-                for _ in 0..20 {
-                    pick(t, P1, 1);
-                }
-                t.answer(P0, DecisionKind::X, Answer::Number(1));
-                let _ = t.activate(P0, helm, 0, &[pl(P1)]);
-                t.resolve();
-            },
+            run: |t| helm_mills_a_colossus(t, &["Leyline of the Void"]),
+        },
+        Scenario {
+            name: "helm_of_obedience_mills_darksteel_colossus_with_two_effects_exiling_it",
+            mirrors: "tests/cards/paper_loops.rs, with a choice left once the shuffle isn't one",
+            run: |t| helm_mills_a_colossus(t, &["Leyline of the Void", "Rest in Peace"]),
         },
         Scenario {
             name: "grindstone_mills_darksteel_colossus_and_progenitus_into_leyline_of_the_void",
