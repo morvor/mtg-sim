@@ -71,6 +71,12 @@ reports on them as they are).
      `cr-coverage` reports uncovered), removed rules with the files still citing them
      (those `cr!` citations now fail), and rules whose text changed.
 
+After a CR update, or a set whose release notes touch them, look again at the entries under
+"Unresolvable by the current rules" in `docs/INTERPRETATIONS.md`: no rule or ruling settled
+them when they were decided, and each names the rules whose change could (`grep -n
+"^- Unresolvable:" docs/interpretations/*.md`). When a new rule or ruling settles one, follow
+it, drop the field and tell the user if the answer differs from theirs.
+
 Adopting the result: commit `data/` with its manifests, copy
 `target/new-set/verified-cards.tsv` to `docs/verified-cards.tsv` and regenerate
 `docs/CARD_COVERAGE.md` (`mtg-tools card-coverage --write docs/CARD_COVERAGE.md`), then
