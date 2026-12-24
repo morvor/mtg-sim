@@ -4290,7 +4290,7 @@ pub enum GameRule {
     CantBeCounteredBy { what: Filter, by: Filter },
     /// "Rather than pay {2} for each previous time you've cast ~ from the command zone
     /// this game, pay N life that many times." (Liesa): the source's commander tax
-    /// (CR 903.8) is paid with `life` life per previous cast instead of {2}.
+    /// (CR 903.8) is paid with `life` life per previous cast, in one payment, instead of {2}.
     CommanderTaxInLife { life: u32 },
     /// "[Players] draw cards from the bottom of [their] library rather than the top"
     /// (River Song): every card they draw is the bottom card (CR 121.1); it's still a

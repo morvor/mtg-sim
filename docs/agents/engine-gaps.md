@@ -1495,7 +1495,8 @@ position (marked on the entries above).
 Done by gaps-fixes-2 (Dec 3): points 2, 3 and 5 above (Indominus Rex `2574319`, K'rrik `7665c81`, several kinds of
 tokens `705ab06`); of the gaps other items found: Wonderscape Sage's order (`07dd893`), several Squirrel-Whackers'
 exchange order (`f6594c8`, CR 616.1), Liesa's tax as that many payments of 2 life (`655f19e`: Ashiok, Wicked
-Manipulator and Font of Agonies see each payment; register `commander-tax-in-life-separate-payments`, provisional;
+Manipulator and Font of Agonies see each payment; register `commander-tax-in-life-separate-payments`, provisional
+then; since Dec 24 it's one payment of the total, by the user's decision, `commander-tax-in-life-one-payment`;
 the review, `fde33e9`, made the payability check pay them in turn: each payment had been checked against the whole
 life total, so at 3 life with two payments due she was offered and the cast then failed),
 the loop fingerprint's effects by object and its command zone,
