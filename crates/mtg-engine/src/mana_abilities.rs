@@ -514,7 +514,7 @@ fn once_followed<'g>(g: &'g Game, before: &[Effect], ctx: &Ctx) -> std::borrow::
 
 /// A copy of the game to look ahead with: its events never happen, and its players make the
 /// default choices.
-fn looking_ahead(g: &Game) -> Game {
+pub(crate) fn looking_ahead(g: &Game) -> Game {
     let mut copy = g.clone();
     copy.observer = None;
     copy.set_agents(
