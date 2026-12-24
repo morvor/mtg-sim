@@ -3768,10 +3768,10 @@ fn solve_payment(
 /// where another would have done (Kin-Tree Severance's {2/W}{2/B}{2/G} with Savannah, Scrubland and
 /// Bayou). So:
 ///
-/// 1. Permanents tapped for mana pay for all of it wherever they can. Otherwise no life is paid for
-///    symbols, and none of what costs the player more than a tapped permanent (the worst first) is
-///    used, where the rest pays without costing more in another way ([`Planner::price`]): no damage
-///    is saved by a sacrifice, nor the reverse.
+/// 1. Lands tapped for mana pay for all of it wherever they can, and other tapped permanents where
+///    they can't. Otherwise no life is paid for symbols, and none of what costs the player more (the
+///    worst first) is used, where the rest pays without costing more in another way
+///    ([`Planner::price`]): no damage is saved by a sacrifice, nor the reverse.
 /// 2. As few {2/C} symbols as can be are paid with two mana, at no higher price.
 fn cheapest<'a>(
     first: Planner<'a>,
@@ -3780,30 +3780,36 @@ fn cheapest<'a>(
     let all = first.reqs.len();
     let mut planner = first;
     let sources = planner.in_use.len();
-    // The sources that cost more than a tapped permanent: all of them, or those not in use.
-    let costly = |planner: &Planner, in_use_too: bool| -> Vec<bool> {
-        let costs = |s: usize| planner.dear(s) != (0, 0);
-        (0..sources)
-            .map(|s| costs(s) && (in_use_too || planner.in_use[s] == 0))
-            .collect()
-    };
-    if planner.price() != (0, [0; 4]) {
-        planner = solved(all, &costly(&planner, true), false).unwrap_or(planner);
+    for rank in planner.least_rank..=2 {
+        let more = |s: usize| planner.life_or_damage(s) > 0 || planner.source_rank[s] >= rank;
+        let left_out: Vec<bool> = (0..sources).map(more).collect();
+        let mut used = left_out.iter().zip(&planner.in_use);
+        if planner.symbol_life == 0 && !used.any(|(more, n)| *more && *n > 0) {
+            break;
+        }
+        if let Some(without) = solved(all, &left_out, false) {
+            planner = without;
+            break;
+        }
     }
+    let dear = |planner: &Planner, s: usize| planner.dear(s) != (0, 0);
+    let unused = |planner: &Planner| -> Vec<bool> {
+        let costs = |s: usize| planner.in_use[s] == 0 && dear(planner, s);
+        (0..sources).map(costs).collect()
+    };
     if planner.symbol_life > 0 {
-        planner = solved(all, &costly(&planner, false), false).unwrap_or(planner);
+        planner = solved(all, &unused(&planner), false).unwrap_or(planner);
     }
     let life = planner.symbol_life > 0;
     let mut needed = vec![false; sources];
     loop {
-        let costly_in_use =
-            |s: &usize| planner.in_use[*s] > 0 && !needed[*s] && planner.dear(*s) != (0, 0);
+        let spared = |s: &usize| planner.in_use[*s] > 0 && !needed[*s] && dear(&planner, *s);
         let worst = |s: &usize| (planner.dear(*s), *s);
-        let Some(s) = (0..sources).filter(costly_in_use).max_by_key(worst) else {
+        let Some(s) = (0..sources).filter(spared).max_by_key(worst) else {
             break;
         };
         // Nor with another in its place that costs as much, or more in some way.
-        let (of_s, mut left_out) = (planner.dear(s), costly(&planner, false));
+        let (of_s, mut left_out) = (planner.dear(s), unused(&planner));
         for (t, out) in left_out.iter_mut().enumerate() {
             let of_t = planner.dear(t);
             *out &= of_t.0 > of_s.0 || of_t.1 > of_s.1 || of_t == of_s;
@@ -3815,7 +3821,7 @@ fn cheapest<'a>(
             None => needed[s] = true,
         }
     }
-    let left_out = costly(&planner, false);
+    let left_out = unused(&planner);
     while all > planner.twos_left {
         let fewer = all - planner.twos_left - 1;
         let with = solved(fewer, &left_out, life).filter(|w| w.costs_no_more_than(&planner));
@@ -3918,6 +3924,9 @@ struct Planner<'a> {
     source_damage: Vec<u32>,
     /// What the use of each source costs otherwise ([`ManaSource::cost_rank`]).
     source_rank: Vec<u8>,
+    /// The least of those ranks that [`cheapest`] spares: a creature's {T}, but not to pay a
+    /// {2/C} symbol with two lands.
+    least_rank: u8,
     /// Life paid so far for symbols (Phyrexian mana): it must be left after the damage
     /// the sources in use deal.
     symbol_life: u32,
@@ -4166,6 +4175,11 @@ impl<'a> Planner<'a> {
             life_used: 0,
             source_damage: sources.iter().map(|s| s.damage).collect(),
             source_rank: sources.iter().map(|s| s.cost_rank).collect(),
+            least_rank: if reqs.iter().any(|r| matches!(r, Req::TwoHybrid(_))) {
+                2
+            } else {
+                1
+            },
             symbol_life: 0,
             life,
             phyrexian_life: true,
@@ -4351,27 +4365,31 @@ impl<'a> Planner<'a> {
             .sum()
     }
 
-    /// What the use of source `s` costs the player beyond a tapped permanent: the life and the
-    /// damage, and its rank if that's after a creature's {T} ([`ManaSource::cost_rank`]).
-    fn dear(&self, s: usize) -> (u32, u8) {
-        let rank = self.source_rank[s];
-        (
-            self.source_life[s] + self.source_damage[s],
-            if rank < 2 { 0 } else { rank },
-        )
+    /// The life the use of source `s` costs, and the damage it deals to the player.
+    fn life_or_damage(&self, s: usize) -> u32 {
+        self.source_life[s] + self.source_damage[s]
     }
 
-    /// What the payment costs the player beyond tapped permanents: the life and the damage, and
-    /// how many sources of each rank in use cost something else, those of the worst rank first
+    /// What the use of source `s` costs the player beyond a tapped land: the life and the damage,
+    /// and its rank ([`ManaSource::cost_rank`]) from `least_rank` on.
+    fn dear(&self, s: usize) -> (u32, u8) {
+        let rank = self.source_rank[s];
+        let counts = rank >= self.least_rank;
+        (self.life_or_damage(s), if counts { rank } else { 0 })
+    }
+
+    /// What the payment costs the player beyond tapped lands: the life and the damage, and how
+    /// many sources of each rank in use cost something else, those of the worst rank first
     /// ([`Planner::dear`]).
-    fn price(&self) -> (u32, [usize; 4]) {
+    fn price(&self) -> (u32, [usize; 5]) {
         let used = |rank: u8| {
             let ranks = self.source_rank.iter().zip(&self.in_use);
-            ranks.filter(|(r, n)| **r == rank && **n > 0).count()
+            let used = ranks.filter(|(r, n)| **r == rank && **n > 0).count();
+            used * usize::from(rank >= self.least_rank)
         };
         (
             self.life_used + self.damage_in_use(),
-            [5, 4, 3, 2].map(used),
+            [5, 4, 3, 2, 1].map(used),
         )
     }
 

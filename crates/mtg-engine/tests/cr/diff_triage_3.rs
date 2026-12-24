@@ -660,12 +660,7 @@ fn fewer_mana_isnt_paid_with_life_instead() {
             2,
         ),
         // {W}{B}: Savannah's {W} and Scrubland's {B}, not Scrubland's {W} and 2 life.
-        (
-            "Zealous Persecution",
-            &["Scrubland", "Savannah"],
-            false,
-            0,
-        ),
+        ("Zealous Persecution", &["Scrubland", "Savannah"], false, 0),
         ("Zealous Persecution", &["Scrubland"], false, 2),
     ] {
         let mut board = vec![krrik];

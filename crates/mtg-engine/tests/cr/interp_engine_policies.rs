@@ -89,10 +89,10 @@ fn a_flexible_land_pays_rather_than_a_creature_or_a_sacrifice() {
     }
 }
 
-/// No symbol takes the mana another needs, where that one then costs the player a permanent or
-/// life.
+/// No symbol takes the mana another needs, where that one then costs the player more than a
+/// tapped land.
 #[test]
-fn a_payment_costs_no_more_than_tapped_permanents_where_they_pay_for_it() {
+fn a_payment_costs_no_more_than_tapped_lands_where_they_pay_for_it() {
     cr!("601.2g", "601.2h", "605.3a", "119.4");
     interp!("automatic-mana-payment");
     // Zealous Persecution ({W}{B}): Savannah's {W} and Scrubland's {B}, not Scrubland's {W} and
@@ -103,6 +103,7 @@ fn a_payment_costs_no_more_than_tapped_permanents_where_they_pay_for_it() {
         "Caves of Koilos",
         "Mana Confluence",
         "Phyrexian Altar",
+        "Birds of Paradise",
     ] {
         let mut names = vec!["Scrubland", "Savannah", other];
         for _ in 0..names.len() {
@@ -133,13 +134,13 @@ fn a_payment_costs_no_more_than_tapped_permanents_where_they_pay_for_it() {
     assert_eq!(t.life(P0), 19);
 }
 
-/// The same for random boards: with what costs more than a tapped permanent added to permanents
-/// that pay for a spell, none of it is used.
+/// The same for random boards: with creatures and with what costs more added to lands that pay
+/// for a spell, or with the latter added to permanents that do, none of it is used.
 #[test]
-fn what_costs_more_than_a_tapped_permanent_isnt_used_where_the_rest_pays() {
+fn what_costs_more_isnt_used_where_the_rest_pays() {
     cr!("601.2g", "601.2h", "605.3a");
     interp!("automatic-mana-payment");
-    let taps = [
+    let lands = [
         "Plains",
         "Swamp",
         "Forest",
@@ -151,10 +152,9 @@ fn what_costs_more_than_a_tapped_permanent_isnt_used_where_the_rest_pays() {
         "Badlands",
         "Plateau",
         "Taiga",
-        "Llanowar Elves",
-        "Birds of Paradise",
         "Sol Ring",
     ];
+    let creatures = ["Llanowar Elves", "Birds of Paradise", "Elvish Mystic"];
     let costly = [
         "Blood Pet",
         "Lotus Petal",
@@ -170,29 +170,28 @@ fn what_costs_more_than_a_tapped_permanent_isnt_used_where_the_rest_pays() {
         "Kitchen Finks",
         "Boggart Ram-Gang",
         "Vault Skirge",
+        // {3}{B}{B}{B}, {1}{B}{B}{G}
+        "Lich's Mastery",
+        "Deathsprout",
         // {2/W}{2/B}{2/G}, {2/W}{2/W}{2/W}, {2/B}{2/B}{2/B}
         "Kin-Tree Severance",
         "Spectral Procession",
         "Beseech the Queen",
-        // {3}{B}{B}{B}, {1}{B}{B}{G}
-        "Lich's Mastery",
-        "Deathsprout",
     ];
-    let mut paid = 0;
+    let (mut by_lands, mut by_creatures) = (0, 0);
     for seed in 0..400 {
         let mut rng = ChaCha8Rng::seed_from_u64(seed);
-        let spell = spells[rng.gen_range(0..spells.len())];
-        let some = |rng: &mut ChaCha8Rng, from: &[&'static str], n: usize| {
-            let one = |_| from[rng.gen_range(0..from.len())];
-            (0..n).map(one).collect::<Vec<&str>>()
-        };
-        let n = rng.gen_range(2..7);
-        let cheap = some(&mut rng, &taps, n);
-        let n = rng.gen_range(1..4);
-        let mut all = cheap.clone();
-        for c in some(&mut rng, &costly, n) {
-            all.insert(rng.gen_range(0..=all.len()), c);
+        let kind = rng.gen_range(0..spells.len());
+        let spell = spells[kind];
+        let mut all: Vec<&str> = Vec::new();
+        for (from, n) in [(&lands[..], 2..6), (&creatures, 0..3), (&costly, 1..4)] {
+            for _ in 0..rng.gen_range(n) {
+                let at = rng.gen_range(0..=all.len());
+                all.insert(at, from[rng.gen_range(0..from.len())]);
+            }
         }
+        // Whether it's cast with those permanents, the life left, and which are still there and
+        // which are tapped.
         let pay = |names: &[&str]| {
             let mut t = TestGame::new(2);
             t.set_step(P0, Step::PrecombatMain);
@@ -201,20 +200,36 @@ fn what_costs_more_than_a_tapped_permanent_isnt_used_where_the_rest_pays() {
             let c = t.hand(P0, spell);
             let ok = t.cast(P0, c).try_go().is_ok();
             let there: Vec<bool> = mine.iter().map(|o| t.on_battlefield(*o)).collect();
-            (ok, t.life(P0), there)
+            let tapped: Vec<bool> = mine.iter().map(|o| tapped(&t, *o)).collect();
+            (ok, t.life(P0), there, tapped)
         };
-        let (ok, life, _) = pay(&cheap);
-        if !ok || life < 20 {
+        let paid_without = |out: &[&[&str]]| {
+            let rest = all.iter().filter(|n| !out.iter().any(|o| o.contains(*n)));
+            let (ok, life, ..) = pay(&rest.copied().collect::<Vec<&str>>());
+            ok && life == 20
+        };
+        let lands_pay = paid_without(&[&creatures, &costly]);
+        if !lands_pay && !paid_without(&[&costly]) {
             continue;
         }
-        paid += 1;
-        let (ok, life, there) = pay(&all);
+        let (ok, life, there, tapped) = pay(&all);
         assert!(ok && life == 20, "{seed}: {spell} with {all:?}: {life}");
-        for (name, stays) in all.iter().zip(there) {
-            assert!(stays, "{seed}: {spell} with {all:?}: {name}");
+        // (A {2/C} symbol may be paid with a creature's mana rather than with two lands'.)
+        let two_hybrid = kind >= 6;
+        for (i, name) in all.iter().enumerate() {
+            let spared = !tapped[i] || !creatures.contains(name) || !lands_pay || two_hybrid;
+            assert!(there[i] && spared, "{seed}: {spell} with {all:?}: {name}");
         }
+        *(if lands_pay {
+            &mut by_lands
+        } else {
+            &mut by_creatures
+        }) += 1;
     }
-    assert!(paid > 50, "{paid}");
+    assert!(
+        by_lands > 40 && by_creatures > 40,
+        "{by_lands}, {by_creatures}"
+    );
 }
 
 #[test]
