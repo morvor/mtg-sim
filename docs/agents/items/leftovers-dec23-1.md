@@ -1,5 +1,8 @@
 # leftovers-dec23-1: small gaps the Dec 23 workers left
 
+DONE Dec 24, all four points. The user's answer on item 1 of user-list-dec23.md was in the engine by then, so point 4's check has no
+known difference to mark. Left: docs/agents/engine-gaps.md, "Left by leftovers-dec23-1".
+
 Each with a regression test (rule and rulings cited); strike it from its list when done.
 1. "Left by diff-triage-1" in docs/agents/engine-gaps.md: Vault Robber's graveyard-exile cost paid with a permanent sacrificed for mana; discarded cards exiled instead in the costs export; Phoenix Down
    listed when no mode has a target; three-color decks that get Wastes in the every-card sweep (Titans' Nest).

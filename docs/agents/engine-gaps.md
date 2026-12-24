@@ -2908,6 +2908,10 @@ Found by its review; all pre-existing.
   abilities can count a permanent that leaves along with the one entering.
 - **Parts of a cost that unattach an Equipment** aren't among those judged together with the parts that take cards from the
   graveyard (S; `cost_order.rs` `Takes`).
+- **Ways to pay that the list of castable spells doesn't try** (S; register `castability-is-optimistic`; a missing legal play): when the
+  cheapest total cost has no mana in it (so no mana ability can feed what it exiles from the graveyard, 601.2g), two optional costs
+  together and a target that makes the spell cost more aren't tried. The same would hold for an activated ability with {X} that exiles
+  a fixed number of cards, and for spree on a cost of Phyrexian symbols alone; no printed card has either.
 - **Slow or endless games** (M, speed): Horn of Gondor's Humans double every turn until the game hangs (`mtg-sim --seed 990000
   --only 357 --players 2 --random-decks --max-turns 100`); escaping Nethergoyf with 60 to 100 cards in the graveyard takes 3
   to 14 seconds to list the legal actions and up to 53 to cast, and exiles far more cards by default than needed
