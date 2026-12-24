@@ -306,6 +306,13 @@ fn note_for_waiting(g: &mut Game, except: Option<usize>) {
     crate::duration_windows::note_while_away(g, &waiting, from);
 }
 
+/// The objects on the stacks of the markers whose turn isn't the one being played (CR 807.5;
+/// that one's stack is `Game::stack`). None outside Grand Melee.
+pub(crate) fn other_stacks(g: &Game) -> impl Iterator<Item = ObjectId> + '_ {
+    let turns = gm(g).markers.iter().filter_map(|m| m.ctx.as_ref());
+    turns.flat_map(|c| c.stack.iter().copied())
+}
+
 /// Whether `p` has an extra turn waiting to be taken immediately before their next turn.
 fn has_extra_before_next(g: &Game, p: PlayerId) -> bool {
     gm(g).extra_before_next.contains(&p)

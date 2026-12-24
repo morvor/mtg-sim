@@ -305,11 +305,13 @@ Not acted on, 11:
 ## Review
 
 Two reviewers read everything before the landing: one the engine changes, their regression tests and the register entries, the other the
-changed test files, this report and its JSON. All they found is fixed.
+changed test files, this report and its JSON. The first then read the fixes for what it had found. Everything is fixed but two older
+errors in Grand Melee, which are in engine-gaps.md.
 
 **Wrong in play:**
 - A copy of Bomb Squad's ability (Strionic Resonator) let the ability trigger again while the original was still on the stack: an error in
-  this item's own fix. A copy no longer counts.
+  this item's own fix. A copy no longer counts. Nor, in Grand Melee, does the ability trigger again while a second instance of it waits on
+  another turn marker's stack.
 - Engine errors 9 and 10 above, both older than this item.
 
 **In the tests:**
@@ -341,7 +343,7 @@ touch, without a crash, hang or rule violation. Every regression test of this it
 - Item 72 (Arixmethes under Worms of the Earth): the user kept the reading without the sources under `cr-008` above.
 
 **In the engine** (docs/agents/engine-gaps.md, "Left by judge-audit-3"): Mutalith Vortex Beast and Starving Revenant still perform their
-"for each" parts one after another.
+"for each" parts one after another; and two older errors in Grand Melee, about the stacks of the other turn markers when a player leaves.
 
 **In the register,** once user-decisions-dec23-d has landed:
 - `entering-counters-dont-count-as-it-enters` (item 72): the sources under `cr-008`; its Status still says provisional.

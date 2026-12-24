@@ -3301,14 +3301,20 @@ impl Game {
         key: (ObjectId, u64),
         id: Option<ObjectId>,
     ) {
-        if !self.state_triggers_active.contains(&key) {
-            return;
-        }
-        let waits = |t: &PendingTrigger| (t.source, t.ability.uid) == key;
-        let on_stack = |s: &ObjectId| Some(*s) != id && self.triggered_key(*s) == Some(key);
-        if !self.pending_triggers.iter().any(waits) && !self.stack.iter().any(on_stack) {
+        if self.state_triggers_active.contains(&key) && !self.state_trigger_waits(key, id) {
             self.state_triggers_active.remove(&key);
         }
+    }
+
+    /// Whether an instance of the state trigger `key` other than the object `but` waits to be
+    /// put on the stack or is on it (in Grand Melee, on any turn marker's, CR 807.5).
+    fn state_trigger_waits(&self, key: (ObjectId, u64), but: Option<ObjectId>) -> bool {
+        let elsewhere = crate::multiplayer::grand_melee::other_stacks(self);
+        self.pending_triggers
+            .iter()
+            .any(|t| (t.source, t.ability.uid) == key)
+            || (self.stack.iter().copied().chain(elsewhere))
+                .any(|s| Some(s) != but && self.triggered_key(s) == Some(key))
     }
 
     /// The source and ability of the triggered ability `id`, if it triggered: a copy of one

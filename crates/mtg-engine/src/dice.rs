@@ -576,7 +576,13 @@ fn apply_modifiers(
                 let name = |c: &(ObjectId, PlayerId, usize, DieModifier)| {
                     crate::prompts::ability(&g.obj(c.0).chars.name, &c.3.text)
                 };
-                let opts = cands.iter().map(name).collect();
+                let named: Vec<String> = cands.iter().map(name).collect();
+                let opts: Vec<_> = named
+                    .iter()
+                    .zip(&cands)
+                    .map(|(text, c)| (text.as_str(), Some(c.0), c.1))
+                    .collect();
+                let opts = crate::prompts::told_apart(&opts);
                 g.ask_option(
                     roller,
                     source,

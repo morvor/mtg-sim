@@ -3057,3 +3057,11 @@ instruction (`simultaneous::combine_draws`, `tests/cr/r121_002a_one_draw_for_eac
 - **Starving Revenant's "for each card you put on top of your library, you draw a card and you lose 3 life"** (S, depends on item 78 of the
   user's list). It compiles to the two actions repeated in turn, where a like part done for each of several players has each action
   done once for all of them (register `for-each-tokens-counters-life-one-event`). Make the two alike once the user has answered.
+
+Two errors in Grand Melee, both older than the item, that its review found by reading (neither was played):
+- **A turn marker removed while its holder waits to begin a turn takes its stack with it** (S). `trigger_stack` (`multiplayer/grand_melee.rs`)
+  also offers the stack of such a marker. If a player then leaves and the marker is removed at once (807.4g), what is on that stack is
+  lost, and a state trigger among it never triggers again: its key stays in `state_triggers_active`. No rule was found on what becomes of
+  such a stack.
+- **A player who leaves leaves their abilities behind on the other markers' stacks** (S). `remove_player_objects` (`multiplayer/mod.rs`)
+  takes what isn't represented by a card off the current marker's stack only, against 800.4a.

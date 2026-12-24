@@ -169,9 +169,6 @@ fn an_ordinary_face_down_creature_isnt_turned_face_up() {
     assert!(!t.obj_now(masked).face_down && t.obj_now(masked).tapped);
 }
 
-/// "If the creature that spell becomes as it resolves *has not been turned face up* and
-/// would ...": once it has been turned face up, for its morph cost for example, the effect
-/// no longer applies to it, even when it's face down again.
 /// Karlov Watchdog — "Permanents your opponents control can't be turned face up during your
 /// turn." The creature becomes tapped, but stays face down. It "has not been turned face up",
 /// so the effect applies again the next time.
@@ -198,6 +195,9 @@ fn one_that_couldnt_be_turned_face_up_is_turned_up_the_next_time() {
     assert_eq!(t.pt(fd), (3, 3));
 }
 
+/// "If the creature that spell becomes as it resolves *has not been turned face up* and
+/// would ...": once it has been turned face up, for its morph cost for example, the effect
+/// no longer applies to it, even when it's face down again.
 #[test]
 fn once_turned_face_up_another_way_the_effect_no_longer_applies() {
     cr!("614.1a", "702.37e", "708.2a");
