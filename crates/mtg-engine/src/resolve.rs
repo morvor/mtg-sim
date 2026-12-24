@@ -4385,11 +4385,12 @@ impl Game {
 
     /// Determines the mana types produced by an AddMana effect (CR 106).
     pub fn produce_mana(&mut self, p: PlayerId, mana: &ManaProduction, ctx: &Ctx) -> Vec<ManaType> {
+        use crate::mana_abilities::{amount_made, MAX_MADE};
         match mana {
             ManaProduction::Fixed(v) => v.clone(),
-            ManaProduction::Amount(t, n) => vec![*t; self.eval_value(n, ctx).max(0) as usize],
+            ManaProduction::Amount(t, n) => vec![*t; amount_made(self, n, ctx)],
             ManaProduction::AnyOneColor(n) => {
-                let k = self.eval_value(n, ctx).max(0) as usize;
+                let k = amount_made(self, n, ctx);
                 let c = self.choose_mana_color(
                     p,
                     ctx,
@@ -4404,7 +4405,7 @@ impl Game {
                 vec![c; k]
             }
             ManaProduction::AnyCombination(n) => {
-                let k = self.eval_value(n, ctx).max(0) as usize;
+                let k = amount_made(self, n, ctx);
                 self.choose_mana_combination(
                     p,
                     ctx,
@@ -4419,11 +4420,11 @@ impl Game {
                 )
             }
             ManaProduction::CombinationOf(opts, n) => {
-                let k = self.eval_value(n, ctx).max(0) as usize;
+                let k = amount_made(self, n, ctx);
                 self.choose_mana_combination(p, ctx, opts, k)
             }
             ManaProduction::CombinationOfColorsOf(sel, n) => {
-                let k = self.eval_value(n, ctx).max(0) as usize;
+                let k = amount_made(self, n, ctx);
                 let opts = crate::mana_abilities::colors_of_sel(self, sel, ctx);
                 if opts.is_empty() {
                     vec![]
@@ -4467,7 +4468,7 @@ impl Game {
             }
             ManaProduction::ChosenColor(n) => {
                 // CR 607.5a: an undefined choice produces nothing.
-                let k = self.eval_value(n, ctx).max(0) as usize;
+                let k = amount_made(self, n, ctx);
                 match self.source_choices(ctx).and_then(|c| c.color) {
                     Some(c) => vec![ManaType::from_color(c); k],
                     None => vec![],
@@ -4482,7 +4483,7 @@ impl Game {
                 }
             }
             ManaProduction::CouldProduceAmount(f, n) => {
-                let k = self.eval_value(n, ctx).max(0) as usize;
+                let k = amount_made(self, n, ctx);
                 let types = crate::mana_abilities::types_could_produce(self, f, ctx);
                 if types.is_empty() || k == 0 {
                     vec![]
@@ -4556,7 +4557,7 @@ impl Game {
                 let pool = &self.player(p).mana_pool;
                 ManaType::ALL
                     .iter()
-                    .flat_map(|t| std::iter::repeat_n(*t, pool.count(*t)))
+                    .flat_map(|t| std::iter::repeat_n(*t, pool.count(*t).min(MAX_MADE)))
                     .collect()
             }
             ManaProduction::AnyColorAmong(f) => {

@@ -1875,7 +1875,7 @@ cards/abilities/other/EndTurnEffectTest#testSpellAftermath	fail		P1 hand: expect
 cards/abilities/other/EndTurnEffectTest#testSpellSplitCard	pass		
 cards/abilities/other/EndTurnEffectTest#testSpellsAffinity	pass		
 cards/abilities/other/EndTurnEffectTest#testSundialOfTheInfinite	pass		
-cards/abilities/other/FeatherTheRedeemedTest#test_Adventure	fail		T2 PrecombatMain exile "Bonecrusher Giant": expected 1, got 0
+cards/abilities/other/FeatherTheRedeemedTest#test_Adventure	pass		
 cards/abilities/other/FeatherTheRedeemedTest#test_ExileSpellAndRecastWithReturnAtTheEnd	untranslated		the test method addCustomCardWithAbility
 cards/abilities/other/FeatherTheRedeemedTest#test_ExileSpellAndRecastWithoutReturn	untranslated		the test method addCustomCardWithAbility
 cards/abilities/other/FeatherTheRedeemedTest#test_ExileSpellWithReturnAtTheEnd	pass		
@@ -2333,7 +2333,7 @@ cards/continuous/TappedForManaFromMultipleEffects#test_ChromeMox_WithManaReflect
 cards/continuous/TappedForManaFromMultipleEffects#test_GoblinClearcutter_Direct	fail		T1 PrecombatMain P0 G mana: expected 3, got 0
 cards/continuous/TappedForManaFromMultipleEffects#test_GoblinClearcutter_WithManaReflect	fail		T1 PrecombatMain P0 G mana: expected 6, got 0
 cards/continuous/TappedForManaFromMultipleEffects#test_ManaReflect_Direct	pass		
-cards/continuous/TappedForManaFromMultipleEffects#test_NyxbloomAncient_IntegerOverflow	fail		no end within the time limit, at Some("decision 17 (P0, turn 1, PrecombatMain, 17 actions taken)")
+cards/continuous/TappedForManaFromMultipleEffects#test_NyxbloomAncient_IntegerOverflow	differs	interp:mana-made-at-once-capped	both stop at a bound of their own (theirs 2147483647, ours 59049) where the rules make 3^30 mana
 cards/continuous/TappedForManaFromMultipleEffects#test_NyxbloomAncient_One	pass		
 cards/continuous/TappedForManaFromMultipleEffects#test_NyxbloomAncient_Two	pass		
 cards/continuous/TwoHeadedSliverTest#testCanBeBlockedByTwoEffectAbility	pass		
@@ -2765,7 +2765,7 @@ cards/cost/adventure/AdventureCardsTest#testCastTreatsToShareWithEdgewallInnkeep
 cards/cost/adventure/AdventureCardsTest#testCastTreatsToShareWithLuckyClover	pass		
 cards/cost/adventure/AdventureCardsTest#testCastTreatsToShareWithMelek	pass		
 cards/cost/adventure/AdventureCardsTest#testCastTreatsToShareWithTeferiTimeRaveler	pass		
-cards/cost/adventure/AdventureCardsTest#testCastTreatsToShareWithWrennAndSixEmblem	fail		T1 PrecombatMain P0 can't cast Treats to Share (retrace)
+cards/cost/adventure/AdventureCardsTest#testCastTreatsToShareWithWrennAndSixEmblem	pass		
 cards/cost/adventure/AdventureCardsTest#testMultipleAdventures	pass		
 cards/cost/adventure/AdventureCardsTest#testRimrockKnightPermanentText	untranslated		the test method getPermanent
 cards/cost/adventure/AdventureCardsTest#test_BonecrusherGiant_Stopm	pass		
@@ -5135,7 +5135,7 @@ cards/single/drk/DarkSphereTest#test_DoubleStrike_Prevent_ThenConsumedAndNoPreve
 cards/single/dsc/AminatouVeilPiercerTest#test_AminatouLeavesBeforeTriggerResolves_StillCasts	untranslated		the test method addCustomEffect_TargetDestroy
 cards/single/dsc/AminatouVeilPiercerTest#test_DeclineReveal_StaysInHand	pass		
 cards/single/dsc/AminatouVeilPiercerTest#test_FirstDrawBestowEnchantment_CantCombineAlternativeCosts	pass		
-cards/single/dsc/AminatouVeilPiercerTest#test_FirstDrawEnchantmentAdventure_CastAdventureWithReduction	fail		exile "Virtue of Loyalty": expected 1, got 0
+cards/single/dsc/AminatouVeilPiercerTest#test_FirstDrawEnchantmentAdventure_CastAdventureWithReduction	pass		
 cards/single/dsc/AminatouVeilPiercerTest#test_FirstDrawEnchantment_CostReducedToZero	pass		
 cards/single/dsc/AminatouVeilPiercerTest#test_FirstDrawEnchantment_MiracleReducedCost	pass		
 cards/single/dsc/AminatouVeilPiercerTest#test_FirstDrawEnchantment_WithKickerNotReducedByExcessMiracleDiscount	pass		
@@ -5544,7 +5544,7 @@ cards/single/hob/BilboThiefInTheNightTest#test_CastOmenFromGraveyard_CounteredEx
 cards/single/hob/BilboThiefInTheNightTest#test_CastOmenFromGraveyard_ResolvesToLibrary	fail		P0 hand: expected 1, got 0
 cards/single/hob/BilboThiefInTheNightTest#test_CastSorceryFromHand_CostNotReduced	pass		
 cards/single/hob/BilboThiefInTheNightTest#test_CastVengeanceFromOwnGraveyard_CanCastAndExiled	pass		
-cards/single/hob/BilboThiefInTheNightTest#test_MultipleEligibleCardsInGraveyard_ChooseAdventure	pass		open: an answer nobody asked for
+cards/single/hob/BilboThiefInTheNightTest#test_MultipleEligibleCardsInGraveyard_ChooseAdventure	pass		
 cards/single/hob/BilboThiefInTheNightTest#test_PreparationCardInstantPrepareSpell_CannotCast	pass		
 cards/single/hob/BilboThiefInTheNightTest#test_TransformingDoubleFacedArtifactBackFace_CannotCast	pass		
 cards/single/hob/BolgOfTheNorthTest#dealsFullDamageToIndestructibleCreature	pass		
@@ -5919,7 +5919,7 @@ cards/single/ltc/CavernHoardDragonTest#test_LethalCombatDamage_ReturnedStolenCre
 cards/single/ltc/CavernHoardDragonTest#test_LethalTrampleDamage_IncludesArtifactCreatureDestroyedSimultaneously	untranslated		the base class CardTestCommander4Players
 cards/single/ltc/CavernHoardDragonTest#test_NonLethalDamage_ArtifactDestroyedThenDefenderLosesInResponse	untranslated		the base class CardTestCommander4Players
 cards/single/ltc/CavernHoardDragonTest#test_SimultaneousLethalDamageToTwoDefenders_IncludesCrossStolenArtifacts	untranslated		the base class CardTestCommander4Players
-cards/single/ltc/GandalfOfTheSecretFireTest#test_adventure_nosuspend	fail		time counters on exiled "Bonecrusher Giant": expected 0, got 3
+cards/single/ltc/GandalfOfTheSecretFireTest#test_adventure_nosuspend	pass		
 cards/single/ltc/GandalfOfTheSecretFireTest#test_oppturn_countered_nosuspend	pass		
 cards/single/ltc/GandalfOfTheSecretFireTest#test_oppturn_counterspell_suspend	pass		
 cards/single/ltc/GandalfOfTheSecretFireTest#test_oppturn_suspend	pass		
@@ -7459,8 +7459,8 @@ cards/single/tdm/NewWayForwardTest#test_DoubleStrike_Prevent_ThenConsumedAndNoPr
 cards/single/tdm/StalwartSuccessorTest#testStalwartSuccessor	pass		
 cards/single/tdm/TaigamMasterOpportunistTest#test	pass		
 cards/single/tdm/TaigamMasterOpportunistTest#testCardWithSpellOption	pass		
-cards/single/tdm/TaigamMasterOpportunistTest#testMDFC	fail		P0 permanents "Akoum Teeth": expected 1, got 0
-cards/single/tdm/TaigamMasterOpportunistTest#testMDFC2	fail		P0 permanents "Akoum Teeth": expected 1, got 0
+cards/single/tdm/TaigamMasterOpportunistTest#testMDFC	pass		
+cards/single/tdm/TaigamMasterOpportunistTest#testMDFC2	pass		
 cards/single/thb/AshiokSculptorOfFearsTest#test_Minus11	untranslated		the base class CardTestMultiPlayerBase
 cards/single/thb/AspectOfManticoreTest#test_GivesFirstStrikeTemporary	pass		
 cards/single/thb/DevourerOfMemoryTest#test_CardsMilled_OneTrigger	pass		
