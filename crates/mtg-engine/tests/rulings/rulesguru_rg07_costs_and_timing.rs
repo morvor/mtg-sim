@@ -41,6 +41,7 @@ fn a_borrowed_once_each_turn_ability_is_new_once_its_card_was_drawn_and_put_back
 #[test]
 fn molten_tail_masticore_sacrificed_for_mana_is_exiled_for_its_own_ability() {
     cr!("601.2g", "601.2h", "602.2b", "113.7a");
+    interp!("default-cost-helpers");
     rulesguru!(3126);
     let mut t = game(&["Phyrexian Altar", "Molten-Tail Masticore"]);
     t.battlefield(P0, "Phyrexian Altar");

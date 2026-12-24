@@ -147,10 +147,11 @@ fn a_token_copy_of_bridge_from_below_never_works_from_the_graveyard() {
 
 #[test]
 fn lifeline_as_a_creature_is_devoured() {
-    cr!("603.4", "614.12", "614.13a", "702.82a");
+    cr!("603.4", "603.10a", "614.12", "702.82a");
+    interp!("lookback-intervening-if-sees-the-board-before");
     rulesguru!(302);
-    // The Wurm isn't on the battlefield yet as the creature is sacrificed. With a third
-    // creature there, Lifeline triggers.
+    // Immediately before the Wurm entered and the creature died, no other creature was on the
+    // battlefield. With a third creature there, Lifeline triggers.
     for third in [false, true] {
         let mut t = game(&["Lifeline", "Gorger Wurm"]);
         let lifeline = t.battlefield(P0, "Lifeline");
@@ -164,6 +165,15 @@ fn lifeline_as_a_creature_is_devoured() {
         assert!(t.in_graveyard(P0, "Vastwood Gorger"));
         assert_eq!(triggered_from(&t, lifeline), usize::from(third));
     }
+    // Two devoured together: each had the other beside it.
+    let mut t = game(&["Lifeline", "Gorger Wurm"]);
+    let lifeline = t.battlefield(P0, "Lifeline");
+    let gorger = t.battlefield(P0, "Vastwood Gorger");
+    let bears = t.battlefield(P0, "Grizzly Bears");
+    t.answer_choose(P0, &[obj(gorger), obj(bears)]);
+    let wurm = cast_out(&mut t, P0, "Gorger Wurm", "RGCCC", &[]);
+    assert_eq!(t.counters(wurm, "+1/+1"), 2);
+    assert_eq!(triggered_from(&t, lifeline), 2);
 }
 
 #[test]

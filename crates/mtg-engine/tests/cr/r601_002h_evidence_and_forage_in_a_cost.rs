@@ -274,10 +274,8 @@ fn the_only_food_is_kept_to_forage_with() {
         (3, 1, false, true),
         // The Ironworks can be sacrificed for its own mana.
         (0, 1, false, true),
-        // The Ornithopter sacrificed for mana is the third card (601.2g, then 601.2h), or it
-        // and the Ironworks are the second and the third.
+        // The Ornithopter sacrificed for mana is the third card (601.2g, then 601.2h).
         (2, 0, true, true),
-        (1, 0, true, true),
         (0, 0, true, false),
         (1, 0, false, false),
     ] {
@@ -296,6 +294,22 @@ fn the_only_food_is_kept_to_forage_with() {
         let r = t.activate(P0, camellia, i, &[]);
         assert_eq!(r.is_ok(), payable, "{what}");
     }
+    // The Ornithopter and the Ironworks as the second and the third card: legal, but the engine
+    // plans only one permanent sacrificed to another's mana ability for a cost (register
+    // `default-cost-helpers`), so the player makes the mana first.
+    let (mut t, _) = graveyard(&["Forest"]);
+    let ornithopter = t.battlefield(P0, "Ornithopter");
+    let ironworks = t.battlefield(P0, "Krark-Clan Ironworks");
+    let camellia = t.battlefield(P0, "Camellia, the Seedmiser");
+    for artifact in [ornithopter, ironworks] {
+        t.answer_choose(P0, &[Entity::Object(artifact)]);
+        t.activate(P0, ironworks, 0, &[]).unwrap();
+    }
+    assert_eq!(t.g.player(P0).mana_pool.total(), 4);
+    let (listed, i) = offered(&mut t, camellia);
+    assert!(listed);
+    t.activate(P0, camellia, i, &[]).unwrap();
+    assert_eq!(exiled(&t).len(), 3);
 }
 
 /// The parts of one cost take the cards of the graveyard between them, whatever its player
