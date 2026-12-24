@@ -74,6 +74,12 @@ Evidence: docs/agents/reports/online-research-dec23-2/ (the skeptic files first)
 | 38 | `one-or-more-events-with-a-party-out-of-range` | keep, and mark as unresolvable by the current rules | "I think change 31, look deeper at 37, and I agree with you on 38-40", Dec 23 |
 | 39 | `put-a-card-this-way-asks-where-it-went` | keep (its gaps in engine-gaps.md are to be fixed) | "I think change 31, look deeper at 37, and I agree with you on 38-40", Dec 23 |
 | 40 | `planned-mana-goes-to-the-player-paying` | keep | "I think change 31, look deeper at 37, and I agree with you on 38-40", Dec 23 |
+| 37 | `until-end-of-turn-whenever-abilities-last-the-turn` | keep (second answer, after the research) | "Agree with all six", Dec 24 |
+| 41 | `cipher-copies-only-a-card-still-in-exile` | switch: the trigger copies the encoded card from its last known information, in exile (Cranial Insertion 855, James Bennett, Apr 15, 2013: "You do!"; Kitachewsky, NetRep, Apr 16, 2013) | "Agree with all six", Dec 24 |
+| 42 | `entering-cards-arent-discarded-with-the-hand` | keep | "Agree with all six", Dec 24 |
+| 43 | `other-damage-already-dealt-excludes-simultaneous-damage` | keep | "Agree with all six", Dec 24 |
+| 44 | `graveyard-match-must-be-found` | keep, "and/or" included | "Agree with all six", Dec 24 |
+| 45 | `camouflage-pile-too-big-keeps-as-many-as-can-block` | keep | "Agree with all six", Dec 24 |
 
 ## Notes
 
