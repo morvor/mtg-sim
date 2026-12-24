@@ -75,9 +75,11 @@ pub(crate) fn is_reduction(c: &CostChange) -> bool {
 
 /// Whether the choices a cost change can depend on (the targets of `card`, the optional
 /// costs paid for it) aren't made yet: it's only considered for casting, or it's a spell
-/// whose optional costs are being offered (`cost_choices::Announcing`).
+/// whose optional costs are being offered (`cost_choices::Announcing`). (Not if it's judged
+/// as though none of those choices changed its cost, `SpecialState::nothing_assumed`.)
 pub fn undecided(g: &Game, card: ObjectId) -> bool {
-    g.obj(card).zone != Zone::Stack || g.special.undecided == Some(card)
+    g.special.nothing_assumed != Some(card)
+        && (g.obj(card).zone != Zone::Stack || g.special.undecided == Some(card))
 }
 
 /// Whether the optional additional cost recorded as `name` in `CastInfo::paid` was
@@ -308,7 +310,7 @@ pub fn spells_change_applies_as(
 ) -> bool {
     let f = crate::casting::as_spell_filter(f);
     let face_down = matches!(method, CastMethod::FaceDown(_));
-    if g.obj(card).zone != Zone::Stack && filter_has_targets(&f) {
+    if undecided(g, card) && filter_has_targets(&f) {
         let mutating = matches!(method, CastMethod::Keyword(KeywordKind::Mutate));
         let could = |t: &Asked<'_>| could_target(g, card, chars, mutating, t, ctx);
         return is_reduction(change)

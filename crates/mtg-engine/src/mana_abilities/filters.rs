@@ -19,16 +19,17 @@
 //! What pays the filter's cost may be what the filter counts (a creature sacrificed to
 //! Ashnod's Altar for Nykthos's {2}, and devotion): a plan that may change that is tried on a
 //! copy of the game up to the filter, and if it then makes less, the rest is planned anew with
-//! what there is then.
+//! what there is then. If that's too little, both are planned together again in other ways
+//! ([`TooLittle::instead_of`]): without taking what the filter counts, or with the less it makes.
 
 use super::*;
 
 /// The most mana abilities that cost mana tried for one payment.
-const MAX_FILTERS: usize = 8;
+pub(super) const MAX_FILTERS: usize = 8;
 
-/// How often the payment with one filter is planned anew, its cost paid without the objects that
-/// left it too little to make.
-const MAX_SPARING: usize = 8;
+/// The most ways to pay with one filter that are tried ([`Try`]), when what pays its cost leaves
+/// it too little to make.
+const MAX_TRIES: usize = 24;
 
 /// The payment of `reqs`, which `sources` can't pay alone, with a mana ability that costs mana.
 pub(super) fn plan_with_filter(
@@ -107,6 +108,36 @@ fn once_paid(ways: &[ManaSource]) -> Vec<ManaSource> {
     ways
 }
 
+/// One way to look for a payment with a filter: the ways its mana can turn out that are planned
+/// with, and the objects its cost may not take, in order.
+struct Try {
+    ways: Vec<ManaSource>,
+    spared: Vec<ObjectId>,
+}
+
+impl Try {
+    fn new(ways: Vec<ManaSource>, mut spared: Vec<ObjectId>) -> Try {
+        spared.sort_by_key(|o| o.0);
+        spared.dedup();
+        Try { ways, spared }
+    }
+
+    /// Whether `other` looks for the same payments.
+    fn same(&self, other: &Try) -> bool {
+        let makes = |t: &Try| -> Vec<(Option<ManaType>, usize)> {
+            t.ways.iter().map(|w| (w.color, w.units.len())).collect()
+        };
+        self.spared == other.spared && makes(self) == makes(other)
+    }
+}
+
+/// A filter that would make less than planned: the ways its mana can turn out once its cost is
+/// paid, and the objects taken to pay it that it counts.
+struct TooLittle {
+    ways: Vec<ManaSource>,
+    counted: Vec<ObjectId>,
+}
+
 /// A payment planned with the mana ability `f`, which costs mana.
 struct WithFilter<'a> {
     g: &'a Game,
@@ -125,69 +156,89 @@ struct WithFilter<'a> {
 impl WithFilter<'_> {
     fn plan(&self) -> Option<Plan> {
         let (g, p) = (self.g, self.p);
-        let mut sources = once_paid(self.ways);
-        sources.extend(self.others.iter().cloned());
-        let means = Means::of(g, p, &sources);
+        let with = |ways: &[ManaSource]| {
+            let mut sources = once_paid(ways);
+            sources.extend(self.others.iter().cloned());
+            sources
+        };
         // If there's no payment as if its cost were paid, there's none with it.
-        solve_payment(g, p, self.reqs, self.spend, &means)?;
+        let sources = with(self.ways);
+        solve_payment(g, p, self.reqs, self.spend, &Means::of(g, p, &sources))?;
         let cost = expand(self.f.mana.as_ref()?, None)?;
         let spend = payer_spend(g, p, &cost_spend(self.f));
-        // Its cost is paid without taking any object if possible; then with any source; then
-        // sparing the objects that left it too little to make.
-        let mut spared: Vec<ObjectId> = self.others.iter().flat_map(|s| s.could_take()).collect();
-        for round in 0..=MAX_SPARING {
+        // Its cost is paid without taking any object if possible; then with any source.
+        let taken: Vec<ObjectId> = self.others.iter().flat_map(|s| s.could_take()).collect();
+        let mut tries = vec![Try::new(self.ways.to_vec(), taken)];
+        if !tries[0].spared.is_empty() {
+            tries.push(Try::new(self.ways.to_vec(), Vec::new()));
+        }
+        let mut next = 0;
+        while next < tries.len().min(MAX_TRIES) {
+            let this = &tries[next];
+            next += 1;
+            let sources = with(&this.ways);
             let first = FirstCost {
                 of: self.f,
                 reqs: &cost,
                 spend: &spend,
-                spared: &spared,
+                spared: &this.spared,
             };
-            let first = Some(&first);
-            let plan = solve_payment(g, p, self.reqs, self.spend, &Means { first, ..means });
-            let counted = match plan.map(|plan| self.as_it_turns_out(plan)) {
-                Some(Ok(plan)) => return Some(plan),
-                Some(Err(counted)) => counted,
-                None => Vec::new(),
+            let means = Means {
+                first: Some(&first),
+                ..Means::of(g, p, &sources)
             };
-            if round == 0 && !spared.is_empty() {
-                spared.clear();
-            } else if counted.is_empty() {
-                break;
-            } else {
-                spared.extend(counted);
+            let Some(plan) = solve_payment(g, p, self.reqs, self.spend, &means) else {
+                continue;
+            };
+            let color = plan.iter().find(|(s, _)| s.mana.is_some());
+            let color = color.and_then(|(f, _)| f.color);
+            match self.as_it_turns_out(plan) {
+                Ok(plan) => return Some(plan),
+                Err(Some(less)) => {
+                    for t in less.instead_of(this, color) {
+                        if !tries.iter().any(|tried| tried.same(&t)) {
+                            tries.push(t);
+                        }
+                    }
+                }
+                Err(None) => {}
             }
         }
         None
     }
 
     /// `plan` if the filter makes what's planned once its cost is paid; otherwise with the rest
-    /// planned anew with what there is then. If there's no such plan, the objects taken to pay
-    /// its cost that the filter counts.
-    fn as_it_turns_out(&self, mut plan: Plan) -> Result<Plan, Vec<ObjectId>> {
+    /// planned anew with what there is then. If there's no such plan, what the filter makes
+    /// then.
+    fn as_it_turns_out(&self, mut plan: Plan) -> Result<Plan, Option<TooLittle>> {
         let at = |plan: &Plan| plan.iter().position(|(s, _)| s.mana.is_some());
-        let f = plan[at(&plan).ok_or_else(Vec::new)?].0.clone();
+        let f = plan[at(&plan).ok_or(None)?].0.clone();
         // What pays its cost, the activations just before it.
         let paying = |plan: &Plan| at(plan).map(|at| at.saturating_sub(f.cost_sources)..at);
-        let paid = plan[paying(&plan).ok_or_else(Vec::new)?].to_vec();
+        let paid = plan[paying(&plan).ok_or(None)?].to_vec();
         for _ in 0..3 {
-            let end = at(&plan).ok_or_else(Vec::new)?;
+            let end = at(&plan).ok_or(None)?;
             if !plan[..end].iter().any(|(s, _)| s.changes_what_counts()) {
                 return Ok(plan);
             }
-            let then = self.looking_ahead(&plan, 0).ok_or_else(Vec::new)?;
+            let then = self.looking_ahead(&plan, 0).ok_or(None)?;
             if as_planned(&plan, &then.ways) {
                 return Ok(plan);
             }
             // Once only what pays its cost has been activated.
-            let from = paying(&plan).ok_or_else(Vec::new)?.start;
-            let then = self.looking_ahead(&plan, from).ok_or_else(Vec::new)?;
+            let from = paying(&plan).ok_or(None)?.start;
+            let then = self.looking_ahead(&plan, from).ok_or(None)?;
             let Some(next) = self.with_the_rest(&paid, &f, &then) else {
                 let taken = paid.iter().flat_map(|(s, _)| s.could_take());
-                return Err(self.those_counted(taken.filter(|o| !then.now.is_live(*o)).collect()));
+                let taken = taken.filter(|o| !then.now.is_live(*o)).collect();
+                return Err(Some(TooLittle {
+                    counted: self.those_counted(taken, f.color),
+                    ways: then.ways,
+                }));
             };
             plan = next;
         }
-        Err(Vec::new())
+        Err(None)
     }
 
     /// How things are once the cost of `plan`'s filter is paid, of the activations before it
@@ -241,7 +292,11 @@ impl WithFilter<'_> {
             skip_pool: &skip_pool,
             ..Means::of(&then.now, self.p, &sources)
         };
-        let rest = solve_payment(&then.now, self.p, self.reqs, self.spend, &means)?;
+        // Those sacrificed to pay the cost are among the most the payment may sacrifice.
+        let mut spend = self.spend.clone();
+        let sacrificed = paid.iter().filter(|(s, _)| s.sacrifices()).count();
+        spend.fed.most = spend.fed.most.map(|most| most.saturating_sub(sacrificed));
+        let rest = solve_payment(&then.now, self.p, self.reqs, &spend, &means)?;
         // The activations of the whole payment, in order.
         let (with_f, rest): (Plan, Plan) =
             rest.into_iter().partition(|(s, _)| same_ability(s, self.f));
@@ -266,12 +321,12 @@ impl WithFilter<'_> {
     }
 
     /// Of the objects `taken` to pay the filter's cost, those whose loss alone leaves it less
-    /// mana to make; all of them if none's does.
-    fn those_counted(&self, taken: Vec<ObjectId>) -> Vec<ObjectId> {
+    /// mana to make (with `color` chosen); all of them if none's does.
+    fn those_counted(&self, taken: Vec<ObjectId>, color: Option<ManaType>) -> Vec<ObjectId> {
         let makes = |g: &Game| -> usize {
             let ways = filters_of(g, self.p, self.spend, self.reserve);
-            let ways = ways.iter().filter(|s| same_ability(s, self.f));
-            ways.map(|s| s.units.len()).sum()
+            let same = |s: &&ManaSource| same_ability(s, self.f) && s.color == color;
+            ways.iter().filter(same).map(|s| s.units.len()).sum()
         };
         let all = makes(self.g);
         let less_without = |o: &ObjectId| makes(&without(self.g, self.p, *o)) < all;
@@ -281,6 +336,31 @@ impl WithFilter<'_> {
         } else {
             counted
         }
+    }
+}
+
+impl TooLittle {
+    /// What to try next when the filter would make too little with the payment `tried` found,
+    /// `color` chosen: sparing what it counts, all of that or one of it; with only what it
+    /// makes then; and with the other ways its mana can turn out.
+    fn instead_of(self, tried: &Try, color: Option<ManaType>) -> Vec<Try> {
+        let of_color = |ways: &[ManaSource], yes: bool| -> Vec<ManaSource> {
+            let of = |s: &&ManaSource| (s.color == color) == yes;
+            ways.iter().filter(of).cloned().collect()
+        };
+        let sparing = |more: &[ObjectId]| {
+            let spared = [&tried.spared, more].concat();
+            Try::new(of_color(&tried.ways, true), spared)
+        };
+        let with = |ways: Vec<ManaSource>| Try::new(ways, tried.spared.clone());
+        let mut out = vec![
+            sparing(&self.counted),
+            with(of_color(&self.ways, true)),
+            with(of_color(&tried.ways, false)),
+        ];
+        out.extend(self.counted.iter().map(|o| sparing(&[*o])));
+        out.retain(|t| !t.ways.is_empty());
+        out
     }
 }
 

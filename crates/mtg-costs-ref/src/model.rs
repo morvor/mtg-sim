@@ -205,6 +205,13 @@ pub struct Card {
     pub mana_from: Option<Filter>,
     /// "Mana of any type can be spent to cast this spell." (CR 118.14.)
     pub any_type: bool,
+    /// If this card were discarded from the hand, a replacement effect would put it somewhere
+    /// other than a graveyard (CR 614.6): madness (702.35a), Rest in Peace, Darksteel
+    /// Colossus's own ability. It is still discarded, so it still pays a discard cost, but it
+    /// can't then be exiled from the graveyard for the same payment. The model doesn't know
+    /// replacement effects, so the caller sets this; `false` (the default) is the ordinary
+    /// discard (701.9a). It says nothing about a card already in a graveyard.
+    pub discard_misses_graveyard: bool,
 }
 
 impl Card {
@@ -235,6 +242,7 @@ impl Card {
             x_colors: None,
             mana_from: None,
             any_type: false,
+            discard_misses_graveyard: false,
         }
     }
 

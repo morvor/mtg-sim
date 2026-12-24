@@ -269,6 +269,61 @@ fn lilianas_other_contract_returns_transformed() {
 }
 
 #[test]
+fn a_back_face_that_is_a_sorcery_stays_in_exile() {
+    // "Put onto the battlefield with an instant or sorcery face up": the card stays in the
+    // zone it is in (exile), front face up there (712.6a). No printed card combines the two;
+    // the Contract is given a sorcery (or instant) back face.
+    cr!("712.11b", "712.6a");
+    for t in [CardType::Sorcery, CardType::Instant] {
+        let mut s = game(3);
+        s.players[0].life = -3;
+        let mut o = contract(1, P1, true);
+        o.other_face = Some(Box::new(Face {
+            name: "Spell Face".into(),
+            card_types: vec![t],
+            ..Face::default()
+        }));
+        s.objects.push(o);
+        let mut p = Scripted::new(Vec::new());
+        let r = check_once(&mut s, &mut p);
+        assert!(lost(&r).is_empty(), "the loss was replaced");
+        let o = named(&s, "Liliana's Other Contract");
+        assert_eq!(o.zone, Zone::Exile);
+        assert!(!o.transformed);
+        assert!(!exists(&s, "Spell Face"));
+    }
+}
+
+#[test]
+fn a_token_source_doesnt_return_and_ceases_to_exist() {
+    // A token copy of Liliana's Other Contract, with both faces: exiled by its replacement,
+    // it can't come back onto the battlefield. It stays in exile until the next check.
+    cr!("111.8", "111.7", "704.5d");
+    let mut s = game(3);
+    s.players[0].life = -3;
+    let mut o = contract(1, P1, true);
+    o.token = true;
+    s.objects.push(o);
+    let mut p = Scripted::new(Vec::new());
+    let r = check_once(&mut s, &mut p);
+    assert!(lost(&r).is_empty(), "the loss was replaced");
+    assert_eq!(replaced(&r), vec![(P1, 1, None)]);
+    assert!(!exists(&s, "Liliana's Undead Minion"));
+    assert_eq!(zone(&s, "Liliana's Other Contract"), Zone::Exile);
+    let moves = checks(&r)[0]
+        .iter()
+        .filter(|p| matches!(p.event, Event::ZoneChange { .. }))
+        .count();
+    assert_eq!(moves, 1, "only into exile");
+    // The next check: the token ceases to exist, and P1, still at -3 life, loses (and then
+    // leaves the game, 800.4a).
+    let r = run(&mut s);
+    assert_eq!(rules(&checks(&r)[0]), vec!["704.5a", "704.5d", "800.4a"]);
+    assert_eq!(lost(&r), vec![P1]);
+    assert!(!exists(&s, "Liliana's Other Contract"));
+}
+
+#[test]
 fn a_transformed_permanent_leaving_is_its_front_face() {
     cr!("712.6a");
     // Liliana's Undead Minion with 0 loyalty: put into the graveyard (704.5i) as Liliana's

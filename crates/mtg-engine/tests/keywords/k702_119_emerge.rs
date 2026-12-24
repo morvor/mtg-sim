@@ -224,3 +224,47 @@ fn the_sacrificed_creature_is_gone_before_cast_triggers() {
     // Only Wretched Gryff's own cast trigger drew a card.
     assert_eq!(t.hand_size(P0), hand);
 }
+
+/// The cost of a spell with two emerge abilities, cast for one of them, is reduced once: the
+/// two abilities each stands for are linked. Herigast, Erupting Nullkite: "Each creature
+/// spell you cast has emerge. The emerge cost is equal to its mana cost."
+#[test]
+fn one_of_two_emerge_abilities_reduces_the_cost_once() {
+    cr!("607.1", "607.5", "702.119a");
+    ruling!(
+        "Herigast, Erupting Nullkite",
+        "If a spell has more than one emerge cost, you may choose to pay it for any one of those emerge costs."
+    );
+    // Elder Deep-Fiend ({8}, emerge {5}{U}{U}), sacrificing Hill Giant (mana value 4): {1}{U}{U}
+    // for its own emerge cost, {4} for Herigast's.
+    for (land, paid) in [("Island", 3), ("Wastes", 4)] {
+        let mut t = TestGame::new(2);
+        t.battlefield(P0, "Herigast, Erupting Nullkite");
+        let giant = t.battlefield(P0, "Hill Giant");
+        t.lands(P0, land, 6);
+        let fiend = t.hand(P0, "Elder Deep-Fiend");
+        t.answer_choose(P0, &[Entity::Object(giant)]);
+        t.cast(P0, fiend).method(EMERGE).go();
+        assert!(!t.on_battlefield(giant));
+        assert_eq!(untapped_lands(&t, P0), 6 - paid, "{land}");
+    }
+}
+
+/// What's sacrificed is what the emerge ability used says: with no artifact, Crabomination
+/// ({4}{B}{B}, "Emerge from artifact {5}{B}{B}") can still be cast for the emerge cost
+/// Herigast gives it, sacrificing a creature.
+#[test]
+fn the_emerge_ability_used_says_what_is_sacrificed() {
+    cr!("607.1", "607.5", "702.119a", "702.119b");
+    let mut t = TestGame::new(2);
+    t.battlefield(P0, "Herigast, Erupting Nullkite");
+    let bears = t.battlefield(P0, "Grizzly Bears");
+    t.lands(P0, "Swamp", 6);
+    let crab = t.hand(P0, "Crabomination");
+    assert!(castable(&mut t, P0, crab, EMERGE));
+    t.answer_choose(P0, &[Entity::Object(bears)]);
+    t.cast(P0, crab).method(EMERGE).go();
+    assert!(!t.on_battlefield(bears));
+    // {4}{B}{B} less {2}.
+    assert_eq!(untapped_lands(&t, P0), 2);
+}

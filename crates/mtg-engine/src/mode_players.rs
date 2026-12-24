@@ -9,7 +9,7 @@
 //! mode, each different from those of the other modes, and a target can't be changed to
 //! a player another mode targets (CR 115.7).
 
-use crate::ability::{Modal, TargetKind, TargetSpec};
+use crate::ability::{Body, Modal, TargetKind, TargetSpec};
 use crate::eval::Ctx;
 use crate::game::Game;
 use crate::object::ChosenMode;
@@ -109,6 +109,41 @@ pub fn most_together(
         }
     }
     v.len() as u32
+}
+
+/// CR 700.2a-b: the modes of `modal` that can be chosen, those with legal targets (and, for
+/// "choose one that hasn't been chosen", not chosen before: `history` names the ability, see
+/// `modal_history::may_choose`), and the most of them that can be chosen together (CR
+/// 700.2d). `None` if none or too few can be, so that the spell can't be cast, the ability
+/// can't be activated, or the triggered ability is removed from the stack.
+pub fn choosable(
+    g: &Game,
+    modal: &Modal,
+    ctx: &Ctx,
+    obj: ObjectId,
+    history: (ObjectId, Option<u64>),
+) -> Option<(Vec<usize>, u32)> {
+    let min = g.eval_value(&modal.min, ctx).max(0) as u32;
+    let max = g.eval_value(&modal.max, ctx).max(min as i64) as u32;
+    let available: Vec<usize> = (0..modal.modes.len())
+        .filter(|i| g.targets_possible(&modal.modes[*i].targets, ctx, obj))
+        .filter(|i| crate::modal_history::may_choose(g, history, &modal.chooser, *i))
+        .collect();
+    let most = most_together(g, modal, &available, max, ctx, obj);
+    let too_few = available.is_empty() || most < min && !modal.optional;
+    (min == 0 || !too_few).then_some((available, most))
+}
+
+/// Whether the targets of an ability of `src` (its uid `uid`) could be chosen: those of its
+/// body, or of enough of its modes ([`choosable`]).
+pub fn ability_targets_possible(g: &Game, body: &Body, ctx: &Ctx, src: ObjectId, uid: u64) -> bool {
+    match &body.modal {
+        None => g.targets_possible(&body.targets, ctx, src),
+        Some(modal) => {
+            g.targets_possible(&body.targets, ctx, src)
+                && choosable(g, modal, ctx, src, (src, Some(uid))).is_some()
+        }
+    }
 }
 
 /// The modes' player sets, for the chosen modes `picks` (in order).

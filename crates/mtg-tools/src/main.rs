@@ -1433,6 +1433,76 @@ fn interpretations(args: &[String]) {
     }
 }
 
+/// `rulesguru-coverage`: RulesGuru's questions (`docs/rulesguru/index.tsv`) by status,
+/// and what each batch has left. `--list <status>` and `--batch <name>` print rows,
+/// `--check` exits 1 when the index, the tests and the batches disagree.
+fn rulesguru_coverage(args: &[String]) {
+    use mtg_data::rulesguru as rg;
+    let root = repo_root();
+    let index = rg::load_index(&root);
+    let batches = rg::load_batches(&root);
+    let row = |q: &rg::Question| {
+        println!("{}\t{}\t{}\t{}", q.id, q.status, q.refs.join("; "), q.note);
+    };
+    let usage = || -> ! {
+        eprintln!(
+            "usage: rulesguru-coverage [--list <{}>] [--batch <name>] [--check]",
+            rg::STATUSES.join("|")
+        );
+        std::process::exit(2);
+    };
+    let mut check = false;
+    let mut args = args.iter();
+    while let Some(a) = args.next() {
+        match a.as_str() {
+            "--check" => check = true,
+            "--list" => {
+                let status = args.next().unwrap_or_else(|| usage());
+                if !rg::STATUSES.contains(&status.as_str()) {
+                    usage();
+                }
+                index.iter().filter(|q| &q.status == status).for_each(row);
+                return;
+            }
+            "--batch" => {
+                let name = args.next().unwrap_or_else(|| usage());
+                let Some((_, ids)) = batches.iter().find(|(n, _)| n == name) else {
+                    eprintln!("no batch {name:?} in {}", rg::BATCHES);
+                    std::process::exit(2);
+                };
+                index.iter().filter(|q| ids.contains(&q.id)).for_each(row);
+                return;
+            }
+            _ => usage(),
+        }
+    }
+    let of = |status: &str| index.iter().filter(|q| q.status == status).count();
+    println!(
+        "RulesGuru (https://rulesguru.org): {} questions",
+        index.len()
+    );
+    for status in rg::STATUSES {
+        println!("  {status:<13} {:>5}", of(status));
+    }
+    println!("batches:");
+    for (name, ids) in &batches {
+        let open = |id: &&u32| index.iter().any(|q| q.id == **id && q.status == "open");
+        println!(
+            "  {name:<13} {:>5} open of {}",
+            ids.iter().filter(open).count(),
+            ids.len()
+        );
+    }
+    let problems = rg::check(&root);
+    for p in &problems {
+        println!("{p}");
+    }
+    println!("{} problems", problems.len());
+    if check && !problems.is_empty() {
+        std::process::exit(1);
+    }
+}
+
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     match args.first().map(String::as_str) {
@@ -1444,6 +1514,7 @@ fn main() {
         Some("manual-check") => manual_check(),
         Some("manual-list") => manual_list(&args[1..]),
         Some("interpretations") => interpretations(&args[1..]),
+        Some("rulesguru-coverage") => rulesguru_coverage(&args[1..]),
         Some("structure-coverage") => structure_coverage::run(&args[1..], repo_root()),
         Some("verified") => verified::run(&args[1..], repo_root()),
         Some("forge-compare") => forge_compare::run(&args[1..]),
@@ -1455,7 +1526,7 @@ fn main() {
         Some("stack-diff") => stack_diff::run(&args[1..]),
         Some("referent-sweep") => referent_sweep::run(&args[1..]),
         _ => {
-            eprintln!("usage: mtg-tools <cr-coverage|card-coverage|arena-replay|layers-diff|combat-diff|costs-diff|settle-diff|stack-diff|rulings-coverage|unsupported|structure-coverage|manual-check|manual-list|interpretations|roundtrip|verified|forge-compare|referent-sweep> [--write PATH] [--check]");
+            eprintln!("usage: mtg-tools <cr-coverage|card-coverage|arena-replay|layers-diff|combat-diff|costs-diff|settle-diff|stack-diff|rulings-coverage|unsupported|structure-coverage|manual-check|manual-list|interpretations|rulesguru-coverage|roundtrip|verified|forge-compare|referent-sweep> [--write PATH] [--check]");
             std::process::exit(2);
         }
     }
