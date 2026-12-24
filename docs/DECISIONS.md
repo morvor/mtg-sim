@@ -11,7 +11,7 @@ Sections:
 - [Decided by the coordinator or a worker](#decided-by-the-coordinator-or-a-worker) (115): everything else decided: calls the coordinator, a worker or a review made, most of them defaults for choices an agent leaves unanswered. Those whose entry names no decider are listed apart; one line each, with the entry's reasoning.
 - [Provisional](#provisional) (47): calls a reasonable judge could make the other way, awaiting the user.
 - [Revisit later](#revisit-later) (11): readings the user accepted for now but wants to look at again before the project is called done, copied from the finish-line plan.
-- [Ruling discrepancies](#ruling-discrepancies) (94): Wizards rulings the engine doesn't follow in full, or tests on another card than the one the data attaches them to, by kind and review status; a human checks each and reports the erroneous ones to Wizards.
+- [Ruling discrepancies](#ruling-discrepancies) (95): Wizards rulings the engine doesn't follow in full, or tests on another card than the one the data attaches them to, by kind and review status; a human checks each and reports the erroneous ones to Wizards.
 - [Policies the user set](#policies-the-user-set) (12): standing rules the user set for whole classes of cases (which source wins, who chooses), drawn from their register entries: the user-decided entries of kind policy whose Affects line names more than one case.
 - [Needs a source line](#needs-a-source-line) (0): decided entries whose words about who decided this file can't read; they need a "Decided by ..." line in the usual form, and are never guessed.
 
@@ -948,9 +948,9 @@ From [`docs/RULING_DISCREPANCIES.md`](RULING_DISCREPANCIES.md), where each entry
 | misattached | 13 | 0 | 0 | 0 | 13 |
 | inconsistent | 7 | 0 | 0 | 1 | 8 |
 | outdated | 43 | 0 | 0 | 0 | 43 |
-| narrower than stated | 8 | 0 | 0 | 0 | 8 |
+| narrower than stated | 9 | 0 | 0 | 0 | 9 |
 | misleading | 2 | 1 | 0 | 0 | 3 |
-| all | 91 | 2 | 0 | 1 | 94 |
+| all | 92 | 2 | 0 | 1 | 95 |
 
 ### Template error (14)
 
@@ -1060,7 +1060,7 @@ From [`docs/RULING_DISCREPANCIES.md`](RULING_DISCREPANCIES.md), where each entry
 | [Swift Reckoning: "you need two other instant and/or sorcery cards" to cast it from a graveyard as though it had flash](RULING_DISCREPANCIES.md#swift-reckoning-you-need-two-other-instant-andor-sorcery-cards-to-cast-it-from-a-graveyard-as-though-it-had-flash) | open for review | Swift Reckoning | 2018-12-07 |
 | [Settle the Wreckage: a commander that "didn't end up in exile"](RULING_DISCREPANCIES.md#settle-the-wreckage-a-commander-that-didnt-end-up-in-exile) | open for review | Settle the Wreckage | 2017-09-29, 2026-06-29 |
 
-### Narrower than stated (8)
+### Narrower than stated (9)
 
 | Entry | Status | Card | Ruling date |
 |---|---|---|---|
@@ -1072,6 +1072,7 @@ From [`docs/RULING_DISCREPANCIES.md`](RULING_DISCREPANCIES.md), where each entry
 | [The Sieges: "Only creatures controlled by a battle's protector can block"](RULING_DISCREPANCIES.md#the-sieges-only-creatures-controlled-by-a-battles-protector-can-block) | open for review | Invasion of Theros // Ephara, Ever-Sheltering, Invasion of Segovia // Caetus, Sea Tyrant of Segovia | 2023-04-14 |
 | [Kenku Artificer and Tezzeret, Cruel Captain: the artifact keeps its "subtypes"](RULING_DISCREPANCIES.md#kenku-artificer-and-tezzeret-cruel-captain-the-artifact-keeps-its-subtypes) | open for review | Kenku Artificer, Tezzeret, Cruel Captain | 2022-06-10, 2025-07-25 |
 | [Nissa's Encouragement: "You could even find none" with a listed card in the graveyard](RULING_DISCREPANCIES.md#nissas-encouragement-you-could-even-find-none-with-a-listed-card-in-the-graveyard) | open for review | Nissa's Encouragement | 2017-07-14 |
+| [Season of the Witch: "every creature that could have been declared as an attacker" for untapped ones](RULING_DISCREPANCIES.md#season-of-the-witch-every-creature-that-could-have-been-declared-as-an-attacker-for-untapped-ones) | open for review | Season of the Witch | 2013-09-20 |
 
 ### Misleading (3)
 
