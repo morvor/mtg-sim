@@ -13,8 +13,9 @@ fn modes(t: &mut TestGame, p: PlayerId, m: &[usize]) {
     t.answer(p, DecisionKind::Modes, Answer::Indices(m.to_vec()));
 }
 
-/// The least and the most modes of the last choice of modes, and those that could be chosen.
-fn last_modes(t: &TestGame) -> (u32, u32, Vec<usize>) {
+/// The last choice of modes: the least and the most of them, those that could be chosen, and
+/// whether one could be chosen more than once.
+fn last_modes(t: &TestGame) -> (u32, u32, Vec<usize>, bool) {
     t.asked()
         .iter()
         .rev()
@@ -23,8 +24,9 @@ fn last_modes(t: &TestGame) -> (u32, u32, Vec<usize>) {
                 min,
                 max,
                 available,
+                allow_repeat,
                 ..
-            } => Some((*min, *max, available.clone())),
+            } => Some((*min, *max, available.clone(), *allow_repeat)),
             _ => None,
         })
         .expect("no modes were chosen")
@@ -48,40 +50,55 @@ fn bolt(t: &mut TestGame, p: PlayerId, target: ObjectId) {
     t.resolve_all();
 }
 
+const MCCOY: &str = "Dr. Leonard \"Bones\" McCoy";
+
 #[test]
 fn bones_mccoy_returns_a_non_doctor_card() {
-    cr!("201.5", "201.5c", "700.2b");
-    supported("Dr. Leonard \"Bones\" McCoy");
+    cr!("201.5", "201.5c");
+    supported(MCCOY);
     let mut t = TestGame::new(2);
     let bears = t.graveyard(P0, "Grizzly Bears");
+    let land = t.graveyard(P0, "Forest");
     let doctor = t.graveyard(P0, "Dr. Beverly Crusher");
     let instant = t.graveyard(P0, "Lightning Bolt");
     let theirs = t.graveyard(P1, "Hill Giant");
     modes(&mut t, P0, &[0]);
     t.answer_targets(P0, &[bears.into()]);
-    t.enter(P0, "Dr. Leonard \"Bones\" McCoy");
+    t.enter(P0, MCCOY);
     t.resolve_all();
     let c = last_target_candidates(&t);
-    assert!(c.contains(&bears.into()));
+    for yes in [bears, land] {
+        assert!(c.contains(&yes.into()), "{c:?}");
+    }
     for no in [doctor, instant, theirs] {
         assert!(!c.contains(&no.into()), "{c:?}");
     }
     assert!(t.in_hand(P0, "Grizzly Bears"));
+    // Another player's Dr. McCoy isn't this one: only their own ability triggers.
+    modes(&mut t, P1, &[1]);
+    t.enter(P1, MCCOY);
+    t.settle();
+    assert_eq!(t.stack_len(), 1);
+    assert_eq!(t.obj_now(t.g.stack[0]).controller, P1);
 }
 
-/// The second mode, with the target dying in `step` of P0's turn, and where the card is once
-/// P0's own end step and P1's end step have passed.
+/// P0's Dr. McCoy enters, with the second mode for `creature`.
+fn bones_watches(t: &mut TestGame, creature: ObjectId) {
+    modes(t, P0, &[1]);
+    t.answer_targets(P0, &[creature.into()]);
+    let mccoy = t.enter(P0, MCCOY);
+    t.resolve_all();
+    assert!(
+        !last_target_candidates(t).contains(&mccoy.into()),
+        "\"other\" target creature"
+    );
+}
+
+/// The second mode for P1's Hill Giant, which dies in `step` of P0's turn.
 fn bones_second_mode(step: Step) -> (TestGame, ObjectId) {
     let mut t = TestGame::new(2);
     let giant = t.battlefield(P1, "Hill Giant");
-    modes(&mut t, P0, &[1]);
-    t.answer_targets(P0, &[giant.into()]);
-    let mccoy = t.enter(P0, "Dr. Leonard \"Bones\" McCoy");
-    t.resolve_all();
-    assert!(
-        !last_target_candidates(&t).contains(&mccoy.into()),
-        "\"other\" target creature"
-    );
+    bones_watches(&mut t, giant);
     if step != Step::PrecombatMain {
         t.advance_to(P0, step);
         t.resolve_all();
@@ -93,10 +110,12 @@ fn bones_second_mode(step: Step) -> (TestGame, ObjectId) {
 
 #[test]
 fn bones_mccoy_returns_the_creature_at_the_next_end_step() {
-    cr!("201.5c", "603.7b", "513.1");
-    // It dies in the main phase: back at the beginning of this turn's end step, under its
-    // owner's control, with the counter.
+    cr!("201.5c", "400.7", "603.7", "603.7b");
+    // It dies in the main phase: back at the beginning of this turn's end step, not before,
+    // with the counter.
     let (mut t, giant) = bones_second_mode(Step::PrecombatMain);
+    t.advance_to(P0, Step::PostcombatMain);
+    assert!(t.in_graveyard(P1, "Hill Giant"));
     t.advance_to(P0, Step::End);
     t.resolve_all();
     let back = t.named_on_battlefield("Hill Giant");
@@ -105,6 +124,60 @@ fn bones_mccoy_returns_the_creature_at_the_next_end_step() {
     assert_eq!(t.obj_now(back[0]).controller, P1);
     assert_eq!(t.counters(back[0], "+1/+1"), 1);
     assert_eq!(t.pt(back[0]), (4, 4));
+    // It's a new object: dying again this turn, it stays in the graveyard.
+    t.g.destroy(back[0], None);
+    t.advance_to(P1, Step::End);
+    t.resolve_all();
+    assert!(t.in_graveyard(P1, "Hill Giant"));
+    assert!(t.named_on_battlefield("Hill Giant").is_empty());
+}
+
+#[test]
+fn bones_mccoy_returns_it_under_its_owners_control() {
+    cr!("110.2a", "603.7");
+    // P0 controls P1's Hill Giant (Act of Treason) as it dies.
+    let mut t = TestGame::new(2);
+    let giant = t.battlefield(P1, "Hill Giant");
+    t.lands(P0, "Mountain", 3);
+    let act = t.hand(P0, "Act of Treason");
+    t.cast(P0, act).target(giant).go();
+    t.resolve_all();
+    assert_eq!(t.obj_now(giant).controller, P0);
+    bones_watches(&mut t, giant);
+    bolt(&mut t, P0, giant);
+    t.advance_to(P0, Step::End);
+    t.resolve_all();
+    let back = t.named_on_battlefield("Hill Giant");
+    assert_eq!(back.len(), 1);
+    assert_eq!(t.obj_now(back[0]).controller, P1);
+}
+
+#[test]
+fn bones_mccoy_doesnt_return_a_token_or_a_card_that_left_the_graveyard() {
+    cr!("111.7", "400.7", "603.7c");
+    // Out of the graveyard and back into it: another object.
+    let (mut t, giant) = bones_second_mode(Step::PrecombatMain);
+    for to in [Zone::Hand(P1), Zone::Graveyard(P1)] {
+        let card = t.g.current(giant);
+        t.g.move_object(card, to, events::MoveCause::Effect, None);
+    }
+    t.advance_to(P0, Step::End);
+    t.resolve_all();
+    assert!(t.in_graveyard(P1, "Hill Giant"));
+    assert!(t.named_on_battlefield("Hill Giant").is_empty());
+    // One of Dragon Fodder's two Goblin tokens.
+    let mut t = TestGame::new(2);
+    t.lands(P0, "Mountain", 2);
+    let fodder = t.hand(P0, "Dragon Fodder");
+    t.cast(P0, fodder).go();
+    t.resolve_all();
+    let goblin = t.named_on_battlefield("Goblin Token")[0];
+    bones_watches(&mut t, goblin);
+    bolt(&mut t, P0, goblin);
+    assert_eq!(t.named_on_battlefield("Goblin Token").len(), 1);
+    t.advance_to(P0, Step::End);
+    t.resolve_all();
+    assert_eq!(t.named_on_battlefield("Goblin Token").len(), 1);
 }
 
 #[test]
@@ -125,26 +198,57 @@ fn bones_mccoy_waits_for_the_following_turn_after_the_end_step_began() {
 }
 
 #[test]
+fn bones_mccoy_sees_the_creature_die_in_the_cleanup_step() {
+    cr!("514.2", "514.3a", "603.7b");
+    interp!("this-turn-delayed-triggers-end-with-until-end-of-turn-effects");
+    ruling!(
+        "Dr. Leonard \"Bones\" McCoy",
+        "including during the cleanup step of that turn"
+    );
+    let mut t = TestGame::new(2);
+    let giant = t.battlefield(P1, "Hill Giant");
+    bones_watches(&mut t, giant);
+    // Giant Growth and three -1/-1 counters: a 3/3 that is 0/0 once the Growth ends.
+    t.lands(P0, "Forest", 1);
+    let growth = t.hand(P0, "Giant Growth");
+    t.cast(P0, growth).target(giant).go();
+    t.resolve_all();
+    let put = event_causes::CounterPut::rule(P0);
+    t.g.put_counters(Entity::Object(giant), "-1/-1", 3, put);
+    t.settle();
+    assert_eq!(t.pt(giant), (3, 3));
+    t.advance_to(P0, Step::End);
+    t.resolve_all();
+    assert!(t.on_battlefield(giant));
+    // It dies in the cleanup step, after P0's end step: back at the beginning of P1's.
+    t.advance_to(P1, Step::PostcombatMain);
+    assert!(t.in_graveyard(P1, "Hill Giant"));
+    t.advance_to(P1, Step::End);
+    t.resolve_all();
+    let back = t.named_on_battlefield("Hill Giant");
+    assert_eq!(back.len(), 1);
+    assert_eq!(t.pt(back[0]), (4, 4));
+}
+
+#[test]
 fn bones_mccoy_only_watches_this_turn_and_the_second_mode_needs_no_target() {
-    cr!("115.6", "603.7b");
+    cr!("115.6", "603.7b", "700.2b");
     // The next turn, it's too late.
     let mut t = TestGame::new(2);
     let giant = t.battlefield(P1, "Hill Giant");
-    modes(&mut t, P0, &[1]);
-    t.answer_targets(P0, &[giant.into()]);
-    t.enter(P0, "Dr. Leonard \"Bones\" McCoy");
-    t.resolve_all();
+    bones_watches(&mut t, giant);
     t.advance_to(P1, Step::PrecombatMain);
     bolt(&mut t, P1, giant);
     t.advance_to(P1, Step::End);
     t.resolve_all();
     assert!(t.named_on_battlefield("Hill Giant").is_empty());
-    // "Up to one": none, with the first mode impossible.
+    // "Up to one": none is enough. With no card to return, the first mode can't be chosen.
     let mut t = TestGame::new(2);
     modes(&mut t, P0, &[1]);
-    t.enter(P0, "Dr. Leonard \"Bones\" McCoy");
+    t.enter(P0, MCCOY);
     t.settle();
-    assert_eq!(last_modes(&t).2, vec![1]);
+    assert_eq!(last_modes(&t), (1, 1, vec![1], false));
+    assert_eq!(t.stack_len(), 1);
     t.resolve_all();
 }
 
@@ -162,25 +266,36 @@ fn captain_kirk_chooses_one_or_more_with_an_empty_hand() {
     modes(&mut t, P0, &[1]);
     let kirk = t.enter(P0, "Captain James T. Kirk");
     t.resolve_all();
-    assert_eq!((last_modes(&t).0, last_modes(&t).1), (1, 1));
+    assert_eq!(last_modes(&t), (1, 1, vec![0, 1, 2], false));
     let tokens = t.named_on_battlefield("Officer Token");
     assert_eq!(tokens.len(), 1);
     let o = t.obj_now(tokens[0]);
     assert_eq!((t.pt(tokens[0]), o.controller), ((1, 1), P0));
     assert_eq!(o.chars.colors, ColorSet::single(Color::Red));
     assert_eq!(t.pt(kirk), (2, 2), "the third mode wasn't chosen");
-    // No cards in hand: all three, in the order written: the discard first (nothing), then a
-    // card is drawn; the token is there for the third.
+    // No cards in hand: up to all three, each once, in the order written: the discard first
+    // (nothing), then a card is drawn; the token is there for the third.
     let mut t = TestGame::new(2);
     modes(&mut t, P0, &[0, 1, 2]);
     let kirk = t.enter(P0, "Captain James T. Kirk");
     t.resolve_all();
-    assert_eq!((last_modes(&t).0, last_modes(&t).1), (1, 3));
+    assert_eq!(last_modes(&t), (1, 3, vec![0, 1, 2], false));
     assert_eq!(t.hand_size(P0), 1);
     assert_eq!(t.graveyard_size(P0), 0);
     let token = t.named_on_battlefield("Officer Token")[0];
     assert_eq!(t.pt(kirk), (3, 2));
     assert_eq!(t.pt(token), (2, 1));
+    // Cast as the last card in hand, he leaves none there. An opponent's hand is theirs.
+    let mut t = TestGame::new(2);
+    t.hand(P1, "Forest");
+    t.lands(P0, "Mountain", 3);
+    let card = t.hand(P0, "Captain James T. Kirk");
+    t.cast(P0, card).go();
+    modes(&mut t, P0, &[1, 2]);
+    t.resolve_all();
+    assert_eq!(last_modes(&t).1, 3);
+    let token = t.named_on_battlefield("Officer Token")[0];
+    assert_eq!((t.pt(token), t.hand_size(P0)), ((2, 1), 0));
 }
 
 #[test]
@@ -248,7 +363,7 @@ fn commander_musiker_exiles_or_investigates() {
 
 #[test]
 fn lieutenant_sulu_explores_as_he_becomes_tapped() {
-    cr!("201.5c", "701.44a", "701.26a");
+    cr!("201.5c", "603.2e", "701.26a", "701.44a");
     ruling!(
         "Lieutenant Hikaru Sulu",
         "If it's a land card, they'll put it into their hand. Otherwise, they'll put a +1/+1 counter on that creature, then choose to either leave that card on top of their library or put it into their graveyard."
@@ -272,6 +387,42 @@ fn lieutenant_sulu_explores_as_he_becomes_tapped() {
     t.resolve_all();
     assert_eq!(t.counters(sulu, "+1/+1"), 1);
     assert_eq!(t.zone(bears), Zone::Graveyard(P0));
+    // Already tapped, he doesn't become tapped; nor does he as he enters tapped (Kismet).
+    t.g.tap(sulu);
+    t.settle();
+    assert_eq!(t.stack_len(), 0);
+    let mut t = TestGame::new(2);
+    t.battlefield(P1, "Kismet");
+    let sulu = t.enter(P0, "Lieutenant Hikaru Sulu");
+    t.settle();
+    assert!(t.obj_now(sulu).tapped);
+    assert_eq!(t.stack_len(), 0);
+}
+
+#[test]
+fn lieutenant_sulus_second_ability_gets_a_creature_past_blockers() {
+    cr!("509.1b", "514.2");
+    let mut t = TestGame::new(2);
+    let sulu = t.battlefield(P0, "Lieutenant Hikaru Sulu");
+    let giant = t.battlefield(P0, "Hill Giant");
+    let bears = t.battlefield(P0, "Grizzly Bears");
+    let wurm = t.battlefield(P1, "Craw Wurm");
+    t.lands(P0, "Island", 3);
+    t.activate(P0, sulu, 0, &[giant.into()]).unwrap();
+    t.resolve_all();
+    // Whether P1's Craw Wurm could block the Hill Giant and the Grizzly Bears attacking.
+    let could_block = |t: &mut TestGame| {
+        let attackers = vec![(giant, P1.into()), (bears, P1.into())];
+        t.answer(P0, DecisionKind::Attackers, Answer::Attackers(attackers));
+        t.advance_to(P0, Step::DeclareAttackers);
+        let options = combat::block_options(&t.g, &[P1]);
+        [giant, bears].map(|a| combat::block_declaration_legal(&t.g, &options, &[(wurm, a)]))
+    };
+    assert_eq!(could_block(&mut t), [false, true]);
+    // Only this turn.
+    t.advance_to(P1, Step::PrecombatMain);
+    t.advance_to(P0, Step::PrecombatMain);
+    assert_eq!(could_block(&mut t), [true, true]);
 }
 
 #[test]
@@ -326,7 +477,8 @@ fn lieutenant_sulu_explores_without_being_a_creature_or_there() {
 
 #[test]
 fn captain_archer_creates_porthos() {
-    cr!("201.5c", "111.4", "111.10");
+    cr!("111.4", "111.9", "201.5c");
+    supported("Captain Jonathan Archer");
     let mut t = TestGame::new(2);
     t.enter(P0, "Captain Jonathan Archer");
     t.resolve_all();
@@ -341,6 +493,107 @@ fn captain_archer_creates_porthos() {
     t.enter(P0, "Grizzly Bears");
     t.resolve_all();
     assert_eq!(t.named_on_battlefield("Porthos").len(), 1);
+}
+
+#[test]
+fn captain_archers_federation_ability() {
+    cr!("207.2c", "514.2", "602.5d", "608.2h");
+    let mut t = TestGame::new(2);
+    let archer = t.battlefield(P0, "Captain Jonathan Archer");
+    let bears = t.battlefield(P0, "Grizzly Bears");
+    t.battlefield(P1, "Goblin Piker");
+    t.lands(P0, "Forest", 1);
+    t.activate(P0, archer, 0, &[bears.into()]).unwrap();
+    // The creature types are counted as it resolves: Human, Officer, Bear, Elf and Druid.
+    t.battlefield(P0, "Llanowar Elves");
+    t.resolve_all();
+    assert_eq!(t.pt(bears), (7, 7));
+    t.advance_to(P1, Step::PrecombatMain);
+    assert_eq!(t.pt(bears), (2, 2));
+    // Only as a sorcery.
+    let mut t = TestGame::new(2);
+    let archer = t.battlefield(P0, "Captain Jonathan Archer");
+    t.lands(P0, "Forest", 1);
+    t.advance_to(P0, Step::BeginningOfCombat);
+    assert!(t.activate(P0, archer, 0, &[archer.into()]).is_err());
+}
+
+#[test]
+fn federation_counts_the_creature_types_of_creatures_that_arent_borg() {
+    cr!("205.3m", "608.2h");
+    ruling!(
+        "Captain Jonathan Archer",
+        "if you control a Borg Noble and a Human Noble, the number of creature types among non-Borg creatures you control is two (Human and Noble)"
+    );
+    ruling!(
+        "Hoshi Sato, Exolinguist",
+        "Don't consider Borg creatures at all when counting creature types for federation abilities, even if they have additional creature types."
+    );
+    ruling!(
+        "Saavik, Stoic Student",
+        "a Borg having another creature type doesn't mean that type can't be counted, as long as a non-Borg also has it"
+    );
+    // P0 controls The Borg Queen (Borg Noble) and, if `human`, Kenrith, the Returned King
+    // (Human Noble).
+    let start = |human: bool| {
+        let mut t = TestGame::new(2);
+        t.battlefield(P0, "The Borg Queen");
+        if human {
+            t.battlefield(P0, "Kenrith, the Returned King");
+        }
+        t
+    };
+    // Captain Archer (Human Officer) has left before his ability resolves: Human and Noble.
+    let mut t = start(true);
+    let kenrith = t.named_on_battlefield("Kenrith, the Returned King")[0];
+    let archer = t.battlefield(P0, "Captain Jonathan Archer");
+    t.lands(P0, "Forest", 1);
+    t.activate(P0, archer, 0, &[kenrith.into()]).unwrap();
+    t.g.destroy(archer, None);
+    t.resolve_all();
+    assert_eq!(t.pt(kenrith), (7, 7));
+    for (human, types) in [(false, 2), (true, 3)] {
+        // Human and Officer, and the Human Noble's Noble.
+        let mut t = start(human);
+        let archer = t.battlefield(P0, "Captain Jonathan Archer");
+        t.lands(P0, "Forest", 1);
+        t.activate(P0, archer, 0, &[archer.into()]).unwrap();
+        t.resolve_all();
+        assert_eq!(t.pt(archer), (3 + types, 3 + types));
+        // Hoshi Sato: Human and Scientist, and Noble. She looks at that many cards.
+        supported("Hoshi Sato, Exolinguist");
+        let mut t = start(human);
+        t.enter(P0, "Hoshi Sato, Exolinguist");
+        t.resolve_all();
+        let looked_at = t.asked().iter().rev().find_map(|(_, d)| match d {
+            Decision::ChooseEntities { candidates, .. } => Some(candidates.len()),
+            _ => None,
+        });
+        assert_eq!(looked_at, Some(types as usize));
+        assert_eq!(t.hand_size(P0), 1);
+    }
+    // Saavik: Vulcan and Advisor, and the Human Noble's Human and Noble.
+    supported("Saavik, Stoic Student");
+    for (human, types) in [(false, 2), (true, 4)] {
+        let mut t = start(human);
+        let wurm = t.battlefield(P1, "Craw Wurm");
+        t.set_step(P1, Step::PrecombatMain);
+        t.answer(
+            P1,
+            DecisionKind::Attackers,
+            Answer::Attackers(vec![(wurm, P0.into())]),
+        );
+        t.advance_to(P1, Step::DeclareAttackers);
+        t.answer_targets(P0, &[wurm.into()]);
+        t.enter(P0, "Saavik, Stoic Student");
+        t.settle();
+        t.resolve();
+        // (Four damage destroys the 6/4 Craw Wurm.)
+        assert_eq!(t.on_battlefield(wurm), types < 4);
+        if types < 4 {
+            assert_eq!(t.obj_now(wurm).damage, types);
+        }
+    }
 }
 
 #[test]
@@ -404,7 +657,7 @@ fn captain_burnhams_damage_is_hers() {
 
 #[test]
 fn captain_janeway_has_creatures_explore() {
-    cr!("201.5c", "305.2", "701.44a", "701.44b");
+    cr!("201.5c", "305.2", "701.44a", "701.44c");
     ruling!(
         "Captain Kathryn Janeway",
         "The effect of Captain Janeway's first ability is cumulative with similar effects."
@@ -449,11 +702,52 @@ fn captain_janeway_has_creatures_explore() {
 }
 
 #[test]
+fn captain_janeways_creature_explores_as_whatever_it_has_become() {
+    cr!("608.2h", "701.44a");
+    ruling!(
+        "Captain Kathryn Janeway",
+        "if a creature you control enters but it's somehow not a creature by the time Captain Janeway's ability resolves, it can still explore. You'll take all the same actions, and you may end up putting a +1/+1 counter on that permanent."
+    );
+    ruling!(
+        "Captain Kathryn Janeway",
+        "If an ability instructs a creature to explore, its controller reveals the top card of their library."
+    );
+    // A Hill Giant enters, and `spell` is cast on it with the ability on the stack.
+    let respond = |p: PlayerId, land: &str, n: usize, spell: &str| {
+        let mut t = TestGame::new(2);
+        t.battlefield(P0, "Captain Kathryn Janeway");
+        let giant = t.enter(P0, "Hill Giant");
+        t.settle();
+        t.lands(p, land, n);
+        let spell = t.hand(p, spell);
+        t.cast(p, spell).target(giant).go();
+        t.resolve();
+        assert_eq!(t.stack_len(), 1, "her ability");
+        (t, giant)
+    };
+    // Swift Reconfiguration: a Vehicle, not a creature.
+    let (mut t, giant) = respond(P0, "Plains", 1, "Swift Reconfiguration");
+    assert!(!t.obj_now(giant).chars.is(CardType::Creature));
+    t.library_top(P0, "Grizzly Bears");
+    t.answer_yes(P0, true);
+    t.resolve_all();
+    assert_eq!(t.counters(giant, "+1/+1"), 1);
+    assert!(t.in_graveyard(P0, "Grizzly Bears"));
+    // Ray of Command: P1 controls it, so it's P1's library.
+    let (mut t, giant) = respond(P1, "Island", 4, "Ray of Command");
+    assert_eq!(t.obj_now(giant).controller, P1);
+    let (mine, theirs) = (t.library_top(P0, "Forest"), t.library_top(P1, "Forest"));
+    t.resolve_all();
+    assert_eq!(t.zone(theirs), Zone::Hand(P1));
+    assert_eq!(t.zone(mine), Zone::Library(P0));
+}
+
+#[test]
 fn ensign_kim_compares_power_twice() {
     cr!("201.5c", "603.4", "608.2h");
     ruling!(
         "Ensign Harry Kim, Operations",
-        "If a creature you control with power less than or equal to Ensign Kim's power enters, Ensign Kim's first ability doesn't trigger at all."
+        "If a creature you control with power less than or equal to Ensign Kim's power enters, Ensign Kim's first ability doesn't trigger at all. Raising that creature's power or lowering Ensign Kim's power after that creature enters won't cause Ensign Kim's ability to trigger."
     );
     ruling!(
         "Ensign Harry Kim, Operations",
@@ -473,9 +767,14 @@ fn ensign_kim_compares_power_twice() {
     t.enter(P0, "Grizzly Bears");
     t.resolve_all();
     assert_eq!(t.counters(kim, "+1/+1"), 1, "2 is greater than 1");
-    t.enter(P0, "Grizzly Bears");
+    let bears = t.enter(P0, "Grizzly Bears");
     t.settle();
     assert_eq!(t.stack_len(), 0, "2 isn't greater than 2");
+    t.lands(P0, "Forest", 1);
+    let growth = t.hand(P0, "Giant Growth");
+    t.cast(P0, growth).target(bears).go();
+    t.resolve_all();
+    assert_eq!((t.pt(bears), t.counters(kim, "+1/+1")), ((5, 5), 1));
     t.enter(P1, "Hill Giant");
     t.settle();
     assert_eq!(t.stack_len(), 0, "an opponent's");
@@ -488,24 +787,87 @@ fn ensign_kim_compares_power_twice() {
     t.enter(P0, "Raging Goblin");
     t.resolve_all();
     assert_eq!(t.counters(kim, "+1/+1"), 2);
-    // The creature has left: its last power (3) isn't greater than Ensign Kim's 3 but
-    // Craw Wurm's 6 is.
+    // The creature has left: its last power (6) is still greater than Ensign Kim's 3.
     let wurm = t.enter(P0, "Craw Wurm");
     t.settle();
     assert_eq!(t.stack_len(), 1);
     t.g.destroy(wurm, None);
     t.resolve_all();
     assert_eq!(t.counters(kim, "+1/+1"), 3);
-    // Not greater any more as it resolves.
-    t.enter(P0, "Craw Wurm");
-    t.settle();
-    assert_eq!(t.stack_len(), 1);
-    t.lands(P0, "Forest", 1);
-    let growth = t.hand(P0, "Giant Growth");
-    t.cast(P0, growth).target(kim).go();
+    // Not greater any more as it resolves (6 and Ensign Kim's 7), whether or not the creature
+    // is still there.
+    for leaves in [false, true] {
+        t.advance_to_step(Step::PrecombatMain);
+        let wurm = t.enter(P0, "Craw Wurm");
+        t.settle();
+        assert_eq!(t.stack_len(), 1);
+        t.lands(P0, "Forest", 1);
+        let growth = t.hand(P0, "Giant Growth");
+        t.cast(P0, growth).target(kim).go();
+        t.resolve();
+        if leaves {
+            t.g.destroy(wurm, None);
+        }
+        assert_eq!(t.pt(kim), (7, 8));
+        t.resolve_all();
+        assert_eq!(t.counters(kim, "+1/+1"), 3);
+        // (The Growth wears off with the turn.)
+        t.advance_to_step(Step::Upkeep);
+        assert_eq!(t.pt(kim), (4, 5));
+    }
+}
+
+#[test]
+fn ensign_kims_second_ability_removes_counters_from_any_of_your_creatures() {
+    cr!("118.3", "602.2b");
+    let mut t = TestGame::new(2);
+    let kim = t.battlefield(P0, "Ensign Harry Kim, Operations");
+    let bears = t.battlefield(P0, "Grizzly Bears");
+    let theirs = t.battlefield(P1, "Grizzly Bears");
+    t.lands(P0, "Island", 2);
+    let put = |t: &mut TestGame, c: ObjectId| {
+        let cause = event_causes::CounterPut::rule(P0);
+        t.g.put_counters(Entity::Object(c), "+1/+1", 1, cause);
+        t.settle();
+    };
+    put(&mut t, kim);
+    put(&mut t, theirs);
+    assert!(
+        t.activate(P0, kim, 0, &[]).is_err(),
+        "one counter among his creatures"
+    );
+    put(&mut t, bears);
+    t.activate(P0, kim, 0, &[]).unwrap();
     t.resolve_all();
-    assert_eq!(t.pt(kim), (7, 8));
-    assert_eq!(t.counters(kim, "+1/+1"), 3);
+    assert_eq!(t.hand_size(P0), 1);
+    let left = [kim, bears, theirs].map(|c| t.counters(c, "+1/+1"));
+    assert_eq!(left, [0, 0, 1]);
+}
+
+#[test]
+fn dr_crushers_counter_goes_on_her() {
+    cr!("201.5", "201.5c");
+    // Her other ability ("If you gaining life causes a triggered ability ... to trigger, ...")
+    // is cards7-statics'; this is hers without it.
+    let mut chars = card("Dr. Beverly Crusher").front().chars.clone();
+    chars
+        .abilities
+        .retain(|a| a.text.starts_with("Whenever you gain life"));
+    assert_eq!(chars.abilities.len(), 1);
+    assert!(matches!(
+        chars.abilities[0].kind,
+        ability::AbilityKind::Triggered(_)
+    ));
+    let mut t = TestGame::new(2);
+    let mine = t.custom(P0, card::CardDef::custom(chars.clone()), Zone::Battlefield);
+    let theirs = t.custom(P1, card::CardDef::custom(chars), Zone::Battlefield);
+    let counters = |t: &TestGame| [mine, theirs].map(|c| t.counters(c, "+1/+1"));
+    t.g.gain_life(P0, 3);
+    t.resolve_all();
+    assert_eq!(counters(&t), [1, 0]);
+    t.g.gain_life(P1, 1);
+    t.resolve_all();
+    assert_eq!(counters(&t), [1, 1]);
 }
 
 #[test]

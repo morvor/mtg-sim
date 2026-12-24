@@ -461,7 +461,7 @@ pub(crate) fn delayed_instruction(l: &str, b: &mut Builder) -> Option<Effect> {
     // "When it dies this turn, return that card to the battlefield ... at the beginning of
     // the next end step." (Dr. Leonard "Bones" McCoy): the time belongs to the instruction of
     // the ability that triggers, which is what waits.
-    if inner.starts_with("when ") || inner.starts_with("whenever ") {
+    if super::triggers_delayed::has_own_event(inner) {
         return None;
     }
     // "At the beginning of the next end step, you may pay {3}{B}. If you don't, ...": what
@@ -686,6 +686,25 @@ fn last_delayed(e: &mut Effect) -> Option<&mut Effect> {
         d @ Effect::DelayedTrigger { .. } => Some(d),
         _ => None,
     }
+}
+
+/// Whether a sentence asks if what a delayed ability does was done, right after the sentence
+/// that creates the ability ("When it dies this turn, you may pay {2}. If you do, draw a
+/// card."): only a reading that puts it into the ability can answer (`f_delayed_continues`,
+/// `this_turn_trigger_followup`); as the creating ability's own next instruction it would be
+/// about nothing.
+pub(crate) fn asks_about_delayed(s: &str, prev: Option<&Effect>) -> bool {
+    fn ends_with_delayed(e: &Effect) -> bool {
+        match e {
+            Effect::Seq(v) => v.last().is_some_and(ends_with_delayed),
+            Effect::If { then, .. } => ends_with_delayed(then),
+            Effect::DelayedTrigger { .. } | Effect::AtNext { .. } => true,
+            _ => false,
+        }
+    }
+    let l = s.trim().to_lowercase();
+    (l.starts_with("if you do, ") || l.starts_with("if you don't, "))
+        && prev.is_some_and(ends_with_delayed)
 }
 
 /// The sequence the delayed ability is the last effect of (to put captures before it); a

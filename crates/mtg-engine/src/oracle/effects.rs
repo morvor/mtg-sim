@@ -596,9 +596,14 @@ pub fn parse_effect_text(t: &str, b: &mut Builder) -> Option<Effect> {
             b.sentences += 1;
         } else {
             let before = (b.it.clone(), b.targets.len());
-            let parsed = parse_sentence(&s, b).and_then(|e| {
-                super::patterns::filters_relational::resolve_in_sentence(e, b, before)
-            });
+            let parsed = if super::patterns::delayed_grammar::asks_about_delayed(&s, effects.last())
+            {
+                None
+            } else {
+                parse_sentence(&s, b).and_then(|e| {
+                    super::patterns::filters_relational::resolve_in_sentence(e, b, before)
+                })
+            };
             let Some(mut e) = parsed else {
                 // "Mill a card. You may put a land card milled this way into your hand. You
                 // gain 2 life if a Lesson card is milled this way.": a sentence about what
