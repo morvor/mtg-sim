@@ -2983,14 +2983,17 @@ Left by the review fixes of work item cr-update-2026-11 (Dec 12).
   {2}{G}{G/U/P}{U}, its {G/U/P} announced as {U}, with two Defilers of Vigor; CR 601.2b). `hybrid-half-for-a-reduction` (decided) has a reduction see
   the half announced; `hold_announced_life` (`cost_rules.rs`) takes only the symbols announced as 2 life out of the cost while it's reduced. The
   brute force of `mixed_costs_against_a_brute_force` allows it too; `costs-diff` over that test's records (engine-fixes-dec23-3's) reports it.
-- **Three comparisons differ over tests engine-fixes-dec23-3 added** (S each, the harness only; Dec 24). `costs-diff`, "order of
-  reductions", in three costs of `mixed_costs_against_a_brute_force`: the check counts a Phyrexian symbol left open as no mana, whatever
-  life it takes, where the engine's automatic payment counts one mana ({B}{B/P}{W/P}{2}{C/W} less {W}{B}, {1} and {1}: 0 mana and 4 life, or
-  {C} and 2 life). `settle-diff`: a permanent with both a regeneration shield and umbra armor, whose controller chose umbra armor
-  (`replacement_choices_for_permanents_destroyed_together_...`): the reference knows only regeneration, and `kept_by_replacement`
-  (`settle_diff/known.rs`) explains umbra armor only beside a destruction, not beside its `regenerated`. `layers-diff`: a "trample over
-  planeswalkers" counter (`super_adaptoid_gets_a_counter_of_each_trample_variant`): the reference has the fifteen keywords of CR 122.1b
-  without their variants, so such a board should be skipped.
+- **Three comparisons differ over tests engine-fixes-dec23-3 and -5 added** (S each, the harness only; Dec 24). `costs-diff`, "greatest X
+  offered", in 73 casts of `x_is_offered_only_as_far_as_real_targets_let_it_be_paid` (Fireball with Hinata) and
+  `x_is_offered_as_far_as_a_flagbearer_can_be_paid_for`: `x_next_spell` (`costs_export.rs`) records what else rules out one more X without
+  the last check of the greatest X, whether targets it could have leave a cost that can be paid (`targets_payable` in `casting.rs`), so X +
+  1 looks payable. `costs-diff`, "order of reductions", in three costs of `mixed_costs_against_a_brute_force`: the check counts a Phyrexian
+  symbol left open as no mana, whatever life it takes, where the engine's automatic payment counts one mana ({B}{B/P}{W/P}{2}{C/W} less
+  {W}{B}, {1} and {1}: 0 mana and 4 life, or {C} and 2 life). `settle-diff`: a permanent with both a regeneration shield and umbra armor,
+  whose controller chose umbra armor (`replacement_choices_for_permanents_destroyed_together_...`): the reference knows only regeneration,
+  and `kept_by_replacement` (`settle_diff/known.rs`) explains umbra armor only beside a destruction, not beside its `regenerated`.
+  `layers-diff`: a "trample over planeswalkers" counter (`super_adaptoid_gets_a_counter_of_each_trample_variant`): the reference has the
+  fifteen keywords of CR 122.1b without their variants, so such a board should be skipped.
 
 ## Left by the review of research-settled-1, point 2 (Dec 23)
 
