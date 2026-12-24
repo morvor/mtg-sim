@@ -531,7 +531,7 @@ refresh for the new cards.
 Readings the user accepted for now, but wants to look at again before calling the project done:
 - **Buyback and alternative-cost reductions.** The user: "I agree with the recommendations about buyback for now, but could discover that I am wrong about this in the future, so let's make sure it is noted somehow."
   - Entry `keyword-cost-reduction-on-an-additional-cost-within-it`: Memory Crystal is bounded by the buyback cost.
-  - Entry `alternative-keyword-cost-reduction-reduces-additional-costs`: Catalyst Stone's reduction also comes off a buyback paid with flashback.
+  - Entry `alternative-keyword-cost-reduction-reduces-additional-costs`: Catalyst Stone's reduction also comes off a buyback paid with flashback. Settled by the user, Dec 24 (item 7 of the list of Dec 23, after asking for the 2009 bulletin that speaks against it): it stays.
 - **The gaps in returned-card values.** The user: "I accept the recommendations and will try to resolve the gaps later." These are in entry `returned-card-values-by-wording`:
   - "its power/toughness" after a graveyard return;
   - a card that never arrives (Containment Priest with Reanimate): settled by the user, Dec 23 (the card's value in the graveyard);
