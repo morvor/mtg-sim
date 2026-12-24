@@ -502,8 +502,14 @@ creature with no abilities (1/1 from Humility, +1/+1 counter, Giant Growth); the
     `subtypes-removed-with-a-card-type-stay-removed-once-it-returns`, decided by the user) but
     checks a static ability's subtypes against the card types at the end of layer 4, so a
     static "is every creature type" given to a noncreature that a later layer-4 effect makes a
-    creature counts (register `subtype-gained-only-if-it-corresponds-as-the-effect-begins`);
-    the harness counts that difference under that id (nversion-layers-2).
+    creature counts (register `subtype-gained-only-if-it-corresponds-as-the-effect-begins`).
+    By a user decision (Dec 23) it treats what a resolved spell or ability says a permanent it
+    puts onto the battlefield "is" (611.2e; Rise from the Grave's "is a black Zombie") the same
+    way: a permanent that enters as a noncreature has the creature type whenever a later layer-4
+    effect makes it a creature (register `returned-permanent-is-the-type-whenever-it-can-be`).
+    A resolved effect on a permanent already on the battlefield still gives a subtype only if it
+    corresponds as the effect begins. The harness counts these differences, for static abilities
+    and resolved effects alike, under this reading (nversion-layers-2).
 12. **Setting subtypes** replaces only the subtypes of the kinds being set (205.1a): "is a
     Treefolk" replaces creature types, "is a Mountain" land types. Setting card types keeps
     instant/sorcery (205.1a).
