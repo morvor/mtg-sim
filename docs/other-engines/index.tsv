@@ -123,3 +123,497 @@ gorge-drafts	docs/upstream-drafts/forge-parker-luck.md	Parker Luck	agrees	tests/
 gorge-drafts	docs/upstream-drafts/xmage-azula-static-exile-zone-zcc.md	Azula, Cunning Usurper	covered	tests/rulings/r_p070_costs.rs::azula_spends_colorless_mana_one_of_the_six_types	XMage: the permission to cast isn't found for the exiled card
 gorge-drafts	docs/upstream-drafts/forge-vivien-reid.md	Vivien Reid	covered	tests/cards/card_flow_dig.rs::vivien_reid_reveals_a_creature_or_land_card_rest_randomly_on_the_bottom	Forge: the player arranges the rest instead of a random order
 gorge-drafts	docs/upstream-drafts/INDEX.md	(the other rows)	out-of-scope		Every other draft is about a row of upstream-bugs.md, indexed there
+mtgo	mtgo-blog-1182022	Bring to Light	covered	tests/rulings/r_p068_free_costs.rs::spells_cast_during_a_resolution_without_paying_their_mana_costs	asked for the exiled card's mana cost
+mtgo	mtgo-blog-1182022	Urza, Lord High Artificer	agrees	tests/rulings/other_engines_mtgo_7.rs::urzas_exiled_card_is_free_but_can_be_kicked	asked for the exiled card's mana cost, and offered no additional costs
+mtgo	mtgo-bro-event-release-11152022	Raff, Weatherlight Captain	agrees	tests/rulings/other_engines_mtgo_1.rs::a_draw_for_tapping_two_creatures_needs_two_untapped_ones	drew a card for tapping fewer than two creatures
+mtgo	mtgo-bro-event-release-11152022	Ivy, Gleeful Spellthief	out-of-scope		an error with creatures that already have ward: the situation isn't given
+mtgo	mtgo-bro-event-release-11152022	Faith's Shield	covered	tests/rulings/r_p157_targets.rs::faiths_shield_player_protection_from_a_color	fateful hour gave the player no protection
+mtgo	mtgo-bro-event-release-11152022	Opposition Agent	agrees	tests/rulings/other_engines_mtgo_8.rs::opposition_agents_controller_sees_the_hand_of_the_player_searching	its controller didn't see the hand of the player searching
+mtgo	patch-notes-11302022	Scrap Trawler	out-of-scope		a wrong color in the card's data; ours is Scryfall's
+mtgo	patch-notes-11302022	Seasoned Dungeoneer	agrees	tests/rulings/other_engines_mtgo_1.rs::seasoned_dungeoneer_targets_only_attacking_creatures_of_its_types	creatures of other types, or not attacking, could be targeted
+mtgo	patch-notes-11302022	Junkyard Genius	agrees	tests/rulings/other_engines_mtgo_1.rs::an_ability_about_other_creatures_leaves_its_source_alone	the ability for other creatures also gave its source the bonus
+mtgo	patch-notes-11302022	Jegantha, the Wellspring	covered	tests/rulings/gap_mana_payment.rs::jegantha_mana_pays_a_two_hybrid_symbol_only_with_its_colored_half	its mana couldn't be spent on spells
+mtgo	patch-notes-11302022	Collective Brutality; Collective Effort	agrees	tests/rulings/other_engines_mtgo_7.rs::all_three_escalate_modes_happen	choosing all three modes with escalate reset the game
+mtgo	patch-notes-11302022	Kaya's Guile	covered	tests/rulings/r_p211_entwine.rs::kayas_guile_without_entwine_needs_two_different_modes	couldn't be cast without entwine
+mtgo	mtgo-blog-12132022	Mind Rot	covered	tests/actions/a701_009_discard_together.rs::cards_discarded_together_go_to_the_graveyard_in_the_order_their_owner_chooses	the owner couldn't order cards discarded together
+mtgo	mtgo-blog-12132022	Thran Vigil	agrees	tests/rulings/other_engines_mtgo_1.rs::one_artifact_creature_card_leaving_the_graveyard_triggers_once	triggered twice for one card that is an artifact and a creature
+mtgo	mtgo-blog-12132022	Liberator, Urza's Battlethopter	agrees	tests/rulings/other_engines_mtgo_1.rs::a_flash_permission_for_colorless_spells_isnt_for_lands	lands could be played while a spell was on the stack
+mtgo	mtgo-blog-12132022	Demolition Field	agrees	tests/rulings/other_engines_mtgo_7.rs::demolition_fields_controller_searches_though_the_opponent_doesnt	its controller's search depended on whether the other player searched
+mtgo	mtgo-blog-12132022	Vicious Rivalry; Snapcaster Mage	agrees	tests/rulings/other_engines_mtgo_1.rs::a_cost_of_x_life_is_paid_for_a_spell_cast_from_the_graveyard	casting a spell with 'pay X life' from the graveyard reset the game
+mtgo	mtgo-blog-1102023	Hurkyl, Master Wizard	covered	tests/rulings/r_p170_misc.rs::noncreature_card_types_and_graveyard_card_types	a creature card that shares another type with the spells cast couldn't be taken
+mtgo	mtgo-blog-2142023	Kethek, Crucible Goliath	agrees	tests/rulings/other_engines_mtgo_1.rs::nothing_is_revealed_when_the_sacrifice_is_declined	revealed the library though no creature was sacrificed
+mtgo	mtgo-blog-2142023	Zenith Chronicler	covered	tests/cr/r109_005_each_other_player_of_a_triggering_player.rs::zenith_chronicler_its_controller_casts_the_opponent_draws; tests/cr/r109_005_each_other_player_of_a_triggering_player.rs::zenith_chronicler_in_multiplayer_everyone_but_the_caster_draws	the wrong players drew
+mtgo	mtgo-blog-2142023	Ria Ivor, Bane of Bladehold	agrees	tests/rulings/other_engines_mtgo_1.rs::ria_ivors_mites_cant_block	the Mite tokens could block
+mtgo	mtgo-blog-2142023	Atraxa's Skitterfang	agrees	tests/rulings/other_engines_mtgo_1.rs::an_oil_counter_ability_doesnt_work_from_the_graveyard	the ability worked from the graveyard
+mtgo	mtgo-blog-2212023	Churning Reservoir	differs	tests/rulings/other_engines_mtgo_1.rs::churning_reservoir_targets_another_nontoken_artifact_or_creature	The source is wrong as worded: it says that nontokens can't be the target. The card's ability targets a nontoken artifact or creature
+mtgo	mtgo-blog-2212023	Moon-Circuit Hacker	agrees	tests/rulings/other_engines_mtgo_1.rs::moon_circuit_hacker_discards_only_after_the_turn_it_entered	no card was drawn after its first turn
+mtgo	mtgo-blog-2212023	Biting-Palm Ninja; Kappa Tech-Wrecker	agrees	tests/rulings/other_engines_mtgo_1.rs::a_ninja_exiles_something_as_its_keyword_counter_is_removed	removing the keyword counter did nothing
+mtgo	mtgo-blog-2212023	Igneous Elemental	agrees	tests/rulings/other_engines_mtgo_1.rs::igneous_elemental_targets_only_creatures	something other than a creature could be targeted
+mtgo	mtgo-blog-2212023	Skyclave Relic	agrees	tests/rulings/other_engines_mtgo_1.rs::tokens_that_entered_tapped_untap_in_their_controllers_untap_step	the token copies stayed tapped
+mtgo	mtgo-blog-2282023	Jeweled Lotus	agrees	tests/rulings/other_engines_mtgo_7.rs::jeweled_lotus_mana_pays_the_commander_tax	its mana couldn't pay the commander tax
+mtgo	mtgo-blog-2282023	Jinxed Choker; Plague Boiler	covered	tests/rulings/r_p035_put_or_remove.rs::jinxed_choker_add_or_remove_is_chosen_on_resolution; tests/cards/counter_grammar_put.rs::plague_boiler_removes_only_if_there_is_a_counter_and_triggers_at_three	asked again and again whether to put or remove a counter
+mtgo	mtgo-blog-372023	Recoil	agrees	tests/rulings/other_engines_mtgo_1.rs::a_token_returned_to_a_hand_cant_be_discarded	a token returned to a hand could be discarded
+mtgo	mtgo-blog-372023	Legions to Ashes	agrees	tests/rulings/other_engines_mtgo_7.rs::legions_to_ashes_takes_every_token_of_that_name	not all tokens with the target's name were exiled
+mtgo	mtgo-blog-372023	Phyrexian Espionage	agrees	tests/rulings/other_engines_mtgo_1.rs::what_a_spell_does_if_it_was_kicked_is_only_done_then	the discard happened without kicker
+mtgo	mtgo-blog-372023	Storm Entity	covered	tests/cards/etb_choices.rs::counters_for_each_other_spell_cast_this_turn	counted itself
+mtgo	mtgo-blog-372023	Rona's Vortex	agrees	tests/rulings/other_engines_mtgo_1.rs::what_a_spell_does_if_it_was_kicked_is_only_done_then	kicked, it could target its controller's own permanents
+mtgo	mtgo-blog-372023	Mizzix's Mastery	agrees	tests/rulings/other_engines_mtgo_3.rs::mizzixs_mastery_casts_one_copy_and_overloaded_each; tests/rulings/r_s26_mizzix_mastery.rs::the_copy_is_cast_while_mastery_resolves	did nothing without overload
+mtgo	mtgo-blog-372023	Hidden Strings	agrees	tests/rulings/other_engines_mtgo_5.rs::hidden_strings_may_leave_both_targets_alone	declining an option stopped the resolution. Ours skipped the second choice when the first was declined: fixed
+mtgo	mtgo-blog-3142023	Grizzly Bears	covered	tests/rulings/r_p123_protection.rs::phased_out_targets_are_illegal	a target that phased out was still affected
+mtgo	mtgo-blog-3142023	Detention Sphere	out-of-scope		reset the game: no situation given
+mtgo	mtgo-blog-4112023	Harnessed Lightning; Die Young	covered	tests/cards/game_rules_energy.rs::harnessed_lightning_deals_the_energy_paid; tests/cards/game_rules_energy.rs::die_young_gives_minus_one_for_each_energy_paid	paying energy counters restarted the game
+mtgo	mtgo-blog-4112023	Pithing Needle; Grinning Ignus	agrees	tests/rulings/other_engines_mtgo_7.rs::pithing_needle_leaves_grinning_ignuss_mana_ability	the Needle stopped its mana ability
+mtgo	mtgo-blog-4112023	The Mimeoplasm	agrees	tests/rulings/other_engines_mtgo_7.rs::the_mimeoplasm_lives_as_a_copy_with_toughness_0	died as a copy of a creature with toughness 0, before its counters counted
+mtgo	mtgo-blog-4112023	Elesh Norn, Mother of Machines	agrees	tests/rulings/other_engines_mtgo_1.rs::an_emblems_enters_ability_isnt_a_permanents	an opponent's Elesh Norn stopped an emblem's ability
+mtgo	mtgo-blog-4112023	Doubling Season	covered	tests/rulings/gap_event_causes.rs::doubling_season_doubles_entering_loyalty_but_not_loyalty_costs	doubled the loyalty counters put as a cost, and not those a permanent enters with
+mtgo	mtgo-blog-4112023	Endless One; Walking Ballista	covered	tests/cr/r601_audit_x.rs::x_is_zero_in_every_zone_but_the_stack_and_the_permanent_enters_with_the_announced_x	creatures that enter with X counters had the wrong number: no situation given
+mtgo	mtgo-blog-4182023	Doomsday	agrees	tests/rulings/other_engines_mtgo_7.rs::doomsday_offers_no_cards_of_an_opponents_graveyard	cards in opponents' graveyards could be chosen
+mtgo	mtgo-blog-4182023	Zabaz, the Glimmerwasp	out-of-scope		reset the game: no situation given (lifted by the note of April 25, 2023)
+mtgo	mtgo-blog-4182023	Ob Nixilis, the Adversary	covered	tests/keywords/k702_153_casualty.rs::casualty_x_copies_ob_nixilis_as_a_nonlegendary_token_with_starting_loyalty_x	casualty made no token
+mtgo	mtgo-blog-4182023	Venerated Rotpriest	agrees	tests/rulings/other_engines_mtgo_1.rs::a_targeting_trigger_resolves_after_its_source_is_destroyed	its trigger stopped the game if the Rotpriest was destroyed first
+mtgo	mtgo-blog-4182023	Vraska, Betrayal's Sting	covered	tests/cards/game_rules_misc.rs::vraska_gives_poison_counters_up_to_nine	asked twice for a target, so that the wrong player got the counters
+mtgo	mtgo-blog-4182023	Reidane, God of the Worthy	covered	tests/rulings/r_p086_spell_limits.rs::reidane_uses_the_value_of_x_for_its_tax	ignored X in a spell's mana value
+mtgo	mtgo-blog-4182023	Skeletal Scrying; Abandon Hope	agrees	tests/rulings/other_engines_mtgo_1.rs::x_cards_as_an_additional_cost_are_as_many_as_the_mana_paid_for_x	X mana couldn't be paid
+mtgo	mtgo-blog-4182023	Ratchet, Field Medic	agrees	tests/rulings/other_engines_mtgo_1.rs::only_the_back_face_of_ratchet_is_limited_to_once_each_turn	the back face's 'once each turn' also limited the front face
+mtgo	mtgo-blog-4182023	Megatron, Tyrant	agrees	tests/rulings/other_engines_mtgo_1.rs::megatron_converts_in_each_of_your_turns	converted only once
+mtgo	mtgo-blog-4252023	Hideous Fleshwheeler; battles	agrees	tests/rulings/other_engines_mtgo_1.rs::a_battle_put_onto_the_battlefield_works_as_a_cast_one	battles returned to the battlefield didn't work
+mtgo	mtgo-blog-4252023	Sunfall	agrees	tests/rulings/other_engines_mtgo_1.rs::a_double_faced_permanent_counts_as_what_it_was_on_the_battlefield	double-faced permanents were counted by their front face
+mtgo	mtgo-blog-4252023	Awaken the Maelstrom	agrees	tests/rulings/other_engines_mtgo_5.rs::awaken_the_maelstrom_copies_a_permanent_that_is_no_artifact	only artifacts could be copied
+mtgo	mtgo-blog-4252023	Blade of Shared Souls	covered	tests/cards/c4_durations.rs::blade_of_shared_souls_copy_ends_when_it_becomes_unattached	the creature stayed a copy
+mtgo	mtgo-blog-4252023	Tempt with Discovery	covered	tests/rulings/r_s16_tempting_offer.rs::tempt_with_vengeance_gives_you_x_tokens_again_for_each_opponent_who_accepted	nothing happened if the last player declined
+mtgo	mtgo-blog-4252023	Giada, Font of Hope	covered	tests/rulings/rulesguru_entering.rs::two_giadas_entering_together_dont_count_each_other	counted Angels entering at the same time
+mtgo	mtgo-blog-4252023	Doubling Season	agrees	tests/rulings/other_engines_mtgo_5.rs::doubling_season_doubles_no_counters_a_player_gets	doubled counters given to players: its text speaks of permanents only
+mtgo	mtgo-blog-4252023	Anger of the Gods	covered	tests/cards/damage_removal.rs::anger_of_the_gods_exiles_only_creatures_it_dealt_damage	the creatures weren't exiled
+mtgo	mtgo-blog-4252023	Reflection of Kiki-Jiki	agrees	tests/rulings/other_engines_mtgo_1.rs::a_token_is_sacrificed_though_the_permanent_that_made_it_changed_controllers	the token wasn't sacrificed after the Reflection changed controllers
+mtgo	mtgo-blog-4252023	Kalamax, the Stormsire; Chain of Smog	agrees	tests/rulings/other_engines_mtgo_8.rs::magecraft_triggers_for_chain_of_smog_and_each_of_its_copies; tests/rulings/r_p027_spell_copies.rs::kalamaxs_counter_trigger_resolves_before_the_copy_even_if_its_countered	abilities that trigger when an instant or sorcery is cast or copied had stopped working
+mtgo	mtgo-blog-4252023	Invigorate; Roar of Jukai	agrees	tests/rulings/other_engines_mtgo_1.rs::a_cost_that_gives_an_opponent_life_lets_you_choose_which	the opponent who gains life couldn't be chosen
+mtgo	mtgo-blog-522023	Aegar, the Freezing Flame	agrees	tests/rulings/other_engines_mtgo_1.rs::aegar_doesnt_trigger_on_damage_that_isnt_excess	triggered without excess damage
+mtgo	mtgo-blog-522023	Strixhaven Stadium	covered	tests/rulings/r_p106_artifacts.rs::strixhaven_stadium_checks_ten_counters_only_as_its_last_ability_resolves	tapping it for mana crashed the game
+mtgo	mtgo-blog-522023	Muldrotha, the Gravetide	agrees	tests/rulings/other_engines_mtgo_1.rs::muldrotha_lets_a_battle_be_cast_from_the_graveyard	battles couldn't be cast
+mtgo	mtgo-blog-592023	Chain Lightning	covered	tests/rulings/r_p096_misc.rs::chain_lightning_the_target_may_pay_to_copy_it_with_a_new_target	the opponent couldn't copy it
+mtgo	mtgo-blog-592023	Sagas with read ahead	differs	tests/keywords/k702_155_read_ahead.rs::chapters_trigger_the_turn_it_entered_only_for_exactly_that_many_counters	The source is wrong as worded: it says that a counter put by proliferate never makes a Saga with read ahead trigger. CR 702.155a stops only, in the turn the Saga entered, a chapter whose number isn't exactly the number of counters it has: a chapter it reaches triggers
+mtgo	mtgo-blog-592023	Melira, the Living Cure	covered	tests/cards/m_melira_the_living_cure.rs::one_poison_counter_then_no_more_this_turn	more than one poison counter was given
+mtgo	mtgo-blog-592023	Invasion of Alara	agrees	tests/rulings/other_engines_mtgo_7.rs::invasion_of_alara_puts_no_land_into_the_hand	a land card could be put into the hand
+mtgo	mtgo-blog-592023	Living End	agrees	tests/rulings/other_engines_mtgo_1.rs::living_end_doesnt_return_a_battle_with_a_creature_on_its_back	returned battles whose back face is a creature
+mtgo	mtgo-blog-5162023	Karn, Scion of Urza	agrees	tests/rulings/other_engines_mtgo_7.rs::karns_first_ability_leaves_later_draws_alone	his first ability changed later draw steps
+mtgo	mtgo-blog-5302023	Invasion of Ikoria	agrees	tests/rulings/other_engines_mtgo_8.rs::invasion_of_ikoria_not_cast_finds_a_creature_of_mana_value_zero	not cast, so with X = 0, it found no creature of mana value 0
+mtgo	mtgo-blog-5302023	Dream Halls	agrees	tests/rulings/other_engines_mtgo_7.rs::a_modal_spell_is_cast_with_dream_halls	modal spells couldn't be cast for its cost
+mtgo	mtgo-blog-5302023	Crovax the Cursed	covered	tests/rulings/r_residue_misc_1_draft.rs::crovax_the_cursed_one_sacrifice_each_turn	no counter for the sacrifice
+mtgo	mtgo-blog-6132023	Metamorphic Alteration	covered	tests/cards/c4_copies.rs::metamorphic_alteration_enchanted_creature_is_a_copy_of_the_chosen_creature	copied the wrong creature
+mtgo	mtgo-blog-6132023	Holistic Wisdom	out-of-scope		reset the game: no situation given
+mtgo	mtgo-blog-6132023	Intuition	agrees	tests/rulings/other_engines_mtgo_7.rs::intuition_finds_split_cards	split cards among the three were mishandled: no more is said
+mtgo	mtgo-blog-6132023	Goblin Game	covered	tests/cards/choices_secret_numbers.rs::goblin_game_life_loss_by_items_then_the_fewest_loses_half	the opponents saw the first player's number before choosing theirs. That a secret number stays hidden is tested in `crates/mtg-api/tests/hidden_info.rs`
+mtgo	mtgo-blog-6132023	Oath of Teferi	covered	tests/rulings/gap_activation.rs::oath_of_teferi_allows_two_loyalty_activations_each_turn	each planeswalker could be activated only once
+mtgo	mtgo-blog-6132023	Gonti's Machinations; Vengeful Warchief	covered	tests/rulings/r_p051_life_history.rs::gontis_machinations_gives_one_energy_each_turn; tests/cards/triggers.rs::first_life_loss_each_turn	didn't trigger for the turn's first loss of life
+mtgo	mtgo-blog-6132023	Myriad Construct	agrees	tests/rulings/other_engines_mtgo_7.rs::a_kicked_myriad_construct_counts_the_opponents_nonbasic_lands	kicked, it entered with the wrong number of counters
+mtgo	mtgo-blog-6132023	Awaken the Maelstrom	covered	tests/rulings/r_p066_exile.rs::awaken_the_maelstrom_token_copy_gets_enters_abilities	the copy went to the wrong player
+mtgo	mtgo-blog-6132023	Halana, Kessig Ranger	covered	tests/rulings/r_p128_reflexive.rs::halana_uses_the_creatures_power_as_the_reflexive_ability_resolves	dealt no damage
+mtgo	mtgo-blog-6132023	Monster Manual	agrees	tests/rulings/other_engines_mtgo_7.rs::zoological_study_is_cast_and_then_the_monster_manual	the Adventure couldn't be cast
+mtgo	mtgo-blog-6132023	Patron of the Orochi	covered	tests/rulings/r_p168_green.rs::patron_of_the_orochi_untaps_nonbasic_forests_and_multicolored_green_creatures	Forests stayed tapped
+mtgo	mtgo-blog-6202023	Fact or Fiction	agrees	tests/rulings/other_engines_mtgo_8.rs::cards_put_into_the_graveyard_from_the_library_are_arranged_by_their_owner	the owner couldn't arrange a pile put into the graveyard
+mtgo	mtgo-blog-6272023	Shire Shirriff; Invasion of New Capenna	agrees	tests/rulings/other_engines_mtgo_2.rs::a_sacrifice_you_may_make_is_of_your_own_permanents	opponents' permanents were offered for the sacrifice
+mtgo	mtgo-blog-6272023	Sauron, the Necromancer	covered	tests/rulings/r_p026_misc.rs::sauron_exiles_the_token_unless_its_your_ring_bearer_as_the_ability_resolves	the token stayed though Sauron, the Ring-bearer, had left
+mtgo	mtgo-blog-6272023	Coalition Relic	agrees	tests/rulings/other_engines_mtgo_2.rs::no_counters_removed_means_no_mana	added mana without removing a counter
+mtgo	mtgo-blog-6272023	Blastoderm	covered	tests/keywords/k702_032_fading.rs::a_fade_counter_is_removed_each_upkeep_until_it_cant_be	permanents with fading weren't sacrificed
+mtgo	mtgo-blog-7042023	Goldberry, River-Daughter	agrees	tests/rulings/other_engines_mtgo_2.rs::goldberry_gone_in_response_has_no_counters_to_move	destroyed in response, she stopped the game
+mtgo	mtgo-blog-7042023	Saruman of Many Colors	agrees	tests/rulings/other_engines_mtgo_2.rs::saruman_copies_a_card_of_no_more_than_the_second_spells_mana_value	cards of a greater mana value could be exiled
+mtgo	mtgo-blog-7112023	Bewitching Leechcraft	agrees	tests/rulings/other_engines_mtgo_2.rs::each_of_two_leechcrafts_wants_a_counter	one counter was enough for several of them. Ours did the same: fixed
+mtgo	mtgo-blog-7112023	Wernog, Rider's Chaplain	covered	tests/cr/r111_predefined_tokens.rs::clue_tokens	the Clues didn't draw cards
+mtgo	mtgo-blog-7112023	Gonti's Machinations	covered	tests/rulings/r_p051_life_history.rs::gontis_machinations_gives_one_energy_each_turn	as entry of June 13, 2023
+mtgo	mtgo-blog-7112023	Grisly Salvage; Old Stickfingers; Hermit Druid	agrees	tests/rulings/other_engines_mtgo_8.rs::cards_put_into_the_graveyard_from_the_library_are_arranged_by_their_owner	the owner couldn't arrange cards put into the graveyard from the library
+mtgo	mtgo-blog-7112023	Trinisphere	agrees	tests/rulings/other_engines_mtgo_2.rs::trinispheres_minimum_can_be_paid_with_convoke_and_delve	the minimum had to be paid with mana
+mtgo	mtgo-blog-7182023	Merry, Esquire of Rohan	agrees	tests/rulings/other_engines_mtgo_2.rs::merry_has_first_strike_only_while_equipped	kept first strike without an Equipment
+mtgo	mtgo-blog-7182023	Peregrin Took; Horn of Gondor	agrees	tests/rulings/other_engines_mtgo_2.rs::creating_no_tokens_isnt_replaced	made a Food for no tokens
+mtgo	mtgo-blog-812023	Forth Eorlingas!	agrees	tests/rulings/other_engines_mtgo_2.rs::forth_eorlingas_makes_you_the_monarch_though_you_were_damaged_in_that_combat	didn't work once an opponent had damaged its controller during that combat
+mtgo	mtgo-blog-812023	Coalition Relic	agrees	tests/rulings/other_engines_mtgo_2.rs::no_counters_removed_means_no_mana	as the entry of June 27, 2023
+mtgo	mtgo-blog-812023	Relic of Sauron	covered	tests/cards/mana_amounts.rs::any_combination_pays_a_cost_with_several_types	its mana ability used the stack
+mtgo	mtgo-blog-812023	Change the Equation	covered	tests/rulings/r_p086_spell_limits.rs::change_the_equation_uses_the_value_chosen_for_x	countered red or green spells of any mana value
+mtgo	mtgo-blog-812023	Warchief Giant	covered	tests/keywords/k702_116_myriad.rs::myriad_creates_attacking_token_copies_for_each_other_opponent	myriad's tokens weren't tapped and attacking, or not one for each opponent
+mtgo	mtgo-blog-812023	Blossoming Calm; Seht's Tiger; The Stasis Coffin; Teferi's Protection	agrees	tests/rulings/other_engines_mtgo_2.rs::hexproof_and_protection_given_to_a_player_stop_their_opponents	the player got no hexproof or protection
+mtgo	mtgo-blog-812023	Wernog, Rider's Chaplain	covered	tests/cards/followups_4_per_player.rs::wernog_investigates_one_plus_the_opponents_who_investigated	the opponents got no Clues
+mtgo	mtgo-blog-882023	Minds Aglow	agrees	tests/rulings/other_engines_mtgo_5.rs::minds_aglow_goes_on_when_a_player_concedes_with_it_on_the_stack; interp:concede-with-priority	a player conceding as it resolved stopped the game. Here a player concedes only with priority: in the test, while the spell is on the stack
+mtgo	mtgo-blog-815023	Mowu, Loyal Companion	agrees	tests/rulings/other_engines_mtgo_2.rs::mowu_adds_a_counter_to_those_it_enters_with	ignored the counters he enters with
+mtgo	mtgo-blog-8292023	Trove of Temptation	covered	tests/cards/combat2_restrictions.rs::trove_of_temptation_requires_one_attack_on_its_controller	didn't work
+mtgo	mtgo-blog-8292023	Harmonic Sliver	agrees	tests/rulings/other_engines_mtgo_2.rs::slivers_entering_trigger_every_ability_they_share_once	didn't work for tokens made with encore
+mtgo	mtgo-blog-8292023	Nahiri, the Lithomancer	agrees	tests/rulings/other_engines_mtgo_8.rs::nahiris_equipment_goes_to_one_of_two_soldiers	reset the game with a token doubler
+mtgo	mtgo-blog-9122023	"Name Sticker" Goblin	out-of-scope		a sticker card with a text of its own on Magic Online (docs/DEFERRED.md)
+mtgo	mtgo-blog-9122023	Toggo, Goblin Weaponsmith	agrees	tests/rulings/other_engines_mtgo_7.rs::toggos_rock_has_equip_and_toggo_hasnt	the Rock tokens couldn't be equipped
+mtgo	mtgo-blog-9122023	Songbirds' Blessing	agrees	tests/rulings/other_engines_mtgo_7.rs::songbirds_blessing_asks_about_the_aura	didn't ask whether to put the Aura onto the battlefield
+mtgo	mtgo-blog-9122023	Unfinished Business	covered	tests/cards/permanent_status_enter_attached.rs::unfinished_business_an_aura_that_cant_enchant_the_creature_stays	Auras that can't enchant the creature were mishandled
+mtgo	mtgo-blog-9122023	Kindred Discovery	agrees	tests/rulings/other_engines_mtgo_7.rs::kindred_discovery_looks_at_the_chosen_type_and_the_controller	triggered for other creature types
+mtgo	mtgo-blog-9122023	Blossoming Tortoise	covered	tests/rulings/r_p104_misc.rs::blossoming_tortoise_reduces_activated_abilities_of_lands_on_the_battlefield	reduced the abilities of land cards in the hand
+mtgo	mtgo-blog-9122023	Tazri, Stalwart Survivor	covered	tests/cards/c3_spend_restrictions.rs::tazri_grants_mana_only_to_creatures_with_another_activated_ability	the granted mana could be spent on other things
+mtgo	mtgo-blog-9192023	Eureka	out-of-scope	interp:concede-with-priority	restarted the game if a player conceded as it resolved: here a player concedes only with priority
+mtgo	mtgo-blog-9192023	Agatha's Soul Cauldron	agrees	tests/rulings/other_engines_mtgo_7.rs::agathas_soul_cauldron_gives_abilities_of_its_own_creature_cards_only	gave the abilities of cards that aren't creature cards, or that it didn't exile
+mtgo	mtgo-blog-9192023	Meticulous Excavation; The Princess Takes Flight	agrees	tests/rulings/other_engines_mtgo_2.rs::a_saga_returned_to_hand_still_returns_the_exiled_card	the exiled card didn't return
+mtgo	mtgo-blog-9192023	Spawning Pool	agrees	tests/rulings/other_engines_mtgo_2.rs::a_land_thats_a_creature_still_taps_for_mana	animated, it didn't tap for mana
+mtgo	mtgo-blog-9192023	Act of Treason; Shock	agrees	tests/rulings/other_engines_mtgo_8.rs::a_shield_counter_used_up_by_damage_changes_no_controller	a creature changed controllers as damage used up its shield counter
+mtgo	mtgo-blog-9262023	Virtue of Strength	agrees	tests/rulings/other_engines_mtgo_7.rs::virtue_of_strength_triples_mana_made_while_paying	didn't triple mana made while paying
+mtgo	mtgo-blog-9262023	Provisions Merchant	agrees	tests/rulings/other_engines_mtgo_2.rs::provisions_merchant_needs_a_food_sacrificed	the bonus came without a sacrifice
+mtgo	mtgo-blog-1042023	Lord Skitter's Blessing	agrees	tests/rulings/other_engines_mtgo_2.rs::lord_skitters_blessing_needs_an_enchanted_creature	drew without an enchanted creature
+mtgo	mtgo-blog-10312023	Ulamog's Crusher	agrees	tests/rulings/other_engines_mtgo_2.rs::a_player_can_concede_with_an_annihilator_trigger_on_the_stack	a concession while annihilator waited to resolve reset the game
+mtgo	mtgo-blog-11072023	Flash	agrees	tests/rulings/other_engines_mtgo_2.rs::flash_can_put_nothing_onto_the_battlefield	a creature card had to be put onto the battlefield
+mtgo	mtgo-blog-11072023	Favorable Destiny	covered	tests/cards/statics_players.rs::as_long_as_its_controller_controls_another_creature	looked at the wrong player's creatures
+mtgo	mtgo-blog-11072023	Bear Umbra and other umbra armor cards	covered	tests/keywords/k702_089_umbra_armor.rs::totem_armor_is_umbra_armor	totem armor is umbra armor now
+mtgo	mtgo-blog-11142023	Laelia, the Blade Reforged	covered	tests/rulings/r_p144_triggers.rs::laelia_counts_each_exile_and_any_player	got too few counters for cascade
+mtgo	mtgo-blog-11142023	Fire Covenant; Bond of Agony	covered	tests/rulings/r_p095_abilities.rs::fire_covenant_divides_as_cast_with_at_least_one_each; tests/rulings/r_p095_costs.rs::bond_of_agony_x_life_and_x_mana	'pay X life' could reset the game
+mtgo	mtgo-blog-11282023	Sliver Hive	agrees	tests/rulings/other_engines_mtgo_2.rs::slivers_entering_trigger_every_ability_they_share_once	its tokens triggered abilities twice
+mtgo	mtgo-blog-11282023	Sacred Ground	agrees	tests/rulings/other_engines_mtgo_2.rs::sacred_ground_ignores_lands_no_opponent_put_there	triggered for the legend rule and combat damage
+mtgo	mtgo-blog-11282023	Bronzebeak Foragers	covered	tests/rulings/r_p004_tokens_auras.rs::a_card_that_left_exile_doesnt_return_when_the_banisher_leaves	the activated ability didn't work
+mtgo	mtgo-blog-11282023	Clever Conjurer; Agatha's Soul Cauldron	agrees	tests/rulings/other_engines_mtgo_7.rs::a_creature_with_the_conjurers_ability_can_untap_itself	a creature with the ability from the Cauldron couldn't target itself
+mtgo	mtgo-blog-12052023	Spark Double	agrees	tests/rulings/other_engines_mtgo_2.rs::a_copy_of_a_spark_double_has_one_additional_counter	a copy of one entered with two counters
+mtgo	mtgo-blog-12052023	Ojer Kaslem, Deepest Growth	covered	tests/rulings/r_p143_combat_damage.rs::ojer_kaslem_may_put_any_combination	only one of the two cards could be put
+mtgo	mtgo-blog-12052023	Kutzil, Malamet Exemplar	agrees	tests/rulings/other_engines_mtgo_2.rs::kutzil_draws_when_only_some_of_the_attackers_are_boosted	didn't trigger if one of the creatures wasn't modified
+mtgo	mtgo-blog-12052023	Palantír of Orthanc	agrees	tests/rulings/other_engines_mtgo_2.rs::an_opponent_cant_choose_a_draw_that_cant_happen	the opponent could choose a draw that isn't possible
+mtgo	mtgo-blog-12052023	Souls of the Lost; Merfolk Trickster	agrees	tests/rulings/other_engines_mtgo_2.rs::a_star_plus_one_toughness_without_its_ability_is_one	without its ability it became 0/0, not 0/1
+mtgo	mtgo-blog-12052023	Skullcap Snail	covered	tests/cards/damage_removal.rs::unscrupulous_agent_makes_the_opponent_exile_a_card_of_their_choice	the exiled card was tied to the Snail
+mtgo	mtgo-blog-12192023	Amalia Benavides Aguirre; Wildgrowth Walker	agrees	tests/rulings/other_engines_mtgo_8.rs::amalia_and_wildgrowth_walker_go_on_until_her_power_is_twenty	the loop with Wildgrowth Walker drew the game when it had a way to end
+mtgo	mtgo-blog-12192023	Deeproot Pilgrimage	agrees	tests/rulings/other_engines_mtgo_7.rs::deeproot_pilgrimage_triggers_once_for_a_convoked_spell	triggered for each creature tapped for convoke
+mtgo	mtgo-blog-12192023	Jadelight Ranger	agrees	tests/rulings/other_engines_mtgo_2.rs::exploring_with_an_empty_library_puts_the_counter	no counter for exploring with an empty library
+mtgo	mtgo-blog-12192023	Market Gnome	covered	tests/cards/m_market_gnome.rs::triggers_when_exiled_as_a_craft_material	didn't trigger in some cases
+mtgo	mtgo-blog-01162024	Intuition	agrees	tests/rulings/other_engines_mtgo_2.rs::intuition_finds_three_cards_if_there_are_three	fewer than three cards could be found
+mtgo	mtgo-blog-01302024	Cosmium Catalyst	covered	tests/rulings/r_p067_free_casts.rs::cosmium_catalyst_casts_the_crafted_card_with_x_0	couldn't be activated
+mtgo	mtgo-blog-01302024	Predatory Rampage	covered	tests/rulings/r_p059_forced_blocks.rs::predatory_rampage_forces_every_opposing_creature_to_block	other players' creatures got the bonus
+mtgo	mtgo-blog-01302024	Calculating Lich	agrees	tests/rulings/other_engines_mtgo_2.rs::calculating_lich_costs_the_attacked_opponent_life	the attacking player lost the life
+mtgo	mtgo-blog-01302024	Archdemon of Unx	covered	tests/rulings/r_p198_upkeep_sacrifice.rs::archdemon_of_unx_sacrifices_itself_if_needed_and_makes_a_zombie_regardless	made Swamp tokens
+mtgo	mtgo-blog-02062024	Containment Priest	agrees	tests/rulings/other_engines_mtgo_2.rs::a_noncreature_card_manifested_is_a_creature_that_wasnt_cast	let noncreature cards be manifested
+mtgo	mtgo-blog-02062024	Tishana's Tidebinder; Ulamog, the Ceaseless Hunger	agrees	tests/rulings/other_engines_mtgo_2.rs::a_countered_cast_trigger_costs_the_spell_no_abilities	the permanent lost its abilities though its spell's trigger was countered
+mtgo	mtgo-blog-02202024	Deadly Cover-Up	agrees	tests/rulings/other_engines_mtgo_2.rs::deadly_cover_up_exiles_only_cards_with_the_exiled_cards_name	the searched library wasn't shuffled
+mtgo	mtgo-blog-02202024	Unscrupulous Agent	covered	tests/cards/damage_removal.rs::unscrupulous_agent_makes_the_opponent_exile_a_card_of_their_choice	as Skullcap Snail
+mtgo	mtgo-blog-02202024	Case of the Burning Masks	agrees	tests/rulings/other_engines_mtgo_7.rs::a_case_counts_only_this_turns_sources	counted damage of earlier turns
+mtgo	mtgo-blog-02272024	Soul Search	agrees	tests/rulings/other_engines_mtgo_2.rs::soul_search_makes_a_spirit_only_for_a_cheap_card_it_exiled	made a Spirit without exiling a card. Ours did the same ("mana value 1 or less" of no card): fixed
+mtgo	mtgo-blog-02272024	Surveillance Monitor; Outrageous Robbery	covered	tests/actions/a701_059_061_collect_evidence_forage.rs::whenever_you_collect_evidence_triggers_for_any_collection	triggered when an opponent collected evidence
+mtgo	mtgo-blog-02272024	Homicide Investigator	agrees	tests/rulings/other_engines_mtgo_2.rs::a_stolen_homicide_investigator_investigates_for_its_new_controller	stolen, it didn't work for its new controller
+mtgo	mtgo-blog-03122024	Serum Snare; Fading Hope; Anoint with Affliction	covered	tests/rulings/r_p223_mana_value_was.rs::other_if_its_mana_value_was_spells; tests/cards/vg5_return_b.rs::bounce_with_riders; tests/rulings/r_p157_misc.rs::anoint_with_affliction_checks_poison_on_resolution	the target's mana value was misjudged
+mtgo	mtgo-blog-03262024	Gonti's Machinations	agrees	tests/rulings/other_engines_mtgo_7.rs::gontis_machinations_sees_life_paid_for_a_shock_land	didn't trigger for life paid as a land entered
+mtgo	mtgo-blog-03262024	First Response	covered	tests/rulings/r_p157_life.rs::first_response_lost_life_last_turn_one_soldier	damage of the turn before wasn't counted
+mtgo	mtgo-blog-04092024	Reenact the Crime	agrees	tests/rulings/other_engines_mtgo_2.rs::a_copy_of_a_split_card_can_be_cast_as_either_half	split cards were mishandled
+mtgo	mtgo-blog-04092024	Braids, Arisen Nightmare; Kenrith's Transformation	agrees	tests/rulings/other_engines_mtgo_5.rs::braids_under_kenriths_transformation_gives_no_choice	an interaction that isn't described
+mtgo	mtgo-blog-04092024	Skyfisher Spider	agrees	tests/rulings/other_engines_mtgo_2.rs::skyfisher_spider_exiled_in_response_still_gains_life	couldn't be exiled by an opponent with its trigger on the stack
+mtgo	mtgo-blog-04092024	Knowledge Pool	covered	tests/cards/c4_play_permissions.rs::knowledge_pool_casts_another_card_not_the_one_just_exiled	implemented anew: no situation given
+mtgo	mtgo-blog-04092024	Barreling Attack	covered	tests/cards/delayed_grammar.rs::barreling_attack_pumps_for_each_blocker	didn't trigger
+mtgo	mtgo-blog-04162024	Verazol, the Split Current; Marath, Will of the Wild	out-of-scope		reset the game: no situation given
+mtgo	mtgo-blog-04162024	Blood on the Snow	covered	tests/rulings/r_p136_permanents.rs::blood_on_the_snow_returns_a_card_chosen_on_resolution	returned nothing
+mtgo	mtgo-blog-04232024	Gold tokens	agrees	tests/rulings/other_engines_mtgo_2.rs::a_tapped_gold_can_be_sacrificed_for_mana	had to be tapped
+mtgo	mtgo-blog-05062024	Calamity, Galloping Inferno	agrees	tests/rulings/other_engines_mtgo_2.rs::calamity_copies_no_creature_that_left_the_battlefield	copied a creature that had left the battlefield
+mtgo	mtgo-blog-05062024	Jeska, Thrice Reborn; The Swarmlord	agrees	tests/rulings/other_engines_mtgo_5.rs::the_swarmlord_and_jeska_count_only_your_own_casts_of_a_commander	counted other players' casts
+mtgo	mtgo-blog-05142024	Colossal Rattlewurm	covered	tests/cards/statics_amounts.rs::has_flash_as_long_as_you_control_a_kind	had flash without a Desert
+mtgo	mtgo-blog-05142024	Deadly Cover-Up; Leyline of the Void	agrees	tests/rulings/other_engines_mtgo_2.rs::deadly_cover_up_exiles_only_cards_with_the_exiled_cards_name	took several creatures with a Leyline in play
+mtgo	mtgo-blog-06042024	Stangg, Echo Warrior	covered	tests/cards/cards2_token_copy_exceptions.rs::stangg_twin_gets_copies_of_stanggs_auras_and_equipment	the copies could be attached to something else
+mtgo	mtgo-blog-06042024	Furious Rise	agrees	tests/rulings/other_engines_mtgo_2.rs::furious_rise_lets_only_the_last_exiled_card_be_played	every card it had exiled could be played
+mtgo	mtgo-blog-06042024	Abrade	out-of-scope		the number of modes chosen: the program's interface
+mtgo	mtgo-blog-06042024	Narset, Enlightened Master	agrees	tests/rulings/other_engines_mtgo_2.rs::narset_lets_only_noncreature_spells_be_cast	lands and creature cards could be played
+mtgo	mtgo-blog-06042024	Opposition Agent; Finale of Devastation	covered	tests/rulings/r_p067_misc.rs::opposition_agent_decides_what_is_found_in_every_zone_and_it_is_all_exiled	the Agent's controller didn't control the search
+mtgo	mtgo-blog-06112024	Narset, Enlightened Master	agrees	tests/rulings/other_engines_mtgo_2.rs::narset_lets_only_noncreature_spells_be_cast	as the entry of two weeks before
+mtgo	mtgo-blog-06182024	Chthonian Nightmare	agrees	tests/rulings/other_engines_mtgo_8.rs::chthonian_nightmare_returns_ornithopter_for_nothing_and_amped_raptor_for_two	reset the game for a target of mana value 0
+mtgo	mtgo-blog-06182024	Memory Deluge; Pillage the Bog	agrees	tests/rulings/other_engines_mtgo_7.rs::cards_looked_at_and_not_taken_go_to_the_bottom	the other cards stayed on top
+mtgo	mtgo-blog-06182024	Aether Refinery; Vorinclex, Monstrous Raider	agrees	tests/rulings/other_engines_mtgo_2.rs::your_own_vorinclex_and_aether_refinery_make_four_energy	the two effects applied to each other without end
+mtgo	mtgo-blog-06182024	Council's Judgment	agrees	tests/rulings/other_engines_mtgo_8.rs::a_vote_is_for_one_of_two_permanents_alike	votes for permanents that look the same were counted together
+mtgo	mtgo-blog-07022024	Leyline of the Void	covered	tests/cards/control_exile_graveyard.rs::leyline_of_the_void_exiles_opponents_cards_but_tokens_still_die	tokens didn't die
+mtgo	mtgo-blog-07022024	Urza's Incubator	agrees	tests/rulings/other_engines_mtgo_2.rs::urzas_incubator_reduces_only_creature_spells	reduced Kindred spells that aren't creature spells
+mtgo	mtgo-blog-07092024	Volatile Stormdrake; Depth Defiler	agrees	tests/rulings/other_engines_mtgo_2.rs::a_cast_trigger_cant_target_a_creature_with_hexproof_from_abilities	a cast trigger could target it
+mtgo	mtgo-blog-07092024	Pearl-Ear, Imperial Advisor	agrees	tests/rulings/other_engines_mtgo_7.rs::pearl_ear_draws_for_an_aura_on_a_modified_land	only modified creatures counted
+mtgo	mtgo-blog-07092024	Treacherous Greed	covered	tests/rulings/r_p051_misc.rs::treacherous_greed_sacrifices_a_creature_whose_damage_recipient_is_gone	couldn't be cast
+mtgo	mtgo-blog-07092024	Loyal Inventor	agrees	tests/rulings/other_engines_mtgo_7.rs::the_card_loyal_inventor_puts_on_top_is_drawn_next	later draws were skipped
+mtgo	mtgo-blog-07092024	Omo, Queen of Vesuva	covered	tests/cards/statics_characteristics_2.rs::omo_lands_with_everything_counters_are_every_land_type	the lands lacked basic land types
+mtgo	mtgo-blog-07092024	Chthonian Nightmare; Amped Raptor	agrees	tests/rulings/other_engines_mtgo_8.rs::chthonian_nightmare_returns_ornithopter_for_nothing_and_amped_raptor_for_two	didn't work together; no more is said
+mtgo	mtgo-blog-07232024	Boon Satyr	agrees	tests/rulings/other_engines_mtgo_2.rs::a_bestowed_aura_phases_in_as_an_aura	it phased in as a creature
+mtgo	mtgo-blog-07232024	Tempt with Discovery	covered	tests/rulings/r_s16_tempting_offer.rs::tempt_with_discovery_searches_for_each_player_who_accepted	went wrong when an opponent accepted
+mtgo	mtgo-blog-07232024	Cataclysmic Prospecting; Dune Chanter	agrees	tests/rulings/other_engines_mtgo_2.rs::every_land_is_a_desert_with_dune_chanter	mana of lands that are Deserts by the Chanter's effect wasn't counted
+mtgo	mtgo-blog-07232024	Grafdigger's Cage; Reanimate	agrees	tests/rulings/other_engines_mtgo_2.rs::reanimate_costs_life_though_the_creature_cant_enter	no life was lost
+mtgo	mtgo-blog-07232024	Soul Summons; Metallic Mimic; Voice of All; Iona, Shield of Emeria	agrees	tests/rulings/other_engines_mtgo_2.rs::a_manifested_card_asks_nothing_as_it_enters	a manifested card asked for its 'as this enters' choice
+mtgo	mtgo-blog-07302024	Endless Whispers	covered	tests/cards/rv_choices_review.rs::endless_whispers_the_chosen_opponent_gets_the_creature_at_the_end_step	a creature dying reset the game
+mtgo	mtgo-blog-07302024	Winding Way	agrees	tests/rulings/other_engines_mtgo_7.rs::winding_ways_land_choice_takes_no_changeling	creatures with changeling counted as lands
+mtgo	mtgo-blog-07302024	Guardian of the Forgotten	agrees	tests/rulings/other_engines_mtgo_7.rs::guardian_of_the_forgotten_sees_a_bestowed_aura	a permanent modified by a bestowed Aura didn't count
+mtgo	mtgo-blog-07302024	Conclave Evangelist	covered	tests/rulings/r_p220_morph_mutate_myriad.rs::conclave_evangelists_copy_made_by_a_myriad_token_isnt_exiled	exiled tokens that myriad hadn't made
+mtgo	mtgo-blog-08062024	Nettle Guard	agrees	tests/rulings/other_engines_mtgo_7.rs::valiant_triggers_for_a_spell_cast_in_response	valiant didn't trigger when a player acted in response to an opponent
+mtgo	mtgo-blog-08062024	Containment Priest; Dryad Arbor; Nadu, Winged Wisdom	agrees	tests/rulings/other_engines_mtgo_2.rs::a_land_creature_nadu_reveals_is_exiled_by_containment_priest	the land creature stayed
+mtgo	mtgo-blog-08062024	Necromantic Selection	covered	tests/rulings/r_p197_characteristics.rs::reanimated_zombies_keep_their_colors_and_types	the creature went to the opponent
+mtgo	mtgo-blog-08132024	Brainstealer Dragon	agrees	tests/rulings/other_engines_mtgo_7.rs::brainstealer_dragon_wants_an_opponents_permanent_on_your_side	triggered for other permanents
+mtgo	mtgo-blog-08132024	Trespasser's Curse	covered	tests/rulings/r_that_opponent_fixed_as_it_triggers.rs::trespassers_curse_that_player_is_the_enchanted_player_the_creature_entered_under	the wrong player lost life
+mtgo	mtgo-blog-08202024	Vraska, Betrayal's Sting; Innkeeper's Talent	agrees	tests/rulings/other_engines_mtgo_2.rs::compleated_and_a_counter_doubler_apply_in_either_order	compleated and a counter doubler applied in one order only: 10 loyalty counters if doubled first, 8 if two are taken away first
+mtgo	mtgo-blog-08202024	The Eternal Wanderer; Thought-Stalker Warlock	agrees	tests/rulings/other_engines_mtgo_7.rs::creatures_the_eternal_wanderer_spares_stay_when_another_ability_chooses	the kept creatures died later: a leftover of the program
+mtgo	mtgo-blog-09172024	Huatli, Radiant Champion; Invasion of Gobakhan	agrees	tests/rulings/other_engines_mtgo_2.rs::a_planeswalker_or_battle_dealt_too_much_damage_has_no_counters_left	excess damage left counters
+mtgo	mtgo-blog-09172024	Quicken	agrees	tests/rulings/other_engines_mtgo_2.rs::quicken_lets_a_sorcery_card_be_suspended_at_instant_speed	the sorcery card couldn't be suspended
+mtgo	mtgo-blog-09172024	Ashiok, Nightmare Muse	covered	tests/rulings/r_p067_misc.rs::ashiok_minus_three_returned_token_cant_be_exiled_from_hand	a returned token could be exiled from the hand
+mtgo	mtgo-blog-09172024	Squandered Resources	agrees	tests/rulings/other_engines_mtgo_7.rs::squandered_resources_takes_a_colorless_land_and_a_dual	hung for a colorless land or one of several colors
+mtgo	mtgo-blog-09242024	Aether Hub	agrees	tests/rulings/other_engines_mtgo_7.rs::aether_hub_without_energy_makes_colorless_mana	made colored mana without energy
+mtgo	mtgo-blog-09242024	Ruby Medallion; Trinisphere	agrees	tests/rulings/other_engines_mtgo_2.rs::a_spliced_spell_is_reduced_then_raised_to_trinispheres_minimum	a spliced spell's cost was wrong
+mtgo	mtgo-blog-6202023	Undercity	covered	tests/cr/r725_monarch.rs::if_the_monarch_leaves_the_game_the_active_player_becomes_the_monarch; tests/cr/r726_initiative.rs::if_the_player_with_the_initiative_leaves_the_active_player_takes_it	nobody was the monarch or had the initiative after that player left
+mtgo	mtgo-blog-9122023	The Mightstone and Weakstone	agrees	tests/rulings/other_engines_mtgo_5.rs::a_color_identity_counts_both_halves_and_no_other_colors	had a color identity
+mtgo	mtgo-blog-06042024	Multicolored split cards	agrees	tests/rulings/other_engines_mtgo_5.rs::a_color_identity_counts_both_halves_and_no_other_colors	their color identity missed colors
+mtgo	mtgo-blog-07022024	Tasha, the Witch Queen	covered	tests/cards/misc_game_rules_deck.rs::a_planeswalker_that_says_it_can_be_your_commander_can_lead_a_deck	couldn't be a commander
+mtgo	mtgo-blog-09242024	Emrakul, the Promised End	covered	tests/cr/r723_controlling_players.rs::the_controller_sees_what_the_player_sees_but_not_cards_outside_the_game	the player controlling another one could look at their sideboard
+mtgo	mtgo-blog-10012024	Come Back Wrong; Unstoppable Slasher	agrees	tests/rulings/other_engines_mtgo_3.rs::an_unstoppable_slasher_come_back_wrong_goes_back_to_its_owner	the Slasher didn't return to its owner after the sacrifice
+mtgo	mtgo-blog-10012024	Demonic Counsel	covered	tests/rulings/r_p205_misc.rs::demonic_counsels_delirium_search_doesnt_reveal	with delirium, everybody was told which card was found
+mtgo	mtgo-blog-10012024	Forger's Foundry	agrees	tests/rulings/other_engines_mtgo_8.rs::a_sorcery_with_plot_that_forgers_foundry_exiles_isnt_plotted	reset the game for a sorcery card with plot
+mtgo	mtgo-blog-10012024	Tetzin, Gnome Champion	agrees	tests/rulings/other_engines_mtgo_3.rs::a_land_doesnt_trigger_tetzin	triggered for a land
+mtgo	mtgo-blog-100824	Magma Opus	agrees	tests/rulings/other_engines_mtgo_5.rs::a_magma_opus_that_divides_no_damage_does_the_rest	cast with no target for the damage it reset the game
+mtgo	mtgo-blog-100824	Approach of the Second Sun; Past in Flames	agrees	tests/rulings/other_engines_mtgo_5.rs::a_spell_cast_with_flashback_that_goes_into_a_library_is_exiled_once	a flashback spell that puts itself into the library left a second card in exile
+mtgo	mtgo-blog-100824	Crawling Sensation	agrees	tests/rulings/other_engines_mtgo_7.rs::crawling_sensation_triggers_once_each_turn	triggered more than once in a turn
+mtgo	mtgo-blog-101524	Karazikar, the Eye Tyrant	agrees	tests/rulings/other_engines_mtgo_3.rs::karazikars_controller_isnt_their_own_opponent	triggered when it attacked its owner
+mtgo	mtgo-blog-101524	Valgavoth, Harrower of Souls	agrees	tests/rulings/other_engines_mtgo_3.rs::valgavoth_sees_the_active_opponent_among_those_who_lose_life_together	didn't trigger when several opponents lost life at once
+mtgo	mtgo-blog-101524	Capital Punishment	differs	tests/rulings/other_engines_mtgo_5.rs::capital_punishment_does_each_part_for_each_vote	The source is wrong as worded: it wants a sacrifice for each taxes vote. A creature is sacrificed for each death vote and a card discarded for each taxes vote
+mtgo	mtgo-blog-101524	Pia's Revolution	covered	tests/cards/conditions_state_unless_punishers.rs::pias_revolution_target_opponent_chooses_damage	the opponent wasn't asked
+mtgo	mtgo-blog-101524	Distended Mindbender	covered	tests/rulings/r_p013_cast_trigger_effects.rs::distended_mindbender_takes_two_cards_if_able_or_whichever_it_can	one could choose no card
+mtgo	mtgo-blog-102224	Pain Distributor	covered	tests/rulings/r_p146_treasures.rs::pain_distributor_must_be_there_when_the_first_spell_is_cast	made no Treasure
+mtgo	mtgo-blog-102224	Agility Bobblehead	agrees	tests/rulings/other_engines_mtgo_5.rs::agility_bobblehead_gives_all_its_abilities	part of what it gives was missing
+mtgo	mtgo-blog-102224	The Mysterious Stranger	agrees	tests/rulings/other_engines_mtgo_5.rs::the_mysterious_stranger_takes_one_card_from_each_graveyard	several cards of one graveyard could be targeted
+mtgo	mtgo-blog-110524	Cruel Ultimatum	agrees	tests/rulings/other_engines_mtgo_3.rs::cruel_ultimatum_takes_what_there_is	went wrong when the opponent had fewer than three cards in hand
+mtgo	mtgo-blog-110524	Impulsive Pilferer	covered	tests/keywords/k702_141_encore.rs::encore_creates_a_hasty_token_copy_attacking_each_opponent	encore didn't make a token for each opponent
+mtgo	mtgo-blog-110524	Gwenna, Eyes of Gaea; Tranquil Frillback	agrees	tests/rulings/other_engines_mtgo_3.rs::mana_for_creature_abilities_doesnt_pay_as_a_triggered_ability_resolves	her mana paid a cost of a triggered ability
+mtgo	mtgo-blog-110524	The Myriad Pools	agrees	tests/rulings/other_engines_mtgo_7.rs::a_double_faced_permanent_the_myriad_pools_made_a_copy_returns_transformed	a copy of a transforming card stayed in exile instead of returning transformed
+mtgo	mtgo-blog-111224	Elvish Regrower; Vampire Spawn; Helpful Hunter	covered	tests/cr/r510_combat_damage.rs::damage_is_divided_freely_among_blockers	damage assignment order is gone from the rules
+mtgo	mtgo-blog-111224	Wall of Roots	covered	tests/rulings/r_p130_misc.rs::a_mana_ability_that_costs_putting_a_counter_pays_for_a_spell	couldn't be used while paying
+mtgo	mtgo-blog-120324	Eris, Roar of the Storm; Oskar, Rubbish Reclaimer	agrees	tests/rulings/other_engines_mtgo_3.rs::oskar_and_eris_cost_less_for_each_mana_value_in_the_graveyard	the reductions were wrong
+mtgo	mtgo-blog-120324	Gemstone Caverns	agrees	tests/rulings/other_engines_mtgo_7.rs::gemstone_caverns_exiles_a_card_if_there_is_one	the counter came without exiling a card
+mtgo	mtgo-blog-120324	Nylea, Keen-Eyed	agrees	tests/rulings/other_engines_mtgo_6.rs::nylea_takes_the_revealed_creature_card	her ability didn't work
+mtgo	mtgo-blog-120324	Michiko Konda, Truth Seeker	covered	tests/rulings/r_p138_triggers.rs::michiko_konda_one_permanent_per_damage_event	the wrong player chose the permanent
+mtgo	mtgo-blog-121024	Marath, Will of the Wild	agrees	tests/rulings/other_engines_mtgo_6.rs::maraths_counters_leave_as_the_costs_are_paid	counters left before the costs were paid
+mtgo	mtgo-blog-121024	Amped Raptor; March of Otherworldly Light	agrees	tests/rulings/other_engines_mtgo_3.rs::amped_raptor_casts_an_x_spell_with_x_0_and_only_after_a_cast_from_hand	X could be anything
+mtgo	mtgo-blog-01072025	You Meet in a Tavern	covered	tests/cards/vg5_look_2.rs::vg5_look_modes	cards that aren't creature cards could be taken
+mtgo	mtgo-blog-01072025	Break Out	covered	tests/cards/dig_grammar.rs::break_out_puts_a_cheap_creature_onto_the_battlefield_or_into_hand	reset the game for a cheap creature
+mtgo	mtgo-blog-01212025	Amped Raptor	agrees	tests/rulings/other_engines_mtgo_3.rs::amped_raptor_casts_an_x_spell_with_x_0_and_only_after_a_cast_from_hand	triggered when it was cast from another zone
+mtgo	mtgo-blog-01212025	Prodigal Pyromancer; Lifelink	agrees	tests/rulings/other_engines_mtgo_5.rs::an_ability_of_a_creature_that_left_uses_what_it_was	last known information was wrong for damage by abilities
+mtgo	mtgo-blog-01212025	Dusk Mangler	covered	tests/rulings/r_p137_edicts.rs::opponents_choose_in_turn_order_then_sacrifice_at_once_on_your_turn	opponents didn't discard
+mtgo	mtgo-blog-01212025	Florian, Voldaren Scion	agrees	tests/rulings/other_engines_mtgo_5.rs::florians_other_cards_go_to_the_bottom_and_nothing_is_shuffled	cards other effects had shown were shuffled away
+mtgo	mtgo-blog-01212025	Glarb, Calamity's Augur	covered	tests/rulings/r_p146_treasures.rs::glarb_x_must_make_the_mana_value_four_or_more	X didn't count toward the mana value
+mtgo	mtgo-blog-01212025	Liliana, Waker of the Dead	covered	tests/rulings/r_p195_control.rs::liliana_each_player_discards_and_only_those_who_cant_lose_life	those who couldn't discard lost no life
+mtgo	mtgo-blog-01212025	Nowhere to Run	covered	tests/cards/statics_characteristics_2.rs::nowhere_to_run_lets_you_target_hexproof_creatures_and_stops_ward	ward still triggered
+mtgo	mtgo-blog-01212025	Plaguecrafter	covered	tests/rulings/r_p136_sacrifice.rs::plaguecrafter_each_player_chooses_then_those_who_cant_discard	those who couldn't sacrifice didn't discard
+mtgo	mtgo-blog-01212025	Terravore; Sutured Ghoul	agrees	tests/rulings/other_engines_mtgo_5.rs::a_sutured_ghoul_adds_a_terravores_size_in_exile	Terravore was 0/0 in exile
+mtgo	mtgo-blog-01212025	The First Tyrannic War	covered	tests/rulings/r_p091_lands_misc.rs::the_first_tyrannic_war_checks_the_mana_cost_of_what_the_creature_copies	ignored creatures with {X} in their cost
+mtgo	mtgo-blog-01212025	Timothar, Baron of Bats	covered	tests/rulings/r_p186_vampires_warriors.rs::timothar_exiles_a_vampire_it_controls_but_doesnt_own	a stolen Vampire couldn't be exiled
+mtgo	mtgo-blog-02042025	Adeline, Resplendent Cathar	covered	tests/rulings/r_p015_resolution_counts.rs::attack_tokens_are_created_for_each_opponent_not_just_the_attacked_one	the tokens could attack the same player
+mtgo	mtgo-blog-02042025	Brimaz, Blight of Oreskos	agrees	tests/rulings/other_engines_mtgo_5.rs::brimaz_incubates_for_each_phyrexian_or_artifact_creature_spell	didn't incubate
+mtgo	mtgo-blog-02042025	Compulsive Research	agrees	tests/rulings/other_engines_mtgo_3.rs::a_dredge_in_place_of_a_draw_still_leaves_the_discard	no discard after a dredge
+mtgo	mtgo-blog-02042025	Consuming Tide	differs	tests/cards/choice_grammar_rest.rs::consuming_tide_keep_one_bounce_the_rest_draw_for_bigger_hands	The source is wrong as worded: it says that the chosen permanents are returned. Those not chosen are
+mtgo	mtgo-blog-02042025	Diabolic Servitude	covered	tests/rulings/c3_trigger_events.rs::diabolic_servitude_tracks_the_creature_it_returned	didn't return to the hand
+mtgo	mtgo-blog-02042025	Dragon Breath; Oath of Druids	covered	tests/rulings/and_the_rest_moves_together.rs::a_dragon_breath_revealed_with_oath_of_druids_is_in_the_graveyard_as_the_creature_enters	didn't trigger
+mtgo	mtgo-blog-02042025	Fortified Beachhead	agrees	tests/rulings/other_engines_mtgo_3.rs::an_opponents_soldier_doesnt_untap_your_beachhead	an opponent's Soldier was enough
+mtgo	mtgo-blog-02042025	Hushbringer	covered	tests/rulings/c3_trigger_modifiers.rs::hushbringer_dying_at_the_same_time_triggers_nothing	creatures dying with it triggered
+mtgo	mtgo-blog-02042025	Hullbreacher; Brainstorm; Jace, the Mind Sculptor	agrees	tests/rulings/other_engines_mtgo_3.rs::brainstorm_under_hullbreacher_puts_back_only_the_cards_there_are	went wrong with one card in hand
+mtgo	mtgo-blog-02042025	Khârn the Betrayer	agrees	tests/rulings/other_engines_mtgo_8.rs::kharn_must_block_though_the_first_defending_player_cant	stopped a multiplayer game when the first defending player couldn't block
+mtgo	mtgo-blog-02042025	Meathook Massacre II	agrees	tests/rulings/other_engines_mtgo_5.rs::meathook_massacre_ii_wants_x_creatures_only_when_cast	returned from the graveyard, it asked for a sacrifice (X is 0)
+mtgo	mtgo-blog-02042025	Obzedat, Ghost Council	covered	tests/cards/delayed_grammar.rs::obzedat_returns_at_your_next_upkeep_with_haste	didn't return
+mtgo	mtgo-blog-02042025	Saproling Burst	agrees	tests/rulings/other_engines_mtgo_3.rs::a_saproling_made_after_its_burst_is_gone_dies	the Saproling lived
+mtgo	mtgo-blog-02042025	Valkyrie's Call; Giada, Font of Hope	agrees	tests/rulings/other_engines_mtgo_3.rs::a_creature_valkyries_call_returns_enters_as_an_angel	the creature wasn't an Angel as it entered
+mtgo	mtgo-blog-02042025	Xolatoyac, the Smiling Flood	differs	tests/rulings/other_engines_mtgo_3.rs::xolatoyac_untaps_every_permanent_with_a_counter	The source is wrong as worded: it says that only permanents with flood counters untap. The card untaps each permanent with a counter of any kind on it
+mtgo	mtgo-blog-02042025	Demonic Counsel; Commit // Memory	agrees	tests/rulings/other_engines_mtgo_5.rs::delirium_counts_both_halves_of_a_split_card	delirium missed the card types of split cards
+mtgo	mtgo-blog-02042025	Esper Sentinel; Chain Lightning	agrees	tests/rulings/other_engines_mtgo_8.rs::mana_in_the_pool_stays_when_a_payment_is_declined	mana added for a payment that was then declined disappeared
+mtgo	mtgo-blog-02042025	Demon Bolt	covered	tests/keywords/k702_143_foretell.rs::face_down_foretold_cards_are_revealed_when_their_owner_leaves_and_at_game_end	foretold cards weren't revealed as the game ended or their owner left it
+mtgo	mtgo-blog-02042025	Humility	covered	tests/cr/r613_audit_timestamps.rs::keyword_counters_apply_in_layer_6_at_their_timestamp_against_humility	an effect that takes all abilities didn't take those of keyword counters put before it
+mtgo	mtgo-blog-02042025	Containment Priest	covered	tests/rulings/r_p088_torpor.rs::containment_priest_doesnt_affect_creatures_entering_with_it	replacement effects of permanents applied to those entering with them
+mtgo	mtgo-blog-02112025	Gornog, the Red Reaper	covered	tests/rulings/r_p196_characteristics.rs::gornog_coward_overwrites_creature_types_only_and_lasts	the wrong creatures became Cowards
+mtgo	mtgo-blog-02112025	Pyromatics; Burn Trail; Rust-Shield Rampager	covered	tests/keywords/k702_056_replicate.rs::replicate_copies_the_spell_for_each_time_its_cost_was_paid; tests/keywords/k702_078_conspire.rs::conspire_taps_two_creatures_sharing_a_color_to_copy_the_spell; tests/keywords/k702_175_offspring.rs::paying_the_offspring_cost_creates_a_1_1_token_copy	replicate, conspire and offspring had stopped working
+mtgo	mtgo-blog-02112025	Dress Down	agrees	tests/rulings/other_engines_mtgo_3.rs::counters_stay_on_creatures_without_abilities	took away what +1/+1 and -1/-1 counters do
+mtgo	mtgo-blog-02112025	Scrap Compactor; Krark-Clan Ironworks	agrees	tests/rulings/other_engines_mtgo_3.rs::an_artifact_sacrificed_as_a_cost_isnt_sacrificed_for_mana_too	one artifact was sacrificed for both
+mtgo	mtgo-blog-02112025	Marath, Will of the Wild; Slip Out the Back	agrees	tests/rulings/other_engines_mtgo_6.rs::a_target_that_phased_out_gets_no_counter	phased-out targets got counters
+mtgo	mtgo-blog-02182025	Lifecraft Engine	agrees	tests/rulings/other_engines_mtgo_3.rs::a_lifecraft_engine_without_abilities_gives_no_bonus	gave its bonus without its abilities
+mtgo	mtgo-blog-02182025	Arena of Glory; Dress Down	agrees	tests/rulings/other_engines_mtgo_3.rs::haste_from_mana_spent_outlasts_an_earlier_loss_of_abilities	no haste with a Dress Down that was there before
+mtgo	mtgo-blog-02252025	Sporocyst	agrees	tests/rulings/other_engines_mtgo_3.rs::sporocyst_with_x_0_finds_no_land	found a land with X = 0
+mtgo	mtgo-blog-03042025	Nullstone Gargoyle	covered	tests/cards/triggers_combat_cast_spells.rs::nullstone_gargoyle_counters_only_the_first_noncreature_spell_of_a_turn	countered later spells too
+mtgo	mtgo-blog-03042025	Scythe of the Wretched; Unscythe, Killer of Kings	covered	tests/rulings/r_p213_equip_triggers.rs::unscythe_checks_the_creature_equipped_now; tests/rulings/r_p212_resolution.rs::scythe_of_the_wretched_needs_to_equip_only_when_the_creature_dies	triggered while attached to nothing
+mtgo	mtgo-blog-03042025	Words of Worship; Words of Wind	agrees	tests/rulings/other_engines_mtgo_3.rs::words_of_wind_activated_in_the_upkeep_replaces_the_draw_steps_draw	activated in the upkeep they reset the game
+mtgo	mtgo-blog-03042025	Words of Waste	covered	tests/cards/life_gain_replaced_or_as_cost.rs::words_of_waste_each_opponent_discards_instead	didn't work
+mtgo	mtgo-blog-03112025	Thousand-Year Storm	covered	tests/rulings/r_p028_interactions.rs::thousand_year_storm_counts_spells_cast_one_at_a_time; tests/cr/r405_copies_order.rs::copies_created_at_once_are_ordered_by_their_controller	reset the game once it had triggered several times
+mtgo	mtgo-blog-04012025	Ketramose, the New Dawn	covered	tests/rulings/one_verb_one_move.rs::a_creature_and_a_graveyard_one_verb_exiles_are_exiled_together	triggered for each card
+mtgo	mtgo-blog-04012025	Blim, Comedic Genius	covered	tests/rulings/r_p010_each_player.rs::blim_counts_every_permanent_a_player_controls_but_doesnt_own	didn't work
+mtgo	mtgo-blog-04082025	Beseech the Queen; Tower Above	covered	tests/rulings/r_p191_costs.rs::generic_reductions_apply_to_hybrid_only_if_paying_generic	reductions didn't apply to {2/B} and the like
+mtgo	mtgo-blog-04082025	Tormod, the Desecrator; Elixir of Immortality; Krosan Reclamation	agrees	tests/rulings/other_engines_mtgo_5.rs::a_graveyard_shuffled_into_a_library_leaves_as_one_event	a shuffled graveyard triggered for each card
+mtgo	mtgo-blog-04082025	Gaea's Blessing	covered	tests/rulings/r_p163_graveyard.rs::target_player_shuffles_target_cards_does_nothing_if_the_player_is_illegal	illegal targets were affected
+mtgo	mtgo-blog-04082025	Fable of the Mirror-Breaker	agrees	tests/rulings/other_engines_mtgo_3.rs::a_token_that_exiles_itself_doesnt_return	a token copy returned from exile
+mtgo	mtgo-blog-04152025	Sword of the Meek	agrees	tests/rulings/other_engines_mtgo_3.rs::sword_of_the_meek_attaches_to_a_token	didn't attach to a token
+mtgo	mtgo-blog-04152025	Welcome the Dead	agrees	tests/rulings/other_engines_mtgo_3.rs::welcome_the_dead_counts_cards_no_longer_in_the_graveyard	cards that had left the graveyard didn't count
+mtgo	mtgo-blog-04222025	Mardu Siegebreaker	differs	tests/rulings/other_engines_mtgo_6.rs::every_siegebreakers_tokens_are_sacrificed	The source is wrong as worded: the tokens are sacrificed, not exiled. What it reports (some of them stayed when several Siegebreakers attacked) doesn't happen here
+mtgo	mtgo-blog-04222025	Satoru, the Infiltrator	agrees	tests/rulings/other_engines_mtgo_3.rs::satoru_put_onto_the_battlefield_draws_a_card	didn't trigger for itself
+mtgo	mtgo-blog-04222025	Skyfisher Spider	agrees	tests/rulings/other_engines_mtgo_5.rs::skyfisher_spider_exiles_itself_from_the_graveyard	stayed in the graveyard
+mtgo	mtgo-blog-04222025	Tormod, the Desecrator	agrees	tests/rulings/other_engines_mtgo_3.rs::tormod_leaving_the_graveyard_doesnt_trigger_itself	triggered as it left the graveyard itself
+mtgo	mtgo-blog-04222025	Canyon Vaulter	agrees	tests/rulings/other_engines_mtgo_3.rs::a_vehicle_crewed_by_a_canyon_vaulter_flies	what crewing gives to the Vehicle didn't work
+mtgo	mtgo-blog-04222025	Char-Rumbler; Channeled Dragonfire	differs	tests/rulings/other_engines_mtgo_5.rs::a_creature_with_negative_power_can_be_tapped_for_harmonize	The source is wrong as worded: it says harmonize can't be used with a creature of negative power. CR 702.180a lets any untapped creature be tapped; the cost is reduced by its power, and a negative one reduces it by 0 (107.1b)
+mtgo	mtgo-blog-04222025	Damping Sphere; Break the Ice	agrees	tests/rulings/other_engines_mtgo_3.rs::a_bounce_land_could_produce_colorless_under_a_damping_sphere	the land couldn't be targeted
+mtgo	mtgo05062025	Panoptic Mirror	covered	tests/rulings/r_p217_imprint.rs::panoptic_mirror_copies_the_imprinted_card_in_exile_and_casts_it_for_free	the copy wasn't free
+mtgo	mtgo05062025	Avatar Aang // Aang, Master of Elements; Spectral Procession	covered	tests/cr/r601_002f_every_generic_reduction_of_hybrid_symbols.rs::colored_mana_the_cost_doesnt_have	a spell with {2/B} symbols reduced to nothing wanted mana
+mtgo	mtgo05062025	Mindleech Mass	covered	tests/rulings/r_p191_interactions.rs::mindleech_mass_ignores_type_timing_but_not_other_restrictions	didn't work
+mtgo	mtgo05132025	Agitator Ant	covered	tests/rulings/r_residue_misc_2c_restatements.rs::agitator_ant_players_choose_in_turn_order_then_the_counters_are_put_on	put too many counters
+mtgo	mtgo05132025	Gluntch, the Bestower	covered	tests/cards/m_gluntch_the_bestower.rs::with_two_players_no_one_gets_treasures	stopped the game with two players left
+mtgo	mtgo05132025	Worship	covered	tests/cards/replacements_life_tokens.rs::worship_needs_a_creature	reset the game: no situation given
+mtgo	mtgo05202025	Commander's Plate	agrees	tests/rulings/other_engines_mtgo_6.rs::commanders_plate_gives_no_protection_without_commanders	gave protection in a game without commanders
+mtgo	mtgo06032025	(none named)	out-of-scope	interp:concede-with-priority	a player leaving during the mulligans reset the game: here a player concedes only with priority
+mtgo	mtgo06032025	Containment Priest; Enduring Innocence	agrees	tests/rulings/other_engines_mtgo_3.rs::an_enduring_glimmer_returns_past_containment_priest	the enchantment was exiled
+mtgo	mtgo06032025	Necromantic Selection	covered	tests/rulings/r_p197_characteristics.rs::reanimated_zombies_keep_their_colors_and_types	replaced the creature's colors and types
+mtgo	mtgo06032025	Psychogenic Probe; Psychic Surgery	covered	tests/rulings/c3_trigger_events.rs::psychogenic_probe_shuffles_caused_by_abilities; tests/rulings/r_p103_permanents.rs::psychic_surgery_triggers_twice_for_green_suns_zenith	triggered twice for one shuffle
+mtgo	mtgo06032025	Senu, Keen-Eyed Protector	agrees	tests/rulings/other_engines_mtgo_3.rs::a_face_down_card_in_exile_has_no_abilities	triggered while face down in exile
+mtgo	mtgo06032025	Six	agrees	tests/rulings/other_engines_mtgo_3.rs::six_doesnt_give_retrace_to_an_adventure	the Adventure could be cast
+mtgo	mtgo06032025	Tormod, the Desecrator	agrees	tests/rulings/other_engines_mtgo_8.rs::a_manifested_card_leaves_the_graveyard_only_if_it_was_there	reset the game as a card was manifested or cloaked
+mtgo	mtgo06032025	The Wise Mothman	covered	tests/rulings/r_p178_misc.rs::the_wise_mothman_triggers_once_when_several_players_mill	triggered for each card
+mtgo	mtgo06102025	Parapet Thrasher	agrees	tests/rulings/other_engines_mtgo_3.rs::parapet_thrasher_triggers_for_each_opponent_your_dragons_damage	one trigger for all opponents
+mtgo	mtgo06102025	Ral, Monsoon Mage	agrees	tests/rulings/other_engines_mtgo_6.rs::ral_transforms_though_the_spell_was_countered	stayed as it was if the spell was countered
+mtgo	mtgo06102025	Vigor Mortis	covered	tests/rulings/r_p018_mana_spent.rs::vigor_mortis_counter_is_in_addition_to_other_counters	no counter for {G}
+mtgo	mtgo06102025	Vorinclex, Monstrous Raider	agrees	tests/rulings/other_engines_mtgo_3.rs::vorinclex_doubles_no_counters_on_cards_in_exile	changed counters put on cards in exile. Ours did the same: fixed
+mtgo	mtgo0617025	Vivi Ornitier	covered	tests/rulings/r_p170_misc.rs::vivi_ornitiers_mana_ability_doesnt_use_the_stack	the first ability used the stack
+mtgo	mtgo0617025	Firion, Wild Rose Warrior	agrees	tests/rulings/other_engines_mtgo_8.rs::a_treasure_made_by_firions_copy_of_an_equipment_works	tokens made by the token that copies an Equipment didn't work
+mtgo	mtgo0617025	Hallowed Moonlight; Stormscale Scion	covered	tests/cards/replacement_grammar_zones.rs::hallowed_moonlight_exiles_the_token_a_copied_creature_spell_becomes	tokens from storm's copies stayed
+mtgo	mtgo0617025	Play with Fire	covered	tests/cards/referents_values_4.rs::play_with_fire_scries_only_if_a_player_was_dealt_damage	scry 1 though the damage was prevented
+mtgo	mtgo0617025	Notorious Throng; Oona's Prowler	agrees	tests/rulings/other_engines_mtgo_3.rs::prowl_and_freerunning_need_combat_damage	prowl counted damage other than combat damage
+mtgo	mtgo0617025	The First Eruption	agrees	tests/rulings/other_engines_mtgo_3.rs::a_chapter_that_sacrifices_a_mountain_needs_one	the damage came without a Mountain
+mtgo	mtgo0624025	Propaganda	agrees	tests/rulings/other_engines_mtgo_3.rs::a_goaded_creature_whose_taxes_cant_be_paid_stays_home	a goaded creature whose controller can't pay stopped the game
+mtgo	mtgo070825	Rescue from the Underworld	covered	tests/rulings/c3_delayed.rs::rescue_from_the_underworld_returns_both_cards_at_your_next_upkeep	reset the game
+mtgo	mtgo070825	Tidus, Yuna's Guardian; Tom Bombadil	differs	tests/rulings/other_engines_mtgo_3.rs::do_this_only_once_each_turn_stops_a_copy_of_the_ability_too; tests/rulings/other_engines_mtgo_3.rs::a_copy_of_an_ability_that_triggers_only_once_each_turn_works	The source is wrong about Tom Bombadil: his ability only triggers once each turn, and a copy of it doesn't trigger, so it works again. A copy of Tidus's ability ("Do this only once each turn") does nothing more, as the source says
+mtgo	mtgo072225	Legendary Vehicles and Spacecraft	covered	tests/cards/misc_game_rules_deck.rs::a_commander_is_a_legendary_creature_vehicle_or_spacecraft_card	can be commanders since 2025
+mtgo	mtgo072225	Thraben Charm; Coalition Honor Guard	agrees	tests/rulings/other_engines_mtgo_4.rs::a_modal_spell_must_target_the_flagbearer_too	modal and spliced spells ignored Flagbearers
+mtgo	mtgo072225	Camellia, the Seedmiser	covered	tests/cr/r601_002h_evidence_and_forage_in_a_cost.rs::the_only_food_is_kept_to_forage_with	foraging as a cost reset the game
+mtgo	mtgo072225	Bronzehide Lion	agrees	tests/rulings/other_engines_mtgo_4.rs::a_bronzehide_lion_with_nothing_to_enchant_stays_in_the_graveyard	returned with nothing to enchant
+mtgo	mtgo072225	Dress Down; impending	agrees	tests/rulings/other_engines_mtgo_4.rs::no_as_enters_ability_works_under_dress_down	entered with time counters
+mtgo	mtgo072225	Experiment One	agrees	tests/rulings/other_engines_mtgo_6.rs::experiment_one_regenerates	didn't regenerate
+mtgo	mtgo072225	Nether Traitor	covered	tests/rulings/r_p127_graveyard_triggers.rs::nether_traitor_dying_alongside_another_creature_doesnt_trigger	triggered for creatures dying with it
+mtgo	mtgo072225	Fatal Push; Bala Ged Recovery // Bala Ged Sanctuary	agrees	tests/rulings/other_engines_mtgo_4.rs::a_land_face_put_into_the_graveyard_is_a_permanent_leaving_for_revolt	revolt missed the land face of a card
+mtgo	mtgo072225	Wheel of Sun and Moon; Ripples of Undeath	agrees	tests/rulings/other_engines_mtgo_4.rs::cards_milled_onto_the_bottom_of_a_library_cant_be_put_into_hand	stopped the game
+mtgo	mtgo072225	Ulamog, the Defiler; Emperor of Bones	covered	tests/rulings/r_p153_misc.rs::ulamog_entering_from_exile_counts_itself	counted without itself
+mtgo	mtgo072225	Write into Being	covered	tests/cards/permanent_status_face_down.rs::write_into_being_manifests_one_and_puts_the_other_on_top_or_bottom	the other card's place couldn't be chosen
+mtgo	mtgo072225	Commandeer; Lightning Bolt	agrees	tests/rulings/other_engines_mtgo_8.rs::a_taken_spell_that_lost_its_target_goes_to_its_owners_graveyard	nobody could act for a turn cycle once a spell without legal targets had changed controllers
+mtgo	mtgo072225	Garruk Wildspeaker; Chandra Nalaar	covered	tests/rulings/r_p046_trample_over_planeswalkers.rs::a_blocking_creature_planeswalker_needs_the_greater_of_lethal_damage_and_loyalty	combat damage to a planeswalker that is a blocking creature reset the game
+mtgo	mtgo072925	Doom Foretold	covered	tests/cards/followups_if_player_did.rs::doom_foretold_full_consequences_only_if_the_player_cant_sacrifice	reset the game
+mtgo	mtgo072925	Kaito, Bane of Nightmares; Containment Priest	agrees	tests/rulings/other_engines_mtgo_4.rs::containment_priest_lets_kaito_enter_by_ninjutsu	Kaito was exiled
+mtgo	mtgo072925	Containment Priest	covered	tests/rulings/r_p088_torpor.rs::containment_priest_doesnt_affect_creatures_entering_with_it	exiled creatures entering with it
+mtgo	mtgo070525	Wall of Shards	covered	tests/keywords/k702_024_cumulative_upkeep.rs::an_opponent_is_chosen_for_each_age_counter	its cumulative upkeep reset the game
+mtgo	mtgo070525	Foundry Helix	agrees	tests/rulings/other_engines_mtgo_4.rs::foundry_helix_gains_life_for_an_artifact	no life for an artifact
+mtgo	mtgo070525	Rampant Rejuvenator	agrees	tests/rulings/other_engines_mtgo_4.rs::a_rejuvenator_with_negative_power_finds_no_lands	searched with negative power
+mtgo	mtgo070525	New Way Forward	covered	tests/cards/prevention_riders.rs::new_way_forward_redirects_the_prevented_amount_and_draws	reset the game for damage by a permanent
+mtgo	mtgo071225	Vona's Hunger	agrees	tests/rulings/other_engines_mtgo_4.rs::vonas_hunger_without_the_blessing_takes_one_creature	always counted as having the city's blessing
+mtgo	mtgo071225	Xu-Ifit, Osteoharmonist	covered	tests/cards/grant_pumps.rs::xu_ifit_returned_creature_is_a_skeleton_without_abilities	the creature's abilities kept working
+mtgo	mtgo091625	Far Wanderings	agrees	tests/rulings/other_engines_mtgo_4.rs::far_wanderings_needs_seven_cards_for_threshold	always counted as having threshold
+mtgo	mtgo091625	Frodo, Determined Hero	covered	tests/cards/structure_static_7.rs::frodo_prevents_damage_to_itself_during_your_turn	prevented damage in every turn
+mtgo	mtgo092325	Archfiend of Depravity	covered	tests/rulings/r_p139_resolution.rs::archfiend_of_depravity_spares_up_to_two_chosen_without_targeting	reset the game
+mtgo	mtgo092325	The Beamtown Bullies	out-of-scope		where the program shows the exiled card
+mtgo	mtgo092325	Hallowed Moonlight; Mistcaller; Living Death	agrees	tests/rulings/other_engines_mtgo_4.rs::hallowed_moonlight_and_mistcaller_exile_what_living_death_returns	the creatures came back
+mtgo	mtgo092325	City of Traitors	agrees	tests/rulings/other_engines_mtgo_4.rs::playing_a_modal_cards_land_face_sacrifices_a_city_of_traitors	the land face of a card didn't count
+mtgo	mtgo093025	Lyzolda, the Blood Witch	agrees	tests/rulings/other_engines_mtgo_4.rs::lyzolda_looks_at_the_sacrificed_creatures_colors	the creature's colors weren't seen
+mtgo	mtgo093025	Storm Elemental	covered	tests/cards/vg1a_utility.rs::vg1a_tap_and_untap_abilities; tests/cards/paper_cost_token_referents.rs::storm_elemental_pumps_only_if_the_exiled_card_is_a_snow_land	one of its activated abilities didn't work
+mtgo	mtgo100725	Endless Whispers	covered	tests/cards/rv_choices_review.rs::endless_whispers_the_chosen_opponent_gets_the_creature_at_the_end_step	the creature went to the wrong player
+mtgo	mtgo111125	Mogg Assassin	covered	tests/cards/cards5_choices_players.rs::mogg_assassin_the_opponent_chooses_the_second_target	the ability wasn't put on the stack
+mtgo	mtgo111125	Solemnity; cumulative upkeep	agrees	tests/rulings/other_engines_mtgo_4.rs::cumulative_upkeep_without_counters_costs_nothing	a cost of nothing couldn't be paid
+mtgo	mtgo111125	Lizard Blades	covered	tests/keywords/k702_151_reconfigure.rs::reconfigure_attaches_it_to_another_creature_and_it_stops_being_a_creature	the creature type stayed on an artifact creature that reconfigured
+mtgo	mtgo111825	Everlasting Torment	covered	tests/rulings/r_p074_minus_counters.rs::everlasting_torment_damage_is_wither_everywhere_and_unpreventable	only combat damage had wither
+mtgo	mtgo120225	Diaochan, Artful Beauty	agrees	tests/rulings/other_engines_mtgo_4.rs::diaochan_has_an_opponent_choose_the_second_target	didn't work
+mtgo	mtgo120225	Secret Tunnel	agrees	tests/rulings/other_engines_mtgo_6.rs::secret_tunnel_hides_tokens_too	tokens stayed blockable
+mtgo	mtgo120225	Deadly Precision; Hama, the Bloodbender	agrees	tests/rulings/other_engines_mtgo_8.rs::deadly_precision_cast_through_hama_keeps_its_additional_cost	cast that way, it couldn't resolve
+mtgo	mtgo120225	Hei Bai, Forest Guardian	agrees	tests/rulings/other_engines_mtgo_4.rs::hei_bai_reveals_the_whole_library_when_there_is_no_shrine	the text shown when there is no Shrine
+mtgo	mtgo120925	Ozai's Cruelty	covered	tests/cards/oracle_hardening_referents.rs::that_player_is_the_player_target	one card was discarded
+mtgo	mtgo120925	Tishana's Tidebinder	agrees	tests/rulings/other_engines_mtgo_4.rs::a_tidebinder_phasing_out_gives_the_abilities_back	phased out, it still took the abilities
+mtgo	mtgo121625	Volrath's Shapeshifter	covered	tests/cards/m_volraths_shapeshifter.rs::it_has_the_full_text_of_the_top_creature_card_and_keeps_discarding	implemented anew: no situation given
+mtgo	mtgo121625	Sirocco	covered	tests/rulings/one_player_chooses_for_several.rs::siroccos_target_decides_for_every_card_before_paying_or_discarding	implemented anew: no situation given
+mtgo	mtgo121625	Library of Leng	covered	tests/actions/a701_009_discard.rs::discarding_as_a_cost_isnt_caused_by_an_effect	applied to discards as a cost
+mtgo	mtgo121625	Agatha's Soul Cauldron; Dryad Arbor	agrees	tests/rulings/other_engines_mtgo_4.rs::a_soul_cauldron_gives_dryad_arbors_mana_ability	the mana ability wasn't given
+mtgo	mtgo121625	Millstone; Whetstone; Traumatize	covered	tests/rulings/r_p103_mill_counts.rs::the_milling_player_arranges_the_milled_cards	the player couldn't arrange cards milled together
+mtgo	mtgo011326	Civil Servant	agrees	tests/rulings/other_engines_mtgo_4.rs::a_vigilant_civil_servant_cant_tap_itself	with vigilance it tapped itself
+mtgo	mtgo012026	Old-Growth Troll	covered	tests/rulings/r_p150_sacrifice.rs::old_growth_troll_returns_under_its_controller_or_stays_in_the_graveyard	reset the game in a rare case
+mtgo	mtgo012026	Channeled Dragonfire; Llanowar Elves	agrees	tests/rulings/other_engines_mtgo_4.rs::a_harmonize_creature_isnt_tapped_for_mana_too	the creature tapped for harmonize also made mana. Ours offered such a cast and then couldn't pay it: fixed
+mtgo	mtgo012026	Opposition Agent; Mindslaver	agrees	tests/rulings/other_engines_mtgo_4.rs::an_opposition_agents_controller_may_fail_to_find	something had to be found
+mtgo	mtgo012026	Planar Nexus; Everywhere tokens	covered	tests/rulings/r_p057_land_types.rs::planar_nexus_is_every_nonbasic_land_type_in_every_zone; tests/cards/tokens_copies_more.rs::overlord_of_the_hauntwoods_everywhere_is_every_basic_land_type	how they have the land types
+mtgo	mtgo020326	Insidious Roots; Mosswood Dreadknight	agrees	tests/rulings/other_engines_mtgo_4.rs::an_adventure_cast_from_the_graveyard_is_a_creature_card_leaving_it	didn't trigger for the Adventure
+mtgo	mtgo021026	Grave Scrabbler	covered	tests/keywords/k702_035_madness.rs::abilities_can_check_whether_the_madness_cost_was_paid	didn't trigger
+mtgo	mtgo021026	Voldaren Bloodcaster	covered	tests/rulings/r_p226_token_created.rs::voldaren_bloodcaster_checks_five_blood_tokens_as_it_triggers_and_resolves	didn't transform
+mtgo	mtgo021026	Lynde, Cheerful Tormentor	covered	tests/cr/r608_002d_only_possible_choices_after_you_may.rs::lynde_offers_only_opponents_a_curse_can_be_attached_to	didn't work with several opponents
+mtgo	mtgo022426	Burning-Rune Demon	covered	tests/cards/zones_dig_search.rs::burning_rune_demon_opponent_chooses_which_goes_to_hand	didn't work
+mtgo	mtgo022426	Cursed Scroll	agrees	tests/rulings/other_engines_mtgo_4.rs::a_split_card_has_the_name_of_either_half	a split card's names didn't match
+mtgo	mtgo022426	Hezrou	agrees	tests/rulings/other_engines_mtgo_4.rs::demonic_stench_shrinks_every_creature_that_blocked	only the last opponent's creatures were affected
+mtgo	mtgo022426	Inkfathom Witch	covered	tests/rulings/r_p160_shapechange.rs::inkfathom_witch_affects_only_unblocked_creatures	affected creatures before blocks
+mtgo	mtgo022426	Kangee, Sky Warden	agrees	tests/rulings/other_engines_mtgo_8.rs::kangee_blocks_while_another_player_is_attacked_too	didn't trigger when another player was attacked as well as its controller
+mtgo	mtgo022426	The Ozolith	agrees	tests/rulings/other_engines_mtgo_4.rs::an_ozolith_destroyed_in_response_moves_no_counters	the counters were put though the Ozolith was gone
+mtgo	mtgo022426	Day's Undoing; Memory	covered	tests/rulings/r_p060_wheels.rs::an_empty_hand_still_shuffles_the_library	an empty graveyard meant no shuffle
+mtgo	mtgo030326	Colossal Grave-Reaver	agrees	tests/rulings/other_engines_mtgo_4.rs::a_grave_reaver_that_left_still_returns_a_creature	gone, it stopped the game
+mtgo	mtgo030326	Out of the Tombs	agrees	tests/rulings/other_engines_mtgo_4.rs::out_of_the_tombs_without_a_creature_card_loses_the_game	reset the game without a creature card
+mtgo	mtgo030326	Saw in Half	agrees	tests/rulings/other_engines_mtgo_4.rs::two_halves_of_a_legend_that_both_die_need_no_choice	two halves dying at once stopped the game
+mtgo	mtgo031026	Doubling Cube	agrees	tests/rulings/other_engines_mtgo_4.rs::hundreds_of_mana_are_doubled	wrong beyond 256 mana
+mtgo	mtgo031026	Essence Channeler	covered	tests/rulings/r_p063_flying.rs::essence_channeler_puts_the_same_counters_it_had_of_each_kind	reset the game
+mtgo	mtgo031026	The Eternity Elevator	agrees	tests/rulings/other_engines_mtgo_8.rs::three_hundred_mana_can_be_added_and_spent_at_once	wrong amounts of mana above 256 (a later note says so of any mana)
+mtgo	mtgo031026	Shaile, Dean of Radiance	covered	tests/cards/history_filters_4.rs::shaile_counts_only_creatures_that_entered_under_your_control_this_turn	put counters on every creature
+mtgo	mtgo031026	Shared Fate	covered	tests/cards/c4_exiled_by_player.rs::shared_fate_exiles_an_opponents_top_card_face_down_for_the_drawing_player	didn't work
+mtgo	mtgo031026	Sigarda, Host of Herons; Cataclysm	agrees	tests/rulings/other_engines_mtgo_4.rs::your_own_cataclysm_makes_you_sacrifice_despite_sigarda	protected from its controller's own spell
+mtgo	mtgo031026	Dress Down; Phyrexian Metamorph; Arcbound Ravager	agrees	tests/rulings/other_engines_mtgo_4.rs::no_as_enters_ability_works_under_dress_down	'as this enters' and 'enters with' still applied
+mtgo	mtgo041426	Clear the Land	covered	tests/cards/dig_grammar_review.rs::clear_the_land_each_player_puts_their_own_lands_onto_the_battlefield	the lands entered untapped
+mtgo	mtgo041426	Spirit Cairn; Rielle, the Everwise	covered	tests/rulings/r_p083_discard.rs::cleanup_discard_triggers_get_priority_and_another_cleanup_step	no priority in the cleanup step after a trigger
+mtgo	mtgo041426	Death Kiss	agrees	tests/rulings/other_engines_mtgo_4.rs::death_kiss_doubles_the_attackers_power	doubled its own power
+mtgo	mtgo041426	Doorkeeper Thrull	agrees	tests/rulings/other_engines_mtgo_4.rs::doorkeeper_thrull_doesnt_stop_leaving_the_graveyard	stopped triggers for leaving the graveyard
+mtgo	mtgo041426	Channeled Dragonfire	agrees	tests/rulings/other_engines_mtgo_8.rs::harmonize_with_mana_in_the_pool_may_still_tap_a_creature	with mana in the pool, no creature could be tapped for harmonize (an earlier note: mana worth the reduction was spent instead)
+mtgo	mtgo041426	Reins of the Vinesteed	covered	tests/rulings/r_residue_enchant_equip_returns.rs::reins_of_the_vinesteed_may_return_to_a_creature_sharing_any_type	locked the game
+mtgo	mtgo041426	Riptide Gearhulk	agrees	tests/rulings/other_engines_mtgo_4.rs::riptide_gearhulk_tucks_a_permanent_of_each_opponent	reset the game with several targets
+mtgo	mtgo042126	Rohirrim Chargers	covered	tests/cards/zones_dig_attach_misc.rs::rohirrim_chargers_attaches_the_equipment_found_to_the_exerted_creature	didn't work
+mtgo	mtgo042126	Amulet of Safekeeping	agrees	tests/rulings/other_engines_mtgo_4.rs::amulet_of_safekeeping_taxes_every_storm_copy	mishandled storm's copies
+mtgo	mtgo042126	Battlefield Scrounger	agrees	tests/rulings/other_engines_mtgo_8.rs::cards_put_on_the_bottom_as_a_cost_are_arranged_by_their_owner	the owner couldn't arrange the cards put on the bottom of the library
+mtgo	mtgo042126	Kozilek's Command	covered	tests/rulings/r_p060_targets.rs::kozilek_command_does_as_much_as_it_can	one illegal target stopped the other mode
+mtgo	mtgo042126	Reverent Silence	agrees	tests/rulings/other_engines_mtgo_4.rs::reverent_silence_for_six_life	the alternative cost didn't work
+mtgo	mtgo042126	Wildvine Pummeler	agrees	tests/rulings/other_engines_mtgo_4.rs::vivid_counts_only_your_colors	counted every player's permanents
+mtgo	mtgo042826	Kozilek, the Broken Reality	agrees	tests/rulings/other_engines_mtgo_4.rs::kozilek_manifests_the_one_card_a_player_has	went wrong with one card in hand
+mtgo	mtgo042826	Grizzly Bears; Hill Giant	covered	tests/actions/a701_060_suspect.rs::a_suspected_creature_has_menace_and_cant_block	suspected creatures had no menace and could block
+mtgo	mtgo050526	Zimone, Infinite Analyst	agrees	tests/rulings/other_engines_mtgo_6.rs::zimone_reduces_a_prepared_spell_with_x	didn't reduce a prepared spell with {X}
+mtgo	mtgo051226	Ancestral Recall; Reanimate	covered	tests/rulings/r_s13_prepared.rs::the_prepare_spells_name_can_be_chosen_as_a_card_name	the name of some prepare spells couldn't be chosen as a card name
+mtgo	mtgo051226	Molten Primordial	covered	tests/rulings/gap_targeting.rs::molten_primordial_one_target_per_opponent	didn't work
+mtgo	mtgo052626	Glimpse of Tomorrow	covered	tests/rulings/r_p090_onto_battlefield.rs::glimpse_of_tomorrow_counts_tokens_which_dont_affect_the_reveal	didn't count tokens
+mtgo	mtgo052626	Reins of Power	covered	tests/cards/choices_4_objects.rs::reins_of_power_you_and_that_opponent_swap_creatures	didn't work
+mtgo	mtgo061626	Kheru Spellsnatcher; Mizzix's Mastery; Eye of the Storm	agrees	tests/rulings/other_engines_mtgo_8.rs::a_split_card_taken_or_copied_is_cast_as_either_half_and_never_fused; tests/rulings/other_engines_mtgo_2.rs::a_copy_of_a_split_card_can_be_cast_as_either_half	split cards and fuse were mishandled; no more is said
+mtgo	mtgo061626	Archivist of Gondor	agrees	tests/rulings/other_engines_mtgo_4.rs::the_monarch_of_an_archivists_controller_draws	didn't work
+mtgo	mtgo061626	Gemcutter Buccaneer	agrees	tests/rulings/other_engines_mtgo_4.rs::treasures_are_equipment_under_gemcutter_buccaneer	didn't work
+mtgo	mtgo061626	Lightning Bolt	agrees	tests/rulings/other_engines_mtgo_5.rs::the_turn_of_a_player_who_concedes_goes_on	the turn ended at once
+mtgo	mtgo062326	Ledger Shredder	agrees	tests/rulings/other_engines_mtgo_4.rs::ledger_shredder_counts_each_players_spells_alone	counted the spells of all players together
+mtgo	mtgo062326	Sylvan Primordial	covered	tests/rulings/r_p182_triggers.rs::sylvan_primordial_targets_each_opponent_and_counts_what_it_destroyed	a target for each opponent didn't work
+mtgo	mtgo062326	Laelia, the Blade Reforged	agrees	tests/rulings/other_engines_mtgo_4.rs::laelia_triggers_for_each_card_cascade_exiles	one trigger for all cards cascade exiles
+mtgo	mtgo062326	Moonmist	out-of-scope		reset the game: no situation given
+mtgo	mtgo063026	The Scarlet Witch	agrees	tests/rulings/other_engines_mtgo_4.rs::the_scarlet_witch_reduces_an_x_spell_big_enough	X spells weren't reduced
+mtgo	mtgo063026	Rain of Riches; Alchemist's Talent	agrees	tests/rulings/other_engines_mtgo_6.rs::mana_of_other_artifacts_isnt_from_a_treasure	counted mana of other artifacts
+mtgo	mtgo063026	Butcher Orgg	agrees	tests/rulings/other_engines_mtgo_6.rs::butcher_orgg_attacks_a_player_without_creatures	reset the game when the player had no creature
+mtgo	mtgo063026	Rhino, Terrible Trampler	covered	tests/cards/other_target_of_another_kind.rs::an_artifact_creature_can_be_both_targets	choosing targets crashed the game
+mtgo	mtgo063026	Distant Memories	covered	tests/rulings/r_p180_tutors.rs::distant_memories_opponents_decide_in_turn_order_about_a_face_up_card	stopped the game
+mtgo	mtgo071426	Taskmaster, Mercenary Mimic	agrees	tests/rulings/other_engines_mtgo_5.rs::taskmaster_can_use_the_power_up_ability_of_each_creature_he_copies	one power-up ability in the whole game. CR 602.5c limits only the ability as acquired from that creature: another creature's is new, and the same creature's, copied again, stays used up here (no rule says so outright)
+mtgo	mtgo071426	Super-Soldier Serum	agrees	tests/rulings/other_engines_mtgo_4.rs::super_soldier_serum_triggers_for_a_block_too	didn't trigger for a block
+mtgo	mtgo072826	Karn, the Great Creator	agrees	tests/rulings/other_engines_mtgo_6.rs::a_controlled_players_karn_finds_nothing_outside_the_game	the player controlling another one could take cards from their sideboard
+mtgo	mtgo080426	Dargo, the Shipwrecker	agrees	tests/rulings/other_engines_mtgo_4.rs::dargo_ignores_sacrificed_lands	counted lands
+mtgo	mtgo080426	New Blood	differs	tests/cards/statics_characteristics_2.rs::new_blood_changes_a_creature_type_to_vampire	Magic Online's version differs: it leaves out the change of the creature's text (a later note says so), which happens here
+mtgo	mtgo080426	Nick Fury, Agent of S.H.I.E.L.D.	covered	tests/cards/vg2c_counters_2.rs::vg2c_counters_misc	the leftover cards weren't put on the bottom of the library
+mtgo	mtgo080426	Mindclaw Shaman; Master of Predicaments	covered	tests/rulings/r_s22_mindclaw.rs::mindclaw_shaman_casts_without_paying_but_additional_costs_are_paid; tests/cards/choices_guesses.rs::master_of_predicaments_the_damaged_player_guesses	implemented anew: no situation given
+mtgo	mtgo080426	Role Reversal	agrees	tests/rulings/other_engines_mtgo_4.rs::a_kindred_enchantment_shares_only_a_permanent_type	kindred counted as a shared type
+mtgo	mtgo080426	Karn Liberated	agrees	tests/rulings/other_engines_mtgo_5.rs::a_restarted_game_knows_nothing_of_the_monarch_and_the_spells_cast_before	in the restarted game no one could be made the monarch, and a first Once Upon a Time still cost mana
+mtgo	mtgo080426	Overwhelming Splendor	agrees	tests/rulings/other_engines_mtgo_4.rs::creatures_that_lost_ascend_dont_give_the_blessing	creatures without abilities still gave the blessing
+mtgo	mtgo080426	The Mightstone and Weakstone	agrees	tests/rulings/other_engines_mtgo_5.rs::mana_without_a_restriction_stays_apart_from_restricted_mana	unrestricted mana took on the restriction of other mana in the pool
+mtgo	mtgo081126	Academic Dispute	agrees	tests/rulings/other_engines_mtgo_4.rs::academic_dispute_learns_also_without_giving_reach	no learn without reach
+mtgo	mtgo081126	Bösium Strip	agrees	tests/rulings/other_engines_mtgo_4.rs::bosium_strip_casts_either_half_of_a_split_card	split cards were mishandled
+mtgo	mtgo081126	Pyre of Heroes	covered	tests/rulings/r_p101_permanents.rs::pyre_of_heroes_uses_the_sacrificed_back_faces_types_and_its_mana_value	found the wrong creature type
+mtgo	mtgo081826	Sacred Ground	agrees	tests/rulings/other_engines_mtgo_4.rs::sacred_ground_returns_a_land_an_opponent_had_you_sacrifice	didn't trigger for a sacrifice
+mtgo	mtgo081826	Dog Umbra	covered	tests/cards/statics_characteristics_2.rs::dog_umbra_has_umbra_armor_only_on_its_controllers_creature	didn't work on its controller's own creature
+mtgo	mtgo081826	Loki Laufeyson	agrees	tests/rulings/other_engines_mtgo_4.rs::loki_copies_only_his_controllers_next_small_spell	triggered for the wrong player
+mtgo	mtgo081826	The Mindskinner	agrees	tests/rulings/other_engines_mtgo_4.rs::the_mindskinner_prevents_only_your_sources_damage	applied to every source
+mtgo	mtgo081826	Promise of Loyalty	covered	tests/rulings/r_residue_misc_2a_control.rs::promise_of_loyalty_everyone_keeps_one_and_the_promise_follows_the_creature	no creature had to be chosen
+mtgo	mtgo081826	Puca's Covenant	covered	tests/cards/roundtrip_probe_1.rs::pucas_covenant_cant_return_the_creature_that_died	could return the creature that died
+mtgo	mtgo082526	Emberwilde Djinn	agrees	tests/rulings/other_engines_mtgo_4.rs::a_player_may_leave_the_emberwilde_djinn_where_it_is	declining reset the game
+mtgo	mtgo082526	Outmaneuver	covered	tests/rulings/r_p081_blocked_state.rs::outmaneuver_damages_the_player_even_without_the_blockers	reset the game
+mtgo	mtgo090826	Braids, Conjurer Adept	covered	tests/cards/sweep_long_tail_hand.rs::braids_lets_each_player_put_a_card_on_their_upkeep	the cards went to Braids' controller
+mtgo	mtgo092226	Emperor of Bones; Agatha's Soul Cauldron	agrees	tests/rulings/other_engines_mtgo_4.rs::an_emperor_of_bones_returns_only_what_it_exiled_itself	returned a creature the Cauldron exiled
+mtgo	mtgo092226	Armored Skyhunter	agrees	tests/rulings/other_engines_mtgo_4.rs::armored_skyhunter_taking_nothing_puts_all_six_on_the_bottom	the cards stayed on top if none was taken
+mtgo	mtgo092226	Loot, the Pathfinder; Badgermole Cub	agrees	tests/rulings/other_engines_mtgo_4.rs::a_badgermole_cub_adds_mana_for_loots_exhaust_ability	no additional mana
+mtgo	mtgo092226	Venom, Deadly Devourer	agrees	tests/rulings/other_engines_mtgo_6.rs::venom_counts_the_exiled_cards_toughness_not_its_power	the wrong number of counters
+mtgo	mtgo092926	Etched Slith	agrees	tests/rulings/other_engines_mtgo_4.rs::an_etched_slith_can_take_an_opponents_energy	couldn't remove an energy counter
+mtgo	mtgo092926	Kami of Jealous Thirst	agrees	tests/rulings/other_engines_mtgo_4.rs::the_kami_of_jealous_thirst_is_free_after_three_draws	couldn't be activated after three draws
+mtgo	mtgo101326	Mindslaver; Emrakul, the Promised End	covered	tests/cr/r723_controlling_players.rs::the_controller_sees_what_the_player_sees_but_not_cards_outside_the_game	as the entry on Emrakul of September 2024
+mtgo	mtgo101326	Day's Undoing	covered	tests/cr/r724_ending_turns.rs::ending_the_turn_exiles_the_stack_and_skips_to_the_cleanup_step	gave priority in the cleanup step
+mtgo	mtgo101326	Cease // Desist	agrees	tests/rulings/other_engines_mtgo_4.rs::cease_exiles_from_one_graveyard	crashed the game
+mtgo	mtgo102026	Settle the Wreckage	agrees	tests/rulings/other_engines_mtgo_4.rs::settle_the_wreckages_lands_enter_tapped	the lands entered untapped
+mtgo	mtgo102026	Consign to Memory; Chance for Glory	agrees	tests/rulings/other_engines_mtgo_4.rs::a_delayed_triggered_ability_can_be_countered	couldn't target it
+mtgo	mtgo110326	Charmed Pendant	covered	tests/cards/c4_mana_symbols.rs::charmed_pendant_adds_one_mana_for_each_colored_symbol_of_the_milled_card	added no mana
+mtgo	mtgo110326	Fiendish Duo; Gisela, Blade of Goldnight	covered	tests/cards/replacements_damage.rs::fiendish_duo_and_curse_of_bloodletting_double_damage_to_players; tests/cards/replacement_grammar_damage.rs::gisela_doubles_damage_to_opponents_and_halves_damage_to_you	doubled damage to every player
+mtgo	mtgo110326	Grizzly Bears	agrees	tests/rulings/other_engines_mtgo_4.rs::players_get_priority_in_a_declare_attackers_step_without_attackers	no priority in the declare attackers step without attackers
+mtgo	mtgo110326	Parapet Thrasher	covered	tests/cards/conditions_referents_2.rs::target_artifact_that_opponent_controls_parapet_thrasher	the first mode couldn't be chosen though the damaged opponent controlled an artifact
+mtgo	mtgo110326	Pulsemage Advocate	covered	tests/rulings/r_p157_targets.rs::pulsemage_advocate_needs_one_opponent_with_three_cards_and_your_creature_card	cards of several graveyards could be targeted
+mtgo	mtgo110326	Shaman's Trance	covered	tests/cards/shamans_trance.rs::you_may_flash_back_an_opponents_card	implemented anew: no situation given
+mtgo	mtgo110326	Zuko, Conflicted	covered	tests/rulings/r_p093_misc.rs::zuko_under_an_opponents_control	reset the game
+mtgo	mtgo111026	Ajani's Pridemate; Rampaging Ferocidon; Healing Salve	agrees	tests/rulings/other_engines_mtgo_5.rs::a_player_who_cant_gain_life_triggers_no_life_gain	'whenever you gain life' triggered for a player who can't gain life
+mtgo	mtgo111026	Portent	agrees	tests/rulings/other_engines_mtgo_4.rs::you_order_the_cards_portent_shows_you_of_an_opponent	the opponent ordered the cards
+mtgo	mtgo111026	Shinen of Life's Roar	agrees	tests/rulings/other_engines_mtgo_4.rs::every_creature_able_to_block_shinen_must	only one creature had to block
+mtgo	mtgo111726	Nine-Lives Familiar	agrees	tests/rulings/other_engines_mtgo_4.rs::a_nine_lives_familiar_cast_has_eight_counters	entered without counters
+mtgo	mtgo111726	Invoke Calamity	agrees	tests/rulings/other_engines_mtgo_4.rs::invoke_calamity_casts_two_spells_at_most	more than two spells could be cast
+mtgo	mtgo111726	Thaumaton Torpedo	agrees	tests/rulings/other_engines_mtgo_4.rs::thaumaton_torpedo_is_cheaper_after_a_spacecrafts_attack	cheaper after any attack
+mtgo	mtgo120126	Glorfindel, Dauntless Rescuer	covered	tests/cards/reflexive_modal_4.rs::glorfindel_chosen_mode_then_gets_plus_one	no +1/+1
+mtgo	mtgo120126	Q, Stacking the Deck	out-of-scope		the card isn't supported yet
+mtgo	mtgo120126	Synthetic Destiny	covered	tests/rulings/r_p163_zones.rs::synthetic_destiny_creatures_enter_simultaneously	didn't work
+mtgo	mtgo120826	Julian Bashir, Frontier Doctor	agrees	tests/rulings/other_engines_mtgo_5.rs::a_color_identity_counts_both_halves_and_no_other_colors	had more colors than white in its color identity
+mtgo	mtgo120826	Sothera, the Supervoid	agrees	tests/rulings/other_engines_mtgo_6.rs::sothera_exiles_the_opponents_creatures_and_returns_one	didn't work
