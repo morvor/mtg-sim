@@ -9,7 +9,7 @@ use mtg_engine::ability::AbilityKind;
 use mtg_engine::decision::{Action, Decision};
 use mtg_engine::keywords::KeywordKind;
 use mtg_engine::kwa::evidence_forage::ALT_COST_METHOD;
-use mtg_engine::object::{CastMethod, Zone};
+use mtg_engine::object::{CastMethod, ObjKind, Zone};
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
 use mtg_engine::*;
@@ -151,6 +151,57 @@ fn two_collections_of_evidence_are_of_different_cards() {
             assert_eq!(exiled(&t).len(), cards.len(), "{cards:?}");
         }
     }
+}
+
+/// Camellia, the Seedmiser ("{2}, Forage: ...") with a Treasure and Lotus Petal to pay the {2} and
+/// two cards in the graveyard: the third to forage with is the Petal. The Treasure isn't a card
+/// and can't leave the graveyard, so with a Mountain rather than the Petal there are only two.
+#[test]
+fn a_token_sacrificed_for_mana_isnt_a_card_to_forage_with() {
+    cr!("108.2b", "111.8", "601.2g", "602.2b", "701.61a");
+    supported("Camellia, the Seedmiser");
+    for (source, payable) in [("Mountain", false), ("Lotus Petal", true)] {
+        let (mut t, _) = graveyard(&["Forest"]);
+        t.lands(P0, "Mountain", 1);
+        let strike = t.hand(P0, "Strike It Rich");
+        t.cast(P0, strike).go();
+        t.resolve();
+        let treasure = t.named_on_battlefield("Treasure Token")[0];
+        t.battlefield(P0, source);
+        let camellia = t.battlefield(P0, "Camellia, the Seedmiser");
+        let (listed, i) = offered(&mut t, camellia);
+        assert_eq!(listed, payable, "{source}");
+        let r = t.activate(P0, camellia, i, &[]);
+        assert_eq!(r.is_ok(), payable, "{source}");
+        assert_eq!(t.on_battlefield(treasure), !payable, "{source}");
+        if payable {
+            assert_eq!(exiled(&t), ["Forest", "Lotus Petal", "Strike It Rich"]);
+            let candidates = t.asked().iter().find_map(|(_, d)| match d {
+                Decision::ChooseEntities { candidates, .. } => Some(candidates.len()),
+                _ => None,
+            });
+            assert_eq!(candidates, Some(3));
+        }
+    }
+}
+
+/// Nor is a token evidence, whatever its mana value: one that's a copy of Scaled Wurm, of mana
+/// value 8, sacrificed to Ashnod's Altar as Extract a Confession ("... you may collect evidence
+/// 6.") is cast.
+#[test]
+fn a_token_sacrificed_for_mana_isnt_evidence() {
+    cr!("108.2b", "111.8", "601.2g", "701.59a");
+    supported("Extract a Confession");
+    let (mut t, _) = graveyard(&["Hill Giant", "Grizzly Bears"]);
+    t.lands(P0, "Swamp", 1);
+    t.battlefield(P0, "Ashnod's Altar");
+    let token = t.battlefield(P0, "Scaled Wurm");
+    t.g.objects[token.0 as usize].kind = ObjKind::Token;
+    let spell = t.hand(P0, "Extract a Confession");
+    t.cast(P0, spell).kicked(true).go();
+    assert!(asked_to_pay(&t, "collect evidence"));
+    assert!(!t.on_battlefield(token));
+    assert_eq!(exiled(&t), ["Grizzly Bears", "Hill Giant"]);
 }
 
 /// Hedge Whisperer ("{3}{G}, {T}, Collect evidence 4: ...") with three lands and Molt Tender

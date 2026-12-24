@@ -114,7 +114,7 @@ fn exiled_filter(part: &CostPart) -> Option<&Filter> {
             zone: ZoneKind::Graveyard,
             ..
         } => Some(filter),
-        CostPart::Forage => Some(&Filter::Any),
+        CostPart::Forage => Some(&Filter::Card),
         _ => None,
     }
 }
@@ -233,7 +233,7 @@ impl Takes {
         }
         if !out.evidence.0.is_empty() {
             let of_value = |c: ObjectId| (g.mana_value_of(c), c);
-            out.evidence.1 = cards(&Filter::Any).into_iter().map(of_value).collect();
+            out.evidence.1 = cards(&Filter::Card).into_iter().map(of_value).collect();
             out.evidence.1.sort_by_key(|(n, _)| std::cmp::Reverse(*n));
         }
         let own_card = out

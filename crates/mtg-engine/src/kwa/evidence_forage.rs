@@ -39,15 +39,14 @@ fn total_mana_value(g: &Game, cards: &[ObjectId]) -> u32 {
 }
 
 /// The cards in `p`'s graveyard that could be exiled to forage or collect evidence, other
-/// than `excluded`: as a permanent enters, not those entering or leaving along with it (CR
-/// 614.13a).
+/// than `excluded`: not a token just sacrificed for mana, which isn't a card (CR 108.2b) and
+/// can't leave the graveyard (CR 111.8), and as a permanent enters, not those entering or
+/// leaving along with it (CR 614.13a).
 fn exilable(g: &Game, p: PlayerId, excluded: &[ObjectId]) -> Vec<ObjectId> {
-    g.player(p)
-        .graveyard
-        .iter()
-        .copied()
-        .filter(|c| !excluded.contains(c) && !changing_zones_with_entering(g, *c))
-        .collect()
+    let free = |c: &ObjectId| {
+        !excluded.contains(c) && !g.obj(*c).is_token() && !changing_zones_with_entering(g, *c)
+    };
+    g.player(p).graveyard.iter().copied().filter(free).collect()
 }
 
 /// Whether cards with the mana values `values` are enough to collect evidence N for each N of
