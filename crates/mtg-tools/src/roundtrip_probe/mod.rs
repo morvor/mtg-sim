@@ -15,8 +15,8 @@
 //! * the text level ([`text`]): the rendering aligned with the Oracle text ([`align`]), and
 //!   each difference classified by what it touches;
 //! * the compiled ability, for what the round trip can't see and so also on passing cards:
-//!   pronouns and "that [noun]" bound to the wrong object ([`referent`]) and the zone an
-//!   ability functions from ([`crate::referent_sweep::text_zone`]).
+//!   pronouns, "that [noun]" and "another" bound to the wrong object ([`referent`]) and the
+//!   zone an ability functions from ([`crate::referent_sweep::text_zone`]).
 
 mod align;
 mod known;
@@ -601,7 +601,7 @@ fn recall(ranked: &[(f64, &Probed)], idioms: &Idioms) {
         }
     );
     for n in [100, 250, 500, 1000] {
-        let at = ranked.get(n).map_or(0.0, |r| r.0);
+        let at = ranked.get(n - 1).map_or(0.0, |r| r.0);
         println!(
             "  would rank among the first {n}: {}",
             seen.iter().filter(|s| **s >= at && **s > 0.0).count()
@@ -650,8 +650,8 @@ mod tests {
         assert!(n >= KNOWN_FOUND, "{n} of {} found", found.len());
     }
 
-    const KNOWN_IN_ABILITY: usize = 65;
-    const KNOWN_FOUND: usize = 59;
+    const KNOWN_IN_ABILITY: usize = 67;
+    const KNOWN_FOUND: usize = 60;
 
     #[test]
     fn words_with_rules_weight_are_hits() {

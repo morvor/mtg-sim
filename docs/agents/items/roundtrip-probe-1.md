@@ -73,7 +73,8 @@ supported cards mismatched (3,281 after this item).
     Last Yew (against its ruling), Jackdaw Savior, Puca's Covenant, Illicit Masquerade, Blade of
     Shared Souls. Register: `another-target-than-the-triggering-object` (provisional).
   - "them" and "those creatures" after several targets were only the last: Don & Leo, Problem
-    Solvers (the exiled artifact never came back), Arm the Cathars.
+    Solvers (the exiled artifact never came back), Arm the Cathars. ("Those creatures" leaves out
+    a target artifact or land named before them; no card has one.)
 - No other compiled ability changed (the whole pool's compiled abilities compared before and after).
 
 ## Plan for the roundtrip-pairs items
@@ -86,7 +87,7 @@ parser and renderer change), and update the ranges below.
    read here, most by their differences only).
 2. `roundtrip-pairs-8`: ranks 251-500 (about 205 unread).
 3. `roundtrip-pairs-9` and `-10`: ranks 501-1000 (about 420 unread).
-4. Then stop and look at the yield: of the known bugs 50 of 65 would be in the first 1,000. If
+4. Then stop and look at the yield: of the known bugs 49 of 67 would be in the first 1,000. If
    the items for ranks 501-1000 confirm fewer than 2 bugs each, the remaining flagged cards
    (about 550 unread) and the 1,645 unflagged mismatches are renderer work, not bug hunting, and
    a random 100 of them is enough to say so.

@@ -1,11 +1,14 @@
-//! Pronouns the round trip can't tell apart: it reads "that creature" and "it" alike, and
-//! accepts the object itself (`~it`) or another object (`it`) for the text's "it", so a
-//! pronoun the parser bound to the wrong object can still pass.
+//! Words for objects the round trip can't tell apart: it reads "that creature", "it" and
+//! "them" alike, accepts the object itself (`~it`) or another object (`it`) for the text's
+//! "it", and doesn't know what "another" is other than, so an ability the parser bound to the
+//! wrong object can still pass.
 //!
 //! * [`pronouns`] uses the alignment, which says what the rendering has for each "it" of the
 //!   text, and looks for the nearest thing the text names before it;
 //! * [`that_noun`] checks "that land", "that spell", ...: something the ability refers to
-//!   must be able to be one.
+//!   must be able to be one;
+//! * [`another`] looks for "another [type]" as other than a source that can't be one;
+//! * [`plural`] looks for "they" and "those creatures" as only the last of several targets.
 
 use super::align::Op;
 use super::{Hit, Kind};
@@ -348,10 +351,7 @@ pub fn another(def: &CardDef) -> Vec<Hit> {
             let on_battlefield = kind
                 .payload()
                 .and_then(|x| x.field("zone"))
-                .is_some_and(|z| {
-                    z.is_variant("AbilityZone", "Battlefield")
-                        || matches!(z.variant(), Some((_, "Battlefield")))
-                });
+                .is_some_and(|z| matches!(z.variant(), Some((_, "Battlefield"))));
             if !about {
                 continue;
             }

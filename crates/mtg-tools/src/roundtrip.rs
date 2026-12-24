@@ -122,13 +122,14 @@ have is a habit of the renderer's and counts for less.\n\
 so also on passing cards: a pronoun bound to something other than the nearest object, \"that [noun]\" where nothing \
 referred to is one, \"another\" as other than a source that can't be one, \"them\" as only the last of several targets, and the zone an ability functions from.\n\n\
 Measured Dec 24, 2026 (a card is *flagged* from score 4):\n\n\
-- Recall: 74 rows of the bug table above, recreated in `known_bugs.tsv` (`--known`). 9 weren't in the compiled ability. \
-Of the other 65, 55 are flagged (85%); 19 would rank among the first 100 hits, 37 among the first 500, 50 among the \
-first 1,000. The probe was tuned on these rows, and rows 73 and 74 were found while writing it (without them 53 of 63, 84%), \
-so expect less on bugs nobody has seen. Missed: Ulvenwald Tracker, Graveyard Trespasser, Sauron, the Necromancer, \
-Devouring Rage, Vesuva, Biotransference, Deafening Silence, Gollum, Scheming Guide and Gamble (scored too low), and Crackdown \
-Construct (a zone the text doesn't name, CR 109.2).\n\
-- False positives: 46 of the 28,795 passing cards are flagged (0.16%), none of 100 random ones (`--sample 100`, seeds 1 and 2). \
+- Recall: 74 rows of the bug table above, recreated in `known_bugs.tsv` (`--known`). 7 weren't in the compiled ability. \
+Of the other 67, 56 are flagged (84%); 19 would rank among the first 100 hits, 36 among the first 500, 49 among the \
+first 1,000. The probe was tuned on these rows, and rows 73 and 74 were found while writing it (without them 54 of 65, 83%), \
+so expect less on bugs nobody has seen. Missed, scored too low: Ulvenwald Tracker; Graveyard Trespasser; Sauron, the Necromancer; \
+Devouring Rage; Vesuva; Biotransference; Deafening Silence; Gollum, Scheming Guide; Gamble. Missed, no hit at all: Crackdown \
+Construct (a zone the text doesn't name, CR 109.2) and Tempt with Glory (whom \"for each opponent who does\" counts; the \
+old reading would pass the round trip today).\n\
+- False positives: 46 of the 28,795 passing cards are flagged (0.16%); of 100 random ones (`--sample 100`) none with seed 1, one with seed 2. \
 All 46 were read and none is a misreading. Only the checks of the compiled ability can flag a passing card, so this \
 says nothing about the text level.\n\
 - Precision: 1,636 of the 3,281 mismatching cards are flagged, and most are probably only wordings. The first 100 were \

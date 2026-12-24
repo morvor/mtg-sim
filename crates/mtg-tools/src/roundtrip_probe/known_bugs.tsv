@@ -7,8 +7,8 @@
 #           (several edits, joined by " && ", are made in order)
 #   drop:   the ability that has FIND in it left out
 #   engine: the bug wasn't in the compiled ability: nothing for a probe of it to find (why)
-1	Kinjalli's Sunwing	text	Creatures your opponents control	Nontoken creatures your opponents control
-1	Curator Beastie	text	Colorless creatures you control	Nontoken colorless creatures you control
+1	Kinjalli's Sunwing	ast	{"And":[{"Type":"Creature"},{"ControlledBy":"Opponent"}]}	{"And":[{"Type":"Creature"},"Card",{"ControlledBy":"Opponent"}]}
+1	Curator Beastie	ast	{"And":["Colorless",{"Type":"Creature"},{"ControlledBy":"You"}]}	{"And":["Colorless",{"Type":"Creature"},"Card",{"ControlledBy":"You"}]}
 2	Punishing Fire	ast	"zone":"Graveyard"	"zone":"Battlefield"
 3	Pain for All	text	any other target	any target
 4	Divert	text	 unless that spell's controller pays {2}	
@@ -53,14 +53,14 @@
 41	Vesuva	text	You may have this land enter tapped as a copy of any land on the battlefield.	This land enters tapped.\nYou may have this land enter as a copy of any land on the battlefield.
 42	Primitive Etchings	drop	reveal the first card you draw each turn"	
 43	Inquisitor Eisenhorn	drop	you may reveal the first card you draw each turn as you draw it"	
-44	Liliana's Indignation	engine		value_results::this_way_sel counted the cards wherever they went
+44	Liliana's Indignation	ast	{"Before":{"Matching":[{"Union":[{"Var":0},{"Var":9215}]},{"InZone":"Graveyard"}]}}	{"Var":0}
 45	Discerning Taste	ast	{"Before":{"Matching":[{"Union":[{"Var":0},{"Var":9215}]},{"InZone":"Graveyard"}]}}	{"Var":0}
 46	King Narfi's Betrayal	text	from each graveyard	from a graveyard
 47	Verdant Command	text	target loyalty ability of a planeswalker	target loyalty ability
 48	Shape of the Wiitigo	text	if it attacked or blocked	if this Aura attacked or blocked
 49	Regna, the Redeemer	text	your team gained life	you gained life
 50	Prized Amalgam	text	if it entered from your graveyard or you cast it from your graveyard	if it entered from a graveyard or you cast it from a graveyard
-51	Tempt with Glory	engine		whether the instruction was done was asked of the counters put
+51	Tempt with Glory	ast	{"Store":{"sel":{"Var":730},"var":1921}}, && {"If":{"cond":{"PlayerMatches":["Iterated",{"And":["Opponent","Opponent",{"Ref":{"Var":1921}}]}]}	{"Store":{"sel":{"Var":730},"var":1921}},{"Store":{"sel":"None","var":9660}}, && {"If":{"cond":"PrevHappened","otherwise":"Noop","then":{"Store":{"sel":{"Union":[{"Var":9660},{"Players":"Iterated"}]},"var":9660}}}},{"If":{"cond":{"PlayerMatches":["Iterated",{"And":["Opponent","Opponent",{"Ref":{"Var":9660}}]}]}
 52	Rakdos, Lord of Riots	engine		layers.rs checked the condition for the owner
 53	Shirei, Shizo's Caretaker	engine		triggers.rs kept the delayed trigger waiting
 54	Biotransference	ast	,{"And":[{"Type":"Creature"},"Card",{"OwnedBy":"You"},{"InZone":"Stack"}]}	
