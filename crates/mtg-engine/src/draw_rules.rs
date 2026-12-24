@@ -291,9 +291,7 @@ fn in_order(g: &Game, v: &[Effect], ctx: &Ctx) -> bool {
 /// untapped, as far as a cost is concerned (CR 122.1d; Stall for Time ruling).
 pub(crate) fn could_untap(g: &Game, o: ObjectId) -> bool {
     let x = g.obj(o);
-    x.tapped
-        && !x.phased_out
-        && !crate::prohibitions::object_cant(g, o, ObjectAction::Untapped)
+    x.tapped && !x.phased_out && !crate::prohibitions::object_cant(g, o, ObjectAction::Untapped)
 }
 
 /// Whether a player may choose to have `e` performed (a "you may draw" choice, or a cost

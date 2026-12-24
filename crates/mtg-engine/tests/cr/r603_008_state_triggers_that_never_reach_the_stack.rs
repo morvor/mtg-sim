@@ -2,9 +2,9 @@
 //! stack", and so can one that triggered and is never put on the stack: ending the turn makes
 //! it cease to exist (725.1a), and one whose controller has left the game isn't put there
 //! (800.4d; register `state-trigger-never-put-on-the-stack-triggers-again`). The same for one
-//! on the stack when its controller leaves the game (800.4a: it ceases to exist). The permanent it's an ability of is still there each time, with the same
-//! ability. Found by judge audit 3 (the engine kept such an ability from ever triggering
-//! again).
+//! on the stack when its controller leaves the game (800.4a: it ceases to exist). The
+//! permanent it's an ability of is still there each time, with the same ability. Found by
+//! judge audit 3 (the engine kept such an ability from ever triggering again).
 
 use crate::r603_audit_common::*;
 use mtg_engine::decision::Action;
@@ -57,12 +57,7 @@ fn a_state_trigger_that_ceased_to_exist_as_the_turn_ended_triggers_again() {
         t.g.discard(P1, c, None);
     }
     t.settle();
-    assert_eq!(
-        triggers_of(&t, "Veiled Crocodile"),
-        1,
-        "{}",
-        t.dump_log()
-    );
+    assert_eq!(triggers_of(&t, "Veiled Crocodile"), 1, "{}", t.dump_log());
     t.resolve_all();
     assert!(t.obj_now(crocodile).is(CardType::Creature));
 }

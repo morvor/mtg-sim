@@ -27,12 +27,17 @@ fn draws(play: impl Fn(&mut TestGame)) -> [[usize; 3]; 2] {
 
 #[test]
 fn a_card_drawn_for_each_of_several_players_is_one_instruction() {
-    cr!("121.2", "121.2a", "616.1g");
+    cr!("121.2", "121.2a");
     ruling!(
         "Alms Collector",
         "To determine whether a player is instructed to draw multiple once or instructed multiple times to draw one card, count how many times the word “draw” is used."
     );
-    for c in ["Alms Collector", "Refurbished Familiar", "Garruk, Veiled Butcher"] {
+    for c in [
+        "Alms Collector",
+        "Refurbished Familiar",
+        "Hollow Marauder",
+        "Garruk, Veiled Butcher",
+    ] {
         supported(c);
     }
     // "When this creature enters, each opponent discards a card. For each opponent who can't,
@@ -50,6 +55,16 @@ fn a_card_drawn_for_each_of_several_players_is_one_instruction() {
         familiar(t);
     };
     assert_eq!(draws(one), [[1, 0, 0], [1, 0, 0]]);
+    // "When this creature enters, any number of target opponents each discard a card. For each
+    // of those opponents who didn't discard a card with mana value 4 or greater, draw a card."
+    let marauder = |t: &mut TestGame| {
+        let marauder = t.hand(P0, "Hollow Marauder");
+        t.lands(P0, "Swamp", 7);
+        t.answer_targets(P0, &[Entity::Player(P1), Entity::Player(P2)]);
+        t.cast(P0, marauder).go();
+        t.resolve_all();
+    };
+    assert_eq!(draws(marauder), [[2, 0, 0], [1, 1, 0]]);
     // "Each opponent discards two cards. For each opponent who didn't discard two nonland
     // cards this way, you draw a card."
     let garruk = |t: &mut TestGame| {
@@ -65,8 +80,11 @@ fn a_card_drawn_for_each_of_several_players_is_one_instruction() {
 
 #[test]
 fn a_card_drawn_for_each_of_several_objects_or_flips_is_one_instruction() {
-    cr!("121.2", "121.2a", "616.1g");
-    ruling!("Alms Collector", "(including instructions to “draw a card for each. . .”)");
+    cr!("121.2", "121.2a");
+    ruling!(
+        "Alms Collector",
+        "(including instructions to “draw a card for each. . .”)"
+    );
     for c in ["Nahiri's Lithoforming", "Yusri, Fortune's Flame"] {
         supported(c);
     }
@@ -94,7 +112,7 @@ fn a_card_drawn_for_each_of_several_objects_or_flips_is_one_instruction() {
 
 #[test]
 fn a_card_drawn_by_each_ones_controller_is_one_instruction_for_a_player_who_controls_several() {
-    cr!("121.2", "121.2a", "121.2c", "616.1g");
+    cr!("121.2", "121.2a");
     ruling!(
         "Alms Collector",
         "count how many times the word “draw” is used."
@@ -133,6 +151,66 @@ fn a_card_drawn_by_each_ones_controller_is_one_instruction_for_a_player_who_cont
         t.resolve_all();
     };
     assert_eq!(draws(ceremonies), [[2, 1, 1], [1, 2, 1]]);
+}
+
+#[test]
+fn the_draws_of_a_part_that_does_more_than_draw_are_one_instruction_too() {
+    // As the user's reading of such parts has it, which is open again (user-list-dec23.md,
+    // 78): read as a sequence for each opponent, they'd be separate draws of one card.
+    cr!("121.2", "121.2a");
+    interp!("for-each-tokens-counters-life-one-event");
+    ruling!(
+        "Alms Collector",
+        "count how many times the word “draw” is used."
+    );
+    for c in [
+        "Tempt with Bunnies",
+        "Seize the Spotlight",
+        "Braids, Arisen Nightmare",
+    ] {
+        supported(c);
+    }
+    // "Draw a card and create a 1/1 white Rabbit creature token. Then each opponent may draw a
+    // card and create a 1/1 white Rabbit creature token. For each opponent who does, you draw a
+    // card and you create a 1/1 white Rabbit creature token." Both opponents do.
+    let bunnies = |t: &mut TestGame| {
+        t.answer_yes(P1, true);
+        t.answer_yes(P2, true);
+        t.lands(P0, "Plains", 3);
+        let spell = t.hand(P0, "Tempt with Bunnies");
+        t.cast(P0, spell).go();
+        t.resolve_all();
+        assert_eq!(t.named_on_battlefield("Rabbit Token").len(), 5);
+    };
+    assert_eq!(draws(bunnies), [[3, 1, 1], [2, 2, 1]]);
+    // "For each player who chose fortune, you draw a card and create a Treasure token." Both
+    // opponents do.
+    let spotlight = |t: &mut TestGame| {
+        for p in [P1, P2] {
+            t.answer(p, DecisionKind::Option, Answer::Index(1));
+        }
+        t.lands(P0, "Mountain", 3);
+        let spell = t.hand(P0, "Seize the Spotlight");
+        t.cast(P0, spell).go();
+        t.resolve_all();
+        assert_eq!(t.named_on_battlefield("Treasure Token").len(), 2);
+    };
+    assert_eq!(draws(spotlight), [[2, 0, 0], [1, 1, 0]]);
+    // "At the beginning of your end step, you may sacrifice an artifact, creature, [...]. If
+    // you do, each opponent may sacrifice a permanent of their choice that shares a card type
+    // with it. For each opponent who doesn't, that player loses 2 life and you draw a card."
+    // P0 sacrifices a land; neither opponent has one.
+    let braids = |t: &mut TestGame| {
+        t.battlefield(P0, "Braids, Arisen Nightmare");
+        let swamp = t.battlefield(P0, "Swamp");
+        t.set_step(P0, Step::PostcombatMain);
+        t.answer_yes(P0, true);
+        t.answer_choose(P0, &[Entity::Object(swamp)]);
+        t.advance_to(P0, Step::End);
+        t.resolve_all();
+        assert_eq!([P1, P2].map(|p| t.life(p)), [18, 18]);
+    };
+    assert_eq!(draws(braids), [[2, 0, 0], [1, 1, 0]]);
 }
 
 #[test]

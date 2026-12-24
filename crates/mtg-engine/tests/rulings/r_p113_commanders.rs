@@ -258,7 +258,7 @@ fn several_monitor_monitors_on_the_same_roll() {
 
 #[test]
 fn monitor_monitor_rerolls_several_dice_at_once() {
-    cr!("706.2b", "118.10");
+    cr!("706.2a");
     ruling!(
         "Monitor Monitor",
         "If you roll multiple dice at the same time, paying {1} will let you reroll any number of those dice."

@@ -24,9 +24,9 @@ every test passed.
 | Stratum | Tests | Questions | Agreed | Test wrong | Ambiguous, test and judge differ | Wrong-test bound (95%) |
 |---|---:|---:|---:|---:|---:|---|
 | manual (`tests/cards/m_*.rs`, not in audits 1 and 2) | 130 | 326 | 322 | 1 (m-098) | 1 (m-061) | < 3.6% |
-| rulings (new since Dec 2) | 30 | 112 | 109 | 0 | 1 (rul-024) | < 9.5% |
-| cr (new since Dec 2) | 15 | 50 | 47 | 0 | 1 (cr-008) | < 18.1% |
-| vg (`tests/cards/vg*`, new since Dec 2) | 15 | 80 | 80 | 0 | 0 | < 18.1% |
+| rulings (new since Dec 2) | 30 | 112 | 109 | 0 | 1 (rul-024) | < 9.6% |
+| cr (new since Dec 2) | 15 | 50 | 47 | 0 | 1 (cr-008) | < 18.2% |
+| vg (`tests/cards/vg*`, new since Dec 2) | 15 | 80 | 80 | 0 | 0 | < 18.2% |
 | register (new since Dec 2, pinning an entry decided by a worker) | 10 | 41 | 39 | 0 | 0 | < 25.9% |
 | **all** | **200** | **609** | **597** | **1** | **3** | **< 2.4%** |
 | supplementary (not counted) | 2 | 8 | 3 | 1 (Pygmy Hippo) | 1 (Pygmy Hippo) | |
@@ -56,8 +56,9 @@ for the two supplementary cases (which the session described itself), 6 adjudica
 - **Judge:** each judge worked in a directory with only `data/` (CR, Oracle cards, rulings), a lookup helper and the questions.
 - **Transcript check:** by script, all 1,122 tool calls of the 21 judges (1,096 Bash, 5 Write, 21 hand-backs) stayed inside
   that directory. No judge was discarded.
-- **Compare, adjudicate, refute:** adjudicators with full access and the web took the 12 differences, the judge's medium and low
-  answers and the cases where the judge named a point the rules leave open. Two independent refuters tried to overturn each
+- **Compare, adjudicate, refute:** adjudicators with full access and the web took the differences, the judge's medium and low answers and
+  the two supplementary cases. Seven tests whose point the user had already answered (m-078, m-100, rul-008, rul-015, rul-017, rul-019,
+  rul-027; two of the 12 differences) had no adjudicator: the session compared them with the user's recorded answer. Two independent refuters tried to overturn each
   "test wrong" verdict; an error counts only if neither could. Each reading was searched for online before it was called
   ambiguous (the judges' forum, the rules managers' and rules representatives' posts, release notes, update bulletins, the rules
   newsgroup, older editions of the CR).
@@ -135,7 +136,8 @@ Found by describers, or while fixing the tests. Each is fixed, with a regression
    entry `state-trigger-never-put-on-the-stack-triggers-again`.
 6. **"For each ..., you draw a card" was one instruction for each,** so Alms Collector never saw two or more cards. Its ruling
    (2017-08-25): "count how many times the word “draw” is used". It's now one instruction to draw that many cards (Refurbished Familiar,
-   Hollow Marauder, Martyr's Cry and others).
+   Hollow Marauder, Martyr's Cry and others). So are the draws of a part that does more than draw: Tempt with Bunnies, Seize the Spotlight,
+   Braids, Arisen Nightmare. That follows the user's reading of such parts, which item 78 asks them about again (`rul-024` below).
 7. **"For each flip you lose, Yusri deals 2 damage to you" was one damage event for each flip** (Yusri, Fortune's Flame); it's one event now.
 8. **Illusionary Mask's effect went on after the creature had been turned face up** another way and face down again ("If the creature ...
    has not been turned face up and would ...").
@@ -165,8 +167,10 @@ triggers.
 *The question.* "For each opponent who does, you draw a card and you create a 1/1 white Rabbit creature token.", with two such
 opponents: two cards and then two Rabbits together (one Food more), or a card and a Rabbit, twice (a Food with each)?
 
-*The record.* The test follows the user's decision of Nov 20 (`for-each-tokens-counters-life-one-event`), and **nothing changes until the
-user answers item 78**, which asks this. On the texts alone it's about even, and the user hasn't seen all of it:
+*The record.* The test follows the user's decision of Nov 20 (`for-each-tokens-counters-life-one-event`), and **the tokens stay as they are
+until the user answers item 78** of docs/agents/items/user-list-dec23.md, which asks this. What did change, under the same reading, is the
+other half: the two draws are now one instruction to draw two cards (engine error 6 above), which matters only with a card like Alms
+Collector. If the answer is a sequence, both go back. On the texts alone it's about even, and the user hasn't seen all of it:
 - For 3, a sequence: 608.2f's Soulfire Eruption example; Jess Dunks, who leads the rules team, on this card, Aug 2, 2026
   (https://bsky.app/profile/wotcjess.bsky.social/post/3ms4ptrpyuc2d): "it must be a sequence"; Charlotte Sable on Tempt with Discovery,
   Aug 4, 2023 (https://magicjudge.tumblr.com/post/724740766476500992).
@@ -229,14 +233,14 @@ its register entry, so they aren't counted as wrong; the rate without them is gi
 
 | Test | Question | Test | User's answer | Judge |
 |---|---|---|---|---|
-| m-078, `m_liesa_shroud_of_dusk.rs` | can the tax of 4 life be paid with 3 life left | yes | no (item 23: one payment) | yes, medium |
-| m-100, `m_liesa_shroud_of_dusk.rs` | life total; cards exiled for Ashiok | 38; 1 | 36; 3 (item 23) | 38; 1, high |
+| m-078, `m_liesa_shroud_of_dusk.rs` | can the tax of 4 life be paid with 3 life left and Ashiok, Wicked Manipulator | yes | no (item 23: one payment) | yes, medium |
+| m-100, `m_liesa_shroud_of_dusk.rs` | life total; cards left in the library of three (Ashiok exiles two for 2 of the 4 life) | 38; 1 | 36; 3 (item 23) | 38; 1, high |
 | rul-015, `one_player_chooses_for_several.rs` | can Clone copy the creature returned before it (Tempt with Immortality) | yes | no (item 22) | yes, low |
 | rul-008, `r_unpreventable_once_per_source.rs` | shield counters left after unpreventable damage from two sources at once | 8 | 9 (item 69) | 9, medium |
 | rul-027, `r_unpreventable_once_per_source.rs` | the same, with preventable damage beside it | 8 | 9 (item 69) | 9, high |
 
 For the user's information: on Liesa the judge read "that many times" as separate payments, against the new answer; on Tempt with
-Immortality it called its answer "close to a coin flip".
+Immortality it found the two readings "close to even".
 
 ## The judge's error
 
@@ -253,13 +257,14 @@ One low: `rul-015` q1. 32 medium, all agreeing with the test except where marked
 - cr: cr-001 q6; cr-008 q1, q2, q3 (differ); cr-016 q4, q5.
 - register: reg-002 q3; reg-004 q2; reg-006 q1, q3; reg-008 q1, q2; reg-010 q1, q3; reg-011 q1, q3 (differ), q4, q5.
 
-Two differences came with high confidence: `rul-024` q1 and `rul-027` q1. The adjudicators settled the agreeing ones, most from sources the
+Two differences came with high confidence: `rul-024` q1 and `rul-027` q1. The agreeing ones were settled, most from sources the
 judge couldn't see, except the three under "Agreed, but resting on a reading of the register".
 
-In 24 more tests the judge said "high" but named a reading it had to choose: m-011, m-013, m-020, m-021, m-039, m-050, m-051, m-059, m-063,
-m-065, m-069, m-074, m-094, m-100, m-102, m-105, m-120, m-132, rul-012, rul-023, vg-007, cr-001, cr-007, reg-002. Its reasoning is in the JSON.
-One is worth knowing: in `rul-012` a ruling on Dread Defiler (2016-01-22) and 608.2h read differently; the register's
-`exiled-card-power-as-it-last-existed-in-the-graveyard` covers it.
+In 24 tests, two of them also in the list above, the judge answered "high" and said in its closing message which reading, ruling or rule the
+answer rests on: m-011, m-013, m-020, m-021, m-039, m-050, m-051, m-059, m-063, m-065, m-069, m-074, m-094, m-100, m-102, m-105, m-120,
+m-132, rul-012, rul-023, vg-007, cr-001, cr-007, reg-002. All agree with the tests. Only m-039, m-100, cr-001 and reg-002 were adjudicated;
+the others weren't looked into further. One is worth knowing: in `rul-012` a ruling on Dread Defiler (2016-01-22) and 608.2h read
+differently; the register's `exiled-card-power-as-it-last-existed-in-the-graveyard` covers it.
 
 ## Hand-written cards the judge couldn't fully evaluate
 
@@ -302,8 +307,9 @@ Not acted on, 11:
 - `changing-a-target-to-a-named-one-is-choosing-it`: Spellskite and Psychic Battle.
 - `state-trigger-one-at-a-time`: who chooses the creature when several come to the state at once (that there is only one ability is settled).
 - `state-trigger-never-put-on-the-stack-triggers-again`.
-- Item 78 (Tempt with Bunnies): the evidence for both answers is under `rul-024` above. If the answer changes, the draws and tokens of
-  "for each ..., you draw a card and you create ..." become a sequence again (`simultaneous::combine_draws`).
+- Item 78 of docs/agents/items/user-list-dec23.md (Tempt with Bunnies): the evidence for both answers is under `rul-024` above. If the
+  answer changes, the draws and tokens of "for each ..., you draw a card and you create ..." become a sequence again
+  (`simultaneous::combine_draws`).
 - Item 72 (Arixmethes under Worms of the Earth): the user kept the reading without the sources under `cr-008` above.
 
 **In the engine** (docs/agents/engine-gaps.md, "Left by judge-audit-3"): Decoy Gambit, Mutalith Vortex Beast and Starving Revenant still
@@ -317,7 +323,7 @@ perform their "for each" parts one after another.
 
 **In the tests:** the seven notes listed above. And `land_equilibrium_applied_after_heart_of_yavimaya_counts_the_lands_after_the_sacrifice`
 (r616_001_reference_comparison_readings.rs) carries out Heart of Yavimaya's sacrifice before Land Equilibrium applies, against the reading
-that settles `reg-011`; the register says so already (`entries-worked-out-before-anything-moves`: "only how the engine does it").
+that settles `reg-011`; the register says so already (`replacing-instructions-run-as-the-effect-applies`: "only how the engine does it").
 
 ## Limits
 
@@ -326,4 +332,6 @@ that settles `reg-011`; the register says so already (`entries-worked-out-before
 - **The describer saw the test** and sometimes had to word an illegal scripted choice as "if the rules allow it". The judge still had to
   decide whether they do.
 - **The judge had no web access,** and where it was unsure its doubt was often one that only an official answer online settles.
-- **Sample size:** 200 tests bound the wrong-test rate at about 2.4%. The bounds of the small strata say little.
+- **What the rate is about:** this mix of tests, 130 of the 200 from the `m_*.rs` files and the rest written since Dec 2. It isn't a rate for
+  the suite's 36,684 tests, nor is the one pooled over three audits, whose samples were drawn in three ways. The bounds of the small strata
+  say little.

@@ -173,5 +173,8 @@ fn xenosquirrels_can_change_a_die_only_once() {
     interp!("die-modifier-once-for-each-die-rolled");
     // The 3 is increased and the 5 isn't; there's a counter left, but it isn't offered again.
     let once = with_xenosquirrels(2, &[true, false]);
-    assert_eq!(once, (vec![KeywordKind::Lifelink, KeywordKind::Flying], 2, 1));
+    assert_eq!(
+        once,
+        (vec![KeywordKind::Lifelink, KeywordKind::Flying], 2, 1)
+    );
 }
