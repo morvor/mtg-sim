@@ -102,6 +102,7 @@ fn the_sides_agree_on_what_becomes_of_an_entry_that_is_replaced() {
         "creature_mox_diamond_given_grumgullys_counter_before_the_discard",
         "creature_mox_diamond_given_grumgullys_counter_after_the_discard",
         "gather_specimens_takes_a_creature_mox_diamond",
+        "a_token_copy_of_mox_diamond_with_no_land_card",
         "two_vesuvas_returned_together",
         "heart_of_yavimaya_tapped_untapped_then_paid_for",
         "heart_of_yavimaya_untapped_paid_for_then_tapped",
@@ -136,6 +137,18 @@ fn damage_dealt_as_though_its_source_had_infect_isnt_compared() {
     let st = statuses("furnace_and_phyrexian_unlife");
     assert!(
         matches!(&st[..], [Status::Agree, Status::Skipped(why)] if why.contains("infect")),
+        "{st:?}"
+    );
+}
+
+#[test]
+fn a_condition_about_who_cast_it_isnt_compared_once_its_controller_changes() {
+    // Nine-Lives Familiar "enters with eight revival counters on it if you cast it.", and
+    // Gather Specimens has it enter under another player's control: the log says how the
+    // condition was for its caster.
+    let st = statuses("gather_specimens_takes_a_creature_that_counts_who_cast_it");
+    assert!(
+        matches!(&st[..], [Status::Skipped(why)] if why.contains("condition")),
         "{st:?}"
     );
 }
@@ -195,6 +208,8 @@ fn every_scenario_disagreement_is_at_a_registered_reading() {
         "doubling_season_and_noncombat_wither",
         "doubling_season_and_combat_wither",
         "melira_infect",
+        // (Skipped: `a_condition_about_who_cast_it_isnt_compared_once_its_controller_changes`.)
+        "gather_specimens_takes_a_creature_that_counts_who_cast_it",
         "notion_thief_after_a_draw_from_an_empty_library",
     ];
     let mut untriaged = Vec::new();

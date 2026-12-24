@@ -806,6 +806,22 @@ fn restriction_elsewhere(r: &RestrictionSnap, g: &Group) -> bool {
     }
 }
 
+/// Whether an effect changed under whose control the record's permanent enters (Gather
+/// Specimens), and what it enters with has a condition ("if you cast it", Nine-Lives
+/// Familiar): the log has the condition as it was for the first controller (`ReplSnap::cond`).
+fn condition_judged_for_another_controller(r: &Record) -> bool {
+    let controller = |e: &EvSnap| match e {
+        EvSnap::Move { controller, .. } => *controller,
+        _ => None,
+    };
+    let first = controller(&r.event);
+    let conditional = |e: &ObjSnap| e.repls.iter().any(|x| x.cond.is_some());
+    r.entering.as_ref().is_some_and(conditional)
+        && (r.steps.iter().map(|s| &s.event).chain(&r.results))
+            .filter(|e| matches!(e, EvSnap::Move { to, .. } if to == "battlefield"))
+            .any(|e| controller(e) != first)
+}
+
 /// Builds the reference's input for a group (without the policy, see `compare`), whose
 /// objects are `known` ([`Group::objects`]).
 pub fn translate(g: &Group, known: &[&ObjSnap]) -> Result<Translated, Skip> {
@@ -858,6 +874,11 @@ pub fn translate(g: &Group, known: &[&ObjSnap]) -> Result<Translated, Skip> {
     }
     if g.all().any(|r| r.state.objects.iter().any(|o| o.merged)) {
         return Err("a merged permanent (CR 731; not in the reference)".into());
+    }
+    if g.all().any(condition_judged_for_another_controller) {
+        return Err(
+            "a condition of how a permanent enters, logged before its controller changed".into(),
+        );
     }
     // Copies (CR 707): what the copy enters with comes from the copied object's abilities,
     // which are translated when it's a permanent (its "this permanent ..." effects apply to

@@ -135,6 +135,10 @@ fn fold_counters_put_with_a_move(v: Vec<N>) -> Vec<N> {
         .collect()
 }
 
+/// The object of a move of a token that goes elsewhere as it's created (a token copy of Mox
+/// Diamond with no land card discarded for it): each side numbers the tokens it makes itself.
+const NO_ID: u32 = 0;
+
 /// Ours: what one of our pipeline's output events is. `None`: not an event the
 /// comparison looks at (a creation, which is compared as the tokens entering).
 fn ours(e: &EvSnap, rec: &Record) -> Option<N> {
@@ -168,7 +172,7 @@ fn ours(e: &EvSnap, rec: &Record) -> Option<N> {
                 });
             }
             N::Move {
-                obj: *obj,
+                obj: if from == "nowhere" { NO_ID } else { *obj },
                 to: translate::zone(to).pipe(zname),
                 tapped: bf && *tapped,
                 counters: if bf {
@@ -357,8 +361,9 @@ fn theirs(e: &Event, state: &r::GameState) -> Option<N> {
                     obj: 0,
                 });
             }
+            let created = z.from == Zone::Outside && state.obj(z.object).is_none_or(|o| o.token);
             N::Move {
-                obj: z.object,
+                obj: if created { NO_ID } else { z.object },
                 to: zname(z.to),
                 tapped: bf && z.enter.tapped,
                 // (Elsewhere, the counters it's put there with: "exile it with a void

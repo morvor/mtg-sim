@@ -1112,6 +1112,24 @@ pub fn all() -> Vec<Scenario> {
             },
         },
         Scenario {
+            name: "gather_specimens_takes_a_creature_that_counts_who_cast_it",
+            mirrors: "cr608_003a: \"if you cast it\", judged for the player it enters under",
+            run: |t| {
+                cast(t, P1, "Gather Specimens", "Island", 6, &[]);
+                cast(t, P0, "Nine-Lives Familiar", "Swamp", 3, &[]);
+            },
+        },
+        Scenario {
+            name: "a_token_copy_of_mox_diamond_with_no_land_card",
+            mirrors: "cr614_006: a token its own \"instead\" puts into the graveyard",
+            run: |t| {
+                let saheeli = t.battlefield(P0, "Saheeli Rai");
+                let mox = t.battlefield(P0, "Mox Diamond");
+                let _ = t.activate(P0, saheeli, 1, &[o(mox)]);
+                t.resolve();
+            },
+        },
+        Scenario {
             name: "two_vesuvas_returned_together",
             mirrors: "two cards that may enter as copies, each still in the graveyard",
             run: |t| {
