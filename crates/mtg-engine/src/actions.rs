@@ -281,6 +281,10 @@ impl Game {
         self.zones.recording_entry = prev_recording;
         let before = (self.zones.batch_statics.as_ref()).and_then(|b| b.before.clone());
         self.close_batch_statics(prev_batch_statics);
+        let kept = statics.as_ref().and_then(|s| s.as_ref()?.before.clone());
+        let outer_kept = kept
+            .is_some()
+            .then(|| std::mem::replace(&mut self.zones.performing_before, kept));
         // CR 613.7m: objects entering the battlefield simultaneously get timestamps in
         // APNAP order.
         self.order_simultaneous_entries(&mut finals);
@@ -398,6 +402,9 @@ impl Game {
                 .filter_map(|(i, src)| out[i].map(|o| (o, src)))
                 .collect(),
         );
+        if let Some(outer_kept) = outer_kept {
+            self.zones.performing_before = outer_kept;
+        }
         if let Some(statics) = statics.flatten() {
             let outer = self.zones.batch_statics.replace(statics);
             self.do_waiting_instead(instead);
@@ -1333,10 +1340,18 @@ impl Game {
         // that Lich's Mirror shuffled into the library doesn't replace the life gained as
         // "your life total becomes 20".
         let statics = self.zones.batch_statics.take();
+        let performing = self.zones.performing_before.take();
+        let waiting = self.post_replacement_effects.len() > self.rider_floor;
+        let kept = performing.is_some() || statics.as_ref().is_some_and(|b| b.before.is_some());
+        self.dirty |= kept && waiting;
         let log = crate::replace_log::post_begin();
         crate::followup_loops::run(self);
         crate::replace_log::followup_end(self, log);
         self.zones.batch_statics = statics;
+        self.zones.performing_before = performing;
+        if kept && waiting {
+            self.recompute();
+        }
     }
 
     // ------------------------------------------------------------------

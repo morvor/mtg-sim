@@ -7,6 +7,7 @@
 pub const PAID_LIFE: &str = "pay life";
 
 use crate::game::{Game, Variant};
+use crate::replacement::ReplEvent;
 use crate::types::*;
 
 /// The normal starting life total (CR 119.1).
@@ -127,6 +128,111 @@ pub fn share_team_life(g: &mut Game, p: PlayerId) {
     }
 }
 
+impl Game {
+    /// Has players gain (more than 0) or lose (less than 0) life at the same time ("each
+    /// player loses 3 life", exchanged life totals), each entry an event of its own (CR
+    /// 101.4, 608.2e, 608.2f), and returns how much life each of them had the player gain or
+    /// lose. The replacement effects are offered all of these events, as they exist before any
+    /// of them (CR 614.4), what some are replaced with happens with the rest (CR 614.6), and
+    /// the players who lose the game in it lose together (CR 104.4a): two players whose
+    /// Enduring Angels can't transform both lose.
+    pub(crate) fn change_life_together(&mut self, changes: &[(PlayerId, i64)]) -> Vec<u32> {
+        let mut out = vec![0; changes.len()];
+        let amount = |n: i64| u32::try_from(n.unsigned_abs()).unwrap_or(u32::MAX);
+        let mut order: Vec<usize> = (0..changes.len())
+            .filter(|i| changes[*i].1 != 0 && self.player(changes[*i].0).in_game())
+            .collect();
+        if let [i] = order[..] {
+            let (p, n) = changes[i];
+            out[i] = if n > 0 {
+                self.gain_life(p, amount(n))
+            } else {
+                self.lose_life(p, amount(n))
+            };
+        }
+        if order.len() <= 1 {
+            return out;
+        }
+        // CR 616.1: the players choose among replacement effects in APNAP order.
+        let apnap = self.apnap();
+        order.sort_by_key(|i| apnap.iter().position(|p| *p == changes[*i].0));
+        let outer_statics = self.open_batch_statics(true);
+        let outer_waiting = self.zones.instead_waiting.replace(vec![]);
+        let log = crate::replace_log::batch_begin();
+        let mut finals: Vec<(usize, ReplEvent)> = Vec::new();
+        // Which event what's done instead belongs to.
+        let mut waiting_for: Vec<usize> = Vec::new();
+        for i in order {
+            let (player, n) = changes[i];
+            let gains = n > 0;
+            let evs = if gains {
+                let gain = ReplEvent::GainLife {
+                    player,
+                    amount: amount(n),
+                };
+                if self.cant_gain_life(player) {
+                    // CR 614.17c: an event that can't happen can be replaced only by a
+                    // self-replacement effect.
+                    let mut evs = self.replace_self_only(gain);
+                    evs.retain(|e| !matches!(e, ReplEvent::GainLife { .. }));
+                    evs
+                } else {
+                    self.replace(gain)
+                }
+            } else if self.cant_lose_life(player) {
+                continue;
+            } else {
+                self.replace(ReplEvent::LoseLife {
+                    player,
+                    amount: amount(n),
+                    from_damage: false,
+                })
+            };
+            finals.extend(evs.into_iter().map(|e| (i, e)));
+            let waiting = self.zones.instead_waiting.as_ref().map_or(0, Vec::len);
+            waiting_for.resize(waiting, i);
+        }
+        let log = crate::replace_log::batch_end(&log);
+        crate::replace_log::batch_performed(&log);
+        let instead =
+            std::mem::replace(&mut self.zones.instead_waiting, outer_waiting).unwrap_or_default();
+        if !instead.is_empty() {
+            self.keep_before();
+        }
+        // What the replacement effects left for after the event waits for all of it (CR
+        // 121.7, 615.5).
+        self.batch_hold += 1;
+        let outer_losing = self.begin_losing_together();
+        let mut changed = |g: &mut Game, i: usize, f: &mut dyn FnMut(&mut Game)| {
+            let (p, n) = changes[i];
+            let before = i64::from(g.player(p).life);
+            f(g);
+            let by = (i64::from(g.player(p).life) - before) * n.signum();
+            out[i] = out[i].saturating_add(u32::try_from(by.max(0)).unwrap_or(u32::MAX));
+        };
+        for (i, e) in finals {
+            let mut e = Some(e);
+            changed(self, i, &mut |g| {
+                if let Some(e) = e.take() {
+                    g.execute_repl_event(e);
+                }
+            });
+        }
+        for (i, instead) in waiting_for.into_iter().zip(instead) {
+            let mut instead = Some(instead);
+            changed(self, i, &mut |g| {
+                g.do_waiting_instead(instead.take().into_iter().collect());
+            });
+        }
+        self.batch_hold -= 1;
+        self.close_batch_statics(outer_statics);
+        self.end_losing_together(outer_losing);
+        self.run_post_replacement_effects();
+        crate::replace_log::followup_end(self, log);
+        out
+    }
+}
+
 /// Exchanges two players' life totals (e.g. "two target players exchange life totals").
 /// Each player gains or loses the amount of life necessary to end up with the other's
 /// former total (CR 119.5); a player who can't gain life can't make an exchange that
@@ -147,13 +253,8 @@ pub fn exchange_life_totals(g: &mut Game, a: PlayerId, b: PlayerId) -> bool {
     if blocked(g, a, la, lb) || blocked(g, b, lb, la) {
         return false;
     }
-    for (p, from, to) in [(a, la, lb), (b, lb, la)] {
-        if to > from {
-            g.gain_life(p, (to - from) as u32);
-        } else if to < from {
-            g.lose_life(p, (from - to) as u32);
-        }
-    }
+    let d = i64::from(lb) - i64::from(la);
+    g.change_life_together(&[(a, d), (b, -d)]);
     true
 }
 

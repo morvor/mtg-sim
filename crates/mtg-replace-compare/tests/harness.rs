@@ -398,35 +398,6 @@ fn an_effect_the_reference_isnt_given_is_counted() {
     );
 }
 
-/// The label for Land Equilibrium applied after Heart of Yavimaya's own effect (register
-/// `entries-worked-out-before-anything-moves`) is for a count that only the Forest sacrificed
-/// for the Heart makes fall short: had the player a land to spare, our engine's not applying
-/// Land Equilibrium would be a bug.
-#[test]
-fn what_land_equilibrium_counts_is_labelled_only_if_the_sacrificed_land_makes_the_difference() {
-    let name = "land_equilibrium_and_heart_of_yavimaya";
-    let all = scenarios::all();
-    let s = all.iter().find(|s| s.name == name).expect(name);
-    let mut recs = scenarios::run(s);
-    let disagreements = |recs: &[mtg_engine::replace_log::Record]| -> Vec<Option<&'static str>> {
-        (compare_records(recs).into_iter())
-            .filter(|c| matches!(c.status, Status::Disagree(_)))
-            .map(|c| c.reading)
-            .collect()
-    };
-    let reading = Some("entries-worked-out-before-anything-moves");
-    assert_eq!(disagreements(&recs), [reading]);
-    // The same log, but for one more land under the player's control all along.
-    for r in &mut recs {
-        let plains = (r.state.objects.iter())
-            .find(|o| o.name == "Plains" && o.controller == 1 && o.zone == "battlefield");
-        let mut spare = plains.expect("P1's Plains").clone();
-        spare.id = 9999;
-        r.state.objects.push(spare);
-    }
-    assert_eq!(disagreements(&recs), [None]);
-}
-
 /// The label for a card its owner may not have shuffled back into their library forever
 /// (register `mill-until-exiles-what-could-return-forever`) is for that effect alone: were
 /// another one missing from the choice as well, that would be a bug of our engine's.

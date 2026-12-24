@@ -1212,9 +1212,10 @@ impl Game {
     /// 2 life to less than 1 (register `life-floor-counts-life-gained-in-the-same-damage-event`).
     fn life_with_damage_event_gains(&self, p: PlayerId, from_damage: bool) -> i32 {
         let gains: i32 = if from_damage {
+            let whose = crate::life_totals::life_scope(self, p);
             self.damage_event_gains
                 .iter()
-                .filter(|(q, _)| *q == p)
+                .filter(|(q, _)| whose.contains(q))
                 .map(|(_, n)| signed(*n))
                 .fold(0, i32::saturating_add)
         } else {
@@ -2235,6 +2236,27 @@ impl Game {
             (ReplacementEvent::LoseLife(pf), ReplEvent::LoseLife { player, amount, .. }) => {
                 *amount > 0 && self.player_filter_matches(pf, *player, ctx)
             }
+            // The event that reduces the life total is the whole damage event (CR 120.4d).
+            // With a shared team life total, what a teammate loses reduces it too (CR
+            // 810.9a).
+            (
+                ReplacementEvent::LifeReducedTo { who, to },
+                ReplEvent::LoseLife {
+                    player,
+                    amount,
+                    from_damage,
+                },
+            ) => {
+                let before = self.player(*player).life;
+                let after = self
+                    .life_with_damage_event_gains(*player, *from_damage)
+                    .saturating_sub(signed(*amount));
+                after < before
+                    && after <= *to
+                    && crate::life_totals::life_scope(self, *player)
+                        .into_iter()
+                        .any(|q| self.player_filter_matches(who, q, ctx))
+            }
             // "Damage that would reduce your life total ...": with a shared team life
             // total, damage dealt to a teammate reduces it too (CR 810.9a).
             (
@@ -2747,7 +2769,12 @@ impl Game {
                     // An instruction that doesn't count the damage happens for each
                     // damage event (one counter per source, Nine Lives); shield counters
                     // are one effect for all of it (CR 122.1c).
-                    let per_event = crate::prevention::followup_each_event(&e)
+                    // So does what a static ability about a source's damage says ("If a
+                    // source you control would deal damage to an opponent", The Mindskinner).
+                    let per_event = (crate::prevention::followup_each_event(&e)
+                        || inst.is_none()
+                            && !unpreventable
+                            && crate::prevention::about_a_source(&cand.def.event))
                         && !crate::counter_rules::is_shield_prevention(&cand.key);
                     let recipient = |c: &Ctx| c.event.as_ref().map(|i| (i.object, i.player));
                     let this = recipient(&c);
@@ -3446,7 +3473,10 @@ impl Game {
                     ReplEvent::Move(m) if m.to == Zone::Battlefield => {
                         crate::entry_actions::instead_of_entering(self, m, instead)
                     }
-                    ReplEvent::Damage { .. } | ReplEvent::Destroy { .. } => {
+                    ReplEvent::Damage { .. }
+                    | ReplEvent::Destroy { .. }
+                    | ReplEvent::GainLife { .. }
+                    | ReplEvent::LoseLife { .. } => {
                         self.do_instead(instead, true);
                         vec![]
                     }
