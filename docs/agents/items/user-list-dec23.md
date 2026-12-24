@@ -76,9 +76,11 @@ Evidence against a decided reading, for final-decision-review: `conditional-atta
 90-94 (added Dec 24, from judge-audit-3): 90 `state-trigger-one-at-a-time`, 91 `state-trigger-never-put-on-the-stack-triggers-again`, 92 `changing-a-target-to-a-named-one-is-choosing-it`,
 93 `optional-action-on-each-when-some-cant`, 94 `die-modifier-once-for-each-die-rolled`.
 72 (kept): more evidence both ways in judge-audit-3's report, to be added to the entry.
+95 (added Dec 24, from roundtrip-probe-1): `another-target-than-the-triggering-object`.
 
 C. Project: 32 merge PR #4: done Dec 23, 21:07 | 33 card-data refresh once the running workers land (row 55) | 34 judge-audit-3 (row 51), roundtrip-probe-1, property-tests-3 (row 58): start | 35 RulesGuru's ~20
 unregistered questions (asked because expert Q&A corpora weren't approved) | 36 CLAUDE.md: scheduled CI and stack-diff (a worker's edit was refused by a permission check)
+37 (Dec 24, from data-refresh): conjure on paper cards (14 cards): supported (recommended), with "perpetually" and boons still deferred? Its rules are only in the Mystery Booster Commander Edition release notes (2026-08-03).
 
 Weak contradictions where the recommendation is to leave the user's answer: Araumi's encore; Corruption of Towashi; row 74; Archenemy subgames; subgame first player; conspiracies with two players; Desecrated Tomb with
 Torpor Orb (withdrawn ruling); Burning-Rune Demon; Faebloom Trick with Doubling Season; Twilight Diviner; number guesses.

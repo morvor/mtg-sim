@@ -14,6 +14,8 @@
 //! * `--check`: exit 1 if a card in `docs/roundtrip-passing.txt` no longer passes.
 //! * `--ast`: print the compiled abilities' AST of `--card`.
 //! * `--clusters N`: print the N largest mismatch clusters.
+//! * `--probe`: rank the mismatches by how likely they are misreadings rather than other
+//!   wordings (see [`crate::roundtrip_probe`] for its options).
 
 use mtg_engine::card::CardDef;
 use mtg_engine::oracle::render::compare::{check_card, normalize_unit, CardCheck};
@@ -97,10 +99,43 @@ Each was a card the compiler accepted but misread; each is fixed and has an in-g
 | \"Put a creature card from any graveyard onto the battlefield under your control. When that creature dies, its owner loses the game.\": \"its owner\" was the owner of a target the delayed ability doesn't have, so nobody lost (test in `tests/cards/roundtrip_pairs_5.rs`) | The Deck of Many Things | `patterns/r104_game_end.rs` (\"its owner\"/\"its controller\" through `effects::player_ref`: the object \"it\" is) |\n\
 | The grandeur cost \"Discard another card named ~\" was read as a card sharing a name with the object as it is now, not as a card with the printed name: with Spy Kit equipped (CR 612.7) a Grizzly Bears card could pay it (found reading the equivalence list, item register-sweep-1; test in `tests/cards/register_sweep_1.rs`) | Baru, Fist of Krosa; Korlash, Heir to Blackblade; Oriss, Samite Guardian; Page, Loose Leaf; Skoa, Embermage; Tarox Bladewing | `oracle/costs.rs` (`phrases::named_this_card`) |\n\n\
 | \"Flip a coin for each creature that isn't a Demon, Devil, or Imp. Destroy each creature whose coin comes up tails.\" destroyed each creature as its coin came up tails, so a creature another of them made indestructible (Knight Exemplar) died with it (tests for this and the row below in `tests/cards/roundtrip_pairs_6.rs`) | Rakdos, the Showstopper | `dice_coin_ext::f_whose_coin_objects` (the objects collected over the flips, one action after them; `simultaneous::adds_to_collected` reaches a flip's results) |\n\
-| \"You may reveal the top card of your library. If you do, counter that spell if it has the same mana value as the revealed card\" could be chosen with an empty library, so a spell with mana value 0 was countered (CR 608.2d: an impossible option can't be chosen) | Counterbalance | `draw_rules::can_choose` (a look at or reveal of the top cards of an empty library) |\n\n\
+| \"You may reveal the top card of your library. If you do, counter that spell if it has the same mana value as the revealed card\" could be chosen with an empty library, so a spell with mana value 0 was countered (CR 608.2d: an impossible option can't be chosen) | Counterbalance | `draw_rules::can_choose` (a look at or reveal of the top cards of an empty library) |\n\
+| \"Another target\" in a trigger about another object was other than the source: a creature that died with a +1/+1 counter could be returned by Colfenor's own trigger, against its ruling, the creature that died by Puca's Covenant (an enchantment), and the creature Blade of Shared Souls (an Equipment) is attached to could copy itself (found by the probe; tests in `tests/cards/roundtrip_probe_1.rs`) | Colfenor, the Last Yew; Jackdaw Savior; Puca's Covenant; Illicit Masquerade; Blade of Shared Souls | `patterns/other_than_trigger_object.rs` (`rebind_target`) |\n\
+| \"They\", \"them\" and \"those creatures\" after several targets named one by one were only the last of them: \"exile up to one target artifact you control and up to one target creature you control. Then return them to the battlefield\" left the artifact in exile, and \"those creatures gain vigilance\" gave it to one of three (tests in `tests/cards/roundtrip_probe_1.rs`) | Don & Leo, Problem Solvers; Arm the Cathars | `patterns/pronoun_groups.rs` (`several_targets`) |\n\n\
 Approximation the comparison accepts: \"cycle or discard\" triggers are compiled as discard \
 triggers; cycling discards the card (CR 702.29a) and such a trigger triggers once for a \
 cycled card (CR 702.29d), so the two are the same.\n\n";
+
+/// The probe's section of the report: measured with `roundtrip --probe --known` and
+/// `--sample`.
+const PROBE: &str = "## The probe\n\n\
+`roundtrip --probe` (`crates/mtg-tools/src/roundtrip_probe/`) ranks the mismatches by how likely they are \
+misreadings of the card rather than other wordings, so that the likeliest are read first. \
+`docs/agents/items/roundtrip-probe-1.hits.tsv` is its list (`--write PATH` regenerates it), a line per hit: \
+rank, score, card, ability (counted from 1 over the card's text; 0: not known), kind, the word, the text's \
+span with what only it has in brackets, what the compiled ability has there, and the earlier item that read the card, if any.\n\n\
+- *Text level*: the rendering is aligned with the Oracle text and each difference classified by what it touches: \
+a referent, \"other\", a phrase or a word with rules weight (\"unless\", \"instead\", \"may\", a zone, a duration), a player, \
+a number or X, any other word that isn't grammar, or the same words in another place. A difference many cards \
+have is a habit of the renderer's and counts for less.\n\
+- *The compiled ability*, for what the round trip can't tell apart (it reads \"it\", \"them\" and \"that creature\" alike), \
+so also on passing cards: a pronoun bound to something other than the nearest object, \"that [noun]\" where nothing \
+referred to is one, \"another\" as other than a source that can't be one, \"them\" as only the last of several targets, and the zone an ability functions from.\n\n\
+Measured Dec 24, 2026 (a card is *flagged* from score 4):\n\n\
+- Recall: 74 rows of the bug table above, recreated in `known_bugs.tsv` (`--known`). 7 weren't in the compiled ability. \
+Of the other 67, 56 are flagged (84%); 19 would rank among the first 100 hits, 36 among the first 500, 49 among the \
+first 1,000. The probe was tuned on these rows, and rows 73 and 74 were found while writing it (without them 54 of 65, 83%), \
+so expect less on bugs nobody has seen. Missed, scored too low: Ulvenwald Tracker; Graveyard Trespasser; Sauron, the Necromancer; \
+Devouring Rage; Vesuva; Biotransference; Deafening Silence; Gollum, Scheming Guide; Gamble. Missed, no hit at all: Crackdown \
+Construct (a zone the text doesn't name, CR 109.2) and Tempt with Glory (whom \"for each opponent who does\" counts; the \
+old reading would pass the round trip today).\n\
+- False positives: 46 of the 28,797 passing cards are flagged (0.16%); of 100 random ones (`--sample 100`) none or one, depending on the seed and on which cards pass. \
+All 46 were read and none is a misreading. Only the checks of the compiled ability can flag a passing card, so this \
+says nothing about the text level.\n\
+- Precision: 1,636 of the 3,279 mismatching cards are flagged, and most are probably only wordings. The first 100 were \
+read, most by the listed difference alone, and no misreading was seen in them, after the ones found while writing the probe \
+were fixed: Arm the Cathars at the text level, the five cards of row 73 by the checks of the compiled ability. That is \
+not a precision: nobody has worked the list yet. Read from the top; the rank is worth more than the flag.\n\n";
 
 /// Cards the coverage reports count: playable paper cards legal somewhere.
 pub fn counted(c: &mtg_data::scryfall::ScryfallCard) -> bool {
@@ -276,6 +311,10 @@ pub fn run(args: &[String]) {
         }
         return;
     }
+    if args.iter().any(|a| a == "--probe") {
+        super::roundtrip_probe::run(args);
+        return;
+    }
     let o = parse(args);
     if o.ast {
         for c in mtg_data::cards().iter() {
@@ -430,6 +469,7 @@ fn report(
         failing.len()
     ));
     md.push_str(FINDINGS);
+    md.push_str(PROBE);
     md.push_str("## Allowed equivalences\n\nApplied to both sides (`compare.rs`, `EQUIVALENCES`):\n\n| Pattern | Replacement | Why |\n|---|---|---|\n");
     for e in EQUIVALENCES {
         md.push_str(&format!(

@@ -192,9 +192,10 @@ fn reflecting_pool_sees_land_type_changes() {
     cr!("106.7", "305.7");
     ruling!(
         "Reflecting Pool",
-        "Any change to a land's type or splicing of text into a land can affect the types of mana a land can produce."
+        "Any change to a land's type or abilities gained by a land can affect the types of mana a land can produce."
     );
     supported("Spreading Seas");
+    supported("Abundant Growth");
     let mut t = TestGame::new(2);
     let pool = t.battlefield(P0, "Reflecting Pool");
     let forest = t.battlefield(P0, "Forest");
@@ -206,15 +207,25 @@ fn reflecting_pool_sees_land_type_changes() {
     assert!(opts.iter().all(|o| !o.contains('G')), "{opts:?}");
     let p = &t.g.player(P0).mana_pool;
     assert_eq!((p.count(ManaType::U), p.count(ManaType::G)), (1, 0));
+    // An ability the land has gained counts too: Abundant Growth's "Enchanted land has '{T}:
+    // Add one mana of any color.'" on the Forest.
+    let mut t = TestGame::new(2);
+    let pool = t.battlefield(P0, "Reflecting Pool");
+    let forest = t.battlefield(P0, "Forest");
+    let growth = t.battlefield(P0, "Abundant Growth");
+    assert!(t.g.attach(growth, obj(forest)));
+    t.g.recompute();
+    let opts = pool_options(&mut t, pool);
+    for c in ["W", "U", "B", "R", "G"] {
+        assert!(opts.iter().any(|o| o == c), "{c}: {opts:?}");
+    }
 }
 
 #[test]
 fn reflecting_pool_considers_replacement_effects() {
+    // (The ruling of 2004-10-04 that said the same, "Any replacement effects are considered by
+    // Reflecting Pool ...", was withdrawn; the rule has it.)
     cr!("106.7");
-    ruling!(
-        "Reflecting Pool",
-        "Any replacement effects are considered by Reflecting Pool when determining the types of mana a land can produce."
-    );
     // Under Naked Singularity ("If tapped for mana, ... Forests produce {B} instead of any
     // other type"), a Forest could produce only {B}: so that's what the Pool (which has no
     // basic land type, so its own mana isn't replaced) can produce, not {G}.

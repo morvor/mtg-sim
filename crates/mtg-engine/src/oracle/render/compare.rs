@@ -238,7 +238,7 @@ pub const EQUIVALENCES: &[Equivalence] = &[
               creature's owner\" (as \"the owner of ~\").",
     },
     Equivalence {
-        pattern: r"\bif (\S+ or more) ([a-z ]+?cards?) (?:are|is) in (your|their|a) graveyard\b",
+        pattern: r"\bif (\S+ or more) ([a-z ]*?cards?) (?:are|is) in (your|their|a) graveyard\b",
         replacement: "if there are $1 $2 in $3 graveyard",
         why: "Wording only (word order): \"if twenty or more creature cards are in your \
               graveyard\" and \"if there are twenty or more creature cards in your \

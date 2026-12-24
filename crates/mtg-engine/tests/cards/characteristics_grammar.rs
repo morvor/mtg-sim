@@ -77,6 +77,38 @@ fn werewolf_pack_leader_has_base_pt_gains_trample_and_isnt_a_human() {
     assert!(chars(&t, wolf).has_keyword(KeywordKind::Trample));
     assert!(!chars(&t, wolf).has_subtype("Human"));
     assert!(chars(&t, wolf).has_subtype("Werewolf"));
+    t.advance_to(P1, Step::Upkeep);
+    assert_eq!(t.pt(wolf), (3, 3));
+    assert!(chars(&t, wolf).has_subtype("Human"));
+    assert!(!chars(&t, wolf).has_keyword(KeywordKind::Trample));
+}
+
+/// "... and is a Werewolf" sets its creature types, so one it had gained goes too (its
+/// text until 2026 said "isn't a Human", which kept it).
+#[test]
+fn werewolf_pack_leader_is_only_a_werewolf() {
+    cr!("205.1a", "613.1d", "613.7");
+    let mut t = TestGame::new(2);
+    let wolf = t.battlefield(P0, "Werewolf Pack Leader");
+    let olivia = t.battlefield(P0, "Olivia Voldaren");
+    t.lands(P0, "Mountain", 2);
+    // "{1}{R}: Olivia deals 1 damage to another target creature. That creature becomes a
+    // Vampire in addition to its other types."
+    t.activate(P0, olivia, 0, &[Entity::Object(wolf)]).unwrap();
+    t.resolve();
+    for ty in ["Human", "Werewolf", "Vampire"] {
+        assert!(chars(&t, wolf).has_subtype(ty), "{ty}");
+    }
+    t.lands(P0, "Forest", 4);
+    t.activate(P0, wolf, 0, &[]).unwrap();
+    t.resolve();
+    assert!(chars(&t, wolf).has_subtype("Werewolf"));
+    assert!(!chars(&t, wolf).has_subtype("Human"));
+    assert!(!chars(&t, wolf).has_subtype("Vampire"));
+    t.advance_to(P1, Step::Upkeep);
+    for ty in ["Human", "Werewolf", "Vampire"] {
+        assert!(chars(&t, wolf).has_subtype(ty), "{ty}");
+    }
 }
 
 #[test]
