@@ -346,14 +346,14 @@ fn planeswalker_types_added_in_2026() {
     // The CR of 2026-11-06 added Arzakon, Dyfed, Feroz, Greensleeves, Sifa, Thomil and
     // Worzel.
     cr!("205.3j");
-    for pw in [
-        "Arzakon",
-        "Dyfed",
-        "Feroz",
-        "Greensleeves",
-        "Sifa",
-        "Thomil",
-        "Worzel",
+    for (pw, name) in [
+        ("Arzakon", "Arzakon"),
+        ("Dyfed", "Dyfed, the Guiding Hand"),
+        ("Feroz", "Feroz, Ulgrotha's Warden"),
+        ("Greensleeves", "Greensleeves"),
+        ("Sifa", "Sifa Grent"),
+        ("Thomil", "Thomil, the Destroyer"),
+        ("Worzel", "Worzel, the Protector"),
     ] {
         assert_eq!(subtype_kind(pw), Some(SubtypeKind::Planeswalker), "{pw}");
         assert!(
@@ -362,8 +362,8 @@ fn planeswalker_types_added_in_2026() {
                 .any(|t| t == pw),
             "{pw}"
         );
+        assert_eq!(subtypes_of(name), vec![pw], "{name}");
     }
-    assert_eq!(subtypes_of("Arzakon"), vec!["Arzakon"]);
 }
 
 #[test]

@@ -66,6 +66,7 @@ fn becoming_20_another_way_doesnt_trigger_it() {
     assert_eq!(t.pt(inferno).0, 20);
     assert_eq!(t.life(P1), 20);
     pump(&mut t, inferno, 1);
+    assert_eq!(t.pt(inferno).0, 21);
     assert_eq!(t.life(P1), 20);
 }
 

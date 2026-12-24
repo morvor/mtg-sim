@@ -56,11 +56,17 @@ fn toughness_zero_still_dies() {
     ruling!("Ogre Enforcer", "If its toughness falls to zero or less");
     let mut t = TestGame::new(2);
     let ogre = t.battlefield(P1, "Ogre Enforcer");
+    // It isn't destroyed, so the regeneration shield doesn't save it.
+    t.lands(P1, "Plains", 1);
+    let ward = t.hand(P1, "Death Ward");
+    t.cast(P1, ward).target(ogre).go();
+    t.resolve();
     t.lands(P0, "Swamp", 4);
     let s = t.hand(P0, "Grasp of Darkness");
     t.cast(P0, s).target(ogre).go();
     t.resolve();
     assert!(!t.on_battlefield(ogre));
+    assert!(t.in_graveyard(P1, "Ogre Enforcer"));
 }
 
 #[test]

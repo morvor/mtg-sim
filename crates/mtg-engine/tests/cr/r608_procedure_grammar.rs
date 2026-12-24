@@ -249,7 +249,9 @@ fn two_different_players_get_two_gifts() {
 
 #[test]
 fn the_highest_life_total_wins_and_a_tie_wins_nobody_without_the_draw_sentence() {
-    cr!("104.2b");
+    // This card, unlike Celestial Convergence, doesn't say what happens in a tie, and there's
+    // no default (609.5): nobody is "the player with the highest life total".
+    cr!("104.2b", "609.5");
     interp!("highest-life-total-tie-is-part-of-the-win");
     let def = compiled(
         "Life Contest",

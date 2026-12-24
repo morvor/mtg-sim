@@ -1,5 +1,5 @@
 //! "Whenever a creature has four or more fuse counters on it, ..." (Bomb Squad): a state
-//! trigger for each permanent in that state (CR 603.8, [`TriggerCond::StateOf`]); "it" is
+//! trigger about a permanent in that state (CR 603.8, [`TriggerCond::StateOf`]); "it" is
 //! that permanent.
 
 use super::TriggerPattern;

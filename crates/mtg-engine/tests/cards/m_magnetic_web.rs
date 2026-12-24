@@ -1,6 +1,7 @@
 //! Magnetic Web (both requirements compiled; its block requirement was hand-written, now
 //! `src/oracle/patterns/restrictions_combat.rs`).
 
+use mtg_engine::combat::{attack_declaration_legal, attack_options};
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
 use mtg_engine::*;
@@ -11,9 +12,19 @@ fn magnet(t: &mut TestGame, id: ObjectId) {
         .insert("magnet".into(), 1);
 }
 
+/// Whether these creatures attacking P1, and no others, is a legal declaration.
+fn legal(t: &TestGame, attackers: &[ObjectId]) -> bool {
+    let decl: Vec<_> = attackers.iter().map(|a| (*a, Entity::Player(P1))).collect();
+    attack_declaration_legal(&t.g, &attack_options(&t.g), &decl)
+}
+
 #[test]
 fn one_magnetized_attacker_alone_is_illegal() {
     cr!("508.1d");
+    interp!(
+        "conditional-attack-requirements-in-force",
+        "default-combat-declarations"
+    );
     let mut t = TestGame::new(2);
     t.battlefield(P1, "Magnetic Web");
     let a = t.battlefield(P0, "Grizzly Bears");
@@ -21,10 +32,14 @@ fn one_magnetized_attacker_alone_is_illegal() {
     magnet(&mut t, a);
     magnet(&mut t, b);
     t.set_step(P0, Step::BeginningOfCombat);
-    // Attacking with only one of them doesn't obey the other's requirement: the engine
-    // declares a legal attack instead (here, none).
+    // Attacking with only one of them doesn't obey the other's requirement; attacking with
+    // both does, and with no attacker there is no requirement to obey.
+    assert!(!legal(&t, &[a]) && !legal(&t, &[b]));
+    assert!(legal(&t, &[a, b]) && legal(&t, &[]));
+    // The engine declares a legal attack instead (here, none).
     t.attack(&[(a, Entity::Player(P1))], &[]);
     assert_eq!(t.life(P1), 20);
+    assert!(!t.obj_now(a).tapped && !t.obj_now(b).tapped);
 }
 
 #[test]

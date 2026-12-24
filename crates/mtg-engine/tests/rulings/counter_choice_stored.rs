@@ -234,7 +234,8 @@ fn promise_of_loyalty_keeps_the_chosen_creature_though_vorinclex_leaves_it_no_co
 
 #[test]
 fn promise_of_loyalty_counters_are_put_before_the_rest_are_sacrificed() {
-    cr!("608.2c", "608.2e", "122.6", "701.21a");
+    cr!("608.2c", "608.2e", "614.1a", "701.21a");
+    interp!("kept-for-counters-none-able-all-sacrificed");
     ruling!(
         "Vorinclex, Monstrous Raider",
         "Unlike many similar effects, Vorinclex cares deeply about who is putting the counters on the permanent or player to determine which of its two last abilities applies."
@@ -257,10 +258,11 @@ fn promise_of_loyalty_counters_are_put_before_the_rest_are_sacrificed() {
 
 #[test]
 fn promise_of_loyalty_counter_is_put_by_the_player_who_keeps_the_creature() {
-    cr!("608.2e", "122.6", "701.21a");
+    cr!("608.2c", "608.2e", "614.1a", "701.21a");
+    interp!("kept-for-counters-none-able-all-sacrificed");
     ruling!(
-        "Promise of Loyalty",
-        "The creature you put a vow counter on will remember its promise if another player gains control of it."
+        "Vorinclex, Monstrous Raider",
+        "Unlike many similar effects, Vorinclex cares deeply about who is putting the counters on the permanent or player to determine which of its two last abilities applies."
     );
     supported("Sower of Temptation");
     // P1 controls P0's Bears for as long as Sower of Temptation remains on the battlefield,
@@ -279,6 +281,7 @@ fn promise_of_loyalty_counter_is_put_by_the_player_who_keeps_the_creature() {
     cast_new(&mut t, P0, "Promise of Loyalty", &[]);
     t.resolve_all();
     assert!(!t.on_battlefield(sower), "{}", t.dump_log());
+    assert!(t.on_battlefield(bears), "P1 kept them\n{}", t.dump_log());
     assert_eq!(t.obj_now(bears).controller, P0);
     assert_eq!(t.counters(bears, "vow"), 0);
     assert_eq!(t.counters(vorinclex, "vow"), 2);
