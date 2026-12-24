@@ -1180,7 +1180,9 @@ are this section's; "open" means not fixed when this inventory was written (fixe
   that depend on who puts the counters (Vorinclex). Register `entering-counter-modifiers-after-enters-with` and
   `entering-counters-one-event` updated. Test: `tests/cr/r614_005_tribute_counters_one_entry.rs`.
   (Since research-settled-1, Dec 23, the deviation itself is fixed, `src/entering_counters.rs`: such effects are
-  ordered among the "enters with" effects, each applied once to the whole entry.)
+  ordered among the "enters with" effects, each applied once to the whole entry. Since user-decisions-dec23-d the
+  counters are one event whoever puts them, `src/counters_together.rs`, and the permanent's controller chooses the part
+  that gets the one more.)
 - **GI04. Thorn Elemental's "as though it weren't blocked" isn't offered once the attacked planeswalker has left.**
   Oracle: "You may have this creature assign its combat damage as though it weren't blocked." `combat.rs` asks only
   while the creature still attacks something (`target.is_some()`), so a blocked Thorn Elemental whose planeswalker
@@ -1892,9 +1894,9 @@ card sets it up).
 register-sweep-2 (landed the same day) settled the first six: L1 and L3 registered (provisional), the next two and
 Q2 cited by decided entries, permissions.rs' two counted as latent gaps (no card). register-sweep-3 (Dec 3) registered
 the last two: `shuffle-instead-shuffled-by-the-owner` and `entering-counter-addition-goes-to-the-controllers-part`
-(both provisional then; the first decided by the user on Dec 23: the replacement effect's "you" shuffles; with P1's Vorinclex
-doubling the tribute part, the part does change the total: 4 counters where
-the controller choosing the part could have 5).
+(both provisional then, both decided by the user on Dec 23: the replacement effect's "you" shuffles, and the creature's
+controller chooses the part, which can change the total: with P1's Vorinclex doubling the tribute part, 5 counters where
+the first part would get 4).
 
 - triggers.rs L1: an attachment phasing out with its permanent sees it phase out (The War Doctor's ruling covers
   permanents phasing out together, not attachments; no pool Aura or Equipment has a phase-out trigger). Registered:
@@ -1924,6 +1926,7 @@ the controller choosing the part could have 5).
   Monstrous Raider halving one part): the first part, its controller's (register
   `entering-counter-addition-goes-to-the-controllers-part`, provisional); with effects that add or double, every
   choice gives the same total. No rule or ruling covers it.
+  **Switched by the user, Dec 23** (user-decisions-dec23-d): the permanent's controller chooses the part.
 
 ### Handed over by register-sweep-3 (Dec 3)
 
