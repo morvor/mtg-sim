@@ -1042,8 +1042,8 @@ referenced records; replacement.rs batch 4; small-fixes-8's "Left"; Tempt with B
 Boon) are gaps-inventory's own sweep and aren't repeated here. Not gaps: triggers.rs L1 and L3,
 which gaps-inventory's brief lists with L4, are judgment calls (docs/MUTATION.md calls them so),
 registered by register-sweep-2 as provisional readings of the engine as it is,
-`phase-out-look-back-includes-attachments` and `entering-event-includes-its-controller-for-range`;
-they wait for the user, not for a fix (their tests pin today's behavior).
+`phase-out-look-back-includes-attachments` and `entering-event-includes-its-controller-for-range`.
+Both are decided since (Dec 23): the first kept by the coordinator, the second switched by the user.
 
 - **North Star and Phyrexian mana symbols** (verified card; found by decision-audit-1, Nov 20, its
   "For the user" point 6). North Star: "For one spell this turn, you may spend mana as though it were
@@ -1905,7 +1905,8 @@ the first part would get 4).
   though CR 801.2d puts it in range through its protector. Registered: `entering-event-includes-its-controller-for-range`.
   **Switched by the user, Dec 23** (user-decisions-dec23-a): only the entering permanent must be in range.
 - zones-lki audit: a phased-out source's characteristics aren't frozen as it phased out (recorded limitation of
-  `phased-out-source-still-acts`, decided; on the "Revisit later" list).
+  `phased-out-source-still-acts`, decided; on the "Revisit later" list). **Switched by the user, Dec 23**
+  (user-decisions-dec23-c): the source's last known information, as it phased out.
 - triggers audit: Jailbreak's reflexive "When that permanent enters" isn't caused by the ability
   (`ability-triggered-cause-is-the-event`, decided, recorded limitation).
 - permissions.rs: a static permission's use identified only by its source (way 0); `choose_cast_permission`'s
@@ -1920,7 +1921,7 @@ the first part would get 4).
   (`LibraryPosition::Shuffled` moves other than a resolving spell's), where
   `shuffle-into-owners-library-by-the-instructions-player` would have the effect's controller shuffle; no rule or
   ruling says who performs a replacement effect's modified event (614.6), and none of these cards' rulings names a
-  shuffler.
+  shuffler. **Switched by the user, Dec 23** (user-decisions-dec23-b): the effect's controller, its "you", shuffles.
 - gaps-inventory: where "that many plus one" (Hardened Scales) goes when several players put counters of one kind on
   an entering permanent (tribute) and an effect that depends on who puts them also applies (an opponent's Vorinclex,
   Monstrous Raider halving one part): the first part, its controller's (register
