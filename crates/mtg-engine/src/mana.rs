@@ -634,6 +634,9 @@ pub struct SpendContext {
     /// out of what its mana abilities sacrifice, exile, discard or tap (see
     /// `cost_needs.rs`).
     pub cost_needs: Vec<CostNeed>,
+    /// The life the other parts of the cost being paid take (CR 119.4): what's paid for the
+    /// mana, and the damage its mana abilities deal, must leave it (`cost_needs::life_needed`).
+    pub life_needed: u32,
     /// What delve may pay with cards the payment's own mana abilities put into the
     /// graveyard first ([`FedToDelve`]).
     pub fed: FedToDelve,

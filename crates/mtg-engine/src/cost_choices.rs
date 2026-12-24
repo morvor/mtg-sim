@@ -147,11 +147,35 @@ impl<'a> Announcing<'a> {
         let x = g.obj(id).stack.as_deref().and_then(|si| si.x);
         let ok = self.undecided(g, |g| match x {
             Some(x) if x > 0 => g.payable_with_x(self.p, id, self.chars, self.opt, extra, x as u32),
-            _ => g.total_cost_payable(self.p, id, self.chars, self.opt, extra),
+            _ => {
+                g.total_cost_payable(self.p, id, self.chars, self.opt, extra)
+                    || x.is_none() && self.payable_with_some_x(g, extra)
+            }
         });
         if let Some(before) = before {
             set(g, before);
         }
+        ok
+    }
+
+    /// Whether the spell, whose X is still to be announced, could be paid for with an X that
+    /// makes it cheaper ("Spells you cast with mana value 4 or greater cost {2} less to cast.").
+    fn payable_with_some_x(&self, g: &mut Game, extra: &Cost) -> bool {
+        let (p, id) = (self.p, self.id);
+        if !crate::spell_costs::depends_on_mana_value(g, self.chars) {
+            return false;
+        }
+        let xs: Vec<u32> = crate::default_x::announceable(g, p, id, self.chars, self.opt).collect();
+        let set = |g: &mut Game, x: Option<i32>| {
+            if let Some(si) = g.objects[id.0 as usize].stack.as_mut() {
+                si.x = x;
+            }
+        };
+        let ok = xs.into_iter().any(|x| {
+            set(g, Some(x as i32));
+            g.payable_with_x(p, id, self.chars, self.opt, extra, x)
+        });
+        set(g, None);
         ok
     }
 
@@ -215,12 +239,11 @@ impl<'a> Announcing<'a> {
 
     /// Whether the spell could be paid for with the additional costs `extra`, recorded as
     /// `paid`, and no other, with some X and some modes and targets that are legal together.
-    /// `None` if that isn't known: there's more to choose than one additional cost, or there
-    /// are more values of X than are tried.
+    /// `None` if that isn't known: another additional cost that could matter is still to be
+    /// announced, or there are more values of X than are tried.
     fn completable(&self, g: &mut Game, extra: &Cost, paid: Vec<SmolStr>) -> Option<bool> {
         let (p, id) = (self.p, self.id);
-        let own = crate::keyword_impls::optional_additional_costs(g, id).len();
-        if own + own_choices(self.chars).len() != 1
+        if self.more_to_announce(g, &paid)
             || !crate::kw::offered_costs::offers_for(g, p, id).is_empty()
             || self.chars.has_keyword(KeywordKind::Gift)
             || self.chars.has_subtype("Arcane")
@@ -278,6 +301,24 @@ impl<'a> Announcing<'a> {
         ok
     }
 
+    /// Whether one of the spell's own additional costs that's neither among `paid` nor
+    /// declined could still make a difference to the rest of its cost or to its targets.
+    /// (Paying for replicate, conspire or casualty only copies the spell: one another object
+    /// gives it, Djinn Illuminatus's replicate, can be declined.)
+    fn more_to_announce(&self, g: &Game, paid: &[SmolStr]) -> bool {
+        let declined = self.declined.borrow();
+        let open = |n: &SmolStr| !paid.contains(n) && !declined.contains(n);
+        let copies = ["replicate#", "conspire#", "casualty#"];
+        crate::keyword_impls::optional_additional_costs(g, self.id)
+            .iter()
+            .any(|(n, ..)| open(n) && !copies.iter().any(|c| n.starts_with(c)))
+            || own_choices(self.chars).iter().any(|c| match c {
+                CostChange::OptionalAdditionalCost { name, .. } => open(name),
+                CostChange::AdditionalCostChoice(v) => v.iter().all(|(n, _)| !paid.contains(n)),
+                _ => false,
+            })
+    }
+
     /// [`Self::completable`] with `cost`, recorded as `name`, paid `n` times too, as far as is
     /// known.
     fn completable_with(
@@ -307,12 +348,15 @@ impl<'a> Announcing<'a> {
         cost: &Cost,
         shown: &str,
     ) -> bool {
-        if !self.may_pay(g, extra, paid, name, cost) {
+        // (Not one that no targets it could have leave payable: "Spells your opponents cast that
+        // target this creature cost {1} more".)
+        if !self.may_pay(g, extra, paid, name, cost)
+            || !self.completable_with(g, extra, paid, name, cost, 1)
+        {
             return false;
         }
-        let needed = self.needs(g, extra, paid, name)
-            && self.payable_with(g, extra, paid, name, cost, 1)
-            && self.completable_with(g, extra, paid, name, cost, 1);
+        let needed =
+            self.needs(g, extra, paid, name) && self.payable_with(g, extra, paid, name, cost, 1);
         let answer = g.ask(
             self.p,
             Decision::OptionalCost {
@@ -403,6 +447,15 @@ impl<'a> Announcing<'a> {
         }
         if most >= MANY_TIMES {
             return None;
+        }
+        // The targets it could have may cost more.
+        if crate::target_costs::depends_on_targets(g, self.chars, self.opt) {
+            while most > 0 && !self.completable_with(g, extra, paid, name, cost, most) {
+                most -= 1;
+            }
+            if most == 0 {
+                return Some(0);
+            }
         }
         if most == 0 && !self.payable(g, extra, paid.to_vec()) {
             let one = own.as_ref().unwrap_or(cost);
@@ -681,7 +734,7 @@ pub fn leaves_targets(
 
 /// Whether the spell `id` that `p` is casting has the modes and targets it requires with
 /// the additional costs recorded as `paid`.
-fn enough_targets(g: &mut Game, p: PlayerId, id: ObjectId, paid: Vec<SmolStr>) -> bool {
+pub(crate) fn enough_targets(g: &mut Game, p: PlayerId, id: ObjectId, paid: Vec<SmolStr>) -> bool {
     let Some(si) = g.objects[id.0 as usize].stack.as_mut() else {
         return true;
     };

@@ -1751,6 +1751,7 @@ pub(crate) fn spend_context(
         no_mana: payment_rules::no_mana(&rules),
         only_from: payment_rules::only_from(&rules),
         cost_needs,
+        life_needed: crate::cost_needs::life_needed(g, p, &cost.parts, &ctx),
         ..Default::default()
     }
 }

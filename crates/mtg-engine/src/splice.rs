@@ -8,12 +8,91 @@ use crate::casting::add_cost;
 use crate::eval::Ctx;
 use crate::game::*;
 use crate::keywords::KeywordKind;
+use crate::object::Characteristics;
 use crate::types::*;
 use crate::{Answer, Decision};
 use smol_str::SmolStr;
 
 /// `Event::Custom` name: the card `obj` was spliced onto the spell whose id is `amount`.
 pub const SPLICED: &str = "spliced";
+
+/// How many cards that could be spliced onto a spell are tried together.
+const SPLICES_TRIED: usize = 6;
+
+/// A card `p` may splice onto a spell: its characteristics, and the cost.
+type Spliceable = (ObjectId, Characteristics, Cost);
+
+/// The cards in `p`'s hand that can be spliced onto `spell` (CR 702.47a), the required
+/// choices (targets) of which are possible (CR 702.47b).
+fn spliceable(g: &Game, p: PlayerId, spell: ObjectId) -> Vec<Spliceable> {
+    let ctx = Ctx::new(Some(spell), p);
+    let mut out = Vec::new();
+    for card in g.player(p).hand.iter().copied().filter(|c| *c != spell) {
+        let chars = &g.obj(card).chars;
+        let Some(kw) = chars.keywords().find(|k| k.kind == KeywordKind::Splice) else {
+            continue;
+        };
+        let quality = kw.filter.clone().unwrap_or(Filter::Any);
+        if !g.matches(spell, &quality, &Ctx::new(Some(card), p)) {
+            continue;
+        }
+        let targets_ok = chars.abilities.iter().all(|a| match &a.kind {
+            AbilityKind::Spell(s) => {
+                s.body.modal.is_some() || g.targets_possible(&s.body.targets, &ctx, spell)
+            }
+            _ => true,
+        });
+        if targets_ok {
+            let cost = kw.cost.clone().unwrap_or_else(Cost::free);
+            out.push((card, chars.clone(), cost));
+        }
+    }
+    out
+}
+
+/// The spell `chars` with the additional costs `extra`, once `card` is spliced onto it.
+fn with_splice(
+    chars: &Characteristics,
+    extra: &Cost,
+    (_, card, cost): &Spliceable,
+) -> (Characteristics, Cost) {
+    let (mut chars, mut extra) = (chars.clone(), extra.clone());
+    chars.abilities.extend(card.abilities.iter().cloned());
+    add_cost(&mut extra, cost);
+    (chars, extra)
+}
+
+/// Whether the spell `chars` with the additional costs `extra` could be paid for with some of
+/// `cards` spliced onto it, or none of them. (Another one's targets can make the total cost
+/// less: "Spells you cast cost {1} less to cast for each target", CR 601.2f.)
+fn payable_with_some(
+    chars: &Characteristics,
+    extra: &Cost,
+    cards: &[Spliceable],
+    payable: &mut dyn FnMut(&Characteristics, &Cost) -> bool,
+) -> bool {
+    if payable(chars, extra) {
+        return true;
+    }
+    let cards = &cards[..cards.len().min(SPLICES_TRIED)];
+    cards.iter().enumerate().any(|(i, c)| {
+        let (chars, extra) = with_splice(chars, extra, c);
+        payable_with_some(&chars, &extra, &cards[i + 1..], payable)
+    })
+}
+
+/// Whether `card`, which `p` could cast as the spell `chars`, could be paid for only once
+/// cards are spliced onto it.
+pub(crate) fn payable_with_splices(
+    g: &Game,
+    p: PlayerId,
+    card: ObjectId,
+    chars: &Characteristics,
+    payable: &mut dyn FnMut(&Characteristics, &Cost) -> bool,
+) -> bool {
+    let cards = spliceable(g, p, card);
+    !cards.is_empty() && payable_with_some(chars, &Cost::free(), &cards, payable)
+}
 
 /// CR 601.2b, 702.47a–b: offers a player to splice cards from their hand onto the spell
 /// they're casting, with the additional costs `extra` announced so far. Returns the splice
@@ -28,63 +107,52 @@ pub(crate) fn offer_splices(
     let mut spell_chars = g.obj(spell).chars.clone();
     // The additional costs announced so far (the splice costs chosen included).
     let mut committed = extra.clone();
-    let spell_ctx = Ctx::new(Some(spell), p);
     let mut chosen: Vec<(ObjectId, Cost)> = Vec::new();
-    for card in g.player(p).hand.clone() {
-        let chars = g.obj(card).chars.clone();
-        let Some(kw) = chars
-            .keywords()
-            .find(|k| k.kind == KeywordKind::Splice)
-            .cloned()
-        else {
-            continue;
-        };
-        let quality = kw.filter.clone().unwrap_or(Filter::Any);
-        if !g.matches(spell, &quality, &Ctx::new(Some(card), p)) {
-            continue;
-        }
-        // CR 702.47b: the card's required choices (targets) must be possible.
-        let targets_ok = chars.abilities.iter().all(|a| match &a.kind {
-            AbilityKind::Spell(s) => {
-                s.body.modal.is_some() || g.targets_possible(&s.body.targets, &spell_ctx, spell)
-            }
-            _ => true,
-        });
-        let cost = kw.cost.clone().unwrap_or_else(Cost::free);
-        let mut with = committed.clone();
-        add_cost(&mut with, &cost);
+    let cards = spliceable(g, p, spell);
+    for (i, offered) in cards.iter().enumerate() {
+        let (card, chars, cost) = offered;
+        let later = &cards[i + 1..];
         // CR 601.2f: what the total cost would be, with the cost increases and reductions
         // (which apply to the splice costs too), those for targets still to be chosen included,
-        // the ones this card's text asks for among them.
-        let mut spliced = spell_chars.clone();
-        spliced.abilities.extend(chars.abilities.iter().cloned());
-        let payable = announcing.undecided(g, |g| {
-            g.total_costs_with(p, spell, &spliced, opt, 0, &with)
-                .iter()
-                .any(|total| g.can_pay_cost_optimistic(p, total, Some(spell), &spliced))
-        });
-        if !targets_ok || !payable {
+        // the ones the text of this card and of others that may be spliced asks for among them.
+        let mut could_pay = |chars: &Characteristics, extra: &Cost, later: &[Spliceable]| {
+            announcing.undecided(g, |g| {
+                g.special.splices_decided = true;
+                let ok = payable_with_some(chars, extra, later, &mut |chars, extra| {
+                    g.total_costs_with(p, spell, chars, opt, 0, extra)
+                        .iter()
+                        .any(|total| g.can_pay_cost_optimistic(p, total, Some(spell), chars))
+                });
+                g.special.splices_decided = false;
+                ok
+            })
+        };
+        let (spliced, with) = with_splice(&spell_chars, &committed, offered);
+        if !could_pay(&spliced, &with, later) {
             continue;
         }
-        let yes = matches!(
-            g.ask(
-                p,
-                Decision::OptionalCost {
-                    source: card,
-                    name: "splice".to_string(),
-                    repeatable: false,
-                    min: 0,
-                    max: None,
-                },
-            ),
-            Answer::Bool(true)
+        let needed = !could_pay(&spell_chars, &committed, later);
+        let answer = g.ask(
+            p,
+            Decision::OptionalCost {
+                source: *card,
+                name: "splice".to_string(),
+                repeatable: false,
+                min: u32::from(needed),
+                max: None,
+            },
         );
+        let yes = match answer {
+            Answer::Bool(yes) => yes,
+            Answer::Default => needed,
+            _ => false,
+        };
         if yes {
             committed = with;
             spell_chars = spliced;
             // The splice ability is used (see `structure`).
             let _ = chars.keywords_of(KeywordKind::Splice).count();
-            chosen.push((card, cost));
+            chosen.push((*card, cost.clone()));
         }
     }
     if chosen.is_empty() {

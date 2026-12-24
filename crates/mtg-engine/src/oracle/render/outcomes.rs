@@ -295,7 +295,7 @@ fn or_outcome(c: &Condition) -> Option<(&Condition, Var, OutcomeCond)> {
 /// Whether a filter is about the objects of a snapshot (`In(Var(s))`).
 fn mentions_snapshot(f: &Filter, s: Var) -> bool {
     match f {
-        Filter::In(sel) => matches!(sel.as_ref(), Sel::Var(x) if *x == s),
+        Filter::In(sel) => snapshot_of(sel) == Some(s),
         Filter::And(v) => v.iter().any(|x| mentions_snapshot(x, s)),
         _ => false,
     }
@@ -870,13 +870,10 @@ impl Renderer<'_> {
             Effect::Store {
                 sel: Sel::Matching(of, _),
                 ..
-            } if known
-                .iter()
-                .any(|(s, _)| matches!(of.as_ref(), Sel::Var(x) if x == s)) =>
-            {
+            } if known.iter().any(|(s, _)| snapshot_of(of) == Some(*s)) => {
                 let next_asks = v.get(i + 1).is_some_and(|e| {
                     matches!(e, Effect::If { cond, .. }
-                        if about(cond).is_some_and(|s| matches!(of.as_ref(), Sel::Var(x) if *x == s)))
+                        if about(cond).is_some_and(|s| snapshot_of(of) == Some(s)))
                 });
                 next_asks.then(|| (1, String::new()))
             }

@@ -328,7 +328,14 @@ pub(crate) fn offers_for(g: &Game, p: PlayerId, spell: ObjectId) -> Vec<(ObjectI
             }
             let ctx = Ctx::new(Some(*src), *ctl);
             g.player_rel_matches(cm.who, p, &ctx)
-                && crate::spell_costs::spells_change_applies(g, spell, f, &cm.change, &ctx)
+                && crate::spell_costs::spells_change_applies(
+                    g,
+                    spell,
+                    &g.obj(spell).chars,
+                    f,
+                    &cm.change,
+                    &ctx,
+                )
         })
         .map(|(src, _, cm)| (*src, cm.change.clone()))
         .collect()

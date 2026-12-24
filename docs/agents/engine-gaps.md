@@ -2444,24 +2444,20 @@ docs/agents/items/layers-perf-1.md, Review), not fixed there.
   mends what planning them apart did wrong: a filter's cost took the first sources there were, even those the rest needed
   (Izzet Signet with a Forest and a Swamp for {G}{U}{R}), and a filter was planned to make what it made before its cost
   took what it counts (Nykthos and a creature sacrificed for its {2}). Tests: `tests/cr/r605_filter_mana_abilities.rs`.
-- **One mana ability that costs mana per payment** (pre-existing; engine-fixes-dec23's review, which compared the
-  planner with a search of every way to pay). A payment that needs two (Izzet Signet and Golgari Signet for {U}{R}{B}{G}
-  with two lands) isn't found, so an agent has to activate one of them with priority first. That search found three
-  more kinds of payment the planner misses: one where a mana ability is made to make less (Tolarian Academy under
-  Damping Sphere, once an artifact is sacrificed so that it makes one {U}), one where an object tapped for one planned
-  cost is then sacrificed for another (Springleaf Drum's creature; the register's
-  `mana-abilities-planned-with-the-objects-their-costs-take`), and one where a creature whose own mana ability
-  sacrifices something is then sacrificed for the cost of the one that costs mana (Priest of Yawgmoth, for Selvala,
-  Heart of the Wilds with Phyrexian Altar). Underestimates; no plan has mana that can't be made. Size: M.
+- **Payments with mana abilities that cost mana that the planner misses** (pre-existing; engine-fixes-dec23's review,
+  which compared the planner with a search of every way to pay; payments that need two such abilities, Izzet Signet and
+  Golgari Signet for {U}{R}{B}{G} with two lands, are found since engine-fixes-dec23-6): one where a mana ability is made
+  to make less (Tolarian Academy under Damping Sphere, once an artifact is sacrificed so that it makes one {U}), one where
+  an object tapped for one planned cost is then sacrificed for another (Springleaf Drum's creature; the register's
+  `mana-abilities-planned-with-the-objects-their-costs-take`), and one where a creature whose own mana ability sacrifices
+  something is then sacrificed for the cost of the one that costs mana (Priest of Yawgmoth, for Selvala, Heart of the
+  Wilds with Phyrexian Altar). Of two or more, the first must cost one mana and take nothing but its own permanent, and at
+  most 12 ways to pay for the first ones are tried (`mana_abilities/filters.rs`, `plan_with_several`). Underestimates; no
+  plan has mana that can't be made. Size: M.
 - **Two type-dependent triggered mana abilities on a source with more than 16 ways** (two Kinnan, Bonder Prodigy
   with Axebane Guardian and two other creatures with defender): planned for each type one unit could be, with what
   both add for the mana surely made (`each_type_of_one_unit`), so a payment needing their mana of two different
   types isn't found (an underestimate; no plan has mana that can't be made). Size: S.
-- **A permanent that gives others their mana ability, sacrificed for mana first** (pre-existing; the review of
-  engine-fixes-dec23's merge, by random boards paid by hand): with two Basal Slivers ("All Slivers have 'Sacrifice
-  this permanent: Add {B}{B}.'"), or a Basal Sliver that entered before a Metallic Sliver, a spell that needs both
-  Slivers' mana is offered, but the payment sacrifices the Basal Sliver whose ability the other still needs, and the
-  cast is reversed. The last one that gives the ability should go last.
 - **Gemstone Mine's card for delve** (pre-existing; the same review): "If there are no mining counters on this land,
   sacrifice it" puts it into the graveyard as its last mana is made, but the payment doesn't count that card, so a
   spell only it makes castable isn't offered.
@@ -2486,21 +2482,6 @@ docs/agents/items/layers-perf-1.md, Review), not fixed there.
 
 ### Left by verified-gap-4 (Dec 23)
 
-- **Kusari-Gama, equipped creature not attacking: the first defending player** (S). CR 508.5a: "... If there are multiple
-  defending players that could be chosen, the controller of the spell or ability chooses one." When the equipped creature
-  isn't attacking but deals damage to a creature blocking for the second defending player of a multiplayer game, the ability
-  damages the first one's creatures, and nothing asks (checked by a probe of chunk 2's review; the attacking case was fixed by
-  `62138bd`, `tests/cr/r508_005_defending_player_of_attachments.rs`). `Game::defending_player_for` (`defending_player.rs`)
-  falls back to the first of `CombatState::defending_players`; ask the controller as the ability resolves. The other five cards
-  the review named (Arcum's Sleigh, Yare, False Orders, Blaze of Glory, Kjeldoran Guard) were fixed by verified-gap-5 at
-  the same time.
-- **"Destroyed this way" counts a melded permanent as two** (M). CR 713.8e: "If an effect needs to know the number of objects
-  that changed zones, a melded permanent among those objects counts as one object that moved. If the effect needs to know the
-  number of cards that changed zones, that melded permanent counts as two cards that moved." Fumigate ("You gain 1 life for
-  each creature destroyed this way.") gives 2 life for one melded creature; also Fracturing Gust, Multani's Decree, Hellion
-  Eruption, God-Eternal Bontu. 213 cards count what an earlier destruction or sacrifice of the same ability left behind
-  (`CountSel(Var 0)`), which is the two cards. Approach: count `Sel::Before(Var IT)` when the text doesn't say "card"; test with
-  Fumigate and a melded Brisela, Voice of Nightmares or the like.
 - **Slow to compile in a debug build** (S, speed only): Morphic Tide 3.7 s, Over the Top 1.0 s.
 
 ### Cleanup (dead code named by mutation reports)
@@ -2838,21 +2819,6 @@ Left by the review fixes of work item cr-update-2026-11 (Dec 12).
     event (Char at yourself with Urza's Armor; register `one-source-one-recipient-at-once-is-one-damage-event`,
     provisional); a permanent that leaves the game with its owner left the battlefield as it last existed there (Super
     Shredder, Nikara, The Ozolith, revolt; 603.6c, 800.4a).
-  - A discarded card that Library of Leng puts on top of the library has undefined characteristics (701.9c), but only
-    abilities that trigger on discarding heed that (`discard_rules::discarded_card_matches`): the spell or ability that
-    had it discarded still sees "a nonland card", "that card's mana value" (Fiery Encore, Lord Windgrace, Vohar,
-    Summon: Kujata, Evie Frye, Glacial Dragonhunt, by its text Blast of Genius; about 80 cards; Seasoned Pyromancer is
-    right). Conditions compiled as "not all of them aren't [quality]" need a form that is false for an undefined
-    quality (S-M).
-  - Cursed Mirror that copied Primal Clay or Primal Plasma and became "a 3/3 [artifact] creature" as it entered isn't a
-    creature once the copy effect ends: the choice's compiled options have the power, toughness and keywords but not
-    the card type, and whether that effect outlasts the copy effect is unregistered (S).
-  - "If you don't draw a card this way" (Trade Route Envoy), "If you didn't draw cards this way" (Mr. Foxglove)
-    and "If you draw one or more cards this way" (Transcendent Archaic) don't look at whether the draw was replaced
-    (register `put-a-card-this-way-asks-where-it-went`) (S).
-  - The same reading for Puppet Master (its commander goes to the command zone and it still offers {U}{U}{U})
-    and Courier of Comestibles (by its compiled form) (S). (Expand the Sphere, and the clauses that count such
-    cards, follow it since the review of research-settled-1, Dec 24.)
   - `dig_steps.rs` `take` counts a card Grafdigger's Cage keeps where it is as started; `simultaneous.rs` sets
     `prev_happened` in two places without clearing `only_started`. No card needs either.
   - No card needs these yet: per-player counters replaced with none (`simultaneous.rs` `Plan::Counters`), several
@@ -2921,27 +2887,8 @@ Left by the review fixes of work item cr-update-2026-11 (Dec 12).
   (Cuombajj Witches: P1 chooses P2's Coalition Honor Guard, so P0's own target needn't be a Flagbearer), though "that player must choose at least one".
   (2) One that's legal only with another first target is missed (Gauntlets of Chaos, "target artifact, creature, or land you control" and "target permanent an
   opponent controls that shares one of those types with it": with a land chosen first, the opponent's Guard isn't legal, though it would be with a creature first).
-- **Life paid for mana and life paid for a target aren't added up** (S to M; `target_costs.rs`): Gut Shot ({R/P}) with no lands and 4 life may
-  offer, and by default choose, Terror of the Peaks (3 life), and the casting is reversed. Its other targets work, but mtg-api, which
-  tries the default, may drop the spell (Electrolyze with Mana Confluence and 3 life).
-- **A splice or a gift that the spell can't be cast without has `min` 0 and isn't paid by default** (S to M; `splice.rs`, `kw/gift.rs`; Into the
-  Flood Maw with only Bonesplitter to return; Kodama's Reach and Kodama's Might with Killian, Ink Duelist and two Forests). mtg-api tries them, so
-  the spell is among the options. A spell that can't be paid for itself but can with a splice (a cheaper total, for the targets the splice adds)
-  isn't listed at all: Rend Spirit or Kodama's Reach with Torrent of Stone, Hinata, Dawn-Crowned and too few lands (`can_begin_cast_checking` doesn't
-  look at splices). Splices are offered in the order of the hand, each judged with those chosen before it: Evermind, which only a later Torrent of
-  Stone's targets would pay for, isn't offered.
-- **An optional cost that an increase for the targets makes unpayable is still offered** (S; Into the Roil's kicker with four Islands and only an
-  opponent's Hinata to target; Probe, Pyromatics); a cost that's needed and isn't repeatable says so only in the engine's `min`: mtg-api shows
-  a plain yes/no question (Fight with Fire with no creature).
-- **A cost that a permanent gives a spell hides that another one is needed** (S; `cost_choices.rs`, `completable`): with Djinn Illuminatus, Wort or
-  Anhelo giving a March replicate, conspire or casualty, exiling cards isn't said to be necessary (`min` 0), the default casting fails and mtg-api
-  drops the spell; beside The Scarlet Witch `min` can be 1 though X = 3 needs nothing exiled. Those three costs change neither the total cost of the
-  original spell's other parts nor its targets, so they could be taken as declined there.
 - **Aphetto Dredging is listed for a reduction its targets can't have** (S, harmless; `spell_costs::could_target`): with Killian, Ink Duelist
   ("target a creature") and two or three Swamps it's listed, then reversed; its targets are cards in a graveyard. mtg-api drops it.
-- **A reduction that depends on mana value doesn't count X while the card is still in hand** (S; `can_begin_cast_checking`): with The Scarlet
-  Witch ("mana value 4 or greater cost {X} less"), March of Otherworldly Light with three Plains and X = 3 isn't listed, nor Blaze or Repeal on similar
-  boards. While costs are announced, a cost that only some X > 0 leaves payable isn't offered either (Comet Storm's multikicker with the Witch).
 - **The automatic payment can tap one land too many for hybrid symbols** (S; Kin-Tree Severance with Bayou, Savannah, Scrubland and two Islands
   taps four where three would do).
 
@@ -2949,9 +2896,6 @@ Left by the review fixes of work item cr-update-2026-11 (Dec 12).
 
 - Loops of prevention effects whose damage grows take hundreds of rounds to end (28 s in a debug build with four Comeuppances
   a side and a Tomik on each); the result is right.
-- "A spell from anywhere other than your hand" (Vega, the Watcher and similar) is compiled as `Filter::not(CastFrom(Hand))`,
-  so a spell cast from an opponent's hand (Sen Triplets) counts as cast from yours (by reading; `patterns/triggers.rs`,
-  `spells_cast_this_turn.rs`, `value_results.rs`, `k702_140_152.rs`; Alex Wilder's wording is fixed) (S).
 - The ten cards with "if you cast it any time a sorcery couldn't have been cast" (Armor of Thorns, Grave Servitude, Lightning
   Reflexes, Mystic Veil, Necromancy, Parapet, Relic Ward, Soar, Spider Climb, Ward of Lights) don't ask who cast the spell when
   another player took it; unclear under 307.5a.

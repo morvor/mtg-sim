@@ -127,7 +127,7 @@ impl WithFilter<'_> {
         let (g, p) = (self.g, self.p);
         let mut sources = once_paid(self.ways);
         sources.extend(self.others.iter().cloned());
-        let means = Means::of(g, p, &sources);
+        let means = Means::of(g, p, self.spend, &sources);
         // If there's no payment as if its cost were paid, there's none with it.
         solve_payment(g, p, self.reqs, self.spend, &means)?;
         let cost = expand(self.f.mana.as_ref()?, None)?;
@@ -239,7 +239,7 @@ impl WithFilter<'_> {
         let skip_pool: Vec<usize> = then.spent.iter().copied().chain(open).collect();
         let means = Means {
             skip_pool: &skip_pool,
-            ..Means::of(&then.now, self.p, &sources)
+            ..Means::of(&then.now, self.p, self.spend, &sources)
         };
         let rest = solve_payment(&then.now, self.p, self.reqs, self.spend, &means)?;
         // The activations of the whole payment, in order.
@@ -262,7 +262,7 @@ impl WithFilter<'_> {
         // The two parts were planned apart: what all their activations take must be distinct
         // objects in that order, and their life there.
         match_sacrifices(&planned_infos(&plan, self.spend), None)?;
-        life_lasts(&plan, payable_life(self.g, self.p)).then_some(plan)
+        life_lasts(&plan, means_life(self.g, self.p, self.spend), self.spend).then_some(plan)
     }
 
     /// Of the objects `taken` to pay the filter's cost, those whose loss alone leaves it less
@@ -483,7 +483,7 @@ fn plan_with_several(
     let filters = filters_of(g, p, spend, reserve);
     let mut free = once_paid(&filters);
     free.extend(sources.iter().cloned());
-    let as_if_free = solve_payment(g, p, reqs, spend, &Means::of(g, p, &free))?;
+    let as_if_free = solve_payment(g, p, reqs, spend, &Means::of(g, p, spend, &free))?;
     for (now_free, types) in &as_if_free {
         let simple = |s: &ManaSource| s.sac_count == 0 && s.tap_count == 0;
         let is_it = |f: &&ManaSource| same_ability(f, now_free) && f.color == now_free.color;
@@ -506,7 +506,7 @@ fn plan_with_several(
             // The two parts were planned apart: what all their activations take must be
             // distinct objects in that order, and their life there.
             if match_sacrifices(&planned_infos(&plan, spend), None).is_some()
-                && life_lasts(&plan, payable_life(g, p))
+                && life_lasts(&plan, means_life(g, p, spend), spend)
             {
                 return Some(plan);
             }
@@ -596,7 +596,7 @@ fn after_first(
     let (may_tap, beginning) = (spend.reserve_may_tap, spend.beginning);
     let repeats = units_needed(reqs);
     let left = sources_inner(&now, p, reserve, may_tap, false, beginning, repeats);
-    solve_payment(&now, p, reqs, spend, &Means::of(&now, p, &left))
+    solve_payment(&now, p, reqs, spend, &Means::of(&now, p, spend, &left))
         .or_else(|| plan_with_filter(&now, p, reqs, spend, reserve, &left))
         .or_else(|| plan_with_several(&now, p, reqs, spend, reserve, &left, budget))
 }

@@ -3389,7 +3389,7 @@ pub fn plan_payment(
     let reqs = expand(cost, spend.x_spend)?;
     // No mana may be spent: neither the pool's nor any mana ability's (only life pays).
     if spend.no_mana {
-        return solve_payment(g, p, &reqs, spend, &Means::of(g, p, &[]));
+        return solve_payment(g, p, &reqs, spend, &Means::of(g, p, spend, &[]));
     }
     let repeats = units_needed(&reqs);
     let sources = sources_inner(
@@ -3401,7 +3401,7 @@ pub fn plan_payment(
         spend.beginning,
         repeats,
     );
-    if let Some(plan) = solve_payment(g, p, &reqs, spend, &Means::of(g, p, &sources)) {
+    if let Some(plan) = solve_payment(g, p, &reqs, spend, &Means::of(g, p, spend, &sources)) {
         return Some(fewer_objects(g, p, &reqs, spend, sources, plan));
     }
     plan_with_filters(g, p, &reqs, spend, reserve, &sources)
@@ -3450,7 +3450,7 @@ fn fewer_objects(
                 .filter(|s| !same(s, &drop))
                 .cloned()
                 .collect();
-            if let Some(alt) = solve_payment(g, p, reqs, spend, &Means::of(g, p, &without)) {
+            if let Some(alt) = solve_payment(g, p, reqs, spend, &Means::of(g, p, spend, &without)) {
                 if objects_taken(&alt) < objects_taken(&plan) {
                     plan = alt;
                     sources = without;
@@ -3481,6 +3481,11 @@ fn same_ability(a: &ManaSource, b: &ManaSource) -> bool {
     a.obj == b.obj && a.ability.uid == b.ability.uid
 }
 
+/// The most life `p` can pay for the mana of a cost, the life its other parts take left over.
+fn means_life(g: &Game, p: PlayerId, spend: &SpendContext) -> u32 {
+    payable_life(g, p).saturating_sub(spend.life_needed)
+}
+
 /// What there is to pay a cost with.
 #[derive(Clone, Copy)]
 struct Means<'a> {
@@ -3493,12 +3498,12 @@ struct Means<'a> {
 }
 
 impl<'a> Means<'a> {
-    /// `sources`, all of `p`'s pool, and all their life.
-    fn of(g: &Game, p: PlayerId, sources: &'a [ManaSource]) -> Self {
+    /// `sources`, all of `p`'s pool, and all their life but what the rest of the cost takes.
+    fn of(g: &Game, p: PlayerId, spend: &SpendContext, sources: &'a [ManaSource]) -> Self {
         Means {
             sources,
             skip_pool: &[],
-            life: payable_life(g, p),
+            life: means_life(g, p, spend),
             first: None,
         }
     }
@@ -3742,18 +3747,20 @@ fn solve_payment(
         };
         f.cost_mana = by.iter().filter_map(of_source).collect();
     }
-    life_lasts(&out, means.life).then_some(out)
+    life_lasts(&out, means.life, spend).then_some(out)
 }
 
 /// Whether `life` pays for the life the activations of `plan` cost, in order: damage they deal
-/// leaves less for the ones after them (CR 119.4; Ancient Tomb, then Mana Confluence).
-fn life_lasts(plan: &Plan, life: u32) -> bool {
-    let mut left = life;
-    plan.iter().all(|(s, _)| {
-        let enough = s.life <= left;
-        left = left.saturating_sub(s.life + s.damage);
+/// leaves less for the ones after them (CR 119.4; Ancient Tomb, then Mana Confluence), and for
+/// the rest of the cost, whose life `life` doesn't include ([`SpendContext::life_needed`]).
+fn life_lasts(plan: &Plan, life: u32, spend: &SpendContext) -> bool {
+    let mut left = i64::from(life);
+    let lasts = plan.iter().all(|(s, _)| {
+        let enough = i64::from(s.life) <= left;
+        left -= i64::from(s.life) + i64::from(s.damage);
         enough
-    })
+    });
+    lasts && (left >= 0 || spend.life_needed == 0)
 }
 
 /// What to choose as the mana of a planned activation of `s` is made, given the type planned for
@@ -5382,11 +5389,12 @@ pub fn pay_mana(
         // list of castable spells has only the first kind, `can_pay_cost_optimistic`.)
         let lax = SpendContext {
             cost_needs: Vec::new(),
+            life_needed: 0,
             ..spend.clone()
         };
         let (plan, spend) = match plan_payment(g, p, cost, spend, reserve) {
             Some(plan) => (plan, spend),
-            None if !spend.cost_needs.is_empty() => {
+            None if !spend.cost_needs.is_empty() || spend.life_needed > 0 => {
                 (plan_payment(g, p, cost, &lax, reserve)?, &lax)
             }
             None => return None,
@@ -5399,7 +5407,7 @@ pub fn pay_mana(
     let max_life = if crate::rule_statics::payment::forbids_life(g, p, spend.cost_of) {
         0
     } else {
-        payable_life(g, p)
+        means_life(g, p, spend)
     };
     let plan = try_pool(g, 0).or_else(|| try_pool(g, max_life))?;
     if plan.life > 0 && !g.pay_life(p, plan.life) {

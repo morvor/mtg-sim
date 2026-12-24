@@ -140,11 +140,22 @@ impl Asked<'_> {
     }
 }
 
+/// Whether what the spell `chars` costs may depend on its mana value, and so on its X.
+pub(crate) fn depends_on_mana_value(g: &Game, chars: &Characteristics) -> bool {
+    let asks = |j: serde_json::Result<String>| j.is_ok_and(|s| s.contains("ManaValue"));
+    chars.mana_cost.as_ref().is_some_and(|m| m.has_x())
+        && g.statics
+            .cost_modifiers
+            .iter()
+            .any(|(_, _, cm)| asks(serde_json::to_string(cm)))
+}
+
 /// Whether the spell `card` would be with the characteristics `chars` (cast for its mutate
-/// cost if `mutating`) could get a target `f` describes, while its targets aren't chosen yet: only then may "costs {2} less to cast
-/// if it targets a black permanent" apply. (`ctx`: of the ability that says so.) If that
-/// depends on something else still to be announced (X or a creature type, if it isn't, another
-/// target, text spliced onto the spell), it's assumed it could.
+/// cost if `mutating`) could get a target `f` describes, while its targets aren't chosen yet:
+/// only then may "costs {2} less to cast if it targets a black permanent" apply. (`ctx`: of the
+/// ability that says so.) If that depends on something else still to be announced (X or a
+/// creature type, if it isn't, another target, text spliced onto the spell unless `chars` has
+/// it), it's assumed it could.
 fn could_target(
     g: &Game,
     card: ObjectId,
@@ -180,7 +191,7 @@ fn could_target(
                     || j.contains("\"Target\"")
             })
     };
-    chars.has_subtype("Arcane")
+    (chars.has_subtype("Arcane") && !g.special.splices_decided)
         || specs.iter().any(|s| {
             g.legal_target_candidates(s, &spell, card)
                 .iter()
@@ -273,6 +284,7 @@ fn assume_targets(
 pub fn spells_change_applies(
     g: &Game,
     card: ObjectId,
+    chars: &Characteristics,
     f: &Filter,
     change: &CostChange,
     ctx: &Ctx,
@@ -280,7 +292,7 @@ pub fn spells_change_applies(
     let f = crate::casting::as_spell_filter(f);
     if undecided(g, card) && filter_has_targets(&f) {
         let mutating = crate::kw::mutate::cast_mutating(g, card);
-        let could = |t: &Asked<'_>| could_target(g, card, &g.obj(card).chars, mutating, t, ctx);
+        let could = |t: &Asked<'_>| could_target(g, card, chars, mutating, t, ctx);
         let known = |n: &str| {
             let cost = n.strip_prefix(crate::kw::offered_costs::PAID_OFFERED_COST)?;
             let paid_as = crate::kw::offered_costs::paid_name(cost, ctx.source?);

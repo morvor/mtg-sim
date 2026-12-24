@@ -75,6 +75,8 @@ pub struct SpecialState {
     /// The names of the optional additional costs of that spell that won't be paid: offered
     /// and declined, or not payable (`cost_choices::Announcing::declined`).
     pub declined: Vec<smol_str::SmolStr>,
+    /// The cards spliced onto that spell are taken to be decided (`splice::offer_splices`).
+    pub splices_decided: bool,
     /// The player casting a spell "if able" during a resolution right now (Wild
     /// Evocation's "casts it without paying its mana cost if able", CR 608.2g): they may
     /// still decline to activate mana abilities for it (CR 601.2g; see

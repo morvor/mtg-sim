@@ -581,6 +581,19 @@ pub fn free_cast_options(
         .collect()
 }
 
+/// The characteristics of the spell that a card with `chars` (whose X is 0, CR 202.3e) would
+/// be with `x` as the value of the {X} in its mana cost, for its mana value.
+fn proposed_with_x(chars: &Characteristics, x: u32) -> std::borrow::Cow<'_, Characteristics> {
+    match chars.mana_cost.as_ref().filter(|m| m.has_x()) {
+        Some(cost) if x > 0 => {
+            let mut proposed = chars.clone();
+            proposed.mana_cost = Some(cost.with_x_counted_as(x));
+            std::borrow::Cow::Owned(proposed)
+        }
+        _ => std::borrow::Cow::Borrowed(chars),
+    }
+}
+
 impl Game {
     // ------------------------------------------------------------------
     // Legal actions
@@ -1275,6 +1288,14 @@ impl Game {
             || self
                 .xs_within_the_minimum(p, card, &given, opt, &Cost::free())
                 .any(|x| possible(x) && payable(x))
+            // "Spells you cast with mana value 4 or greater cost {2} less to cast.": a greater X
+            // may cost less (CR 202.3e, 601.2f).
+            || crate::spell_costs::depends_on_mana_value(self, &given)
+                && crate::default_x::announceable(self, p, card, &chars, opt)
+                    .any(|x| possible(x) && payable(x))
+            || crate::splice::payable_with_splices(self, p, card, &given, &mut |chars, extra| {
+                self.payable_with_x(p, card, chars, opt, extra, 0)
+            })
     }
 
     /// Whether the total cost of casting `card` with `opt` and the additional costs `extra`
@@ -1601,14 +1622,7 @@ impl Game {
         chars: &Characteristics,
         x: u32,
     ) -> bool {
-        match chars.mana_cost.as_ref().filter(|m| m.has_x()) {
-            Some(cost) if x > 0 => {
-                let mut proposed = chars.clone();
-                proposed.mana_cost = Some(cost.with_x_counted_as(x));
-                self.cast_prohibited_by_effects(p, card, &proposed)
-            }
-            _ => self.cast_prohibited_by_effects(p, card, chars),
-        }
+        self.cast_prohibited_by_effects(p, card, &proposed_with_x(chars, x))
     }
 
     /// CR 601.2e: whether an effect prohibits the spell `id`, proposed with `x` as its X,
@@ -3217,6 +3231,9 @@ impl Game {
                 }
             }
         }
+        // (With the X considered, which counts for the mana value of the spell the card would
+        // be, CR 202.3e: "with mana value 4 or greater".)
+        let proposed = proposed_with_x(chars, x);
         // Static cost modifiers from other permanents: increases first, then reductions.
         for (src, ctl, cm) in &self.statics.cost_modifiers {
             let mut ctx = Ctx::new(Some(*src), *ctl);
@@ -3238,13 +3255,13 @@ impl Game {
                     self.player_rel_matches(cm.who, p, &ctx)
                         && if self.obj(card).zone == Zone::Stack {
                             crate::spell_costs::spells_change_applies(
-                                self, card, f, &cm.change, &ctx,
+                                self, card, chars, f, &cm.change, &ctx,
                             )
                         } else {
                             crate::spell_costs::spells_change_applies_as(
                                 self,
                                 card,
-                                chars,
+                                &proposed,
                                 &opt.method,
                                 f,
                                 &cm.change,
@@ -4721,6 +4738,7 @@ impl Game {
                 // What the cost's other parts take once the mana abilities are activated
                 // (CR 601.2g–h): Bone Splinters' creature isn't also sacrificed for {B}.
                 cost_needs: crate::cost_needs::cost_needs(self, p, &cost.parts, src, ctx),
+                life_needed: crate::cost_needs::life_needed(self, p, &cost.parts, ctx),
                 ..spend
             };
             let plan = crate::mana_abilities::plan_payment(self, p, &need, &spend, reserve);
@@ -5349,7 +5367,7 @@ impl Game {
         p: PlayerId,
         cost: &Cost,
         m: &ManaCost,
-        parts: impl Iterator<Item = &'a CostPart>,
+        parts: impl Iterator<Item = &'a CostPart> + Clone,
         src: Option<ObjectId>,
         spend: &SpendContext,
         ctx: &Ctx,
@@ -5374,9 +5392,16 @@ impl Game {
             // enough of it.
             cost_needs: {
                 let mut needs = spend.cost_needs.clone();
-                needs.extend(crate::cost_needs::cost_needs(self, p, parts, src, ctx));
+                needs.extend(crate::cost_needs::cost_needs(
+                    self,
+                    p,
+                    parts.clone(),
+                    src,
+                    ctx,
+                ));
                 needs
             },
+            life_needed: spend.life_needed + crate::cost_needs::life_needed(self, p, parts, ctx),
             ..spend.clone()
         };
         // CR 609.4b: "as though it were mana of any color" changes only how it's paid.

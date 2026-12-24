@@ -211,19 +211,23 @@ impl KeywordRules for Gift {
         {
             return;
         }
-        let promise = matches!(
-            g.ask(
-                p,
-                Decision::OptionalCost {
-                    source: spell,
-                    name: GIFT.to_string(),
-                    repeatable: false,
-                    min: 0,
-                    max: None,
-                },
-            ),
-            Answer::Bool(true)
-        );
+        // Whether the spell has something to target only if it's promised ("Return target
+        // creature an opponent controls ... instead return target nonland permanent").
+        let needed = !crate::cost_choices::enough_targets(g, p, spell, paid.clone());
+        let promise = match g.ask(
+            p,
+            Decision::OptionalCost {
+                source: spell,
+                name: GIFT.to_string(),
+                repeatable: false,
+                min: u32::from(needed),
+                max: None,
+            },
+        ) {
+            Answer::Bool(yes) => yes,
+            Answer::Default => needed,
+            _ => false,
+        };
         if !promise {
             return;
         }

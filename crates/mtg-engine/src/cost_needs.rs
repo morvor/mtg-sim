@@ -75,6 +75,26 @@ pub fn cost_needs<'a>(
     out
 }
 
+/// The life the cost parts `parts` take from `p` (CR 119.4), which isn't there to pay for mana
+/// ("an additional 3 life" for a target, with {R/P} to pay). 0 if an effect could have them pay
+/// something else instead ("exile that many cards from the top of your library instead").
+pub fn life_needed<'a>(
+    g: &Game,
+    p: PlayerId,
+    parts: impl IntoIterator<Item = &'a CostPart>,
+    ctx: &Ctx,
+) -> u32 {
+    let life = |part: &CostPart| match part {
+        CostPart::PayLife(v) => g.eval_value(v, ctx).max(0) as u32,
+        _ => 0,
+    };
+    let needed: u32 = parts.into_iter().map(life).sum();
+    if needed > 0 && crate::kw::pay_life_exile_instead::applies(g, p) {
+        return 0;
+    }
+    needed
+}
+
 /// The filter and number of the attached objects an "Unattach an Equipment from ~" cost
 /// part unattaches (the one chosen already, once an amount to divide is known by it:
 /// `Game::divide_before_costs`).

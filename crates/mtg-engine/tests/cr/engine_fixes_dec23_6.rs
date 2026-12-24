@@ -4,12 +4,14 @@
 //! don't draw a card this way"), a spell cast from an opponent's hand, and payments with
 //! several mana abilities that need each other or cost mana.
 
+use crate::r601_audit_common::can_cast;
 use crate::r614_audit_common::{cast_resolve, mana_for, obj, supported};
 use mtg_engine::card::card;
-use mtg_engine::decision::Answer;
+use mtg_engine::decision::{Answer, Decision};
 use mtg_engine::game::Variant;
 use mtg_engine::mana::{ManaCost, SpendContext};
 use mtg_engine::mana_abilities::{pay_mana, plan_payment};
+use mtg_engine::object::CastMethod;
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
 use mtg_engine::*;
@@ -543,4 +545,235 @@ fn a_payment_with_several_mana_abilities_that_cost_mana() {
     );
     let filters = ["Fetid Heath", "Mystic Gate", "Plains"];
     check(&filters, &["{B}{U}{U}", "{W}{B}{1}"], &["{B}{U}{U}{1}"]);
+}
+
+// --- 10. Costs that depend on choices -------------------------------------------------------
+
+/// Whether `card` is among the spells P0 could cast now.
+fn listed(t: &mut TestGame, card: ObjectId) -> bool {
+    can_cast(t, P0, card, CastMethod::Normal)
+}
+
+/// The fewest times each optional cost P0 was asked about must be paid.
+fn least_asked(t: &TestGame) -> Vec<(String, u32)> {
+    let min = |(_, d): &(PlayerId, Decision)| match d {
+        Decision::OptionalCost { name, min, .. } => Some((name.clone(), *min)),
+        _ => None,
+    };
+    t.asked().iter().filter_map(min).collect()
+}
+
+#[test]
+fn life_paid_for_mana_isnt_there_to_be_paid_for_a_target() {
+    cr!("119.4", "601.2c", "601.2f", "601.2h");
+    interp!("unaffordable-choices-arent-offered");
+    // Terror of the Peaks: "Spells your opponents cast that target this creature cost an
+    // additional 3 life to cast." Gut Shot's {R/P} costs 2 life without a Mountain.
+    for (life, mountain, offered) in [(4, 0, false), (5, 0, true), (3, 1, true), (2, 1, false)] {
+        let mut t = main_phase();
+        let terror = t.battlefield(P1, "Terror of the Peaks");
+        t.lands(P0, "Mountain", mountain);
+        t.g.players[0].life = life;
+        let shot = t.hand(P0, "Gut Shot");
+        assert!(listed(&mut t, shot));
+        t.cast(P0, shot).go();
+        let candidates = t.asked().into_iter().find_map(|(_, d)| match d {
+            Decision::ChooseTargets { candidates, .. } => Some(candidates),
+            _ => None,
+        });
+        let has = candidates.unwrap().contains(&obj(terror));
+        assert_eq!(has, offered, "{life} life, {mountain} Mountains");
+    }
+    // Electrolyze with Mana Confluence ("{T}, Pay 1 life: Add one mana of any color.") and 3
+    // life: any targets but Terror of the Peaks.
+    let mut t = main_phase();
+    let terror = t.battlefield(P1, "Terror of the Peaks");
+    for l in ["Mana Confluence", "Mountain", "Island"] {
+        t.battlefield(P0, l);
+    }
+    t.g.players[0].life = 3;
+    let spell = t.hand(P0, "Electrolyze");
+    assert!(listed(&mut t, spell));
+    let spell = t.cast(P0, spell).go();
+    let chosen = &t.obj(spell).stack.as_ref().unwrap().chosen;
+    let all: Vec<Entity> = chosen.iter().flat_map(|m| m.targets.concat()).collect();
+    assert!(!all.is_empty() && !all.contains(&obj(terror)), "{all:?}");
+}
+
+#[test]
+fn a_gift_without_which_there_is_no_target_is_promised_by_default() {
+    cr!("601.2b", "601.2c", "702.174a");
+    // "Return target creature an opponent controls ... If the gift was promised, instead return
+    // target nonland permanent an opponent controls".
+    for (theirs, needed) in [("Bonesplitter", 1), ("Grizzly Bears", 0)] {
+        let mut t = main_phase();
+        let permanent = t.battlefield(P1, theirs);
+        t.lands(P0, "Island", 1);
+        let maw = t.hand(P0, "Into the Flood Maw");
+        assert!(listed(&mut t, maw));
+        t.cast(P0, maw).go();
+        let mins: Vec<u32> = least_asked(&t).into_iter().map(|(_, m)| m).collect();
+        assert_eq!(mins, [needed], "{theirs}");
+        t.resolve_all();
+        assert!(!t.on_battlefield(permanent), "{theirs}");
+        assert_eq!(tokens(&t, "Fish").len() as u32, needed, "{theirs}");
+    }
+}
+
+#[test]
+fn a_splice_without_which_the_spell_cant_be_paid_for_is_made_by_default() {
+    cr!("601.2b", "601.2f", "702.47a", "702.47b");
+    // Killian: "Spells you cast that target a creature cost {2} less to cast." Kodama's Reach
+    // ({2}{G}) targets one only with Kodama's Might ({G}) spliced onto it: {G}{G}.
+    for (forests, castable, needed) in [(1, false, 0), (2, true, 1), (4, true, 0)] {
+        let mut t = main_phase();
+        let killian = t.battlefield(P0, "Killian, Ink Duelist");
+        t.lands(P0, "Forest", forests);
+        let reach = t.hand(P0, "Kodama's Reach");
+        t.hand(P0, "Kodama's Might");
+        assert_eq!(t.cast(P0, reach).try_go().is_ok(), castable, "{forests}");
+        if castable {
+            assert_eq!(
+                least_asked(&t),
+                [("splice".to_string(), needed)],
+                "{forests}"
+            );
+            assert_eq!(t.pt(killian), (2, 2));
+            t.resolve_all();
+            let size = if needed == 1 { (4, 4) } else { (2, 2) };
+            assert_eq!(t.pt(killian), size, "{forests}");
+        }
+    }
+    // Hinata: "Spells you cast cost {1} less to cast for each target." With Torrent of Stone
+    // ("Splice onto Arcane—Sacrifice two Mountains"), Kodama's Reach costs {1}{G}.
+    // One Mountain is tapped, so there's no more than two mana.
+    for hinata in [false, true] {
+        let mut t = main_phase();
+        if hinata {
+            t.battlefield(P0, "Hinata, Dawn-Crowned");
+        }
+        let bears = t.battlefield(P1, "Grizzly Bears");
+        t.lands(P0, "Forest", 1);
+        let mountains = [0, 1].map(|_| t.battlefield(P0, "Mountain"));
+        t.g.tap(mountains[0]);
+        let reach = t.hand(P0, "Kodama's Reach");
+        t.hand(P0, "Torrent of Stone");
+        assert_eq!(listed(&mut t, reach), hinata);
+        t.answer_targets(P0, &[obj(bears)]);
+        assert_eq!(t.cast(P0, reach).try_go().is_ok(), hinata);
+        t.resolve_all();
+        assert_eq!(!t.on_battlefield(bears), hinata);
+    }
+    // Evermind ("Splice onto Arcane {1}{U}") is offered though only the target of Torrent of
+    // Stone, offered after it, leaves it payable: {2}{G} + {1}{U} - {1} with four lands.
+    let mut t = main_phase();
+    t.battlefield(P0, "Hinata, Dawn-Crowned");
+    t.battlefield(P1, "Grizzly Bears");
+    for l in ["Forest", "Island", "Mountain", "Mountain"] {
+        t.battlefield(P0, l);
+    }
+    let reach = t.hand(P0, "Kodama's Reach");
+    t.hand(P0, "Evermind");
+    t.hand(P0, "Torrent of Stone");
+    t.answer(P0, DecisionKind::OptionalCost, Answer::Bool(true));
+    t.cast(P0, reach).go();
+    let min = |(_, d): &(PlayerId, Decision)| match d {
+        Decision::OptionalCost { source, min, .. } => {
+            Some((t.obj(*source).chars.name.to_string(), *min))
+        }
+        _ => None,
+    };
+    let asked: Vec<(String, u32)> = t.asked().iter().filter_map(min).collect();
+    let splice = |card: &str, min| (card.to_string(), min);
+    assert_eq!(
+        asked,
+        [splice("Evermind", 0), splice("Torrent of Stone", 1)]
+    );
+}
+
+#[test]
+fn an_optional_cost_no_target_leaves_payable_isnt_offered() {
+    cr!("601.2b", "601.2f", "118.3", "702.33a");
+    interp!("unaffordable-choices-arent-offered");
+    // Hinata: "Spells your opponents cast cost {1} more to cast for each target." Into the Roil
+    // ({1}{U}, kicker {1}{U}) with only an opponent's Hinata to return.
+    for (islands, offered) in [(3, false), (4, false), (5, true)] {
+        let mut t = main_phase();
+        let hinata = t.battlefield(P1, "Hinata, Dawn-Crowned");
+        t.lands(P0, "Island", islands);
+        let roil = t.hand(P0, "Into the Roil");
+        t.answer(P0, DecisionKind::OptionalCost, Answer::Bool(true));
+        t.cast(P0, roil).go();
+        assert_eq!(!least_asked(&t).is_empty(), offered, "{islands} Islands");
+        t.resolve_all();
+        assert!(!t.on_battlefield(hinata));
+    }
+    // Replicate: Pyromatics {1}{R}, "Replicate {1}{R}".
+    let mut t = main_phase();
+    t.battlefield(P1, "Hinata, Dawn-Crowned");
+    t.lands(P0, "Mountain", 4);
+    let spell = t.hand(P0, "Pyromatics");
+    t.cast(P0, spell).go();
+    assert!(least_asked(&t).is_empty(), "{:?}", least_asked(&t));
+}
+
+#[test]
+fn a_cost_a_spell_needs_is_needed_beside_one_a_permanent_gives_it() {
+    cr!("601.2b", "601.2f", "702.56a");
+    // March of Otherworldly Light ({X}{W}): "you may exile any number of white cards from your
+    // hand. This spell costs {2} less to cast for each card exiled this way." To exile a
+    // creature with mana value 2 with one Plains, one card. Djinn Illuminatus gives it
+    // replicate.
+    for djinn in [false, true] {
+        let mut t = main_phase();
+        if djinn {
+            t.battlefield(P0, "Djinn Illuminatus");
+        }
+        t.battlefield(P1, "Grizzly Bears");
+        t.lands(P0, "Plains", 1);
+        let march = t.hand(P0, "March of Otherworldly Light");
+        t.hand(P0, "Savannah Lions");
+        assert!(listed(&mut t, march));
+        t.cast(P0, march).go();
+        assert!(
+            t.in_exile("Savannah Lions"),
+            "{djinn}: {:?}",
+            least_asked(&t)
+        );
+        t.resolve_all();
+        assert!(t.in_exile("Grizzly Bears"), "{djinn}");
+    }
+}
+
+#[test]
+fn a_reduction_for_mana_value_counts_x() {
+    cr!("202.3e", "107.3a", "601.2b", "601.2f");
+    // The Scarlet Witch: "Instant and sorcery spells you cast with mana value 4 or greater cost
+    // {X} less to cast, where X is The Scarlet Witch's power." March of
+    // Otherworldly Light {X}{W} with X = 4 costs {2}{W}.
+    let mut t = main_phase();
+    t.battlefield(P0, "The Scarlet Witch");
+    let giant = t.battlefield(P1, "Hill Giant");
+    t.lands(P0, "Plains", 3);
+    let march = t.hand(P0, "March of Otherworldly Light");
+    assert!(listed(&mut t, march));
+    t.cast(P0, march).x(4).target(obj(giant)).go();
+    t.resolve_all();
+    assert!(t.in_exile("Hill Giant"), "{}", t.dump_log());
+    // Without her, X can be at most 2.
+    let mut t = main_phase();
+    t.battlefield(P1, "Hill Giant");
+    t.lands(P0, "Plains", 3);
+    let march = t.hand(P0, "March of Otherworldly Light");
+    assert!(!listed(&mut t, march));
+    // While costs are announced: Comet Storm {X}{R}{R} ("Multikicker {1}") with two Mountains
+    // and a Witch with power 3, kicked once: {1}{R}{R} for X = 0, but {R}{R} for X = 2.
+    let mut t = main_phase();
+    let witch = t.battlefield(P0, "The Scarlet Witch");
+    t.g.add_counters(obj(witch), types::counters::PLUS1, 1, None);
+    t.lands(P0, "Mountain", 2);
+    let storm = t.hand(P0, "Comet Storm");
+    assert!(listed(&mut t, storm));
+    t.cast(P0, storm).go();
+    assert_eq!(least_asked(&t), [("multikicker".to_string(), 0)]);
 }
