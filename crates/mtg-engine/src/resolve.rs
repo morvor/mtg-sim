@@ -477,6 +477,10 @@ impl Game {
                         .map(|e| self.found_after_move(e, ctx))
                         .collect();
                 }
+                ctx.picked_some.retain(|x| x != var);
+                if crate::merge::picked_some(self, sel, &v) {
+                    ctx.picked_some.push(*var);
+                }
                 ctx.vars.insert(*var, v);
             }
             Effect::StoreValue { var, value } => {

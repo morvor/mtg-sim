@@ -23,7 +23,8 @@ enum Fate {
     Failed(String),
 }
 
-const USAGE: &str = "usage: mtg-tools xmage-tests <checkout> [--only TEXT]... [--first N] [--jobs N] \
+const USAGE: &str =
+    "usage: mtg-tools xmage-tests <checkout> [--only TEXT]... [--first N] [--jobs N] \
 [--game-timeout SECS] [--index] [--json] [--trace] [--report PATH]";
 
 pub fn run(args: &[String]) {
@@ -96,7 +97,10 @@ pub fn run(args: &[String]) {
         .collect();
     let mut text = String::new();
     for (k, _) in &failed {
-        text += &format!("## {k}\n{}\n", details.get(*k).map(String::as_str).unwrap_or(""));
+        text += &format!(
+            "## {k}\n{}\n",
+            details.get(*k).map(String::as_str).unwrap_or("")
+        );
     }
     match &report {
         Some(p) => {
@@ -109,7 +113,10 @@ pub fn run(args: &[String]) {
     if trace {
         for (k, f) in &fates {
             if matches!(f, Fate::Passed) {
-                println!("## {k} (passed)\n{}", details.get(k).map(String::as_str).unwrap_or(""));
+                println!(
+                    "## {k} (passed)\n{}",
+                    details.get(k).map(String::as_str).unwrap_or("")
+                );
             }
         }
     }
@@ -186,7 +193,10 @@ fn play_all(
                     Ok(Err(e)) => (Fate::Refused(e), String::new()),
                     Err(Failed::Panicked(m)) => {
                         let m = m.lines().next().unwrap_or("").to_string();
-                        (Fate::Failed(format!("panic: {m}")), format!("  FAIL panic: {m}\n"))
+                        (
+                            Fate::Failed(format!("panic: {m}")),
+                            format!("  FAIL panic: {m}\n"),
+                        )
                     }
                     Err(Failed::Hang { last }) => {
                         let m = format!("no end within the time limit, at {last:?}");
@@ -204,7 +214,14 @@ fn play_all(
 }
 
 /// Rows whose status a person gave (a triaged failure) are kept while the test still fails.
-const TRIAGED: &[&str] = &["xmage-wrong", "outdated", "differs", "harness", "engine-gap", "covered"];
+const TRIAGED: &[&str] = &[
+    "xmage-wrong",
+    "outdated",
+    "differs",
+    "harness",
+    "engine-gap",
+    "covered",
+];
 
 /// Updates the index: `test, status, ref, note`.
 fn write_index(p: &Path, fates: &BTreeMap<String, Fate>) -> std::io::Result<()> {

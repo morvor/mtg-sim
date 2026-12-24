@@ -81,9 +81,11 @@ pub fn lex(src: &str) -> Result<Vec<Tok>, String> {
             }
             out.push(Tok::Ident(b[start..i].iter().collect()));
         } else {
-            let p = PUNCT
-                .iter()
-                .find(|p| p.chars().enumerate().all(|(k, ch)| b.get(i + k) == Some(&ch)));
+            let p = PUNCT.iter().find(|p| {
+                p.chars()
+                    .enumerate()
+                    .all(|(k, ch)| b.get(i + k) == Some(&ch))
+            });
             match p {
                 Some(p) => {
                     out.push(Tok::P(p));
@@ -385,7 +387,8 @@ impl Parser<'_> {
         let mut ann = Vec::new();
         let mut mods = Vec::new();
         loop {
-            if self.at("@") && !matches!(self.t.get(self.i + 1), Some(Tok::Ident(s)) if s == "interface")
+            if self.at("@")
+                && !matches!(self.t.get(self.i + 1), Some(Tok::Ident(s)) if s == "interface")
             {
                 ann.push(self.annotation()?);
             } else if let Some(Tok::Ident(s)) = self.t.get(self.i) {
@@ -401,7 +404,11 @@ impl Parser<'_> {
         }
     }
 
-    fn type_decl(&mut self, annotations: Vec<Annotation>, mods: &[String]) -> Result<Class, String> {
+    fn type_decl(
+        &mut self,
+        annotations: Vec<Annotation>,
+        mods: &[String],
+    ) -> Result<Class, String> {
         self.eat("@");
         let kind = self.ident()?;
         if !["class", "interface", "enum"].contains(&kind.as_str()) {
@@ -595,7 +602,10 @@ impl Parser<'_> {
         let start = self.i;
         let r = self.ty().is_ok()
             && matches!(self.t.get(self.i), Some(Tok::Ident(s)) if s != "instanceof")
-            && matches!(self.t.get(self.i + 1), Some(Tok::P("=" | ";" | "," | ":" | "[")));
+            && matches!(
+                self.t.get(self.i + 1),
+                Some(Tok::P("=" | ";" | "," | ":" | "["))
+            );
         self.i = start;
         r
     }
@@ -668,7 +678,11 @@ impl Parser<'_> {
                 }
                 "return" => {
                     self.i += 1;
-                    let e = if self.at(";") { None } else { Some(self.expr()?) };
+                    let e = if self.at(";") {
+                        None
+                    } else {
+                        Some(self.expr()?)
+                    };
                     self.expect(";")?;
                     return Ok(Stmt::Return(e));
                 }
@@ -759,7 +773,11 @@ impl Parser<'_> {
             }
         }
         self.expect(";")?;
-        let cond = if self.at(";") { None } else { Some(self.expr()?) };
+        let cond = if self.at(";") {
+            None
+        } else {
+            Some(self.expr()?)
+        };
         self.expect(";")?;
         let mut step = Vec::new();
         while !self.at(")") {
@@ -1065,7 +1083,10 @@ mod tests {
         let cs = parse_file(src).unwrap();
         assert_eq!(cs.len(), 1);
         let c = &cs[0];
-        assert_eq!((c.name.as_str(), c.extends.as_deref()), ("SampleTest", Some("Base")));
+        assert_eq!(
+            (c.name.as_str(), c.extends.as_deref()),
+            ("SampleTest", Some("Base"))
+        );
         assert_eq!(c.fields.len(), 3);
         assert!(c.fields[0].is_static && !c.fields[2].is_static);
         assert_eq!(c.methods.len(), 3);
@@ -1079,10 +1100,14 @@ mod tests {
     #[test]
     fn expressions() {
         let p = |s: &str| parse_expr(&lex(s).unwrap()).unwrap();
-        assert!(matches!(p("1 + 2 * 3"), Expr::Binary("+", _, r) if matches!(*r, Expr::Binary("*", ..))));
+        assert!(
+            matches!(p("1 + 2 * 3"), Expr::Binary("+", _, r) if matches!(*r, Expr::Binary("*", ..)))
+        );
         assert!(matches!(p("(int) xs.size()"), Expr::Cast(t, _) if t == "int"));
         assert!(matches!(p("(a) + b"), Expr::Binary("+", ..)));
-        assert!(matches!(p("(info, player, game) -> { go(1); }"), Expr::Lambda(v, _) if v.len() == 3));
+        assert!(
+            matches!(p("(info, player, game) -> { go(1); }"), Expr::Lambda(v, _) if v.len() == 3)
+        );
         assert!(matches!(p("x -> x.isFoo()"), Expr::Lambda(v, _) if v.len() == 1));
         assert!(matches!(p("a.b.C.of(1).get(0)"), Expr::Call(Some(_), n, _) if n == "get"));
         assert!(matches!(p("new Foo<>(1) { int x; }"), Expr::New(_, a, true) if a.len() == 1));

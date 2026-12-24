@@ -168,6 +168,35 @@ fn turning_a_merged_permanent_face_down_or_up_turns_each_component() {
 }
 
 #[test]
+fn a_morph_card_under_another_component_gives_the_face_down_permanent_its_morph_cost() {
+    cr!("702.140e", "731.2f", "708.7");
+    // Face up it would have all abilities of its components: Icefeather Aven's morph {1}{G}{U}
+    // too.
+    let up = |g: &Game, id| {
+        let turn = decision::SpecialAction::TurnFaceUp { obj: id };
+        keyword_impls::special_actions(g, P0).contains(&decision::Action::Special(turn))
+    };
+    for morph in [true, false] {
+        let mut t = TestGame::new(2);
+        let name = if morph {
+            "Icefeather Aven"
+        } else {
+            "Grizzly Bears"
+        };
+        let host = t.battlefield(P0, name);
+        mutate_gemrazer(&mut t, P0, host, true);
+        assert!(facedown::turn_face_down(&mut t.g, host));
+        t.g.recompute();
+        assert!(!up(&t.g, host), "nothing to pay with");
+        t.lands(P0, "Island", 1);
+        t.lands(P0, "Forest", 2);
+        t.g.recompute();
+        t.g.turn.priority = Some(P0);
+        assert_eq!(up(&t.g, host), morph);
+    }
+}
+
+#[test]
 fn a_face_down_merged_permanent_with_an_instant_card_cant_be_turned_face_up() {
     cr!("731.2g");
     let mut t = TestGame::new(2);

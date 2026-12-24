@@ -56,8 +56,13 @@ pub enum Op {
     /// Before the first `Run`.
     Place(Placement),
     /// Empties a player's library before cards are placed in it.
-    ClearLibrary { seat: Seat },
-    Life { seat: Seat, life: i32 },
+    ClearLibrary {
+        seat: Seat,
+    },
+    Life {
+        seat: Seat,
+        life: i32,
+    },
     /// Something `seat` does when they have priority (or declare) in that step.
     Do {
         seat: Seat,
@@ -65,9 +70,16 @@ pub enum Op {
         step: Step,
         act: Act,
     },
-    Answer { seat: Seat, queue: Queue, say: Say },
+    Answer {
+        seat: Seat,
+        queue: Queue,
+        say: Say,
+    },
     /// Plays until that step has ended; with `Untap`, until that turn is about to begin.
-    Run { turn: u32, step: Step },
+    Run {
+        turn: u32,
+        step: Step,
+    },
     /// Checked where the last `Run` stopped.
     Check(Check),
 }
@@ -142,7 +154,9 @@ pub enum When {
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub enum Act {
-    PlayLand { card: Name },
+    PlayLand {
+        card: Name,
+    },
     /// `how` is a way of casting it ("Flashback", "using Morph").
     Cast {
         card: Name,
@@ -159,13 +173,25 @@ pub enum Act {
         when: Option<When>,
     },
     /// Passes until the stack is empty (or, with `one`, once).
-    WaitStack { one: bool },
-    AddCounters { name: Name, kind: String, n: u32 },
+    WaitStack {
+        one: bool,
+    },
+    AddCounters {
+        name: Name,
+        kind: String,
+        n: u32,
+    },
     Concede,
     Check(Check),
-    Attack { attacker: Name, defender: Option<Target> },
+    Attack {
+        attacker: Name,
+        defender: Option<Target>,
+    },
     NoAttack,
-    Block { blocker: Name, attacker: Name },
+    Block {
+        blocker: Name,
+        attacker: Name,
+    },
     NoBlock,
 }
 
@@ -173,10 +199,22 @@ pub enum Act {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub enum Check {
     Life(Seat, i32),
-    PlayerCounters { seat: Seat, kind: String, n: u32 },
+    PlayerCounters {
+        seat: Seat,
+        kind: String,
+        n: u32,
+    },
     /// Permanents with that name (every one, without a name) a player controls.
-    Permanents { seat: Seat, name: Option<Name>, n: u32 },
-    Tokens { seat: Seat, name: Name, n: u32 },
+    Permanents {
+        seat: Seat,
+        name: Option<Name>,
+        n: u32,
+    },
+    Tokens {
+        seat: Seat,
+        name: Name,
+        n: u32,
+    },
     /// Permanents with that name that are tapped, or that are untapped.
     Tapped {
         seat: Option<Seat>,
@@ -185,13 +223,39 @@ pub enum Check {
         n: u32,
     },
     /// Every permanent with that name is tapped, or untapped (there's at least one).
-    AllTapped { name: Name, tapped: bool },
-    Hand { seat: Seat, name: Option<Name>, n: u32 },
-    Graveyard { seat: Seat, name: Option<Name>, n: u32 },
-    Library { seat: Seat, name: Option<Name>, n: u32 },
-    Exile { owner: Option<Seat>, name: Option<Name>, n: u32 },
-    CommandZone { seat: Seat, name: Option<Name>, n: u32 },
-    Emblems { seat: Seat, n: u32 },
+    AllTapped {
+        name: Name,
+        tapped: bool,
+    },
+    Hand {
+        seat: Seat,
+        name: Option<Name>,
+        n: u32,
+    },
+    Graveyard {
+        seat: Seat,
+        name: Option<Name>,
+        n: u32,
+    },
+    Library {
+        seat: Seat,
+        name: Option<Name>,
+        n: u32,
+    },
+    Exile {
+        owner: Option<Seat>,
+        name: Option<Name>,
+        n: u32,
+    },
+    CommandZone {
+        seat: Seat,
+        name: Option<Name>,
+        n: u32,
+    },
+    Emblems {
+        seat: Seat,
+        n: u32,
+    },
     /// One (or, with `all`, every) permanent with that name has this power and toughness.
     PowerToughness {
         seat: Seat,
@@ -201,7 +265,11 @@ pub enum Check {
         all: bool,
         base: bool,
     },
-    Damage { seat: Seat, name: Name, n: u32 },
+    Damage {
+        seat: Seat,
+        name: Name,
+        n: u32,
+    },
     /// Counters on the first permanent with that name.
     Counters {
         seat: Option<Seat>,
@@ -209,7 +277,11 @@ pub enum Check {
         kind: String,
         n: u32,
     },
-    ExiledCounters { name: Name, kind: String, n: u32 },
+    ExiledCounters {
+        name: Name,
+        kind: String,
+        n: u32,
+    },
     /// The only permanent with that name (or `of` of them) has, or lacks, a keyword.
     Keyword {
         seat: Seat,
@@ -243,28 +315,61 @@ pub enum Check {
         to: Name,
         is: bool,
     },
-    Attacking { name: Name, is: bool },
+    Attacking {
+        name: Name,
+        is: bool,
+    },
     /// Exactly these creatures of the player are attacking.
-    Attackers { seat: Seat, names: Vec<Name> },
+    Attackers {
+        seat: Seat,
+        names: Vec<Name>,
+    },
     /// Exactly these creatures of the player are blocking.
-    Blockers { seat: Seat, names: Vec<Name> },
+    Blockers {
+        seat: Seat,
+        names: Vec<Name>,
+    },
     Stack(u32),
-    OnStack { text: String, n: u32 },
+    OnStack {
+        text: String,
+        n: u32,
+    },
     /// Mana of a type (`W`, ..., `C`) in the pool.
-    Mana { seat: Seat, ty: char, n: u32 },
+    Mana {
+        seat: Seat,
+        ty: char,
+        n: u32,
+    },
     /// The player could cast or activate something whose text begins so.
-    Playable { seat: Seat, text: String, is: bool },
+    Playable {
+        seat: Seat,
+        text: String,
+        is: bool,
+    },
     MayAttack {
         seat: Seat,
         name: Name,
         defender: Seat,
         is: bool,
     },
-    InGame { seat: Seat, is: bool },
-    Won { seat: Seat, is: bool },
-    Lost { seat: Seat, is: bool },
+    InGame {
+        seat: Seat,
+        is: bool,
+    },
+    Won {
+        seat: Seat,
+        is: bool,
+    },
+    Lost {
+        seat: Seat,
+        is: bool,
+    },
     Active(Seat),
     Turn(u32),
     Monarch(Option<Seat>),
-    ZoneOf { label: Name, zone: Where, is: bool },
+    ZoneOf {
+        label: Name,
+        zone: Where,
+        is: bool,
+    },
 }

@@ -6,8 +6,8 @@
 //! What each test method means was read from XMage's `CardTestPlayerAPIImpl` and
 //! `TestPlayer` (MIT licence, see `docs/xmage-tests/README.md`).
 
-use super::java::{Class, Expr, LambdaBody, Method, Stmt};
 use super::java;
+use super::java::{Class, Expr, LambdaBody, Method, Stmt};
 use crate::scenario::run::split_how;
 use crate::scenario::{
     Act, Check, Filler, Op, Placement, Queue, Say, Scenario, Seat, SeatSetup, Step, Target, When,
@@ -62,7 +62,9 @@ impl Source {
                 Ok(v) => {
                     for c in v {
                         let c = Rc::new(c);
-                        out.by_name.entry(c.name.clone()).or_insert_with(|| c.clone());
+                        out.by_name
+                            .entry(c.name.clone())
+                            .or_insert_with(|| c.clone());
                         classes.push((rel.clone(), c));
                     }
                 }
@@ -139,9 +141,15 @@ impl Source {
             return Err(s.clone());
         }
         let chain = self.chain(&t.class);
-        let base = chain.last().and_then(|c| c.extends.clone()).unwrap_or_default();
+        let base = chain
+            .last()
+            .and_then(|c| c.extends.clone())
+            .unwrap_or_default();
         if base != BASE {
-            return Err(format!("the base class {}", if base.is_empty() { "(none)" } else { &base }));
+            return Err(format!(
+                "the base class {}",
+                if base.is_empty() { "(none)" } else { &base }
+            ));
         }
         let mut it = Interp {
             src: self,
@@ -259,7 +267,9 @@ impl Interp<'_> {
                     _ => V::List(args[i.min(args.len())..].to_vec()),
                 }
             } else {
-                args.get(i).cloned().ok_or("a call with too few arguments")?
+                args.get(i)
+                    .cloned()
+                    .ok_or("a call with too few arguments")?
             };
             vars.insert(name.clone(), v);
         }
@@ -297,7 +307,10 @@ impl Interp<'_> {
     }
 
     fn burn(&mut self) -> R<()> {
-        self.fuel = self.fuel.checked_sub(1).ok_or("a test too long to interpret")?;
+        self.fuel = self
+            .fuel
+            .checked_sub(1)
+            .ok_or("a test too long to interpret")?;
         Ok(())
     }
 
@@ -373,7 +386,13 @@ impl Interp<'_> {
         Ok(Flow::Next)
     }
 
-    fn for_loop(&mut self, init: &[Stmt], cond: Option<&Expr>, step: &[Expr], body: &Stmt) -> R<Flow> {
+    fn for_loop(
+        &mut self,
+        init: &[Stmt],
+        cond: Option<&Expr>,
+        step: &[Expr],
+        body: &Stmt,
+    ) -> R<Flow> {
         for s in init {
             self.stmt(s)?;
         }
@@ -456,7 +475,11 @@ impl Interp<'_> {
                         return Ok(());
                     }
                 }
-                if self.chain.iter().any(|c| c.fields.iter().any(|f| f.name == *n)) {
+                if self
+                    .chain
+                    .iter()
+                    .any(|c| c.fields.iter().any(|f| f.name == *n))
+                {
                     self.fields.insert(n.clone(), v);
                     return Ok(());
                 }
@@ -509,10 +532,9 @@ impl Interp<'_> {
                 _ => return Err("an array of unknown length".into()),
             },
             Expr::Index(l, i) => match (self.expr(l)?, self.expr(i)?) {
-                (V::List(v), V::Int(i)) => v
-                    .get(i as usize)
-                    .cloned()
-                    .ok_or("an index out of bounds")?,
+                (V::List(v), V::Int(i)) => {
+                    v.get(i as usize).cloned().ok_or("an index out of bounds")?
+                }
                 _ => return Err("an index into something that isn't a list".into()),
             },
             Expr::Unary(op, x) => match (*op, self.expr(x)?) {
@@ -779,14 +801,17 @@ impl Interp<'_> {
             (V::Str(s), "replace", [V::Str(a), V::Str(b)]) => V::Str(s.replace(a.as_str(), b)),
             (V::Str(s), "concat", [V::Str(a)]) => V::Str(format!("{s}{a}")),
             (V::Str(s), "toString", []) => V::Str(s.clone()),
-            (V::Str(s), "split", [V::Str(a)]) if a.chars().all(|c| c.is_alphanumeric() || ", ".contains(c)) => {
+            (V::Str(s), "split", [V::Str(a)])
+                if a.chars().all(|c| c.is_alphanumeric() || ", ".contains(c)) =>
+            {
                 V::List(s.split(a.as_str()).map(|x| V::Str(x.into())).collect())
             }
             (V::List(l), "size", []) => V::Int(l.len() as i64),
             (V::List(l), "isEmpty", []) => V::Bool(l.is_empty()),
-            (V::List(l), "get", [V::Int(i)]) => {
-                l.get(*i as usize).cloned().ok_or("an index out of bounds")?
-            }
+            (V::List(l), "get", [V::Int(i)]) => l
+                .get(*i as usize)
+                .cloned()
+                .ok_or("an index out of bounds")?,
             (V::List(l), "forEach", [f]) => {
                 for x in l {
                     self.lambda(f, vec![x.clone()])?;
@@ -867,7 +892,9 @@ impl Interp<'_> {
             }
             // Nobody has cards in hand but those added.
             ("removeAllCardsFromHand", [V::Player(_)]) => {}
-            ("addCard", [V::Const(z, zn), V::Player(p), V::Str(card), rest @ ..]) if z == "Zone" => {
+            ("addCard", [V::Const(z, zn), V::Player(p), V::Str(card), rest @ ..])
+                if z == "Zone" =>
+            {
                 let (count, tapped) = match rest {
                     [] => (1, false),
                     [V::Int(n)] => (*n, false),
@@ -885,7 +912,12 @@ impl Interp<'_> {
                     _ => return Err("attack with other arguments".into()),
                 };
                 let attacker = object(a)?;
-                return self.act(*p, *t, Step::DeclareAttackers, Act::Attack { attacker, defender });
+                return self.act(
+                    *p,
+                    *t,
+                    Step::DeclareAttackers,
+                    Act::Attack { attacker, defender },
+                );
             }
             ("attackSkip", [V::Int(t), V::Player(p)]) => {
                 return self.act(*p, *t, Step::DeclareAttackers, Act::NoAttack)
@@ -975,7 +1007,8 @@ impl Interp<'_> {
         let card = match card.split_once('-') {
             Some((s, c))
                 if (3..=6).contains(&s.len())
-                    && s.chars().all(|c| c.is_ascii_uppercase() || c.is_ascii_digit())
+                    && s.chars()
+                        .all(|c| c.is_ascii_uppercase() || c.is_ascii_digit())
                     && !c.is_empty() =>
             {
                 c
@@ -1147,9 +1180,12 @@ impl Interp<'_> {
     fn check_at(&mut self, n: &str, args: &[Value]) -> R<Value> {
         let other = || Err(format!("{n} with other arguments"));
         let (turn, st, p, rest) = match args {
-            [_, V::Int(t), V::Const(_, s), V::Player(p), rest @ ..] => {
-                (*t, step(s).ok_or_else(|| format!("PhaseStep.{s}"))?, *p, rest)
-            }
+            [_, V::Int(t), V::Const(_, s), V::Player(p), rest @ ..] => (
+                *t,
+                step(s).ok_or_else(|| format!("PhaseStep.{s}"))?,
+                *p,
+                rest,
+            ),
             [_, V::Int(t), V::Player(p), rest @ ..] => (
                 *t,
                 match n {
@@ -1263,8 +1299,11 @@ impl Interp<'_> {
                 n: *x as u32,
             }),
             (
-                "checkExileCount" | "checkGraveyardCount" | "checkLibraryCount"
-                | "checkHandCardCount" | "checkCommandCardCount",
+                "checkExileCount"
+                | "checkGraveyardCount"
+                | "checkLibraryCount"
+                | "checkHandCardCount"
+                | "checkCommandCardCount",
                 [V::Str(c), V::Int(x)],
             ) => {
                 let (name, x) = (Some(object(c)?), *x as u32);
@@ -1274,10 +1313,26 @@ impl Interp<'_> {
                         name,
                         n: x,
                     },
-                    "checkGraveyardCount" => Check::Graveyard { seat: p, name, n: x },
-                    "checkLibraryCount" => Check::Library { seat: p, name, n: x },
-                    "checkHandCardCount" => Check::Hand { seat: p, name, n: x },
-                    _ => Check::CommandZone { seat: p, name, n: x },
+                    "checkGraveyardCount" => Check::Graveyard {
+                        seat: p,
+                        name,
+                        n: x,
+                    },
+                    "checkLibraryCount" => Check::Library {
+                        seat: p,
+                        name,
+                        n: x,
+                    },
+                    "checkHandCardCount" => Check::Hand {
+                        seat: p,
+                        name,
+                        n: x,
+                    },
+                    _ => Check::CommandZone {
+                        seat: p,
+                        name,
+                        n: x,
+                    },
                 });
             }
             ("checkColor", [V::Str(c), V::Str(k), V::Bool(b)]) => checks.push(Check::Color {
@@ -1333,7 +1388,10 @@ impl Interp<'_> {
         let u = |x: &i64| *x as u32;
         let c = match (n, args) {
             ("assertAllCommandsUsed", []) => return Ok(V::Unit),
-            ("assertActionsCount" | "assertChoicesCount" | "assertTargetsCount", [_, V::Int(0)])
+            (
+                "assertActionsCount" | "assertChoicesCount" | "assertTargetsCount",
+                [_, V::Int(0)],
+            )
             | ("assertActionsMustBeEmpty", [_]) => return Ok(V::Unit),
             // Of values the test knows itself.
             ("assertTrue" | "assertFalse", [.., V::Bool(b)]) => {
@@ -1417,10 +1475,9 @@ impl Interp<'_> {
                     n: u(x),
                 }
             }
-            ("assertEmblemCount", [V::Player(p), V::Int(x)]) => Check::Emblems {
-                seat: *p,
-                n: u(x),
-            },
+            ("assertEmblemCount", [V::Player(p), V::Int(x)]) => {
+                Check::Emblems { seat: *p, n: u(x) }
+            }
             ("assertCounterCount", [V::Player(p), k @ V::Const(..), V::Int(x)]) => {
                 Check::PlayerCounters {
                     seat: *p,
@@ -1466,14 +1523,12 @@ impl Interp<'_> {
                     ty
                 }
             }
-            ("assertSubtype" | "assertNotSubtype", [V::Str(c), V::Const(_, k)]) => {
-                Check::Subtype {
-                    seat: None,
-                    name: object(c)?,
-                    subtype: subtype(k),
-                    has: n == "assertSubtype",
-                }
-            }
+            ("assertSubtype" | "assertNotSubtype", [V::Str(c), V::Const(_, k)]) => Check::Subtype {
+                seat: None,
+                name: object(c)?,
+                subtype: subtype(k),
+                has: n == "assertSubtype",
+            },
             ("assertColor", [V::Player(p), V::Str(c), k, V::Bool(b)]) => Check::Color {
                 seat: *p,
                 name: object(c)?,
@@ -1632,7 +1687,13 @@ fn binary(op: &str, a: Value, b: Value) -> R<Value> {
         ("!=", V::Null, V::Null) => V::Bool(false),
         ("==", V::Null, _) | ("==", _, V::Null) => V::Bool(false),
         ("!=", V::Null, _) | ("!=", _, V::Null) => V::Bool(true),
-        _ => return Err(format!("the operator {op} of {} and {}", kind(&a), kind(&b))),
+        _ => {
+            return Err(format!(
+                "the operator {op} of {} and {}",
+                kind(&a),
+                kind(&b)
+            ))
+        }
     })
 }
 
@@ -1662,7 +1723,9 @@ fn times(rest: &[Value]) -> R<i64> {
 /// An object's name as a test gives it; XMage has names for objects without one.
 fn object(s: &str) -> R<String> {
     Ok(match s {
-        "[face_down_creature]" | "[face_down_token]" | "[face_down_card]"
+        "[face_down_creature]"
+        | "[face_down_token]"
+        | "[face_down_card]"
         | "[fully_locked_room]" => String::new(),
         // A name with the set it's from.
         // An ability on the stack, by its text.
@@ -1833,7 +1896,13 @@ fn counter(k: &str) -> String {
     let b = k.as_bytes();
     if b.len() == 4 && b"PM".contains(&b[0]) && b"PM".contains(&b[2]) && b[1].is_ascii_digit() {
         let sign = |c: u8| if c == b'P' { '+' } else { '-' };
-        return format!("{}{}/{}{}", sign(b[0]), b[1] as char, sign(b[2]), b[3] as char);
+        return format!(
+            "{}{}/{}{}",
+            sign(b[0]),
+            b[1] as char,
+            sign(b[2]),
+            b[3] as char
+        );
     }
     k.to_lowercase().replace('_', " ")
 }
@@ -2013,7 +2082,9 @@ mod tests {
             let s = src.translate(&src.tests[i]).unwrap();
             // The scenario survives being written as JSON.
             let s: Scenario = serde_json::from_str(&serde_json::to_string(&s).unwrap()).unwrap();
-            crate::scenario::run::play(&s, Default::default()).unwrap().failures
+            crate::scenario::run::play(&s, Default::default())
+                .unwrap()
+                .failures
         };
         assert_eq!(play(0), Vec::<String>::new());
         assert_eq!(play(2), ["P1 life: expected 19, got 20"]);

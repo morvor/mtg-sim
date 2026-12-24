@@ -66,8 +66,13 @@ fn unmarked(s: &str) -> String {
     if !s.contains(['&', '<']) {
         return s.to_string();
     }
-    let mut s = s.replace("&mdash;", "\u{2014}").replace("&ndash;", "\u{2013}");
-    s = s.replace("&bull;", "").replace("&nbsp;", " ").replace("&amp;", "&");
+    let mut s = s
+        .replace("&mdash;", "\u{2014}")
+        .replace("&ndash;", "\u{2013}");
+    s = s
+        .replace("&bull;", "")
+        .replace("&nbsp;", " ")
+        .replace("&amp;", "&");
     for tag in ["<i>", "</i>", "<b>", "</b>", "<br>", "<br/>"] {
         s = s.replace(tag, "");
     }
@@ -111,7 +116,9 @@ pub fn fit(want: &str, have: &str) -> u32 {
 }
 
 fn cost_key(c: &str) -> String {
-    c.chars().filter(|c| c.is_alphanumeric() || "+-~".contains(*c)).collect()
+    c.chars()
+        .filter(|c| c.is_alphanumeric() || "+-~".contains(*c))
+        .collect()
 }
 
 /// How many words two texts begin with in common.
@@ -172,13 +179,23 @@ pub fn texts(a: &AbilityDef) -> Vec<String> {
 /// The closest [`fit`] of `want` among an ability's ways of being written.
 pub fn ability_fit(want: &str, a: &AbilityDef, name: &str) -> u32 {
     let w = plain(want, &[name]);
-    texts(a).iter().map(|t| fit(&w, &plain(t, &[name]))).max().unwrap_or(0)
+    texts(a)
+        .iter()
+        .map(|t| fit(&w, &plain(t, &[name])))
+        .max()
+        .unwrap_or(0)
 }
 
 /// `want` as a line of the card's printed text goes on after an ability word ("Parley —").
 pub fn after_ability_word(want: &str, printed: &str) -> Option<String> {
     let w = plain(want, &[]);
-    let word = w.split(" -").next().unwrap_or(&w).trim_end_matches('-').trim().to_string();
+    let word = w
+        .split(" -")
+        .next()
+        .unwrap_or(&w)
+        .trim_end_matches('-')
+        .trim()
+        .to_string();
     if word.is_empty() || word.contains(['{', ':']) {
         return None;
     }
@@ -216,7 +233,13 @@ mod tests {
             90
         );
         assert_eq!(f("Equip", "Equip {2}", "Some Sword"), 90);
-        assert!(f("{1}, Sacrifice {this}: Draw", "{1}, Sacrifice Foo: You draw a card", "Foo, Bar") > 0);
+        assert!(
+            f(
+                "{1}, Sacrifice {this}: Draw",
+                "{1}, Sacrifice Foo: You draw a card",
+                "Foo, Bar"
+            ) > 0
+        );
         assert_eq!(f("{T}: Add {G}", "{T}, Pay 1 life: Add {G}", "X"), 0);
         assert_eq!(f("+1: Draw", "\u{2212}1: Draw a card", "X"), 0);
         assert!(f("-1: Draw", "[\u{2212}1]: Draw a card", "X") >= 90);

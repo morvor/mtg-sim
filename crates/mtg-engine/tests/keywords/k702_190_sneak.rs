@@ -193,6 +193,24 @@ fn it_attacks_the_same_planeswalker_as_the_returned_creature() {
 }
 
 #[test]
+fn it_enters_tapped_even_if_the_planeswalker_is_gone() {
+    cr!("702.190b", "508.4a", "506.3a");
+    let mut t = TestGame::new(2);
+    t.lands(P0, "Swamp", 1);
+    let walker = t.battlefield(P1, "Jace Beleren");
+    let bears = t.battlefield(P0, "Grizzly Bears");
+    let c = t.hand(P0, SPLINTER);
+    to_blockers(&mut t, &[(bears, Entity::Object(walker))], &[]);
+    choose_objects(&mut t, P0, &[bears]);
+    t.cast(P0, c).method(SNEAK).go();
+    t.g.destroy(walker, None);
+    t.resolve_all();
+    let s = named(&t, SPLINTER)[0];
+    assert!(t.g.obj(s).tapped);
+    assert_eq!(attacking(&t, s), None);
+}
+
+#[test]
 fn if_his_sneak_cost_was_paid() {
     cr!("702.190b");
     // Leonardo, Leader in Blue: "When Leonardo enters, if his sneak cost was paid,

@@ -150,6 +150,31 @@ fn bell_borca_power_is_the_greatest_mana_value_noted_this_turn() {
 }
 
 #[test]
+fn bell_borca_notes_cards_not_tokens_or_copies() {
+    cr!("108.2", "111.6");
+    // "Note the mana value of each card as it's put into exile."
+    let mut t = TestGame::new(2);
+    let bell = t.battlefield(P0, "Bell Borca, Spectral Sergeant");
+    let wurm = t.battlefield(P1, "Craw Wurm");
+    // "Create a token that's a copy of target creature you control."
+    t.set_step(P1, Step::PrecombatMain);
+    t.lands(P1, "Island", 3);
+    let counterpart = t.hand(P1, "Cackling Counterpart");
+    t.cast(P1, counterpart).target(wurm).go();
+    t.resolve_all();
+    let tokens = t.named_on_battlefield("Craw Wurm");
+    let token = tokens.into_iter().find(|x| *x != wurm).expect("a token");
+    t.g.move_object(token, Zone::Exile, events::MoveCause::Effect, None);
+    t.settle();
+    t.g.recompute();
+    assert_eq!(t.pt(bell).0, 0);
+    t.g.move_object(wurm, Zone::Exile, events::MoveCause::Effect, None);
+    t.settle();
+    t.g.recompute();
+    assert_eq!(t.pt(bell).0, 6);
+}
+
+#[test]
 fn long_list_of_the_ents_each_chapter_remembers_its_own_type() {
     cr!("607.2e");
     let all: Vec<String> = subtype_lists().creature.clone();

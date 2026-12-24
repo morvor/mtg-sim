@@ -1,7 +1,9 @@
 //! Plays a [`Scenario`] with the engine and compares its checks.
 
 use super::ask::{is_named, seat, Queued, Script, ScriptedPlayer};
-use super::{text, Act, Check, Name, Op, Placement, Queue, Say, Scenario, Seat, Step, Target, When, Where};
+use super::{
+    text, Act, Check, Name, Op, Placement, Queue, Say, Scenario, Seat, Step, Target, When, Where,
+};
 use crate::game_guard::Progress;
 use mtg_engine::ability::AbilityKind;
 use mtg_engine::card::{CardDb, CardDef, Layout};
@@ -105,7 +107,12 @@ pub fn play(s: &Scenario, progress: Arc<Progress>) -> Result<Outcome, String> {
         failures,
         notes: std::mem::take(&mut sc.notes),
         trace: std::mem::take(&mut sc.trace),
-        log: r.g.log.iter().map(|l| format!("T{} {}", l.turn, l.text)).collect(),
+        log: r
+            .g
+            .log
+            .iter()
+            .map(|l| format!("T{} {}", l.turn, l.text))
+            .collect(),
     })
 }
 
@@ -146,15 +153,24 @@ impl Runner {
     fn queue(&mut self, ops: &[Op]) {
         for op in ops {
             match op {
-                Op::Do { seat, turn, step, act } => {
+                Op::Do {
+                    seat,
+                    turn,
+                    step,
+                    act,
+                } => {
                     self.script().players[*seat as usize].acts.push(Queued {
                         turn: *turn,
                         step: *step,
                         act: act.clone(),
                     });
                 }
-                Op::Answer { say: Say::Coin(b), .. } => self.g.dice.loaded_coins.push_back(*b),
-                Op::Answer { say: Say::Die(n), .. } => self.g.dice.loaded.push_back(*n),
+                Op::Answer {
+                    say: Say::Coin(b), ..
+                } => self.g.dice.loaded_coins.push_back(*b),
+                Op::Answer {
+                    say: Say::Die(n), ..
+                } => self.g.dice.loaded.push_back(*n),
                 Op::Answer { seat, queue, say } => {
                     let mut s = self.script();
                     let p = &mut s.players[*seat as usize];
@@ -225,7 +241,10 @@ impl Runner {
         let (def, face) = find_card(&p.card)?;
         let owner = seat(p.seat);
         let back = face > 0
-            && matches!(def.layout, Layout::Transform | Layout::ModalDfc | Layout::Meld);
+            && matches!(
+                def.layout,
+                Layout::Transform | Layout::ModalDfc | Layout::Meld
+            );
         let zone = match p.zone {
             Where::Battlefield => Zone::Battlefield,
             Where::Hand => Zone::Hand(owner),
@@ -382,7 +401,12 @@ impl Runner {
                     self.take(p, a, format!("play {card}"), vec![]);
                     return;
                 }
-                Act::Cast { card, how, targets, when } => {
+                Act::Cast {
+                    card,
+                    how,
+                    targets,
+                    when,
+                } => {
                     if !self.when(p, when) {
                         break;
                     }
@@ -390,11 +414,20 @@ impl Runner {
                     let acts = self.g.legal_actions(p);
                     let a = self.cast(p, card, how.as_deref(), &acts);
                     self.script().players[p.idx()].casting = Some(card.clone());
-                    let how = how.as_deref().map(|h| format!(" ({h})")).unwrap_or_default();
+                    let how = how
+                        .as_deref()
+                        .map(|h| format!(" ({h})"))
+                        .unwrap_or_default();
                     self.take(p, a, format!("cast {card}{how}"), targets.clone());
                     return;
                 }
-                Act::Activate { source, ability, mana, targets, when } => {
+                Act::Activate {
+                    source,
+                    ability,
+                    mana,
+                    targets,
+                    when,
+                } => {
                     if !self.when(p, when) {
                         break;
                     }
@@ -430,18 +463,22 @@ impl Runner {
                 .map(|(s, a)| format!("{}: {}", self.g.obj(*s).chars.name, text::ability(a)))
                 .collect();
             let acts = self.g.legal_actions(p);
-            could.extend(acts.iter().filter(|a| !matches!(a, Action::Activate { .. })).map(|a| {
-                match a {
-                    Action::Cast { card, method } => format!(
-                        "{:?} {method:?} {:?}",
-                        self.g.obj(*card).chars.name,
-                        self.cast_names(p, *card, method)
-                    ),
-                    a => format!("{a:?}"),
-                }
-            }));
+            could.extend(
+                acts.iter()
+                    .filter(|a| !matches!(a, Action::Activate { .. }))
+                    .map(|a| match a {
+                        Action::Cast { card, method } => format!(
+                            "{:?} {method:?} {:?}",
+                            self.g.obj(*card).chars.name,
+                            self.cast_names(p, *card, method)
+                        ),
+                        a => format!("{a:?}"),
+                    }),
+            );
             could.dedup();
-            self.script().notes.push(format!("{at} {p} could: {could:?}"));
+            self.script()
+                .notes
+                .push(format!("{at} {p} could: {could:?}"));
             return;
         };
         {
@@ -470,21 +507,27 @@ impl Runner {
         let mut s = self.script();
         let left = std::mem::take(&mut s.players[p.idx()].given);
         if !left.is_empty() {
-            s.notes.push(format!("{at} {p}: {what}: targets not asked for: {left:?}"));
+            s.notes
+                .push(format!("{at} {p}: {what}: targets not asked for: {left:?}"));
         }
     }
 
     fn when(&self, p: PlayerId, when: &Option<When>) -> bool {
         let on = |t: &str| {
-            self.g.stack.iter().filter(|id| self.on_stack(**id, t)).copied().collect::<Vec<_>>()
+            self.g
+                .stack
+                .iter()
+                .filter(|id| self.on_stack(**id, t))
+                .copied()
+                .collect::<Vec<_>>()
         };
         match when {
             None => true,
             Some(When::OnStack(t)) => !on(t).is_empty(),
             Some(When::NotOnStack(t)) => on(t).is_empty(),
-            Some(When::CopyOnStack(t)) => {
-                on(t).iter().any(|id| self.g.obj(*id).kind == ObjKind::SpellCopy)
-            }
+            Some(When::CopyOnStack(t)) => on(t)
+                .iter()
+                .any(|id| self.g.obj(*id).kind == ObjKind::SpellCopy),
             Some(When::OnTopOfStack(t)) => {
                 self.g.stack.last().is_some_and(|id| self.on_stack(*id, t))
             }
@@ -514,7 +557,8 @@ impl Runner {
 
     /// The reminder text of the keyword whose ability on the stack has the text `t`.
     fn reminder(&self, id: ObjectId, t: &str) -> Option<String> {
-        let (mtg_engine::object::StackKind::Activated { source, .. } | mtg_engine::object::StackKind::Triggered { source, .. }) =
+        let (mtg_engine::object::StackKind::Activated { source, .. }
+        | mtg_engine::object::StackKind::Triggered { source, .. }) =
             &self.g.obj(id).stack.as_ref()?.kind
         else {
             return None;
@@ -536,7 +580,12 @@ impl Runner {
     }
 
     /// The faces casting a card with this method can cast.
-    fn cast_names(&self, p: PlayerId, card: ObjectId, method: &CastMethod) -> Vec<(String, Option<&'static str>)> {
+    fn cast_names(
+        &self,
+        p: PlayerId,
+        card: ObjectId,
+        method: &CastMethod,
+    ) -> Vec<(String, Option<&'static str>)> {
         let o = self.g.obj(card);
         let Some(def) = &o.card else {
             return vec![(o.chars.name.to_string(), None)];
@@ -548,7 +597,9 @@ impl Runner {
             .map(|x| {
                 let n = match x.face {
                     FaceState::Back => def.faces.get(1).map(|f| f.chars.name.to_string()),
-                    FaceState::Half(i) => def.faces.get(i as usize).map(|f| f.chars.name.to_string()),
+                    FaceState::Half(i) => {
+                        def.faces.get(i as usize).map(|f| f.chars.name.to_string())
+                    }
                     FaceState::Fused => Some(format!("fused {}", def.name)),
                     _ => Some(def.faces[0].chars.name.to_string()),
                 };
@@ -557,18 +608,29 @@ impl Runner {
             .collect()
     }
 
-    fn cast(&mut self, p: PlayerId, card: &str, how: Option<&str>, acts: &[Action]) -> Option<Action> {
+    fn cast(
+        &mut self,
+        p: PlayerId,
+        card: &str,
+        how: Option<&str>,
+        acts: &[Action],
+    ) -> Option<Action> {
         // An alternative cost the player's next answer names.
         let named = match self.script().players[p.idx()].choices.first() {
             Some(Say::Pick(v)) => v.first().and_then(|t| {
-                let t = t.strip_prefix("Cast with ").or_else(|| t.strip_prefix("Cast "))?;
+                let t = t
+                    .strip_prefix("Cast with ")
+                    .or_else(|| t.strip_prefix("Cast "))?;
                 Some(t.to_string())
             }),
             _ => None,
         };
         // "You may sacrifice a creature as you cast this spell": offering, a way of its own.
         let offers = |a: &Action| matches!(a, Action::Cast { method, .. } if method_name(method) == Some("Offering"));
-        let offering = how.is_none().then(|| self.script().players[p.idx()].choices.first().cloned()).flatten();
+        let offering = how
+            .is_none()
+            .then(|| self.script().players[p.idx()].choices.first().cloned())
+            .flatten();
         let mut offered = false;
         let mut found: Vec<(u32, Action)> = Vec::new();
         for a in acts {
@@ -597,9 +659,8 @@ impl Runner {
                     _ => 1,
                 },
                 (None, Some(t)) => {
-                    let by_name = way.is_some_and(|w| {
-                        t.to_lowercase().starts_with(&w.to_lowercase())
-                    });
+                    let by_name =
+                        way.is_some_and(|w| t.to_lowercase().starts_with(&w.to_lowercase()));
                     match method {
                         _ if by_name => 10,
                         CastMethod::Alternative(_) => 8,
@@ -624,13 +685,21 @@ impl Runner {
             found.push((score, a.clone()));
         }
         let best = found.iter().map(|(s, _)| *s).max()?;
-        let a = found.into_iter().find(|(s, _)| *s == best).map(|(_, a)| a)?;
+        let a = found
+            .into_iter()
+            .find(|(s, _)| *s == best)
+            .map(|(_, a)| a)?;
         if offered && matches!(offering, Some(Say::Yes | Say::No)) {
             self.script().players[p.idx()].choices.remove(0);
         }
         // Used up unless the engine will ask between ways of one method.
         if let (Some(t), Action::Cast { card: c, method }) = (&named, &a) {
-            let ways = self.g.cast_options(p, *c).iter().filter(|x| x.method == *method).count();
+            let ways = self
+                .g
+                .cast_options(p, *c)
+                .iter()
+                .filter(|x| x.method == *method)
+                .count();
             if how.is_none() && ways == 1 && (best >= 7 || t.starts_with("no alternative cost")) {
                 self.script().players[p.idx()].choices.remove(0);
             }
@@ -639,10 +708,25 @@ impl Runner {
     }
 
     /// The ability (or special action) whose text begins so.
-    fn ability(&mut self, p: PlayerId, source: Option<&str>, want: &str, mana: bool) -> Option<Action> {
-        let word = want.split(['{', ':', '\u{2014}', '-']).next().unwrap_or("").trim().to_lowercase();
+    fn ability(
+        &mut self,
+        p: PlayerId,
+        source: Option<&str>,
+        want: &str,
+        mana: bool,
+    ) -> Option<Action> {
+        let word = want
+            .split(['{', ':', '\u{2014}', '-'])
+            .next()
+            .unwrap_or("")
+            .trim()
+            .to_lowercase();
         // Ways to cast a card that other sources write as abilities ("Flashback {1}{U}").
-        let acts = if mana { vec![] } else { self.g.legal_actions(p) };
+        let acts = if mana {
+            vec![]
+        } else {
+            self.g.legal_actions(p)
+        };
         if let Some(c) = want.strip_prefix("Cast ") {
             let (c, how) = split_how(c);
             let a = self.cast(p, c, how, &acts);
@@ -680,14 +764,21 @@ impl Runner {
                     _ => None,
                 };
                 let o = self.g.obj(*src);
-                f = o.chars.abilities.iter().map(|x| match &x.kind {
-                    AbilityKind::Keyword(k)
-                        if a.text.starts_with(k.kind.name()) && mana(k.cost.as_ref()) == own =>
-                    {
-                        text::ability_fit(want, x, &name)
-                    }
-                    _ => 0,
-                }).max().unwrap_or(0);
+                f = o
+                    .chars
+                    .abilities
+                    .iter()
+                    .map(|x| match &x.kind {
+                        AbilityKind::Keyword(k)
+                            if a.text.starts_with(k.kind.name())
+                                && mana(k.cost.as_ref()) == own =>
+                        {
+                            text::ability_fit(want, x, &name)
+                        }
+                        _ => 0,
+                    })
+                    .max()
+                    .unwrap_or(0);
             }
             if f == 0 {
                 let printed = self.printed(*src);
@@ -708,8 +799,14 @@ impl Runner {
                     if source.is_some_and(|n| !self.named(*card, n)) {
                         continue;
                     }
-                    let tag = self.cast_names(p, *card, method).into_iter().find_map(|(_, t)| t);
-                    if method_name(method).or(tag).is_some_and(|w| begins(w, &word)) {
+                    let tag = self
+                        .cast_names(p, *card, method)
+                        .into_iter()
+                        .find_map(|(_, t)| t);
+                    if method_name(method)
+                        .or(tag)
+                        .is_some_and(|w| begins(w, &word))
+                    {
                         // With its cost, if the text gives it.
                         let o = self.g.obj(*card);
                         let full = o.chars.abilities.iter().any(|x| {
@@ -773,7 +870,12 @@ impl Runner {
                 .enumerate()
                 .flat_map(|(i, p)| {
                     p.acts.iter().map(move |q| {
-                        format!("P{i} never did (T{} {:?}): {}", q.turn, q.step, describe(&q.act))
+                        format!(
+                            "P{i} never did (T{} {:?}): {}",
+                            q.turn,
+                            q.step,
+                            describe(&q.act)
+                        )
                     })
                 })
                 .collect();
@@ -785,8 +887,16 @@ impl Runner {
                     p.targets
                         .iter()
                         .map(move |x| format!("P{i} was never asked for target {x:?}"))
-                        .chain(p.modes.iter().map(move |x| format!("P{i} was never asked for mode {x:?}")))
-                        .chain(p.choices.iter().map(move |x| format!("P{i} was never asked for {x:?}")))
+                        .chain(
+                            p.modes
+                                .iter()
+                                .map(move |x| format!("P{i} was never asked for mode {x:?}")),
+                        )
+                        .chain(
+                            p.choices
+                                .iter()
+                                .map(move |x| format!("P{i} was never asked for {x:?}")),
+                        )
                 })
                 .collect();
             (left, unused)
@@ -879,7 +989,12 @@ impl Runner {
                     .count() as u32;
                 same(format!("P{s} tokens {name:?}"), *n, got)
             }
-            Check::Tapped { seat: s, name, tapped, n } => {
+            Check::Tapped {
+                seat: s,
+                name,
+                tapped,
+                n,
+            } => {
                 let got = self
                     .permanents(*s, Some(name))
                     .iter()
@@ -915,7 +1030,11 @@ impl Runner {
                     .copied()
                     .filter(|id| owner.is_none_or(|s| g.obj(*id).owner == seat(s)))
                     .collect();
-                same(format!("exile{}", of(name)), *n, self.cards(&ids, name.as_ref()))
+                same(
+                    format!("exile{}", of(name)),
+                    *n,
+                    self.cards(&ids, name.as_ref()),
+                )
             }
             Check::CommandZone { seat: s, name, n } => {
                 let got = g
@@ -939,7 +1058,14 @@ impl Runner {
                     .count() as u32;
                 same(format!("P{s} emblems"), *n, got)
             }
-            Check::PowerToughness { seat: s, name, power, toughness, all, base } => {
+            Check::PowerToughness {
+                seat: s,
+                name,
+                power,
+                toughness,
+                all,
+                base,
+            } => {
                 let v = self.permanents(Some(*s), Some(name));
                 let got: Vec<(i32, i32)> = v
                     .iter()
@@ -964,15 +1090,26 @@ impl Runner {
                 if ok {
                     return Ok(());
                 }
-                Err(format!("P{s} {name:?} power/toughness: expected {want:?}, got {got:?}"))
+                Err(format!(
+                    "P{s} {name:?} power/toughness: expected {want:?}, got {got:?}"
+                ))
             }
             Check::Damage { seat: s, name, n } => {
                 let id = self.one(Some(*s), name)?;
                 same(format!("damage on {name:?}"), *n, g.obj(id).damage)
             }
-            Check::Counters { seat: s, name, kind, n } => {
+            Check::Counters {
+                seat: s,
+                name,
+                kind,
+                n,
+            } => {
                 let id = self.one(*s, name)?;
-                same(format!("{kind} counters on {name:?}"), *n, g.obj(id).counter(kind))
+                same(
+                    format!("{kind} counters on {name:?}"),
+                    *n,
+                    g.obj(id).counter(kind),
+                )
             }
             Check::ExiledCounters { name, kind, n } => {
                 let id = g
@@ -981,9 +1118,19 @@ impl Runner {
                     .copied()
                     .find(|id| self.named(*id, name))
                     .ok_or_else(|| format!("no {name:?} in exile"))?;
-                same(format!("{kind} counters on exiled {name:?}"), *n, g.obj(id).counter(kind))
+                same(
+                    format!("{kind} counters on exiled {name:?}"),
+                    *n,
+                    g.obj(id).counter(kind),
+                )
             }
-            Check::Keyword { seat: s, name, keyword, has, of } => {
+            Check::Keyword {
+                seat: s,
+                name,
+                keyword,
+                has,
+                of,
+            } => {
                 let v = self.permanents(Some(*s), Some(name));
                 if let Some(n) = of {
                     same(format!("P{s} permanents {name:?}"), *n, v.len() as u32)?;
@@ -995,7 +1142,12 @@ impl Runner {
                     has_keyword(g, id, keyword)?,
                 )
             }
-            Check::Type { seat: s, name, ty, has } => {
+            Check::Type {
+                seat: s,
+                name,
+                ty,
+                has,
+            } => {
                 let o = g.obj(self.one(*s, name)?);
                 let got = match CardType::from_word(ty) {
                     Some(t) => o.chars.is(t),
@@ -1003,17 +1155,37 @@ impl Runner {
                 };
                 same(format!("{name:?} is {ty}"), *has, got)
             }
-            Check::Subtype { seat: s, name, subtype, has } => {
+            Check::Subtype {
+                seat: s,
+                name,
+                subtype,
+                has,
+            } => {
                 let o = g.obj(self.one(*s, name)?);
-                same(format!("{name:?} is {subtype}"), *has, o.chars.has_subtype(subtype))
+                same(
+                    format!("{name:?} is {subtype}"),
+                    *has,
+                    o.chars.has_subtype(subtype),
+                )
             }
-            Check::Color { seat: s, name, colors, has } => {
+            Check::Color {
+                seat: s,
+                name,
+                colors,
+                has,
+            } => {
                 let o = g.obj(self.one(Some(*s), name)?);
-                let got = |c: char| Color::from_letter(c).is_some_and(|c| o.chars.colors.contains(c));
+                let got =
+                    |c: char| Color::from_letter(c).is_some_and(|c| o.chars.colors.contains(c));
                 let ok = colors.chars().all(|c| got(c) == *has);
                 same(format!("{name:?} colors {colors} is {has}"), true, ok)
             }
-            Check::Attached { seat: s, attachment, to, is } => {
+            Check::Attached {
+                seat: s,
+                attachment,
+                to,
+                is,
+            } => {
                 let got = self.permanents(Some(*s), Some(to)).iter().any(|h| {
                     g.battlefield.iter().any(|a| {
                         g.obj(*a).attached_to == Some(Entity::Object(*h))
@@ -1033,7 +1205,11 @@ impl Runner {
                     .permanents(Some(*s), None)
                     .into_iter()
                     .filter(|id| {
-                        if blockers { g.is_blocking(*id) } else { g.is_attacking(*id) }
+                        if blockers {
+                            g.is_blocking(*id)
+                        } else {
+                            g.is_attacking(*id)
+                        }
                     })
                     .collect();
                 let mut missing = Vec::new();
@@ -1048,30 +1224,50 @@ impl Runner {
                 if missing.is_empty() && left.is_empty() {
                     return Ok(());
                 }
-                let left: Vec<_> = left.iter().map(|id| g.obj(*id).chars.name.to_string()).collect();
-                Err(format!("P{s} in combat: missing {missing:?}, also there {left:?}"))
+                let left: Vec<_> = left
+                    .iter()
+                    .map(|id| g.obj(*id).chars.name.to_string())
+                    .collect();
+                Err(format!(
+                    "P{s} in combat: missing {missing:?}, also there {left:?}"
+                ))
             }
             Check::Stack(n) => same("stack size".into(), *n, g.stack.len() as u32),
             Check::OnStack { text, n } => {
-                let got = g.stack.iter().filter(|id| self.on_stack(**id, text)).count() as u32;
+                let got = g
+                    .stack
+                    .iter()
+                    .filter(|id| self.on_stack(**id, text))
+                    .count() as u32;
                 same(format!("on the stack {text:?}"), *n, got)
             }
             Check::Mana { seat: s, ty, n } => {
                 let t = ManaType::from_letter(*ty).ok_or_else(|| format!("unknown mana {ty}"))?;
-                same(format!("P{s} {ty} mana"), *n, pl(*s).mana_pool.count(t) as u32)
+                same(
+                    format!("P{s} {ty} mana"),
+                    *n,
+                    pl(*s).mana_pool.count(t) as u32,
+                )
             }
             Check::Playable { seat: s, text, is } => {
                 let got = self.playable(seat(*s), text);
                 same(format!("P{s} can play {text:?}"), *is, got)
             }
-            Check::MayAttack { seat: s, name, defender, is } => {
+            Check::MayAttack {
+                seat: s,
+                name,
+                defender,
+                is,
+            } => {
                 let id = self.one(Some(*s), name)?;
                 let g = &self.g;
-                let got = g.can_attack(id)
-                    && g.can_attack_target(id, Entity::Player(seat(*defender)));
+                let got =
+                    g.can_attack(id) && g.can_attack_target(id, Entity::Player(seat(*defender)));
                 same(format!("{name:?} may attack P{defender}"), *is, got)
             }
-            Check::InGame { seat: s, is } => same(format!("P{s} in the game"), *is, pl(*s).in_game()),
+            Check::InGame { seat: s, is } => {
+                same(format!("P{s} in the game"), *is, pl(*s).in_game())
+            }
             Check::Won { seat: s, is } => {
                 let got = match &g.result {
                     Some(GameResult::Win(v)) => v.contains(&seat(*s)),
@@ -1171,7 +1367,10 @@ fn method_name(m: &CastMethod) -> Option<&'static str> {
 
 fn same_way(a: &str, b: &str) -> bool {
     let k = |s: &str| {
-        s.chars().filter(|c| c.is_alphanumeric()).collect::<String>().to_lowercase()
+        s.chars()
+            .filter(|c| c.is_alphanumeric())
+            .collect::<String>()
+            .to_lowercase()
     };
     k(a) == k(b)
 }

@@ -13,7 +13,7 @@
 //! [`found_objects`]). Stickers on it stay with only one of the objects it becomes,
 //! chosen by its owner (CR 123.5c).
 
-use crate::ability::LibraryPosition;
+use crate::ability::{LibraryPosition, Sel};
 use crate::card::{CardDb, CardDef};
 use crate::eval::Ctx;
 use crate::events::{Event, MoveCause};
@@ -367,6 +367,15 @@ pub fn with_components(g: &Game, objs: Vec<ObjectId>) -> Vec<ObjectId> {
         }
     }
     out
+}
+
+/// Whether `picked`, what `sel` selected, holds some but not all of the cards a melded or
+/// merged permanent became because `sel` describes or chooses which ("a creature card put
+/// into a graveyard this way"), rather than following that permanent (CR 713.8c, 731.3c).
+pub fn picked_some(g: &Game, sel: &Sel, picked: &[Entity]) -> bool {
+    !g.merges.left_together.is_empty()
+        && matches!(sel, Sel::All(_) | Sel::Matching(..) | Sel::Choose { .. })
+        && with_components_of(g, picked.to_vec()).len() != picked.len()
 }
 
 /// CR 731.2: merges `obj` with the permanent `target`, putting it on top of or under it.

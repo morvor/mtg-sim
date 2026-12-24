@@ -26,6 +26,12 @@ pub struct Ctx {
     #[serde(default)]
     pub x_defined: bool,
     pub vars: BTreeMap<Var, Vec<Entity>>,
+    /// The variables that hold some, not all, of the cards a melded or merged permanent
+    /// became, picked by a description ("if a creature card is put into a graveyard this
+    /// way, return it"): they mean those only (`merge::picked_some`), where another
+    /// variable with one of the cards means all of them (CR 713.8c, 731.3c).
+    #[serde(default)]
+    pub picked_some: Vec<Var>,
     pub nums: BTreeMap<Var, i64>,
     /// Each player's own running totals ([`Effect::AddToPlayerTally`],
     /// [`Value::PlayerTally`]): (variable, player, total).
@@ -1532,7 +1538,11 @@ impl Game {
                         *o = crate::zones::revealed_again(self, *o);
                     }
                 }
-                crate::merge::with_components_of(self, stored)
+                if ctx.picked_some.contains(v) {
+                    stored
+                } else {
+                    crate::merge::with_components_of(self, stored)
+                }
             }
             Sel::EventsDuring(w, cond) => crate::history_query::objects_during(self, w, cond, ctx)
                 .into_iter()
