@@ -114,21 +114,23 @@ if [[ ! -d "$LOGS" ]] || [[ -z "$(ls -A "$LOGS" 2>/dev/null)" ]]; then
   step "structure log (the test suite with MTG_STRUCTURE_LOG; tests read the repository's data)"
   mkdir -p "$LOGS"
   LOGS=$(cd "$LOGS" && pwd)
-  ( unset MTG_DATA_DIR; MTG_STRUCTURE_LOG="$LOGS" cargo test --workspace > "$OUT/structlog-tests.log" 2>&1 ) \
+  ( unset MTG_DATA_DIR; MTG_STRUCTURE_LOG="$LOGS" cargo test --workspace --no-fail-fast > "$OUT/structlog-tests.log" 2>&1 ) \
     || echo "warning: some tests failed with the structure log on (see $OUT/structlog-tests.log)"
 fi
 
 step "card tiers with the new data (sweep results carried over from $BASE)"
 "$TOOLS" verified --logs "$LOGS" --fuzz-from "$OUT/prev/verified-cards.tsv" \
   --out "$OUT/tiers-unswept.tsv" > "$OUT/verified-unswept.log" 2>&1 || fail "verified (see $OUT/verified-unswept.log)"
-# The new cards the tier file lists (the counted pool).
-cut -f1 "$OUT/tiers-unswept.tsv" | grep -Fxf "$OUT/new-names.txt" > "$OUT/new-cards.txt" || true
-echo "$(wc -l < "$OUT/new-cards.txt") new cards in the counted pool"
+# The cards the previous sweep says nothing about: new in the counted pool (new names, and
+# cards that became legal), or with a changed text.
+$PY sweep-names "$OUT/prev/oracle_cards.jsonl.gz" "$DATA/oracle_cards.jsonl.gz" \
+  "$OUT/prev/verified-cards.tsv" "$OUT/tiers-unswept.tsv" "$OUT/new-cards.txt" "$OUT/sweep-cards.txt" \
+  || fail "sweep-names"
 
 FINAL="$OUT/tiers-unswept.tsv"
-if [[ $SWEEP == 1 && -s "$OUT/new-cards.txt" ]]; then
-  step "every-card sweep of the new cards ($THREADS threads)"
-  "$SIM" --every-card --threads "$THREADS" --names "$OUT/new-cards.txt" \
+if [[ $SWEEP == 1 && -s "$OUT/sweep-cards.txt" ]]; then
+  step "every-card sweep of the new and changed cards ($THREADS threads)"
+  "$SIM" --every-card --threads "$THREADS" --names "$OUT/sweep-cards.txt" \
     --report "$OUT/every-card-new.tsv" > "$OUT/every-card-new.log" 2>&1
   code=$?
   # 1: some games failed, which the tiers record; anything else (stopped early on hung
@@ -145,7 +147,7 @@ if [[ $SWEEP == 1 && -s "$OUT/new-cards.txt" ]]; then
 fi
 
 step "report"
-$PY report "$OUT/prev/verified-cards.tsv" "$FINAL" "$OUT/new-names.txt" "$OUT/cr-diff.json" \
+$PY report "$OUT/prev/verified-cards.tsv" "$FINAL" "$OUT/new-names.txt" "$OUT/new-cards.txt" "$OUT/cr-diff.json" \
   "$OUT/cr-coverage.md" "$ROOT" "$OUT/REPORT.md" || fail "report"
 echo
 echo "Next: review $OUT/REPORT.md. To adopt the new tiers: cp $FINAL docs/verified-cards.tsv"

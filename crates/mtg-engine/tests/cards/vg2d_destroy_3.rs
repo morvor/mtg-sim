@@ -63,13 +63,12 @@ fn vg2d_destroy_groups() {
             // equal to the number of charge counters on this artifact." With none: the
             // permanents of mana value 0 (a token, another Engineered Explosives) but not
             // the lands; with two: those of mana value 2.
+            // (The ruling about the token, 2020-08-07, was withdrawn from this card; Ratchet
+            // Bomb still has it. The rule is CR 202.3a.)
+            cr!("202.3a", "202.3e");
             ruling!(
                 "Engineered Explosives",
-                "Tokens that aren't a copy of something else don't have a mana cost."
-            );
-            ruling!(
-                "Engineered Explosives",
-                "If a permanent has {X} in its mana cost, X is considered to be 0."
+                "If a permanent has {X} in its mana cost, X is 0 for the purpose of determining its mana value."
             );
             let mut t = TestGame::new(2);
             let s = t.battlefield(P0, "Engineered Explosives");

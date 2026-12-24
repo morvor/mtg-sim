@@ -6575,6 +6575,7 @@ impl Renderer<'_> {
             .skips_next_this_turn(cond, then, otherwise)
             .or_else(|| self.double_life_total(cond, then, otherwise))
             .or_else(|| self.dig_all_instead(cond, then, otherwise))
+            .or_else(|| self.all_or_none(cond, then, otherwise))
         {
             return s;
         }
@@ -9509,6 +9510,34 @@ impl Renderer<'_> {
                 (join_list(&ps, "and"), still)
             })
         };
+        // An effect that sets the power and toughness first and the creature types last, each
+        // with a verb of its own: "has base power and toughness 5/3, gains trample, and is a
+        // Werewolf" (Werewolf Pack Leader).
+        let apart = (gains
+            && parts.iter().all(|p| p == BECOMES || p == GRANTS)
+            && matches!(mods.first(), Some(Modification::SetPT(Some(_), Some(_))))
+            && !matches!(mods.last(), Some(Modification::SetPT(..)))
+            && !becomes.subtypes.is_empty()
+            && becomes.add_types.is_empty()
+            && becomes.replaces_creature_types)
+            .then(|| {
+                let pt = Becomes {
+                    pt: becomes.pt.take(),
+                    ..Default::default()
+                };
+                let types = becomes.render(self, &[], &[], gains);
+                let base = pt.render(self, &[], &[], gains);
+                becomes.pt = pt.pt;
+                let mut ps = vec![base?.0];
+                let mut grants = keywords.clone();
+                grants.extend(abilities.iter().cloned());
+                if !grants.is_empty() {
+                    ps.push(format!("{has} {}", join_list(&grants, "and")));
+                }
+                ps.push(types?.0);
+                Some(join_list(&ps, "and"))
+            })
+            .flatten();
         parts.retain(|p| p != BECOMES);
         if let Some((b, still)) = becomes.render(self, &keywords, &abilities, gains) {
             // Negations come first ("except it isn't legendary and is a 4/4 Hero").
@@ -9535,7 +9564,10 @@ impl Renderer<'_> {
             }
             parts.retain(|p| p != GRANTS);
             parts.sort_by_key(|p| !p.starts_with("isn't"));
-            let s = join_list(&parts, "and");
+            let mut s = join_list(&parts, "and");
+            if let Some(a) = apart {
+                s = format!("{{alt:{s}|{a}}}");
+            }
             return match in_order {
                 Some((s2, _)) if s2 != s => (format!("{{alt:{s}|{s2}}}"), where_clauses.concat()),
                 _ => (s, where_clauses.concat()),

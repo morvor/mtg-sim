@@ -2452,7 +2452,9 @@ docs/agents/items/layers-perf-1.md, Review), not fixed there.
   cost is then sacrificed for another (Springleaf Drum's creature; the register's
   `mana-abilities-planned-with-the-objects-their-costs-take`), and one where a creature whose own mana ability
   sacrifices something is then sacrificed for the cost of the one that costs mana (Priest of Yawgmoth, for Selvala,
-  Heart of the Wilds with Phyrexian Altar). Underestimates; no plan has mana that can't be made. Size: M.
+  Heart of the Wilds with Phyrexian Altar). And one whose permanent is sacrificed for its own mana cost (rulesguru-2:
+  Blood Celebrant to Phyrexian Tower) isn't planned with mana already in the pool for that cost: with {G} there, Nomadic
+  Elf's {1}{G} and the Tower don't pay {W}{B}. Underestimates; no plan has mana that can't be made. Size: M.
 - **A card cast from a graveyard is still counted there while castability is judged** (pre-existing; leftovers-dec23-1's
   third review, by random boards paid by hand): Crypt of Agadeem ("{2}, {T}: Add {B} for each black creature card in your
   graveyard.") counts the black creature card that Underworld Breach would let its player cast, so a spell one {B} too
@@ -3065,6 +3067,18 @@ Two errors in Grand Melee, both older than the item, that its review found by re
   such a stack.
 - **A player who leaves leaves their abilities behind on the other markers' stacks** (S). `remove_player_objects` (`multiplayer/mod.rs`)
   takes what isn't represented by a card off the current marker's stack only, against 800.4a.
+
+## Left by the review of data-refresh (Dec 24), older than the item
+
+- **Whether a "When you cast this spell" trigger is a spell** (S). Such a trigger's source is a spell on the stack, and a targeting
+  restriction asks whether the *source* is a spell, not whether the ability is one (`TargetRestriction::Sources` and `OpponentsSources` in
+  `stack.rs`, matched on `ability_source_of`). So "can't be the target of spells" (Spectral Shield, Dense Foliage) wrongly stops
+  Ulamog, the Infinite Gyre's trigger, against Spectral Shield's ruling (2009-10-01) "The enchanted creature can still be the target of abilities.",
+  and "can't be the target of abilities" (Shanna, Sisay's Legacy, Species 8472, Artifact Ward) wrongly allows it. Found by reading, not
+  played. The other qualities are the source's (CR 113.7), but `Filter::Spell` and `Filter::SpellOnStack`, also inside `Not`, `And` and `Or`, should be
+  asked of the targeting object itself. `stack_export.rs` has the same reading, so `stack-diff` can't see it: change both. Test:
+  `tests/cards/restriction_grammar_rules.rs` with `target_candidates`, Grizzly Bears with Spectral Shield and Shanna against Ulamog.
+- New cards that compile to the wrong thing: `docs/agents/items/cards7-review.md`.
 
 ## Left by the review of user-decisions-dec23-d, points 13, 14, 18 and 25 (Dec 24)
 

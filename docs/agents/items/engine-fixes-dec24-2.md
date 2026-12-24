@@ -12,3 +12,9 @@ Then costs-diff over the engine's tests on the final code (not repeated after le
    60-second limit in the sweep (a registered known loop, or a bug?); docs/verified-cards.tsv for Phyrexian Ingester and Bioplasm, which now pass the round trip.
 9. From docs/agents/engine-gaps.md, "Left by judge-audit-3": Mutalith Vortex Beast flips, draws and deals damage opponent by opponent; two errors in Grand Melee about the other turn markers' stacks when a player leaves. (Starving
    Revenant waits for item 78 of user-list-dec23.md.)
+10. From docs/agents/engine-gaps.md, "Left by the review of data-refresh": a targeting restriction takes a "When you cast this spell" trigger for a spell (Spectral Shield wrongly stops Ulamog's trigger; Shanna wrongly allows it).
+11. From research-settled-1 (docs/agents/reports/research-settled-1.md, "Left"): `Game::ask_entities_together` asks when only one choice is possible, against `questions-only-for-a-choice` (decided): engine-wide; Sword-Point Diplomacy's
+   controller orders its cards (its ruling).
+12. From rulesguru-3 (docs/agents/items/rulesguru.md, its note): a permanent entering together with one whose "as this enters" effect pays life or discards triggers on that (Vilis, Broker of Blood with Phyrexian Processor; Bone Miser
+    with Heightened Awareness). No test or entry pins it: 603.6d and 603.10 for it, Shimatsu the Bloodcloaked's ruling perhaps against. Research it online, then a test and an entry (provisional unless a source settles it).
+13. No re-sweep followed rulesguru-3's two engine fixes (batches of entering permanents; Phylactery Lich): sweep the cards with "as ~ enters" effects and "one or more ... enter" triggers.

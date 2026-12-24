@@ -11,7 +11,8 @@
 //! A pair is recorded in [`GameObject::paired_with`] on both creatures (CR 702.95b, a
 //! creature is paired with at most one other, CR 702.95d). It's broken when either leaves
 //! the battlefield (see `actions.rs`), or when control of either changes or either stops
-//! being a creature ([`update_pairs`], called as characteristics are computed, CR 702.95e).
+//! being a creature ([`update_pairs`], called as characteristics are computed, CR 702.95e)
+//! or phases out (CR 702.26f).
 //!
 //! Abilities of paired creatures ("As long as ~ is paired with another creature, each of
 //! those creatures gets +1/+1") use the condition [`IS_PAIRED`] and the filter
@@ -50,26 +51,26 @@ pub const PAIRED_WITH_THIS: &str = "soulbond:the creature this is paired with";
 /// `Filter::Custom`: "the creature [the first target] is paired with".
 pub const PAIRED_WITH_TARGET: &str = "soulbond:the creature the target is paired with";
 
+/// Whether `id` is on the battlefield and phased in: "for as long as both remain creatures on the
+/// battlefield" ends as one of them phases out, as it isn't seen any more (CR 702.26b, 702.26f;
+/// register `soulbond-pair-ends-as-either-creature-phases-out`).
+fn on_the_battlefield(g: &Game, id: ObjectId) -> bool {
+    let o = g.obj(id);
+    g.is_live(id) && o.zone == Zone::Battlefield && !o.phased_out
+}
+
 /// The creature `id` is paired with, if it's paired (CR 702.95b).
 pub fn partner(g: &Game, id: ObjectId) -> Option<ObjectId> {
-    let o = g.obj(id);
-    let p = o.paired_with?;
-    let ok = g.is_live(id)
-        && g.is_live(p)
-        && o.zone == Zone::Battlefield
-        && g.obj(p).zone == Zone::Battlefield
-        && g.obj(p).paired_with == Some(id);
+    let p = g.obj(id).paired_with?;
+    let ok =
+        on_the_battlefield(g, id) && on_the_battlefield(g, p) && g.obj(p).paired_with == Some(id);
     ok.then_some(p)
 }
 
 /// Whether `id` is an unpaired creature on the battlefield controlled by `p`.
 fn unpaired_creature_of(g: &Game, id: ObjectId, p: PlayerId) -> bool {
     let o = g.obj(id);
-    g.is_live(id)
-        && o.zone == Zone::Battlefield
-        && o.is_creature()
-        && o.controller == p
-        && partner(g, id).is_none()
+    on_the_battlefield(g, id) && o.is_creature() && o.controller == p && partner(g, id).is_none()
 }
 
 /// The other unpaired creatures `p` controls.
@@ -94,8 +95,8 @@ fn pair(g: &mut Game, a: ObjectId, b: ObjectId, p: PlayerId) {
 }
 
 /// CR 702.95e: breaks the pairs of creatures whose control changed (`control_changed`),
-/// that stopped being creatures, or whose partner left the battlefield. Returns true if a
-/// pair was broken.
+/// that stopped being creatures, or of which one left the battlefield or phased out. Returns
+/// true if a pair was broken.
 pub fn update_pairs(g: &mut Game, control_changed: &[ObjectId]) -> bool {
     let paired: Vec<(ObjectId, ObjectId)> = g
         .battlefield

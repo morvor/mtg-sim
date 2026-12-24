@@ -77,9 +77,14 @@ Evidence against a decided reading, for final-decision-review: `conditional-atta
 93 `optional-action-on-each-when-some-cant`, 94 `die-modifier-once-for-each-die-rolled`.
 72 (kept): more evidence both ways in judge-audit-3's report, to be added to the entry.
 95 (added Dec 24, from roundtrip-probe-1): `another-target-than-the-triggering-object`.
+96-98 (added Dec 24, from user-decisions-dec23-d): 96 `type-given-on-returning-goes-with-the-creature-type`, 97 `replaced-spell-or-ability-exiles-the-permanent-too`, 98 `a-cost-isnt-a-spell-or-ability-exiling-a-permanent` (97 and 98
+are what the answer on item 6 leaves open).
+99-100 (added Dec 24, from rulesguru-2): 99 `soulbond-pair-ends-as-either-creature-phases-out`, 100 `manifested-card-is-a-creature-card-as-it-is-on-the-battlefield`.
+To tell the user: Lich and Infernal Denizen now sacrifice all or nothing, following their Lotus Vale answer (RulesGuru 175 disagrees; Egon's ruling of 2021-02-05 and CR 118.12 support it).
 
 C. Project: 32 merge PR #4: done Dec 23, 21:07 | 33 card-data refresh once the running workers land (row 55) | 34 judge-audit-3 (row 51), roundtrip-probe-1, property-tests-3 (row 58): start | 35 RulesGuru's ~20
 unregistered questions (asked because expert Q&A corpora weren't approved) | 36 CLAUDE.md: scheduled CI and stack-diff (a worker's edit was refused by a permission check)
+37 (Dec 24, from data-refresh): conjure on paper cards (14 cards): supported (recommended), with "perpetually" and boons still deferred? Its rules are only in the Mystery Booster Commander Edition release notes (2026-08-03).
 
 Weak contradictions where the recommendation is to leave the user's answer: Araumi's encore; Corruption of Towashi; row 74; Archenemy subgames; subgame first player; conspiracies with two players; Desecrated Tomb with
 Torpor Orb (withdrawn ruling); Burning-Rune Demon; Faebloom Trick with Doubling Season; Twilight Diviner; number guesses.
