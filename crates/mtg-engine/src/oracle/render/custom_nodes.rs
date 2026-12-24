@@ -118,8 +118,8 @@ impl Renderer<'_> {
         Some(match name {
             // CR 503.2: any time after the first upkeep step of the turn has ended.
             crate::turn_structure::AFTER_UPKEEP => "after the first upkeep step of the turn".into(),
-            crate::kw::trigger_events::CAUSED_BY_YOURS => {
-                "a spell or ability you control caused it".into()
+            crate::kw::trigger_events::EXILED_BY_YOURS => {
+                "a spell or ability you control exiled it".into()
             }
             n if n.starts_with(crate::dice::ANY_RESULT_AT_LEAST) => {
                 let k: i32 = n[crate::dice::ANY_RESULT_AT_LEAST.len()..]
@@ -397,7 +397,7 @@ impl Renderer<'_> {
                 ))
             }
             // "a spell or ability you control exiles one or more permanents from the
-            // battlefield": the event's cause (`kw/trigger_events.rs`).
+            // battlefield": what exiled them (`kw/trigger_events.rs`).
             (
                 TriggerCond::ZoneChange {
                     filter,
@@ -405,7 +405,7 @@ impl Renderer<'_> {
                     to: Some(ZoneKind::Exile),
                 },
                 Condition::Custom(n),
-            ) if n == crate::kw::trigger_events::CAUSED_BY_YOURS => {
+            ) if n == crate::kw::trigger_events::EXILED_BY_YOURS => {
                 let o = self.noun_det(filter, det.clone());
                 Some((
                     "a spell or ability you control".into(),

@@ -480,6 +480,7 @@ pub fn after_leaving(g: &mut Game, old: ObjectId, new: ObjectId, m: &MoveEv) {
             etb: EtbInfo {
                 face_down: m.etb.face_down,
                 exiled_with: m.etb.exiled_with,
+                exiled_by: m.etb.exiled_by,
                 link: m.etb.link,
                 shuffled_by: m.etb.shuffled_by,
                 shuffled_along: library.is_some_and(|p| shuffled.contains(&p)),

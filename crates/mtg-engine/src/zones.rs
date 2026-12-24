@@ -29,6 +29,11 @@ use std::sync::Arc;
 /// Per-game zone bookkeeping.
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct ZoneState {
+    /// While the instructions a replacement effect has happen instead of an event are
+    /// carried out, the controller of that effect: what they exile, its ability exiles
+    /// ([`crate::game::TurnHistory::exiled_by_replacement`]).
+    #[serde(default)]
+    pub replacing_for: Option<PlayerId>,
     /// Face-down cards in exile and the players allowed to look at them (CR 406.3). A
     /// permission ends when the card leaves exile, as it becomes a new object.
     pub may_look: Vec<(ObjectId, PlayerId)>,

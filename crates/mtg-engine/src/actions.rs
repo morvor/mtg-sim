@@ -1157,6 +1157,14 @@ impl Game {
         }
         if from == Zone::Battlefield {
             self.history.permanents_left.push(old_id);
+            // "A spell or ability you control exiles": one whose replacement effect does.
+            let instead = self
+                .zones
+                .replacing_for
+                .filter(|_| m.cause == MoveCause::Exile);
+            if let (Zone::Exile, Some(p)) = (m.to, m.etb.exiled_by.or(instead)) {
+                self.history.exiled_by_replacement.push((old_id, p));
+            }
             if old_was_creature && matches!(m.to, Zone::Graveyard(_)) {
                 self.history.creatures_died.push(old_id);
             }
