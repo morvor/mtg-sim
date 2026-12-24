@@ -23,7 +23,7 @@
 //! `phyrexian-symbol-colored-reduction` says, a hybrid one announced as a color as a symbol
 //! of that color alone (`cost_rules::hold_announced`).
 
-use crate::ability::{Cost, CostPart};
+use crate::ability::{Cost, CostPart, Value};
 use crate::cost_rules::{half_symbol, halves, payment_labels};
 use crate::game::Game;
 use crate::mana::{ManaCost, ManaSymbol};
@@ -382,6 +382,86 @@ pub(crate) fn reduced(
                 .find(|(i, o)| matters(*i) && o.unasked)
                 .map(|(_, o)| o.symbol),
         }
+    })
+}
+
+/// [`reduced`] for a cost with a reduction that "can't reduce the mana in that cost to less
+/// than one mana" (Training Grounds). 2 life announced for a Phyrexian symbol isn't mana (CR
+/// 601.2b, 107.4f): {1}{R/P} costs {R}, or {1} and 2 life, never 2 life alone. So when that
+/// minimum is reached by paying life for every Phyrexian symbol left open (none being
+/// announced as mana), the ways with one of them paid with mana come first, then the one with
+/// all of them paid with life, as `cast_rules::raised_to_minimum` does for a minimum total
+/// cost. (`cost`: without the symbols announced as life, `cost_rules::hold_announced`.)
+pub(crate) fn reduced_to_one_mana(
+    g: &Game,
+    stack_obj: Option<ObjectId>,
+    cost: &Cost,
+    reduce: &dyn Fn(&Cost) -> Vec<(Cost, u32)>,
+) -> Reduced {
+    let usual = reduced(g, stack_obj, cost, reduce);
+    let mut open: Vec<ManaSymbol> = cost
+        .mana
+        .iter()
+        .flat_map(|m| m.symbols.iter().copied())
+        .filter(|s| s.is_phyrexian())
+        .collect();
+    let as_mana = (0u16..)
+        .map_while(|k| crate::cost_rules::announced_phyrexian(g, stack_obj, k))
+        .filter(|way| *way > 0)
+        .count();
+    // (Those announced as life aren't in `cost`; one announced as mana is one mana at least.)
+    if open.is_empty() || as_mana > crate::cost_rules::announced_as_life(g, stack_obj) {
+        return usual;
+    }
+    let mut life = cost.clone();
+    if let Some(m) = life.mana.as_mut() {
+        m.symbols.retain(|s| !s.is_phyrexian());
+    }
+    life.parts.push(CostPart::PayLife(Value::c(
+        open.len().saturating_mul(2) as i32
+    )));
+    crate::costs_export::uncaptured(|| {
+        let life = reduced(g, stack_obj, &life, reduce);
+        // Whether the mana left is the same either way: the minimum doesn't matter then.
+        let mana = |r: &Reduced| -> Vec<(u32, Vec<ManaSymbol>)> {
+            let mana = |w: &HalfWay| {
+                let (generic, mut symbols) = canonical(&w.cost);
+                symbols.retain(|s| !s.is_phyrexian());
+                (generic, symbols)
+            };
+            r.ways.iter().map(mana).collect()
+        };
+        if mana(&life) == mana(&usual) {
+            return usual;
+        }
+        open.sort_unstable();
+        open.dedup();
+        let with_mana = open.into_iter().map(|s| {
+            let mut c = cost.clone();
+            let symbols = c.mana.iter_mut().flat_map(|m| m.symbols.iter_mut());
+            for x in symbols.filter(|x| **x == s).take(1) {
+                *x = match s {
+                    ManaSymbol::PhyrexianHybrid(a, b) => ManaSymbol::Hybrid(a, b),
+                    ManaSymbol::PhyrexianAny(a, b) => ManaSymbol::AnyType(a, b),
+                    s => s.colors().iter().next().map_or(s, ManaSymbol::Colored),
+                };
+            }
+            reduced(g, stack_obj, &c, reduce)
+        });
+        let mut all = Reduced {
+            ways: vec![],
+            unannounced: usual.unannounced,
+        };
+        let mut halves = 0;
+        for r in with_mana.chain([life]) {
+            let most = r.ways.iter().map(|w| w.halves).max().unwrap_or(0);
+            all.ways.extend(r.ways.into_iter().map(|w| HalfWay {
+                halves: halves + w.halves,
+                ..w
+            }));
+            halves += most + 1;
+        }
+        all
     })
 }
 

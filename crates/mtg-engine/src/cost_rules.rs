@@ -353,6 +353,16 @@ pub(crate) fn announced_phyrexian(g: &Game, stack_obj: Option<ObjectId>, k: u16)
     phyrexian_announcement(g, stack_obj, k).map(|(_, way)| way)
 }
 
+/// How many Phyrexian symbols of the cost of `stack_obj` were announced to be paid with 2
+/// life.
+pub(crate) fn announced_as_life(g: &Game, stack_obj: Option<ObjectId>) -> usize {
+    (0u16..)
+        .map_while(|k| phyrexian_announcement(g, stack_obj, k))
+        // (The last option: after the symbol's one or two colors.)
+        .filter(|(symbol, way)| *way == if symbol % 6 == 5 { 2 } else { 3 })
+        .count()
+}
+
 /// The same with which symbol it is ([`phyrexian_colors`]).
 fn phyrexian_announcement(g: &Game, stack_obj: Option<ObjectId>, k: u16) -> Option<(i64, usize)> {
     let v = g

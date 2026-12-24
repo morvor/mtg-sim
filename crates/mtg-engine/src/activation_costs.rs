@@ -241,6 +241,13 @@ impl CostChanges {
         })
     }
 
+    /// Whether one of the reductions "can't reduce the mana in that cost to less than one
+    /// mana".
+    pub fn keep_one_mana(&self) -> bool {
+        let keeps = |r: &Reduction| matches!(r, Reduction::GenericMinOne(n) if *n > 0);
+        self.reductions.iter().any(keeps)
+    }
+
     /// For each reduction, how many hybrid symbols the ones found before it have.
     fn first_hybrid_symbols(&self) -> Vec<usize> {
         let mut n = 0;

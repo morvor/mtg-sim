@@ -3887,7 +3887,11 @@ impl Game {
             .and_then(|id| crate::cost_rules::hold_announced(self, id, &mut cost));
         let half =
             |_: usize, cur: &ManaCost, s: ManaSymbol| crate::cost_rules::default_half(cur, s);
-        let mut costs = crate::hybrid_halves::reduced(self, announced, &cost, &|cost| {
+        let reduced = match changes.keep_one_mana() {
+            true => crate::hybrid_halves::reduced_to_one_mana,
+            false => crate::hybrid_halves::reduced,
+        };
+        let mut costs = reduced(self, announced, &cost, &|cost| {
             let reduced = if every_order {
                 changes.totals(cost, half)
             } else {
