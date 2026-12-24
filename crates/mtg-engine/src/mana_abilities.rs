@@ -3736,6 +3736,10 @@ fn solve_payment(
             )
         });
     planner.most_sacrificed = spend.fed.most;
+    // (A limited search is shared among the mana abilities that cost mana.)
+    if means.first.is_some() {
+        planner.steps_left /= filters::MAX_FILTERS;
+    }
     // "Players can't pay life to cast spells ..." (Phyrexian mana, CR 107.4f; see
     // `rule_statics::payment`).
     planner.phyrexian_life = !crate::rule_statics::payment::forbids_life(g, p, spend.cost_of);
@@ -4851,6 +4855,17 @@ impl<'a> Planner<'a> {
                 >= n
     }
 
+    /// Whether the search is given up as another symbol is tried, if it's limited
+    /// (`steps_left`).
+    fn given_up(&mut self) -> bool {
+        if self.most_sacrificed.is_none() {
+            return false;
+        }
+        let left = self.steps_left.checked_sub(1);
+        self.steps_left = left.unwrap_or(0);
+        left.is_none()
+    }
+
     /// Pays the symbols of what's paid first ([`FirstCost`]) from `k` on, then the rest of the
     /// cost. `tried`: units for which every payment of symbol `k` or one like it was tried.
     fn solve_first(&mut self, k: usize, tried: &[usize]) -> bool {
@@ -4860,6 +4875,9 @@ impl<'a> Planner<'a> {
         let Some(&req) = reqs.get(k) else {
             return self.solve(0, &[]);
         };
+        if self.given_up() {
+            return false;
+        }
         // Enough mana for both, and for the rest of the cost without it.
         let all = 0..units.len();
         let for_this = all
@@ -4939,11 +4957,8 @@ impl<'a> Planner<'a> {
     /// Pays the symbols from `i` on. `tried`: units for which every payment of symbol `i` or one
     /// like it was tried.
     fn solve(&mut self, i: usize, tried: &[usize]) -> bool {
-        if self.most_sacrificed.is_some() {
-            if self.steps_left == 0 {
-                return false;
-            }
-            self.steps_left -= 1;
+        if self.given_up() {
+            return false;
         }
         if i == self.reqs.len() {
             let is_mana = |(u, _): &(usize, ManaType)| self.units[*u].card.is_none();

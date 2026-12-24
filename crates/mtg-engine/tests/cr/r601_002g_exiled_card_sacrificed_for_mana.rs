@@ -15,6 +15,7 @@ use mtg_engine::object::{CastMethod, ObjKind, Zone};
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
 use mtg_engine::*;
+use std::time::{Duration, Instant};
 
 fn main_phase() -> TestGame {
     let mut t = TestGame::new(2);
@@ -325,4 +326,94 @@ fn a_creature_isnt_both_sacrificed_for_mana_and_for_the_cost() {
             assert!(t.in_exile("Grizzly Bears") && t.in_exile("Reckless Barbarian"));
         }
     }
+}
+
+/// As few permanents as a payment needs are sacrificed for their mana, also when a mana ability
+/// that costs mana helps pay: Nykthos, Shrine to Nyx's "{2}, {T}: Choose a color. Add an amount
+/// of mana of that color equal to your devotion to that color.", which makes less for what paid
+/// its {2} if that was sacrificed.
+#[test]
+fn as_few_as_needed_are_sacrificed_with_a_mana_ability_that_costs_mana() {
+    cr!("601.2g", "601.2h", "605.3a", "700.5");
+    interp!("default-cost-helpers");
+    // Underworld Breach: Phyrexian Obliterator ({B}{B}{B}{B}) escapes for its mana cost and
+    // three other cards, one more than there are. If Reckless Barbarian pays Nykthos's {2}, it
+    // makes {B}{B}{B}{B} for Vampire Nighthawk, Blood Vassal and Blood Pet. If the Vassal does,
+    // it makes one less, and the Pet has to be sacrificed too.
+    let mut t = main_phase();
+    t.battlefield(P0, "Underworld Breach");
+    let obliterator = t.graveyard(P0, "Phyrexian Obliterator");
+    let others = [t.graveyard(P0, "Forest"), t.graveyard(P0, "Forest")];
+    t.battlefield(P0, "Nykthos, Shrine to Nyx");
+    t.battlefield(P0, "Vampire Nighthawk");
+    let pet = t.battlefield(P0, "Blood Pet");
+    let vassal = t.battlefield(P0, "Blood Vassal");
+    let barbarian = t.battlefield(P0, "Reckless Barbarian");
+    t.cast(P0, obliterator)
+        .method(CastMethod::Keyword(KeywordKind::Escape))
+        .go();
+    assert_eq!(zone_now(&t, barbarian), Zone::Exile);
+    assert_eq!(others.map(|o| zone_now(&t, o)), [Zone::Exile; 2]);
+    assert!(t.on_battlefield(pet) && t.on_battlefield(vassal));
+
+    // Skaab Goliath ({5}{U}, "As an additional cost to cast this spell, exile two creature cards
+    // from your graveyard.") costs {1} more with Sphere of Resistance, and an Island makes the
+    // {U}. One Blood Vassal pays Nykthos's {2}, which makes {B}{B}{B}{B} for the other and three
+    // Blood Pets, and the other makes the last two. Any other way takes three creatures.
+    let mut t = main_phase();
+    t.battlefield(P0, "Sphere of Resistance");
+    t.battlefield(P0, "Nykthos, Shrine to Nyx");
+    t.battlefield(P0, "Island");
+    let pets = [(); 3].map(|_| t.battlefield(P0, "Blood Pet"));
+    let vassals = [(); 2].map(|_| t.battlefield(P0, "Blood Vassal"));
+    let goliath = t.hand(P0, "Skaab Goliath");
+    t.cast(P0, goliath).go();
+    assert_eq!(vassals.map(|o| zone_now(&t, o)), [Zone::Exile; 2]);
+    assert!(pets.iter().all(|o| t.on_battlefield(*o)));
+    assert_eq!(pool_total(&t, P0), 0);
+}
+
+/// That search ends in good time also with many permanents that could be sacrificed and several
+/// mana abilities that cost mana, whose own cost is planned with the rest: Cascading Cataracts,
+/// Crystal Quarry and Kaleidostone ("{5}, {T}: Add {W}{U}{B}{R}{G}." and the like). (It took
+/// this cast most of a minute.)
+#[test]
+fn as_few_as_needed_isnt_looked_for_too_long() {
+    cr!("601.2g", "601.2h", "605.3a");
+    interp!("default-cost-helpers");
+    let mut t = main_phase();
+    for (name, n) in [
+        ("Lotus Petal", 5),
+        ("Skull of Ramos", 2),
+        ("Basal Thrull", 3),
+        ("Composite Golem", 1),
+        ("Skyshroud Elf", 1),
+        ("Sol Ring", 1),
+        ("Bayou", 1),
+        ("Taiga", 1),
+        ("Plateau", 1),
+        ("Savannah", 1),
+        ("Scrubland", 1),
+        ("Cascading Cataracts", 1),
+        ("Kaleidostone", 1),
+        ("Crystal Quarry", 1),
+    ] {
+        for _ in 0..n {
+            t.battlefield(P0, name);
+        }
+    }
+    let def = card_from_text(
+        "Test Giant",
+        "{14}{W}{U}{U}{B}{R}{G}{G}",
+        "Creature — Giant",
+        Some((3, 3)),
+        "As an additional cost to cast this spell, exile a creature card from your graveyard.",
+    );
+    let giant = t.custom(P0, def, Zone::Hand(P0));
+    let start = Instant::now();
+    t.cast(P0, giant).go();
+    let time = start.elapsed();
+    assert!(time < Duration::from_secs(15), "{time:?}");
+    let creatures = ["Basal Thrull", "Composite Golem"];
+    assert!(creatures.iter().any(|c| t.in_exile(c)));
 }

@@ -19,9 +19,9 @@ type Types = &'static str;
 const ANY: Types = "WUBRG";
 const GENERIC: Types = "WUBRGC";
 
-/// The permanents on the boards, and what one payment can get from each. (Each makes one mana:
-/// what a Sol Ring that pays a Signet's {1} makes besides isn't planned for the rest of the
-/// cost, `docs/agents/engine-gaps.md`.)
+/// The permanents on the boards, and what one payment can get from each. (One mana: those that
+/// make more, and costs that exile cards, are in
+/// `r601_002g_filters_and_fed_cards_on_small_boards.rs`.)
 const SOURCES: [&str; 9] = [
     "Island",
     "Forest",

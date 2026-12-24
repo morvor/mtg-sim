@@ -2453,6 +2453,10 @@ docs/agents/items/layers-perf-1.md, Review), not fixed there.
   `mana-abilities-planned-with-the-objects-their-costs-take`), and one where a creature whose own mana ability
   sacrifices something is then sacrificed for the cost of the one that costs mana (Priest of Yawgmoth, for Selvala,
   Heart of the Wilds with Phyrexian Altar). Underestimates; no plan has mana that can't be made. Size: M.
+- **A card cast from a graveyard is still counted there while castability is judged** (pre-existing; leftovers-dec23-1's
+  third review, by random boards paid by hand): Crypt of Agadeem ("{2}, {T}: Add {B} for each black creature card in your
+  graveyard.") counts the black creature card that Underworld Breach would let its player cast, so a spell one {B} too
+  expensive is offered, and the cast is reversed (`castability-is-optimistic`). Size: S.
 - **Two type-dependent triggered mana abilities on a source with more than 16 ways** (two Kinnan, Bonder Prodigy
   with Axebane Guardian and two other creatures with defender): planned for each type one unit could be, with what
   both add for the mana surely made (`each_type_of_one_unit`), so a payment needing their mana of two different
