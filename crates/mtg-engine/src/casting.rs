@@ -3777,6 +3777,11 @@ impl Game {
             &mut cost,
             &mut changes,
         );
+        // Those a keyword's rules make (power-up, CR 702.193a).
+        let ctx = Ctx::new(Some(src), p);
+        for change in crate::kw::activation_cost_changes(self, p, src, a) {
+            changes.add(self, &mut cost, &change, &ctx);
+        }
         // CR 606.5: multiple costs to add or remove loyalty counters combine into one.
         let loyalty: Vec<i32> = cost
             .parts
@@ -3806,8 +3811,6 @@ impl Game {
             };
             let before = generic(cost);
             let finish = |mut cost: Cost| {
-                // Keyword rules that change the cost (power-up, CR 702.193a).
-                crate::kw::activation_cost(self, p, src, a, &mut cost);
                 if let Some(h) = held.clone() {
                     h.put_back(&mut cost);
                 }

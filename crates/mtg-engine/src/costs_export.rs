@@ -1604,14 +1604,6 @@ pub(crate) fn ability_determined(
         if !g.ability_any_color_mana(p, src, act).is_empty() {
             pay_skip.get_or_insert("mana spent as though it were mana of any color".into());
         }
-        // Keyword rules that change the cost (power-up, CR 702.193a).
-        let mut kw_cost = act.cost.clone();
-        crate::kw::activation_cost(g, p, src, a, &mut kw_cost);
-        if format!("{kw_cost:?}") != format!("{:?}", act.cost) {
-            note(Err(
-                "a keyword's change to the activation cost (power-up)".into()
-            ));
-        }
         let rules = crate::payment_rules::ability_rules(act);
         let mut x_colors: Option<Vec<String>> = None;
         for r in &rules {

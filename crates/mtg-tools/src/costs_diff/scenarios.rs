@@ -314,6 +314,24 @@ pub fn scenarios() -> Vec<(&'static str, Build)> {
             t.answer(P0, DecisionKind::X, Answer::Number(2));
             let _ = t.activate(P0, h, 0, &[o(a)]);
         }),
+        // Power-up abilities the turn their permanent entered: its mana cost less (CR
+        // 702.193a), in any order with the other reductions.
+        ("Ultron Drone's power-up with two Training Grounds", |t| {
+            main_phase(t, P0);
+            t.battlefield(P0, "Training Grounds");
+            t.battlefield(P0, "Training Grounds");
+            t.lands(P0, "Plains", 1);
+            let d = t.enter(P0, "Ultron Drone");
+            let _ = t.activate(P0, d, 0, &[]);
+        }),
+        ("Abomination's power-up with Hulk, Gamma Goliath", |t| {
+            main_phase(t, P0);
+            t.battlefield(P0, "Hulk, Gamma Goliath");
+            t.lands(P0, "Forest", 1);
+            t.lands(P0, "Mountain", 1);
+            let a = t.enter(P0, "Abomination, Terrifying Titan");
+            let _ = t.activate(P0, a, 0, &[]);
+        }),
         // Loyalty abilities (Carth's and Eidolon of Obstruction's effects aside).
         ("Ajani Goldmane's +1", |t| {
             main_phase(t, P0);
