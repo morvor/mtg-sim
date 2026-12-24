@@ -1,5 +1,8 @@
 # property-tests-3: properties for the areas the first eight can't see
 
+**Approved Dec 24** (project item 34). Written in November: measure its numbers again first, and check rule numbers against data/ (reversing
+illegal actions is CR 734 now).
+
 WHY: docs/agents/finish-line-plan.md, criterion C4 and risks 2, 7, 8, 9, 13. Properties 1–8
 (docs/PROPERTIES.md) have held on every run since their first, and their first runs found 22
 bugs. Each new property below targets an area where rulings batches keep finding bugs and no

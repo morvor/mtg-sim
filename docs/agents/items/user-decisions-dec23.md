@@ -74,8 +74,60 @@ Evidence: docs/agents/reports/online-research-dec23-2/ (the skeptic files first)
 | 38 | `one-or-more-events-with-a-party-out-of-range` | keep, and mark as unresolvable by the current rules | "I think change 31, look deeper at 37, and I agree with you on 38-40", Dec 23 |
 | 39 | `put-a-card-this-way-asks-where-it-went` | keep (its gaps in engine-gaps.md are to be fixed) | "I think change 31, look deeper at 37, and I agree with you on 38-40", Dec 23 |
 | 40 | `planned-mana-goes-to-the-player-paying` | keep | "I think change 31, look deeper at 37, and I agree with you on 38-40", Dec 23 |
+| 37 | `until-end-of-turn-whenever-abilities-last-the-turn` | keep (second answer, after the research) | "Agree with all six", Dec 24 |
+| 41 | `cipher-copies-only-a-card-still-in-exile` | switch: the trigger copies the encoded card from its last known information, in exile (Cranial Insertion 855, James Bennett, Apr 15, 2013: "You do!"; Kitachewsky, NetRep, Apr 16, 2013) | "Agree with all six", Dec 24 |
+| 42 | `entering-cards-arent-discarded-with-the-hand` | keep | "Agree with all six", Dec 24 |
+| 43 | `other-damage-already-dealt-excludes-simultaneous-damage` | keep | "Agree with all six", Dec 24 |
+| 44 | `graveyard-match-must-be-found` | keep, "and/or" included | "Agree with all six", Dec 24 |
+| 45 | `camouflage-pile-too-big-keeps-as-many-as-can-block` | keep | "Agree with all six", Dec 24 |
+| 46 | `required-attacker-takes-a-limited-place` | keep | "Keep all five", Dec 24 |
+| 47 | `battle-attackers-blockable-by-the-protectors-team` | keep | "Keep all five", Dec 24 |
+| 48 | `leaving-event-owner-not-judged-for-range` | keep | "Keep all five", Dec 24 |
+| 49 | `one-source-one-recipient-at-once-is-one-damage-event` | keep | "Keep all five", Dec 24 |
+| 50 | `other-than-damaged-and-equipped-creature` | keep | "Keep all five", Dec 24 |
+| 51 | `vampiric-embrace-counter-on-the-enchanted-creature` | keep | "I agree with all except 55, which needs more research if possible", Dec 24 |
+| 52 | `sentence-after-a-declined-may-still-applies` | keep | "I agree with all except 55, which needs more research if possible", Dec 24 |
+| 53 | `other-target-than-the-last-of-its-kind` | keep | "I agree with all except 55, which needs more research if possible", Dec 24 |
+| 54 | `active-player-who-controls-the-target` | keep | "I agree with all except 55, which needs more research if possible", Dec 24 |
+| 55 | `stopped-control-gain-isnt-retried` | researched further (docs/agents/reports/guardian-beast-dec24.md): keep, about 93%; put to the user again | "I agree with all except 55, which needs more research if possible", Dec 24 |
+| 55 | `stopped-control-gain-isnt-retried` | keep (second answer, after the research) | "Agree with all of these", Dec 24 |
+| 56 | `token-copy-of-a-card-the-cost-exiled` | keep | "Agree with all of these", Dec 24 |
+| 56b | `exiled-cards-copied-only-while-in-exile` | switch (decided by the coordinator before): Baron Helmut Zemo copies a card its cost exiled from its last known information, though it has left exile (400.7j, 608.2h) | "Agree with all of these", Dec 24 |
+| 57 | `prevention-followup-loops` | keep | "Agree with all of these", Dec 24 |
+| 58 | `card-type-target-judged-by-its-type` | keep | "Agree with all of these", Dec 24 |
+| 59 | `noted-mana-excludes-cost-increases` | keep (goes with item 19) | "Agree with all of these", Dec 24 |
+| 60 | `phyrexian-symbol-announced-as-life-isnt-reduced` | keep | "Agree with all of these", Dec 24 |
+| 61 | `rest-put-in-the-library-at-the-same-time` | keep | "Agree with all except 64, which should not use exertion automatically", Dec 24 |
+| 62 | `permanent-cant-be-attacked-at-declaration` | keep | "Agree with all except 64, which should not use exertion automatically", Dec 24 |
+| 63 | `could-produce-with-an-x-in-the-cost` | keep | "Agree with all except 64, which should not use exertion automatically", Dec 24 |
+| 64 | `source-exiled-or-exerted-for-mana-last` | switch in part: the automatic payment never exerts a permanent (the player activates such an ability themselves); exiling its own permanent (Ether) as a last resort stays | "Agree with all except 64, which should not use exertion automatically", Dec 24 |
+| 65 | `unaffordable-choices-arent-offered` | keep | "Agree with all except 64, which should not use exertion automatically", Dec 24 |
+| 68 | `drawing-once-for-each-age-counter-is-drawing-multiple-cards` | keep | "I agree with 68, the rest all need more research", Dec 24 |
+| 66, 67, 69, 70 | `the four others of that group` | researched further (docs/agents/reports/items-66-70-dec24.md); put to the user again: 69 now recommended to change | "I agree with 68, the rest all need more research", Dec 24 |
+| 66 | `flagbearer-among-the-announced-number` | switch: a spell or ability whose number of targets the player announces ("up to two", "any number of") and that could target a Flagbearer must target one, so none can't be announced (against the recommendation; Gottlieb, bulletin of Sept 30, 2009: "each spell you cast that could target a Flagbearer would have to do so") | "Change 66 and I agree with the rest", Dec 24 |
+| 67 | `copy-keeps-the-defending-player` | keep, and mark as unresolvable by the current rules | "Change 66 and I agree with the rest", Dec 24 |
+| 69 | `unpreventable-damage-once-per-source` | switch: one counter for all the damage dealt at once (Tabak, Oct 1, 2015: "combat damage is a single event"; 615.12a); "If a source would deal damage" effects (Nine Lives) stay one for each source | "Change 66 and I agree with the rest", Dec 24 |
+| 70 | `cant-effects-exist-as-the-replaced-event-is-proposed` | keep | "Change 66 and I agree with the rest", Dec 24 |
+| 71 | `replaced-entry-is-the-entry-as-modified` | keep | "agree with all six and I confirm my answer on 7", Dec 24 |
+| 72 | `entering-counters-dont-count-as-it-enters` | keep | "agree with all six and I confirm my answer on 7", Dec 24 |
+| 73 | `taken-spell-stays-with-its-taker` | keep | "agree with all six and I confirm my answer on 7", Dec 24 |
+| 74 | `replaced-entry-does-nothing-as-it-enters` | keep | "agree with all six and I confirm my answer on 7", Dec 24 |
+| 75 | `what-moves-with-an-entering-permanent-isnt-used-for-its-entering` | keep | "agree with all six and I confirm my answer on 7", Dec 24 |
+| 76 | `single-source-lethal-damage-from-this-turns-damage` | keep | "agree with all six and I confirm my answer on 7", Dec 24 |
+| 7 | `keyword-cost-reduction-on-an-alternative-cost-after-increases`, `alternative-keyword-cost-reduction-reduces-additional-costs` | keep, final (confirms the row above) | "agree with all six and I confirm my answer on 7", Dec 24 |
+| 77 | `chosen-card-that-cant-enter-as-what-it-would-be` | keep | "Agree with all of the above, and at the end of the project, we should have an agent go back to do deep research on all descisions we made to confirm them. We should also leverage rulesguru as much as possible.", Dec 24 |
+| A | `together-targets-replaced-by-the-first-group` | the review's addition confirmed (at most as many targets as can go together are offered; an answer of more is fitted) | the same |
+| B | `castability-is-optimistic` | the two added limits confirmed (a reduction for a target only while one is possible; a choice of additional costs only if one can be paid) | the same |
+| 33 | card-data refresh | yes: items/data-refresh.md, once the running workers have landed | the same |
+| 34 | judge-audit-3, roundtrip-probe-1, property-tests-3 | yes, start | the same |
+| 35 | RulesGuru | yes, and beyond the 20 questions: "as much as possible" (items/rulesguru.md) | the same |
+| 36 | CLAUDE.md | yes, done Dec 24 | the same |
+| new | research every decision again at the end of the project | items/final-decision-review.md | the same |
 
 ## Notes
+
+- **RulesGuru may start.** Its terms allow non-commercial use with attribution, and not "for the development of machine learning models
+  without first obtaining explicit permission". Asked whether the engine is meant for either, the user: "Neither", Dec 24.
 
 - **Row 45.** First answered "keep" ("a player may only shuffle their own library"); told that CR 721.3d and the
   rulings of Green Sun's Zenith and Elixir of Immortality have a player shuffle another player's library, the user

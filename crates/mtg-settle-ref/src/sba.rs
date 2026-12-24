@@ -213,7 +213,7 @@ fn find_losses(state: &State, plan: &mut Plan) {
     // "Can't lose the game" (Platinum Angel; with 810.8a for teams).
     plan.losses.retain(|p, _| !cant_lose(state, *p));
     // 809.5b: a team loses if its emperor loses — unless the emperor's loss is replaced
-    // (reading 35).
+    // (reading 36).
     if state.variant.emperor {
         let emperors: Vec<PlayerId> = plan
             .losses
@@ -988,8 +988,13 @@ fn choose_regeneration(
 // ---------------------------------------------------------------------------------------
 // Performing
 
-/// Move object `id` to `to` as a new object (CR 400.7). Returns the event.
+/// Move object `id` to `to` as a new object (CR 400.7). Returns the event, or `None` if it
+/// doesn't move: a token that has left the battlefield can't change zones again and stays
+/// where it is (CR 111.8), until the next check has it cease to exist (704.5d).
 pub fn move_object(state: &mut State, id: ObjId, to: Zone, sacrificed: bool) -> Option<Event> {
+    if obj(state, id).is_some_and(|o| o.token && o.zone != Zone::Battlefield) {
+        return None;
+    }
     let new_id = fresh_id(state);
     let o = obj_mut(state, id)?;
     let lki = Box::new(o.clone());
@@ -1083,13 +1088,18 @@ fn perform_loss_instruction(
                 _ => return,
             };
             push(out, e);
-            // 712.11a: a card with no other face stays in exile.
-            if obj(state, exiled)
+            // 712.11a: a card with no other face stays in exile; 712.11b: so does one that
+            // would enter with an instant or sorcery face up.
+            let can_enter = obj(state, exiled)
                 .and_then(|o| o.other_face.as_ref())
-                .is_none()
-            {
+                .is_some_and(|f| {
+                    !f.card_types.contains(&CardType::Instant)
+                        && !f.card_types.contains(&CardType::Sorcery)
+                });
+            if !can_enter {
                 return;
             }
+            // 111.8: a token stays in exile too (`move_object` doesn't move it).
             if let Some(e) = move_object(state, exiled, Zone::Battlefield, false) {
                 if let Event::ZoneChange { new_id, .. } = &e {
                     if let Some(o) = obj_mut(state, *new_id) {

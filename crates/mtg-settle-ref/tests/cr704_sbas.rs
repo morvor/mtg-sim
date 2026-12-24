@@ -102,6 +102,35 @@ fn r704_5d_tokens_off_the_battlefield_cease_to_exist() {
 }
 
 #[test]
+fn r111_8_a_token_off_the_battlefield_cant_change_zones() {
+    cr!("111.8");
+    use mtg_settle_ref::sba::move_object;
+    for from in [Zone::Exile, Zone::Graveyard, Zone::Hand] {
+        for to in [Zone::Battlefield, Zone::Library, Zone::Command] {
+            let mut s = game(2);
+            let mut t = creature(1, "Goblin", P1, 1, 1);
+            t.token = true;
+            t.zone = from;
+            s.objects.push(t);
+            let before = s.clone();
+            assert_eq!(move_object(&mut s, 1, to, false), None);
+            assert_eq!(s, before, "it remains in its current zone");
+            // A card there can move.
+            s.objects[0].token = false;
+            assert!(move_object(&mut s, 1, to, false).is_some());
+            assert_eq!(zone(&s, "Goblin"), to);
+        }
+    }
+    // Leaving the battlefield is the move a token can make.
+    let mut s = game(2);
+    let mut t = creature(1, "Goblin", P1, 1, 1);
+    t.token = true;
+    s.objects.push(t);
+    assert!(move_object(&mut s, 1, Zone::Exile, false).is_some());
+    assert_eq!(zone(&s, "Goblin"), Zone::Exile);
+}
+
+#[test]
 fn r704_5e_copies_cease_to_exist_outside_their_zones() {
     cr!("704.5e", "707.10a");
     let mut s = game(2);
@@ -747,7 +776,7 @@ fn battle(id: ObjId, name: &str, controller: PlayerId, siege: bool, defense: u32
 
 #[test]
 fn r704_5v_siege_with_no_defense_waits_for_its_triggered_ability() {
-    cr!("704.5v", "310.7");
+    cr!("704.5v", "310.7", "122.1g");
     let mut s = game(2);
     let mut b = battle(1, "Invasion", P1, true, 0);
     b.protector = Some(P2);
@@ -768,7 +797,7 @@ fn r704_5v_siege_with_no_defense_waits_for_its_triggered_ability() {
 
 #[test]
 fn r704_5w_non_siege_battle_with_no_defense() {
-    cr!("704.5w", "310.8");
+    cr!("704.5w", "310.8", "122.1g");
     let mut s = game(2);
     let mut b = battle(1, "Plain Battle", P1, false, 0);
     b.protector = Some(P1);

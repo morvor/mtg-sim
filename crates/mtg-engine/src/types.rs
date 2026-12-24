@@ -685,6 +685,11 @@ pub fn subtype_from_lowercase(lower: &str) -> Option<&'static str> {
         .copied()
 }
 
+/// [`subtype_from_lowercase`] for a word in any case that must be a creature type (CR 205.3m).
+pub fn creature_type_from_word(w: &str) -> Option<&'static str> {
+    subtype_from_lowercase(&w.to_lowercase()).filter(|t| is_creature_type(t))
+}
+
 /// Every kind of subtype `s` is (CR 205.3g-205.3q): a word may be on more than one list
 /// (Spacecraft is both an artifact type and a planar type), and it's correlated with
 /// whichever of those card types the object has (CR 205.3c).

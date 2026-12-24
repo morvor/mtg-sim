@@ -11,7 +11,7 @@ instead of relying on memory. Notably: combat damage assignment order no longer 
 ## Crates
 
 - `crates/mtg-data` — loaders: Scryfall cards/rulings/tags, CR parser. Defines the
-  `cr!`, `ruling!` and `interp!` citation macros and the interpretation-register check.
+  `cr!`, `ruling!`, `interp!` and `rulesguru!` citation macros and the interpretation-register check.
 - `crates/mtg-engine` — the engine.
 - `crates/mtg-api` — external decision interface: per-player observations, every legal
   option for every decision, the JSON agent protocol (`docs/AGENT_PROTOCOL.md`),
@@ -46,7 +46,7 @@ tiers.
 | `sba.rs` | State-based actions (CR 704) and the settle loop (CR 117.5) |
 | `stack.rs` | Targets (CR 115), modes, resolution (CR 608), countering |
 | `casting.rs` | Casting (CR 601), activation (CR 602/605/606), costs (CR 118), legal actions, land play |
-| `mana.rs`, `mana_abilities.rs` | Mana, costs, pools, payment solver, auto-tapping |
+| `mana.rs`, `mana_abilities.rs`, `mana_abilities/filters.rs` | Mana, costs, pools, payment solver, auto-tapping; payments with a mana ability that itself costs mana |
 | `combat.rs` | Combat (CR 506–511), evasion, requirements/restrictions, damage assignment |
 | `turn.rs` | Turn structure, steps, priority loop, main game loop |
 | `keyword_impls.rs` | Hook points for keywords + a few built-in keyword expansions |
@@ -67,7 +67,7 @@ tiers.
 | Game flow | `start.rs`, `opening_hand.rs`, `mulligan.rs` (103), `game_end.rs` (104), `restart.rs` (728), `turn_structure.rs` (500–505), `untap_choice.rs`, `untap_limits.rs` (502.3), `end_turn.rs` (725), `player_control.rs` (724), `subgame.rs` (730), `library.rs`, `choices.rs` |
 | Formats and variants | `deck.rs` (100.2), `match_play.rs` (100.6), `ante.rs` (407), `multiplayer/` (800–811), `teams.rs` (805), `casual.rs` (900–905), `planechase.rs` (901), `commander_rules.rs` (903), `draft.rs` (905), `variants.rs` |
 | Extension points | `custom.rs` (named custom behaviors), `oracle_ext.rs` (pattern registry dispatch) |
-| Tooling | `structure.rs`: structural fingerprints of abilities (AST with literal parameters abstracted) and the structure log written when `MTG_STRUCTURE_LOG=<dir>` is set (abilities exercised in games), read by `mtg-tools structure-coverage`; `layers_export.rs`: a game's layer-relevant state in the clean-room layer reference's JSON (`crates/mtg-layers-ref`) with what the engine computed, for `mtg-tools layers-diff`; `TestGame`s write their final boards with `MTG_LAYERS_SNAPSHOT=<dir>`; `combat_export.rs`: combat decision points (declarations, damage steps) in the clean-room combat reference's JSON (`crates/mtg-combat-ref`) with what the engine decided, for `mtg-tools combat-diff` (`MTG_COMBAT_SNAPSHOT=<dir>` records the engine's tests); `costs_export.rs`: each spell cast and ability activated, once its total cost is determined, in terms of the clean-room costs reference (`crates/mtg-costs-ref`) with the engine's total, payability and payment, for `mtg-tools costs-diff` (`MTG_COSTS_SNAPSHOT=<dir>` records the engine's tests); `settle_export.rs`: the settle loop recorded step by step in the clean-room settle reference's JSON (`crates/mtg-settle-ref`), for `mtg-tools settle-diff`; every settle writes its record with `MTG_SETTLE_SNAPSHOT=<dir>` |
+| Tooling | `structure.rs`: structural fingerprints of abilities (AST with literal parameters abstracted) and the structure log written when `MTG_STRUCTURE_LOG=<dir>` is set (abilities exercised in games), read by `mtg-tools structure-coverage`; `layers_export.rs`: a game's layer-relevant state in the clean-room layer reference's JSON (`crates/mtg-layers-ref`) with what the engine computed, for `mtg-tools layers-diff`; `TestGame`s write their final boards with `MTG_LAYERS_SNAPSHOT=<dir>`; `combat_export.rs`: combat decision points (declarations, damage steps) in the clean-room combat reference's JSON (`crates/mtg-combat-ref`) with what the engine decided, for `mtg-tools combat-diff` (`MTG_COMBAT_SNAPSHOT=<dir>` records the engine's tests); `costs_export.rs`: each spell cast and ability activated, once its total cost is determined, in terms of the clean-room costs reference (`crates/mtg-costs-ref`) with the engine's total, payability and payment, for `mtg-tools costs-diff` (`MTG_COSTS_SNAPSHOT=<dir>` records the engine's tests); `settle_export.rs`: the settle loop recorded step by step in the clean-room settle reference's JSON (`crates/mtg-settle-ref`), for `mtg-tools settle-diff`; every settle writes its record with `MTG_SETTLE_SNAPSHOT=<dir>`; `stack_export.rs`: targets announced and resolutions, for the clean-room stack reference (`crates/mtg-stack-ref`) and `mtg-tools stack-diff` (`MTG_STACK_SNAPSHOT=<dir>` records the engine's tests) |
 
 Key invariants:
 - Every zone change creates a new `ObjectId` (CR 400.7); the old object keeps its last
@@ -141,6 +141,7 @@ Acquisitions and Deal Broker). Don't implement those; note anything new you run 
   register, `docs/interpretations/<area>.md` (index: `docs/INTERPRETATIONS.md`, regenerate with
   `mtg-tools interpretations --write`): add an entry, or cite an existing one, with
   `interp!("<id>")` in the tests that pin it (`cargo test -p mtg-data` checks the register).
+- Tests playing out a RulesGuru question cite its id, `rulesguru!(1234);`, and never its text (`docs/rulesguru/README.md`).
 - Rules that have genuinely no engine-testable behavior (purely informational text,
   physical-card presentation, tournament/draft procedures) may be listed in
   `docs/cr-exemptions/<area>.tsv` as `rule<TAB>reason` (one file per area, to avoid merge conflicts). Be conservative: deck-construction rules,
@@ -166,6 +167,7 @@ cargo run --release -p mtg-tools -- card-coverage
 cargo run --release -p mtg-tools -- manual-check   # hand-written abilities: current, compiled-first, tested
 cargo run --release -p mtg-tools -- interpretations --write   # judgment-call register index docs/INTERPRETATIONS.md
 cargo run --release -p mtg-tools -- rulings-coverage --card "Tarmogoyf"
+cargo run --release -p mtg-tools -- rulesguru-coverage   # RulesGuru's questions by status and batch (docs/rulesguru/README.md)
 cargo run --release -p mtg-tools -- unsupported --limit 50 --filter "enters"
 rm -rf target/structlog && MTG_STRUCTURE_LOG=$PWD/target/structlog cargo test --workspace
 cargo run --release -p mtg-tools -- structure-coverage --write docs/STRUCTURE_COVERAGE.md   # structures no test exercises
@@ -188,6 +190,8 @@ cargo run --release -p mtg-tools -- costs-diff --scenarios --games 200 --jobs 2 
 MTG_COSTS_SNAPSHOT=$PWD/target/costsnap cargo test --workspace && cargo run --release -p mtg-tools -- costs-diff --snapshots target/costsnap && rm -rf target/costsnap
 cargo run --release -p mtg-tools -- settle-diff --stress --games 50 --jobs 2   # state-based actions and trigger stacking vs crates/mtg-settle-ref (its README: how to run)
 MTG_SETTLE_SNAPSHOT=$PWD/target/settle-snap cargo test -p mtg-engine && cargo run --release -p mtg-tools -- settle-diff --snapshots target/settle-snap
+cargo run --release -p mtg-tools -- stack-diff --scenarios --games 50 --jobs 2   # targets and resolution vs crates/mtg-stack-ref (its README)
+MTG_STACK_SNAPSHOT=$PWD/target/stack-snap cargo test -p mtg-engine && cargo run --release -p mtg-tools -- stack-diff --snapshots target/stack-snap && rm -rf target/stack-snap
 # Regenerate docs/verified-cards.tsv and docs/CARD_COVERAGE.md (before each milestone, after a
 # new card set or CR update). The sweep takes ~2.5 hours with 3 threads, so run it in four
 # chunks (one command each, ~40 min; they cover 34,000 cards, the pool is 32,672) and run
@@ -217,5 +221,7 @@ read, and `cargo test --workspace` must pass. Run `scripts/fmt.sh` (rustfmt on e
 file, since `cargo fmt` misses the test and registry directories `build.rs` includes;
 `scripts/land.sh` checks it). CI (`.github/workflows/`, docs/CI.md) runs the build, the tests
 and `scripts/fmt.sh --check` on every landing (through the development branch's pull
-request); its nightly properties and random-deck runs and weekly every-card sweep start only
-once their workflow files are on the default branch.
+request). Scheduled runs test `main` as of its last merge, so a fix on the development branch
+reaches them only when the user merges the pull request: nightly properties, random decks,
+fuzz and the layers, combat, settle, costs and stack comparisons; the comparisons over the
+engine's recorded tests on Saturdays; the every-card sweep on Sundays.
