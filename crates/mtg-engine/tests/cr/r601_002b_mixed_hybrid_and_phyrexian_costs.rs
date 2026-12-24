@@ -1,11 +1,13 @@
-//! Costs that mix hybrid and Phyrexian symbols, under colored and generic reductions and a
-//! minimum total cost, against a brute force (CR 601.2b, 601.2f, 118.7).
+//! Costs of spells and abilities that mix hybrid and Phyrexian symbols, under colored and
+//! generic reductions and a minimum total cost, against a brute force (CR 601.2b, 601.2f,
+//! 602.2b, 118.7).
 
-use mtg_engine::card::CardDef;
+use mtg_engine::card::{CardDef, Layout};
 use mtg_engine::decision::{Agent, Answer, Decision, PassiveAgent};
 use mtg_engine::game::Game;
 use mtg_engine::mana::ManaCost;
 use mtg_engine::object::{Characteristics, Zone};
+use mtg_engine::oracle::CompileContext;
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
 use mtg_engine::types::{subtype_lists, CardType, ColorSet, TypeLine};
@@ -46,6 +48,8 @@ impl Agent for Payer {
     }
 }
 
+const LANDS: [&str; 6] = ["Plains", "Island", "Swamp", "Mountain", "Forest", "Wastes"];
+
 const SYMBOLS: &[&str] = &[
     "{1}", "{2}", "{W}", "{B}", "{G}", "{W/B}", "{G/U}", "{R/G}", "{2/W}", "{2/B}", "{2/R}",
     "{C/W}", "{W/P}", "{B/P}", "{R/P}", "{W/B/P}", "{G/U/P}",
@@ -54,37 +58,36 @@ const SYMBOLS: &[&str] = &[
 /// A nonhybrid cost: colored by letter ("C" for colorless), generic.
 type Plain = (BTreeMap<char, u32>, u32);
 
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug)]
 enum Red {
     /// Colored, only colored mana.
-    Only(&'static str),
+    Only(Vec<char>),
+    /// A mana cost: colored or colorless mana the cost has none of (left) reduces its generic
+    /// mana instead (CR 118.7b-d).
+    Cost(Vec<char>, u32),
     Generic(u32),
 }
 
 /// Every way for a reduction to apply (which Phyrexian symbol a color takes is free). `phy`:
 /// the colors each may still be paid with.
-fn apply(c: &Plain, phy: &[(char, char)], r: Red) -> Vec<(Plain, Vec<(char, char)>)> {
-    let letters = match r {
-        Red::Generic(n) => {
-            let mut c = c.clone();
-            c.1 = c.1.saturating_sub(n);
-            return vec![(c, phy.to_vec())];
-        }
-        Red::Only(l) => l,
+fn apply(c: &Plain, phy: &[(char, char)], r: &Red) -> Vec<Left> {
+    let (letters, spills, generic) = match r {
+        Red::Only(l) => (&l[..], false, 0),
+        Red::Cost(l, n) => (&l[..], true, *n),
+        Red::Generic(n) => (&[][..], false, *n),
     };
     let mut out = vec![(c.clone(), phy.to_vec())];
-    for l in letters.chars() {
+    for l in letters {
         let mut next = Vec::new();
-        for (c, phy) in out {
-            if c.0.get(&l).is_some_and(|n| *n > 0) {
-                let mut c = c.clone();
-                *c.0.get_mut(&l).unwrap() -= 1;
+        for (mut c, phy) in out {
+            if let Some(n) = c.0.get_mut(l).filter(|n| **n > 0) {
+                *n -= 1;
                 next.push((c, phy));
                 continue;
             }
             let mut any = false;
             for i in 0..phy.len() {
-                if phy[i].0 == l || phy[i].1 == l {
+                if phy[i].0 == *l || phy[i].1 == *l {
                     let mut phy = phy.clone();
                     phy.remove(i);
                     next.push((c.clone(), phy));
@@ -92,29 +95,78 @@ fn apply(c: &Plain, phy: &[(char, char)], r: Red) -> Vec<(Plain, Vec<(char, char
                 }
             }
             if !any {
+                c.1 = c.1.saturating_sub(u32::from(spills));
                 next.push((c, phy));
             }
         }
         out = next;
     }
+    for (c, _) in &mut out {
+        c.1 = c.1.saturating_sub(generic);
+    }
     out
 }
 
-/// The least mana the reductions leave in any order. `phy`: Phyrexian symbols to be paid
-/// with mana (their colors).
-fn least(c: &Plain, phy: &[(char, char)], reds: &[Red]) -> u32 {
+/// A cost the reductions leave: its plain symbols, and its Phyrexian ones to be paid with mana.
+type Left = (Plain, Vec<(char, char)>);
+
+fn mana_of((c, phy): &Left) -> u32 {
+    c.0.values().sum::<u32>() + c.1 + phy.len() as u32
+}
+
+/// The costs the reductions leave in any order with the least mana. `phy`: Phyrexian symbols
+/// to be paid with mana (their colors).
+fn least(c: &Plain, phy: &[(char, char)], reds: &[Red]) -> Vec<Left> {
     if reds.is_empty() {
-        return c.0.values().sum::<u32>() + c.1 + phy.len() as u32;
+        return vec![(c.clone(), phy.to_vec())];
     }
-    let mut best = u32::MAX;
+    let mut all = Vec::new();
     for i in 0..reds.len() {
         let mut rest = reds.to_vec();
         let r = rest.remove(i);
-        for (c, phy) in apply(c, phy, r) {
-            best = best.min(least(&c, &phy, &rest));
+        for (c, phy) in apply(c, phy, &r) {
+            all.extend(least(&c, &phy, &rest));
         }
     }
-    best
+    only_least(all)
+}
+
+fn only_least(mut all: Vec<Left>) -> Vec<Left> {
+    let least = all.iter().map(mana_of).min();
+    all.retain(|l| Some(mana_of(l)) == least);
+    all.sort();
+    all.dedup();
+    all
+}
+
+/// Whether mana of the types `spent`, and no other, pays `left` (and any mana it asks for
+/// beyond that, for a minimum total cost).
+fn pays(spent: &BTreeMap<char, u32>, (c, phy): &Left) -> bool {
+    let mut spent = spent.clone();
+    let mut take = |l: char, n: u32| match spent.get_mut(&l) {
+        Some(have) if *have >= n => {
+            *have -= n;
+            true
+        }
+        _ => n == 0,
+    };
+    if !c.0.iter().all(|(l, n)| take(*l, *n)) {
+        return false;
+    }
+    let Some((a, b)) = phy.first().copied() else {
+        return spent.values().sum::<u32>() >= c.1;
+    };
+    [a, b].into_iter().any(|l| {
+        let mut one: Plain = Default::default();
+        one.0.insert(l, 1);
+        let with = spent.get(&l).is_some_and(|n| *n > 0);
+        let mut rest = spent.clone();
+        if with {
+            *rest.get_mut(&l).unwrap() -= 1;
+        }
+        let generic: Plain = (BTreeMap::new(), c.1);
+        with && pays(&rest, &(generic, phy[1..].to_vec()))
+    })
 }
 
 fn add(c: &mut Plain, half: &str) {
@@ -125,9 +177,13 @@ fn add(c: &mut Plain, half: &str) {
     }
 }
 
-/// The mana and the life the cost takes with the answers given (hybrid symbols not asked
-/// about: the best half).
-fn expected(symbols: &[&str], said: &[(String, usize, Vec<String>)], reds: &[Red]) -> (u32, u32) {
+/// The costs that may be left with the answers given (hybrid symbols not asked about: the best
+/// half), and the life paid for Phyrexian symbols.
+fn expected(
+    symbols: &[&str],
+    said: &[(String, usize, Vec<String>)],
+    reds: &[Red],
+) -> (Vec<Left>, u32) {
     let mut base: Plain = Default::default();
     let mut phy: Vec<(char, char)> = Vec::new();
     let mut life = 0;
@@ -168,7 +224,7 @@ fn expected(symbols: &[&str], said: &[(String, usize, Vec<String>)], reds: &[Red
         }
     }
     // Every assignment of the free ones.
-    let mut best = u32::MAX;
+    let mut all = Vec::new();
     for bits in 0..1u32 << free.len() {
         let mut c = base.clone();
         for (i, s) in free.iter().enumerate() {
@@ -177,26 +233,85 @@ fn expected(symbols: &[&str], said: &[(String, usize, Vec<String>)], reds: &[Red
             let h = if bits >> i & 1 == 0 { a } else { b };
             add(&mut c, &format!("{{{h}}}"));
         }
-        best = best.min(least(&c, &phy, reds));
+        all.extend(least(&c, &phy, reds));
     }
-    (best, life)
+    (only_least(all), life)
 }
 
 fn cleric(cost: &str) -> CardDef {
     let mana_cost = ManaCost::parse(cost);
     let colors = mana_cost.as_ref().map_or(ColorSet::NONE, |m| m.colors());
+    let line = TypeLine::parse("Creature \u{2014} Cleric");
     CardDef::custom(Characteristics {
         name: "Test Cleric".into(),
         mana_cost,
         colors,
-        card_types: TypeLine::parse("Creature — Cleric").card_types,
-        subtypes: TypeLine::parse("Creature — Cleric")
-            .subtypes
-            .into_iter()
-            .collect(),
+        card_types: line.card_types,
+        subtypes: line.subtypes.into_iter().collect(),
         power: Some(1),
         toughness: Some(1),
         ..Default::default()
+    })
+}
+
+/// Up to five symbols.
+fn random_symbols(rng: &mut ChaCha8Rng) -> Vec<&'static str> {
+    let count = rng.gen_range(1..=5);
+    (0..count)
+        .map(|_| SYMBOLS[rng.gen_range(0..SYMBOLS.len())])
+        .collect()
+}
+
+/// P0, whose lands pay any cost of [`SYMBOLS`], does `act`, which costs `symbols`, reduced by
+/// `reds`, and at least `min` mana, choosing the ways to pay it at random. What's wrong, if
+/// anything is.
+fn check(
+    t: &mut TestGame,
+    seed: u64,
+    symbols: &[&str],
+    reds: &[Red],
+    min: u32,
+    act: impl FnOnce(&mut TestGame) -> Result<(), String>,
+) -> Option<String> {
+    let said = Arc::new(Mutex::new(vec![]));
+    {
+        let mut agents = t.g.agents.0.lock().unwrap();
+        let inner = std::mem::replace(&mut agents[0], Box::new(PassiveAgent));
+        agents[0] = Box::new(Payer {
+            inner,
+            rng: ChaCha8Rng::seed_from_u64(seed ^ 0xabcdef),
+            said: said.clone(),
+        });
+    }
+    let r = act(t);
+    let said = said.lock().unwrap().clone();
+    let ways: Vec<String> = said
+        .iter()
+        .map(|(s, i, o)| format!("{s}: {}", o[*i]))
+        .collect();
+    let case = format!(
+        "{seed}: {} {reds:?} at least {min}: {ways:?}",
+        symbols.concat()
+    );
+    if let Err(e) = r {
+        return Some(format!("{case}: {e}"));
+    }
+    let mut spent: BTreeMap<char, u32> = BTreeMap::new();
+    for (l, land) in "WUBRGC".chars().zip(LANDS) {
+        let lands = t.named_on_battlefield(land).into_iter();
+        let tapped = lands.filter(|o| t.obj_now(*o).tapped).count() as u32;
+        spent.insert(l, tapped);
+    }
+    let tapped: u32 = spent.values().sum();
+    let life = (20 - t.life(P0)) as u32;
+    let (left, want_life) = expected(symbols, &said, reds);
+    let mana = left.first().map_or(0, mana_of).max(min);
+    // As much mana as that, and of the colors announced.
+    let right = (tapped, life) == (mana, want_life) && left.iter().any(|l| pays(&spent, l));
+    (!right).then(|| {
+        format!(
+            "{case}: paid {spent:?}, {life} life; expected {mana} mana, {want_life} life: {left:?}"
+        )
     })
 }
 
@@ -208,24 +323,21 @@ fn mixed_costs_against_a_brute_force() {
         .iter()
         .position(|x| x == "Cleric")
         .unwrap();
-    let n: u64 = 250;
+    let n = 250;
     let mut bad = Vec::new();
     for seed in 0..n {
         let mut rng = ChaCha8Rng::seed_from_u64(seed);
-        let count = rng.gen_range(1..=5);
-        let symbols: Vec<&str> = (0..count)
-            .map(|_| SYMBOLS[rng.gen_range(0..SYMBOLS.len())])
-            .collect();
+        let symbols = random_symbols(&mut rng);
         let mut t = TestGame::new(2);
         let mut reds = Vec::new();
         if rng.gen_bool(0.4) {
             t.answer(P0, DecisionKind::Option, Answer::Index(i));
             t.enter(P0, "Morophon, the Boundless");
-            reds.push(Red::Only("WUBRG"));
+            reds.push(Red::Only("WUBRG".chars().collect()));
         }
         for _ in 0..rng.gen_range(0..=2) {
             t.battlefield(P0, "Edgewalker");
-            reds.push(Red::Only("WB"));
+            reds.push(Red::Only(vec!['W', 'B']));
         }
         for _ in 0..rng.gen_range(0..=2) {
             t.battlefield(P0, "Helm of Awakening");
@@ -235,62 +347,100 @@ fn mixed_costs_against_a_brute_force() {
         if trinisphere {
             t.battlefield(P1, "Trinisphere");
         }
-        for land in ["Plains", "Island", "Swamp", "Mountain", "Forest", "Wastes"] {
+        for land in LANDS {
             t.lands(P0, land, 6);
         }
         t.set_step(P0, Step::PrecombatMain);
         t.settle();
-        let cost: String = symbols.concat();
-        let card = t.custom(P0, cleric(&cost), Zone::Hand(P0));
-        let said = Arc::new(Mutex::new(vec![]));
-        {
-            let mut agents = t.g.agents.0.lock().unwrap();
-            let inner = std::mem::replace(&mut agents[0], Box::new(PassiveAgent));
-            agents[0] = Box::new(Payer {
-                inner,
-                rng: ChaCha8Rng::seed_from_u64(seed ^ 0xabcdef),
-                said: said.clone(),
-            });
+        let card = t.custom(P0, cleric(&symbols.concat()), Zone::Hand(P0));
+        let min = if trinisphere { 3 } else { 0 };
+        bad.extend(check(&mut t, seed, &symbols, &reds, min, |t| {
+            let r = t.cast(P0, card).try_go();
+            r.map(|_| ()).map_err(|e| format!("{e:?}"))
+        }));
+    }
+    assert!(bad.is_empty(), "{} of {n}: {bad:#?}", bad.len());
+}
+
+/// A permanent whose power-up ability costs `ability`: it costs `cost` less to activate the
+/// turn the permanent entered (CR 702.193a-b).
+fn powered_up(cost: &str, ability: &str) -> CardDef {
+    let line = TypeLine::parse("Creature \u{2014} Hero");
+    let ctx = CompileContext {
+        card_name: "Test Hero",
+        full_name: "Test Hero",
+        type_line: &line,
+        layout: Layout::Normal,
+        face_index: 0,
+        keywords: &[],
+        power: None,
+        toughness: None,
+    };
+    let text = format!("Power-up \u{2014} {ability}: You gain 1 life.");
+    let compiled = mtg_engine::oracle::compile(&text, &ctx);
+    assert!(compiled.unsupported.is_empty(), "{text}");
+    CardDef::custom(Characteristics {
+        name: "Test Hero".into(),
+        mana_cost: ManaCost::parse(cost),
+        card_types: line.card_types,
+        subtypes: line.subtypes.into_iter().collect(),
+        power: Some(1),
+        toughness: Some(1),
+        abilities: compiled.abilities.into(),
+        ..Default::default()
+    })
+}
+
+#[test]
+fn mixed_costs_of_abilities_against_a_brute_force() {
+    cr!("602.2b", "601.2b", "601.2f", "118.7b", "118.7c", "118.7d", "702.193b");
+    let n = 150;
+    let mut bad = Vec::new();
+    for seed in 0..n {
+        let mut rng = ChaCha8Rng::seed_from_u64(seed);
+        let symbols = random_symbols(&mut rng);
+        let letters: Vec<char> = (0..rng.gen_range(0..=4))
+            .map(|_| ['W', 'U', 'B', 'R', 'G', 'C'][rng.gen_range(0..6)])
+            .collect();
+        let generic = rng.gen_range(0..=2);
+        let own: String = letters.iter().map(|l| format!("{{{l}}}")).collect();
+        let mut t = TestGame::new(2);
+        for land in LANDS {
+            t.lands(P0, land, 9);
         }
-        let r = t.cast(P0, card).try_go();
-        let said = said.lock().unwrap().clone();
-        if let Err(e) = r {
-            bad.push(format!("{seed}: {cost} {reds:?} {said:?}: {e:?}"));
-            continue;
-        }
-        let tapped =
-            t.g.permanents()
-                .filter(|o| o.controller == P0 && o.tapped && o.is(CardType::Land))
-                .count() as u32;
-        let life = (20 - t.life(P0)) as u32;
-        let (mut mana, want_life) = expected(&symbols, &said, &reds);
-        if trinisphere {
-            mana = mana.max(3);
-        }
-        if (tapped, life) != (mana, want_life) {
-            let said: Vec<String> = said
-                .iter()
-                .map(|(s, i, o)| format!("{s}: {}", o[*i]))
-                .collect();
-            bad.push(format!(
-                "{seed}: {cost} {reds:?} trinisphere {trinisphere}: {said:?}: paid {tapped} mana, {life} life; expected {mana}, {want_life}"
-            ));
-        }
+        t.set_step(P0, Step::PrecombatMain);
+        let def = powered_up(&format!("{{{generic}}}{own}"), &symbols.concat());
+        let hero = t.custom(P0, def, Zone::Battlefield);
+        // Now, or before the game's first turn.
+        let now = rng.gen_bool(0.8);
+        t.g.objects[hero.0 as usize].entered_turn = if now { t.g.turn.number } else { 0 };
+        let reds = if now {
+            vec![Red::Cost(letters, generic)]
+        } else {
+            vec![]
+        };
+        bad.extend(check(&mut t, seed, &symbols, &reds, 0, |t| {
+            let r = t.activate(P0, hero, 0, &[]);
+            r.map(|_| ()).map_err(|e| format!("{e:?}"))
+        }));
     }
     assert!(bad.is_empty(), "{} of {n}: {bad:#?}", bad.len());
 }
 
 /// Costs with Phyrexian symbols of one color and of two, with Edgewalker ("cost {W}{B} less"),
 /// which removes a {W/B/P} announced to be paid with {B}: the other symbols are paid the way
-/// announced for them.
+/// announced for them. Its {W} takes a {W/P} before a {W/B/P} left open, which {B} takes.
 #[test]
 fn two_kinds_of_phyrexian_symbols() {
     cr!("107.4f", "601.2b", "601.2f");
-    // The answers to "How will you pay ...?": {R/P}: either way, {R}, 2 life; {W/B/P}: either
-    // way, {W}, {B}, 2 life.
+    interp!("hybrid-half-for-a-reduction");
+    // The answers to "How will you pay ...?": {R/P}, {W/P}: either way, the color, 2 life;
+    // {W/B/P}: either way, {W}, {B}, 2 life.
     for (cost, said, mana, life) in [
         ("{W/B/P}{R/P}", vec![2, 1], 1, 0),
         ("{R/P}{W/B/P}{W/B/P}", vec![2, 2, 3], 0, 4),
+        ("{W/B/P}{W/P}", vec![0, 1], 0, 0),
+        ("{W/B/P}{B/P}", vec![0, 1], 0, 0),
     ] {
         let mut t = TestGame::new(2);
         t.battlefield(P0, "Edgewalker");

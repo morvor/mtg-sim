@@ -239,8 +239,12 @@ fn accepted(after: &[Effect]) -> Option<(Effect, Option<Effect>)> {
                 who: PlayerRef::Var(v),
                 effect,
             } if who.contains(v) => {
-                let first = first_step(effect, &after[i + 1..]);
-                return Some((first, Some((**effect).clone())));
+                // ("For each opponent who does": the one asked, if they do.)
+                let effect = who.iter().try_fold((**effect).clone(), |e, v| {
+                    replaced(&e, &json!({ "Ref": { "Var": v } }), &json!("Any"))
+                })?;
+                let first = first_step(&effect, &after[i + 1..]);
+                return Some((first, Some(effect)));
             }
             // "Each player who does searches their library ...".
             Effect::Search { who: w, .. } | Effect::Scry { who: w, .. } => {
@@ -1134,9 +1138,9 @@ fn read_by<T: Serialize + DeserializeOwned>(
     let mut ctx = ctx.clone();
     ctx.controller = by;
     let mut root = serde_json::to_value(x).ok()?;
+    decide(g, &mut root, &ctx);
     let of_others = performed_by_others(g, reader, &mut root, &ctx);
-    let mut paths = Vec::new();
-    nodes(&root, String::new(), &mut paths);
+    let mut paths = instructions(&root);
     paths.retain(|p| !within(p, &of_others));
     let valid = |j: &Json| T::deserialize(j).is_ok();
     let opponents: Vec<PlayerId> = g
@@ -1168,8 +1172,7 @@ fn read_by<T: Serialize + DeserializeOwned>(
             match PlayerRef::deserialize(node) {
                 Ok(p)
                     if !matches!(p, PlayerRef::You)
-                        && !names_several(&p)
-                        && g.eval_players(&p, &ctx) == [reader] =>
+                        && known_player(g, &p, &path, &ctx) == Some(reader) =>
                 {
                     vec![json!("You")]
                 }
@@ -1201,10 +1204,8 @@ fn read_by<T: Serialize + DeserializeOwned>(
 /// "they" for "you". Returns the JSON pointers of what is read then.
 fn performed_by_others(g: &Game, reader: PlayerId, root: &mut Json, ctx: &Ctx) -> Vec<String> {
     let mut read: Vec<String> = Vec::new();
-    let mut paths = Vec::new();
-    nodes(root, String::new(), &mut paths);
     // Outer ones first.
-    for path in paths.into_iter().rev() {
+    for path in instructions(root).into_iter().rev() {
         if within(&path, &read) {
             continue;
         }
@@ -1217,13 +1218,7 @@ fn performed_by_others(g: &Game, reader: PlayerId, root: &mut Json, ctx: &Ctx) -
         ) else {
             continue;
         };
-        // "Each player" of the instruction itself isn't anyone yet.
-        let unknown = matches!(who, PlayerRef::Iterated) && path.contains("/ForEachPlayer/");
-        let named = match g.eval_players(&who, ctx)[..] {
-            [q] if !unknown && !names_several(&who) => Some(q),
-            _ => None,
-        };
-        let said = named
+        let said = known_player(g, &who, &path, ctx)
             .filter(|q| *q == reader || matches!(effect, Effect::DelayedTrigger { .. }))
             .and_then(|q| read_by(g, reader, &effect, q, ctx))
             .and_then(|e| serde_json::to_value(e).ok());
@@ -1236,6 +1231,87 @@ fn performed_by_others(g: &Game, reader: PlayerId, root: &mut Json, ctx: &Ctx) -
         }
     }
     read
+}
+
+/// Which player `who`, in the instruction at the JSON pointer `path`, is, if that's one
+/// player and known.
+fn known_player(g: &Game, who: &PlayerRef, path: &str, ctx: &Ctx) -> Option<PlayerId> {
+    // "Each player" of the instruction itself isn't anyone yet.
+    let unknown = matches!(who, PlayerRef::Iterated) && path.contains("/ForEachPlayer/effect");
+    match g.eval_players(who, ctx)[..] {
+        [q] if !unknown && !names_several(who) => Some(q),
+        _ => None,
+    }
+}
+
+/// Leaves of the instructions of `root` that depend on who a player is ("you draw a card if an
+/// opponent created a token this way") only those that apply, where that player is known.
+fn decide(g: &Game, root: &mut Json, ctx: &Ctx) {
+    let mut decided = false;
+    for path in instructions(root) {
+        let Some(node) = root.pointer(&path).and_then(|n| n.get("If")) else {
+            continue;
+        };
+        let Ok(Condition::PlayerMatches(who, f)) = Condition::deserialize(&node["cond"]) else {
+            continue;
+        };
+        let Some(p) = known_player(g, &who, &path, ctx).filter(|_| says_who(&f)) else {
+            continue;
+        };
+        let applies = g.player_filter_matches(&f, p, ctx);
+        let said = node[if applies { "then" } else { "otherwise" }].clone();
+        if let Some(node) = root.pointer_mut(&path) {
+            *node = said;
+            decided = true;
+        }
+    }
+    // What does nothing isn't an instruction to a player.
+    fn without_noops(j: &mut Json) {
+        match j {
+            Json::Object(m) => {
+                if let Some(Json::Array(v)) = m.get_mut("Seq") {
+                    let noop = json!(Effect::Noop);
+                    if v.iter().any(|e| *e != noop) {
+                        v.retain(|e| *e != noop);
+                    }
+                }
+                m.values_mut().for_each(without_noops);
+            }
+            Json::Array(a) => a.iter_mut().for_each(without_noops),
+            _ => {}
+        }
+    }
+    if decided {
+        without_noops(root);
+    }
+}
+
+/// Whether `f` is only about who a player is to another.
+fn says_who(f: &PlayerFilter) -> bool {
+    match f {
+        PlayerFilter::Any
+        | PlayerFilter::Is(_)
+        | PlayerFilter::You
+        | PlayerFilter::Opponent
+        | PlayerFilter::NotYou => true,
+        PlayerFilter::Not(f) => says_who(f),
+        PlayerFilter::And(v) | PlayerFilter::Or(v) => v.iter().all(says_who),
+        _ => false,
+    }
+}
+
+/// The nodes ([`nodes`]) of the instructions `root` themselves: "you" in an ability they give
+/// or a token has is whoever controls that permanent.
+fn instructions(root: &Json) -> Vec<String> {
+    let mut paths = Vec::new();
+    nodes(root, String::new(), &mut paths);
+    let ability = |p: &&String| {
+        let node = root.pointer(p.as_str());
+        node.is_some_and(|n| n.get("uid").is_some() && n.get("kind").is_some())
+    };
+    let abilities: Vec<String> = paths.iter().filter(ability).cloned().collect();
+    paths.retain(|p| !within(p, &abilities));
+    paths
 }
 
 /// Whether the node at the JSON pointer `path` is one of `nodes`, or in one.

@@ -2562,7 +2562,9 @@ impl Game {
                     );
                     let mut tries = 4 * crate::target_costs::TRIES;
                     crate::costs_export::x_next_targets(|| {
-                        announcing.targets_payable_with_x(g, &extra, &body, &ctx, n, &mut tries)
+                        let ok = announcing
+                            .targets_payable_with_x(g, &extra, &body, &ctx, n, &mut tries);
+                        (tries > 0).then_some(ok)
                     });
                 });
             }
@@ -2608,15 +2610,16 @@ impl Game {
             si.x = Some(x as i32);
             si.cast = cast_info.clone();
         }
-        // CR 601.2b: how each Phyrexian symbol of the cost will be paid is announced now.
+        // CR 601.2b: how each Phyrexian symbol of the cost will be paid is announced now (in
+        // the order the total cost has them, `total_cost_reduced`).
         let mut announced = match &opt.alt_cost {
             Some(c) => c.mana.clone(),
             None => chars.mana_cost.clone(),
         }
         .unwrap_or_default();
         for m in [
-            &extra.mana,
             &opt.extra_cost.as_ref().and_then(|c| c.mana.clone()),
+            &extra.mana,
         ]
         .into_iter()
         .flatten()

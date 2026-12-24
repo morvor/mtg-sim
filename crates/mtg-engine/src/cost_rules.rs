@@ -54,16 +54,13 @@ pub fn halves(s: ManaSymbol) -> Option<[Half; 2]> {
 /// `phyrexian-symbol-colored-reduction`). Returns the generic mana it would still reduce the
 /// cost by, but `cost` hasn't: 1 or 0.
 pub(crate) fn reduce_one_colored(cost: &mut ManaCost, c: Color, colored_only: bool) -> u32 {
-    let phyrexian_with_c = |s: &ManaSymbol| match *s {
-        ManaSymbol::PhyrexianHybrid(a, b) => a == c || b == c,
-        ManaSymbol::Phyrexian(a) => a == c,
-        _ => false,
-    };
-    if let Some(i) = cost
-        .symbols
-        .iter()
-        .position(|s| *s == ManaSymbol::Colored(c))
-        .or_else(|| cost.symbols.iter().position(phyrexian_with_c))
+    // Last a hybrid Phyrexian symbol left open, which mana of its other color reduces too.
+    let hybrid_with_c =
+        |s: &ManaSymbol| matches!(*s, ManaSymbol::PhyrexianHybrid(a, b) if a == c || b == c);
+    let find = |f: &dyn Fn(&ManaSymbol) -> bool| cost.symbols.iter().position(f);
+    if let Some(i) = find(&|s| *s == ManaSymbol::Colored(c))
+        .or_else(|| find(&|s| *s == ManaSymbol::Phyrexian(c)))
+        .or_else(|| find(&hybrid_with_c))
     {
         cost.symbols.remove(i);
         0

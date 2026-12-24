@@ -3674,37 +3674,27 @@ fn solve_payment(
             u.restriction_ok &= !u.card && u.source.is_none_or(may);
         }
     }
-    // With at most `twos` {2/C} symbols paid with two mana.
-    let solved = |twos: usize| {
+    // With at most `twos` {2/C} symbols paid with two mana, without the sources `left_out`, and
+    // with life paid for symbols or not.
+    let solved = |twos: usize, left_out: &[bool], life: bool| {
         let mut planner = Planner::new(reqs, &units, sources, means.life, need_infos(spend));
         planner.twos_left = twos;
+        planner.left_out = left_out.to_vec();
         planner.life_for = crate::payment_rules::life_for_mana(g, p);
         planner.x_distinct = spend.x_spend.is_some_and(|x| x.distinct);
         planner.cards_left = spend.fed.generic;
         // "Players can't pay life to cast spells ..." (Phyrexian mana, CR 107.4f; see
         // `rule_statics::payment`).
-        planner.phyrexian_life = !crate::rule_statics::payment::forbids_life(g, p, spend.cost_of);
+        planner.phyrexian_life =
+            life && !crate::rule_statics::payment::forbids_life(g, p, spend.cost_of);
         planner.first = means
             .first
             .map(|first| First::new(first, &first_units, sources));
         planner.solve_first(0, &[]).then_some(planner)
     };
-    let all = reqs.len();
-    let mut planner = solved(all)?;
-    // The first payment found may pay a {2/C} symbol with two mana because an earlier symbol
-    // took the only unit of its color, where another would have done (Kin-Tree Severance's
-    // {2/W}{2/B}{2/G} with Savannah, Scrubland and Bayou): as few of them as can be, for no
-    // more life.
-    while all > planner.twos_left {
-        let fewer = solved(all - planner.twos_left - 1);
-        let life = |p: &Planner| p.life_used + p.damage_in_use();
-        match fewer.filter(|f| life(f) <= life(&planner)) {
-            Some(mut f) => {
-                f.twos_left += planner.twos_left + 1;
-                planner = f;
-            }
-            None => break,
-        }
+    let mut planner = solved(reqs.len(), &vec![false; sources.len()], true)?;
+    if !spend.check_only && reqs.iter().any(|r| matches!(r, Req::TwoHybrid(_))) {
+        planner = with_two_hybrid(planner, solved);
     }
     // Which sources are used, and what each of their units should produce, in the order
     // they're to be activated (`Planner::in_order`, `pay_mana`).
@@ -3762,6 +3752,63 @@ fn solve_payment(
         f.cost_mana = by.iter().filter_map(of_source).collect();
     }
     life_lasts(&out, means.life).then_some(out)
+}
+
+/// The payment to make of a cost with {2/C} symbols, given the first one the search finds and how
+/// to look for others: with at most so many of those symbols paid with two mana, without the
+/// sources marked, and with life paid for symbols or not.
+///
+/// The search pays each {2/C} with one mana of its color wherever it can, whatever that costs,
+/// and otherwise with two, even if only because an earlier symbol took the last unit of its
+/// color, where another would have done (Kin-Tree Severance's {2/W}{2/B}{2/G} with Savannah,
+/// Scrubland and Bayou). So:
+///
+/// 1. What costs the player more than a tapped permanent (life, and each source in use that does,
+///    the worst first) is left out where the rest pays for no higher price
+///    ([`Planner::price`]): two lands are tapped rather than a creature sacrificed for {B}.
+/// 2. As few of the symbols as can be are paid with two mana, for no higher price.
+fn with_two_hybrid<'a>(
+    first: Planner<'a>,
+    solved: impl Fn(usize, &[bool], bool) -> Option<Planner<'a>>,
+) -> Planner<'a> {
+    let all = first.reqs.len();
+    let cheaper = |than: &Planner, twos: usize, left_out: &[bool], life: bool| {
+        solved(twos, left_out, life).filter(|f| f.price() <= than.price())
+    };
+    let mut planner = first;
+    let mut left_out = vec![false; planner.in_use.len()];
+    if planner.symbol_life > 0 {
+        planner = cheaper(&planner, all, &left_out, false).unwrap_or(planner);
+    }
+    let life = planner.symbol_life > 0;
+    let mut needed = left_out.clone();
+    loop {
+        let worst = |s: &usize| (planner.life_or_damage(*s), planner.source_rank[*s], *s);
+        let costly = |&s: &usize| planner.in_use[s] > 0 && !needed[s] && !planner.only_taps(s);
+        let Some(s) = (0..needed.len()).filter(costly).max_by_key(worst) else {
+            break;
+        };
+        left_out[s] = true;
+        match cheaper(&planner, all, &left_out, life) {
+            Some(without) => planner = without,
+            None => {
+                left_out[s] = false;
+                needed[s] = true;
+            }
+        }
+    }
+    for (s, out) in left_out.iter_mut().enumerate() {
+        *out = planner.in_use[s] == 0 && !planner.only_taps(s);
+    }
+    while all > planner.twos_left {
+        let fewer = all - planner.twos_left - 1;
+        let Some(mut with) = cheaper(&planner, fewer, &left_out, life) else {
+            break;
+        };
+        with.twos_left += all - fewer;
+        planner = with;
+    }
+    planner
 }
 
 /// Whether `life` pays for the life the activations of `plan` cost, in order: damage they deal
@@ -3842,6 +3889,8 @@ struct Planner<'a> {
     extra_generic: usize,
     /// How many more {2/C} symbols may be paid so.
     twos_left: usize,
+    /// Sources that aren't used ([`with_two_hybrid`]).
+    left_out: Vec<bool>,
     /// How many more cards may be exiled for delve ([`SpendContext::fed`]).
     cards_left: usize,
     /// The life a use of each source costs ([`ManaSource::life`]).
@@ -3850,6 +3899,8 @@ struct Planner<'a> {
     life_used: u32,
     /// The damage the use of each source deals to the player ([`ManaSource::damage`]).
     source_damage: Vec<u32>,
+    /// What the use of each source costs otherwise ([`ManaSource::cost_rank`]).
+    source_rank: Vec<u8>,
     /// Life paid so far for symbols (Phyrexian mana): it must be left after the damage
     /// the sources in use deal.
     symbol_life: u32,
@@ -4092,10 +4143,12 @@ impl<'a> Planner<'a> {
             assign: Vec::new(),
             extra_generic: 0,
             twos_left: usize::MAX,
+            left_out: vec![false; n],
             cards_left: 0,
             source_life: sources.iter().map(|s| s.life).collect(),
             life_used: 0,
             source_damage: sources.iter().map(|s| s.damage).collect(),
+            source_rank: sources.iter().map(|s| s.cost_rank).collect(),
             symbol_life: 0,
             life,
             phyrexian_life: true,
@@ -4281,6 +4334,31 @@ impl<'a> Planner<'a> {
             .sum()
     }
 
+    /// The life the use of source `s` costs, and the damage it deals to the player.
+    fn life_or_damage(&self, s: usize) -> u32 {
+        self.source_life[s] + self.source_damage[s]
+    }
+
+    /// Whether the use of source `s` costs the player no more than a tapped permanent: no life,
+    /// no damage, and nothing its rank puts after a creature's {T} ([`ManaSource::cost_rank`]).
+    fn only_taps(&self, s: usize) -> bool {
+        self.life_or_damage(s) == 0 && self.source_rank[s] < 2
+    }
+
+    /// What the payment costs the player beyond tapped permanents: the life and the damage, then
+    /// how many sources are in use whose costs take more than that, those of the worst rank
+    /// first ([`ManaSource::cost_rank`]).
+    fn price(&self) -> (u32, [usize; 4]) {
+        let used = |rank: u8| {
+            let ranks = self.source_rank.iter().zip(&self.in_use);
+            ranks.filter(|(r, n)| **r == rank && **n > 0).count()
+        };
+        (
+            self.life_used + self.damage_in_use(),
+            [5, 4, 3, 2].map(used),
+        )
+    }
+
     /// Whether the life paid for symbols is left after the damage the sources in use deal
     /// (CR 601.2g–h, 119.4).
     fn life_left_for_symbols(&self) -> bool {
@@ -4305,7 +4383,10 @@ impl<'a> Planner<'a> {
     /// Whether a unit is still free to pay with, ignoring conflicts.
     fn open(&self, u: usize) -> bool {
         let unit = &self.units[u];
-        !self.used[u] && unit.restriction_ok && (unit.card || !unit.types.is_empty())
+        !self.used[u]
+            && unit.restriction_ok
+            && (unit.card || !unit.types.is_empty())
+            && !unit.source.is_some_and(|s| self.left_out[s])
     }
 
     fn usable(&self, u: usize) -> bool {
@@ -4316,7 +4397,7 @@ impl<'a> Planner<'a> {
     fn can_be_made(&self, u: usize) -> bool {
         self.units[u]
             .source
-            .is_none_or(|s| !self.blocked(s) && self.affordable(s))
+            .is_none_or(|s| !self.left_out[s] && !self.blocked(s) && self.affordable(s))
     }
 
     /// Usable units, in order of preference ([`Planner::by_preference`]).
@@ -4325,9 +4406,10 @@ impl<'a> Planner<'a> {
     }
 
     /// `units` in order of preference: mana already in the pool, then more units of
-    /// abilities already being activated, then units of other abilities (the less
-    /// flexible first; [`mana_sources`] orders the abilities), and those that cost life
-    /// last. (A card to exile for delve comes after the mana its ability makes.)
+    /// abilities already being activated, then units of other abilities (those whose costs
+    /// take less first, [`ManaSource::cost_rank`], and of those the less flexible;
+    /// [`mana_sources`] orders the abilities), and those that cost life last. (A card to
+    /// exile for delve comes after the mana its ability makes.)
     fn by_preference(&self, mut units: Vec<usize>) -> Vec<usize> {
         units.sort_by_key(|&u| {
             let unit = &self.units[u];
@@ -4340,10 +4422,18 @@ impl<'a> Planner<'a> {
                 deals_damage && !source_in_use,
                 !source_in_use,
                 unit.card,
+                self.rank_to_use(unit.source),
                 unit.types.len(),
             )
         });
         units
+    }
+
+    /// What using `source` costs ([`ManaSource::cost_rank`]): nothing if it's in use already,
+    /// or for the pool's mana.
+    fn rank_to_use(&self, source: Option<usize>) -> u8 {
+        let unused = source.filter(|&s| self.in_use[s] == 0);
+        unused.map_or(0, |s| self.source_rank[s])
     }
 
     /// Whether unit `u` may pay a symbol only type `t` pays: a unit of a run of one type
@@ -5040,11 +5130,12 @@ impl<'a> Planner<'a> {
 
     /// The order the units paying X are taken in ([`Planner::pay_x`]): pool mana first,
     /// then sources in use, then the others (those whose use costs life or deals damage
-    /// last, the less flexible first), each source's units together.
-    fn x_order_key(&self, u: usize) -> (bool, bool, bool, bool, usize) {
+    /// last, those whose costs take less first, and of those the less flexible), each
+    /// source's units together.
+    fn x_order_key(&self, u: usize) -> (bool, bool, bool, bool, u8, usize) {
         let unit = &self.units[u];
         match unit.source {
-            None => (false, false, false, false, unit.types.len()),
+            None => (false, false, false, false, 0, unit.types.len()),
             Some(s) => {
                 let in_use = self.in_use[s] > 0;
                 let types = self.source_units[s]
@@ -5057,6 +5148,7 @@ impl<'a> Planner<'a> {
                     self.source_life[s] > 0,
                     self.source_damage[s] > 0 && !in_use,
                     !in_use,
+                    self.rank_to_use(Some(s)),
                     types,
                 )
             }

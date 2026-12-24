@@ -454,6 +454,14 @@ impl Renderer<'_> {
         }
     }
 
+    /// The instruction `e`, performed for each of several players in turn.
+    fn each_in_turn(&mut self, e: &Effect) -> String {
+        let saved = std::mem::replace(&mut self.each_in_turn, true);
+        let s = self.effect(e);
+        self.each_in_turn = saved;
+        s
+    }
+
     /// An effect as text (sentences separated by ". ").
     pub(crate) fn effect(&mut self, e: &Effect) -> String {
         // Who performed the instruction an "if they do" after it refers to.
@@ -1019,7 +1027,7 @@ impl Renderer<'_> {
                 if matches!(effect.as_ref(), Effect::DealDamage { to: Sel::Players(PlayerRef::Iterated), .. })
                     && matches!(who, PlayerRef::EachOpponent | PlayerRef::EachPlayer) =>
             {
-                let inner = self.effect(effect);
+                let inner = self.each_in_turn(effect);
                 let w = self.player(who, Case::Subj);
                 let Effect::DealDamage { source, amount, .. } = effect.as_ref() else {
                     return format!("for {w}, {inner}");
@@ -1039,7 +1047,7 @@ impl Renderer<'_> {
                 format!("{{alt:for {w}, {inner}|{all}}}")
             }
             Effect::ForEachPlayer { who, effect } => {
-                let inner = self.effect(effect);
+                let inner = self.each_in_turn(effect);
                 let w = self.player(who, Case::Subj);
                 // "Each opponent loses 2 life": each player does it in turn.
                 let rest = inner.strip_prefix("that player ").or_else(|| {
@@ -7635,8 +7643,9 @@ impl Renderer<'_> {
         }
         // "Return target commander you own from the battlefield to your hand": permanents
         // (an object described without a zone or "card" is a permanent, CR 109.2) may be
-        // said to come from the battlefield.
-        if matches!(to.zone, ZoneKind::Hand | ZoneKind::Command)
+        // said to come from the battlefield. (Not one a question names.)
+        if self.names.is_none()
+            && matches!(to.zone, ZoneKind::Hand | ZoneKind::Command)
             && matches!(what, Sel::Target(_) | Sel::All(_))
             && matches!(self.sel_zone(what), None | Some(ZoneKind::Battlefield))
             && !w.contains(" card")

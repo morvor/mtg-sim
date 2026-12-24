@@ -3,7 +3,6 @@
 //! the battlefield (CR 608.2h), and the automatic payment of {2/C} symbols.
 
 use mtg_engine::decision::{Answer, Decision};
-use mtg_engine::game::Game;
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
 use mtg_engine::types::*;
@@ -118,10 +117,6 @@ fn stangg_twin_gets_copies_of_what_was_attached_to_stangg_as_it_left() {
     // "Create Stangg Twin ... For each Aura and Equipment attached to Stangg, create a token
     // that's a copy of it attached to Stangg Twin."
     cr!("608.2h", "113.7a", "704.5m", "701.3d", "707.2", "702.26b");
-    ruling!(
-        "Stangg, Echo Warrior",
-        "If, for any reason, an Aura token that would be created this way can't be attached to Stangg Twin, that token isn't created."
-    );
     for response in [
         "none",
         "destroyed",
@@ -189,6 +184,58 @@ fn stangg_twin_gets_copies_of_what_was_attached_to_stangg_as_it_left() {
         for name in ["Stangg Twin", "Holy Strength", "Bonesplitter"] {
             assert_eq!(tokens(&t, name).len(), 0, "{response}: {name}");
         }
+    }
+}
+
+#[test]
+fn an_aura_token_that_stangg_twin_cant_have_isnt_created() {
+    // Divine Visitation: "If one or more creature tokens would be created under your control,
+    // that many 4/4 white Angel creature tokens with flying and vigilance are created instead."
+    // Roots: "Enchant creature without flying". Stangg has it, the Angel can't.
+    cr!("303.4i", "614.1a", "608.2h");
+    ruling!(
+        "Stangg, Echo Warrior",
+        "If, for any reason, an Aura token that would be created this way can't be attached to Stangg Twin, that token isn't created."
+    );
+    ruling!(
+        "Stangg, Echo Warrior",
+        "If a replacement effect causes the created tokens to have different characteristics"
+    );
+    for (visitation, dies) in [(false, false), (true, false), (true, true)] {
+        let mut t = TestGame::new(2);
+        let stangg = t.battlefield(P0, "Stangg, Echo Warrior");
+        for aura in ["Roots", "Holy Strength", "Bonesplitter"] {
+            attach_new(&mut t, aura, stangg);
+        }
+        if visitation {
+            t.battlefield(P0, "Divine Visitation");
+        }
+        attack_trigger(&mut t, stangg);
+        if dies {
+            t.g.destroy(stangg, None);
+            t.settle();
+        }
+        t.resolve();
+        let twin = if visitation {
+            "Angel Token"
+        } else {
+            "Stangg Twin"
+        };
+        let [twin] = t.named_on_battlefield(twin)[..] else {
+            panic!("{visitation}, {dies}: {}", t.dump_log());
+        };
+        assert_eq!(tokens(&t, "Roots").len(), usize::from(!visitation));
+        for name in ["Holy Strength", "Bonesplitter"] {
+            let [token] = tokens(&t, name)[..] else {
+                panic!("{visitation}, {dies}: {name}: {}", t.dump_log());
+            };
+            assert_eq!(t.obj_now(token).attached_to, Some(Entity::Object(twin)));
+        }
+        // "Sacrifice all tokens created this way": the Angel too.
+        t.advance_to(P0, Step::End);
+        t.settle();
+        t.resolve_all();
+        assert!(!t.on_battlefield(twin), "{visitation}, {dies}");
     }
 }
 
@@ -285,25 +332,137 @@ fn a_question_names_the_player_a_delayed_trigger_is_for() {
     }
 }
 
+/// The questions `p` was asked while something resolved, choices of permanents included.
+fn questions_and_choices(t: &TestGame, p: PlayerId) -> Vec<String> {
+    let of = |(q, d): (PlayerId, Decision)| match d {
+        Decision::YesNo { prompt, .. } | Decision::ChooseEntities { prompt, .. } if q == p => {
+            Some(prompt)
+        }
+        _ => None,
+    };
+    t.asked().into_iter().filter_map(of).collect()
+}
+
+#[test]
+fn a_question_about_several_players_says_who_does_what() {
+    cr!("608.2c", "608.2d");
+    let main = |t: &mut TestGame| t.set_step(P0, Step::PrecombatMain);
+    // "For each player, choose a creature that player controls. Each player sacrifices all
+    // creatures they control not chosen this way."
+    let mut t = TestGame::new(2);
+    let wanderer = t.battlefield(P0, "The Eternal Wanderer");
+    for p in [P0, P1] {
+        t.battlefield(p, "Grizzly Bears");
+        t.battlefield(p, "Hill Giant");
+    }
+    main(&mut t);
+    t.activate(P0, wanderer, 2, &[]).unwrap();
+    t.resolve();
+    let then = "Each player sacrifices each other creature they control";
+    assert_eq!(
+        questions_and_choices(&t, P0),
+        [
+            format!("Choose a creature you control on the battlefield. {then}"),
+            format!("Choose a creature P1 controls on the battlefield. {then}"),
+        ]
+    );
+
+    // "Each player may discard their hand and draw five cards. Then Snort deals 5 damage to
+    // each opponent who discarded their hand this way."
+    let mut t = TestGame::new(2);
+    for p in [P0, P1] {
+        t.hand(p, "Grizzly Bears");
+    }
+    t.lands(P0, "Mountain", 4);
+    main(&mut t);
+    let snort = t.hand(P0, "Snort");
+    t.cast(P0, snort).go();
+    t.resolve();
+    let own = "You may discard your hand. Draw five cards.";
+    assert_eq!(questions_and_choices(&t, P0), [own]);
+    assert_eq!(
+        questions_and_choices(&t, P1),
+        [format!("{own} Snort deals 5 damage to you.")]
+    );
+
+    // "At the beginning of your upkeep, each opponent may create a Treasure token. For each
+    // opponent who does, you create a Treasure token."
+    let mut t = TestGame::new(2);
+    t.battlefield(P0, "Tempting Contract");
+    t.set_step(P1, Step::End);
+    t.advance_to(P0, Step::Upkeep);
+    t.settle();
+    t.resolve();
+    assert_eq!(
+        questions_and_choices(&t, P1),
+        ["You may create a Treasure token. P0 creates a Treasure token."]
+    );
+
+    // "Whenever a token enters, you may have target player other than its controller create a
+    // token that's a copy of it, then you draw a card if an opponent created a token this way."
+    for (maker, question) in [
+        (
+            P0,
+            "You may have P1 create a token that's a copy of Saproling Token. Draw a card.",
+        ),
+        (
+            P1,
+            "You may create a token that's a copy of Saproling Token.",
+        ),
+    ] {
+        let mut t = TestGame::new(2);
+        t.battlefield(P0, "Lucy MacLean, Positively Armed");
+        t.lands(maker, "Forest", 1);
+        t.set_step(maker, Step::PrecombatMain);
+        let sprout = t.hand(maker, "Sprout");
+        t.cast(maker, sprout).go();
+        t.resolve();
+        t.settle();
+        t.resolve();
+        let asked = questions_and_choices(&t, P0);
+        assert_eq!(asked.first().map(String::as_str), Some(question));
+    }
+
+    // "Whenever Neyam Shai Murad deals combat damage to a player, you may have that player
+    // return target permanent card from their graveyard to their hand. If you do, that player
+    // chooses a permanent card in your graveyard ..."
+    let mut t = TestGame::new(2);
+    let neyam = t.battlefield(P0, "Neyam Shai Murad");
+    t.graveyard(P1, "Hill Giant");
+    t.graveyard(P0, "Grizzly Bears");
+    t.set_step(P0, Step::PrecombatMain);
+    t.attack(&[(neyam, Entity::Player(P1))], &[]);
+    let asked = questions_and_choices(&t, P0);
+    let question = "You may have P1 return Hill Giant to its owner's hand. If you do, P1 chooses a permanent card in your graveyard";
+    assert!(
+        asked.len() == 1 && asked[0].starts_with(question),
+        "{asked:?}"
+    );
+}
+
 // --- 4c. {2/C} symbols -----------------------------------------------------------------------
 
-/// How many of `lands` casting `card` for its mana cost taps.
-fn lands_tapped(card: &str, lands: &[&str], target: bool) -> usize {
+/// What P0, whose permanents are `board`, pays to cast `card`: how many of them are tapped, the
+/// names of those that are gone, and life.
+fn paid(card: &str, board: &[&str], target: bool) -> (usize, Vec<String>, i32) {
     let mut t = TestGame::new(2);
     let x = t.battlefield(P1, "Craw Wurm");
-    for l in lands {
-        t.battlefield(P0, l);
-    }
+    let mine: Vec<_> = board.iter().map(|b| t.battlefield(P0, b)).collect();
     t.set_step(P0, Step::PrecombatMain);
     let c = t.hand(P0, card);
     let b = t.cast(P0, c);
     let b = if target { b.target(x) } else { b };
     b.go();
-    let tapped = |g: &Game| {
-        let mine = g.permanents().filter(|o| o.controller == P0 && o.tapped);
-        mine.count()
-    };
-    tapped(&t.g)
+    let there = |o: &&ObjectId| t.on_battlefield(**o);
+    let tapped = mine.iter().filter(there).filter(|o| t.obj_now(**o).tapped);
+    let gone = mine.iter().zip(board).filter(|(o, _)| !there(o));
+    let gone = gone.map(|(_, name)| name.to_string()).collect();
+    (tapped.count(), gone, 20 - t.life(P0))
+}
+
+/// How many of `lands` casting `card` for its mana cost taps.
+fn lands_tapped(card: &str, lands: &[&str], target: bool) -> usize {
+    paid(card, lands, target).0
 }
 
 #[test]
@@ -343,22 +502,104 @@ fn a_monocolored_hybrid_symbol_isnt_paid_with_two_mana_where_one_would_do() {
 }
 
 #[test]
+fn a_monocolored_hybrid_symbol_is_paid_with_two_mana_rather_than_at_a_dearer_price() {
+    // Savannah, Scrubland and two Islands pay Kin-Tree Severance's {2/W}{2/B}{2/G}, with two
+    // mana for one of the symbols. The fifth permanent would pay it with one, but not for a {T}
+    // alone: it's sacrificed, or it deals damage or costs life.
+    cr!("107.4e", "601.2g", "601.2h");
+    interp!("automatic-mana-payment");
+    for dear in [
+        "Blood Pet",
+        "Lotus Petal",
+        "Llanowar Wastes",
+        "Mana Confluence",
+    ] {
+        let mut board = vec!["Savannah", "Scrubland", "Island", "Island", dear];
+        for _ in 0..board.len() {
+            board.rotate_right(1);
+            let paid = paid("Kin-Tree Severance", &board, true);
+            assert_eq!(paid, (4, vec![], 0), "{board:?}");
+        }
+    }
+    // What has to be paid so is as little as can be. Beseech the Queen costs {2/B}{2/B}{2/B}.
+    for (card, board, target, tapped, gone) in [
+        (
+            "Beseech the Queen",
+            &[
+                "Blood Pet",
+                "Blood Pet",
+                "Island",
+                "Island",
+                "Island",
+                "Island",
+                "Blood Pet",
+            ][..],
+            false,
+            4,
+            vec!["Blood Pet"],
+        ),
+        (
+            "Kin-Tree Severance",
+            &[
+                "Lotus Petal",
+                "Lotus Petal",
+                "Swamp",
+                "Lotus Petal",
+                "Island",
+                "Island",
+            ],
+            true,
+            3,
+            vec!["Lotus Petal"],
+        ),
+        // Two lands and the Bears' mana pay two of the symbols: one Bears.
+        (
+            "Beseech the Queen",
+            &[
+                "Phyrexian Altar",
+                "Grizzly Bears",
+                "Grizzly Bears",
+                "Swamp",
+                "Island",
+                "Island",
+            ],
+            false,
+            3,
+            vec!["Grizzly Bears"],
+        ),
+    ] {
+        assert_eq!(
+            paid(card, board, target),
+            (tapped, gone.into_iter().map(String::from).collect(), 0),
+            "{card}: {board:?}"
+        );
+    }
+}
+
+#[test]
 fn fewer_mana_isnt_paid_with_life_instead() {
     // K'rrik, Son of Yawgmoth: "For each {B} in a cost, you may pay 2 life rather than pay that
     // mana." The payment made for the player doesn't pay life where mana does.
     cr!("107.4e", "119.4", "601.2h");
     interp!("automatic-mana-payment");
-    let mut t = TestGame::new(2);
-    t.battlefield(P0, "K'rrik, Son of Yawgmoth");
-    let x = t.battlefield(P1, "Craw Wurm");
-    for l in ["Plains", "Forest", "Island", "Island"] {
-        t.battlefield(P0, l);
+    let krrik = "K'rrik, Son of Yawgmoth";
+    for (card, lands, target) in [
+        (
+            "Kin-Tree Severance",
+            &["Plains", "Forest", "Island", "Island"][..],
+            true,
+        ),
+        // Two of three {2/B}: with four Islands rather than two and 2 life.
+        (
+            "Beseech the Queen",
+            &["Island", "Island", "Swamp", "Island", "Island"],
+            false,
+        ),
+    ] {
+        let mut board = vec![krrik];
+        board.extend(lands);
+        assert_eq!(paid(card, &board, target), (lands.len(), vec![], 0));
     }
-    t.set_step(P0, Step::PrecombatMain);
-    let c = t.hand(P0, "Kin-Tree Severance");
-    t.cast(P0, c).target(x).go();
-    let tapped = t.g.permanents().filter(|o| o.tapped).count();
-    assert_eq!((tapped, t.life(P0)), (4, 20));
 }
 
 // --- 4d. The minimum total cost, with mana that can't be spent on the spell -------------------

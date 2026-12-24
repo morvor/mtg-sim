@@ -40,6 +40,53 @@ fn mana_is_paid_from_the_cheapest_least_flexible_sources() {
     assert!(!tapped(&t, elves));
 }
 
+/// What a source costs comes before how many types of mana it makes: those are compared "among
+/// equals".
+#[test]
+fn a_flexible_land_pays_rather_than_a_creature_or_a_sacrifice() {
+    cr!("601.2g", "601.2h", "605.3a");
+    interp!("automatic-mana-payment");
+    for (card, x, lands, other) in [
+        // {B}, and Blood Pet's "Sacrifice this creature: Add {B}."
+        ("Disfigure", None, &["Orzhov Guildgate"][..], "Blood Pet"),
+        ("Disfigure", None, &["Orzhov Guildgate"], "Lotus Petal"),
+        // {G}, and a creature's {T}.
+        (
+            "Giant Growth",
+            None,
+            &["Golgari Guildgate"],
+            "Llanowar Elves",
+        ),
+        // {X}{1}{B}, "Spend only black mana on X.": X is 1.
+        (
+            "Consume Spirit",
+            Some(1),
+            &["Swamp", "Wastes", "Orzhov Guildgate"],
+            "Blood Pet",
+        ),
+    ] {
+        for other_first in [false, true] {
+            let mut t = TestGame::new(2);
+            t.set_step(P0, Step::PrecombatMain);
+            let bears = t.battlefield(P1, "Grizzly Bears");
+            let mut names = lands.to_vec();
+            names.insert(if other_first { 0 } else { lands.len() }, other);
+            let mine: Vec<ObjectId> = names.iter().map(|n| t.battlefield(P0, n)).collect();
+            let c = t.hand(P0, card);
+            let b = t.cast(P0, c).target(bears);
+            let b = match x {
+                Some(x) => b.x(x),
+                None => b,
+            };
+            b.go();
+            for (o, name) in mine.iter().zip(&names) {
+                assert!(t.on_battlefield(*o), "{card}: {name}");
+                assert_eq!(tapped(&t, *o), *name != other, "{card}: {name}");
+            }
+        }
+    }
+}
+
 #[test]
 fn a_spell_whose_reduction_depends_on_its_targets_is_listed_as_castable() {
     cr!("601.2f", "734.1");
