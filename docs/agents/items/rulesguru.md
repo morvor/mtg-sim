@@ -11,8 +11,8 @@ misreading. It isn't official: the CR, Oracle texts and rulings win over it, and
   attribution is provided." The questions are "the intellectual property of Isaac King". So **never commit a question's or an answer's
   text** (this repository is public and MIT): describe the situation in your own words, and cite the question's id and link.
 - "RulesGuru data may not be used for the development of machine learning models without first obtaining explicit permission."
-  Nothing here may feed a model's training. **Wait for the user's answer on the engine's purpose** (user-decisions-dec23.md, Notes)
-  before starting.
+  Nothing here may feed a model's training. The user says the engine is meant neither for that nor for commercial use
+  ("Neither", Dec 24); if that changes, ask the site's owner first.
 - The API (https://rulesguru.org/api/documentation/) allows one request every 2 seconds: send one every 6, 20 questions a request
   (`count`, `previousId`), and stop if the site refuses. Fetch once, in rulesguru-1; the later sessions fetch only their own ids.
   Leave `from` out or generic: never the project's or the user's name.

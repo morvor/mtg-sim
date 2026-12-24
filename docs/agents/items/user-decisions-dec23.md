@@ -126,8 +126,8 @@ Evidence: docs/agents/reports/online-research-dec23-2/ (the skeptic files first)
 
 ## Notes
 
-- **RulesGuru waits for one answer** (asked Dec 24): its terms allow non-commercial use with attribution, and not "for the development of
-  machine learning models without first obtaining explicit permission". Is the engine meant for either?
+- **RulesGuru may start.** Its terms allow non-commercial use with attribution, and not "for the development of machine learning models
+  without first obtaining explicit permission". Asked whether the engine is meant for either, the user: "Neither", Dec 24.
 
 - **Row 45.** First answered "keep" ("a player may only shuffle their own library"); told that CR 721.3d and the
   rulings of Green Sun's Zenith and Elixir of Immortality have a player shuffle another player's library, the user
