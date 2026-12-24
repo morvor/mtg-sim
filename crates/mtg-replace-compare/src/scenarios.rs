@@ -1168,6 +1168,28 @@ pub fn all() -> Vec<Scenario> {
             },
         },
         Scenario {
+            name: "a_token_copy_of_mox_diamond_with_a_land_card",
+            mirrors: "cr614_006: the card is discarded before the token enters",
+            run: |t| {
+                t.hand(P0, "Island");
+                let saheeli = t.battlefield(P0, "Saheeli Rai");
+                let mox = t.battlefield(P0, "Mox Diamond");
+                t.answer_yes(P0, true);
+                let _ = t.activate(P0, saheeli, 1, &[o(mox)]);
+                t.resolve();
+            },
+        },
+        Scenario {
+            name: "a_tapped_token_copy_of_lotus_vale",
+            mirrors: "cr614_006: the lands are sacrificed for a token created tapped",
+            run: |t| {
+                t.lands(P0, "Forest", 2);
+                t.graveyard(P0, "Lotus Vale");
+                t.enter(P0, "Sin, Spira's Punishment");
+                t.resolve_all();
+            },
+        },
+        Scenario {
             name: "two_vesuvas_returned_together",
             mirrors: "two cards that may enter as copies, each still in the graveyard",
             run: |t| {

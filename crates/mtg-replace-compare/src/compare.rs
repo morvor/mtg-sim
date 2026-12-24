@@ -1760,7 +1760,8 @@ pub fn compare(g: &Group, after: Option<&Record>) -> Comparison {
                 nested: vec![],
                 own,
             }));
-            for (i, rec) in g.later.iter().enumerate().filter(|(_, r)| r.pre == pre) {
+            let later = g.later_in_order().into_iter();
+            for (i, rec) in later.filter(|(_, r)| g.came_first(r) == pre) {
                 let mut nested: Vec<Simultaneous> = Vec::new();
                 let mut last: Option<u64> = None;
                 for n in &rec.nested {

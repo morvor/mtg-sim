@@ -37,6 +37,23 @@ impl Group<'_> {
     pub fn applied_count(&self) -> usize {
         self.steps().filter(|s| !s.declined).count()
     }
+    /// Whether this record of what followed happened before the group's own events were
+    /// performed.
+    pub fn came_first(&self, r: &Record) -> bool {
+        let own = |b| self.primary.iter().any(|p| p.batch == Some(b));
+        r.pre || r.paid_for.is_some_and(own)
+    }
+    /// What followed, in the order it happened, with each one's place in `later`: what was
+    /// done for a batch among it comes before that batch's events ([`Record::paid_for`]).
+    pub fn later_in_order(&self) -> Vec<(usize, &Record)> {
+        let mut out: Vec<(usize, &Record)> = Vec::new();
+        for (i, rec) in self.later.iter().copied().enumerate() {
+            let paid = rec.paid_for;
+            let at = paid.and_then(|b| out.iter().position(|(_, r)| r.batch == Some(b)));
+            out.insert(at.unwrap_or(out.len()), (i, rec));
+        }
+        out
+    }
     /// The game's objects as the first event was proposed, with those the later events of the
     /// step name. Not what the instructions replacing an earlier event of the step made, as our
     /// pipeline carried them out: a permanent that has entered since, or the object a card they
@@ -79,11 +96,14 @@ pub fn groups(records: &[Record]) -> Vec<Group<'_>> {
         if rec.entry == "after" {
             continue;
         }
-        if let Some(f) = rec.followup {
-            if let Some(&i) = index.get(&(rec.label.clone(), f)) {
-                out[i].later.push(rec);
-                continue;
-            }
+        // (The creation of a token may not be logged, only the token's entering.)
+        let follows = [rec.followup, rec.paid_for].into_iter().flatten();
+        let of = follows
+            .filter_map(|f| index.get(&(rec.label.clone(), f)))
+            .next();
+        if let Some(&i) = of {
+            out[i].later.push(rec);
+            continue;
         }
         if let Some(b) = rec.batch {
             if let Some(&i) = index.get(&(rec.label.clone(), b)) {
@@ -132,7 +152,7 @@ pub fn step_moves(g: &Group) -> Option<u64> {
         matches!(&r.event, EvSnap::Move { cause, .. }
             if ["StateBased", "Destroy", "Sacrifice", "Commander"].contains(&cause.as_str()))
     };
-    let later = || g.later.iter().filter(|r| !r.pre);
+    let later = || g.later.iter().filter(|r| !g.came_first(r));
     later()
         .find(|r| matches!(&r.event, EvSnap::Move { obj, .. } if destroyed.contains(obj)))
         .or_else(|| later().find(checks))

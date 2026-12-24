@@ -111,6 +111,8 @@ fn the_sides_agree_on_what_becomes_of_an_entry_that_is_replaced() {
         "creature_mox_diamond_given_grumgullys_counter_after_the_discard",
         "gather_specimens_takes_a_creature_mox_diamond",
         "a_token_copy_of_mox_diamond_with_no_land_card",
+        "a_token_copy_of_mox_diamond_with_a_land_card",
+        "a_tapped_token_copy_of_lotus_vale",
         "two_vesuvas_returned_together",
         "heart_of_yavimaya_tapped_untapped_then_paid_for",
         "heart_of_yavimaya_untapped_paid_for_then_tapped",
