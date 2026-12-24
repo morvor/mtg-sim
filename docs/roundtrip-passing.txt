@@ -809,6 +809,7 @@ Angrath's Marauders
 Angrath's Rampage
 Angrath, Captain of Chaos
 Angrath, the Flame-Chained
+Angry Mob
 Angry Rabble
 Anguished Unmaking
 Angus Mackenzie
@@ -4097,6 +4098,7 @@ Chromatic Sphere
 Chromatic Star
 Chrome Cat
 Chrome Companion
+Chrome Courier
 Chrome Dome
 Chrome Host Seedshark
 Chrome Mox
@@ -9289,6 +9291,7 @@ Gaea's Cradle
 Gaea's Embrace
 Gaea's Gift
 Gaea's Herald
+Gaea's Liege
 Gaea's Might
 Gaea's Protector
 Gaea's Revenge
@@ -25853,6 +25856,7 @@ Towering Titan
 Towering Viewpoint
 Towering-Wave Mystic
 Town Gossipmonger // Incited Rabble
+Town Greeter
 Town Sentry
 Toxic Abomination
 Toxic Deluge

@@ -251,28 +251,47 @@ fn a_creature_returned_as_a_zombie_enters_as_one() {
 }
 
 /// An effect that sets an object's card types takes the subtypes that go with the card types
-/// it removes (CR 205.1a), not others: Minimus Containment ("Enchanted permanent is a Treasure
-/// artifact ...") takes nothing but its Vehicle type from the Copter Grave Betrayal returned as
-/// a noncreature Zombie, so it's a Zombie once Ensoul Artifact makes it a creature.
+/// it removes (CR 205.1a), not others. Minimus Containment ("Enchanted permanent is a Treasure
+/// artifact ...") takes the Vehicle type of an uncrewed Copter, but not the creature type
+/// another effect gave it: the Copter is a Zombie (Grave Betrayal) or an Angel (Archangel
+/// Elspeth) once Ensoul Artifact makes it a creature.
 #[test]
 fn setting_card_types_removes_only_the_subtypes_of_the_types_it_removes() {
     cr!("205.1a", "205.3d", "611.2e");
     interp!("type-given-on-returning-goes-with-the-creature-type");
     supported("Minimus Containment");
     supported("Ensoul Artifact");
+    let types_once_ensouled = |t: &mut TestGame, copter: ObjectId| {
+        t.advance_to(P1, mtg_engine::turn::Step::PrecombatMain);
+        t.advance_to(P0, mtg_engine::turn::Step::PrecombatMain);
+        cast_new(t, P0, "Minimus Containment", &[obj(copter)]);
+        t.resolve_all();
+        assert!(subtype(t, copter, "Treasure") && !subtype(t, copter, "Vehicle"));
+        assert!(creature_types(t, copter).is_empty());
+        cast_new(t, P0, "Ensoul Artifact", &[obj(copter)]);
+        t.resolve_all();
+        assert!(is_type(t, copter, CardType::Creature));
+        assert!(subtype(t, copter, "Treasure"));
+        creature_types(t, copter)
+    };
     let mut t = TestGame::new(2);
     let copter = copter_grave_betrayal_returned(&mut t);
-    t.advance_to(P1, mtg_engine::turn::Step::PrecombatMain);
-    t.advance_to(P0, mtg_engine::turn::Step::PrecombatMain);
-    cast_new(&mut t, P0, "Minimus Containment", &[obj(copter)]);
+    assert_eq!(types_once_ensouled(&mut t, copter), ["Zombie"]);
+
+    ruling!(
+        "Archangel Elspeth",
+        "If the target of the second ability stops being a creature after the ability has resolved, it will also stop being an Angel until it becomes a creature again, if applicable."
+    );
+    let mut t = TestGame::new(2);
+    t.set_step(P0, mtg_engine::turn::Step::PrecombatMain);
+    let copter = t.battlefield(P0, "Smuggler's Copter");
+    let elspeth = t.battlefield(P0, "Archangel Elspeth");
+    crew_with_giants(&mut t, P0, copter);
+    let angel = 1;
+    t.activate(P0, elspeth, angel, &[obj(copter)]).unwrap();
     t.resolve_all();
-    assert!(subtype(&mut t, copter, "Treasure") && !subtype(&mut t, copter, "Vehicle"));
-    assert!(!subtype(&mut t, copter, "Zombie"));
-    cast_new(&mut t, P0, "Ensoul Artifact", &[obj(copter)]);
-    t.resolve_all();
-    assert!(is_type(&mut t, copter, CardType::Creature));
-    assert_eq!(creature_types(&mut t, copter), ["Zombie"]);
-    assert!(subtype(&mut t, copter, "Treasure"));
+    assert_eq!(creature_types(&mut t, copter), ["Angel"]);
+    assert_eq!(types_once_ensouled(&mut t, copter), ["Angel"]);
 }
 
 /// Where that meets `subtypes-removed-with-a-card-type-stay-removed-once-it-returns`: Swift
