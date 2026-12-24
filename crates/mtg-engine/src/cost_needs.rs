@@ -135,13 +135,17 @@ pub(crate) fn need_of(
         })
     };
     match part {
-        CostPart::Sacrifice { filter, count } => removed(
-            g.objects_matching(filter, ctx)
+        CostPart::Sacrifice { filter, count } => Some(CostNeed {
+            pool: g
+                .objects_matching(filter, ctx)
                 .into_iter()
                 .filter(|o| g.obj(*o).controller == p && g.may_sacrifice_for_cost(*o, ctx))
                 .collect(),
-            n(count),
-        ),
+            count: n(count),
+            // "Sacrifice an untapped creature": it must still be untapped then.
+            taps: matches!(filter, Filter::And(all)
+                if all.iter().any(|f| matches!(f, Filter::Untapped))),
+        }),
         CostPart::Exile {
             filter,
             zone,

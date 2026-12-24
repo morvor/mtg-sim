@@ -838,6 +838,114 @@ fn the_permanent_that_gives_the_mana_ability_is_sacrificed_after_one_that_pays_f
     );
 }
 
+#[test]
+fn a_creature_tapped_for_mana_may_then_be_sacrificed() {
+    cr!("118.3", "601.2g", "601.2h", "605.3a");
+    ruling!(
+        "Village Rites",
+        "You must sacrifice exactly one creature to cast this spell"
+    );
+    interp!("mana-abilities-planned-with-the-objects-their-costs-take");
+    // "{T}, Tap an untapped creature you control: Add one mana of any color.", and "As an
+    // additional cost to cast this spell, sacrifice a creature."
+    let rites = ["Springleaf Drum", "Grizzly Bears"];
+    let reap = ["Swamp", "Springleaf Drum", "Grizzly Bears"];
+    for (mine, spell) in [(&rites[..], "Village Rites"), (&reap[..], "Altar's Reap")] {
+        assert!(listed(mine, &[], &[], spell), "{spell}");
+        assert!(!listed(&mine[..mine.len() - 1], &[], &[], spell), "{spell}");
+        let (mut t, card) = with_spell(mine, &[], &[], spell);
+        t.cast(P0, card).go();
+        t.resolve_all();
+        assert!(t.in_graveyard(P0, "Grizzly Bears"), "{spell}");
+        assert_eq!(t.hand_size(P0), 2, "{spell}");
+    }
+    // One creature is sacrificed for {W}, and the other tapped for {W} and then exiled.
+    let mine = ["Springleaf Drum", "Phyrexian Altar"];
+    let mine = times(4, "Plains", &[&mine[..], &["Grizzly Bears"; 2]].concat());
+    assert!(listed(&mine, &[], &[], "Fear of Abduction"));
+    assert!(!listed(&mine[1..], &[], &[], "Fear of Abduction"));
+    let (mut t, fear) = with_spell(&mine, &[], &[], "Fear of Abduction");
+    t.cast(P0, fear).go();
+    assert!(t.in_graveyard(P0, "Grizzly Bears"));
+    assert!(t.in_exile("Grizzly Bears"));
+    // Sacrificed for mana: to another mana ability, or to its own.
+    let altar = "Ashnod's Altar";
+    check(
+        &["Springleaf Drum", altar, "Grizzly Bears"],
+        &["{C}{C}{U}"],
+        &["{4}", "{C}{C}{C}"],
+    );
+    check(
+        &["Springleaf Drum", "Springleaf Drum", altar, "Grizzly Bears"],
+        &["{C}{C}{U}"],
+        &["{4}"],
+    );
+    check(&["Jaspera Sentinel", "Blood Pet"], &["{U}{B}"], &["{U}{U}"]);
+    check(
+        &["Survivors' Encampment", "Thermopod"],
+        &["{U}{R}"],
+        &["{U}{R}{1}"],
+    );
+}
+
+#[test]
+fn a_creature_sacrificed_for_mana_isnt_there_to_be_tapped() {
+    cr!("601.2g", "601.2h", "702.78a", "118.3");
+    interp!("mana-abilities-planned-with-the-objects-their-costs-take");
+    // Two Mountains, Springleaf Drum and "Sacrifice a Goblin: Add {R}." pay for Burn Trail.
+    // Its conspire cost taps the two Giants, so the Drum must tap the Goblin before it's
+    // sacrificed.
+    let mine = ["Skirk Prospector", "Hill Giant", "Hill Giant"];
+    let mine = [&mine[..], &["Springleaf Drum", "Mountain", "Mountain"]].concat();
+    for giants in [2, 1] {
+        let (mut t, trail) = with_spell(&mine[..], &[], &[], "Burn Trail");
+        if giants == 1 {
+            let giant = t.named_on_battlefield("Hill Giant")[0];
+            t.g.obj_mut(giant).tapped = true;
+            t.g.recompute();
+        }
+        t.answer(P0, DecisionKind::OptionalCost, Answer::Bool(true));
+        t.cast(P0, trail).target(Entity::Player(P1)).go();
+        let conspire = offers(&t).iter().any(|(name, _)| name.contains("conspire"));
+        assert_eq!(conspire, giants == 2);
+        assert!(t.in_graveyard(P0, "Skirk Prospector"));
+        t.settle();
+        t.resolve_all();
+        assert_eq!(t.life(P1), 20 - 3 * giants, "{}", t.dump_log());
+    }
+}
+
+#[test]
+fn an_untapped_creature_to_be_sacrificed_isnt_tapped_for_mana() {
+    cr!("601.2g", "602.2b", "118.3");
+    interp!("mana-abilities-planned-with-the-objects-their-costs-take");
+    // "Sacrifice an untapped creature: Enchanted creature gets +2/+0 until end of turn.", for
+    // {2} more with Suppression Field: a Mountain, and a creature tapped for mana by its own
+    // ability or by Springleaf Drum's.
+    for (mine, can) in [
+        (&["Llanowar Elves"][..], false),
+        (&["Llanowar Elves", "Memnite"], true),
+        (&["Springleaf Drum", "Memnite"], false),
+        (&["Springleaf Drum", "Memnite", "Memnite"], true),
+    ] {
+        let mut t = main_phase();
+        let giant = t.battlefield(P1, "Hill Giant");
+        let betrothed = t.battlefield(P0, "Betrothed of Fire");
+        t.attach(betrothed, obj(giant));
+        for name in ["Suppression Field", "Mountain"].iter().chain(mine) {
+            t.battlefield(P0, name);
+        }
+        t.settle();
+        t.g.turn.priority = Some(P0);
+        let listed =
+            t.g.legal_actions(P0)
+                .iter()
+                .any(|a| matches!(a, Action::Activate { source, .. } if *source == betrothed));
+        assert_eq!(listed, can, "{mine:?}");
+        assert_eq!(t.activate(P0, betrothed, 0, &[]).is_ok(), can, "{mine:?}");
+    }
+}
+
 // --- 10. What could be paid for -----------------------------------------------------------------
 
 /// P0's main phase, with `mine` on the battlefield (`theirs`: P1's), `hand` in P0's hand and

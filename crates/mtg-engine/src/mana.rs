@@ -655,7 +655,8 @@ pub struct FedToDelve {
 
 /// Objects another part of a cost takes ("As an additional cost to cast this spell,
 /// sacrifice a creature."): `count` of `pool`, removed from where they are (sacrificed,
-/// exiled, discarded, returned, or kept in hand to be revealed) or, with `taps`, tapped.
+/// exiled, discarded, returned, or kept in hand to be revealed) or, with `taps`, tapped (or
+/// sacrificed while untapped).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct CostNeed {
     pub pool: Vec<ObjectId>,

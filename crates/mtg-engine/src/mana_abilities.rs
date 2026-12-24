@@ -3100,14 +3100,39 @@ fn need_infos(spend: &SpendContext) -> Vec<SacInfo> {
 /// pay a cost"): never a permanent one of them sacrifices as itself, and a permanent one of
 /// them needs (its own ability, tapping it) only once its last such activation is under
 /// way, so Skirk Prospector is sacrificed to its own ability last (its ruling). A cost that
-/// taps other permanents never taps one whose own ability taps or sacrifices it. One
-/// object pays for only one of them, also where it could be tapped for one and then
-/// sacrificed for a later one (the matching doesn't try that). With `fixed`, the first
-/// activation's cost takes that object. Returns the objects matched to each activation, or
-/// `None` if there's no such matching.
+/// taps other permanents never taps one whose own ability taps it. Only if there aren't
+/// enough objects for one each is one tapped for a cost and then sacrificed for a later one
+/// (Springleaf Drum's creature, to Village Rites). With `fixed`, the first activation's cost
+/// takes that object. Returns the objects matched to each activation, or `None` if there's no
+/// such matching.
 fn match_sacrifices(acts: &[SacInfo], fixed: Option<ObjectId>) -> Option<Vec<Vec<ObjectId>>> {
-    // One slot per object an activation takes: (activation, its candidates).
-    let mut slots: Vec<(usize, Vec<ObjectId>)> = Vec::new();
+    match_objects(acts, fixed, false).or_else(|| {
+        tapped_then_taken(acts)
+            .then(|| match_objects(acts, fixed, true))
+            .flatten()
+    })
+}
+
+/// Whether one of `acts` could take for good what another has tapped.
+fn tapped_then_taken<'a>(acts: impl IntoIterator<Item = &'a SacInfo>) -> bool {
+    let (mut taps, mut takes) = (false, false);
+    for a in acts {
+        taps |= a.tap_count > 0;
+        takes |= a.count > 0 || a.self_sac && !a.offer;
+    }
+    taps && takes
+}
+
+/// [`match_sacrifices`], with an object tapped for one cost and taken for good by a later one
+/// if `twice`, and otherwise with one cost for each.
+fn match_objects(
+    acts: &[SacInfo],
+    fixed: Option<ObjectId>,
+    twice: bool,
+) -> Option<Vec<Vec<ObjectId>>> {
+    // (Once `fixed` is tapped, a later cost may take it.)
+    let fixed_later = twice && acts.first().is_some_and(|a| a.count == 0);
+    let mut slots: Vec<Slot> = Vec::new();
     for (i, a) in acts.iter().enumerate() {
         if a.takes() == 0 {
             continue;
@@ -3118,44 +3143,54 @@ fn match_sacrifices(acts: &[SacInfo], fixed: Option<ObjectId>) -> Option<Vec<Vec
                 .all(|(j, b)| b.obj != *o || b.offer || (!b.self_sac && j <= i))
         });
         let tapped = a.tap_pool.iter().copied().filter(|o| {
-            acts.iter()
-                .all(|b| b.obj != *o || b.offer || (!b.self_sac && !b.taps_self))
+            acts.iter().enumerate().all(|(j, b)| {
+                b.obj != *o || b.offer || (!b.taps_self && (!b.self_sac || twice && j > i))
+            })
         });
         let kinds = [
-            (a.count, removed.collect::<Vec<ObjectId>>()),
-            (a.tap_count, tapped.collect()),
+            (a.count, false, removed.collect::<Vec<ObjectId>>()),
+            (a.tap_count, true, tapped.collect()),
         ];
-        let mut first = true;
-        for (count, cands) in kinds {
+        for (count, taps, cands) in kinds {
             for _ in 0..count {
-                let cands = match fixed {
-                    Some(f) if i == 0 && first => {
-                        if !cands.contains(&f) {
-                            return None;
-                        }
-                        vec![f]
-                    }
-                    Some(f) => cands.iter().copied().filter(|o| *o != f).collect(),
-                    None => cands.clone(),
-                };
-                first = false;
+                let mut cands = cands.clone();
+                match fixed {
+                    Some(f) if slots.is_empty() && i == 0 => cands.retain(|o| *o == f),
+                    Some(f) if taps || !fixed_later => cands.retain(|o| *o != f),
+                    _ => {}
+                }
                 if cands.is_empty() {
                     return None;
                 }
-                slots.push((i, cands));
+                let cands = cands.into_iter().map(|o| (o, taps && twice));
+                slots.push((i, cands.collect()));
             }
         }
     }
-    if slots.is_empty() {
-        return Some(vec![Vec::new(); acts.len()]);
+    let mut out = vec![Vec::new(); acts.len()];
+    for ((o, _), s) in give_each(&slots, &mut 32)? {
+        out[slots[s].0].push(o);
     }
+    Some(out)
+}
+
+/// What pays for something: an object, and whether it's tapped rather than taken for good (told
+/// apart only if one object may be both).
+type Pays = (ObjectId, bool);
+/// One object an activation's cost takes: the activation, and what could pay for it.
+type Slot = (usize, Vec<Pays>);
+
+/// Gives each of `slots` something of its own, nothing being tapped once it's been taken
+/// (`left`: how many times to look).
+fn give_each(slots: &[Slot], left: &mut u32) -> Option<Vec<(Pays, usize)>> {
+    *left = left.checked_sub(1)?;
     // Kuhn's augmenting paths.
-    let mut owner: Vec<(ObjectId, usize)> = Vec::new();
+    let mut owner: Vec<(Pays, usize)> = Vec::new();
     fn augment(
         s: usize,
-        slots: &[(usize, Vec<ObjectId>)],
-        owner: &mut Vec<(ObjectId, usize)>,
-        seen: &mut Vec<ObjectId>,
+        slots: &[Slot],
+        owner: &mut Vec<(Pays, usize)>,
+        seen: &mut Vec<Pays>,
     ) -> bool {
         for &o in &slots[s].1 {
             if seen.contains(&o) {
@@ -3180,15 +3215,27 @@ fn match_sacrifices(acts: &[SacInfo], fixed: Option<ObjectId>) -> Option<Vec<Vec
         false
     }
     for s in 0..slots.len() {
-        if !augment(s, &slots, &mut owner, &mut Vec::new()) {
+        if !augment(s, slots, &mut owner, &mut Vec::new()) {
             return None;
         }
     }
-    let mut out = vec![Vec::new(); acts.len()];
-    for (o, s) in owner {
-        out[slots[s].0].push(o);
-    }
-    Some(out)
+    // Of one that's to be tapped once it's been taken, one of the two has another.
+    let taken = |o: ObjectId, tapped: usize| {
+        let by = owner.iter().find(|(x, _)| *x == (o, false))?.1;
+        (slots[by].0 <= slots[tapped].0).then_some(by)
+    };
+    let gone = owner.iter().find_map(|&((o, taps), s)| {
+        let by = taken(o, s).filter(|_| taps)?;
+        Some([(s, (o, true)), (by, (o, false))])
+    });
+    let Some(gone) = gone else {
+        return Some(owner);
+    };
+    gone.into_iter().find_map(|(s, not)| {
+        let mut slots = slots.to_vec();
+        slots[s].1.retain(|x| *x != not);
+        give_each(&slots, left)
+    })
 }
 
 /// Number of mana units the player could produce (pool excluded).
@@ -3918,7 +3965,8 @@ struct Planner<'a> {
     any_sac: bool,
     /// The objects some source's cost could sacrifice or exile.
     pooled: Vec<ObjectId>,
-    /// The different sets of objects costs take objects from, as places in `pooled`, and
+    /// The different sets of objects costs take objects from, as places in `pooled` (counting
+    /// on from its end for those a cost taps, if another could then take them for good), and
     /// which of them each object a source's cost takes is from: its own permanent alone, if it
     /// sacrifices that and another cost could take it.
     pools: Vec<Vec<usize>>,
@@ -4022,27 +4070,29 @@ impl<'a> Planner<'a> {
             })
             .collect();
         let sac: Vec<SacInfo> = sources.iter().map(|s| s.sac_info()).collect();
+        let every = || sac.iter().chain(&tail);
+        let twice = tapped_then_taken(every());
         // (Each activation of an ability could take the same objects.)
-        let mut sets: Vec<&[ObjectId]> = Vec::new();
-        for i in sac.iter().chain(&tail) {
-            for of in [&i.pool[..], &i.tap_pool[..]] {
+        let mut sets: Vec<(&[ObjectId], bool)> = Vec::new();
+        for i in every() {
+            for of in [(&i.pool[..], false), (&i.tap_pool[..], twice)] {
                 if !sets.contains(&of) {
                     sets.push(of);
                 }
             }
         }
         let mut pooled: Vec<ObjectId> = Vec::new();
-        for x in sets.iter().copied().flatten() {
+        for x in sets.iter().flat_map(|(set, _)| set.iter()) {
             if !pooled.contains(x) {
                 pooled.push(*x);
             }
         }
-        let any_sac = sac.iter().chain(&tail).any(|i| i.takes() > 0);
+        let any_sac = every().any(|i| i.takes() > 0);
         let mut kinds: Vec<(Vec<bool>, bool, bool)> = Vec::new();
         let taken_alike = sac
             .iter()
             .map(|i| {
-                let by: Vec<bool> = sets.iter().map(|x| x.contains(&i.obj)).collect();
+                let by: Vec<bool> = sets.iter().map(|(x, _)| x.contains(&i.obj)).collect();
                 let any = by.contains(&true);
                 if i.takes() > 0 || i.offer && any {
                     return None;
@@ -4055,19 +4105,19 @@ impl<'a> Planner<'a> {
             })
             .collect();
         let mut takes: Vec<Vec<usize>> = Vec::new();
-        for i in sac.iter().chain(&tail) {
-            let own = std::slice::from_ref(&i.obj);
+        for i in every() {
+            let own = (std::slice::from_ref(&i.obj), false);
             let own_too = i.self_sac && !i.offer && pooled.contains(&i.obj);
             if own_too && !sets.contains(&own) {
                 sets.push(own);
             }
             let each = [
-                (&i.pool[..], i.count),
-                (&i.tap_pool[..], i.tap_count),
+                ((&i.pool[..], false), i.count),
+                ((&i.tap_pool[..], twice), i.tap_count),
                 (own, usize::from(own_too)),
             ];
             let of = each.into_iter().filter(|(_, n)| *n > 0);
-            let set = |x: &[ObjectId]| sets.iter().position(|y| *y == x);
+            let set = |x| sets.iter().position(|y| *y == x);
             takes.push(
                 of.filter_map(|(x, n)| Some((set(x)?, n)))
                     .flat_map(|(k, n)| std::iter::repeat_n(k, n))
@@ -4075,10 +4125,13 @@ impl<'a> Planner<'a> {
             );
         }
         let tail_takes = takes.split_off(n).concat();
-        let at = |x: &ObjectId| pooled.iter().position(|o| o == x);
+        let place = |x: &ObjectId, tapped: bool| {
+            let at = pooled.iter().position(|o| o == x)?;
+            Some(at + usize::from(tapped) * pooled.len())
+        };
         let pools: Vec<Vec<usize>> = sets
             .iter()
-            .map(|set| set.iter().filter_map(at).collect())
+            .map(|(set, taps)| set.iter().filter_map(|x| place(x, *taps)).collect())
             .collect();
         let mut groups: Vec<Vec<usize>> = Vec::new();
         let mut lone_sources = Vec::new();
@@ -4172,8 +4225,9 @@ impl<'a> Planner<'a> {
     ///
     /// - those whose costs take no object, so that they count what the others take;
     /// - those that pay the cost of a mana ability ([`FirstCost`]), then that ability;
-    /// - the others: first those that sacrifice or exile their own permanent, or deal damage
-    ///   (after those whose costs take life: CR 119.4), then those whose costs take others.
+    /// - the others: first those whose costs tap others, which may then be taken for good, then
+    ///   those that sacrifice or exile their own permanent, or deal damage (after those whose
+    ///   costs take life: CR 119.4), then those whose costs take others.
     ///
     /// Of those whose costs take other objects, one whose permanent another's cost could take
     /// comes before that one: Molt Tender is tapped for mana, and then Ashnod's Altar
@@ -4207,8 +4261,7 @@ impl<'a> Planner<'a> {
             }
             let could_take = |i: &SacInfo, all: bool| {
                 let of = |o: &ObjectId| *o != i.obj && left.iter().any(|j| j.obj == *o);
-                let mut pool = i.pool.iter().chain(&i.tap_pool);
-                pool.any(of) && !(all && i.pool.len() + i.tap_pool.len() > i.takes())
+                i.count > 0 && i.pool.iter().any(of) && !(all && i.pool.len() > i.count)
             };
             let free = |all: bool| left.iter().position(|i| !could_take(i, all));
             if let Some(next) = free(false).or_else(|| free(true)) {
@@ -4225,8 +4278,9 @@ impl<'a> Planner<'a> {
     }
 
     /// What source `s` goes by in [`Planner::in_order`].
-    fn place(&self, s: usize, pays_first: bool) -> (u8, bool, bool, bool, usize) {
+    fn place(&self, s: usize, pays_first: bool) -> (u8, bool, bool, bool, bool, usize) {
         let takes = self.sac[s].takes() > 0;
+        let taps = self.sac[s].tap_count > 0 && self.sac[s].count == 0;
         let damage = self.source_damage[s] > 0;
         let part = if pays_first {
             1
@@ -4237,7 +4291,7 @@ impl<'a> Planner<'a> {
         } else {
             3
         };
-        (part, takes, damage, !self.sac[s].taps_self, s)
+        (part, !taps, takes, damage, !self.sac[s].taps_self, s)
     }
 
     /// For each source not in use: activating it too would leave the sources in use
@@ -4561,9 +4615,10 @@ impl<'a> Planner<'a> {
         let in_use = (0..self.takes.len()).filter(|&s| self.in_use[s] > 0);
         let mut given: Vec<usize> = in_use.flat_map(|s| &self.takes[s]).copied().collect();
         given.extend(&self.tail_takes);
-        let mut holder: Vec<Option<usize>> = vec![None; self.pooled.len()];
+        let places = 2 * self.pooled.len();
+        let mut holder: Vec<Option<usize>> = vec![None; places];
         for k in 0..given.len() {
-            self.give(k, &given, &mut holder, &mut vec![false; self.pooled.len()]);
+            self.give(k, &given, &mut holder, &mut vec![false; places]);
         }
         let (consumers, lone): (Vec<usize>, Vec<usize>) = self
             .lone_sources
@@ -4607,7 +4662,7 @@ impl<'a> Planner<'a> {
             for &k in &self.takes[s] {
                 if !none_left[k] {
                     given.push(k);
-                    let seen = &mut vec![false; self.pooled.len()];
+                    let seen = &mut vec![false; places];
                     if self.give(given.len() - 1, &given, &mut holder, seen) {
                         got += 1;
                     } else {
@@ -5680,9 +5735,9 @@ fn activate_planned(
 /// for its cost: the permanents of the later activations (their abilities, or tapping
 /// them, need them: Skirk Prospector's ruling, "be sure to sacrifice Skirk Prospector
 /// last"; a cost that taps permanents may still tap one whose later ability doesn't tap
-/// or sacrifice it), those its cost could take that would leave the later activations'
-/// costs, or the cost's other parts, unpayable ([`match_sacrifices`]), and every object it
-/// isn't planned to take (one of an activation planned with one object,
+/// it), those its cost could take that would leave the later activations' costs, or the
+/// cost's other parts, unpayable ([`match_sacrifices`]), and every object it isn't planned
+/// to take (one of an activation planned with one object,
 /// [`ManaSource::exact`], or one spared for a later mana ability, [`plan_with_filters`]).
 /// Objects already gone, or already tapped, are left out of every activation's
 /// candidates.
@@ -5690,13 +5745,13 @@ fn kept_for_later(g: &Game, acts: &[SacInfo]) -> Vec<ObjectId> {
     let Some(first) = acts.first() else {
         return Vec::new();
     };
-    // A cost that taps permanents may tap one whose later ability neither taps nor
-    // sacrifices it (Birchlore Rangers tapping Heritage Druid before Heritage Druid's
-    // ability taps three Elves), as the matching allows.
-    let taps = first.tap_count > 0;
+    // A cost that taps permanents may tap one whose later ability doesn't tap it (Birchlore
+    // Rangers tapping Heritage Druid before Heritage Druid's ability taps three Elves), as the
+    // matching allows.
+    let taps = first.tap_count > 0 && first.count == 0;
     let mut keep: Vec<ObjectId> = acts[1..]
         .iter()
-        .filter(|a| !a.offer && (!taps || a.self_sac || a.taps_self))
+        .filter(|a| !a.offer && (!taps || a.taps_self))
         .map(|a| a.obj)
         .collect();
     // An activation planned to take one object (Squandered Resources sacrificing the land
