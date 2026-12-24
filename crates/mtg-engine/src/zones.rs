@@ -1605,15 +1605,6 @@ fn restore_ended<T: Clone>(now: &mut Vec<T>, before: &[T], of: fn(&T) -> (u32, &
     }
 }
 
-/// Whether an instruction of `e` mills cards.
-fn mills(e: &Effect) -> bool {
-    match e {
-        Effect::Mill { .. } => true,
-        Effect::Seq(v) => v.iter().any(mills),
-        _ => false,
-    }
-}
-
 impl Game {
     /// CR 614.4: a simultaneous batch of events is about to be offered to the replacement
     /// effects. The static replacement abilities that exist now are the ones that apply to
@@ -1750,30 +1741,29 @@ impl Game {
     /// (`self.zones.batch_statics`, as they were before the batch). What follows it (CR
     /// 121.7, 615.5) waits for the caller's `run_post_replacement_effects`.
     ///
-    /// The cards milled in it are those on top of the libraries before it, whatever else it
-    /// does to them (Szadek, Lord of Secrets' damage dealt with damage its player can't exile
-    /// cards for Nefarious Lich instead of, so that Lich's Mirror has them shuffle): they're
-    /// milled first.
-    pub(crate) fn do_waiting_instead(&mut self, mut waiting: Vec<Instead>) {
+    /// The players who lose the game in it do so once the rest of it is done
+    /// ([`Game::losing_last`]): the cards milled for Szadek, Lord of Secrets, or exiled for
+    /// Crumbling Sanctuary, are those on top of the library before the event, also when Lich's
+    /// Mirror has that library shuffled in it.
+    pub(crate) fn do_waiting_instead(&mut self, waiting: Vec<Instead>) {
         if waiting.is_empty() {
             return;
-        }
-        if waiting.len() > 1 {
-            waiting.sort_by_cached_key(|i| !i.effect.as_ref().is_some_and(mills));
         }
         self.batch_hold += 1;
         // (So no card is revealed on top of a library between two of them.)
         self.zones.moving_together += 1;
         self.atomically(|g| {
-            for instead in waiting {
-                g.keep_before();
-                if g.dirty {
-                    g.recompute();
+            g.losing_last(|g| {
+                for instead in waiting {
+                    g.keep_before();
+                    if g.dirty {
+                        g.recompute();
+                    }
+                    let outer = crate::replace_log::instead_of(instead.log);
+                    g.carry_out_instead(instead);
+                    crate::replace_log::instead_of(outer);
                 }
-                let outer = crate::replace_log::instead_of(instead.log);
-                g.carry_out_instead(instead);
-                crate::replace_log::instead_of(outer);
-            }
+            });
         });
         self.zones.moving_together -= 1;
         self.dirty |= has_top_to_reveal(self);

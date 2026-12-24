@@ -23,6 +23,10 @@ fn each_player_who_may_take_part_reads_what_happens_to_them() {
     let mut t = TestGame::new(3);
     t.set_step(P0, Step::PrecombatMain);
     cast_resolve(&mut t, P0, "Snort", &[]);
+    // (Each in turn, before anyone does so.)
+    let order = |(p, d): (PlayerId, Decision)| matches!(d, Decision::YesNo { .. }).then_some(p);
+    let order: Vec<PlayerId> = t.asked().into_iter().filter_map(order).collect();
+    assert_eq!(order, [P0, P1, P2]);
     let own = "You may discard your hand, then draw five cards";
     assert_eq!(asked(&t, P0), [format!("{own}.")]);
     for p in [P1, P2] {

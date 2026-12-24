@@ -82,6 +82,16 @@ fn pl(p: PlayerId) -> Entity {
     Entity::Player(p)
 }
 
+/// P1, at 3 life with Worship, is dealt 6 damage as their Child of Night (lifelink) deals 2.
+fn worship_and_a_lifelink_blocker(t: &mut TestGame) {
+    t.battlefield(P1, "Worship");
+    let child = t.battlefield(P1, "Child of Night");
+    t.g.players[1].life = 3;
+    let maw = t.battlefield(P0, "Colossal Dreadmaw");
+    let bears = t.battlefield(P0, "Grizzly Bears");
+    t.attack(&[(maw, pl(P1)), (bears, pl(P1))], &[(child, bears)]);
+}
+
 /// Moves `objs` onto the battlefield at the same time (one simultaneous zone change), put
 /// there by `by` under `controller`'s control (`None`: the default).
 fn enter_together(t: &mut TestGame, objs: &[ObjectId], by: PlayerId, controller: Option<PlayerId>) {
@@ -1578,14 +1588,7 @@ pub fn all() -> Vec<Scenario> {
         Scenario {
             name: "worship_with_a_lifelink_blocker",
             mirrors: "CR 120.4d (reading 23): the life the same damage event gains",
-            run: |t| {
-                t.battlefield(P1, "Worship");
-                let child = t.battlefield(P1, "Child of Night");
-                t.g.players[1].life = 3;
-                let maw = t.battlefield(P0, "Colossal Dreadmaw");
-                let bears = t.battlefield(P0, "Grizzly Bears");
-                t.attack(&[(maw, pl(P1)), (bears, pl(P1))], &[(child, bears)]);
-            },
+            run: worship_and_a_lifelink_blocker,
         },
         Scenario {
             name: "worship_and_awe_strike",
@@ -1593,6 +1596,56 @@ pub fn all() -> Vec<Scenario> {
             run: |t| {
                 t.battlefield(P1, "Worship");
                 t.battlefield(P1, "Memnite");
+                t.g.players[1].life = 2;
+                let a = t.battlefield(P0, "Shivan Dragon");
+                let b = t.battlefield(P0, "Shivan Dragon");
+                cast(t, P1, "Awe Strike", "Plains", 1, &[o(b)]);
+                t.set_step(P0, Step::BeginningOfCombat);
+                t.attack(&[(a, pl(P1)), (b, pl(P1))], &[]);
+            },
+        },
+        Scenario {
+            name: "worship_with_a_lifelink_blocker_and_boon_reflection",
+            mirrors: "reading 23: the life gained as the effects on it leave it",
+            run: |t| {
+                t.battlefield(P1, "Boon Reflection");
+                worship_and_a_lifelink_blocker(t);
+            },
+        },
+        Scenario {
+            name: "worship_with_a_lifelink_blocker_and_sulfuric_vortex",
+            mirrors: "reading 23: no life gained, so none counts",
+            run: |t| {
+                t.battlefield(P0, "Sulfuric Vortex");
+                worship_and_a_lifelink_blocker(t);
+            },
+        },
+        Scenario {
+            name: "worship_with_a_lifelink_blocker_and_tainted_remedy",
+            mirrors: "reading 23: a loss of life that isn't from damage comes on top",
+            run: |t| {
+                t.battlefield(P0, "Tainted Remedy");
+                // (P1 stays in the game at -1 life.)
+                t.battlefield(P1, "Platinum Angel");
+                worship_and_a_lifelink_blocker(t);
+            },
+        },
+        Scenario {
+            name: "tainted_remedy_and_bloodletter_of_aclazotz",
+            mirrors: "CR 616.1f: the life lost instead of gained, doubled",
+            run: |t| {
+                t.battlefield(P0, "Tainted Remedy");
+                t.battlefield(P0, "Bloodletter of Aclazotz");
+                t.g.gain_life(P1, 3);
+            },
+        },
+        Scenario {
+            name: "worship_and_awe_strike_with_sulfuric_vortex",
+            mirrors: "reading 23: the life a prevention effect has the player gain, replaced",
+            run: |t| {
+                t.battlefield(P1, "Worship");
+                t.battlefield(P1, "Memnite");
+                t.battlefield(P0, "Sulfuric Vortex");
                 t.g.players[1].life = 2;
                 let a = t.battlefield(P0, "Shivan Dragon");
                 let b = t.battlefield(P0, "Shivan Dragon");

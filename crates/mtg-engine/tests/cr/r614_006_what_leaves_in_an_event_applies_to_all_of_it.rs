@@ -40,11 +40,12 @@ fn enter_naming(t: &mut TestGame, p: PlayerId, name: &str, ty: &str) -> ObjectId
 fn damage_and_life_gained_in_one_event_reduce_the_life_total_as_a_whole() {
     cr!("120.4d", "120.3a", "120.3f", "510.2", "614.1a");
     interp!("life-floor-counts-life-gained-in-the-same-damage-event");
+    interp!("life-total-reduced-by-an-event-replaced-once");
     supported("Enduring Angel // Angelic Enforcer");
     // Enduring Angel: "If your life total would be reduced to 0 or less, instead transform
     // this creature and your life total becomes 3." At 5 life, P0 is dealt 6 while the 2
     // damage of a creature of theirs with lifelink gains them 2: the event leaves them at 1.
-    // Dealt 7, it would leave them at 0.
+    // Dealt 7, it would leave them at 0: it leaves them at 3, the 2 life gained in it counted.
     for (damage, transforms) in [(6, false), (7, true)] {
         for first in [0, 1] {
             let mut t = TestGame::new(2);
@@ -60,9 +61,7 @@ fn damage_and_life_gained_in_one_event_reduce_the_life_total_as_a_whole() {
             combat_damage(&mut t, &events);
             let name = t.obj_now(angel).chars.name.clone();
             assert_eq!(name == "Angelic Enforcer", transforms, "{events:?}");
-            if !transforms {
-                assert_eq!(t.life(P0), 1, "{events:?}");
-            }
+            assert_eq!(t.life(P0), if transforms { 3 } else { 1 }, "{events:?}");
             assert!(!t.has_lost(P0));
         }
     }
@@ -134,7 +133,7 @@ fn a_player_loses_with_the_creature_they_control() {
 
 #[test]
 fn a_creature_that_cant_get_counters_while_another_remains_doesnt_as_that_one_leaves() {
-    cr!("611.2b", "614.6", "614.17", "704.3");
+    cr!("611.2b", "614.6", "614.17a");
     interp!("replacing-instructions-run-as-the-effect-applies");
     ruling!(
         "Suncleanser",
@@ -164,7 +163,7 @@ fn a_creature_that_cant_get_counters_while_another_remains_doesnt_as_that_one_le
 
 #[test]
 fn a_token_created_in_the_event_an_enchantment_leaves_in_is_the_type_it_gave() {
-    cr!("614.6", "614.12", "613.1d", "608.2c");
+    cr!("614.4", "614.6", "614.12", "613.1d");
     interp!("replacing-instructions-run-as-the-effect-applies");
     ruling!(
         "Conspiracy",
@@ -272,9 +271,9 @@ fn cards_milled_in_the_event_are_those_on_top_of_the_library_before_it() {
         "that player chooses which effect applies first"
     );
     // P1, with no cards in their graveyard to exile for the Bears' damage (Nefarious Lich),
-    // would lose the game, and shuffles their permanents into their library instead (Lich's Mirror). The five
-    // cards Szadek mills in the same event are the five on top before it, whichever creature's
-    // damage is worked out first.
+    // would lose the game, and shuffles their permanents into their library instead (Lich's
+    // Mirror). The five cards Szadek mills in the same event are the five on top before it,
+    // whichever creature's damage is worked out first.
     let top = ["Shock", "Opt", "Duress", "Giant Growth", "Pacifism"];
     for order in [[0, 1], [1, 0]] {
         let mut t = TestGame::new(2);
@@ -300,8 +299,69 @@ fn cards_milled_in_the_event_are_those_on_top_of_the_library_before_it() {
 }
 
 #[test]
+fn cards_exiled_from_a_library_in_the_event_are_those_on_top_of_it_before() {
+    cr!("510.2", "614.6", "104.3e", "616.1");
+    interp!("replacing-instructions-run-as-the-effect-applies");
+    ruling!(
+        "Lich's Mirror",
+        "Lich's Mirror doesn't affect spells on the stack, cards that have been exiled, or permanents you control but don't own."
+    );
+    // As above, with cards exiled from the library: P1 applies Crumbling Sanctuary ("If damage
+    // would be dealt to a player, that player exiles that many cards from the top of their
+    // library instead.") to Hill Giant's 3 damage and Nefarious Lich to the Bears'.
+    supported("Crumbling Sanctuary");
+    let top = ["Shock", "Opt", "Duress"];
+    for order in [[0, 1], [1, 0]] {
+        let mut t = TestGame::new(2);
+        t.battlefield(P1, "Nefarious Lich");
+        t.battlefield(P1, "Lich's Mirror");
+        t.battlefield(P0, "Crumbling Sanctuary");
+        for c in top {
+            t.library_top(P1, c);
+        }
+        let giant = t.battlefield(P0, "Hill Giant");
+        let bears = t.battlefield(P0, "Grizzly Bears");
+        // (Crumbling Sanctuary is the second option.)
+        pick_replacements(&mut t, P1, &order.map(|i| 1 - i));
+        let damage = [
+            (giant, Entity::Player(P1), 3),
+            (bears, Entity::Player(P1), 2),
+        ];
+        combat_damage(&mut t, &order.map(|i| damage[i]));
+        assert!(!t.has_lost(P1), "{order:?}");
+        assert_eq!(t.g.exile.len(), 3, "{order:?}");
+        for c in top {
+            assert!(t.in_exile(c), "{order:?}: {c}");
+        }
+    }
+}
+
+#[test]
+fn a_player_who_loses_for_several_parts_of_an_event_loses_once() {
+    cr!("510.2", "614.6", "104.3e");
+    interp!("replacing-instructions-run-as-the-effect-applies");
+    ruling!(
+        "Lich's Mirror",
+        "a single Lich's Mirror will replace all of them. You'll do what Lich's Mirror says just once."
+    );
+    // P1 has no card to exile for either of two creatures' damage (Nefarious Lich: "If you
+    // can't, you lose the game."). Lich's Mirror ("If you would lose the game, instead shuffle
+    // your hand, your graveyard, and all permanents you own into your library, then draw seven
+    // cards and your life total becomes 20.") replaces that once: P1 has seven cards in hand,
+    // not fourteen.
+    let mut t = TestGame::new(2);
+    t.battlefield(P1, "Nefarious Lich");
+    t.battlefield(P1, "Lich's Mirror");
+    let damage =
+        ["Grizzly Bears", "Hill Giant"].map(|c| (t.battlefield(P0, c), Entity::Player(P1), 2));
+    combat_damage(&mut t, &damage);
+    assert!(!t.has_lost(P1));
+    assert_eq!((t.hand_size(P1), t.life(P1)), (7, 20), "{}", t.dump_log());
+}
+
+#[test]
 fn damage_to_several_opponents_is_prevented_separately_for_each() {
-    cr!("615.5", "615.13", "510.2");
+    cr!("615.5", "510.2");
     interp!("prevention-of-a-sources-damage-happens-for-each");
     ruling!(
         "The Mindskinner",
@@ -313,33 +373,36 @@ fn damage_to_several_opponents_is_prevented_separately_for_each() {
     );
     // The Mindskinner: "If a source you control would deal damage to an opponent, prevent that
     // damage and each opponent mills that many cards." P0's Grizzly Bears deal 2 to P1 as Hill
-    // Giant deals 3 to P2: each opponent mills two cards, and three cards. The Water Crystal
-    // ("If an opponent would mill one or more cards, they mill that many cards plus four
-    // instead.") adds four to each.
+    // Giant deals 3 to P2, or to P1 too: each opponent mills two cards, and three cards. The
+    // Water Crystal ("If an opponent would mill one or more cards, they mill that many cards
+    // plus four instead.") adds four to each.
     supported("The Mindskinner");
     supported("The Water Crystal");
-    for (crystal, milled) in [(false, 5), (true, 13)] {
-        let mut t = TestGame::new(3);
-        t.battlefield(P0, "The Mindskinner");
-        if crystal {
-            t.battlefield(P0, "The Water Crystal");
-        }
-        for p in [P1, P2] {
-            for _ in 0..20 {
-                t.library_top(p, "Forest");
+    for giants_opponent in [P2, P1] {
+        for (crystal, milled) in [(false, 5), (true, 13)] {
+            let mut t = TestGame::new(3);
+            t.battlefield(P0, "The Mindskinner");
+            if crystal {
+                t.battlefield(P0, "The Water Crystal");
             }
+            for p in [P1, P2] {
+                for _ in 0..20 {
+                    t.library_top(p, "Forest");
+                }
+            }
+            let bears = t.battlefield(P0, "Grizzly Bears");
+            let giant = t.battlefield(P0, "Hill Giant");
+            combat_damage(
+                &mut t,
+                &[
+                    (bears, Entity::Player(P1), 2),
+                    (giant, Entity::Player(giants_opponent), 3),
+                ],
+            );
+            assert_eq!([t.life(P1), t.life(P2)], [20, 20]);
+            let graveyards = [t.graveyard_size(P1), t.graveyard_size(P2)];
+            assert_eq!(graveyards, [milled; 2], "{giants_opponent:?}");
         }
-        let bears = t.battlefield(P0, "Grizzly Bears");
-        let giant = t.battlefield(P0, "Hill Giant");
-        combat_damage(
-            &mut t,
-            &[
-                (bears, Entity::Player(P1), 2),
-                (giant, Entity::Player(P2), 3),
-            ],
-        );
-        assert_eq!([t.life(P1), t.life(P2)], [20, 20]);
-        assert_eq!([t.graveyard_size(P1), t.graveyard_size(P2)], [milled; 2]);
     }
     // Hostility: "If a spell you control would deal damage to an opponent, prevent that damage.
     // Create a 3/1 red Elemental Shaman creature token with haste for each 1 damage prevented

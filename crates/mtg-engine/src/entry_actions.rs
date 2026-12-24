@@ -123,8 +123,9 @@ fn record(g: &mut Game, acts: impl IntoIterator<Item = EntryAct>) {
 /// Its choices are made now, in the order the effects of the objects entering together are
 /// applied, and what it has players do is recorded like what an "as this enters" effect
 /// does: an effect applied after this one still sees everything where it is (Land
-/// Equilibrium counts the Forest to be sacrificed for Heart of Yavimaya). An object it puts onto the battlefield after all is still entering, along with the others
-/// of its move and as the one the original instruction puts there (CR 614.6; register
+/// Equilibrium counts the Forest to be sacrificed for Heart of Yavimaya). An object it puts
+/// onto the battlefield after all is still entering, along with the others of its move and as
+/// the one the original instruction puts there (CR 614.6; register
 /// `replaced-entry-is-the-entry-as-modified`), with what it keeps of how it was to enter
 /// ([`crate::replacement::EtbInfo::put_there_instead`]).
 pub(crate) fn instead_of_entering(g: &mut Game, mut m: MoveEv, instead: Instead) -> Vec<ReplEvent> {

@@ -742,6 +742,14 @@ pub fn instead_of(of: Option<u64>) -> Option<u64> {
     STATE.with(|s| std::mem::replace(&mut s.borrow_mut().instead_of, of))
 }
 
+/// The record whose event what's being done now is done instead of ([`instead_of`]).
+pub fn doing_instead_of() -> Option<u64> {
+    if !enabled() {
+        return None;
+    }
+    STATE.with(|s| s.borrow().instead_of)
+}
+
 /// The instructions replacement effects left for after an event are about to run: when
 /// the event was a top-level one outside any batch (see `pending_post`), what they do
 /// follows from it until [`followup_end`].

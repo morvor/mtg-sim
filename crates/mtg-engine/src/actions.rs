@@ -1325,7 +1325,9 @@ impl Game {
     pub(crate) fn rider_scope<R>(&mut self, f: impl FnOnce(&mut Self) -> R) -> R {
         let outer = std::mem::replace(&mut self.rider_floor, self.post_replacement_effects.len());
         let waiting = self.zones.instead_waiting.take();
+        let life = std::mem::take(&mut self.event_life);
         let r = f(self);
+        self.event_life = life;
         self.zones.instead_waiting = waiting;
         self.rider_floor = outer.min(self.post_replacement_effects.len());
         r
@@ -2437,7 +2439,7 @@ impl Game {
             }));
         }
         self.zones.damage_batch_uses = prev_batch_uses;
-        let instead =
+        let mut instead =
             std::mem::replace(&mut self.zones.instead_waiting, prev_waiting).unwrap_or_default();
         if !instead.is_empty() {
             self.keep_before();
@@ -2447,13 +2449,12 @@ impl Game {
         let followups = std::mem::replace(&mut self.prevention_followups, outer);
         self.prevented_per_source = outer_shared;
         self.per_source_division = outer_division;
-        let followups: Vec<(crate::eval::Ctx, Effect)> = followups
+        let mut followups: Vec<(crate::eval::Ctx, Effect)> = followups
             .into_iter()
             .flatten()
             .map(|(_, c, e)| (c, e))
             .collect();
-        let gains = crate::life_totals::damage_event_gains(self, &finals, &followups);
-        let outer_gains = std::mem::replace(&mut self.damage_event_gains, gains);
+        let prevention_gains = crate::life_totals::take_prevention_gains(self, &mut followups);
         self.post_replacement_effects.extend(followups);
         crate::prevention::merge_prevention_events(self, first_event);
         // Damage a source would deal to one recipient that redirection effects split
@@ -2518,11 +2519,20 @@ impl Game {
         // CR 120.3a, 120.4c: all the damage dealt to a player at the same time makes them
         // lose life once, the total (register `damage-life-loss-per-source`; life gained is
         // an event for each source, CR 119.9, 702.15e).
-        for (p, n) in results.life {
-            self.lose_life_from_damage(p, n);
+        let mut life: Vec<(PlayerId, i64)> = (lifelink_gains
+            .into_iter()
+            .map(|(_, p, n)| (p, i64::from(n))))
+        .collect();
+        life.extend(prevention_gains);
+        let gains = life.len();
+        life.extend(results.life.into_iter().map(|(p, n)| (p, -i64::from(n))));
+        let changes = self.offer_life_changes(&life, true);
+        let (gained, lost): (Vec<_>, Vec<_>) =
+            (changes.events.into_iter()).partition(|(i, _)| *i < gains);
+        for (_, e) in lost {
+            self.execute_repl_event(e);
         }
         self.zones.damage_batch_as_infect = outer_as_infect;
-        self.damage_event_gains = outer_gains;
         if combat {
             crate::combat_export::combat_damage_dealt(&dealt);
         }
@@ -2533,12 +2543,13 @@ impl Game {
         counters.extend(crate::keyword_impls::toxic_counters(self, &dealt, combat));
         self.put_batched_damage_counters(counters);
         crate::excess_damage::record_excess(self, &excess_before, &dealt, combat);
-        for (_, p, n) in lifelink_gains {
-            self.gain_life(p, n);
+        for (_, e) in gained {
+            self.execute_repl_event(e);
         }
         // What some of it was replaced with (CR 510.2, 614.6). A permanent sacrificed so was
         // still dealt the damage, and dealt its own, though its abilities won't trigger on
         // that (rulings on Dralnu, Lich Lord).
+        instead.extend(changes.instead.into_iter().map(|(_, i)| i));
         self.do_waiting_instead(instead);
         self.batch_hold -= 1;
         self.close_batch_statics(prev_batch_statics);
@@ -2553,13 +2564,11 @@ impl Game {
     /// The life a player loses to the damage dealt to them at the same time (CR 120.3a), a
     /// life loss that can be replaced (CR 120.4c).
     fn lose_life_from_damage(&mut self, player: PlayerId, amount: u32) {
-        for e in self.replace(ReplEvent::LoseLife {
-            player,
-            amount,
-            from_damage: true,
-        }) {
+        let lost = self.offer_life_changes(&[(player, -i64::from(amount))], true);
+        for (_, e) in lost.events {
             self.execute_repl_event(e);
         }
+        self.do_waiting_instead(lost.instead.into_iter().map(|(_, i)| i).collect());
     }
 
     /// Applies the results of damage (CR 120.3). Lifelink is handled by the caller. The
