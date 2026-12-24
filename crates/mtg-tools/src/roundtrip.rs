@@ -161,7 +161,7 @@ old reading would pass the round trip today).\n\
 - False positives: 47 of the 29,214 passing cards are flagged (0.16%); of 100 random ones (`--sample 100`) none or one, depending on the seed and on which cards pass. \
 All 47 were read and none is a misreading. Only the checks of the compiled ability can flag a passing card, so this \
 says nothing about the text level.\n\
-- Precision: 1,636 of the 3,279 mismatching cards are flagged, and most are probably only wordings. The first 100 were \
+- Precision: 1,640 of the 3,329 mismatching cards are flagged, and most are probably only wordings. The first 100 were \
 read, most by the listed difference alone, and no misreading was seen in them, after the ones found while writing the probe \
 were fixed: Arm the Cathars at the text level, the five cards of row 73 by the checks of the compiled ability. That is \
 not a precision: nobody has worked the list yet. Read from the top; the rank is worth more than the flag.\n\n";

@@ -50,13 +50,13 @@ fn look_up(b: &mut Builder) -> Effect {
 /// Called before the sentence `l` is read, with the instructions of the sentences before it:
 /// the change of control may be any of them ("Gain control of target creature an opponent
 /// controls until end of turn. Untap that creature. That opponent draws a card.").
-pub(crate) fn before_sentence(l: &str, effects: &mut Vec<Effect>, b: &mut Builder) {
+pub(crate) fn before_sentence(l: &str, effects: &mut [Effect], b: &mut Builder) {
     let Some(k) = that_player(&l.to_lowercase(), b) else {
         return;
     };
-    if let Some(i) = effects.iter().position(|e| changes_control_of(e, k)) {
-        let before = look_up(b);
-        effects.insert(i, before);
+    if let Some(change) = effects.iter_mut().find(|e| changes_control_of(e, k)) {
+        // (In its place: where the other instructions are is known by their number.)
+        *change = Effect::seq(vec![look_up(b), std::mem::take(change)]);
     }
 }
 

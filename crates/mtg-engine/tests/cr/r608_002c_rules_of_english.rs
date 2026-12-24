@@ -128,11 +128,10 @@ fn that_noun_is_still_the_event_s_object() {
     // "That card" is one the effect named itself.
     let e = effect(
         "Whenever a creature dies, if ~ is tapped, untap it and exile the top card of your library. You may play that card this turn.",
-    );
-    if let Some(e) = e {
-        assert!(e.contains(r#""Untap":{"what":"This"}"#), "{e}");
-        assert!(!e.contains("TriggerLki"), "{e}");
-    }
+    )
+    .expect("understood");
+    assert!(e.contains(r#""Untap":{"what":"This"}"#), "{e}");
+    assert!(!e.contains("TriggerLki"), "{e}");
 }
 
 #[test]
@@ -233,6 +232,12 @@ fn that_opponent_is_who_lost_the_permanent() {
         assert!(looked_up < e.find(control).unwrap(), "{text}\n  {e}");
         assert_eq!(e.matches("ControllerOf").count(), 1, "{text}\n  {e}");
     }
+    // The X of a sentence between is still determined where that sentence stands.
+    let text = "Gain control of target creature an opponent controls. You gain X life, where X is that creature's power. That opponent loses X life.";
+    let e = json(&compiled("Sorcery", text).unwrap_or_else(|| panic!("not understood: {text}")));
+    let at = |part: &str| e.find(part).unwrap_or_else(|| panic!("no {part}: {e}"));
+    assert!(at("ControllerOf") < at("GainControl"), "{e}");
+    assert!(at("GainControl") < at("StoreValue"), "{e}");
 }
 
 #[test]
@@ -247,9 +252,9 @@ fn that_creature_is_not_a_card_in_another_zone() {
     }
     // A card put onto the battlefield is that creature.
     let text = "Whenever another creature you control enters, you may return target creature card from your graveyard to the battlefield. If a creature card is put onto the battlefield this way, that creature gains haste until end of turn.";
-    if let Some(e) = effect(text) {
-        assert!(!e.contains("TriggerObject"), "{text}\n  {e}");
-    }
+    let e = effect(text).unwrap_or_else(|| panic!("not understood: {text}"));
+    assert!(e.contains(r#""kind":"Haste""#), "{text}\n  {e}");
+    assert!(!e.contains("TriggerObject"), "{text}\n  {e}");
 }
 
 #[test]

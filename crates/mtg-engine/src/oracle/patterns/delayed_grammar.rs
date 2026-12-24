@@ -820,10 +820,14 @@ fn f_when_delayed_done(l: &str, prev: &mut Effect, b: &mut Builder) -> bool {
     let l = end(l);
     let when = l.starts_with("when you do, ") || l.starts_with("when you don't, ");
     let if_you = l.starts_with("if you do, ") || l.starts_with("if you don't, ");
-    let at_next = last_at_next(prev).is_some();
-    if !(when && last_delayed(prev).is_some() || (when || if_you) && at_next)
-        || split_delay(l).is_some()
-    {
+    let follows = match last_at_next(prev) {
+        // "Sacrifice it. If you do, you gain life equal to its toughness." (Spinal Embrace):
+        // `damage_removal` reads "it" as the sacrificed permanent.
+        Some(Effect::SacrificeObjects { .. }) if l.starts_with("if you do, ") => false,
+        Some(_) => when || if_you,
+        None => when && last_delayed(prev).is_some(),
+    };
+    if !follows || split_delay(l).is_some() {
         return false;
     }
     let saved = save(b);
