@@ -5,7 +5,9 @@
 //! The opponents choose in APNAP order whether to do it, each knowing the choices made
 //! before theirs (CR 101.4, 101.4b); then each opponent who accepted performs the effect
 //! (as the player performing it, "you" in it is that opponent), and after that "for each
-//! opponent who does" performs the next effect once per opponent who accepted.
+//! opponent who does, [effect]" is one instruction: everything it has you choose, once for
+//! each opponent who accepted, is chosen first, then all of it is done at once
+//! (`simultaneous.rs`).
 
 use super::EffectPattern;
 use crate::ability::*;
@@ -159,9 +161,9 @@ fn for_each_opponent_who_does(l: &str, b: &mut Builder) -> Option<Effect> {
 inventory::submit! { EffectPattern { name: "for each opponent who does, [effect]", priority: 150, parse: for_each_opponent_who_does } }
 
 /// "then each player who searched a library this way shuffles" (Tempt with Discovery):
-/// you, and each opponent who accepted to search. Only after "for each opponent who
-/// searches a library this way, search your library …", which makes "you" one of the
-/// players who searched.
+/// you, unless you couldn't search (Stranglehold), and each opponent who accepted to. Only
+/// after "for each opponent who searches a library this way, search your library …", which
+/// makes "you" one of the players who searched.
 fn each_player_who_searched_shuffles(l: &str, b: &mut Builder) -> Option<Effect> {
     if !b.named.iter().any(|(p, _)| p == YOU_SEARCH_NAME) {
         return None;
@@ -172,8 +174,12 @@ fn each_player_who_searched_shuffles(l: &str, b: &mut Builder) -> Option<Effect>
         return None;
     }
     Some(Effect::seq(vec![
-        Effect::Shuffle {
-            who: PlayerRef::You,
+        Effect::If {
+            cond: Condition::Custom(crate::search_rules::YOU_SEARCHED_THIS_WAY.into()),
+            then: Box::new(Effect::Shuffle {
+                who: PlayerRef::You,
+            }),
+            otherwise: Box::new(Effect::Noop),
         },
         Effect::ForEachPlayer {
             who: PlayerRef::Var(ACCEPTED),

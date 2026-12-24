@@ -1600,8 +1600,7 @@ fn plan_effect(
                 .collect();
             let n = g.eval_value(count, ctx).max(0) as u32;
             // CR 118.12b: whether the player searched.
-            let searched =
-                !g.player_restricted(searcher, |r| matches!(r, Restriction::CantSearch(_)));
+            let searched = crate::search_rules::can_search(g, searcher, owner, &c);
             // CR 701.23i: the players search, then the found cards move.
             let found = crate::library::search_excluding(g, searcher, owner, filter, n, &taken, &c);
             Plan::Search {
