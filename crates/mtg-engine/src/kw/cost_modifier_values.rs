@@ -41,8 +41,7 @@ pub fn note_undecided_targets(
     ctx: &mut Ctx,
 ) {
     if crate::spell_costs::undecided(g, spell) && crate::spell_costs::is_reduction(change) {
-        let mutating = matches!(method, CastMethod::Keyword(KeywordKind::Mutate));
-        let slots = super::spell_cost_grammar::target_slots(g, spell, chars, mutating);
+        let slots = super::spell_cost_grammar::target_slots(g, spell, chars, Some(method));
         ctx.nums.insert(TARGETS_UNDECIDED, slots);
     }
 }

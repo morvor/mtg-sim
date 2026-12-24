@@ -9,13 +9,13 @@ Sections:
 - [Decided by the user](#decided-by-the-user) (143): the user chose the reading, newest first, by date: the user's own words where the entry quotes them, the reading chosen, the alternatives not chosen, and marks of low confidence ("for now", "not sure", "tentatively", ...) or of being on the "Revisit later" list.
 - [Decided by the sources](#decided-by-the-sources) (60): a Wizards ruling, a rule of the Comprehensive Rules or a dated change answers the question, and the entry says so; one line each, with that basis.
 - [Decided by the coordinator or a worker](#decided-by-the-coordinator-or-a-worker) (115): everything else decided: calls the coordinator, a worker or a review made, most of them defaults for choices an agent leaves unanswered. Those whose entry names no decider are listed apart; one line each, with the entry's reasoning.
-- [Provisional](#provisional) (48): calls a reasonable judge could make the other way, awaiting the user.
+- [Provisional](#provisional) (49): calls a reasonable judge could make the other way, awaiting the user.
 - [Revisit later](#revisit-later) (11): readings the user accepted for now but wants to look at again before the project is called done, copied from the finish-line plan.
 - [Ruling discrepancies](#ruling-discrepancies) (94): Wizards rulings the engine doesn't follow in full, or tests on another card than the one the data attaches them to, by kind and review status; a human checks each and reports the erroneous ones to Wizards.
 - [Policies the user set](#policies-the-user-set) (12): standing rules the user set for whole classes of cases (which source wins, who chooses), drawn from their register entries: the user-decided entries of kind policy whose Affects line names more than one case.
 - [Needs a source line](#needs-a-source-line) (0): decided entries whose words about who decided this file can't read; they need a "Decided by ..." line in the usual form, and are never guessed.
 
-366 register entries: 143 decided by the user, 60 by the sources, 115 by the coordinator or a worker (1 of them naming no decider), 48 provisional, 0 needing a source line.
+367 register entries: 143 decided by the user, 60 by the sources, 115 by the coordinator or a worker (1 of them naming no decider), 49 provisional, 0 needing a source line.
 
 ## Decided by the user
 
@@ -918,6 +918,9 @@ Awaiting the user.
 - **`rest-put-in-the-library-at-the-same-time`**: "Put [some of them] into your graveyard and the rest on top of your library" happens at once; separate sentences or clauses are followed in order (interpretation, [zones-objects](interpretations/zones-objects.md#rest-put-in-the-library-at-the-same-time-put-some-of-them-into-your-graveyard-and-the-rest-on-top-of-your-library-happens-at-once-separate-sentences-or-clauses-are-followed-in-order))
   - Question: Nexus of Fate, Progenitus, Darksteel Colossus, Blightsteel Colossus and Legacy Weapon are shuffled into their owner's library instead of being put into a graveyard. An effect puts such a card and others from the top of a library partly into a graveyard and partly in a position of the library. …
   - Reading proposed: Provisional (review of item engine-fixes-dec23-3, Dec 23). What one verb puts in several places ("put [some] into your graveyard and the rest on top of your library", "... and the other back on top", "... and the rest on the bottom ...", "... and the rest into your hand", in either order) is put there at the same time: the cards put in a position of the library are there after the shuffle (701.24g), revealed ones too, and the ones that go to a hand or onto the battlefield still do. …
+- **`what-is-asked-of-several-cards-found-is-summed`**: An effect that finds both cards a melded or merged permanent became, and asks for that creature's toughness, uses the sum (interpretation, [zones-objects](interpretations/zones-objects.md#what-is-asked-of-several-cards-found-is-summed-an-effect-that-finds-both-cards-a-melded-or-merged-permanent-became-and-asks-for-that-creatures-toughness-uses-the-sum))
+  - Question: Vanish into Memory exiles Chittering Host, a melded permanent: "At the beginning of your next upkeep, return that card to the battlefield under its owner's control. If you do, discard cards equal to that creature's toughness." …
+  - Reading proposed: Provisional (review of work item engine-fixes-dec23-6, Dec 24, which made the spell return both cards). Four, the sum of the two toughnesses: "that creature" is each of the two, and what is asked of it has two answers, which are added up, as 607.3 says for "the exiled card" when there are several. …
 
 ## Revisit later
 

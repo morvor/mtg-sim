@@ -421,6 +421,7 @@ fn an_effect_that_moved_a_melded_permanent_finds_both_cards() {
         "Phyrexian Dragon Engine",
         "If an effect moves a melded permanent to a new zone and then affects \"that card,\" it affects both cards."
     );
+    interp!("what-is-asked-of-several-cards-found-is-summed");
     let host = |t: &mut TestGame| melded(t, P0, RATS, "Chittering Host");
     let both = |t: &TestGame, zone: Zone| {
         assert_eq!(zones_of(t, RATS), [zone; 2], "{}", t.dump_log());
@@ -432,7 +433,8 @@ fn an_effect_that_moved_a_melded_permanent_finds_both_cards() {
         }
     };
     // "Exile target creature. You draw cards equal to that creature's power. At the beginning
-    // of your next upkeep, return that card to the battlefield under its owner's control."
+    // of your next upkeep, return that card to the battlefield under its owner's control. If you
+    // do, discard cards equal to that creature's toughness." (Graf Rats' 1, the Scavengers' 3.)
     let mut t = main_phase();
     let one = host(&mut t);
     for _ in 0..8 {
@@ -444,6 +446,7 @@ fn an_effect_that_moved_a_melded_permanent_finds_both_cards() {
     t.advance_to(P0, Step::Upkeep);
     t.resolve_all();
     both(&t, Zone::Battlefield);
+    assert_eq!(t.hand_size(P0), 5 - (1 + 3), "{}", t.dump_log());
     // "Destroy target creature. If a creature card is put into a graveyard this way, return it
     // to the battlefield under your control. Sacrifice it at the beginning of your next end
     // step."
@@ -2531,6 +2534,44 @@ fn a_card_isnt_spliced_onto_itself_to_make_it_cheaper() {
     assert!(t.named_on_battlefield("Mountain").is_empty());
     t.resolve_all();
     assert!(!t.on_battlefield(giant) && !t.on_battlefield(bears));
+}
+
+#[test]
+fn only_a_spell_cast_for_its_awaken_cost_has_the_land_as_a_target() {
+    cr!("702.113a", "702.113b", "601.2c", "601.2f", "601.3");
+    interp!("castability-is-optimistic");
+    // Mire's Malice ({3}{B}, "Target opponent discards two cards. Awaken 3—{5}{B}"). Hinata:
+    // "Spells you cast cost {1} less to cast for each target." Killian: "Spells you cast that
+    // target a creature cost {2} less to cast." (Dryad Arbor is a creature that makes {G}.)
+    let hinata = ["Hinata, Dawn-Crowned"];
+    let killian = ["Killian, Ink Duelist", "Dryad Arbor"];
+    for (mine, swamps, normal, awakened) in [
+        (&hinata[..], 2, false, false),
+        (&hinata, 3, true, false),
+        (&hinata, 4, true, true),
+        (&killian, 2, false, false),
+        (&killian, 3, true, true),
+    ] {
+        let land = *mine.get(1).unwrap_or(&"Swamp");
+        let mine = times(swamps, "Swamp", mine);
+        let awaken = CastMethod::Keyword(keywords::KeywordKind::Awaken);
+        for (method, can, lands) in [(CastMethod::Normal, normal, 0), (awaken, awakened, 1)] {
+            let case = format!("{mine:?}, {method:?}");
+            let (mut t, malice) = with_spell(&mine, &[], &[], "Mire's Malice");
+            t.hand(P1, "Memnite");
+            let land = t.named_on_battlefield(land)[0];
+            assert_eq!(can_cast(&mut t, P0, malice, method.clone()), can, "{case}");
+            let mut cast = t.cast(P0, malice).method(method).target(P1);
+            for _ in 0..lands {
+                cast = cast.target(land);
+            }
+            assert_eq!(cast.try_go().is_ok(), can, "{case}");
+            t.resolve_all();
+            assert_eq!(t.hand_size(P1), usize::from(!can), "{case}");
+            let counters = if can { 3 * lands } else { 0 };
+            assert_eq!(t.counters(land, types::counters::PLUS1), counters, "{case}");
+        }
+    }
 }
 
 #[test]

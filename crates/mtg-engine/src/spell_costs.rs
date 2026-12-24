@@ -154,8 +154,15 @@ pub(crate) fn depends_on_mana_value(g: &Game, chars: &Characteristics) -> bool {
             .any(|(_, _, cm)| asks(serde_json::to_string(cm)))
 }
 
-/// Whether the spell `card` would be with the characteristics `chars` (cast for its mutate
-/// cost if `mutating`) could get a target `f` describes, while its targets aren't chosen yet:
+/// How `card` is being cast, if it's on the stack.
+pub(crate) fn cast_method(g: &Game, card: ObjectId) -> Option<CastMethod> {
+    let o = g.obj(card);
+    let si = o.stack.as_deref().filter(|_| o.zone == Zone::Stack);
+    si.map(|si| si.cast.method.clone())
+}
+
+/// Whether the spell `card` would be with the characteristics `chars`, cast by `method` (if
+/// that's known), could get a target `f` describes, while its targets aren't chosen yet:
 /// only then may "costs {2} less to cast if it targets a black permanent" apply. (`ctx`: of the
 /// ability that says so.) The cards that may still be spliced onto a spell being cast could have
 /// one for it (for a card that's only considered for casting, the spell is judged with them too:
@@ -165,7 +172,7 @@ fn could_target(
     g: &Game,
     card: ObjectId,
     chars: &Characteristics,
-    mutating: bool,
+    method: Option<&CastMethod>,
     f: &Asked<'_>,
     ctx: &Ctx,
 ) -> bool {
@@ -191,8 +198,9 @@ fn could_target(
             specs.extend(modes.flat_map(|m| m.targets.iter().cloned()));
         }
     }
+    specs.retain(|s| crate::kw::awaken::has_target(s, method));
     specs.extend(crate::attach::aura_target_spec(chars));
-    if mutating {
+    if method.is_some_and(|m| *m == CastMethod::Keyword(KeywordKind::Mutate)) {
         specs.push(crate::kw::mutate::target_spec(g, card));
     }
     let no_type = g.obj(card).choices.creature_type.is_none();
@@ -232,8 +240,9 @@ pub fn own_change_applies(
         return true;
     };
     if undecided(g, card) && depends_on_choices(cond) {
-        let mutating = crate::kw::mutate::cast_mutating(g, card);
-        let could = |f: &Filter| could_target(g, card, chars, mutating, &Asked::Object(f), ctx);
+        let method = cast_method(g, card);
+        let could =
+            |f: &Filter| could_target(g, card, chars, method.as_ref(), &Asked::Object(f), ctx);
         let known = |name: &str| {
             announced(g, card, name).or_else(|| {
                 let caster = ctx.event.as_ref().and_then(|e| e.player);
@@ -312,9 +321,9 @@ pub fn spells_change_applies(
 ) -> bool {
     let f = crate::casting::as_spell_filter(f);
     if undecided(g, card) && filter_has_targets(&f) {
-        let mutating = crate::kw::mutate::cast_mutating(g, card);
+        let method = cast_method(g, card);
         let chars = &g.obj(card).chars;
-        let could = |t: &Asked<'_>| could_target(g, card, chars, mutating, t, ctx);
+        let could = |t: &Asked<'_>| could_target(g, card, chars, method.as_ref(), t, ctx);
         let known = |n: &str| {
             let cost = n.strip_prefix(crate::kw::offered_costs::PAID_OFFERED_COST)?;
             let paid_as = crate::kw::offered_costs::paid_name(cost, ctx.source?);
@@ -343,8 +352,7 @@ pub fn spells_change_applies_as(
     let f = crate::casting::as_spell_filter(f);
     let face_down = matches!(method, CastMethod::FaceDown(_));
     if g.obj(card).zone != Zone::Stack && filter_has_targets(&f) {
-        let mutating = matches!(method, CastMethod::Keyword(KeywordKind::Mutate));
-        let could = |t: &Asked<'_>| could_target(g, card, chars, mutating, t, ctx);
+        let could = |t: &Asked<'_>| could_target(g, card, chars, Some(method), t, ctx);
         return is_reduction(change)
             && crate::casting::matches_with_chars_as(
                 g,

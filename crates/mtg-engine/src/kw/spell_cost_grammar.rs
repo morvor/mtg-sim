@@ -358,13 +358,13 @@ fn most_times_payable(g: &Game, card: ObjectId, p: PlayerId, name: &str) -> i64 
     times
 }
 
-/// The most targets the text of the spell `card` would be with the characteristics `chars`
-/// (cast for its mutate cost if `mutating`) lets it have (CR 601.2c).
+/// The most targets the text of the spell `card` would be with the characteristics `chars`,
+/// cast by `method` (if that's known), lets it have (CR 601.2c).
 pub(crate) fn target_slots(
     g: &Game,
     card: ObjectId,
     chars: &Characteristics,
-    mutating: bool,
+    method: Option<&CastMethod>,
 ) -> i64 {
     let o = g.obj(card);
     let mut ctx = Ctx::new(Some(card), o.owner);
@@ -378,8 +378,10 @@ pub(crate) fn target_slots(
             max if max <= 0 => MANY,
             max => max,
         };
-        specs.iter().map(slots).sum()
+        let had = |s: &&TargetSpec| super::awaken::has_target(s, method);
+        specs.iter().filter(had).map(slots).sum()
     };
+    let mutating = method.is_some_and(|m| *m == CastMethod::Keyword(KeywordKind::Mutate));
     let mut slots = i64::from(mutating);
     for a in &chars.abilities {
         let AbilityKind::Spell(sp) = &a.kind else {
@@ -576,8 +578,8 @@ impl KeywordRules for SpellCostGrammar {
         let (spell, _) = spell_and_caster(ctx);
         if let Some(card) = spell.filter(|s| being_considered(g, *s)) {
             let slots = super::cost_modifier_values::slots_noted(ctx).unwrap_or_else(|| {
-                let mutating = super::mutate::cast_mutating(g, card);
-                target_slots(g, card, &g.obj(card).chars, mutating)
+                let method = crate::spell_costs::cast_method(g, card);
+                target_slots(g, card, &g.obj(card).chars, method.as_ref())
             });
             return Some(most_targets(g, card, slots, Some(t)));
         }
