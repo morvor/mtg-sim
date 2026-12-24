@@ -8,6 +8,8 @@
 //! ## <id>: <one-line title>
 //! - Kind: interpretation | deviation | policy
 //! - Status: decided | provisional
+//! - Unresolvable: ... (optional: no current rule settles it; what's missing, and what to
+//!   look at again)
 //! - Rules: ...
 //! - Question: ...
 //! - Decision: ...
@@ -41,6 +43,11 @@ pub const FIELDS: &[&str] = &[
     "Code",
     "Tests",
 ];
+
+/// A field an entry has only when no current rule, ruling or official answer settles its
+/// question, whoever decided it: what is missing, and which changes make it worth looking
+/// at again (docs/NEW_SET.md's CR step). [`render_index`] lists these entries.
+pub const UNRESOLVABLE: &str = "Unresolvable";
 
 /// The kinds of entry.
 pub const KINDS: &[&str] = &["interpretation", "deviation", "policy"];
@@ -109,7 +116,7 @@ pub fn parse_file(path: &Path, text: &str) -> Vec<Entry> {
             continue;
         };
         let name = name.trim();
-        if !FIELDS.contains(&name) || e.fields.contains_key(name) {
+        if !(FIELDS.contains(&name) || name == UNRESOLVABLE) || e.fields.contains_key(name) {
             continue;
         }
         let value = value.trim().to_string();
@@ -299,6 +306,12 @@ pub fn check(root: &Path) -> Vec<String> {
                 e.id, e.status
             ));
         }
+        if e.fields.get(UNRESOLVABLE).is_some_and(String::is_empty) {
+            problems.push(format!(
+                "{at}: {:?} has an empty `- {UNRESOLVABLE}:` line (say what the rules leave open)",
+                e.id
+            ));
+        }
     }
     let cited: BTreeSet<&str> = cites.iter().map(|(id, _, _)| id.as_str()).collect();
     for (id, f, line) in &cites {
@@ -324,7 +337,8 @@ pub fn check(root: &Path) -> Vec<String> {
 }
 
 /// Renders `docs/INTERPRETATIONS.md`: counts, the provisional entries first (with their
-/// question and decision), then an index of every entry.
+/// question and decision), then the entries no current rule settles ([`UNRESOLVABLE`]), then
+/// an index of every entry.
 pub fn render_index(entries: &[Entry]) -> String {
     let mut s = String::new();
     s.push_str("# Interpretation register\n\n");
@@ -371,6 +385,28 @@ pub fn render_index(entries: &[Entry]) -> String {
             e.title,
             e.fields.get("Question").map(String::as_str).unwrap_or(""),
             e.fields.get("Decision").map(String::as_str).unwrap_or("")
+        ));
+    }
+    s.push_str(
+        "\n## Unresolvable by the current rules\n\nEntries whose question no current rule, \
+         ruling or official answer settles (their `Unresolvable` field), whoever decided them. \
+         Look at each again when the Comprehensive Rules or the rulings it names change \
+         (docs/NEW_SET.md).\n\n",
+    );
+    let open: Vec<(&Entry, &String)> = entries
+        .iter()
+        .filter_map(|e| Some((e, e.fields.get(UNRESOLVABLE)?)))
+        .collect();
+    if open.is_empty() {
+        s.push_str("None.\n");
+    }
+    for (e, why) in open {
+        s.push_str(&format!(
+            "- **{}** ({}, {}): {}\n  - Open: {why}\n",
+            e.id,
+            e.status,
+            link(e),
+            e.title
         ));
     }
     s.push_str(

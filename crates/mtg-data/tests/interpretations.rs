@@ -27,6 +27,25 @@ fn register_parser_reads_fields() {
 }
 
 #[test]
+fn entries_no_current_rule_settles_are_listed_in_the_index() {
+    let e = mtg_data::interpretations::parse_file(
+        std::path::Path::new("combat.md"),
+        "## a-b: A\n- Status: decided\n- Unresolvable: 1.1 and 1.2 disagree\n\n\
+         ## c-d: C\n- Status: decided\n",
+    );
+    assert_eq!(e[0].fields["Unresolvable"], "1.1 and 1.2 disagree");
+    let index = mtg_data::interpretations::render_index(&e);
+    let section = index
+        .split("## Unresolvable by the current rules")
+        .nth(1)
+        .and_then(|s| s.split("## All entries").next())
+        .expect("the index has the section");
+    assert!(section.contains("- **a-b**"), "{section}");
+    assert!(section.contains("Open: 1.1 and 1.2 disagree"), "{section}");
+    assert!(!section.contains("c-d"), "{section}");
+}
+
+#[test]
 fn citations_are_found_across_lines_and_outside_comments() {
     let src = "fn t() {\r\n    interp!(\"a-b\");\r\n    // interp!(\"commented\")\r\n    interp!(\r\n        \"c\",\r\n        \"d\", // two ids\r\n    );\r\n    let s = \"http://x\"; interp!(\"e\");\r\n}\r\n";
     let found = mtg_data::interpretations::citations_in(src);
