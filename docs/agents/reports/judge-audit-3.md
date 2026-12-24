@@ -85,7 +85,8 @@ for the two supplementary cases (which the session described itself), 6 adjudica
   billion times at once—but state triggers can't do that."
 - *The other side,* by implication only: David DeLaney, Wizards' network representative, wrote of Bomb Squad on Nov 4, 2001
   (https://groups.google.com/g/rec.games.trading-cards.magic.rules/c/x-iWsBBVjO4) that it can't trigger again "for that same creature",
-  about one creature that gets a fifth counter. No source found treats one Bomb Squad with two creatures.
+  and a week earlier "for that state" (https://groups.google.com/g/rec.games.trading-cards.magic.rules/c/vzzV-0z5ryU), both times about
+  one creature that gets a fifth counter. No source found treats one Bomb Squad with two creatures.
 - *How it got in:* a worker decided the reading on Dec 3 (`state-trigger-for-each-object`). The user was asked to confirm it in the two
   decisions briefs, and no answer is recorded. The online research of Dec 23 had called it settled on DeLaney's words alone
   (reports/online-research-dec23-2, `out_d7.md` and `out_a4.md`).
@@ -330,7 +331,8 @@ The second reviewer found no wrong assertion in the 108 changed test files. The 
 touch, without a crash, hang or rule violation. Every regression test of this item was run against the engine without its fix, and fails.
 The engine agreed with the clean-room references everywhere they were compared: state-based actions and triggers in 835 settle loops (595
 recorded from the state-trigger and related tests, 51 stress boards, 189 from 24 random games), targets and resolution in 384 records (its
-scenarios and 16 random games).
+scenarios and 16 random games). A script looked up every quotation of the provisional entries and of this report in the CR, the card data
+and the pages they cite: all stand there.
 
 ## What's left
 
