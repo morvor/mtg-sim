@@ -553,6 +553,15 @@ fn different_players(g: &mut Game, steps: &[(String, Effect)], ctx: &mut Ctx) {
     }
 }
 
+/// The card `c` of a library as the object it is now that others above it may have left (CR
+/// 401.6).
+fn now(g: &mut Game, c: ObjectId) -> ObjectId {
+    if g.dirty {
+        g.recompute();
+    }
+    crate::zones::revealed_again(g, c)
+}
+
 /// Moves `c` (still in `you`'s library) into `you`'s hand or onto the bottom of the
 /// library.
 fn put_from_library(
@@ -563,6 +572,7 @@ fn put_from_library(
     to_hand: bool,
     src: Option<ObjectId>,
 ) {
+    let c = now(g, c);
     if !g.is_live(c) || g.obj(c).zone != Zone::Library(you) {
         return;
     }
@@ -592,6 +602,9 @@ fn alternating_picks(g: &mut Game, n: u32, ctx: &mut Ctx) {
     for (step, to_hand) in [true, false, true, false].into_iter().enumerate() {
         if cards.is_empty() {
             break;
+        }
+        for c in &mut cards {
+            *c = now(g, *c);
         }
         if step == 1 {
             opp = crate::choosing_opponent::pick(g, you, src, &opps, "Choose an opponent", true);
@@ -666,6 +679,7 @@ fn color_pair_picks(g: &mut Game, n: u32, ctx: &mut Ctx) {
     // The rest on the bottom in a random order.
     let mut rest: Vec<ObjectId> = cards
         .into_iter()
+        .map(|c| crate::zones::revealed_again(g, c))
         .filter(|c| g.is_live(*c) && g.obj(*c).zone == Zone::Library(you))
         .collect();
     for i in (1..rest.len()).rev() {

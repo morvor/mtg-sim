@@ -1033,7 +1033,18 @@ pub enum DigStep {
         to: Destination,
     },
     /// "Put the rest [destination]": the cards of `from` still where they were.
-    Rest { from: Sel, to: Destination },
+    Rest {
+        from: Sel,
+        to: Destination,
+        /// "Put up to two of them back on top of your library in any order and the rest into
+        /// your graveyard", "put one of those cards into that player's graveyard and the rest
+        /// on top of their library": at the same time as the chosen cards (those the
+        /// instruction before this one put somewhere), so a card that shuffles itself into the
+        /// library instead of being put into the graveyard doesn't shuffle the others away
+        /// (CR 701.24g).
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        with_taken: bool,
+    },
     /// "Reveal (exile) cards from the top of [player]'s library until [they] reveal
     /// (exile) [count] [filter] cards" (CR 701.20a): the revealed cards are stored in
     /// [`vars::DUG`], those matching in [`vars::DUG_FOUND`] and `vars::IT`.
@@ -2367,8 +2378,13 @@ pub enum Condition {
     NotYourTurn,
     /// The spell was kicked / a particular additional or alternative cost was paid.
     CostPaid(SmolStr),
-    /// Spell was cast (for ETB "if you cast it").
+    /// The spell was cast, by whoever ("if it was cast"; "if you cast it" is this in
+    /// [`Condition::ByYou`]).
     WasCast,
+    /// "If you cast it [from your hand]": this is true of how the spell was cast, and it's
+    /// the controller of this ability who cast it, not one who only gained control of the
+    /// spell (Aethersnatch; CR 601.2a, 608.3a).
+    ByYou(Box<Condition>),
     /// The previous "you may" / optional cost in this resolution was taken ("if you do").
     PrevHappened,
     /// "You put a card onto the battlefield / into your hand this way", about the previous
@@ -5069,11 +5085,11 @@ pub enum TriggerCond {
         name: SmolStr,
         who: PlayerRel,
     },
-    /// "Whenever [attacker] attacks [defender] [with N or more [filter]]", "whenever
-    /// [defender] is attacked" (CR 508.3b, 508.3e): once for each player attacked by
-    /// creatures the attacking player controls, when attackers are declared. Needs at least
-    /// `min` attackers matching `with` attacking that player. Event player = the attacked
-    /// player, objects = the creatures attacking them, amount = their number.
+    /// "Whenever [attacker] attacks [defender] [with N or more [filter]]" (CR 508.3e): once
+    /// for each player attacked by creatures the attacking player controls, when attackers
+    /// are declared. Needs at least `min` attackers matching `with` attacking that player.
+    /// Event player = the attacked player, objects = the creatures attacking them, amount =
+    /// their number. Batched per player, "whenever [defender] is attacked" (CR 508.3b).
     PlayerAttacked {
         attacker: PlayerRel,
         defender: PlayerFilter,

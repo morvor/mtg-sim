@@ -2242,6 +2242,7 @@ impl Game {
                 _ => None,
             },
             was_cast: true,
+            by: Some(p),
             turn: self.turn.number,
             instant_timing: !sorcery_time,
             main_phase: self.turn.step.is_main() && self.is_active_player(p),
@@ -3299,6 +3300,9 @@ impl Game {
             cost = crate::kwa::bending::with_waterbend_x(cost, x);
         }
         let generic = |c: &Cost| c.mana.as_ref().map_or(0, |m| m.generic_amount());
+        // A Phyrexian symbol announced to be paid with 2 life isn't mana to reduce (CR
+        // 601.2b, 601.2f).
+        let held = crate::cost_rules::hold_announced_life(self, card, &mut cost);
         let half = |i: usize, cur: &ManaCost, s: ManaSymbol| {
             crate::cost_rules::chosen_half(self, card, i, cur, s)
         };
@@ -3312,6 +3316,9 @@ impl Game {
                 &mut cost,
                 x,
             );
+            if let Some(h) = held.clone() {
+                h.put_back(&mut cost);
+            }
             let x_left = crate::payment_rules::x_left(x_part, before, generic(&cost));
             // Changes applied after all others.
             crate::kw::global_spell_cost(self, p, card, &mut cost);
@@ -3449,13 +3456,7 @@ impl Game {
         // Loyalty abilities: once per turn per permanent (CR 606.3), unless an effect
         // allows more.
         if act.is_loyalty {
-            let done: u32 = o
-                .activations_this_turn
-                .iter()
-                .filter(|(uid, _)| self.is_loyalty_uid(src, **uid))
-                .map(|(_, n)| *n)
-                .sum();
-            if done >= crate::activation_costs::loyalty_activations_per_turn(self, p, src, a, act) {
+            if !crate::activation_costs::loyalty_activation_left(self, p, src, a, act) {
                 return false;
             }
         }
@@ -4453,8 +4454,12 @@ impl Game {
     /// Records that `p` activated the ability `uid` of `src` (CR 602.2i): this turn, and
     /// over the object's existence ("Activate only once", CR 702.177a).
     fn record_activation(&mut self, p: PlayerId, src: ObjectId, uid: u64) {
+        let loyalty = self.is_loyalty_uid(src, uid);
         let o = &mut self.objects[src.0 as usize];
         *o.activations_this_turn.entry(uid).or_insert(0) += 1;
+        if loyalty {
+            *o.loyalty_activations_this_turn.entry(uid).or_insert(0) += 1;
+        }
         *o.activations.entry(uid).or_insert(0) += 1;
         self.history.activated.push((p, src, uid));
     }

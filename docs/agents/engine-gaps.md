@@ -2487,7 +2487,13 @@ docs/agents/items/layers-perf-1.md, Review), not fixed there.
   known information. Jaya's Phoenix / Leori stay unsupported only because "copy the next loyalty ability you
   activate this turn" isn't parsed (a delayed `AbilityActivated` trigger + copy is expressible).
 - Gaining control of a spell on the stack: works (Aethersnatch, Commandeer supported; tests
-  tests/cr/r112_spells.rs, tests/rulings/r_s22_misc.rs). No card gains control of an ability.
+  tests/cr/r112_spells.rs, tests/rulings/r_s22_misc.rs). A permanent spell enters as its new
+  controller's: that player makes the choices for it and their effects apply to it, not the
+  caster's (fixed Dec 23, review of research-settled-1's point 2;
+  tests/cr/r110_002b_taken_permanent_spell_enters.rs). The card of a spell Desertion counters
+  is a new object: no effect on the spell applies to it, it wasn't cast, and nothing was paid or
+  chosen for it (same review; tests/cr/r614_006_countered_this_way.rs). No card gains control
+  of an ability.
 - Which player put counters: confirmed gap, G08.
 - Per-object controller for multi-object effects (Rakdos Charm): expressible today (`Effect::ForEach` +
   `DealDamage { source: Sel::Var, to: ControllerOf(Var) }`), so the card itself is a parsing gap; the
@@ -2824,9 +2830,6 @@ Left by the review fixes of work item cr-update-2026-11 (Dec 12).
     Expand the Sphere (compares the number of cards chosen) and Courier of Comestibles (by its compiled form) (S).
   - `dig_steps.rs` `take` counts a card Grafdigger's Cage keeps where it is as started; `simultaneous.rs` sets
     `prev_happened` in two places without clearing `only_started`. No card needs either.
-  - Kynaios and Tiro of Meletis with Worms of the Earth (lands can't enter): an opponent who picks a land counts as
-    having put it, so gets no card, though the move can't start (by reading; item engine-fixes-dec23-3, point 10,
-    keeps such a land from being chosen) (S).
   - No card needs these yet: per-player counters replaced with none (`simultaneous.rs` `Plan::Counters`), several
     kinds of tokens created together (`for_each_events.rs`), an instruction between a replaced action and "When you
     do" (the reflexive ability triggers), and "You may draw a card. When you do" when Notion Thief's controller
@@ -2911,6 +2914,17 @@ Left by the review fixes of work item cr-update-2026-11 (Dec 12).
 - **The automatic payment can tap one land too many for hybrid symbols** (S; Kin-Tree Severance with Bayou, Savannah, Scrubland and two Islands
   taps four where three would do).
 
+## Left by engine-fixes-dec23-3 (Dec 23)
+
+- Loops of prevention effects whose damage grows take hundreds of rounds to end (28 s in a debug build with four Comeuppances
+  a side and a Tomik on each); the result is right.
+- "A spell from anywhere other than your hand" (Vega, the Watcher and similar) is compiled as `Filter::not(CastFrom(Hand))`,
+  so a spell cast from an opponent's hand (Sen Triplets) counts as cast from yours (by reading; `patterns/triggers.rs`,
+  `spells_cast_this_turn.rs`, `value_results.rs`, `k702_140_152.rs`; Alex Wilder's wording is fixed) (S).
+- The ten cards with "if you cast it any time a sorcery couldn't have been cast" (Armor of Thorns, Grave Servitude, Lightning
+  Reflexes, Mystic Veil, Necromancy, Parapet, Relic Ward, Soar, Spider Climb, Ward of Lights) don't ask who cast the spell when
+  another player took it; unclear under 307.5a.
+
 ## Left by the review of research-settled-1, point 1 (Dec 23)
 
 - **"As ~ enters" instructions no printed card has are followed while the entry is still being worked out** (S). What such an
@@ -2925,3 +2939,17 @@ Left by the review fixes of work item cr-update-2026-11 (Dec 12).
   (`state_snap`), so Crumbling Sanctuary exiles 10 cards of 18: give it as many as the damage. (2) A permanent that has left but is still named
   by an effect (the regeneration shield of a Masticore) is logged with its last zone, the battlefield, so the reference offers it to be copied
   (Naga Fleshcrafter): log that it's gone.
+
+## Left by the review of research-settled-1, point 2 (Dec 23)
+
+- **A player is asked to choose objects when there's only one way to choose them** (S in the engine; it changes the questions agents see and the
+  tests that answer one). `Game::ask_entities_together` (`game.rs`; also behind `ask_entities` and `ask_objects`) asks `ChooseEntities` even when as
+  many must be chosen as there are: Heart of Yavimaya with one Forest, Lotus Vale with two untapped lands, Mox Diamond's discard with one land card
+  in hand, Diabolic Edict on a player with one creature. Register `questions-only-for-a-choice` (decided) has the engine ask nothing with at most
+  one option, for every decision: either return the candidates without asking, or make choosing objects an exception in the entry.
+- **The question for Mox Diamond's own effect says "return"** (S, wording only): "Discard a land card? If you do, return Mox Diamond to the
+  battlefield." The renderer (`oracle/render/effects.rs`) words a move onto the battlefield as "return" unless it's from a hand or library, and this
+  one is from the stack: "put Mox Diamond onto the battlefield".
+- **Desertion isn't compared with the replacement reference** (S; `crates/mtg-replace-compare/src/corpus.rs`). Its effect isn't translated, so the 23
+  records of the engine's tests with it are skipped: that the card of a spell it counters is a new object rests on the rules and
+  tests/cr/r614_006_countered_this_way.rs alone.

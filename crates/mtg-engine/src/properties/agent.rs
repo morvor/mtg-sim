@@ -183,7 +183,7 @@ pub fn rename_uids(s: &str) -> String {
     });
     let key = KEY.get_or_init(|| {
         Regex::new(
-            r"\b(activations_this_turn|activations|triggers_this_turn|triggers_ever): \{([^}]*)\}",
+            r"\b(activations_this_turn|loyalty_activations_this_turn|activations|triggers_this_turn|triggers_ever): \{([^}]*)\}",
         )
         .unwrap()
     });

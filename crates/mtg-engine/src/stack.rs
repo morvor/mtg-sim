@@ -12,6 +12,7 @@ use crate::object::*;
 use crate::once_each_turn::{self, OnceAction};
 use crate::replacement::*;
 use crate::target_costs::TargetCosts;
+use crate::target_groups::target_types;
 use crate::types::*;
 use smol_str::SmolStr;
 
@@ -406,6 +407,7 @@ impl Game {
         }
         // CR 601.2d: how what's divided is divided, once every target is chosen.
         for (specs, cm) in specs.iter().zip(&mut chosen) {
+            cm.target_types = target_types(self, specs, &cm.targets, None);
             ctx.targets = cm.targets.clone();
             cm.divided = self.choose_divisions(specs, &cm.targets, ctx, id);
         }
@@ -1886,6 +1888,9 @@ impl Game {
                         ),
                         None => self.is_legal_target(spec, *t, &c2, id),
                     };
+                    let for_type = cm.target_types.get(i).and_then(|v| v.get(j));
+                    let ok =
+                        ok && crate::target_groups::has_its_card_type(self, *t, for_type.copied());
                     if ok {
                         legal.push(*t);
                         if let Some(d) = cm.divided.get(i).and_then(|d| d.get(j)) {
@@ -1957,6 +1962,7 @@ impl Game {
                 targets: new_targets,
                 divided: new_divided,
                 target_players,
+                target_types: vec![],
             });
         }
         (out, any_target && !any_legal)
@@ -2371,6 +2377,47 @@ impl Game {
             etb: EtbInfo::default(),
             source: None,
         });
+        // (See `Game::countered_card_enters_as_a_new_object`.)
+        if let Some(spell) = self.zones.countered_spell.take() {
+            let o = &mut self.objects[id.0 as usize];
+            o.controller = spell.controller;
+            o.chars = spell.chars;
+            o.copiable = spell.copiable;
+            o.stack = spell.stack;
+            o.choices = spell.choices;
+            o.linked_choices = spell.linked_choices;
+        }
+    }
+
+    /// The card of a countered spell that an effect puts onto the battlefield instead of into
+    /// a graveyard (Desertion) isn't the permanent that spell would have become: the spell
+    /// didn't resolve (CR 701.6a), and the card is a new object (CR 400.7). From here on, the
+    /// effects on the spell don't apply to it (CR 110.2b, 400.7a), nor what an effect says of
+    /// the permanent the spell becomes ("that creature enters with a finality counter on
+    /// it"); it wasn't cast (Desertion's ruling), and nothing was paid or chosen for it (CR
+    /// 400.7d, 607.2d). The spell itself keeps all this as last known information, which
+    /// `Game::counter_or_fizzle` gives back to it once the card has moved.
+    pub(crate) fn countered_card_enters_as_a_new_object(&mut self, id: ObjectId) {
+        self.zones.countered_spell = Some(Box::new(self.obj(id).clone()));
+        for e in self.effects.iter_mut() {
+            if let Affected::Objects(v) = &mut e.affected {
+                v.retain(|x| *x != id);
+            }
+        }
+        for r in self.replacements.iter_mut() {
+            if let Some(v) = &mut r.objects {
+                v.retain(|x| *x != id);
+            }
+        }
+        let o = &mut self.objects[id.0 as usize];
+        if let Some(si) = o.stack.as_deref_mut() {
+            si.cast = CastInfo::default();
+        }
+        o.choices = Default::default();
+        // (A choice made before the game began follows the card, CR 607.2p.)
+        o.linked_choices.retain(|link, _| *link == PREGAME_LINK);
+        self.dirty = true;
+        self.recompute();
     }
 
     /// Counters a spell or ability (CR 701.6) by the spell or ability `by` (its

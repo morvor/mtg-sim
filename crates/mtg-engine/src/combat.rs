@@ -1113,6 +1113,203 @@ fn attack_restrictions_ok(
     crate::keyword_impls::attack_declaration_extra_checks(g, decl)
 }
 
+/// The declarations of attackers the active player could make without paying a cost (CR
+/// 508.1a–d).
+struct Declarations<'a> {
+    g: &'a Game,
+    options: &'a [(ObjectId, Vec<Entity>)],
+    rules: AttackRules,
+    reqs: &'a [AttackRequirement],
+    /// [`best_attack`]: the most unconditional requirements a declaration obeys, and one
+    /// that does.
+    max: u32,
+    best: &'a [(ObjectId, Entity)],
+}
+
+impl Declarations<'_> {
+    fn obeys_restrictions(&self, decl: &[(ObjectId, Entity)]) -> bool {
+        attack_restrictions_ok(self.g, &self.rules, self.options, decl)
+    }
+
+    /// A legal declaration that includes `creature` and requires no cost, if there is one: the
+    /// one that obeys the most requirements with the creature added, or in place of one or
+    /// all of its attackers ("No more than one creature can attack each combat": a creature
+    /// that doesn't have to can't attack instead of one that attacks if able, CR 508.1d),
+    /// with a few others: those a creature needs that can't attack alone, or unless others
+    /// attack (Mogg Flunkies, Orcish Conscripts, Scarred Puma), or those that attack if
+    /// able. If none of these is legal, any other is looked for. `tries`: how many
+    /// declarations with a few others are tried.
+    fn including(&self, creature: ObjectId, tries: u32) -> Option<Vec<(ObjectId, Entity)>> {
+        if self.best.iter().any(|(c, _)| *c == creature) {
+            return Some(self.best.to_vec());
+        }
+        let (_, targets) = self.options.iter().find(|(c, _)| *c == creature)?;
+        let mut starts = vec![self.best.to_vec()];
+        if self.best.len() > 1 {
+            starts.extend((0..self.best.len()).map(|i| {
+                let mut without = self.best.to_vec();
+                without.remove(i);
+                without
+            }));
+        }
+        if !self.best.is_empty() {
+            starts.push(vec![]);
+        }
+        let mut budget = tries;
+        let mut with = |others: &[(ObjectId, Vec<Entity>)], n: usize| {
+            starts.iter().find_map(|start| {
+                targets.iter().find_map(|t| {
+                    let mut decl = [&start[..], &[(creature, *t)]].concat();
+                    self.extend(others, n, &mut decl, &mut budget)
+                })
+            })
+        };
+        if let Some(found) = with(&[], 0) {
+            return Some(found);
+        }
+        let alone = targets
+            .iter()
+            .any(|t| self.obeys_restrictions(&[(creature, *t)]));
+        let mut others = self.companions(creature);
+        if alone {
+            others.retain(|(c, _)| self.required(*c));
+        }
+        // As many companions as any of these conditions asks for, and one for another
+        // companion's own condition.
+        let asked = self.rules.min_others.values().copied().max().unwrap_or(0);
+        let most = (asked.max(1) as usize + 1).min(others.len());
+        let found = (1..=most).find_map(|n| with(&others, n));
+        if found.is_some() || self.reqs.is_empty() {
+            return found;
+        }
+        // The creatures that matter to it come first, so that the search ends early; on a
+        // big board only those are searched, and many of them only for "if a creature
+        // attacks, all creatures attack if able" (War's Toll).
+        let mut options = self.options.to_vec();
+        options.sort_by_key(|(c, _)| (*c != creature, !self.required(*c)));
+        let big = |v: &[(ObjectId, Vec<Entity>)]| {
+            let sizes = v.iter().map(|(_, ts)| (ts.len() + 1) as f64);
+            sizes.product::<f64>() > GROUPING_THRESHOLD
+        };
+        if big(&options) {
+            options.retain(|(c, _)| *c == creature || self.required(*c));
+        }
+        if big(&options) && !self.reqs.iter().any(|r| r.conditional()) {
+            return None;
+        }
+        // The declaration obeying the most requirements if `creature` had to attack, too: one
+        // more unconditional one than `max` only if none of the others is given up for it.
+        let mut reqs = self.reqs.to_vec();
+        reqs.push(AttackRequirement::Attacks(creature));
+        let (obeyed, decl) = best_attack(self.g, &options, &reqs);
+        let legal = attack_declaration_legal_with(self.g, self.options, &decl, self.reqs, self.max);
+        (obeyed > self.max && legal).then_some(decl)
+    }
+
+    /// Whether a requirement is about `creature`.
+    fn required(&self, creature: ObjectId) -> bool {
+        self.reqs.iter().any(|r| r.creature() == Some(creature))
+    }
+
+    /// The creatures that could attack with `creature`: those without conditions of their
+    /// own first.
+    fn companions(&self, creature: ObjectId) -> Vec<(ObjectId, Vec<Entity>)> {
+        let mut v = self.options.to_vec();
+        v.retain(|(c, _)| *c != creature);
+        v.sort_by_key(|(c, _)| {
+            self.rules.cant_alone.contains(c) || self.rules.min_others.contains_key(c)
+        });
+        v
+    }
+
+    /// `decl` with `n` of `others` added, if some make it a legal declaration that requires no
+    /// cost.
+    fn extend(
+        &self,
+        others: &[(ObjectId, Vec<Entity>)],
+        n: usize,
+        decl: &mut Vec<(ObjectId, Entity)>,
+        budget: &mut u32,
+    ) -> Option<Vec<(ObjectId, Entity)>> {
+        if *budget == 0 || self.rules.room(decl).is_none_or(|room| room < n) {
+            return None;
+        }
+        *budget -= 1;
+        if attack_requires_cost(self.g, decl) {
+            return None;
+        }
+        if n == 0 {
+            let judged_by = |d: &[(ObjectId, Entity)]| requirements_in_force(self.reqs, d);
+            if !self.obeys_restrictions(decl)
+                || obeyed_count(self.g, &judged_by(&[]), decl) < self.max
+            {
+                return None;
+            }
+            if !obeys_each_conditional(self.g, &judged_by(decl), decl) {
+                // Whether another declaration obeys more of them takes a search of its own.
+                *budget = budget.saturating_sub(100);
+                if !obeys_enough(self.g, self.options, decl, self.reqs, self.max) {
+                    return None;
+                }
+            }
+            return Some(decl.clone());
+        }
+        others.iter().enumerate().find_map(|(i, (c, targets))| {
+            if decl.iter().any(|(d, _)| d == c) {
+                return None;
+            }
+            targets.iter().find_map(|t| {
+                decl.push((*c, *t));
+                let found = self.extend(&others[i + 1..], n - 1, decl, budget);
+                decl.pop();
+                found
+            })
+        })
+    }
+}
+
+/// Notes the creatures that could be declared as attackers now (`TurnHistory::could_attack`:
+/// "except for creatures that couldn't attack", Season of the Witch's rulings): able to
+/// attack something without paying a cost to attack it, as a player isn't required to pay
+/// one (CR 508.1d; registers `could-attack-is-an-attack-option-as-attackers-are-declared`,
+/// `could-attack-if-its-cost-to-attack-could-be-paid`). `max` and `best`: [`best_attack`].
+fn note_who_could_attack(
+    g: &mut Game,
+    options: &[(ObjectId, Vec<Entity>)],
+    reqs: &[AttackRequirement],
+    max: u32,
+    best: &[(ObjectId, Entity)],
+) {
+    let unlisted: Vec<ObjectId> = options
+        .iter()
+        .map(|(c, _)| *c)
+        .filter(|c| !g.history.could_attack.contains(c))
+        .collect();
+    if unlisted.is_empty() {
+        return;
+    }
+    let declarations = Declarations {
+        g,
+        options,
+        rules: attack_rules(g, options),
+        reqs,
+        max,
+        best,
+    };
+    let tries = (20_000 / unlisted.len() as u32).clamp(200, 2_000);
+    let mut could: Vec<ObjectId> = Vec::new();
+    for c in unlisted {
+        if !could.contains(&c) {
+            let decl = declarations.including(c, tries).unwrap_or_default();
+            could.extend(decl.into_iter().map(|(a, _)| a));
+        }
+    }
+    could.sort();
+    could.dedup();
+    could.retain(|c| !g.history.could_attack.contains(c));
+    g.history.could_attack.extend(could);
+}
+
 /// "[creature] can't attack (block) unless at least N other creatures attack (block)"
 /// (CR 508.1c, 509.1b): for each of these creatures, the greatest such N that applies.
 fn min_others(
@@ -1797,9 +1994,21 @@ pub(crate) fn attack_declaration_legal_with(
     reqs: &[AttackRequirement],
     max: u32,
 ) -> bool {
-    let rules = attack_rules(g, options);
-    if !attack_restrictions_ok(g, &rules, options, decl) {
-        return false;
+    attack_restrictions_ok(g, &attack_rules(g, options), options, decl)
+        && obeys_enough(g, options, decl, reqs, max)
+}
+
+/// Whether `decl` obeys as many requirements as it has to (CR 508.1d): `max`, the most a
+/// declaration without costs obeys, and as many as it could paying only its own costs.
+fn obeys_enough(
+    g: &Game,
+    options: &[(ObjectId, Vec<Entity>)],
+    decl: &[(ObjectId, Entity)],
+    reqs: &[AttackRequirement],
+    max: u32,
+) -> bool {
+    if reqs.is_empty() {
+        return true;
     }
     if obeyed_count(g, &requirements_in_force(reqs, &[]), decl) < max {
         return false;
@@ -1851,24 +2060,9 @@ pub fn declare_attackers_step(g: &mut Game) {
     g.recompute();
     let ap = g.turn.active;
     let options = attack_options(g);
-    // The creatures that could be declared as attackers ("except for creatures that
-    // couldn't attack", Season of the Witch's rulings): able to attack something without
-    // paying a cost to attack it, as a player isn't required to pay one (CR 508.1d;
-    // `could-attack-is-an-attack-option-as-attackers-are-declared`,
-    // `could-attack-if-its-cost-to-attack-could-be-paid`).
-    for (c, targets) in &options {
-        if g.history.could_attack.contains(c) {
-            continue;
-        }
-        if targets
-            .iter()
-            .any(|t| attack_cost_sources(g, *c, *t).is_empty())
-        {
-            g.history.could_attack.push(*c);
-        }
-    }
     let reqs = attack_requirements(g);
     let (max, best) = best_attack(g, &options, &reqs);
+    note_who_could_attack(g, &options, &reqs, max, &best);
     crate::combat_export::attack_begins(g, &options, &reqs, max);
     // "You choose which creatures attack this turn" (Master Warcraft).
     let chooser = crate::attack_choice::attack_decider(g).filter(|p| *p != ap);

@@ -1873,17 +1873,18 @@ impl Game {
             let mut dt = 0i32;
             for (k, n) in &o.counters {
                 if let Some((p, t)) = parse_pt_counter(k) {
-                    dp += p * *n as i32;
-                    dt += t * *n as i32;
+                    let n = i32::try_from(*n).unwrap_or(i32::MAX);
+                    dp = dp.saturating_add(p.saturating_mul(n));
+                    dt = dt.saturating_add(t.saturating_mul(n));
                 }
             }
             if dp != 0 || dt != 0 {
                 let o = &mut self.objects[id.0 as usize];
                 if let Some(p) = o.chars.power.as_mut() {
-                    *p += dp;
+                    *p = p.saturating_add(dp);
                 }
                 if let Some(t) = o.chars.toughness.as_mut() {
-                    *t += dt;
+                    *t = t.saturating_add(dt);
                 }
             }
         }
@@ -2310,6 +2311,10 @@ fn keyword_counter_kind(o: &crate::object::GameObject, idx: u8) -> Option<Counte
 /// quality of a variant ("from white"); `None` for a variant whose wording can't be told
 /// (its text names several qualities none of which is this one's alone).
 pub fn keyword_counter_name(kw: &Keyword) -> Option<CounterKind> {
+    // CR 702.19c: trample over planeswalkers is a variant of trample.
+    if crate::kw::trample::is_over_planeswalkers(kw) {
+        return Some(CounterKind::new(crate::kw::trample::OVER_PLANESWALKERS));
+    }
     let base = KEYWORD_COUNTERS
         .iter()
         .find(|k| keyword_counter(k).is_some_and(|b| b.kind == kw.kind))?;
@@ -2345,9 +2350,14 @@ pub fn keyword_counter_name(kw: &Keyword) -> Option<CounterKind> {
 }
 
 /// Keyword counters (CR 122.1b), and those of a variant of one of the keywords they can be
-/// ("hexproof from white": "The keywords that a keyword counter can be are flying, ... as
-/// well as any variants of those keywords.").
+/// ("hexproof from white", "trample over planeswalkers": "The keywords that a keyword
+/// counter can be are flying, ... as well as any variants of those keywords.").
 pub fn keyword_counter(k: &str) -> Option<Keyword> {
+    if k == crate::kw::trample::OVER_PLANESWALKERS {
+        let mut kw = Keyword::new(KeywordKind::Trample);
+        kw.text = Some(k.into());
+        return Some(kw);
+    }
     if let Some(rest) = k.strip_prefix("hexproof from ") {
         let mut kw = Keyword::new(KeywordKind::Hexproof);
         kw.text = Some(k.into());
@@ -2393,7 +2403,7 @@ fn keyword_counter_ability(name: &str, kw: &Keyword, i: u32) -> Ability {
     let mut g = m.lock().unwrap();
     g.entry((name.to_string(), i))
         .or_insert_with(|| {
-            let text = if kw.filter.is_some() {
+            let text = if kw.filter.is_some() || kw.text.is_some() {
                 name.to_string()
             } else {
                 kw.kind.name().to_string()
@@ -2421,9 +2431,15 @@ pub fn keywords_of(g: &Game, kinds: &[KeywordKind], from: &Filter, ctx: &Ctx) ->
             .keywords()
             .filter(|k| kinds.contains(&k.kind))
         {
+            // (Trample over planeswalkers is a variant of trample, CR 702.19c.)
             let key = format!(
-                "{:?}{:?}{:?}{:?}{:?}",
-                k.kind, k.n, k.cost, k.costs, k.filter
+                "{:?}{:?}{:?}{:?}{:?}{}",
+                k.kind,
+                k.n,
+                k.cost,
+                k.costs,
+                k.filter,
+                crate::kw::trample::is_over_planeswalkers(k)
             );
             if !seen.contains(&key) {
                 seen.push(key);

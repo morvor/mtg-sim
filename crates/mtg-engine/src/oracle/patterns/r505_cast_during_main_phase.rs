@@ -23,6 +23,8 @@ fn cast_during_main_phase(c: &str) -> Option<Condition> {
 inventory::submit! { ConditionPattern { name: "r505 cast during your main phase", priority: 60, parse: cast_during_main_phase } }
 
 pub fn custom_condition(g: &Game, name: &str, ctx: &Ctx) -> Option<bool> {
-    (name == CAST_DURING_YOUR_MAIN_PHASE)
-        .then(|| g.cast_info(ctx).is_some_and(|c| c.was_cast && c.main_phase))
+    (name == CAST_DURING_YOUR_MAIN_PHASE).then(|| {
+        g.cast_info(ctx)
+            .is_some_and(|c| c.was_cast && c.main_phase && c.by == Some(ctx.controller))
+    })
 }
