@@ -663,15 +663,8 @@ impl Renderer<'_> {
             }
             // "You may pay {1}{U} any number of times" (else read with what follows it,
             // `seq_extra`), as a question of its own.
-            Effect::May {
-                who: PlayerRef::You,
-                effect,
-            } if self.names.is_some()
-                && super::custom_extra::paid_any_number_of_times(effect).is_some() =>
-            {
-                let c = super::custom_extra::paid_any_number_of_times(effect);
-                let c = c.map(|c| self.cost(c)).unwrap_or_default();
-                format!("you may pay {c} any number of times")
+            Effect::PayAnyNumberOfTimes { cost } => {
+                format!("you may pay {} any number of times", self.cost(cost))
             }
             Effect::May { who, effect } => self.may(who, effect),
             // "Then each player who searched their library this way shuffles."
@@ -5134,6 +5127,14 @@ impl Renderer<'_> {
             .or_else(|| self.restrictions_this_turn_and_next(v))
         {
             return s;
+        }
+        // "Shuffle the chosen cards into your library and put the rest into your hand": the
+        // rest, which are moved first, are named second.
+        let rest_first = crate::oracle::patterns::choice_grammar_objects::rest_moved_first;
+        if let Some(i) = v.windows(2).position(|w| rest_first(&w[0], &w[1])) {
+            let mut as_said = v.to_vec();
+            as_said.swap(i, i + 1);
+            return self.seq(&as_said);
         }
         // "You may pay {X}. If you do, draw X cards. X can't be greater than the amount of
         // life you gained this turn.": the cap on the X chosen as the cost is paid (CR
@@ -10425,6 +10426,7 @@ impl Renderer<'_> {
                     K::Convert => "convert",
                     K::Harness => "harness",
                     K::Airbend => "airbend",
+                    K::Assimilate => "assimilate",
                     K::Earthbend => "earthbend",
                     K::Waterbend => "waterbend",
                     K::Behold => "behold",

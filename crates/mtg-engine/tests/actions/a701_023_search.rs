@@ -452,3 +452,76 @@ fn from_the_ashes_searches_each_library_once_however_many_lands_its_owner_lost()
     assert_eq!((searched, shuffled), (1, 1));
     assert_eq!(t.life(P1), 10);
 }
+
+/// One search made of two instructions (CR 701.23h) finds each card at most once, even
+/// when the first card found stays in the library until later. (No card's text compiles to
+/// two such instructions today; the instructions are built directly.)
+#[test]
+fn a_card_found_and_left_in_the_library_isnt_found_again_by_the_same_search() {
+    cr!("701.23h");
+    let basic = || Filter::and(vec![Filter::Supertype(Supertype::Basic), Filter::Card]);
+    let find_one = || {
+        Effect::SearchCards(Box::new(SearchSpec {
+            who: PlayerRef::You,
+            whose: PlayerRef::Iterated,
+            zones: vec![ZoneKind::Library],
+            zones_optional: false,
+            parts: vec![SearchPart {
+                filter: basic(),
+                count: Value::c(1),
+                up_to: false,
+                all: false,
+                exactly: false,
+            }],
+            distinct_names: false,
+            optional: false,
+            reveal: false,
+            dests: vec![],
+            shuffle: SearchShuffle::No,
+        }))
+    };
+    let mut t = TestGame::new(2);
+    clear_library(&mut t, P0);
+    let forest = t.library_top(P0, "Forest");
+    t.library_top(P0, "Shock");
+    let island = t.library_top(P0, "Island");
+    let source = t.battlefield(P0, "Grizzly Bears");
+    let candidates = |t: &TestGame| -> Vec<ObjectId> {
+        t.asked()
+            .into_iter()
+            .rev()
+            .find_map(|(_, d)| match d {
+                Decision::ChooseEntities { candidates, .. } => {
+                    Some(candidates.iter().filter_map(|e| e.object()).collect())
+                }
+                _ => None,
+            })
+            .expect("a search")
+    };
+    t.answer_choose(P0, &[Entity::Object(island)]);
+    run(&mut t, P0, Some(source), find_one());
+    assert_eq!(candidates(&t).len(), 2);
+    run(&mut t, P0, Some(source), find_one());
+    assert_eq!(candidates(&t), vec![forest]);
+    // It was one search.
+    assert_eq!(count_events(&t, |e| matches!(e, Event::Searched { .. })), 1);
+    // The other way a search is made finds neither card again.
+    let ctx = mtg_engine::eval::Ctx::new(Some(source), P0);
+    let search = |t: &mut TestGame| {
+        let n = t.asked().len();
+        mtg_engine::library::search(&mut t.g, P0, P0, &basic(), 1, &ctx);
+        t.asked().len() - n
+    };
+    assert_eq!(search(&mut t), 0, "there is nothing left to find");
+    // Shuffling ends the search: the next one finds any of them.
+    t.g.shuffle_library(P0);
+    run(&mut t, P0, Some(source), find_one());
+    assert_eq!(candidates(&t).len(), 2);
+    // What the other way finds isn't found again either.
+    t.g.shuffle_library(P0);
+    let island = t.g.current(island);
+    t.answer_choose(P0, &[Entity::Object(island)]);
+    assert_eq!(search(&mut t), 1);
+    run(&mut t, P0, Some(source), find_one());
+    assert_eq!(candidates(&t), vec![t.g.current(forest)]);
+}

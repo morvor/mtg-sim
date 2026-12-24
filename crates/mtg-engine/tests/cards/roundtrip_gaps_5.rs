@@ -1,6 +1,7 @@
 //! roundtrip-gaps-5 (docs/agents/items/roundtrip-gaps-5.md): the remaining gap clusters
 //! (custom nodes) and the next 40 two-card clusters.
 
+use mtg_engine::decision::Answer;
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
 use mtg_engine::*;
@@ -39,8 +40,7 @@ fn bloodthirsty_adversary_casts_the_copies_its_reflexive_ability_made() {
     t.lands(P0, "Mountain", 3);
     let bolt = t.graveyard(P0, "Lightning Bolt");
     // Pay {2}{R} once (there's no mana for more).
-    t.answer_yes(P0, true);
-    t.answer_yes(P0, true);
+    t.answer(P0, DecisionKind::Number, Answer::Number(1));
     t.answer_targets(P0, &[Entity::Object(bolt)]);
     // Cast the copy, at the opponent.
     t.answer_yes(P0, true);

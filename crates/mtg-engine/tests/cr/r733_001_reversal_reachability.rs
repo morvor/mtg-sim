@@ -674,6 +674,13 @@ fn effect_now(e: &Effect, now: &mut Now) {
             effect_now(then, now);
             effect_now(otherwise, now);
         }
+        Effect::PayAnyNumberOfTimes { cost } => {
+            let mut paying = Now::default();
+            cost.parts.iter().for_each(|p| part_now(p, &mut paying));
+            now.lib.extend(paying.lib);
+            now.events.extend(paying.events);
+            now.payments.push(cost.clone());
+        }
         Effect::ChooseForEachPlayer { act, each, .. } => {
             effect_now(act, now);
             effect_now(each, now);
@@ -2461,7 +2468,7 @@ fn context(a: &AbilityDef, path: &[String]) -> CostContext {
                 CostContext::Activation
             }
         }
-        (["cost", "PayOptional"], _) => CostContext::Resolution,
+        (["cost", "PayOptional" | "PayAnyNumberOfTimes"], _) => CostContext::Resolution,
         (["cost", "AttackCost" | "BlockCost" | "BlockCostAgainst" | "OptionalAttackCost"], _) => {
             CostContext::AttackBlock
         }

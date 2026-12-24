@@ -631,6 +631,30 @@ fn chooses_and_sacrifices(l: &str, b: &mut Builder) -> Option<Effect> {
 
 inventory::submit! { EffectPattern { name: "choice grammar: [player] chooses and sacrifices one of them", priority: 116, parse: chooses_and_sacrifices } }
 
+/// Whether the second of two instructions is about the chosen ones ("Shuffle the chosen cards
+/// into your library") and the first about the rest, which the text names after them:
+/// [`chosen_and_the_rest`] has those moved first.
+pub(crate) fn rest_moved_first(first: &Effect, second: &Effect) -> bool {
+    let Effect::Move {
+        what: Sel::All(Filter::And(rest)),
+        ..
+    } = first
+    else {
+        return false;
+    };
+    let Effect::ShuffleIntoLibrary {
+        what: Sel::Var(chosen),
+        ..
+    } = second
+    else {
+        return false;
+    };
+    let [Filter::In(_), Filter::Not(not)] = &rest[..] else {
+        return false;
+    };
+    matches!(&**not, Filter::In(s) if matches!(&**s, Sel::Var(v) if v == chosen))
+}
+
 /// "Put that card into your graveyard and the rest into your hand.", "You put that card
 /// on the bottom of your library and return the other to the battlefield tapped.", "Return
 /// that card to your hand and the other to the battlefield.": an instruction about the

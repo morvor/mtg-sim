@@ -631,20 +631,58 @@ pub fn instant_timing_allowed(
     permissions(g, p, src, a, act).any(|x| x.instant_timing)
 }
 
-/// How many times each turn `p` may activate loyalty abilities of `src` (CR 606.3: once,
-/// unless an effect says otherwise; several such effects don't add up).
-pub fn loyalty_activations_per_turn(
+/// "You may activate ~'s loyalty ability N more times this turn" (Comet, Stellar Pup): that
+/// one ability of the permanent, not other loyalty abilities it has.
+#[derive(Clone, Copy, Debug)]
+pub struct ExtraLoyaltyActivations {
+    /// The ability's uid.
+    pub ability: u64,
+    /// How many more times it may be activated.
+    pub n: u32,
+    /// How often it had been activated this turn as this was allowed: those activations
+    /// aren't among the N.
+    pub after: u32,
+}
+
+/// Whether `p` may activate the loyalty ability `a` of `src` once more this turn (CR 606.3:
+/// only if no loyalty ability of it was activated yet, unless an effect says otherwise;
+/// several "twice rather than only once" effects don't add up).
+pub fn loyalty_activation_left(
     g: &Game,
     p: PlayerId,
     src: ObjectId,
     a: &Ability,
     act: &ActivatedAbility,
-) -> u32 {
-    permissions(g, p, src, a, act)
+) -> bool {
+    // The activations of any of its loyalty abilities.
+    let any = permissions(g, p, src, a, act)
         .filter_map(|x| x.loyalty_per_turn)
         .fold(1, u32::max)
-        + crate::kw::extra_loyalty_activations(g, p, src)
-        + crate::game_rules::extra_loyalty_activations(g, p, src)
+        + crate::game_rules::extra_loyalty_activations(g, p, src);
+    // Those only for one of them: each covers activations of that ability since it was
+    // allowed. What they don't cover, with this activation, has to be among the others.
+    let mut extra = crate::kw::extra_loyalty_activations(g, p, src);
+    extra.sort_by_key(|x| std::cmp::Reverse(x.after));
+    let o = g.obj(src);
+    let mut total: std::collections::BTreeMap<u64, u32> = o
+        .activations_this_turn
+        .iter()
+        .filter(|(uid, _)| o.loyalty_activations_this_turn.contains_key(uid))
+        .map(|(uid, n)| (*uid, *n))
+        .collect();
+    *total.entry(a.uid).or_insert(0) += 1;
+    let uncovered: u32 = total
+        .into_iter()
+        .map(|(uid, n)| {
+            // The latest allowances first: they cover only the latest activations.
+            let covered = extra
+                .iter()
+                .filter(|x| x.ability == uid)
+                .fold(0, |c, x| c + x.n.min(n.saturating_sub(x.after + c)));
+            n - covered
+        })
+        .sum();
+    uncovered <= any
 }
 
 /// Whether `p` may activate {T}/{Q} abilities of the creature `src` as though it had

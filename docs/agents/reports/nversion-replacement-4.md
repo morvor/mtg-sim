@@ -563,5 +563,7 @@ moment in their two games), 1,784 abilities used. `docs/verified-cards.tsv` unch
   `as_enters_or_face_up_choice`, `procedures`) and "As ~ transforms into ~, ..."
   (`r712_dfc`). No printed card is known that offers another effect on the same turning
   face up or transforming; Cursed Mirror would need an "enters under another player's
-  control" effect at the same time. Not changed.
+  control" effect at the same time. **Fixed (engine-fixes-dec23, Dec 23):** none is marked as a self-replacement
+  effect, and Cursed Mirror's is a copy effect for 616.1c (`replacement.rs`, `becomes_a_copy`); with March of the
+  Machines, Gather Specimens is that control effect (`tests/cr/r616_001_as_enters_choices_are_ordered.rs`).
 - The implementer's remaining gaps above stand.

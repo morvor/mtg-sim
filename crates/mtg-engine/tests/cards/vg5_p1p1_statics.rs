@@ -778,7 +778,9 @@ fn costs_reduced_by_counters() {
                     assert_eq!(untapped_lands(t, P0), 0);
                 }
                 let s = slots(t, 2);
-                slot_offers(&s[0], &[obj(m), obj(o)], &[obj(w), rock]);
+                slot_offers(&s[0], &[obj(m)], &[obj(w), rock]);
+                // (With just {G}, only a creature that makes it cheaper can be paid for.)
+                assert_eq!(s[0].0.contains(&obj(o)), !reduced);
                 slot_offers(&s[1], &[obj(w)], &[obj(m), obj(o), their_rock]);
                 t.resolve_all();
                 let power = pt(t, m).0;

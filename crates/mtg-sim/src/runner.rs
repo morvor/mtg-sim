@@ -7,6 +7,7 @@ use crate::decks::DeckList;
 use mtg_api::{spawn_external, ChildTransport, ProtocolOptions};
 use mtg_engine::agents::RandomAgent;
 use mtg_engine::decision::PassiveAgent;
+use mtg_engine::draft::DraftInfo;
 use mtg_engine::events::Event;
 use mtg_engine::turn::Stage;
 use mtg_engine::*;
@@ -107,6 +108,8 @@ pub struct GameSpec {
     pub check: u32,
     /// The players' commanders (CR 903.3), by name.
     pub commanders: Vec<Vec<SmolStr>>,
+    /// The draft the players' decks come from (CR 905.2b).
+    pub draft: DraftInfo,
     /// Agents prefer using this card, and record what they were offered.
     pub focus: Option<Arc<Focus>>,
     /// Records card and ability use.
@@ -152,6 +155,7 @@ pub fn play(
                 logging,
                 check,
                 commanders,
+                draft,
                 focus,
                 usage,
             } = spec;
@@ -224,6 +228,7 @@ pub fn play(
                         g.add_to_sideboard(PlayerId(i as u8), d.sideboard.clone());
                     }
                 }
+                g.start.draft = draft;
                 for (i, names) in commanders.iter().enumerate() {
                     for name in names {
                         g.designate_commander(PlayerId(i as u8), name);

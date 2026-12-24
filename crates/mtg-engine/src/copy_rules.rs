@@ -501,6 +501,11 @@ pub fn copied_referent(phrase: &str, it: &Sel) -> Sel {
 /// That includes a permanent remembered in a variable as the card it became when it left
 /// the battlefield ("Whenever you sacrifice ~ or another artifact, ... at the beginning of
 /// the next end step, create a token that's a copy of that artifact").
+///
+/// "The exiled card" the ability's cost exiled ("Exile an artifact card ... from your
+/// graveyard: Create two tokens that are copies of the exiled card", Osgir) is that card
+/// (CR 400.7j), copied as it last existed in exile once it has left (CR 608.2h;
+/// interpretation `token-copy-of-a-card-the-cost-exiled`).
 pub fn token_copy_sources(g: &mut Game, sel: &Sel, ctx: &mut Ctx) -> Vec<ObjectId> {
     // CR 608.2h: an Aura that was attached to nothing as it last existed on the battlefield
     // (its permanent left first) has no "enchanted permanent" to copy.

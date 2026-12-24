@@ -176,7 +176,9 @@ pub(crate) fn spell_x_targets_possible(
         g.targets_possible(&specs, &ctx, id)
     };
     match &body.modal {
-        None => possible(&body.targets),
+        None => crate::kw::choice_with_targets::with_each_type(g, &body)
+            .iter()
+            .any(|(_, body)| possible(&body.targets)),
         // As many modes with legal targets as it must have (CR 700.2a).
         Some(modal) => {
             let min = g.eval_value(&modal.min, &ctx).max(0) as usize;

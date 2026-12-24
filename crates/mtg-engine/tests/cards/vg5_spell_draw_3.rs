@@ -819,6 +819,7 @@ fn texts_asked(t: &TestGame) -> Vec<(PlayerId, String)> {
     let text = |d| match d {
         Decision::YesNo { prompt, .. }
         | Decision::ChooseEntities { prompt, .. }
+        | Decision::ChooseNumber { prompt, .. }
         | Decision::ChooseOption { prompt, .. } => Some(prompt),
         Decision::ChooseTargets { text, .. } => Some(text),
         Decision::OptionalCost {
@@ -1037,7 +1038,7 @@ fn a_question_says_what_it_decides() {
                 t.resolve_all();
             },
             P0,
-            "You may pay {1}{U} any number of times.",
+            "Pay {1}{U} how many times?",
         ),
         // "For each land, destroy that land unless any player pays 1 life."
         (

@@ -278,6 +278,21 @@ fn no_card_is_revealed_on_top_between_the_places_one_verb_names() {
 }
 
 #[test]
+fn no_card_is_revealed_on_top_between_a_shuffle_and_the_cards_put_on_top_with_it() {
+    cr!("401.5", "701.24g");
+    interp!("dig-chosen-then-rest-separate-moves");
+    supported("Goblin Spy");
+    // "Then shuffle and put the last cards you looked at this way on top in any order." No
+    // card of the shuffled library is revealed before those are put on top, as with the
+    // tutors ("The "shuffle and put the card on top" is a single action", Vampiric Tutor's
+    // ruling, `r_s33_library_order.rs`).
+    let cards = ["Shock", "Opt", "Forest", "Pacifism", "Divination", "Swamp"];
+    let (seen, t) = revealed_while_resolving("Lim-Dûl's Vault", 0, &cards, &[]);
+    assert_eq!(top(&t, P0, 5), cards[..5]);
+    assert_eq!(seen, ["Shock"], "Lim-Dûl's Vault");
+}
+
+#[test]
 fn a_card_is_revealed_on_top_between_two_actions() {
     cr!("401.5", "608.2c");
     interp!("dig-chosen-then-rest-separate-moves");

@@ -31,7 +31,7 @@ fn times_mutated(g: &Game, id: ObjectId) -> i64 {
 }
 
 /// Whether `spell` is on the stack cast for its mutate cost.
-fn cast_mutating(g: &Game, spell: ObjectId) -> bool {
+pub(crate) fn cast_mutating(g: &Game, spell: ObjectId) -> bool {
     let o = g.obj(spell);
     o.zone == Zone::Stack
         && o.stack
@@ -40,7 +40,7 @@ fn cast_mutating(g: &Game, spell: ObjectId) -> bool {
 }
 
 /// The mutating spell's target: a non-Human creature with the same owner as the spell.
-fn target_spec(g: &Game, spell: ObjectId) -> TargetSpec {
+pub(crate) fn target_spec(g: &Game, spell: ObjectId) -> TargetSpec {
     let owner = g.obj(spell).owner;
     let owned: Vec<ObjectId> = g
         .battlefield

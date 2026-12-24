@@ -183,7 +183,7 @@ pub fn rename_uids(s: &str) -> String {
     });
     let key = KEY.get_or_init(|| {
         Regex::new(
-            r"\b(activations_this_turn|activations|triggers_this_turn|triggers_ever): \{([^}]*)\}",
+            r"\b(activations_this_turn|loyalty_activations_this_turn|activations|triggers_this_turn|triggers_ever): \{([^}]*)\}",
         )
         .unwrap()
     });
@@ -499,8 +499,12 @@ impl AgentState {
                 min,
                 max,
                 available,
+                combinations,
                 ..
             } => {
+                if let Some(sets) = combinations.as_ref().filter(|s| !s.is_empty()) {
+                    return Answer::Indices(sets[self.rng.gen_range(0..sets.len())].clone());
+                }
                 let mut idx: Vec<usize> = if available.is_empty() {
                     (0..modes.len()).collect()
                 } else {

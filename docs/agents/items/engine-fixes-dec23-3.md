@@ -4,8 +4,9 @@ Found by reading the code while researching the register (Dec 23), not by runnin
 engine is right, keep the test and say so. Cite the rule and the rulings; the links are where the researcher read the answer: read them yourself before relying on one.
 1. **Crash.** Two Comeuppances, one on each side (also two Channel Harms with both players always saying yes): `deal_damage_batch` and `run_post_replacement_effects` call each other without a bound,
    probably a stack overflow. A mandatory endless loop is a draw (104.4b); an optional one must end by a choice.
-2. **Surveil.** Done on Dec 24 by the review of research-settled-1's point 4: cards kept on top stay there when one put into the graveyard is shuffled into the library (Nexus of Fate, Progenitus,
-   Darksteel Colossus, Blightsteel Colossus, Legacy Weapon; tests/actions/a701_025_surveil.rs), as with Cruel Fate, Dimir Charm and Rowan's Grim Search (tests/rulings/one_verb_one_move.rs).
+2. **Surveil (and scry-like "keep on top").** Surveil 3, put Nexus of Fate into the graveyard, keep two on top: Nexus shuffles itself into the library and the kept cards are shuffled with it, because
+   `perform` in crates/mtg-engine/src/scry_rules.rs calls `put_on_top` before the move to the graveyard. They stay on top (701.24g; https://apps.magicjudges.org/forum/topic/46286/ and /32312/). Same for
+   Progenitus, Darksteel Colossus, Blightsteel Colossus, Legacy Weapon.
 3. Guardian Beast: a theft it stopped takes effect later, once the Beast is tapped or gone (`gain_control`, `apply` in control_change.rs create the effect anyway, and "if they do" counts it as done); and
    `exchange` never checks the prohibition, so half an exchange happens, against 701.12a.
 4. Comet, Stellar Pup: the two extra activations after a 6 are only for Comet's own ability (2022 ruling). Elspeth's Talent, Liliana's Talent and Ichormoon Gauntlet give it another loyalty ability:

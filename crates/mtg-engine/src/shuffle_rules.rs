@@ -7,7 +7,8 @@
 //! * A library of zero or one cards is still shuffled: shuffle triggers trigger
 //!   (CR 701.24e); each of several simultaneous shuffles triggers them (CR 701.24f).
 //! * An object put into a certain position of a library at the same time that library is
-//!   shuffled ends up in that position of the shuffled library (CR 701.24g).
+//!   shuffled ends up in that position of the shuffled library (CR 701.24g):
+//!   [`positions_after_shuffles`].
 
 use crate::ability::LibraryPosition;
 use crate::eval::Ctx;
@@ -65,18 +66,18 @@ pub fn shuffle_into(
     let moved = moved
         .into_iter()
         .flatten()
+        .map(|o| still_in_its_library(g, o))
         .filter(|o| matches!(g.obj(*o).zone, Zone::Library(_)))
         .collect();
     (moved, started.contains(&true))
 }
 
-/// CR 701.24g: of the (replaced) moves of a simultaneous zone change, those that put an
-/// object into a position of a library that's shuffled at the same time are performed
-/// after the shuffles, so the result is a shuffled library with the object in that
-/// position. Those that shuffle an object into a library are performed after the moves that
-/// take others out of it: a card put into a graveyard at the same time isn't shuffled, which
-/// would make it a new object if it's revealed (CR 701.20d; Cavalier of Thorns with Darksteel
-/// Colossus among the five cards). The order of the other moves is kept.
+/// The order to perform the (replaced) moves of a simultaneous zone change in, if some of
+/// them shuffle libraries: the others first, then the shuffles, and last the moves that put
+/// an object into a certain position of a library that's shuffled, so the result is a
+/// shuffled library with the object in that position (CR 701.24g). A revealed card of the
+/// library that another of them moves elsewhere isn't there any more to be shuffled and
+/// become a new object (CR 701.20d). The order is otherwise kept.
 ///
 /// A library is shuffled by the moves that shuffle an object into it, and because of an
 /// object an effect would have shuffled into it and another effect moves somewhere else
@@ -99,22 +100,18 @@ pub(crate) fn positions_after_shuffles(
             shuffled.push(p);
         }
     }
-    const POSITIONED: u8 = 2;
-    let turn = |(_, e): &(usize, ReplEvent)| match e {
+    let when = |(_, e): &(usize, ReplEvent)| match e {
         ReplEvent::Move(m) => match m.to {
             Zone::Library(_) if m.pos == LibraryPosition::Shuffled => 1,
-            Zone::Library(p) if shuffled.contains(&p) => POSITIONED,
+            Zone::Library(p) if shuffled.contains(&p) => 2,
             _ => 0,
         },
         _ => 0,
     };
-    // A stable sort: the moves of each kind stay in their order.
-    finals.sort_by_key(turn);
-    let first = finals
-        .iter()
-        .position(|e| turn(e) == POSITIONED)
-        .unwrap_or(finals.len());
-    (first, shuffles)
+    // (A stable sort.)
+    finals.sort_by_key(when);
+    let first = finals.iter().position(|f| when(f) == 2);
+    (first.unwrap_or(finals.len()), shuffles)
 }
 
 /// "If one or more creatures would enter from exile ..., their owners shuffle them into their
@@ -139,4 +136,21 @@ pub(crate) fn owners_shuffle_once(finals: &mut [(usize, ReplEvent)]) {
             shuffled.push(library);
         }
     }
+}
+
+/// The object the card `o` of a library is now, if it hasn't left that library: a new
+/// object there if it was revealed and a move performed at the same time as its own shuffled
+/// the library (CR 701.20d), but still what its move is about (two revealed cards that are
+/// shuffled into their owner's library instead of being put into a graveyard: each is
+/// shuffled in, CR 701.24f). See `zones::revealed_again` for instructions one after another.
+pub fn still_in_its_library(g: &Game, o: ObjectId) -> ObjectId {
+    let library = g.obj(o).zone;
+    let mut now = o;
+    while let Some(next) = g.obj(now).next {
+        if !matches!(library, Zone::Library(_)) || g.obj(next).zone != library {
+            return o;
+        }
+        now = next;
+    }
+    now
 }

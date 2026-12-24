@@ -25,10 +25,7 @@ pub fn resolve(g: &mut Game, step: &DigStep, ctx: &mut Ctx) {
             // What the text says next is about the cards chosen ("If you didn't put a card
             // into your hand this way"), not the rest.
             let taken = ctx.var_objects(vars::DUG_TAKEN);
-            let cards: Vec<ObjectId> = remaining(g, from, ctx)
-                .into_iter()
-                .filter(|o| !taken.contains(o))
-                .collect();
+            let cards = remaining(g, from, &taken, ctx);
             if shuffled_into_library(to) {
                 // "Then shuffle the rest into your library": each library cards were
                 // revealed from is shuffled even if none of the rest goes back into it
@@ -51,7 +48,7 @@ pub fn resolve(g: &mut Game, step: &DigStep, ctx: &mut Ctx) {
                 owners.sort_unstable_by_key(|p| p.idx());
                 owners.dedup();
                 for p in owners {
-                    g.shuffle_library(p);
+                    crate::one_move::arrange(g, Arrangement::shuffled(p));
                 }
             }
             let placed = place(g, cards, to, ctx);
@@ -142,12 +139,16 @@ fn entities(v: &[ObjectId]) -> Vec<Entity> {
     v.iter().map(|o| Entity::Object(*o)).collect()
 }
 
-/// The cards of `from` still where the dig left them (a card that moved is a new
-/// object, CR 400.7).
-fn remaining(g: &Game, from: &Sel, ctx: &Ctx) -> Vec<ObjectId> {
+/// The cards of `from` still where the dig left them, but for those of `taken` (a card that
+/// moved is a new object, CR 400.7; so is one revealed on top of its library again, CR
+/// 401.6, which hasn't moved).
+fn remaining(g: &Game, from: &Sel, taken: &[ObjectId], ctx: &Ctx) -> Vec<ObjectId> {
+    let now = |o: &ObjectId| crate::zones::revealed_again(g, *o);
+    let taken: Vec<ObjectId> = taken.iter().map(now).collect();
     let mut out: Vec<ObjectId> = Vec::new();
     for o in g.eval_sel_objects(from, ctx) {
-        if g.is_live(o) && !out.contains(&o) {
+        let o = now(&o);
+        if g.is_live(o) && !taken.contains(&o) && !out.contains(&o) {
             out.push(o);
         }
     }
@@ -212,7 +213,7 @@ pub(crate) fn rearrange_in_libraries(
             .collect();
         let arrangement = Arrangement {
             library: owner,
-            cards: ordered(g, &mine, to.position, orderer.unwrap_or(owner)),
+            cards: ordered(g, owner, &mine, to.position, orderer.unwrap_or(owner)),
             pos: to.position,
         };
         crate::one_move::arrange(g, arrangement);
@@ -221,11 +222,12 @@ pub(crate) fn rearrange_in_libraries(
     (out, elsewhere)
 }
 
-/// `cards`, going to `pos` of the library they're in, in the order they go there
-/// ([`Arrangement::cards`]): the order `orderer` (the player the text instructs to put them
-/// there, as Sealed Fate's ruling says) chooses, or a random one.
+/// `cards`, going to `pos` of `owner`'s library, which they're in, in the order they go
+/// there ([`Arrangement::cards`]): the order `orderer` (the player the text instructs to put
+/// them there, as Sealed Fate's ruling says) chooses, or a random one.
 fn ordered(
     g: &mut Game,
+    owner: PlayerId,
     cards: &[ObjectId],
     pos: LibraryPosition,
     orderer: PlayerId,
@@ -248,12 +250,7 @@ fn ordered(
             order.reverse();
             order
         }
-        LibraryPosition::BottomRandom => {
-            use rand::seq::SliceRandom;
-            let mut order = cards.to_vec();
-            order.shuffle(&mut g.rng);
-            order
-        }
+        LibraryPosition::BottomRandom => crate::library::random_order(g, owner, cards),
         // "Second from the top": in the order chosen, the first highest.
         LibraryPosition::FromTop(n) if n > 0 => ask(g, "Order the cards (top first)"),
         LibraryPosition::FromTop(_) | LibraryPosition::Shuffled => cards.to_vec(),
@@ -336,9 +333,8 @@ fn take(g: &mut Game, step: &DigStep, ctx: &mut Ctx) {
     } else {
         vec![]
     };
-    let mut cands: Vec<ObjectId> = remaining(g, from, ctx)
+    let mut cands: Vec<ObjectId> = remaining(g, from, &taken, ctx)
         .into_iter()
-        .filter(|o| !taken.contains(o))
         .filter(|o| {
             g.matches(*o, filter, ctx)
                 && (each_of.is_empty() || each_of.iter().any(|f| g.matches(*o, f, ctx)))
@@ -514,7 +510,8 @@ fn until(
     // player exiles those cards one at a time"), as `library::reveal_until` does.
     let exile_zone = Destination::zone(ZoneKind::Exile);
     for c in &revealed {
-        g.move_to_destination(vec![*c], &exile_zone, ctx);
+        let c = crate::zones::revealed_again(g, *c);
+        g.move_to_destination(vec![c], &exile_zone, ctx);
         g.one_at_a_time_step();
     }
     // The objects the cards became (a card a replacement effect put elsewhere is followed

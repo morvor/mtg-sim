@@ -2373,8 +2373,13 @@ pub enum Condition {
     NotYourTurn,
     /// The spell was kicked / a particular additional or alternative cost was paid.
     CostPaid(SmolStr),
-    /// Spell was cast (for ETB "if you cast it").
+    /// The spell was cast, by whoever ("if it was cast"; "if you cast it" is this in
+    /// [`Condition::ByYou`]).
     WasCast,
+    /// "If you cast it [from your hand]": this is true of how the spell was cast, and it's
+    /// the controller of this ability who cast it, not one who only gained control of the
+    /// spell (Aethersnatch; CR 601.2a, 608.3a).
+    ByYou(Box<Condition>),
     /// The previous "you may" / optional cost in this resolution was taken ("if you do").
     PrevHappened,
     /// "You put a card onto the battlefield / into your hand this way", about the previous
@@ -2949,7 +2954,12 @@ pub enum ManaProduction {
 pub struct ReplacementDef {
     pub event: ReplacementEvent,
     pub action: ReplacementAction,
-    /// Self-replacement effects apply first (CR 614.15).
+    /// Self-replacement effects apply first (CR 614.15): those of a resolving spell or
+    /// ability, replacing its own effects. A static ability's effect isn't one ("As ~ enters
+    /// / is turned face up / transforms, ...", CR 614.1c, 614.1e). Nor are the exceptions and
+    /// extra instructions of "enter as a copy ..., except ..." (`EnterCopyExceptions`,
+    /// `EnterCopyExtra`), which only complete the copy effect of the same ability: they're
+    /// applied right before it (CR 616.1c, `replacement::is_copy_rider`).
     pub self_replacement: bool,
     /// Optional replacement ("you may").
     pub optional: bool,
@@ -5075,11 +5085,11 @@ pub enum TriggerCond {
         name: SmolStr,
         who: PlayerRel,
     },
-    /// "Whenever [attacker] attacks [defender] [with N or more [filter]]", "whenever
-    /// [defender] is attacked" (CR 508.3b, 508.3e): once for each player attacked by
-    /// creatures the attacking player controls, when attackers are declared. Needs at least
-    /// `min` attackers matching `with` attacking that player. Event player = the attacked
-    /// player, objects = the creatures attacking them, amount = their number.
+    /// "Whenever [attacker] attacks [defender] [with N or more [filter]]" (CR 508.3e): once
+    /// for each player attacked by creatures the attacking player controls, when attackers
+    /// are declared. Needs at least `min` attackers matching `with` attacking that player.
+    /// Event player = the attacked player, objects = the creatures attacking them, amount =
+    /// their number. Batched per player, "whenever [defender] is attacked" (CR 508.3b).
     PlayerAttacked {
         attacker: PlayerRel,
         defender: PlayerFilter,
@@ -5304,6 +5314,13 @@ pub enum Effect {
     /// everything the instructions in it move moves at the same time (CR 608.2c, 608.2f;
     /// see `one_move.rs`).
     OneMove(Box<Effect>),
+    /// "You may pay [cost] any number of times" (CR 608.2d): the controller chooses how many
+    /// times, then pays the cost that often; X is that number for the instructions after it
+    /// and the reflexive abilities it creates ("when you pay this cost one or more times ...
+    /// that many", CR 603.12a). See [`crate::pay_times`].
+    PayAnyNumberOfTimes {
+        cost: Cost,
+    },
     /// "[instructions]. If [condition], repeat this process." / "You may repeat this
     /// process any number of times.": the process (`body`) is performed, and performed
     /// again, with new choices, after each pass in which it performed

@@ -12,6 +12,7 @@
 
 use crate::r_p076_common::mana;
 use crate::r_residue_counters_common::*;
+use mtg_engine::decision::Decision;
 use mtg_engine::mana::ManaType;
 use mtg_engine::one_move::one_verb_splits;
 use mtg_engine::testing::*;
@@ -173,23 +174,26 @@ fn a_chosen_card_that_cant_enter_is_one_of_the_rest() {
     );
     supported("Genesis Ultimatum");
     // "Put any number of permanent cards from among them onto the battlefield and the rest
-    // into your hand." With Grafdigger's Cage, a creature card in the library can't enter,
-    // so choosing it does nothing and it's put into the hand. An Aura that could only enchant
-    // that creature or one entering with it can't be chosen at all. The land enters.
+    // into your hand." With Grafdigger's Cage, a creature card in the library can't enter, so
+    // it can't be chosen and it's put into the hand; nor can an Aura that could only enchant
+    // that creature or one entering with it. The land enters.
     let mut t = TestGame::new(2);
     t.battlefield(P1, "Grafdigger's Cage");
     let ids = library(&mut t, &["Pacifism", "Craw Wurm", "Forest"]);
     let c = t.hand(P0, "Genesis Ultimatum");
     ultimatum_mana(&mut t);
-    t.answer_choose(
-        P0,
-        &ids[1..]
-            .iter()
-            .map(|o| Entity::Object(*o))
-            .collect::<Vec<_>>(),
-    );
+    t.answer_choose(P0, &[obj(ids[2])]);
     t.cast(P0, c).go();
     t.resolve_all();
+    let offered: Vec<Vec<Entity>> = t
+        .asked()
+        .into_iter()
+        .filter_map(|(p, d)| match d {
+            Decision::ChooseEntities { candidates, .. } if p == P0 => Some(candidates),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(offered, [[obj(ids[2])]]);
     assert_eq!(t.named_on_battlefield("Forest").len(), 1);
     assert!(t.in_hand(P0, "Craw Wurm"));
     assert!(t.in_hand(P0, "Pacifism"));

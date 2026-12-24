@@ -178,7 +178,13 @@ pub fn perform(
                 }));
             }
             let (moved, _) = g.move_objects_arranging(to_graveyard, kept);
-            looked_result.to_graveyard = moved.into_iter().flatten().collect();
+            // (Not one put somewhere else instead: "if you put a card into your graveyard this
+            // way", CR 614.6.)
+            looked_result.to_graveyard = moved
+                .into_iter()
+                .flatten()
+                .filter(|c| matches!(g.obj(*c).zone, Zone::Graveyard(_)))
+                .collect();
             g.history
                 .surveilled
                 .extend(looked_result.to_graveyard.iter().copied());
