@@ -22,6 +22,7 @@
 # Swept: 476 cards, every-card report target/new-set/every-card-new.tsv written 2026-12-24 (a partial sweep, merged over the carried-over results)
 # Swept: 172 cards, every-card report target/every-card-partial.tsv written 2026-12-24 (a partial sweep, merged over the carried-over results)
 # Swept: 117 cards, every-card report target/every-card-partial.tsv written 2026-12-24 (a partial sweep, merged over the carried-over results)
+# Swept: 22 cards, every-card report target/every-card-partial.tsv written 2026-12-24 (a partial sweep, merged over the carried-over results)
 name	tier	failed	notes
 "Lifetime" Pass Holder	compiled	round-trip; structure (1 of 3 unexercised)	
 +2 Mace	verified		
@@ -1904,7 +1905,7 @@ Azure Fleet Admiral	compiled	round-trip
 Azure Mage	verified		
 Azusa's Many Journeys // Likeness of the Seeker	round-trip	structure (1 of 4 unexercised)	
 Azusa, Lost but Seeking	verified		
-B'Elanna Torres, Scrapper	compiled	round-trip; structure (1 of 3 unexercised)	
+B'Elanna Torres, Scrapper	verified		
 Ba Sing Se	verified		
 Baaallerina	unsupported	compiled (1 unsupported)	
 Baba Lysaga, Night Witch	compiled	round-trip	
@@ -2435,7 +2436,7 @@ Benevolent Hydra	verified
 Benevolent Offering	compiled	round-trip	
 Benevolent River Spirit	verified		
 Benevolent Unicorn	verified		
-Benjamin Sisko, Besieged	compiled	round-trip; structure (1 of 2 unexercised)	
+Benjamin Sisko, Besieged	compiled	round-trip	
 Bennie Bracks, Zoologist	verified		
 Benthic Anomaly	compiled	round-trip	
 Benthic Behemoth	verified		
@@ -4432,7 +4433,7 @@ Chandler	verified
 Chandra Ablaze	verified		
 Chandra Nalaar	verified		
 Chandra's Defeat	verified		
-Chandra's Embercat	compiled	round-trip	
+Chandra's Embercat	verified		
 Chandra's Emberling	verified		
 Chandra's Firemaw	verified		
 Chandra's Flame Wave	verified		
@@ -11661,7 +11662,7 @@ Gonti, Night Minister	compiled	round-trip
 Goobbue Gardener	verified		
 Good-Fortune Unicorn	verified		
 Gor Muldrak, Amphinologist	compiled	round-trip	
-Goramou the Coral-Taken	compiled	round-trip; structure (1 of 2 unexercised)	
+Goramou the Coral-Taken	compiled	round-trip	
 Gorbag of Minas Morgul	verified		
 Gore Swine	verified		
 Gore Vassal	verified		
@@ -13027,7 +13028,7 @@ Hobgoblin Bandit Lord	verified
 Hobgoblin Captain	verified		
 Hobgoblin Dragoon	verified		
 Hobgoblin, Mantled Marauder	verified		
-Hofri Ghostforge	compiled	round-trip	
+Hofri Ghostforge	verified		
 Hog-Monkey	verified		
 Hog-Monkey Rampage	compiled	round-trip; structure (1 of 1 unexercised)	
 Hogaak, Arisen Necropolis	verified		
@@ -13302,7 +13303,7 @@ Humility	verified
 Humongulus	verified		
 Humpback Whales	verified		
 Hunding Gjornersen	verified		
-Hundred-Battle Veteran	compiled	round-trip; structure (1 of 3 unexercised)	
+Hundred-Battle Veteran	compiled	round-trip; structure (1 of 2 unexercised)	
 Hundred-Handed One	round-trip	structure (1 of 4 unexercised)	
 Hundred-Talon Kami	verified		
 Hundred-Talon Strike	verified		
@@ -17074,7 +17075,7 @@ Massacre Girl	verified
 Massacre Girl, Known Killer	verified		
 Massacre Girl, Most Wanted	round-trip	structure (2 of 2 unexercised)	
 Massacre Wurm	verified		
-Massimo, the Magician	round-trip	structure (1 of 1 unexercised)	
+Massimo, the Magician	verified		
 Massive Might	verified		
 Massive Raid	verified		
 Master Apothecary	verified		
@@ -18222,7 +18223,7 @@ Mox Ruby	verified
 Mox Sapphire	verified		
 Mox Tantalite	verified		
 Moxite Refinery	verified		
-Mr. Foxglove	compiled	round-trip	
+Mr. Foxglove	verified		
 Mr. House, President and CEO	compiled	round-trip	
 Mr. Orfeo, the Boulder	verified		
 Mr. Spock, Science Officer	verified		
@@ -22913,7 +22914,7 @@ Rolling Thunder	verified
 Rom and Leeta, Unlikely Pair	round-trip	structure (1 of 1 unexercised)	
 Romana II	verified		
 Romantic Rendezvous	verified		
-Romulan Bird-of-Prey	compiled	round-trip; structure (2 of 4 unexercised)	
+Romulan Bird-of-Prey	verified		
 Romulus	verified		
 Rona's Vortex	verified		
 Rona, Disciple of Gix	verified		
@@ -23108,7 +23109,7 @@ Ruins of Trokair	verified
 Rukarumel, Biologist	verified		
 Rukh Egg	verified		
 Rule of Law	verified		
-Rules of Acquisition	compiled	round-trip; structure (1 of 1 unexercised)	
+Rules of Acquisition	compiled	round-trip	
 Rulik Mons, Warren Chief	compiled	round-trip	
 Rumble Arena	verified		
 Rumbleweed	verified		
@@ -23554,7 +23555,7 @@ Sarah Jane Smith	round-trip	structure (1 of 2 unexercised)
 Sarcatog	verified		
 Sarcomancy	verified		
 Sarcomite Myr	verified		
-Sarcophagus, Ship of the Dead	compiled	round-trip; structure (1 of 4 unexercised)	
+Sarcophagus, Ship of the Dead	verified		
 Sardian Avenger	round-trip	structure (1 of 4 unexercised)	
 Sardian Cliffstomper	verified		
 Sarek, Federation Ambassador	unsupported	compiled (1 unsupported)	
@@ -26821,7 +26822,7 @@ Stonybrook Banneret	verified
 Stonybrook Schoolmaster	verified		
 Stop Cold	verified		
 Storage Matrix	verified		
-Storied Veteran	compiled	round-trip	
+Storied Veteran	verified		
 Storm Caller	verified		
 Storm Cauldron	compiled	round-trip	
 Storm Crow	verified		
@@ -28525,7 +28526,7 @@ The Super Hero Civil War	round-trip	structure (2 of 3 unexercised)
 The Surgical Bay	verified		
 The Swarmlord	round-trip	structure (2 of 2 unexercised)	
 The Swarmweaver	verified		
-The Sword of Kahless	round-trip	structure (1 of 2 unexercised)	
+The Sword of Kahless	verified		
 The Tabernacle at Pendrell Vale	verified		
 The Tale of Tamiyo	verified		
 The Tarrasque	compiled	round-trip	
@@ -28580,7 +28581,7 @@ The Witch's Vanity	round-trip	structure (3 of 3 unexercised)
 The Wondrous Wasp	verified		
 The World Spell	round-trip	structure (2 of 3 unexercised)	
 The World Tree	verified		
-The Wrath of Khan	round-trip	structure (3 of 3 unexercised)	
+The Wrath of Khan	round-trip	structure (1 of 3 unexercised)	
 The Wretched	verified		
 Theater of Horrors	compiled	round-trip	
 Theft of Dreams	verified		
@@ -29055,7 +29056,7 @@ Timetwister	verified
 Timid Drake	verified		
 Timid Shieldbearer	verified		
 Timin, Youthful Geist	verified		
-Timothar, Baron of Bats	compiled	round-trip	
+Timothar, Baron of Bats	verified		
 Tin Street Dodger	verified		
 Tin Street Gossip	verified		
 Tin Street Hooligan	verified		
@@ -29344,7 +29345,7 @@ Tracker	verified
 Tracker's Instincts	verified		
 Tractor Beam	verified		
 Trade Caravan	verified		
-Trade Route Envoy	compiled	round-trip	
+Trade Route Envoy	verified		
 Trade Routes	round-trip	structure (2 of 2 unexercised)	
 Trade Secrets	compiled	round-trip; structure (1 of 1 unexercised)	
 Trade the Helm	verified		
@@ -29526,7 +29527,7 @@ Trespasser's Curse	verified
 Trespassing Souleater	verified		
 Tresserhorn Sinks	verified		
 Tresserhorn Skyknight	verified		
-Tresserhorn's Lord, Returned	compiled	round-trip; structure (1 of 4 unexercised)	
+Tresserhorn's Lord, Returned	verified		
 Trestle Troll	verified		
 Treva's Attendant	verified		
 Treva's Charm	verified		
@@ -29864,8 +29865,8 @@ U.S.S. Enterprise-C, Time-Tossed	round-trip	structure (1 of 3 unexercised)
 U.S.S. Enterprise-D, Galaxy-Class	verified		
 U.S.S. Enterprise-E, Sovereign	verified		
 U.S.S. Excelsior, Cutting Edge	round-trip	structure (1 of 3 unexercised)	
-U.S.S. Farragut, Bold Explorer	round-trip	structure (1 of 3 unexercised)	
-U.S.S. Prometheus, Prototype	compiled	round-trip; structure (2 of 3 unexercised)	
+U.S.S. Farragut, Bold Explorer	verified		
+U.S.S. Prometheus, Prototype	compiled	round-trip	
 U.S.S. Reliant, From Hell's Heart	round-trip	structure (1 of 3 unexercised)	
 U.S.S. Stargazer, Here and There	round-trip	structure (1 of 2 unexercised)	
 U.S.S. Voyager, Lone Wanderer	compiled	round-trip; structure (1 of 3 unexercised)	

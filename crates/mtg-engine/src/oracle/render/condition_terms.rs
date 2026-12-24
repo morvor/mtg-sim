@@ -135,6 +135,13 @@ impl Renderer<'_> {
             }
         }
         match c {
+            // "If you don't draw a card this way" (`draw_rules::you_drew_none_this_way`).
+            Condition::Compare(Value::CountSel(sel), Cmp::Eq, Value::Const(0))
+                if matches!(sel.as_ref(), Sel::Matching(s, Filter::OwnedBy(PlayerRel::You))
+                    if matches!(s.as_ref(), Sel::Var(v) if *v == crate::draw_rules::DRAWN_THIS_WAY)) =>
+            {
+                Some("you {alt:don't draw a card|didn't draw cards} this way".into())
+            }
             Condition::Compare(Value::CountSel(sel), Cmp::Ge, Value::Const(n))
                 if matches!(sel.as_ref(), Sel::Matching(s, Filter::Custom(q))
                     if matches!(s.as_ref(), Sel::TriggerObjects)

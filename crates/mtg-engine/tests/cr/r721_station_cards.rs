@@ -170,3 +170,42 @@ fn the_station_ability_can_always_be_activated() {
     t.answer_choose(P0, &[Entity::Object(ogre)]);
     assert!(t.activate(P0, rammer, 0, &[]).is_err());
 }
+
+/// U.S.S. Prometheus, Prototype ({5}, 6/6 box): "It's an artifact creature at 4+. 4+ |
+/// Flying. 8+ | Whenever ~ deals combat damage to an opponent, it deals that much damage
+/// to each other opponent." The box belongs to the first striation, not the last.
+const PROMETHEUS: &str = "U.S.S. Prometheus, Prototype";
+
+#[test]
+fn a_power_and_toughness_box_belongs_to_its_own_striation() {
+    cr!("722.2", "722.2b");
+    supported(PROMETHEUS);
+    let mut t = TestGame::new(3);
+    let ship = t.battlefield(P0, PROMETHEUS);
+    charge(&mut t, ship, 3);
+    assert!(!t.obj(ship).chars.is_creature());
+    assert!(!t.obj(ship).chars.has_keyword(KeywordKind::Flying));
+    charge(&mut t, ship, 4);
+    assert!(t.obj(ship).chars.is_creature());
+    assert!(t.obj(ship).chars.has_keyword(KeywordKind::Flying));
+    assert_eq!(t.pt(ship), (6, 6));
+    // Without the ability of its last striation.
+    t.attack(&[(ship, Entity::Player(P1))], &[]);
+    t.resolve_all();
+    assert_eq!((t.life(P1), t.life(P2)), (14, 20));
+}
+
+#[test]
+fn prometheuss_damage_to_the_others_isnt_combat_damage() {
+    cr!("120.2b", "722.2a");
+    ruling!(
+        "U.S.S. Prometheus, Prototype",
+        "is not combat damage and thus doesn't cause the ability to trigger again"
+    );
+    let mut t = TestGame::new(3);
+    let ship = t.battlefield(P0, PROMETHEUS);
+    charge(&mut t, ship, 8);
+    t.attack(&[(ship, Entity::Player(P1))], &[]);
+    t.resolve_all();
+    assert_eq!((t.life(P1), t.life(P2)), (14, 14));
+}

@@ -799,8 +799,11 @@ pub fn parse_object_phrase(s: &str) -> Option<(Filter, bool, &str)> {
             let cw2 = cw.trim_end_matches(',');
             if matches!(cw2, "card" | "cards")
                 && matches!(heads.last(), Some(Filter::And(v)) if v.len() == 2
-                    // "Dragon creature card", "artifact creature card".
-                    && matches!(v[0], Filter::Subtype(_) | Filter::Type(_))
+                    // "Dragon creature card", "artifact creature card", "Klingon or Warrior
+                    // creature card" (the type goes with every subtype of the list).
+                    && (matches!(v[0], Filter::Subtype(_) | Filter::Type(_))
+                        || matches!(&v[0], Filter::Or(o)
+                            if o.iter().all(|x| matches!(x, Filter::Subtype(_)))))
                     && matches!(v[1], Filter::Type(_)))
             {
                 if cw2 == "cards" {
