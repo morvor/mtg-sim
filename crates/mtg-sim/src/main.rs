@@ -51,6 +51,7 @@ use mtg_sim::checks;
 mod coverage;
 mod decks;
 mod every_card;
+mod exact;
 mod exhaustive;
 mod properties;
 mod runner;
@@ -277,6 +278,7 @@ fn main() {
             draft: Default::default(),
             focus: None,
             usage: None,
+            exact: None,
         };
         let Some(outcome) = play(
             spec,

@@ -25,12 +25,14 @@ pub mod agent;
 pub mod decks;
 pub mod describe;
 pub mod events;
+pub mod exact;
 pub mod external;
 pub mod hidden;
 pub mod legal;
 pub mod replay;
 pub mod request;
 pub mod session;
+pub mod shown;
 pub mod view;
 pub mod visibility;
 

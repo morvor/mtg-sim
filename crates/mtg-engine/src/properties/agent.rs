@@ -411,6 +411,9 @@ pub struct AgentState {
     /// The probability of answering a decision with a malformed answer
     /// ([`super::choices::malformed`]), which the engine must replace with its default.
     pub invalid_rate: f64,
+    /// The probability of conceding at a priority decision, so that players leave a
+    /// multiplayer game that goes on without them (CR 104.3a, 800.4).
+    pub concede_rate: f64,
     /// The turn and step of the latest priority decision and the actions taken in it (see
     /// [`crate::agents::RandomAgent`]).
     acted: (u32, Step, Vec<String>),
@@ -429,6 +432,7 @@ impl AgentState {
             illegal_rate: 0.0,
             mulligan_rate: 0.1,
             invalid_rate: 0.0,
+            concede_rate: 0.0,
             acted: (0, Step::Untap, vec![]),
         }
     }
@@ -656,6 +660,9 @@ impl AgentState {
             .map(|a| (canon.action(g, a), a))
             .collect();
         legal.sort_by(|x, y| x.0.cmp(&y.0));
+        if self.concede_rate > 0.0 && self.rng.gen_bool(self.concede_rate) {
+            return Answer::Action(Action::Concede);
+        }
         if self.illegal_rate > 0.0 && self.rng.gen_bool(self.illegal_rate) {
             let mut other: Vec<(String, Action)> = conceivable_actions(g, p)
                 .into_iter()

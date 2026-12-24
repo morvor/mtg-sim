@@ -36,10 +36,10 @@ pub fn sandbox(g: &Game, agent: impl Fn(PlayerId) -> Box<dyn Agent>) -> Game {
 /// A chooser for trying an action: the cheapest choices where the engine's default may
 /// be too ambitious (X = 0, no optional costs, as few targets as allowed but at least
 /// one), the engine's default otherwise.
-struct CheapestAgent {
+pub(crate) struct CheapestAgent {
     /// Pay each optional cost as often as it can be paid, instead of as seldom: some spells
     /// have legal targets, or can be paid for, only then.
-    optional_costs: bool,
+    pub(crate) optional_costs: bool,
 }
 
 impl Agent for CheapestAgent {

@@ -1,0 +1,1040 @@
+//! Legal-action exactness (CR 117.1, 601.2, 602.2, 305, 116.2; `docs/PROPERTIES.md`,
+//! property 9): what a player is offered at priority can be taken, and what isn't offered
+//! can't be, for a reason the rules give. Checked by `mtg-sim --properties --property
+//! actions`, by `mtg-sim --every-card --exact N` and by `tests/exact_actions.rs`.
+//!
+//! [`check`] looks at one priority decision. For everything the player could try (casting
+//! each card of theirs in a public zone or their hand, activating each activated ability of
+//! each object, playing each land, turning permanents face up, suspending, foretelling and
+//! plotting) it compares three things, on copies of the game:
+//!
+//! * whether the action is **listed** (`Game::legal_actions`, and the mana abilities);
+//! * whether it can be **taken**: performed with the engine's own payment and several ways of
+//!   making the choices. An activation skips the check the list uses
+//!   (`Game::activate_ability_unchecked`), which would make the two agree whatever the check
+//!   says;
+//! * the **reasons** the rules give against it ([`Reasons`]), worked out here from the Oracle
+//!   text, the printed types and the public state of the game (whose turn it is, the step,
+//!   the stack, what's tapped), never from the engine's compiled abilities or its checks.
+//!   A *hard* reason rules the action out (a sorcery on another player's turn, CR 307.1); a
+//!   *soft* one may (an object says "can't cast"), and is only counted.
+//!
+//! It does so twice: in the game as it is, and in a copy whose player has plenty of mana of
+//! every type in their pool, so that what's in every hand is judged on more than its cost.
+//! When only the mana makes the difference, the player's mana abilities are activated one by
+//! one instead (CR 605.3a), in several orders: a spell or ability that can then be paid for
+//! should have been listed.
+
+use crate::legal::{can_take, mana_ability_actions, sandbox, CheapestAgent};
+use mtg_engine::ability::{Ability, AbilityKind};
+use mtg_engine::agents::RandomAgent;
+use mtg_engine::casting::{castable_faces, face_method};
+use mtg_engine::decision::{Action, Agent, Answer, Decision, PassiveAgent, SpecialAction};
+use mtg_engine::keywords::KeywordKind;
+use mtg_engine::mana::{Mana, ManaType};
+use mtg_engine::object::{CastMethod, Characteristics, FaceState, Zone};
+use mtg_engine::properties::layer_order;
+use mtg_engine::types::CardType;
+use mtg_engine::card::CardDef;
+use mtg_engine::{Game, GameConfig, ObjectId, PlayerId};
+use rand::seq::SliceRandom;
+use rand::SeedableRng;
+use rand_chacha::ChaCha8Rng;
+use std::collections::BTreeMap;
+use std::sync::{Arc, Mutex};
+
+/// How many differently-seeded random choosers an action is tried with after the engine's
+/// defaults and the cheapest choices.
+const TRIES: u64 = 4;
+/// Orders in which the player's mana abilities are activated by hand.
+const MANA_ORDERS: u64 = 4;
+
+/// Something the property finds wrong.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Finding {
+    pub kind: Kind,
+    /// The card and what was tried with it.
+    pub subject: String,
+    pub detail: String,
+}
+
+/// What's wrong.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Kind {
+    /// It can be taken, isn't listed, and nothing in the rules is against it.
+    NotOffered,
+    /// It isn't listed, but can be paid for once mana abilities are activated by hand.
+    NotOfferedForItsCost,
+    /// Neither listed nor possible, and no reason for that was found.
+    Unexplained,
+    /// It's listed, and a rule forbids it.
+    OfferedAgainstARule,
+    /// It's listed and can't be taken, even with plenty of mana.
+    OfferedButImpossible,
+    /// It's listed, and only plenty of mana would pay for it.
+    OfferedButUnpayable,
+    /// It's listed and can be taken, but `mtg_api::legal` leaves it out.
+    DroppedByTheApi,
+    /// It could be taken though a rule forbids it.
+    TakenAgainstARule,
+    /// Characteristics depend on the order objects and effects are listed in (property 10,
+    /// `mtg_engine::properties::layer_order`).
+    OrderDependent,
+}
+
+/// What was checked.
+#[derive(Clone, Debug, Default)]
+pub struct Summary {
+    pub decisions: u64,
+    /// Things tried, in both copies.
+    pub tried: u64,
+    pub listed: u64,
+    /// The listed ones the engine's default choices complete.
+    pub by_default: u64,
+    /// Objects whose characteristics were computed again in another order (property 10).
+    pub reordered: u64,
+    /// Why unlisted ones aren't possible: counts by reason.
+    pub reasons: BTreeMap<String, u64>,
+    /// For the reasons that need a look at the card: the cards.
+    pub to_look_at: BTreeMap<(String, String), u64>,
+}
+
+impl Summary {
+    pub fn merge(&mut self, o: &Summary) {
+        self.decisions += o.decisions;
+        self.tried += o.tried;
+        self.listed += o.listed;
+        self.by_default += o.by_default;
+        self.reordered += o.reordered;
+        for (k, n) in &o.reasons {
+            *self.reasons.entry(k.clone()).or_default() += n;
+        }
+        for (k, n) in &o.to_look_at {
+            *self.to_look_at.entry(k.clone()).or_default() += n;
+        }
+    }
+
+    fn because(&mut self, reason: &str, subject: &str, look: bool) {
+        *self.reasons.entry(reason.to_string()).or_default() += 1;
+        if look {
+            let k = (reason.to_string(), subject.to_string());
+            *self.to_look_at.entry(k).or_default() += 1;
+        }
+    }
+}
+
+/// The reasons the rules give against an action.
+#[derive(Clone, Debug, Default)]
+struct Reasons {
+    hard: Vec<&'static str>,
+    soft: Vec<&'static str>,
+}
+
+/// One thing to try.
+struct Candidate {
+    action: Action,
+    subject: String,
+    /// Its Oracle text, lowercased: the ability's, or the face's.
+    text: String,
+    reasons: Reasons,
+    /// The text has a cost, or a choice that must be made, other than mana.
+    other_cost: bool,
+    /// A cast or activation whose absence of a reason can be judged (not one the keyword's
+    /// own rules, unread here, may forbid).
+    judged: bool,
+}
+
+/// Plenty of mana in `p`'s pool.
+fn enrich(g: &mut Game, p: PlayerId) {
+    for ty in ManaType::ALL {
+        for _ in 0..25 {
+            let mut m = Mana::new(ty);
+            m.snow = true;
+            g.players[p.0 as usize].mana_pool.add(m);
+        }
+    }
+}
+
+fn perform(g: &mut Game, p: PlayerId, a: &Action) -> bool {
+    match a {
+        Action::Activate { source, ability } => g
+            .activate_ability_unchecked(p, *source, *ability)
+            .is_ok(),
+        _ => g.perform_action(p, a.clone()).is_ok(),
+    }
+}
+
+/// Whether the engine's defaults complete the action, and whether anything tried does.
+fn take(g: &Game, p: PlayerId, a: &Action, tries: u64) -> (bool, bool) {
+    if perform(&mut sandbox(g, |_| Box::new(PassiveAgent)), p, a) {
+        return (true, true);
+    }
+    for optional_costs in [false, true] {
+        let mut c = sandbox(g, |q| -> Box<dyn Agent> {
+            if q == p {
+                Box::new(CheapestAgent { optional_costs })
+            } else {
+                Box::new(PassiveAgent)
+            }
+        });
+        if perform(&mut c, p, a) {
+            return (false, true);
+        }
+    }
+    let any = (0..tries).any(|s| {
+        let mut c = sandbox(g, |q| {
+            Box::new(RandomAgent::new(7_000 + s * 13 + u64::from(q.0)))
+        });
+        perform(&mut c, p, a)
+    });
+    (false, any)
+}
+
+/// Whether `p` can take `a` once they've activated mana abilities by hand, one at a time
+/// (CR 605.3a), in several random orders; what was activated.
+fn take_with_mana_by_hand(g: &Game, p: PlayerId, a: &Action) -> Option<String> {
+    for s in 0..MANA_ORDERS {
+        let mut rng = ChaCha8Rng::seed_from_u64(s);
+        let mut c = sandbox(g, |q| {
+            Box::new(RandomAgent::new(500 + s * 17 + u64::from(q.0)))
+        });
+        let mut used = Vec::new();
+        for _ in 0..25 {
+            let mut m = mana_ability_actions(&c, p);
+            m.shuffle(&mut rng);
+            let before = c.player(p).mana_pool.total();
+            let Some(next) = m.into_iter().find(|m| {
+                let mut t = c.clone();
+                t.perform_action(p, m.clone()).is_ok()
+                    && t.player(p).mana_pool.total() > before
+                    && t.result.is_none()
+                    && t.stack.len() == c.stack.len()
+            }) else {
+                break;
+            };
+            if c.perform_action(p, next.clone()).is_err() {
+                break;
+            }
+            if let Action::Activate { source, .. } = next {
+                used.push(g.try_obj(source).map_or("?".into(), |o| o.chars.name.to_string()));
+            }
+            if take(&c, p, a, 1).1 {
+                return Some(used.join(", "));
+            }
+        }
+    }
+    None
+}
+
+/// The Oracle texts, lowercased, of everything public that could affect what a player may
+/// do: permanents, emblems and other objects in the command zone, spells and abilities.
+fn public_texts(g: &Game) -> Vec<String> {
+    let mut v = Vec::new();
+    for id in g.battlefield.iter().chain(&g.command).chain(&g.stack) {
+        let o = g.obj(*id);
+        v.push(o.chars.rules_text.to_lowercase());
+        v.extend(o.chars.abilities.iter().map(|a| a.text.to_lowercase()));
+    }
+    v
+}
+
+/// What's known about the game as a whole, for the reasons.
+struct Board {
+    texts: Vec<String>,
+    /// The player could cast a sorcery now (CR 307.1): a main phase of their turn, the
+    /// stack empty.
+    sorcery: bool,
+    /// Effects that aren't of an object there now may forbid or allow something.
+    effects: bool,
+    split_second: bool,
+}
+
+impl Board {
+    fn new(g: &Game, p: PlayerId) -> Board {
+        Board {
+            texts: public_texts(g),
+            sorcery: g.turn.active == p && g.turn.step.is_main() && g.stack.is_empty(),
+            effects: !g.rule_effects.is_empty() || !g.player_effects.is_empty(),
+            // CR 702.61a-b.
+            split_second: g.stack.iter().any(|s| {
+                let o = g.obj(*s);
+                o.is_spell() && o.has_keyword(KeywordKind::SplitSecond)
+            }),
+        }
+    }
+
+    fn says(&self, words: &[&str]) -> bool {
+        self.texts.iter().any(|t| words.iter().any(|w| t.contains(w)))
+    }
+}
+
+/// The reasons against casting `card` with the characteristics `ch` (CR 601.3).
+fn cast_reasons(
+    g: &Game,
+    p: PlayerId,
+    b: &Board,
+    card: ObjectId,
+    ch: &Characteristics,
+    method: &CastMethod,
+) -> Reasons {
+    let mut r = Reasons::default();
+    let text = ch.rules_text.to_lowercase();
+    if ch.is_land() {
+        r.hard.push("a land can't be cast (305.9)");
+    }
+    if ch.mana_cost.is_none() && matches!(method, CastMethod::Normal | CastMethod::Half(_)) {
+        r.hard.push("no mana cost (118.6)");
+    }
+    if b.split_second {
+        r.hard.push("split second (702.61a)");
+    }
+    let instant = ch.is(CardType::Instant) || ch.has_keyword(KeywordKind::Flash);
+    if !instant && !b.sorcery {
+        // Effects of spells that have resolved ("the next creature spell you cast this turn
+        // can be cast as though it had flash") are in the game's lists.
+        let flash = text.contains("flash")
+            || text.contains("any time you could cast an instant")
+            || b.says(&["flash", "any time you could cast an instant"])
+            || !g.next_spell_effects.is_empty()
+            || b.effects;
+        if flash {
+            r.soft.push("timing, unless something gives it flash");
+        } else {
+            r.hard.push("not when a sorcery could be cast (117.1a, 307.1)");
+        }
+    }
+    if ch.is_legendary() && (ch.is(CardType::Instant) || ch.is(CardType::Sorcery)) {
+        let legend = g.permanents().any(|o| {
+            o.controller == p
+                && o.chars.is_legendary()
+                && (o.chars.is_creature() || o.chars.is(CardType::Planeswalker))
+        });
+        if !legend {
+            r.hard.push("a legendary spell without a legendary creature (205.4e)");
+        }
+    }
+    let own = ["cast this spell only", "can't be cast", "can't cast", "cast ~ only"];
+    if own.iter().any(|w| text.contains(w)) {
+        r.soft.push("its own text restricts casting it");
+    }
+    let others = [
+        "can't cast",
+        "can't be cast",
+        "can cast spells only",
+        "cast spells only",
+        "can't play",
+        "can't enter",
+        "can cast no more",
+    ];
+    if b.says(&others) || b.effects {
+        r.soft.push("another object or effect may forbid it");
+    }
+    if g.obj(card).zone != Zone::Hand(p) {
+        r.soft.push("not in the player's hand");
+    }
+    r
+}
+
+/// The cost of an activated ability as its text has it: what's before the colon.
+fn cost_text(a: &str) -> Option<&str> {
+    let mut quoted = false;
+    for (i, c) in a.char_indices() {
+        match c {
+            '"' | '“' | '”' => quoted = !quoted,
+            ':' if !quoted => return Some(&a[..i]),
+            _ => {}
+        }
+    }
+    None
+}
+
+/// Whether a cost's text has something other than mana symbols and {T} to pay.
+fn has_other_cost(cost: &str) -> bool {
+    // An ability word or flavor word ("Metalcraft — {2}, {T}").
+    let cost = cost.rsplit('—').next().unwrap_or(cost);
+    let mut depth = 0;
+    cost.to_lowercase().replace("{q}", "untap").chars().any(|c| {
+        match c {
+            '{' => depth += 1,
+            '}' => depth -= 1,
+            _ => {}
+        }
+        depth == 0 && c.is_alphanumeric()
+    })
+}
+
+/// The reasons against activating `a`, an activated ability of `src` (CR 602.2, 602.5).
+fn activation_reasons(g: &Game, p: PlayerId, b: &Board, src: ObjectId, a: &Ability) -> Reasons {
+    let mut r = Reasons::default();
+    let o = g.obj(src);
+    let text = a.text.to_lowercase();
+    let cost = cost_text(&text);
+    let AbilityKind::Activated(act) = &a.kind else {
+        return r;
+    };
+    // Whose ability it is (CR 602.2).
+    let who = if o.zone == Zone::Battlefield {
+        o.controller
+    } else {
+        o.owner
+    };
+    let named = [
+        "any player may activate",
+        "any opponent may activate",
+        "only your opponents may activate",
+        "only any opponent may activate",
+        "may activate this ability",
+        "can activate this ability",
+    ];
+    let anyone = named.iter().any(|w| text.contains(w));
+    if anyone {
+        r.soft.push("who may activate it");
+    } else if who != p {
+        if b.says(&["may activate", "can activate"]) || b.effects {
+            r.soft.push("another player's ability, unless something allows it");
+        } else {
+            r.hard.push("another player's ability (602.2)");
+        }
+    }
+    // Where it functions (CR 113.6, 113.6m): the battlefield, unless its text says it
+    // works from somewhere else.
+    let elsewhere = ["graveyard", "your hand", "discard this card", "discard ~", "exile"]
+        .iter()
+        .any(|w| text.contains(w))
+        || cost.is_none();
+    if o.zone != Zone::Battlefield {
+        if elsewhere || o.zone == Zone::Command {
+            r.soft.push("where it functions");
+        } else {
+            r.hard.push("it functions on the battlefield (113.6)");
+        }
+    } else if elsewhere {
+        r.soft.push("where it functions");
+    }
+    if o.phased_out {
+        r.hard.push("phased out (702.26b)");
+    }
+    if b.split_second && !act.is_mana_ability {
+        r.hard.push("split second (702.61b)");
+    }
+    match cost {
+        Some(c) => {
+            let sick = o.summoning_sick
+                && o.chars.is_creature()
+                && !o.has_keyword(KeywordKind::Haste);
+            if c.contains("{t}") && o.tapped {
+                r.hard.push("tapped (107.5)");
+            }
+            if c.contains("{q}") && !o.tapped {
+                r.hard.push("untapped (107.6)");
+            }
+            if (c.contains("{t}") || c.contains("{q}")) && sick && o.zone == Zone::Battlefield {
+                if b.says(&["haste", "summoning sick"]) || b.effects {
+                    r.soft.push("came under control this turn");
+                } else {
+                    r.hard.push("came under control this turn (302.6)");
+                }
+            }
+        }
+        None => r.soft.push("a keyword's ability"),
+    }
+    let sorcery_only = text.contains("activate only as a sorcery")
+        || text.contains("activate this ability only any time you could cast a sorcery")
+        || loyalty(&text);
+    if sorcery_only && !b.sorcery {
+        if b.says(&["instant", "flash", "any player's turn"]) || b.effects {
+            r.soft.push("sorcery timing, unless something changes it");
+        } else {
+            r.hard.push("not when a sorcery could be cast (602.5d, 606.3)");
+        }
+    }
+    if loyalty(&text) && o.loyalty_activations_this_turn.values().sum::<u32>() > 0 {
+        if b.says(&["loyalty abilit", "twice"]) || b.effects {
+            r.soft.push("a second loyalty ability this turn");
+        } else {
+            r.hard.push("a second loyalty ability this turn (606.3)");
+        }
+    }
+    let once = text.contains("activate only once each turn");
+    if once && o.activations_this_turn.get(&a.uid).copied().unwrap_or(0) > 0 {
+        r.hard.push("activated once this turn (602.5b)");
+    }
+    let yours = text.contains("activate only during your turn");
+    if yours && g.turn.active != p {
+        r.hard.push("only during your turn (602.5b)");
+    }
+    let limits = ["activate only", "activate no more", "activate this ability only"];
+    if limits.iter().any(|w| text.contains(w))
+        && !(once && text.matches("activate only").count() == 1)
+        && !(yours && text.matches("activate only").count() == 1)
+        && !text.contains("activate only as a sorcery.")
+        || text.contains("activate only as a sorcery and")
+        || text.contains("activate only as a sorcery.") && text.matches("activate").count() > 1
+    {
+        r.soft.push("its own \"activate only\"");
+    }
+    let others = [
+        "can't be activated",
+        "can't activate",
+        "activated abilities",
+        "abilities can't",
+        "can't use",
+    ];
+    if b.says(&others) || b.effects {
+        r.soft.push("another object or effect may forbid it");
+    }
+    r
+}
+
+/// Whether an ability's text is a loyalty ability's (CR 606.1): it starts with a loyalty
+/// symbol.
+fn loyalty(text: &str) -> bool {
+    let t = text.trim_start_matches('[');
+    let n = t.trim_start_matches(['+', '−', '-']);
+    let Some(first) = n.chars().next() else {
+        return false;
+    };
+    (first.is_ascii_digit() || first == 'x')
+        && n.find(':')
+            .is_some_and(|i| n[..i].trim_end_matches(']').len() <= 2)
+}
+
+/// The words for a target whose legality anyone can see: what follows "target" and whether an
+/// object or player is one.
+fn simple_target_exists(g: &Game, p: PlayerId, what: &str) -> Option<bool> {
+    // An object nothing protects from being the target: it says nothing about targets, no
+    // Aura, Equipment or effect could have given it hexproof, shroud or protection.
+    let open = |id: ObjectId| {
+        let o = g.obj(id);
+        !o.phased_out
+            && ![KeywordKind::Hexproof, KeywordKind::Shroud, KeywordKind::Protection]
+                .iter()
+                .any(|k| o.has_keyword(*k))
+            && !o.chars.rules_text.to_lowercase().contains("target")
+    };
+    let any = |f: &dyn Fn(&mtg_engine::object::GameObject) -> bool| {
+        g.battlefield.iter().any(|id| open(*id) && f(g.obj(*id)))
+    };
+    let foe = |q: PlayerId| q != p;
+    Some(match what {
+        "creature" => any(&|o| o.chars.is_creature()),
+        "creature you control" => any(&|o| o.chars.is_creature() && o.controller == p),
+        "creature an opponent controls" | "creature you don't control" => {
+            any(&|o| o.chars.is_creature() && foe(o.controller))
+        }
+        "nonland permanent" => any(&|o| !o.chars.is_land()),
+        "permanent" => any(&|_| true),
+        "artifact" => any(&|o| o.chars.is(CardType::Artifact)),
+        "enchantment" => any(&|o| o.chars.is(CardType::Enchantment)),
+        "land" => any(&|o| o.chars.is_land()),
+        "artifact or enchantment" => {
+            any(&|o| o.chars.is(CardType::Artifact) || o.chars.is(CardType::Enchantment))
+        }
+        "creature or planeswalker" => {
+            any(&|o| o.chars.is_creature() || o.chars.is(CardType::Planeswalker))
+        }
+        _ => return None,
+    })
+}
+
+/// Whether the text's targets are all ones [`simple_target_exists`] can judge, and exist.
+fn simple_targets_exist(g: &Game, p: PlayerId, text: &str) -> bool {
+    const PHRASES: [&str; 11] = [
+        "creature you control",
+        "creature an opponent controls",
+        "creature you don't control",
+        "creature or planeswalker",
+        "artifact or enchantment",
+        "nonland permanent",
+        "creature",
+        "permanent",
+        "artifact",
+        "enchantment",
+        "land",
+    ];
+    // The words that may follow without narrowing the choice.
+    const NEXT: [&str; 14] = [
+        ".", ",", ":", "'s", " gets", " gains", " loses", " until", " to its", " deals", " for",
+        " can't", " doesn't", " becomes",
+    ];
+    let mut seen = 0;
+    let mut rest = text;
+    while let Some(i) = rest.find("target") {
+        let before = &rest[..i];
+        rest = &rest[i + "target".len()..];
+        seen += 1;
+        // Several targets, or an earlier one's ("another target creature").
+        if seen > 1 || ["another ", "two ", "three ", "each ", "x "].iter().any(|w| before.ends_with(w))
+        {
+            return false;
+        }
+        let Some(after) = rest.strip_prefix(' ') else {
+            return false;
+        };
+        let Some(what) = PHRASES.iter().find(|w| {
+            after
+                .strip_prefix(**w)
+                .is_some_and(|n| NEXT.iter().any(|x| n.starts_with(x)))
+        }) else {
+            return false;
+        };
+        if simple_target_exists(g, p, what) != Some(true) {
+            return false;
+        }
+    }
+    seen == 1
+}
+
+/// The ways of casting a card its own keywords give it, without anything else to pay than
+/// mana, from the player's hand or their graveyard.
+const FROM_HAND: [KeywordKind; 7] = [
+    KeywordKind::Evoke,
+    KeywordKind::Dash,
+    KeywordKind::Blitz,
+    KeywordKind::Overload,
+    KeywordKind::Bestow,
+    KeywordKind::Cleave,
+    KeywordKind::Warp,
+];
+const FROM_GRAVEYARD: [KeywordKind; 6] = [
+    KeywordKind::Flashback,
+    KeywordKind::Disturb,
+    KeywordKind::Escape,
+    KeywordKind::JumpStart,
+    KeywordKind::Retrace,
+    KeywordKind::Harmonize,
+];
+
+/// Everything `p` could try to do, with the reasons against it.
+fn candidates(g: &Game, p: PlayerId) -> Vec<Candidate> {
+    let b = Board::new(g, p);
+    let mut out: Vec<Candidate> = Vec::new();
+    let me = g.player(p);
+    let own_cards = me
+        .hand
+        .iter()
+        .chain(&me.graveyard)
+        .chain(g.exile.iter().chain(&g.command).filter(|c| g.obj(**c).owner == p))
+        .copied();
+    for card in own_cards {
+        let o = g.obj(card);
+        if o.card.is_none() || o.face_down {
+            continue;
+        }
+        let in_hand = o.zone == Zone::Hand(p);
+        let mut ways: Vec<(CastMethod, FaceState, bool)> = Vec::new();
+        for f in castable_faces(g, card) {
+            ways.push((face_method(f), f, in_hand));
+        }
+        for k in o.chars.keywords() {
+            let known = (in_hand && FROM_HAND.contains(&k.kind))
+                || (o.zone == Zone::Graveyard(p) && FROM_GRAVEYARD.contains(&k.kind));
+            let m = CastMethod::Keyword(k.kind);
+            if !ways.iter().any(|w| w.0 == m) {
+                ways.push((m, FaceState::Front, known));
+            }
+        }
+        for (m, f, judged) in ways {
+            let mut ch = g.face_characteristics(card, f);
+            if f == FaceState::Front {
+                ch = o.chars.clone();
+            }
+            let text = ch.rules_text.to_lowercase();
+            let mut reasons = cast_reasons(g, p, &b, card, &ch, &m);
+            let mut other_cost = text.contains("additional cost") || text.contains("rather than pay");
+            if let CastMethod::Keyword(k) = &m {
+                if judged {
+                    reasons.soft.retain(|r| *r != "not in the player's hand");
+                }
+                other_cost |= matches!(
+                    k,
+                    KeywordKind::Escape | KeywordKind::JumpStart | KeywordKind::Retrace
+                ) || text.contains(&format!("{}—", k.name().to_lowercase()));
+            }
+            out.push(Candidate {
+                subject: format!("cast {} ({m:?}, {:?})", ch.name, o.zone.kind()),
+                action: Action::Cast {
+                    card,
+                    method: m,
+                },
+                text,
+                reasons,
+                other_cost,
+                judged,
+            });
+        }
+        if in_hand && o.chars.is_land() {
+            let mut r = Reasons::default();
+            let text = o.chars.rules_text.to_lowercase();
+            if !b.sorcery {
+                if text.contains("flash") || !g.next_spell_effects.is_empty() {
+                    r.soft.push("a land with flash");
+                } else {
+                    r.hard.push("not a main phase of their turn with an empty stack (305.1)");
+                }
+            }
+            if me.lands_played_this_turn > 0 {
+                let more = ["additional land", "any number of lands", "play two", "play three"];
+                if b.says(&more) || b.effects || me.land_plays > 1 {
+                    r.soft.push("a second land this turn");
+                } else {
+                    r.hard.push("a second land this turn (305.2)");
+                }
+            }
+            if b.says(&["can't play", "can't enter"]) || b.effects {
+                r.soft.push("another object or effect may forbid it");
+            }
+            out.push(Candidate {
+                action: Action::PlayLand { card },
+                subject: format!("play {}", o.chars.name),
+                text,
+                reasons: r,
+                other_cost: false,
+                judged: true,
+            });
+        }
+        if in_hand {
+            for k in o.chars.keywords() {
+                let mut r = cast_reasons(g, p, &b, card, &o.chars, &CastMethod::Free);
+                let sa = match k.kind {
+                    // CR 702.62a: any time they could begin to cast it.
+                    KeywordKind::Suspend => SpecialAction::Suspend { card },
+                    // CR 702.143a: any time they have priority during their turn.
+                    KeywordKind::Foretell => {
+                        r = Reasons::default();
+                        if g.turn.active != p {
+                            if b.says(&["foretell"]) {
+                                r.soft.push("foretelling on another player's turn");
+                            } else {
+                                r.hard.push("foretelling on another player's turn (702.143a)");
+                            }
+                        }
+                        SpecialAction::Foretell { card }
+                    }
+                    // CR 702.170a: a main phase of their turn, the stack empty.
+                    KeywordKind::Plot => {
+                        r = Reasons::default();
+                        if !b.sorcery {
+                            r.hard.push("plotting when no sorcery could be cast (702.170a)");
+                        }
+                        SpecialAction::Plot { card }
+                    }
+                    _ => continue,
+                };
+                out.push(Candidate {
+                    action: Action::Special(sa),
+                    subject: format!("{} {}", k.kind.name(), o.chars.name),
+                    text: String::new(),
+                    reasons: r,
+                    other_cost: false,
+                    judged: true,
+                });
+            }
+        }
+    }
+    // Permanents that were cast or turned face down with a cost to turn them face up (CR
+    // 702.37e, 702.168d).
+    for id in &g.battlefield {
+        let o = g.obj(*id);
+        if !o.face_down || o.phased_out {
+            continue;
+        }
+        let printed = o.card.as_ref().map(|c| c.front().chars.clone());
+        let cost = printed.as_ref().and_then(|c| {
+            c.keywords()
+                .into_iter()
+                .find(|k| {
+                    matches!(
+                        k.kind,
+                        KeywordKind::Morph | KeywordKind::Disguise
+                    )
+                })
+                .map(|k| k.kind)
+        });
+        let text = printed
+            .as_ref()
+            .map_or(String::new(), |c| c.rules_text.to_lowercase());
+        let mut r = Reasons::default();
+        if o.controller != p {
+            r.hard.push("another player's face-down permanent (116.2b)");
+        }
+        if b.says(&["can't be turned face up", "face up"]) || b.effects {
+            r.soft.push("another object or effect may forbid it");
+        }
+        let nonmana = ["morph—", "disguise—"].iter().any(|w| text.contains(w));
+        out.push(Candidate {
+            action: Action::Special(SpecialAction::TurnFaceUp { obj: *id }),
+            subject: format!(
+                "turn face up {}",
+                printed.as_ref().map_or("a token".into(), |c| c.name.to_string())
+            ),
+            text: String::new(),
+            reasons: r,
+            other_cost: nonmana,
+            judged: cost.is_some(),
+        });
+    }
+    let objects = g
+        .battlefield
+        .iter()
+        .chain(&me.hand)
+        .chain(&me.graveyard)
+        .chain(&g.exile)
+        .chain(&g.command)
+        .copied();
+    for id in objects {
+        let o = g.obj(id);
+        for a in &o.chars.abilities {
+            if !matches!(a.kind, AbilityKind::Activated(_)) {
+                continue;
+            }
+            let text = a.text.to_lowercase();
+            out.push(Candidate {
+                action: Action::Activate {
+                    source: id,
+                    ability: a.uid,
+                },
+                subject: format!("activate {}: \"{}\" ({:?})", o.chars.name, a.text, o.zone.kind()),
+                reasons: activation_reasons(g, p, &b, id, a),
+                other_cost: cost_text(&text).is_none_or(has_other_cost),
+                text,
+                judged: true,
+            });
+        }
+    }
+    out
+}
+
+/// What makes the list count on mana or objects a payment can't use twice or can't use for
+/// this spell (register `castability-is-optimistic`), if anything there does.
+fn optimism(g: &Game, p: PlayerId, c: &Candidate) -> Option<&'static str> {
+    let own: Vec<String> = g
+        .battlefield
+        .iter()
+        .filter(|id| g.obj(**id).controller == p)
+        .flat_map(|id| {
+            let ch = &g.obj(*id).chars;
+            std::iter::once(ch.rules_text.to_lowercase())
+                .chain(ch.abilities.iter().map(|a| a.text.to_lowercase()))
+        })
+        .collect();
+    let on_board = |w: &str| own.iter().any(|t| t.contains(w));
+    if on_board("spend this mana only") || on_board("can't be spent") {
+        return Some("mana only some spells may be paid with");
+    }
+    let tapped_for = ["convoke", "improvise", "delve", "waterbend"];
+    if tapped_for.iter().any(|w| c.text.contains(w) || on_board(w)) {
+        return Some("objects counted for mana and for convoke, improvise or delve");
+    }
+    if c.text.contains("less to cast if") || c.text.contains("less to cast for each target") {
+        return Some("a reduction that depends on a choice");
+    }
+    if on_board("more to cast") || on_board("less to cast") || on_board("less to activate") {
+        return Some("a change of costs that depends on a choice");
+    }
+    None
+}
+
+/// Checks the priority decision of `p` in `g`.
+pub fn check(g: &Game, p: PlayerId, sum: &mut Summary) -> Vec<Finding> {
+    let mut found = Vec::new();
+    sum.decisions += 1;
+    let real = sandbox(g, |_| Box::new(PassiveAgent));
+    let mut rich = real.clone();
+    enrich(&mut rich, p);
+    let listed_in = |g: &Game| {
+        let mut c = g.clone();
+        let mut v = c.legal_actions(p);
+        v.extend(mana_ability_actions(&c, p));
+        v
+    };
+    let (in_real, in_rich) = (listed_in(&real), listed_in(&rich));
+    for c in candidates(&real, p) {
+        let mut say = |kind, detail: String| {
+            found.push(Finding {
+                kind,
+                subject: c.subject.clone(),
+                detail,
+            })
+        };
+        let hard = !c.reasons.hard.is_empty();
+        let free_of_reasons = !hard && c.reasons.soft.is_empty();
+        let activation = matches!(c.action, Action::Activate { .. });
+        let (mut taken_real, mut taken_rich) = (false, false);
+        for (game, listed, taken, rich) in [
+            (&real, &in_real, &mut taken_real, false),
+            (&rich, &in_rich, &mut taken_rich, true),
+        ] {
+            sum.tried += 1;
+            let listed = listed.contains(&c.action);
+            sum.listed += u64::from(listed);
+            let what = if rich { "with plenty of mana" } else { "as it is" };
+            // (With a reason against it, one try is enough to see that it's refused.)
+            let tries = if listed { 12 } else { TRIES };
+            let (by_default, any) = if hard && !listed && !activation {
+                let t = perform(&mut game.clone(), p, &c.action);
+                (t, t)
+            } else {
+                take(game, p, &c.action, tries)
+            };
+            *taken = any;
+            if listed {
+                sum.by_default += u64::from(by_default);
+                if hard {
+                    say(
+                        Kind::OfferedAgainstARule,
+                        format!("{what}: {}", c.reasons.hard.join("; ")),
+                    );
+                } else if any && !by_default && !rich && !can_take(game, p, &c.action) {
+                    say(Kind::DroppedByTheApi, what.to_string());
+                } else if !any && rich {
+                    say(Kind::OfferedButImpossible, what.to_string());
+                }
+            } else if any && !activation && hard {
+                say(
+                    Kind::TakenAgainstARule,
+                    format!("{what}: {}", c.reasons.hard.join("; ")),
+                );
+            } else if any && free_of_reasons {
+                say(Kind::NotOffered, what.to_string());
+            } else if any && !activation {
+                // The engine's own way of casting has accepted it, whatever a text says.
+                say(
+                    Kind::NotOffered,
+                    format!("{what}; though: {}", c.reasons.soft.join("; ")),
+                );
+            }
+        }
+        let (listed, listed_rich) = (in_real.contains(&c.action), in_rich.contains(&c.action));
+        if listed && !taken_real && taken_rich && !hard {
+            match optimism(&real, p, &c) {
+                Some(why) => sum.because(&format!("listed, optimistic: {why}"), &c.subject, true),
+                None => say(Kind::OfferedButUnpayable, String::new()),
+            }
+        }
+        if listed && !listed_rich {
+            say(
+                Kind::Unexplained,
+                "listed, but not once there's more mana".into(),
+            );
+        }
+        if listed || taken_real {
+            if !listed && !free_of_reasons {
+                let r = c.reasons.hard.iter().chain(&c.reasons.soft);
+                for r in r {
+                    sum.because(r, &c.subject, !hard);
+                }
+            }
+            continue;
+        }
+        // Not listed and not possible. Why?
+        if hard {
+            sum.because(c.reasons.hard[0], &c.subject, false);
+        } else if taken_rich {
+            // Only the mana is missing.
+            match take_with_mana_by_hand(&real, p, &c.action) {
+                Some(with) if listed_rich => {
+                    say(Kind::NotOfferedForItsCost, format!("with mana of {with}"))
+                }
+                _ => sum.because("not enough mana", &c.subject, false),
+            }
+        } else if !c.judged {
+            sum.because("a way of casting it doesn't have now", &c.subject, false);
+        } else if !c.reasons.soft.is_empty() {
+            sum.because(c.reasons.soft[0], &c.subject, true);
+        } else if c.other_cost {
+            sum.because("a cost other than mana", &c.subject, true);
+        } else if c.text.contains("target") || c.text.starts_with("enchant ") || c.text.contains("\nenchant ") {
+            if simple_targets_exist(&real, p, &c.text) {
+                say(Kind::Unexplained, "it has a legal target".into());
+            } else {
+                sum.because("no legal target", &c.subject, true);
+            }
+        } else {
+            say(Kind::Unexplained, String::new());
+        }
+    }
+    found
+}
+
+/// What the agents of one game found.
+#[derive(Default)]
+pub struct Record {
+    pub summary: Summary,
+    /// Findings, with the turn of each.
+    pub findings: Vec<(u32, Finding)>,
+}
+
+/// Wraps an agent, checking every `every`th of its priority decisions: the actions
+/// ([`check`]) and the layers' independence from order.
+pub struct ExactAgent<A: Agent> {
+    pub inner: A,
+    every: u32,
+    seen: u32,
+    record: Arc<Mutex<Record>>,
+}
+
+impl<A: Agent> ExactAgent<A> {
+    pub fn new(inner: A, every: u32, record: Arc<Mutex<Record>>) -> Self {
+        ExactAgent {
+            inner,
+            every: every.max(1),
+            seen: 0,
+            record,
+        }
+    }
+}
+
+impl<A: Agent> Agent for ExactAgent<A> {
+    fn name(&self) -> &str {
+        self.inner.name()
+    }
+
+    fn decide(&mut self, g: &Game, p: PlayerId, d: &Decision) -> Answer {
+        if matches!(d, Decision::Priority { .. }) && g.result.is_none() {
+            self.seen += 1;
+            if self.seen % self.every == 0 {
+                let mut sum = Summary::default();
+                let mut found = check(g, p, &mut sum);
+                match layer_order::check(g, u64::from(self.seen), 2) {
+                    Ok(c) => sum.reordered += c.objects,
+                    Err(detail) => found.push(Finding {
+                        kind: Kind::OrderDependent,
+                        subject: String::new(),
+                        detail,
+                    }),
+                }
+                let mut r = self.record.lock().unwrap_or_else(|e| e.into_inner());
+                r.summary.merge(&sum);
+                for f in found {
+                    if !r.findings.iter().any(|(_, x)| *x == f) {
+                        r.findings.push((g.turn.number, f));
+                    }
+                }
+            }
+        }
+        self.inner.decide(g, p, d)
+    }
+}
+
+/// Plays the game of `config` and `decks` with random agents, checking every `every`th
+/// priority decision of each.
+pub fn check_game(
+    config: GameConfig,
+    decks: Vec<Vec<Arc<CardDef>>>,
+    seed: u64,
+    every: u32,
+) -> Record {
+    let record: Arc<Mutex<Record>> = Arc::default();
+    let agents: Vec<Box<dyn Agent>> = (0..decks.len() as u64)
+        .map(|i| {
+            let inner = RandomAgent::new(seed.wrapping_mul(31).wrapping_add(i));
+            Box::new(ExactAgent::new(inner, every, record.clone())) as Box<dyn Agent>
+        })
+        .collect();
+    let mut g = Game::new(config, decks, agents);
+    crate::prepare_game(&mut g);
+    g.run();
+    let mut r = record.lock().unwrap_or_else(|e| e.into_inner());
+    std::mem::take(&mut *r)
+}

@@ -3952,17 +3952,46 @@ impl Game {
         let AbilityKind::Activated(act) = &a.kind else {
             return Err(Illegal("not an activated ability".into()));
         };
-        let act = act.clone();
-        if !self.can_activate(p, src, &a, &act) {
+        if !self.can_activate(p, src, &a, act) {
             return Err(Illegal("can't activate".into()));
         }
+        self.begin_activation(p, src, &a, act)
+    }
+
+    /// [`Game::activate_ability`] without asking first whether the ability can be activated
+    /// ([`Game::can_activate`], which the list of legal actions asks too): whether it can be
+    /// completed, as far as its targets, choices and cost go. For the property that checks that
+    /// list (`mtg_api::exact`), not for playing.
+    #[doc(hidden)]
+    pub fn activate_ability_unchecked(
+        &mut self,
+        p: PlayerId,
+        src: ObjectId,
+        uid: u64,
+    ) -> Result<Option<ObjectId>, Illegal> {
+        self.check_actor_and_object(p, src)?;
+        let a = self.obj(src).chars.abilities.iter().find(|a| a.uid == uid);
+        let a = a.cloned().ok_or_else(|| Illegal("no such ability".into()))?;
+        match &a.kind {
+            AbilityKind::Activated(act) => self.begin_activation(p, src, &a, act),
+            _ => Err(Illegal("not an activated ability".into())),
+        }
+    }
+
+    fn begin_activation(
+        &mut self,
+        p: PlayerId,
+        src: ObjectId,
+        a: &Ability,
+        act: &ActivatedAbility,
+    ) -> Result<Option<ObjectId>, Illegal> {
         let snapshot = self.clone();
         self.special.casting += 1;
         self.special.activating.push((p, src, a.uid));
         if act.is_mana_ability {
             crate::kept_mana_abilities::begin(self, p, src, a.uid);
         }
-        let result = self.activate_inner(p, src, &a, &act);
+        let result = self.activate_inner(p, src, a, act);
         self.special.activating.pop();
         match result {
             Ok(r) => {

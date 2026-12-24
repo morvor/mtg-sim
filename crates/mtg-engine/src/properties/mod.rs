@@ -22,8 +22,12 @@
 //!
 //! * [`copies`]: a copy has the original's copiable values (CR 707), for every card, and
 //!   plays out as the original does;
+//! * [`copies_resolved`]: a copy of an ability or of an instant or sorcery spell does what
+//!   the original does (CR 707.10);
 //! * [`payment`]: the automatic mana payer against a brute-force search (CR 601.2g–h,
 //!   106, 107.4);
+//! * [`layer_order`]: characteristics don't depend on the order objects and effects are listed
+//!   in (CR 613.7, 613.8);
 //! * [`damage`]: the combat damage assignments the engine accepts against those the rules
 //!   allow (CR 510.1, 702.19).
 
@@ -31,7 +35,9 @@ pub mod agent;
 pub mod canon;
 pub mod choices;
 pub mod copies;
+pub mod copies_resolved;
 pub mod damage;
+pub mod layer_order;
 pub mod payment;
 
 pub use agent::{AgentState, PropertyAgent, Recorder};
@@ -58,6 +64,8 @@ pub struct GameSetup {
     pub illegal_rate: f64,
     /// See [`AgentState::invalid_rate`].
     pub invalid_rate: f64,
+    /// See [`AgentState::concede_rate`].
+    pub concede_rate: f64,
     /// The agents' choices from these bytes instead of seeded generators (a fuzzer's
     /// input): the agent of deck `i` reads every `n`th byte from byte `i` ([`ByteChoices`]),
     /// and then, if `then_random`, carries on with its seeded generator, otherwise answers
@@ -66,9 +74,8 @@ pub struct GameSetup {
     /// The game's configuration apart from its seed, starting player, limits and the
     /// players' generators (which [`build`] sets): the variant and its options (a
     /// multiplayer or Commander game, CR 806, 903). The default is a two-player game. Its
-    /// fields indexed by seat (`teams`, `player_ranges`, `top_of_library`) aren't rotated
-    /// with the decks, so they must be left empty (seat symmetry would compare games that
-    /// aren't the same game seated differently).
+    /// fields indexed by seat (`teams`, `player_ranges`, `top_of_library`) are by identity
+    /// here: they're rotated with the decks.
     pub config: GameConfig,
     /// The commanders of each deck, by identity (CR 903.3): names of cards in that deck,
     /// designated before the game starts. Empty: none.
@@ -89,6 +96,7 @@ impl GameSetup {
             max_actions: 4000,
             illegal_rate: 0.05,
             invalid_rate: 0.0,
+            concede_rate: 0.0,
             choice_bytes: None,
             config: GameConfig::default(),
             commanders: vec![],
@@ -101,12 +109,80 @@ impl GameSetup {
     }
 }
 
+/// A multiplayer variant to check the properties of whole games in (docs/PROPERTIES.md,
+/// property 12).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum GameKind {
+    /// A Free-for-All game with the limited range of influence option (CR 801, 806).
+    Range,
+    /// A Two-Headed Giant game (CR 810): shared team turns (CR 805) and life totals.
+    TwoHeadedGiant,
+    /// An Emperor game of two teams of three (CR 809).
+    Emperor,
+    /// A Grand Melee of eight players, with two turn markers (CR 807).
+    GrandMelee,
+}
+
+impl GameKind {
+    pub const ALL: [GameKind; 4] = [
+        GameKind::Range,
+        GameKind::TwoHeadedGiant,
+        GameKind::Emperor,
+        GameKind::GrandMelee,
+    ];
+
+    /// The name `mtg-sim --properties --kind` knows it by.
+    pub fn name(self) -> &'static str {
+        match self {
+            GameKind::Range => "range",
+            GameKind::TwoHeadedGiant => "2hg",
+            GameKind::Emperor => "emperor",
+            GameKind::GrandMelee => "grand-melee",
+        }
+    }
+
+    pub fn players(self) -> usize {
+        match self {
+            GameKind::Range => 5,
+            GameKind::TwoHeadedGiant => 4,
+            GameKind::Emperor => 6,
+            GameKind::GrandMelee => 8,
+        }
+    }
+
+    /// The configuration of a game of this kind (the fields indexed by seat by identity,
+    /// see [`GameSetup::config`]).
+    pub fn config(self) -> GameConfig {
+        match self {
+            GameKind::Range => GameConfig {
+                variant: crate::game::Variant::FreeForAll,
+                range_of_influence: Some(1),
+                ..Default::default()
+            },
+            GameKind::TwoHeadedGiant => GameConfig::two_headed_giant(vec![0, 0, 1, 1]),
+            GameKind::Emperor => GameConfig::emperor(vec![0, 0, 0, 1, 1, 1]),
+            GameKind::GrandMelee => GameConfig::grand_melee(),
+        }
+    }
+
+    /// The game of this kind with random decks: its players concede now and then, so that
+    /// some leave while the others play on (CR 800.4).
+    pub fn setup(self, decks: Vec<Vec<Arc<CardDef>>>, seed: u64) -> GameSetup {
+        let mut s = GameSetup::new(decks, seed);
+        s.config = self.config();
+        s.concede_rate = 0.002;
+        s
+    }
+}
+
 /// What a checked game did.
 #[derive(Clone, Debug, Default)]
 pub struct Summary {
     pub decisions: usize,
     pub turns: u32,
     pub result: String,
+    /// Players who had left the game when it ended.
+    pub left: usize,
     /// Reversed actions checked (for [`rollback_identity`]).
     pub rollbacks: u64,
     /// Of those, the reversals that kept library actions (CR 734.1).
@@ -140,12 +216,6 @@ fn agent_seed(seed: u64, identity: usize) -> u64 {
 /// `(i + rotation) % n`, so turn order is unchanged and deck 0 still goes first.
 pub fn build(setup: &GameSetup, rotation: usize, rec: Recording) -> Run {
     let n = setup.players();
-    debug_assert!(
-        setup.config.teams.is_none()
-            && setup.config.player_ranges.is_empty()
-            && setup.config.top_of_library.is_empty(),
-        "GameSetup::config fields indexed by seat aren't rotated"
-    );
     let identity: Vec<u8> = (0..n).map(|s| ((s + n - rotation % n) % n) as u8).collect();
     let config = GameConfig {
         seed: setup.seed,
@@ -158,6 +228,29 @@ pub fn build(setup: &GameSetup, rotation: usize, rec: Recording) -> Run {
                 .map(|i| agent_seed(setup.seed ^ 0x5eed, *i as usize + 1))
                 .collect(),
         ),
+        teams: setup.config.teams.as_ref().map(|t| {
+            identity
+                .iter()
+                .map(|i| t.get(*i as usize).copied().unwrap_or(*i))
+                .collect()
+        }),
+        player_ranges: setup
+            .config
+            .player_ranges
+            .iter()
+            .map(|(i, r)| (PlayerId(((i.idx() + rotation) % n) as u8), *r))
+            .collect(),
+        top_of_library: if setup.config.top_of_library.is_empty() {
+            vec![]
+        } else {
+            identity
+                .iter()
+                .map(|i| {
+                    let top = setup.config.top_of_library.get(*i as usize);
+                    top.cloned().unwrap_or_default()
+                })
+                .collect()
+        },
         ..setup.config.clone()
     };
     let decks: Vec<Vec<Arc<CardDef>>> = identity
@@ -182,6 +275,7 @@ pub fn build(setup: &GameSetup, rotation: usize, rec: Recording) -> Run {
             };
             s.illegal_rate = setup.illegal_rate;
             s.invalid_rate = setup.invalid_rate;
+            s.concede_rate = setup.concede_rate;
             Arc::new(Mutex::new(s))
         })
         .collect();
@@ -280,6 +374,7 @@ impl Run {
             decisions: r.lines.len(),
             turns: self.game.turn.number,
             result: r.canon.result(&self.game),
+            left: self.game.players.iter().filter(|p| p.left_game).count(),
             rollbacks: r.rollbacks_checked,
             rollbacks_keeping_library_actions: r.rollbacks_keeping_library_actions,
             rollbacks_keeping_mana_abilities: r.rollbacks_keeping_mana_abilities,

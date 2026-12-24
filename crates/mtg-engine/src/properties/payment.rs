@@ -12,6 +12,23 @@
 //! the cost's symbols, with life for Phyrexian symbols (2 life each, CR 107.4f; only life
 //! the player has, CR 119.4, after the damage the mana abilities dealt).
 //!
+//!
+//! Half the boards also change what the cost is or how mana may be spent (docs/PROPERTIES.md,
+//! property 14), each modeled from its Oracle text and the rules:
+//!
+//! * reductions: Helm of Awakening, Etherium Sculptor (generic mana only, CR 118.7a, never
+//!   below {0}, CR 601.2f) and, for an activated ability of a creature, Training Grounds,
+//!   whose reduction has a floor ("can't reduce the mana in that cost to less than one
+//!   mana"); Trinisphere, applied once the total is determined (CR 601.2f);
+//! * alternative costs: the spell's own ("You may pay [cost] rather than pay this spell's
+//!   mana cost") and Fist of Suns's, to which the reductions apply too (CR 118.9d), with X
+//!   being 0 if the cost paid doesn't have it (CR 107.3b);
+//! * mana spent as though it were of another color or type (CR 609.4b): Chromatic Orrery,
+//!   Sunglasses of Urza, Vizier of the Menagerie.
+//!
+//! The halves of hybrid and Phyrexian symbols are announced before the total is determined
+//! (CR 601.2b, 601.2f), so {2/W} announced as {2} is generic mana, which reductions reduce.
+//!
 //! * Whenever the search finds a payment, the spell must be among the player's legal
 //!   actions and casting it must succeed.
 //! * Every payment the engine makes must be legal: the sources it activated must be able
@@ -259,117 +276,175 @@ struct SpellKind {
     multicolored: bool,
 }
 
-fn may_spend(u: &Unit, k: SpellKind) -> bool {
+fn may_spend(u: &Unit, c: &Case) -> bool {
+    let spell = c.subject != Subject::Ability;
     match u.spend {
         Spend::Any => true,
-        Spend::CreatureSpell => k.creature,
-        Spend::MulticoloredSpell => k.multicolored,
-        Spend::ArtifactSpell => k.artifact,
+        Spend::CreatureSpell => spell && c.kind.creature,
+        Spend::MulticoloredSpell => spell && c.kind.multicolored,
+        Spend::ArtifactSpell => spell && c.kind.artifact,
     }
 }
 
-/// Whether `units` (each usable at most once) and up to `life` life pay `cost` with `x`
-/// for X, paying exactly `phyrexian_life` Phyrexian symbols with life if given (CR
-/// 107.4f). Brute force over assignments.
-fn pays(
-    units: &[Unit],
-    cost: &[Sym],
-    x: u32,
-    k: SpellKind,
+/// Something on the board (or on the card) that changes the cost or how mana is spent.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Modifier {
+    /// "Spells cost {1} less to cast."
+    HelmOfAwakening,
+    /// "Artifact spells you cast cost {1} less to cast."
+    EtheriumSculptor,
+    /// "Activated abilities of creatures you control cost {2} less to activate. This effect
+    /// can't reduce the mana in that cost to less than one mana."
+    TrainingGrounds,
+    /// "... each spell that would cost less than three mana to cast costs three mana to
+    /// cast."
+    Trinisphere,
+    /// "You may pay {W}{U}{B}{R}{G} rather than pay the mana cost for spells you cast."
+    FistOfSuns,
+    /// "You may spend mana as though it were mana of any color." (tapped, so that it makes
+    /// no mana itself)
+    ChromaticOrrery,
+    /// "You may spend white mana as though it were red mana."
+    SunglassesOfUrza,
+    /// "You can spend mana of any type to cast creature spells."
+    VizierOfTheMenagerie,
+}
+
+const MODIFIERS: [(Modifier, &str); 8] = [
+    (Modifier::HelmOfAwakening, "Helm of Awakening"),
+    (Modifier::EtheriumSculptor, "Etherium Sculptor"),
+    (Modifier::TrainingGrounds, "Training Grounds"),
+    (Modifier::Trinisphere, "Trinisphere"),
+    (Modifier::FistOfSuns, "Fist of Suns"),
+    (Modifier::ChromaticOrrery, "Chromatic Orrery"),
+    (Modifier::SunglassesOfUrza, "Sunglasses of Urza"),
+    (Modifier::VizierOfTheMenagerie, "Vizier of the Menagerie"),
+];
+
+fn modifier_name(m: Modifier) -> &'static str {
+    MODIFIERS
+        .iter()
+        .find(|(x, _)| *x == m)
+        .map(|(_, n)| *n)
+        .unwrap_or("?")
+}
+
+/// What is being paid for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Subject {
+    /// A spell cast for its mana cost.
+    Spell,
+    /// A spell cast for the alternative cost its own text gives it.
+    OwnAlternative,
+    /// A spell cast for Fist of Suns's alternative cost.
+    FistOfSuns,
+    /// An activated ability of a creature.
+    Ability,
+}
+
+/// A total cost locked in (CR 601.2f): the mana, each symbol one mana of a type, one of
+/// two types, snow or any mana, and the life for the Phyrexian symbols announced as life.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct Total {
+    mana: Vec<Sym>,
     life: u32,
-    phyrexian_life: Option<u32>,
-) -> bool {
-    // Slots: each one unit (or, for {2/C} and Phyrexian symbols, alternatives).
-    #[derive(Clone, Copy)]
-    enum Slot {
-        One(fn(&Unit, ManaType, ManaType) -> bool, ManaType, ManaType),
-        TwoHybrid(ManaType),
-        Phyrexian(ManaType),
+}
+
+/// The total costs the player can choose between by announcing how hybrid and Phyrexian
+/// symbols will be paid (CR 601.2b), with the case's reductions applied (CR 601.2f).
+fn totals(c: &Case) -> Vec<Total> {
+    let has = |m| c.modifiers.contains(&m);
+    let ability = c.subject == Subject::Ability;
+    let mut announced: Vec<(Vec<Sym>, u32, u32)> = vec![(vec![], 0, 0)];
+    let x = c.x_paid();
+    for s in c.base_cost() {
+        // Each symbol: the typed mana, the generic mana and the life it can be announced
+        // as.
+        let ways: Vec<(Option<Sym>, u32, u32)> = match s {
+            Sym::Generic(n) => vec![(None, n, 0)],
+            Sym::X => vec![(None, x, 0)],
+            Sym::TwoHybrid(t) => vec![(Some(Sym::Colored(t)), 0, 0), (None, 2, 0)],
+            Sym::Phyrexian(t) => vec![(Some(Sym::Colored(t)), 0, 0), (None, 0, 2)],
+            s @ (Sym::Colored(_) | Sym::Hybrid(..) | Sym::Snow) => vec![(Some(s), 0, 0)],
+        };
+        announced = announced
+            .iter()
+            .flat_map(|(mana, generic, life)| {
+                ways.iter().map(move |(m, g, l)| {
+                    let mut mana = mana.clone();
+                    mana.extend(*m);
+                    (mana, generic + g, life + l)
+                })
+            })
+            .collect();
     }
-    let mut slots: Vec<Slot> = Vec::new();
-    fn is_type(u: &Unit, a: ManaType, _: ManaType) -> bool {
-        u.ty == a
-    }
-    fn either(u: &Unit, a: ManaType, b: ManaType) -> bool {
-        u.ty == a || u.ty == b
-    }
-    fn anything(_: &Unit, _: ManaType, _: ManaType) -> bool {
-        true
-    }
-    fn snowy(u: &Unit, _: ManaType, _: ManaType) -> bool {
-        u.snow
-    }
-    let w = ManaType::W;
-    for s in cost {
-        match *s {
-            Sym::Colored(t) => slots.push(Slot::One(is_type, t, t)),
-            Sym::Hybrid(a, b) => slots.push(Slot::One(either, a, b)),
-            Sym::Snow => slots.push(Slot::One(snowy, w, w)),
-            Sym::TwoHybrid(c) => slots.push(Slot::TwoHybrid(c)),
-            Sym::Phyrexian(c) => slots.push(Slot::Phyrexian(c)),
-            Sym::Generic(n) => slots.extend((0..n).map(|_| Slot::One(anything, w, w))),
-            Sym::X => slots.extend((0..x).map(|_| Slot::One(anything, w, w))),
+    let mut out: Vec<Total> = Vec::new();
+    for (mut mana, mut generic, life) in announced {
+        let typed = mana.len() as u32;
+        if ability {
+            if has(Modifier::TrainingGrounds) {
+                let floor = if typed == 0 { generic.min(1) } else { 0 };
+                generic = generic.saturating_sub(2).max(floor);
+            }
+        } else {
+            if has(Modifier::HelmOfAwakening) {
+                generic = generic.saturating_sub(1);
+            }
+            if has(Modifier::EtheriumSculptor) && c.kind.artifact {
+                generic = generic.saturating_sub(1);
+            }
+            if has(Modifier::Trinisphere) {
+                generic = generic.max(3u32.saturating_sub(typed));
+            }
+        }
+        mana.extend((0..generic).map(|_| Sym::Generic(1)));
+        let t = Total { mana, life };
+        if !out.contains(&t) {
+            out.push(t);
         }
     }
-    let usable: Vec<Unit> = units.iter().copied().filter(|u| may_spend(u, k)).collect();
-    fn go(
-        slots: &[Slot],
-        i: usize,
-        units: &[Unit],
-        used: &mut Vec<bool>,
-        life_left: u32,
-        phy_left: Option<u32>,
-    ) -> bool {
-        let Some(slot) = slots.get(i) else {
-            return phy_left.is_none_or(|n| n == 0);
+    out
+}
+
+/// Whether the unit can be spent for mana of type `t` (CR 106.4, 609.4b).
+fn spends_as(c: &Case, u: &Unit, t: ManaType) -> bool {
+    u.ty == t
+        || c.modifiers.iter().any(|m| match m {
+            Modifier::ChromaticOrrery => t != ManaType::C,
+            Modifier::SunglassesOfUrza => u.ty == ManaType::W && t == ManaType::R,
+            Modifier::VizierOfTheMenagerie => c.subject != Subject::Ability && c.kind.creature,
+            _ => false,
+        })
+}
+
+/// Whether some of the `units`, one for each symbol, pay the mana of a total cost. Brute
+/// force over assignments.
+fn pays(c: &Case, units: &[Unit], mana: &[Sym]) -> bool {
+    fn go(c: &Case, units: &[Unit], used: &mut Vec<bool>, mana: &[Sym]) -> bool {
+        let Some((s, rest)) = mana.split_first() else {
+            return true;
         };
-        let take = |used: &mut Vec<bool>,
-                    f: &dyn Fn(&Unit) -> bool,
-                    next: &mut dyn FnMut(&mut Vec<bool>) -> bool| {
-            for j in 0..units.len() {
-                if !used[j] && f(&units[j]) {
-                    used[j] = true;
-                    if next(used) {
-                        used[j] = false;
-                        return true;
-                    }
-                    used[j] = false;
+        for j in 0..units.len() {
+            let u = &units[j];
+            let fits = match *s {
+                Sym::Colored(t) => spends_as(c, u, t),
+                Sym::Hybrid(a, b) => spends_as(c, u, a) || spends_as(c, u, b),
+                Sym::Snow => u.snow,
+                _ => true,
+            };
+            if fits && !used[j] {
+                used[j] = true;
+                let ok = go(c, units, used, rest);
+                used[j] = false;
+                if ok {
+                    return true;
                 }
             }
-            false
-        };
-        match *slot {
-            Slot::One(f, a, b) => take(used, &|u| f(u, a, b), &mut |used| {
-                go(slots, i + 1, units, used, life_left, phy_left)
-            }),
-            Slot::TwoHybrid(c) => {
-                take(used, &|u| u.ty == c, &mut |used| {
-                    go(slots, i + 1, units, used, life_left, phy_left)
-                }) || take(used, &|_| true, &mut |used| {
-                    take(used, &|_| true, &mut |used| {
-                        go(slots, i + 1, units, used, life_left, phy_left)
-                    })
-                })
-            }
-            Slot::Phyrexian(c) => {
-                let mana = take(used, &|u| u.ty == c, &mut |used| {
-                    go(slots, i + 1, units, used, life_left, phy_left)
-                });
-                mana || (life_left >= 2
-                    && phy_left.is_none_or(|n| n > 0)
-                    && go(
-                        slots,
-                        i + 1,
-                        units,
-                        used,
-                        life_left - 2,
-                        phy_left.map(|n| n - 1),
-                    ))
-            }
         }
+        false
     }
-    let mut used = vec![false; usable.len()];
-    go(&slots, 0, &usable, &mut used, life, phyrexian_life)
+    let usable: Vec<Unit> = units.iter().copied().filter(|u| may_spend(u, c)).collect();
+    usable.len() >= mana.len() && go(c, &usable, &mut vec![false; usable.len()], mana)
 }
 
 /// One generated case.
@@ -382,14 +457,37 @@ pub struct Case {
     x: u32,
     kind: SpellKind,
     life: i32,
+    modifiers: Vec<Modifier>,
+    subject: Subject,
+    /// The alternative cost the card's own text gives it, with [`Subject::OwnAlternative`].
+    alternative: Vec<Sym>,
 }
 
 impl Case {
+    /// The cost being paid before anything changes it: the mana cost, the alternative cost
+    /// or the activation cost.
+    fn base_cost(&self) -> Vec<Sym> {
+        match self.subject {
+            Subject::Spell | Subject::Ability => self.cost.clone(),
+            Subject::OwnAlternative => self.alternative.clone(),
+            Subject::FistOfSuns => COLORS.iter().map(|t| Sym::Colored(*t)).collect(),
+        }
+    }
+
+    /// The value of X: 0 if the cost being paid doesn't include it (CR 107.3b).
+    fn x_paid(&self) -> u32 {
+        if self.base_cost().contains(&Sym::X) {
+            self.x
+        } else {
+            0
+        }
+    }
+
     pub fn describe(&self) -> String {
         let cat = catalog();
         let names: Vec<&str> = self.sources.iter().map(|i| cat[*i].card).collect();
         format!(
-            "board [{}], pool [{}], life {}, a {}{}{} spell costing {} with X={}",
+            "board [{}], pool [{}], life {}, a {}{}{} {} costing {} with X={}{}{}",
             names.join(", "),
             self.pool.iter().map(|t| letter(*t)).collect::<String>(),
             self.life,
@@ -400,33 +498,48 @@ impl Case {
             } else {
                 ""
             },
+            if self.subject == Subject::Ability {
+                "ability of a creature"
+            } else {
+                "spell"
+            },
             self.cost.iter().map(|s| sym_text(*s)).collect::<String>(),
-            self.x
+            self.x,
+            match self.subject {
+                Subject::OwnAlternative => format!(
+                    ", cast for its alternative cost {}",
+                    self.alternative
+                        .iter()
+                        .map(|s| sym_text(*s))
+                        .collect::<String>()
+                ),
+                Subject::FistOfSuns => ", cast for Fist of Suns's cost".into(),
+                _ => String::new(),
+            },
+            if self.modifiers.is_empty() {
+                String::new()
+            } else {
+                format!(
+                    ", with {}",
+                    self.modifiers
+                        .iter()
+                        .map(|m| modifier_name(*m))
+                        .collect::<Vec<_>>()
+                        .join(" and ")
+                )
+            }
         )
     }
 }
 
-/// The random case of `seed`.
-pub fn case(seed: u64) -> Case {
-    use ManaType::*;
-    let mut rng = ChaCha8Rng::seed_from_u64(seed ^ 0x9a7_3e47);
-    let cat = catalog();
-    let n_sources = rng.gen_range(0..=5);
-    let sources: Vec<usize> = (0..n_sources)
-        .map(|_| rng.gen_range(0..cat.len()))
-        .collect();
-    let pool: Vec<ManaType> = if rng.gen_bool(0.2) {
-        (0..rng.gen_range(1..=2))
-            .map(|_| *[W, U, B, R, G, C].choose(&mut rng).unwrap())
-            .collect()
-    } else {
-        vec![]
-    };
+/// A random cost of one to four symbols, with its generic mana in one symbol.
+fn random_cost(rng: &mut ChaCha8Rng) -> Vec<Sym> {
+    use ManaType::C;
     let mut cost = Vec::new();
     let n_syms = rng.gen_range(1..=4);
     for _ in 0..n_syms {
-        let c = *COLORS.choose(&mut rng).unwrap();
-        let d = *COLORS.choose(&mut rng).unwrap();
+        let c = *COLORS.choose(rng).unwrap();
+        let d = *COLORS.choose(rng).unwrap();
         let s = match rng.gen_range(0..10) {
             0 | 1 => Sym::Colored(c),
             2 => Sym::Colored(C),
@@ -457,6 +570,26 @@ pub fn case(seed: u64) -> Case {
         let at = cost.iter().position(|s| *s != Sym::X).unwrap_or(cost.len());
         cost.insert(at, Sym::Generic(total));
     }
+    cost
+}
+
+/// The random case of `seed`.
+pub fn case(seed: u64) -> Case {
+    use ManaType::*;
+    let mut rng = ChaCha8Rng::seed_from_u64(seed ^ 0x9a7_3e47);
+    let cat = catalog();
+    let n_sources = rng.gen_range(0..=5);
+    let sources: Vec<usize> = (0..n_sources)
+        .map(|_| rng.gen_range(0..cat.len()))
+        .collect();
+    let pool: Vec<ManaType> = if rng.gen_bool(0.2) {
+        (0..rng.gen_range(1..=2))
+            .map(|_| *[W, U, B, R, G, C].choose(&mut rng).unwrap())
+            .collect()
+    } else {
+        vec![]
+    };
+    let cost = random_cost(&mut rng);
     let x = if cost.contains(&Sym::X) {
         rng.gen_range(0..=2)
     } else {
@@ -484,6 +617,35 @@ pub fn case(seed: u64) -> Case {
         multicolored: colors.len() >= 2,
     };
     let life = *[1, 2, 3, 4, 20].choose(&mut rng).unwrap();
+    // Half the boards: one or two things changing the cost or how mana may be spent.
+    let mut modifiers = Vec::new();
+    let mut subject = Subject::Spell;
+    let mut alternative = Vec::new();
+    let mut kind = kind;
+    if rng.gen_bool(0.5) {
+        let mut all: Vec<Modifier> = MODIFIERS.iter().map(|(m, _)| *m).collect();
+        all.shuffle(&mut rng);
+        all.truncate(rng.gen_range(1..=2));
+        modifiers = all;
+        subject = if modifiers.contains(&Modifier::TrainingGrounds) || rng.gen_bool(0.1) {
+            Subject::Ability
+        } else if modifiers.contains(&Modifier::FistOfSuns) && rng.gen_bool(0.7) {
+            Subject::FistOfSuns
+        } else if rng.gen_bool(0.35) {
+            alternative = random_cost(&mut rng);
+            Subject::OwnAlternative
+        } else {
+            Subject::Spell
+        };
+        // The modifiers that care what the spell is mostly meet one they apply to.
+        kind.artifact |= modifiers.contains(&Modifier::EtheriumSculptor) && rng.gen_bool(0.7);
+        kind.creature |= modifiers.contains(&Modifier::VizierOfTheMenagerie) && rng.gen_bool(0.7);
+    }
+    let x = if x == 0 && alternative.contains(&Sym::X) {
+        rng.gen_range(0..=2)
+    } else {
+        x
+    };
     Case {
         seed,
         sources,
@@ -492,6 +654,9 @@ pub fn case(seed: u64) -> Case {
         x,
         kind,
         life,
+        modifiers,
+        subject,
+        alternative,
     }
 }
 
@@ -500,19 +665,29 @@ fn oracle(c: &Case) -> bool {
     let cat = catalog();
     let models: Vec<&Model> = c.sources.iter().map(|i| &cat[*i]).collect();
     let pool: Vec<Unit> = c.pool.iter().map(|t| unit(*t)).collect();
+    let totals = totals(c);
     // Each source: not activated, or one of its options.
-    fn rec(models: &[&Model], i: usize, units: &mut Vec<Unit>, damage: u32, c: &Case) -> bool {
+    fn rec(
+        models: &[&Model],
+        i: usize,
+        units: &mut Vec<Unit>,
+        damage: u32,
+        c: &Case,
+        totals: &[Total],
+    ) -> bool {
         if i == models.len() {
             let life = (c.life.max(0) as u32).saturating_sub(damage);
-            return pays(units, &c.cost, c.x, c.kind, life, None);
+            return totals
+                .iter()
+                .any(|t| t.life <= life && pays(c, units, &t.mana));
         }
-        if rec(models, i + 1, units, damage, c) {
+        if rec(models, i + 1, units, damage, c, totals) {
             return true;
         }
         for o in &models[i].options {
             let n = units.len();
             units.extend(o.units.iter().copied());
-            let ok = rec(models, i + 1, units, damage + o.damage, c);
+            let ok = rec(models, i + 1, units, damage + o.damage, c, totals);
             units.truncate(n);
             if ok {
                 return true;
@@ -521,7 +696,7 @@ fn oracle(c: &Case) -> bool {
         false
     }
     let mut units = pool;
-    rec(&models, 0, &mut units, 0, c)
+    rec(&models, 0, &mut units, 0, c, &totals)
 }
 
 /// What checking a case found.
@@ -535,26 +710,59 @@ pub struct Outcome {
     pub listed: bool,
 }
 
-fn spell_def(c: &Case) -> CardDef {
-    let cost_text: String = c.cost.iter().map(|s| sym_text(*s)).collect();
-    let mana_cost = crate::mana::ManaCost::parse(&cost_text).expect("a mana cost");
+fn mana_cost(cost: &[Sym]) -> crate::mana::ManaCost {
+    let text: String = cost.iter().map(|s| sym_text(*s)).collect();
+    crate::mana::ManaCost::parse(&text).expect("a mana cost")
+}
+
+/// The spell of the case, or the creature whose ability is activated.
+fn subject_def(c: &Case) -> CardDef {
+    let ability = c.subject == Subject::Ability;
     let mut types = CardTypeSet::default();
-    if c.kind.creature {
+    if c.kind.creature || ability {
         types.insert(CardType::Creature);
     }
     if c.kind.artifact {
         types.insert(CardType::Artifact);
     }
-    if !c.kind.creature && !c.kind.artifact {
+    if !c.kind.creature && !c.kind.artifact && !ability {
         types.insert(CardType::Sorcery);
     }
+    let creature = types.contains(CardType::Creature);
+    let cost = mana_cost(&c.cost);
+    let abilities = match c.subject {
+        Subject::Ability => vec![AbilityDef::new(
+            AbilityKind::Activated(ActivatedAbility::new(
+                Cost::mana(cost.clone()),
+                Body::effect(Effect::GainLife {
+                    who: PlayerRef::You,
+                    n: Value::Const(1),
+                }),
+            )),
+            "{cost}: You gain 1 life.",
+        )],
+        Subject::OwnAlternative => vec![AbilityDef::new(
+            AbilityKind::Static(StaticAbility::new(StaticEffect::CostModifier(CostModifier {
+                applies_to: CostTarget::ThisSpell,
+                change: CostChange::AlternativeCost(Cost::mana(mana_cost(&c.alternative))),
+                who: PlayerRel::You,
+            }))),
+            "You may pay [cost] rather than pay this spell's mana cost.",
+        )],
+        _ => vec![],
+    };
     CardDef::custom(Characteristics {
         name: "Payment Test".into(),
-        colors: mana_cost.colors(),
-        mana_cost: Some(mana_cost),
+        colors: if ability {
+            Default::default()
+        } else {
+            cost.colors()
+        },
+        mana_cost: (!ability).then_some(cost),
         card_types: types,
-        power: c.kind.creature.then_some(1),
-        toughness: c.kind.creature.then_some(1),
+        power: creature.then_some(1),
+        toughness: creature.then_some(1),
+        abilities,
         rules_text: Arc::from(""),
         ..Default::default()
     })
@@ -603,12 +811,37 @@ pub fn check(seed: u64) -> Result<Outcome, String> {
         t.g.players[0].mana_pool.add_type(*ty, 1);
     }
     t.g.recompute();
-    let card = t.custom(P0, spell_def(&c), Zone::Hand(P0));
+    for m in &c.modifiers {
+        let id = t.battlefield(P0, modifier_name(*m));
+        if *m == Modifier::ChromaticOrrery {
+            t.g.objects[id.0 as usize].tapped = true;
+        }
+    }
+    let ability = c.subject == Subject::Ability;
+    let zone = if ability {
+        Zone::Battlefield
+    } else {
+        Zone::Hand(P0)
+    };
+    let card = t.custom(P0, subject_def(&c), zone);
+    t.g.recompute();
+    // How the spell is cast: for its mana cost, or the way of casting it for the
+    // alternative cost.
+    let method = match c.subject {
+        Subject::Spell | Subject::Ability => CastMethod::Normal,
+        Subject::OwnAlternative | Subject::FistOfSuns => {
+            match t.g.cast_options(P0, card).iter().find(|o| o.alt_cost.is_some()) {
+                Some(o) => o.method.clone(),
+                None => return fail("there's no way to cast it for the alternative cost".into()),
+            }
+        }
+    };
     let payable = oracle(&c);
-    let listed =
-        t.g.legal_actions(P0)
-            .iter()
-            .any(|a| matches!(a, Action::Cast { card: x, .. } if *x == card));
+    let listed = t.g.legal_actions(P0).iter().any(|a| match a {
+        Action::Cast { card: x, method: m } => !ability && *x == card && *m == method,
+        Action::Activate { source, .. } => ability && *source == card,
+        _ => false,
+    });
     let tapped_before: Vec<bool> = source_ids
         .iter()
         .map(|(id, _)| t.g.obj(*id).tapped)
@@ -619,22 +852,26 @@ pub fn check(seed: u64) -> Result<Outcome, String> {
         DecisionKind::X,
         crate::decision::Answer::Number(c.x as i64),
     );
-    let r = t.cast(P0, card).try_go();
+    let r = if ability {
+        t.activate(P0, card, 0, &[]).map(|id| id.unwrap_or(card))
+    } else {
+        t.cast(P0, card).method(method).try_go()
+    };
     let mut out = Outcome {
         payable,
         cast: r.is_ok(),
         listed,
     };
     // With X = 0 only: whether it's listed doesn't depend on the X chosen later.
-    if payable && !listed && c.x == 0 {
-        return fail("the oracle finds a payment but the spell isn't a legal action".into());
+    if payable && !listed && c.x_paid() == 0 {
+        return fail("the oracle finds a payment but it isn't a legal action".into());
     }
     let spell = match r {
         Ok(s) => s,
         Err(e) => {
             if payable {
                 return fail(format!(
-                    "the oracle finds a payment but casting failed ({e:?})"
+                    "the oracle finds a payment but casting or activating it failed ({e:?})"
                 ));
             }
             return Ok(out);
@@ -647,7 +884,7 @@ pub fn check(seed: u64) -> Result<Outcome, String> {
     // spent plus what's left in the pool, and what was spent pays the cost.
     let si = t.g.obj(spell).stack.as_deref().cloned();
     let Some(si) = si else {
-        return fail("the spell isn't on the stack".into());
+        return fail("it isn't on the stack".into());
     };
     let spent: Vec<ManaType> = si.cast.mana_spent.clone();
     let left: Vec<ManaType> = t.g.player(P0).mana_pool.mana.iter().map(|m| m.ty).collect();
@@ -676,8 +913,9 @@ pub fn check(seed: u64) -> Result<Outcome, String> {
 }
 
 /// Whether some activation of the `used` sources (each once) makes, with the starting
-/// pool, exactly the mana `spent` plus the mana `left`, such that the spent units pay the
-/// cost with the life lost beyond the sources' damage paying Phyrexian symbols.
+/// pool, exactly the mana `spent` plus the mana `left`, such that the spent units pay one
+/// of the total costs, no more and no less, with the life lost beyond the sources' damage
+/// paying its Phyrexian symbols.
 fn payment_is_legal(
     c: &Case,
     used: &[usize],
@@ -686,6 +924,7 @@ fn payment_is_legal(
     life_lost: u32,
 ) -> bool {
     let cat = catalog();
+    let totals = totals(c);
     let mut want: Vec<ManaType> = spent.iter().chain(left).copied().collect();
     want.sort_by_key(|t| letter(*t));
     fn rec(
@@ -713,10 +952,10 @@ fn payment_is_legal(
     let check = |units: &[Unit], damage: u32| -> bool {
         let mut have: Vec<ManaType> = units.iter().map(|u| u.ty).collect();
         have.sort_by_key(|t| letter(*t));
-        if have != want || life_lost < damage || (life_lost - damage) % 2 != 0 {
+        if have != want || life_lost < damage {
             return false;
         }
-        let phy = (life_lost - damage) / 2;
+        let life = life_lost - damage;
         // Choose which units were spent: every subset with the spent types.
         let n = units.len();
         let mut spent_sorted: Vec<ManaType> = spent.to_vec();
@@ -730,8 +969,9 @@ fn payment_is_legal(
             tys.sort_by_key(|t| letter(*t));
             tys == spent_sorted
                 && sub.len() == spent.len()
-                && pays(&sub, &c.cost, c.x, c.kind, 2 * phy, Some(phy))
-                && sub.iter().all(|u| may_spend(u, c.kind))
+                && totals.iter().any(|t| {
+                    t.life == life && t.mana.len() == sub.len() && pays(c, &sub, &t.mana)
+                })
         })
     };
     let mut units: Vec<Unit> = c.pool.iter().map(|t| unit(*t)).collect();
