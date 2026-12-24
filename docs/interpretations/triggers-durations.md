@@ -627,3 +627,15 @@ effects created by resolving spells and abilities (CR 603, 610, 611). Format and
 - Affects: Kira, Great Glass-Spinner, and other abilities that trigger "for the first time each turn" on becoming a target.
 - Code: `crates/mtg-engine/src/triggers.rs` (`put_triggers_on_stack`, `put_trigger_on_stack`).
 - Tests: `tests/rulings/rulesguru_open_objects.rs` (`kira_counters_the_targeting_ability_put_on_the_stack_first`).
+
+## delayed-ability-created-with-nothing-to-do: "Return that card at the beginning of the next end step" creates its delayed ability even when nothing was exiled or made
+- Kind: interpretation
+- Status: provisional
+- Rules: 603.7a "Delayed triggered abilities are created during the resolution of spells or abilities, ..." / 603.7c "... if that object is no longer in the zone it’s expected to be in at the time the delayed triggered ability resolves, the ability won’t affect it. ..." / 702.116a (myriad) "... If one or more tokens are created this way, exile the tokens at end of combat." / 702.181a (mobilize) "... Sacrifice them at the beginning of the next end step."
+- Question: Ghost of Illyria's ability resolves with no target, or Firecat Blitz with X = 0: "Exile them at the beginning of the next end step." Is there a delayed triggered ability, which goes on the stack at the end step and does nothing?
+- Decision: Provisional (work item other-engines-bugs-1, Dec 24). Yes, unless the text makes it conditional ("If one or more tokens are created this way", as myriad has it).
+- Alternatives: No ability is created, because its instruction has nothing to refer to (101.3: "Any part of an instruction that’s impossible to perform is ignored"). XMage does that for most of these cards.
+- Why: 603.7a ties the creation to the resolution, not to what else the resolution did, and the instruction to do something later isn't impossible when it's given. Myriad says "If one or more tokens are created this way" and mobilize, a later keyword, doesn't. The nearest rulings are of delayed abilities whose spell did nothing: Slaughter Pact (2021-03-19): "If Slaughter Pact resolves with a legal target but the target is not destroyed ..., the delayed triggered ability will still trigger at the beginning of your next upkeep and you will have to pay the cost or lose the game." Forge and gorge create it too, each with exceptions its authors count as bugs (https://github.com/adams-shaun/gorge-compliance/blob/main/docs/upstream-bugs.md). Searched online on Dec 24: nothing on an empty exile.
+- Affects: no board: only what's on the stack at that step (an ability to counter or copy, one more to order or respond to) and effects that watch abilities trigger.
+- Code: `crates/mtg-engine/src/resolve.rs` (`Effect::DelayedTrigger`).
+- Tests: `tests/rulings/other_engines_xmage_2.rs` (`a_delayed_ability_is_created_even_with_nothing_for_it_to_do`, `an_attack_trigger_that_makes_no_token_still_creates_its_delayed_ability`).

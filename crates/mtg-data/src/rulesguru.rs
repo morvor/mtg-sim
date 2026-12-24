@@ -174,7 +174,7 @@ pub fn citations_in(file: &str, text: &str) -> (Vec<Citation>, Vec<String>) {
 }
 
 /// The name of the function a source line starts, if it starts one.
-fn function_name(line: &str) -> Option<&str> {
+pub(crate) fn function_name(line: &str) -> Option<&str> {
     let l = line.trim_start();
     let l = l.strip_prefix("pub ").unwrap_or(l);
     let name = l.strip_prefix("fn ")?;
