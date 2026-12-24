@@ -1298,12 +1298,6 @@ fn plan_effect(
                 plan => plan,
             }
         }
-        // "For each opponent who does, return a creature card from your graveyard to the
-        // battlefield" (Tempt with Immortality): performed for one after another, each
-        // choice made then (register `choices-for-each-player-made-in-turn`).
-        Effect::If { cond, then, .. } if repeated_for_each_who_did(cond, then) => {
-            Plan::Exec(e.clone())
-        }
         Effect::If {
             cond,
             then,
@@ -2254,24 +2248,6 @@ fn stored_first(v: &[Effect]) -> usize {
     v.iter()
         .take_while(|e| matches!(e, Effect::Store { sel, .. } if !has_choice(sel)))
         .count()
-}
-
-/// Whether `then` returns or puts something its performer chooses for a player who did what
-/// was offered ("for each opponent who does, return a creature card from your graveyard to
-/// the battlefield", Tempt with Immortality).
-fn repeated_for_each_who_did(cond: &Condition, then: &Effect) -> bool {
-    let who_did = matches!(cond, Condition::PlayerMatches(PlayerRef::Iterated, f)
-        if names_a_player(f));
-    who_did && matches!(then, Effect::Move { what, .. } if has_choice(what))
-}
-
-/// Whether a description of players names stored ones ("who does").
-fn names_a_player(f: &PlayerFilter) -> bool {
-    match f {
-        PlayerFilter::Ref(r) => matches!(r.as_ref(), PlayerRef::Var(_)),
-        PlayerFilter::And(v) => v.iter().any(names_a_player),
-        _ => false,
-    }
 }
 
 /// Whether a part is one action (not itself a sequence) followed only by what records it or

@@ -143,6 +143,12 @@ fn for_each_opponent_who_does(l: &str, b: &mut Builder) -> Option<Effect> {
         }
         b.named
             .push((YOU_SEARCH_NAME.to_string(), Sel::Var(ACCEPTED)));
+        // One search for all those cards (CR 701.23h), which are found first and then enter
+        // together (register `tempt-with-discoverys-extra-lands-in-one-search`).
+        return Some(Effect::ForEachPlayer {
+            who: PlayerRef::Var(ACCEPTED),
+            effect: Box::new(effect),
+        });
     }
     Some(Effect::Repeat {
         times: Value::CountSel(Box::new(Sel::Var(ACCEPTED))),
