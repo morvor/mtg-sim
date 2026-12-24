@@ -8,7 +8,7 @@ Every rules judgment call the engine makes has an entry: an **interpretation** (
 
 | Kind | Decided | Provisional |
 |---|---:|---:|
-| interpretation | 251 | 44 |
+| interpretation | 252 | 43 |
 | deviation | 17 | 0 |
 | policy | 51 | 3 |
 
@@ -35,9 +35,6 @@ Every rules judgment call the engine makes has an entry: an **interpretation** (
 - **token-copy-of-a-card-the-cost-exiled** (interpretation, [copy](interpretations/copy.md)): "Create a token that's a copy of the exiled card" makes the token though the card the ability's own cost exiled has left exile
   - Question: Osgir, the Reconstructor: "{X}, {T}, Exile an artifact card with mana value X from your graveyard: Create two tokens that are copies of the exiled card. Activate only as a sorcery." In response, an opponent's Pull from Eternity puts the exiled card into its owner's graveyard. Are the tokens created?
   - Decision: Yes. "The exiled card" is the card exiled to pay for this activation (400.7j), a specific object: once it has left exile, the tokens are copies of it as it last existed there (608.2h; the second sentence of 111.12).
-- **cipher-copies-only-a-card-still-in-exile** (interpretation, [copy](interpretations/copy.md)): Cipher's trigger makes no copy once the encoded card has left exile
-  - Question: A creature with Hidden Strings encoded on it deals combat damage to a player. While the trigger is on the stack, Pull from Eternity puts Hidden Strings into its owner's graveyard. Does the trigger still make a copy, from the card's last known information?
-  - Decision: Provisional (registered by work item engine-fixes-dec23-2, Dec 23, for the engine's existing reading; not switched). No: the card is no longer encoded, and there's nothing in exile to copy. If only the creature has left the battlefield, the trigger still copies the card, which is still exiled.
 - **one-or-more-events-with-a-party-out-of-range** (interpretation, [players-multiplayer](interpretations/players-multiplayer.md)): A "one or more" ability doesn't trigger on a batch of simultaneous events if any player or object in it is out of range (CR 801.7)
   - Question: With the limited range of influence option, a player within my range and a player out of it are dealt damage at the same time. Does my "Whenever one or more opponents are dealt noncombat damage" trigger?
   - Decision: Provisional (work item user-decisions-dec23-a, Dec 23, awaiting the user). No: the trigger event is the whole batch, and part of it happened out of range, so it didn't happen "entirely" within it. The engine already judged the objects of a batch so (all of them), but of its players only the one recorded first, so the result depended on the order in which the players were dealt the damage.
@@ -207,7 +204,8 @@ Every rules judgment call the engine makes has an entry: an **interpretation** (
 | `rule-modifying-requirement-follows-its-description` | "All creatures with magnet counters on them block that creature this turn if able" applies to whatever has the counters when blockers are declared | interpretation | decided | [combat](interpretations/combat.md) |
 | `that-excess-damage-this-turn` | "that excess damage" after "was dealt excess damage this turn" is the turn's total | interpretation | decided | [combat](interpretations/combat.md) |
 | `trample-reassignment-counts-only-assigned-damage` | After an illegal total assignment, damage is assigned again counting only damage already assigned | deviation | decided | [combat](interpretations/combat.md) |
-| `cipher-copies-only-a-card-still-in-exile` | Cipher's trigger makes no copy once the encoded card has left exile | interpretation | provisional | [copy](interpretations/copy.md) |
+| `cards-the-cost-exiled-copied-from-last-known-information` | "Copy those exiled cards" copies the cards the ability's own cost exiled, though one has left exile | interpretation | decided | [copy](interpretations/copy.md) |
+| `cipher-copies-the-card-from-last-known-information` | Cipher's trigger copies the encoded card though it has left exile | interpretation | decided | [copy](interpretations/copy.md) |
 | `copied-chapter-ability-keeps-saga` | A copy of a Saga's chapter ability keeps the Saga on the battlefield until the copy leaves the stack | interpretation | decided | [copy](interpretations/copy.md) |
 | `copy-exception-ability-stacks` | An ability a copy exception grants is added again even when the copied values already have it | interpretation | decided | [copy](interpretations/copy.md) |
 | `copy-exception-adding-a-color-copies-color-defining-abilities` | A copy exception that adds a color ("in addition to its other colors") leaves the copied object's color-defining abilities and color indicator copied | interpretation | decided | [copy](interpretations/copy.md) |
@@ -217,7 +215,6 @@ Every rules judgment call the engine makes has an entry: an **interpretation** (
 | `copy-of-a-trigger-never-put-on-the-stack` | A triggered ability never put on the stack because its controller left the game is still copied, with no modes or targets | interpretation | decided | [copy](interpretations/copy.md) |
 | `copy-target-legality-original-or-copy` | Copies made for each object a spell "could target" are decided from the original spell's point of view; a copy given a specified target is created only if the copy itself can target it | interpretation | decided | [copy](interpretations/copy.md) |
 | `copy-values-fixed-when-determined` | A copy takes the copiable values the original has when the copy is determined | interpretation | decided | [copy](interpretations/copy.md) |
-| `exiled-cards-copied-only-while-in-exile` | "Copy those exiled cards" copies only the cards still in exile | interpretation | decided | [copy](interpretations/copy.md) |
 | `token-copy-of-a-card-the-cost-exiled` | "Create a token that's a copy of the exiled card" makes the token though the card the ability's own cost exiled has left exile | interpretation | provisional | [copy](interpretations/copy.md) |
 | `ability-ids-depend-on-the-process` | Ability ids in requests come from a process-wide counter; answers name options by their place | policy | decided | [decisions-policies](interpretations/decisions-policies.md) |
 | `backdraft-controller-chooses-the-spell` | "One of those sorcery spells" is chosen by the controller as the effect happens | interpretation | decided | [decisions-policies](interpretations/decisions-policies.md) |
