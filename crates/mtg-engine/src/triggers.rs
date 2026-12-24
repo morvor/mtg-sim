@@ -1884,6 +1884,7 @@ impl Game {
                         player: Some(p),
                         amount: objects.len() as i32,
                         objects,
+                        attacking_player: Some(p),
                         ..Default::default()
                     })
                     .collect()

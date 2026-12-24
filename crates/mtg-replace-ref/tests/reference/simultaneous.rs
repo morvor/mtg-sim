@@ -381,6 +381,7 @@ fn draws_that_replace_an_event_come_after_the_step() {
         amount: 1,
         by_effect: true,
         by: Some(P0),
+        parts: vec![],
     };
     assert_eq!(out.groups.len(), 4);
     assert_eq!(out.groups[0], vec![energy("energy"), Event::destroy(10)]);

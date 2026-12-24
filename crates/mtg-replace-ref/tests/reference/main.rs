@@ -15,6 +15,7 @@ mod cards_zones;
 mod common;
 mod control_effects;
 mod costs_in_full;
+mod counter_parts;
 mod cr614;
 mod cr615;
 mod cr616;

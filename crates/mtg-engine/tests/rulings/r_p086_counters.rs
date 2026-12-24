@@ -321,32 +321,6 @@ fn vizier_of_remedies_one_fewer_counter_for_simultaneous_damage() {
 }
 
 #[test]
-fn vizier_of_remedies_counters_two_players_put_at_once_are_two_events() {
-    cr!("120.3d", "510.2", "805.10d");
-    interp!("damage-counters-put-by-different-players-are-separate-events");
-    // Two-Headed Giant: P2's and P3's Septic Rats both block P0's Craw Wurm. Each of
-    // them puts its own two -1/-1 counters, and Vizier of Remedies applies to each
-    // player's counters: 1 + 1.
-    let mut t = crate::r_p044_common::two_headed_giant();
-    t.battlefield(P0, "Vizier of Remedies");
-    let wurm = t.battlefield(P0, "Craw Wurm");
-    let a = t.battlefield(P2, "Septic Rats");
-    let b = t.battlefield(P3, "Septic Rats");
-    t.set_step(P0, mtg_engine::turn::Step::BeginningOfCombat);
-    attack_with(&mut t, &[(wurm, Entity::Player(P2))]);
-    let decider = t.g.primary_player(P2);
-    t.answer(
-        decider,
-        DecisionKind::Blockers,
-        Answer::Blockers(vec![(a, wurm), (b, wurm)]),
-    );
-    t.advance_to(P0, mtg_engine::turn::Step::CombatDamage);
-    assert_eq!(crate::r_s21_common::blocks_now(&t).len(), 2);
-    t.settle();
-    assert_eq!(t.counters(wurm, counters::MINUS1), 2);
-}
-
-#[test]
 fn vizier_of_remedies_doesnt_apply_to_creatures_entering_with_it() {
     cr!("614.12", "122.6");
     ruling!(

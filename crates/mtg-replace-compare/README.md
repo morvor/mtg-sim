@@ -108,13 +108,16 @@ simultaneous event compared as one step, what's done instead of part of it inclu
    prints the shapes of those definitions, largest first) or one of a permanent that
    entered or became a copy during the event (the second of two tokens, once the first has
    entered as Essence of the Wild: the reference has the game as the event was proposed),
-   when the event is a keyword action our pipeline replaces as such, or when damage is dealt
+   when the event is a keyword action our pipeline replaces as such, when damage is dealt
    as though its source had wither or infect (Everlasting Torment, Phyrexian Unlife: the
-   reference goes by the source's keywords). An effect that existed, isn't
-   translated and wasn't offered is left out, and the group is compared (or trivial): if
-   our engine should have offered it, neither side shows that. Since the review of
-   replace-ref-update the summary counts those groups and names the effects (each group
-   with `MTG_REPLACE_COMPARE_DEBUG=1`). In the log of the engine's tests then, about 60
+   reference goes by the source's keywords), or in a game in which teams share a life total
+   (CR 810.9). Since user-decisions-dec23-d such a game's groups are compared if all they do
+   is put counters and deal damage that changes no player's life (to creatures, or with
+   infect), and no effect is about opponents (to the reference a teammate is one). An effect
+   that existed, isn't translated and wasn't offered is left out, and the group is compared
+   (or trivial): if our engine should have offered it, neither side shows that. Since the
+   review of replace-ref-update the summary counts those groups and names the effects (each
+   group with `MTG_REPLACE_COMPARE_DEBUG=1`). In the log of the engine's tests then, about 60
    compared groups and 2,300 trivial ones had one; where the effect was about the group's
    kind of event, the test was one of the effect's own card and checks that it doesn't
    apply.
@@ -174,8 +177,9 @@ simultaneous event compared as one step, what's done instead of part of it inclu
    `replacing-instructions-run-as-the-effect-applies`,
    `life-floor-counts-life-gained-in-the-same-damage-event` (no longer: the reference
    reads it the same since replace-ref-update, its reading 23),
-   `damage-counters-put-by-different-players-are-separate-events` (no longer: the
-   reference reads it the same since nversion-replacement-4, its reading 6); added by
+   `damage-counters-put-by-different-players-are-separate-events` (no longer: they're one
+   event with a part for each player on both sides since user-decisions-dec23-d,
+   `damage-counters-put-by-different-players-one-event`, the reference's reading 6); added by
    nversion-replacement-3: `entering-counter-modifiers-after-enters-with` (no longer:
    since research-settled-1 our engine orders the effects modifying how many counters are
    put among the "enters with" effects, as the reference does, and the label is gone),

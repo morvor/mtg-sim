@@ -64,11 +64,13 @@ in the source:
   `no_abilities`, a copy of a face-down permanent: all default to no, reading 30).
 - `event.rs` — `Event`: `zone_change` (with `cause`, the player putting it there `by`,
   for entering the battlefield an `enter` status: controller, tapped, counters and who
-  puts them (`counters_by`), copy, back face up, cast, the characteristics it would have
+  puts them (`counters_by`; `counter_parts` when several players do, reading 6), copy, back
+  face up, cast, the characteristics it would have
   there, choices; for another destination the counters it is put there with,
   `with_counters`), `damage` (source, recipient, amount, combat, preventable),
   `gain_life`, `lose_life` (`from_damage`), `pay_life`, `put_counters` (`by_effect`, the
-  player putting them `by`), `remove_counters`,
+  player putting them `by`, or `parts` when several players do, reading 6),
+  `remove_counters`,
   `mark_damage`, `draw`, `create_tokens`, `tap`, `untap`, `turn_face_down`,
   `remove_all_damage`,
   `remove_from_combat`, `begin_step`, `begin_turn`, `win_game`, `lose_game`; and
@@ -97,7 +99,9 @@ The events of one step happen at the same time; steps happen in order.
   each draw, "then" and additional effect of a prevention that follows it (reading 3).
 - `decisions` — every choice a player made: chooser, kind (`apply_effect`, `optional`,
   `copy_choice`, `enter_choice`, `choose_objects`, `shield_amount` (also how much damage
-  a `redirect_next` takes from an event, rule `614.9`), `choose_target`, `choose_player`, reading 31), the
+  a `redirect_next` takes from an event, rule `614.9`), `counter_part` (in which player's
+  part of the counters several players put a change is made, reading 6), `choose_target`,
+  `choose_player`, reading 31), the
   rule giving the choice, the options, the bounds, what was chosen and whether the policy
   defaulted. A choice with only one legal answer (one option; all of them, or none, to
   take) isn't a decision: it isn't recorded and takes no scripted answer.
@@ -162,9 +166,9 @@ For each step:
    done first (a cost, the objects they move as they enter) happens, all of it together.
    Until then nothing has been done: applying an effect only settles what will be
    (reading 12).
-5. The results of the damage that will be dealt (120.3, 120.4c: life loss, poison and
-   -1/-1 counters, marked damage, loyalty and defense counters removed, lifelink), and
-   the life a prevention effect has a player gain (120.4d's example; reading 23), are
+5. The results of the damage that will be dealt (120.3, 120.4c: life loss, poison (infect,
+   and toxic if the source has `chars.toxic`) and -1/-1 counters, marked damage, loyalty
+   and defense counters removed, lifelink), and the life a prevention effect has a player gain (120.4d's example; reading 23), are
    part of the same event: they go through steps 1–3 last, so the effects that exist as
    the step happens modify them (Ali from Cairo destroyed at the same time still
    applies). The surviving events happen together, as one group, the zone changes
@@ -326,15 +330,40 @@ library's cards that are entering aren't milled or exiled (614.13b).
    also not doubled." Wordings without "an effect" (Hardened Scales, Vizier of Remedies)
    see both. (Until nversion-replacement-2 the reference doubled those of noncombat
    damage; the ruling was found by the comparison.)
-6. **Damage results are aggregated.** The life loss of one player from damage dealt at
-   the same time is one event; so are the -1/-1 counters on one creature that one
-   player puts (as Vizier of Remedies' ruling requires), the damage marked on one
-   creature, and the life a lifelink source's controller gains per source. Counters
-   are put by the source's controller (CR 120.3b, 120.3d), so the counters that sources
-   of different players put on one creature or player are one event per player:
-   replacement effects look at who puts them (Vorinclex, Monstrous Raider's ruling,
-   "cares deeply about who is putting the counters"). (Until nversion-replacement-4 they
-   were one event whoever put them.)
+6. **Damage results are aggregated, and counters several players put are one event with a
+   part for each player.** The life loss of one player from damage dealt at the same time is
+   one event; so are the counters of one kind it has put on one creature or player, the
+   damage marked on one creature, and the life a lifelink source's controller gains per
+   source. Counters are put by the source's controller (CR 120.3b, 120.3d, 120.3g), so an
+   event of counters that sources of several players put has a **part** for each of those
+   players. The project owner decided this on Dec 23, 2026:
+   - An effect that doesn't ask who puts the counters applies to the whole event, once
+     (614.5). Vizier of Remedies takes one counter in all ("If multiple creatures with wither
+     and/or infect deal damage to a creature at once, Vizier of Remedies causes only one
+     counter fewer to be put on that creature. Its effect doesn't apply separately for each
+     creature dealing damage."), Winding Constrictor adds one in all, and Melira, the Living
+     Cure leaves one poison counter in all. All Will Be One's ruling has the counters of
+     several creatures with toxic "placed as a single event".
+   - An effect that asks who puts them (Vorinclex, Monstrous Raider, whose ruling says it
+     "cares deeply about who is putting the counters"; a `put_counters` pattern with `by`
+     `you`, `opponent` or `{"is": id}`) applies to the parts of the players it names, each
+     rounded on its own: two opponents' parts of 1 and 1 are halved to nothing. Both of
+     Vorinclex's abilities can apply to one event, whose affected player then orders them.
+   - A fixed change ("plus one", "minus one", "one ... instead") to an event with two or more
+     parts it can apply to is made in one of them. The controller of the affected object, or
+     the affected player, who also chooses the order of the effects (616.1), chooses which.
+     The owner decided this for the counters an entering creature gets. For all other
+     counters it is a **provisional** reading: no rule or ruling says in whose part it is
+     made, and it matters only if an effect that asks who puts them applies afterwards.
+
+   A part reduced to nothing is gone: that player puts no counters, no change can be made in
+   their part any more, and an event left with one part is that player's ordinary event.
+   The counters a permanent enters with are treated the same, kind by kind. The formats are
+   under "Counters several players put" below.
+   (Until nversion-replacement-4 the counters were one event whoever put them, without
+   parts. From then until Dec 23, 2026 they were one event per player, so that Vizier took a
+   counter from each player's: Vorinclex needs to know who puts them, but the split went
+   against Vizier's ruling, which doesn't depend on who controls the creatures.)
 7. **Who "you" is for a permanent's own ability as it enters**: the player it will enter
    under the control of (Breeding Pool's payment, Clone's choice, Heart of Yavimaya's
    sacrifice), also for a card that has no controller yet (CR 109.5 makes "you" a card's
@@ -474,9 +503,9 @@ library's cards that are entering aren't milled or exiled (614.13b).
     `by`: the player controlling the object (its owner if it has none), or the player
     the counters are put on. Counters an effect's instruction puts (a `put_counters`
     template): that effect's controller. Damage results: the source's controller (CR
-    120.3b, 120.3d). Counters a permanent enters with: the player `enter.counters_by`
-    names for that kind, else its controller (CR 122.6a and Vorinclex's ruling, not a
-    reading).
+    120.3b, 120.3d). Counters a permanent enters with: the players `enter.counter_parts`
+    names, or the player `enter.counters_by` names for that kind, else its controller (CR
+    122.6a and Vorinclex's ruling, not a reading).
 17. **"The next N damage ... is dealt to ... instead" (Harm's Way).** The damage it
     takes from an event is redirected (the event's recipient changes) and the rest of
     that damage stays with its recipient as a second damage event of the same step;
@@ -805,7 +834,8 @@ library's cards that are entering aren't milled or exiled (614.13b).
     - The copied card's own "as it enters" and "enters with" abilities then work: "Treat The
       Mimeoplasm as though it were the creature card it's copying entering the battlefield".
       616.1f has them applied next, and their counters are added to those for the power (its
-      ruling). Copying Sutured Ghoul, it can't exile the same two cards again.
+      ruling), which The Mimeoplasm's controller puts (122.6a; reading 6).
+      Copying Sutured Ghoul, it can't exile the same two cards again.
     - *The copied card may itself enter as a copy* (Clone). The Mimeoplasm then copies something
       else with the counters it already had. 707.9e would take away what a copy effect's
       *exception* does besides ("except it enters with ..."), but these counters aren't worded
@@ -976,7 +1006,7 @@ forms are pinned by `json::json_forms_of_the_nversion_replacement_4_constructs`)
   "counters_by": {"+1/+1": 0}}` (a kind not listed: its controller), and the
   `put_counters` pattern's `"by": "you" | "opponent" | "any" | {"is": id}` (left out: any
   player). An effect with a `by` pattern modifies, of the counters a permanent enters
-  with, only the kinds that player puts. `modify_count` takes `"divide": n` (default 1):
+  with, only the kinds that player puts (or that player's part of a kind, reading 6). `modify_count` takes `"divide": n` (default 1):
   `count * multiply / divide + add`, rounded down. Vorinclex is two static effects:
   `{"kind": "put_counters", "on": {"player": "any", "object": {"zone": "battlefield"}},
   "by": "you"}` with `{"kind": "modify_count", "multiply": 2, "add": 0}`, and `"by":
@@ -1049,10 +1079,88 @@ Added by engine-fixes-dec24-1 (each with tests):
   `"default_controller": 2` (defaults: none, and the owner); the decision kind
   `choose_player`, rule `800.4g`.
 
+### Counters several players put
+
+Added by user-decisions-dec23-d (reading 6; tests in `counter_parts`).
+
+**Input, a step's event.** `put_counters` takes `parts`, one entry for each player who puts
+counters:
+
+```json
+{"kind": "put_counters", "target": {"object": 10}, "counter": "-1/-1", "by_effect": false,
+ "parts": [{"by": 1, "amount": 2}, {"by": 2, "amount": 3}]}
+```
+
+- With `parts`, `amount` may be left out; it's set to their sum, and `by` to null, whatever
+  the input says. Entries of the same player are added up, entries of 0 dropped, and the rest
+  put in the order of the players' ids. If one entry is left, the event is the same as one
+  without `parts` and with that `by` and `amount`.
+- Without `parts`, an event is one player's, as before. **Separate `put_counters` events of a
+  step are never joined**, whoever puts them: each is an event of its own, to which every
+  effect can apply (an effect's several instructions, Winding Constrictor's ruling). A caller
+  whose counters are one event gives one event with `parts`.
+
+**Input, an entering permanent.** `enter.counter_parts` gives the parts of a kind, and
+`enter.counters` of that kind is set to their sum (it may be left out):
+
+```json
+"enter": {"counter_parts": {"+1/+1": [{"by": 0, "amount": 1}, {"by": 1, "amount": 2}]}}
+```
+
+Counters that effects add as it enters (`enter_with_counters` and the like) are put by the
+player `counters_by` names for the kind, else by the permanent's controller (122.6a). They go
+into that player's part if the kind has `counter_parts` (a list of one part is allowed, and
+says that only those counters are that player's). A kind without `counter_parts` is all put
+by one player, as before.
+
+**Damage.** The reference joins the poison counters, and the -1/-1 counters, that all the
+damage of a step has put on one player or creature, and gives them the parts itself. They
+aren't joined with `put_counters` events of the input, or with counters that replacement and
+prevention effects have put. Toxic (CR 120.3g, 702.164c) counts if
+the source's `chars` have its total toxic value, `"toxic": 2` (default 0: none): once for a
+creature that deals combat damage to a player. A `"toxic 2"` among the `keywords` does
+nothing. A caller who gives the toxic counters as events must leave `chars.toxic` out.
+
+**Output.** In `groups`, `applications`, `ignored` and a decision's `about`, a
+`put_counters` event of two or more players has `parts` in the order of the players' ids,
+`amount` their sum and `"by": null`. An event of one player has no `parts` field, and
+`by` (as given: null if the input didn't say). An entering permanent's `enter.counter_parts`
+has every kind given with parts, also when one part is left; a kind of which nothing is left
+is in neither map. `state` has the totals.
+
+**The choice.** Each time a fixed change can be made in two or more parts, a decision follows
+the `apply_effect` decision for that effect, if there was one:
+
+```json
+{"seq": 1, "chooser": 0, "kind": "counter_part", "rule": "616.1", "about": "<event>",
+ "options": [{"player": 1}, {"player": 2}], "min": 1, "max": 1, "chosen": [0], "defaulted": false}
+```
+
+- The options are the players whose parts the change can be made in, in the order of their
+  ids; the answer is `{"value": {"player": 2}}` (or an index). `about` is the `put_counters`
+  event before the effect applies, as a JSON string. For an entering permanent it is a
+  `put_counters` event for the kind in question, with the permanent as its target, one
+  decision for each kind, in the alphabetical order of the kinds.
+- `modify_count` multiplies and divides each part, then makes `add` in the chosen part. A
+  pattern without `by` (or with `"any"`) changes the total as a whole, so what the parts lose
+  by being rounded separately is put in the chosen part too. Doubling needs no choice.
+  Melira, the Living Cure is `{"kind": "modify_count", "multiply": 0, "add": 1}`: the
+  choice is whose part the one counter is.
+- If the part has less than is to be taken away, the rest is taken from another part, with
+  another decision if two or more are left.
+- The choice is recorded even if nothing depends on it. With only one part, nothing is
+  recorded.
+
+**Other effects that ask who puts the counters**: one that replaces the event (`replace_with`,
+`skip`) replaces those players' parts (`event_amount` is theirs), and the others' stay as an
+event. A "can't" effect stops only those players' parts (each `ignored` on its own).
+
 ## What it doesn't cover
 
 - Loops in a game with limited range of influence (104.4f), and any number of rounds a player
   would like a loop to make (733.2).
+- "Can't" effects that ask who puts the counters a permanent enters with: a restriction's
+  `by` isn't looked at there (no card has one).
 - 614.11b / 121.6c (an additional action on a drawn card when the draw is replaced),
   614.14 (linked "exiled with" abilities), 614.17a — no
   events for them in the model. 614.17b (can't-effects on costs) beyond objects that can't

@@ -596,7 +596,9 @@ pub enum Action {
     },
     /// Counters, tokens, or life gained or lost: `count * multiply / divide + add`, the
     /// division rounded down ("half that many ..., rounded down", Vorinclex), never below
-    /// 0. A `divide` of 0 is 1.
+    /// 0. A `divide` of 0 is 1. Of counters several players put at the same time, a pattern
+    /// with `by` changes the parts of the players it names, each rounded on its own, any other
+    /// the whole; `add` is made once, in one part (README reading 6).
     ModifyCount {
         multiply: u32,
         #[serde(default = "one")]

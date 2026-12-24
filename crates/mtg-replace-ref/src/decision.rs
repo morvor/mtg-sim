@@ -40,6 +40,10 @@ pub enum DecisionKind {
     ShieldAmount,
     /// Who makes a choice an object requires of a player who has left the game (CR 800.4g).
     ChoosePlayer,
+    /// In which player's part of the counters several players put a fixed change ("plus one",
+    /// "minus one", "one ... instead") is made (README reading 6). Options are the players
+    /// whose parts it can be made in; `about` is the counters event.
+    CounterPart,
     /// A target chosen as an effect applies ("deals 2 damage to any target instead").
     ChooseTarget,
 }

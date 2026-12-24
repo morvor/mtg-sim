@@ -987,6 +987,7 @@ fn r614_16_tokens_and_counters_from_replacement_effects() {
         amount: 1,
         by_effect: false,
         by: None,
+        parts: vec![],
     }]);
     s.step(vec![Event::put_counters(Target::Object(10), "loyalty", 1)]);
     let out = s.run();

@@ -307,6 +307,7 @@ pub fn chars(o: &ObjSnap) -> Chars {
         },
         colors: o.colors.iter().filter_map(|c| color(c)).collect(),
         keywords: o.keywords.clone(),
+        toxic: o.toxic,
         power: o.power.map(i64::from),
         toughness: o.toughness.map(i64::from),
     }
@@ -452,7 +453,25 @@ pub fn event(ev: &EvSnap, rec: &Record) -> Result<Event, Skip> {
             counter: kind.clone(),
             amount: *n,
             by_effect: origin == "Effect",
+            parts: vec![],
         },
+        // One event with a part for each player (`damage-counters-put-by-different-players-one-event`,
+        // the reference's reading 6).
+        EvSnap::AddCountersTogether {
+            target: t,
+            kind,
+            parts,
+        } => {
+            let each = parts.iter().map(|(by, n, _)| Some((u32::from((*by)?), *n)));
+            let Some(each) = each.collect::<Option<Vec<_>>>() else {
+                return Err("counters no player puts, with some a player does".into());
+            };
+            let mut e = Event::put_counters_by(target(*t), kind, &each);
+            if let Event::PutCounters { by_effect, .. } = &mut e {
+                *by_effect = parts.iter().all(|p| p.2 == "Effect");
+            }
+            e
+        }
         EvSnap::CreateTokens {
             controller,
             count,
@@ -858,17 +877,6 @@ pub fn translate(g: &Group, known: &[&ObjSnap]) -> Result<Translated, Skip> {
     if first.state.players.iter().any(|p| p.won) {
         return Err("the game is over (CR 104.1)".into());
     }
-    // Toxic (CR 702.164c) gives poison counters as a result of combat damage, which the
-    // reference doesn't model.
-    if g.all().any(|r| {
-        r.state.objects.iter().any(|o| {
-            o.keywords.iter().any(|k| k == "toxic")
-                && g.all()
-                    .any(|x| matches!(&x.event, EvSnap::Damage { source, .. } if *source == o.id))
-        })
-    }) {
-        return Err("damage from a source with toxic (CR 702.164c; not in the reference)".into());
-    }
     // "All damage is dealt as though its source had wither" (Everlasting Torment): a rule
     // the sources' keywords as logged don't carry.
     if g.all().any(|r| {
@@ -895,7 +903,22 @@ pub fn translate(g: &Group, known: &[&ObjSnap]) -> Result<Translated, Skip> {
                 .into(),
         );
     }
-    if first.state.shared_life {
+    // It makes no difference to counters being put, nor to the damage causing them if no player
+    // gains or loses life by it. (For "an opponent" in a team game, see below.)
+    let keeps_life = |r: &Record| {
+        std::iter::once(&r.event)
+            .chain(&r.results)
+            .all(|e| match e {
+                EvSnap::AddCounters { .. } | EvSnap::AddCountersTogether { .. } => true,
+                EvSnap::Damage { source, target, .. } => {
+                    let source = r.state.objects.iter().find(|o| o.id == *source);
+                    let has = |k: &str| source.is_some_and(|o| o.keywords.iter().any(|x| x == k));
+                    !has("lifelink") && (has("infect") || !matches!(target, EntSnap::Player(_)))
+                }
+                _ => false,
+            })
+    };
+    if first.state.shared_life && !g.all().all(keeps_life) {
         return Err("a shared team life total (CR 810.9; not in the reference)".into());
     }
     if first.state.limited_range {
@@ -942,7 +965,7 @@ pub fn translate(g: &Group, known: &[&ObjSnap]) -> Result<Translated, Skip> {
     let words_of = |e: &EvSnap| -> &'static [&'static str] {
         match e {
             EvSnap::Draw { .. } => &["Draw"],
-            EvSnap::AddCounters { .. } => &["Counter"],
+            EvSnap::AddCounters { .. } | EvSnap::AddCountersTogether { .. } => &["Counter"],
             EvSnap::Move { .. } | EvSnap::Destroy { .. } => &[
                 "Enter",
                 "Graveyard",
@@ -1932,6 +1955,17 @@ pub fn translate(g: &Group, known: &[&ObjSnap]) -> Result<Translated, Skip> {
         steps: vec![steps],
         policy: r::Policy::FirstListed,
     };
+    // To the reference, which knows no teams, a teammate is an opponent.
+    let about_opponents = || {
+        let effects = serde_json::to_string(&(&input.effects, &input.restrictions));
+        let effects = effects.unwrap_or_default();
+        ["\"opponent\"", "\"each_opponent\""]
+            .iter()
+            .any(|w| effects.contains(w))
+    };
+    if first.state.shared_life && about_opponents() {
+        return Err("an effect about opponents in a team game (not in the reference)".into());
+    }
     let mut t = Translated {
         input,
         keymap,

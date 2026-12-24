@@ -51,6 +51,9 @@ pub enum N {
         on: String,
         kind: String,
         n: u32,
+        /// Who puts them, and how many each, in the order of the players' ids; empty if
+        /// it isn't said.
+        by: Vec<(u32, u32)>,
     },
     LoseGame {
         player: u32,
@@ -227,12 +230,32 @@ fn ours(e: &EvSnap, rec: &Record) -> Option<N> {
             amount: *amount,
         },
         EvSnap::AddCounters {
-            target, kind, n, ..
+            target,
+            kind,
+            n,
+            by,
+            ..
         } => N::Counters {
             on: ent(*target),
             kind: kind.clone(),
             n: *n,
+            by: by.iter().map(|p| (u32::from(*p), *n)).collect(),
         },
+        EvSnap::AddCountersTogether {
+            target,
+            kind,
+            parts,
+        } => {
+            let each = parts.iter().filter_map(|p| Some((u32::from(p.0?), p.1)));
+            let mut by: Vec<(u32, u32)> = each.collect();
+            by.sort_unstable();
+            N::Counters {
+                on: ent(*target),
+                kind: kind.clone(),
+                n: parts.iter().map(|p| p.1).sum(),
+                by,
+            }
+        }
         EvSnap::CreateTokens { .. } => return None,
         EvSnap::Destroy { obj, .. } => N::Move {
             obj: *obj,
@@ -288,10 +311,11 @@ fn back_to_original(n: N, back: &BTreeMap<u32, u32>) -> N {
             amount,
             combat,
         },
-        N::Counters { on, kind, n } => N::Counters {
+        N::Counters { on, kind, n, by } => N::Counters {
             on: ent(on),
             kind,
             n,
+            by,
         },
         other => other,
     }
@@ -313,7 +337,7 @@ fn merge_entering_counters(v: Vec<N>) -> Vec<N> {
     let mut out = Vec::new();
     for n in v {
         match &n {
-            N::Counters { on, kind, n: k } => {
+            N::Counters { on, kind, n: k, .. } => {
                 let id = on.strip_prefix('#').and_then(|x| x.parse::<u32>().ok());
                 match id.filter(|i| entered.contains(i)) {
                     Some(i) => *put.entry(i).or_default().entry(kind.clone()).or_default() += k,
@@ -420,11 +444,17 @@ fn theirs(e: &Event, state: &r::GameState) -> Option<N> {
             target,
             counter,
             amount,
+            by,
+            parts,
             ..
         } => N::Counters {
             on: tgt(*target),
             kind: counter.clone(),
             n: *amount,
+            by: match by {
+                Some(p) => vec![(*p, *amount)],
+                None => parts.iter().map(|p| (p.by, p.amount)).collect(),
+            },
         },
         Event::WinGame { player } => N::WinGame { player: *player },
         Event::LoseGame { player } => N::LoseGame { player: *player },
@@ -643,10 +673,10 @@ fn registered_reading(d: &Differences) -> Option<&'static str> {
     // Kismet, was labelled `land-played-this-way-enters-tapped-is-ordered` until
     // research-settled-1: ours keeps it too now, `settled-entry-survives-its-own-instead`, so
     // a difference there is a finding.)
-    // (Counters damage dealt at the same time causes, put by different players, were
-    // labelled `damage-counters-put-by-different-players-are-separate-events` until
-    // nversion-replacement-4: the reference now has them separate events too, its reading
-    // 6, so a difference there is a finding.)
+    // (Counters damage dealt at the same time causes, put by different players, are one event
+    // with a part for each player on both sides since user-decisions-dec23-d, the reference's
+    // reading 6, `damage-counters-put-by-different-players-one-event`: a difference there is
+    // a finding.)
     // (Kalitas's Zombie with the counter of a Grumgully dying in the same event, and
     // permanents entering together with one that paid a cost, were labelled
     // `replacing-instructions-run-as-the-effect-applies` until replace-ref-update: the
@@ -728,6 +758,13 @@ enum Pick {
         offered: Vec<u32>,
     },
     Players(Vec<u32>),
+    /// Whose part of the counters of `kind` several players put a fixed change is made to
+    /// (`counters_together.rs`), as `chooser` chose.
+    Part {
+        kind: String,
+        player: u32,
+        chooser: u32,
+    },
     Label(String),
     Targets(Vec<Target>),
     /// Ours applied a prevention shield, or a "the next N damage that would be dealt to ~ is
@@ -796,6 +833,14 @@ fn shields_used(rec: &Record, t: &Translated) -> Vec<Pick> {
             to,
         })
         .collect()
+}
+
+/// The kind of the counters of which our question asks which player's a change is made to
+/// ("Choose the player whose counters (doom) on ...").
+fn part_asked(body: &serde_json::Value) -> Option<String> {
+    let prompt = body.get("prompt")?.as_str()?;
+    let kind = prompt.strip_prefix(mtg_engine::counters_together::CHOOSE_PART)?;
+    Some(kind.strip_prefix(" (")?.split_once(')')?.0.to_string())
 }
 
 fn picks(g: &Group, t: &Translated) -> (Vec<Pick>, Vec<Choice>) {
@@ -908,6 +953,12 @@ fn picks(g: &Group, t: &Translated) -> (Vec<Pick>, Vec<Choice>) {
                                 .chain(players.iter().map(|p| Target::Player(*p)))
                                 .collect(),
                         ));
+                    } else if let (Some(kind), [player]) = (part_asked(&body), &players[..]) {
+                        out.push(Pick::Part {
+                            kind,
+                            player: *player,
+                            chooser: d.player as u32,
+                        });
                     } else if objs.is_empty() && !players.is_empty() {
                         out.push(Pick::Players(players));
                     } else {
@@ -1235,6 +1286,20 @@ fn answer_for(
             (DecisionKind::EnterChoice, Pick::Players(ps)) if ps.len() == 1 => {
                 let v = OptionValue::Player(ps[0]);
                 d.options.contains(&v).then_some(Answer::Value(v))
+            }
+            (
+                DecisionKind::CounterPart,
+                Pick::Part {
+                    kind,
+                    player,
+                    chooser,
+                },
+            ) if *chooser == d.chooser => {
+                let about = serde_json::from_str::<Event>(&d.about).ok();
+                let v = OptionValue::Player(*player);
+                let theirs = matches!(about, Some(Event::PutCounters { counter, .. })
+                    if counter == *kind);
+                (theirs && d.options.contains(&v)).then_some(Answer::Value(v))
             }
             (DecisionKind::ChooseTarget, Pick::Targets(ts)) if ts.len() == 1 => {
                 let v = OptionValue::Target(ts[0]);

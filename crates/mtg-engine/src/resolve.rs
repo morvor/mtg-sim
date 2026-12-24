@@ -2367,11 +2367,9 @@ impl Game {
                     searchers.push(ctx.controller);
                 }
                 // CR 118.12b: "If you do" after a search checks whether the player
-                // searched (one who can't search libraries doesn't), not whether they
+                // searched (one who can't search the library doesn't), not whether they
                 // found anything or took the additional actions.
-                let searched = searchers.iter().any(|p| {
-                    !self.player_restricted(*p, |r| matches!(r, Restriction::CantSearch(_)))
-                });
+                let mut searched = false;
                 // CR 701.23i: several players searching at once look at the cards at the
                 // same time and choose in APNAP order; then the found cards move.
                 let mut founds: Vec<(PlayerId, PlayerId, Vec<ObjectId>)> = Vec::new();
@@ -2379,6 +2377,7 @@ impl Game {
                     let mut c = ctx.clone();
                     c.iter_player = Some(p);
                     let owner = self.eval_player(whose, &c).unwrap_or(p);
+                    searched |= crate::search_rules::can_search(self, p, owner, &c);
                     let found = crate::library::search(self, p, owner, filter, n, &c);
                     founds.push((p, owner, found));
                 }

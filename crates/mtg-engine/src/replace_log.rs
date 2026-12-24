@@ -133,6 +133,8 @@ pub struct ObjSnap {
     pub subtypes: Vec<String>,
     pub colors: Vec<String>,
     pub keywords: Vec<String>,
+    /// Its total toxic value (CR 702.164b).
+    pub toxic: u32,
     pub power: Option<i32>,
     pub toughness: Option<i32>,
     pub tapped: bool,
@@ -423,6 +425,13 @@ pub enum EvSnap {
         n: u32,
         origin: String,
         by: Option<u8>,
+    },
+    /// Counters several players put at once, one event: each part's player, number and origin
+    /// (`counters_together.rs`).
+    AddCountersTogether {
+        target: EntSnap,
+        kind: String,
+        parts: Vec<(Option<u8>, u32, String)>,
     },
     CreateTokens {
         controller: u8,
@@ -1084,13 +1093,13 @@ pub fn end(g: &Game, mut tok: Token, out: &[ReplEvent]) {
             let mut s = s.borrow_mut();
             s.depth = s.depth.saturating_sub(1);
             if let Some(n) = s.open.as_mut().and_then(|r| r.nested.get_mut(i)) {
-                n.results = out.iter().map(|e| ev_snap(g, e)).collect();
+                n.results = result_snaps(g, out);
             }
         }),
         TokenKind::Record => {
             let rec = STATE.with(|s| s.borrow_mut().open.take());
             if let Some(mut rec) = rec {
-                rec.results = out.iter().map(|e| ev_snap(g, e)).collect();
+                rec.results = result_snaps(g, out);
                 // Instructions its replacement left for after it: they follow from it.
                 if rec.batch.is_none()
                     && rec.followup.is_none()
@@ -1316,6 +1325,7 @@ pub fn obj_snap(g: &Game, id: ObjectId) -> ObjSnap {
         subtypes: c.subtypes.iter().map(|s| s.to_string()).collect(),
         colors: c.colors.iter().map(lower).collect(),
         keywords,
+        toxic: crate::keyword_impls::total_toxic_value(g, id),
         power: c.power,
         toughness: c.toughness,
         tapped: o.tapped,
@@ -1428,6 +1438,9 @@ fn ev_objects(ev: &ReplEvent) -> Vec<ObjectId> {
         ReplEvent::AddCounters { target, source, .. } => {
             [target.object(), *source].into_iter().flatten().collect()
         }
+        ReplEvent::AddCountersTogether { target, parts, .. } => (target.object().into_iter())
+            .chain(parts.iter().filter_map(|p| p.0.source))
+            .collect(),
         ReplEvent::CreateTokens { source, spec, .. } => {
             [*source, spec.copy_of].into_iter().flatten().collect()
         }
@@ -1437,6 +1450,10 @@ fn ev_objects(ev: &ReplEvent) -> Vec<ObjectId> {
         ReplEvent::Action { object, .. } => object.iter().copied().collect(),
         _ => vec![],
     }
+}
+
+fn result_snaps(g: &Game, out: &[ReplEvent]) -> Vec<EvSnap> {
+    out.iter().map(|e| ev_snap(g, e)).collect()
 }
 
 pub fn ev_snap(g: &Game, ev: &ReplEvent) -> EvSnap {
@@ -1520,6 +1537,18 @@ pub fn ev_snap(g: &Game, ev: &ReplEvent) -> EvSnap {
             n: *n,
             origin: format!("{origin:?}"),
             by: by.map(|p| p.0),
+        },
+        ReplEvent::AddCountersTogether {
+            target,
+            kind,
+            parts,
+        } => EvSnap::AddCountersTogether {
+            target: (*target).into(),
+            kind: kind.to_string(),
+            parts: parts
+                .iter()
+                .map(|(how, n)| (how.by.map(|p| p.0), *n, format!("{:?}", how.origin)))
+                .collect(),
         },
         ReplEvent::CreateTokens {
             controller,

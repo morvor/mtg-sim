@@ -462,16 +462,19 @@ pub fn can_choose(g: &Game, e: &Effect, ctx: &Ctx) -> bool {
         }
         // Named effects a keyword implements (e.g. exiling craft materials, CR 702.167a).
         Effect::Custom(name) => crate::kw::custom_effect_possible(g, name, ctx).unwrap_or(true),
-        // "You may search ...": a player who can't search libraries can't choose to (so
+        // "You may search ...": a player who can't search the library can't choose to (so
         // they don't shuffle either, CR 118.12b).
-        Effect::Search { who, .. } => {
+        Effect::Search { who, whose, .. } => {
             let mut searchers = g.eval_players(who, ctx);
             if searchers.is_empty() {
                 searchers.push(ctx.controller);
             }
-            searchers
-                .into_iter()
-                .any(|p| !g.player_restricted(p, |r| matches!(r, Restriction::CantSearch(_))))
+            searchers.into_iter().any(|p| {
+                let mut c = ctx.clone();
+                c.iter_player = Some(p);
+                let owner = g.eval_player(whose, &c).unwrap_or(p);
+                crate::search_rules::can_search(g, p, owner, ctx)
+            })
         }
         Effect::SearchCards(spec) => crate::search_rules::possible(g, spec, ctx),
         _ => true,

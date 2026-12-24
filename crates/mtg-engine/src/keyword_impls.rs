@@ -494,18 +494,20 @@ pub fn toxic_counters(
         if !matches!(target, Entity::Player(_)) {
             continue;
         }
-        let toxic: i32 = g
-            .obj(*source)
-            .chars
-            .keywords()
-            .filter(|k| k.kind == KeywordKind::Toxic)
-            .map(|k| k.n.unwrap_or(0))
-            .sum();
+        let toxic = total_toxic_value(g, *source);
         if toxic > 0 {
-            out.push((*target, counters::POISON, toxic as u32, *source));
+            out.push((*target, counters::POISON, toxic, *source));
         }
     }
     out
+}
+
+/// An object's total toxic value: the sum of the N values of all its instances of toxic
+/// (CR 702.164b).
+pub fn total_toxic_value(g: &Game, id: ObjectId) -> u32 {
+    let keywords = g.obj(id).chars.keywords();
+    let toxic = keywords.filter(|k| k.kind == KeywordKind::Toxic);
+    toxic.map(|k| k.n.unwrap_or(0)).sum::<i32>().max(0) as u32
 }
 
 /// CR 502.1 / 702.26: phasing during the untap step.
