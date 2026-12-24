@@ -497,7 +497,7 @@ fn captain_archer_creates_porthos() {
 
 #[test]
 fn captain_archers_federation_ability() {
-    cr!("207.2c", "514.2", "602.5d", "608.2h");
+    cr!("514.2", "602.5d", "608.2h");
     let mut t = TestGame::new(2);
     let archer = t.battlefield(P0, "Captain Jonathan Archer");
     let bears = t.battlefield(P0, "Grizzly Bears");
