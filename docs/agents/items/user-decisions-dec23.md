@@ -128,6 +128,11 @@ Evidence: docs/agents/reports/online-research-dec23-2/ (the skeptic files first)
 | 98 | `a-cost-isnt-a-spell-or-ability-exiling-a-permanent` | keep: a permanent exiled to pay a cost isn't exiled by a spell or ability | "Agree with all five", Dec 24 |
 | 103 (40) | `modified-event-caused-only-by-a-resolving-spell-or-ability` | switch, in part: paying a spell's or ability's cost "causes" what it does (Darksteel Colossus sacrificed to Ashnod's Altar: Psychogenic Probe triggers); state-based actions and a replacement effect's own ability still cause nothing | "Agree with all five", Dec 24 |
 | 78 | `for-each-tokens-counters-life-one-event`, loops with a draw (Tempt with Bunnies) | keep: all the draws, then all the tokens together; marked as not settled by Wizards | "Agree with all five", Dec 24 |
+| 79 | `since-your-last-turn-ended-without-a-last-turn` | keep, marked as unresolvable by the current rules | "6, let's keep and mark as unresolveable", Dec 24 |
+| 92 | `changing-a-target-to-a-named-one-is-choosing-it` | keep | "7 - agreed", Dec 24 |
+| 93 | `optional-action-on-each-when-some-cant` | keep (against the recommendation: the letter of 118.3 and 118.12), noted as unresolved by Wizards | "8 - this should stay as is, otherwise the card would not work. However, this should definited be noted as unresolved", Dec 24 |
+| 101 | `automatic-mana-payment` | switch: damage before sacrificing a creature, unless it would kill the player; Treasures before damage; and the player is asked whenever the cost isn't trivial | "9 - agreed, but it should still ask the user whenever its a non-trivial cost", Dec 24 |
+| 37 | conjure, "perpetually" and boons on paper cards | deferred | "10 - defer this for now", Dec 24 |
 
 ## Settled from outside sources, Dec 24 (not decided by the user, who asked that such questions be settled without them and can overrule any)
 

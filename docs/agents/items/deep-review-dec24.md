@@ -41,7 +41,7 @@ CI 3738 (Mar 14, 2022). About 85%. A fix, a test and an entry with both sides; c
 ## Sources only (the reading stays provisional)
 - 82 `could-produce-from-a-card-the-unpaid-cost-would-mill` (75-80%): CI 170 and Ask Wizards, Apr 2008. 94 `die-modifier-once-for-each-die-rolled` (85%): the card's ruling's "a 0 or a 7" against Snickering Squirrel's "83", 706.2a, String of Disappearances 2019-06-14.
 - 96 for Grizzly Bears (88%): Rise from the Grave's ruling 2018-07-13, Imposter Mech's of 2022-02-18 ("It won't gain those subtypes if it is later crewed."), which also support `subtypes-removed-with-a-card-type-stay-removed-once-it-returns`.
-Waiting for the user (don't touch): 79, 92, 93, 101 of user-list-dec23.md, and conjure.
+Not here: 101 (items/mana-payment-question.md) and conjure (deferred by the user, docs/DEFERRED.md).
 
 ## Decided by the user, Dec 24 ("Agree with all five"; rows 104, 102, 98, 103 and 78 of user-decisions-dec23.md): change the engine, tests and entries
 1. **104: a returned permanent that isn't a creature as it enters never gets the creature type.** Take `returned-permanent-is-the-type-whenever-it-can-be` back into `subtype-gained-only-if-it-corresponds-as-the-effect-begins` (what the user decided on
@@ -62,3 +62,9 @@ Waiting for the user (don't touch): 79, 92, 93, 101 of user-list-dec23.md, and c
 5. **78, loops with a draw (kept).** One draw instruction, then one creation; "Unresolved by Wizards" in the entry with both sides: for, Tabak Feb 19-20, 2025, June 26 (3lsjzo5tio22n) and 28 (3lsncbsu4722w), 2025, Dunks on Braids, Feb 20, 2026 (3mfdcrygxu22g) and
    Mar 10, 2026 (3mgpqvx2y6k2d), Alms Collector 2017-08-25, Decoy Gambit 2020-04-17; against, Dunks on this card, Aug 2, 2026 (3ms4ptrpyuc2d), 608.2f's Soulfire Eruption example, Chaotic Transformation; last word, Aug 3 (3ms5jxooz7226): "One of these answers
    is probably wrong." Starving Revenant (docs/agents/engine-gaps.md) no longer waits: it follows this.
+6. **79 (kept):** status decided; "Unresolvable by the current rules" in the entry, both sides: for, 702.30a's echo wording and Wizards' own explanations of it (wz saturdayschool/2004/03-20-saturday-school-70, wz feature/1999/12-22-the-delphi-test-1);
+   against, Long, JF 10528 (June 10, 2014), CI 356 and 393 on the Werewolves after a restart, RulesGuru 5149. RulesGuru 303 is this case.
+7. **92 (kept):** status decided. Add 115.3, Tabak's May 2011 bulletin (wz feature/2011/05-04-may-2011-update-bulletin-2: "You can't change all six targets of Hex to Spellskite, for example."), CI 1735; against, the Scourge FAQ
+   (wz faq/2003/05-19-scourge-frequently-asked-questions: "Reselecting a target at random doesn't trigger any abilities that trigger on choosing targets").
+8. **93 (kept, against the letter of the rules):** status decided, "Unresolved by Wizards" in the entry, with the user's reason ("otherwise the card would not work"). The strict reading and its sources under Alternatives: 118.3, 118.12, Tabak, Apr 6, 2026
+   (3mis3nfjboc2x, 3mis3w5svyk2x), Haese under CI 1392 (Sept 8, 2014).
