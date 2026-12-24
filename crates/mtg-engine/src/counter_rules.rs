@@ -134,6 +134,15 @@ fn prevent_and_remove_shield() -> ReplacementAction {
     ReplacementAction::PreventAndThen(None, Box::new(remove_a_shield_counter()))
 }
 
+/// Whether `key` is that of an effect a counter creates (CR 122.1c, 122.1h), which is no
+/// ability's.
+pub(crate) fn made_by_a_counter(key: ReplKey) -> bool {
+    matches!(
+        key,
+        ReplKey::Static(_, SHIELD_DESTROY_UID | SHIELD_DAMAGE_UID | FINALITY_UID)
+    )
+}
+
 /// The replacement and prevention effects counters create that apply to a proposed event:
 /// * shield counters (CR 122.1c): "If this permanent would be destroyed as the result of
 ///   an effect, instead remove a shield counter from it" and "If damage would be dealt to
