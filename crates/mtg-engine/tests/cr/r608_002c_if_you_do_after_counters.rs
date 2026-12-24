@@ -53,14 +53,19 @@ fn if_you_do_after_removing_up_to_two_counters_holds_for_none_chosen() {
     // isn't doing it, and neither is a yes about a creature that's gone.
     cr!("107.1c", "608.2c", "400.7");
     interp!("if-you-do-any-number-removed");
-    for (yes, removed) in [(true, 2u32), (true, 0), (false, 0)] {
+    // "Any number ... from among creatures you control" is Galloping Lizrog's wording.
+    let from_it = "At the beginning of your upkeep, you may remove up to two +1/+1 counters from this creature. If you do, you gain 3 life.";
+    let from_among = "At the beginning of your upkeep, you may remove any number of +1/+1 counters from among creatures you control. If you do, you gain 3 life.";
+    for (text, yes, removed) in [
+        (from_it, true, 2u32),
+        (from_it, true, 0),
+        (from_it, false, 0),
+        (from_among, true, 1),
+        (from_among, true, 0),
+        (from_among, false, 0),
+    ] {
         let mut t = TestGame::new(2);
-        let c = custom_card(
-            "Draining Husk",
-            "Creature — Construct",
-            Some((1, 1)),
-            "At the beginning of your upkeep, you may remove up to two +1/+1 counters from this creature. If you do, you gain 3 life.",
-        );
+        let c = custom_card("Draining Husk", "Creature — Construct", Some((1, 1)), text);
         let husk = t.custom(P0, c, Zone::Battlefield);
         t.g.add_counters(obj(husk), "+1/+1", 2, None);
         t.g.recompute();
@@ -84,7 +89,7 @@ fn if_you_do_after_removing_up_to_two_counters_holds_for_none_chosen() {
         "Draining Husk",
         "Creature — Construct",
         Some((1, 1)),
-        "At the beginning of your upkeep, you may remove up to two +1/+1 counters from this creature. If you do, you gain 3 life.",
+        from_it,
     );
     let husk = t.custom(P0, c, Zone::Battlefield);
     t.g.add_counters(obj(husk), "+1/+1", 2, None);

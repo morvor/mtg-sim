@@ -628,6 +628,28 @@ fn the_replacement_effect_applied_exiles_the_permanent_and_a_permanents_own_does
 }
 
 #[test]
+fn a_permanent_exiled_instead_of_losing_the_game_is_exiled_by_that_ability() {
+    cr!("614.1a", "614.6", "704.5a");
+    interp!("exiled-by-the-ability-whose-replacement-effect-exiles");
+    // "If you would lose the game, instead exile The Golden Throne and your life total becomes
+    // 1.", and Exquisite Archangel's, with P0's life total at 0: P0's ability exiles it, though
+    // no spell or ability is resolving.
+    for (name, life) in [("The Golden Throne", 1), ("Exquisite Archangel", 20)] {
+        let mut t = TestGame::new(2);
+        t.battlefield(P0, name);
+        let mine = t.battlefield(P0, "Hero of Bretagard");
+        let theirs = t.battlefield(P1, "Hero of Bretagard");
+        t.g.players[0].life = 0;
+        t.settle();
+        t.resolve_all();
+        assert!(t.in_exile(name));
+        assert_eq!(t.life(P0), life);
+        let counters = (plus(&t, mine), plus(&t, theirs));
+        assert_eq!(counters, (1, 0), "{}", t.dump_log());
+    }
+}
+
+#[test]
 fn permanents_your_replacement_effect_exiles_at_once_are_one_event() {
     cr!("111.7", "603.2c", "603.10a", "614.6", "731.3");
     interp!("exiled-by-the-ability-whose-replacement-effect-exiles");
