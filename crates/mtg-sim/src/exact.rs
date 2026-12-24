@@ -25,6 +25,13 @@ impl Tally {
                 .entry((f.kind, f.subject.clone()))
                 .or_insert_with(|| (0, format!("turn {turn}: {}", f.detail), repro.to_string()));
             e.0 += 1;
+            // (As they're found too: a run over many games takes a while.)
+            if e.0 == 1 {
+                eprintln!("found: {:?}: {}; {}; {repro}", f.kind, f.subject, e.1);
+            }
+        }
+        if self.games % 20 == 0 {
+            self.write_reasons();
         }
     }
 
@@ -53,6 +60,12 @@ impl Tally {
         for (r, n) in &s.reasons {
             println!("  {n:>9}  {r}");
         }
+        self.write_reasons();
+        !self.found.is_empty()
+    }
+
+    fn write_reasons(&self) {
+        let s = &self.summary;
         if let Ok(path) = std::env::var("MTG_EXACT_REASONS") {
             let mut v: Vec<String> = s
                 .to_look_at
@@ -64,6 +77,5 @@ impl Tally {
                 eprintln!("can't write {path}: {e}");
             }
         }
-        !self.found.is_empty()
     }
 }

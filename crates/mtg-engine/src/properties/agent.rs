@@ -86,42 +86,63 @@ impl Recorder {
             if self.states {
                 self.lines.push(self.canon.state(g));
             }
-            if let Some((q, before, attempts)) = self.pending.take() {
-                if g.turn.illegal_attempts == attempts + 1 && q != p {
-                    self.violations.push(format!(
-                        "turn {}: an action of player {} was reversed but player {} got \
-                         priority (CR 734.2)",
-                        g.turn.number, q.0, p.0
-                    ));
-                } else if g.turn.illegal_attempts == attempts + 1 {
-                    self.rollbacks_checked += 1;
-                    if g.reversals.kept > before.reversals.kept {
-                        // CR 734.1: the library actions stay, and what they cause (a
-                        // triggered ability, a token ceasing to exist) follows.
-                        self.rollbacks_keeping_library_actions += 1;
-                        let kept = |g: &Game| g.reversals.kept_abilities;
-                        self.rollbacks_keeping_mana_abilities += u64::from(kept(g) > kept(&before));
-                        if let Some(d) = undone_difference(&before, g) {
-                            self.violations.push(format!(
-                                "turn {}: an action of player {} was reversed keeping its \
-                                 library actions, but {d} (CR 734.1)",
-                                g.turn.number, p.0
-                            ));
-                        }
-                        return;
-                    }
-                    let (a, b) = (rollback_view(&before), rollback_view(g));
-                    if a != b {
+            self.check_reversal(g, p);
+        }
+    }
+
+    /// If the engine reversed the action begun at the latest priority decision, `p`, who has
+    /// priority now, must be the player who began it (CR 734.2), and the game as it was (CR
+    /// 734.1).
+    fn check_reversal(&mut self, g: &Game, p: PlayerId) {
+        if let Some((q, before, attempts)) = self.pending.take() {
+            if g.turn.illegal_attempts == attempts + 1 && q != p {
+                self.violations.push(format!(
+                    "turn {}: an action of player {} was reversed but player {} got \
+                     priority (CR 734.2)",
+                    g.turn.number, q.0, p.0
+                ));
+            } else if g.turn.illegal_attempts == attempts + 1 {
+                self.rollbacks_checked += 1;
+                if g.reversals.kept > before.reversals.kept {
+                    // CR 734.1: the library actions stay, and what they cause (a
+                    // triggered ability, a token ceasing to exist) follows.
+                    self.rollbacks_keeping_library_actions += 1;
+                    let kept = |g: &Game| g.reversals.kept_abilities;
+                    self.rollbacks_keeping_mana_abilities += u64::from(kept(g) > kept(&before));
+                    if let Some(d) = undone_difference(&before, g) {
                         self.violations.push(format!(
-                            "turn {}: an action of player {} was reversed but the game \
-                             changed (CR 734.1): {}",
-                            g.turn.number,
-                            p.0,
-                            first_difference_text(&a, &b)
+                            "turn {}: an action of player {} was reversed keeping its \
+                             library actions, but {d} (CR 734.1)",
+                            g.turn.number, p.0
                         ));
                     }
+                    return;
+                }
+                let (a, b) = (rollback_view(&before), rollback_view(g));
+                if a != b {
+                    self.violations.push(format!(
+                        "turn {}: an action of player {} was reversed but the game \
+                         changed (CR 734.1): {}",
+                        g.turn.number,
+                        p.0,
+                        first_difference_text(&a, &b)
+                    ));
                 }
             }
+        }
+    }
+
+    /// [`Self::check_reversal`] once the unit of play is over, for a game with several turn
+    /// markers (Grand Melee, CR 807.4): the next decision may be about another marker's turn.
+    pub(super) fn after_unit(&mut self, g: &Game) {
+        if self.pending.is_none() || crate::multiplayer::grand_melee::markers(g).len() < 2 {
+            return;
+        }
+        let mut g = g.clone();
+        g.recompute();
+        match g.turn.priority {
+            Some(p) => self.check_reversal(&g, p),
+            None => self.pending = None,
         }
     }
 

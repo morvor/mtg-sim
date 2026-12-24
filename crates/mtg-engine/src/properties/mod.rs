@@ -328,6 +328,8 @@ impl Run {
             g.start();
         } else {
             g.advance();
+            let mut r = self.recorder.lock().unwrap_or_else(|e| e.into_inner());
+            r.after_unit(g);
         }
         if g.turn.number > g.config.max_turns || g.actions_taken > g.config.max_actions {
             g.draw_game();

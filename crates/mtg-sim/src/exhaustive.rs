@@ -151,17 +151,17 @@ fn run_copies_resolved(a: &Args) -> bool {
     let total = Mutex::new((0u64, 0u64, 0u64, Vec::<String>::new()));
     parallel(&chunks, a.jobs, |chunk| {
         let c = mtg_engine::properties::copies_resolved::check_cards(chunk);
+        // (As they're found: a run over every card takes a while.)
+        for d in &c.differences {
+            println!("VIOLATION: {d}");
+        }
         let mut t = total.lock().unwrap();
         t.0 += c.abilities;
         t.1 += c.spells;
         t.2 += c.exempt;
         t.3.extend(c.differences);
     });
-    let (abilities, spells, exempt, mut bad) = total.into_inner().unwrap();
-    bad.sort();
-    for b in &bad {
-        println!("VIOLATION: {b}");
-    }
+    let (abilities, spells, exempt, bad) = total.into_inner().unwrap();
     println!(
         "copies-resolved: {} cards, {abilities} copies of abilities and {spells} of instants \
          and sorceries compared ({exempt} about how they were cast left out), {} differences",

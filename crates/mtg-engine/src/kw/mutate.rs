@@ -102,6 +102,10 @@ impl KeywordRules for Mutate {
         body
     }
 
+    fn added_targets(&self, g: &Game, card: ObjectId, _opt: &CastOption) -> Vec<TargetSpec> {
+        vec![target_spec(g, card)]
+    }
+
     /// CR 702.140b: with an illegal target, it's no longer a mutating creature spell.
     fn is_mutating(&self, g: &Game, spell: ObjectId) -> bool {
         cast_mutating(g, spell) && legal_target(g, spell).is_some()

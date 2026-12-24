@@ -8,12 +8,16 @@ damage, pools, life and counter accounting — are in `crates/mtg-sim/src/checks
 
 Properties 1–4 relate whole random games. Properties 5–8 are checked exhaustively: over
 every fully supported card, or over many small generated cases against a brute-force
-oracle written from the rules (not from the engine code it checks).
+oracle written from the rules (not from the engine code it checks). Properties 9–14
+(property-tests-3) look at what those don't: the list of legal actions, the layers' independence
+from order, copies of abilities and spells as they resolve, the multiplayer variants, the
+library cards a decision shows, and payments with cost changes.
 
 Code: `crates/mtg-engine/src/properties/` (the checks, a seat-independent agent, the
-canonical renaming of players and objects; `copies.rs`, `payment.rs`, `damage.rs`),
+canonical renaming of players and objects; `copies.rs`, `copies_resolved.rs`, `payment.rs`,
+`damage.rs`, `layer_order.rs`),
 `crates/mtg-api/src/replay.rs` (transcripts and replays), `crates/mtg-api/src/hidden.rs`
-(hidden information). Tests: `crates/mtg-engine/tests/properties/` (a fixed set of games,
+(hidden information), `shown.rs` (the cards shown), `exact.rs` (legal actions). Tests: `crates/mtg-engine/tests/properties/` (a fixed set of games,
 and samples of properties 5, 7 and 8), `crates/mtg-api/tests/replay.rs`,
 `crates/mtg-api/tests/hidden_information.rs`. `mtg-sim --properties --property NAME` runs
 each property at scale (`crates/mtg-sim/src/properties.rs`, `exhaustive.rs`).
@@ -37,7 +41,14 @@ cargo run --release -p mtg-sim -- --properties --property copies-dynamic --strid
 cargo run --release -p mtg-sim -- --properties --property hidden --games 400 --jobs 3
 cargo run --release -p mtg-sim -- --properties --property payment --games 200000 --jobs 3
 cargo run --release -p mtg-sim -- --properties --property damage --games 20000 --jobs 3
+cargo run --release -p mtg-sim -- --properties --property copies-resolved --jobs 3   # 11: every card
+cargo run --release -p mtg-sim -- --properties --property actions --games 500 --jobs 3   # 9 and 10
+cargo run --release -p mtg-sim -- --every-card --threads 3 --from 0 --count 4000 --exact 10   # 9 and 10
+cargo run --release -p mtg-sim -- --properties --kind 2hg --games 300 --jobs 3   # 12: range, 2hg, emperor, grand-melee
 ```
+
+Property 13 is part of `hidden`, and 14 of `payment`. `--kind` plays properties 1–4 (with
+`--property`, one of them) in games of that variant.
 
 `copies` takes `--from N --count M` (cards of the pool sorted by name) or `--card NAME`;
 `copies-dynamic` checks every `--stride`th card (default 100) from `--from`; `hidden`,
@@ -328,6 +339,114 @@ default. Cases whose declarations the engine changed (an illegal block) or with 
 600 joint assignments are skipped.
 
 **Scope.** 60 combats in `cargo test` (about 3 seconds); `mtg-sim` runs any number.
+
+## 9. Legal-action exactness
+
+**Rules basis.** CR 117.1 (what a player with priority may do), 601.2–601.3, 602.2, 602.5
+(casting, activating), 305.1–305.2 (land plays), 116.2 (special actions), 118.3 (costs that can't
+be paid), 601.2c (targets).
+
+**The property.** What a player is offered at priority can be taken, and what isn't offered
+can't be, for a reason the rules give.
+
+**The check** (`mtg_api::exact::check`). At a priority decision, everything the player could try is
+tried: casting each card of theirs in their hand, their graveyard, exile and the command zone, in each
+way its faces and keywords give; activating each activated ability of each permanent and of each of those
+cards, other players' permanents included; playing each land; turning up each face-down permanent;
+suspending, foretelling and plotting. Each is tried on copies of the game as it is and with plenty of mana
+of every type in the player's pool, with the engine's own payment, first with the engine's default choices,
+then with several others. An activation skips the check the list uses
+(`Game::activate_ability_unchecked`), so the two can't agree by construction.
+
+* An action listed must be possible with plenty of mana. One only plenty of mana pays for is a violation
+  unless it's one of the favorable assumptions registered as `castability-is-optimistic` (restricted mana,
+  objects counted for mana and for convoke, improvise or delve, a reduction that depends on a choice); the
+  list for external agents (`mtg_api::legal`) leaves those out, and must not leave out anything that's
+  possible.
+* An action not listed must be impossible. If only its mana is missing, the player's mana abilities are
+  activated one by one in several orders: a spell that can be paid for then should have been listed.
+* The **reasons** against each action are worked out from its Oracle text, printed types and the public
+  state of the game, never from the engine's compiled abilities. A *hard* one rules the action out (a
+  sorcery on another player's turn, CR 307.1; an ability with {T} of a tapped permanent; another player's
+  ability; a second land; a legendary sorcery without a legendary creature): listing or taking it anyway is
+  a violation. A *soft* one may (an object says "can't cast"; a cost other than mana). An action that's
+  impossible for no reason found is a violation too. The counts by reason are printed, and
+  `MTG_EXACT_REASONS=FILE` gets the cards behind each soft one, to be read against their texts.
+
+**Scope.** `cargo test -p mtg-api --test exact_actions` plays a few random games; `mtg-sim --properties
+--property actions` checks every 5th priority decision of each player of random games of 2, 2, 3 and 4
+players, and `mtg-sim --every-card --exact N` every `N`th one inside the every-card fuzz.
+
+## 10. The layers don't depend on the order things are listed in
+
+**Rules basis.** CR 613.7 (timestamps), 613.8a–c (dependencies), 613.7m (the only order the rules take from
+the players).
+
+**The property.** With the lists of permanents, exiled cards, objects in the command zone and continuous
+effects reversed or shuffled on a copy of the game (each object and effect keeping its timestamp), every
+object's characteristics and controller come out the same.
+
+**The check** (`properties::layer_order::check`) runs at the decisions property 9 looks at. What the
+characteristics should *be* is compared with an independent implementation by `mtg-tools layers-diff`
+(`crates/mtg-layers-ref`), which shuffles the lists it's given too; this property adds the boards
+it can't translate.
+
+## 11. A copy of an ability or spell does what the original does
+
+**Rules basis.** CR 707.10 (a copy of a spell or ability has its characteristics and every choice made for
+it; it isn't cast or activated), 707.10b (a copy of an ability has the same source).
+
+**The check** (`properties::copies_resolved::check_card`), for every card of the pool. In a small fixture,
+each of its activated abilities is activated (from the battlefield, the hand and the graveyard), and its
+triggered abilities trigger as it enters, as spells are cast, as it attacks, as turns begin and as it goes
+to the graveyard; an instant or sorcery is cast. Each time the ability or spell is on top of the stack, the game
+goes on twice: the original resolves, or a copy of it (`copy::copy_spell`: Strionic Resonator, Lithoform
+Engine, Twincast) resolves in its place. With the same choices, the two boards must be equal.
+
+**Allowed differences.** The original spell's card. Spells and abilities whose text asks how they were cast
+or activated or what mana was spent aren't compared: a copy wasn't cast (CR 707.10), and "another spell you've
+cast" includes, for a copy, the original (Burrog Barrage).
+
+Property 5 also copies planeswalkers and battles with a Clone-like card now, not only as tokens.
+
+**Scope.** Every 200th card in `cargo test`; `mtg-sim` checks the whole pool.
+
+## 12. The multiplayer variants
+
+Properties 1–4 over games of the variants free-for-all games never reach: `--kind range` (five players with
+a range of influence of one, CR 801), `2hg` (Two-Headed Giant, CR 805 and 810: shared team turns),
+`emperor` (six players, CR 809) and `grand-melee` (eight players, two turn markers, CR 807). In each,
+players also concede at random (CR 104.3a), so that players leave mid-game (CR 800.4) and team
+turns go on with one player (CR 805.10c). A rotation of the seats also rotates the teams, ranges and
+starting player. In a Grand Melee, whose turns are played by turns, a reversed action is checked right after it,
+before another marker's turn goes on.
+
+`mtg-tools combat-diff` and `settle-diff` check these variants' combat and state-based actions against
+independent implementations; `crates/mtg-fuzz` plays free-for-all, Commander and Brawl games.
+
+## 13. The hidden cards shown are those the effect entitles
+
+**Rules basis.** CR 400.2, 401.2, 401.5, 701.20 and 701.20e (revealing, looking at), 701.22a (scry), 701.23
+(search), 701.25a (surveil).
+
+**The check** (`mtg_api::shown::check`, at every decision of property 6's games). The cards of libraries
+and of other players' hands a decision offers must be ones the Oracle text of what's resolving (or being
+paid for) entitles the player to: a search, any card of that library, and when the text describes them in
+plain types ("a basic land card"), exactly the library's cards of that description; "look at the top N",
+"reveal the top N", scry and surveil N and the keywords that say so, no card below the Nth from the top, and for a
+scry or surveil exactly that many; anything else, none. Between spells and abilities, only the top card of a
+library, and only with something saying so (CR 401.5).
+
+## 14. Mana payment with cost changes and "as though" mana
+
+Property 7's boards, with one or two of these on half of them: Helm of Awakening, Etherium Sculptor,
+Training Grounds (its minimum of one mana), Trinisphere (a minimum total cost), Fist of Suns or an alternative
+cost of the card's own, Chromatic Orrery (any mana as any color), Sunglasses of Urza (white as red), Vizier of the
+Menagerie (mana of any type for creature spells); and half the subjects are activated abilities of
+creatures. The oracle works out the total costs by CR 601.2f from their texts, one for each way of announcing the
+hybrid and Phyrexian symbols (601.2b), and searches the payments as in property 7 with what "as though" lets
+each mana pay (609.4b: it doesn't change the cost). The engine's payment must spend exactly the mana of one of
+those totals.
 
 ## Bugs found
 

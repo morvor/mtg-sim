@@ -69,10 +69,10 @@ fn games_have_the_same_characteristics_in_every_order() {
     let mut compared = 0;
     while run.step() {
         units += 1;
-        if units % 40 == 0 {
+        if units % 10 == 0 {
             let c = layer_order::check(&run.game, units, 2).unwrap_or_else(|e| panic!("{e}"));
             compared += c.objects;
         }
     }
-    assert!(compared > 1000);
+    assert!(compared > 1000, "{compared}");
 }

@@ -2,6 +2,7 @@
 
 use crate::r601_audit_common::{can_cast, supported, untapped_lands};
 use mtg_engine::decision::Answer;
+use mtg_engine::keywords::KeywordKind;
 use mtg_engine::object::CastMethod;
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
@@ -125,5 +126,32 @@ fn a_minimum_of_one_mana_with_two_phyrexian_symbols() {
             assert_eq!(t.life(P0), 20 - n, "{lands:?}");
             assert_eq!(untapped_lands(&t, P0), 0, "{lands:?}");
         }
+    }
+}
+
+/// Migratory Greathorn: "Mutate {2}{G}". Casting it for its mutate cost needs a non-Human
+/// creature its owner owns to target (702.140a, 601.2c): the engine offered it with none, and
+/// every attempt was reversed (property 9, legal actions).
+#[test]
+fn a_spell_is_offered_for_its_mutate_cost_only_with_a_creature_to_target() {
+    cr!("601.2c", "702.140a");
+    supported("Migratory Greathorn");
+    let mutate = CastMethod::Keyword(KeywordKind::Mutate);
+    // (whose creature it is, its name, whether it can be the target)
+    for (creature, ok) in [
+        (None, false),
+        (Some((P0, "Grizzly Bears")), true),
+        (Some((P1, "Grizzly Bears")), false),
+        // A Human.
+        (Some((P0, "Savannah Lions")), true),
+        (Some((P0, "Elite Vanguard")), false),
+    ] {
+        let mut t = main_phase(&[], &["Forest"; 4]);
+        if let Some((p, name)) = creature {
+            t.battlefield(p, name);
+        }
+        let c = t.hand(P0, "Migratory Greathorn");
+        assert_eq!(can_cast(&mut t, P0, c, mutate), ok, "{creature:?}");
+        assert!(can_cast(&mut t, P0, c, CastMethod::Normal), "{creature:?}");
     }
 }

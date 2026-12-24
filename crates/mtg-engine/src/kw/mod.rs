@@ -168,6 +168,12 @@ pub trait KeywordRules: Sync + Send {
     fn adjust_spell_body(&self, g: &Game, spell: ObjectId, kw: &Keyword, body: Body) -> Body {
         body
     }
+    /// The targets `card` has as a spell because it's cast as `opt` says, which its text
+    /// doesn't have otherwise (a mutating creature spell's, CR 702.140a): it can be cast that
+    /// way only if there are some (CR 601.2c).
+    fn added_targets(&self, g: &Game, card: ObjectId, opt: &CastOption) -> Vec<TargetSpec> {
+        vec![]
+    }
     /// A text-changing effect (CR 612) this keyword makes on the spell `spell` that has
     /// it, cast paying the costs named `paid` (`CastInfo::paid`), applied to its
     /// characteristics `chars` in layer 3 (CR 613.1c), e.g. overload's "target" → "each"
@@ -835,6 +841,16 @@ pub fn announce_choices(g: &mut Game, p: PlayerId, spell: ObjectId, paid: &mut V
         for r in impls_for(kw.kind) {
             r.announce_choices(g, p, spell, kw, paid);
         }
+    }
+}
+
+/// See [`KeywordRules::added_targets`].
+pub fn added_targets(g: &Game, card: ObjectId, opt: &CastOption) -> Vec<TargetSpec> {
+    match opt.method {
+        CastMethod::Keyword(k) => impls_for(k)
+            .flat_map(|r| r.added_targets(g, card, opt))
+            .collect(),
+        _ => vec![],
     }
 }
 

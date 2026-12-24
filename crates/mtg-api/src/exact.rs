@@ -26,7 +26,7 @@
 //! should have been listed.
 
 use crate::legal::{can_take, mana_ability_actions, sandbox, CheapestAgent};
-use mtg_engine::ability::{Ability, AbilityKind};
+use mtg_engine::ability::{Ability, AbilityKind, ZoneKind};
 use mtg_engine::agents::RandomAgent;
 use mtg_engine::casting::{castable_faces, face_method};
 use mtg_engine::decision::{Action, Agent, Answer, Decision, PassiveAgent, SpecialAction};
@@ -244,8 +244,9 @@ struct Board {
     /// The player could cast a sorcery now (CR 307.1): a main phase of their turn, the
     /// stack empty.
     sorcery: bool,
-    /// Effects that aren't of an object there now may forbid or allow something.
-    effects: bool,
+    /// The effects that aren't of an object there now, of spells and abilities that have
+    /// resolved, as the engine describes them (their Oracle texts are gone).
+    effects: String,
     split_second: bool,
 }
 
@@ -254,7 +255,7 @@ impl Board {
         Board {
             texts: public_texts(g),
             sorcery: g.turn.active == p && g.turn.step.is_main() && g.stack.is_empty(),
-            effects: !g.rule_effects.is_empty() || !g.player_effects.is_empty(),
+            effects: format!("{:?} {:?}", g.rule_effects, g.player_effects).to_lowercase(),
             // CR 702.61a-b.
             split_second: g.stack.iter().any(|s| {
                 let o = g.obj(*s);
@@ -266,6 +267,29 @@ impl Board {
     fn says(&self, words: &[&str]) -> bool {
         self.texts.iter().any(|t| words.iter().any(|w| t.contains(w)))
     }
+
+    /// Whether an effect of something gone is about one of these.
+    fn effect(&self, words: &[&str]) -> bool {
+        words.iter().any(|w| self.effects.contains(w))
+    }
+
+    /// Whether something there, or an effect, gives or may give flash.
+    fn flash(&self) -> bool {
+        self.texts.iter().any(|t| says_flash(t))
+            || self.says(&["any time you could cast an instant"])
+            || self.effect(&["flash", "timing", "asthough", "custom"])
+    }
+
+    /// Whether an effect of something gone may forbid something.
+    fn effect_forbids(&self) -> bool {
+        self.effect(&["cant", "can't", "only", "restrict", "prohibit", "forbid", "custom"])
+    }
+}
+
+/// Whether a text has the word "flash" (not "flashback").
+fn says_flash(text: &str) -> bool {
+    text.match_indices("flash")
+        .any(|(i, _)| !text[i + 5..].starts_with(|c: char| c.is_alphabetic()))
 }
 
 /// The reasons against casting `card` with the characteristics `ch` (CR 601.3).
@@ -292,11 +316,10 @@ fn cast_reasons(
     if !instant && !b.sorcery {
         // Effects of spells that have resolved ("the next creature spell you cast this turn
         // can be cast as though it had flash") are in the game's lists.
-        let flash = text.contains("flash")
+        let flash = says_flash(&text)
             || text.contains("any time you could cast an instant")
-            || b.says(&["flash", "any time you could cast an instant"])
-            || !g.next_spell_effects.is_empty()
-            || b.effects;
+            || b.flash()
+            || !g.next_spell_effects.is_empty();
         if flash {
             r.soft.push("timing, unless something gives it flash");
         } else {
@@ -326,7 +349,7 @@ fn cast_reasons(
         "can't enter",
         "can cast no more",
     ];
-    if b.says(&others) || b.effects {
+    if b.says(&others) || b.effect_forbids() {
         r.soft.push("another object or effect may forbid it");
     }
     if g.obj(card).zone != Zone::Hand(p) {
@@ -390,7 +413,7 @@ fn activation_reasons(g: &Game, p: PlayerId, b: &Board, src: ObjectId, a: &Abili
     if anyone {
         r.soft.push("who may activate it");
     } else if who != p {
-        if b.says(&["may activate", "can activate"]) || b.effects {
+        if b.says(&["may activate", "can activate"]) || b.effect(&["activat"]) {
             r.soft.push("another player's ability, unless something allows it");
         } else {
             r.hard.push("another player's ability (602.2)");
@@ -398,18 +421,53 @@ fn activation_reasons(g: &Game, p: PlayerId, b: &Board, src: ObjectId, a: &Abili
     }
     // Where it functions (CR 113.6, 113.6m): the battlefield, unless its text says it
     // works from somewhere else.
-    let elsewhere = ["graveyard", "your hand", "discard this card", "discard ~", "exile"]
-        .iter()
-        .any(|w| text.contains(w))
-        || cost.is_none();
-    if o.zone != Zone::Battlefield {
-        if elsewhere || o.zone == Zone::Command {
-            r.soft.push("where it functions");
-        } else {
-            r.hard.push("it functions on the battlefield (113.6)");
+    // A keyword ability works where the keyword's rules say.
+    let keyword = text.split([' ', '—', '{']).next().unwrap_or_default();
+    let home = match keyword {
+        _ if cost.is_some() => None,
+        "equip" | "crew" | "fortify" | "level" | "reconfigure" | "saddle" | "station"
+        | "outlast" | "adapt" | "monstrosity" => Some(ZoneKind::Battlefield),
+        "cycling" | "transmute" | "reinforce" | "bloodrush" | "forecast" | "ninjutsu"
+        | "transfigure" => (keyword != "transfigure").then_some(ZoneKind::Hand),
+        "scavenge" | "unearth" | "embalm" | "eternalize" | "encore" => Some(ZoneKind::Graveyard),
+        k if k.ends_with("cycling") => Some(ZoneKind::Hand),
+        _ => None,
+    };
+    let from = |w: &str| {
+        let its = [
+            "this card from your ",
+            "~ from your ",
+            "return this card from a ",
+            "~ from a ",
+        ];
+        its.iter().any(|i| text.contains(&format!("{i}{w}")))
+    };
+    let works_in = |z: Option<ZoneKind>| match z {
+        Some(ZoneKind::Graveyard) => {
+            from("graveyard") || text.contains("~ is in your graveyard") || text.contains("this card is in your graveyard")
         }
-    } else if elsewhere {
-        r.soft.push("where it functions");
+        Some(ZoneKind::Hand) => {
+            from("hand") || text.contains("discard this card") || text.contains("discard ~")
+        }
+        // "Exile this card from your graveyard" and "if it's exiled" aside, suspended cards
+        // and cards exiled with counters have such abilities.
+        Some(ZoneKind::Exile) => text.contains("exile"),
+        _ => true,
+    };
+    let here = o.zone.kind();
+    match home {
+        Some(z) if here == Some(z) => {}
+        Some(_) => r.hard.push("the keyword's ability functions in another zone"),
+        None if cost.is_none() => r.soft.push("where a keyword's ability functions"),
+        None if o.zone == Zone::Battlefield => {
+            if works_in(Some(ZoneKind::Graveyard)) || works_in(Some(ZoneKind::Hand)) {
+                r.soft.push("it may function only in a hand or graveyard (113.6m)");
+            }
+        }
+        None if o.zone == Zone::Command || works_in(here) => {
+            r.soft.push("where it functions");
+        }
+        None => r.hard.push("it functions on the battlefield (113.6)"),
     }
     if o.phased_out {
         r.hard.push("phased out (702.26b)");
@@ -429,27 +487,39 @@ fn activation_reasons(g: &Game, p: PlayerId, b: &Board, src: ObjectId, a: &Abili
                 r.hard.push("untapped (107.6)");
             }
             if (c.contains("{t}") || c.contains("{q}")) && sick && o.zone == Zone::Battlefield {
-                if b.says(&["haste", "summoning sick"]) || b.effects {
+                if b.says(&["haste", "summoning sick"]) || b.effect(&["haste", "sick", "custom"]) {
                     r.soft.push("came under control this turn");
                 } else {
                     r.hard.push("came under control this turn (302.6)");
                 }
             }
         }
-        None => r.soft.push("a keyword's ability"),
+        None if home.is_none() => r.soft.push("a keyword's ability"),
+        None => {}
     }
     let sorcery_only = text.contains("activate only as a sorcery")
         || text.contains("activate this ability only any time you could cast a sorcery")
+        // CR 702.6a, 702.53a, 702.67a, 702.87a, 702.151a, 702.97a, 702.84a, 702.128a, 702.129a,
+        // 702.141a, 702.171a, 702.184a, 702.107a.
+        || home.is_some()
+            && [
+                "equip", "transmute", "fortify", "level", "reconfigure", "scavenge", "unearth",
+                "embalm", "eternalize", "encore", "saddle", "station", "outlast",
+            ]
+            .contains(&keyword)
         || loyalty(&text);
     if sorcery_only && !b.sorcery {
-        if b.says(&["instant", "flash", "any player's turn"]) || b.effects {
+        if b.says(&["instant", "any player's turn", "any time"])
+            || b.flash()
+            || b.effect(&["activat", "instant"])
+        {
             r.soft.push("sorcery timing, unless something changes it");
         } else {
             r.hard.push("not when a sorcery could be cast (602.5d, 606.3)");
         }
     }
     if loyalty(&text) && o.loyalty_activations_this_turn.values().sum::<u32>() > 0 {
-        if b.says(&["loyalty abilit", "twice"]) || b.effects {
+        if b.says(&["loyalty abilit", "twice"]) || b.effect(&["loyalty", "activat"]) {
             r.soft.push("a second loyalty ability this turn");
         } else {
             r.hard.push("a second loyalty ability this turn (606.3)");
@@ -480,7 +550,7 @@ fn activation_reasons(g: &Game, p: PlayerId, b: &Board, src: ObjectId, a: &Abili
         "abilities can't",
         "can't use",
     ];
-    if b.says(&others) || b.effects {
+    if b.says(&others) || b.effect(&["activat", "custom"]) {
         r.soft.push("another object or effect may forbid it");
     }
     r
@@ -537,8 +607,8 @@ fn simple_target_exists(g: &Game, p: PlayerId, what: &str) -> Option<bool> {
     })
 }
 
-/// Whether the text's targets are all ones [`simple_target_exists`] can judge, and exist.
-fn simple_targets_exist(g: &Game, p: PlayerId, text: &str) -> bool {
+/// Whether the text's one target exists, if it's one [`simple_target_exists`] can judge.
+fn simple_targets_exist(g: &Game, p: PlayerId, text: &str) -> Option<bool> {
     const PHRASES: [&str; 11] = [
         "creature you control",
         "creature an opponent controls",
@@ -558,6 +628,7 @@ fn simple_targets_exist(g: &Game, p: PlayerId, text: &str) -> bool {
         " can't", " doesn't", " becomes",
     ];
     let mut seen = 0;
+    let mut exists = None;
     let mut rest = text;
     while let Some(i) = rest.find("target") {
         let before = &rest[..i];
@@ -566,23 +637,18 @@ fn simple_targets_exist(g: &Game, p: PlayerId, text: &str) -> bool {
         // Several targets, or an earlier one's ("another target creature").
         if seen > 1 || ["another ", "two ", "three ", "each ", "x "].iter().any(|w| before.ends_with(w))
         {
-            return false;
+            return None;
         }
-        let Some(after) = rest.strip_prefix(' ') else {
-            return false;
-        };
-        let Some(what) = PHRASES.iter().find(|w| {
+        let after = rest.strip_prefix(' ')?;
+        let what = PHRASES.iter().find(|w| {
             after
                 .strip_prefix(**w)
                 .is_some_and(|n| NEXT.iter().any(|x| n.starts_with(x)))
-        }) else {
-            return false;
-        };
-        if simple_target_exists(g, p, what) != Some(true) {
-            return false;
-        }
+        })?;
+        exists = simple_target_exists(g, p, what);
+        exists?;
     }
-    seen == 1
+    exists
 }
 
 /// The ways of casting a card its own keywords give it, without anything else to pay than
@@ -675,13 +741,13 @@ fn candidates(g: &Game, p: PlayerId) -> Vec<Candidate> {
             }
             if me.lands_played_this_turn > 0 {
                 let more = ["additional land", "any number of lands", "play two", "play three"];
-                if b.says(&more) || b.effects || me.land_plays > 1 {
+                if b.says(&more) || b.effect(&["land"]) || me.land_plays > 1 {
                     r.soft.push("a second land this turn");
                 } else {
                     r.hard.push("a second land this turn (305.2)");
                 }
             }
-            if b.says(&["can't play", "can't enter"]) || b.effects {
+            if b.says(&["can't play", "can't enter"]) || b.effect_forbids() {
                 r.soft.push("another object or effect may forbid it");
             }
             out.push(Candidate {
@@ -758,7 +824,7 @@ fn candidates(g: &Game, p: PlayerId) -> Vec<Candidate> {
         if o.controller != p {
             r.hard.push("another player's face-down permanent (116.2b)");
         }
-        if b.says(&["can't be turned face up", "face up"]) || b.effects {
+        if b.says(&["can't be turned face up", "face up"]) || b.effect_forbids() {
             r.soft.push("another object or effect may forbid it");
         }
         let nonmana = ["morph—", "disguise—"].iter().any(|w| text.contains(w));
@@ -945,10 +1011,10 @@ pub fn check(g: &Game, p: PlayerId, sum: &mut Summary) -> Vec<Finding> {
         } else if c.other_cost {
             sum.because("a cost other than mana", &c.subject, true);
         } else if c.text.contains("target") || c.text.starts_with("enchant ") || c.text.contains("\nenchant ") {
-            if simple_targets_exist(&real, p, &c.text) {
-                say(Kind::Unexplained, "it has a legal target".into());
-            } else {
-                sum.because("no legal target", &c.subject, true);
+            match simple_targets_exist(&real, p, &c.text) {
+                Some(true) => say(Kind::Unexplained, "it has a legal target".into()),
+                Some(false) => sum.because("no legal target there", &c.subject, false),
+                None => sum.because("no legal target, by the engine", &c.subject, true),
             }
         } else {
             say(Kind::Unexplained, String::new());
