@@ -243,6 +243,26 @@ fn performer(e: &Effect) -> Option<(PlayerRef, bool)> {
     })
 }
 
+/// "Sacrifice two Swamps. If you can't, ...", "sacrifice that many nontoken permanents. If you
+/// can't, ...": whether there are enough permanents to sacrifice for the whole instruction. It
+/// is a cost (CR 118.12), and one permanent isn't sacrificed for a cost of two (CR 118.3).
+fn can_sacrifice_all(e: &Effect) -> Option<Condition> {
+    let Effect::Sacrifice {
+        who: PlayerRef::You,
+        filter,
+        count,
+    } = e
+    else {
+        return None;
+    };
+    if matches!(count, Value::Const(1)) {
+        return None;
+    }
+    let can_be = Filter::Custom(super::replacement_bodies::CAN_BE_SACRIFICED.into());
+    let can_be = Value::Count(Filter::and(vec![filter.clone(), can_be]));
+    Some(Condition::Compare(can_be, Cmp::Ge, count.clone()))
+}
+
 /// Instructions that don't change whether the previous one "happened".
 fn keeps_outcome(e: &Effect) -> bool {
     matches!(e, Effect::LoseLife { .. } | Effect::GainLife { .. })
@@ -302,6 +322,18 @@ fn outcome_followup(l: &str, prev: &mut Effect, b: &mut Builder) -> bool {
     let Some(e) = crate::oracle::effects::parse_clause(x, b) else {
         return false;
     };
+    if let (false, Some(enough)) = (did, can_sacrifice_all(target)) {
+        // Several: all of them, or none of them and X (CR 118.12, 118.3).
+        let mut parts = parts;
+        let sacrifice = std::mem::take(&mut parts[i]);
+        parts[i] = Effect::If {
+            cond: enough,
+            then: Box::new(sacrifice),
+            otherwise: Box::new(e),
+        };
+        *prev = Effect::seq(parts);
+        return true;
+    }
     let cond = if did {
         Condition::PrevHappened
     } else {

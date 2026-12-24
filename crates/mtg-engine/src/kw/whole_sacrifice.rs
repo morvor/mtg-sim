@@ -1,7 +1,8 @@
 //! "If ~ would enter, sacrifice two untapped lands instead. If you do, put ~ onto the
-//! battlefield." (Lotus Vale, Scorched Ruins): what "if you do" refers to is a cost (CR
+//! battlefield." (Lotus Vale, Scorched Ruins) and "Sacrifice two Swamps. If you can't, ..."
+//! (Infernal Denizen, Lich): what "if you do" and "if you can't" refer to is a cost (CR
 //! 118.12), paid only if all of it can be (CR 118.3). This counts the permanents that can be
-//! sacrificed for it (`oracle/patterns/replacement_bodies.rs`).
+//! sacrificed for it (`oracle/patterns/replacement_bodies.rs`, `conditions_this_way.rs`).
 
 use super::{KeywordRegistration, KeywordRules};
 use crate::eval::Ctx;

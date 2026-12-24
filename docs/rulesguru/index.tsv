@@ -4,7 +4,7 @@ id	status	ref	note
 4	open		
 5	open		
 6	open		
-7	open		
+7	agrees	tests/rulings/rulesguru_lands_and_types.rs::control_of_an_aura_carries_control_of_what_it_enchants	P1 controls both: the Licid's "you control enchanted creature" depends on the Aura that changes its controller (613.8a). Engine bug, fixed: it kept the Licid's old controller
 8	open		
 10	open		
 12	open		
@@ -22,7 +22,7 @@ id	status	ref	note
 29	open		
 30	open		
 31	open		
-32	open		
+32	agrees	tests/rulings/rulesguru_characteristics.rs::attack_triggers_in_every_order_deal_24_26_or_28	24, 26 or 28 by the order of the three attack triggers (each counts as it resolves)
 33	open		
 34	open		
 35	open		
@@ -36,8 +36,8 @@ id	status	ref	note
 44	open		
 45	open		
 46	open		
-47	open		
-48	open		
+47	agrees	tests/rulings/rulesguru_resolving.rs::a_spell_that_returns_itself_never_goes_to_the_graveyard	The spell returned itself to the hand, so nothing would put it into the graveyard (608.2n)
+48	agrees	tests/rulings/rulesguru_resolving.rs::a_spell_that_returns_itself_never_goes_to_the_graveyard	The spell returned itself to the hand, so nothing would put it into the graveyard (608.2n)
 49	open		
 50	agrees	tests/rulings/rulesguru_replacements.rs::a_face_down_creature_dies_before_its_cards_own_replacement_exists	Graveyard: face down it isn't an instant or sorcery card as it would die (614.4)
 51	agrees	tests/rulings/rulesguru_replacements.rs::a_face_down_creature_dies_before_its_cards_own_replacement_exists	Graveyard: face down it has no ability to shuffle itself in as it would die (614.4; Callum Milne, NetRep, https://apps.magicjudges.org/forum/topic/21282/)
@@ -47,7 +47,7 @@ id	status	ref	note
 55	open		
 56	open		
 57	open		
-58	open		
+58	covered	tests/rulings/r_residue_counters_permanents.rs::quarantine_field_returns_cards_when_its_owner_leaves_the_game	The exiled cards return as the player who controlled the enchantment leaves the game
 59	open		
 60	open		
 61	open		
@@ -76,7 +76,7 @@ id	status	ref	note
 84	open		
 85	open		
 86	open		
-87	open		
+87	agrees	tests/rulings/rulesguru_lands_and_types.rs::a_later_effect_makes_a_god_with_low_devotion_a_creature; interp:subtypes-removed-with-a-card-type-stay-removed-once-it-returns	In layer 4 the later timestamp decides, so it's a creature, and its mana value sets its size in layer 7b; no God (decided entry), which RulesGuru doesn't discuss
 89	open		
 90	open		
 91	open		
@@ -85,14 +85,14 @@ id	status	ref	note
 94	open		
 95	open		
 96	open		
-97	open		
+97	agrees	tests/rulings/rulesguru_characteristics.rs::an_animated_nexus_among_effects_on_its_abilities	1 ordinary damage: the later effect takes infect away
 98	open		
 99	open		
 100	open		
 101	open		
 102	open		
 103	open		
-104	open		
+104	agrees	tests/rulings/rulesguru_characteristics.rs::painters_servant_colors_everything_after_losing_its_abilities	The Sword can be attached, then protection from blue unattaches it as a state-based action
 105	open		
 108	open		
 109	open		
@@ -115,9 +115,9 @@ id	status	ref	note
 127	agrees	tests/rulings/rulesguru_layers.rs::blood_moon_is_applied_before_life_and_limb_while_there_is_no_saproling	As 126
 128	agrees	tests/rulings/rulesguru_layers.rs::a_saproling_becomes_a_forest_land_before_blood_moon_makes_it_a_mountain	Mountain land creature, 1/1 green Saproling: Blood Moon depends on Life and Limb, which makes the token a nonbasic land
 129	agrees	tests/rulings/rulesguru_layers.rs::a_saproling_becomes_a_forest_land_before_blood_moon_makes_it_a_mountain	As 128
-130	open		
-131	open		
-132	open		
+130	agrees	tests/rulings/rulesguru_lands_and_types.rs::life_and_limb_with_blood_moon_in_each_order	Both are Mountain creature lands: the two effects depend on each other, so timestamps decide (613.8b)
+131	agrees	tests/rulings/rulesguru_lands_and_types.rs::life_and_limb_with_blood_moon_in_each_order	The land is a Mountain, the token a Forest creature land: timestamps again
+132	differs	tests/rulings/rulesguru_lands_and_types.rs::an_effect_that_changed_nothing_isnt_applied_again	RulesGuru's answer calls it colorless, but the artifact the site filled in is red and stays so. The rest agrees: in layer 4 an effect that found nothing to change isn't applied again, so it's a 2/2 artifact creature with the added Saproling type, neither a land nor green
 133	open		
 134	open		
 135	agrees	tests/rulings/rulesguru_replacements.rs::kirtars_wrath_counts_the_graveyard_before_it_destroys_and_moves	No: six cards as it resolves; neither the creature it destroys nor the sorcery itself counts
@@ -148,12 +148,12 @@ id	status	ref	note
 172	open		
 173	open		
 174	covered	tests/cr/r614_audit_replacement.rs::two_thought_reflections_make_one_draw_four	Four: each doubles, once per draw (614.5)
-175	open		
+175	differs	tests/rulings/rulesguru_resolving.rs::lich_sacrifices_all_the_permanents_or_none; interp:enter-sacrifice-instead-partial	The error is RulesGuru's (609.3). "[Do something]. If you can't" is a cost (118.12), and a cost isn't paid in part (118.3; Egon, God of Death's ruling, 2021-02-05, on the same words): with two permanents for three damage none is sacrificed, and Platinum Angel's controller doesn't lose. The engine did as RulesGuru says and was changed
 178	open		
 179	open		
 180	open		
 181	open		
-182	open		
+182	agrees	tests/rulings/rulesguru_lands_and_types.rs::magus_of_the_moon_without_its_abilities_still_makes_mountains	Both are Mountains with only {R}: the type-changing effect applies in layer 4, before Humility
 183	open		
 184	open		
 185	open		
@@ -241,7 +241,7 @@ id	status	ref	note
 277	open		
 278	open		
 279	open		
-280	open		
+280	agrees	tests/rulings/rulesguru_resolving.rs::a_this_turn_trigger_still_works_early_in_the_cleanup_step; interp:this-turn-delayed-triggers-end-with-until-end-of-turn-effects	1 life: the Aura is sacrificed in the cleanup step, and a delayed trigger for "this turn" lasts until that step is over (decided entry)
 281	open		
 282	open		
 283	open		
@@ -257,7 +257,7 @@ id	status	ref	note
 295	open		
 296	open		
 298	agrees	tests/rulings/rulesguru_entering.rs::rusted_relic_enters_tapped_when_it_enters_as_a_creature	Tapped: with three other artifacts it would be a creature on the battlefield (614.12)
-299	open		
+299	agrees	tests/rulings/rulesguru_resolving.rs::a_god_entering_with_a_devouring_creature_enters_tapped_as_a_noncreature; interp:entries-worked-out-before-anything-moves	It enters tapped: while its entering is worked out, the devotion of the creatures about to be devoured still makes it a creature. Once they're gone it isn't one: no trigger for it
 300	open		
 301	open		
 302	open		
@@ -296,11 +296,11 @@ id	status	ref	note
 338	open		
 344	open		
 345	open		
-346	open		
+346	agrees	tests/rulings/rulesguru_characteristics.rs::past_in_flames_after_yixlid_jailer_gives_flashback	Castable: Past in Flames resolved after the Jailer entered, so its later effect gives flashback
 347	open		
 349	open		
-356	open		
-361	open		
+356	agrees	tests/rulings/rulesguru_resolving.rs::a_resolving_spell_isnt_in_the_graveyard_yet	0 damage: the spell isn't in the graveyard while it resolves
+361	agrees	tests/rulings/rulesguru_characteristics.rs::mirrorweave_copies_figure_of_destinys_printed_values	The copies have the printed values: a 4/4 with Giant Growth, and a 0/4 Treefolk without abilities under Lignify
 365	agrees	tests/rulings/rulesguru_layers.rs::dralnus_crusade_waits_for_the_conspiracy_that_makes_goblins	Black Goblin Zombie with +1/+1: Dralnu's Crusade depends on Conspiracy
 368	open		
 372	open		
@@ -321,7 +321,7 @@ id	status	ref	note
 405	open		
 407	agrees	tests/rulings/rulesguru_replacements.rs::a_destroyed_rest_in_peace_is_exiled_and_the_sorcery_isnt	Rest in Peace and the creature in exile, the sorcery in the graveyard: it's put there once Rest in Peace is gone
 411	open		
-415	open		
+415	agrees	tests/rulings/rulesguru_characteristics.rs::maximum_hand_size_effects_apply_in_timestamp_order	Four: the effects apply in timestamp order
 417	open		
 418	open		
 421	open		
@@ -345,7 +345,7 @@ id	status	ref	note
 469	open		
 470	open		
 471	open		
-472	open		
+472	agrees	tests/rulings/rulesguru_resolving.rs::slum_reaper_alone_is_sacrificed	The Reaper itself is sacrificed
 473	open		
 474	open		
 475	open		
@@ -364,7 +364,7 @@ id	status	ref	note
 499	open		
 500	open		
 501	open		
-503	open		
+503	agrees	tests/rulings/rulesguru_characteristics.rs::havengul_lich_gains_nothing_from_a_card_without_abilities	It can be cast and gives nothing, as the card had no abilities in the graveyard (ruling cited). Engine bug, fixed: it took the spell's abilities
 504	open		
 505	open		
 506	open		
@@ -437,7 +437,7 @@ id	status	ref	note
 607	agrees	tests/rulings/rulesguru_entering.rs::a_devoured_sunwing_still_taps_the_creature_entering_with_the_devourer; interp:entry-effects-of-a-leaving-source	Tapped: the devoured Sunwing's effect was there as the two would enter
 608	open		
 610	open		
-614	open		
+614	agrees	tests/rulings/rulesguru_characteristics.rs::duplicant_doesnt_see_the_exiled_cards_counters	1/1: the counters on the exiled card count in layer 7c, after the copy of its power in 7b. The same answer in a judges' forum thread (apps.magicjudges.org/forum/topic/14055, Nov 2014)
 615	open		
 616	agrees	tests/rulings/rulesguru_open_effects.rs::doubling_season_doubles_entering_counters_once_wherever_its_applied; interp:entering-counter-modifiers-after-enters-with	RulesGuru: unclear. The entry reads it as Callum Milne (NetRep) does, https://apps.magicjudges.org/forum/topic/27002/
 617	open		
@@ -447,11 +447,11 @@ id	status	ref	note
 622	open		
 625	agrees	tests/rulings/rulesguru_layers.rs::protection_an_untapped_pristine_angel_has_is_older_than_its_loss	Yes: it loses protection from black only (702.16h), and the ability keeps the Angel's timestamp
 629	open		
-633	open		
+633	agrees	tests/rulings/rulesguru_lands_and_types.rs::conversion_waits_for_magus_of_the_moon_only_if_it_depends_on_it	Only {R}, by timestamps
 636	open		
 637	open		
 642	open		
-646	open		
+646	agrees	tests/rulings/rulesguru_characteristics.rs::a_token_name_that_is_also_a_card_name_matches_every_creature_name	It dies: renamed, it has every creature card's name, the token's included (201.2a)
 647	agrees	tests/rulings/rulesguru_replacements.rs::two_chains_of_mephistopheles_leave_sylvan_library_nothing_to_put_back	First extra draw: discard the drawn card, then mill one; second: mill one. No card to put back, no life paid
 650	agrees	tests/rulings/rulesguru_replacements.rs::enduring_renewal_with_keranos_and_sindbad	A creature card goes to the graveyard; another is drawn by the replacement, so Sindbad doesn't discard it (614.11b) and Keranos triggers
 652	open		
@@ -463,7 +463,7 @@ id	status	ref	note
 661	open		
 662	open		
 664	open		
-665	open		
+665	agrees	tests/rulings/rulesguru_characteristics.rs::celestial_dawns_colorless_restriction_beats_an_older_permission; interp:only-as-colorless-before-other-spend-permissions	No: Celestial Dawn lets other mana be spent only as colorless
 666	open		
 667	open		
 668	open		
@@ -476,11 +476,11 @@ id	status	ref	note
 680	agrees	tests/rulings/rulesguru_entering.rs::phylactery_lich_entering_with_solemnity_still_puts_its_counter	Yes, and it gets the counter: Solemnity isn't there yet (614.17a)
 681	agrees	tests/rulings/rulesguru_entering.rs::a_suncleanser_devoured_in_the_event_still_stops_the_counter; interp:counter-choice-excludes-what-cant-have-them	No: Suncleanser's effect exists as the event is proposed (614.17a). Engine bug, fixed: whether the counter could be put was checked only once the Suncleanser was devoured
 682	agrees	tests/rulings/rulesguru_entering.rs::humility_entering_with_phylactery_lich_doesnt_yet_let_a_tatterkite_have_a_counter	No: Tatterkite still has its ability as the event is proposed (614.17a)
-683	open		
+683	agrees	tests/rulings/rulesguru_resolving.rs::leonin_arbiter_exiled_by_path_doesnt_stop_the_search	The search is allowed: the Arbiter has left when the search happens
 685	open		
 686	open		
 688	open		
-689	open		
+689	agrees	tests/rulings/rulesguru_resolving.rs::a_resolving_spell_isnt_in_the_graveyard_yet	0 damage: the spell isn't in the graveyard while it resolves
 692	open		
 693	open		
 694	open		
@@ -491,7 +491,7 @@ id	status	ref	note
 707	open		
 708	open		
 712	open		
-713	open		
+713	agrees	tests/rulings/rulesguru_resolving.rs::library_of_leng_with_a_discard_an_effect_offers	The discard an effect offers may go on top of the library, and is then drawn
 717	open		
 719	agrees	tests/rulings/rulesguru_replacements.rs::the_player_themself_may_skip_the_turn_mindslaver_would_control	Yes, by their own choice: the turn that would be controlled hasn't begun
 720	open		
@@ -512,7 +512,7 @@ id	status	ref	note
 770	agrees	tests/rulings/rulesguru_open_effects.rs::a_regeneration_shield_ends_before_priority_in_the_cleanup_step	RulesGuru: unclear. A regeneration shield is a "this turn" effect and ends with the others (514.2)
 771	open		
 774	open		
-776	open		
+776	agrees	tests/rulings/rulesguru_characteristics.rs::equipping_the_same_creature_again_gives_no_new_timestamp	No flying: attaching to the same creature gives no new timestamp (701.3b)
 777	open		
 778	open		
 779	open		
@@ -524,16 +524,16 @@ id	status	ref	note
 790	open		
 791	open		
 792	open		
-795	open		
+795	covered	tests/cr/r724_ending_turns.rs::ending_the_turn_exiles_the_stack_and_skips_to_the_cleanup_step	The spell that ends the turn is exiled with the rest of the stack
 797	open		
 798	open		
 799	open		
 802	open		
 803	open		
 805	open		
-807	open		
+807	agrees	tests/rulings/rulesguru_characteristics.rs::wayward_angel_among_effects_that_remove_its_abilities	A 4/4 blue Frog without abilities
 809	open		
-811	open		
+811	agrees	tests/rulings/rulesguru_characteristics.rs::wayward_angel_among_effects_that_remove_its_abilities	Turned face up it has the newer timestamp: black, with the abilities its threshold ability gives it, on a 4/4 Frog
 813	agrees	tests/rulings/rulesguru_layers.rs::conspiracy_waits_only_until_the_swamp_is_a_creature	Creature, Ferret Elemental: Conspiracy waits only while it depends on something (613.8c), and the Aura's effect keeps the subtype (205.1b)
 814	agrees	tests/rulings/rulesguru_layers.rs::blood_moon_and_prismatic_omen_apply_in_timestamp_order	Mountain only: no dependency, so timestamps
 815	agrees	tests/rulings/rulesguru_layers.rs::blood_moon_and_prismatic_omen_apply_in_timestamp_order	All five basic land types, as 814 the other way around
@@ -541,13 +541,13 @@ id	status	ref	note
 821	open		
 824	open		
 825	open		
-827	open		
+827	agrees	tests/rulings/rulesguru_characteristics.rs::deals_no_damage_to_a_creature_that_no_longer_flies	0 damage: it lost flying before the second instruction
 832	open		
 834	open		
 835	open		
 842	covered	tests/cards/m_time_vault.rs::the_vault_untaps_as_the_next_turn_that_actually_occurs_begins	Yes, both: the untapping waits for the next turn that occurs (614.10b)
 844	open		
-845	open		
+845	agrees	tests/rulings/rulesguru_lands_and_types.rs::the_active_player_orders_permanents_entering_together	Any color or only {R}: the player orders the timestamps
 850	open		
 851	open		
 860	open		
@@ -586,7 +586,7 @@ id	status	ref	note
 939	open		
 940	open		
 942	open		
-944	open		
+944	agrees	tests/rulings/rulesguru_resolving.rs::tezzeret_counts_artifacts_as_the_ability_resolves	4 life: the ability counts as it resolves
 945	open		
 952	open		
 953	open		
@@ -647,8 +647,8 @@ id	status	ref	note
 1085	open		
 1087	open		
 1089	open		
-1090	open		
-1094	open		
+1090	agrees	tests/rulings/rulesguru_resolving.rs::each_granted_enters_trigger_triggers_separately	4 damage and 4 life: each granted ability triggers
+1094	agrees	tests/rulings/rulesguru_lands_and_types.rs::path_of_ancestry_sees_the_commanders_types_now	Yes: the commander's types are read as the spell is cast
 1095	agrees	tests/rulings/rulesguru_entering.rs::a_primal_vigor_returned_for_rescuer_sphinx_still_doubles_its_counter; interp:entry-effects-of-a-leaving-source	Two: Primal Vigor's effect applies though it's returned
 1097	open		
 1098	open		
@@ -659,7 +659,7 @@ id	status	ref	note
 1124	agrees	tests/rulings/rulesguru_replacements.rs::a_counter_that_cant_be_put_is_a_cost_that_cant_be_paid	No: a cost that puts a counter that can't be put can't be paid (614.17b)
 1125	open		
 1127	open		
-1128	open		
+1128	agrees	tests/rulings/rulesguru_lands_and_types.rs::an_effect_that_changed_nothing_isnt_applied_again	In timestamp order in layer 4, as neither of the first two effects depends on a later one (the third depends on the second, and comes last anyway): a 1/1 green Vedalken Wizard Saproling that's also a Forest, not an Island
 1131	agrees	tests/rulings/rulesguru_open_effects.rs::an_aura_that_would_be_colorless_there_cant_be_put_onto_a_creature_protected_from_it; interp:aura-judged-as-it-would-be-on-the-battlefield	RulesGuru: unclear. The Aura is judged as the permanent it would be, so it must enchant another creature (and stays in the graveyard if there is none)
 1132	agrees	tests/rulings/rulesguru_open_effects.rs::an_aura_spell_that_cant_enchant_its_target_once_there_never_enters; interp:aura-judged-as-it-would-be-on-the-battlefield	RulesGuru: unclear. The spell resolves and goes to the graveyard without entering. The engine had it enter first until now
 1152	open		
@@ -668,8 +668,8 @@ id	status	ref	note
 1156	open		
 1160	open		
 1163	agrees	tests/rulings/rulesguru_replacements.rs::hooded_hydra_turned_up_gets_eleven_or_twelve_counters	Eleven or twelve, by the order chosen
-1164	open		
-1165	open		
+1164	agrees	tests/rulings/rulesguru_resolving.rs::palace_jailer_waits_for_an_opponent_to_become_the_monarch	It stays exiled until an opponent becomes the monarch anew (ruling cited)
+1165	agrees	tests/rulings/rulesguru_resolving.rs::palace_jailer_waits_for_an_opponent_to_become_the_monarch	It returns: any opponent of the Jailer's controller will do (ruling cited)
 1167	open		
 1172	open		
 1173	open		
@@ -722,7 +722,7 @@ id	status	ref	note
 1348	agrees	tests/rulings/rulesguru_open_objects.rs::isochron_scepter_makes_no_copy_of_a_card_moved_out_of_exile_in_response; tests/rulings/r_p217_imprint.rs::the_scepter_leaving_doesnt_stop_the_copy_but_the_card_leaving_exile_does	No copy (Isochron Scepter ruling 2020-08-07)
 1355	open		
 1358	open		
-1360	open		
+1360	agrees	tests/rulings/rulesguru_lands_and_types.rs::a_land_that_enters_as_a_swamp_was_put_onto_the_battlefield_as_one	It triggers: the land enters as a Swamp
 1365	differs	tests/rulings/rulesguru_open_players.rs::eureka_goes_around_the_table_one_player_at_a_time; tests/cards/loop_totals.rs::eureka_puts_permanents_sequentially_and_triggers_wait	RulesGuru has the other players put their cards simultaneously, and calls turn order possible. The rulings on the wording have the players do it one after another (Eureka 2004-10-04, Hypergenesis 2021-03-19)
 1366	open		
 1370	open		
@@ -735,7 +735,7 @@ id	status	ref	note
 1414	agrees	tests/rulings/rulesguru_entering.rs::a_land_entering_doesnt_look_at_what_it_will_be_for_unless_you_control	Tapped: it isn't on the battlefield to be the Swamp it looks for
 1423	open		
 1428	open		
-1441	open		
+1441	agrees	tests/rulings/rulesguru_resolving.rs::a_creature_card_that_cant_enter_stays_on_the_library	The creature card stays on top of the library; the others go to the graveyard
 1449	open		
 1454	open		
 1460	open		
@@ -750,7 +750,7 @@ id	status	ref	note
 1545	open		
 1548	open		
 1553	open		
-1554	open		
+1554	agrees	tests/rulings/rulesguru_characteristics.rs::maximum_hand_size_effects_apply_in_timestamp_order	Two: the later effect sets the size
 1555	covered	tests/cards/register_sweep_4.rs::the_mimeoplasm_cant_exile_cards_entering_the_battlefield_with_it	No: that card is entering at the same time (614.13a)
 1558	open		
 1559	agrees	tests/rulings/rulesguru_replacements.rs::chains_of_mephistopheles_lets_one_card_be_dredged_three_times	Three: each draw discards and dredges the same card
@@ -767,13 +767,13 @@ id	status	ref	note
 1635	open		
 1640	agrees	tests/rulings/rulesguru_open_players.rs::an_exchanged_library_is_exiled_under_leyline_of_the_void; interp:replacement-effects-modify-an-exchange-of-zones	RulesGuru: unclear. The exchange happens as modified: the library is exiled and the graveyard becomes the library
 1641	open		
-1643	open		
+1643	differs	tests/rulings/rulesguru_lands_and_types.rs::a_copy_isnt_changed_by_what_alpine_moon_did_to_the_copied_land	The error is RulesGuru's, for the second Stage only: the player who controls Alpine Moon activates it, and the effect is on opponents' lands, so it's a full copy (707.2; the first answer is right, and both would be for an opponent's Stage)
 1645	open		
 1646	open		
 1647	open		
 1648	open		
 1651	open		
-1652	open		
+1652	agrees	tests/rulings/rulesguru_resolving.rs::permissions_to_cast_a_card_allow_its_alternative_costs	Yes: a permission to cast allows the card's alternative cost, and mana of any type pays it
 1653	open		
 1654	open		
 1658	open		
@@ -803,22 +803,22 @@ id	status	ref	note
 1751	open		
 1752	open		
 1753	open		
-1756	open		
+1756	agrees	tests/rulings/rulesguru_lands_and_types.rs::an_aura_falls_off_a_creature_that_stops_being_one	The Aura that needs a creature is put into the graveyard; the permanent keeps the enchantment type and regains the rest
 1759	open		
 1761	covered	tests/cards/tokens_copies_copy.rs::a_copy_that_is_one_one_doesnt_copy_a_pt_defining_ability	1/1: a copy effect that sets power and toughness doesn't copy the ability defining them (707.9d)
 1766	open		
 1768	open		
 1772	open		
-1775	open		
+1775	agrees	tests/rulings/rulesguru_resolving.rs::unpreventable_damage_still_removes_oathsworn_knights_counter	The counter is removed though the damage isn't prevented (615.12), and the Knight dies
 1781	open		
 1784	open		
 1787	open		
-1788	open		
+1788	agrees	tests/rulings/rulesguru_characteristics.rs::a_resolved_effect_changing_characteristics_applies_to_what_was_there	X is fixed as the spell resolves, and only creatures there then get the bonus
 1789	open		
 1791	open		
 1792	open		
 1795	open		
-1796	open		
+1796	agrees	tests/rulings/rulesguru_resolving.rs::thoughtseize_with_an_empty_hand_costs_two_life	2 life is lost though there's no card to discard
 1801	open		
 1802	open		
 1804	open		
@@ -841,18 +841,18 @@ id	status	ref	note
 1881	open		
 1890	open		
 1899	open		
-1900	open		
+1900	agrees	tests/rulings/rulesguru_characteristics.rs::a_mutating_creature_under_a_face_down_one_gives_no_abilities	A plain face-down 2/2: no mutate trigger
 1916	open		
 1917	open		
 1919	open		
 1930	open		
 1931	open		
-1932	open		
+1932	agrees	tests/rulings/rulesguru_characteristics.rs::the_remaining_keyword_counter_has_the_newest_ones_timestamp	It has flying: keyword counters of a kind share the newest one's timestamp (613.7c)
 1933	open		
 1934	open		
 1937	open		
 1938	open		
-1940	open		
+1940	agrees	tests/rulings/rulesguru_characteristics.rs::populating_a_mutated_token_copies_the_whole_merged_permanent	The token copies the merged permanent, abilities of the card under it included (702.140e, 707.2)
 1943	open		
 1944	open		
 1945	open		
@@ -861,7 +861,7 @@ id	status	ref	note
 1952	open		
 1953	open		
 1955	agrees	tests/rulings/rulesguru_open_objects.rs::a_vote_nobody_can_cast_doesnt_trigger_when_players_finish_voting	With nothing to vote for there is no vote (Nathan Long, NetRep, https://apps.magicjudges.org/forum/topic/11403/). Found an engine bug, fixed
-1958	open		
+1958	agrees	tests/rulings/rulesguru_lands_and_types.rs::hunting_wilds_untaps_only_lands_that_are_forests_on_the_battlefield	Only the lands that are Forests on the battlefield untap
 1959	open		
 1966	agrees	tests/rulings/rulesguru_replacements.rs::a_stranglehold_cast_after_the_extra_turn_was_given_skips_it	The opponent: the extra turn is skipped though it was created before
 1969	open		
@@ -872,7 +872,7 @@ id	status	ref	note
 1981	covered	tests/rulings/r_p056_returns_and_choices.rs::councils_judgment_with_no_votes_exiles_nothing	Nothing is exiled (Council's Judgment ruling 2020-08-07)
 1984	open		
 1985	open		
-1989	open		
+1989	agrees	tests/rulings/rulesguru_characteristics.rs::an_ability_lost_in_layer_6_doesnt_change_power	-1/1: the bonus went in layer 6
 1998	agrees	tests/rulings/rulesguru_open_effects.rs::an_earlier_text_change_doesnt_depend_on_the_later_one_that_makes_its_word; interp:text-changes-dont-depend-on-each-other	RulesGuru: unclear. The two text changes don't depend on each other: protection from blue
 2002	open		
 2006	open		
@@ -882,7 +882,7 @@ id	status	ref	note
 2045	agrees	tests/rulings/rulesguru_open_effects.rs::unpreventable_damage_still_removes_ugins_conjurants_counters	RulesGuru: unclear. All the damage is dealt, and as many counters are removed (615.12, and Gloom Surgeon's ruling on the same structure)
 2046	open		
 2049	open		
-2051	open		
+2051	agrees	tests/rulings/rulesguru_characteristics.rs::a_resolved_effect_changing_characteristics_applies_to_what_was_there	Neither can block: the effect is on what creatures may do, not on a set of creatures (611.2c)
 2053	agrees	tests/rulings/rulesguru_entering.rs::a_phantasmal_image_of_an_undying_creature_comes_back_with_a_new_choice	It returns with a +1/+1 counter and may copy something else
 2065	open		
 2066	open		
@@ -892,9 +892,9 @@ id	status	ref	note
 2078	open		
 2079	open		
 2081	open		
-2087	open		
+2087	agrees	tests/rulings/rulesguru_resolving.rs::an_effect_outlasts_its_controllers_leaving	It stays tapped: the effect lasts though the player who controlled it left
 2091	open		
-2093	open		
+2093	agrees	tests/rulings/rulesguru_resolving.rs::four_yidaros_cycled_before_any_trigger_resolves_all_enter	Four: each trigger counts as it resolves
 2099	agrees	tests/rulings/rulesguru_replacements.rs::combat_damage_redirected_to_a_capridor_stays_combat_damage	The Capridor is dealt 5 combat damage and dies
 2102	open		
 2105	open		
@@ -904,7 +904,7 @@ id	status	ref	note
 2117	open		
 2139	agrees	tests/rulings/rulesguru_open_objects.rs::two_gravebane_zombies_dying_together_go_on_top_in_the_order_their_owner_chooses	Their owner chooses the order (401.4)
 2143	open		
-2154	open		
+2154	agrees	tests/rulings/rulesguru_characteristics.rs::a_creature_phased_out_until_an_enchantment_leaves_comes_back_with_its_aura	No: it phases in only when the enchantment leaves
 2163	open		
 2164	open		
 2169	open		
@@ -929,7 +929,7 @@ id	status	ref	note
 2420	open		
 2431	open		
 2470	open		
-2478	open		
+2478	agrees	tests/rulings/rulesguru_resolving.rs::helm_of_the_host_copies_what_it_equips_as_its_trigger_resolves	Yes, with the trigger that moves the Equipment resolving first
 2497	agrees	tests/rulings/rulesguru_replacements.rs::a_gemrazer_merged_with_ghostly_castigator_is_exiled_with_it	Yes: the whole merged permanent is exiled (731.3)
 2506	open		
 2507	open		
@@ -946,10 +946,10 @@ id	status	ref	note
 2654	open		
 2658	open		
 2692	open		
-2711	open		
+2711	agrees	tests/rulings/rulesguru_resolving.rs::a_returned_creature_sees_the_rest_of_the_spells_resolution	One counter: it's back before the life is gained
 2712	open		
 2716	open		
-2733	open		
+2733	agrees	tests/rulings/rulesguru_characteristics.rs::a_resolved_effect_changing_characteristics_applies_to_what_was_there	Zero: later tokens don't get the bonus
 2735	open		
 2742	open		
 2744	open		
@@ -957,19 +957,19 @@ id	status	ref	note
 2768	open		
 2772	agrees	tests/rulings/rulesguru_open_effects.rs::two_prevention_shields_on_one_attack_trigger_selfless_squire_twice	Two triggers, each counting what its own effect prevented (615.13). RulesGuru leaves open whether each counts all of it
 2777	open		
-2779	open		
+2779	agrees	tests/rulings/rulesguru_characteristics.rs::a_creature_phased_out_until_an_enchantment_leaves_comes_back_with_its_aura	Both phase in at once, the creature tapped and the Aura attached
 2783	open		
 2798	open		
 2810	agrees	tests/rulings/rulesguru_open_effects.rs::a_manifested_card_made_a_copy_of_a_morph_is_turned_up_for_either_cost	It stays a face-down 2/2. It can be turned up for the copied morph cost, or for the mana cost of its own card, which is one of the two RulesGuru leaves open
-2811	open		
+2811	agrees	tests/rulings/rulesguru_characteristics.rs::a_mutating_creature_under_a_face_down_one_gives_no_abilities	1/1 without a counter: the trigger's ability is gone in layer 6
 2818	open		
 2821	open		
 2836	open		
 2845	open		
 2848	open		
-2855	open		
+2855	agrees	tests/rulings/rulesguru_lands_and_types.rs::magus_of_the_moon_without_its_abilities_still_makes_mountains	A Mountain with only {R}: the effect began in layer 4, before the abilities went
 2869	open		
-2871	open		
+2871	agrees	tests/rulings/rulesguru_resolving.rs::arcane_denial_on_your_own_uncounterable_spell	The spell isn't countered but the draws happen (two for its controller, one for the caster, the same player)
 2883	open		
 2892	open		
 2909	open		
@@ -984,7 +984,7 @@ id	status	ref	note
 2946	open		
 2958	covered	tests/cards/tokens_copies_copy.rs::a_copy_that_is_one_one_doesnt_copy_a_pt_defining_ability	1/1, as 1761
 2965	covered	tests/cr/r613_audit_timestamps.rs::rune_of_flight_on_colossus_hammer_with_real_cards	Yes: the Rune's grant is later than the Hammer's own ability
-2966	open		
+2966	agrees	tests/rulings/rulesguru_characteristics.rs::equipping_the_same_creature_again_gives_no_new_timestamp	Flying: the later effect gives it
 2972	open		
 2984	agrees	tests/rulings/rulesguru_open_effects.rs::a_vesuva_cant_be_played_while_a_nontoken_vesuva_is_on_the_battlefield; interp:cornered-market-names-the-card-played	RulesGuru: unclear. The name of the card played counts, not the one it would copy
 2985	open		
@@ -1018,7 +1018,7 @@ id	status	ref	note
 3218	open		
 3219	open		
 3224	open		
-3228	open		
+3228	agrees	tests/rulings/rulesguru_lands_and_types.rs::magus_of_the_moon_without_its_abilities_still_makes_mountains	Yes, still legendary: layer 4 comes before layer 6
 3236	open		
 3240	agrees	tests/rulings/rulesguru_open_effects.rs::spark_double_copying_arixmethes_gets_both_kinds_of_counters	The copied slumber ability and the exception's counter both apply (707.5, 707.9e)
 3242	agrees	tests/rulings/rulesguru_replacements.rs::a_draw_from_an_empty_library_replaced_by_words_of_wind_loses_nothing	No: the draw is replaced even with no cards in the library (614.11)
@@ -1047,10 +1047,10 @@ id	status	ref	note
 3542	open		
 3564	open		
 3586	open		
-3597	open		
+3597	agrees	tests/rulings/rulesguru_resolving.rs::extra_beasts_of_ezuris_predation_dont_fight	Two tokens, one fights (ruling cited)
 3610	open		
 3613	open		
-3614	open		
+3614	agrees	tests/rulings/rulesguru_resolving.rs::a_card_that_may_be_played_may_be_played_with_either_face	Yes: either face may be cast
 3630	agrees	tests/rulings/rulesguru_open_effects.rs::five_damage_from_one_spell_at_once_loses_one_to_urzas_armor; interp:one-source-one-recipient-at-once-is-one-damage-event	One damage event, reduced once: 4
 3636	open		
 3657	agrees	tests/rulings/rulesguru_open_effects.rs::lightning_coils_destroyed_in_response_has_no_counters_to_remove	RulesGuru: unclear. No counter can be removed from what has left, so no tokens, as the rulings on the same structure say (Bounty of the Luxa 2017-04-18, Sarulf, Realm Eater 2021-02-05)
@@ -1078,7 +1078,7 @@ id	status	ref	note
 3814	open		
 3834	open		
 3859	open		
-3868	open		
+3868	agrees	tests/rulings/rulesguru_characteristics.rs::wayward_angel_among_effects_that_remove_its_abilities	A black 6/6 without abilities
 3873	open		
 3874	open		
 3896	open		
@@ -1091,11 +1091,11 @@ id	status	ref	note
 3993	open		
 3997	open		
 4020	open		
-4023	open		
+4023	agrees	tests/rulings/rulesguru_lands_and_types.rs::urzas_saga_as_another_land_keeps_the_abilities_its_chapters_gave_it	The land keeps the abilities its chapters gave it and isn't sacrificed (715.4)
 4028	open		
 4033	open		
 4046	open		
-4070	open		
+4070	agrees	tests/rulings/rulesguru_characteristics.rs::an_animated_nexus_among_effects_on_its_abilities	An 11/11 with flying and infect: the second activation is later than the Equipment
 4097	open		
 4098	open		
 4110	open		
@@ -1122,7 +1122,7 @@ id	status	ref	note
 4256	open		
 4258	open		
 4277	open		
-4295	open		
+4295	agrees	tests/rulings/rulesguru_resolving.rs::a_spell_that_destroys_the_permanent_that_would_exile_it	The graveyard: the creature is gone when the spell goes there
 4298	open		
 4308	open		
 4317	open		
@@ -1132,29 +1132,29 @@ id	status	ref	note
 4340	open		
 4342	open		
 4345	open		
-4357	open		
+4357	agrees	tests/rulings/rulesguru_open_rest.rs::a_merged_permanent_doesnt_transform_into_a_sorcery_face	RulesGuru: unclear. Nothing happens: a merged permanent whose other faces are a sorcery's doesn't transform (701.27e, 731.2i)
 4371	open		
 4372	open		
-4415	open		
+4415	agrees	tests/rulings/rulesguru_open_rest.rs::a_manifested_grist_cant_be_turned_face_up; interp:manifested-card-is-a-creature-card-as-it-is-on-the-battlefield	RulesGuru: unclear. It can't be turned face up: on the battlefield the card isn't a creature card. Provisional entry
 4420	open		
 4424	open		
 4434	open		
 4440	open		
 4447	open		
-4460	open		
+4460	agrees	tests/rulings/rulesguru_characteristics.rs::deaths_shadow_changes_as_the_life_total_does	It survives: it grows with the life lost before state-based actions are checked
 4461	open		
 4468	open		
 4476	open		
 4484	open		
 4488	open		
-4491	open		
+4491	agrees	tests/rulings/rulesguru_resolving.rs::countering_dashs_delayed_trigger_keeps_the_creature	The delayed trigger is the one that returns it; countered, the creature stays and keeps haste
 4502	open		
 4536	agrees	tests/rulings/rulesguru_entering.rs::murktide_regent_without_abilities_enters_without_counters	None: under Dress Down it has no such ability
 4541	open		
 4542	open		
 4562	open		
 4569	open		
-4571	open		
+4571	agrees	tests/rulings/rulesguru_open_rest.rs::a_splice_cost_counts_before_trinispheres_minimum	Four mana: the splice cost is added before the minimum
 4579	open		
 4586	open		
 4628	open		
@@ -1166,12 +1166,12 @@ id	status	ref	note
 4663	open		
 4665	open		
 4744	open		
-4747	open		
+4747	agrees	tests/rulings/rulesguru_characteristics.rs::dress_down_and_abilities_that_apply_before_or_after_layer_6	Three 2/2s without counters, the two tokens not legendary (layer 4 before 6)
 4760	open		
 4763	open		
 4767	open		
-4770	open		
-4793	open		
+4770	agrees	tests/rulings/rulesguru_open_rest.rs::an_exiled_card_exiled_again_is_a_new_object_without_time_counters	It stays exiled as a new object without time counters
+4793	agrees	tests/rulings/rulesguru_open_rest.rs::a_copy_of_a_food_creature_becomes_three_predefined_tokens	Three predefined tokens, no copy of the creature
 4809	open		
 4817	open		
 4825	differs	tests/rulings/rulesguru_replacements.rs::a_deflecting_palm_deflected_by_another	RulesGuru: a mandatory loop, so a draw. The caster of the first Palm is dealt 3: each Palm prevents only the next instance of damage from its one source (615.8) and is then used up, as RulesGuru's own answer to 6913 has it (Callum Milne, NetRep, Oct 23, 2014, https://apps.magicjudges.org/forum/topic/13360/: a Palm can be chosen as the source and prevented)
@@ -1182,19 +1182,19 @@ id	status	ref	note
 4896	open		
 4912	open		
 4936	open		
-4985	open		
+4985	agrees	tests/rulings/rulesguru_characteristics.rs::finale_of_devastation_gives_haste_under_humility	Haste, and 11/11: both effects are later than Humility's
 4986	open		
 5000	open		
 5006	open		
 5031	open		
 5033	open		
-5036	open		
+5036	covered	tests/cards/m_dead_ringers.rs::an_illegal_target_means_nothing_is_destroyed; interp:comparison-with-an-illegal-target-fails	RulesGuru: unclear. Nothing is destroyed: colors can't be compared with an illegal target's
 5053	open		
 5061	open		
-5085	open		
+5085	agrees	tests/rulings/rulesguru_characteristics.rs::dress_down_and_abilities_that_apply_before_or_after_layer_6	0/0, and it's put into the graveyard: the ability defining its size is gone
 5106	open		
-5148	open		
-5149	open		
+5148	agrees	tests/rulings/rulesguru_open_rest.rs::a_mana_filter_can_be_paid_by_sacrificing_the_filter	Yes: the ability is already activated when its source is sacrificed for its cost (601.2g, 113.7a). Engine bug, fixed: such a payment wasn't found
+5149	agrees	tests/rulings/rulesguru_open_rest.rs::a_restarted_game_has_no_last_turn	RulesGuru: unclear. Yes: "your last turn" looks for a turn of the new game, and there's none before the first (728.1)
 5162	open		
 5177	open		
 5193	open		
@@ -1203,13 +1203,13 @@ id	status	ref	note
 5242	open		
 5257	open		
 5258	open		
-5288	open		
+5288	agrees	tests/rulings/rulesguru_open_rest.rs::a_card_is_no_longer_encoded_on_a_creature_that_has_phased_out; interp:encoding-ends-as-the-creature-phases-out	RulesGuru: unclear. No longer encoded: the rule that keeps it so can't see a phased-out creature (702.99c, 702.26f), as a judge answered in 2013 and the rules manager confirmed. The engine kept it encoded until now
 5290	open		
 5308	open		
 5316	open		
 5354	open		
 5395	open		
-5400	open		
+5400	agrees	tests/rulings/rulesguru_resolving.rs::unified_will_compares_as_it_resolves	Nothing: the comparison is made as the spell resolves
 5417	open		
 5425	open		
 5428	open		
@@ -1218,13 +1218,13 @@ id	status	ref	note
 5484	open		
 5485	open		
 5500	open		
-5507	open		
+5507	agrees	tests/rulings/rulesguru_open_rest.rs::different_creatures_attacking_in_two_combat_phases_count_together	RulesGuru: unclear. Yes, by the Windbrisk Heights ruling (2007-10-01): different creatures over two combat phases count together
 5520	open		
 5521	open		
 5538	open		
 5539	open		
 5541	open		
-5568	open		
+5568	agrees	tests/rulings/rulesguru_characteristics.rs::changing_elf_to_saproling_on_elvish_archdruid	A Saproling Druid that gives other Saprolings +1/+1 and mana for each
 5584	open		
 5597	open		
 5598	open		
@@ -1239,7 +1239,7 @@ id	status	ref	note
 5610	open		
 5619	open		
 5620	open		
-5625	open		
+5625	agrees	tests/rulings/rulesguru_lands_and_types.rs::an_aura_that_was_an_animate_dead_can_enchant_only_the_creature_it_put_there	The Aura still can enchant only the creature it put onto the battlefield, so it isn't moved. A shorter chain of copies in the test. Engine bug, fixed: a copy of Animate Dead lost the creature it returned
 5628	open		
 5632	open		
 5635	open		
@@ -1249,7 +1249,7 @@ id	status	ref	note
 5658	open		
 5659	open		
 5660	open		
-5661	open		
+5661	agrees	tests/rulings/rulesguru_resolving.rs::convoke_doesnt_spend_mana_as_though_it_were_another_color	No: convoke pays colored mana by the creature's color, whatever mana may be spent as
 5671	open		
 5679	open		
 5681	open		
@@ -1261,22 +1261,22 @@ id	status	ref	note
 5741	open		
 5743	open		
 5752	open		
-5768	open		
+5768	agrees	tests/rulings/rulesguru_resolving.rs::dance_of_the_dead_triggering_twice_returns_the_creature_once	It triggers twice; the second time changes nothing that matters
 5785	open		
-5800	open		
+5800	agrees	tests/rulings/rulesguru_lands_and_types.rs::a_later_effect_makes_a_god_with_low_devotion_a_creature; interp:subtypes-removed-with-a-card-type-stay-removed-once-it-returns	In layer 4 the later timestamp decides, so it's a creature, and its mana value sets its size in layer 7b
 5824	open		
 5827	open		
 5832	open		
 5834	open		
-5860	open		
+5860	agrees	tests/rulings/rulesguru_open_rest.rs::hazezon_with_both_words_changed_wants_both_types	Not exiled: both words are changed, and the card has only one of the types
 5863	open		
 5873	open		
 5876	open		
 5944	open		
 5954	open		
 5960	open		
-6029	open		
-6031	open		
+6029	agrees	tests/rulings/rulesguru_characteristics.rs::a_resolved_effect_changing_characteristics_applies_to_what_was_there	No: only the creatures there as the spell resolved have shroud
+6031	agrees	tests/rulings/rulesguru_open_rest.rs::a_merged_permanent_doesnt_transform_into_a_sorcery_face	RulesGuru: unclear. Nothing happens, as for 4357. In the question's order the spell couldn't target the Human at all (702.140a), which the test checks too
 6032	open		
 6132	differs	tests/rulings/rulesguru_replacements.rs::prevented_damage_is_neither_dealt_nor_excess	RulesGuru: nothing happens. So for the creatures and the triggers, but Fire Tempest also deals 6 to each player, which Bubble Matrix (damage to creatures only) doesn't prevent
 6235	open		
@@ -1284,9 +1284,9 @@ id	status	ref	note
 6257	open		
 6258	open		
 6259	open		
-6274	open		
+6274	agrees	tests/rulings/rulesguru_open_rest.rs::an_object_already_targeted_doesnt_become_a_target_again	Once: it already was a target. Engine bug, fixed: it triggered again
 6324	open		
-6327	open		
+6327	agrees	tests/rulings/rulesguru_open_rest.rs::half_a_split_card_has_only_that_halfs_color_until_it_leaves_the_stack	The graveyard: the half on the stack has only its own color
 6328	open		
 6330	open		
 6332	agrees	tests/rulings/rulesguru_replacements.rs::skullcrack_stops_the_prevention_of_solitary_confinement	Yes: that damage can't be prevented
@@ -1296,7 +1296,7 @@ id	status	ref	note
 6358	open		
 6360	open		
 6361	open		
-6370	open		
+6370	agrees	tests/rulings/rulesguru_characteristics.rs::an_animated_nexus_among_effects_on_its_abilities	1/1 without abilities
 6372	open		
 6384	covered	tests/rulings/r_p199_lands_and_legends.rs::vesuva_cant_copy_a_land_entering_with_it	No: that land is entering at the same time
 6385	open		
@@ -1305,7 +1305,7 @@ id	status	ref	note
 6395	open		
 6396	open		
 6417	open		
-6425	open		
+6425	agrees	tests/rulings/rulesguru_characteristics.rs::champion_of_the_flame_survives_skullclamp	4/2, and it survives: its own bonus counts the Equipment
 6427	open		
 6432	open		
 6450	agrees	tests/rulings/rulesguru_replacements.rs::a_spitebellows_exiled_by_sanctifier_leaves_but_doesnt_die	Exiled: its leaves-the-battlefield ability triggers, the one for dying doesn't
@@ -1315,7 +1315,7 @@ id	status	ref	note
 6472	open		
 6475	open		
 6477	open		
-6484	open		
+6484	agrees	tests/rulings/rulesguru_open_rest.rs::lier_can_be_countered	Yes: the ability functions only on the battlefield
 6489	agrees	tests/rulings/rulesguru_replacements.rs::entish_restoration_looks_for_power_four_after_the_sacrifice	Two: the power is checked after the sacrifice
 6490	open		
 6501	open		
@@ -1333,7 +1333,7 @@ id	status	ref	note
 6563	open		
 6566	open		
 6568	open		
-6574	open		
+6574	agrees	tests/rulings/rulesguru_open_rest.rs::text_boxes_exchanged_while_face_down_stay_empty	No text: the boxes exchanged are those of two face-down permanents, and later changes don't matter (ruling cited)
 6575	open		
 6576	open		
 6578	open		
@@ -1355,9 +1355,9 @@ id	status	ref	note
 6624	open		
 6626	open		
 6631	open		
-6634	open		
+6634	differs	tests/rulings/rulesguru_lands_and_types.rs::urzas_saga_as_another_land_keeps_the_abilities_its_chapters_gave_it	RulesGuru's answer is for an effect that makes nonbasic lands Mountains at once (Blood Moon); the card the site filled in, Zhao, does so only with a conqueror counter, which nothing in the question gives, so nothing happens. With the counter the engine agrees
 6636	open		
-6641	open		
+6641	agrees	tests/rulings/rulesguru_characteristics.rs::dress_down_and_abilities_that_apply_before_or_after_layer_6	One card: the doubling ability is already gone
 6648	open		
 6653	open		
 6654	open		
@@ -1365,7 +1365,7 @@ id	status	ref	note
 6657	agrees	tests/rulings/rulesguru_entering.rs::two_giadas_entering_together_dont_count_each_other	None: neither is there for the other
 6660	open		
 6661	open		
-6662	open		
+6662	agrees	tests/rulings/rulesguru_characteristics.rs::an_animated_nexus_among_effects_on_its_abilities	1/1 with flying and infect only
 6663	open		
 6664	open		
 6666	open		
@@ -1375,11 +1375,11 @@ id	status	ref	note
 6674	open		
 6676	agrees	tests/rulings/rulesguru_entering.rs::a_land_entering_doesnt_look_at_what_it_will_be_for_unless_you_control	No, tapped: it isn't on the battlefield to be the legendary creature it looks for
 6681	open		
-6682	open		
+6682	agrees	tests/rulings/rulesguru_characteristics.rs::painters_servant_colors_everything_after_losing_its_abilities	Both are blue: the color effect began in layer 5
 6684	open		
 6687	open		
 6695	open		
-6697	open		
+6697	agrees	tests/rulings/rulesguru_resolving.rs::shaman_of_the_pack_killed_in_response_counts_no_elves	0 life: no Elf is left to count
 6713	open		
 6719	open		
 6724	open		
@@ -1393,12 +1393,12 @@ id	status	ref	note
 6742	open		
 6743	open		
 6745	open		
-6748	open		
+6748	covered	tests/rulings/r_p124_indestructible.rs::indestructible_lords_edge_cases	No: "other Treefolk and Forests" leaves the source itself out even as a Forest (ruling cited there)
 6750	covered	tests/rulings/r_p021_enter_together.rs::phantasmal_image_cant_copy_a_creature_entering_at_the_same_time	No: that creature is entering at the same time
 6752	open		
 6761	open		
 6766	open		
-6768	open		
+6768	covered	tests/cards/grant_becomes.rs::raging_ravine_animated_land_has_the_granted_attack_trigger	5: activated twice, it has two instances of the attack trigger
 6769	open		
 6777	open		
 6782	open		
@@ -1407,14 +1407,14 @@ id	status	ref	note
 6812	open		
 6816	open		
 6817	agrees	tests/rulings/rulesguru_entering.rs::superior_spider_man_without_abilities_copies_nothing	No: under Dress Down it has no copy ability
-6821	open		
+6821	agrees	tests/rulings/rulesguru_lands_and_types.rs::a_granted_mana_ability_stays_on_a_land_that_became_a_mountain	Any color: the granted ability comes in layer 6
 6834	open		
-6836	open		
+6836	agrees	tests/rulings/rulesguru_resolving.rs::the_one_ring_exiled_in_response_draws_for_the_counters_it_had	No card: it had no counters as it left
 6838	open		
 6842	open		
 6845	open		
 6880	open		
-6885	open		
+6885	agrees	tests/rulings/rulesguru_resolving.rs::a_spell_that_destroys_the_permanent_that_would_exile_it	The graveyard: the enchantment is gone when the spell goes there
 6886	open		
 6905	open		
 6907	open		
@@ -1440,11 +1440,11 @@ id	status	ref	note
 7073	open		
 7082	open		
 7092	open		
-7121	open		
+7121	agrees	tests/rulings/rulesguru_resolving.rs::permissions_to_cast_a_card_allow_its_alternative_costs	Yes: its evoke cost may be paid
 7123	open		
 7153	open		
 7167	open		
-7201	open		
+7201	agrees	tests/rulings/rulesguru_resolving.rs::the_one_ring_exiled_in_response_draws_for_the_counters_it_had	None: it had no counters as it left
 7204	agrees	tests/rulings/rulesguru_replacements.rs::a_dead_mauhur_adds_nothing_to_ugluks_two_counters	Two: the dead creature's effect is gone as the trigger resolves
 7205	open		
 7206	open		
@@ -1459,12 +1459,12 @@ id	status	ref	note
 7285	open		
 7306	open		
 7350	open		
-7357	open		
+7357	agrees	tests/rulings/rulesguru_lands_and_types.rs::a_granted_mana_ability_stays_on_a_land_that_became_a_mountain	Any color: the granted ability comes in layer 6
 7369	open		
 7390	open		
 7395	open		
 7400	open		
-7404	open		
+7404	agrees	tests/rulings/rulesguru_lands_and_types.rs::tide_shaper_gone_before_its_trigger_resolves_changes_nothing	Nothing: the duration ended before it began
 7413	open		
 7419	open		
 7451	open		
@@ -1478,7 +1478,7 @@ id	status	ref	note
 7720	open		
 7740	open		
 7749	open		
-7752	open		
+7752	agrees	tests/rulings/rulesguru_lands_and_types.rs::restriction_effects_wait_for_all_the_layers	The restriction is judged after all the layers
 7755	open		
 7758	open		
 7759	open		
