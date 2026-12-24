@@ -40,3 +40,30 @@ it. Two Channel Harms end (reading 27: optional loops by 733.3, mandatory ones a
 counts damage that can't be prevented (28); The Mimeoplasm (29); Ixidron (30); Dralnu's "sacrifice that
 many" (3); who controls what once a player has left (31, 800.4a-g); test names and citations for
 614.13a/b. Readings 4 and 26 weren't touched.
+
+## Also found
+
+- The replacement comparison showed 7 differences for token copies of Mox Diamond and Lotus Vale:
+  the log didn't say that the card discarded was for a token whose entering itself follows from its
+  creation, so the payment looked like something done after it. The engine was right; the log has
+  `paid_for` now, with two scenarios (`a_token_copy_of_mox_diamond_with_a_land_card`,
+  `a_tapped_token_copy_of_lotus_vale`).
+- Questions: "each player may ..." says what's done to a player only if it's done to them (Snort's
+  5 damage isn't mentioned to its controller), and that the rest depends on the answer ("You may
+  discard your hand, then draw five cards."; Imposing Grandeur's question in
+  `vg5_spell_draw_3.rs` reworded so).
+
+## Checks
+
+- Every-card sweep of the 1,012 cards the changes touch (each-player life, "instead", "for as long
+  as", merged permanents, prevention, "they may copy or pay"): 2,024 games, 1 failure, Shahrazad's game 0,
+  stopped at the 60 s limit. It isn't stuck: with `--slow 500` it ends cleanly in under 3 minutes
+  (six Shahrazads and the subgames in their subgames), and that run is what the tier file has.
+- Speed: `mtg-sim --games 20 --seed 9` runs 19.70 billion instructions (19.17 on Dec 12, before
+  everything landed since); working out characteristics as they were before an event costs 0.003%
+  of a random game.
+- Seat property: seed 5000 game 52 and seed 241223 games 20 and 52 hold, and 150 more games.
+- Live `layers-diff`, `combat-diff`, `settle-diff`, `stack-diff` and `costs-diff` (100 games each
+  and their scenarios): everything agrees.
+- The same over the engine tests' records: only the differences diff-triage-3 has (costs 73 + 3 +
+  2, settle 4, layers 1).
