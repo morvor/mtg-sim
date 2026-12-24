@@ -1403,7 +1403,7 @@ impl Game {
     // Object creation
     // ------------------------------------------------------------------
 
-    fn push_object(&mut self, mut obj: GameObject) -> ObjectId {
+    pub(crate) fn push_object(&mut self, mut obj: GameObject) -> ObjectId {
         let id = ObjectId(self.objects.len() as u32);
         obj.id = id;
         obj.timestamp = self.new_timestamp();

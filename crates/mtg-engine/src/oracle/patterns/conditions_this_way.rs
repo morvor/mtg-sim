@@ -112,6 +112,30 @@ pub fn normalize_may_if(prev: &mut Effect) {
     };
 }
 
+/// "You drew a card this way", after an instruction to draw: whether you drew one, also because
+/// a replacement effect had you draw, but not if one replaced the draw with something else or
+/// another player drew (CR 614.6; register `put-a-card-this-way-asks-where-it-went`).
+pub(crate) fn drew_this_way() -> Condition {
+    Condition::SelNonEmpty(Sel::Matching(
+        Box::new(Sel::Var(crate::draw_rules::DRAWN_THIS_WAY)),
+        Filter::OwnedBy(PlayerRel::You),
+    ))
+}
+
+/// Whether `c` is [`drew_this_way`] (for the renderer).
+pub(crate) fn is_drew_this_way(c: &Condition) -> bool {
+    matches!(c, Condition::SelNonEmpty(Sel::Matching(s, Filter::OwnedBy(PlayerRel::You)))
+        if matches!(s.as_ref(), Sel::Var(v) if *v == crate::draw_rules::DRAWN_THIS_WAY))
+}
+
+/// The last instruction of `e`.
+fn ends_with(e: &Effect) -> &Effect {
+    match e {
+        Effect::Seq(v) => v.last().map_or(e, ends_with),
+        other => other,
+    }
+}
+
 /// "If you do, [effect]." / "If you don't [cast it], [effect]." right after "If
 /// [condition], you may [instruction]." (or "You may [instruction] if [condition]."): the
 /// follow-up belongs to the conditional part; "if you don't" also happens when the
@@ -178,6 +202,17 @@ fn if_you_do_after_conditional_may(l: &str, prev: &mut Effect, b: &mut Builder) 
     if !optional && (bare || !neg) {
         return false;
     }
+    // "Draw a card if [condition]. If you don't draw a card this way, ...": also when the draw
+    // was replaced (Trade Route Envoy).
+    let draws = !optional
+        && l.contains("draw a card this way, ")
+        && matches!(
+            ends_with(then),
+            Effect::Draw {
+                who: PlayerRef::You,
+                ..
+            }
+        );
     let saved_it = b.it.clone();
     if let Some(sel) = cond_subject(cond) {
         b.it = sel;
@@ -206,6 +241,17 @@ fn if_you_do_after_conditional_may(l: &str, prev: &mut Effect, b: &mut Builder) 
             inner,
             Effect::If {
                 cond,
+                then: Box::new(e.clone()),
+                otherwise: Box::new(Effect::Noop),
+            },
+        ]);
+    }
+    if draws {
+        let inner = std::mem::replace(&mut **then, Effect::Noop);
+        **then = Effect::seq(vec![
+            inner,
+            Effect::If {
+                cond: Condition::Not(Box::new(drew_this_way())),
                 then: Box::new(e.clone()),
                 otherwise: Box::new(Effect::Noop),
             },
@@ -549,6 +595,24 @@ fn this_way_condition(c: &str) -> Option<(Filter, Verb, &str, bool, bool)> {
     }
 }
 
+/// The zone a "[objects] [verb] [to a zone] this way" condition says they went to.
+fn named_destination(c: &str) -> Option<ZoneKind> {
+    let c = c.strip_suffix(" this way")?;
+    let ends = |v: &[&str]| v.iter().any(|x| c.ends_with(x));
+    if ends(&[
+        " to its owner's hand",
+        " to their owners' hands",
+        " to your hand",
+        " into your hand",
+    ]) {
+        Some(ZoneKind::Hand)
+    } else if ends(&[" to the battlefield", " onto the battlefield"]) {
+        Some(ZoneKind::Battlefield)
+    } else {
+        None
+    }
+}
+
 /// [`this_way_condition`] with the quantifier.
 fn this_way_condition_q(c: &str) -> Option<(Filter, Verb, &str, bool, bool, Quant)> {
     let c = c.strip_suffix(" this way")?;
@@ -804,7 +868,12 @@ pub(crate) fn if_this_way(l: &str, prev: &mut Effect, b: &mut Builder) -> bool {
             Filter::Any
         },
     ]);
-    let affected = Filter::and(vec![what.clone(), in_var.clone()]);
+    // "Returned to its owner's hand this way", "you put an artifact onto the battlefield this
+    // way": one that got there (register `put-a-card-this-way-asks-where-it-went`).
+    let destination = named_destination(c);
+    let mut affected = vec![what.clone(), in_var.clone()];
+    affected.extend(destination.map(Filter::InZone));
+    let affected = Filter::and(affected);
     // Objects the instruction moved are new objects (CR 400.7). Those it exiled, destroyed
     // or returned somewhere other than the battlefield are judged as they last existed
     // before the move (CR 608.2h): "if a Pirate was exiled this way" by the creature as it
@@ -823,7 +892,10 @@ pub(crate) fn if_this_way(l: &str, prev: &mut Effect, b: &mut Builder) -> bool {
     };
     // Some affected object matches. (The sacrificed objects are their last known
     // information: they're checked as they were, not looked for where they are.)
-    let snapshot = Sel::Var(SNAPSHOT);
+    let snapshot = match destination {
+        Some(z) => Sel::Matching(Box::new(Sel::Var(SNAPSHOT)), Filter::InZone(z)),
+        None => Sel::Var(SNAPSHOT),
+    };
     let judged = if moved && leaves && !graveyard {
         Sel::Before(Box::new(snapshot.clone()))
     } else {
@@ -1068,19 +1140,22 @@ fn if_you_did_this_way(l: &str, prev: &mut Effect, b: &mut Builder) -> bool {
     };
     let cond = match (c, effect) {
         ("you search your library this way", Effect::Search { .. }) => Condition::PrevHappened,
-        // The search found and put a card into your hand.
+        // The search found a card, and it was put into your hand (not a commander put into the
+        // command zone instead, CR 903.9b).
         ("you don't put a card into your hand this way", Effect::Search { to, .. })
             if to.zone == ZoneKind::Hand =>
         {
             Condition::Not(Box::new(Condition::And(vec![
                 Condition::PrevHappened,
-                Condition::SelNonEmpty(Sel::Var(vars::IT)),
+                Condition::SelNonEmpty(Sel::Matching(
+                    Box::new(Sel::Var(vars::IT)),
+                    Filter::InZone(ZoneKind::Hand),
+                )),
             ])))
         }
-        ("you draw one or more cards this way", Effect::Draw { n, .. }) => Condition::And(vec![
-            Condition::PrevHappened,
-            Condition::Compare(n.clone(), Cmp::Ge, Value::c(1)),
-        ]),
+        ("you draw one or more cards this way", Effect::Draw { .. }) => {
+            Condition::And(vec![Condition::PrevHappened, drew_this_way()])
+        }
         _ => return false,
     };
     let Some(e) = crate::oracle::effects::parse_clause(x, b) else {

@@ -309,7 +309,12 @@ pub(crate) fn creature_form(
     let t: i32 = t.parse().ok()?;
     let mut mods = vec![Modification::SetPT(Some(Value::c(p)), Some(Value::c(t)))];
     // "a 1/6 Wall artifact creature with defender in addition to its other types": types
-    // it already has, plus added creature types.
+    // it already has, plus added creature types. The card types named are part of what it
+    // becomes, and it keeps the others it has (CR 205.1b; Skinshifter's ruling for "becomes a
+    // [type]"): Cursed Mirror that entered as a copy of Primal Plasma is a creature, and still
+    // an artifact, once it's no longer that copy (register
+    // `as-enters-choice-outlasts-the-copy-effect`).
+    let mut types = vec![CardType::Creature];
     let mut added = Vec::new();
     loop {
         let (w, rest) = r.split_once(' ').unwrap_or((r, ""));
@@ -320,6 +325,7 @@ pub(crate) fn creature_form(
             if !ctx.type_line.card_types.contains(ct) {
                 return None;
             }
+            types.insert(types.len() - 1, ct);
         } else {
             let st = subtype_word(w)?;
             if !is_creature_type(&st) {
@@ -329,6 +335,7 @@ pub(crate) fn creature_form(
         }
         r = rest;
     }
+    mods.push(Modification::AddTypes(types));
     if !added.is_empty() {
         if !in_addition {
             return None;

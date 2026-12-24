@@ -723,6 +723,11 @@ pub struct GameObject {
     /// `kw/grant_conditions.rs`.
     #[serde(default)]
     pub dealt_damage: (bool, bool),
+    /// Stands for a card whose characteristics are undefined (CR 701.9c), in no zone: what a
+    /// spell or ability knows of a card it had discarded that went to a hidden zone without
+    /// being revealed (`discard_rules::as_known_to_its_effect`).
+    #[serde(default)]
+    pub undefined: bool,
 }
 
 /// Status a permanent had as it last existed on the battlefield ("if it was attacking",
@@ -912,6 +917,7 @@ impl GameObject {
             base_pt: (None, None),
             left_battlefield: None,
             dealt_damage: (false, false),
+            undefined: false,
         }
     }
 

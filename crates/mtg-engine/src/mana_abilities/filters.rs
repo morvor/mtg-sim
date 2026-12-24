@@ -4,8 +4,8 @@
 //! Shrine to Nyx). It may be activated while a cost is paid, its own mana cost paid first with
 //! other mana (CR 605.3a, 601.2g).
 //!
-//! Planned only when the cost can't be paid without one, and with one such ability per payment.
-//! The ability's cost and the cost being paid are planned together ([`FirstCost`]), so that each
+//! Planned only when the cost can't be paid without one, with several such abilities only if one
+//! doesn't do ([`plan_with_several`]). With one, the ability's cost and the cost being paid are planned together ([`FirstCost`]), so that each
 //! source's mana goes where it's needed. The sources are activated in this order
 //! ([`Planner::in_order`]):
 //!
@@ -31,7 +31,7 @@ const MAX_FILTERS: usize = 8;
 const MAX_SPARING: usize = 8;
 
 /// The payment of `reqs`, which `sources` can't pay alone, with a mana ability that costs mana.
-pub(super) fn plan_with_filter(
+fn plan_with_filter(
     g: &Game,
     p: PlayerId,
     reqs: &[Req],
@@ -430,4 +430,173 @@ pub(super) fn counted_later(
     } else {
         counted
     }
+}
+
+/// How many ways to pay the cost of one of several filters are tried for one payment.
+const MAX_FIRST_COSTS: usize = 12;
+
+/// The payment of `reqs`, which `sources` can't pay alone, with mana abilities that cost mana:
+/// one of them if that does, otherwise several.
+pub(super) fn plan_with_filters(
+    g: &Game,
+    p: PlayerId,
+    reqs: &[Req],
+    spend: &SpendContext,
+    reserve: Option<ObjectId>,
+    sources: &[ManaSource],
+) -> Option<Plan> {
+    plan_with_filter(g, p, reqs, spend, reserve, sources).or_else(|| {
+        let mut budget = MAX_FIRST_COSTS;
+        plan_with_several(g, p, reqs, spend, reserve, sources, &mut budget)
+    })
+}
+
+/// The payment of `reqs` with several mana abilities that cost mana ("{1}, {T}: Add {U}{R}." and
+/// "{1}, {T}: Add {B}{G}.", Izzet and Golgari Signet, for {U}{R}{B}{G} with two lands): one of
+/// them is activated first, on a copy of the game, and the rest is planned with what there is
+/// then, its mana included. The ways to pay its cost are tried in turn ([`ways_to_pay_first`]),
+/// at most `budget` of them in all. (An ability whose cost takes objects other than its own
+/// permanent isn't activated first: which it takes could matter to the rest.)
+fn plan_with_several(
+    g: &Game,
+    p: PlayerId,
+    reqs: &[Req],
+    spend: &SpendContext,
+    reserve: Option<ObjectId>,
+    sources: &[ManaSource],
+    budget: &mut usize,
+) -> Option<Plan> {
+    // Cheap test first, as for one of them: does the player control two?
+    let costs_mana = |a: &&Ability| {
+        matches!(&a.kind, AbilityKind::Activated(act)
+            if act.is_mana_ability && act.cost.mana.as_ref().is_some_and(|m| !m.is_zero()))
+    };
+    let theirs = g.permanents().filter(|o| o.controller == p && !o.tapped);
+    if theirs
+        .flat_map(|o| o.chars.abilities.iter().filter(costs_mana))
+        .count()
+        < 2
+    {
+        return None;
+    }
+    // If there's no payment as if their costs were paid, there's none with them.
+    let filters = filters_of(g, p, spend, reserve);
+    let mut free = once_paid(&filters);
+    free.extend(sources.iter().cloned());
+    let as_if_free = solve_payment(g, p, reqs, spend, &Means::of(g, p, &free))?;
+    for (now_free, types) in &as_if_free {
+        let simple = |s: &ManaSource| s.sac_count == 0 && s.tap_count == 0;
+        let is_it = |f: &&ManaSource| same_ability(f, now_free) && f.color == now_free.color;
+        let Some(f) = filters.iter().find(is_it).filter(|f| simple(f)) else {
+            continue;
+        };
+        for (payer, mut f) in ways_to_pay_first(g, p, f, sources, &as_if_free) {
+            if *budget == 0 {
+                return None;
+            }
+            *budget -= 1;
+            f.planned = now_free.planned.clone();
+            f.cost_sources = usize::from(payer.is_some());
+            let mut plan: Plan = payer.into_iter().collect();
+            plan.push((f, types.clone()));
+            let Some(rest) = after_first(g, p, reqs, spend, reserve, &plan, budget) else {
+                continue;
+            };
+            plan.extend(rest);
+            // The two parts were planned apart: what all their activations take must be
+            // distinct objects in that order, and their life there.
+            if match_sacrifices(&planned_infos(&plan, spend), None).is_some()
+                && life_lasts(&plan, payable_life(g, p))
+            {
+                return Some(plan);
+            }
+        }
+    }
+    None
+}
+
+/// The ways to pay the mana cost of the mana ability `f`, one mana (every Signet and filter
+/// land), with a unit of the pool's mana or of what one of `sources` makes: that source's
+/// activation, and `f` with what pays its cost. First with what the payment `as_if_free` of the
+/// whole, as if no mana ability cost mana, leaves over.
+fn ways_to_pay_first(
+    g: &Game,
+    p: PlayerId,
+    f: &ManaSource,
+    sources: &[ManaSource],
+    as_if_free: &Plan,
+) -> Vec<(Option<(ManaSource, Vec<ManaType>)>, ManaSource)> {
+    let Some(cost) = f.mana.as_ref().and_then(|m| expand(m, None)) else {
+        return Vec::new();
+    };
+    let [req] = cost[..] else {
+        return Vec::new();
+    };
+    let spend = payer_spend(g, p, &cost_spend(f));
+    let takes_none = |s: &&ManaSource| s.sac_count == 0 && s.tap_count == 0;
+    let sources = sources.iter().filter(takes_none);
+    let sources: Vec<ManaSource> = sources.filter(|s| !s.conflicts_with(f)).cloned().collect();
+    let units = units_for(g, p, &spend, &sources, &[], &[]);
+    let mut ways: Vec<(bool, String, _)> = Vec::new();
+    let mut at = (usize::MAX, 0);
+    for u in &units {
+        let k = match u.source {
+            Some(s) if s == at.0 => at.1 + 1,
+            _ => 0,
+        };
+        at = (u.source.unwrap_or(usize::MAX), k);
+        let Some(t) = pays_as(req, u).into_iter().flatten().next() else {
+            continue;
+        };
+        if !u.restriction_ok || u.card {
+            continue;
+        }
+        let t = u.made_as(t);
+        let mut f = f.clone();
+        let (used, alike, payer) = match u.source {
+            None => {
+                f.cost_pool = u.pool_index.into_iter().collect();
+                (false, format!("the pool's {t:?}"), None)
+            }
+            Some(s) => {
+                let mut s = sources[s].clone();
+                let of_it = |(a, _): &&(ManaSource, Vec<ManaType>)| same_ability(a, &s);
+                let spent = as_if_free.iter().find(of_it).map_or(0, |(_, t)| t.len());
+                s.planned = planned_mana(&s, &[(k, t)]);
+                f.cost_mana = vec![(s.maker(k), t)];
+                let alike = format!("{} {:?} {t:?}", g.obj(s.obj).chars.name, s.units);
+                (spent == s.units.len(), alike, Some((s, vec![t])))
+            }
+        };
+        if !ways.iter().any(|(b, a, _)| *b == used && *a == alike) {
+            ways.push((used, alike, (payer, f)));
+        }
+    }
+    ways.sort_by_key(|(used, ..)| *used);
+    ways.into_iter().map(|(_, _, way)| way).collect()
+}
+
+/// The rest of the payment of `reqs`, once the activations of `plan` are done.
+fn after_first(
+    g: &Game,
+    p: PlayerId,
+    reqs: &[Req],
+    spend: &SpendContext,
+    reserve: Option<ObjectId>,
+    plan: &Plan,
+    budget: &mut usize,
+) -> Option<Plan> {
+    let mut now = looking_ahead(g);
+    crate::costs_export::untracked(|| {
+        activate_plan(&mut now, p, plan, spend, reserve, |_, _| false)
+    })?;
+    if now.dirty {
+        now.recompute();
+    }
+    let (may_tap, beginning) = (spend.reserve_may_tap, spend.beginning);
+    let repeats = units_needed(reqs);
+    let left = sources_inner(&now, p, reserve, may_tap, false, beginning, repeats);
+    solve_payment(&now, p, reqs, spend, &Means::of(&now, p, &left))
+        .or_else(|| plan_with_filter(&now, p, reqs, spend, reserve, &left))
+        .or_else(|| plan_with_several(&now, p, reqs, spend, reserve, &left, budget))
 }

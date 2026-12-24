@@ -12,7 +12,7 @@ use crate::keywords::KeywordKind;
 use crate::mana::*;
 use crate::object::{GameObject, Zone};
 use crate::types::*;
-use filters::{counted_later, plan_with_filter, planned_infos, units_for_cost};
+use filters::{counted_later, plan_with_filters, planned_infos, units_for_cost};
 
 mod filters;
 
@@ -3404,7 +3404,7 @@ pub fn plan_payment(
     if let Some(plan) = solve_payment(g, p, &reqs, spend, &Means::of(g, p, &sources)) {
         return Some(fewer_objects(g, p, &reqs, spend, sources, plan));
     }
-    plan_with_filter(g, p, &reqs, spend, reserve, &sources)
+    plan_with_filters(g, p, &reqs, spend, reserve, &sources)
 }
 
 /// How many objects a plan's activations take (sacrifice, exile, discard or tap), their own
@@ -5528,6 +5528,7 @@ pub(crate) fn activate_plan(
     reserve: Option<ObjectId>,
     enough: impl Fn(&Game, usize) -> bool,
 ) -> Option<()> {
+    let plan = &granters_last(g, p, plan);
     let infos = planned_infos(plan, spend);
     // What comes to be meanwhile (a card drawn for mana, a permanent Hostage Taker gives back as
     // it's sacrificed for mana) isn't planned for anything: the player may choose it for a cost
@@ -5555,6 +5556,69 @@ pub(crate) fn activate_plan(
         activate_planned(g, p, &plan[k], keep, apart, reserve)?;
     }
     Some(())
+}
+
+/// `plan` with each permanent that gives others the mana abilities planned for them ("All Slivers
+/// have 'Sacrifice this permanent: Add {B}{B}.'", Basal Sliver) sacrificed for its own mana after
+/// theirs: they lose the abilities as it leaves the battlefield (CR 611.3a, 604.2).
+fn granters_last(g: &Game, p: PlayerId, plan: &Plan) -> Plan {
+    let gives = |o: ObjectId| {
+        g.obj(o).chars.abilities.iter().any(|a| match &a.kind {
+            AbilityKind::Static(StaticAbility {
+                effect: StaticEffect::Continuous { mods, .. },
+                ..
+            }) => mods.iter().any(|m| {
+                matches!(
+                    m,
+                    Modification::AddAbility(_) | Modification::AddAbilitiesOf { .. }
+                )
+            }),
+            _ => false,
+        })
+    };
+    let goes = |s: &ManaSource| s.offer.is_none() && s.sac_info().self_sac && gives(s.obj);
+    if plan.len() < 2
+        || plan.iter().any(|(s, _)| s.mana.is_some())
+        || !plan.iter().any(|(s, _)| goes(s))
+    {
+        return plan.clone();
+    }
+    let mut left = plan.clone();
+    let mut out = Plan::new();
+    let mut now = std::borrow::Cow::Borrowed(g);
+    while !left.is_empty() {
+        // The first whose loss leaves the others their abilities.
+        let keeps = |k: usize| -> Option<Option<Game>> {
+            if !goes(&left[k].0) {
+                return Some(None);
+            }
+            let then = without(&now, p, left[k].0.obj);
+            let others = left.iter().enumerate().filter(|(i, _)| *i != k);
+            let mut others = others.filter(|(_, (s, _))| s.offer.is_none());
+            others
+                .all(|(_, (s, _))| ability_now(&then, s).is_some())
+                .then_some(Some(then))
+        };
+        let next = (0..left.len()).find_map(|k| keeps(k).map(|then| (k, then)));
+        let (k, then) = next.unwrap_or((0, None));
+        if let Some(then) = then {
+            now = std::borrow::Cow::Owned(then);
+        }
+        out.push(left.remove(k));
+    }
+    out
+}
+
+/// The planned mana ability as its permanent has it now: another one just like it, if what gave
+/// it that one is gone (each of two Basal Slivers gives both of them one).
+fn ability_now(g: &Game, s: &ManaSource) -> Option<u64> {
+    let has = &g.obj(s.obj).chars.abilities;
+    if has.iter().any(|a| a.uid == s.ability.uid) {
+        return Some(s.ability.uid);
+    }
+    let words = |a: &Ability| crate::ability::without_ability_uids(|| format!("{:?}", a.kind));
+    let planned = words(&s.ability);
+    has.iter().find(|a| words(a) == planned).map(|a| a.uid)
 }
 
 /// Activates a planned mana ability, or takes a planned special action, as a cost is paid (CR
@@ -5601,7 +5665,8 @@ fn activate_planned(
     let prev_planned = g.mana_planned.replace(src.planned.clone());
     let prev_reserve = std::mem::replace(&mut g.mana_reserve, reserve);
     let prev_keep = std::mem::replace(&mut g.mana_keep, keep);
-    let r = g.activate_ability(p, src.obj, src.ability.uid);
+    let uid = ability_now(g, src).unwrap_or(src.ability.uid);
+    let r = g.activate_ability(p, src.obj, uid);
     g.mana_keep = prev_keep;
     g.mana_reserve = prev_reserve;
     g.mana_hint = prev_hint;
@@ -5620,7 +5685,7 @@ fn activate_planned(
 /// or sacrifice it), those its cost could take that would leave the later activations'
 /// costs, or the cost's other parts, unpayable ([`match_sacrifices`]), and every object it
 /// isn't planned to take (one of an activation planned with one object,
-/// [`ManaSource::exact`], or one spared for a later mana ability, [`plan_with_filter`]).
+/// [`ManaSource::exact`], or one spared for a later mana ability, [`plan_with_filters`]).
 /// Objects already gone, or already tapped, are left out of every activation's
 /// candidates.
 fn kept_for_later(g: &Game, acts: &[SacInfo]) -> Vec<ObjectId> {

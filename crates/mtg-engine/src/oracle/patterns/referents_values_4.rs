@@ -678,13 +678,9 @@ fn choose_one_of_them_and_copy_it(l: &str, b: &mut Builder) -> Option<Effect> {
 
 inventory::submit! { super::EffectPattern { name: "choose one of them (at random) and copy it", priority: 140, parse: choose_one_of_them_and_copy_it } }
 
-/// The number of cards a draw instruction that a "didn't draw cards this way" condition
-/// asks about was to draw, determined as it was performed.
-pub const DRAW_COUNT: Var = vars::USER + 14_005;
-
 /// "Draw cards equal to [value]. If you didn't draw cards this way, [effect]." (Mr.
-/// Foxglove): the number is determined once, as the draw is performed (CR 608.2h); a
-/// number of 0 or less draws nothing (CR 107.1b).
+/// Foxglove): a number of 0 or less draws nothing (CR 107.1b), nor does a draw replaced with
+/// something else (CR 614.6).
 fn if_you_didnt_draw(l: &str, prev: &mut Effect, b: &mut Builder) -> bool {
     let l = end(l);
     let Some(x) = [
@@ -700,14 +696,15 @@ fn if_you_didnt_draw(l: &str, prev: &mut Effect, b: &mut Builder) -> bool {
         Effect::Seq(v) => v.last(),
         other => Some(other),
     };
-    let Some(Effect::Draw {
-        who: PlayerRef::You,
-        n,
-    }) = last
-    else {
+    if !matches!(
+        last,
+        Some(Effect::Draw {
+            who: PlayerRef::You,
+            ..
+        })
+    ) {
         return false;
-    };
-    let n = n.clone();
+    }
     let parsed = match x.strip_prefix("you may ") {
         Some(y) => parse_clause(y, b).map(|e| Effect::May {
             who: PlayerRef::You,
@@ -722,17 +719,8 @@ fn if_you_didnt_draw(l: &str, prev: &mut Effect, b: &mut Builder) -> bool {
         Effect::Seq(v) => v,
         other => vec![other],
     };
-    v.pop();
-    v.push(Effect::StoreValue {
-        var: DRAW_COUNT,
-        value: n,
-    });
-    v.push(Effect::Draw {
-        who: PlayerRef::You,
-        n: Value::Var(DRAW_COUNT),
-    });
     v.push(Effect::If {
-        cond: Condition::Compare(Value::Var(DRAW_COUNT), Cmp::Le, Value::c(0)),
+        cond: Condition::Not(Box::new(super::conditions_this_way::drew_this_way())),
         then: Box::new(e),
         otherwise: Box::new(Effect::Noop),
     });

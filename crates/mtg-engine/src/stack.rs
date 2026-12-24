@@ -2096,6 +2096,8 @@ impl Game {
     pub fn exec_chosen(&mut self, body: &Body, chosen: &[ChosenMode], ctx: &mut Ctx) {
         // CR 805.9: which active player "the active player" refers to.
         crate::teams::choose_active_player(self, body, chosen, ctx);
+        // CR 508.5a: which defending player, when no attacking creature says it.
+        crate::defending_player::choose_as_it_resolves(self, body, chosen, ctx);
         for cm in chosen {
             // A body without targets of its own created by another ability (a reflexive
             // or delayed triggered ability, CR 603.12, 603.7c) refers to the targets of

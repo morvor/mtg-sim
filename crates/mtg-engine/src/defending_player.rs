@@ -14,12 +14,13 @@
 //!   target ([`Game::is_defending_player`]: "target creature defending player controls",
 //!   Yare; that player is remembered, [`choose_with_targets`]), or, for "Activate only if
 //!   defending player controls a snow land" (Arcum's Sleigh), one for whom the condition is
-//!   true ([`condition_holds`]).
+//!   true ([`condition_holds`]). Otherwise the player is chosen as the spell or ability
+//!   resolves ([`choose_as_it_resolves`]: Kusari-Gama's equipped creature isn't attacking).
 
 use crate::ability::*;
 use crate::eval::Ctx;
 use crate::game::Game;
-use crate::object::StackInfo;
+use crate::object::{ChosenMode, StackInfo};
 use crate::types::*;
 
 /// Key in `StackInfo::chosen_values` recording the defending player the controller of a spell
@@ -28,6 +29,56 @@ const DEFENDER_KEY: u16 = u16::MAX - 1;
 
 /// The defending player the controller of the ability chose ([`condition_holds`]).
 const CHOSEN_DEFENDER: Var = vars::USER + 31_403;
+
+/// The defending player the controller of the resolving spell or ability chose
+/// ([`choose_as_it_resolves`]): the one it means where no attacking creature says which.
+const DEFENDER_WITHOUT_ATTACKER: Var = vars::USER + 31_404;
+
+/// Has the controller of the resolving spell or ability choose which defending player it
+/// means, when there are several and neither an attacking creature it refers to nor its targets
+/// say which (CR 508.5a, 608.2d).
+pub(crate) fn choose_as_it_resolves(
+    g: &mut Game,
+    body: &Body,
+    chosen: &[ChosenMode],
+    ctx: &mut Ctx,
+) {
+    let players = match g.combat.as_ref() {
+        Some(c) if c.defending_players.len() > 1 => c.defending_players.clone(),
+        _ => return,
+    };
+    if ctx.vars.contains_key(&DEFENDER_WITHOUT_ATTACKER) || g.attacked_by_subject(ctx).is_some() {
+        return;
+    }
+    let refers =
+        |e: &Effect| serde_json::to_string(e).is_ok_and(|s| s.to_lowercase().contains("defending"));
+    let named = refers(&body.effect)
+        || body.modal.as_ref().is_some_and(|m| {
+            let mode = |cm: &ChosenMode| m.modes.get(cm.mode?);
+            chosen.iter().filter_map(mode).any(|m| refers(&m.effect))
+        });
+    if !named {
+        return;
+    }
+    let players: Vec<Entity> = players
+        .into_iter()
+        .filter(|p| g.player(*p).in_game())
+        .map(Entity::Player)
+        .collect();
+    let pick = match players.as_slice() {
+        [] => return,
+        [one] => vec![*one],
+        _ => g.ask_entities(
+            ctx.controller,
+            ctx.source,
+            "Choose the defending player this refers to",
+            players,
+            1,
+            1,
+        ),
+    };
+    ctx.set_var(DEFENDER_WITHOUT_ATTACKER, pick);
+}
 
 /// Which defending player the controller of the spell or ability `id` chose by choosing
 /// `targets` for `spec`, when there are several and no attacking creature says which it means
@@ -209,7 +260,10 @@ impl Game {
     pub fn defending_player_for(&self, ctx: &Ctx) -> Option<PlayerId> {
         self.attacked_by_subject(ctx).or_else(|| {
             let combat = self.combat.as_ref()?;
-            combat.defending_players.first().copied()
+            let chosen = ctx.vars.get(&DEFENDER_WITHOUT_ATTACKER);
+            chosen
+                .and_then(|v| v.first()?.player())
+                .or_else(|| combat.defending_players.first().copied())
         })
     }
 

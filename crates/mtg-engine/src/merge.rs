@@ -13,7 +13,7 @@
 //! [`found_objects`]). Stickers on it stay with only one of the objects it becomes,
 //! chosen by its owner (CR 123.5c).
 
-use crate::ability::LibraryPosition;
+use crate::ability::{Filter, LibraryPosition, Sel};
 use crate::card::{CardDb, CardDef};
 use crate::eval::Ctx;
 use crate::events::{Event, MoveCause};
@@ -551,6 +551,71 @@ pub fn left_as(g: &Game, id: ObjectId) -> Option<ObjectId> {
         .find(|(_, all)| all.contains(&id))
         .map_or(id, |(first, _)| *first);
     g.obj(first).prev
+}
+
+/// The first of the objects the melded or merged permanent `id` is of became as it left the
+/// battlefield, which stands for that permanent ([`Merges::left_together`]).
+fn first_of(g: &Game, id: ObjectId) -> Option<ObjectId> {
+    let all = &g.merges.left_together;
+    all.iter().find(|(_, v)| v.contains(&id)).map(|(f, _)| *f)
+}
+
+/// `sel` with only the first of the objects each melded or merged permanent became.
+pub fn first_of_each(g: &Game, sel: Vec<Entity>) -> Vec<Entity> {
+    if g.merges.left_together.is_empty() {
+        return sel;
+    }
+    let mut seen = Vec::new();
+    sel.into_iter()
+        .filter_map(|e| match e {
+            Entity::Object(o) => match first_of(g, o) {
+                Some(f) if seen.contains(&f) => None,
+                Some(f) => {
+                    seen.push(f);
+                    Some(Entity::Object(f))
+                }
+                None => Some(e),
+            },
+            p => Some(p),
+        })
+        .collect()
+}
+
+/// Whether `f` describes cards ("each creature card exiled this way").
+fn names_cards(f: &Filter) -> bool {
+    match f {
+        Filter::Card => true,
+        Filter::And(v) => v.iter().any(names_cards),
+        _ => false,
+    }
+}
+
+/// How many `found`, what `sel` selects, are, for an effect that counts them: a melded or
+/// merged permanent that changed zones is one object ("for each creature destroyed this
+/// way"), and as many cards as it became ("for each card returned to your hand this way"; CR
+/// 713.8e, 731.3).
+pub fn count_moved(g: &Game, sel: &Sel, found: Vec<Entity>, ctx: &Ctx) -> usize {
+    if g.merges.left_together.is_empty() {
+        return found.len();
+    }
+    let Sel::Matching(inner, f) = sel else {
+        return first_of_each(g, found).len();
+    };
+    if !names_cards(f) {
+        return first_of_each(g, found).len();
+    }
+    let inner = match inner.as_ref() {
+        Sel::Before(moved) => moved,
+        moved => moved,
+    };
+    let of_one = |o: ObjectId| first_of(g, o).is_some();
+    let cards = g.eval_sel_objects(inner, ctx).into_iter();
+    let cards = cards.filter(|o| of_one(*o) && g.matches(*o, f, ctx));
+    let others = found.iter().filter(|e| match e {
+        Entity::Object(o) => !of_one(*o) && !g.obj(*o).next.is_some_and(of_one),
+        Entity::Player(_) => true,
+    });
+    cards.count() + others.count()
 }
 
 /// [`found_objects`] for each of `ids`.

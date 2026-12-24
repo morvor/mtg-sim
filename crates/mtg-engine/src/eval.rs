@@ -840,6 +840,9 @@ impl Game {
 
     pub fn matches_view(&self, view: &dyn View, id: ObjectId, f: &Filter, ctx: &Ctx) -> bool {
         let o = self.obj(id);
+        if o.undefined {
+            return crate::discard_rules::undefined_matches(self, view, id, f, ctx) == Some(true);
+        }
         let c = view.chars(self, id);
         match f {
             Filter::Any => true,
@@ -1275,11 +1278,15 @@ impl Game {
                     self.player_rel_matches(*rel, caster, ctx)
                 }
             }
+            // "From your hand", "from their hand": the caster's own hand.
             Filter::CastFrom(z) => {
                 o.zone == Zone::Stack
-                    && o.stack
-                        .as_ref()
-                        .is_some_and(|si| si.cast.was_cast && si.cast.from == Some(*z))
+                    && o.stack.as_ref().is_some_and(|si| {
+                        si.cast.was_cast
+                            && si.cast.from == Some(*z)
+                            && (si.cast.from_hand_of.is_none()
+                                || si.cast.from_hand_of == si.cast.by)
+                    })
             }
             Filter::DealtDamageThisTurnBy(sel) => self
                 .eval_sel_objects(sel, ctx)
@@ -1556,8 +1563,9 @@ impl Game {
                     .map(Entity::Object)
                     .collect()
             }
-            Sel::Before(inner) => self
-                .eval_sel(inner, ctx)
+            // (The cards of a melded or merged permanent were that one permanent, CR 713.8e,
+            // 731.3: it's there once.)
+            Sel::Before(inner) => crate::merge::first_of_each(self, self.eval_sel(inner, ctx))
                 .into_iter()
                 .map(|e| match e {
                     // (A milled card that a replacement effect revealed and put into a
@@ -1932,7 +1940,9 @@ impl Game {
                 (self.objects_matching(f, ctx).len() + self.left_attachments_matching(f, ctx))
                     as i64
             }),
-            Value::CountSel(s) => self.info_sel_now(s, ctx).len() as i64,
+            Value::CountSel(s) => {
+                crate::merge::count_moved(self, s, self.info_sel_now(s, ctx), ctx) as i64
+            }
             Value::CountPlayers(f) => crate::aggregates::count_players(self, f, ctx),
             Value::PowerOf(s) => self
                 .info_sel_objects(s, ctx)
@@ -2303,7 +2313,8 @@ impl Game {
         match c {
             Condition::Always => true,
             Condition::Never => false,
-            Condition::Not(x) => !self.eval_cond(x, ctx),
+            Condition::Not(x) => crate::discard_rules::one_doesnt_match(self, x, ctx)
+                .unwrap_or_else(|| !self.eval_cond(x, ctx)),
             Condition::And(v) => v.iter().all(|x| self.eval_cond(x, ctx)),
             Condition::Or(v) => v.iter().any(|x| self.eval_cond(x, ctx)),
             Condition::Compare(a, cmp, b) => {
@@ -2378,9 +2389,12 @@ impl Game {
             Condition::PutThisWay(_) => ctx.prev_happened && !ctx.only_started,
             Condition::PrevChosen => ctx.prev_chosen,
             Condition::PrevAffectedAny => !ctx.prev_affected.is_empty(),
-            Condition::CastFrom(z) => self
-                .cast_info(ctx)
-                .is_some_and(|c| c.was_cast && c.from == Some(*z)),
+            // "From your hand" isn't from an opponent's.
+            Condition::CastFrom(z) => self.cast_info(ctx).is_some_and(|c| {
+                c.was_cast
+                    && c.from == Some(*z)
+                    && c.from_hand_of.is_none_or(|p| p == ctx.controller)
+            }),
             Condition::Phase(p) => match p {
                 PhaseCond::Combat => self.turn.step.is_combat(),
                 PhaseCond::MainPhase => self.turn.step.is_main(),

@@ -29,6 +29,10 @@ pub const PERMANENT_CAST_FROM_HAND: &str = "permanent_cast_from_hand";
 /// being (or was) cast from its caster's own hand (`CastInfo::from_hand_of`).
 pub const IN_CASTERS_HAND: &str = "in_casters_hand";
 
+/// A spell cast from its owner's hand ("target spell that wasn't cast from its owner's hand",
+/// Wash Away), whoever cast it: `Filter::CastFrom(ZoneKind::Hand)` is about the caster's.
+pub const CAST_FROM_OWNERS_HAND: &str = "cast_from_owners_hand";
+
 pub fn custom_filter(g: &Game, name: &str, id: ObjectId, ctx: &Ctx) -> bool {
     let _ = (g, id, ctx);
     // Filters evaluated by keyword implementations (e.g. convoke, CR 702.51c).
@@ -112,6 +116,12 @@ pub fn custom_filter(g: &Game, name: &str, id: ObjectId, ctx: &Ctx) -> bool {
             }
             _ => false,
         },
+        CAST_FROM_OWNERS_HAND => {
+            let o = g.obj(id);
+            o.stack
+                .as_ref()
+                .is_some_and(|si| si.cast.was_cast && si.cast.from_hand_of == Some(o.owner))
+        }
         // "with toughness greater than its power".
         "toughness_gt_power" => g.obj(id).toughness() > g.obj(id).power(),
         _ => false,

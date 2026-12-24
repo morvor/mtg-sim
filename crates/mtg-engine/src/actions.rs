@@ -1459,7 +1459,8 @@ impl Game {
     /// instruction has players discard move together, so the owner arranges those put
     /// into the same graveyard, or into the same position in a library instead (CR 404.3,
     /// 401.4; Library of Leng's ruling). Returns, for each `(player, card)`, the card's
-    /// new object.
+    /// new object, or what stands for it if its characteristics are undefined (CR 701.9c;
+    /// [`crate::discard_rules::as_known_to_its_effect`]).
     pub fn discard_together(
         &mut self,
         cards: &[(PlayerId, ObjectId)],
@@ -1509,7 +1510,7 @@ impl Game {
                     by: cause,
                 });
             }
-            out[i] = new;
+            out[i] = new.map(|n| crate::discard_rules::as_known_to_its_effect(self, n));
         }
         out
     }

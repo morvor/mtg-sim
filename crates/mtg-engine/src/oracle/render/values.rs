@@ -3,6 +3,7 @@
 use super::nouns::{cmp_phrase, Det};
 use super::players::Case;
 use super::*;
+use crate::oracle::patterns::conditions_this_way::is_drew_this_way;
 
 impl Renderer<'_> {
     /// Whether a value is printed as a plain number or X (rather than "X, where X is ...").
@@ -1167,6 +1168,9 @@ impl Renderer<'_> {
             {
                 self.condition(&Condition::SelMatches((**s).clone(), f.clone()))
             }
+            c if is_drew_this_way(c) => {
+                "you {alt:drew|draw} {alt:a card|cards|one or more cards} this way".into()
+            }
             Condition::SelNonEmpty(s) => {
                 if let Some(h) = self.attempt(|r| r.some_of_them_history(std::slice::from_ref(c))) {
                     return h;
@@ -1371,6 +1375,9 @@ impl Renderer<'_> {
             Condition::YourTurn => "it's not your turn".into(),
             Condition::NotYourTurn => "it's your turn".into(),
             Condition::PrevHappened | Condition::PrevChosen => "you don't".into(),
+            c if is_drew_this_way(c) => {
+                "you {alt:didn't|don't} draw {alt:a card|cards} this way".into()
+            }
             Condition::PutThisWay(ZoneKind::Hand) => {
                 "you {alt:didn't|don't} put a card into your hand this way".into()
             }
