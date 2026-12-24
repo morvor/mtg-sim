@@ -19,12 +19,12 @@ FAMILIES (what fails, by the probes of Dec 24):
   - The Madcap Jester: a spell or ability you control exiling cards from an opponent's library; then "those cards"
   - Kai Winn, Faithless Leader: the first half compiles; "or activates an ability of a source with the chosen name"
   - Glava, Five-Advents Mage: a spell or an ability with {X}; then the value of X of an object on the stack becomes 5 (CR 107.3)
-  - Chira, All In: random discards, targets and modes, coins and dice as trigger events; "one or more" events
-  - Miss Highwater: "a player who doesn't have a contract counter"; then a trigger for as long as they have one, "when they lose the game" (their permanents are leaving: CR 800.4a)
+  - Chira, All In: "one or more dice" and "flip a coin" compile; "one or more coins" and the random discards, targets and modes as events fail
+  - Miss Highwater: "a player who doesn't have a contract counter" and "gets a contract counter" fail; then a trigger for as long as they have one, "when they lose the game" (their permanents are leaving: CR 800.4a)
 - `spells` (3):
-  - Yume, Chronicler of Valor: grants assist to the first spell each turn; "if another player spent mana to cast it"
-  - Võx, Child of the Collective: "the next artifact creature spell ... you cast this turn" with undaunted (`next_spell.rs`)
-  - The Unluckiest Planeswalker: "When you spend this mana to cast an Aura spell" compiles as the text of a mana ability; "this turn" and a loyalty ability's mana
+  - Yume, Chronicler of Valor: granting assist to the first spell each turn compiles; "When you cast that spell, ..." after it fails even with "draw a card", and so does "if another player spent mana to cast it"
+  - Võx, Child of the Collective: undaunted as what the next spell has fails, and so do two spells joined by "and", with convoke too (`next_spell.rs`)
+  - The Unluckiest Planeswalker: only "this turn" fails: "When you spend this mana to cast an Aura spell, ..." compiles, in a loyalty ability too
 
 NOTES:
 

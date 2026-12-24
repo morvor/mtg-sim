@@ -287,14 +287,15 @@ def new_names(prev, new, out):
 
 
 def oracle_texts(path):
-    """Card name -> what the compiler reads: its faces' type lines, costs, texts and stats."""
+    """Card name -> what the compiler reads: its faces' type lines, costs, texts, stats, color
+    indicators and keywords."""
     out = {}
     with gzip.open(path, "rt", encoding="utf-8") as f:
         for line in f:
             c = json.loads(line)
             key = [
                 [x.get(k) for k in ("mana_cost", "type_line", "oracle_text", "power", "toughness",
-                                    "loyalty", "defense")]
+                                    "loyalty", "defense", "color_indicator", "keywords")]
                 for x in [c, *(c.get("card_faces") or [])]
             ]
             out.setdefault(c["name"], []).append(key)

@@ -8,19 +8,19 @@ FAMILIES (what fails, by the probes of Dec 24):
 
 - `opponents-cards` (10):
   - Brazen Bluff: "That player may exile it. If they don't,"
-  - Cmdr. Troi, Outgoing Empath: the opponent's own free cast; "If they do, you copy that spell"
-  - Kuroki, Thief of Talents: "target opponent may draw four cards", then a cast from their hand
+  - Cmdr. Troi, Outgoing Empath: the opponent's free cast compiles; the pair "If they do, ... If they don't, ..." fails, and "[you] copy that spell"
+  - Kuroki, Thief of Talents: the draw compiles; casting "from their hand" fails ("from among those cards" compiles), and so does the pair "If they do, ... If they don't, ..." after "target opponent may" ("Otherwise" compiles)
   - The Ur-Sphinx: "For each player, you may cast a card that player milled this way"
   - Mohiam, Imperial Truthsayer: "the top card of two target players' libraries"; the exiled cards become plotted
   - Vulcan Mind-Meld: two players each look at and exile face down cards of the other's library; each plays the ones they exiled
   - Itazura, Lingering Wick: a secretly chosen number by each opponent (each writes it down, then all are revealed), then "an opponent with the highest number", who casts one
-  - Jhoira, Weatherlight Corsair: "That player puts the rest of the revealed cards on the bottom": their library, their order (random)
-  - Alexander, Ship's Fool: "a random opponent"; the greatest mana value among cards revealed
-  - Dack Fayden, Helping Hand: goaded for the rest of the game; a different opponent for each permanent, each gaining control of theirs
+  - Jhoira, Weatherlight Corsair: each sentence compiles alone; "... and lose life ..." makes the last one fail, "and you lose life" makes the whole text compile
+  - Alexander, Ship's Fool: "a random opponent" fails, "an opponent chosen at random" compiles
+  - Dack Fayden, Helping Hand: all up to "goaded for the rest of the game" compiles; then a different opponent for each permanent, each gaining control of theirs
 - `own-cards` (9):
   - Q, Stacking the Deck: a quoted ability granted to a card in exile, with "only if ~ is exiled"
   - The Holodeck: "from outside the game" (CR 100.4, 400.11) joined to the graveyard permission, which compiles
-  - Case of the Lost Witness: both halves compile as two sentences; joined with "and" they fail
+  - Case of the Lost Witness: fails as two sentences of one paragraph; compiles as two paragraphs, or with a comma before "and you may"
   - Niv-Mizzet, Ghost Counsel: "you may pay that much life"; a fixed amount compiles
   - Shai-Hulud: "For each player who controlled a permanent destroyed this way, search your library"
   - Perforator Crocodile: conjures onto the battlefield attached to each creature (`kw/conjure.rs`); see card-support-plan-7.md, Decisions needed

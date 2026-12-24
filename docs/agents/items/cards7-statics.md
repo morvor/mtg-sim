@@ -24,9 +24,9 @@ FAMILIES (what fails, by the probes of Dec 24):
 - `anthems` (5):
   - Hemmer, Fixing What Is Broken: "Spacecraft you control have hexproof" and "During your turn, Vehicles you control have hexproof" compile; the two together ("During your turn, Spacecraft") fail
   - Meatsqueak, Hoard Lord: "get +1/+1 for every seven Foods" compiles; with "For every seven Foods" first it fails
-  - Nephilim Epochal: "for each other Nephilim you control and can't be blocked by monocolored creatures"; "and have flying" compiles, so it is "can't be blocked by monocolored creatures" for a group
-  - Extraction Integrant: a keyword and a quoted trigger whose "that creature" is the blocker
-  - The Muckslinger Gang: power and toughness of spells and of cards in every other zone (CR 113.6)
+  - Nephilim Epochal: "for each other Nephilim you control and [ability]" fails, "and have flying" too: "Nephilim" is its own plural; the same sentence with Slivers or Merfolk, and "Each Nephilim you control gets ...", compile
+  - Extraction Integrant: "Whenever a creature blocks ~, that creature gets ..." fails even alone; here it is quoted, beside a keyword
+  - The Muckslinger Gang: "Creature cards in your graveyard get +3/+3" compiles; power and toughness of spells and of the cards in every other zone, and outside the game, fail (CR 109.2a-b, 400.11, 611.3a)
 - `restrictions` (3):
   - Quark, Humble Proprietor: "You can't sacrifice": costs that need it can't be paid
   - Jace, Multiverse Architect: the unless-pays form compiles for attacking players; "can't attack Jaces you control"
@@ -35,7 +35,7 @@ FAMILIES (what fails, by the probes of Dec 24):
 NOTES:
 
 - Several compile with a small change of the words (see the notes): start with those (Zefram Cochrane, Hemmer, Meatsqueak, Jace, Sulu).
-- The Muckslinger Gang needs a static ability working on cards in other zones (CR 113.6); Dr. McCoy a replacement of destruction that isn't regeneration.
+- The Muckslinger Gang needs a static ability working on cards in other zones (CR 109.2a-b, 611.3a); Dr. McCoy a replacement of destruction that isn't regeneration.
 
 FILES THIS ITEM OWNS: replacement.rs, layers.rs, static and replacement patterns; new grammar in its own pattern files (`oracle/patterns/statics_7.rs`). Edits to shared core files stay small.
 

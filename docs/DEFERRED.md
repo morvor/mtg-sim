@@ -98,7 +98,8 @@ Decided 2026-10-02.
   2026-12-24): playtest cards and Un-set cards that aren't legal anywhere (including the
   acorn cards), planes and phenomena, schemes (102), cards banned everywhere (the 9 ante
   cards and the conspiracies), vanguards, memorabilia, and 10 previewed cards of sets that
-  aren't out yet (Marvel: Darkhold Destiny and Nauctis: The Sunken Realm Commander). The 189
+  aren't out yet (Marvel: Darkhold Destiny, its Commander decks and Nauctis: The Sunken Realm
+  Commander). The 189
   unreleased cards that were here with the data of 2026-09-24 (Star Trek and three Commander
   products) are out and counted now. Seven previewed cards of Nauctis: The Sunken Realm
   (2027-02-05) are counted already: Scryfall lists them as legal in its "future" format. All the dexterity cards but Chaos Orb and Falling Star are in this group

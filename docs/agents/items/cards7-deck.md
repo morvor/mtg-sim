@@ -19,7 +19,7 @@ FAMILIES (what fails, by the probes of Dec 24):
 NOTES:
 
 - `commander_rules::ANY_IDENTITY` holds the rulebreaker abilities that compile (Seluma, The Everforger, Valko Indorian): widen its data (mana value, any land, a chosen color for some card types), and `deck.rs` for the size.
-- None of these cards has a ruling. The release notes for The Everforger and Valko Indorian (batches N07 and N08) are the official word on rulebreaker: read them first.
+- None of these cards has a ruling. The release notes for Seluma, Light of Aysen (ce634409, 78b1217f) and Valko Indorian (0426e399) are the official word on rulebreaker: read them first.
 
 FILES THIS ITEM OWNS: commander_rules.rs, deck.rs, oracle/patterns/r903_commander_deck.rs; new grammar in its own pattern files (`oracle/patterns/deck_7.rs`). Edits to shared core files stay small.
 

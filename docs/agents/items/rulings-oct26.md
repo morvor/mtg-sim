@@ -13,7 +13,7 @@ Each item is a rulings batch in every respect (the "Rulings batch" brief in docs
 | `rulings-oct26-1` | 144 | Reality Fracture and its Commander decks: `python3 scripts/rulings_batches.py open fra frc` |
 | `rulings-oct26-2` | about 117 | Star Trek, cards from A to K: `python3 scripts/rulings_batches.py open trk`, the first half |
 | `rulings-oct26-3` | about 116 | Star Trek, the second half |
-| `rulings-oct26-4` | about 110 | Star Trek Commander and the few others: `python3 scripts/rulings_batches.py open`, what is left after 1 to 3 |
+| `rulings-oct26-4` | 115 | Star Trek Commander and the few others: `python3 scripts/rulings_batches.py open`, what is left after 1 to 3 |
 | `rulings-notes-1` | 160 | release notes, batches N01 and N02 (Marvel Super Heroes) |
 | `rulings-notes-2` | 160 | N03 and N04 (Marvel Super Heroes) |
 | `rulings-notes-3` | 160 | N05 (Marvel Super Heroes) and N06 (Marvel Super Heroes, Mystery Booster Commander Edition) |
