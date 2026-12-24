@@ -15,6 +15,7 @@ use crate::object::{EventInfo, Zone};
 use crate::turn::Step;
 use crate::types::*;
 use serde::{Deserialize, Serialize};
+use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -837,6 +838,16 @@ impl AttackRequirement {
     fn conditional(&self) -> bool {
         matches!(self, AttackRequirement::AttacksIfAnyAttacks(..))
     }
+    /// Whether the requirement is in force for `decl`: a conditional one if `decl` meets its
+    /// condition.
+    fn in_force(&self, decl: &[(ObjectId, Entity)]) -> bool {
+        match self {
+            AttackRequirement::AttacksIfAnyAttacks(_, triggers) => {
+                decl.iter().any(|(a, _)| triggers.contains(a))
+            }
+            _ => true,
+        }
+    }
     fn obeyed_in(&self, g: &Game, decl: &[(ObjectId, Entity)]) -> bool {
         match self {
             AttackRequirement::AttacksWithAny { player, targets } => decl.iter().any(|(a, t)| {
@@ -978,15 +989,7 @@ type JudgedBy = (AttackRequirement, u32);
 /// applies whatever attacks: each unconditional one counts for more than all the
 /// conditional ones together. Register `conditional-attack-requirements-in-force`.
 fn requirements_in_force(reqs: &[AttackRequirement], decl: &[(ObjectId, Entity)]) -> Vec<JudgedBy> {
-    let in_force: Vec<&AttackRequirement> = reqs
-        .iter()
-        .filter(|r| match r {
-            AttackRequirement::AttacksIfAnyAttacks(_, triggers) => {
-                decl.iter().any(|(a, _)| triggers.contains(a))
-            }
-            _ => true,
-        })
-        .collect();
+    let in_force: Vec<&AttackRequirement> = reqs.iter().filter(|r| r.in_force(decl)).collect();
     let conditional = in_force.iter().filter(|r| r.conditional()).count() as u32;
     in_force
         .into_iter()
@@ -1136,6 +1139,9 @@ struct Declarations<'a> {
     /// The attack made, if any creature attacked: only declarations with these attackers
     /// and others count, and only the others' costs.
     made: &'a [(ObjectId, Entity)],
+    /// For each set of requirements in force (which of `reqs`) a search was made for: the
+    /// most of them a declaration obeys ([`most_obeyed`]).
+    most: RefCell<BTreeMap<Vec<usize>, u32>>,
 }
 
 impl Declarations<'_> {
@@ -1149,9 +1155,10 @@ impl Declarations<'_> {
     /// that doesn't have to can't attack instead of one that attacks if able, CR 508.1d),
     /// with a few others: those a creature needs that can't attack alone, or unless others
     /// attack (Mogg Flunkies, Orcish Conscripts, Scarred Puma), or those that attack if
-    /// able. If none of these is legal, any other is looked for. If an attack was made
-    /// (`made`), it's one that adds the creature, and a few others, to that attack. `tries`:
-    /// how many declarations with a few others are tried.
+    /// able. If none of these is legal, any other is looked for: on a small board every one is
+    /// tried, on a bigger one those that obey the most requirements. If an attack was made
+    /// (`made`), it's one that adds the creature, and others, to that attack. `tries`: how many
+    /// declarations with a few others are tried.
     fn including(&self, creature: ObjectId, tries: u32) -> Option<Vec<(ObjectId, Entity)>> {
         let joining = !self.made.is_empty();
         let start = if joining { self.made } else { self.best };
@@ -1182,6 +1189,10 @@ impl Declarations<'_> {
         if let Some(found) = with(&[], 0) {
             return Some(found);
         }
+        let everything: Vec<ObjectId> = self.options.iter().map(|(c, _)| *c).collect();
+        if self.only_alone(creature) || !self.condition_met(creature, &everything) {
+            return None;
+        }
         let alone = targets
             .iter()
             .any(|t| self.obeys_restrictions(&[self.made, &[(creature, *t)]].concat()));
@@ -1194,8 +1205,26 @@ impl Declarations<'_> {
         let asked = self.rules.min_others.values().copied().max().unwrap_or(0);
         let most = (asked.max(1) as usize + 1).min(others.len());
         let found = (1..=most).find_map(|n| with(&others, n));
-        if found.is_some() || self.reqs.is_empty() {
+        if found.is_some() {
             return found;
+        }
+        let big = |v: &[(ObjectId, Vec<Entity>)]| {
+            let sizes = v.iter().map(|(_, ts)| (ts.len() + 1) as f64);
+            sizes.product::<f64>() > GROUPING_THRESHOLD
+        };
+        if !big(self.options) {
+            // Those with the most attackers first: a requirement may make them all attack.
+            let others = self.companions(creature);
+            let mut budget = SMALL_BOARD_TRIES;
+            return (1..=others.len()).rev().find_map(|n| {
+                targets.iter().find_map(|t| {
+                    let mut decl = [self.made, &[(creature, *t)]].concat();
+                    self.extend(&others, n, &mut decl, &mut budget)
+                })
+            });
+        }
+        if self.reqs.is_empty() {
+            return None;
         }
         if joining {
             // "If this creature attacks, all creatures you control attack if able" (Viashino
@@ -1210,24 +1239,31 @@ impl Declarations<'_> {
                     .find(|d| self.rules.room(d).is_some());
                 decl = joined.unwrap_or(decl);
             }
+            // But for those that need more or other creatures to attack than do.
+            loop {
+                let attackers: Vec<ObjectId> = decl.iter().map(|(c, _)| *c).collect();
+                let stays = |c: ObjectId| {
+                    c == creature
+                        || self.made.iter().any(|(m, _)| *m == c)
+                        || self.condition_met(c, &attackers)
+                };
+                decl.retain(|(c, _)| stays(*c));
+                if decl.len() == attackers.len() {
+                    break;
+                }
+            }
             let mut budget = 1;
             let joined = decl.iter().any(|(c, _)| *c == creature);
             return joined
                 .then(|| self.extend(&[], 0, &mut decl, &mut budget))
                 .flatten();
         }
-        // The creatures that matter to it come first, so that the search ends early; on a
-        // big board only those are searched, and many of them only for "if a creature
-        // attacks, all creatures attack if able" (War's Toll).
+        // Only the creatures that matter to it are searched, itself first, so that the search
+        // ends early, and many of them only for "if a creature attacks, all creatures attack
+        // if able" (War's Toll).
         let mut options = self.options.to_vec();
-        options.sort_by_key(|(c, _)| (*c != creature, !self.required(*c)));
-        let big = |v: &[(ObjectId, Vec<Entity>)]| {
-            let sizes = v.iter().map(|(_, ts)| (ts.len() + 1) as f64);
-            sizes.product::<f64>() > GROUPING_THRESHOLD
-        };
-        if big(&options) {
-            options.retain(|(c, _)| *c == creature || self.required(*c));
-        }
+        options.retain(|(c, _)| *c == creature || self.required(*c));
+        options.sort_by_key(|(c, _)| *c != creature);
         if big(&options) && !self.reqs.iter().any(|r| r.conditional()) {
             return None;
         }
@@ -1240,16 +1276,60 @@ impl Declarations<'_> {
         (obeyed > self.max && legal).then_some(decl)
     }
 
+    /// Whether `decl`, which breaks no restriction, obeys as many requirements as it has to
+    /// (see [`obeys_enough`]).
+    fn obeys_requirements(&self, decl: &[(ObjectId, Entity)], budget: &mut u32) -> bool {
+        let always = requirements_in_force(self.reqs, &[]);
+        if obeyed_count(self.g, &always, decl) < self.max {
+            return false;
+        }
+        let judged_by = requirements_in_force(self.reqs, decl);
+        if obeys_each_conditional(self.g, &judged_by, decl) {
+            return true;
+        }
+        // Whether another declaration obeys more of them takes a search of its own, once for
+        // all the declarations that bring the same ones into force.
+        let all = 0..self.reqs.len();
+        let key: Vec<usize> = all.filter(|i| self.reqs[*i].in_force(decl)).collect();
+        let known = self.most.borrow().get(&key).copied();
+        let most = known.unwrap_or_else(|| {
+            *budget = budget.saturating_sub(100);
+            let most = most_obeyed(self.g, self.options, &judged_by, decl);
+            self.most.borrow_mut().insert(key, most);
+            most
+        });
+        obeyed_count(self.g, &judged_by, decl) >= most
+    }
+
     /// Whether a requirement is about `creature`.
     fn required(&self, creature: ObjectId) -> bool {
         self.reqs.iter().any(|r| r.creature() == Some(creature))
+    }
+
+    /// "[creature] can only attack alone" (Master of Cruelties).
+    fn only_alone(&self, creature: ObjectId) -> bool {
+        self.g.restricted_obj(creature, |r| match r {
+            Restriction::AttackOnlyAlone(f) => Some(f),
+            _ => None,
+        })
+    }
+
+    /// Whether `attackers`, `creature` among them, are enough for it to attack with them, and
+    /// the ones it needs.
+    fn condition_met(&self, creature: ObjectId, attackers: &[ObjectId]) -> bool {
+        let needed = self.rules.min_others.get(&creature).copied().unwrap_or(0);
+        let needed = needed.max(self.rules.cant_alone.contains(&creature).into());
+        attackers.len() > needed as usize
+            && crate::kw::combat_requirements_2::has_attack_companion(self.g, creature, attackers)
     }
 
     /// The creatures that could attack with `creature` (and with those that do, if an attack
     /// was made): those without conditions of their own first.
     fn companions(&self, creature: ObjectId) -> Vec<(ObjectId, Vec<Entity>)> {
         let mut v = self.options.to_vec();
-        v.retain(|(c, _)| *c != creature && !self.made.iter().any(|(m, _)| m == c));
+        v.retain(|(c, _)| {
+            *c != creature && !self.made.iter().any(|(m, _)| m == c) && !self.only_alone(*c)
+        });
         v.sort_by_key(|(c, _)| {
             self.rules.cant_alone.contains(c) || self.rules.min_others.contains_key(c)
         });
@@ -1274,20 +1354,8 @@ impl Declarations<'_> {
             return None;
         }
         if n == 0 {
-            let judged_by = |d: &[(ObjectId, Entity)]| requirements_in_force(self.reqs, d);
-            if !self.obeys_restrictions(decl)
-                || obeyed_count(self.g, &judged_by(&[]), decl) < self.max
-            {
-                return None;
-            }
-            if !obeys_each_conditional(self.g, &judged_by(decl), decl) {
-                // Whether another declaration obeys more of them takes a search of its own.
-                *budget = budget.saturating_sub(100);
-                if !obeys_enough(self.g, self.options, decl, self.reqs, self.max) {
-                    return None;
-                }
-            }
-            return Some(decl.clone());
+            let legal = self.obeys_restrictions(decl) && self.obeys_requirements(decl, budget);
+            return legal.then(|| decl.clone());
         }
         others.iter().enumerate().find_map(|(i, (c, targets))| {
             if decl.iter().any(|(d, _)| d == c) {
@@ -1334,6 +1402,7 @@ fn who_could_attack(
         max,
         best,
         made,
+        most: RefCell::default(),
     };
     let tries = (20_000 / unlisted.len() as u32).clamp(200, 2_000);
     let mut could: Vec<ObjectId> = Vec::new();
@@ -1691,6 +1760,11 @@ const SEARCH_BUDGET: u64 = 200_000;
 /// Above this many declarations (counting each creature separately), the search groups
 /// interchangeable creatures.
 const GROUPING_THRESHOLD: f64 = 4096.0;
+
+/// How many declarations (whole ones and their beginnings, and a hundred for each search of
+/// [`most_obeyed`]) are tried at most on a board with no more than that many, to find one that
+/// includes a creature.
+const SMALL_BOARD_TRIES: u32 = 10_000;
 
 /// What the own requirements of `c` that attacking `t` obeys count for together.
 fn obeyed_by_attacking(reqs: &[JudgedBy], c: ObjectId, t: Entity) -> u32 {
@@ -2061,6 +2135,26 @@ fn obeys_enough(
     // as its requirements say, unless that needs another cost too. A cost only to attack
     // some players or planeswalkers (Ghostly Prison) binds nothing else: a creature
     // paying it may attack something else instead, paying that one's cost if any.
+    //
+    // The conditional requirements its attackers bring into force ("if a creature you
+    // control attacks, [it] also attacks if able") bind it the same way: no declaration
+    // paying no other cost may obey more of them (and as many unconditional ones).
+    let judged_by = requirements_in_force(reqs, decl);
+    let costs = |(a, t): &(ObjectId, Entity)| !attack_cost_sources(g, *a, *t).is_empty();
+    if !decl.iter().any(costs) && obeys_each_conditional(g, &judged_by, decl) {
+        return true;
+    }
+    obeyed_count(g, &judged_by, decl) >= most_obeyed(g, options, &judged_by, decl)
+}
+
+/// The most of `judged_by` a declaration obeys that disobeys no restriction and pays no cost
+/// to attack that `decl` doesn't (see [`obeys_enough`]).
+fn most_obeyed(
+    g: &Game,
+    options: &[(ObjectId, Vec<Entity>)],
+    judged_by: &[JudgedBy],
+    decl: &[(ObjectId, Entity)],
+) -> u32 {
     let mut paid: Vec<PaidAttack> = Vec::new();
     for (a, t) in decl {
         if attack_cost_sources(g, *a, *t).is_empty() {
@@ -2080,15 +2174,7 @@ fn obeys_enough(
         }
         paid.push((*a, *t, at_all.unwrap_or_default()));
     }
-    // The conditional requirements its attackers bring into force ("if a creature you
-    // control attacks, [it] also attacks if able") bind it the same way: no declaration
-    // paying no other cost may obey more of them (and as many unconditional ones).
-    let judged_by = requirements_in_force(reqs, decl);
-    if paid.is_empty() && obeys_each_conditional(g, &judged_by, decl) {
-        return true;
-    }
-    let (most, _) = better_attack(g, options, &judged_by, &paid, decl.to_vec());
-    obeyed_count(g, &judged_by, decl) >= most
+    better_attack(g, options, judged_by, &paid, decl.to_vec()).0
 }
 
 /// Declare attackers step turn-based action (CR 508.1).

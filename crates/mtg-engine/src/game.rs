@@ -477,9 +477,9 @@ pub struct TurnHistory {
     /// with shared team turns, not always the one player whose turn it is.
     #[serde(default)]
     pub attacking_players: BTreeSet<PlayerId>,
-    /// The creatures that could have been declared as attackers during this turn's
-    /// declare attackers steps, as each began: with those that were, if any were
-    /// ([`crate::ability::Filter::CouldAttackThisTurn`]).
+    /// The creatures that attacked or could have during this turn's declare attackers steps:
+    /// in each, those that could have joined the attack made, or any legal attack if none was
+    /// ([`crate::ability::Filter::CouldAttackThisTurn`], `combat::who_could_attack`).
     #[serde(default)]
     pub could_attack: Vec<ObjectId>,
     /// (source, permanent) for each permanent tapped this turn to pay a cost of an

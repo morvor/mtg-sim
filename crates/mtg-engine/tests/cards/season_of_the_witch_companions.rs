@@ -452,3 +452,39 @@ fn who_could_attack_is_found_on_a_big_board() {
     );
     assert_eq!(alive("Mogg Flunkies", |_| ()), 0);
 }
+
+#[test]
+fn a_creature_that_could_have_attacked_in_a_second_combat_phase_isnt_spared() {
+    interp!("could-attack-is-an-attack-option-as-attackers-are-declared");
+    cr!("500.8", "508.1c");
+    ruling!(
+        "Season of the Witch",
+        "A creature won’t be destroyed if it was unable to attack that turn"
+    );
+    supported("Relentless Assault");
+    // Silent Arbiter: "No more than one creature can attack each combat." The Bears attack, so
+    // the Giant couldn't in that combat; in a second one, in which nothing attacks, it could.
+    for second in [false, true] {
+        let mut t = TestGame::new(2);
+        t.battlefield(P1, "Season of the Witch");
+        t.battlefield(P1, "Silent Arbiter");
+        let bears = t.battlefield(P0, "Grizzly Bears");
+        let giant = t.battlefield(P0, "Hill Giant");
+        t.lands(P0, "Mountain", 4);
+        let assault = t.hand(P0, "Relentless Assault");
+        t.attack(&[(bears, Entity::Player(P1))], &[]);
+        t.advance_to(P0, Step::PostcombatMain);
+        if second {
+            // "Untap all creatures that attacked this turn. After this main phase, there is an
+            // additional combat phase followed by an additional main phase."
+            t.cast(P0, assault).go();
+            t.resolve_all();
+        } else {
+            t.g.untap(bears);
+        }
+        t.advance_to(P0, Step::End);
+        t.resolve_all();
+        assert!(t.on_battlefield(bears), "attacked");
+        assert_eq!(t.on_battlefield(giant), !second, "{}", t.dump_log());
+    }
+}

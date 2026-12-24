@@ -119,8 +119,8 @@ fn the_creatures_that_could_attack_are_those_in_some_legal_declaration() {
     let boards = from_env("MTG_ATTACK_BOARDS").unwrap_or(100);
     let (mut could, mut couldnt) = (0, 0);
     let (mut attacks, mut left_out) = (0, 0);
-    // The last is a board on which a shorter search missed a creature.
-    for seed in (first..first + boards).chain([17_536]) {
+    // The last two are boards on which shorter searches missed a creature.
+    for seed in (first..first + boards).chain([17_536, 901_616]) {
         let (t, on) = board(seed);
         let options = attack_options(&t.g);
         let mut all: Vec<Vec<(ObjectId, Entity)>> = vec![vec![]];
