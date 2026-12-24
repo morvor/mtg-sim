@@ -2901,7 +2901,9 @@ Found by its review; all pre-existing.
   Deflection with X = 3,000 and Blaze with X = 2,000, in the records of `r104_004b_loops_whose_damage_goes_up_and_down`, take
   most of the 19 minutes of a comparison over the engine's tests.
 - **More permanents than needed can be sacrificed for mana** (S; policy, no rule broken): the automatic payment, delve's
-  included, takes the first plan that pays, except where the graveyard is fed for another part of the cost.
+  included, takes the first plan that pays, except where the graveyard is fed for another part of the cost. **Mostly done (diff-triage-3,
+  Dec 24):** nothing is sacrificed that the rest of the payment can do without (`cheapest` in `mana_abilities.rs`). Two permanents still are where a
+  third would do alone: Night's Whisper ({1}{B}) with two Blood Pets and a Blood Vassal sacrifices the Pets.
 - **A creature can't be both tapped and sacrificed for one cost** where the two are different parts of it or a mana ability's
   cost and a part (S; 118.3, 601.2h: tapped first, then sacrificed; `match_sacrifices` gives each object one use).
 - **Foraging** (S): Food is offered to be sacrificed to forage under Yasharn, Implacable Earth ("Players can't pay life or
@@ -2967,7 +2969,8 @@ Found by its review; all pre-existing.
   Witch ("mana value 4 or greater cost {X} less"), March of Otherworldly Light with three Plains and X = 3 isn't listed, nor Blaze or Repeal on similar
   boards. While costs are announced, a cost that only some X > 0 leaves payable isn't offered either (Comet Storm's multikicker with the Witch).
 - **The automatic payment can tap one land too many for hybrid symbols** (S; Kin-Tree Severance with Bayou, Savannah, Scrubland and two Islands
-  taps four where three would do).
+  taps four where three would do). **Done (diff-triage-3, Dec 24):** as few {2/C} symbols as can be are paid with two
+  mana, at no higher price (`cheapest` in `mana_abilities.rs`; register `automatic-mana-payment`).
 
 ## Left by engine-fixes-dec23-3 (Dec 23)
 
@@ -2999,17 +3002,18 @@ Found by its review; all pre-existing.
 
 - **"For each Aura and Equipment attached to it" looks only at the battlefield** (S). Stangg, Echo Warrior and Arna Kennerüd,
   Skycaptain create a token copy of each permanent attached to a creature; if the creature died or phased out in response, what
-  was attached to it as it last existed there isn't used (CR 608.2h).
+  was attached to it as it last existed there isn't used (CR 608.2h). **Done (diff-triage-3, Dec 24).**
 - **Two questions with garbled words** (S, wording only; `prompts.rs`). "You may sacrifice a land. If you do, you P1s may copy Chain of
   Silence ...": in `read_by`, "you" inside an `AsPlayer` is that player, not the one performing the whole instruction. "Pay {1}? If you do,
   you ats the beginning of the next end step, p1 draws a card": a delayed trigger has no player to put before it. The seat property doesn't
   know "P1s" and "p1" as players, so it reports such a game (`mtg-sim --properties --property seat --seed 241223`, games 20 and 52).
+  **Done (diff-triage-3, Dec 24):** `performed_by_others` in `prompts.rs`.
 - **A hybrid Phyrexian symbol announced as one of its colors is still removed by a reduction of the other** (S, very rare: Tamiyo, Compleated Sage
   {2}{G}{G/U/P}{U}, its {G/U/P} announced as {U}, with two Defilers of Vigor; CR 601.2b). `hybrid-half-for-a-reduction` (decided) has a reduction see
   the half announced; `hold_announced_life` (`cost_rules.rs`) takes only the symbols announced as 2 life out of the cost while it's reduced. The
   brute force of `mixed_costs_against_a_brute_force` allows it too; `costs-diff` over that test's records (engine-fixes-dec23-3's) reports it.
-  (`cost-reduction-order-asked-when-totals-differ` says that such a symbol "isn't announced as one color", though the engine asks for the color:
-  bring the entry in line with the fix.)
+  **Done (diff-triage-3, Dec 24):** `hold_announced` has a reduction see the color announced, and `cost-reduction-order-asked-when-totals-differ` no
+  longer says that such a symbol "isn't announced as one color".
 - **Three comparisons differ over tests engine-fixes-dec23-3 and -5 added** (S each, the harness only; Dec 24). `costs-diff`, "greatest X
   offered", in 73 casts of `x_is_offered_only_as_far_as_real_targets_let_it_be_paid` (Fireball with Hinata) and
   `x_is_offered_as_far_as_a_flagbearer_can_be_paid_for`: `x_next_spell` (`costs_export.rs`) records what else rules out one more X without
@@ -3020,7 +3024,8 @@ Found by its review; all pre-existing.
   whose controller chose umbra armor (`replacement_choices_for_permanents_destroyed_together_...`): the reference knows only regeneration,
   and `kept_by_replacement` (`settle_diff/known.rs`) explains umbra armor only beside a destruction, not beside its `regenerated`.
   `layers-diff`: a "trample over planeswalkers" counter (`super_adaptoid_gets_a_counter_of_each_trample_variant`): the reference had the
-  fifteen keywords of CR 122.1b without their variants. (Done with user-decisions-dec23-d, Dec 24: the reference knows a keyword's variants.)
+  fifteen keywords of CR 122.1b without their variants. **Done (diff-triage-3 and user-decisions-dec23-d, Dec 24):** the harness fixed for
+  the first three, and the layers reference has the variants now (CR 122.1b, 702.1c).
 
 ## Left by the review of research-settled-1, point 2 (Dec 23)
 
@@ -3086,3 +3091,19 @@ Two errors in Grand Melee, both older than the item, that its review found by re
   permanent itself to `conditional_followups`), so Noxious Ghoul doesn't see a Zombie enter. What an effect says a permanent it returns "is"
   applies as the permanent enters (CR 611.2e), as it does for Grave Betrayal and the rest: `Destination::with_mods` needs a condition that
   looks at the permanent as it enters.
+
+## Left by the review of diff-triage-3 (Dec 24), none of them the item's
+
+- **A mana ability that costs mana pays only where nothing else does** (M; `mana_abilities/filters.rs`: "Planned only when the cost can't be paid without
+  one"): Zealous Persecution ({W}{B}) with a Plains, Fetid Heath and Blood Pet sacrifices Blood Pet, though Fetid Heath makes {W}{B} for the Plains'
+  {W}. `cheapest` (`mana_abilities.rs`), which compares payments as a whole now, sees only those without such an ability: where the best of them costs
+  more than tapped permanents, plan one with a filter too and take it if it doesn't.
+- **What a permanent does to its controller as it becomes tapped isn't a price of its mana** (S; `self_damage` and `ManaSource::cost_rank` in
+  `mana_abilities.rs`): City of Brass ("Whenever this land becomes tapped, it deals 1 damage to you.") pays for Zealous Persecution beside Scrubland and
+  Savannah as if it cost nothing. The planner counts only the damage the mana ability itself deals (Caves of Koilos).
+- **A question for the user, not a bug: a creature is sacrificed rather than 1 damage taken.** Disfigure with Caves of Koilos and Blood Pet sacrifices
+  Blood Pet, as `automatic-mana-payment` has it ("abilities that deal damage to the player, like a pain land's colored mana, after those that don't").
+  Should the damage come before a sacrifice (Treasures apart)?
+- **Questions still put clumsily** (S; `prompts.rs`; the game itself is right): Change of Plans ("You may for each of Mistform Wall, you may have it
+  phases out."), Stronghold Gambit ("... the least mana value among the creature cards among it among the creature cards among it ..."), Order of
+  Succession and Winnowing ("each permanent among it ..."), Obzedat, Ghost Council ("under that player's control" for its owner's).
