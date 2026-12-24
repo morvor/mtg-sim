@@ -203,7 +203,7 @@ last merge (user-decisions-dec23-c) came after it; only the comparison's files c
     Nefarious Lich, Lich's Mirror and Szadek's mill isn't asked.
   - Two questions in `prompts.rs` are worded by seat (`mtg-sim --properties --property seat
     --seed 5000 --only 52 --players 2 --max-turns 40`).
-- Reference: reading 4 sacrifices Lotus Vale's one land; `diff-triage-3` item 3 has it changed.
+- Reference: reading 4 sacrifices Lotus Vale's one land; `diff-triage-3` item 3 has it changed. **Done (Dec 24)**: a cost is paid in full or not at all (118.3), the label is gone.
 - Reference, outside its scope: two Channel Harms loop; "that many" counters on unpreventable
   damage (Polukranos); The Mimeoplasm, Ixidron, "sacrifice that many"; who controls what when a
   control effect ends as its player leaves (800.4g). The engine follows the Channel Harm and
