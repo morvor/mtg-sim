@@ -3639,8 +3639,10 @@ impl Game {
             if !crate::defending_player::condition_holds(self, c, &ctx) {
                 let has_x = act.cost.mana.as_ref().is_some_and(|m| m.has_x())
                     || act.cost.parts.iter().any(cost_part_has_x);
-                let max_x = crate::activation_costs::x_bound(self, p, act) as u32
-                    + o.counter(counters::LOYALTY);
+                // (More than the mana available would pay for: a reduction can cover it.)
+                let max_x = crate::activation_costs::x_bound(self, p, act)
+                    + o.counter(counters::LOYALTY) as i64;
+                let max_x = max_x.max(MAX_PROPOSED_X as i64);
                 least_x = has_x
                     .then(|| {
                         (1..=max_x as i32).find(|x| {

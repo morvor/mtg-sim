@@ -1917,14 +1917,12 @@ fn reworded_sentence(l: &str, b: &mut Builder) -> Option<Effect> {
 
 inventory::submit! { super::EffectPattern { name: "referents 4: a card for each card discarded this way", priority: 980, parse: reworded_sentence } }
 
-/// The spell an "exile it" instruction exiled, for "that spell" after a later instruction.
-const EXILED_SPELL: Var = vars::USER + 14_017;
-
 /// "Whenever you cast your first instant, sorcery, or Villain spell each turn, exile it,
 /// then exile cards from the top of your library until you exile a nonland card. ~ deals
 /// damage to each opponent equal to the difference between that spell's mana value and
 /// that nonland card's mana value." (Lady Loki, Agent of Chaos): "that spell" is the spell
-/// exiled first (recorded right after it), "that nonland card" the card found.
+/// that was cast, as it last was on the stack (CR 608.2h: with the X chosen for it, CR
+/// 202.3e), "that nonland card" the card found.
 fn that_spell_and_that_nonland_card(l: &str, prev: &mut Effect, b: &mut Builder) -> bool {
     let l = end(l);
     if !l.contains("that spell") || !l.contains("that nonland card") {
@@ -1951,7 +1949,7 @@ fn that_spell_and_that_nonland_card(l: &str, prev: &mut Effect, b: &mut Builder)
         .replace("that spell", "the first exiled spell");
     let n = b.named.len();
     b.named
-        .push(("the first exiled spell".to_string(), Sel::Var(EXILED_SPELL)));
+        .push(("the first exiled spell".to_string(), Sel::TriggerSpell));
     let e = crate::oracle::effects::parse_sentence(&t, b);
     b.named.truncate(n);
     let Some(e) = e else {
@@ -1960,13 +1958,6 @@ fn that_spell_and_that_nonland_card(l: &str, prev: &mut Effect, b: &mut Builder)
     let Effect::Seq(v) = prev else {
         return false;
     };
-    v.insert(
-        1,
-        Effect::Store {
-            var: EXILED_SPELL,
-            sel: Sel::Var(vars::IT),
-        },
-    );
     v.push(e);
     true
 }

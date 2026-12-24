@@ -2392,6 +2392,25 @@ fn lady_loki_deals_the_difference_between_the_spell_and_the_card_found() {
     assert!(t.in_exile("Lightning Bolt") && t.in_exile("Hill Giant"));
 }
 
+/// "That spell" is the spell as it last was on the stack, X the number chosen for it; the
+/// card in exile it became has X = 0.
+#[test]
+fn lady_loki_counts_the_x_chosen_for_the_spell() {
+    cr!("608.2h", "202.3e");
+    let mut t = TestGame::new(2);
+    t.battlefield(P0, "Lady Loki, Agent of Chaos");
+    t.lands(P0, "Mountain", 4);
+    t.library_top(P0, "Memnite");
+    let blaze = t.hand(P0, "Blaze");
+    t.answer(P0, DecisionKind::X, Answer::Number(3));
+    t.cast(P0, blaze).target(P1).go();
+    t.answer_yes(P0, false);
+    t.resolve_all();
+    assert!(t.in_exile("Blaze") && t.in_exile("Memnite"));
+    // {3}{R} against {0}.
+    assert_eq!(t.life(P1), 16);
+}
+
 #[test]
 fn last_rites_chooses_a_card_for_each_card_discarded() {
     cr!("701.9a", "608.2c");
