@@ -8,35 +8,41 @@ use mtg_engine::*;
 
 #[test]
 fn the_spell_comes_back_when_its_delay_counters_run_out() {
-    cr!("608.2", "707.10");
+    cr!("603.7", "608.2n", "707.10");
     ruling!(
         "Ertai's Meddling",
         "it does not have its controller cast the spell again"
     );
     let mut t = TestGame::new(2);
     t.set_step(P1, Step::PrecombatMain);
+    // "Whenever you cast a spell, you gain 1 life."
+    t.battlefield(P1, "Contemplation");
     t.lands(P1, "Mountain", 1);
     let bolt = t.hand(P1, "Lightning Bolt");
     let spell = t.cast(P1, bolt).target(P0).go();
+    t.resolve();
+    assert_eq!(t.life(P1), 21);
     t.lands(P0, "Island", 2);
     let em = t.hand(P0, "Ertai's Meddling");
     t.cast(P0, em).x(1).target(spell).go();
     t.resolve();
     assert!(t.in_exile("Lightning Bolt"));
     assert_eq!(t.life(P0), 20);
-    // P1's next upkeep: the last delay counter comes off and the Bolt is put back.
+    // P1's next upkeep: the last delay counter comes off and the Bolt is put back (it isn't
+    // cast again).
     t.advance_to(P0, Step::Upkeep);
     t.advance_to(P1, Step::Upkeep);
     t.resolve_all();
     assert_eq!(t.life(P0), 17);
     assert!(t.in_graveyard(P1, "Lightning Bolt"));
+    assert_eq!(t.life(P1), 21);
 }
 
 #[test]
 fn more_counters_wait_more_upkeeps() {
     // "At the beginning of each of that player's upkeeps": the delayed triggered ability
     // triggers more than once (CR 603.7b: it would trigger only once without that).
-    cr!("608.2", "603.7b");
+    cr!("603.7b");
     let mut t = TestGame::new(2);
     t.set_step(P1, Step::PrecombatMain);
     t.lands(P1, "Mountain", 1);

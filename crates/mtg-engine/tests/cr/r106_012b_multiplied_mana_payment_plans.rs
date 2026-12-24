@@ -172,16 +172,24 @@ fn a_choice_the_payment_doesnt_need_is_the_players() {
     assert_eq!(pool(&t), vec![ManaType::W, ManaType::R, ManaType::R]);
 }
 
-/// "Add {W}{W}, {W}{U}, or {U}{U}." (Mystic Gate) and "Add {B}{B} or {G}{G}."-like choices:
-/// the option chosen is the one that makes the mana planned once it's doubled.
+/// "Add {W}{W}, {W}{U}, or {U}{U}." (Mystic Gate): the option chosen is the one that makes
+/// the mana planned once it's doubled.
 #[test]
 fn an_option_is_chosen_for_the_mana_it_makes_once_doubled() {
-    cr!("106.12b", "605.3a", "601.2g");
-    // Mystic Gate: "{T}: Add {C}. / {W/U}, {T}: Add {W}{W}, {W}{U}, or {U}{U}."
+    cr!("106.12b", "605.3a");
+    // Mystic Gate: "{T}: Add {C}. / {W/U}, {T}: Add {W}{W}, {W}{U}, or {U}{U}." The Plains
+    // makes {W}{W} too: one pays for the Gate, and the other is left for the cost.
     let t = board(&[(P0, "Mana Reflection"), (P0, "Mystic Gate"), (P0, "Plains")]);
     check(
         &t,
-        &["{W}{W}{U}{U}", "{U}{U}{U}{U}", "{W}{W}{W}{W}", "{U}{U}{2}"],
+        &[
+            "{W}{W}{U}{U}",
+            "{U}{U}{U}{U}",
+            "{W}{W}{W}{W}",
+            "{U}{U}{2}",
+            "{5}",
+            "{W}{U}{U}{U}{U}",
+        ],
         &["{U}{U}{U}{W}{W}", "{6}", "{U}{U}{U}{U}{U}", "{W}{U}{B}"],
     );
 }

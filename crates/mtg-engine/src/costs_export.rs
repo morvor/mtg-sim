@@ -33,11 +33,14 @@
 
 use crate::ability::*;
 use crate::casting::{CastOption, PaidCost};
+use crate::cost_order::put_elsewhere;
 use crate::eval::Ctx;
+use crate::events::MoveCause;
 use crate::game::*;
 use crate::keywords::KeywordKind;
 use crate::mana::{ManaCost, ManaSymbol, ManaType};
 use crate::object::{CastMethod, GameObject, Zone};
+use crate::rule_statics::payment::CostOf;
 use crate::types::*;
 use serde_json::{json, Map, Value as J};
 use std::cell::{Cell, RefCell};
@@ -78,6 +81,9 @@ struct Recorder {
     /// The total cost before the ways of paying its hybrid and Phyrexian symbols are
     /// announced (CR 118.13a, `choose_payment_ways_for`).
     total_open: Option<Cost>,
+    /// The total costs the player could choose from by announcing the halves of its hybrid
+    /// symbols (CR 601.2b, `hybrid_halves::reduced`), `total_open` first.
+    totals_open: Vec<Cost>,
     /// The player chose an order of the reductions that costs more than the cheapest
     /// (`activation_costs::choose_total`).
     dearer_order: bool,
@@ -185,6 +191,7 @@ pub(crate) fn begin_total() {
         r.own.clear();
         r.change_skip = None;
         r.total_open = None;
+        r.totals_open.clear();
         r.dearer_order = false;
     });
     CAPTURE.with(|c| c.set(true));
@@ -203,14 +210,18 @@ pub(crate) fn uncaptured<R>(f: impl FnOnce() -> R) -> R {
     r
 }
 
-/// The total cost just determined, before the ways of paying its hybrid and Phyrexian
-/// symbols are announced (CR 118.13a): that the reductions' default order is the cheapest
-/// is checked on it, so it's left out when the player chose another order.
-pub(crate) fn total_open(total: &Cost) {
+/// The total costs just determined, before the ways of paying hybrid and Phyrexian symbols
+/// are announced (CR 118.13a), the least mana first: that the reductions' default order is
+/// the cheapest is checked on the first, so it's left out when the player chose another
+/// order; that every announcement of the hybrid halves is offered, on them all.
+pub(crate) fn total_open(totals: &[Cost]) {
     if !recording() {
         return;
     }
-    with_rec(|r| r.total_open = (!r.dearer_order).then(|| total.clone()));
+    with_rec(|r| {
+        r.total_open = totals.first().filter(|_| !r.dearer_order).cloned();
+        r.totals_open = totals.to_vec();
+    });
 }
 
 /// The player chose the order of the reductions; `dearer`: not the default one.
@@ -225,6 +236,12 @@ fn take_total_open(g: &Game, ctx: &Ctx) -> J {
         .flatten()
         .and_then(|t| total_json(g, &t, ctx).ok())
         .unwrap_or(J::Null)
+}
+
+fn take_totals_open(g: &Game, ctx: &Ctx) -> J {
+    let totals = with_rec(|r| std::mem::take(&mut r.totals_open)).unwrap_or_default();
+    let all: Result<Vec<J>, String> = totals.iter().map(|t| total_json(g, t, ctx)).collect();
+    all.map_or(J::Null, J::Array)
 }
 
 fn push_change(j: Result<J, String>) {
@@ -586,9 +603,29 @@ fn total_mana(m: &ManaCost) -> Result<(Vec<String>, bool, bool), String> {
 struct Tags {
     next: u32,
     of: BTreeMap<ObjectId, Vec<String>>,
+    /// The permanents the total cost's sacrifice parts could take.
+    sacrificed: Vec<ObjectId>,
+    /// A graveyard-exile part could take a card only a payment the engine doesn't plan puts
+    /// there (`fed_cards`): the reference may find that payment.
+    widened: bool,
 }
 
 impl Tags {
+    /// The tags of a payment of `total`.
+    fn of_total(g: &Game, p: PlayerId, total: &Cost, ctx: &Ctx) -> Self {
+        let sacrificed = total.parts.iter().filter_map(|c| match c {
+            CostPart::Sacrifice { filter, .. } => Some(g.objects_matching(filter, ctx)),
+            _ => None,
+        });
+        Tags {
+            sacrificed: sacrificed
+                .flatten()
+                .filter(|o| g.obj(*o).controller == p)
+                .collect(),
+            ..Default::default()
+        }
+    }
+
     fn tag(&mut self, objs: impl IntoIterator<Item = ObjectId>) -> String {
         self.next += 1;
         let t = format!("~t{}", self.next);
@@ -688,20 +725,9 @@ fn cost_spec(g: &Game, p: PlayerId, c: &Cost, ctx: &Ctx, tags: &mut Tags) -> Res
                     .copied()
                     .filter(|o| g.matches(*o, filter, ctx))
                     .collect();
-                // A permanent sacrificed for its own mana first is among the cards there as
-                // the cost is paid (Reckless Barbarian for Vault Robber's {1}, CR 601.2g-h).
-                // Only when the graveyard has enough without it: the engine doesn't offer a
-                // payment that needs it (docs/agents/engine-gaps.md).
-                if *zone == ZoneKind::Graveyard && objs.len() as u64 >= count_of(g, count, ctx)? {
-                    let f = crate::cost_order::anywhere(filter);
-                    objs.extend(g.battlefield.iter().copied().filter(|o| {
-                        let ob = g.obj(*o);
-                        ob.owner == p
-                            && ob.controller == p
-                            && !ob.is_token()
-                            && sacrificed_for_its_mana(g, *o)
-                            && g.matches(*o, &f, ctx)
-                    }));
+                if *zone == ZoneKind::Graveyard {
+                    let enough = objs.len() as u64 >= count_of(g, count, ctx)?;
+                    objs.extend(fed_cards(g, p, part, filter, enough, ctx, tags));
                 }
                 let t = tags.tag(objs);
                 let key = if *zone == ZoneKind::Hand {
@@ -732,6 +758,56 @@ fn cost_spec(g: &Game, p: PlayerId, c: &Cost, ctx: &Ctx, tags: &mut Tags) -> Res
         m.insert("other".into(), json!(other));
     }
     Ok(J::Object(m))
+}
+
+/// What the payment itself may put into `p`'s graveyard for its graveyard-exile part `part`
+/// to take (CR 601.2g-h, 602.2b; the reference's reading 6): the cards in `p`'s hand (another
+/// part may discard them) and `p`'s permanents (another part may sacrifice them, or their own
+/// mana ability first: Reckless Barbarian for Vault Robber's {1}) that `part` accepts as the
+/// cards they would be there. Each is tagged whether or not the cost has such a part: the
+/// reference exiles only what its payment has put into that graveyard, and knows what goes
+/// elsewhere (tokens, other players' permanents, `not_to_graveyard`).
+///
+/// Where the graveyard lacks the cards (not `enough`), a permanent its own mana ability
+/// sacrifices is left out if the engine plans no such payment with it (register
+/// `default-cost-helpers`), unless a sacrifice part could take it too: the reference may then
+/// pay in a way the engine doesn't plan (`Tags::widened`).
+fn fed_cards(
+    g: &Game,
+    p: PlayerId,
+    part: &CostPart,
+    filter: &Filter,
+    enough: bool,
+    ctx: &Ctx,
+    tags: &mut Tags,
+) -> Vec<ObjectId> {
+    let mut c = ctx.clone();
+    let on_stack = |s: ObjectId| g.is_in_zone(s, Zone::Stack);
+    c.cost_of = Some(if ctx.source.is_some_and(on_stack) {
+        CostOf::Spell
+    } else {
+        CostOf::Ability
+    });
+    let chars = ctx.source.map(|s| g.obj(s).chars.clone());
+    let chars = chars.unwrap_or_default();
+    let planned = crate::cost_order::mana_permanents_for(g, p, part, ctx.source, &chars, &c);
+    let there = crate::cost_order::anywhere(filter);
+    let hand = g.players[p.idx()].hand.iter().copied();
+    let mut out: Vec<ObjectId> = hand.filter(|o| g.matches(*o, &there, ctx)).collect();
+    for o in g.battlefield.iter().copied() {
+        let ob = g.obj(o);
+        if ob.controller != p || !crate::cost_order::matches_as_card(g, ob, &there, ctx) {
+            continue;
+        }
+        if !enough && sacrificed_for_its_mana(g, o) && !planned.contains(&o) {
+            if !tags.sacrificed.contains(&o) {
+                continue;
+            }
+            tags.widened = true;
+        }
+        out.push(o);
+    }
+    out
 }
 
 /// Whether `o` has a mana ability that costs sacrificing it.
@@ -778,6 +854,9 @@ fn colors(c: &crate::object::Characteristics) -> Vec<String> {
     c.colors.iter().map(|x| x.letter().to_string()).collect()
 }
 
+/// `not_to_graveyard`: something would put the card somewhere else than into its owner's
+/// graveyard if it were discarded, or the permanent if it were sacrificed (Rest in Peace,
+/// madness; CR 614.6): no part of the cost can then exile it from there.
 fn export_card(g: &Game, id: ObjectId, tags: &Tags) -> J {
     let o = g.obj(id);
     let c = &o.chars;
@@ -791,6 +870,8 @@ fn export_card(g: &Game, id: ObjectId, tags: &Tags) -> J {
         "colors": colors(c),
         "snow": c.has_supertype(Supertype::Snow),
         "power": c.power.unwrap_or(0),
+        "not_to_graveyard": matches!(o.zone, Zone::Hand(_))
+            && put_elsewhere(g, o.owner, id, MoveCause::Discard),
     })
 }
 
@@ -912,22 +993,6 @@ fn mana_ability(
     })))
 }
 
-/// Whether something would put `o` somewhere else than into its owner's graveyard if `p`
-/// sacrificed it now (Rest in Peace, CR 614.6): no part of the cost can then exile its card
-/// from there.
-fn put_elsewhere_if_sacrificed(g: &Game, p: PlayerId, o: &GameObject) -> bool {
-    use crate::replacement::{EtbInfo, MoveEv, ReplEvent};
-    g.has_replacement_for(&ReplEvent::Move(MoveEv {
-        obj: o.id,
-        to: Zone::Graveyard(o.owner),
-        pos: LibraryPosition::Top,
-        cause: crate::events::MoveCause::Sacrifice,
-        by: Some(p),
-        etb: EtbInfo::default(),
-        source: None,
-    }))
-}
-
 fn export_permanent(
     g: &Game,
     p: PlayerId,
@@ -977,7 +1042,7 @@ fn export_permanent(
         "snow": c.has_supertype(Supertype::Snow),
         "token": o.is_token(),
         "owner": pid(o.owner),
-        "not_to_graveyard": put_elsewhere_if_sacrificed(g, p, o),
+        "not_to_graveyard": put_elsewhere(g, p, o.id, MoveCause::Sacrifice),
         "mana_value": g.mana_value_of(o.id),
         "power": o.power(),
         "tapped": o.tapped,
@@ -1258,7 +1323,7 @@ pub(crate) fn cast_determined(
         let mut ctx = Ctx::new(Some(id), p);
         ctx.x = x as i32;
         ctx.x_defined = true;
-        let mut tags = Tags::default();
+        let mut tags = Tags::of_total(g, p, total, &ctx);
         let mut skip: Option<String> = change_skip;
         let mut note = |e: Result<J, String>| -> J {
             match e {
@@ -1424,6 +1489,7 @@ pub(crate) fn cast_determined(
             .collect();
         let engine_total = note(total_json(g, total, &ctx));
         let engine_total_open = take_total_open(g, &ctx);
+        let engine_totals_open = take_totals_open(g, &ctx);
         // The parts of the total cost may take other objects than the parts announced
         // (an increase that adds a sacrifice): tag them too (the tags of the total's parts
         // are those the harness uses for the payment).
@@ -1443,35 +1509,6 @@ pub(crate) fn cast_determined(
             announced.add(m);
         }
         let phyrexian = phyrexian_ways(g, id, &announced);
-        // A card discarded, or a permanent sacrificed, for the spell may then be exiled from
-        // the graveyard by the same payment (the reference's reading 6; escape after
-        // Village Rites' sacrifice): the export's tags are fixed before the payment, so those
-        // candidates also get the graveyard-exile tags. The reference may then find a
-        // payment the engine's filter wouldn't allow, so "payable" is compared one way only.
-        let specs: Vec<&J> = std::iter::once(&alt)
-            .chain(additional.iter())
-            .chain(own_additional.iter())
-            .collect();
-        let tags_of = |key: &str| -> Vec<String> {
-            specs
-                .iter()
-                .flat_map(|sp| sp["other"].as_array().cloned().unwrap_or_default())
-                .filter_map(|o| o[key].as_str().map(String::from))
-                .collect()
-        };
-        let exile_tags = tags_of("exile_graveyard");
-        let feeders: Vec<String> = tags_of("discard")
-            .into_iter()
-            .chain(tags_of("sacrifice"))
-            .collect();
-        let widened = !exile_tags.is_empty() && !feeders.is_empty();
-        if widened {
-            for v in tags.of.values_mut() {
-                if v.iter().any(|t| feeders.contains(t)) {
-                    v.extend(exile_tags.iter().cloned());
-                }
-            }
-        }
         let mut omitted = Vec::new();
         let (players, perms) = match export_resources(g, p, &tags, &mut index, &mut omitted) {
             Ok(v) => v,
@@ -1515,7 +1552,7 @@ pub(crate) fn cast_determined(
             "alt": alt,
             "additional": additional,
             "own_additional": own_additional,
-            "graveyard_widened": widened,
+            "graveyard_widened": tags.widened,
             "x_capped": rules.iter().any(|r| !matches!(r, CostRule::XOnlyColors { .. })),
             "x": x,
             "phyrexian": phyrexian,
@@ -1525,6 +1562,7 @@ pub(crate) fn cast_determined(
             "engine": {
                 "total": engine_total,
                 "total_open": engine_total_open,
+                "totals_open": engine_totals_open,
                 "mana_value": g.mana_value_of(id),
                 "x_offered": x_offered.map(|(a, b)| json!([a, b])),
                 "x_next": x_next,
@@ -1576,7 +1614,7 @@ pub(crate) fn ability_determined(
         let mut ctx = Ctx::new(Some(src), p);
         ctx.x = x as i32;
         ctx.x_defined = true;
-        let mut tags = Tags::default();
+        let mut tags = Tags::of_total(g, p, total, &ctx);
         let mut skip: Option<String> = change_skip;
         let mut note = |e: Result<J, String>| -> J {
             match e {
@@ -1633,6 +1671,7 @@ pub(crate) fn ability_determined(
         let base = note(cost_spec(g, p, &act.cost, &ctx, &mut tags));
         let engine_total = note(total_json(g, total, &ctx));
         let engine_total_open = take_total_open(g, &ctx);
+        let engine_totals_open = take_totals_open(g, &ctx);
         let total_spec = note(cost_spec(g, p, total, &ctx, &mut tags));
         let announced = act.cost.mana.clone().unwrap_or_default();
         let phyrexian = phyrexian_ways(g, stack_obj, &announced);
@@ -1655,6 +1694,7 @@ pub(crate) fn ability_determined(
             "source": oid(src),
             "source_name": g.obj(src).chars.name.as_str(),
             "base": base,
+            "graveyard_widened": tags.widened,
             "x_colors": x_colors,
             "loyalty_ability": act.is_loyalty,
             "x": x,
@@ -1664,6 +1704,7 @@ pub(crate) fn ability_determined(
             "engine": {
                 "total": engine_total,
                 "total_open": engine_total_open,
+                "totals_open": engine_totals_open,
                 "x_offered": x_offered.map(|(a, b)| json!([a, b])),
                 "x_next": x_next,
                 "can_pay": g.can_pay_cost(p, total, Some(src), &ctx),

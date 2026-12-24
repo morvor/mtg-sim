@@ -341,3 +341,179 @@ fn spectral_procession_monocolored_hybrid() {
         "{1}{W}{W}"
     );
 }
+
+const HU: HybridHalf = HybridHalf::Color(Color::U);
+const HR: HybridHalf = HybridHalf::Color(Color::R);
+const HW: HybridHalf = HybridHalf::Color(Color::W);
+const H2: HybridHalf = HybridHalf::Generic(2);
+
+/// Riverwheel Sweep, {2/U}{2/R}{2/W}.
+fn riverwheel_sweep() -> Card {
+    oracle("Riverwheel Sweep", "{2/U}{2/R}{2/W}");
+    card(
+        1,
+        "Riverwheel Sweep",
+        "{2/U}{2/R}{2/W}",
+        &[CardType::Sorcery],
+    )
+}
+
+fn stormcatch_mentor(id: u32) -> Permanent {
+    oracle(
+        "Stormcatch Mentor",
+        "Instant and sorcery spells you cast cost {1} less to cast.",
+    );
+    let scope = SpellScope {
+        spell: Filter::types(&[CardType::Instant, CardType::Sorcery]).yours(),
+        ..SpellScope::default()
+    };
+    static_perm(
+        id,
+        P0,
+        "Stormcatch Mentor",
+        &[CardType::Creature],
+        CostEffect::spells(scope, less(1)),
+    )
+}
+
+/// Every total reachable over every announcement of Riverwheel Sweep's three hybrid symbols
+/// and every order of reductions: one per announcement, in the order {2/U}, {2/R}, {2/W}.
+fn sweep_totals(g: &Game) -> Vec<([HybridHalf; 3], Vec<String>)> {
+    let sweep = riverwheel_sweep();
+    let s = SpellCast {
+        game: g,
+        caster: P0,
+        card: &sweep,
+        zone: Zone::Hand,
+    };
+    let mut out = Vec::new();
+    for u in [HU, H2] {
+        for r in [HR, H2] {
+            for w in [HW, H2] {
+                let a = Announcement {
+                    hybrid: vec![u, r, w],
+                    ..ann()
+                };
+                let totals = all_spell_total_costs(&s, &a).unwrap();
+                out.push((
+                    [u, r, w],
+                    totals.iter().map(|t| t.mana.to_string()).collect(),
+                ));
+            }
+        }
+    }
+    out
+}
+
+fn assert_sweep_totals(g: &Game, expected: [([HybridHalf; 3], &str); 8]) {
+    let expected: Vec<_> = expected
+        .iter()
+        .map(|(h, s)| (*h, vec![s.to_string()]))
+        .collect();
+    assert_eq!(sweep_totals(g), expected);
+}
+
+/// The nonhybrid equivalent is announced (601.2b) before the total cost is determined
+/// (601.2f), so {1} less takes one of the two generic mana of a symbol announced as its
+/// generic half, and nothing if every symbol was announced as its color.
+#[test]
+fn riverwheel_sweep_with_one_less() {
+    cr!("601.2b", "601.2f", "118.7", "118.7a", "107.4e");
+    ruling!(
+        "Stormcatch Mentor",
+        "The cost reduction applies only to generic mana in the total cost of instant and sorcery spells you cast."
+    );
+    ruling!(
+        "Stormcatch Mentor",
+        "The mana value of the spell is determined by only its mana cost"
+    );
+    let mut g = Game::two_player();
+    // Without the Mentor.
+    assert_sweep_totals(
+        &g,
+        [
+            ([HU, HR, HW], "{W}{U}{R}"),
+            ([HU, HR, H2], "{2}{U}{R}"),
+            ([HU, H2, HW], "{2}{W}{U}"),
+            ([HU, H2, H2], "{4}{U}"),
+            ([H2, HR, HW], "{2}{W}{R}"),
+            ([H2, HR, H2], "{4}{R}"),
+            ([H2, H2, HW], "{4}{W}"),
+            ([H2, H2, H2], "{6}"),
+        ],
+    );
+    g.add_permanent(stormcatch_mentor(60));
+    assert_sweep_totals(
+        &g,
+        [
+            ([HU, HR, HW], "{W}{U}{R}"),
+            ([HU, HR, H2], "{1}{U}{R}"),
+            ([HU, H2, HW], "{1}{W}{U}"),
+            ([HU, H2, H2], "{3}{U}"),
+            ([H2, HR, HW], "{1}{W}{R}"),
+            ([H2, HR, H2], "{3}{R}"),
+            ([H2, H2, HW], "{3}{W}"),
+            ([H2, H2, H2], "{5}"),
+        ],
+    );
+    // Three mana {U}{R}{G} pay {U}{R}{1}, though not {U}{R}{W} nor the unreduced {2}{U}{R};
+    // the mana value stays 6.
+    pool(&mut g, P0, &[ManaType::U, ManaType::R, ManaType::G]);
+    put_in_hand(&mut g, riverwheel_sweep());
+    let with = |h: [HybridHalf; 3]| Announcement {
+        hybrid: h.to_vec(),
+        ..ann()
+    };
+    let out = cast(&g, P0, ObjId(1), &with([HU, HR, H2]), &mut Policy::First).unwrap();
+    assert_eq!(out.mana_value, 6);
+    assert!(cast(&g, P0, ObjId(1), &with([HU, HR, HW]), &mut Policy::First).is_err());
+    let mut no_mentor = g.clone();
+    no_mentor.battlefield.clear();
+    assert!(cast(
+        &no_mentor,
+        P0,
+        ObjId(1),
+        &with([HU, HR, H2]),
+        &mut Policy::First
+    )
+    .is_err());
+}
+
+/// {2} less, from one effect or from two of {1}: it comes off the generic mana of all the
+/// generic halves announced together, never more than there is, and never off a colored half.
+#[test]
+fn riverwheel_sweep_with_two_less() {
+    cr!("601.2b", "601.2f", "118.7", "118.7a");
+    let expected = [
+        ([HU, HR, HW], "{W}{U}{R}"),
+        ([HU, HR, H2], "{U}{R}"),
+        ([HU, H2, HW], "{W}{U}"),
+        ([HU, H2, H2], "{2}{U}"),
+        ([H2, HR, HW], "{W}{R}"),
+        ([H2, HR, H2], "{2}{R}"),
+        ([H2, H2, HW], "{2}{W}"),
+        ([H2, H2, H2], "{4}"),
+    ];
+    let mut two_mentors = Game::two_player();
+    two_mentors.add_permanent(stormcatch_mentor(60));
+    two_mentors.add_permanent(stormcatch_mentor(61));
+    assert_sweep_totals(&two_mentors, expected);
+    let mut one_effect = Game::two_player();
+    one_effect.add_permanent(static_perm(
+        60,
+        P0,
+        "Two Less",
+        &[CardType::Artifact],
+        CostEffect::spells(yours(), less(2)),
+    ));
+    assert_sweep_totals(&one_effect, expected);
+    // A single {2/U} announced as {2} is reduced to nothing, which is {0} (118.7);
+    // announced as {U} it still costs {U}.
+    let single = card(2, "Single", "{2/U}", &[CardType::Sorcery]);
+    let with = |h: HybridHalf| Announcement {
+        hybrid: vec![h],
+        ..ann()
+    };
+    assert_eq!(mana_str(&one_effect, &single, Zone::Hand, &with(H2)), "{0}");
+    assert_eq!(mana_str(&one_effect, &single, Zone::Hand, &with(HU)), "{U}");
+}

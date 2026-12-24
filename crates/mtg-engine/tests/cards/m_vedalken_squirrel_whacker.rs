@@ -26,17 +26,22 @@ fn results(t: &TestGame) -> Vec<u32> {
         .collect()
 }
 
-/// The exchange prompts asked of P0, with their options.
-fn exchange_prompts(t: &TestGame) -> Vec<Vec<String>> {
+/// The exchange prompts asked of `p`, with their options.
+fn exchange_prompts_of(t: &TestGame, p: PlayerId) -> Vec<Vec<String>> {
     t.asked()
         .into_iter()
-        .filter_map(|(p, d)| match d {
+        .filter_map(|(q, d)| match d {
             Decision::ChooseOption {
                 prompt, options, ..
-            } if p == P0 && prompt.contains("base power or base toughness") => Some(options),
+            } if q == p && prompt.contains("base power or base toughness") => Some(options),
             _ => None,
         })
         .collect()
+}
+
+/// The exchange prompts asked of P0, with their options.
+fn exchange_prompts(t: &TestGame) -> Vec<Vec<String>> {
+    exchange_prompts_of(t, P0)
 }
 
 /// A 2/5 Squirrel-Whacker on P0's battlefield (its as-enters rolls showing 2 and 5).
@@ -213,13 +218,16 @@ fn not_its_own_as_enters_rolls_and_only_its_controllers_six_sided_dice() {
     t.g.dice.loaded.push_back(15);
     let mut ctx = mtg_engine::eval::Ctx::new(Some(src), P0);
     mtg_engine::dice::roll(&mut t.g, &mtg_engine::dice::DieRoll::new(20), &mut ctx);
-    // An opponent's six-sided die isn't "you".
+    // An opponent's six-sided die isn't "you": P1, who rolls it (and would make the
+    // exchange), isn't asked.
+    t.answer(P1, DecisionKind::Option, Answer::Index(1));
     let src1 = t.battlefield(P1, "Grizzly Bears");
     t.g.dice.loaded.push_back(6);
     let mut ctx = mtg_engine::eval::Ctx::new(Some(src1), P1);
     mtg_engine::dice::roll(&mut t.g, &mtg_engine::dice::DieRoll::new(6), &mut ctx);
     t.g.flush_events();
     assert!(exchange_prompts(&t).is_empty());
+    assert!(exchange_prompts_of(&t, P1).is_empty());
     assert_eq!(results(&t), [2, 5, 15, 6]);
     assert_eq!(t.pt(w), (2, 5));
 }

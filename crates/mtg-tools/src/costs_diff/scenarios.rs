@@ -3,11 +3,12 @@
 //! spell cast and ability activated is compared.
 
 use super::{Opts, Tally};
-use mtg_engine::card::CardDef;
+use mtg_engine::card::{CardDef, Layout};
 use mtg_engine::decision::Answer;
 use mtg_engine::keywords::KeywordKind;
 use mtg_engine::mana::ManaCost;
 use mtg_engine::object::{CastMethod, Characteristics, Zone};
+use mtg_engine::oracle::{compile, CompileContext};
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
 use mtg_engine::types::*;
@@ -699,6 +700,130 @@ pub fn scenarios() -> Vec<(&'static str, Build)> {
             t.answer_choose_moved(P0, &[o(b)]);
             let _ = t.activate(P0, r, 0, &[]);
         }),
+        // The same with nothing in the graveyard: the payment is planned with the Barbarian's
+        // card (item leftovers-dec23-1).
+        (BARBARIAN_FED, |t| {
+            main_phase(t, P0);
+            let r = t.battlefield(P0, "Vault Robber");
+            t.battlefield(P0, "Reckless Barbarian");
+            let _ = t.activate(P0, r, 0, &[]);
+        }),
+        // A card discarded for the spell's own cost can be exiled for escape (Underworld
+        // Breach's ruling of 2020-01-24), but not one with madness (CR 702.35a: discarded
+        // into exile): then there's no third card.
+        (
+            "Tormenting Voice's escape cost and the card discarded",
+            |t| {
+                escape_tormenting_voice(t, "Grizzly Bears");
+            },
+        ),
+        (MADNESS_ESCAPE, |t| {
+            escape_tormenting_voice(t, "Fiery Temper")
+        }),
+        // An ability's own sacrifice feeds its graveyard-exile part too (CR 602.2b; no printed
+        // card has such an ability): the Bears sacrificed for it and the Barbarian sacrificed
+        // for its {1} are the two creature cards.
+        (ALTAR, |t| {
+            main_phase(t, P0);
+            let text = "{1}, Sacrifice a creature, Exile two creature cards from your graveyard: You gain 1 life.";
+            let a = made_up(
+                t,
+                Zone::Battlefield,
+                ["Made-up Altar", "{1}", "Artifact", text],
+            );
+            t.battlefield(P0, "Reckless Barbarian");
+            t.battlefield(P0, "Grizzly Bears");
+            let _ = t.activate(P0, a, 0, &[]);
+        }),
+        // Only what the part accepts: a land sacrificed isn't a creature card. (A spell: an
+        // ability that can't be paid for isn't activated, and so not recorded.)
+        (LAND_SACRIFICED, |t| {
+            main_phase(t, P0);
+            let text = "As an additional cost to cast this spell, sacrifice a land and exile a creature card from your graveyard.\nYou gain 1 life.";
+            let c = made_up(t, Zone::Hand(P0), ["Made-up Rite", "{1}", "Sorcery", text]);
+            t.lands(P0, "Forest", 2);
+            cast(t, P0, c, &[]);
+        }),
+        // With delve too, the engine doesn't plan to sacrifice Blood Vassal for the {B} and
+        // exile it as the third card (register `default-cost-helpers`); the reference does.
+        (VASSAL_NOT_PLANNED, |t| {
+            main_phase(t, P0);
+            for name in [
+                "Underworld Breach",
+                "Teval, Arbiter of Virtue",
+                "Blood Vassal",
+                "Grizzly Bears",
+            ] {
+                t.battlefield(P0, name);
+            }
+            t.graveyard(P0, "Forest");
+            let c = t.graveyard(P0, "Village Rites");
+            let m = CastMethod::Keyword(KeywordKind::Escape);
+            let _ = t.cast(P0, c).method(m).try_go();
+        }),
+        // Memnite's escape cost of {0} and three other cards, two of them there: without a
+        // mana payment Blood Vassal can't be sacrificed for mana to be the third (CR 601.2g).
+        // With Sphere of Resistance it costs {1}, which the Vassal pays.
+        (VASSAL_WITHOUT_MANA, |t| escape_memnite(t, "Forest")),
+        (VASSAL_FED, |t| escape_memnite(t, "Sphere of Resistance")),
+        // The same with delve (Teval, Arbiter of Virtue: "Spells you cast have delve."): the
+        // {1} can't be paid by exiling the card discarded.
+        (MADNESS_DELVE, |t| {
+            main_phase(t, P0);
+            t.battlefield(P0, "Teval, Arbiter of Virtue");
+            t.lands(P0, "Mountain", 1);
+            t.hand(P0, "Fiery Temper");
+            let c = t.hand(P0, "Tormenting Voice");
+            cast(t, P0, c, &[]);
+        }),
+        // The halves of hybrid symbols are announced before the reductions (CR 601.2b, f;
+        // register `hybrid-half-for-a-reduction`): with "costs {1} less", {2/U}{2/R}{2/W}
+        // costs {1}{R}{W}, {U}{1}{W}, {U}{R}{1}, {U}{R}{W}, ...
+        (SWEEP, |t| {
+            main_phase(t, P0);
+            t.battlefield(P0, "Stormcatch Mentor");
+            t.lands(P0, "Island", 2);
+            t.lands(P0, "Mountain", 2);
+            let b = t.battlefield(P1, "Grizzly Bears");
+            let c = t.hand(P0, "Riverwheel Sweep");
+            cast(t, P0, c, &[o(b)]);
+        }),
+        // No reduction: every announcement is open.
+        (SWEEP_UNREDUCED, |t| {
+            main_phase(t, P0);
+            t.lands(P0, "Island", 3);
+            t.lands(P0, "Mountain", 2);
+            let b = t.battlefield(P1, "Grizzly Bears");
+            let c = t.hand(P0, "Riverwheel Sweep");
+            cast(t, P0, c, &[o(b)]);
+        }),
+        // Hybrid and Phyrexian symbols in one cost (no printed card has both).
+        (HYBRID_AND_PHYREXIAN, |t| {
+            main_phase(t, P0);
+            t.lands(P0, "Plains", 2);
+            t.lands(P0, "Island", 1);
+            let card = ["Made-up Sweep", "{2/W}{U/P}", "Sorcery", "You gain 1 life."];
+            let c = made_up(t, Zone::Hand(P0), card);
+            cast(t, P0, c, &[]);
+        }),
+        // The same with a colored reduction ("Cleric spells you cast cost {W}{B} less"): {R} is
+        // left, or {W/P}.
+        (HYBRID_AND_PHYREXIAN_REDUCED, |t| {
+            main_phase(t, P0);
+            t.battlefield(P0, "Edgewalker");
+            t.lands(P0, "Mountain", 1);
+            let card = ["Made-up Cleric", "{R/W}{W/P}", "Creature — Cleric", ""];
+            let c = made_up(t, Zone::Hand(P0), card);
+            cast(t, P0, c, &[]);
+        }),
+        // A colored reduction ("cost {B}{R} less") takes one {R/W}.
+        ("Ragemonger and Boros Reckoner", |t| {
+            main_phase(t, P0);
+            t.battlefield(P0, "Ragemonger");
+            t.lands(P0, "Plains", 2);
+            let c = t.hand(P0, "Boros Reckoner");
+            cast(t, P0, c, &[]);
+        }),
         // Which mana a creature convokes is its controller's choice (CR 702.51a): Fallaji
         // Wayfarer (all colors) pays the {W} the Mountain can't.
         ("Lightning Helix with a Mountain and convoke", |t| {
@@ -811,6 +936,93 @@ const VASSAL_TAPPED: &str = "Phyrexian Rager with a Blood Vassal tapped, then sa
 
 /// A permanent sacrificed for its mana, its card then exiled for another part of the cost.
 const BARBARIAN_EXILED: &str = "Vault Robber exiling what its mana sacrificed";
+
+/// The same with no other card in the graveyard.
+const BARBARIAN_FED: &str = "Vault Robber with an empty graveyard";
+
+const MADNESS_DELVE: &str = "Tormenting Voice with delve and a discarded card with madness";
+const MADNESS_ESCAPE: &str = "Tormenting Voice's escape cost and a discarded card with madness";
+
+/// A cost that only the reference calls payable.
+const VASSAL_NOT_PLANNED: &str = "Village Rites's escape cost with delve and a Blood Vassal";
+
+/// A card a mana ability would put into the graveyard, for a cost without mana and with.
+const VASSAL_WITHOUT_MANA: &str = "Memnite's escape cost and a Blood Vassal";
+const VASSAL_FED: &str = "Memnite's escape cost of {1} and a Blood Vassal";
+
+/// A made-up ability whose sacrifice feeds its graveyard-exile part, and a spell whose can't.
+const ALTAR: &str = "An ability that exiles the creature it sacrifices";
+const LAND_SACRIFICED: &str = "A spell that can't exile the land it sacrifices";
+
+const HYBRID_AND_PHYREXIAN: &str = "A hybrid and a Phyrexian symbol";
+const HYBRID_AND_PHYREXIAN_REDUCED: &str = "A hybrid and a Phyrexian symbol with Edgewalker";
+
+/// Hybrid symbols with a generic half and a generic reduction, and without one.
+const SWEEP: &str = "Riverwheel Sweep with Stormcatch Mentor";
+const SWEEP_UNREDUCED: &str = "Riverwheel Sweep";
+
+/// Gives P0 a made-up card (`[name, mana cost, type line, Oracle text]`) in `zone`, for what
+/// no printed card does.
+fn made_up(t: &mut TestGame, zone: Zone, [name, cost, types, text]: [&str; 4]) -> ObjectId {
+    let line = TypeLine::parse(types);
+    let compiled = compile(
+        text,
+        &CompileContext {
+            card_name: name,
+            full_name: name,
+            type_line: &line,
+            layout: Layout::Normal,
+            face_index: 0,
+            keywords: &[],
+            power: None,
+            toughness: None,
+        },
+    );
+    assert!(compiled.unsupported.is_empty(), "{name}");
+    let mana_cost = ManaCost::parse(cost);
+    let def = CardDef::custom(Characteristics {
+        name: name.into(),
+        colors: mana_cost.as_ref().map_or(ColorSet::NONE, |m| m.colors()),
+        mana_cost,
+        card_types: line.card_types,
+        subtypes: line.subtypes.into_iter().collect(),
+        abilities: compiled.abilities,
+        rules_text: text.into(),
+        ..Default::default()
+    });
+    t.custom(P0, def, zone)
+}
+
+/// Tries Tormenting Voice ("As an additional cost to cast this spell, discard a card.")
+/// with Underworld Breach's escape (three other cards from the graveyard), two other cards
+/// there and `hand` in hand.
+fn escape_tormenting_voice(t: &mut TestGame, hand: &str) {
+    main_phase(t, P0);
+    t.battlefield(P0, "Underworld Breach");
+    t.lands(P0, "Mountain", 2);
+    let c = t.graveyard(P0, "Tormenting Voice");
+    for _ in 0..2 {
+        t.graveyard(P0, "Forest");
+    }
+    t.hand(P0, hand);
+    let m = CastMethod::Keyword(KeywordKind::Escape);
+    let _ = t.cast(P0, c).method(m).try_go();
+}
+
+/// Tries Memnite ({0}) with Underworld Breach's escape, two other cards there, with a Blood
+/// Vassal and `other` on the battlefield.
+fn escape_memnite(t: &mut TestGame, other: &str) {
+    main_phase(t, P0);
+    for name in ["Underworld Breach", "Blood Vassal", other] {
+        t.battlefield(P0, name);
+    }
+    let c = t.graveyard(P0, "Memnite");
+    for _ in 0..2 {
+        t.graveyard(P0, "Forest");
+    }
+    let m = CastMethod::Keyword(KeywordKind::Escape);
+    let _ = t.cast(P0, c).method(m).try_go();
+}
 
 /// Casts Empty the Pits ({X}{X}{B}{B}{B}{B}, delve) with three Forests, two Swamps and a
 /// Blood Vassal `owner` owns.
@@ -1026,6 +1238,182 @@ mod tests {
         let symbols = open["symbols"].as_array_mut().expect("the symbols");
         symbols.push(json!("{1}"));
         assert_eq!(mismatches(&r), ["total cost: order of reductions"]);
+    }
+
+    /// A discarded card that something puts elsewhere than into the graveyard is exported so:
+    /// without the mark the reference would exile it and call the cost payable.
+    #[test]
+    fn a_discarded_card_with_madness_doesnt_reach_the_graveyard() {
+        let unmarked = |label: &str| {
+            let rec = record(label);
+            let mark =
+                |r: &serde_json::Value| r["players"][0]["hand"][0]["not_to_graveyard"].clone();
+            assert_eq!(mark(&rec), json!(true), "{label}");
+            assert_eq!(rec["engine"]["can_pay"], json!(false), "{label}");
+            assert_eq!(mismatches(&rec), [""; 0], "{label}");
+            let mut r = rec.clone();
+            r["players"][0]["hand"][0]["not_to_graveyard"] = json!(false);
+            super::super::compare(&r).unwrap_or_else(|_| panic!("not compared"))
+        };
+        let fields = |out: &super::super::Outcome| -> Vec<String> {
+            out.mismatches.iter().map(|m| m.field.clone()).collect()
+        };
+        assert_eq!(fields(&unmarked(MADNESS_ESCAPE)), ["payable", "paid"]);
+        // With delve only the engine's check is reported: its payment exiled nothing for
+        // delve, which counts as the player's choice.
+        let out = unmarked(MADNESS_DELVE);
+        assert_eq!(fields(&out), ["payable"]);
+        assert_eq!(
+            out.partial,
+            ["paid: the player's convoke, improvise or delve choices left the cost unpayable"]
+        );
+    }
+
+    /// Mana abilities are activated only for a cost with a mana payment (CR 601.2g), whatever
+    /// the reference would do: an engine that activated one for {0} is reported.
+    #[test]
+    fn a_cost_without_mana_is_paid_without_mana_abilities() {
+        let rec = record(VASSAL_WITHOUT_MANA);
+        assert_eq!(rec["engine"]["can_pay"], json!(false));
+        assert_eq!(rec["engine"]["payment"]["ok"], json!(false));
+        assert_eq!(mismatches(&rec), [""; 0]);
+        let fed = record(VASSAL_FED);
+        let pay = &fed["engine"]["payment"];
+        assert_eq!(pay["ok"], json!(true));
+        assert_eq!(pay["fed_gone"], pay["permanents_gone"]);
+        assert_eq!(pay["fed_gone"].as_array().unwrap().len(), 1);
+        assert_eq!(mismatches(&fed), [""; 0]);
+        let mut r = rec.clone();
+        r["engine"]["payment"]["ok"] = json!(true);
+        assert_eq!(mismatches(&r), ["paid"]);
+    }
+
+    /// That the engine doesn't offer a cost it plans no payment for is left out of the
+    /// comparison, but only where the export says the reference may find such a payment.
+    #[test]
+    fn a_cost_the_engine_plans_no_payment_for_is_left_out() {
+        let rec = record(VASSAL_NOT_PLANNED);
+        assert_eq!(rec["graveyard_widened"], json!(true));
+        assert_eq!(rec["engine"]["can_pay"], json!(false));
+        let out = super::super::compare(&rec).unwrap_or_else(|_| panic!("not compared"));
+        assert!(out.mismatches.is_empty());
+        assert_eq!(out.partial, ["payable: graveyard-exile candidates widened"]);
+        let mut r = rec.clone();
+        r["graveyard_widened"] = json!(false);
+        assert_eq!(mismatches(&r), ["payable"]);
+    }
+
+    /// The tags name what a graveyard-exile part of an ability takes, the cards its own
+    /// sacrifice puts there included, and nothing the part doesn't accept: both directions of
+    /// "payable" and "paid" are compared.
+    #[test]
+    fn a_card_an_abilitys_own_sacrifice_feeds_is_tagged() {
+        // `rec` with the tags of its graveyard-exile parts taken from the permanents called
+        // `name`, or given to them.
+        let retag = |rec: &serde_json::Value, name: &str, add: bool| {
+            let mut r = rec.clone();
+            let specs = [&rec["base"], &rec["own_additional"][0], &rec["total_spec"]];
+            let parts = specs.iter().filter_map(|c| c["other"].as_array()).flatten();
+            let exile: Vec<_> = parts
+                .map(|o| o["exile_graveyard"].clone())
+                .filter(|t| t.is_string())
+                .collect();
+            assert_eq!(exile.len(), 2);
+            for p in r["permanents"].as_array_mut().unwrap() {
+                if p["name"] == name {
+                    let tags = p["tags"].as_array_mut().unwrap();
+                    assert_eq!(tags.iter().any(|t| exile.contains(t)), !add);
+                    tags.retain(|t| !exile.contains(t));
+                    tags.extend(exile.iter().filter(|_| add).cloned());
+                }
+            }
+            r
+        };
+        let rec = record(ALTAR);
+        assert_eq!(rec["graveyard_widened"], json!(false));
+        let exiled = rec["engine"]["payment"]["fed_gone"].as_array().unwrap();
+        assert_eq!(exiled.len(), 2);
+        assert_eq!(mismatches(&rec), [""; 0]);
+        assert_eq!(mismatches(&retag(&rec, "Grizzly Bears", false)), ["paid"]);
+        let rec = record(LAND_SACRIFICED);
+        assert_eq!(rec["graveyard_widened"], json!(false));
+        assert_eq!(rec["engine"]["can_pay"], json!(false));
+        assert_eq!(mismatches(&rec), [""; 0]);
+        let r = retag(&rec, "Forest", true);
+        assert_eq!(mismatches(&r), ["payable", "paid"]);
+    }
+
+    /// Every announcement of the hybrid halves must be offered: an engine that doesn't
+    /// offer one is reported.
+    #[test]
+    fn hybrid_halves_the_engine_doesnt_offer_are_reported() {
+        let field = [super::super::HYBRID_FIELD];
+        let open = |rec: &serde_json::Value, totals: &[&[&str]]| {
+            let mut r = rec.clone();
+            let one = r["engine"]["totals_open"][0].clone();
+            let with = |symbols: &&[&str]| {
+                let mut t = one.clone();
+                t["symbols"] = json!(symbols);
+                t
+            };
+            r["engine"]["totals_open"] = totals.iter().map(with).collect();
+            r
+        };
+        let rec = record(SWEEP);
+        let out = super::super::compare(&rec).unwrap_or_else(|_| panic!("not compared"));
+        assert_eq!(out.by_kind.get("hybrid halves offered"), Some(&1));
+        assert_eq!(mismatches(&rec), [""; 0]);
+        // Each total left out is seen.
+        let all = rec["engine"]["totals_open"].as_array().unwrap().clone();
+        assert!(all.len() > 1, "{all:?}");
+        for i in 0..all.len() {
+            let mut r = rec.clone();
+            r["engine"]["totals_open"].as_array_mut().unwrap().remove(i);
+            assert_eq!(mismatches(&r), field, "without {}", all[i]);
+        }
+        // The engine until Dec 23: the {1} taken from the first symbol.
+        let r = open(&rec, &[&["{1}", "{2/R}", "{2/W}"]]);
+        assert_eq!(mismatches(&r), field);
+        // Without a reduction one total leaves every half open.
+        let rec = record(SWEEP_UNREDUCED);
+        assert_eq!(mismatches(&rec), [""; 0]);
+        let r = open(&rec, &[&["{U}", "{2/R}", "{2/W}"]]);
+        assert_eq!(mismatches(&r), field);
+        // The same with a Phyrexian symbol in the cost, however it's paid.
+        let rec = record(HYBRID_AND_PHYREXIAN);
+        let out = super::super::compare(&rec).unwrap_or_else(|_| panic!("not compared"));
+        assert_eq!(out.by_kind.get("hybrid halves offered"), Some(&1));
+        assert_eq!(mismatches(&rec), [""; 0]);
+        let r = open(&rec, &[&["{W}", "{U/P}"]]);
+        assert_eq!(mismatches(&r), field);
+    }
+
+    /// The engine's default must leave the least to pay, a Phyrexian symbol counted as one
+    /// mana however it's paid: neither a mana more nor a Phyrexian symbol more goes unseen, and
+    /// {R} is as good as {W/P}.
+    #[test]
+    fn a_default_total_that_isnt_the_cheapest_is_reported() {
+        let field = ["total cost: order of reductions"];
+        let open = |rec: &serde_json::Value, symbols: &[&str]| {
+            let mut r = rec.clone();
+            r["engine"]["total_open"]["symbols"] = json!(symbols);
+            r
+        };
+        let rec = record(HYBRID_AND_PHYREXIAN_REDUCED);
+        let out = super::super::compare(&rec).unwrap_or_else(|_| panic!("not compared"));
+        assert_eq!(out.by_kind.get("order of reductions"), Some(&1));
+        assert_eq!(mismatches(&rec), [""; 0]);
+        for cheapest in [["{R}"], ["{W/P}"]] {
+            assert_eq!(mismatches(&open(&rec, &cheapest)), [""; 0], "{cheapest:?}");
+        }
+        for dearer in [["{R}", "{W}"], ["{R}", "{W/P}"], ["{W/P}", "{W/P}"]] {
+            assert_eq!(mismatches(&open(&rec, &dearer)), field, "{dearer:?}");
+        }
+        // A minimum total cost raises the mana left.
+        let mut r = open(&rec, &["{W/P}"]);
+        r["minimum"] = json!(3);
+        let reported = mismatches(&r);
+        assert!(!reported.iter().any(|f| f == field[0]), "{reported:?}");
     }
 
     /// Every scenario is recorded and the engine agrees with the reference on it, except

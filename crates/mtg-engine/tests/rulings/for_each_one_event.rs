@@ -276,12 +276,14 @@ fn tempt_with_bunnies_your_rabbits_for_each_opponent_who_does_are_one_creation()
     // does, you draw a card and you create a 1/1 white Rabbit creature token." With
     // Peregrin Took ("If one or more tokens would be created under your control, those
     // tokens plus an additional Food token are created instead.") and two opponents
-    // accepting: a Food with the first Rabbit, then one with the other two.
+    // accepting: a Food with the first Rabbit, then one with the other two. (The ruling's "a
+    // number of times" can be read as a creation for each opponent who accepted, 3 Foods:
+    // see the entry.)
     cr!("608.2f", "614.1a", "614.5");
     interp!("for-each-tokens-counters-life-one-event");
     ruling!(
         "Tempt with Bunnies",
-        "After each opponent has decided, the effect happens simultaneously for each one who accepted the offer."
+        "After each opponent has decided, the effect happens simultaneously for each one who accepted the offer. Then the effect happens again for you a number of times equal to the number of opponents who accepted."
     );
     supported("Tempt with Bunnies");
     let mut t = TestGame::new(3);

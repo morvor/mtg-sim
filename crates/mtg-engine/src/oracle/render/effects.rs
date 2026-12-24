@@ -5144,6 +5144,29 @@ impl Renderer<'_> {
             as_said.swap(i, i + 1);
             return self.seq(&as_said);
         }
+        // "Return target creature card ... to the battlefield. Put a flying counter on it.
+        // It's a Spirit in addition to its other types.": what the permanent is applies as it
+        // enters (CR 611.2e), said after the counters put on it.
+        if let [before @ .., Effect::Move { what, to }, counters] = v {
+            if !to.with_mods.is_empty()
+                && crate::oracle::patterns::becomes_grammar::counters_on_the_moved(counters)
+            {
+                let mut as_said = before.to_vec();
+                as_said.push(Effect::Move {
+                    what: what.clone(),
+                    to: Destination {
+                        with_mods: Vec::new(),
+                        ..to.clone()
+                    },
+                });
+                as_said.push(counters.clone());
+                let s = self.seq(&as_said);
+                let vp = self
+                    .mods_vp(&to.with_mods, true)
+                    .replace("becomes ", "{alt:becomes|is} ");
+                return format!("{}. It {vp}", s.trim_end_matches('.'));
+            }
+        }
         // "You may pay {X}. If you do, draw X cards. X can't be greater than the amount of
         // life you gained this turn.": the cap on the X chosen as the cost is paid (CR
         // 107.3a), stated after the instructions it applies to.
@@ -8965,6 +8988,7 @@ impl Renderer<'_> {
                     | Modification::AddTypes(_)
                     | Modification::AddSupertypes(_)
                     | Modification::AddSubtypes(_)
+                    | Modification::SetSubtypes(_)
                     | Modification::SetTypes { .. }
                     | Modification::SetBasicLandType(_)
                     | Modification::SetColors(_)
@@ -9308,6 +9332,10 @@ impl Renderer<'_> {
                     let w: Vec<String> = s.iter().map(|x| x.to_string()).collect();
                     parts.push(format!("isn't {}", with_article(&join_list(&w, "or"))));
                 }
+                // "is an Equipment": instead of its other artifact types (CR 205.1a).
+                Modification::SetSubtypes(s) => {
+                    becomes.subtypes.extend(s.iter().map(|x| x.to_string()));
+                }
                 Modification::SetTypes { types, subtypes } => {
                     becomes.sets_types = subtypes.is_empty();
                     becomes.add_types.extend(types.iter().copied());
@@ -9491,6 +9519,34 @@ impl Renderer<'_> {
                 (join_list(&ps, "and"), still)
             })
         };
+        // An effect that sets the power and toughness first and the creature types last, each
+        // with a verb of its own: "has base power and toughness 5/3, gains trample, and is a
+        // Werewolf" (Werewolf Pack Leader).
+        let apart = (gains
+            && parts.iter().all(|p| p == BECOMES || p == GRANTS)
+            && matches!(mods.first(), Some(Modification::SetPT(Some(_), Some(_))))
+            && !matches!(mods.last(), Some(Modification::SetPT(..)))
+            && !becomes.subtypes.is_empty()
+            && becomes.add_types.is_empty()
+            && becomes.replaces_creature_types)
+            .then(|| {
+                let pt = Becomes {
+                    pt: becomes.pt.take(),
+                    ..Default::default()
+                };
+                let types = becomes.render(self, &[], &[], gains);
+                let base = pt.render(self, &[], &[], gains);
+                becomes.pt = pt.pt;
+                let mut ps = vec![base?.0];
+                let mut grants = keywords.clone();
+                grants.extend(abilities.iter().cloned());
+                if !grants.is_empty() {
+                    ps.push(format!("{has} {}", join_list(&grants, "and")));
+                }
+                ps.push(types?.0);
+                Some(join_list(&ps, "and"))
+            })
+            .flatten();
         parts.retain(|p| p != BECOMES);
         if let Some((b, still)) = becomes.render(self, &keywords, &abilities, gains) {
             // Negations come first ("except it isn't legendary and is a 4/4 Hero").
@@ -9517,7 +9573,10 @@ impl Renderer<'_> {
             }
             parts.retain(|p| p != GRANTS);
             parts.sort_by_key(|p| !p.starts_with("isn't"));
-            let s = join_list(&parts, "and");
+            let mut s = join_list(&parts, "and");
+            if let Some(a) = apart {
+                s = format!("{{alt:{s}|{a}}}");
+            }
             return match in_order {
                 Some((s2, _)) if s2 != s => (format!("{{alt:{s}|{s2}}}"), where_clauses.concat()),
                 _ => (s, where_clauses.concat()),

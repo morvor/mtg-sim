@@ -1806,17 +1806,31 @@ fn result_ref(s: &str, b: &Builder) -> Option<(Sel, String)> {
                 continue;
             }
             if word_end(rest) || rest.starts_with('\'') {
-                let sel = Sel::Union(vec![
+                let mut linked = vec![
+                    Filter::In(Box::new(Sel::Linked)),
+                    Filter::InZone(ZoneKind::Exile),
+                ];
+                // "the exiled creature card": a card that was a creature only as a
+                // permanent (a crewed Vehicle) isn't one in exile (Phyrexian Ingester's
+                // ruling), and Vehicles have power and toughness of their own.
+                if p == "the exiled creature card" {
+                    linked.push(Filter::Type(crate::types::CardType::Creature));
+                }
+                let mut from = vec![
                     Sel::Var(crate::zones::COST_EXILED),
                     Sel::Matching(
                         Box::new(Sel::Var(vars::IT)),
                         Filter::InZone(ZoneKind::Exile),
                     ),
-                    Sel::All(Filter::and(vec![
-                        Filter::In(Box::new(Sel::Linked)),
-                        Filter::InZone(ZoneKind::Exile),
-                    ])),
-                ]);
+                ];
+                // The card an instruction just before exiled ("exile the top card of your
+                // library. If it's a creature card, ... the exiled creature card's power",
+                // Bioplasm) isn't one of those the ability exiled other times.
+                if p != "the exiled creature card" || !matches!(b.it, Sel::Var(v) if v == vars::IT)
+                {
+                    from.push(Sel::All(Filter::and(linked)));
+                }
+                let sel = Sel::Union(from);
                 return Some((sel, rest.to_string()));
             }
         }

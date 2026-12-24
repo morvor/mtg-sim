@@ -1,0 +1,91 @@
+# The misreadings of docs/ROUNDTRIP.md's bug table, recreated: `roundtrip --probe --known` compiles
+# each card as the bug read it, compares that with the card's real text and says what the probe
+# finds. One line per variant tried; a bug is found if any of its lines is.
+# row (of the bug table), card, how, find, replace
+#   text:   the Oracle text with FIND replaced, compiled (a text that means what the bug read)
+#   ast:    the compiled abilities, as JSON, with FIND replaced
+#           (several edits, joined by " && ", are made in order)
+#   drop:   the ability that has FIND in it left out
+#   engine: the bug wasn't in the compiled ability: nothing for a probe of it to find (why)
+1	Kinjalli's Sunwing	ast	{"And":[{"Type":"Creature"},{"ControlledBy":"Opponent"}]}	{"And":[{"Type":"Creature"},"Card",{"ControlledBy":"Opponent"}]}
+1	Curator Beastie	ast	{"And":["Colorless",{"Type":"Creature"},{"ControlledBy":"You"}]}	{"And":["Colorless",{"Type":"Creature"},"Card",{"ControlledBy":"You"}]}
+2	Punishing Fire	ast	"zone":"Graveyard"	"zone":"Battlefield"
+3	Pain for All	text	any other target	any target
+4	Divert	text	 unless that spell's controller pays {2}	
+5	Dark Knight's Greatsword	text	 Activate only once each turn.	
+6	Mogg Hollows	text	your next untap step	its controller's next untap step
+7	Mogg Bombers	ast	"source":"This"	"source":"TriggerObject"
+7	Machine Man, Model X-51	text	and he gains	and that spell gains
+8	Ulvenwald Tracker	ast	"text":"another target","together":null,"what":{"Object":{"Type":"Creature"}}	"text":"another target","together":null,"what":{"Object":{"And":[{"Type":"Creature"},"Other"]}}
+9	Fanatic of the Harrowing	text	If you discarded a card this way	If a card was discarded this way
+10	Graveyard Trespasser // Graveyard Glutton	text	each opponent loses 1 life and you gain 1 life.\nNightbound	each opponent loses 1 life. You gain 1 life.\nNightbound
+11	Hedron Matrix	text	its mana value	Hedron Matrix's mana value
+12	Hadana's Climb // Winged Temple of Orazca	text	its power	Winged Temple of Orazca's power
+13	The Last Ronin	text	It gains trample	The Last Ronin gains trample
+14	Undying Flames	ast	{"ManaValueOf":{"Var":0}}	{"ManaValueOf":{"Target":0}}
+15	Dredging Claw	text	from your graveyard	from a graveyard
+16	Blood Baron of Vizkopa	text	you have 30 or more life and an opponent has 10 or less life	you have 30 or less life
+17	Agrus Kos, Spirit of Justice	text	If it's suspected	If Agrus Kos is suspected
+18	Culling Ritual	text	Add {B} or {G} for each permanent destroyed this way	Add {B} or {G}
+18	Muerra, Trash Tactician	text	 for each Raccoon you control	
+19	Diabolic Revelation	text	up to X cards	X cards
+20	Yggdrasil, Rebirth Engine	ast	"what":{"Var":0}	"what":"This"
+21	Acolyte of the Inferno	text	it deals 2 damage	that creature deals 2 damage
+22	One Ring to Rule Them All	text	your Ring-bearer's	their Ring-bearer's
+23	Mesa Lynx	text	During turns other than yours	During each opponent's turn
+24	Patrician Geist	text	from your graveyard	from a graveyard
+25	Feast of Dreams	text	enchanted creature or enchantment creature	enchanted creature
+26	Golden Wish	text	reveal an artifact or enchantment card you own from outside the game and put it	put an artifact or enchantment card you own from outside the game
+27	Jolene, the Plunder Queen	text	that attacking player creates	defending player creates
+28	Puppet Crafting	text	Enchant artifact or non-Aura enchantment	Enchant artifact enchantment or non-Aura enchantment
+29	Read the Runes	text	For each card drawn this way, discard a card unless you sacrifice a permanent.	Discard X cards unless you sacrifice a permanent.
+30	Meteor Swarm	text	among X target	among any number of target
+31	Champion of the Weird	ast	"targets":[{"chosen_by":null,"chosen_by_opponent":false,"condition":null,"distinct_from":[],"divide":null,"divide_up_to":false,"max":{"Const":1},"min":{"Const":1},"per_player":null,"random":false,"related_to":null,"text":"target opponent","together":null,"what":{"Player":"Opponent"}}]	"targets":[{"chosen_by":null,"chosen_by_opponent":false,"condition":null,"distinct_from":[],"divide":null,"divide_up_to":false,"max":{"Const":1},"min":{"Const":1},"per_player":null,"random":false,"related_to":null,"text":"target opponent","together":null,"what":{"Player":"Opponent"}},{"chosen_by":null,"chosen_by_opponent":false,"condition":null,"distinct_from":[],"divide":null,"divide_up_to":false,"max":{"Const":1},"min":{"Const":1},"per_player":null,"random":false,"related_to":null,"text":"target opponent","together":null,"what":{"Player":"Opponent"}}]
+32	Sauron, the Necromancer	text	exile that token unless	exile that card unless
+33	Nephalia Academy	ast	"RevealAndMoveInstead"	"MoveInstead"
+34	Equal Treatment	engine		replacement.rs took the difference and stopped at 0
+35	Devouring Rage	ast	"what":{"Target":0}}},"sel"	"what":{"Var":7710}}},"sel"
+36	Ixhel, Scion of Atraxa	engine		simultaneous.rs kept the last player's cards only
+37	Adventure Awaits	engine		library::dig didn't record whether a card was taken
+38	Sorcerous Spyglass	text	look at an opponent's hand	an opponent reveals their hand
+39	Akoum Hellkite	ast	"SelMatches":["TriggerObject"	"SelMatches":[{"Target":0}
+40	Darksteel Colossus	text	reveal Darksteel Colossus and shuffle it	shuffle it
+41	Vesuva	text	You may have this land enter tapped as a copy of any land on the battlefield.	This land enters tapped.\nYou may have this land enter as a copy of any land on the battlefield.
+42	Primitive Etchings	drop	reveal the first card you draw each turn"	
+43	Inquisitor Eisenhorn	drop	you may reveal the first card you draw each turn as you draw it"	
+44	Liliana's Indignation	ast	{"Before":{"Matching":[{"Union":[{"Var":0},{"Var":9215}]},{"InZone":"Graveyard"}]}}	{"Var":0}
+45	Discerning Taste	ast	{"Before":{"Matching":[{"Union":[{"Var":0},{"Var":9215}]},{"InZone":"Graveyard"}]}}	{"Var":0}
+46	King Narfi's Betrayal	text	from each graveyard	from a graveyard
+47	Verdant Command	text	target loyalty ability of a planeswalker	target loyalty ability
+48	Shape of the Wiitigo	text	if it attacked or blocked	if this Aura attacked or blocked
+49	Regna, the Redeemer	text	your team gained life	you gained life
+50	Prized Amalgam	text	if it entered from your graveyard or you cast it from your graveyard	if it entered from a graveyard or you cast it from a graveyard
+51	Tempt with Glory	ast	{"Store":{"sel":{"Var":730},"var":1921}}, && {"If":{"cond":{"PlayerMatches":["Iterated",{"And":["Opponent","Opponent",{"Ref":{"Var":1921}}]}]}	{"Store":{"sel":{"Var":730},"var":1921}},{"Store":{"sel":"None","var":9660}}, && {"If":{"cond":"PrevHappened","otherwise":"Noop","then":{"Store":{"sel":{"Union":[{"Var":9660},{"Players":"Iterated"}]},"var":9660}}}},{"If":{"cond":{"PlayerMatches":["Iterated",{"And":["Opponent","Opponent",{"Ref":{"Var":9660}}]}]}
+52	Rakdos, Lord of Riots	engine		layers.rs checked the condition for the owner
+53	Shirei, Shizo's Caretaker	engine		triggers.rs kept the delayed trigger waiting
+54	Biotransference	ast	,{"And":[{"Type":"Creature"},"Card",{"OwnedBy":"You"},{"InZone":"Stack"}]}	
+55	Deafening Silence	ast	"what":{"Not":{"Type":"Creature"}}	"what":{"And":[{"Not":{"Type":"Creature"}},"Card"]}
+56	Tajuru Paragon	ast	"is_cda":true,"zone":"Anywhere"	"is_cda":false,"zone":"Battlefield"
+57	Skeletonize	ast	{"Regenerate":{"what":"This"}}	{"Regenerate":{"what":{"Var":6412}}}
+58	Gollum, Scheming Guide	text	Reveal that card.	Reveal one of those cards.
+59	Deceiver of Form	ast	"Other"]	{"Not":{"In":{"Var":0}}}]
+60	Hellfire	text	, where X is the number of creatures that died this way	
+61	Norn's Decree	text	that opponent gets a poison counter	you get a poison counter
+62	Bloodthirsty Adversary	ast	,{"May":{"effect":{"CastCard":{"free":true,"optional":true,"what":{"Var":1},"who":"You"}},"who":"You"}} && ]},"modal":null,"targets":[]},"cant_be_countered"	 && ,{"May":{"effect":{"CastCard":{"free":true,"optional":true,"what":{"Var":1},"who":"You"}},"who":"You"}}]},"modal":null,"targets":[]},"cant_be_countered"
+63	Word of Command	engine		player_control.rs left the mana free to spend
+64	Tourach's Gate	text	Tap enchanted land:	Tap an untapped enchanted land you control:
+65	Gamble	text	discard a card at random, then shuffle	shuffle, then discard a card at random
+66	Seven Dwarves	text	other creature named Seven Dwarves you control	other creature you control with the same name as this creature
+67	Lake of the Dead	text	enter, sacrifice a Swamp instead	enter, you may sacrifice a Swamp instead
+68	Crackdown Construct	ast	{"And":["Permanent",{"Or":[{"Type":"Artifact"},{"Type":"Creature"}]}]}	{"Or":[{"Type":"Artifact"},{"Type":"Creature"}]}
+69	The Deck of Many Things	ast	{"OwnerOf":"TriggerLki"}	{"OwnerOf":{"Target":0}}
+70	Baru, Fist of Krosa	text	Discard another card named Baru, Fist of Krosa	Discard another card with the same name as Baru, Fist of Krosa
+71	Rakdos, the Showstopper	text	flip a coin for each creature that isn't a Demon, Devil, or Imp. Destroy each creature whose coin comes up tails.	for each creature that isn't a Demon, Devil, or Imp, flip a coin. If you lose the flip, destroy that creature.
+72	Counterbalance	engine		draw_rules::can_choose offered a reveal from an empty library
+73	Puca's Covenant	ast	{"Not":{"In":"TriggerObject"}}	"Other"
+73	Illicit Masquerade	ast	{"Not":{"In":"TriggerObject"}}	"Other"
+73	Colfenor, the Last Yew	ast	{"Not":{"In":"TriggerObject"}}	"Other"
+73	Jackdaw Savior	ast	{"Not":{"In":"TriggerObject"}}	"Other"
+73	Blade of Shared Souls	ast	{"Not":{"In":"TriggerOtherObject"}}	"Other"
+74	Don & Leo, Problem Solvers	ast	{"OwnerOf":{"Union":[{"Target":0},{"Target":1}]}} && "zone":"Battlefield"},"what":{"Union":[{"Target":0},{"Target":1}]}	{"OwnerOf":{"Target":1}} && "zone":"Battlefield"},"what":{"Target":1}
+74	Arm the Cathars	ast	{"Union":[{"Target":0},{"Target":1},{"Target":2}]}	{"Target":2}

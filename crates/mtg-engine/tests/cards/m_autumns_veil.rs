@@ -45,7 +45,7 @@ fn spells_of_other_colors_can_still_counter_them() {
 
 #[test]
 fn creatures_you_control_cant_be_targeted_by_black_spells() {
-    cr!("115.4");
+    cr!("601.2c", "101.2");
     ruling!(
         "Autumn's Veil",
         "no new blue or black spell may be cast that turn targeting a creature you control"
@@ -85,7 +85,7 @@ fn the_rule_ends_with_the_turn() {
 
 #[test]
 fn spells_and_creatures_you_control_only_later_in_the_turn_are_covered() {
-    cr!("701.6a", "115.4", "611.2c");
+    cr!("701.6a", "601.2c", "101.2", "611.2c");
     ruling!(
         "Autumn's Veil",
         "affects any spells and creatures you happen to control"
@@ -102,6 +102,7 @@ fn spells_and_creatures_you_control_only_later_in_the_turn_are_covered() {
     let blade = t.hand(P1, "Doom Blade");
     t.g.turn.priority = Some(P1);
     assert!(t.cast(P1, blade).target(bear).try_go().is_err());
+    t.clear_answers();
     // (one P1 controls can be).
     let theirs = t.battlefield(P1, "Grizzly Bears");
     t.cast(P1, blade).target(theirs).go();

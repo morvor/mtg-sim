@@ -324,7 +324,7 @@ pub fn legal_aura_attachment(g: &Game, obj: ObjectId, to: Entity) -> bool {
 
 /// CR 701.3a: "An Aura, Equipment, or Fortification can't be attached to an object or player
 /// it couldn't enchant, equip, or fortify, respectively": a permanent with several of those
-/// subtypes (an Aura or a Fortification that Bludgeon Brawl makes an Equipment) must be legal
+/// subtypes (an Aura under Bludgeon Brawl, a Fortification under Dan Lewis) must be legal
 /// as each. `aura_only` checks an Aura only as an Aura.
 fn legal_attachment_by(
     g: &Game,
@@ -456,7 +456,9 @@ fn might_enter_as_aura(g: &Game, mv: &MoveEv) -> bool {
         // Lion): what an effect says it is as it enters.
         || mv.etb.with_mods.as_ref().is_some_and(|(_, _, mods)| {
             mods.iter().any(|m| match m {
-                Modification::SetTypes { subtypes, .. } | Modification::AddSubtypes(subtypes) => {
+                Modification::SetTypes { subtypes, .. }
+                | Modification::AddSubtypes(subtypes)
+                | Modification::SetSubtypes(subtypes) => {
                     subtypes.iter().any(|s| s == "Aura")
                 }
                 _ => false,
@@ -607,15 +609,23 @@ pub(crate) fn entry_attachment(g: &mut Game, mv: &mut MoveEv) -> bool {
         && o.chars.has_subtype("Aura")
         && !o.face_down;
     if aura_spell {
-        // CR 303.4i: an Aura spell whose target "can't be enchanted" (CR 303.4) can't be
-        // attached to it; its target is still legal (CR 702.5a), so it resolves and is
-        // put into its owner's graveyard instead.
-        if let Some(Entity::Object(t)) = mv.etb.attach_to {
-            if crate::prohibitions::cant_be_enchanted(g, t, true) {
-                return false;
-            }
+        // An Aura spell whose target "can't be enchanted" (CR 303.4), or can't be by the Aura
+        // it would be on the battlefield (one that's colorless there because of Thran Lens, a
+        // creature with protection from colorless, CR 702.16c), can't be attached to it. Its
+        // target is still legal (CR 702.5a), so it resolves and is put into its owner's
+        // graveyard instead (CR 303.4i, 608.3e; register
+        // `aura-judged-as-it-would-be-on-the-battlefield`).
+        let Some(t) = mv.etb.attach_to else {
+            return true;
+        };
+        if matches!(t, Entity::Object(o) if crate::prohibitions::cant_be_enchanted(g, o, true)) {
+            return false;
         }
-        return true;
+        let id = mv.obj;
+        return g.with_hypothetical_entry(mv, |g| {
+            // (What replacement effects make of it, a copy of something else, isn't judged.)
+            !g.obj(id).chars.has_subtype("Aura") || can_enchant(g, id, t)
+        });
     }
     let id = mv.obj;
     let target = mv.etb.attach_to;

@@ -93,9 +93,18 @@ fn lands_or_spells(f: &Filter) -> Option<Filter> {
 
 /// The permanent this one is attached to, only while it's a creature.
 fn attached_creature(f: &Filter) -> bool {
+    attached_of_type(f, CardType::Creature)
+}
+
+/// "Fortified land": what the source is attached to while it's a land (CR 301.5f, 301.6).
+fn attached_land(f: &Filter) -> bool {
+    attached_of_type(f, CardType::Land)
+}
+
+fn attached_of_type(f: &Filter, ty: CardType) -> bool {
     matches!(f, Filter::And(v) if v.len() == 2
         && v.iter().any(|x| matches!(x, Filter::AttachedToSource))
-        && v.iter().any(|x| matches!(x, Filter::Type(CardType::Creature))))
+        && v.iter().any(|x| matches!(x, Filter::Type(t) if *t == ty)))
 }
 
 fn filter_has(f: &Filter, p: &dyn Fn(&Filter) -> bool) -> bool {
@@ -133,7 +142,7 @@ pub(crate) fn grants_to_equipment(s: &StaticAbility) -> bool {
         // "Clues you control are Equipment in addition to their other types and have
         // "Equipped creature gets +2/+0"": the objects it makes Equipment.
         || mods.iter().any(|m| {
-            matches!(m, Modification::AddSubtypes(v) if v.iter().any(|t| t == "Equipment"))
+            matches!(m, Modification::AddSubtypes(v) | Modification::SetSubtypes(v) if v.iter().any(|t| t == "Equipment"))
         })
 }
 
@@ -550,6 +559,9 @@ impl Renderer<'_> {
             let head = n.split(' ').next().unwrap_or("enchanted");
             return format!("{head} creature");
         }
+        if attached_land(f) {
+            return self.attached_noun();
+        }
         match f {
             Filter::Source => self.me(),
             Filter::AttachedToSource => self.attached_noun(),
@@ -598,7 +610,8 @@ impl Renderer<'_> {
                 let plural = !matches!(
                     affected,
                     Filter::Source | Filter::AttachedToSource | Filter::In(_)
-                ) && !attached_creature(affected);
+                ) && !attached_creature(affected)
+                    && !attached_land(affected);
                 if plural {
                     format!("{subj} {}", plural_vp(&vp))
                 } else {
@@ -988,6 +1001,13 @@ impl Renderer<'_> {
         let subj = self.affected_subject(affected);
         let subj = nouns::possessive(&subj);
         match (p, t) {
+            // One ability with a value for each of two opposite conditions (Angry Mob, Gaea's
+            // Liege).
+            (Some(Value::If(c, a, b)), Some(u))
+                if format!("{:?}", p.as_ref()) == format!("{:?}", Some(u)) =>
+            {
+                self.cda_pt_either(&subj, c, a, b)
+            }
             (Some(a), Some(b)) if format!("{a:?}") == format!("{b:?}") => {
                 let v = self.value(a);
                 format!("{subj} power and toughness are each equal to {v}")
@@ -1015,6 +1035,42 @@ impl Renderer<'_> {
             }
             (None, None) => self.gap("CdaPT without values"),
         }
+    }
+
+    /// "During your turn, ~'s power and toughness are each equal to A. During turns other than
+    /// yours, ~'s power and toughness are each 2." or "As long as [c], ~'s power and toughness
+    /// are each equal to A. As long as [not c], ...".
+    fn cda_pt_either(&mut self, subj: &str, c: &Condition, a: &Value, b: &Value) -> String {
+        let (when, otherwise) = if matches!(c, Condition::YourTurn) {
+            (
+                "during your turn".to_string(),
+                "During turns other than yours".to_string(),
+            )
+        } else {
+            let not = match c {
+                Condition::Not(x) => (**x).clone(),
+                c => Condition::Not(Box::new(c.clone())),
+            };
+            (
+                format!("as long as {}", self.condition(c)),
+                format!("As long as {}", self.condition(&not)),
+            )
+        };
+        // "As long as ~ isn't attacking, its power and toughness ..."
+        let subj = if matches!(c, Condition::YourTurn) {
+            subj
+        } else {
+            "~it's"
+        };
+        let mut each = |v: &Value| match v {
+            Value::Const(n) => format!("{subj} power and toughness are each {n}"),
+            v => format!(
+                "{subj} power and toughness are each equal to {}",
+                self.value(v)
+            ),
+        };
+        let (a, b) = (each(a), each(b));
+        format!("{when}, {a}. {otherwise}, {b}")
     }
 
     fn player_filter_as_ref(&mut self, pf: &PlayerFilter) -> PlayerRef {

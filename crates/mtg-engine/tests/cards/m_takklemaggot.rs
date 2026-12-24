@@ -25,7 +25,7 @@ fn kill(t: &mut TestGame, creature: ObjectId) {
 
 #[test]
 fn it_returns_attached_to_a_creature_its_controller_chooses() {
-    cr!("303.4f");
+    cr!("608.2d");
     ruling!(
         "Takklemaggot",
         "The player who controlled the creature that went to the graveyard"
@@ -121,33 +121,51 @@ fn it_returns_only_if_still_in_the_graveyard() {
 
 #[test]
 fn the_choice_doesnt_target_but_must_be_a_creature_it_could_enchant() {
-    cr!("303.4f", "115.10a", "702.16c", "702.18a");
+    cr!("608.2d", "115.10a", "702.16c", "702.18a");
     ruling!("Takklemaggot", "The ability doesn't target a creature, so a creature with shroud, for example, can be chosen. However, only a creature that can be legally enchanted by Takklemaggot can be chosen");
     ruling!(
         "Takklemaggot",
         "If the player can choose a creature, they must do so, no matter who controls it."
     );
-    let mut t = TestGame::new(2);
-    t.set_step(P0, Step::PrecombatMain);
-    let bears = t.battlefield(P1, "Grizzly Bears");
-    // Protection from black: Takklemaggot can't enchant it.
-    let knight = t.battlefield(P1, "White Knight");
-    // Shroud: it can't be targeted, but it can be chosen.
-    let swallower = t.battlefield(P0, "Simic Sky Swallower");
-    let takk = t.battlefield(P0, "Takklemaggot");
-    t.g.attach(takk, Entity::Object(bears));
-    // P1 asks for the Knight (not a legal choice) and gets the only creature that is one,
-    // their opponent's.
-    t.answer_choose(P1, &[Entity::Object(knight)]);
-    kill(&mut t, bears);
-    let now = takk_now(&t);
-    assert_eq!(t.obj_now(now).attached_to, Some(Entity::Object(swallower)));
-    assert_eq!(t.obj_now(now).controller, P0);
+    for asks_for_knight in [true, false] {
+        let mut t = TestGame::new(2);
+        t.set_step(P0, Step::PrecombatMain);
+        let bears = t.battlefield(P1, "Grizzly Bears");
+        // Protection from black: Takklemaggot can't enchant it.
+        let knight = t.battlefield(P1, "White Knight");
+        // Shroud: it can't be targeted, but it can be chosen.
+        let swallower = t.battlefield(P0, "Simic Sky Swallower");
+        let takk = t.battlefield(P0, "Takklemaggot");
+        t.g.attach(takk, Entity::Object(bears));
+        // P1 asks for the Knight (not a legal choice), or for no creature, and gets the only
+        // creature that is a legal choice, their opponent's.
+        let wanted = if asks_for_knight {
+            vec![Entity::Object(knight)]
+        } else {
+            vec![]
+        };
+        t.answer_choose(P1, &wanted);
+        kill(&mut t, bears);
+        let offered: Vec<(Vec<Entity>, u32)> = t
+            .asked()
+            .into_iter()
+            .filter_map(|(p, d)| match d {
+                Decision::ChooseEntities {
+                    candidates, min, ..
+                } if p == P1 => Some((candidates, min)),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(offered, [(vec![Entity::Object(swallower)], 1)]);
+        let now = takk_now(&t);
+        assert_eq!(t.obj_now(now).attached_to, Some(Entity::Object(swallower)));
+        assert_eq!(t.obj_now(now).controller, P0);
+    }
 }
 
 #[test]
 fn with_only_creatures_it_cant_enchant_it_returns_as_a_non_aura_enchantment() {
-    cr!("303.4f", "702.16c", "611.2e");
+    cr!("702.16c", "611.2e");
     ruling!("Takklemaggot", "If the player can't choose a creature, Takklemaggot returns to the battlefield as a non-Aura enchantment, and that player is the player that Takklemaggot will deal damage to.");
     let mut t = TestGame::new(2);
     t.set_step(P0, Step::PrecombatMain);

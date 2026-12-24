@@ -6,6 +6,7 @@ use crate::r_s01_common::supported;
 use crate::r_s04_common::add_mana;
 use crate::r_s25_common::lands_for_cost;
 use mtg_engine::decision::{Answer, Decision};
+use mtg_engine::events::Event;
 use mtg_engine::game::GameResult;
 use mtg_engine::mana::ManaType;
 use mtg_engine::testing::*;
@@ -172,6 +173,9 @@ fn a_loop_that_makes_an_ability_trigger_each_time_around_doesnt_end_at_once() {
         assert_eq!((t.life(P0), t.life(P1)), (20, 20));
         if goes_on {
             assert!(counters(&t, squire) > 3 * 100);
+            // `resolve_all` leaves the rest of the triggers on the stack: some 500 in all.
+            let triggers = counters(&t, squire) as usize / 3 + t.stack_len();
+            assert!((450..550).contains(&triggers), "{triggers}");
             assert_eq!(told_to_stop(&t, P0), 1);
         } else {
             assert_eq!((counters(&t, squire), told_to_stop(&t, P0)), (3, 0));
@@ -250,12 +254,31 @@ fn a_long_chain_that_uses_up_a_shield_ends_on_its_own() {
 
 #[test]
 fn channel_harms_answering_each_other_over_combat_damage() {
-    cr!("510.2", "615.5", "733.3");
+    cr!("120.2b", "615.5", "733.3");
     interp!("prevention-followup-loops");
     ruling!(
         "Channel Harm",
         "The new damage is not combat damage, even if the prevented damage was."
     );
+    // P1's alone prevents the Giant's combat damage and deals it 3 damage that isn't.
+    let mut t = TestGame::new(2);
+    let mine = t.battlefield(P0, "Hill Giant");
+    cast_resolve(&mut t, P1, "Channel Harm", &[ob(mine)]);
+    always_yes(&mut t);
+    t.attack(&[(mine, Entity::Player(P1))], &[]);
+    let dealt: Vec<(Entity, u32, bool)> = (t.g.turn_events.iter())
+        .filter_map(|e| match e {
+            Event::Damage {
+                target,
+                amount,
+                combat,
+                ..
+            } => Some((*target, *amount, *combat)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(dealt, [(ob(mine), 3, false)], "{}", t.dump_log());
+    // One each: they answer each other until P0, the active player, chooses differently.
     let mut t = TestGame::new(2);
     let mine = t.battlefield(P0, "Hill Giant");
     let theirs = t.battlefield(P1, "Hill Giant");
@@ -266,6 +289,7 @@ fn channel_harms_answering_each_other_over_combat_damage() {
     t.advance_to(P0, Step::PostcombatMain);
     assert_eq!(t.g.result, None, "{}", t.dump_log());
     assert_eq!((t.life(P0), t.life(P1)), (20, 20));
+    assert!(t.on_battlefield(mine) && t.on_battlefield(theirs));
     assert_eq!((t.obj_now(mine).damage, t.obj_now(theirs).damage), (0, 0));
     assert_eq!((told_to_stop(&t, P0), told_to_stop(&t, P1)), (1, 0));
 }

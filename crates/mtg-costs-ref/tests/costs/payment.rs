@@ -437,6 +437,219 @@ fn delve_can_exile_a_card_discarded_for_the_same_spell() {
     assert!(out.payment.shape.delved.contains(&ObjId(30)));
 }
 
+/// Tormenting Voice, {1}{R}, "As an additional cost to cast this spell, discard a card."
+fn tormenting_voice() -> Card {
+    oracle("Tormenting Voice", "{1}{R}");
+    oracle(
+        "Tormenting Voice",
+        "As an additional cost to cast this spell, discard a card.",
+    );
+    let mut c = card(1, "Tormenting Voice", "{1}{R}", &[CardType::Sorcery]);
+    c.additional_costs
+        .push(AddCostDef::mandatory(CostSpec::nothing().with(
+            NonManaCost::Discard {
+                filter: Filter::any(),
+                count: 1,
+            },
+        )));
+    c
+}
+
+/// Fiery Temper: a card with madness, exiled as it's discarded (702.35a).
+fn fiery_temper(id: u32) -> Card {
+    oracle("Fiery Temper", "Madness {R}");
+    let mut c = card(id, "Fiery Temper", "{1}{R}{R}", &[CardType::Instant]);
+    c.discard_misses_graveyard = true;
+    c
+}
+
+fn plain_card(id: u32) -> Card {
+    card(id, "Card", "{1}", &[CardType::Artifact])
+}
+
+/// Tormenting Voice in the graveyard with `others` other cards there, Underworld Breach (its
+/// escape cost: {1}{R} and exiling three other cards from the graveyard) and two Mountains.
+fn breach_game(others: u32) -> (Game, Announcement) {
+    oracle("Underworld Breach", "The escape cost is equal to the card's mana cost plus exile three other cards from your graveyard.");
+    let mut escape = AltCostDef::new(
+        "escape",
+        AltBase::Cost(
+            CostSpec::mana(mc("{1}{R}")).with(NonManaCost::ExileFromGraveyard {
+                filter: Filter::any(),
+                count: 3,
+            }),
+        ),
+    );
+    escape.zone = Some(Zone::Graveyard);
+    let mut g = Game::two_player();
+    g.add_permanent(static_perm(
+        60,
+        P0,
+        "Underworld Breach",
+        &[CardType::Enchantment],
+        CostEffect::spells(yours(), EffectKind::GrantAlternative(escape)),
+    ));
+    lands(&mut g, P0, 10, &[ManaType::R, ManaType::R]);
+    put_in_graveyard(&mut g, tormenting_voice());
+    for i in 0..others {
+        put_in_graveyard(&mut g, plain_card(100 + i));
+    }
+    let a = Announcement {
+        alternative: Some(0),
+        ..ann()
+    };
+    (g, a)
+}
+
+/// Escaping Tormenting Voice discards one card and exiles three from the graveyard. With two
+/// other cards there, the discarded card has to be the third.
+#[test]
+fn discarded_card_exiled_from_the_graveyard_for_the_same_escape_cost() {
+    ruling!("Underworld Breach", "If a spell you're casting with escape has an additional cost of discarding cards or sacrificing permanents, you may exile cards discarded or sacrificed this way to pay that part of its escape cost.");
+    ruling!("Fiery Temper", "A card with madness that's discarded counts as having been discarded even though it's put into exile rather than a graveyard. If it was discarded to pay a cost, that cost is still paid.");
+    cr!("601.2h", "614.6", "701.9a", "702.35a", "702.138a", "118.3");
+    // An ordinary card reaches the graveyard and is exiled from there.
+    let (mut g, a) = breach_game(2);
+    put_in_hand(&mut g, plain_card(200));
+    let out = cast(&g, P0, ObjId(1), &a, &mut Policy::First).unwrap();
+    assert_eq!(out.payment.shape.discarded, vec![ObjId(200)]);
+    assert_eq!(
+        out.payment.shape.exiled_from_graveyard,
+        vec![ObjId(100), ObjId(101), ObjId(200)]
+    );
+    // Fiery Temper is exiled instead: only two cards are there to exile.
+    let (mut g, a) = breach_game(2);
+    put_in_hand(&mut g, fiery_temper(200));
+    assert_eq!(
+        cast(&g, P0, ObjId(1), &a, &mut Policy::First).unwrap_err(),
+        CastError::Pay(PayError::Unpayable)
+    );
+    // With both in hand, the ordinary card is the only one that can be discarded: no choice.
+    put_in_hand(&mut g, plain_card(201));
+    let out = cast(
+        &g,
+        P0,
+        ObjId(1),
+        &a,
+        &mut Policy::Callback(Box::new(|d| panic!("asked {d:?}"))),
+    );
+    // (The two Mountains are both needed and alike, so nothing else is asked either.)
+    assert_eq!(out.unwrap().payment.shape.discarded, vec![ObjId(201)]);
+    // With three other cards in the graveyard, discarding Fiery Temper pays the discard, and
+    // it is in neither the hand nor the graveyard afterwards.
+    let (mut g, a) = breach_game(3);
+    put_in_hand(&mut g, fiery_temper(200));
+    let out = cast(&g, P0, ObjId(1), &a, &mut Policy::First).unwrap();
+    assert_eq!(out.payment.shape.discarded, vec![ObjId(200)]);
+    assert_eq!(
+        out.payment.shape.exiled_from_graveyard,
+        vec![ObjId(100), ObjId(101), ObjId(102)]
+    );
+    let p = out.game.player(P0).unwrap();
+    assert!(p.hand.is_empty() && p.graveyard.is_empty());
+    // Already in the graveyard, a card with the flag is exiled like any other.
+    let (mut g, a) = breach_game(2);
+    put_in_graveyard(&mut g, fiery_temper(102));
+    put_in_hand(&mut g, fiery_temper(200));
+    let out = cast(&g, P0, ObjId(1), &a, &mut Policy::First).unwrap();
+    assert_eq!(
+        out.payment.shape.exiled_from_graveyard,
+        vec![ObjId(100), ObjId(101), ObjId(102)]
+    );
+}
+
+/// Tormenting Voice with delve (Teval) and one Mountain: {R} is paid with mana, so the {1}
+/// needs a card exiled from the graveyard.
+#[test]
+fn delve_cannot_exile_a_discarded_card_that_misses_the_graveyard() {
+    oracle("Teval, Arbiter of Virtue", "Spells you cast have delve.");
+    ruling!("Teval, Arbiter of Virtue", "For each generic mana in this spell’s total cost, you may exile a card from your graveyard rather than pay that mana.");
+    ruling!(
+        "Fiery Temper",
+        "If it was discarded to pay a cost, that cost is still paid."
+    );
+    cr!("601.2h", "614.6", "701.9a", "702.35a", "702.66a");
+    let mut g = Game::two_player();
+    g.add_permanent(static_perm(
+        60,
+        P0,
+        "Teval, Arbiter of Virtue",
+        &[CardType::Creature],
+        CostEffect::spells(yours(), EffectKind::GrantKeyword(PayKeyword::Delve)),
+    ));
+    lands(&mut g, P0, 10, &[ManaType::R]);
+    put_in_hand(&mut g, tormenting_voice());
+    let with = |discard: Card, in_graveyard: Option<Card>| {
+        let mut g = g.clone();
+        put_in_hand(&mut g, discard);
+        if let Some(c) = in_graveyard {
+            put_in_graveyard(&mut g, c);
+        }
+        cast(&g, P0, ObjId(1), &ann(), &mut Policy::First)
+    };
+    // An empty graveyard: the ordinary discarded card is delved away.
+    let out = with(plain_card(200), None).unwrap();
+    assert_eq!(out.total.mana.to_string(), "{1}{R}");
+    assert_eq!(out.payment.shape.discarded, vec![ObjId(200)]);
+    assert_eq!(out.payment.shape.delved, vec![ObjId(200)]);
+    // Fiery Temper never gets there.
+    assert_eq!(
+        with(fiery_temper(200), None).unwrap_err(),
+        CastError::Pay(PayError::Unpayable)
+    );
+    // Nor does Darksteel Colossus, shuffled into the library.
+    oracle("Darksteel Colossus", "If Darksteel Colossus would be put into a graveyard from anywhere, reveal Darksteel Colossus and shuffle it into its owner's library instead.");
+    let mut colossus = card(
+        200,
+        "Darksteel Colossus",
+        "{11}",
+        &[CardType::Artifact, CardType::Creature],
+    );
+    colossus.discard_misses_graveyard = true;
+    assert_eq!(
+        with(colossus, None).unwrap_err(),
+        CastError::Pay(PayError::Unpayable)
+    );
+    // With a card already in the graveyard, it doesn't matter.
+    let out = with(fiery_temper(200), Some(plain_card(100))).unwrap();
+    assert_eq!(out.payment.shape.discarded, vec![ObjId(200)]);
+    assert_eq!(out.payment.shape.delved, vec![ObjId(100)]);
+}
+
+/// How a caller says a sacrificed permanent wouldn't reach the payer's graveyard: `owner` is a
+/// player who isn't in the game (the README's limits). It is still sacrificed.
+#[test]
+fn sacrificed_permanent_that_misses_the_graveyard() {
+    cr!("601.2h", "614.6", "701.21a", "702.66a");
+    let mut c = card(1, "Delve Reap", "{1}{B}", &[CardType::Sorcery]);
+    c.delve = true;
+    c.additional_costs
+        .push(AddCostDef::mandatory(CostSpec::nothing().with(
+            NonManaCost::Sacrifice {
+                filter: Filter {
+                    nontoken: true,
+                    ..Filter::types(&[CardType::Creature])
+                },
+                count: 1,
+            },
+        )));
+    let mut g = Game::two_player();
+    lands(&mut g, P0, 10, &[ManaType::B]);
+    g.add_permanent(creature(30, P0, "Bear", &[Color::G], 2));
+    put_in_hand(&mut g, c);
+    let out = cast(&g, P0, ObjId(1), &ann(), &mut Policy::First).unwrap();
+    assert_eq!(out.payment.shape.delved, vec![ObjId(30)]);
+    g.permanent_mut(ObjId(30)).unwrap().owner = PlayerId(u32::MAX);
+    assert_eq!(
+        cast(&g, P0, ObjId(1), &ann(), &mut Policy::First).unwrap_err(),
+        CastError::Pay(PayError::Unpayable)
+    );
+    put_in_graveyard(&mut g, plain_card(100));
+    let out = cast(&g, P0, ObjId(1), &ann(), &mut Policy::First).unwrap();
+    assert_eq!(out.payment.shape.sacrificed, vec![ObjId(30)]);
+    assert_eq!(out.payment.shape.delved, vec![ObjId(100)]);
+}
+
 fn whir() -> Card {
     oracle("Whir of Invention", "Improvise");
     let mut c = card(1, "Whir of Invention", "{X}{U}{U}{U}", &[CardType::Instant]);

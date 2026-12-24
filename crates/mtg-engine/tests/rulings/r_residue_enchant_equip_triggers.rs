@@ -134,6 +134,7 @@ fn shadow_of_the_second_sun_extra_beginning_phase_is_a_real_one() {
 #[test]
 fn shadow_of_the_second_sun_in_the_starting_players_first_turn() {
     cr!("103.8a", "500.8", "504.1");
+    rulesguru!(4159);
     interp!("first-turn-skips-one-draw-step");
     ruling!(
         "Shadow of the Second Sun",

@@ -19,7 +19,7 @@ use crate::game::Game;
 use crate::kw::each_player_collect::{COLLECT, COLLECTED, PICK};
 use crate::object::{CastMethod, GameObject, ObjKind, StackKind, Zone};
 use crate::oracle::render::players::Case;
-use crate::oracle::render::to_player::{of_each_player, offered, plain, whole, Naming};
+use crate::oracle::render::to_player::{had, of_each_player, offered, plain, whole, Naming};
 use crate::oracle::render::{capitalize, join_list, number_word, FaceInfo, Renderer};
 use crate::scry_rules::{OPTED, OPT_IN};
 use crate::types::*;
@@ -698,7 +698,7 @@ pub(crate) fn payment(g: &Game, p: PlayerId, cost: &Cost, ctx: &Ctx) -> String {
     let payer = crate::event_causes::payer_ctx(ctx, p);
     Speaker::new(g, p, &payer, vec![])
         .say(cost, |r, c| r.cost_as_payment(c))
-        .unwrap_or_else(|| "pay the cost".into())
+        .map_or_else(|| "pay the cost".into(), |s| had(&s))
 }
 
 /// A cost as an instruction ("pay {2}", "sacrifice a creature"), whoever pays it.

@@ -3005,7 +3005,9 @@ where it is.", holds an Aura Equipment to its Aura rules); the review registered
 (Holy Strength on a creature stays, with both bonuses) and
 `a_fortification_that_is_also_an_equipment_attaches_only_to_a_land_creature` (Darksteel
 Garrison under Bludgeon Brawl falls off its Forest, equipping Grizzly Bears and fortifying a
-Forest don't move it, equipping Dryad Arbor does).
+Forest don't move it, equipping Dryad Arbor does). (Since Dec 24 that test uses Dan Lewis: by
+the user's answer in `equipment-replaces-other-artifact-types`, Bludgeon Brawl's Equipment
+replaces the Fortification type, so under it the Garrison equips any creature.)
 
 Also checked, no bug: an Equipment or a reconfigure Equipment that becomes a creature, an Aura
 that becomes a creature (unattached, then graveyard: Encroaching Mycosynth's and Mycosynth
@@ -4040,7 +4042,7 @@ names and tests those without an outcome one by one (`SAMPLE_SHARD=1 RESUME=1 RE
   create that many ...") compiles to a comparison of the number removed, Galloping Lizrog's
   removal from among creatures is `CountersFromAmong`, Sensational Spider-Man draws the
   number removed. Killed by
-  `if_you_do_after_removing_up_to_two_counters_follows_whether_any_were_removed` (same file:
+  `if_you_do_after_removing_up_to_two_counters_holds_for_none_chosen` (its later name; same file:
   a custom upkeep "you may remove up to two +1/+1 counters from this creature. If you do, you
   gain 3 life.").
 - `resolve.rs:1090:39: replace > with == in Game::exec_effect` (`PutEventCounters`'s "did

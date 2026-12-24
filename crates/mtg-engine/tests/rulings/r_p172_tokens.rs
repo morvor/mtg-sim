@@ -342,7 +342,7 @@ fn an_adventurer_card_is_a_permanent_card_outside_the_stack() {
     cr!("716.4", "716.3");
     ruling!(
         "Promise of Aclazotz // Foul Rebirth",
-        "An adventurer card is a permanent card in every zone except the stack, as well as while on the stack if not cast as an Adventure."
+        "An adventurer card uses only its non-Adventure characteristics in every zone except the stack, as well as while on the stack if not cast as an Adventure."
     );
     supported("Promise of Aclazotz // Foul Rebirth");
     supported("Archaeomancer");

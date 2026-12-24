@@ -45,6 +45,7 @@ fn activate_scepter(t: &mut TestGame, scepter: ObjectId) {
 #[test]
 fn the_scepter_leaving_doesnt_stop_the_copy_but_the_card_leaving_exile_does() {
     cr!("607.2a", "707.12", "113.7a", "400.7");
+    rulesguru!(1348);
     ruling!(
         "Isochron Scepter",
         "If Isochron Scepter leaves the battlefield while the activated ability is on the stack, the ability can still make a copy. On the other hand, if the imprinted card leaves the exile zone while the activated ability is on the stack, the copy can't be made."
