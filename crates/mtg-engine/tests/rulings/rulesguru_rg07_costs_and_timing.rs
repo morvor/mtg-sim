@@ -15,7 +15,7 @@ use mtg_engine::*;
 
 #[test]
 fn a_borrowed_once_each_turn_ability_is_new_once_its_card_was_drawn_and_put_back() {
-    cr!("400.7", "602.5b", "121.2");
+    cr!("400.7", "602.5c", "121.2");
     rulesguru!(555);
     let mut t = game(&["Skill Borrower", "Chronatog", "Dream Cache"]);
     let borrower = t.battlefield(P0, "Skill Borrower");
@@ -364,7 +364,7 @@ fn prismatic_ending_under_thorn_of_amethyst_needs_two_colors_not_x() {
 
 #[test]
 fn a_spell_cast_for_free_still_has_its_additional_cost() {
-    cr!("118.8d", "118.9d", "601.2f");
+    cr!("118.8", "118.9d", "601.2f");
     ruling!("Magus of the Mind", "those must be paid to cast the card");
     rulesguru!(6661);
     for with_creature in [false, true] {

@@ -20,17 +20,29 @@ use mtg_engine::*;
 fn a_miracle_card_discarded_by_the_spell_that_drew_it() {
     cr!("702.94a", "603.11", "608.2c", "603.3");
     rulesguru!(278);
-    let mut t = game(&["Treva's Charm", "Metamorphosis Fanatic"]);
-    let charm = t.hand(P0, "Treva's Charm");
-    t.library_top(P0, "Metamorphosis Fanatic");
-    add_mana(&mut t, P0, "WUGBC");
-    for _ in 0..3 {
-        t.answer_yes(P0, true);
+    // Revealed as it's drawn, it's in the graveyard once the miracle trigger resolves. (With
+    // another card to discard, it's cast for its miracle cost.)
+    for other in [false, true] {
+        let mut t = game(&["Treva's Charm", "Metamorphosis Fanatic"]);
+        let charm = t.hand(P0, "Treva's Charm");
+        if other {
+            let forest = t.hand(P0, "Forest");
+            t.answer_choose(P0, &[obj(forest)]);
+        }
+        let fanatic = t.library_top(P0, "Metamorphosis Fanatic");
+        add_mana(&mut t, P0, "WUGBC");
+        for _ in 0..3 {
+            t.answer_yes(P0, true);
+        }
+        t.cast(P0, charm).modes(&[2]).go();
+        t.resolve();
+        t.settle();
+        assert_eq!(t.stack_len(), 1);
+        assert_eq!(t.in_graveyard(P0, "Metamorphosis Fanatic"), !other);
+        t.resolve_all();
+        assert_eq!(t.on_battlefield(fanatic), other);
+        assert_eq!(t.in_graveyard(P0, "Metamorphosis Fanatic"), !other);
     }
-    t.cast(P0, charm).modes(&[2]).go();
-    t.resolve_all();
-    assert!(t.in_graveyard(P0, "Metamorphosis Fanatic"));
-    assert!(t.named_on_battlefield("Metamorphosis Fanatic").is_empty());
 }
 
 #[test]
@@ -235,15 +247,17 @@ fn unsettled_mariner_triggers_for_all_the_valakut_triggers_first() {
 
 #[test]
 fn protean_thaumaturge_loses_its_ability_as_reprobation_enters() {
-    cr!("603.10", "603.6d", "613.1f");
+    cr!("603.10", "611.3b", "613.1f");
     rulesguru!(1752);
-    let mut t = game(&["Reprobation", "Protean Thaumaturge"]);
-    let thaum = t.battlefield(P0, "Protean Thaumaturge");
-    t.battlefield(P0, "Shorecomber Crab");
-    let aura = cast_out(&mut t, P0, "Reprobation", "WC", &[obj(thaum)]);
-    assert_eq!(attached_to(&t, aura), Some(obj(thaum)));
-    assert_eq!(triggered_from(&t, thaum), 0);
-    assert_eq!(t.pt(thaum), (0, 1));
+    for (aura, triggers, pt) in [("Reprobation", 0, (0, 1)), ("Pacifism", 1, (0, 4))] {
+        let mut t = game(&[aura, "Protean Thaumaturge"]);
+        let thaum = t.battlefield(P0, "Protean Thaumaturge");
+        t.battlefield(P0, "Shorecomber Crab");
+        let on = cast_out(&mut t, P0, aura, "WC", &[obj(thaum)]);
+        assert_eq!(attached_to(&t, on), Some(obj(thaum)));
+        assert_eq!(triggered_from(&t, thaum), triggers, "{aura}");
+        assert_eq!(t.pt(thaum), pt, "{aura}");
+    }
 }
 
 #[test]
@@ -418,7 +432,7 @@ fn captain_howlers_trigger_resolves_without_captain_howler() {
 
 #[test]
 fn volraths_shapeshifter_as_syr_konrad_sees_the_card_it_copies_leave() {
-    cr!("603.10a", "612.1", "608.2h");
+    cr!("603.10a", "612.6", "608.2h");
     rulesguru!(3079);
     let mut t = game(&[
         "Volrath's Shapeshifter",
@@ -479,7 +493,7 @@ fn harmonic_prodigy_doesnt_double_transluminants_delayed_trigger() {
 
 #[test]
 fn plumb_the_forbidden_is_copied_though_its_been_countered() {
-    cr!("603.12", "608.2h", "707.10");
+    cr!("603.7g", "113.7a", "608.2h", "707.10");
     rulesguru!(3677);
     let mut t = game(&["Plumb the Forbidden", "Dismiss"]);
     let bears = t.battlefield(P0, "Grizzly Bears");
