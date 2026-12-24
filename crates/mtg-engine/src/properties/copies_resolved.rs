@@ -77,10 +77,12 @@ impl Agent for Chooser {
 /// Whether the text asks something a copy answers otherwise, not having been cast or
 /// activated: what mana was spent, whether, when or from where it was cast (CR 707.10,
 /// "converge" and "sunburst" included). For the copy, the original is "another spell" its
-/// controller has cast.
+/// controller has cast; and only the original's card is in a graveyard afterwards, for a
+/// token that goes on counting the cards of that name (Sound the Call).
 fn about_the_casting(text: &str) -> bool {
     let t = text.to_lowercase();
     (t.contains("spent") && t.contains("mana"))
+        || (t.contains("it has \"this token") && t.contains("card named"))
         || ["was cast", "were cast", "cast another", "you cast it", "you cast this", "cast this spell"]
             .iter()
             .chain(&["converge", "adamant", "sunburst", "flashback", "rebound", "cipher"])

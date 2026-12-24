@@ -151,7 +151,7 @@ fn a_spell_is_offered_for_its_mutate_cost_only_with_a_creature_to_target() {
             t.battlefield(p, name);
         }
         let c = t.hand(P0, "Migratory Greathorn");
-        assert_eq!(can_cast(&mut t, P0, c, mutate), ok, "{creature:?}");
+        assert_eq!(can_cast(&mut t, P0, c, mutate.clone()), ok, "{creature:?}");
         assert!(can_cast(&mut t, P0, c, CastMethod::Normal), "{creature:?}");
     }
 }

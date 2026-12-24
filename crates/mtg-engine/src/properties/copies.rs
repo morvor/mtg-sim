@@ -882,7 +882,10 @@ fn outcome(g: &Game, subject: ObjectId) -> String {
 /// The players, permanents, public cards and stack, as text, leaving `skip` out.
 pub(super) fn board(g: &Game, skip: Option<ObjectId>) -> String {
     let name = |id: &ObjectId| -> Option<String> {
-        (Some(*id) != skip).then(|| g.obj(*id).chars.name.to_string())
+        // (The copy of a spell that ended the game is still in the graveyard: no
+        // state-based action is left to end it, CR 704.5e.)
+        (Some(*id) != skip && g.obj(*id).kind != ObjKind::SpellCopy)
+            .then(|| g.obj(*id).chars.name.to_string())
     };
     let mut out = String::new();
     for p in &g.players {

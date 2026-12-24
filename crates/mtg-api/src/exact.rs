@@ -413,7 +413,10 @@ fn activation_reasons(g: &Game, p: PlayerId, b: &Board, src: ObjectId, a: &Abili
     if anyone {
         r.soft.push("who may activate it");
     } else if who != p {
-        if b.says(&["may activate", "can activate"]) || b.effect(&["activat"]) {
+        // (Piracy: "you may tap lands you don't control for mana".)
+        if b.says(&["may activate", "can activate", "may tap"])
+            || b.effect(&["activat", "tapformana"])
+        {
             r.soft.push("another player's ability, unless something allows it");
         } else {
             r.hard.push("another player's ability (602.2)");
@@ -532,6 +535,32 @@ fn activation_reasons(g: &Game, p: PlayerId, b: &Board, src: ObjectId, a: &Abili
     let yours = text.contains("activate only during your turn");
     if yours && g.turn.active != p {
         r.hard.push("only during your turn (602.5b)");
+    }
+    // Rules the word before the ability adds to it. Something may allow activating exhaust
+    // abilities again (CR 702.177b), or change what has attacked.
+    let begins = |w: &str| text.starts_with(w);
+    let so_far = |m: &std::collections::BTreeMap<u64, u32>| m.get(&a.uid).copied().unwrap_or(0);
+    if begins("max speed") && g.player(p).speed != Some(4) {
+        r.hard.push("without max speed (702.178a)");
+    }
+    if begins("solved") && !o.solved {
+        r.hard.push("the Case isn't solved (702.169d)");
+    }
+    if (begins("exhaust") || begins("power-up")) && so_far(&o.activations) > 0 {
+        r.soft.push("activated once already (702.177a, 702.193a)");
+    }
+    if begins("boast") {
+        if so_far(&o.activations_this_turn) > 0 {
+            r.hard.push("activated once this turn (602.5b)");
+        }
+        r.soft.push("boast: only if it attacked this turn (702.142a)");
+    }
+    if begins("forecast") {
+        if g.turn.active != p || g.turn.step != Step::Upkeep {
+            r.hard.push("forecast: only during your upkeep (702.57b)");
+        } else if so_far(&o.activations_this_turn) > 0 {
+            r.hard.push("activated once this turn (602.5b)");
+        }
     }
     let limits = ["activate only", "activate no more", "activate this ability only"];
     if limits.iter().any(|w| text.contains(w))

@@ -322,13 +322,17 @@ impl Game {
         self.post_replacement_effects.split_off(queued)
     }
 
-    /// The players who lost at the same time leave the game together (CR 800.4a): their
-    /// objects leave unless the game is over, with no team left to play on (CR 104.4a) —
-    /// whatever the seats of the players who lost.
+    /// The players who lost at the same time, or for whom the game is a draw at the same time
+    /// (CR 104.5), leave the game together (CR 800.4a): their objects leave unless the game
+    /// is over, with no other team left to play on (CR 104.2a, 104.4a) —
+    /// whatever the seats of the players who leave.
     pub(crate) fn finish_leaving(&mut self) {
         let leaving = std::mem::take(&mut self.end.leaving);
         if leaving.is_empty() {
             return;
+        }
+        for p in &leaving {
+            self.players[p.idx()].left_game = true;
         }
         let teams: BTreeSet<u8> = self
             .players_in_game()
@@ -337,7 +341,6 @@ impl Game {
             .collect();
         for p in leaving {
             if teams.len() <= 1 {
-                self.players[p.idx()].left_game = true;
                 crate::facedown::reveal_all(self, Some(p));
             } else {
                 self.after_player_leaves(p);
@@ -490,9 +493,12 @@ impl Game {
         for &p in &all {
             self.end.drew.insert(p);
             self.log(|_g| format!("the game is a draw for {p}"));
-            self.after_player_leaves(p);
+            self.end.leaving.push(p);
         }
-        self.check_game_over();
+        if !self.losing_simultaneously {
+            self.finish_leaving();
+            self.check_game_over();
+        }
     }
 
     /// In a tournament, a judge's penalty makes a player lose the game (CR 104.3k). Like

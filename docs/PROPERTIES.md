@@ -405,7 +405,8 @@ Engine, Twincast) resolves in its place. With the same choices, the two boards m
 
 **Allowed differences.** The original spell's card. Spells and abilities whose text asks how they were cast
 or activated or what mana was spent aren't compared: a copy wasn't cast (CR 707.10), and "another spell you've
-cast" includes, for a copy, the original (Burrog Barrage).
+cast" includes, for a copy, the original (Burrog Barrage); so does
+a token that counts the cards of the spell's name in graveyards, where the copy leaves none (Sound the Call).
 
 Property 5 also copies planeswalkers and battles with a Clone-like card now, not only as tokens.
 
