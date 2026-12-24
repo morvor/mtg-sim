@@ -38,15 +38,13 @@ fn it() -> Sel {
 fn enters_rider(x: &str) -> Option<(Effect, bool)> {
     let (x, ty) = match x
         .strip_suffix(" in addition to its other types")
-        .and_then(|r| r.rsplit_once(" and is a "))
-    {
+        .and_then(|r| {
+            r.rsplit_once(" and is a ")
+                .or_else(|| r.rsplit_once(" and is an "))
+        }) {
         Some((head, ty)) => {
-            let mut t = ty.chars();
-            let ty: String = t.next()?.to_uppercase().chain(t).collect();
-            if !crate::types::is_creature_type(&ty) {
-                return None;
-            }
-            (head, Some(ty))
+            let ty = crate::types::creature_type_from_word(ty)?;
+            (head, Some(ty.to_string()))
         }
         None => (x, None),
     };

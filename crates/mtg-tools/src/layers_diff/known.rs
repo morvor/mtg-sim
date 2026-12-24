@@ -26,23 +26,6 @@ fn object<'a>(state: &'a J, id: &str) -> Option<&'a J> {
         .find(|o| o["id"].as_str() == Some(id))
 }
 
-/// The objects whose "full text" the object's own abilities give it (612.6).
-fn full_text_sources<'a>(state: &'a J, o: &'a J) -> Vec<&'a J> {
-    let mut out = Vec::new();
-    for a in o["printed"]["abilities"].as_array().into_iter().flatten() {
-        for e in a["effects"].as_array().into_iter().flatten() {
-            for m in e["mods"].as_array().into_iter().flatten() {
-                if let Some(of) = m["full_text"]["of"].as_str() {
-                    if let Some(x) = object(state, of) {
-                        out.push(x);
-                    }
-                }
-            }
-        }
-    }
-    out
-}
-
 /// A field's value as a list of lowercase strings.
 fn list(v: &J) -> Vec<String> {
     v.as_array()
@@ -103,9 +86,6 @@ fn static_effects(state: &J, resolved: bool) -> Vec<&J> {
 /// this disagreement, if one does.
 pub fn reading(state: &J, computed: &ComputedState, m: &Mismatch) -> Option<&'static str> {
     let o = object(state, &m.object)?;
-    if full_text_undefined_mana_cost(state, o, m) {
-        return Some("full-text-undefined-mana-cost");
-    }
     if text_shared_by_abilities(state, o, m) {
         return Some("harness: text shared by abilities compiled from one sentence");
     }
@@ -113,38 +93,6 @@ pub fn reading(state: &J, computed: &ComputedState, m: &Mismatch) -> Option<&'st
         return Some("subtype-gained-only-if-it-corresponds-as-the-effect-begins");
     }
     None
-}
-
-/// Volrath's Shapeshifter taking the full text of a card with no mana cost: the engine
-/// keeps its own mana cost (the 2004 ruling, register `full-text-undefined-mana-cost`), the
-/// reference takes none (612.6's words). Recognized when the engine's colors are exactly
-/// the reference's plus those of the object's own mana cost.
-fn full_text_undefined_mana_cost(state: &J, o: &J, m: &Mismatch) -> bool {
-    if m.field != "colors"
-        || !full_text_sources(state, o)
-            .iter()
-            .any(|x| x["printed"].get("mana_cost").is_none())
-    {
-        return false;
-    }
-    let own: Vec<String> = o["printed"]["mana_cost"]
-        .as_str()
-        .map(mtg_layers_ref::mana::colors)
-        .unwrap_or_default()
-        .iter()
-        .filter_map(|c| serde_json::to_value(c).ok())
-        .filter_map(|c| c.as_str().map(str::to_lowercase))
-        .collect();
-    let mut expected = list(&m.reference);
-    for c in own {
-        if !expected.contains(&c) {
-            expected.push(c);
-        }
-    }
-    expected.sort();
-    let mut engine = list(&m.engine);
-    engine.sort();
-    engine != list(&m.reference) && engine == expected
 }
 
 /// Harness limitation, not a reading: one sentence compiled into several abilities that
@@ -283,16 +231,10 @@ mod tests {
     /// Each reading explains its own board.
     #[test]
     fn the_readings_explain_their_boards() {
-        for (label, id) in [
-            (
-                "Volrath's Shapeshifter on Dryad Arbor",
-                "full-text-undefined-mana-cost",
-            ),
-            (
-                "reading 11: every creature type given to a noncreature",
-                "subtype-gained-only-if-it-corresponds-as-the-effect-begins",
-            ),
-        ] {
+        for (label, id) in [(
+            "reading 11: every creature type given to a noncreature",
+            "subtype-gained-only-if-it-corresponds-as-the-effect-begins",
+        )] {
             let (state, observed) = board(label);
             let out = compare(&state, &observed).unwrap();
             assert!(out.mismatches.is_empty(), "{label}: {:?}", out.mismatches);
@@ -324,12 +266,29 @@ mod tests {
             .any(|m| m.object == trop && m.field == "subtypes"));
     }
 
-    /// Volrath's Shapeshifter's colors differing otherwise than by its own mana cost's.
+    /// Boards on which the engine follows readings the user changed on Dec 23, as the
+    /// reference does: nothing to explain.
     #[test]
-    fn other_color_differences_on_the_shapeshifter_are_not_explained() {
+    fn the_engine_and_the_reference_agree_on_readings_changed_since() {
+        for label in [
+            "Volrath's Shapeshifter on Dryad Arbor",
+            "Angry Mob and Gaea's Liege under an older Godhead of Awe",
+            "Bludgeon Brawl and other artifact types",
+        ] {
+            let (state, observed) = board(label);
+            let out = compare(&state, &observed).unwrap();
+            assert!(out.mismatches.is_empty(), "{label}: {:?}", out.mismatches);
+            assert!(out.known.is_empty(), "{label}: {:?}", out.known);
+        }
+    }
+
+    /// The Shapeshifter keeping its own mana cost's blue (the engine's reading until Dec 23,
+    /// register `full-text-undefined-mana-cost`) isn't explained away.
+    #[test]
+    fn color_differences_on_the_shapeshifter_are_not_explained() {
         let (state, mut observed) = board("Volrath's Shapeshifter on Dryad Arbor");
         let id = id_named(&observed, "Dryad Arbor");
-        observed[&id]["colors"] = json!(["blue"]);
+        observed[&id]["colors"] = json!(["blue", "green"]);
         let out = compare(&state, &observed).unwrap();
         assert!(out.known.is_empty(), "{:?}", out.known);
         assert_eq!(out.mismatches.len(), 1);

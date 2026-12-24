@@ -188,7 +188,7 @@ fn landwalk_checks_the_defending_players_lands() {
     let mut mine = s.clone();
     add(&mut mine, [land(30, P1, &["Island"])]);
     assert!(can_block(&mine, creature(20, P2, 2, 2)));
-    // Nonbasic landwalk: "without the specified supertype".
+    // Nonbasic landwalk: "without the specified type or supertype" (702.14c).
     let s = attacker_with(
         &[Ability::Landwalk(Filter::Not(Box::new(Filter::Supertype(
             "Basic".into(),

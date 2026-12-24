@@ -273,20 +273,75 @@ fn dracoplasm_gets_the_total_power_and_toughness_of_the_sacrificed_creatures() {
 
 #[test]
 fn angry_mob_counts_opposing_swamps_only_during_your_turn() {
-    cr!("613.4b", "604.3a");
+    cr!("604.3", "604.3a", "208.2a", "113.2c");
     interp!("conditional-pt-setting-not-cda");
     supported("Angry Mob");
     let mut t = TestGame::new(2);
     let mob = t.battlefield(P0, "Angry Mob");
     t.lands(P1, "Swamp", 3);
     t.lands(P0, "Swamp", 1);
+    // One characteristic-defining ability: the same in every zone.
+    let elsewhere = [
+        t.hand(P0, "Angry Mob"),
+        t.graveyard(P0, "Angry Mob"),
+        t.exile(P0, "Angry Mob"),
+        t.library_top(P0, "Angry Mob"),
+    ];
+    // P1's Mob: it isn't P1's turn.
+    let theirs = t.graveyard(P1, "Angry Mob");
+    t.g.recompute();
     assert_eq!(t.pt(mob), (5, 5));
-    // Not a characteristic-defining ability (CR 604.3a(5)): outside the battlefield,
-    // during your turn too, it's 2/2.
-    let in_hand = t.hand(P0, "Angry Mob");
-    assert_eq!(t.pt(in_hand), (2, 2));
-    t.advance_to(P1, Step::PrecombatMain);
+    for id in elsewhere {
+        assert_eq!(t.pt(id), (5, 5), "{:?}", t.zone(id));
+    }
+    assert_eq!(t.pt(theirs), (2, 2));
+    t.advance_to(P1, Step::Upkeep);
     assert_eq!(t.pt(mob), (2, 2));
+    for id in elsewhere {
+        assert_eq!(t.pt(id), (2, 2), "{:?}", t.zone(id));
+    }
+    // P0 controls a Swamp.
+    assert_eq!(t.pt(theirs), (3, 3));
+}
+
+/// Angry Mob's ability applies in layer 7a, before an effect that sets power and toughness
+/// in layer 7b, even an older one.
+#[test]
+fn an_older_effect_that_sets_base_power_and_toughness_overrides_angry_mob() {
+    cr!("613.4a", "613.4b", "613.3");
+    interp!("conditional-pt-setting-not-cda");
+    supported("Godhead of Awe");
+    let mut t = TestGame::new(2);
+    t.lands(P1, "Swamp", 3);
+    t.lands(P0, "Forest", 4);
+    t.battlefield(P1, "Godhead of Awe");
+    let mob = t.battlefield(P0, "Angry Mob");
+    let liege = t.battlefield(P0, "Gaea's Liege");
+    t.g.recompute();
+    assert_eq!(t.pt(mob), (1, 1));
+    assert_eq!(t.pt(liege), (1, 1));
+}
+
+/// "Create a token that's a copy of it, except it's a 4/4 black Zombie" (The Scarab God):
+/// the token doesn't have the ability that defines the copied card's power and toughness.
+#[test]
+fn a_copy_given_power_and_toughness_lacks_angry_mobs_ability() {
+    cr!("707.9d", "604.3a");
+    interp!("conditional-pt-setting-not-cda");
+    supported("The Scarab God");
+    for name in ["Angry Mob", "Gaea's Liege"] {
+        let mut t = TestGame::new(2);
+        t.lands(P1, "Swamp", 5);
+        t.lands(P0, "Forest", 7);
+        let god = t.battlefield(P0, "The Scarab God");
+        let dead = t.graveyard(P0, name);
+        t.lands(P0, "Watery Grave", 4);
+        t.activate(P0, god, 0, &[Entity::Object(dead)]).unwrap();
+        t.resolve_all();
+        let token = t.named_on_battlefield(name)[0];
+        assert!(t.obj_now(token).is_token());
+        assert_eq!(t.pt(token), (4, 4), "{name}");
+    }
 }
 
 #[test]

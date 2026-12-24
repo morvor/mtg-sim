@@ -6,16 +6,16 @@ Every judgment call the engine makes about the rules (a reading of an ambiguous 
 
 Sections:
 
-- [Decided by the user](#decided-by-the-user) (143): the user chose the reading, newest first, by date: the user's own words where the entry quotes them, the reading chosen, the alternatives not chosen, and marks of low confidence ("for now", "not sure", "tentatively", ...) or of being on the "Revisit later" list.
+- [Decided by the user](#decided-by-the-user) (145): the user chose the reading, newest first, by date: the user's own words where the entry quotes them, the reading chosen, the alternatives not chosen, and marks of low confidence ("for now", "not sure", "tentatively", ...) or of being on the "Revisit later" list.
 - [Decided by the sources](#decided-by-the-sources) (60): a Wizards ruling, a rule of the Comprehensive Rules or a dated change answers the question, and the entry says so; one line each, with that basis.
 - [Decided by the coordinator or a worker](#decided-by-the-coordinator-or-a-worker) (115): everything else decided: calls the coordinator, a worker or a review made, most of them defaults for choices an agent leaves unanswered. Those whose entry names no decider are listed apart; one line each, with the entry's reasoning.
 - [Provisional](#provisional) (47): calls a reasonable judge could make the other way, awaiting the user.
 - [Revisit later](#revisit-later) (11): readings the user accepted for now but wants to look at again before the project is called done, copied from the finish-line plan.
-- [Ruling discrepancies](#ruling-discrepancies) (94): Wizards rulings the engine doesn't follow in full, or tests on another card than the one the data attaches them to, by kind and review status; a human checks each and reports the erroneous ones to Wizards.
+- [Ruling discrepancies](#ruling-discrepancies) (96): Wizards rulings the engine doesn't follow in full, or tests on another card than the one the data attaches them to, by kind and review status; a human checks each and reports the erroneous ones to Wizards.
 - [Policies the user set](#policies-the-user-set) (12): standing rules the user set for whole classes of cases (which source wins, who chooses), drawn from their register entries: the user-decided entries of kind policy whose Affects line names more than one case.
 - [Needs a source line](#needs-a-source-line) (0): decided entries whose words about who decided this file can't read; they need a "Decided by ..." line in the usual form, and are never guessed.
 
-365 register entries: 143 decided by the user, 60 by the sources, 115 by the coordinator or a worker (1 of them naming no decider), 47 provisional, 0 needing a source line.
+367 register entries: 145 decided by the user, 60 by the sources, 115 by the coordinator or a worker (1 of them naming no decider), 47 provisional, 0 needing a source line.
 
 ## Decided by the user
 
@@ -23,6 +23,22 @@ Newest first. "The user" quotes the user's words as the entry records them; "Rea
 
 ### Dec 23
 
+- **`conditional-pt-setting-not-cda`**: Two sentences that set a creature's power and toughness under opposite conditions (Angry Mob, Gaea's Liege) are one characteristic-defining ability (interpretation, [characteristics-layers](interpretations/characteristics-layers.md#conditional-pt-setting-not-cda-two-sentences-that-set-a-creatures-power-and-toughness-under-opposite-conditions-angry-mob-gaeas-liege-are-one-characteristic-defining-ability))
+  - The user: "I agree with all recommendations here"
+  - Reading chosen: The paragraph is one ability (113.2c), and it always sets the values: only which value depends on the condition, so 604.3a(5) doesn't exclude it. It applies in layer 7a and functions in every zone (208.2a). …
+  - Alternatives not chosen: Conditional setting effects (the user's decision of Nov 4, and the engine's reading until Dec 23): two static abilities, each with its condition, setting power and toughness in layer 7b while the creature is on the battlefield; elsewhere * is 0 (Angry Mob 2/2, Gaea's Liege 0/0), and an older effect that sets base power and toughness is overridden by them.
+- **`full-text-undefined-mana-cost`**: An object given the "full text" of a card with no mana cost has no mana cost, mana value 0 and only that card's colors (interpretation, [characteristics-layers](interpretations/characteristics-layers.md#full-text-undefined-mana-cost-an-object-given-the-full-text-of-a-card-with-no-mana-cost-has-no-mana-cost-mana-value-0-and-only-that-cards-colors))
+  - The user: "I agree with all recommendations here"
+  - Reading chosen: 612.6 replaces the text that represents its mana cost and its color indicator, and the card's has nothing there: the Shapeshifter's mana value is 0 (202.3a) and it's only green, from the color indicator (202.2e). …
+  - Alternatives not chosen: It keeps {1}{U}{U} (mana value 3) and takes the card's color indicator, so it's blue and green (the user's decision of Nov 5, and the engine's reading until Dec 23): the first ruling, applied to the text 612.6 lists. …
+- **`returned-permanent-is-the-type-whenever-it-can-be`**: A God returned "as a Zombie" without enough devotion is a Zombie whenever it's a creature (interpretation, [characteristics-layers](interpretations/characteristics-layers.md#returned-permanent-is-the-type-whenever-it-can-be-a-god-returned-as-a-zombie-without-enough-devotion-is-a-zombie-whenever-its-a-creature))
+  - The user: "16-20 all look good"
+  - Reading chosen: What a resolving spell or ability says a permanent it puts onto the battlefield "is" (611.2e) applies as the permanent enters and for as long as it's there, with 205.3d checked continuously: Heliod isn't a Zombie while it isn't a creature, is one once devotion reaches five, and stops and starts again with it. …
+  - Alternatives not chosen: (A) It never is: the subtype is lost for good because Heliod wasn't a creature as the effect began (the engine's reading from Nov 19 until Dec 23, as part of `subtype-gained-only-if-it-corresponds-as-the-effect-begins`). …
+- **`equipment-replaces-other-artifact-types`**: "Is an Equipment", without "in addition to its other types", replaces the artifact's other artifact types (Bludgeon Brawl) (interpretation, [characteristics-layers](interpretations/characteristics-layers.md#equipment-replaces-other-artifact-types-is-an-equipment-without-in-addition-to-its-other-types-replaces-the-artifacts-other-artifact-types-bludgeon-brawl))
+  - The user: "25 should be changed but noted as a contradiction between the CR and the ruling, but all of the others are correct"
+  - Reading chosen: The Equipment type replaces the artifact's other artifact types (205.3g): a Treasure is no longer a Treasure ("Sacrifice five Treasures" doesn't find it), a Food no longer a Food, a Vehicle no longer a Vehicle until it becomes a creature, when Bludgeon Brawl stops applying. …
+  - Alternatives not chosen: The artifacts keep their other artifact types (the engine's reading until Dec 23): the card's own ruling, and Dan Lewis's identical one, right for its "in addition to their other types".
 - **`static-effect-continuing-after-its-source-leaves-keeps-its-objects`**: Titania's Song's effect, continuing after the Song leaves the battlefield, applies to every noncreature artifact until end of turn, newcomers included (interpretation, [characteristics-layers](interpretations/characteristics-layers.md#static-effect-continuing-after-its-source-leaves-keeps-its-objects-titanias-songs-effect-continuing-after-the-song-leaves-the-battlefield-applies-to-every-noncreature-artifact-until-end-of-turn-newcomers-included))
   - The user: "Change all three"
   - Reading chosen: It applies to every noncreature artifact at each moment until end of turn; the user: "Change all three" (this is one of the three). It's still the static ability's effect, so it isn't locked in (611.3a): only its duration is the card's own. …
@@ -226,7 +242,7 @@ Newest first. "The user" quotes the user's words as the entry records them; "Rea
   - The user: "I think I like the alternative better here - the terror of towashi's ruling applies to a different case where the target is still a creature upon resolution. In the case we're describing, the target is not a creature on resolution, and therefore can't gain the type to begin with"
   - Low confidence: "low confidence" (...called this decision "one of the more low confidence ones I've made": one of their lower-confidence decisions,...); on the "Revisit later" list
   - Reading chosen: The subtypes (and "every creature type") a resolving spell's or ability's continuous effect adds that don't correspond to one of the object's types as the effect begins are never gained by that effect, for its whole duration, even if the object gets that card type later. …
-  - Alternatives not chosen: 205.3d checked continuously for every effect (the engine's reading until Nov 19): Shadow Puppeteers' Dragon type appears once the Vehicle is crewed, and Terror of Towashi makes a returned Heliod, God of the Sun a Phyrexian once its devotion makes it a creature.
+  - Alternatives not chosen: 205.3d checked continuously for every effect (the engine's reading until Nov 19): Shadow Puppeteers' Dragon type appears once the Vehicle is crewed. Until Dec 23 this entry's reading also covered what a spell or ability says a permanent it puts onto the battlefield "is", so a Theros God returned without enough devotion never became a Zombie or a Phyrexian.
 - **`block-count-triggers-at-the-nth-block`**: "Blocks N or more" and "becomes blocked by N or more" trigger when a block brings the number to N (interpretation, [combat](interpretations/combat.md#block-count-triggers-at-the-nth-block-blocks-n-or-more-and-becomes-blocked-by-n-or-more-trigger-when-a-block-brings-the-number-to-n))
   - The user: "I think I agree with the engine recommendation here, but I'm really not sure"
   - Low confidence: "tentative" (Decided by the user, Nov 19. Accepted tentatively ("I think I agree with the engine recommendation here,...); on the "Revisit later" list
@@ -384,9 +400,6 @@ Newest first. "The user" quotes the user's words as the entry records them; "Rea
 
 ### Nov 5
 
-- **`full-text-undefined-mana-cost`**: An object given the "full text" of a card with no mana cost keeps its own mana cost, and its color comes from that mana cost and the card's color indicator (interpretation, [characteristics-layers](interpretations/characteristics-layers.md#full-text-undefined-mana-cost-an-object-given-the-full-text-of-a-card-with-no-mana-cost-keeps-its-own-mana-cost-and-its-color-comes-from-that-mana-cost-and-the-cards-color-indicator))
-  - Reading chosen: It keeps {1}{U}{U} (mana value 3) and takes the card's color indicator, so it's the colors of both: blue (its mana cost, 202.2) and green (the indicator, 202.2e).
-  - Alternatives not chosen: (A) Only the card's colors (green): the second ruling ("uses the listed characteristics, including color") and the reminder text ("This creature has that card's name, mana cost, color, ...") can be read as giving it the card's color outright; but 612.6 lists what the full text replaces (name, mana cost, color indicator, power, toughness and the text box and type line), color isn't among them, and color is derived from the mana cost and color indicator the object then has (202.2, 202.2e); for …
 - **`room-door-unlock-timestamp`**: A Room door unlocked after the permanent entered has its static abilities' effects timestamped from the unlocking (deviation, [characteristics-layers](interpretations/characteristics-layers.md#room-door-unlock-timestamp-a-room-door-unlocked-after-the-permanent-entered-has-its-static-abilities-effects-timestamped-from-the-unlocking))
   - Reading chosen: A knowing deviation from literal 613.7a in favour of the two rulings: the static abilities of a half unlocked after the permanent entered have the later of the permanent's timestamp and the moment that door was (last) unlocked, in layers and in rule-modifying effects alike. …
   - Alternatives not chosen: (1) The literal 613.7a reading: the permanent's own timestamp for both halves, so an effect that began between the Room entering and the unlocking applies after the door's effect, the opposite of both rulings. …
@@ -463,9 +476,6 @@ Newest first. "The user" quotes the user's words as the entry records them; "Rea
 
 ### Nov 4
 
-- **`conditional-pt-setting-not-cda`**: "During your turn, ~'s power and toughness are each ... During turns other than yours, ... each 2" sets power and toughness in layer 7b on the battlefield (interpretation, [characteristics-layers](interpretations/characteristics-layers.md#conditional-pt-setting-not-cda-during-your-turn-s-power-and-toughness-are-each--during-turns-other-than-yours--each-2-sets-power-and-toughness-in-layer-7b-on-the-battlefield))
-  - Reading chosen: Conditional setting effects: two static abilities, each with its condition ("it's your turn" / "it isn't"), setting power and toughness in layer 7b while the creature is on the battlefield; elsewhere it has its printed 2+* with * as 0 (2/2). …
-  - Alternatives not chosen: One characteristic-defining ability whose value depends on whose turn it is (layer 7a, in every zone): an earlier-timestamped "becomes 0/1" effect (layer 7b) would then override it instead of being overridden by it, and in other zones it would count opposing Swamps during your turn.
 - **`control-gain-prohibition-before-controller`**: "Other players can't gain control of [them]" stops changes of control away from the permanent's controller, judged as that player controls it (interpretation, [characteristics-layers](interpretations/characteristics-layers.md#control-gain-prohibition-before-controller-other-players-cant-gain-control-of-them-stops-changes-of-control-away-from-the-permanents-controller-judged-as-that-player-controls-it))
   - Reading chosen: A control-changing effect (layer 2) doesn't give a permanent to a player when the prohibition applies to it as its controller before that change sees it: the prohibition's controller controlled it, it matches "noncreature artifacts you control" with that controller, and the new controller is another player. …
   - Alternatives not chosen: (A) Re-evaluate in every layer pass whether the original owner would control it without the effect, which would hand the artifact back as soon as Guardian Beast untaps, as though the opponent's effect stopped; (B) apply the prohibition only as a control-changing effect begins (an Aura's static "you control enchanted artifact" never "begins" in that sense, so it would never be stopped).
@@ -659,7 +669,7 @@ The basis is the entry's sentence that names the source.
 - **`default-mulligan-keep`**: A default mulligan decision keeps; the default bottom cards are the first ones offered ([decisions-policies](interpretations/decisions-policies.md#default-mulligan-keep-a-default-mulligan-decision-keeps-the-default-bottom-cards-are-the-first-ones-offered)). Decided: Decided by the worker of item interpretation-register (Oct 21) as it registered the engine's existing default, accepted by its review; checked by decision-audit-1 (Nov 20). Basis: Keeping is the choice that ends the procedure; the engine makes no strategic choices.
 - **`default-yes-no`**: A default yes/no answer does what "you may" offers but doesn't pay optional costs ([decisions-policies](interpretations/decisions-policies.md#default-yes-no-a-default-yesno-answer-does-what-you-may-offers-but-doesnt-pay-optional-costs)). Decided: Decided by the worker of item interpretation-register (Oct 21) as it registered the engine's existing default, accepted by its review; checked by decision-audit-1 (Nov 20). Basis: The defaults stand in for an uninterested player: take free value, don't spend resources.
 - **`default-first-listed-choice`**: Default choices take the first listed options: objects, options, targets, modes, casting method, replacement effect ([decisions-policies](interpretations/decisions-policies.md#default-first-listed-choice-default-choices-take-the-first-listed-options-objects-options-targets-modes-casting-method-replacement-effect)). Decided: Decided by the worker of item interpretation-register (Oct 21) as it registered the engine's existing default, accepted by its review; extended by items rulings-P066 (Oct 29) and ruling-conflicts-8 (Nov 13), checked by decision-audit-1 (Nov 20), extended again in the review of mutation-2 (replacement.rs, Nov 22), and the "you may choose two" default, the engine's already, written down by … Basis: Deterministic, always legal, and with "the minimum" the least commitment the rules allow.
-- **`default-cost-helpers`**: Costs paid with permanents or cards (convoke, delve, improvise, crew, ...) use them only as needed by default ([decisions-policies](interpretations/decisions-policies.md#default-cost-helpers-costs-paid-with-permanents-or-cards-convoke-delve-improvise-crew--use-them-only-as-needed-by-default)). Decided: Decided by the worker of item interpretation-register (Oct 21) as it registered the engine's existing default, accepted by its review; extended in the review of rulings-P173 (Nov 19), checked by decision-audit-1 (Nov 20), and extended by items small-fixes-8 (Nov 20) and diff-triage-1 (Dec 23), each accepted by its review. Basis: The least commitment that pays the cost, like `automatic-mana-payment`. …
+- **`default-cost-helpers`**: Costs paid with permanents or cards (convoke, delve, improvise, crew, ...) use them only as needed by default ([decisions-policies](interpretations/decisions-policies.md#default-cost-helpers-costs-paid-with-permanents-or-cards-convoke-delve-improvise-crew--use-them-only-as-needed-by-default)). Decided: Decided by the worker of item interpretation-register (Oct 21) as it registered the engine's existing default, accepted by its review; extended in the review of rulings-P173 (Nov 19), checked by decision-audit-1 (Nov 20), and extended by items small-fixes-8 (Nov 20), diff-triage-1 (Dec 23) and leftovers-dec23-1 (Dec 23, (4)), each accepted by its review. Basis: The least commitment that pays the cost, like `automatic-mana-payment`. …
 - **`default-optional-costs-declined`**: Optional additional costs aren't paid by default ([decisions-policies](interpretations/decisions-policies.md#default-optional-costs-declined-optional-additional-costs-arent-paid-by-default)). Decided: Decided by the worker of item interpretation-register (Oct 21) as it registered the engine's existing default, accepted by its review; checked by decision-audit-1 (Nov 20). Basis: Same rule as `default-yes-no`: don't spend resources by default.
 - **`default-numbers`**: A default X for a spell is the greatest affordable; other numbers default to the least allowed ([decisions-policies](interpretations/decisions-policies.md#default-numbers-a-default-x-for-a-spell-is-the-greatest-affordable-other-numbers-default-to-the-least-allowed)). Decided: Decided by the worker of item interpretation-register (Oct 21) as it registered the engine's existing default, accepted by its review; extended by item p005-flagged-bugs (Nov 5) and in the review of rulings-P167 (Nov 19); checked by decision-audit-1 (Nov 20); its implementation corrected by the review of mutation-2's casting.rs fresh sample (Dec 5), with no change to the policy … Basis: Casting an X spell signals intent to use it; for the other numbers, spend least.
 - **`default-order-as-listed`**: Default orderings keep the listed order (triggers: the first listed goes on the stack first) ([decisions-policies](interpretations/decisions-policies.md#default-order-as-listed-default-orderings-keep-the-listed-order-triggers-the-first-listed-goes-on-the-stack-first)). Decided: Decided by the worker of item interpretation-register (Oct 21) as it registered the engine's existing default, accepted by its review; checked by decision-audit-1 (Nov 20). Basis: Deterministic and neutral.
@@ -946,11 +956,11 @@ From [`docs/RULING_DISCREPANCIES.md`](RULING_DISCREPANCIES.md), where each entry
 | template error | 13 | 1 | 0 | 0 | 14 |
 | copying error | 5 | 0 | 0 | 0 | 5 |
 | misattached | 13 | 0 | 0 | 0 | 13 |
-| inconsistent | 7 | 0 | 0 | 1 | 8 |
-| outdated | 43 | 0 | 0 | 0 | 43 |
+| inconsistent | 7 | 1 | 0 | 1 | 9 |
+| outdated | 43 | 1 | 0 | 0 | 44 |
 | narrower than stated | 8 | 0 | 0 | 0 | 8 |
 | misleading | 2 | 1 | 0 | 0 | 3 |
-| all | 91 | 2 | 0 | 1 | 94 |
+| all | 91 | 4 | 0 | 1 | 96 |
 
 ### Template error (14)
 
@@ -999,7 +1009,7 @@ From [`docs/RULING_DISCREPANCIES.md`](RULING_DISCREPANCIES.md), where each entry
 | [Secret Arcade // Dusty Parlor: Séance Board's morbid ruling](RULING_DISCREPANCIES.md#secret-arcade--dusty-parlor-séance-boards-morbid-ruling) | open for review | Secret Arcade // Dusty Parlor | 2024-09-20 |
 | [Survey Mechan: Susur Secundi, Void Altar's ruling about its last ability](RULING_DISCREPANCIES.md#survey-mechan-susur-secundi-void-altars-ruling-about-its-last-ability) | open for review | Survey Mechan | 2025-07-25 |
 
-### Inconsistent (8)
+### Inconsistent (9)
 
 | Entry | Status | Card | Ruling date |
 |---|---|---|---|
@@ -1011,8 +1021,9 @@ From [`docs/RULING_DISCREPANCIES.md`](RULING_DISCREPANCIES.md), where each entry
 | [Cleric Class and Reanimate: "its" read on the battlefield and in the graveyard](RULING_DISCREPANCIES.md#cleric-class-and-reanimate-its-read-on-the-battlefield-and-in-the-graveyard) | confirmed | Cleric Class, Reanimate | 2021-07-23, 2025-09-19 |
 | [Chaotic Transformation: "that player first chooses" the order of their own exiled permanents' processes](RULING_DISCREPANCIES.md#chaotic-transformation-that-player-first-chooses-the-order-of-their-own-exiled-permanents-processes) | open for review | Chaotic Transformation | 2022-09-09 |
 | [Thieves' Auction: whether an Aura with nothing to enchant can be chosen](RULING_DISCREPANCIES.md#thieves-auction-whether-an-aura-with-nothing-to-enchant-can-be-chosen) | open for review | Thieves' Auction | 2004-10-04, 2005-08-01 |
+| [Bludgeon Brawl: "The affected artifacts retain their other types"](RULING_DISCREPANCIES.md#bludgeon-brawl-the-affected-artifacts-retain-their-other-types) | decided | Bludgeon Brawl | 2011-06-01 |
 
-### Outdated (43)
+### Outdated (44)
 
 | Entry | Status | Card | Ruling date |
 |---|---|---|---|
@@ -1059,6 +1070,7 @@ From [`docs/RULING_DISCREPANCIES.md`](RULING_DISCREPANCIES.md), where each entry
 | [Uvilda, Dean of Perfection: "hone counter" for "refine counter"](RULING_DISCREPANCIES.md#uvilda-dean-of-perfection-hone-counter-for-refine-counter) | open for review | Uvilda, Dean of Perfection // Nassari, Dean of Expression | 2021-04-16 |
 | [Swift Reckoning: "you need two other instant and/or sorcery cards" to cast it from a graveyard as though it had flash](RULING_DISCREPANCIES.md#swift-reckoning-you-need-two-other-instant-andor-sorcery-cards-to-cast-it-from-a-graveyard-as-though-it-had-flash) | open for review | Swift Reckoning | 2018-12-07 |
 | [Settle the Wreckage: a commander that "didn't end up in exile"](RULING_DISCREPANCIES.md#settle-the-wreckage-a-commander-that-didnt-end-up-in-exile) | open for review | Settle the Wreckage | 2017-09-29, 2026-06-29 |
+| [Volrath's Shapeshifter: "those characteristics are not acquired"](RULING_DISCREPANCIES.md#volraths-shapeshifter-those-characteristics-are-not-acquired) | decided | Volrath's Shapeshifter | 2004-10-04 |
 
 ### Narrower than stated (8)
 

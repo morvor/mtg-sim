@@ -163,6 +163,20 @@ pub fn assert_interpretation_exists(id: &str) {
 /// Every id cited by `interp!("<id>", ...)` in the `.rs` files under `dirs` (recursively),
 /// outside `//` comments: (id, file, line).
 pub fn citations(dirs: &[PathBuf]) -> Vec<(String, PathBuf, usize)> {
+    let mut out = Vec::new();
+    for f in rust_files(dirs) {
+        let text = std::fs::read_to_string(&f).unwrap_or_default();
+        for (line, ids) in citations_in(&text) {
+            for id in ids {
+                out.push((id, f.clone(), line));
+            }
+        }
+    }
+    out
+}
+
+/// The `.rs` files under `dirs` (recursively), sorted.
+pub(crate) fn rust_files(dirs: &[PathBuf]) -> Vec<PathBuf> {
     fn walk(dir: &Path, files: &mut Vec<PathBuf>) {
         let Ok(rd) = std::fs::read_dir(dir) else {
             return;
@@ -181,21 +195,29 @@ pub fn citations(dirs: &[PathBuf]) -> Vec<(String, PathBuf, usize)> {
         walk(d, &mut files);
     }
     files.sort();
-    let mut out = Vec::new();
-    for f in files {
-        let text = std::fs::read_to_string(&f).unwrap_or_default();
-        for (line, ids) in citations_in(&text) {
-            for id in ids {
-                out.push((id, f.clone(), line));
-            }
-        }
-    }
-    out
+    files
 }
 
 /// The `interp!(...)` citations in one source text: (1-based line, the string literals in
 /// the macro's arguments). The arguments may span lines; text after `//` is ignored.
 pub fn citations_in(text: &str) -> Vec<(usize, Vec<String>)> {
+    macro_args_in(text, "interp!(")
+        .into_iter()
+        .map(|(line, args)| {
+            let ids = args
+                .iter()
+                .filter_map(|a| a.strip_prefix('"')?.strip_suffix('"'))
+                .map(str::to_string)
+                .collect();
+            (line, ids)
+        })
+        .collect()
+}
+
+/// The calls of a citation macro in one source text, `open` being its name and opening
+/// parenthesis (`"interp!("`): (1-based line, the arguments, trimmed). The arguments may
+/// span lines, and are literals without commas or parentheses; text after `//` is ignored.
+pub(crate) fn macro_args_in(text: &str, open: &str) -> Vec<(usize, Vec<String>)> {
     // Drop line comments (a `//` outside a string literal), keeping line breaks.
     let mut code = String::with_capacity(text.len());
     for line in text.lines() {
@@ -216,22 +238,19 @@ pub fn citations_in(text: &str) -> Vec<(usize, Vec<String>)> {
     }
     let mut out = Vec::new();
     let mut from = 0;
-    while let Some(pos) = code[from..].find("interp!(") {
+    while let Some(pos) = code[from..].find(open) {
         let start = from + pos;
         let line = code[..start].matches('\n').count() + 1;
-        let args_start = start + "interp!(".len();
+        let args_start = start + open.len();
         let end = code[args_start..]
             .find(')')
             .map_or(code.len(), |e| args_start + e);
-        let ids = code[args_start..end]
+        let args = code[args_start..end]
             .split(',')
-            .filter_map(|a| {
-                let a = a.trim();
-                (a.len() >= 2 && a.starts_with('"') && a.ends_with('"'))
-                    .then(|| a[1..a.len() - 1].to_string())
-            })
+            .map(|a| a.trim().to_string())
+            .filter(|a| !a.is_empty())
             .collect();
-        out.push((line, ids));
+        out.push((line, args));
         from = end;
     }
     out

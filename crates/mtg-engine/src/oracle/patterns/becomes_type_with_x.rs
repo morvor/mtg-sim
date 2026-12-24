@@ -1,9 +1,11 @@
 //! "Each noncreature, non-Equipment artifact is an Equipment with equip {X} and "Equipped
 //! creature gets +X/+0", where X is that artifact's mana value." (Bludgeon Brawl): each
-//! affected permanent gets a subtype in addition to its other types (CR 205.1b, layer 4),
-//! a keyword whose {X} is defined for it (CR 702.1b, 107.3; layer 6) and a quoted ability
+//! affected permanent gets a subtype that replaces its other subtypes of that set (CR
+//! 205.1a, layer 4: it doesn't say "in addition to its other types", so a Treasure is no
+//! longer one; register `equipment-replaces-other-artifact-types`), a keyword whose {X} is defined for it (CR 702.1b, 107.3; layer 6) and a quoted ability
 //! (layer 6) whose X is the same value measured by that permanent (the object that has the
-//! ability, `Sel::This` inside it). It keeps its other types and abilities (rulings).
+//! ability, `Sel::This` inside it). It keeps its card types, its subtypes of other sets and
+//! its abilities.
 
 use super::StaticPattern;
 use crate::ability::*;
@@ -88,7 +90,7 @@ fn becomes_type_with_x(l: &str, text: &str, ctx: &CompileContext) -> Option<Vec<
     };
     let granted = quoted_with_x(granted, &Value::ManaValueOf(Box::new(Sel::This)))?;
     let mods = vec![
-        Modification::AddSubtypes(vec![subtype.as_str().into()]),
+        Modification::SetSubtypes(vec![subtype.as_str().into()]),
         Modification::AddKeywordX(
             kw.clone(),
             Value::ManaValueOf(Box::new(Sel::Var(vars::AFFECTED))),
