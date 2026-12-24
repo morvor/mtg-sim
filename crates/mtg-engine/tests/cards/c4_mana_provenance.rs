@@ -119,6 +119,31 @@ fn shadows_split_second_lasts_while_shadow_is_there_and_reaches_spells_on_the_st
 }
 
 #[test]
+fn a_copy_of_a_spell_shadow_gives_split_second_has_none() {
+    // The storm copy of P0's Grapeshot wasn't cast (CR 707.10), so no mana was spent to cast
+    // it, though P0 controls it as the original, cast with Sol Ring's mana.
+    cr!("611.3a", "707.10");
+    interp!("cast-grant-have-after-cast");
+    let mut t = TestGame::new(2);
+    t.set_step(P0, mtg_engine::turn::Step::PrecombatMain);
+    t.battlefield(P0, "Shadow the Hedgehog");
+    t.lands(P0, "Mountain", 1);
+    t.battlefield(P0, "Sol Ring");
+    let thopter = t.hand(P0, "Ornithopter");
+    t.cast(P0, thopter).go();
+    t.resolve_all();
+    let grapeshot = t.hand(P0, "Grapeshot");
+    let spell = t.cast(P0, grapeshot).target(P1).go();
+    t.settle();
+    assert!(has(&mut t, spell, KeywordKind::SplitSecond));
+    t.resolve();
+    let copy = *t.g.stack.last().unwrap();
+    assert_ne!(copy, spell);
+    assert!(!has(&mut t, copy, KeywordKind::SplitSecond));
+    assert!(has(&mut t, spell, KeywordKind::SplitSecond));
+}
+
+#[test]
 fn rain_of_riches_gives_cascade_to_the_first_spell_cast_with_treasure_mana() {
     cr!("106.3", "702.85a");
     assert_supported(&["Rain of Riches"]);
