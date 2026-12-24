@@ -129,7 +129,7 @@ so expect less on bugs nobody has seen. Missed, scored too low: Ulvenwald Tracke
 Devouring Rage; Vesuva; Biotransference; Deafening Silence; Gollum, Scheming Guide; Gamble. Missed, no hit at all: Crackdown \
 Construct (a zone the text doesn't name, CR 109.2) and Tempt with Glory (whom \"for each opponent who does\" counts; the \
 old reading would pass the round trip today).\n\
-- False positives: 46 of the 28,797 passing cards are flagged (0.16%); of 100 random ones (`--sample 100`) none with seed 1, one with seed 2. \
+- False positives: 46 of the 28,797 passing cards are flagged (0.16%); of 100 random ones (`--sample 100`) none or one, depending on the seed and on which cards pass. \
 All 46 were read and none is a misreading. Only the checks of the compiled ability can flag a passing card, so this \
 says nothing about the text level.\n\
 - Precision: 1,636 of the 3,279 mismatching cards are flagged, and most are probably only wordings. The first 100 were \
