@@ -80,6 +80,11 @@ Evidence: docs/agents/reports/online-research-dec23-2/ (the skeptic files first)
 | 43 | `other-damage-already-dealt-excludes-simultaneous-damage` | keep | "Agree with all six", Dec 24 |
 | 44 | `graveyard-match-must-be-found` | keep, "and/or" included | "Agree with all six", Dec 24 |
 | 45 | `camouflage-pile-too-big-keeps-as-many-as-can-block` | keep | "Agree with all six", Dec 24 |
+| 46 | `required-attacker-takes-a-limited-place` | keep | "Keep all five", Dec 24 |
+| 47 | `battle-attackers-blockable-by-the-protectors-team` | keep | "Keep all five", Dec 24 |
+| 48 | `leaving-event-owner-not-judged-for-range` | keep | "Keep all five", Dec 24 |
+| 49 | `one-source-one-recipient-at-once-is-one-damage-event` | keep | "Keep all five", Dec 24 |
+| 50 | `other-than-damaged-and-equipped-creature` | keep | "Keep all five", Dec 24 |
 
 ## Notes
 
