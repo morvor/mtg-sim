@@ -232,7 +232,7 @@ defaults; an answer of the wrong shape counts as `Default`. Format and kinds:
 - Why: Hidden information is enforced at the boundary where untrusted agents live (mtg-api); in-process agents are part of the program.
 - Affects: all agents.
 - Code: `crates/mtg-engine/src/decision.rs` (`Agent`); `crates/mtg-api/src/view.rs` (`observe`); `crates/mtg-api/src/events.rs`; `crates/mtg-api/src/describe.rs`.
-- Tests: `crates/mtg-api/tests/hidden_info.rs` (`opponents_hand_and_libraries_are_hidden`, `face_down_permanents_are_seen_only_by_their_controller`, `requests_and_events_dont_leak_hidden_cards`, `every_players_mana_pool_is_public`).
+- Tests: `crates/mtg-api/tests/hidden_info.rs` (`opponents_hand_and_libraries_are_hidden`, `face_down_permanents_are_seen_only_by_their_controller`, `requests_and_events_dont_leak_hidden_cards`, `every_players_mana_pool_is_public`, `a_controlled_players_secret_choice_is_shown_to_the_player_controlling_them`).
 
 ## seeded-randomness: Random results come from a pseudorandom generator seeded per game
 - Kind: policy

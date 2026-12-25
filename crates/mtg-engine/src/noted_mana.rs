@@ -199,13 +199,14 @@ pub fn note(g: &mut Game, amount: bool, ctx: &mut Ctx) {
         return;
     }
     g.log(|g| format!("{} notes {noted:?}", g.describe(src)));
-    set(g, src, ctx.link, noted);
+    set(g, src, noted, ctx);
 }
 
-fn set(g: &mut Game, src: crate::types::ObjectId, link: u16, mana: Vec<ManaType>) {
+fn set(g: &mut Game, src: crate::types::ObjectId, mana: Vec<ManaType>, ctx: &mut Ctx) {
+    crate::choices::own_choice(ctx, |then| then.mana = mana.clone());
     g.objects[src.0 as usize]
         .linked_choices
-        .entry(link)
+        .entry(ctx.link)
         .or_default()
         .mana = mana;
 }

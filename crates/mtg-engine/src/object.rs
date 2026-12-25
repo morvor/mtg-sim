@@ -533,12 +533,16 @@ pub struct Choices {
     #[serde(default)]
     pub by_player: Vec<(PlayerId, Choices)>,
     /// The players whose choices for this object are secret: made without showing them
-    /// to the other players, until they're revealed ("secretly choose an opponent").
+    /// to the other players, until they're revealed ("secretly choose an opponent"); with
+    /// each, what they chose in secret.
     #[serde(default)]
-    pub secret: Vec<PlayerId>,
-    /// The choices made for this object from now on are secret (until revealed).
+    pub secret: Vec<(PlayerId, Choices)>,
+    /// The next choice made for this object is secret (until revealed).
     #[serde(default)]
     pub secret_next: bool,
+    /// The secret choices revealed so far, in order (`choices::REVEALED_CHOICE`).
+    #[serde(default)]
+    pub revealed: Vec<(PlayerId, Choices)>,
     /// For a player's own choices (`by_player`): the spell or ability on the stack whose
     /// resolution they were made in, if any.
     #[serde(default)]
@@ -548,6 +552,10 @@ pub struct Choices {
     /// type"; "choose two abilities from among ..." + "each of the chosen abilities").
     #[serde(default)]
     pub list: Vec<SmolStr>,
+    /// The words of a choice of several different ones ("choose two abilities from among
+    /// ..."), in order: what the choice is shown as.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub several: Vec<SmolStr>,
     /// The players chosen for this object by a choice of several players ("choose two
     /// players").
     #[serde(default)]
