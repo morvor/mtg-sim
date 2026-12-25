@@ -655,6 +655,20 @@ pub struct FedToDelve {
     /// The most permanents the payment may sacrifice for their own mana, when there's a
     /// payment that sacrifices more (`None`: any number).
     pub most: Option<usize>,
+    /// A permanent chosen for a mana ability that sacrifices any of a kind (Phyrexian Altar),
+    /// activated before the rest of the mana is paid, for its card to be exiled.
+    pub first: Option<FedFirst>,
+}
+
+/// A permanent whose card pays for a part of a cost once the mana ability it's chosen for has
+/// sacrificed it ([`FedToDelve::first`]).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FedFirst {
+    pub object: ObjectId,
+    /// The mana ability that sacrifices it: its source and its uid.
+    pub by: (ObjectId, u64),
+    /// The type of each mana it makes.
+    pub types: Vec<ManaType>,
 }
 
 /// Objects another part of a cost takes ("As an additional cost to cast this spell,

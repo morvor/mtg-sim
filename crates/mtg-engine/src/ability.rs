@@ -685,6 +685,11 @@ pub enum CostPart {
     /// contains {X}: mana that may be spent only on such costs may pay it (CR 106.6; see
     /// `defined_x_costs.rs`).
     DefinedX(Value),
+    /// Between two parts that are one instruction: "Sacrifice a Swamp and a Forest", "Exile ~
+    /// and two other cards named ~ from your graveyard". What it does to all of them happens
+    /// at the same time (CR 118.1, 608.2f), where a cost's other parts are paid one after
+    /// another (CR 601.2h; see `cost_order::instructions`). It costs nothing itself.
+    And,
 }
 
 // ---------------------------------------------------------------------------
@@ -2549,7 +2554,7 @@ pub enum Duration {
     ThisTurnAndNextTurn,
     /// "until a player casts a creature spell" (Soul Sculptor): it ends as a player casts
     /// a spell matching the filter (as the spell becomes cast, CR 601.2i; see
-    /// `kw/until_spell_cast.rs`). The filter is evaluated for the spell relative to the
+    /// `until::end_until_spell_cast`). The filter is evaluated for the spell relative to the
     /// player casting it.
     UntilSpellCast(Filter),
 }

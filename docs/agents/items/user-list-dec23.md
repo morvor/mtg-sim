@@ -96,6 +96,7 @@ Answered Dec 24: 104, 102 and 103 switch, 98 and 78 keep ("Agree with all five")
 110 `controls-the-most-with-none`, 111 `delayed-ability-created-with-nothing-to-do` (from other-engines-bugs-1, part 1; researched with the others).
 112 `comparison-with-a-missing-object-is-false` (from other-engines-bugs-1, part 2; researched with the others).
 113 `life-total-reduced-by-an-event-replaced-once`, 114 `prevention-of-a-sources-damage-happens-for-each` (from engine-fixes-dec24-1; the skeptic of 105-112 looks at them too).
+115 `mana-paid-last-asked-where-unspent-mana-counts` (a policy), 116 `a-costs-instructions-are-separate-events` (from rulesguru-4; 116 goes to the same skeptic).
 
 C. Project: 32 merge PR #4: done Dec 23, 21:07 | 33 card-data refresh once the running workers land (row 55) | 34 judge-audit-3 (row 51), roundtrip-probe-1, property-tests-3 (row 58): start | 35 RulesGuru's ~20
 unregistered questions (asked because expert Q&A corpora weren't approved) | 36 CLAUDE.md: scheduled CI and stack-diff (a worker's edit was refused by a permission check)
