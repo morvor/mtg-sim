@@ -744,7 +744,10 @@ pub fn lookback(s: &str, effects: &mut Vec<Effect>, b: &mut Builder) -> bool {
     if super::referents_instead_4::instead_restates_all(l, effects, b) {
         return true;
     }
-    if !lower.contains(" this way") && !lower.contains(" instead") {
+    if !lower.contains(" this way")
+        && !lower.contains(" instead")
+        && !lower.contains(" still on top of ")
+    {
         return false;
     }
     let mut whole = Effect::Seq(effects.clone());
@@ -759,7 +762,8 @@ pub fn lookback(s: &str, effects: &mut Vec<Effect>, b: &mut Builder) -> bool {
         || players_dealt_damage_subject(l, &mut whole, b)
         || about_exiled_this_way(l, &mut whole, b)
         || super::referents_instead_4::this_way_instead_pub(l, &mut whole, b)
-        || super::referents_instead_4::double_that_damage_instead(l, &mut whole, b);
+        || super::referents_instead_4::double_that_damage_instead(l, &mut whole, b)
+        || super::trek_7::if_still_on_top(l, &mut whole, b);
     if !ok {
         b.targets.truncate(saved.0);
         b.it = saved.1;

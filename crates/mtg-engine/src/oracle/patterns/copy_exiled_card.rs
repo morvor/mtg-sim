@@ -70,10 +70,38 @@ const COPIES: [Var; 5] = [
     vars::USER + 7355,
 ];
 
+/// The copies made so far by [`copies_of_exiled`].
+const COPIES_SO_FAR: Var = vars::USER + 60200;
+
+/// `n` copies of the exiled card (`vars::IT`), one after another, gathered as "the copies"
+/// (`vars::CREATED`).
+fn copies_of_exiled(n: Value) -> Effect {
+    Effect::seq(vec![
+        Effect::Store {
+            var: COPIES_SO_FAR,
+            sel: Sel::Union(vec![]),
+        },
+        Effect::Repeat {
+            times: n,
+            effect: Box::new(Effect::seq(vec![
+                copy_of_exiled(),
+                Effect::Store {
+                    var: COPIES_SO_FAR,
+                    sel: Sel::Union(vec![Sel::Var(COPIES_SO_FAR), Sel::Var(vars::CREATED)]),
+                },
+            ])),
+        },
+        Effect::Store {
+            var: vars::CREATED,
+            sel: Sel::Var(COPIES_SO_FAR),
+        },
+    ])
+}
+
 /// "Copy it." / "Copy that card." after exiling a target card; "Copy those cards." after
 /// exiling several (Spelltwine); "Copy that card three times." (Mnemonic Deluge: three
 /// copies of it, CR 707.12).
-fn copy_it(l: &str, prev: &mut Effect, _b: &mut Builder) -> bool {
+fn copy_it(l: &str, prev: &mut Effect, b: &mut Builder) -> bool {
     let l = end(l);
     let times = if matches!(
         l,
@@ -87,6 +115,23 @@ fn copy_it(l: &str, prev: &mut Effect, _b: &mut Builder) -> bool {
         else {
             return false;
         };
+        // "Copy that card X times, where X is [value]." (Infinite Diversity): X is
+        // calculated once (CR 608.2h); no copies if it's 0.
+        if let Some(x) = t.strip_prefix("x times, where x is ") {
+            let saved = b.targets.len();
+            return match crate::oracle::statics::parse_value_phrase(x, b) {
+                Some((n, rest))
+                    if end(&rest).is_empty()
+                        && b.targets.len() == saved
+                        && ends_with_exiling_a_target(prev) =>
+                {
+                    let old = std::mem::take(prev);
+                    *prev = Effect::seq(vec![old, copies_of_exiled(n)]);
+                    true
+                }
+                _ => false,
+            };
+        }
         match t {
             "twice" => 2,
             _ => match t.strip_suffix(" times").and_then(parse_number) {

@@ -2738,6 +2738,13 @@ pub fn apply_mod(
                     None => return,
                 }
             }
+            // "~ can't be beamed up to cast a spell this way" (Scotty, Miracle Worker): the
+            // granting object, named in the granted keyword (see `granted_by`).
+            if let (Some(f), Some(src)) = (k.filter.as_mut(), ctx.source) {
+                if crate::granted_by::names_granter(f) {
+                    *f = crate::granted_by::bind_granter_filter(f, src);
+                }
+            }
             // "Protection from each color / mana value among [objects]": the qualities
             // those objects have now, from the granting ability's point of view. "Your" in
             // "each color that's not in your commander's color identity" is that ability's

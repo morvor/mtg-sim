@@ -254,6 +254,13 @@ fn performer(e: &Effect) -> Option<(PlayerRef, bool)> {
             what: Sel::Choose { up_to: false, .. },
             ..
         } => (PlayerRef::You, true),
+        // "Assimilate a creature card exiled with it" (Borg Cube).
+        Effect::KeywordAction {
+            action: KeywordAction::Assimilate,
+            who,
+            what: Sel::Choose { up_to: false, .. },
+            ..
+        } => (who.clone(), true),
         Effect::PayOptional {
             who,
             then,

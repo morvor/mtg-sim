@@ -36,6 +36,9 @@ impl KeywordActionRules for Assimilate {
             return;
         };
         let mut assimilated: Vec<ObjectId> = Vec::new();
+        // Whether anything could be assimilated ("If you can't, ..."), even if an effect then
+        // had a card go somewhere else (CR 614.6).
+        let mut could = false;
         for o in g.resolve_objects(a.what, ctx) {
             if !g.is_live(o) {
                 continue;
@@ -69,6 +72,7 @@ impl KeywordActionRules for Assimilate {
                     ctx,
                 );
                 assimilated.push(g.current(o));
+                could = true;
             } else {
                 // CR 701.72b: only a permanent card.
                 if !g.obj(o).chars.is_permanent_type() {
@@ -79,12 +83,14 @@ impl KeywordActionRules for Assimilate {
                 to.with_counters = vec![(counters::PLUS1.into(), Value::c(1))];
                 to.with_mods = borg_artifact_creature();
                 g.exec(&Effect::Move { what: one, to }, ctx);
+                could |= ctx.prev_happened;
                 let now = g.current(o);
                 if now != o && on_battlefield(g, now) {
                     assimilated.push(now);
                 }
             }
         }
+        ctx.set_done(!assimilated.is_empty(), could);
         // CR 701.72c: linked to the ability that assimilated them.
         if let Some(src) = ctx.source {
             if !assimilated.is_empty() {
