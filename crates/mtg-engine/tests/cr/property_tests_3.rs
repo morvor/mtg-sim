@@ -286,6 +286,13 @@ fn a_spell_only_some_mana_pays_for_is_offered_only_with_that_mana() {
             ok,
             "{card}, {n} {source}"
         );
+        // Mana already in the pool counts only if one of those made it.
+        for o in t.named_on_battlefield(source) {
+            t.activate(P0, o, 0, &[]).unwrap();
+        }
+        assert_eq!(t.g.player(P0).mana_pool.total() as usize, n);
+        let from_pool = can_cast(&mut t, P0, c, CastMethod::Normal);
+        assert_eq!(from_pool, ok, "{card}, {n} {source} tapped for mana");
     }
 }
 

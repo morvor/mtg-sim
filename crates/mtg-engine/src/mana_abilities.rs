@@ -3656,7 +3656,11 @@ fn units_for(
             source: None,
             pool_index: Some(i),
             // A rough "could this be paid" check ignores restrictions (CR 106.6).
-            restriction_ok: spend.check_only || m.can_spend_in(g, p, spend),
+            restriction_ok: match spend.check_only {
+                // (Its own restriction isn't looked at, as in `may_pay_for`.)
+                true => m.from_source_asked(g, p, spend),
+                false => m.can_spend_in(g, p, spend),
+            },
             generic_ok: m.pays_generic(),
             run: None,
             card: None,

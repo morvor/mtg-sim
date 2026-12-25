@@ -880,17 +880,25 @@ impl Mana {
         payer: crate::types::PlayerId,
         ctx: &SpendContext,
     ) -> bool {
-        // "Spend only mana produced by creatures to cast ~": the source as it last existed.
-        if let Some(f) = &ctx.only_from {
-            if !self.source.is_some_and(|s| {
+        self.from_source_asked(g, payer, ctx)
+            && self
+                .restriction
+                .as_ref()
+                .is_none_or(|r| r.allows_in(g, payer, self.source, ctx))
+    }
+    /// Whether what's being paid for takes mana from its source: "Spend only mana produced by
+    /// creatures to cast ~", the source as it last existed.
+    pub(crate) fn from_source_asked(
+        &self,
+        g: &crate::game::Game,
+        payer: crate::types::PlayerId,
+        ctx: &SpendContext,
+    ) -> bool {
+        ctx.only_from.as_ref().is_none_or(|f| {
+            self.source.is_some_and(|s| {
                 g.try_obj(s).is_some() && g.matches(s, &f.0, &crate::eval::Ctx::new(Some(s), payer))
-            }) {
-                return false;
-            }
-        }
-        self.restriction
-            .as_ref()
-            .is_none_or(|r| r.allows_in(g, payer, self.source, ctx))
+            })
+        })
     }
     /// Whether it may pay generic mana ("This mana can't be spent to pay generic mana
     /// costs", [`ManaRestriction::NotGeneric`]).
