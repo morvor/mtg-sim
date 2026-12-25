@@ -3077,18 +3077,6 @@ Two errors in Grand Melee, both older than the item, that its review found by re
 - **A player who leaves leaves their abilities behind on the other markers' stacks** (S). `remove_player_objects` (`multiplayer/mod.rs`)
   takes what isn't represented by a card off the current marker's stack only, against 800.4a.
 
-## Left by the review of data-refresh (Dec 24), older than the item
-
-- **Whether a "When you cast this spell" trigger is a spell** (S). Such a trigger's source is a spell on the stack, and a targeting
-  restriction asks whether the *source* is a spell, not whether the ability is one (`TargetRestriction::Sources` and `OpponentsSources` in
-  `stack.rs`, matched on `ability_source_of`). So "can't be the target of spells" (Spectral Shield, Dense Foliage) wrongly stops
-  Ulamog, the Infinite Gyre's trigger, against Spectral Shield's ruling (2009-10-01) "The enchanted creature can still be the target of abilities.",
-  and "can't be the target of abilities" (Shanna, Sisay's Legacy, Species 8472, Artifact Ward) wrongly allows it. Found by reading, not
-  played. The other qualities are the source's (CR 113.7), but `Filter::Spell` and `Filter::SpellOnStack`, also inside `Not`, `And` and `Or`, should be
-  asked of the targeting object itself. `stack_export.rs` has the same reading, so `stack-diff` can't see it: change both. Test:
-  `tests/cards/restriction_grammar_rules.rs` with `target_candidates`, Grizzly Bears with Spectral Shield and Shanna against Ulamog.
-- New cards that compile to the wrong thing: `docs/agents/items/cards7-review.md`.
-
 ## Left by xmage-tests-1 (Dec 24)
 
 - **A spell only an opponent's mana could pay for isn't listed as castable with assist** (S; 702.132a, 601.2h). `kw/assist.rs` counts only teammates' mana when it says what can be cast, since an

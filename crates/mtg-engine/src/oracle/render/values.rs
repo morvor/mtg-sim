@@ -424,7 +424,7 @@ impl Renderer<'_> {
                     Among::ManaCosts => "different mana costs",
                     Among::Powers => "different powers",
                     Among::Names => "different names",
-                    Among::CounterKinds => "kinds of counters",
+                    Among::CounterKinds => "{opt:different} kinds of counters",
                     // "the greatest number of creatures you control that have a creature
                     // type in common".
                     Among::LargestCreatureTypeGroup => {
@@ -1277,7 +1277,7 @@ impl Renderer<'_> {
             Condition::NotYourTurn => "it's not your turn".into(),
             Condition::CostPaid(name) => self.cost_paid(name),
             Condition::ByYou(c) => self.condition(c),
-            Condition::WasCast => "you cast it".into(),
+            Condition::WasCast => "you cast ~it".into(),
             Condition::PrevHappened | Condition::PrevChosen => "you do".into(),
             Condition::PutThisWay(ZoneKind::Hand) => "you put a card into your hand this way".into(),
             Condition::PutThisWay(_) => "you put a card onto the battlefield this way".into(),

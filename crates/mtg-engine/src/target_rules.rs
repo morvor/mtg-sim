@@ -648,6 +648,30 @@ pub fn relaxed_on_resolution(spec: &TargetSpec) -> Option<TargetSpec> {
     })
 }
 
+/// Whether what is choosing targets, the spell or ability `item`, is what a "can't be the
+/// target of [...]" restriction describes ([`TargetRestriction::Sources`]): "black spells",
+/// "abilities from artifact sources". An ability's qualities are its source's (CR 113.7),
+/// but whether it's a spell or an ability is its own: a triggered ability of a spell on the
+/// stack ("When you cast this spell, destroy target permanent") is an ability, not a spell
+/// (CR 112.1, 113.3c, 113.7a).
+pub(crate) fn chooser_matches(g: &Game, item: ObjectId, f: &Filter, ctx: &Ctx) -> bool {
+    fn ability(g: &Game, src: ObjectId, f: &Filter, ctx: &Ctx) -> bool {
+        match f {
+            Filter::Spell | Filter::SpellOnStack => false,
+            Filter::Not(x) => !ability(g, src, x, ctx),
+            Filter::And(v) => v.iter().all(|x| ability(g, src, x, ctx)),
+            Filter::Or(v) => v.iter().any(|x| ability(g, src, x, ctx)),
+            f => g.matches(src, f, ctx),
+        }
+    }
+    let src = g.ability_source_of(item);
+    if src == item {
+        g.matches(item, f, ctx)
+    } else {
+        ability(g, src, f, ctx)
+    }
+}
+
 /// Whether the stack object `id` (what is choosing targets) is a spell or an activated
 /// ability, not a triggered ability ("can't be the targets of spells or activated
 /// abilities", [`TargetRestriction::SpellsOrActivatedAbilities`]; CR 113.3b–c).

@@ -95,6 +95,13 @@ impl Renderer<'_> {
         // Saga chapters (CR 715.2b): "I — effect".
         if let TriggerCond::Custom(name) = &t.trigger {
             if let Some(nums) = chapter_numbers(name) {
+                if t.once_per_turn
+                    || t.do_once_per_turn
+                    || t.cant_be_countered
+                    || t.intervening_if.is_some()
+                {
+                    return self.gap("terms of a chapter ability");
+                }
                 let body = self.body(&t.body);
                 let romans: Vec<String> = nums.iter().map(|n| roman(*n)).collect();
                 return format!("{} — {body}", romans.join(", "));
@@ -246,6 +253,14 @@ impl Renderer<'_> {
         // The event is about the object itself ("Whenever ~ attacks"): the triggering
         // object is the object itself.
         let saved_is_self = std::mem::replace(&mut self.trigger_is_self, self.self_salient);
+        // ("Whenever ~ attacks alone, it gets ...".)
+        let mine = matches!(
+            &t.trigger,
+            TriggerCond::AttacksAlone(Filter::Source)
+                | TriggerCond::Attacks(Filter::Source)
+                | TriggerCond::EntersBattlefield(Filter::Source)
+        );
+        let saved_mine = std::mem::replace(&mut self.event_is_mine, mine);
         let saved_self_other = std::mem::replace(
             &mut self.trigger_self_and_other,
             trig.contains('~') && self.other_salient,
@@ -279,6 +294,7 @@ impl Renderer<'_> {
         self.other_salient = saved_other;
         self.self_named_in_clause = saved_named;
         self.trigger_is_self = saved_is_self;
+        self.event_is_mine = saved_mine;
         self.trigger_self_and_other = saved_self_other;
         self.zone = saved_zone;
         self.attached_left = saved_attached_left;

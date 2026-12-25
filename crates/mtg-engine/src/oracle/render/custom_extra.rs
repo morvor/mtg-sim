@@ -897,6 +897,10 @@ impl Renderer<'_> {
         let mut q = pp.clone();
         q.terms.limit = None;
         let s = self.play_permission(&q);
+        // "You may play the top card of your library": each card, while it's on top.
+        if s.contains("may play the top card of ") {
+            return Some(self.gap("one card played from the top"));
+        }
         let s = s.replace(
             " without paying their mana costs",
             " without paying its mana cost",
@@ -1027,17 +1031,19 @@ impl Renderer<'_> {
             return None;
         };
         let DigStep::Take {
+            filter: Filter::Any,
             count: Some(Value::Const(1)),
             reveal: true,
             up_to: false,
             random: false,
+            chooser: PlayerRef::You,
             to,
             ..
         } = step.as_ref()
         else {
             return None;
         };
-        if to.zone != ZoneKind::Library || !matches!(otherwise.as_ref(), Effect::Noop) {
+        if !crate::dig_steps::in_place(to) || !matches!(otherwise.as_ref(), Effect::Noop) {
             return None;
         }
         let (
