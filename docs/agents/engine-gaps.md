@@ -3228,3 +3228,6 @@ Both compile and do the wrong thing. Found by compiling made-up texts (`mtg-tool
   `ActivatedAbility::key`). The same creature's ability, acquired again by copying it once more, is a new one that can be activated again (rulings on
   Volrath, the Shapestealer, 2019-08-23, and Lazav, the Multifarious, 2018-10-05), as the engine has it
   (`volrath_can_use_a_power_up_ability_again_after_copying_again` in `tests/rulings/r_p022_volrath.rs`). No comparison has met the case.
+  **Done (engine-fixes-dec24-2, Dec 25):** reading 23 and the documentation of `ActivatedAbility::key` say that a key also tells acquisitions of the
+  same ability apart, with three tests in the crate. The key is supplied by the caller, and `mtg-tools costs-diff` compares no activation limits, so
+  nothing else changed.
