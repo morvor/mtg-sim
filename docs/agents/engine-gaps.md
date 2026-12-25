@@ -3183,4 +3183,12 @@ Both compile and do the wrong thing. Found by compiling made-up texts (`mtg-tool
   `the-chosen-name-is-any-name-chosen`). Stalking Leonin ("When this creature enters, secretly choose an opponent." / "... if it's
   controlled by the chosen player"), Imprison This Insolent Wretch and Zenos yae Galvus ("When the chosen creature leaves the
   battlefield") with Yarok, the Desecrated: by that reading each choice counts, but only a card name chosen again is kept beside the
-  earlier one (`Choices::card_names`); of these the latest replaces it.
+  earlier one (`Choices::card_names`); of these the latest replaces it. The judge's answer the register entry quotes gives a reason
+  that isn't about names ("The names are not used for the value of a (numeric) variable, so they are used separately").
+- **The prompt for a token's ability that names the card that made it** (XS, the text only). Rekindling Phoenix's Elemental asks for
+  a "target card named Elemental Token": the ability's text has "named ~" for the card's name, and `prompts::named` puts the name of
+  the ability's source for every "~". The candidates are right. Ozox, the Clattering King's Jumblebones is the only other card.
+- **Tokens created as a cost are doubled** (XS). An opponent's Doubling Season (or Parallel Lives) has Varchild's War-Riders'
+  cumulative upkeep create twice as many Survivors, though "an effect" doesn't create them: a cost does (614.16, and Gather
+  Specimens' ruling of 2008-10-01). `ReplEvent::CreateTokens` doesn't say how the tokens come to be created, as
+  `ReplEvent::AddCounters` does (`CounterOrigin`), nor does the replacement reference. The only such cost.

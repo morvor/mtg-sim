@@ -12,7 +12,7 @@ id	status	ref	note
 15	open		
 17	open		
 19	open		
-20	agrees	tests/rulings/rulesguru_rg08_triggers.rs::five_copies_of_hamletback_goliath_in_the_best_order	49,278, by the order the test finds best; no proof that nothing beats it, as the site says too
+20	agrees	tests/rulings/rulesguru_rg08_triggers.rs::five_copies_of_hamletback_goliath_in_the_best_order	49,278, by the order the test plays. The site has no proof that nothing beats it; an exhaustive search over the orders (not in the test) finds nothing better
 21	open		
 22	open		
 24	open		
@@ -138,7 +138,7 @@ id	status	ref	note
 159	open		
 161	covered	tests/rulings/r_p088_torpor.rs::containment_priest_doesnt_affect_creatures_entering_with_it	It stays: Containment Priest's effect must exist before the entry (614.4)
 163	open		
-164	outdated	tests/rulings/rulesguru_rg08_abilities.rs::which_cards_have_mana_abilities	Icatian Store, Rhystic Cave, Forbidden Orchard and Valleymaker. RulesGuru has Millikin and Selvala, Explorer Returned too: since August 2026 an ability that moves cards to or from a library is no mana ability (605.1a; their rulings, 2026-08-05)
+164	differs	tests/rulings/rulesguru_rg08_abilities.rs::which_cards_have_mana_abilities	Icatian Store, Rhystic Cave, Forbidden Orchard and Valleymaker. RulesGuru has three more. Storm Cauldron is its error: its triggered ability couldn't add mana (605.1b). Millikin and Selvala, Explorer Returned are outdated: since August 2026 an ability that moves cards to or from a library is no mana ability (605.1a; their rulings, 2026-08-05)
 165	open		
 166	open		
 167	agrees	tests/rulings/rulesguru_rg08_triggers.rs::a_countered_state_trigger_triggers_again	It triggers again, a state trigger whose ability has left the stack (603.8)
@@ -254,7 +254,7 @@ id	status	ref	note
 291	open		
 292	open		
 294	open		
-295	agrees	tests/rulings/rulesguru_rg08_resolving.rs::soul_burn_gains_nothing_under_everlasting_torment	0: the creature's toughness is 0 by then
+295	agrees	tests/rulings/rulesguru_rg08_resolving.rs::soul_burn_gains_nothing_under_everlasting_torment	0: players can't gain life. (Without that it would be 0 too: with wither, the counters have taken the creature's toughness by then)
 296	agrees	tests/rulings/rulesguru_rg07_casting.rs::emboldens_shield_is_divided_as_its_cast	As the spell is cast
 298	agrees	tests/rulings/rulesguru_entering.rs::rusted_relic_enters_tapped_when_it_enters_as_a_creature	Tapped: with three other artifacts it would be a creature on the battlefield (614.12)
 299	agrees	tests/rulings/rulesguru_resolving.rs::a_god_entering_with_a_devouring_creature_enters_tapped_as_a_noncreature; interp:entries-worked-out-before-anything-moves	It enters tapped: while its entering is worked out, the devotion of the creatures about to be devoured still makes it a creature. Once they're gone it isn't one: no trigger for it
