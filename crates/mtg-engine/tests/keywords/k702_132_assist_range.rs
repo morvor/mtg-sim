@@ -26,7 +26,7 @@ fn a_player_out_of_range_cant_help() {
         t.answer_choose(P0, &[Entity::Player(helper)]);
         t.answer(helper, DecisionKind::Number, Answer::Number(7));
         assert_eq!(t.cast(P0, binox).try_go().is_ok(), near);
-        for (_, d) in t.asked() {
+        for (_, d) in t.offered() {
             if let Decision::ChooseEntities { candidates, .. } = d {
                 assert_eq!(*candidates, [P1, PlayerId(4)].map(Entity::Player));
             }

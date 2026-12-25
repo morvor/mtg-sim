@@ -3224,10 +3224,11 @@ Both compile and do the wrong thing. Found by compiling made-up texts (`mtg-tool
     (`damage 2103551 1 --orders -v`: Mjölnir, Hammer of Thor and Divine Deflection).
   - To do it right the amounts have to be asked for as the shield is applied, when what other effects made of the damage is known: `damage_together.rs`
     takes one source's damage, and one recipient's, to its end before the next one's.
-- **Targets and modes are asked for with one possible answer too** (S in the engine, but many tests look at these questions; harmless, register
-  `questions-only-for-a-choice`): the only legal target of a spell, the only mode that can be chosen, and of the permanents to choose for emerge, offering
-  or harmonize the only one that leaves a cost that can be paid. They're a little different: what the spell couldn't be paid for with isn't offered,
-  but may be answered (another target or creature, or none), and then the casting is reversed (601.2h, 734.1).
+- **What's announced as a spell is cast is asked for with one possible answer too** (S in the engine, but many tests look at these questions; harmless,
+  register `questions-only-for-a-choice`): the only legal target, the only mode that can be chosen, an X that can only be 0, an optional cost or a splice
+  the spell can't be paid for without (`min` 1), and of the permanents to choose for emerge, offering or harmonize the only one that leaves a cost that can
+  be paid. They're a little different: what the spell couldn't be paid for with isn't offered, but may be answered (another target or creature, or none),
+  and then the casting is reversed (601.2h, 734.1; `unaffordable-choices-arent-offered`).
 - **"If a source would deal damage to ..., instead ..." reads as "If damage would be dealt to ..."** (S; both compile to a source that is anything, and
   `damage_together::extent` goes by it). No printed card with an "instead" is worded so, and
   `the_wording_decides_whether_an_effect_applies_once_or_for_each_source` fails if one appears. Likewise "If a spell would deal damage to you or another
@@ -3307,6 +3308,9 @@ All S, and older than the item.
   Mana Confluences can both be activated (119.4), but Night's Whisper isn't listed, nor is that payment planned. And the life the cost's other
   parts take isn't kept from what the mana takes (`cost_needs::life_needed` is 0 then): Bitter Triumph is listed at 3 life with two Caves of
   Koilos, whose damage leaves 2, and casting it is reversed.
+  The same for what replaces losing the life paid (119.4; since engine-fixes-dec24-2, Dec 25): with Enduring Angel at 1 life the first of two
+  Confluences makes the total 3, so both can be activated by hand, but no payment plans them. The other way, an opponent of Bloodletter of Aclazotz
+  with 2 life has none left for the second in its controller's turn, but the payment is planned and the cast reversed (`castability-is-optimistic`).
 - **A payment that takes many objects for mana that depends on them is planned slowly** (S, speed only; older; `mana_abilities.rs`,
   `fewer_objects`): it's planned again without each of them in turn. {50} with Squandered Resources and 27 lands takes 1.1 s in a debug build,
   {80} with 42 lands 9 s. Lands alike needn't each be left out. (Only as it's paid, since engine-fixes-dec24-2, not as it's offered.)

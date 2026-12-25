@@ -154,7 +154,7 @@ fn gift_of_perfection_with_no_creature_card_or_grafdiggers_cage() {
     t.cast(P0, gift).go();
     t.resolve_all();
     let offered = |d: &Decision| matches!(d, Decision::ChooseEntities { .. });
-    assert!(!t.asked()[asked..].iter().any(|(_, d)| offered(d)));
+    assert!(!t.offered_since(asked).iter().any(|(_, d)| offered(d)));
     assert_eq!(t.zone(t.g.current(bears)), Zone::Library(P1));
     t.advance_to(P1, Step::PrecombatMain);
     assert_eq!(t.zone(t.g.current(below)), Zone::Hand(P1));

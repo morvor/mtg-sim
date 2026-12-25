@@ -120,7 +120,7 @@ fn a_search_outside_a_commander_game_finds_nothing_there() {
             !t.in_hand(P0, "Divination")
         );
         // It isn't offered either.
-        let offered = t.asked().into_iter().any(|(_, d)| {
+        let offered = t.offered().into_iter().any(|(_, d)| {
             matches!(d, decision::Decision::ChooseEntities { candidates, .. }
                 if candidates.contains(&c.into()))
         });
