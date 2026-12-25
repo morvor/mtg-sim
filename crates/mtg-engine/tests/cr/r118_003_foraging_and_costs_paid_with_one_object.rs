@@ -252,10 +252,11 @@ fn the_card_cast_from_the_graveyard_isnt_foraged_with() {
             let card = t.graveyard(P0, creature);
             graveyard(&mut t, cards);
             t.recompute();
-            let methods = options(&mut t, P0, card);
-            assert_eq!(!methods.is_empty(), cards == others, "{creature}, {cards}");
-            if let Some(way) = methods.first() {
-                t.cast(P0, card).method(way.method.clone()).go();
+            let mut ways = options(&mut t, P0, card).into_iter().map(|o| o.method);
+            let way = ways.find(|m| can_cast(&mut t, P0, card, m.clone()));
+            assert_eq!(way.is_some(), cards == others, "{creature}, {cards}");
+            if let Some(way) = way {
+                t.cast(P0, card).method(way).go();
                 assert_eq!(t.graveyard_size(P0), 0, "{creature}");
             }
         }
