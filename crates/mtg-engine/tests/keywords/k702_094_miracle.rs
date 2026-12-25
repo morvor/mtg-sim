@@ -1,7 +1,8 @@
 //! CR 702.94 Miracle.
 
 use crate::common_k702_011_017::assert_supported;
-use crate::common_k702_052_066::{run_effect, stack_triggers};
+use crate::common_k702_052_066::run_effect;
+use crate::common_k702_140_152::triggers_on_stack;
 use mtg_engine::ability::*;
 use mtg_engine::keywords::KeywordKind;
 use mtg_engine::object::{CastMethod, Zone};
@@ -32,7 +33,7 @@ fn a_miracle_card_revealed_as_the_first_draw_can_be_cast_for_its_miracle_cost() 
     t.answer_yes(P0, true); // cast
     t.g.draw_cards(P0, 1);
     t.settle();
-    assert_eq!(stack_triggers(&t, "Miracle").len(), 1);
+    assert_eq!(triggers_on_stack(&t, "Miracle"), 1);
     t.resolve();
     // Cast for {1}{U} rather than {5}{U}{U}; its mana value is unchanged.
     let spell = *t.g.stack.last().unwrap();
@@ -63,13 +64,13 @@ fn only_the_first_card_drawn_in_a_turn_can_be_revealed() {
     t.library_top(P0, "Island");
     t.g.draw_cards(P0, 3);
     t.settle();
-    assert!(stack_triggers(&t, "Miracle").is_empty());
+    assert_eq!(triggers_on_stack(&t, "Miracle"), 0);
     assert!(t.in_hand(P0, "Temporal Mastery"));
     // Nor a later draw that turn.
     t.library_top(P0, "Temporal Mastery");
     t.g.draw_cards(P0, 1);
     t.settle();
-    assert!(stack_triggers(&t, "Miracle").is_empty());
+    assert_eq!(triggers_on_stack(&t, "Miracle"), 0);
 }
 
 #[test]
@@ -141,7 +142,7 @@ fn a_revealed_miracle_card_stays_revealed_until_its_ability_resolves() {
     assert!(is_revealed(&t.g, card));
     t.settle();
     // ... and while it's on the stack.
-    assert_eq!(stack_triggers(&t, "Miracle").len(), 1);
+    assert_eq!(triggers_on_stack(&t, "Miracle"), 1);
     assert!(is_revealed(&t.g, card));
     t.resolve();
     // Not cast: it stays in hand, no longer revealed.
@@ -189,7 +190,7 @@ fn a_card_not_revealed_isnt_revealed_and_doesnt_trigger() {
     t.settle();
     let card = in_hand(&t, P0, "Temporal Mastery");
     assert!(!is_revealed(&t.g, card));
-    assert!(stack_triggers(&t, "Miracle").is_empty());
+    assert_eq!(triggers_on_stack(&t, "Miracle"), 0);
 }
 
 #[test]
@@ -253,7 +254,7 @@ fn miracle_given_to_cards_in_hand_works_as_they_are_drawn() {
     t.set_step(P1, Step::Upkeep);
     t.g.draw_cards(P0, 1);
     t.settle();
-    assert_eq!(stack_triggers(&t, "Miracle").len(), 1);
+    assert_eq!(triggers_on_stack(&t, "Miracle"), 1);
     t.resolve();
     let spell = *t.g.stack.last().unwrap();
     assert_eq!(t.g.obj(spell).stack.as_ref().unwrap().cast.method, MIRACLE);

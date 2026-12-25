@@ -729,6 +729,7 @@ Ancient Copper Dragon
 Ancient Crab
 Ancient Craving
 Ancient Den
+Ancient Excavation
 Ancient Gold Dragon
 Ancient Greenwarden
 Ancient Grudge
@@ -15090,6 +15091,7 @@ Malicious Affliction
 Malicious Eclipse
 Malicious Intent
 Malicious Malfunction
+Malignant Growth
 Malignus
 Malleable Impostor
 Mammoth Bellow
@@ -15645,6 +15647,7 @@ Mesmerizing Dose
 Messenger Drake
 Messenger Falcons
 Messenger Hawk
+Messenger Jays
 Messenger's Speed
 Metal Fatigue
 Metalhead
@@ -26451,6 +26454,7 @@ Tranquil Path
 Tranquil Thicket
 Tranquility
 Tranquilize
+Transcendent Archaic
 Transcendent Dragon
 Transcendent Envoy
 Transcendent Master

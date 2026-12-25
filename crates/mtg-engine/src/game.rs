@@ -1394,6 +1394,18 @@ impl Game {
         id
     }
 
+    /// Whether `permanent` is what the spell `spell` became as it resolved, for what goes on
+    /// from the one to the other (CR 400.7a, 400.7c, 400.7d). What the card becomes after
+    /// that is another object (CR 400.7), and so is the permanent of a card that was
+    /// countered or returned to its owner's hand and then cast again.
+    pub fn is_permanent_of(&self, permanent: ObjectId, spell: ObjectId) -> bool {
+        let (p, s) = (self.obj(permanent), self.obj(spell));
+        s.zone == Zone::Stack
+            && s.next == Some(permanent)
+            && p.zone == Zone::Battlefield
+            && p.cast.is_some()
+    }
+
     /// Whether the object is still the same object in the given zone (CR 400.7).
     pub fn is_in_zone(&self, id: ObjectId, zone: Zone) -> bool {
         let o = self.obj(id);

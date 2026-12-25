@@ -19,7 +19,7 @@
 use crate::ability::*;
 use crate::eval::Ctx;
 use crate::event_causes::CounterPut;
-use crate::events::{CounterShare, Event};
+use crate::events::{CounterOrigin, CounterShare, Event};
 use crate::game::Game;
 use crate::replacement::{event_amount, Candidate, ReplEvent, ReplKey};
 use crate::types::*;
@@ -349,10 +349,14 @@ impl Game {
                 p.1 = n;
             }
         }
-        // In the order they were in.
+        // In the order they were in. An effect puts the parts it applied to now, whatever put
+        // them at first (CR 614.16).
         let after = parts.iter().map(|p| {
             let changed = theirs.iter().find(|q| q.0 == p.0);
-            changed.copied().unwrap_or(*p)
+            changed.map_or(*p, |(how, n)| {
+                let origin = CounterOrigin::Effect;
+                (CounterPut { origin, ..*how }, *n)
+            })
         });
         put(after.collect()).into_iter().collect()
     }

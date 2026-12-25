@@ -159,6 +159,36 @@ fn vorinclex_changes_each_players_part_of_the_counters() {
 }
 
 #[test]
+fn counters_of_two_players_an_effect_changed_are_put_by_an_effect() {
+    cr!("120.3d", "614.5", "614.16");
+    interp!("damage-counters-put-by-different-players-one-event");
+    supported("Doubling Season");
+    supported("Winding Constrictor");
+    let on_the_wurm = |part: PlayerId, with: &[(PlayerId, &str)]| {
+        let (t, wurm, _) = wurm_blocked(["Septic Rats"; 2], part, |t| {
+            for (p, name) in with {
+                t.battlefield(*p, name);
+            }
+        });
+        puts(&t, Entity::Object(wurm))
+    };
+    let season = (P0, "Doubling Season");
+    // "If an effect would put one or more counters on a permanent you control": the results of
+    // damage aren't an effect.
+    assert_eq!(on_the_wurm(P2, &[season]), [vec![(P2, 2), (P3, 2)]]);
+    // One more by Winding Constrictor's effect: all of them are put by an effect now.
+    assert_eq!(
+        on_the_wurm(P3, &[season, (P0, "Winding Constrictor")]),
+        [vec![(P2, 4), (P3, 6)]]
+    );
+    // P2's Vorinclex doubles P2's counters alone: only those are put by an effect.
+    assert_eq!(
+        on_the_wurm(P2, &[season, (P2, "Vorinclex, Monstrous Raider")]),
+        [vec![(P2, 8), (P3, 2)]]
+    );
+}
+
+#[test]
 fn triggers_on_counters_see_one_event_and_each_player_their_own_part() {
     cr!("120.3d", "122.6a", "603.2c");
     interp!("damage-counters-put-by-different-players-one-event");

@@ -578,3 +578,54 @@ fn two_players_commanders_with_the_same_name_are_counted_apart() {
     assert_eq!(counts(&t), vec![12, 24]);
     assert!(t.has_lost(P0));
 }
+
+/// A commander that is one of the cards of a melded permanent (CR 903.3b) is the same
+/// commander before, as and after that, also beside another player's commander of the same
+/// name: the combat damage it deals adds up (CR 903.10a, "by the same commander over the
+/// course of the game").
+#[test]
+fn a_commander_is_the_same_before_as_and_after_it_is_melded() {
+    cr!("903.3b", "903.10a", "713.8");
+    let mut t = commander_game(3);
+    let bruna = t.battlefield(P0, "Bruna, the Fading Light");
+    make_commander(&mut t, bruna);
+    let other = t.battlefield(P1, "Bruna, the Fading Light");
+    make_commander(&mut t, other);
+    let hit = |t: &mut TestGame, c: ObjectId, n: u32| {
+        t.g.deal_damage(c, Entity::Player(P2), n, true);
+        t.settle();
+    };
+    let counts = |t: &TestGame| {
+        let mut v: Vec<u32> = t.player(P2).commander_damage.values().copied().collect();
+        v.sort();
+        v
+    };
+    hit(&mut t, bruna, 5);
+    hit(&mut t, other, 5);
+    // Gisela: "At the beginning of your end step, if you both own and control Gisela and a
+    // creature named Bruna, the Fading Light, exile them, then meld them into Brisela, Voice
+    // of Nightmares."
+    t.battlefield(P0, "Gisela, the Broken Blade");
+    t.set_step(P0, Step::PostcombatMain);
+    t.advance_to(P0, Step::End);
+    t.resolve_all();
+    let brisela = t.named_on_battlefield("Brisela, Voice of Nightmares")[0];
+    assert!(t.obj(brisela).is_commander);
+    hit(&mut t, brisela, 9);
+    assert_eq!(counts(&t), vec![5, 14]);
+    // Both cards leave the battlefield, and Bruna comes back.
+    t.answer_yes(P0, false);
+    t.g.destroy(brisela, None);
+    t.settle();
+    let card =
+        t.g.find_in_zone(Zone::Graveyard(P0), "Bruna, the Fading Light")[0];
+    let cause = mtg_engine::events::MoveCause::Effect;
+    let again =
+        t.g.move_object(card, Zone::Battlefield, cause, None)
+            .unwrap();
+    hit(&mut t, again, 5);
+    assert_eq!(counts(&t), vec![5, 19]);
+    assert!(!t.has_lost(P2));
+    hit(&mut t, again, 5);
+    assert!(t.has_lost(P2));
+}

@@ -393,7 +393,7 @@ pub fn note_moved_to_hidden(g: &Game, ctx: &mut Ctx, moved: &[ObjectId], to_hidd
     let noted: Vec<Entity> = moved
         .iter()
         .filter(|o| {
-            let from = crate::merge::left_as(g, **o).map(|p| g.obj(p).zone);
+            let from = g.obj(**o).prev.map(|p| g.obj(p).zone);
             (to_hidden || !g.obj(**o).zone.is_public()) && from.is_some_and(|z| z.is_public())
         })
         .map(|o| Entity::Object(*o))
@@ -412,7 +412,7 @@ pub fn moved_to_hidden_lki(g: &Game, e: Entity, ctx: &Ctx) -> Entity {
         .is_some_and(|v| v.contains(&e));
     e.object()
         .filter(|_| moved)
-        .and_then(|o| crate::merge::left_as(g, o))
+        .and_then(|o| g.obj(o).prev)
         .map_or(e, Entity::Object)
 }
 
