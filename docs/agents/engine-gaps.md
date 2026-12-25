@@ -3154,6 +3154,8 @@ Both compile and do the wrong thing. Found by compiling made-up texts (`mtg-tool
   `Filter::AttachedToSource` look at no characteristic, so `layer_independence.rs` can say so. Tried: not enough. It settles layer 7c ("equipped creature gets
   +0/+1", "other artifact creatures you control get +1/+0"), but "and has ward {1}" (layer 6) looks at abilities, which its copies give too, though an
   unattached one gives them to nothing. What's left: keep those lists from one pick to the next while no effect applied has touched an object.
+  (Dec 25, the review of rulesguru-rg08: swept again, the card has another index in the pool and so other games, which are clean, so it's verified now.
+  The cause is still there: with four, five, six and seven Primal Vigors the second activation takes 0.6, 3.3, 20 and 168 s in a dev build.)
 
 ## Left by the review of rulesguru-rg07 (Dec 24), older than the item
 
