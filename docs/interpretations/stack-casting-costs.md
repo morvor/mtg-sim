@@ -448,6 +448,18 @@ index: `docs/INTERPRETATIONS.md`.
 - Code: `crates/mtg-engine/src/kw/cast_up_to_total_mana_value.rs` (`copies_effect_name`, `custom_effect`); `crates/mtg-engine/src/oracle/patterns/copies_7.rs`.
 - Tests: `tests/cards/c6_copies_casting.rs` (`uldaros_theorix_casts_copies_with_total_mana_value_six_or_less`, `baron_helmut_zemo_casts_up_to_three_copies_of_the_cards_its_boast_exiled`, `baron_helmut_zemo_a_copy_that_cant_be_cast_isnt_one_of_the_three`, `uldaros_theorix_a_copy_tried_too_early_may_be_cast_after_another`, `uldaros_theorix_counts_the_mana_value_of_the_half_of_a_split_card_cast`).
 
+## one-card-each-player-milled-cast-one-at-a-time: The Ur-Sphinx's controller casts the milled cards in any order, choosing each once the one before is on the stack
+- Kind: interpretation
+- Status: provisional
+- Rules: The Ur-Sphinx: "Whenever one or more Sphinxes you control attack, each player mills that many cards. For each player, you may cast a card that player milled this way without paying its mana cost." / 608.2g "... If an effect specifically instructs or allows a player to cast more than one spell during resolution, that player may cast those spells in the order of their choice." / 608.2f "Some spells and abilities include actions taken on multiple players and/or objects. ... If the action can’t be processed simultaneously, it’s instead processed considering each affected player or object individually. APNAP order is used to make the primary determination of the order of those actions. ..." / 701.17c "An effect that refers to a milled card can find that card in the zone it moved to from the library, as long as that zone is a public zone."
+- Question: "For each player, you may cast a card that player milled": are the spells cast in APNAP order of the players who milled the cards (608.2f), or in the caster's order (608.2g)? And is the second card chosen before or after the first is cast?
+- Decision: Provisional. In the caster's order. They choose any castable card milled this way, cast it, then choose among the cards of the players none of whose cards they've cast yet, until they stop. A card whose casting can't be completed isn't that player's one card. Cards that went to exile instead of a graveyard can be cast too.
+- Alternatives: Offer the players' cards in APNAP order: the caster couldn't put a later player's spell beneath an earlier player's. Or choose every card first, then cast them (as `cast-order-as-chosen`): a later choice couldn't depend on what the earlier spell did as it was cast.
+- Why: 608.2g is the specific rule for several spells cast during one resolution. The card's rulings (2026) say the spells are cast while the ability is resolving and nothing about their order. One at a time follows `capped-casts-one-at-a-time`. A web search on Dec 25 found nothing about the order on this card.
+- Affects: The Ur-Sphinx.
+- Code: `crates/mtg-engine/src/procedures.rs` (`cast_one_of_each_players`).
+- Tests: `tests/cards/libraries_7.rs` (`the_ur_sphinx_casts_a_card_from_each_player`).
+
 ## total-mana-value-choice-fitted: Cards chosen at once to cast "with total mana value N or less" are fitted to the total by the spells they can be cast as, in the order listed
 - Kind: policy
 - Status: decided

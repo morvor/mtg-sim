@@ -628,7 +628,7 @@ fn cast_one_milled_by_each(l: &str, prev: &mut Effect, _b: &mut Builder) -> bool
 inventory::submit! { FollowupPattern { name: "libraries 7: for each player, you may cast a card that player milled this way", priority: 90, apply: cast_one_milled_by_each } }
 
 /// "~ deals that much damage to them" after "choose an opponent with the highest number":
-/// that number, to that player.
+/// that number, to that player (a follow-up, as "them" could be the cards exiled before).
 fn that_much_damage_to_chosen(l: &str, b: &mut Builder) -> Option<Effect> {
     let head = end(l).strip_suffix(" deals that much damage to them")?;
     if !matches!(b.it_player, PlayerRef::Var(CHOSEN_PLAYER))
@@ -646,7 +646,15 @@ fn that_much_damage_to_chosen(l: &str, b: &mut Builder) -> Option<Effect> {
     })
 }
 
-inventory::submit! { EffectPattern { name: "libraries 7: ~ deals that much damage (the highest number) to them", priority: 90, parse: that_much_damage_to_chosen } }
+fn that_much_damage(l: &str, prev: &mut Effect, b: &mut Builder) -> bool {
+    let Some(e) = that_much_damage_to_chosen(l, b) else {
+        return false;
+    };
+    append(prev, e);
+    true
+}
+
+inventory::submit! { FollowupPattern { name: "libraries 7: ~ deals that much damage (the highest number) to them", priority: 90, apply: that_much_damage } }
 
 /// The cards exiled at the start of the effect, which "those cards" means later.
 const THOSE_CARDS: Var = vars::USER + 63_004;
@@ -668,7 +676,9 @@ fn then_they_cast_from_among(l: &str, prev: &mut Effect, b: &mut Builder) -> boo
         return false;
     }
     let who = b.it_player.clone();
-    let Some(e) = attempt(b, |b| parse_clause(first, b)) else {
+    let Some(e) =
+        that_much_damage_to_chosen(first, b).or_else(|| attempt(b, |b| parse_clause(first, b)))
+    else {
         return false;
     };
     let among = Filter::and(vec![
