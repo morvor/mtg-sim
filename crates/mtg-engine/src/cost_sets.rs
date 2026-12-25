@@ -292,6 +292,7 @@ impl crate::kw::KeywordRules for ChooseTypeAndBehold {
         for l in [0, link] {
             o.linked_choices.entry(l).or_default().creature_type = Some(t.clone());
         }
+        crate::choices::own_choice(ctx, |then| then.creature_type = Some(t.clone()));
         g.dirty = true;
         crate::behold::behold(g, p, &of_type(&t), n, ctx);
         true

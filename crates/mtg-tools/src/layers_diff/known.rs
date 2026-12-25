@@ -139,15 +139,12 @@ fn text_changed(state: &J, id: &str) -> bool {
 /// Creature types (or every creature type) given to an object while it lacked the creature
 /// card type, which a later effect in layer 4 gives it: the engine checks 205.3d at the end
 /// of layer 4, the reference as the subtype is added (its reading 11). The registered reading
-/// depends on what gives them:
-/// * a static ability: `subtype-gained-only-if-it-corresponds-as-the-effect-begins` ("Static
-///   abilities and characteristic-defining abilities aren't affected (205.3d is applied to
-///   them continuously, as before)");
-/// * a resolved effect: the same entry ("keeps following 205.3d continuously": the object was
-///   a creature as the effect began, or the engine wouldn't have those types in the effect);
-/// * what the effect that put the permanent onto the battlefield says it "is", whose
-///   timestamp follows the permanent's own (613.7n):
-///   `returned-permanent-is-the-type-whenever-it-can-be`.
+/// is `subtype-gained-only-if-it-corresponds-as-the-effect-begins`, whatever gives them:
+/// * a static ability ("Static abilities and characteristic-defining abilities aren't affected
+///   (205.3d is applied to them continuously, as before)");
+/// * a resolved effect, one that says what a permanent it returned "is" included ("keeps
+///   following 205.3d continuously": the object was a creature as the effect began, or the
+///   engine wouldn't have those types in the effect).
 ///
 /// Recognized when the engine has only extra creature types (or is every creature type), the
 /// object is a creature at the end for the reference too, it wasn't one throughout layer 4
@@ -195,21 +192,13 @@ fn subtype_given_before_the_card_type(
             }
         })
     };
-    let effects = state["effects"].as_array().into_iter().flatten();
-    let resolved = effects.filter(|e| e["kind"] != "static").find(|e| {
-        list(&e["affects"]["objects"]).contains(&m.object.to_lowercase()) && gives_them(e)
+    let mut effects = state["effects"].as_array().into_iter().flatten();
+    let resolved = effects.any(|e| {
+        e["kind"] != "static"
+            && list(&e["affects"]["objects"]).contains(&m.object.to_lowercase())
+            && gives_them(e)
     });
-    if let Some(e) = resolved {
-        let as_it_entered = o["timestamp"].as_u64().map(|t| t + 1) == e["timestamp"].as_u64();
-        return Some(if as_it_entered {
-            "returned-permanent-is-the-type-whenever-it-can-be"
-        } else {
-            "subtype-gained-only-if-it-corresponds-as-the-effect-begins"
-        });
-    }
-    static_effects(state, false)
-        .into_iter()
-        .any(gives_them)
+    (resolved || static_effects(state, false).into_iter().any(gives_them))
         .then_some("subtype-gained-only-if-it-corresponds-as-the-effect-begins")
 }
 
@@ -261,12 +250,8 @@ mod tests {
                 "subtype-gained-only-if-it-corresponds-as-the-effect-begins",
             ),
             (
-                "reading 11: a Vehicle returned as a Zombie, crewed again",
-                "returned-permanent-is-the-type-whenever-it-can-be",
-            ),
-            (
-                "reading 11: a planeswalker returned as a Zombie, made a creature",
-                "returned-permanent-is-the-type-whenever-it-can-be",
+                "reading 11: a God returned as a Zombie, animated by Opalescence",
+                "subtype-gained-only-if-it-corresponds-as-the-effect-begins",
             ),
         ] {
             let (state, observed) = board(label);

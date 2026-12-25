@@ -5,6 +5,7 @@
 
 use crate::r603_audit_common::supported;
 use mtg_engine::events::Event;
+use mtg_engine::game::GameConfig;
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
 use mtg_engine::types::*;
@@ -51,6 +52,26 @@ fn ob_nixilis_adds_up_the_combat_damage_dealt_to_an_opponent() {
         assert_eq!(losses(&t, P1), vec![attackers as u32]);
         assert_eq!(t.counters(ob, counters::PLUS1), counters);
     }
+}
+
+#[test]
+fn ob_nixilis_triggers_for_the_opponent_who_loses_exactly_1_whatever_another_loses() {
+    cr!("603.2c", "120.3a", "510.2");
+    ruling!(
+        "Ob Nixilis, Captive Kingpin",
+        "Ob Nixilis's last ability will trigger if an opponent is dealt exactly 1 damage"
+    );
+    // A 2/2 hits P1 and a 1/1 P2 at once: "one or more opponents" is P2.
+    let mut t = TestGame::with_config(3, GameConfig::free_for_all());
+    let ob = t.battlefield(P0, "Ob Nixilis, Captive Kingpin");
+    t.library_top(P0, "Island");
+    let two = t.battlefield(P0, "Grizzly Bears");
+    let one = t.battlefield(P0, "Llanowar Elves");
+    t.set_step(P0, Step::BeginningOfCombat);
+    t.attack(&[(two, Entity::Player(P1)), (one, Entity::Player(P2))], &[]);
+    t.resolve_all();
+    assert_eq!((losses(&t, P1), losses(&t, P2)), (vec![2], vec![1]));
+    assert_eq!(t.counters(ob, counters::PLUS1), 1);
 }
 
 #[test]

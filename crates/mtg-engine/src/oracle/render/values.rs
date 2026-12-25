@@ -69,7 +69,7 @@ impl Renderer<'_> {
             // revealed (a hand, the cards revealed until one was found, or the cards
             // chosen to reveal), as `value_results::this_way_sel` reads them.
             Value::CountSel(s)
-                if matches!(s.as_ref(), Sel::Matching(u, _) if is_revealed_this_way(u)) =>
+                if matches!(s.as_ref(), Sel::Matching(u, _) if self.is_revealed_this_way(u)) =>
             {
                 let Sel::Matching(_, f) = s.as_ref() else {
                     return self.gap("revealed this way");
@@ -96,6 +96,11 @@ impl Renderer<'_> {
             Value::CountSel(s) if self.this_way_of(s).is_some() => {
                 let n = self.noun(&Filter::In(Box::new((**s).clone())), Num::Many);
                 format!("the number of {n}")
+            }
+            // "the number of cards they drew this way" (Malignant Growth).
+            v if crate::draw_rules::as_drew_this_way(v).is_some() => {
+                let who = crate::draw_rules::as_drew_this_way(v).unwrap_or(PlayerRel::Any);
+                format!("the number of cards {} drew this way", self.rel_subject(who))
             }
             Value::CountSel(s)
                 if matches!(s.as_ref(), Sel::Var(v) if *v == vars::IT)
@@ -365,6 +370,11 @@ impl Renderer<'_> {
                     {
                         "the milled cards".to_string()
                     }
+                    // "the greatest mana value among cards revealed this way".
+                    Sel::Matching(u, f) if self.is_revealed_this_way(u) => {
+                        let n = self.noun(f, Num::Many);
+                        format!("{n} revealed this way")
+                    }
                     other => self.sel(other, Case::Obj),
                 };
                 let st = match stat {
@@ -422,7 +432,7 @@ impl Renderer<'_> {
                     Among::ManaCosts => "different mana costs",
                     Among::Powers => "different powers",
                     Among::Names => "different names",
-                    Among::CounterKinds => "kinds of counters",
+                    Among::CounterKinds => "{opt:different} kinds of counters",
                     // "the greatest number of creatures you control that have a creature
                     // type in common".
                     Among::LargestCreatureTypeGroup => {
@@ -1275,7 +1285,7 @@ impl Renderer<'_> {
             Condition::NotYourTurn => "it's not your turn".into(),
             Condition::CostPaid(name) => self.cost_paid(name),
             Condition::ByYou(c) => self.condition(c),
-            Condition::WasCast => "you cast it".into(),
+            Condition::WasCast => "you cast ~it".into(),
             Condition::PrevHappened | Condition::PrevChosen => "you do".into(),
             Condition::PutThisWay(ZoneKind::Hand) => "you put a card into your hand this way".into(),
             Condition::PutThisWay(_) => "you put a card onto the battlefield this way".into(),
@@ -2725,22 +2735,6 @@ fn two_zone_count(v: &[Value]) -> Option<(Filter, Vec<ZoneKind>)> {
         return None;
     }
     Some((Filter::and(ra), vec![za, zb]))
-}
-
-/// The cards "revealed this way" (see `value_results::this_way_sel`): those a reveal
-/// instruction left in [`vars::DUG`], the cards revealed one at a time that it didn't
-/// ([`vars::REVEALED`]), and the cards revealed from a hand.
-pub(crate) fn is_revealed_this_way(s: &Sel) -> bool {
-    let Sel::Union(v) = s else { return false };
-    match v.as_slice() {
-        [Sel::Var(a), Sel::Matching(b, Filter::Not(n)), Sel::Var(c)] => {
-            *a == vars::DUG
-                && matches!(b.as_ref(), Sel::Var(x) if *x == vars::REVEALED)
-                && matches!(n.as_ref(), Filter::In(d) if matches!(d.as_ref(), Sel::Var(x) if *x == vars::DUG))
-                && *c == crate::kw::reveal_from_hand::REVEALED
-        }
-        _ => false,
-    }
 }
 
 /// "attacking", "blocking": a combat status, said of a creature.

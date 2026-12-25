@@ -10,3 +10,5 @@ Start only when user-decisions-dec23-d has landed. No reading changes.
 5. By a clean-room subagent: crates/mtg-combat-ref/README.md (lines 441, 467, 484, 777-781) and crates/mtg-layers-ref/README.md (lines 418 and 444) call entries provisional that have been decided, and line 779 of the first names the
    removed entry `banded-attackers-damage-counts-for-trample`.
 Points 1-4 go with deep-review-dec24.md, in the same session; point 5 with the next session that has a clean-room subagent.
+
+Points 1, 2 and 4: done with deep-review-dec24, Dec 25 (rul-008, rul-020 and rul-027 had been done before; under point 2, only item 101, `automatic-mana-payment`, waits, for its own item). Point 5 is open.

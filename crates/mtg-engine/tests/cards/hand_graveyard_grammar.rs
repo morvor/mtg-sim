@@ -883,6 +883,30 @@ fn yixlid_jailer_removes_abilities_of_graveyard_cards() {
     assert!(t.obj_now(g).chars.abilities.is_empty());
 }
 
+/// "When Emrakul is put into a graveyard from anywhere, its owner shuffles their graveyard into
+/// their library." isn't a leaves-the-battlefield ability: whether it triggers depends on what
+/// there is right after Emrakul has died, and a Yixlid Jailer that died with it isn't there.
+#[test]
+fn yixlid_jailer_stops_emrakuls_ability_only_if_it_stays_on_the_battlefield() {
+    cr!("603.6c", "603.10");
+    ruling!(
+        "Yixlid Jailer",
+        "This includes abilities that trigger when a card is put into a graveyard \"from anywhere,\" even if that card was on the battlefield."
+    );
+    for jailer_dies in [false, true] {
+        let mut t = TestGame::new(2);
+        let emrakul = t.battlefield(P0, "Emrakul, the Aeons Torn");
+        let jailer = t.battlefield(P1, "Yixlid Jailer");
+        let mut dying = vec![emrakul];
+        dying.extend(jailer_dies.then_some(jailer));
+        t.g.destroy_all(dying, None, false);
+        t.settle();
+        t.resolve_all();
+        let shuffled_in = t.zone(t.g.current(emrakul)) == Zone::Library(P0);
+        assert_eq!(shuffled_in, jailer_dies, "{}", t.dump_log());
+    }
+}
+
 // ---------------------------------------------------------------------------
 // Second batch: scaled instructions, targets in a target player's graveyard,
 // distributing looked-at cards

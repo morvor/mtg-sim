@@ -1,7 +1,9 @@
-//! Which targets are offered for a spell being cast whose cost depends on them (CR 601.2c,
-//! 601.2f): "This spell costs {2} less to cast if it targets a black permanent", strive's "for
+//! Which targets are offered for a spell being cast, or an ability being activated, whose cost
+//! depends on them (CR 601.2c, 601.2f, 602.2b): "This spell costs {2} less to cast if it targets a black permanent", strive's "for
 //! each target beyond the first", Hinata, Dawn-Crowned's "Spells you cast cost {1} less to cast
-//! for each target". The targets are chosen before the total cost is determined, and a spell
+//! for each target", Kopala, Warden of Waves's "Abilities your opponents activate that target a
+//! Merfolk you control cost {2} more to activate", or whose cost has an amount they set (Urgent
+//! Necropsy's evidence). The targets are chosen before the total cost is determined, and a spell
 //! whose cost then can't be paid is an illegal casting that's reversed (CR 601.2h, 734.1): a
 //! target, or a number of targets, that leaves the spell a cost its controller couldn't pay
 //! whatever else they choose isn't offered, as an optional cost that couldn't be paid isn't
@@ -28,16 +30,132 @@ use std::collections::HashMap;
 /// How many choices of targets are tried for one question.
 pub(crate) const TRIES: u32 = 2000;
 
-/// The spell being cast, whose modes are chosen, and what's announced of its cost.
+/// An activated ability on the stack whose targets are being chosen, and what's announced of
+/// its cost.
+pub(crate) struct Activating<'a> {
+    pub p: PlayerId,
+    /// The ability on the stack, and its source.
+    pub id: ObjectId,
+    pub src: ObjectId,
+    pub a: &'a Ability,
+    pub act: &'a ActivatedAbility,
+    /// The alternative cost to be paid rather than its activation cost.
+    pub alt: Option<&'a Cost>,
+    /// The source's characteristics as it was activated.
+    pub chars: &'a Characteristics,
+    /// What its cost is read in, its X included.
+    pub ctx: Ctx,
+}
+
+/// What targets are chosen for whose cost will be paid.
+#[derive(Clone, Copy)]
+pub(crate) enum Paying<'a> {
+    /// A spell, with the additional costs announced for it.
+    Spell(&'a Announcing<'a>, &'a Cost),
+    Ability(&'a Activating<'a>),
+}
+
+impl<'a> Paying<'a> {
+    /// The spell, for what's only announced for spells.
+    pub fn spell(self) -> crate::cost_choices::Costs<'a> {
+        match self {
+            Paying::Spell(a, extra) => Some((a, extra)),
+            Paying::Ability(_) => None,
+        }
+    }
+
+    /// Who pays, and the object on the stack.
+    fn payer(self) -> (PlayerId, ObjectId) {
+        match self {
+            Paying::Spell(a, _) => (a.p, a.id),
+            Paying::Ability(a) => (a.p, a.id),
+        }
+    }
+
+    /// Whether what's to be paid may depend on the targets.
+    fn depends_on_targets(self, g: &Game) -> bool {
+        match self {
+            Paying::Spell(a, _) => depends_on_targets(g, a.chars, a.opt),
+            Paying::Ability(a) => {
+                own_changes_look_at_targets(a.act)
+                    || g.statics
+                        .cost_modifiers
+                        .iter()
+                        .any(|(_, _, cm)| ability_change_looks_at_targets(cm))
+            }
+        }
+    }
+
+    /// The modes of `modal` among `available` with which what's to be paid could be, as
+    /// [`Announcing::payable_modes`] says.
+    pub fn payable_modes(
+        self,
+        g: &mut Game,
+        modal: &Modal,
+        available: &[usize],
+        (min, most): (u32, u32),
+        ctx: &Ctx,
+    ) -> Option<crate::cost_choices::PayableModes> {
+        if let Paying::Spell(a, extra) = self {
+            return a.payable_modes(g, extra, modal, available, (min, most), ctx);
+        }
+        if !self.depends_on_targets(g) {
+            return None;
+        }
+        let mut tries = TRIES;
+        let mut sets = crate::cost_choices::sets_of_modes(modal, available, (min, most))?;
+        let all = sets.len();
+        sets.retain(|set| {
+            let slots = |m: &usize| (Some(*m), modal.modes[*m].targets.clone());
+            TargetCosts::new(g, self, Some(modal), set.iter().map(slots).collect())
+                .is_none_or(|c| tries == 0 || c.possible(g, ctx, &mut tries).unwrap_or(true))
+        });
+        if sets.len() == all {
+            return None;
+        }
+        let most = sets.iter().map(|s| s.len() as u32).max()?;
+        let in_one = |m: &usize| sets.iter().any(|s| s.contains(m));
+        let modes = available.iter().copied().filter(in_one).collect();
+        Some((modes, most, Some(sets)))
+    }
+}
+
+/// Whether a change of an activated ability's cost ("Equip abilities you activate that target
+/// this creature cost {3} less to activate") looks at the ability's targets.
+fn ability_change_looks_at_targets(cm: &CostModifier) -> bool {
+    use crate::activation_costs::mentions_targets;
+    match &cm.applies_to {
+        CostTarget::Spells(_) | CostTarget::ThisSpell => false,
+        CostTarget::ActivatedAbilities(s) if s.targeting.is_some() => true,
+        _ => mentions_targets(&cm.change),
+    }
+}
+
+/// Whether what an ability says of its own cost ("This ability costs {1} less to activate if
+/// it targets a creature with power 3 or less") looks at its targets.
+fn own_changes_look_at_targets(act: &ActivatedAbility) -> bool {
+    use crate::activation_costs::mentions_targets;
+    act.own_cost_changes
+        .iter()
+        .any(|c| mentions_targets(&c.change) || c.condition.as_ref().is_some_and(mentions_targets))
+}
+
+/// The spell being cast or ability being activated, whose modes are chosen, and what's
+/// announced of its cost.
 pub(crate) struct TargetCosts<'a> {
-    pub announcing: &'a Announcing<'a>,
+    paying: Paying<'a>,
+    /// The object on the stack.
+    id: ObjectId,
     /// The additional costs announced, those of the modes chosen included.
-    pub extra: Cost,
+    extra: Cost,
     /// The spell's modes chosen, in order, with their target slots (one, without a mode, for
     /// a spell that has none).
     pub modes: Vec<(Option<usize>, Vec<TargetSpec>)>,
     /// What cost changes ask of a target ("if it targets a black permanent"), and for whom.
     asked: Vec<(Filter, Ctx)>,
+    /// Whether candidates that cost as much alone may not with other targets ("if it targets
+    /// two creatures you control"): each is tried.
+    apart: bool,
     /// What must be among the targets (`must_target`).
     required: crate::must_target::Required,
     /// The total costs looked at so far, with their X, and whether they could be paid.
@@ -163,15 +281,17 @@ impl<'a> TargetCosts<'a> {
     /// `None` if the spell's cost doesn't depend on its targets.
     pub fn new(
         g: &Game,
-        announcing: &'a Announcing<'a>,
-        extra: &Cost,
+        paying: Paying<'a>,
         modal: Option<&Modal>,
         modes: Vec<(Option<usize>, Vec<TargetSpec>)>,
     ) -> Option<Self> {
-        if !depends_on_targets(g, announcing.chars, announcing.opt) {
+        if !paying.depends_on_targets(g) {
             return None;
         }
-        let mut extra = extra.clone();
+        let mut extra = match paying {
+            Paying::Spell(_, extra) => extra.clone(),
+            Paying::Ability(_) => Cost::free(),
+        };
         for m in modes.iter().filter_map(|(m, _)| *m) {
             if let Some(c) = modal.and_then(|modal| modal.modes[m].cost.as_ref()) {
                 crate::casting::add_cost(&mut extra, c);
@@ -185,11 +305,13 @@ impl<'a> TargetCosts<'a> {
             }
             asked.extend(fs.into_iter().map(|f| (f, ctx.clone())));
         };
-        let (p, id) = (announcing.p, announcing.id);
-        for a in &announcing.chars.abilities {
-            if let AbilityKind::Static(s) = &a.kind {
-                if matches!(s.effect, StaticEffect::CostModifier(_)) {
-                    ask(serde_json::to_value(s), Ctx::new(Some(id), p));
+        let (p, id) = paying.payer();
+        if let Paying::Spell(a, _) = paying {
+            for a in &a.chars.abilities {
+                if let AbilityKind::Static(s) = &a.kind {
+                    if matches!(s.effect, StaticEffect::CostModifier(_)) {
+                        ask(serde_json::to_value(s), Ctx::new(Some(id), p));
+                    }
                 }
             }
         }
@@ -203,14 +325,36 @@ impl<'a> TargetCosts<'a> {
             });
             ask(serde_json::to_value(cm), ctx);
         }
-        if let Some((f, source)) = unless_targets(announcing.opt) {
-            asked.push((Filter::Targets(Box::new(f.clone())), Ctx::new(source, p)));
+        let targets = |f: &Filter| Filter::Targets(Box::new(f.clone()));
+        match paying {
+            Paying::Spell(a, _) => {
+                if let Some((f, source)) = unless_targets(a.opt) {
+                    asked.push((targets(f), Ctx::new(source, p)));
+                }
+            }
+            Paying::Ability(_) => {
+                for (src, ctl, cm) in &g.statics.cost_modifiers {
+                    if let CostTarget::ActivatedAbilities(s) = &cm.applies_to {
+                        let f = s.targeting.as_ref().map(targets);
+                        asked.extend(f.map(|f| (f, Ctx::new(Some(*src), *ctl))));
+                    }
+                }
+            }
         }
+        let slots = modes.iter().map(|(_, s)| s.len()).sum::<usize>();
+        let several = slots > 1
+            || modes
+                .iter()
+                .flat_map(|(_, s)| s)
+                .any(|s| !matches!(s.max, Value::Const(..=1)));
+        let apart = matches!(paying, Paying::Ability(a) if own_changes_look_at_targets(a.act));
         Some(TargetCosts {
-            announcing,
+            paying,
+            id,
             extra,
             modes,
             asked,
+            apart: apart && several,
             required: crate::must_target::required(g, p, id),
             seen: Default::default(),
             alone: Default::default(),
@@ -219,7 +363,7 @@ impl<'a> TargetCosts<'a> {
 
     /// `f` with the spell having the targets `chosen` for its modes, and its X.
     fn with<R>(&self, g: &mut Game, chosen: &Targets, f: impl Fn(&Game, u32) -> R) -> R {
-        let id = self.announcing.id.0 as usize;
+        let id = self.id.0 as usize;
         let modes = self.modes.iter().enumerate();
         let chosen = modes
             .map(|(k, (mode, _))| ChosenMode {
@@ -241,16 +385,44 @@ impl<'a> TargetCosts<'a> {
         r
     }
 
-    /// Whether the spell's total cost could be paid with the targets `chosen` for its modes.
+    /// The total costs with the targets the object now has, with `plus` added to what's paid.
+    fn totals(&self, g: &Game, x: u32, plus: Option<&Cost>) -> Vec<Cost> {
+        let with = |c: &Cost| {
+            let mut c = c.clone();
+            if let Some(plus) = plus {
+                crate::casting::add_cost(&mut c, plus);
+            }
+            c
+        };
+        match self.paying {
+            Paying::Spell(a, _) => {
+                g.total_costs_with(a.p, a.id, a.chars, a.opt, x, &with(&self.extra))
+            }
+            Paying::Ability(a) => {
+                let mut act = a.act.clone();
+                act.cost = with(&act.cost);
+                let alt = a.alt.map(with);
+                g.ability_total_costs_with(a.p, a.src, a.a, &act, Some(a.id), x, alt.as_ref())
+            }
+        }
+    }
+
+    /// Whether the total cost could be paid with the targets `chosen` for the modes.
     pub fn payable(&self, g: &mut Game, chosen: &Targets) -> bool {
-        let a = self.announcing;
         self.with(g, chosen, |g, x| {
-            let costs = g.total_costs_with(a.p, a.id, a.chars, a.opt, x, &self.extra);
+            let costs = self.totals(g, x, None);
             let key = format!("{x} {costs:?}");
             if let Some(ok) = self.seen.borrow().get(&key) {
                 return *ok;
             }
-            let ok = g.payable_with_x(a.p, a.id, a.chars, a.opt, &self.extra, x);
+            let ok = match self.paying {
+                Paying::Spell(a, _) => g.payable_with_x(a.p, a.id, a.chars, a.opt, &self.extra, x),
+                Paying::Ability(a) => {
+                    let ctx =
+                        crate::activation_costs::with_ability_targets(g, a.ctx.clone(), Some(a.id));
+                    g.activation_payable(a.p, a.src, a.a, a.chars, costs, &ctx)
+                }
+            };
             self.seen.borrow_mut().insert(key, ok);
             ok
         })
@@ -262,21 +434,17 @@ impl<'a> TargetCosts<'a> {
         let modes = self.modes.iter();
         let mut chosen: Targets = modes.map(|(_, s)| vec![vec![]; s.len()]).collect();
         chosen[k][i] = vec![c];
-        let a = self.announcing;
         self.with(g, &chosen, |g, x| {
             if let Some(seen) = self.alone.borrow().get(&(x, k, i, c)) {
                 return seen.clone();
             }
             // Enough of every kind of mana that each reduction shows in the total cost.
-            let mut plenty = self.extra.clone();
             let mana = "{99}{W}{W}{W}{U}{U}{U}{B}{B}{B}{R}{R}{R}{G}{G}{G}{C}{C}{C}";
-            if let Some(m) = crate::mana::ManaCost::parse(mana) {
-                crate::casting::add_cost(&mut plenty, &Cost::mana(m));
-            }
-            let asked = self.asked.iter().map(|(f, ctx)| g.matches(a.id, f, ctx));
+            let plenty = crate::mana::ManaCost::parse(mana).map(Cost::mana);
+            let asked = self.asked.iter().map(|(f, ctx)| g.matches(self.id, f, ctx));
             let is = |(f, ctx): &(Filter, Ctx)| c.object().is_some_and(|o| g.matches(o, f, ctx));
             let required = self.required.iter().map(is);
-            let cost = g.total_costs_with(a.p, a.id, a.chars, a.opt, x, &plenty);
+            let cost = self.totals(g, x, plenty.as_ref());
             let seen: Alone = (asked.collect(), required.collect(), format!("{cost:?}"));
             self.alone.borrow_mut().insert((x, k, i, c), seen.clone());
             seen
@@ -298,6 +466,7 @@ impl<'a> TargetCosts<'a> {
         // (The differential harness is told what each choice costs, not what's taken for the same
         // here.)
         if crate::costs_export::recording_targets()
+            || self.apart
             || self.modes[k].1[i].together.is_some()
             || left
                 .iter()
@@ -311,7 +480,7 @@ impl<'a> TargetCosts<'a> {
             .map(|(m, j)| {
                 let mut ctx = ctx.clone();
                 ctx.targets = chosen[*m].clone();
-                g.legal_target_candidates(&self.modes[*m].1[*j], &ctx, self.announcing.id)
+                g.legal_target_candidates(&self.modes[*m].1[*j], &ctx, self.id)
             })
             .collect();
         let taken: Vec<Entity> = chosen.iter().flatten().flatten().copied().collect();
@@ -361,8 +530,7 @@ impl<'a> TargetCosts<'a> {
     fn obeys(&self, g: &Game, ctx: &Ctx, chosen: &Targets) -> bool {
         self.required.is_empty() || {
             let modes: Vec<&[TargetSpec]> = self.modes.iter().map(|(_, s)| &s[..]).collect();
-            let id = self.announcing.id;
-            crate::must_target::ways(g, &self.required, &modes, chosen, ctx, id).is_empty()
+            crate::must_target::ways(g, &self.required, &modes, chosen, ctx, self.id).is_empty()
         }
     }
 
@@ -379,11 +547,13 @@ impl<'a> TargetCosts<'a> {
         let Some((&(k, i), rest)) = left.split_first() else {
             *tries = tries.saturating_sub(1);
             // (The differential harness's record; off unless enabled.)
-            if crate::costs_export::recording_targets() && self.obeys(g, ctx, chosen) {
-                let a = self.announcing;
-                self.with(g, chosen, |g, x| {
-                    crate::costs_export::targets_tried(g, a.p, a.id, a.chars, a.opt, x, &self.extra)
-                });
+            if let Paying::Spell(a, _) = self.paying {
+                if crate::costs_export::recording_targets() && self.obeys(g, ctx, chosen) {
+                    let (p, id, extra) = (a.p, a.id, &self.extra);
+                    self.with(g, chosen, |g, x| {
+                        crate::costs_export::targets_tried(g, p, id, a.chars, a.opt, x, extra)
+                    });
+                }
             }
             return *tries > 0 && self.payable(g, chosen) && self.obeys(g, ctx, chosen);
         };
@@ -400,7 +570,7 @@ impl<'a> TargetCosts<'a> {
         if spec.per_player.is_some() || spec.chosen_by_opponent || spec.chosen_by.is_some() {
             return true;
         }
-        let mut cands = g.legal_target_candidates(spec, &ctx, self.announcing.id);
+        let mut cands = g.legal_target_candidates(spec, &ctx, self.id);
         for d in &spec.distinct_from {
             if let Some(v) = chosen[k].get(*d as usize) {
                 cands.retain(|c| !v.contains(c));

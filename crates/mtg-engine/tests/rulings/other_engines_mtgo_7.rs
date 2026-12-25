@@ -190,13 +190,22 @@ fn legions_to_ashes_takes_every_token_of_that_name() {
     cr!("201.2a", "111.4");
     supported("Legions to Ashes");
     let mut t = game();
-    let soldiers = [0; 3].map(|_| create_token(&mut t, P1, "Soldier"));
+    // Two white Soldiers and a colorless artifact one, named by no effect.
+    t.battlefield(P1, "Third Path Iconoclast");
+    cast_new(&mut t, P1, "Raise the Alarm", &[]);
+    t.resolve_all();
+    let soldiers = t.named_on_battlefield("Soldier Token");
+    assert_eq!(soldiers.len(), 3);
     let elf = create_token(&mut t, P1, "Elf");
-    let mine = create_token(&mut t, P0, "Soldier");
+    cast_new(&mut t, P0, "Raise the Alarm", &[]);
+    t.resolve_all();
+    let mine = tokens(&t, P0);
+    assert_eq!(mine.len(), 2);
     cast_new(&mut t, P0, "Legions to Ashes", &[obj(soldiers[0])]);
     t.resolve_all();
     assert!(soldiers.iter().all(|s| !t.on_battlefield(*s)));
-    assert!(t.on_battlefield(elf) && t.on_battlefield(mine));
+    assert!(t.on_battlefield(elf));
+    assert!(mine.iter().all(|s| t.on_battlefield(*s)));
 }
 
 #[test]
@@ -287,7 +296,7 @@ fn invasion_of_alara_puts_no_land_into_the_hand() {
 
 #[test]
 fn karns_first_ability_leaves_later_draws_alone() {
-    cr!("504.1", "608.2c");
+    cr!("504.1", "610.1");
     supported("Karn, Scion of Urza");
     let mut t = game();
     let karn = t.battlefield(P0, "Karn, Scion of Urza");
@@ -296,10 +305,14 @@ fn karns_first_ability_leaves_later_draws_alone() {
     t.resolve_all();
     assert_eq!(t.hand_size(P0), hand + 1);
     let next = t.library_top(P0, "Shock");
+    let (library, exiled) = (t.library_size(P0), t.g.exile.len());
     t.advance_to(P0, Step::End);
     t.advance_to(P0, Step::PrecombatMain);
     assert_eq!(t.hand_size(P0), hand + 2);
     assert_eq!(t.zone(next), Zone::Hand(P0));
+    // An ordinary draw: no other card left the library, and none was exiled.
+    assert_eq!(t.library_size(P0), library - 1);
+    assert_eq!(t.g.exile.len(), exiled);
 }
 
 #[test]
@@ -336,24 +349,25 @@ fn a_modal_spell_is_cast_with_dream_halls() {
 fn intuition_finds_split_cards() {
     cr!("701.23d", "709.2", "608.2d");
     supported("Intuition");
-    let mut t = game();
-    let cards = on_top(&mut t, P0, &["Fire // Ice", "Commit // Memory", "Shock"]);
-    let found: Vec<Entity> = cards.iter().map(|c| obj(*c)).collect();
-    t.answer_choose(P0, &found);
-    t.answer_choose(P1, &found[..1]);
-    cast_new(&mut t, P0, "Intuition", &[pl(P1)]);
-    t.resolve_all();
-    let hand = Zone::Hand(P0);
-    let graveyard = Zone::Graveyard(P0);
-    assert_eq!(
-        [0, 1, 2].map(|i| t.zone(cards[i])),
-        [hand, graveyard, graveyard]
-    );
+    // The opponent chooses, one split card or the other.
+    for chosen in [0, 1] {
+        let mut t = game();
+        let cards = on_top(&mut t, P0, &["Fire // Ice", "Commit // Memory", "Shock"]);
+        let found: Vec<Entity> = cards.iter().map(|c| obj(*c)).collect();
+        t.answer_choose(P0, &found);
+        t.answer_choose(P1, &found[chosen..=chosen]);
+        cast_new(&mut t, P0, "Intuition", &[pl(P1)]);
+        t.resolve_all();
+        for (i, card) in cards.into_iter().enumerate() {
+            let to = [Zone::Graveyard(P0), Zone::Hand(P0)][(i == chosen) as usize];
+            assert_eq!(t.zone(card), to, "{chosen}: {i}");
+        }
+    }
 }
 
 #[test]
 fn a_kicked_myriad_construct_counts_the_opponents_nonbasic_lands() {
-    cr!("702.33d", "614.1c", "122.6");
+    cr!("702.33d", "614.1c");
     supported("Myriad Construct");
     for kicked in [false, true] {
         let mut t = game();
@@ -411,6 +425,14 @@ fn toggos_rock_has_equip_and_toggo_hasnt() {
     t.resolve_all();
     assert_eq!(attached_to(&t, rock), Some(obj(bear)));
     assert_eq!(activated(&mut t, bear), 1);
+    // The token's text: "Equipped creature has '{1}, {T}, Sacrifice Rock: This creature deals
+    // 2 damage to any target.'"
+    assert_eq!(t.named_on_battlefield("Rock"), [rock]);
+    t.lands(P0, "Wastes", 1);
+    t.activate(P0, bear, 0, &[pl(P1)]).unwrap();
+    assert!(tapped(&t, bear) && !t.on_battlefield(rock));
+    t.resolve_all();
+    assert_eq!(t.life(P1), 18);
 }
 
 #[test]
@@ -438,7 +460,7 @@ fn songbirds_blessing_asks_about_the_aura() {
 
 #[test]
 fn kindred_discovery_looks_at_the_chosen_type_and_the_controller() {
-    cr!("607.2d", "603.2");
+    cr!("607.2d", "603.2", "508.3a");
     supported("Kindred Discovery");
     let mut t = game();
     choose_creature_type(&mut t, P0, "Bear");
@@ -451,6 +473,15 @@ fn kindred_discovery_looks_at_the_chosen_type_and_the_controller() {
         t.enter(player, name);
         t.settle();
         assert_eq!(triggers_from(&t, discovery), triggers, "{name}");
+    }
+    // "Enters or attacks".
+    for (name, triggers) in [("Hill Giant", 0), ("Grizzly Bears", 1)] {
+        let mut t = game();
+        choose_creature_type(&mut t, P0, "Bear");
+        let discovery = t.enter(P0, "Kindred Discovery");
+        let attacker = t.battlefield(P0, name);
+        attack_with(&mut t, &[(attacker, pl(P1))]);
+        assert_eq!(triggers_from(&t, discovery), triggers, "{name} attacks");
     }
 }
 
@@ -479,7 +510,7 @@ fn agathas_soul_cauldron_gives_abilities_of_its_own_creature_cards_only() {
 
 #[test]
 fn virtue_of_strength_triples_mana_made_while_paying() {
-    cr!("106.12b", "601.2g");
+    cr!("106.12b", "601.2g", "602.2b");
     supported("Virtue of Strength // Garenbrig Growth");
     // Trained Armodon costs {1}{G}{G}.
     for virtue in [false, true] {
@@ -492,12 +523,18 @@ fn virtue_of_strength_triples_mana_made_while_paying() {
         assert_eq!(t.cast(P0, card).try_go().is_ok(), virtue);
         assert_eq!(tapped(&t, forest), virtue);
         assert_eq!(t.g.player(P0).mana_pool.total(), 0);
+        // The same for an ability: "{3}, {T}: Draw a card."
+        let book = t.battlefield(P0, "Arcane Encyclopedia");
+        let other = t.battlefield(P0, "Forest");
+        assert_eq!(t.activate(P0, book, 0, &[]).is_ok(), virtue);
+        assert_eq!(tapped(&t, other), virtue);
+        assert_eq!(t.g.player(P0).mana_pool.total(), 0);
     }
 }
 
 #[test]
 fn a_creature_with_the_conjurers_ability_can_untap_itself() {
-    cr!("115.1", "613.1f");
+    cr!("201.5b", "115.1c", "613.1f");
     // "{T}: Untap target permanent not named Clever Conjurer." It asks for a name and doesn't
     // refer to the object it's on, so on a Bear it still means the Conjurer's name.
     supported("Clever Conjurer");
@@ -640,21 +677,32 @@ fn pearl_ear_draws_for_an_aura_on_a_modified_land() {
 
 #[test]
 fn the_card_loyal_inventor_puts_on_top_is_drawn_next() {
-    cr!("504.1", "701.23a", "608.2c");
+    cr!("504.1", "701.23a", "701.24b", "608.2c");
     supported("Loyal Inventor");
-    let mut t = game();
-    let blade = t.library_top(P0, "Bonesplitter");
-    t.library_top(P0, "Shock");
-    t.answer_yes(P0, true);
-    t.answer_choose(P0, &[obj(blade)]);
-    t.enter(P0, "Loyal Inventor");
-    t.resolve_all();
-    assert_eq!(t.g.player(P0).library.last(), Some(&t.g.current(blade)));
-    let hand = t.hand_size(P0);
-    t.advance_to(P1, Step::Upkeep);
-    t.advance_to(P0, Step::PrecombatMain);
-    assert_eq!(t.hand_size(P0), hand + 1);
-    assert_eq!(t.zone(blade), Zone::Hand(P0));
+    // With an Assassin the card goes to the hand instead; no draw is skipped either way.
+    for assassin in [false, true] {
+        let mut t = game();
+        if assassin {
+            t.battlefield(P0, "Royal Assassin");
+        }
+        let blade = t.library_top(P0, "Bonesplitter");
+        t.library_top(P0, "Shock");
+        t.answer_yes(P0, true);
+        t.answer_choose(P0, &[obj(blade)]);
+        t.enter(P0, "Loyal Inventor");
+        t.resolve_all();
+        let top = t.g.player(P0).library.last() == Some(&t.g.current(blade));
+        assert_eq!(top, !assassin);
+        assert_eq!(t.zone(blade) == Zone::Hand(P0), assassin);
+        // Each player's next two draw steps.
+        let hands = [P0, P1].map(|p| t.hand_size(p));
+        for n in 1..=2 {
+            t.advance_to(P1, Step::PrecombatMain);
+            t.advance_to(P0, Step::PrecombatMain);
+            assert_eq!([P0, P1].map(|p| t.hand_size(p)), hands.map(|h| h + n));
+            assert_eq!(t.zone(blade), Zone::Hand(P0));
+        }
+    }
 }
 
 #[test]
@@ -663,7 +711,7 @@ fn winding_ways_land_choice_takes_no_changeling() {
     supported("Winding Way");
     for (choice, taken) in [(0, "Woodland Changeling"), (1, "Forest")] {
         let mut t = game();
-        on_top(
+        let cards = on_top(
             &mut t,
             P0,
             &["Woodland Changeling", "Forest", "Shock", "Opt"],
@@ -675,6 +723,9 @@ fn winding_ways_land_choice_takes_no_changeling() {
             assert_eq!(t.in_hand(P0, name), name == taken, "{name}");
             assert_eq!(t.in_graveyard(P0, name), name != taken, "{name}");
         }
+        // Every creature type, and no land type.
+        let changeling = &t.obj_now(cards[0]).chars;
+        assert!(changeling.has_subtype("Goblin") && !changeling.has_subtype("Forest"));
     }
 }
 
@@ -704,7 +755,7 @@ fn guardian_of_the_forgotten_sees_a_bestowed_aura() {
 
 #[test]
 fn valiant_triggers_for_a_spell_cast_in_response() {
-    cr!("603.2", "601.2c");
+    cr!("603.2", "601.2c", "602.2b");
     supported("Nettle Guard");
     let mut t = game();
     let guard = t.battlefield(P0, "Nettle Guard");
@@ -712,6 +763,18 @@ fn valiant_triggers_for_a_spell_cast_in_response() {
     t.settle();
     assert_eq!(triggers_from(&t, guard), 0);
     cast_new(&mut t, P0, "Giant Growth", &[obj(guard)]);
+    t.settle();
+    assert_eq!(triggers_from(&t, guard), 1);
+    assert_eq!(t.stack_len(), 3);
+    // The same with an ability in response to an ability.
+    let mut t = game();
+    let guard = t.battlefield(P0, "Nettle Guard");
+    let sorcerer = t.battlefield(P1, "Prodigal Sorcerer");
+    let mother = t.battlefield(P0, "Mother of Runes");
+    t.activate(P1, sorcerer, 0, &[obj(guard)]).unwrap();
+    t.settle();
+    assert_eq!(triggers_from(&t, guard), 0);
+    t.activate(P0, mother, 0, &[obj(guard)]).unwrap();
     t.settle();
     assert_eq!(triggers_from(&t, guard), 1);
     assert_eq!(t.stack_len(), 3);
@@ -863,7 +926,7 @@ fn a_double_faced_permanent_the_myriad_pools_made_a_copy_returns_transformed() {
 
 #[test]
 fn gemstone_caverns_exiles_a_card_if_there_is_one() {
-    cr!("103.6a", "608.2c");
+    cr!("103.6", "103.6a");
     supported("Gemstone Caverns");
     let mut t = TestGame::new(2);
     let caverns = t.hand(P1, "Gemstone Caverns");

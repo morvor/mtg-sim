@@ -11,7 +11,7 @@ use crate::keywords::KeywordKind;
 use crate::object::*;
 use crate::once_each_turn::{self, OnceAction};
 use crate::replacement::*;
-use crate::target_costs::TargetCosts;
+use crate::target_costs::{Paying, TargetCosts};
 use crate::target_groups::target_types;
 use crate::types::*;
 use smol_str::SmolStr;
@@ -135,17 +135,17 @@ impl Game {
     /// Chooses modes and targets for a stack object as it's put on the stack. Returns
     /// false if a required choice can't be made (e.g. no legal targets).
     pub fn choose_modes_and_targets(&mut self, id: ObjectId, body: &Body, ctx: &mut Ctx) -> bool {
-        self.choose_spell_modes_and_targets(id, body, ctx, None)
+        self.choose_payable_modes_and_targets(id, body, ctx, None)
     }
 
-    /// [`Self::choose_modes_and_targets`] of a spell being cast, whose modes may have costs
-    /// to be paid with the others announced for it (`cost_choices::Announcing`).
-    pub(crate) fn choose_spell_modes_and_targets(
+    /// [`Self::choose_modes_and_targets`] of a spell being cast or an ability being activated,
+    /// whose modes and targets may change what's to be paid for it (`costs`).
+    pub(crate) fn choose_payable_modes_and_targets(
         &mut self,
         id: ObjectId,
         body: &Body,
         ctx: &mut Ctx,
-        costs: Option<(&crate::cost_choices::Announcing<'_>, &Cost)>,
+        costs: Option<Paying<'_>>,
     ) -> bool {
         let ok = self.choose_modes_and_targets_inner(id, body, ctx, costs);
         // The differential harness's record of the announcement (inert unless recording).
@@ -160,11 +160,11 @@ impl Game {
         id: ObjectId,
         body: &Body,
         ctx: &mut Ctx,
-        costs: Option<(&crate::cost_choices::Announcing<'_>, &Cost)>,
+        costs: Option<Paying<'_>>,
     ) -> bool {
         let controller = ctx.controller;
         // Choices made with the targets that their legality depends on (CR 601.2c).
-        if !crate::kw::choose_with_targets(self, id, body, ctx, costs) {
+        if !crate::kw::choose_with_targets(self, id, body, ctx, costs.and_then(Paying::spell)) {
             return false;
         }
         // What must be among the targets, and the context before any of them is chosen.
@@ -188,9 +188,7 @@ impl Game {
             // (Another player who chooses them doesn't pay for them.)
             let (offered, most, together) = costs
                 .filter(|_| !matches!(modal.chooser, ModeChooser::Opponent))
-                .and_then(|(a, extra)| {
-                    a.payable_modes(self, extra, modal, &available, (min, most), ctx)
-                })
+                .and_then(|c| c.payable_modes(self, modal, &available, (min, most), ctx))
                 .unwrap_or_else(|| (available.clone(), most, None));
             let random = match &modal.chooser {
                 ModeChooser::Random => true,
@@ -342,10 +340,10 @@ impl Game {
             } else {
                 vec![]
             };
-            target_costs = costs.and_then(|(a, extra)| {
+            target_costs = costs.and_then(|c| {
                 let slots = |m: &usize| (Some(*m), modal.modes[*m].targets.clone());
                 let modes = picks.iter().map(slots).collect();
-                TargetCosts::new(self, a, extra, Some(modal), modes)
+                TargetCosts::new(self, c, Some(modal), modes)
             });
             let slots = |m: &usize| &modal.modes[*m].targets[..];
             let slots: Vec<&[TargetSpec]> = picks.iter().map(slots).collect();
@@ -380,9 +378,7 @@ impl Game {
         } else {
             target_costs = costs
                 .filter(|_| !body.targets.is_empty())
-                .and_then(|(a, extra)| {
-                    TargetCosts::new(self, a, extra, None, vec![(None, body.targets.clone())])
-                });
+                .and_then(|c| TargetCosts::new(self, c, None, vec![(None, body.targets.clone())]));
             let costs = target_costs.as_ref().map(|c| (c, &[][..]));
             let choosing = crate::must_target::Choosing {
                 required: &required,
@@ -967,12 +963,12 @@ impl Game {
                     }
                     TargetRestriction::Opponents => self.are_opponents(by, rc),
                     TargetRestriction::Sources(f) => source.is_some_and(|s| {
-                        self.matches(self.ability_source_of(s), f, &Ctx::new(rs, rc))
+                        crate::target_rules::chooser_matches(self, s, f, &Ctx::new(rs, rc))
                     }),
                     TargetRestriction::OpponentsSources(f) => {
                         self.are_opponents(by, rc)
                             && source.is_some_and(|s| {
-                                self.matches(self.ability_source_of(s), f, &Ctx::new(rs, rc))
+                                crate::target_rules::chooser_matches(self, s, f, &Ctx::new(rs, rc))
                             })
                     }
                 }
@@ -1037,12 +1033,12 @@ impl Game {
                     }
                     TargetRestriction::Opponents => self.are_opponents(by, p),
                     TargetRestriction::Sources(f) => source.is_some_and(|s| {
-                        self.matches(self.ability_source_of(s), f, &Ctx::new(rs, rc))
+                        crate::target_rules::chooser_matches(self, s, f, &Ctx::new(rs, rc))
                     }),
                     TargetRestriction::OpponentsSources(f) => {
                         self.are_opponents(by, rc)
                             && source.is_some_and(|s| {
-                                self.matches(self.ability_source_of(s), f, &Ctx::new(rs, rc))
+                                crate::target_rules::chooser_matches(self, s, f, &Ctx::new(rs, rc))
                             })
                     }
                 }
@@ -2299,7 +2295,7 @@ impl Game {
                 crate::keyword_impls::resolve_mutate(self, id);
                 return;
             }
-            if let Some(dest) = crate::kw::permanent_resolved_destination(self, id) {
+            if let Some((dest, by)) = crate::kw::permanent_resolved_destination(self, id) {
                 // A keyword puts the resolving permanent spell somewhere else instead
                 // (e.g. rebound on a creature spell, CR 702.88a; buyback on
                 // a permanent spell, which goes to its owner's hand, CR 702.27a).
@@ -2313,7 +2309,7 @@ impl Game {
                     source: None,
                 });
                 if let Some(new) = moved {
-                    crate::kw::after_spell_resolved(self, id, new);
+                    crate::kw::after_spell_resolved(self, id, new, Some(by));
                 }
                 self.emit(Event::SpellResolved { spell: id });
                 return;
@@ -2378,8 +2374,7 @@ impl Game {
         }
         // CR 608.2n: put into owner's graveyard (or wherever a replacement sends it).
         if self.is_live(id) && self.obj(id).zone == Zone::Stack {
-            let (dest, declined) =
-                crate::keyword_impls::choose_resolved_spell_destination(self, id);
+            let (dest, by) = crate::keyword_impls::choose_resolved_spell_destination(self, id);
             let moved = self.move_object_ev(MoveEv {
                 obj: id,
                 to: dest.0,
@@ -2389,10 +2384,8 @@ impl Game {
                 etb: EtbInfo::default(),
                 source: None,
             });
-            // The keyword's replacement effect (e.g. rebound's delayed trigger) happens
-            // only if it was applied.
-            if let (Some(new), false) = (moved, declined) {
-                crate::keyword_impls::after_spell_resolved(self, id, new);
+            if let Some(new) = moved {
+                crate::kw::after_spell_resolved(self, id, new, by);
             }
         }
         self.emit(Event::SpellResolved { spell: id });

@@ -429,10 +429,10 @@ pub fn planeswalk(g: &mut Game, p: PlayerId) -> Option<ObjectId> {
     planeswalk_to(g, p, 1).into_iter().next()
 }
 
-/// Planeswalks to the top `n` plane cards of `p`'s planar deck at once (CR 901.11c: more
-/// than one plane can be face up; "simultaneously planeswalk to both of them"). With
-/// `n` > 1, cards are revealed from the top until `n` plane cards are revealed; the other
-/// revealed cards go to the bottom of the planar deck.
+/// Planeswalks to the top `n` plane cards of `p`'s planar deck at once (Spatial Merging:
+/// "Simultaneously planeswalk to both of them"). With `n` > 1, cards are revealed (CR
+/// 701.20a) from the top until `n` plane cards are revealed; the other revealed cards go
+/// to the bottom of the planar deck.
 pub fn planeswalk_to(g: &mut Game, p: PlayerId, n: usize) -> Vec<ObjectId> {
     if !is_planechase(g) || !may_planeswalk(g, p) {
         return vec![];
@@ -484,16 +484,19 @@ fn planeswalk_away_and_to(
     } else {
         // Reveal until `n` plane cards are revealed; the rest go to the bottom.
         let mut others: Vec<ObjectId> = Vec::new();
+        let mut revealed: Vec<ObjectId> = Vec::new();
         for id in planar_deck(g, p) {
             if to.len() >= n {
                 break;
             }
+            revealed.push(id);
             if card_is(g.obj(id), CardType::Plane) {
                 to.push(id);
             } else {
                 others.push(id);
             }
         }
+        crate::reveal::reveal(g, p, &revealed, None);
         for id in &to {
             crate::variants::turn_face_up_in_command(g, *id);
             if is_grand_melee(g) {

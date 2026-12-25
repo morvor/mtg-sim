@@ -598,6 +598,7 @@ impl Game {
         let mut losses = crate::game_end::Losses::default();
         if !losers.is_empty() {
             let losers: Vec<PlayerId> = losers.into_iter().collect();
+            crate::multiplayer::departed::note(self, &losers);
             self.zones.sba_moves = moves.clone();
             losses = self.offer_losses(&losers);
             self.zones.sba_moves.clear();
@@ -674,6 +675,7 @@ impl Game {
 
         // Players who lose at the same time lose simultaneously (CR 104.4a, 704.3).
         self.perform_losses(&mut losses);
+        crate::multiplayer::departed::forget(self);
         // What was attached to the permanents this check moved, to the objects that left
         // the game with a player who lost, or to that player, became unattached as they left
         // (CR 701.3d, 800.4a): in this check, not by a state-based action of the next one.
@@ -698,7 +700,8 @@ impl Game {
     }
 
     /// Permanents that entered the battlefield in one simultaneous event have had the
-    /// world supertype for the same amount of time (CR 704.5k's tie).
+    /// world supertype for the same amount of time (CR 704.5k's tie), and have been attached
+    /// for the same amount of time (CR 702.16p's "already attached").
     pub(crate) fn entered_simultaneously(&mut self, ids: &[ObjectId]) {
         let worlds: Vec<ObjectId> = ids
             .iter()
@@ -715,6 +718,7 @@ impl Game {
                 self.objects[id.0 as usize].world_since = Some(first);
             }
         }
+        crate::attach::attached_simultaneously(self, ids);
     }
 
     /// Whether the object is the source of a triggered ability that has triggered but not

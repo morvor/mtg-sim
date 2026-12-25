@@ -123,6 +123,9 @@ fn sources_coordinator_and_unstated_attributions() {
         "Decided by the sources (Nov 20, work item ruling-conflicts-13). As it begins.",
         "Decided by the WotC Seasinger ruling (2007-09-16), applied generally.",
         "Decided by the rulings (the user, Nov 20, pointing to the first: \"If ...\"). LKI.",
+        "Settled from outside sources, Dec 24 (Cranial Insertion 3577): it ends",
+        "Settled from outside sources, Dec 24. Before, decided by the user, Dec 3",
+        "Settled from outside sources in the review of work item rulesguru-1, Dec 24: yes.",
     ] {
         assert_eq!(who(d), Decider::Sources, "{d}");
     }

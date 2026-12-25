@@ -1948,9 +1948,11 @@ latent ones) is in "Left for gaps-fixes-3" above, with Grand Melee's departed pl
 spend-as-any-type permission on gaps-fixes-3's brief. New here:
 
 - **A reading, registered by the item's review** (noticed while pinning `shuffle-instead-shuffled-by-the-owner`, not
-  in a swept passage; now `modified-event-caused-only-by-a-resolving-spell-or-ability`, decided by the user on Dec 23, with
+  in a swept passage; now `modified-event-caused-only-by-a-resolving-spell-or-ability`, decided by the user on Dec 24 (a
+  cost paid for a spell or ability is caused by it too: Ashnod's Altar below now counts), with
   Lich's Mirror read the same way; Kalitas, Traitor of Ghet and Rest in Peace with Hero of Bretagard and Ranar are
-  `exiled-by-the-ability-whose-replacement-effect-exiles`, decided the same day the other way): "Whenever a spell or ability causes a
+  `exiled-by-the-ability-whose-replacement-effect-exiles`, decided the same day: Rest in Peace and Kalitas
+  exile nothing for Hero of Bretagard and Ranar): "Whenever a spell or ability causes a
   player to shuffle their library" (Psychogenic Probe; Widespread Panic's "causes its controller to") looks for the
   spell or ability resolving as the event happens (`kw/trigger_events.rs`, `CAUSED_BY_SPELL_OR_ABILITY`:
   `g.resolving`), as the engine reads a replacement effect's modified event as caused by what caused the event it
@@ -2892,18 +2894,16 @@ Found by its review; all pre-existing.
   `kw/harmonize.rs`, applied after the halves are announced) and "its mana cost reduced by {2}" (Flash with Magmablood
   Archaic and {R}{R}: can't be paid; `mana_abilities.rs` `mana_cost_to_pay_less`). Both should try each half, as
   `hybrid_halves::reduced` does for the other reductions.
-- **Improvise, delve and assist can't pay the generic half of a monocolored hybrid symbol** (S; 107.4e, 702.126a, 702.66a):
-  Spectral Procession with Inspiring Statuary, two artifacts and two Plains, and Flame Javelin with Teval, Arbiter of
-  Virtue, two cards in the graveyard and two Mountains aren't offered. Convoke can.
 - **The greatest X offered for Atalya, Samite Master** ("Spend only white mana on X.") counts all the mana available (S):
   an ability with another choice of X can fail and be reversed (register `default-numbers`).
 - **The costs reference activates mana abilities for a cost without mana** (S; clean-room: `crates/mtg-costs-ref/src/pay.rs`
   `Searcher::new`), against 601.2g ("If the total cost includes a mana payment, ..."): a permanent sacrificed for mana could
-  then be exiled for another part of a cost of {0}. The comparison clears the abilities (`costs_diff/mod.rs` `paid_in`); once
-  the reference is right, `paid_in` can go.
+  then be exiled for another part of a cost of {0}. The comparison cleared the abilities (`costs_diff/mod.rs` `paid_in`).
+  **Done (engine-fixes-dec24-2, Dec 25):** the reference (its reading 29); `paid_in` is gone.
 - **The costs reference is slow with a great X** (S, speed; clean-room: `exists` in `crates/mtg-costs-ref/src/pay.rs`): Divine
   Deflection with X = 3,000 and Blaze with X = 2,000, in the records of `r104_004b_loops_whose_damage_goes_up_and_down`, take
-  most of the 19 minutes of a comparison over the engine's tests.
+  most of the 19 minutes of a comparison over the engine's tests. **Done (engine-fixes-dec24-2, Dec 25):** it works on
+  counts of equal objects and equal mana, checked against the old search on random boards.
 - **More permanents than needed can be sacrificed for mana** (S; policy, no rule broken): the automatic payment, delve's
   included, takes the first plan that pays, except where the graveyard is fed for another part of the cost. **Mostly done (diff-triage-3,
   Dec 24):** nothing is sacrificed that the rest of the payment can do without (`cheapest` in `mana_abilities.rs`). Two permanents still are where a
@@ -2924,7 +2924,9 @@ Found by its review; all pre-existing.
 - **Slow or endless games** (M, speed): Horn of Gondor's Humans double every turn until the game hangs (`mtg-sim --seed 990000
   --only 357 --players 2 --random-decks --max-turns 100`); escaping Nethergoyf with 60 to 100 cards in the graveyard takes 3
   to 14 seconds to list the legal actions and up to 53 to cast, and exiles far more cards by default than needed
-  (`target_groups::find_group`).
+  (`target_groups::find_group`). **Done (engine-fixes-dec24-2, Dec 25):** the fewest cards with enough card types are found without trying
+  sets of cards (`with_card_types`), and mtg-sim ends a game with more than 1,000 permanents as a draw (`GameConfig::max_permanents`,
+  register `simulation-limits`).
 
 ## Left by engine-fixes-dec23-5 (Dec 23)
 
@@ -2945,8 +2947,9 @@ Found by its review; all pre-existing.
 - **What isn't tried in full when a spell's cost depends on its targets** (register `unaffordable-choices-arent-offered`; everything
   legal is offered then, so a default answer can be one that can't be paid for): X too high with more choices of targets than
   `target_costs::TRIES` (S to M; Fireball, Crackle with Power, Rolling Thunder with Hinata and six or more creatures with
-  different taxes); the evidence Urgent Necropsy asks for by its targets (S); activated abilities that cost more by their target
-  (M; Royal Assassin with Kopala, Warden of Waves: `TargetCosts` is about spells only).
+  different taxes). **Done (engine-fixes-dec24-2, Dec 25):** the evidence Urgent Necropsy asks for by its targets, and activated
+  abilities that cost more or less by their targets (Royal Assassin with Kopala, Warden of Waves; `target_costs::Paying`). The list of
+  actions still has an ability none of whose targets it can be paid for with (register `castability-is-optimistic`).
 - (Done by user-decisions-dec23-d, Dec 24: a Flagbearer among targets chosen "for each player", and for "up to" targets.)
 - (Done by the review of user-decisions-dec23-d, Dec 24: a Flagbearer that another player chose as a target counted, Cuombajj Witches; one that's
   legal only with another first target was missed, Gauntlets of Chaos; targets that must go together were offered though no Flagbearer
@@ -3064,9 +3067,8 @@ instruction (`simultaneous::combine_draws`, `tests/cr/r121_002a_one_draw_for_eac
   flip you win, draw a card. For each flip you lose, this creature deals 3 damage to that player." are three instructions in order
   (CR 608.2c): all the flips, then one draw of that many cards, then the damage. It compiles to a flip for each opponent with the
   draw or the damage at once after it.
-- **Starving Revenant's "for each card you put on top of your library, you draw a card and you lose 3 life"** (S, depends on item 78 of the
-  user's list). It compiles to the two actions repeated in turn, where a like part done for each of several players has each action
-  done once for all of them (register `for-each-tokens-counters-life-one-event`). Make the two alike once the user has answered.
+- **Starving Revenant's "for each card you put on top of your library, you draw a card and you lose 3 life"**: done by deep-review-dec24
+  (`for_each_events::each_action_once`), as the user's answer to item 78 has it: all the cards drawn, then all the life lost.
 
 Two errors in Grand Melee, both older than the item, that its review found by reading (neither was played):
 - **A turn marker removed while its holder waits to begin a turn takes its stack with it** (S). `trigger_stack` (`multiplayer/grand_melee.rs`)
@@ -3076,17 +3078,21 @@ Two errors in Grand Melee, both older than the item, that its review found by re
 - **A player who leaves leaves their abilities behind on the other markers' stacks** (S). `remove_player_objects` (`multiplayer/mod.rs`)
   takes what isn't represented by a card off the current marker's stack only, against 800.4a.
 
-## Left by the review of data-refresh (Dec 24), older than the item
+## Left by xmage-tests-1 (Dec 24)
 
-- **Whether a "When you cast this spell" trigger is a spell** (S). Such a trigger's source is a spell on the stack, and a targeting
-  restriction asks whether the *source* is a spell, not whether the ability is one (`TargetRestriction::Sources` and `OpponentsSources` in
-  `stack.rs`, matched on `ability_source_of`). So "can't be the target of spells" (Spectral Shield, Dense Foliage) wrongly stops
-  Ulamog, the Infinite Gyre's trigger, against Spectral Shield's ruling (2009-10-01) "The enchanted creature can still be the target of abilities.",
-  and "can't be the target of abilities" (Shanna, Sisay's Legacy, Species 8472, Artifact Ward) wrongly allows it. Found by reading, not
-  played. The other qualities are the source's (CR 113.7), but `Filter::Spell` and `Filter::SpellOnStack`, also inside `Not`, `And` and `Or`, should be
-  asked of the targeting object itself. `stack_export.rs` has the same reading, so `stack-diff` can't see it: change both. Test:
-  `tests/cards/restriction_grammar_rules.rs` with `target_candidates`, Grizzly Bears with Spectral Shield and Shanna against Ulamog.
-- New cards that compile to the wrong thing: `docs/agents/items/cards7-review.md`.
+- **The number of tokens one effect creates isn't bounded** (S; found by reading `create_tokens`, not played): with thirty Doubling Seasons one token becomes 2^30, which exhausts the memory. Mana made at
+  once is bounded since this item's review (`mana-made-at-once-capped`); tokens want the same, with a provisional entry of its own, or a count kept instead of an object for each.
+- **What triggers when a player activates an ability can't see which mana ability it was** (S-M; 602.2, 605.3): `Event::AbilityActivated` has no ability for one, so "or activate an ability with {X} in its
+  activation cost" (Magus Lucea Kane), "if that ability's activation cost contains {X}" (Unbound Flourishing) and "if mana from a Treasure was spent to activate it" (Vazi, Keen Negotiator) never hold.
+  XMage's `ManaAbilityActivationTriggersTest` plays the three.
+- **A payment is planned with one mana ability that itself costs mana, not with several** (M; 605.3, 601.2g; the limit `mana_abilities/filters.rs` states at its top): with three Shire Scarecrows ("{1}: Add one
+  mana of any color. Activate only once each turn.") and five Swamps, Boggart Ram-Gang ({R/G}{R/G}{R/G}) isn't offered as castable; its player has to activate the Scarecrows one by one first. XMage's
+  `LimitPerTurnTest#test_MultipleScarecrows` plays it.
+- **What produced a mana is judged as it is when the mana is spent, not as it was when it made the mana** (M; 106.3; Myr Superion's rulings of 2011-06-01): a mana remembers its source by id only
+  (`Mana::source`, read in `mana.rs`, `mana_abilities.rs`, `payment_rules.rs` and `kw/cast_history.rs`), so "Spend only mana produced by creatures" and "if mana from a Treasure was spent" go by the source's
+  characteristics then, or its last known information. They differ when a face-down creature taps for mana (Cryptolith Rite) and is then turned face up as a land (Zoetic Cavern). The mana would have to
+  keep what its source was. XMage's `ManaPoolSourceIsolationTest#test_FaceDownCreatureTurnedFaceUp_StillPaysForMyrSuperion` plays it.
+- The failures of XMage's tests beyond the first 1,000 (`fail` in `docs/xmage-tests/index.tsv`), most not looked at yet: `docs/agents/items/outside-sources.md`, "xmage-tests-2".
 
 ## Left by the review of user-decisions-dec23-d, points 13, 14, 18 and 25 (Dec 24)
 
@@ -3095,6 +3101,7 @@ Two errors in Grand Melee, both older than the item, that its review found by re
   permanent itself to `conditional_followups`), so Noxious Ghoul doesn't see a Zombie enter. What an effect says a permanent it returns "is"
   applies as the permanent enters (CR 611.2e), as it does for Grave Betrayal and the rest: `Destination::with_mods` needs a condition that
   looks at the permanent as it enters.
+  **Done (engine-fixes-dec24-2, Dec 25):** `Destination::with_mods_if`, looked at as the permanent enters (`subtype_gain::lock_as_entered`).
 
 ## Left by the review of diff-triage-3 (Dec 24), none of them the item's
 
@@ -3154,6 +3161,12 @@ Both compile and do the wrong thing. Found by compiling made-up texts (`mtg-tool
   `Filter::AttachedToSource` look at no characteristic, so `layer_independence.rs` can say so. Tried: not enough. It settles layer 7c ("equipped creature gets
   +0/+1", "other artifact creatures you control get +1/+0"), but "and has ward {1}" (layer 6) looks at abilities, which its copies give too, though an
   unattached one gives them to nothing. What's left: keep those lists from one pick to the next while no effect applied has touched an object.
+  (Dec 25, the review of rulesguru-rg08: swept again, the card has another index in the pool and so other games, which are clean, so it's verified now.
+  The cause was still there: with four, five, six and seven Primal Vigors the second activation took 0.6, 3.3, 20 and 168 s in a dev build.)
+  **Done (engine-fixes-dec24-2, Dec 25):** giving abilities is told apart from taking them away, so none of the copies' effects depends on another;
+  each effect keeps what it's judged by and what it changes, the lists are kept from pick to pick, and "enchanted/equipped ..." looks at one object.
+  Both games of Primal Vigor end, in seconds, and with seven of them both activations take 12 s in a dev build. Test:
+  `tests/cr/r613_008_many_copies.rs`.
 
 ## Left by the review of rulesguru-rg07 (Dec 24), older than the item
 
@@ -3176,6 +3189,44 @@ Both compile and do the wrong thing. Found by compiling made-up texts (`mtg-tool
   grows with about the square of the tokens (a dev build: 243 tokens 1 s, 729 7 s, 2,187 63 s), as the board's characteristics are worked out again for each that
   enters. A random game with decks of Quark, Humble Proprietor (a Treasure each upkeep), Academy Manufactor and Mirrormind Crown (which copies the Manufactor)
   stops as a hang with seven of them, 2,187 tokens, on a board that has 150 already. The number of tokens is right.
+
+## Left by rulesguru-rg08 (Dec 25)
+
+- **A player or creature chosen twice by a triggered ability for another ability to refer to** (S; depends on the provisional
+  `the-chosen-name-is-any-name-chosen`). Stalking Leonin ("When this creature enters, secretly choose an opponent." / "... if it's
+  controlled by the chosen player"), Imprison This Insolent Wretch and Zenos yae Galvus ("When the chosen creature leaves the
+  battlefield") with Yarok, the Desecrated: by that reading each choice counts, but only a card name chosen again is kept beside the
+  earlier one (`Choices::card_names`); of these the latest replaces it. The judge's answer the register entry quotes gives a reason
+  that isn't about names ("The names are not used for the value of a (numeric) variable, so they are used separately").
+- **The prompt for a token's ability that names the card that made it** (XS, the text only). Rekindling Phoenix's Elemental asks for
+  a "target card named Elemental Token": the ability's text has "named ~" for the card's name, and `prompts::named` puts the name of
+  the ability's source for every "~". The candidates are right. Ozox, the Clattering King's Jumblebones is the only other card.
+- **Tokens created as a cost are doubled** (XS). An opponent's Doubling Season (or Parallel Lives) has Varchild's War-Riders'
+  cumulative upkeep create twice as many Survivors, though "an effect" doesn't create them: a cost does (614.16, and Gather
+  Specimens' ruling of 2008-10-01). `ReplEvent::CreateTokens` doesn't say how the tokens come to be created, as
+  `ReplEvent::AddCounters` does (`CounterOrigin`), nor does the replacement reference. The only such cost.
+
+## Left by xmage-tests-2 (Dec 25; its review), older than the item
+
+- **A card another effect exiles from exile isn't found by the rest of the effect that moved it** (S). The Creation of Avacyn's third chapter
+  against Containment Priest: "You may put the exiled card onto the battlefield if it's a creature card. If you don't put it onto the battlefield, put
+  it into its owner's hand." The Priest exiles the creature card instead; it becomes a new object in exile (CR 406.7) that the rest of the effect
+  can find (CR 400.7j), wasn't put onto the battlefield, and so should go to its owner's hand. Ours stays in exile: the instruction looks among the cards
+  linked to the Saga (`oracle/patterns/conditions_this_way.rs`, `the_rest`), and the new object isn't one of them.
+
+## Left by the review of engine-fixes-dec24-2, chunk 1 (Dec 25), older than the item
+
+- **A layer applies at most 10,000 effects** (S; found by reading `Game::apply_layer` in `layers.rs`, not played: working out such a board takes
+  minutes). The loop stops there without a word, so with more static abilities than that working in one layer the rest do nothing.
+- **The costs reference tells "activate only once each turn" apart by the ability and the object it came from** (XS; clean-room: its reading 23 and
+  `ActivatedAbility::key`). The same creature's ability, acquired again by copying it once more, is a new one that can be activated again (rulings on
+  Volrath, the Shapestealer, 2019-08-23, and Lazav, the Multifarious, 2018-10-05), as the engine has it
+  (`volrath_can_use_a_power_up_ability_again_after_copying_again` in `tests/rulings/r_p022_volrath.rs`). No comparison has met the case.
+
+## Left by the review of xmage-tests-2, part 2 (Dec 25): two rare points about draws
+
+- **Scion of Halaster between two Notion Thieves** (XS): with a Notion Thief on each side, a player's Scion ability is lost if the opponent's Thief applies first.
+- **Reed Richards's first draw dredged** (XS; a judgment call without a register entry): if the draw-step draw he would replace is dredged instead, later draws that turn give one card, not four.
 
 ## Left by the review of cards7-trek (Dec 25), not the item's
 

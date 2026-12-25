@@ -29,6 +29,14 @@ pub fn custom_value(g: &Game, name: &str, ctx: &Ctx) -> Option<i64> {
     Some(n.saturating_sub(1) as i64)
 }
 
+/// Whether the spell `s` is another one than the source of an effect or ability: neither the
+/// source itself nor the spell that became it, for a permanent. An earlier spell of the same
+/// card is another one (CR 400.7).
+pub fn is_another(g: &Game, s: ObjectId, ctx: &Ctx) -> bool {
+    ctx.source
+        .is_none_or(|src| s != src && !g.is_permanent_of(src, s))
+}
+
 /// "if you've cast another spell this turn" in a spell's own cost change: a spell other
 /// than this one (`ctx.source`), which isn't cast until its costs are paid (CR 601.2i).
 pub const CAST_ANOTHER_SPELL: &str = "spell_costs:cast_another_spell_this_turn";
@@ -44,8 +52,7 @@ pub fn custom_condition(g: &Game, name: &str, ctx: &Ctx) -> Option<bool> {
     };
     Some(g.history.spells_cast.iter().any(|(p, s)| {
         *p == ctx.controller
-            && Some(*s) != ctx.source
-            && Some(g.current(*s)) != ctx.source
+            && is_another(g, *s, ctx)
             && (!instant_or_sorcery || {
                 let t = &g.obj(*s).chars.card_types;
                 t.contains(CardType::Instant) || t.contains(CardType::Sorcery)
@@ -80,6 +87,24 @@ pub(crate) fn is_reduction(c: &CostChange) -> bool {
 pub fn undecided(g: &Game, card: ObjectId) -> bool {
     g.special.nothing_assumed != Some(card)
         && (g.obj(card).zone != Zone::Stack || g.special.undecided == Some(card))
+}
+
+/// `c`, an additional cost the spell `card` says it has, with the evidence it collects "where X
+/// is the total mana value of the permanents this spell targets" (Urgent Necropsy) determined
+/// by the spell's targets, once they're chosen (CR 601.2c, 601.2f).
+pub(crate) fn with_evidence_of_targets(g: &Game, card: ObjectId, c: &Cost) -> Cost {
+    let mut c = c.clone();
+    let Some(si) = g.obj(card).stack.as_deref().filter(|_| !undecided(g, card)) else {
+        return c;
+    };
+    for part in &mut c.parts {
+        if let CostPart::CollectEvidenceOf(v) = part {
+            let mut ctx = Ctx::new(Some(card), g.obj(card).controller);
+            ctx.targets = si.chosen.iter().flat_map(|m| m.targets.clone()).collect();
+            *part = CostPart::CollectEvidence(g.eval_value(v, &ctx).max(0) as u32);
+        }
+    }
+    c
 }
 
 /// Whether the optional additional cost recorded as `name` in `CastInfo::paid` was

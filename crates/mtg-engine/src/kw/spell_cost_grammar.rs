@@ -133,12 +133,16 @@ fn quality(g: &Game, src: ObjectId) -> Option<Filter> {
     })
 }
 
-/// Locks in the amounts of a player effect's spell cost change as the effect begins
-/// (CR 608.2h).
+/// Locks in the amounts of a player effect's spell cost change, and the name, type or color
+/// chosen for the spells it applies to ("Spells with the chosen name cost {1} less to cast
+/// this turn", Cheering Fanatic), as the effect begins (CR 608.2h).
 pub fn lock_player_effect(g: &Game, effect: &mut PlayerModification, ctx: &Ctx) {
     let PlayerModification::CostModifier(cm) = effect else {
         return;
     };
+    if let CostTarget::Spells(f) = &mut cm.applies_to {
+        crate::choices::lock_filter(g, f, ctx);
+    }
     let lock = |v: &mut Value| {
         if !matches!(v, Value::Const(_)) {
             *v = Value::c(g.eval_value(v, ctx) as i32);

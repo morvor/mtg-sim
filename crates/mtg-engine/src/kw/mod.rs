@@ -249,22 +249,33 @@ pub trait KeywordRules: Sync + Send {
     /// goes (`new` is the card there, e.g. in exile after
     /// [`KeywordRules::resolved_destination`] sent it there), e.g. rebound's delayed
     /// triggered ability (CR 702.88a). Called once per keyword kind the spell had as it
-    /// last existed on the stack.
+    /// last existed on the stack; for a keyword that replaces its being put into a graveyard
+    /// ([`KeywordRules::resolved_destination_replaces`]), only if that's the effect applied.
     fn after_spell_resolved(&self, g: &mut Game, spell: ObjectId, kw: &Keyword, new: ObjectId) {}
-    /// Where a resolved instant/sorcery goes because of something other than its keywords
-    /// (an effect that applies to that spell: "exile that spell instead of putting it into
-    /// your graveyard as it resolves"). Called for every registered implementation, after
-    /// the keywords' [`KeywordRules::resolved_destination`].
-    fn global_resolved_destination(
+    /// Where each effect applying to a resolved instant or sorcery spell other than its own
+    /// keywords' sends it ("exile that spell instead of putting it into your graveyard as it
+    /// resolves"), with a description of that effect. Called for every registered
+    /// implementation. The spell's controller chooses among these and the other effects that
+    /// replace its being put into a graveyard (CR 616.1; [`resolved_destinations`]).
+    fn global_resolved_destinations(
         &self,
         g: &Game,
         spell: ObjectId,
-    ) -> Option<(Zone, LibraryPosition)> {
-        None
+    ) -> Vec<((Zone, LibraryPosition), String)> {
+        vec![]
     }
-    /// After any instant or sorcery spell resolved and was put where it goes (`new`).
-    /// Called for every registered implementation.
-    fn global_after_spell_resolved(&self, g: &mut Game, spell: ObjectId, new: ObjectId) {}
+    /// After an instant or sorcery spell resolved and was put (`new`) where the `which`th of
+    /// this implementation's [`KeywordRules::global_resolved_destinations`] sent it: what else
+    /// that effect does ("If you do, return it to your hand at the beginning of the next end
+    /// step.").
+    fn global_after_spell_resolved(
+        &self,
+        g: &mut Game,
+        spell: ObjectId,
+        which: usize,
+        new: ObjectId,
+    ) {
+    }
     /// After a permanent spell with this keyword resolves (`new` is the permanent).
     fn after_permanent_resolves(&self, g: &mut Game, spell: ObjectId, new: ObjectId, kw: &Keyword) {
     }
@@ -672,6 +683,16 @@ pub fn derived(kw: &Keyword) -> Vec<Ability> {
 }
 
 pub fn cast_options(g: &Game, p: PlayerId, card: ObjectId) -> Vec<CastOption> {
+    let mut out = cast_options_as_it_is(g, p, card);
+    // Cast as another face or half, with the keywords it has with that face's
+    // characteristics (CR 601.3e), or as a prototyped spell (CR 719.3a).
+    crate::cast_faces::extend_cast_options(g, p, card, &mut out);
+    out
+}
+
+/// The ways that marks on `card` (a plotted or foretold card) and the keywords it has, or
+/// would have as it's cast, offer to cast it with the characteristics it has.
+pub fn cast_options_as_it_is(g: &Game, p: PlayerId, card: ObjectId) -> Vec<CastOption> {
     let mut out: Vec<CastOption> = registry()
         .iter()
         .flat_map(|r| r.global_cast_options(g, p, card))
@@ -688,30 +709,7 @@ pub fn cast_options(g: &Game, p: PlayerId, card: ObjectId) -> Vec<CastOption> {
             kws.push(k);
         }
     }
-    for kw in &kws {
-        for r in impls_for(kw.kind) {
-            out.extend(r.cast_options(g, p, card, kw));
-        }
-    }
-    // The back face of a modal double-faced card is cast with its own characteristics
-    // (CR 712.8b, 601.3e): keywords static abilities give spells with those
-    // characteristics as they're cast offer ways to cast it as that face (Henzie "Toolbox"
-    // Torre's ruling, 2022-04-29: "If the back face of a modal double-faced card is a
-    // creature with mana value 4 or greater, you may cast it using the blitz ability
-    // granted by Henzie.").
-    if crate::casting::castable_faces(g, card).contains(&crate::object::FaceState::Back) {
-        let back = g.face_characteristics(card, crate::object::FaceState::Back);
-        for kw in crate::next_spell::cast_grant_keywords_as(g, p, card, &back) {
-            for r in impls_for(kw.kind) {
-                for mut o in r.cast_options(g, p, card, &kw) {
-                    if o.face == crate::object::FaceState::Front {
-                        o.face = crate::object::FaceState::Back;
-                        out.push(o);
-                    }
-                }
-            }
-        }
-    }
+    out.extend(keyword_cast_options(g, p, card, &kws));
     out
 }
 
@@ -942,73 +940,26 @@ pub fn global_spell_cost(g: &Game, p: PlayerId, card: ObjectId, cost: &mut Cost)
     }
 }
 
-pub fn resolved_destination(g: &Game, spell: ObjectId) -> Option<(Zone, LibraryPosition)> {
-    resolved_destination_by(g, spell).map(|(d, _)| d)
+/// What sent a resolved instant or sorcery spell elsewhere instead of its being put into its
+/// owner's graveyard: the one of the effects that replace that its controller chose (CR
+/// 616.1), so only what follows from it happens.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SentBy {
+    /// It was cast as an Adventure or an Omen (CR 716.3d, 721.3d).
+    Inset,
+    /// A keyword it has (rebound, buyback).
+    Keyword(KeywordKind),
+    /// An effect applying to it: which implementation's, and which of those
+    /// ([`KeywordRules::global_resolved_destinations`]).
+    Effect(usize, usize),
 }
 
-/// Like [`resolved_destination`], with a description of the replacement effect that
-/// sends the spell there, if it is one (see [`KeywordRules::resolved_destination_replaces`];
-/// effects applying to the spell, [`KeywordRules::global_resolved_destination`], are).
-pub fn resolved_destination_by(
-    g: &Game,
-    spell: ObjectId,
-) -> Option<((Zone, LibraryPosition), Option<String>)> {
-    let kws: Vec<Keyword> = g.obj(spell).chars.keywords().cloned().collect();
-    for kw in &kws {
-        for r in impls_for(kw.kind) {
-            if let Some(d) = r.resolved_destination(g, spell, kw) {
-                let label = r.resolved_destination_replaces().then(|| {
-                    format!(
-                        "{}: {} instead",
-                        kw.kind.name(),
-                        crate::prompts::moved_to(d.0)
-                    )
-                });
-                return Some((d, label));
-            }
-        }
-    }
-    registry()
-        .iter()
-        .find_map(|r| r.global_resolved_destination(g, spell))
-        .map(|d| (d, Some(crate::prompts::moved_instead(d.0))))
-}
-
-/// The destination an effect applying to the spell gives it as it resolves
-/// ([`KeywordRules::global_resolved_destination`], e.g. Feather, the Redeemed's "exile
-/// that card instead of putting it into your graveyard"), with a description.
-pub fn global_resolved_destination(
-    g: &Game,
-    spell: ObjectId,
-) -> Option<((Zone, LibraryPosition), String)> {
-    registry()
-        .iter()
-        .find_map(|r| r.global_resolved_destination(g, spell))
-        .map(|d| (d, crate::prompts::moved_instead(d.0)))
-}
-
-/// The destination a keyword's "exile it instead of putting it anywhere else" effect gives
-/// the spell as it resolves (see [`KeywordRules::resolved_destination_anywhere_else`]),
-/// with a description.
-pub fn anywhere_else_destination(
-    g: &Game,
-    spell: ObjectId,
-) -> Option<((Zone, LibraryPosition), String)> {
-    distinct_kinds(&g.obj(spell).chars).iter().find_map(|kw| {
-        impls_for(kw.kind)
-            .filter(|r| r.resolved_destination_anywhere_else())
-            .find_map(|r| r.resolved_destination(g, spell, kw))
-            .map(|d| {
-                (
-                    d,
-                    format!(
-                        "{}: {} instead",
-                        kw.kind.name(),
-                        crate::prompts::moved_to(d.0)
-                    ),
-                )
-            })
-    })
+/// An effect that would send a resolved instant or sorcery spell to `to` instead of its being
+/// put into its owner's graveyard ([`resolved_destinations`]).
+pub struct SentTo {
+    pub to: (Zone, LibraryPosition),
+    pub by: SentBy,
+    pub label: String,
 }
 
 /// The destination the spell's own instruction gives it as it resolves ("Exile this
@@ -1028,31 +979,36 @@ pub fn own_instruction_destination(g: &Game, spell: ObjectId) -> Option<(Zone, L
     })
 }
 
-/// Every destination keywords give the spell as it resolves (see
-/// [`resolved_destination_by`]), one per keyword (e.g. both rebound and buyback, among
-/// which the spell's controller chooses, CR 616.1); or else the one an effect applying to
-/// the spell gives it.
-pub fn resolved_destinations(
-    g: &Game,
-    spell: ObjectId,
-) -> Vec<((Zone, LibraryPosition), Option<String>)> {
-    let mut out = Vec::new();
+/// The effects that replace a resolved instant or sorcery spell's being put into its owner's
+/// graveyard ("... instead of putting it into your graveyard as it resolves", CR 614.1a), of
+/// which its controller chooses one (CR 616.1): what an Adventure or Omen spell does, its
+/// keywords (rebound, buyback), and other effects applying to it (Feather, the Redeemed's).
+/// Those that replace such a move of any card (Rest in Peace's), or any move from the stack
+/// ([`KeywordRules::resolved_destination_anywhere_else`]), apply in the replacement pipeline.
+pub fn resolved_destinations(g: &Game, spell: ObjectId) -> Vec<SentTo> {
+    let mut out: Vec<SentTo> = crate::adventure::resolved_destination(g, spell)
+        .into_iter()
+        .collect();
     for kw in &distinct_kinds(&g.obj(spell).chars) {
-        for r in impls_for(kw.kind) {
-            if let Some(d) = r.resolved_destination(g, spell, kw) {
-                let label = r.resolved_destination_replaces().then(|| {
-                    format!(
-                        "{}: {} instead",
-                        kw.kind.name(),
-                        crate::prompts::moved_to(d.0)
-                    )
-                });
-                out.push((d, label));
-            }
+        for r in impls_for(kw.kind).filter(|r| r.resolved_destination_replaces()) {
+            out.extend(r.resolved_destination(g, spell, kw).map(|to| SentTo {
+                to,
+                by: SentBy::Keyword(kw.kind),
+                label: format!(
+                    "{}: {} instead",
+                    kw.kind.name(),
+                    crate::prompts::moved_to(to.0)
+                ),
+            }));
         }
     }
-    if out.is_empty() {
-        out.extend(resolved_destination_by(g, spell));
+    for (i, r) in registry().iter().enumerate() {
+        let effects = r.global_resolved_destinations(g, spell).into_iter();
+        out.extend(effects.enumerate().map(|(k, (to, label))| SentTo {
+            to,
+            by: SentBy::Effect(i, k),
+            label,
+        }));
     }
     out
 }
@@ -1061,19 +1017,27 @@ pub fn resolved_destinations(
 pub fn permanent_resolved_destination(
     g: &Game,
     spell: ObjectId,
-) -> Option<(Zone, LibraryPosition)> {
+) -> Option<((Zone, LibraryPosition), SentBy)> {
     distinct_kinds(&g.obj(spell).chars).iter().find_map(|kw| {
-        impls_for(kw.kind).find_map(|r| r.permanent_resolved_destination(g, spell, kw))
+        impls_for(kw.kind)
+            .find_map(|r| r.permanent_resolved_destination(g, spell, kw))
+            .map(|to| (to, SentBy::Keyword(kw.kind)))
     })
 }
 
-pub fn after_spell_resolved(g: &mut Game, spell: ObjectId, new: ObjectId) {
-    for r in registry() {
-        r.global_after_spell_resolved(g, spell, new);
+/// What follows the resolved spell's having been put where it goes (`new`), sent there `by`
+/// one of its [`resolved_destinations`] if not by its own instruction or another effect.
+pub fn after_spell_resolved(g: &mut Game, spell: ObjectId, new: ObjectId, by: Option<SentBy>) {
+    match by {
+        Some(SentBy::Inset) => crate::adventure::after_resolved(g, spell, new),
+        Some(SentBy::Effect(i, k)) => registry()[i].global_after_spell_resolved(g, spell, k, new),
+        _ => {}
     }
     for kw in &distinct_kinds(&g.obj(spell).chars) {
         for r in impls_for(kw.kind) {
-            r.after_spell_resolved(g, spell, kw, new);
+            if !r.resolved_destination_replaces() || by == Some(SentBy::Keyword(kw.kind)) {
+                r.after_spell_resolved(g, spell, kw, new);
+            }
         }
     }
 }
@@ -1744,11 +1708,69 @@ pub fn payable_otherwise(
     method: &CastMethod,
     cost: &mut Cost,
 ) {
+    if let Some(c) = with_twos_as_generic(g, p, card, chars, method, cost) {
+        *cost = c;
+    }
+    pay_otherwise(g, p, card, chars, method, cost);
+}
+
+/// [`payable_otherwise`] with the halves of `cost`'s hybrid symbols as they are.
+fn pay_otherwise(
+    g: &Game,
+    p: PlayerId,
+    card: ObjectId,
+    chars: &Characteristics,
+    method: &CastMethod,
+    cost: &mut Cost,
+) {
     for kw in &distinct_kinds(chars) {
         for r in impls_for(kw.kind) {
             r.payable_otherwise(g, p, card, chars, kw, method, cost);
         }
     }
+}
+
+/// A {2/W} may be announced as {2}, which is generic mana (CR 107.4e, 601.2b): convoke,
+/// improvise, delve and assist can pay for it, whatever the colors of what's tapped. `cost`
+/// with as few of those symbols as possible announced so that it can be paid with the
+/// keywords' help; `None` if none needs to be, or if that doesn't help.
+pub(crate) fn with_twos_as_generic(
+    g: &Game,
+    p: PlayerId,
+    card: ObjectId,
+    chars: &Characteristics,
+    method: &CastMethod,
+    cost: &Cost,
+) -> Option<Cost> {
+    use crate::mana::ManaSymbol;
+    let m = cost.mana.as_ref()?;
+    let twos: Vec<usize> = (0..m.symbols.len())
+        .filter(|i| matches!(m.symbols[*i], ManaSymbol::TwoHybrid(_)))
+        .collect();
+    if twos.is_empty() {
+        return None;
+    }
+    let payable = |c: &Cost| {
+        let mut c = c.clone();
+        pay_otherwise(g, p, card, chars, method, &mut c);
+        g.can_pay_cost_optimistic(p, &c, Some(card), chars)
+    };
+    // (No card has more than five of them.)
+    let mut ways: Vec<u32> = (0..1u32 << twos.len().min(8)).collect();
+    ways.sort_by_key(|w| w.count_ones());
+    let announced = |w: u32| {
+        let mut c = cost.clone();
+        if let Some(m) = c.mana.as_mut() {
+            for (k, i) in twos.iter().enumerate() {
+                if w >> k.min(31) & 1 == 1 {
+                    m.symbols[*i] = ManaSymbol::Generic(2);
+                }
+            }
+        }
+        c
+    };
+    let c = ways.into_iter().map(announced).find(payable)?;
+    (c.mana != cost.mana).then_some(c)
 }
 
 /// How the spell on the stack was cast.

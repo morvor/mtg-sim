@@ -17,7 +17,7 @@
 
 use crate::ability::*;
 use crate::eval::Ctx;
-use crate::events::{Event, LookbackSnapshot};
+use crate::events::{Event, LookbackSnapshot, MoveCause};
 use crate::game::{ContinuousEffect, Game, PlayerEffect, ReplacementInstance, RuleEffect};
 use crate::object::*;
 use crate::replacement::{MoveEv, ReplEvent, ReplKey};
@@ -29,11 +29,6 @@ use std::sync::Arc;
 /// Per-game zone bookkeeping.
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct ZoneState {
-    /// While the instructions a replacement effect has happen instead of an event are
-    /// carried out, the controller of that effect: what they exile, its ability exiles
-    /// ([`crate::game::TurnHistory::exiled_by_replacement`]).
-    #[serde(default)]
-    pub replacing_for: Option<PlayerId>,
     /// Face-down cards in exile and the players allowed to look at them (CR 406.3). A
     /// permission ends when the card leaves exile, as it becomes a new object.
     pub may_look: Vec<(ObjectId, PlayerId)>,
@@ -63,6 +58,12 @@ pub struct ZoneState {
     /// between don't exist, so no card is revealed on top of a library in one of them.
     #[serde(default)]
     pub moving_together: u32,
+    /// The continuous effects that say what permanents being put onto the battlefield are as
+    /// they enter (CR 611.2e), and what the permanent has to be for it, until everything
+    /// entering with them has: then that, and the types they can have, are looked at
+    /// (`subtype_gain::lock_as_entered`).
+    #[serde(default)]
+    pub entered_as: Vec<(u32, Option<Filter>)>,
     /// Face-down cards in exile and the pile each was put in: cards exiled face down at
     /// the same time by the same source form a pile (CR 406.4).
     #[serde(default)]
@@ -393,7 +394,7 @@ pub fn note_moved_to_hidden(g: &Game, ctx: &mut Ctx, moved: &[ObjectId], to_hidd
     let noted: Vec<Entity> = moved
         .iter()
         .filter(|o| {
-            let from = crate::merge::left_as(g, **o).map(|p| g.obj(p).zone);
+            let from = g.obj(**o).prev.map(|p| g.obj(p).zone);
             (to_hidden || !g.obj(**o).zone.is_public()) && from.is_some_and(|z| z.is_public())
         })
         .map(|o| Entity::Object(*o))
@@ -412,7 +413,7 @@ pub fn moved_to_hidden_lki(g: &Game, e: Entity, ctx: &Ctx) -> Entity {
         .is_some_and(|v| v.contains(&e));
     e.object()
         .filter(|_| moved)
-        .and_then(|o| crate::merge::left_as(g, o))
+        .and_then(|o| g.obj(o).prev)
         .map_or(e, Entity::Object)
 }
 
@@ -739,6 +740,23 @@ pub fn move_forbidden(g: &Game, mv: &MoveEv) -> bool {
     crate::ante::move_forbidden(g, mv) || crate::commander_rules::outside_game_move_forbidden(g, mv)
 }
 
+/// Whether the rules keep `card`, outside the game, from being brought into it by an effect
+/// that lets a player play it, as they'd keep it from being moved: only rules, special
+/// actions, and effects that specifically say so bring cards into a Commander game
+/// (CR 903.11), not "You may play a card you own from outside the game" (Wish).
+pub fn kept_outside(g: &Game, card: ObjectId) -> bool {
+    matches!(g.obj(card).zone, Zone::Outside(_))
+        && g.move_forbidden(&MoveEv {
+            obj: card,
+            to: Zone::Stack,
+            pos: LibraryPosition::Top,
+            cause: MoveCause::Effect,
+            by: None,
+            etb: Default::default(),
+            source: Some(card),
+        })
+}
+
 /// CR 401.4, 404.3: cards put into the same library position, or into the same
 /// graveyard, at the same time: their owner arranges them in any order — or, for cards an
 /// effect puts into a library "in any order", the player it instructs
@@ -1054,11 +1072,15 @@ fn tops_wait(g: &Game) -> bool {
 /// Does what happens at the same time though it's done in steps (what's done instead of some
 /// of several simultaneous events, [`Game::do_waiting_instead`]; shuffling cards into a
 /// library, `shuffle_rules::shuffle_into`): a card that's on top of a library only between two
-/// of the steps isn't revealed ([`ZoneState::moving_together`]).
+/// of the steps isn't revealed ([`ZoneState::moving_together`]), and what a permanent put onto
+/// the battlefield is as it enters waits for the last ([`ZoneState::entered_as`]).
 pub(crate) fn at_the_same_time<R>(g: &mut Game, steps: impl FnOnce(&mut Game) -> R) -> R {
     g.zones.moving_together += 1;
     let done = steps(g);
     g.zones.moving_together -= 1;
+    if g.zones.moving_together == 0 {
+        crate::subtype_gain::lock_as_entered(g);
+    }
     g.dirty |= has_top_to_reveal(g);
     done
 }

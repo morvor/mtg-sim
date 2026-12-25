@@ -88,3 +88,34 @@ fn selvalas_enforcer_gets_a_counter_for_each_nonland_card_revealed() {
     assert_eq!(t.pt(enforcer), (4, 4));
     assert!(t.in_hand(P0, "Lightning Bolt") && t.in_hand(P1, "Grizzly Bears"));
 }
+
+#[test]
+fn selvalas_life_for_each_nonland_card_is_one_life_gain() {
+    cr!("119.9", "608.2f");
+    interp!("for-each-tokens-counters-life-one-event");
+    ruling!(
+        "Ajani's Pridemate",
+        "If you gain an amount of life \"for each\" of something or \"equal to the number\" of something, that life is gained as one event and Ajani's Pridemate's ability triggers only once."
+    );
+    ruling!(
+        "Heron of Hope",
+        "that life is gained as one event and the ability of Heron of Hope applies only once"
+    );
+    supported("Selvala, Explorer Returned");
+    // Selvala, Explorer Returned: "For each nonland card revealed this way, add {G} and you
+    // gain 1 life." Two nonland cards and a land: {G}{G} and one gain of 2 life.
+    for (watcher, life, placed) in [("Ajani's Pridemate", 22, 1), ("Heron of Hope", 23, 0)] {
+        let mut t = TestGame::new(3);
+        let selvala = t.battlefield(P0, "Selvala, Explorer Returned");
+        let watcher = t.battlefield(P0, watcher);
+        t.library_top(P0, "Hill Giant");
+        t.library_top(P1, "Forest");
+        t.library_top(P2, "Lightning Bolt");
+        t.activate(P0, selvala, 0, &[]).unwrap();
+        t.resolve_all();
+        assert_eq!(t.g.player(P0).mana_pool.total(), 2, "{}", t.dump_log());
+        assert_eq!(t.life(P0), life, "{}", t.dump_log());
+        assert_eq!(t.counters(watcher, counters::PLUS1), placed);
+        assert!(t.in_hand(P2, "Lightning Bolt"));
+    }
+}

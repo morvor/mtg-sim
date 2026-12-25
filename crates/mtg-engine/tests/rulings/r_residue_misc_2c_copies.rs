@@ -99,6 +99,14 @@ fn shelob_food_copy_copies_only_the_copiable_values_and_cant_attack_or_block() {
     // Neither can attack or block.
     assert!(!can_attack(&mut t, f));
     assert!(!t.g.can_block_at_all(f));
+    // It loses the other artifact types too: Lizard Blades is an Equipment Lizard.
+    let blades = t.battlefield(P1, "Lizard Blades");
+    t.g.deal_damage(spider, obj(blades), 1, false);
+    t.settle();
+    t.resolve_all();
+    let food_blades = named_by(&t, P0, "Lizard Blades")[0];
+    let has = |s: &str| t.obj_now(food_blades).chars.has_subtype(s);
+    assert!(has("Food") && !has("Lizard") && !has("Equipment"));
 }
 
 // --- Hot Pursuit: a copy of a suspected creature -----------------------------------------------

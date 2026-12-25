@@ -1288,9 +1288,13 @@ impl Tx<'_> {
             }
             Filter::Named(n) if self.name_changes => json!({ "named": n.as_str() }),
             Filter::ChosenName => {
-                match self.g.source_choices(ctx).and_then(|c| c.card_name.clone()) {
-                    Some(n) if !n.is_empty() => json!({ "named": n.as_str() }),
-                    _ => json!({ "or": [] }),
+                let named = |n: &smol_str::SmolStr| json!({ "named": n.as_str() });
+                match self.g.source_choices(ctx).map(|c| c.chosen_names()) {
+                    Some([n]) => named(n),
+                    names => {
+                        let names = names.unwrap_or_default().iter().map(named);
+                        json!({ "or": names.collect::<Vec<_>>() })
+                    }
                 }
             }
             Filter::Power(cmp, v) | Filter::Toughness(cmp, v) | Filter::ManaValue(cmp, v)

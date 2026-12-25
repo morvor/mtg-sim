@@ -48,6 +48,19 @@ impl Renderer<'_> {
                     d.push_str(" {opt:under your control}");
                 }
             }
+            // "Put that card onto the battlefield attached to that creature."
+            if let Some(a) = &to.attached_to {
+                let a = self.sel(a, super::players::Case::Obj);
+                d.push_str(&format!(" attached to {a}"));
+            }
+            if to.face_down
+                || to.transformed
+                || to.flipped
+                || to.noted_counters
+                || !to.with_mods.is_empty()
+            {
+                d.push_str(&self.gap("how a dig puts a card onto the battlefield"));
+            }
             let c = self.with_counters_text(&to.with_counters, many);
             d.push_str(&c);
         }
@@ -81,8 +94,13 @@ impl Renderer<'_> {
                 random,
                 reveal,
                 to,
+                chooser,
                 ..
             } => {
+                if !matches!(chooser, PlayerRef::You) {
+                    return self.gap("another player who chooses the cards");
+                }
+                let dug_kind = self.dug_kind.take();
                 if let Some(s) = self.take_for_each_kind(each_of, *up_to, to) {
                     return s;
                 }
@@ -93,6 +111,7 @@ impl Renderer<'_> {
                     && matches!(filter, Filter::Any)
                     && each_of.is_empty()
                     && !*reveal
+                    && !*up_to
                 {
                     let d = self.dig_destination(to, false);
                     return if self.in_as_player {
@@ -129,6 +148,7 @@ impl Renderer<'_> {
                     let noun = self.card_noun(filter);
                     self.alt_and = saved;
                     match count {
+                        None if *up_to => format!("any number of {}", plural(&noun)),
                         None => format!("all {}", plural(&noun)),
                         Some(Value::Const(1)) if *random => with_article(&format!("random {noun}")),
                         Some(Value::Const(1)) => with_article(&noun),
@@ -250,6 +270,23 @@ impl Renderer<'_> {
                         {
                             format!("{{alt:{what} {among}|{} of them}}", number_word(*k))
                         }
+                        // "Reveal cards ... until you reveal two land cards. Put those
+                        // land cards onto the battlefield": all the cards found.
+                        None if matches!(filter, Filter::Any)
+                            && !*up_to
+                            && each_of.is_empty()
+                            && matches!(from, Sel::Var(v)
+                                if *v == vars::DUG_FOUND || *v == vars::DUG_CHOSEN)
+                            && dug_kind.is_some() =>
+                        {
+                            let those = dug_kind.unwrap_or_default();
+                            format!("{{alt:{what} {among}|those {those}}}")
+                        }
+                        // "Exile the top four cards of your library. Put all permanent cards
+                        // exiled this way onto the battlefield."
+                        _ if among == "from among them" && self.after_exile => {
+                            format!("{what} {{alt:from among them|exiled this way}}")
+                        }
                         _ => format!("{what} {among}"),
                     };
                     if d.is_empty() {
@@ -321,6 +358,7 @@ impl Renderer<'_> {
                     return self.with_subject(who, &vp, false);
                 }
                 let noun = self.card_noun(filter);
+                self.dug_kind = (!noun.contains(['{', '|', '}'])).then(|| plural(&noun));
                 // "until you reveal X nonland cards, where X is ..." (CR 107.3).
                 let mut where_x = String::new();
                 let n = match count {

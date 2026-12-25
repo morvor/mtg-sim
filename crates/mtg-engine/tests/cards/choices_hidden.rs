@@ -29,7 +29,7 @@ fn guardian_archon_secret_opponent_revealed_as_a_cost_gives_protection_from_them
     t.settle();
     let ch = &t.g.obj(archon).choices;
     assert_eq!(ch.player, Some(P2));
-    assert_eq!(ch.secret, vec![P0], "chosen secretly");
+    assert!(matches!(ch.secret[..], [(P0, _)]), "chosen secretly");
     t.activate(P0, archon, 0, &[Entity::Object(archon)])
         .unwrap();
     assert!(
@@ -85,7 +85,7 @@ fn stalking_leonin_each_one_has_its_own_secret_opponent() {
     t.resolve_all();
     assert_eq!(t.g.obj(a).choices.player, Some(P1));
     assert_eq!(t.g.obj(b).choices.player, Some(P2));
-    assert_eq!(t.g.obj(a).choices.secret, vec![P0]);
+    assert!(matches!(t.g.obj(a).choices.secret[..], [(P0, _)]));
 }
 
 #[test]
@@ -190,7 +190,7 @@ fn a_killer_among_us_bonus_only_for_a_token_of_the_secretly_chosen_type() {
     t.answer(P0, DecisionKind::Option, Answer::Index(2)); // Goblin
     let killer = t.enter(P0, "A Killer Among Us");
     t.resolve_all();
-    assert_eq!(t.g.obj(killer).choices.secret, vec![P0]);
+    assert!(matches!(t.g.obj(killer).choices.secret[..], [(P0, _)]));
     let token = |t: &TestGame, ty: &str| {
         t.g.battlefield
             .iter()

@@ -15,6 +15,8 @@
 //!   put into a graveyard this way, ...": whether any of the objects the previous
 //!   instruction affected matches (CR 608.2c). "It" in the effect refers to those
 //!   objects.
+//! - "If you don't draw a card this way, ...", "If you draw one or more cards this way,
+//!   ...": whether you drew them, whatever became of the instruction's own draw.
 
 use super::FollowupPattern;
 use crate::ability::*;
@@ -116,7 +118,8 @@ pub fn normalize_may_if(prev: &mut Effect) {
 /// [condition], you may [instruction]." (or "You may [instruction] if [condition]."): the
 /// follow-up belongs to the conditional part; "if you don't" also happens when the
 /// condition didn't hold. After "[instruction] if [condition]." (not optional), "If you
-/// don't [draw a card] this way, [effect]." is what happens otherwise.
+/// don't [do it] this way, [effect]." is what happens otherwise (for a draw, see
+/// [`if_you_drew_this_way`]).
 fn if_you_do_after_conditional_may(l: &str, prev: &mut Effect, b: &mut Builder) -> bool {
     let l = end(l);
     // "If you didn't put a card onto the battlefield this way": whether one got there.
@@ -139,7 +142,7 @@ fn if_you_do_after_conditional_may(l: &str, prev: &mut Effect, b: &mut Builder) 
         .or_else(|| l.strip_prefix("if you didn't "))
     {
         // "If you don't cast it, ...", "If you don't put the card onto the battlefield,
-        // ...", "If you don't draw a card this way, ..."
+        // ..."
         match r.split_once(", ") {
             Some((_, x)) => (true, x, false),
             None => return false,
@@ -174,17 +177,6 @@ fn if_you_do_after_conditional_may(l: &str, prev: &mut Effect, b: &mut Builder) 
     if !matches!(**otherwise, Effect::Noop) || matches!(cond, Condition::PrevHappened) {
         return false;
     }
-    // "If an artifact card is revealed this way, draw a card. If you don't draw a card this
-    // way, put two +1/+1 counters on ~." (B'Elanna Torres, Scrapper): whether you drew one,
-    // which you didn't if the draw was replaced with something else.
-    let drew_none = l.starts_with("if you don't draw a card this way, ")
-        && matches!(
-            **then,
-            Effect::Draw {
-                who: PlayerRef::You,
-                ..
-            }
-        );
     let optional = ends_optional(then);
     if !optional && (bare || !neg) {
         return false;
@@ -206,18 +198,6 @@ fn if_you_do_after_conditional_may(l: &str, prev: &mut Effect, b: &mut Builder) 
     let Some(e) = parsed else {
         return false;
     };
-    if drew_none {
-        let old = std::mem::take(prev);
-        *prev = Effect::seq(vec![
-            old,
-            Effect::If {
-                cond: crate::draw_rules::you_drew_none_this_way(),
-                then: Box::new(e),
-                otherwise: Box::new(Effect::Noop),
-            },
-        ]);
-        return true;
-    }
     if optional {
         let cond = if neg {
             Condition::Not(Box::new(this_way))
@@ -225,14 +205,22 @@ fn if_you_do_after_conditional_may(l: &str, prev: &mut Effect, b: &mut Builder) 
             this_way
         };
         let inner = std::mem::replace(&mut **then, Effect::Noop);
-        **then = Effect::seq(vec![
-            inner,
+        // Each card of a group a linked ability exiled that wasn't put there, whatever was
+        // chosen (The Creation of Avacyn's ruling: "Regardless of what you choose, any
+        // remaining exiled cards will be put into their owners' hands."): the instruction
+        // is about those still in exile.
+        let the_rest = neg
+            && matches!(&e, Effect::Move { what, .. } if super::conditions_referents::linked_exile_group(what));
+        let after = if the_rest {
+            e.clone()
+        } else {
             Effect::If {
                 cond,
                 then: Box::new(e.clone()),
                 otherwise: Box::new(Effect::Noop),
-            },
-        ]);
+            }
+        };
+        **then = Effect::seq(vec![inner, after]);
     }
     if neg {
         **otherwise = e;
@@ -661,6 +649,15 @@ fn this_way_condition_q(c: &str) -> Option<(Filter, Verb, &str, bool, bool, Quan
     Some((f, verb(v)?, v, false, false, q))
 }
 
+/// Whether a description is of a card ("a creature card").
+fn of_a_card(f: &Filter) -> bool {
+    match f {
+        Filter::Card => true,
+        Filter::And(v) => v.iter().any(of_a_card),
+        _ => false,
+    }
+}
+
 /// The player an instruction that discards or mills cards is about: those cards are in
 /// that player's hand or library, so the player owns them (CR 400.3).
 fn card_actor(e: &Effect) -> Option<&PlayerRef> {
@@ -932,7 +929,11 @@ pub(crate) fn if_this_way(l: &str, prev: &mut Effect, b: &mut Builder) -> bool {
         // "Destroy target creature. If a white creature dies this way, ~ deals damage to
         // that creature's controller equal to the creature's power": the destroyed
         // creature as it last existed on the battlefield.
-        (Some(t), "put into a graveyard", false) => (vec![any_matches.clone()], Some(t.clone())),
+        // "If a creature card is put into a graveyard this way, return it": the card there,
+        // not every card a melded permanent became (CR 713.8c).
+        (Some(t), "put into a graveyard", false) if !of_a_card(&f) => {
+            (vec![any_matches.clone()], Some(t.clone()))
+        }
         _ => (vec![any_matches.clone()], Some(Sel::Var(THIS_WAY))),
     };
     let cond = if conds.len() == 1 {
@@ -1017,7 +1018,7 @@ pub(crate) fn if_this_way(l: &str, prev: &mut Effect, b: &mut Builder) -> bool {
     if let Some(t) = b
         .trigger_object
         .clone()
-        .filter(|_| names_a_card(&f) && !arrived)
+        .filter(|_| of_a_card(&f) && !arrived)
     {
         for noun in [
             "creature",
@@ -1086,15 +1087,6 @@ pub(crate) fn if_this_way(l: &str, prev: &mut Effect, b: &mut Builder) -> bool {
 
 inventory::submit! { FollowupPattern { name: "if [objects] [verb] this way, [effect]", priority: 150, apply: if_this_way } }
 
-/// Whether a noun phrase speaks of cards ("a card", "a creature card").
-fn names_a_card(f: &Filter) -> bool {
-    match f {
-        Filter::Card => true,
-        Filter::And(v) => v.iter().any(names_a_card),
-        _ => false,
-    }
-}
-
 /// "If it doesn't, [effect]." after "[effect] if it [has ...]": what happens if the
 /// condition doesn't hold ("Draw a card if that creature has a +1/+1 counter on it. If it
 /// doesn't, put a +1/+1 counter on it.").
@@ -1135,8 +1127,7 @@ fn if_it_doesnt(l: &str, prev: &mut Effect, b: &mut Builder) -> bool {
 
 inventory::submit! { FollowupPattern { name: "if it doesn't, [effect]", priority: 150, apply: if_it_doesnt } }
 
-/// "If you search your library this way, ...", "If you draw one or more cards this way,
-/// ..." after "you may [search/draw]": whether you did.
+/// "If you search your library this way, ..." after "you may search": whether you did.
 fn if_you_did_this_way(l: &str, prev: &mut Effect, b: &mut Builder) -> bool {
     let l = end(l);
     let Some(r) = l.strip_prefix("if ") else {
@@ -1172,10 +1163,6 @@ fn if_you_did_this_way(l: &str, prev: &mut Effect, b: &mut Builder) -> bool {
                 Condition::SelNonEmpty(Sel::Var(vars::IT)),
             ])))
         }
-        ("you draw one or more cards this way", Effect::Draw { n, .. }) => Condition::And(vec![
-            Condition::PrevHappened,
-            Condition::Compare(n.clone(), Cmp::Ge, Value::c(1)),
-        ]),
         _ => return false,
     };
     let Some(e) = crate::oracle::effects::parse_clause(x, b) else {
@@ -1195,7 +1182,104 @@ fn if_you_did_this_way(l: &str, prev: &mut Effect, b: &mut Builder) -> bool {
     true
 }
 
-inventory::submit! { FollowupPattern { name: "if you search/draw this way, [effect]", priority: 150, apply: if_you_did_this_way } }
+inventory::submit! { FollowupPattern { name: "if you search this way, [effect]", priority: 150, apply: if_you_did_this_way } }
+
+/// "You don't draw a card this way", "you didn't draw cards this way", "you draw one or more
+/// cards this way": how many of the cards the latest draw instruction drew you drew.
+fn you_drew_this_way(c: &str) -> Option<Condition> {
+    let c = c.strip_prefix("you ")?.strip_suffix(" this way")?;
+    let (cmp, n) = match c {
+        "don't draw a card" | "didn't draw a card" | "don't draw cards" | "didn't draw cards"
+        | "drew no cards" => (Cmp::Eq, Value::c(0)),
+        "draw a card" | "drew a card" => (Cmp::Ge, Value::c(1)),
+        _ => {
+            let r = c
+                .strip_prefix("draw ")
+                .or_else(|| c.strip_prefix("drew "))?;
+            let (cmp, n, rest) = super::statics_conditions::amount_cmp(r)?;
+            if rest.trim() != "cards" {
+                return None;
+            }
+            (cmp, n)
+        }
+    };
+    let drew = crate::draw_rules::drew_this_way(PlayerRel::You);
+    Some(Condition::Compare(drew, cmp, n))
+}
+
+/// Whether an instruction has you draw, perhaps on a condition or if you choose to.
+fn has_you_draw(e: &Effect) -> bool {
+    match e {
+        Effect::Draw {
+            who: PlayerRef::You,
+            ..
+        } => true,
+        Effect::May {
+            who: PlayerRef::You,
+            effect,
+        } => has_you_draw(effect),
+        Effect::If {
+            then, otherwise, ..
+        } => matches!(**otherwise, Effect::Noop) && has_you_draw(then),
+        _ => false,
+    }
+}
+
+/// "If you don't draw a card this way, ...", "If you draw one or more cards this way, ..."
+/// after "Draw a card if [condition].", "You may draw X cards.", "Draw cards equal to
+/// [value]." (Trade Route Envoy, Transcendent Archaic, Mr. Foxglove): whether you drew them
+/// (CR 608.2c), whatever kept you from it: the condition, your choice, a number of 0 or less,
+/// an empty library, an effect that you can't draw, or one that replaced the draw with
+/// something else (CR 614.6), another player's draw included. Cards drawn because a
+/// replacement effect replaced the draw ("draw two cards instead") were drawn this way.
+fn if_you_drew_this_way(l: &str, prev: &mut Effect, b: &mut Builder) -> bool {
+    let l = end(l);
+    let Some((c, x)) = l.strip_prefix("if ").and_then(|r| r.split_once(", ")) else {
+        return false;
+    };
+    let Some(cond) = you_drew_this_way(c) else {
+        return false;
+    };
+    let last = match &*prev {
+        Effect::Seq(v) => v.last(),
+        other => Some(other),
+    };
+    if !last.is_some_and(has_you_draw) {
+        return false;
+    }
+    let parsed = match x.strip_prefix("you may ") {
+        Some(y) => crate::oracle::effects::parse_clause(y, b).map(|e| Effect::May {
+            who: PlayerRef::You,
+            effect: Box::new(e),
+        }),
+        None => crate::oracle::effects::parse_clause(x, b),
+    };
+    let Some(e) = parsed else {
+        return false;
+    };
+    let mut v = match std::mem::replace(prev, Effect::Noop) {
+        Effect::Seq(v) => v,
+        other => vec![other],
+    };
+    let draw = v.pop().unwrap_or(Effect::Noop);
+    // What was drawn is recorded afresh if the instruction may not be performed.
+    if !matches!(draw, Effect::Draw { .. }) {
+        v.push(Effect::Store {
+            var: crate::draw_rules::DRAWN_THIS_WAY,
+            sel: Sel::None,
+        });
+    }
+    v.push(draw);
+    v.push(Effect::If {
+        cond,
+        then: Box::new(e),
+        otherwise: Box::new(Effect::Noop),
+    });
+    *prev = Effect::Seq(v);
+    true
+}
+
+inventory::submit! { FollowupPattern { name: "if you [draw / don't draw] a card this way, [effect]", priority: 140, apply: if_you_drew_this_way } }
 
 /// "Target player exiles a card from their graveyard. If it's a creature card, ...": when
 /// "it" has no more specific antecedent (the source of a permanent's ability, or none in

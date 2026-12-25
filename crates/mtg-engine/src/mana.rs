@@ -277,6 +277,15 @@ impl fmt::Display for ManaSymbol {
 #[derive(Clone, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
 pub struct ManaCost {
     pub symbols: SmallVec<[ManaSymbol; 6]>,
+    /// The generic mana a reduction of the cost still takes off what its {X} symbols come to
+    /// stand for: a foretell cost that's {X}{R} "reduced by {2}" is {1}{R} with X = 3 (CR
+    /// 107.4b: they represent generic mana; X is chosen before costs are reduced).
+    #[serde(default, skip_serializing_if = "no_reduction")]
+    pub x_reduced: u32,
+}
+
+fn no_reduction(n: &u32) -> bool {
+    *n == 0
 }
 
 impl ManaCost {
@@ -297,7 +306,10 @@ impl ManaCost {
             symbols.push(ManaSymbol::parse(&rest[start + 1..end])?);
             rest = &rest[end + 1..];
         }
-        Some(ManaCost { symbols })
+        Some(ManaCost {
+            symbols,
+            x_reduced: 0,
+        })
     }
 
     pub fn generic(n: u32) -> ManaCost {
@@ -305,7 +317,10 @@ impl ManaCost {
         if n > 0 {
             symbols.push(ManaSymbol::Generic(n));
         }
-        ManaCost { symbols }
+        ManaCost {
+            symbols,
+            x_reduced: 0,
+        }
     }
 
     /// Mana value with the given value for X (CR 202.3). X is 0 everywhere except on
@@ -364,13 +379,23 @@ impl ManaCost {
         out
     }
 
+    /// The generic mana its {X} symbols represent with X = `x` ({X}{X}: twice `x`).
+    pub fn x_amount(&self, x: u32) -> u32 {
+        let n = self
+            .symbols
+            .iter()
+            .filter(|s| matches!(s, ManaSymbol::X | ManaSymbol::Y | ManaSymbol::Z))
+            .count() as u32;
+        (x * n).saturating_sub(self.x_reduced)
+    }
+
     /// Replaces X/Y/Z with generic amounts.
     pub fn with_x(&self, x: u32) -> ManaCost {
         let mut out = ManaCost::default();
-        let mut generic = 0;
+        let mut generic = self.x_amount(x);
         for s in &self.symbols {
             match s {
-                ManaSymbol::X | ManaSymbol::Y | ManaSymbol::Z => generic += x,
+                ManaSymbol::X | ManaSymbol::Y | ManaSymbol::Z => {}
                 ManaSymbol::Generic(n) => generic += n,
                 other => out.symbols.push(*other),
             }
@@ -423,11 +448,17 @@ impl ManaCost {
         }
         let _ = generic;
         self.symbols = syms;
+        self.x_reduced += other.x_reduced;
     }
 
     /// Reduces the generic component by up to `n` (CR 601.2f; can't go below {0}).
+    /// What's left of the reduction reduces what an {X} in it stands for (`x_reduced`).
     pub fn reduce_generic(&mut self, n: u32) {
-        let g = self.generic_amount().saturating_sub(n);
+        let was = self.generic_amount();
+        let g = was.saturating_sub(n);
+        if self.has_x() {
+            self.x_reduced += n.saturating_sub(was);
+        }
         self.symbols
             .retain(|s| !matches!(s, ManaSymbol::Generic(_)));
         if g > 0 {

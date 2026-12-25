@@ -360,10 +360,14 @@ pub struct EventInfo {
     /// "whenever a land enters without being played"): see `kw::trigger_event_causes`.
     #[serde(default)]
     pub cause: Option<crate::events::MoveCause>,
-    /// For counters being put on something, the kind ("put the same number and kind of
-    /// counters on ~").
+    /// For counters being put on something, how many of each kind ("put the same number and
+    /// kind of counters on ~", "put one of each of those kinds of counters on ..."): every
+    /// kind put on it at the same time, for a "one or more counters" trigger (CR 603.2c).
     #[serde(default)]
-    pub counter_kind: Option<CounterKind>,
+    pub counters: Vec<(CounterKind, u32)>,
+    /// For counters put on a player, that player (`player` is the one who put them).
+    #[serde(default)]
+    pub recipient: Option<PlayerId>,
     /// For a permanent becoming tapped: it was tapped by being declared as an attacker
     /// (CR 508.1f; "if it isn't being declared as an attacker").
     #[serde(default)]
@@ -506,7 +510,12 @@ pub struct StackInfo {
 pub struct Choices {
     pub color: Option<Color>,
     pub creature_type: Option<Subtype>,
+    /// The card name chosen last.
     pub card_name: Option<SmolStr>,
+    /// The card names chosen, in order, by an ability of the object that another one refers
+    /// to: all of them are "the chosen name" (`Choices::chosen_names`).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub card_names: Vec<SmolStr>,
     pub number: Option<i32>,
     pub player: Option<PlayerId>,
     /// The chosen basic land type ("choose a basic land type"), or any land type ("choose
@@ -524,12 +533,16 @@ pub struct Choices {
     #[serde(default)]
     pub by_player: Vec<(PlayerId, Choices)>,
     /// The players whose choices for this object are secret: made without showing them
-    /// to the other players, until they're revealed ("secretly choose an opponent").
+    /// to the other players, until they're revealed ("secretly choose an opponent"); with
+    /// each, what they chose in secret.
     #[serde(default)]
-    pub secret: Vec<PlayerId>,
-    /// The choices made for this object from now on are secret (until revealed).
+    pub secret: Vec<(PlayerId, Choices)>,
+    /// The next choice made for this object is secret (until revealed).
     #[serde(default)]
     pub secret_next: bool,
+    /// The secret choices revealed so far, in order (`choices::REVEALED_CHOICE`).
+    #[serde(default)]
+    pub revealed: Vec<(PlayerId, Choices)>,
     /// For a player's own choices (`by_player`): the spell or ability on the stack whose
     /// resolution they were made in, if any.
     #[serde(default)]
@@ -539,6 +552,10 @@ pub struct Choices {
     /// type"; "choose two abilities from among ..." + "each of the chosen abilities").
     #[serde(default)]
     pub list: Vec<SmolStr>,
+    /// The words of a choice of several different ones ("choose two abilities from among
+    /// ..."), in order: what the choice is shown as.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub several: Vec<SmolStr>,
     /// The players chosen for this object by a choice of several players ("choose two
     /// players").
     #[serde(default)]
@@ -633,6 +650,11 @@ pub struct GameObject {
     /// 608.2h).
     #[serde(default)]
     pub unattached_while: Option<ObjectId>,
+    /// The timestamp it got as it became attached to what it's attached to; what became
+    /// attached at the same moment, whose timestamps follow one another (CR 613.7m), has the
+    /// earliest of theirs ([`crate::attach::attached_simultaneously`]).
+    #[serde(default)]
+    pub attached_since: Timestamp,
     pub timestamp: Timestamp,
     /// Hasn't been continuously controlled since its controller's most recent turn began
     /// (CR 302.6 "summoning sickness").
@@ -877,6 +899,7 @@ impl GameObject {
             attached_to: None,
             last_attached_to: None,
             unattached_while: None,
+            attached_since: 0,
             timestamp: 0,
             summoning_sick: true,
             control_since: 0,

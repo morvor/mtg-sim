@@ -95,6 +95,13 @@ impl Renderer<'_> {
         // Saga chapters (CR 715.2b): "I — effect".
         if let TriggerCond::Custom(name) = &t.trigger {
             if let Some(nums) = chapter_numbers(name) {
+                if t.once_per_turn
+                    || t.do_once_per_turn
+                    || t.cant_be_countered
+                    || t.intervening_if.is_some()
+                {
+                    return self.gap("terms of a chapter ability");
+                }
                 let body = self.body(&t.body);
                 let romans: Vec<String> = nums.iter().map(|n| roman(*n)).collect();
                 return format!("{} — {body}", romans.join(", "));
@@ -103,6 +110,19 @@ impl Renderer<'_> {
         // A Case's "To solve — [condition]" (CR 720.3a): at your end step, if the
         // condition is met and it isn't solved, it becomes solved.
         if matches!(&t.body.effect, Effect::Custom(n) if n == "case: becomes solved") {
+            if !matches!(
+                &t.trigger,
+                TriggerCond::BeginningOf {
+                    step: TriggerStep::End,
+                    whose: PlayerRel::You
+                }
+            ) || t.once_per_turn
+                || t.do_once_per_turn
+                || t.cant_be_countered
+                || !t.body.targets.is_empty()
+            {
+                return self.gap("to solve at another time");
+            }
             let cond = match &t.intervening_if {
                 Some(Condition::And(v)) => {
                     let rest: Vec<Condition> = v
@@ -110,6 +130,9 @@ impl Renderer<'_> {
                         .filter(|c| !matches!(c, Condition::Not(x) if is_solved(x)))
                         .cloned()
                         .collect();
+                    if rest.len() == v.len() {
+                        return self.gap("to solve what is solved");
+                    }
                     if rest.len() == 1 {
                         Some(rest[0].clone())
                     } else {
@@ -246,6 +269,14 @@ impl Renderer<'_> {
         // The event is about the object itself ("Whenever ~ attacks"): the triggering
         // object is the object itself.
         let saved_is_self = std::mem::replace(&mut self.trigger_is_self, self.self_salient);
+        // ("Whenever ~ attacks alone, it gets ...".)
+        let mine = matches!(
+            &t.trigger,
+            TriggerCond::AttacksAlone(Filter::Source)
+                | TriggerCond::Attacks(Filter::Source)
+                | TriggerCond::EntersBattlefield(Filter::Source)
+        );
+        let saved_mine = std::mem::replace(&mut self.event_is_mine, mine);
         let saved_self_other = std::mem::replace(
             &mut self.trigger_self_and_other,
             trig.contains('~') && self.other_salient,
@@ -279,6 +310,7 @@ impl Renderer<'_> {
         self.other_salient = saved_other;
         self.self_named_in_clause = saved_named;
         self.trigger_is_self = saved_is_self;
+        self.event_is_mine = saved_mine;
         self.trigger_self_and_other = saved_self_other;
         self.zone = saved_zone;
         self.attached_left = saved_attached_left;
@@ -786,6 +818,11 @@ impl Renderer<'_> {
             }
             TriggerCond::CastSpell { who, filter } => {
                 let w = self.rel_subject(*who);
+                // "When you cast it this turn": the card the permission just given is for.
+                let it = crate::permissions::CAST_FROM_PERMITTED_CARD;
+                if matches!(filter, Filter::Custom(n) if n == it) {
+                    return Ev::new(w, "cast it".to_string());
+                }
                 let s = self.spell_noun(filter, det.clone());
                 Ev::new(w, format!("cast {s}"))
             }
