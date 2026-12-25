@@ -1888,7 +1888,10 @@ impl Game {
     /// 701.20a: a card revealed stays revealed while the ability its reveal triggered
     /// waits): a card that was never public isn't looked at (CR 400.2).
     pub fn info_sel(&self, sel: &Sel, ctx: &Ctx) -> Vec<Entity> {
-        let found = self.info_sel_now(sel, ctx);
+        let mut found = self.info_sel_now(sel, ctx);
+        if matches!(sel, Sel::TriggerObjects) {
+            found = self.as_they_left(found, ctx);
+        }
         if !ctx.vars.contains_key(&crate::zones::MOVED_TO_HIDDEN) {
             return found;
         }
@@ -1896,6 +1899,29 @@ impl Game {
         for e in found {
             // (The cards of a merged permanent were one object, CR 731.3c.)
             let e = crate::zones::moved_to_hidden_lki(self, e, ctx);
+            if !out.contains(&e) {
+                out.push(e);
+            }
+        }
+        out
+    }
+
+    /// The objects of a "one or more" trigger event for information about them: a permanent
+    /// that left the battlefield as it last existed there ("the total power of those
+    /// creatures", CR 603.10a, 608.2h), once if it was several cards (CR 731.3c), unless the
+    /// ability saw its card in the zone it went to.
+    fn as_they_left(&self, found: Vec<Entity>, ctx: &Ctx) -> Vec<Entity> {
+        let Some(event) = ctx.event.as_ref().filter(|e| e.lki.is_some()) else {
+            return found;
+        };
+        let mut out: Vec<Entity> = Vec::new();
+        for e in found {
+            let left = e
+                .object()
+                .filter(|o| !event.seen_in_new_zone.contains(o))
+                .and_then(|o| self.obj(o).prev)
+                .filter(|p| self.obj(*p).zone == Zone::Battlefield);
+            let e = left.map_or(e, Entity::Object);
             if !out.contains(&e) {
                 out.push(e);
             }
