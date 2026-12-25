@@ -864,6 +864,11 @@ impl<'a> Engine<'a> {
                     ..
                 },
             ) => rel_matches(*player, *p, cx.you) && from_damage.is_none_or(|x| x == *fd),
+            // "If a player pays life, ... the player loses that much life" (CR 119.4). Paying
+            // 0 life loses none (README reading 33).
+            (Pattern::LoseLife { .. }, Event::PayLife { .. }) => {
+                loss_in_payment(ev).is_some_and(|loss| self.pattern_matches(pat, &loss, cx))
+            }
             (
                 Pattern::PutCounters {
                     on,
@@ -1057,16 +1062,16 @@ impl<'a> Engine<'a> {
                     }
                 }
             }
-            if let (Action::LifeFloor { floor }, Event::LoseLife { player, amount, .. }) =
-                (&e.action, ev)
+            if let (Action::LifeFloor { floor }, Some((player, amount))) =
+                (&e.action, life_lost(ev))
             {
                 // "Damage that would reduce your life total to less than N": only a damage
                 // event that takes it from N or more to less, the life the player gains in
                 // it counted (CR 120.4d's example). A life total already less than N goes
                 // down as normal (Fortune Thief: "won't apply at all").
-                let life = self.state.player(*player).map_or(0, |x| x.life);
-                let after = self.life_after_damage(*player);
-                if life < *floor || after.saturating_sub(i64::from(*amount)) >= *floor {
+                let life = self.state.player(player).map_or(0, |x| x.life);
+                let after = self.life_after_damage(player);
+                if life < *floor || after.saturating_sub(i64::from(amount)) >= *floor {
                     continue;
                 }
             }
@@ -1078,6 +1083,9 @@ impl<'a> Engine<'a> {
 
     /// A "can't" effect stops this event (CR 614.17).
     fn restricted_by(&self, ev: &Event) -> Option<EffectId> {
+        if matches!(ev, Event::PayLife { amount: 0, .. }) {
+            return None; // CR 119.4b: "even if an effect says players can't pay life"
+        }
         for r in &self.restrictions {
             if ev.entering().is_some() && matches!(r.pattern, Pattern::PutCounters { .. }) {
                 continue; // counters it would enter with: handled as it enters
@@ -2006,6 +2014,15 @@ impl<'a> Engine<'a> {
             {
                 cands.retain(|(i, _)| on_destruction(&self.effects[*i].pattern));
             }
+            // So does paying life contain losing it (README reading 33).
+            if let Some(loss) = loss_in_payment(&p.ev) {
+                let on_payment = |(i, cx): &(usize, Ctx)| {
+                    !self.pattern_matches(&self.effects[*i].pattern, &loss, *cx)
+                };
+                if cands.iter().any(on_payment) {
+                    cands.retain(on_payment);
+                }
+            }
             if cands.is_empty() {
                 if no_player {
                     self.out.ignored.push(Ignored {
@@ -2717,10 +2734,10 @@ impl<'a> Engine<'a> {
             | Action::MayRedirect { .. }
             | Action::RedirectNext { .. } => Applied::Continue,
             Action::LifeFloor { floor } => {
-                if let Event::LoseLife { player, amount, .. } = &mut p.ev {
+                if let Some((player, amount)) = life_lost(&p.ev) {
                     // The damage event leaves the total at the floor.
-                    let left = self.life_after_damage(*player).saturating_sub(*floor);
-                    *amount = left.clamp(0, i64::from(*amount)) as u32;
+                    let left = self.life_after_damage(player).saturating_sub(*floor);
+                    set_life_lost(&mut p.ev, left.clamp(0, i64::from(amount)) as u32);
                 }
                 Applied::Continue
             }
@@ -2748,13 +2765,19 @@ impl<'a> Engine<'a> {
                     p.ev.set_parts(&new);
                     return Applied::Continue;
                 }
+                if let Some(loss) = loss_in_payment(&p.ev) {
+                    if self.pattern_matches(&eff.pattern, &loss, cx) {
+                        set_life_lost(&mut p.ev, f(loss.amount()));
+                        return Applied::Continue;
+                    }
+                }
                 match &mut p.ev {
                     Event::PutCounters { amount, .. } => *amount = f(*amount),
                     Event::CreateTokens { count, .. } => *count = f(*count),
                     // "If you would gain life, you gain twice that much life instead."
-                    Event::GainLife { amount, .. } | Event::LoseLife { amount, .. } => {
-                        *amount = f(*amount)
-                    }
+                    Event::GainLife { amount, .. }
+                    | Event::LoseLife { amount, .. }
+                    | Event::PayLife { amount, .. } => *amount = f(*amount),
                     Event::ZoneChange(z) => {
                         // The kinds the effect applies to: of its kind, put by its player
                         // (Vorinclex: "each of those kinds of counters").
@@ -3512,11 +3535,11 @@ impl<'a> Engine<'a> {
     /// may be regenerated); if it's a floor on a life total, the life gained in the same
     /// damage event.
     fn unsettled(&self, action: &Action, cx: Ctx, ev: &Event, rest: &[Event]) -> Option<usize> {
-        if let (Action::LifeFloor { .. }, Event::LoseLife { player, .. }) = (action, ev) {
+        if let (Action::LifeFloor { .. }, Some((player, _))) = (action, life_lost(ev)) {
             // Whether it applies depends on the life the player gains in the damage event.
             return rest
                 .iter()
-                .rposition(|e| matches!(e, Event::GainLife { player: p, .. } if p == player))
+                .rposition(|e| matches!(e, Event::GainLife { player: p, .. } if *p == player))
                 .map(|i| i + 1);
         }
         ev.entering()?;
@@ -3562,6 +3585,7 @@ impl<'a> Engine<'a> {
     ) -> Result<(), &'static str> {
         const LEFT: &str = "for a player who has left the game (CR 800.4f)";
         const SHORT: &str = "that can't be paid in full (CR 118.3)";
+        const CANT: &str = "that can't be paid (CR 119.8, 614.17b)";
         if optional && self.has_left_game(cx.you) {
             return Err(LEFT);
         }
@@ -3579,7 +3603,12 @@ impl<'a> Engine<'a> {
             }
             match t {
                 Template::PayLife { amount, .. } => {
-                    let n = self.amount_expr(*amount, ev, None) as i64;
+                    let amount = self.amount_expr(*amount, ev, None);
+                    let payment = Event::PayLife { player: p, amount };
+                    if self.restricted_by(&payment).is_some() {
+                        return Err(CANT);
+                    }
+                    let n = i64::from(amount);
                     let paid = life.entry(p).or_default();
                     *paid += n;
                     // CR 119.4, 614.12b
@@ -4868,6 +4897,42 @@ fn on_destruction(p: &Pattern) -> bool {
             && causes
                 .iter()
                 .all(|c| matches!(c, Cause::Destroy | Cause::StateBasedDestroy)))
+}
+
+/// The loss of life a payment of life contains (CR 119.4; README reading 33): none if it is of
+/// 0 life.
+fn loss_in_payment(ev: &Event) -> Option<Event> {
+    match *ev {
+        Event::PayLife { player, amount } if amount > 0 => Some(Event::LoseLife {
+            player,
+            amount,
+            from_damage: false,
+        }),
+        _ => None,
+    }
+}
+
+/// Who loses how much life in this event, a payment included.
+fn life_lost(ev: &Event) -> Option<(PlayerId, u32)> {
+    match *ev {
+        Event::LoseLife { player, amount, .. } => Some((player, amount)),
+        Event::PayLife { player, amount } if amount > 0 => Some((player, amount)),
+        _ => None,
+    }
+}
+
+/// Have the player lose this much life instead. What replaces a payment is a loss of life, not
+/// a payment of another amount (README reading 33).
+fn set_life_lost(ev: &mut Event, n: u32) {
+    if life_lost(ev).is_some_and(|(_, old)| old == n) {
+        return;
+    }
+    if let Some(loss) = loss_in_payment(ev) {
+        *ev = loss;
+    }
+    if let Event::LoseLife { amount, .. } = ev {
+        *amount = n;
+    }
 }
 
 /// The counters event one player's part would be if it were alone.

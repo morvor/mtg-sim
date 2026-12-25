@@ -143,7 +143,8 @@ For each step:
    permanent ..." abilities, which also apply as their own permanent (or a copy of it)
    enters, 614.12). An event that can't happen (a restriction) is open only to self-replacement
    effects (614.17c). The candidates are narrowed by 616.1g (a destruction's effects
-   before those on the zone change it is, reading 9) and 616.1a–d (self-replacement;
+   before those on the zone change it is, reading 9; a payment of life's before those on the
+   loss, reading 33) and 616.1a–d (self-replacement;
    control of an entering object; copy as it enters; back face up), and one is chosen — a
    decision when more than one remains. It applies; each effect gets one opportunity per
    event and the events replacing it (614.5); the loop repeats with what is now
@@ -322,8 +323,8 @@ library's cards that are entering aren't milled or exiled (614.13b).
      actually occurred". Breeding Pool paid through Ashiok enters untapped.
 
    Not looked at: whether a cost's other parts (`mill`, `exile_top`, `remove_counters`,
-   `for_each`) can be done, which are taken to be possible, and a player who can't pay life or
-   can't lose life (614.17b, 119.8).
+   `for_each`) can be done, which are taken to be possible. (A player who can't pay or can't
+   lose life can't pay a cost with life, 614.17b, 119.8: reading 33.)
    (Until diff-triage-3 a mandatory cost that couldn't be paid in full was paid as far as
    possible: Lotus Vale with one untapped land sacrificed it. Each part of a cost was judged
    by itself, and an object that can't be sacrificed could be chosen, the cost then counting
@@ -1000,6 +1001,50 @@ library's cards that are entering aren't milled or exiled (614.13b).
     (Until engine-fixes-dec24-2 each source's damage to each recipient was an event of its own to
     which every effect was applied and ordered separately, so two Pariahs could split two attackers'
     damage and Dralnu's controller sacrificed for each source.)
+33. **Paying life is losing life, and the payment contains the loss.** 119.4: "If a player pays
+    life, the payment is subtracted from their life total; in other words, the player loses that
+    much life." Rulings say the same: "An opponent paying life also causes loss of life"
+    (Exquisite Blood, 2012-05-01; Bloodthirsty Conqueror, 2024-11-08), "A player loses life if
+    they pay life" (Savage Gorger, 2019-07-12). So "If an opponent would lose life during your
+    turn, they lose twice that much life instead" (Bloodletter of Aclazotz) applies to life
+    they pay, and a `lose_life` pattern matches a `pay_life` event, unless it is about damage
+    (`from_damage: true`: "Fortune Thief's effect applies only if your life total is being
+    reduced by damage. Other effects or costs (such as losing or paying life) can reduce your
+    life total below 1 as normal", 2018-03-16; Elderscale Wurm's, 2012-07-01).
+    - **The cost has been paid**, whatever becomes of the loss: "The actions performed when
+      paying a cost may be modified by effects. Even if they are, ... the cost has still been
+      paid" (118.11; Invigorate's ruling of 2020-08-07 on life gained as a cost, "even though
+      the cost's action is replaced with nothing"). Breeding Pool paid for by losing 4 life
+      enters untapped.
+    - **What a player can pay is judged by the payment**, not by what they will lose: they need
+      a life total "greater than or equal to the amount of the payment" (119.4). At 2 life they
+      can pay 2 and lose 4. (Ashiok's ruling is the counterpart: his effect "doesn't allow you
+      to attempt to pay an amount of life greater than your current life total".)
+    - **Effects on paying life** ("If you would pay life", Ashiok, Wicked Manipulator) apply to
+      payments only, and before those on the loss (616.1g). This order is the reference's own
+      reading; no example or ruling has both. For it: a payment is carried out by subtracting
+      the life (118.3b) and "causes" the loss (the rulings above), as a destruction is carried
+      out by a zone change (reading 9); and "You can't choose to pay life instead of exiling
+      cards from the top of your library while you control Ashiok" (2023-09-01). Against it:
+      "in other words" (119.4) may make them one event, whose effects the player orders
+      (616.1e); they could then lose twice the life and exile nothing.
+    - **What replaces the loss is a loss**: `lose_life` with the new amount takes the place of
+      the `pay_life` in the output ("they lose twice that much life instead": 614.6), and
+      effects on paying don't apply to it. A payment of 2 isn't one of 4. If the amount stays
+      the same, or only an effect on paying changes it, the event stays a `pay_life`.
+    - **Paying 0 life** is always possible, "even if an effect says players can't pay life"
+      (119.4b, 118.3b), and no life is lost by it: no effect on losing life applies, as none on
+      gaining life does to a gain of 0 (119.10). An effect on paying life is still offered such
+      a payment; no text says whether it should be.
+    - **A player who can't lose life can't pay any** but 0 (119.8, 614.17b; Platinum Emperion's
+      ruling): a cost with life isn't payable, and a `pay_life` in a step is `ignored`,
+      unreplaced (614.17c). The same goes for a `pay_life` restriction.
+
+    "If your life total would be reduced to 0 or less, instead ..." (Enduring Angel) doesn't say
+    "lose", but paying life is subtracting it from the life total (118.3b, 119.4), so it is
+    about payments too. The model has no condition for it.
+    (Until engine-fixes-dec24-2's second change to this crate, effects on losing life, and
+    "can't lose life", ignored payments, and `modify_count` did nothing to a payment.)
 
 ## What it covers
 
@@ -1193,6 +1238,10 @@ Added by engine-fixes-dec24-2 (reading 32; CR 614.5, 614.6, 616.1, 616.1f, 700.1
   `applications` has a record for each. A prevention of a number over several recipients (Cover
   of Winter) is divided by `shield_amount` decisions, rule `615.10`.
 
+- Effects on losing life apply to paying it (reading 33; CR 118.3b, 118.11, 119.4, 119.4b, 119.8,
+  616.1g; `paying_life`). No new input. In `groups` a payment whose loss an effect changed is a
+  `lose_life`.
+
 ### Counters several players put
 
 Added by user-decisions-dec23-d (reading 6; tests in `counter_parts`).
@@ -1278,7 +1327,7 @@ event. A "can't" effect stops only those players' parts (each `ignored` on its o
 - 614.11b / 121.6c (an additional action on a drawn card when the draw is replaced),
   614.14 (linked "exiled with" abilities), 614.17a — no
   events for them in the model. 614.17b (can't-effects on costs) beyond objects that can't
-  be moved (reading 4). Of 614.17d, the "can't" effects that modify *how* a
+  be moved (reading 4) and life that can't be paid or lost (reading 33). Of 614.17d, the "can't" effects that modify *how* a
   permanent enters (rather than whether) aren't modeled, beyond counters it can't get.
 - Replacement effects on the *number* of cards drawn by one instruction (121.2a), on
   mana, on casting, on turning face up (614.1e), and "excess damage" (120.4a).
@@ -1310,6 +1359,7 @@ event. A "can't" effect stops only those players' parts (each `ignored` on its o
   permanent entering transformed has (701.27j, 712.11a; the caller gives `enter.chars`
   only for the face as proposed). ("Can't enter the battlefield" effects, 614.17d, were
   added by nversion-replacement-4.)
+- "If your life total would be reduced to 0 or less" (Enduring Angel; reading 33).
 - "Enchanted permanent": the model has no attachments; an Aura's effect names the
   permanent it enchants (`{"is": id}`).
 
