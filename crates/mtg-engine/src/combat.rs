@@ -5714,33 +5714,8 @@ pub fn deal_damage_divided_among(
     if amount == 0 || recipients.is_empty() || !on_bf(g, source) {
         return false;
     }
-    let n = recipients.len();
-    let default = {
-        let mut v = vec![amount / n as u32; n];
-        let rem = amount as usize - (amount as usize / n) * n;
-        for x in v.iter_mut().take(rem) {
-            *x += 1;
-        }
-        v
-    };
-    let split: Vec<u32> = match g.ask(
-        chooser,
-        Decision::Divide {
-            source,
-            total: amount,
-            recipients: recipients.iter().map(|w| Entity::Object(*w)).collect(),
-            min_each: 0,
-        },
-    ) {
-        Answer::Numbers(v)
-            if v.len() == n
-                && v.iter().all(|x| *x >= 0)
-                && crate::decision::checked_sum(&v) == Some(amount as i64) =>
-        {
-            v.into_iter().map(|x| x as u32).collect()
-        }
-        _ => default,
-    };
+    let to: Vec<Entity> = recipients.iter().map(|w| Entity::Object(*w)).collect();
+    let split = g.ask_division(chooser, source, amount, &to, 0);
     let hits: Vec<(ObjectId, Entity, u32)> = recipients
         .into_iter()
         .zip(split)

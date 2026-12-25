@@ -1614,34 +1614,7 @@ impl Game {
                             }
                         }
                     }
-                    let default = {
-                        let mut v = vec![total / n.max(1); slot.len()];
-                        let rem = total - (total / n.max(1)) * n;
-                        for x in v.iter_mut().take(rem as usize) {
-                            *x += 1;
-                        }
-                        v
-                    };
-                    let ans = self.ask(
-                        ctx.controller,
-                        Decision::Divide {
-                            source: stack_obj,
-                            total,
-                            recipients: slot.clone(),
-                            min_each: 1,
-                        },
-                    );
-                    let div = match ans {
-                        Answer::Numbers(v)
-                            if v.len() == slot.len()
-                                && v.iter().all(|x| *x >= 1)
-                                && crate::decision::checked_sum(&v) == Some(total as i64) =>
-                        {
-                            v.into_iter().map(|x| x as u32).collect()
-                        }
-                        _ => default,
-                    };
-                    out.push(div);
+                    out.push(self.ask_division(ctx.controller, stack_obj, total, slot, 1));
                 }
                 _ => out.push(vec![]),
             }

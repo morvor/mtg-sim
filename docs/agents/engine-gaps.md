@@ -3046,7 +3046,8 @@ Found by its review; all pre-existing.
   many must be chosen as there are: Heart of Yavimaya with one Forest, Lotus Vale with two untapped lands, Mox Diamond's discard with one land card
   in hand, Diabolic Edict on a player with one creature. Register `questions-only-for-a-choice` (decided) has the engine ask nothing with at most
   one option, for every decision: either return the candidates without asking, or make choosing objects an exception in the entry.
-  **Done (engine-fixes-dec24-2, Dec 25):** returned without asking (`Game::ask_entities_together`).
+  **Done (engine-fixes-dec24-2, Dec 25):** returned without asking (`Game::ask_entities_together`). Nor is it asked how to divide something there's one
+  way to divide (`Game::ask_division`), or how much a player without mana pays for assist.
 - **The question for Mox Diamond's own effect says "return"** (S, wording only): "Discard a land card? If you do, return Mox Diamond to the
   battlefield." The renderer (`oracle/render/effects.rs`) words a move onto the battlefield as "return" unless it's from a hand or library, and this
   one is from the stack: "put Mox Diamond onto the battlefield".
@@ -3274,6 +3275,9 @@ Both compile and do the wrong thing. Found by compiling made-up texts (`mtg-tool
     (`damage 2103551 1 --orders -v`: Mjölnir, Hammer of Thor and Divine Deflection).
   - To do it right the amounts have to be asked for as the shield is applied, when what other effects made of the damage is known: `damage_together.rs`
     takes one source's damage, and one recipient's, to its end before the next one's.
+- **Targets and modes are asked for with one possible answer too** (S in the engine, but many tests look at these questions; harmless, register
+  `questions-only-for-a-choice`): the only legal target of a spell, the only mode that can be chosen. They're a little different: a target the spell
+  couldn't be paid for with isn't offered, but may be answered, and then the casting is reversed (601.2h, 734.1).
 - **"If a source would deal damage to ..., instead ..." reads as "If damage would be dealt to ..."** (S; both compile to a source that is anything, and
   `damage_together::extent` goes by it). No printed card with an "instead" is worded so, and
   `the_wording_decides_whether_an_effect_applies_once_or_for_each_source` fails if one appears. Likewise "If a spell would deal damage to you or another

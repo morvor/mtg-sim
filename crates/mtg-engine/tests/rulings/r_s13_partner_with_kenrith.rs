@@ -69,10 +69,9 @@ fn the_copy_keeps_the_division_of_damage_but_may_change_targets() {
         assert_eq!(damage(&t, *g), 1);
     }
     // The damage was divided only once, for the original.
-    assert_eq!(
-        count_asked(&t, from, |d| matches!(d, Decision::Divide { .. })),
-        1
-    );
+    let divided = |(_, d): &(_, Decision)| matches!(d, Decision::Divide { .. });
+    let divisions = t.offered_since(from).iter().filter(|d| divided(d)).count();
+    assert_eq!(divisions, 1);
 }
 
 #[test]

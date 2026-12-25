@@ -54,9 +54,9 @@ fn setup(t: &mut TestGame, equipment: &[&str]) -> (ObjectId, Vec<ObjectId>, Vec<
     (cap, attached, lands)
 }
 
-/// The amounts the Divide decisions asked P0 to divide.
+/// The amounts divided, whether P0 was asked how or there was one way to.
 fn divided_totals(t: &TestGame) -> Vec<u32> {
-    t.asked()
+    t.offered()
         .into_iter()
         .filter_map(|(_, d)| match d {
             Decision::Divide { total, .. } => Some(total),

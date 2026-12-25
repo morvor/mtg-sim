@@ -3,7 +3,7 @@
 
 use super::r506_common::apply;
 use mtg_engine::ability::*;
-use mtg_engine::decision::Decision;
+use mtg_engine::decision::{Answer, Decision};
 use mtg_engine::object::Zone;
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
@@ -102,6 +102,98 @@ fn a_player_who_discards_their_whole_hand_orders_the_cards_only_once() {
     assert_eq!(choices(&t, P0, from), Vec::<Vec<Entity>>::new());
     assert_eq!(orders(&t, from), 1);
     assert_eq!(t.g.players[P0.idx()].graveyard.len(), 2);
+}
+
+/// How many recipients each division asked of `p` had, from the `from`th question on.
+fn divisions(t: &TestGame, p: PlayerId, from: usize) -> Vec<usize> {
+    let asked = t.asked();
+    let of = asked[from..].iter().filter_map(|(q, d)| match d {
+        Decision::Divide { recipients, .. } if *q == p => Some(recipients.len()),
+        _ => None,
+    });
+    of.collect()
+}
+
+/// Arc Lightning: "Arc Lightning deals 3 damage divided as you choose among one, two, or
+/// three targets." Each is dealt at least 1, so there's one way with one target or with three.
+#[test]
+fn how_damage_is_divided_is_asked_only_with_more_than_one_way_to() {
+    cr!("601.2d");
+    interp!("questions-only-for-a-choice");
+    supported(&["Arc Lightning"]);
+    for (want, asked) in [(vec![3], 0), (vec![1, 2], 1), (vec![1, 1, 1], 0)] {
+        let mut t = TestGame::new(2);
+        let wurms = want.iter().map(|_| t.battlefield(P1, "Craw Wurm"));
+        let wurms: Vec<_> = wurms.collect();
+        t.lands(P0, "Mountain", 3);
+        let arc = t.hand(P0, "Arc Lightning");
+        let from = t.asked().len();
+        let answer = want.iter().map(|n| i64::from(*n)).collect();
+        t.answer(P0, DecisionKind::Divide, Answer::Numbers(answer));
+        let targets: Vec<_> = wurms.iter().map(|w| Entity::Object(*w)).collect();
+        t.cast(P0, arc).targets(&targets).go();
+        assert_eq!(divisions(&t, P0, from).len(), asked, "{want:?}");
+        t.resolve();
+        let dealt: Vec<u32> = wurms.iter().map(|w| t.obj_now(*w).damage).collect();
+        assert_eq!(dealt, want);
+    }
+}
+
+/// The same of what's divided as an ability or a spell resolves: Master of the Wild Hunt
+/// ("... That creature deals damage equal to its power divided as its controller chooses among
+/// any number of those Wolves.") and Blessing of Frost ("Distribute X +1/+1 counters among any
+/// number of creatures you control, where X is the amount of {S} spent to cast this spell").
+#[test]
+fn whats_divided_on_resolution_among_one_isnt_asked() {
+    cr!("608.2d");
+    interp!("questions-only-for-a-choice");
+    supported(&["Master of the Wild Hunt", "Blessing of Frost"]);
+    ruling!(
+        "Master of the Wild Hunt",
+        "that player does so as the ability resolves"
+    );
+    ruling!(
+        "Blessing of Frost",
+        "you determine how the +1/+1 counters will be distributed as Blessing of Frost resolves"
+    );
+    for wolves in [1, 2] {
+        let mut t = TestGame::new(2);
+        let master = t.battlefield(P0, "Master of the Wild Hunt");
+        let all: Vec<_> = (0..wolves)
+            .map(|_| t.battlefield(P0, "Watchwolf"))
+            .collect();
+        let bears = t.battlefield(P1, "Grizzly Bears");
+        let from = t.asked().len();
+        t.activate(P0, master, 0, &[Entity::Object(bears)]).unwrap();
+        t.resolve();
+        let asked = divisions(&t, P1, from);
+        assert_eq!(asked, if wolves == 1 { vec![] } else { vec![2] });
+        let dealt: u32 = all.iter().map(|w| t.obj_now(*w).damage).sum();
+        assert_eq!(dealt, 2);
+    }
+    for creatures in [1, 2] {
+        let mut t = TestGame::new(2);
+        let all: Vec<_> = (0..creatures)
+            .map(|_| t.battlefield(P0, "Memnite"))
+            .collect();
+        t.lands(P0, "Snow-Covered Forest", 4);
+        let blessing = t.hand(P0, "Blessing of Frost");
+        t.cast(P0, blessing).go();
+        let chosen: Vec<_> = all.iter().map(|c| Entity::Object(*c)).collect();
+        t.answer_choose(P0, &chosen);
+        let from = t.asked().len();
+        t.resolve();
+        // With one creature there's nothing to choose at all.
+        let asked = (choices(&t, P0, from).len(), divisions(&t, P0, from));
+        let wanted = if creatures == 1 {
+            (0, vec![])
+        } else {
+            (1, vec![2])
+        };
+        assert_eq!(asked, wanted);
+        let put: u32 = all.iter().map(|c| t.counters(*c, "+1/+1")).sum();
+        assert_eq!(put, 4);
+    }
 }
 
 /// "Put two cards from your hand on top of your library" as a cost: which goes first is a

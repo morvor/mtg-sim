@@ -359,7 +359,7 @@ fn remedy_and_angel_of_salvation_divide_as_put_on_the_stack_at_least_1_each() {
             cast_new(&mut t, P0, "Remedy", &[]);
         }
         assert_eq!(t.stack_len(), 1, "Angel: {angel}");
-        let asked = t.asked()[from..].to_vec();
+        let asked = t.offered_since(from);
         let max_targets = asked
             .iter()
             .find_map(|(_, d)| match d {

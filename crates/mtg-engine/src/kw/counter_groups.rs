@@ -155,7 +155,6 @@ pub fn distribute(
     up_to: bool,
     ctx: &mut Ctx,
 ) -> u32 {
-    use crate::decision::{Answer, Decision};
     let me = ctx.controller;
     let mut total = g.eval_value(n, ctx).max(0) as u32;
     let cands: Vec<Entity> = g.resolve_sel(among, ctx);
@@ -191,29 +190,8 @@ pub fn distribute(
     if chosen.is_empty() {
         return 0;
     }
-    let k = chosen.len() as u32;
-    let default: Vec<u32> = (0..k)
-        .map(|i| total / k + u32::from(i < total % k))
-        .collect();
     let source = ctx.stack_obj.or(ctx.source).unwrap_or(ObjectId(0));
-    let div = match g.ask(
-        me,
-        Decision::Divide {
-            source,
-            total,
-            recipients: chosen.clone(),
-            min_each: 1,
-        },
-    ) {
-        Answer::Numbers(v)
-            if v.len() == chosen.len()
-                && v.iter().all(|x| *x >= 1)
-                && crate::decision::checked_sum(&v) == Some(total as i64) =>
-        {
-            v.into_iter().map(|x| x as u32).collect()
-        }
-        _ => default,
-    };
+    let div = g.ask_division(me, source, total, &chosen, 1);
     let mut placed = 0;
     for (t, n) in chosen.into_iter().zip(div) {
         placed += g.put_counters(t, kind, n, crate::event_causes::CounterPut::of(ctx));

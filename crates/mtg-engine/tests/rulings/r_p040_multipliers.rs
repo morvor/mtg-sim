@@ -135,7 +135,8 @@ fn forked_bolt_1_and_1(t: &mut TestGame) -> (Vec<u32>, u32, u32) {
     let from = mark(t);
     let spell = t.cast_with(P0, card, &[]).unwrap();
     t.resolve_all();
-    let totals = crate::r_s01_common::asked_since(t, from)
+    let totals = t
+        .offered_since(from)
         .into_iter()
         .filter_map(|(_, d)| match d {
             Decision::Divide { total, .. } => Some(total),

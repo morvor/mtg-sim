@@ -1811,6 +1811,44 @@ impl Game {
         }
     }
 
+    /// Asks a player to divide `total` among `recipients`, at least `min_each` to each (CR
+    /// 601.2d); how much each gets. With only one way to divide it (one recipient, or just
+    /// enough for each) they aren't asked (register `questions-only-for-a-choice`). The default is
+    /// as even as possible, the rest going to the first ones (register `default-division`).
+    pub(crate) fn ask_division(
+        &mut self,
+        player: PlayerId,
+        source: ObjectId,
+        total: u32,
+        recipients: &[Entity],
+        min_each: u32,
+    ) -> Vec<u32> {
+        let n = recipients.len() as u32;
+        let even = (0..n)
+            .map(|i| total / n + u32::from(i < total % n))
+            .collect();
+        let decision = Decision::Divide {
+            source,
+            total,
+            recipients: recipients.to_vec(),
+            min_each,
+        };
+        if n < 2 || u64::from(total) <= u64::from(n) * u64::from(min_each) {
+            self.only_choice(player, decision);
+            return even;
+        }
+        match self.ask(player, decision) {
+            Answer::Numbers(v)
+                if v.len() == recipients.len()
+                    && v.iter().all(|x| *x >= i64::from(min_each))
+                    && crate::decision::checked_sum(&v) == Some(i64::from(total)) =>
+            {
+                v.into_iter().map(|x| x as u32).collect()
+            }
+            _ => even,
+        }
+    }
+
     /// Orders items; returns a permutation of indices.
     pub fn ask_order(&mut self, player: PlayerId, prompt: &str, items: Vec<String>) -> Vec<usize> {
         let n = items.len();

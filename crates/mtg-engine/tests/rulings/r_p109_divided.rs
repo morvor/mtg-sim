@@ -75,7 +75,7 @@ fn division_is_announced_as_cast(d: &Divided, amounts: &[i64]) {
     let es: Vec<Entity> = ws.iter().map(|w| obj(*w)).collect();
     let s = cast_divided(&mut t, d.name, d.x, &es, amounts);
     assert!(
-        t.asked()
+        t.offered()
             .iter()
             .any(|(_, q)| matches!(q, Decision::Divide { .. })),
         "{}: divided as it's cast",

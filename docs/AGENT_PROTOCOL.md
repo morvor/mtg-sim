@@ -547,11 +547,13 @@ Compatible additions to version 1:
   cost could pay for is offered once the player has activated that ability
   (`mana_ability`). Jeweled Amulet's `choose_option` (which type of mana it notes) comes as
   its ability is activated, no longer as it resolves.
-* 2026-12-25: `choose` and `choose_number` aren't asked when only one answer is possible (all
-  the candidates must be chosen and their order doesn't matter; the least and the greatest
-  number are the same), as other questions weren't already: the engine does what the answer
-  would be. "Up to" and "you may" choices are asked with one candidate too, and so are choices
-  in which the order of what's chosen matters (`order`, or a `choose` whose prompt says so).
+* 2026-12-25: `choose`, `choose_number` and `divide` aren't asked when only one answer is
+  possible (all the candidates must be chosen and their order doesn't matter; the least and the
+  greatest number are the same; all of it goes to one recipient, or each gets the least it
+  can), as other questions weren't already: the engine does what the answer would be. Targets
+  and modes are asked for all the same. "Up to" and "you may" choices are asked with one
+  candidate too, and so are choices in which the order of what's chosen matters (`order`, or a
+  `choose` whose prompt says so).
 * 2026-12-25: Ice Cauldron's `choose_option` (which mana paid an increase of its activation
   cost) comes as its ability is activated too, and the ability on the stack carries
   `notes_mana`, the types of the mana it will note (`["G", "G"]`), as Jeweled Amulet's does.

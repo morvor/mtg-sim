@@ -182,6 +182,15 @@ impl Agent for ScriptedAgent {
                 es.len() == candidates.len() && es.iter().all(|e| candidates.contains(&now(e)))
             }
             (Answer::Number(n), Decision::ChooseNumber { min, .. }) => n == min,
+            (
+                Answer::Numbers(v),
+                Decision::Divide {
+                    total, recipients, ..
+                },
+            ) => {
+                v.len() == recipients.len()
+                    && crate::decision::checked_sum(v) == Some(i64::from(*total))
+            }
             _ => false,
         };
         if is_it {

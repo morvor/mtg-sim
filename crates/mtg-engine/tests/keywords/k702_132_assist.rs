@@ -91,6 +91,26 @@ fn the_caster_may_choose_no_one() {
     assert_eq!(untapped(&t, &theirs), 3);
 }
 
+/// Without mana the chosen player has nothing to decide, and the caster pays it all.
+#[test]
+fn a_player_without_mana_isnt_asked_how_much_to_pay() {
+    cr!("702.132a");
+    interp!("questions-only-for-a-choice");
+    for mana in [0, 1] {
+        let mut t = TestGame::new(2);
+        let mine = t.lands(P0, "Plains", 4);
+        t.lands(P1, "Plains", mana);
+        let wurm = t.battlefield(P1, "Craw Wurm");
+        let bd = t.hand(P0, "Bring Down");
+        t.answer_choose(P0, &[Entity::Player(P1)]);
+        let from = t.asked().len();
+        t.cast(P0, bd).target(Entity::Object(wurm)).go();
+        let asked = t.asked()[from..].iter().filter(|(p, _)| *p == P1).count();
+        assert_eq!(asked, mana);
+        assert_eq!(untapped(&t, &mine), 0);
+    }
+}
+
 #[test]
 fn assist_pays_part_of_x_and_cost_changes() {
     cr!("702.132a");
