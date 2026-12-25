@@ -32,6 +32,12 @@ pub trait KeywordRules: Sync + Send {
     /// The keyword(s) this implementation handles.
     fn kinds(&self) -> &'static [KeywordKind];
 
+    /// The implementing type with its module's path: its place in [`registry`]. Not meant to
+    /// be overridden.
+    fn type_path(&self) -> &'static str {
+        std::any::type_name::<Self>()
+    }
+
     /// Abilities the keyword stands for (triggered/activated/static). Called once per
     /// distinct keyword instance and cached.
     fn derived(&self, kw: &Keyword) -> Option<Vec<Ability>> {
@@ -650,14 +656,19 @@ pub struct KeywordShield {
 pub struct KeywordRegistration(pub &'static dyn KeywordRules);
 inventory::collect!(KeywordRegistration);
 
-/// All registered keyword implementations.
+/// All registered keyword implementations, by type path. The actions and costs a player is
+/// offered are listed in this order, and `inventory` has the registrations as the linker
+/// placed them, which changes from build to build: a seed, or a transcript's answers by
+/// number, would play another game.
 pub fn registry() -> &'static [&'static dyn KeywordRules] {
     static R: OnceLock<Vec<&'static dyn KeywordRules>> = OnceLock::new();
     R.get_or_init(|| {
-        inventory::iter::<KeywordRegistration>
+        let mut all: Vec<_> = inventory::iter::<KeywordRegistration>
             .into_iter()
             .map(|r| r.0)
-            .collect()
+            .collect();
+        all.sort_by_key(|r| r.type_path());
+        all
     })
 }
 
