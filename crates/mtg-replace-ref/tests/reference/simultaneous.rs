@@ -882,22 +882,28 @@ fn damage_that_replaces_a_result_of_damage_doesnt_restart_the_effect() {
 }
 
 /// Dralnu, Lich Lord: "If damage would be dealt to Dralnu, sacrifice that many permanents
-/// instead.", for damage of 1.
+/// instead.", for damage of 1, but applied to each source's damage as "If a source would deal
+/// damage to Dralnu" would be (her own wording is applied once to all of it: README reading 32,
+/// `that_many::dralnu_dealt_damage_by_two_sources_at_once`), to have two instructions to
+/// sacrifice in one step.
 fn dralnu(s: &mut S, eff: EffectId, id: ObjectId) {
     s.creature(id, P0, "Dralnu, Lich Lord", 3, 3);
-    s.eff(Effect::self_ability(
-        eff,
-        id,
-        P0,
-        Pattern::damage(ObjFilter::any(), RecipientFilter::object(ObjFilter::this())),
-        Action::ReplaceWith {
-            events: vec![Template::Sacrifice {
-                player: PlayerExpr::You,
-                filter: ObjFilter::any(),
-                count: Some(1),
-            }],
-        },
-    ));
+    s.eff(
+        Effect::self_ability(
+            eff,
+            id,
+            P0,
+            Pattern::damage(ObjFilter::any(), RecipientFilter::object(ObjFilter::this())),
+            Action::ReplaceWith {
+                events: vec![Template::Sacrifice {
+                    player: PlayerExpr::You,
+                    filter: ObjFilter::any(),
+                    count: Some(1),
+                }],
+            },
+        )
+        .once_for(true, false),
+    );
 }
 
 #[test]
@@ -911,7 +917,7 @@ fn two_sacrifices_in_a_step_take_two_permanents() {
         "Dralnu, Lich Lord",
         "If Dralnu would be dealt more damage than the number of permanents you control, instead you sacrifice all permanents you control."
     );
-    // Two sources deal 1 damage each to Dralnu: P0 sacrifices a permanent for each, and the
+    // Two sources deal 1 damage each: P0 sacrifices a permanent for each, and the
     // one chosen for the first can't be sacrificed again for the second.
     for others in [vec![21, 22], vec![21], vec![]] {
         let mut s = S::new(2);

@@ -83,7 +83,8 @@ in the source:
   at the time, CR 109.5, not `controller`), `resolved` (a shield or "this turn" effect;
   its "you" is always `controller`) or `self_replacement` of a resolving spell (likewise);
   `pattern`: which events; `condition`; `action`: what it does; `uses` for "the next time ..."; `shield` for
-  "prevent the next N" and "the next N damage ... is dealt to ... instead"),
+  "prevent the next N" and "the next N damage ... is dealt to ... instead"; `once_for`:
+  which damage dealt at the same time one application is for, reading 32),
   `Restriction` ("can't"), and the filter language.
 - `decision.rs` — `Policy` (`"first_listed"` or `{"scripted": [answers]}`) and the
   `Decision` records.
@@ -147,7 +148,9 @@ For each step:
    decision when more than one remains. It applies; each effect gets one opportunity per
    event and the events replacing it (614.5); the loop repeats with what is now
    applicable (616.1f, 616.2). Zero damage, zero life gain and the like aren't events
-   (614.7a, 119.10). An instruction (`sacrifice`, `discard`, `mill`, `exile_top`,
+   (614.7a, 119.10). An effect chosen for damage is applied at the same time to the step's
+   other damage that its text makes part of the same event (700.1; reading 32). An
+   instruction (`sacrifice`, `discard`, `mill`, `exile_top`,
    `move_chosen`, `create_tokens`) is offered as a whole, then its events (the
    instructed player choosing, APNAP) join the step's other events and are offered in
    turn; a `draw` of N cards is N draws, one at a time (121.2, 121.2c). Events an
@@ -192,13 +195,17 @@ library's cards that are entering aren't milled or exiled (614.13b).
    simultaneous step it matches and is then used up. CR 615.8 says this for damage ("the
    next instance of damage from that source"), and Mirrorwood Treefolk's ruling for a
    "next time" redirection of combat damage from several sources; the reference extends
-   it to every one-shot replacement (two lifelink sources' life gains at once, say). (Only an event it changed uses it up: a shield applied to damage
+   it to every one-shot replacement (two lifelink sources' life gains at once, say). Of two
+   such effects on the same damage, one takes all of it and the other is kept (reading 32).
+   (Only an event it changed uses it up: a shield applied to damage
    that can't be prevented, or a redirection that does nothing, stays, CR 609.7b.)
 2. **Splitting a prevention shield** (615.7). When a "prevent the next N" shield applies
    to damage while other damage dealt at the same time could also use it, the player
    chooses how much of the shield to spend here (`shield_amount`), between what the
    other damage can't absorb and all of it. The first listed option spends as much as
-   possible. A player's own simultaneous events are taken in input order.
+   possible. A player's own simultaneous events are taken in input order. The shield is
+   applied to all the damage it covers at once, however it is divided: no other effect comes
+   between two sources' parts of it (reading 32).
 3. **One simultaneous step.** What replaces one of several simultaneous events is part of
    that simultaneous event (614.6: the replaced event "never happens. A modified event
    occurs instead"). For a single event an official answer says so: when Thalia, Heretic
@@ -249,15 +256,14 @@ library's cards that are entering aren't milled or exiled (614.13b).
    contradictory, the object's controller (or its owner, if it has no controller) chooses
    (400.6). An event that takes cards from the top of a library takes other cards than the
    step's earlier events do, and an instruction to sacrifice, discard or move a number of
-   objects takes others than the step's earlier such instructions chose: Dralnu, Lich Lord
-   dealt damage by two sources has its controller sacrifice for each, and one permanent
-   can't be sacrificed twice (701.21a). It can still be one that is being moved otherwise,
+   objects takes others than the step's earlier such instructions chose: one permanent can't
+   be sacrificed twice (701.21a). It can still be one that is being moved otherwise,
    destroyed say (reading 22), which the rules don't exclude.
-   Her "sacrifice that many permanents instead" (`sacrifice_that_many`) counts the damage of
-   the event as it is when the effect is applied, after what was applied before it (Furnace
+   "Sacrifice that many permanents instead" (Dralnu, Lich Lord; `sacrifice_that_many`) counts
+   the damage as it is when the effect is applied, after what was applied before it (Furnace
    of Rath: 616.1f) and not what would have been afterwards, since there's no damage left.
-   Each source's damage is an event of its own, so her effect applies once to each (614.5),
-   and the counts add up. With fewer permanents than that, all are sacrificed (609.3; her
+   It is all the damage dealt to her at the same time, by however many sources (reading 32).
+   With fewer permanents than that, all are sacrificed (609.3; her
    ruling), but for one that can't be, which isn't chosen (reading 4).
    (Until replace-ref-update the step's unreplaced events happened first and then each
    replacing sequence, and each permanent with a cost entered after the others, as steps
@@ -750,6 +756,8 @@ library's cards that are entering aren't milled or exiled (614.13b).
       `event_recipient`, `event_player`, `event_object`) happens for each recipient, and one
       about the source of damage to a player (`event_object` is then the source;
       Comeuppance's "to that creature") for each source.
+    What the effect itself is applied to at once, and so what its player can order differently,
+    is reading 32; this one is about how often the additional effect happens.
     (Until replace-ref-update it was once for each recipient, for every kind but
     `prevent_each`. Until user-decisions-dec23-d a static ability's was once for each source
     of damage that can't be prevented.)
@@ -906,6 +914,92 @@ library's cards that are entering aren't milled or exiled (614.13b).
       does; this is the reference's own reading.
     - A cost they would be asked to pay, or to choose whether to pay, isn't paid (800.4f), nor
       any other part of it (118.3; reading 4). The Mimeoplasm's two cards are such a cost.
+
+32. **Damage dealt at the same time: once to all of it, or once to each source's.** The words
+    of the effect decide: "The text of triggered abilities and replacement effects defines the
+    event they're looking for. One 'happening' may be treated as a single event by one ability
+    and as multiple events by another" (700.1). Combat damage is dealt simultaneously (510.2).
+    The input has an event for each source and recipient; what one application of an effect
+    takes together is this (`once_for`, or if left out what the action's usual wording has):
+
+    | Wording | Applied | Decided by |
+    |---|---|---|
+    | "If damage would be dealt to you / this creature, ... instead" (Force Bubble, Phytohydra, Dralnu) | once, to all sources' damage | Force Bubble (2004-10-04): "damage from multiple sources that happens at one time (such as combat damage) gives one choice, not one per source" |
+    | "All damage that would be dealt to you is dealt to ... instead" (Pariah) | once, to all sources' damage | Pariah (2024-04-12): "You can't divide damage dealt by one source or combat damage dealt by multiple creatures simultaneously" |
+    | "... to you and permanents you control" (Palisade Giant, Saving Grace, Channel Harm) | once, to all sources' damage to all of them | Saving Grace (2017-07-14): "all damage that would be dealt at once to you and/or permanents you control is dealt to one of the enchanted creatures of your choice"; Gideon's Sacrifice (2019-05-03) alike |
+    | "... by unblocked creatures" (Veteran Bodyguard) | once, to all those sources' damage | the same words; its ruling (2004-10-04): you decide which one "each time damage would be dealt to you" |
+    | "If a source / creature / Zombie would deal damage to ..., ... instead" or "prevent that damage and ..." (Undead Alchemist, Nine Lives, Soul-Scar Mage) | to each source's damage to each recipient | Nine Lives (2020-06-23): "prevent the damage from each of them and put that many incarnation counters"; 700.1 |
+    | "If a source would deal damage to ..., it deals double / plus 1 / prevent 1 of that damage" | to each source's damage to each recipient | 615.10, 702.64b; Protection of the Hekma (2017-04-18), Djeru, With Eyes Open (2017-07-14: "to each of those planeswalkers") |
+    | "If a creature would deal combat damage to you and/or one or more creatures you control, prevent X of that damage" (Cover of Winter) | to each source's damage, over all recipients | its ruling (2006-07-15): "creature by creature", "you decide how to divide the prevention effect" |
+    | "The next time damage would be dealt to ..." (Glarecaster, Mirrorwood Treefolk, Kill-Suit Cultist) | once, to all of it, and used up | Glarecaster (2004-10-04): "will apply to both chunks of damage"; reading 1 |
+    | "The next N damage that would be dealt to ..." | once, to all of it, up to N; divided by choice | 615.7: "the number of events or sources dealing it doesn't matter"; readings 2 and 17 |
+
+    - *How certain it is.* Rulings settle the first three rows and the amounts. For "If a
+      Zombie you control would deal combat damage" and the like with a *replacement*, no ruling
+      has two such sources at once; 700.1 and the rulings on the same words of prevention
+      effects suggest it strongly. Judges read the third row so for two Channel Harms with one
+      attacker blocked: "there is only one instance of the event", and "it doesn't matter if one
+      or both of the 3/3s is blocked" (Callum Milne, February 10, 2015,
+      https://apps.magicjudges.org/forum/topic/15946/; not in `data/`), and two Empyrial
+      Archangels against damage "from any number of sources (such as combat damage)" (Cranial
+      Insertion, October 13, 2008, https://www.cranial-insertion.com/article/197).
+    - *Against it.* The rulings of Palisade Giant (2012-10-01), Protector of the Crown
+      (2016-08-23) and Ancient Adamantoise (2025-06-06) only say "You can't divide damage dealt by
+      one source", which leaves open that two sources' damage can go two ways. 615.10 speaks of
+      "other applicable events that would happen at the same time", but of an effect worded "If
+      a source would deal damage". Pariah's ruling, newer than two of the three and on the same
+      words, and Saving Grace's say it outright. (The follow-up,
+      https://apps.magicjudges.org/forum/topic/16159/, asks how one event fits with several
+      affected players and with an effect applied before a redirection; the answer calls both
+      moot for the cards asked about, and doesn't say how they'd come out for others.)
+    - *Recipients.* An effect is applied by one player at a time, to the damage of which that
+      player makes the choices (616.1, 101.4): Fog, or Crumbling Sanctuary's "a player", once
+      for each. "To another creature you control" (Vigor), "to a permanent or player" name one
+      recipient: each by itself. That is the reference's reading of the singular, with
+      Battletide Alchemist's ruling (2008-04-01) on "to a player, you may": "The choice for
+      each player is made separately."
+    - *What replaces the damage is one event* (614.6), with the total as "that much": Phytohydra
+      dealt 2 and 3 damage under Hardened Scales gets 5 + 1 counters, and Dralnu's controller
+      sacrifices five permanents, chosen at once. Under an "If a Zombie" wording there is an event
+      for each source, and a fixed change is made to each. No ruling has such an example; it follows
+      from the effect having been applied once.
+    - *What a redirection keeps.* Each part keeps its source, its amount and whether it is combat
+      damage ("Saving Grace's redirection effect doesn't change the source of the damage or
+      whether the damage is combat damage", 2017-07-14; Pariah's and Palisade Giant's): lifelink,
+      infect and "deals combat damage" see each source as before. An effect on the new
+      recipient, "If damage would be dealt to this creature", then takes all of it together.
+    - *Order.* The affected player chooses one effect; it is applied to everything it covers;
+      then they choose again among those still applicable (616.1f). So with Force Bubble
+      and Undead Alchemist against two Zombies and another attacker, the player may have
+      either, both or neither Zombie's damage milled first; Force Bubble then takes all that is
+      left, once, and nothing is left for the Alchemist. Veteran Bodyguard before Pariah takes
+      the unblocked creatures' damage and leaves Pariah the rest; Pariah first takes it all.
+      Of two effects that cover the same damage there is one choice for all of it.
+      The reference asks about the first event's damage, and if an effect chosen
+      for it also covers other damage to which effects apply that weren't among those options,
+      about each of those: `apply_effect` decisions with the effect already chosen as one of the
+      options, the answer naming what to apply to that damage first.
+    - *A redirection onto damage already there.* With Pariah on Phytohydra, itself dealt 3
+      damage while its controller is dealt 4, that player chooses whether Pariah comes first (one
+      event of 7) or Phytohydra's effect (3, and then the redirected 4, which is damage that
+      effect hasn't been applied to, 614.5). It's asked only if the effect does something
+      fixed or rounded or replaces the damage. The same goes for a source wording: 2 damage of one
+      source to a blocker and 3 to its controller, all redirected to Palisade Giant, are then
+      5 damage of that source to one permanent, which Torbran increases by 2 once. Both are this
+      reference's own reading.
+    - *"You may have that damage dealt to you instead"* (`may_redirect`; Blood of the Martyr, "If
+      damage would be dealt to any creature"): its controller is asked once for each creature,
+      about all the damage dealt to it, when the creature's controller applies the effect. It has
+      no ruling; the wording is read as above.
+    - *One-use effects* don't change what is covered. But of two that cover the same damage
+      only one is used: a second Kill-Suit Cultist's ability waits for the next time.
+    - Two Saving Graces or Palisade Giants: the second also applies to what the first has dealt to
+      its creature, "a permanent you control" (616.1f), so the damage ends on the creature of the
+      effect applied last. It's still all of it on one, and the player's choice which.
+
+    (Until engine-fixes-dec24-2 each source's damage to each recipient was an event of its own to
+    which every effect was applied and ordered separately, so two Pariahs could split two attackers'
+    damage and Dralnu's controller sacrificed for each source.)
 
 ## What it covers
 
@@ -1078,6 +1172,26 @@ Added by engine-fixes-dec24-1 (each with tests):
   object `"control_effects": [{"player": 1}, {"player": 0, "source": 20}, {"source": 21}]` and
   `"default_controller": 2` (defaults: none, and the owner); the decision kind
   `choose_player`, rule `800.4g`.
+
+Added by engine-fixes-dec24-2 (reading 32; CR 614.5, 614.6, 616.1, 616.1f, 700.1;
+`once_or_each`):
+
+- An effect's `"once_for": {"each_source": true, "each_recipient": false}` (each default
+  false): what damage dealt at the same time one application is for. Left out, it's what the
+  action usually stands for: `multiply_damage`, `add_damage`, `prevent_each` and `prevent` of a
+  number or half are for each source and recipient; `prevent` of all, shields and redirections for
+  all sources; `replace_with` and the rest for each source if the pattern's `source` filter
+  says anything, else for all. So an effect worded "If a source would deal damage to you, [do
+  this] instead", or a redirection worded so (Harsh Judgment), has to say `each_source`, and one
+  worded "If damage would be dealt to you by an artifact, [do this] instead" has to give
+  `"once_for": {}`.
+  In a `prevent`, `each_source` also has its additional effect happen for each source, as
+  `prevent_each`.
+- Action `{"kind": "may_redirect", "to": {"player": 0}}`: an `optional` decision (rule
+  `614.1a`) of the effect's controller.
+- One `apply_effect` decision may be for several damage events (`about` is the first of them), and
+  `applications` has a record for each. A prevention of a number over several recipients (Cover
+  of Winter) is divided by `shield_amount` decisions, rule `615.10`.
 
 ### Counters several players put
 
