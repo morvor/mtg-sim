@@ -2575,6 +2575,167 @@ fn only_a_spell_cast_for_its_awaken_cost_has_the_land_as_a_target() {
 }
 
 #[test]
+fn a_spell_costs_less_only_for_targets_it_could_have() {
+    cr!("601.2c", "601.2f", "601.3", "700.2c");
+    interp!("castability-is-optimistic");
+    // Hinata: "Spells you cast cost {1} less to cast for each target." Battlefield Thaumaturge:
+    // "Each instant and sorcery spell you cast costs {1} less to cast for each creature it
+    // targets."
+    let hinata = ["Hinata, Dawn-Crowned"];
+    let thaumaturge = ["Battlefield Thaumaturge"];
+    // {2}{B}: "Return up to two target creature cards from your graveyard to your hand."
+    let salvage = ("Soul Salvage", "Swamp");
+    // {3}{G}{G}: "Return up to two target nonland permanent cards from your graveyard to your
+    // hand, then return up to two target land cards from your graveyard to the battlefield
+    // tapped."
+    let weft = ("Pull Through the Weft", "Forest");
+    // {3}{B}{G}: "Return up to one target creature card from your graveyard to the battlefield.
+    // Return up to one target permanent card from your graveyard to your hand."
+    let revival = ("Badlands Revival", "Overgrown Tomb");
+    // {3}{R}: "Choose one — • Exile target land creature. • Consuming Sinkhole deals 4 damage to
+    // target player or planeswalker."
+    let sinkhole = ("Consuming Sinkhole", "Mountain");
+    // {2}{W}: "Tap up to two target creatures. Draw a card." (Gladecover Scout has hexproof.)
+    let repel = ("Repel the Darkness", "Plains");
+    // {2}{B}: "Target player discards two cards."
+    let rot = ("Mind Rot", "Swamp");
+    // (P1's permanents, the cards in P0's graveyard, the lands needed, and what's targeted then.)
+    type Case<'a> = (
+        &'a [&'a str],
+        (&'a str, &'a str),
+        &'a [&'a str],
+        usize,
+        usize,
+        &'a [&'a str],
+    );
+    let cases: &[Case] = &[
+        (&hinata, salvage, &["Memnite"], 0, 3, &[]),
+        (&hinata, salvage, &["Memnite"], 1, 2, &["Ornithopter"]),
+        (&hinata, salvage, &["Memnite"], 3, 1, &["Ornithopter"; 2]),
+        (&hinata, weft, &["Memnite"], 4, 3, &["Ornithopter"; 2]),
+        (&hinata, revival, &["Memnite"], 1, 4, &["Ornithopter"]),
+        (&hinata, sinkhole, &["Dryad Arbor"], 0, 3, &["Dryad Arbor"]),
+        (
+            &thaumaturge,
+            repel,
+            &["Gladecover Scout", "Sol Ring"],
+            0,
+            2,
+            &thaumaturge,
+        ),
+        (
+            &thaumaturge,
+            repel,
+            &["Memnite"],
+            0,
+            1,
+            &["Memnite", thaumaturge[0]],
+        ),
+        (&thaumaturge, rot, &["Memnite"], 0, 3, &["P1"]),
+    ];
+    for &(mine, (spell, land), theirs, cards, lands, targets) in cases {
+        for n in [lands - 1, lands] {
+            let case = format!("{spell}, {n} lands, {theirs:?}, {cards} cards");
+            let (mut t, card) = with_spell(&times(n, land, mine), theirs, &[], spell);
+            for _ in 0..cards {
+                t.graveyard(P0, "Ornithopter");
+            }
+            let can = can_cast(&mut t, P0, card, CastMethod::Normal);
+            assert_eq!(can, n == lands, "{case}");
+            if !can {
+                continue;
+            }
+            let mut graveyard = t.g.player(P0).graveyard.iter();
+            let found = |name: &&str| match *name {
+                "P1" => Entity::Player(P1),
+                "Ornithopter" => obj(*graveyard.next().unwrap()),
+                name => obj(t.named_on_battlefield(name)[0]),
+            };
+            let targets: Vec<Entity> = targets.iter().map(found).collect();
+            let cast = t.cast(P0, card).modes(&[0]).targets(&targets).targets(&[]);
+            assert!(cast.try_go().is_ok(), "{case}");
+        }
+    }
+}
+
+#[test]
+fn a_spell_costs_less_for_every_target_it_could_have() {
+    cr!("601.2b", "601.2c", "601.2f", "700.2d", "700.2e", "702.42a");
+    interp!("castability-is-optimistic");
+    // Hinata: "Spells you cast cost {1} less to cast for each target." Fiery Confluence
+    // ({2}{R}{R}): "Choose three. You may choose the same mode more than once. • Fiery Confluence
+    // deals 1 damage to each creature. • Fiery Confluence deals 2 damage to each opponent. •
+    // Destroy target artifact."
+    let (hinata, rings) = ("Hinata, Dawn-Crowned", ["Sol Ring", "Sol Ring"]);
+    for (mountains, rings, can) in [
+        (1, &rings[..], false),
+        (2, &rings, true),
+        (2, &rings[1..], false),
+    ] {
+        let mine = times(mountains, "Mountain", &[hinata]);
+        let (mut t, confluence) = with_spell(&mine, rings, &[], "Fiery Confluence");
+        let case = format!("{mountains} Mountains, {rings:?}");
+        assert_eq!(
+            can_cast(&mut t, P0, confluence, CastMethod::Normal),
+            can,
+            "{case}"
+        );
+        if can {
+            let targets = t.named_on_battlefield("Sol Ring");
+            let cast = t.cast(P0, confluence).modes(&[1, 2, 2]);
+            cast.target(targets[0]).target(targets[1]).go();
+            t.resolve_all();
+            assert_eq!(t.life(P1), 18, "{}", t.dump_log());
+            assert!(t.named_on_battlefield("Sol Ring").is_empty());
+        }
+    }
+    // Evangelize ({4}{W}): "Gain control of target creature of an opponent's choice they
+    // control." Fatal Lore ({2}{B}{B}): "An opponent chooses one — • You draw three cards. • You
+    // destroy up to two target creatures that player controls. ..."
+    for (spell, land, needed, reducer) in [
+        ("Evangelize", "Plains", 4, hinata),
+        ("Evangelize", "Plains", 4, "Battlefield Thaumaturge"),
+        ("Evangelize", "Plains", 3, "Killian, Ink Duelist"),
+        ("Fatal Lore", "Swamp", 2, hinata),
+        ("Fatal Lore", "Swamp", 2, "Battlefield Thaumaturge"),
+        ("Fatal Lore", "Swamp", 2, "Killian, Ink Duelist"),
+    ] {
+        for lands in [needed - 1, needed] {
+            let case = format!("{spell}, {reducer}, {lands} lands");
+            let giants = ["Hill Giant", "Hill Giant"];
+            let (mut t, card) = with_spell(&times(lands, land, &[reducer]), &giants, &[], spell);
+            let can = can_cast(&mut t, P0, card, CastMethod::Normal);
+            assert_eq!(can, lands == needed, "{case}");
+            if can {
+                let targets = objects(&t.named_on_battlefield("Hill Giant"));
+                t.answer(P1, DecisionKind::Modes, Answer::Indices(vec![1]));
+                t.answer_targets(P1, &targets[..1]);
+                assert!(
+                    t.cast(P0, card).targets(&targets).try_go().is_ok(),
+                    "{case}"
+                );
+            }
+        }
+    }
+    // Grab the Reins ({3}{R}): "Choose one — • Until end of turn, you gain control of target
+    // creature and it gains haste. • Sacrifice a creature. Grab the Reins deals damage equal to
+    // that creature's power to any target. Entwine {2}{R}"
+    for mountains in [4, 5] {
+        let mine = times(mountains, "Mountain", &[hinata]);
+        let (mut t, reins) = with_spell(&mine, &["Hill Giant"], &[], "Grab the Reins");
+        let giant = t.named_on_battlefield("Hill Giant")[0];
+        let entwined = mountains == 5;
+        t.answer(P0, DecisionKind::OptionalCost, Answer::Bool(entwined));
+        t.cast(P0, reins).modes(&[0]).target(giant).target(P1).go();
+        assert_eq!(!offers(&t).is_empty(), entwined, "{mountains} Mountains");
+        t.resolve_all();
+        // (Hinata, sacrificed, is a 4/4.)
+        let life = if entwined { 16 } else { 20 };
+        assert_eq!(t.life(P1), life, "{mountains} Mountains\n{}", t.dump_log());
+    }
+}
+
+#[test]
 fn an_arcane_spell_has_only_the_targets_a_card_could_give_it() {
     cr!("702.47a", "702.47b", "601.2c", "601.2f", "601.3");
     ruling!(

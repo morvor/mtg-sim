@@ -8,6 +8,7 @@ use crate::game::Game;
 use crate::keywords::KeywordKind;
 use crate::object::*;
 use crate::types::*;
+use std::collections::HashSet;
 
 /// "for each target beyond the first" (strive): how many targets the spell `ctx.source`
 /// has beyond the first, once they're chosen (CR 601.2c); none before that.
@@ -161,31 +162,33 @@ pub(crate) fn cast_method(g: &Game, card: ObjectId) -> Option<CastMethod> {
     si.map(|si| si.cast.method.clone())
 }
 
-/// Whether the spell `card` would be with the characteristics `chars`, cast by `method` (if
-/// that's known), could get a target `f` describes, while its targets aren't chosen yet:
-/// only then may "costs {2} less to cast if it targets a black permanent" apply. (`ctx`: of the
-/// ability that says so.) The cards that may still be spliced onto a spell being cast could have
-/// one for it (for a card that's only considered for casting, the spell is judged with them too:
-/// `Game::can_begin_cast_checking`). If that depends on something else still to be announced (X
-/// or a creature type, if it isn't, another target), it's assumed it could.
-fn could_target(
+/// Whether a spell cast by `method` is cast for its mutate cost.
+fn is_mutating(method: Option<&CastMethod>) -> bool {
+    method.is_some_and(|m| *m == CastMethod::Keyword(KeywordKind::Mutate))
+}
+
+/// Who casts the spell whose cost a cost change with the context `ctx` changes.
+fn caster(ctx: &Ctx) -> PlayerId {
+    let caster = ctx.event.as_ref().and_then(|e| e.player);
+    caster.unwrap_or(ctx.controller)
+}
+
+/// The targets the spell `card` would ask `caster` for with the characteristics `chars`, cast by
+/// `method` (if that's known), each mode's included, while they aren't chosen yet. The cards
+/// that may still be spliced onto a spell being cast could give it some (for a card that's only
+/// considered for casting, the spell is judged with them too: `Game::can_begin_cast_checking`).
+fn target_specs(
     g: &Game,
     card: ObjectId,
     chars: &Characteristics,
     method: Option<&CastMethod>,
-    f: &Asked<'_>,
-    ctx: &Ctx,
-) -> bool {
-    let caster = ctx.event.as_ref().and_then(|e| e.player);
-    let mut spell = Ctx::new(Some(card), caster.unwrap_or(ctx.controller));
-    spell.casting_card = ctx.casting_card;
-    let x = g.obj(card).stack.as_deref().and_then(|si| si.x);
-    spell.x = x.unwrap_or(0);
+    caster: PlayerId,
+) -> Vec<TargetSpec> {
     let on_stack = g.obj(card).zone == Zone::Stack;
     // (A spell being cast has the text of the cards spliced onto it, once they're chosen.)
     let chars = if on_stack { &g.obj(card).chars } else { chars };
     let splices = if on_stack && g.special.splices_decided != Some(card) {
-        crate::splice::spliceable(g, spell.controller, card)
+        crate::splice::spliceable(g, caster, card)
     } else {
         Vec::new()
     };
@@ -200,25 +203,140 @@ fn could_target(
     }
     specs.retain(|s| crate::kw::awaken::has_target(s, method));
     specs.extend(crate::attach::aura_target_spec(chars));
-    if method.is_some_and(|m| *m == CastMethod::Keyword(KeywordKind::Mutate)) {
+    if is_mutating(method) {
         specs.push(crate::kw::mutate::target_spec(g, card));
     }
-    let no_type = g.obj(card).choices.creature_type.is_none();
-    let depends = |s: &TargetSpec| {
-        s.per_player.is_some()
-            || s.related_to.is_some()
-            || serde_json::to_string(&s.what).map_or(true, |j| {
-                x.is_none() && j.contains("\"X\"")
-                    || no_type && j.contains("\"ChosenType\"")
-                    || j.contains("\"Target\"")
-            })
+    specs
+}
+
+/// Whether what the spell `card` could target as `spec` depends on something else still to be
+/// announced: X, a creature type (if it isn't yet), another target, a chosen opponent.
+fn depends_on_announcements(g: &Game, card: ObjectId, spec: &TargetSpec) -> bool {
+    let o = g.obj(card);
+    let no_x = o.stack.as_deref().and_then(|si| si.x).is_none();
+    let no_type = o.choices.creature_type.is_none();
+    let depends = |what: String| {
+        let asks = |word: &str| what.contains(&format!("\"{word}\""));
+        no_x && asks("X")
+            || no_type && asks("ChosenType")
+            || ["Target", "TargetOrController", "Chosen", "ChosenOpponent"]
+                .into_iter()
+                .any(asks)
     };
+    spec.per_player.is_some()
+        || spec.related_to.is_some()
+        || serde_json::to_string(&spec.what).map_or(true, depends)
+}
+
+/// The context `caster` chooses the targets of the spell `card` in, for a cost change whose
+/// context is `ctx`.
+fn targeting(g: &Game, card: ObjectId, caster: PlayerId, ctx: &Ctx) -> Ctx {
+    let mut spell = Ctx::new(Some(card), caster);
+    spell.casting_card = ctx.casting_card;
+    let x = g.obj(card).stack.as_deref().and_then(|si| si.x);
+    spell.x = x.unwrap_or(0);
+    spell
+}
+
+/// Whether the spell `card` would be with the characteristics `chars`, cast by `method` (if
+/// that's known), could get a target `f` describes, while its targets aren't chosen yet:
+/// only then may "costs {2} less to cast if it targets a black permanent" apply. (`ctx`: of the
+/// ability that says so.) If that depends on something else still to be announced, it's assumed
+/// it could.
+fn could_target(
+    g: &Game,
+    card: ObjectId,
+    chars: &Characteristics,
+    method: Option<&CastMethod>,
+    f: &Asked<'_>,
+    ctx: &Ctx,
+) -> bool {
+    let caster = caster(ctx);
+    let spell = targeting(g, card, caster, ctx);
+    let specs = target_specs(g, card, chars, method, caster);
     specs.iter().any(|s| {
         g.legal_target_candidates(s, &spell, card)
             .iter()
             .any(|e| f.is(g, *e, ctx))
-            || depends(s)
+            || depends_on_announcements(g, card, s)
     })
+}
+
+/// The most objects of type `t` (objects and players, without one) that the spell of
+/// [`could_target`] could have as targets, for "costs {1} less to cast for each target" (CR
+/// 601.2c): it may be allowed more than there are ("return up to two target creature cards from
+/// your graveyard to your hand"), and it has only the targets of the modes chosen (CR 700.2c).
+pub(crate) fn most_targets(
+    g: &Game,
+    card: ObjectId,
+    chars: &Characteristics,
+    method: Option<&CastMethod>,
+    t: Option<CardType>,
+    ctx: &Ctx,
+) -> i64 {
+    use crate::kw::spell_cost_grammar::{is_permanent_of_type, MANY};
+    let caster = caster(ctx);
+    let mut spell = targeting(g, card, caster, ctx);
+    spell.cast = g.obj(card).stack.as_deref().map(|si| si.cast.clone());
+    let counts = |e: &Entity| match (*e, t) {
+        (Entity::Object(o), Some(t)) => o != card && is_permanent_of_type(g, o, t),
+        (Entity::Object(o), None) => o != card,
+        (Entity::Player(_), t) => t.is_none(),
+    };
+    // Everything they could be, as long as that's known.
+    let mut among = Some(HashSet::new());
+    let mut most_of = |spec: &TargetSpec| {
+        let max = match g.eval_value(&spec.max, &spell) {
+            // (A count that depends on announced choices, "X target creatures", has no limit.)
+            max if max <= 0 => MANY,
+            max => max,
+        };
+        if depends_on_announcements(g, card, spec) {
+            among = None;
+            return max;
+        }
+        let mut found = g.legal_target_candidates(spec, &spell, card);
+        found.retain(&counts);
+        let most = max.min(found.len() as i64);
+        if let Some(among) = &mut among {
+            among.extend(found);
+        }
+        most
+    };
+    let mut most = 0;
+    for a in &chars.abilities {
+        let AbilityKind::Spell(s) = &a.kind else {
+            continue;
+        };
+        let mut of = |specs: &[TargetSpec]| -> i64 {
+            let had = |s: &&TargetSpec| crate::kw::awaken::has_target(s, method);
+            specs.iter().filter(had).map(&mut most_of).sum()
+        };
+        most += of(&s.body.targets);
+        if let Some(m) = &s.body.modal {
+            let mut each: Vec<i64> = m.modes.iter().map(|m| of(&m.targets)).collect();
+            each.sort_unstable_by_key(|n| std::cmp::Reverse(*n));
+            // How many modes it may have, unless that's still to be announced.
+            let modes = match m.max {
+                Value::Const(n) if !chars.has_keyword(KeywordKind::Entwine) => n.max(0) as usize,
+                _ => MANY as usize,
+            };
+            most += match m.allow_repeat {
+                true => each.first().map_or(0, |n| n * modes as i64),
+                false => each.iter().take(modes).sum(),
+            };
+        }
+    }
+    if chars.has_subtype("Aura") || is_mutating(method) {
+        among = None;
+        most += 1;
+    }
+    let among = among.unwrap_or_else(|| {
+        let objects = g.live_objects().into_iter().map(Entity::Object);
+        let players = g.players.iter().map(|p| Entity::Player(p.id));
+        objects.chain(players).filter(counts).collect()
+    });
+    most.min(among.len() as i64)
 }
 
 /// Whether the spell's own cost change `cm` (an ability `s` of the spell `card`, which has
