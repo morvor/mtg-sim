@@ -1209,7 +1209,8 @@ impl Game {
     }
 
     /// A copy of the game in which `card` has left the zone it would be cast from, if some
-    /// permanent or effect may be different then.
+    /// permanent or effect may be different then: as it is while the card is cast, so that the
+    /// next card of a library isn't revealed (CR 401.5).
     fn with_card_gone(&self, card: ObjectId) -> Option<Game> {
         let zone = self.obj(card).zone;
         let read = matches!(zone, Zone::Hand(_) | Zone::Graveyard(_) | Zone::Library(_));
@@ -1218,6 +1219,7 @@ impl Game {
         }
         let mut g = self.clone();
         g.zone_list_mut(zone)?.retain(|c| *c != card);
+        g.special.casting += 1;
         g.dirty = true;
         g.recompute();
         Some(g)

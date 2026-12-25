@@ -137,3 +137,30 @@ fn the_card_being_cast_isnt_discarded_or_exiled_for_its_own_mana() {
         }
     }
 }
+
+/// Mul Daya Channelers ("As long as the top card of your library is a land card, this creature
+/// has '{T}: Add two mana of any one color.'") and Future Sight: a land under the Grizzly Bears
+/// cast from the top isn't revealed until the spell becomes cast. It counts where the Bears are
+/// cast from the hand.
+#[test]
+fn a_land_under_the_card_cast_from_the_library_isnt_revealed_for_its_mana() {
+    cr!("401.5", "601.2a", "601.2g");
+    ruling!(
+        "Mul Daya Channelers",
+        "the new top card won't be revealed until you finish doing so"
+    );
+    interp!("top-card-conditions-read-an-unrevealed-card");
+    for from_library in [true, false] {
+        let mut t = main_phase();
+        t.battlefield(P0, "Future Sight");
+        t.battlefield(P0, "Mul Daya Channelers");
+        t.library_top(P0, "Forest");
+        let bears = if from_library {
+            t.library_top(P0, "Grizzly Bears")
+        } else {
+            t.hand(P0, "Grizzly Bears")
+        };
+        t.recompute();
+        assert_eq!(casts(&mut t, bears), !from_library);
+    }
+}
