@@ -1139,7 +1139,9 @@ impl Game {
                 // The source's card where it went is the source; a permanent it came back as
                 // is another one (CR 400.7).
                 let back = |o: ObjectId| self.obj(o).zone == Zone::Battlefield;
-                s != id && (self.current(s) != id || back(s) && back(id))
+                s != id
+                    && (self.current(s) != id && !crate::merge::is_card_of(self, s, id)
+                        || back(s) && back(id))
             }),
             Filter::In(sel) => self.eval_sel(sel, ctx).contains(&Entity::Object(id)),
             // CR 400.7c, 609.7a: a chosen permanent spell is also the permanent it becomes as
@@ -1637,7 +1639,7 @@ impl Game {
                 })
                 // CR 713.8c, 731.3c: the new object a melded or merged permanent became
                 // as it left the battlefield is each of its cards.
-                .map(|o| crate::merge::found_objects(self, o))
+                .map(|o| crate::merge::found_by_trigger(self, o, ctx))
                 .into_iter()
                 .flatten()
                 .filter(|o| match self.obj(*o).zone {

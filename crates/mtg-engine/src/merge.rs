@@ -707,6 +707,30 @@ pub fn found_objects(g: &Game, id: ObjectId) -> Vec<ObjectId> {
     out
 }
 
+/// The objects a triggered ability finds as `o`, the new object of its trigger event: each of the
+/// cards a melded or merged permanent became as it left the battlefield ([`found_objects`]). But
+/// an ability that saw that card itself in the zone it was put into isn't about the permanent: a
+/// card "put into a graveyard from anywhere" (never a leaves-the-battlefield ability, CR 603.6c)
+/// is that card alone, whether it's the one the ability is on ("When ~ is put into a graveyard
+/// from anywhere, shuffle it into its owner's library", CR 201.5) or another ("Whenever a creature
+/// card is put into an opponent's graveyard from anywhere, ... put it onto the battlefield").
+pub fn found_by_trigger(g: &Game, o: ObjectId, ctx: &Ctx) -> Vec<ObjectId> {
+    let event = ctx.event.as_ref();
+    if event.is_some_and(|e| e.seen_in_new_zone.contains(&o)) {
+        return vec![o];
+    }
+    found_objects(g, o)
+}
+
+/// Whether `id` is one of the objects the melded or merged permanent `s` became as it left the
+/// battlefield: an effect that finds what the permanent became finds each of them (CR 713.8c,
+/// 731.3c), so none of them is "another card".
+pub fn is_card_of(g: &Game, s: ObjectId, id: ObjectId) -> bool {
+    let first = g.obj(s).next;
+    let cards = first.and_then(|n| g.merges.left_together.get(&n));
+    cards.is_some_and(|v| v.contains(&id))
+}
+
 /// The cards that melded and merged permanents moved by the spell or ability became
 /// ([`found_moved`]).
 pub(crate) const MOVED_AS_ONE: Var = vars::USER + 43_504;

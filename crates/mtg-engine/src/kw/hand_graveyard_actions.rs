@@ -72,10 +72,10 @@ impl KeywordRules for HandGraveyardActions {
         ctx: &Ctx,
     ) -> Option<bool> {
         if name == SOURCE_OR_NEXT {
-            return Some(
-                ctx.source
-                    .is_some_and(|s| s == id || g.obj(s).next == Some(id)),
-            );
+            // CR 713.8c, 731.3c: each of the cards a melded or merged permanent became.
+            return Some(ctx.source.is_some_and(|s| {
+                s == id || g.obj(s).next == Some(id) || crate::merge::is_card_of(g, s, id)
+            }));
         }
         if name == TOP_OF_GRAVEYARD {
             let o = g.obj(id);

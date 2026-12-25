@@ -188,7 +188,7 @@ impl KeywordRules for ReferentsValues4 {
             return Some(!sacrificed.is_some_and(|v| {
                 v.iter()
                     .filter_map(|e| e.object())
-                    .any(|o| o == id || g.current(o) == id)
+                    .any(|o| o == id || g.current(o) == id || crate::merge::is_card_of(g, o, id))
             }));
         }
         None

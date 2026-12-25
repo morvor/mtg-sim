@@ -116,14 +116,14 @@ impl KeywordRules for Haunt {
 }
 
 /// "Exile it haunting target creature": the card (still in the graveyard it was put
-/// into) is exiled and haunts the target.
+/// into) is exiled and haunts the target; each of the cards a melded or merged permanent
+/// became does (CR 713.8c, 731.3c).
 fn exile_haunting(g: &mut Game, ctx: &mut Ctx) {
     let Some(card) = ctx.event.as_ref().and_then(|e| e.object) else {
         return;
     };
-    if !g.is_live(card) || !matches!(g.obj(card).zone, Zone::Graveyard(_)) {
-        return;
-    }
+    let mut cards = crate::merge::found_objects(g, card);
+    cards.retain(|c| g.is_live(*c) && matches!(g.obj(*c).zone, Zone::Graveyard(_)));
     let Some(target) = ctx
         .targets
         .first()
@@ -132,16 +132,22 @@ fn exile_haunting(g: &mut Game, ctx: &mut Ctx) {
     else {
         return;
     };
-    let new = g.move_object_ev(MoveEv {
-        obj: card,
-        to: Zone::Exile,
-        pos: LibraryPosition::Top,
-        cause: MoveCause::Exile,
-        by: Some(ctx.controller),
-        etb: EtbInfo::default(),
-        source: None,
-    });
-    if let Some(new) = new.filter(|n| g.obj(*n).zone == Zone::Exile) {
+    let moves = cards
+        .into_iter()
+        .map(|obj| MoveEv {
+            obj,
+            to: Zone::Exile,
+            pos: LibraryPosition::Top,
+            cause: MoveCause::Exile,
+            by: Some(ctx.controller),
+            etb: EtbInfo::default(),
+            source: None,
+        })
+        .collect();
+    for new in g.move_objects(moves).into_iter().flatten() {
+        if g.obj(new).zone != Zone::Exile {
+            continue;
+        }
         g.objects[new.0 as usize]
             .linked
             .insert(HAUNT_LINK, vec![target]);
