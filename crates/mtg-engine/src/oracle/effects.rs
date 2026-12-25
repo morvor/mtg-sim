@@ -795,7 +795,12 @@ pub fn parse_sentence(s: &str, b: &mut Builder) -> Option<Effect> {
         // put a +1/+1 counter on ~" (Talus Paladin): two choices made separately, not one
         // choice covering both. (Permissions joined this way, "..., and you may spend
         // mana as though ...", are read as permissions elsewhere.)
-        if let Some((first, second)) = r.split_once(", and you may ") {
+        // "You may tap or untap target permanent, then you may tap or untap another target
+        // permanent" (Hidden Strings) too: declining the first leaves the second.
+        if let Some((first, second)) = r
+            .split_once(", and you may ")
+            .or_else(|| r.split_once(", then you may "))
+        {
             const PERMISSIONS: [&str; 4] = ["spend ", "play ", "cast ", "look at "];
             if !PERMISSIONS
                 .iter()

@@ -35,39 +35,34 @@ fn between_chosen_players() -> Condition {
 
 impl Renderer<'_> {
     pub(crate) fn replacement_named(&mut self, def: &ReplacementDef) -> Option<String> {
+        // "If your life total would be reduced to 0 or less, instead ...".
+        if let (
+            ReplacementEvent::LifeReducedTo {
+                who: PlayerFilter::You,
+                to,
+            },
+            ReplacementAction::Instead(e),
+        ) = (&def.event, &def.action)
+        {
+            let Effect::Seq(v) = e.as_ref() else {
+                return None;
+            };
+            let [a, b, rest @ ..] = v.as_slice() else {
+                return None;
+            };
+            let a = self.effect(a);
+            let b = self.effect(b);
+            let mut s =
+                format!("if your life total would be reduced to {to} or less, instead {a} and {b}");
+            for r in rest {
+                s.push_str(&format!(". {}", self.then_if_not_transformed(r)?));
+            }
+            return Some(s);
+        }
         let ReplacementEvent::Where { event, cond } = &def.event else {
             return None;
         };
         match (event.as_ref(), &def.action) {
-            // "If your life total would be reduced to 0 or less, instead ...": a life loss
-            // that would leave it at 0 or less (CR 119.4).
-            (ReplacementEvent::LoseLife(PlayerFilter::You), ReplacementAction::Instead(e)) => {
-                let Condition::Compare(Value::Diff(life, amount), Cmp::Le, Value::Const(0)) =
-                    cond
-                else {
-                    return None;
-                };
-                if !matches!(life.as_ref(), Value::LifeTotal(PlayerRef::You))
-                    || !matches!(amount.as_ref(), Value::EventAmount)
-                {
-                    return None;
-                }
-                let Effect::Seq(v) = e.as_ref() else {
-                    return None;
-                };
-                let [a, b, rest @ ..] = v.as_slice() else {
-                    return None;
-                };
-                let a = self.effect(a);
-                let b = self.effect(b);
-                let mut s = format!(
-                    "if your life total would be reduced to 0 or less, instead {a} and {b}"
-                );
-                for r in rest {
-                    s.push_str(&format!(". {}", self.then_if_not_transformed(r)?));
-                }
-                Some(s)
-            }
             (
                 ReplacementEvent::Damage {
                     source: Filter::Any,

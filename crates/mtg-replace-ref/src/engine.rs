@@ -31,6 +31,7 @@ use crate::event::*;
 use crate::model::*;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
+use std::rc::Rc;
 
 /// The input of a run (also its JSON format).
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -88,6 +89,10 @@ pub struct Outcome {
     pub ignored: Vec<Ignored>,
     pub prevented: Vec<Prevented>,
     pub scheduled: Vec<Scheduled>,
+    /// The game is a draw: every player left lost at once (CR 104.4a), or the additional
+    /// effects of prevention effects formed a loop nobody can stop (104.4b, 733.4).
+    #[serde(default)]
+    pub draw: bool,
     pub state: GameState,
     /// The effects afterwards (uses and shields updated).
     pub effects: Vec<Effect>,
@@ -122,6 +127,8 @@ pub fn run(input: &Input) -> Outcome {
         split_off: vec![],
         owed: vec![],
         lineage_life: vec![],
+        barred: vec![],
+        requiring: None,
     };
     for step in &input.steps {
         let tidied = step.iter().map(|ev| {
@@ -130,6 +137,7 @@ pub fn run(input: &Input) -> Outcome {
             Pending::new(ev)
         });
         e.run_step(tidied.collect());
+        e.barred.clear();
     }
     e.out.state = e.state;
     e.out.effects = e.effects;
@@ -166,7 +174,33 @@ struct Pending {
     /// be done: it's done once every event of the step has been worked out (README reading
     /// 12).
     costs: Vec<EntryCost>,
+    /// "You may [have it happen]": the player asked as it would, and the object that has them
+    /// choose.
+    may: Option<(PlayerId, Option<ObjectId>)>,
+    /// It is an additional effect of a prevention effect (CR 615.5), a new event.
+    additional: bool,
+    /// The additional effects it comes from, the last one first (see [`Link`]).
+    chain: Option<Rc<Link>>,
 }
+
+/// An additional effect of a prevention effect (CR 615.5) that led to others: the damage it
+/// dealt was prevented by an effect with an additional effect, and so on. The chain is a loop
+/// when the same thing would happen in the same game again.
+#[derive(Debug)]
+struct Link {
+    before: Option<Rc<Link>>,
+    /// How many links there are up to this one.
+    length: usize,
+    events: Vec<Event>,
+    state: GameState,
+    effects: Vec<Effect>,
+    /// How many decisions had been made.
+    decisions: usize,
+}
+
+/// A chain of additional effects this long that doesn't come back to the same game (its
+/// damage grows, say) is taken for a loop.
+const LONGEST_CHAIN: usize = 256;
 
 #[derive(Clone, Debug)]
 struct EntryCost {
@@ -188,6 +222,9 @@ impl Pending {
             lineage: 0,
             of_result: false,
             costs: vec![],
+            may: None,
+            additional: false,
+            chain: None,
         }
     }
     /// An event that replaces this one, or is a part of it.
@@ -201,6 +238,9 @@ impl Pending {
             of_result: self.of_result,
             of_damage: self.of_damage,
             costs: vec![],
+            may: None,
+            additional: false,
+            chain: self.chain.clone(),
         }
     }
     fn is_draw(&self) -> bool {
@@ -309,6 +349,21 @@ struct Engine<'a> {
     /// For each `run_events` running, what the events of each lineage worked out so far do
     /// to the life totals (see [`Event::SetLife`]).
     lineage_life: Vec<BTreeMap<(usize, PlayerId), i64>>,
+    /// Choices that kept a loop going, which their player can't make again (CR 733.3).
+    barred: Vec<Decision>,
+    /// The object whose effect is being applied, which requires the choices made for it (CR
+    /// 800.4g).
+    requiring: Option<ObjectId>,
+}
+
+/// The damage an additional effect of a prevention effect counts (CR 615.5, 615.12).
+#[derive(Clone, Copy)]
+struct DamageCount {
+    /// What was prevented ("for each 1 damage prevented this way").
+    prevented: u32,
+    /// What would have been dealt as the effect was applied, whether or not it could be
+    /// prevented ("prevent that damage and remove that many ... counters").
+    all: u32,
 }
 
 /// See [`Engine::thens`].
@@ -318,7 +373,7 @@ struct PendingThen {
     /// See [`happens_once_for`].
     about: (Option<Target>, Option<ObjectId>),
     at: Pending,
-    total: u32,
+    total: DamageCount,
     /// The life it has a player gain was put into the damage event.
     gained: bool,
 }
@@ -423,14 +478,16 @@ impl<'a> Engine<'a> {
     // ------------------------------------------------------------------ views
 
     /// The object, as it last existed on the battlefield if it left it earlier in the step
-    /// being processed (as a cost an entering permanent required): the step's other
-    /// events happen at the same time as its leaving.
+    /// being processed (as a cost an entering permanent required), and as it was face up if
+    /// it was turned face down then (Ixidron): the step's other events happen at the same
+    /// time.
     fn known(&self, id: ObjectId) -> Option<&Object> {
         let now = self.state.obj(id)?;
         self.frames
             .last()
             .and_then(|f| f.before.obj(id))
-            .filter(|b| b.zone == Zone::Battlefield && now.zone != Zone::Battlefield)
+            .filter(|b| b.zone == Zone::Battlefield)
+            .filter(|b| now.zone != Zone::Battlefield || now.face_down && !b.face_down)
             .or(Some(now))
     }
 
@@ -469,7 +526,16 @@ impl<'a> Engine<'a> {
     /// The object as it would exist on the battlefield (CR 614.12).
     fn entering_chars(&self, z: &ZoneChange) -> Chars {
         let o = self.state.obj(z.object);
-        let mut c = if let Some(src) = z.enter.copy_of.and_then(|s| self.state.obj(s)) {
+        let copied = z.enter.copy_of.and_then(|s| {
+            // Still face up as the copy effect was applied, if something entering at the
+            // same time turned it face down (README reading 30).
+            let now = self.state.obj(s)?;
+            if now.face_down {
+                return self.known(s);
+            }
+            Some(now)
+        });
+        let mut c = if let Some(src) = copied {
             src.copiable.clone().unwrap_or_else(|| src.chars.clone())
         } else if let Some(c) = &z.enter.chars {
             c.clone()
@@ -539,11 +605,15 @@ impl<'a> Engine<'a> {
         self.known(id).and_then(|o| o.abilities_from).unwrap_or(id)
     }
 
-    /// Whose abilities an entering object will have.
-    fn entering_holder(&self, z: &ZoneChange) -> ObjectId {
+    /// Whose abilities an entering object will have; nobody's if it enters as a copy of a
+    /// face-down permanent.
+    fn entering_holder(&self, z: &ZoneChange) -> Option<ObjectId> {
         match z.enter.copy_of {
-            Some(src) => self.holder_of(src),
-            None => z.object,
+            Some(src) => self
+                .known(src)
+                .is_none_or(Object::has_abilities)
+                .then(|| self.holder_of(src)),
+            None => Some(z.object),
         }
     }
 
@@ -631,6 +701,7 @@ impl<'a> Engine<'a> {
             Event::MarkDamage { object, .. }
             | Event::Tap { object }
             | Event::Untap { object }
+            | Event::TurnFaceDown { object }
             | Event::RemoveAllDamage { object }
             | Event::RemoveFromCombat { object } => obj_ctrl(*object),
         }
@@ -660,7 +731,7 @@ impl<'a> Engine<'a> {
                 if *self_only {
                     // As the object (or a copy of it) enters (CR 614.12).
                     if let Some(z) = ev.entering() {
-                        if self.entering_holder(z) == src {
+                        if self.entering_holder(z) == Some(src) {
                             return Some(Some(z.object));
                         }
                     }
@@ -669,7 +740,9 @@ impl<'a> Engine<'a> {
                         .objects
                         .iter()
                         .filter(|o| {
-                            zones.contains(&o.zone) && o.abilities_from.unwrap_or(o.id) == src
+                            zones.contains(&o.zone)
+                                && o.has_abilities()
+                                && o.abilities_from.unwrap_or(o.id) == src
                         })
                         .map(|o| o.id)
                         .collect();
@@ -682,7 +755,7 @@ impl<'a> Engine<'a> {
                         .map(|h| Some(*h))
                 } else {
                     let o = before.obj(src)?;
-                    zones.contains(&o.zone).then_some(Some(src))
+                    (zones.contains(&o.zone) && o.has_abilities()).then_some(Some(src))
                 }
             }
         }
@@ -1029,7 +1102,15 @@ impl<'a> Engine<'a> {
         if min >= options.len() {
             return (0..options.len()).collect();
         }
-        let chooser = self.state.still_in_game(chooser);
+        let chooser = self.stand_in(chooser, rule);
+        let barred = self.barred_options(chooser, kind, &about, &options);
+        if !barred.is_empty() {
+            // The player must make a different choice (CR 733.3).
+            let left: Vec<usize> = (0..options.len()).filter(|i| !barred.contains(i)).collect();
+            let kept = left.iter().map(|i| options[*i].clone()).collect();
+            let picked = self.decide(chooser, kind, rule, about, kept, min, max);
+            return picked.into_iter().map(|i| left[i]).collect();
+        }
         let (chosen, defaulted) = self
             .policy
             .answer(&mut self.next_answer, &options, min, max);
@@ -1061,11 +1142,152 @@ impl<'a> Engine<'a> {
 
     // ------------------------------------------------------------ the loop
 
-    /// Process events that would happen at the same time, then what follows them.
-    fn run_step(&mut self, pend: Vec<Pending>) {
-        if self.game_over || pend.is_empty() {
-            return;
+    /// The options of a decision its player can't choose again (see [`Engine::barred`]).
+    fn barred_options(
+        &self,
+        chooser: PlayerId,
+        kind: DecisionKind,
+        about: &str,
+        options: &[OptionValue],
+    ) -> BTreeSet<usize> {
+        self.barred
+            .iter()
+            .filter(|d| {
+                d.chooser == chooser && d.kind == kind && d.about == about && d.options == options
+            })
+            .flat_map(|d| d.chosen.iter().copied())
+            .collect()
+    }
+
+    /// The additional effects of a prevention effect are about to happen (CR 615.5): ask
+    /// whether they do, if they're optional, and stop them if they would go round a loop for
+    /// good (README reading 27). `None`: they don't happen.
+    fn begin_additional(&mut self, mut pend: Vec<Pending>) -> Option<Vec<Pending>> {
+        if !pend.iter().any(|p| p.additional) {
+            return Some(pend);
         }
+        let events: Vec<Event> = pend.iter().map(|p| p.ev.clone()).collect();
+        let before = pend.iter().find_map(|p| p.chain.clone());
+        let mut seen = before.as_deref();
+        while let Some(l) = seen {
+            if l.events == events && l.effects == self.effects && l.state == self.state {
+                break;
+            }
+            seen = l.before.as_deref();
+        }
+        let length = before.as_ref().map_or(0, |l| l.length) + 1;
+        let decisions = self.out.decisions.len();
+        let endless = length > LONGEST_CHAIN;
+        if seen.is_some() || endless {
+            let since = seen.map_or(0, |l| l.decisions);
+            if !self.must_choose_differently(since, endless) {
+                self.out.draw = true;
+                self.game_over = true;
+                return None;
+            }
+        }
+        if let Some((chooser, source)) = pend.iter().find_map(|p| p.may) {
+            // An impossible option can't be chosen (CR 608.2d).
+            let mut no = !events.iter().any(|ev| self.can_happen(ev));
+            if !no {
+                let about = describe(&events[0]);
+                let options = vec![OptionValue::Yes, OptionValue::No];
+                self.requiring = source;
+                let asked = self.stand_in(chooser, "615.5");
+                let stopped = endless
+                    || !self
+                        .barred_options(asked, DecisionKind::Optional, &about, &options)
+                        .is_empty();
+                no = stopped
+                    || self.decide_one(asked, DecisionKind::Optional, "615.5", about, options) == 1;
+                if stopped {
+                    self.out.ignored.push(Ignored {
+                        event: events[0].clone(),
+                        reason: format!("player {asked} must end the loop (CR 733.3)"),
+                    });
+                }
+            }
+            if no {
+                return None;
+            }
+        }
+        let link = Rc::new(Link {
+            before,
+            length,
+            events,
+            state: self.state.clone(),
+            effects: self.effects.clone(),
+            decisions,
+        });
+        for p in &mut pend {
+            p.may = None;
+            p.chain = Some(link.clone());
+        }
+        Some(pend)
+    }
+
+    /// Whether an event a player may have happen could happen.
+    fn can_happen(&self, ev: &Event) -> bool {
+        !is_nothing(ev)
+            && !self.has_no_player(ev)
+            && self.restricted_by(ev).is_none()
+            && !matches!(ev, Event::Damage { recipient, .. }
+                if !self.can_be_dealt_damage(*recipient))
+    }
+
+    /// The game has come back to where it was `since` that many decisions: the first player in
+    /// APNAP order who made a choice in the loop, and could make another, must (CR 733.3),
+    /// about an optional additional effect if there is one (Channel Harm's ruling). False: there
+    /// is no such player, so the loop has only mandatory actions (104.4b, 733.4).
+    fn must_choose_differently(&mut self, since: usize, endless: bool) -> bool {
+        let made = &self.out.decisions[since..];
+        if made.iter().any(|d| self.barred.contains(d)) {
+            return true; // Its player is about to have to choose again.
+        }
+        let mut choices: Vec<Decision> = made
+            .iter()
+            .filter(|d| d.max == 1)
+            .filter(|d| {
+                let barred = self.barred_options(d.chooser, d.kind, &d.about, &d.options);
+                (0..d.options.len()).any(|i| !barred.contains(&i) && !d.chosen.contains(&i))
+            })
+            .cloned()
+            .collect();
+        if endless {
+            // Its choices aren't quite the same each time round: only "you may" is certain to
+            // stop it.
+            return choices.iter().any(|d| d.kind == DecisionKind::Optional);
+        }
+        choices.sort_by_key(|d| {
+            (
+                self.state.apnap_rank(d.chooser),
+                d.kind != DecisionKind::Optional,
+                d.seq,
+            )
+        });
+        let Some(d) = choices.into_iter().next() else {
+            return false;
+        };
+        self.barred.push(d);
+        true
+    }
+
+    /// Process events that would happen at the same time, then what follows them, each step
+    /// with what follows it before the next.
+    fn run_step(&mut self, pend: Vec<Pending>) {
+        let mut todo = vec![pend];
+        while let Some(pend) = todo.pop() {
+            if self.game_over || pend.is_empty() {
+                continue;
+            }
+            if let Some(pend) = self.begin_additional(pend) {
+                todo.extend(self.run_one_step(pend).into_iter().rev());
+            }
+        }
+    }
+
+    /// Process events that would happen at the same time, and return what follows them.
+    fn run_one_step(&mut self, pend: Vec<Pending>) -> Vec<Vec<Pending>> {
         self.frames.push(Frame::new(&self.state));
         let later = self.run_events(pend);
         if let Some(f) = self.frames.pop() {
@@ -1082,9 +1304,7 @@ impl<'a> Engine<'a> {
                 .prevented
                 .extend(f.prevented.into_values().filter(|p| p.amount > 0));
         }
-        for step in later {
-            self.run_step(step);
-        }
+        later
     }
 
     /// Put events with the ones of the step still to be processed: in APNAP order of the
@@ -1122,6 +1342,8 @@ impl<'a> Engine<'a> {
         // The rest of a sequence, from an instruction that sets a life total on: carried out
         // when what the instructions before it do is known (CR 608.2c).
         let mut held: std::collections::VecDeque<Vec<Pending>> = Default::default();
+        // The additional effects the damage dealt comes from.
+        let chain = pend.iter().find_map(|p| p.chain.clone());
         // Draws are performed one at a time, one player after another (CR 121.2, 121.2c):
         // what replaces one of several isn't simultaneous with the others.
         let several_draws = pend.iter().filter(|p| p.is_draw()).count() > 1;
@@ -1132,7 +1354,19 @@ impl<'a> Engine<'a> {
         // The effects applied to damage that replaced a result of damage.
         let mut had: BTreeSet<EffectId> = BTreeSet::new();
         loop {
-            while let Some(p) = queue.pop_front() {
+            while let Some(mut p) = queue.pop_front() {
+                if let Some((chooser, source)) = p.may.take() {
+                    self.requiring = source;
+                    // "You may" as a part of what replaces an event.
+                    let options = vec![OptionValue::Yes, OptionValue::No];
+                    let kind = DecisionKind::Optional;
+                    if !self.can_happen(&p.ev)
+                        || self.decide_one(chooser, kind, "608.2d", describe(&p.ev), options) == 1
+                    {
+                        later.append(&mut p.after);
+                        continue;
+                    }
+                }
                 let rest: Vec<Event> = queue.iter().map(|p| p.ev.clone()).collect();
                 let to_move = rest
                     .iter()
@@ -1295,6 +1529,7 @@ impl<'a> Engine<'a> {
                 applied: had.clone(),
                 of_result: true,
                 of_damage: true,
+                chain: chain.clone(),
                 ..Pending::new(ev)
             });
             let results = results.chain(gains).collect();
@@ -1309,7 +1544,7 @@ impl<'a> Engine<'a> {
                 continue;
             };
             for tm in then.iter().filter(|tm| !gains_life(tm)) {
-                later.push(self.instantiate(tm, &t.effect, t.cx, &t.at, None, Some(t.total)));
+                later.push(self.additional_effect(tm, &t.effect, t.cx, &t.at, t.total));
             }
         }
 
@@ -1359,6 +1594,13 @@ impl<'a> Engine<'a> {
         }
         if !losers.is_empty() {
             self.leave_game(&losers);
+        } else if self
+            .state
+            .objects
+            .iter()
+            .any(|o| !o.control_effects.is_empty())
+        {
+            self.end_control_effects(&[]);
         }
         for id in pushed {
             if let Some(i) = self.entering.iter().position(|x| *x == id) {
@@ -1380,28 +1622,14 @@ impl<'a> Engine<'a> {
                 p.library.clear();
             }
         }
-        let mut exiled = vec![];
         for o in &mut self.state.objects {
             if players.contains(&o.owner) {
                 o.zone = Zone::Outside;
                 o.controller = None;
-                o.control_effect = false;
-            } else if o.controller.is_some_and(|c| players.contains(&c)) {
-                if o.control_effect {
-                    o.controller = Some(o.owner);
-                    o.control_effect = false;
-                } else if matches!(o.zone, Zone::Battlefield | Zone::Stack) {
-                    exiled.push(ZoneChange::new(o.id, o.zone, Zone::Exile, Cause::Effect));
-                }
+                forget_control(o);
             }
         }
-        let group: Vec<Event> = exiled
-            .into_iter()
-            .filter_map(|z| self.execute(Event::ZoneChange(z)))
-            .collect();
-        if !group.is_empty() {
-            self.out.groups.push(group);
-        }
+        self.end_control_effects(players);
         let mut left: Vec<_> = self
             .state
             .players
@@ -1412,6 +1640,143 @@ impl<'a> Engine<'a> {
             last.won = true;
         }
         self.game_over = left.is_empty() || left.iter().any(|p| p.won);
+        self.out.draw |= left.is_empty();
+    }
+
+    /// Control effects end as their player leaves the game (CR 800.4a) or their source leaves
+    /// the battlefield: another one still there, or else the player who controls the object by
+    /// default, decides who controls it then. What a player who left controls after that is
+    /// exiled (800.4a, 800.4c). `leaving`: the players leaving now. README reading 31.
+    fn end_control_effects(&mut self, leaving: &[PlayerId]) {
+        loop {
+            let mut changed = self.settle_control(false);
+            // What a static ability of a permanent they still control gives them ends too.
+            changed.extend(self.settle_control(true));
+            let exiled: Vec<ZoneChange> = self
+                .state
+                .objects
+                .iter()
+                .filter(|o| matches!(o.zone, Zone::Battlefield | Zone::Stack))
+                .filter(|o| {
+                    o.controller.is_some_and(|c| {
+                        self.has_left_game(c) && (leaving.contains(&c) || changed.contains(&o.id))
+                    })
+                })
+                .map(|o| ZoneChange::new(o.id, o.zone, Zone::Exile, Cause::Effect))
+                .collect();
+            let group: Vec<Event> = exiled
+                .into_iter()
+                .filter_map(|z| self.execute(Event::ZoneChange(z)))
+                .collect();
+            if group.is_empty() {
+                return;
+            }
+            // Their leaving may end effects of theirs.
+            self.out.groups.push(group);
+        }
+    }
+
+    /// Remove the control effects that have ended and work out who controls the objects they
+    /// apply to; returns the objects whose controller or effects changed. A static ability's
+    /// effect that gives control to a player who left ends only if `all`: its source may
+    /// itself be about to come under another player's control.
+    fn settle_control(&mut self, all: bool) -> BTreeSet<ObjectId> {
+        let mut changed = BTreeSet::new();
+        // Each pass follows one more source whose controller changed.
+        for _ in 0..=self.state.objects.len() {
+            let mut again = false;
+            for i in 0..self.state.objects.len() {
+                let o = &self.state.objects[i];
+                if !(o.control_effect || !o.control_effects.is_empty())
+                    || !matches!(o.zone, Zone::Battlefield | Zone::Stack)
+                {
+                    continue;
+                }
+                let default = o.default_controller.unwrap_or(o.owner);
+                let (controller, lasting) = if o.control_effects.is_empty() {
+                    // Only that there is an effect is known.
+                    match o.controller.filter(|c| !self.has_left_game(*c)) {
+                        Some(_) => continue,
+                        None => (default, vec![]),
+                    }
+                } else {
+                    let mut controller = default;
+                    let mut lasting = vec![];
+                    for e in &o.control_effects {
+                        if let Some(p) = self.control_given(e) {
+                            if !self.has_left_game(p) || (e.player.is_none() && !all) {
+                                controller = p;
+                                lasting.push(e.clone());
+                            }
+                        }
+                    }
+                    (controller, lasting)
+                };
+                if o.controller == Some(controller) && o.control_effects == lasting {
+                    continue;
+                }
+                let o = &mut self.state.objects[i];
+                o.controller = Some(controller);
+                o.control_effect = !lasting.is_empty();
+                o.control_effects = lasting;
+                changed.insert(o.id);
+                again = true;
+            }
+            if !again {
+                break;
+            }
+        }
+        changed
+    }
+
+    /// Whom an effect gives control of its object to; `None` if it has ended.
+    fn control_given(&self, e: &ControlEffect) -> Option<PlayerId> {
+        let source = match e.source {
+            Some(s) => Some(self.state.obj(s).filter(|o| o.zone == Zone::Battlefield)?),
+            None => None,
+        };
+        // A static ability's effect needs the ability (Ixidron may have turned it face down).
+        e.player.or_else(|| {
+            source
+                .filter(|o| o.has_abilities())
+                .map(Object::controller_or_owner)
+        })
+    }
+
+    fn has_left_game(&self, p: PlayerId) -> bool {
+        self.state.player(p).is_some_and(|x| x.left_game)
+    }
+
+    /// Who makes a choice of a player who may have left the game. If a rule requires it, the
+    /// next player in turn order (CR 800.4h); if an object does, a player its controller
+    /// chooses: another opponent, as the one who left was (there are no teams here; 800.4g).
+    fn stand_in(&mut self, chooser: PlayerId, rule: &str) -> PlayerId {
+        if !self.has_left_game(chooser) {
+            return chooser;
+        }
+        let by_a_rule = rule.starts_with("616.1") || rule == "615.7";
+        let controller = self
+            .requiring
+            .filter(|_| !by_a_rule)
+            .and_then(|o| self.state.obj(o)?.controller)
+            .filter(|c| !self.has_left_game(*c));
+        let Some(controller) = controller else {
+            return self.state.still_in_game(chooser);
+        };
+        let others: Vec<PlayerId> = self
+            .state
+            .players
+            .iter()
+            .filter(|p| !p.left_game && p.id != controller)
+            .map(|p| p.id)
+            .collect();
+        if others.is_empty() {
+            return controller;
+        }
+        let options = others.iter().map(|p| OptionValue::Player(*p)).collect();
+        let about = format!("player {controller} chooses who makes player {chooser}'s choice");
+        let kind = DecisionKind::ChoosePlayer;
+        others[self.decide_one(controller, kind, "800.4g", about, options)]
     }
 
     /// Whether an event can't happen because a player has left the game: something that
@@ -1885,6 +2250,7 @@ impl<'a> Engine<'a> {
 
     fn apply(&mut self, eff: &Effect, cx: Ctx, p: &mut Pending, rest: &[Event]) -> Applied {
         let chooser_you = cx.you;
+        self.requiring = eff.source;
         match &eff.action {
             Action::ChangeDestination { to, counters } => {
                 if let Event::ZoneChange(z) = &mut p.ev {
@@ -1929,8 +2295,9 @@ impl<'a> Engine<'a> {
                 cost,
                 otherwise_to,
             } => {
-                // A cost is paid in full or not at all (CR 118.3; README reading 4).
-                let mut doing = self.cost_payable(cost, cx, &p.ev);
+                // Paid in full or not at all (CR 118.3; README reading 4).
+                let payable = self.cost_payable(cost, *optional, cx, &p.ev);
+                let mut doing = payable.is_ok();
                 if *optional && doing {
                     let i = self.decide_one(
                         chooser_you,
@@ -1949,13 +2316,12 @@ impl<'a> Engine<'a> {
                     });
                     return Applied::Continue;
                 }
-                if !*optional {
+                if let (Err(why), false) = (payable, *optional) {
                     for t in cost {
-                        if let Some(event) = self.choice(t, cx, &p.ev, None) {
+                        if let Some(event) = self.choice(t, cx, &p.ev, None, None) {
                             self.out.ignored.push(Ignored {
                                 event,
-                                reason: "part of a cost that can't be paid in full (CR 118.3)"
-                                    .into(),
+                                reason: format!("part of a cost {why}"),
                             });
                         }
                     }
@@ -2042,6 +2408,84 @@ impl<'a> Engine<'a> {
                         z.enter.tapped = true;
                     }
                 }
+                Applied::Continue
+            }
+            Action::EnterAsCopyOfOneExiled {
+                of,
+                optional,
+                counter,
+            } => {
+                let choice = ObjectChoice {
+                    player: chooser_you,
+                    zone: Zone::Graveyard,
+                    filter: of,
+                    count: Some(2),
+                    to: Zone::Exile,
+                    cause: Cause::Effect,
+                };
+                let cands: Vec<ObjectId> = self
+                    .state
+                    .objects
+                    .iter()
+                    .filter(|o| o.zone == Zone::Graveyard && self.stays(o.id))
+                    .filter(|o| filter_matches(of, &self.view(o.id).unwrap(), cx))
+                    .map(|o| o.id)
+                    .filter(|o| self.can_move(&choice, *o))
+                    .collect();
+                // A cost: two or none (The Mimeoplasm's ruling; CR 118.3), and none for a
+                // player who has left (800.4f).
+                if p.ev.entering().is_none() || cands.len() < 2 || self.has_left_game(chooser_you) {
+                    return Applied::Continue;
+                }
+                let about = describe(&p.ev);
+                if *optional {
+                    let options = vec![OptionValue::Yes, OptionValue::No];
+                    let kind = DecisionKind::Optional;
+                    if self.decide_one(chooser_you, kind, "614.12a", about.clone(), options) == 1 {
+                        return Applied::Continue;
+                    }
+                }
+                let as_options = |ids: &[ObjectId]| -> Vec<OptionValue> {
+                    ids.iter().map(|o| OptionValue::Object(*o)).collect()
+                };
+                let chosen: Vec<ObjectId> = if cands.len() == 2 {
+                    cands
+                } else {
+                    let kind = DecisionKind::ChooseObjects;
+                    let options = as_options(&cands);
+                    self.decide(chooser_you, kind, "614.13a", about.clone(), options, 2, 2)
+                        .into_iter()
+                        .map(|i| cands[i])
+                        .collect()
+                };
+                self.choose_to_move(&chosen);
+                let kind = DecisionKind::CopyChoice;
+                let i = self.decide_one(chooser_you, kind, "614.1c", about, as_options(&chosen));
+                // The power of the other as it is in the graveyard (reading 12); a negative
+                // number counts as 0 (CR 107.1b).
+                let power = self.view(chosen[1 - i]).and_then(|v| v.chars.power);
+                let power = u32::try_from(power.unwrap_or(0).max(0)).unwrap_or(u32::MAX);
+                if let Event::ZoneChange(z) = &mut p.ev {
+                    z.enter.copy_of = Some(chosen[i]);
+                    z.enter.copy_add_types = vec![];
+                    z.enter.chars = None;
+                    if power > 0 {
+                        self.add_enter_counters(z, counter, power);
+                    }
+                }
+                let moves = chosen
+                    .iter()
+                    .map(|o| {
+                        let (from, to) = (Zone::Graveyard, Zone::Exile);
+                        let mut m = ZoneChange::new(*o, from, to, Cause::Effect);
+                        m.by = Some(chooser_you);
+                        p.child(Event::ZoneChange(m))
+                    })
+                    .collect();
+                p.costs.push(EntryCost {
+                    steps: vec![moves],
+                    as_enters: true,
+                });
                 Applied::Continue
             }
             Action::EnterBackFaceUp => {
@@ -2159,6 +2603,28 @@ impl<'a> Engine<'a> {
                 });
                 Applied::Continue
             }
+            Action::EnterTurnFaceDown { filter } => {
+                if p.ev.entering().is_none() {
+                    return Applied::Continue;
+                }
+                let step: Vec<Pending> = self
+                    .state
+                    .objects
+                    .iter()
+                    .filter(|o| {
+                        o.zone == Zone::Battlefield && !o.face_down && self.was_on_battlefield(o.id)
+                    })
+                    .filter(|o| filter_matches(filter, &self.view(o.id).unwrap(), cx))
+                    .map(|o| p.child(Event::TurnFaceDown { object: o.id }))
+                    .collect();
+                if !step.is_empty() {
+                    p.costs.push(EntryCost {
+                        steps: vec![step],
+                        as_enters: true,
+                    });
+                }
+                Applied::Continue
+            }
             Action::EnterRemoveCounters {
                 filter,
                 counters_each: (kind, each),
@@ -2203,7 +2669,7 @@ impl<'a> Engine<'a> {
                 Applied::Continue
             }
             Action::EnterOptionalCost { cost } => {
-                let pay = self.cost_payable(cost, cx, &p.ev) && {
+                let pay = self.cost_payable(cost, true, cx, &p.ev).is_ok() && {
                     let i = self.decide_one(
                         chooser_you,
                         DecisionKind::Optional,
@@ -2290,15 +2756,19 @@ impl<'a> Engine<'a> {
                 }
                 // CR 615.5: the rest of the effect happens right after; not for each of the
                 // damage events it applies to at the same time, unless it's `each`.
+                let count = DamageCount {
+                    prevented: n,
+                    all: amount,
+                };
                 if !then.is_empty() && each {
                     let steps: Vec<Vec<Pending>> = then
                         .iter()
                         .filter(|t| !gains_life(t))
-                        .map(|t| self.instantiate(t, eff, cx, p, None, Some(n)))
+                        .map(|t| self.additional_effect(t, eff, cx, p, count))
                         .collect();
                     p.after.extend(steps);
                     for t in then.iter().filter(|t| gains_life(t)) {
-                        let gains = self.instantiate(t, eff, cx, p, None, Some(n));
+                        let gains = self.instantiate(t, eff, cx, p, None, Some(count));
                         self.gains.extend(gains);
                     }
                 } else if !then.is_empty() {
@@ -2308,20 +2778,23 @@ impl<'a> Engine<'a> {
                             .find(|x| x.effect.id == eff.id && x.about == about && !x.gained)
                     });
                     match waiting {
-                        Some(x) => x.total = x.total.saturating_add(n),
+                        Some(x) => {
+                            add_to(&mut x.total.prevented, count.prevented);
+                            add_to(&mut x.total.all, count.all);
+                        }
                         None => match self.thens.last_mut() {
                             Some(v) => v.push(PendingThen {
                                 effect: eff.clone(),
                                 cx,
                                 about,
                                 at: p.clone(),
-                                total: n,
+                                total: count,
                                 gained: false,
                             }),
                             None => {
                                 let steps: Vec<Vec<Pending>> = then
                                     .iter()
-                                    .map(|t| self.instantiate(t, eff, cx, p, None, Some(n)))
+                                    .map(|t| self.additional_effect(t, eff, cx, p, count))
                                     .collect();
                                 p.after.extend(steps);
                             }
@@ -2651,15 +3124,16 @@ impl<'a> Engine<'a> {
         ev.entering()?;
         let from = match action {
             Action::EnterMoveChosen { from, .. } => vec![*from],
+            Action::EnterAsCopyOfOneExiled { .. } => vec![Zone::Graveyard],
             Action::EnterOptionalCost { cost }
             | Action::IfYouDo { cost, .. }
             | Action::Before { events: cost } => cost
                 .iter()
-                .filter_map(|t| match t {
-                    Template::Sacrifice { count: Some(_), .. } => Some(Zone::Battlefield),
-                    Template::Discard { .. } => Some(Zone::Hand),
-                    Template::MoveChosen { zone, .. } => Some(*zone),
-                    _ => None,
+                .filter_map(|t| {
+                    let e = self.choice(t, cx, ev, None, None)?;
+                    object_choice(&e)
+                        .filter(|c| c.count.is_some())
+                        .map(|c| c.zone)
                 })
                 .collect(),
             _ => return None,
@@ -2679,8 +3153,20 @@ impl<'a> Engine<'a> {
     /// Whether a cost can be paid in full, all its parts together (CR 118.3): one that can't
     /// be isn't offered (608.2d), and none of it is paid (README reading 4). What other
     /// effects of the step already spend is gone (614.12b, 614.13a), and an event that can't
-    /// happen can't be paid with (614.17b).
-    fn cost_payable(&self, cost: &[Template], cx: Ctx, ev: &Event) -> bool {
+    /// happen can't be paid with (614.17b). A player who has left the game pays nothing, nor,
+    /// if it's `optional`, chooses to have it paid (800.4f). The error says why not.
+    fn cost_payable(
+        &self,
+        cost: &[Template],
+        optional: bool,
+        cx: Ctx,
+        ev: &Event,
+    ) -> Result<(), &'static str> {
+        const LEFT: &str = "for a player who has left the game (CR 800.4f)";
+        const SHORT: &str = "that can't be paid in full (CR 118.3)";
+        if optional && self.has_left_game(cx.you) {
+            return Err(LEFT);
+        }
         let mut life = self
             .frames
             .last()
@@ -2688,15 +3174,19 @@ impl<'a> Engine<'a> {
             .unwrap_or_default();
         let mut parts = vec![];
         for t in cost {
+            // An instruction that names no player is its controller's.
+            let p = self.player_expr(t.who().unwrap_or(PlayerExpr::You), cx, ev, None);
+            if self.has_left_game(p) {
+                return Err(LEFT);
+            }
             match t {
-                Template::PayLife { player, amount } => {
-                    let p = self.player_expr(*player, cx, ev, None);
+                Template::PayLife { amount, .. } => {
                     let n = self.amount_expr(*amount, ev, None) as i64;
                     let paid = life.entry(p).or_default();
                     *paid += n;
                     // CR 119.4, 614.12b
                     if n > 0 && self.state.player(p).is_none_or(|x| x.life < *paid) {
-                        return false;
+                        return Err(SHORT);
                     }
                 }
                 Template::Reveal {
@@ -2705,18 +3195,18 @@ impl<'a> Engine<'a> {
                     behold,
                 } => {
                     if self.revealable(*player, filter, *behold, cx, ev).is_empty() {
-                        return false;
+                        return Err(SHORT);
                     }
                 }
                 _ => parts.extend(self.cost_part(t, cx, ev)),
             }
         }
-        all_fit(&parts)
+        all_fit(&parts).then_some(()).ok_or(SHORT)
     }
 
     /// The part of a cost that has a player choose a number of objects to move.
     fn cost_part(&self, t: &Template, cx: Ctx, ev: &Event) -> Option<CostPart> {
-        let e = self.choice(t, cx, ev, None)?;
+        let e = self.choice(t, cx, ev, None, None)?;
         let c = object_choice(&e)?;
         Some(CostPart {
             count: c.count? as usize,
@@ -2860,15 +3350,47 @@ impl<'a> Engine<'a> {
         }
     }
 
-    fn amount_expr(&self, a: AmountExpr, ev: &Event, prevented: Option<u32>) -> u32 {
+    fn amount_expr(&self, a: AmountExpr, ev: &Event, prevented: Option<DamageCount>) -> u32 {
         match a {
             AmountExpr::Fixed(n) => n,
-            AmountExpr::EventAmount => prevented.unwrap_or_else(|| ev.amount()),
+            AmountExpr::EventAmount => prevented.map_or_else(|| ev.amount(), |c| c.prevented),
+            AmountExpr::EventDamage => prevented.map_or_else(|| ev.amount(), |c| c.all),
         }
     }
 
+    /// An additional effect of a prevention effect, for `total` damage. "The rest
+    /// of the effect takes place immediately afterward" (CR 615.5): these are new events, not
+    /// ones that replace the damage, so every effect has its opportunity on them (README
+    /// reading 27).
+    fn additional_effect(
+        &mut self,
+        t: &Template,
+        eff: &Effect,
+        cx: Ctx,
+        p: &Pending,
+        total: DamageCount,
+    ) -> Vec<Pending> {
+        self.requiring = eff.source;
+        let mut out = self.instantiate(t, eff, cx, p, None, Some(total));
+        for q in &mut out {
+            q.applied.clear();
+            q.lineage = 0;
+            q.of_result = false;
+            q.of_damage = matches!(q.ev, Event::Damage { .. });
+            q.additional = true;
+        }
+        out
+    }
+
     /// The event of an instruction that has a player choose objects to move.
-    fn choice(&self, t: &Template, cx: Ctx, ev: &Event, bind: Option<PlayerId>) -> Option<Event> {
+    fn choice(
+        &self,
+        t: &Template,
+        cx: Ctx,
+        ev: &Event,
+        bind: Option<PlayerId>,
+        prevented: Option<DamageCount>,
+    ) -> Option<Event> {
         let pl = |e: PlayerExpr| self.player_expr(e, cx, ev, bind);
         Some(match t {
             Template::Sacrifice {
@@ -2879,6 +3401,11 @@ impl<'a> Engine<'a> {
                 player: pl(*player),
                 filter: self.bind_this(filter, cx),
                 count: *count,
+            },
+            Template::SacrificeThatMany { player, filter } => Event::Sacrifice {
+                player: pl(*player),
+                filter: self.bind_this(filter, cx),
+                count: Some(self.amount_expr(AmountExpr::EventAmount, ev, prevented)),
             },
             Template::Discard {
                 player,
@@ -2914,7 +3441,7 @@ impl<'a> Engine<'a> {
         cx: Ctx,
         p: &Pending,
         bind: Option<PlayerId>,
-        prevented: Option<u32>,
+        prevented: Option<DamageCount>,
     ) -> Vec<Pending> {
         let ev = &p.ev;
         let pl = |s: &Self, e: PlayerExpr| s.player_expr(e, cx, ev, bind);
@@ -3003,9 +3530,13 @@ impl<'a> Engine<'a> {
                 }],
                 None => vec![],
             },
-            Template::Sacrifice { .. } | Template::Discard { .. } | Template::MoveChosen { .. } => {
-                self.choice(t, cx, ev, bind).into_iter().collect()
-            }
+            Template::Sacrifice { .. }
+            | Template::SacrificeThatMany { .. }
+            | Template::Discard { .. }
+            | Template::MoveChosen { .. } => self
+                .choice(t, cx, ev, bind, prevented)
+                .into_iter()
+                .collect(),
             Template::ExileTop { player, count } => vec![Event::ExileTop {
                 player: pl(self, *player),
                 count: amt(self, *count),
@@ -3052,6 +3583,13 @@ impl<'a> Engine<'a> {
             },
             // Revealing moves nothing (CR 701.20b).
             Template::Reveal { .. } => vec![],
+            Template::May { template } => {
+                let mut out = self.instantiate(template, eff, cx, p, bind, prevented);
+                for q in &mut out {
+                    q.may = Some((cx.you, eff.source));
+                }
+                return out;
+            }
             Template::ForEach { players, template } => {
                 let ps: Vec<PlayerId> = self
                     .state
@@ -3415,6 +3953,7 @@ impl<'a> Engine<'a> {
         | Event::MarkDamage { object, .. }
         | Event::Tap { object }
         | Event::Untap { object }
+        | Event::TurnFaceDown { object }
         | Event::RemoveAllDamage { object }
         | Event::RemoveFromCombat { object } = &ev
         {
@@ -3436,13 +3975,25 @@ impl<'a> Engine<'a> {
                     let holder = self.entering_holder(&z);
                     let ctrl = self.would_be_controller(&z);
                     let o = self.state.obj_mut(z.object).unwrap();
+                    if o.zone == Zone::Stack
+                        && (o.control_effect || !o.control_effects.is_empty())
+                        && o.controller == Some(ctrl)
+                    {
+                        // An effect on a permanent spell goes on applying to the permanent, which
+                        // the player who cast it controls by default (CR 110.2b, 400.7a).
+                    } else {
+                        forget_control(o);
+                        o.default_controller = (ctrl != o.owner).then_some(ctrl);
+                    }
                     o.zone = Zone::Battlefield;
                     o.controller = Some(ctrl);
-                    o.control_effect = false;
                     o.tapped = z.enter.tapped;
                     o.counters = z.enter.counters.clone();
                     o.chars = chars;
-                    o.abilities_from = (holder != z.object).then_some(holder);
+                    o.abilities_from = holder.filter(|h| *h != z.object);
+                    o.no_abilities = holder.is_none();
+                    o.face_down = false;
+                    o.face_up_chars = None;
                     o.copiable = None;
                     o.choices = z.enter.choices.clone();
                     o.in_combat = z.enter.attacking;
@@ -3456,9 +4007,16 @@ impl<'a> Engine<'a> {
                         o.in_combat = false;
                         o.abilities_from = None;
                         o.choices.clear();
+                        o.no_abilities = false;
+                        if std::mem::take(&mut o.face_down) {
+                            // It's revealed (CR 708.9).
+                            if let Some(c) = o.face_up_chars.take() {
+                                o.chars = c;
+                            }
+                        }
                     }
                     o.zone = z.to;
-                    o.control_effect = false;
+                    forget_control(o);
                     o.controller = matches!(z.to, Zone::Stack).then_some(o.owner);
                     // A new object (CR 400.7), with only the counters it's put there with.
                     o.counters = z.with_counters.clone();
@@ -3542,6 +4100,16 @@ impl<'a> Engine<'a> {
             }
             Event::Untap { object } => {
                 self.state.obj_mut(*object)?.tapped = false;
+                Some(ev)
+            }
+            Event::TurnFaceDown { object } => {
+                let o = self.state.obj_mut(*object)?;
+                if o.zone != Zone::Battlefield || o.face_down {
+                    return None; // CR 708.2b
+                }
+                o.face_down = true;
+                o.face_up_chars = Some(std::mem::replace(&mut o.chars, Chars::face_down()));
+                o.copiable = None;
                 Some(ev)
             }
             Event::RemoveAllDamage { object } => {
@@ -3844,6 +4412,13 @@ fn object_choice(ev: &Event) -> Option<ObjectChoice<'_>> {
     })
 }
 
+/// The object has moved, or left the game: no control effect applies to it.
+fn forget_control(o: &mut Object) {
+    o.control_effect = false;
+    o.control_effects.clear();
+    o.default_controller = None;
+}
+
 /// A part of a cost: this many of these objects.
 struct CostPart {
     count: usize,
@@ -3963,6 +4538,7 @@ fn event_objects(ev: &Event) -> Vec<ObjectId> {
         Event::MarkDamage { object, .. }
         | Event::Tap { object }
         | Event::Untap { object }
+        | Event::TurnFaceDown { object }
         | Event::RemoveAllDamage { object }
         | Event::RemoveFromCombat { object } => vec![*object],
         _ => vec![],

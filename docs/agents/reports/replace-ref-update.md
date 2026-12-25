@@ -179,6 +179,9 @@ last merge (user-decisions-dec23-c) came after it; only the comparison's files c
 
 ## Left
 
+(Done by engine-fixes-dec24-1, Dec 24: everything below but reading 4, which is diff-triage-3's; see
+docs/agents/reports/engine-fixes-dec24-1.md.)
+
 - **A question for the coordinator**: Land Equilibrium's "who controls at least as many lands
   as you do", judged after Heart of Yavimaya's own effect with nothing else entering. The
   engine doesn't count the Forest being sacrificed (it does when others enter too); the
