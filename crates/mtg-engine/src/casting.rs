@@ -241,8 +241,9 @@ pub fn cast_during_resolution(
 
 /// Plays a card during the resolution of a spell or ability ("You may play that card without
 /// paying its mana cost"): a land as a land, if `p` can play one now (CR 305.2b, 305.3), and
-/// a modal double-faced card one of whose faces is a land either cast or played as that
-/// land, as they choose (CR 712.8b, 712.9). Returns the spell, if they cast one.
+/// a card that's either a land or a spell, as they choose: a modal double-faced card one of
+/// whose faces is a land (CR 712.8b, 712.9) or a land card with an Adventure (CR 716.3).
+/// Returns the spell, if they cast one.
 pub fn play_during_resolution(
     g: &mut Game,
     p: PlayerId,
@@ -251,12 +252,20 @@ pub fn play_during_resolution(
 ) -> Result<Option<ObjectId>, Illegal> {
     // (A face-down card, e.g. exiled with hideaway, is played face up.)
     let front = g.face_characteristics(card, FaceState::Front);
-    if front.is_land() {
+    let mut spells = castable_faces(g, card).into_iter();
+    let spell = spells.find_map(|f| {
+        let c = g.face_characteristics(card, f);
+        (!c.is_land()).then_some(c.name)
+    });
+    let Some(spell) = spell else {
         return g.play_land_during_resolution(p, card).map(|()| None);
-    }
+    };
     if g.check_land_play_during_resolution(p, card).is_ok() {
-        let land = g.face_characteristics(card, FaceState::Back).name;
-        let ways = vec![format!("Cast {}", front.name), format!("Play {land}")];
+        let land = match front.is_land() {
+            true => front.name,
+            false => g.face_characteristics(card, FaceState::Back).name,
+        };
+        let ways = vec![format!("Cast {spell}"), format!("Play {land}")];
         if !could_cast_during_resolution(g, p, card, free)
             || g.ask_option(p, Some(card), "Choose how to play it", ways) == 1
         {
