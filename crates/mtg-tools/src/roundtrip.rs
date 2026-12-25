@@ -173,6 +173,7 @@ What it can't see:\n\n\
 - a misreading that differs from the right form in more than one node, or in a way that isn't among its changes (it swaps names within their group and numbers for their neighbors, and the only things it adds are a few qualities of an object: \"other\", \"tapped\", \"token\", whose it is, a graveyard; \
 it doesn't move an instruction into or out of a condition, an option or a later time);\n\
 - anything about the cards that don't pass, and whether the engine plays a form as it reads;\n\
+- what a named behavior does (`Custom`): the numbers and forms in its name are changed, not the words;\n\
 - the *unsaid* kinds: which of several objects \"it\" is, the zone an ability functions from (the probe looks at both), what is noted for a later instruction;\n\
 - names that only connect things (variables, links), beyond one variable for another.\n\n\
 MUTATE_RESULT\n\n";

@@ -470,6 +470,13 @@ fn canonical_node(j: &J) -> J {
     match j {
         J::Array(v) => J::Array(v.iter().map(canonical_node).collect()),
         J::Object(m) => {
+            if let Some(J::String(name)) = m.get("Custom") {
+                let mut name = name.clone();
+                for (at, x) in super::parameters(&name).into_iter().rev() {
+                    name.replace_range(at, &canonical_node(&x).to_string());
+                }
+                return json!({ "Custom": name });
+            }
             if let (1, Some((k, J::Array(v)))) = (m.len(), m.iter().next()) {
                 if k == "And" || k == "Or" {
                     return qualities(k, v);

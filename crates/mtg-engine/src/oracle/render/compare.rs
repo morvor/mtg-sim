@@ -1524,7 +1524,10 @@ pub fn normalize_unit(text: &str) -> Vec<String> {
         .replace(['\u{201C}', '\u{201D}'], "\"")
         .to_lowercase();
     s = sentence_rewrites(&s);
-    s = s.replace('\n', " ").replace('•', " ");
+    // (With one space before a mode or a line, as before any other sentence: the patterns
+    // see where it begins.)
+    s = s.replace('•', " ");
+    s = s.split_whitespace().collect::<Vec<_>>().join(" ");
     for (e, re) in EQUIVALENCES.iter().zip(equivalence_regexes()) {
         let Some(re) = re else {
             continue;
@@ -1671,33 +1674,35 @@ fn expand_symbol_counts(tokens: Vec<String>) -> Vec<String> {
 const QUOTE: &str = "\"";
 
 /// After the first "enchanted creature" (or "equipped creature", ...) in a unit, later
-/// ones may be "it": both refer to the object the source is attached to (anaphora). Not
-/// across a quotation mark: in "As long as enchanted permanent is an Equipment, it has
-/// \"Equipped creature has flying.\"" the quoted ability's equipped creature is the
-/// Equipment's.
+/// ones may be "it": both refer to the object the source is attached to (anaphora). Not "an
+/// equipped creature", which is any of them, and not across a quotation mark: in "As long as
+/// enchanted permanent is an Equipment, it has \"Equipped creature has flying.\"" the quoted
+/// ability's equipped creature is the Equipment's.
 fn attached_anaphora(tokens: Vec<String>) -> Vec<String> {
     let heads = ["creature", "permanent", "land", "artifact", "planeswalker"];
+    let any = ["a", "another", "each", "other", "target"];
     let mut out: Vec<String> = Vec::new();
-    let mut seen = false;
+    let mut seen: Option<String> = None;
     let mut i = 0;
     while i < tokens.len() {
         let t = &tokens[i];
         if t == QUOTE {
-            seen = false;
+            seen = None;
             i += 1;
             continue;
         }
         let is_attached = (t == "enchanted" || t == "equipped" || t == "fortified")
             && tokens
                 .get(i + 1)
-                .is_some_and(|n| heads.contains(&n.as_str()));
+                .is_some_and(|n| heads.contains(&n.as_str()))
+            && !out.last().is_some_and(|b| any.contains(&b.as_str()));
         if is_attached {
-            if seen {
+            if seen.as_ref() == Some(t) {
                 out.push("it".into());
             } else {
                 out.push(t.clone());
                 out.push(tokens[i + 1].clone());
-                seen = true;
+                seen = Some(t.clone());
             }
             i += 2;
             continue;
@@ -2549,7 +2554,7 @@ pub fn check_card(def: &CardDef) -> CardCheck {
             }
         }
         gaps.extend(r.gaps.iter().cloned());
-        gaps.extend(super::unsaid::unsaid(face));
+        gaps.extend(super::unsaid::unsaid(face, i));
         let (uo, ur, mine) = c;
         if !uo.is_empty() || !ur.is_empty() {
             pass = false;

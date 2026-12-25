@@ -1752,12 +1752,20 @@ impl Renderer<'_> {
             // "At the beginning of your second main phase".
             TriggerCond::Where { trigger, cond } if matches!(cond, Condition::Custom(n) if n.starts_with("main_phase:")) =>
             {
-                let (TriggerCond::BeginningOf { whose, .. }, Condition::Custom(n)) =
+                let (TriggerCond::BeginningOf { whose, step }, Condition::Custom(n)) =
                     (trigger.as_ref(), cond)
                 else {
                     return Ev::new("", self.gap("main phase trigger"));
                 };
                 let k: u32 = n["main_phase:".len()..].parse().unwrap_or(1);
+                // (CR 505.1a: the first main phase is the precombat one.)
+                let main = match k {
+                    1 => TriggerStep::PrecombatMain,
+                    _ => TriggerStep::PostcombatMain,
+                };
+                if *step != main {
+                    return Ev::new("", self.gap("a main phase that isn't one"));
+                }
                 // "At the beginning of each player's first main phase".
                 let p = if matches!(whose, PlayerRel::Any) {
                     "each player's".to_string()

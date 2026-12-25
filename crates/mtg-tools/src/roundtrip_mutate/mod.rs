@@ -29,6 +29,7 @@ use rand::SeedableRng;
 use regex::Regex;
 use serde_json::Value as J;
 use std::collections::{BTreeMap, BTreeSet, HashSet};
+use std::ops::Range;
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
@@ -162,8 +163,36 @@ impl Survivor {
     }
 }
 
+/// The parameters in the name of a hook ("draw_rules:first:3"), its numbers and pieces of
+/// JSON, each with its place in the name.
+fn parameters(name: &str) -> Vec<(Range<usize>, J)> {
+    let mut out = Vec::new();
+    let mut i = 0;
+    while let Some(c) = name[i..].chars().next() {
+        let found = match c {
+            '{' | '[' | '"' => {
+                let mut read = serde_json::Deserializer::from_str(&name[i..]).into_iter::<J>();
+                let j = read.next().and_then(Result::ok);
+                j.map(|j| (read.byte_offset(), j))
+            }
+            // (The digit of a word is none: "combat4:".)
+            '0'..='9' if !name[..i].ends_with(char::is_alphanumeric) => {
+                let digits = name[i..].bytes().take_while(u8::is_ascii_digit).count();
+                let n = name[i..i + digits].parse::<i64>();
+                n.ok().map(|n| (digits, J::from(n)))
+            }
+            _ => None,
+        };
+        let len = found.as_ref().map_or(c.len_utf8(), |(len, _)| *len);
+        out.extend(found.map(|(_, j)| (i..i + len, j)));
+        i += len;
+    }
+    out
+}
+
 fn walk(j: &J, path: &mut Path, f: &mut dyn FnMut(&J, &Path)) {
     f(j, path);
+    let hook = path.last().is_some_and(|k| k == "Custom");
     let mut down = |k: String, x: &J| {
         path.push(k);
         walk(x, path, f);
@@ -175,16 +204,31 @@ fn walk(j: &J, path: &mut Path, f: &mut dyn FnMut(&J, &Path)) {
             .enumerate()
             .for_each(|(i, x)| down(i.to_string(), x)),
         J::Object(m) => m.iter().for_each(|(k, x)| down(k.clone(), x)),
+        J::String(name) if hook => parameters(name)
+            .iter()
+            .enumerate()
+            .for_each(|(i, (_, x))| down(i.to_string(), x)),
         _ => {}
     }
 }
 
-fn node_mut<'a>(j: &'a mut J, path: &[String]) -> Option<&'a mut J> {
-    path.iter().try_fold(j, |at, p| match at {
-        J::Array(v) => v.get_mut(p.parse::<usize>().ok()?),
-        J::Object(m) => m.get_mut(p),
+/// Puts `to` in the place of the node at `path`; `None` if there is no such node.
+fn replace(j: &mut J, path: &[String], to: J) -> Option<()> {
+    let Some((p, rest)) = path.split_first() else {
+        *j = to;
+        return Some(());
+    };
+    match j {
+        J::Array(v) => replace(v.get_mut(p.parse::<usize>().ok()?)?, rest, to),
+        J::Object(m) => replace(m.get_mut(p)?, rest, to),
+        J::String(name) => {
+            let (at, mut x) = parameters(name).into_iter().nth(p.parse().ok()?)?;
+            replace(&mut x, rest, to)?;
+            name.replace_range(at, &x.to_string());
+            Some(())
+        }
         _ => None,
-    })
+    }
 }
 
 /// The variables an ability uses.
@@ -244,6 +288,10 @@ fn of_card(def: &CardDef, kinds: &[Explained]) -> Option<(usize, Vec<Survivor>)>
                 let number = p.last().is_some_and(|k| k == "Var");
                 if ours && !number && !p.iter().any(|k| BOOKKEEPING.contains(&k.as_str())) {
                     let mut changed = mutations::of_node(j, &vars);
+                    // (A number in the name of a hook stays one.)
+                    if j.is_number() && p.iter().rev().nth(1).is_some_and(|k| k == "Custom") {
+                        changed.retain(J::is_number);
+                    }
                     // (A kind of counter is any string.)
                     if p.last().is_some_and(|k| k == "HasCounter" || k == "kind") && !j.is_object()
                     {
@@ -255,8 +303,8 @@ fn of_card(def: &CardDef, kinds: &[Explained]) -> Option<(usize, Vec<Survivor>)>
             let mut seen = HashSet::from([mutations::canonical(&full).to_string()]);
             for (path, from, to) in all {
                 let mut j = full.clone();
-                if let Some(n) = node_mut(&mut j, &path) {
-                    *n = to.clone();
+                if replace(&mut j, &path, to.clone()).is_none() {
+                    continue;
                 }
                 let Ok(a) = serde_json::from_value::<AbilityDef>(j) else {
                     continue;
@@ -408,8 +456,8 @@ fn show(o: &Options) {
                 panic!("{} has no ability {fi}.{ai}", c.name);
             };
             let mut j = serde_json::to_value(ability.as_ref()).expect("an ability is JSON");
-            *node_mut(&mut j, &p[2..]).unwrap_or_else(|| panic!("no node {path}")) =
-                serde_json::from_str(to).unwrap_or_else(|_| J::String(to.clone()));
+            let to = serde_json::from_str(to).unwrap_or_else(|_| J::String(to.clone()));
+            replace(&mut j, &p[2..], to).unwrap_or_else(|| panic!("no node {path}"));
             let a = serde_json::from_value(j).expect("still an ability");
             def = with_ability(&def, fi, ai, a);
         }

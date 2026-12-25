@@ -31,8 +31,15 @@ fn changed(name: &str, path: &str, change: impl Fn(&J) -> J) -> CardDef {
     def
 }
 
+/// The card as it is compiled passes.
+fn assert_passes(name: &str) {
+    let c = check_card(&card(name));
+    let left = (c.gaps, c.unmatched_oracle, c.unmatched_rendered);
+    assert!(c.pass, "{name} doesn't pass itself: {left:?}");
+}
+
 fn assert_seen(name: &str, path: &str, change: impl Fn(&J) -> J) {
-    assert!(check_card(&card(name)).pass, "{name} doesn't pass itself");
+    assert_passes(name);
     let def = changed(name, path, change);
     assert!(
         !check_card(&def).pass,
@@ -45,6 +52,223 @@ fn all_seen(changes: &[(&str, &str, J)]) {
     for (name, path, to) in changes {
         assert_seen(name, path, |_| to.clone());
     }
+}
+
+/// The names of an ability's named behaviors hold their parameters: the change of one, each
+/// time it occurs, is seen.
+fn seen_in_a_name(name: &str, face: usize, ability: usize, from: &str, to: &str) {
+    fn rename(j: &mut J, from: &str, to: &str) -> usize {
+        match j {
+            J::Array(v) => v.iter_mut().map(|x| rename(x, from, to)).sum(),
+            J::Object(m) => {
+                let mut n = m.values_mut().map(|x| rename(x, from, to)).sum();
+                if let Some(J::String(s)) = m.get_mut("Custom") {
+                    n += s.matches(from).count();
+                    *s = s.replace(from, to);
+                }
+                n
+            }
+            _ => 0,
+        }
+    }
+    assert_passes(name);
+    let mut def = CardDef::clone(&card(name));
+    let a = &mut def.faces[face].chars.abilities[ability];
+    let mut j = serde_json::to_value(a.as_ref()).unwrap();
+    assert!(rename(&mut j, from, to) > 0, "{name}: no {from}");
+    *a = Arc::new(serde_json::from_value::<AbilityDef>(j).unwrap());
+    assert!(
+        !check_card(&def).pass,
+        "{name} still passes with {to} for {from}"
+    );
+}
+
+#[test]
+fn the_parameters_of_named_behaviors_are_seen() {
+    // "An artifact and a land": both picks know both kinds, and the second what the first was.
+    let (land, creature) = (r#"{"Type":"Land"}"#, r#"{"Type":"Creature"}"#);
+    let first = |kind: &str| format!(r#"{kind}],"slot":0"#);
+    seen_in_a_name("Structural Collapse", 0, 0, &first(land), &first(creature));
+    let picked = (r#""picked":4420"#, r#""picked":null"#);
+    seen_in_a_name("Structural Collapse", 0, 0, picked.0, picked.1);
+    // "The same name as another card in their hand": two of the cards in it.
+    let one_in = |zone: &str| format!(r#"[{{"All":{{"And":["Card",{{"InZone":"{zone}"}}"#);
+    let (hand, graveyard) = (one_in("Hand"), one_in("Graveyard"));
+    seen_in_a_name("Hint of Insanity", 0, 0, &hand, &graveyard);
+    // The left door is the left half's (CR 709.5h).
+    let rooms = "Bottomless Pool // Locker Room";
+    seen_in_a_name(rooms, 0, 0, "door unlocked:0", "door unlocked:1");
+    // "If an opponent had an artifact enter": at least one, not none.
+    seen_in_a_name("Baloth Cage Trap", 0, 0, "entered:1:", "entered:0:");
+    seen_in_a_name("Gandalf of the Secret Fire", 0, 0, "time:3", "time:4");
+    seen_in_a_name("Oracle of the Alpha", 0, 1, "conjure:9:", "conjure:8:");
+    // "That ~ didn't attack": not once. "Who cast": that player, not "you".
+    let times = |n: i32| format!(r#""Ge",{{"Const":{n}}}"#);
+    seen_in_a_name("Territorial Hellkite", 0, 2, &times(1), &times(2));
+    let caster = (r#"{"who":"Iterated""#, r#"{"who":"You""#);
+    seen_in_a_name("Backdraft", 0, 0, caster.0, caster.1);
+    // "A nonland card revealed this way": one in an opponent's hand.
+    let arbiter = "Alhammarret, High Arbiter";
+    seen_in_a_name(arbiter, 0, 1, r#",{"InZone":"Hand"}"#, "");
+}
+
+#[test]
+fn what_whole_sentences_are_rendered_for_is_seen() {
+    // Forms with a rendering of their own say their parts too.
+    all_seen(&[
+        // "Your second main phase" is a postcombat main phase (CR 505.1a).
+        (
+            "Ninja Pizza",
+            "0.1.kind.Triggered.trigger.Where.trigger.BeginningOf.step",
+            json!("Upkeep"),
+        ),
+        (
+            "Gandalf of the Secret Fire",
+            "0.0.kind.Triggered.body.effect.Modify.duration",
+            json!("UntilSourceLeavesBattlefield"),
+        ),
+        (
+            "Soulfire Eruption",
+            "0.0.kind.Spell.body.targets.0.max",
+            json!({"Const": 1}),
+        ),
+        (
+            "Soulfire Eruption",
+            "0.0.kind.Spell.body.targets.0.what.ObjectOrPlayer.0",
+            json!({"Type": "Creature"}),
+        ),
+        (
+            "Goblin Welder",
+            "0.0.kind.Activated.body.targets.1.what.Object",
+            json!({"And": [{"Type": "Artifact"}, "Card"]}),
+        ),
+        (
+            "Goblin Welder",
+            "0.0.kind.Activated.body.targets.0.min.Const",
+            json!(0),
+        ),
+        // "Exile the top three black cards of your graveyard": all three.
+        (
+            "Spinning Darkness",
+            "0.0.kind.Static.effect.CostModifier.change.AlternativeCost.parts.0.Exile.count.Const",
+            json!(4),
+        ),
+        (
+            "Ertai's Meddling",
+            "0.2.kind.Spell.body.effect.DelayedTrigger.body.effect.If.then.Seq.0.RemoveCounters.n.Const",
+            json!(2),
+        ),
+        (
+            "Green Slime",
+            "0.1.kind.Triggered.body.targets.0.what.Ability.And.0.Or",
+            json!([{"Custom": "stack:triggered ability"}]),
+        ),
+        // Whoever starts a secret vote or whose doing it is, nothing says.
+        (
+            "Truth or Consequences",
+            "0.0.kind.Spell.body.effect.Seq.0.KeywordActionEx.who",
+            json!("EachOpponent"),
+        ),
+        (
+            "Absolving Lammasu",
+            "0.1.kind.Triggered.body.effect.KeywordActionEx.who",
+            json!("EachPlayer"),
+        ),
+        (
+            "Mirror Room // Fractured Realm",
+            "1.0.kind.Static.effect.AdditionalTrigger.sources",
+            json!({"ControlledBy": "You"}),
+        ),
+        // "An equipped creature" isn't "an enchanted creature", said before it.
+        (
+            "Concord with the Kami",
+            "0.0.kind.Triggered.body.modal.modes.2.effect.If.cond.Exists.And.0",
+            json!("Enchanted"),
+        ),
+        // "First strike" doesn't say that a trigger triggers only once.
+        (
+            "Origin of Captain America",
+            "0.0.kind.Triggered.limit",
+            json!("Once"),
+        ),
+    ]);
+}
+
+#[test]
+fn each_part_of_a_sentence_is_what_the_whole_says() {
+    all_seen(&[
+        // "Attacking red creatures get +2/+0 and attacking white creatures get +0/+2 until
+        // end of turn": both until then.
+        (
+            "Agrus Kos, Wojek Veteran",
+            "0.0.kind.Triggered.body.effect.Seq.0.Modify.duration",
+            json!("Permanent"),
+        ),
+        // "• Each opponent discards two cards and loses 2 life": they do, in a mode too.
+        (
+            "Junji, the Midnight Sky",
+            "0.2.kind.Triggered.body.modal.modes.0.effect.Seq.1.LoseLife.who",
+            json!("You"),
+        ),
+        // "It enters with additional counters": this object.
+        (
+            "Dominion Saboteur",
+            "0.2.kind.Static.effect.Replacement.event.EntersBattlefield",
+            json!("Any"),
+        ),
+        // "Kithkin spells and Soldier spells you cast": both are spells.
+        (
+            "Ballyrush Banneret",
+            "0.0.kind.Static.effect.CostModifier.applies_to.Spells.Or.0.And.1",
+            json!("Permanent"),
+        ),
+        // "Casts a Vampire spell with the same name as a card exiled with ~": a spell needn't
+        // be a card.
+        (
+            "Circle of Confinement",
+            "0.1.kind.Triggered.trigger.CastSpell.filter.And.1",
+            json!("Card"),
+        ),
+        (
+            "Desert's Hold",
+            "0.1.kind.Triggered.intervening_if.Or.1.Compare.0.CardsInGraveyard.1.And.1",
+            json!("Permanent"),
+        ),
+        // "A creature card and/or an enchantment card from among them": in the library.
+        (
+            "Benefaction of Rhonas",
+            "0.0.kind.Spell.body.effect.Seq.1.DigStep.Take.each_of.0",
+            json!({"And": [{"Type": "Creature"}, "Card", {"InZone": "Graveyard"}]}),
+        ),
+        // "A permanent you control becomes the target", not a spell you control.
+        (
+            "Battle Mammoth",
+            "0.1.kind.Triggered.trigger.BecomesTarget.filter",
+            json!({"ControlledBy": "You"}),
+        ),
+        (
+            "Avoid Fate",
+            "0.0.kind.Spell.body.targets.0.what.Spell.And.2.StackTargets.Targets.objects",
+            json!({"ControlledBy": "You"}),
+        ),
+        (
+            "Coalition Flag",
+            "0.2.kind.Static.effect.Restriction.MustTarget.what",
+            json!({"Subtype": "Flagbearer"}),
+        ),
+        // "If a Werewolf is dealt damage this way": anyone's.
+        (
+            "Silver Bolt",
+            "0.0.kind.Activated.body.effect.Seq.3.If.cond.And.1.Not.SelMatches.1.Not",
+            json!({"And": [{"Subtype": "Werewolf"}, {"OwnedBy": "You"}]}),
+        ),
+        // "From anywhere other than their hands", not yours.
+        (
+            "Drannith Magistrate",
+            "0.0.kind.Static.effect.Restriction.CantCast.what.Not.And.0.Or.0",
+            json!({"And": [{"InZone": "Hand"}, {"OwnedBy": "You"}]}),
+        ),
+    ]);
 }
 
 #[test]
@@ -105,6 +329,12 @@ fn the_roles_of_an_event_are_those_it_has() {
             "Flesh Reaver",
             "0.0.kind.Triggered.body.effect.DealDamage.amount",
             json!("Prev"),
+        ),
+        // A chapter ability's event, lore counters put on the Saga, has no player.
+        (
+            "Kumano Faces Kakkazan // Etching of Kumano",
+            "0.0.kind.Triggered.body.effect.DealDamage.to.Union.1.All.And.1.ControlledBy",
+            json!("TriggerPlayer"),
         ),
     ]);
 }
@@ -531,6 +761,13 @@ fn what_a_change_of_several_nodes_would_hide_is_seen() {
             "Animate Dead",
             "0.1.kind.Triggered.body.effect.Seq.0.Modify.mods.0.LoseKeyword.filter.And.2.InZone",
             json!("Exile"),
+        ),
+        // "That creature gains "Whenever ~ deals combat damage to a player, copy the exiled
+        // card"": the one exiled this way, not one exiled with that creature (CR 607.5).
+        (
+            "Massimo, the Magician",
+            "0.0.kind.Triggered.body.effect.Seq.3.If.then.Seq.1.Modify.mods.0.AddAbility.kind.Triggered.body.effect.Seq.0.CopyCard.what.All.And.0.In",
+            json!("Linked"),
         ),
         // "Onto the battlefield under your control", and nothing of tapped.
         (

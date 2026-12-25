@@ -80,6 +80,28 @@ fn a_quality_the_text_doesnt_have_is_tried() {
 }
 
 #[test]
+fn the_parameters_in_the_name_of_a_hook_are_changed() {
+    let name = r#"combat4:look at top:{"n":{"Const":5},"exile":0}:slot 2"#;
+    let found: Vec<J> = parameters(name).into_iter().map(|(_, j)| j).collect();
+    assert_eq!(found, [json!({"n": {"Const": 5}, "exile": 0}), json!(2)]);
+    let mut j = json!({ "Custom": name });
+    let path = |p: &str| -> Path { p.split('.').map(String::from).collect() };
+    replace(&mut j, &path("Custom.0.n.Const"), json!(6)).expect("a number");
+    replace(&mut j, &path("Custom.1"), json!(3)).expect("a number");
+    assert!(replace(&mut j, &path("Custom.2"), json!(4)).is_none());
+    let found: Vec<J> = parameters(j["Custom"].as_str().expect("a name"))
+        .into_iter()
+        .map(|(_, j)| j)
+        .collect();
+    assert_eq!(found, [json!({"n": {"Const": 6}, "exile": 0}), json!(3)]);
+    // The walk goes through them.
+    let mut paths = Vec::new();
+    walk(&j, &mut vec![], &mut |_, p| paths.push(p.join(".")));
+    assert!(paths.contains(&"Custom.0.n.Const".to_string()));
+    assert!(paths.contains(&"Custom.1".to_string()));
+}
+
+#[test]
 #[should_panic(expected = "--sample wants a number")]
 fn an_option_without_its_number_is_refused() {
     parse(&["--sample".to_string(), "--seed".to_string()]);

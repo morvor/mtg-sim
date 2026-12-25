@@ -95,7 +95,7 @@ impl Renderer<'_> {
                             HistoryWindow::PlayersLastCombat(PlayerRef::You),
                             t,
                             Tally::Events,
-                        ), Cmp::Ge, _) if matches!(t.as_ref(), TriggerCond::AttacksRecipient {
+                        ), Cmp::Ge, Value::Const(1)) if matches!(t.as_ref(), TriggerCond::AttacksRecipient {
                             attacker: Filter::Source,
                             recipient: DamageRecipient::Player(PlayerRel::Iterated),
                         })))) =>

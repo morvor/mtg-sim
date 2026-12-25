@@ -2405,15 +2405,14 @@ impl Renderer<'_> {
             Effect::Modify {
                 what: Sel::TriggerSpell,
                 mods,
-                ..
+                duration: Duration::Permanent,
             } if matches!(mods.as_slice(), [Modification::AddAbility(a)]
-                if crate::kw::suspend_as_it_resolves::parse_marker(&a.text).is_some()) =>
+                if crate::kw::suspend_as_it_resolves::marker_of(a).is_some()) =>
             {
                 let [Modification::AddAbility(a)] = mods.as_slice() else {
                     return self.gap("exile as it resolves");
                 };
-                let Some((kind, n, suspend)) =
-                    crate::kw::suspend_as_it_resolves::parse_marker(&a.text)
+                let Some((kind, n, suspend)) = crate::kw::suspend_as_it_resolves::marker_of(a)
                 else {
                     return self.gap("exile as it resolves");
                 };
@@ -4426,6 +4425,10 @@ impl Renderer<'_> {
                 } else if spec.undo {
                     s = format!("{s} (undo)");
                     s = self.gap(format!("keyword action undo: {s}"));
+                }
+                // (Neither wording says who does it.)
+                if (spec.secret || spec.undo) && !matches!(spec.who, PlayerRef::You) {
+                    s = self.gap(format!("another player than you: {s}"));
                 }
                 // "Populate. The token enters tapped and attacking."
                 if spec.action == KeywordAction::Populate && spec.tapped {

@@ -20,7 +20,9 @@ fn color_of_letter(l: &str) -> Option<&'static str> {
 
 /// "a", "two or more" for a count threshold.
 fn at_least(n: i32, noun: &str) -> String {
-    if n <= 1 {
+    if n < 1 {
+        format!("no or more {}", plural(noun))
+    } else if n == 1 {
         with_article(noun)
     } else {
         format!("{} or more {}", number_word(n), plural(noun))
@@ -158,7 +160,7 @@ impl Renderer<'_> {
                 // "conjure:[count]:[zone]:each:[name]".
                 let parts: Vec<&str> = n["conjure:".len()..].splitn(4, ':').collect();
                 match parts.as_slice() {
-                    [_, "library", "all", names]
+                    ["9", "library", "all", names]
                         if names
                             .split('|')
                             .eq(crate::oracle::patterns::conjure::POWER_NINE) =>

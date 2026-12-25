@@ -1004,12 +1004,17 @@ impl Renderer<'_> {
         // Cards the player who discarded or milled them owns: "you discarded a card"; a
         // player sacrifices only permanents they control (CR 701.21a): "you sacrificed a
         // creature".
+        // (Damage is dealt by no player: whose the creature is stays with it.)
         let sacrificed = verb.passive == ["sacrificed"];
         let yours = |x: &Filter| {
-            owned_by_you(x) || (sacrificed && matches!(x, Filter::ControlledBy(PlayerRel::You)))
+            if sacrificed {
+                matches!(x, Filter::ControlledBy(PlayerRel::You))
+            } else {
+                owned_by_you(x)
+            }
         };
         let (by_you, f) = match f {
-            Filter::And(v) if v.iter().any(yours) => {
+            Filter::And(v) if verb.actor.is_some() && v.iter().any(yours) => {
                 let rest: Vec<Filter> = v.iter().filter(|x| !yours(x)).cloned().collect();
                 (true, Filter::and(rest))
             }

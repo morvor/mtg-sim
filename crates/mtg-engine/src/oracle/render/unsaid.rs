@@ -18,9 +18,9 @@ use crate::card::FaceDef;
 use serde_json::Value as J;
 use std::collections::BTreeSet;
 
-/// The shapes of a face's compiled abilities that the words don't show and that no right
-/// form has, one message each.
-pub fn unsaid(face: &FaceDef) -> Vec<String> {
+/// The shapes of the compiled abilities of a card's face, its `half`th, that the words don't
+/// show and that no right form has, one message each.
+pub fn unsaid(face: &FaceDef, half: usize) -> Vec<String> {
     let mut out = Vec::new();
     let abilities: Vec<J> = face
         .chars
@@ -35,6 +35,15 @@ pub fn unsaid(face: &FaceDef) -> Vec<String> {
     enchant_lost(&abilities, &mut out);
     last_chosen(&abilities, &mut out);
     let somewhere = |name: &str| abilities.iter().any(|a| mentions(a, name));
+    let this_door = half.to_string();
+    let another_door = |j: &J| {
+        j.as_str()
+            .and_then(|name| name.strip_prefix(crate::rooms::UNLOCK_THIS_DOOR))
+            .is_some_and(|door| door != this_door)
+    };
+    if abilities.iter().any(|a| any(a, &another_door)) {
+        out.push("another door than this one (CR 709.5h)".into());
+    }
     if ["LinkedNoted", "LinkedNotedLastKnown"]
         .iter()
         .any(|n| somewhere(n))
@@ -72,6 +81,12 @@ fn check(kind: &J, text: &str, before: &BTreeSet<i64>, out: &mut Vec<String>) {
         node(j, path, kind, text, out);
         words(j, path, text, out);
     });
+    for j in parameters(kind) {
+        walk(&j, &mut vec!["Custom"], &mut |j, path| {
+            node(j, path, kind, text, out);
+            words(j, path, text, out);
+        });
+    }
     Roles { out }.go(kind, &Scope::of(kind));
     variables(kind, before, out);
     chosen(kind, out);
@@ -104,6 +119,38 @@ fn walk<'a>(j: &'a J, path: &mut Path<'a>, f: &mut dyn FnMut(&'a J, &Path<'a>)) 
         J::Array(v) => v.iter().for_each(|x| walk(x, path, f)),
         _ => {}
     }
+}
+
+/// The parameters that the names of a form's hooks hold as JSON ("rv4:total toxic
+/// value:{"Var":4440}").
+fn parameters(j: &J) -> Vec<J> {
+    let mut out = Vec::new();
+    walk(j, &mut Vec::new(), &mut |j, path| {
+        if let (Some(name), Some(&"Custom")) = (j.as_str(), path.last()) {
+            out.extend(parameters_of(name));
+        }
+    });
+    out
+}
+
+/// The same, of one hook.
+fn parameters_of(name: &str) -> Vec<J> {
+    let mut out = Vec::new();
+    let mut rest = name;
+    while let Some(at) = rest.find(['{', '[', '"']) {
+        rest = &rest[at..];
+        let mut read = serde_json::Deserializer::from_str(rest).into_iter::<J>();
+        let end = match read.next() {
+            Some(Ok(j)) => {
+                out.push(j);
+                read.byte_offset()
+            }
+            // (A mana symbol.)
+            _ => 1,
+        };
+        rest = &rest[end..];
+    }
+    out
 }
 
 /// Whether a node of `j` satisfies `f`.
@@ -282,6 +329,9 @@ const NOT_A_SPELL: &[&str] = &[
     "Unblocked",
     "Untapped",
 ];
+
+/// What a card in a graveyard isn't (CR 110.1, 112.1, 704.5d).
+const NO_CARD_ELSEWHERE: &[&str] = &["Permanent", "Spell", "SpellOnStack", "Token"];
 
 /// Changes that take something away, and those of the same layer that give it.
 const TAKES_AWAY: &[(&str, &[&str])] = &[
@@ -520,8 +570,11 @@ fn node(j: &J, path: &Path, kind: &J, text: &str, out: &mut Vec<String>) {
         ("Take", "Library"),
         ("Until", "Library"),
     ] {
-        let of = is(j, does).map(|x| [x.get("filter"), x.get("each_of")]);
-        if of.into_iter().flatten().flatten().any(|f| {
+        let mut of = is(j, does).into_iter().flat_map(|x| {
+            let each_of = x.get("each_of").map_or(&[][..], list);
+            x.get("filter").into_iter().chain(each_of)
+        });
+        if of.any(|f| {
             zones_asked(f).iter().any(|z| *z != zone)
                 || !each_can_be(f, NOT_A_SPELL)
                 || !each_can_be(f, &["Spell", "SpellOnStack"])
@@ -555,8 +608,15 @@ fn node(j: &J, path: &Path, kind: &J, text: &str, out: &mut Vec<String>) {
     if is(j, "Fight").is_some_and(|f| f["a"] == f["b"]) && !text.contains("each other") {
         say("a creature that fights itself".into());
     }
-    if described_spells(j).is_some_and(|f| !can_be(f, NOT_A_SPELL)) {
+    // ("Target spell or permanent" is a target of its own.)
+    let a_target = j.get("Spell").is_some();
+    if described_spells(j)
+        .is_some_and(|f| !can_be(f, NOT_A_SPELL) || !a_target && !each_can_be(f, NOT_A_SPELL))
+    {
         say("spells that are something no spell is".into());
+    }
+    if is(j, "CardsInGraveyard").is_some_and(|c| !each_can_be(&c[1], NO_CARD_ELSEWHERE)) {
+        say("cards in a graveyard that are something no card there is".into());
     }
     // "Sliver spells you cast have cascade": a copy of a card can be cast, and that spell is
     // no card (CR 112.1b, 108.2). ("Spells with the chosen name can't be cast" lets it be, by a
@@ -592,9 +652,25 @@ fn node(j: &J, path: &Path, kind: &J, text: &str, out: &mut Vec<String>) {
             .split("abilit")
             .skip(1)
             .any(|t| t.split(['.', ',', ':']).any(|t| t.contains(" source")));
-        if kind && place == source && !text.contains("loyalty abilit") {
+        let anywhere = !kind && !place && !source && text.contains("of a permanent");
+        if anywhere || (kind && place == source && !text.contains("loyalty abilit")) {
             say("abilities of permanents or of any objects, against the text (CR 109.2)".into());
         }
+    }
+    // "A permanent you control becomes the target": not any object of yours (CR 109.2).
+    let targeted = [
+        j.get("BecomesTarget").and_then(|x| x.get("filter")),
+        j.get("MustTarget").and_then(|x| x.get("what")),
+        j.get("Targets").filter(|x| x.get("objects").is_none()),
+        j.get("Targets").and_then(|x| x.get("objects")),
+    ];
+    if text.contains("permanent")
+        && (targeted.into_iter().flatten()).any(|f| set(f) && kind_and_place(f) == (false, false))
+    {
+        say("any object, where the text says a permanent".into());
+    }
+    if is(j, "MustTarget").is_some_and(|x| !kind_and_place(&x["what"]).1) {
+        say("something that must be targeted wherever it is".into());
     }
     let to_play = ["GrantPlayPermission", "PlayPermission", "terms"]
         .iter()
@@ -602,15 +678,30 @@ fn node(j: &J, path: &Path, kind: &J, text: &str, out: &mut Vec<String>) {
     if to_play.is_some_and(|f| !each_can_be(f, &["Permanent"])) {
         say("cards to play that are permanents".into());
     }
-    // "Cards exiled with ~": the ones linked to it, in exile (CR 607.2a).
+    // "Cards exiled with ~": the ones linked to it, in exile (CR 607.2a). (Not "the Borg
+    // assimilated with ~".)
     if let Some(v) = is(j, "And").map(list) {
         let linked = v.iter().any(|f| is(f, "In").is_some_and(|s| s == "Linked"));
         if linked
-            && text.contains("exile")
+            && text.contains("exiled")
             && relations(j).any(|(k, z)| k == "InZone" && z != "Exile")
         {
             say("cards exiled with it, in another zone".into());
         }
+    }
+    // "That creature gains "... copy the exiled card"": nothing is linked to that creature by
+    // an ability that doesn't exile it itself (CR 607.5); the effect that did notes what.
+    let given = |x: &J, itself: &str, whom: &str| {
+        x[whom] != itself
+            && (list(&x["mods"]).iter().filter_map(|m| m.get("AddAbility"))).any(|a| {
+                mentions(a, "Linked")
+                    && !any(a, &|x| x["zone"] == "Exile" || is(x, "Exile").is_some())
+            })
+    };
+    if is(j, "Modify").is_some_and(|x| given(x, "This", "what"))
+        || is(j, "Continuous").is_some_and(|x| given(x, "Source", "affected"))
+    {
+        say("cards exiled with an object by no ability that it's given (CR 607.5)".into());
     }
     // "Exile target creature. Then if there are three or more cards exiled with ~": a token
     // exiled a moment ago is still there (CR 704.5d), and no card (CR 108.2b).
@@ -692,6 +783,14 @@ fn node(j: &J, path: &Path, kind: &J, text: &str, out: &mut Vec<String>) {
     by_the_rules(j, path, text, &mut say);
     if any_flash_entry(m) && m["event"] != serde_json::json!({ "EntersBattlefield": "Source" }) {
         say("what the permanent a spell becomes does, for another permanent".into());
+    }
+    // "As ~ enters, ...", "it enters with two +1/+1 counters on it".
+    if is(j, "Replacement")
+        .and_then(|r| is(&r["event"], "EntersBattlefield"))
+        .is_some_and(|who| who != "Source")
+        && !others_enter(text)
+    {
+        say("what happens as this object enters, for another one (CR 614.12)".into());
     }
     if let Some(a) = is(j, "ActivateAbilityOf") {
         if relations(a).any(|(k, z)| k == "InZone" && z != "Battlefield") {
@@ -1192,15 +1291,23 @@ fn with_a_chosen_name(f: &J) -> bool {
 }
 
 /// Whether a text says of cards, in one part of a sentence, that they are cast or played
-/// ("whenever you play a card", "the next creature card you play"), or anywhere but on the
-/// battlefield ("creature cards you own that aren't on the battlefield").
+/// ("whenever you play a card", "the next creature card you play", but not "casts a spell
+/// with the same name as a card exiled with ~"), or anywhere but on the battlefield
+/// ("creature cards you own that aren't on the battlefield").
 fn cards_cast(text: &str) -> bool {
+    let card = |w: &&str| matches!(*w, "card" | "cards");
+    let spell = |w: &&str| matches!(*w, "spell" | "spells");
     text.split(['.', ',', ':', '\n']).any(|part| {
-        part.contains("card")
-            && (part.contains("n't on the battlefield")
-                || ["cast", "casts", "play", "played", "plays"]
-                    .iter()
-                    .any(|w| has_word(part, w)))
+        let words: Vec<&str> = part.split(|c: char| !c.is_alphanumeric()).collect();
+        words.iter().any(card) && part.contains("n't on the battlefield")
+            || words.iter().enumerate().any(|(i, w)| {
+                matches!(*w, "cast" | "casts" | "play" | "played" | "plays")
+                    && (words[..i].iter().any(card)
+                        || words[i..]
+                            .iter()
+                            .find(|w| card(w) || spell(w))
+                            .is_some_and(card))
+            })
     })
 }
 
@@ -1974,7 +2081,7 @@ fn words(j: &J, path: &Path, text: &str, out: &mut Vec<String>) {
     }
     if path.ends_with(&["Triggered", "limit"])
         && !j.is_null()
-        && !["once", "twice", "first"].iter().any(|w| has_word(text, w))
+        && !["once", "twice"].iter().any(|w| has_word(text, w))
     {
         out.push("a trigger that triggers only so often, which the text doesn't say".into());
     }
@@ -2265,12 +2372,15 @@ fn words(j: &J, path: &Path, text: &str, out: &mut Vec<String>) {
             ));
         }
     }
-    // "Until end of turn, all creatures become black and all lands become Swamps."
-    if is(j, "Modify").is_some_and(|x| x["duration"] == "Permanent")
-        && text.starts_with("until end of turn,")
-        && text.matches(". ").count() == 0
+    // "Attacking red creatures get +2/+0 and attacking white creatures get +0/+2 until end
+    // of turn": how long each of them lasts.
+    if LASTING
+        .iter()
+        .any(|e| is(j, e).is_some_and(|x| x["duration"] == "Permanent"))
+        && !path.contains(&"AddAbility")
+        && !lasts_for_good(text)
     {
-        out.push("a permanent change, where the text says \"until end of turn\"".into());
+        out.push("a permanent change, where the text says until when it lasts".into());
     }
     // "Creatures your opponents control block this turn if able".
     if is(j, "AddRestriction").is_some_and(|x| x["duration"] == "Permanent")
@@ -2416,6 +2526,40 @@ fn lands_played(text: &str) -> bool {
 fn has_word(text: &str, word: &str) -> bool {
     text.split(|c: char| !c.is_alphanumeric())
         .any(|w| w == word)
+}
+
+/// Whether the text says that other objects than the ability's own enter.
+fn others_enter(text: &str) -> bool {
+    let words: Vec<&str> = text.split_whitespace().collect();
+    words.windows(2).any(|w| {
+        let enters = w[1].trim_end_matches(|c: char| !c.is_alphabetic());
+        matches!(enters, "enter" | "enters") && !matches!(w[0], "~" | "it" | "he" | "she")
+    })
+}
+
+/// Changes that last until the time their sentence says or, if it says none, until the end
+/// of the game (CR 611.2a).
+const LASTING: &[&str] = &[
+    "AddPlayerEffect",
+    "BecomeCopy",
+    "ExchangeControl",
+    "GainControl",
+    "Modify",
+];
+
+/// Whether a sentence speaks of a change and not until when it lasts, or none says until
+/// when anything lasts.
+fn lasts_for_good(text: &str) -> bool {
+    const CHANGES: &[&str] = &[
+        "are", "become", "becomes", "doesn", "don", "exchange", "gain", "gains", "get", "gets",
+        "has", "have", "is", "lose", "loses", "may", "skip", "skips", "would",
+    ];
+    // (A quoted ability's sentences are its own.)
+    let said = text.split('"').step_by(2).collect::<Vec<_>>().join("");
+    let said = said.replace(". ", "\n");
+    let until = |s: &str| ["until ", "as long as"].iter().any(|w| s.contains(w));
+    let mut sentences = said.split(['\n', '•', '—']);
+    !until(&said) || sentences.any(|s| !until(s) && CHANGES.iter().any(|w| has_word(s, w)))
 }
 
 /// "Vehicles and/or creatures" are one or the other, "Vehicle creatures" both, though the
@@ -2586,6 +2730,8 @@ const DESCRIBES_AN_EVENT: &[&str] = &[
     "PreventAndThen",
     "PreventDamage",
     "Replacement",
+    // (Of `SelfReplace`.)
+    "replacement",
 ];
 
 /// What goes through players.
@@ -2617,6 +2763,10 @@ fn events(t: &J, out: &mut BTreeSet<String>) {
             }
             let x = inner.get(0).unwrap_or(inner);
             events(x.get("trigger").unwrap_or(x), out);
+        }
+        // Lore counters put on the Saga (CR 715.2b): no other object, and no player's doing.
+        "Custom" if inner.as_str().is_some_and(|n| n.starts_with("chapter:")) => {
+            out.insert("Chapter".into());
         }
         _ => {
             out.insert(name.into());
@@ -2687,6 +2837,7 @@ fn roles_of(trigger: &J) -> BTreeSet<&'static str> {
     }
     if other_than(&[
         "BeginningOf",
+        "Chapter",
         "CommitCrime",
         "DayNightChanges",
         "Expend",
@@ -2754,6 +2905,7 @@ fn roles_of(trigger: &J) -> BTreeSet<&'static str> {
         "Blocks",
         "BlocksCreature",
         "BlocksOrBecomesBlocked",
+        "Chapter",
         "CountersPut",
         "Dies",
         "EntersBattlefield",
@@ -2839,6 +2991,9 @@ impl Roles<'_> {
                             self.out.push("a target the ability doesn't have".into());
                         }
                         continue;
+                    }
+                    if let ("Custom", Some(name)) = (k.as_str(), v.as_str()) {
+                        parameters_of(name).iter().for_each(|x| self.go(x, &here));
                     }
                     // An ability given to an object, or a token's.
                     if k == "kind"
@@ -3369,7 +3524,10 @@ mod tests {
             "Winter, Cynical Opportunist",
         ];
         for name in RIGHT {
-            let says: Vec<String> = card(name).faces.iter().flat_map(super::unsaid).collect();
+            let faces = &card(name).faces;
+            let says: Vec<String> = (faces.iter().enumerate())
+                .flat_map(|(half, face)| super::unsaid(face, half))
+                .collect();
             assert!(says.is_empty(), "{name}: {says:?}");
         }
     }

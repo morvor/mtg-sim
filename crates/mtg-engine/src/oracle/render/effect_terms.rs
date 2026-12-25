@@ -52,12 +52,13 @@ fn one_of_each_sacrifice(e: &Effect) -> Option<Vec<Filter>> {
             _ => None,
         })?;
         let o: OneOfEach = serde_json::from_str(json).ok()?;
-        if o.slot != i {
+        // (Each pick knows all the kinds, to leave a permanent for each of the later ones, and
+        // what was picked for the earlier ones.)
+        let same = |k: &Vec<Filter>| format!("{k:?}") == format!("{:?}", o.kinds);
+        if o.slot != i || o.picked != prev || !kinds.as_ref().is_none_or(same) {
             return None;
         }
-        if kinds.is_none() {
-            kinds = Some(o.kinds);
-        }
+        kinds = Some(o.kinds);
         prev = Some(*var);
     }
     let kinds = kinds?;

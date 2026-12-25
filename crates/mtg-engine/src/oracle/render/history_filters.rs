@@ -55,7 +55,10 @@ impl Renderer<'_> {
         if matches!(c, Condition::Custom(n) if n == crate::kw::draft_4::NOTED_PLAYER) {
             return "you noted for cards named ~".into();
         }
-        let Some(c2) = reworded(c, false, true) else {
+        // (A condition that isn't about the player described would read as if it were.)
+        let theirs = matches!(c, Condition::Custom(_))
+            || serde_json::to_string(c).is_ok_and(|j| j.contains("\"Iterated\""));
+        let Some(c2) = reworded(c, false, true).filter(|_| theirs) else {
             return self.gap("history player filter");
         };
         // "each player ~ attacked this turn".

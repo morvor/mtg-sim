@@ -1411,16 +1411,23 @@ impl Renderer<'_> {
                     zone_word(z)
                 ))
             }
-            // "from anywhere other than their hands": not in (or cast from) the
-            // caster's own hand (`custom::IN_CASTERS_HAND`).
+            // "from anywhere other than their hands", "... your hand": not in (or cast from)
+            // the caster's own hand (`custom::IN_CASTERS_HAND`), or yours.
             Filter::And(v)
                 if v.len() == 2
-                    && v.iter().any(|x| {
-                        matches!(x, Filter::Custom(n) if n == crate::custom::IN_CASTERS_HAND)
-                    }) =>
+                    && (matches!(&v[0], Filter::CastFrom(ZoneKind::Hand))
+                        || matches!(&v[0], Filter::Or(z) if matches!(z.as_slice(),
+                            [Filter::InZone(ZoneKind::Hand), Filter::CastFrom(ZoneKind::Hand)])))
+                    && (matches!(&v[1], Filter::OwnedBy(PlayerRel::You))
+                        || matches!(&v[1], Filter::Custom(n)
+                            if n == crate::custom::IN_CASTERS_HAND)) =>
             {
+                let whose = match &v[1] {
+                    Filter::OwnedBy(_) => "your",
+                    _ => "{alt:your|their}",
+                };
                 np.post.push(format!(
-                    "from anywhere other than {{alt:your|their}} {}",
+                    "from anywhere other than {whose} {}",
                     zone_word(ZoneKind::Hand)
                 ))
             }

@@ -143,12 +143,7 @@ impl Renderer<'_> {
                 format!("{c}. Each of those tokens fights a different one of those creatures")
             }
             Procedure::ExileTopThenDamageEach => {
-                // The targets, said as printed ("any number of target creatures,
-                // planeswalkers, and/or players").
-                let t = self.targets.first()?.text.clone();
-                if let Some(i) = self.introduced.first_mut() {
-                    *i = true;
-                }
+                let t = self.target_mention(0, Case::Obj);
                 let me = self.me();
                 format!("choose {t}. For each of them, exile the top card of your library, then {me} deals damage equal to that card's mana value to that permanent or player")
             }
