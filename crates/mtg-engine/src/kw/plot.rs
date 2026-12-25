@@ -266,25 +266,37 @@ impl KeywordRules for Plot {
         opt.method = CastMethod::Keyword(KeywordKind::Plot);
         opt.alt_cost = Some(Cost::free());
         opt.tag = Some("plot");
-        vec![opt]
+        crate::cast_faces::for_each_face(g, card, opt)
     }
 
-    /// "It becomes plotted" (CR 702.170c).
-    /// "Exile that spell instead of putting it into your graveyard as it resolves" (a
-    /// replacement effect of where it goes, CR 608.2n, 614.1a).
-    fn global_resolved_destination(
+    /// "Exile that spell instead of putting it into your graveyard as it resolves[. If you do,
+    /// it becomes plotted]" (a replacement effect of where it goes, CR 608.2n, 614.1a).
+    fn global_resolved_destinations(
         &self,
         g: &Game,
         spell: ObjectId,
-    ) -> Option<(Zone, LibraryPosition)> {
-        (has_marker(g, spell, EXILE_AS_IT_RESOLVES)
-            || has_marker(g, spell, EXILE_AS_IT_RESOLVES_PLOTTED))
-        .then_some((Zone::Exile, LibraryPosition::Top))
+    ) -> Vec<((Zone, LibraryPosition), String)> {
+        let exile = crate::prompts::moved_instead(Zone::Exile);
+        [
+            (EXILE_AS_IT_RESOLVES_PLOTTED, format!("{exile}, plotted")),
+            (EXILE_AS_IT_RESOLVES, exile),
+        ]
+        .into_iter()
+        .filter(|(name, _)| has_marker(g, spell, name))
+        .map(|(_, label)| ((Zone::Exile, LibraryPosition::Top), label))
+        .collect()
     }
 
-    /// "If you do, it becomes plotted."
-    fn global_after_spell_resolved(&self, g: &mut Game, spell: ObjectId, new: ObjectId) {
-        if has_marker(g, spell, EXILE_AS_IT_RESOLVES_PLOTTED) && g.obj(new).zone == Zone::Exile {
+    /// "If you do, it becomes plotted." (CR 702.170c)
+    fn global_after_spell_resolved(
+        &self,
+        g: &mut Game,
+        spell: ObjectId,
+        which: usize,
+        new: ObjectId,
+    ) {
+        let plotted = which == 0 && has_marker(g, spell, EXILE_AS_IT_RESOLVES_PLOTTED);
+        if plotted && g.obj(new).zone == Zone::Exile {
             make_plotted(g, new);
         }
     }

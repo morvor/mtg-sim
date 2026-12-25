@@ -360,10 +360,14 @@ pub struct EventInfo {
     /// "whenever a land enters without being played"): see `kw::trigger_event_causes`.
     #[serde(default)]
     pub cause: Option<crate::events::MoveCause>,
-    /// For counters being put on something, the kind ("put the same number and kind of
-    /// counters on ~").
+    /// For counters being put on something, how many of each kind ("put the same number and
+    /// kind of counters on ~", "put one of each of those kinds of counters on ..."): every
+    /// kind put on it at the same time, for a "one or more counters" trigger (CR 603.2c).
     #[serde(default)]
-    pub counter_kind: Option<CounterKind>,
+    pub counters: Vec<(CounterKind, u32)>,
+    /// For counters put on a player, that player (`player` is the one who put them).
+    #[serde(default)]
+    pub recipient: Option<PlayerId>,
     /// For a permanent becoming tapped: it was tapped by being declared as an attacker
     /// (CR 508.1f; "if it isn't being declared as an attacker").
     #[serde(default)]
@@ -506,7 +510,12 @@ pub struct StackInfo {
 pub struct Choices {
     pub color: Option<Color>,
     pub creature_type: Option<Subtype>,
+    /// The card name chosen last.
     pub card_name: Option<SmolStr>,
+    /// The card names chosen, in order, by an ability of the object that another one refers
+    /// to: all of them are "the chosen name" (`Choices::chosen_names`).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub card_names: Vec<SmolStr>,
     pub number: Option<i32>,
     pub player: Option<PlayerId>,
     /// The chosen basic land type ("choose a basic land type"), or any land type ("choose

@@ -552,7 +552,7 @@ pub(super) fn tapped_for_power_as(names: &[&str]) -> Option<String> {
             "x3" => "tripled",
             _ => return None,
         };
-        format!("as though its power were {n}")
+        format!("as though {{alt:its|his|her}} power were {n}")
     };
     Some(format!("{} {how}", verbs.join(" and ")))
 }

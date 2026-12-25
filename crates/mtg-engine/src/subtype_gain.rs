@@ -94,30 +94,34 @@ pub(crate) fn lock_as_entered(g: &mut Game) {
 }
 
 /// "If it's a creature, it's a Zombie in addition to its other creature types." (Lim-Dûl the
-/// Necromancer): such an effect isn't created for a permanent that isn't one as it enters.
+/// Necromancer): such an effect isn't created for a permanent that isn't one as it enters. The
+/// permanent is looked at without it ("If it's a noncreature artifact, it's a 3/3 ... creature").
 fn drop_unless(g: &mut Game, entered: &[(u32, Option<Filter>)]) {
-    if entered.iter().all(|(_, only_if)| only_if.is_none()) {
+    let mut said: Vec<(u32, Vec<Modification>, &Filter)> = Vec::new();
+    for e in &mut g.effects {
+        if let Some((_, Some(f))) = entered.iter().find(|(id, _)| *id == e.id) {
+            said.push((e.id, std::mem::take(&mut e.mods), f));
+        }
+    }
+    if said.is_empty() {
         return;
     }
+    g.dirty = true;
     g.recompute();
-    let fails = |e: &ContinuousEffect| {
-        let only_if = entered.iter().find(|(id, _)| *id == e.id);
-        let Some((_, Some(f))) = only_if else {
-            return false;
+    for (id, mods, f) in said {
+        let Some(i) = g.effects.iter().position(|e| e.id == id) else {
+            continue;
         };
-        let Affected::Objects(objs) = &e.affected else {
-            return false;
-        };
+        let e = &g.effects[i];
         let ctx = Ctx::new(e.source, e.controller);
-        !objs.iter().any(|o| g.is_live(*o) && g.matches(*o, f, &ctx))
-    };
-    let dropped: Vec<u32> = (g.effects.iter().filter(|e| fails(e)))
-        .map(|e| e.id)
-        .collect();
-    if !dropped.is_empty() {
-        g.effects.retain(|e| !dropped.contains(&e.id));
-        g.dirty = true;
+        let is = |o: &ObjectId| g.is_live(*o) && g.matches(*o, f, &ctx);
+        if matches!(&e.affected, Affected::Objects(v) if v.iter().any(is)) {
+            g.effects[i].mods = mods;
+        } else {
+            g.effects.remove(i);
+        }
     }
+    g.dirty = true;
 }
 
 /// The objects of the continuous effects `new` picks (just created by a resolving spell or

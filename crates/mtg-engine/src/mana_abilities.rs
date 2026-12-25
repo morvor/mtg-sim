@@ -238,8 +238,10 @@ impl Production {
         self
     }
 
-    /// `k` times as much of that mana: each unit becomes `k` of the type chosen for it.
+    /// `k` times as much of that mana: each unit becomes `k` of the type chosen for it (or as
+    /// many as stay within [`MAX_MADE`] in all).
     fn multiplied(self, k: usize) -> Self {
+        let k = k.min(times_within(MAX_MADE, self.units.len()));
         let mut out = Production {
             units: Vec::with_capacity(self.units.len() * k),
             one_type: Vec::new(),
@@ -307,6 +309,21 @@ impl Production {
             .iter_mut()
             .for_each(|u| *u = vec![t]);
     }
+}
+
+/// The most mana one spell or ability makes at a time (register `mana-made-at-once-capped`):
+/// more than a game has a use for. Each unit is held on its own, and what multiplies mana
+/// multiplies with the others: a Forest among thirty Nyxbloom Ancients would make 3³⁰ {G}.
+pub const MAX_MADE: usize = 1 << 16;
+
+/// The amount of mana the value `n` says a spell or ability makes, [`MAX_MADE`] at most.
+pub(crate) fn amount_made(g: &Game, n: &Value, ctx: &Ctx) -> usize {
+    g.eval_value(n, ctx).clamp(0, MAX_MADE as i64) as usize
+}
+
+/// How many times `len` of something stay within `most` (once at least).
+fn times_within(most: usize, len: usize) -> usize {
+    (most / len.max(1)).max(1)
 }
 
 const ALL_COLORS: [ManaType; 5] = [
@@ -646,23 +663,23 @@ fn production_units_raw(g: &Game, e: &Effect, ctx: &Ctx) -> Option<Vec<Vec<ManaT
     match e {
         Effect::AddMana { mana, .. } => Some(match mana {
             ManaProduction::Fixed(v) => v.iter().map(|t| vec![*t]).collect(),
-            ManaProduction::Amount(t, n) => vec![vec![*t]; g.eval_value(n, ctx).max(0) as usize],
+            ManaProduction::Amount(t, n) => vec![vec![*t]; amount_made(g, n, ctx)],
             ManaProduction::AnyOneColor(n) | ManaProduction::AnyCombination(n) => {
-                vec![ALL_COLORS.to_vec(); g.eval_value(n, ctx).max(0) as usize]
+                vec![ALL_COLORS.to_vec(); amount_made(g, n, ctx)]
             }
             ManaProduction::OneOf(opts) => vec![opts.clone()],
             ManaProduction::DistinctColors(colors, each) => {
                 vec![ALL_COLORS.to_vec(); (*colors * *each) as usize]
             }
             ManaProduction::CombinationOf(opts, n) => {
-                vec![opts.clone(); g.eval_value(n, ctx).max(0) as usize]
+                vec![opts.clone(); amount_made(g, n, ctx)]
             }
             ManaProduction::CombinationOfColorsOf(sel, n) => {
                 let opts = colors_of_sel(g, sel, ctx);
                 if opts.is_empty() {
                     vec![]
                 } else {
-                    vec![opts; g.eval_value(n, ctx).max(0) as usize]
+                    vec![opts; amount_made(g, n, ctx)]
                 }
             }
             ManaProduction::ChosenColor(n) => {
@@ -673,7 +690,7 @@ fn production_units_raw(g: &Game, e: &Effect, ctx: &Ctx) -> Option<Vec<Vec<ManaT
                     .and_then(|c| c.color)
                     .map(ManaType::from_color)
                 {
-                    Some(c) => vec![vec![c]; g.eval_value(n, ctx).max(0) as usize],
+                    Some(c) => vec![vec![c]; amount_made(g, n, ctx)],
                     None => vec![],
                 }
             }
@@ -703,7 +720,7 @@ fn production_units_raw(g: &Game, e: &Effect, ctx: &Ctx) -> Option<Vec<Vec<ManaT
                 if t.is_empty() {
                     vec![]
                 } else {
-                    vec![t; g.eval_value(n, ctx).max(0) as usize]
+                    vec![t; amount_made(g, n, ctx)]
                 }
             }
             ManaProduction::Noted { amount } => crate::noted_mana::produced(g, *amount, ctx)
@@ -751,7 +768,7 @@ fn production_units_raw(g: &Game, e: &Effect, ctx: &Ctx) -> Option<Vec<Vec<ManaT
                 let pool = &g.player(ctx.controller).mana_pool;
                 ManaType::ALL
                     .iter()
-                    .flat_map(|t| std::iter::repeat_n(vec![*t], pool.count(*t)))
+                    .flat_map(|t| std::iter::repeat_n(vec![*t], pool.count(*t).min(MAX_MADE)))
                     .collect()
             }
             ManaProduction::AnyColorAmong(f) => {
@@ -827,7 +844,7 @@ fn production_units_raw(g: &Game, e: &Effect, ctx: &Ctx) -> Option<Vec<Vec<ManaT
         // many times.
         Effect::Repeat { times, effect } => {
             let u = production_units(g, effect, ctx)?;
-            let n = g.eval_value(times, ctx).max(0) as usize;
+            let n = amount_made(g, times, ctx).min(times_within(MAX_MADE, u.len()));
             Some(std::iter::repeat_n(u, n).flatten().collect())
         }
         Effect::ChooseOne { options, .. } => {
@@ -1051,7 +1068,7 @@ fn could_produce_ways(
             mana: ManaProduction::ChosenColor(n),
             ..
         } if any_color => {
-            let units = vec![ALL_COLORS.to_vec(); g.eval_value(n, c).max(0) as usize];
+            let units = vec![ALL_COLORS.to_vec(); amount_made(g, n, c)];
             vec![as_added(g, c, units)]
         }
         Effect::AddMana {
@@ -1077,7 +1094,7 @@ fn could_produce_ways(
                 ManaProduction::CouldProduceAmount(_, n) => n,
                 _ => &one,
             };
-            let units = vec![types; g.eval_value(n, c).max(0) as usize];
+            let units = vec![types; amount_made(g, n, c)];
             vec![as_added(g, c, units)]
         }
         Effect::Seq(v) => {
@@ -1208,6 +1225,10 @@ fn record_mana_replacements(g: &Game, perm: ObjectId) {
 fn mana_replacement_applies(d: &ReplacementDef, made: &Production) -> bool {
     match &d.action {
         ReplacementAction::ManaChange(c) => crate::mana_change::applies_to_units(c, &made.units),
+        // (At the bound on the mana made at a time, it makes no more.)
+        ReplacementAction::Multiply(_) => {
+            !made.units.is_empty() && times_within(MAX_MADE, made.units.len()) > 1
+        }
         _ => !made.units.is_empty(),
     }
 }
@@ -1288,6 +1309,11 @@ fn replacement_results(
                 break;
             }
             continue;
+        }
+        // Multipliers alone come to the same in any order.
+        let multiplies = |i: &usize| matches!(reps[*i].2.action, ReplacementAction::Multiply(_));
+        if (0..reps.len()).all(|i| order.contains(&i) || multiplies(&i)) {
+            now.truncate(1);
         }
         // (The last one put there is looked at first.)
         for i in now.into_iter().rev() {
@@ -3690,6 +3716,14 @@ pub fn plan_payment(
     );
     if let Some(taken) = g.mana_planned.as_ref().and_then(|m| m.taken.as_ref()) {
         sources = taken.sources(sources);
+    }
+    // The permanent whose ability is being paid for, only if no other land does as well: one
+    // that becomes a creature (Treetop Village) is to attack or block, untapped.
+    if spend.is_ability {
+        let own = |s: &&mut ManaSource| Some(s.obj) == spend.source;
+        for s in sources.iter_mut().filter(own) {
+            s.cost_rank = s.cost_rank.max(1);
+        }
     }
     let means = Means::of(g, p, &sources);
     // A mana ability that costs mana may pay for less: Fetid Heath turns a Plains's {W} into

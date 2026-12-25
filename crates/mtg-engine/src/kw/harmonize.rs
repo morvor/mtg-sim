@@ -125,14 +125,8 @@ impl KeywordRules for Harmonize {
         let cost = match &kw.cost {
             Some(c) => c.clone(),
             None => {
-                // A card with no mana cost has an unpayable harmonize cost (CR 118.6).
-                let chars = g.option_characteristics(card, &opt);
-                Cost::mana(
-                    chars
-                        .mana_cost
-                        .clone()
-                        .unwrap_or_else(crate::cost_rules::unpayable),
-                )
+                let as_it_is = CastOption::normal(g.obj(card).face);
+                Cost::mana(crate::cast_faces::mana_cost_as(g, card, &as_it_is))
             }
         };
         super::set_alternative_keyword_cost(g, p, KeywordKind::Harmonize, &cost, &mut opt);

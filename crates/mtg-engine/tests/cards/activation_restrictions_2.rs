@@ -62,6 +62,26 @@ fn merseine_only_the_enchanted_creatures_controller_pays_its_mana_cost() {
 }
 
 #[test]
+fn a_cheaper_activation_reduces_the_enchanted_creatures_mana_cost_too() {
+    cr!("601.2f", "602.2b", "118.7a");
+    // Merseine: "Pay enchanted creature's mana cost: Remove a net counter from this Aura."
+    // Zirda, the Dawnwaker: "Abilities you activate that aren't mana abilities cost {2} less
+    // to activate." Hill Giant's {3}{R} is {1}{R}.
+    let mut t = TestGame::new(2);
+    let giant = t.battlefield(P1, "Hill Giant");
+    let mers = t.enter(P0, "Merseine");
+    t.g.attach(mers, Entity::Object(giant));
+    t.lands(P1, "Mountain", 2);
+    assert!(!can(&mut t, P1, mers, 0));
+    t.battlefield(P1, "Zirda, the Dawnwaker");
+    assert!(can(&mut t, P1, mers, 0));
+    t.activate(P1, mers, 0, &[]).unwrap();
+    t.resolve();
+    assert_eq!(t.counters(mers, "net"), 2);
+    assert!(!can(&mut t, P1, mers, 0));
+}
+
+#[test]
 fn rocket_launcher_needs_control_since_your_most_recent_turn() {
     cr!("602.1b", "602.5");
     ruling!(

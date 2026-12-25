@@ -98,6 +98,34 @@ fn djinn_shrinks_while_its_color_is_most_common_or_tied() {
 }
 
 #[test]
+fn no_color_is_the_most_common_when_every_permanent_is_colorless() {
+    cr!("611.3a", "105.2c");
+    interp!("a-color-no-permanent-has-isnt-the-most-common");
+    // "This creature gets -2/-2 as long as black is the most common color among all permanents
+    // or is tied for most common." Thran Lens: "All permanents are colorless."
+    for (djinn, power, toughness) in [
+        ("Ruham Djinn", 5, 5),
+        ("Zanam Djinn", 5, 6),
+        ("Goham Djinn", 5, 5),
+        ("Halam Djinn", 6, 5),
+        ("Sulam Djinn", 6, 6),
+    ] {
+        compiles(djinn);
+        let mut t = TestGame::new(2);
+        let d = t.battlefield(P0, djinn);
+        t.battlefield(P1, "Ornithopter");
+        assert_eq!(
+            t.pt(d),
+            (power - 2, toughness - 2),
+            "{djinn}: its own color"
+        );
+        t.battlefield(P1, "Thran Lens");
+        t.settle();
+        assert_eq!(t.pt(d), (power, toughness), "{djinn}: no color");
+    }
+}
+
+#[test]
 fn a_kind_of_card_in_your_graveyard() {
     cr!("611.3a");
     compiles("Vengeful Firebrand");

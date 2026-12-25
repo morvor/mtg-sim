@@ -214,3 +214,33 @@ fn targets_that_ask_for_more_evidence_than_there_is_arent_offered() {
         assert_eq!(t.named_on_battlefield(STONE).is_empty(), artifact, "{case}");
     }
 }
+
+#[test]
+fn a_permanent_chosen_for_two_targets_asks_for_its_evidence_once() {
+    // Juggernaut {4}, an artifact creature, is chosen as the target artifact and as the target
+    // creature: "the total mana value of the permanents this spell targets" is 4, and Hill Giant
+    // {3}{R} in the graveyard is evidence enough.
+    cr!("115.3", "601.2c", "601.2f", "701.59a");
+    const JUGGERNAUT: &str = "Juggernaut";
+    let mut t = board(&[], &[JUGGERNAUT], ("Swamp", 3));
+    t.lands(P0, "Forest", 1);
+    let evidence = t.graveyard(P0, "Hill Giant");
+    let spell = t.hand(P0, "Urgent Necropsy");
+    let juggernaut = named(&t, JUGGERNAUT);
+    for _ in 0..2 {
+        t.answer(
+            P0,
+            DecisionKind::Targets,
+            Answer::Entities(vec![juggernaut]),
+        );
+    }
+    t.cast(P0, spell).go();
+    assert_eq!(offered(&t), [[JUGGERNAUT], [JUGGERNAUT]]);
+    assert_eq!(t.zone(evidence), mtg_engine::object::Zone::Exile);
+    let on_stack = t.g.current(spell);
+    let chosen = &t.obj(on_stack).stack.as_ref().unwrap().chosen;
+    let targets: Vec<Entity> = chosen.iter().flat_map(|m| m.targets.concat()).collect();
+    assert_eq!(targets, [juggernaut, juggernaut]);
+    t.resolve_all();
+    assert!(t.named_on_battlefield(JUGGERNAUT).is_empty());
+}

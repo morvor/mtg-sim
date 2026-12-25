@@ -76,6 +76,9 @@ impl Renderer<'_> {
         atoms(g, &mut o);
         r.sort();
         o.sort();
+        // (A card type both the noun and its kind say.)
+        r.dedup();
+        o.dedup();
         let word = match (greatest, x) {
             (true, "mana value") => "{alt:greatest|highest}",
             (false, "mana value") => "{alt:least|lowest}",
@@ -142,6 +145,9 @@ impl Renderer<'_> {
         atoms(g, &mut o);
         r.sort();
         o.sort();
+        // (A card type both the noun and its kind say.)
+        r.dedup();
+        o.dedup();
         if r != o {
             return None;
         }

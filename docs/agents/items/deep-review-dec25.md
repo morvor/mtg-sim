@@ -16,6 +16,8 @@ Same rules as deep-review-dec24.md (read its head: status words, abbreviations, 
   opponents or sources at once" is wrong for this wording.
 - 116 `a-costs-instructions-are-separate-events` (96%; one verb with several objects is one event 93%): Dunks (3mczpttz3i22m); Milne, JF 27428 and 44729; https://blogs.magicjudges.org/nametherule/rules-quiz-ecl/. Against: Tabak on cumulative upkeep (3mowdjupbgs2t).
 
+- `doesnt-remove-auras-exempts-only-those-attached` (from deep-review-dec24, about 85%; told to the user as settled on Dec 24, not objected to): status decided, "Settled from outside sources, Dec 24". Its text already has both sides.
+
 ## Sources only (strong leans, kept provisional)
 - 108 `sentences-after-a-delayed-gain-of-control` (90%): Giant Slug's ruling; against, Elemental Appeal (2009-10-01), where the time phrase comes last. 111 `delayed-ability-created-with-nothing-to-do` (88%): Oblivion Ring's "will trigger and do nothing"; against, Cauldron
   Dance (2004-10-04).
