@@ -698,6 +698,7 @@ fn activation_reasons(g: &Game, p: PlayerId, b: &Board, src: ObjectId, a: &Abili
         "can't activate",
         "or activate abilities",
         "activate abilities only",
+        "can't cycle",
         "activated abilities",
         "abilities can't",
         "can't use",
