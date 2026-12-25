@@ -1288,7 +1288,18 @@ impl Script {
                     true => Which::Targets,
                     false => Which::Choices,
                 };
-                match self.pick_which(g, p, candidates, (*min, max), first, again, prompt) {
+                // (A yes or a no isn't about which creatures to tap.)
+                let next = self.queue(p, Which::Choices).first();
+                let taps = prompt == "Tap creatures to convoke"
+                    || prompt == "Tap artifacts to improvise";
+                let other = taps && matches!(next, Some(Say::Yes | Say::No));
+                let which = match other {
+                    true => None,
+                    false => {
+                        self.pick_which(g, p, candidates, (*min, max), first, again, prompt)
+                    }
+                };
+                match which {
                     Some(v) => {
                         // ("That one", "yes": and then what the spell itself asks.)
                         let yes_no = |s: &Say| matches!(s, Say::Yes | Say::No);
@@ -1316,8 +1327,6 @@ impl Script {
                         }
                         // Paying less mana with cards isn't what a player gains by.
                         let free = prompt.contains("without paying");
-                        let taps = prompt == "Tap creatures to convoke"
-                            || prompt == "Tap artifacts to improvise";
                         let pays =
                             taps || prompt.contains("delve") || prompt.contains("cost") && !free;
                         if !strict && prompt.starts_with("Untap up to ") {

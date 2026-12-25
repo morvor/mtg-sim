@@ -4,7 +4,8 @@
 //! (optimistically) costs, but an action it lists can still turn out to be impossible once
 //! the player starts it (CR 734: such an action is reversed). This module tries each
 //! listed action on a copy of the game, so that every action offered to an external agent
-//! can really be taken, and adds the actions the engine accepts at any time with priority
+//! can really be taken (a spell with assist that only an opponent's mana pays for, if they
+//! agree: CR 702.132a), and adds the actions the engine accepts at any time with priority
 //! but doesn't list: activating mana abilities (CR 117.1d, 605.3a) and conceding
 //! (CR 104.3a).
 
@@ -12,6 +13,7 @@ use mtg_engine::ability::AbilityKind;
 use mtg_engine::agents::RandomAgent;
 use mtg_engine::decision::{Action, Agent, Answer, Decision, PassiveAgent};
 use mtg_engine::object::Zone;
+use mtg_engine::types::Entity;
 use mtg_engine::{Game, PlayerId};
 
 /// How many differently-seeded random choosers [`can_take`] tries after the default
@@ -76,9 +78,36 @@ impl Agent for CheapestAgent {
     }
 }
 
-/// Whether `p` can take `action` now and complete it: tried on a copy of the game, first
+/// Has the player with the most mana help pay for a spell with assist, who pays what they
+/// can (CR 702.132a); otherwise the cheapest choices.
+struct AssistedAgent;
+
+impl Agent for AssistedAgent {
+    fn decide(&mut self, g: &Game, p: PlayerId, d: &Decision) -> Answer {
+        match d {
+            Decision::ChooseEntities {
+                prompt, candidates, ..
+            } if prompt == mtg_engine::kw::assist::CHOOSE_HELPER => {
+                let mana = |e: &&Entity| e.player().map(|q| g.max_mana_available(q));
+                let most = candidates.iter().max_by_key(mana);
+                Answer::Entities(most.into_iter().copied().collect())
+            }
+            Decision::ChooseNumber { prompt, max, .. }
+                if prompt.starts_with(mtg_engine::kw::assist::PAY_HOW_MUCH) =>
+            {
+                Answer::Number(*max)
+            }
+            _ => CheapestAgent {
+                optional_costs: false,
+            }
+            .decide(g, p, d),
+        }
+    }
+}
+
+/// Whether `p` can take `action` now and complete it, if the others do their part: tried on a copy of the game, first
 /// with the engine's default choices, then with the cheapest ones, then with those and every
-/// optional cost paid, then with a few random ones.
+/// optional cost paid, then with another player's help (assist), then with a few random ones.
 pub fn can_take(g: &Game, p: PlayerId, action: &Action) -> bool {
     match action {
         Action::Pass | Action::Concede => return true,
@@ -99,6 +128,10 @@ pub fn can_take(g: &Game, p: PlayerId, action: &Action) -> bool {
         if copy.perform_action(p, action.clone()).is_ok() {
             return true;
         }
+    }
+    let mut copy = sandbox(g, |_| Box::new(AssistedAgent));
+    if copy.perform_action(p, action.clone()).is_ok() {
+        return true;
     }
     (1..=RANDOM_TRIALS).any(|seed| {
         let mut copy = sandbox(g, |q| Box::new(RandomAgent::new(seed * 31 + q.0 as u64)));

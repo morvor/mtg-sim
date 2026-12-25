@@ -20,6 +20,11 @@ use crate::types::*;
 
 pub struct Assist;
 
+/// What the spell's controller is asked: whom they choose to help.
+pub const CHOOSE_HELPER: &str = "Choose a player to assist";
+/// What that player is asked, by its beginning.
+pub const PAY_HOW_MUCH: &str = "Assist: pay how much of the ";
+
 /// The spending context of mana spent on `spell` (by any player).
 fn spend_for(g: &Game, spell: ObjectId) -> SpendContext {
     let chars = &g.obj(spell).chars;
@@ -73,7 +78,7 @@ impl KeywordRules for Assist {
             p,
             crate::decision::Decision::ChooseEntities {
                 source: Some(spell),
-                prompt: "Choose a player to assist".into(),
+                prompt: CHOOSE_HELPER.into(),
                 candidates: others.iter().map(|q| Entity::Player(*q)).collect(),
                 min: 0,
                 max: 1,
@@ -94,7 +99,7 @@ impl KeywordRules for Assist {
             helper,
             crate::decision::Decision::ChooseNumber {
                 source: Some(spell),
-                prompt: format!("Assist: pay how much of the {generic} generic mana?"),
+                prompt: format!("{PAY_HOW_MUCH}{generic} generic mana?"),
                 min: 0,
                 max: can as i64,
             },

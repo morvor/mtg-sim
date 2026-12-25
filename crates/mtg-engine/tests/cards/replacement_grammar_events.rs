@@ -3,7 +3,9 @@
 //! actions (mill, scry, proliferate, explore, connive), with "[instructions] instead",
 //! "you may ... instead", and amount changes (CR 614.1a, 614.11, 121.6, 701).
 
+use mtg_engine::decision::Answer;
 use mtg_engine::testing::*;
+use mtg_engine::turn::Step;
 use mtg_engine::*;
 
 fn compiles(names: &[&str]) {
@@ -249,8 +251,10 @@ fn quantum_riddler_draws_one_more_with_one_or_fewer_cards_in_hand() {
 }
 
 #[test]
-fn scion_of_halaster_the_draw_its_instructions_perform_isnt_the_first_one() {
-    cr!("614.1a", "614.5");
+fn scion_of_halaster_the_draw_its_instructions_perform_is_still_the_first_one() {
+    cr!("614.5", "616.1", "616.1f");
+    interp!("first-time-you-would-draw-replaced-by-a-draw");
+    ruling!("Scion of Halaster", "each of them will have that ability");
     let mut t = TestGame::new(2);
     t.battlefield(P0, "Scion of Halaster");
     // Two commanders, each with the granted ability.
@@ -263,12 +267,42 @@ fn scion_of_halaster_the_draw_its_instructions_perform_isnt_the_first_one() {
         t.library_top(P0, name);
     }
     let gy = t.graveyard_size(P0);
-    // One ability replaces the first draw; the draw its instructions perform is a second
-    // draw event this turn, so the other commander's ability doesn't apply to it.
+    // One ability replaces the first draw; the draw its instructions have in place of it is
+    // replaced by the other commander's ability, and by neither of them again.
     t.g.draw_cards(P0, 1);
     t.settle();
-    assert_eq!(t.graveyard_size(P0), gy + 1, "{}", t.dump_log());
+    assert_eq!(t.graveyard_size(P0), gy + 2, "{}", t.dump_log());
     assert_eq!(t.hand_size(P0), 1);
+    // The next draw isn't the first.
+    t.g.draw_cards(P0, 1);
+    t.settle();
+    assert_eq!((t.graveyard_size(P0), t.hand_size(P0)), (gy + 2, 2));
+}
+
+#[test]
+fn only_the_first_of_the_draws_in_place_of_the_first_draw_is_the_first() {
+    cr!("614.5", "616.1", "616.1f", "121.2");
+    interp!("first-time-you-would-draw-replaced-by-a-draw");
+    compiles(&["Reed Richards, Smartest Man", "Scion of Halaster"]);
+    for order in [0, 1] {
+        let mut t = TestGame::new(2);
+        t.set_step(P0, Step::PrecombatMain);
+        t.battlefield(P0, "Scion of Halaster");
+        let c = t.battlefield(P0, "Reed Richards, Smartest Man");
+        t.g.objects[c.0 as usize].is_commander = true;
+        t.g.dirty = true;
+        for _ in 0..9 {
+            t.library_top(P0, "Island");
+        }
+        let gy = t.graveyard_size(P0);
+        // "The first time you would draw a card each turn except the first card you draw during
+        // each of your draw steps, you draw four cards instead." and Scion's ability, in either
+        // order: one card into the graveyard, not four.
+        t.answer(P0, DecisionKind::Replacement, Answer::Index(order));
+        t.g.draw_cards(P0, 1);
+        t.settle();
+        assert_eq!((t.graveyard_size(P0), t.hand_size(P0)), (gy + 1, 4));
+    }
 }
 
 #[test]

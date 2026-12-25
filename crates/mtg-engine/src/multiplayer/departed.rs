@@ -15,6 +15,7 @@ use super::{zone_size, DepartedPlayer};
 use crate::ability::{Filter, PlayerFilter, PlayerRef, PlayerRel, Sel, ZoneKind};
 use crate::eval::Ctx;
 use crate::game::Game;
+use crate::kw::combat_history_4::{its_defender, CONTROLLED_BY_ITS_DEFENDER};
 use crate::object::{GameObject, Zone};
 use crate::types::*;
 use serde::{Deserialize, Serialize};
@@ -148,6 +149,9 @@ fn named(g: &Game, f: &Filter, ctx: &Ctx, out: &mut Vec<PlayerId>) {
             PlayerFilter::Is(p) => vec![*p],
             _ => return,
         },
+        Filter::Custom(n) if *n == CONTROLLED_BY_ITS_DEFENDER => {
+            its_defender(g, ctx).into_iter().collect()
+        }
         // (Not the general ones, "an opponent controls": those are about players in the game.)
         Filter::ControlledBy(rel) | Filter::OwnedBy(rel) if one(rel) => g
             .player_ids()

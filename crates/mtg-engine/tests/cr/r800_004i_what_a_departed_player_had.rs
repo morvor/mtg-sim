@@ -86,7 +86,11 @@ fn a_stolen_permanent_counts_for_the_player_who_had_it_as_it_was() {
     // controlled it.
     t.activate(P0, torque, 1, &[Entity::Object(bears)]).unwrap();
     t.resolve_all();
-    assert!(t.obj_now(bears).chars.card_types.contains(CardType::Artifact));
+    assert!(t
+        .obj_now(bears)
+        .chars
+        .card_types
+        .contains(CardType::Artifact));
     assert_eq!(treasures(&t), 1);
 }
 
@@ -196,6 +200,24 @@ fn curses_attached_to_a_departed_player_are_counted() {
     assert!(t.in_graveyard(P0, "Curse of Surveillance"));
     t.resolve_all();
     assert_eq!(t.hand_size(P0), hand + 2);
+}
+
+#[test]
+fn a_creature_attacking_a_departed_player_counts_what_they_controlled() {
+    cr!("800.4i", "800.4e", "506.4");
+    // "Whenever Jurin attacks, each creature you control attacking a player gets +1/+0 until
+    // end of turn for each creature that player controls." P1's leaving doesn't remove Jurin
+    // from combat (506.4 lists what does), nor what it attacks: only the damage it would
+    // assign to P1 isn't assigned (800.4e).
+    supported("Jurin, Leading the Charge");
+    let mut t = TestGame::new(3);
+    let jurin = t.battlefield(P0, "Jurin, Leading the Charge");
+    for _ in 0..3 {
+        t.battlefield(P1, "Grizzly Bears");
+    }
+    t.battlefield(P2, "Grizzly Bears");
+    attack_then_concede(&mut t, jurin);
+    assert_eq!(t.pt(jurin), (7, 6));
 }
 
 /// `a` attacks P1.
