@@ -105,14 +105,16 @@ pub(crate) fn judged_together(part: &CostPart) -> bool {
     }
 }
 
-/// Whether `cost` takes cards from the graveyard and may leave no mana to pay (a Phyrexian
-/// symbol may be paid with life, CR 107.4f). Without mana to pay there's no chance to activate
-/// mana abilities (CR 601.2g), so none of those cards can be a permanent's sacrificed for its
-/// own mana, and a dearer way to cast the spell can be easier to pay for.
+/// Whether `cost` takes cards from the graveyard or life, and may leave no mana to pay (a
+/// Phyrexian symbol may be paid with life, CR 107.4f). Without mana to pay there's no chance to
+/// activate mana abilities (CR 601.2g), so none of those cards can be a permanent's sacrificed
+/// for its own mana, nor can a mana ability gain that life ("{T}: Add {C}. You gain 1 life."),
+/// and a dearer way to cast the spell or activate the ability can be easier to pay for.
 pub(crate) fn may_leave_no_mana(cost: &Cost) -> bool {
-    let mut mana = cost.mana.iter().flat_map(|m| m.symbols.iter());
-    cost.parts.iter().any(judged_together)
-        && mana.all(|s| s.is_phyrexian() || matches!(s, ManaSymbol::Generic(0)))
+    let mana = || cost.mana.iter().flat_map(|m| m.symbols.iter());
+    let takes = |c: &CostPart| judged_together(c) || matches!(c, CostPart::PayLife(_));
+    (cost.parts.iter().any(takes) || mana().any(|s| s.is_phyrexian()))
+        && mana().all(|s| s.is_phyrexian() || matches!(s, ManaSymbol::Generic(0)))
 }
 
 /// The cards a part takes from the graveyard if it exiles a number of them ("exile [cards]

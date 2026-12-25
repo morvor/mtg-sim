@@ -1,10 +1,11 @@
 //! Bugs the properties 9 to 14 of `docs/PROPERTIES.md` found (work item property-tests-3).
 
 use crate::r105_util::card_from_text;
-use crate::r601_audit_common::{can_cast, supported, untapped_lands};
+use crate::r601_audit_common::{add_mana, can_cast, options, supported, untapped_lands};
 use crate::r800_common::ranged;
-use mtg_engine::decision::{Action, Answer};
+use mtg_engine::decision::{Action, Answer, SpecialAction};
 use mtg_engine::keywords::KeywordKind;
+use mtg_engine::mana::ManaType;
 use mtg_engine::object::{CastMethod, Zone};
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
@@ -264,6 +265,100 @@ fn a_spell_with_one_of_two_targets_is_offered_only_if_one_of_them_is_there() {
     }
 }
 
+/// Additional costs other than kicker choose between targets too: gift ("Return target creature
+/// an opponent controls to its owner's hand. If the gift was promised, instead return target
+/// nonland permanent an opponent controls ...", Into the Flood Maw) and teamwork. The player
+/// announces that they'll pay them before choosing targets (601.2b–c), so with only a target that
+/// comes with one, the spell can be cast that way. The engine, once it had looked for one of the
+/// two targets ([`a_spell_with_one_of_two_targets_is_offered_only_if_one_of_them_is_there`]), left
+/// these out (review of the item).
+#[test]
+fn a_spell_whose_only_target_comes_with_an_additional_cost_is_offered() {
+    cr!("601.2b", "601.2c", "702.174m", "702.194c");
+    // (the spell, its lands, P0's creature, P1's permanent, whether it can be cast)
+    let cases = [
+        // {U}.
+        ("Into the Flood Maw", "Island", 1, None, "Forest", false),
+        ("Into the Flood Maw", "Island", 1, None, "Sol Ring", true),
+        // {2}{B}, teamwork 2: "Exile target creature with mana value 3 or less. If this spell was
+        // cast using teamwork, instead exile target creature and you gain 3 life."
+        ("Cruel Alliance", "Swamp", 3, None, "Serra Angel", false),
+        // (Mana value 4 and power 1: neither a target without teamwork nor enough for it.)
+        (
+            "Cruel Alliance",
+            "Swamp",
+            3,
+            Some("Kami of Old Stone"),
+            "Serra Angel",
+            false,
+        ),
+        (
+            "Cruel Alliance",
+            "Swamp",
+            3,
+            Some("Craw Wurm"),
+            "Serra Angel",
+            true,
+        ),
+    ];
+    for (card, land, n, mine, theirs, ok) in cases {
+        supported(card);
+        let mut t = main_phase(&[], &vec![land; n]);
+        if let Some(name) = mine {
+            t.battlefield(P0, name);
+        }
+        let target = t.battlefield(P1, theirs);
+        let c = t.hand(P0, card);
+        let offered = can_cast(&mut t, P0, c, CastMethod::Normal);
+        assert_eq!(offered, ok, "{card} with {mine:?}, {theirs}");
+        if ok {
+            t.cast(P0, c).kicked(true).target(target).go();
+            t.resolve_all();
+            assert!(!t.on_battlefield(target), "{card} with {mine:?}, {theirs}");
+        }
+    }
+}
+
+/// The same for a card cast face down from exile: Dream Devourer gives Tear Asunder ({1}{G},
+/// kicker {1}{B}: "Exile target artifact or enchantment. If this spell was kicked, exile target
+/// nonland permanent instead.") foretell {G}. Its additional costs are those of the spell it
+/// becomes (601.2b, 702.143a), not of the card without characteristics in exile.
+#[test]
+fn a_foretold_spell_whose_only_target_comes_with_its_kicker_is_offered() {
+    cr!("601.2b", "601.2c", "702.33a", "702.143a");
+    for c in ["Dream Devourer", "Tear Asunder"] {
+        supported(c);
+    }
+    for (lands, ok) in [
+        (&["Forest", "Swamp", "Swamp"][..], true),
+        (&["Forest"], false),
+    ] {
+        let mut t = main_phase(&["Dream Devourer"], lands);
+        let angel = t.battlefield(P1, "Serra Angel");
+        let c = t.hand(P0, "Tear Asunder");
+        add_mana(&mut t, P0, ManaType::C, 2);
+        t.g.recompute();
+        t.g.turn.priority = Some(P0);
+        t.g.take_action(P0, Action::Special(SpecialAction::Foretell { card: c }));
+        let c = t.g.current(c);
+        assert!(t.g.obj(c).face_down);
+        t.resolve_all();
+        t.advance_to(P1, Step::PrecombatMain);
+        t.advance_to(P0, Step::PrecombatMain);
+        let foretold = CastMethod::Keyword(KeywordKind::Foretell);
+        assert_eq!(can_cast(&mut t, P0, c, foretold.clone()), ok, "{lands:?}");
+        if ok {
+            t.cast(P0, c)
+                .method(foretold)
+                .kicked(true)
+                .target(angel)
+                .go();
+            t.resolve_all();
+            assert!(!t.on_battlefield(angel));
+        }
+    }
+}
+
 /// Imperiosaur: "Spend only mana produced by basic lands to cast this spell." With other lands
 /// it can't be paid for (601.2h), whatever is chosen, and the engine offered it (property 9,
 /// legal actions). Myr Superion's mana comes from creatures the same way.
@@ -296,6 +391,46 @@ fn a_spell_only_some_mana_pays_for_is_offered_only_with_that_mana() {
     }
 }
 
+/// Security Rhox: "You may pay {R}{G} rather than pay this spell's mana cost. Spend only mana
+/// produced by Treasures to cast it this way." The restriction is on that way of casting it
+/// alone. The engine offered it with any mana (review of the item).
+#[test]
+fn an_alternative_cost_only_some_mana_pays_is_offered_only_with_that_mana() {
+    cr!("118.9", "601.2h");
+    supported("Security Rhox"); // {2}{R}{G}
+    supported("Strike It Rich"); // {R}: "Create a Treasure token."
+                                 // (Treasures, Mountains and Forests, cast for {2}{R}{G}, for {R}{G})
+    for (treasures, lands, normal, alternative) in [
+        (0, 1, false, false),
+        (0, 2, true, false),
+        (1, 1, false, false),
+        (2, 0, false, true),
+        (2, 1, true, true),
+    ] {
+        let mut t = main_phase(&[], &vec!["Mountain"; lands]);
+        t.lands(P0, "Forest", lands);
+        for _ in 0..treasures {
+            let strike = t.hand(P0, "Strike It Rich");
+            add_mana(&mut t, P0, ManaType::R, 1);
+            t.cast(P0, strike).go();
+            t.resolve_all();
+        }
+        let c = t.hand(P0, "Security Rhox");
+        let other = options(&mut t, P0, c)
+            .into_iter()
+            .find(|o| o.alt_cost.is_some())
+            .expect("its alternative cost")
+            .method;
+        let what = format!("{treasures} Treasures, {lands} of each land");
+        assert_eq!(
+            can_cast(&mut t, P0, c, CastMethod::Normal),
+            normal,
+            "{what}"
+        );
+        assert_eq!(can_cast(&mut t, P0, c, other), alternative, "{what}");
+    }
+}
+
 /// Mana abilities are activated before costs are paid (601.2g, 601.2h), so the damage they deal
 /// leaves less life to pay (119.4). At 2 life, with Karplusan Forest ("{T}: Add {C}. / {T}: Add
 /// {R} or {G}. This land deals 1 damage to you.") and Swamp, a spell costing {2/R}{U/P} can be
@@ -320,6 +455,117 @@ fn mana_that_costs_life_is_left_when_the_cost_takes_the_life() {
             assert!(matches!(t.life(P0), 0 | 1), "life {life}: {}", t.life(P0));
         }
     }
+}
+
+/// What the mana abilities leave of the life a cost takes depends on what they really do to the
+/// life total: Mana Confluence costs 1 life, Karplusan Forest deals 1 damage, Pristine Talisman
+/// gains 1 life first; Glacial Chasm prevents the damage (615.6), Furnace of Rath doubles it, and
+/// with Ashiok, Wicked Manipulator a payment of life is replaced, though the player must have that
+/// much life. The engine counted what each ability says, and left out spells that could be cast
+/// (review of the item; property 14, payment, now has costs that take life).
+#[test]
+fn a_cost_that_takes_life_counts_the_life_mana_abilities_leave() {
+    cr!("119.4", "601.2g", "601.2h", "614.6", "615.6");
+    interp!("automatic-mana-payment");
+    ruling!(
+        "Ashiok, Wicked Manipulator",
+        "doesn't allow you to attempt to pay an amount of life greater than your current life total"
+    );
+    const ASHIOK: &str = "Ashiok, Wicked Manipulator";
+    // (what P0 has, the mana cost, P0's life, the life left if it can be cast)
+    let cases: [(&[&str], &str, i32, Option<i32>); 22] = [
+        (&["Mana Confluence"], "{B}", 2, None),
+        (&["Mana Confluence"], "{B}", 3, Some(0)),
+        (&["Mana Confluence", ASHIOK], "{B}", 1, None),
+        (&["Mana Confluence", ASHIOK], "{B}", 2, Some(2)),
+        (&["Karplusan Forest"], "{R}", 2, None),
+        (&["Karplusan Forest"], "{R}", 3, Some(0)),
+        // The damage isn't replaced: it leaves 1 life, not enough to pay 2.
+        (&["Karplusan Forest", ASHIOK], "{R}", 2, None),
+        (&["Karplusan Forest", ASHIOK], "{R}", 3, Some(2)),
+        (&["Karplusan Forest", "Glacial Chasm"], "{R}", 2, Some(0)),
+        (&["Karplusan Forest", "Furnace of Rath"], "{R}", 3, None),
+        (&["Karplusan Forest", "Furnace of Rath"], "{R}", 4, Some(0)),
+        (&["Mana Confluence", "Pristine Talisman"], "{1}{B}", 1, None),
+        (
+            &["Mana Confluence", "Pristine Talisman"],
+            "{1}{B}",
+            2,
+            Some(0),
+        ),
+        (&["Pristine Talisman"], "{1}{B/P}", 2, None),
+        (&["Pristine Talisman"], "{1}{B/P}", 3, Some(0)),
+        // The Talisman is activated for the life alone, unless the total cost includes no mana
+        // payment once {B/P} is to be paid with life (601.2g).
+        (&["Mana Confluence", "Pristine Talisman"], "{B}", 1, None),
+        (&["Mana Confluence", "Pristine Talisman"], "{B}", 2, Some(0)),
+        (&["Pristine Talisman"], "{B/P}", 3, None),
+        // The life it gains is there when the 2 life are paid.
+        (&["Pristine Talisman"], "{1}", 1, Some(0)),
+        (&["Pristine Talisman"], "{0}", 1, None),
+        // Trinisphere raises the cost by {2} as {B/P} is paid with life. Each payment of 2 life
+        // is replaced.
+        (
+            &["Wastes", "Wastes", "Wastes", "Trinisphere", ASHIOK],
+            "{1}{B/P}",
+            2,
+            Some(2),
+        ),
+        (&["K'rrik, Son of Yawgmoth"], "{B}", 4, Some(0)),
+    ];
+    for (board, cost, life, left) in cases {
+        let mut t = main_phase(board, &[]);
+        let text = "As an additional cost to cast this spell, pay 2 life.\nDraw a card.";
+        let spell = card_from_text("Dear Price", cost, "Sorcery", None, text);
+        let c = t.custom(P0, spell, Zone::Hand(P0));
+        t.g.players[0].life = life;
+        let offered = can_cast(&mut t, P0, c, CastMethod::Normal);
+        assert_eq!(offered, left.is_some(), "{board:?}, {cost}, life {life}");
+        if let Some(left) = left {
+            t.cast(P0, c).go();
+            assert_eq!(t.life(P0), left, "{board:?}, {cost}, life {life}");
+        }
+    }
+    // Though mana there already pays for all of it.
+    let mut t = main_phase(&["Pristine Talisman"], &[]);
+    let c = t.hand(P0, "Toxic Deluge"); // {2}{B}, "pay X life"
+    add_mana(&mut t, P0, ManaType::B, 3);
+    t.g.players[0].life = 3;
+    t.cast(P0, c).x(4).go();
+    assert_eq!(t.life(P0), 0);
+}
+
+/// Hex Parasite: "{X}{B/P}: Remove up to X counters from target permanent. ..." Pristine
+/// Talisman: "{T}: Add {C}. You gain 1 life." With 1 life, X = 1 leaves mana to pay, and so a
+/// chance to activate the Talisman, before 2 life are paid for {B/P}; X = 0 doesn't (601.2b,
+/// 601.2g, 602.2b). The engine looked only at X = 0 (property 14, payment, in the item's review).
+#[test]
+fn an_x_that_leaves_mana_to_pay_lets_mana_abilities_gain_life_for_the_rest() {
+    cr!("107.4f", "601.2b", "601.2g", "602.2b");
+    interp!("castability-is-optimistic");
+    for (life, x, ok) in [(1, None, true), (1, Some(1), true), (1, Some(0), false)] {
+        let mut t = main_phase(&["Hex Parasite", "Pristine Talisman"], &[]);
+        let parasite = t.named_on_battlefield("Hex Parasite")[0];
+        t.g.players[0].life = life;
+        let offered = t.g.legal_actions(P0);
+        let of_it =
+            |a: &Action| matches!(a, Action::Activate { source, .. } if *source == parasite);
+        assert!(offered.iter().any(of_it));
+        if let Some(x) = x {
+            t.answer(P0, DecisionKind::X, Answer::Number(x));
+        }
+        let done = t.activate(P0, parasite, 0, &[Entity::Object(parasite)]);
+        assert_eq!(done.is_ok(), ok, "X = {x:?}: {done:?}");
+        assert_eq!(t.life(P0), if ok { 0 } else { life }, "X = {x:?}");
+    }
+    // Without the Talisman, no X does.
+    let mut t = main_phase(&["Hex Parasite", "Wastes"], &[]);
+    t.g.players[0].life = 1;
+    let parasite = t.named_on_battlefield("Hex Parasite")[0];
+    let offered = t.g.legal_actions(P0);
+    assert!(!offered
+        .iter()
+        .any(|a| matches!(a, Action::Activate { source, .. } if *source == parasite)));
 }
 
 /// Ghostfire Blade: "Equip {3} / This Equipment's equip ability costs {2} less to activate if it

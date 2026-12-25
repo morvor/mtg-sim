@@ -18,16 +18,49 @@ use crate::object::Zone;
 use crate::target_groups::{find_together, together_of};
 use crate::types::*;
 
-/// The life the cost parts `parts` take ([`crate::mana::SpendContext::life_kept`]), a symbol
-/// announced as paid with life included (CR 601.2b).
-pub fn life_needed<'a>(g: &Game, parts: impl IntoIterator<Item = &'a CostPart>, ctx: &Ctx) -> u32 {
-    parts
-        .into_iter()
-        .map(|part| match part {
-            CostPart::PayLife(v) => g.eval_value(v, ctx).max(0) as u32,
-            _ => 0,
-        })
-        .sum()
+/// The life `p` must have to pay the cost parts `parts` ([`crate::mana::SpendContext::life_kept`]),
+/// a symbol announced as paid with life included (CR 601.2b). A payment that something else is
+/// done instead of ("exile that many cards from the top of your library instead", Ashiok,
+/// Wicked Manipulator) takes none, but the player must have that much life (CR 119.4).
+pub fn life_needed<'a>(
+    g: &Game,
+    p: PlayerId,
+    parts: impl IntoIterator<Item = &'a CostPart>,
+    ctx: &Ctx,
+) -> u32 {
+    let (mut needed, mut lost, mut replaced) = (0, 0, 0);
+    for part in parts {
+        let CostPart::PayLife(v) = part else {
+            continue;
+        };
+        let n = g.eval_value(v, ctx).max(0) as u32;
+        needed = needed.max(lost + n);
+        if n > 0 && crate::kw::replaces_paying_life(g, p, replaced + n) {
+            replaced += n;
+        } else {
+            lost += n;
+        }
+    }
+    needed
+}
+
+/// The life that mana abilities `p` activates to pay the mana of `cost` could gain before its
+/// other parts are paid (CR 601.2g–h: The Great Henge's "{T}: Add {G}{G}. You gain 2 life."),
+/// if `p` hasn't enough for those now; 0 if they do, or if there's no mana to pay. Whether the
+/// mana can be paid that way too, the payment's plan tells ([`life_needed`]).
+pub fn life_gained_meanwhile(
+    g: &Game,
+    p: PlayerId,
+    cost: &Cost,
+    src: Option<ObjectId>,
+    ctx: &Ctx,
+) -> u32 {
+    let mana = cost.mana.as_ref().is_some_and(|m| !m.is_zero());
+    if !mana || life_needed(g, p, &cost.parts, ctx) <= g.player(p).life.max(0) as u32 {
+        return 0;
+    }
+    let sources = crate::mana_abilities::mana_sources_with(g, p, src, true);
+    sources.iter().map(|s| s.gains).sum()
 }
 
 /// What the cost parts `parts` (paid with `src`'s cost, by `p`) take once the mana abilities

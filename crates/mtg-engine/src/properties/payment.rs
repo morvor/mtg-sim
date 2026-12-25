@@ -12,7 +12,6 @@
 //! the cost's symbols, with life for Phyrexian symbols (2 life each, CR 107.4f; only life
 //! the player has, CR 119.4, after the damage the mana abilities dealt).
 //!
-//!
 //! Half the boards also change what the cost is or how mana may be spent (docs/PROPERTIES.md,
 //! property 14), each modeled from its Oracle text and the rules:
 //!
@@ -25,6 +24,13 @@
 //!   being 0 if the cost paid doesn't have it (CR 107.3b);
 //! * mana spent as though it were of another color or type (CR 609.4b): Chromatic Orrery,
 //!   Sunglasses of Urza, Vizier of the Menagerie.
+//!
+//! A quarter of the boards have a cost that takes life too ("As an additional cost to cast
+//! this spell, pay N life."), paid with the life the mana abilities leave (CR 601.2g–h,
+//! 119.4): some cost life (Mana Confluence), deal damage or gain life (Pristine Talisman).
+//! Glacial Chasm prevents that damage, Furnace of Rath doubles it, Ashiok, Wicked Manipulator
+//! exiles cards rather than let life be paid, and K'rrik, Son of Yawgmoth has {B} paid with
+//! life.
 //!
 //! The halves of hybrid and Phyrexian symbols are announced before the total is determined
 //! (CR 601.2b, 601.2f), so {2/W} announced as {2} is generic mana, which reductions reduce.
@@ -67,12 +73,14 @@ struct Unit {
     spend: Spend,
 }
 
-/// One way to activate a source: the mana it adds and the damage it deals to its
-/// controller as it does.
-#[derive(Clone, Debug)]
+/// One way to activate a source: the mana it adds, the damage it deals to its controller
+/// and the life it gains them as it does, and the life it costs.
+#[derive(Clone, Debug, Default)]
 struct Option_ {
     units: Vec<Unit>,
     damage: u32,
+    gains: u32,
+    costs: u32,
 }
 
 /// A source of mana, modeled from its Oracle text.
@@ -102,7 +110,7 @@ fn unit(ty: ManaType) -> Unit {
 fn one(ty: ManaType) -> Option_ {
     Option_ {
         units: vec![unit(ty)],
-        damage: 0,
+        ..Default::default()
     }
 }
 
@@ -115,7 +123,7 @@ fn any_color(spend: Spend) -> Vec<Option_> {
                 snow: false,
                 spend,
             }],
-            damage: 0,
+            ..Default::default()
         })
         .collect()
 }
@@ -137,7 +145,7 @@ fn catalog() -> Vec<Model> {
                 snow: true,
                 spend: Spend::Any,
             }],
-            damage: 0,
+            ..Default::default()
         }],
     };
     let pain = |card, a, b| Model {
@@ -146,12 +154,12 @@ fn catalog() -> Vec<Model> {
         options: vec![
             one(C),
             Option_ {
-                units: vec![unit(a)],
                 damage: 1,
+                ..one(a)
             },
             Option_ {
-                units: vec![unit(b)],
                 damage: 1,
+                ..one(b)
             },
         ],
     };
@@ -210,7 +218,7 @@ fn catalog() -> Vec<Model> {
             token: false,
             options: vec![Option_ {
                 units: vec![unit(C), unit(C)],
-                damage: 0,
+                ..Default::default()
             }],
         },
         Model {
@@ -225,11 +233,33 @@ fn catalog() -> Vec<Model> {
                     };
                     3
                 ],
-                damage: 0,
+                ..Default::default()
             }],
+        },
+        // The rest are only on boards with a cost that takes life ([`LIFE_SOURCES`]).
+        // "{T}, Pay 1 life: Add one mana of any color."
+        Model {
+            card: "Mana Confluence",
+            token: false,
+            options: COLORS
+                .iter()
+                .map(|t| Option_ {
+                    costs: 1,
+                    ..one(*t)
+                })
+                .collect(),
+        },
+        // "{T}: Add {C}. You gain 1 life."
+        Model {
+            card: "Pristine Talisman",
+            token: false,
+            options: vec![Option_ { gains: 1, ..one(C) }],
         },
     ]
 }
+
+/// How many of the [`catalog`]'s last sources are about life.
+const LIFE_SOURCES: usize = 2;
 
 /// A mana symbol of the cost, as the oracle sees it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -308,6 +338,16 @@ enum Modifier {
     SunglassesOfUrza,
     /// "You can spend mana of any type to cast creature spells."
     VizierOfTheMenagerie,
+    /// "Prevent all damage that would be dealt to you."
+    GlacialChasm,
+    /// "If a source would deal damage to a permanent or player, it deals double that damage
+    /// to that permanent or player instead."
+    FurnaceOfRath,
+    /// "If you would pay life while your library has at least that many cards in it, exile
+    /// that many cards from the top of your library instead."
+    Ashiok,
+    /// "For each {B} in a cost, you may pay 2 life rather than pay that mana."
+    Krrik,
 }
 
 const MODIFIERS: [(Modifier, &str); 8] = [
@@ -321,9 +361,18 @@ const MODIFIERS: [(Modifier, &str); 8] = [
     (Modifier::VizierOfTheMenagerie, "Vizier of the Menagerie"),
 ];
 
+/// Those about the life lost or paid, for boards with a cost that takes life.
+const LIFE_MODIFIERS: [(Modifier, &str); 4] = [
+    (Modifier::GlacialChasm, "Glacial Chasm"),
+    (Modifier::FurnaceOfRath, "Furnace of Rath"),
+    (Modifier::Ashiok, "Ashiok, Wicked Manipulator"),
+    (Modifier::Krrik, "K'rrik, Son of Yawgmoth"),
+];
+
 fn modifier_name(m: Modifier) -> &'static str {
     MODIFIERS
         .iter()
+        .chain(&LIFE_MODIFIERS)
         .find(|(x, _)| *x == m)
         .map(|(_, n)| *n)
         .unwrap_or("?")
@@ -343,7 +392,8 @@ enum Subject {
 }
 
 /// A total cost locked in (CR 601.2f): the mana, each symbol one mana of a type, one of
-/// two types, snow or any mana, and the life for the Phyrexian symbols announced as life.
+/// two types, snow or any mana, and the life for the Phyrexian symbols announced as life (or
+/// for {B}, with K'rrik).
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct Total {
     mana: Vec<Sym>,
@@ -398,9 +448,25 @@ fn totals(c: &Case) -> Vec<Total> {
             }
         }
         mana.extend((0..generic).map(|_| Sym::Generic(1)));
-        let t = Total { mana, life };
-        if !out.contains(&t) {
-            out.push(t);
+        let mut ways = vec![Total { mana: vec![], life }];
+        for s in mana {
+            let black = s == Sym::Colored(ManaType::B)
+                || matches!(s, Sym::Hybrid(a, b) if a == ManaType::B || b == ManaType::B);
+            let with_life = ways.clone();
+            for t in &mut ways {
+                t.mana.push(s);
+            }
+            if black && has(Modifier::Krrik) {
+                ways.extend(with_life.into_iter().map(|mut t| {
+                    t.life += 2;
+                    t
+                }));
+            }
+        }
+        for t in ways {
+            if !out.contains(&t) {
+                out.push(t);
+            }
         }
     }
     out
@@ -461,9 +527,15 @@ pub struct Case {
     subject: Subject,
     /// The alternative cost the card's own text gives it, with [`Subject::OwnAlternative`].
     alternative: Vec<Sym>,
+    /// The life that's another part of the cost ("pay N life"), or 0.
+    life_cost: u32,
 }
 
 impl Case {
+    fn has(&self, m: Modifier) -> bool {
+        self.modifiers.contains(&m)
+    }
+
     /// The cost being paid before anything changes it: the mana cost, the alternative cost
     /// or the activation cost.
     fn base_cost(&self) -> Vec<Sym> {
@@ -515,6 +587,9 @@ impl Case {
                 ),
                 Subject::FistOfSuns => ", cast for Fist of Suns's cost".into(),
                 _ => String::new(),
+            } + &match self.life_cost {
+                0 => String::new(),
+                n => format!(", and {n} life"),
             },
             if self.modifiers.is_empty() {
                 String::new()
@@ -579,8 +654,9 @@ pub fn case(seed: u64) -> Case {
     let mut rng = ChaCha8Rng::seed_from_u64(seed ^ 0x9a7_3e47);
     let cat = catalog();
     let n_sources = rng.gen_range(0..=5);
-    let sources: Vec<usize> = (0..n_sources)
-        .map(|_| rng.gen_range(0..cat.len()))
+    let first_life_source = cat.len() - LIFE_SOURCES;
+    let mut sources: Vec<usize> = (0..n_sources)
+        .map(|_| rng.gen_range(0..first_life_source))
         .collect();
     let pool: Vec<ManaType> = if rng.gen_bool(0.2) {
         (0..rng.gen_range(1..=2))
@@ -616,7 +692,7 @@ pub fn case(seed: u64) -> Case {
         artifact: rng.gen_bool(0.3),
         multicolored: colors.len() >= 2,
     };
-    let life = *[1, 2, 3, 4, 20].choose(&mut rng).unwrap();
+    let mut life = *[1, 2, 3, 4, 20].choose(&mut rng).unwrap();
     // Half the boards: one or two things changing the cost or how mana may be spent.
     let mut modifiers = Vec::new();
     let mut subject = Subject::Spell;
@@ -646,6 +722,18 @@ pub fn case(seed: u64) -> Case {
     } else {
         x
     };
+    // A quarter: life as part of the cost, with sources and effects that care about life.
+    let mut life_cost = 0;
+    if rng.gen_bool(0.25) {
+        life_cost = rng.gen_range(1..=3);
+        life = rng.gen_range(1..=6);
+        sources.truncate(3);
+        let more = rng.gen_range(0..=2);
+        sources.extend((0..more).map(|_| rng.gen_range(first_life_source..cat.len())));
+        if rng.gen_bool(0.4) {
+            modifiers.push(LIFE_MODIFIERS.choose(&mut rng).unwrap().0);
+        }
+    }
     Case {
         seed,
         sources,
@@ -657,11 +745,72 @@ pub fn case(seed: u64) -> Case {
         modifiers,
         subject,
         alternative,
+        life_cost,
     }
 }
 
-/// Whether the oracle finds a payment for the case.
-fn oracle(c: &Case) -> bool {
+/// What the activations chosen for the sources do to the player's life between them.
+#[derive(Clone, Copy, Default)]
+struct LifeSum {
+    damage: u32,
+    gains: u32,
+    costs: u32,
+    /// Any source is activated.
+    any: bool,
+}
+
+impl LifeSum {
+    fn with(mut self, o: &Option_, c: &Case) -> LifeSum {
+        self.damage += if c.has(Modifier::GlacialChasm) {
+            0
+        } else if c.has(Modifier::FurnaceOfRath) {
+            2 * o.damage
+        } else {
+            o.damage
+        };
+        self.gains += o.gains;
+        self.costs += o.costs;
+        self.any = true;
+        self
+    }
+
+    /// Whether the player may activate the sources as they pay `t`: only if the total cost
+    /// includes a mana payment (CR 601.2g).
+    fn may_be_with(self, t: &Total) -> bool {
+        !self.any || !t.mana.is_empty()
+    }
+
+    /// The life left of `life` with the abilities activated in the best order (those that
+    /// gain life, those that cost life, those that deal damage), or `None` if there isn't
+    /// enough for what they cost (CR 119.4).
+    fn left(self, c: &Case, life: u32) -> Option<u32> {
+        let most = life + self.gains;
+        let left = if c.has(Modifier::Ashiok) {
+            // Each payment is replaced, so the same life is there for the next.
+            (self.costs.min(1) <= most).then_some(most)?
+        } else {
+            most.checked_sub(self.costs)?
+        };
+        Some(left.saturating_sub(self.damage))
+    }
+}
+
+/// Whether the oracle finds a payment for a case.
+#[derive(Clone, Copy, Debug, Default)]
+struct Payable {
+    /// It finds one that the engine must find too.
+    must: bool,
+    /// It finds one, though perhaps only one that the engine needn't find:
+    ///
+    /// * with Ashiok, one for which the player has the life of each payment but not of all
+    ///   together: the rules don't say whether life paid for several symbols and parts of a
+    ///   cost is one payment;
+    /// * one that pays only life and needs what mana abilities gain (CR 601.2g: then none can be
+    ///   activated meanwhile). The player can activate those before they begin.
+    may: bool,
+}
+
+fn oracle(c: &Case) -> Payable {
     let cat = catalog();
     let models: Vec<&Model> = c.sources.iter().map(|i| &cat[*i]).collect();
     let pool: Vec<Unit> = c.pool.iter().map(|t| unit(*t)).collect();
@@ -671,32 +820,46 @@ fn oracle(c: &Case) -> bool {
         models: &[&Model],
         i: usize,
         units: &mut Vec<Unit>,
-        damage: u32,
+        sum: LifeSum,
         c: &Case,
         totals: &[Total],
-    ) -> bool {
+        found: &mut Payable,
+    ) {
         if i == models.len() {
-            let life = (c.life.max(0) as u32).saturating_sub(damage);
-            return totals
-                .iter()
-                .any(|t| t.life <= life && pays(c, units, &t.mana));
+            let life = c.life.max(0) as u32;
+            let Some(left) = sum.left(c, life) else {
+                return;
+            };
+            for t in totals {
+                let all = t.life + c.life_cost;
+                let needed = if c.has(Modifier::Ashiok) {
+                    c.life_cost.max(t.life.min(2))
+                } else {
+                    all
+                };
+                if needed <= left && pays(c, units, &t.mana) {
+                    found.may = true;
+                    found.must |= all <= left && sum.may_be_with(t);
+                }
+            }
+            return;
         }
-        if rec(models, i + 1, units, damage, c, totals) {
-            return true;
-        }
+        rec(models, i + 1, units, sum, c, totals, found);
         for o in &models[i].options {
+            if found.must {
+                return;
+            }
             let n = units.len();
             units.extend(o.units.iter().copied());
-            let ok = rec(models, i + 1, units, damage + o.damage, c, totals);
+            rec(models, i + 1, units, sum.with(o, c), c, totals, found);
             units.truncate(n);
-            if ok {
-                return true;
-            }
         }
-        false
     }
     let mut units = pool;
-    rec(&models, 0, &mut units, 0, c, &totals)
+    let mut found = Payable::default();
+    let none = LifeSum::default();
+    rec(&models, 0, &mut units, none, c, &totals, &mut found);
+    found
 }
 
 /// What checking a case found.
@@ -730,29 +893,43 @@ fn subject_def(c: &Case) -> CardDef {
     }
     let creature = types.contains(CardType::Creature);
     let cost = mana_cost(&c.cost);
-    let abilities = match c.subject {
-        Subject::Ability => vec![AbilityDef::new(
+    let life = Value::Const(c.life_cost as i32);
+    let with_life = |cost: Cost| match c.life_cost {
+        0 => cost,
+        _ => cost.with(CostPart::PayLife(life.clone())),
+    };
+    let change = |change, text| {
+        let of_this = StaticEffect::CostModifier(CostModifier {
+            applies_to: CostTarget::ThisSpell,
+            change,
+            who: PlayerRel::You,
+        });
+        AbilityDef::new(AbilityKind::Static(StaticAbility::new(of_this)), text)
+    };
+    let mut abilities = vec![];
+    if ability {
+        abilities.push(AbilityDef::new(
             AbilityKind::Activated(ActivatedAbility::new(
-                Cost::mana(cost.clone()),
+                with_life(Cost::mana(cost.clone())),
                 Body::effect(Effect::GainLife {
                     who: PlayerRef::You,
                     n: Value::Const(1),
                 }),
             )),
             "{cost}: You gain 1 life.",
-        )],
-        Subject::OwnAlternative => vec![AbilityDef::new(
-            AbilityKind::Static(StaticAbility::new(StaticEffect::CostModifier(
-                CostModifier {
-                    applies_to: CostTarget::ThisSpell,
-                    change: CostChange::AlternativeCost(Cost::mana(mana_cost(&c.alternative))),
-                    who: PlayerRel::You,
-                },
-            ))),
+        ));
+    } else if c.life_cost > 0 {
+        abilities.push(change(
+            CostChange::AdditionalCost(with_life(Cost::free())),
+            "As an additional cost to cast this spell, pay [N] life.",
+        ));
+    }
+    if c.subject == Subject::OwnAlternative {
+        abilities.push(change(
+            CostChange::AlternativeCost(Cost::mana(mana_cost(&c.alternative))),
             "You may pay [cost] rather than pay this spell's mana cost.",
-        )],
-        _ => vec![],
-    };
+        ));
+    }
     CardDef::custom(Characteristics {
         name: "Payment Test".into(),
         colors: if ability {
@@ -843,7 +1020,8 @@ pub fn check(seed: u64) -> Result<Outcome, String> {
             }
         }
     };
-    let payable = oracle(&c);
+    let found = oracle(&c);
+    let payable = found.must;
     let listed = t.g.legal_actions(P0).iter().any(|a| match a {
         Action::Cast { card: x, method: m } => !ability && *x == card && *m == method,
         Action::Activate { source, .. } => ability && *source == card,
@@ -854,6 +1032,7 @@ pub fn check(seed: u64) -> Result<Outcome, String> {
         .map(|(id, _)| t.g.obj(*id).tapped)
         .collect();
     let life_before = t.g.player(P0).life;
+    let library_before = t.g.player(P0).library.len();
     t.answer(
         P0,
         DecisionKind::X,
@@ -884,7 +1063,7 @@ pub fn check(seed: u64) -> Result<Outcome, String> {
             return Ok(out);
         }
     };
-    if !payable {
+    if !found.may {
         return fail("the engine paid a cost the oracle can't pay".into());
     }
     // The payment must be legal: some activation of the sources it used makes the mana
@@ -905,12 +1084,17 @@ pub fn check(seed: u64) -> Result<Outcome, String> {
         })
         .map(|(_, (_, m))| *m)
         .collect();
-    let life_paid = (life_before - t.g.player(P0).life).max(0) as u32;
-    let legal = payment_is_legal(&c, &used, &spent, &left, life_paid);
-    if !legal {
+    let life = LifeChange {
+        lost: life_before - t.g.player(P0).life,
+        exiled: library_before - t.g.player(P0).library.len(),
+    };
+    if !payment_is_legal(&c, &used, &spent, &left, life) {
         return fail(format!(
-            "the engine's payment isn't legal: used [{}], spent {:?}, left in pool {:?}, life lost {life_paid}",
-            used.iter().map(|i| cat[*i].card).collect::<Vec<_>>().join(", "),
+            "the engine's payment isn't legal: used [{}], spent {:?}, left in pool {:?}, {life:?}",
+            used.iter()
+                .map(|i| cat[*i].card)
+                .collect::<Vec<_>>()
+                .join(", "),
             spent,
             left
         ));
@@ -919,50 +1103,67 @@ pub fn check(seed: u64) -> Result<Outcome, String> {
     Ok(out)
 }
 
+/// What a payment did to the player's life total, and the cards exiled from their library.
+#[derive(Clone, Copy, Debug)]
+struct LifeChange {
+    lost: i32,
+    exiled: usize,
+}
+
+impl LifeChange {
+    /// Whether it's the change that activating the sources as `sum` says and paying `cost`
+    /// life make.
+    fn is_from(self, c: &Case, sum: LifeSum, cost: u32) -> bool {
+        let paid = sum.costs + cost;
+        let (paid, exiled) = if c.has(Modifier::Ashiok) {
+            (0, paid)
+        } else {
+            (paid, 0)
+        };
+        self.lost == (paid + sum.damage) as i32 - sum.gains as i32 && self.exiled == exiled as usize
+    }
+}
+
 /// Whether some activation of the `used` sources (each once) makes, with the starting
 /// pool, exactly the mana `spent` plus the mana `left`, such that the spent units pay one
-/// of the total costs, no more and no less, with the life lost beyond the sources' damage
-/// paying its Phyrexian symbols.
+/// of the total costs, no more and no less, and those activations and the life that total
+/// cost takes change the player's life as `life` says.
 fn payment_is_legal(
     c: &Case,
     used: &[usize],
     spent: &[ManaType],
     left: &[ManaType],
-    life_lost: u32,
+    life: LifeChange,
 ) -> bool {
     let cat = catalog();
     let totals = totals(c);
     let mut want: Vec<ManaType> = spent.iter().chain(left).copied().collect();
     want.sort_by_key(|t| letter(*t));
+    let models: Vec<&Model> = used.iter().map(|i| &cat[*i]).collect();
     fn rec(
-        cat: &[Model],
-        used: &[usize],
-        i: usize,
+        c: &Case,
+        models: &[&Model],
         units: &mut Vec<Unit>,
-        damage: u32,
-        f: &dyn Fn(&[Unit], u32) -> bool,
+        sum: LifeSum,
+        f: &dyn Fn(&[Unit], LifeSum) -> bool,
     ) -> bool {
-        if i == used.len() {
-            return f(units, damage);
-        }
-        for o in &cat[used[i]].options {
+        let Some((m, rest)) = models.split_first() else {
+            return f(units, sum);
+        };
+        m.options.iter().any(|o| {
             let n = units.len();
             units.extend(o.units.iter().copied());
-            let ok = rec(cat, used, i + 1, units, damage + o.damage, f);
+            let ok = rec(c, rest, units, sum.with(o, c), f);
             units.truncate(n);
-            if ok {
-                return true;
-            }
-        }
-        false
+            ok
+        })
     }
-    let check = |units: &[Unit], damage: u32| -> bool {
+    let check = |units: &[Unit], sum: LifeSum| -> bool {
         let mut have: Vec<ManaType> = units.iter().map(|u| u.ty).collect();
         have.sort_by_key(|t| letter(*t));
-        if have != want || life_lost < damage {
+        if have != want {
             return false;
         }
-        let life = life_lost - damage;
         // Choose which units were spent: every subset with the spent types.
         let n = units.len();
         let mut spent_sorted: Vec<ManaType> = spent.to_vec();
@@ -976,13 +1177,16 @@ fn payment_is_legal(
             tys.sort_by_key(|t| letter(*t));
             tys == spent_sorted
                 && sub.len() == spent.len()
-                && totals
-                    .iter()
-                    .any(|t| t.life == life && t.mana.len() == sub.len() && pays(c, &sub, &t.mana))
+                && totals.iter().any(|t| {
+                    sum.may_be_with(t)
+                        && life.is_from(c, sum, t.life + c.life_cost)
+                        && t.mana.len() == sub.len()
+                        && pays(c, &sub, &t.mana)
+                })
         })
     };
     let mut units: Vec<Unit> = c.pool.iter().map(|t| unit(*t)).collect();
-    rec(&cat, used, 0, &mut units, 0, &check)
+    rec(c, &models, &mut units, LifeSum::default(), &check)
 }
 
 /// Checks `n` cases from `seed` on: the number held, and the violations.

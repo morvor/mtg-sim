@@ -11,6 +11,7 @@ use crate::game::Game;
 use crate::keywords::KeywordKind;
 use crate::mana::*;
 use crate::object::{GameObject, Zone};
+use crate::replacement::ReplEvent;
 use crate::types::*;
 use filters::{counted_later, plan_with_filter, planned_infos, units_for_cost};
 
@@ -62,11 +63,14 @@ pub struct ManaSource {
     /// costs (CR 119.4, 118.3): the sources planned for one payment can't cost more life
     /// than the player has, Phyrexian mana paid with life included.
     pub life: u32,
-    /// The damage the mana ability deals to its controller as it adds the mana ("{T}: Add
-    /// {U} or {B}. This land deals 1 damage to you."): not a cost, but it lowers the life
-    /// left to pay Phyrexian mana with (CR 601.2g–h: mana abilities are activated before
-    /// costs are paid; CR 119.4).
+    /// The life its controller loses as the mana ability adds the mana, to its damage or
+    /// otherwise ("{T}: Add {U} or {B}. This land deals 1 damage to you."): not a cost, but it
+    /// lowers the life left to pay Phyrexian mana with (CR 601.2g–h: mana abilities are
+    /// activated before costs are paid; CR 119.4).
     pub damage: u32,
+    /// The life its controller gains then ("{T}: Add {G}{G}. You gain 2 life."), which the rest
+    /// of the cost may take.
+    pub gains: u32,
     /// The mana cost of a mana ability that costs mana (a filter: "{1}, {T}: Add {B}{G}"),
     /// paid with other mana before it's activated (CR 605.3a, 601.2g). Such abilities are
     /// planned only when a cost can't be paid without one (see [`plan_payment`]).
@@ -309,16 +313,64 @@ const ALL_COLORS: [ManaType; 5] = [
     ManaType::G,
 ];
 
-/// The damage a mana ability's effect deals to `p`, its controller ("This land deals 1
-/// damage to you.").
-fn self_damage(g: &Game, p: PlayerId, e: &Effect, ctx: &Ctx) -> u32 {
-    match e {
-        Effect::Seq(v) => v.iter().map(|x| self_damage(g, p, x, ctx)).sum(),
-        Effect::DealDamage { amount, to, .. } if matches!(to, Sel::Players(PlayerRef::You)) => {
-            g.eval_value(amount, ctx).max(0) as u32
+/// The life `p` loses and gains as their mana ability's effect resolves ("This land deals 1
+/// damage to you.", "Each player loses 1 life.", "You gain 1 life."), with the replacement and
+/// prevention effects that apply (CR 614, 615): prevented damage takes none (Glacial Chasm).
+fn life_changes(g: &Game, p: PlayerId, e: &Effect, ctx: &Ctx) -> (u32, u32) {
+    let number = |v: &Value| g.eval_value(v, ctx).max(0) as u32;
+    let theirs = |who: &PlayerRef| g.eval_players(who, ctx).contains(&p);
+    let (event, changes) = match e {
+        Effect::Seq(v) => {
+            let all = v.iter().map(|x| life_changes(g, p, x, ctx));
+            return all.fold((0, 0), |(l, w), (lost, gained)| (l + lost, w + gained));
         }
-        _ => 0,
+        Effect::If {
+            cond,
+            then,
+            otherwise,
+        } => return life_changes(g, p, if_branch(g, cond, then, otherwise, ctx), ctx),
+        Effect::DealDamage {
+            source,
+            amount,
+            to: Sel::Players(who),
+        } if theirs(who) => {
+            let Some(source) = g.eval_sel_objects(source, ctx).first().copied() else {
+                return (0, 0);
+            };
+            let (target, amount) = (Entity::Player(p), number(amount));
+            let combat = false;
+            let dealt = ReplEvent::Damage {
+                source,
+                target,
+                amount,
+                combat,
+            };
+            (dealt, (amount, 0))
+        }
+        Effect::LoseLife { who, n } if theirs(who) => {
+            let (player, amount, from_damage) = (p, number(n), false);
+            let lost = ReplEvent::LoseLife {
+                player,
+                amount,
+                from_damage,
+            };
+            (lost, (amount, 0))
+        }
+        Effect::GainLife { who, n } if theirs(who) => {
+            let (player, amount) = (p, number(n));
+            (ReplEvent::GainLife { player, amount }, (0, amount))
+        }
+        _ => return (0, 0),
+    };
+    let changed = g.cant_lose_life(p) || g.cant_gain_life(p) || g.has_replacement_for(&event);
+    if changes == (0, 0) || !changed {
+        return changes;
     }
+    let mut then = looking_ahead(g);
+    then.exec(e, &mut ctx.clone());
+    let (before, after) = (g.player(p).life, then.player(p).life);
+    let more = |a: i32, b: i32| a.saturating_sub(b).max(0) as u32;
+    (more(before, after), more(after, before))
 }
 
 /// Whether a mana ability may sacrifice its own permanent as it resolves
@@ -2612,7 +2664,11 @@ fn sources_inner(
                         if !g.may_pay_life_for_cost(p, n, &c) {
                             ok = false;
                         }
-                        life += n;
+                        // (Not lost if something else is done instead: Ashiok, Wicked
+                        // Manipulator.)
+                        if n > 0 && !crate::kw::replaces_paying_life(g, p, n) {
+                            life += n;
+                        }
                         rank = rank.max(2);
                     }
                     CostPart::RemoveCounters { kind, count } => {
@@ -2725,6 +2781,7 @@ fn sources_inner(
                 } else {
                     1
                 };
+                let (damage, gains) = life_changes(g, p, &act.body.effect, &ctx);
                 let source = |made: Production, color: Option<ManaType>, repeat: u32| ManaSource {
                     obj: o.id,
                     ability: a.clone(),
@@ -2742,7 +2799,8 @@ fn sources_inner(
                     exact: false,
                     offer: None,
                     life,
-                    damage: self_damage(g, p, &act.body.effect, &ctx),
+                    damage,
+                    gains,
                     mana: filter_cost.clone(),
                     cost_pool: Vec::new(),
                     cost_sources: 0,
@@ -2921,6 +2979,7 @@ fn offer_sources(g: &Game, p: PlayerId) -> Vec<ManaSource> {
                 offer: Some(id),
                 life: life_each,
                 damage: 0,
+                gains: 0,
                 mana: None,
                 cost_pool: Vec::new(),
                 cost_sources: 0,
@@ -3759,6 +3818,8 @@ fn solve_payment(
             u.restriction_ok &= u.card.is_none() && u.source.is_none_or(may);
         }
     }
+    // Whether the player would pay something else than the life the symbols could take.
+    let life_replaced = crate::kw::replaces_paying_life(g, p, 2 * reqs.len() as u32);
     // Mana for a cost whose symbols are all Phyrexian (`Planner::one_with_mana`).
     let one_with_mana = !spend.fed.needed.is_empty()
         && reqs.iter().all(|r| {
@@ -3773,7 +3834,8 @@ fn solve_payment(
         let mut planner = Planner::new(reqs, &units, sources, means.life, need_infos(spend));
         planner.twos_left = twos;
         planner.life_kept = spend.life_kept;
-        planner.life_used += spend.life_kept;
+        planner.life_used = spend.life_kept;
+        planner.life_replaced = life_replaced;
         planner.life_for = crate::payment_rules::life_for_mana(g, p);
         planner.x_distinct = spend.x_spend.is_some_and(|x| x.distinct);
         planner.cards_left = spend.fed.generic;
@@ -3938,12 +4000,12 @@ fn cheapest<'a>(
 
 /// Whether `life` pays for the life the activations of `plan` cost, in order: damage they deal
 /// leaves less for the ones after them (CR 119.4; Ancient Tomb, then Mana Confluence), and for
-/// the `kept` life the rest of the cost takes.
+/// the `kept` life the rest of the cost takes, and life they gain leaves more.
 fn life_lasts(plan: &Plan, life: u32, kept: u32) -> bool {
     let mut left = life;
     plan.iter().all(|(s, _)| {
         let enough = s.life <= left;
-        left = left.saturating_sub(s.life + s.damage);
+        left = left.saturating_sub(s.life + s.damage) + s.gains;
         enough
     }) && kept <= left
 }
@@ -4031,10 +4093,12 @@ struct Planner<'a> {
     steps_left: usize,
     /// The life a use of each source costs ([`ManaSource::life`]).
     source_life: Vec<u32>,
-    /// Life paid so far: for Phyrexian symbols and for uses of special actions.
+    /// Life the payment takes so far: for the sources in use, and [`Planner::paid_after`].
     life_used: u32,
-    /// The damage the use of each source deals to the player ([`ManaSource::damage`]).
+    /// The damage the use of each source deals to the player ([`ManaSource::damage`]), and the
+    /// life it gains them ([`ManaSource::gains`]).
     source_damage: Vec<u32>,
+    source_gains: Vec<u32>,
     /// Which sources are used before which others, by what else their use costs:
     /// [`ManaSource::cost_rank`].
     rank: Vec<u8>,
@@ -4044,10 +4108,14 @@ struct Planner<'a> {
     /// Life paid so far for symbols (Phyrexian mana): it must be left after the damage
     /// the sources in use deal.
     symbol_life: u32,
-    /// Life the rest of the cost takes, which must be left too ([`SpendContext::life_kept`];
-    /// counted in `life_used` from the start).
+    /// Life the rest of the cost takes, which must be left too ([`SpendContext::life_kept`]).
     life_kept: u32,
+    /// The player pays something else instead of life ([`crate::kw::replaces_paying_life`]).
+    life_replaced: bool,
     life: u32,
+    /// `life` with all that the sources gain the player. What those that turn out not to be
+    /// used gain is left out in the end ([`Planner::enough_life`]).
+    most_life: u32,
     /// Phyrexian symbols (and others an effect allows) may be paid with life.
     phyrexian_life: bool,
     /// Colors whose symbols an effect lets the payer pay with life
@@ -4294,6 +4362,7 @@ impl<'a> Planner<'a> {
             source_life: sources.iter().map(|s| s.life).collect(),
             life_used: 0,
             source_damage: sources.iter().map(|s| s.damage).collect(),
+            source_gains: sources.iter().map(|s| s.gains).collect(),
             rank: sources.iter().map(|s| s.cost_rank).collect(),
             least_rank: if reqs.iter().any(|r| matches!(r, Req::TwoHybrid(_))) {
                 2
@@ -4302,7 +4371,9 @@ impl<'a> Planner<'a> {
             },
             symbol_life: 0,
             life_kept: 0,
+            life_replaced: false,
             life,
+            most_life: life + sources.iter().map(|s| s.gains).sum::<u32>(),
             phyrexian_life: true,
             life_for: Vec::new(),
             x_distinct: false,
@@ -4348,7 +4419,8 @@ impl<'a> Planner<'a> {
     /// Puts `acts`, sources and whether each pays what's paid first ([`FirstCost`]), in the
     /// order they're activated in (`pay_mana`; the matching of sacrifices assumes it):
     ///
-    /// - those whose costs take no object, so that they count what the others take;
+    /// - those whose costs take no object, so that they count what the others take, first those
+    ///   that gain life;
     /// - those that pay the cost of a mana ability ([`FirstCost`]), then that ability;
     /// - the others: first those that sacrifice or exile their own permanent, or deal damage
     ///   (after those whose costs take life: CR 119.4), then those whose costs take others.
@@ -4403,7 +4475,7 @@ impl<'a> Planner<'a> {
     }
 
     /// What source `s` goes by in [`Planner::in_order`].
-    fn place(&self, s: usize, pays_first: bool) -> (u8, bool, bool, bool, usize) {
+    fn place(&self, s: usize, pays_first: bool) -> (u8, bool, bool, bool, bool, usize) {
         let takes = self.sac[s].takes() > 0;
         let damage = self.source_damage[s] > 0;
         let part = if pays_first {
@@ -4415,7 +4487,8 @@ impl<'a> Planner<'a> {
         } else {
             3
         };
-        (part, takes, damage, !self.sac[s].taps_self, s)
+        let gains = part == 0 && self.source_gains[s] > 0;
+        (part, takes, damage, !gains, !self.sac[s].taps_self, s)
     }
 
     /// For each source not in use: activating it too would leave the sources in use
@@ -4478,12 +4551,13 @@ impl<'a> Planner<'a> {
 
     /// The damage the sources in use deal to the player.
     fn damage_in_use(&self) -> u32 {
-        self.source_damage
-            .iter()
-            .zip(&self.in_use)
-            .filter(|(_, n)| **n > 0)
-            .map(|(d, _)| *d)
-            .sum()
+        self.of_those_in_use(&self.source_damage)
+    }
+
+    /// The sum of `each` source's number for those in use.
+    fn of_those_in_use(&self, each: &[u32]) -> u32 {
+        let in_use = each.iter().zip(&self.in_use).filter(|(_, n)| **n > 0);
+        in_use.map(|(x, _)| *x).sum()
     }
 
     /// The life the use of source `s` costs, and the damage it deals to the player.
@@ -4521,15 +4595,60 @@ impl<'a> Planner<'a> {
         life <= other_life && ranks <= other_ranks
     }
 
-    /// Whether the life paid for symbols and for the rest of the cost is left after the damage the sources in use deal
-    /// (CR 601.2g–h, 119.4).
+    /// The life that must be there once the mana abilities are activated (CR 601.2g–h, 119.4):
+    /// that paid for symbols and that the rest of the cost takes, or the more of the two if
+    /// neither is lost.
+    fn paid_after(&self) -> u32 {
+        if self.life_replaced {
+            self.symbol_life.max(self.life_kept)
+        } else {
+            self.symbol_life + self.life_kept
+        }
+    }
+
+    /// Whether there's enough life for the sources in use, and after the damage they deal for
+    /// [`Planner::paid_after`], with the life they gain.
     fn life_left_for_symbols(&self) -> bool {
-        self.symbol_life + self.life_kept == 0 || self.life_used + self.damage_in_use() <= self.life
+        let paid_after = self.paid_after() > 0;
+        let damage = if paid_after { self.damage_in_use() } else { 0 };
+        let gained = self.of_those_in_use(&self.source_gains);
+        self.life_used + damage <= self.life + gained
+    }
+
+    /// Whether the payment found leaves enough life ([`Planner::life_left_for_symbols`]), if need
+    /// be with sources put to use only for the life they gain: the player may activate mana
+    /// abilities whose mana they don't need, if the total cost includes a mana payment (CR 601.2g).
+    fn enough_life(&mut self) -> bool {
+        if self.life_left_for_symbols() {
+            return true;
+        }
+        let first = self.first.as_ref().map_or(0, |f| f.reqs.len());
+        let mut paid = self.assign.iter().skip(first);
+        if !paid.any(|(u, _)| self.units[*u].card.is_none()) {
+            return false;
+        }
+        let (life_used, in_use) = (self.life_used, self.in_use.clone());
+        for s in 0..self.in_use.len() {
+            let gains = self.source_gains[s] > self.life_or_damage(s) && self.in_use[s] == 0;
+            let of_first = self.first.as_ref().is_some_and(|f| f.of[s]);
+            if !gains || of_first || self.left_out[s] || self.blocked(s) || !self.affordable(s) {
+                continue;
+            }
+            self.in_use[s] = 1;
+            self.life_used += self.source_life[s];
+            *self.sac_blocked_cache.get_mut() = None;
+            if self.life_left_for_symbols() {
+                return true;
+            }
+        }
+        (self.life_used, self.in_use) = (life_used, in_use);
+        *self.sac_blocked_cache.get_mut() = None;
+        false
     }
 
     /// Whether the life left pays for using source `s` (if it isn't in use already).
     fn affordable(&self, s: usize) -> bool {
-        self.in_use[s] > 0 || self.life_used + self.source_life[s] <= self.life
+        self.in_use[s] > 0 || self.life_used + self.source_life[s] <= self.most_life
     }
 
     /// Whether a source can't be activated because a conflicting one is in use.
@@ -4893,7 +5012,7 @@ impl<'a> Planner<'a> {
             .filter(|(_, n)| *n > 0)
             .collect();
         costly.sort_by_key(|&(life, n)| (life, std::cmp::Reverse(n)));
-        let mut life_left = self.life.saturating_sub(self.life_used);
+        let mut life_left = self.most_life.saturating_sub(self.life_used);
         let mut paid_with_life = 0;
         for (life, n) in costly {
             if life > life_left {
@@ -5163,7 +5282,7 @@ impl<'a> Planner<'a> {
             }
             let start = self.assign.len();
             if self.fill_generic(self.extra_generic) {
-                if self.life_left_for_symbols() {
+                if self.enough_life() {
                     return true;
                 }
                 while self.assign.len() > start {
@@ -5191,7 +5310,7 @@ impl<'a> Planner<'a> {
             Req::Generic => {
                 let start = self.assign.len();
                 if self.fill_generic(self.reqs.len() - i + self.extra_generic) {
-                    if self.life_left_for_symbols() {
+                    if self.enough_life() {
                         return true;
                     }
                     while self.assign.len() > start {
@@ -5270,15 +5389,17 @@ impl<'a> Planner<'a> {
     /// Pays symbol `i` with `n` life (a Phyrexian symbol, or one an effect lets the payer
     /// pay with life), then the rest.
     fn pay_life_instead(&mut self, i: usize, n: u32, tried: &[usize]) -> bool {
-        if !self.phyrexian_life || self.life_used + self.damage_in_use() + n > self.life {
-            return false;
-        }
-        self.life_used += n;
+        let before = self.paid_after();
         self.symbol_life += n;
-        if self.solve_next(i, tried) {
-            return true;
+        let more = self.paid_after() - before;
+        let used = self.life_used + self.damage_in_use();
+        if self.phyrexian_life && used + more <= self.most_life {
+            self.life_used += more;
+            if self.solve_next(i, tried) {
+                return true;
+            }
+            self.life_used -= more;
         }
-        self.life_used -= n;
         self.symbol_life -= n;
         false
     }
@@ -5561,6 +5682,7 @@ impl<'a> Planner<'a> {
             || self.chained(b)
             || self.source_life[a] != self.source_life[b]
             || self.source_damage[a] != self.source_damage[b]
+            || self.source_gains[a] != self.source_gains[b]
             || self.in_use[a] != self.in_use[b]
             || (self.most_sacrificed.is_some() && self.sac[a].self_sac != self.sac[b].self_sac)
         {
@@ -5772,7 +5894,10 @@ pub fn pay_mana(
     // Permanents are sacrificed for their own mana also for the cards another part of the cost
     // then exiles from the graveyard (`cost_order::spend_with_fed_cards`), whatever's in the
     // pool.
-    let plan_now = try_pool(g, 0).filter(|_| spend.fed.needed.is_empty());
+    // The life the cost's other parts take must be there too: mana abilities may gain it, also
+    // ones whose mana isn't needed (CR 601.2g–h).
+    let life_there = |g: &Game| spend.life_kept <= payable_life(g, p);
+    let plan_now = try_pool(g, 0).filter(|_| spend.fed.needed.is_empty() && life_there(g));
     if plan_now.is_none() {
         // A plan that keeps what the cost's other parts take (CR 601.2g–h); if there's
         // none, the mana alone, as a player could activate mana abilities and then find
@@ -5792,7 +5917,9 @@ pub fn pay_mana(
         };
         // Triggered mana abilities (CR 605.4a, "whenever enchanted land is tapped for mana, ...
         // adds an additional {G}") may add enough before all of the plan is activated.
-        activate_plan(g, p, &plan, spend, reserve, |g, _| try_pool(g, 0).is_some())?;
+        activate_plan(g, p, &plan, spend, reserve, |g, _| {
+            life_there(g) && try_pool(g, 0).is_some()
+        })?;
     }
     // The life left after any life paid for mana (CR 119.4).
     let max_life = if crate::rule_statics::payment::forbids_life(g, p, spend.cost_of) {

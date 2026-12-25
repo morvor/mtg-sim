@@ -437,6 +437,11 @@ pub trait KeywordRules: Sync + Send {
     fn pay_life_instead(&self, g: &mut Game, p: PlayerId, n: u32) -> bool {
         false
     }
+    /// Whether [`KeywordRules::pay_life_instead`] would replace `p`'s paying `n` (> 0) life
+    /// now, in one payment or several: `p` keeps that life, for the plan of a payment.
+    fn replaces_paying_life(&self, g: &Game, p: PlayerId, n: u32) -> bool {
+        false
+    }
     /// What a static ability of this keyword does "any time" the game is in some state,
     /// such as a player getting the city's blessing from ascend (CR 702.131b). Checked each
     /// time state-based actions are checked, before them.
@@ -1309,6 +1314,11 @@ pub fn on_event(g: &mut Game, ev: &Event) {
 /// See [`KeywordRules::pay_life_instead`].
 pub fn pay_life_instead(g: &mut Game, p: PlayerId, n: u32) -> bool {
     registry().iter().any(|r| r.pay_life_instead(g, p, n))
+}
+
+/// See [`KeywordRules::replaces_paying_life`].
+pub fn replaces_paying_life(g: &Game, p: PlayerId, n: u32) -> bool {
+    registry().iter().any(|r| r.replaces_paying_life(g, p, n))
 }
 
 /// Whether a keyword keeps an unattached or illegally attached Aura from being put into
