@@ -29,11 +29,6 @@ use std::sync::Arc;
 /// Per-game zone bookkeeping.
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct ZoneState {
-    /// While the instructions a replacement effect has happen instead of an event are
-    /// carried out, the controller of that effect: what they exile, its ability exiles
-    /// ([`crate::game::TurnHistory::exiled_by_replacement`]).
-    #[serde(default)]
-    pub replacing_for: Option<PlayerId>,
     /// Face-down cards in exile and the players allowed to look at them (CR 406.3). A
     /// permission ends when the card leaves exile, as it becomes a new object.
     pub may_look: Vec<(ObjectId, PlayerId)>,
@@ -63,6 +58,12 @@ pub struct ZoneState {
     /// between don't exist, so no card is revealed on top of a library in one of them.
     #[serde(default)]
     pub moving_together: u32,
+    /// The continuous effects that say what permanents being put onto the battlefield are as
+    /// they enter (CR 611.2e), and what the permanent has to be for it, until everything
+    /// entering with them has: then that, and the types they can have, are looked at
+    /// (`subtype_gain::lock_as_entered`).
+    #[serde(default)]
+    pub entered_as: Vec<(u32, Option<Filter>)>,
     /// Face-down cards in exile and the pile each was put in: cards exiled face down at
     /// the same time by the same source form a pile (CR 406.4).
     #[serde(default)]
@@ -1054,11 +1055,15 @@ fn tops_wait(g: &Game) -> bool {
 /// Does what happens at the same time though it's done in steps (what's done instead of some
 /// of several simultaneous events, [`Game::do_waiting_instead`]; shuffling cards into a
 /// library, `shuffle_rules::shuffle_into`): a card that's on top of a library only between two
-/// of the steps isn't revealed ([`ZoneState::moving_together`]).
+/// of the steps isn't revealed ([`ZoneState::moving_together`]), and what a permanent put onto
+/// the battlefield is as it enters waits for the last ([`ZoneState::entered_as`]).
 pub(crate) fn at_the_same_time<R>(g: &mut Game, steps: impl FnOnce(&mut Game) -> R) -> R {
     g.zones.moving_together += 1;
     let done = steps(g);
     g.zones.moving_together -= 1;
+    if g.zones.moving_together == 0 {
+        crate::subtype_gain::lock_as_entered(g);
+    }
     g.dirty |= has_top_to_reveal(g);
     done
 }

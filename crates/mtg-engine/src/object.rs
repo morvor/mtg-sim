@@ -633,6 +633,11 @@ pub struct GameObject {
     /// 608.2h).
     #[serde(default)]
     pub unattached_while: Option<ObjectId>,
+    /// The timestamp it got as it became attached to what it's attached to; what became
+    /// attached at the same moment, whose timestamps follow one another (CR 613.7m), has the
+    /// earliest of theirs ([`crate::attach::attached_simultaneously`]).
+    #[serde(default)]
+    pub attached_since: Timestamp,
     pub timestamp: Timestamp,
     /// Hasn't been continuously controlled since its controller's most recent turn began
     /// (CR 302.6 "summoning sickness").
@@ -877,6 +882,7 @@ impl GameObject {
             attached_to: None,
             last_attached_to: None,
             unattached_while: None,
+            attached_since: 0,
             timestamp: 0,
             summoning_sick: true,
             control_since: 0,

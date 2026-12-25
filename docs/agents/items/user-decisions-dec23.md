@@ -133,11 +133,17 @@ Evidence: docs/agents/reports/online-research-dec23-2/ (the skeptic files first)
 | 93 | `optional-action-on-each-when-some-cant` | keep (against the recommendation: the letter of 118.3 and 118.12), noted as unresolved by Wizards | "8 - this should stay as is, otherwise the card would not work. However, this should definited be noted as unresolved", Dec 24 |
 | 101 | `automatic-mana-payment` | switch: damage before sacrificing a creature, unless it would kill the player; Treasures before damage; and the player is asked whenever the cost isn't trivial | "9 - agreed, but it should still ask the user whenever its a non-trivial cost", Dec 24 |
 | 37 | conjure, "perpetually" and boons on paper cards | deferred | "10 - defer this for now", Dec 24 |
+| 110 | `controls-the-most-with-none` | switch: with no creatures nobody "controls the most creatures", so nobody investigates (No Witnesses); marked as unresolvable | "I agree with alland I agree which ones to mark as unresolveable", Dec 25 |
+| 107 | `fixed-change-to-several-players-counters-in-one-chosen-part` | keep: the creature's controller (or the player given the counters) chooses the part | "I agree with alland I agree which ones to mark as unresolveable", Dec 25 |
+| 113 | `life-total-reduced-by-an-event-replaced-once`, the total after a gain in the same event | keep: Enduring Angel's player ends at 3 | "I agree with alland I agree which ones to mark as unresolveable", Dec 25 |
+| 114 | `prevention-of-a-sources-damage-happens-for-each`, one event or several | keep: a mill (Hostility: a creation) for each source and opponent, each an event; marked as unresolvable | "I agree with alland I agree which ones to mark as unresolveable", Dec 25 |
+| 115 | `mana-paid-last-asked-where-unspent-mana-counts` | keep: asked only where it matters | "I agree with alland I agree which ones to mark as unresolveable", Dec 25 |
 
 ## Settled from outside sources, Dec 24 (not decided by the user, who asked that such questions be settled without them and can overrule any)
 
 Items 80, 81, 83-91, 95, 97, 99, 100, Lich's all or nothing, and 78 but for loops with a draw: all as the engine has them. Sources and changes to the entries: docs/agents/items/deep-review-dec24.md. New: 702.16n (Spectra Ward) exempts only Auras
 already attached, a bug to fix.
+Dec 25: 105, 106, 109 (when Ice Cauldron's mana is named: as it is paid), 112, 113 and 114 (their first halves), 116: docs/agents/items/deep-review-dec25.md.
 
 ## Notes
 

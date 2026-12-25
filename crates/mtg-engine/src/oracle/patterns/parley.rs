@@ -1,7 +1,8 @@
 //! Parley (an ability word, see `kw/parley.rs`): "Each player reveals the top card of
 //! their library." and "For each nonland card revealed this way, [effect]." (also "land
 //! card"). The effect happens that many times: a count it has is multiplied (one event,
-//! "you create three 3/3 Elephant tokens"), otherwise it's repeated.
+//! "you create three 3/3 Elephant tokens"; "add {G} and you gain 1 life", Selvala, Explorer
+//! Returned: all the mana, then all the life), otherwise it's repeated.
 
 use super::EffectPattern;
 use crate::ability::*;
@@ -38,7 +39,7 @@ fn for_each_revealed(l: &str, b: &mut Builder) -> Option<Effect> {
     }
     let n = Value::Custom(count.into());
     Some(
-        super::damage_removal_foreach::multiply(e.clone(), n.clone()).unwrap_or(Effect::Repeat {
+        super::hand_graveyard_grammar::scale(e.clone(), n.clone()).unwrap_or(Effect::Repeat {
             times: n,
             effect: Box::new(e),
         }),

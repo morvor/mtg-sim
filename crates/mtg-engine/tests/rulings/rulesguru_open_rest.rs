@@ -88,6 +88,34 @@ fn a_manifested_grist_cant_be_turned_face_up() {
 }
 
 #[test]
+fn a_manifested_god_can_be_turned_face_up_whatever_the_devotion() {
+    cr!("701.40b", "708.2");
+    interp!("manifested-card-is-a-creature-card-as-it-is-on-the-battlefield");
+    ruling!(
+        "Soul Summons",
+        "ignoring any copy effects or type-changing effects that might be applying to it"
+    );
+    rulesguru!(4200);
+    // The card has the creature card type printed on it. That it won't be a creature once
+    // it's face up, with too little devotion, doesn't matter.
+    for (god, mana) in [
+        ("Thassa, God of the Sea", "UCC"),
+        ("Phenax, God of Deception", "UBCCC"),
+    ] {
+        supported(god);
+        let mut t = main_phase(2);
+        let card = manifest_card(&mut t, P0, god);
+        add_mana(&mut t, P0, mana);
+        assert!(can_turn_face_up(&mut t, P0, card), "{god}");
+        assert!(turn_face_up(&mut t, P0, card), "{god}");
+        let now = t.obj_now(card);
+        assert!(!now.face_down, "{god}");
+        assert!(!now.is(CardType::Creature), "{god}");
+        assert!(now.is(CardType::Enchantment), "{god}");
+    }
+}
+
+#[test]
 fn a_splice_cost_counts_before_trinispheres_minimum() {
     cr!("601.2f", "702.47a", "118.8");
     ruling!("Trinisphere", "Finally, apply Trinisphere's effect");

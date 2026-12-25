@@ -5157,6 +5157,7 @@ impl Renderer<'_> {
         // enters (CR 611.2e), said after the counters put on it.
         if let [before @ .., Effect::Move { what, to }, counters] = v {
             if !to.with_mods.is_empty()
+                && to.with_mods_if.is_none()
                 && crate::oracle::patterns::becomes_grammar::counters_on_the_moved(counters)
             {
                 let mut as_said = before.to_vec();
@@ -7915,7 +7916,11 @@ impl Renderer<'_> {
                 // It enters that way: "It's a 1/1 Spirit creature with flying in addition
                 // to its other types."
                 let vp = vp.replace("becomes ", "{alt:becomes|is} ");
-                s.push_str(&format!(". It {vp}"));
+                let it = match &to.with_mods_if {
+                    Some(f) => format!("If it is {}, it", self.noun_det(f, Det::A)),
+                    None => "It".into(),
+                };
+                s.push_str(&format!(". {it} {vp}"));
             }
         }
         s
@@ -10377,6 +10382,11 @@ impl Renderer<'_> {
         };
         let vp = match action {
             K::Proliferate => self.repeated("proliferate", n),
+            // Every damage marked on it (CR 701.69a).
+            K::Heal if has_what && matches!(n, Value::Const(-1)) => {
+                let w = self.sel(what, Case::Obj);
+                return format!("all damage already dealt to {w} is healed");
+            }
             K::Investigate => self.repeated("investigate", n),
             K::Populate => self.repeated("populate", n),
             K::TimeTravel => self.repeated("time travel", n),

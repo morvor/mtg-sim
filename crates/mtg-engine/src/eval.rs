@@ -143,7 +143,10 @@ pub struct Ctx {
     #[serde(default)]
     pub cost_of: Option<crate::rule_statics::payment::CostOf>,
     /// A card being considered for casting: it will be on the stack as its targets are
-    /// chosen (CR 601.2a, 601.2c), so it isn't a legal target where it is now.
+    /// chosen, its legality checked and its cost determined (CR 601.2a, 601.2c, 601.2e,
+    /// 601.2f), so it isn't a legal target where it is now, nor among the cards of the zone
+    /// it's cast from: Proft, Sinister Mastermind in a graveyard needs seven *other* cards
+    /// there.
     #[serde(default)]
     pub casting_card: Option<ObjectId>,
     /// Filters are evaluated to judge a target's legality, as it's chosen (CR 601.2c,
@@ -196,6 +199,15 @@ pub struct EntryMods {
     /// put ~ into its owner's graveyard instead of onto the battlefield", CR 614.1c).
     #[serde(default)]
     pub graveyard_instead: bool,
+}
+
+/// 1 if the card whose casting is considered ([`Ctx::casting_card`]) is in `zone`, a zone
+/// whose cards are counted without it.
+fn being_cast_from(g: &Game, ctx: &Ctx, zone: Zone) -> i64 {
+    i64::from(ctx.casting_card.is_some_and(|c| {
+        // (It may have been taken off the zone's list already, see `Game::with_card_gone`.)
+        g.obj(c).zone == zone && g.zone_objects(zone).contains(&c)
+    }))
 }
 
 impl Ctx {
@@ -471,11 +483,9 @@ impl Game {
                 cmp.eval(self.player(p).life as i64, self.eval_value(v, ctx))
             }
             PlayerFilter::HandSize(cmp, v) => {
-                let n = self.player(p).hand.len() as i64;
-                cmp.eval(
-                    n - self.casting_from(ctx, Zone::Hand(p)),
-                    self.eval_value(v, ctx),
-                )
+                let n =
+                    self.player(p).hand.len() as i64 - being_cast_from(self, ctx, Zone::Hand(p));
+                cmp.eval(n, self.eval_value(v, ctx))
             }
             // Only cards count: a token in a graveyard isn't a card (CR 108.2b).
             PlayerFilter::GraveyardSize(cmp, v) => cmp.eval(
@@ -484,7 +494,7 @@ impl Game {
                     .iter()
                     .filter(|o| self.obj(**o).is_card())
                     .count() as i64
-                    - self.casting_from(ctx, Zone::Graveyard(p)),
+                    - being_cast_from(self, ctx, Zone::Graveyard(p)),
                 self.eval_value(v, ctx),
             ),
             PlayerFilter::Monarch => self.monarch == Some(p),
@@ -1402,12 +1412,6 @@ impl Game {
         seen
     }
 
-    /// 1 if a card in `zone` is considered for casting ([`Ctx::casting_card`]): it's on the
-    /// stack by the time that matters (CR 601.2a).
-    fn casting_from(&self, ctx: &Ctx, zone: Zone) -> i64 {
-        i64::from(ctx.casting_card.is_some_and(|c| self.obj(c).zone == zone))
-    }
-
     /// Enumerates objects matching a filter in the filter's zone (battlefield by default).
     /// Phased-out permanents are excluded (CR 702.26b).
     pub fn objects_matching(&self, f: &Filter, ctx: &Ctx) -> Vec<ObjectId> {
@@ -2046,21 +2050,21 @@ impl Game {
             // CR 800.4i: for a player who left the game, as last known.
             Value::HandSize(r) => self.eval_player(r, ctx).map_or(0, |p| {
                 crate::multiplayer::zone_size(self, p, ZoneKind::Hand) as i64
-                    - self.casting_from(ctx, Zone::Hand(p))
+                    - being_cast_from(self, ctx, Zone::Hand(p))
             }),
             Value::LibrarySize(r) => self.eval_player(r, ctx).map_or(0, |p| {
                 crate::multiplayer::zone_size(self, p, ZoneKind::Library) as i64
-                    - self.casting_from(ctx, Zone::Library(p))
+                    - being_cast_from(self, ctx, Zone::Library(p))
             }),
             Value::GraveyardSize(r) => self.eval_player(r, ctx).map_or(0, |p| {
                 crate::multiplayer::zone_size(self, p, ZoneKind::Graveyard) as i64
-                    - self.casting_from(ctx, Zone::Graveyard(p))
+                    - being_cast_from(self, ctx, Zone::Graveyard(p))
             }),
             Value::CardsInGraveyard(r, f) => self.eval_player(r, ctx).map_or(0, |p| {
                 self.player(p)
                     .graveyard
                     .iter()
-                    .filter(|o| Some(**o) != ctx.casting_card && self.matches(**o, f, ctx))
+                    .filter(|o| ctx.casting_card != Some(**o) && self.matches(**o, f, ctx))
                     .count() as i64
             }),
             Value::EventAmount => ctx.event.as_ref().map_or(0, |e| e.amount as i64),

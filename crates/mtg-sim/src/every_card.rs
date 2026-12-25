@@ -304,8 +304,9 @@ const PHRASES: [(&str, &str); 18] = [
 /// Cards that can hardly be cast, or not at all, in games of random cheap spells of their
 /// colors, and cards to put in the decks with them that make them castable: a target of
 /// another color, nonbasic lands, big permanents, spells from graveyards, mana.
-const HELPERS: [(&str, &[&str]); 37] = [
+const HELPERS: [(&str, &[&str]); 38] = [
     ("Aura Finesse", &["Flight", "Arcane Flight", "Flying Men"]),
+    ("Aura Graft", &["Flight", "Arcane Flight", "Flying Men"]),
     ("Blue Elemental Blast", &["Raging Goblin", "Dragon Fodder"]),
     ("Brace for Impact", &["Watchwolf", "Goblin Legionnaire"]),
     // Colorless creature cards that stay in hand.
@@ -965,6 +966,7 @@ fn run_card(picker: &Picker, index: usize, o: &Options, out: &Mutex<()>) -> Card
                 seed,
                 max_turns: o.max_turns,
                 max_actions: o.max_actions,
+                max_permanents: Some(crate::runner::MAX_PERMANENTS),
                 ..setup.config
             },
             decks: setup.decks,

@@ -18,6 +18,11 @@ use std::sync::mpsc::{self, RecvTimeoutError};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+/// The most permanents a game may have before it's ended as a draw, unless told otherwise
+/// (`GameConfig::max_permanents`): a board that doubles every turn (Horn of Gondor, Scute
+/// Swarm) otherwise takes minutes for each decision.
+pub const MAX_PERMANENTS: u32 = 1000;
+
 /// The message and location of the latest panic on each thread, recorded by the panic
 /// hook (see [`install_panic_hook`]).
 static LAST_PANIC: Mutex<Vec<(std::thread::ThreadId, String)>> = Mutex::new(Vec::new());
@@ -256,8 +261,7 @@ pub fn play(
                         return None;
                     }
                     g.advance();
-                    if g.turn.number > g.config.max_turns || g.actions_taken > g.config.max_actions
-                    {
+                    if g.past_its_limits() {
                         g.draw_game();
                     }
                     progress2.store(g.actions_taken, Ordering::Relaxed);
