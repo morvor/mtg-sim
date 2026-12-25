@@ -290,6 +290,27 @@ pub fn put_on_permanent(g: &Game, ev: &Event) -> bool {
     }
 }
 
+/// What an event happened to, for the triggers that group simultaneous events by it
+/// ([`BatchPer::Recipient`]): the permanent or player dealt damage or given counters.
+pub fn recipient(i: &EventInfo) -> Option<Entity> {
+    i.object
+        .map(Entity::Object)
+        .or(i.recipient.or(i.player).map(Entity::Player))
+}
+
+/// The counters a batch of events put, of every kind: those one "one or more counters"
+/// ability triggered for (CR 603.2c).
+pub fn counters_together(events: &[EventInfo]) -> Vec<(CounterKind, u32)> {
+    let mut all: Vec<(CounterKind, u32)> = Vec::new();
+    for (kind, n) in events.iter().flat_map(|i| &i.counters) {
+        match all.iter_mut().find(|(k, _)| k == kind) {
+            Some((_, m)) => *m = m.saturating_add(*n),
+            None => all.push((kind.clone(), *n)),
+        }
+    }
+    all
+}
+
 /// Matches the trigger conditions about who put counters or what destroyed or countered
 /// something. `None` if `cond` isn't one of them.
 pub fn trigger_matches(
@@ -336,9 +357,10 @@ pub fn trigger_matches(
             (0..times)
                 .map(|_| EventInfo {
                     object: target.object(),
+                    recipient: target.player(),
                     player: Some(*by),
                     amount,
-                    counter_kind: Some(k.clone()),
+                    counters: vec![(k.clone(), amount.max(0) as u32)],
                     ..Default::default()
                 })
                 .collect()

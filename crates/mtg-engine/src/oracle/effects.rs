@@ -988,26 +988,24 @@ pub fn parse_clause(l: &str, b: &mut Builder) -> Option<Effect> {
                     let ec =
                         super::patterns::each_other_player_of_trigger::other_than_first(&ea, c, ec);
                     // "Create two 1/1 blue Fish creature tokens and create two tapped
-                    // Treasure tokens.": each "create" is an instruction of its own (CR
-                    // 608.2c), a creation of its own, unlike one "create" naming several
-                    // kinds ("create a Food token and a Treasure token", which `parse_simple`
-                    // reads whole; `trigger_timing::creates_tokens_together`). The second
-                    // keeps a sequence of its own, so the two aren't taken for one.
-                    let creation = |e: &Effect| {
-                        matches!(
-                            e,
-                            Effect::CreateToken { .. } | Effect::CreateTokenWithPT { .. }
-                        )
-                    };
-                    if creation(&ea)
-                        && creation(&ec)
-                        && (c.starts_with("create ") || c.starts_with("you create "))
-                    {
+                    // Treasure tokens.", "put a +1/+1 counter on target creature, then put a
+                    // +1/+1 counter on each ...": each verb is an instruction of its own (CR
+                    // 608.2c), an event of its own, unlike one "create" or "put" naming
+                    // several kinds or objects ("create a Food token and a Treasure token",
+                    // which `parse_simple` reads whole; `trigger_timing::happens_together`).
+                    // The second keeps a sequence of its own, so the two aren't taken for one.
+                    let own_verb = ["create ", "you create ", "put ", "you put "]
+                        .iter()
+                        .any(|v| c.starts_with(v));
+                    let mut two = vec![ea, ec];
+                    if own_verb && crate::trigger_timing::happens_together(&two) {
+                        let ec = two.pop().expect("two instructions");
                         let mut v: Vec<Effect> = store.into_iter().collect();
-                        v.extend([ea, Effect::Seq(vec![ec])]);
+                        v.append(&mut two);
+                        v.push(Effect::Seq(vec![ec]));
                         return Some(Effect::Seq(v));
                     }
-                    return Some(Effect::seq(store.into_iter().chain([ea, ec]).collect()));
+                    return Some(Effect::seq(store.into_iter().chain(two).collect()));
                 }
             }
             b.targets.truncate(saved_targets);

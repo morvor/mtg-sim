@@ -120,23 +120,24 @@ impl Game {
                 let v = narrowed.as_ref().unwrap_or(v);
                 // "Create a [token] and a [token]" is one instruction that the compiler
                 // splits into one creation per kind: the tokens enter at the same time, as
-                // one batch of events (CR 603.2c, 608.2c). The compiler gives separate
-                // creation sentences ("Create A. Then create B.") the same shape, but no
-                // card prints creation sentences with nothing else between or around them,
-                // and a sequence with any other instruction keeps one batch per element;
-                // two "create"s in one sentence ("create A and create B") are kept apart
-                // (`oracle::effects::parse_clause`).
+                // one batch of events (CR 603.2c, 608.2c). Separate instructions, sentences
+                // ("Create A. Create B.") or two "create"s in one ("create A and create B"),
+                // are kept apart by the compiler (`trigger_timing::join_instructions`,
+                // `oracle::effects::parse_clause`).
                 // Being one event, it's also checked for triggers as a whole (`exec` runs
                 // it atomically, see `trigger_timing`). The same goes for "~ deals 3 damage
-                // to A and 3 damage to B" (`deals_damage_together`).
+                // to A and 3 damage to B" (`deals_damage_together`) and "put a +1/+1 counter
+                // and a flying counter on it" (`puts_counters_together`).
                 let together = crate::trigger_timing::happens_together(v);
                 if together {
                     self.end_event_batch();
                     self.batch_hold += 1;
                 }
-                // Several kinds of tokens are one creation (`for_each_events`), and one
-                // sentence's damage is dealt at once (`deal_together`).
+                // Several kinds of tokens are one creation, counters on several objects are
+                // put at once (`for_each_events`), and one sentence's damage is dealt at once
+                // (`deal_together`).
                 let done = crate::for_each_events::create_kinds_together(self, v, ctx)
+                    || crate::for_each_events::put_counters_together(self, v, ctx)
                     || self.deal_together(v, ctx);
                 // CR 733.6: whether declining a payment an instruction offers is declining
                 // the [B] of "[A] unless [B]" can depend on the instruction after it ("You
@@ -907,48 +908,8 @@ impl Game {
                     }
                 }
             }
-            Effect::AddCounters { what, kind, n } => {
-                let k = self.eval_value(n, ctx).max(0) as u32;
-                let mut placed = 0;
-                let mut started = false;
-                let mut got = Vec::new();
-                // A choice offers only what can have the counters (Agitator Ant's ruling).
-                let chosen = crate::kw::counter_choice::chosen_for_counters(what, kind);
-                let on = self.resolve_sel(&chosen, ctx);
-                for t in self.found_after_moves(on, ctx) {
-                    // An object that has left its zone is a new object (CR 400.7): nothing
-                    // is put on it, so "if you do" sees no counters put (Thought Gorger).
-                    let Some(t) = self.present_entity(t) else {
-                        continue;
-                    };
-                    let how = crate::event_causes::CounterPut::of(ctx);
-                    // "If you do" holds even if a replacement effect leaves no counter to
-                    // put (half of one rounded down, Vorinclex; CR 118.12), but not for
-                    // what can't have them (Solemnity).
-                    started |= self.can_put_counters(t, kind, k, how.clone());
-                    let n = self.put_counters(t, kind, k, how);
-                    if n > 0 {
-                        got.push(t);
-                    }
-                    placed += n;
-                }
-                // "Put a coin counter on this artifact. When you do, ..." (CR 603.12):
-                // whether any counter was put.
-                ctx.set_done(placed > 0, started);
-                // "Put two quest counters on ~. When you do, ...": four put on it (Doubling
-                // Season) is putting two quest counters twice, so the reflexive ability
-                // triggers twice (Craig Boone, Novac Guard ruling; CR 603.12a).
-                ctx.reflexive_times = (got.len() == 1 && k > 0).then(|| placed / k);
-                // "Put a quest counter on this enchantment. When you do, if it has four or
-                // more quest counters on it, ..." (Earthbender Ascension): "it" is what got
-                // the counters. A choice among "them" ("Put a deathtouch counter on either
-                // of them. Then put a menace counter on either of them.") leaves "them" as
-                // it was.
-                let among_them = matches!(what, Sel::Choose { filter: Filter::In(s), .. }
-                    if matches!(**s, Sel::Var(v) if v == vars::IT));
-                if !got.is_empty() && !among_them {
-                    ctx.set_var(vars::IT, got);
-                }
+            Effect::AddCounters { .. } => {
+                crate::for_each_events::put_counters(self, std::slice::from_ref(e), ctx);
             }
             Effect::RemoveCounters { what, kind, n } => {
                 let k = self.eval_value(n, ctx).max(0) as u32;
@@ -979,9 +940,18 @@ impl Game {
                 ctx.prev_happened = total > 0;
             }
             Effect::ForEachCounterKind { from, then } => {
+                // "For each kind of counter on target permanent or player, give that permanent
+                // or player another counter of that kind": one instruction, one event for
+                // every kind, as proliferating is (interpretation
+                // `counters-of-several-kinds-put-at-once`).
+                self.end_event_batch();
+                self.batch_hold += 1;
                 for e in crate::counter_rules::for_each_counter_kind(self, from, then, ctx) {
                     self.exec(&e, ctx);
                 }
+                self.batch_hold -= 1;
+                // What replacement effects left for after the event (CR 615.5).
+                self.run_post_replacement_effects();
             }
             Effect::ChooseCounterKind { from, then } => {
                 if let Some(e) =

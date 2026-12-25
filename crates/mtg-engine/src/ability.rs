@@ -5169,7 +5169,8 @@ pub enum BatchPer {
     /// Once per recipient of the damage events: each player or permanent dealt damage
     /// ("Whenever one or more Dragons you control deal combat damage to a player or
     /// battle": once for each player or battle dealt damage). The batch's objects are the
-    /// sources (`EventInfo::other`).
+    /// sources (`EventInfo::other`). Likewise for counters ("Whenever you put one or more
+    /// counters on a permanent or player": once for each permanent or player given them).
     Recipient,
     /// Once per controller of the other objects (`EventInfo::other`, e.g. the sources of
     /// damage): "Whenever one or more creatures an opponent controls deal combat damage to
@@ -5456,7 +5457,7 @@ pub enum Effect {
     /// "For each kind of counter on target permanent or player, give that permanent or
     /// player another counter of that kind": `then` is performed once for each kind of
     /// counter on `from` (as the instruction begins, CR 608.2h), with
-    /// [`CHOSEN_COUNTER_KIND`] standing for that kind.
+    /// [`CHOSEN_COUNTER_KIND`] standing for that kind: one event for all of them.
     ForEachCounterKind {
         from: Sel,
         then: Box<Effect>,
@@ -5508,8 +5509,8 @@ pub enum Effect {
         up_to: bool,
     },
     /// "[they] put the same number and kind of counters on ~", "put one of each of those
-    /// kinds of counters on [object]" (`one_each`): counters of the kind the triggering
-    /// event put (CR 122.6), as many as it put or one.
+    /// kinds of counters on [object]" (`one_each`): counters of every kind the triggering
+    /// event put (CR 122.6, `EventInfo::counters`), as many of each as it put or one.
     PutEventCounters {
         to: Sel,
         one_each: bool,
@@ -6298,15 +6299,25 @@ impl Effect {
         }
     }
 
+    /// The effects of `v` in order, nested sequences joined into one. One instruction the
+    /// compiler splits ("create a Food token and a Treasure token") stays a sequence of its
+    /// own, and instructions kept apart from such a one stay apart
+    /// (`trigger_timing::join_instructions`).
     pub fn seq(v: Vec<Effect>) -> Effect {
         let mut out = Vec::new();
         for e in v {
             match e {
                 Effect::Noop => {}
+                Effect::Seq(inner)
+                    if inner.len() == 1 || crate::trigger_timing::happens_together(&inner) =>
+                {
+                    out.push(Effect::Seq(inner))
+                }
                 Effect::Seq(inner) => out.extend(inner),
                 other => out.push(other),
             }
         }
+        let mut out = crate::trigger_timing::keep_apart(out);
         match out.len() {
             0 => Effect::Noop,
             1 => out.pop().unwrap(),

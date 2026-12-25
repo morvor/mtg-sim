@@ -613,8 +613,6 @@ fn token_with_pt_equal_to(l: &str, b: &mut Builder) -> Option<Effect> {
 
 inventory::submit! { super::EffectPattern { name: "token replacements 2: a token with power and toughness each equal to", priority: 85, parse: token_with_pt_equal_to } }
 
-/// All the tokens a run of creations made.
-const ALL_CREATED: Var = vars::USER + 5110;
 /// The token each pass of "for each of those tokens" is about.
 const EACH_TOKEN: Var = vars::USER + 5111;
 
@@ -627,15 +625,22 @@ fn for_each_of_those_tokens(l: &str, prev: &mut Effect, b: &mut Builder) -> bool
     let Some(r) = end(&lower).strip_prefix("for each of those tokens, ") else {
         return false;
     };
-    let creations: Vec<Effect> = match &*prev {
-        Effect::Seq(v)
-            if !v.is_empty() && v.iter().all(|e| matches!(e, Effect::CreateToken { .. })) =>
-        {
-            v.clone()
-        }
-        Effect::CreateToken { .. } => vec![prev.clone()],
-        _ => return false,
+    // One instruction that creates them all, which records them all
+    // (`for_each_events::create_kinds_together`).
+    let plain = |e: &Effect| {
+        matches!(
+            e,
+            Effect::CreateToken {
+                attacking: false,
+                ..
+            }
+        )
     };
+    match &*prev {
+        Effect::Seq(v) if !v.is_empty() && v.iter().all(plain) => {}
+        e if plain(e) => {}
+        _ => return false,
+    }
     let saved = (b.it.clone(), b.targets.len());
     b.it = Sel::Var(EACH_TOKEN);
     let e = crate::oracle::effects::parse_sentence(r, b);
@@ -644,23 +649,12 @@ fn for_each_of_those_tokens(l: &str, prev: &mut Effect, b: &mut Builder) -> bool
         b.targets.truncate(saved.1);
         return false;
     };
-    let mut v = vec![Effect::Store {
-        var: ALL_CREATED,
-        sel: Sel::None,
-    }];
-    for c in creations {
-        v.push(c);
-        v.push(Effect::Store {
-            var: ALL_CREATED,
-            sel: Sel::Union(vec![Sel::Var(ALL_CREATED), Sel::Var(vars::CREATED)]),
-        });
-    }
-    v.push(Effect::ForEach {
-        sel: Sel::Var(ALL_CREATED),
+    let each = Effect::ForEach {
+        sel: Sel::Var(vars::CREATED),
         var: EACH_TOKEN,
         effect: Box::new(e),
-    });
-    *prev = Effect::Seq(v);
+    };
+    *prev = Effect::Seq(vec![std::mem::take(prev), each]);
     true
 }
 
