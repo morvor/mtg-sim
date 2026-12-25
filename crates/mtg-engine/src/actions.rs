@@ -385,6 +385,11 @@ impl Game {
             crate::library::arrange(self, a);
         }
         self.zones.moving_together -= 1;
+        // CR 205.3d, 611.2e: a permanent an effect says is a Zombie as it enters is one only
+        // if it's a creature then.
+        if self.zones.moving_together == 0 {
+            crate::subtype_gain::lock_as_entered(self);
+        }
         // An object moved by the instructions that replaced its move (CR 614.6) is what they
         // made of it (a creature was destroyed all the same, Fumigate's ruling); so is a melded
         // or merged commander split up as it goes to the command zone (CR 903.9c,
@@ -903,6 +908,7 @@ impl Game {
                     }
                     if let Some(to) = m.etb.attach_to {
                         n.attached_to = Some(to);
+                        n.attached_since = n.timestamp;
                     }
                 }
                 // The copy effects it enters with, and the effects its "as this enters"
@@ -942,7 +948,13 @@ impl Game {
                         }
                     }
                 }
-                if let Some((source, ctl, mods)) = m.etb.with_mods.clone() {
+                if let Some(EntersAs {
+                    source,
+                    controller: ctl,
+                    mods,
+                    only_if,
+                }) = m.etb.with_mods.clone()
+                {
                     // CR 611.2e, 613.7n. Characteristics listed for a permanent put onto
                     // the battlefield face down are its face-down characteristics: they
                     // stop applying as it's turned face up (CR 708.2a, 708.8).
@@ -964,13 +976,12 @@ impl Game {
                         layer1: None,
                         created_turn: self.turn.number,
                     });
-                    // What it "is" applies from now on, with CR 205.3d checked
-                    // continuously: a subtype it can't have as it enters (Rise from the
-                    // Grave returning a God that isn't a creature) isn't lost for good, so
-                    // it's a Zombie whenever it's a creature (register
-                    // `returned-permanent-is-the-type-whenever-it-can-be`). An ability it
-                    // can't have isn't added at all (CR 113.11: Valkyrie's Call's "It has
-                    // flying" for a creature that can't have flying, `kw/cant_have.rs`).
+                    // A subtype it can't have as it enters (Rise from the Grave returning a
+                    // God that isn't a creature) is never gained (CR 205.3d; looked at once all
+                    // that enters with it is there: `subtype_gain::lock_as_entered`). An
+                    // ability it can't have isn't added at all (CR 113.11: Valkyrie's Call's
+                    // "It has flying" for a creature that can't have flying, `kw/cant_have.rs`).
+                    self.zones.entered_as.push((id, only_if));
                     crate::kw::cant_have::drop_ungrantable_keywords(self, first);
                 }
                 self.recompute();
@@ -1179,14 +1190,6 @@ impl Game {
         }
         if from == Zone::Battlefield {
             self.history.permanents_left.push(old_id);
-            // "A spell or ability you control exiles": one whose replacement effect does.
-            let instead = self
-                .zones
-                .replacing_for
-                .filter(|_| m.cause == MoveCause::Exile);
-            if let (Zone::Exile, Some(p)) = (m.to, m.etb.exiled_by.or(instead)) {
-                self.history.exiled_by_replacement.push((old_id, p));
-            }
             if old_was_creature && matches!(m.to, Zone::Graveyard(_)) {
                 self.history.creatures_died.push(old_id);
             }
@@ -2797,12 +2800,14 @@ impl Game {
         }
         let before = self.objects.len();
         let log = crate::replace_log::batch_begin();
+        let outer = std::mem::take(&mut self.creation_choices);
         let evs = self.replace(ReplEvent::CreateTokens {
             controller,
             spec: Box::new(spec),
             count,
             source,
         });
+        self.creation_choices = outer;
         let log = crate::replace_log::batch_end(&log);
         crate::replace_log::batch_performed(&log);
         for e in evs {
@@ -2869,6 +2874,8 @@ impl Game {
         // events of the earlier kinds of each creation, and what they became.
         type CreationKey = (PlayerId, Option<ObjectId>, usize);
         let mut earlier_kinds: Vec<(CreationKey, Vec<ReplEvent>)> = Vec::new();
+        // The choices made for each creation (`Game::creation_choices`).
+        let mut choices: Vec<crate::replacement::CreationChoices> = Vec::new();
         let log = crate::replace_log::batch_begin();
         for (controller, spec, count, source, parts) in
             crate::for_each_events::merge_creations(batch, groups)
@@ -2893,15 +2900,18 @@ impl Game {
                 Some(k) => k,
                 None => {
                     earlier_kinds.push((key, Vec::new()));
+                    choices.push(Default::default());
                     earlier_kinds.len() - 1
                 }
             };
+            std::mem::swap(&mut self.creation_choices, &mut choices[k]);
             let replaced = if earlier_kinds[k].1.is_empty() {
                 self.replace(ev.clone())
             } else {
                 let earlier = earlier_kinds[k].1.clone();
                 self.replace_later_token_kind(ev.clone(), &earlier)
             };
+            std::mem::swap(&mut self.creation_choices, &mut choices[k]);
             earlier_kinds[k].1.push(ev);
             earlier_kinds[k].1.extend(
                 replaced
@@ -3111,7 +3121,9 @@ impl Game {
         for (obj, to) in &ordered {
             self.become_attached(*obj, *to);
         }
-        ordered.into_iter().map(|(obj, _)| obj).collect()
+        let attached: Vec<ObjectId> = ordered.into_iter().map(|(obj, _)| obj).collect();
+        crate::attach::attached_simultaneously(self, &attached);
+        attached
     }
 
     /// Whether `obj` would become attached to `to` if it were attached to it now (CR 701.3).
@@ -3138,6 +3150,7 @@ impl Game {
         o.unattached_while = None;
         // CR 613.7e: new timestamp when attached.
         o.timestamp = ts;
+        o.attached_since = ts;
         self.dirty = true;
         self.emit(Event::Attached { obj, to });
     }

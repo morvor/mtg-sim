@@ -33,6 +33,16 @@ pub(super) fn join_lines(a: &str, b: &str) -> Option<String> {
     if let Some(j) = super::game_rules::join_cant_be_attacked(a, b) {
         return Some(j);
     }
+    if let Some(j) = super::statics_7::join_copied_counters(a, b) {
+        return Some(j);
+    }
+    // "~ saddles Mounts and crews Vehicles using its toughness rather than its power."
+    let toughness = " using its toughness rather than its power";
+    if let (Some(x), Some(y)) = (a.strip_suffix(toughness), b.strip_suffix(toughness)) {
+        if let (Some(_), Some(y)) = (x.strip_prefix("~ "), y.strip_prefix("~ ")) {
+            return Some(format!("{x} and {y}{toughness}."));
+        }
+    }
     let (head, to) = a.split_once(" that would be dealt to ")?;
     if !head.starts_with("Prevent all ") {
         return None;

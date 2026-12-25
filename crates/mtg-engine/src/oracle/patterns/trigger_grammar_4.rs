@@ -683,8 +683,9 @@ inventory::submit! { TriggerPattern { name: "trigger grammar 4: teamwork events"
 
 /// "a spell or ability you control exiles one or more permanents from the battlefield"
 /// (Hero of Bretagard, Ranar the Ever-Watchful): permanents put into exile from the
-/// battlefield by the effect of such a spell or ability, a replacement effect of one
-/// included (`exiled-by-the-ability-whose-replacement-effect-exiles`), as a batch.
+/// battlefield by the effect of such a spell or ability, as a batch: the one resolving also
+/// when a replacement effect has them exiled instead, never the replacement effect's own
+/// (register `exiled-by-the-ability-whose-replacement-effect-exiles`).
 fn spell_or_ability_exiles(t: &str) -> Option<(TriggerCond, Sel, PlayerRef)> {
     let t = end(t);
     let (cause, rest) = t.split_once(" exiles one or more ")?;

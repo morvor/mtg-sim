@@ -1055,6 +1055,11 @@ pub(crate) fn damage_action(
         let (a, _) = damage_action(r, ev, b, ctx)?;
         return Some((a, true));
     }
+    // "instead you may ...": the same (Island Sanctuary's order of words).
+    if let Some(r) = s.strip_prefix("instead you may ") {
+        let (a, _) = damage_action(&format!("instead {r}"), ev, b, ctx)?;
+        return Some((a, true));
+    }
     if s == "prevent that damage" {
         return Some((ReplacementAction::Prevent, false));
     }

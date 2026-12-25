@@ -698,7 +698,8 @@ impl Game {
     }
 
     /// Permanents that entered the battlefield in one simultaneous event have had the
-    /// world supertype for the same amount of time (CR 704.5k's tie).
+    /// world supertype for the same amount of time (CR 704.5k's tie), and have been attached
+    /// for the same amount of time (CR 702.16p's "already attached").
     pub(crate) fn entered_simultaneously(&mut self, ids: &[ObjectId]) {
         let worlds: Vec<ObjectId> = ids
             .iter()
@@ -715,6 +716,7 @@ impl Game {
                 self.objects[id.0 as usize].world_since = Some(first);
             }
         }
+        crate::attach::attached_simultaneously(self, ids);
     }
 
     /// Whether the object is the source of a triggered ability that has triggered but not

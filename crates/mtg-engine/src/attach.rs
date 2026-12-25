@@ -329,6 +329,23 @@ pub(crate) fn is_orphan(g: &Game, id: ObjectId) -> bool {
     }
 }
 
+/// Records that those of `ids` that are attached became so at the same moment
+/// ([`GameObject::attached_since`]): permanents that entered together, or that one effect
+/// attached. "Already attached to it" (CR 702.16p) counts them whichever is the older.
+pub(crate) fn attached_simultaneously(g: &mut Game, ids: &[ObjectId]) {
+    let attached: Vec<ObjectId> = ids
+        .iter()
+        .copied()
+        .filter(|id| g.obj(*id).zone == Zone::Battlefield && g.obj(*id).attached_to.is_some())
+        .collect();
+    let Some(first) = attached.iter().map(|id| g.obj(*id).attached_since).min() else {
+        return;
+    };
+    for id in attached {
+        g.objects[id.0 as usize].attached_since = first;
+    }
+}
+
 /// Whether `obj` attached to `to` is legal (used by SBAs 704.5m/n): legal as each of its
 /// attachment subtypes.
 pub fn legal_attachment(g: &Game, obj: ObjectId, to: Entity) -> bool {
@@ -473,8 +490,8 @@ fn might_enter_as_aura(g: &Game, mv: &MoveEv) -> bool {
             .is_some_and(|s| g.obj(s).copiable.has_subtype("Aura"))
         // "It's an Aura enchantment with enchant creature you control ..." (Bronzehide
         // Lion): what an effect says it is as it enters.
-        || mv.etb.with_mods.as_ref().is_some_and(|(_, _, mods)| {
-            mods.iter().any(|m| match m {
+        || mv.etb.with_mods.as_ref().is_some_and(|said| {
+            said.mods.iter().any(|m| match m {
                 Modification::SetTypes { subtypes, .. }
                 | Modification::AddSubtypes(subtypes)
                 | Modification::SetSubtypes(subtypes) => {

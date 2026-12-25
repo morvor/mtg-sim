@@ -858,17 +858,35 @@ impl Game {
         // A flipped permanent copying a flip card has its alternative
         // characteristics, an unflipped one its normal ones, whatever the status of what
         // it copies (CR 707.3, 110.5c).
-        let mut v = if self.objects[t.0 as usize].flipped {
+        let v = if self.objects[t.0 as usize].flipped {
             crate::flip::flipped_copy_values(values).unwrap_or_else(|| values.clone())
         } else {
             crate::flip::unflipped_copy_values(values).unwrap_or_else(|| values.clone())
         };
+        let own_color = self.objects[t.0 as usize].chars.colors;
+        let ctx = Ctx::new(source, controller);
+        self.objects[t.0 as usize].chars =
+            self.copied_with_exceptions(v, exceptions, eff_id, &ctx, t, Some(own_color));
+    }
+
+    /// The copiable values `v` of a copy effect with its exceptions applied, which are part of
+    /// the copy's own copiable values (CR 707.9b). `t`: the copy, or what's copied while there
+    /// is no copy yet; `own_color`: the colors the copy has without the effect.
+    pub(crate) fn copied_with_exceptions(
+        &self,
+        mut v: Characteristics,
+        exceptions: &[Modification],
+        eff_id: u32,
+        ctx: &Ctx,
+        t: ObjectId,
+        own_color: Option<ColorSet>,
+    ) -> Characteristics {
+        let values = v.clone();
         v.abilities = v
             .abilities
             .iter()
             .map(|a| copied_ability(a, eff_id))
             .collect();
-        let ctx = Ctx::new(source, controller);
         crate::copy::drop_overridden_cdas(&mut v, exceptions);
         for m in exceptions {
             // "except it doesn't copy that creature's color": the object retains the color
@@ -877,10 +895,10 @@ impl Game {
             // 613.7), worked out again each time, so an earlier copy effect that ends
             // stops coloring it (CR 613.1, 514.2).
             if matches!(m, Modification::KeepsOwnColor) {
-                v.colors = self.objects[t.0 as usize].chars.colors;
+                v.colors = own_color.unwrap_or(v.colors);
                 continue;
             }
-            apply_mod(&mut v, m, self, &ctx, t);
+            apply_mod(&mut v, m, self, ctx, t);
         }
         // A copy exception can't give power and toughness to a copy that isn't a
         // creature in its copiable values when what it copies has none (a Vehicle
@@ -890,8 +908,8 @@ impl Game {
             v.power = None;
             v.toughness = None;
         }
-        drop_ungainable_subtypes(&mut v, values);
-        self.objects[t.0 as usize].chars = v;
+        drop_ungainable_subtypes(&mut v, &values);
+        v
     }
 
     pub fn is_live(&self, id: ObjectId) -> bool {
@@ -2015,7 +2033,9 @@ impl Game {
                 // during your turn": "you" is the player who would cast it (CR 109.5), not
                 // the card's owner while it's in a hidden or public zone, so the condition
                 // is checked for each player and the restriction applies to those it holds
-                // for.
+                // for. It must be legal both as the player begins to cast it (CR 601.3) and
+                // once it has moved to the stack (CR 601.2e, 601.6), when it isn't among the
+                // cards of the zone it was cast from.
                 if let (
                     Some(c),
                     StaticEffect::Restriction(Restriction::CantCast {
@@ -2025,7 +2045,10 @@ impl Game {
                 ) = (&s.condition, &s.effect)
                 {
                     for p in self.player_ids() {
-                        if self.eval_cond(c, &Ctx::new(Some(id), p)) {
+                        let begun = Ctx::new(Some(id), p);
+                        let mut proposed = begun.clone();
+                        proposed.casting_card = (o.zone != Zone::Stack).then_some(id);
+                        if self.eval_cond(c, &begun) || self.eval_cond(c, &proposed) {
                             crate::structure::record(a, &o.chars.name, "static");
                             st.restrictions.push((
                                 id,
@@ -2151,6 +2174,17 @@ impl Game {
                     for p in &e.players {
                         st.other
                             .push((src, *p, StaticEffect::ActivationPermission(perm.clone())));
+                    }
+                }
+                // "For as long as ~ remains tapped, if a triggered ability of that creature
+                // triggers, that ability triggers an additional time."
+                (PlayerModification::AdditionalTriggers(f), Some(src)) => {
+                    for p in &e.players {
+                        let again = StaticEffect::AdditionalTrigger {
+                            sources: f.clone(),
+                            cause: None,
+                        };
+                        st.other.push((src, *p, again));
                     }
                 }
                 // "Spells you control can't be countered by blue or black spells this
@@ -2995,10 +3029,10 @@ fn drop_ungainable_subtypes(c: &mut Characteristics, orig: &Characteristics) {
 /// `subtypes-removed-with-a-card-type-stay-removed-once-it-returns`).
 ///
 /// A subtype that goes with none of the card types lost is left alone, even one the object
-/// has no card type for at the moment: Grist, the Hunger Tide returned as a Zombie, a
-/// planeswalker, is a Zombie once Luxior, Giada's Gift makes it a creature that "isn't a
-/// planeswalker" (register `returned-permanent-is-the-type-whenever-it-can-be`; CR 205.3d is
-/// checked at the end of layer 4).
+/// has no card type for at the moment: a Vehicle that Archangel Elspeth made an Angel while it
+/// was crewed is one again once Ensoul Artifact makes it a creature, whatever set its card types
+/// in between ("until it becomes a creature again", her ruling; CR 205.3d is checked at the end
+/// of layer 4).
 fn drop_subtypes_of_removed_types(c: &mut Characteristics, before: CardTypeSet) {
     let types = c.card_types;
     let lost: CardTypeSet = before.iter().filter(|t| !types.contains(*t)).collect();

@@ -1199,6 +1199,43 @@ impl Game {
         if self.split_second_on_stack() {
             return false;
         }
+        // The card is on the stack as targets are chosen and costs determined (CR 601.2a,
+        // 601.2c, 601.2f): if it isn't possible as things are, it may be once the card has
+        // left its zone (a creature that's bigger with fewer cards in its controller's hand).
+        self.can_propose(self, p, card, opt, targets, &chars)
+            || self
+                .with_card_gone(card)
+                .is_some_and(|g| g.can_propose(self, p, card, opt, targets, &chars))
+    }
+
+    /// A copy of the game in which `card` has left the zone it would be cast from, if some
+    /// permanent or effect may be different then.
+    fn with_card_gone(&self, card: ObjectId) -> Option<Game> {
+        let zone = self.obj(card).zone;
+        let read = matches!(zone, Zone::Hand(_) | Zone::Graveyard(_) | Zone::Library(_));
+        if !read || !crate::spell_preview::zones_read_in_play(self) {
+            return None;
+        }
+        let mut g = self.clone();
+        g.zone_list_mut(zone)?.retain(|c| *c != card);
+        g.dirty = true;
+        g.recompute();
+        Some(g)
+    }
+
+    /// Whether the spell with the characteristics `chars` that `card` would be cast as with
+    /// `opt` has modes and targets that can be chosen (with `targets`) and a cost that may be
+    /// payable, for some value of X that no effect prohibits in `begun`, the game as the player
+    /// begins to cast it (CR 601.3).
+    fn can_propose(
+        &self,
+        begun: &Game,
+        p: PlayerId,
+        card: ObjectId,
+        opt: &CastOption,
+        targets: bool,
+        chars: &Characteristics,
+    ) -> bool {
         // Targets must be available. The card itself isn't among them: it's on the stack
         // as they're chosen (CR 601.2a, 601.2c).
         let mut ctx = Ctx::new(Some(card), p);
@@ -1232,9 +1269,9 @@ impl Game {
         // that could be announced and paid for. If 0 can't be ("X can't be 0"), would be
         // prohibited, or gives no targets, the other values are looked at.
         let possible =
-            |x: u32| !self.cast_prohibited_with_x(p, card, &chars, x) && targets_with_x(x);
-        let zero = crate::default_x::zero_announceable(self, p, card, &chars, opt) && possible(0);
-        let mut others = crate::default_x::announceable(self, p, card, &chars, opt)
+            |x: u32| !begun.cast_prohibited_with_x(p, card, chars, x) && targets_with_x(x);
+        let zero = crate::default_x::zero_announceable(self, p, card, chars, opt) && possible(0);
+        let mut others = crate::default_x::announceable(self, p, card, chars, opt)
             .filter(|_| !zero)
             .peekable();
         if !zero && others.peek().is_none() {
@@ -1242,7 +1279,7 @@ impl Game {
         }
         // Aura spells need a legal object to enchant (CR 303.4a).
         if targets && chars.has_subtype("Aura") && chars.is(CardType::Enchantment) {
-            if let Some(spec) = crate::attach::aura_target_spec(&chars) {
+            if let Some(spec) = crate::attach::aura_target_spec(chars) {
                 if !self.targets_possible(&[spec], &ctx, card) {
                     return false;
                 }
@@ -1256,7 +1293,7 @@ impl Game {
             self,
             p,
             card,
-            &chars,
+            chars,
             opt.permission.as_ref(),
         );
         // With one of each choice of additional costs and the modes it must have, for one
@@ -2735,7 +2772,9 @@ impl Game {
 
         // 601.2e: the game checks whether the proposed spell can legally be cast.
         let proposed = self.obj(id).chars.clone();
-        if self.proposed_cast_prohibited(p, card, id, x) {
+        if self.proposed_cast_prohibited(p, card, id, x)
+            || !crate::combat::spell_cast_restrictions_ok(self, p, id, &proposed)
+        {
             return Err(Illegal("the proposed spell can't be cast".into()));
         }
         // CR 601.3b: a spell begun as though it had flash because an effect lets spells
@@ -2938,7 +2977,14 @@ impl Game {
             .copied()
             .filter(|o| !self.obj(*o).tapped)
             .collect();
+        // Paying its cost, the spell causes what the payment does (`Game::event_cause`).
+        let outer = self.perform(Some(crate::event_causes::Performing {
+            obj: Some(id),
+            by: p,
+            paying: true,
+        }));
         let relied_on = crate::kw::pay_mana_otherwise(self, p, id, &mut total);
+        self.perform(outer);
         if let Err(e) = &relied_on {
             crate::costs_export::paid(self, Err(&e.0), &[]);
         }
@@ -2970,7 +3016,13 @@ impl Game {
             ..spend
         };
         let prev_otherwise = std::mem::replace(&mut self.paid_otherwise, paid_otherwise.clone());
+        let outer = self.perform(Some(crate::event_causes::Performing {
+            obj: Some(id),
+            by: p,
+            paying: true,
+        }));
         let paid = self.pay_total_cost(p, &total, Some(id), &spend, &ctx);
+        self.perform(outer);
         self.paid_otherwise = prev_otherwise;
         crate::costs_export::paid(
             self,
@@ -4208,7 +4260,18 @@ impl Game {
                 |_, _| true,
             );
             let spend = spend(self, x_left);
+            // The mana ability causes what paying its cost does, and what it does (CR
+            // 109.4a; `Game::event_cause`).
+            let performing = |paying| {
+                Some(crate::event_causes::Performing {
+                    obj: None,
+                    by: p,
+                    paying,
+                })
+            };
+            let performer = self.perform(performing(true));
             let paid = self.pay_total_cost(p, &cost, Some(src), &spend, &ctx);
+            self.perform(performer);
             ctx.cost_of = None;
             let paid = paid?;
             // "the sacrificed land" (Squandered Resources).
@@ -4238,7 +4301,9 @@ impl Game {
                 .collect();
             let body = act.body.clone();
             let outer = crate::player_control::begin_activation(self, p);
+            self.perform(performing(false));
             self.exec(&body.effect, &mut ctx);
+            self.perform(performer);
             self.player_control.current_activation = outer;
             crate::structure::record(a, &src_chars.name, "mana");
             self.mana_ability_resolving = None;
@@ -4448,7 +4513,15 @@ impl Game {
             .collect();
         // (What the costs tap: `TurnHistory::tapped_for_costs`, below.)
         let untapped_before = untapped.clone();
+        // Paying its cost, the ability causes what the payment does (`Game::event_cause`).
+        let performing = Some(crate::event_causes::Performing {
+            obj: Some(id),
+            by: p,
+            paying: true,
+        });
+        let outer = self.perform(performing);
         crate::cast_rules::pay_activation_otherwise(self, p, src, a, &mut cost);
+        self.perform(outer);
         // What it tapped is tapped as the total cost is paid, after mana abilities are
         // activated (CR 601.2g–h): it can't also be sacrificed for mana (Heirloom Epic's
         // rulings), as for convoke (`Game::paid_otherwise`).
@@ -4461,9 +4534,11 @@ impl Game {
         // stays revealed until the ability leaves the stack (CR 701.20a).
         let before = ctx.stack_obj.replace(id);
         ctx.cost_of = Some(crate::rule_statics::payment::CostOf::Ability);
+        let outer = self.perform(performing);
         let paid = self.with_paid_otherwise(&paid_otherwise, |g| {
             g.pay_total_cost(p, &cost, Some(src), &spend, &ctx)
         });
+        self.perform(outer);
         crate::costs_export::paid(
             self,
             paid.as_ref().map_err(|e| e.0.as_str()),

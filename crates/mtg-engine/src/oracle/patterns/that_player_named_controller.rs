@@ -65,10 +65,13 @@ fn names_controller(c: &TriggerCond, sel: &Sel) -> bool {
                 names_other_controller(source)
             }
         }
-        // "~ blocks a creature": the attacking creature; "~ becomes blocked by a
-        // creature": the blocking creature.
-        TriggerCond::BlocksCreature { attacker: f, .. }
-        | TriggerCond::BlockedByCreature { blocker: f, .. } => object && names_other_controller(f),
+        // "~ blocks a creature": the attacking creature is the event's object, and in "a
+        // creature blocks ~" the blocking creature its other object; "~ becomes blocked by
+        // a creature": the blocking creature is the object.
+        TriggerCond::BlocksCreature { blocker, attacker } => {
+            names_other_controller(if object { attacker } else { blocker })
+        }
+        TriggerCond::BlockedByCreature { blocker: f, .. } => object && names_other_controller(f),
         TriggerCond::ZoneChange {
             filter,
             to: Some(ZoneKind::Battlefield),
