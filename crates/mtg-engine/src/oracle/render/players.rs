@@ -1545,6 +1545,10 @@ impl Renderer<'_> {
                 self.target_vars[i].2 = true;
                 self.target_vars[i].1.clone()
             }
+            // "Gain control of target permanent an opponent controls. That opponent ...".
+            PlayerRef::Var(crate::oracle::patterns::that_player_before_control_changed::BEFORE) => {
+                "{alt:that player|that opponent}".into()
+            }
             PlayerRef::Var(_) => "that player".into(),
             // The active player: in an attack trigger, the attacking player (CR 506.2).
             PlayerRef::ActivePlayer if self.attack_trigger => {
