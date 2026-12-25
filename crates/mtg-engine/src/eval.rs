@@ -1139,7 +1139,12 @@ impl Game {
             Filter::Source => ctx.source == Some(id),
             // "Another": not the source, nor the card it became after it left
             // ("When ~ dies, return another target artifact card from your graveyard").
-            Filter::Other => ctx.source.is_none_or(|s| s != id && self.current(s) != id),
+            Filter::Other => ctx.source.is_none_or(|s| {
+                // The source's card where it went is the source; a permanent it came back as
+                // is another one (CR 400.7).
+                let back = |o: ObjectId| self.obj(o).zone == Zone::Battlefield;
+                s != id && (self.current(s) != id || back(s) && back(id))
+            }),
             Filter::In(sel) => self.eval_sel(sel, ctx).contains(&Entity::Object(id)),
             // CR 400.7c, 609.7a: a chosen permanent spell is also the permanent it becomes as
             // it resolves (not the card of a countered one that Desertion puts onto the

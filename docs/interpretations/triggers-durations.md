@@ -652,6 +652,18 @@ effects created by resolving spells and abilities (CR 603, 610, 611). Format and
 - Code: `crates/mtg-engine/src/oracle/patterns/history_filters_4.rs`; `crates/mtg-engine/src/game.rs`.
 - Tests: `tests/rulings/rulesguru_open_players.rs` (`premature_burial_before_its_casters_first_turn_ended`).
 
+## no-spells-cast-last-turn-without-a-last-turn: "If no spells were cast last turn" isn't true in a game's first turn
+- Kind: interpretation
+- Status: provisional
+- Rules: 603.4 "A triggered ability may read “When/Whenever/At [trigger event], if [condition], [effect].” When the trigger event occurs, the ability checks whether the stated condition is true. ..." / 728.1 "One card (Karn Liberated) restarts the game. A game that is restarted immediately ends. ..." / Hinterland Logger: "At the beginning of each upkeep, if no spells were cast last turn, transform this creature."
+- Question: A Werewolf is on the battlefield in the upkeep of the game's first turn (Karn Liberated restarted the game with it in exile, or an effect put it there before the first turn). No turn came before. Were no spells cast last turn?
+- Decision: Provisional (work item xmage-tests-2, Dec 25). No: with no last turn the condition isn't true, and the ability doesn't trigger. A turn without spells after that first one counts as usual.
+- Alternatives: Yes: no spell was cast in a turn that never was, so nothing contradicts the condition (the engine until Dec 25).
+- Why: Three judge answers agree. Nathan Long (NetRep), June 10, 2014 (https://apps.magicjudges.org/forum/topic/10528/): "There is no “last turn” in the restarted game, so the Huntmaster would not transform in the first upkeep of the restarted game." Cranial Insertion, Oct 31, 2011 (https://www.cranial-insertion.com/article/356): "Since there is no previous turn, the game can't positively determine whether there were or weren't any spells cast, so the trigger condition is false." Cranial Insertion, Mar 19, 2012 (https://www.cranial-insertion.com/article/393): "There was no previous turn for its trigger to look at". XMage reads it so too. No rule or ruling covers it. `since-your-last-turn-ended-without-a-last-turn` is another matter: there the turn's end only says from when to count.
+- Affects: the Werewolves of Innistrad, Dark Ascension, Shadows over Innistrad and Eldritch Moon in the first turn of a game, and in Grand Melee the first turn of each turn marker. "A player cast two or more spells last turn" was already false there.
+- Code: `crates/mtg-engine/src/custom.rs` (`no_spells_cast_last_turn`), `crates/mtg-engine/src/game.rs` (`TurnHistory::played`).
+- Tests: `tests/cards/xmage_tests_2.rs` (`a_werewolf_doesnt_transform_in_a_games_first_upkeep`).
+
 ## duration-ended-by-its-own-effect: A "for as long as" effect that breaks its own condition as it applies has begun, and ends at once
 - Kind: interpretation
 - Status: decided

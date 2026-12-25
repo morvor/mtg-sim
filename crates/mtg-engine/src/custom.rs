@@ -455,7 +455,10 @@ pub fn custom_condition(g: &Game, name: &str, ctx: &Ctx) -> bool {
             .iter()
             .any(|(p, s)| *p == you && !g.obj(*s).chars.card_types.contains(CardType::Creature)),
         // Werewolves (the previous turn's history).
-        "no_spells_cast_last_turn" => g.last_turn_history.spells_cast.is_empty(),
+        "no_spells_cast_last_turn" => {
+            // (Before a game's first turn, restarted or not, there was no last turn.)
+            g.last_turn_history.played && g.last_turn_history.spells_cast.is_empty()
+        }
         "a_player_cast_two_spells_last_turn" => {
             let spells = &g.last_turn_history.spells_cast;
             spells

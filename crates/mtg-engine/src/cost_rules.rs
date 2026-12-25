@@ -536,6 +536,20 @@ pub fn choose_payment_ways_for(
             }
             None => g.ask_option(p, source, &format!("How will you pay {s}?"), labels),
         };
+        // A Phyrexian symbol to be paid with mana is a cost of that mana, which an effect may
+        // let the player pay with life in its turn (K'rrik's ruling: "If you choose to pay {B}
+        // this way, K'rrik's ability allows you to pay life rather than pay that mana.").
+        if phyrexian && (1..=options.len()).contains(&pick) {
+            let half = half_symbol(options[pick - 1]);
+            if let (Half::Color(_), Some(n)) = (options[pick - 1], life_instead(half, &life_for)) {
+                let labels = payment_labels(half, &options[pick - 1..pick], Some(n));
+                if g.ask_option(p, source, &format!("How will you pay {half}?"), labels) == 2 {
+                    other_life += n;
+                    mana_as_life += 1;
+                    continue;
+                }
+            }
+        }
         if pick == 0 {
             out.push(s);
         } else if pick <= options.len() {
