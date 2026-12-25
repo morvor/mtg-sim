@@ -2,6 +2,7 @@
 
 use crate::a701_028_071_common::*;
 use mtg_engine::ability::*;
+use mtg_engine::decision::Answer;
 use mtg_engine::testing::*;
 use mtg_engine::types::*;
 use mtg_engine::*;
@@ -72,4 +73,54 @@ fn empower_jace_creates_a_jace_token_if_needed_and_adds_loyalty() {
     assert_eq!(jaces(&t, P1).len(), 1);
     assert_eq!(t.counters(jaces(&t, P1)[0], "loyalty"), 1);
     assert_eq!(t.counters(jace, "loyalty"), 5);
+}
+
+/// Countersculpt: "As an additional cost to cast this spell, behold a Jace or pay {1}. Counter
+/// target spell. Empower Jace 1."
+#[test]
+fn countersculpt_counters_a_spell_and_empowers_jace() {
+    cr!("701.71a", "701.6a", "608.2b");
+    ruling!(
+        "Countersculpt",
+        "You have to put the loyalty counters on your existing Jace planeswalker token."
+    );
+    ruling!("Countersculpt", "If each target chosen is an illegal target as that spell or ability tries to resolve, it won't resolve. You won't empower Jace.");
+    supported("Countersculpt");
+    let untapped_lands = |t: &TestGame| {
+        let lands = t.g.permanents().filter(|o| o.controller == P0 && !o.tapped);
+        lands.filter(|o| o.is(CardType::Land)).count()
+    };
+    let mut t = TestGame::new(2);
+    t.set_step(P1, turn::Step::PrecombatMain);
+    t.lands(P0, "Island", 5);
+    t.lands(P1, "Forest", 4);
+    let bear = t.hand(P1, "Grizzly Bears");
+    let bear = t.cast(P1, bear).go();
+    // With no Jace to behold, {1} is paid: three Islands.
+    let first = t.hand(P0, "Countersculpt");
+    t.cast(P0, first).target(bear).go();
+    assert_eq!(untapped_lands(&t), 2);
+    t.resolve_all();
+    assert!(t.in_graveyard(P1, "Grizzly Bears"));
+    let jace = jaces(&t, P0);
+    assert_eq!(jace.len(), 1);
+    assert_eq!(t.counters(jace[0], "loyalty"), 1);
+    // The Jace token is beheld for the second, and gets its loyalty counter; the third's
+    // target is gone by the time it would resolve.
+    let bear = t.hand(P1, "Grizzly Bears");
+    let bear = t.cast(P1, bear).go();
+    let third = t.hand(P0, "Countersculpt");
+    t.lands(P0, "Island", 2);
+    t.answer(P0, DecisionKind::Option, Answer::Index(0));
+    t.cast(P0, third).target(bear).go();
+    let second = t.hand(P0, "Countersculpt");
+    t.answer(P0, DecisionKind::Option, Answer::Index(0));
+    t.cast(P0, second).target(bear).go();
+    assert_eq!(untapped_lands(&t), 0);
+    t.resolve();
+    assert_eq!(t.graveyard_size(P1), 2);
+    assert_eq!(t.counters(jace[0], "loyalty"), 2);
+    t.resolve_all();
+    assert_eq!(jaces(&t, P0), jace);
+    assert_eq!(t.counters(jace[0], "loyalty"), 2);
 }
