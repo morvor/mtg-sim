@@ -46,13 +46,6 @@ pub struct Ctx {
     /// over, and finds them.
     #[serde(skip)]
     pub arrived_meanwhile: Option<std::ops::Range<u32>>,
-    /// While it's asked whether a card's own "you can't cast this spell unless ..." lets a
-    /// player begin to cast it: that card. The spell must still be legal once it has moved
-    /// to the stack (CR 601.2a, 601.2e, 601.6), so it isn't found among the cards of the
-    /// zone it's cast from: Proft, Sinister Mastermind in a graveyard needs seven *other*
-    /// cards there.
-    #[serde(skip)]
-    pub being_cast: Option<ObjectId>,
     /// Current player in a "for each player" loop.
     pub iter_player: Option<PlayerId>,
     /// Whether the last instruction was done, as "If [a player] [does, doesn't, or can't]"
@@ -150,7 +143,10 @@ pub struct Ctx {
     #[serde(default)]
     pub cost_of: Option<crate::rule_statics::payment::CostOf>,
     /// A card being considered for casting: it will be on the stack as its targets are
-    /// chosen (CR 601.2a, 601.2c), so it isn't a legal target where it is now.
+    /// chosen, its legality checked and its cost determined (CR 601.2a, 601.2c, 601.2e,
+    /// 601.2f), so it isn't a legal target where it is now, nor among the cards of the zone
+    /// it's cast from: Proft, Sinister Mastermind in a graveyard needs seven *other* cards
+    /// there.
     #[serde(default)]
     pub casting_card: Option<ObjectId>,
     /// Filters are evaluated to judge a target's legality, as it's chosen (CR 601.2c,
@@ -205,10 +201,13 @@ pub struct EntryMods {
     pub graveyard_instead: bool,
 }
 
-/// 1 if the card whose casting is considered ([`Ctx::being_cast`]) is in `zone`, a zone
+/// 1 if the card whose casting is considered ([`Ctx::casting_card`]) is in `zone`, a zone
 /// whose cards are counted without it.
 fn being_cast_from(g: &Game, ctx: &Ctx, zone: Zone) -> i64 {
-    i64::from(ctx.being_cast.is_some_and(|c| g.obj(c).zone == zone))
+    i64::from(ctx.casting_card.is_some_and(|c| {
+        // (It may have been taken off the zone's list already, see `Game::with_card_gone`.)
+        g.obj(c).zone == zone && g.zone_objects(zone).contains(&c)
+    }))
 }
 
 impl Ctx {
@@ -1468,7 +1467,7 @@ impl Game {
         }
         let there = |id: &ObjectId| {
             let new = ctx.arrived_meanwhile.as_ref();
-            new.is_none_or(|new| !new.contains(&id.0)) && ctx.being_cast != Some(*id)
+            new.is_none_or(|new| !new.contains(&id.0))
         };
         // "All cards from target player's hand and graveyard": several zones.
         if f.zone().is_none() {
@@ -2054,7 +2053,7 @@ impl Game {
                 self.player(p)
                     .graveyard
                     .iter()
-                    .filter(|o| ctx.being_cast != Some(**o) && self.matches(**o, f, ctx))
+                    .filter(|o| ctx.casting_card != Some(**o) && self.matches(**o, f, ctx))
                     .count() as i64
             }),
             Value::EventAmount => ctx.event.as_ref().map_or(0, |e| e.amount as i64),

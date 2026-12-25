@@ -19,7 +19,7 @@ use mtg_engine::*;
 
 #[test]
 fn empowering_jace_creates_the_token_and_puts_n_counters_on_it() {
-    cr!("701.71a", "111.10");
+    cr!("701.71a", "111.4");
     ruling!(
         "Academic Ascent",
         "To empower Jace N, if you don't control a Jace planeswalker token, create a blue Jace planeswalker token with 0 loyalty"
@@ -277,7 +277,7 @@ fn jaces_machinations_keeps_one_loyalty_activation_a_turn() {
 
 #[test]
 fn way_of_the_mind_sculptor_draws_before_the_loyalty_ability_resolves() {
-    cr!("603.3b", "608.1", "606.4");
+    cr!("603.3", "608.1", "606.4");
     ruling!(
         "Way of the Mind Sculptor",
         "You will draw the card before the loyalty ability that you activated resolves."
@@ -354,7 +354,7 @@ fn way_of_the_pyromancers_loyalty_ability_isnt_a_mana_ability() {
 
 #[test]
 fn ajani_unrelentings_cadet_is_there_for_the_ability_that_made_it() {
-    cr!("603.3b", "611.2c", "606.4");
+    cr!("603.3", "611.2c", "606.4");
     ruling!(
         "Ajani Unrelenting",
         "The creature token created by Ajani's first ability will always enter the battlefield before the loyalty ability that caused it to trigger resolves. Importantly, this means that if you activate his first loyalty ability, the token created will get +1/+0 and gain haste until end of turn."

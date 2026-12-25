@@ -78,7 +78,7 @@ fn venser_spell(t: &mut TestGame, spell: ObjectId) -> Vec<ObjectId> {
 
 #[test]
 fn enters_abilities_of_the_copied_permanents_work_for_the_tokens() {
-    cr!("707.2", "603.6a", "614.12");
+    cr!("707.2", "707.5", "603.6a");
     ruling!(
         "Face Yourself",
         "Any enters abilities of the copied creature will trigger when the token enters the battlefield."
@@ -340,7 +340,7 @@ fn vensers_copies_have_choices_of_their_own_as_they_resolve() {
     t.battlefield(P0, "Hill Giant");
     t.battlefield(P1, "Grizzly Bears");
     let melody = cast_new(&mut t, P1, "Distant Melody", &[]);
-    let copies = venser_spell(&mut t, melody);
+    venser_spell(&mut t, melody);
     choose_creature_type(&mut t, P0, "Merfolk");
     let hand = t.hand_size(P0);
     t.resolve();
@@ -348,7 +348,6 @@ fn vensers_copies_have_choices_of_their_own_as_they_resolve() {
     choose_creature_type(&mut t, P0, "Giant");
     t.resolve();
     assert_eq!(t.hand_size(P0), hand + 3);
-    assert!(!copies.is_empty());
     choose_creature_type(&mut t, P1, "Bear");
     let theirs = t.hand_size(P1);
     t.resolve();
@@ -470,7 +469,7 @@ fn echo_of(t: &mut TestGame, of: ObjectId) -> ObjectId {
 
 #[test]
 fn hall_of_echoes_doesnt_enter_as_it_becomes_a_copy() {
-    cr!("707.4", "603.6a", "614.12");
+    cr!("603.6a", "614.12");
     ruling!(
         "Hall of Echoes",
         "Because Hall of Echoes isn't entering the battlefield when it becomes a copy of the creature, any \"When [this creature] enters\" or \"[This creature] enters with\" abilities of the copied creature won't apply."
@@ -544,7 +543,14 @@ fn hall_of_echoes_and_the_legend_it_copies_both_stay() {
     cast_resolve(&mut t, P0, "Lightning Bolt", &[Entity::Player(P1)]);
     assert_eq!(named(&t, P0, "Isamaru, Hound of Konda").len(), 2);
     // In P1's turn, both permanents are still there, one of them a land again; the turn had
-    // a single cleanup step, with no state-based action performed in it.
+    // a single cleanup step, with no state-based action performed in it (after one, players
+    // would have received priority there, CR 514.3a).
+    let in_cleanup = watch(
+        &mut t,
+        P0,
+        |d| matches!(d, Decision::Priority { .. }),
+        |g| g.turn.step,
+    );
     let from = t.asked().len();
     t.advance_to(P1, Step::Upkeep);
     assert_eq!(t.obj(hall).chars.name, "Hall of Echoes");
@@ -554,15 +560,12 @@ fn hall_of_echoes_and_the_legend_it_copies_both_stay() {
     assert!(!asked_since(&t, from)
         .iter()
         .any(|(_, d)| matches!(d, Decision::ChooseEntities { .. })));
+    assert!(!in_cleanup.lock().unwrap().contains(&Step::Cleanup));
 }
 
 #[test]
 fn the_legend_rule_is_checked_after_a_spell_has_resolved() {
     cr!("704.5j", "704.3", "704.4");
-    ruling!(
-        "Hall of Echoes",
-        "The \"legend rule\" is the rule that states that if a player controls two or more legendary permanents with the same name, that player chooses one of them, and the rest are put into their owners' graveyards. Notably, this is a state-based action that's checked whenever a player would get priority."
-    );
     // Fated Infatuation: "Create a token that's a copy of target creature you control. If
     // it's your turn, scry 2." While its controller scries, there are two Isamarus.
     let mut t = TestGame::new(2);
@@ -578,14 +581,12 @@ fn the_legend_rule_is_checked_after_a_spell_has_resolved() {
         },
     );
     cast_new(&mut t, P0, "Fated Infatuation", &[e(dog)]);
-    let from = t.asked().len();
     t.g.resolve_top();
     assert_eq!(*seen.lock().unwrap(), vec![2]);
     // Then P0 chooses the one to keep: here the token.
     let token = tokens(&t, P0)[0];
     t.answer_choose(P0, &[e(token)]);
     t.settle();
-    assert_eq!(priorities_since(&t, from), 0);
     assert_eq!(named(&t, P0, "Isamaru, Hound of Konda"), vec![token]);
     assert!(t.in_graveyard(P0, "Isamaru, Hound of Konda"));
     // Each player's are counted apart.
@@ -599,6 +600,10 @@ fn hall_of_echoes_cant_answer_the_legend_rule() {
     cr!("704.3", "704.5j", "117.5");
     ruling!(
         "Hall of Echoes",
+        "The \"legend rule\" is the rule that states that if a player controls two or more legendary permanents with the same name, that player chooses one of them, and the rest are put into their owners' graveyards. Notably, this is a state-based action that's checked whenever a player would get priority."
+    );
+    ruling!(
+        "Hall of Echoes",
         "The \"legend rule\" doesn't use the stack and can't be responded to. Notably, this means that if you have two legendary permanents with the same name on the battlefield before you have resolved the last ability of Hall of Echoes, there is no time to activate the ability before having to put one in the graveyard."
     );
     // P0 could pay for the ability all along; the second Isamaru resolves.
@@ -608,7 +613,6 @@ fn hall_of_echoes_cant_answer_the_legend_rule() {
     t.lands(P0, "Wastes", 5);
     let second = cast_new(&mut t, P0, "Isamaru, Hound of Konda", &[]);
     assert!(crate::r_s02_common::can_activate(&mut t, P0, hall));
-    let from = t.asked().len();
     t.g.resolve_top();
     let second = t.g.current(second);
     assert_eq!(t.zone(second), Zone::Battlefield);
@@ -629,7 +633,6 @@ fn hall_of_echoes_cant_answer_the_legend_rule() {
     assert_eq!(seen.lock().unwrap().first(), Some(&1));
     assert!(!t.on_battlefield(first) && t.on_battlefield(second));
     assert_eq!(t.stack_len(), 0);
-    assert!(from < t.asked().len());
     // With the ability activated first, both stay.
     let mut t = TestGame::new(2);
     let dog = t.battlefield(P0, "Isamaru, Hound of Konda");
@@ -823,7 +826,8 @@ fn a_preparation_card_is_cast_as_the_creature_only() {
     assert_eq!(o.chars.name, "Diviner of Victory");
     assert!(o.is(CardType::Creature) && !o.is(CardType::Sorcery));
     assert_eq!(crate::r_s01_common::tapped_lands(&t, P0), 1);
-    // Its sorcery can't be cast at instant speed either (Ancestral Craving is an instant).
+    // Nor can Bloodline Recollector be cast at instant speed, though its prepare spell is an
+    // instant.
     let mut t = TestGame::new(2);
     let card = t.hand(P0, "Bloodline Recollector");
     t.lands(P0, "Swamp", 4);

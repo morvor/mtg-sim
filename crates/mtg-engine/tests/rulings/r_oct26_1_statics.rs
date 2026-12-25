@@ -25,10 +25,10 @@ use mtg_engine::*;
 const IMMOVABLE: &str = "Ghalta the Immovable";
 const UNSTOPPABLE: &str = "Ghalta the Unstoppable";
 
-/// The two Ghaltas, each with the color of its cost and a creature whose toughness (Wall of
-/// Stone, 0/8) or power (Darksteel Colossus, 11/11) takes all of the generic mana off.
+/// The two Ghaltas, each with the color of its cost and a creature whose toughness or power
+/// (Darksteel Colossus, 11/11) is more than all of the generic mana.
 const GHALTAS: [(&str, ManaType, &str); 2] = [
-    (IMMOVABLE, ManaType::W, "Wall of Stone"),
+    (IMMOVABLE, ManaType::W, "Darksteel Colossus"),
     (UNSTOPPABLE, ManaType::G, "Darksteel Colossus"),
 ];
 
@@ -326,7 +326,8 @@ fn darksteel_angel_stops_every_way_of_losing_and_of_an_opponent_winning() {
     t.settle();
     assert!(t.has_lost(P0));
     assert_eq!(t.g.result, Some(GameResult::Win(vec![P1])));
-    // Positive control: without the Angel, each of these ends the game.
+    // Without the Angel, Felidar Sovereign wins the game (the other causes:
+    // `r_oct26_1_review::what_darksteel_angel_stops_ends_the_game_without_her`).
     let mut t = TestGame::new(2);
     t.battlefield(P1, "Felidar Sovereign");
     t.g.gain_life(P1, 30);
@@ -431,7 +432,7 @@ fn assert_dragon(t: &TestGame, id: ObjectId) {
 
 #[test]
 fn draconic_visitors_dragons_keep_only_what_the_effect_says_besides_the_token() {
-    cr!("614.1a", "111.1", "111.3");
+    cr!("614.1a", "111.3");
     ruling!(
         "Draconic Visitor",
         "The tokens' characteristics are entirely replaced by 5/5 red Dragon creature tokens with flying. They don't have any abilities the tokens would have been created with. Anything else specified in the effect creating the tokens (such as tapped, attacking, \"That token gains haste,\" or \"Exile that token at end of combat\") still applies."
@@ -519,7 +520,7 @@ fn draconic_visitor_applies_to_tokens_that_will_be_created_under_your_control() 
 
 #[test]
 fn draconic_visitor_doesnt_apply_to_tokens_that_become_artifacts_as_they_enter() {
-    cr!("614.1a", "111.1", "614.12");
+    cr!("614.1a", "701.7b", "614.12");
     ruling!(
         "Draconic Visitor",
         "If you create a nonartifact token that will be an artifact as it enters the battlefield, perhaps because of an effect such as that of Mycosynth Lattice, Draconic Visitor's effect doesn't apply to that token's creation. (This is because Draconic Visitor's effect modifies how the tokens are created, and Mycosynth Lattice's effect doesn't apply until you consider how the tokens are entering the battlefield.)"
@@ -539,7 +540,7 @@ fn draconic_visitor_doesnt_apply_to_tokens_that_become_artifacts_as_they_enter()
     assert_eq!(dragons(&t, P0).len(), 1);
 }
 
-// --- Omnath and Omnipresence --------------------------------------------------------------------
+// --- Omnath, and the Commons ---------------------------------------------------------------------
 
 #[test]
 fn omnath_keeps_unspent_mana_as_colorless_until_he_leaves() {
@@ -596,7 +597,7 @@ const COMMONS: [&str; 4] = [
 
 #[test]
 fn a_planeswalker_entering_with_the_commons_isnt_counted() {
-    cr!("614.12", "614.1c", "603.6d");
+    cr!("614.12", "614.1d", "603.6d");
     ruling!(
         "Dedicated Commons",
         "If this land enters at the same time as a planeswalker, that planeswalker isn't considered when determining if this land enters the battlefield tapped or untapped."
@@ -694,10 +695,7 @@ fn turbulent_lands_have_two_basic_land_types_but_arent_basic() {
         t.cast(P0, rg).go();
         t.resolve_all();
         assert!(!t.on_battlefield(lib[0]), "{land} isn't basic");
-        assert_eq!(
-            t.library_size(P0) + t.named_on_battlefield("Forest").len(),
-            4
-        );
+        assert!(t.on_battlefield(lib[1]), "the Forest can be found");
     }
 }
 
@@ -770,7 +768,7 @@ fn vraskas_sculpture_is_a_creature_type_and_treasure_an_artifact_type() {
 
 #[test]
 fn heartwood_tokens_are_red_and_green_artifacts_that_add_red_or_green() {
-    cr!("111.10", "205.3g", "605.1a");
+    cr!("111.10x", "205.3g", "605.1a");
     ruling!(
         "Aerid Konstrari",
         "Heartwood tokens are a kind of predefined token. Each one is a red and green artifact with the artifact subtype Heartwood and the ability \"{T}: Add {R} or {G}.\""

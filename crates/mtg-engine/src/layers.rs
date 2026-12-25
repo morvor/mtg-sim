@@ -833,17 +833,35 @@ impl Game {
         // A flipped permanent copying a flip card has its alternative
         // characteristics, an unflipped one its normal ones, whatever the status of what
         // it copies (CR 707.3, 110.5c).
-        let mut v = if self.objects[t.0 as usize].flipped {
+        let v = if self.objects[t.0 as usize].flipped {
             crate::flip::flipped_copy_values(values).unwrap_or_else(|| values.clone())
         } else {
             crate::flip::unflipped_copy_values(values).unwrap_or_else(|| values.clone())
         };
+        let own_color = self.objects[t.0 as usize].chars.colors;
+        let ctx = Ctx::new(source, controller);
+        self.objects[t.0 as usize].chars =
+            self.copied_with_exceptions(v, exceptions, eff_id, &ctx, t, Some(own_color));
+    }
+
+    /// The copiable values `v` of a copy effect with its exceptions applied, which are part of
+    /// the copy's own copiable values (CR 707.9b). `t`: the copy, or what's copied while there
+    /// is no copy yet; `own_color`: the colors the copy has without the effect.
+    pub(crate) fn copied_with_exceptions(
+        &self,
+        mut v: Characteristics,
+        exceptions: &[Modification],
+        eff_id: u32,
+        ctx: &Ctx,
+        t: ObjectId,
+        own_color: Option<ColorSet>,
+    ) -> Characteristics {
+        let values = v.clone();
         v.abilities = v
             .abilities
             .iter()
             .map(|a| copied_ability(a, eff_id))
             .collect();
-        let ctx = Ctx::new(source, controller);
         crate::copy::drop_overridden_cdas(&mut v, exceptions);
         for m in exceptions {
             // "except it doesn't copy that creature's color": the object retains the color
@@ -852,10 +870,10 @@ impl Game {
             // 613.7), worked out again each time, so an earlier copy effect that ends
             // stops coloring it (CR 613.1, 514.2).
             if matches!(m, Modification::KeepsOwnColor) {
-                v.colors = self.objects[t.0 as usize].chars.colors;
+                v.colors = own_color.unwrap_or(v.colors);
                 continue;
             }
-            apply_mod(&mut v, m, self, &ctx, t);
+            apply_mod(&mut v, m, self, ctx, t);
         }
         // A copy exception can't give power and toughness to a copy that isn't a
         // creature in its copiable values when what it copies has none (a Vehicle
@@ -865,8 +883,8 @@ impl Game {
             v.power = None;
             v.toughness = None;
         }
-        drop_ungainable_subtypes(&mut v, values);
-        self.objects[t.0 as usize].chars = v;
+        drop_ungainable_subtypes(&mut v, &values);
+        v
     }
 
     pub fn is_live(&self, id: ObjectId) -> bool {
@@ -1984,8 +2002,9 @@ impl Game {
                 // during your turn": "you" is the player who would cast it (CR 109.5), not
                 // the card's owner while it's in a hidden or public zone, so the condition
                 // is checked for each player and the restriction applies to those it holds
-                // for. The spell must be legal once it has moved to the stack (CR 601.2e,
-                // 601.6), so the card isn't among the cards of the zone it's cast from.
+                // for. It must be legal both as the player begins to cast it (CR 601.3) and
+                // once it has moved to the stack (CR 601.2e, 601.6), when it isn't among the
+                // cards of the zone it was cast from.
                 if let (
                     Some(c),
                     StaticEffect::Restriction(Restriction::CantCast {
@@ -1995,9 +2014,10 @@ impl Game {
                 ) = (&s.condition, &s.effect)
                 {
                     for p in self.player_ids() {
-                        let mut ctx = Ctx::new(Some(id), p);
-                        ctx.being_cast = (o.zone != Zone::Stack).then_some(id);
-                        if self.eval_cond(c, &ctx) {
+                        let begun = Ctx::new(Some(id), p);
+                        let mut proposed = begun.clone();
+                        proposed.casting_card = (o.zone != Zone::Stack).then_some(id);
+                        if self.eval_cond(c, &begun) || self.eval_cond(c, &proposed) {
                             crate::structure::record(a, &o.chars.name, "static");
                             st.restrictions.push((
                                 id,

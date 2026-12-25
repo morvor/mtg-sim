@@ -1,17 +1,18 @@
 //! What the review of rulings-oct26-1 added to its tests: Proft cast by every route to the
 //! stack, Draconic Visitor with effects that change, grant to or copy the tokens, Darksteel
-//! Angel's controls, and the halves of a few rulings the first tests left out.
+//! Angel's controls, the halves of a few rulings the first tests left out, and the engine bugs
+//! it found.
 
 use crate::r_oct26_1_common::*;
 use crate::r_p108_common::two_headed_giant;
-use crate::r_s01_common::{supported, tokens};
+use crate::r_s01_common::{custom_card, supported, tokens};
 use crate::r_s02_common::{can_cast, destroy};
 use crate::r_s04_common::add_mana;
 use crate::r_s05_common::{enter, move_to};
 use crate::r_s06_common::activate_containing;
 use crate::r_s07_common::has_kw;
 use crate::r_s08_common::legal_cast_methods;
-use crate::r_s25_common::abilities_from;
+use crate::r_s25_common::{abilities_from, cast_new};
 use mtg_engine::decision::Answer;
 use mtg_engine::game::GameResult;
 use mtg_engine::keywords::KeywordKind;
@@ -522,4 +523,364 @@ fn roiling_canopy_doesnt_trigger_for_the_fifth_forest() {
     assert_eq!(abilities_from(&t, canopy).len(), 1);
     t.resolve_all();
     assert_eq!(t.pt(bears), (5, 5));
+}
+
+/// The first step of casting a spell is to move it to the stack (CR 601.2a); its total cost
+/// is determined after that. A creature that's bigger with fewer cards in its controller's
+/// hand (Gathan Raiders, Carnage Interpreter) has grown by then, and the legal actions must
+/// offer the spell at that cost.
+#[test]
+fn a_spell_is_offered_for_what_it_costs_once_its_card_has_left_the_hand() {
+    cr!("601.2a", "601.2f");
+    ruling!(
+        "Orysa, Tide Choreographer",
+        "The first step of casting a spell is to move it to the stack. If this causes the total toughness of creatures you control to change (perhaps because you control a creature whose toughness is determined by the number of cards in your hand), that new toughness will be used to determine whether or not the cost reduction from Orysa's first ability applies."
+    );
+    // The spell, a land and how many of them pay for it, the creatures, and how many other
+    // cards are in hand.
+    for (name, land, n, creatures, others) in [
+        (
+            "Ghalta the Immovable",
+            "Plains",
+            4,
+            vec!["Gathan Raiders"],
+            0,
+        ),
+        (
+            "Ghalta the Unstoppable",
+            "Forest",
+            4,
+            vec!["Gathan Raiders"],
+            0,
+        ),
+        (
+            "Ghalta, Primal Hunger",
+            "Forest",
+            7,
+            vec!["Carnage Interpreter"],
+            1,
+        ),
+        (
+            "Orysa, Tide Choreographer",
+            "Island",
+            2,
+            vec!["Gathan Raiders", "Serra Angel", "Grizzly Bears"],
+            0,
+        ),
+    ] {
+        for lands in [n - 1, n] {
+            let mut t = TestGame::new(2);
+            for c in &creatures {
+                t.battlefield(P0, c);
+            }
+            let s = t.hand(P0, name);
+            for _ in 0..others {
+                t.hand(P0, "Darksteel Colossus");
+            }
+            t.lands(P0, land, lands);
+            let listed = can_cast(&mut t, P0, s, CastMethod::Normal);
+            assert_eq!(
+                t.cast(P0, s).try_go().is_ok(),
+                lands == n,
+                "{name}, {lands}"
+            );
+            assert_eq!(listed, lands == n, "{name} listed with {lands} lands");
+        }
+    }
+}
+
+/// Bolt Bend: "This spell costs {3} less to cast if you control a creature with power 4 or
+/// greater." With one other card in hand, Carnage Interpreter is 5/5.
+#[test]
+fn bolt_bend_is_offered_for_one_mana_with_carnage_interpreter() {
+    cr!("601.2a", "601.2f");
+    let mut t = TestGame::new(2);
+    t.battlefield(P0, "Carnage Interpreter");
+    let bend = t.hand(P0, "Bolt Bend");
+    t.hand(P0, "Darksteel Colossus");
+    t.lands(P0, "Mountain", 1);
+    let bolt = cast_new(&mut t, P1, "Lightning Bolt", &[P0.into()]);
+    let listed = can_cast(&mut t, P0, bend, CastMethod::Normal);
+    t.cast(P0, bend).target(e(bolt)).go();
+    assert!(listed);
+}
+
+/// Targets are chosen after the card has moved, too (CR 601.2c).
+#[test]
+fn a_spell_is_offered_for_a_target_that_becomes_legal_as_its_card_leaves_the_hand() {
+    cr!("601.2a", "601.2c");
+    // Reprisal ("Destroy target creature with power 4 or greater."), the last card in hand,
+    // and Guul Draz Specter ("gets +3/+3 as long as an opponent has no cards in hand").
+    // Defeat ("Destroy target creature with power 2 or less."), one of three, and Adamaro,
+    // First to Desire (the number of cards in the hand of the opponent with the most).
+    for (spell, land, others, creature) in [
+        ("Reprisal", "Plains", 0, "Guul Draz Specter"),
+        ("Defeat", "Swamp", 2, "Adamaro, First to Desire"),
+    ] {
+        let mut t = TestGame::new(2);
+        let c = t.battlefield(P1, creature);
+        let s = t.hand(P0, spell);
+        for _ in 0..others {
+            t.hand(P0, "Darksteel Colossus");
+        }
+        t.lands(P0, land, 2);
+        let listed = can_cast(&mut t, P0, s, CastMethod::Normal);
+        t.cast(P0, s).target(e(c)).go();
+        t.resolve_all();
+        assert!(!t.on_battlefield(c), "{creature}");
+        assert!(listed, "{spell} listed");
+    }
+}
+
+/// Avatar of Will: "If an opponent has no cards in hand, this spell costs {6} less to cast."
+/// Cast from an opponent's hand with Sen Triplets, its last card, it isn't in that hand as
+/// its cost is determined.
+#[test]
+fn avatar_of_will_doesnt_count_itself_in_an_opponents_hand() {
+    cr!("601.2a", "601.2f");
+    let mut t = TestGame::new(2);
+    t.battlefield(P0, "Sen Triplets");
+    let avatar = t.hand(P1, "Avatar of Will");
+    t.advance_to(P0, Step::Upkeep);
+    t.answer_targets(P0, &[Entity::Player(P1)]);
+    t.resolve_all();
+    t.advance_to(P0, Step::PrecombatMain);
+    let avatar = t.g.current(avatar);
+    let hand = t.g.player(P1).hand.clone();
+    for c in hand.into_iter().filter(|c| *c != avatar) {
+        move_to(&mut t, c, Zone::Library(P1));
+    }
+    t.lands(P0, "Island", 2);
+    let listed = can_cast(&mut t, P0, avatar, CastMethod::Normal);
+    t.cast(P0, avatar).go();
+    assert!(listed);
+}
+
+/// Leonardo, Sewer Samurai: "During your turn, you may cast creature spells with power or
+/// toughness 1 or less from your graveyard." It's the resulting spell that must have that
+/// power (CR 406.3b says so of cards in exile; Thundermane Dragon's ruling, "if the resulting
+/// spell is a creature spell with power 4 or greater"), and on the stack Boneyard Wurm and
+/// Tarmogoyf don't count themselves.
+#[test]
+fn a_permission_for_small_creature_spells_judges_the_resulting_spell() {
+    cr!("601.2a", "601.3", "604.3");
+    interp!("permission-judges-defined-power-on-the-stack");
+    for (card, others, pt) in [
+        ("Boneyard Wurm", vec![], Some((0, 0))),
+        ("Boneyard Wurm", vec!["Grizzly Bears"], Some((1, 1))),
+        ("Boneyard Wurm", vec!["Grizzly Bears", "Hill Giant"], None),
+        ("Tarmogoyf", vec!["Island"], Some((1, 2))),
+        ("Tarmogoyf", vec!["Island", "Grizzly Bears"], None),
+    ] {
+        let mut t = TestGame::new(2);
+        t.battlefield(P0, "Leonardo, Sewer Samurai");
+        let c = t.graveyard(P0, card);
+        for o in &others {
+            t.graveyard(P0, o);
+        }
+        t.lands(P0, "Forest", 2);
+        let listed = can_cast(&mut t, P0, c, CastMethod::Normal);
+        assert_eq!(listed, pt.is_some(), "{card} with {others:?}");
+        let spell = t.cast(P0, c).try_go().ok().map(|s| t.pt(s));
+        assert_eq!(spell, pt, "{card} with {others:?}");
+    }
+}
+
+/// "Cast this spell only if you have one or fewer cards in hand": with two, a rule or effect
+/// prohibits beginning to cast it (CR 601.3), though the hand has one card once it's on the
+/// stack. (No printed card has such a restriction.)
+#[test]
+fn a_restriction_holds_as_casting_begins_as_well_as_once_proposed() {
+    cr!("601.3", "601.2e");
+    let imp = custom_card(
+        "Last Resort Imp",
+        "Creature — Imp",
+        "{B}",
+        Some((2, 2)),
+        "Cast this spell only if you have one or fewer cards in hand.",
+    );
+    for others in [0, 1, 2] {
+        let mut t = TestGame::new(2);
+        let c = t.custom(P0, imp.clone(), Zone::Hand(P0));
+        for _ in 0..others {
+            t.hand(P0, "Forest");
+        }
+        add_mana(&mut t, P0, ManaType::B, 1);
+        let listed = can_cast(&mut t, P0, c, CastMethod::Normal);
+        assert_eq!(listed, others == 0, "{others} others");
+        assert_eq!(
+            t.cast(P0, c).try_go().is_ok(),
+            others == 0,
+            "{others} others"
+        );
+    }
+}
+
+/// What a copy effect's "except ..." says is part of the token's copiable values (CR 707.9b),
+/// so of the characteristics it's created with (CR 701.7a), unlike an effect such as Mycosynth
+/// Lattice's (CR 701.7b): "if one or more [kind of] tokens would be created" must see it.
+#[test]
+fn a_copys_exceptions_are_part_of_what_the_token_is_created_as() {
+    cr!("701.7a", "701.7b", "707.9b");
+    ruling!(
+        "Saheeli Rai",
+        "The token is an artifact in addition to its other types. This is a copiable value of the token that other effects may copy."
+    );
+    // "a copy of target artifact or creature you control, except it's an artifact in addition
+    // to its other types"
+    let saheeli: fn(&mut TestGame) = |t| {
+        let giant = t.battlefield(P0, "Hill Giant");
+        let saheeli = t.battlefield(P0, "Saheeli Rai");
+        set_loyalty(t, saheeli, 3);
+        use_loyalty(t, P0, saheeli, -2, &[e(giant)]);
+        t.resolve_all();
+    };
+    // "a copy of target noncreature artifact you control, except its name is Mishra's Warform
+    // and it's a 4/4 Construct artifact creature in addition to its other types"
+    let mishra: fn(&mut TestGame) = |t| {
+        t.battlefield(P0, "Mishra, Eminent One");
+        let ring = t.battlefield(P0, "Sol Ring");
+        t.answer_targets(P0, &[e(ring)]);
+        t.advance_to(P0, Step::BeginningOfCombat);
+        t.resolve_all();
+    };
+    // "a copy of that card, except it's an enchantment and loses all other card types"
+    let myrkul: fn(&mut TestGame) = |t| {
+        t.battlefield(P0, "Myrkul, Lord of Bones");
+        let dies = t.battlefield(P0, "Ornithopter");
+        t.answer_yes(P0, true);
+        t.g.destroy(dies, None);
+        t.resolve_all();
+    };
+    // "a copy of that creature, except it's a Food artifact with [...] and it loses all other
+    // card types"
+    let shelob: fn(&mut TestGame) = |t| {
+        t.battlefield(P0, "Shelob, Child of Ungoliant");
+        let spider = t.battlefield(P0, "Giant Spider");
+        let giant = t.battlefield(P1, "Hill Giant");
+        t.g.deal_damage(spider, e(giant), 1, false);
+        t.g.flush_events();
+        t.resolve_all();
+    };
+    type Play = fn(&mut TestGame);
+    let cases: [(&str, Play, &[&str]); 8] = [
+        // Artifact tokens.
+        ("Draconic Visitor", saheeli, &["Dragon Token"]),
+        (
+            "Stridehangar Automaton",
+            saheeli,
+            &["Hill Giant", "Thopter Token"],
+        ),
+        ("Draconic Visitor", myrkul, &["Ornithopter"]),
+        // Creature tokens.
+        ("Divine Visitation", mishra, &["Angel Token"]),
+        (
+            "Queen Allenal of Ruadach",
+            mishra,
+            &["Mishra's Warform", "Soldier Token"],
+        ),
+        ("Divine Visitation", myrkul, &["Ornithopter"]),
+        ("Queen Allenal of Ruadach", myrkul, &["Ornithopter"]),
+        // Food tokens.
+        (
+            "Academy Manufactor",
+            shelob,
+            &["Clue Token", "Food Token", "Treasure Token"],
+        ),
+    ];
+    let mut wrong = Vec::new();
+    for (replacer, play, expected) in cases {
+        let mut t = TestGame::new(2);
+        t.battlefield(P0, replacer);
+        play(&mut t);
+        let mut made: Vec<String> = tokens(&t, P0)
+            .into_iter()
+            .map(|id| t.obj(id).chars.name.to_string())
+            .collect();
+        made.sort();
+        if made != expected {
+            wrong.push(format!("{replacer}: {made:?} instead of {expected:?}"));
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+/// "Those tokens plus an additional Thopter token are created instead": the modified event is
+/// one creation of two kinds of tokens, and another effect that adds a token gets one
+/// opportunity to affect it (CR 614.5), as with Bestial Menace's three kinds; so do the
+/// three kinds Academy Manufactor makes of one.
+#[test]
+fn a_second_effect_that_adds_a_token_adds_one_to_the_whole_creation() {
+    cr!("614.5", "616.1f", "616.2");
+    interp!("for-each-tokens-counters-life-one-event");
+    let cases: [([&str; 2], &[&str]); 4] = [
+        (
+            ["Stridehangar Automaton", "Stridehangar Automaton"],
+            &["Clue Token", "Thopter Token", "Thopter Token"],
+        ),
+        (
+            ["Worldwalker Helm", "Stridehangar Automaton"],
+            &["Clue Token", "Map Token", "Thopter Token"],
+        ),
+        (
+            ["Peregrin Took", "Stridehangar Automaton"],
+            &["Clue Token", "Food Token", "Thopter Token"],
+        ),
+        (
+            ["Academy Manufactor", "Stridehangar Automaton"],
+            &[
+                "Clue Token",
+                "Food Token",
+                "Thopter Token",
+                "Treasure Token",
+            ],
+        ),
+    ];
+    let mut wrong = Vec::new();
+    for (effects, expected) in cases {
+        // Whichever is applied first.
+        for first in [0, 1] {
+            let mut t = TestGame::new(2);
+            for name in effects {
+                t.battlefield(P0, name);
+            }
+            t.answer(P0, DecisionKind::Replacement, Answer::Index(first));
+            enter(&mut t, P0, "Thraben Inspector");
+            t.resolve_all();
+            let mut made: Vec<String> = tokens(&t, P0)
+                .into_iter()
+                .map(|id| t.obj(id).chars.name.to_string())
+                .collect();
+            made.sort();
+            if made != expected {
+                wrong.push(format!("{effects:?}, {first}: {made:?}"));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+/// Xorn: "... instead create those tokens plus an additional Treasure token." The additional
+/// one is the predefined token (CR 111.10a), whatever else the others are: with Vraska's 1/1
+/// Sculpture Treasure, an ordinary Treasure.
+#[test]
+fn an_additional_treasure_token_is_an_ordinary_one() {
+    cr!("111.10", "111.10a", "614.1a");
+    for adder in ["Xorn", "Jolene, the Plunder Queen"] {
+        let mut t = TestGame::new(2);
+        t.battlefield(P0, adder);
+        t.battlefield(P0, "Vraska, Soul of Stone");
+        cast_resolve(&mut t, P0, "Divination", &[]);
+        let treasures: Vec<bool> = tokens(&t, P0)
+            .into_iter()
+            .filter(|id| t.obj(*id).chars.has_subtype("Treasure"))
+            .map(|id| t.obj(id).is(CardType::Creature))
+            .collect();
+        assert_eq!(treasures.len(), 2, "{adder}");
+        let creatures = treasures.iter().filter(|c| **c).count();
+        assert_eq!(
+            creatures, 1,
+            "{adder}: one Sculpture and one ordinary Treasure"
+        );
+    }
 }

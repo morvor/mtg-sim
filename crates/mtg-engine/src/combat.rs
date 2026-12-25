@@ -4885,8 +4885,8 @@ pub fn combat_timing_ok(g: &Game, t: CombatTiming) -> bool {
 }
 
 /// Whether the card's own "cast this spell only ..." restrictions allow casting it now
-/// (CR 506.8, 601.3), as they must again once it's on the stack (CR 601.2e): a card still
-/// where it's cast from doesn't count itself among the cards there.
+/// (CR 506.8, 601.3), as they must again once it's on the stack (CR 601.2e, 601.6), where it
+/// doesn't count among the cards of the zone it was cast from.
 pub fn spell_cast_restrictions_ok(
     g: &Game,
     p: PlayerId,
@@ -4896,9 +4896,10 @@ pub fn spell_cast_restrictions_ok(
     chars.abilities.iter().all(|a| match &a.kind {
         AbilityKind::Static(s) => match &s.effect {
             StaticEffect::CastOnlyIf(c) => {
-                let mut ctx = Ctx::new(Some(card), p);
-                ctx.being_cast = (g.obj(card).zone != Zone::Stack).then_some(card);
-                g.eval_cond(c, &ctx)
+                let begun = Ctx::new(Some(card), p);
+                let mut proposed = begun.clone();
+                proposed.casting_card = (g.obj(card).zone != Zone::Stack).then_some(card);
+                g.eval_cond(c, &begun) && g.eval_cond(c, &proposed)
             }
             _ => true,
         },

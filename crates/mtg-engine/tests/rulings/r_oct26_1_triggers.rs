@@ -59,7 +59,7 @@ fn resolves_first(
 
 #[test]
 fn cast_triggers_resolve_before_the_spell_even_if_its_countered() {
-    cr!("603.3b", "608.1", "113.7a");
+    cr!("601.2i", "603.3", "608.1");
     ruling!(
         "Danitha, Spear of Agony",
         "Danitha's last ability resolves before the spell that caused it to trigger. It resolves even if that spell is countered or otherwise leaves the stack."
@@ -132,7 +132,7 @@ fn danitha_counts_each_spell_once() {
 
 #[test]
 fn plan_for_all_outcomes_doesnt_trigger_the_turn_its_cast() {
-    cr!("603.2", "603.6a");
+    cr!("603.2");
     ruling!(
         "Plan for All Outcomes",
         "The turn you cast Plan for All Outcomes, its second ability won't trigger because you've already cast at least one noncreature spell (Plan for All Outcomes) before it is on the battlefield."
@@ -322,7 +322,7 @@ fn into_graveyard(t: &mut TestGame, card: ObjectId) {
 
 #[test]
 fn enlightened_confidant_checks_as_it_would_trigger_and_counts_as_it_resolves() {
-    cr!("603.4", "608.2h", "513.1a");
+    cr!("603.2b", "603.4", "608.2h");
     ruling!(
         "Enlightened Confidant",
         "Enlightened Confidant's ability checks at the moment it would trigger to see if you gained life this turn. If you didn't, the ability won't trigger at all. Once your end step begins, it's too late to gain life in order to cause this ability to trigger. However, the last part of the ability will check how much life you've gained as the ability resolves"
@@ -334,8 +334,10 @@ fn enlightened_confidant_checks_as_it_would_trigger_and_counts_as_it_resolves() 
     t.advance_to(P0, Step::End);
     t.settle();
     assert!(abilities_from(&t, confidant).is_empty());
-    gain(&mut t, P0, 5);
-    assert_eq!(t.stack_len(), 0);
+    t.g.gain_life(P0, 5);
+    t.g.flush_events();
+    t.settle();
+    assert!(abilities_from(&t, confidant).is_empty());
     // 1 life gained before the end step: it triggers. The top card is a Hill Giant (mana value
     // 4), which goes to the hand only if 4 life has been gained as the ability resolves.
     for more in [0, 2, 3] {
@@ -378,7 +380,7 @@ fn x_is_0_in_the_mana_value_enlightened_confidant_checks() {
 
 #[test]
 fn ob_nixilis_counts_life_gained_whatever_was_lost() {
-    cr!("119.9", "603.4");
+    cr!("603.4");
     ruling!(
         "Ob Nixilis, the Ascended",
         "The last ability of Ob Nixilis will trigger if you gained any amount of life this turn, even if you also lost life during the same turn. For example, if you gained 2 life this turn but also lost 4 life, you will still create an Angel token."
@@ -404,7 +406,7 @@ fn ob_nixilis_counts_life_gained_whatever_was_lost() {
 
 #[test]
 fn germinate_recruits_ignores_life_lost() {
-    cr!("119.9", "608.2h");
+    cr!("608.2h", "608.2i");
     ruling!(
         "Germinate Recruits",
         "Germinate Recruits counts the total amount of life gained without taking into account any life you lost during that turn. For example, if you lost 3 life and gained 3 life earlier in the turn, you'll create three tokens."
@@ -447,7 +449,8 @@ fn roiling_canopy_needs_five_other_forests_twice() {
         "Roiling Canopy",
         "(1) the ability won't trigger at all unless, at the time a Forest enters under your control, you control five or more Forests other than that new one, and (2) the ability will do nothing if you control fewer than five Forests other than that new one by the time it resolves."
     );
-    // Four others: no trigger, even if a fifth comes before anything would resolve.
+    // Four others: no trigger (even if a fifth comes before anything would resolve:
+    // `r_oct26_1_review::roiling_canopy_doesnt_trigger_for_the_fifth_forest`).
     let (mut t, canopy_, _, bears) = canopy(4);
     enter(&mut t, P0, "Forest");
     assert!(abilities_from(&t, canopy_).is_empty());
@@ -581,7 +584,7 @@ fn vraska_the_cutting_glare_checks_her_lands_twice() {
 
 #[test]
 fn jiang_yanggu_counts_the_attackers_of_each_player_alone() {
-    cr!("508.1b", "508.3b", "506.5");
+    cr!("508.1b", "506.6");
     ruling!(
         "Jiang Yanggu, Alone",
         "A creature attacks a player alone if no other creatures are declared as attackers attacking that player. It doesn't matter if other creatures are declared as attackers attacking planeswalkers that player controls, battles they protect, or other players."
@@ -780,7 +783,7 @@ fn graft_surgeon_and_the_ozolith_both_get_the_counters() {
 
 #[test]
 fn gardenize_uses_its_last_counters() {
-    cr!("608.2h", "113.7a", "505.1a");
+    cr!("603.2b", "608.2h", "113.7a");
     ruling!(
         "Gardenize",
         "If Gardenize is no longer on the battlefield at the time its last ability resolves, use the number of counters it had on it the last time it was on the battlefield to determine the amount of {G} to add."
@@ -815,34 +818,37 @@ fn gardenize_uses_its_last_counters() {
 
 #[test]
 fn karn_silences_what_enters_with_him() {
-    cr!("603.6a", "603.6d");
+    cr!("603.6a");
     ruling!(
         "Karn, Argent Defender",
         "If Karn, Argent Defender and another artifact or creature enter the battlefield at the same time, neither one will cause triggered abilities to trigger when they enter the battlefield."
     );
     supported("Karn, Argent Defender");
-    // Soul Warden (another creature enters) and Elvish Visionary (when it enters) with Karn.
-    let mut t = TestGame::new(2);
-    let warden = t.battlefield(P1, "Soul Warden");
-    let ids = crate::r_s24_common::enter_together(
-        &mut t,
-        &[(P0, "Karn, Argent Defender"), (P0, "Elvish Visionary")],
-    );
-    t.settle();
-    assert!(ids.iter().all(|i| t.on_battlefield(*i)));
-    assert_eq!(t.stack_len(), 0);
-    assert!(abilities_from(&t, warden).is_empty());
-    // Without Karn both would have.
-    let mut t = TestGame::new(2);
-    t.battlefield(P1, "Soul Warden");
-    crate::r_s24_common::enter_together(&mut t, &[(P0, "Memnite"), (P0, "Elvish Visionary")]);
-    t.settle();
-    assert_eq!(t.stack_len(), 3);
+    // Soul Warden (another creature enters) and, entering with Karn, Elvish Visionary (a
+    // creature) or Ichor Wellspring (an artifact), which draw a card when they enter.
+    // Without Karn (with Memnite instead) all of them trigger.
+    for (other, triggers) in [("Elvish Visionary", 3), ("Ichor Wellspring", 2)] {
+        let mut t = TestGame::new(2);
+        let warden = t.battlefield(P1, "Soul Warden");
+        let ids = crate::r_s24_common::enter_together(
+            &mut t,
+            &[(P0, "Karn, Argent Defender"), (P0, other)],
+        );
+        t.settle();
+        assert!(ids.iter().all(|i| t.on_battlefield(*i)));
+        assert_eq!(t.stack_len(), 0, "{other}");
+        assert!(abilities_from(&t, warden).is_empty());
+        let mut t = TestGame::new(2);
+        t.battlefield(P1, "Soul Warden");
+        crate::r_s24_common::enter_together(&mut t, &[(P0, "Memnite"), (P0, other)]);
+        t.settle();
+        assert_eq!(t.stack_len(), triggers, "{other}");
+    }
 }
 
 #[test]
 fn karn_leaves_replacement_effects_alone() {
-    cr!("614.1c", "614.12", "603.1");
+    cr!("614.1c", "614.1d", "603.6d");
     ruling!(
         "Karn, Argent Defender",
         "Replacement effects, such as a permanent entering the battlefield tapped or with counters on it, are unaffected. Abilities that apply \"as [this permanent] enters\" are replacement effects."
@@ -889,7 +895,7 @@ fn karn_stops_triggers_that_dont_mention_artifacts_or_creatures() {
 
 #[test]
 fn profts_ability_comes_after_the_scry_or_surveil() {
-    cr!("603.3", "701.22c", "701.25c");
+    cr!("603.3", "701.22d", "701.25d");
     ruling!(
         "Proft, Consulting Detective",
         "Proft's ability goes on the stack after you finish scrying or surveilling, meaning that you've already looked at and moved those cards before choosing whether to pay {2}."
@@ -940,7 +946,7 @@ fn profts_ability_comes_after_the_scry_or_surveil() {
 
 #[test]
 fn desperate_futurescribe_puts_one_counter() {
-    cr!("608.2c", "507.1");
+    cr!("603.2b", "608.2c");
     ruling!(
         "Desperate Futurescribe",
         "If you have both scried and surveilled this turn, you will still put only one +1/+1 counter on that creature."

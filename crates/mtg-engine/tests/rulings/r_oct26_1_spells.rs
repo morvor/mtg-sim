@@ -107,7 +107,7 @@ fn craftwork_crushers_other_mode_does_nothing_if_the_target_is_gone() {
 
 #[test]
 fn eardrum_rattlers_target_is_checked_until_the_ability_resolves_only() {
-    cr!("608.2b", "611.2c");
+    cr!("608.2b", "611.2a");
     ruling!(
         "Eardrum Rattler",
         "If the target creature's power changes to be greater than 2 before Eardrum Rattler's ability resolves, the ability does nothing because the target is no longer legal. However, once the ability has resolved, that creature won't be able to be blocked even if its power increases above 2."
@@ -661,7 +661,7 @@ fn exile_emrakul(t: &mut TestGame) -> (ObjectId, ObjectId) {
 
 #[test]
 fn emrakuls_land_keeps_its_ability_if_she_leaves_exile_uncast() {
-    cr!("611.2b", "611.2a");
+    cr!("611.2a");
     ruling!(
         "Emrakul, the Exigent Doom",
         "If Emrakul is removed from exile without being cast, the land will continue to have this ability."
@@ -685,7 +685,7 @@ fn emrakuls_land_keeps_its_ability_if_she_leaves_exile_uncast() {
 
 #[test]
 fn emrakuls_land_can_pay_for_her() {
-    cr!("601.2g", "605.3a", "601.2i", "611.2b");
+    cr!("601.2g", "601.2i", "605.3a", "611.2a");
     ruling!(
         "Emrakul, the Exigent Doom",
         "You may use the mana ability Emrakul grants to the land while casting Emrakul from exile."
@@ -762,7 +762,7 @@ fn extrapolate_the_impossibles_other_card_stays_outside_the_game() {
 
 #[test]
 fn sphinxs_approach_ignores_the_four_of_rule_but_not_legality() {
-    cr!("100.2a", "100.2b", "100.6", "113.6n");
+    cr!("100.2a", "100.2b", "113.6n");
     ruling!(
         "Sphinx's Approach",
         "The last ability of Sphinx's Approach lets you ignore the \"four-of\" rule. It doesn't let you ignore format legality. For example, during a Reality Fracture Limited event, you can't add cards named Sphinx's Approach from your personal collection."
