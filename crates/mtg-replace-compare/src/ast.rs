@@ -473,11 +473,13 @@ fn is_event_object(s: &Sel) -> bool {
     matches!(s, Sel::TriggerObject | Sel::TriggerLki)
 }
 
-/// The instructions an effect performs instead of (or after) the event, in order.
-pub fn templates(e: &AEffect) -> Option<Vec<Template>> {
+/// The instructions an effect performs instead of (or after) the event, `damage` or another,
+/// in order.
+pub fn templates(e: &AEffect, damage: bool) -> Option<Vec<Template>> {
     let mut env = Env {
         you: PlayerExpr::You,
         vars: vec![],
+        damage,
     };
     env.templates(e)
 }
@@ -487,6 +489,8 @@ pub fn templates(e: &AEffect) -> Option<Vec<Template>> {
 struct Env {
     you: PlayerExpr,
     vars: Vec<(ab::Var, AmountExpr)>,
+    /// The event is damage: "that creature" is the one it would be dealt to.
+    damage: bool,
 }
 
 impl Env {
@@ -578,6 +582,13 @@ impl Env {
                 counter: kind.to_string(),
                 amount: self.amount(n)?,
             }],
+            AEffect::AddCounters { what, kind, n } if self.damage && is_event_object(what) => {
+                vec![Template::PutCounters {
+                    on: RecipientExpr::EventRecipient,
+                    counter: kind.to_string(),
+                    amount: self.amount(n)?,
+                }]
+            }
             // Umbra armor (CR 702.89a): "instead remove all damage marked on it and destroy
             // this Aura".
             AEffect::Custom(c) if c.as_str() == mtg_engine::kw::umbra_armor::REMOVE_DAMAGE => {
@@ -849,7 +860,7 @@ pub fn action(
         },
         ReplacementAction::PreventAndThen(None, e) if damage => Action::Prevent {
             amount: PreventAmount::All,
-            then: templates(e)?,
+            then: templates(e, true)?,
         },
         ReplacementAction::Multiply(k) if damage => Action::MultiplyDamage {
             factor: u32::try_from(*k).ok()?,
@@ -894,10 +905,10 @@ pub fn action(
             add: i64::from(fixed(v)?),
         },
         ReplacementAction::Instead(e) => Action::ReplaceWith {
-            events: templates(e)?,
+            events: templates(e, damage)?,
         },
         ReplacementAction::Also(e) => Action::After {
-            events: templates(e)?,
+            events: templates(e, damage)?,
         },
         _ => return None,
     };

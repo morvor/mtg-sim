@@ -6,7 +6,8 @@ use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
 use mtg_engine::*;
 use mtg_replace_compare::compare::{Comparison, Status, N};
-use mtg_replace_compare::{compare_records, scenarios, Summary};
+use mtg_replace_compare::damage::Compared;
+use mtg_replace_compare::{compare_records, damage, scenarios, Summary};
 
 fn statuses(name: &str) -> Vec<Status> {
     let s = scenarios::all()
@@ -598,7 +599,81 @@ fn the_sides_agree_on_damage_from_several_sources() {
         "phytohydra_before_the_pariah_on_it",
         "energy_field_and_force_bubble",
         "nine_lives_and_two_attackers",
+        "vigor_and_palisade_giant_for_two_blocked_attackers",
+        "palisade_giant_and_vigor_for_two_blocked_attackers",
+        "chant_of_vitu_ghazi_and_force_bubble",
+        "palisade_giant_then_torbran_for_a_blocked_trampler",
+        "torbran_then_palisade_giant_for_a_blocked_trampler",
+        "torbran_for_a_blockers_damage_then_palisade_giant",
+        "arc_lightning_with_palisade_giant_then_torbran",
+        "arc_lightning_with_torbran_then_palisade_giant",
+        "two_sources_damage_with_palisade_giant_then_torbran",
+        "mending_hands_and_phytohydra_for_three_blockers",
+        "phytohydra_and_mending_hands_for_three_blockers",
+        "mending_hands_on_palisade_giant_for_three_attackers",
+        "pariahs_creature_dealt_damage_by_the_same_source_then_doubled",
+        "pariahs_creature_dealt_damage_twice_by_the_same_source_then_doubled",
+        "three_en_kor_shields_and_three_blockers",
+        "six_en_kor_shields_and_three_blockers",
+        "vigor_and_argothian_treefolk_for_the_second_blockers_damage",
+        "vigor_and_argothian_treefolk_for_the_first_blockers_damage",
+        "earthquake_with_effects_on_each_recipients_damage",
     ] {
         agrees(name);
     }
+}
+
+/// Life paid is life lost, so effects on losing life apply to it (CR 119.4), those on paying it
+/// first (register `effects-on-paying-life-come-before-effects-on-losing-it`; the reference's
+/// reading 33).
+#[test]
+fn the_sides_agree_on_life_paid() {
+    for (name, lost) in [
+        ("fetch_land_paid_for_under_bloodletter", vec![2]),
+        ("breeding_pool_paid_for_under_bloodletter", vec![4]),
+        (
+            "breeding_pool_paid_for_with_ashiok_under_bloodletter",
+            vec![],
+        ),
+        ("breeding_pool_pay", vec![2]),
+    ] {
+        agrees(name);
+        let s = scenarios::all().into_iter().find(|s| s.name == name);
+        let theirs: Vec<N> = compare_records(&scenarios::run(&s.unwrap()))
+            .into_iter()
+            .flat_map(|c| c.theirs)
+            .collect();
+        let losses = theirs.iter().filter_map(|n| match n {
+            N::LoseLife { amount, .. } => Some(*amount),
+            _ => None,
+        });
+        assert_eq!(losses.collect::<Vec<_>>(), lost, "{name}: {theirs:?}");
+    }
+}
+
+/// On boards at random with effects on damage and shields, what becomes of damage dealt at the
+/// same time is what the reference says, and by its players' choices it can come to the same in
+/// whatever order it's given.
+#[test]
+fn damage_on_boards_at_random_agrees_in_any_order() {
+    let cards = damage::cards();
+    let (mut agree, mut all_ways) = (0, 0);
+    for seed in 0..200 {
+        let (dealt, compared) = damage::compared(seed, &cards);
+        for c in compared {
+            agree += usize::from(matches!(c.status, Status::Agree));
+            if let (Status::Disagree(findings), None) = (&c.status, c.reading) {
+                panic!("damage {seed}: {}: {findings:?}", dealt.board);
+            }
+        }
+        match damage::in_another_order(seed, &cards) {
+            Some(Compared::Same) => all_ways += 1,
+            Some(Compared::Different(found)) => panic!("damage {seed}: {found:#?}"),
+            Some(Compared::SharesAShield(_)) | None => (),
+        }
+    }
+    assert!(
+        agree > 50 && all_ways > 150,
+        "{agree} agree, {all_ways} in any order"
+    );
 }

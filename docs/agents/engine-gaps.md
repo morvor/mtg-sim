@@ -3248,14 +3248,34 @@ Both compile and do the wrong thing. Found by compiling made-up texts (`mtg-tool
 - **The nightly property "the same damage in two orders"** isn't written (M; an idea of the review of engine-fixes-dec24-1). Two orders of one batch lead
   to the same questions in another order, and about parts made in another order, so the players' answers have to be matched by what each question is
   about, not by its place; without that most differences are the answers'. `mtg-replace-compare`'s scenarios for damage from several sources and
-  `tests/cr/r616_001_all_the_damage_dealt_at_once.rs` cover what the change of point 18 touched.
+  `tests/cr/r616_001_all_the_damage_dealt_at_once.rs` cover what the change of point 18 touched. **Done for boards at random (review of
+  engine-fixes-dec24-2, chunk 3, Dec 25):** `mtg-replace-compare damage <from> <count> --orders` (`crates/mtg-replace-compare/src/damage.rs`) deals the
+  same damage in three orders, each time in every way the players can choose, and compares all it can come to, so that no answers have to be matched;
+  `scripts/replace_compare.sh` runs it weekly, and `cargo test` on 200 boards. The batches of real games aren't tried.
 - **Paying life isn't losing life to the replacement reference** (S, a question for its clean-room author; `Event::PayLife` and `Pattern::LoseLife` in
   `crates/mtg-replace-ref`). By CR 119.4 a player who pays life loses it, so Bloodletter of Aclazotz and Enduring Angel apply, as in the engine since
-  Dec 25. The comparison leaves such a loss out of the events it compares.
+  Dec 25. The comparison leaves such a loss out of the events it compares. **Done (engine-fixes-dec24-2, Dec 25):** the reference's reading 33; the
+  comparison gives it the payments and compares the losses. (Enduring Angel's condition isn't in the reference's model: engine tests only.)
 - **A redirection of the next N damage from several sources isn't replayed** (S, `mtg-replace-compare` only): the engine asks the damaged creature's
   controller to order the damage (`prevention::order_for_shields`), the reference how much of each source's damage is redirected, and the answers aren't
   matched, so six Warrior en-Kor shields and three attackers are reported as "decision: reference only: ShieldAmount" though the events agree
   (`mtg-sim --random-decks --games 150 --seed 991`).
+- **A shield's player chooses too early which damage it prevents, and can only put two sources' damage in order** (M; found by the review of
+  engine-fixes-dec24-2, chunk 3, with `mtg-replace-compare damage`). CR 615.7: "the player or the controller of the permanent chooses which damage the
+  shield prevents", 1 damage at a time.
+  - If two creatures deal a player with a shield of 4 damage 2 and 4, the player may have 1 of the one and 3 of the other prevented, as the reference lets
+    them; ours asks for an order (`prevention::order_of_damage`), and all of the first one's damage is prevented first. Likewise two activations of
+    Warrior en-Kor can't have 1 damage of each source dealt to another creature. It matters where it matters how much each deals: two commanders that have
+    dealt 19 combat damage each (704.6c), one of the two with infect. `--all-choices` leaves these out (`Way::divides`).
+  - A division among several recipients (Harm's Way, Divine Deflection; register `shield-divided-among-recipients`) is asked for before anyone chooses
+    which effects come first, and only if the shield isn't enough for the damage as it is then. If its player then has a shield counter prevent one
+    creature's damage first, that creature's part stays unused though others are still dealt damage; and if Dictate of the Twin Gods doubles the damage
+    first, whoever's damage is looked at first gets all of the shield. `--orders -v` and `--all-choices -v` show such boards as "A SHARED SHIELD"
+    (`damage 2103551 1 --orders -v`: Mjölnir, Hammer of Thor and Divine Deflection).
+  - To do it right the amounts have to be asked for as the shield is applied, when what other effects made of the damage is known: `damage_together.rs`
+    takes one source's damage, and one recipient's, to its end before the next one's.
 - **"If a source would deal damage to ..., instead ..." reads as "If damage would be dealt to ..."** (S; both compile to a source that is anything, and
-  `damage_together::once_for_all` goes by it). No printed card with an "instead" is worded so, and
-  `the_wording_decides_whether_an_effect_applies_once_or_for_each_source` fails if one appears.
+  `damage_together::extent` goes by it). No printed card with an "instead" is worded so, and
+  `the_wording_decides_whether_an_effect_applies_once_or_for_each_source` fails if one appears. Likewise "If a spell would deal damage to you or another
+  permanent you control, prevent that damage" (Rem Karolus, Stalwart Slayer) compiles like "Prevent all damage that would be dealt to you by spells" and
+  is for all of it, which would matter only if two spells dealt damage at the same time.

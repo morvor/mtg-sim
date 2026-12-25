@@ -225,13 +225,7 @@ fn ours(e: &EvSnap, rec: &Record) -> Option<N> {
             player: *player as u32,
             amount: *amount,
         },
-        // (Life paid as part of what's compared, like the reference's `PayLife`: the life totals
-        // afterwards are compared. A payment that is what's compared is the loss of life it is.)
-        EvSnap::LoseLife { paid: true, .. }
-            if rec.followup.is_some() || !matches!(rec.event, EvSnap::LoseLife { .. }) =>
-        {
-            return None
-        }
+        // (Also life paid, CR 119.4.)
         EvSnap::LoseLife { player, amount, .. } => N::LoseLife {
             player: *player as u32,
             amount: *amount,
@@ -326,6 +320,38 @@ fn back_to_original(n: N, back: &BTreeMap<u32, u32>) -> N {
         },
         other => other,
     }
+}
+
+/// One source's damage to one recipient, added up: it's one event of our engine's
+/// (`one-source-one-recipient-at-once-is-one-damage-event`), and in the reference still in
+/// parts if it was redirected from several recipients.
+fn add_up_damage(v: Vec<N>) -> Vec<N> {
+    let mut out: Vec<N> = Vec::new();
+    for n in v {
+        if let N::Damage {
+            source,
+            to,
+            amount,
+            combat,
+        } = &n
+        {
+            let same = out.iter_mut().find_map(|x| match x {
+                N::Damage {
+                    source: s,
+                    to: t,
+                    amount,
+                    combat: c,
+                } if (&*s, &*t, &*c) == (source, to, combat) => Some(amount),
+                _ => None,
+            });
+            if let Some(sum) = same {
+                *sum = sum.saturating_add(*amount);
+                continue;
+            }
+        }
+        out.push(n);
+    }
+    out
 }
 
 /// Ours: a permanent enters with the counters its entry was worked out with (register
@@ -443,7 +469,10 @@ fn theirs(e: &Event, state: &r::GameState) -> Option<N> {
             player: *player,
             amount: *amount,
         },
-        Event::LoseLife { player, amount, .. } => N::LoseLife {
+        // (A payment the reference's effects changed is a `LoseLife` there; its reading 33. No
+        // life is lost by paying 0.)
+        Event::PayLife { amount: 0, .. } => return None,
+        Event::LoseLife { player, amount, .. } | Event::PayLife { player, amount } => N::LoseLife {
             player: *player,
             amount: *amount,
         },
@@ -466,11 +495,10 @@ fn theirs(e: &Event, state: &r::GameState) -> Option<N> {
         Event::WinGame { player } => N::WinGame { player: *player },
         Event::LoseGame { player } => N::LoseGame { player: *player },
         // (A creation is compared as the tokens entering; damage marked, counters removed,
-        // life paid, tapping and regeneration's removal of damage and from combat as the
-        // game afterwards, `end_state_*`.)
+        // tapping and regeneration's removal of damage and from combat as the game
+        // afterwards, `end_state_*`.)
         Event::MarkDamage { .. }
         | Event::RemoveCounters { .. }
-        | Event::PayLife { .. }
         | Event::Tap { .. }
         | Event::Untap { .. }
         | Event::RemoveAllDamage { .. }
@@ -649,6 +677,12 @@ struct Differences<'a> {
     /// library, which ours didn't offer since they'd have repeated a process forever
     /// (`StepSnap::no_return`), and in which process.
     return_to_library_not_offered: Option<NoReturn>,
+    /// An effect waited for more damage, which the reference doesn't offer ([`waits_for_more`]), or
+    /// was applied to several lots of one source's damage at once ([`joined_lots`]).
+    waited_for_damage: bool,
+    /// Damage dealt at the same time, and the players chose among the same effects
+    /// ([`among_the_same`]).
+    asked_otherwise: bool,
 }
 
 /// Which registered reading explains a disagreement, if one does (`GROUPING_READINGS`, and
@@ -662,6 +696,8 @@ fn registered_reading(d: &Differences) -> Option<&'static str> {
         groups,
         taken_spells,
         return_to_library_not_offered,
+        waited_for_damage,
+        asked_otherwise,
     } = *d;
     // (Land Equilibrium applied after Heart of Yavimaya's own effect, the Heart entering
     // alone, was labelled `entries-worked-out-before-anything-moves` until
@@ -691,6 +727,20 @@ fn registered_reading(d: &Differences) -> Option<&'static str> {
     // finding.)
     let kinds_in = |ks: &[&str]| findings.iter().all(|f| ks.contains(&f.kind.as_str()));
     let (oa, ob) = multiset_diff(ours, theirs);
+    // Which of the damage a shield prevents, say: of what's redirected there too in ours, if its
+    // player so chose; the reference has it prevent what's dealt there itself first.
+    if waited_for_damage && kinds_in(&["events", "decision", "end state"]) {
+        return Some("effects-on-damage-that-would-be-dealt-apply-once-for-all-of-it");
+    }
+    // The choices among the same effects on damage dealt at the same time, asked in other
+    // questions (of each part of it in turn there, and of more than one part at once).
+    let about_effects = |f: &Finding| {
+        let choices = f.detail.starts_with(CHOICES) || f.detail.contains("ShieldAmount");
+        f.kind == "decision" && choices
+    };
+    if asked_otherwise && findings.iter().all(about_effects) {
+        return Some("effects-on-damage-that-would-be-dealt-apply-once-for-all-of-it");
+    }
     // A card milled again and again, as its owner chooses the effect that puts it back into
     // the library, not the one that exiles it (Leyline of the Void and Darksteel Colossus,
     // with Helm of Obedience or Grindstone): in the end ours has them make the other choice
@@ -753,10 +803,39 @@ fn registered_reading(d: &Differences) -> Option<&'static str> {
     None
 }
 
+/// One source's damage to one recipient: both.
+type DamageOf = (u32, Target);
+
+/// The damage the choice among effects at `s` was about, if it was about damage.
+fn damage_at(s: &StepSnap) -> Option<DamageOf> {
+    match &s.event {
+        EvSnap::Damage { source, target, .. } => Some((*source, recipient(target))),
+        _ => None,
+    }
+}
+
+fn recipient(e: &EntSnap) -> Target {
+    match e {
+        EntSnap::Object(o) => Target::Object(*o),
+        EntSnap::Player(p) => Target::Player(*p as u32),
+    }
+}
+
+/// The damage a decision of the reference is about, if it's about damage.
+fn damage_asked_about(d: &r::Decision) -> Option<DamageOf> {
+    match serde_json::from_str::<Event>(&d.about) {
+        Ok(Event::Damage {
+            source, recipient, ..
+        }) => Some((source, recipient)),
+        _ => None,
+    }
+}
+
 /// A choice of ours, to replay into the reference.
 #[derive(Clone, Debug)]
 enum Pick {
-    Effect(r::EffectId),
+    /// (The effect, the damage it was about if it was.)
+    Effect(r::EffectId, Option<DamageOf>),
     /// (Answer, the player asked.)
     Optional(bool, u32),
     YesNo(bool, u32),
@@ -777,10 +856,11 @@ enum Pick {
     /// Ours applied a prevention shield, or a "the next N damage that would be dealt to ~ is
     /// dealt to [another] instead" effect, to the damage `source` would deal to `to`: it
     /// takes as much of that damage as it can, in the order its player put the simultaneous
-    /// damage in (CR 615.7, 614.9).
+    /// damage in (CR 615.7, 614.9): this much.
     Shield {
         source: u32,
         to: Target,
+        amount: i64,
     },
     /// No more than the other damage leaves (after every `Shield`).
     NoShield,
@@ -816,13 +896,6 @@ fn relevant(g: &Group, t: &Translated, body: &serde_json::Value) -> bool {
 /// The prevention shields (and redirections of "the next N damage") our pipeline applied to
 /// `rec`'s damage, one for each time.
 fn shields_used(rec: &Record, t: &Translated) -> Vec<Pick> {
-    let EvSnap::Damage { source, target, .. } = &rec.event else {
-        return vec![];
-    };
-    let to = match target {
-        EntSnap::Object(o) => Target::Object(*o),
-        EntSnap::Player(p) => Target::Player(*p as u32),
-    };
     let shield = |s: &&StepSnap| {
         let id = s.cands.get(s.picked).and_then(|c| t.effect_of(c));
         s.depth == 0
@@ -832,14 +905,79 @@ fn shields_used(rec: &Record, t: &Translated) -> Vec<Pick> {
                 .iter()
                 .any(|e| Some(e.id) == id && e.shield.is_some())
     };
-    rec.steps
-        .iter()
-        .filter(shield)
-        .map(|_| Pick::Shield {
+    let amount = |e: &EvSnap, of: (u32, &EntSnap)| match e {
+        EvSnap::Damage {
+            source,
+            target,
+            amount,
+            ..
+        } if (*source, target) == of => Some(i64::from(*amount)),
+        _ => None,
+    };
+    // (The damage as it was then: it may have been dealt to something else first.)
+    let used = |(i, s): (usize, &StepSnap)| {
+        let EvSnap::Damage { source, target, .. } = &s.event else {
+            return None;
+        };
+        let of = (*source, target);
+        let mut later = rec.steps[i + 1..].iter().filter(|s| s.depth == 0);
+        let left = later
+            .find_map(|s| amount(&s.event, of))
+            .or_else(|| rec.results.iter().find_map(|e| amount(e, of)));
+        Some(Pick::Shield {
             source: *source,
-            to,
+            to: recipient(target),
+            amount: amount(&s.event, of)? - left.unwrap_or(0),
         })
-        .collect()
+    };
+    let steps = rec.steps.iter().enumerate();
+    steps.filter(|(_, s)| shield(s)).filter_map(used).collect()
+}
+
+/// Whether `s` is a choice of ours that the reference doesn't have, between effects on damage and
+/// effects that would have more damage dealt to its recipient instead. The latter are about "the
+/// next N damage" (Warrior en-Kor's), or the former aren't more than a shield and what applies to
+/// all of it, so that the player chooses which of all of it the shield prevents (CR 615.7;
+/// register `effects-on-damage-that-would-be-dealt-apply-once-for-all-of-it`).
+fn waits_for_more(s: &StepSnap, t: &Translated) -> bool {
+    let effect = |c| {
+        let id = t.effect_of(c)?;
+        t.input.effects.iter().find(|e| e.id == id)
+    };
+    let (coming, own): (Vec<&CandSnap>, Vec<&CandSnap>) =
+        s.cands.iter().partition(|c| c.on_other_damage);
+    let own: Vec<&r::Effect> = own.into_iter().filter_map(effect).collect();
+    let next = |c| effect(c).is_some_and(|e| matches!(e.action, r::Action::RedirectNext { .. }));
+    let all_of_it = |e: &&r::Effect| {
+        let all = matches!(
+            e.action,
+            r::Action::Prevent {
+                amount: r::PreventAmount::All,
+                ..
+            }
+        );
+        e.shield.is_some() || all
+    };
+    let shields = own.iter().any(|e| e.shield.is_some()) && own.iter().all(all_of_it);
+    !coming.is_empty() && (shields || coming.into_iter().all(next))
+}
+
+/// Whether ours has several effects on "the next N damage" (two of Warrior en-Kor's) deal some of
+/// one source's damage to the same recipient: that is one event there (the same entry of the
+/// register), and the reference applies the effects there to each lot.
+fn joined_lots(g: &Group, t: &Translated) -> bool {
+    let mut lots: BTreeSet<(u32, Target)> = BTreeSet::new();
+    let steps = g.steps().filter(|s| !s.declined);
+    steps.into_iter().any(|s| {
+        let id = s.cands.get(s.picked).and_then(|c| t.effect_of(c));
+        let effect = t.input.effects.iter().find(|e| Some(e.id) == id);
+        match (&s.event, effect.map(|e| &e.action)) {
+            (EvSnap::Damage { source, .. }, Some(r::Action::RedirectNext { to })) => {
+                !lots.insert((*source, *to))
+            }
+            _ => false,
+        }
+    })
 }
 
 /// The kind of the counters of which our question asks which player's a change is made to
@@ -850,7 +988,7 @@ fn part_asked(body: &serde_json::Value) -> Option<String> {
     Some(kind.strip_prefix(" (")?.split_once(')')?.0.to_string())
 }
 
-fn picks(g: &Group, t: &Translated) -> (Vec<Pick>, Vec<Choice>) {
+fn picks(g: &Group, t: &Translated) -> (Vec<Pick>, Vec<Asked>) {
     let asked: Vec<&StepSnap> = g.steps().filter(|s| s.asked).collect();
     let mut k = 0;
     let mut out = Vec::new();
@@ -884,10 +1022,10 @@ fn picks(g: &Group, t: &Translated) -> (Vec<Pick>, Vec<Choice>) {
             }
             match kind.as_deref() {
                 Some("ChooseReplacement") => {
-                    if let Some(s) = asked.get(k) {
+                    if let Some(s) = asked.get(k).filter(|s| !waits_for_more(s, t)) {
                         if let Some(e) = s.cands.get(s.picked).and_then(|c| t.effect_of(c)) {
                             if e != 0 {
-                                out.push(Pick::Effect(e));
+                                out.push(Pick::Effect(e, damage_at(s)));
                             }
                         }
                     }
@@ -1027,10 +1165,7 @@ fn picks(g: &Group, t: &Translated) -> (Vec<Pick>, Vec<Choice>) {
                                 target: tg, amount, ..
                             } = &rec.event
                             {
-                                let tg = match tg {
-                                    EntSnap::Object(o) => Target::Object(*o),
-                                    EntSnap::Player(p) => Target::Player(*p as u32),
-                                };
+                                let tg = recipient(tg);
                                 if let Some(x) = v.iter_mut().find(|x| x.0 == tg) {
                                     let n = left.min(i64::from(*amount));
                                     x.1 += n;
@@ -1073,10 +1208,62 @@ fn picks(g: &Group, t: &Translated) -> (Vec<Pick>, Vec<Choice>) {
             .filter(|s| s.no_return.is_some() && !s.asked)
             .filter_map(|s| s.cands.get(s.picked).and_then(|c| t.effect_of(c)))
             .filter(|e| *e != 0)
-            .map(Pick::Effect),
+            .map(|e| Pick::Effect(e, None)),
     );
-    let offered = asked.iter().map(|s| choice_at(s, t)).collect();
-    (out, offered)
+    let compared = asked.iter().filter(|s| !waits_for_more(s, t));
+    let offered = compared.map(|s| Asked {
+        choice: choice_at(s, t),
+        coming: (s.cands.iter().filter(|c| c.on_other_damage))
+            .filter_map(|c| t.effect_of(c))
+            .collect(),
+        picked: s.cands.get(s.picked).and_then(|c| t.effect_of(c)),
+    });
+    (out, offered.collect())
+}
+
+/// A choice of ours among effects (CR 616.1).
+struct Asked {
+    choice: Choice,
+    /// Those among them that would have other damage dealt to the same recipient instead.
+    coming: Vec<r::EffectId>,
+    picked: Option<r::EffectId>,
+}
+
+/// The choices of `ours` as the reference offers them, if it asks one of `theirs`, and whether
+/// ours picked something it doesn't offer. Where more damage would be dealt to the recipient
+/// instead of something else, it asks if that comes before those effects on the damage that
+/// aren't alike for each part of it (its README's reading 32); ours offers all the effects on it.
+fn as_offered_there(
+    ours: &[Asked],
+    theirs: &[Choice],
+    instances: &Instances,
+) -> (Vec<Choice>, bool) {
+    let mut left: Vec<Choice> = theirs.to_vec();
+    let mut out: Vec<Choice> = (ours.iter().map(|a| instances.each_once(&a.choice))).collect();
+    let mut open: Vec<usize> = (0..ours.len()).collect();
+    open.retain(|i| match left.iter().position(|c| *c == out[*i]) {
+        Some(k) => {
+            left.remove(k);
+            false
+        }
+        None => !ours[*i].coming.is_empty(),
+    });
+    let mut not_offered = false;
+    for i in open {
+        let coming: Vec<_> = ours[i].coming.iter().map(|e| instances.first(*e)).collect();
+        let narrower = |(who, options): &Choice| {
+            *who == out[i].0
+                && coming.iter().all(|e| options.contains(e))
+                && options.iter().all(|e| out[i].1.contains(e))
+        };
+        if let Some(k) = left.iter().position(narrower) {
+            out[i] = left.remove(k);
+            let picked = ours[i].picked.map(|e| instances.first(e));
+            not_offered |= picked.is_some_and(|e| !out[i].1.contains(&e));
+        }
+    }
+    out.sort();
+    (out, not_offered)
 }
 
 /// A choice among effects (CR 616.1): the chooser and the options, in order.
@@ -1120,6 +1307,28 @@ fn only_returns_missing(
         && (only_ref.iter()).all(|(_, options)| options.iter().any(|e| returns(*e)))
         && sorted(asked.map(|(c, _)| c.clone()).collect()) == sorted(only_ours.to_vec())
         && sorted(left.iter().map(|(c, _)| c.clone()).collect()) == sorted(without.collect())
+}
+
+/// Whether the choices among effects that only one side offered are the same ones but for shields
+/// that are `used_up`: in ours the player puts the damage in order first, and a shield that other
+/// damage used up is no option for what comes after that (CR 615.7); the reference asks for each
+/// source's damage which effect comes first, and then how much of it the shield prevents.
+fn only_used_up_missing(
+    only_ours: &[Choice],
+    only_ref: &[Choice],
+    used_up: &[r::EffectId],
+) -> bool {
+    let has_one = |(_, options): &Choice| options.iter().any(|e| used_up.contains(e));
+    let without = |(p, options): &Choice| {
+        let left = options.iter().copied().filter(|e| !used_up.contains(e));
+        (*p, left.collect::<Vec<_>>())
+    };
+    let mut left: Vec<Choice> = only_ref.iter().map(without).collect();
+    left.retain(|(_, options)| options.len() > 1);
+    left.sort();
+    let mut ours = only_ours.to_vec();
+    ours.sort();
+    only_ref.iter().all(has_one) && !only_ours.iter().any(has_one) && left == ours
 }
 
 fn color_of(label: &str) -> Option<r::Color> {
@@ -1198,23 +1407,84 @@ fn effects_offered(d: &r::Decision) -> Vec<r::EffectId> {
         .collect()
 }
 
-/// The answer to `d` from the first unused compatible pick.
+/// What of our choices has answered questions of the reference.
+struct Used {
+    picks: Vec<bool>,
+    /// How much of its amount, for each [`Pick::Shield`].
+    shielded: Vec<i64>,
+}
+
+/// Whether it makes no difference how much of the damage `d` is about a shield is for: the shield
+/// was applied to nothing but what the same source would deal to the same recipient, in the first
+/// place or instead of dealing it to something else, which is one event in ours (register
+/// `one-source-one-recipient-at-once-is-one-damage-event`).
+fn one_sources_damage(d: &r::Decision, out: &r::Outcome, effects: &[r::Effect]) -> bool {
+    let about = damage_asked_about(d);
+    let mut shields = effects.iter().filter(|e| e.shield.is_some());
+    d.kind == DecisionKind::ShieldAmount
+        && about.is_some()
+        && shields.all(|e| {
+            let of = |a: &r::Application| match &a.event {
+                Event::Damage {
+                    source, recipient, ..
+                } => Some((*source, *recipient)),
+                _ => None,
+            };
+            let uses = out.applications.iter().filter(|a| a.effect == e.id);
+            let uses: Vec<Option<DamageOf>> = uses.map(of).collect();
+            !uses.contains(&about) || uses.iter().all(|u| *u == about)
+        })
+}
+
+/// The answers to `decisions` from our choices, each with the choice it used up, if any. Of our
+/// choices among effects on damage, those about the same damage answer first: the sides may take
+/// what's dealt at the same time in another order.
+fn answers_for(
+    decisions: &[r::Decision],
+    pool: &[Pick],
+    instances: &Instances,
+) -> Vec<(Option<Answer>, Option<usize>)> {
+    let mut used = Used {
+        picks: vec![false; pool.len()],
+        shielded: vec![0; pool.len()],
+    };
+    let mut out: Vec<(Option<Answer>, Option<usize>)> = vec![(None, None); decisions.len()];
+    for same_damage in [true, false] {
+        for (d, x) in decisions.iter().zip(&mut out) {
+            if x.0.is_none() {
+                let before = used.picks.clone();
+                x.0 = answer_for(d, pool, &mut used, instances, same_damage);
+                x.1 = (0..pool.len()).find(|i| used.picks[*i] && !before[*i]);
+            }
+        }
+    }
+    out
+}
+
+/// The answer to `d` from the first unused compatible pick: with `same_damage`, only one among
+/// effects on the damage it's about.
 fn answer_for(
     d: &r::Decision,
     pool: &[Pick],
-    used: &mut [bool],
+    used: &mut Used,
     instances: &Instances,
+    same_damage: bool,
 ) -> Option<Answer> {
+    let about = damage_asked_about(d).filter(|_| same_damage);
+    if same_damage && (d.kind != DecisionKind::ApplyEffect || about.is_none()) {
+        return None;
+    }
     if d.kind == DecisionKind::ApplyEffect && instances.only(&effects_offered(d)) {
         // (No question of ours.)
         return Some(Answer::Index(0));
     }
     for (i, p) in pool.iter().enumerate() {
-        if used[i] {
+        if used.picks[i] {
             continue;
         }
         let a = match (&d.kind, p) {
-            (DecisionKind::ApplyEffect, Pick::Effect(e)) => effects_offered(d)
+            (DecisionKind::ApplyEffect, Pick::Effect(_, of)) if same_damage && *of != about => None,
+            (DecisionKind::ApplyEffect, Pick::Effect(e, _)) => effects_offered(d)
                 .into_iter()
                 .find(|x| instances.first(*x) == instances.first(*e))
                 .map(|x| Answer::Value(OptionValue::Effect(x))),
@@ -1262,15 +1532,27 @@ fn answer_for(
                 }
                 continue;
             }
-            // (The most is the first option.)
-            (DecisionKind::ShieldAmount, Pick::Shield { source, to }) => {
-                let about = serde_json::from_str::<Event>(&d.about).ok();
-                about
-                    .is_some_and(|e| {
-                        matches!(e, Event::Damage { source: s, recipient, .. }
-                            if (s, recipient) == (*source, *to))
-                    })
-                    .then_some(Answer::Index(0))
+            (DecisionKind::ShieldAmount, Pick::Shield { source, to, amount }) => {
+                if damage_asked_about(d) != Some((*source, *to)) {
+                    continue;
+                }
+                // (What the source would deal there and what it deals there instead of dealing it
+                // to something else are asked about one after the other: as much as ours
+                // prevented of both, as far as it goes.)
+                let left = amount - used.shielded[i];
+                let amounts = d.options.iter().map(|o| match o {
+                    OptionValue::Amount(n) if *n <= left => *n,
+                    _ => -1,
+                });
+                let most = amounts.enumerate().max_by_key(|(_, n)| *n);
+                // (The least is the last option.)
+                let least = (d.options.len() - 1, left);
+                let (k, n) = most.filter(|(_, n)| *n >= 0).unwrap_or(least);
+                used.shielded[i] += n;
+                if used.shielded[i] < *amount {
+                    return Some(Answer::Index(k));
+                }
+                Some(Answer::Index(k))
             }
             // (The least is the last option. Not used up: it answers each event's amount.)
             (DecisionKind::ShieldAmount, Pick::NoShield) => {
@@ -1315,7 +1597,7 @@ fn answer_for(
             _ => None,
         };
         if let Some(a) = a {
-            used[i] = true;
+            used.picks[i] = true;
             return Some(a);
         }
     }
@@ -1336,14 +1618,12 @@ fn replay(input: &mut r::Input, pool: &[Pick], instances: &Instances) -> r::Outc
         input.policy = r::Policy::Scripted(answers.clone());
         let out = r::run(input);
         limit = limit.max((out.decisions.len() + 4).min(512));
-        let mut used = vec![false; pool.len()];
-        let mut next: Vec<Answer> = Vec::new();
-        for d in &out.decisions {
-            match answer_for(d, pool, &mut used, instances) {
-                Some(a) => next.push(a),
-                None => next.push(Answer::Index(d.chosen.first().copied().unwrap_or(0))),
-            }
-        }
+        let answered = answers_for(&out.decisions, pool, instances);
+        let next: Vec<Answer> = (out.decisions.iter().zip(answered))
+            .map(|(d, (a, _))| {
+                a.unwrap_or_else(|| Answer::Index(d.chosen.first().copied().unwrap_or(0)))
+            })
+            .collect();
         if next == answers {
             return out;
         }
@@ -1351,6 +1631,153 @@ fn replay(input: &mut r::Input, pool: &[Pick], instances: &Instances) -> r::Outc
     }
     input.policy = r::Policy::Scripted(answers);
     r::run(input)
+}
+
+/// How the finding of a difference between the choices among effects (CR 616.1) begins.
+const CHOICES: &str = "choices among effects";
+
+/// Whether several damage events would happen at the same time.
+fn deals_several_damage(input: &r::Input) -> bool {
+    let damage = |e: &&Event| matches!(e, Event::Damage { .. });
+    (input.steps.iter()).any(|step| step.iter().filter(damage).count() > 1)
+}
+
+/// Runs the reference on `input` with every way its players can choose, or as many as [`TRIES`],
+/// until `enough` of an outcome. Whether none is left.
+fn each_way(input: &r::Input, mut enough: impl FnMut(r::Outcome) -> bool) -> bool {
+    let mut input = input.clone();
+    let mut answers: Vec<Answer> = Vec::new();
+    for _ in 0..TRIES {
+        input.policy = r::Policy::Scripted(answers);
+        let out = r::run(&input);
+        // The next answers: those of this run up to the last one with another option left. (Of
+        // several objects or numbers, only what was chosen.)
+        let mut path: Vec<(usize, usize)> = (out.decisions.iter())
+            .map(|d| {
+                let chosen = d.chosen.first().copied().unwrap_or(0);
+                (chosen, if d.max == 1 { d.options.len() } else { 0 })
+            })
+            .collect();
+        while path.last().is_some_and(|(i, n)| i + 1 >= *n) {
+            path.pop();
+        }
+        if enough(out) {
+            return false;
+        }
+        let Some(last) = path.last_mut() else {
+            return true;
+        };
+        last.0 += 1;
+        answers = path.iter().map(|(i, _)| Answer::Index(*i)).collect();
+    }
+    false
+}
+
+/// The most runs [`each_way`] makes.
+const TRIES: usize = 20_000;
+
+/// An outcome of the reference's for which `wanted` holds, if its players can choose one.
+fn another_outcome(input: &r::Input, wanted: impl Fn(&r::Outcome) -> bool) -> Option<r::Outcome> {
+    let mut found = None;
+    each_way(input, |out| {
+        let yes = wanted(&out);
+        if yes {
+            found = Some(out);
+        }
+        yes
+    });
+    found
+}
+
+/// What happens in an outcome of the reference's.
+fn events_of(out: &r::Outcome, input: &r::Input) -> Vec<N> {
+    let events = out.groups.iter().flatten();
+    add_up_damage(events.filter_map(|e| theirs(e, &input.state)).collect())
+}
+
+/// A way to something that can happen in the reference: its players' choices.
+pub struct Way {
+    pub choices: Vec<String>,
+    /// Whether one of them has a shield prevent some of a source's damage and leave some of it,
+    /// though it could prevent more. (Ours has a player put the sources in order: all of the first
+    /// one's damage is prevented first.)
+    pub divides: bool,
+}
+
+/// Whether some of a source's damage to a recipient was prevented by shields, and not as much as
+/// could be, by the choices of the reference's players.
+fn divides_a_shield(decisions: &[r::Decision]) -> bool {
+    let mut parts: BTreeMap<String, (i64, i64)> = BTreeMap::new();
+    for d in decisions {
+        if d.kind != DecisionKind::ShieldAmount {
+            continue;
+        }
+        let amount = |i: usize| match d.options.get(i) {
+            Some(OptionValue::Amount(n)) => *n,
+            _ => 0,
+        };
+        let about: serde_json::Value = serde_json::from_str(&d.about).unwrap_or_default();
+        let part = format!("{} {}", about["source"], about["recipient"]);
+        let (prevented, most) = parts.entry(part).or_default();
+        *prevented += d.chosen.iter().map(|i| amount(*i)).sum::<i64>();
+        *most += (0..d.options.len()).map(amount).max().unwrap_or(0);
+    }
+    parts.values().any(|(n, most)| *n > 0 && n < most)
+}
+
+/// All that can happen by the choices of the reference's players, each sorted, with a way to it.
+/// `None` if there are too many ways to choose to try them all.
+pub fn all_it_comes_to(input: &r::Input) -> Option<BTreeMap<Vec<N>, Way>> {
+    let mut all: BTreeMap<Vec<N>, Way> = BTreeMap::new();
+    let tried = each_way(input, |out| {
+        let mut events = events_of(&out, input);
+        events.sort();
+        let divides = divides_a_shield(&out.decisions);
+        if all.get(&events).is_none_or(|w| w.divides && !divides) {
+            let choice = |d: &r::Decision| {
+                let (who, about) = (d.chooser, &d.about);
+                format!("{who}: {:?} of {:?} about {about}", d.chosen, d.options)
+            };
+            let choices = out.decisions.iter().map(choice).collect();
+            all.insert(events, Way { choices, divides });
+        }
+        false
+    });
+    tried.then_some(all)
+}
+
+/// Whether each player chose among the same effects on both sides, if not in the same questions:
+/// two effects one side had them choose between, the other had them choose between too, or
+/// between each and a third.
+fn among_the_same(ours: &[Choice], theirs: &[Choice]) -> bool {
+    let together = |choices: &[Choice]| -> Vec<Choice> {
+        let mut sets: Vec<Choice> = Vec::new();
+        for (who, options) in choices {
+            let joins = |s: &Choice| s.0 == *who && s.1.iter().any(|e| options.contains(e));
+            let (joined, rest): (Vec<Choice>, Vec<Choice>) = sets.into_iter().partition(joins);
+            let mut all: Vec<_> = joined.into_iter().flat_map(|(_, e)| e).collect();
+            all.extend(options);
+            all.sort();
+            all.dedup();
+            sets = rest;
+            sets.push((*who, all));
+        }
+        sets.sort();
+        sets
+    };
+    together(ours) == together(theirs)
+}
+
+/// The reference's applications, as texts.
+fn applied(out: &r::Outcome, input: &r::Input) -> Vec<String> {
+    let name = |e: r::EffectId| {
+        let effect = input.effects.iter().find(|x| x.id == e);
+        effect.map_or("?", |e| e.name.as_str())
+    };
+    let applications = out.applications.iter();
+    applications
+        .map(|a| format!("{} [{}] {}", name(a.effect), a.rule, a.result))
+        .collect()
 }
 
 fn multiset_diff<T: Clone + PartialEq>(a: &[T], b: &[T]) -> (Vec<T>, Vec<T>) {
@@ -1646,19 +2073,7 @@ pub fn compare(g: &Group, after: Option<&Record>) -> Comparison {
             return c;
         }
     }
-    c.ref_applied = out
-        .applications
-        .iter()
-        .map(|a| {
-            let name = t
-                .input
-                .effects
-                .iter()
-                .find(|e| e.id == a.effect)
-                .map_or("?", |e| e.name.as_str());
-            format!("{name} [{}] {}", a.rule, a.result)
-        })
-        .collect();
+    c.ref_applied = applied(&out, &t.input);
     // Events. (A destruction that became a zone change is that zone change.)
     let gone = superseded(g);
     let kept = |e: &EvSnap| !matches!(e, EvSnap::Destroy { obj, .. } if gone.contains(obj));
@@ -1707,12 +2122,7 @@ pub fn compare(g: &Group, after: Option<&Record>) -> Comparison {
             ours_v.extend(rec.lost.iter().map(|p| N::LoseGame { player: *p as u32 }));
         }
     }
-    let theirs_v: Vec<N> = out
-        .groups
-        .iter()
-        .flatten()
-        .filter_map(|e| theirs(e, &t.input.state))
-        .collect();
+    let theirs_v = events_of(&out, &t.input);
     let ours_v: Vec<N> = fold_counters_put_with_a_move(merge_entering_counters(
         ours_v
             .into_iter()
@@ -1755,6 +2165,24 @@ pub fn compare(g: &Group, after: Option<&Record>) -> Comparison {
         .into_iter()
         .filter(|n| !entering_refused(n))
         .collect();
+    let ours_v = add_up_damage(ours_v);
+    // Which effect comes first for each part of the damage dealt at the same time is asked in
+    // other questions there than in ours, so that our choices don't always answer them: whether
+    // it can come to what ours did.
+    let (mut out, mut theirs_v) = (out, theirs_v);
+    let at_once = deals_several_damage(&t.input);
+    if at_once {
+        let same =
+            |o: &r::Outcome| multiset_diff(&ours_v, &events_of(o, &t.input)) == (vec![], vec![]);
+        if let Some(found) = (!same(&out))
+            .then(|| another_outcome(&t.input, same))
+            .flatten()
+        {
+            theirs_v = events_of(&found, &t.input);
+            c.ref_applied = applied(&found, &t.input);
+            out = found;
+        }
+    }
     c.ours = ours_v.clone();
     c.theirs = theirs_v.clone();
     // (A zone change of an object that isn't where it moves from, or another rule of the
@@ -1939,6 +2367,7 @@ pub fn compare(g: &Group, after: Option<&Record>) -> Comparison {
                     other => other,
                 })
                 .collect();
+            v = add_up_damage(v);
             v.sort();
             v
         };
@@ -1996,22 +2425,27 @@ pub fn compare(g: &Group, after: Option<&Record>) -> Comparison {
         .map(|d| (d.chooser, effects_offered(d)))
         .collect();
     let ref_offered = instances.options(&ref_offered);
-    let our_offered = instances.options(&offered);
-    if our_offered != ref_offered {
+    let (our_offered, not_offered) = as_offered_there(&offered, &ref_offered, &instances);
+    let our_offered = instances.options(&our_offered);
+    let used_up = |e: &&r::Effect| {
+        let left = out.effects.iter().find(|x| x.id == e.id);
+        e.shield.is_some() && left.and_then(|x| x.shield).unwrap_or(0) == 0
+    };
+    let used_up: Vec<r::EffectId> =
+        (t.input.effects.iter().filter(used_up).map(|e| e.id)).collect();
+    let (only_ours, only_ref) = multiset_diff(&our_offered, &ref_offered);
+    if our_offered != ref_offered && !only_used_up_missing(&only_ours, &only_ref, &used_up) {
         findings.push(Finding {
             kind: "decision".into(),
             detail: format!(
-                "choices among effects (chooser, options): ours {our_offered:?}, reference {ref_offered:?}"
+                "{CHOICES} (chooser, options): ours {our_offered:?}, reference {ref_offered:?}"
             ),
         });
     }
     // Other decisions the reference offered that we have no answer for, and choices of
     // objects that offered others than ours did.
-    let mut used = vec![false; pool.len()];
-    for d in &out.decisions {
-        let before = used.clone();
-        let answer = answer_for(d, &pool, &mut used, &instances);
-        let answered = (0..pool.len()).find(|i| used[*i] && !before[*i]);
+    let answers = answers_for(&out.decisions, &pool, &instances);
+    for (d, (answer, answered)) in out.decisions.iter().zip(&answers) {
         if let Some(Pick::Objects { offered, .. }) = answered.map(|i| &pool[i]) {
             let ours: BTreeSet<u32> = offered.iter().copied().collect();
             let theirs: BTreeSet<u32> = d
@@ -2036,7 +2470,10 @@ pub fn compare(g: &Group, after: Option<&Record>) -> Comparison {
                 });
             }
         }
-        if answer.is_none() && d.kind != DecisionKind::ApplyEffect {
+        if answer.is_none()
+            && d.kind != DecisionKind::ApplyEffect
+            && !one_sources_damage(d, &out, &t.input.effects)
+        {
             findings.push(Finding {
                 kind: "decision".into(),
                 detail: format!(
@@ -2047,7 +2484,7 @@ pub fn compare(g: &Group, after: Option<&Record>) -> Comparison {
         }
     }
     for (i, p) in pool.iter().enumerate() {
-        if !used[i]
+        if !answers.iter().any(|(_, used)| *used == Some(i))
             && !matches!(
                 p,
                 Pick::Effect(..)
@@ -2146,6 +2583,10 @@ pub fn compare(g: &Group, after: Option<&Record>) -> Comparison {
                     .filter(|_| only_returns_missing(&left, &only_ours, &only_ref, returns))
                     .and_then(|s| s.no_return)
             },
+            asked_otherwise: at_once && among_the_same(&our_offered, &ref_offered),
+            waited_for_damage: (g.steps()).any(|s| s.declined && waits_for_more(s, &t))
+                || not_offered
+                || joined_lots(g, &t),
             findings: &findings,
             ours: &ours_v,
             theirs: &theirs_v,
@@ -2316,6 +2757,23 @@ mod tests {
         let more = [&mirrors[..], &[own(vec![mv(9, "exile")])]].concat();
         assert!(!OneStep.matches(&more, &mirrors_ref));
         assert!(!OneStep.matches(&together, &mirrors_ref));
+    }
+
+    #[test]
+    fn a_choice_with_a_used_up_shield_is_the_references_only() {
+        // Effect 1 is a shield that other damage used up.
+        let shield = [1];
+        let missing =
+            |ours: &[Choice], theirs: &[Choice]| only_used_up_missing(ours, theirs, &shield);
+        let c = |options: &[r::EffectId]| (0, options.to_vec());
+        assert!(missing(&[], &[c(&[1, 2])]));
+        assert!(missing(&[c(&[2, 3])], &[c(&[1, 2, 3]), c(&[1, 3])]));
+        // Not a choice without it, one of ours with it, or another player's.
+        assert!(!missing(&[], &[c(&[2, 3])]));
+        assert!(!missing(&[c(&[1, 2])], &[]));
+        assert!(!missing(&[c(&[2, 3])], &[]));
+        assert!(!missing(&[c(&[2, 3])], &[(1, vec![1, 2, 3])]));
+        assert!(!missing(&[], &[c(&[1, 2, 3])]));
     }
 
     #[test]

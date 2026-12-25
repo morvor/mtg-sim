@@ -118,6 +118,11 @@ pub fn groups(records: &[Record]) -> Vec<Group<'_>> {
             later: vec![],
         });
     }
+    // In the order the events were given: damage goes through our pipeline in rounds
+    // (`damage_together.rs`), and what's done with first is written first.
+    for g in &mut out {
+        g.primary.sort_by_key(|r| r.seq);
+    }
     out
 }
 
@@ -431,6 +436,15 @@ pub fn event(ev: &EvSnap, rec: &Record) -> Result<Event, Skip> {
             player: *player as u32,
             amount: *amount,
             source: None,
+        },
+        EvSnap::LoseLife {
+            player,
+            amount,
+            paid: true,
+            ..
+        } => Event::PayLife {
+            player: *player as u32,
+            amount: *amount,
         },
         EvSnap::LoseLife {
             player,
@@ -1999,6 +2013,7 @@ pub fn translate(g: &Group, known: &[&ObjSnap]) -> Result<Translated, Skip> {
             class: 0,
             optional: false,
             def: None,
+            on_other_damage: false,
         };
         if t.effect_of(&c).is_none() && !t.left_out.contains(&c.text) {
             t.left_out.push(c.text);
