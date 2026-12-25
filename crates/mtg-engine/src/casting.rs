@@ -2740,8 +2740,21 @@ impl Game {
                 {
                     n
                 }
-                // Otherwise the greatest value the spell could be cast with.
-                _ => greatest.unwrap_or(max.max(x_min)),
+                // Otherwise the greatest value the spell could be cast with, paid for with mana
+                // that may be spent on it if there's such a value (CR 106.6: the values offered
+                // count mana that can't be, `castability-is-optimistic`).
+                _ => {
+                    let paid_for = announcing.undecided(self, |g| {
+                        let mut values = (x_min..=max).rev().filter(|n| x_ok(*n));
+                        values.find(|n| {
+                            let spendable = |g: &Game| {
+                                g.spendable_with_x(p, id, &chars, opt, &extra, *n as u32)
+                            };
+                            g.with_spell_x(id, *n, spendable) && feasible(g, *n)
+                        })
+                    });
+                    paid_for.or(greatest).unwrap_or(max.max(x_min))
+                }
             };
         }
         // CR 107.3a, 107.3b: "X can't be 0" leaves no legal value for an X that must be 0
@@ -2853,67 +2866,9 @@ impl Game {
             .total_cost_reduced(p, id, Some(id), &chars, opt, x as u32, &extra, true)
             .ways;
         crate::costs_export::end_total();
-        // "Spend only black mana on X": mana of any type, or as though it were mana of any
-        // color, may pay it too (CR 609.4b, 118.14).
-        let any_mana = crate::cost_rules::may_spend_any_type(self, p, id)
-            || crate::cost_rules::may_spend_as_any_color(self, p, id)
-            || opt
-                .permission
-                .as_ref()
-                .is_some_and(|c| c.terms.spend_any_type || c.terms.spend_as_any_color);
         // 601.2g–h: how the mana is spent, `x_left` of it on X.
-        let spend = |g: &Game, x_left: u32| SpendContext {
-            is_spell: true,
-            is_ability: false,
-            card_types: chars.card_types,
-            subtypes: chars.subtypes.to_vec(),
-            all_creature_types: crate::kw::changeling::every_creature_type(&chars),
-            // An {X} the text of the alternative cost defines counts too (CR 106.6:
-            // "Spend this mana only on costs that contain {X}").
-            has_x: base_cost_has_x
-                || opt
-                    .alt_cost
-                    .as_ref()
-                    .is_some_and(crate::defined_x_costs::has_defined_x)
-                || crate::defined_x_costs::has_defined_x(&extra)
-                || opt
-                    .extra_cost
-                    .as_ref()
-                    .is_some_and(crate::defined_x_costs::has_defined_x),
-            source: Some(id),
-            any_color: {
-                let mut v = g.any_color_mana(p, id, false);
-                // "you may spend colorless mana as though it were mana of any color to cast
-                // that spell" (the permission it's cast with, CR 609.4b).
-                if let Some(t) = opt
-                    .permission
-                    .as_ref()
-                    .and_then(|c| c.terms.spend_type_as_any_color)
-                {
-                    v.push(t);
-                }
-                v
-            },
-            // "you may spend mana from snow sources as though it were mana of any color to
-            // cast those spells".
-            rules: crate::mana::SpendRules {
-                snow_any_color: opt
-                    .permission
-                    .as_ref()
-                    .is_some_and(|c| c.terms.snow_as_any_color),
-                ..Default::default()
-            },
-            check_only: false,
-            class_level: false,
-            cost_of: Some(crate::rule_statics::payment::CostOf::Spell),
-            x_spend: crate::payment_rules::x_spend(&cost_rules, x_left).filter(|_| !any_mana),
-            // "You can't spend mana to cast this spell": what's left is paid only with what
-            // may pay mana symbols other than mana (life, CR 118.3).
-            no_mana: crate::payment_rules::no_mana(&cost_rules),
-            // "Spend only mana produced by basic lands to cast ~".
-            only_from: crate::payment_rules::only_from(&cost_rules),
-            ..Default::default()
-        };
+        let spend =
+            |g: &Game, x_left: u32| g.spell_spend_context(p, id, &chars, opt, &extra, x_left);
         // Whether a total cost could be paid, once the minimum total cost has raised it.
         let raised =
             |g: &Game, c: &Cost| g.raised_to_minimum_total(p, id, &chars, opt, x as u32, c);
@@ -5657,6 +5612,92 @@ impl Game {
         };
         // CR 609.4b: "as though it were mana of any color" changes only how it's paid.
         (crate::as_though::payment_cost(self, p, m), spend, reserve)
+    }
+
+    /// How the mana of the spell `id`'s total cost may be spent as it's cast with `opt` and the
+    /// additional costs `extra` (CR 601.2g–h), restricted mana only if it may be spent on it (CR
+    /// 106.6); `x_left`: how much of it is spent on X.
+    fn spell_spend_context(
+        &self,
+        p: PlayerId,
+        id: ObjectId,
+        chars: &Characteristics,
+        opt: &CastOption,
+        extra: &Cost,
+        x_left: u32,
+    ) -> SpendContext {
+        let cost_rules = crate::payment_rules::spell_rules_for(chars, &opt.method);
+        let terms = opt.permission.as_ref().map(|c| &c.terms);
+        // "Spend only black mana on X": mana of any type, or as though it were mana of any
+        // color, may pay it too (CR 609.4b, 118.14).
+        let any_mana = crate::cost_rules::may_spend_any_type(self, p, id)
+            || crate::cost_rules::may_spend_as_any_color(self, p, id)
+            || terms.is_some_and(|t| t.spend_any_type || t.spend_as_any_color);
+        let defined_x = crate::defined_x_costs::has_defined_x;
+        SpendContext {
+            is_spell: true,
+            is_ability: false,
+            card_types: chars.card_types,
+            subtypes: chars.subtypes.to_vec(),
+            all_creature_types: crate::kw::changeling::every_creature_type(chars),
+            // An {X} the text of the alternative cost defines counts too (CR 106.6:
+            // "Spend this mana only on costs that contain {X}").
+            has_x: crate::default_x::cost_has_x(chars, opt, extra)
+                || opt.alt_cost.as_ref().is_some_and(defined_x)
+                || defined_x(extra)
+                || opt.extra_cost.as_ref().is_some_and(defined_x),
+            source: Some(id),
+            any_color: {
+                let mut v = self.any_color_mana(p, id, false);
+                // "you may spend colorless mana as though it were mana of any color to cast
+                // that spell" (the permission it's cast with, CR 609.4b).
+                v.extend(terms.and_then(|t| t.spend_type_as_any_color));
+                v
+            },
+            // "you may spend mana from snow sources as though it were mana of any color to
+            // cast those spells".
+            rules: crate::mana::SpendRules {
+                snow_any_color: terms.is_some_and(|t| t.snow_as_any_color),
+                ..Default::default()
+            },
+            check_only: false,
+            class_level: false,
+            cost_of: Some(crate::rule_statics::payment::CostOf::Spell),
+            x_spend: crate::payment_rules::x_spend(&cost_rules, x_left).filter(|_| !any_mana),
+            // "You can't spend mana to cast this spell": what's left is paid only with what
+            // may pay mana symbols other than mana (life, CR 118.3).
+            no_mana: crate::payment_rules::no_mana(&cost_rules),
+            // "Spend only mana produced by basic lands to cast ~".
+            only_from: crate::payment_rules::only_from(&cost_rules),
+            ..Default::default()
+        }
+    }
+
+    /// Whether the total cost of the spell `id`, cast with `opt` and the additional costs `extra`
+    /// and with `x` as its X, could be paid with mana that may be spent on the spell (CR 106.6),
+    /// which [`Self::payable_with_x`] doesn't look at (`castability-is-optimistic`).
+    fn spendable_with_x(
+        &self,
+        p: PlayerId,
+        id: ObjectId,
+        chars: &Characteristics,
+        opt: &CastOption,
+        extra: &Cost,
+        x: u32,
+    ) -> bool {
+        let mut ctx = Ctx::new(Some(id), p);
+        ctx.x = x as i32;
+        let ways = self.total_cost_ways(p, id, chars, opt, x, extra);
+        ways.into_iter().any(|w| {
+            let spend = self.spell_spend_context(p, id, chars, opt, extra, w.x_left);
+            let raised = self.raised_to_minimum_total(p, id, chars, opt, x, &w.cost);
+            raised.into_iter().any(|c| {
+                self.total_cost_payable_as(p, id, chars, opt, x, c.clone()) && {
+                    let c = self.with_other_ways_of_paying(p, id, chars, opt, c);
+                    self.mana_payable(p, &c, Some(id), &spend, &ctx)
+                }
+            })
+        })
     }
 
     /// Whether the mana of `cost`, the total cost of `src` or of an ability of it, could be

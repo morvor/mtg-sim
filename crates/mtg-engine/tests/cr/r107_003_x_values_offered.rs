@@ -297,3 +297,109 @@ fn the_greatest_x_counts_what_convoke_improvise_and_delve_could_pay() {
     assert!(t.player(P0).graveyard.is_empty());
     assert_eq!(untapped_lands(&t, P0), 0);
 }
+
+/// Mana that may be spent as though it were mana of another type to cast a spell (CR 609.4b,
+/// 118.14) pays the colored symbols beside its {X}: the greatest X offered, and the default
+/// (`default-numbers`), counts it, as the list of the spells a player can cast does. With four
+/// Swamps, X = 3 for {X}{G} and {X}{R}. Before the review of work item property-tests-3 no value
+/// seemed payable, so the default was the mana available, X = 4, which can't be paid for: the
+/// casting was reversed (found by property 14, with Vizier of the Menagerie).
+#[test]
+fn the_greatest_x_counts_mana_spent_as_though_it_were_of_another_type() {
+    cr!("107.3a", "601.2b", "601.2h", "609.4b", "118.14");
+    interp!("default-numbers");
+    ruling!(
+        "Vizier of the Menagerie",
+        "You may spend mana as though it were mana of any type to cast any creature spell, not just creature spells that you cast from the top of your library."
+    );
+    ruling!(
+        "Gonti, Lord of Luxury",
+        "You may look at and cast that card (and spend mana as though it were mana of any type to do so) even if Gonti leaves the battlefield."
+    );
+    ruling!(
+        "Draugr Necromancer",
+        "You must pay its costs, and you must follow all applicable timing rules."
+    );
+    let boards = [
+        ("Vizier of the Menagerie", "Hungering Hydra", "Swamp"),
+        ("Gonti, Lord of Luxury", "Blaze", "Swamp"),
+        (
+            "Draugr Necromancer",
+            "Hungering Hydra",
+            "Snow-Covered Swamp",
+        ),
+    ];
+    for (permission, x_spell, land) in boards {
+        supported(permission);
+        supported(x_spell);
+        let mut t = TestGame::new(2);
+        let card = match permission {
+            // "You can spend mana of any type to cast creature spells."
+            "Vizier of the Menagerie" => {
+                t.battlefield(P0, permission);
+                t.hand(P0, x_spell)
+            }
+            // "... exile one of them face down ... You may cast that card for as long as it
+            // remains exiled, and mana of any type can be spent to cast that spell."
+            "Gonti, Lord of Luxury" => {
+                let card = t.library_top(P1, x_spell);
+                t.answer_targets(P0, &[Entity::Player(P1)]);
+                t.answer_choose_moved(P0, &[Entity::Object(card)]);
+                t.enter(P0, permission);
+                card
+            }
+            // P1's Hydra, a 0/0, is exiled with an ice counter: "... you may spend mana from
+            // snow sources as though it were mana of any color to cast those spells."
+            _ => {
+                t.battlefield(P0, permission);
+                t.battlefield(P1, x_spell)
+            }
+        };
+        t.resolve_all();
+        t.set_step(P0, turn::Step::PrecombatMain);
+        t.lands(P0, land, 4);
+        let card = t.g.current(card);
+        let mut cast = t.cast(P0, card);
+        if x_spell == "Blaze" {
+            cast = cast.target(P1);
+        }
+        let spell = cast.go();
+        assert_eq!(offered_x_max(&t, P0), Some(3), "{permission}");
+        assert_eq!(x_of(&t, spell), Some(3), "{permission}");
+        assert_eq!(untapped_lands(&t, P0), 0, "{permission}");
+        t.resolve();
+        if x_spell == "Blaze" {
+            assert_eq!(t.life(P1), 17);
+        } else {
+            assert_eq!(t.pt(t.g.current(card)), (3, 3), "{permission}");
+        }
+    }
+}
+
+/// The default X (`default-numbers`: the greatest the spell could be cast with) is paid for with
+/// mana that may be spent on the spell (CR 106.6): with three Mountains and Mishra's Workshop
+/// ("Spend this mana only to cast artifact spells."), X = 2 for Blaze and X = 6 for Stonecoil
+/// Serpent. The values offered count the Workshop's mana for both, as the list of the spells
+/// that can be cast does (`castability-is-optimistic`). Before the review of work item
+/// property-tests-3 the default did too, and casting Blaze by default was reversed (found by
+/// property 14).
+#[test]
+fn the_default_x_is_paid_for_with_mana_that_may_be_spent_on_the_spell() {
+    cr!("106.6", "107.3a", "601.2b", "601.2h");
+    interp!("default-numbers");
+    for (name, x) in [("Blaze", 2), ("Stonecoil Serpent", 6)] {
+        supported(name);
+        let mut t = TestGame::new(2);
+        t.set_step(P0, turn::Step::PrecombatMain);
+        t.lands(P0, "Mountain", 3);
+        t.battlefield(P0, "Mishra's Workshop");
+        let card = t.hand(P0, name);
+        let mut cast = t.cast(P0, card);
+        if name == "Blaze" {
+            cast = cast.target(P1);
+        }
+        let spell = cast.go();
+        assert_eq!(x_of(&t, spell), Some(x), "{name}");
+        assert_eq!(untapped_lands(&t, P0), usize::from(x == 2), "{name}");
+    }
+}

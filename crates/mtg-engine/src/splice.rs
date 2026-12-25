@@ -58,11 +58,10 @@ pub(crate) fn offer_splices(
         // the ones this card's text asks for among them.
         let mut spliced = spell_chars.clone();
         spliced.abilities.extend(chars.abilities.iter().cloned());
-        let payable = announcing.undecided(g, |g| {
-            g.total_costs_with(p, spell, &spliced, opt, 0, &with)
-                .iter()
-                .any(|total| g.can_pay_cost_optimistic(p, total, Some(spell), &spliced))
-        });
+        // Whatever may pay for the spell may pay for them ("mana of any type can be spent to cast
+        // that spell", convoke), as when checking whether it can be cast.
+        let payable =
+            announcing.undecided(g, |g| g.total_cost_payable(p, spell, &spliced, opt, &with));
         if !targets_ok || !payable {
             continue;
         }

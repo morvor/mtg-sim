@@ -101,8 +101,12 @@ pub(crate) fn announceable(
 }
 
 /// Whether `n` could be announced as X for the spell `id` that `p` is casting with `opt`,
-/// with the additional costs `extra` announced so far: an optimistic check (the cost could
-/// be paid, the targets could be chosen), never ruling out a value that could work.
+/// with the additional costs `extra` announced so far: an optimistic check, never ruling out a
+/// value that could work. Its total cost could be paid, as when checking whether a spell can be
+/// cast ([`Game::payable_with_x`]), so also with mana that may be spent as though it were of
+/// another type, and with what convoke, improvise and delve could pay of it, which help pay the
+/// total cost determined with X (CR 702.51a, 702.126a, 702.66a; Chord of Calling's, Whir of
+/// Invention's and Logic Knot's rulings); and its targets could be chosen.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn spell_x_feasible(
     g: &Game,
@@ -114,36 +118,8 @@ pub(crate) fn spell_x_feasible(
     cast: &CastInfo,
     n: i64,
 ) -> bool {
-    spell_x_cost_payable(g, p, id, chars, opt, extra, cast, n)
+    g.payable_with_x(p, id, chars, opt, extra, n.max(0) as u32)
         && spell_x_targets_possible(g, p, id, cast, n)
-}
-
-/// Whether the total cost of the spell `id` with `n` as its X could be paid (an optimistic
-/// check): with mana, and with what convoke, improvise and delve could pay of it, which
-/// help pay the total cost determined with X (CR 702.51a, 702.126a, 702.66a; Chord of
-/// Calling's, Whir of Invention's and Logic Knot's rulings), as when checking whether a
-/// spell can be cast (`Game::can_begin_cast_checking`).
-#[allow(clippy::too_many_arguments)]
-pub(crate) fn spell_x_cost_payable(
-    g: &Game,
-    p: PlayerId,
-    id: ObjectId,
-    chars: &Characteristics,
-    opt: &CastOption,
-    extra: &Cost,
-    cast: &CastInfo,
-    n: i64,
-) -> bool {
-    let mut ctx = Ctx::new(Some(id), p);
-    ctx.x = n as i32;
-    ctx.cast = Some(cast.clone());
-    let costs = g.total_costs_with(p, id, chars, opt, n.max(0) as u32, extra);
-    let mut pay = ctx;
-    pay.cost_of = Some(crate::rule_statics::payment::CostOf::Spell);
-    costs.into_iter().any(|mut cost| {
-        crate::kw::payable_otherwise(g, p, id, chars, &opt.method, &mut cost);
-        g.can_pay_cost_optimistic_in(p, &cost, Some(id), chars, &pay)
-    })
 }
 
 /// Whether the spell `id` with `n` as its X would have enough legal targets, and modes

@@ -375,8 +375,7 @@ pub(crate) fn x_next_spell(
                 && alt_ok
                 && crate::default_x::spell_x_targets_possible(g, p, id, cast, n)
                 && !g.proposed_cast_prohibited(p, card, id, n);
-            let cost_payable =
-                crate::default_x::spell_x_cost_payable(g, p, id, chars, opt, extra, cast, n);
+            let cost_payable = g.payable_with_x(p, id, chars, opt, extra, n.max(0) as u32);
             begin_total();
             let _ = g.total_cost_ways(p, id, chars, opt, n as u32, extra);
             end_total();

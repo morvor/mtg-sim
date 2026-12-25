@@ -36,14 +36,15 @@
 //! (CR 601.2b, 601.2f), so {2/W} announced as {2} is generic mana, which reductions reduce.
 //!
 //! * Whenever the search finds a payment, the spell must be among the player's legal
-//!   actions and casting it must succeed.
+//!   actions, the values offered for its X must reach the one paid for, and casting it must
+//!   succeed, with that X and with every choice left to its default.
 //! * Every payment the engine makes must be legal: the sources it activated must be able
 //!   to make the mana that was spent plus what's left in the pool, and the mana spent (with
 //!   its snow status and restrictions) and the life paid must pay the cost.
 
 use crate::ability::*;
 use crate::card::CardDef;
-use crate::decision::Action;
+use crate::decision::{Action, Decision};
 use crate::mana::ManaType;
 use crate::object::*;
 use crate::testing::{DecisionKind, TestGame, P0};
@@ -1022,17 +1023,19 @@ pub fn check(seed: u64) -> Result<Outcome, String> {
     };
     let found = oracle(&c);
     let payable = found.must;
-    let listed = t.g.legal_actions(P0).iter().any(|a| match a {
+    let action = t.g.legal_actions(P0).into_iter().find(|a| match a {
         Action::Cast { card: x, method: m } => !ability && *x == card && *m == method,
         Action::Activate { source, .. } => ability && *source == card,
         _ => false,
     });
+    let listed = action.is_some();
     let tapped_before: Vec<bool> = source_ids
         .iter()
         .map(|(id, _)| t.g.obj(*id).tapped)
         .collect();
     let life_before = t.g.player(P0).life;
     let library_before = t.g.player(P0).library.len();
+    let mut by_default = crate::mana_abilities::looking_ahead(&t.g);
     t.answer(
         P0,
         DecisionKind::X,
@@ -1048,9 +1051,30 @@ pub fn check(seed: u64) -> Result<Outcome, String> {
         cast: r.is_ok(),
         listed,
     };
-    // With X = 0 only: whether it's listed doesn't depend on the X chosen later.
-    if payable && !listed && c.x_paid() == 0 {
+    // Whatever X the payment is for: the player may announce it (CR 601.2b).
+    if payable && !listed {
         return fail("the oracle finds a payment but it isn't a legal action".into());
+    }
+    // It goes through with every choice left to its default too, the X included, which is one
+    // that can be paid (register `default-numbers`).
+    if let Some(action) = action.filter(|_| payable) {
+        if let Err(e) = by_default.perform_action(P0, action) {
+            return fail(format!(
+                "the oracle finds a payment but the default choices fail ({e:?})"
+            ));
+        }
+    }
+    // The values of X offered reach every one that can be paid.
+    if payable && c.x_paid() > 0 {
+        let offered = t.asked().into_iter().rev().find_map(|(_, d)| match d {
+            Decision::ChooseX { max, .. } => Some(max),
+            _ => None,
+        });
+        if offered.is_none_or(|max| max < c.x as i64) {
+            return fail(format!(
+                "the oracle finds a payment for an X above the greatest offered, {offered:?}"
+            ));
+        }
     }
     let spell = match r {
         Ok(s) => s,
