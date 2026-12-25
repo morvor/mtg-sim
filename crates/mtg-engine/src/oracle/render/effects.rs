@@ -531,6 +531,9 @@ impl Renderer<'_> {
         if let Some(s) = self.procedure_effect(e) {
             return s;
         }
+        if let Some(s) = self.libraries7_effect(e) {
+            return s;
+        }
         // Instructions worded as a whole (`effect_terms.rs`, `more_terms.rs`).
         if let Some(s) = self.effect_terms(e) {
             return s;
@@ -2469,6 +2472,9 @@ impl Renderer<'_> {
                     if matches!(s.as_ref(), Sel::Var(v) if *v == vars::CREATED) {
                         return "{alt:it is|they are|the tokens are|those tokens are|the token is|that token is} goaded {opt:for the rest of the game}".into();
                     }
+                    if matches!(s.as_ref(), Sel::Var(vars::IT)) {
+                        return "{alt:it is|they are} goaded {opt:for the rest of the game}".into();
+                    }
                 }
                 let r = self.restriction(restriction);
                 let d = self.restriction_duration(duration);
@@ -2729,7 +2735,7 @@ impl Renderer<'_> {
                 if let (Sel::Matching(u, f), Value::Const(1), false, false, PlayerRef::You) =
                     (of, count, *tapped, *attacking, controller)
                 {
-                    if super::values::is_revealed_this_way(u) {
+                    if self.is_revealed_this_way(u) {
                         let one = self.noun(f, Num::One);
                         let ex = if mods.is_empty() {
                             String::new()
@@ -3653,7 +3659,11 @@ impl Renderer<'_> {
             } => self.dig(who, n, *reveal, filter, take, *take_up_to, take_to, rest_to),
             Effect::DigStep(step) => self.dig_step(step),
             Effect::LookAtHand { who } => {
-                let p = self.player(who, Case::Poss);
+                let mut p = self.player(who, Case::Poss);
+                // What another player looks at is still the reader's hand (`to_player`).
+                if self.in_as_player && self.is_reader(who) {
+                    p.insert(0, super::KEEP_YOU);
+                }
                 // A card chosen from the hand looked at is "from it".
                 self.revealed_hand = true;
                 self.revealed_hand_of = Some(format!("{who:?}"));
@@ -4723,6 +4733,10 @@ impl Renderer<'_> {
                     let w = self.enchanted_card(true).unwrap_or_default();
                     format!("copy {w}")
                 }
+                None if matches!(what, Sel::This) => {
+                    let w = self.sel(what, Case::Obj);
+                    format!("{{alt:copy {w}|create a copy of {w}}}")
+                }
                 None => {
                     let w = self.sel(what, Case::Obj);
                     format!("copy {w}")
@@ -5359,6 +5373,7 @@ impl Renderer<'_> {
                 self.it_is_me = me;
             }
             v[..i].iter().for_each(|e| self.note_change_of_control(e));
+            self.note_reveals(&v[..i]);
             // "You may pay {2}. When you do, ...": nothing triggers unless you do (CR 603.12).
             let whatever_happens = match &v[i] {
                 Effect::Reflexive { .. } => true,
@@ -5538,6 +5553,7 @@ impl Renderer<'_> {
                 .or_else(|| self.named_seq(v, i))
                 .or_else(|| self.pairs_seq(v, i))
                 .or_else(|| self.cards7_seq(v, i))
+                .or_else(|| self.libraries7_seq(v, i))
             {
                 parts.push(s);
                 i += used;

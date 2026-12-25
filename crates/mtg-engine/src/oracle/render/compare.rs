@@ -2580,6 +2580,13 @@ fn compare_face(
     if uo.is_empty() && ur.is_empty() {
         return (uo, ur, mine);
     }
+    // "Solved — A and B." (CR 720.3c): B too works only once the Case is solved, so its
+    // rendering says so. In order, a B without the label would match (a Case's solved
+    // ability is its last).
+    let solved = |u: &&String| u.starts_with("Solved — ");
+    if mine.iter().skip_while(|u| !solved(u)).any(|u| !solved(&u)) {
+        return (uo, ur, mine);
+    }
     // Fall back to comparing in order (one line may compile to several abilities, or
     // several lines to one): first with the units that matched one to one left out, then
     // the whole face.

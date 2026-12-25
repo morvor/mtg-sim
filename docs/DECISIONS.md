@@ -9,13 +9,13 @@ Sections:
 - [Decided by the user](#decided-by-the-user) (204): the user chose the reading, newest first, by date: the user's own words where the entry quotes them, the reading chosen, the alternatives not chosen, and marks of low confidence ("for now", "not sure", "tentatively", ...) or of being on the "Revisit later" list.
 - [Decided by the sources](#decided-by-the-sources) (81): a Wizards ruling, a rule of the Comprehensive Rules or a dated change answers the question, and the entry says so; or outside sources (a judge's or a rules manager's answer) settled it ("Settled from outside sources, <date>"), which the user can overrule; one line each, with that basis.
 - [Decided by the coordinator or a worker](#decided-by-the-coordinator-or-a-worker) (111): everything else decided: calls the coordinator, a worker or a review made, most of them defaults for choices an agent leaves unanswered. Those whose entry names no decider are listed apart; one line each, with the entry's reasoning.
-- [Provisional](#provisional) (26): calls a reasonable judge could make the other way, awaiting the user.
+- [Provisional](#provisional) (28): calls a reasonable judge could make the other way, awaiting the user.
 - [Revisit later](#revisit-later) (11): readings the user accepted for now but wants to look at again before the project is called done, copied from the finish-line plan.
-- [Ruling discrepancies](#ruling-discrepancies) (100): Wizards rulings the engine doesn't follow in full, or tests on another card than the one the data attaches them to, by kind and review status; a human checks each and reports the erroneous ones to Wizards.
+- [Ruling discrepancies](#ruling-discrepancies) (101): Wizards rulings the engine doesn't follow in full, or tests on another card than the one the data attaches them to, by kind and review status; a human checks each and reports the erroneous ones to Wizards.
 - [Policies the user set](#policies-the-user-set) (17): standing rules the user set for whole classes of cases (which source wins, who chooses), drawn from their register entries: the user-decided entries of kind policy whose Affects line names more than one case.
 - [Needs a source line](#needs-a-source-line) (0): decided entries whose words about who decided this file can't read; they need a "Decided by ..." line in the usual form, and are never guessed.
 
-422 register entries: 204 decided by the user, 81 by the sources, 111 by the coordinator or a worker (0 of them naming no decider), 26 provisional, 0 needing a source line.
+424 register entries: 204 decided by the user, 81 by the sources, 111 by the coordinator or a worker (0 of them naming no decider), 28 provisional, 0 needing a source line.
 
 ## Decided by the user
 
@@ -1076,6 +1076,9 @@ Awaiting the user.
 - **`die-modifier-once-for-each-die-rolled`**: "After you roll a die, you may [pay a cost]. If you do, [change the result]" can be used once for each die rolled, not twice on one die (interpretation, [dice-coins](interpretations/dice-coins.md#die-modifier-once-for-each-die-rolled-after-you-roll-a-die-you-may-pay-a-cost-if-you-do-change-the-result-can-be-used-once-for-each-die-rolled-not-twice-on-one-die))
   - Question: Xenosquirrels: "After you roll a die, you may remove a +1/+1 counter from this creature. If you do, increase or decrease the result by 1." The ability is static and, unlike Night Shift of the Living Dead's, doesn't say "Do this only once each turn." …
   - Reading proposed: Provisional (judge-audit-3, Dec 24; for the user; about 85% after the deep review of the same day). No. It can be used once for each die rolled, also when several dice are rolled at once (two dice are two rolls, 706.5: that part the rules settle), and its cost is paid for each use. …
+- **`for-each-player-who-lost-something-one-search`**: You search once for all of Shai-Hulud's lands, up to one for each player who controlled a permanent destroyed this way (interpretation, [players-multiplayer](interpretations/players-multiplayer.md#for-each-player-who-lost-something-one-search-you-search-once-for-all-of-shai-huluds-lands-up-to-one-for-each-player-who-controlled-a-permanent-destroyed-this-way))
+  - Question: Three players controlled permanents that were destroyed. Do you search once for up to three cards, or three times for one? Do you count among those players? And do you shuffle if nothing was destroyed?
+  - Reading proposed: Provisional. One search for up to that many cards, which enter at the same time, then one shuffle. You count if one of your own artifacts or enchantments was destroyed. The players are the last known controllers of the permanents actually destroyed (one that's indestructible or regenerated doesn't count), each counted once. …
 - **`the-chosen-player-has-nothing-once-they-leave`**: A static ability about "the chosen player" finds nothing once that player has left the game (interpretation, [players-multiplayer](interpretations/players-multiplayer.md#the-chosen-player-has-nothing-once-they-leave-a-static-ability-about-the-chosen-player-finds-nothing-once-that-player-has-left-the-game))
   - Question: Skyshroud War Beast's power and toughness "are each equal to the number of nonbasic lands the chosen player controls". The chosen player leaves the game with three of them. By the words of 800.4i the last known information is used, and the Beast stays 3/3 for the rest of the game. …
   - Reading proposed: Provisional (work item xmage-tests-2, Dec 25). 0/0: the chosen player has nothing once they have left, for every ability that says "the chosen player". 800.4i's last known information is used for the other specific players an effect names ("that player", "defending player", a target), whose spell or ability resolves once.
@@ -1094,6 +1097,9 @@ Awaiting the user.
 - **`first-time-you-would-draw-replaced-by-a-draw`**: The draw that a replacement effect's instructions have in place of "the first time you would draw a card each turn" is still that first time for another such effect (interpretation, [replacement-prevention](interpretations/replacement-prevention.md#first-time-you-would-draw-replaced-by-a-draw-the-draw-that-a-replacement-effects-instructions-have-in-place-of-the-first-time-you-would-draw-a-card-each-turn-is-still-that-first-time-for-another-such-effect))
   - Question: You own two commander creatures and control Scion of Halaster, so each has the ability. The first time you would draw a card this turn, one of them applies: you look at two cards, put one into your graveyard, "then draw a card". …
   - Reading proposed: Provisional (work item xmage-tests-2, Dec 25). Yes: each ability applies once, two cards go to the graveyard and you draw one. If the instructions have several draws in place of the one (Reed Richards's "you draw four cards instead"), only the first of them is.
+- **`one-card-each-player-milled-cast-one-at-a-time`**: The Ur-Sphinx's controller casts the milled cards in any order, choosing each once the one before is on the stack (interpretation, [stack-casting-costs](interpretations/stack-casting-costs.md#one-card-each-player-milled-cast-one-at-a-time-the-ur-sphinxs-controller-casts-the-milled-cards-in-any-order-choosing-each-once-the-one-before-is-on-the-stack))
+  - Question: "For each player, you may cast a card that player milled": are the spells cast in APNAP order of the players who milled the cards (608.2f), or in the caster's order (608.2g)? And is the second card chosen before or after the first is cast?
+  - Reading proposed: Provisional. In the caster's order. They choose any castable card milled this way, cast it, then choose among the cards of the players none of whose cards they've cast yet, until they stop. A card whose casting can't be completed isn't that player's one card. …
 - **`could-produce-from-a-card-the-unpaid-cost-would-mill`**: A land "could produce" no mana with an ability that counts the card milled to pay its cost (interpretation, [stack-casting-costs](interpretations/stack-casting-costs.md#could-produce-from-a-card-the-unpaid-cost-would-mill-a-land-could-produce-no-mana-with-an-ability-that-counts-the-card-milled-to-pay-its-cost))
   - Question: A land has Charmed Pendant's "{T}, Mill a card: For each colored mana symbol in the milled card's mana cost, add one mana of that color." What could it produce for Exotic Orchard or Sylvok Explorer, if nobody knows the top card of the library, and if it's revealed?
   - Reading proposed: Provisional (work item rulesguru-1, Dec 24; 75-80% after the deep review of the same day). Nothing with this ability, in both cases. If the ability resolved now, no card would have been milled for it, so no type of mana is defined.
@@ -1155,16 +1161,16 @@ From [`docs/RULING_DISCREPANCIES.md`](RULING_DISCREPANCIES.md), where each entry
 
 | Kind | open for review | decided | reported | confirmed | Total |
 |---|---:|---:|---:|---:|---:|
-| template error | 13 | 1 | 0 | 0 | 14 |
+| template error | 14 | 1 | 0 | 0 | 15 |
 | copying error | 5 | 0 | 0 | 0 | 5 |
 | misattached | 13 | 0 | 0 | 0 | 13 |
 | inconsistent | 7 | 3 | 0 | 1 | 11 |
 | outdated | 42 | 1 | 0 | 1 | 44 |
 | narrower than stated | 9 | 1 | 0 | 0 | 10 |
 | misleading | 2 | 1 | 0 | 0 | 3 |
-| all | 91 | 7 | 0 | 2 | 100 |
+| all | 92 | 7 | 0 | 2 | 101 |
 
-### Template error (14)
+### Template error (15)
 
 | Entry | Status | Card | Ruling date |
 |---|---|---|---|
@@ -1182,6 +1188,7 @@ From [`docs/RULING_DISCREPANCIES.md`](RULING_DISCREPANCIES.md), where each entry
 | [Leyline of the Void and Dauthi Voidwalker: creatures "your opponents control" for creatures they own](RULING_DISCREPANCIES.md#leyline-of-the-void-and-dauthi-voidwalker-creatures-your-opponents-control-for-creatures-they-own) | open for review | Leyline of the Void, Dauthi Voidwalker | 2021-06-18, 2024-09-20 |
 | [Comet Storm and 16 other multikicker cards: "doesn't let you pay a kicker cost more than once"](RULING_DISCREPANCIES.md#comet-storm-and-16-other-multikicker-cards-doesnt-let-you-pay-a-kicker-cost-more-than-once) | open for review | Apex Hawks, Bloodhusk Ritualist, Comet Storm and 14 more | 2024-11-08 |
 | [Kaboom!: Soulfire Eruption's "exile the top card of your library"](RULING_DISCREPANCIES.md#kaboom-soulfire-eruptions-exile-the-top-card-of-your-library) | open for review | Kaboom! | 2022-09-09 |
+| [Q, Stacking the Deck: two rulings on casting "without paying its mana cost" for a copy whose cost is paid](RULING_DISCREPANCIES.md#q-stacking-the-deck-two-rulings-on-casting-without-paying-its-mana-cost-for-a-copy-whose-cost-is-paid) | open for review | Q, Stacking the Deck | 2026-10-07 |
 
 ### Copying error (5)
 

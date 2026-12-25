@@ -610,12 +610,14 @@ pub fn copy_cards(
             // `copy-of-a-card-that-left-is-made-where-it-was`). So are the cards the
             // ability's own cost exiled ("Copy those exiled cards", Baron Helmut Zemo; CR
             // 400.7j; interpretation
-            // `cards-the-cost-exiled-copied-from-last-known-information`) and an encoded
-            // card (interpretation `cipher-copies-the-card-from-last-known-information`).
+            // `cards-the-cost-exiled-copied-from-last-known-information`), an encoded
+            // card (interpretation `cipher-copies-the-card-from-last-known-information`),
+            // and the card whose own ability it is ("Create a copy of this card", the
+            // ability Q, Stacking the Deck gives an exiled card; CR 113.7a, 608.2h).
             // Cards a linked ability exiled ("the exiled card", cards exiled with ~) aren't
             // copied once they've left exile (CR 607.2a; Isochron Scepter's ruling).
             let known_card = match what {
-                Sel::TriggerObject => true,
+                Sel::TriggerObject | Sel::This => true,
                 Sel::Var(v) => [crate::zones::COST_EXILED, crate::kw::cipher::ENCODED].contains(v),
                 _ => false,
             };

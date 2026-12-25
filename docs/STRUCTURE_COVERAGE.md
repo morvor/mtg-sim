@@ -12,20 +12,20 @@ Every ability of every supported card (paper, legal in some format, fully unders
 
 | | Count | Exercised | % |
 |---|---:|---:|---:|
-| Distinct structures | 29208 | 25235 | 86.4% |
-| Card abilities (card, structure) | 60744 | 56687 | 93.3% |
-| Supported cards with abilities (structure-verified) | 32178 | 29169 | 90.6% |
+| Distinct structures | 29270 | 25548 | 87.3% |
+| Card abilities (card, structure) | 60836 | 57033 | 93.7% |
+| Supported cards with abilities (structure-verified) | 32225 | 29397 | 91.2% |
 
-32543 of 32722 cards are supported (365 of them have no abilities).
+32590 of 32722 cards are supported (365 of them have no abilities).
 
 | Kind | Structures | Exercised | % |
 |---|---:|---:|---:|
-| activated | 5928 | 5179 | 87.4% |
+| activated | 5937 | 5226 | 88.0% |
 | keyword | 468 | 446 | 95.3% |
-| mana | 433 | 393 | 90.8% |
-| spell | 5472 | 5243 | 95.8% |
-| static | 4980 | 4568 | 91.7% |
-| triggered | 11927 | 9406 | 78.9% |
+| mana | 433 | 397 | 91.7% |
+| spell | 5476 | 5270 | 96.2% |
+| static | 5005 | 4634 | 92.6% |
+| triggered | 11951 | 9575 | 80.1% |
 
 ## Unexercised structures by number of cards (top 100)
 
@@ -48,7 +48,7 @@ Every ability of every supported card (paper, legal in some format, fully unders
 | 13 | 2 | 1 | activated | `a6305b3a78cf7900` | **Decoction Module**: {4}, {T}: Return target creature you control to its owner's hand.<br>**Chulane, Teller of Tales**: {3}, {T}: Return target creature you control to its owner's hand. |
 | 14 | 2 | 1 | activated | `e36c31dc119babb3` | **Dovin Baan**: -1: You gain 2 life and draw a card.<br>**Teferi, Timebender**: -3: You gain 2 life and draw two cards. |
 | 15 | 2 | 1 | triggered | `6acb741a56efcd90` | **Dr. Pulaski, Cynical Clinician**: Whenever you draw your second card each turn, you gain 4 life.<br>**Princess Irulan Corrino**: Whenever you draw your second card each turn, you gain 2 life. |
-| 16 | 2 | 0 | activated | `ebe51bd00ff517c9` | **Dubious Delicacy**: {2}, {T}, Sacrifice ~: Target opponent loses 3 life.<br>**Eriette's Tempting Apple**: {2}, {T}, Sacrifice ~: Target opponent loses 3 life. |
+| 16 | 2 | 1 | activated | `ebe51bd00ff517c9` | **Dubious Delicacy**: {2}, {T}, Sacrifice ~: Target opponent loses 3 life.<br>**Eriette's Tempting Apple**: {2}, {T}, Sacrifice ~: Target opponent loses 3 life. |
 | 17 | 2 | 0 | static | `f44f62f067fa23a5` | **Elderfang Venom**: Attacking Elves you control have deathtouch.<br>**Dark Leo & Shredder**: Attacking Ninjas you control have deathtouch. |
 | 18 | 2 | 1 | triggered | `47ab3210e121cc36` | **Elephant-Mandrill**: When ~ enters, each player creates a Food token.<br>**Party Dude**: When ~ enters, each player creates a Food token. |
 | 19 | 2 | 0 | triggered | `f0651c51f1cbbf0f` | **Elvish Archivist**: Whenever one or more artifacts you control enter, put two +1/+1 counters on ~. This ability triggers only once each turn.<br>**Ingenious Smith**: Whenever one or more artifacts you control enter, put a +1/+1 counter on ~. This ability triggers only once each turn. |
@@ -58,78 +58,78 @@ Every ability of every supported card (paper, legal in some format, fully unders
 | 23 | 2 | 2 | spell | `e539101cb1f399b5` | **Evasive Maneuvers**: Target blocking creature you control gets +2/+2 until end of turn.<br>**Aang's Defense**: Target blocking creature you control gets +2/+2 until end of turn. |
 | 24 | 2 | 1 | triggered | `1a165b2c5247b8dc` | **Ferocity of the Hunt**: When enchanted creature dies, return that card to the battlefield tapped under its owner's control.<br>**Fungal Fortitude**: When enchanted creature dies, return it to the battlefield tapped under its owner's control. |
 | 25 | 2 | 1 | triggered | `322e7849dd414af0` | **Fleetwheel Cruiser**: When ~ enters, it becomes an artifact creature until end of turn.<br>**Gastal Thrillroller**: When ~ enters, it becomes an artifact creature until end of turn. |
-| 26 | 2 | 0 | activated | `4934f56fa8a6b7d7` | **Goblin Rimerunner**: {S}: ~ gains haste until end of turn.<br>**Thermopod**: {S}: ~ gains haste until end of turn. |
+| 26 | 2 | 1 | activated | `4934f56fa8a6b7d7` | **Goblin Rimerunner**: {S}: ~ gains haste until end of turn.<br>**Thermopod**: {S}: ~ gains haste until end of turn. |
 | 27 | 2 | 0 | triggered | `4aa615f1092d51c1` | **In the Pale Moonlight**: I — Each opponent sacrifices a nontoken creature of their choice.<br>**Sins of the Father**: I — Each opponent sacrifices a nontoken creature of their choice. |
-| 28 | 2 | 1 | triggered | `cf4e2df3f6c7e9e3` | **Invasion of Ixalan // Belligerent Regisaur**: When ~ enters, look at the top five cards of your library. You may reveal a permanent card from among them and put it into your hand. Put the rest on the bottom of your library in a random order.<br>**Boughside Wanderers**: When ~ enters, look at the top four cards of your library. You may reveal a permanent card from among them and put it into your hand. Put the rest on the bottom of your library in a random order. |
-| 29 | 2 | 0 | activated | `6818caae32093df5` | **Jace, the Mind Sculptor**: -1: Return target creature to its owner's hand.<br>**Jace, Unraveler of Secrets**: -2: Return target creature to its owner's hand. |
-| 30 | 2 | 0 | activated | `5546c3e64acd1498` | **Kaya, Spirits' Justice**: +1: Create a 1/1 white and black Spirit creature token with flying.<br>**Feroz, Ulgrotha's Warden**: +2: Create two 1/1 blue Bird creature tokens with flying. |
-| 31 | 2 | 2 | spell | `efe3d9af7615721e` | **Kellan, the Fae-Blooded // Birthright Boon**: Search your library for an Aura or Equipment card, reveal it, put it into your hand, then shuffle.<br>**Open the Armory**: Search your library for an Aura or Equipment card, reveal it, put it into your hand, then shuffle. |
-| 32 | 2 | 1 | triggered | `0ef346b420e6af42` | **Krovikan Whispers**: When ~ is put into a graveyard from the battlefield, you lose 2 life for each age counter on it.<br>**Phyrexian Etchings**: When ~ is put into a graveyard from the battlefield, you lose 2 life for each age counter on it. |
-| 33 | 2 | 2 | activated | `3d4b3f6398651d46` | **Liberated Dwarf**: {R}, Sacrifice ~: Target green creature gets +1/+0 and gains first strike until end of turn.<br>**Enslaved Dwarf**: {R}, Sacrifice ~: Target black creature gets +1/+0 and gains first strike until end of turn. |
-| 34 | 2 | 0 | activated | `f7ead406043fbc57` | **Lolth, Spider Queen**: 0: You draw a card and you lose 1 life.<br>**Professor Dellian Fel**: 0: You draw a card and lose 1 life. |
-| 35 | 2 | 1 | triggered | `613c206927ad5880` | **Melkotian Adjudicator**: Whenever you face a dilemma, put a +1/+1 counter on ~.<br>**Jett Reno, Problem Solver**: Whenever you face a dilemma, put a +1/+1 counter on ~. |
-| 36 | 2 | 2 | triggered | `026277e52151cfa5` | **Merfolk Observer**: When ~ enters, look at the top card of target player's library.<br>**Dewdrop Spy**: When ~ enters, look at the top card of target player's library. |
-| 37 | 2 | 1 | triggered | `8f3376df52cba5ff` | **Metalhead**: When ~ enters, return up to one other target artifact or creature to its owner's hand.<br>**Repulsor Bots**: When ~ enters, return up to two other target artifacts and/or creatures to their owners' hands. |
-| 38 | 2 | 1 | triggered | `76fd8b5aa7f43d77` | **Muad'Dib, Prophet Foretold**: Whenever a land you control enters, you may mill a card.<br>**Return of the Mole Man**: Whenever a land you control enters, you may mill two cards. |
-| 39 | 2 | 1 | triggered | `ac7743c93450f8d3` | **Namor, Scourge of the Seas**: At the beginning of combat on your turn, target creature you control connives.<br>**Leader, Super-Genius**: At the beginning of combat on your turn, target creature you control connives. |
-| 40 | 2 | 1 | triggered | `1f0e0ab837e25f38` | **Nivea, Beloved Battlemage**: Whenever a creature you control becomes blocked, you may untap it and remove it from combat.<br>**Gustcloak Savior**: Whenever a creature you control becomes blocked, you may untap that creature and remove it from combat. |
-| 41 | 2 | 2 | triggered | `7fe451328a094cd4` | **Obsidian Order Operative**: Whenever you face a dilemma, each opponent loses 1 life and you gain 1 life.<br>**Elim Garak, Simple Tailor**: Whenever you face a dilemma, each opponent loses 2 life and you gain 2 life. |
-| 42 | 2 | 0 | triggered | `77a8c30d6d15a81e` | **Origin of Black Widow**: III — Each opponent loses 1 life for each creature card in their graveyard.<br>**One Ring to Rule Them All**: III — Each opponent loses 1 life for each creature card in that player's graveyard. |
-| 43 | 2 | 2 | triggered | `02140ce832ca3391` | **Out of the Tombs**: At the beginning of your upkeep, put two eon counters on ~, then mill cards equal to the number of eon counters on it.<br>**Cephalid Vandal**: At the beginning of your upkeep, put a shred counter on ~. Then mill a card for each shred counter on ~. |
-| 44 | 2 | 1 | static | `adcee07b4d99f420` | **Primo, the Unbounded**: ~ enters with twice X +1/+1 counters on it.<br>**Banquet Guests**: ~ enters with twice X +1/+1 counters on it. |
-| 45 | 2 | 1 | spell | `5afd0335e4d9f620` | **Punishing Punch**: Target creature you control deals damage equal to twice its power to target creature an opponent controls.<br>**Thing Swing**: Target creature you control deals damage equal to twice its power to target creature an opponent controls. |
-| 46 | 2 | 1 | activated | `f35f4c2bb006dd29` | **Ral Zarek, Guest Lecturer**: +1: Surveil 2.<br>**Dakkon, Shadow Slayer**: +1: Surveil 2. |
-| 47 | 2 | 2 | triggered | `6fca5ba8b77f91e9` | **Ray Fillet, Wave Warrior**: Whenever a creature you control with a counter on it deals combat damage to a player, draw a card.<br>**Phlox, Unorthodox Doctor**: Whenever a creature you control with a counter on it deals combat damage to a player, draw a card. |
-| 48 | 2 | 1 | triggered | `83de18613c653e94` | **Righteous Authority**: At the beginning of the draw step of enchanted creature's controller, that player draws an additional card.<br>**Curse of Obsession**: At the beginning of enchanted player's draw step, that player draws two additional cards. |
-| 49 | 2 | 0 | keyword | `126cc28452c94f20` | **Scarlet Spider, Kaine**: Mayhem {B/R}<br>**Ultimate Green Goblin**: Mayhem {2}{B/R} |
-| 50 | 2 | 0 | triggered | `446cecc4d5cb530d` | **Scrib Nibblers**: Whenever a land you control enters, you may untap ~.<br>**Tideforce Elemental**: Whenever a land you control enters, you may untap ~. |
-| 51 | 2 | 1 | triggered | `93976e1aacccd63f` | **Sigarda's Splendor**: Whenever you cast a white spell, you gain 1 life.<br>**Balefire Liege**: Whenever you cast a white spell, you gain 3 life. |
-| 52 | 2 | 0 | triggered | `ce66e1cfde82558a` | **Smaug, Wicked Worm**: Whenever you cast a spell, if mana from a Treasure was spent to cast it, you draw a card and lose 1 life.<br>**Mastermind Plum**: Whenever you cast a spell, if mana from a Treasure was spent to cast it, you draw a card and you lose 1 life. |
-| 53 | 2 | 2 | triggered | `c739fcc2cf046f45` | **Sourbread Auntie**: When ~ enters, you may blight 2. If you do, create two 1/1 black and red Goblin creature tokens.<br>**Boggart Mischief**: When ~ enters, you may blight 1. If you do, create two 1/1 black and red Goblin creature tokens. |
-| 54 | 2 | 0 | triggered | `aaf9f8fc04448d5e` | **Summon: Fenrir**: I — Crescent Fang — Search your library for a basic land card, put it onto the battlefield tapped, then shuffle.<br>**The Weatherseed Treaty**: I — Search your library for a basic land card, put it onto the battlefield tapped, then shuffle. |
-| 55 | 2 | 0 | triggered | `c96537922affa8f1` | **Summon: Titan**: I — Mill five cards.<br>**The Three Seasons**: I — Mill three cards. |
-| 56 | 2 | 1 | activated | `07a8a9b21d7e2f1d` | **Tevesh Szat, Doom of Fools**: +2: Create two 0/1 black Thrull creature tokens.<br>**Nissa, Voice of Zendikar**: +1: Create a 0/1 green Plant creature token. |
-| 57 | 2 | 0 | triggered | `91be3ccac3a0ff88` | **The Everflowing Well // The Myriad Pools**: When ~ enters, mill two cards, then draw two cards.<br>**Inverted Iceberg // Iceberg Titan**: When ~ enters, mill a card, then draw a card. |
-| 58 | 2 | 2 | triggered | `1421cdeee7aaf3a8` | **The First Doctor**: When ~ enters, search your library and/or graveyard for a card named TARDIS, reveal it, and put it into your hand. If you search your library this way, shuffle.<br>**Tower Winder**: When ~ enters, search your library and/or graveyard for a card named Command Tower, reveal it, and put it into your hand. If you search your library this way, shuffle. |
-| 59 | 2 | 0 | triggered | `6f357f65272aa7eb` | **The Flux**: I — ~ deals 4 damage to target creature an opponent controls.<br>**Burn, Burn, Tree and Fern**: I — ~ deals 6 damage to target creature an opponent controls. |
-| 60 | 2 | 0 | triggered | `938d3aa8c4c5e24b` | **The Mountain-king's Return**: III — Put a +1/+1 counter on up to one target creature.<br>**Love Song of Night and Day**: III — Put a +1/+1 counter on each of up to two target creatures. |
-| 61 | 2 | 1 | triggered | `f3b0b2d6c634d052` | **The War in Heaven**: II — Mill three cards.<br>**Awaken the Honored Dead**: II — Mill three cards. |
-| 62 | 2 | 1 | triggered | `f7812e9e5f5b30d7` | **They Came from the Pipes**: Whenever a face-down creature you control enters, draw a card.<br>**Kadena, Slinking Sorcerer**: Whenever a face-down creature you control enters, draw a card. |
-| 63 | 2 | 2 | triggered | `d0cbfecd871c3f07` | **Thor, Guardian of Midgard**: Whenever a source you control deals noncombat damage to an opponent, you may exile that many cards from the top of your library. You may play those cards this turn.<br>**Virtue of Courage // Embereth Blaze**: Whenever a source you control deals noncombat damage to an opponent, you may exile that many cards from the top of your library. You may play those cards this turn. |
-| 64 | 2 | 1 | triggered | `8db50f7038d44688` | **Tiger Shark, Abyssal Hunter**: Whenever ~ enters or attacks, he connives.<br>**Scurrilous Sentry**: Whenever ~ enters or attacks, it connives. |
-| 65 | 2 | 2 | triggered | `dbb032609692eba6` | **Tolsimir, Midnight's Light**: When ~ enters, create Voja Fenstalker, a legendary 5/5 green and white Wolf creature token with trample.<br>**Drizzt Do'Urden**: When ~ enters, create Guenhwyvar, a legendary 4/1 green Cat creature token with trample. |
-| 66 | 2 | 0 | activated | `9ea02e8d4eb7b980` | **Trade Routes**: {1}, Discard a land card: Draw a card.<br>**Soul of Windgrace**: {1}{R}, Discard a land card: Draw a card. |
-| 67 | 2 | 0 | mana | `218b3bf7225a26ad` | **Trenzalore Clocktower**: {T}: Add {U}. Put a time counter on ~.<br>**Hourglass of the Lost**: {T}: Add {W}. Put a time counter on ~. |
-| 68 | 2 | 2 | triggered | `a24946f1a1692c5a` | **Triumphant Adventurer**: Whenever ~ attacks, venture into the dungeon.<br>**Planar Ally**: Whenever ~ attacks, venture into the dungeon. |
-| 69 | 2 | 0 | triggered | `825b0df872e5bb98` | **Underwater Tunnel // Slimy Aquarium**: When you unlock this door, manifest dread, then put a +1/+1 counter on that creature.<br>**Moldering Gym // Weight Room**: When you unlock this door, manifest dread, then put three +1/+1 counters on that creature. |
-| 70 | 2 | 0 | static | `169dfb5fa7b549ea` | **Veteran Brawlers**: ~ can't attack if defending player controls an untapped land.<br>**Branded Brawlers**: ~ can't attack if defending player controls an untapped land. |
-| 71 | 2 | 0 | static | `3575ee794fc2fa78` | **Veteran Brawlers**: ~ can't block if you control an untapped land.<br>**Branded Brawlers**: ~ can't block if you control an untapped land. |
-| 72 | 2 | 0 | activated | `dbf2541f9dd20339` | **Vivien on the Hunt**: -1: Create a 4/4 green Rhino Warrior creature token.<br>**Elspeth, Sun's Nemesis**: -2: Create two 1/1 white Human Soldier creature tokens. |
-| 73 | 2 | 0 | static | `b0442eaaa199c21b` | **Vorpal Sword**: Equipped creature gets +2/+0 and has deathtouch.<br>**Ferocity of the Hunt**: Enchanted creature gets +1/+0 and has deathtouch. |
-| 74 | 2 | 0 | triggered | `f889f1afe20040b3` | **Welcome to Sweettooth**: II — Create a Food token.<br>**The Witch's Vanity**: II — Create a Food token. |
-| 75 | 2 | 0 | activated | `ba1c885f3877eb33` | **Willow Priestess**: {T}: You may put a Faerie permanent card from your hand onto the battlefield.<br>**Goblin Wizard**: {T}: You may put a Goblin permanent card from your hand onto the battlefield. |
-| 76 | 2 | 2 | static | `6a42fdd01e5d14da` | **Wingrattle Scarecrow**: ~ has flying as long as you control a blue creature.<br>**Watchwing Scarecrow**: ~ has flying as long as you control a blue creature. |
-| 77 | 2 | 1 | triggered | `708df16398428f52` | **Woodweaver's Puzzleknot**: When ~ enters, you gain 3 life and get {E}{E}{E} .<br>**Reservoir Walker**: When ~ enters, you gain 3 life and get {E}{E}{E} . |
-| 78 | 2 | 1 | triggered | `16baf1dae21f66c5` | **Worf, Defiant Commander**: When ~ enters, create a 2/1 red Klingon Warrior creature token with haste.<br>**Cha'DIch Investigator**: When ~ enters, create a 2/1 red Klingon Warrior creature token with haste. |
-| 79 | 2 | 0 | triggered | `463c7537d5868069` | **Wormfang Behemoth**: When ~ leaves the battlefield, return the exiled cards to their owner's hand.<br>**Hypnox**: When ~ leaves the battlefield, return the exiled cards to their owner's hand. |
-| 80 | 1 | 1 | triggered | `a2a3adfaa0a9a378` | **"Lifetime" Pass Holder**: When ~ dies, open an Attraction. |
-| 81 | 1 | 1 | spell | `7ac73dec1a04db84` | **70,000 Light-Years from Home**: Exile target creature or Spacecraft. Its controller may search their library for a basic land card, reveal it, put it into their hand, then shuffle. |
-| 82 | 1 | 1 | spell | `b70193e3629d7740` | **A Good Day to Die**: Target creature gets +2/+0 until end of turn. When that creature dies this turn, you draw a card. |
-| 83 | 1 | 1 | spell | `6caeb26d8d3ee006` | **Aang's Journey**: Search your library for a basic land card. If ~ was kicked, instead search your library for a basic land card and a Shrine card. Reveal those cards, put them into your hand, then shuffle. |
-| 84 | 1 | 1 | triggered | `6f96609fc7a1a10d` | **Aang, Airbending Master**: When ~ enters, airbend another target creature. |
-| 85 | 1 | 0 | activated | `d7a61c11015a3bce` | **Aang, Swift Savior // Aang and La, Ocean's Fury**: Waterbend {8}: Transform ~. |
-| 86 | 1 | 0 | triggered | `0297e5d69fbfe4d5` | **Aang, Swift Savior // Aang and La, Ocean's Fury**: Whenever ~ attack, put a +1/+1 counter on each tapped creature you control. |
-| 87 | 1 | 0 | triggered | `833eda94b069b29a` | **Aang, the Last Airbender**: When ~ enters, airbend up to one other target nonland permanent. |
-| 88 | 1 | 0 | triggered | `1819e96243965a20` | **Aang, the Last Airbender**: Whenever you cast a Lesson spell, ~ gains lifelink until end of turn. |
-| 89 | 1 | 1 | triggered | `440118d23c71ac0a` | **Abduction**: When enchanted creature dies, return that card to the battlefield under its owner's control. |
-| 90 | 1 | 1 | triggered | `e72d4936cf2756a8` | **Aberrant Mind Sorcerer**: When ~ enters, choose target instant or sorcery card in your graveyard, then roll a d20. 1—9 \| You may put that card on top of your library. 10—20 \| Return that card to your hand. |
-| 91 | 1 | 1 | triggered | `0a2051a3f5489d6c` | **Abhorrent Oculus**: At the beginning of each opponent's upkeep, manifest dread. |
-| 92 | 1 | 1 | triggered | `5c5d3c216fa1cd49` | **Absorbing Man**: At the beginning of your first main phase, until your next turn, ~ becomes a copy of up to one target artifact, non-Aura enchantment, or land, except his name is ~, he's a legendary 4/4 Human Villain creature in addition to his other types, and he has vigilance. |
-| 93 | 1 | 1 | triggered | `e1ae9c46cb6c4498` | **Abstract Paintmage**: At the beginning of your first main phase, add {U}{R}. Spend this mana only to cast instant and sorcery spells. |
-| 94 | 1 | 1 | triggered | `51e35f39449ad927` | **Abu Ja'far**: When ~ dies, destroy all creatures blocking or blocked by it. They can't be regenerated. |
-| 95 | 1 | 1 | triggered | `93d0521af74fc5dc` | **Abundant Maw**: When you cast ~, target opponent loses 3 life and you gain 3 life. |
-| 96 | 1 | 1 | mana | `94441ee9606946b2` | **Abyssal Lotus**: {T}, Exile ~: Add three mana of any one color. Activate only if there are eight or more permanent cards in your graveyard. |
-| 97 | 1 | 1 | triggered | `6793dfbb60c4213c` | **Abyssal Nightstalker**: Whenever ~ attacks and isn't blocked, defending player discards a card. |
-| 98 | 1 | 1 | triggered | `69e109179d590b7b` | **Abzan Monument**: When ~ enters, search your library for a basic Plains, Swamp, or Forest card, reveal it, put it into your hand, then shuffle. |
-| 99 | 1 | 0 | static | `92fff41c5b012d47` | **Academy Instructor**: ~ gets +1/+0 for each Officer token you control. |
-| 100 | 1 | 0 | triggered | `e5e1ceec51453d06` | **Aclazotz, Deepest Betrayal // Temple of the Dead**: Whenever an opponent discards a land card, create a 1/1 black Bat creature token with flying. |
+| 28 | 2 | 0 | activated | `6818caae32093df5` | **Jace, the Mind Sculptor**: -1: Return target creature to its owner's hand.<br>**Jace, Unraveler of Secrets**: -2: Return target creature to its owner's hand. |
+| 29 | 2 | 0 | activated | `5546c3e64acd1498` | **Kaya, Spirits' Justice**: +1: Create a 1/1 white and black Spirit creature token with flying.<br>**Feroz, Ulgrotha's Warden**: +2: Create two 1/1 blue Bird creature tokens with flying. |
+| 30 | 2 | 2 | spell | `efe3d9af7615721e` | **Kellan, the Fae-Blooded // Birthright Boon**: Search your library for an Aura or Equipment card, reveal it, put it into your hand, then shuffle.<br>**Open the Armory**: Search your library for an Aura or Equipment card, reveal it, put it into your hand, then shuffle. |
+| 31 | 2 | 1 | triggered | `0ef346b420e6af42` | **Krovikan Whispers**: When ~ is put into a graveyard from the battlefield, you lose 2 life for each age counter on it.<br>**Phyrexian Etchings**: When ~ is put into a graveyard from the battlefield, you lose 2 life for each age counter on it. |
+| 32 | 2 | 2 | activated | `3d4b3f6398651d46` | **Liberated Dwarf**: {R}, Sacrifice ~: Target green creature gets +1/+0 and gains first strike until end of turn.<br>**Enslaved Dwarf**: {R}, Sacrifice ~: Target black creature gets +1/+0 and gains first strike until end of turn. |
+| 33 | 2 | 0 | activated | `f7ead406043fbc57` | **Lolth, Spider Queen**: 0: You draw a card and you lose 1 life.<br>**Professor Dellian Fel**: 0: You draw a card and lose 1 life. |
+| 34 | 2 | 2 | triggered | `026277e52151cfa5` | **Merfolk Observer**: When ~ enters, look at the top card of target player's library.<br>**Dewdrop Spy**: When ~ enters, look at the top card of target player's library. |
+| 35 | 2 | 1 | triggered | `8f3376df52cba5ff` | **Metalhead**: When ~ enters, return up to one other target artifact or creature to its owner's hand.<br>**Repulsor Bots**: When ~ enters, return up to two other target artifacts and/or creatures to their owners' hands. |
+| 36 | 2 | 1 | triggered | `ac7743c93450f8d3` | **Namor, Scourge of the Seas**: At the beginning of combat on your turn, target creature you control connives.<br>**Leader, Super-Genius**: At the beginning of combat on your turn, target creature you control connives. |
+| 37 | 2 | 1 | triggered | `1f0e0ab837e25f38` | **Nivea, Beloved Battlemage**: Whenever a creature you control becomes blocked, you may untap it and remove it from combat.<br>**Gustcloak Savior**: Whenever a creature you control becomes blocked, you may untap that creature and remove it from combat. |
+| 38 | 2 | 2 | triggered | `7fe451328a094cd4` | **Obsidian Order Operative**: Whenever you face a dilemma, each opponent loses 1 life and you gain 1 life.<br>**Elim Garak, Simple Tailor**: Whenever you face a dilemma, each opponent loses 2 life and you gain 2 life. |
+| 39 | 2 | 0 | triggered | `77a8c30d6d15a81e` | **Origin of Black Widow**: III — Each opponent loses 1 life for each creature card in their graveyard.<br>**One Ring to Rule Them All**: III — Each opponent loses 1 life for each creature card in that player's graveyard. |
+| 40 | 2 | 2 | triggered | `02140ce832ca3391` | **Out of the Tombs**: At the beginning of your upkeep, put two eon counters on ~, then mill cards equal to the number of eon counters on it.<br>**Cephalid Vandal**: At the beginning of your upkeep, put a shred counter on ~. Then mill a card for each shred counter on ~. |
+| 41 | 2 | 1 | static | `adcee07b4d99f420` | **Primo, the Unbounded**: ~ enters with twice X +1/+1 counters on it.<br>**Banquet Guests**: ~ enters with twice X +1/+1 counters on it. |
+| 42 | 2 | 1 | spell | `5afd0335e4d9f620` | **Punishing Punch**: Target creature you control deals damage equal to twice its power to target creature an opponent controls.<br>**Thing Swing**: Target creature you control deals damage equal to twice its power to target creature an opponent controls. |
+| 43 | 2 | 1 | activated | `f35f4c2bb006dd29` | **Ral Zarek, Guest Lecturer**: +1: Surveil 2.<br>**Dakkon, Shadow Slayer**: +1: Surveil 2. |
+| 44 | 2 | 2 | triggered | `6fca5ba8b77f91e9` | **Ray Fillet, Wave Warrior**: Whenever a creature you control with a counter on it deals combat damage to a player, draw a card.<br>**Phlox, Unorthodox Doctor**: Whenever a creature you control with a counter on it deals combat damage to a player, draw a card. |
+| 45 | 2 | 1 | triggered | `83de18613c653e94` | **Righteous Authority**: At the beginning of the draw step of enchanted creature's controller, that player draws an additional card.<br>**Curse of Obsession**: At the beginning of enchanted player's draw step, that player draws two additional cards. |
+| 46 | 2 | 0 | keyword | `126cc28452c94f20` | **Scarlet Spider, Kaine**: Mayhem {B/R}<br>**Ultimate Green Goblin**: Mayhem {2}{B/R} |
+| 47 | 2 | 0 | triggered | `446cecc4d5cb530d` | **Scrib Nibblers**: Whenever a land you control enters, you may untap ~.<br>**Tideforce Elemental**: Whenever a land you control enters, you may untap ~. |
+| 48 | 2 | 1 | triggered | `93976e1aacccd63f` | **Sigarda's Splendor**: Whenever you cast a white spell, you gain 1 life.<br>**Balefire Liege**: Whenever you cast a white spell, you gain 3 life. |
+| 49 | 2 | 0 | triggered | `ce66e1cfde82558a` | **Smaug, Wicked Worm**: Whenever you cast a spell, if mana from a Treasure was spent to cast it, you draw a card and lose 1 life.<br>**Mastermind Plum**: Whenever you cast a spell, if mana from a Treasure was spent to cast it, you draw a card and you lose 1 life. |
+| 50 | 2 | 2 | triggered | `c739fcc2cf046f45` | **Sourbread Auntie**: When ~ enters, you may blight 2. If you do, create two 1/1 black and red Goblin creature tokens.<br>**Boggart Mischief**: When ~ enters, you may blight 1. If you do, create two 1/1 black and red Goblin creature tokens. |
+| 51 | 2 | 0 | triggered | `aaf9f8fc04448d5e` | **Summon: Fenrir**: I — Crescent Fang — Search your library for a basic land card, put it onto the battlefield tapped, then shuffle.<br>**The Weatherseed Treaty**: I — Search your library for a basic land card, put it onto the battlefield tapped, then shuffle. |
+| 52 | 2 | 0 | triggered | `c96537922affa8f1` | **Summon: Titan**: I — Mill five cards.<br>**The Three Seasons**: I — Mill three cards. |
+| 53 | 2 | 1 | activated | `07a8a9b21d7e2f1d` | **Tevesh Szat, Doom of Fools**: +2: Create two 0/1 black Thrull creature tokens.<br>**Nissa, Voice of Zendikar**: +1: Create a 0/1 green Plant creature token. |
+| 54 | 2 | 0 | triggered | `91be3ccac3a0ff88` | **The Everflowing Well // The Myriad Pools**: When ~ enters, mill two cards, then draw two cards.<br>**Inverted Iceberg // Iceberg Titan**: When ~ enters, mill a card, then draw a card. |
+| 55 | 2 | 2 | triggered | `1421cdeee7aaf3a8` | **The First Doctor**: When ~ enters, search your library and/or graveyard for a card named TARDIS, reveal it, and put it into your hand. If you search your library this way, shuffle.<br>**Tower Winder**: When ~ enters, search your library and/or graveyard for a card named Command Tower, reveal it, and put it into your hand. If you search your library this way, shuffle. |
+| 56 | 2 | 0 | triggered | `6f357f65272aa7eb` | **The Flux**: I — ~ deals 4 damage to target creature an opponent controls.<br>**Burn, Burn, Tree and Fern**: I — ~ deals 6 damage to target creature an opponent controls. |
+| 57 | 2 | 0 | triggered | `938d3aa8c4c5e24b` | **The Mountain-king's Return**: III — Put a +1/+1 counter on up to one target creature.<br>**Love Song of Night and Day**: III — Put a +1/+1 counter on each of up to two target creatures. |
+| 58 | 2 | 1 | triggered | `f3b0b2d6c634d052` | **The War in Heaven**: II — Mill three cards.<br>**Awaken the Honored Dead**: II — Mill three cards. |
+| 59 | 2 | 1 | triggered | `f7812e9e5f5b30d7` | **They Came from the Pipes**: Whenever a face-down creature you control enters, draw a card.<br>**Kadena, Slinking Sorcerer**: Whenever a face-down creature you control enters, draw a card. |
+| 60 | 2 | 2 | triggered | `d0cbfecd871c3f07` | **Thor, Guardian of Midgard**: Whenever a source you control deals noncombat damage to an opponent, you may exile that many cards from the top of your library. You may play those cards this turn.<br>**Virtue of Courage // Embereth Blaze**: Whenever a source you control deals noncombat damage to an opponent, you may exile that many cards from the top of your library. You may play those cards this turn. |
+| 61 | 2 | 1 | triggered | `8db50f7038d44688` | **Tiger Shark, Abyssal Hunter**: Whenever ~ enters or attacks, he connives.<br>**Scurrilous Sentry**: Whenever ~ enters or attacks, it connives. |
+| 62 | 2 | 2 | triggered | `dbb032609692eba6` | **Tolsimir, Midnight's Light**: When ~ enters, create Voja Fenstalker, a legendary 5/5 green and white Wolf creature token with trample.<br>**Drizzt Do'Urden**: When ~ enters, create Guenhwyvar, a legendary 4/1 green Cat creature token with trample. |
+| 63 | 2 | 0 | activated | `9ea02e8d4eb7b980` | **Trade Routes**: {1}, Discard a land card: Draw a card.<br>**Soul of Windgrace**: {1}{R}, Discard a land card: Draw a card. |
+| 64 | 2 | 0 | mana | `218b3bf7225a26ad` | **Trenzalore Clocktower**: {T}: Add {U}. Put a time counter on ~.<br>**Hourglass of the Lost**: {T}: Add {W}. Put a time counter on ~. |
+| 65 | 2 | 2 | triggered | `a24946f1a1692c5a` | **Triumphant Adventurer**: Whenever ~ attacks, venture into the dungeon.<br>**Planar Ally**: Whenever ~ attacks, venture into the dungeon. |
+| 66 | 2 | 0 | triggered | `825b0df872e5bb98` | **Underwater Tunnel // Slimy Aquarium**: When you unlock this door, manifest dread, then put a +1/+1 counter on that creature.<br>**Moldering Gym // Weight Room**: When you unlock this door, manifest dread, then put three +1/+1 counters on that creature. |
+| 67 | 2 | 0 | static | `169dfb5fa7b549ea` | **Veteran Brawlers**: ~ can't attack if defending player controls an untapped land.<br>**Branded Brawlers**: ~ can't attack if defending player controls an untapped land. |
+| 68 | 2 | 0 | static | `3575ee794fc2fa78` | **Veteran Brawlers**: ~ can't block if you control an untapped land.<br>**Branded Brawlers**: ~ can't block if you control an untapped land. |
+| 69 | 2 | 0 | activated | `dbf2541f9dd20339` | **Vivien on the Hunt**: -1: Create a 4/4 green Rhino Warrior creature token.<br>**Elspeth, Sun's Nemesis**: -2: Create two 1/1 white Human Soldier creature tokens. |
+| 70 | 2 | 0 | static | `b0442eaaa199c21b` | **Vorpal Sword**: Equipped creature gets +2/+0 and has deathtouch.<br>**Ferocity of the Hunt**: Enchanted creature gets +1/+0 and has deathtouch. |
+| 71 | 2 | 0 | triggered | `f889f1afe20040b3` | **Welcome to Sweettooth**: II — Create a Food token.<br>**The Witch's Vanity**: II — Create a Food token. |
+| 72 | 2 | 0 | activated | `ba1c885f3877eb33` | **Willow Priestess**: {T}: You may put a Faerie permanent card from your hand onto the battlefield.<br>**Goblin Wizard**: {T}: You may put a Goblin permanent card from your hand onto the battlefield. |
+| 73 | 2 | 2 | static | `6a42fdd01e5d14da` | **Wingrattle Scarecrow**: ~ has flying as long as you control a blue creature.<br>**Watchwing Scarecrow**: ~ has flying as long as you control a blue creature. |
+| 74 | 2 | 1 | triggered | `708df16398428f52` | **Woodweaver's Puzzleknot**: When ~ enters, you gain 3 life and get {E}{E}{E} .<br>**Reservoir Walker**: When ~ enters, you gain 3 life and get {E}{E}{E} . |
+| 75 | 2 | 1 | triggered | `16baf1dae21f66c5` | **Worf, Defiant Commander**: When ~ enters, create a 2/1 red Klingon Warrior creature token with haste.<br>**Cha'DIch Investigator**: When ~ enters, create a 2/1 red Klingon Warrior creature token with haste. |
+| 76 | 2 | 0 | triggered | `463c7537d5868069` | **Wormfang Behemoth**: When ~ leaves the battlefield, return the exiled cards to their owner's hand.<br>**Hypnox**: When ~ leaves the battlefield, return the exiled cards to their owner's hand. |
+| 77 | 1 | 1 | triggered | `a2a3adfaa0a9a378` | **"Lifetime" Pass Holder**: When ~ dies, open an Attraction. |
+| 78 | 1 | 1 | spell | `7ac73dec1a04db84` | **70,000 Light-Years from Home**: Exile target creature or Spacecraft. Its controller may search their library for a basic land card, reveal it, put it into their hand, then shuffle. |
+| 79 | 1 | 1 | spell | `b70193e3629d7740` | **A Good Day to Die**: Target creature gets +2/+0 until end of turn. When that creature dies this turn, you draw a card. |
+| 80 | 1 | 1 | spell | `6caeb26d8d3ee006` | **Aang's Journey**: Search your library for a basic land card. If ~ was kicked, instead search your library for a basic land card and a Shrine card. Reveal those cards, put them into your hand, then shuffle. |
+| 81 | 1 | 1 | triggered | `6f96609fc7a1a10d` | **Aang, Airbending Master**: When ~ enters, airbend another target creature. |
+| 82 | 1 | 0 | activated | `d7a61c11015a3bce` | **Aang, Swift Savior // Aang and La, Ocean's Fury**: Waterbend {8}: Transform ~. |
+| 83 | 1 | 0 | triggered | `0297e5d69fbfe4d5` | **Aang, Swift Savior // Aang and La, Ocean's Fury**: Whenever ~ attack, put a +1/+1 counter on each tapped creature you control. |
+| 84 | 1 | 0 | triggered | `833eda94b069b29a` | **Aang, the Last Airbender**: When ~ enters, airbend up to one other target nonland permanent. |
+| 85 | 1 | 0 | triggered | `1819e96243965a20` | **Aang, the Last Airbender**: Whenever you cast a Lesson spell, ~ gains lifelink until end of turn. |
+| 86 | 1 | 1 | triggered | `440118d23c71ac0a` | **Abduction**: When enchanted creature dies, return that card to the battlefield under its owner's control. |
+| 87 | 1 | 1 | triggered | `e72d4936cf2756a8` | **Aberrant Mind Sorcerer**: When ~ enters, choose target instant or sorcery card in your graveyard, then roll a d20. 1—9 \| You may put that card on top of your library. 10—20 \| Return that card to your hand. |
+| 88 | 1 | 1 | triggered | `0a2051a3f5489d6c` | **Abhorrent Oculus**: At the beginning of each opponent's upkeep, manifest dread. |
+| 89 | 1 | 1 | triggered | `5c5d3c216fa1cd49` | **Absorbing Man**: At the beginning of your first main phase, until your next turn, ~ becomes a copy of up to one target artifact, non-Aura enchantment, or land, except his name is ~, he's a legendary 4/4 Human Villain creature in addition to his other types, and he has vigilance. |
+| 90 | 1 | 1 | triggered | `e1ae9c46cb6c4498` | **Abstract Paintmage**: At the beginning of your first main phase, add {U}{R}. Spend this mana only to cast instant and sorcery spells. |
+| 91 | 1 | 1 | triggered | `51e35f39449ad927` | **Abu Ja'far**: When ~ dies, destroy all creatures blocking or blocked by it. They can't be regenerated. |
+| 92 | 1 | 1 | triggered | `93d0521af74fc5dc` | **Abundant Maw**: When you cast ~, target opponent loses 3 life and you gain 3 life. |
+| 93 | 1 | 1 | mana | `94441ee9606946b2` | **Abyssal Lotus**: {T}, Exile ~: Add three mana of any one color. Activate only if there are eight or more permanent cards in your graveyard. |
+| 94 | 1 | 1 | triggered | `6793dfbb60c4213c` | **Abyssal Nightstalker**: Whenever ~ attacks and isn't blocked, defending player discards a card. |
+| 95 | 1 | 1 | triggered | `69e109179d590b7b` | **Abzan Monument**: When ~ enters, search your library for a basic Plains, Swamp, or Forest card, reveal it, put it into your hand, then shuffle. |
+| 96 | 1 | 0 | static | `92fff41c5b012d47` | **Academy Instructor**: ~ gets +1/+0 for each Officer token you control. |
+| 97 | 1 | 0 | triggered | `e5e1ceec51453d06` | **Aclazotz, Deepest Betrayal // Temple of the Dead**: Whenever an opponent discards a land card, create a 1/1 black Bat creature token with flying. |
+| 98 | 1 | 0 | triggered | `737e063e5599b009` | **Aclazotz, Deepest Betrayal // Temple of the Dead**: Whenever ~ attacks, each opponent discards a card. For each opponent who can't, you draw a card. |
+| 99 | 1 | 1 | spell | `83c7f133de2405ed` | **Active Volcano**: Choose one — / • Destroy target blue permanent. / • Return target Island to its owner's hand. |
+| 100 | 1 | 0 | static | `ecaa3319b658d345` | **Adaptive Omnitool**: Equipped creature gets +1/+1 for each artifact you control. |
