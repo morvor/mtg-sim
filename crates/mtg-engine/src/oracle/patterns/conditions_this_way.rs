@@ -246,6 +246,26 @@ fn performer(e: &Effect) -> Option<(PlayerRef, bool)> {
     })
 }
 
+/// "Sacrifice two Swamps. If you can't, ...", "sacrifice that many nontoken permanents. If you
+/// can't, ...": whether there are enough permanents to sacrifice for the whole instruction. It
+/// is a cost (CR 118.12), and one permanent isn't sacrificed for a cost of two (CR 118.3).
+fn can_sacrifice_all(e: &Effect) -> Option<Condition> {
+    let Effect::Sacrifice {
+        who: PlayerRef::You,
+        filter,
+        count,
+    } = e
+    else {
+        return None;
+    };
+    if matches!(count, Value::Const(1)) {
+        return None;
+    }
+    let can_be = Filter::Custom(super::replacement_bodies::CAN_BE_SACRIFICED.into());
+    let can_be = Value::Count(Filter::and(vec![filter.clone(), can_be]));
+    Some(Condition::Compare(can_be, Cmp::Ge, count.clone()))
+}
+
 /// Instructions that don't change whether the previous one "happened".
 fn keeps_outcome(e: &Effect) -> bool {
     matches!(e, Effect::LoseLife { .. } | Effect::GainLife { .. })
@@ -305,6 +325,18 @@ fn outcome_followup(l: &str, prev: &mut Effect, b: &mut Builder) -> bool {
     let Some(e) = crate::oracle::effects::parse_clause(x, b) else {
         return false;
     };
+    if let (false, Some(enough)) = (did, can_sacrifice_all(target)) {
+        // Several: all of them, or none of them and X (CR 118.12, 118.3).
+        let mut parts = parts;
+        let sacrifice = std::mem::take(&mut parts[i]);
+        parts[i] = Effect::If {
+            cond: enough,
+            then: Box::new(sacrifice),
+            otherwise: Box::new(e),
+        };
+        *prev = Effect::seq(parts);
+        return true;
+    }
     let cond = if did {
         Condition::PrevHappened
     } else {
@@ -962,7 +994,31 @@ pub(crate) fn if_this_way(l: &str, prev: &mut Effect, b: &mut Builder) -> bool {
         b.it = it.clone();
     }
     let first_new = b.targets.len();
-    let Some(e) = crate::oracle::effects::parse_clause(x, b) else {
+    // "Whenever ~ or another creature you control enters, exile up to one target instant or
+    // sorcery card .... If a card is exiled this way, that creature gains ..." (Massimo, the
+    // Magician): a card that isn't on the battlefield is called "that card", so "that
+    // creature" is the trigger's.
+    let named = b.named.len();
+    let arrived = matches!(&instr, Effect::Move { to, .. } if to.zone == ZoneKind::Battlefield);
+    if let Some(t) = b
+        .trigger_object
+        .clone()
+        .filter(|_| of_a_card(&f) && !arrived)
+    {
+        for noun in [
+            "creature",
+            "permanent",
+            "artifact",
+            "enchantment",
+            "land",
+            "planeswalker",
+        ] {
+            b.named.push((format!("that {noun}"), t.clone()));
+        }
+    }
+    let parsed = crate::oracle::effects::parse_clause(x, b);
+    b.named.truncate(named);
+    let Some(e) = parsed else {
         b.it = saved_it;
         b.targets.truncate(first_new);
         return false;

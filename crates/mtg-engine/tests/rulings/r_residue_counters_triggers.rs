@@ -183,6 +183,7 @@ fn sarulf_upkeep_ability_needs_counters_on_triggering_and_resolving() {
 #[test]
 fn sarulf_that_left_the_battlefield_exiles_nothing() {
     cr!("603.4", "400.7");
+    interp!("if-you-do-any-number-removed");
     ruling!(
         "Sarulf, Realm Eater",
         "If Sarulf isn't on the battlefield as its last ability starts to resolve, you can't remove any +1/+1 counters from it"
@@ -190,12 +191,15 @@ fn sarulf_that_left_the_battlefield_exiles_nothing() {
     let mut t = TestGame::new(2);
     let sarulf = with_counters(&mut t, P0, "Sarulf, Realm Eater", 2);
     let bears = t.battlefield(P1, "Grizzly Bears");
+    // Removing no counters isn't removing all of them: Ornithopter (mana value 0) stays too.
+    let thopter = t.battlefield(P1, "Ornithopter");
     to_upkeep(&mut t);
     assert_eq!(triggers_on_stack(&t, "remove all"), 1);
     exile_now(&mut t, sarulf);
     t.answer_yes(P0, true);
     t.resolve_all();
     assert!(t.on_battlefield(bears));
+    assert!(t.on_battlefield(thopter));
 }
 
 #[test]

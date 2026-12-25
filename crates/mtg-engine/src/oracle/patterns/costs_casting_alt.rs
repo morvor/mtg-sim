@@ -79,16 +79,21 @@ pub(crate) fn plain_cost(s: &str) -> Option<Cost> {
     for part in s.split(" and ") {
         // "discard an Island card and another card": the verb carries over.
         let carried;
-        let part = match cost_action(part) {
-            Some(_) => part,
-            None if !verb.is_empty() => {
+        let own_verb = cost_action(part).is_some();
+        let part = match own_verb {
+            true => part,
+            false if !verb.is_empty() => {
                 carried = format!("{verb} {part}");
                 carried.as_str()
             }
-            None => return None,
+            false => return None,
         };
         verb = part.split(' ').next().unwrap_or("").to_string();
         let c = cost_action(part)?;
+        // One verb is one instruction: the cards are discarded together.
+        if !own_verb && !cost.parts.is_empty() && !c.parts.is_empty() {
+            cost.parts.push(CostPart::And);
+        }
         if let Some(m) = c.mana {
             match cost.mana.as_mut() {
                 Some(t) => t.add(&m),

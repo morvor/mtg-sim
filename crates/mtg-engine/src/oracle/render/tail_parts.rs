@@ -21,11 +21,16 @@ impl Renderer<'_> {
     }
 
     /// "Gain control of target nonland permanent an opponent controls." with that opponent
-    /// noted for a later "that opponent" (`that_player_before_control_changed`).
+    /// noted for a later "that opponent" (`player_before_control_change`).
     fn noted_before_control_changes(&mut self, v: &[Effect], i: usize) -> Option<String> {
-        use crate::oracle::patterns::that_player_before_control_changed::BEFORE;
-        let (Effect::Store { var: BEFORE, .. }, Some(gain @ Effect::GainControl { .. })) =
-            (&v[i], v.get(i + 1))
+        use crate::oracle::patterns::player_before_control_change::CONTROLLED_BEFORE;
+        let (
+            Effect::Store {
+                var: CONTROLLED_BEFORE,
+                ..
+            },
+            Some(gain @ Effect::GainControl { .. }),
+        ) = (&v[i], v.get(i + 1))
         else {
             return None;
         };

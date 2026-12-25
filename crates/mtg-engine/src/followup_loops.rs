@@ -261,9 +261,7 @@ fn perform(g: &mut Game, e: &Effect, step: usize, ctx: &mut Ctx) -> bool {
 /// Whether the steps of a sequence are separate instructions (`Game::exec` performs some
 /// sequences as a whole) and what one of them causes has to wait for it.
 fn performed_in_steps(v: &[Effect]) -> bool {
-    v.iter().any(ends_with_damage)
-        && !crate::trigger_timing::happens_together(v)
-        && crate::kw::counter_choice::narrowed_stored_choices(v).is_none()
+    v.iter().any(ends_with_damage) && !crate::trigger_timing::happens_together(v)
 }
 
 /// Whether `e` deals damage and does nothing after it.

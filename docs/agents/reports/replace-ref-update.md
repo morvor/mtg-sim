@@ -179,6 +179,9 @@ last merge (user-decisions-dec23-c) came after it; only the comparison's files c
 
 ## Left
 
+(Done by engine-fixes-dec24-1, Dec 24: everything below but reading 4, which is diff-triage-3's; see
+docs/agents/reports/engine-fixes-dec24-1.md.)
+
 - **A question for the coordinator**: Land Equilibrium's "who controls at least as many lands
   as you do", judged after Heart of Yavimaya's own effect with nothing else entering. The
   engine doesn't count the Forest being sacrificed (it does when others enter too); the
@@ -202,8 +205,8 @@ last merge (user-decisions-dec23-c) came after it; only the comparison's files c
     delayed trigger made inside an "instead" doesn't find what arrived meanwhile; the order of
     Nefarious Lich, Lich's Mirror and Szadek's mill isn't asked.
   - Two questions in `prompts.rs` are worded by seat (`mtg-sim --properties --property seat
-    --seed 5000 --only 52 --players 2 --max-turns 40`).
-- Reference: reading 4 sacrifices Lotus Vale's one land; `diff-triage-3` item 3 has it changed.
+    --seed 5000 --only 52 --players 2 --max-turns 40`). **Done (diff-triage-3, Dec 24).**
+- Reference: reading 4 sacrifices Lotus Vale's one land; `diff-triage-3` item 3 has it changed. **Done (Dec 24)**: a cost is paid in full or not at all (118.3), the label is gone.
 - Reference, outside its scope: two Channel Harms loop; "that many" counters on unpreventable
   damage (Polukranos); The Mimeoplasm, Ixidron, "sacrifice that many"; who controls what when a
   control effect ends as its player leaves (800.4g). The engine follows the Channel Harm and

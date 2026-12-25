@@ -467,6 +467,10 @@ impl Game {
     /// Recomputes all characteristics and rule effects.
     pub fn recompute(&mut self) {
         self.dirty = false;
+        self.as_before_batch(|g| g.recompute_now());
+    }
+
+    fn recompute_now(&mut self) {
         self.expire_dependent_effects();
         self.compute_characteristics(true);
         // A "for as long as" condition about characteristics just computed ("for as long
@@ -506,6 +510,10 @@ impl Game {
     /// `side_effects` false (a hypothetical computation, e.g. of how a permanent would
     /// exist on the battlefield, CR 614.12), changes of control aren't acted on.
     pub(crate) fn compute_characteristics(&mut self, side_effects: bool) {
+        self.as_before_batch(|g| g.compute_characteristics_now(side_effects));
+    }
+
+    fn compute_characteristics_now(&mut self, side_effects: bool) {
         let live = self.live_objects();
         let prev_controllers: Vec<(ObjectId, PlayerId)> = self
             .battlefield
@@ -783,7 +791,7 @@ impl Game {
         // CR 702.95e: control and type changes can unpair soulbond pairs; abilities that
         // apply only while paired then stop applying.
         if side_effects && crate::kw::soulbond::update_pairs(self, &control_changed) {
-            return self.compute_characteristics(true);
+            return self.compute_characteristics_now(true);
         }
         // CR 704.5k: how long each permanent has had the world supertype (a card in another
         // zone isn't a permanent; a new object starts counting afresh). Hypothetical
@@ -825,17 +833,35 @@ impl Game {
         // A flipped permanent copying a flip card has its alternative
         // characteristics, an unflipped one its normal ones, whatever the status of what
         // it copies (CR 707.3, 110.5c).
-        let mut v = if self.objects[t.0 as usize].flipped {
+        let v = if self.objects[t.0 as usize].flipped {
             crate::flip::flipped_copy_values(values).unwrap_or_else(|| values.clone())
         } else {
             crate::flip::unflipped_copy_values(values).unwrap_or_else(|| values.clone())
         };
+        let own_color = self.objects[t.0 as usize].chars.colors;
+        let ctx = Ctx::new(source, controller);
+        self.objects[t.0 as usize].chars =
+            self.copied_with_exceptions(v, exceptions, eff_id, &ctx, t, Some(own_color));
+    }
+
+    /// The copiable values `v` of a copy effect with its exceptions applied, which are part of
+    /// the copy's own copiable values (CR 707.9b). `t`: the copy, or what's copied while there
+    /// is no copy yet; `own_color`: the colors the copy has without the effect.
+    pub(crate) fn copied_with_exceptions(
+        &self,
+        mut v: Characteristics,
+        exceptions: &[Modification],
+        eff_id: u32,
+        ctx: &Ctx,
+        t: ObjectId,
+        own_color: Option<ColorSet>,
+    ) -> Characteristics {
+        let values = v.clone();
         v.abilities = v
             .abilities
             .iter()
             .map(|a| copied_ability(a, eff_id))
             .collect();
-        let ctx = Ctx::new(source, controller);
         crate::copy::drop_overridden_cdas(&mut v, exceptions);
         for m in exceptions {
             // "except it doesn't copy that creature's color": the object retains the color
@@ -844,10 +870,10 @@ impl Game {
             // 613.7), worked out again each time, so an earlier copy effect that ends
             // stops coloring it (CR 613.1, 514.2).
             if matches!(m, Modification::KeepsOwnColor) {
-                v.colors = self.objects[t.0 as usize].chars.colors;
+                v.colors = own_color.unwrap_or(v.colors);
                 continue;
             }
-            apply_mod(&mut v, m, self, &ctx, t);
+            apply_mod(&mut v, m, self, ctx, t);
         }
         // A copy exception can't give power and toughness to a copy that isn't a
         // creature in its copiable values when what it copies has none (a Vehicle
@@ -857,8 +883,8 @@ impl Game {
             v.power = None;
             v.toughness = None;
         }
-        drop_ungainable_subtypes(&mut v, values);
-        self.objects[t.0 as usize].chars = v;
+        drop_ungainable_subtypes(&mut v, &values);
+        v
     }
 
     pub fn is_live(&self, id: ObjectId) -> bool {
@@ -1815,10 +1841,11 @@ impl Game {
         if let Modification::SetController(r) = m {
             // CR 800.4a, 800.4b: an effect that would give control to a player who has
             // left the game doesn't (a static ability of a permanent that player still
-            // controls, as they leave, included).
+            // controls, as they leave, included). A player who has lost, but hasn't left yet
+            // (others lose in the same event, CR 104.4a), still controls it.
             if let Some(p) = self
                 .eval_player(r, ctx)
-                .filter(|p| self.player(*p).in_game())
+                .filter(|p| !self.player(*p).left_game)
             {
                 // "Other players can't gain control of [it]" (Guardian Beast): a player
                 // other than the one who controlled it before doesn't gain control of it.
@@ -1975,7 +2002,9 @@ impl Game {
                 // during your turn": "you" is the player who would cast it (CR 109.5), not
                 // the card's owner while it's in a hidden or public zone, so the condition
                 // is checked for each player and the restriction applies to those it holds
-                // for.
+                // for. It must be legal both as the player begins to cast it (CR 601.3) and
+                // once it has moved to the stack (CR 601.2e, 601.6), when it isn't among the
+                // cards of the zone it was cast from.
                 if let (
                     Some(c),
                     StaticEffect::Restriction(Restriction::CantCast {
@@ -1985,7 +2014,10 @@ impl Game {
                 ) = (&s.condition, &s.effect)
                 {
                     for p in self.player_ids() {
-                        if self.eval_cond(c, &Ctx::new(Some(id), p)) {
+                        let begun = Ctx::new(Some(id), p);
+                        let mut proposed = begun.clone();
+                        proposed.casting_card = (o.zone != Zone::Stack).then_some(id);
+                        if self.eval_cond(c, &begun) || self.eval_cond(c, &proposed) {
                             crate::structure::record(a, &o.chars.name, "static");
                             st.restrictions.push((
                                 id,
@@ -2111,6 +2143,17 @@ impl Game {
                     for p in &e.players {
                         st.other
                             .push((src, *p, StaticEffect::ActivationPermission(perm.clone())));
+                    }
+                }
+                // "For as long as ~ remains tapped, if a triggered ability of that creature
+                // triggers, that ability triggers an additional time."
+                (PlayerModification::AdditionalTriggers(f), Some(src)) => {
+                    for p in &e.players {
+                        let again = StaticEffect::AdditionalTrigger {
+                            sources: f.clone(),
+                            cause: None,
+                        };
+                        st.other.push((src, *p, again));
                     }
                 }
                 // "Spells you control can't be countered by blue or black spells this
@@ -2263,6 +2306,11 @@ fn mod_values(g: &Game, mods: &[Modification], layer: Layer, ctx: &Ctx) -> Vec<i
     let mut out = Vec::new();
     for m in mods.iter().filter(|m| m.layer() == layer) {
         match m {
+            // "You control enchanted creature": who "you" are is what another effect in this
+            // layer can change (Confiscate on Control Magic).
+            Modification::SetController(r) => {
+                out.push(g.eval_player(r, ctx).map_or(i64::MIN, |p| i64::from(p.0)))
+            }
             Modification::CdaPT(p, t) | Modification::SetPT(p, t) => {
                 out.push(p.as_ref().map_or(i64::MIN, |v| g.eval_value(v, ctx)));
                 out.push(t.as_ref().map_or(i64::MIN, |v| g.eval_value(v, ctx)));
@@ -2277,17 +2325,33 @@ fn mod_values(g: &Game, mods: &[Modification], layer: Layer, ctx: &Ctx) -> Vec<i
                 out.extend(crate::ability_grants::copied_uids(g, from, which, ctx))
             }
             Modification::AddKeywordsOf { kinds, from } => {
-                out.extend(keywords_of(g, kinds, from, ctx).iter().map(|k| {
-                    use std::hash::{Hash, Hasher};
-                    let mut h = std::collections::hash_map::DefaultHasher::new();
-                    format!("{k:?}").hash(&mut h);
-                    h.finish() as i64
-                }))
+                let kws = keywords_of(g, kinds, from, ctx);
+                out.extend(kws.iter().map(|k| number_for(&format!("{k:?}"))))
+            }
+            // "... has the ... creature types of the last creature card exiled with it": another
+            // effect in this layer can change that card's (Arcane Adaptation).
+            Modification::CreatureTypesOf(from) => {
+                if let Some(o) = g.eval_sel_objects(from, ctx).first() {
+                    let c = &g.obj(*o).chars;
+                    let types = c.subtypes.iter().filter(|s| is_creature_type(s));
+                    let mut types: Vec<i64> = types.map(|s| number_for(s)).collect();
+                    types.sort_unstable();
+                    out.push(i64::from(c.all_creature_types));
+                    out.extend(types);
+                }
             }
             _ => {}
         }
     }
     out
+}
+
+/// A number that stands for `text` among an effect's values ([`mod_values`]).
+fn number_for(text: &str) -> i64 {
+    use std::hash::{Hash, Hasher};
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    text.hash(&mut h);
+    h.finish() as i64
 }
 
 /// Parses a P/T counter kind like "+1/+1", "-1/-1", "+1/+0", "-0/-1".
@@ -2534,17 +2598,11 @@ pub fn apply_mod(
             }
         }
         Modification::RemoveTypes(ts) => {
+            let before = c.card_types;
             for t in ts {
                 c.card_types.remove(*t);
             }
-            // Subtypes that no longer correspond to a card type are removed (CR 205.1a; they
-            // stay removed if a later effect gives the card type back: register
-            // `subtypes-removed-with-a-card-type-stay-removed-once-it-returns`).
-            let types = c.card_types;
-            c.subtypes.retain(|s| subtype_still_valid(s, types));
-            if !types.contains(CardType::Creature) && !types.contains(CardType::Kindred) {
-                c.all_creature_types = false;
-            }
+            drop_subtypes_of_removed_types(c, before);
         }
         Modification::AddSupertypes(ts) => {
             for t in ts {
@@ -2564,29 +2622,40 @@ pub fn apply_mod(
             }
         }
         Modification::RemoveSubtypes(ss) => c.subtypes.retain(|s| !ss.contains(s)),
+        Modification::SetSubtypes(ss) => {
+            // CR 205.1a: "the new subtype(s) replaces any existing subtypes from the
+            // appropriate set".
+            let replaced: Vec<SubtypeKind> = ss.iter().flat_map(|s| subtype_kinds(s)).collect();
+            c.subtypes
+                .retain(|s| !subtype_kinds(s).iter().any(|k| replaced.contains(k)));
+            for s in ss {
+                if !c.subtypes.contains(s) {
+                    c.subtypes.push(s.clone());
+                }
+            }
+            if replaced.contains(&SubtypeKind::Creature) {
+                c.all_creature_types = false;
+            }
+        }
         Modification::SetTypes { types, subtypes } => {
             // CR 205.1a: the new card types replace the old ones, and the new subtypes
-            // replace the existing subtypes of their sets. Other subtypes remain only if
-            // they're correlated with a card type the object still has.
+            // replace the existing subtypes of their sets. The subtypes of the card types
+            // it no longer has go with them.
+            let before = c.card_types;
             c.card_types = types.iter().copied().collect();
-            let new_types = c.card_types;
             let replaced: Vec<SubtypeKind> =
                 subtypes.iter().flat_map(|s| subtype_kinds(s)).collect();
             c.subtypes.retain(|s| {
                 let kinds = subtype_kinds(s);
-                !kinds.is_empty()
-                    && !kinds.iter().any(|k| replaced.contains(k))
-                    && subtype_still_valid(s, new_types)
+                !kinds.is_empty() && !kinds.iter().any(|k| replaced.contains(k))
             });
+            drop_subtypes_of_removed_types(c, before);
             for s in subtypes {
                 if !c.subtypes.contains(s) {
                     c.subtypes.push(s.clone());
                 }
             }
-            if replaced.contains(&SubtypeKind::Creature)
-                || !(new_types.contains(CardType::Creature)
-                    || new_types.contains(CardType::Kindred))
-            {
+            if replaced.contains(&SubtypeKind::Creature) {
                 c.all_creature_types = false;
             }
         }
@@ -2917,6 +2986,33 @@ fn drop_ungainable_subtypes(c: &mut Characteristics, orig: &Characteristics) {
         && !orig.all_creature_types
         && !(types.contains(CardType::Creature) || types.contains(CardType::Kindred))
     {
+        c.all_creature_types = false;
+    }
+}
+
+/// Removes from `c`, which had the card types `before`, the subtypes that go with those it
+/// has lost (CR 205.1a "If an object's card type is removed, the subtypes correlated with
+/// that card type will remain if they are also the subtypes of a card type the object
+/// currently has; otherwise, they are also removed"). They stay removed if a later effect
+/// gives the card type back (register
+/// `subtypes-removed-with-a-card-type-stay-removed-once-it-returns`).
+///
+/// A subtype that goes with none of the card types lost is left alone, even one the object
+/// has no card type for at the moment: Grist, the Hunger Tide returned as a Zombie, a
+/// planeswalker, is a Zombie once Luxior, Giada's Gift makes it a creature that "isn't a
+/// planeswalker" (register `returned-permanent-is-the-type-whenever-it-can-be`; CR 205.3d is
+/// checked at the end of layer 4).
+fn drop_subtypes_of_removed_types(c: &mut Characteristics, before: CardTypeSet) {
+    let types = c.card_types;
+    let lost: CardTypeSet = before.iter().filter(|t| !types.contains(*t)).collect();
+    if lost.is_empty() {
+        return;
+    }
+    c.subtypes
+        .retain(|s| subtype_still_valid(s, types) || !subtype_still_valid(s, lost));
+    let creature_types =
+        |t: CardTypeSet| t.contains(CardType::Creature) || t.contains(CardType::Kindred);
+    if creature_types(lost) && !creature_types(types) {
         c.all_creature_types = false;
     }
 }

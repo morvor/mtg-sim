@@ -3,6 +3,7 @@
 //! of described ("target player", "that creature"), and the marks the comparison with
 //! Oracle text reads (`~`, alternative and optional words) are resolved.
 
+use super::effects::lower_first;
 use super::nouns::possessive;
 use super::*;
 
@@ -17,6 +18,11 @@ pub(crate) trait Naming {
     fn relation(&self, r: PlayerRel) -> Option<String>;
 }
 
+/// Whether who `p` is depends on "each player" ("that player", "the player to their left").
+pub(crate) fn of_each_player(p: &PlayerRef) -> bool {
+    format!("{p:?}").contains("Iterated")
+}
+
 impl<'a> Renderer<'a> {
     /// A renderer whose references are named by `names`.
     pub(crate) fn naming(info: &'a FaceInfo, names: &'a dyn Naming) -> Renderer<'a> {
@@ -29,21 +35,39 @@ impl<'a> Renderer<'a> {
 
     /// Whether `p` is the player who reads ("you").
     pub(crate) fn is_reader(&self, p: &PlayerRef) -> bool {
-        self.names
-            .and_then(|n| n.player(p))
-            .is_some_and(|s| s == "you")
+        self.player_name(p).is_some_and(|s| s == "you")
+    }
+
+    /// The name for the player `p`, who isn't anyone yet within what each player does.
+    pub(crate) fn player_name(&self, p: &PlayerRef) -> Option<String> {
+        let unknown = self.each_in_turn && of_each_player(p);
+        self.names.filter(|_| !unknown)?.player(p)
+    }
+
+    /// The player `p`, who is one the text named.
+    pub(crate) fn that_player(&self, p: PlayerId) -> String {
+        self.player_name(&PlayerRef::Player(p))
+            .unwrap_or_else(|| "that player".into())
     }
 
     /// The name for the player `r` is about.
     pub(crate) fn relation_name(&self, r: PlayerRel) -> Option<String> {
-        self.names.and_then(|n| n.relation(r))
+        let unknown = self.each_in_turn && r == PlayerRel::Iterated;
+        self.names.filter(|_| !unknown)?.relation(r)
+    }
+
+    /// The name for what `s` finds.
+    pub(crate) fn selection_name(&self, s: &Sel) -> Option<String> {
+        match s {
+            Sel::Players(p) => self.player_name(p),
+            _ => self.names?.selection(s),
+        }
     }
 
     /// The group just mentioned that something is chosen from: "(one of) them", "(one of)
     /// those four cards".
     pub(crate) fn known_group(&self, s: &Sel) -> String {
-        let name = self.names.and_then(|n| n.selection(s));
-        name.unwrap_or_else(|| "them".into())
+        self.selection_name(s).unwrap_or_else(|| "them".into())
     }
 }
 
@@ -54,6 +78,9 @@ pub(crate) fn plain(s: &str, me: &str) -> String {
         .replace(KEEP_YOU, "")
         .replace("~it's", "its")
         .replace("~it", "it")
+        .replace("that-object's", "its")
+        .replace("that-object", "it");
+    let words = quoted_selves(&words)
         .replace("~'s", &possessive(me))
         .replace('~', me);
     // An optional phrase left out of a rendering leaves two spaces.
@@ -83,6 +110,36 @@ pub(crate) fn plain(s: &str, me: &str) -> String {
             .replace(&of(many), &of(one))
             .replace(&of(one), &of(many));
     }
+    // Whose cards those in "your" graveyard are is known.
+    out.replace(
+        "from your graveyard to their owners' hands",
+        "from your graveyard to your hand",
+    )
+}
+
+/// `s` with the object that has an ability `s` quotes named in it as such: "a Fish creature
+/// token with "This token can't be blocked."" isn't about the object that creates the token.
+fn quoted_selves(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    for (i, part) in s.split('"').enumerate() {
+        if i > 0 {
+            out.push('"');
+        }
+        if i % 2 == 0 || !part.contains('~') {
+            out.push_str(part);
+            continue;
+        }
+        let clause = out.rsplit(". ").next().unwrap_or_default();
+        let me = match clause.contains(" token") {
+            true => "this token",
+            false => "this permanent",
+        };
+        let named = part.replace('~', me);
+        match part.starts_with('~') {
+            true => out.push_str(&capitalize(&named)),
+            false => out.push_str(&named),
+        }
+    }
     out
 }
 
@@ -92,6 +149,11 @@ pub(crate) fn plain(s: &str, me: &str) -> String {
 pub(crate) fn in_one_sentence(s: &str) -> String {
     /// What begins a sentence with a condition of its own, or about the one before it.
     const APART: [&str; 7] = ["at", "if", "otherwise", "until", "when", "whenever", "X"];
+    /// Words with a capital only at the beginning of a sentence, if a word without one
+    /// follows ("The copy", not "The Mindskinner").
+    const BEGIN: [&str; 9] = [
+        "All", "Each", "For", "It", "That", "The", "They", "Those", "You",
+    ];
     let (mut depth, mut quoted) = (0usize, false);
     let mut parts = vec![];
     let mut from = 0;
@@ -118,9 +180,16 @@ pub(crate) fn in_one_sentence(s: &str) -> String {
         out.push_str(match (one, begins) {
             (false, _) => ". ",
             (true, "then") => ", ",
+            // (About how the one before it is done.)
+            (true, "It" | "They") if p.ends_with("can't be regenerated") => ", and ",
             (true, _) => ", then ",
         });
-        out.push_str(p);
+        let next = p[begins.len()..].trim_start();
+        if one && BEGIN.contains(&begins) && next.starts_with(char::is_lowercase) {
+            out.push_str(&lower_first(p));
+        } else {
+            out.push_str(p);
+        }
     }
     out
 }
@@ -291,7 +360,7 @@ fn first_wording(s: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{offered, plain, whole};
+    use super::{in_one_sentence, offered, plain, whole};
 
     #[test]
     fn the_first_wording_is_said() {
@@ -311,11 +380,45 @@ mod tests {
             ),
             ("tap {opt:} it .", "tap it."),
             (
+                "~ creates a token with \"~ can't block.\" and \"Sacrifice ~: Add {C}.\"",
+                "Mogg Fanatic creates a token with \"This token can't block.\" and \
+                 \"Sacrifice this token: Add {C}.\"",
+            ),
+            (
+                "create a token. ~ gains \"When ~'s power is 5, untap ~.\"",
+                "create a token. Mogg Fanatic gains \"When this permanent's power is 5, \
+                 untap this permanent.\"",
+            ),
+            (
+                "return ~ {opt:from your graveyard} to their owners' hand",
+                "return Mogg Fanatic from your graveyard to your hand",
+            ),
+            (
                 "return up to two permanents among those five cards to their owners' hand",
                 "return up to two of those five cards to their owners' hands",
             ),
         ] {
             assert_eq!(plain(s, "Mogg Fanatic"), want);
+        }
+    }
+
+    #[test]
+    fn what_follows_if_you_do_is_one_sentence() {
+        for (s, want) in [
+            (
+                "destroy Grizzly Bears. It can't be regenerated",
+                "destroy Grizzly Bears, and it can't be regenerated",
+            ),
+            (
+                "copy it. The Mindskinner gets +1/+1. The copy gains haste",
+                "copy it, then The Mindskinner gets +1/+1, then the copy gains haste",
+            ),
+            (
+                "draw a card. if you control a Swamp, You lose 1 life. You gain 1 life",
+                "draw a card. if you control a Swamp, You lose 1 life. You gain 1 life",
+            ),
+        ] {
+            assert_eq!(in_one_sentence(s), want);
         }
     }
 

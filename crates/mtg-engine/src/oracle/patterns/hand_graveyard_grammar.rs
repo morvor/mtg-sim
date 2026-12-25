@@ -1001,6 +1001,12 @@ pub fn this_way_count(r: &str, b: &mut Builder) -> Option<(Value, String)> {
     }
     let (noun, verb) = head.rsplit_once(' ')?;
     let var = match verb {
+        // "Whenever you discard one or more cards, target creature gets +2/+0 until end of
+        // turn for each card discarded this way.": the cards of the trigger event
+        // (`value_results`), as nothing in the effect discarded any.
+        "discarded" if !acted(b) && super::value_results::triggers_on(b, &["discard"]) => {
+            return None;
+        }
         "discarded" => crate::discard_rules::DISCARDED,
         "revealed" if acted(b) => crate::kw::reveal_from_hand::REVEALED,
         "exiled" if acted(b) => AFFECTED,

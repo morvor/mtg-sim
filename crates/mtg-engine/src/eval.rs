@@ -53,7 +53,8 @@ pub struct Ctx {
     /// number, that the event's other parts have put where they are. It's one event (CR
     /// 614.6), so it doesn't find them there: Nefarious Lich's "exile that many cards from
     /// your graveyard instead" doesn't find a card milled instead of other damage
-    /// (`Game::carry_out_instead`).
+    /// (`Game::carry_out_instead`). A triggered ability it creates resolves once the event is
+    /// over, and finds them.
     #[serde(skip)]
     pub arrived_meanwhile: Option<std::ops::Range<u32>>,
     /// Current player in a "for each player" loop.
@@ -153,7 +154,10 @@ pub struct Ctx {
     #[serde(default)]
     pub cost_of: Option<crate::rule_statics::payment::CostOf>,
     /// A card being considered for casting: it will be on the stack as its targets are
-    /// chosen (CR 601.2a, 601.2c), so it isn't a legal target where it is now.
+    /// chosen, its legality checked and its cost determined (CR 601.2a, 601.2c, 601.2e,
+    /// 601.2f), so it isn't a legal target where it is now, nor among the cards of the zone
+    /// it's cast from: Proft, Sinister Mastermind in a graveyard needs seven *other* cards
+    /// there.
     #[serde(default)]
     pub casting_card: Option<ObjectId>,
     /// Filters are evaluated to judge a target's legality, as it's chosen (CR 601.2c,
@@ -206,6 +210,15 @@ pub struct EntryMods {
     /// put ~ into its owner's graveyard instead of onto the battlefield", CR 614.1c).
     #[serde(default)]
     pub graveyard_instead: bool,
+}
+
+/// 1 if the card whose casting is considered ([`Ctx::casting_card`]) is in `zone`, a zone
+/// whose cards are counted without it.
+fn being_cast_from(g: &Game, ctx: &Ctx, zone: Zone) -> i64 {
+    i64::from(ctx.casting_card.is_some_and(|c| {
+        // (It may have been taken off the zone's list already, see `Game::with_card_gone`.)
+        g.obj(c).zone == zone && g.zone_objects(zone).contains(&c)
+    }))
 }
 
 impl Ctx {
@@ -482,7 +495,9 @@ impl Game {
                 cmp.eval(self.player(p).life as i64, self.eval_value(v, ctx))
             }
             PlayerFilter::HandSize(cmp, v) => {
-                cmp.eval(self.player(p).hand.len() as i64, self.eval_value(v, ctx))
+                let n =
+                    self.player(p).hand.len() as i64 - being_cast_from(self, ctx, Zone::Hand(p));
+                cmp.eval(n, self.eval_value(v, ctx))
             }
             // Only cards count: a token in a graveyard isn't a card (CR 108.2b).
             PlayerFilter::GraveyardSize(cmp, v) => cmp.eval(
@@ -490,7 +505,8 @@ impl Game {
                     .graveyard
                     .iter()
                     .filter(|o| self.obj(**o).is_card())
-                    .count() as i64,
+                    .count() as i64
+                    - being_cast_from(self, ctx, Zone::Graveyard(p)),
                 self.eval_value(v, ctx),
             ),
             PlayerFilter::Monarch => self.monarch == Some(p),
@@ -1343,17 +1359,18 @@ impl Game {
     }
 
     /// For counting permanents "attached to" an object that has left the battlefield, or
-    /// phased out (CR 702.26b): the ones attached to it as it last existed there (CR 608.2h)
-    /// that the count of the battlefield misses. One that has left the battlefield too (an
-    /// Aura put into a graveyard as a state-based action, CR 704.5m: a new object, CR 400.7)
-    /// is judged as it last existed; one attached to another object since is judged as it
-    /// is. One still unattached on the battlefield is among [`Game::objects_matching`]
-    /// already (`Filter::AttachedToAnyOf` follows its `last_attached_to`), and one that was
-    /// unattached before the object left isn't among those it records.
-    fn left_attachments_matching(&self, f: &Filter, ctx: &Ctx) -> usize {
+    /// phased out (CR 702.26b), and for an instruction done "for each" of them: the ones
+    /// attached to it as it last existed there (CR 608.2h) that the battlefield doesn't show.
+    /// One that has left the battlefield too (an Aura put into a graveyard as a state-based
+    /// action, CR 704.5m: a new object, CR 400.7) is judged as it last existed; one attached
+    /// to another object since is judged as it is. One still unattached on the battlefield is
+    /// among [`Game::objects_matching`] already (`Filter::AttachedToAnyOf` follows its
+    /// `last_attached_to`), and one that was unattached before the object left isn't among
+    /// those it records.
+    pub(crate) fn left_attachments_matching(&self, f: &Filter, ctx: &Ctx) -> Vec<ObjectId> {
         // Target legality looks at what is attached now, as `Filter::AttachedToAnyOf`.
         if ctx.target_legality || f.zone().is_some_and(|z| z != ZoneKind::Battlefield) {
-            return 0;
+            return vec![];
         }
         let host = |x: &Filter| matches!(x, Filter::AttachedToAnyOf(_));
         // The host selection, and the rest of the filter.
@@ -1361,14 +1378,14 @@ impl Game {
             Filter::AttachedToAnyOf(s) => (s, Filter::Any),
             Filter::And(v) if v.iter().filter(|x| host(x)).count() == 1 => {
                 let Some(Filter::AttachedToAnyOf(s)) = v.iter().find(|x| host(x)) else {
-                    return 0;
+                    return vec![];
                 };
                 (
                     s,
                     Filter::And(v.iter().filter(|x| !host(x)).cloned().collect()),
                 )
             }
-            _ => return 0,
+            _ => return vec![],
         };
         let mut seen: Vec<ObjectId> = Vec::new();
         for h in self.eval_sel(sel, ctx).iter().filter_map(|e| e.object()) {
@@ -1399,7 +1416,7 @@ impl Game {
                 }
             }
         }
-        seen.len()
+        seen
     }
 
     /// Enumerates objects matching a filter in the filter's zone (battlefield by default).
@@ -1888,6 +1905,11 @@ impl Game {
     /// 701.20a: a card revealed stays revealed while the ability its reveal triggered
     /// waits): a card that was never public isn't looked at (CR 400.2).
     pub fn info_sel(&self, sel: &Sel, ctx: &Ctx) -> Vec<Entity> {
+        // CR 731.3c, 713.8c: a merged or melded permanent that left was one object, and its
+        // last known information is that object's (CR 608.2h), not each of its cards' too.
+        if let Some(one) = self.left_permanent_named(sel, ctx) {
+            return vec![Entity::Object(one)];
+        }
         let mut found = self.info_sel_now(sel, ctx);
         if matches!(sel, Sel::TriggerObjects) {
             found = self.as_they_left(found, ctx);
@@ -1927,6 +1949,21 @@ impl Game {
             }
         }
         out
+    }
+
+    /// The merged or melded permanent `sel` names that has left the battlefield, when `sel`
+    /// finds that permanent itself through its last known information (the creature an
+    /// "instead" exiled) and so also each of the objects its cards became
+    /// ([`crate::merge::found_objects`]).
+    fn left_permanent_named(&self, sel: &Sel, ctx: &Ctx) -> Option<ObjectId> {
+        if !matches!(sel, Sel::TriggerObject) {
+            return None;
+        }
+        let o = ctx.event.as_ref()?.object?;
+        (self.obj(o).zone == Zone::Battlefield
+            && !self.is_live(o)
+            && crate::merge::found_objects(self, o).len() > 1)
+            .then_some(o)
     }
 
     /// The objects of [`Game::info_sel`] without what the effect moved to a hidden zone
@@ -1969,12 +2006,25 @@ impl Game {
     // Values
     // ------------------------------------------------------------------
 
+    /// Whether a value is a characteristic of one object the text refers to, and there's no
+    /// such object. The characteristics of a group ("the total power of creatures you
+    /// control") are summed, 0 for an empty one.
+    fn of_no_object(&self, v: &Value, ctx: &Ctx) -> bool {
+        match v {
+            Value::PowerOf(s) | Value::ToughnessOf(s) | Value::ManaValueOf(s) => {
+                !matches!(**s, Sel::All(_) | Sel::Union(_) | Sel::Matching(..))
+                    && self.info_sel_objects(s, ctx).is_empty()
+            }
+            _ => false,
+        }
+    }
+
     pub fn eval_value(&self, v: &Value, ctx: &Ctx) -> i64 {
         match v {
             Value::Const(n) => *n as i64,
             Value::X => ctx.x as i64,
             Value::Count(f) => crate::relational::count(self, f, ctx).unwrap_or_else(|| {
-                (self.objects_matching(f, ctx).len() + self.left_attachments_matching(f, ctx))
+                (self.objects_matching(f, ctx).len() + self.left_attachments_matching(f, ctx).len())
                     as i64
             }),
             Value::CountSel(s) => {
@@ -2036,18 +2086,21 @@ impl Game {
             // CR 800.4i: for a player who left the game, as last known.
             Value::HandSize(r) => self.eval_player(r, ctx).map_or(0, |p| {
                 crate::multiplayer::zone_size(self, p, ZoneKind::Hand) as i64
+                    - being_cast_from(self, ctx, Zone::Hand(p))
             }),
             Value::LibrarySize(r) => self.eval_player(r, ctx).map_or(0, |p| {
                 crate::multiplayer::zone_size(self, p, ZoneKind::Library) as i64
+                    - being_cast_from(self, ctx, Zone::Library(p))
             }),
             Value::GraveyardSize(r) => self.eval_player(r, ctx).map_or(0, |p| {
                 crate::multiplayer::zone_size(self, p, ZoneKind::Graveyard) as i64
+                    - being_cast_from(self, ctx, Zone::Graveyard(p))
             }),
             Value::CardsInGraveyard(r, f) => self.eval_player(r, ctx).map_or(0, |p| {
                 self.player(p)
                     .graveyard
                     .iter()
-                    .filter(|o| self.matches(**o, f, ctx))
+                    .filter(|o| ctx.casting_card != Some(**o) && self.matches(**o, f, ctx))
                     .count() as i64
             }),
             Value::EventAmount => ctx.event.as_ref().map_or(0, |e| e.amount as i64),
@@ -2354,6 +2407,11 @@ impl Game {
             Condition::And(v) => v.iter().all(|x| self.eval_cond(x, ctx)),
             Condition::Or(v) => v.iter().any(|x| self.eval_cond(x, ctx)),
             Condition::Compare(a, cmp, b) => {
+                // "If the card's mana value is 1 or less" (Soul Search), with no card: no
+                // object has the characteristic, so nothing the condition says is true.
+                if self.of_no_object(a, ctx) || self.of_no_object(b, ctx) {
+                    return false;
+                }
                 cmp.eval(self.eval_value(a, ctx), self.eval_value(b, ctx))
             }
             Condition::Exists(f) => !self.objects_matching(f, ctx).is_empty(),

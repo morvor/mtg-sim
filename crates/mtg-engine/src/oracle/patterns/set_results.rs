@@ -1,8 +1,9 @@
 //! Results of optional and each-player actions on sets (cards5-costs-sets):
 //!
 //! - "you may remove any number of +1/+1 counters from ~. If you do, create that many 1/1
-//!   ... tokens." (Tetravus): "If you do" is "if one or more counters were removed this
-//!   way", and "that many" the number removed (CR 608.2c; removing none is not doing it).
+//!   ... tokens." (Tetravus): "that many" is the number removed, which may be zero
+//!   (CR 107.1c): choosing to remove none is doing it (register
+//!   `if-you-do-any-number-removed`).
 //! - "you may exile any number of cards from your graveyard with four or more card types
 //!   among them. If you do, put a permanent card from among them onto the battlefield ..."
 //!   (Winter, Cynical Opportunist): a set quality in an instruction, as in a cost
@@ -63,7 +64,7 @@ fn if_you_do_that_many_removed(l: &str, prev: &mut Effect, b: &mut Builder) -> b
         },
         old,
         Effect::If {
-            cond: Condition::Compare(count, Cmp::Ge, Value::c(1)),
+            cond: Condition::PrevHappened,
             then: Box::new(e),
             otherwise: Box::new(Effect::Noop),
         },

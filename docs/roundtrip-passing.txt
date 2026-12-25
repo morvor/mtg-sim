@@ -581,6 +581,7 @@ Alms of the Vein
 Aloe Alchemist
 Along the Crooked Way
 Alora, Merry Thief
+Aloy, Savior of Meridian
 Alpha Authority
 Alpha Deathclaw
 Alpha Kavu
@@ -820,6 +821,7 @@ Angrath's Marauders
 Angrath's Rampage
 Angrath, Captain of Chaos
 Angrath, the Flame-Chained
+Angry Mob
 Angry Rabble
 Anguished Unmaking
 Angus Mackenzie
@@ -1664,6 +1666,7 @@ Azure Drake
 Azure Mage
 Azusa's Many Journeys // Likeness of the Seeker
 Azusa, Lost but Seeking
+B'Elanna Torres, Scrapper
 Ba Sing Se
 Baboon Spirit
 Back for More
@@ -3552,13 +3555,17 @@ Captain America, Living Legend
 Captain America, Skybound
 Captain America, Steve Rogers
 Captain America, Wings of Freedom
+Captain James T. Kirk
 Captain Janeway, Endgame
 Captain Jean-Luc Picard
+Captain Jonathan Archer
+Captain Kathryn Janeway
 Captain Kirk, Boldly Going
 Captain Lannery Storm
 Captain Mar-Vell, Space-Born
 Captain Marvel, Apex Avenger
 Captain Marvel, Earth's Protector
+Captain Michael Burnham
 Captain Pike, Fullness of Time
 Captain Ripley Vance
 Captain Sisay
@@ -3944,6 +3951,7 @@ Chandler
 Chandra Ablaze
 Chandra Nalaar
 Chandra's Defeat
+Chandra's Embercat
 Chandra's Emberling
 Chandra's Firemaw
 Chandra's Flame Wave
@@ -4574,6 +4582,7 @@ Commandeer
 Commander Eesha
 Commander Greven il-Vec
 Commander Mustard
+Commander Raffi Musiker
 Commander Sofia Daguerre
 Commander William Riker
 Commander's Authority
@@ -4659,6 +4668,7 @@ Confirm Suspicions
 Confiscate
 Conflagrate
 Conflux
+Conformer Shuriken
 Confound
 Confounding Riddle
 Confront the Past
@@ -5578,6 +5588,7 @@ Dashing Bloodsucker
 Data, Exploring Humanity
 Data, New Life
 Data, Professor of Humanities
+Dathon and Picard at El-Adrel
 Daughter of Autumn
 Daughter of the Deep
 Daunting Defender
@@ -6466,6 +6477,7 @@ Dominating Vampire
 Dominator Drone
 Domineering Will
 Dominion Assault Force
+Dominion Saboteur
 Dominion Supervisor
 Dominus of Fealty
 Domri Rade
@@ -6560,7 +6572,11 @@ Downwind Ambusher
 Dowsing Dagger // Lost Vale
 Dowsing Device // Geode Grotto
 Dowsing Shaman
+Dr. Beverly Crusher
+Dr. Joseph M'Benga
+Dr. Leonard "Bones" McCoy
 Dr. Madison Li
+Dr. McCoy, Surly Surgeon
 Dr. Pulaski, Cynical Clinician
 Dracogenesis
 Draconautics Engineer
@@ -7642,6 +7658,7 @@ Enraged Revolutionary
 Enraging Licid
 Enshrined Memories
 Enshrouding Mist
+Ensign Harry Kim, Operations
 Enslave
 Enslaved Dwarf
 Enslaved Horror
@@ -8043,6 +8060,7 @@ Extract Power
 Extract a Confession
 Extract from Darkness
 Extract the Truth
+Extraction Integrant
 Extraction Specialist
 Extractor Demon
 Extraplanar Lens
@@ -8890,6 +8908,7 @@ Flip the Switch
 Flitterstep Eidolon
 Flitterwing Nuisance
 Flitting Guerrilla
+Flitwing, Lyev Detective
 Floating Shield
 Floating-Dream Zubera
 Flock Impostor
@@ -9423,6 +9442,7 @@ Gaea's Cradle
 Gaea's Embrace
 Gaea's Gift
 Gaea's Herald
+Gaea's Liege
 Gaea's Might
 Gaea's Protector
 Gaea's Revenge
@@ -11418,6 +11438,7 @@ Helping Hand
 Helvault
 Hematite Golem
 Hematite Talisman
+Hemmer, Fixing What Is Broken
 Hemosymbic Mite
 Henchbots
 Henchfiend of Ukor
@@ -11664,6 +11685,7 @@ Hobgoblin Bandit Lord
 Hobgoblin Captain
 Hobgoblin Dragoon
 Hobgoblin, Mantled Marauder
+Hofri Ghostforge
 Hog-Monkey
 Hogaak, Arisen Necropolis
 Hokori, Dust Drinker
@@ -12516,6 +12538,7 @@ Intelligence Bobblehead
 Interceptor Mechan
 Interceptor, Shadow's Hound
 Interdisciplinary Mascot
+Interface Ace
 Interjection
 Intermediate Chirography
 Interplanar Beacon
@@ -12805,6 +12828,7 @@ Jace, Arcane Strategist
 Jace, Cunning Castaway
 Jace, Ingenious Mind-Mage
 Jace, Memory Adept
+Jace, Multiverse Architect
 Jace, Unraveler of Secrets
 Jace, Vryn's Prodigy // Jace, Telepath Unbound
 Jace, Wielder of Mysteries
@@ -13511,6 +13535,7 @@ Kiora, Master of the Depths
 Kiora, Sovereign of the Deep
 Kiora, the Crashing Wave
 Kiora, the Rising Tide
+Kira Nerys, Firebrand
 Kira, Great Glass-Spinner
 Kird Ape
 Kird Chieftain
@@ -14231,6 +14256,7 @@ Lier, Disciple of the Drowned
 Liesa, Forgotten Archangel
 Liesa, Shroud of Dusk
 Lieutenant Commander Data
+Lieutenant Hikaru Sulu
 Lieutenant Kirtar
 Lieutenants of the Guard
 Life // Death
@@ -14663,6 +14689,7 @@ Loyal Tutor
 Loyal Unicorn
 Loyal Warhound
 Lt. Arex, Ever-Adapting
+Lt. Cmdr. Geordi La Forge
 Lu Bu, Master-at-Arms
 Lu Meng, Wu General
 Lu Su, Wu Advisor
@@ -14751,6 +14778,7 @@ Luxknight Breacher
 Luxurious Libation
 Luxurious Locomotive
 Luxury Suite
+Lwaxana Troi, Charming Guest
 Lychguard
 Lydia Frye
 Lyev Decree
@@ -15360,6 +15388,7 @@ Meandering River
 Meanders Guide
 Measure of Wickedness
 Meat Locker // Drowned Diner
+Meatsqueak, Hoard Lord
 Mech Hangar
 Mechan Assembler
 Mechan Navigator
@@ -16276,6 +16305,7 @@ Mox Ruby
 Mox Sapphire
 Mox Tantalite
 Moxite Refinery
+Mr. Foxglove
 Mr. Orfeo, the Boulder
 Mr. Spock, Science Officer
 Ms. Bumbleflower
@@ -16698,6 +16728,7 @@ Nephalia Drownyard
 Nephalia Moondrakes
 Nephalia Seakite
 Nephalia Smuggler
+Nephilim Epochal
 Nerd Rage
 Neriv, Crackling Vanguard
 Nervous Gardener
@@ -17648,6 +17679,7 @@ Overclocked Electromancer
 Overcome
 Overcooked
 Overeager Apprentice
+Overflow Submatrix
 Overflowing Basin
 Overflowing Insight
 Overgrown Arch
@@ -19077,6 +19109,7 @@ Quantum Entanglement
 Quantum Misalignment
 Quantum Reduction
 Quark's Bar
+Quark, Humble Proprietor
 Quarrel
 Quarrel's End
 Quarry Beetle
@@ -20504,6 +20537,7 @@ Rolling Thunder
 Rom and Leeta, Unlikely Pair
 Romana II
 Romantic Rendezvous
+Romulan Bird-of-Prey
 Romulus
 Rona's Vortex
 Rona, Disciple of Gix
@@ -21086,6 +21120,7 @@ Sarah Jane Smith
 Sarcatog
 Sarcomancy
 Sarcomite Myr
+Sarcophagus, Ship of the Dead
 Sardian Avenger
 Sardian Cliffstomper
 Sarevok's Tome
@@ -24037,6 +24072,7 @@ Stonybrook Banneret
 Stonybrook Schoolmaster
 Stop Cold
 Storage Matrix
+Storied Veteran
 Storm Caller
 Storm Crow
 Storm Elemental
@@ -24311,6 +24347,7 @@ Sultai Runemark
 Sultai Scavenger
 Sultai Skullkeeper
 Sultai Soothsayer
+Sulu, Heroic Helmsman
 Sulu, Space Swashbuckler
 Sumala Rumblers
 Sumala Sentry
@@ -24893,6 +24930,7 @@ Tanufel Rimespeaker
 Tanuki Transplanter
 Taoist Hermit
 Taoist Mystic
+Tapestry Warden
 Tapestry of the Ages
 Tapping at the Window
 Tar Fiend
@@ -25208,6 +25246,7 @@ Test of Courage
 Test of Endurance
 Test of Faith
 Test of Identity
+Test of Loyalty
 Test of Priorities
 Test of Talents
 Testament Bearer
@@ -25450,6 +25489,7 @@ The Monumental Facade
 The Most Dangerous Gamer
 The Mountain-king's Return
 The Mouth of Sauron
+The Muckslinger Gang
 The Mycosynth Gardens
 The Naked Time
 The Necrobloom
@@ -25977,6 +26017,7 @@ Timetwister
 Timid Drake
 Timid Shieldbearer
 Timin, Youthful Geist
+Timothar, Baron of Bats
 Tin Street Dodger
 Tin Street Gossip
 Tin Street Hooligan
@@ -26233,6 +26274,7 @@ Tracker
 Tracker's Instincts
 Tractor Beam
 Trade Caravan
+Trade Route Envoy
 Trade Routes
 Trade the Helm
 Tradewind Rider
@@ -26391,6 +26433,7 @@ Trespasser's Curse
 Trespassing Souleater
 Tresserhorn Sinks
 Tresserhorn Skyknight
+Tresserhorn's Lord, Returned
 Trestle Troll
 Treva's Attendant
 Treva's Charm
@@ -27343,6 +27386,7 @@ Venser's Sliver
 Venser, Corpse Puppet
 Venser, Fervent Forger
 Venser, Shaper Savant
+Venser, Visionary Traveler
 Venser, the Sojourner
 Vent Sentinel
 Venture Forth
@@ -29073,6 +29117,7 @@ Zealous Lorecaster
 Zealous Persecution
 Zealous Strike
 Zebra Unicorn
+Zefram Cochrane, Warp Pioneer
 Zegana, Utopian Speaker
 Zektar Shrine Expedition
 Zell Dincht

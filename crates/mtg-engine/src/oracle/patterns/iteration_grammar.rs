@@ -1123,27 +1123,36 @@ fn each_object(sel: Sel, body: Effect) -> Effect {
             effect: Box::new(body),
         };
     }
-    // The tokens created for each of them are all the tokens created ("those tokens"),
-    // not only the last ones.
-    let collect = Effect::Store {
-        var: ALL_CREATED,
-        sel: Sel::Union(vec![Sel::Var(ALL_CREATED), Sel::Var(vars::CREATED)]),
-    };
-    Effect::Seq(vec![
+    Effect::Seq(gather_created(Effect::ForEach {
+        sel,
+        var: EACH,
+        effect: Box::new(body),
+    }))
+}
+
+/// A loop ("for each opponent, create ...") whose passes each create tokens: the tokens
+/// created in all of them are the tokens created ("those tokens"), not only the last
+/// pass's.
+pub(super) fn gather_created(mut each: Effect) -> Vec<Effect> {
+    if let Effect::ForEach { effect, .. } | Effect::ForEachPlayer { effect, .. } = &mut each {
+        let body = std::mem::take(effect.as_mut());
+        let collect = Effect::Store {
+            var: ALL_CREATED,
+            sel: Sel::Union(vec![Sel::Var(ALL_CREATED), Sel::Var(vars::CREATED)]),
+        };
+        **effect = Effect::seq(vec![body, collect]);
+    }
+    vec![
         Effect::Store {
             var: ALL_CREATED,
             sel: Sel::Union(vec![]),
         },
-        Effect::ForEach {
-            sel,
-            var: EACH,
-            effect: Box::new(Effect::seq(vec![body, collect])),
-        },
+        each,
         Effect::Store {
             var: vars::CREATED,
             sel: Sel::Var(ALL_CREATED),
         },
-    ])
+    ]
 }
 
 /// "they"/"their" for the controller the instruction names: "its controller sacrifices

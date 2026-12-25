@@ -143,6 +143,8 @@ Acquisitions and Deal Broker). Don't implement those; note anything new you run 
   `mtg-tools interpretations --write`): add an entry, or cite an existing one, with
   `interp!("<id>")` in the tests that pin it (`cargo test -p mtg-data` checks the register).
 - Tests playing out a RulesGuru question cite its id, `rulesguru!(1234);`, and never its text (`docs/rulesguru/README.md`).
+- Bugs that other Magic programs (XMage, Forge) had are indexed in `docs/other-engines/index.tsv`, each with the test that checks the
+  situation here (`docs/other-engines/README.md`; `cargo test -p mtg-data` checks the rows). Never copy their code or texts.
 - A note of Wizards' release notes that Scryfall doesn't have as a ruling is cited by card and id, `release_note!("Card", "1a2b3c4d");`, never by its text
   (`docs/release-notes/README.md`; `scripts/release_notes.py` lists them). Once Scryfall has it, `ruling!` replaces it.
 - Rules that have genuinely no engine-testable behavior (purely informational text,

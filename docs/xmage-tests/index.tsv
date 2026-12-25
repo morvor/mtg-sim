@@ -5414,13 +5414,13 @@ cards/single/frc/DackFaydenHelpingHandTest#test_OneCreature_FewerThanOpponents	u
 cards/single/frc/DackFaydenHelpingHandTest#test_SameOpponentTwice_NotAllowed	untranslated		the base class CardTestCommander3PlayersFFA
 cards/single/frc/DackFaydenHelpingHandTest#test_TwoCreatures_TwoOpponents	untranslated		the base class CardTestCommander3PlayersFFA
 cards/single/frc/JaceMultiverseArchitectMultiplayerTest#test_Combat_NotPaid_CanAttackJacesOfOtherPlayers	untranslated		the base class CardTestMultiPlayerBaseWithRangeAll
-cards/single/frc/JaceMultiverseArchitectTest#test_Combat_NotPaid_CanAttackPlayerAndOtherPlaneswalkers	untranslated		unsupported card "Jace, Multiverse Architect"
+cards/single/frc/JaceMultiverseArchitectTest#test_Combat_NotPaid_CanAttackPlayerAndOtherPlaneswalkers	pass		open: an answer nobody asked for
 cards/single/frc/JaceMultiverseArchitectTest#test_Combat_NotPaid_CantAttackJace	untranslated		a try statement (a test that expects to fail)
 cards/single/frc/JaceMultiverseArchitectTest#test_Combat_NotPaid_CantAttackOtherJaces	untranslated		a try statement (a test that expects to fail)
-cards/single/frc/JaceMultiverseArchitectTest#test_Combat_NotPaid_RestrictionEndsThisTurn	untranslated		unsupported card "Jace, Multiverse Architect"
-cards/single/frc/JaceMultiverseArchitectTest#test_Combat_Paid_CanAttackJace	untranslated		unsupported card "Jace, Multiverse Architect"
-cards/single/frc/JaceMultiverseArchitectTest#test_MinusThree_BlinkedTarget_NothingRevealed	untranslated		unsupported card "Jace, Multiverse Architect"
-cards/single/frc/JaceMultiverseArchitectTest#test_MinusThree_CantTargetItselfOrOpponentCreature	untranslated		unsupported card "Jace, Multiverse Architect"
+cards/single/frc/JaceMultiverseArchitectTest#test_Combat_NotPaid_RestrictionEndsThisTurn	pass		
+cards/single/frc/JaceMultiverseArchitectTest#test_Combat_Paid_CanAttackJace	pass		
+cards/single/frc/JaceMultiverseArchitectTest#test_MinusThree_BlinkedTarget_NothingRevealed	pass		
+cards/single/frc/JaceMultiverseArchitectTest#test_MinusThree_CantTargetItselfOrOpponentCreature	pass		
 cards/single/frc/JaceMultiverseArchitectTest#test_MinusThree_FirstCreatureAndRestOnBottom	untranslated		the method getLibrary of a player
 cards/single/frc/JaceMultiverseArchitectTest#test_MinusThree_PlaneswalkerForPlaneswalker	untranslated		the method getLibrary of a player
 cards/single/frc/JaceMultiverseArchitectTest#test_PlusOne_DrawAndPutOnBottom	untranslated		the method getLibrary of a player
@@ -7714,15 +7714,15 @@ cards/single/trk/KhanVengefulHeartTest#test_ExiledFaceDown_CannotCastFromExile	p
 cards/single/trk/KhanVengefulHeartTest#test_ExiledFaceUpByRemoval_OwnerCanRecastFromExile	pass		
 cards/single/trk/KhanVengefulHeartTest#test_InGraveyard_CannotCastFromGraveyard	pass		
 cards/single/trk/KhanVengefulHeartTest#test_OpponentCannotCastYourExiledKhan	pass		
-cards/single/trk/KiraNerysFirebrandTest#test_EnterAttacking_AmbushViper	untranslated		unsupported card "Kira Nerys, Firebrand"
-cards/single/trk/KiraNerysFirebrandTest#test_EnterAttacking_CacklingCounterpart	untranslated		unsupported card "Kira Nerys, Firebrand"
-cards/single/trk/KiraNerysFirebrandTest#test_EnterAttacking_CollectedCompany	untranslated		unsupported card "Kira Nerys, Firebrand"
-cards/single/trk/KiraNerysFirebrandTest#test_EnterAttacking_DoubleMajor	untranslated		unsupported card "Kira Nerys, Firebrand"
-cards/single/trk/KiraNerysFirebrandTest#test_EnterAttacking_HanweirGarrison	untranslated		unsupported card "Kira Nerys, Firebrand"
-cards/single/trk/KiraNerysFirebrandTest#test_EnterAttacking_RaiseTheAlarm	untranslated		unsupported card "Kira Nerys, Firebrand"
-cards/single/trk/KiraNerysFirebrandTest#test_NotEnterAttacking_BeginningOfCombat	untranslated		unsupported card "Kira Nerys, Firebrand"
-cards/single/trk/KiraNerysFirebrandTest#test_NotEnterAttacking_MainPhase	untranslated		unsupported card "Kira Nerys, Firebrand"
-cards/single/trk/KiraNerysFirebrandTest#test_NotEnterAttacking_OpponentCreature	untranslated		unsupported card "Kira Nerys, Firebrand"
+cards/single/trk/KiraNerysFirebrandTest#test_EnterAttacking_AmbushViper	pass		
+cards/single/trk/KiraNerysFirebrandTest#test_EnterAttacking_CacklingCounterpart	pass		
+cards/single/trk/KiraNerysFirebrandTest#test_EnterAttacking_CollectedCompany	pass		
+cards/single/trk/KiraNerysFirebrandTest#test_EnterAttacking_DoubleMajor	pass		
+cards/single/trk/KiraNerysFirebrandTest#test_EnterAttacking_HanweirGarrison	pass		
+cards/single/trk/KiraNerysFirebrandTest#test_EnterAttacking_RaiseTheAlarm	pass		
+cards/single/trk/KiraNerysFirebrandTest#test_NotEnterAttacking_BeginningOfCombat	pass		
+cards/single/trk/KiraNerysFirebrandTest#test_NotEnterAttacking_MainPhase	pass		
+cards/single/trk/KiraNerysFirebrandTest#test_NotEnterAttacking_OpponentCreature	pass		
 cards/single/trk/LiveLongAndProsperTest#test_CantBeCountered	pass		
 cards/single/trk/LiveLongAndProsperTest#test_DoubleLifeTotal_CantGainLife	pass		
 cards/single/trk/LiveLongAndProsperTest#test_DoubleLifeTotal_IsLifeGain	pass		

@@ -66,6 +66,31 @@ pub fn enchant_filter(chars: &Characteristics) -> Option<Filter> {
     Some(Filter::and(fs))
 }
 
+/// Whether the enchant abilities of the Aura `obj` allow it to enchant the object `to` (CR
+/// 303.4c): all of them (CR 702.5c), each with the objects linked to it ("enchant creature put
+/// onto the battlefield with this Aura", which a copy of Animate Dead gains linked to the copy's
+/// own abilities, CR 607.5).
+pub fn enchants_object(g: &Game, obj: ObjectId, to: ObjectId) -> bool {
+    let o = g.obj(obj);
+    let mut ctx = Ctx::new(Some(obj), o.controller);
+    let mut any = false;
+    for a in &o.chars.abilities {
+        let Some(k) = a.keyword().filter(|k| k.kind == KeywordKind::Enchant) else {
+            continue;
+        };
+        any = true;
+        // The keyword is consulted: it's exercised (see `structure`).
+        crate::structure::record(a, &o.chars.name, "keyword");
+        ctx.link = a.link;
+        let allowed = enchant_kw_player(k).is_none()
+            && k.filter.as_ref().is_some_and(|f| g.matches(to, f, &ctx));
+        if !allowed {
+            return false;
+        }
+    }
+    any
+}
+
 /// Whether the Aura's enchant abilities allow enchanting players ("Enchant player",
 /// "Enchant opponent"). Every instance must allow it (CR 702.5c, 702.5d).
 pub fn enchant_player(chars: &Characteristics) -> Option<PlayerFilter> {
@@ -217,10 +242,7 @@ pub fn could_have_enchanted(g: &Game, obj: ObjectId, to: ObjectId) -> bool {
     if !o.chars.has_subtype("Aura") || o.is_creature() || obj == to {
         return false;
     }
-    let Some(f) = enchant_filter(&o.chars) else {
-        return false;
-    };
-    g.matches(to, &f, &Ctx::new(Some(obj), o.controller)) && !aura_protection_applies(g, to, obj)
+    enchants_object(g, obj, to) && !aura_protection_applies(g, to, obj)
 }
 
 /// Whether `obj` could be attached to `to` now (CR 701.3a): legal as each of its attachment
@@ -324,7 +346,7 @@ pub fn legal_aura_attachment(g: &Game, obj: ObjectId, to: Entity) -> bool {
 
 /// CR 701.3a: "An Aura, Equipment, or Fortification can't be attached to an object or player
 /// it couldn't enchant, equip, or fortify, respectively": a permanent with several of those
-/// subtypes (an Aura or a Fortification that Bludgeon Brawl makes an Equipment) must be legal
+/// subtypes (an Aura under Bludgeon Brawl, a Fortification under Dan Lewis) must be legal
 /// as each. `aura_only` checks an Aura only as an Aura.
 fn legal_attachment_by(
     g: &Game,
@@ -387,10 +409,7 @@ fn legal_attachment_by(
                 if o.is_creature() {
                     return false;
                 }
-                let Some(f) = enchant_filter(chars) else {
-                    return false;
-                };
-                if !g.matches(t, &f, &Ctx::new(Some(obj), o.controller)) {
+                if !enchants_object(g, obj, t) {
                     return false;
                 }
                 // "can't be enchanted by other Auras", "can't be enchanted" (CR 303.4c).
@@ -456,7 +475,9 @@ fn might_enter_as_aura(g: &Game, mv: &MoveEv) -> bool {
         // Lion): what an effect says it is as it enters.
         || mv.etb.with_mods.as_ref().is_some_and(|(_, _, mods)| {
             mods.iter().any(|m| match m {
-                Modification::SetTypes { subtypes, .. } | Modification::AddSubtypes(subtypes) => {
+                Modification::SetTypes { subtypes, .. }
+                | Modification::AddSubtypes(subtypes)
+                | Modification::SetSubtypes(subtypes) => {
                     subtypes.iter().any(|s| s == "Aura")
                 }
                 _ => false,

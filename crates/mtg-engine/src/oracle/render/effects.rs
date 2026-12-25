@@ -454,6 +454,14 @@ impl Renderer<'_> {
         }
     }
 
+    /// The instruction `e`, performed for each of several players in turn.
+    fn each_in_turn(&mut self, e: &Effect) -> String {
+        let saved = std::mem::replace(&mut self.each_in_turn, true);
+        let s = self.effect(e);
+        self.each_in_turn = saved;
+        s
+    }
+
     /// An effect as text (sentences separated by ". ").
     pub(crate) fn effect(&mut self, e: &Effect) -> String {
         // Who performed the instruction an "if they do" after it refers to.
@@ -874,7 +882,6 @@ impl Renderer<'_> {
                     }
                     (TurnOrderStart::You, SeatSide::Right) => "you and proceeding to the right",
                     (TurnOrderStart::NextOpponent, _) => "the next opponent in turn order",
-                    (TurnOrderStart::Active, _) => "the active player",
                 };
                 let w = self.player_filter_noun(who, Num::One);
                 // "Join forces — Starting with you, each player may pay any amount of mana."
@@ -992,7 +999,7 @@ impl Renderer<'_> {
                 if matches!(effect.as_ref(), Effect::DealDamage { to: Sel::Players(PlayerRef::Iterated), .. })
                     && matches!(who, PlayerRef::EachOpponent | PlayerRef::EachPlayer) =>
             {
-                let inner = self.effect(effect);
+                let inner = self.each_in_turn(effect);
                 let w = self.player(who, Case::Subj);
                 let Effect::DealDamage { source, amount, .. } = effect.as_ref() else {
                     return format!("for {w}, {inner}");
@@ -1012,7 +1019,7 @@ impl Renderer<'_> {
                 format!("{{alt:for {w}, {inner}|{all}}}")
             }
             Effect::ForEachPlayer { who, effect } => {
-                let inner = self.effect(effect);
+                let inner = self.each_in_turn(effect);
                 let w = self.player(who, Case::Subj);
                 // "Each opponent loses 2 life": each player does it in turn.
                 let rest = inner.strip_prefix("that player ").or_else(|| {
@@ -1124,7 +1131,13 @@ impl Renderer<'_> {
                 // the subject again before a later instruction (the comparison reads the
                 // subject into each clause of the card's sentence).
                 let inner = super::pairs6_terms::subject_again(inner.trim(), &w);
-                let s = format!("{w} {}", third_person(inner.trim()));
+                // "At the beginning of the next end step, that player draws a card."
+                let s = match inner.trim().split_once(", ") {
+                    Some((when, does)) if when.starts_with("at the beginning of ") => {
+                        format!("{when}, {w} {}", third_person(does))
+                    }
+                    _ => format!("{w} {}", third_person(inner.trim())),
+                };
                 if self.in_as_player {
                     s
                 } else {
@@ -5115,6 +5128,29 @@ impl Renderer<'_> {
             as_said.swap(i, i + 1);
             return self.seq(&as_said);
         }
+        // "Return target creature card ... to the battlefield. Put a flying counter on it.
+        // It's a Spirit in addition to its other types.": what the permanent is applies as it
+        // enters (CR 611.2e), said after the counters put on it.
+        if let [before @ .., Effect::Move { what, to }, counters] = v {
+            if !to.with_mods.is_empty()
+                && crate::oracle::patterns::becomes_grammar::counters_on_the_moved(counters)
+            {
+                let mut as_said = before.to_vec();
+                as_said.push(Effect::Move {
+                    what: what.clone(),
+                    to: Destination {
+                        with_mods: Vec::new(),
+                        ..to.clone()
+                    },
+                });
+                as_said.push(counters.clone());
+                let s = self.seq(&as_said);
+                let vp = self
+                    .mods_vp(&to.with_mods, true)
+                    .replace("becomes ", "{alt:becomes|is} ");
+                return format!("{}. It {vp}", s.trim_end_matches('.'));
+            }
+        }
         // "You may pay {X}. If you do, draw X cards. X can't be greater than the amount of
         // life you gained this turn.": the cap on the X chosen as the cost is paid (CR
         // 107.3a), stated after the instructions it applies to.
@@ -6046,7 +6082,7 @@ impl Renderer<'_> {
                     let n = self.effect(next);
                     if n.matches("the chosen color").count() == 1 {
                         parts.push(format!(
-                            "{{opt:choose a color}} {}",
+                            "{{opt:choose a color, then}} {}",
                             n.replace(
                                 "the chosen color",
                                 "{alt:the chosen color|the color of your choice}"
@@ -6532,6 +6568,7 @@ impl Renderer<'_> {
             .skips_next_this_turn(cond, then, otherwise)
             .or_else(|| self.double_life_total(cond, then, otherwise))
             .or_else(|| self.dig_all_instead(cond, then, otherwise))
+            .or_else(|| self.all_or_none(cond, then, otherwise))
         {
             return s;
         }
@@ -7614,8 +7651,9 @@ impl Renderer<'_> {
         }
         // "Return target commander you own from the battlefield to your hand": permanents
         // (an object described without a zone or "card" is a permanent, CR 109.2) may be
-        // said to come from the battlefield.
-        if matches!(to.zone, ZoneKind::Hand | ZoneKind::Command)
+        // said to come from the battlefield. (Not one a question names.)
+        if self.names.is_none()
+            && matches!(to.zone, ZoneKind::Hand | ZoneKind::Command)
             && matches!(what, Sel::Target(_) | Sel::All(_))
             && matches!(self.sel_zone(what), None | Some(ZoneKind::Battlefield))
             && !w.contains(" card")
@@ -8935,6 +8973,7 @@ impl Renderer<'_> {
                     | Modification::AddTypes(_)
                     | Modification::AddSupertypes(_)
                     | Modification::AddSubtypes(_)
+                    | Modification::SetSubtypes(_)
                     | Modification::SetTypes { .. }
                     | Modification::SetBasicLandType(_)
                     | Modification::SetColors(_)
@@ -9277,6 +9316,10 @@ impl Renderer<'_> {
                 Modification::RemoveSubtypes(s) => {
                     let w: Vec<String> = s.iter().map(|x| x.to_string()).collect();
                     parts.push(format!("isn't {}", with_article(&join_list(&w, "or"))));
+                }
+                // "is an Equipment": instead of its other artifact types (CR 205.1a).
+                Modification::SetSubtypes(s) => {
+                    becomes.subtypes.extend(s.iter().map(|x| x.to_string()));
                 }
                 Modification::SetTypes { types, subtypes } => {
                     becomes.sets_types = subtypes.is_empty();
@@ -10306,6 +10349,11 @@ impl Renderer<'_> {
         };
         let vp = match action {
             K::Proliferate => self.repeated("proliferate", n),
+            // Every damage marked on it (CR 701.69a).
+            K::Heal if has_what && matches!(n, Value::Const(-1)) => {
+                let w = self.sel(what, Case::Obj);
+                return format!("all damage already dealt to {w} is healed");
+            }
             K::Investigate => self.repeated("investigate", n),
             K::Populate => self.repeated("populate", n),
             K::TimeTravel => self.repeated("time travel", n),
@@ -10840,8 +10888,12 @@ pub(crate) fn join_words(parts: &[String]) -> String {
         .join(" ")
 }
 
-/// Lowercases the first letter.
+/// Lowercases the first letter (but not of a player's name, "P1").
 pub(crate) fn lower_first(s: &str) -> String {
+    // (A player's name, in a question: "P1 draws a card".)
+    if s.starts_with('P') && s[1..].starts_with(|c: char| c.is_ascii_digit()) {
+        return s.into();
+    }
     let mut c = s.chars();
     match c.next() {
         Some(f) => f.to_lowercase().collect::<String>() + c.as_str(),

@@ -624,7 +624,9 @@ fn repl_event_entities(g: &Game, ev: &crate::replacement::ReplEvent) -> Vec<Enti
         | ReplEvent::GainLife { player, .. }
         | ReplEvent::LoseLife { player, .. }
         | ReplEvent::LoseGame { player } => vec![Entity::Player(*player)],
-        ReplEvent::AddCounters { target, .. } => vec![*target],
+        ReplEvent::AddCounters { target, .. } | ReplEvent::AddCountersTogether { target, .. } => {
+            vec![*target]
+        }
         ReplEvent::CreateTokens { controller, .. } => vec![Entity::Player(*controller)],
         ReplEvent::Destroy { obj, .. } => vec![Entity::Object(*obj)],
         ReplEvent::Action { player, object, .. } => {

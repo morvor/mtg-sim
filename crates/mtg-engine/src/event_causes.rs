@@ -221,7 +221,6 @@ pub fn happened_this_turn(g: &Game, cond: &TriggerCond, ctx: &Ctx, ev: &Event) -
         target: Entity::Object(o),
         kind: k,
         n,
-        by,
         as_put,
         ..
     } = ev
@@ -270,7 +269,10 @@ pub fn happened_this_turn(g: &Game, cond: &TriggerCond, ctx: &Ctx, ev: &Event) -
     Some(
         *n > 0
             && kind.as_ref().is_none_or(|x| x == k)
-            && who.is_none_or(|w| by.is_some_and(|p| g.player_rel_matches(w, p, ctx)))
+            && who.is_none_or(|w| {
+                let mut by = ev.counters_put().into_iter().filter_map(|s| s.by);
+                by.any(|p| g.player_rel_matches(w, p, ctx))
+            })
             && g.matches_view(&view, *o, filter, ctx),
     )
 }
@@ -329,11 +331,7 @@ pub fn trigger_matches(
                 each,
             },
             Event::CountersAdded {
-                target,
-                kind: k,
-                n,
-                by: Some(by),
-                ..
+                target, kind: k, ..
             },
         ) => {
             let on = match target {
@@ -345,25 +343,31 @@ pub fn trigger_matches(
                     .as_ref()
                     .is_some_and(|f| g.player_filter_matches(f, *p, ctx)),
             };
-            if *n == 0
-                || !on
-                || kind.as_ref().is_some_and(|x| x != k)
-                || !g.player_rel_matches(*who, *by, ctx)
-            {
+            if !on || kind.as_ref().is_some_and(|x| x != k) {
                 return Some(vec![]);
             }
-            // "Whenever you put a [kind] counter on …" triggers for each counter.
-            let (times, amount) = if *each { (*n, 1) } else { (1, *n as i32) };
-            (0..times)
-                .map(|_| EventInfo {
+            // The counters each such player put, when several put them at once.
+            let mut out = Vec::new();
+            for s in ev.counters_put() {
+                let Some(by) = s.by.filter(|p| g.player_rel_matches(*who, *p, ctx)) else {
+                    continue;
+                };
+                // "Whenever you put a [kind] counter on …" triggers for each counter.
+                let (times, amount) = match (s.n, *each) {
+                    (0, _) => (0, 0),
+                    (n, true) => (n, 1),
+                    (n, false) => (1, n as i32),
+                };
+                out.extend((0..times).map(|_| EventInfo {
                     object: target.object(),
                     recipient: target.player(),
-                    player: Some(*by),
+                    player: Some(by),
                     amount,
                     counters: vec![(k.clone(), amount.max(0) as u32)],
                     ..Default::default()
-                })
-                .collect()
+                }));
+            }
+            out
         }
         (
             TriggerCond::DestroyedBy { filter, by: rel },

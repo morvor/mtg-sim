@@ -11,6 +11,7 @@ use crate::r_s02_common::{can_activate, can_cast, can_play_land};
 use crate::r_s07_common::cast_methods;
 use crate::r_s25_common::cast_new;
 use mtg_engine::decision::{Answer, Decision};
+use mtg_engine::events::Event;
 use mtg_engine::object::{CastMethod, Zone};
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
@@ -165,6 +166,10 @@ fn ashiok_stops_only_opponents_searching_their_own_libraries() {
         "Ashiok, Dream Render",
         "Spells and abilities your opponents control may cause other players to search their libraries, and spells and abilities you control may cause your opponents to search their libraries."
     );
+    ruling!(
+        "Ashiok, Dream Render",
+        "your opponents can’t choose to search, so they won’t shuffle"
+    );
     supported("Ashiok, Dream Render");
     // Path to Exile: "Exile target creature. Its controller may search their library for a
     // basic land card, put that card onto the battlefield tapped, then shuffle."
@@ -177,9 +182,15 @@ fn ashiok_stops_only_opponents_searching_their_own_libraries() {
         t.answer_yes(victim, true);
         t.answer_choose(victim, &[obj(plains)]);
         cast_new(&mut t, caster, "Path to Exile", &[obj(bears)]);
+        let from = t.asked().len();
         t.resolve_all();
         assert_eq!(t.zone(bears), Zone::Exile);
         assert_eq!(t.on_battlefield(plains), finds, "{caster:?} -> {victim:?}");
+        // One who can't search isn't offered to, and doesn't shuffle.
+        let yes_no = |(_, d): &(_, Decision)| matches!(d, Decision::YesNo { .. });
+        assert_eq!(t.asked()[from..].iter().any(yes_no), finds);
+        let shuffled = |e: &Event| matches!(e, Event::Shuffled { .. });
+        assert_eq!(t.g.turn_events.iter().any(shuffled), finds);
     }
 }
 

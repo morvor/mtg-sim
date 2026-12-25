@@ -250,9 +250,9 @@ impl CardDef {
                 .map(|ci| ColorSet::from_letters(ci));
             let (mut power, star_power) = parse_pt(f.power.as_deref());
             let (mut toughness, star_toughness) = parse_pt(f.toughness.as_deref());
-            // CR 722.2b, 722.2c: a station card's power/toughness box belongs to its
-            // highest station symbol; elsewhere than the battlefield it has no power or
-            // toughness.
+            // CR 722.2b, 722.2c: a station card's power/toughness box belongs to one of its
+            // station symbols (`oracle/patterns/r721_station.rs`); elsewhere than the
+            // battlefield it has no power or toughness.
             if c.keywords.iter().any(|k| k.eq_ignore_ascii_case("station")) {
                 power = None;
                 toughness = None;

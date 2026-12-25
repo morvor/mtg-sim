@@ -55,8 +55,9 @@ default the owner; ignored off the battlefield and stack), `zone` (`battlefield`
 (CR 613.7d–g: give the latest of entering the zone, becoming attached, turning face up/down,
 transforming), `token`, `printed` (a `Characteristics`: the card's printed values, or the
 values the creating effect defined for a token or card copy, 613.1), `counters`
-(`{kind, count, timestamp?}`; `+1/+1`-style kinds modify P/T in 7c, keyword kinds grant the
-keyword in layer 6, `loyalty`/`defense`/`hone` as in 122.1), `attached_to`, `face_down` (+
+(`{kind, count, timestamp?}`; `+1/+1`-style kinds modify P/T in 7c, keyword kinds and their
+variants (`"flying"`, `"hexproof from black"`, `"trample over planeswalkers"`; ignoring case)
+grant the ability in layer 6, `loyalty`/`defense`/`hone` as in 122.1), `attached_to`, `face_down` (+
 optional `face_down_characteristics`, default 708.2a's 2/2 nameless creature), `flipped`,
 `phased_out`, and `choices` (values chosen as it entered, e.g. `{"color": "red"}`; not
 copiable, 707.6).
@@ -68,12 +69,14 @@ flip card). Absent `name`/`mana_cost` mean "none". Power and toughness that are 
 ability (a station card's, 208.3, 722.2) belong to that ability's effect, not here.
 
 **`Ability`**: `name` (identity for "loses X"/"can't have X"/`has_ability`; compared ignoring
-case), `text` (informational; rewritten by text-changing effects), `effects`: the continuous
+case; X also means its variants "hexproof from [quality]" and "trample over planeswalkers",
+702.11e and reading 30), `text` (informational; rewritten by text-changing effects), `effects`: the continuous
 effects the ability generates if it is a static ability (`EffectSpec`); *(n3)* `kinds`
 (`"activated"`, `"triggered"`, `"mana"`: what kind of ability it is, for `add_abilities_of`
 and `remove_all_abilities_except`; a keyword standing for activated abilities lists
 `"activated"`), `keyword` (the keyword it is an instance of, `"Flying"`, `"Landwalk"`, for
-`add_keywords_of`; keyword counters give it) and `amount` (a keyword's number, "Bushido 2").
+`add_keywords_of`; a variant has its keyword, `"Hexproof"` for "Hexproof from black";
+keyword counters give it) and `amount` (a keyword's number, "Bushido 2").
 Keyword, activated and triggered abilities are opaque named tokens. Because effects hang off abilities, copying an
 ability copies its effect (with the copy as source), changing its text changes the effect,
 and removing it stops the effect.
@@ -361,8 +364,9 @@ creature with no abilities (1/1 from Humility, +1/+1 counter, Giant Growth); the
 - Type-changing: card types/subtypes/supertypes (205.1a–b, 205.3c–d, 205.4b), correlation of
   subtypes, "every creature type", setting basic land types (305.7) with intrinsic mana
   abilities (305.6).
-- Abilities: add/remove/remove all, "can't have" (113.11), keyword counters (122.1b),
-  hexproof variants (702.11e).
+- Abilities: add/remove/remove all, "can't have" (113.11), keyword counters and counters of
+  their variants (122.1b), hexproof from [quality] (702.11d–e), trample over planeswalkers
+  (702.19c).
 - P/T: CDAs, setting, modifying, counters, hone counters (122.1j), switching; base P/T
   (208.4b); no P/T for noncreature permanents (208.3), 0 for a creature without a value
   (208.5); loyalty/defense from counters on the battlefield (306.5c, 310.4c).
@@ -475,8 +479,12 @@ creature with no abilities (1/1 from Humility, +1/+1 counter, Giant Growth); the
 8. **Counters** are not effects but are applied as one in their sublayer, with their
    timestamp (613.7c): P/T counters in 7c on the object (on a creature or creature card in any
    zone, 122.1a), keyword counters as a layer-6 grant of one instance of the keyword per counter
-   (Emissary of Soulfire ruling: "that many instances of exalted"), hone counters in 7c on the equipped
+   (Emissary of Soulfire ruling: "that many instances of exalted"; a counter named for a
+   variant gives the variant, reading 30), hone counters in 7c on the equipped
    creature (only while the bearer is an Equipment attached to something).
+   A counter of a variant of a keyword (122.1b: "as well as any variants of those keywords")
+   gives that variant, beside the plain keyword a counter of its own gives: they are different
+   abilities (702.11d, 702.19c), and `add_keywords_of` finds the variant by its keyword.
 9. **Intrinsic mana abilities** (305.6) are added after layer 4 (when the land types are
    known), as abilities that layer-6 effects can remove (Humility ruling: animated lands lose
    them). They are added even if the object has its own ability with the same words (a
@@ -502,8 +510,14 @@ creature with no abilities (1/1 from Humility, +1/+1 counter, Giant Growth); the
     `subtypes-removed-with-a-card-type-stay-removed-once-it-returns`, decided by the user) but
     checks a static ability's subtypes against the card types at the end of layer 4, so a
     static "is every creature type" given to a noncreature that a later layer-4 effect makes a
-    creature counts (register `subtype-gained-only-if-it-corresponds-as-the-effect-begins`);
-    the harness counts that difference under that id (nversion-layers-2).
+    creature counts (register `subtype-gained-only-if-it-corresponds-as-the-effect-begins`).
+    By a user decision (Dec 23) it treats what a resolved spell or ability says a permanent it
+    puts onto the battlefield "is" (611.2e; Rise from the Grave's "is a black Zombie") the same
+    way: a permanent that enters as a noncreature has the creature type whenever a later layer-4
+    effect makes it a creature (register `returned-permanent-is-the-type-whenever-it-can-be`).
+    A resolved effect on a permanent already on the battlefield still gives a subtype only if it
+    corresponds as the effect begins. The harness counts these differences, for static abilities
+    and resolved effects alike, under this reading (nversion-layers-2).
 12. **Setting subtypes** replaces only the subtypes of the kinds being set (205.1a): "is a
     Treefolk" replaces creature types, "is a Mountain" land types. Setting card types keeps
     instant/sorcery (205.1a).
@@ -590,6 +604,23 @@ creature with no abilities (1/1 from Humility, +1/+1 counter, Giant Growth); the
     fill, one object per role; an object that is every creature type can fill any role.
     "Sharing a creature type" (205.3m) holds when the two objects have a creature type in
     common, every creature type counting as each of them.
+30. **Variants of the keyword-counter keywords.** 122.1b lets a keyword counter be any of
+    fifteen keywords "as well as any variants of those keywords"; it doesn't list the
+    variants. The CR's sections on the fifteen define two: "hexproof from [quality]" (702.11d;
+    Kathril's ruling: "a counter of each variant kind will be put onto a creature") and
+    "trample over planeswalkers" (702.19c). Any other kind of several words ("flying carpet")
+    gives nothing. Any words count as a quality: the crate doesn't judge whether something can
+    have it. A counter gives one ability, named as its kind is, also for the shorthands of
+    702.11f–g ("hexproof from white and from black"), which stay one name as in a printed
+    ability.
+    An effect that names a keyword ("loses", "can't have", "with") means its variants too.
+    702.11e says this for hexproof. 702.19 doesn't say it for trample, and names "trample or
+    trample over planeswalkers" side by side (702.19d, 702.19g), so that part is debatable;
+    the reading rests on 702.19c calling it "a variant of trample" and on two rulings about
+    lists that include trample: Odric, Blood-Cursed ("Variants of an ability are counted as
+    that ability") and Akroma, Vision of Ixidor ("multiple variants of the same keyword"
+    count once, for that keyword). An effect that names a variant means only that variant,
+    and having a variant doesn't give the keyword itself: the output lists the variant only.
 
 ### Rulings not cited
 
@@ -599,9 +630,9 @@ creature with no abilities (1/1 from Humility, +1/+1 counter, Giant Growth); the
   changes the text representing the name, mana cost, color indicator, power and toughness,
   with no exception for a characteristic the card lacks, so this crate takes the full text
   (a creature card with no mana cost, such as Dryad Arbor, gives the Shapeshifter none).
-  The engine follows the ruling (keeping its own mana cost, so blue and green), a reading
-  the user decided (register `full-text-undefined-mana-cost`); the harness counts this
-  disagreement under that reading (nversion-layers-2).
+  The project owner decided the same on December 23 (the Shapeshifter has the card's missing
+  mana cost, mana value 0 and its colors only), so the engine agrees and the ruling is treated
+  as outdated.
 - Lignify (2007): "Lignify will overwrite static abilities that come from the creature itself
   (such as the one on Verduran Enchantress)" — Verduran Enchantress's ability is triggered, so
   the example doesn't fit (the same set's Dauntless Dourbark, named by another Lignify ruling,
@@ -688,7 +719,7 @@ characteristics is cited with `cr_example!`; rules with `cr!`; card rulings with
 (the macros fail the test if the citation doesn't exist). Files: `cr613_examples.rs`,
 `cr707_examples.rs`, `dependencies.rs`, `rules.rs`, `rulings.rs`, `json.rs`,
 `subtype_lists.rs` (the lists of 205.3 and what depends on them), `cr_lists.rs` (the crate's
-other copies of lists the CR gives: keyword counters, card types, ...), and
+other copies of lists the CR gives: keyword counters and variants, card types, ...), and
 `vocabulary.rs` (the constructs added by nversion-layers-3, each on real cards with the
 rules and rulings it follows).
 

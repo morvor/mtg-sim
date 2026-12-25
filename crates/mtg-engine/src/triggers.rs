@@ -382,6 +382,9 @@ impl Game {
             if let Some(f) = self.observer.as_ref().map(|o| o.on_event.clone()) {
                 f(self, ev);
             }
+            // CR 603.10: what triggers on a spell being cast is checked immediately after it's
+            // cast, when an effect lasting until then has ended.
+            crate::until::end_until_spell_cast(self, ev);
             once_delayed.extend(self.detect_triggers(ev, &recent, &born_later, &control_before));
         }
         self.batch_ahead.clear();
@@ -1882,6 +1885,7 @@ impl Game {
                         player: Some(p),
                         amount: objects.len() as i32,
                         objects,
+                        attacking_player: Some(p),
                         ..Default::default()
                     })
                     .collect()

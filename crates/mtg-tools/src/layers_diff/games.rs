@@ -19,7 +19,7 @@ use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 
 /// Markers of layer-relevant constructs in a card's compiled abilities (their JSON).
-const MARKERS: [&str; 22] = [
+const MARKERS: [&str; 23] = [
     "\"Continuous\"",
     "\"Copy\"",
     "CopyOf",
@@ -28,6 +28,7 @@ const MARKERS: [&str; 22] = [
     "\"AddTypes\"",
     "\"RemoveTypes\"",
     "\"AddSubtypes\"",
+    "\"SetSubtypes\"",
     "\"ChangeText\"",
     "\"SetController\"",
     "RemoveAllAbilities",

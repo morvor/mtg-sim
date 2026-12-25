@@ -517,7 +517,8 @@ fn self_followup(s: &str) -> Option<CostPart> {
     }
 }
 
-/// Compound cost parts joined by "and" (lowercase): each part in order.
+/// Compound cost parts joined by "and" (lowercase): each part in order, those of one verb as
+/// one instruction.
 pub fn parse_compound(p: &str) -> Option<Vec<CostPart>> {
     let p = end(p);
     // "Remove three quest counters from ~ and sacrifice it".
@@ -559,7 +560,19 @@ pub fn parse_compound(p: &str) -> Option<Vec<CostPart>> {
     // "Sacrifice ~ and a creature you control": ~ is paid for first so it isn't chosen
     // again.
     out.sort_by_key(|c| !matches!(c, CostPart::SacrificeSelf | CostPart::ExileSelf));
-    Some(out)
+    Some(one_instruction(out))
+}
+
+/// The parts as one instruction: one verb is one action on all it names ([`CostPart::And`]).
+pub(crate) fn one_instruction(parts: Vec<CostPart>) -> Vec<CostPart> {
+    let mut out = Vec::new();
+    for part in parts {
+        if !out.is_empty() {
+            out.push(CostPart::And);
+        }
+        out.push(part);
+    }
+    out
 }
 
 /// "Exile ~ and artifacts you control named Eye of Vecna and Hand of Vecna" (The Book of
@@ -600,7 +613,7 @@ fn self_and_one_of_each_name(verb: &str, rest: &str) -> Option<Vec<CostPart>> {
             },
         });
     }
-    Some(out)
+    Some(one_instruction(out))
 }
 
 /// An amount the player chooses as the cost is paid, rewritten as X (CR 107.3): "remove
@@ -833,6 +846,7 @@ mod tests {
             [
                 CostPart::Tap,
                 CostPart::SacrificeSelf,
+                CostPart::And,
                 CostPart::Sacrifice {
                     count: Value::Const(2),
                     ..

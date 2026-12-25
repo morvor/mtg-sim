@@ -109,6 +109,7 @@ fn skipping_skips_one_turn_however_many_extra_turns_it_made() {
 #[test]
 fn the_vault_untaps_as_the_next_turn_that_actually_occurs_begins() {
     cr!("614.10b");
+    rulesguru!(842);
     ruling!(
         "Time Vault",
         "Time Vault untaps before anything else happens in the next turn"

@@ -349,60 +349,219 @@ fn an_additional_effect_on_the_source_happens_for_each_source() {
     );
 }
 
+/// The cards with "If damage would be dealt to this creature [while it has a +1/+1 counter on
+/// it], prevent that damage" and "remove a +1/+1 counter", and whether they have the condition.
+const COUNTER_REMOVERS: [(&str, bool); 5] = [
+    ("Phantom Tiger", false),
+    ("Phantom Nishoba", false),
+    ("Phantom Flock", false),
+    ("Oathsworn Knight", true),
+    ("Undergrowth Champion", true),
+];
+
+/// P0's creature 10, one of [`COUNTER_REMOVERS`], with `counters` +1/+1 counters.
+fn counter_remover(s: &mut S, name: &str, while_countered: bool, counters: u32) {
+    s.creature(10, P0, name, 1, 0);
+    s.obj(10).counters.insert("+1/+1".into(), counters);
+    let this = ObjFilter {
+        has_counter: while_countered.then(|| "+1/+1".into()),
+        ..ObjFilter::this()
+    };
+    s.eff(Effect::self_ability(
+        1,
+        10,
+        P0,
+        Pattern::damage(ObjFilter::any(), RecipientFilter::object(this)),
+        Action::Prevent {
+            amount: PreventAmount::All,
+            then: vec![Template::RemoveCounters {
+                on: RecipientExpr::Object(ObjExpr::Source),
+                counter: "+1/+1".into(),
+                amount: AmountExpr::Fixed(1),
+            }],
+        },
+    ));
+}
+
+/// How many instructions remove counters.
+fn removals(out: &Outcome) -> usize {
+    out.events()
+        .into_iter()
+        .filter(|e| matches!(e, Event::RemoveCounters { .. }))
+        .count()
+}
+
 #[test]
-fn a_static_abilitys_happens_once_per_source_if_the_damage_cant_be_prevented() {
+fn a_static_abilitys_happens_once_for_several_sources_unpreventable_damage() {
+    cr!("615.5", "615.12", "615.12a", "510.2");
+    ruling!(
+        "Phantom Tiger",
+        "If damage that would be dealt to this creature can't be prevented, the damage is dealt and a +1/+1 counter is removed from this creature."
+    );
+    ruling!(
+        "Oathsworn Knight",
+        "If damage that can't be prevented is dealt to Oathsworn Knight, one counter is still removed from it."
+    );
+    ruling!(
+        "Undergrowth Champion",
+        "its prevention effect will apply once to all that damage. You'll remove only one +1/+1 counter."
+    );
+    // Two or three sources' damage at the same time, none of which can be prevented: all of
+    // it is dealt, and one counter is removed (README reading 26).
+    for (name, while_countered) in COUNTER_REMOVERS {
+        for sources in [2, 3] {
+            let mut s = S::new(2);
+            counter_remover(&mut s, name, while_countered, 4);
+            let mut step = vec![];
+            for id in 20..20 + sources {
+                s.creature(id, P1, "Source", 1, 1);
+                step.push(unpreventable(id, Target::Object(10), 1));
+            }
+            s.step(step);
+            let out = s.run();
+            assert_eq!(damage_dealt(&out).len(), sources as usize, "{name}");
+            assert_eq!(out.state.obj(10).unwrap().damage, sources, "{name}");
+            assert!(out.prevented.is_empty(), "{name}");
+            assert_eq!(removals(&out), 1, "{name}");
+            assert_eq!(out.state.obj(10).unwrap().counters["+1/+1"], 3, "{name}");
+        }
+    }
+}
+
+#[test]
+fn a_static_abilitys_happens_once_if_only_some_of_the_damage_can_be_prevented() {
+    cr!("615.5", "615.12", "615.12a", "615.13");
+    ruling!(
+        "Phantom Tiger",
+        "all of the damage is prevented and only one +1/+1 counter is removed."
+    );
+    ruling!("Oathsworn Knight", "its last ability applies once.");
+    // 2 damage that can be prevented and 3 that can't, from two sources at the same time, in
+    // either order: the 2 are prevented, the 3 dealt, and one counter is removed.
+    for (name, while_countered) in COUNTER_REMOVERS {
+        for unpreventable_first in [false, true] {
+            let mut s = S::new(2);
+            counter_remover(&mut s, name, while_countered, 4);
+            for id in [20, 21] {
+                s.creature(id, P1, "Source", 3, 3);
+            }
+            let mut step = vec![
+                Event::damage(20, Target::Object(10), 2),
+                unpreventable(21, Target::Object(10), 3),
+            ];
+            if unpreventable_first {
+                step.reverse();
+            }
+            s.step(step);
+            let out = s.run();
+            assert_eq!(
+                damage_dealt(&out),
+                vec![(21, Target::Object(10), 3)],
+                "{name}"
+            );
+            assert_eq!(
+                out.prevented,
+                vec![Prevented {
+                    effect: 1,
+                    amount: 2,
+                    recipients: vec![Target::Object(10)]
+                }],
+                "{name}"
+            );
+            assert_eq!(removals(&out), 1, "{name}");
+            assert_eq!(out.state.obj(10).unwrap().counters["+1/+1"], 3, "{name}");
+        }
+    }
+}
+
+#[test]
+fn a_static_abilitys_amount_counts_only_the_damage_prevented() {
     cr!("615.5", "615.12", "615.12a");
     ruling!(
+        "Unstable Footing",
+        "If they have additional effects that don't depend on the amount of damage prevented, those additional effects will still work."
+    );
+    // Vigor's "for each 1 damage prevented this way", for 2 damage that can be prevented and
+    // 3 that can't: 2 counters, put on at once. For the 3 alone: none.
+    for preventable in [2, 0] {
+        for unpreventable_first in [false, true] {
+            let mut s = S::new(2);
+            s.creature(20, P0, "Vigor", 6, 6);
+            s.creature(11, P0, "Yours", 2, 9);
+            for id in [30, 31] {
+                s.creature(id, P1, "Source", 3, 3);
+            }
+            counters_on_that_creature(&mut s, false);
+            let mut step = vec![unpreventable(31, Target::Object(11), 3)];
+            if preventable > 0 {
+                step.push(Event::damage(30, Target::Object(11), preventable));
+            }
+            if !unpreventable_first {
+                step.reverse();
+            }
+            s.step(step);
+            let out = s.run();
+            let yours = out.state.obj(11).unwrap();
+            assert_eq!(damage_dealt(&out), vec![(31, Target::Object(11), 3)]);
+            assert_eq!(
+                yours.counters.get("+1/+1").copied().unwrap_or(0),
+                preventable
+            );
+        }
+    }
+}
+
+#[test]
+fn a_source_wordings_happens_for_each_source_whether_or_not_the_damage_can_be_prevented() {
+    cr!("615.5", "615.12", "615.12a");
+    ruling!(
+        "Nine Lives",
+        "If damage that a source would deal to you can't be prevented, you still put an incarnation counter on Nine Lives."
+    );
+    ruling!(
         "Leyline of Punishment",
-        "If they have additional effects that don't depend on the amount of damage prevented, those additional effects will still work. Such effects are applied only once per source of damage."
+        "Such effects are applied only once per source of damage."
     );
     ruling!(
         "Unstable Footing",
         "Such effects are applied only once per source of damage."
     );
-    // Phantom Tiger: "If damage would be dealt to this creature, prevent that damage. Remove
-    // a +1/+1 counter from this creature." Damage at once from `prevented` sources whose
-    // damage can be prevented and `dealt` whose can't: one counter for all of the former
-    // (Phantom Tiger's ruling), and one for each of the latter.
-    ruling!(
-        "Phantom Tiger",
-        "all of the damage is prevented and only one +1/+1 counter is removed."
-    );
-    for (prevented, dealt, removed) in [(2, 0, 1), (0, 1, 1), (0, 2, 2), (2, 2, 3)] {
+    // Nine Lives: "If a source would deal damage to you, prevent that damage and put an
+    // incarnation counter on this enchantment." Damage at the same time from `prevented`
+    // sources whose damage can be prevented and `dealt` whose can't: a counter for each.
+    for (prevented, dealt) in [(0, 2), (1, 1), (2, 2)] {
         let mut s = S::new(2);
-        s.creature(10, P0, "Phantom Tiger", 1, 0);
-        s.obj(10).counters.insert("+1/+1".into(), 9);
-        s.eff(Effect::self_ability(
+        s.bf(10, P0, chars("Nine Lives", &[Enchantment]));
+        s.eff(Effect::static_ability(
             1,
             10,
             P0,
-            Pattern::damage(ObjFilter::any(), RecipientFilter::object(ObjFilter::this())),
-            Action::Prevent {
+            Pattern::damage(ObjFilter::any(), RecipientFilter::player(PlayerRel::You)),
+            Action::PreventEach {
                 amount: PreventAmount::All,
-                then: vec![Template::RemoveCounters {
+                then: vec![Template::PutCounters {
                     on: RecipientExpr::Object(ObjExpr::Source),
-                    counter: "+1/+1".into(),
+                    counter: "incarnation".into(),
                     amount: AmountExpr::Fixed(1),
                 }],
             },
         ));
         let mut step = vec![];
         for i in 0..prevented + dealt {
-            s.creature(20 + i, P1, "Source", 1, 1);
+            s.creature(20 + i, P1, "Source", 2, 2);
             step.push(if i < prevented {
-                Event::damage(20 + i, Target::Object(10), 1)
+                Event::damage(20 + i, Target::Player(P0), 2)
             } else {
-                unpreventable(20 + i, Target::Object(10), 1)
+                unpreventable(20 + i, Target::Player(P0), 2)
             });
         }
         s.step(step);
         let out = s.run();
+        assert_eq!(life(&out, P0), 20 - 2 * i64::from(dealt));
         assert_eq!(
-            out.state.obj(10).unwrap().counters["+1/+1"],
-            9 - removed,
-            "{prevented} {dealt}"
+            out.state.obj(10).unwrap().counters["incarnation"],
+            prevented + dealt
         );
-        assert_eq!(damage_dealt(&out).len(), dealt as usize);
     }
 }
 

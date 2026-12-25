@@ -81,6 +81,8 @@ inventory::submit! { KeywordRegistration(&CumulativeUpkeep) }
 pub fn scaled(part: &CostPart, n: i64) -> Option<CostPart> {
     let m = |v: &Value| Value::Mul(Box::new(Value::c(n as i32)), Box::new(v.clone()));
     Some(match part {
+        // Between two parts of one instruction, multiplied themselves.
+        CostPart::And => CostPart::And,
         CostPart::PayLife(v) => CostPart::PayLife(m(v)),
         CostPart::PayEnergy(v) => CostPart::PayEnergy(m(v)),
         CostPart::Mill(v) => CostPart::Mill(m(v)),

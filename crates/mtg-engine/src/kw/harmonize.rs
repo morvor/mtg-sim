@@ -61,6 +61,14 @@ fn chosen(g: &Game, spell: ObjectId) -> Option<ObjectId> {
         .and_then(|e| e.object())
 }
 
+/// The part of the total cost that is tapping the chosen creature (CR 702.180b).
+fn tapping(creature: ObjectId) -> Cost {
+    Cost::free().with(CostPart::TapUntapped {
+        filter: Filter::Objects(vec![creature]),
+        count: Value::c(1),
+    })
+}
+
 pub struct Harmonize;
 
 impl KeywordRules for Harmonize {
@@ -151,13 +159,7 @@ impl KeywordRules for Harmonize {
             .or_insert_with(|| Ctx::new(Some(spell), p))
             .vars
             .insert(CHOSEN, vec![Entity::Object(pick)]);
-        crate::casting::add_cost(
-            extra,
-            &Cost::free().with(CostPart::TapUntapped {
-                filter: Filter::Objects(vec![pick]),
-                count: Value::c(1),
-            }),
-        );
+        crate::casting::add_cost(extra, &tapping(pick));
         g.log(|g| format!("{p} will tap {} (harmonize)", g.describe(pick)));
         Ok(())
     }
@@ -181,13 +183,16 @@ impl KeywordRules for Harmonize {
         Ok(())
     }
 
-    /// For the check whether it could be cast using harmonize: the best reduction.
+    /// For the check whether it could be cast using harmonize: the reduction and the tapping
+    /// of a creature with which the cost can be paid, the greatest reduction if there are
+    /// several. The creature is tapped as the total cost is paid (CR 702.180b, 601.2h), after
+    /// mana abilities are activated (CR 601.2g), so it can't be tapped for mana too.
     fn payable_otherwise(
         &self,
         g: &Game,
         p: PlayerId,
         card: ObjectId,
-        _chars: &Characteristics,
+        chars: &Characteristics,
         _kw: &Keyword,
         method: &CastMethod,
         cost: &mut Cost,
@@ -195,13 +200,32 @@ impl KeywordRules for Harmonize {
         if !is_harmonize(method) {
             return;
         }
-        let best = candidates(g, p, card)
+        let reduced = |c: ObjectId| {
+            let mut cost = cost.clone();
+            if let Some(m) = cost.mana.as_mut() {
+                m.reduce_generic(g.obj(c).power().max(0) as u32);
+            }
+            cost
+        };
+        // Chosen already: its tapping is part of the cost.
+        if let Some(c) = chosen(g, card) {
+            *cost = reduced(c);
+            return;
+        }
+        let mut cands = candidates(g, p, card);
+        cands.retain(|c| g.obj(*c).power() > 0);
+        cands.sort_by_key(|c| std::cmp::Reverse(g.obj(*c).power()));
+        let with_tapping = |c: ObjectId| {
+            let mut cost = reduced(c);
+            crate::casting::add_cost(&mut cost, &tapping(c));
+            cost
+        };
+        let payable = cands
             .into_iter()
-            .map(|c| g.obj(c).power().max(0) as u32)
-            .max()
-            .unwrap_or(0);
-        if let Some(m) = cost.mana.as_mut() {
-            m.reduce_generic(best);
+            .map(with_tapping)
+            .find(|c| g.can_pay_cost_optimistic(p, c, Some(card), chars));
+        if let Some(payable) = payable {
+            *cost = payable;
         }
     }
 

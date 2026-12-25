@@ -110,14 +110,18 @@ simultaneous event compared as one step, what's done instead of part of it inclu
    entered as Essence of the Wild: the reference has the game as the event was proposed),
    when the event is a keyword action our pipeline replaces as such, when damage is dealt
    as though its source had wither or infect (Everlasting Torment, Phyrexian Unlife: the
-   reference goes by the source's keywords), or when "if an effect would put one or more
+   reference goes by the source's keywords), when "if an effect would put one or more
    counters" applies to a cost's, damage's or turn-based action's counters because another
    effect changed how many (Doubling Season after Pir, CR 614.16: not in the reference until
-   `docs/agents/items/replace-ref-614-16.md` is done). An effect that existed, isn't
-   translated and wasn't offered is left out, and the group is compared (or trivial): if
-   our engine should have offered it, neither side shows that. Since the review of
-   replace-ref-update the summary counts those groups and names the effects (each group
-   with `MTG_REPLACE_COMPARE_DEBUG=1`). In the log of the engine's tests then, about 60
+   `docs/agents/items/replace-ref-614-16.md` is done), or in a game in which teams share a
+   life total (CR 810.9). Since user-decisions-dec23-d such a game's groups are compared if
+   all they do is put counters and deal damage that changes no player's life (to creatures,
+   or with infect), and no effect is about opponents (to the reference a teammate is one).
+   An effect that existed, isn't translated and wasn't offered is left out, and the group is
+   compared (or trivial): if our engine should have offered it, neither side shows that.
+   Since the review of replace-ref-update the summary counts those groups and names the
+   effects (each group with `MTG_REPLACE_COMPARE_DEBUG=1`). In the log of the engine's tests
+   then, about 60
    compared groups and 2,300 trivial ones had one; where the effect was about the group's
    kind of event, the test was one of the effect's own card and checks that it doesn't
    apply.
@@ -177,8 +181,9 @@ simultaneous event compared as one step, what's done instead of part of it inclu
    `replacing-instructions-run-as-the-effect-applies`,
    `life-floor-counts-life-gained-in-the-same-damage-event` (no longer: the reference
    reads it the same since replace-ref-update, its reading 23),
-   `damage-counters-put-by-different-players-are-separate-events` (no longer: the
-   reference reads it the same since nversion-replacement-4, its reading 6); added by
+   `damage-counters-put-by-different-players-are-separate-events` (no longer: they're one
+   event with a part for each player on both sides since user-decisions-dec23-d,
+   `damage-counters-put-by-different-players-one-event`, the reference's reading 6); added by
    nversion-replacement-3: `entering-counter-modifiers-after-enters-with` (no longer:
    since research-settled-1 our engine orders the effects modifying how many counters are
    put among the "enters with" effects, as the reference does, and the label is gone),
@@ -186,10 +191,9 @@ simultaneous event compared as one step, what's done instead of part of it inclu
    a land enters tapped in either order in ours too),
    `prevented-this-way-once-per-instance` (no longer: the reference reads it the same since
    replace-ref-update, its reading 26); added by replace-ref-update:
-   `entries-worked-out-before-anything-moves`, for Land Equilibrium applied after Heart of
-   Yavimaya's own effect with nothing else moving, where the reference, its reading 12,
-   still counts the Forest and ours has sacrificed it, and the count falls short only
-   without that Forest; added by the review of research-settled-1's point 2: a permanent
+   `entries-worked-out-before-anything-moves` (no longer: since engine-fixes-dec24-1 our
+   engine counts the Forest that will be sacrificed for Heart of Yavimaya for Land
+   Equilibrium too, as the reference's reading 12 does); added by the review of research-settled-1's point 2: a permanent
    spell another player gained control of (`ObjSnap::taken`), which ours leaves with that
    player when Gather Specimens or its own text would have it enter under someone else's
    control, and the reference, which is told only who would control it, doesn't,
@@ -197,10 +201,7 @@ simultaneous event compared as one step, what's done instead of part of it inclu
    them would repeat a process forever (Darksteel Colossus milled into Leyline of the Void,
    `StepSnap::no_return`), with Helm of Obedience
    `mill-until-exiles-what-could-return-forever`, with Grindstone
-   `repeated-process-exiles-what-could-return-forever`;
-   added by user-decisions-dec23-c: Lotus Vale or Scorched Ruins with one untapped land,
-   which ours leaves alone and the reference's reading 4 sacrifices,
-   `enter-sacrifice-instead-partial` (the same events but for the reference's sacrifices)),
+   `repeated-process-exiles-what-could-return-forever`),
    and the summary counts the disagreements "to triage" apart. A label needs the difference to have that reading's shape (a card put into
    a hand alone, then the rest, by one replacing effect; consecutive
    groups of ours that make up one group of the reference, each before the last the whole of
@@ -228,8 +229,10 @@ simultaneous event compared as one step, what's done instead of part of it inclu
    it (Heart of Yavimaya and a Grumgully that is a Forest,
    `entry-effects-of-a-leaving-source`), and one of them paid for with what enters or
    leaves in the same event (`what-moves-with-an-entering-permanent-isnt-used-for-its-entering`);
-   and the life gained for the damage a one-use effect prevents to several recipients at the
-   same time (Awe Strike on a trampler, `prevented-this-way-once-per-instance`).
+   the life gained for the damage a one-use effect prevents to several recipients at the
+   same time (Awe Strike on a trampler, `prevented-this-way-once-per-instance`); and Lotus
+   Vale or Scorched Ruins with one untapped land, which the reference's reading 4 leaves alone
+   too since diff-triage-3 (`enter-sacrifice-instead-partial`).
    Each disagreement to triage is a finding: our bug, the reference's, or a new reading to
    register (`docs/agents/reports/nversion-replacement-2.md` has the triage of the first
    run).
@@ -244,10 +247,7 @@ simultaneous event compared as one step, what's done instead of part of it inclu
    instructions a replacement leaves for after several draws run after all of them,
    CR 121.7); a prevention effect that
    follows a permanent spell to the permanent it becomes (CR 400.7c) names the spell's
-   object, which the reference can't relate to the permanent; the reference offers a
-   permanent that can't be sacrificed (Assault Suit) for a cost all the same, and counts it
-   (Lotus Vale's two lands, CR 118.3), so a group with such a permanent and an effect that
-   has a player sacrifice something is skipped (user-decisions-dec23-c); an "if you cast it"
+   object, which the reference can't relate to the permanent; an "if you cast it"
    or "for each ... you control" of an entering permanent is logged as it is for the player
    it was going to enter under, so its entry is skipped if an effect has it enter under
    another player's control (Nine-Lives Familiar with Gather Specimens, CR 614.12;

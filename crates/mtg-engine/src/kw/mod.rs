@@ -314,10 +314,19 @@ pub trait KeywordRules: Sync + Send {
     ) -> bool {
         true
     }
-    /// Changes a keyword's rules make to the total cost of activating the ability `a` of
-    /// `src` (CR 601.2f, 602.2b), after cost-modifying effects: e.g. a power-up ability's
-    /// cost is reduced by its permanent's mana cost the turn it entered (CR 702.193a).
-    fn activation_cost(&self, g: &Game, p: PlayerId, src: ObjectId, a: &Ability, cost: &mut Cost) {}
+    /// The increases and reductions a keyword's rules make to the total cost of `p` activating
+    /// the ability `a` of `src`, applied with those of effects (CR 601.2f, 602.2b): e.g. a
+    /// power-up ability's cost is reduced by its permanent's mana cost the turn it entered (CR
+    /// 702.193a).
+    fn activation_cost_changes(
+        &self,
+        g: &Game,
+        p: PlayerId,
+        src: ObjectId,
+        a: &Ability,
+    ) -> Vec<CostChange> {
+        vec![]
+    }
     fn attack_declaration_ok(&self, g: &Game, decl: &[(ObjectId, Entity)]) -> bool {
         true
     }
@@ -1064,11 +1073,17 @@ pub fn block_allowed(g: &Game, blocker: ObjectId, attacker: ObjectId) -> bool {
         .all(|r| r.block_allowed(g, blocker, attacker))
 }
 
-/// See [`KeywordRules::activation_cost`].
-pub fn activation_cost(g: &Game, p: PlayerId, src: ObjectId, a: &Ability, cost: &mut Cost) {
-    for r in registry() {
-        r.activation_cost(g, p, src, a, cost);
-    }
+/// See [`KeywordRules::activation_cost_changes`].
+pub fn activation_cost_changes(
+    g: &Game,
+    p: PlayerId,
+    src: ObjectId,
+    a: &Ability,
+) -> Vec<CostChange> {
+    registry()
+        .iter()
+        .flat_map(|r| r.activation_cost_changes(g, p, src, a))
+        .collect()
 }
 
 pub fn activation_allowed(g: &Game, p: PlayerId, src: ObjectId, a: &Ability) -> bool {

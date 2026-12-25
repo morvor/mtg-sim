@@ -333,6 +333,7 @@ fn embodiment_of_agonies_compares_printed_mana_costs() {
 #[test]
 fn embodiment_of_agonies_returned_from_the_graveyard_counts_itself() {
     cr!("614.1c", "614.12");
+    rulesguru!(1951);
     ruling!(
         "Embodiment of Agonies",
         "If you return Embodiment of Agonies from your graveyard to the battlefield, its last ability counts itself."

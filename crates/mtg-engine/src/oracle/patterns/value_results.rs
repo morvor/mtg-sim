@@ -1244,7 +1244,7 @@ fn raw_text_named() -> String {
 
 /// Whether the ability being compiled triggers on an event of this kind ("damage",
 /// "gain life", "lose life"), judged by its text.
-fn triggers_on(b: &Builder, what: &[&str]) -> bool {
+pub(super) fn triggers_on(b: &Builder, what: &[&str]) -> bool {
     if !b.in_trigger {
         return false;
     }

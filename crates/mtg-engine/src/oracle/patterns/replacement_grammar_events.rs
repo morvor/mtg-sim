@@ -135,6 +135,11 @@ fn player_action(
         let (a, _) = player_action(r, ev, ctx)?;
         return Some((a, true));
     }
+    // "instead you may ...": the same (Island Sanctuary's order of words).
+    if let Some(r) = s.strip_prefix("instead you may ") {
+        let (a, _) = player_action(&format!("instead {r}"), ev, ctx)?;
+        return Some((a, true));
+    }
     if let ReplacementEvent::DrawCards { .. } = ev.event {
         for p in [
             "you draw that many cards plus ",

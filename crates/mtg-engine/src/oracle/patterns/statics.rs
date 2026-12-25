@@ -843,7 +843,6 @@ pub(crate) fn parse_subject(
         ("equipped creature", CardType::Creature, false, true),
         ("enchanted permanent", CardType::Creature, false, false),
         ("enchanted land", CardType::Land, true, false),
-        ("fortified land", CardType::Land, true, false),
         ("enchanted artifact", CardType::Artifact, false, false),
         (
             "enchanted artifact creature",
@@ -869,6 +868,18 @@ pub(crate) fn parse_subject(
                 creatures,
             });
         }
+    }
+    // "Fortified land": whatever land the source is attached to, even if the source isn't a
+    // Fortification (CR 301.5f, 301.6): not a creature that isn't a land, which a Fortification
+    // turned into an Equipment equips.
+    if s == "fortified land" {
+        return Some(Subject {
+            filter: super::triggers::fortified_land(),
+            it: Some(Sel::AttachedTo),
+            hint: CardType::Land,
+            lands: true,
+            creatures: false,
+        });
     }
     // "enchanted Mountain", "enchanted Equipment": the object the source is attached
     // to, of a kind the enchant ability already restricts it to.
@@ -980,13 +991,33 @@ fn parse_group(s: &str) -> Option<Subject> {
 /// A bare group of a subtype whose plural is the same word: "Eldrazi you control",
 /// "Merfolk you control" (Path of Annihilation).
 fn invariant_plural(s: &str) -> bool {
-    const INVARIANT: &[&str] = &[
-        "eldrazi", "merfolk", "kithkin", "moonfolk", "sheep", "fish", "kor", "samurai", "deer",
-        "elk", "moose", "bison", "squid", "kavu", "slith",
-    ];
     let w = s.split(' ').next().unwrap_or("");
-    INVARIANT.contains(&w)
+    plural_like_singular(w)
         && (s.ends_with(" you control") || s.ends_with(" your opponents control"))
+}
+
+/// Whether the plural of the noun `w` is the same word.
+pub(crate) fn plural_like_singular(w: &str) -> bool {
+    const INVARIANT: &[&str] = &[
+        "eldrazi",
+        "merfolk",
+        "kithkin",
+        "moonfolk",
+        "sheep",
+        "fish",
+        "kor",
+        "samurai",
+        "deer",
+        "elk",
+        "moose",
+        "bison",
+        "squid",
+        "kavu",
+        "slith",
+        "spacecraft",
+        "nephilim",
+    ];
+    INVARIANT.contains(&w)
 }
 
 // ---------------------------------------------------------------------------
