@@ -1087,10 +1087,14 @@ impl Script {
                     return Answer::Bool(false);
                 }
                 // What happens to who says no, and may be declined too ("Pay {B}? If you
-                // don't, counter that spell unless you pay {3}"): other engines ask once.
+                // don't, counter that spell unless you pay {3}"): other engines ask once. (Unless
+                // the next answer is a yes: that one is to a question of its own.)
                 let now = (p, *source, g.turn.number, g.turn.step);
                 let before = self.declined.take();
-                if before.is_some_and(|(p, s, n, t, q)| (p, s, n, t) == now && q != *prompt) {
+                let next = self.queue(p, Which::Choices).first().cloned();
+                if before.is_some_and(|(p, s, n, t, q)| (p, s, n, t) == now && q != *prompt)
+                    && next != Some(Say::Yes)
+                {
                     self.note(g, p, format!("not answered: {prompt}"));
                     return Answer::Bool(false);
                 }

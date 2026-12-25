@@ -136,7 +136,7 @@ fn zevlor_one_target_chosen_and_multiple_targets() {
     cr!("707.10e", "115.1", "603.7");
     ruling!(
         "Zevlor, Elturel Exile",
-        "If instant or sorcery spell could have multiple targets but only one target is chosen as it is cast, that spell will cause Zevlor's delayed triggered ability to trigger. The copies will similarly have only one target."
+        "If instant or sorcery spell could have multiple targets but only one target is chosen as it is cast, that spell will cause Zevlor's delayed triggered ability to trigger. The copies will similarly have only one target. For example, if you cast Explosive Entry (“Destroy up to one target artifact. Put a +1/+1 counter on up to one target creature”) targeting only a creature, the copies can each legally target a single creature."
     );
     ruling!(
         "Zevlor, Elturel Exile",
@@ -153,12 +153,13 @@ fn zevlor_one_target_chosen_and_multiple_targets() {
     assert_eq!((t.life(P1), t.life(P2)), (18, 18));
     // The ruling's example: Explosive Entry ("Destroy up to one target artifact. Put a
     // +1/+1 counter on up to one target creature.") targeting only P1's Bears: it triggers,
-    // and the copy's one target is P2's Ornithopter, as the creature only: it gets the
-    // counter and isn't destroyed.
+    // and the copy's one target is P2's Hill Giant, which isn't an artifact, or Ornithopter,
+    // as the creature only: it gets the counter and isn't destroyed.
+    for other in ["Hill Giant", "Ornithopter"] {
     let mut t = zevlor();
     let bears = t.battlefield(P1, "Grizzly Bears");
-    let thopter = t.battlefield(P2, "Ornithopter");
-    t.answer_choose(P0, &[obj(thopter)]);
+    let copied = t.battlefield(P2, other);
+    t.answer_choose(P0, &[obj(copied)]);
     let ee = t.hand(P0, "Explosive Entry");
     give_mana_for(&mut t, P0, "Explosive Entry");
     t.answer_targets(P0, &[]);
@@ -166,8 +167,9 @@ fn zevlor_one_target_chosen_and_multiple_targets() {
     t.cast(P0, ee).go();
     t.resolve_all();
     assert_eq!(t.counters(bears, "+1/+1"), 1);
-    assert!(t.on_battlefield(thopter));
-    assert_eq!(t.counters(thopter, "+1/+1"), 1);
+    assert!(t.on_battlefield(copied));
+    assert_eq!(t.counters(copied, "+1/+1"), 1);
+    }
     // Forked Bolt at P1 and P0's own Bears: no copy.
     let mut t = zevlor();
     let bears = t.battlefield(P0, "Grizzly Bears");

@@ -359,15 +359,14 @@ fn a_feather_that_came_back_is_another_creature_for_its_old_ability() {
 }
 
 /// "Destroy up to one target artifact. Put a +1/+1 counter on up to one target creature",
-/// targeting only Ink-Treader Nephilim, is copied for a creature that could be the target of
-/// both, not for one that isn't an artifact.
+/// targeting only Ink-Treader Nephilim, is copied for each other creature, artifact or not:
+/// each copy has as many targets as the spell, one.
 #[test]
-fn a_spell_is_copied_for_what_every_instance_of_target_could_target() {
-    cr!("707.10d", "115.3");
-    interp!("copy-for-each-counts-unused-targets");
+fn a_spell_with_an_unused_target_is_copied_for_each_creature_its_target_could_be() {
+    cr!("707.10d", "707.10c");
     ruling!(
-        "Mirrorwing Dragon",
-        "a given creature must be a legal target for all of them or else a copy won't be created for that creature"
+        "Zevlor, Elturel Exile",
+        "targeting only a creature, the copies can each legally target a single creature."
     );
     supported("Explosive Entry");
     let mut t = TestGame::new(2);
@@ -383,7 +382,37 @@ fn a_spell_is_copied_for_what_every_instance_of_target_could_target() {
     t.cast(P0, entry).go();
     t.resolve_all();
     let pts = [nephilim, lion, bears, thopter].map(|o| t.pt(o));
-    assert_eq!(pts, [(4, 4), (2, 2), (2, 2), (1, 3)], "{}", t.dump_log());
+    assert_eq!(pts, [(4, 4), (3, 3), (3, 3), (1, 3)], "{}", t.dump_log());
+}
+
+/// A blocker Kusari-Gama's creature damaged that came back is another creature (CR 400.7):
+/// it's dealt damage as one.
+#[test]
+fn kusari_gama_damages_a_blocker_that_came_back() {
+    cr!("400.7");
+    supported("Kusari-Gama");
+    let mut t = TestGame::new(2);
+    let gama = t.battlefield(P0, "Kusari-Gama");
+    let bears = t.battlefield(P0, "Grizzly Bears");
+    t.g.attach(gama, obj(bears));
+    let spider = t.battlefield(P1, "Giant Spider");
+    let courser = t.battlefield(P1, "Centaur Courser");
+    t.lands(P1, "Plains", 1);
+    let shift = t.hand(P1, "Cloudshift");
+    t.advance_to(P0, Step::BeginningOfCombat);
+    let attack = vec![(bears, Entity::Player(P1))];
+    t.answer(P0, DecisionKind::Attackers, Answer::Attackers(attack));
+    let block = Answer::Blockers(vec![(spider, bears)]);
+    t.answer(P1, DecisionKind::Blockers, block);
+    t.advance_to(P0, Step::CombatDamage);
+    t.settle();
+    assert_eq!(t.stack_len(), 1, "{}", t.dump_log());
+    t.cast(P1, shift).target(spider).go();
+    t.resolve_all();
+    let back = t.g.current(spider);
+    assert!(back != spider && t.on_battlefield(back));
+    assert_eq!(t.obj_now(courser).damage, 2, "{}", t.dump_log());
+    assert_eq!(t.obj_now(back).damage, 2, "{}", t.dump_log());
 }
 
 /// With no nonland card to exile, its mana value can't be determined: the difference is
@@ -391,6 +420,7 @@ fn a_spell_is_copied_for_what_every_instance_of_target_could_target() {
 #[test]
 fn lady_loki_counts_a_card_that_isnt_there_as_0() {
     cr!("107.2");
+    interp!("comparison-with-a-missing-object-is-false");
     supported("Lady Loki, Agent of Chaos");
     let mut t = TestGame::new(2);
     t.battlefield(P0, "Lady Loki, Agent of Chaos");

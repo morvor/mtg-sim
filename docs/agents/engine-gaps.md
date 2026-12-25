@@ -3191,3 +3191,11 @@ Both compile and do the wrong thing. Found by compiling made-up texts (`mtg-tool
   log must say in which zone the object is). `mtg-replace-compare logs` over the engine's tests leaves one difference to triage since other-engines-bugs-1:
   `vorinclex_doubles_no_counters_on_cards_in_exile` (`tests/rulings/other_engines_mtgo_3.rs`), 4 time counters on a card in exile in the engine, 8 in the
   reference. Vorinclex, Monstrous Raider speaks of counters put "on a permanent or player", and a card in exile is neither (CR 110.1), so the engine is right.
+
+## Left by xmage-tests-2 (Dec 25; its review), older than the item
+
+- **A card another effect exiles from exile isn't found by the rest of the effect that moved it** (S). The Creation of Avacyn's third chapter
+  against Containment Priest: "You may put the exiled card onto the battlefield if it's a creature card. If you don't put it onto the battlefield, put
+  it into its owner's hand." The Priest exiles the creature card instead; it becomes a new object in exile (CR 406.7) that the rest of the effect
+  can find (CR 400.7j), wasn't put onto the battlefield, and so should go to its owner's hand. Ours stays in exile: the instruction looks among the cards
+  linked to the Saga (`oracle/patterns/conditions_this_way.rs`, `the_rest`), and the new object isn't one of them.
