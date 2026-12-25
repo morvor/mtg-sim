@@ -3,7 +3,9 @@
 //! rules of English) or refused; and the renderer doesn't say a card's words for a compiled
 //! form that isn't the card's.
 
-use mtg_engine::ability::Ability;
+use mtg_engine::ability::*;
+use mtg_engine::mana::ManaCost;
+use mtg_engine::oracle::render::compare::check_card;
 use mtg_engine::oracle::render::{render_abilities, FaceInfo};
 use mtg_engine::oracle::{compile, CompileContext};
 use mtg_engine::types::TypeLine;
@@ -451,23 +453,23 @@ fn an_ability_that_works_in_exile_says_so() {
     assert!(rendered(&moved).0.contains("only if ~ is exiled"));
 }
 
+/// Whether the card still says its own words with its ability number `n` changed.
+fn says_the_card(name: &str, n: usize, change: &dyn Fn(&mut AbilityKind)) -> bool {
+    let mut def = (*card(name)).clone();
+    let abilities = &mut def.faces[0].chars.abilities;
+    let mut all: Vec<Ability> = abilities.iter().cloned().collect();
+    let mut kind = all[n].kind.clone();
+    change(&mut kind);
+    all[n] = AbilityDef::new(kind, all[n].text.clone());
+    *abilities = all.into_iter().collect();
+    check_card(&def).pass
+}
+
 #[test]
 fn a_solved_ability_that_doesnt_wait_isnt_worded_as_the_case_is() {
-    use mtg_engine::ability::*;
-    use mtg_engine::mana::ManaCost;
-    use mtg_engine::oracle::render::compare::check_card;
     cr!("720.3a", "720.3c");
-    // The Case with one of its abilities changed: does it still say the card's words?
-    let says_the_card = |n: usize, change: &dyn Fn(&mut AbilityKind)| {
-        let mut def = (*card("Case of the Lost Witness")).clone();
-        let abilities = &mut def.faces[0].chars.abilities;
-        let mut all: Vec<Ability> = abilities.iter().cloned().collect();
-        let mut kind = all[n].kind.clone();
-        change(&mut kind);
-        all[n] = AbilityDef::new(kind, all[n].text.clone());
-        *abilities = all.into_iter().collect();
-        check_card(&def).pass
-    };
+    let says_the_card =
+        |n, change: &dyn Fn(&mut AbilityKind)| says_the_card("Case of the Lost Witness", n, change);
     assert!(says_the_card(3, &|_| ()));
     // Each half of "Solved — You may look ... and you may play ..." only once it's solved.
     for half in [2, 3] {
@@ -506,4 +508,61 @@ fn a_solved_ability_that_doesnt_wait_isnt_worded_as_the_case_is() {
     assert!(ending(TriggerStep::End, PlayerRel::You));
     assert!(!ending(TriggerStep::End, PlayerRel::Opponent));
     assert!(!ending(TriggerStep::Upkeep, PlayerRel::You));
+}
+
+#[test]
+fn cards_revealed_this_way_arent_the_cards_drawn_since() {
+    cr!("608.2c", "701.20b", "614.6");
+    let lands = "You gain 1 life for each land card revealed this way.";
+    only(
+        "Artifact",
+        &before(
+            [
+                "{T}: Each player reveals the top card of their library, then draws a card. ",
+                "{T}: Draw a card, then target opponent reveals their hand. ",
+                "{T}: Reveal the top card of your library. ",
+            ],
+            lands,
+        ),
+        &before(
+            [
+                "{T}: Target opponent reveals their hand, then draws a card. ",
+                "{T}: Target opponent reveals their hand. Draw a card. ",
+                "{T}: Reveal the top card of your library, then draw a card. ",
+            ],
+            lands,
+        ),
+    );
+    // Alexander's X is about each player's top card, not what the last instruction before it
+    // left as the cards revealed: the cards drawn.
+    let of = |cards: Sel| {
+        says_the_card("Alexander, Ship's Fool", 2, &|k| {
+            let AbilityKind::Activated(a) = k else {
+                panic!("an activated ability");
+            };
+            let Effect::Seq(v) = &mut a.body.effect else {
+                panic!("several instructions");
+            };
+            let Some(Effect::DealDamage { amount, .. }) = v.last_mut() else {
+                panic!("damage last");
+            };
+            let Value::Max(greatest, _) = amount else {
+                panic!("X, at least 0");
+            };
+            let Value::Aggregate(AggOp::Max, Stat::ManaValue, s) = greatest.as_mut() else {
+                panic!("the greatest mana value");
+            };
+            **s = Sel::Matching(Box::new(cards.clone()), Filter::Card);
+        })
+    };
+    assert!(of(Sel::Var(mtg_engine::kw::parley::REVEALED)));
+    let dug = Sel::Var(vars::DUG);
+    assert!(!of(Sel::Union(vec![
+        dug.clone(),
+        Sel::Matching(
+            Box::new(Sel::Var(vars::REVEALED)),
+            Filter::not(Filter::In(Box::new(dug))),
+        ),
+        Sel::Var(mtg_engine::kw::reveal_from_hand::REVEALED),
+    ])));
 }

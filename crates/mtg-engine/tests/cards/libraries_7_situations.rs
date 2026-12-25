@@ -856,6 +856,35 @@ fn alexander_when_a_player_has_no_card_or_cant_draw() {
     assert_eq!(t.zone(giant), Zone::Library(P1));
 }
 
+#[test]
+fn alexander_counts_the_cards_revealed_not_the_cards_drawn() {
+    cr!("608.2c", "614.6", "701.20b");
+    // P1's Notion Thief draws the others' cards for them: P1's own top card, and two more
+    // that nobody revealed.
+    let mut t = TestGame::new(3);
+    let alex = t.battlefield(P0, "Alexander, Ship's Fool");
+    t.battlefield(P1, "Notion Thief");
+    t.library_top(P0, "Forest");
+    t.library_top(P2, "Grizzly Bears");
+    let unseen = t.library_top(P1, "Colossal Dreadmaw");
+    t.library_top(P1, "Shock");
+    assert!(activate(&mut t, P0, alex, &[]));
+    t.resolve_all();
+    assert_eq!(t.zone(unseen), Zone::Hand(P1));
+    assert_eq!(40 - t.life(P1) - t.life(P2), 2, "{}", t.dump_log());
+    // With Thought Reflection P0 draws two cards for one.
+    let mut t = TestGame::new(2);
+    let alex = t.battlefield(P0, "Alexander, Ship's Fool");
+    t.battlefield(P0, "Thought Reflection");
+    let second = t.library_top(P0, "Colossal Dreadmaw");
+    t.library_top(P0, "Grizzly Bears");
+    t.library_top(P1, "Forest");
+    assert!(activate(&mut t, P0, alex, &[]));
+    t.resolve_all();
+    assert_eq!(t.zone(second), Zone::Hand(P0));
+    assert_eq!(t.life(P1), 18);
+}
+
 // --- Starfleet Communicator -----------------------------------------------------------
 
 #[test]

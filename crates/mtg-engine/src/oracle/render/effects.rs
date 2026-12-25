@@ -2735,7 +2735,7 @@ impl Renderer<'_> {
                 if let (Sel::Matching(u, f), Value::Const(1), false, false, PlayerRef::You) =
                     (of, count, *tapped, *attacking, controller)
                 {
-                    if super::values::is_revealed_this_way(u) {
+                    if self.is_revealed_this_way(u) {
                         let one = self.noun(f, Num::One);
                         let ex = if mods.is_empty() {
                             String::new()
@@ -5372,6 +5372,7 @@ impl Renderer<'_> {
                 self.it_is_me = me;
             }
             v[..i].iter().for_each(|e| self.note_change_of_control(e));
+            self.note_reveals(&v[..i]);
             // "You may pay {2}. When you do, ...": nothing triggers unless you do (CR 603.12).
             let whatever_happens = match &v[i] {
                 Effect::Reflexive { .. } => true,

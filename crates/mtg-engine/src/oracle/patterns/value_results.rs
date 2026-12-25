@@ -1663,21 +1663,51 @@ pub fn this_way_sel(r: &str, b: &Builder) -> Option<(Sel, String)> {
     } else if [vars::IT, DISCARDED].contains(&var) {
         Sel::Before(Box::new(Sel::Var(var)))
     } else if head.ends_with(" revealed") {
-        // The cards a reveal instruction revealed: a whole hand, the cards revealed
-        // until one was found (that one included), or
-        // the cards a player chose to reveal from their hand.
-        Sel::Union(vec![
-            Sel::Var(vars::DUG),
-            Sel::Matching(
-                Box::new(Sel::Var(vars::REVEALED)),
-                Filter::not(Filter::In(Box::new(Sel::Var(vars::DUG)))),
-            ),
-            Sel::Var(crate::kw::reveal_from_hand::REVEALED),
-        ])
+        match revealed_before_a_draw() {
+            Some(true) => Sel::Var(crate::kw::parley::REVEALED),
+            Some(false) => return None,
+            // The cards a reveal instruction revealed: a whole hand, the cards revealed
+            // until one was found (that one included), or
+            // the cards a player chose to reveal from their hand.
+            None => Sel::Union(vec![
+                Sel::Var(vars::DUG),
+                Sel::Matching(
+                    Box::new(Sel::Var(vars::REVEALED)),
+                    Filter::not(Filter::In(Box::new(Sel::Var(vars::DUG)))),
+                ),
+                Sel::Var(crate::kw::reveal_from_hand::REVEALED),
+            ]),
+        }
     } else {
         Sel::Var(var)
     };
     Some((Sel::Matching(Box::new(from), f), rest.to_string()))
+}
+
+/// Whether cards are drawn between a reveal and "[cards] revealed this way": the cards drawn
+/// then take the place of the revealed ones in [`vars::REVEALED`], and they can be others, as
+/// a draw can be replaced (CR 614.11; Notion Thief, Thought Reflection). If so, whether the
+/// reveal is "each player reveals the top card of their library" (Alexander, Ship's Fool),
+/// whose cards are remembered apart.
+fn revealed_before_a_draw() -> Option<bool> {
+    const TOPS: &str = "each player reveals the top card of their library";
+    let raw = crate::oracle::raw_text().to_lowercase();
+    raw.lines().find_map(|l| {
+        let (before, _) = l.rsplit_once(" revealed this way")?;
+        let at = ["reveal ", "reveals "]
+            .iter()
+            .filter_map(|v| before.rfind(v))
+            .max()?;
+        let words: Vec<&str> = before[at..].split(|c: char| !c.is_alphabetic()).collect();
+        words
+            .windows(2)
+            .any(|w| matches!(w[0], "draw" | "draws") && w[1] != "step")
+            .then(|| {
+                before
+                    .rfind(TOPS)
+                    .is_some_and(|t| t < at && at < t + TOPS.len())
+            })
+    })
 }
 
 /// Whether "for each [s]" counts objects an earlier instruction acted on, read by

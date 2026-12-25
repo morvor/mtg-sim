@@ -1037,6 +1037,10 @@ pub struct Renderer<'a> {
     pub(crate) play_terms: Option<PlayTerms>,
     /// An earlier instruction of the sequence being rendered exiled objects.
     pub(crate) after_exile: bool,
+    /// An earlier instruction had each player reveal the top card of their library.
+    pub(crate) tops_revealed: bool,
+    /// An earlier instruction drew cards, after the latest one that revealed cards.
+    pub(crate) drew_since_reveal: bool,
     /// Rendering a permission given "during any turn [something happened]": the card
     /// leaves its usual duration ("for as long as it remains exiled") unsaid.
     pub(crate) any_turn_permission: bool,
@@ -1211,6 +1215,8 @@ impl<'a> Renderer<'a> {
             plural_vars: Vec::new(),
             play_terms: None,
             after_exile: false,
+            tops_revealed: false,
+            drew_since_reveal: false,
             any_turn_permission: false,
             opt_in_vars: Vec::new(),
             this_way: Vec::new(),
@@ -1358,6 +1364,8 @@ impl<'a> Renderer<'a> {
         self.outer_vars.clear();
         self.it_done = None;
         self.milled = false;
+        self.tops_revealed = false;
+        self.drew_since_reveal = false;
         self.removed_kind = None;
         self.plural_vars.clear();
         self.target_vars.clear();

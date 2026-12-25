@@ -475,3 +475,44 @@ pub(super) fn join_solved_top(a: &str, b: &str) -> Option<String> {
         .find(|x| *x == "you may play lands and cast spells from the top of your library")?;
     (a == look).then(|| format!("{look} and {play}."))
 }
+
+impl Renderer<'_> {
+    /// Notes what the earlier instructions `prev` revealed and drew (see
+    /// [`Renderer::is_revealed_this_way`]).
+    pub(super) fn note_reveals(&mut self, prev: &[Effect]) {
+        for e in prev {
+            match e {
+                Effect::Custom(n) if n == crate::kw::parley::REVEAL_TOPS => {
+                    self.tops_revealed = true;
+                    self.drew_since_reveal = false;
+                }
+                Effect::RevealHand { .. }
+                | Effect::RevealUntil { .. }
+                | Effect::Dig { reveal: true, .. } => self.drew_since_reveal = false,
+                Effect::Draw { .. } => self.drew_since_reveal = true,
+                _ => {}
+            }
+        }
+    }
+
+    /// The cards "revealed this way" (see `value_results::this_way_sel`): each player's top
+    /// card revealed together; or those a reveal instruction left in [`vars::DUG`], the cards
+    /// revealed one at a time that it didn't ([`vars::REVEALED`], where a later draw leaves the
+    /// cards drawn instead), and the cards revealed from a hand.
+    pub(super) fn is_revealed_this_way(&self, s: &Sel) -> bool {
+        let v = match s {
+            Sel::Var(v) => return *v == crate::kw::parley::REVEALED && self.tops_revealed,
+            Sel::Union(v) if !self.drew_since_reveal => v,
+            _ => return false,
+        };
+        match v.as_slice() {
+            [Sel::Var(a), Sel::Matching(b, Filter::Not(n)), Sel::Var(c)] => {
+                *a == vars::DUG
+                    && matches!(b.as_ref(), Sel::Var(x) if *x == vars::REVEALED)
+                    && matches!(n.as_ref(), Filter::In(d) if matches!(d.as_ref(), Sel::Var(x) if *x == vars::DUG))
+                    && *c == crate::kw::reveal_from_hand::REVEALED
+            }
+            _ => false,
+        }
+    }
+}
