@@ -98,6 +98,8 @@ pub enum From {
     EachOpponentGraveyard,
     /// "from that player's graveyard" (the player a triggered ability is about).
     TriggerPlayerGraveyard,
+    /// "from outside the game" (CR 400.11b): the cards the player owns there.
+    Outside,
 }
 
 /// A parsed permission phrase.
@@ -718,6 +720,7 @@ fn strip_from<'a>(s: &'a str, p: &mut Perm) -> Option<(From, &'a str)> {
             From::TriggerPlayerGraveyard,
         ),
         (" from any graveyard", From::AnyGraveyard),
+        (" from outside the game", From::Outside),
         (" from exile", From::Exile),
         (" from the top of your library", From::LibraryTop),
         (" from your hand", From::Hand),
@@ -2062,6 +2065,7 @@ fn class_permission_from(
             )
         }
         From::Exile => (ZoneKind::Exile, false, what),
+        From::Outside => (ZoneKind::Outside, false, what),
         From::LibraryTop => (ZoneKind::Library, true, what),
         From::Hand => (ZoneKind::Hand, false, what),
         From::Linked { owned } => {

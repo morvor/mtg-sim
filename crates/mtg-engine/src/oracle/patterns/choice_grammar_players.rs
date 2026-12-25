@@ -116,6 +116,10 @@ inventory::submit! { EffectPattern { name: "choice grammar: choose target player
 /// The player chosen by "choose another player" and the like.
 pub const CHOSEN_PLAYER: Var = vars::USER + 4433;
 
+/// Marks, in [`Builder::named`], that the chosen player is one with the highest number
+/// ("that much" is that number).
+pub const HIGHEST_NUMBER_CHOSEN: &str = "\u{1}choice grammar: the highest number";
+
 /// "choose another player", "choose an opponent who controls more creatures than you",
 /// "choose a player with the most life or tied for most life": the controller chooses one
 /// of the players described as the effect happens (CR 608.2d); "that player" and "the
@@ -152,6 +156,15 @@ fn choose_a_player(l: &str, b: &mut Builder) -> Option<Effect> {
                     PlayerFilter::Opponent,
                     Box::new(Value::LifeTotal(PlayerRef::Iterated)),
                 )),
+            ))
+        }
+        // "choose an opponent with the highest number" after numbers were chosen (Itazura,
+        // Lingering Wick): any of them tied for it; "that much" is that number.
+        "with the highest number" => {
+            b.named.push((HIGHEST_NUMBER_CHOSEN.into(), Sel::None));
+            Some(PlayerFilter::ChoseNumber(
+                Cmp::Eq,
+                Box::new(Value::Custom(crate::choices::HIGHEST_NUMBER.into())),
             ))
         }
         // "choose a player who cast one or more sorcery spells this turn" (Backdraft):

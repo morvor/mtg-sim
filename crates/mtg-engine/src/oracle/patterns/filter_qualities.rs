@@ -215,13 +215,17 @@ fn qualities<'a>(t: &'a str, _so_far: &Filter) -> Option<(Filter, &'a str)> {
         .strip_prefix("with a ")
         .or_else(|| t.strip_prefix("with an "))
     {
-        if let Some(i) = x.find(" attached to it") {
+        // ("creatures with a Communicator attached to them": each of them has one.)
+        for w in [" attached to it", " attached to them"] {
+            let Some(i) = x.find(w) else {
+                continue;
+            };
             let (f, plural, rest) = parse_object_phrase(&x[..i])?;
             if plural || !rest.trim().is_empty() {
                 return None;
             }
             let attached = Filter::and(vec![f, Filter::AttachedTo(Box::new(tested()))]);
-            return Some((any_matching(attached), &x[i + " attached to it".len()..]));
+            return Some((any_matching(attached), &x[i + w.len()..]));
         }
     }
     // "whose controller controls an Island"

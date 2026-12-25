@@ -169,6 +169,16 @@ impl Renderer<'_> {
             }
             // Worded with the copy effect it belongs to.
             Procedure::CopyEffectLasts(_) => return None,
+            Procedure::OpponentForEach { gain_control, .. } => {
+                let mut s = "for each of those permanents, choose a different opponent".to_string();
+                if *gain_control {
+                    s.push_str(
+                        ". Each opponent gains control of the permanent for which they were chosen",
+                    );
+                }
+                s
+            }
+            Procedure::CastOneOfEachPlayers { .. } => "for each player, you may cast a card that player milled this way without paying its mana cost".into(),
             Procedure::PlanarTopTwo => "look at the top two cards of your planar deck, put one on the bottom of your planar deck and the other on top".into(),
             Procedure::Redeal { first, then } => {
                 let a = type_list(first);
