@@ -119,9 +119,8 @@ fn mana_spent_as_though_it_were_of_any_color_pays_for_x() {
 }
 
 /// An ability's other cost parts take what makes the mana: Crimson Hellkite taps for its own
-/// ability, so the mana it could make by tapping isn't
-/// offered for X (Cryptolith Rite: "Creatures you control have '{T}: Add one mana of any
-/// color.'").
+/// ability, so the mana it could make by tapping isn't offered for X (Cryptolith Rite:
+/// "Creatures you control have '{T}: Add one mana of any color.'").
 #[test]
 fn an_abilitys_greatest_x_leaves_out_the_mana_its_own_tapping_makes() {
     cr!("107.3a", "602.2b", "118.3");

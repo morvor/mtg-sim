@@ -397,6 +397,13 @@ fn a_permanent_is_sacrificed_for_the_cost_of_its_own_mana_ability_if_that_pays_i
             true,
         ),
         (vec!["Phyrexian Altar", "Blood Celebrant"], "WB", false),
+        // Nomadic Elf's {1} is paid with the Altar's {C}: the Swamp makes the {B}.
+        (
+            vec!["Nomadic Elf", "Ashnod's Altar", "Forest", "Swamp"],
+            "WB",
+            true,
+        ),
+        (vec!["Nomadic Elf", "Ashnod's Altar", "Swamp"], "WB", false),
     ] {
         let what = What::Spell;
         let b = Board { names, cost, what };

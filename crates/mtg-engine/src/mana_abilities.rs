@@ -65,9 +65,9 @@ pub struct ManaSource {
     /// than the player has, Phyrexian mana paid with life included.
     pub life: u32,
     /// The damage the mana ability deals to its controller as it adds the mana ("{T}: Add
-    /// {U} or {B}. This land deals 1 damage to you."): not a cost, but it lowers the life
-    /// left to pay Phyrexian mana with (CR 601.2g–h: mana abilities are activated before
-    /// costs are paid; CR 119.4).
+    /// {U} or {B}. This land deals 1 damage to you."), and what triggered mana abilities do
+    /// then (Overabundance): not a cost, but it lowers the life left to pay Phyrexian mana with
+    /// (CR 601.2g–h: mana abilities are activated before costs are paid; CR 119.4).
     pub damage: u32,
     /// The damage and loss of life that tapping its permanent for mana costs its controller
     /// later, as abilities that trigger on it resolve ("Whenever this land becomes tapped, it
@@ -349,11 +349,7 @@ fn tap_harms(g: &Game) -> Vec<TapHarm<'_>> {
     for s in g.permanents() {
         for a in &s.chars.abilities {
             if let AbilityKind::Triggered(t) = &a.kind {
-                let taps = matches!(
-                    t.trigger,
-                    TriggerCond::BecomesTapped(_) | TriggerCond::TappedForMana { .. }
-                );
-                if taps && !t.is_mana_ability && harms(&t.body.effect) {
+                if !tappings(&t.trigger).is_empty() && harms(&t.body.effect) {
                     out.push((s.id, s.controller, a, t));
                 }
             }
@@ -362,8 +358,23 @@ fn tap_harms(g: &Game) -> Vec<TapHarm<'_>> {
     out
 }
 
-/// The damage and loss of life `harms` ([`tap_harms`]) cost `p` when they tap `obj` for mana.
-fn harm_of_tapping(g: &Game, p: PlayerId, obj: ObjectId, harms: &[TapHarm]) -> u32 {
+/// Which permanents becoming tapped, or being tapped for mana by which player, `t` is about.
+fn tappings(t: &TriggerCond) -> Vec<(Option<PlayerRel>, &Filter)> {
+    match t {
+        TriggerCond::BecomesTapped(f) => vec![(None, f)],
+        TriggerCond::TappedForMana { who, filter } => vec![(Some(*who), filter)],
+        // "Whenever an artifact becomes tapped or a player activates an artifact's ability
+        // without {T} in its activation cost" (Haunting Wind).
+        TriggerCond::AnyOf(v) => v.iter().flat_map(tappings).collect(),
+        _ => Vec::new(),
+    }
+}
+
+/// The damage and loss of life `harms` ([`tap_harms`]) cost `p` when they tap `obj` for mana:
+/// what triggered mana abilities do as the mana is made (CR 605.4a; Overabundance, "... that
+/// player adds one mana of any type that land produced, and this enchantment deals 1 damage to
+/// the player."), and what the others do later.
+fn harm_of_tapping(g: &Game, p: PlayerId, obj: ObjectId, harms: &[TapHarm]) -> (u32, u32) {
     let harm = |(s, controller, a, t): &TapHarm| {
         let mut ctx = Ctx::new(Some(*s), *controller);
         ctx.link = a.link;
@@ -372,17 +383,11 @@ fn harm_of_tapping(g: &Game, p: PlayerId, obj: ObjectId, harms: &[TapHarm]) -> u
             player: Some(p),
             ..Default::default()
         });
-        let (tapper, f) = match &t.trigger {
-            TriggerCond::BecomesTapped(f) => (None, f),
-            TriggerCond::TappedForMana { who, filter } => (Some(*who), filter),
-            _ => return 0,
-        };
-        let triggers = tapper.is_none_or(|w| g.player_rel_matches(w, p, &ctx))
-            && g.matches(obj, f, &ctx)
-            && t.intervening_if
-                .as_ref()
-                .is_none_or(|c| g.eval_cond(c, &ctx));
-        if !triggers {
+        let triggers = tappings(&t.trigger).iter().any(|(tapper, f)| {
+            tapper.is_none_or(|w| g.player_rel_matches(w, p, &ctx)) && g.matches(obj, f, &ctx)
+        });
+        let met = |c: &Condition| g.eval_cond(c, &ctx);
+        if !triggers || !t.intervening_if.as_ref().is_none_or(met) {
             return 0;
         }
         let of = |e: &Effect| match e {
@@ -401,7 +406,9 @@ fn harm_of_tapping(g: &Game, p: PlayerId, obj: ObjectId, harms: &[TapHarm]) -> u
             e => of(e),
         }
     };
-    harms.iter().map(harm).sum()
+    let (now, later): (Vec<_>, Vec<_>) = harms.iter().partition(|(.., t)| t.is_mana_ability);
+    let sum = |v: Vec<&TapHarm>| v.into_iter().map(harm).sum::<u32>();
+    (sum(now), sum(later))
 }
 
 /// Whether a mana ability may sacrifice its own permanent as it resolves
@@ -2866,10 +2873,10 @@ fn sources_inner(
                 if o.is_creature() {
                     rank = rank.max(1);
                 }
-                let harm = if taps && !harms.is_empty() {
+                let (harm_now, harm) = if taps && !harms.is_empty() {
                     harm_of_tapping(g, p, o.id, &harms)
                 } else {
-                    0
+                    (0, 0)
                 };
                 let uses = if alternatives.len() == 1 {
                     repeat_bound(
@@ -2902,7 +2909,7 @@ fn sources_inner(
                     exact: false,
                     offer: None,
                     life,
-                    damage: self_damage(g, p, &act.body.effect, &ctx),
+                    damage: self_damage(g, p, &act.body.effect, &ctx) + harm_now,
                     harm,
                     mana: filter_cost.clone(),
                     cost_pool: Vec::new(),
@@ -3681,21 +3688,28 @@ pub fn plan_payment(
         spend.casting,
         repeats,
     );
-    if let Some(taken) = g.mana_planned.as_ref().and_then(|m| m.taken) {
+    if let Some(taken) = g.mana_planned.as_ref().and_then(|m| m.taken.as_ref()) {
         sources = taken.sources(sources);
     }
     let means = Means::of(g, p, &sources);
-    let Some((plan, symbol_life)) = solve_with_life(g, p, &reqs, spend, &means) else {
-        return plan_with_filter(g, p, &reqs, spend, reserve, &sources);
-    };
     // A mana ability that costs mana may pay for less: Fetid Heath turns a Plains's {W} into
-    // {W}{B}, and no Blood Pet is sacrificed for the {B}.
+    // {W}{B}, and no Blood Pet is sacrificed for the {B}. (The cost of one that's planned is
+    // paid with what's planned for it.)
     let dear = |s: &ManaSource| s.life + s.damage + s.harm > 0 || s.cost_rank > 1;
-    if !spend.check_only && (symbol_life > 0 || plan.iter().any(|(s, _)| dear(s))) {
-        let price = price_of(&plan, symbol_life);
-        if let Some(plan) = plan_with_cheaper_filter(g, p, &reqs, spend, reserve, &sources, price) {
-            return Some(plan);
+    let as_planned = spend.check_only || g.mana_planned.is_some();
+    let cheaper = |plan: &Plan, symbol_life: u32| {
+        if as_planned || symbol_life == 0 && !plan.iter().any(|(s, _)| dear(s)) {
+            return None;
         }
+        let price = price_of(plan, symbol_life);
+        plan_with_cheaper_filter(g, p, &reqs, spend, reserve, &sources, price)
+    };
+    let Some((plan, symbol_life)) = solve_with_life(g, p, &reqs, spend, &means) else {
+        let plan = plan_with_filter(g, p, &reqs, spend, reserve, &sources)?;
+        return cheaper(&plan, 0).or(Some(plan));
+    };
+    if let Some(plan) = cheaper(&plan, symbol_life) {
+        return Some(plan);
     }
     Some(fewer_objects(g, p, &reqs, spend, sources, plan))
 }
@@ -4620,16 +4634,17 @@ impl<'a> Planner<'a> {
     ///
     /// - those whose costs take no object, so that they count what the others take;
     /// - those that pay the cost of a mana ability ([`FirstCost`]), then that ability;
-    /// - the others: first those that sacrifice or exile their own permanent, or deal damage
-    ///   (after those whose costs take life: CR 119.4), then those whose costs take others.
+    /// - the others: first those whose costs only tap others, as what they tap may then be
+    ///   sacrificed (Springleaf Drum taps Blood Pet, before its own ability or Ashnod's Altar
+    ///   sacrifices it); then those that sacrifice or exile their own permanent, or deal damage
+    ///   (after those whose costs take life: CR 119.4); then those whose costs take others.
     ///
-    /// Of those whose costs take other objects, those that only tap them come first, as another
-    /// may then sacrifice what they tapped (Springleaf Drum, then Ashnod's Altar), and one whose
-    /// permanent another's cost could take comes before that one: Molt Tender is tapped for mana, and then Ashnod's Altar
-    /// sacrifices it. (If two could take each other's, one that needs the other's comes after
-    /// it, and otherwise only one order is tried.) Otherwise those that tap their permanent
-    /// come first, as others may take what adds to the mana it's tapped for (Nyxbloom Ancient),
-    /// and they're in the sources' order.
+    /// Of those whose costs take others, one whose permanent another's cost could take comes
+    /// before that one: Molt Tender is tapped for mana, and then Ashnod's Altar sacrifices it. (If
+    /// two could take each other's, one that needs the other's comes after it, and otherwise only
+    /// one order is tried.) Otherwise those that tap their permanent come first, as others may
+    /// take what adds to the mana it's tapped for (Nyxbloom Ancient), and they're in the sources'
+    /// order.
     ///
     /// An ability that sacrifices or exiles its own permanent comes after that permanent's
     /// others: Ancient Tomb is tapped for {C}{C}, and then sacrificed for {B} (Rain of Filth).
@@ -4651,13 +4666,12 @@ impl<'a> Planner<'a> {
         for at in 0..acts.len() {
             let left = acts[at..].iter().take_while(|a| part(a) == part(&acts[at]));
             let left: Vec<&SacInfo> = left.map(|(s, _)| &self.sac[*s]).collect();
-            if left.len() < 2 || left[0].takes() == 0 {
+            if left.len() < 2 || left[0].count == 0 {
                 continue;
             }
             let could_take = |i: &SacInfo, all: bool| {
                 let of = |o: &ObjectId| *o != i.obj && left.iter().any(|j| j.obj == *o);
-                let mut pool = i.pool.iter().chain(&i.tap_pool);
-                pool.any(of) && !(all && i.pool.len() + i.tap_pool.len() > i.takes())
+                i.pool.iter().any(of) && !(all && i.pool.len() > i.count)
             };
             let free = |all: bool| left.iter().position(|i| !could_take(i, all));
             if let Some(next) = free(false).or_else(|| free(true)) {
@@ -4674,7 +4688,7 @@ impl<'a> Planner<'a> {
     }
 
     /// What source `s` goes by in [`Planner::in_order`].
-    fn place(&self, s: usize, pays_first: bool) -> (u8, bool, bool, bool, bool, usize) {
+    fn place(&self, s: usize, pays_first: bool) -> (u8, u8, bool, bool, usize) {
         let takes = self.sac[s].takes() > 0;
         let damage = self.source_damage[s] > 0;
         let part = if pays_first {
@@ -4686,8 +4700,12 @@ impl<'a> Planner<'a> {
         } else {
             3
         };
-        let removes = self.sac[s].count > 0;
-        (part, takes, damage, removes, !self.sac[s].taps_self, s)
+        let step = match (takes, self.sac[s].count) {
+            (true, 0) => 0,
+            (false, _) => 1,
+            (true, _) => 2,
+        };
+        (part, step, damage, !self.sac[s].taps_self, s)
     }
 
     /// For each source not in use: activating it too would leave the sources in use
@@ -5738,7 +5756,7 @@ impl<'a> Planner<'a> {
                 (
                     true,
                     self.source_life[s] > 0,
-                    self.source_damage[s] > 0 && !in_use,
+                    self.source_damage[s] + self.source_harm[s] > 0 && !in_use,
                     !in_use,
                     if in_use { 0 } else { self.rank[s] },
                     types,
@@ -6243,9 +6261,9 @@ pub fn pay_mana(
 
 /// Activates the mana abilities `plan`ned for a payment, in order, until `enough` says that it
 /// needs no more of them, given how many have been activated (those that put a card into the
-/// graveyard for another part of the cost, [`ManaSource::delved`], in any case). Each takes nothing that the later
-/// ones, or the other parts of the cost being paid ([`SpendContext::cost_needs`]), need. `None`
-/// if one can't be activated.
+/// graveyard for another part of the cost, [`ManaSource::delved`], in any case). Each takes
+/// nothing that the later ones, or the other parts of the cost being paid
+/// ([`SpendContext::cost_needs`]), need. `None` if one can't be activated.
 pub(crate) fn activate_plan(
     g: &mut Game,
     p: PlayerId,
@@ -6431,12 +6449,11 @@ fn activate_planned(
 /// for its cost: the permanents of the later activations (their abilities, or tapping
 /// them, need them: Skirk Prospector's ruling, "be sure to sacrifice Skirk Prospector
 /// last"; a cost that taps permanents may still tap one whose later ability doesn't tap
-/// or sacrifice it), those its cost could take that would leave the later activations'
-/// costs, or the cost's other parts, unpayable ([`match_sacrifices`]), and every object it
-/// isn't planned to take (one of an activation planned with one object,
-/// [`ManaSource::exact`], or one spared for a later mana ability, [`plan_with_filter`]).
-/// Objects already gone, or already tapped, are left out of every activation's
-/// candidates.
+/// it), those its cost could take that would leave the later activations' costs, or the
+/// cost's other parts, unpayable ([`match_sacrifices`]), and every object it isn't planned to
+/// take (one of an activation planned with one object, [`ManaSource::exact`], or one spared for
+/// a later mana ability, [`plan_with_filter`]). Objects already gone, or already tapped, are
+/// left out of every activation's candidates.
 fn kept_for_later(g: &Game, acts: &[SacInfo]) -> Vec<ObjectId> {
     let Some(first) = acts.first() else {
         return Vec::new();

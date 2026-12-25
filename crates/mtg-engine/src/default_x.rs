@@ -119,10 +119,10 @@ pub(crate) fn spell_x_feasible(
 }
 
 /// Whether the total cost of the spell `id` with `n` as its X could be paid (an optimistic
-/// check): with mana (only what may be spent on X on that), and with what convoke, improvise and delve could pay of it, which
-/// help pay the total cost determined with X (CR 702.51a, 702.126a, 702.66a; Chord of
-/// Calling's, Whir of Invention's and Logic Knot's rulings), as when checking whether a
-/// spell can be cast (`Game::can_begin_cast_checking`).
+/// check): with mana (only what may be spent on X on that), and with what convoke, improvise
+/// and delve could pay of it, which help pay the total cost determined with X (CR 702.51a,
+/// 702.126a, 702.66a; Chord of Calling's, Whir of Invention's and Logic Knot's rulings), as
+/// when checking whether a spell can be cast (`Game::can_begin_cast_checking`).
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn spell_x_cost_payable(
     g: &Game,

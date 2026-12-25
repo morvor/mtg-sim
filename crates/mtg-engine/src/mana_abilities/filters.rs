@@ -4,11 +4,11 @@
 //! Shrine to Nyx). It may be activated while a cost is paid, its own mana cost paid first with
 //! other mana (CR 605.3a, 601.2g).
 //!
-//! Planned only when the cost can't be paid without one, or not without paying life or sacrificing
-//! or so where one spares that ([`plan_with_cheaper_filter`]), and with one such ability per payment.
-//! The ability's cost and the cost being paid are planned together ([`FirstCost`]), so that each
-//! source's mana goes where it's needed. The sources are activated in this order
-//! ([`Planner::in_order`]):
+//! Planned only when the cost can't be paid without one, or not without paying life or
+//! sacrificing or so where one spares that ([`plan_with_cheaper_filter`]), and with one such
+//! ability per payment. The ability's cost and the cost being paid are planned together
+//! ([`FirstCost`]), so that each source's mana goes where it's needed. The sources are activated
+//! in this order ([`Planner::in_order`]):
 //!
 //! 1. those that pay nothing of the filter's cost and take no object (sacrifice, exile or
 //!    discard one), so that they count what those after them take: Tolarian Academy is tapped
@@ -46,17 +46,18 @@ pub(super) fn plan_with_filter(
 ) -> Option<Plan> {
     let filters = ways_of_filters(g, p, spend, reserve);
     let mut first = filters.iter().take(MAX_FILTERS);
-    let planned = first.find_map(|ways| with_ways(g, p, reqs, spend, reserve, sources, ways));
+    let any = |_: &Plan| true;
+    let planned = first.find_map(|w| with_ways(g, p, reqs, spend, reserve, sources, w, &any));
     planned.or_else(|| {
         let mut filters = filters.iter().take(MAX_FILTERS);
         filters.find_map(|ways| paid_with_its_own_object(g, p, reqs, spend, reserve, ways, sources))
     })
 }
 
-/// A payment of `reqs` with a mana ability that costs mana, where the best one with `sources`
-/// alone has a `price` ([`price_of`]) beyond tapped permanents: the first that costs less, and in
-/// no way more. Not where life may pay for the symbols of a color ("For each {B} in a cost, you
-/// may pay 2 life rather than pay that mana"); no Phyrexian symbol is paid with life.
+/// A payment of `reqs` with a mana ability that costs mana, where the best one known has a
+/// `price` ([`price_of`]) beyond tapped permanents: the first that costs less, and in no way
+/// more. Not where life may pay for the symbols of a color ("For each {B} in a cost, you may pay
+/// 2 life rather than pay that mana"); no Phyrexian symbol is paid with life.
 pub(super) fn plan_with_cheaper_filter(
     g: &Game,
     p: PlayerId,
@@ -83,12 +84,12 @@ pub(super) fn plan_with_cheaper_filter(
     let mut reqs: Vec<Req> = reqs.iter().map(with_mana).collect();
     // (Generic mana last, `expand`.)
     reqs.sort_by_key(|r| matches!(r, Req::Generic));
+    let less = |plan: &Plan| {
+        let (life, ranks) = price_of(plan, 0);
+        life <= price.0 && ranks <= price.1 && (life, ranks) != price
+    };
     let mut filters = filters.iter().take(MAX_FILTERS);
-    filters.find_map(|ways| {
-        let plan = with_ways(g, p, &reqs, spend, reserve, sources, ways)?;
-        let (life, ranks) = price_of(&plan, 0);
-        (life <= price.0 && ranks <= price.1 && (life, ranks) != price).then_some(plan)
-    })
+    filters.find_map(|ways| with_ways(g, p, &reqs, spend, reserve, sources, ways, &less))
 }
 
 /// The mana abilities that cost mana which `p` could activate for a payment, each with the ways
@@ -119,7 +120,9 @@ fn ways_of_filters(
     filters
 }
 
-/// The payment of `reqs` with the mana ability of `ways`, which costs mana, and `sources`.
+/// The first `wanted` payment found of `reqs` with the mana ability of `ways`, which costs mana,
+/// and `sources`.
+#[allow(clippy::too_many_arguments)]
 fn with_ways(
     g: &Game,
     p: PlayerId,
@@ -128,6 +131,7 @@ fn with_ways(
     reserve: Option<ObjectId>,
     sources: &[ManaSource],
     ways: &[ManaSource],
+    wanted: &dyn Fn(&Plan) -> bool,
 ) -> Option<Plan> {
     let f = &ways[0];
     let others = sources.iter().filter(|s| !s.conflicts_with(f));
@@ -141,7 +145,7 @@ fn with_ways(
         ways,
         others: others.cloned().collect(),
     };
-    with.plan()
+    with.plan(wanted)
 }
 
 /// The payment of `reqs` with the mana ability of `ways`, whose own mana cost is paid by
@@ -178,22 +182,18 @@ fn paid_with_its_own_object(
         let taken = Taken {
             obj: f.obj,
             by: (s.obj, s.ability.uid),
+            left: Vec::new(),
         };
         if s.obj != f.obj && s.sac_pool.contains(&f.obj) && !takers.contains(&taken) {
             takers.push(taken);
         }
     }
-    takers.into_iter().find_map(|taken| {
-        // What its mana is to be, as if its cost were paid.
-        let mut free = once_paid(ways);
-        free.extend(taken.sources(sources.to_vec()));
-        let plan = solve_payment(g, p, reqs, spend, &Means::of(g, p, &free))?;
-        let (mut own, types) = plan.into_iter().find(|(s, _)| same_ability(s, f))?;
-        own.mana = f.mana.clone();
-        own.planned.taken = Some(taken);
+    let with = |taken: Taken, planned: &(ManaSource, Vec<ManaType>)| {
+        let mut act = planned.clone();
+        act.0.mana = f.mana.clone();
+        act.0.planned.taken = Some(taken);
         let mut now = looking_ahead(g);
         let apart = now.player(p).mana_pool.mana.len();
-        let act = (own, types);
         crate::costs_export::untracked(|| {
             activate_planned(&mut now, p, &act, Vec::new(), apart, reserve)
         })?;
@@ -221,25 +221,42 @@ fn paid_with_its_own_object(
         );
         let rest = solve_payment(&now, p, reqs, &spend, &Means::of(&now, p, &left))?;
         Some([vec![act], rest].concat())
+    };
+    takers.into_iter().find_map(|taken| {
+        // What its mana is to be, as if its cost were paid.
+        let mut free = once_paid(ways);
+        free.extend(taken.sources(sources.to_vec()));
+        let plan = solve_payment(g, p, reqs, spend, &Means::of(g, p, &free))?;
+        let own = plan.iter().find(|(s, _)| same_ability(s, f))?;
+        with(taken.clone(), own).or_else(|| {
+            // Not with the sources the rest is planned with: with Nomadic Elf's "{1}{G}: Add one
+            // mana of any color." and Ashnod's Altar, a Swamp makes the {B} of {W}{B}, not the
+            // {1}.
+            let others = plan.iter().filter(|(s, _)| !same_ability(s, f));
+            let left = others.map(|(s, _)| s.obj).collect();
+            with(Taken { left, ..taken }, own)
+        })
     })
 }
 
-/// A permanent taken to pay the mana cost of its own mana ability, and the mana ability that
-/// takes it: its source and its uid ([`paid_with_its_own_object`]).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// A permanent taken to pay the mana cost of its own mana ability, the mana ability that takes
+/// it (its source and its uid), and the permanents whose mana is left for the rest of the
+/// payment ([`paid_with_its_own_object`]).
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Taken {
     obj: ObjectId,
     by: (ObjectId, u64),
+    left: Vec<ObjectId>,
 }
 
 impl Taken {
     /// Those of `sources` that can pay for it: no other takes the permanent, nor is another
-    /// ability of the one that does used.
+    /// ability of the one that does used, nor one left for the rest.
     pub(super) fn sources(&self, sources: Vec<ManaSource>) -> Vec<ManaSource> {
         let can = |s: ManaSource| {
             if (s.obj, s.ability.uid) == self.by {
                 Some(s)
-            } else if s.obj == self.by.0 {
+            } else if s.obj == self.by.0 || self.left.contains(&s.obj) {
                 None
             } else {
                 s.sparing(&[self.obj])
@@ -327,7 +344,7 @@ struct WithFilter<'a> {
 }
 
 impl WithFilter<'_> {
-    fn plan(&self) -> Option<Plan> {
+    fn plan(&self, wanted: &dyn Fn(&Plan) -> bool) -> Option<Plan> {
         let (g, p) = (self.g, self.p);
         let with = |ways: &[ManaSource]| {
             let mut sources = once_paid(ways);
@@ -366,7 +383,7 @@ impl WithFilter<'_> {
             let color = plan.iter().find(|(s, _)| s.mana.is_some());
             let color = color.and_then(|(f, _)| f.color);
             match self.as_it_turns_out(plan) {
-                Ok(plan) => return Some(plan),
+                Ok(plan) if wanted(&plan) => return Some(plan),
                 Err(Some(less)) => {
                     for t in less.instead_of(this, color) {
                         if !tries.iter().any(|tried| tried.same(&t)) {
@@ -374,7 +391,7 @@ impl WithFilter<'_> {
                         }
                     }
                 }
-                Err(None) => {}
+                Ok(_) | Err(None) => {}
             }
         }
         None

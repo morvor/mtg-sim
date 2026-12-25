@@ -310,7 +310,7 @@ fn plan_with_fed_cards(
 ) -> Option<Ahead> {
     let m = cost.mana.as_ref()?;
     let left = generic(m).checked_sub(there).filter(|n| *n > 0)?;
-    let permanents = fed_by_mana_abilities(g, p, chars, method);
+    let mut permanents = fed_by_mana_abilities(g, p, chars, method);
     if permanents.is_empty() {
         return None;
     }
@@ -323,17 +323,27 @@ fn plan_with_fed_cards(
     if plan_payment_by(g, p, &need, &spend, Some(spell)).is_some() {
         return None;
     }
-    spend.fed = FedToDelve {
-        permanents,
-        generic: left as usize,
-        ..Default::default()
+    let simple = |s: &ManaSource| s.mana.is_none() && s.sac_count == 0 && s.tap_count == 0;
+    let plan = loop {
+        spend.fed = FedToDelve {
+            permanents: permanents.clone(),
+            generic: left as usize,
+            ..Default::default()
+        };
+        let plan = plan_payment_by(g, p, &need, &spend, Some(spell))?;
+        // Not with the card of a permanent whose mana ability takes other objects too
+        // (Overeager Apprentice, "Discard a card, Sacrifice this creature: Add {B}{B}{B}."),
+        // but there may be a payment with others' cards.
+        let left_out = plan.iter().filter(|(s, _)| s.delved && !simple(s));
+        let left_out: Vec<ObjectId> = left_out.map(|(s, _)| s.obj).collect();
+        if left_out.is_empty() {
+            break plan;
+        }
+        permanents.retain(|o| !left_out.contains(o));
     };
-    let plan = plan_payment_by(g, p, &need, &spend, Some(spell))?;
     let last = plan.iter().rposition(|(s, _)| s.delved)?;
     let cards = plan.iter().filter(|(s, _)| s.delved).count() as u32;
-    let simple = |s: &ManaSource| s.mana.is_none() && s.sac_count == 0 && s.tap_count == 0;
-    let left_out = plan.iter().any(|(s, _)| s.delved && !simple(s));
-    (!left_out).then_some(Ahead {
+    Some(Ahead {
         plan,
         need,
         spend,

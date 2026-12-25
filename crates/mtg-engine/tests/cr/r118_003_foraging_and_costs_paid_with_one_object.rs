@@ -200,6 +200,7 @@ fn a_creature_tapped_for_mana_is_sacrificed_for_the_spell() {
 #[test]
 fn creatures_tapped_for_mana_are_sacrificed_for_mana() {
     cr!("118.3", "601.2g", "605.3a");
+    interp!("mana-abilities-planned-with-the-objects-their-costs-take");
     ruling!(
         "Birchlore Rangers",
         "You may tap any untapped permanents you control with the appropriate creature type (including this creature)"
@@ -218,6 +219,34 @@ fn creatures_tapped_for_mana_are_sacrificed_for_mana() {
         if can {
             t.cast(P0, vassal).go();
             assert_eq!(t.graveyard_size(P0), 2);
+        }
+    }
+}
+
+/// What sacrifices it may be its own mana ability: Blood Pet ("Sacrifice this creature: Add
+/// {B}.") and Blood Vassal ("... Add {B}{B}."), tapped for Springleaf Drum first, make two and
+/// three mana with it.
+#[test]
+fn a_creature_tapped_for_mana_is_sacrificed_for_its_own_mana() {
+    cr!("118.3", "601.2g", "605.3a");
+    interp!("mana-abilities-planned-with-the-objects-their-costs-take");
+    for (creature, spell, tapped, castable) in [
+        ("Blood Pet", "Night's Whisper", false, true),
+        ("Blood Pet", "Night's Whisper", true, false),
+        ("Blood Vassal", "Mindstab Thrull", false, true),
+        ("Blood Vassal", "Sengir Autocrat", false, false),
+    ] {
+        let mut t = main_phase();
+        let drum = t.battlefield(P0, "Springleaf Drum");
+        let creature = t.battlefield(P0, creature);
+        t.g.obj_mut(creature).tapped = tapped;
+        let card = t.hand(P0, spell);
+        let can = can_cast(&mut t, P0, card, CastMethod::Normal);
+        assert_eq!(can, castable, "{spell} {tapped}");
+        if can {
+            t.cast(P0, card).go();
+            assert!(is_tapped(&t, drum), "{spell}");
+            assert_eq!(t.zone(creature), Zone::Graveyard(P0), "{spell}");
         }
     }
 }

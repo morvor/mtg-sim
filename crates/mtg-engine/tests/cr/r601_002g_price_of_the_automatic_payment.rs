@@ -4,6 +4,7 @@
 //! becomes tapped, or is tapped for mana, counts as the damage its own ability would deal.
 
 use crate::r601_audit_common::*;
+use mtg_engine::object::CastMethod;
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
 use mtg_engine::*;
@@ -68,6 +69,24 @@ fn a_filter_land_is_used_rather_than_a_dearer_payment() {
         paid("Zealous Persecution", &["Plains", "Fetid Heath", "Swamp"]),
         (names(&["Plains", "Swamp"]), vec![], 0)
     );
+}
+
+/// The cost of the filter is paid with what's given up anyway: for {1}{W}{B}, Blood Vassal's
+/// {B}{B} ("Sacrifice this creature: Add {B}{B}.") pays the {1} of Orzhov Signet ("{1}, {T}: Add
+/// {W}{B}.") as well as the spell's. A land that pays with the Vassal alone isn't needed, nor
+/// Elves of Deep Shadow, which don't.
+#[test]
+fn a_filter_is_paid_for_with_what_is_given_up_anyway() {
+    cr!("601.2g", "605.3a");
+    interp!("automatic-mana-payment");
+    for dear in ["Mana Confluence", "City of Brass", "Elves of Deep Shadow"] {
+        let kambal = "Kambal, Consul of Allocation";
+        assert_eq!(
+            paid(kambal, &["Orzhov Signet", dear, "Blood Vassal"]),
+            (names(&["Orzhov Signet"]), names(&["Blood Vassal"]), 0),
+            "{dear}"
+        );
+    }
 }
 
 /// Night's Whisper ({1}{B}): Blood Vassal ("Sacrifice this creature: Add {B}{B}.") alone, not
@@ -178,5 +197,79 @@ fn damage_another_permanent_deals_for_tapping_a_land_is_a_price_too() {
         let ritual = t.hand(P0, "Dark Ritual");
         t.cast(P0, ritual).go();
         assert!(!is_tapped(&t, on));
+    }
+}
+
+/// Haunting Wind ("Whenever an artifact becomes tapped or a player activates an artifact's
+/// ability without {T} in its activation cost, this enchantment deals 1 damage to that
+/// artifact's controller.") and Overabundance ("Whenever a player taps a land for mana, that
+/// player adds one mana of any type that land produced, and this enchantment deals 1 damage to
+/// the player.", a mana ability itself).
+#[test]
+fn so_is_the_damage_of_a_trigger_on_tapping_among_others_and_of_a_mana_ability() {
+    cr!("601.2g", "605.1b", "605.3a", "106.12a");
+    interp!("automatic-mana-payment");
+    for (enchantment, other, tapped) in [
+        ("Haunting Wind", "Alloy Myr", "Birds of Paradise"),
+        ("Overabundance", "Swamp", "Birds of Paradise"),
+        ("Overabundance", "Elves of Deep Shadow", "Birds of Paradise"),
+        ("Haunting Wind", "Swamp", "Swamp"),
+    ] {
+        let mut t = TestGame::new(2);
+        t.set_step(P0, Step::PrecombatMain);
+        t.battlefield(P1, enchantment);
+        let mine = [other, "Birds of Paradise"].map(|n| (n, t.battlefield(P0, n)));
+        let ritual = t.hand(P0, "Dark Ritual");
+        t.cast(P0, ritual).go();
+        for (n, o) in mine {
+            assert_eq!(is_tapped(&t, o), n == tapped, "{enchantment}: {n}");
+        }
+        assert_eq!(t.life(P0), 20);
+    }
+}
+
+/// A triggered mana ability resolves as the mana is made, so its damage is dealt before life
+/// is paid: with Overabundance, a Wastes for Dismember's {1} ({1}{B/P}{B/P}) leaves 3 life of 4.
+#[test]
+fn a_triggered_mana_ability_deals_its_damage_before_life_is_paid() {
+    cr!("601.2g", "601.2h", "605.4a", "119.4");
+    ruling!(
+        "Overabundance",
+        "There is no chance to respond to it in order to prevent the damage."
+    );
+    for life in [4, 5, 6] {
+        let mut t = TestGame::new(2);
+        t.set_step(P0, Step::PrecombatMain);
+        t.g.players[P0.idx()].life = life;
+        t.battlefield(P1, "Overabundance");
+        let bears = t.battlefield(P1, "Grizzly Bears");
+        t.battlefield(P0, "Wastes");
+        let dismember = t.hand(P0, "Dismember");
+        let offered = can_cast(&mut t, P0, dismember, CastMethod::Normal);
+        assert_eq!(offered, life > 4, "{life}");
+        if life == 6 {
+            t.cast(P0, dismember).target(bears).go();
+            assert_eq!(t.life(P0), 1);
+        }
+    }
+}
+
+/// X paid with mana of several colors is paid in an order of its own (Soul Burn, {X}{2}{B}:
+/// "Spend only black and/or red mana on X."), the damage counted there too: with a Swamp and
+/// two Wastes for the rest, X = 1 is Birds of Paradise's rather than City of Brass's.
+#[test]
+fn the_damage_is_a_price_of_mana_for_x_too() {
+    cr!("107.3a", "601.2g", "605.3a");
+    interp!("automatic-mana-payment");
+    for (land, tapped) in [("City of Brass", false), ("Badlands", true)] {
+        let mut t = TestGame::new(2);
+        t.set_step(P0, Step::PrecombatMain);
+        let land = t.battlefield(P0, land);
+        let birds = t.battlefield(P0, "Birds of Paradise");
+        t.battlefield(P0, "Swamp");
+        t.lands(P0, "Wastes", 2);
+        let burn = t.hand(P0, "Soul Burn");
+        t.cast(P0, burn).x(1).target(P1).go();
+        assert_eq!([land, birds].map(|o| is_tapped(&t, o)), [tapped, !tapped]);
     }
 }
