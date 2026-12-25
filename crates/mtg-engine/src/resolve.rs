@@ -1073,217 +1073,15 @@ impl Game {
                 }
                 ctx.set_prev_value(total as i64);
             }
-            Effect::Modify {
-                what,
-                mods,
-                duration,
-            } => {
-                // CR 611.2b: a "for as long as" duration that already ended means the
-                // effect does nothing (one that ended while the ability waited: see
-                // `exec`). One about the affected objects, "for as long as that creature
-                // has a bounty counter on it", is checked for them below.
-                let about_affected = matches!(duration, Duration::WhileCondition(_));
-                if !about_affected && self.effect_expired(duration, ctx.source, ctx.controller) {
-                    return;
-                }
-                // CR 702.26e: a phased-out permanent isn't among the objects it affects,
-                // even one it names specifically.
-                let objs: Vec<ObjectId> = self
-                    .resolve_objects(what, ctx)
-                    .into_iter()
-                    .flat_map(|o| self.all_found_after_move(o, ctx))
-                    .filter(|o| self.is_live(*o) && !crate::kw::phasing::is_phased_out(self, *o))
-                    .collect();
-                ctx.set_var(
-                    vars::MODIFIED,
-                    objs.iter().map(|o| Entity::Object(*o)).collect(),
-                );
-                if objs.is_empty() {
-                    return;
-                }
-                if let Duration::WhileCondition(c) = duration {
-                    let mut c2 = ctx.clone();
-                    c2.set_var(
-                        vars::AFFECTED,
-                        objs.iter().map(|o| Entity::Object(*o)).collect(),
-                    );
-                    if !self.eval_cond(c, &c2) {
-                        return;
-                    }
-                }
-                // CR 608.2h: P/T values are determined once, as the effect is created. One
-                // that depends on each affected object ("becomes an artifact creature with
-                // power and toughness each equal to its mana value") is determined for each
-                // of them (`vars::AFFECTED`, as for static abilities).
-                let per_object = mods.iter().any(|m| {
-                    let computed = |v: &Value| !matches!(v, Value::Const(_));
-                    match m {
-                        Modification::ModifyPT(p, t) => computed(p) || computed(t),
-                        Modification::SetPT(p, t) => {
-                            p.as_ref().is_some_and(computed) || t.as_ref().is_some_and(computed)
-                        }
-                        _ => false,
-                    }
-                });
-                let ts = self.new_timestamp();
-                let parts: Vec<(Option<ObjectId>, Vec<Modification>)> = if per_object {
-                    let mut parts = Vec::with_capacity(objs.len());
-                    for o in &objs {
-                        let mut c = ctx.clone();
-                        c.set_var(vars::AFFECTED, vec![Entity::Object(*o)]);
-                        parts.push((Some(*o), self.fix_mods(mods, &c)));
-                    }
-                    parts
-                } else {
-                    let fixed = self.fix_mods(mods, ctx);
-                    // CR 612.5: an exchange of text boxes gives each object the other's
-                    // text.
-                    match crate::text_change::exchange_mods(self, &objs, &fixed) {
-                        Some(v) => v.into_iter().map(|(o, m)| (Some(o), m)).collect(),
-                        None => vec![(None, fixed)],
-                    }
-                };
-                let first = self.effects.len();
-                let duration = crate::duration_refs::bind_duration_objects(self, duration, ctx);
-                for (o, part) in parts {
-                    let id = self.new_effect_id();
-                    self.effects.push(ContinuousEffect {
-                        id,
-                        source: ctx.source,
-                        controller: ctx.controller,
-                        timestamp: ts,
-                        duration: duration.clone(),
-                        affected: Affected::Objects(match o {
-                            Some(o) => vec![o],
-                            None => objs.clone(),
-                        }),
-                        mods: part,
-                        layer1: None,
-                        created_turn: self.turn.number,
-                    });
-                }
-                self.dirty = true;
-                // CR 113.11: not for an object that can't have an ability it adds.
-                crate::kw::cant_have::drop_ungrantable_keywords(self, first);
-                // CR 205.3d: nor a subtype it can't have as the effect begins.
-                crate::subtype_gain::lock_ungainable_parts(self, first);
-            }
-            Effect::AddRestriction {
-                restriction,
-                duration,
-            } => {
-                let objects = self.lock_restriction_objects(restriction, ctx);
-                // "For as long as they control it": the players a condition about the
-                // affected objects names are those as the effect begins.
-                let duration = &match duration {
-                    Duration::WhileCondition(Condition::SelMatches(s, f)) if matches!(s, Sel::Var(v) if *v == vars::AFFECTED) => {
-                        Duration::WhileCondition(Condition::SelMatches(
-                            s.clone(),
-                            self.bind_target_players(f, ctx),
-                        ))
-                    }
-                    // "For as long as that creature has a duty counter on it, ..."
-                    // (Immortal Obligation): the object named as the effect begins.
-                    Duration::WhileCondition(Condition::SelMatches(
-                        s @ (Sel::Var(_) | Sel::Target(_) | Sel::TriggerObject),
-                        f,
-                    )) => Duration::WhileCondition(Condition::SelMatches(
-                        Sel::All(Filter::Objects(self.resolve_objects(s, ctx))),
-                        f.clone(),
-                    )),
-                    d => d.clone(),
-                };
-                // CR 611.2b: a "for as long as" duration that already ended (one about the
-                // objects it applies to, "for as long as it remains tapped", is checked
-                // for them; one that ended while the ability waited: see `exec`).
-                if self.rule_effect_expired(duration, ctx.source, ctx.controller, &objects) {
-                    return;
-                }
-                let id = self.new_effect_id();
-                let ts = self.new_timestamp();
-                self.rule_effects.push(RuleEffect {
-                    id,
-                    source: ctx.source,
-                    controller: ctx.controller,
-                    timestamp: ts,
-                    duration: duration.clone(),
-                    restriction: self.fix_restriction(restriction, ctx),
-                    objects,
-                });
-                self.dirty = true;
-            }
-            Effect::AddPlayerEffect {
-                who,
-                effect,
-                duration,
-            } => {
-                let players = self.eval_players(who, ctx);
-                let id = self.new_effect_id();
-                let ts = self.new_timestamp();
-                let mut effect = effect.clone();
-                // "protection from that player": the player as the effect begins.
-                if let PlayerModification::ProtectionFrom(f) | PlayerModification::HexproofFrom(f) =
-                    &mut effect
-                {
-                    *f = self.bind_target_players(f, ctx);
-                }
-                // CR 608.2h: amounts are determined as the effect begins.
-                crate::kw::spell_cost_grammar::lock_player_effect(self, &mut effect, ctx);
-                // "from that player's graveyard": that player, as the effect begins.
-                crate::permissions::lock_permission_players(self, &mut effect, ctx);
-                // "The next time target creature adapts this turn": that creature.
-                crate::game_rules::lock(self, &mut effect, ctx);
-                self.player_effects.push(PlayerEffect {
-                    id,
-                    players,
-                    controller: ctx.controller,
-                    timestamp: ts,
-                    duration: duration.clone(),
-                    source: ctx.source,
-                    effect,
-                });
-                self.dirty = true;
-            }
-            Effect::AddReplacement {
-                def,
-                duration,
-                uses,
-            } => {
-                let id = self.new_effect_id();
-                let ts = self.new_timestamp();
-                let objects = self.lock_replacement_objects(def, ctx);
-                // Once locked onto specific objects, references to the resolving
-                // ability's targets/variables can't be evaluated later (the instance is
-                // matched without them), so they're dropped from the stored filter.
-                let def = &match objects {
-                    Some(_) => unlock_replacement_def(def),
-                    None => def.clone(),
-                };
-                let remaining = match &def.action {
-                    ReplacementAction::PreventAmount(v)
-                    | ReplacementAction::PreventAndThen(Some(v), _)
-                    | ReplacementAction::RedirectNext(_, v) => {
-                        Some(self.eval_value(v, ctx).max(0) as u32)
-                    }
-                    _ => None,
-                };
-                // Chosen objects the effect refers to are locked in (CR 609.7b, 611.2c).
-                let def = &crate::prevention::lock_def(self, def, ctx);
-                // "instead look at the top X cards of your library" (Aladdin's Lamp): the
-                // value of X of the ability that created it (CR 107.3).
-                let def = &crate::prevention::lock_x(def, ctx);
-                self.replacements.push(ReplacementInstance {
-                    id,
-                    source: ctx.source,
-                    controller: ctx.controller,
-                    timestamp: ts,
-                    duration: duration.clone(),
-                    def: def.clone(),
-                    uses: *uses,
-                    objects,
-                    remaining,
-                });
-            }
+            // (Apart: what these build would take room on the stack for every instruction
+            // performed within another, in builds that aren't optimized.)
+            Effect::Modify { .. }
+            | Effect::AddRestriction { .. }
+            | Effect::AddPlayerEffect { .. }
+            | Effect::AddReplacement { .. }
+            | Effect::EnterCopyExtra { .. }
+            | Effect::PreventDamage { .. }
+            | Effect::PreventDividedDamage { .. } => self.create_effect(e, ctx),
             Effect::GainControl {
                 what,
                 who,
@@ -1899,25 +1697,6 @@ impl Game {
                     .collect();
                 if let Some(e) = ctx.entering.as_mut() {
                     e.copy_exceptions.extend(mods);
-                }
-            }
-            Effect::EnterCopyExtra {
-                only_if,
-                mods,
-                effect,
-            } => {
-                let saved = ctx.clone();
-                if let Some(e) = ctx.entering.as_mut() {
-                    e.copy_extras.push(crate::copy_rules::CopyExtra {
-                        ctx: {
-                            let mut c = saved;
-                            c.entering = None;
-                            c
-                        },
-                        only_if: only_if.clone(),
-                        mods: mods.clone(),
-                        effect: (**effect).clone(),
-                    });
                 }
             }
             Effect::CopySpellRetargeted {
@@ -2900,83 +2679,6 @@ impl Game {
                 }
                 crate::permissions::given(self, before);
             }
-            Effect::PreventDamage {
-                to,
-                amount,
-                duration,
-                combat_only,
-                then,
-            } => {
-                let targets = self.resolve_sel(to, ctx);
-                for t in targets {
-                    let id = self.new_effect_id();
-                    let ts = self.new_timestamp();
-                    let (to_players, to_objects, objects) = match t {
-                        Entity::Player(p) => (Some(player_filter_const(p)), None, None),
-                        Entity::Object(o) => (None, Some(Filter::Any), Some(vec![o])),
-                    };
-                    let action = match (amount, then) {
-                        (Some(v), None) => ReplacementAction::PreventAmount(Value::Const(
-                            self.eval_value(v, ctx) as i32,
-                        )),
-                        (None, None) => ReplacementAction::Prevent,
-                        (v, Some(e)) => ReplacementAction::PreventAndThen(
-                            v.as_ref()
-                                .map(|v| Value::Const(self.eval_value(v, ctx) as i32)),
-                            e.clone(),
-                        ),
-                    };
-                    let remaining = match amount {
-                        Some(v) => Some(self.eval_value(v, ctx).max(0) as u32),
-                        None => None,
-                    };
-                    self.replacements.push(ReplacementInstance {
-                        id,
-                        source: ctx.source,
-                        controller: ctx.controller,
-                        timestamp: ts,
-                        duration: duration.clone(),
-                        def: ReplacementDef {
-                            event: ReplacementEvent::Damage {
-                                source: Filter::Any,
-                                to_players,
-                                to_objects,
-                                combat_only: *combat_only,
-                            },
-                            action,
-                            self_replacement: false,
-                            optional: false,
-                        },
-                        uses: None,
-                        objects,
-                        remaining,
-                    });
-                }
-            }
-            Effect::PreventDividedDamage { slot, duration } => {
-                // Divisions are kept aligned with the targets that are still legal
-                // (CR 608.2b; see `recheck_targets`).
-                let targets = ctx.targets.get(*slot as usize).cloned().unwrap_or_default();
-                let div = ctx.divided.get(*slot as usize).cloned().unwrap_or_default();
-                for (i, t) in targets.into_iter().enumerate() {
-                    let n = div.get(i).copied().unwrap_or(0);
-                    if n == 0 {
-                        continue;
-                    }
-                    let to = match t {
-                        Entity::Player(p) => Sel::Players(PlayerRef::Player(p)),
-                        Entity::Object(o) => Sel::All(Filter::Objects(vec![o])),
-                    };
-                    let shield = Effect::PreventDamage {
-                        to,
-                        amount: Some(Value::c(n as i32)),
-                        duration: duration.clone(),
-                        combat_only: false,
-                        then: None,
-                    };
-                    self.exec(&shield, ctx);
-                }
-            }
             Effect::BecomeMonarch { who } => {
                 if let Some(p) = self.eval_player(who, ctx) {
                     crate::designations::become_monarch(self, p);
@@ -3068,6 +2770,322 @@ impl Game {
                 self.exec(effect, ctx);
                 self.token_attach = prev;
             }
+        }
+    }
+
+    /// The instructions that create a continuous, replacement or prevention effect, and those
+    /// about a permanent that enters as a copy with something more to do (a part of
+    /// [`Self::exec_effect`]).
+    fn create_effect(&mut self, e: &Effect, ctx: &mut Ctx) {
+        match e {
+            Effect::Modify {
+                what,
+                mods,
+                duration,
+            } => {
+                // CR 611.2b: a "for as long as" duration that already ended means the
+                // effect does nothing (one that ended while the ability waited: see
+                // `exec`). One about the affected objects, "for as long as that creature
+                // has a bounty counter on it", is checked for them below.
+                let about_affected = matches!(duration, Duration::WhileCondition(_));
+                if !about_affected && self.effect_expired(duration, ctx.source, ctx.controller) {
+                    return;
+                }
+                // CR 702.26e: a phased-out permanent isn't among the objects it affects,
+                // even one it names specifically.
+                let objs: Vec<ObjectId> = self
+                    .resolve_objects(what, ctx)
+                    .into_iter()
+                    .flat_map(|o| self.all_found_after_move(o, ctx))
+                    .filter(|o| self.is_live(*o) && !crate::kw::phasing::is_phased_out(self, *o))
+                    .collect();
+                ctx.set_var(
+                    vars::MODIFIED,
+                    objs.iter().map(|o| Entity::Object(*o)).collect(),
+                );
+                if objs.is_empty() {
+                    return;
+                }
+                if let Duration::WhileCondition(c) = duration {
+                    let mut c2 = ctx.clone();
+                    c2.set_var(
+                        vars::AFFECTED,
+                        objs.iter().map(|o| Entity::Object(*o)).collect(),
+                    );
+                    if !self.eval_cond(c, &c2) {
+                        return;
+                    }
+                }
+                // CR 608.2h: P/T values are determined once, as the effect is created. One
+                // that depends on each affected object ("becomes an artifact creature with
+                // power and toughness each equal to its mana value") is determined for each
+                // of them (`vars::AFFECTED`, as for static abilities).
+                let per_object = mods.iter().any(|m| {
+                    let computed = |v: &Value| !matches!(v, Value::Const(_));
+                    match m {
+                        Modification::ModifyPT(p, t) => computed(p) || computed(t),
+                        Modification::SetPT(p, t) => {
+                            p.as_ref().is_some_and(computed) || t.as_ref().is_some_and(computed)
+                        }
+                        _ => false,
+                    }
+                });
+                let ts = self.new_timestamp();
+                let parts: Vec<(Option<ObjectId>, Vec<Modification>)> = if per_object {
+                    let mut parts = Vec::with_capacity(objs.len());
+                    for o in &objs {
+                        let mut c = ctx.clone();
+                        c.set_var(vars::AFFECTED, vec![Entity::Object(*o)]);
+                        parts.push((Some(*o), self.fix_mods(mods, &c)));
+                    }
+                    parts
+                } else {
+                    let fixed = self.fix_mods(mods, ctx);
+                    // CR 612.5: an exchange of text boxes gives each object the other's
+                    // text.
+                    match crate::text_change::exchange_mods(self, &objs, &fixed) {
+                        Some(v) => v.into_iter().map(|(o, m)| (Some(o), m)).collect(),
+                        None => vec![(None, fixed)],
+                    }
+                };
+                let first = self.effects.len();
+                let duration = crate::duration_refs::bind_duration_objects(self, duration, ctx);
+                for (o, part) in parts {
+                    let id = self.new_effect_id();
+                    self.effects.push(ContinuousEffect {
+                        id,
+                        source: ctx.source,
+                        controller: ctx.controller,
+                        timestamp: ts,
+                        duration: duration.clone(),
+                        affected: Affected::Objects(match o {
+                            Some(o) => vec![o],
+                            None => objs.clone(),
+                        }),
+                        mods: part,
+                        layer1: None,
+                        created_turn: self.turn.number,
+                    });
+                }
+                self.dirty = true;
+                // CR 113.11: not for an object that can't have an ability it adds.
+                crate::kw::cant_have::drop_ungrantable_keywords(self, first);
+                // CR 205.3d: nor a subtype it can't have as the effect begins.
+                crate::subtype_gain::lock_ungainable_parts(self, first);
+            }
+            Effect::AddRestriction {
+                restriction,
+                duration,
+            } => {
+                let objects = self.lock_restriction_objects(restriction, ctx);
+                // "For as long as they control it": the players a condition about the
+                // affected objects names are those as the effect begins.
+                let duration = &match duration {
+                    Duration::WhileCondition(Condition::SelMatches(s, f)) if matches!(s, Sel::Var(v) if *v == vars::AFFECTED) => {
+                        Duration::WhileCondition(Condition::SelMatches(
+                            s.clone(),
+                            self.bind_target_players(f, ctx),
+                        ))
+                    }
+                    // "For as long as that creature has a duty counter on it, ..."
+                    // (Immortal Obligation): the object named as the effect begins.
+                    Duration::WhileCondition(Condition::SelMatches(
+                        s @ (Sel::Var(_) | Sel::Target(_) | Sel::TriggerObject),
+                        f,
+                    )) => Duration::WhileCondition(Condition::SelMatches(
+                        Sel::All(Filter::Objects(self.resolve_objects(s, ctx))),
+                        f.clone(),
+                    )),
+                    d => d.clone(),
+                };
+                // CR 611.2b: a "for as long as" duration that already ended (one about the
+                // objects it applies to, "for as long as it remains tapped", is checked
+                // for them; one that ended while the ability waited: see `exec`).
+                if self.rule_effect_expired(duration, ctx.source, ctx.controller, &objects) {
+                    return;
+                }
+                let id = self.new_effect_id();
+                let ts = self.new_timestamp();
+                self.rule_effects.push(RuleEffect {
+                    id,
+                    source: ctx.source,
+                    controller: ctx.controller,
+                    timestamp: ts,
+                    duration: duration.clone(),
+                    restriction: self.fix_restriction(restriction, ctx),
+                    objects,
+                });
+                self.dirty = true;
+            }
+            Effect::AddPlayerEffect {
+                who,
+                effect,
+                duration,
+            } => {
+                let players = self.eval_players(who, ctx);
+                let id = self.new_effect_id();
+                let ts = self.new_timestamp();
+                let mut effect = effect.clone();
+                // "protection from that player": the player as the effect begins.
+                if let PlayerModification::ProtectionFrom(f) | PlayerModification::HexproofFrom(f) =
+                    &mut effect
+                {
+                    *f = self.bind_target_players(f, ctx);
+                }
+                // CR 608.2h: amounts are determined as the effect begins.
+                crate::kw::spell_cost_grammar::lock_player_effect(self, &mut effect, ctx);
+                // "from that player's graveyard": that player, as the effect begins.
+                crate::permissions::lock_permission_players(self, &mut effect, ctx);
+                // "The next time target creature adapts this turn": that creature.
+                crate::game_rules::lock(self, &mut effect, ctx);
+                self.player_effects.push(PlayerEffect {
+                    id,
+                    players,
+                    controller: ctx.controller,
+                    timestamp: ts,
+                    duration: duration.clone(),
+                    source: ctx.source,
+                    effect,
+                });
+                self.dirty = true;
+            }
+            Effect::AddReplacement {
+                def,
+                duration,
+                uses,
+            } => {
+                let id = self.new_effect_id();
+                let ts = self.new_timestamp();
+                let objects = self.lock_replacement_objects(def, ctx);
+                // Once locked onto specific objects, references to the resolving
+                // ability's targets/variables can't be evaluated later (the instance is
+                // matched without them), so they're dropped from the stored filter.
+                let def = &match objects {
+                    Some(_) => unlock_replacement_def(def),
+                    None => def.clone(),
+                };
+                let remaining = match &def.action {
+                    ReplacementAction::PreventAmount(v)
+                    | ReplacementAction::PreventAndThen(Some(v), _)
+                    | ReplacementAction::RedirectNext(_, v) => {
+                        Some(self.eval_value(v, ctx).max(0) as u32)
+                    }
+                    _ => None,
+                };
+                // Chosen objects the effect refers to are locked in (CR 609.7b, 611.2c).
+                let def = &crate::prevention::lock_def(self, def, ctx);
+                // "instead look at the top X cards of your library" (Aladdin's Lamp): the
+                // value of X of the ability that created it (CR 107.3).
+                let def = &crate::prevention::lock_x(def, ctx);
+                self.replacements.push(ReplacementInstance {
+                    id,
+                    source: ctx.source,
+                    controller: ctx.controller,
+                    timestamp: ts,
+                    duration: duration.clone(),
+                    def: def.clone(),
+                    uses: *uses,
+                    objects,
+                    remaining,
+                });
+            }
+            Effect::EnterCopyExtra {
+                only_if,
+                mods,
+                effect,
+            } => {
+                let saved = ctx.clone();
+                if let Some(e) = ctx.entering.as_mut() {
+                    e.copy_extras.push(crate::copy_rules::CopyExtra {
+                        ctx: {
+                            let mut c = saved;
+                            c.entering = None;
+                            c
+                        },
+                        only_if: only_if.clone(),
+                        mods: mods.clone(),
+                        effect: (**effect).clone(),
+                    });
+                }
+            }
+            Effect::PreventDamage {
+                to,
+                amount,
+                duration,
+                combat_only,
+                then,
+            } => {
+                let targets = self.resolve_sel(to, ctx);
+                for t in targets {
+                    let id = self.new_effect_id();
+                    let ts = self.new_timestamp();
+                    let (to_players, to_objects, objects) = match t {
+                        Entity::Player(p) => (Some(player_filter_const(p)), None, None),
+                        Entity::Object(o) => (None, Some(Filter::Any), Some(vec![o])),
+                    };
+                    let action = match (amount, then) {
+                        (Some(v), None) => ReplacementAction::PreventAmount(Value::Const(
+                            self.eval_value(v, ctx) as i32,
+                        )),
+                        (None, None) => ReplacementAction::Prevent,
+                        (v, Some(e)) => ReplacementAction::PreventAndThen(
+                            v.as_ref()
+                                .map(|v| Value::Const(self.eval_value(v, ctx) as i32)),
+                            e.clone(),
+                        ),
+                    };
+                    let remaining = match amount {
+                        Some(v) => Some(self.eval_value(v, ctx).max(0) as u32),
+                        None => None,
+                    };
+                    self.replacements.push(ReplacementInstance {
+                        id,
+                        source: ctx.source,
+                        controller: ctx.controller,
+                        timestamp: ts,
+                        duration: duration.clone(),
+                        def: ReplacementDef {
+                            event: ReplacementEvent::Damage {
+                                source: Filter::Any,
+                                to_players,
+                                to_objects,
+                                combat_only: *combat_only,
+                            },
+                            action,
+                            self_replacement: false,
+                            optional: false,
+                        },
+                        uses: None,
+                        objects,
+                        remaining,
+                    });
+                }
+            }
+            Effect::PreventDividedDamage { slot, duration } => {
+                // Divisions are kept aligned with the targets that are still legal
+                // (CR 608.2b; see `recheck_targets`).
+                let targets = ctx.targets.get(*slot as usize).cloned().unwrap_or_default();
+                let div = ctx.divided.get(*slot as usize).cloned().unwrap_or_default();
+                for (i, t) in targets.into_iter().enumerate() {
+                    let n = div.get(i).copied().unwrap_or(0);
+                    if n == 0 {
+                        continue;
+                    }
+                    let to = match t {
+                        Entity::Player(p) => Sel::Players(PlayerRef::Player(p)),
+                        Entity::Object(o) => Sel::All(Filter::Objects(vec![o])),
+                    };
+                    let shield = Effect::PreventDamage {
+                        to,
+                        amount: Some(Value::c(n as i32)),
+                        duration: duration.clone(),
+                        combat_only: false,
+                        then: None,
+                    };
+                    self.exec(&shield, ctx);
+                }
+            }
+            _ => {}
         }
     }
 
