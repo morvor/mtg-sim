@@ -112,6 +112,7 @@ fn restart_game(g: &mut Game, req: RestartRequest) {
             // Only the players still in the game play the new game.
             new.players[i].left_game = true;
             new.players[i].has_lost = p.has_lost;
+            new.end.never_played.insert(p.id);
         }
     }
     // Each card outside the old game: (old object, new object).

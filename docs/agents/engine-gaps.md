@@ -2898,8 +2898,8 @@ Found by its review; all pre-existing.
   **Done (engine-fixes-dec24-2, Dec 25):** both, offering, and keywords' own costs; harmonize's and offering's are part of the total cost (601.2f).
 - **Improvise, delve and assist can't pay the generic half of a monocolored hybrid symbol** (S; 107.4e, 702.126a, 702.66a):
   Spectral Procession with Inspiring Statuary, two artifacts and two Plains, and Flame Javelin with Teval, Arbiter of
-  Virtue, two cards in the graveyard and two Mountains aren't offered. Convoke can.
-  **Done (engine-fixes-dec24-2, Dec 25):** `kw::settle_generic_halves`.
+  Virtue, two cards in the graveyard and two Mountains aren't offered. Convoke only with a creature of the symbol's color.
+  **Done (engine-fixes-dec24-2 and xmage-tests-2, Dec 25):** `kw::settle_generic_halves`, convoke too.
 - **The greatest X offered for Atalya, Samite Master** ("Spend only white mana on X.") counts all the mana available (S):
   an ability with another choice of X can fail and be reversed (register `default-numbers`).
   **Done (engine-fixes-dec24-2, Dec 25):** and Drain Life's, Consume Spirit's and Soul Burn's.
@@ -3090,9 +3090,6 @@ Two errors in Grand Melee, both older than the item, that its review found by re
 
 ## Left by xmage-tests-1 (Dec 24)
 
-- **A spell only an opponent's mana could pay for isn't listed as castable with assist** (S; 702.132a, 601.2h). `kw/assist.rs` counts only teammates' mana when it says what can be cast, since an
-  opponent pays nothing by default, so a player whose opponent would agree to pay can't start casting it. Listing it means offering a cast that may have to be reversed (734.1), which
-  `legal_actions` avoids elsewhere: decide that first. XMage's `AlternateManaPaymentNonOwnerControllerTest#test_AssistCountsOpponentsManaForStolenSpell_PlayOfTheGame` plays it with Play of the Game.
 - **The number of tokens one effect creates isn't bounded** (S; found by reading `create_tokens`, not played): with thirty Doubling Seasons one token becomes 2^30, which exhausts the memory. Mana made at
   once is bounded since this item's review (`mana-made-at-once-capped`); tokens want the same, with a provisional entry of its own, or a count kept instead of an object for each.
 - **What triggers when a player activates an ability can't see which mana ability it was** (S-M; 602.2, 605.3): `Event::AbilityActivated` has no ability for one, so "or activate an ability with {X} in its
@@ -3270,3 +3267,8 @@ All S, and older than the item.
   them; `default-cost-helpers`: "none if the mana can be paid otherwise"). Stoke the Flames with two Mountains, Mana Confluence, Lotus Petal and two
   Goblin Pikers costs a life and the Petal, though tapping the two Goblins costs nothing; Hooting Mandrills with four cards in the graveyard likewise.
   A player who answers the question ("Tap creatures to convoke") pays as they like.
+
+## Left by the review of xmage-tests-2, part 2 (Dec 25): two rare points about draws
+
+- **Scion of Halaster between two Notion Thieves** (XS): with a Notion Thief on each side, a player's Scion ability is lost if the opponent's Thief applies first.
+- **Reed Richards's first draw dredged** (XS; a judgment call without a register entry): if the draw-step draw he would replace is dredged instead, later draws that turn give one card, not four.

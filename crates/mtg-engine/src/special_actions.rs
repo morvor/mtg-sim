@@ -88,6 +88,9 @@ pub struct SpecialState {
     /// the player of a mana ability performed again as an illegal action is reversed
     /// (`kept_mana_abilities::perform_again`).
     pub pool_only: Option<PlayerId>,
+    /// While a default choice for a spell with assist is judged: only those who help pay for
+    /// it by default do (`kw::assist::by_default`).
+    pub assisted_by_default: bool,
     /// The activated abilities being activated right now, innermost last (CR 602.2):
     /// (player, source, ability uid).
     pub activating: Vec<(PlayerId, ObjectId, u64)>,

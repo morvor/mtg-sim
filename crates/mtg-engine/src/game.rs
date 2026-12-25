@@ -469,6 +469,10 @@ pub struct TurnHistory {
     /// effect replaced them ("the first time you would draw a card each turn").
     #[serde(default)]
     pub draws_proposed: BTreeMap<PlayerId, u32>,
+    /// The player whose draw is being performed or replaced, until a draw has taken its
+    /// place: that one is the same draw for `draws_proposed`.
+    #[serde(default)]
+    pub draw_being_replaced: Option<PlayerId>,
     pub life_gained: BTreeMap<PlayerId, u32>,
     pub life_lost: BTreeMap<PlayerId, u32>,
     pub damage_dealt_to_players: BTreeMap<PlayerId, u32>,
@@ -1874,6 +1878,7 @@ impl Game {
 
     /// Handles a player leaving a multiplayer game (CR 800.4a).
     pub(crate) fn after_player_leaves(&mut self, p: PlayerId) {
+        crate::multiplayer::departed::note(self, &[p]);
         self.players[p.idx()].left_game = true;
         // CR 708.9: their face-down permanents and spells are revealed.
         crate::facedown::reveal_all(self, Some(p));

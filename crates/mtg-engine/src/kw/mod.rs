@@ -1789,17 +1789,18 @@ fn payable_with_these_halves(
 }
 
 /// The keywords by which something other than their controller's mana may pay generic mana
-/// alone (convoke may pay a colored symbol too, and pays a hybrid one itself).
-const PAY_GENERIC_MANA: [KeywordKind; 3] = [
+/// (convoke: with a creature of any color, where the other half of a {2/W} takes a white one).
+const PAY_GENERIC_MANA: [KeywordKind; 4] = [
     KeywordKind::Assist,
+    KeywordKind::Convoke,
     KeywordKind::Delve,
     KeywordKind::Improvise,
 ];
 
 /// The ways of paying the monocolored hybrid symbols ({2/W}) still open in `cost`, the total
 /// cost of a spell with the characteristics `chars`, that matter if one of its keywords may
-/// pay their generic half (CR 107.4e, 702.66a, 702.126a, 702.132a): `cost` itself first, then
-/// with the fewest of them paid with {2}.
+/// pay their generic half (CR 107.4e, 702.51a, 702.66a, 702.126a, 702.132a): `cost` itself
+/// first, then with the fewest of them paid with {2}.
 fn generic_halves(chars: &Characteristics, cost: &Cost) -> Vec<Cost> {
     let open = |m: &&crate::mana::ManaCost| {
         let two = |s| matches!(s, &crate::mana::ManaSymbol::TwoHybrid(_));
@@ -1819,29 +1820,49 @@ fn generic_halves(chars: &Characteristics, cost: &Cost) -> Vec<Cost> {
 /// CR 601.2b, 118.13a: the monocolored hybrid symbols of `spell`'s total cost `cost` that its
 /// controller left to the automatic payment ("either way") are settled before its keywords pay
 /// for part of it (CR 601.2h), if one of them may pay the generic half: as few as possible are
-/// paid with {2}, such that the cost can be paid (`payable`, with what's left once the keywords
-/// have paid what they can; `strictly` as the casting pays, or if that finds nothing roughly).
+/// paid with {2}, such that the cost can be paid. `payable` is asked about what's left once
+/// the keywords (it's told which) have paid by default, in the game as it is then: strictly,
+/// as the casting pays, or roughly if that finds nothing.
 pub fn settle_generic_halves(
     g: &Game,
     p: PlayerId,
     spell: ObjectId,
-    method: &CastMethod,
     cost: &mut Cost,
-    payable: impl Fn(&Cost, bool) -> bool,
+    payable: impl Fn(&Game, &Cost, &[KeywordKind], bool) -> bool,
 ) {
-    let chars = &g.obj(spell).chars;
-    let mut ways = generic_halves(chars, cost);
-    if ways.len() > 1 {
-        let first = |strictly: bool| {
-            ways.iter().position(|c| {
-                let mut c = c.clone();
-                payable_with_these_halves(g, p, spell, chars, method, &mut c);
-                payable(&c, strictly)
-            })
-        };
-        let i = first(true).or_else(|| first(false)).unwrap_or(0);
-        *cost = ways.swap_remove(i);
+    let mut ways = generic_halves(&g.obj(spell).chars, cost);
+    if ways.len() < 2 {
+        return;
     }
+    // (Not by [`payable_otherwise`], which counts a creature that makes mana for both.)
+    let once_paid = |c: &Cost| {
+        let mut then = crate::mana_abilities::looking_ahead(g);
+        let mut rest = c.clone();
+        activate_mana_abilities_first(&mut then, p, spell, &rest);
+        let untapped = then.permanents().filter(|o| !o.tapped).map(|o| o.id);
+        let untapped: Vec<ObjectId> = untapped.collect();
+        let by = pay_mana_otherwise(&mut then, p, spell, &mut rest).ok()?;
+        let tapped = |o: &ObjectId| then.is_in_zone(*o, Zone::Battlefield) && then.obj(*o).tapped;
+        then.paid_otherwise = untapped.into_iter().filter(tapped).collect();
+        Some((then, rest, by))
+    };
+    let first = |strictly: bool| {
+        ways.iter().position(|c| {
+            let paid = crate::costs_export::untracked(|| once_paid(c));
+            paid.is_some_and(|(then, rest, by)| payable(&then, &rest, &by, strictly))
+        })
+    };
+    // (Or what other choices could pay: an opponent may help with assist, CR 702.132a.)
+    let perhaps = || {
+        let method = cast_method(g, spell);
+        ways.iter().position(|c| {
+            let mut rest = c.clone();
+            payable_with_these_halves(g, p, spell, &g.obj(spell).chars, &method, &mut rest);
+            payable(g, &rest, &[], false)
+        })
+    };
+    let i = first(true).or_else(|| first(false)).or_else(perhaps);
+    *cost = ways.swap_remove(i.unwrap_or(0));
 }
 
 /// How the spell on the stack was cast.

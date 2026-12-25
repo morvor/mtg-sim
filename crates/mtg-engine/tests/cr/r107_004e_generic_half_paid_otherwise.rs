@@ -1,6 +1,7 @@
 //! CR 107.4e: a monocolored hybrid symbol ({2/W}) can be paid with {2}, generic mana, which
-//! improvise (CR 702.126a), delve (CR 702.66a) and assist (CR 702.132a) may then pay part of,
-//! as convoke does. As few of the symbols as possible are paid so by default.
+//! improvise (CR 702.126a), delve (CR 702.66a) and assist (CR 702.132a) may then pay part of, as
+//! convoke does with creatures of any color (`tests/keywords/k702_051_two_brid_symbols.rs`). As
+//! few of the symbols as possible are paid so by default.
 
 use crate::r601_audit_common::*;
 use mtg_engine::decision::Answer;
@@ -185,8 +186,19 @@ fn delve_pays_the_generic_half() {
 }
 
 /// Spectral Procession with assist (Yume, Chronicler of Valor, "The first spell you cast during
-/// each of your turns has assist.", isn't supported yet): a teammate's two Islands pay the {2}
-/// of {2}{W}{W}.
+/// each of your turns has assist.", isn't supported yet).
+fn procession_with_assist(t: &mut TestGame) -> ObjectId {
+    let mut def = (*card("Spectral Procession")).clone();
+    let bring_down = card("Bring Down");
+    let assist = &bring_down.front().chars.abilities;
+    let assist = assist
+        .iter()
+        .find(|a| a.keyword().is_some_and(|k| k.kind == KeywordKind::Assist));
+    def.faces[0].chars.abilities.push(assist.unwrap().clone());
+    t.custom(P0, def, Zone::Hand(P0))
+}
+
+/// A teammate's two Islands pay the {2} of {2}{W}{W}.
 #[test]
 fn assist_pays_the_generic_half() {
     cr!("107.4e", "601.2b", "702.132a");
@@ -201,14 +213,7 @@ fn assist_pays_the_generic_half() {
         t.set_step(P0, Step::PrecombatMain);
         t.lands(P0, "Plains", 2);
         let lands = t.lands(PlayerId(2), "Island", islands);
-        let mut def = (*card("Spectral Procession")).clone();
-        let bring_down = card("Bring Down");
-        let assist = &bring_down.front().chars.abilities;
-        let assist = assist
-            .iter()
-            .find(|a| a.keyword().is_some_and(|k| k.kind == KeywordKind::Assist));
-        def.faces[0].chars.abilities.push(assist.unwrap().clone());
-        let procession = t.custom(P0, def, Zone::Hand(P0));
+        let procession = procession_with_assist(&mut t);
         assert_eq!(
             can_cast(&mut t, P0, procession, CastMethod::Normal),
             castable
@@ -217,5 +222,25 @@ fn assist_pays_the_generic_half() {
             t.cast(P0, procession).go();
             assert!(lands.iter().all(|l| is_tapped(&t, *l)));
         }
+    }
+}
+
+/// So do an opponent's, if they agree to help: by default they don't.
+#[test]
+fn an_opponent_may_pay_the_generic_half() {
+    cr!("107.4e", "601.2b", "702.132a", "734.1");
+    interp!("castability-is-optimistic");
+    for helps in [true, false] {
+        let mut t = main_phase();
+        t.lands(P0, "Plains", 2);
+        let lands = t.lands(P1, "Island", 2);
+        let procession = procession_with_assist(&mut t);
+        assert!(can_cast(&mut t, P0, procession, CastMethod::Normal));
+        t.answer_choose(P0, &[Entity::Player(P1)]);
+        if helps {
+            t.answer(P1, DecisionKind::Number, Answer::Number(2));
+        }
+        assert_eq!(t.cast(P0, procession).try_go().is_ok(), helps);
+        assert!(lands.iter().all(|l| is_tapped(&t, *l) == helps));
     }
 }

@@ -64,7 +64,7 @@ impl KeywordRules for ValueCounts {
                     })
                     .count() as i64,
             ),
-            PLAYERS_WHO_LOST => Some(g.players.iter().filter(|p| p.has_lost).count() as i64),
+            PLAYERS_WHO_LOST => Some(crate::game_end::players_who_lost(g) as i64),
             _ => None,
         }
     }

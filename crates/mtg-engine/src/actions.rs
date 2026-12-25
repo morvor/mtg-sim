@@ -1418,7 +1418,13 @@ impl Game {
             if self.draw_restricted(p) {
                 break;
             }
-            *self.history.draws_proposed.entry(p).or_insert(0) += 1;
+            // The draw a replacement effect's instructions have in place of this one ("... Then
+            // draw a card.") is still the same time the player would draw a card (CR 616.1f):
+            // the first of them, if there are several.
+            let outer = self.history.draw_being_replaced.replace(p);
+            if outer != Some(p) {
+                *self.history.draws_proposed.entry(p).or_insert(0) += 1;
+            }
             // CR 614.11b: cards drawn because a replacement effect replaced the draw aren't
             // the card this draw drew.
             for e in self.replace(ReplEvent::Draw { player: p }) {
@@ -1431,6 +1437,7 @@ impl Game {
                     other => self.execute_repl_event(other),
                 }
             }
+            self.history.draw_being_replaced = outer.filter(|q| *q != p);
         }
         self.run_post_replacement_effects();
         out

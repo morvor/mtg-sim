@@ -2748,10 +2748,17 @@ impl Game {
                 });
                 could_be && announcing.targets_payable_with_x(g, &extra, &body, &ctx, n, &mut tries)
             };
-            let greatest = announcing.undecided(self, |g| {
-                let mut values = (x_min..=max).rev().filter(|n| x_ok(*n));
-                values.find(|n| feasible(g, *n))
-            });
+            let mut find = |g: &mut Game| {
+                announcing.undecided(g, |g| {
+                    let mut values = (x_min..=max).rev().filter(|n| x_ok(*n));
+                    values.find(|n| feasible(g, *n))
+                })
+            };
+            let greatest = find(self);
+            // By default no opponent helps pay for a spell with assist (CR 702.132a): the
+            // default X is the greatest value it could be cast with without their mana.
+            let assist = chars.has_keyword(KeywordKind::Assist);
+            let alone = assist.then(|| crate::kw::assist::by_default(self, find));
             if let Some(n) = greatest {
                 max = n;
             }
@@ -2799,7 +2806,7 @@ impl Game {
                     n
                 }
                 // Otherwise the greatest value the spell could be cast with.
-                _ => greatest.unwrap_or(max.max(x_min)),
+                _ => alone.flatten().or(greatest).unwrap_or(max.max(x_min)),
             };
         }
         // CR 107.3a, 107.3b: "X can't be 0" leaves no legal value for an X that must be 0
@@ -3047,12 +3054,17 @@ impl Game {
         );
         // The differential harness's record (`costs_export.rs`; off unless enabled).
         crate::costs_export::cast_determined(self, p, id, opt, &chars, x, &extra, &total);
-        // A {2/W} left to the automatic payment is paid with {2} if improvise, delve or assist
-        // must pay some of it.
-        crate::kw::settle_generic_halves(self, p, id, &opt.method, &mut total, |c, strictly| {
+        // A {2/W} left to the automatic payment is paid with {2} if convoke, improvise, delve or
+        // assist must pay some of that.
+        crate::kw::settle_generic_halves(self, p, id, &mut total, |g, c, by, strictly| {
             let terms = opt.permission.as_ref();
-            self.can_pay_spell_cost_with_terms(p, c, id, &chars, terms, x as u32, None)
-                && (!strictly || self.mana_payable(p, c, Some(id), &spend(self, x_left), &ctx))
+            let spend = || SpendContext {
+                cost_needs: crate::next_spell::cast_grant_needs(g, p, id, &chars, by),
+                relied_on: by.to_vec(),
+                ..spend(g, x_left)
+            };
+            g.can_pay_spell_cost_with_terms(p, c, id, &chars, terms, x as u32, None)
+                && (!strictly || g.mana_payable(p, c, Some(id), &spend(), &ctx))
         });
         // CR 702.51a–b: once the total cost is determined, keywords such as convoke may
         // pay part of it other than with mana (the X part first, as for reductions).
