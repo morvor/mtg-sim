@@ -2456,8 +2456,7 @@ docs/agents/items/layers-perf-1.md, Review), not fixed there.
   with two lands) isn't found, so an agent has to activate one of them with priority first. That search found three
   more kinds of payment the planner misses: one where a mana ability is made to make less (Tolarian Academy under
   Damping Sphere, once an artifact is sacrificed so that it makes one {U}), one where an object tapped for one planned
-  cost is then sacrificed for another (Springleaf Drum's creature; the register's
-  `mana-abilities-planned-with-the-objects-their-costs-take`), and one where a creature whose own mana ability
+  cost is then sacrificed for another (Springleaf Drum's creature; **done, engine-fixes-dec24-2, Dec 25**), and one where a creature whose own mana ability
   sacrifices something is then sacrificed for the cost of the one that costs mana (Priest of Yawgmoth, for Selvala,
   Heart of the Wilds with Phyrexian Altar). And one whose permanent is sacrificed for its own mana cost (rulesguru-2:
   Blood Celebrant to Phyrexian Tower) isn't planned with mana already in the pool for that cost: with {G} there, Nomadic
@@ -3211,7 +3210,19 @@ All S, and older than the item.
 
 - **A mana ability's amount that depends on the characteristics of a creature that counts the zone a spell is cast from** (Vhal, Candlekeep Researcher
   with a toughness set by the cards in a graveyard) still counts the card while castability is judged: the layers know no card about to be cast. The cast
-  is then reversed (`castability-is-optimistic`).
+  is then reversed (`castability-is-optimistic`). The same for Mul Daya Channelers' mana ability while the land card on top of the library is itself
+  what's cast (Zoetic Cavern face down, with Future Sight). `Game::with_card_gone` has what the permanents are without the card, but
+  `can_begin_cast_checking` (`casting.rs`) asks it only when the game as it is says no: a card can be cast if either says so.
 - **A cost with improvise and mana of any type** (a monocolored hybrid symbol under "mana of any type can be spent"): the symbol becomes one paid with any
   one mana, so its {2} isn't offered to improvise, delve or assist. Only a missing way to pay, where every land already pays with one mana.
 - **Mana abilities the payment still never activates:** Cryptex's (collect evidence) and those that reveal cards (Metalworker, Sacellum Godspeaker).
+- **A keyword granted with "a cost equal to its mana cost reduced by {3}" has one cost** (XS; `layers::own_cost_keyword`; from the review, like the
+  points below). Of a mana cost with monocolored hybrid symbols of several colors the reduction can leave several: Monastery Messenger
+  ({2/U}{2/R}{2/W}) cast for the evoke cost Flamekin Village Square (a plane) gives it costs {1}{W}, not {1}{U} or {1}{R} if its controller would
+  rather. Foretell, plot, unlocking a Room and Flash try each (`hybrid_halves::generic_reduced`). The only other such card is Aminatou, Veil Piercer,
+  and no enchantment has such symbols.
+- **What tapping costs isn't counted everywhere in the price of an automatic payment** (XS; `ManaSource::harm`, `automatic-mana-payment`): not for a
+  permanent tapped for the cost of another's mana ability (Springleaf Drum tapping an artifact creature under Haunting Wind), and not where the player
+  may pay to prevent it (Seizures).
+- **A permanent sacrificed for mana isn't among the cards then exiled to forage** (XS; Thornvault Forager's mana ability with two other cards in the
+  graveyard and Blood Pet), so such a payment isn't found, or a Food is sacrificed for it.
