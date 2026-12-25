@@ -249,7 +249,10 @@ pub fn after_ability_word(want: &str, printed: &str) -> Option<String> {
     }
     printed.lines().find_map(|l| {
         let (a, rest) = l.split_once(" \u{2014} ")?;
-        (a.to_lowercase() == word).then(|| rest.to_string())
+        // ("Psychic", of "Psychic Stimulus".)
+        let a = a.to_lowercase();
+        let begins = !w.contains('-') && a.starts_with(&format!("{word} "));
+        (a == word || begins).then(|| rest.to_string())
     })
 }
 

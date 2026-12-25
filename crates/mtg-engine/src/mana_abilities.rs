@@ -2734,7 +2734,9 @@ fn sources_inner(
                 } else {
                     Vec::new()
                 };
-                if o.is_creature() {
+                // (Nor the permanent whose ability is being paid for, if another will do: a land
+                // that becomes a creature is one to attack or block with, untapped.)
+                if o.is_creature() || reserved {
                     rank = rank.max(1);
                 }
                 let uses = if alternatives.len() == 1 {

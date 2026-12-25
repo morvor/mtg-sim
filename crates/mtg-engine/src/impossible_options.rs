@@ -12,7 +12,9 @@
 //! Machine's ruling) and every instruction in it is one this module
 //! knows to be impossible now — discarding or sacrificing N with fewer than N that could be
 //! discarded or sacrificed (Remorseless Punishment's ruling: "The player can’t choose to
-//! discard two cards unless they have at least two cards in hand.") — besides bookkeeping
+//! discard two cards unless they have at least two cards in hand."), dealing damage to a
+//! permanent to be chosen when there is none (Curse of the Pierced Heart's "a planeswalker
+//! that player controls", whose words are what the instruction is done to) — besides bookkeeping
 //! (`Store`, `Noop`). Anything else is treated as possible (register
 //! `impossible-choice-options-not-offered`).
 
@@ -69,6 +71,12 @@ fn impossible(g: &Game, e: &Effect, ctx: &Ctx) -> bool {
                 (able as i64) < n
             })
         }
+        // "~ deals 1 damage to that player or a planeswalker that player controls": to a
+        // permanent to be chosen of which there is none.
+        Effect::DealDamage {
+            to: Sel::Choose { filter, .. },
+            ..
+        } => g.objects_matching(filter, ctx).is_empty(),
         _ => false,
     }
 }
@@ -83,7 +91,7 @@ fn names_its_instruction(label: &str) -> bool {
     matches!(
         first.as_str(),
         "discard" | "discards" | "sacrifice" | "sacrifices"
-    )
+    ) || label.starts_with("a planeswalker ")
 }
 
 /// The indices of the options of an `Effect::ChooseOne` its chooser may choose now: those

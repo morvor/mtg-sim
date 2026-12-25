@@ -63,6 +63,9 @@ pub struct Script {
     /// What a player just said yes to, if the last question was one of yes or no.
     pub accepted: Option<(PlayerId, String)>,
     pub declared: Option<Declared>,
+    /// Attacks and blocks (seat, turn, act) the scenario asked for of creatures that were
+    /// there, where the rules allowed them none: scenarios try such on purpose.
+    pub refused: Vec<(PlayerId, u32, Act)>,
 }
 
 pub struct ScriptedPlayer {
@@ -87,11 +90,6 @@ impl Agent for ScriptedPlayer {
                 "T{} {:?} {p}: {why}: {a:?} to {d}",
                 g.turn.number, g.turn.step
             ));
-        }
-        match &a {
-            Answer::Attackers(v) => s.declared = Some(Declared::Attackers(p, v.clone())),
-            Answer::Blockers(v) => s.declared = Some(Declared::Blockers(p, v.clone())),
-            _ => {}
         }
         if !matches!(d, Decision::Priority { .. }) {
             let d = brief(&format!("{d:?}"), 400);
@@ -319,7 +317,21 @@ impl Script {
                 .iter()
                 .filter(|e| !used.contains(e) && !out.contains(e) && self.entity_is(g, **e, base))
                 .nth(index);
-            if let Some(e) = found {
+            // ("Gisa", of Gisa and Geralf.)
+            let short = || {
+                let begins = |e: &&Entity| match e {
+                    Entity::Object(o) => {
+                        let name = g.obj(*o).chars.name.to_lowercase();
+                        let rest = name.strip_prefix(&base.to_lowercase());
+                        rest.is_some_and(|r| r.starts_with([' ', ',']))
+                    }
+                    _ => false,
+                };
+                let mut of = from.iter().filter(|e| !used.contains(e) && !out.contains(e));
+                let one = of.clone().filter(begins).count() == 1;
+                of.find(begins).filter(|_| one && base.len() >= 4)
+            };
+            if let Some(e) = found.or_else(short) {
                 out.push(*e);
             }
         }
@@ -562,6 +574,26 @@ impl Script {
         None
     }
 
+    /// "Add three mana in any combination of {R} and/or {G}": the engine asks for the mana one
+    /// by one; other engines ask how much of each type, in the order of the text.
+    fn mana_in_any_combination(&mut self, p: PlayerId, options: &[String]) {
+        let q = &mut self.players[p.idx()].choices;
+        let each: Vec<i64> = q
+            .iter()
+            .take(options.len())
+            .map_while(|s| match s {
+                Say::Number(n) => Some(*n),
+                _ => None,
+            })
+            .collect();
+        if options.len() < 2 || each.len() < options.len() {
+            return;
+        }
+        let mana = |(o, n): (&String, &i64)| vec![Say::Pick(vec![o.clone()]); *n as usize];
+        let one_by_one: Vec<Say> = options.iter().zip(&each).flat_map(mana).collect();
+        q.splice(..options.len(), one_by_one);
+    }
+
     /// The option that says what the scenario said of the action being taken.
     fn said_with_action(&self, p: PlayerId, options: &[String]) -> Option<usize> {
         let plain = |s: &str| s.to_lowercase().replace(" for ", " ");
@@ -665,6 +697,11 @@ impl Script {
         if let Some(s) = self.take(g, p, Which::Choices, |s| matches!(s, Say::Yes | Say::No)) {
             return s == Say::Yes;
         }
+        // (None of what it's about, as in "you may sacrifice a land".)
+        if self.queue(p, Which::Targets).first() == Some(&Say::Stop) {
+            self.queue(p, Which::Targets).remove(0);
+            return false;
+        }
         let more =
             !self.queue(p, Which::Choices).is_empty() || !self.queue(p, Which::Targets).is_empty();
         self.note(g, p, format!("not answered: {prompt}"));
@@ -718,11 +755,22 @@ impl Script {
                 ..
             } => {
                 let mut picked = Vec::new();
+                // (Where a mode chosen before can't be chosen again, by the number among those
+                // that are left.)
+                let left = source_of(d).is_some_and(|s| {
+                    let (t, _) = text::stack_object(g, s);
+                    let once = |t: &str| t.contains("hasn't been chosen");
+                    once(&t) || once(&g.obj(s).chars.rules_text)
+                });
                 while let Some(s) = self.queue(p, Which::Modes).first().cloned() {
                     match s {
                         Say::Number(n) if n >= 1 && n as usize <= modes.len() => {
                             self.queue(p, Which::Modes).remove(0);
-                            picked.push(n as usize - 1);
+                            let n = n as usize - 1;
+                            picked.push(match left {
+                                true => available.get(n).copied().unwrap_or(n),
+                                false => n,
+                            });
                         }
                         Say::Stop => {
                             self.queue(p, Which::Modes).remove(0);
@@ -752,7 +800,18 @@ impl Script {
                         if min < max {
                             self.note(g, p, format!("number {min}..{max} not answered"));
                         }
-                        Answer::Default
+                        // ("Reveal X white cards": the cards are named instead.)
+                        let hand = g.player(p).hand.clone();
+                        let named = |s: &&Say| match s {
+                            Say::Pick(v) => hand.iter().any(|c| is_named(g, &self.labels, *c, &v[0])),
+                            _ => false,
+                        };
+                        let q = &self.players[p.idx()].choices;
+                        let n = q.iter().take_while(named).count() as i64;
+                        match matches!(d, Decision::ChooseX { .. }) && n > *min && n <= *max {
+                            true => Answer::Number(n),
+                            false => Answer::Default,
+                        }
                     }
                 }
             }
@@ -779,6 +838,27 @@ impl Script {
                 prompt,
                 options,
             } => {
+                // Other engines ask whether to pay 2 life instead of the mana, and a player
+                // with nothing said about it does.
+                if prompt.starts_with("How will you pay {") && prompt.contains("/P}") {
+                    let at = |w: &str| options.iter().position(|o| o.ends_with(w));
+                    if let (Some(life), Some(either)) = (at("life"), at("either way")) {
+                        let mana = (0..options.len()).find(|i| *i != life && *i != either);
+                        let said = self.take(g, p, Which::Choices, |s| {
+                            matches!(s, Say::Yes | Say::No)
+                        });
+                        if said.is_none() {
+                            self.note(g, p, format!("option not answered: {prompt}"));
+                        }
+                        return Answer::Index(match said {
+                            Some(Say::No) => mana.unwrap_or(either),
+                            _ => life,
+                        });
+                    }
+                }
+                if prompt == "Choose mana type" {
+                    self.mana_in_any_combination(p, options);
+                }
                 match self.option(g, p, *source, options) {
                     Some(i) => Answer::Index(i),
                     // The scenario sets whether the flip is won, not what is called.
@@ -790,6 +870,11 @@ impl Script {
                     }
                     None => {
                         self.note(g, p, format!("option not answered: {prompt} {options:?}"));
+                        // (A willing player pays.)
+                        let pays = options.iter().position(|o| o.starts_with("Pay "));
+                        if let (false, Some(i)) = (strict, pays) {
+                            return Answer::Index(i);
+                        }
                         Answer::Default
                     }
                 }
@@ -931,12 +1016,28 @@ impl Script {
                 }
             }
             Decision::ChooseEntities {
+                source,
                 prompt,
                 candidates,
                 min,
                 max,
-                ..
             } => {
+                // (Another engine asks for a target here, not for a choice.)
+                if prompt == "Choose what the creature is attacking" {
+                    let said = self.queue(p, Which::Targets).first().cloned();
+                    let named = match &said {
+                        Some(Say::Pick(n)) => self.resolve(g, n, candidates, &[]),
+                        _ => vec![],
+                    };
+                    if !named.is_empty() {
+                        self.queue(p, Which::Targets).remove(0);
+                        return Answer::Entities(named);
+                    }
+                    if !strict {
+                        self.note(g, p, format!("choice not answered: {prompt}"));
+                        return Answer::Default;
+                    }
+                }
                 if prompt.starts_with("You may cast any number of spells") {
                     if let Some(v) = self.casts(g, p, candidates) {
                         return Answer::Entities(v);
@@ -945,8 +1046,29 @@ impl Script {
                 // The question just answered with yes, asked again for which: "You may cast an
                 // instant or sorcery spell from your graveyard."
                 let again = accepted == Some((p, prompt.trim_end_matches('.').to_string()));
-                match self.pick_which(g, p, candidates, (*min, *max), Which::Choices, again) {
-                    Some(v) => Answer::Entities(v),
+                // (Creatures are tapped for what the mana in the pool doesn't pay.)
+                let max = match source {
+                    Some(c) if prompt == "Tap creatures to convoke" => {
+                        let owed = g.mana_value_of(*c);
+                        let pool = g.player(p).mana_pool.total() as u32;
+                        (*max).min(owed.saturating_sub(pool)).max(1)
+                    }
+                    _ => *max,
+                };
+                match self.pick_which(g, p, candidates, (*min, max), Which::Choices, again) {
+                    Some(v) => {
+                        // ("That one", "yes": and then what the spell itself asks.)
+                        let yes_no = |s: &Say| matches!(s, Say::Yes | Say::No);
+                        let q = self.queue(p, Which::Choices);
+                        if !v.is_empty()
+                            && prompt.starts_with("You may cast")
+                            && q.first() == Some(&Say::Yes)
+                            && q.get(1).is_some_and(yes_no)
+                        {
+                            q.remove(0);
+                        }
+                        Answer::Entities(v)
+                    }
                     None => {
                         let same = candidates.iter().all(|c| match (c, candidates[0]) {
                             (Entity::Object(a), Entity::Object(b)) => {
@@ -1167,7 +1289,31 @@ impl Script {
             }
         }
         self.players[p.idx()].acts = keep;
-        Answer::Attackers(out)
+        self.unpaid(g, p, &mut out);
+        self.declared = Some(Declared::Attackers(p, out.clone()));
+        Answer::Attackers(allowed(g, options, out))
+    }
+
+    /// Attacking for a cost (Ghostly Prison) is declaring it, for the engine; other engines
+    /// ask about each creature whether to pay. The ones not paid for don't attack.
+    fn unpaid(&mut self, g: &Game, p: PlayerId, out: &mut Vec<(ObjectId, Entity)>) {
+        out.retain(|(a, t)| {
+            if mtg_engine::combat::required_attack_cost(g, *a, *t).is_none() {
+                return true;
+            }
+            let q = self.queue(p, Which::Choices);
+            match q.first() {
+                Some(Say::Yes) => {
+                    q.remove(0);
+                    true
+                }
+                Some(Say::No) => {
+                    q.remove(0);
+                    false
+                }
+                _ => true,
+            }
+        });
     }
 
     fn blockers(&mut self, g: &Game, p: PlayerId, options: &[(ObjectId, Vec<ObjectId>)]) -> Answer {
@@ -1215,8 +1361,39 @@ impl Script {
             }
         }
         self.players[p.idx()].acts = keep;
+        self.declared = Some(Declared::Blockers(p, out.clone()));
         Answer::Blockers(out)
     }
+}
+
+/// The attack the scenario declares, as other engines take it where the rules don't allow it
+/// whole: they refuse the creatures one too many (Crawlspace), and those that have to attack
+/// do so without being named. The declaration itself, if neither makes it a legal one.
+fn allowed(
+    g: &Game,
+    options: &[(ObjectId, Vec<Entity>)],
+    said: Vec<(ObjectId, Entity)>,
+) -> Vec<(ObjectId, Entity)> {
+    let legal = |v: &[(ObjectId, Entity)]| {
+        mtg_engine::combat::attack_declaration_legal(g, options, v)
+    };
+    if legal(&said) {
+        return said;
+    }
+    let reqs = mtg_engine::combat::attack_requirements(g);
+    let (_, required) = mtg_engine::combat::best_attack(g, options, &reqs);
+    for n in (1..=said.len()).rev() {
+        let mut v = said[..n].to_vec();
+        if n < said.len() && legal(&v) {
+            return v;
+        }
+        let more = required.iter().filter(|(a, _)| said[..n].iter().all(|(b, _)| a != b));
+        v.extend(more.copied());
+        if legal(&v) {
+            return v;
+        }
+    }
+    said
 }
 
 /// The mana a colour's name means, as the engine's options write it ("U" for "Blue").
@@ -1277,7 +1454,8 @@ fn likely(g: &Game, p: PlayerId, d: &Decision, from: &[Entity]) -> Entity {
         "/-",
         "tap target",
     ];
-    let harmful = harms.iter().any(|w| t.contains(w));
+    // ("Target player draws a card and loses 1 life" is for oneself.)
+    let harmful = harms.iter().any(|w| t.contains(w)) && !t.contains("target player draws");
     let theirs = |e: &Entity| match e {
         Entity::Player(q) => *q != p,
         Entity::Object(o) => g.obj(*o).controller != p,
