@@ -43,7 +43,7 @@ pub fn viewed_filter(
         // "with the chosen names" (CR 201.4).
         .or_else(|| crate::choices::chosen_names_filter(g, name, chars, ctx))
         // "with a mana ability", "with enchant creature".
-        .or_else(|| crate::search_rules::custom_filter(name, chars))
+        .or_else(|| crate::search_rules::characteristics_filter(name, chars))
 }
 
 pub fn custom_filter(g: &Game, name: &str, id: ObjectId, ctx: &Ctx) -> bool {
@@ -406,13 +406,11 @@ pub fn custom_condition(g: &Game, name: &str, ctx: &Ctx) -> bool {
         let Some(color) = c.chars().next().and_then(Color::from_letter) else {
             return false;
         };
-        // Not the source itself: its spell is a former object of a permanent's trigger
-        // source ("When ~ enters, draw a card if you've cast another blue spell this
-        // turn", CR 400.7).
+        // Not the source itself, nor the spell that became it ("When ~ enters, draw a card if
+        // you've cast another blue spell this turn").
         return g.history.spells_cast.iter().any(|(p, o)| {
             *p == ctx.controller
-                && Some(*o) != ctx.source
-                && Some(g.current(*o)) != ctx.source
+                && crate::spell_costs::is_another(g, *o, ctx)
                 && g.obj(*o).chars.colors.contains(color)
         });
     }
@@ -693,7 +691,6 @@ pub fn custom_effect(g: &mut Game, name: &str, ctx: &mut Ctx) {
     }
     match name {
         crate::kw::suspend::CAST_SUSPENDED => crate::kw::suspend::cast_suspended(g, ctx),
-        crate::kw::miracle::CAST_MIRACLE => crate::kw::miracle::cast_miracle(g, ctx),
         _ => {}
     }
 }

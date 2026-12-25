@@ -427,7 +427,7 @@ pub fn boards() -> Vec<(&'static str, Build)> {
             },
         ),
         (
-            "reading 11: a Vehicle returned as a Zombie, crewed again",
+            "a Vehicle returned as a noncreature, never a Zombie, crewed again",
             |t| {
                 t.battlefield(P0, "Grave Betrayal");
                 let copter = t.battlefield(P1, "Smuggler's Copter");
@@ -441,7 +441,7 @@ pub fn boards() -> Vec<(&'static str, Build)> {
             },
         ),
         (
-            "reading 11: a planeswalker returned as a Zombie, made a creature",
+            "a planeswalker returned, never a Zombie, made a creature",
             |t| {
                 let grist = t.graveyard(P0, "Grist, the Hunger Tide");
                 cast_at(t, P0, "Rise from the Grave", "Swamp", 5, &[grist]);
@@ -452,6 +452,23 @@ pub fn boards() -> Vec<(&'static str, Build)> {
                 t.activate(P0, luxior, equip_planeswalker, &[Entity::Object(grist)])
                     .expect("equipped");
                 t.resolve_all();
+            },
+        ),
+        (
+            "reading 11: a God returned as a Zombie, animated by Opalescence",
+            |t| {
+                // Heliod is a creature as he enters, and a Zombie; Opalescence, later, makes him
+                // a creature again once his controller's devotion is too low.
+                let knights: Vec<_> = (0..4)
+                    .map(|_| t.battlefield(P0, "Benalish Knight"))
+                    .collect();
+                let god = t.graveyard(P0, "Heliod, God of the Sun");
+                cast_at(t, P0, "Rise from the Grave", "Swamp", 5, &[god]);
+                for k in knights {
+                    t.g.destroy(k, None);
+                }
+                t.settle();
+                t.battlefield(P0, "Opalescence");
             },
         ),
         ("Glorious Anthem and counters", |t| {
@@ -622,10 +639,7 @@ mod tests {
         // The disagreements registered readings explain (the report's table).
         assert_eq!(
             t.readings.keys().map(String::as_str).collect::<Vec<_>>(),
-            [
-                "returned-permanent-is-the-type-whenever-it-can-be",
-                "subtype-gained-only-if-it-corresponds-as-the-effect-begins"
-            ]
+            ["subtype-gained-only-if-it-corresponds-as-the-effect-begins"]
         );
     }
 }

@@ -1,7 +1,6 @@
 # deep-review-dec25: items 105 to 116, settled from outside sources or waiting
 
-Same rules as deep-review-dec24.md (read its head: status words, abbreviations, sites left alone; also slightlymagic.net). Start it after deep-review-dec24 has landed. The user's answers on 107, 110, 113 (second half), 114 (second half) and 115 are added
-below once given.
+Same rules as deep-review-dec24.md (read its head: status words, abbreviations, sites left alone; also slightlymagic.net). Start it after deep-review-dec24 has landed. The user's answers are at the end.
 
 ## Settled from outside sources, Dec 25 (record each entry as decided that way, with the sources; open each link before quoting it)
 - 105 `flagbearer-that-cant-be-paid-for-stops-the-spell` (88%; with no targets 85%, which follows from the user's answer 66, `flagbearer-must-be-chosen-whatever-the-number`): 601.2c excuses only "can't be chosen" effects; Shiffrin on 601.2, July 3, 2019
@@ -17,6 +16,17 @@ below once given.
   opponents or sources at once" is wrong for this wording.
 - 116 `a-costs-instructions-are-separate-events` (96%; one verb with several objects is one event 93%): Dunks (3mczpttz3i22m); Milne, JF 27428 and 44729; https://blogs.magicjudges.org/nametherule/rules-quiz-ecl/. Against: Tabak on cumulative upkeep (3mowdjupbgs2t).
 
+- `doesnt-remove-auras-exempts-only-those-attached` (from deep-review-dec24, about 85%; told to the user as settled on Dec 24, not objected to): status decided, "Settled from outside sources, Dec 24". Its text already has both sides.
+
 ## Sources only (strong leans, kept provisional)
 - 108 `sentences-after-a-delayed-gain-of-control` (90%): Giant Slug's ruling; against, Elemental Appeal (2009-10-01), where the time phrase comes last. 111 `delayed-ability-created-with-nothing-to-do` (88%): Oblivion Ring's "will trigger and do nothing"; against, Cauldron
   Dance (2004-10-04).
+
+## Decided by the user, Dec 25 (rows 107, 110, 113, 114, 115 of user-decisions-dec23.md; quote the words there)
+- **110 `controls-the-most-with-none`: an engine change.** A player who controls none doesn't control the most: nobody investigates (No Witnesses with no creatures). Status decided, with the register field "Unresolvable". For: Custodi Squire and Council's
+  Judgment (2017-06-13) on votes, https://magic.wizards.com/en/articles/archive/feature/double-masters-release-notes-2020-07-31. Against: Tectonic Hellion (2019-08-23), CI 3431 and 3454; 609.5. `choice_grammar.rs`; retitle the entry; check Tectonic Hellion,
+  Hooded Horror and Gor Muldrak ("the fewest": zero does count there, nothing changes) and turn the test of other_engines_xmage_2.rs round.
+- 107 keep: decided. 615.7, 616.1 and the user's answer 31 (entering creatures); the Amonkhet bulletin (Apr 28, 2017).
+- 113, second half, keep (ends at 3): decided. Judging FTW (https://blogs.magicjudges.org/ftw/2014/07/08/replacement-effects-2014-07-08/), RulesGuru 4760. Against: the gain isn't a reduction (5).
+- 114, second half, keep (an event for each): decided, "Unresolvable". For: 615.5, CI 330. Against: CI 3011, Vizier of Remedies (2017-04-18). Name The Wise Mothman under Affects, and test it (it triggers twice).
+- 115 keep: decided. The payment question of items/mana-payment-question.md must fit with it (one question, not two).

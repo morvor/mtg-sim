@@ -672,6 +672,31 @@ fn put_one(l: &str, b: &mut Builder) -> Option<Effect> {
     })
 }
 
+/// "... on it if it's a creature", as part of one instruction that puts others too (Forge of
+/// Heroes): on it, if it is one as the instruction is performed.
+fn on_it_if(e: Effect) -> Effect {
+    if let Effect::If {
+        cond: Condition::SelMatches(it, f),
+        then,
+        otherwise,
+    } = &e
+    {
+        if let (Effect::AddCounters { what, kind, n }, Effect::Noop) = (&**then, &**otherwise) {
+            if format!("{what:?}") == format!("{it:?}") {
+                return Effect::AddCounters {
+                    what: Sel::All(Filter::and(vec![
+                        f.clone(),
+                        Filter::In(Box::new(what.clone())),
+                    ])),
+                    kind: kind.clone(),
+                    n: n.clone(),
+                };
+            }
+        }
+    }
+    e
+}
+
 /// "put [counters] on [holder], [counters] on [holder], and [counters] on [holder]":
 /// several puts in one instruction ("Put a +1/+1 counter on target creature, two +1/+1
 /// counters on another target creature, and three +1/+1 counters on a third target
@@ -711,7 +736,7 @@ fn put_counters(l: &str, b: &mut Builder) -> Option<Effect> {
     if let Some(e) = put_one(&format!("put {r}"), b) {
         return Some(e);
     }
-    // Split before a later "[counters] on": each part is a put of its own.
+    // Split before a later "[counters] on": one instruction still, with one verb.
     for sep in [", and ", " and ", ", "] {
         let mut from = 0;
         while let Some(i) = r[from..].find(sep).map(|i| i + from) {
@@ -725,7 +750,8 @@ fn put_counters(l: &str, b: &mut Builder) -> Option<Effect> {
                 if let Some(ec) = put_counters(&format!("put {c}"), b)
                     .or_else(|| crate::oracle::effects::parse_clause(&format!("put {c}"), b))
                 {
-                    return Some(Effect::seq(vec![ea, ec]));
+                    let parts = vec![on_it_if(ea), on_it_if(ec)];
+                    return Some(crate::trigger_timing::one_instruction(parts));
                 }
             }
             b.targets.truncate(saved.0);

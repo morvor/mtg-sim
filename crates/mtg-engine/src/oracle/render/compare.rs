@@ -2231,6 +2231,11 @@ fn strip_ability_word(line: &str) -> String {
                     .is_some_and(|c| c.is_ascii_digit() || c == 'x' || c == '{')
             })
     };
+    // A number belongs to a keyword's label, an ordinal ("Follow the 3rd Rule") doesn't.
+    let number = |w: &&str| {
+        w.contains(|c: char| c.is_ascii_digit())
+            && !["st", "nd", "rd", "th"].iter().any(|o| w.ends_with(o))
+    };
     // "Blade of ~ — ...": a flavor word may name the card (not "~ — ...").
     let self_named = head.contains('~') && words.len() > 1 && words[0] != "~";
     let flavor = !words.is_empty()
@@ -2240,7 +2245,7 @@ fn strip_ability_word(line: &str) -> String {
         // One with a comma is written like a title ("Temba, His Arms Wide — ").
         && (!head.contains(',') || crate::oracle::is_title_cased(head))
         && (!head.contains('~') || self_named)
-        && !head.chars().any(|c| c.is_ascii_digit())
+        && !words.iter().any(number)
         && !NOT_FLAVOR.iter().any(|n| h.starts_with(n))
         && !KeywordKind::ALL
             .iter()

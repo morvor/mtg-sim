@@ -549,7 +549,7 @@ id	status	ref	note
 844	open		
 845	agrees	tests/rulings/rulesguru_lands_and_types.rs::the_active_player_orders_permanents_entering_together	Any color or only {R}: the player orders the timestamps
 850	open		
-851	open		
+851	agrees	tests/rulings/rulesguru_open_effects.rs::an_aura_spell_that_would_be_a_creature_once_there_never_enters; interp:aura-judged-as-it-would-be-on-the-battlefield	It stays off the battlefield: as a creature there it could enchant nothing
 860	open		
 862	open		
 863	open		
@@ -1117,7 +1117,7 @@ id	status	ref	note
 4182	open		
 4185	open		
 4189	open		
-4200	open		
+4200	agrees	tests/rulings/rulesguru_open_rest.rs::a_manifested_god_can_be_turned_face_up_whatever_the_devotion; interp:manifested-card-is-a-creature-card-as-it-is-on-the-battlefield	RulesGuru: unclear. It can be turned face up, whatever its controller's devotion
 4238	open		
 4256	open		
 4258	open		

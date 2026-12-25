@@ -36,15 +36,23 @@ fn destroys_creatures_that_could_have_attacked_but_didnt() {
 
 #[test]
 fn tapped_creatures_survive() {
-    cr!("603.2");
+    // The ruling explains which creatures "couldn't attack" and leaves out the card's
+    // "untapped" (docs/RULING_DISCREPANCIES.md): both of these could have attacked.
+    cr!("508.1a");
+    ruling!(
+        "Season of the Witch",
+        "every creature that could have been declared as an attacker during that turn’s Declare Attackers Step but wasn’t will be destroyed"
+    );
     let mut t = TestGame::new(2);
     t.battlefield(P0, "Season of the Witch");
     let idle = t.battlefield(P0, "Grizzly Bears");
+    let untapped = t.battlefield(P0, "Hill Giant");
     t.advance_to(P0, Step::PostcombatMain);
     t.g.objects[idle.0 as usize].tapped = true;
     t.advance_to(P0, Step::End);
     t.resolve_all();
     assert!(t.on_battlefield(idle));
+    assert!(!t.on_battlefield(untapped), "the ability resolved");
 }
 
 #[test]
@@ -90,7 +98,7 @@ fn it_triggers_at_each_end_step_for_the_active_players_creatures() {
 
 #[test]
 fn its_upkeep_cost_is_two_life() {
-    cr!("118.12", "603.2");
+    cr!("118.12a", "603.2");
     let mut t = TestGame::new(2);
     let season = t.battlefield(P0, "Season of the Witch");
     t.set_step(P1, Step::End);

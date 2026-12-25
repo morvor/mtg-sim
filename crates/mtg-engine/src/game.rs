@@ -444,10 +444,6 @@ pub struct TurnHistory {
     pub spells_cast: Vec<(PlayerId, ObjectId)>,
     pub creatures_died: Vec<ObjectId>,
     pub permanents_left: Vec<ObjectId>,
-    /// Permanents (as they last existed) exiled by the replacement effect of a spell or
-    /// ability ("exile it instead"), with the controller of that spell or ability.
-    #[serde(default)]
-    pub exiled_by_replacement: Vec<(ObjectId, PlayerId)>,
     /// Permanents that entered the battlefield this turn, with the player under whose
     /// control each one entered and what each was as it entered ("if two or more nonland
     /// permanents entered the battlefield under your control this turn", "if a face-down
@@ -834,6 +830,9 @@ pub struct Game {
     /// they cause are detected ("whenever a spell or ability causes a player to shuffle
     /// their library": see `kw/trigger_events.rs`).
     pub resolving: Option<ObjectId>,
+    /// The spell or ability whose cost is being paid, or the mana ability resolving, and
+    /// which events it performed ([`Game::event_cause`]).
+    pub performing: crate::event_causes::PerformState,
     /// Set while several players lose the game simultaneously, so the game's result is
     /// determined only once all of them have lost (CR 104.4a).
     pub losing_simultaneously: bool,
@@ -1079,6 +1078,7 @@ impl Game {
             play_grants: vec![],
             mana_ability_resolving: None,
             resolving: None,
+            performing: Default::default(),
             losing_simultaneously: false,
             named_exiles: vec![],
             mana_hint: None,
@@ -1392,6 +1392,18 @@ impl Game {
             id = n;
         }
         id
+    }
+
+    /// Whether `permanent` is what the spell `spell` became as it resolved, for what goes on
+    /// from the one to the other (CR 400.7a, 400.7c, 400.7d). What the card becomes after
+    /// that is another object (CR 400.7), and so is the permanent of a card that was
+    /// countered or returned to its owner's hand and then cast again.
+    pub fn is_permanent_of(&self, permanent: ObjectId, spell: ObjectId) -> bool {
+        let (p, s) = (self.obj(permanent), self.obj(spell));
+        s.zone == Zone::Stack
+            && s.next == Some(permanent)
+            && p.zone == Zone::Battlefield
+            && p.cast.is_some()
     }
 
     /// Whether the object is still the same object in the given zone (CR 400.7).

@@ -67,7 +67,7 @@
 //! performed for all of them (`followup_each_player::independent_instructions`), so the
 //! tokens are one creation.
 
-use crate::ability::{Effect, Sel, Value};
+use crate::ability::{vars, Effect, Filter, Sel, Value};
 use crate::eval::Ctx;
 use crate::game::Game;
 use crate::replacement::TokenCreate;
@@ -172,6 +172,36 @@ pub(crate) fn repeat_as_one(effect: &Effect, times: i64) -> Option<Effect> {
         }
         _ => None,
     }
+}
+
+/// "For each card you put on top of your library, you draw a card and you lose 3 life."
+/// (Starving Revenant): a part of several plain actions, repeated for each of several objects
+/// or players, is each action in turn done once for all of them, as a part performed for each
+/// of several players is (`simultaneous::combine_draws`; decided for Tempt with Bunnies,
+/// register `for-each-tokens-counters-life-one-event`): all the cards drawn, then all the
+/// life lost. Suffer the Past's "For each card exiled this way, that player loses 1 life and
+/// you gain 1 life." is one life gain, not several, by its ruling (2010-06-15). Not "Repeat
+/// the following process X times.", whose times aren't a count of objects or players.
+pub(crate) fn each_action_once(times: &Value, effect: &Effect, n: i64) -> Option<Effect> {
+    let (Value::Count(_) | Value::CountSel(_) | Value::CountPlayers(_), Effect::Seq(parts)) =
+        (times, effect)
+    else {
+        return None;
+    };
+    let mut all = Vec::with_capacity(parts.len());
+    for part in parts {
+        all.push(match part {
+            Effect::Draw { .. } | Effect::GainLife { .. } | Effect::CreateToken { .. } => {
+                repeat_as_one(part, n)?
+            }
+            Effect::LoseLife { who, n: life } if n >= 2 => Effect::LoseLife {
+                who: who.clone(),
+                n: Value::Mul(Box::new(Value::Const(n as i32)), Box::new(life.clone())),
+            },
+            _ => return None,
+        });
+    }
+    Some(Effect::Seq(all))
 }
 
 /// One creation of tokens for [`Game::create_tokens_in_groups`](crate::game::Game): the
@@ -322,8 +352,86 @@ pub(crate) fn create_kinds_together(g: &mut Game, v: &[Effect], ctx: &mut Ctx) -
     ctx.prev_happened = !created.is_empty();
     ctx.reflexive_times = None;
     ctx.set_var(
-        crate::ability::vars::CREATED,
+        vars::CREATED,
         created.into_iter().map(Entity::Object).collect(),
     );
     true
+}
+
+/// "Put a +1/+1 counter and a lifelink counter on it", "put a +1/+1 counter on that creature
+/// and a +1/+1 counter on ~", "for each color, put a +1/+1 counter on a Dragon you control of
+/// that color" (Call the Spirit Dragons): one instruction naming several kinds of counters
+/// or several objects, which the compiler splits into one effect for each
+/// (`trigger_timing::puts_counters_together`), performed as one ([`put_counters`]). Returns
+/// false (doing nothing) if `v` isn't one.
+pub(crate) fn put_counters_together(g: &mut Game, v: &[Effect], ctx: &mut Ctx) -> bool {
+    let one = crate::trigger_timing::puts_counters_together(v);
+    if one {
+        put_counters(g, v, ctx);
+    }
+    one
+}
+
+/// Performs one instruction to put counters, made of the [`Effect::AddCounters`] of `v`:
+/// what gets them is found, and chosen, first (CR 608.2d, 608.2f), then all are put,
+/// those of one kind on one object or player as one event: a Dragon chosen for two colors
+/// gets two counters, to which Hardened Scales adds one.
+pub(crate) fn put_counters(g: &mut Game, v: &[Effect], ctx: &mut Ctx) {
+    let mut puts: Vec<(Entity, &CounterKind, u32)> = Vec::new();
+    let mut among_them = false;
+    for e in v {
+        let Effect::AddCounters { what, kind, n } = e else {
+            continue;
+        };
+        let k = g.eval_value(n, ctx).max(0) as u32;
+        // A choice offers only what can have the counters (Agitator Ant's ruling).
+        let chosen = crate::kw::counter_choice::chosen_for_counters(what, kind);
+        let on = g.resolve_sel(&chosen, ctx);
+        for t in g.found_after_moves(on, ctx) {
+            // An object that has left its zone is a new object (CR 400.7): nothing is put on
+            // it, so "if you do" sees no counters put (Thought Gorger).
+            let Some(t) = g.present_entity(t) else {
+                continue;
+            };
+            match puts.iter_mut().find(|(o, c, _)| *o == t && *c == kind) {
+                Some((_, _, m)) => *m = m.saturating_add(k),
+                None => puts.push((t, kind, k)),
+            }
+        }
+        among_them |= matches!(what, Sel::Choose { filter: Filter::In(s), .. }
+            if matches!(**s, Sel::Var(v) if v == vars::IT));
+    }
+    let how = crate::event_causes::CounterPut::of(ctx);
+    let (mut placed, mut started) = (0, false);
+    let mut got: Vec<Entity> = Vec::new();
+    for (t, kind, k) in &puts {
+        // "If you do" holds even if a replacement effect leaves no counter to put (half of one
+        // rounded down, Vorinclex; CR 118.12), but not for what can't have them (Solemnity).
+        started |= g.can_put_counters(*t, kind, *k, how);
+        let n = g.put_counters(*t, kind, *k, how);
+        if n > 0 && !got.contains(t) {
+            got.push(*t);
+        }
+        placed += n;
+    }
+    // "Put a coin counter on this artifact. When you do, ..." (CR 603.12): whether any counter
+    // was put.
+    ctx.set_done(placed > 0, started);
+    // "Put two quest counters on ~. When you do, ...": four put on it (Doubling Season) is
+    // putting two quest counters twice, so the reflexive ability triggers twice (Craig Boone,
+    // Novac Guard ruling; CR 603.12a).
+    ctx.reflexive_times = match got.as_slice() {
+        [t] => {
+            let asked: u32 = puts.iter().filter(|p| p.0 == *t).map(|p| p.2).sum();
+            placed.checked_div(asked)
+        }
+        _ => None,
+    };
+    // "Put a quest counter on this enchantment. When you do, if it has four or more quest
+    // counters on it, ..." (Earthbender Ascension): "it" is what got the counters. A choice
+    // among "them" ("Put a deathtouch counter on either of them. Then put a menace counter on
+    // either of them.") leaves "them" as it was.
+    if !got.is_empty() && !among_them {
+        ctx.set_var(vars::IT, got);
+    }
 }

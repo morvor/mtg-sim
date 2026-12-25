@@ -102,7 +102,8 @@ inventory::submit! { KeywordRegistration(&Protection) }
 // ---------------------------------------------------------------------------
 
 /// Marker text on a granted protection keyword: "This effect doesn't remove Auras"
-/// (CR 702.16n) — no Aura falls off because of this instance.
+/// (CR 702.16n) — no Aura already attached falls off because of this instance; others can't
+/// become attached (register `doesnt-remove-auras-exempts-only-those-attached`).
 pub const DOESNT_REMOVE_AURAS: &str = "doesn't remove auras";
 
 /// Marker text on a granted protection keyword: "This effect doesn't remove Auras and
@@ -120,13 +121,20 @@ pub fn bind_marker(text: &str, src: ObjectId) -> Option<smol_str::SmolStr> {
     }
 }
 
-/// Whether this protection instance of `t` leaves `obj` attached to it (or lets it stay
-/// attached) because the effect granting it doesn't remove it.
+/// Whether this protection instance of `t` lets `obj`, attached to it, stay attached because
+/// the effect granting it doesn't remove it. CR 702.16n: "This means that the specified Auras
+/// aren't put into their owners' graveyards as a state-based action", nothing more: one that
+/// isn't attached to `t` can't become attached (Sun Titan returning Pacifism, Aura Graft). One
+/// that enters or becomes attached together with the Aura granting the protection isn't stopped,
+/// since `t` doesn't have it yet (`attach::entry_attachment`, [`Game::attach_together`]).
 fn exempts(g: &Game, kw: &crate::keywords::Keyword, t: ObjectId, obj: ObjectId) -> bool {
     let Some(text) = kw.text.as_deref() else {
         return false;
     };
     let o = g.obj(obj);
+    if o.attached_to != Some(Entity::Object(t)) {
+        return false;
+    }
     // CR 702.16n: "doesn't remove [this Aura]" / "doesn't remove Auras".
     if text == crate::choices::doesnt_remove_marker(obj) {
         return true;
@@ -135,18 +143,15 @@ fn exempts(g: &Game, kw: &crate::keywords::Keyword, t: ObjectId, obj: ObjectId) 
         return o.chars.has_subtype("Aura");
     }
     // CR 702.16p: objects the granting object's controller controls that were already
-    // attached when the effect started to apply — those attached no later than the
-    // granting object got its timestamp by entering or becoming attached (CR 613.7e).
-    // An object becoming attached now isn't already attached.
+    // attached when the effect started to apply: those that became attached no later than the
+    // granting object did, at the same moment included (Retether returning both).
     if let Some(src) = text
         .strip_prefix(DOESNT_REMOVE_ATTACHED)
         .and_then(|r| r.trim().strip_prefix('#'))
         .and_then(|n| n.parse::<u32>().ok())
     {
         let src = g.obj(ObjectId(src));
-        return o.attached_to == Some(Entity::Object(t))
-            && o.controller == src.controller
-            && o.timestamp <= src.timestamp;
+        return o.controller == src.controller && o.attached_since <= src.attached_since;
     }
     false
 }

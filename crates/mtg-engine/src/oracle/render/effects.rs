@@ -634,33 +634,6 @@ impl Renderer<'_> {
                 then,
                 otherwise,
             } => self.if_effect(cond, then, otherwise),
-            // "You may play an additional land this turn": the permission is the choice
-            // (playing a land is optional anyway, CR 305.1), so the "may" is said once.
-            Effect::May { who, effect }
-                if same_player(who, &PlayerRef::You)
-                    && matches!(
-                        effect.as_ref(),
-                        Effect::AddPlayerEffect {
-                            who: PlayerRef::You,
-                            effect: PlayerModification::AdditionalLandPlays(_),
-                            duration: Duration::ThisTurn,
-                        }
-                    ) =>
-            {
-                self.effect(effect)
-            }
-            // "When ~ dies, you may cast it from your graveyard ...": a permission to cast
-            // is a choice already (CR 601.1a, 608.2d), so the "may" is said once.
-            Effect::May { who, effect }
-                if same_player(who, &PlayerRef::You)
-                    && matches!(
-                        effect.as_ref(),
-                        Effect::WithPlayTerms { effect: g, .. }
-                            if matches!(g.as_ref(), Effect::GrantPlayPermission { who: PlayerRef::You, .. })
-                    ) =>
-            {
-                self.effect(effect)
-            }
             // "You may repeat this process any number of times." (CR 608.2c): each time
             // it's done, you may again.
             Effect::May {
@@ -1181,7 +1154,7 @@ impl Renderer<'_> {
                 // permanent": a choice made once for each (what's counted is named
                 // before the instruction that's repeated).
                 if matches!(effect.as_ref(), Effect::PayOptional { .. })
-                    && matches!(times, Value::Count(_))
+                    && matches!(times, Value::Count(_) | Value::CountSel(_))
                 {
                     let v = self.value(times);
                     if let Some(rest) = v.strip_prefix("the number of ") {
@@ -5133,6 +5106,12 @@ impl Renderer<'_> {
     }
 
     pub(crate) fn seq(&mut self, v: &[Effect]) -> String {
+        // The record of the cards drawn this way, started afresh: no words.
+        if v.iter().any(crate::draw_rules::starts_afresh) {
+            let mut said = v.to_vec();
+            said.retain(|e| !crate::draw_rules::starts_afresh(e));
+            return self.seq(&said);
+        }
         if let Some(s) = self
             .additional_pt(v)
             .or_else(|| self.you_and_yours_gain_hexproof(v))

@@ -393,6 +393,29 @@ fn an_aura_spell_that_cant_enchant_its_target_once_there_never_enters() {
 }
 
 #[test]
+fn an_aura_spell_that_would_be_a_creature_once_there_never_enters() {
+    cr!("303.4d", "303.4i", "608.3e");
+    rulesguru!(851);
+    interp!("aura-judged-as-it-would-be-on-the-battlefield");
+    supported("Metamorphic Alteration");
+    // Under Mycosynth Lattice and March of the Machines every noncreature permanent is an
+    // artifact creature, and an Aura that's a creature can't enchant anything.
+    let mut t = game();
+    t.battlefield(P0, "March of the Machines");
+    t.battlefield(P0, "Mycosynth Lattice");
+    let wurm = t.battlefield(P0, "Craw Wurm");
+    t.g.settle();
+    t.set_step(P0, Step::PrecombatMain);
+    let alteration = cast_new(&mut t, P0, "Metamorphic Alteration", &[obj(wurm)]);
+    t.g.settle();
+    t.g.resolve_top();
+    assert!(t.in_graveyard(P0, "Metamorphic Alteration"));
+    let now = t.g.current(alteration);
+    let before = t.g.obj(now).prev.expect("it moved");
+    assert_eq!(t.g.obj(before).zone, Zone::Stack);
+}
+
+#[test]
 fn a_bestowed_aura_spell_that_cant_enchant_its_target_once_there_never_enters() {
     cr!("303.4i", "608.3e", "702.103e", "702.16c");
     interp!("aura-judged-as-it-would-be-on-the-battlefield");

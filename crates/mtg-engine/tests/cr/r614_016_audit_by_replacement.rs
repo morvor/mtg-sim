@@ -6,6 +6,7 @@
 use crate::r614_audit_common::*;
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
+use mtg_engine::types::counters;
 use mtg_engine::*;
 
 #[test]
@@ -62,7 +63,7 @@ fn doubling_season_doubles_the_counters_vigor_puts_for_prevented_combat_damage()
 
 #[test]
 fn doubling_season_doubles_counters_another_replacement_effect_changed() {
-    cr!("614.16", "609.1", "616.1f", "120.3d", "715.3c");
+    cr!("614.16", "609.1", "616.1f", "120.3d");
     interp!("counters-a-replacement-effect-changed-are-put-by-an-effect");
     ruling!(
         "Selesnya Loft Gardens",
@@ -94,19 +95,162 @@ fn doubling_season_doubles_counters_another_replacement_effect_changed() {
         wurm(&["Doubling Season", "Vizier of Remedies"]),
         (2 - 1) * 2
     );
-    // A Saga's lore counter each turn is a turn-based action's.
-    for (others, n) in [
-        (&["Doubling Season"][..], 1),
-        (&["Doubling Season", "Pir, Imaginative Rascal"], (1 + 1) * 2),
-    ] {
-        let mut t = TestGame::new(2);
-        for n in others {
-            t.battlefield(P0, n);
-        }
-        let saga = t.battlefield(P0, "Medomai's Prophecy");
-        let before = t.counters(saga, "lore");
-        t.set_step(P0, Step::Draw);
-        t.advance_to(P0, Step::PrecombatMain);
-        assert_eq!(t.counters(saga, "lore"), before + n, "{others:?}");
+}
+
+// --- Counters no effect would put (a cost's, damage's, a turn-based action's), whose number
+// another replacement effect changes: "even if the original event being modified wasn't itself
+// an effect". Unchanged, Doubling Season leaves them alone (r122_counter_putters.rs,
+// tests/rulings/gap_event_causes.rs).
+
+/// The loyalty Ajani, Caller of the Pride gets for the cost of "+1: Put a +1/+1 counter on up
+/// to one target creature." while P0 controls `with`; the choices among replacement effects
+/// are answered with `answers`.
+fn loyalty_for_a_plus_one(with: &[&str], answers: &[usize]) -> (TestGame, u32) {
+    supported("Ajani, Caller of the Pride");
+    let mut t = TestGame::new(2);
+    for name in with {
+        supported(name);
+        t.battlefield(P0, name);
     }
+    let ajani = t.battlefield(P0, "Ajani, Caller of the Pride");
+    t.set_step(P0, Step::PrecombatMain);
+    let before = t.counters(ajani, counters::LOYALTY);
+    pick_replacements(&mut t, P0, answers);
+    t.activate(P0, ajani, 0, &[]).unwrap();
+    let got = t.counters(ajani, counters::LOYALTY) - before;
+    (t, got)
+}
+
+#[test]
+fn doubling_season_doubles_a_loyalty_cost_another_effect_changed() {
+    cr!("614.16", "606.4", "616.1f");
+    let loyalty = |with: &[&str]| {
+        let (t, got) = loyalty_for_a_plus_one(with, &[]);
+        assert_eq!(replacement_choices(&t), vec![], "{with:?}");
+        got
+    };
+    assert_eq!(loyalty(&["Doubling Season"]), 1);
+    // "If one or more counters would be put on a permanent your team controls, that many plus
+    // one of each of those kinds of counters are put on that permanent instead." Doubling
+    // Season can't apply to the cost, so Pir's effect is the only one at first; it puts two
+    // counters, which Doubling Season doubles.
+    assert_eq!(loyalty(&["Pir, Imaginative Rascal"]), 2);
+    assert_eq!(loyalty(&["Pir, Imaginative Rascal", "Doubling Season"]), 4);
+    assert_eq!(loyalty(&["Doubling Season", "Pir, Imaginative Rascal"]), 4);
+    assert_eq!(
+        loyalty(&["Vorinclex, Monstrous Raider", "Doubling Season"]),
+        4
+    );
+}
+
+#[test]
+fn doubling_season_isnt_among_the_first_effects_offered_for_a_cost() {
+    cr!("614.16", "616.1", "616.1f");
+    let with = [
+        "Doubling Season",
+        "Pir, Imaginative Rascal",
+        "Vorinclex, Monstrous Raider",
+    ];
+    // Pir's or Vorinclex's effect applies first: (1 + 1) × 2 × 2, or 1 × 2, then + 1 and × 2
+    // in either order.
+    let (t, got) = loyalty_for_a_plus_one(&with, &[]);
+    let asked = replacement_choices(&t);
+    assert!([5, 6, 8].contains(&got), "{got}");
+    let (who, first) = &asked[0];
+    assert_eq!(*who, P0);
+    assert_eq!(first.len(), 2, "{first:?}");
+    option_index(first, "Pir");
+    option_index(first, "Vorinclex");
+    let (_, second) = &asked[1];
+    assert_eq!(second.len(), 2, "{second:?}");
+    option_index(second, "Doubling Season");
+    assert_eq!(
+        outcomes(|answers| loyalty_for_a_plus_one(&with, answers)),
+        [5, 6, 8].into()
+    );
+}
+
+#[test]
+fn doubling_season_doubles_a_cost_put_on_a_creature_another_effect_changed() {
+    cr!("614.16", "602.2b", "118.3");
+    supported("Hatchet Bully");
+    // "{2}{R}, {T}, Put a -1/-1 counter on a creature you control: This creature deals 2
+    // damage to any target."
+    let counters_on_wurm = |with: &[&str]| {
+        let mut t = TestGame::new(2);
+        for name in with {
+            supported(name);
+            t.battlefield(P0, name);
+        }
+        let bully = t.battlefield(P0, "Hatchet Bully");
+        let wurm = t.battlefield(P0, "Craw Wurm");
+        t.lands(P0, "Mountain", 3);
+        t.set_step(P0, Step::PrecombatMain);
+        t.answer(
+            P0,
+            DecisionKind::Entities,
+            Answer::Entities(vec![Entity::Object(wurm)]),
+        );
+        t.activate(P0, bully, 0, &[Entity::Player(P1)]).unwrap();
+        let put = t.counters(wurm, counters::MINUS1);
+        t.resolve_all();
+        assert_eq!(t.life(P1), 18);
+        put
+    };
+    assert_eq!(counters_on_wurm(&["Doubling Season"]), 1);
+    // Winding Constrictor: "If one or more counters would be put on an artifact or creature
+    // you control, that many plus one of each of those kinds of counters are put on that
+    // permanent instead."
+    assert_eq!(
+        counters_on_wurm(&["Doubling Season", "Winding Constrictor"]),
+        4
+    );
+}
+
+#[test]
+fn doubling_season_doubles_a_turn_based_lore_counter_another_effect_changed() {
+    cr!("614.16", "715.3c", "703.4f");
+    supported("History of Benalia");
+    let lore = |with: &[&str]| {
+        let mut t = TestGame::new(2);
+        for name in with {
+            supported(name);
+            t.battlefield(P0, name);
+        }
+        let saga = t.battlefield(P0, "History of Benalia");
+        t.g.objects[saga.0 as usize]
+            .counters
+            .insert(counters::LORE.into(), 1);
+        t.set_step(P0, Step::Draw);
+        crate::r703_common::to_step_start(&mut t, P0, Step::PrecombatMain);
+        t.counters(saga, counters::LORE) - 1
+    };
+    assert_eq!(lore(&["Doubling Season"]), 1);
+    assert_eq!(lore(&["Pir, Imaginative Rascal"]), 2);
+    assert_eq!(lore(&["Pir, Imaginative Rascal", "Doubling Season"]), 4);
+}
+
+#[test]
+fn doubling_season_doubles_wither_counters_another_effect_changed() {
+    cr!("614.16", "120.3d", "702.80a");
+    supported("Boggart Ram-Gang");
+    // P1's 3/3 with wither deals 3 damage to P0's Craw Wurm.
+    let counters_on_wurm = |with: &[&str]| {
+        let mut t = TestGame::new(2);
+        for name in with {
+            supported(name);
+            t.battlefield(P0, name);
+        }
+        let wurm = t.battlefield(P0, "Craw Wurm");
+        let gang = t.battlefield(P1, "Boggart Ram-Gang");
+        t.g.deal_damage(gang, Entity::Object(wurm), 3, false);
+        t.counters(wurm, counters::MINUS1)
+    };
+    assert_eq!(counters_on_wurm(&["Doubling Season"]), 3);
+    // Vizier of Remedies: "that many -1/-1 counters minus one are put on it instead".
+    assert_eq!(counters_on_wurm(&["Vizier of Remedies"]), 2);
+    assert_eq!(
+        counters_on_wurm(&["Doubling Season", "Vizier of Remedies"]),
+        4
+    );
 }

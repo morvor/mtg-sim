@@ -55,9 +55,7 @@ pub fn spell_characteristics(
             turn: g.turn.number,
             ..Default::default()
         };
-        if let Some(t) = opt.tag {
-            cast.paid.push(t.into());
-        }
+        cast.paid.extend(opt.recorded());
         o.stack = Some(Box::new(StackInfo {
             kind: StackKind::Spell,
             chosen: vec![],
@@ -104,17 +102,50 @@ pub fn spell_effects_in_play(g: &Game) -> bool {
             })
 }
 
-/// Whether the spell's own characteristics include a non-characteristic-defining static
-/// ability with a continuous effect that functions on the stack ("as long as this spell is
-/// on the stack", "this spell ... wherever it is"): one its printed characteristics don't
-/// show applied.
+/// Whether the spell's own characteristics include a static ability with a continuous effect
+/// that functions on the stack: one its printed characteristics don't show applied. It may be
+/// about the spell there ("as long as this spell is on the stack", "this spell ... wherever
+/// it is") or define its characteristics (CR 604.3), which on the stack may differ from the
+/// card's (register `permission-judges-defined-power-on-the-stack`).
 fn own_effects_on_the_stack(c: &Characteristics) -> bool {
     c.abilities.iter().any(|a| {
         matches!(&a.kind, AbilityKind::Static(s)
-            if !s.is_cda
-                && matches!(s.zone, FunctionZone::Stack | FunctionZone::Anywhere | FunctionZone::AnywhereExcept(_))
+            if (s.is_cda
+                || matches!(s.zone, FunctionZone::Stack | FunctionZone::Anywhere | FunctionZone::AnywhereExcept(_)))
                 && matches!(s.effect, StaticEffect::Continuous { .. }))
     })
+}
+
+/// Whether a static ability of a permanent (or an object in the command zone), or an effect of
+/// a resolved spell or ability, may read the cards of a hand, a library or a graveyard: a card
+/// leaving one to be cast may change the permanents then (CR 601.2a).
+pub(crate) fn zones_read_in_play(g: &Game) -> bool {
+    std::thread_local! {
+        /// The answer for each ability, by its uid.
+        static READS: std::cell::RefCell<std::collections::HashMap<u64, bool>> =
+            std::cell::RefCell::new(std::collections::HashMap::new());
+    }
+    let reads = |text: String| {
+        ["Hand", "Hellbent", "Graveyard", "Library"]
+            .iter()
+            .any(|z| text.contains(z))
+    };
+    let ability_reads = |a: &Ability| {
+        let AbilityKind::Static(s) = &a.kind else {
+            return false;
+        };
+        READS.with_borrow_mut(|m| {
+            if m.len() > 50_000 {
+                m.clear();
+            }
+            *m.entry(a.uid).or_insert_with(|| reads(format!("{s:?}")))
+        })
+    };
+    g.battlefield
+        .iter()
+        .chain(g.command.iter())
+        .any(|id| g.obj(*id).chars.abilities.iter().any(ability_reads))
+        || g.effects.iter().any(|e| reads(format!("{e:?}")))
 }
 
 /// Whether a filter of affected objects can match spells.

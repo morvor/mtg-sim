@@ -26,7 +26,7 @@ use crate::eval::Ctx;
 use crate::events::Event;
 use crate::game::Game;
 use crate::keywords::KeywordKind;
-use crate::object::Zone;
+use crate::object::{ObjKind, Zone};
 use crate::types::*;
 use smol_str::SmolStr;
 
@@ -184,7 +184,9 @@ impl KeywordRules for NotedInfo {
             return;
         };
         let new = *new;
-        if !g.is_live(new) || g.obj(new).is_token() {
+        // Not a token, nor a copy (a paradigm spell's copy exiled as it resolves): neither is
+        // a card.
+        if !g.is_live(new) || g.obj(new).kind != ObjKind::Card {
             return;
         }
         let noters: Vec<ObjectId> = g

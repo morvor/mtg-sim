@@ -68,3 +68,7 @@ Not here: 101 (items/mana-payment-question.md) and conjure (deferred by the user
    (wz faq/2003/05-19-scourge-frequently-asked-questions: "Reselecting a target at random doesn't trigger any abilities that trigger on choosing targets").
 8. **93 (kept, against the letter of the rules):** status decided, "Unresolved by Wizards" in the entry, with the user's reason ("otherwise the card would not work"). The strict reading and its sources under Alternatives: 118.3, 118.12, Tabak, Apr 6, 2026
    (3mis3nfjboc2x, 3mis3w5svyk2x), Haese under CI 1392 (Sept 8, 2014).
+
+## Done, Dec 25
+All of it. The user's answers are in the engine (102, 103, 104, and Starving Revenant for 78), 702.16n is fixed with a new provisional entry (`doesnt-remove-auras-exempts-only-those-attached`), and every entry has its sources. 82 and 94 stay provisional.
+Not opened: Stack Exchange (robots.txt) and judgingftw.com (a bot challenge); Tabak's 2024 post named for 85 wasn't found. For the user, if they want: Arixmethes, Slumbering Isle returned as a Zombie (a note in `characteristics-layers.md`'s entry for 104), which they weren't asked about.

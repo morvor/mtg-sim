@@ -328,16 +328,7 @@ library's cards that are entering aren't milled or exiled (614.13b).
    doubles neither): Selesnya Loft Gardens' ruling (2012-06-01), on the same wording,
    "Any -1/-1 counters that are placed on a creature because of wither or infect are
    also not doubled." Wordings without "an effect" (Hardened Scales, Vizier of Remedies)
-   see both; once such an effect has changed how many are put, that replacement effect is
-   what puts them, so Doubling Season applies to them after all, whether they were put as a
-   cost or as the result of damage (614.16: "they also apply if another replacement or
-   prevention effect does so, even if the original event being modified wasn't itself an
-   effect"; Nathan Long, NetRep, July 11, 2018,
-   https://apps.magicjudges.org/forum/topic/44425/; until Dec 25, 2026 it didn't). Of
-   counters several players put (reading 6), an effect puts the parts it was applied to: all
-   of them, or those of the players it asks for (Vorinclex); the others' are still what they
-   were (`by_effect` of a part).
-   (Until nversion-replacement-2 the reference doubled those of noncombat
+   see both. (Until nversion-replacement-2 the reference doubled those of noncombat
    damage; the ruling was found by the comparison.)
 6. **Damage results are aggregated, and counters several players put are one event with a
    part for each player.** The life loss of one player from damage dealt at the same time is
@@ -1104,9 +1095,6 @@ counters:
   the input says. Entries of the same player are added up, entries of 0 dropped, and the rest
   put in the order of the players' ids. If one entry is left, the event is the same as one
   without `parts` and with that `by` and `amount`.
-- The event's `by_effect` is about every part. If it's false, a part may have
-  `"by_effect": true`: an effect puts that player's (reading 5). If all of them do, the event
-  gets it instead, in the output too.
 - Without `parts`, an event is one player's, as before. **Separate `put_counters` events of a
   step are never joined**, whoever puts them: each is an event of its own, to which every
   effect can apply (an effect's several instructions, Winding Constrictor's ruling). A caller

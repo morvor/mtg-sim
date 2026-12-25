@@ -327,7 +327,7 @@ fn strip_introduced(e: Effect) -> Effect {
         Effect::Seq(v) => Effect::seq(
             v.into_iter()
                 .filter(|x| !is_introduced_store(x))
-                .map(strip_introduced)
+                .map(|x| crate::trigger_timing::stripped(x, strip_introduced))
                 .collect(),
         ),
         Effect::If {

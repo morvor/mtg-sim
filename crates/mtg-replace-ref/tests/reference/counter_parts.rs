@@ -396,55 +396,13 @@ fn an_effect_about_who_puts_them_replaces_or_stops_only_those_parts() {
     assert_eq!(out.ignored.len(), 2);
 }
 
-#[test]
-fn only_the_part_an_effect_has_changed_is_put_by_an_effect() {
-    cr!("614.16", "614.5", "616.1f");
-    // P1's and P2's infect creatures put 1 and 3 counters on P0's Wall. Doubling Season ("If
-    // an effect would put ...") doesn't apply to a player's until Vorinclex, P1's, has changed
-    // how many that player puts, and it applies once.
-    let damage = [Event::damage(31, WALL, 1), Event::damage(32, WALL, 3)];
-    let (double, halve, season) = (10, 11, 2);
-    for (order, left) in [
-        ([double, season], [(P1, 1 * 2 * 2), (P2, 1)]),
-        ([halve, season], [(P1, 1 * 2), (P2, 1 * 2)]),
-        ([double, halve], [(P1, 1 * 2 * 2), (P2, 1 * 2)]),
-        ([halve, double], [(P1, 1 * 2 * 2), (P2, 1 * 2)]),
-    ] {
-        let mut s = wall_and(3, "infect");
-        assert_eq!(doubling_season(&mut s, 1, 20, P0).1, season);
-        assert_eq!(vorinclex(&mut s, double, 21, P1), (double, halve));
-        s.step(damage.to_vec());
-        s.script(order.map(pick_effect).to_vec());
-        let out = s.run();
-        assert_eq!(put(&out), vec![left.to_vec()], "{order:?}");
-        assert_eq!(out.applied()[..2], order);
-    }
-    // With an effect on P1's only, P2's are the result of damage to the end.
-    let mut s = wall_and(3, "infect");
-    doubling_season(&mut s, 1, 20, P0);
-    let talent = vorinclex(&mut s, double, 21, P1).0;
-    s.input.effects.retain(|e| e.id != halve);
-    s.step(damage.to_vec());
-    let out = s.run();
-    assert_eq!(out.applied(), vec![talent, season]);
-    assert_eq!(put(&out), vec![vec![(P1, 4), (P2, 3)]]);
-    let part = |by, amount, by_effect| CounterPart {
-        by,
-        amount,
-        by_effect,
-    };
-    let half = [part(P1, 4, true), part(P2, 3, false)];
-    let happened = Event::put_counter_parts(WALL, "-1/-1", &half);
-    assert!(out.events().contains(&&happened), "{:?}", out.events());
-}
-
 /// P0's creature entering with counters, `put` by the players named.
 fn entering(s: &mut S, put: &[(PlayerId, u32)]) {
     s.add(11, P0, Zone::Graveyard, creature_chars("Returning", 4, 4));
     let Event::ZoneChange(mut z) = Event::enter(11, Zone::Graveyard, P0) else {
         unreachable!()
     };
-    let parts = put.iter().map(|&(by, amount)| CounterPart::new(by, amount));
+    let parts = put.iter().map(|&(by, amount)| CounterPart { by, amount });
     z.enter
         .counter_parts
         .insert("+1/+1".into(), parts.collect());
@@ -521,14 +479,14 @@ fn counters_for_the_other_exiled_card_are_a_part() {
     let mut s = mimeoplasm();
     vorinclex(&mut s, 2, 40, P1);
     if let Event::ZoneChange(z) = &mut s.input.steps[0][0] {
-        let part = vec![CounterPart::new(P1, 1)];
-        z.enter.counter_parts.insert("+1/+1".into(), part);
+        let part = CounterPart { by: P1, amount: 1 };
+        z.enter.counter_parts.insert("+1/+1".into(), vec![part]);
     }
     s.script(vec![yes(), pick_object(20)]);
     let out = s.run();
     let enter = entered(&out, 10).enter;
     assert_eq!(enter.copy_of, Some(20));
-    let parts = [(P0, 2), (P1, 2)].map(|(by, amount)| CounterPart::new(by, amount));
+    let parts = [(P0, 2), (P1, 2)].map(|(by, amount)| CounterPart { by, amount });
     assert_eq!(enter.counter_parts["+1/+1"], parts);
     assert_eq!(count(&out, Target::Object(10), "+1/+1"), 4);
 }
@@ -553,7 +511,7 @@ fn json_forms_of_parts() {
     assert_eq!(
         out["groups"][0][0],
         serde_json::json!({"kind": "put_counters", "target": {"object": 10}, "counter": "-1/-1",
-            "amount": 3, "by_effect": true, "by": null,
+            "amount": 3, "by_effect": false, "by": null,
             "parts": [{"by": 1, "amount": 2}, {"by": 2, "amount": 1}]})
     );
     assert_eq!(out["decisions"][0]["kind"], "counter_part");

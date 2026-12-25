@@ -360,10 +360,14 @@ pub struct EventInfo {
     /// "whenever a land enters without being played"): see `kw::trigger_event_causes`.
     #[serde(default)]
     pub cause: Option<crate::events::MoveCause>,
-    /// For counters being put on something, the kind ("put the same number and kind of
-    /// counters on ~").
+    /// For counters being put on something, how many of each kind ("put the same number and
+    /// kind of counters on ~", "put one of each of those kinds of counters on ..."): every
+    /// kind put on it at the same time, for a "one or more counters" trigger (CR 603.2c).
     #[serde(default)]
-    pub counter_kind: Option<CounterKind>,
+    pub counters: Vec<(CounterKind, u32)>,
+    /// For counters put on a player, that player (`player` is the one who put them).
+    #[serde(default)]
+    pub recipient: Option<PlayerId>,
     /// For a permanent becoming tapped: it was tapped by being declared as an attacker
     /// (CR 508.1f; "if it isn't being declared as an attacker").
     #[serde(default)]
@@ -638,6 +642,11 @@ pub struct GameObject {
     /// 608.2h).
     #[serde(default)]
     pub unattached_while: Option<ObjectId>,
+    /// The timestamp it got as it became attached to what it's attached to; what became
+    /// attached at the same moment, whose timestamps follow one another (CR 613.7m), has the
+    /// earliest of theirs ([`crate::attach::attached_simultaneously`]).
+    #[serde(default)]
+    pub attached_since: Timestamp,
     pub timestamp: Timestamp,
     /// Hasn't been continuously controlled since its controller's most recent turn began
     /// (CR 302.6 "summoning sickness").
@@ -882,6 +891,7 @@ impl GameObject {
             attached_to: None,
             last_attached_to: None,
             unattached_while: None,
+            attached_since: 0,
             timestamp: 0,
             summoning_sick: true,
             control_since: 0,

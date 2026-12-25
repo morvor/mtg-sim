@@ -401,10 +401,7 @@ fn done_cond(e: &Effect) -> Option<Condition> {
         // those another player drew instead ("that player skips that draw and you draw a
         // card": the player didn't draw).
         Effect::Draw { .. } => Some(Condition::Compare(
-            Value::CountSel(Box::new(Sel::Matching(
-                Box::new(Sel::Var(crate::draw_rules::DRAWN_THIS_WAY)),
-                Filter::OwnedBy(PlayerRel::Iterated),
-            ))),
+            crate::draw_rules::drew_this_way(PlayerRel::Iterated),
             Cmp::Ge,
             Value::c(1),
         )),

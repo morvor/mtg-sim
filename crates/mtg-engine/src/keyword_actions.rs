@@ -13,6 +13,20 @@ use crate::eval::Ctx;
 use crate::game::Game;
 use crate::types::*;
 
+impl Game {
+    /// Each of these creatures fought (CR 701.14a), at the same time.
+    pub(crate) fn emit_fought(&mut self, creatures: &[ObjectId]) {
+        for &c in creatures {
+            self.emit(crate::events::Event::Custom {
+                name: FOUGHT.into(),
+                player: Some(self.obj(c).controller),
+                obj: Some(c),
+                amount: 0,
+            });
+        }
+    }
+}
+
 pub fn perform(
     g: &mut Game,
     action: KeywordAction,
