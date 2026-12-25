@@ -4575,7 +4575,7 @@ impl Game {
             si.cast.life_paid += paid.life;
             si.cast.loyalty_removed = paid.loyalty_removed;
         }
-        crate::noted_mana::choose_type(self, id, src, act);
+        crate::noted_mana::choose_paid(self, id, src, act);
         self.saved_ctx.insert(id, ctx.clone());
         // Amounts to divide that the costs set (CR 601.2d, 601.2h).
         self.divide_after_costs(id)?;

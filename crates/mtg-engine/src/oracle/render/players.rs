@@ -1932,6 +1932,20 @@ impl Renderer<'_> {
                 let n = self.noun(f, num);
                 format!("{q} {n}")
             }
+            // "each player who controls the most creatures": as many as the greatest number a
+            // player controls, and one at least.
+            (Cmp::Ge, Value::Max(one, most))
+                if matches!(one.as_ref(), Value::Const(1))
+                    && matches!(most.as_ref(), Value::OverPlayers(AggOp::Max, ..)) =>
+            {
+                let m = self.value(most);
+                let n = self.noun(f, Num::Many);
+                if m.starts_with("the greatest number of ") {
+                    format!("the most {n}")
+                } else {
+                    format!("at least one of the {n} and at least as many as {m}")
+                }
+            }
             (c, other) => {
                 // "more lands than you": than the number of those the player controls.
                 let conj = |f: &Filter| -> Vec<Filter> {
@@ -1962,11 +1976,6 @@ impl Renderer<'_> {
                 match c {
                     Cmp::Gt => format!("more {n} than {v}"),
                     Cmp::Lt => format!("fewer {n} than {v}"),
-                    // "each player who controls the most creatures": at least as many as
-                    // the greatest number a player controls.
-                    Cmp::Ge if v.starts_with("the greatest number of ") => {
-                        format!("{{alt:at least as many {n} as {v}|the most {n}}}")
-                    }
                     Cmp::Ge => format!("at least as many {n} as {v}"),
                     Cmp::Le => format!("no more {n} than {v}"),
                     Cmp::Eq => format!("the same number of {n} as {v}"),

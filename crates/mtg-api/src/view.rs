@@ -389,6 +389,10 @@ pub struct StackObjectView {
     /// Readable names of the targets, in the same order (flattened).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub target_names: Vec<String>,
+    /// For an ability that notes the mana spent to pay its activation cost (Jeweled Amulet, Ice
+    /// Cauldron): the types of the mana it will note, as its controller said as they paid.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub notes_mana: Vec<String>,
     #[serde(default, skip_serializing_if = "is_false")]
     pub face_down: bool,
     /// For a spell: its characteristics as the viewer sees them.
@@ -468,6 +472,7 @@ pub fn stack_object_view(g: &Game, viewer: Viewer, id: ObjectId) -> StackObjectV
             x: si.x.or(si.cast.x),
             targets,
             target_names,
+            notes_mana: vec![],
             face_down: o.face_down,
             card: Some(object_view(g, viewer, id)),
         },
@@ -490,6 +495,11 @@ pub fn stack_object_view(g: &Game, viewer: Viewer, id: ObjectId) -> StackObjectV
                 x: si.x,
                 targets,
                 target_names,
+                notes_mana: mtg_engine::noted_mana::to_be_noted(g, id)
+                    .unwrap_or_default()
+                    .iter()
+                    .map(|t| format!("{t:?}"))
+                    .collect(),
                 face_down: false,
                 card: None,
             }
