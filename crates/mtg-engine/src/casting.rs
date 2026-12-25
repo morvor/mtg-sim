@@ -6106,10 +6106,12 @@ impl Game {
                 return Some(Vec::new());
             }
         }
-        let plan = crate::mana_abilities::plan_payment_by(self, p, &m, &spend, reserve)?;
         if spend.cost_needs[0].count == 0 {
-            return Some(Vec::new());
+            // (Whichever payment it is.)
+            let payable = crate::mana_abilities::payable_by(self, p, &m, &spend, reserve);
+            return payable.then(Vec::new);
         }
+        let plan = crate::mana_abilities::plan_payment_by(self, p, &m, &spend, reserve)?;
         let left = crate::mana_abilities::left_for_needs(self, &plan, &spend);
         left.into_iter().next()
     }
