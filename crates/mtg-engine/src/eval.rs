@@ -1107,15 +1107,9 @@ impl Game {
             Filter::Other => ctx.source.is_none_or(|s| s != id && self.current(s) != id),
             Filter::In(sel) => self.eval_sel(sel, ctx).contains(&Entity::Object(id)),
             // CR 400.7c, 609.7a: a chosen permanent spell is also the permanent it becomes as
-            // it resolves (which has a record of how it was cast; the card of a countered
-            // one that Desertion puts onto the battlefield hasn't).
-            Filter::Objects(v) => v.iter().any(|x| {
-                *x == id
-                    || (self.obj(*x).zone == Zone::Stack
-                        && o.zone == Zone::Battlefield
-                        && o.cast.is_some()
-                        && self.current(*x) == id)
-            }),
+            // it resolves (not the card of a countered one that Desertion puts onto the
+            // battlefield, nor of one that's cast again).
+            Filter::Objects(v) => v.iter().any(|x| *x == id || self.is_permanent_of(id, *x)),
             Filter::AttachedToSource => ctx.source.is_some_and(|s| {
                 let src = self.obj(s);
                 src.attached_to == Some(Entity::Object(id))
