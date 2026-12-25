@@ -908,6 +908,29 @@ fn lifestream_blessing_uses_the_greatest_power_as_it_was_cast() {
     assert_eq!(t.life(P0), 20, "not cast from exile");
 }
 
+/// A copy isn't cast, and has the X of the spell it copies.
+#[test]
+fn a_copy_of_lifestreams_blessing_draws_as_many_cards() {
+    cr!("707.10", "601.2i");
+    ruling!(
+        "Twincast",
+        "If the spell that's copied has an X whose value was determined as it was cast, the copy will have the same value of X."
+    );
+    let mut t = TestGame::new(2);
+    t.lands(P0, "Forest", 6);
+    t.lands(P0, "Island", 2);
+    let bears = t.battlefield(P0, "Grizzly Bears");
+    let blessing = t.hand(P0, "Lifestream's Blessing");
+    let twincast = t.hand(P0, "Twincast");
+    t.set_step(P0, Step::PrecombatMain);
+    t.cast(P0, blessing).go();
+    t.g.destroy(bears, None);
+    let spell = t.g.current(blessing);
+    t.cast(P0, twincast).target(spell).go();
+    t.resolve_all();
+    assert_eq!(t.hand_size(P0), 2 + 2);
+}
+
 #[test]
 fn lukka_draws_two_instead_if_a_creature_card_was_discarded() {
     cr!("608.2c");

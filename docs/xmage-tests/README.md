@@ -40,6 +40,12 @@ A pass, on the other hand, must mean something. Besides a check that doesn't hol
 - an answer isn't one the question allows (the engine would quietly answer something else);
 - nothing of it is checked, unless everything it does happened, every question asked has its answer and every answer its question.
 
+An ability a test names by the beginning of its text is the one with that text, never another that only costs the same. "Can be played" means that it can be finished, targets, costs and all. A power and
+toughness of 0/0 is also how a test says that something has none (208.3).
+
+A card counts under the names it has where it is: in a graveyard not by its back face's or its Adventure's name, and a Room with both doors unlocked only by its whole name. A token may be called by
+its subtypes alone ("Goblin" for a Goblin Token).
+
 And a pass says what the test asked for that the game had no use for (`open`, below): an answer nobody asked for (the other engine asks
 more: often a choice with one candidate, or whether to do something and then to what), an attack or block the rules don't allow (some
 tests try one on purpose), a check that nothing has a name, or can be done, that nothing in the game has (a typing error in the test,
