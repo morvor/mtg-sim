@@ -105,8 +105,9 @@ fn fields(path: &str) -> String {
 
 /// A form by its outermost name.
 fn head(j: &J) -> String {
-    // (A type, a negated quality and a named hook say more than their variant.)
-    for v in ["Type", "Not", "Custom"] {
+    // (A type, a zone, whose something is, a negated quality and a named hook say more than
+    // their variant.)
+    for v in ["Type", "InZone", "ControlledBy", "OwnedBy", "Not", "Custom"] {
         if let Some(x) = j.get(v).filter(|x| *x != &J::Null && !x.is_array()) {
             let x: String = head(x).chars().take(50).collect();
             return format!("{v}:{}", x.replace(['\t', '\n'], " "));
@@ -121,8 +122,17 @@ fn head(j: &J) -> String {
     }
 }
 
-/// What changed, in a word or two: "Creature -> Land", "without Subtype".
+/// What changed, in a word or two: "Creature -> Land", "without Subtype", "with Tapped".
 fn change(from: &J, to: &J) -> String {
+    let qualities = |j: &J| match j.get("And") {
+        Some(J::Array(all)) => all.clone(),
+        _ => vec![j.clone()],
+    };
+    if let Some((more, others)) = qualities(to).split_last() {
+        if to.get("And").is_some() && *others == qualities(from) {
+            return format!("with {}", head(more));
+        }
+    }
     if let (J::Array(a), J::Array(b)) = (from, to) {
         if let Some(i) = (0..a.len()).find(|i| b.get(*i) != a.get(*i)) {
             return if a.len() > b.len() {
@@ -301,6 +311,12 @@ struct Options {
     set: Vec<(String, String)>,
 }
 
+/// The number after an option.
+fn number<T: std::str::FromStr>(option: &str, s: &str) -> T {
+    s.parse()
+        .unwrap_or_else(|_| panic!("{option} wants a number, not {s:?}"))
+}
+
 fn parse(args: &[String]) -> Options {
     let mut o = Options {
         card: None,
@@ -324,18 +340,37 @@ fn parse(args: &[String]) -> Options {
                 let t = std::fs::read_to_string(&p).unwrap_or_else(|e| panic!("{p}: {e}"));
                 o.names = Some(t.lines().map(|l| l.trim().to_lowercase()).collect());
             }
-            "--sample" => o.sample = next().parse().ok(),
-            "--seed" => o.seed = next().parse().ok(),
-            "--minutes" => o.minutes = next().parse().ok(),
-            "--jobs" => o.jobs = next().parse().unwrap_or(2).max(1),
-            "--limit" => o.limit = next().parse().unwrap_or(60),
+            "--sample" => o.sample = Some(number(a, &next())),
+            "--seed" => o.seed = Some(number(a, &next())),
+            "--minutes" => o.minutes = Some(number(a, &next())),
+            "--jobs" => o.jobs = number::<usize>(a, &next()).max(1),
+            "--limit" => o.limit = number(a, &next()),
             "--write" => o.write = Some(next()),
             "--set" => o.set.push((next(), next())),
             "--explained" => o.explained = true,
-            _ => {}
+            "roundtrip" | "--mutate" => {}
+            _ => panic!("roundtrip --mutate has no option {a}"),
         }
     }
+    assert!(
+        o.set.is_empty() || o.card.is_some(),
+        "--set wants the --card to change"
+    );
     o
+}
+
+/// The names given that aren't cards of the pool.
+fn unknown(o: &Options) -> Vec<&str> {
+    let pool: HashSet<String> = mtg_data::cards()
+        .iter()
+        .filter(|c| counted(c))
+        .map(|c| c.name.to_lowercase())
+        .collect();
+    let names = o.names.iter().flatten().chain(&o.card);
+    names
+        .filter(|n| !n.is_empty() && !pool.contains(*n))
+        .map(String::as_str)
+        .collect()
 }
 
 /// The pool's cards the options name, in the order to go through them.
@@ -368,8 +403,11 @@ fn show(o: &Options) {
             let (Some(fi), Some(ai)) = (at(0), at(1)) else {
                 panic!("a path starts with the face and the ability: {path}");
             };
-            let mut j = serde_json::to_value(def.faces[fi].chars.abilities[ai].as_ref())
-                .expect("an ability is JSON");
+            let face = def.faces.get(fi);
+            let Some(ability) = face.and_then(|f| f.chars.abilities.get(ai)) else {
+                panic!("{} has no ability {fi}.{ai}", c.name);
+            };
+            let mut j = serde_json::to_value(ability.as_ref()).expect("an ability is JSON");
             *node_mut(&mut j, &p[2..]).unwrap_or_else(|| panic!("no node {path}")) =
                 serde_json::from_str(to).unwrap_or_else(|_| J::String(to.clone()));
             let a = serde_json::from_value(j).expect("still an ability");
@@ -379,47 +417,46 @@ fn show(o: &Options) {
     }
 }
 
+/// What the changes of the cards came to.
 #[derive(Default)]
 struct Totals {
     cards: usize,
     tried: usize,
     survivors: Vec<Survivor>,
+    /// Named cards that don't pass the round trip themselves.
+    failing: Vec<&'static str>,
+    /// How many cards there was no time to look at.
+    left: usize,
 }
 
 /// Goes through the cards until there are `sample` that pass, none is left or time is up.
-fn mutate_all(o: &Options, kinds: &[Explained]) -> (Totals, usize) {
+fn mutate_all(o: &Options, kinds: &[Explained]) -> Totals {
     let cards = chosen(o);
     let until = o
         .minutes
         .map(|m| Instant::now() + Duration::from_secs(60 * m));
-    let (next, taken) = (AtomicUsize::new(0), AtomicUsize::new(0));
+    let (next, passing) = (AtomicUsize::new(0), AtomicUsize::new(0));
+    let enough = |n: usize| o.sample.is_some_and(|s| n >= s);
     let work = || {
-        let mut t = Totals::default();
-        loop {
-            if until.is_some_and(|u| Instant::now() >= u)
-                || o.sample.is_some_and(|n| taken.load(Ordering::Relaxed) >= n)
-            {
-                break;
-            }
+        let mut done = Vec::new();
+        while !until.is_some_and(|u| Instant::now() >= u)
+            && !enough(passing.load(Ordering::Relaxed))
+        {
             let i = next.fetch_add(1, Ordering::Relaxed);
             let Some(c) = cards.get(i) else { break };
             if i % 2000 == 0 && i > 0 {
                 eprintln!("{i} of {}", cards.len());
             }
-            if let Some((tried, s)) = of_card(&CardDef::from_scryfall(c), kinds) {
-                taken.fetch_add(1, Ordering::Relaxed);
-                t.cards += 1;
-                t.tried += tried;
-                t.survivors.extend(s);
-            }
+            let r = of_card(&CardDef::from_scryfall(c), kinds);
+            passing.fetch_add(r.is_some().into(), Ordering::Relaxed);
+            done.push((i, r));
         }
-        t
+        done
     };
     // Panics of the renderer are counted out in `of_card`; their messages say nothing here.
     let hook = std::panic::take_hook();
     std::panic::set_hook(Box::new(|_| {}));
-    let mut all = Totals::default();
-    std::thread::scope(|s| {
+    let mut done: Vec<(usize, Option<(usize, Vec<Survivor>)>)> = std::thread::scope(|s| {
         let threads: Vec<_> = (0..o.jobs)
             .map(|_| {
                 std::thread::Builder::new()
@@ -428,27 +465,49 @@ fn mutate_all(o: &Options, kinds: &[Explained]) -> (Totals, usize) {
                     .expect("thread")
             })
             .collect();
-        for t in threads {
-            let t = t.join().expect("a worker");
-            all.cards += t.cards;
-            all.tried += t.tried;
-            all.survivors.extend(t.survivors);
-        }
+        threads
+            .into_iter()
+            .flat_map(|t| t.join().expect("a worker"))
+            .collect()
     });
     std::panic::set_hook(hook);
+    // The threads can go through some cards more than the sample: the first ones count,
+    // whichever thread was done first.
+    done.sort_by_key(|(i, _)| *i);
+    let left = cards.len() - done.len();
+    let mut all = Totals::default();
+    for (i, r) in done {
+        if enough(all.cards) {
+            break;
+        }
+        match r {
+            Some((tried, s)) => {
+                all.cards += 1;
+                all.tried += tried;
+                all.survivors.extend(s);
+            }
+            None if o.card.is_some() || o.names.is_some() => all.failing.push(&cards[i].name),
+            None => {}
+        }
+    }
+    if !enough(all.cards) {
+        all.left = left;
+    }
     all.survivors
         .sort_by(|a, b| (&a.card, &a.path).cmp(&(&b.card, &b.path)));
-    let left = cards.len().saturating_sub(next.load(Ordering::Relaxed));
-    (all, left)
+    all
 }
 
 pub fn run(args: &[String]) {
     let o = parse(args);
+    for n in unknown(&o) {
+        println!("not a card of the pool: {n}");
+    }
     if !o.set.is_empty() {
         return show(&o);
     }
     let kinds = explained_kinds();
-    let (all, left) = mutate_all(&o, &kinds);
+    let all = mutate_all(&o, &kinds);
     let count = |same: Option<bool>| {
         let is = |s: &&Survivor| s.explained.map(|i| kinds[i].same) == same;
         all.survivors.iter().filter(is).count()
@@ -462,8 +521,14 @@ pub fn run(args: &[String]) {
         count(Some(false)),
         count(None),
     );
-    if left > 0 {
-        println!("{left} cards of the pool weren't looked at");
+    if !all.failing.is_empty() {
+        println!(
+            "not changed, since they don't pass: {}",
+            all.failing.join("; ")
+        );
+    }
+    if all.left > 0 {
+        println!("no time to look at {} cards of the pool", all.left);
     }
     for (i, k) in kinds.iter().enumerate() {
         let n = all

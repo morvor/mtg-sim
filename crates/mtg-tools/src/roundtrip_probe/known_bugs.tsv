@@ -109,3 +109,11 @@
 87	Rose Noble	ast	{"Subtype":"Doctor"},"Spell"	{"Subtype":"Doctor"},"Spell",{"Custom":"dig:card with doctor's companion"}
 87	There's Coffee in that Nebula	ast	{"Subtype":"Plains"},"Card"	{"Subtype":"Plains"},"Card",{"ManaValue":["Le",{"Const":3}]}
 88	Author of Shadows	ast	"GrantPlayPermission":{"duration":"Permanent","free":false,"what":{"Var":4440}	"GrantPlayPermission":{"duration":"Permanent","free":false,"what":{"Var":0}
+89	Command the Stage	ast	{"ControlledBy":"You"},{"Not":{"In":{"Var":1}}}	{"ControlledBy":"You"},"Other"
+89	Dark Dabbling	ast	{"ControlledBy":"You"},{"Not":{"In":{"Target":0}}}	{"ControlledBy":"You"}
+90	Next of Kin	ast	{"Or":[{"And":[{"InZone":"Hand"},{"OwnedBy":"You"}]},{"InZone":"Command"}]}	{"InZone":"Hand"},{"OwnedBy":"You"},{"InZone":"Command"}
+91	Ral Zarek, Guest Lecturer	ast	"FlipCoins":{"call":false	"FlipCoins":{"call":true
+92	Reincarnation	ast	{"InZone":"Graveyard"},{"OwnedByPlayer":{"OwnerOf":"TriggerLki"}} && "controller":{"OwnerOf":"TriggerLki"}	{"InZone":"Graveyard"} && "controller":{"OwnerOf":{"Choose":{"chooser":"You","count":{"Const":1},"filter":{"And":[{"Type":"Creature"},"Card",{"InZone":"Graveyard"}]},"store":null,"up_to":false}}}
+93	Dark Apostle	ast	{"And":[{"Not":{"Type":"Creature"}},"Spell"]}	{"And":[{"Not":{"Type":"Creature"}},"Card","Spell"]}
+93	Valley Floodcaller	ast	"FlashPermission":{"what":{"Not":{"Type":"Creature"}}	"FlashPermission":{"what":{"And":[{"Not":{"Type":"Creature"}},"Card"]}
+94	Breath of Fury	ast	"cond":{"And":["PrevHappened",{"SelNonEmpty":{"Var":9}}]}	"cond":"PrevHappened"

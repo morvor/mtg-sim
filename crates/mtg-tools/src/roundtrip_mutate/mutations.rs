@@ -57,7 +57,8 @@ const GROUPS: &[&[&str]] = &[
         "Stack",
         "Command",
     ],
-    &["Top", "Bottom", "BottomRandom", "Shuffle", "Any"],
+    &["Top", "Bottom", "BottomRandom", "Shuffled"],
+    &["No", "After", "Before"],
     // Qualities.
     &[
         "Any",
@@ -69,11 +70,19 @@ const GROUPS: &[&[&str]] = &[
         "Untapped",
         "Attacking",
         "Blocking",
+        "Blocked",
+        "Unblocked",
+        "Enchanted",
+        "Equipped",
+        "Modified",
+        "FaceDown",
         "Other",
         "Source",
         "PermanentCard",
         "Colorless",
+        "Monocolored",
         "Multicolored",
+        "Historic",
         "Commander",
         "Copy",
         "DiedThisTurn",
@@ -84,11 +93,33 @@ const GROUPS: &[&[&str]] = &[
         "EndOfTurn",
         "Permanent",
         "UntilYourNextTurn",
-        "EndOfGame",
+        "UntilEndOfYourNextTurn",
+        "ThisTurn",
         "EndOfCombat",
-        "Forever",
         "WhileSourceOnBattlefield",
+        "WhileYouControlSource",
+        "UntilSourceLeavesBattlefield",
     ],
+    // When: a step, and when an ability can be activated.
+    &[
+        "Upkeep",
+        "Draw",
+        "PrecombatMain",
+        "BeginningOfCombat",
+        "EndOfCombat",
+        "PostcombatMain",
+        "End",
+    ],
+    &[
+        "Instant",
+        "Sorcery",
+        "YourTurn",
+        "OpponentsTurn",
+        "YourUpkeep",
+        "Combat",
+    ],
+    // Who chooses the modes.
+    &["Controller", "Opponent", "Random"],
     // Conditions.
     &[
         "Always",
@@ -110,11 +141,32 @@ const GROUPS: &[&[&str]] = &[
         "Sorcery",
         "Battle",
     ],
-    &["Power", "Toughness", "ManaValue"],
+    &["Power", "Toughness", "PowerOrToughness", "ManaValue"],
+    &[
+        "CardTypes",
+        "CreatureTypes",
+        "Colors",
+        "ManaValues",
+        "Names",
+    ],
     &["Max", "Min", "Sum"],
     // Numbers.
     &["EventAmount", "X", "Prev", "TimesResolvedThisTurn"],
+    &["Events", "Amount", "Players"],
 ];
+
+/// Qualities that a description is given one of, which its text doesn't have.
+fn more_qualities() -> [J; 7] {
+    [
+        json!("Other"),
+        json!("Tapped"),
+        json!("Token"),
+        json!({"Not": "Token"}),
+        json!({"ControlledBy": "You"}),
+        json!({"OwnedBy": "You"}),
+        json!({"InZone": "Graveyard"}),
+    ]
+}
 
 /// What an empty field may hold.
 const FILLS: &[&str] = &[
@@ -130,6 +182,7 @@ const FILLS: &[&str] = &[
     "PrevHappened",
     "EndOfTurn",
     "This",
+    "Once",
     "+1/+1",
 ];
 
@@ -216,10 +269,30 @@ pub fn of_node(j: &J, vars: &BTreeSet<u64>) -> Vec<J> {
             ]);
         }
     }
+    if is_description(j) {
+        let all = match j.get("And") {
+            Some(J::Array(v)) => v.clone(),
+            _ => vec![j.clone()],
+        };
+        out.extend(more_qualities().map(|q| {
+            let mut all = all.clone();
+            all.push(q);
+            json!({ "And": all })
+        }));
+    }
     if !j.is_null() {
         out.push(J::Null);
     }
     out
+}
+
+/// Whether the node can be the description of a class of objects.
+fn is_description(j: &J) -> bool {
+    match j {
+        J::String(s) => ["Any", "Card", "Permanent", "Spell", "Token"].contains(&s.as_str()),
+        J::Object(m) => m.len() == 1 && m.keys().all(|k| QUALITIES.contains(&k.as_str())),
+        _ => false,
+    }
 }
 
 /// The changes of a variant `k` with the payload `x`.
@@ -411,9 +484,9 @@ fn canonical_node(j: &J) -> J {
                     return json!({ k: v });
                 }
                 // At most none is none.
-                if let ("Compare", [n, op, zero]) = (k.as_str(), v.as_slice()) {
+                if let ("Compare" | "Controls", [n, op, zero]) = (k.as_str(), v.as_slice()) {
                     if op == "Le" && *zero == json!({"Const": 0}) {
-                        return json!({"Compare": [canonical_node(n), "Eq", zero]});
+                        return json!({ k: [canonical_node(n), "Eq", zero] });
                     }
                 }
             }
@@ -562,6 +635,32 @@ fn qualities(k: &str, v: &[J]) -> J {
             None
         };
         all.retain(|x| x != "Any" && x != "Always" && x.as_str() != implied.or(Some("Any")));
+        // What each of the alternatives says already, as "~ or another creature you control"
+        // does (the source is controlled by "you", CR 109.5).
+        let says = |one: &J, q: &J| {
+            let all = one.get("And").and_then(J::as_array);
+            one == q
+                || all.is_some_and(|a| a.contains(q))
+                || one == "Source" && *q == json!({"ControlledBy": "You"})
+        };
+        let either: Vec<Vec<J>> = all
+            .iter()
+            .filter_map(|x| x.get("Or")?.as_array().cloned())
+            .filter(|v| !v.is_empty())
+            .collect();
+        all.retain(|q| !either.iter().any(|v| v.iter().all(|one| says(one, q))));
+        // A card in a graveyard, hand, library or exile has no controller: its owner is asked
+        // for instead (CR 108.4a).
+        if ["Exile", "Graveyard", "Hand", "Library"]
+            .iter()
+            .any(|z| all.contains(&json!({ "InZone": z })))
+        {
+            let owners: Vec<J> = all
+                .iter()
+                .filter_map(|x| x.get("OwnedBy").cloned())
+                .collect();
+            all.retain(|x| !x.get("ControlledBy").is_some_and(|c| owners.contains(c)));
+        }
     }
     all.sort_by_key(J::to_string);
     all.dedup();
