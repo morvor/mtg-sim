@@ -35,6 +35,14 @@ impl Agent for Recorder {
             .push((g.turn.number, self.inner.player, p, d.clone()));
         self.inner.decide(g, p, d)
     }
+
+    fn only_choice(&mut self, g: &Game, p: PlayerId, d: &Decision) {
+        self.log
+            .lock()
+            .unwrap()
+            .push((g.turn.number, self.inner.player, p, d.clone()));
+        self.inner.only_choice(g, p, d);
+    }
 }
 
 /// A game of `n` players whose agents record who made each decision.

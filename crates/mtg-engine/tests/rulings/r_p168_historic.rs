@@ -794,7 +794,7 @@ fn port_town_put_onto_the_battlefield_tapped_stays_tapped() {
     assert!(t.obj_now(town).tapped);
     // Port Town's reveal was offered, with the Island, and the Island was revealed (it
     // stays in hand).
-    assert!(t.asked()[from..].iter().any(|(_, d)| matches!(
+    assert!(t.offered_since(from).iter().any(|(_, d)| matches!(
         d,
         Decision::ChooseEntities { source: Some(s), candidates, .. }
             if *s == in_hand && candidates == &vec![obj(island)]

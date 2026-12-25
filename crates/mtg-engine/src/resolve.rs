@@ -176,7 +176,8 @@ impl Game {
             Effect::May { effect, .. }
                 if matches!(
                     &**effect,
-                    Effect::CastCard { optional: true, .. } | Effect::PlayCard { optional: true, .. }
+                    Effect::CastCard { optional: true, .. }
+                        | Effect::PlayCard { optional: true, .. }
                 ) =>
             {
                 self.exec(effect, ctx);

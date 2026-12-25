@@ -53,7 +53,7 @@ fn chosen_sources_arent_targeted_and_are_chosen_as_it_resolves() {
             }
             activate(&mut t, P0, perm, 0, &[]);
         }
-        let asked_before: Vec<_> = t.asked()[from..].to_vec();
+        let asked_before: Vec<_> = t.offered_since(from).to_vec();
         assert!(
             !asked_before.iter().any(|(_, d)| matches!(
                 d,
@@ -63,7 +63,8 @@ fn chosen_sources_arent_targeted_and_are_chosen_as_it_resolves() {
         );
         t.answer_choose(P0, &[obj(src)]);
         t.resolve_all();
-        let chose = t.asked()[from..]
+        let chose = t
+            .offered_since(from)
             .iter()
             .any(|(_, d)| matches!(d, Decision::ChooseEntities { .. }));
         assert!(chose, "{card}: chosen as it resolved");

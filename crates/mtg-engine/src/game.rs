@@ -1535,6 +1535,20 @@ impl Game {
         answer
     }
 
+    /// Tells a player's agent of a decision with one possible answer, which isn't asked
+    /// ([`Agent::only_choice`]).
+    fn only_choice(&mut self, player: PlayerId, decision: Decision) {
+        if self.dirty {
+            self.recompute();
+        }
+        let player = crate::multiplayer::substitute_chooser(self, player, &decision);
+        let decider = crate::player_control::decider(self, player);
+        let agents = self.agents.clone();
+        if let Ok(mut guard) = agents.0.lock() {
+            guard[decider.idx()].only_choice(self, player, &decision);
+        };
+    }
+
     /// Asks a yes/no question; `Default` answers `default`.
     pub fn ask_yes_no(
         &mut self,
@@ -1601,6 +1615,14 @@ impl Game {
             return vec![];
         }
         if min as usize == candidates.len() {
+            let decision = Decision::ChooseEntities {
+                source,
+                prompt: prompt.to_string(),
+                candidates: candidates.clone(),
+                min,
+                max: most,
+            };
+            self.only_choice(player, decision);
             return candidates;
         }
         self.ask_which_entities(player, source, prompt, candidates, min, (most, max))
@@ -1737,6 +1759,13 @@ impl Game {
     ) -> i64 {
         // One possible number is no choice (register `questions-only-for-a-choice`).
         if max <= min {
+            let decision = Decision::ChooseNumber {
+                source,
+                prompt: prompt.to_string(),
+                min,
+                max: min,
+            };
+            self.only_choice(player, decision);
             return min;
         }
         match self.ask(

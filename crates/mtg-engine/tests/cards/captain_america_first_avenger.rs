@@ -25,6 +25,16 @@ impl Agent for WatchDivision {
         }
         self.inner.decide(g, p, d)
     }
+
+    fn only_choice(&mut self, g: &Game, p: PlayerId, d: &Decision) {
+        if matches!(d, Decision::Divide { .. }) {
+            let paid = g
+                .permanents()
+                .any(|o| o.tapped || o.chars.has_subtype("Equipment") && o.attached_to.is_none());
+            self.paid.lock().unwrap().push(paid);
+        }
+        self.inner.only_choice(g, p, d);
+    }
 }
 
 /// Captain America with `equipment` attached, and {3}. Returns (Captain America, the

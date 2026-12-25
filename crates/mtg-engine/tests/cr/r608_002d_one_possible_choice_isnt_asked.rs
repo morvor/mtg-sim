@@ -35,7 +35,9 @@ fn a_player_with_one_creature_isnt_asked_which_to_sacrifice() {
     supported(&["Diabolic Edict"]);
     for creatures in [1, 2] {
         let mut t = TestGame::new(2);
-        let all: Vec<_> = (0..creatures).map(|_| t.battlefield(P1, "Memnite")).collect();
+        let all: Vec<_> = (0..creatures)
+            .map(|_| t.battlefield(P1, "Memnite"))
+            .collect();
         t.lands(P0, "Swamp", 2);
         let edict = t.hand(P0, "Diabolic Edict");
         let from = t.asked().len();
@@ -61,7 +63,11 @@ fn a_player_who_discards_their_whole_hand_orders_the_cards_only_once() {
             .count()
     };
     // Mind Rot, with two cards in hand.
-    supported(&["Mind Rot", "Raffine's Informant", "Jin-Gitaxias, Core Augur"]);
+    supported(&[
+        "Mind Rot",
+        "Raffine's Informant",
+        "Jin-Gitaxias, Core Augur",
+    ]);
     let mut t = TestGame::new(2);
     for c in ["Shock", "Opt"] {
         t.hand(P0, c);
@@ -115,16 +121,19 @@ fn the_order_of_objects_that_must_all_be_chosen_is_asked_where_it_matters() {
         t.answer_choose(P0, &wanted);
         let from = t.asked().len();
         let cards = vec![shock, opt];
-        let got = t.g.ask_objects_in_order(P0, None, "Choose cards", cards, 2, 2);
+        let got =
+            t.g.ask_objects_in_order(P0, None, "Choose cards", cards, 2, 2);
         let got: Vec<_> = got.into_iter().map(Entity::Object).collect();
         assert_eq!(got, wanted);
         assert_eq!(choices(&t, P0, from), vec![all.to_vec()]);
     }
     // One card can't be ordered, nor is anything asked where the order doesn't matter.
     let from = t.asked().len();
-    let got = t.g.ask_objects_in_order(P0, None, "Choose a card", vec![opt], 1, 1);
+    let got =
+        t.g.ask_objects_in_order(P0, None, "Choose a card", vec![opt], 1, 1);
     assert_eq!(got, vec![opt]);
-    let got = t.g.ask_objects(P0, None, "Choose cards", vec![shock, opt], 2, 2);
+    let got =
+        t.g.ask_objects(P0, None, "Choose cards", vec![shock, opt], 2, 2);
     assert_eq!(got, vec![shock, opt]);
     // "Up to one" and "any number of" are choices with one candidate, too.
     assert_eq!(choices(&t, P0, from), Vec::<Vec<Entity>>::new());

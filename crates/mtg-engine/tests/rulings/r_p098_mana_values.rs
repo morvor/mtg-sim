@@ -17,7 +17,8 @@ fn obj(id: ObjectId) -> Entity {
 
 /// The candidates of every target or entity choice asked of P0 since `from`, merged.
 fn offered(t: &TestGame, from: usize) -> Vec<Entity> {
-    let mut v: Vec<Entity> = t.asked()[from..]
+    let mut v: Vec<Entity> = t
+        .offered_since(from)
         .iter()
         .flat_map(|(p, d)| match d {
             Decision::ChooseTargets { candidates, .. } if *p == P0 => candidates.clone(),

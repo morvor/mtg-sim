@@ -104,7 +104,7 @@ fn fortunate_few_each_player_saves_a_different_permanent_they_dont_control() {
     assert!(!t.on_battlefield(other));
     assert!(t.on_battlefield(land));
     // P2 couldn't choose what P0 chose.
-    let p2_cands = t.asked().into_iter().find_map(|(p, d)| match d {
+    let p2_cands = t.offered().into_iter().find_map(|(p, d)| match d {
         Decision::ChooseEntities { candidates, .. } if p == P2 => Some(candidates),
         _ => None,
     });
@@ -133,7 +133,7 @@ fn sculpted_sunburst_opponents_keep_a_creature_no_more_powerful_than_yours() {
     t.resolve_all();
     assert!(t.on_battlefield(mine) && t.on_battlefield(small));
     assert!(!t.on_battlefield(big) && !t.on_battlefield(mine2));
-    let p1_cands = t.asked().into_iter().find_map(|(p, d)| match d {
+    let p1_cands = t.offered().into_iter().find_map(|(p, d)| match d {
         Decision::ChooseEntities { candidates, .. } if p == P1 => Some(candidates),
         _ => None,
     });

@@ -1147,14 +1147,15 @@ impl Game {
                 _ => pick,
             };
             crate::damage_together::picked(self, &cands[pick], &ev, pick >= own);
+            if crate::replace_log::enabled() {
+                self.log_step(&ev, &cands, chooser, pick, asked, no_return);
+            }
             if pick >= own {
+                crate::replace_log::declined();
                 crate::damage_together::park(self, ev, applied, depth, parts_of);
                 return vec![];
             }
             cands.truncate(own);
-            if crate::replace_log::enabled() {
-                self.log_step(&ev, &cands, chooser, pick, asked, no_return);
-            }
             let mut cand = cands.swap_remove(pick);
             if let Some(card) = return_is_a_choice {
                 crate::repeat_process::chose(self, card, returns(&cand));
@@ -3596,7 +3597,9 @@ impl Game {
                         crate::entry_actions::instead_of_entering(self, m, instead)
                     }
                     ReplEvent::Damage { .. }
-                        if crate::damage_together::joins_waiting(self, &cand.def, &ev, &instead) =>
+                        if crate::damage_together::joins_waiting(
+                            self, &cand.def, &ev, &instead,
+                        ) =>
                     {
                         vec![]
                     }

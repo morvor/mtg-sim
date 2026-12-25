@@ -2108,6 +2108,10 @@ fn pick_by_name(t: &mut TestGame, p: PlayerId, names: &[&'static str]) {
         ) -> mtg_engine::decision::Answer {
             pick_named(g, d).unwrap_or_else(|| self.inner.decide(g, p, d))
         }
+
+        fn only_choice(&mut self, g: &mtg_engine::game::Game, p: PlayerId, d: &Decision) {
+            self.inner.only_choice(g, p, d);
+        }
     }
     PICK.with(|w| *w.borrow_mut() = names.to_vec());
     let mut agents = t.g.agents.0.lock().unwrap();

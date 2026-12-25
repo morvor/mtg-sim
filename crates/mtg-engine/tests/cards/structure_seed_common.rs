@@ -54,7 +54,7 @@ pub fn go_to(t: &mut TestGame, step: Step) {
 
 /// The numbers of cards P0 was asked to surveil (one entry per surveil decision).
 pub fn surveils(t: &TestGame) -> Vec<usize> {
-    t.asked()
+    t.offered()
         .iter()
         .filter_map(|(p, d)| match d {
             Decision::Surveil { cards } if *p == P0 => Some(cards.len()),
@@ -65,7 +65,7 @@ pub fn surveils(t: &TestGame) -> Vec<usize> {
 
 /// The numbers of cards P0 was asked to scry.
 pub fn scries(t: &TestGame) -> Vec<usize> {
-    t.asked()
+    t.offered()
         .iter()
         .filter_map(|(p, d)| match d {
             Decision::Scry { cards } if *p == P0 => Some(cards.len()),

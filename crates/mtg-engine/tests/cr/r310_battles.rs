@@ -42,7 +42,7 @@ fn three_players() -> TestGame {
 
 /// The protector choices `p` was offered most recently.
 fn protector_candidates(t: &TestGame, p: PlayerId) -> Vec<Entity> {
-    t.asked()
+    t.offered()
         .iter()
         .rev()
         .find_map(|(q, d)| match d {

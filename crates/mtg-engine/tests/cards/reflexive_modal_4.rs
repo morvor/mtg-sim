@@ -167,7 +167,7 @@ fn resplendent_marshal_dies_exiles_another_creature_card() {
     assert_eq!(t.counters(bears, "+1/+1"), 0);
     // The Marshal itself (now a card in the graveyard) wasn't a choice.
     let cands: Vec<Vec<Entity>> = t
-        .asked()
+        .offered()
         .into_iter()
         .filter_map(|(_, d)| match d {
             Decision::ChooseEntities { candidates, .. } => Some(candidates),
@@ -193,7 +193,7 @@ fn cemetery_desecrator_exiles_another_card_and_shrinks_by_its_mana_value() {
     assert!(t.in_exile("Hill Giant"));
     assert!(!t.on_battlefield(target));
     let cands: Vec<Vec<Entity>> = t
-        .asked()
+        .offered()
         .into_iter()
         .filter_map(|(_, d)| match d {
             Decision::ChooseEntities { candidates, .. } => Some(candidates),

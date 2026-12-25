@@ -50,6 +50,10 @@ impl Agent for Picks {
         }
         self.inner.decide(g, p, d)
     }
+
+    fn only_choice(&mut self, g: &Game, p: PlayerId, d: &Decision) {
+        self.inner.only_choice(g, p, d);
+    }
 }
 
 fn picks(

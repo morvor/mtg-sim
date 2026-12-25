@@ -323,6 +323,10 @@ impl Answer {
 pub trait Agent: Send {
     fn decide(&mut self, game: &Game, player: PlayerId, decision: &Decision) -> Answer;
 
+    /// `decision` has one possible answer, so the engine made it for `player` and doesn't ask
+    /// (register `questions-only-for-a-choice`).
+    fn only_choice(&mut self, _game: &Game, _player: PlayerId, _decision: &Decision) {}
+
     fn name(&self) -> &str {
         "agent"
     }

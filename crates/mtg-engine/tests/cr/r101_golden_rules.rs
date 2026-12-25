@@ -175,6 +175,18 @@ impl Agent for Observer {
         }
         self.inner.decide(g, p, d)
     }
+
+    fn only_choice(&mut self, g: &Game, p: PlayerId, d: &Decision) {
+        if matches!(d, Decision::ChooseEntities { .. }) {
+            self.seen.lock().unwrap().push(Seen {
+                player: p,
+                known: g.known_apnap_choices(p),
+                p0_hand: g.player(P0).hand.len(),
+                p0_graveyard: g.player(P0).graveyard.len(),
+            });
+        }
+        self.inner.only_choice(g, p, d);
+    }
 }
 
 fn observe(t: &mut TestGame) -> Arc<Mutex<Vec<Seen>>> {
@@ -310,7 +322,7 @@ fn several_choices_at_once_are_made_in_the_order_specified() {
     t.cast(P0, cata).go();
     t.resolve();
     let asked: Vec<(PlayerId, Vec<Entity>)> = t
-        .asked()
+        .offered()
         .into_iter()
         .filter_map(|(p, d)| match d {
             Decision::ChooseEntities { candidates, .. } => Some((p, candidates)),

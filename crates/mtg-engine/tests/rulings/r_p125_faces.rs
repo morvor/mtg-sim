@@ -122,7 +122,8 @@ fn liliana_plus_two_discards_are_chosen_in_turn_order_then_simultaneous() {
     let from = t.asked().len();
     t.activate(P0, walker, 0, &[]).expect("+2");
     t.resolve_all();
-    let order: Vec<PlayerId> = t.asked()[from..]
+    let order: Vec<PlayerId> = t
+        .offered_since(from)
         .iter()
         .filter(|(_, d)| matches!(d, Decision::ChooseEntities { .. }))
         .map(|(p, _)| *p)

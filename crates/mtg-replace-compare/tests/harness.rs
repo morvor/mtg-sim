@@ -518,3 +518,29 @@ fn a_choice_that_would_go_on_forever_is_labelled_only_if_the_shuffle_alone_isnt_
     assert_eq!(doctored, 1);
     assert_eq!(disagreements(&recs), [None]);
 }
+
+/// An effect applies once to all the damage dealt at the same time, or to each source's, as its
+/// words say (register `effects-on-damage-that-would-be-dealt-apply-once-for-all-of-it`, the
+/// reference's reading 32).
+#[test]
+fn the_sides_agree_on_damage_from_several_sources() {
+    for name in [
+        "two_force_bubbles_and_two_attackers",
+        "two_pariahs_and_three_attackers",
+        "phytohydra_and_hardened_scales_and_two_blockers",
+        "pariah_then_force_bubble",
+        "force_bubble_then_pariah",
+        "two_palisade_giants_and_a_blocked_trampler",
+        "two_palisade_giants_the_other_first",
+        "undead_alchemist_then_force_bubble",
+        "undead_alchemist_after_force_bubble",
+        "dralnu_blocked_by_three",
+        "pariah_on_a_phytohydra_that_is_dealt_damage_too",
+        "phytohydra_before_the_pariah_on_it",
+        "energy_field_and_force_bubble",
+        "swans_of_bryn_argoll_and_two_blockers",
+        "nine_lives_and_two_attackers",
+    ] {
+        agrees(name);
+    }
+}

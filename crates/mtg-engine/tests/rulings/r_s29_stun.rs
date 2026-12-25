@@ -201,7 +201,8 @@ fn a_stunned_crackleburr_still_isnt_one_of_the_creatures_it_untaps() {
     );
     t.answer_targets(P0, &[Entity::Object(target)]);
     activate_containing(&mut t, P0, crackleburr, "Return target").expect("activated");
-    let offered: Vec<Vec<Entity>> = t.asked()[from..]
+    let offered: Vec<Vec<Entity>> = t
+        .offered_since(from)
         .iter()
         .filter_map(|(_, d)| match d {
             mtg_engine::decision::Decision::ChooseEntities {

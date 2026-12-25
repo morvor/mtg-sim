@@ -225,6 +225,13 @@ fn ours(e: &EvSnap, rec: &Record) -> Option<N> {
             player: *player as u32,
             amount: *amount,
         },
+        // (Life paid as part of what's compared, like the reference's `PayLife`: the life totals
+        // afterwards are compared. A payment that is what's compared is the loss of life it is.)
+        EvSnap::LoseLife { paid: true, .. }
+            if rec.followup.is_some() || !matches!(rec.event, EvSnap::LoseLife { .. }) =>
+        {
+            return None
+        }
         EvSnap::LoseLife { player, amount, .. } => N::LoseLife {
             player: *player as u32,
             amount: *amount,

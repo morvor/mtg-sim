@@ -504,7 +504,6 @@ fn tale_of_tamiyo_copies_are_cast_during_the_chapter_or_cease_to_exist() {
     t.answer_targets(P0, &[Entity::Player(P1)]);
     // Cast the copies: the Shock, not the Opt.
     t.answer_yes(P0, true);
-    t.answer_yes(P0, true);
     t.answer_yes(P0, false);
     lots(&mut t, P0);
     let hand = t.hand_size(P0);

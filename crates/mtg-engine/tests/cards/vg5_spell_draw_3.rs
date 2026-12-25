@@ -834,7 +834,7 @@ fn texts_asked(t: &TestGame) -> Vec<(PlayerId, String)> {
         } => Some(prompts::optional_cost(&t.g, source, &name, repeatable)),
         _ => None,
     };
-    let asked = t.asked().into_iter();
+    let asked = t.offered().into_iter();
     asked.filter_map(|(p, d)| Some((p, text(d)?))).collect()
 }
 

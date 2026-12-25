@@ -128,6 +128,10 @@ pub fn respond_with(t: &mut TestGame, p: PlayerId, f: Pick) {
                 None => self.inner.decide(g, p, d),
             }
         }
+
+        fn only_choice(&mut self, g: &Game, p: PlayerId, d: &Decision) {
+            self.inner.only_choice(g, p, d);
+        }
     }
     let script = t.script.clone();
     let mut agents = t.g.agents.0.lock().unwrap();

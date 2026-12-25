@@ -235,7 +235,7 @@ fn its_mana_ability_and_a_countered_charge_keep_the_card() {
     t.g.untap(cauldron);
     charge(&mut t, cauldron, bears);
     let offered: Vec<Entity> = t
-        .asked()
+        .offered()
         .into_iter()
         .filter_map(|(p, d)| match d {
             mtg_engine::decision::Decision::ChooseEntities { candidates, .. } if p == P0 => {

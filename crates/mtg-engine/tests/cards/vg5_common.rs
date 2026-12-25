@@ -118,7 +118,7 @@ pub fn cast_modes(t: &mut TestGame, name: &str, modes: &[usize], targets: &[Enti
 
 /// The fewest and most modes of the most recent choice of modes.
 pub fn mode_range(t: &TestGame) -> (u32, u32) {
-    (t.asked().into_iter().rev())
+    (t.offered().into_iter().rev())
         .find_map(|(_, d)| match d {
             Decision::ChooseModes { min, max, .. } => Some((min, max)),
             _ => None,
@@ -128,7 +128,7 @@ pub fn mode_range(t: &TestGame) -> (u32, u32) {
 
 /// The modes that could be chosen in the most recent choice of modes.
 pub fn modes_offered(t: &TestGame) -> Vec<usize> {
-    (t.asked().into_iter().rev())
+    (t.offered().into_iter().rev())
         .find_map(|(_, d)| match d {
             Decision::ChooseModes { available, .. } => Some(available),
             _ => None,

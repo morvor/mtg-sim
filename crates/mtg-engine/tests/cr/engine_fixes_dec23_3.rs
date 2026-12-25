@@ -448,7 +448,8 @@ fn a_land_cant_be_chosen_for_show_and_tell_with_worms_of_the_earth_out() {
     let from = t.asked().len();
     t.answer_choose(P0, &[ob(bears)]);
     cast_resolve(&mut t, P0, "Show and Tell", &[]);
-    let offered: Vec<Entity> = t.asked()[from..]
+    let offered: Vec<Entity> = t
+        .offered_since(from)
         .iter()
         .filter_map(|(p, d)| match d {
             Decision::ChooseEntities { candidates, .. } if *p == P0 => Some(candidates.clone()),

@@ -52,6 +52,10 @@ fn picks(t: &mut TestGame, p: PlayerId, options: &[&'static str]) {
             let at = options.iter().position(|o| o.contains(wanted));
             Answer::Index(at.unwrap_or_else(|| panic!("no {wanted:?} among {options:?}")))
         }
+
+        fn only_choice(&mut self, g: &game::Game, p: PlayerId, d: &Decision) {
+            self.inner.only_choice(g, p, d);
+        }
     }
     let mut agents = t.g.agents.0.lock().unwrap();
     let inner = std::mem::replace(&mut agents[p.idx()], Box::new(agents::RandomAgent::new(0)));
@@ -262,7 +266,8 @@ fn the_next_time_damage_would_be_dealt_is_all_of_it() {
         t.battlefield(P1, "Grizzly Bears"),
     ];
     t.set_step(P0, Step::BeginningOfCombat);
-    t.activate(P1, cultist, 0, &[Entity::Object(hydra)]).unwrap();
+    t.activate(P1, cultist, 0, &[Entity::Object(hydra)])
+        .unwrap();
     t.resolve_all();
     let from = t.asked().len();
     picks(&mut t, P0, &["Kill-Suit Cultist"]);
@@ -301,9 +306,9 @@ fn dralnu_has_permanents_sacrificed_once_for_all_the_damage() {
         &[(blockers[0], dralnu), (blockers[1], dralnu)],
     );
     let asked = t.asked();
-    let sacrifices = asked[from..].iter().filter(
-        |(p, d)| matches!(d, Decision::ChooseEntities { min: 3, .. } if *p == P0),
-    );
+    let sacrifices = asked[from..]
+        .iter()
+        .filter(|(p, d)| matches!(d, Decision::ChooseEntities { min: 3, .. } if *p == P0));
     assert_eq!(sacrifices.count(), 1, "three at once");
     assert!(t.on_battlefield(dralnu));
     let left = lands.iter().filter(|l| t.on_battlefield(**l)).count();
@@ -388,8 +393,16 @@ fn the_wording_decides_whether_an_effect_applies_once_or_for_each_source() {
     let mut checked = [0, 0];
     let mut wrong = Vec::new();
     for sc in mtg_data::cards().iter().filter(|c| c.is_playable_card()) {
-        let texts = sc.oracle_text.iter().chain(sc.card_faces.iter().flatten().filter_map(|f| f.oracle_text.as_ref()));
-        if !texts.into_iter().any(|x| x.contains("would be dealt") || x.contains("would deal")) {
+        let texts = sc.oracle_text.iter().chain(
+            sc.card_faces
+                .iter()
+                .flatten()
+                .filter_map(|f| f.oracle_text.as_ref()),
+        );
+        if !texts
+            .into_iter()
+            .any(|x| x.contains("would be dealt") || x.contains("would deal"))
+        {
             continue;
         }
         let c = CardDef::from_scryfall(sc);

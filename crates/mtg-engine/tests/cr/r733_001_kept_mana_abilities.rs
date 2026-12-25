@@ -375,7 +375,7 @@ fn a_kept_mana_ability_spares_what_the_payment_it_was_for_needed() {
             t.cast(P0, toll).method(CastMethod::Normal).go();
         }
         assert!(!t.on_battlefield(bears), "{spared}");
-        let offered = t.asked()[from..].iter().find_map(|(_, d)| match d {
+        let offered = t.offered_since(from).iter().find_map(|(_, d)| match d {
             Decision::ChooseEntities {
                 source, candidates, ..
             } if *source == Some(altar) => Some(candidates.clone()),

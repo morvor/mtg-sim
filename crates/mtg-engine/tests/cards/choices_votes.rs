@@ -230,7 +230,7 @@ fn expropriate_for_each_money_vote_you_gain_a_permanent_the_voter_owns() {
     assert_eq!(t.obj_now(mine).controller, P0);
     // Only permanents the voter owns were offered for each money vote.
     let offered: Vec<Vec<Entity>> = t
-        .asked()
+        .offered()
         .into_iter()
         .filter_map(|(p, d)| match d {
             Decision::ChooseEntities { candidates, .. } if p == P0 => Some(candidates),

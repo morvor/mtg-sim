@@ -335,6 +335,34 @@ fn unpreventable_from_two_blockers(t: &mut TestGame, name: &str) {
     t.attack(&[(c, pl(P1))], &[(a, c), (b, c)]);
 }
 
+/// P1 attacks P0, who controls `with` (each `(card, true)` attached to a Hill Giant of its own),
+/// with `attackers`, and P0's choices among replacement effects are `order` (the position of
+/// each among those offered). A `block`ing creature of P0's blocks the first attacker.
+fn attacked_with(
+    t: &mut TestGame,
+    with: &[(&str, bool)],
+    attackers: &[&str],
+    block: Option<&str>,
+    order: &[usize],
+) {
+    t.set_step(P1, Step::BeginningOfCombat);
+    for (name, on_a_creature) in with {
+        let c = t.battlefield(P0, name);
+        if *on_a_creature {
+            let giant = t.battlefield(P0, "Hill Giant");
+            t.g.attach(c, o(giant));
+        }
+    }
+    let blocker = block.map(|b| t.battlefield(P0, b));
+    let attackers: Vec<ObjectId> = attackers.iter().map(|a| t.battlefield(P1, a)).collect();
+    for i in order {
+        t.answer(P0, DecisionKind::Replacement, Answer::Index(*i));
+    }
+    let attack: Vec<_> = attackers.iter().map(|a| (*a, pl(P0))).collect();
+    let blocks: Vec<_> = blocker.iter().map(|b| (*b, attackers[0])).collect();
+    t.attack(&attack, &blocks);
+}
+
 /// Mox Diamond is a creature Grumgully gives a counter.
 const CREATURE_MOX: [(PlayerId, &str); 2] = [
     (P0, "March of the Machines"),
@@ -2362,6 +2390,144 @@ pub fn all() -> Vec<Scenario> {
                 let a = t.battlefield(P1, "Excruciator");
                 let b = t.battlefield(P1, "Memnite");
                 t.attack(&[(champion, pl(P1))], &[(a, champion), (b, champion)]);
+            },
+        },
+        Scenario {
+            name: "two_force_bubbles_and_two_attackers",
+            mirrors: "reading 32: one choice for all the combat damage",
+            run: |t| {
+                attacked_with(t, &[("Force Bubble", false), ("Force Bubble", false)], &["Grizzly Bears", "Memnite"], None, &[1]);
+            },
+        },
+        Scenario {
+            name: "two_pariahs_and_three_attackers",
+            mirrors: "reading 32: all the combat damage to one creature",
+            run: |t| {
+                attacked_with(t, &[("Pariah", true), ("Pariah", true)], &["Grizzly Bears", "Memnite", "Child of Night"], None, &[1]);
+            },
+        },
+        Scenario {
+            name: "phytohydra_and_hardened_scales_and_two_blockers",
+            mirrors: "reading 32: \"that many\" is the total",
+            run: |t| {
+                t.battlefield(P0, "Hardened Scales");
+                let hydra = t.battlefield(P0, "Phytohydra");
+                let a = t.battlefield(P1, "Hill Giant");
+                let b = t.battlefield(P1, "Grizzly Bears");
+                t.attack(&[(hydra, pl(P1))], &[(a, hydra), (b, hydra)]);
+            },
+        },
+        Scenario {
+            name: "pariah_then_force_bubble",
+            mirrors: "reading 32: a redirection leaves nothing to the other effect",
+            run: |t| {
+                attacked_with(t, &[("Pariah", true), ("Force Bubble", false)], &["Grizzly Bears", "Memnite"], None, &[0]);
+            },
+        },
+        Scenario {
+            name: "force_bubble_then_pariah",
+            mirrors: "reading 32: the other order",
+            run: |t| {
+                attacked_with(t, &[("Pariah", true), ("Force Bubble", false)], &["Grizzly Bears", "Memnite"], None, &[1]);
+            },
+        },
+        Scenario {
+            name: "two_palisade_giants_and_a_blocked_trampler",
+            mirrors: "reading 32: damage to a player and their permanents",
+            run: |t| {
+                attacked_with(t, &[("Palisade Giant", false), ("Palisade Giant", false)], &["Colossal Dreadmaw", "Memnite"], Some("Grizzly Bears"), &[0]);
+            },
+        },
+        Scenario {
+            name: "two_palisade_giants_the_other_first",
+            mirrors: "reading 32: damage to a player and their permanents",
+            run: |t| {
+                attacked_with(t, &[("Palisade Giant", false), ("Palisade Giant", false)], &["Colossal Dreadmaw", "Memnite"], Some("Grizzly Bears"), &[1]);
+            },
+        },
+        Scenario {
+            name: "undead_alchemist_then_force_bubble",
+            mirrors: "reading 32: a source's damage by itself, then the rest",
+            run: |t| {
+                t.battlefield(P0, "Force Bubble");
+                t.battlefield(P1, "Undead Alchemist");
+                let attackers = ["Walking Corpse", "Walking Corpse", "Grizzly Bears"];
+                attacked_with(t, &[], &attackers, None, &[0, 0]);
+            },
+        },
+        Scenario {
+            name: "undead_alchemist_after_force_bubble",
+            mirrors: "reading 32: all of it, the Zombies' included",
+            run: |t| {
+                t.battlefield(P0, "Force Bubble");
+                t.battlefield(P1, "Undead Alchemist");
+                let attackers = ["Walking Corpse", "Walking Corpse", "Grizzly Bears"];
+                attacked_with(t, &[], &attackers, None, &[1, 1]);
+            },
+        },
+        Scenario {
+            name: "dralnu_blocked_by_three",
+            mirrors: "reading 32: one sacrifice",
+            run: |t| {
+                let dralnu = t.battlefield(P0, "Dralnu, Lich Lord");
+                t.lands(P0, "Swamp", 6);
+                let blockers = ["Memnite", "Memnite", "Grizzly Bears"];
+                let blockers = blockers.map(|b| (t.battlefield(P1, b), dralnu));
+                t.attack(&[(dralnu, pl(P1))], &blockers);
+            },
+        },
+        Scenario {
+            name: "phytohydra_before_the_pariah_on_it",
+            mirrors: "reading 32: a redirection onto damage already there",
+            run: |t| {
+                t.battlefield(P0, "Hardened Scales");
+                let hydra = t.battlefield(P0, "Phytohydra");
+                let pariah = t.battlefield(P0, "Pariah");
+                t.g.attach(pariah, o(hydra));
+                t.set_step(P1, Step::BeginningOfCombat);
+                let giant = t.battlefield(P1, "Hill Giant");
+                let bears = t.battlefield(P1, "Grizzly Bears");
+                t.answer(P0, DecisionKind::Replacement, Answer::Index(0));
+                t.attack(&[(giant, pl(P0)), (bears, pl(P0))], &[(hydra, giant)]);
+            },
+        },
+        Scenario {
+            name: "pariah_on_a_phytohydra_that_is_dealt_damage_too",
+            mirrors: "reading 32: a redirection onto damage already there",
+            run: |t| {
+                t.battlefield(P0, "Hardened Scales");
+                let hydra = t.battlefield(P0, "Phytohydra");
+                let pariah = t.battlefield(P0, "Pariah");
+                t.g.attach(pariah, o(hydra));
+                t.set_step(P1, Step::BeginningOfCombat);
+                let giant = t.battlefield(P1, "Hill Giant");
+                let bears = t.battlefield(P1, "Grizzly Bears");
+                t.answer(P0, DecisionKind::Replacement, Answer::Index(1));
+                t.attack(&[(giant, pl(P0)), (bears, pl(P0))], &[(hydra, giant)]);
+            },
+        },
+        Scenario {
+            name: "energy_field_and_force_bubble",
+            mirrors: "reading 32: prevention of all, once",
+            run: |t| {
+                attacked_with(t, &[("Energy Field", false), ("Force Bubble", false)], &["Grizzly Bears", "Memnite"], None, &[1]);
+            },
+        },
+        Scenario {
+            name: "swans_of_bryn_argoll_and_two_blockers",
+            mirrors: "reading 32: \"if a source would deal\": the source's controller draws",
+            run: |t| {
+                let swans = t.battlefield(P0, "Swans of Bryn Argoll");
+                let a = t.battlefield(P1, "Storm Crow");
+                let b = t.battlefield(P1, "Wind Drake");
+                t.attack(&[(swans, pl(P1))], &[(a, swans), (b, swans)]);
+            },
+        },
+        Scenario {
+            name: "nine_lives_and_two_attackers",
+            mirrors: "reading 32: each source",
+            run: |t| {
+                attacked_with(t, &[("Nine Lives", false)], &["Grizzly Bears", "Memnite"], None, &[]);
             },
         },
     ]

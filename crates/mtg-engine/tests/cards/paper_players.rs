@@ -59,7 +59,7 @@ fn burning_of_xinye_each_player_chooses_their_own_lands_to_destroy() {
     assert!(t.in_graveyard(P1, "Grizzly Bears"));
     assert!(!t.on_battlefield(bears));
     // The opponent was asked to choose among their destructible lands only.
-    let asked = t.asked();
+    let asked = t.offered();
     assert!(asked.iter().any(|(p, d)| *p == P1
         && matches!(d, Decision::ChooseEntities { candidates, .. }
             if !candidates.contains(&Entity::Object(citadel)) && candidates.len() == 4)));

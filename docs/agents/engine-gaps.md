@@ -3139,7 +3139,7 @@ Both compile and do the wrong thing. Found by compiling made-up texts (`mtg-tool
   Link, Blood of the Martyr. It shows when Phytohydra has Hardened Scales (4 counters instead of 3) and when two Force Bubbles face two attackers (asked
   twice, and the damage can be split). `tests/rulings/r_p041_shields.rs` and `r_p209_damage.rs` cite those rulings only in part.
   **Done (engine-fixes-dec24-2, Dec 25):** `damage_together.rs`, register `effects-on-damage-that-would-be-dealt-apply-once-for-all-of-it`. The
-  clean-room reference still reads it per source.
+  clean-room reference reads it so too now (its reading 32), and `mtg-replace-compare` compares them.
 - **Life paid isn't offered to effects that replace losing life** (S; `pay_life` in `actions.rs`, which only looks at Ashiok's effect), though paying life
   is losing it (CR 119.4) and a cost stays paid whatever replaces it (118.11): Enduring Angel when life is paid down to 0, Bloodletter of Aclazotz.
   **Done (engine-fixes-dec24-2, Dec 25):** it is.

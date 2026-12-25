@@ -991,9 +991,20 @@ impl<'a> Board<'a> {
                         TargetRestriction::SpellsOrActivatedAbilities => {
                             crate::target_rules::is_spell_or_activated(g, self.item)
                         }
-                        TargetRestriction::Sources(f) => crate::target_rules::targeting_matches(g, self.item, f, &Ctx::new(rs, rc)),
+                        TargetRestriction::Sources(f) => crate::target_rules::targeting_matches(
+                            g,
+                            self.item,
+                            f,
+                            &Ctx::new(rs, rc),
+                        ),
                         TargetRestriction::OpponentsSources(f) => {
-                            g.are_opponents(self.ctl, rc) && crate::target_rules::targeting_matches(g, self.item, f, &Ctx::new(rs, rc))
+                            g.are_opponents(self.ctl, rc)
+                                && crate::target_rules::targeting_matches(
+                                    g,
+                                    self.item,
+                                    f,
+                                    &Ctx::new(rs, rc),
+                                )
                         }
                         TargetRestriction::Any => true,
                     };

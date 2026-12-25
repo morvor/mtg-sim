@@ -139,7 +139,7 @@ fn skirk_prospector_pays_three_red_and_is_sacrificed_last() {
     assert!(!t.on_battlefield(sp));
     // Its first two sacrifices were offered without it.
     let offers: Vec<Vec<Entity>> = t
-        .asked()
+        .offered()
         .into_iter()
         .filter_map(|(_, d)| match d {
             mtg_engine::decision::Decision::ChooseEntities {

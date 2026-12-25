@@ -10,7 +10,7 @@ use mtg_engine::*;
 
 fn supported(name: &str) {
     let c = card(name);
-        let u = c.unsupported_text();
+    let u = c.unsupported_text();
     assert!(u.is_empty(), "{name}: {u:?}");
 }
 

@@ -266,7 +266,8 @@ fn a_wish_gets_a_card_from_outside_the_game() {
     assert!(t.in_hand(P0, "Lightning Helix"));
     assert!(t.in_exile("Glittering Wish"));
     // Only P0's multicolored card from outside the game was offered.
-    let offered: Vec<Vec<Entity>> = t.asked()[from..]
+    let offered: Vec<Vec<Entity>> = t
+        .offered_since(from)
         .iter()
         .filter_map(|(_, d)| match d {
             Decision::ChooseEntities { candidates, .. } => Some(candidates.clone()),

@@ -357,7 +357,8 @@ pub struct StepSnap {
     /// others: its player may not choose them forever (CR 733.3).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub no_return: Option<NoReturn>,
-    /// An optional effect its controller declined.
+    /// It wasn't applied to this event: an optional effect its controller declined, or one
+    /// chosen for other damage dealt at the same time (`damage_together.rs`).
     pub declined: bool,
 }
 
@@ -418,6 +419,9 @@ pub enum EvSnap {
         player: u8,
         amount: u32,
         from_damage: bool,
+        /// The player pays that life (CR 119.4).
+        #[serde(default)]
+        paid: bool,
     },
     AddCounters {
         target: EntSnap,
@@ -521,6 +525,15 @@ struct State {
 thread_local! {
     static STATE: RefCell<State> = RefCell::new(State::default());
     static CAPTURING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    static PAYING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Runs `f`, in which a player loses the life they pay ([`EvSnap::LoseLife`]).
+pub(crate) fn paying<R>(f: impl FnOnce() -> R) -> R {
+    let outer = PAYING.replace(true);
+    let r = f();
+    PAYING.set(outer);
+    r
 }
 
 fn file_sink() -> &'static Option<Mutex<std::fs::File>> {
@@ -1577,6 +1590,7 @@ pub fn ev_snap(g: &Game, ev: &ReplEvent) -> EvSnap {
             player: player.0,
             amount: *amount,
             from_damage: *from_damage,
+            paid: PAYING.get(),
         },
         ReplEvent::AddCounters {
             target,

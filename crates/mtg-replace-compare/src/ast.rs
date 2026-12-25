@@ -1093,9 +1093,12 @@ pub fn effect(
     }
     let (action, shield) = action(&def.action, &pattern, from, cx)?;
     // "You may": only where the reference's action has the choice.
-    if def.optional && !matches!(action, Action::EnterAsCopy { .. }) {
-        return None;
-    }
+    let action = match action {
+        Action::Redirect { to } if def.optional => Action::MayRedirect { to },
+        Action::EnterAsCopy { .. } => action,
+        _ if def.optional => return None,
+        _ => action,
+    };
     let mut e = Effect::static_ability(id, cx.src, controller, pattern, action).at(timestamp);
     match from {
         From::Static => {
@@ -1111,6 +1114,29 @@ pub fn effect(
         }
     }
     Some(e)
+}
+
+/// What damage dealt at the same time a static ability's effect is applied to at once, by the
+/// words of its `text` in lower case (the reference's reading 32): "if a source would deal
+/// damage to you" is each source's, "if damage would be dealt to you", all of it. Said only
+/// where the reference would take it otherwise from the shape alone.
+pub fn once_for(e: &mut Effect, text: &str) {
+    if !matches!(e.pattern, Pattern::Damage { .. })
+        || !matches!(
+            e.action,
+            Action::ReplaceWith { .. } | Action::Redirect { .. } | Action::MayRedirect { .. }
+        )
+    {
+        return;
+    }
+    let each_source = text.contains("would deal") && !text.contains("would be dealt");
+    let usual = e.damage_extent();
+    if usual.each_source != each_source {
+        e.once_for = Some(mtg_replace_ref::OnceFor {
+            each_source,
+            ..usual
+        });
+    }
 }
 
 /// The reference's effect for the parts one printed ability was compiled into ("~ enters

@@ -17,7 +17,7 @@ use mtg_engine::*;
 
 /// The cards or permanents `p` chose among, for each such choice.
 fn chosen_among(t: &TestGame, p: PlayerId) -> Vec<Vec<Entity>> {
-    t.asked()
+    t.offered()
         .into_iter()
         .filter_map(|(q, d)| match d {
             Decision::ChooseEntities { candidates, .. } if q == p => Some(candidates),

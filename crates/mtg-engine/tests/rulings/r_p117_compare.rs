@@ -680,7 +680,8 @@ fn wall_of_mourning_returns_a_random_card_without_looking() {
     assert_eq!(t.g.exile.len(), 1);
     // The two hidden cards are one indistinguishable pile: a single choice is offered,
     // and which card of it is returned is random (CR 406.4).
-    let offered: Vec<usize> = t.asked()[from..]
+    let offered: Vec<usize> = t
+        .offered_since(from)
         .iter()
         .filter_map(|(p, d)| match d {
             Decision::ChooseEntities { candidates, .. } if *p == P0 => Some(candidates.len()),

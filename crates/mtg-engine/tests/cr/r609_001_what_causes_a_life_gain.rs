@@ -19,7 +19,11 @@ fn supported(names: &[&str]) {
 #[test]
 fn a_mana_ability_causes_its_controller_to_gain_life() {
     cr!("609.1", "605.3b", "614.1a");
-    supported(&["Rain of Gore", "Pristine Talisman", "Grove of the Burnwillows"]);
+    supported(&[
+        "Rain of Gore",
+        "Pristine Talisman",
+        "Grove of the Burnwillows",
+    ]);
     let mut t = TestGame::new(2);
     t.battlefield(P1, "Rain of Gore");
     let talisman = t.battlefield(P0, "Pristine Talisman");

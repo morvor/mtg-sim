@@ -368,7 +368,7 @@ fn rotting_rats_active_player_chooses_first_then_all_discard_at_once() {
     let from = t.asked().len();
     enter(&mut t, P0, "Rotting Rats");
     t.resolve_all();
-    let choosers: Vec<PlayerId> = t.asked()[from..]
+    let choosers: Vec<PlayerId> = t.offered_since(from)
         .iter()
         .filter(|(_, d)| matches!(d, Decision::ChooseEntities { prompt, .. } if prompt.to_lowercase().contains("discard")))
         .map(|(p, _)| *p)

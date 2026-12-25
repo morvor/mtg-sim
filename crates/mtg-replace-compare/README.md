@@ -153,6 +153,14 @@ simultaneous event compared as one step, what's done instead of part of it inclu
    A life gain, a life loss and counters put outside any batch are logged as batches of
    their own (`Game::gain_life`, `lose_life`, `add_counters`), with the game afterwards
    (nversion-replacement-4).
+   Damage dealt at the same time (engine-fixes-dec24-2): the reference is told whether an
+   effect applies once to all of it or once to each source's (its reading 32) by the effect's
+   words, "would be dealt" or "would deal" (`ast::once_for`); a redirection that may be
+   declined (Veteran Bodyguard has a condition too, which isn't translated) is its
+   `may_redirect`. Life a player pays is logged as the life loss it is (CR 119.4), marked
+   `paid` (`EvSnap::LoseLife`); effects on losing life apply to it in our engine, but the
+   reference's `PayLife` isn't an event they match, so the loss isn't compared as an event of
+   a group, only in the life totals afterwards.
 3. **Replay** (`compare.rs`): our players' choices (which effect to apply, optional
    effects, copy and "as enters" choices, objects chosen) are replayed by value as
    `Policy::Scripted`, each of the reference's decisions taking the first compatible

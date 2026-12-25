@@ -19,7 +19,7 @@ fn asked_targets(t: &TestGame, from: usize) -> bool {
 
 /// The candidates of the entity choices asked of `p` since `from`.
 fn entity_candidates(t: &TestGame, p: PlayerId, from: usize) -> Vec<Vec<Entity>> {
-    t.asked()[from..]
+    t.offered_since(from)
         .iter()
         .filter(|(q, _)| *q == p)
         .filter_map(|(_, d)| match d {

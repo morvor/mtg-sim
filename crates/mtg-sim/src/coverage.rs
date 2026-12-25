@@ -312,6 +312,26 @@ impl Focus {
 /// How many times a yes-or-no question is answered at random in a step before the
 /// focus agent suspects a loop.
 const LOOP_AFTER: u32 = 6;
+/// The same for a choice among options, which is often asked for mana's color, say.
+const OPTION_LOOP_AFTER: u32 = 24;
+
+/// Which answer to give to a question asked `n` times in a step, once that's more than
+/// `after`: the first for 24 times, the next for 96, then the one after that (or the first
+/// again) for 384, and so on.
+fn epoch(n: u32, after: u32) -> usize {
+    let (mut end, mut len, mut epoch) = (after + 24, 24u32, 0);
+    while n > end {
+        len = len.saturating_mul(4);
+        end = end.saturating_add(len);
+        epoch += 1;
+    }
+    epoch
+}
+
+/// A question's prompt whatever object it's about: "You may for Forest #12: ...".
+fn without_ids(prompt: &str) -> String {
+    prompt.chars().filter(|c| !c.is_ascii_digit()).collect()
+}
 
 /// Plays like [`RandomAgent`], but when it can use the focus card (cast it, play it,
 /// activate its abilities, take a special action with it) it usually does, preferring
@@ -330,6 +350,8 @@ pub struct FocusAgent {
     /// Questions answered in the current step, by the source's name and the prompt: how
     /// many times, and the answer committed to once it was asked often.
     answers: HashMap<(String, String), (u32, bool)>,
+    /// The same for choices among options, by the prompt and the options.
+    options: HashMap<(String, String, Vec<String>), (u32, usize)>,
 }
 
 impl FocusAgent {
@@ -342,6 +364,7 @@ impl FocusAgent {
             step: (0, Step::Untap),
             taken: Vec::new(),
             answers: HashMap::new(),
+            options: HashMap::new(),
         }
     }
 
@@ -352,6 +375,7 @@ impl FocusAgent {
             }
             self.step = (g.turn.number, g.turn.step);
             self.answers.clear();
+            self.options.clear();
         }
     }
 
@@ -553,22 +577,35 @@ impl Agent for FocusAgent {
                     .map(|s| g.obj(s).chars.name.to_string())
                     .unwrap_or_default();
                 let coin = self.rng.gen_bool(0.5);
-                // (The same question about another object: "You may for Forest #12: ...".)
-                let same: String = prompt.chars().filter(|c| !c.is_ascii_digit()).collect();
-                let e = self.answers.entry((name, same)).or_insert((0, coin));
+                let e = (self.answers.entry((name, without_ids(prompt)))).or_insert((0, coin));
                 e.0 += 1;
                 let n = e.0;
                 if n <= LOOP_AFTER {
                     return Answer::Bool(self.rng.gen_bool(0.5));
                 }
-                // Epochs of the n-th time asked: (6, 30], (30, 126], (126, 510], ...
-                let (mut end, mut len, mut epoch) = (LOOP_AFTER + 24, 24u32, 0u32);
-                while n > end {
-                    len = len.saturating_mul(4);
-                    end = end.saturating_add(len);
-                    epoch += 1;
+                return Answer::Bool(e.1 ^ (epoch(n, LOOP_AFTER) % 2 == 1));
+            }
+            Decision::ChooseOption {
+                source,
+                prompt,
+                options,
+            } if options.len() > 1 => {
+                // So can votes, one way (several Magisters of Worth: a vote for grace returns
+                // them all, and each has the players vote again).
+                self.new_step(g);
+                let name = source
+                    .map(|s| g.obj(s).chars.name.to_string())
+                    .unwrap_or_default();
+                let key = (name, without_ids(prompt), options.clone());
+                let e = self.options.entry(key).or_insert((0, 0));
+                e.0 += 1;
+                let n = e.0;
+                if n == OPTION_LOOP_AFTER + 1 {
+                    e.1 = self.rng.gen_range(0..options.len());
                 }
-                return Answer::Bool(e.1 ^ (epoch % 2 == 1));
+                if n > OPTION_LOOP_AFTER {
+                    return Answer::Index((e.1 + epoch(n, OPTION_LOOP_AFTER)) % options.len());
+                }
             }
             Decision::NameCard { .. } => {
                 // A card of its own deck, so that "the chosen name" can matter.
@@ -629,5 +666,30 @@ mod tests {
         }
         // Different seeds start differently.
         assert!((0..20).any(|s| answers(s, 7)[6]) && (0..20).any(|s| !answers(s, 7)[6]));
+    }
+
+    #[test]
+    fn a_vote_held_again_and_again_gets_each_option_for_a_while() {
+        // Magister of Worth's "each player votes for grace or condemnation": grace returns the
+        // Magisters destroyed before, and each has the players vote again.
+        let t = TestGame::new(2);
+        let focus = Arc::new(Focus::new(&card("Magister of Worth")));
+        let mut agent = FocusAgent::new(1, focus, Arc::default());
+        let d = Decision::ChooseOption {
+            source: None,
+            prompt: "Vote".into(),
+            options: vec!["grace".into(), "condemnation".into()],
+        };
+        let votes: Vec<usize> = (0..200)
+            .map(|_| match agent.decide(&t.g, PlayerId(0), &d) {
+                Answer::Index(i) => i,
+                a => panic!("not a vote: {a:?}"),
+            })
+            .collect();
+        assert!(votes[..24].contains(&0) && votes[..24].contains(&1));
+        let first = votes[24];
+        assert!(votes[24..48].iter().all(|&x| x == first));
+        assert!(votes[48..144].iter().all(|&x| x != first));
+        assert!(votes[144..].iter().all(|&x| x == first));
     }
 }

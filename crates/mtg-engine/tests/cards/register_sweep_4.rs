@@ -74,7 +74,7 @@ fn the_mimeoplasm_entering_from_a_graveyard_cant_exile_itself() {
     t.cast(P0, reanimate).target(m).go();
     t.resolve_all();
     let offered: Vec<Vec<Entity>> = t
-        .asked()
+        .offered()
         .into_iter()
         .filter_map(|(p, d)| match d {
             Decision::ChooseEntities {

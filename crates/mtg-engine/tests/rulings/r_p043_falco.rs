@@ -11,7 +11,7 @@ use mtg_engine::*;
 
 /// The candidates of the sacrifice choices asked of P0 since decision `from`.
 fn sacrifice_candidates(t: &TestGame, from: usize) -> Vec<Vec<Entity>> {
-    t.asked()[from..]
+    t.offered_since(from)
         .iter()
         .filter_map(|(p, d)| match d {
             Decision::ChooseEntities {
@@ -64,7 +64,7 @@ fn falco_spara_counter_removal_combines_with_casualty() {
     let from = t.asked().len();
     t.cast(P0, chat).go();
     let cands = sacrifice_candidates(&t, from);
-    assert_eq!(cands.len(), 1, "{:?}", &t.asked()[from..]);
+    assert_eq!(cands.len(), 1, "{:?}", &t.offered_since(from));
     assert!(!cands[0].contains(&obj(thopter)));
     assert!(t.on_battlefield(thopter));
     assert_eq!(t.counters(thopter, "+1/+1"), 0);

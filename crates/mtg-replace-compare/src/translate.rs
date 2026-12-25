@@ -436,6 +436,7 @@ pub fn event(ev: &EvSnap, rec: &Record) -> Result<Event, Skip> {
             player,
             amount,
             from_damage,
+            ..
         } => Event::LoseLife {
             player: *player as u32,
             amount: *amount,
@@ -1338,6 +1339,7 @@ pub fn translate(g: &Group, known: &[&ObjSnap]) -> Result<Translated, Skip> {
                     };
                 }
             }
+            crate::ast::once_for(&mut e, &text);
             let e = e.named(&o.name);
             for (i, st) in parts.iter().enumerate() {
                 // (One effect; each part's candidate maps to it.)

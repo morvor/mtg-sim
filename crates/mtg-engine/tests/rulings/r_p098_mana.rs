@@ -229,7 +229,7 @@ fn magus_lucea_kane_copy_makes_its_resolution_choices_separately() {
     // The spell and Magus's trigger, which copies it as it resolves.
     assert_eq!(t.stack_len(), 2);
     let chooses = |t: &TestGame| {
-        t.asked()
+        t.offered()
             .iter()
             .filter(|(p, d)| *p == P0 && matches!(d, Decision::ChooseEntities { .. }))
             .count()

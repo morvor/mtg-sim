@@ -135,7 +135,7 @@ pub fn tapped_lands(t: &TestGame, p: PlayerId) -> usize {
 
 /// The decisions asked since index `from` of the decision log.
 pub fn asked_since(t: &TestGame, from: usize) -> Vec<(PlayerId, Decision)> {
-    t.asked()[from..].to_vec()
+    t.offered_since(from).to_vec()
 }
 
 /// Puts the card `name` into `zone` for `p` (a real card).
@@ -184,6 +184,18 @@ pub fn watch<T: Send + 'static>(
                 self.seen.lock().unwrap().push((self.look)(g));
             }
             self.inner.decide(g, p, d)
+        }
+
+        fn only_choice(
+            &mut self,
+            g: &mtg_engine::game::Game,
+            p: PlayerId,
+            d: &mtg_engine::decision::Decision,
+        ) {
+            if (self.when)(d) {
+                self.seen.lock().unwrap().push((self.look)(g));
+            }
+            self.inner.only_choice(g, p, d);
         }
     }
     let seen: Seen<T> = Default::default();

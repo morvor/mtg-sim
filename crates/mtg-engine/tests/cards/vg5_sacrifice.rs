@@ -345,7 +345,7 @@ fn sacrifice_edicts() {
 /// The players asked to choose entities, in the order they were asked.
 fn choosers(t: &TestGame) -> Vec<PlayerId> {
     use mtg_engine::decision::Decision;
-    t.asked()
+    t.offered()
         .iter()
         .filter(|(_, d)| matches!(d, Decision::ChooseEntities { .. }))
         .map(|(p, _)| *p)
@@ -355,7 +355,7 @@ fn choosers(t: &TestGame) -> Vec<PlayerId> {
 /// The candidates of each "choose entities" decision asked of `p` so far.
 fn entity_choices(t: &TestGame, p: PlayerId) -> Vec<Vec<Entity>> {
     use mtg_engine::decision::Decision;
-    t.asked()
+    t.offered()
         .into_iter()
         .filter_map(|(q, d)| match d {
             Decision::ChooseEntities { candidates, .. } if q == p => Some(candidates),
