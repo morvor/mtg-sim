@@ -277,9 +277,22 @@ pub fn perform(g: &mut Game, spec: &SearchSpec, ctx: &mut Ctx) {
     // CR 701.23i: players searching at once look at the cards at the same time and
     // choose in APNAP order (the order players are listed in); then the found cards move.
     let mut founds: Vec<Found> = Vec::new();
+    let mut shuffles: Vec<PlayerId> = Vec::new();
     for p in searchers {
         let c = searcher_ctx(spec, ctx, p);
         let owner = g.eval_player(&spec.whose, &c).unwrap_or(p);
+        // "Search your library ..., then shuffle": the library is shuffled even though the
+        // player can't search it (Leonin Arbiter's ruling), unless they may choose whether
+        // to search it ("you may search", "if you search your library this way, shuffle").
+        if spec.shuffle != SearchShuffle::No
+            && !spec.optional
+            && !spec.zones_optional
+            && spec.zones.contains(&ZoneKind::Library)
+            && !can_search(g, p, owner, &c)
+            && !shuffles.contains(&owner)
+        {
+            shuffles.push(owner);
+        }
         if let Some(f) = search_one(g, spec, p, owner, &c) {
             founds.push(f);
         }
@@ -288,7 +301,6 @@ pub fn perform(g: &mut Game, spec: &SearchSpec, ctx: &mut Ctx) {
     let mut all: Vec<ObjectId> = Vec::new();
     // What each instruction moves (`SearchDest::then`).
     let mut moves: Vec<Vec<MoveEv>> = vec![Vec::new()];
-    let mut shuffles: Vec<PlayerId> = Vec::new();
     // Found cards that stay in a library that's shuffled are revealed after the shuffle:
     // they aren't part of it (CR 701.24b), so they don't become new objects (CR 701.20d).
     let mut late_reveals: Vec<(PlayerId, Vec<ObjectId>, Ctx)> = Vec::new();
