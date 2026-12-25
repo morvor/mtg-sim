@@ -551,7 +551,7 @@ fn hellcat_comes_back_once_to_her_owner_with_only_haste() {
 
 #[test]
 fn shilgengar_returns_your_creature_cards_as_vampires_with_finality_counters() {
-    cr!("111.10g", "118.3", "122.1h", "205.1b");
+    cr!("118.3", "122.1h", "205.1b");
     ruling!(
         "Shilgengar, Sire of Famine",
         "If a permanent with a finality counter on it would go to a graveyard from the battlefield, exile it instead."
@@ -708,9 +708,16 @@ fn patient_naturalist_takes_a_milled_land_or_makes_a_treasure() {
         t.enter(P0, "Patient Naturalist");
         t.resolve_all();
         assert_eq!(t.in_hand(P0, "Forest"), land, "{}", t.dump_log());
-        assert_eq!(subtype_ids(&t, P0, "Treasure").len(), !land as usize);
         assert_eq!(t.zone(old), Zone::Graveyard(P0));
         assert_eq!(t.graveyard_size(P0), 4 - land as usize);
+        let treasures = subtype_ids(&t, P0, "Treasure");
+        assert_eq!(treasures.len(), !land as usize);
+        if let [treasure] = treasures[..] {
+            t.answer(P0, DecisionKind::Option, Answer::Index(3));
+            t.activate(P0, treasure, 0, &[]).unwrap();
+            assert!(!t.on_battlefield(treasure));
+            assert_eq!(t.g.player(P0).mana_pool.count(ManaType::R), 1);
+        }
     }
 }
 

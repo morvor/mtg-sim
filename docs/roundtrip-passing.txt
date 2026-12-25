@@ -9671,6 +9671,7 @@ Gempalm Sorcerer
 Gempalm Strider
 Gemrazer
 Gemstone Array
+Gemstone Caverns
 Gemstone Mine
 Genasi Enforcers
 Gene Pollinator
@@ -14004,6 +14005,7 @@ Lambholt Raconteur // Lambholt Ravager
 Lamentation
 Lammastide Weave
 Lampad of Death's Vigil
+Lamplight Phoenix
 Lamplighter of Selhoff
 Lance
 Lancer Sliver
@@ -20569,6 +20571,7 @@ Rogue's Gloves
 Rogue's Passage
 Rogues' Gallery
 Rohgahh, Kher Keep Overlord
+Rohirrim Chargers
 Rohirrim Lancer
 Roil Cartographer
 Roil Elemental
