@@ -99,6 +99,7 @@ Answered Dec 24: 104, 102 and 103 switch, 98 and 78 keep ("Agree with all five")
 115 `mana-paid-last-asked-where-unspent-mana-counts` (a policy), 116 `a-costs-instructions-are-separate-events` (from rulesguru-4; 116 goes to the same skeptic).
 117 `toughness-rather-than-power-as-though-greater`, 118 `stationing-creatures-own-ability-ends-as-it-leaves`, 119 `enters-with-if-it-copied-lost-to-a-later-copy-effect` (from cards7-statics; to be researched with the next ones), 120 the sentence
 that work item added to `for-each-tokens-counters-life-one-event` (one choice for a creation of several kinds of tokens, 614.5; told to the user Dec 25).
+121 `permission-judges-defined-power-on-the-stack` (from rulings-oct26-1). 117, 118, 119 and 121 are being researched.
 
 C. Project: 32 merge PR #4: done Dec 23, 21:07 | 33 card-data refresh once the running workers land (row 55) | 34 judge-audit-3 (row 51), roundtrip-probe-1, property-tests-3 (row 58): start | 35 RulesGuru's ~20
 unregistered questions (asked because expert Q&A corpora weren't approved) | 36 CLAUDE.md: scheduled CI and stack-diff (a worker's edit was refused by a permission check)

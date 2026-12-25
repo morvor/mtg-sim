@@ -5,7 +5,29 @@
 //! created as a noncreature artifact token even if an effect will make it a creature.
 
 use crate::ability::*;
+use crate::eval::Ctx;
+use crate::game::Game;
 use crate::object::Characteristics;
+use crate::replacement::TokenCreate;
+use crate::types::PlayerId;
+
+/// The characteristics the tokens of `spec` are created with, under `controller`'s control
+/// (CR 701.7a). For copies, what the copy effect says after "except" is part of them: it's
+/// part of the token's copiable values (CR 707.9b), not a continuous effect that will modify
+/// it (CR 701.7b).
+pub fn created_characteristics(
+    g: &Game,
+    spec: &TokenCreate,
+    controller: PlayerId,
+) -> Characteristics {
+    match spec.copy_of {
+        Some(of) if !spec.copy_exceptions.is_empty() => {
+            let ctx = Ctx::new(Some(of), controller);
+            g.copied_with_exceptions(spec.chars.clone(), &spec.copy_exceptions, 0, &ctx, of, None)
+        }
+        _ => spec.chars.clone(),
+    }
+}
 
 /// Whether tokens created with `chars` match `f` (types, subtypes, supertypes, colors).
 /// Other qualities can't be judged before the tokens exist, so they don't match.
