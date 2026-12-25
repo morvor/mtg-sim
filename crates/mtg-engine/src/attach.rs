@@ -95,6 +95,18 @@ pub fn aura_target_spec(chars: &Characteristics) -> Option<TargetSpec> {
     Some(TargetSpec::object(f, "object to enchant"))
 }
 
+/// The target of an Aura spell with the characteristics `chars` as it's cast (CR 601.2c):
+/// [`aura_target_spec`] without what its text forbids then ("You can't choose an untapped
+/// creature as this spell's target as you cast it.").
+pub(crate) fn aura_target_as_cast(chars: &Characteristics) -> Option<TargetSpec> {
+    let mut spec = aura_target_spec(chars)?;
+    let forbidden = crate::oracle::patterns::targets_grammar_2::cast_target_forbidden(chars);
+    if let (Some(no), TargetKind::Object(f)) = (forbidden, &mut spec.what) {
+        *f = Filter::and(vec![f.clone(), Filter::not(no)]);
+    }
+    Some(spec)
+}
+
 /// Whether `obj` could legally be attached to `to` right now (CR 301.5c, 303.4d, 701.3).
 /// An Aura, Equipment or Fortification that was attached to nothing as it last existed on
 /// the battlefield (or is attached to nothing now), although it still records what it was

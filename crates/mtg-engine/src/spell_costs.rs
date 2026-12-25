@@ -203,7 +203,7 @@ fn target_specs(
         }
     }
     specs.retain(|s| crate::kw::awaken::has_target(s, method));
-    specs.extend(crate::attach::aura_target_spec(chars));
+    specs.extend(crate::attach::aura_target_as_cast(chars));
     if is_mutating(method) {
         specs.push(crate::kw::mutate::target_spec(g, card));
     }

@@ -2999,6 +2999,46 @@ fn a_cost_counts_the_targets_the_spell_could_have() {
 }
 
 #[test]
+fn an_aura_spell_that_cant_target_an_untapped_creature_needs_a_tapped_one() {
+    cr!("303.4a", "601.2c", "601.2f", "601.3");
+    ruling!(
+        "Enthralling Hold",
+        "The middle ability of Enthralling Hold affects only the choice of target as the spell is cast."
+    );
+    ruling!(
+        "Dream Leash",
+        "The restriction that the permanent must be tapped is checked only if you cast Dream Leash as a spell."
+    );
+    interp!("castability-is-optimistic");
+    // Enthralling Hold ({3}{U}{U}): "Enchant creature / You can't choose an untapped creature as
+    // this spell's target as you cast it. ..." Dream Leash ({3}{U}{U}) says the same of
+    // permanents. Killian, Ink Duelist: {2} less if it targets a creature.
+    for (spell, creature, tapped, can) in [
+        ("Enthralling Hold", "Hill Giant", false, false),
+        ("Enthralling Hold", "Hill Giant", true, true),
+        ("Dream Leash", "Hill Giant", false, false),
+        ("Dream Leash", "Hill Giant", true, true),
+        ("Dream Leash", "Bonesplitter", true, false),
+    ] {
+        for (mine, can) in [
+            (
+                ["Island"; 5].to_vec(),
+                tapped && spell == "Dream Leash" || can,
+            ),
+            (times(3, "Island", &["Killian, Ink Duelist"]), can),
+        ] {
+            let (mut t, card) = with_spell(&mine, &[creature], &[], spell);
+            let id = t.named_on_battlefield(creature)[0];
+            if tapped {
+                t.g.tap(id);
+            }
+            let context = format!("{spell}, {creature}, {tapped}, {mine:?}");
+            assert_eq!(castable(t, card, &CastMethod::Normal), can, "{context}");
+        }
+    }
+}
+
+#[test]
 fn an_arcane_spell_has_only_the_targets_a_card_could_give_it() {
     cr!("702.47a", "702.47b", "601.2c", "601.2f", "601.3");
     ruling!(
