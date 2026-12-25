@@ -33,6 +33,35 @@ fn a_board_of_interacting_effects_is_the_same_in_every_order() {
     assert!(c.objects > 100, "{c:?}");
 }
 
+/// A Clone that enters as a copy of a Clone applies the copied "enter as a copy" ability too
+/// (707.5): two copy effects made at one time, the later one on top of the earlier whatever the
+/// order they're listed in.
+#[test]
+fn copy_effects_of_one_timestamp_apply_in_the_order_they_were_made() {
+    cr!("613.7", "613.7b", "707.5");
+    let mut t = TestGame::new(2);
+    t.battlefield(P0, "Glorious Anthem");
+    let bears = t.battlefield(P1, "Grizzly Bears");
+    let clone = t.battlefield(P1, "Clone");
+    t.answer_yes(P0, true).answer_choose(P0, &[clone.into()]);
+    t.answer_yes(P0, true).answer_choose(P0, &[bears.into()]);
+    let copy = t.enter(P0, "Clone");
+    t.g.recompute();
+    let its = |e: &&mtg_engine::game::ContinuousEffect| {
+        e.layer1.is_some()
+            && matches!(&e.affected, mtg_engine::game::Affected::Objects(o) if o.contains(&copy))
+    };
+    let times: Vec<_> =
+        t.g.effects
+            .iter()
+            .filter(its)
+            .map(|e| e.timestamp)
+            .collect();
+    assert_eq!(times.len(), 2);
+    assert_eq!(t.obj_now(copy).chars.name.as_str(), "Grizzly Bears");
+    layer_order::check(&t.g, 1, 12).unwrap_or_else(|e| panic!("{e}"));
+}
+
 /// The check isn't vacuous: an effect listed twice with the same timestamp has nothing but
 /// the order of the list to decide it.
 #[test]

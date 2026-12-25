@@ -196,8 +196,10 @@ fn take(g: &Game, p: PlayerId, a: &Action, tries: u64) -> (bool, bool) {
     (false, any)
 }
 
-/// Whether the mana ability can be activated only when an instant could be cast.
-fn only_as_an_instant(g: &Game, a: &Action) -> bool {
+/// Whether the mana ability can be activated only when an instant could be cast, or exerts its
+/// permanent, which the automatic payment never does (register
+/// `never-exerted-for-mana-automatically`).
+fn only_with_priority(g: &Game, a: &Action) -> bool {
     let Action::Activate { source, ability } = a else {
         return false;
     };
@@ -206,7 +208,37 @@ fn only_as_an_instant(g: &Game, a: &Action) -> bool {
         .abilities
         .iter()
         .filter(|x| x.uid == *ability)
-        .any(|x| x.text.to_lowercase().contains("only as an instant"))
+        .map(|x| x.text.to_lowercase())
+        .any(|t| {
+            ["only as an instant", "only as a sorcery", "exert"]
+                .iter()
+                .any(|w| t.contains(w))
+        })
+}
+
+/// What there is, for a finding (with `MTG_EXACT_BOARD` set).
+fn board(g: &Game, p: PlayerId) -> String {
+    let mut out = format!("{p:?} to act, turn of {:?}\n", g.turn.active);
+    let cards = g
+        .players
+        .iter()
+        .flat_map(|q| q.hand.iter().chain(&q.graveyard));
+    for id in g.permanents().map(|o| &o.id).chain(&g.stack).chain(cards) {
+        let o = g.obj(*id);
+        let (zone, tapped, counters) = (o.zone, o.tapped, &o.counters);
+        out += &format!(
+            "  {} #{} {zone:?} of {:?}, tapped {tapped}, sick {}, {counters:?}\n",
+            o.chars.name, id.0, o.controller, o.summoning_sick
+        );
+    }
+    for q in &g.players {
+        let pool: Vec<_> = q.mana_pool.mana.iter().map(|m| m.ty).collect();
+        out += &format!(
+            "  {:?}: life {}, {pool:?}, {:?}\n",
+            q.id, q.life, q.counters
+        );
+    }
+    out
 }
 
 /// Whether `p` can take `a` once they've activated mana abilities by hand, one at a time
@@ -227,7 +259,7 @@ fn take_with_mana_by_hand(g: &Game, p: PlayerId, a: &Action) -> Option<String> {
                 t.perform_action(p, m.clone()).is_ok()
                     // (Lion's Eye Diamond, "Activate only as an instant", can't be activated
                     // while something is paid for: that its mana isn't counted is right.)
-                    && !only_as_an_instant(&c, m)
+                    && !only_with_priority(&c, m)
                     && t.player(p).mana_pool.total() > before
                     && t.result.is_none()
                     && t.stack.len() == c.stack.len()
@@ -345,7 +377,9 @@ fn cast_reasons(
     if !instant && !b.sorcery {
         // Effects of spells that have resolved ("the next creature spell you cast this turn
         // can be cast as though it had flash") are in the game's lists.
-        let flash = says_flash(&text)
+        let sneak = matches!(method, CastMethod::Keyword(KeywordKind::Sneak));
+        let flash = sneak
+            || says_flash(&text)
             || text.contains("any time you could cast an instant")
             || b.flash()
             || !g.next_spell_effects.is_empty();
@@ -372,17 +406,19 @@ fn cast_reasons(
         "can't be cast",
         "can't cast",
         "cast ~ only",
+        "but not from anywhere else",
     ];
     if own.iter().any(|w| text.contains(w)) {
         r.soft.push("its own text restricts casting it");
     }
-    if text.contains("spend only mana") {
+    if text.contains("spend only mana") || text.contains("can't spend mana to cast this spell") {
         r.soft.push("only some mana may be spent on it");
     }
     let others = [
         "can't cast",
         "can't be cast",
         "can cast spells only",
+        "can cast spells and activate abilities only",
         "cast spells only",
         "can't play",
         "can't enter",
@@ -490,7 +526,10 @@ fn activation_reasons(g: &Game, p: PlayerId, b: &Board, src: ObjectId, a: &Abili
     };
     let works_in = |z: Option<ZoneKind>| match z {
         Some(ZoneKind::Graveyard) => {
+            // ("Return this card and target land card from your graveyard to the battlefield.")
+            let with = ["return this card and ", "return ~ and "];
             from("graveyard")
+                || with.iter().any(|w| text.contains(w)) && text.contains("from your graveyard")
                 || text.contains("~ is in your graveyard")
                 || text.contains("this card is in your graveyard")
         }
@@ -643,14 +682,22 @@ fn activation_reasons(g: &Game, p: PlayerId, b: &Board, src: ObjectId, a: &Abili
         && !(once && text.matches("activate only").count() == 1)
         && !(yours && text.matches("activate only").count() == 1)
         && !text.contains("activate only as a sorcery.")
+        || text.contains(" and only ")
         || text.contains("activate only as a sorcery and")
         || text.contains("activate only as a sorcery.") && text.matches("activate").count() > 1
     {
         r.soft.push("its own \"activate only\"");
     }
+    // "X is the mana value of that card": with no card exiled, X is undefined and can't be paid
+    // (Prototype Portal's ruling of its {X}).
+    if text.contains("{x}") && (text.contains("that card.") || text.contains("exiled card")) {
+        r.soft.push("its X is a number there may not be (107.3c)");
+    }
     let others = [
         "can't be activated",
         "can't activate",
+        "or activate abilities",
+        "activate abilities only",
         "activated abilities",
         "abilities can't",
         "can't use",
@@ -793,6 +840,15 @@ fn simple_targets_exist(g: &Game, p: PlayerId, text: &str) -> Option<bool> {
         let next = after.strip_prefix(", ");
         next.is_some_and(|n| KINDS.iter().any(|k| n.starts_with(k)))
     };
+    // "Creatures can't be the targets of spells." (Dense Foliage), of something there or of a spell
+    // that has resolved: whether that's all of them isn't worked out.
+    if public_texts(g)
+        .iter()
+        .any(|t| t.contains("can't be the target"))
+        || format!("{:?}", g.rule_effects).contains("CantBeTargeted")
+    {
+        return None;
+    }
     let mut seen = 0;
     let mut exists = None;
     let mut rest = text;
@@ -1131,7 +1187,9 @@ fn optimism(g: &Game, p: PlayerId, c: &Candidate) -> Option<&'static str> {
         let mut lines = own.iter().flat_map(|t| t.lines());
         lines.any(|t| t.contains(w) && choice(t))
     };
-    if on_board("spend this mana only") || on_board("can't be spent") {
+    let in_pool = &g.player(p).mana_pool.mana;
+    let restricted = in_pool.iter().any(|m| m.restriction.is_some());
+    if restricted || on_board("spend this mana only") || on_board("can't be spent") {
         return Some("mana only some spells may be paid with");
     }
     let tapped_for = ["convoke", "improvise", "delve", "waterbend"];
@@ -1171,8 +1229,12 @@ pub fn check(g: &Game, p: PlayerId, sum: &mut Summary) -> Vec<Finding> {
     let (in_real, in_rich) = (listed_in(&real), listed_in(&rich));
     let mut tried = candidates(&real, p);
     tried.extend(others(&real, p, &tried, in_real.iter().chain(&in_rich)));
+    let show_board = std::env::var_os("MTG_EXACT_BOARD").is_some();
     for c in tried {
         let mut say = |kind, detail: String| {
+            if show_board {
+                eprintln!("{kind:?} {}:\n{}", c.subject, board(&real, p));
+            }
             found.push(Finding {
                 kind,
                 subject: c.subject.clone(),

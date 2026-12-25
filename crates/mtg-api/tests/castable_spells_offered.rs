@@ -249,3 +249,40 @@ fn a_permanent_is_exerted_for_mana_as_an_action_of_its_own() {
     let after = options(&mut t);
     assert!(after.contains(&cast) && !after.contains(&exert));
 }
+
+/// Dwarven Mauler: "Equip abilities you activate that target this creature cost {2} less to
+/// activate." An equip ability the player can pay for only with it as the target (601.2c, 602.2b:
+/// chosen before the total cost is determined, 601.2f) is among the options with any number of
+/// other creatures there; Neurok Stealthsuit's equip was dropped when the few choices tried all
+/// took another target.
+#[test]
+fn an_ability_only_one_target_makes_payable_is_offered() {
+    cr!("601.2c", "601.2f", "602.2b", "117.1b");
+    interp!("castability-is-optimistic");
+    for (creatures, mauler, ok) in [(30, true, true), (30, false, false)] {
+        let mut t = TestGame::new(2);
+        t.set_step(P0, Step::PrecombatMain);
+        // "Equip {1}"
+        let axe = t.battlefield(P0, "Bonesplitter");
+        let equips = |t: &TestGame| {
+            let abilities = &t.g.obj(axe).chars.abilities;
+            abilities.iter().map(|a| a.uid).collect::<Vec<u64>>()
+        };
+        for i in 0..creatures {
+            t.battlefield(P0, "Grizzly Bears");
+            if mauler && i == creatures / 2 {
+                t.battlefield(P0, "Dwarven Mauler");
+            }
+        }
+        t.g.recompute();
+        t.g.turn.priority = Some(P0);
+        let uids = equips(&t);
+        let listed = t.g.legal_actions(P0);
+        let offered = priority_options(&t.g, P0, &listed, &PriorityOptions::default());
+        let equip = |a: &&Action| {
+            matches!(a, Action::Activate { source, ability }
+                if *source == axe && uids.contains(ability))
+        };
+        assert_eq!(offered.iter().find(equip).is_some(), ok, "Mauler: {mauler}");
+    }
+}

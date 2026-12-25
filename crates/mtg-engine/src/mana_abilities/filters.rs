@@ -190,19 +190,25 @@ fn filters_by_ability(
     reserve: Option<ObjectId>,
 ) -> Vec<Vec<ManaSource>> {
     // Cheap test first: does the player control any mana ability with a mana cost?
-    let any = g.permanents().any(|o| {
-        o.controller == p
-            && o.chars.abilities.iter().any(|a| {
-                matches!(&a.kind, AbilityKind::Activated(act)
+    let any = g
+        .permanents()
+        .chain(cards_with_mana_abilities(g, p))
+        .any(|o| {
+            o.controller == p
+                && o.chars.abilities.iter().any(|a| {
+                    matches!(&a.kind, AbilityKind::Activated(act)
                 if act.is_mana_ability && act.cost.mana.as_ref().is_some_and(|m| !m.is_zero()))
-            })
-    });
+                })
+        });
     let mut filters: Vec<Vec<ManaSource>> = Vec::new();
     if !any {
         return filters;
     }
     for s in filters_of(g, p, spend, reserve) {
-        match filters.iter_mut().find(|ways| same_ability(&ways[0], &s)) {
+        // (Each value of {X} in its own mana cost is a cost of its own.)
+        let same =
+            |ways: &&mut Vec<ManaSource>| same_ability(&ways[0], &s) && ways[0].mana == s.mana;
+        match filters.iter_mut().find(same) {
             Some(ways) => ways.push(s),
             None => filters.push(vec![s]),
         }
@@ -565,7 +571,7 @@ fn once_cost_paid(
     }
     let spent = units_for_cost(&now, p, f, before)?;
     let mut ways = filters_of(&now, p, spend, reserve);
-    ways.retain(|s| same_ability(s, f));
+    ways.retain(|s| same_ability(s, f) && s.x == f.x);
     Some(CostPaid {
         now,
         ways,

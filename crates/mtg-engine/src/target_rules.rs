@@ -648,11 +648,49 @@ pub fn relaxed_on_resolution(spec: &TargetSpec) -> Option<TargetSpec> {
     })
 }
 
-/// Whether the stack object `id` (what is choosing targets) is a spell or an activated
-/// ability, not a triggered ability ("can't be the targets of spells or activated
-/// abilities", [`TargetRestriction::SpellsOrActivatedAbilities`]; CR 113.3b–c).
-pub fn is_spell_or_activated(g: &Game, id: ObjectId) -> bool {
-    g.try_obj(id)
-        .and_then(|o| o.stack.as_deref())
-        .is_some_and(|si| !matches!(si.kind, StackKind::Triggered { .. }))
+/// What chooses targets: a spell, an activated ability or a triggered one (CR 113.3b–c). What
+/// can be the target of only some of them asks ("can't be the targets of spells or activated
+/// abilities", [`TargetRestriction::SpellsOrActivatedAbilities`]; "can't be the targets of
+/// spells"; "hexproof from activated and triggered abilities").
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Targeting {
+    Spell,
+    Activated,
+    Triggered,
+}
+
+impl Targeting {
+    /// Which `id` is: the object on the stack or, before a spell is cast or an ability is
+    /// activated, the card considered for casting (`casting`, [`Ctx::casting_card`]) or the
+    /// source of the ability. (A triggered ability is on the stack as its targets are chosen,
+    /// CR 603.3d.)
+    pub fn of(g: &Game, id: ObjectId, casting: Option<ObjectId>) -> Targeting {
+        let on_stack = g.try_obj(id).and_then(|o| o.stack.as_deref());
+        match on_stack.map(|si| &si.kind) {
+            Some(StackKind::Triggered { .. }) => Targeting::Triggered,
+            Some(StackKind::Activated { .. }) => Targeting::Activated,
+            Some(_) => Targeting::Spell,
+            None if casting == Some(id) => Targeting::Spell,
+            None => Targeting::Activated,
+        }
+    }
+
+    /// Whether the spell, or the ability's source, matches `f`, "spell" in it being about what
+    /// targets: "blue spells" are neither the abilities of a blue spell on the stack ("When you
+    /// cast this spell, ...") nor only cards already there.
+    pub fn source_matches(self, g: &Game, id: ObjectId, f: &Filter, ctx: &Ctx) -> bool {
+        g.matches(g.ability_source_of(id), &self.settled(f), ctx)
+    }
+
+    fn settled(self, f: &Filter) -> Filter {
+        let all = |v: &[Filter]| v.iter().map(|f| self.settled(f)).collect();
+        match f {
+            Filter::Spell if self == Targeting::Spell => Filter::Any,
+            Filter::Spell => Filter::not(Filter::Any),
+            Filter::Not(f) => Filter::not(self.settled(f)),
+            Filter::And(v) => Filter::And(all(v)),
+            Filter::Or(v) => Filter::Or(all(v)),
+            other => other.clone(),
+        }
+    }
 }

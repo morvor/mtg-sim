@@ -12,6 +12,7 @@
 use crate::ability::*;
 use crate::casting::CastOption;
 use crate::game::{Affected, Game};
+use crate::keywords::KeywordKind;
 use crate::object::*;
 use crate::types::*;
 
@@ -75,6 +76,47 @@ pub fn spell_characteristics(
     crate::next_spell::spell_put_on_stack(&mut h, id, p);
     h.recompute();
     h.obj(id).chars.clone()
+}
+
+/// The game in which to judge what `card` could target as a spell with the characteristics
+/// `chars`: a copy with those, if they aren't the ones it has where it is (a half of a split card,
+/// CR 709.3b, an Adventure, another face, a face-down spell) and something there can be targeted
+/// only by sources with some characteristics (protection, "hexproof from", "can't be the target of
+/// black spells"). None if that can't matter.
+pub(crate) fn judged_as(g: &Game, card: ObjectId, chars: &Characteristics) -> Option<Game> {
+    let now = &g.obj(card).chars;
+    if now.colors == chars.colors
+        && now.card_types == chars.card_types
+        && now.subtypes == chars.subtypes
+        && now.mana_cost == chars.mana_cost
+    {
+        return None;
+    }
+    let cant_target = |r: &Restriction| {
+        matches!(
+            r,
+            Restriction::CantBeTargeted { .. } | Restriction::PlayerCantBeTargeted { .. }
+        )
+    };
+    let by_quality = |o: &GameObject| {
+        o.has_keyword(KeywordKind::Protection)
+            || o.chars
+                .keywords_of(KeywordKind::Hexproof)
+                .any(|k| k.filter.is_some())
+    };
+    let matters = g.permanents().any(by_quality)
+        || g.players.iter().any(|p| !p.mods.is_empty())
+        || g.statics
+            .restrictions
+            .iter()
+            .any(|(_, _, r)| cant_target(r))
+        || g.rule_effects.iter().any(|e| cant_target(&e.restriction));
+    if !matters {
+        return None;
+    }
+    let mut h = g.clone();
+    h.objects[card.0 as usize].chars = chars.clone();
+    Some(h)
 }
 
 /// Whether a continuous effect that may apply to spells is in play: a static ability of a

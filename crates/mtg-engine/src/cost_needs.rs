@@ -44,6 +44,23 @@ pub fn life_needed<'a>(
     needed
 }
 
+/// The energy counters that paying the cost parts `parts` takes
+/// ([`crate::mana::SpendContext::energy_kept`]).
+pub fn energy_needed<'a>(
+    g: &Game,
+    parts: impl IntoIterator<Item = &'a CostPart>,
+    ctx: &Ctx,
+) -> u32 {
+    let energy = |part: &CostPart| match part {
+        CostPart::PayEnergy(v) => g.eval_value(v, ctx).max(0) as u32,
+        CostPart::PayPlayerCounters { kind, count } if kind == counters::ENERGY => {
+            g.eval_value(count, ctx).max(0) as u32
+        }
+        _ => 0,
+    };
+    parts.into_iter().map(energy).sum()
+}
+
 /// The life that mana abilities `p` activates to pay the mana of `cost` could gain before its
 /// other parts are paid (CR 601.2g–h: The Great Henge's "{T}: Add {G}{G}. You gain 2 life."),
 /// if `p` hasn't enough for those now; 0 if they do, or if there's no mana to pay. Whether the

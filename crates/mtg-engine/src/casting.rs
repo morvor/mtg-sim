@@ -1213,16 +1213,23 @@ impl Game {
                 _ => None,
             })
             .collect();
+        // Its targets are judged with the characteristics it'll have then: only those of the half
+        // being cast (CR 709.3b).
+        let judged = targets
+            .then(|| crate::spell_preview::judged_as(self, card, &chars))
+            .flatten();
+        let as_spell = judged.as_ref().unwrap_or(self);
         let targets_with_x = |x: u32| {
             let mut ctx = ctx.clone();
             ctx.x = x as i32;
             bodies.iter().all(|b| match &b.modal {
-                None => self.targets_possible(&b.targets, &ctx, card),
+                None => as_spell.targets_possible(&b.targets, &ctx, card),
                 // A modal spell needs as many modes that can be chosen as it must have:
                 // modes with legal targets (CR 700.2a), as `choose_modes_and_targets`
                 // requires when it's cast.
                 Some(modal) => {
-                    crate::mode_players::choosable(self, modal, &ctx, card, (card, None)).is_some()
+                    crate::mode_players::choosable(as_spell, modal, &ctx, card, (card, None))
+                        .is_some()
                 }
             })
         };
@@ -1242,7 +1249,7 @@ impl Game {
         // Aura spells need a legal object to enchant (CR 303.4a).
         if targets && chars.has_subtype("Aura") && chars.is(CardType::Enchantment) {
             if let Some(spec) = crate::attach::aura_target_spec(&chars) {
-                if !self.targets_possible(&[spec], &ctx, card) {
+                if !as_spell.targets_possible(&[spec], &ctx, card) {
                     return false;
                 }
             }
@@ -1250,7 +1257,7 @@ impl Game {
         // Those the way it's cast adds (mutate, CR 702.140a).
         if targets {
             let added = crate::kw::added_targets(self, card, opt);
-            if !added.is_empty() && !self.targets_possible(&added, &ctx, card) {
+            if !added.is_empty() && !as_spell.targets_possible(&added, &ctx, card) {
                 return false;
             }
         }
@@ -1284,9 +1291,9 @@ impl Game {
         let payable = |x: u32| {
             let mut ctx = ctx.clone();
             ctx.x = x as i32;
-            let unpaid = bodies
-                .iter()
-                .all(|b| b.modal.is_some() || self.targets_possible_unpaid(&b.targets, &ctx, card));
+            let unpaid = bodies.iter().all(|b| {
+                b.modal.is_some() || as_spell.targets_possible_unpaid(&b.targets, &ctx, card)
+            });
             if unpaid {
                 payable_with(self, x, &Cost::free())
             } else {
@@ -4116,7 +4123,11 @@ impl Game {
         let has_x = paid_cost.mana.as_ref().is_some_and(|m| m.has_x())
             || paid_cost.parts.iter().any(cost_part_has_x);
         let mut x = 0i64;
-        if has_x {
+        // The value planned, for a mana ability activated as another cost is paid.
+        let planned = self.mana_planned.as_ref().filter(|_| act.is_mana_ability);
+        if let Some(n) = planned.and_then(|m| m.x) {
+            x = i64::from(n);
+        } else if has_x {
             let with_x = |n: i64| {
                 let mut c = ctx.clone();
                 c.x = n as i32;
@@ -4946,6 +4957,7 @@ impl Game {
                 ..spend
             };
             spend.life_kept = crate::cost_needs::life_needed(self, p, &cost.parts, ctx);
+            spend.energy_kept = crate::cost_needs::energy_needed(self, &cost.parts, ctx);
             if together {
                 return crate::cost_order::spend_with_fed_cards(
                     self, p, &need, &parts, src, chars, &spend, reserve, ctx,
@@ -5624,6 +5636,8 @@ impl Game {
         let spend = SpendContext {
             life_kept: spend.life_kept
                 + crate::cost_needs::life_needed(self, p, parts.iter().copied(), ctx),
+            energy_kept: spend.energy_kept
+                + crate::cost_needs::energy_needed(self, parts.iter().copied(), ctx),
             reserve_may_tap: !cost.has_tap(),
             // "Spend this mana only to ... pay a cost that contains {C}" (still {C}
             // when mana of any type may pay it, CR 609.4b).
@@ -6144,6 +6158,7 @@ impl Game {
                         let ob = self.obj(*o);
                         ob.tapped
                             && !(untaps_src && Some(*o) == src)
+                            && !self.mana_keep.contains(o)
                             && crate::counter_rules::can_untap_for_cost(self, *o)
                     })
                     .collect();

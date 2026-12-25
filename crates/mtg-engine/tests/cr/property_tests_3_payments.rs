@@ -1,0 +1,546 @@
+//! Bugs property 9 of `docs/PROPERTIES.md` (legal actions) found in the automatic payment and in
+//! which targets are judged legal before a spell is cast (work item property-tests-3).
+
+use crate::r601_audit_common::{can_cast, supported, untapped_lands};
+use mtg_engine::decision::Action;
+use mtg_engine::object::CastMethod;
+use mtg_engine::testing::*;
+use mtg_engine::turn::Step;
+use mtg_engine::types::counters;
+use mtg_engine::*;
+
+fn main_phase(battlefield: &[&str], lands: &[&str]) -> TestGame {
+    let mut t = TestGame::new(2);
+    for c in battlefield {
+        supported(c);
+        t.battlefield(P0, c);
+    }
+    for l in lands {
+        t.lands(P0, l, 1);
+    }
+    t.set_step(P0, Step::PrecombatMain);
+    t
+}
+
+fn the(t: &TestGame, name: &str) -> ObjectId {
+    t.named_on_battlefield(name)[0]
+}
+
+fn energy(t: &mut TestGame, n: u32) {
+    let counters = &mut t.g.players[0].counters;
+    counters.insert(counters::ENERGY.into(), n);
+}
+
+/// Whether the list has an activation of an ability of `source` whose text contains `text`.
+fn listed(t: &mut TestGame, source: ObjectId, text: &str) -> bool {
+    t.g.recompute();
+    let abilities = t.g.obj(source).chars.abilities.clone();
+    let its = |uid: u64| {
+        abilities
+            .iter()
+            .any(|a| a.uid == uid && a.text.contains(text))
+    };
+    let all = t.g.legal_actions(P0);
+    all.iter().any(
+        |a| matches!(a, Action::Activate { source: s, ability } if *s == source && its(*ability)),
+    )
+}
+
+/// Simian Spirit Guide: "Exile this card from your hand: Add {R}." Its ability functions while
+/// the card is in its owner's hand (113.6m), and mana abilities may be activated while a spell is
+/// cast (605.3a), so what its mana pays for can be cast. The automatic payment looked at
+/// permanents alone, and what only such a card could pay for wasn't offered.
+#[test]
+fn a_card_in_hand_with_a_mana_ability_pays() {
+    cr!("113.6m", "601.2g", "605.3a");
+    interp!("automatic-mana-payment");
+    supported("Simian Spirit Guide");
+    supported("Lightning Bolt");
+    // (A last resort, as a discard for mana is.)
+    for (mountains, exiled) in [(0, 1), (1, 0)] {
+        let mut t = main_phase(&[], &vec!["Mountain"; mountains]);
+        t.hand(P0, "Simian Spirit Guide");
+        let bolt = t.hand(P0, "Lightning Bolt");
+        assert!(can_cast(&mut t, P0, bolt, CastMethod::Normal));
+        t.cast(P0, bolt).target(P1).go();
+        assert_eq!(t.g.exile.len(), exiled, "{mountains} Mountains");
+        assert_eq!(t.hand_size(P0), 1 - exiled);
+    }
+    // It can't pay for itself: it's on the stack then (601.2a).
+    let mut t = main_phase(&[], &["Mountain"; 2]);
+    let guide = t.hand(P0, "Simian Spirit Guide");
+    assert!(!can_cast(&mut t, P0, guide, CastMethod::Normal));
+    // One of two pays for the other.
+    t.hand(P0, "Simian Spirit Guide");
+    assert!(can_cast(&mut t, P0, guide, CastMethod::Normal));
+    // An opponent's, or one on the battlefield, doesn't pay.
+    let mut t = main_phase(&["Simian Spirit Guide"], &[]);
+    t.hand(P1, "Simian Spirit Guide");
+    let bolt = t.hand(P0, "Lightning Bolt");
+    assert!(!can_cast(&mut t, P0, bolt, CastMethod::Normal));
+}
+
+/// A card exiled for mana doesn't pay another part of the cost too: Tormenting Voice's "As an
+/// additional cost to cast this spell, discard a card.", delve ("Each card you exile from your
+/// graveyard while casting this spell pays for {1}."), Skaab Ruinator's three creature cards.
+#[test]
+fn a_card_exiled_for_mana_pays_nothing_else() {
+    cr!("118.3", "601.2g", "601.2h", "702.66a");
+    // Tormenting Voice ({1}{R}) with a Mountain.
+    supported("Tormenting Voice");
+    for (other, ok) in [(false, false), (true, true)] {
+        let mut t = main_phase(&[], &["Mountain"]);
+        t.hand(P0, "Simian Spirit Guide");
+        let voice = t.hand(P0, "Tormenting Voice");
+        if other {
+            t.hand(P0, "Grizzly Bears");
+        }
+        assert_eq!(can_cast(&mut t, P0, voice, CastMethod::Normal), ok);
+        if ok {
+            t.cast(P0, voice).go();
+            assert!(t.in_exile("Simian Spirit Guide"));
+            assert!(t.in_graveyard(P0, "Grizzly Bears"));
+        }
+    }
+    // Gurmag Angler ({6}{B}): one of four Forests and Jack-o'-Lantern make the {B}, three Forests
+    // and three other cards pay the {6}.
+    supported("Gurmag Angler");
+    supported("Jack-o'-Lantern");
+    for (others, ok) in [(2, false), (3, true)] {
+        let mut t = main_phase(&[], &["Forest"; 4]);
+        t.graveyard(P0, "Jack-o'-Lantern");
+        for _ in 0..others {
+            t.graveyard(P0, "Shock");
+        }
+        let angler = t.hand(P0, "Gurmag Angler");
+        let took =
+            can_cast(&mut t, P0, angler, CastMethod::Normal) && t.cast(P0, angler).try_go().is_ok();
+        assert_eq!(took, ok, "{others} other cards");
+        assert_eq!(t.graveyard_size(P0), if ok { 0 } else { others + 1 });
+    }
+    // Skaab Ruinator ({1}{U}{U}, "As an additional cost to cast this spell, exile three creature
+    // cards from your graveyard."): Jack-o'-Lantern isn't a creature card, Simian Spirit Guide in
+    // the graveyard makes no mana.
+    supported("Skaab Ruinator");
+    let mut t = main_phase(&[], &["Island"; 2]);
+    for _ in 0..3 {
+        t.graveyard(P0, "Simian Spirit Guide");
+    }
+    let ruinator = t.hand(P0, "Skaab Ruinator");
+    assert!(!can_cast(&mut t, P0, ruinator, CastMethod::Normal));
+    // From a hand, one does, and isn't one of the three.
+    t.hand(P0, "Simian Spirit Guide");
+    assert!(can_cast(&mut t, P0, ruinator, CastMethod::Normal));
+    t.cast(P0, ruinator).go();
+    assert_eq!((t.hand_size(P0), t.graveyard_size(P0)), (0, 0));
+}
+
+/// Jack-o'-Lantern: "{1}, Exile this card from your graveyard: Add one mana of any color."
+#[test]
+fn a_card_in_a_graveyard_with_a_mana_ability_pays() {
+    cr!("113.6m", "601.2g", "605.3a");
+    supported("Jack-o'-Lantern");
+    let mut t = main_phase(&[], &["Forest"]);
+    let bolt = t.hand(P0, "Lightning Bolt");
+    assert!(!can_cast(&mut t, P0, bolt, CastMethod::Normal));
+    t.graveyard(P0, "Jack-o'-Lantern");
+    assert!(can_cast(&mut t, P0, bolt, CastMethod::Normal));
+    t.cast(P0, bolt).target(P1).go();
+    assert!(t.in_exile("Jack-o'-Lantern"));
+}
+
+/// Aether Hub and Servant of the Conduit: "{T}, Pay {E}: Add one mana of any color." Paying {E}
+/// removes one energy counter from the player (107.14), so it's done as often as they have
+/// counters (118.3). Such abilities weren't used to pay.
+#[test]
+fn mana_abilities_that_cost_energy_pay_while_there_is_energy() {
+    cr!("107.14", "118.3", "601.2g", "605.3a");
+    interp!("automatic-mana-payment");
+    supported("Wind Drake"); // {2}{U}
+    for (e, colored, ok) in [
+        (0, "Wind Drake", false),
+        (1, "Wind Drake", true),
+        // {U}{U} needs both, and two energy.
+        (1, "Counterspell", false),
+        (2, "Counterspell", true),
+    ] {
+        let mut t = main_phase(&["Aether Hub", "Servant of the Conduit"], &["Forest"]);
+        energy(&mut t, e);
+        let spell = t.hand(P0, colored);
+        if colored == "Counterspell" {
+            let bears = t.hand(P0, "Lightning Bolt");
+            supported("Lightning Bolt");
+            // Something to counter, paid for by hand.
+            let mountain = t.lands(P0, "Mountain", 1)[0];
+            t.activate(P0, mountain, 0, &[]).unwrap();
+            t.cast(P0, bears).target(P1).go();
+        }
+        assert_eq!(
+            can_cast(&mut t, P0, spell, CastMethod::Normal),
+            ok,
+            "{colored} with {e} energy"
+        );
+        if ok {
+            let target = t.g.stack.first().copied();
+            let mut cast = t.cast(P0, spell);
+            if let Some(bolt) = target {
+                cast = cast.target(bolt);
+            }
+            cast.go();
+            assert_eq!(t.g.players[0].counter(counters::ENERGY), 0);
+        }
+    }
+    // Conversion Apparatus: "{T}, Pay {E}{E}{E}: Add three mana in any combination of colors."
+    for (e, ok) in [(2, false), (3, true)] {
+        let mut t = main_phase(&["Conversion Apparatus"], &[]);
+        energy(&mut t, e);
+        let drake = t.hand(P0, "Wind Drake");
+        assert_eq!(can_cast(&mut t, P0, drake, CastMethod::Normal), ok);
+    }
+}
+
+/// A cost that takes mana and energy ("{U}, Pay {E}{E}: Draw a card.", made up): the mana
+/// abilities leave the energy its other part takes (601.2g–h).
+#[test]
+fn the_energy_the_rest_of_the_cost_takes_is_kept() {
+    cr!("107.14", "118.3", "601.2g", "601.2h", "602.2b");
+    let text = "{U}, Pay {E}{E}: Draw a card.";
+    for (e, ok) in [(2, false), (3, true)] {
+        let mut t = main_phase(&["Aether Hub"], &[]);
+        energy(&mut t, e);
+        let def = crate::r105_util::card_from_text("Energy Reader", "{2}", "Artifact", None, text);
+        let reader = t.custom(P0, def, object::Zone::Battlefield);
+        assert_eq!(listed(&mut t, reader, "Draw a card"), ok, "{e} energy");
+        assert_eq!(t.activate(P0, reader, 0, &[]).is_ok(), ok);
+        let left = t.g.players[0].counter(counters::ENERGY);
+        assert_eq!(left, if ok { 0 } else { e });
+    }
+}
+
+/// Thornvault Forager: "{T}, Forage: Add two mana in any combination of colors." To forage is to
+/// exile three cards from the graveyard or sacrifice a Food (701.61a). It wasn't used to pay.
+#[test]
+fn a_mana_ability_that_forages_pays() {
+    cr!("118.3", "601.2g", "605.3a", "701.61a");
+    interp!("automatic-mana-payment");
+    supported("Counterspell");
+    for (cards, food, ok) in [
+        (2, false, false),
+        (3, false, true),
+        (2, true, true),
+        (0, true, true),
+    ] {
+        let mut t = main_phase(&["Thornvault Forager"], &[]);
+        for _ in 0..cards {
+            t.graveyard(P0, "Shock");
+        }
+        if food {
+            supported("Gingerbrute"); // An artifact creature that's a Food.
+            t.battlefield(P0, "Gingerbrute");
+        }
+        t.battlefield(P1, "Gingerbrute");
+        supported("Azorius Guildmage");
+        let spell = t.hand(P0, "Azorius Guildmage"); // {W/U}{W/U}
+        assert_eq!(
+            can_cast(&mut t, P0, spell, CastMethod::Normal),
+            ok,
+            "{cards} cards, Food: {food}"
+        );
+        if ok {
+            t.cast(P0, spell).go();
+            let left = t.graveyard_size(P0);
+            assert_eq!(left, if food { cards + 1 } else { 0 });
+        }
+    }
+    // The cards delve exiles aren't foraged with too: Gurmag Angler ({6}{B}) with two Swamps and
+    // the Forager takes four cards (its {G}), and three can't pay for both (two mana, or {3}).
+    for (cards, ok) in [(3, false), (4, true)] {
+        let mut t = main_phase(&["Thornvault Forager"], &["Swamp"; 2]);
+        for _ in 0..cards {
+            t.graveyard(P0, "Shock");
+        }
+        let angler = t.hand(P0, "Gurmag Angler");
+        let took =
+            can_cast(&mut t, P0, angler, CastMethod::Normal) && t.cast(P0, angler).try_go().is_ok();
+        assert_eq!(took, ok, "{cards} cards");
+    }
+}
+
+/// Cryptex: "{T}, Collect evidence 3: Add one mana of any color. Put an unlock counter on this
+/// artifact." To collect evidence 3 is to exile cards with total mana value 3 or greater from the
+/// graveyard (701.59a).
+#[test]
+fn a_mana_ability_that_collects_evidence_pays() {
+    cr!("601.2g", "605.3a", "701.59a", "701.59b");
+    interp!("automatic-mana-payment");
+    for (cards, ok, left) in [
+        (&["Shock", "Shock"][..], false, 2),
+        (&["Shock", "Shock", "Shock"], true, 0),
+        (&["Shock", "Air Elemental"], true, 1),
+        (&["Forest", "Forest", "Forest"], false, 3),
+    ] {
+        let mut t = main_phase(&["Cryptex"], &[]);
+        for c in cards {
+            t.graveyard(P0, c);
+        }
+        let bolt = t.hand(P0, "Lightning Bolt");
+        assert_eq!(
+            can_cast(&mut t, P0, bolt, CastMethod::Normal),
+            ok,
+            "{cards:?}"
+        );
+        if ok {
+            t.cast(P0, bolt).target(P1).go();
+        }
+        assert_eq!(t.graveyard_size(P0), left, "{cards:?}");
+    }
+}
+
+/// Icatian Store: "{T}, Remove any number of storage counters from this land: Add {W} for each
+/// storage counter removed this way." The player chooses how many (107.3a: a number to announce);
+/// such abilities, and those with X in their cost, weren't used to pay.
+#[test]
+fn a_mana_ability_with_x_in_its_cost_pays() {
+    cr!("107.3a", "118.3", "601.2g", "602.2b", "605.3a");
+    interp!("automatic-mana-payment");
+    supported("Savannah Lions"); // {W}
+    supported("Serra Angel"); // {3}{W}{W}
+    for (land, kind, n, lands, spell, ok, left) in [
+        ("Icatian Store", "storage", 0, 0, "Savannah Lions", false, 0),
+        // Only as many as are needed.
+        ("Icatian Store", "storage", 3, 0, "Savannah Lions", true, 2),
+        ("Icatian Store", "storage", 4, 0, "Serra Angel", false, 4),
+        ("Icatian Store", "storage", 6, 0, "Serra Angel", true, 1),
+        ("Icatian Store", "storage", 2, 3, "Serra Angel", true, 0),
+        // "{T}, Remove any number of charge counters from this artifact: Add {W}, then add an
+        // additional {W} for each charge counter removed this way."
+        (
+            "White Mana Battery",
+            "charge",
+            0,
+            0,
+            "Savannah Lions",
+            true,
+            0,
+        ),
+        ("White Mana Battery", "charge", 4, 0, "Serra Angel", true, 0),
+        (
+            "White Mana Battery",
+            "charge",
+            3,
+            0,
+            "Serra Angel",
+            false,
+            3,
+        ),
+        // "{1}, Remove X storage counters from this land: Add X mana in any combination of {W}
+        // and/or {U}."
+        // (and "{T}: Add {C}.", which may pay that {1})
+        ("Calciform Pools", "storage", 5, 1, "Serra Angel", true, 1),
+        ("Calciform Pools", "storage", 4, 1, "Serra Angel", true, 0),
+        ("Calciform Pools", "storage", 3, 1, "Serra Angel", false, 3),
+        ("Calciform Pools", "storage", 5, 0, "Serra Angel", true, 0),
+        ("Calciform Pools", "storage", 4, 0, "Serra Angel", false, 4),
+    ] {
+        let mut t = main_phase(&[land], &vec!["Forest"; lands]);
+        let source = the(&t, land);
+        t.g.add_counters(Entity::Object(source), kind, n, None);
+        let card = t.hand(P0, spell);
+        let what = format!("{land} with {n} counters, {lands} Forests, {spell}");
+        assert_eq!(can_cast(&mut t, P0, card, CastMethod::Normal), ok, "{what}");
+        assert_eq!(t.cast(P0, card).try_go().is_ok(), ok, "{what}");
+        assert_eq!(t.counters(source, kind), left, "{what}");
+        if ok {
+            assert_eq!(untapped_lands(&t, P0), 0, "{what}");
+        }
+    }
+    // Hazel of the Rootbloom: "{T}, Pay 2 life, Tap X untapped tokens you control: Add X mana in
+    // any combination of colors."
+    supported("Hazel of the Rootbloom");
+    for (tokens, ok) in [(4, false), (5, true)] {
+        let mut t = main_phase(&["Hazel of the Rootbloom"], &[]);
+        for _ in 0..tokens {
+            let token = t.battlefield(P0, "Memnite");
+            t.g.objects[token.0 as usize].kind = object::ObjKind::Token;
+        }
+        let angel = t.hand(P0, "Serra Angel");
+        assert_eq!(can_cast(&mut t, P0, angel, CastMethod::Normal), ok);
+        assert_eq!(t.cast(P0, angel).try_go().is_ok(), ok);
+        assert_eq!(t.life(P0), if ok { 18 } else { 20 });
+    }
+    // Wizard's Rockets: "{X}, {T}, Sacrifice this artifact: Add X mana in any combination of
+    // colors."
+    for (forests, spell, ok) in [
+        (1, "Savannah Lions", true),
+        (4, "Serra Angel", false),
+        (5, "Serra Angel", true),
+    ] {
+        let mut t = main_phase(&["Wizard's Rockets"], &vec!["Forest"; forests]);
+        let card = t.hand(P0, spell);
+        assert_eq!(
+            can_cast(&mut t, P0, card, CastMethod::Normal),
+            ok,
+            "{spell} with {forests} Forests"
+        );
+        assert_eq!(t.cast(P0, card).try_go().is_ok(), ok);
+    }
+}
+
+/// ED-E, Lonesome Eyebot: "{2}, Sacrifice ED-E: Draw a card, ..." Mana abilities are activated
+/// before the cost is paid (601.2g–h, 602.2b), so ED-E may first be tapped for Moonsnare
+/// Prototype's "{T}, Tap an untapped artifact or creature you control: Add {C}.": its being
+/// tapped doesn't keep it from being sacrificed. Not if the cost taps it (118.3).
+#[test]
+fn a_permanent_is_tapped_for_mana_and_then_sacrificed() {
+    cr!("118.3", "601.2g", "601.2h", "602.2b");
+    let mut t = main_phase(
+        &["ED-E, Lonesome Eyebot", "Moonsnare Prototype"],
+        &["Forest"],
+    );
+    t.library_top(P0, "Shock");
+    let ede = the(&t, "ED-E, Lonesome Eyebot");
+    assert!(listed(&mut t, ede, "Draw a card"));
+    let hand = t.hand_size(P0);
+    t.activate(P0, ede, 0, &[]).unwrap();
+    t.resolve_all();
+    assert!(t.in_graveyard(P0, "ED-E, Lonesome Eyebot"));
+    assert_eq!(t.hand_size(P0), hand + 1);
+    // Mind Stone's "{1}, {T}, Sacrifice this artifact: Draw a card.": tapped for mana it can't be
+    // tapped for its cost.
+    let mut t = main_phase(&["Mind Stone", "Moonsnare Prototype"], &[]);
+    let stone = the(&t, "Mind Stone");
+    assert!(!listed(&mut t, stone, "Draw a card"));
+}
+
+/// Dense Foliage: "Creatures can't be the targets of spells." Peace Talks: "... players and
+/// permanents can't be the targets of spells or activated abilities." A spell not cast yet and an
+/// ability not activated yet are judged as what they'll be when their targets are chosen (601.2c,
+/// 602.2b): with no other target they can't be cast or activated. They were offered.
+#[test]
+fn what_spells_and_abilities_cant_target_is_judged_before_theyre_on_the_stack() {
+    cr!("113.3b", "601.2c", "602.2b");
+    // Tel-Jilad Justice: "Destroy target artifact. Scry 2."
+    supported("Tel-Jilad Justice");
+    for (foliage, artifact, ok) in [
+        (true, "Ornithopter", false),
+        (false, "Ornithopter", true),
+        (true, "Mind Stone", true),
+    ] {
+        let mut t = main_phase(&[], &["Forest"; 2]);
+        if foliage {
+            supported("Dense Foliage");
+            t.battlefield(P1, "Dense Foliage");
+        }
+        t.battlefield(P1, artifact);
+        let justice = t.hand(P0, "Tel-Jilad Justice");
+        assert_eq!(
+            can_cast(&mut t, P0, justice, CastMethod::Normal),
+            ok,
+            "{artifact}, Dense Foliage: {foliage}"
+        );
+    }
+    // Wand of Ith's "{3}, {T}: Target player reveals a card ..."
+    for talks in [false, true] {
+        let mut t = main_phase(&["Wand of Ith"], &["Plains"; 5]);
+        t.hand(P1, "Shock");
+        if talks {
+            supported("Peace Talks");
+            let talks = t.hand(P0, "Peace Talks");
+            t.cast(P0, talks).go();
+            t.resolve_all();
+        }
+        let wand = the(&t, "Wand of Ith");
+        assert_eq!(listed(&mut t, wand, "Target player"), !talks);
+    }
+    // Volatile Stormdrake: "hexproof from activated and triggered abilities". Prodigal Pyromancer
+    // can't target it, Shock can.
+    supported("Volatile Stormdrake");
+    supported("Royal Assassin");
+    let mut t = main_phase(&["Royal Assassin"], &["Mountain"]);
+    let drake = t.battlefield(P1, "Volatile Stormdrake");
+    t.g.tap(drake);
+    let assassin = the(&t, "Royal Assassin");
+    assert!(!listed(&mut t, assassin, "Destroy target tapped creature"));
+    let shock = t.hand(P0, "Shock");
+    t.cast(P0, shock).target(drake).go();
+    t.resolve_all();
+    assert!(t.in_graveyard(P1, "Volatile Stormdrake"));
+}
+
+/// "Creatures can't be the targets of spells." isn't about abilities, those of a spell on the
+/// stack included: Ulamog, the Ceaseless Hunger's "When you cast this spell, exile two target
+/// permanents." triggers (603.3d) and its source is the spell (113.7).
+#[test]
+fn an_ability_of_a_spell_isnt_a_spell() {
+    cr!("113.3c", "113.7", "601.2i", "603.3d");
+    supported("Ulamog, the Ceaseless Hunger");
+    supported("Dense Foliage");
+    let mut t = main_phase(&[], &["Wastes"; 10]);
+    t.battlefield(P1, "Dense Foliage");
+    let a = t.battlefield(P1, "Grizzly Bears");
+    let b = t.battlefield(P1, "Serra Angel");
+    let ulamog = t.hand(P0, "Ulamog, the Ceaseless Hunger");
+    t.answer_targets(P0, &[a.into(), b.into()]);
+    t.cast(P0, ulamog).go();
+    t.settle();
+    t.resolve();
+    assert!(t.in_exile("Grizzly Bears") && t.in_exile("Serra Angel"));
+}
+
+/// Benthic Explorers: "{T}, Untap a tapped land an opponent controls: Add one mana of any type
+/// that land could produce." The land is untapped as the cost is paid (its ruling), and the mana
+/// is of a type it could produce (106.7): the payment untaps one that makes what it needs.
+#[test]
+fn a_mana_ability_that_untaps_an_opponents_land_pays() {
+    cr!("106.7", "118.3", "601.2g", "605.3a");
+    interp!("mana-abilities-planned-with-the-objects-their-costs-take");
+    supported("Benthic Explorers");
+    for (tapped, ok) in [
+        (&["Forest", "Mountain", "Plains"][..], true),
+        (&["Forest"], false),
+    ] {
+        let mut t = main_phase(&["Benthic Explorers"], &[]);
+        for l in tapped {
+            let land = t.lands(P1, l, 1)[0];
+            t.g.tap(land);
+        }
+        t.lands(P1, "Mountain", 1);
+        let bolt = t.hand(P0, "Lightning Bolt");
+        assert_eq!(can_cast(&mut t, P0, bolt, CastMethod::Normal), ok);
+        assert_eq!(t.cast(P0, bolt).target(P1).try_go().is_ok(), ok);
+        let forest = the(&t, "Forest");
+        assert!(t.g.obj(forest).tapped);
+        let mountains = t.named_on_battlefield("Mountain");
+        assert!(mountains.iter().all(|m| !t.g.obj(*m).tapped));
+    }
+}
+
+/// Wax // Wane: Wax, {G}, "Target creature gets +2/+2 until end of turn."; Wane, {W}. Only the
+/// half being cast is put onto the stack and has characteristics there (709.3a–b), so Wax can
+/// target Black Knight (protection from white, 702.16b), whatever color the card is in a hand
+/// (709.4c), and not a creature with protection from green.
+#[test]
+fn a_half_of_a_split_card_is_judged_by_its_own_color() {
+    cr!("601.2c", "702.16b", "709.3a", "709.3b", "709.4c");
+    supported("Wax // Wane");
+    for (creature, ok) in [
+        ("Black Knight", true),
+        ("Karplusan Strider", true),
+        ("Mirran Crusader", false),
+    ] {
+        supported(creature);
+        let mut t = main_phase(&[creature], &["Forest"]);
+        let card = t.hand(P0, "Wax // Wane");
+        let wax = CastMethod::Half(0);
+        assert_eq!(can_cast(&mut t, P0, card, wax.clone()), ok, "{creature}");
+        if ok {
+            let knight = the(&t, creature);
+            t.cast(P0, card).method(wax).target(knight).go();
+            t.resolve_all();
+            assert_eq!(
+                t.pt(knight).0,
+                if creature == "Black Knight" { 4 } else { 5 }
+            );
+        }
+    }
+}

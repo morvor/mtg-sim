@@ -160,11 +160,15 @@ pub struct EtbInfo {
 impl EtbInfo {
     /// Before a later "enter as a copy" replacement gives it the copy effect it enters with:
     /// what has applied to its copiable values so far applies before that one (see
-    /// [`EtbInfo::before_copy`]).
-    fn keep_earlier_copy(&mut self, g: &Game, obj: ObjectId) {
+    /// [`EtbInfo::before_copy`]). Those effects have their ids from now on: of effects with one
+    /// timestamp, the ones made first apply first.
+    fn keep_earlier_copy(&mut self, g: &mut Game, obj: ObjectId) {
         let controller = g.obj(obj).controller;
         let effects = self.entry_effects(g, obj, obj, controller);
         self.before_copy = effects.into_iter().map(|(e, _)| e).collect();
+        for e in self.before_copy.iter_mut().filter(|e| e.id == 0) {
+            e.id = g.new_effect_id();
+        }
         self.as_enters_effects.clear();
         self.copiable_mods.clear();
     }

@@ -534,21 +534,22 @@ impl Game {
         // Layer 1a: copy effects (CR 707), in timestamp order: those of resolved spells
         // and abilities, and those of static abilities (`static_copy.rs`).
         let static_copies = crate::static_copy::collect(self, &live);
-        let mut copy_effects: Vec<(Timestamp, usize, bool)> = self
+        // (Those of one timestamp in the order they were made, whatever the order of the list.)
+        let mut copy_effects: Vec<(Timestamp, bool, u32, usize)> = self
             .effects
             .iter()
             .enumerate()
             .filter(|(_, e)| e.layer1.is_some())
-            .map(|(i, e)| (e.timestamp, i, false))
+            .map(|(i, e)| (e.timestamp, false, e.id, i))
             .chain(
                 static_copies
                     .iter()
                     .enumerate()
-                    .map(|(i, c)| (c.timestamp, i, true)),
+                    .map(|(i, c)| (c.timestamp, true, c.source.0, i)),
             )
             .collect();
         copy_effects.sort();
-        for (_, i, is_static) in copy_effects {
+        for (_, is_static, _, i) in copy_effects {
             if is_static {
                 let c = &static_copies[i];
                 let eff_id = crate::static_copy::link_effect_id(c.source);

@@ -38,13 +38,23 @@ fn total_mana_value(g: &Game, cards: &[ObjectId]) -> u32 {
     cards.iter().map(|c| g.mana_value_of(*c)).sum()
 }
 
+/// Whether a mana ability activated to pay a cost can't take `o`: the cost is for it, or needs
+/// it later (`Game::mana_reserve`, `Game::mana_keep`).
+fn kept(g: &Game, o: ObjectId) -> bool {
+    Some(o) == g.mana_reserve || g.mana_keep.contains(&o)
+}
+
 /// The cards in `p`'s graveyard that could be exiled to forage or collect evidence, other
 /// than `excluded`: not a token just sacrificed for mana, which isn't a card (CR 108.2b) and
 /// can't leave the graveyard (CR 111.8), and as a permanent enters, not those entering or
-/// leaving along with it (CR 614.13a).
-fn exilable(g: &Game, p: PlayerId, excluded: &[ObjectId]) -> Vec<ObjectId> {
+/// leaving along with it (CR 614.13a), nor what the payment of a cost needs later
+/// ([`kept`]).
+pub(crate) fn exilable(g: &Game, p: PlayerId, excluded: &[ObjectId]) -> Vec<ObjectId> {
     let free = |c: &ObjectId| {
-        !excluded.contains(c) && !g.obj(*c).is_token() && !changing_zones_with_entering(g, *c)
+        !excluded.contains(c)
+            && !g.obj(*c).is_token()
+            && !changing_zones_with_entering(g, *c)
+            && !kept(g, *c)
     };
     g.player(p).graveyard.iter().copied().filter(free).collect()
 }
@@ -87,6 +97,30 @@ fn least_evidence(g: &Game, cards: &[ObjectId], n: u32) -> Vec<ObjectId> {
     }
     let least = by_total.range(n..).next();
     least.map_or(Vec::new(), |(_, cards)| cards.clone())
+}
+
+/// The cards of `cards` that collecting evidence N could take: as few as there can be, and those
+/// with the least total mana value. None if there aren't enough.
+pub(crate) fn evidence_ways(g: &Game, cards: &[ObjectId], n: u32) -> Vec<Vec<ObjectId>> {
+    if total_mana_value(g, cards) < n {
+        return Vec::new();
+    }
+    let mut ways = vec![fewest_cards(g, cards, n), least_evidence(g, cards, n)];
+    ways.iter_mut().for_each(|w| w.sort());
+    ways
+}
+
+/// The cards of `cards` with the highest mana values, as many as make `n`.
+fn fewest_cards(g: &Game, cards: &[ObjectId], n: u32) -> Vec<ObjectId> {
+    let mut sorted = cards.to_vec();
+    sorted.sort_by_key(|c| std::cmp::Reverse(g.mana_value_of(*c)));
+    let mut sum = 0;
+    let enough = |c: &ObjectId| {
+        let more = sum < n;
+        sum += g.mana_value_of(*c);
+        more
+    };
+    sorted.into_iter().take_while(enough).collect()
 }
 
 /// Whether `p` could collect evidence N (CR 701.59b).
@@ -140,17 +174,7 @@ pub(crate) fn collect_evidence_without(
     } else {
         // Fall back to the cards with the highest mana values (the fewest cards), or to those
         // that leave the most for other evidence.
-        let mut sorted = gy.clone();
-        sorted.sort_by_key(|c| std::cmp::Reverse(g.mana_value_of(*c)));
-        let mut chosen = Vec::new();
-        let mut sum = 0;
-        for c in sorted {
-            if sum >= n {
-                break;
-            }
-            sum += g.mana_value_of(c);
-            chosen.push(c);
-        }
+        let mut chosen = fewest_cards(g, &gy, n);
         let least = least_evidence(g, &gy, n);
         if !fits(g, &chosen) && fits(g, &least) {
             chosen = least;
@@ -170,7 +194,7 @@ pub(crate) fn foods(g: &Game, p: PlayerId) -> Vec<ObjectId> {
     g.permanents()
         .filter(|o| o.controller == p && o.chars.has_subtype("Food"))
         .map(|o| o.id)
-        .filter(|o| !changing_zones_with_entering(g, *o))
+        .filter(|o| !changing_zones_with_entering(g, *o) && !kept(g, *o))
         .collect()
 }
 

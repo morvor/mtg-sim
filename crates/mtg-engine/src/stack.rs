@@ -13,6 +13,7 @@ use crate::once_each_turn::{self, OnceAction};
 use crate::replacement::*;
 use crate::target_costs::TargetCosts;
 use crate::target_groups::target_types;
+use crate::target_rules::Targeting;
 use crate::types::*;
 use smol_str::SmolStr;
 
@@ -861,13 +862,14 @@ impl Game {
         if !self.target_description_matches(spec, e, ctx) {
             return false;
         }
+        let by = Targeting::of(self, stack_obj, ctx.casting_card);
         match e {
             Entity::Player(p) => {
-                !self.player_untargetable(p, ctx.controller, source_obj)
+                !self.player_untargetable_by(p, ctx.controller, source_obj, by)
                     && !crate::kw::target_forbidden(self, spec, e, source_obj)
             }
             Entity::Object(o) => {
-                !self.object_untargetable(o, ctx.controller, source_obj)
+                !self.object_untargetable_by(o, ctx.controller, source_obj, by)
                     && !crate::kw::target_forbidden(self, spec, e, source_obj)
                     && !crate::game_rules::target_forbidden(self, spec, e, source_obj)
             }
@@ -932,8 +934,35 @@ impl Game {
         }
     }
 
-    /// Hexproof, shroud, protection and "can't be the target" restrictions on objects.
+    /// [`Self::object_untargetable_by`] for `source`: the spell or ability on the stack, a card
+    /// taken for a spell being cast, or a permanent, for an activated ability of its.
     pub fn object_untargetable(&self, o: ObjectId, by: PlayerId, source: Option<ObjectId>) -> bool {
+        self.object_untargetable_by(o, by, source, self.targeting_of(source))
+    }
+
+    /// [`Self::player_untargetable_by`], likewise.
+    pub fn player_untargetable(&self, p: PlayerId, by: PlayerId, source: Option<ObjectId>) -> bool {
+        self.player_untargetable_by(p, by, source, self.targeting_of(source))
+    }
+
+    fn targeting_of(&self, source: Option<ObjectId>) -> Targeting {
+        let Some(s) = source else {
+            return Targeting::Activated;
+        };
+        let card = self.obj(s).zone != Zone::Battlefield;
+        Targeting::of(self, s, card.then_some(s))
+    }
+
+    /// Hexproof, shroud, protection and "can't be the target" restrictions on objects, for a
+    /// spell or ability of `by`: its object on the stack, or `source`'s, not yet there, and
+    /// which it is.
+    pub fn object_untargetable_by(
+        &self,
+        o: ObjectId,
+        by: PlayerId,
+        source: Option<ObjectId>,
+        targeting: Targeting,
+    ) -> bool {
         // CR 801.4: objects outside the controller's range of influence can't be targeted.
         if !crate::multiplayer::range::sees_object(self, by, source, o) {
             return true;
@@ -967,7 +996,7 @@ impl Game {
                         None => return true,
                         Some(f) => {
                             if let Some(s) = source {
-                                if crate::kw::hexproof::quality_stops(self, f, o, s) {
+                                if crate::kw::hexproof::quality_stops(self, f, o, s, targeting) {
                                     return true;
                                 }
                             }
@@ -1006,16 +1035,15 @@ impl Game {
                 match tr {
                     TargetRestriction::Any => true,
                     TargetRestriction::SpellsOrActivatedAbilities => {
-                        source.is_some_and(|s| crate::target_rules::is_spell_or_activated(self, s))
+                        targeting != Targeting::Triggered
                     }
                     TargetRestriction::Opponents => self.are_opponents(by, rc),
-                    TargetRestriction::Sources(f) => source.is_some_and(|s| {
-                        self.matches(self.ability_source_of(s), f, &Ctx::new(rs, rc))
-                    }),
+                    TargetRestriction::Sources(f) => source
+                        .is_some_and(|s| targeting.source_matches(self, s, f, &Ctx::new(rs, rc))),
                     TargetRestriction::OpponentsSources(f) => {
                         self.are_opponents(by, rc)
                             && source.is_some_and(|s| {
-                                self.matches(self.ability_source_of(s), f, &Ctx::new(rs, rc))
+                                targeting.source_matches(self, s, f, &Ctx::new(rs, rc))
                             })
                     }
                 }
@@ -1033,7 +1061,14 @@ impl Game {
             })
     }
 
-    pub fn player_untargetable(&self, p: PlayerId, by: PlayerId, source: Option<ObjectId>) -> bool {
+    /// The same for players.
+    pub fn player_untargetable_by(
+        &self,
+        p: PlayerId,
+        by: PlayerId,
+        source: Option<ObjectId>,
+        targeting: Targeting,
+    ) -> bool {
         // CR 801.4: players outside the controller's range of influence can't be targeted.
         if !crate::multiplayer::range::sees_player(self, by, source, p) {
             return true;
@@ -1076,16 +1111,15 @@ impl Game {
                 match tr {
                     TargetRestriction::Any => true,
                     TargetRestriction::SpellsOrActivatedAbilities => {
-                        source.is_some_and(|s| crate::target_rules::is_spell_or_activated(self, s))
+                        targeting != Targeting::Triggered
                     }
                     TargetRestriction::Opponents => self.are_opponents(by, p),
-                    TargetRestriction::Sources(f) => source.is_some_and(|s| {
-                        self.matches(self.ability_source_of(s), f, &Ctx::new(rs, rc))
-                    }),
+                    TargetRestriction::Sources(f) => source
+                        .is_some_and(|s| targeting.source_matches(self, s, f, &Ctx::new(rs, rc))),
                     TargetRestriction::OpponentsSources(f) => {
                         self.are_opponents(by, rc)
                             && source.is_some_and(|s| {
-                                self.matches(self.ability_source_of(s), f, &Ctx::new(rs, rc))
+                                targeting.source_matches(self, s, f, &Ctx::new(rs, rc))
                             })
                     }
                 }

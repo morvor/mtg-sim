@@ -13,10 +13,15 @@ use mtg_engine::agents::RandomAgent;
 use mtg_engine::decision::{Action, Agent, Answer, Decision, PassiveAgent};
 use mtg_engine::object::Zone;
 use mtg_engine::{Game, PlayerId};
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::Arc;
 
 /// How many differently-seeded random choosers [`can_take`] tries after the default
 /// chooser before deciding that an action can't be completed.
 pub const RANDOM_TRIALS: u64 = 3;
+
+/// How many of the candidates for the first target [`can_take`] tries.
+pub const TARGETS_TRIED: usize = 40;
 
 /// A copy of `g` that can be changed without affecting `g`: its agents are replaced (the
 /// copy shares the original's otherwise, and they may be busy deciding) and it records no
@@ -76,9 +81,41 @@ impl Agent for CheapestAgent {
     }
 }
 
+/// The cheapest choices ([`CheapestAgent`]) but with one candidate or another as the first target
+/// chosen: some costs depend on it ("Equip abilities you activate that target this creature cost
+/// {2} less to activate.").
+struct TargetingAgent {
+    /// Which candidate to choose.
+    nth: usize,
+    /// How many there were, once asked.
+    candidates: Arc<AtomicUsize>,
+}
+
+impl Agent for TargetingAgent {
+    fn decide(&mut self, g: &Game, p: PlayerId, d: &Decision) -> Answer {
+        if let Decision::ChooseTargets {
+            candidates,
+            min: 0..=1,
+            max: 1..,
+            ..
+        } = d
+        {
+            if self.candidates.load(Ordering::Relaxed) == 0 {
+                self.candidates.store(candidates.len(), Ordering::Relaxed);
+                if let Some(target) = candidates.get(self.nth) {
+                    return Answer::Entities(vec![*target]);
+                }
+            }
+        }
+        let optional_costs = false;
+        CheapestAgent { optional_costs }.decide(g, p, d)
+    }
+}
+
 /// Whether `p` can take `action` now and complete it: tried on a copy of the game, first
 /// with the engine's default choices, then with the cheapest ones, then with those and every
-/// optional cost paid, then with a few random ones.
+/// optional cost paid, then with a few random ones, then with the cheapest ones and each of the
+/// candidates for its first target.
 pub fn can_take(g: &Game, p: PlayerId, action: &Action) -> bool {
     match action {
         Action::Pass | Action::Concede => return true,
@@ -100,10 +137,32 @@ pub fn can_take(g: &Game, p: PlayerId, action: &Action) -> bool {
             return true;
         }
     }
-    (1..=RANDOM_TRIALS).any(|seed| {
+    let random = (1..=RANDOM_TRIALS).any(|seed| {
         let mut copy = sandbox(g, |q| Box::new(RandomAgent::new(seed * 31 + q.0 as u64)));
         copy.perform_action(p, action.clone()).is_ok()
-    })
+    });
+    if random {
+        return true;
+    }
+    let mut most = TARGETS_TRIED;
+    let mut nth = 0;
+    while nth < most {
+        let candidates = Arc::new(AtomicUsize::new(0));
+        let mut copy = sandbox(g, |q| {
+            if q == p {
+                let candidates = candidates.clone();
+                Box::new(TargetingAgent { nth, candidates })
+            } else {
+                Box::new(PassiveAgent)
+            }
+        });
+        if copy.perform_action(p, action.clone()).is_ok() {
+            return true;
+        }
+        most = most.min(candidates.load(Ordering::Relaxed));
+        nth += 1;
+    }
+    false
 }
 
 /// The mana abilities `p` may activate now (CR 605.3a), as priority actions.

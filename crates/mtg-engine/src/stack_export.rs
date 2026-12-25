@@ -54,6 +54,7 @@ use crate::eval::Ctx;
 use crate::game::*;
 use crate::keywords::KeywordKind;
 use crate::object::*;
+use crate::target_rules::Targeting;
 use crate::types::*;
 use serde_json::{json, Value as J};
 use std::cell::{Cell, RefCell};
@@ -664,6 +665,11 @@ impl<'a> Board<'a> {
         Ok(())
     }
 
+    /// Whether what's exported is a spell, an activated ability or a triggered one.
+    fn targeting(&self) -> Targeting {
+        Targeting::of(self.g, self.item, None)
+    }
+
     /// The ban a "can't be the target of [whom]" restriction (`by`, of the source `rs`
     /// controlled by `rc`) puts on what it restricts, as the reference's `TargetBan`, if it
     /// applies to the spell or ability exported: a "whom" the vocabulary can't express is
@@ -696,8 +702,8 @@ impl<'a> Board<'a> {
                     Some(q) => Some(json!({"q": q, "spells": true, "abilities": !spells_only})),
                     None => {
                         self.pre.insert("can't be the target of [sources]".into());
-                        g.matches(g.ability_source_of(item), f, &Ctx::new(rs, rc))
-                            .then(all)
+                        let by = self.targeting();
+                        by.source_matches(g, item, f, &Ctx::new(rs, rc)).then(all)
                     }
                 }
             }
@@ -709,20 +715,20 @@ impl<'a> Board<'a> {
             TargetRestriction::OpponentsSources(f) => {
                 self.pre
                     .insert("can't be the target of [opponents' sources]".into());
-                (g.are_opponents(ctl, rc)
-                    && g.matches(g.ability_source_of(item), f, &Ctx::new(rs, rc)))
-                .then(all)
+                let by = self.targeting();
+                (g.are_opponents(ctl, rc) && by.source_matches(g, item, f, &Ctx::new(rs, rc)))
+                    .then(all)
             }
             TargetRestriction::SpellsOrActivatedAbilities => {
                 self.pre
                     .insert("can't be the target of spells or activated abilities".into());
-                crate::target_rules::is_spell_or_activated(g, item).then(all)
+                (self.targeting() != Targeting::Triggered).then(all)
             }
         }
     }
 
     /// Whether a "can't be the target" restriction about `what` (of the source `rs`
-    /// controlled by `rc`) restricts `o`, as the engine applies it (`Game::object_untargetable`).
+    /// controlled by `rc`) restricts `o`, as the engine applies it (`Game::object_untargetable_by`).
     fn restricts(&self, what: &Filter, o: ObjectId, rs: Option<ObjectId>, rc: PlayerId) -> bool {
         let g = self.g;
         let zone = g.obj(o).zone;
@@ -865,7 +871,13 @@ impl<'a> Board<'a> {
                         Some(q) => hexproof_from.extend(q),
                         None => {
                             self.pre.insert("hexproof from [quality]".into());
-                            if crate::kw::hexproof::quality_stops(g, f, o, self.item) {
+                            if crate::kw::hexproof::quality_stops(
+                                g,
+                                f,
+                                o,
+                                self.item,
+                                self.targeting(),
+                            ) {
                                 hexproof_from.push("all".into());
                             }
                         }
@@ -974,6 +986,8 @@ impl<'a> Board<'a> {
             }
         }
         // "can't be the target of ..." restrictions on players.
+        let by_whom = self.targeting();
+        let item = self.item;
         let mut check = |r: &Restriction, rs: Option<ObjectId>, rc: PlayerId| {
             let Restriction::PlayerCantBeTargeted { who, by } = r else {
                 return;
@@ -989,11 +1003,14 @@ impl<'a> Board<'a> {
                     let applies = match by {
                         TargetRestriction::Opponents => g.are_opponents(self.ctl, p),
                         TargetRestriction::SpellsOrActivatedAbilities => {
-                            crate::target_rules::is_spell_or_activated(g, self.item)
+                            by_whom != Targeting::Triggered
                         }
-                        TargetRestriction::Sources(f) => g.matches(src, f, &Ctx::new(rs, rc)),
+                        TargetRestriction::Sources(f) => {
+                            by_whom.source_matches(g, item, f, &Ctx::new(rs, rc))
+                        }
                         TargetRestriction::OpponentsSources(f) => {
-                            g.are_opponents(self.ctl, rc) && g.matches(src, f, &Ctx::new(rs, rc))
+                            g.are_opponents(self.ctl, rc)
+                                && by_whom.source_matches(g, item, f, &Ctx::new(rs, rc))
                         }
                         TargetRestriction::Any => true,
                     };

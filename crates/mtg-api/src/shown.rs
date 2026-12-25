@@ -220,6 +220,11 @@ fn searched_for(texts: &[String]) -> Option<Types> {
     // Several texts describe the same card or ability: they must agree on one search.
     let mut found: Option<&str> = None;
     for t in texts {
+        // "Plainscycling {2}, islandcycling {2} (... Search your library for a Plains or Island
+        // card ...)": each of the two abilities looks for its own (CR 702.29e).
+        if t.matches("cycling {").count() > 1 {
+            return None;
+        }
         if t.matches("search").count() > t.matches("search your library for ").count() {
             return None;
         }
@@ -532,5 +537,12 @@ mod tests {
             t("Search your library for a creature card with mana value 2, reveal it.").is_none()
         );
         assert!(t("Search your library for a Goblin card, reveal it.").is_none());
+        // Two abilities described by one reminder text.
+        assert!(t(
+            "Plainscycling {2}, islandcycling {2} ({2}, Discard this card: Search your \
+                   library for a Plains or Island card, reveal it, put it into your hand, then \
+                   shuffle.)"
+        )
+        .is_none());
     }
 }

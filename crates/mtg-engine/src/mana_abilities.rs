@@ -71,6 +71,13 @@ pub struct ManaSource {
     /// The life its controller gains then ("{T}: Add {G}{G}. You gain 2 life."), which the rest
     /// of the cost may take.
     pub gains: u32,
+    /// The energy counters its cost takes ("{T}, Pay {E}: Add one mana of any color."): the
+    /// sources planned for one payment can't cost more than the player has, less those the rest
+    /// of the cost takes (CR 118.3).
+    pub energy: u32,
+    /// The value of X to announce for it ("{T}, Remove any number of storage counters from this
+    /// land: Add {W} for each storage counter removed this way."): one source for each value.
+    pub x: Option<u32>,
     /// The mana cost of a mana ability that costs mana (a filter: "{1}, {T}: Add {B}{G}"),
     /// paid with other mana before it's activated (CR 605.3a, 601.2g). Such abilities are
     /// planned only when a cost can't be paid without one (see [`plan_payment`]).
@@ -123,6 +130,8 @@ pub struct PlannedMana {
     pub triggered: Vec<ManaType>,
     /// If the ability's own mana cost is paid by taking its permanent, which mana ability does.
     pub taken: Option<filters::Taken>,
+    /// The value to announce for X in the ability's cost.
+    pub x: Option<u32>,
 }
 
 /// A run of the units of mana a source makes that are all of one type, chosen for them
@@ -2382,9 +2391,10 @@ fn repeat_bound(
 }
 
 /// The variables through which a mana ability's effect refers to the objects its cost
-/// took ("the sacrificed land", "the exiled creature", CR 400.7j).
-const COST_OBJECT_VARS: [Var; 4] = [
+/// took ("the sacrificed land", "the exiled creature", CR 400.7j; "that land", untapped).
+const COST_OBJECT_VARS: [Var; 5] = [
     vars::SACRIFICED,
+    crate::cost_sets::COST_UNTAPPED,
     crate::zones::COST_EXILED,
     crate::zones::COST_MOVED,
     crate::discard_rules::DISCARDED,
@@ -2405,6 +2415,126 @@ fn bind_cost_object(ctx: &mut Ctx, o: ObjectId) {
     for v in COST_OBJECT_VARS {
         ctx.vars.insert(v, vec![Entity::Object(o)]);
     }
+}
+
+/// `p`'s cards in hand and graveyard with a mana ability that functions there: "Exile this card
+/// from your hand: Add {R}." (Simian Spirit Guide), "{1}, Exile this card from your graveyard:
+/// Add one mana of any color." (Jack-o'-Lantern; CR 113.6, 605.3a).
+fn cards_with_mana_abilities(g: &Game, p: PlayerId) -> impl Iterator<Item = &GameObject> {
+    let cards = g.player(p).hand.iter().chain(&g.player(p).graveyard);
+    cards.map(|c| g.obj(*c)).filter(|o| {
+        o.chars.abilities.iter().any(|a| {
+            matches!(&a.kind, AbilityKind::Activated(act)
+                if act.is_mana_ability && g.ability_functions(o, act.zone, false))
+        })
+    })
+}
+
+/// One of the ways to pay the cost of a mana ability that are planned apart
+/// ([`ways_to_pay`]).
+#[derive(Clone, Debug, Default)]
+struct WayToPay {
+    /// The value of X announced ([`ManaSource::x`]).
+    x: Option<u32>,
+    /// What foraging or collecting evidence takes: the objects it could, and how many of them.
+    takes: (Vec<ObjectId>, usize),
+}
+
+impl WayToPay {
+    /// The context in which `p` pays the cost of an ability of `o` this way.
+    fn ctx(&self, o: ObjectId, p: PlayerId) -> Ctx {
+        let mut ctx = Ctx::new(Some(o), p);
+        if let Some(x) = self.x {
+            ctx.x = x as i32;
+            ctx.x_defined = true;
+        }
+        ctx
+    }
+}
+
+/// The most mana planned for the {X} of a mana ability's own cost (Wizard's Rockets).
+const MAX_FILTERED: u32 = filters::MAX_FILTERS as u32;
+
+/// The ways to pay the cost of the mana ability `act` of `o` that are planned apart: with each
+/// value of X there's enough for (CR 107.3a, 602.2b; "remove any number of storage counters from
+/// this land"), and for "forage" and "collect evidence N" with either of what they take (CR
+/// 701.59a, 701.61a). Other abilities have one. None costs `reserve`.
+fn ways_to_pay(
+    g: &Game,
+    p: PlayerId,
+    o: &GameObject,
+    act: &ActivatedAbility,
+    reserve: Option<ObjectId>,
+    filters: bool,
+) -> Vec<WayToPay> {
+    use crate::kwa::evidence_forage as kwa;
+    let has_x = |m: &ManaCost| m.has_x();
+    let mana_x = act.cost.mana.as_ref().is_some_and(has_x);
+    let parts = || act.cost.parts.iter();
+    if mana_x || parts().any(crate::casting::cost_part_has_x) {
+        // (Those that cost mana are looked for only with `filters`, and the others without.)
+        let costs_mana = act.cost.mana.as_ref().is_some_and(|m| !m.is_zero());
+        if costs_mana != filters {
+            return Vec::new();
+        }
+        let most = |part: &CostPart| match part {
+            CostPart::RemoveCounters { kind, .. } => o.counter(kind),
+            CostPart::PayEnergy(_) => g.player(p).counter(counters::ENERGY),
+            CostPart::PayPlayerCounters { kind, .. } => g.player(p).counter(kind),
+            CostPart::Sacrifice { .. } | CostPart::TapUntapped { .. } => {
+                g.permanents_controlled_by(p).len() as u32
+            }
+            _ => 0,
+        };
+        let with_x = parts().filter(|c| crate::casting::cost_part_has_x(c));
+        let most = with_x.map(most).chain(mana_x.then_some(MAX_FILTERED)).min();
+        let rules = crate::payment_rules::ability_rules(act);
+        let least = crate::payment_rules::x_minimum(&rules).max(0) as u32;
+        let cap = crate::payment_rules::x_maximum(g, &rules, &Ctx::new(Some(o.id), p));
+        let cap = cap.map_or(MAX_REPEATS as u32, |c| {
+            c.clamp(0, MAX_REPEATS as i64) as u32
+        });
+        return (least..=most.unwrap_or(0).min(cap))
+            .map(|x| WayToPay {
+                x: Some(x),
+                ..Default::default()
+            })
+            .collect();
+    }
+    let with = |takes: (Vec<ObjectId>, usize)| WayToPay { x: None, takes };
+    let free = |c: &ObjectId| Some(*c) != reserve && !g.paid_otherwise.contains(c);
+    let cards = || {
+        let mut cards = kwa::exilable(g, p, &[]);
+        cards.retain(|c| *c != o.id && free(c));
+        cards
+    };
+    if parts().any(|c| matches!(c, CostPart::Forage)) {
+        let mut foods = kwa::foods(g, p);
+        let of = Some(crate::rule_statics::payment::CostOf::ManaAbility);
+        foods.retain(|f| {
+            free(f)
+                && !g.cant_be_sacrificed(*f)
+                && !crate::rule_statics::payment::forbids_sacrifice(g, p, *f, of)
+        });
+        let ways = [(foods, 1), (cards(), 3)].into_iter();
+        return ways.filter(|(of, n)| of.len() >= *n).map(with).collect();
+    }
+    let evidence = |c: &CostPart| match c {
+        CostPart::CollectEvidence(n) => Some(*n),
+        _ => None,
+    };
+    if let Some(n) = parts().find_map(evidence) {
+        // As few cards as there can be, or the least mana value.
+        let mut ways: Vec<WayToPay> = Vec::new();
+        for of in kwa::evidence_ways(g, &cards(), n) {
+            let n = of.len();
+            if ways.iter().all(|w| w.takes.0 != of) {
+                ways.push(with((of, n)));
+            }
+        }
+        return ways;
+    }
+    vec![WayToPay::default()]
 }
 
 /// [`mana_sources_with`]; with `filters`, mana abilities that cost mana are listed too
@@ -2428,7 +2558,7 @@ fn sources_inner(
     if g.special.pool_only == Some(p) {
         return out;
     }
-    for o in g.permanents() {
+    for o in g.permanents().chain(cards_with_mana_abilities(g, p)) {
         let reserved = Some(o.id) == reserve;
         if reserved && !reserve_may_tap {
             continue;
@@ -2499,389 +2629,438 @@ fn sources_inner(
             if !crate::player_control::mana_source_allowed(g, p, o.id) {
                 continue;
             }
-            // Only plan with abilities whose costs are simple to pay automatically.
-            let mut rank = 0u8;
-            let mut ok = true;
-            let mut sac_pool = Vec::new();
-            let mut sac_count = 0;
-            let mut tap_pool = Vec::new();
-            let mut tap_count = 0;
-            let mut life = 0u32;
-            // What convoke or improvise tapped for the spell being cast is tapped as its
-            // total cost is paid, after the mana abilities are activated (CR 601.2g–h): no
-            // mana ability's cost takes it first.
-            let otherwise = |x: &ObjectId| g.paid_otherwise.contains(x);
-            // The total cost, with the changes effects make to it ("Mana abilities of ~
-            // cost an additional 1 life to activate", CR 601.2f, 602.2b).
-            let total = g.ability_total_cost(p, o.id, a, act);
-            for part in &total.parts {
-                match part {
-                    CostPart::Tap => {
-                        if o.tapped
-                            || (o.is_creature()
-                                && o.summoning_sick
-                                && !o.has_keyword(KeywordKind::Haste)
-                                && !crate::as_though::as_though_haste(
-                                    g,
-                                    o.id,
-                                    crate::as_though::HasteUse::Activate(p),
-                                ))
-                        {
-                            ok = false;
-                        }
-                    }
-                    CostPart::SacrificeSelf => {
-                        // "Players can't ... sacrifice [permanents] to ... activate
-                        // abilities" (see `rule_statics::payment`).
-                        if crate::rule_statics::payment::forbids_sacrifice(
-                            g,
-                            p,
-                            o.id,
-                            Some(crate::rule_statics::payment::CostOf::ManaAbility),
-                        ) {
-                            ok = false;
-                        }
-                        rank = rank.max(3)
-                    }
-                    // "{T}, Exile this artifact: Add {U}." (Ether)
-                    CostPart::ExileSelf => rank = rank.max(3),
-                    // "{T}, Exert this creature: Add two mana of any one color." (Oasis
-                    // Ritualist): never activated for the player, who does it with priority
-                    // (register `never-exerted-for-mana-automatically`).
-                    CostPart::ExertSelf => ok = false,
-                    // "Sacrifice a Food", "Sacrifice a creature": other permanents the
-                    // player controls, never the object the payment is for.
-                    CostPart::Sacrifice { filter, count } if sac_pool.is_empty() => {
-                        let ctx = Ctx::new(Some(o.id), p);
-                        sac_count = g.eval_value(count, &ctx).max(0) as usize;
-                        sac_pool = g
-                            .objects_matching(filter, &ctx)
-                            .into_iter()
-                            .filter(|x| {
-                                Some(*x) != reserve
-                                    && !otherwise(x)
-                                    && g.obj(*x).controller == p
-                                    && !g.cant_be_sacrificed(*x)
-                                    && !crate::rule_statics::payment::forbids_sacrifice(
+            // Only plan with abilities whose costs are simple to pay automatically, each of the
+            // ways to pay them that are told apart.
+            let ways = ways_to_pay(g, p, o, act, reserve, filters);
+            for way in &ways {
+                let cx = || way.ctx(o.id, p);
+                // (A card in hand or a graveyard is exiled for it as a last resort, as one is
+                // discarded.)
+                let mut rank = if o.zone == Zone::Battlefield { 0u8 } else { 4 };
+                let mut ok = true;
+                let mut sac_pool = Vec::new();
+                let mut sac_count = 0;
+                let mut tap_pool = Vec::new();
+                let mut tap_count = 0;
+                let mut life = 0u32;
+                let mut energy = 0u32;
+                // What convoke or improvise tapped for the spell being cast is tapped as its
+                // total cost is paid, after the mana abilities are activated (CR 601.2g–h): no
+                // mana ability's cost takes it first.
+                let otherwise = |x: &ObjectId| g.paid_otherwise.contains(x);
+                // The total cost, with the changes effects make to it ("Mana abilities of ~
+                // cost an additional 1 life to activate", CR 601.2f, 602.2b).
+                let x = way.x.unwrap_or(0);
+                let total = g.ability_total_cost_with(p, o.id, a, act, None, x, None);
+                for part in &total.parts {
+                    match part {
+                        CostPart::Tap => {
+                            if o.tapped
+                                || (o.is_creature()
+                                    && o.summoning_sick
+                                    && !o.has_keyword(KeywordKind::Haste)
+                                    && !crate::as_though::as_though_haste(
                                         g,
-                                        p,
-                                        *x,
-                                        Some(crate::rule_statics::payment::CostOf::ManaAbility),
-                                    )
-                            })
-                            .collect();
-                        if sac_count == 0 || sac_pool.len() < sac_count {
+                                        o.id,
+                                        crate::as_though::HasteUse::Activate(p),
+                                    ))
+                            {
+                                ok = false;
+                            }
+                        }
+                        CostPart::SacrificeSelf => {
+                            // "Players can't ... sacrifice [permanents] to ... activate
+                            // abilities" (see `rule_statics::payment`).
+                            if crate::rule_statics::payment::forbids_sacrifice(
+                                g,
+                                p,
+                                o.id,
+                                Some(crate::rule_statics::payment::CostOf::ManaAbility),
+                            ) {
+                                ok = false;
+                            }
+                            rank = rank.max(3)
+                        }
+                        // "{T}, Exile this artifact: Add {U}." (Ether)
+                        CostPart::ExileSelf => rank = rank.max(3),
+                        // "{T}, Exert this creature: Add two mana of any one color." (Oasis
+                        // Ritualist): never activated for the player, who does it with priority
+                        // (register `never-exerted-for-mana-automatically`).
+                        CostPart::ExertSelf => ok = false,
+                        // "Sacrifice a Food", "Sacrifice a creature": other permanents the
+                        // player controls, never the object the payment is for.
+                        CostPart::Sacrifice { filter, count } if sac_pool.is_empty() => {
+                            let ctx = cx();
+                            sac_count = g.eval_value(count, &ctx).max(0) as usize;
+                            sac_pool = g
+                                .objects_matching(filter, &ctx)
+                                .into_iter()
+                                .filter(|x| {
+                                    Some(*x) != reserve
+                                        && !otherwise(x)
+                                        && g.obj(*x).controller == p
+                                        && !g.cant_be_sacrificed(*x)
+                                        && !crate::rule_statics::payment::forbids_sacrifice(
+                                            g,
+                                            p,
+                                            *x,
+                                            Some(crate::rule_statics::payment::CostOf::ManaAbility),
+                                        )
+                                })
+                                .collect();
+                            if sac_count == 0 || sac_pool.len() < sac_count {
+                                ok = false;
+                            }
+                            rank = rank.max(4);
+                        }
+                        // "{T}, Exile a card from your graveyard: Add one mana of any color."
+                        // (Molt Tender): the cards it could exile, kept in the same pool as a
+                        // sacrifice so one card pays only one cost (CR 118.3). Likewise
+                        // "Exile a creature you control: Add ..." with the permanents it could
+                        // exile (as a sacrifice is planned: a last resort), and "Exile a card
+                        // from your hand: Add {B}{B} or {G}{G}." (Cadaverous Bloom).
+                        CostPart::Exile {
+                            filter,
+                            zone:
+                                zone @ (ZoneKind::Graveyard | ZoneKind::Battlefield | ZoneKind::Hand),
+                            count,
+                        } if sac_pool.is_empty() => {
+                            let ctx = cx();
+                            sac_count = g.eval_value(count, &ctx).max(0) as usize;
+                            sac_pool = g
+                                .exile_cost_cards(p, *zone, filter, &ctx)
+                                .into_iter()
+                                .filter(|c| {
+                                    Some(*c) != reserve
+                                        && !otherwise(c)
+                                        && crate::draw_rules::usable_for_cost(g, *c, filter, &ctx)
+                                })
+                                .collect();
+                            if sac_count == 0 || sac_pool.len() < sac_count {
+                                ok = false;
+                            }
+                            rank = rank.max(4);
+                        }
+                        // "Discard a card: Add {B}." (Skirge Familiar): the cards in hand it
+                        // could discard, in the same pool as a sacrifice or exile (CR 118.3);
+                        // as a last resort, like a sacrifice. Which card is discarded is the
+                        // player's choice as the cost is paid (`pay_cost_part`). Not a random
+                        // discard: which card it takes can't be planned.
+                        CostPart::Discard {
+                            filter,
+                            count,
+                            random: false,
+                        } if sac_pool.is_empty() => {
+                            let ctx = cx();
+                            sac_count = g.eval_value(count, &ctx).max(0) as usize;
+                            sac_pool = g
+                                .player(p)
+                                .hand
+                                .iter()
+                                .copied()
+                                .filter(|c| {
+                                    Some(*c) != reserve
+                                        && crate::draw_rules::usable_for_cost(g, *c, filter, &ctx)
+                                })
+                                .collect();
+                            if sac_count == 0 || sac_pool.len() < sac_count {
+                                ok = false;
+                            }
+                            rank = rank.max(4);
+                        }
+                        // "Tap two untapped Elves you control: Add one mana of any color."
+                        // (Birchlore Rangers): the untapped permanents it could tap, the
+                        // permanent with the ability among them, summoning sick or not (CR
+                        // 302.6 is about {T} only; Heritage Druid's ruling). Not the object
+                        // the payment is for, if its cost taps that. Tapping is planned after the permanents' own
+                        // tapping for mana, before sacrificing.
+                        CostPart::TapUntapped { filter, count }
+                            if tap_pool.is_empty()
+                                && !crate::casting::filter_names_other_controller(filter) =>
+                        {
+                            let ctx = cx();
+                            tap_count = g.eval_value(count, &ctx).max(0) as usize;
+                            tap_pool = g
+                                .objects_matching(filter, &ctx)
+                                .into_iter()
+                                .filter(|x| {
+                                    let ob = g.obj(*x);
+                                    (Some(*x) != reserve || reserve_may_tap)
+                                        && ob.controller == p
+                                        && !ob.tapped
+                                        && ob.zone == Zone::Battlefield
+                                })
+                                .collect();
+                            if tap_count == 0 || tap_pool.len() < tap_count {
+                                ok = false;
+                            }
+                            rank = rank.max(2);
+                        }
+                        // "{T}, Untap a tapped land an opponent controls: Add one mana of any type
+                        // that land could produce." (Benthic Explorers): one planned
+                        // activation per such land, as for a sacrificed one.
+                        CostPart::UntapTapped { filter, count } if sac_pool.is_empty() => {
+                            let ctx = cx();
+                            sac_count = g.eval_value(count, &ctx).max(0) as usize;
+                            sac_pool = g.objects_matching(filter, &ctx);
+                            sac_pool.retain(|x| {
+                                g.obj(*x).tapped && crate::counter_rules::can_untap_for_cost(g, *x)
+                            });
+                            if sac_count == 0 || sac_pool.len() < sac_count {
+                                ok = false;
+                            }
+                            rank = rank.max(2);
+                        }
+                        CostPart::PayLife(v) => {
+                            let n = g.eval_value(v, &cx()).max(0) as u32;
+                            let mut c = cx();
+                            c.cost_of = Some(crate::rule_statics::payment::CostOf::ManaAbility);
+                            if !g.may_pay_life_for_cost(p, n, &c) {
+                                ok = false;
+                            }
+                            // (Not lost if something else is done instead: Ashiok, Wicked
+                            // Manipulator.)
+                            if n > 0 && !crate::kw::replaces_paying_life(g, p, n) {
+                                life += n;
+                            }
+                            rank = rank.max(2);
+                        }
+                        CostPart::RemoveCounters { kind, count } => {
+                            let n = g.eval_value(count, &cx()).max(0) as u32;
+                            if o.counter(kind) < n {
+                                ok = false;
+                            }
+                            rank = rank.max(2);
+                        }
+                        // "Put a -0/-1 counter on this creature: Add {G}." (Wall of Roots): it
+                        // shrinks the permanent, so it's used after cheaper sources.
+                        CostPart::AddCounters { .. } => rank = rank.max(3),
+                        CostPart::PayPlayerCounters { kind, .. } if kind != counters::ENERGY => {
                             ok = false;
                         }
-                        rank = rank.max(4);
+                        CostPart::PayEnergy(v) | CostPart::PayPlayerCounters { count: v, .. } => {
+                            energy += g.eval_value(v, &cx()).max(0) as u32;
+                            if g.player(p).counter(counters::ENERGY) < energy {
+                                ok = false;
+                            }
+                            rank = rank.max(2);
+                        }
+                        // "{T}, Forage: Add two mana in any combination of colors." (Thornvault
+                        // Forager), "{T}, Collect evidence 3: Add one mana of any color." (Cryptex):
+                        // with the objects of this way to do it, a last resort as above.
+                        CostPart::Forage | CostPart::CollectEvidence(_) if sac_pool.is_empty() => {
+                            (sac_pool, sac_count) = way.takes.clone();
+                            if sac_count == 0 {
+                                ok = false;
+                            }
+                            rank = rank.max(4);
+                        }
+                        _ => ok = false,
                     }
-                    // "{T}, Exile a card from your graveyard: Add one mana of any color."
-                    // (Molt Tender): the cards it could exile, kept in the same pool as a
-                    // sacrifice so one card pays only one cost (CR 118.3). Likewise
-                    // "Exile a creature you control: Add ..." with the permanents it could
-                    // exile (as a sacrifice is planned: a last resort), and "Exile a card
-                    // from your hand: Add {B}{B} or {G}{G}." (Cadaverous Bloom).
-                    CostPart::Exile {
-                        filter,
-                        zone: zone @ (ZoneKind::Graveyard | ZoneKind::Battlefield | ZoneKind::Hand),
-                        count,
-                    } if sac_pool.is_empty() => {
-                        let ctx = Ctx::new(Some(o.id), p);
-                        sac_count = g.eval_value(count, &ctx).max(0) as usize;
-                        sac_pool = g
-                            .exile_cost_cards(p, *zone, filter, &ctx)
+                }
+                // Mana abilities that cost mana (filters) are planned only as a last resort.
+                let filter_cost = total.mana.as_ref().map(|m| m.with_x(x));
+                let filter_cost = filter_cost.filter(|m| !m.is_zero());
+                if filter_cost.is_some() && !filters {
+                    ok = false;
+                }
+                if let Some(c) = &act.condition {
+                    if !g.eval_cond(c, &cx()) {
+                        ok = false;
+                    }
+                }
+                if let Some(max) = act.max_per_turn {
+                    if o.activations_this_turn.get(&a.uid).copied().unwrap_or(0) >= max {
+                        ok = false;
+                    }
+                }
+                if let Some(v) = &act.max_per_turn_value {
+                    let max = g.eval_value(v, &cx());
+                    if o.activations_this_turn.get(&a.uid).copied().unwrap_or(0) as i64 >= max {
+                        ok = false;
+                    }
+                }
+                if let Some(max) = act.max_total {
+                    if o.activations.get(&a.uid).copied().unwrap_or(0) >= max {
+                        ok = false;
+                    }
+                }
+                // Restrictions keywords add ("Activate only once", CR 702.177a).
+                if !crate::kw::activation_allowed(g, p, o.id, a) {
+                    ok = false;
+                }
+                if !ok {
+                    continue;
+                }
+                let mut ctx = cx();
+                ctx.link = a.link;
+                // (Of the counters it's about, the cost takes the last ones.)
+                let leaves = sacrifices_itself(&act.body.effect)
+                    && total.parts.iter().all(|c| match c {
+                        CostPart::RemoveCounters { kind, count } => {
+                            i64::from(o.counter(kind)) <= g.eval_value(count, &ctx)
+                        }
+                        _ => true,
+                    });
+                if let Some(outcomes) = production_ways(g, &act.body.effect, &ctx) {
+                    // "Add three mana of any one color.": the first units are of one type.
+                    let one = one_type_units(g, &act.body.effect, &ctx);
+                    let taps = act.cost.has_tap();
+                    let made_of = |g: &Game, units: Vec<Vec<ManaType>>, one: usize| {
+                        let made = Production::new(units, one);
+                        if !taps || made.units.is_empty() {
+                            return vec![made];
+                        }
+                        // CR 106.12b: replacement effects that apply when it's tapped for mana
+                        // change what it makes ("it produces {B} instead").
+                        replaced_units(g, o.id, made)
                             .into_iter()
-                            .filter(|c| {
-                                Some(*c) != reserve
-                                    && !otherwise(c)
-                                    && crate::draw_rules::usable_for_cost(g, *c, filter, &ctx)
-                            })
-                            .collect();
-                        if sac_count == 0 || sac_pool.len() < sac_count {
-                            ok = false;
-                        }
-                        rank = rank.max(4);
-                    }
-                    // "Discard a card: Add {B}." (Skirge Familiar): the cards in hand it
-                    // could discard, in the same pool as a sacrifice or exile (CR 118.3);
-                    // as a last resort, like a sacrifice. Which card is discarded is the
-                    // player's choice as the cost is paid (`pay_cost_part`). Not a random
-                    // discard: which card it takes can't be planned.
-                    CostPart::Discard {
-                        filter,
-                        count,
-                        random: false,
-                    } if sac_pool.is_empty() => {
-                        let ctx = Ctx::new(Some(o.id), p);
-                        sac_count = g.eval_value(count, &ctx).max(0) as usize;
-                        sac_pool = g
-                            .player(p)
-                            .hand
-                            .iter()
-                            .copied()
-                            .filter(|c| {
-                                Some(*c) != reserve
-                                    && crate::draw_rules::usable_for_cost(g, *c, filter, &ctx)
-                            })
-                            .collect();
-                        if sac_count == 0 || sac_pool.len() < sac_count {
-                            ok = false;
-                        }
-                        rank = rank.max(4);
-                    }
-                    // "Tap two untapped Elves you control: Add one mana of any color."
-                    // (Birchlore Rangers): the untapped permanents it could tap, the
-                    // permanent with the ability among them, summoning sick or not (CR
-                    // 302.6 is about {T} only; Heritage Druid's ruling). Not the object
-                    // the payment is for. Tapping is planned after the permanents' own
-                    // tapping for mana, before sacrificing.
-                    CostPart::TapUntapped { filter, count }
-                        if tap_pool.is_empty()
-                            && !crate::casting::filter_names_other_controller(filter) =>
-                    {
-                        let ctx = Ctx::new(Some(o.id), p);
-                        tap_count = g.eval_value(count, &ctx).max(0) as usize;
-                        tap_pool = g
-                            .objects_matching(filter, &ctx)
-                            .into_iter()
-                            .filter(|x| {
-                                let ob = g.obj(*x);
-                                Some(*x) != reserve
-                                    && ob.controller == p
-                                    && !ob.tapped
-                                    && ob.zone == Zone::Battlefield
-                            })
-                            .collect();
-                        if tap_count == 0 || tap_pool.len() < tap_count {
-                            ok = false;
-                        }
-                        rank = rank.max(2);
-                    }
-                    CostPart::PayLife(v) => {
-                        let n = g.eval_value(v, &Ctx::new(Some(o.id), p)).max(0) as u32;
-                        let mut c = Ctx::new(Some(o.id), p);
-                        c.cost_of = Some(crate::rule_statics::payment::CostOf::ManaAbility);
-                        if !g.may_pay_life_for_cost(p, n, &c) {
-                            ok = false;
-                        }
-                        // (Not lost if something else is done instead: Ashiok, Wicked
-                        // Manipulator.)
-                        if n > 0 && !crate::kw::replaces_paying_life(g, p, n) {
-                            life += n;
-                        }
-                        rank = rank.max(2);
-                    }
-                    CostPart::RemoveCounters { kind, count } => {
-                        let n = g.eval_value(count, &Ctx::new(Some(o.id), p)).max(0) as u32;
-                        if o.counter(kind) < n {
-                            ok = false;
-                        }
-                        rank = rank.max(2);
-                    }
-                    // "Put a -0/-1 counter on this creature: Add {G}." (Wall of Roots): it
-                    // shrinks the permanent, so it's used after cheaper sources.
-                    CostPart::AddCounters { .. } => rank = rank.max(3),
-                    _ => ok = false,
-                }
-            }
-            // Mana abilities that cost mana (filters) are planned only as a last resort, and
-            // not with X in their cost.
-            let filter_cost = total.mana.clone().filter(|m| !m.is_zero());
-            if filter_cost.as_ref().is_some_and(|m| !filters || m.has_x()) {
-                ok = false;
-            }
-            if let Some(c) = &act.condition {
-                if !g.eval_cond(c, &Ctx::new(Some(o.id), p)) {
-                    ok = false;
-                }
-            }
-            if let Some(max) = act.max_per_turn {
-                if o.activations_this_turn.get(&a.uid).copied().unwrap_or(0) >= max {
-                    ok = false;
-                }
-            }
-            if let Some(v) = &act.max_per_turn_value {
-                let max = g.eval_value(v, &Ctx::new(Some(o.id), p));
-                if o.activations_this_turn.get(&a.uid).copied().unwrap_or(0) as i64 >= max {
-                    ok = false;
-                }
-            }
-            if let Some(max) = act.max_total {
-                if o.activations.get(&a.uid).copied().unwrap_or(0) >= max {
-                    ok = false;
-                }
-            }
-            // Restrictions keywords add ("Activate only once", CR 702.177a).
-            if !crate::kw::activation_allowed(g, p, o.id, a) {
-                ok = false;
-            }
-            if !ok {
-                continue;
-            }
-            let mut ctx = Ctx::new(Some(o.id), p);
-            ctx.link = a.link;
-            // (Of the counters it's about, the cost takes the last ones.)
-            let leaves = sacrifices_itself(&act.body.effect)
-                && total.parts.iter().all(|c| match c {
-                    CostPart::RemoveCounters { kind, count } => {
-                        i64::from(o.counter(kind)) <= g.eval_value(count, &ctx)
-                    }
-                    _ => true,
-                });
-            if let Some(ways) = production_ways(g, &act.body.effect, &ctx) {
-                // "Add three mana of any one color.": the first units are of one type.
-                let one = one_type_units(g, &act.body.effect, &ctx);
-                let taps = act.cost.has_tap();
-                let made_of = |g: &Game, units: Vec<Vec<ManaType>>, one: usize| {
-                    let made = Production::new(units, one);
-                    if !taps || made.units.is_empty() {
-                        return vec![made];
-                    }
-                    // CR 106.12b: replacement effects that apply when it's tapped for mana
-                    // change what it makes ("it produces {B} instead").
-                    replaced_units(g, o.id, made)
+                            // CR 605.4a: triggered mana abilities that trigger on tapping it
+                            // for mana add their mana right away, so they help pay too.
+                            .flat_map(|made| with_triggered_mana(g, p, o.id, made, *any_triggers))
+                            .collect::<Vec<Production>>()
+                    };
+                    let alternatives: Vec<(Production, Option<ManaType>)> = outcomes
                         .into_iter()
-                        // CR 605.4a: triggered mana abilities that trigger on tapping it
-                        // for mana add their mana right away, so they help pay too.
-                        .flat_map(|made| with_triggered_mana(g, p, o.id, made, *any_triggers))
-                        .collect::<Vec<Production>>()
-                };
-                let alternatives: Vec<(Production, Option<ManaType>)> = ways
-                    .into_iter()
-                    .flat_map(|(units, color)| {
-                        let made = made_of(g, units, one);
-                        made.into_iter().map(move |m| (m, color))
-                    })
-                    .collect();
-                // An object its cost takes may be one that changes what it makes, or adds to it
-                // (Nyxbloom Ancient, sacrificed to Phyrexian Tower): that object is gone as the
-                // mana is made (CR 106.12a-b).
-                let changing: Vec<ObjectId> = if taps && sac_count == 1 {
-                    let changes = produce_mana_replacements(g, o.id);
-                    let adds = |c: &ObjectId| has_triggered_mana_ability(g.obj(*c));
-                    let does = |c: &ObjectId| changes.iter().any(|(s, ..)| s == c) || adds(c);
-                    sac_pool.iter().copied().filter(does).collect()
-                } else {
-                    Vec::new()
-                };
-                if o.is_creature() {
-                    rank = rank.max(1);
-                }
-                let uses = if alternatives.len() == 1 {
-                    repeat_bound(
-                        g,
-                        p,
-                        o,
-                        a,
-                        act,
-                        &total,
-                        [(sac_pool.len(), sac_count), (tap_pool.len(), tap_count)],
-                        repeats,
-                    )
-                } else {
-                    1
-                };
-                let (damage, gains) = life_changes(g, p, &act.body.effect, &ctx);
-                let source = |made: Production, color: Option<ManaType>, repeat: u32| ManaSource {
-                    obj: o.id,
-                    ability: a.clone(),
-                    one_type: made.one_type,
-                    triggered: made.triggered,
-                    color,
-                    planned: PlannedMana::default(),
-                    units: made.units,
-                    cost_rank: rank,
-                    sac_pool: sac_pool.clone(),
-                    sac_count,
-                    leaves,
-                    tap_pool: tap_pool.clone(),
-                    tap_count,
-                    exact: false,
-                    offer: None,
-                    life,
-                    damage,
-                    gains,
-                    mana: filter_cost.clone(),
-                    cost_pool: Vec::new(),
-                    cost_sources: 0,
-                    cost_mana: Vec::new(),
-                    repeat,
-                    delved: false,
-                };
-                // Mana that depends on the object the cost takes ("any type the sacrificed
-                // land could produce", "X mana ..., where X is 1 plus the exiled creature's
-                // mana value"): one activation per object it could take, each planned to
-                // take that object (CR 106.7; 605.3a, 118.3: as often as the cost can be
-                // paid). Not for an ability limited to fewer activations than that, whose
-                // activations would then have to conflict.
-                let one_each = sac_count == 1
-                    && tap_count == 0
-                    && filter_cost.is_none()
-                    && (taps || alternatives.len() == 1)
-                    && depends_on_cost_object(&act.body.effect)
-                    && (act.cost.has_tap()
-                        || repeat_bound(
+                        .flat_map(|(units, color)| {
+                            let made = made_of(g, units, one);
+                            made.into_iter().map(move |m| (m, color))
+                        })
+                        .collect();
+                    // An object its cost takes may be one that changes what it makes, or adds to it
+                    // (Nyxbloom Ancient, sacrificed to Phyrexian Tower): that object is gone as the
+                    // mana is made (CR 106.12a-b).
+                    let changing: Vec<ObjectId> = if taps && sac_count == 1 {
+                        let changes = produce_mana_replacements(g, o.id);
+                        let adds = |c: &ObjectId| has_triggered_mana_ability(g.obj(*c));
+                        let does = |c: &ObjectId| changes.iter().any(|(s, ..)| s == c) || adds(c);
+                        sac_pool.iter().copied().filter(does).collect()
+                    } else {
+                        Vec::new()
+                    };
+                    if o.is_creature() {
+                        rank = rank.max(1);
+                    }
+                    let uses = if alternatives.len() == 1 && ways.len() == 1 {
+                        repeat_bound(
                             g,
                             p,
                             o,
                             a,
                             act,
                             &total,
-                            [(sac_pool.len(), 1), (0, 0)],
-                            MAX_REPEATS,
-                        ) >= sac_pool.len().min(MAX_REPEATS));
-                if one_each {
-                    for c in sac_pool.iter().copied().take(MAX_REPEATS) {
-                        let mut cx = ctx.clone();
-                        bind_cost_object(&mut cx, c);
-                        let units = production_units(g, &act.body.effect, &cx).unwrap_or_default();
-                        // As many of one type as that object gives (Food Chain).
-                        let one = one_type_units(g, &act.body.effect, &cx);
-                        let gone = changing.contains(&c).then(|| without(g, p, c));
-                        for made in made_of(gone.as_ref().unwrap_or(g), units, one) {
-                            if made.units.is_empty() {
-                                continue;
+                            [(sac_pool.len(), sac_count), (tap_pool.len(), tap_count)],
+                            repeats,
+                        )
+                    } else {
+                        1
+                    };
+                    let (damage, gains) = life_changes(g, p, &act.body.effect, &ctx);
+                    let source =
+                        |made: Production, color: Option<ManaType>, repeat: u32| ManaSource {
+                            obj: o.id,
+                            ability: a.clone(),
+                            one_type: made.one_type,
+                            triggered: made.triggered,
+                            color,
+                            planned: PlannedMana::default(),
+                            units: made.units,
+                            cost_rank: rank,
+                            sac_pool: sac_pool.clone(),
+                            sac_count,
+                            leaves,
+                            tap_pool: tap_pool.clone(),
+                            tap_count,
+                            exact: false,
+                            offer: None,
+                            life,
+                            damage,
+                            gains,
+                            energy,
+                            x: way.x,
+                            mana: filter_cost.clone(),
+                            cost_pool: Vec::new(),
+                            cost_sources: 0,
+                            cost_mana: Vec::new(),
+                            repeat,
+                            delved: false,
+                        };
+                    // Mana that depends on the object the cost takes ("any type the sacrificed
+                    // land could produce", "X mana ..., where X is 1 plus the exiled creature's
+                    // mana value"): one activation per object it could take, each planned to
+                    // take that object (CR 106.7; 605.3a, 118.3: as often as the cost can be
+                    // paid). Not for an ability limited to fewer activations than that, whose
+                    // activations would then have to conflict.
+                    let one_each = sac_count == 1
+                        && tap_count == 0
+                        && filter_cost.is_none()
+                        && (taps || alternatives.len() == 1)
+                        && depends_on_cost_object(&act.body.effect)
+                        && (act.cost.has_tap()
+                            || repeat_bound(
+                                g,
+                                p,
+                                o,
+                                a,
+                                act,
+                                &total,
+                                [(sac_pool.len(), 1), (0, 0)],
+                                MAX_REPEATS,
+                            ) >= sac_pool.len().min(MAX_REPEATS));
+                    if one_each {
+                        for c in sac_pool.iter().copied().take(MAX_REPEATS) {
+                            let mut cx = ctx.clone();
+                            bind_cost_object(&mut cx, c);
+                            let units =
+                                production_units(g, &act.body.effect, &cx).unwrap_or_default();
+                            // As many of one type as that object gives (Food Chain).
+                            let one = one_type_units(g, &act.body.effect, &cx);
+                            let gone = changing.contains(&c).then(|| without(g, p, c));
+                            for made in made_of(gone.as_ref().unwrap_or(g), units, one) {
+                                if made.units.is_empty() {
+                                    continue;
+                                }
+                                let mut s = source(made, None, 0);
+                                s.sac_pool = vec![c];
+                                s.exact = true;
+                                out.push(s);
                             }
-                            let mut s = source(made, None, 0);
-                            s.sac_pool = vec![c];
-                            s.exact = true;
-                            out.push(s);
                         }
-                    }
-                    continue;
-                }
-                // Each object that changes what it makes is one way of paying its cost, and
-                // the others another.
-                for &c in &changing {
-                    let now = without(g, p, c);
-                    let ways = production_ways(&now, &act.body.effect, &ctx).unwrap_or_default();
-                    for (units, color) in ways {
-                        for made in made_of(&now, units, one) {
-                            let mut s = source(made, color, 0);
-                            s.sac_pool = vec![c];
-                            s.exact = true;
-                            out.push(s);
-                        }
-                    }
-                }
-                let others: Vec<ObjectId> = sac_pool
-                    .iter()
-                    .copied()
-                    .filter(|c| !changing.contains(c))
-                    .collect();
-                if others.len() < sac_count {
-                    continue;
-                }
-                // Alternatives of one ability tap the permanent, so they conflict: only
-                // one of them is used.
-                for (made, color) in alternatives {
-                    if made.units.is_empty() {
                         continue;
                     }
-                    for repeat in 0..uses as u32 {
-                        let mut s = source(made.clone(), color, repeat);
-                        s.sac_pool = others.clone();
-                        out.push(s);
+                    // Each object that changes what it makes is one way of paying its cost, and
+                    // the others another.
+                    for &c in &changing {
+                        let now = without(g, p, c);
+                        let outcomes = production_ways(&now, &act.body.effect, &ctx);
+                        for (units, color) in outcomes.unwrap_or_default() {
+                            for made in made_of(&now, units, one) {
+                                let mut s = source(made, color, 0);
+                                s.sac_pool = vec![c];
+                                s.exact = true;
+                                out.push(s);
+                            }
+                        }
+                    }
+                    let others: Vec<ObjectId> = sac_pool
+                        .iter()
+                        .copied()
+                        .filter(|c| !changing.contains(c))
+                        .collect();
+                    if others.len() < sac_count {
+                        continue;
+                    }
+                    // Alternatives of one ability tap the permanent, so they conflict: only
+                    // one of them is used.
+                    for (made, color) in alternatives {
+                        if made.units.is_empty() {
+                            continue;
+                        }
+                        for repeat in 0..uses as u32 {
+                            let mut s = source(made.clone(), color, repeat);
+                            s.sac_pool = others.clone();
+                            out.push(s);
+                        }
                     }
                 }
             }
@@ -2980,6 +3159,8 @@ fn offer_sources(g: &Game, p: PlayerId) -> Vec<ManaSource> {
                 life: life_each,
                 damage: 0,
                 gains: 0,
+                energy: 0,
+                x: None,
                 mana: None,
                 cost_pool: Vec::new(),
                 cost_sources: 0,
@@ -3070,10 +3251,12 @@ impl ManaSource {
     }
 
     /// Whether this source and `other` belong to the same permanent and both tap it, or
-    /// both sacrifice or exile it.
+    /// both sacrifice or exile it, or are one ability with different values of X.
     fn conflicts_on_object(&self, other: &ManaSource) -> bool {
         self.obj == other.obj
-            && ((self.taps() && other.taps()) || (self.sacrifices() && other.sacrifices()))
+            && ((same_ability(self, other) && self.x != other.x)
+                || (self.taps() && other.taps())
+                || (self.sacrifices() && other.sacrifices()))
     }
 
     /// What its activation does to objects, for [`match_sacrifices`].
@@ -3862,6 +4045,8 @@ fn solve_payment(
             u.restriction_ok &= u.card.is_none() && u.source.is_none_or(may);
         }
     }
+    let energy = g.player(p).counter(counters::ENERGY);
+    let energy = energy.saturating_sub(spend.energy_kept);
     // Whether the player would pay something else than the life the symbols could take.
     let life_replaced = crate::kw::replaces_paying_life(g, p, 2 * reqs.len() as u32);
     // Mana for a cost whose symbols are all Phyrexian (`Planner::one_with_mana`).
@@ -3880,6 +4065,7 @@ fn solve_payment(
         planner.life_kept = spend.life_kept;
         planner.life_used = spend.life_kept;
         planner.life_replaced = life_replaced;
+        planner.energy = energy;
         planner.life_for = crate::payment_rules::life_for_mana(g, p);
         planner.x_distinct = spend.x_spend.is_some_and(|x| x.distinct);
         planner.cards_left = spend.fed.generic;
@@ -4084,6 +4270,7 @@ fn planned_mana(s: &ManaSource, types: &[(usize, ManaType)]) -> PlannedMana {
     if let Some(color) = s.color {
         out.own = vec![color];
     }
+    out.x = s.x;
     out
 }
 
@@ -4143,6 +4330,9 @@ struct Planner<'a> {
     /// life it gains them ([`ManaSource::gains`]).
     source_damage: Vec<u32>,
     source_gains: Vec<u32>,
+    /// The energy each source costs ([`ManaSource::energy`]), and how much there is for them.
+    source_energy: Vec<u32>,
+    energy: u32,
     /// Which sources are used before which others, by what else their use costs:
     /// [`ManaSource::cost_rank`].
     rank: Vec<u8>,
@@ -4407,6 +4597,8 @@ impl<'a> Planner<'a> {
             life_used: 0,
             source_damage: sources.iter().map(|s| s.damage).collect(),
             source_gains: sources.iter().map(|s| s.gains).collect(),
+            source_energy: sources.iter().map(|s| s.energy).collect(),
+            energy: u32::MAX,
             rank: sources.iter().map(|s| s.cost_rank).collect(),
             least_rank: if reqs.iter().any(|r| matches!(r, Req::TwoHybrid(_))) {
                 2
@@ -4690,9 +4882,13 @@ impl<'a> Planner<'a> {
         false
     }
 
-    /// Whether the life left pays for using source `s` (if it isn't in use already).
+    /// Whether the life and energy left pay for using source `s` (if it isn't in use already).
     fn affordable(&self, s: usize) -> bool {
-        self.in_use[s] > 0 || self.life_used + self.source_life[s] <= self.most_life
+        let energy =
+            |n: u32| n == 0 || self.of_those_in_use(&self.source_energy) + n <= self.energy;
+        self.in_use[s] > 0
+            || self.life_used + self.source_life[s] <= self.most_life
+                && energy(self.source_energy[s])
     }
 
     /// Whether a source can't be activated because a conflicting one is in use.
@@ -5727,6 +5923,7 @@ impl<'a> Planner<'a> {
             || self.source_life[a] != self.source_life[b]
             || self.source_damage[a] != self.source_damage[b]
             || self.source_gains[a] != self.source_gains[b]
+            || self.source_energy[a] != self.source_energy[b]
             || self.in_use[a] != self.in_use[b]
             || (self.most_sacrificed.is_some() && self.sac[a].self_sac != self.sac[b].self_sac)
         {
@@ -6158,9 +6355,12 @@ fn activate_planned(
         g.mana_hint = prev_hint;
         return matches!(r, Some(Ok(()))).then_some(());
     }
-    if !g.is_live(src.obj) || g.obj(src.obj).zone != Zone::Battlefield {
+    if !g.is_live(src.obj) {
         return Some(());
     }
+    // An object the cost taps permanents for may itself be tapped, if the cost it's reserved for
+    // doesn't tap it ([`SpendContext::reserve_may_tap`]).
+    let reserve = reserve.filter(|r| !src.tap_pool.contains(r));
     // A mana ability that costs mana (CR 605.3a): its cost is paid with the mana planned for
     // it, so the other mana stays for the cost being paid.
     let mut held = Vec::new();

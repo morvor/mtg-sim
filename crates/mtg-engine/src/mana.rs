@@ -637,6 +637,8 @@ pub struct SpendContext {
     /// The life the other parts of the cost being paid take after the mana abilities are
     /// activated (CR 601.2g–h, 119.4): what those cost and the damage they deal leave it.
     pub life_kept: u32,
+    /// The energy counters the other parts take ("{2}, Pay {E}{E}: ..."), likewise.
+    pub energy_kept: u32,
     /// What delve may pay with cards the payment's own mana abilities put into the
     /// graveyard first ([`FedToDelve`]).
     pub fed: FedToDelve,
