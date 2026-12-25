@@ -3158,6 +3158,9 @@ Both compile and do the wrong thing. Found by compiling made-up texts (`mtg-tool
   `Filter::AttachedToSource` look at no characteristic, so `layer_independence.rs` can say so. Tried: not enough. It settles layer 7c ("equipped creature gets
   +0/+1", "other artifact creatures you control get +1/+0"), but "and has ward {1}" (layer 6) looks at abilities, which its copies give too, though an
   unattached one gives them to nothing. What's left: keep those lists from one pick to the next while no effect applied has touched an object.
+  **Done (engine-fixes-dec24-2, Dec 25):** giving abilities is told apart from taking them away, so none of the copies' effects depends on another;
+  each effect keeps what it's judged by and what it changes, the lists are kept from pick to pick, and "enchanted/equipped ..." looks at one object.
+  Both games of Primal Vigor end, in seconds. Test: `tests/cr/r613_008_many_copies.rs`.
 
 ## Left by the review of rulesguru-rg07 (Dec 24), older than the item
 

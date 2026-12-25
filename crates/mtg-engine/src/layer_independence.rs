@@ -191,6 +191,7 @@ mod tests {
         assert!(!certain("Phoenix Fleet Airship", "Blood Moon"));
         assert!(!certain("Urborg, Tomb of Yawgmoth", "Blood Moon"));
     }
+
     #[test]
     fn abilities_given_dont_end_others() {
         cr!("613.8a");
