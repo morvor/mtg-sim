@@ -578,7 +578,7 @@ mtgo	mtgo051226	Ancestral Recall; Reanimate	agrees	tests/rulings/other_engines_s
 mtgo	mtgo051226	Molten Primordial	covered	tests/rulings/gap_targeting.rs::molten_primordial_one_target_per_opponent	didn't work
 mtgo	mtgo052626	Glimpse of Tomorrow	covered	tests/rulings/r_p090_onto_battlefield.rs::glimpse_of_tomorrow_counts_tokens_which_dont_affect_the_reveal	didn't count tokens
 mtgo	mtgo052626	Reins of Power	covered	tests/cards/choices_4_objects.rs::reins_of_power_you_and_that_opponent_swap_creatures	didn't work
-mtgo	mtgo061626	Kheru Spellsnatcher; Mizzix's Mastery; Eye of the Storm	agrees	tests/rulings/other_engines_mtgo_8.rs::a_split_card_taken_or_copied_is_cast_as_either_half_and_never_fused; tests/rulings/other_engines_mtgo_2.rs::a_copy_of_a_split_card_can_be_cast_as_either_half	split cards and fuse were mishandled; no more is said
+mtgo	mtgo061626	Kheru Spellsnatcher; Mizzix's Mastery; Eye of the Storm	agrees	tests/rulings/other_engines_mtgo_8.rs::a_split_card_taken_or_copied_is_cast_as_either_half_and_never_fused	split cards and fuse were mishandled; no more is said
 mtgo	mtgo061626	Archivist of Gondor	agrees	tests/rulings/other_engines_mtgo_4.rs::the_monarch_of_an_archivists_controller_draws	didn't work
 mtgo	mtgo061626	Gemcutter Buccaneer	agrees	tests/rulings/other_engines_mtgo_4.rs::treasures_are_equipment_under_gemcutter_buccaneer	didn't work
 mtgo	mtgo061626	Lightning Bolt	agrees	tests/rulings/other_engines_mtgo_5.rs::the_turn_of_a_player_who_concedes_goes_on	the turn ended at once

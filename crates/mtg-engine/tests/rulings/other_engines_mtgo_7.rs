@@ -336,24 +336,25 @@ fn a_modal_spell_is_cast_with_dream_halls() {
 fn intuition_finds_split_cards() {
     cr!("701.23d", "709.2", "608.2d");
     supported("Intuition");
-    let mut t = game();
-    let cards = on_top(&mut t, P0, &["Fire // Ice", "Commit // Memory", "Shock"]);
-    let found: Vec<Entity> = cards.iter().map(|c| obj(*c)).collect();
-    t.answer_choose(P0, &found);
-    t.answer_choose(P1, &found[..1]);
-    cast_new(&mut t, P0, "Intuition", &[pl(P1)]);
-    t.resolve_all();
-    let hand = Zone::Hand(P0);
-    let graveyard = Zone::Graveyard(P0);
-    assert_eq!(
-        [0, 1, 2].map(|i| t.zone(cards[i])),
-        [hand, graveyard, graveyard]
-    );
+    // The opponent chooses, one split card or the other.
+    for chosen in [0, 1] {
+        let mut t = game();
+        let cards = on_top(&mut t, P0, &["Fire // Ice", "Commit // Memory", "Shock"]);
+        let found: Vec<Entity> = cards.iter().map(|c| obj(*c)).collect();
+        t.answer_choose(P0, &found);
+        t.answer_choose(P1, &found[chosen..=chosen]);
+        cast_new(&mut t, P0, "Intuition", &[pl(P1)]);
+        t.resolve_all();
+        for (i, card) in cards.into_iter().enumerate() {
+            let to = [Zone::Graveyard(P0), Zone::Hand(P0)][(i == chosen) as usize];
+            assert_eq!(t.zone(card), to, "{chosen}: {i}");
+        }
+    }
 }
 
 #[test]
 fn a_kicked_myriad_construct_counts_the_opponents_nonbasic_lands() {
-    cr!("702.33d", "614.1c", "122.6");
+    cr!("702.33d", "614.1c");
     supported("Myriad Construct");
     for kicked in [false, true] {
         let mut t = game();
@@ -663,7 +664,7 @@ fn winding_ways_land_choice_takes_no_changeling() {
     supported("Winding Way");
     for (choice, taken) in [(0, "Woodland Changeling"), (1, "Forest")] {
         let mut t = game();
-        on_top(
+        let cards = on_top(
             &mut t,
             P0,
             &["Woodland Changeling", "Forest", "Shock", "Opt"],
@@ -675,6 +676,9 @@ fn winding_ways_land_choice_takes_no_changeling() {
             assert_eq!(t.in_hand(P0, name), name == taken, "{name}");
             assert_eq!(t.in_graveyard(P0, name), name != taken, "{name}");
         }
+        // Every creature type, and no land type.
+        let changeling = &t.obj_now(cards[0]).chars;
+        assert!(changeling.has_subtype("Goblin") && !changeling.has_subtype("Forest"));
     }
 }
 

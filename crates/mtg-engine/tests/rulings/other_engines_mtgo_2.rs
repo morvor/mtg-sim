@@ -3,7 +3,7 @@
 
 use crate::r_p015_common::energy;
 use crate::r_p022_common::choose_color;
-use crate::r_p081_common::{phased_out, tapped};
+use crate::r_p081_common::{can_target_with, phased_out, player_counters, tapped};
 use crate::r_p108_common::{obj, put_counters};
 use crate::r_p144_common::on_top;
 use crate::r_s01_common::{
@@ -127,7 +127,7 @@ fn saruman_copies_a_card_of_no_more_than_the_second_spells_mana_value() {
     supported("Saruman of Many Colors");
     let mut t = game();
     t.battlefield(P0, "Saruman of Many Colors");
-    let shock = t.graveyard(P1, "Shock");
+    let [shock, leak] = ["Shock", "Mana Leak"].map(|c| t.graveyard(P1, c));
     let divination = t.graveyard(P1, "Divination");
     let bear = t.graveyard(P1, "Grizzly Bears");
     cast_new(&mut t, P0, "Shock", &[pl(P1)]);
@@ -138,7 +138,7 @@ fn saruman_copies_a_card_of_no_more_than_the_second_spells_mana_value() {
     t.resolve();
     t.settle();
     let all = target_candidates(&t, P0, from).concat();
-    assert!(all.contains(&obj(shock)));
+    assert!(all.contains(&obj(shock)) && all.contains(&obj(leak)));
     assert!(!all.contains(&obj(divination)) && !all.contains(&obj(bear)));
 }
 
@@ -200,7 +200,7 @@ fn the_leechcraft_or_a_stun_counter_applies_first_as_the_creatures_controller_ch
 
 #[test]
 fn trinispheres_minimum_can_be_paid_with_convoke_and_delve() {
-    cr!("601.2f", "702.51b", "702.66b", "118.7");
+    cr!("601.2f", "702.51b", "702.66b", "702.126b", "118.7");
     supported("Trinisphere");
     // Gather Courage ({G}, convoke) costs {2}{G}: three creatures, one of them green.
     let mut t = game();
@@ -231,6 +231,29 @@ fn trinispheres_minimum_can_be_paid_with_convoke_and_delve() {
     assert!(!can_cast(&mut t, P0, knot, CastMethod::Normal));
     t.graveyard(P0, "Forest");
     assert!(can_cast(&mut t, P0, knot, CastMethod::Normal));
+    // With X = 0 Return to the Ranks ({X}{W}{W}, convoke) costs {1}{W}{W} and Battle at the
+    // Bridge ({X}{B}, improvise) {2}{B}.
+    for (name, land, helper, n) in [
+        ("Return to the Ranks", "Plains", "Grizzly Bears", 1),
+        ("Battle at the Bridge", "Swamp", "Bonesplitter", 2),
+    ] {
+        supported(name);
+        let mut t = game();
+        t.battlefield(P1, "Trinisphere");
+        let giant = t.battlefield(P1, "Hill Giant");
+        t.lands(P0, land, 3 - n);
+        let card = t.hand(P0, name);
+        assert!(!can_cast(&mut t, P0, card, CastMethod::Normal), "{name}");
+        let helpers: Vec<_> = (0..n).map(|_| t.battlefield(P0, helper)).collect();
+        t.answer_choose(P0, &helpers.iter().map(|h| obj(*h)).collect::<Vec<_>>());
+        let cast = t.cast(P0, card).x(0);
+        if name == "Battle at the Bridge" {
+            cast.target(giant).go();
+        } else {
+            cast.go();
+        }
+        assert!(helpers.iter().all(|h| tapped(&t, *h)), "{name}");
+    }
 }
 
 #[test]
@@ -301,7 +324,7 @@ fn forth_eorlingas_makes_you_the_monarch_though_you_were_damaged_in_that_combat(
 
 #[test]
 fn hexproof_and_protection_given_to_a_player_stop_their_opponents() {
-    cr!("702.11c", "702.16b", "702.16j");
+    cr!("702.11c", "702.16b", "702.16e", "702.16j");
     for name in [
         "Blossoming Calm",
         "Seht's Tiger",
@@ -329,6 +352,21 @@ fn hexproof_and_protection_given_to_a_player_stop_their_opponents() {
     t.enter(P0, "Seht's Tiger");
     t.resolve_all();
     assert!(!bolt_can_target(&mut t, P1, P0));
+    assert!(
+        can_target_with(&mut t, P1, "Mind Rot", pl(P0)),
+        "from red only"
+    );
+    // Flame Rift: 4 damage to each player.
+    cast_new(&mut t, P0, "Flame Rift", &[]);
+    t.resolve_all();
+    assert_eq!((t.life(P0), t.life(P1)), (20, 16));
+    cast_new(&mut t, P0, "Pestilence", &[]);
+    t.resolve_all();
+    let pestilence = t.named_on_battlefield("Pestilence")[0];
+    t.lands(P0, "Swamp", 1);
+    activate_containing(&mut t, P0, pestilence, "1 damage").unwrap();
+    t.resolve_all();
+    assert_eq!((t.life(P0), t.life(P1)), (19, 15));
     t.advance_to(P1, Step::Upkeep);
     assert!(bolt_can_target(&mut t, P1, P0));
     // "Protection from everything until your next turn": from that player's own spells too.
@@ -347,8 +385,14 @@ fn hexproof_and_protection_given_to_a_player_stop_their_opponents() {
         }
         t.advance_to(P1, Step::End);
         assert!(!bolt_can_target(&mut t, P1, P0), "{name}");
+        // All damage is prevented: Glistener Elf (infect) gives no poison counter.
+        let elf = t.battlefield(P1, "Glistener Elf");
+        t.g.deal_damage(elf, pl(P0), 1, false);
+        assert_eq!(player_counters(&t, P0, "poison"), 0, "{name}");
         t.advance_to(P0, Step::Upkeep);
         assert!(bolt_can_target(&mut t, P1, P0), "{name}");
+        t.g.deal_damage(elf, pl(P0), 1, false);
+        assert_eq!(player_counters(&t, P0, "poison"), 1, "{name}");
     }
 }
 
@@ -563,7 +607,7 @@ fn sacred_ground_ignores_lands_no_opponent_put_there() {
 
 #[test]
 fn a_copy_of_a_spark_double_has_one_additional_counter() {
-    cr!("707.9e", "707.3");
+    cr!("707.2", "707.3", "707.9e");
     supported("Spark Double");
     let mut t = game();
     let bear = t.battlefield(P0, "Grizzly Bears");
@@ -581,6 +625,20 @@ fn a_copy_of_a_spark_double_has_one_additional_counter() {
         let expected = (name == "Spark Double") as u32;
         assert_eq!(t.counters(two, "+1/+1"), expected, "{name}");
     }
+    // Copying one that copied nothing, it gains that one's ability: only the counter that
+    // comes with the second copying is put on it.
+    let mut t = game();
+    t.battlefield(P0, "Glorious Anthem");
+    let plain = t.battlefield(P0, "Spark Double");
+    let bear = t.battlefield(P0, "Grizzly Bears");
+    for copied in [plain, bear] {
+        t.answer_yes(P0, true);
+        t.answer_choose(P0, &[obj(copied)]);
+    }
+    let two = t.enter(P0, "Spark Double");
+    t.settle();
+    assert_eq!(t.obj_now(two).chars.name, "Grizzly Bears");
+    assert_eq!(t.counters(two, "+1/+1"), 1);
 }
 
 #[test]
@@ -1092,13 +1150,17 @@ fn every_land_is_a_desert_with_dune_chanter() {
     supported("Dune Chanter");
     let mut t = game();
     t.battlefield(P0, "Dune Chanter");
-    t.lands(P0, "Mountain", 3);
+    let lands = t.lands(P0, "Mountain", 3);
     let card = t.hand(P0, "Cataclysmic Prospecting");
     t.cast(P0, card).x(1).go();
     t.resolve_all();
     let treasures = with_subtype(&t, P0, "Treasure");
     assert_eq!(treasures.len(), 3);
     assert!(treasures.iter().all(|c| tapped(&t, *c)));
+    // "In addition to their other types."
+    for land in lands {
+        assert!(["Mountain", "Desert"].map(|s| t.obj_now(land).chars.has_subtype(s)) == [true; 2]);
+    }
 }
 
 #[test]
@@ -1186,14 +1248,18 @@ fn compleated_and_a_counter_doubler_apply_in_either_order() {
 
 #[test]
 fn quicken_lets_a_sorcery_card_be_suspended_at_instant_speed() {
-    cr!("702.62a", "601.3b", "702.8a");
+    cr!("702.62a", "116.2f", "702.8a");
+    ruling!(
+        "Quicken",
+        "you can Suspend a sorcery in your hand any time you can cast an instant. As soon as you actually cast a sorcery, you lose this capability."
+    );
     supported("Quicken");
     supported("Rift Bolt");
     let mut t = game();
     t.set_step(P1, Step::PrecombatMain);
     let bolt = t.hand(P0, "Rift Bolt");
     t.lands(P0, "Mountain", 1);
-    let suspends = |t: &mut TestGame| {
+    let suspends = |t: &mut TestGame, bolt: ObjectId| {
         t.g.turn.priority = Some(P0);
         t.g.recompute();
         t.g.legal_actions(P0).iter().find_map(|a| match a {
@@ -1201,13 +1267,19 @@ fn quicken_lets_a_sorcery_card_be_suspended_at_instant_speed() {
             _ => None,
         })
     };
-    assert!(suspends(&mut t).is_none());
+    assert!(suspends(&mut t, bolt).is_none());
     cast_new(&mut t, P0, "Quicken", &[]);
     t.resolve_all();
-    let action = suspends(&mut t).expect("Rift Bolt can be suspended");
+    let action = suspends(&mut t, bolt).expect("Rift Bolt can be suspended");
     t.g.perform_action(P0, action).unwrap();
     assert_eq!(t.zone(bolt), Zone::Exile);
     assert_eq!(t.counters(bolt, "time"), 1);
+    // That wasn't casting it: another can be suspended, until a sorcery is cast.
+    let another = t.hand(P0, "Rift Bolt");
+    t.lands(P0, "Mountain", 1);
+    assert!(suspends(&mut t, another).is_some());
+    cast_new(&mut t, P0, "Divination", &[]);
+    assert!(suspends(&mut t, another).is_none());
 }
 
 #[test]

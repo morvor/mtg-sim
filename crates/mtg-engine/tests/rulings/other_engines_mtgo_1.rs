@@ -90,7 +90,7 @@ fn seasoned_dungeoneer_targets_only_attacking_creatures_of_its_types() {
 
 #[test]
 fn an_ability_about_other_creatures_leaves_its_source_alone() {
-    cr!("109.2", "611.2c");
+    cr!("611.2c");
     supported("Junkyard Genius");
     let mut t = game();
     let genius = t.battlefield(P0, "Junkyard Genius");

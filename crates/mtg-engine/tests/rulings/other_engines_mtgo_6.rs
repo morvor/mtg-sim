@@ -9,6 +9,7 @@ use crate::r_s01_common::{attack_with, creatures, supported, tapped_lands, token
 use crate::r_s02_common::{create_token, destroy};
 use crate::r_s25_common::cast_new;
 use mtg_engine::decision::{Answer, Decision};
+use mtg_engine::events::Event;
 use mtg_engine::keywords::KeywordKind;
 use mtg_engine::object::Zone;
 use mtg_engine::testing::*;
@@ -138,8 +139,12 @@ fn every_siegebreakers_tokens_are_sacrificed() {
     assert_eq!(tokens(&t, P0).len(), 4);
     // One delayed ability of each.
     assert_eq!(stacked_at(&mut t, P0, Step::End), 2);
+    let made = tokens(&t, P0);
     t.resolve_all();
     assert!(tokens(&t, P0).is_empty());
+    let sacrificed =
+        |e: &&Event| matches!(e, Event::Sacrificed { obj, player: P0 } if made.contains(obj));
+    assert_eq!(t.g.turn_events.iter().filter(sacrificed).count(), 4);
 }
 
 #[test]

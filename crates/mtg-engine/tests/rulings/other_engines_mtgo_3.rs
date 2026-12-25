@@ -106,7 +106,7 @@ fn karazikars_controller_isnt_their_own_opponent() {
 
 #[test]
 fn valgavoth_sees_the_active_opponent_among_those_who_lose_life_together() {
-    cr!("603.2c", "119.3");
+    cr!("603.2c", "119.2");
     supported("Valgavoth, Harrower of Souls");
     // "Whenever an opponent loses life for the first time during each of their turns".
     let mut t = game_of(3);
@@ -300,7 +300,7 @@ fn brainstorm_under_hullbreacher_puts_back_only_the_cards_there_are() {
 
 #[test]
 fn a_saproling_made_after_its_burst_is_gone_dies() {
-    cr!("107.2", "611.3a", "704.5f");
+    cr!("107.2", "113.7a", "604.7", "704.5f");
     ruling!(
         "Saproling Burst",
         "Each token knows which Saproling Burst it came from."
@@ -315,10 +315,15 @@ fn a_saproling_made_after_its_burst_is_gone_dies() {
         (7, 7)
     );
     let bear = t.battlefield(P0, "Grizzly Bears");
+    t.battlefield(P1, "Soul Warden");
+    t.battlefield(P1, "Blood Artist");
     activate_containing(&mut t, P0, burst, "Remove a fade").unwrap();
     destroy(&mut t, burst);
+    t.answer_targets(P1, &[pl(P0)]);
     t.resolve_all();
-    // Its size is the number of counters on that Burst, not on the other one.
+    // Its size is the number of counters on that Burst, not on the other one: it's created and
+    // dies.
+    assert_eq!((t.life(P0), t.life(P1)), (19, 22));
     assert!(tokens(&t, P0).is_empty());
     assert_eq!(creatures(&t, P0), vec![bear]);
     activate_containing(&mut t, P0, other, "Remove a fade").unwrap();
@@ -477,21 +482,28 @@ fn sporocyst_with_x_0_finds_no_land() {
 #[test]
 fn words_of_wind_activated_in_the_upkeep_replaces_the_draw_steps_draw() {
     cr!("614.3", "504.1", "614.6");
-    supported("Words of Wind");
-    let mut t = TestGame::new(2);
-    let words = t.battlefield(P0, "Words of Wind");
-    let forest = t.lands(P0, "Forest", 1)[0];
-    let theirs = t.battlefield(P1, "Grizzly Bears");
-    t.set_step(P1, Step::End);
-    t.advance_to(P0, Step::Upkeep);
-    activate_containing(&mut t, P0, words, "The next time").unwrap();
-    t.resolve_all();
-    let hand = t.hand_size(P0);
-    t.answer_choose(P0, &[obj(forest)]);
-    t.advance_to(P0, Step::PrecombatMain);
-    assert_eq!(t.zone(forest), Zone::Hand(P0));
-    assert_eq!(t.zone(theirs), Zone::Hand(P1));
-    assert_eq!(t.hand_size(P0), hand + 1, "the land and no card drawn");
+    for name in ["Words of Wind", "Words of Worship"] {
+        supported(name);
+        let mut t = TestGame::new(2);
+        let words = t.battlefield(P0, name);
+        let forest = t.lands(P0, "Forest", 1)[0];
+        let theirs = t.battlefield(P1, "Grizzly Bears");
+        t.set_step(P1, Step::End);
+        t.advance_to(P0, Step::Upkeep);
+        activate_containing(&mut t, P0, words, "The next time").unwrap();
+        t.resolve_all();
+        let (hand, library) = (t.hand_size(P0), t.library_size(P0));
+        let wind = name == "Words of Wind";
+        if wind {
+            t.answer_choose(P0, &[obj(forest)]);
+        }
+        t.advance_to(P0, Step::PrecombatMain);
+        assert_eq!(t.library_size(P0), library, "{name}: no card is drawn");
+        assert_eq!(t.life(P0), if wind { 20 } else { 25 });
+        assert_eq!(t.hand_size(P0), hand + wind as usize);
+        assert_eq!(t.in_hand(P0, "Forest"), wind);
+        assert_eq!(t.zone(theirs) == Zone::Hand(P1), wind);
+    }
 }
 
 #[test]

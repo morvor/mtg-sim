@@ -487,8 +487,9 @@ fn cards_put_into_the_graveyard_from_the_library_are_arranged_by_their_owner() {
 
 #[test]
 fn mana_in_the_pool_stays_when_a_payment_is_declined() {
-    cr!("106.4", "118.12");
+    cr!("106.4", "118.12", "118.12a");
     supported("Chain Lightning");
+    supported("Esper Sentinel");
     // "Then that player or that permanent's controller may pay {R}{R}. If the player does,
     // they may copy this spell and may choose a new target for that copy." The mana is in the
     // pool before the question: the engine asks whether to pay and then pays by itself (register
@@ -509,6 +510,17 @@ fn mana_in_the_pool_stays_when_a_payment_is_declined() {
         t.resolve_all();
         assert_eq!(t.g.player(P1).mana_pool.total(), if pays { 0 } else { 2 });
         assert_eq!((t.life(P0), t.life(P1)), (if pays { 17 } else { 20 }, 17));
+        // "Draw a card unless that player pays {X}, where X is this creature's power."
+        let mut t = game();
+        t.battlefield(P0, "Esper Sentinel");
+        let hand = t.hand_size(P0);
+        cast_new(&mut t, P1, "Shock", &[pl(P0)]);
+        let island = t.lands(P1, "Island", 1)[0];
+        t.activate(P1, island, 0, &[]).unwrap();
+        t.answer_yes(P1, pays);
+        t.resolve_all();
+        assert_eq!(t.g.player(P1).mana_pool.total(), if pays { 0 } else { 1 });
+        assert_eq!(t.hand_size(P0), hand + !pays as usize);
     }
 }
 

@@ -10,6 +10,7 @@ use crate::r_s01_common::{
 };
 use crate::r_s02_common::{can_activate, can_cast, create_token, destroy, target_candidates};
 use crate::r_s06_common::{activate_containing, attached_to, has_kw};
+use crate::r_s21_common::legal_blocks;
 use crate::r_s25_common::{cast_new, spell_copies, targets_of};
 use mtg_engine::decision::Action;
 use mtg_engine::decision::Answer;
@@ -463,7 +464,7 @@ fn a_soul_cauldron_gives_dryad_arbors_mana_ability() {
 
 #[test]
 fn a_vigilant_civil_servant_cant_tap_itself() {
-    cr!("508.1f", "608.2d");
+    cr!("702.20b", "608.2d");
     supported("Civil Servant");
     // "You may tap another untapped Citizen you control. If you do, this creature gets +1/+0 and
     // gains lifelink until end of turn."
@@ -478,6 +479,7 @@ fn a_vigilant_civil_servant_cant_tap_itself() {
         assert!(!tapped(&t, servant));
         assert!(other.is_none_or(|o| tapped(&t, o)));
         assert_eq!(has_kw(&t, servant, KeywordKind::Lifelink), another);
+        assert_eq!(t.pt(servant), (3 + another as i32, 4));
     }
 }
 
@@ -632,24 +634,28 @@ fn demonic_stench_shrinks_every_creature_that_blocked() {
 
 #[test]
 fn an_ozolith_destroyed_in_response_moves_no_counters() {
-    cr!("122.5", "608.2h");
+    cr!("122.5");
     ruling!(
         "The Ozolith",
         "leaves the battlefield after the last ability triggers but before it resolves, you can't move any counters from it"
     );
     supported("The Ozolith");
-    let mut t = game();
-    let ozolith = t.battlefield(P0, "The Ozolith");
-    put_counters(&mut t, ozolith, "+1/+1", 3);
-    let bear = t.battlefield(P0, "Grizzly Bears");
-    t.answer_targets(P0, &[obj(bear)]);
-    t.advance_to(P0, Step::BeginningOfCombat);
-    t.settle();
-    assert_eq!(t.stack_len(), 1);
-    destroy(&mut t, ozolith);
-    t.answer_yes(P0, true);
-    t.resolve_all();
-    assert_eq!(t.counters(bear, "+1/+1"), 0);
+    for destroyed in [true, false] {
+        let mut t = game();
+        let ozolith = t.battlefield(P0, "The Ozolith");
+        put_counters(&mut t, ozolith, "+1/+1", 3);
+        let bear = t.battlefield(P0, "Grizzly Bears");
+        t.answer_targets(P0, &[obj(bear)]);
+        t.advance_to(P0, Step::BeginningOfCombat);
+        t.settle();
+        assert_eq!(t.stack_len(), 1);
+        if destroyed {
+            destroy(&mut t, ozolith);
+        }
+        t.answer_yes(P0, true);
+        t.resolve_all();
+        assert_eq!(t.counters(bear, "+1/+1"), if destroyed { 0 } else { 3 });
+    }
 }
 
 #[test]
@@ -1338,7 +1344,7 @@ fn the_kami_of_jealous_thirst_is_free_after_three_draws() {
 
 #[test]
 fn cease_exiles_from_one_graveyard() {
-    cr!("601.2c", "115.1");
+    cr!("601.2c");
     supported("Cease // Desist");
     let mut t = game();
     let one = t.graveyard(P1, "Shock");
@@ -1457,6 +1463,10 @@ fn every_creature_able_to_block_shinen_must() {
     let tapped_one = t.battlefield(P1, "Hill Giant");
     t.g.objects[tapped_one.0 as usize].tapped = true;
     attack_with(&mut t, &[(shinen, pl(P1))]);
+    let all: Vec<_> = blockers.iter().map(|b| (*b, shinen)).collect();
+    for n in 0..=3 {
+        assert_eq!(legal_blocks(&mut t, P1, &all[..n]), n == 3, "{n} blockers");
+    }
     t.advance_to(P0, Step::DeclareBlockers);
     let mut blocking = t.g.combat.as_ref().unwrap().blockers_of(shinen);
     blocking.sort();
