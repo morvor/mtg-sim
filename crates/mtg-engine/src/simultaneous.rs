@@ -1343,7 +1343,7 @@ fn plan_effect(
         Effect::Move { what, to } => {
             let what = &earlier.narrowed(g, what, ctx);
             let what = &crate::attach::only_enterable(g, what, to, ctx);
-            let objs: Vec<ObjectId> = g
+            let mut objs: Vec<ObjectId> = g
                 .resolve_objects(what, ctx)
                 .into_iter()
                 .filter_map(|o| {
@@ -1353,6 +1353,11 @@ fn plan_effect(
                 })
                 .collect();
             earlier.note(g, what, &objs, ctx);
+            // As `Game::exec` moves them: what's on the battlefield already can't be put onto
+            // it (CR 101.3).
+            if to.zone == ZoneKind::Battlefield {
+                objs.retain(|o| g.obj(*o).zone != Zone::Battlefield);
+            }
             let mut moves = g.destination_moves(objs, to, ctx);
             g.put_by_chooser(what, to, ctx, &mut moves);
             Plan::Move {
@@ -1952,6 +1957,7 @@ fn perform_instruction(
         if frames.frames[i].actor.is_none() {
             continue;
         }
+        choose_next_to_pay_for(g, i, ins, frames, ctx);
         let before = frames.enter(i, ctx);
         let p = frames.frames[i].player();
         let early = match &ins.action {
@@ -2216,6 +2222,57 @@ fn choose_next_object(
     plans[i..=j].rotate_right(1);
     outcomes[i..=j].rotate_right(1);
     records[i..=j].rotate_right(1);
+}
+
+/// "For each of those cards, put that card into your hand unless any opponent pays 3 life"
+/// (Sword-Point Diplomacy, its ruling of 2017-09-29: "each opponent in turn order chooses
+/// whether to pay life for one card before proceeding to the next card. You choose the order to
+/// perform this process for the cards"): before several players decide whether to pay for an
+/// object, the player who orders its group chooses which of the group's remaining objects that
+/// is, as the players know what was decided for the earlier ones (CR 608.2f). It's moved to
+/// position `i`; none from there on is planned yet.
+fn choose_next_to_pay_for(
+    g: &mut Game,
+    i: usize,
+    ins: &Instruction,
+    frames: &mut Frames,
+    ctx: &mut Ctx,
+) {
+    let Some(action @ Effect::PayOptional { who, cost, .. }) = &ins.action else {
+        return;
+    };
+    let before = frames.enter(i, ctx);
+    let payers = g.eval_players(who, ctx);
+    frames.leave(i, ctx, before, true);
+    if payers.len() < 2 || !paid_as_decided(&payers, cost) {
+        return;
+    }
+    let Some(order) = &frames.order else {
+        return;
+    };
+    if !crate::per_object_order::depends_on(action, order.var) {
+        return;
+    }
+    let group_of = |f: &Frame| match f.item {
+        Item::Object(_, e) => order.group_of(e),
+        Item::Player(_) => None,
+    };
+    let Some((group, chooser)) = group_of(&frames.frames[i]) else {
+        return;
+    };
+    let options: Vec<(usize, Entity)> = (i..frames.frames.len())
+        .filter(|&j| frames.frames[j].actor.is_some())
+        .filter_map(|j| match frames.frames[j].item {
+            Item::Object(_, e) if group_of(&frames.frames[j])?.0 == group => Some((j, e)),
+            _ => None,
+        })
+        .collect();
+    if options.len() < 2 {
+        return;
+    }
+    let entities: Vec<Entity> = options.iter().map(|(_, e)| *e).collect();
+    let k = crate::per_object_order::choose_next(g, chooser, ctx.source, &entities);
+    frames.frames[i..=options[k].0].rotate_right(1);
 }
 
 /// Whether one player's or object's part of `ins`, planned as `plan`, is a process of

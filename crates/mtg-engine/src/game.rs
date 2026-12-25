@@ -1565,7 +1565,10 @@ impl Game {
     }
 
     /// Asks a player to choose between `min` and `max` entities from `candidates`.
-    /// Invalid or default answers choose the first `min` candidates.
+    /// Invalid or default answers choose the first `min` candidates. A player who must choose
+    /// all of them has no choice, and isn't asked (register `questions-only-for-a-choice`):
+    /// they're returned as `candidates` lists them. Where the order of the answer matters,
+    /// use [`Self::ask_objects_in_order`].
     pub fn ask_entities(
         &mut self,
         player: PlayerId,
@@ -1597,6 +1600,22 @@ impl Game {
         if candidates.is_empty() || most == 0 {
             return vec![];
         }
+        if min as usize == candidates.len() {
+            return candidates;
+        }
+        self.ask_which_entities(player, source, prompt, candidates, min, (most, max))
+    }
+
+    /// The question of [`Self::ask_entities_together`], asked whatever the candidates are.
+    fn ask_which_entities(
+        &mut self,
+        player: PlayerId,
+        source: Option<ObjectId>,
+        prompt: &str,
+        candidates: Vec<Entity>,
+        min: u32,
+        (most, max): (u32, u32),
+    ) -> Vec<Entity> {
         let ans = self.ask(
             player,
             Decision::ChooseEntities {
@@ -1629,6 +1648,30 @@ impl Game {
         max: u32,
     ) -> Vec<ObjectId> {
         self.ask_objects_together(player, source, prompt, candidates, min, (max, max))
+    }
+
+    /// [`Self::ask_objects`] where the order the player names them in matters (what's done
+    /// with them is done one after another): with two or more, that's a choice even when all of
+    /// them must be chosen.
+    pub fn ask_objects_in_order(
+        &mut self,
+        player: PlayerId,
+        source: Option<ObjectId>,
+        prompt: &str,
+        candidates: Vec<ObjectId>,
+        min: u32,
+        max: u32,
+    ) -> Vec<ObjectId> {
+        let max = max.min(candidates.len() as u32);
+        let min = min.min(max);
+        if max < 2 || candidates.len() < 2 {
+            return self.ask_objects(player, source, prompt, candidates, min, max);
+        }
+        let c = candidates.into_iter().map(Entity::Object).collect();
+        self.ask_which_entities(player, source, prompt, c, min, (max, max))
+            .into_iter()
+            .filter_map(Entity::object)
+            .collect()
     }
 
     /// [`Self::ask_entities_together`] of objects.
@@ -1692,6 +1735,10 @@ impl Game {
         min: i64,
         max: i64,
     ) -> i64 {
+        // One possible number is no choice (register `questions-only-for-a-choice`).
+        if max <= min {
+            return min;
+        }
         match self.ask(
             player,
             Decision::ChooseNumber {

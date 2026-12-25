@@ -171,6 +171,17 @@ impl Game {
                     self.exec(otherwise, ctx);
                 }
             }
+            // "[You may] cast any number of the copies without paying their mana costs" (Eye
+            // of the Storm): choosing whether to cast each of them is the choice.
+            Effect::May { effect, .. }
+                if matches!(
+                    &**effect,
+                    Effect::CastCard { optional: true, .. } | Effect::PlayCard { optional: true, .. }
+                ) =>
+            {
+                self.exec(effect, ctx);
+                ctx.prev_chosen = ctx.prev_happened;
+            }
             // "You may cast the copies": with several cards, the player chooses for each
             // whether to cast it (none, one, or all of them; Starfield Vocalist ruling).
             Effect::May { effect, .. }

@@ -35,9 +35,11 @@ pub fn connive(g: &mut Game, obj: ObjectId, n: u32, source: Option<ObjectId>) {
     let k = n.min(hand.len() as u32);
     let picks = g.ask_objects(p, source, "Connive: choose cards to discard", hand, k, k);
     let mut nonland = 0;
-    for c in picks {
-        let is_land = g.obj(c).chars.is_land();
-        if g.discard(p, c, source).is_some() && !is_land {
+    let lands: Vec<bool> = picks.iter().map(|c| g.obj(*c).chars.is_land()).collect();
+    // Discarded at the same time (CR 701.9a; their owner arranges them in the graveyard, 404.3).
+    let cards: Vec<_> = picks.into_iter().map(|c| (p, c)).collect();
+    for (new, is_land) in g.discard_together(&cards, source).into_iter().zip(lands) {
+        if new.is_some() && !is_land {
             nonland += 1;
         }
     }

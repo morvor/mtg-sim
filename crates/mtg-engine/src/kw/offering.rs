@@ -89,19 +89,22 @@ impl KeywordRules for Offering {
             return Err(Illegal("no permanent to sacrifice for offering".into()));
         }
         let entities: Vec<Entity> = cands.iter().map(|c| Entity::Object(*c)).collect();
-        let chosen = match g.ask(
-            p,
-            Decision::ChooseEntities {
-                source: Some(spell),
-                prompt: "Choose a permanent to sacrifice (offering)".into(),
-                candidates: entities.clone(),
-                min: 1,
-                max: 1,
+        let chosen = match cands[..] {
+            [only] => Some(only),
+            _ => match g.ask(
+                p,
+                Decision::ChooseEntities {
+                    source: Some(spell),
+                    prompt: "Choose a permanent to sacrifice (offering)".into(),
+                    candidates: entities.clone(),
+                    min: 1,
+                    max: 1,
+                },
+            ) {
+                Answer::Entities(v) if v.len() == 1 && entities.contains(&v[0]) => v[0].object(),
+                // By default, the permanent that reduces the cost most.
+                _ => cands.iter().copied().max_by_key(|c| g.mana_value_of(*c)),
             },
-        ) {
-            Answer::Entities(v) if v.len() == 1 && entities.contains(&v[0]) => v[0].object(),
-            // By default, the permanent that reduces the cost most.
-            _ => cands.iter().copied().max_by_key(|c| g.mana_value_of(*c)),
         };
         let Some(chosen) = chosen else {
             return Err(Illegal("no permanent to sacrifice for offering".into()));

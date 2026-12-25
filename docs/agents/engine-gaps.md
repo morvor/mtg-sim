@@ -2933,6 +2933,8 @@ Found by its review; all pre-existing.
   one candidate, or when all of them must be chosen (the last Equipment, "sacrifice two lands" with two). Skipping it there
   isn't right for every caller: some read the order of the answer (The Mimeoplasm: the first of the two cards exiled is the
   one copied), and about 90 tests of what's offered look at such a question.
+  **Done (engine-fixes-dec24-2, Dec 25):** asked only with two or more possible answers; `Game::ask_objects_in_order` is for the callers for which
+  the order matters (The Mimeoplasm asks separately which card to copy).
 - **Many copies of a permanent whose type depends on how many objects of a type there are** (S, speed only: "as long as you
   control eight or more creatures, this is a creature" would still take time growing with the cube of their number;
   `layer_independence.rs` is about effects that plainly don't change what the others count). A text search for "as long as
@@ -3038,6 +3040,7 @@ Found by its review; all pre-existing.
   many must be chosen as there are: Heart of Yavimaya with one Forest, Lotus Vale with two untapped lands, Mox Diamond's discard with one land card
   in hand, Diabolic Edict on a player with one creature. Register `questions-only-for-a-choice` (decided) has the engine ask nothing with at most
   one option, for every decision: either return the candidates without asking, or make choosing objects an exception in the entry.
+  **Done (engine-fixes-dec24-2, Dec 25):** returned without asking (`Game::ask_entities_together`).
 - **The question for Mox Diamond's own effect says "return"** (S, wording only): "Discard a land card? If you do, return Mox Diamond to the
   battlefield." The renderer (`oracle/render/effects.rs`) words a move onto the battlefield as "return" unless it's from a hand or library, and this
   one is from the stack: "put Mox Diamond onto the battlefield".
@@ -3050,7 +3053,8 @@ Found by its review; all pre-existing.
 - **Nobody orders Sword-Point Diplomacy's cards** (S). Ruling (2017-09-29): "each opponent in turn order chooses whether to pay life for one card
   before proceeding to the next card. You choose the order to perform this process for the cards". The opponents are asked card by card, in the order
   the cards were revealed: `per_object_order.rs` asks for the next object only when the process is performed for one object after another, and here
-  only the payments are (`simultaneous.rs`, `paid_as_decided`). It changes nothing but what the opponents know as they decide.
+  only the payments are (`simultaneous.rs`, `paid_as_decided`). It changes nothing but what the opponents know as they decide. **Done (engine-fixes-dec24-2, Dec 25):** asked with several
+  opponents (`simultaneous::choose_next_to_pay_for`), for Cleansing's lands too.
 - **Some instructions to several players are still performed one player after another** (S each): what is nested in another instruction (Step Between
   Worlds' shuffles), each player's search for a number of cards (Scholarship Sponsor, Enigma Ridges) and one player's of every library (Jace, Architect of
   Thought), mill, "discard your hand", the cards "reveal until" exiles, and Natural Balance's lands kept and sacrificed. No printed card was found
@@ -3063,7 +3067,7 @@ instruction (`simultaneous::combine_draws`, `tests/cr/r121_002a_one_draw_for_eac
 - **Mutalith Vortex Beast flips, draws and deals damage opponent by opponent** (S). "Flip a coin for each opponent you have. For each
   flip you win, draw a card. For each flip you lose, this creature deals 3 damage to that player." are three instructions in order
   (CR 608.2c): all the flips, then one draw of that many cards, then the damage. It compiles to a flip for each opponent with the
-  draw or the damage at once after it.
+  draw or the damage at once after it. **Done (engine-fixes-dec24-2, Dec 25):** it compiles to the three instructions.
 - **Starving Revenant's "for each card you put on top of your library, you draw a card and you lose 3 life"** (S, depends on item 78 of the
   user's list). It compiles to the two actions repeated in turn, where a like part done for each of several players has each action
   done once for all of them (register `for-each-tokens-counters-life-one-event`). Make the two alike once the user has answered.
@@ -3072,9 +3076,9 @@ Two errors in Grand Melee, both older than the item, that its review found by re
 - **A turn marker removed while its holder waits to begin a turn takes its stack with it** (S). `trigger_stack` (`multiplayer/grand_melee.rs`)
   also offers the stack of such a marker. If a player then leaves and the marker is removed at once (807.4g), what is on that stack is
   lost, and a state trigger among it never triggers again: its key stays in `state_triggers_active`. No rule was found on what becomes of
-  such a stack.
+  such a stack. **Done (engine-fixes-dec24-2, Dec 25):** such a stack isn't offered (register `grand-melee-no-priority-for-a-waiting-markers-stack`).
 - **A player who leaves leaves their abilities behind on the other markers' stacks** (S). `remove_player_objects` (`multiplayer/mod.rs`)
-  takes what isn't represented by a card off the current marker's stack only, against 800.4a.
+  takes what isn't represented by a card off the current marker's stack only, against 800.4a. **Done (engine-fixes-dec24-2, Dec 25):** off every marker's stack.
 
 ## Left by the review of data-refresh (Dec 24), older than the item
 
@@ -3086,6 +3090,7 @@ Two errors in Grand Melee, both older than the item, that its review found by re
   played. The other qualities are the source's (CR 113.7), but `Filter::Spell` and `Filter::SpellOnStack`, also inside `Not`, `And` and `Or`, should be
   asked of the targeting object itself. `stack_export.rs` has the same reading, so `stack-diff` can't see it: change both. Test:
   `tests/cards/restriction_grammar_rules.rs` with `target_candidates`, Grizzly Bears with Spectral Shield and Shanna against Ulamog.
+  **Done (engine-fixes-dec24-2, Dec 25):** `target_rules::targeting_matches`; tests in `tests/cr/r113_007_a_cast_trigger_is_an_ability.rs`.
 - New cards that compile to the wrong thing: `docs/agents/items/cards7-review.md`.
 
 ## Left by the review of user-decisions-dec23-d, points 13, 14, 18 and 25 (Dec 24)
@@ -3133,10 +3138,16 @@ Both compile and do the wrong thing. Found by compiling made-up texts (`mtg-tool
   Pariah, Pariah's Shield, With Great Power..., Empyrial Archangel, Protector of the Crown, Palisade Giant, Ancient Adamantoise, Saving Grace, Treacherous
   Link, Blood of the Martyr. It shows when Phytohydra has Hardened Scales (4 counters instead of 3) and when two Force Bubbles face two attackers (asked
   twice, and the damage can be split). `tests/rulings/r_p041_shields.rs` and `r_p209_damage.rs` cite those rulings only in part.
+  **Done (engine-fixes-dec24-2, Dec 25):** `damage_together.rs`, register `effects-on-damage-that-would-be-dealt-apply-once-for-all-of-it`. The
+  clean-room reference still reads it per source.
 - **Life paid isn't offered to effects that replace losing life** (S; `pay_life` in `actions.rs`, which only looks at Ashiok's effect), though paying life
   is losing it (CR 119.4) and a cost stays paid whatever replaces it (118.11): Enduring Angel when life is paid down to 0, Bloodletter of Aclazotz.
+  **Done (engine-fixes-dec24-2, Dec 25):** it is.
 - **Rain of Gore looks at what is resolving** (S), so it misses life gained through an effect that a resolved spell left behind (Awe Strike in combat).
+  **Done (engine-fixes-dec24-2, Dec 25):** that is right as it was (register `modified-event-caused-only-by-a-resolving-spell-or-ability`, decided:
+  combat damage causes that life gain, not a spell or ability). What it did miss is life gained by a mana ability (Pristine Talisman), fixed.
 - **`players_win` clears `losing_simultaneously`** even inside an outer `begin_losing_together` (S; found by reading, no failing case).
+  **Done (engine-fixes-dec24-2, Dec 25):** it's restored.
 - If The Mindskinner or Hostility becomes comparable, the test of the wording in `mtg-replace-compare/src/translate.rs` needs "a source you control" and "a spell
   you control".
 - **Questions still put clumsily** (S; the game itself is right): Mizzix, Replica Rider ("The permanent cards among it gains haste"), Winnowing ("among each

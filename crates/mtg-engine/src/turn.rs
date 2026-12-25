@@ -1051,9 +1051,9 @@ impl Game {
                     excess as u32,
                     excess as u32,
                 );
-                for c in chosen {
-                    self.discard(active, c, None);
-                }
+                // At the same time (CR 514.1, 701.9a): their owner arranges them (CR 404.3).
+                let cards: Vec<_> = chosen.into_iter().map(|c| (active, c)).collect();
+                self.discard_together(&cards, None);
             }
         }
         // CR 514.2: remove damage; end "until end of turn" effects.

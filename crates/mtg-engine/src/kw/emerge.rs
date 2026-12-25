@@ -127,19 +127,22 @@ impl KeywordRules for Emerge {
             return Err(Illegal("nothing to sacrifice for emerge".into()));
         }
         let entities: Vec<Entity> = cands.iter().map(|c| Entity::Object(*c)).collect();
-        let pick = match g.ask(
-            p,
-            Decision::ChooseEntities {
-                source: Some(spell),
-                prompt: "Choose a permanent to sacrifice (emerge)".into(),
-                candidates: entities.clone(),
-                min: 1,
-                max: 1,
+        let pick = match cands[..] {
+            [only] => Some(only),
+            _ => match g.ask(
+                p,
+                Decision::ChooseEntities {
+                    source: Some(spell),
+                    prompt: "Choose a permanent to sacrifice (emerge)".into(),
+                    candidates: entities.clone(),
+                    min: 1,
+                    max: 1,
+                },
+            ) {
+                Answer::Entities(v) if v.len() == 1 && entities.contains(&v[0]) => v[0].object(),
+                // By default, the one that reduces the cost most.
+                _ => cands.iter().copied().max_by_key(|c| g.mana_value_of(*c)),
             },
-        ) {
-            Answer::Entities(v) if v.len() == 1 && entities.contains(&v[0]) => v[0].object(),
-            // By default, the one that reduces the cost most.
-            _ => cands.iter().copied().max_by_key(|c| g.mana_value_of(*c)),
         };
         let Some(pick) = pick else {
             return Err(Illegal("nothing to sacrifice for emerge".into()));
