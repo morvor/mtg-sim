@@ -108,6 +108,14 @@ fn one_permanent_is_sacrificed_rather_than_two() {
         paid(whisper, &["Blood Pet", "Blood Pet", "Blood Vassal", brass]),
         (vec![], vassal.clone(), 0)
     );
+    // Two rather than one and another point of damage, or of life, where a land that deals one
+    // pays the {G} of {1}{B}{G} anyway.
+    for second in [brass, "Mana Confluence"] {
+        let board = [brass, second, "Blood Pet", "Blood Pet"];
+        let (_, gone, life) = paid("Varolz, the Scar-Striped", &board);
+        let pets = names(&["Blood Pet", "Blood Pet"]);
+        assert_eq!((gone, life), (pets, 1), "{second}");
+    }
     // A land that pays half of it: one either way.
     let (tapped, gone, _) = paid(whisper, &["Wastes", "Blood Pet", "Blood Pet"]);
     assert_eq!((tapped, gone), (names(&["Wastes"]), names(&["Blood Pet"])));
@@ -151,6 +159,15 @@ fn the_damage_a_land_deals_as_it_becomes_tapped_is_a_price_of_its_mana() {
     assert_eq!(
         paid("Souls of the Faultless", &board),
         (names(&["Savannah", "Scrubland"]), names(&["Blood Pet"]), 0)
+    );
+    // It's used rather than a sacrifice where Caves of Koilos is, and only there.
+    let beside_a_pet = |land: &str| {
+        let (tapped, gone, life) = paid("Carnophage", &[land, "Blood Pet"]);
+        (tapped.len(), gone, life)
+    };
+    assert_eq!(
+        beside_a_pet("City of Brass"),
+        beside_a_pet("Caves of Koilos")
     );
     // Beside creatures too, as beside a pain land.
     for creature in ["Birds of Paradise", "Elves of Deep Shadow"] {
