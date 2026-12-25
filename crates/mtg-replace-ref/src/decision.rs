@@ -25,7 +25,9 @@ pub enum OptionValue {
 #[serde(rename_all = "snake_case")]
 pub enum DecisionKind {
     /// Which replacement/prevention effect to apply next (CR 616.1). Options are
-    /// effects, ordered by timestamp then id.
+    /// effects, ordered by timestamp then id. For damage, the choice is also for the other
+    /// damage dealt at the same time that the effect applies to (README reading 32); `about`
+    /// is one source's damage to one recipient.
     ApplyEffect,
     /// Whether to apply an optional ("you may") part of an effect.
     Optional,
