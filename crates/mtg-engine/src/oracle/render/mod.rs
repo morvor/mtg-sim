@@ -15,6 +15,7 @@ mod activation_triggers;
 mod aura_returns;
 mod behold_terms;
 mod block_pairs;
+mod cards7_terms;
 mod cast_from_among;
 mod cast_history_terms;
 mod cast_rules;
@@ -89,6 +90,7 @@ mod statics;
 mod statics_7;
 mod tail_filters;
 mod tail_parts;
+mod target_conditions;
 mod this_turn;
 pub(crate) mod to_player;
 mod token_copies;
@@ -708,8 +710,8 @@ pub(crate) fn is_solved(c: &Condition) -> bool {
 }
 
 pub(crate) fn is_changeling_cda(a: &Ability) -> bool {
-    matches!(&a.kind, AbilityKind::Static(s) if s.is_cda && matches!(&s.effect,
-        StaticEffect::Continuous { mods, .. } if mods.len() == 1 && matches!(mods[0], Modification::AllCreatureTypes)))
+    matches!(&a.kind, AbilityKind::Static(s) if s.is_cda && s.condition.is_none() && matches!(&s.effect,
+        StaticEffect::Continuous { affected: Filter::Source, mods } if matches!(mods.as_slice(), [Modification::AllCreatureTypes])))
 }
 
 /// "~ saddles Mounts and crews Vehicles as though its power were two greater.": one
@@ -857,6 +859,9 @@ pub struct Renderer<'a> {
     /// An earlier instruction of the sequence looked at the top card of your library, so
     /// "it" names that card ("you may cast it").
     pub(crate) top_looked: bool,
+    /// The kind of cards the dig just looked for, in the plural ("reveal cards from the top
+    /// of your library until you reveal two land cards"): "those land cards" after it.
+    pub(crate) dug_kind: Option<String>,
     /// Which target slots have been introduced ("target creature") already; later
     /// mentions are anaphoric ("it").
     pub(crate) introduced: Vec<bool>,
@@ -983,6 +988,18 @@ pub struct Renderer<'a> {
     pub(crate) trigger_player: Option<&'static str>,
     /// A hand was just revealed: a card chosen from it is "from it".
     pub(crate) revealed_hand: bool,
+    /// Whose hand that is (the player reference, as `Debug` writes it).
+    pub(crate) revealed_hand_of: Option<String>,
+    /// The object an earlier instruction moved, "it" from then on, is this one ("exile ~,
+    /// then return her to the battlefield transformed").
+    pub(crate) it_is_me: bool,
+    /// The object of the trigger's event is this one ("whenever ~ attacks alone").
+    pub(crate) event_is_mine: bool,
+    /// Target slots an earlier instruction gave another controller: "that player" is still
+    /// the one before.
+    pub(crate) control_changed: Vec<u8>,
+    /// Whose owner (`true`) or controller (`false`) the text named last: "that player".
+    pub(crate) last_player: Option<(bool, Sel)>,
     /// Variables holding a choice of up to one object made by you ("you may choose a
     /// nonland card from it"): "if you do" is whether one was chosen.
     pub(crate) chosen_up_to_one: Vec<Var>,
@@ -1119,6 +1136,7 @@ impl<'a> Renderer<'a> {
             targets: Vec::new(),
             token_self: None,
             top_looked: false,
+            dug_kind: None,
             introduced: Vec::new(),
             quote_depth: 0,
             grants_to_equipment: false,
@@ -1175,6 +1193,11 @@ impl<'a> Renderer<'a> {
             removed_kind: None,
             trigger_player: None,
             revealed_hand: false,
+            revealed_hand_of: None,
+            it_is_me: false,
+            event_is_mine: false,
+            control_changed: Vec::new(),
+            last_player: None,
             chosen_up_to_one: Vec::new(),
             chosen_one: Vec::new(),
             x_for_each: None,
@@ -1214,9 +1237,13 @@ impl<'a> Renderer<'a> {
     ) -> T {
         let saved_t = std::mem::replace(&mut self.targets, targets.to_vec());
         let saved_i = std::mem::replace(&mut self.introduced, vec![false; targets.len()]);
+        let saved_c = std::mem::take(&mut self.control_changed);
+        let saved_p = std::mem::take(&mut self.last_player);
         self.target_stack.push((saved_t.clone(), saved_i.clone()));
         let out = f(self);
         self.target_stack.pop();
+        self.control_changed = saved_c;
+        self.last_player = saved_p;
         // Targets that the effect never mentions still have to appear.
         let missing: Vec<usize> = (0..self.targets.len())
             .filter(|i| !self.introduced[*i])
@@ -1293,6 +1320,7 @@ impl<'a> Renderer<'a> {
         let saved_o = std::mem::replace(&mut self.other_salient, false);
         let saved_n = std::mem::replace(&mut self.self_named_in_clause, false);
         let saved_ts = std::mem::replace(&mut self.trigger_is_self, false);
+        let saved_me = self.it_is_me;
         let saved_v = std::mem::take(&mut self.var_defs);
         let saved_ov = std::mem::take(&mut self.outer_vars);
         let saved_p = std::mem::take(&mut self.plural_vars);
@@ -1315,6 +1343,7 @@ impl<'a> Renderer<'a> {
         self.other_salient = saved_o;
         self.self_named_in_clause = saved_n;
         self.trigger_is_self = saved_ts;
+        self.it_is_me = saved_me;
         s
     }
 
@@ -1335,6 +1364,8 @@ impl<'a> Renderer<'a> {
         self.trigger_player = None;
         self.intervening_exists = None;
         self.revealed_hand = false;
+        self.revealed_hand_of = None;
+        self.it_is_me = false;
         self.chosen_up_to_one.clear();
         self.chosen_one.clear();
         self.x_for_each = None;
@@ -1397,6 +1428,10 @@ impl<'a> Renderer<'a> {
         if let Some(m) = crate::oracle::patterns::target_description_modes::instruction_modes(b) {
             return self.modal(&m);
         }
+        self.check_target_conditions(&b.targets, &b.effect);
+        for mode in b.modal.iter().flat_map(|m| &m.modes) {
+            self.check_target_conditions(&mode.targets, &mode.effect);
+        }
         if let Some(m) = &b.modal {
             let head = self.with_targets(&b.targets, |r| {
                 let e = r.effect_sentences(&b.effect);
@@ -1418,7 +1453,15 @@ impl<'a> Renderer<'a> {
             let s = r.choose_unmentioned_targets(s);
             r.define_stored_x(s)
         });
-        let s = where_x_self_pronoun(&s, self_named);
+        let mut s = where_x_self_pronoun(&s, self_named);
+        // What's divided among the targets is announced with them (CR 601.2d).
+        if b.targets.iter().any(|t| t.divide.is_some())
+            && !["divide", "Distribute", "distribute"]
+                .iter()
+                .any(|w| s.contains(w))
+        {
+            s.push_str(&self.gap("a division among targets"));
+        }
         // "Choose any number of target creatures. Each of those creatures gains persist
         // until end of turn.": several targets of one instruction named first (as they're
         // chosen, CR 601.2c), then referred to. (Only for wordings without markup: the

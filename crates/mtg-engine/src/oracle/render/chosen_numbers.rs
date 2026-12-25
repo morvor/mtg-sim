@@ -24,9 +24,12 @@ impl Renderer<'_> {
         let list: Vec<String> = (min..=max).map(|n| n.to_string()).collect();
         if (2..=4).contains(&list.len()) {
             let or = join_list(&list, "or");
-            return format!("{{alt:a number from {min} to {max}|{or}}}");
+            return format!(
+                "{{alt:a number from {min} to {max}|a number between {min} and {max}|{or}}}"
+            );
         }
-        format!("a number from {min} to {max}")
+        // "between 0 and 10" includes both (Expel the Interlopers's ruling of 2023-09-01).
+        format!("{{alt:a number from {min} to {max}|a number between {min} and {max}}}")
     }
 
     /// Values about the chosen numbers.
