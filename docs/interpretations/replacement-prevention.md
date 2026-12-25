@@ -643,6 +643,18 @@ index: `docs/INTERPRETATIONS.md`.
 - Code: `crates/mtg-engine/src/damage_together.rs`, `crates/mtg-engine/src/replacement.rs`.
 - Tests: `tests/cr/r616_001_all_the_damage_dealt_at_once.rs`, `tests/cr/r615_divided_prevention_parts.rs`.
 
+## effects-on-paying-life-come-before-effects-on-losing-it: An effect on paying life applies before effects on losing the life paid
+- Kind: interpretation
+- Status: provisional
+- Rules: 119.4 "... If a player pays life, the payment is subtracted from their life total; in other words, the player loses that much life." / 118.3b "Paying life is done by subtracting the indicated amount of life from a player’s life total. ..." / 616.1e "Any of the applicable replacement and/or prevention effects may be chosen." / 616.1g "While following the steps in 616.1a–f, one replacement or prevention effect may apply to an event, and another may apply to an event contained within the first event. In this case, the second effect can’t be chosen until after the first effect has been chosen." / Ashiok, Wicked Manipulator: "If you would pay life while your library has at least that many cards in it, exile that many cards from the top of your library instead."; its rulings (2023-09-01) say that this isn't optional, that a payment can't be split between life and cards, and that "you'll just pay life as normal" with too few cards / Bloodletter of Aclazotz: "If an opponent would lose life during your turn, they lose twice that much life instead." / Enduring Angel: "If your life total would be reduced to 0 or less, instead transform this creature and your life total becomes 3. ..."
+- Question: P0, at 2 life, controls Ashiok, Wicked Manipulator and Enduring Angel and pays 2 life. May P0 have Enduring Angel transform instead of exiling two cards? And if it's the turn of an opponent with Bloodletter of Aclazotz, may P0 first have the 2 life doubled, so that Ashiok's effect exiles four cards?
+- Decision: Provisional (engine-fixes-dec24-2, Dec 25). No. Losing the life is part of paying it, so the effect on the payment is applied first (616.1g), and nothing is left for the others: two cards are exiled, the Angel doesn't transform, and P0 isn't asked. With too few cards in the library, Ashiok's effect doesn't apply, and the others apply to the life lost.
+- Alternatives: The payment and the loss of life are one event ("in other words"), so its player chooses the order (616.1e): P0 could transform the Angel, or exile four cards.
+- Why: 118.3b describes the loss as how paying is done, which is what 616.1g calls an event contained within another; its example, a permanent entering as a token is created, is of the same kind. A clean-room agent given only the rules read it the same way (`crates/mtg-replace-ref`, reading 33). Nothing was found on such a pair in the cards' rulings, the release notes or judges' answers (searched Dec 25); the judges' blog The Name of the Rule (https://blogs.magicjudges.org/nametherule/rules-quiz-sos/, question 21) says of Ashiok with Sylvan Library only that "the replacement effect sees an upcoming event of Alex paying 8 life and modifies that event".
+- Affects: Ashiok, Wicked Manipulator (the only such effect), with Enduring Angel or Bloodletter of Aclazotz.
+- Code: `crates/mtg-engine/src/actions.rs` (`pay_life`), `crates/mtg-engine/src/kw/pay_life_exile_instead.rs`.
+- Tests: `tests/cr/r119_004_life_paid_is_life_lost.rs` (`an_effect_on_paying_life_comes_before_those_on_losing_it`).
+
 ## prevention-of-a-sources-damage-happens-for-each: "If a source you control would deal damage to an opponent, prevent that damage and ..." does the rest for each source and each opponent
 - Kind: interpretation
 - Status: decided

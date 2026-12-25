@@ -757,23 +757,28 @@ fn pay_life_or_put_back(g: &mut Game, n: u32, life: u32, ctx: &mut Ctx) {
         k,
         k,
     );
-    let mut back = Vec::new();
+    // What happens to each is decided first; then it happens at the same time (CR 608.2f: an
+    // action taken on several objects is processed simultaneously): the life paid for several
+    // of them is one payment, and the cards put back go on top together, so their owner
+    // arranges them (CR 401.4; asked by `move_objects`).
+    let (mut kept, mut back) = (Vec::new(), Vec::new());
     for c in chosen {
         let opts = vec![
             "Put it on top of your library".to_string(),
             format!("Pay {life} life"),
         ];
         let prompt = format!("{}: put it back or pay {life} life?", g.describe(c));
-        let pay = g.can_pay_life(you, life)
-            && g.ask_option(you, Some(c), &prompt, opts) == 1
-            && g.pay_life(you, life);
-        if !pay {
+        let total = life * (kept.len() as u32 + 1);
+        let pay = g.can_pay_life(you, total) && g.ask_option(you, Some(c), &prompt, opts) == 1;
+        if pay {
+            kept.push(c);
+        } else {
             back.push(c);
         }
     }
-    // The cards put back go on top at the same time (CR 608.2f: an action taken on several
-    // objects is processed simultaneously), so their owner arranges them (CR 401.4; asked
-    // by `move_objects`).
+    if !kept.is_empty() && !g.pay_life(you, life * kept.len() as u32) {
+        back.append(&mut kept);
+    }
     let moves: Vec<MoveEv> = back
         .into_iter()
         .map(|c| MoveEv {
