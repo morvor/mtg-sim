@@ -26,27 +26,32 @@ fn main_phase(players: usize) -> TestGame {
 #[test]
 fn any_number_of_the_targets_are_named() {
     cr!("608.2d");
-    let mut t = main_phase(2);
-    let wall = t.battlefield(P0, "Mistform Wall");
-    let bears = t.battlefield(P0, "Grizzly Bears");
-    t.lands(P0, "Island", 4);
-    for _ in 0..4 {
-        t.library_top(P0, "Island");
+    for (creatures, question) in [
+        (
+            vec!["Mistform Wall", "Grizzly Bears"],
+            "You may have any number of Mistform Wall and Grizzly Bears phase out",
+        ),
+        (
+            vec!["Grizzly Bears"],
+            "You may have Grizzly Bears phase out",
+        ),
+    ] {
+        let mut t = main_phase(2);
+        let creatures: Vec<ObjectId> = creatures.iter().map(|n| t.battlefield(P0, n)).collect();
+        t.lands(P0, "Island", creatures.len() + 2);
+        for _ in 0..4 {
+            t.library_top(P0, "Island");
+        }
+        let c = t.hand(P0, "Change of Plans");
+        let targets: Vec<Entity> = creatures.iter().map(|c| (*c).into()).collect();
+        t.cast(P0, c).targets(&targets).x(targets.len() as i64).go();
+        t.resolve_all();
+        let mut asked = asked(&t, P0);
+        asked.retain(|q| q.contains("phase"));
+        assert_eq!(asked, [question]);
+        // By default, none.
+        assert!(creatures.iter().all(|o| !t.obj_now(*o).phased_out));
     }
-    let c = t.hand(P0, "Change of Plans");
-    t.cast(P0, c)
-        .targets(&[wall.into(), bears.into()])
-        .x(2)
-        .go();
-    t.resolve_all();
-    let mut asked = asked(&t, P0);
-    asked.retain(|q| q.contains("phase"));
-    assert_eq!(
-        asked,
-        ["You may have any number of Mistform Wall and Grizzly Bears phase out"]
-    );
-    // By default, none.
-    assert!([wall, bears].iter().all(|o| !t.obj_now(*o).phased_out));
 }
 
 /// Several players choose, and what's then done is about all that was chosen: Stronghold

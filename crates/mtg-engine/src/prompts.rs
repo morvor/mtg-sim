@@ -519,7 +519,7 @@ pub(crate) fn choose(g: &Game, p: PlayerId, sel: &Sel, ctx: &Ctx) -> String {
     let me = ctx.controller;
     let sel = &counted(g, sel, ctx);
     let one = g.asking.doing(ctx).filter(|e| choices(e) == 1);
-    let one = one.map(|e| counted(g, e, ctx));
+    let one = one.map(|e| any_of_one(g, e, ctx).unwrap_or_else(|| counted(g, e, ctx)));
     let then = g.asking.then(ctx).filter(|t| t.chosen.is_some());
     let store = |v: Var| Effect::Store {
         var: v,
@@ -651,6 +651,35 @@ pub(crate) fn whether_to(g: &Game, p: PlayerId, act: &str, card: ObjectId, free:
     format!("{act} {what}{how}?")
 }
 
+/// What the serialized choice `c` is of, if it's of "any number of them": up to all of them.
+fn any_number_of(c: &Json) -> Option<&Json> {
+    let of = c.pointer("/filter/In")?;
+    (c["up_to"] == json!(true) && c.pointer("/count/CountSel") == Some(of)).then_some(of)
+}
+
+/// `e`, done to "any number of them" as its controller chooses, where that's one object: an
+/// offer to do it to that ("You may have Grizzly Bears phase out").
+fn any_of_one(g: &Game, e: &Effect, ctx: &Ctx) -> Option<Effect> {
+    fn find(j: &Json) -> Option<(&Json, &Json)> {
+        match j {
+            Json::Object(m) => match m.get("Choose").and_then(any_number_of) {
+                Some(of) => Some((j, of)),
+                None => m.values().find_map(find),
+            },
+            Json::Array(a) => a.iter().find_map(find),
+            _ => None,
+        }
+    }
+    let j = serde_json::to_value(e).ok()?;
+    let (choice, of) = find(&j)?;
+    let them = g.eval_sel(&Sel::deserialize(of).ok()?, ctx);
+    let effect = replaced(e, choice, of).filter(|_| them.len() == 1)?;
+    Some(Effect::May {
+        who: PlayerRef::You,
+        effect: Box::new(effect),
+    })
+}
+
 /// `x`, with how many objects a player chooses as a number (it's known as they choose), and
 /// without the condition that they weren't chosen before (those aren't offered).
 fn counted<T: Clone + Serialize + DeserializeOwned>(g: &Game, x: &T, ctx: &Ctx) -> T {
@@ -662,8 +691,7 @@ fn counted<T: Clone + Serialize + DeserializeOwned>(g: &Game, x: &T, ctx: &Ctx) 
                     return;
                 };
                 // ("Any number of them" is said so.)
-                let of = c.pointer("/filter/In");
-                if of.is_some() && c["up_to"] == json!(true) && of == c.pointer("/count/CountSel") {
+                if any_number_of(c).is_some() {
                     return;
                 }
                 let n = Value::deserialize(&c["count"]).map(|v| match v {
