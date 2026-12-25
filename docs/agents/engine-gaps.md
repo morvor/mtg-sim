@@ -3170,3 +3170,10 @@ Both compile and do the wrong thing. Found by compiling made-up texts (`mtg-tool
   mana), but what they paid is checked for triggers once, after the last of them, as one event: Ob Nixilis, Captive Kingpin triggers
   once for two opponents' payments. Paid one after another, they'd be events of their own (CR 603.2c); no ruling speaks of life. No test
   pins it.
+
+## Found while landing deep-review-dec24 (Dec 25), not the item's
+
+- **The replacement reference has "a permanent or player" effects apply to counters put on a card in exile** (S; a clean-room subagent's work, and the
+  log must say in which zone the object is). `mtg-replace-compare logs` over the engine's tests leaves one difference to triage since other-engines-bugs-1:
+  `vorinclex_doubles_no_counters_on_cards_in_exile` (`tests/rulings/other_engines_mtgo_3.rs`), 4 time counters on a card in exile in the engine, 8 in the
+  reference. Vorinclex, Monstrous Raider speaks of counters put "on a permanent or player", and a card in exile is neither (CR 110.1), so the engine is right.
