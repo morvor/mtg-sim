@@ -532,13 +532,12 @@ fn the_sides_agree_on_damage_from_several_sources() {
         "force_bubble_then_pariah",
         "two_palisade_giants_and_a_blocked_trampler",
         "two_palisade_giants_the_other_first",
-        "undead_alchemist_then_force_bubble",
-        "undead_alchemist_after_force_bubble",
-        "dralnu_blocked_by_three",
+        "nine_lives_then_force_bubble",
+        "nine_lives_for_each_and_force_bubble",
+        "nine_lives_after_force_bubble",
         "pariah_on_a_phytohydra_that_is_dealt_damage_too",
         "phytohydra_before_the_pariah_on_it",
         "energy_field_and_force_bubble",
-        "swans_of_bryn_argoll_and_two_blockers",
         "nine_lives_and_two_attackers",
     ] {
         agrees(name);

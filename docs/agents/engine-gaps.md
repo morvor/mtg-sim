@@ -3153,7 +3153,7 @@ Both compile and do the wrong thing. Found by compiling made-up texts (`mtg-tool
 - **Questions still put clumsily** (S; the game itself is right): Mizzix, Replica Rider ("The permanent cards among it gains haste"), Winnowing ("among each
   permanent chosen this way").
 - Idea: a nightly property "the same damage in two orders" for `mtg-sim --properties`. The review ran it on 17,213 boards; two cases differ for which no
-  rule gives an order (register: `replacing-instructions-run-as-the-effect-applies`).
+  rule gives an order (register: `replacing-instructions-run-as-the-effect-applies`). Not done by engine-fixes-dec24-2 (see its section).
 
 ## Left by the review of user-decisions-dec23-d, points 21, 22, 24, 27, 28 and 31 (Dec 24), not the item's
 
@@ -3180,3 +3180,20 @@ Both compile and do the wrong thing. Found by compiling made-up texts (`mtg-tool
   mana), but what they paid is checked for triggers once, after the last of them, as one event: Ob Nixilis, Captive Kingpin triggers
   once for two opponents' payments. Paid one after another, they'd be events of their own (CR 603.2c); no ruling speaks of life. No test
   pins it.
+
+## Left by engine-fixes-dec24-2 (Dec 25)
+
+- **The nightly property "the same damage in two orders"** isn't written (M; an idea of the review of engine-fixes-dec24-1). Two orders of one batch lead
+  to the same questions in another order, and about parts made in another order, so the players' answers have to be matched by what each question is
+  about, not by its place; without that most differences are the answers'. `mtg-replace-compare`'s scenarios for damage from several sources and
+  `tests/cr/r616_001_all_the_damage_dealt_at_once.rs` cover what the change of point 18 touched.
+- **Paying life isn't losing life to the replacement reference** (S, a question for its clean-room author; `Event::PayLife` and `Pattern::LoseLife` in
+  `crates/mtg-replace-ref`). By CR 119.4 a player who pays life loses it, so Bloodletter of Aclazotz and Enduring Angel apply, as in the engine since
+  Dec 25. The comparison leaves such a loss out of the events it compares.
+- **A redirection of the next N damage from several sources isn't replayed** (S, `mtg-replace-compare` only): the engine asks the damaged creature's
+  controller to order the damage (`prevention::order_for_shields`), the reference how much of each source's damage is redirected, and the answers aren't
+  matched, so six Warrior en-Kor shields and three attackers are reported as "decision: reference only: ShieldAmount" though the events agree
+  (`mtg-sim --random-decks --games 150 --seed 991`).
+- **"If a source would deal damage to ..., instead ..." reads as "If damage would be dealt to ..."** (S; both compile to a source that is anything, and
+  `damage_together::once_for_all` goes by it). No printed card with an "instead" is worded so, and
+  `the_wording_decides_whether_an_effect_applies_once_or_for_each_source` fails if one appears.

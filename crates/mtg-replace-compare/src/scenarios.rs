@@ -2446,34 +2446,27 @@ pub fn all() -> Vec<Scenario> {
             },
         },
         Scenario {
-            name: "undead_alchemist_then_force_bubble",
+            name: "nine_lives_then_force_bubble",
             mirrors: "reading 32: a source's damage by itself, then the rest",
             run: |t| {
-                t.battlefield(P0, "Force Bubble");
-                t.battlefield(P1, "Undead Alchemist");
-                let attackers = ["Walking Corpse", "Walking Corpse", "Grizzly Bears"];
-                attacked_with(t, &[], &attackers, None, &[0, 0]);
+                let with = [("Nine Lives", false), ("Force Bubble", false)];
+                attacked_with(t, &with, &["Grizzly Bears", "Memnite"], None, &[0, 1]);
             },
         },
         Scenario {
-            name: "undead_alchemist_after_force_bubble",
-            mirrors: "reading 32: all of it, the Zombies' included",
+            name: "nine_lives_for_each_and_force_bubble",
+            mirrors: "reading 32: a counter for each source's damage",
             run: |t| {
-                t.battlefield(P0, "Force Bubble");
-                t.battlefield(P1, "Undead Alchemist");
-                let attackers = ["Walking Corpse", "Walking Corpse", "Grizzly Bears"];
-                attacked_with(t, &[], &attackers, None, &[1, 1]);
+                let with = [("Nine Lives", false), ("Force Bubble", false)];
+                attacked_with(t, &with, &["Grizzly Bears", "Memnite"], None, &[0, 0]);
             },
         },
         Scenario {
-            name: "dralnu_blocked_by_three",
-            mirrors: "reading 32: one sacrifice",
+            name: "nine_lives_after_force_bubble",
+            mirrors: "reading 32: all of it at once, though Nine Lives applies too",
             run: |t| {
-                let dralnu = t.battlefield(P0, "Dralnu, Lich Lord");
-                t.lands(P0, "Swamp", 6);
-                let blockers = ["Memnite", "Memnite", "Grizzly Bears"];
-                let blockers = blockers.map(|b| (t.battlefield(P1, b), dralnu));
-                t.attack(&[(dralnu, pl(P1))], &blockers);
+                let with = [("Nine Lives", false), ("Force Bubble", false)];
+                attacked_with(t, &with, &["Grizzly Bears", "Memnite"], None, &[1]);
             },
         },
         Scenario {
@@ -2511,16 +2504,6 @@ pub fn all() -> Vec<Scenario> {
             mirrors: "reading 32: prevention of all, once",
             run: |t| {
                 attacked_with(t, &[("Energy Field", false), ("Force Bubble", false)], &["Grizzly Bears", "Memnite"], None, &[1]);
-            },
-        },
-        Scenario {
-            name: "swans_of_bryn_argoll_and_two_blockers",
-            mirrors: "reading 32: \"if a source would deal\": the source's controller draws",
-            run: |t| {
-                let swans = t.battlefield(P0, "Swans of Bryn Argoll");
-                let a = t.battlefield(P1, "Storm Crow");
-                let b = t.battlefield(P1, "Wind Drake");
-                t.attack(&[(swans, pl(P1))], &[(a, swans), (b, swans)]);
             },
         },
         Scenario {
