@@ -1376,6 +1376,7 @@ Assembly-Worker
 Assert Authority
 Assert Perfection
 Assimilate the Wounded
+Assimilation Assessor
 Assure // Assemble
 Astarion's Thirst
 Astarion, the Decadent
@@ -2888,6 +2889,7 @@ Boreal Elemental
 Boreal Griffin
 Boreal Outrider
 Boreal Shelf
+Borg Cube
 Borg Incursion
 Borg Queen, Perfection Manifest
 Borg Scout Sphere
@@ -3575,6 +3577,7 @@ Captain America, Living Legend
 Captain America, Skybound
 Captain America, Steve Rogers
 Captain America, Wings of Freedom
+Captain Benjamin Sisko
 Captain James T. Kirk
 Captain Janeway, Endgame
 Captain Jean-Luc Picard
@@ -4102,6 +4105,7 @@ Chief Engineer
 Chief Kyle, Transporter Tech
 Chief Magistrate of Mercadia
 Chief Miles O'Brien
+Chief Montgomery Scott
 Chief Warg's Company
 Chief of the Edge
 Chief of the Foundry
@@ -4453,6 +4457,7 @@ Cloudthresher
 Clout of the Dominus
 Cloven Casting
 Clown Extruder
+Clowning Around
 Clutch of Currents
 Clutch of Undeath
 Clutch of the Undercity
@@ -4609,6 +4614,7 @@ Commander Greven il-Vec
 Commander Mustard
 Commander Raffi Musiker
 Commander Sofia Daguerre
+Commander Spock
 Commander William Riker
 Commander's Authority
 Commander's Insignia
@@ -7701,6 +7707,7 @@ Enraging Licid
 Enshrined Memories
 Enshrouding Mist
 Ensign Harry Kim, Operations
+Ensign Pavel Chekov
 Enslave
 Enslaved Dwarf
 Enslaved Horror
@@ -9938,6 +9945,7 @@ Gift of Growth
 Gift of Immortality
 Gift of Orzhova
 Gift of Paradise
+Gift of Perfection
 Gift of Strands
 Gift of Strength
 Gift of Tusks
@@ -12461,6 +12469,7 @@ Infiltration Lens
 Infiltrator il-Kor
 Infiltrator's Magemark
 Infinite Coursework
+Infinite Diversity
 Infinite Guideline Station
 Infinite Hourglass
 Infinite Obliteration
@@ -12985,6 +12994,7 @@ Jaya, Venerated Firemage
 Jayemdae Tome
 Jazal Goldmane
 Jean-Luc Picard, Luminary
+Jean-Luc, Mon Capitaine
 Jecht, Reluctant Guardian // Braska's Final Aeon
 Jedit Ojanen
 Jedit Ojanen of Efrava
@@ -21237,6 +21247,7 @@ Sarcomite Myr
 Sarcophagus, Ship of the Dead
 Sardian Avenger
 Sardian Cliffstomper
+Sarek, Federation Ambassador
 Sarevok's Tome
 Sarevok, Deathbringer
 Sarinth Greatwurm
@@ -21481,6 +21492,7 @@ Scorpion Sentinel
 Scorpion's Sting
 Scorpion, Seething Striker
 Scotty, Chief Engineer
+Scotty, Miracle Worker
 Scour
 Scour All Possibilities
 Scour for Scrap
@@ -21985,6 +21997,7 @@ Setzer, Wandering Gambler
 Seven Dwarves
 Seven of Nine
 Seven of Nine, Tertiary Adjunct
+Seven of Nine, Unassimilated
 Seven-Tail Mentor
 Sever Soul
 Sever the Bloodline
@@ -23926,6 +23939,7 @@ Starfield Mystic
 Starfield Shepherd
 Starfield Vocalist
 Starfighter Pilot
+Starfleet Academy
 Starfleet Communicator
 Starfleet Crew
 Starfleet Security
@@ -25477,7 +25491,9 @@ The Balrog, Durin's Bane
 The Balrog, Flame of Udûn
 The Bath Song
 The Battle of Bywater
+The Beacon of Kahless
 The Belligerent
+The Best of Both Worlds
 The Binding of the Titans
 The Birth of Meletis
 The Black Arrow
@@ -25493,6 +25509,7 @@ The Boulder, Ready to Rumble
 The Brute
 The Cabbage Merchant
 The Capitoline Triad
+The Caretaker
 The Cauldron of Eternity
 The Cave of Two Lovers
 The Caves of Androzani
@@ -25646,6 +25663,7 @@ The Phasing of Zhalfir
 The Prima Vista
 The Princess Takes Flight
 The Prismatic Piper
+The Promise of Kahless
 The Prydwen, Steel Flagship
 The Rack
 The Raven Man
@@ -26767,6 +26785,7 @@ Turntimber Basilisk
 Turntimber Grove
 Turntimber Ranger
 Turntimber Sower
+Turntimber Symbiosis // Turntimber, Serpentine Wood
 Turret Ogre
 Turtle Blimp
 Turtle Lair
