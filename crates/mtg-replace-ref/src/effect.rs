@@ -100,12 +100,15 @@ pub enum Pattern {
         #[serde(default)]
         player: PlayerRel,
     },
+    /// Losing life, also by paying it (CR 119.4), unless `from_damage` is true. A payment of
+    /// 0 life loses none. README reading 33.
     LoseLife {
         #[serde(default)]
         player: PlayerRel,
         #[serde(default)]
         from_damage: Option<bool>,
     },
+    /// Paying life, not losing it otherwise.
     PayLife {
         #[serde(default)]
         player: PlayerRel,

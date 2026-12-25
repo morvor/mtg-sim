@@ -183,6 +183,9 @@ pub enum Event {
         #[serde(default)]
         from_damage: bool,
     },
+    /// A payment of life: the player loses that much life by it (CR 119.4), with no
+    /// `lose_life` event besides. If an effect changes how much life they lose, a `lose_life`
+    /// takes its place (README reading 33).
     PayLife {
         player: PlayerId,
         amount: u32,
