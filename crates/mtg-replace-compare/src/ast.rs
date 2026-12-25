@@ -1275,13 +1275,23 @@ fn lock(p: &mut Pattern, id: u32) -> Option<()> {
 
 /// "Counters can't be put on ..." (Solemnity, Blightbeetle), which our ability language
 /// says as an effect preventing the counters: a "can't" effect (CR 614.17), not a
-/// replacement effect. The events it stops, or `None` for any other definition.
-pub fn cant_of(def: &ReplacementDef, cx: &Cx) -> Option<Pattern> {
+/// replacement effect. The events it stops, and whether they are only about the permanent with
+/// the ability ("~ can't have counters put on it", Tatterkite), which holds for a copy of it as
+/// that enters (CR 614.12); or `None` for any other definition.
+pub fn cant_of(def: &ReplacementDef, cx: &Cx) -> Option<(Pattern, bool)> {
     if def.self_replacement || def.optional || !matches!(def.action, ReplacementAction::Prevent) {
         return None;
     }
+    let of_itself = match &def.event {
+        ReplacementEvent::PutCounters {
+            on_objects: Some(f),
+            on_players: None,
+            ..
+        } => is_source(f),
+        _ => false,
+    };
     match pattern(&def.event, cx)? {
-        (p @ Pattern::PutCounters { .. }, _) => Some(p),
+        (p @ Pattern::PutCounters { .. }, _) => Some((p, of_itself)),
         _ => None,
     }
 }

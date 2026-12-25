@@ -898,6 +898,27 @@ pub fn all() -> Vec<Scenario> {
             },
         },
         Scenario {
+            name: "tatterkite_enters_with_renata",
+            mirrors: "cards_counters::tatterkite_cant_have_counters_even_as_it_enters",
+            run: |t| {
+                t.battlefield(P0, "Renata, Called to the Hunt");
+                cast(t, P0, "Tatterkite", "Island", 3, &[]);
+            },
+        },
+        Scenario {
+            // (Its copy can't have them either: random games, Gigantoplasm with The Tomb of
+            // Aclazotz.)
+            name: "clone_copies_a_tatterkite_with_renata",
+            mirrors: "cards_counters::tatterkite_cant_have_counters_even_as_it_enters",
+            run: |t| {
+                t.battlefield(P0, "Renata, Called to the Hunt");
+                let kite = t.battlefield(P1, "Tatterkite");
+                t.answer_yes(P0, true);
+                t.answer_choose(P0, &[o(kite)]);
+                cast(t, P0, "Clone", "Island", 4, &[]);
+            },
+        },
+        Scenario {
             name: "doubling_season_and_noncombat_wither",
             mirrors: "cards_counters::doubling_season_and_counters_from_wither_damage (reading 5)",
             run: |t| {

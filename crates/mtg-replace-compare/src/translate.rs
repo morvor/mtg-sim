@@ -1301,7 +1301,7 @@ pub fn translate(g: &Group, known: &[&ObjSnap]) -> Result<Translated, Skip> {
         next += 1;
         // A "can't" effect our ability language says as a prevention (CR 614.17).
         if let ([def], [st]) = (defs.as_slice(), parts.as_slice()) {
-            if let Some(pattern) = crate::ast::cant_of(def, &cx) {
+            if let Some((pattern, self_only)) = crate::ast::cant_of(def, &cx) {
                 add(
                     vec![CardEffect {
                         hint: "",
@@ -1311,7 +1311,7 @@ pub fn translate(g: &Group, known: &[&ObjSnap]) -> Result<Translated, Skip> {
                             source: Some(o.id),
                             controller: st.controller as u32,
                             origin: Origin::Static {
-                                self_only: false,
+                                self_only,
                                 zones: vec![zone(&o.zone)],
                             },
                             pattern,
@@ -1536,6 +1536,28 @@ pub fn translate(g: &Group, known: &[&ObjSnap]) -> Result<Translated, Skip> {
                     attached: None,
                 };
                 next += 1;
+                if let [def] = defs.as_slice() {
+                    if let Some((pattern, true)) = crate::ast::cant_of(def, &cx) {
+                        restrictions.push(r::Restriction {
+                            id: next,
+                            name: e.name.clone(),
+                            source: Some(holder),
+                            controller: ctl,
+                            origin: Origin::Static {
+                                self_only: true,
+                                zones: vec![Zone::Battlefield],
+                            },
+                            pattern,
+                        });
+                        keymap.extend(parts.iter().map(|x| KeyMap {
+                            key: format!("static:{obj}:{}", x.uid),
+                            name: String::new(),
+                            hint: String::new(),
+                            effect: 0,
+                        }));
+                        continue;
+                    }
+                }
                 let Some(eff) = crate::ast::effect_of_parts(
                     &defs,
                     next,

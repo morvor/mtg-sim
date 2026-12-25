@@ -91,6 +91,8 @@ fn the_sides_agree_on_the_order_of_what_a_permanent_enters_with() {
         "tokens_copying_a_planeswalker_with_doubling_season",
         "copy_enchantment_copies_a_saga_with_doubling_season",
         "solemnity_over_an_entry_with_counters",
+        "tatterkite_enters_with_renata",
+        "clone_copies_a_tatterkite_with_renata",
     ] {
         agrees(name);
         let s = scenarios::all().into_iter().find(|s| s.name == name);

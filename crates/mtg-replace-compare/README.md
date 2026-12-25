@@ -296,10 +296,13 @@ simultaneous event compared as one step, what's done instead of part of it inclu
   reading `shield-divided-among-recipients`: ours asks for it before anything else); with
   `--all-choices` what the damage can come to by any of their choices is compared with what it can
   in the reference, but for what dividing a shield between two sources comes to (ours has a player
-  put them in order); two kinds of boards it reports are known: with two activations of Warrior
-  en-Kor's ability (one event in ours, `compare::joined_lots`), and with one source's damage to
+  put them in order); three kinds of boards it reports are known: with two activations of Warrior
+  en-Kor's ability (one event in ours, `compare::joined_lots`), with one source's damage to
   one recipient of which only a part was doubled before the rest was dealt there instead (an
-  effect that adds 2, or halves, applies to each part in ours, CR 614.5, and once to both there).
+  effect that adds 2, or halves, applies to each part in ours, CR 614.5, and once to both there),
+  and with permanents that are dealt damage themselves and have others' dealt to them (Palisade
+  Giant and Ancient Adamantoise, or Vigor): the reference asks what's done first with the damage
+  of the first event, so an effect only on that of another one can't be chosen to come before.
   `--orders` leaves the reference out and gives the same damage in two other orders: by its
   players' choices it has to come to the same. A difference on a board with a shield for several
   recipients (Harm's Way) is counted on its own, and shown with `-v`: its player divides it too
