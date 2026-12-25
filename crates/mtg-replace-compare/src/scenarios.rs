@@ -977,6 +977,10 @@ pub fn all() -> Vec<Scenario> {
             run: |t| {
                 t.battlefield(P0, "Winding Constrictor");
                 t.battlefield(P0, "Lae'zel, Vlaakith's Champion");
+                // A creature on the battlefield, which they apply to.
+                let giant = t.battlefield(P0, "Hill Giant");
+                cast(t, P0, "Battlegrowth", "Forest", 1, &[o(giant)]);
+                assert_eq!(t.counters(giant, "+1/+1"), 3);
                 t.lands(P0, "Mountain", 1);
                 t.set_step(P0, Step::PrecombatMain);
                 let card = t.hand(P0, "Keldon Halberdier");
