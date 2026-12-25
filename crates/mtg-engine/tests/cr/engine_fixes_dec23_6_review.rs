@@ -4218,3 +4218,116 @@ fn an_amount_paid_on_resolution_counts_what_signets_make() {
     assert_eq!(offered_x_max(&t, P0), Some(5), "{}", t.dump_log());
     assert_eq!(t.hand_size(P1), hand + 5, "{}", t.dump_log());
 }
+
+#[test]
+fn a_cards_mana_cost_can_be_paid_with_mana_spent_as_any_color() {
+    cr!("118.3", "118.12a", "602.2b", "609.4b");
+    ruling!(
+        "Mycosynth Lattice",
+        "third ability lets players spend even colorless mana as though it had a color."
+    );
+    // Flash: "You may put a creature card from your hand onto the battlefield. If you do, sacrifice
+    // it unless you pay its mana cost reduced by {2}." Grizzly Bears' {1}{G} is {G} then.
+    for (lattice, kept) in [(true, true), (false, false)] {
+        let mine = times(3, "Island", &["Mycosynth Lattice"][..usize::from(lattice)]);
+        let (mut t, flash) = with_spell(&mine, &[], &["Grizzly Bears"], "Flash");
+        let bears = t.hand(P0, "Grizzly Bears");
+        t.answer_yes(P0, true);
+        t.answer_choose(P0, &objects(&[bears]));
+        t.answer_yes(P0, true);
+        t.cast(P0, flash).go();
+        t.resolve_all();
+        let there = t.on_battlefield(t.g.current(bears));
+        assert_eq!(there, kept, "{}", t.dump_log());
+    }
+    // Back from the Brink: "Exile a creature card from your graveyard and pay its mana cost: Create
+    // a token that's a copy of that card."
+    for (other, usable) in [("Mycosynth Lattice", true), ("Ornithopter", false)] {
+        let mut t = main_phase();
+        for name in times(2, "Island", &["Back from the Brink", other]) {
+            t.battlefield(P0, name);
+        }
+        t.graveyard(P0, "Grizzly Bears");
+        let brink = t.named_on_battlefield("Back from the Brink")[0];
+        let listed =
+            t.g.legal_actions(P0)
+                .into_iter()
+                .any(|a| matches!(a, Action::Activate { source, .. } if source == brink));
+        assert_eq!(listed, usable, "{other}");
+        assert_eq!(t.activate(P0, brink, 0, &[]).is_ok(), usable, "{other}");
+        t.resolve_all();
+        let bears = t.named_on_battlefield("Grizzly Bears").len();
+        assert_eq!(bears, usize::from(usable), "{}", t.dump_log());
+    }
+}
+
+#[test]
+fn a_permanents_own_mana_can_pay_its_mana_cost_to_keep_it() {
+    cr!("118.12a", "605.3a", "601.2g");
+    // Pendrell Flux: "Enchanted creature has 'At the beginning of your upkeep, sacrifice this
+    // creature unless you pay its mana cost.'" Disruption Aura has the same for an artifact.
+    let boards = [
+        ("Pendrell Flux", "Llanowar Elves", true),
+        ("Pendrell Flux", "Boreal Druid", false),
+        ("Disruption Aura", "Sol Ring", true),
+        ("Disruption Aura", "Worn Powerstone", false),
+    ];
+    for (aura, name, kept) in boards {
+        supported(aura);
+        supported(name);
+        let mut t = TestGame::new(2);
+        let enchanted = t.battlefield(P0, name);
+        let aura = t.battlefield(P1, aura);
+        assert!(t.g.attach(aura, obj(enchanted)));
+        t.advance_to(P1, Step::Upkeep);
+        t.advance_to(P0, Step::Upkeep);
+        t.settle();
+        t.answer_yes(P0, true);
+        t.resolve_all();
+        assert_eq!(
+            t.on_battlefield(enchanted),
+            kept,
+            "{name}: {}",
+            t.dump_log()
+        );
+        assert!(
+            !kept || t.g.obj(enchanted).tapped,
+            "{name}: {}",
+            t.dump_log()
+        );
+    }
+}
+
+#[test]
+fn mana_spent_as_any_color_could_pay_for_a_spell_cast_if_able() {
+    cr!("601.2g", "609.4b", "702.33a");
+    interp!("cast-if-able-mana-abilities-default");
+    ruling!(
+        "Wild Evocation",
+        "Or the player may choose to activate no mana abilities, thus making the card impossible to cast because the additional mana can't be paid."
+    );
+    // Kavu Titan ("Kicker {2}{G}") revealed to Wild Evocation, kicked, with Chromatic Orrery ("You
+    // may spend mana as though it were mana of any color." "{T}: Add {C}{C}{C}{C}{C}.").
+    for tapping in [true, false] {
+        let mut t = TestGame::new(2);
+        for name in ["Wild Evocation", "Chromatic Orrery"] {
+            supported(name);
+            t.battlefield(P0, name);
+        }
+        t.hand(P0, "Kavu Titan");
+        t.advance_to(P1, Step::Upkeep);
+        t.advance_to(P0, Step::Upkeep);
+        t.settle();
+        t.answer(P0, DecisionKind::OptionalCost, Answer::Bool(true));
+        t.answer_yes(P0, tapping);
+        t.resolve_all();
+        let asked = t.asked().iter().any(|(_, d)| {
+            matches!(d, Decision::YesNo { prompt, .. } if prompt.contains("Activate mana abilities"))
+        });
+        assert!(asked, "{}", t.dump_log());
+        let titan = t.named_on_battlefield("Kavu Titan")[0];
+        assert_eq!(t.pt(titan), if tapping { (5, 5) } else { (2, 2) });
+        let orrery = t.named_on_battlefield("Chromatic Orrery")[0];
+        assert_eq!(t.g.obj(orrery).tapped, tapping, "{}", t.dump_log());
+    }
+}

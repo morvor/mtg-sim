@@ -688,7 +688,7 @@ pub fn agrees_to_activate_mana_abilities(
         return true;
     };
     if crate::mana_abilities::pool_pays(g, p, m, spend)
-        || crate::mana_abilities::plan_payment(g, p, m, spend, Some(spell)).is_none()
+        || crate::mana_abilities::plan_payment_by(g, p, m, spend, Some(spell)).is_none()
     {
         return true;
     }

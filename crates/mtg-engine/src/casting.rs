@@ -1947,7 +1947,7 @@ impl Game {
             source: Some(card),
             ..Default::default()
         };
-        crate::mana_abilities::plan_payment(self, p, &m, &spend, Some(card)).is_some()
+        crate::mana_abilities::plan_payment_by(self, p, &m, &spend, Some(card)).is_some()
     }
 
     fn pay_land_play_cost(&mut self, p: PlayerId, card: ObjectId) -> Result<(), Illegal> {

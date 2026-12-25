@@ -1265,26 +1265,23 @@ pub fn can_pay_mana_cost_of_less(
         None => false,
         Some(m) if m.mana_value() == 0 && m.symbols.is_empty() => true,
         Some(m) => {
-            find_payment_with(
-                &g.player(p).mana_pool.mana,
-                &m,
-                &SpendContext::default(),
-                payable_life(g, p),
-                &usable_pool(g, p, &SpendContext::default()),
-            )
-            .is_some()
-                || plan_payment(
-                    g,
-                    p,
-                    &m,
-                    &SpendContext {
-                        check_only: true,
-                        ..Default::default()
-                    },
-                    src,
-                )
-                .is_some()
+            let spend = SpendContext {
+                check_only: true,
+                ..mana_cost_of_spend(src, ctx)
+            };
+            plan_payment_by(g, p, &m, &spend, None).is_some()
         }
+    }
+}
+
+/// The payment of a card's mana cost as a cost of its own. (Its source's own mana abilities may
+/// pay for it: "Sacrifice this creature unless you pay its mana cost.")
+fn mana_cost_of_spend(src: Option<ObjectId>, ctx: &Ctx) -> SpendContext {
+    SpendContext {
+        is_ability: true,
+        source: src,
+        cost_of: ctx.cost_of,
+        ..Default::default()
     }
 }
 
@@ -1310,13 +1307,7 @@ pub fn pay_mana_cost_of_less(
     let Some(m) = mana_cost_to_pay_less(g, sel, less, ctx) else {
         return false;
     };
-    let spend = SpendContext {
-        is_ability: true,
-        source: src,
-        cost_of: ctx.cost_of,
-        ..Default::default()
-    };
-    pay_mana(g, p, &m, &spend, None).is_some()
+    pay_mana(g, p, &m, &mana_cost_of_spend(src, ctx), None).is_some()
 }
 
 /// Fixes the value of X in a cost paid while a spell or ability resolves ("you may pay
