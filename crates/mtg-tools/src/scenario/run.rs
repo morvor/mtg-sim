@@ -6,7 +6,7 @@ use super::{
     Where,
 };
 use crate::game_guard::Progress;
-use mtg_engine::ability::AbilityKind;
+use mtg_engine::ability::{AbilityDef, AbilityKind};
 use mtg_engine::card::{CardDb, CardDef, Layout};
 use mtg_engine::decision::{Action, Agent, SpecialAction};
 use mtg_engine::game::{Game, GameConfig, GameResult};
@@ -868,39 +868,7 @@ impl Runner {
             if source.is_some_and(|n| !self.named(*src, n)) {
                 continue;
             }
-            let name = self.g.obj(*src).chars.name.to_string();
-            let mut f = text::ability_fit(want, a, &name);
-            // The keyword it comes from: "Equip legendary creature {3}", "Slivercycling {3}".
-            if f == 0 {
-                let mana = |c: Option<&mtg_engine::ability::Cost>| c.and_then(|c| c.mana.clone());
-                let own = match &a.kind {
-                    AbilityKind::Activated(x) => mana(Some(&x.cost)),
-                    _ => None,
-                };
-                let o = self.g.obj(*src);
-                f = o
-                    .chars
-                    .abilities
-                    .iter()
-                    .map(|x| match &x.kind {
-                        AbilityKind::Keyword(k)
-                            if a.text.starts_with(k.kind.name())
-                                && mana(k.cost.as_ref()) == own =>
-                        {
-                            text::ability_fit(want, x, &name)
-                        }
-                        _ => 0,
-                    })
-                    .max()
-                    .unwrap_or(0);
-            }
-            if f == 0 {
-                let printed = self.printed(*src);
-                f = text::after_ability_word(want, &printed)
-                    .map_or(0, |w| text::ability_fit(&w, a, &name));
-            }
-            // (A mana ability that fits as well is another one than what's meant.)
-            let f = f.saturating_sub(u32::from(!mana && f > 1 && a.is_mana_ability()));
+            let f = self.ability_fit(want, *src, a, mana);
             offer(
                 f,
                 Action::Activate {
@@ -996,7 +964,59 @@ impl Runner {
                 _ => {}
             }
         }
-        best.map(|(_, a)| a)
+        let (f, a) = best?;
+        // Another ability fits better, one that can't be activated: that one is meant, and
+        // what it can't do isn't done with this one ("{T}: Draw a card" with a land). (One
+        // that begins as said is as good as one that says no more.)
+        let begins_so = 89;
+        if matches!(a, Action::Activate { .. }) && f < begins_so {
+            let better = self.g.live_objects().into_iter().any(|id| {
+                let o = self.g.obj(id);
+                !matches!(o.zone, Zone::Library(_))
+                    && source.is_none_or(|n| self.named(id, n))
+                    && o.chars.abilities.iter().any(|x| {
+                        matches!(x.kind, AbilityKind::Activated(_))
+                            && !abilities.iter().any(|(s, y)| *s == id && y.uid == x.uid)
+                            && self.ability_fit(want, id, x, mana) > f
+                    })
+            });
+            if better {
+                return None;
+            }
+        }
+        Some(a)
+    }
+
+    /// How well `want` fits an ability of `src`: as [`text::ability_fit`], or by the keyword
+    /// it comes from or what follows its ability word (`mana`: a mana ability is wanted).
+    fn ability_fit(&self, want: &str, src: ObjectId, a: &AbilityDef, mana: bool) -> u32 {
+        let o = self.g.obj(src);
+        let name = o.chars.name.to_string();
+        let mut f = text::ability_fit(want, a, &name);
+        // The keyword it comes from: "Equip legendary creature {3}", "Slivercycling {3}".
+        if f == 0 {
+            let cost = |c: Option<&mtg_engine::ability::Cost>| c.and_then(|c| c.mana.clone());
+            let own = match &a.kind {
+                AbilityKind::Activated(x) => cost(Some(&x.cost)),
+                _ => None,
+            };
+            let from = o.chars.abilities.iter().map(|x| match &x.kind {
+                AbilityKind::Keyword(k)
+                    if a.text.starts_with(k.kind.name()) && cost(k.cost.as_ref()) == own =>
+                {
+                    text::ability_fit(want, x, &name)
+                }
+                _ => 0,
+            });
+            f = from.max().unwrap_or(0);
+        }
+        if f == 0 {
+            let printed = self.printed(src);
+            f = text::after_ability_word(want, &printed)
+                .map_or(0, |w| text::ability_fit(&w, a, &name));
+        }
+        // (A mana ability that fits as well is another one than what's meant.)
+        f.saturating_sub(u32::from(!mana && f > 1 && a.is_mana_ability()))
     }
 
     /// What is still queued, removed: actions, attacks and blocks that never happened, and
@@ -1358,31 +1378,42 @@ impl Runner {
                 base,
             } => {
                 let v = self.permanents(Some(*s), Some(name));
-                let got: Vec<(i32, i32)> = v
+                // (None of a permanent that isn't a creature, CR 208.3.)
+                let got: Vec<Option<(i32, i32)>> = v
                     .iter()
                     .map(|id| {
                         let o = g.obj(*id);
-                        if *base {
-                            (
-                                o.base_pt.0.unwrap_or_else(|| o.power()),
-                                o.base_pt.1.unwrap_or_else(|| o.toughness()),
-                            )
-                        } else {
-                            (o.power(), o.toughness())
-                        }
+                        o.is_creature().then(|| {
+                            if *base {
+                                (
+                                    o.base_pt.0.unwrap_or_else(|| o.power()),
+                                    o.base_pt.1.unwrap_or_else(|| o.toughness()),
+                                )
+                            } else {
+                                (o.power(), o.toughness())
+                            }
+                        })
                     })
                     .collect();
-                let want = (*power, *toughness);
+                let want = Some((*power, *toughness));
+                // ("0/0", of something that isn't animated any more: it has none.)
+                let is = |x: &Option<(i32, i32)>| *x == want || x.is_none() && want == Some((0, 0));
                 let ok = match among {
-                    Among::Any => got.contains(&want),
-                    Among::Every => !got.is_empty() && got.iter().all(|x| *x == want),
-                    Among::First => got.first() == Some(&want),
+                    Among::Any => got.iter().any(is),
+                    Among::Every => !got.is_empty() && got.iter().all(is),
+                    Among::First => got.first().is_some_and(is),
                 };
                 if ok {
                     return Ok(());
                 }
+                let show = |x: &Option<(i32, i32)>| match x {
+                    Some((p, t)) => format!("{p}/{t}"),
+                    None => "none (not a creature)".to_string(),
+                };
+                let got: Vec<String> = got.iter().map(show).collect();
                 Err(format!(
-                    "P{s} {name:?} power/toughness: expected {want:?}, got {got:?}"
+                    "P{s} {name:?} power/toughness: expected {power}/{toughness}, got [{}]",
+                    got.join(", ")
                 ))
             }
             Check::Damage { seat: s, name, n } => {
@@ -1627,8 +1658,11 @@ impl Runner {
             Some((l, w)) => (Some(format!("@{l}")), w),
             None => (None, want),
         };
-        self.ability(p, source.as_deref(), want, false).is_some()
-            || self.ability(p, source.as_deref(), want, true).is_some()
+        // (Here too, what can't be completed isn't playable.)
+        [false, true].into_iter().any(|mana| {
+            let a = self.ability(p, source.as_deref(), want, mana);
+            a.is_some_and(|a| mtg_api::legal::can_take(&self.g, p, &a))
+        })
     }
 }
 

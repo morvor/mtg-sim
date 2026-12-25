@@ -91,15 +91,17 @@ pub fn fit(want: &str, have: &str) -> u32 {
     if have.starts_with(want) {
         return 90;
     }
-    // "Equip" for "equip {2}" fits above; the other way round, the source quotes more.
-    if want.starts_with(have) {
+    // "Equip" for "equip {2}" fits above; the other way round, the source quotes more (but
+    // "b" isn't the beginning of "blue").
+    let word = |c: char| c.is_alphanumeric();
+    let whole = |rest: &str| !(have.ends_with(word) && rest.starts_with(word));
+    if want.strip_prefix(have).is_some_and(whole) {
         return 80;
     }
-    // An activated ability by its cost.
+    // An activated ability by its cost, what it does worded a little differently.
     if let (Some((a, x)), Some((b, y))) = (want.split_once(':'), have.split_once(':')) {
-        if cost_key(a) == cost_key(b) {
-            let common = common_words(x, y);
-            return 40 + common.min(30);
+        if cost_key(a) == cost_key(b) && alike(x, y) {
+            return 40 + common_words(x, y).min(30);
         }
         return 0;
     }
@@ -113,6 +115,29 @@ pub fn fit(want: &str, have: &str) -> u32 {
         return 15;
     }
     0
+}
+
+/// Whether `x`, the beginning of what an ability does, may be `y` worded differently, and not
+/// what another ability with the same cost does ("add {r}" for "add {b}", "draw a card" for
+/// either): it begins with something `y` says too, and the mana it names is what `y` names.
+fn alike(x: &str, y: &str) -> bool {
+    let words = |s: &str| -> Vec<String> {
+        s.split_whitespace()
+            .map(|w| w.trim_matches(|c: char| !c.is_alphanumeric() && c != '~'))
+            .filter(|w| !w.is_empty())
+            .map(str::to_string)
+            .collect()
+    };
+    let symbols = |s: &str| -> Vec<String> {
+        s.split('{')
+            .skip(1)
+            .filter_map(|r| r.split_once('}').map(|(m, _)| m.to_string()))
+            .collect()
+    };
+    let (own, mana) = (words(y), symbols(y));
+    let begins = words(x).iter().take(2).any(|w| own.contains(w));
+    let named = mana.is_empty() || symbols(x).iter().all(|m| mana.contains(m));
+    (x.trim().is_empty() || begins) && named
 }
 
 fn cost_key(c: &str) -> String {
@@ -165,6 +190,7 @@ pub fn texts(a: &AbilityDef) -> Vec<String> {
     let costed = a.text.contains('{');
     if !a.text.is_empty() && (costed || cost.is_none_or(|c| c.mana.is_none())) {
         out.push(a.text.to_string());
+        out.extend(one_mana_each(&a.text));
     }
     if let Some(m) = cost.and_then(|c| c.mana.as_ref()).filter(|_| !costed) {
         out.push(format!("{name} {m}"));
@@ -174,6 +200,28 @@ pub fn texts(a: &AbilityDef) -> Vec<String> {
         out.push(name);
     }
     out
+}
+
+/// "{T}: Add {G} or {U}. ..." as sources write it that make an ability for each: "{T}: Add
+/// {G}. ..." and "{T}: Add {U}. ...".
+fn one_mana_each(text: &str) -> Vec<String> {
+    let Some((before, rest)) = text.split_once(": Add {") else {
+        return vec![];
+    };
+    let rest = format!("{{{rest}");
+    let end = rest.find('.').unwrap_or(rest.len());
+    let (made, after) = rest.split_at(end);
+    let one = |s: &str| s.starts_with('{') && s.ends_with('}') && s.matches('{').count() == 1;
+    let each: Vec<&str> = made
+        .split([',', ' '])
+        .filter(|s| !s.is_empty() && *s != "or")
+        .collect();
+    if each.len() < 2 || !made.contains(" or ") || !each.iter().all(|s| one(s)) {
+        return vec![];
+    }
+    each.iter()
+        .map(|m| format!("{before}: Add {m}{after}"))
+        .collect()
 }
 
 /// The closest [`fit`] of `want` among an ability's ways of being written.
@@ -286,5 +334,29 @@ mod tests {
         assert_eq!(f("{T}: Add {G}", "{T}, Pay 1 life: Add {G}", "X"), 0);
         assert_eq!(f("+1: Draw", "\u{2212}1: Draw a card", "X"), 0);
         assert!(f("-1: Draw", "[\u{2212}1]: Draw a card", "X") >= 90);
+        // The same cost, and something else done.
+        assert_eq!(f("{T}: Draw a card", "{T}: Add {R}.", "Mountain"), 0);
+        assert_eq!(f("{T}: {this} deals", "{T}: Add {R}.", "Mountain"), 0);
+        assert_eq!(f("{T}: Add {R}", "{T}: Add {B}.", "Swamp"), 0);
+        assert!(f("{T}:", "{T}: Add {B}.", "Swamp") >= 90);
+        // An option, and one whose name another begins with.
+        assert_eq!(f("Blue", "B", ""), 0);
+        assert!(f("Plot for {2}", "Plot", "") > 0);
+    }
+
+    #[test]
+    fn a_choice_of_mana_as_an_ability_for_each() {
+        let coast = "{T}: Add {G} or {U}. This land deals 1 damage to you.";
+        assert_eq!(
+            one_mana_each(coast),
+            [
+                "{T}: Add {G}. This land deals 1 damage to you.",
+                "{T}: Add {U}. This land deals 1 damage to you."
+            ]
+        );
+        assert_eq!(one_mana_each("{T}: Add {R}, {G}, or {W}.").len(), 3);
+        assert_eq!(one_mana_each("{T}: Add {G}{U}."), Vec::<String>::new());
+        assert_eq!(one_mana_each("{T}: Add {G}."), Vec::<String>::new());
+        assert_eq!(one_mana_each("{1}: Draw a card."), Vec::<String>::new());
     }
 }

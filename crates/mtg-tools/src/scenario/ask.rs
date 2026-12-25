@@ -398,6 +398,9 @@ impl Script {
             }
             Some(Say::Pick(n)) => !s.resolve(g, &n, from, &[]).is_empty(),
             Some(Say::PickAmount(n, _)) => !s.resolve(g, &[n], from, &[]).is_empty(),
+            // "None", to a question that may be declined, is the answer to it, if its own
+            // queue says so.
+            Some(Say::Stop) => min == 0 && w == first && !accepted,
             _ => false,
         };
         let turned = !head(self, first) && head(self, other);
@@ -525,6 +528,7 @@ impl Script {
                 options.iter().map(|o| (o.clone(), vec![src.as_str()])),
             );
             i.or_else(|| options.iter().position(|o| o.eq_ignore_ascii_case(want)))
+                .or_else(|| mana_option(options, mana_letter(want)?))
         };
         let n = self.queue(p, Which::Choices).len();
         for i in 0..n {
@@ -561,8 +565,16 @@ impl Script {
     /// The option that says what the scenario said of the action being taken.
     fn said_with_action(&self, p: PlayerId, options: &[String]) -> Option<usize> {
         let plain = |s: &str| s.to_lowercase().replace(" for ", " ");
-        let said = plain(self.players[p.idx()].doing.as_ref()?);
-        options.iter().position(|o| plain(o) == said)
+        let doing = self.players[p.idx()].doing.as_ref()?;
+        let said = plain(doing);
+        let named = options.iter().position(|o| plain(o) == said);
+        // The mana, of "{T}: Add {G}" for an ability that makes {G} or {U}.
+        named.or_else(|| {
+            let (_, made) = doing.split_once(": Add {")?;
+            let (one, rest) = made.split_once('}')?;
+            let only = !rest.starts_with(['{', ',']) && !rest.starts_with(" or ");
+            mana_option(options, one).filter(|_| only)
+        })
     }
 
     fn given_targets(&mut self, g: &Game, p: PlayerId, from: &[Entity], max: u32) -> Vec<Entity> {
@@ -1207,7 +1219,28 @@ impl Script {
     }
 }
 
-#[derive(Clone, Copy)]
+/// The mana a colour's name means, as the engine's options write it ("U" for "Blue").
+fn mana_letter(name: &str) -> Option<&'static str> {
+    let letters = [
+        ("white", "W"),
+        ("blue", "U"),
+        ("black", "B"),
+        ("red", "R"),
+        ("green", "G"),
+        ("colorless", "C"),
+    ];
+    let is = |(n, _): &&(&str, &str)| n.eq_ignore_ascii_case(name);
+    letters.iter().find(is).map(|(_, m)| *m)
+}
+
+/// The option that is that mana, of options that are all mana ("W", "U").
+fn mana_option(options: &[String], letter: &str) -> Option<usize> {
+    let mana = |o: &String| matches!(o.as_str(), "W" | "U" | "B" | "R" | "G" | "C");
+    let all = options.iter().all(mana);
+    options.iter().position(|o| all && o == letter)
+}
+
+#[derive(Clone, Copy, PartialEq)]
 enum Which {
     Targets,
     Modes,

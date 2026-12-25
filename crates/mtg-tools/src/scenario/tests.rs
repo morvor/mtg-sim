@@ -865,3 +865,170 @@ fn a_token_by_its_kind() {
     );
     assert_eq!(o.failures, Vec::<String>::new());
 }
+
+fn mana(seat: Seat, ty: char, n: u32) -> Op {
+    main_phase(seat, Act::Check(Check::Mana { seat, ty, n }))
+}
+
+fn tap_for_mana(ability: &str) -> Op {
+    let (source, ability, targets, when) = (None, ability.into(), vec![], None);
+    main_phase(
+        A,
+        Act::Activate {
+            source,
+            ability,
+            mana: true,
+            targets,
+            when,
+        },
+    )
+}
+
+/// An ability that can't be activated isn't replaced by another one with the same cost:
+/// Library of Alexandria draws only with seven cards in hand, whatever else {T} would do.
+#[test]
+fn an_ability_that_cant_be_activated_isnt_another_one() {
+    let draw = "{T}: Draw a card";
+    let can = |text: &str, is: bool| {
+        let text = text.into();
+        main_phase(A, Act::Check(Check::Playable { seat: A, text, is }))
+    };
+    let cards = |mountains| {
+        [
+            (A, Battlefield, "Library of Alexandria", 1),
+            (A, Battlefield, "Swamp", 1),
+            (A, Hand, "Mountain", mountains),
+        ]
+    };
+    clean(&played(
+        true,
+        &cards(6),
+        vec![can(draw, false), can("{T}: Add {B}", true), end_of_main()],
+    ));
+    fails(
+        &played(true, &cards(6), vec![activate(draw), end_of_main()]),
+        "can't activate {T}: Draw a card",
+    );
+    // With seven it's the one.
+    let hand = Op::Check(Check::Hand {
+        seat: A,
+        name: None,
+        n: 8,
+    });
+    clean(&played(
+        true,
+        &cards(7),
+        vec![can(draw, true), activate(draw), end_of_main(), hand],
+    ));
+    // Nor is a Swamp tapped for {R}.
+    fails(
+        &played(
+            true,
+            &cards(0),
+            vec![tap_for_mana("{T}: Add {R}"), end_of_main()],
+        ),
+        "never did (T1 PrecombatMain): activate {T}: Add {R}",
+    );
+    // One that only begins the same isn't taken for one that can't be activated either.
+    let loot = "{T}: Draw a card, then discard a card";
+    let mut cards = cards(7).to_vec();
+    cards.push((A, Battlefield, "Merfolk Looter", 1));
+    fails(
+        &played(
+            true,
+            &cards,
+            vec![activate(loot), wait(), activate(loot), end_of_main()],
+        ),
+        "can't activate {T}: Draw a card, then discard a card",
+    );
+}
+
+/// The color of the mana: said with the action, for an ability that makes one or the other
+/// (written as an ability for each), or by its name.
+#[test]
+fn which_mana_an_ability_makes() {
+    let of_coast = |ability: &str, ty| {
+        played(
+            true,
+            &[
+                (A, Battlefield, "Forest", 1),
+                (A, Battlefield, "Yavimaya Coast", 1),
+            ],
+            vec![
+                tap_for_mana(ability),
+                mana(A, ty, 1),
+                end_of_main(),
+                life(A, 19),
+            ],
+        )
+    };
+    clean(&of_coast(
+        "{T}: Add {G}. {this} deals 1 damage to you.",
+        'G',
+    ));
+    clean(&of_coast("{T}: Add {U}", 'U'));
+    for (color, ty) in [("Blue", 'U'), ("Black", 'B'), ("Green", 'G')] {
+        clean(&played(
+            true,
+            &[(A, Battlefield, "Birds of Paradise", 1)],
+            vec![
+                says(A, Queue::Choice, pick(color)),
+                tap_for_mana("{T}: Add one mana of any color"),
+                mana(A, ty, 1),
+                end_of_main(),
+            ],
+        ));
+    }
+}
+
+/// "None" answers the question it's queued for, though a later question's answer would fit
+/// too: nothing is put into the graveyard by the surveil, and two Mountains are discarded.
+#[test]
+fn choosing_none_answers_its_question() {
+    let two = Say::Pick(vec!["Mountain".into(), "Mountain".into()]);
+    let o = played(
+        true,
+        &[
+            (A, Hand, "Consider", 1),
+            (A, Hand, "Careful Study", 1),
+            (A, Battlefield, "Island", 2),
+        ],
+        vec![
+            says(A, Queue::Target, Say::Stop),
+            says(A, Queue::Choice, two),
+            cast(A, "Consider", vec![]),
+            wait(),
+            main_phase(
+                A,
+                Act::Check(Check::Graveyard {
+                    seat: A,
+                    name: Some("Mountain".into()),
+                    n: 0,
+                }),
+            ),
+            cast(A, "Careful Study", vec![]),
+            end_of_main(),
+            graveyard(A, "Mountain", 2),
+        ],
+    );
+    clean(&o);
+}
+
+/// CR 208.3: what isn't a creature has no power or toughness, only "0/0" says that.
+#[test]
+fn the_size_of_what_isnt_a_creature() {
+    let size = |n| {
+        let c = Check::PowerToughness {
+            seat: A,
+            name: "Smuggler's Copter".into(),
+            power: n,
+            toughness: n,
+            among: Among::First,
+            base: false,
+        };
+        let cards = &[(A, Battlefield, "Smuggler's Copter", 1)];
+        played(true, cards, vec![end_of_main(), Op::Check(c)])
+    };
+    fails(&size(3), "expected 3/3, got [none (not a creature)]");
+    clean(&size(0));
+}

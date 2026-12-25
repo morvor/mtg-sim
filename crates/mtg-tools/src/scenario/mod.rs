@@ -268,7 +268,8 @@ pub enum Check {
         seat: Seat,
         n: u32,
     },
-    /// Permanents with that name have this power and toughness.
+    /// Permanents with that name have this power and toughness (0/0: or none, as what isn't a
+    /// creature has, CR 208.3).
     PowerToughness {
         seat: Seat,
         name: Name,
