@@ -108,6 +108,26 @@ fn winding_constrictor_adds_one_counter_to_what_two_players_put_at_once() {
 }
 
 #[test]
+fn doubling_season_doubles_every_players_part_another_effect_changed() {
+    cr!("614.16", "120.3d", "616.1f");
+    interp!("damage-counters-put-by-different-players-one-event");
+    interp!("counters-a-replacement-effect-changed-are-put-by-an-effect");
+    // The infect damage's counters aren't an effect's, until Winding Constrictor's effect
+    // has put one more: then all of them are.
+    let season = |constrictor: bool| {
+        let (t, wurm, _) = wurm_blocked(["Blight Mamba"; 2], P3, |t| {
+            t.battlefield(P0, "Doubling Season");
+            if constrictor {
+                t.battlefield(P0, "Winding Constrictor");
+            }
+        });
+        puts(&t, Entity::Object(wurm))
+    };
+    assert_eq!(season(false), [vec![(P2, 1), (P3, 1)]]);
+    assert_eq!(season(true), [vec![(P2, 2), (P3, 4)]]);
+}
+
+#[test]
 fn an_effect_can_have_creatures_of_two_opponents_deal_infect_damage_at_once() {
     cr!("120.3d", "614.5", "616.1");
     interp!("damage-counters-put-by-different-players-one-event");

@@ -992,6 +992,34 @@ fn r614_16_tokens_and_counters_from_replacement_effects() {
     s.step(vec![Event::put_counters(Target::Object(10), "loyalty", 1)]);
     let out = s.run();
     assert_eq!(out.state.obj(10).unwrap().counters["loyalty"], 3);
+
+    // Once another replacement effect ("that many plus one ... instead") has changed how
+    // many are put, that effect puts them, and they are: (1 + 1) x 2.
+    let mut s = S::new(2);
+    s.bf(10, P0, chars("Planeswalker", &[Planeswalker]));
+    s.bf(20, P0, creature_chars("Pir", 1, 1));
+    doubling_season(&mut s, 2, 21, P0);
+    s.eff(Effect::static_ability(
+        1,
+        20,
+        P0,
+        Pattern::counters(RecipientFilter::any(), None),
+        Action::ModifyCount {
+            multiply: 1,
+            divide: 1,
+            add: 1,
+        },
+    ));
+    s.step(vec![Event::PutCounters {
+        target: Target::Object(10),
+        counter: "loyalty".into(),
+        amount: 1,
+        by_effect: false,
+        by: None,
+        parts: vec![],
+    }]);
+    let out = s.run();
+    assert_eq!(out.state.obj(10).unwrap().counters["loyalty"], 4);
 }
 
 #[test]

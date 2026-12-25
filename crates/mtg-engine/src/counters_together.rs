@@ -13,13 +13,15 @@
 //! - one that multiplies the number, or takes a share of it, changes each of those parts; one
 //!   that adds or takes away a fixed number does so once: the player affected (CR 616.1)
 //!   chooses which player's part (`entering-counter-addition-goes-to-the-controllers-part`);
+//! - the counters of the parts it applied to are now put by an effect, that replacement
+//!   effect (CR 614.16, [`ReplEvent::counters_put_by_an_effect`]);
 //! - an ability that triggers whenever counters are put triggers once for the event; one that
 //!   asks who puts them, for each such player's part.
 
 use crate::ability::*;
 use crate::eval::Ctx;
 use crate::event_causes::CounterPut;
-use crate::events::{CounterShare, Event};
+use crate::events::{CounterOrigin, CounterShare, Event};
 use crate::game::Game;
 use crate::replacement::{event_amount, Candidate, ReplEvent, ReplKey};
 use crate::types::*;
@@ -97,6 +99,17 @@ pub(crate) fn own_change(action: &ReplacementAction) -> &ReplacementAction {
 }
 
 impl ReplEvent {
+    /// Counters whose number a replacement effect changed are put by an effect, that one, even
+    /// if the original event wasn't one (they were put as a cost, or as the result of damage):
+    /// "if an effect would put one or more counters" applies to them from then on (CR 614.16;
+    /// register `counters-a-replacement-effect-changed-are-put-by-an-effect`).
+    pub(crate) fn counters_put_by_an_effect(mut self) -> ReplEvent {
+        if let ReplEvent::AddCounters { origin, .. } = &mut self {
+            *origin = CounterOrigin::Effect;
+        }
+        self
+    }
+
     /// `put`, the counters of one kind that are put on `target` at the same time, as one
     /// event with a part for each player putting some (the first of that player's standing
     /// for them); `None` if there are none.
@@ -349,10 +362,13 @@ impl Game {
                 p.1 = n;
             }
         }
-        // In the order they were in.
+        // In the order they were in. (What the effect applied to is put by an effect now.)
         let after = parts.iter().map(|p| {
             let changed = theirs.iter().find(|q| q.0 == p.0);
-            changed.copied().unwrap_or(*p)
+            changed.map_or(*p, |(how, n)| {
+                let origin = CounterOrigin::Effect;
+                (CounterPut { origin, ..*how }, *n)
+            })
         });
         put(after.collect()).into_iter().collect()
     }

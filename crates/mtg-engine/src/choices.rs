@@ -281,9 +281,20 @@ pub(crate) fn make_choice_or(
     }
     // CR 607.2d: the choice belongs to the abilities linked to the one that made it.
     let made = g.obj(src).choices.clone();
+    let kept = matches!(kind, ChoiceKind::CardName | ChoiceKind::CardNameFiltered(_))
+        .then(|| for_another_ability(g, ctx));
     let o = &mut g.objects[src.0 as usize];
     let entry = o.linked_choices.entry(ctx.link).or_default();
     copy_choice(kind, &made, entry);
+    if let Some(kept) = kept {
+        for ch in [&mut o.choices, &mut *entry] {
+            if !kept {
+                ch.card_names.clear();
+            }
+            let name = ch.card_name.clone().filter(|n| kept && !n.is_empty());
+            ch.card_names.extend(name);
+        }
+    }
     // Each player's own choice ("each player chooses war or peace"), kept for the
     // object and for the linked abilities.
     record_for_player(&mut o.choices, p, kind, &made, ctx.stack_obj);
@@ -297,6 +308,35 @@ pub(crate) fn make_choice_or(
         }
     }
     g.dirty = true;
+}
+
+/// Whether the card name being chosen is for another ability to refer to: chosen by a
+/// triggered or activated ability that doesn't itself mention the chosen name (Medomai's
+/// Prophecy's second chapter, for its third). One that does ("Choose a card name, then reveal
+/// a card at random from your hand. If that card has the chosen name, ...", Cursed Scroll)
+/// means the name chosen as it resolves.
+fn for_another_ability(g: &Game, ctx: &Ctx) -> bool {
+    use crate::object::StackKind;
+    let kind = ctx.stack_obj.and_then(|s| g.obj(s).stack.as_ref());
+    let Some(StackKind::Activated { ability, .. } | StackKind::Triggered { ability, .. }) =
+        kind.map(|s| &s.kind)
+    else {
+        return false;
+    };
+    serde_json::to_string(&ability.kind).is_ok_and(|j| !j.contains("\"ChosenName\""))
+}
+
+impl crate::object::Choices {
+    /// The card names "the chosen name" refers to: every one chosen by the linked ability, if
+    /// that's another ability than the one that refers to them (CR 607.2d; register
+    /// `the-chosen-name-is-any-name-chosen`), otherwise the one chosen last.
+    pub fn chosen_names(&self) -> &[SmolStr] {
+        match (self.card_names.as_slice(), self.card_name.as_slice()) {
+            ([], [last]) if last.is_empty() => &[],
+            ([], last) => last,
+            (all, _) => all,
+        }
+    }
 }
 
 /// Copies the value `kind` chose from `made` into `to`.
@@ -409,9 +449,7 @@ pub fn filter_refers_to_undefined_choice(
         Filter::ChosenType => ch.is_none_or(|c| {
             c.creature_type.is_none() && c.basic_land_type.is_none() && c.card_type.is_none()
         }),
-        Filter::ChosenName => ch
-            .and_then(|c| c.card_name.as_ref())
-            .is_none_or(|n| n.is_empty()),
+        Filter::ChosenName => ch.is_none_or(|c| c.chosen_names().is_empty()),
         Filter::ChosenCardType => ch.and_then(|c| c.card_type).is_none(),
         Filter::ControlledBy(crate::ability::PlayerRel::Chosen) => {
             ch.and_then(|c| c.player).is_none()
@@ -464,12 +502,11 @@ pub fn bind_choices(
             .map(Filter::Subtype)
             .or(ch.card_type.map(Filter::Type))
             .unwrap_or_else(nothing),
-        Filter::ChosenName => ch
-            .card_name
-            .clone()
-            .filter(|n| !n.is_empty())
-            .map(Filter::Named)
-            .unwrap_or_else(nothing),
+        Filter::ChosenName => match ch.chosen_names() {
+            [] => nothing(),
+            [n] => Filter::Named(n.clone()),
+            names => Filter::Or(names.iter().cloned().map(Filter::Named).collect()),
+        },
         Filter::ChosenCardType => ch.card_type.map(Filter::Type).unwrap_or_else(nothing),
         Filter::ControlledBy(crate::ability::PlayerRel::Chosen) => ch
             .player
@@ -686,8 +723,9 @@ pub fn describe(c: &crate::object::Choices) -> Vec<String> {
             out.push(t.word().to_string());
         }
     }
-    if let Some(n) = &c.card_name {
-        out.push(n.to_string());
+    match c.card_names.is_empty() {
+        true => out.extend(c.card_name.iter().map(|n| n.to_string())),
+        false => out.extend(c.card_names.iter().map(|n| n.to_string())),
     }
     if let Some(n) = c.number {
         out.push(n.to_string());

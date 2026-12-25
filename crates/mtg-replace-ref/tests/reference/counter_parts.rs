@@ -511,7 +511,7 @@ fn json_forms_of_parts() {
     assert_eq!(
         out["groups"][0][0],
         serde_json::json!({"kind": "put_counters", "target": {"object": 10}, "counter": "-1/-1",
-            "amount": 3, "by_effect": false, "by": null,
+            "amount": 3, "by_effect": true, "by": null,
             "parts": [{"by": 1, "amount": 2}, {"by": 2, "amount": 1}]})
     );
     assert_eq!(out["decisions"][0]["kind"], "counter_part");

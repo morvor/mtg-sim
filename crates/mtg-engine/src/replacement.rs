@@ -2593,7 +2593,7 @@ impl Game {
         // many, rounded down").
         let mut c = ctx.clone();
         c.event = Some(event_info_of(&ev));
-        Some(match action {
+        let changed = match action {
             ReplacementAction::Multiply(k) => {
                 scale_event(ev, |n| n.saturating_mul((*k).max(0) as u32))
             }
@@ -2616,7 +2616,8 @@ impl Game {
                 scale_event(ev, |n| n.saturating_sub(d))
             }
             _ => return None,
-        })
+        };
+        Some(changed.counters_put_by_an_effect())
     }
 
     /// Uses up one application of a limited-use effect applied to `ev`: once for all the

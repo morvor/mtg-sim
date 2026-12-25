@@ -1231,8 +1231,7 @@ impl Game {
             // CR 201.4g, 709.4a: an object has the chosen name if one of its names is it.
             Filter::ChosenName => self
                 .source_choices(ctx)
-                .and_then(|ch| ch.card_name.as_ref())
-                .is_some_and(|n| c.has_name(n)),
+                .is_some_and(|ch| ch.chosen_names().iter().any(|n| c.has_name(n))),
             // A prepared permanent (CR 723.3a), or a spell cast as a prepare spell or a
             // copy of one (CR 723.3d).
             Filter::Prepared => {

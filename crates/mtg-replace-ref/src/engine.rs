@@ -2889,10 +2889,19 @@ impl<'a> Engine<'a> {
                 if !hits.is_empty() {
                     let new = self.modify_parts(&p.ev, &hits, each, how, chooser);
                     p.ev.set_parts(&new);
+                    // An effect puts them now (614.16, README reading 5).
+                    if let Event::PutCounters { by_effect, .. } = &mut p.ev {
+                        *by_effect = true;
+                    }
                     return Applied::Continue;
                 }
                 match &mut p.ev {
-                    Event::PutCounters { amount, .. } => *amount = f(*amount),
+                    Event::PutCounters {
+                        amount, by_effect, ..
+                    } => {
+                        *amount = f(*amount);
+                        *by_effect = true;
+                    }
                     Event::CreateTokens { count, .. } => *count = f(*count),
                     // "If you would gain life, you gain twice that much life instead."
                     Event::GainLife { amount, .. } | Event::LoseLife { amount, .. } => {

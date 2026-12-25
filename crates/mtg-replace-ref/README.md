@@ -328,7 +328,13 @@ library's cards that are entering aren't milled or exiled (614.13b).
    doubles neither): Selesnya Loft Gardens' ruling (2012-06-01), on the same wording,
    "Any -1/-1 counters that are placed on a creature because of wither or infect are
    also not doubled." Wordings without "an effect" (Hardened Scales, Vizier of Remedies)
-   see both. (Until nversion-replacement-2 the reference doubled those of noncombat
+   see both; once such an effect has changed how many are put, that replacement effect is
+   what puts them, so Doubling Season applies to them after all, whether they were put as a
+   cost or as the result of damage (614.16: "they also apply if another replacement or
+   prevention effect does so, even if the original event being modified wasn't itself an
+   effect"; Nathan Long, NetRep, July 10, 2018,
+   https://apps.magicjudges.org/forum/topic/44425/; until Dec 25, 2026 it didn't).
+   (Until nversion-replacement-2 the reference doubled those of noncombat
    damage; the ruling was found by the comparison.)
 6. **Damage results are aggregated, and counters several players put are one event with a
    part for each player.** The life loss of one player from damage dealt at the same time is
