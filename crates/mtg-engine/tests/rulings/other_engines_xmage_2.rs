@@ -7,7 +7,9 @@ use crate::r_p081_common::{priority_steps, tapped};
 use crate::r_p108_common::obj;
 use crate::r_p144_common::on_top;
 use crate::r_s01_common::{attack_with, creatures, supported, tokens, with_subtype};
-use crate::r_s02_common::{can_attack, can_cast, can_play_land, destroy, target_candidates};
+use crate::r_s02_common::{
+    can_activate, can_attack, can_cast, can_play_land, destroy, target_candidates,
+};
 use crate::r_s06_common::{activate_containing, attach_new, attached_to, has_kw};
 use crate::r_s25_common::cast_new;
 use mtg_engine::decision::Answer;
@@ -69,6 +71,8 @@ fn a_delayed_ability_is_created_even_with_nothing_for_it_to_do() {
         supported(name);
         let mut t = game();
         crate::r_s25_common::lands_for_cost(&mut t, P0, name);
+        // Lae'zel's Acrobatics: the result 10-20.
+        crate::r_s35_common::load_dice(&mut t, &[20]);
         let card = t.hand(P0, name);
         t.cast(P0, card).x(0).go();
         t.resolve_all();
@@ -90,6 +94,35 @@ fn a_delayed_ability_is_created_even_with_nothing_for_it_to_do() {
     t.cast(P0, card).x(0).target(bears).go();
     t.resolve_all();
     assert_eq!(creatures(&t, P0).len(), 1);
+    assert_eq!(stacked_at(&mut t, P0, Step::End), 1);
+    // "For each Aura and Equipment attached to Valduk": none.
+    supported("Valduk, Keeper of the Flame");
+    let mut t = game();
+    t.battlefield(P0, "Valduk, Keeper of the Flame");
+    assert_eq!(stacked_at(&mut t, P0, Step::BeginningOfCombat), 1);
+    t.resolve_all();
+    assert!(tokens(&t, P0).is_empty());
+    assert_eq!(stacked_at(&mut t, P0, Step::End), 1);
+    // "Where X is this creature's power": 0.
+    supported("Elemental Mastery");
+    let mut t = game();
+    let hatchling = t.battlefield(P0, "Kraken Hatchling");
+    attach_new(&mut t, P0, "Elemental Mastery", hatchling);
+    activate_containing(&mut t, P0, hatchling, "Create X").unwrap();
+    t.resolve_all();
+    assert!(tokens(&t, P0).is_empty());
+    assert_eq!(stacked_at(&mut t, P0, Step::End), 1);
+    // "You may pay {X}{R}": paid with X = 0.
+    supported("Tilonalli's Summoner");
+    let mut t = game();
+    let summoner = t.battlefield(P0, "Tilonalli's Summoner");
+    t.lands(P0, "Mountain", 1);
+    t.answer_yes(P0, true);
+    t.answer(P0, DecisionKind::X, Answer::Number(0));
+    attack_with(&mut t, &[(summoner, pl(P1))]);
+    t.resolve_all();
+    assert_eq!(crate::r_s01_common::tapped_lands(&t, P0), 1);
+    assert!(tokens(&t, P0).is_empty());
     assert_eq!(stacked_at(&mut t, P0, Step::End), 1);
 }
 
@@ -256,23 +289,54 @@ fn a_permanent_enters_untapped_unless_the_effect_says_tapped() {
 
 #[test]
 fn return_x_target_cards_can_be_cast_with_x_0() {
-    cr!("601.2b", "601.2c", "115.6");
+    cr!("601.2b", "601.2c", "601.2h", "115.6", "602.2b");
     supported("Death Denied");
     let mut t = game();
-    t.lands(P0, "Swamp", 3);
+    t.lands(P0, "Swamp", 5);
     let denied = t.hand(P0, "Death Denied");
     assert!(can_cast(&mut t, P0, denied, CastMethod::Normal));
     t.cast(P0, denied).x(0).go();
     t.resolve_all();
     assert!(t.in_graveyard(P0, "Death Denied"));
-    // Not with X = 1: there's no target.
+    // Not with X = 1, though it could be paid: there's no target.
     let denied = t.hand(P0, "Death Denied");
     assert!(t.cast(P0, denied).x(1).try_go().is_err());
+    let bears = t.graveyard(P0, "Grizzly Bears");
+    t.cast(P0, denied).x(1).target(bears).go();
+    t.resolve_all();
+    assert!(t.in_hand(P0, "Grizzly Bears"));
+    // "Sacrifice X other creatures: Return X target creature cards ...", without any.
+    supported("Champion of Stray Souls");
+    let mut t = game();
+    let champion = t.battlefield(P0, "Champion of Stray Souls");
+    t.lands(P0, "Swamp", 5);
+    assert!(can_activate(&mut t, P0, champion));
+    t.answer(P0, DecisionKind::X, Answer::Number(0));
+    t.activate(P0, champion, 0, &[]).unwrap();
+    assert_eq!(t.stack_len(), 1);
+    t.resolve_all();
+    assert!(t.on_battlefield(champion) && tapped(&t, champion));
+    // It isn't one of the "other creatures": without any, X can't be 1, though there's a card to
+    // return.
+    for other in [false, true] {
+        let mut t = game();
+        let champion = t.battlefield(P0, "Champion of Stray Souls");
+        t.lands(P0, "Swamp", 5);
+        let bears = t.graveyard(P0, "Grizzly Bears");
+        if other {
+            t.battlefield(P0, "Memnite");
+        }
+        t.answer(P0, DecisionKind::X, Answer::Number(1));
+        assert_eq!(t.activate(P0, champion, 0, &[obj(bears)]).is_ok(), other);
+        t.resolve_all();
+        assert_eq!(t.on_battlefield(t.g.current(bears)), other);
+        assert!(t.on_battlefield(champion));
+    }
 }
 
 #[test]
 fn artifact_ward_isnt_protection_from_artifacts() {
-    cr!("509.1b", "615.1");
+    cr!("509.1b", "615.1", "115.1b");
     supported("Artifact Ward");
     let mut t = game();
     let bears = t.battlefield(P0, "Grizzly Bears");
@@ -299,6 +363,18 @@ fn artifact_ward_isnt_protection_from_artifacts() {
         t.attack(&[(bears, pl(P1))], &[(blocker, bears)]);
         assert_eq!(t.life(P1), life);
     }
+    // An artifact spell can target it: Encroaching Mycosynth makes the Aura spell one.
+    supported("Encroaching Mycosynth");
+    let mut t = game();
+    let bears = t.battlefield(P0, "Grizzly Bears");
+    attach_new(&mut t, P0, "Artifact Ward", bears);
+    t.battlefield(P0, "Encroaching Mycosynth");
+    let strength = cast_new(&mut t, P0, "Holy Strength", &[obj(bears)]);
+    t.settle();
+    assert!(t.obj_now(strength).is(CardType::Artifact));
+    t.resolve_all();
+    assert_eq!(attached_to(&t, strength), Some(obj(bears)));
+    assert_eq!(t.pt(bears), (3, 4));
 }
 
 #[test]
@@ -347,7 +423,7 @@ fn a_countered_spell_is_in_the_graveyard_before_the_cards_milled_after_it() {
 
 #[test]
 fn casting_from_the_top_of_the_library_isnt_playing_a_land() {
-    cr!("305.1", "601.1a");
+    cr!("305.1", "601.3");
     supported("Madame Web, Clairvoyant");
     // "You may cast Spider spells and noncreature spells from the top of your library."
     let mut t = game();
@@ -401,21 +477,29 @@ fn a_card_with_another_half_or_face_enters_with_the_counter() {
     supported("Unbreakable Bond");
     for name in [
         "Delver of Secrets // Insectile Aberration",
+        "Kazandu Mammoth // Kazandu Valley",
         "Bonecrusher Giant",
     ] {
-        let mut t = game();
-        let card = t.graveyard(P0, name);
-        cast_new(&mut t, P0, "Unbreakable Bond", &[obj(card)]);
-        t.resolve_all();
-        assert!(t.on_battlefield(card));
-        assert_eq!(t.counters(card, "lifelink"), 1, "{name}");
-        assert!(has_kw(&t, card, KeywordKind::Lifelink));
+        // Doubling Season: a counter it's given as it enters is "put" on it too.
+        for doubled in [false, true] {
+            let mut t = game();
+            if doubled {
+                t.battlefield(P0, "Doubling Season");
+            }
+            let card = t.graveyard(P0, name);
+            cast_new(&mut t, P0, "Unbreakable Bond", &[obj(card)]);
+            t.resolve_all();
+            assert!(t.on_battlefield(card));
+            let counters = 1 + u32::from(doubled);
+            assert_eq!(t.counters(card, "lifelink"), counters, "{name}");
+            assert!(has_kw(&t, card, KeywordKind::Lifelink));
+        }
     }
 }
 
 #[test]
 fn a_fighting_creature_deals_damage_equal_to_its_whole_power() {
-    cr!("701.14a", "702.15b");
+    cr!("701.14a", "702.15b", "120.4a");
     supported("Plow Through");
     // Lifelink counts all the damage, not only the damage up to lethal.
     let mut t = game();
@@ -433,6 +517,31 @@ fn a_fighting_creature_deals_damage_equal_to_its_whole_power() {
     assert!(!t.on_battlefield(theirs));
     assert_eq!(t.life(P0), 26);
     assert_eq!(t.obj_now(mine).damage, 2);
+    // With deathtouch too, and in every card's fight, with the power it has then.
+    for (name, fighter, power) in [
+        ("Plow Through", "Vampire Nighthawk", 2),
+        ("Plow Through", "Baneslayer Angel", 5),
+        ("Kapow!", "Baneslayer Angel", 5 + 1),
+        ("Chelonian Tackle", "Baneslayer Angel", 5),
+        ("Pitiless Fists", "Baneslayer Angel", 5 + 2),
+    ] {
+        supported(name);
+        let mut t = game();
+        let mine = t.battlefield(P0, fighter);
+        let elves = t.battlefield(P1, "Llanowar Elves");
+        t.answer(P0, DecisionKind::Modes, Answer::Indices(vec![0]));
+        cast_new(&mut t, P0, name, &[obj(mine), obj(elves)]);
+        t.resolve_all();
+        assert!(!t.on_battlefield(elves), "{name}");
+        assert_eq!(t.life(P0), 20 + power, "{name}, {fighter}");
+    }
+    // "Excess damage is dealt to that creature's controller instead."
+    supported("Flame Spill");
+    let mut t = game();
+    let bears = t.battlefield(P1, "Grizzly Bears");
+    cast_new(&mut t, P0, "Flame Spill", &[obj(bears)]);
+    t.resolve_all();
+    assert_eq!(t.life(P1), 18);
 }
 
 #[test]
@@ -466,24 +575,36 @@ fn an_until_end_of_turn_effect_doesnt_follow_the_card_to_its_next_object() {
 
 #[test]
 fn each_reveals_does_what_it_can_with_an_empty_library() {
-    cr!("609.3", "101.3", "608.2h");
+    cr!("609.3", "101.3", "107.2");
     supported("Parker Luck");
     // P1's library is empty: P0 still reveals, P1 loses life for P0's card, P0 loses none.
     let mut t = game();
     t.battlefield(P0, "Parker Luck");
     let top = t.library_top(P0, "Craw Wurm");
     t.g.players[1].library.clear();
-    t.answer_targets(P0, &[pl(P0), pl(P1)]);
+    t.answer_targets(P0, &[pl(P0)]);
+    t.answer_targets(P0, &[pl(P1)]);
     t.advance_to(P0, Step::End);
     t.resolve_all();
     assert_eq!(t.life(P1), 14);
     assert_eq!(t.life(P0), 20);
     assert_eq!(t.zone(top), Zone::Hand(P0));
+    // The same with the library of P0, who comes first, empty: P1 still reveals.
+    let mut t = game();
+    t.battlefield(P0, "Parker Luck");
+    let top = t.library_top(P1, "Craw Wurm");
+    t.g.players[0].library.clear();
+    t.answer_targets(P0, &[pl(P0)]);
+    t.answer_targets(P0, &[pl(P1)]);
+    t.advance_to(P0, Step::End);
+    t.resolve_all();
+    assert_eq!((t.life(P0), t.life(P1)), (14, 20));
+    assert_eq!(t.zone(top), Zone::Hand(P1));
 }
 
 #[test]
 fn that_creature_is_the_spider_that_was_dealt_damage() {
-    cr!("603.2", "608.2h");
+    cr!("603.2", "608.2k");
     supported("Spider-Slayer, Hatred Honed");
     let mut t = game();
     let slayer = t.battlefield(P0, "Spider-Slayer, Hatred Honed");
@@ -525,11 +646,13 @@ fn a_declared_attacker_leaving_doesnt_skip_the_rest_of_combat() {
         }
         t.resolve_all();
         assert!(!t.on_battlefield(attacker), "{name}");
+        assert!(t.g.combat.as_ref().unwrap().attackers.is_empty(), "{name}");
         t.advance_to(P0, Step::PostcombatMain);
         let seen = seen.lock().unwrap().clone();
         for step in [Step::DeclareBlockers, Step::CombatDamage, Step::EndOfCombat] {
             assert!(seen.contains(&step), "{name}, {step:?}: {seen:?}");
         }
+        assert_eq!(t.life(P1), 20, "{name}");
     }
     // With no attacker declared those two steps are skipped, though not the declare
     // attackers step, even if nothing could attack.
@@ -569,7 +692,11 @@ fn both_combat_damage_steps_give_priority_with_no_damage_to_deal() {
 
 #[test]
 fn a_waterbend_x_ability_can_be_paid_for_by_tapping_alone() {
-    cr!("701.67a", "107.3a");
+    cr!("701.67a", "107.3a", "302.6");
+    ruling!(
+        "Katara, Water Tribe's Hope",
+        "You can tap any untapped creature or artifact you control to pay a waterbend cost, even one you haven't controlled continuously since the beginning of your most recent turn."
+    );
     supported("Katara, Water Tribe's Hope");
     // No mana anywhere: X = 2 is paid by tapping an artifact and a creature.
     let mut t = game();
@@ -586,6 +713,15 @@ fn a_waterbend_x_ability_can_be_paid_for_by_tapping_alone() {
     // "X can't be 0": with nothing to tap (Katara herself is tapped too) it can't be paid.
     t.g.objects[katara.0 as usize].tapped = true;
     assert!(activate_containing(&mut t, P0, katara, "Waterbend").is_err());
+    // Alone, and on the turn she came, she pays for X = 1 herself: that's no {T} cost.
+    let mut t = game();
+    let katara = t.battlefield_sick(P0, "Katara, Water Tribe's Hope");
+    t.answer(P0, DecisionKind::X, Answer::Number(1));
+    t.answer_choose(P0, &[obj(katara)]);
+    activate_containing(&mut t, P0, katara, "Waterbend").unwrap();
+    assert!(tapped(&t, katara));
+    t.resolve_all();
+    assert_eq!(t.pt(katara), (1, 1));
 }
 
 #[test]
@@ -605,6 +741,25 @@ fn each_chosen_target_of_several_kinds_is_dealt_damage() {
     t.resolve_all();
     assert_eq!(t.life(P1), 19);
     assert_eq!(t.counters(walker, "loyalty"), 3);
+    // All three are chosen; at night Dire-Strain Anarchist deals 2 damage to each.
+    for (night, n) in [(false, 1u32), (true, 2)] {
+        let mut t = game();
+        let it = t.battlefield(P0, name);
+        let walker = t.battlefield(P1, "Chandra, Acolyte of Flame");
+        let giant = t.battlefield(P1, "Hill Giant");
+        t.settle();
+        if night {
+            t.g.set_day(false);
+        }
+        t.answer_targets(P0, &[obj(giant)]);
+        t.answer_targets(P0, &[pl(P1)]);
+        t.answer_targets(P0, &[obj(walker)]);
+        attack_with(&mut t, &[(it, pl(P1))]);
+        t.resolve_all();
+        assert_eq!(t.obj_now(giant).damage, n);
+        assert_eq!(t.life(P1), 20 - n as i32);
+        assert_eq!(t.counters(walker, "loyalty"), 4 - n);
+    }
 }
 
 #[test]

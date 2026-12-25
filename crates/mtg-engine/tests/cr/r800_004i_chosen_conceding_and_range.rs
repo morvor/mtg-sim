@@ -69,6 +69,7 @@ fn a_departed_player_who_was_in_range_is_still_known() {
 #[test]
 fn a_static_ability_about_the_chosen_player_finds_nothing_once_they_have_left() {
     cr!("800.4a", "704.5f");
+    interp!("the-chosen-player-has-nothing-once-they-leave");
     ruling!(
         "Entropic Specter",
         "It becomes 0/0 if the chosen player leaves the game."
@@ -98,8 +99,31 @@ fn a_static_ability_about_the_chosen_player_finds_nothing_once_they_have_left() 
 }
 
 #[test]
+fn nyxathid_is_as_printed_once_the_chosen_player_has_left() {
+    cr!("800.4a");
+    interp!("the-chosen-player-has-nothing-once-they-leave");
+    ruling!(
+        "Nyxathid",
+        "if the chosen player leaves the game, Nyxathid's second ability simply won't do anything anymore"
+    );
+    supported("Nyxathid");
+    let mut t = TestGame::new(3);
+    for _ in 0..3 {
+        t.hand(P1, "Forest");
+    }
+    t.answer_choose(P0, &[Entity::Player(P1)]);
+    let c = t.enter(P0, "Nyxathid");
+    t.settle();
+    assert_eq!(t.pt(c), (4, 4));
+    concede(&mut t, P1);
+    t.settle();
+    assert_eq!(t.pt(c), (7, 7));
+}
+
+#[test]
 fn an_enchantment_about_the_chosen_players_permanents_ends_as_they_leave() {
     cr!("800.4a", "603.8");
+    interp!("the-chosen-player-has-nothing-once-they-leave");
     // "White creatures get +2/+1 as long as the chosen player controls a nontoken permanent of
     // the chosen color. When the chosen player controls no nontoken permanents of the chosen
     // color, sacrifice this enchantment."

@@ -2,7 +2,7 @@
 //! `mtgo`) in few words, as a crash or an interaction: what the rules say happens there.
 
 use crate::r_p015_common::energy;
-use crate::r_p081_common::tapped;
+use crate::r_p081_common::{priority_steps, tapped};
 use crate::r_p108_common::{obj, put_counters};
 use crate::r_s01_common::{
     attack_with, creatures, stack_library, supported, tokens, watch, with_subtype,
@@ -71,8 +71,9 @@ fn magecraft_triggers_for_chain_of_smog_and_each_of_its_copies() {
 
 #[test]
 fn invasion_of_ikoria_not_cast_finds_a_creature_of_mana_value_zero() {
-    cr!("107.3m");
+    cr!("107.3g", "107.3i", "107.3m");
     supported("Invasion of Ikoria // Zilortha, Apex of Ikoria");
+    supported("Deputy of Detention");
     // "When this Siege enters, search your library and/or graveyard for a non-Human creature
     // card with mana value X or less and put it onto the battlefield."
     let mut t = game();
@@ -92,6 +93,31 @@ fn invasion_of_ikoria_not_cast_finds_a_creature_of_mana_value_zero() {
         })
     };
     assert!(!offered(bears));
+    // Cast with X = 2 it finds Grizzly Bears; back from Deputy of Detention's exile, X is 0.
+    let mut t = game();
+    let [thopter, lions, bears] =
+        ["Ornithopter", "Savannah Lions", "Grizzly Bears"].map(|n| t.graveyard(P0, n));
+    t.lands(P0, "Forest", 4);
+    let siege = t.hand(P0, "Invasion of Ikoria // Zilortha, Apex of Ikoria");
+    t.cast(P0, siege).x(2).go();
+    t.resolve();
+    t.answer_choose(P0, &[obj(bears)]);
+    t.resolve_all();
+    assert!(t.on_battlefield(siege) && t.on_battlefield(bears));
+    let cast = t.g.current(siege);
+    t.answer_targets(P1, &[obj(cast)]);
+    let deputy = t.enter(P1, "Deputy of Detention");
+    t.resolve_all();
+    assert_eq!(t.zone(siege), Zone::Exile);
+    destroy(&mut t, deputy);
+    t.answer_choose(P0, &[obj(thopter)]);
+    let from = t.asked().len();
+    t.resolve_all();
+    assert!(t.on_battlefield(siege) && t.on_battlefield(thopter));
+    assert!(!t.asked()[from..].iter().any(|(_, d)| {
+        matches!(d, Decision::ChooseEntities { candidates, .. }
+            if candidates.contains(&obj(lions)))
+    }));
 }
 
 #[test]
@@ -182,7 +208,7 @@ fn chthonian_nightmare_returns_ornithopter_for_nothing_and_amped_raptor_for_two(
 
 #[test]
 fn a_sorcery_with_plot_that_forgers_foundry_exiles_isnt_plotted() {
-    cr!("702.170a", "702.170d", "607.2a");
+    cr!("702.170a", "702.170d", "607.2b");
     supported("Forger's Foundry");
     supported("Lock and Load");
     let mut t = game();
@@ -212,17 +238,25 @@ fn a_sorcery_with_plot_that_forgers_foundry_exiles_isnt_plotted() {
 
 #[test]
 fn a_manifested_card_leaves_the_graveyard_only_if_it_was_there() {
-    cr!("701.40a", "603.2");
+    cr!("701.40a", "701.58a", "603.2");
     supported("Tormod, the Desecrator");
     supported("Ghastly Conscription");
     // "Whenever one or more cards leave your graveyard, create a tapped 2/2 black Zombie
     // creature token."
-    let mut t = game();
-    t.battlefield(P0, "Tormod, the Desecrator");
-    cast_new(&mut t, P0, "Soul Summons", &[]);
-    t.resolve_all();
-    assert_eq!(creatures(&t, P0).len(), 2);
-    assert!(tokens(&t, P0).is_empty());
+    // The top card of the library is manifested, or cloaked: then it has ward {2}.
+    for (name, ward) in [("Soul Summons", false), ("Cryptic Coat", true)] {
+        supported(name);
+        let mut t = game();
+        t.battlefield(P0, "Tormod, the Desecrator");
+        cast_new(&mut t, P0, name, &[]);
+        t.resolve_all();
+        let all = creatures(&t, P0);
+        assert_eq!(all.len(), 2, "{name}");
+        let face_down = all.into_iter().find(|c| t.obj_now(*c).face_down);
+        let card = t.obj_now(face_down.unwrap());
+        assert_eq!(card.has_keyword(KeywordKind::Ward), ward, "{name}");
+        assert!(tokens(&t, P0).is_empty());
+    }
     // Two cards exiled together and manifested.
     let mut t = game();
     t.battlefield(P0, "Tormod, the Desecrator");
@@ -239,7 +273,7 @@ fn a_manifested_card_leaves_the_graveyard_only_if_it_was_there() {
 
 #[test]
 fn a_treasure_made_by_firions_copy_of_an_equipment_works() {
-    cr!("707.2", "603.7a", "106.3");
+    cr!("707.2", "603.7a", "111.10a");
     supported("Firion, Wild Rose Warrior");
     supported("Goldvein Pick");
     // "Whenever a nontoken Equipment you control enters, create a token that's a copy of it,
@@ -271,18 +305,21 @@ fn a_treasure_made_by_firions_copy_of_an_equipment_works() {
 
 #[test]
 fn a_taken_spell_that_lost_its_target_goes_to_its_owners_graveyard() {
-    cr!("608.2b");
+    cr!("608.2b", "115.7d", "117.3b");
     supported("Commandeer");
     let mut t = game();
     let bears = t.battlefield(P1, "Grizzly Bears");
     let bolt = cast_new(&mut t, P0, "Lightning Bolt", &[obj(bears)]);
     cast_new(&mut t, P1, "Commandeer", &[obj(bolt)]);
-    t.answer_yes(P1, false);
-    t.resolve();
-    assert_eq!(t.obj_now(bolt).controller, P1);
+    // The Bolt has lost its target when it changes controllers; P1 leaves it unchanged.
     destroy(&mut t, bears);
-    t.resolve_all();
+    t.answer_yes(P1, false);
+    assert!(t.g.run_until(10, |g| g.stack.len() == 1));
+    assert_eq!(t.obj_now(bolt).controller, P1);
+    assert_eq!(t.g.turn.priority, Some(P0));
+    assert!(t.g.run_until(10, |g| g.stack.is_empty()));
     assert_eq!(t.stack_len(), 0);
+    let asked = [P0, P1].map(|p| priority_steps(&mut t, p));
     assert_eq!(t.zone(bolt), Zone::Graveyard(P0));
     assert_eq!((t.life(P0), t.life(P1)), (20, 20));
     // The game goes on: both players can act.
@@ -292,6 +329,10 @@ fn a_taken_spell_that_lost_its_target_goes_to_its_owners_graveyard() {
         t.advance_to(p, Step::PrecombatMain);
         let card = t.hand(p, "Grizzly Bears");
         assert_eq!(casts(&mut t, p, card).len(), 1);
+    }
+    // Each was asked for an action in the phase in which the Bolt left the stack.
+    for steps in asked {
+        assert_eq!(steps.lock().unwrap().first(), Some(&Step::PrecombatMain));
     }
 }
 
@@ -487,10 +528,14 @@ fn cards_put_into_the_graveyard_from_the_library_are_arranged_by_their_owner() {
 
 #[test]
 fn mana_in_the_pool_stays_when_a_payment_is_declined() {
-    cr!("106.4", "118.12");
+    cr!("106.4", "118.12", "118.12a");
+    interp!("automatic-mana-payment");
     supported("Chain Lightning");
+    supported("Esper Sentinel");
     // "Then that player or that permanent's controller may pay {R}{R}. If the player does,
-    // they may copy this spell and may choose a new target for that copy."
+    // they may copy this spell and may choose a new target for that copy." The mana is in the
+    // pool before the question: the engine asks whether to pay and then pays by itself, so nobody
+    // can tap lands for a payment and then decline it.
     for pays in [false, true] {
         let mut t = game();
         let mountains = t.lands(P1, "Mountain", 2);
@@ -507,6 +552,17 @@ fn mana_in_the_pool_stays_when_a_payment_is_declined() {
         t.resolve_all();
         assert_eq!(t.g.player(P1).mana_pool.total(), if pays { 0 } else { 2 });
         assert_eq!((t.life(P0), t.life(P1)), (if pays { 17 } else { 20 }, 17));
+        // "Draw a card unless that player pays {X}, where X is this creature's power."
+        let mut t = game();
+        t.battlefield(P0, "Esper Sentinel");
+        let hand = t.hand_size(P0);
+        cast_new(&mut t, P1, "Shock", &[pl(P0)]);
+        let island = t.lands(P1, "Island", 1)[0];
+        t.activate(P1, island, 0, &[]).unwrap();
+        t.answer_yes(P1, pays);
+        t.resolve_all();
+        assert_eq!(t.g.player(P1).mana_pool.total(), if pays { 0 } else { 1 });
+        assert_eq!(t.hand_size(P0), hand + !pays as usize);
     }
 }
 

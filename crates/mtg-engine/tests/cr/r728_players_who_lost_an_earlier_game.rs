@@ -1,4 +1,4 @@
-//! CR 728.1, 104.5, 800.4a: a player who left the game before it was restarted isn't in the
+//! CR 728.1, 104.5: a player who left the game before it was restarted isn't in the
 //! new game, and hasn't lost it.
 
 use mtg_engine::decision::Action;
@@ -17,7 +17,7 @@ fn frog(t: &mut TestGame) -> i32 {
 
 #[test]
 fn a_player_who_lost_before_the_restart_didnt_lose_the_new_game() {
-    cr!("728.1", "104.3a", "800.4a");
+    cr!("728.1", "104.3a");
     ruling!(
         "Rampant Frogantua",
         "Rampant Frogantua's second ability counts players who lost the game before Rampant Frogantua entered the battlefield."

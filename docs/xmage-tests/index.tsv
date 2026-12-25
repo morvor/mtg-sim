@@ -63,7 +63,7 @@ AI/basic/ForcedBlockMultiplayerAITest#test_ForcedBlock_DifferentDefender	untrans
 AI/basic/GainControlAITest#test_GainControl_AI_MostValuable	untranslated		the test method aiPlayPriority
 AI/basic/GainControlAITest#test_GainControl_AI_Single	untranslated		the test method aiPlayPriority
 AI/basic/GainControlAITest#test_GainControl_Manual	pass		
-AI/basic/GameStatePerformanceTest#test_StackObjects_BookmarkMustCleanDataAfterTriggerResolve	harness		300 triggers on the stack at once: too slow for the time limit in an unoptimized build; it passes with --game-timeout 450
+AI/basic/GameStatePerformanceTest#test_StackObjects_BookmarkMustCleanDataAfterTriggerResolve	pass		
 AI/basic/ModeChoiceAITest#test_AI_SkipInvalidModes	untranslated		the test method aiPlayStep
 AI/basic/PossibleTargetsSelectorAITest#test_SortByOutcome	untranslated		the test method runCode
 AI/basic/PossibleTargetsSelectorAITest#test_SortByPlayable	untranslated		the test method runCode
@@ -3611,8 +3611,8 @@ cards/prevention/PreventAllDamageTest#test_SafePassage	pass
 cards/prevention/PreventAttachedEffectTest#testDamageToPlayerPrevented	pass		
 cards/prevention/PreventDamageRemoveCountersTest#test_MagmaPummeler	pass		
 cards/prevention/PreventDamageRemoveCountersTest#test_MagmaPummeler_DoubleBlocked	pass		open: an answer nobody asked for
-cards/prevention/PreventDamageRemoveCountersTest#test_MagmaPummeler_DoubleBlocked_And_Die	differs	interp:that-much-damage-of-magma-pummeler-is-the-damage-prevented	we deal the 7 damage prevented, XMage the 5 counters removed
-cards/prevention/PreventDamageRemoveCountersTest#test_MagmaPummeler_KilledByMore	differs	interp:that-much-damage-of-magma-pummeler-is-the-damage-prevented	we deal the 13 damage prevented, XMage the 5 counters removed
+cards/prevention/PreventDamageRemoveCountersTest#test_MagmaPummeler_DoubleBlocked_And_Die	engine-gap	docs/agents/items/deep-review-dec25-3.md	we deal the 7 damage prevented, not the 5 counters removed: settled against us (point 128), the change is to come
+cards/prevention/PreventDamageRemoveCountersTest#test_MagmaPummeler_KilledByMore	engine-gap	docs/agents/items/deep-review-dec25-3.md	we deal the 13 damage prevented, not the 5 counters removed: settled against us (point 128), the change is to come
 cards/prevention/PreventDamageRemoveCountersTest#test_OathswornKnight_CounterRemoval	pass		
 cards/prevention/PreventDamageRemoveCountersTest#test_ProteanHydra_Boosted	pass		
 cards/prevention/PreventDamageRemoveCountersTest#test_UndergrowthChampion_DoubleBlocked	pass		open: an answer nobody asked for

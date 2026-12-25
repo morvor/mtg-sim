@@ -97,7 +97,7 @@ fn a_stolen_permanent_counts_for_the_player_who_had_it_as_it_was() {
 
 #[test]
 fn players_who_leave_together_each_had_what_they_took_from_the_other() {
-    cr!("800.4i", "104.4a", "800.4a");
+    cr!("800.4i", "704.3", "800.4a");
     let mut t = TestGame::new(4);
     let d1 = t.battlefield(P0, "Cavern-Hoard Dragon");
     let d2 = t.battlefield(P0, "Cavern-Hoard Dragon");
@@ -207,7 +207,7 @@ fn curses_attached_to_a_departed_player_are_counted() {
 
 #[test]
 fn a_creature_attacking_a_departed_player_counts_what_they_controlled() {
-    cr!("800.4i", "800.4e", "506.4");
+    cr!("800.4i", "506.4", "800.4e");
     // "Whenever Jurin attacks, each creature you control attacking a player gets +1/+0 until
     // end of turn for each creature that player controls." P1's leaving doesn't remove Jurin
     // from combat (506.4 lists what does), nor what it attacks: only the damage it would
@@ -221,6 +221,10 @@ fn a_creature_attacking_a_departed_player_counts_what_they_controlled() {
     t.battlefield(P2, "Grizzly Bears");
     attack_then_concede(&mut t, jurin);
     assert_eq!(t.pt(jurin), (7, 6));
+    t.advance_to(P0, Step::CombatDamage);
+    t.settle();
+    assert_eq!(t.life(P1), 20);
+    assert_eq!(t.life(P2), 20);
 }
 
 /// `a` attacks P1.

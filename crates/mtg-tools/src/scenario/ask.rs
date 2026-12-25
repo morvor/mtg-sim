@@ -1270,13 +1270,22 @@ impl Script {
                 let looked = prompt.starts_with("Search:")
                     || prompt.contains("from among them")
                     || prompt == "Tap creatures to convoke";
-                // ("Exile a card": yes. "From your hand?": yes. Then which.)
+                // ("Exile a card": yes. "From your hand?": yes, or no for the graveyard. Then
+                // which.)
+                let there: Vec<Entity>;
+                let mut candidates = candidates;
                 if prompt.contains(" your hand or graveyard") {
                     let q = self.queue(p, Which::Choices);
-                    if let [Say::Yes | Say::No, Say::Pick(n), ..] = &q[..] {
-                        let n = n.clone();
-                        if !self.resolve(g, &n, candidates, &[]).is_empty() {
+                    if let [said @ (Say::Yes | Say::No), Say::Pick(n), ..] = &q[..] {
+                        let (hand, n) = (matches!(said, Say::Yes), n.clone());
+                        let of = |e: &&Entity| match e {
+                            Entity::Object(o) => matches!(g.obj(*o).zone, Zone::Hand(_)) == hand,
+                            _ => false,
+                        };
+                        there = candidates.iter().filter(of).copied().collect();
+                        if !self.resolve(g, &n, &there, &[]).is_empty() {
                             self.queue(p, Which::Choices).remove(0);
+                            candidates = &there;
                         }
                     }
                 }

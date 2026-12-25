@@ -15,8 +15,8 @@ the failures of the first 1,000 that translate. Skip `@Ignore`d tests. gorge-com
 
 ## xmage-tests-2 and on: the rest of XMage's tests
 xmage-tests-1 (Dec 24, its review Dec 25) built the tool and triaged the first 1,000 tests played (`docs/xmage-tests/README.md`). xmage-tests-2 (Dec 25) triaged the other 156
-failures (part 1), then taught the tool the classes with other seats, with commanders and with AI help, and triaged what the 835 tests gained showed (part 2). No row has status `fail` now. Left, in this order:
-1. The rows with status `harness` (53), most of which could be played: amounts asked kind by kind (counters moved or removed), the division of damage the default should do as XMage's player does, answers in
+failures (part 1), then taught the tool the classes with other seats, with commanders and with AI help, and triaged what the 727 tests gained showed (part 2). No row has status `fail` now. Left, in this order:
+1. The rows with status `harness` (52), most of which could be played: amounts asked kind by kind (counters moved or removed), the division of damage the default should do as XMage's player does, answers in
    the order XMage asks (StarseerMentor, TwinningStaff, SpiderVerse, Tergrid's Lantern), X worked out from the card a cost names. In each the game played was compared with the rules by hand, and by a reviewer
    again: no engine bug was found in them. Open: whether Lady Loki's difference is counted at all when no nonland card was exiled (register `comparison-with-a-missing-object-is-false`: here the missing card
    counts as 0).

@@ -1853,7 +1853,6 @@ fn kind(v: &Value) -> String {
     }
 }
 
-/// Whether an argument can be passed for a parameter of that type.
 /// The opposite of what [`Value::Now`] says.
 fn negated(c: Check) -> Check {
     match c {
@@ -1864,6 +1863,7 @@ fn negated(c: Check) -> Check {
     }
 }
 
+/// Whether an argument can be passed for a parameter of that type.
 fn is_a(v: &Value, ty: &str) -> bool {
     match ty {
         "int" | "Integer" | "long" | "Long" => matches!(v, V::Int(_)),

@@ -165,7 +165,9 @@ fn named(g: &Game, f: &Filter, ctx: &Ctx, out: &mut Vec<PlayerId>) {
     }
 }
 
-/// Whether `rel` is about a specific player.
+/// Whether `rel` is about a specific player. "The chosen player" isn't here: the abilities
+/// about them look at that player all the time, and find nothing once they have left the game
+/// (register `the-chosen-player-has-nothing-once-they-leave`).
 fn one(rel: &PlayerRel) -> bool {
     match rel {
         PlayerRel::You

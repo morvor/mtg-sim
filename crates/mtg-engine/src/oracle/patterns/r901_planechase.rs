@@ -8,7 +8,7 @@
 //!   planar die, chaos ensues instead" (Fixed Point in Time);
 //! * "reveal cards from the top of your planar deck until you reveal two plane cards.
 //!   Simultaneously planeswalk to both of them. Put all other cards revealed this way on
-//!   the bottom of your planar deck in any order." (Spatial Merging, CR 901.11c).
+//!   the bottom of your planar deck in any order." (Spatial Merging).
 
 use super::{EffectPattern, FollowupPattern};
 use crate::ability::*;

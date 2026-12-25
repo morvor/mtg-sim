@@ -118,6 +118,14 @@ pub struct Ctx {
     pub ignore_range: bool,
     /// Chosen opponent ("choose an opponent").
     pub chosen_player: Option<PlayerId>,
+    /// For a delayed or reflexive triggered ability: what the abilities linked to it had
+    /// chosen for its source as it was created ("Choose a color. Whenever this creature
+    /// becomes blocked by a creature of that color this turn, destroy that creature."). What
+    /// another resolution chooses for that source later isn't what it refers to (CR 607.2d,
+    /// 608.2h); what it chooses itself as it resolves is ([`crate::choices::make_choice`]).
+    /// See [`crate::choices::keep_for_later`].
+    #[serde(default)]
+    pub choices_then: Option<Box<Choices>>,
     /// Set while an "as this enters" replacement effect is being applied: modifications
     /// to how the permanent enters made by [`Effect::EnterTapped`] and
     /// [`Effect::EnterWithCounters`] (CR 614.1c, 614.12).
@@ -456,12 +464,23 @@ impl Game {
     /// link (including abilities acquired from another object or through a copy effect)
     /// sees only its linked choices (CR 607.5a); an unlinked ability (link 0) whose
     /// linked abilities made no choice sees the choices made by any of the source's
-    /// abilities.
-    pub fn source_choices(&self, ctx: &Ctx) -> Option<&Choices> {
+    /// abilities. A delayed or reflexive ability sees those there were as it was created
+    /// ([`Ctx::choices_then`]).
+    pub fn source_choices<'a>(&'a self, ctx: &'a Ctx) -> Option<&'a Choices> {
         match self.linked_choice(ctx) {
             Some(c) => Some(c),
             None if ctx.link == 0 => ctx.source.map(|s| &self.obj(s).choices),
             None => None,
+        }
+    }
+
+    /// The number chosen, paid or noted for the source by the linked ability (CR 607.2e,
+    /// 607.2g), or else by any of its abilities.
+    pub fn chosen_number(&self, ctx: &Ctx) -> Option<i32> {
+        let linked = self.linked_choice(ctx).and_then(|c| c.number);
+        match (linked, &ctx.choices_then) {
+            (None, None) => ctx.source.and_then(|s| self.obj(s).choices.number),
+            _ => linked,
         }
     }
 
@@ -1240,23 +1259,11 @@ impl Game {
                 .source_choices(ctx)
                 .and_then(|ch| ch.color)
                 .is_some_and(|col| c.colors.contains(col)),
-            // "the chosen type" is whichever type the linked ability chose: a creature
-            // type, a basic land type, or a card type.
-            Filter::ChosenType => match self.source_choices(ctx) {
-                Some(ch) => match ch.creature_type.clone().or(ch.basic_land_type.clone()) {
-                    Some(t) => self.matches_view(view, id, &Filter::Subtype(t), ctx),
-                    // "choose a planeswalker type" (CR 205.3j): kept as the chosen word.
-                    None => match ch
-                        .text
-                        .clone()
-                        .filter(|w| crate::types::is_planeswalker_type(w))
-                    {
-                        Some(t) => self.matches_view(view, id, &Filter::Subtype(t), ctx),
-                        None => ch.card_type.is_some_and(|t| c.card_types.contains(t)),
-                    },
-                },
-                None => false,
-            },
+            // "the chosen type" is whichever type the linked ability chose.
+            Filter::ChosenType => self
+                .source_choices(ctx)
+                .and_then(crate::choices::chosen_type)
+                .is_some_and(|f| self.matches_view(view, id, &f, ctx)),
             // CR 201.4g, 709.4a: an object has the chosen name if one of its names is it.
             Filter::ChosenName => self
                 .source_choices(ctx)
@@ -1340,8 +1347,12 @@ impl Game {
     }
 
     /// The choices made by the abilities linked to the ability being evaluated (its
-    /// source's choices for `ctx.link`), if any (CR 607.2d, 607.5a).
-    pub fn linked_choice(&self, ctx: &Ctx) -> Option<&crate::object::Choices> {
+    /// source's choices for `ctx.link`, or those it was created with), if any (CR 607.2d,
+    /// 607.5a).
+    pub fn linked_choice<'a>(&'a self, ctx: &'a Ctx) -> Option<&'a Choices> {
+        if ctx.choices_then.is_some() {
+            return ctx.choices_then.as_deref();
+        }
         let s = ctx.source?;
         self.obj(s).linked_choices.get(&ctx.link)
     }
@@ -1550,7 +1561,17 @@ impl Game {
             Sel::None => vec![],
             Sel::This => ctx.source.map(Entity::Object).into_iter().collect(),
             Sel::Target(slot) => ctx.targets.get(*slot as usize).cloned().unwrap_or_default(),
-            Sel::AllTargets => ctx.targets.iter().flatten().copied().collect(),
+            // One chosen for several instances of the word "target" (CR 115.3) is one of
+            // "the permanents this spell targets".
+            Sel::AllTargets => {
+                let mut all: Vec<Entity> = Vec::new();
+                for e in ctx.targets.iter().flatten() {
+                    if !all.contains(e) {
+                        all.push(*e);
+                    }
+                }
+                all
+            }
             // CR 731.3c: an effect that finds the new object a merged permanent became
             // finds all of them.
             // (A card revealed on top of its library again is still the one stored, CR 401.6.)
@@ -2311,13 +2332,7 @@ impl Game {
                 s.count() as i64
             }),
             Value::ManaSpent => self.cast_info(ctx).map_or(0, |c| c.mana_spent.len() as i64),
-            // The number chosen, paid or noted by the linked ability (CR 607.2e, 607.2g),
-            // or else by any of the source's abilities.
-            Value::Chosen => self
-                .linked_choice(ctx)
-                .and_then(|c| c.number)
-                .or_else(|| ctx.source.and_then(|s| self.obj(s).choices.number))
-                .unwrap_or(0) as i64,
+            Value::Chosen => self.chosen_number(ctx).unwrap_or(0) as i64,
             Value::TimesKicked => self.cast_info(ctx).map_or(0, |c| c.times_kicked as i64),
             Value::Speed(r) => self
                 .eval_player(r, ctx)

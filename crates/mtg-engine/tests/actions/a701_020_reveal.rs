@@ -634,3 +634,72 @@ fn revealed_cards_put_back_on_top_in_any_order_become_new_objects() {
     }
     assert_eq!(library_zone_changes(&t, from), 0);
 }
+
+/// The cards revealed so far this turn, each with the player who revealed it.
+fn reveals(t: &TestGame) -> Vec<(PlayerId, ObjectId)> {
+    all_events(t)
+        .iter()
+        .filter_map(|e| match e {
+            Event::Custom {
+                name,
+                player: Some(p),
+                obj: Some(o),
+                ..
+            } if name == mtg_engine::reveal::REVEALED => Some((*p, *o)),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn the_cards_a_keywords_rule_says_to_reveal_are_revealed() {
+    cr!("701.20a", "701.44a", "701.48a", "702.38a", "702.60a");
+    for card in [
+        "River Herald Scout",
+        "Eyetwitch",
+        "Surging Flame",
+        "Glowering Rogon",
+    ] {
+        supported(card);
+    }
+    // River Herald Scout: "When this creature enters, it explores."
+    let mut t = TestGame::new(2);
+    let giant = t.library_top(P0, "Hill Giant");
+    t.enter(P0, "River Herald Scout");
+    t.resolve_all();
+    assert_eq!(reveals(&t), vec![(P0, giant)], "explore");
+    // Eyetwitch: "When this creature dies, learn.", for a Lesson card.
+    let mut t = TestGame::new(2);
+    let lesson = (*mtg_engine::card::card("Environmental Sciences")).clone();
+    let lesson = t.custom(P0, lesson, Zone::Outside(P0));
+    t.hand(P0, "Forest");
+    let eyetwitch = t.battlefield(P0, "Eyetwitch");
+    t.g.destroy(eyetwitch, None);
+    t.settle();
+    t.answer(P0, DecisionKind::Option, Answer::Index(2));
+    t.resolve_all();
+    assert!(t.in_hand(P0, "Environmental Sciences"));
+    assert_eq!(reveals(&t), vec![(P0, lesson)], "learn");
+    // Surging Flame has ripple 4.
+    let mut t = TestGame::new(2);
+    t.lands(P0, "Mountain", 2);
+    t.library_top(P0, "Opt");
+    let mut top: Vec<_> = ["Forest", "Shock", "Hill Giant", "Grizzly Bears"]
+        .iter()
+        .map(|name| (P0, t.library_top(P0, name)))
+        .collect();
+    top.reverse();
+    let flame = t.hand(P0, "Surging Flame");
+    t.cast(P0, flame).target(P1).go();
+    t.settle();
+    t.answer_yes(P0, true);
+    t.resolve_all();
+    assert_eq!(reveals(&t), top, "ripple");
+    // Glowering Rogon has amplify 1.
+    let mut t = TestGame::new(2);
+    let crawler = t.hand(P0, "Canopy Crawler");
+    t.answer_choose(P0, &[Entity::Object(crawler)]);
+    let rogon = t.enter(P0, "Glowering Rogon");
+    assert_eq!(t.counters(rogon, counters::PLUS1), 1);
+    assert_eq!(reveals(&t), vec![(P0, crawler)], "amplify");
+}

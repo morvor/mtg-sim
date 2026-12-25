@@ -629,7 +629,7 @@ fn planeswalking_to_and_away_from_planes() {
 
 #[test]
 fn planeswalking_away_from_several_face_up_planes() {
-    cr!("901.11c");
+    cr!("901.11c", "701.20a");
     supported("Spatial Merging");
     let mut t = planechase_game(2, false);
     let deck = add_planar_deck(
@@ -653,6 +653,19 @@ fn planeswalking_away_from_several_face_up_planes() {
     let mut up = face_up_names(&t);
     up.sort();
     assert_eq!(up, vec!["Krosa", "Tazeem"]);
+    let revealed: Vec<ObjectId> =
+        t.g.turn_events
+            .iter()
+            .filter_map(|e| match e {
+                mtg_engine::events::Event::Custom { name, obj, .. }
+                    if name == mtg_engine::reveal::REVEALED =>
+                {
+                    *obj
+                }
+                _ => None,
+            })
+            .collect();
+    assert_eq!(revealed, deck[2..5]);
     // The phenomenon revealed on the way went to the bottom.
     assert_eq!(
         name_of(&t, *planechase::planar_deck(&t.g, P0).last().unwrap()),

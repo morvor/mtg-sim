@@ -105,9 +105,10 @@ impl Agent for AssistedAgent {
     }
 }
 
-/// Whether `p` can take `action` now and complete it, if the others do their part: tried on a copy of the game, first
-/// with the engine's default choices, then with the cheapest ones, then with those and every
-/// optional cost paid, then with another player's help (assist), then with a few random ones.
+/// Whether `p` can take `action` now and complete it, if the others do their part: tried on a
+/// copy of the game, first with the engine's default choices, then with the cheapest ones,
+/// then with those and every optional cost paid, then with another player's help (assist),
+/// then with a few random ones.
 pub fn can_take(g: &Game, p: PlayerId, action: &Action) -> bool {
     match action {
         Action::Pass | Action::Concede => return true,
