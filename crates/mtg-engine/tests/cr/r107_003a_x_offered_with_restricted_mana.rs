@@ -4,7 +4,7 @@
 
 use crate::r601_audit_common::*;
 use mtg_engine::decision::Answer;
-use mtg_engine::object::CastMethod;
+use mtg_engine::object::{CastMethod, Zone};
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
 use mtg_engine::*;
@@ -134,6 +134,50 @@ fn mana_of_any_type_pays_for_x() {
     let drain = t.g.current(drain);
     t.cast(P0, drain).target(P1).go();
     assert_eq!(offered_x_max(&t, P0), Some(3));
+}
+
+/// Nor is the greatest X unknown where only such mana pays for the colored symbols: P0 casts P1's
+/// Primordial Hydra ({X}{G}{G}) with five lands that don't make green mana ("mana of any type can
+/// be spent", "you may spend mana as though it were mana of any color", "you may spend colorless
+/// mana as though ...", "you may spend mana from snow sources as though ...").
+#[test]
+fn an_x_is_offered_where_other_mana_pays_for_the_colored_symbols() {
+    cr!("107.3a", "118.14", "601.2h", "609.4b");
+    interp!("default-numbers");
+    for (card, land) in [
+        ("Hostage Taker", "Island"),
+        ("Hurl Through Hell", "Island"),
+        ("Abstruse Appropriation", "Wastes"),
+        ("Draugr Necromancer", "Snow-Covered Swamp"),
+    ] {
+        let mut t = with_lands(&[(land, 5)]);
+        let hydra = t.battlefield(P1, "Primordial Hydra");
+        t.g.add_counters(Entity::Object(hydra), "+1/+1", 1, None);
+        match card {
+            "Hostage Taker" => {
+                t.answer_targets(P0, &[Entity::Object(hydra)]);
+                t.enter(P0, card);
+            }
+            "Draugr Necromancer" => {
+                t.battlefield(P0, card);
+                t.g.destroy(hydra, None);
+            }
+            _ => {
+                t.battlefield(P0, "Omniscience");
+                let spell = t.hand(P0, card);
+                let cast = t.cast(P0, spell).method(CastMethod::Free);
+                cast.target(hydra).go();
+            }
+        }
+        t.resolve_all();
+        let hydra = t.g.current(hydra);
+        assert_eq!(t.zone(hydra), Zone::Exile, "{card}");
+        t.cast(P0, hydra).go();
+        assert_eq!(offered_x_max(&t, P0), Some(3), "{card}");
+        t.resolve_all();
+        let hydra = t.g.current(hydra);
+        assert_eq!(t.counters(hydra, "+1/+1"), 3, "{card}");
+    }
 }
 
 /// Where X can't be 0, a spell can be cast only with the mana its least X needs: Drain Life's

@@ -119,10 +119,11 @@ pub(crate) fn spell_x_feasible(
 }
 
 /// Whether the total cost of the spell `id` with `n` as its X could be paid (an optimistic
-/// check): with mana (only what may be spent on X on that), and with what convoke, improvise
-/// and delve could pay of it, which help pay the total cost determined with X (CR 702.51a,
-/// 702.126a, 702.66a; Chord of Calling's, Whir of Invention's and Logic Knot's rulings), as
-/// when checking whether a spell can be cast (`Game::can_begin_cast_checking`).
+/// check): with mana (only what may be spent on X on that; mana of any type where a permission
+/// says so, CR 609.4b, 118.14), and with what convoke, improvise and delve could pay of it,
+/// which help pay the total cost determined with X (CR 702.51a, 702.126a, 702.66a; Chord of
+/// Calling's, Whir of Invention's and Logic Knot's rulings), as when checking whether a spell can
+/// be cast (`Game::can_begin_cast_checking`).
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn spell_x_cost_payable(
     g: &Game,
@@ -144,13 +145,14 @@ pub(crate) fn spell_x_cost_payable(
     let ways = g.total_cost_ways(p, id, chars, opt, x, extra);
     ways.into_iter().any(|w| {
         let costs = g.raised_to_minimum_total(p, id, chars, opt, x, &w.cost);
-        costs.into_iter().any(|mut cost| {
+        costs.into_iter().any(|cost| {
             let before = generic(&cost);
-            crate::kw::payable_otherwise(g, p, id, chars, &opt.method, &mut cost);
+            let cost = g.with_other_ways_of_paying(p, id, chars, opt, cost);
             let x_left = crate::payment_rules::x_left(w.x_left, before, generic(&cost));
             // ("Spend only black mana on X.")
             let on_x = g.spend_on_x(p, id, chars, opt, x_left);
-            g.can_pay_cost_optimistic_on_x(p, &cost, Some(id), chars, &pay, on_x)
+            let terms = opt.permission.as_ref();
+            g.can_pay_spell_cost_in(p, &cost, id, chars, terms, &pay, on_x)
         })
     })
 }

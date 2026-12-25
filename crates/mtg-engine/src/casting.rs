@@ -1577,7 +1577,7 @@ impl Game {
 
     /// What's left to pay with mana of `cost`, a total cost of casting `card` with `opt`, as
     /// the other ways of spending mana and paying that apply to the spell could leave it.
-    fn with_other_ways_of_paying(
+    pub(crate) fn with_other_ways_of_paying(
         &self,
         p: PlayerId,
         card: ObjectId,
@@ -4851,6 +4851,21 @@ impl Game {
         ctx.x = x as i32;
         ctx.x_defined = x > 0;
         ctx.cost_of = Some(crate::rule_statics::payment::CostOf::Spell);
+        self.can_pay_spell_cost_in(p, cost, card, chars, perm, &ctx, on_x)
+    }
+
+    /// [`Self::can_pay_spell_cost_with_terms`], with the parts' values read in `ctx`.
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn can_pay_spell_cost_in(
+        &self,
+        p: PlayerId,
+        cost: &Cost,
+        card: ObjectId,
+        chars: &Characteristics,
+        perm: Option<&crate::permissions::CastPermission>,
+        ctx: &Ctx,
+        on_x: Option<crate::mana::XSpend>,
+    ) -> bool {
         let terms = perm.map(|c| &c.terms);
         let any_color: Vec<ManaType> = terms
             .and_then(|t| t.spend_type_as_any_color)
@@ -4862,7 +4877,7 @@ impl Game {
             cost,
             Some(card),
             chars,
-            &ctx,
+            ctx,
             &any_color,
             snow,
             false,
