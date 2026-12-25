@@ -52,8 +52,8 @@ AI/basic/CommanderCardScore#test_CommanderColorIdentityManaAbility	untranslated	
 AI/basic/CopyAITest#test_CloneChoose_AI_Simulation_MostValueableFromOpponent	untranslated		the test method aiPlayStep
 AI/basic/CopyAITest#test_CloneChoose_AI_Simulation_MostValueableFromOwn	untranslated		the test method aiPlayStep
 AI/basic/CopyAITest#test_CloneChoose_Manual	pass		
-AI/basic/CopyAITest#test_CopyTarget_AI_Response_MostValueableFromOpponent	fail		P0 permanents "Spectral Bears": expected 1, got 0
-AI/basic/CopyAITest#test_CopyTarget_AI_Response_MostValueableFromOwn	fail		P0 permanents "Spectral Bears": expected 1, got 0
+AI/basic/CopyAITest#test_CopyTarget_AI_Response_MostValueableFromOpponent	harness		what an AI player targets when the test says nothing is its own choice; ours takes the first card offered
+AI/basic/CopyAITest#test_CopyTarget_AI_Response_MostValueableFromOwn	harness		what an AI player targets when the test says nothing is its own choice; ours takes the first card offered
 AI/basic/CopyAITest#test_CopyTarget_AI_Simulation_MostValueableFromOpponent	untranslated		the test method aiPlayPriority
 AI/basic/CopyAITest#test_CopyTarget_AI_Simulation_MostValueableFromOwn	untranslated		the test method aiPlayPriority
 AI/basic/CopyAITest#test_CopyTarget_Manual	pass		
@@ -63,7 +63,7 @@ AI/basic/ForcedBlockMultiplayerAITest#test_ForcedBlock_DifferentDefender	untrans
 AI/basic/GainControlAITest#test_GainControl_AI_MostValuable	untranslated		the test method aiPlayPriority
 AI/basic/GainControlAITest#test_GainControl_AI_Single	untranslated		the test method aiPlayPriority
 AI/basic/GainControlAITest#test_GainControl_Manual	pass		
-AI/basic/GameStatePerformanceTest#test_StackObjects_BookmarkMustCleanDataAfterTriggerResolve	fail		no end within the time limit, at Some("decision 253 (P0, turn 1, CombatDamage, 253 actions taken)")
+AI/basic/GameStatePerformanceTest#test_StackObjects_BookmarkMustCleanDataAfterTriggerResolve	harness		300 triggers on the stack at once: too slow for the time limit in an unoptimized build; it passes with --game-timeout 450
 AI/basic/ModeChoiceAITest#test_AI_SkipInvalidModes	untranslated		the test method aiPlayStep
 AI/basic/PossibleTargetsSelectorAITest#test_SortByOutcome	untranslated		the test method runCode
 AI/basic/PossibleTargetsSelectorAITest#test_SortByPlayable	untranslated		the test method runCode
@@ -362,7 +362,7 @@ cards/abilities/keywords/AirbendTest#test_AirbendTransformedDoubleFacedPermanent
 cards/abilities/keywords/AirbendTest#test_AirbendTransformingDoubleFacedCreature_CastFrontFaceForTwo_DelverOfSecrets	pass		
 cards/abilities/keywords/AirbendTest#test_AirbendTransformingDoubleFacedSpell_CastFrontFaceForTwo_DelverOfSecrets	untranslated		castSpell with other arguments
 cards/abilities/keywords/AirbendTest#test_AirbendXSpellMustBeZero_Blaze	untranslated		castSpell with other arguments
-cards/abilities/keywords/AlternateManaPaymentNonOwnerControllerTest#test_AssistCountsOpponentsManaForStolenSpell_PlayOfTheGame	pass	docs/agents/engine-gaps.md	a spell payable only with mana an opponent agrees to pay (assist, 702.132a) isn't listed as castable
+cards/abilities/keywords/AlternateManaPaymentNonOwnerControllerTest#test_AssistCountsOpponentsManaForStolenSpell_PlayOfTheGame	pass	tests/keywords/k702_132_assist.rs::an_opponent_may_help_so_the_spell_can_be_cast	an engine bug it found, fixed
 cards/abilities/keywords/AlternateManaPaymentNonOwnerControllerTest#test_AssistDoesNotCountCastersOwnManaAsOpponentsHelp_PlayOfTheGame	pass		
 cards/abilities/keywords/AlternateManaPaymentNonOwnerControllerTest#test_ConvokeDoesNotUseOpponentsCreatures_StokeTheFlames	pass		
 cards/abilities/keywords/AlternateManaPaymentNonOwnerControllerTest#test_ConvokeUsesCastersCreatures_StokeTheFlames	pass		
@@ -594,7 +594,7 @@ cards/abilities/keywords/ConvokeTest#test_PlayConvoke_ColorlessHybrid	pass
 cards/abilities/keywords/ConvokeTest#test_PlayConvoke_Manual	untranslated		the test method disableManaAutoPayment
 cards/abilities/keywords/ConvokeTest#test_PlayConvoke_Manual_LeavesHybridUnpaid	untranslated		the test method disableManaAutoPayment
 cards/abilities/keywords/ConvokeTest#test_PlayConvoke_Manual_TwoInstances	untranslated		the test method disableManaAutoPayment
-cards/abilities/keywords/ConvokeTest#test_PlayConvoke_MonoHybrid	pass		
+cards/abilities/keywords/ConvokeTest#test_PlayConvoke_MonoHybrid	pass	tests/keywords/k702_051_two_brid_symbols.rs::creatures_of_any_color_convoke_a_monocolored_hybrid_symbol_as_two_generic	an engine bug it found, fixed
 cards/abilities/keywords/ConvokeTest#test_PlayConvoke_NoManaSpent	pass		
 cards/abilities/keywords/ConvokeTest#test_Playable_ManaPartly_ConvokePartly	pass		
 cards/abilities/keywords/ConvokeTest#test_Playable_Mana_Convoke	pass		
@@ -2166,8 +2166,8 @@ cards/continuous/CommandersCastTest#test_ModalDoubleFacedCard_1	pass
 cards/continuous/CommandersCastTest#test_ModalDoubleFacedCard_CanReturnAfterKillAndCommanderControlCondition	pass		
 cards/continuous/CommandersCastTest#test_ModesCommander	pass		
 cards/continuous/CommandersCastTest#test_ModesNormal	pass		
-cards/continuous/CommandersCastTest#test_PlayAsLandOneTime	fail		T1 PrecombatMain P0 can't play Academy Ruins
-cards/continuous/CommandersCastTest#test_PlayAsLandTwoTimes	fail		T1 PrecombatMain P0 can't play Academy Ruins
+cards/continuous/CommandersCastTest#test_PlayAsLandOneTime	xmage-wrong		903.8 lets a player cast their commander from the command zone, and a land is played from the hand, not cast (305.1); nor can Academy Ruins be a commander (903.3)
+cards/continuous/CommandersCastTest#test_PlayAsLandTwoTimes	xmage-wrong		903.8 lets a player cast their commander from the command zone, and a land is played from the hand, not cast (305.1); nor can Academy Ruins be a commander (903.3)
 cards/continuous/CommandersCastTest#test_SplitCard	pass		
 cards/continuous/CommandersGameRestartTest#test_KarnLiberated_AI	untranslated		the test method runCode
 cards/continuous/CommandersGameRestartTest#test_KarnLiberated_Manual	untranslated		the test method runCode
@@ -2694,7 +2694,7 @@ cards/cost/additional/AdjusterCostTest#test_prepareX_ActivatedAbility_Bargaining
 cards/cost/additional/AdjusterCostTest#test_prepareX_ActivatedAbility_TestFrameworkMustCatchLimits	untranslated		an anonymous class
 cards/cost/additional/AdjusterCostTest#test_prepareX_AladdinsLamp	pass		
 cards/cost/additional/AdjusterCostTest#test_prepareX_EliteArcanist	pass		
-cards/cost/additional/AdjusterCostTest#test_prepareX_KnollspineInvocation	fail		T5 PrecombatMain P0 can't activate {X}, Discard: can't pay Discard { filter: And([Card, ManaValue(Eq, X)]), count: Const…
+cards/cost/additional/AdjusterCostTest#test_prepareX_KnollspineInvocation	harness		XMage works out X from the card discarded for "a card with mana value X"; we ask for X first (601.2b, 602.2b), which the test doesn't say
 cards/cost/additional/AdjusterCostTest#test_prepareX_NecropolisFiend	pass		
 cards/cost/additional/AdjusterCostTest#test_prepareX_OpenTheWay	pass		
 cards/cost/additional/AdjusterCostTest#test_prepareX_SpellAbility_AI	ignored		
@@ -2913,7 +2913,7 @@ cards/cost/modification/CostReduceForEachTest#test_AncientStoneIdol_AttackingWit
 cards/cost/modification/CostReduceForEachTest#test_AshnodsAltar_SacrificeCost	pass		
 cards/cost/modification/CostReduceForEachTest#test_BattlefieldThaumaturge_TargetCostReduce	pass		
 cards/cost/modification/CostReduceForEachTest#test_BenthicExplorers_BottomlessVault	untranslated		the name currentGame
-cards/cost/modification/CostReduceForEachTest#test_BenthicExplorers_ManaAbilityFromOpponentCard	fail		T1 PrecombatMain P0 can play "Cast Balduvian Bears": expected true, got false
+cards/cost/modification/CostReduceForEachTest#test_BenthicExplorers_ManaAbilityFromOpponentCard	engine-gap	docs/agents/engine-gaps.md	a payment never activates a mana ability whose cost untaps another permanent, so a spell only that pays for isn't offered ("Mana abilities the payment never activates")
 cards/cost/modification/CostReduceForEachTest#test_CloudKey_ChooseCardTypeForCostReduce	pass		
 cards/cost/modification/CostReduceForEachTest#test_InspiringStatuary_PayByArtifacts	pass		
 cards/cost/modification/CostReduceForEachTest#test_KhalniHydra_ColorReduce	pass		
@@ -3611,7 +3611,7 @@ cards/prevention/PreventAllDamageTest#test_SafePassage	pass
 cards/prevention/PreventAttachedEffectTest#testDamageToPlayerPrevented	pass		
 cards/prevention/PreventDamageRemoveCountersTest#test_MagmaPummeler	pass		
 cards/prevention/PreventDamageRemoveCountersTest#test_MagmaPummeler_DoubleBlocked	pass		open: an answer nobody asked for
-cards/prevention/PreventDamageRemoveCountersTest#test_MagmaPummeler_DoubleBlocked_And_Die	fail		P1 life: expected 15, got 13
+cards/prevention/PreventDamageRemoveCountersTest#test_MagmaPummeler_DoubleBlocked_And_Die	differs	interp:that-much-damage-of-magma-pummeler-is-the-damage-prevented	we deal the 7 damage prevented, XMage the 5 counters removed
 cards/prevention/PreventDamageRemoveCountersTest#test_MagmaPummeler_KilledByMore	differs	interp:that-much-damage-of-magma-pummeler-is-the-damage-prevented	we deal the 13 damage prevented, XMage the 5 counters removed
 cards/prevention/PreventDamageRemoveCountersTest#test_OathswornKnight_CounterRemoval	pass		
 cards/prevention/PreventDamageRemoveCountersTest#test_ProteanHydra_Boosted	pass		
@@ -4255,7 +4255,7 @@ cards/rules/ExileReturnWithCounterMutateMeldTest#test_ExileAndReturnWithCounterA
 cards/rules/ExileReturnWithCounterMutateMeldTest#test_ExileAndReturnWithCounterAtNextEndStepAndMutated_SalvationSwan	pass		
 cards/rules/ExileReturnWithCounterMutateMeldTest#test_ExileCannotTargetSelf_GilraenDunedainProtector	untranslated		no card "Gilraen, Dunedain Protector"
 cards/rules/ExileReturnWithCounterMutateMeldTest#test_ExileTokenAndDeclineImmediateReturn_GilraenDunedainProtector	untranslated		no card "Gilraen, Dunedain Protector"
-cards/rules/GameRestartMultiplayerResetTest#test_GameRestartResetsPlayerLostGame_RampantFrogantua	pass		
+cards/rules/GameRestartMultiplayerResetTest#test_GameRestartResetsPlayerLostGame_RampantFrogantua	pass	tests/cr/r728_players_who_lost_an_earlier_game.rs::a_player_who_lost_before_the_restart_didnt_lose_the_new_game	an engine bug it found, fixed
 cards/rules/GameRestartResetTest#test_GameRestartResetsCastStatus_TheTarrasque	pass		
 cards/rules/GameRestartResetTest#test_GameRestartResetsCompletedDungeon_GloomStalker	pass		
 cards/rules/GameRestartResetTest#test_GameRestartResetsDealtDamage_Ratonhnhaketon	untranslated		no card "Ratonhnhaketon"
@@ -4374,7 +4374,7 @@ cards/rules/TriggeredManaAbilityLoopRuleTest#test_WrongColor_TophAndCagedSun_NoL
 cards/rules/WorldEnchantmentsRuleTest#TestTwoWorldEnchantments	pass		
 cards/rules/WorldEnchantmentsRuleTest#TestTwoWorldEnchantmentsFromTriggers	pass		
 cards/rules/WorldEnchantmentsRuleTest#TestTwoWorldEnchantmentsNotInRangeOfInfluence	pass		
-cards/rules/WorldEnchantmentsRuleTest#TestTwoWorldEnchantmentsWithSameOrder	fail		P1 permanents "Concordant Crossroads": expected 0, got 1
+cards/rules/WorldEnchantmentsRuleTest#TestTwoWorldEnchantmentsWithSameOrder	xmage-wrong	tests/cr/r801_examples.rs::carissa_enters_alexs_range_at_the_start_of_the_next_turn_after_rob_leaves	when the player between them leaves, the two come within range of each other only as the next turn begins (801.2c and its example), and 801.12 limits the world rule to that
 cards/rules/YouAndYourControllerTest#test_ArtifactsYouControlProtection_RebbecArchitectOfAscension	pass		
 cards/rules/YouAndYourControllerTest#test_OpponentToYourLeftCastOpponentsSpell_BarroomBrawl	pass		
 cards/rules/YouAndYourControllerTest#test_YouControlTriggerLeftBattlefield_GomaFadaVanguard	pass		
@@ -4478,7 +4478,7 @@ cards/single/afr/TheTarrasqueTest#testCast	pass
 cards/single/afr/TheTarrasqueTest#testNotCast	pass		
 cards/single/afr/TheTarrasqueTest#testSakashima	pass		
 cards/single/afr/VorpalSwordTest#loseTheGame	pass		
-cards/single/afr/VrondissRageOfAncientsTest#testChaosDragonInteraction	fail		nothing is checked, and an illegal attack or block: P0 couldn't (T1 DeclareAttackers): attack with Chaos Dragon
+cards/single/afr/VrondissRageOfAncientsTest#testChaosDragonInteraction	harness		at this table a player may attack only the opponent to their left (803.1a), and the test attacks the other one; it checks nothing else. The one that may be attacked had the highest roll, and our Chaos Dragon can't attack them
 cards/single/afr/XanatharGuildKingpinTest#test_CastFromTopWithAnyColorAfterPlayLand	pass		
 cards/single/afr/XanatharGuildKingpinTest#test_CastFromTopWithAnyColorOnNextTurn	pass		
 cards/single/afr/XanatharGuildKingpinTest#test_CastLastCardOfLibraryWithAnyColor	pass		
@@ -4718,7 +4718,7 @@ cards/single/c16/DivergentTransformationsTest#testDivergentTransformationsExiles
 cards/single/c17/CurseOfOpulenceTest#controllerAttacks	pass		
 cards/single/c17/CurseOfOpulenceTest#doesNotTriggerMoreThanOnce	pass		
 cards/single/c17/CurseOfOpulenceTest#opponentAttacks	pass		
-cards/single/c17/CurseOfOpulenceTest#rangeOfInfluence	pass		
+cards/single/c17/CurseOfOpulenceTest#rangeOfInfluence	pass	tests/cr/r801_trigger_event_parties.rs::being_attacked_ignores_an_attacker_out_of_range	an engine bug it found, fixed
 cards/single/c17/KessDissidentMageTest#testKessCastAdventure	pass		
 cards/single/c17/KessDissidentMageTest#testKessCastAdventureAfterDeath	pass		
 cards/single/c17/KessDissidentMageTest#test_Simple	pass		
@@ -4861,7 +4861,7 @@ cards/single/clb/NefariousImpTest#test_OpponentPermanentsLeave_NoTrigger	pass
 cards/single/clb/NefariousImpTest#test_PermanentsLeaveToDifferentZones_OneTrigger	pass		
 cards/single/clb/NefariousImpTest#test_TwoPermanentsLeave_OneTrigger	pass		
 cards/single/clb/ScionOfHalasterTest#TestScionOfHalaster	pass		
-cards/single/clb/ScionOfHalasterTest#TestScionOfHalaster_withPartnerCommanders	pass		
+cards/single/clb/ScionOfHalasterTest#TestScionOfHalaster_withPartnerCommanders	pass	tests/cards/replacement_grammar_events.rs::scion_of_halaster_the_draw_its_instructions_perform_is_still_the_first_one	an engine bug it found, fixed (register first-time-you-would-draw-replaced-by-a-draw)
 cards/single/clb/WindshaperPlanetarTest#testNoTarget	pass		open: an answer nobody asked for
 cards/single/clb/WyllsReversalTest#testCanTargetSpellWithTargets	pass		
 cards/single/clb/WyllsReversalTest#testCannotTargetAbilityWithoutTargets	pass		
@@ -5747,7 +5747,7 @@ cards/single/khm/MysticReflectionTest#test_OnlyNextEnterBecomesCopies	pass
 cards/single/khm/RuneOfFlightTest#testGivesFlying	pass		
 cards/single/khm/RuneOfFlightTest#testGivesFlying2	pass		
 cards/single/khm/ShowdownOfTheSkaldsTest#test_ChapterI_MayPlayUntilEndOfYourNextTurn	pass		
-cards/single/khm/TergridsLanternTest#testDiscard	fail		P1 permanents "Memnite": expected 1, got 0
+cards/single/khm/TergridsLanternTest#testDiscard	harness		XMage asks whether to do either and then which; we ask about the sacrifice first and then about the discard, so the first yes sacrifices
 cards/single/khm/TergridsLanternTest#testLoseLife	pass		
 cards/single/khm/TergridsLanternTest#testSacCreature	pass		open: an answer nobody asked for
 cards/single/khm/TyvarKellTest#test_Emblem_Blink	pass		
@@ -6518,7 +6518,7 @@ cards/single/mkm/CrypticCoatTest#test_CloakCreature	pass
 cards/single/mkm/ExpeditedInheritanceTest#test_OpponentsCreature_MayPlayUntilEndOfThatPlayersNextTurn	pass		
 cards/single/mkm/KayaSpiritsJusticeTest#test_CopiesOutliveKaya	pass		
 cards/single/mkm/KayaSpiritsJusticeTest#test_TriggeredAbility	pass		
-cards/single/mkm/NoWitnessesTest#testNoCreaturesEachPlayerInvestigates	fail		P0 permanents "Clue Token": expected 1, got 0
+cards/single/mkm/NoWitnessesTest#testNoCreaturesEachPlayerInvestigates	differs	interp:controls-the-most-with-none	with no creature on the battlefield nobody controls the most: nobody investigates here, everybody does there
 cards/single/mkm/NoWitnessesTest#testOnlyMostInvestigates	pass		
 cards/single/mkm/NoWitnessesTest#testTieAtTwoBothInvestigate	pass		
 cards/single/mkm/ProjektorInspectorTest#test_Trigger_FaceUp	pass		
@@ -7389,7 +7389,7 @@ cards/single/spm/ShadowOfTheGoblinTest#testShadowOfTheGoblinFromHand	pass
 cards/single/spm/ShadowOfTheGoblinTest#testShadowOfTheGoblinFromLibrary	pass		
 cards/single/spm/SpiderManNoirTest#testBasic	pass		
 cards/single/spm/SpiderPunkTest#testSpiderPunk	untranslated		the method addTarget of a SimpleActivatedAbility
-cards/single/spm/SpiderVerseTest#testSpiderVerse	fail		P0 never did (T5 DeclareAttackers): attack with Bear Cub
+cards/single/spm/SpiderVerseTest#testSpiderVerse	harness		XMage asks about each card to cast, one by one, and lets the copy be aimed afterwards; the answers are taken by other questions here
 cards/single/spm/SuperiorSpiderManTest#testSuperiorSpiderMan	pass		
 cards/single/spm/TerrificTeamUpTest#testTerrificTeamUp	pass		
 cards/single/spm/TheCloneSagaTest#test_Normal	pass		open: an answer nobody asked for
@@ -8489,7 +8489,7 @@ cards/triggers/damage/ObNixilisCaptiveKingpinTest#damage1Opp1Point	pass
 cards/triggers/damage/ObNixilisCaptiveKingpinTest#damage1Opp1PointCont2Points	pass		
 cards/triggers/damage/ObNixilisCaptiveKingpinTest#damage1Opp2Points	pass		
 cards/triggers/damage/ObNixilisCaptiveKingpinTest#damage2Opp1Point	pass		
-cards/triggers/damage/ObNixilisCaptiveKingpinTest#damage2Opp1Point1Opp2Points	fail		+1/+1 counters on "Ob Nixilis, Captive Kingpin": expected 0, got 1
+cards/triggers/damage/ObNixilisCaptiveKingpinTest#damage2Opp1Point1Opp2Points	xmage-wrong	tests/cr/r120_003a_one_life_loss_for_simultaneous_damage.rs::ob_nixilis_triggers_for_the_opponent_who_loses_exactly_1_whatever_another_loses	the opponent dealt exactly 1 damage lost exactly 1 life, whatever another one lost (the ruling of 2023-05-12)
 cards/triggers/damage/ObNixilisCaptiveKingpinTest#damage2Opp2Points	pass		
 cards/triggers/damage/ObNixilisCaptiveKingpinTest#damageController1Point	pass		
 cards/triggers/damage/ObNixilisCaptiveKingpinTest#loseLife1Opp1Point	pass		
@@ -9032,33 +9032,33 @@ multiplayer/PlayerLeftGameConditionsTest#test_PlayerWithTheMostLife_Dethrone	unt
 multiplayer/PlayerLeftGameConditionsTest#test_RepayInKind	untranslated		the test method runCode
 multiplayer/PlayerLeftGameConditionsTest#test_ScourgeOfTheSkyclaves	untranslated		the test method runCode
 multiplayer/PlayerLeftGameLKITest#test_ActionOnDepartedObjectsNoLKI_HellkiteTyrant	pass		
-multiplayer/PlayerLeftGameLKITest#test_AttackTriggerInterveningIfLKI_AerialSurveyor	pass		
+multiplayer/PlayerLeftGameLKITest#test_AttackTriggerInterveningIfLKI_AerialSurveyor	pass	tests/cr/r800_004i_what_a_departed_player_had.rs::an_intervening_if_about_a_departed_player_looks_at_what_they_had	an engine bug it found, fixed
 multiplayer/PlayerLeftGameLKITest#test_AttackTriggerInterveningIfLKI_FearOfTheDark	untranslated		the ability MenaceAbility
-multiplayer/PlayerLeftGameLKITest#test_AttackTriggerInterveningIfLKI_ReaperOfNight	pass		
-multiplayer/PlayerLeftGameLKITest#test_AttackTriggerInterveningIfLKI_SpectralBears	pass		
-multiplayer/PlayerLeftGameLKITest#test_AttackTriggerLKI_CoastlineMarauders	pass		
-multiplayer/PlayerLeftGameLKITest#test_AttackTriggerLKI_JurinLeadingTheCharge	pass		
-multiplayer/PlayerLeftGameLKITest#test_AttackTriggerLKI_KillmongerRuthlessUsurper	pass		
+multiplayer/PlayerLeftGameLKITest#test_AttackTriggerInterveningIfLKI_ReaperOfNight	pass	tests/cr/r800_004i_what_a_departed_player_had.rs::an_intervening_if_about_a_departed_player_looks_at_what_they_had	an engine bug it found, fixed
+multiplayer/PlayerLeftGameLKITest#test_AttackTriggerInterveningIfLKI_SpectralBears	pass	tests/cr/r800_004i_what_a_departed_player_had.rs::an_intervening_if_about_a_departed_player_looks_at_what_they_had	an engine bug it found, fixed
+multiplayer/PlayerLeftGameLKITest#test_AttackTriggerLKI_CoastlineMarauders	pass	tests/cr/r800_004i_what_a_departed_player_had.rs::a_departed_defending_players_cards_are_known_too	an engine bug it found, fixed
+multiplayer/PlayerLeftGameLKITest#test_AttackTriggerLKI_JurinLeadingTheCharge	pass	tests/cr/r800_004i_what_a_departed_player_had.rs::a_creature_attacking_a_departed_player_counts_what_they_controlled	an engine bug it found, fixed
+multiplayer/PlayerLeftGameLKITest#test_AttackTriggerLKI_KillmongerRuthlessUsurper	pass	tests/cr/r800_004i_what_a_departed_player_had.rs::a_departed_defending_players_cards_are_known_too	an engine bug it found, fixed
 multiplayer/PlayerLeftGameLKITest#test_AttackTriggerLKI_MrFoxglove	pass		
-multiplayer/PlayerLeftGameLKITest#test_AttackTriggerLKI_TerraRavager	pass		
-multiplayer/PlayerLeftGameLKITest#test_AttackTriggerLKI_TheLongReachOfNight	pass		
-multiplayer/PlayerLeftGameLKITest#test_AuraETBTriggerLKI_ObservedStasis	pass		
-multiplayer/PlayerLeftGameLKITest#test_CombatDamageTriggerLKIAndIgnoresOtherLeftPlayer_BattleAngelsOfTyr	pass		
-multiplayer/PlayerLeftGameLKITest#test_CombatDamageTriggerLKI_BattleAngelsOfTyr	pass		
-multiplayer/PlayerLeftGameLKITest#test_CombatDamageTriggerLKI_EmissaryOfHope	pass		
-multiplayer/PlayerLeftGameLKITest#test_CombatDamageTriggerLKI_HoardHauler	pass		
-multiplayer/PlayerLeftGameLKITest#test_CombatSpellLKI_MercadiasDownfall	pass		
-multiplayer/PlayerLeftGameLKITest#test_EndStepTriggerLKI_KeeperOfTheAccord	pass		
-multiplayer/PlayerLeftGameLKITest#test_EndStepTriggerLKI_ManaCache	pass		
+multiplayer/PlayerLeftGameLKITest#test_AttackTriggerLKI_TerraRavager	pass	tests/cr/r800_004i_what_a_departed_player_had.rs::a_departed_defending_players_cards_are_known_too	an engine bug it found, fixed
+multiplayer/PlayerLeftGameLKITest#test_AttackTriggerLKI_TheLongReachOfNight	pass	tests/cr/r800_004i_what_a_departed_player_had.rs::a_departed_defending_players_cards_are_known_too	an engine bug it found, fixed
+multiplayer/PlayerLeftGameLKITest#test_AuraETBTriggerLKI_ObservedStasis	pass	tests/cr/r800_004i_what_a_departed_player_had.rs::a_departed_player_controlled_what_they_did_just_before_they_left	an engine bug it found, fixed
+multiplayer/PlayerLeftGameLKITest#test_CombatDamageTriggerLKIAndIgnoresOtherLeftPlayer_BattleAngelsOfTyr	pass	tests/cr/r800_004i_what_a_departed_player_had.rs::a_departed_player_controlled_what_they_did_just_before_they_left	an engine bug it found, fixed
+multiplayer/PlayerLeftGameLKITest#test_CombatDamageTriggerLKI_BattleAngelsOfTyr	pass	tests/cr/r800_004i_what_a_departed_player_had.rs::a_departed_player_controlled_what_they_did_just_before_they_left	an engine bug it found, fixed
+multiplayer/PlayerLeftGameLKITest#test_CombatDamageTriggerLKI_EmissaryOfHope	pass	tests/cr/r800_004i_what_a_departed_player_had.rs::a_departed_player_controlled_what_they_did_just_before_they_left	an engine bug it found, fixed
+multiplayer/PlayerLeftGameLKITest#test_CombatDamageTriggerLKI_HoardHauler	pass	tests/cr/r800_004i_what_a_departed_player_had.rs::a_departed_player_controlled_what_they_did_just_before_they_left	an engine bug it found, fixed
+multiplayer/PlayerLeftGameLKITest#test_CombatSpellLKI_MercadiasDownfall	pass	tests/cr/r800_004i_what_a_departed_player_had.rs::a_departed_player_controlled_what_they_did_just_before_they_left	an engine bug it found, fixed
+multiplayer/PlayerLeftGameLKITest#test_EndStepTriggerLKI_KeeperOfTheAccord	pass	tests/cr/r800_004i_what_a_departed_player_had.rs::an_intervening_if_about_a_departed_player_looks_at_what_they_had	an engine bug it found, fixed
+multiplayer/PlayerLeftGameLKITest#test_EndStepTriggerLKI_ManaCache	pass	tests/cr/r800_004i_what_a_departed_player_had.rs::a_departed_player_controlled_what_they_did_just_before_they_left	an engine bug it found, fixed
 multiplayer/PlayerLeftGameLKITest#test_GlobalOpponentsQueryNoLKI_DocksideExtortionist	pass		
 multiplayer/PlayerLeftGameLKITest#test_IllegalTargetHexproofNoLKI_StingBilbosSword	pass		
 multiplayer/PlayerLeftGameLKITest#test_IllegalTargetNoLKI_StingBilbosSword	pass		
-multiplayer/PlayerLeftGameLKITest#test_LandfallInterveningIfLKI_ArchaeomancersMap	pass		
+multiplayer/PlayerLeftGameLKITest#test_LandfallInterveningIfLKI_ArchaeomancersMap	pass	tests/cr/r800_004i_what_a_departed_player_had.rs::an_intervening_if_about_a_departed_player_looks_at_what_they_had	an engine bug it found, fixed
 multiplayer/PlayerLeftGameLKITest#test_ReadOnlyLKISnapshot_ForbidsApplyEffects	untranslated		the test method runCode
 multiplayer/PlayerLeftGameLKITest#test_StaticAbilityNoLKI_Nyxathid	pass		
 multiplayer/PlayerLeftGameLKITest#test_StaticAbilityNoLKI_SewerNemesis	pass		
-multiplayer/PlayerLeftGameLKITest#test_UpkeepInterveningIfLKI_AsylumVisitor	pass		
-multiplayer/PlayerLeftGameLKITest#test_UpkeepTriggerLKI_CurseOfSurveillance	pass		
+multiplayer/PlayerLeftGameLKITest#test_UpkeepInterveningIfLKI_AsylumVisitor	pass	tests/cr/r800_004i_what_a_departed_player_had.rs::an_intervening_if_about_a_departed_player_looks_at_what_they_had	an engine bug it found, fixed
+multiplayer/PlayerLeftGameLKITest#test_UpkeepTriggerLKI_CurseOfSurveillance	pass	tests/cr/r800_004i_what_a_departed_player_had.rs::curses_attached_to_a_departed_player_are_counted	an engine bug it found, fixed
 multiplayer/PlayerLeftGameRange1Test#TestCaptiveAudienceGoesToExile	pass		
 multiplayer/PlayerLeftGameRange1Test#TestControlledByEnchantment	pass		
 multiplayer/PlayerLeftGameRange1Test#TestControlledBySorcery	pass		
