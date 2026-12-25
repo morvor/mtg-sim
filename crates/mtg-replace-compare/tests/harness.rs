@@ -69,6 +69,7 @@ fn the_sides_agree_where_the_rules_are_plain() {
         "cards_drawn_instead_of_life_gained_for_lifelink",
         // (A choice between effects the reference sees no difference between isn't one.)
         "discard_with_two_madness_abilities",
+        "circle_of_solace_and_a_creature_of_every_type",
     ] {
         agrees(name);
     }
@@ -609,9 +610,7 @@ fn the_sides_agree_on_damage_from_several_sources() {
         "palisade_giant_then_torbran_for_a_blocked_trampler",
         "torbran_then_palisade_giant_for_a_blocked_trampler",
         "torbran_for_a_blockers_damage_then_palisade_giant",
-        "arc_lightning_with_palisade_giant_then_torbran",
         "arc_lightning_with_torbran_then_palisade_giant",
-        "two_sources_damage_with_palisade_giant_then_torbran",
         "mending_hands_and_phytohydra_for_three_blockers",
         "phytohydra_and_mending_hands_for_three_blockers",
         "mending_hands_on_palisade_giant_for_three_attackers",
@@ -624,6 +623,38 @@ fn the_sides_agree_on_damage_from_several_sources() {
         "earthquake_with_effects_on_each_recipients_damage",
     ] {
         agrees(name);
+    }
+    // Ours looks at the damage that may be dealt to something else instead first, and asks about
+    // it in that order: only the questions differ.
+    for (name, dealt) in [
+        ("arc_lightning_with_palisade_giant_then_torbran", vec![5]),
+        (
+            "two_sources_damage_with_palisade_giant_then_torbran",
+            vec![4, 5],
+        ),
+    ] {
+        let s = scenarios::all().into_iter().find(|s| s.name == name);
+        let mut found = Vec::new();
+        for c in compare_records(&scenarios::run(&s.unwrap())) {
+            match &c.status {
+                Status::Trivial => continue,
+                Status::Disagree(findings) if c.reading.is_some() => {
+                    let questions = findings.iter().all(|f| f.kind == "decision");
+                    assert!(questions, "{name}: {findings:?}");
+                }
+                status => assert!(matches!(status, Status::Agree), "{name}: {status:?}"),
+            }
+            let (mut ours, mut theirs) = (c.ours, c.theirs);
+            ours.sort();
+            theirs.sort();
+            assert_eq!(ours, theirs, "{name}");
+            found.extend(ours.iter().filter_map(|n| match n {
+                N::Damage { amount, .. } => Some(*amount),
+                _ => None,
+            }));
+        }
+        found.sort();
+        assert_eq!(found, dealt, "{name}");
     }
 }
 

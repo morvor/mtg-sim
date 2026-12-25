@@ -293,13 +293,12 @@ fn color(s: &str) -> Option<r::Color> {
 }
 
 pub fn chars(o: &ObjSnap) -> Chars {
-    // Changeling: every creature type (CR 702.73a).
-    let changeling = o.keywords.iter().any(|k| k == "changeling")
-        || o.texts.iter().any(|t| t.starts_with("Changeling"));
+    // Changeling (CR 702.73a), Maskwood Nexus.
+    let every_type = o.every_creature_type || o.texts.iter().any(|t| t.starts_with("Changeling"));
     Chars {
         name: o.name.clone(),
         types: o.types.iter().filter_map(|t| card_type(t)).collect(),
-        subtypes: if changeling {
+        subtypes: if every_type {
             let mut v = o.subtypes.clone();
             for t in &mtg_engine::types::subtype_lists().creature {
                 if !v.contains(t) {

@@ -2792,9 +2792,26 @@ pub fn all() -> Vec<Scenario> {
             },
         },
         Scenario {
+            name: "circle_of_solace_and_a_creature_of_every_type",
+            mirrors: "Maskwood Nexus makes Grizzly Bears a Goblin, too",
+            run: |t| {
+                t.battlefield(P1, "Maskwood Nexus");
+                let bears = t.battlefield(P1, "Grizzly Bears");
+                let types = &mtg_engine::types::subtype_lists().creature;
+                let goblin = types.iter().position(|x| x == "Goblin").unwrap_or(0);
+                t.answer(P0, DecisionKind::Option, Answer::Index(goblin));
+                let circle = t.enter(P0, "Circle of Solace");
+                t.lands(P0, "Plains", 2);
+                t.activate(P0, circle, 0, &[]).expect("it's activated");
+                t.resolve_all();
+                t.g.deal_damage_batch(vec![(bears, pl(P0), 2)], false);
+            },
+        },
+        Scenario {
             name: "arc_lightning_with_palisade_giant_then_torbran",
             mirrors: "reading 32: one source's damage redirected to what it deals damage itself",
-            run: |t| arc_lightning_with_palisade_giant(t, &[1]),
+            // (What P0 is dealt is asked about first, then what the Giant is dealt itself.)
+            run: |t| arc_lightning_with_palisade_giant(t, &[0, 1]),
         },
         Scenario {
             name: "arc_lightning_with_torbran_then_palisade_giant",
@@ -2808,8 +2825,10 @@ pub fn all() -> Vec<Scenario> {
                 let giant = t.battlefield(P0, "Palisade Giant");
                 t.battlefield(P1, "Torbran, Thane of Red Fell");
                 let [a, b] = ["Goblin Piker", "Hill Giant"].map(|c| t.battlefield(P1, c));
-                pick(t, P0, 1);
-                pick(t, P0, 1);
+                // Of the Hill Giant's damage to P0, of the Piker's, and of what it deals the Giant.
+                for i in [1, 0, 1] {
+                    pick(t, P0, i);
+                }
                 let events = vec![(a, o(giant), 1), (b, pl(P0), 2), (a, pl(P0), 2)];
                 t.g.deal_damage_batch(events, false);
             },
