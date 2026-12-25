@@ -530,6 +530,10 @@ pub struct PlayerView {
     /// The objects in the command zone this player owns (commanders, emblems, ...).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub command: Vec<ObjectView>,
+    /// The companion this player revealed, for as long as it's outside the game (CR 103.2b,
+    /// 702.139a): it stays revealed there.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub companion: Option<ObjectView>,
     pub lands_played_this_turn: u32,
     pub land_plays: u32,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -621,6 +625,10 @@ fn player_view(g: &Game, viewer: Viewer, p: PlayerId) -> PlayerView {
             .collect(),
         exile: owned(&g.exile),
         command: owned(&g.command),
+        companion: g
+            .companion_of(p)
+            .filter(|c| mtg_engine::reveal::is_revealed(g, *c))
+            .map(|c| object_view(g, viewer, c)),
         lands_played_this_turn: pl.lands_played_this_turn,
         land_plays: pl.land_plays,
         max_hand_size: pl.max_hand_size,

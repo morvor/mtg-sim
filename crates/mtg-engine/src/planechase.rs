@@ -484,16 +484,19 @@ fn planeswalk_away_and_to(
     } else {
         // Reveal until `n` plane cards are revealed; the rest go to the bottom.
         let mut others: Vec<ObjectId> = Vec::new();
+        let mut revealed: Vec<ObjectId> = Vec::new();
         for id in planar_deck(g, p) {
             if to.len() >= n {
                 break;
             }
+            revealed.push(id);
             if card_is(g.obj(id), CardType::Plane) {
                 to.push(id);
             } else {
                 others.push(id);
             }
         }
+        crate::reveal::reveal(g, p, &revealed, None);
         for id in &to {
             crate::variants::turn_face_up_in_command(g, *id);
             if is_grand_melee(g) {

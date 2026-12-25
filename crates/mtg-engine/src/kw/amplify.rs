@@ -83,16 +83,8 @@ impl KeywordRules for Amplify {
             // Revealing more cards only adds counters.
             _ => cands.clone(),
         };
-        for e in &revealed {
-            if let Some(o) = e.object() {
-                g.emit(crate::events::Event::Custom {
-                    name: "revealed".into(),
-                    player: Some(p),
-                    obj: Some(o),
-                    amount: 0,
-                });
-            }
-        }
+        let cards: Vec<ObjectId> = revealed.iter().filter_map(|e| e.object()).collect();
+        crate::reveal::reveal_in(g, p, &cards, Some(ctx));
         let total = n * revealed.len() as u32;
         if total > 0 {
             if let Some(em) = ctx.entering.as_mut() {

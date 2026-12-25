@@ -342,7 +342,8 @@ name for one's own.
   `mana_pool` (by type: `W`, `U`, `B`, `R`, `G`, `C`), `hand_count` and the `hand` cards
   the viewer may see, `library_count` and `library_known` (pairs of position from the
   top and card: a revealed top card, or the top card the viewer may look at),
-  `graveyard` (top first), `exile` and `command` (objects the player owns),
+  `graveyard` (top first), `exile` and `command` (objects the player owns), `companion`
+  (the one they revealed, while it's outside the game),
   `lands_played_this_turn`, `land_plays` (4294967295 when the number is unbounded:
   Fastbond's "any number of lands"), `max_hand_size`, `team`, designations
   (`monarch`, `initiative`, `citys_blessing`, `speed`, `ring_tempted`, `ring_bearer`,

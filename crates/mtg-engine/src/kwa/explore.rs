@@ -24,8 +24,9 @@ pub const REVEALED_LAND: i32 = 1;
 pub const REVEALED_NONLAND: i32 = 0;
 pub const REVEALED_NOTHING: i32 = -1;
 
-/// Has `obj` explore once (CR 701.44a–c).
-pub fn explore(g: &mut Game, obj: ObjectId, source: Option<ObjectId>) {
+/// Has `obj` explore once (CR 701.44a–c), for the spell or ability resolving in `ctx`.
+pub fn explore(g: &mut Game, obj: ObjectId, ctx: &Ctx) {
+    let source = ctx.source;
     let p = controller_or_last(g, obj);
     // "If a creature you control would explore, instead ..." (CR 614.1a)
     if g.replace_action(crate::ability::ReplaceableAction::Explore, p, Some(obj), 1)
@@ -42,7 +43,7 @@ pub fn explore(g: &mut Game, obj: ObjectId, source: Option<ObjectId>) {
             REVEALED_NOTHING
         }
         Some(card) => {
-            g.log(|g| format!("{p} reveals {} (explore)", g.describe(card)));
+            crate::reveal::reveal_in(g, p, &[card], Some(ctx));
             if g.obj(card).chars.is_land() {
                 g.move_object(card, Zone::Hand(p), MoveCause::Effect, Some(p));
                 REVEALED_LAND
@@ -82,7 +83,7 @@ impl KeywordActionRules for Explore {
             next_in_apnap_order(g, &mut remaining, ctx.source, "Choose which explores next")
         {
             for _ in 0..times {
-                explore(g, obj, ctx.source);
+                explore(g, obj, ctx);
             }
         }
     }

@@ -1555,3 +1555,93 @@ fn a_discarded_card_put_into_the_library_is_named_if_it_was_revealed() {
     assert!(discard(false, "Progenitus").contains("Progenitus"));
     assert!(!discard(true, "Grizzly Bears").contains("Grizzly Bears"));
 }
+
+#[test]
+fn a_card_a_creature_reveals_as_it_explores_is_shown_to_everyone() {
+    cr!("701.44a", "701.20a");
+    // River Herald Scout: "When this creature enters, it explores."
+    let mut t = TestGame::new(2);
+    t.g.event_feed.enable();
+    t.library_top(P0, "Hill Giant");
+    let before = t.g.event_feed.len();
+    t.enter(P0, "River Herald Scout");
+    t.answer_yes(P0, false);
+    t.resolve_all();
+    let events = t.g.event_feed.since(before);
+    let for_p1 = json(&describe_events(&t.g, Some(P1), &events));
+    assert!(for_p1.contains("P0 revealed Hill Giant"), "{for_p1}");
+    // It stays on top of the library, no longer revealed.
+    let top = *t.g.player(P0).library.last().unwrap();
+    assert_eq!(t.obj(top).chars.name, "Hill Giant");
+    let p1 = observe(&t.g, Some(P1));
+    assert!(p1.players[0].library_known.is_empty());
+}
+
+#[test]
+fn a_companion_is_shown_to_everyone_for_as_long_as_its_outside_the_game() {
+    cr!("103.2b", "702.139a", "701.20a");
+    ruling!(
+        "Lurrus of the Dream-Den",
+        "It remains revealed outside the game as the game begins."
+    );
+    let mut t = TestGame::new(2);
+    t.g.event_feed.enable();
+    let lurrus = t.custom(
+        P0,
+        (*mtg_engine::card::card("Lurrus of the Dream-Den")).clone(),
+        mtg_engine::object::Zone::Outside(P0),
+    );
+    let companion = |t: &TestGame| observe(&t.g, Some(P1)).players[0].companion.clone();
+    assert_eq!(companion(&t), None);
+    let before = t.g.event_feed.len();
+    assert!(mtg_engine::kw::companion::choose_companion(
+        &mut t.g, P0, lurrus
+    ));
+    t.g.flush_events();
+    let events = t.g.event_feed.since(before);
+    let for_p1 = json(&describe_events(&t.g, Some(P1), &events));
+    assert!(
+        for_p1.contains("P0 revealed Lurrus of the Dream-Den"),
+        "{for_p1}"
+    );
+    let shown = companion(&t).expect("the companion");
+    assert_eq!(shown.id, lurrus.0);
+    assert_eq!(shown.card.name.as_deref(), Some("Lurrus of the Dream-Den"));
+    // Put into the hand for {3}, it's a card in a hand like any other.
+    t.lands(P0, "Plains", 3);
+    t.set_step(P0, mtg_engine::turn::Step::PrecombatMain);
+    t.g.turn.priority = Some(P0);
+    let to_hand = mtg_engine::decision::SpecialAction::CompanionToHand { card: lurrus };
+    t.g.perform_action(P0, mtg_engine::decision::Action::Special(to_hand))
+        .unwrap();
+    assert!(t.in_hand(P0, "Lurrus of the Dream-Den"));
+    assert_eq!(companion(&t), None);
+    let p1 = observe(&t.g, Some(P1));
+    assert_eq!(p1.players[0].hand_count, 1);
+    assert!(p1.players[0].hand.is_empty());
+}
+
+#[test]
+fn goblin_games_numbers_are_hidden_until_every_player_has_chosen() {
+    cr!("101.4");
+    // "Each player hides at least one item, then all players reveal them simultaneously."
+    let mut t = TestGame::new(2);
+    let seen = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+    t.g.set_agent(P1, Box::new(Peeker(seen.clone())));
+    t.answer(
+        P0,
+        DecisionKind::Number,
+        mtg_engine::decision::Answer::Number(13),
+    );
+    t.lands(P0, "Mountain", 7);
+    let game = t.hand(P0, "Goblin Game");
+    t.set_step(P0, mtg_engine::turn::Step::PrecombatMain);
+    t.cast(P0, game).go();
+    t.resolve_all();
+    let seen = seen.lock().unwrap();
+    assert_eq!(seen.len(), 1, "P1 chose a number");
+    assert!(!seen[0].contains("chose 13"), "{}", seen[0]);
+    assert!(seen[0].contains("P0 chose secretly"), "{}", seen[0]);
+    // 20 - 13; and 20 - 3, then half of that, rounded up.
+    assert_eq!((t.life(P0), t.life(P1)), (7, 8));
+}
