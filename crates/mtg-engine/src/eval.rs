@@ -8,6 +8,7 @@ use crate::object::*;
 use crate::types::*;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
 /// Context for evaluating and resolving abilities.
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
@@ -156,6 +157,17 @@ pub struct Ctx {
     /// chosen (CR 601.2a, 601.2c), so it isn't a legal target where it is now.
     #[serde(default)]
     pub casting_card: Option<ObjectId>,
+    /// The characteristics `casting_card` would have as the spell it's considered as (CR
+    /// 601.3e), set while judging what that spell could target: a white Adventure of a blue
+    /// card is a white instant spell for protection and "can't be the target of ..." (see
+    /// `target_rules::source_is`).
+    #[serde(skip)]
+    pub casting_as: Option<Arc<Characteristics>>,
+    /// The targets judged are those of an activated ability that's only considered for
+    /// activation, so it isn't on the stack yet (CR 602.2a-b): "can't be the target of
+    /// activated abilities" (see `target_rules::is_spell_or_activated`).
+    #[serde(skip)]
+    pub activating: bool,
     /// Filters are evaluated to judge a target's legality, as it's chosen (CR 601.2c,
     /// 603.3d), changed (CR 115.7, 707.10c-e) or rechecked (CR 608.2b): a requirement
     /// about the target's current state ("Equipment attached to that creature") isn't

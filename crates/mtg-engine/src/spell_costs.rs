@@ -9,6 +9,7 @@ use crate::keywords::KeywordKind;
 use crate::object::*;
 use crate::types::*;
 use std::collections::HashSet;
+use std::sync::Arc;
 
 /// "for each target beyond the first" (strive): how many targets the spell `ctx.source`
 /// has beyond the first, once they're chosen (CR 601.2c); none before that.
@@ -228,11 +229,11 @@ fn depends_on_announcements(g: &Game, card: ObjectId, spec: &TargetSpec) -> bool
         || serde_json::to_string(&spec.what).map_or(true, depends)
 }
 
-/// The context `caster` chooses the targets of the spell `card` in, for a cost change whose
-/// context is `ctx`.
-fn targeting(g: &Game, card: ObjectId, caster: PlayerId, ctx: &Ctx) -> Ctx {
-    let mut spell = Ctx::new(Some(card), caster);
-    spell.casting_card = ctx.casting_card;
+/// The context `caster` chooses the targets of the spell `card` in, which has or would have the
+/// characteristics `chars`.
+fn targeting(g: &Game, card: ObjectId, caster: PlayerId, chars: &Characteristics) -> Ctx {
+    let chars = Arc::new(chars.clone());
+    let mut spell = crate::spell_preview::choosing_targets(g, caster, card, chars);
     let x = g.obj(card).stack.as_deref().and_then(|si| si.x);
     spell.x = x.unwrap_or(0);
     spell
@@ -252,7 +253,7 @@ fn could_target(
     ctx: &Ctx,
 ) -> bool {
     let caster = caster(ctx);
-    let spell = targeting(g, card, caster, ctx);
+    let spell = targeting(g, card, caster, chars);
     let specs = target_specs(g, card, chars, method, caster);
     specs.iter().any(|s| {
         g.legal_target_candidates(s, &spell, card)
@@ -276,7 +277,7 @@ pub(crate) fn most_targets(
 ) -> i64 {
     use crate::kw::spell_cost_grammar::{is_permanent_of_type, MANY};
     let caster = caster(ctx);
-    let mut spell = targeting(g, card, caster, ctx);
+    let mut spell = targeting(g, card, caster, chars);
     spell.cast = g.obj(card).stack.as_deref().map(|si| si.cast.clone());
     let counts = |e: &Entity| match (*e, t) {
         (Entity::Object(o), Some(t)) => o != card && is_permanent_of_type(g, o, t),

@@ -14,6 +14,7 @@ use crate::target_costs::TRIES;
 use crate::types::*;
 use crate::{Answer, Decision};
 use smol_str::SmolStr;
+use std::sync::Arc;
 
 /// `Event::Custom` name: the card `obj` was spliced onto the spell whose id is `amount`.
 pub const SPLICED: &str = "spliced";
@@ -27,7 +28,8 @@ pub(crate) type Spliceable = (ObjectId, Characteristics, Cost);
 /// The cards in `p`'s hand that can be spliced onto `spell` (CR 702.47a), the required
 /// choices (targets) of which are possible (CR 702.47b).
 pub(crate) fn spliceable(g: &Game, p: PlayerId, spell: ObjectId) -> Vec<Spliceable> {
-    let ctx = Ctx::new(Some(spell), p);
+    let as_spell = Arc::new(g.obj(spell).chars.clone());
+    let ctx = crate::spell_preview::choosing_targets(g, p, spell, as_spell);
     let mut out = Vec::new();
     for card in g.player(p).hand.iter().copied().filter(|c| *c != spell) {
         let chars = &g.obj(card).chars;

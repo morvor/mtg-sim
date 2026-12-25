@@ -2993,3 +2993,7 @@ Left by the review fixes of work item cr-update-2026-11 (Dec 12).
 - **A payment that takes many objects for mana that depends on them is planned slowly** (S, speed only; older; `mana_abilities.rs`,
   `fewer_objects`): it's planned again without each of them in turn. {50} with Squandered Resources and 27 lands takes 1.1 s in a debug build,
   {80} with 42 lands 9 s. Lands alike needn't each be left out.
+- **A modal activated ability is listed though none of its modes has a target** (S; older; `Game::can_activate`, `act.body.modal.is_some()`):
+  Pyramids ("{2}: Choose one — Destroy target Aura attached to a land. / The next time target land would be destroyed this turn, ...") with
+  {2} and no land; activating it is reversed (602.2b, 700.2a). Spells are judged by their modes (`can_begin_cast_checking`, `for_targets`).
+  Five other cards have only modes with targets: Goblin Cratermaker, Moxite Refinery, Phoenix Down, Phyrexian Splicer, Power Conduit.

@@ -11,9 +11,11 @@
 
 use crate::ability::*;
 use crate::casting::CastOption;
+use crate::eval::Ctx;
 use crate::game::{Affected, Game};
 use crate::object::*;
 use crate::types::*;
+use std::sync::Arc;
 
 /// The characteristics `card` would have as a spell `p` casts with `opt` (CR 601.3e).
 pub fn spell_characteristics(
@@ -75,6 +77,23 @@ pub fn spell_characteristics(
     crate::next_spell::spell_put_on_stack(&mut h, id, p);
     h.recompute();
     h.obj(id).chars.clone()
+}
+
+/// The context `p` would choose the targets of `card` in, cast as a spell with the
+/// characteristics `chars`. If it isn't one yet, it's judged as on the stack already (CR
+/// 601.2a, 601.2c), with those characteristics.
+pub(crate) fn choosing_targets(
+    g: &Game,
+    p: PlayerId,
+    card: ObjectId,
+    chars: Arc<Characteristics>,
+) -> Ctx {
+    let mut ctx = Ctx::new(Some(card), p);
+    if g.obj(card).zone != Zone::Stack {
+        ctx.casting_card = Some(card);
+        ctx.casting_as = Some(chars);
+    }
+    ctx
 }
 
 /// Whether a continuous effect that may apply to spells is in play: a static ability of a

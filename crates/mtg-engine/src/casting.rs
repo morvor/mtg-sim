@@ -11,6 +11,7 @@ use crate::mana::*;
 use crate::object::*;
 use crate::replacement::*;
 use crate::types::*;
+use std::sync::Arc;
 
 /// Why an action was illegal (the game state is rolled back, CR 734).
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -1196,7 +1197,9 @@ impl Game {
         targets: bool,
     ) -> bool {
         // Judged as the spell it would be on the stack (CR 601.3e).
-        let chars = crate::spell_preview::spell_characteristics(self, p, card, opt);
+        let chars = Arc::new(crate::spell_preview::spell_characteristics(
+            self, p, card, opt,
+        ));
         if !opt.any_time && !self.timing_allows_cast(p, card, &chars, opt) {
             return false;
         }
@@ -1212,10 +1215,7 @@ impl Game {
         }
         // Targets must be available. The card itself isn't among them: it's on the stack
         // as they're chosen (CR 601.2a, 601.2c).
-        let mut ctx = Ctx::new(Some(card), p);
-        if self.obj(card).zone != Zone::Stack {
-            ctx.casting_card = Some(card);
-        }
+        let ctx = crate::spell_preview::choosing_targets(self, p, card, chars.clone());
         let bodies: Vec<&Body> = chars
             .abilities
             .iter()
@@ -3585,6 +3585,7 @@ impl Game {
             |c: &Ctx| act.body.modal.is_some() || self.targets_possible(&act.body.targets, c, src);
         let mut ctx = Ctx::new(Some(src), p);
         ctx.link = a.link;
+        ctx.activating = true;
         if let Some(x) = least_x {
             ctx = with_x(&ctx, x);
         }
@@ -4090,6 +4091,7 @@ impl Game {
                         let mut c = ctx.clone();
                         c.x = *x as i32;
                         c.x_defined = true;
+                        c.activating = true;
                         let costs = self.ability_total_costs_with(
                             p,
                             src,

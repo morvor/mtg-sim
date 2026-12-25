@@ -2735,6 +2735,269 @@ fn a_spell_costs_less_for_every_target_it_could_have() {
     }
 }
 
+/// Whether P0 could cast the card `spell` of [`with_spell`] with `method`, checked by casting it.
+fn castable(mut t: TestGame, spell: ObjectId, method: &CastMethod) -> bool {
+    let listed = can_cast(&mut t, P0, spell, method.clone());
+    let cast = t.cast(P0, spell).method(method.clone()).try_go();
+    assert_eq!(cast.is_ok(), listed, "{cast:?}\n{}", t.dump_log());
+    listed
+}
+
+#[test]
+fn a_card_has_the_targets_of_the_spell_it_would_be() {
+    cr!("601.3e", "601.2c", "702.11d", "702.16b", "702.103b");
+    cr!("709.3a", "709.3b", "716.3a");
+    ruling!(
+        "Spite // Malice",
+        "The characteristics of the half you didn't cast are ignored while the spell is on the stack."
+    );
+    ruling!(
+        "Nyxborn Triton",
+        "On the stack, a spell with bestow is either a creature spell or an Aura spell. It's never both"
+    );
+    ruling!(
+        "Shanna, Sisay's Legacy",
+        "Spells your opponents control can target Shanna."
+    );
+    ruling!(
+        "Emrakul, the Aeons Torn",
+        "Emrakul can't be the target of colored Aura spells"
+    );
+    ruling!(
+        "Tetsuo Umezawa",
+        "it only applies to Aura spells when they are being cast"
+    );
+    let bestow = CastMethod::Keyword(keywords::KeywordKind::Bestow);
+    let (normal, half) = (CastMethod::Normal, CastMethod::Half);
+    for (spell, method, land, creature, can) in [
+        // A blue creature card; its Adventure Swift Spiral ({1}{W}), an instant: "Exile target
+        // nontoken creature. ..." Protection from blue, from creatures, from white.
+        ("Twining Twins", &half(1), "Plains", "Guma", true),
+        (
+            "Twining Twins",
+            &half(1),
+            "Plains",
+            "Beloved Chaplain",
+            true,
+        ),
+        ("Twining Twins", &half(1), "Plains", "Black Knight", false),
+        // Hexproof from white. Hexproof from black: Consign ({1}{U}) is blue, the card also black.
+        (
+            "Twining Twins",
+            &half(1),
+            "Plains",
+            "Knight of Malice",
+            false,
+        ),
+        (
+            "Consign // Oblivion",
+            &half(0),
+            "Island",
+            "Knight of Grace",
+            true,
+        ),
+        // {1}{G}{W} combined; Wax ({G}): "Target creature gets +2/+2 until end of turn."
+        // Protection from white, from black and from green.
+        ("Wax // Wane", &half(0), "Forest", "Black Knight", true),
+        ("Wax // Wane", &half(0), "Forest", "Mirran Crusader", false),
+        // Blue and black combined; Malice ({3}{B}): "Destroy target nonblack creature. ..."
+        ("Spite // Malice", &half(1), "Swamp", "Guma", true),
+        (
+            "Spite // Malice",
+            &half(1),
+            "Swamp",
+            "Mirran Crusader",
+            false,
+        ),
+        // Bestowed, it's an Aura spell and not a creature spell.
+        (
+            "Nyxborn Triton",
+            &bestow,
+            "Island",
+            "Beloved Chaplain",
+            true,
+        ),
+        ("Nyxborn Triton", &bestow, "Island", "Guma", false),
+        // "~ can't be the target of abilities your opponents control.", "... of black or red
+        // spells your opponents control.", "... of spells unless it attacked or blocked this
+        // turn.", "... of Aura spells."; "protection from spells that are one or more colors".
+        ("Murder", &normal, "Swamp", "Shanna, Sisay's Legacy", true),
+        ("Murder", &normal, "Swamp", "Fiendslayer Paladin", false),
+        ("Unsummon", &normal, "Island", "Fiendslayer Paladin", true),
+        ("Unsummon", &normal, "Island", "Lurker", false),
+        ("Unsummon", &normal, "Island", "Tetsuo Umezawa", true),
+        ("Claustrophobia", &normal, "Island", "Tetsuo Umezawa", false),
+        (
+            "Claustrophobia",
+            &normal,
+            "Island",
+            "Emrakul, the Aeons Torn",
+            false,
+        ),
+    ] {
+        let (t, card) = with_spell(&[land; 5], &[creature], &[], spell);
+        assert_eq!(castable(t, card, method), can, "{spell} for {creature}");
+    }
+    // "You and creatures you control have protection from the chosen card type." Expensive
+    // Taste ({2}{B}), the Adventure of a creature card: "Exile the top two cards of target
+    // opponent's library face down. ..."
+    use types::CardType;
+    for (chosen, can) in [(CardType::Creature, true), (CardType::Instant, false)] {
+        let (mut t, card) = with_spell(&["Swamp"; 3], &[], &[], "Decadent Dragon");
+        let i = CardType::ALL.iter().position(|c| *c == chosen).unwrap();
+        t.answer(P1, DecisionKind::Option, Answer::Index(i));
+        t.enter(P1, "Serra's Emissary");
+        assert_eq!(
+            castable(t, card, &half(1)),
+            can,
+            "protection from {chosen:?}"
+        );
+    }
+    // "This turn and next turn, creatures can't attack, and players and permanents can't be the
+    // targets of spells or activated abilities."
+    let lands = ["Plains", "Plains", "Swamp", "Swamp", "Swamp"];
+    for spell in ["Mind Rot", "Murder"] {
+        let (mut t, card) = with_spell(&lands, &["Hill Giant"], &[], spell);
+        assert!(can_cast(&mut t, P0, card, CastMethod::Normal));
+        cast_resolve(&mut t, P0, "Peace Talks", &[]);
+        assert!(!castable(t, card, &CastMethod::Normal), "{spell}");
+    }
+    // "... You and permanents you control gain hexproof from blue and from black until end of
+    // turn. ..." Expensive Taste is black, its card red.
+    let (mut t, card) = with_spell(&["Swamp"; 3], &[], &[], "Decadent Dragon");
+    assert!(can_cast(&mut t, P0, card, half(1)));
+    t.g.turn.priority = Some(P1);
+    cast_resolve(&mut t, P1, "Veil of Summer", &[]);
+    assert!(!castable(t, card, &half(1)));
+}
+
+#[test]
+fn a_spell_would_be_controlled_by_the_player_casting_it() {
+    cr!("109.5", "112.2", "601.2c", "702.16k");
+    ruling!(
+        "True-Name Nemesis",
+        "Protection from a player means that True-Name Nemesis has protection from each object controlled by that player."
+    );
+    // P0 may cast Doom Blade ("Destroy target nonblack creature") from P1's hand. Sen Triplets
+    // is black; True-Name Nemesis is the only possible target.
+    for (nemesis, chosen, can) in [
+        (P0, P1, true),
+        (P0, P0, false),
+        (P1, P1, true),
+        (P1, P0, false),
+    ] {
+        let (mut t, blade) = sen_triplets("Doom Blade");
+        t.lands(P0, "Swamp", 2);
+        t.answer_choose(nemesis, &[Entity::Player(chosen)]);
+        let id = t.enter(nemesis, "True-Name Nemesis");
+        assert_eq!(t.obj_now(id).choices.player, Some(chosen));
+        assert_eq!(
+            castable(t, blade, &CastMethod::Normal),
+            can,
+            "{nemesis:?}'s with protection from {chosen:?}"
+        );
+    }
+}
+
+/// Whether the first activated ability of `source` can be activated by P0, checked by
+/// activating it.
+fn activatable(mut t: TestGame, source: ObjectId) -> bool {
+    t.g.turn.priority = Some(P0);
+    let listed = t.g.legal_actions(P0).iter().any(
+        |a| matches!(a, mtg_engine::decision::Action::Activate { source: s, .. } if *s == source),
+    );
+    let activated = t.activate(P0, source, 0, &[]);
+    assert_eq!(activated.is_ok(), listed, "{activated:?}\n{}", t.dump_log());
+    listed
+}
+
+#[test]
+fn an_ability_has_the_targets_of_an_activated_ability() {
+    cr!("602.2a", "602.2b", "601.2c", "702.11d", "113.3b");
+    ruling!(
+        "Volatile Stormdrake",
+        "Volatile Stormdrake can't be the target of any activated or triggered abilities your opponents control."
+    );
+    ruling!(
+        "Peace Talks",
+        "Activated abilities contain a colon. They\u{2019}re generally written"
+    );
+    // "{T}: Destroy target tapped creature." The Drake has "hexproof from activated and
+    // triggered abilities".
+    for (creature, whose, can) in [
+        ("Hill Giant", P1, true),
+        ("Volatile Stormdrake", P1, false),
+        ("Volatile Stormdrake", P0, true),
+    ] {
+        let mut t = TestGame::new(2);
+        t.set_step(P0, Step::PrecombatMain);
+        let assassin = t.battlefield(P0, "Royal Assassin");
+        let id = t.battlefield(whose, creature);
+        t.g.tap(id);
+        t.settle();
+        assert_eq!(activatable(t, assassin), can, "{whose:?}'s {creature}");
+    }
+    // "{X}{U}{U}, {T}: Return target creature with mana value X to its owner's hand." The least
+    // X with a target is her own mana value 4, not the Drake's 2.
+    let mut t = TestGame::new(2);
+    t.set_step(P0, Step::PrecombatMain);
+    let linessa = t.battlefield(P0, "Linessa, Zephyr Mage");
+    t.lands(P0, "Island", 6);
+    t.battlefield(P1, "Volatile Stormdrake");
+    assert!(activatable(t, linessa));
+    // "... players and permanents can't be the targets of spells or activated abilities." "{T}:
+    // This creature deals 1 damage to any target."
+    for peace in [false, true] {
+        let mut t = TestGame::new(2);
+        t.set_step(P0, Step::PrecombatMain);
+        let sorcerer = t.battlefield(P0, "Prodigal Sorcerer");
+        if peace {
+            t.lands(P0, "Plains", 2);
+            cast_resolve(&mut t, P0, "Peace Talks", &[]);
+        }
+        assert_eq!(activatable(t, sorcerer), !peace);
+    }
+}
+
+#[test]
+fn a_cost_counts_the_targets_the_spell_could_have() {
+    cr!("601.2f", "601.3e", "702.47a");
+    ruling!(
+        "Shanna, Sisay's Legacy",
+        "Spells your opponents control can target Shanna."
+    );
+    interp!("castability-is-optimistic");
+    // Hate Mirage ({3}{R}): "Choose up to two target creatures you don't control. ..." Hinata,
+    // Dawn-Crowned: {1} less for each target; Killian, Ink Duelist: {2} less if it targets a
+    // creature. Fiendslayer Paladin "can't be the target of black or red spells your opponents
+    // control."
+    for (mine, theirs, lands) in [
+        ("Hinata, Dawn-Crowned", "Hill Giant", 3),
+        ("Hinata, Dawn-Crowned", "Fiendslayer Paladin", 4),
+        ("Killian, Ink Duelist", "Hill Giant", 2),
+        ("Killian, Ink Duelist", "Fiendslayer Paladin", 4),
+    ] {
+        for n in [lands - 1, lands] {
+            let mountains = times(n, "Mountain", &[mine]);
+            let can = listed(&mountains, &[theirs], &[], "Hate Mirage");
+            assert_eq!(can, n == lands, "{mine}, {theirs}, {n} Mountains");
+        }
+    }
+    // Horobi's Whisper ("... destroy target nonblack creature. Splice onto Arcane—Exile four
+    // cards from your graveyard.") spliced onto Kodama's Reach ({2}{G}) has a target, so Killian
+    // makes it cheaper: Shanna "can't be the target of abilities your opponents control."
+    let mine = ["Killian, Ink Duelist", "Forest"];
+    let theirs = ["Shanna, Sisay's Legacy"];
+    for (cards, can) in [(0, false), (4, true)] {
+        let (mut t, reach) = with_spell(&mine, &theirs, &["Horobi's Whisper"], "Kodama's Reach");
+        for _ in 0..cards {
+            t.graveyard(P0, "Memnite");
+        }
+        let castable = castable(t, reach, &CastMethod::Normal);
+        assert_eq!(castable, can, "{cards} cards");
+    }
+}
+
 #[test]
 fn an_arcane_spell_has_only_the_targets_a_card_could_give_it() {
     cr!("702.47a", "702.47b", "601.2c", "601.2f", "601.3");

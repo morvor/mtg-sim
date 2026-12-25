@@ -716,7 +716,7 @@ impl<'a> Board<'a> {
             TargetRestriction::SpellsOrActivatedAbilities => {
                 self.pre
                     .insert("can't be the target of spells or activated abilities".into());
-                crate::target_rules::is_spell_or_activated(g, item).then(all)
+                crate::target_rules::is_spell_or_activated(g, item, &Ctx::default()).then(all)
             }
         }
     }
@@ -865,7 +865,8 @@ impl<'a> Board<'a> {
                         Some(q) => hexproof_from.extend(q),
                         None => {
                             self.pre.insert("hexproof from [quality]".into());
-                            if crate::kw::hexproof::quality_stops(g, f, o, self.item) {
+                            let ctx = Ctx::new(None, self.ctl);
+                            if crate::kw::hexproof::quality_stops(g, f, o, self.item, &ctx) {
                                 hexproof_from.push("all".into());
                             }
                         }
@@ -989,7 +990,11 @@ impl<'a> Board<'a> {
                     let applies = match by {
                         TargetRestriction::Opponents => g.are_opponents(self.ctl, p),
                         TargetRestriction::SpellsOrActivatedAbilities => {
-                            crate::target_rules::is_spell_or_activated(g, self.item)
+                            crate::target_rules::is_spell_or_activated(
+                                g,
+                                self.item,
+                                &Ctx::default(),
+                            )
                         }
                         TargetRestriction::Sources(f) => g.matches(src, f, &Ctx::new(rs, rc)),
                         TargetRestriction::OpponentsSources(f) => {

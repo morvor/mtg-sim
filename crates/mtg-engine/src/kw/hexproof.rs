@@ -94,11 +94,11 @@ pub fn ability_quality(s: &str) -> Option<Filter> {
     })
 }
 
-/// Whether a hexproof quality describes the kind of an ability on the stack.
-fn describes_ability(f: &Filter) -> bool {
+/// Whether a hexproof quality names one of `kinds` of ability.
+fn names_ability(f: &Filter, kinds: &[&str]) -> bool {
     match f {
-        Filter::Custom(n) => n.as_str() == ACTIVATED_ABILITY || n.as_str() == TRIGGERED_ABILITY,
-        Filter::Or(v) | Filter::And(v) => v.iter().any(describes_ability),
+        Filter::Custom(n) => kinds.contains(&n.as_str()),
+        Filter::Or(v) | Filter::And(v) => v.iter().any(|f| names_ability(f, kinds)),
         _ => false,
     }
 }
@@ -106,11 +106,21 @@ fn describes_ability(f: &Filter) -> bool {
 /// Whether a "hexproof from [quality]" ability of `holder` stops the spell or ability
 /// `targeting` (the object on the stack, or the source of an ability not yet there) from
 /// targeting it (CR 702.11d): a spell with the quality, an ability from a source with the
-/// quality, or an ability that is itself of the kind the quality names.
-pub fn quality_stops(g: &Game, quality: &Filter, holder: ObjectId, targeting: ObjectId) -> bool {
+/// quality, or an ability that is itself of the kind the quality names. (`choosing`: the
+/// context its targets are chosen in.)
+pub fn quality_stops(
+    g: &Game,
+    quality: &Filter,
+    holder: ObjectId,
+    targeting: ObjectId,
+    choosing: &Ctx,
+) -> bool {
     let ctx = Ctx::new(Some(holder), g.obj(holder).controller);
-    if describes_ability(quality) {
+    if names_ability(quality, &[ACTIVATED_ABILITY, TRIGGERED_ABILITY]) {
+        if choosing.activating {
+            return names_ability(quality, &[ACTIVATED_ABILITY]);
+        }
         return g.obj(targeting).is_stack_ability() && g.matches(targeting, quality, &ctx);
     }
-    g.matches(g.ability_source_of(targeting), quality, &ctx)
+    crate::target_rules::source_is(g, targeting, quality, &ctx, choosing)
 }
