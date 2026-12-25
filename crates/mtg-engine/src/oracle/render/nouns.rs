@@ -1490,6 +1490,9 @@ impl Renderer<'_> {
                 let x = self.noun(inner, Num::One);
                 np.post.push(format!("other than {m} and {x}"));
             }
+            Filter::In(s) if self.one_of_those_chosen(s).is_some() => {
+                np.rel.push("that isn't one of them".into());
+            }
             other => {
                 let s = self.noun(other, Num::One);
                 np.rel.push(format!("that isn't {}", with_article(&s)));

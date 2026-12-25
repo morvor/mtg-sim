@@ -4014,6 +4014,9 @@ fn solve_with_life(
         planner.one_with_mana = one_with_mana;
         planner.most_sacrificed = most.or(spend.fed.most);
         planner.all_given_up = most.is_some();
+        if most.is_some() {
+            planner.steps_left /= 10;
+        }
         // (A limited search is shared among the mana abilities that cost mana.)
         if means.first.is_some() {
             planner.steps_left /= filters::MAX_FILTERS;
@@ -5077,8 +5080,7 @@ impl<'a> Planner<'a> {
         let Some(left) = self.sacrifices_left() else {
             return self.capacity_without(f, &|_| false);
         };
-        // At most `left` more permanents are sacrificed for their own mana: those that add
-        // the most.
+        // At most `left` more objects are given up for mana: those that add the most.
         let anew = |s: usize| self.sacrifices_anew(s);
         let base = self.capacity_without(f, &anew);
         let mut objs: Vec<ObjectId> = (0..self.sac.len())
@@ -5087,10 +5089,34 @@ impl<'a> Planner<'a> {
             .collect();
         objs.sort();
         objs.dedup();
-        let with = |o: ObjectId| self.capacity_without(f, &|s| anew(s) && self.sac[s].obj != o);
-        let mut more: Vec<usize> = objs.iter().map(|o| with(*o).saturating_sub(base)).collect();
-        more.sort_unstable_by(|a, b| b.cmp(a));
-        base + more.iter().take(left).sum::<usize>()
+        // (What each adds, and how many objects it gives up for that.)
+        let mut more: Vec<(usize, usize)> = Vec::new();
+        for o in objs {
+            let of_o = |s: &usize| anew(*s) && self.sac[*s].obj == o;
+            let once = |s: usize| self.sac[s].taps_self || self.sac[s].self_sac;
+            if (0..self.sac.len()).filter(of_o).all(once) {
+                let least = (0..self.sac.len()).filter(of_o).map(|s| self.gives_up(s));
+                let with = self.capacity_without(f, &|s| anew(s) && self.sac[s].obj != o);
+                more.push((with.saturating_sub(base), least.min().unwrap_or(1)));
+            } else {
+                // (Activated any number of times: Ashnod's Altar.)
+                more.extend((0..self.sac.len()).filter(of_o).map(|s| {
+                    let units = self.source_units[s].iter();
+                    let adds = units.filter(|&&u| self.open(u) && f(u)).count();
+                    (adds, self.gives_up(s))
+                }));
+            }
+        }
+        more.sort_by_key(|&(n, takes)| std::cmp::Reverse(n * 60 / takes));
+        let (mut left, mut capacity) = (left, base);
+        for (n, takes) in more {
+            if left == 0 {
+                break;
+            }
+            left = left.saturating_sub(takes);
+            capacity += n;
+        }
+        capacity
     }
 
     /// [`Planner::capacity_of`] without the sources `skip` leaves out.

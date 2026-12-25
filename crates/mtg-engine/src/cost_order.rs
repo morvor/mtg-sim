@@ -108,9 +108,11 @@ pub(crate) fn order_parts(instructions: &mut [Instruction<'_>]) {
     // What's tapped can still be sacrificed, exiled or returned for another part, but not the
     // other way around (CR 118.3): "tap two untapped creatures you control" and "sacrifice a
     // creature" can be paid with two creatures.
+    // (After {T}, whose permanent may otherwise be among those tapped.)
     let taps = |i: &Instruction<'_>| i.iter().all(|c| matches!(c, CostPart::TapUntapped { .. }));
-    if early.iter().any(taps) && !early.iter().all(taps) {
-        early.sort_by_key(|i| !taps(i));
+    if early.iter().any(taps) {
+        let itself = |i: &Instruction<'_>| i.iter().all(|c| matches!(c, CostPart::Tap));
+        early.sort_by_key(|i| if itself(i) { 0 } else { 2 - u8::from(taps(i)) });
     }
     // Counters of one kind before counters of any kind: removing "a counter" first could
     // take one that only the other part can use.
