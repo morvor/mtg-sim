@@ -556,7 +556,8 @@ fn a_player_can_concede_with_an_annihilator_trigger_on_the_stack() {
     t.g.advance();
     t.settle();
     assert!(t.has_lost(P1));
-    assert!(!theirs.iter().any(|l| t.on_battlefield(*l)));
+    // Their lands leave the game with them: they aren't sacrificed, nor exiled.
+    assert!(theirs.iter().all(|l| t.zone(*l) == Zone::Nowhere));
     t.resolve_all();
     assert_eq!(t.stack_len(), 0);
     assert!(t.on_battlefield(crusher));
