@@ -141,7 +141,8 @@ much life\" the player whose step it is and the one each instruction is done for
 \"Elf Warriors\" read alike; on no card that passes today does the one stand for the other. (\"Artifact creatures\", \"enchantment creatures\" and \"land creatures\" \
 are compared as one word, so they aren't \"artifacts and creatures\".)\n\
 - *What the text leaves to the rules.* The zone an ability functions from (the probe checks that one), whether it's a mana ability (CR 605.1) \
-and whether a replacement effect is a self-replacement effect (CR 614.15) aren't in the words, and the rendering doesn't say them.\n\
+or a characteristic-defining one (CR 604.3a), and whether a replacement effect is a self-replacement effect (CR 614.15) aren't in the words, \
+and the rendering doesn't say them.\n\
 - *Where a station card's power and toughness box is.* The box isn't in the Oracle text; only the reminder text \"It's an artifact creature at 4+\" \
 says it, and reminder text isn't compared. The compiler reads that number, and a station card without the reminder text gets the box in its last striation.\n\n\
 So a new card that passes still needs a test or a reading of its compiled form when it has one of these shapes.\n\n";
@@ -171,10 +172,10 @@ U.S.S. Farragut and The Wrath of Khan; Massimo, the Magician; Borg Incursion. Mi
 Devouring Rage; Vesuva; Biotransference; Deafening Silence; Gollum, Scheming Guide; Gamble. Missed, no hit at all: Crackdown \
 Construct (a zone the text doesn't name, CR 109.2) and Tempt with Glory (whom \"for each opponent who does\" counts; the \
 old reading would pass the round trip today).\n\
-- False positives: 48 of the 29,350 passing cards are flagged (0.16%); of 100 random ones (`--sample 100`) none or one, depending on the seed and on which cards pass. \
+- False positives: 48 of the 29,351 passing cards are flagged (0.16%); of 100 random ones (`--sample 100`) none or one, depending on the seed and on which cards pass. \
 All 48 were read and none is a misreading. Only the checks of the compiled ability can flag a passing card, so this \
 says nothing about the text level.\n\
-- Precision: 1,600 of the 3,193 mismatching cards are flagged, and most are probably only wordings. The first 100 were \
+- Precision: 1,600 of the 3,192 mismatching cards are flagged, and most are probably only wordings. The first 100 were \
 read, most by the listed difference alone, and no misreading was seen in them, after the ones found while writing the probe \
 were fixed: Arm the Cathars at the text level, the five cards of row 73 by the checks of the compiled ability. That is \
 not a precision: nobody has worked the list yet. Read from the top; the rank is worth more than the flag.\n\n";

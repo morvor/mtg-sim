@@ -8228,7 +8228,7 @@ impl Renderer<'_> {
                 let det = match (&p.count, p.up_to) {
                     _ if p.all => Det::Count("all".into()),
                     (Value::Const(1), false) => Det::A,
-                    (Value::Const(n), _) if *n >= 99 => Det::Count("any number of".into()),
+                    (Value::Const(n), true) if *n >= 99 => Det::Count("any number of".into()),
                     (Value::Const(n), false) if p.exactly => {
                         Det::Count(format!("exactly {}", number_word(*n)))
                     }
@@ -8466,6 +8466,12 @@ impl Renderer<'_> {
             other => self.top_cards(other, &p),
         };
         let look = if reveal { "reveal" } else { "look at" };
+        if matches!(take, Value::Const(0))
+            && !crate::dig_steps::in_place(rest_to)
+            && !(rest_to.zone == ZoneKind::Library && rest_to.position == LibraryPosition::Top)
+        {
+            return self.gap("where the cards looked at go");
+        }
         if only_look {
             return format!("look at {top}");
         }

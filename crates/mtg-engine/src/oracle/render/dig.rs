@@ -48,6 +48,19 @@ impl Renderer<'_> {
                     d.push_str(" {opt:under your control}");
                 }
             }
+            // "Put that card onto the battlefield attached to that creature."
+            if let Some(a) = &to.attached_to {
+                let a = self.sel(a, super::players::Case::Obj);
+                d.push_str(&format!(" attached to {a}"));
+            }
+            if to.face_down
+                || to.transformed
+                || to.flipped
+                || to.noted_counters
+                || !to.with_mods.is_empty()
+            {
+                d.push_str(&self.gap("how a dig puts a card onto the battlefield"));
+            }
             let c = self.with_counters_text(&to.with_counters, many);
             d.push_str(&c);
         }
@@ -98,6 +111,7 @@ impl Renderer<'_> {
                     && matches!(filter, Filter::Any)
                     && each_of.is_empty()
                     && !*reveal
+                    && !*up_to
                 {
                     let d = self.dig_destination(to, false);
                     return if self.in_as_player {

@@ -709,8 +709,8 @@ pub(crate) fn is_solved(c: &Condition) -> bool {
 }
 
 pub(crate) fn is_changeling_cda(a: &Ability) -> bool {
-    matches!(&a.kind, AbilityKind::Static(s) if s.is_cda && matches!(&s.effect,
-        StaticEffect::Continuous { mods, .. } if mods.len() == 1 && matches!(mods[0], Modification::AllCreatureTypes)))
+    matches!(&a.kind, AbilityKind::Static(s) if s.is_cda && s.condition.is_none() && matches!(&s.effect,
+        StaticEffect::Continuous { affected: Filter::Source, mods } if matches!(mods.as_slice(), [Modification::AllCreatureTypes])))
 }
 
 /// "~ saddles Mounts and crews Vehicles as though its power were two greater.": one
@@ -1452,7 +1452,15 @@ impl<'a> Renderer<'a> {
             let s = r.choose_unmentioned_targets(s);
             r.define_stored_x(s)
         });
-        let s = where_x_self_pronoun(&s, self_named);
+        let mut s = where_x_self_pronoun(&s, self_named);
+        // What's divided among the targets is announced with them (CR 601.2d).
+        if b.targets.iter().any(|t| t.divide.is_some())
+            && !["divide", "Distribute", "distribute"]
+                .iter()
+                .any(|w| s.contains(w))
+        {
+            s.push_str(&self.gap("a division among targets"));
+        }
         // "Choose any number of target creatures. Each of those creatures gains persist
         // until end of turn.": several targets of one instruction named first (as they're
         // chosen, CR 601.2c), then referred to. (Only for wordings without markup: the

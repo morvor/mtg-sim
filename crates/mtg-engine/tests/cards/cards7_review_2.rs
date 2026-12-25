@@ -481,6 +481,36 @@ fn autumns_veil_and_display_of_dominance_stop_spells_not_abilities_of_spells() {
 }
 
 #[test]
+fn what_a_spells_trigger_targets_became_the_target_of_an_ability() {
+    // The same distinction in trigger conditions. Labyrinth Guardian: "When ~ becomes the
+    // target of a spell, sacrifice it."; Loki: "Whenever a player or permanent becomes the
+    // target of an ability you control, draw a card."; Supernatural Rescue: "When you cast
+    // this spell, tap up to two target creatures you don't control."
+    cr!("112.1", "113.3c", "603.2");
+    let mut t = TestGame::new(2);
+    let guardian = t.battlefield(P0, "Labyrinth Guardian");
+    let loki = t.battlefield(P1, "Loki, God of Mischief");
+    t.set_step(P1, Step::PrecombatMain);
+    t.lands(P1, "Plains", 7);
+    let strength = t.hand(P1, "Holy Strength");
+    t.cast(P1, strength).target(loki).go();
+    t.resolve_all();
+    assert_eq!(t.hand_size(P1), 0, "a spell is no ability");
+    let rescue = t.hand(P1, "Supernatural Rescue");
+    t.answer_targets(P1, &[Entity::Object(loki)]);
+    t.answer_targets(P1, &[Entity::Object(guardian)]);
+    t.cast(P1, rescue).go();
+    t.resolve_all();
+    assert!(t.on_battlefield(guardian), "{}", t.dump_log());
+    assert!(t.g.obj(guardian).tapped);
+    assert_eq!(t.hand_size(P1), 1);
+    let pacifism = t.hand(P1, "Pacifism");
+    t.cast(P1, pacifism).target(guardian).go();
+    t.resolve_all();
+    assert!(!t.on_battlefield(guardian), "a spell");
+}
+
+#[test]
 fn protection_is_about_the_source_of_an_ability_also_on_the_stack() {
     // Unlike "can't be the target of spells", "protection from [spells that are one or more
     // colors]" also stops the abilities of such a source: Supernatural Rescue's trigger is
@@ -2178,6 +2208,10 @@ fn misread_forms_of_cards_do_not_pass_the_round_trip() {
     let only_kicked = format!(r#""condition":{kicked},"distinct_from""#);
     let companion = r#"{"Custom":"dig:card with doctor's companion"}"#;
     let any_doctor = r#"{"Subtype":"Doctor"},"Spell""#;
+    let onto_battlefield = concat!(
+        r#""flipped":false,"noted_counters":false,"position":"Top","position_choice":[],"#,
+        r#""tapped":false,"transformed":false,"with_counters":[],"with_mods":[],"zone":"Battlefield""#,
+    );
     let forms: &[(&str, &str, &str, &str)] = &[
         (
             "the counter goes on her, not on the creature she copies",
@@ -2310,6 +2344,24 @@ fn misread_forms_of_cards_do_not_pass_the_round_trip() {
             "Benjamin Sisko, Besieged",
             r#""later_turn":false,"limit":null"#,
             r#""later_turn":false,"limit":1"#,
+        ),
+        (
+            "each card while it's on top, not one of them",
+            "The Lunar Whale",
+            r#""later_turn":false,"limit":null"#,
+            r#""later_turn":false,"limit":1"#,
+        ),
+        (
+            "as many as the player likes",
+            "The End",
+            r#""up_to":true"#,
+            r#""up_to":false"#,
+        ),
+        (
+            "face up",
+            "Auspicious Starrix",
+            &format!(r#""face_down":false,{onto_battlefield}"#),
+            &format!(r#""face_down":true,{onto_battlefield}"#),
         ),
     ];
     for (right, name, find, wrong) in forms {

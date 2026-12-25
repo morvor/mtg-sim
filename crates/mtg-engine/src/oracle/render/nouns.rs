@@ -633,9 +633,13 @@ impl Renderer<'_> {
             Filter::Colorless => np.colors.push("colorless".into()),
             Filter::Multicolored => np.colors.push("multicolored".into()),
             Filter::Monocolored => np.colors.push("monocolored".into()),
-            Filter::Permanent if np.kind == Some("commander") => {}
+            // A commander and a token on the battlefield are permanents.
+            Filter::Permanent if matches!(np.kind, Some("commander" | "token")) => {}
             Filter::Permanent => np.kind = Some("permanent"),
             Filter::PermanentCard => {
+                if np.kind == Some("commander") {
+                    np.status.push("commander".into());
+                }
                 np.permanent_card = true;
                 np.kind = Some("card");
             }
@@ -645,7 +649,12 @@ impl Renderer<'_> {
                 np.kind = Some("spell");
             }
             Filter::Spell | Filter::SpellOnStack => np.kind = Some("spell"),
-            Filter::Token => np.kind = Some("token"),
+            Filter::Token => {
+                if np.kind == Some("commander") {
+                    np.status.push("commander".into());
+                }
+                np.kind = Some("token");
+            }
             Filter::Card => {
                 if np.kind.is_none() {
                     np.kind = Some("card")

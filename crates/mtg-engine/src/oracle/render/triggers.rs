@@ -95,7 +95,11 @@ impl Renderer<'_> {
         // Saga chapters (CR 715.2b): "I — effect".
         if let TriggerCond::Custom(name) = &t.trigger {
             if let Some(nums) = chapter_numbers(name) {
-                if t.once_per_turn || t.do_once_per_turn || t.cant_be_countered {
+                if t.once_per_turn
+                    || t.do_once_per_turn
+                    || t.cant_be_countered
+                    || t.intervening_if.is_some()
+                {
                     return self.gap("terms of a chapter ability");
                 }
                 let body = self.body(&t.body);

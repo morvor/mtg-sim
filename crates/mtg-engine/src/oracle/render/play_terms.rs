@@ -490,6 +490,7 @@ fn casts_created_copy(e: &Effect) -> bool {
 /// word (`what`, `limit` and `until_another` are worded with the permission's object).
 fn unworded_effect_terms(t: &PlayTerms) -> Option<&'static str> {
     [
+        (t.while_on_top, "while on top"),
         (t.on_land.is_some(), "on land"),
         (t.any_owner, "any owner"),
         (t.cost_increase_each.is_some(), "cost increase for each"),
