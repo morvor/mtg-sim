@@ -54,6 +54,25 @@ fn an_amount_counts_the_graveyard_without_the_card_cast_from_it() {
     assert!(casts(&mut t, whisper));
 }
 
+/// The same where delve pays the rest: Gurmag Angler ({6}{B}), a Zombie cast from the graveyard
+/// with Gisa and Geralf. Each other black creature card there makes {B} with Crypt of Agadeem
+/// and is then exiled for {1}: four pay for it, not three and itself.
+#[test]
+fn an_amount_beside_delve_counts_no_card_being_cast() {
+    cr!("601.2a", "601.2g", "702.66a");
+    for (others, castable) in [(3, false), (4, true)] {
+        let mut t = main_phase();
+        t.battlefield(P0, "Gisa and Geralf");
+        t.battlefield(P0, "Crypt of Agadeem");
+        t.lands(P0, "Wastes", 2);
+        for _ in 0..others {
+            t.graveyard(P0, "Blood Pet");
+        }
+        let angler = t.graveyard(P0, "Gurmag Angler");
+        assert_eq!(casts(&mut t, angler), castable, "{others} others");
+    }
+}
+
 /// Deathbloom Ritualist ("Add X mana of any one color, where X is the number of creature cards
 /// in your graveyard.") and Gravecrawler ({B}, cast from the graveyard with a Zombie).
 #[test]
