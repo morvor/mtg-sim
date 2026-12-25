@@ -211,11 +211,16 @@ pub fn same_name_as_another(sel: &crate::ability::Sel) -> Option<crate::ability:
     ))
 }
 
-/// The "another [objects]" a [`same_name_as_another`] filter compares with, as written.
+/// The "another [objects]" a [`same_name_as_another`] filter compares with, as written;
+/// `None` if the filter isn't one that function makes.
 pub fn same_name_as_another_sel(name: &str) -> Option<crate::ability::Sel> {
     let json = name.strip_prefix(SAME_NAME_AS_ANOTHER)?;
-    let (_, sel): (crate::ability::Sel, crate::ability::Sel) = serde_json::from_str(json).ok()?;
-    Some(sel)
+    let both: (crate::ability::Sel, crate::ability::Sel) = serde_json::from_str(json).ok()?;
+    let crate::ability::Filter::Custom(made) = same_name_as_another(&both.1)? else {
+        return None;
+    };
+    let same = made.strip_prefix(SAME_NAME_AS_ANOTHER)? == serde_json::to_string(&both).ok()?;
+    same.then_some(both.1)
 }
 
 const SOURCE_OF_SLOT: &str = "basic_effects:source of the ability in target slot ";

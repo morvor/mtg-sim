@@ -616,7 +616,16 @@ impl Renderer<'_> {
                 } else if let Some(s) = self.shared_tail_union(v, Det::Bare) {
                     np.fixed = Some(s);
                 } else {
+                    // "Creature with trample or haste": the alternatives are of the type
+                    // said with them.
+                    let saved = self.default_head;
+                    if np.types.as_slice() == [CardType::Creature]
+                        && v.iter().all(|x| matches!(x, Filter::HasKeyword(_)))
+                    {
+                        self.default_head = Some("creature");
+                    }
                     let alts: Vec<String> = v.iter().map(|x| self.noun(x, Num::One)).collect();
+                    self.default_head = saved;
                     let plain = join_list(&alts, "or");
                     np.fixed = Some(alternatives_once(&alts, plain));
                 }
@@ -1031,6 +1040,8 @@ impl Renderer<'_> {
                     if *v == crate::oracle::patterns::referents_values_4::EXILED_SNAPSHOT) =>
             {
                 np.post.push("exiled this way".into());
+                // (That it's in exile isn't said again.)
+                np.zone_said = true;
                 np.kind.get_or_insert("card");
             }
             // "a card exiled with ~": the cards an ability of this object exiled
@@ -1408,7 +1419,7 @@ impl Renderer<'_> {
                 .rel
                 .push("that wasn't cast from its owner's hand".into()),
             // "from anywhere other than their hands", "... your hand": not in (or cast from)
-            // the caster's own hand (`custom::IN_CASTERS_HAND`).
+            // the caster's own hand (`custom::IN_CASTERS_HAND`), or yours.
             Filter::And(v)
                 if v.len() == 2
                     && (matches!(&v[0], Filter::CastFrom(ZoneKind::Hand))
@@ -1418,8 +1429,12 @@ impl Renderer<'_> {
                         || matches!(&v[1], Filter::Custom(n)
                             if n == crate::custom::IN_CASTERS_HAND)) =>
             {
+                let whose = match &v[1] {
+                    Filter::OwnedBy(_) => "your",
+                    _ => "{alt:your|their}",
+                };
                 np.post.push(format!(
-                    "from anywhere other than {{alt:your|their}} {}",
+                    "from anywhere other than {whose} {}",
                     zone_word(ZoneKind::Hand)
                 ))
             }
@@ -1623,23 +1638,19 @@ impl Renderer<'_> {
 
     /// The default head when a filter names no type: depends on the zone.
     fn default_kind(np: &Np) -> &'static str {
-        // Only creatures attack, block, and have power and toughness (CR 506.4, 208.1):
-        // "attacking or blocking creature", "creatures with flying".
-        let combat =
-            np.status.iter().any(|s| {
-                matches!(
-                    s.as_str(),
-                    "attacking"
-                        | "blocking"
-                        | "blocked"
-                        | "unblocked"
-                        | "attacking or blocking"
-                        | "nonattacking"
-                        | "nonblocking"
-                )
-            }) || np.with.iter().any(|w| {
-                w.starts_with("power") || w.starts_with("toughness") || is_combat_keyword(w)
-            }) || np.post.iter().any(|p| {
+        // Only creatures attack, block, and have a power and toughness on the battlefield
+        // (CR 506.4, 208.3): "attacking or blocking creature". (Flying a Vehicle has too: a
+        // filter for "creatures with flying" says creatures.)
+        let combat = np.status.iter().any(|s| {
+            matches!(
+                s.as_str(),
+                "attacking" | "blocking" | "blocked" | "unblocked" | "attacking or blocking"
+            )
+        }) || np
+            .with
+            .iter()
+            .any(|w| w.starts_with("power") || w.starts_with("toughness"))
+            || np.post.iter().any(|p| {
                 p.starts_with("attacking") || p.starts_with("blocking") || p.starts_with("blocked")
             });
         if combat && matches!(np.zone, None | Some(ZoneKind::Battlefield)) {
@@ -1734,6 +1745,10 @@ impl Renderer<'_> {
             if let Some(c) = np.controller {
                 s.push(' ');
                 s.push_str(&self.controls_phrase(c, num));
+            }
+            if let Some(o) = np.owner.filter(|_| !in_zone) {
+                s.push(' ');
+                s.push_str(&self.owns_phrase(o));
             }
             for p in &np.post {
                 s.push(' ');

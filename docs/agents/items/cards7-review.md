@@ -23,7 +23,7 @@ Fix each, or make the parser refuse the text (an unsupported card is better than
 3. **Rules of Acquisition**, first mode. "Gain control of target nonland permanent an opponent controls. That opponent draws three cards.": the
    opponent is looked up after control has changed (`ControllerOf(Target)`, `oracle/effects.rs`), so you draw. Keep the player before the
    change of control. Look for other cards with "that opponent" or "that player" after a change of control.
-   **Done by xmage-tests-1** (`oracle/patterns/that_player_before_control_changed.rs`); no other card of the pool has the shape.
+   **Done by xmage-tests-1** (`oracle/patterns/player_before_control_change.rs`); no other card of the pool has the shape.
 4. **Goramou the Coral-Taken**. "you may exile one of them from your graveyard. If you do, put that card onto the battlefield ... at the beginning
    of the next end step" moves every discarded land: `oracle/patterns/referents_batches.rs` puts the batch back as "it", against its comment.
 5. **U.S.S. Prometheus, Prototype**. It becomes a creature at 8 counters instead of 4: `group_striations` (`oracle/patterns/r721_station.rs`) takes the

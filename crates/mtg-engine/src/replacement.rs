@@ -2324,6 +2324,13 @@ impl Game {
         })
     }
 
+    /// Whether counters given to `o` are "put on an object" (CR 122.6): one on the
+    /// battlefield, or entering it (which is judged as it would exist there), whatever a card
+    /// in another zone is (the time counters of a suspended creature card).
+    fn counters_put_on_permanent(&self, o: ObjectId) -> bool {
+        self.obj(o).zone == Zone::Battlefield
+    }
+
     /// Whether a replacement effect's event pattern matches the proposed event.
     fn repl_event_matches(
         &self,
@@ -2520,9 +2527,12 @@ impl Game {
                     return false;
                 }
                 match target {
-                    Entity::Object(o) => on_objects
-                        .as_ref()
-                        .is_some_and(|f| self.matches(*o, f, ctx)),
+                    Entity::Object(o) => {
+                        self.counters_put_on_permanent(*o)
+                            && on_objects
+                                .as_ref()
+                                .is_some_and(|f| self.matches(*o, f, ctx))
+                    }
                     Entity::Player(p) => on_players
                         .as_ref()
                         .is_some_and(|f| self.player_filter_matches(f, *p, ctx)),
@@ -2538,13 +2548,11 @@ impl Game {
                     ..
                 },
             ) => {
-                // "On a permanent or player" (CR 110.1): not on a card in exile (the time
-                // counters of suspend). CR 122.6a: the player who puts them, as the event
-                // says.
+                // CR 122.6a: the player who puts them, as the event says.
                 *n > 0
                     && target
                         .object()
-                        .is_none_or(|o| self.obj(o).zone == Zone::Battlefield)
+                        .is_none_or(|o| self.counters_put_on_permanent(o))
                     && kind.as_ref().is_none_or(|x| x == k)
                     && putter.is_some_and(|p| self.player_rel_matches(*by, p, ctx))
             }
@@ -2577,9 +2585,12 @@ impl Game {
                     }
                 }
                 match target {
-                    Entity::Object(o) => on_objects
-                        .as_ref()
-                        .is_some_and(|f| self.matches(*o, f, ctx)),
+                    Entity::Object(o) => {
+                        self.counters_put_on_permanent(*o)
+                            && on_objects
+                                .as_ref()
+                                .is_some_and(|f| self.matches(*o, f, ctx))
+                    }
                     Entity::Player(p) => on_players
                         .as_ref()
                         .is_some_and(|f| self.player_filter_matches(f, *p, ctx)),

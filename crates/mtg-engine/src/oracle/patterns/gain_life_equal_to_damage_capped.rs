@@ -18,7 +18,7 @@ use crate::oracle::phrases::end;
 use crate::types::CardType;
 
 /// The cap read before the damage: a player's life total or a planeswalker's loyalty.
-const CAP: Var = vars::USER + 5113;
+pub(crate) const CAP: Var = vars::USER + 5113;
 
 const TAIL: &str = "the player's life total before the damage was dealt, the planeswalker's loyalty before the damage was dealt, or the creature's toughness";
 
@@ -31,8 +31,24 @@ fn target_is(t: CardType) -> Box<Condition> {
     Box::new(Condition::SelMatches(Sel::Target(0), Filter::Type(t)))
 }
 
+/// What the first target had to lose before the damage; a creature's toughness is read after it.
+pub(crate) fn cap() -> Value {
+    Value::If(
+        Box::new(Condition::PlayerMatches(
+            PlayerRef::Target(0),
+            PlayerFilter::Any,
+        )),
+        Box::new(Value::LifeTotal(PlayerRef::Target(0))),
+        Box::new(Value::If(
+            target_is(CardType::Planeswalker),
+            Box::new(Value::LoyaltyOf(Box::new(Sel::Target(0)))),
+            Box::new(unbounded()),
+        )),
+    )
+}
+
 /// The damage dealt, but not more than the cap read before it or the creature's toughness.
-fn capped_damage() -> Value {
+pub(crate) fn capped_damage() -> Value {
     let toughness = Value::If(
         target_is(CardType::Creature),
         Box::new(Value::ToughnessOf(Box::new(Sel::Target(0)))),
@@ -61,18 +77,6 @@ fn gain_life_capped(l: &str, prev: &mut Effect, _b: &mut Builder) -> bool {
     else {
         return false;
     };
-    let cap = Value::If(
-        Box::new(Condition::PlayerMatches(
-            PlayerRef::Target(0),
-            PlayerFilter::Any,
-        )),
-        Box::new(Value::LifeTotal(PlayerRef::Target(0))),
-        Box::new(Value::If(
-            target_is(CardType::Planeswalker),
-            Box::new(Value::LoyaltyOf(Box::new(Sel::Target(0)))),
-            Box::new(unbounded()),
-        )),
-    );
     let mut gained = capped_damage();
     if black_on_x {
         gained = Value::Min(
@@ -83,7 +87,7 @@ fn gain_life_capped(l: &str, prev: &mut Effect, _b: &mut Builder) -> bool {
     *prev = Effect::seq(vec![
         Effect::StoreValue {
             var: CAP,
-            value: cap,
+            value: cap(),
         },
         std::mem::take(prev),
         Effect::GainLife {

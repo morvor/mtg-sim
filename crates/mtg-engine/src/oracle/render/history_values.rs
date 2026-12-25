@@ -185,7 +185,15 @@ impl Renderer<'_> {
                 let by = self.sel(s, Case::Obj);
                 format!("the {{opt:amount of}} damage dealt by {by} this turn")
             }
-            (TriggerCond::DealsDamage { source, to, .. }, Tally::Amount) => {
+            (
+                TriggerCond::DealsDamage {
+                    source,
+                    to,
+                    combat_only,
+                },
+                Tally::Amount,
+            ) => {
+                let combat = if *combat_only { "combat " } else { "" };
                 let to = match to {
                     DamageRecipient::Player(r) => self.rel_object(*r),
                     DamageRecipient::Object(Filter::Source) => self.me(),
@@ -194,7 +202,7 @@ impl Renderer<'_> {
                 };
                 if matches!(source, Filter::Any) {
                     return format!(
-                        "the {{opt:amount of}} damage {{opt:already}} dealt to {to} this turn"
+                        "the {{opt:amount of}} {combat}damage {{opt:already}} dealt to {to} this turn"
                     );
                 }
                 // "by sources they controlled": the sources' controllers as the damage was
@@ -205,7 +213,7 @@ impl Renderer<'_> {
                 self.default_head = saved;
                 self.control_past = past;
                 format!(
-                    "the {{opt:amount of}} damage dealt to {to} {{opt:so far}} this turn by {s}"
+                    "the {{opt:amount of}} {combat}damage dealt to {to} {{opt:so far}} this turn by {s}"
                 )
             }
             // "the number of cards that were put into target player's graveyard from their
@@ -235,7 +243,8 @@ impl Renderer<'_> {
                 let by = self.noun_det(source, super::nouns::Det::A);
                 let n = match who {
                     PlayerRel::Opponent => "{alt:opponents|your opponents}",
-                    _ => "players",
+                    PlayerRel::Any => "players",
+                    _ => return self.gap(format!("EventsThisTurn({c:?})")),
                 };
                 format!(
                     "the number of {n} {{alt:who|that}} {{alt:was|were}} dealt {combat}damage by {by} this turn"
@@ -245,7 +254,10 @@ impl Renderer<'_> {
                 let (who, verb) = match cond {
                     TriggerCond::LosesLife { who } => (*who, "lost life"),
                     TriggerCond::GainsLife { who } => (*who, "gained life"),
-                    TriggerCond::Discards { who, .. } => (*who, "discarded a card"),
+                    TriggerCond::Discards {
+                        who,
+                        filter: Filter::Any,
+                    } => (*who, "discarded a card"),
                     TriggerCond::Draws { who } => (*who, "drew a card"),
                     TriggerCond::PlayerDealtDamage {
                         who,
@@ -258,11 +270,28 @@ impl Renderer<'_> {
                 };
                 let n = match who {
                     PlayerRel::Opponent => "{alt:opponents|your opponents}",
-                    _ => "players",
+                    PlayerRel::Any => "players",
+                    _ => return self.gap(format!("EventsThisTurn({c:?})")),
                 };
                 format!("the number of {n} {{alt:who|that}} {verb} this turn")
             }
-            (TriggerCond::CountersPutBy { kind, .. }, Tally::Amount) => {
+            (
+                TriggerCond::CountersPutBy {
+                    who: PlayerRel::You,
+                    on_objects: Some(Filter::And(on)),
+                    on_players: None,
+                    kind,
+                    each: false,
+                },
+                Tally::Amount,
+            ) if on.len() == 2
+                && on
+                    .iter()
+                    .any(|f| matches!(f, Filter::Type(CardType::Creature)))
+                && on
+                    .iter()
+                    .any(|f| matches!(f, Filter::ControlledBy(PlayerRel::You))) =>
+            {
                 let k = kind.as_ref().map(|k| k.to_string()).unwrap_or_default();
                 format!(
                     "the number of {k} counters you've put on creatures under your control this turn"

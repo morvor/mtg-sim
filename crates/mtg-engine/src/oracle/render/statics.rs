@@ -416,7 +416,12 @@ impl Renderer<'_> {
                 let c = self.condition(c);
                 let e = self.static_effect(&s.effect);
                 match e.split_once(", ") {
-                    Some((head, rest)) if head.starts_with("if ") || head.starts_with("If ") => {
+                    // (Not inside one of several alternative wordings: the others would go
+                    // without the condition.)
+                    Some((head, rest))
+                        if (head.starts_with("if ") || head.starts_with("If "))
+                            && head.matches('{').count() == head.matches('}').count() =>
+                    {
                         format!("{head} while {c}, {rest}")
                     }
                     // "If you control a creature, damage that would reduce your life total
@@ -2642,7 +2647,10 @@ impl Renderer<'_> {
                         );
                     }
                 }
+                // (What attacks is a creature, CR 506.4.)
+                let saved = self.default_head.replace("creature");
                 let a = self.noun(attackers, Num::Many);
+                self.default_head = saved;
                 format!("{b} can block only {a}")
             }
             Restriction::AttackDespiteDefender(f) => format!(
@@ -2893,6 +2901,12 @@ impl Renderer<'_> {
             } => {
                 let b = subj(self, blocker);
                 match evasion {
+                    crate::keywords::KeywordKind::Shadow
+                    | crate::keywords::KeywordKind::Landwalk
+                        if !matches!(attackers, Filter::Any) =>
+                    {
+                        self.gap("block some creatures ignoring shadow or landwalk")
+                    }
                     crate::keywords::KeywordKind::Flying => {
                         let a = self.noun(attackers, Num::Many);
                         format!("{b} can block {a} as though it had reach")

@@ -101,6 +101,9 @@ impl Renderer<'_> {
                     return self.gap("another player who chooses the cards");
                 }
                 let dug_kind = self.dug_kind.take();
+                if !each_of.is_empty() && !matches!(filter, Filter::Any | Filter::Card) {
+                    return self.gap("one card of each kind, each also of another kind");
+                }
                 if let Some(s) = self.take_for_each_kind(each_of, *up_to, to) {
                     return s;
                 }

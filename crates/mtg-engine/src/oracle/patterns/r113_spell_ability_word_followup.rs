@@ -12,12 +12,14 @@
 //! whole text is parsed as one set of instructions.
 //!
 //! Only a one-sentence "If [condition], [effect]." paragraph that names an earlier object
-//! or player ("that creature", "that player", "those creatures", ...) is joined.
+//! or player ("that creature", "that player", "those creatures", "each other creature", ...)
+//! is joined.
 
 use super::BlockGroupPattern;
 use crate::oracle::{keywords, statics, strip_ability_word, CompileContext};
 
-/// Phrases that can only refer to an object or player an earlier instruction mentioned.
+/// Phrases that in a spell's text can only refer to an object or player an earlier
+/// instruction mentioned.
 const BACK_REFERENCES: &[&str] = &[
     "that creature",
     "that creature's",
@@ -31,6 +33,10 @@ const BACK_REFERENCES: &[&str] = &[
     // "Search your library for a basic land card, ... Morbid — You may put that card onto
     // the battlefield instead of putting it into your hand if ..." (Caravan Vigil).
     "that card",
+    // "Regenerate target creature. ... Spell mastery — If ..., also regenerate each other
+    // creature you control." (Dark Dabbling): other than the target, since the spell itself
+    // is no creature (`effects::other_than_sole_target`).
+    "each other creature",
     // "Counter target instant or sorcery spell ... Spell mastery — If ..., you may copy
     // the spell countered this way." (Psychic Rebuttal).
     "the spell countered this way",
