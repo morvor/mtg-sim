@@ -176,7 +176,7 @@ it doesn't move an instruction into or out of a condition, an option or a later 
 - what a named behavior does (`Custom`): the numbers and forms in its name are changed, not the words;\n\
 - the *unsaid* kinds: which of several objects \"it\" is, the zone an ability functions from (the probe looks at both), what is noted for a later instruction;\n\
 - names that only connect things (variables, links), beyond one variable for another.\n\n\
-MUTATE_RESULT\n\n";
+Run on Dec 25, 2026 over all 29,440 cards that pass, one change at a time: of 3,401,507 changed forms 218,706 still pass, of which 22,801 mean the same and 194,581 the text can't show (185,395 of them the zone an ability functions from, 6,351 which object or player \"it\" or \"they\" is). 1,324 on 622 cards aren't explained: most are phrases that a renderer recognizes as a whole for one or a few cards without looking at every part of the form (Phyrexian Splicer, Temporal Aperture, the cards that take what they revealed), so a wrong part there would pass. Before `unsaid.rs` checked what the text doesn't say of the form, 276,082 changed forms passed, of fewer tried, and 4,045 on 1,310 cards weren't explained.\n\n";
 
 /// The probe's section of the report: measured with `roundtrip --probe --known` and
 /// `--sample`.
@@ -194,20 +194,19 @@ have is a habit of the renderer's and counts for less.\n\
 so also on passing cards: a pronoun bound to something other than the nearest object, \"that [noun]\" where nothing \
 referred to is one, \"another\" as other than a source that can't be one, \"them\" as only the last of several targets, and the zone an ability functions from.\n\n\
 Measured Dec 25, 2026 (a card is *flagged* from score 4):\n\n\
-- Recall: 87 rows of the bug table above, recreated in `known_bugs.tsv` (`--known`). 7 weren't in the compiled ability. \
-Of the other 80, 63 are flagged (79%); 18 would rank among the first 100 hits, 37 among the first 500, 53 among the \
-first 1,000. The probe was tuned on rows 1 to 74 (56 of 67, 84%), of which 73 and 74 were found while writing it. Rows 75 to 87 \
-were found by reading the cards of a new set (item cards7-review), without the probe: 7 of 13 are flagged, which is what to expect of bugs nobody \
-has seen. Missed of those thirteen: Tresserhorn's Lord, Returned; Goramou the Coral-Taken; U.S.S. Prometheus, Prototype; \
-U.S.S. Farragut and The Wrath of Khan; Massimo, the Magician; Borg Incursion. Missed of the others, scored too low: Ulvenwald Tracker; Graveyard Trespasser; Sauron, the Necromancer; \
-Devouring Rage; Vesuva; Biotransference; Deafening Silence; Gollum, Scheming Guide; Gamble. Missed, no hit at all: Crackdown \
-Construct (a zone the text doesn't name, CR 109.2) and Tempt with Glory (whom \"for each opponent who does\" counts; the \
-old reading would pass the round trip today).\n\
-- False positives: 48 of the 29,390 passing cards are flagged (0.16%); of 100 random ones (`--sample 100`) none or one, depending on the seed and on which cards pass. \
-All 48 were read and none is a misreading. Only the checks of the compiled ability can flag a passing card, so this \
+- Recall: 94 rows of the bug table above, recreated in `known_bugs.tsv` (`--known`). 7 weren't in the compiled ability. \
+Of the other 87, 73 are flagged (84%); 18 would rank among the first 100 hits, 38 among the first 500, 56 among the \
+first 1,000. The probe was tuned on rows 1 to 74 (57 of 67), and the checks of the compiled form (`render/unsaid.rs`), which it uses, on \
+rows 88 to 94 (7 of 7), so neither says what to expect of bugs nobody has seen. Rows 75 to 87 were found by reading the cards of a new set (item cards7-review), \
+without the probe: 7 of 13 were flagged then, which does; 9 are now, with checks written since. Missed of those thirteen: \
+Tresserhorn's Lord, Returned; Goramou the Coral-Taken; U.S.S. Prometheus, Prototype; Borg Incursion. Missed of the others, scored too low: Ulvenwald Tracker; \
+Graveyard Trespasser; Sauron, the Necromancer; Devouring Rage; Vesuva; Biotransference; Deafening Silence; Gollum, Scheming Guide; Gamble. Missed, no hit at all: \
+Tempt with Glory (whom \"for each opponent who does\" counts). The old readings of Tempt with Glory and U.S.S. Prometheus would pass the round trip today.\n\
+- False positives: 49 of the 29,440 passing cards are flagged (0.17%); of 100 random ones (`--sample 100`) none or one, depending on the seed and on which cards pass. \
+All 49 were read and none is a misreading. Only the checks of the compiled ability can flag a passing card, so this \
 says nothing about the text level.\n\
-- Precision: 1,594 of the 3,182 mismatching cards are flagged, and most are probably only wordings. The first 100 were \
-read, most by the listed difference alone, and no misreading was seen in them, after the ones found while writing the probe \
+- Precision: 1,592 of the 3,167 mismatching cards are flagged, and most are probably only wordings. When the probe was written the first 100 were \
+read, most by the listed difference alone, and no misreading was seen in them, after the ones found while writing it \
 were fixed: Arm the Cathars at the text level, the five cards of row 73 by the checks of the compiled ability. That is \
 not a precision: nobody has worked the list yet. Read from the top; the rank is worth more than the flag.\n\n";
 
