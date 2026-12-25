@@ -513,7 +513,8 @@ pub fn copied_referent(phrase: &str, it: &Sel) -> Sel {
 /// "The exiled card" the ability's cost exiled ("Exile an artifact card ... from your
 /// graveyard: Create two tokens that are copies of the exiled card", Osgir) is that card
 /// (CR 400.7j), copied as it last existed in exile once it has left (CR 608.2h;
-/// interpretation `token-copy-of-a-card-the-cost-exiled`).
+/// interpretation `token-copy-of-a-card-the-cost-exiled`). So is a card a player chose as a
+/// card ([`note_chosen_cards`]).
 pub fn token_copy_sources(g: &mut Game, sel: &Sel, ctx: &mut Ctx) -> Vec<ObjectId> {
     // CR 608.2h: an Aura that was attached to nothing as it last existed on the battlefield
     // (its permanent left first) has no "enchanted permanent" to copy.
@@ -542,10 +543,12 @@ pub fn token_copy_sources(g: &mut Game, sel: &Sel, ctx: &mut Ctx) -> Vec<ObjectI
     if !matches!(sel, Sel::Var(_)) {
         return objs;
     }
+    let cards = ctx.vars.get(&CHOSEN_CARDS).map_or(&[][..], Vec::as_slice);
     objs.into_iter()
         .map(|o| match g.obj(o).prev {
             Some(p)
-                if g.obj(o).zone != Zone::Battlefield
+                if !cards.contains(&Entity::Object(o))
+                    && g.obj(o).zone != Zone::Battlefield
                     && !g.is_live(p)
                     && g.obj(p).zone == Zone::Battlefield =>
             {
@@ -554,6 +557,30 @@ pub fn token_copy_sources(g: &mut Game, sel: &Sel, ctx: &mut Ctx) -> Vec<ObjectI
             _ => o,
         })
         .collect()
+}
+
+/// The cards the spell or ability had a player choose as cards ([`note_chosen_cards`]).
+const CHOSEN_CARDS: Var = vars::USER + 43_503;
+
+/// Notes the cards a player chose with `f` if it asks for cards ("whenever one or more creatures
+/// you control ... are put into exile, you may choose a creature card from among them ...
+/// becomes a copy of it"): "it" is that card, whatever the permanent it was had been copying (CR
+/// 400.7, 707.2; Kaya, Spirits' Justice's ruling).
+pub fn note_chosen_cards(f: &Filter, chosen: &[Entity], ctx: &mut Ctx) {
+    if !chosen.is_empty() && asks_for_cards(f) {
+        let cards = ctx.vars.entry(CHOSEN_CARDS).or_default();
+        cards.extend_from_slice(chosen);
+    }
+}
+
+/// Whether `f` asks for cards ("a creature card") and not for permanents ("a creature").
+pub(crate) fn asks_for_cards(f: &Filter) -> bool {
+    match f {
+        Filter::Card | Filter::PermanentCard => true,
+        Filter::And(v) => v.iter().any(asks_for_cards),
+        Filter::Or(v) => !v.is_empty() && v.iter().all(asks_for_cards),
+        _ => false,
+    }
 }
 
 /// Creates a copy of a card as an object of kind `CardCopy` in `zone`.

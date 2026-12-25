@@ -3205,6 +3205,7 @@ impl Game {
                 .into_iter()
                 .map(Entity::Object)
                 .collect();
+                crate::copy_rules::note_chosen_cards(filter, &picked, ctx);
                 if let Some(v) = store {
                     ctx.vars.insert(*v, picked.clone());
                 }
