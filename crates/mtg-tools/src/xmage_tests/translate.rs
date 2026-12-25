@@ -35,6 +35,7 @@ const BASES: &[&str] = &[
 const FUEL: u32 = 200_000;
 
 /// A test of the checkout: `cards/abilities/keywords/FooTest#bar`.
+#[derive(Clone)]
 pub struct TestId {
     pub id: String,
     class: Rc<Class>,
@@ -2313,6 +2314,7 @@ mod tests {
             public void night() {
                 currentGame.setDaytime(false);
                 playerA.getLibrary().clear();
+                addCard(Zone.LIBRARY, playerA, "Swamp");
                 addCard(Zone.HAND, playerA, "Outland Liberator");
                 addCard(Zone.BATTLEFIELD, playerA, "Forest", 2);
                 castSpell(1, PhaseStep.PRECOMBAT_MAIN, playerA, "Outland Liberator");
@@ -2321,6 +2323,8 @@ mod tests {
                 execute();
                 assertPermanentCount(playerA, "Frenzied Trapbreaker", 1);
                 assertCommandZoneCount(playerC, "Isamaru, Hound of Konda", 1);
+                assertHandCount(playerA, "Swamp", 1);
+                assertLibraryCount(playerA, 0);
                 assertLife(playerB, currentGame.getStartingLife() - 1);
             }
         }"#;

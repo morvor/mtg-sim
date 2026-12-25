@@ -864,9 +864,11 @@ fn being_attacked_ignores_an_attacker_out_of_range() {
         let bear = bear(&mut t, P2);
         t.set_step(P2, Step::BeginningOfCombat);
         declare(&mut t, &[(bear, Entity::Player(P1))]);
+        t.advance_to(P2, Step::DeclareAttackers);
+        t.settle();
         t.resolve_all();
         let gold = |p| {
-            let all = t.named_on_battlefield("Gold");
+            let all = t.named_on_battlefield("Gold Token");
             all.iter().filter(|o| t.obj(**o).controller == p).count()
         };
         assert_eq!((gold(P0), gold(P1), gold(P2)), (1, 0, theirs), "{range}");

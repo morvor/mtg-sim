@@ -17,7 +17,7 @@ cargo run --release -p mtg-tools -- xmage-tests <checkout> --index       # and r
 ```
 
 `--first N` plays only the first N tests (by class and method name) that can be translated, `--json` writes the scenarios instead of
-playing them, `--game-timeout SECS` is the time limit for one test (20). A panic or a hang fails that test only.
+playing them, `--game-timeout SECS` is the time limit for one test (60; an unoptimized build is slower). A panic or a hang fails that test only.
 
 ## How it works
 

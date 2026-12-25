@@ -269,7 +269,8 @@ fn a_spell_an_opponents_mana_could_help_pay_for_is_offered() {
             method: CastMethod::Normal,
         };
         assert_eq!(can_take(&t.g, P0, &cast), offered, "{theirs}");
-        let options = priority_options(&t.g, P0, &PriorityOptions::default());
+        let listed = t.g.legal_actions(P0);
+        let options = priority_options(&t.g, P0, &listed, &PriorityOptions::default());
         assert_eq!(options.contains(&cast), offered, "{theirs}");
     }
 }

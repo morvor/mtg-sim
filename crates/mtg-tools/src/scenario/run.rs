@@ -961,7 +961,12 @@ impl Runner {
                 best = Some((f, a));
             }
         };
-        let abilities = self.g.activatable_abilities(p);
+        let mut abilities = self.g.activatable_abilities(p);
+        if mana {
+            // Of several lands with the same one, first those that can do nothing else.
+            let others = |id: ObjectId| self.g.obj(id).chars.abilities.len();
+            abilities.sort_by_key(|(src, _)| others(*src));
+        }
         for (src, a) in &abilities {
             if mana != a.is_mana_ability() && mana {
                 continue;

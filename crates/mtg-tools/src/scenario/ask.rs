@@ -277,8 +277,10 @@ fn known_as(
     }
     if o.kind == ObjKind::StackAbility {
         let (t, src) = text::stack_object(g, id);
+        // ("Stack ability": any ability on the stack.)
         return !name.is_empty()
-            && (name.eq_ignore_ascii_case(&src)
+            && (name == "stack ability"
+                || name.eq_ignore_ascii_case(&src)
                 || text::fit(&text::plain(name, &[&src]), &text::plain(&t, &[&src])) >= 80
                 || text::printed_for(g, id, name));
     }
@@ -1129,14 +1131,10 @@ impl Script {
                     return Answer::Bool(false);
                 }
                 // What happens to who says no, and may be declined too ("Pay {B}? If you
-                // don't, counter that spell unless you pay {3}"): other engines ask once. (Unless
-                // the next answer is a yes: that one is to a question of its own.)
+                // don't, counter that spell unless you pay {3}"): other engines ask once.
                 let now = (p, *source, g.turn.number, g.turn.step);
                 let before = self.declined.take();
-                let next = self.queue(p, Which::Choices).first().cloned();
-                if before.is_some_and(|(p, s, n, t, q)| (p, s, n, t) == now && q != *prompt)
-                    && next != Some(Say::Yes)
-                {
+                if before.is_some_and(|(p, s, n, t, q)| (p, s, n, t) == now && q != *prompt) {
                     self.note(g, p, format!("not answered: {prompt}"));
                     return Answer::Bool(false);
                 }
@@ -1807,7 +1805,16 @@ fn likely(g: &Game, p: PlayerId, d: &Decision, from: &[Entity]) -> Entity {
 /// Whether the text of the spell or ability `id` has a "target" before `text`, one of its own.
 fn after_another_target(g: &Game, id: ObjectId, text: &str) -> bool {
     let of = text::printed(g, id).to_lowercase();
-    let before = of.split_once(&text.to_lowercase());
+    // By its beginning, as the text may say the rest for several targets at once ("up to one
+    // target instant card and/or up to one target sorcery card ... each with ...").
+    let mut part = text.to_lowercase();
+    while !of.contains(&part) {
+        match part.rsplit_once(' ') {
+            Some((p, _)) if p.contains("target ") => part = p.to_string(),
+            _ => return false,
+        }
+    }
+    let before = of.split_once(&part);
     before.is_some_and(|(b, _)| b.contains("target "))
 }
 

@@ -77,8 +77,9 @@ fn a_stolen_permanent_counts_for_the_player_who_had_it_as_it_was() {
     t.settle();
     assert_eq!(t.obj_now(thopter).controller, P1);
     assert_eq!(t.obj_now(bears).controller, P1);
-    t.advance_to(P0, Step::BeginningOfCombat);
-    t.attack(&[(d, Entity::Player(P1))], &[]);
+    declare_attack(&mut t, d);
+    t.advance_to(P0, Step::CombatDamage);
+    t.settle();
     assert!(t.has_lost(P1));
     assert_eq!(t.stack_len(), 1);
     assert_eq!(t.obj_now(thopter).controller, P2);
@@ -197,6 +198,8 @@ fn curses_attached_to_a_departed_player_are_counted() {
     assert_eq!(t.stack_len(), 1);
     let hand = t.hand_size(P0);
     concede(&mut t, P1);
+    t.settle();
+    // The Curses are attached to nobody now.
     assert!(t.in_graveyard(P0, "Curse of Surveillance"));
     t.resolve_all();
     assert_eq!(t.hand_size(P0), hand + 2);

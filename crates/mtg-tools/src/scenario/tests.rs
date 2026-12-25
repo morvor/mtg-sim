@@ -341,7 +341,9 @@ fn modes_said_twice_are_one_choice() {
     let (mode, target) = (Target::Mode(1), Target::Player(B));
     clean(&with(vec![mode.clone(), target.clone()], &[]));
     clean(&with(vec![target.clone()], &[Say::Number(1)]));
-    clean(&with(vec![target.clone()], &[Say::Number(1), Say::Stop]));
+    // "And no more", where there can't be more, may be about the next question: it's left open.
+    let more = with(vec![target.clone()], &[Say::Number(1), Say::Stop]);
+    open(&more, Loose::Answer, "Stop");
     clean(&with(vec![mode, target], &[Say::Number(1)]));
 }
 
@@ -1469,12 +1471,69 @@ fn an_amount_of_each_color() {
     let amounts = |v: &[i64]| -> Vec<Op> {
         let mut ops = vec![cast(A, "Manamorphose", vec![])];
         ops.extend(v.iter().map(|n| choice(Say::Number(*n))));
+        ops.push(main_phase(A, Act::WaitStack { one: false }));
         ops
     };
     let mut ops = amounts(&[0, 0, 2]);
-    ops.extend([choice(Say::Stop), end_of_main(), mana(A, 'B', 2)]);
+    ops.extend([choice(Say::Stop), mana(A, 'B', 2), end_of_main()]);
     assert_eq!(played(true, cards, ops).failures, Vec::<String>::new());
     let mut ops = amounts(&[0, 0, 0, 1, 1]);
-    ops.extend([end_of_main(), mana(A, 'R', 1), mana(A, 'G', 1)]);
+    ops.extend([mana(A, 'R', 1), mana(A, 'G', 1), end_of_main()]);
+    assert_eq!(played(true, cards, ops).failures, Vec::<String>::new());
+}
+
+/// Of several lands with the mana ability an action names, the one with nothing else taps
+/// first: the others may have more to do.
+#[test]
+fn mana_comes_from_the_simplest_land() {
+    let cards = &[
+        (A, Battlefield, "Arena of Glory", 1),
+        (A, Battlefield, "Mountain", 1),
+    ];
+    let tap = |ability: &str| {
+        let (source, ability) = (None, ability.into());
+        let (mana, targets, when) = (true, vec![], None);
+        let act = Act::Activate {
+            source,
+            ability,
+            mana,
+            targets,
+            when,
+        };
+        main_phase(A, act)
+    };
+    let ops = vec![tap("{T}: Add {R}"), tap("{R}, {T}, Exert"), mana(A, 'R', 2), end_of_main()];
+    clean(&played(true, cards, ops));
+}
+
+/// Saying no to a cost is saying no to what the ability offers instead ("Counter target black
+/// spell unless its controller pays {B} or {3}."), and a later yes is for a later question.
+#[test]
+fn a_no_is_for_the_whole_choice() {
+    let cards = &[
+        (A, Battlefield, "Thrull Wizard", 1),
+        (A, Battlefield, "Swamp", 9),
+        (A, Hand, "Banehound", 1),
+        (A, Hand, "Mind Raker", 1),
+        (B, Where::Exile, "Llanowar Elves", 1),
+    ];
+    let mut wizard = activate("{1}{B}");
+    if let Op::Do { act, .. } = &mut wizard {
+        if let Act::Activate { targets, .. } = act {
+            targets.push(Target::Name("Banehound".into()));
+        }
+    }
+    let ops = vec![
+        cast(A, "Banehound", vec![]),
+        wizard,
+        choice(Say::No),
+        main_phase(A, Act::WaitStack { one: false }),
+        cast(A, "Mind Raker", vec![]),
+        choice(Say::Yes),
+        says(A, Queue::Target, pick("Llanowar Elves")),
+        end_of_main(),
+        permanents(A, "Banehound", 0),
+        permanents(A, "Mind Raker", 1),
+    ];
     assert_eq!(played(true, cards, ops).failures, Vec::<String>::new());
 }
