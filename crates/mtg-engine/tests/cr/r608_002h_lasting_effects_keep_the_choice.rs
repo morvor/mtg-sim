@@ -100,31 +100,34 @@ fn clone_sagas_two_names() {
     supported("The Clone Saga");
     // "III — Choose a card name. Whenever a creature with the chosen name deals combat damage
     // to a player this turn, draw a card."
-    let mut t = TestGame::new(2);
-    t.set_step(P0, Step::PrecombatMain);
-    let saga = t.battlefield(P0, "The Clone Saga");
-    let attackers = ["Grizzly Bears", "Hill Giant", "Gray Ogre"].map(|n| t.battlefield(P0, n));
-    for lore in [2, 1] {
+    for (attacker, damage, drawn) in [
+        ("Grizzly Bears", 2, 1),
+        ("Hill Giant", 3, 1),
+        ("Gray Ogre", 2, 0),
+    ] {
+        let mut t = TestGame::new(2);
+        t.set_step(P0, Step::PrecombatMain);
+        let saga = t.battlefield(P0, "The Clone Saga");
+        let attacker_id = t.battlefield(P0, attacker);
+        for lore in [2, 1] {
+            t.resolve_all();
+            t.g.add_counters(obj(saga), counters::LORE, lore, None);
+            t.g.flush_events();
+            t.settle();
+        }
+        assert_eq!(t.stack_len(), 1, "chapter III");
+        copy_the_trigger(&mut t);
+        let names = ["Grizzly Bears", "Hill Giant"].map(|n| Answer::Text(n.into()));
+        choose(&mut t, DecisionKind::Name, names);
         t.resolve_all();
-        t.g.add_counters(obj(saga), counters::LORE, lore, None);
-        t.g.flush_events();
-        t.settle();
+        let hand = t.hand_size(P0);
+        attack(&mut t, &[attacker_id]);
+        t.advance_to(P0, Step::PostcombatMain);
+        t.resolve_all();
+        assert_eq!(t.life(P1), 20 - damage);
+        // One ability for each name, not two for the last one.
+        assert_eq!(t.hand_size(P0), hand + drawn, "{attacker}");
     }
-    assert_eq!(t.stack_len(), 1, "chapter III");
-    copy_the_trigger(&mut t);
-    let names = ["Grizzly Bears", "Hill Giant"].map(|n| Answer::Text(n.into()));
-    choose(&mut t, DecisionKind::Name, names);
-    t.resolve_all();
-    let hand = t.hand_size(P0);
-    attack(&mut t, &attackers);
-    t.advance_to(P0, Step::PostcombatMain);
-    t.resolve_all();
-    assert_eq!(t.life(P1), 20 - 2 - 3 - 2);
-    assert_eq!(
-        t.hand_size(P0),
-        hand + 2,
-        "the Bears and the Giant, not the Ogre"
-    );
 }
 
 #[test]
@@ -200,6 +203,35 @@ fn zombie_boas_two_colors() {
     t.resolve_all();
     let there = [red, green, blue].map(|b| t.on_battlefield(b));
     assert_eq!(there, [false, false, true]);
+}
+
+#[test]
+fn giant_slugs_own_choices() {
+    cr!("608.2h", "603.7a", "702.14c");
+    interp!("lasting-effect-keeps-the-choice-it-began-with");
+    supported("Giant Slug");
+    // "{5}: At the beginning of your next upkeep, choose a basic land type. This creature gains
+    // landwalk of the chosen type until the end of that turn."
+    let mut t = TestGame::new(2);
+    let slug = t.battlefield(P0, "Giant Slug");
+    t.lands(P0, "Wastes", 5);
+    t.battlefield(P1, "Swamp");
+    let wall = t.battlefield(P1, "Wall of Stone");
+    t.set_step(P0, Step::PostcombatMain);
+    // Island, then Swamp. The second delayed ability is created when Island is the type chosen,
+    // and goes by the one P0 chooses as it resolves.
+    for (index, blockable) in [(1, true), (2, false)] {
+        activate_containing(&mut t, P0, slug, "choose a basic land type", &[]);
+        t.advance_to(P1, Step::Upkeep);
+        t.answer(P0, DecisionKind::Option, Answer::Index(index));
+        t.advance_to(P0, Step::Upkeep);
+        t.settle();
+        t.resolve_all();
+        attack(&mut t, &[slug]);
+        t.g.recompute();
+        assert_eq!(t.g.can_block(wall, slug), blockable, "{index}");
+        t.advance_to(P0, Step::PostcombatMain);
+    }
 }
 
 #[test]
@@ -286,9 +318,11 @@ fn faramirs_two_opponents() {
     interp!("lasting-effect-keeps-the-choice-it-began-with");
     supported("Faramir, Prince of Ithilien");
     // "Choose an opponent. At the beginning of that player's next end step, you draw a card if
-    // they didn't attack you that turn."
+    // they didn't attack you that turn. Otherwise, create three 1/1 white Human Soldier
+    // creature tokens."
     let mut t = TestGame::new(3);
     t.battlefield(P0, "Faramir, Prince of Ithilien");
+    let bears = t.battlefield(P1, "Grizzly Bears");
     t.set_step(P0, Step::PostcombatMain);
     t.advance_to(P0, Step::End);
     t.settle();
@@ -296,12 +330,21 @@ fn faramirs_two_opponents() {
     let players = [P1, P2].map(|p| Answer::Entities(vec![Entity::Player(p)]));
     choose(&mut t, DecisionKind::Entities, players);
     t.resolve_all();
-    for p in [P1, P2] {
+    // P1 attacks P0 in their turn, P2 doesn't in theirs.
+    t.answer(
+        P1,
+        DecisionKind::Attackers,
+        Answer::Attackers(vec![(bears, Entity::Player(P0))]),
+    );
+    for (p, drawn, soldiers) in [(P1, 0, 3), (P2, 1, 3)] {
         t.advance_to(p, Step::PostcombatMain);
         let hand = t.hand_size(P0);
         t.advance_to(p, Step::End);
         t.settle();
         t.resolve_all();
-        assert_eq!(t.hand_size(P0), hand + 1, "{p}'s end step");
+        assert_eq!(t.hand_size(P0), hand + drawn, "{p}'s end step");
+        let tokens = t.g.permanents().filter(|o| o.is_token());
+        assert_eq!(tokens.count(), soldiers, "{p}'s end step");
     }
+    assert_eq!(t.life(P0), 20 - 2);
 }
