@@ -2132,7 +2132,8 @@ fn the_wrath_of_khans_last_chapter_takes_a_nontoken_permanent_from_each_opponent
     let asked = t.asked().len();
     t.resolve_all();
     // Each chose among their nontoken permanents of any type; P2 has none.
-    let offered: Vec<(PlayerId, Vec<Entity>)> = t.asked()[asked..]
+    let offered: Vec<(PlayerId, Vec<Entity>)> = t
+        .offered_since(asked)
         .iter()
         .filter_map(|(p, d)| match d {
             Decision::ChooseEntities { candidates, .. } => Some((*p, candidates.clone())),
