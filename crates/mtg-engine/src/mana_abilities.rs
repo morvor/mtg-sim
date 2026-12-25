@@ -1855,7 +1855,7 @@ pub(crate) fn has_mana_not_for_generic(g: &Game, p: PlayerId) -> bool {
 
 /// Whether mana `source` would produce with an effect that has this spending restriction may
 /// pay for `spend`, as it will be made ([`add_mana_with`]). A rough "could this be paid"
-/// check (`check_only`) ignores restrictions.
+/// check (`check_only`) ignores that restriction.
 fn may_pay_for(
     g: &Game,
     p: PlayerId,
@@ -1863,14 +1863,14 @@ fn may_pay_for(
     restriction: Option<&ManaRestriction>,
     spend: &SpendContext,
 ) -> bool {
-    if spend.check_only {
-        return true;
-    }
     // "Spend only mana produced by basic lands to cast ~".
     if let Some(f) = &spend.only_from {
         if !g.matches(source, &f.0, &Ctx::new(Some(source), p)) {
             return false;
         }
+    }
+    if spend.check_only {
+        return true;
     }
     restriction
         .map(|r| bind_restriction(g, Some(source), r))
@@ -3074,6 +3074,12 @@ impl SacInfo {
         self.count + self.tap_count
     }
 
+    /// Whether its cost takes an object that isn't there any more then, its own permanent
+    /// included.
+    fn takes_for_good(&self) -> bool {
+        self.count > 0 || self.self_sac && !self.offer
+    }
+
     /// The objects another part of the cost being paid takes, as the last activation, of those
     /// there.
     fn of_need(g: &Game, n: &CostNeed) -> Self {
@@ -3124,14 +3130,11 @@ fn match_sacrifices(acts: &[SacInfo], fixed: Option<ObjectId>) -> Option<Vec<Vec
     })
 }
 
-/// Whether one of `acts` could take for good what another has tapped.
-fn tapped_then_taken<'a>(acts: impl IntoIterator<Item = &'a SacInfo>) -> bool {
-    let (mut taps, mut takes) = (false, false);
-    for a in acts {
-        taps |= a.tap_count > 0;
-        takes |= a.count > 0 || a.self_sac && !a.offer;
-    }
-    taps && takes
+/// Whether one of `acts` (in the order they're activated) could take for good what one before it
+/// has tapped.
+fn tapped_then_taken(acts: &[SacInfo]) -> bool {
+    let first = acts.iter().position(|a| a.tap_count > 0);
+    first.is_some_and(|i| acts[i + 1..].iter().any(SacInfo::takes_for_good))
 }
 
 /// [`match_sacrifices`], with an object tapped for one cost and taken for good by a later one
@@ -3230,47 +3233,82 @@ fn give_each(slots: &[Slot], left: &mut u32) -> Option<Vec<(Pays, usize)>> {
             return None;
         }
     }
-    // Of one that's to be tapped once it's been taken, one of the two has another.
     let taken = |o: ObjectId, tapped: usize| {
-        let by = owner.iter().find(|(x, _)| *x == (o, false))?.1;
-        (slots[by].0 <= slots[tapped].0).then_some(by)
+        let by = owner.iter().find(|(x, _)| *x == (o, false));
+        by.is_some_and(|(_, by)| slots[*by].0 <= slots[tapped].0)
     };
-    let gone = owner.iter().find_map(|&((o, taps), s)| {
-        let by = taken(o, s).filter(|_| taps)?;
-        Some([(s, (o, true)), (by, (o, false))])
-    });
-    let Some(gone) = gone else {
+    let gone = owner
+        .iter()
+        .find_map(|&((o, taps), s)| (taps && taken(o, s)).then_some((o, s)));
+    let Some((o, s)) = gone else {
         return Some(owner);
     };
-    gone.into_iter().find_map(|(s, not)| {
-        let mut slots = slots.to_vec();
-        slots[s].1.retain(|x| *x != not);
-        give_each(&slots, left)
-    })
+    // One that's to be tapped has been taken by then: either that activation doesn't tap it, or
+    // none up to that one takes it.
+    let without = |not: &dyn Fn(usize, Pays) -> bool| -> Vec<Slot> {
+        let keep = |i: usize, pays: &[Pays]| pays.iter().copied().filter(|x| !not(i, *x)).collect();
+        let each = slots.iter().enumerate();
+        each.map(|(i, (act, pays))| (*act, keep(i, pays))).collect()
+    };
+    let at = slots[s].0;
+    let not_tapped = without(&|i, x| slots[i].0 == at && x == (o, true));
+    let not_taken = without(&|i, x| slots[i].0 <= at && x == (o, false));
+    give_each(&not_tapped, left).or_else(|| give_each(&not_taken, left))
 }
 
-/// Number of mana units the player could produce (pool excluded).
+/// Number of mana units the player could produce (pool excluded), an upper bound: what a mana
+/// ability that costs mana makes beyond its cost counts once there's as much mana as that, and
+/// some of each type it asks for.
 pub fn potential_mana_count(g: &Game, p: PlayerId, reserve: Option<ObjectId>) -> u32 {
-    let sources = mana_sources(g, p, reserve);
-    let units: Vec<Unit> = sources
-        .iter()
-        .enumerate()
-        .flat_map(|(si, s)| {
-            s.units.iter().map(move |u| Unit {
-                types: u.clone(),
-                made: u.iter().map(|t| (*t, vec![*t])).collect(),
-                snow: false,
-                source: Some(si),
-                pool_index: None,
-                restriction_ok: true,
-                generic_ok: true,
-                run: None,
-                card: false,
-            })
-        })
-        .collect();
     let life = payable_life(g, p);
-    Planner::new(&[], &units, &sources, life, Vec::new()).capacity(&|_| true) as u32
+    let count = |sources: &[ManaSource]| {
+        let units: Vec<Unit> = sources
+            .iter()
+            .enumerate()
+            .flat_map(|(si, s)| {
+                s.units.iter().map(move |u| Unit {
+                    types: u.clone(),
+                    made: u.iter().map(|t| (*t, vec![*t])).collect(),
+                    snow: false,
+                    source: Some(si),
+                    pool_index: None,
+                    restriction_ok: true,
+                    generic_ok: true,
+                    run: None,
+                    card: false,
+                })
+            })
+            .collect();
+        Planner::new(&[], &units, sources, life, Vec::new()).capacity(&|_| true)
+    };
+    let life_for = crate::payment_rules::life_for_mana(g, p);
+    let in_pool = g.player(p).mana_pool.mana.len();
+    let mut sources = mana_sources(g, p, reserve);
+    let mut types = types_there(g, p, &sources);
+    let mut most = count(&sources);
+    let mut left = filters::gains(g, p, reserve);
+    loop {
+        let there = |r: &Req| r.type_mask(&life_for).is_none_or(|of| of & types != 0);
+        let (now, later): (Vec<_>, Vec<_>) = left
+            .into_iter()
+            .partition(|f| f.cost.len() <= in_pool + most && f.cost.iter().all(there));
+        if now.is_empty() {
+            return most as u32;
+        }
+        types = now.iter().fold(types, |a, f| a | f.types);
+        sources.extend(now.into_iter().map(|f| f.source));
+        most = count(&sources);
+        left = later;
+    }
+}
+
+/// The types `p` may spend the mana in their pool and what `sources` could make as (CR 609.4b),
+/// as a set of [`type_bit`]s.
+fn types_there(g: &Game, p: PlayerId, sources: &[ManaSource]) -> u8 {
+    let spend = payer_spend(g, p, &SpendContext::default());
+    let units = units_for(g, p, &spend, sources, &[], &[]);
+    let types = units.iter().flat_map(|u| &u.types);
+    types.fold(0, |all, t| all | type_bit(*t))
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -3801,8 +3839,7 @@ fn units_for(
             snow: m.snow,
             source: None,
             pool_index: Some(i),
-            // A rough "could this be paid" check ignores restrictions (CR 106.6).
-            restriction_ok: spend.check_only || m.can_spend_in(g, p, spend),
+            restriction_ok: m.can_spend_in(g, p, spend),
             generic_ok: m.pays_generic(),
             run: None,
             card: false,
@@ -4199,7 +4236,10 @@ impl<'a> Planner<'a> {
             .collect();
         let sac: Vec<SacInfo> = sources.iter().map(|s| s.sac_info()).collect();
         let every = || sac.iter().chain(&tail);
-        let twice = tapped_then_taken(every());
+        // Whether one could take for good what another has tapped. (What one of the cost's other
+        // parts taps is only taken by a later one of them, and was taken by nothing before.)
+        let twice = sac.iter().any(|i| i.tap_count > 0) && every().any(SacInfo::takes_for_good)
+            || tapped_then_taken(&tail);
         // (Each activation of an ability could take the same objects.)
         let mut sets: Vec<(&[ObjectId], bool)> = Vec::new();
         for i in every() {

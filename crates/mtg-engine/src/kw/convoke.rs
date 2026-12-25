@@ -258,7 +258,7 @@ fn colors_of(g: &Game, ids: &[ObjectId]) -> Vec<ColorSet> {
     ids.iter().map(|c| g.obj(*c).chars.colors).collect()
 }
 
-fn has_mana_ability(g: &Game, id: ObjectId) -> bool {
+pub(super) fn has_mana_ability(g: &Game, id: ObjectId) -> bool {
     g.obj(id)
         .chars
         .abilities

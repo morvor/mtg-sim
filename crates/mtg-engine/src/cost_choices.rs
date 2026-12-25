@@ -19,7 +19,7 @@ use crate::decision::{Answer, Decision};
 use crate::eval::Ctx;
 use crate::game::Game;
 use crate::keywords::KeywordKind;
-use crate::object::{CastInfo, CastMethod, Characteristics, ChosenMode};
+use crate::object::{CastInfo, Characteristics, ChosenMode};
 use crate::target_costs::TRIES;
 use crate::types::*;
 use smol_str::SmolStr;
@@ -359,7 +359,6 @@ impl<'a> Announcing<'a> {
         if g.special.splices_decided != Some(id) {
             if self.more_to_announce(g, &paid)
                 || !crate::kw::offered_costs::offers_for(g, p, id).is_empty()
-                || matches!(self.opt.method, CastMethod::Keyword(KeywordKind::Emerge))
             {
                 return None;
             }

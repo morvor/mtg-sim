@@ -2993,3 +2993,12 @@ Left by the review fixes of work item cr-update-2026-11 (Dec 12).
 - **A payment that takes many objects for mana that depends on them is planned slowly** (S, speed only; older; `mana_abilities.rs`,
   `fewer_objects`): it's planned again without each of them in turn. {50} with Squandered Resources and 27 lands takes 1.1 s in a debug build,
   {80} with 42 lands 9 s. Lands alike needn't each be left out.
+- **The greatest X counts a permanent both for its mana and tapped for convoke or improvise** (S-M; older; policy, `default-numbers`;
+  `kw::payable_otherwise`): so the greatest X, the default, may be one the cast is reversed with. Chord of Calling with three Forests and
+  three Llanowar Elves is offered 0 to 6 (3 is the most), Whir of Invention with three Islands, Sol Ring and Mind Stone 0 to 5 (3), Universal
+  Surveillance with three Islands and Chromatic Orrery 0 to 6 (5). For a spell whose total cost is known, the planner could judge it exactly:
+  with k of its mana replaced by a cost part that taps k untapped permanents (`CostPart::TapUntapped`; for convoke, by the colors they pay).
+  That could replace convoke's `sets`, too, and the `counted_twice()` exceptions of the convoke, improvise and delve tests on small boards.
+- **North Star doesn't let other mana pay for "Spend only black mana on X"** (S; older; `cast_rules.rs`, `use_spend_permission`): "For one spell
+  this turn, you may spend mana as though it were mana of any type to pay that spell's mana cost" changes the symbols of Consume Spirit's {X}{1}{B}
+  only, so X still takes black mana (609.4b). The other permissions do (`Game::spent_as_any_color`).

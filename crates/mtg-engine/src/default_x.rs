@@ -140,13 +140,7 @@ pub(crate) fn spell_x_cost_payable(
     // must match that value.)
     ctx.x_defined = true;
     ctx.cast = Some(cast.clone());
-    let costs = g.total_costs_with(p, id, chars, opt, n.max(0) as u32, extra);
-    let mut pay = ctx;
-    pay.cost_of = Some(crate::rule_statics::payment::CostOf::Spell);
-    costs.into_iter().any(|mut cost| {
-        crate::kw::payable_otherwise(g, p, id, chars, &opt.method, &mut cost);
-        g.can_pay_cost_optimistic_in(p, &cost, Some(id), chars, &pay)
-    })
+    g.some_total_cost_payable(id, chars, opt, extra, &ctx)
 }
 
 /// The targets `specs` as the choices in `ctx` make them: one that's required only if a cost was

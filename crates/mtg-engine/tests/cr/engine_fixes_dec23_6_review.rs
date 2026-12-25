@@ -5,14 +5,17 @@
 
 use crate::engine_fixes_dec23_6::{check, sen_triplets};
 use crate::r105_util::{card_from_text, put_in_hand};
-use crate::r601_audit_common::{can_cast, offered_x_max, options, untapped_lands, x_of};
+use crate::r601_audit_common::{
+    can_cast, mana_spent, offered_x_max, options, pool_total, tap_for_mana, untapped_lands, x_of,
+};
 use crate::r614_audit_common::{cast_resolve, mana_for, obj, supported};
 use crate::r730_merging::{mutate_with, soldier_token};
 use mtg_engine::ability::{CostPart, Filter, PlayerRel, Value};
 use mtg_engine::card::card;
-use mtg_engine::decision::Decision;
+use mtg_engine::decision::{Action, Decision};
 use mtg_engine::eval::Ctx;
 use mtg_engine::game::{GameConfig, Variant};
+use mtg_engine::keywords::KeywordKind;
 use mtg_engine::mana::{ManaCost, SpendContext};
 use mtg_engine::mana_abilities::{pay_mana, plan_payment};
 use mtg_engine::object::{CastMethod, Zone};
@@ -1358,7 +1361,7 @@ fn an_effect_about_your_hand_isnt_about_an_opponents() {
         t.g.turn.priority = Some(P0);
         t.g.legal_actions(P0)
             .iter()
-            .any(|a| matches!(a, mtg_engine::decision::Action::Cast { card, .. } if *card == id))
+            .any(|a| matches!(a, Action::Cast { card, .. } if *card == id))
     };
     for whose in [P0, P1] {
         let own = whose == P0;
@@ -2997,9 +3000,10 @@ fn a_spell_would_be_controlled_by_the_player_casting_it() {
 /// activating it.
 fn activatable(mut t: TestGame, source: ObjectId) -> bool {
     t.g.turn.priority = Some(P0);
-    let listed = t.g.legal_actions(P0).iter().any(
-        |a| matches!(a, mtg_engine::decision::Action::Activate { source: s, .. } if *s == source),
-    );
+    let listed =
+        t.g.legal_actions(P0)
+            .iter()
+            .any(|a| matches!(a, Action::Activate { source: s, .. } if *s == source));
     let activated = t.activate(P0, source, 0, &[]);
     assert_eq!(activated.is_ok(), listed, "{activated:?}\n{}", t.dump_log());
     listed
@@ -3480,4 +3484,737 @@ fn several_mana_abilities_that_cost_mana_are_paid_with_what_takes_the_least_life
     let covenant = t.cast(P0, covenant).target(rhox).x(4).go();
     assert_eq!(x_of(&t, covenant), Some(4));
     assert_eq!(t.life(P0), 1);
+}
+
+// --- 11. What the mana may be spent on, and a permanent chosen for the total cost ---------------
+
+#[test]
+fn x_is_no_more_than_the_black_mana_that_may_be_spent_on_it() {
+    cr!("107.3a", "601.2b", "601.2h", "118.3");
+    ruling!(
+        "Drain Life",
+        "Cost reducers can be used to reduce the X part of the mana cost."
+    );
+    interp!("default-numbers");
+    // Consume Spirit and Drain Life ({X}{1}{B}): "Spend only black mana on X."
+    let islands = ["Island"; 3];
+    for (mine, most) in [
+        (&["Swamp", "Swamp"][..], 1),
+        (&["Swamp"], 0),
+        (&["Swamp", "Swamp", "Izzet Signet"], 1),
+        (&["Swamp", "Swamp", "Rakdos Signet"], 2),
+        // "Spells cost {1} less to cast."
+        (&["Swamp", "Swamp", "Helm of Awakening"], 2),
+        (&["Swamp", "Swamp", "Trinisphere"], 1),
+    ] {
+        for name in ["Consume Spirit", "Drain Life"] {
+            let mine = [mine, &islands].concat();
+            let (mut t, spell) = with_spell(&mine, &[], &[], name);
+            let spell = t.cast(P0, spell).target(P1).go();
+            let x = (offered_x_max(&t, P0), x_of(&t, spell));
+            assert_eq!(x, (Some(most), Some(most as i32)), "{name}: {mine:?}");
+            let (mut t, spell) = with_spell(&mine, &[], &[], name);
+            let more = t.cast(P0, spell).target(P1).x(most + 1).try_go();
+            assert!(more.is_err(), "{name}: {mine:?}");
+        }
+    }
+    // Wand of the Worldsoul: "The next spell you cast this turn has convoke." Two Giants pay for
+    // X = 2, and the lands for {1}{B}.
+    let mine = ["Swamp", "Island", "Hill Giant", "Hill Giant"];
+    let mine = [&mine[..], &["Wand of the Worldsoul"]].concat();
+    let (mut t, spell) = with_spell(&mine, &[], &[], "Consume Spirit");
+    let wand = t.named_on_battlefield("Wand of the Worldsoul")[0];
+    t.g.obj_mut(wand).tapped = false;
+    t.activate(P0, wand, 1, &[]).unwrap();
+    t.resolve_all();
+    let spell = t.cast(P0, spell).target(P1).go();
+    let x = (offered_x_max(&t, P0), x_of(&t, spell));
+    assert_eq!(x, (Some(2), Some(2)));
+    // Void Winnower ("Your opponents can't cast spells with even mana values.") leaves X = 1 the
+    // least, which takes two black mana.
+    for (more, castable) in [("Island", false), ("Swamp", true)] {
+        let mine = ["Swamp", "Ancient Tomb", more];
+        let castable_now = listed(&mine, &["Void Winnower"], &[], "Consume Spirit");
+        assert_eq!(castable_now, castable, "{mine:?}");
+    }
+}
+
+#[test]
+fn x_counts_mana_of_any_type_if_that_may_be_spent() {
+    cr!("107.3a", "601.2b", "601.2h", "609.4", "609.4b", "118.14");
+    interp!(
+        "default-numbers",
+        "only-as-colorless-before-other-spend-permissions"
+    );
+    // Hydroid Krasis ({X}{G}{U}) with Vizier of the Menagerie: "You can spend mana of any type to
+    // cast creature spells."
+    let lands = [&["Island"; 3][..], &["Swamp"; 3]].concat();
+    let mine = [&lands[..], &["Vizier of the Menagerie"]].concat();
+    assert!(!listed(&lands, &[], &[], "Hydroid Krasis"));
+    let (mut t, krasis) = with_spell(&mine, &[], &[], "Hydroid Krasis");
+    let krasis = t.cast(P0, krasis).go();
+    let x = (offered_x_max(&t, P0), x_of(&t, krasis));
+    assert_eq!(x, (Some(4), Some(4)));
+    // Hostage Taker: "You may cast that card for as long as it remains exiled, and mana of any
+    // type can be spent to cast that spell."
+    let mut t = main_phase();
+    for land in &lands {
+        t.battlefield(P0, land);
+    }
+    let krasis = t.battlefield(P1, "Hydroid Krasis");
+    t.g.add_counters(obj(krasis), types::counters::PLUS1, 1, None);
+    t.settle();
+    t.enter(P0, "Hostage Taker");
+    t.resolve_all();
+    assert_eq!(t.zone(krasis), Zone::Exile, "{}", t.dump_log());
+    let card = t.g.current(krasis);
+    let krasis = t.cast(P0, card).go();
+    let x = (offered_x_max(&t, P0), x_of(&t, krasis));
+    assert_eq!(x, (Some(4), Some(4)));
+    // Consume Spirit ({X}{1}{B}): "Spend only black mana on X." Chromatic Orrery ("{T}: Add
+    // {C}{C}{C}{C}{C}.") and Mycosynth Lattice let mana be spent as though it were mana of any
+    // color.
+    for (more, most) in [("Chromatic Orrery", 6), ("Mycosynth Lattice", 1)] {
+        let (mut t, spirit) = with_spell(&times(3, "Island", &[more]), &[], &[], "Consume Spirit");
+        let spirit = t.cast(P0, spirit).target(P1).go();
+        let x = (offered_x_max(&t, P0), x_of(&t, spirit));
+        assert_eq!(x, (Some(most), Some(most as i32)), "{more}");
+    }
+    // Gonti, Lord of Luxury: "You may cast that card for as long as it remains exiled, and mana of
+    // any type can be spent to cast that spell."
+    let exiled = |mine: &[&str], spell: &str| {
+        let mut t = main_phase();
+        for name in mine {
+            t.battlefield(P0, name);
+        }
+        for _ in 0..3 {
+            t.library_top(P1, "Island");
+        }
+        let card = t.library_top(P1, spell);
+        t.answer_choose(P0, &[obj(card)]);
+        t.enter(P0, "Gonti, Lord of Luxury");
+        t.resolve_all();
+        assert_eq!(t.zone(card), Zone::Exile, "{}", t.dump_log());
+        let card = t.g.current(card);
+        (t, card)
+    };
+    // (Celestial Dawn: "You may spend white mana as though it were mana of any color. You may
+    // spend other mana only as though it were colorless mana.")
+    for (mine, most) in [
+        (times(5, "Island", &[]), 3),
+        (times(2, "Island", &["Sol Ring"]), 2),
+        (times(2, "Island", &["Sol Ring", "Celestial Dawn"]), 1),
+    ] {
+        let (mut t, spirit) = exiled(&mine, "Consume Spirit");
+        let spirit = t.cast(P0, spirit).target(P1).go();
+        let x = (offered_x_max(&t, P0), x_of(&t, spirit));
+        assert_eq!(x, (Some(most), Some(most as i32)), "{mine:?}");
+    }
+    // Emblazoned Golem ({2}, kicker {X}): "Spend only colored mana on X. No more than one mana of
+    // each color may be spent this way."
+    for (islands, most) in [(4, 2), (8, 5)] {
+        let (mut t, golem) = exiled(&times(islands, "Island", &[]), "Emblazoned Golem");
+        let golem = t.cast(P0, golem).kicked(true).go();
+        let x = (offered_x_max(&t, P0), x_of(&t, golem));
+        assert_eq!(x, (Some(most), Some(most as i32)), "{islands} Islands");
+    }
+}
+
+#[test]
+fn a_spell_with_restricted_payment_is_listed_only_if_that_mana_can_be_made() {
+    cr!("601.2h", "118.3", "118.9");
+    ruling!(
+        "Imperiosaur",
+        "won’t allow you to spend mana from a source other than a basic land to cast it."
+    );
+    ruling!(
+        "Myr Superion",
+        "Myr Superion can be cast only with mana produced by the abilities of one or more creatures on the battlefield"
+    );
+    interp!("castability-is-optimistic");
+    // "Spend only mana produced by basic lands to cast this spell." / "Spend only mana produced
+    // by creatures to cast this spell." (Vizier of the Menagerie: "You can spend mana of any type
+    // to cast creature spells.")
+    let vizier = "Vizier of the Menagerie";
+    for (name, mine, payable) in [
+        ("Imperiosaur", times(4, "Forest", &[]), true),
+        (
+            "Imperiosaur",
+            times(3, "Forest", &["Llanowar Elves"]),
+            false,
+        ),
+        (
+            "Imperiosaur",
+            times(3, "Forest", &["Command Tower", "City of Brass"]),
+            false,
+        ),
+        ("Imperiosaur", times(4, "Island", &[vizier]), true),
+        (
+            "Imperiosaur",
+            times(3, "Island", &["City of Brass", vizier]),
+            false,
+        ),
+        (
+            "Myr Superion",
+            vec!["Llanowar Elves", "Elvish Mystic", "Forest"],
+            true,
+        ),
+        (
+            "Myr Superion",
+            times(3, "Forest", &["Elvish Mystic"]),
+            false,
+        ),
+    ] {
+        let (t, spell) = with_spell(&mine, &[], &[], name);
+        let castable = castable(t, spell, &CastMethod::Normal);
+        assert_eq!(castable, payable, "{name}: {mine:?}");
+    }
+    // So too with mana already in the pool.
+    for (creature, payable) in [("Elvish Mystic", true), ("Forest", false)] {
+        let mine = ["Llanowar Elves", creature];
+        let (mut t, myr) = with_spell(&mine, &[], &[], "Myr Superion");
+        for id in mine.map(|name| t.named_on_battlefield(name)[0]) {
+            tap_for_mana(&mut t, P0, id);
+        }
+        assert_eq!(pool_total(&t, P0), 2);
+        let castable = castable(t, myr, &CastMethod::Normal);
+        assert_eq!(castable, payable, "{mine:?}");
+    }
+    // Security Rhox: "You may pay {R}{G} rather than pay this spell's mana cost. Spend only mana
+    // produced by Treasures to cast it this way."
+    for treasures in 0..=2 {
+        let (mut t, rhox) = with_spell(&["Forest", "Mountain"], &[], &[], "Security Rhox");
+        for _ in 0..treasures {
+            cast_resolve(&mut t, P0, "Strike It Rich", &[]);
+        }
+        t.g.turn.priority = Some(P0);
+        let actions = t.g.legal_actions(P0);
+        let by_treasure = actions.iter().find_map(|a| match a {
+            Action::Cast { card, method } if *card == rhox => match method {
+                CastMethod::Alternative(_) => Some(method.clone()),
+                _ => None,
+            },
+            _ => None,
+        });
+        assert_eq!(by_treasure.is_some(), treasures == 2, "{treasures}");
+        if let Some(method) = by_treasure {
+            let lands = untapped_lands(&t, P0);
+            t.cast(P0, rhox).method(method).go();
+            assert_eq!(untapped_lands(&t, P0), lands);
+            assert!(t.named_on_battlefield("Treasure").is_empty());
+        }
+    }
+}
+
+const HARMONIZE: CastMethod = CastMethod::Keyword(KeywordKind::Harmonize);
+const OFFERING: CastMethod = CastMethod::Keyword(KeywordKind::Offering);
+const EMERGE: CastMethod = CastMethod::Keyword(KeywordKind::Emerge);
+
+/// [`with_spell`], with the card in the graveyard instead if it's cast from there (`method`).
+fn to_cast(
+    mine: &[&str],
+    theirs: &[&str],
+    spell: &str,
+    method: &CastMethod,
+) -> (TestGame, ObjectId) {
+    let (mut t, card) = with_spell(mine, theirs, &[], spell);
+    if *method != HARMONIZE {
+        return (t, card);
+    }
+    t.g.player_mut(P0).hand.retain(|c| *c != card);
+    let card = t.graveyard(P0, spell);
+    (t, card)
+}
+
+#[test]
+fn x_is_what_the_creature_chosen_for_harmonize_leaves_payable() {
+    cr!("702.180a", "702.180b", "107.3a", "601.2b", "601.2f", "601.2h");
+    interp!("default-numbers");
+    // Nature's Rhythm: "Harmonize {X}{G}{G}{G}{G}", with six Forests.
+    for (creatures, chosen, most) in [
+        (&["Rhox"][..], Some("Rhox"), 7),
+        (&["Rhox"], None, 2),
+        (&["Llanowar Elves", "Grizzly Bears"], None, 3),
+        (
+            &["Llanowar Elves", "Grizzly Bears"],
+            Some("Grizzly Bears"),
+            5,
+        ),
+        // (Tapped for harmonize, it isn't for mana.)
+        (
+            &["Llanowar Elves", "Grizzly Bears"],
+            Some("Llanowar Elves"),
+            3,
+        ),
+    ] {
+        let mine = times(6, "Forest", creatures);
+        let (mut t, rhythm) = to_cast(&mine, &[], "Nature's Rhythm", &HARMONIZE);
+        let chosen = chosen.map(|c| t.named_on_battlefield(c)[0]);
+        t.answer_choose(P0, &objects(&Vec::from_iter(chosen)));
+        let rhythm = t.cast(P0, rhythm).method(HARMONIZE).go();
+        let x = (offered_x_max(&t, P0), x_of(&t, rhythm));
+        assert_eq!(
+            x,
+            (Some(most), Some(most as i32)),
+            "{creatures:?} {chosen:?}"
+        );
+        assert!(chosen.is_none_or(|c| t.obj(c).tapped));
+    }
+}
+
+#[test]
+fn a_minimum_total_cost_applies_after_what_the_chosen_permanent_takes_off() {
+    cr!("601.2f", "702.180a", "702.48a", "702.48c", "702.119a");
+    ruling!(
+        "Trinisphere",
+        "Finally, apply Trinisphere's effect if the mana component of the spell's cost is less than three mana."
+    );
+    ruling!(
+        "Unending Whisper",
+        "then apply any cost reductions (such as the cost reduction from tapping a creature)."
+    );
+    // Harmonize {5}{U} with Rhox (5/5); Patron of the Moon ({5}{U}{U}) offered Meloku the Clouded
+    // Mirror ({4}{U}); emerge {5}{U}{U} with Rhox ({4}{G}{G}).
+    for (spell, method, creature, [plain, minimum, more]) in [
+        ("Unending Whisper", HARMONIZE, "Rhox", [1, 3, 2]),
+        (
+            "Patron of the Moon",
+            OFFERING,
+            "Meloku the Clouded Mirror",
+            [2, 3, 3],
+        ),
+        ("Elder Deep-Fiend", EMERGE, "Rhox", [2, 3, 2]),
+    ] {
+        for (theirs, mana) in [
+            (&[][..], plain),
+            (&["Trinisphere"], minimum),
+            (&["Sphere of Resistance"], more),
+        ] {
+            let what = format!("{spell} with {theirs:?}");
+            let mine = times(mana - 1, "Island", &[creature]);
+            let (t, card) = to_cast(&mine, theirs, spell, &method);
+            assert!(!castable(t, card, &method), "{what}: {mine:?}");
+            let mine = times(mana + 1, "Island", &[creature]);
+            let (mut t, card) = to_cast(&mine, theirs, spell, &method);
+            assert!(can_cast(&mut t, P0, card, method.clone()), "{what}");
+            let cast = t.cast(P0, card).method(method.clone()).go();
+            assert_eq!(mana_spent(&t, cast), mana, "{what}");
+        }
+    }
+}
+
+#[test]
+fn the_permanent_chosen_by_default_leaves_a_cost_that_can_be_paid() {
+    cr!("702.180b", "702.48b", "702.119c", "601.2b", "601.2g", "601.2h", "118.3");
+    interp!("default-cost-helpers");
+    // Winternight Stories, harmonize {4}{U}: a Palladium Myr ({T}: Add {C}{C}) tapped for it
+    // isn't for mana.
+    for (creatures, taps) in [
+        (["Grizzly Bears", "Palladium Myr"], "Grizzly Bears"),
+        (["Palladium Myr", "Grizzly Bears"], "Grizzly Bears"),
+        (["Palladium Myr", "Centaur Courser"], "Centaur Courser"),
+    ] {
+        let mine = times(1, "Island", &creatures);
+        let (mut t, stories) = to_cast(&mine, &[], "Winternight Stories", &HARMONIZE);
+        assert!(can_cast(&mut t, P0, stories, HARMONIZE), "{creatures:?}");
+        t.cast(P0, stories).method(HARMONIZE).go();
+        let all_tapped = t.g.permanents().all(|o| o.tapped);
+        assert!(all_tapped, "{taps} for {creatures:?}");
+    }
+    let mine = times(3, "Island", &["Llanowar Elves"]);
+    let (t, stories) = to_cast(&mine, &[], "Winternight Stories", &HARMONIZE);
+    assert!(!castable(t, stories, &HARMONIZE));
+    // Of two Elves, one that came this turn, that one is tapped for harmonize.
+    for sick_first in [false, true] {
+        let mine = times(3, "Island", &[]);
+        let (mut t, stories) = to_cast(&mine, &[], "Winternight Stories", &HARMONIZE);
+        for sick in [sick_first, !sick_first] {
+            let elves = t.battlefield(P0, "Llanowar Elves");
+            t.g.obj_mut(elves).summoning_sick = sick;
+        }
+        assert!(castable(t, stories, &HARMONIZE), "{sick_first}");
+    }
+    // Patron of the Akki ({4}{R}{R}) with three Forests: Goblin Ringleader ({3}{R}) leaves an {R}
+    // to pay, Goblin Chainwhirler ({R}{R}{R}) {3}.
+    let mine = ["Goblin Ringleader", "Goblin Chainwhirler"];
+    let mine = times(3, "Forest", &mine);
+    let (mut t, patron) = to_cast(&mine, &[], "Patron of the Akki", &OFFERING);
+    assert!(can_cast(&mut t, P0, patron, OFFERING));
+    t.cast(P0, patron).method(OFFERING).go();
+    assert!(t.named_on_battlefield("Goblin Chainwhirler").is_empty());
+    // Of two that take as much off, one without a mana ability.
+    for creatures in [
+        ["Palladium Myr", "Trained Armodon"],
+        ["Trained Armodon", "Palladium Myr"],
+    ] {
+        let mine = times(4, "Island", &creatures);
+        let (mut t, fiend) = to_cast(&mine, &[], "Elder Deep-Fiend", &EMERGE);
+        t.cast(P0, fiend).method(EMERGE).go();
+        assert!(
+            t.named_on_battlefield("Trained Armodon").is_empty(),
+            "{creatures:?}"
+        );
+    }
+    // Elder Deep-Fiend, emerge {5}{U}{U}: Phyrexian Altar can't sacrifice the Rhox too.
+    for (more, payable) in [(&[][..], false), (&["Memnite"], true)] {
+        let mine = [&["Island", "Phyrexian Altar", "Rhox"], more].concat();
+        let (t, fiend) = to_cast(&mine, &[], "Elder Deep-Fiend", &EMERGE);
+        assert_eq!(castable(t, fiend, &EMERGE), payable, "{mine:?}");
+    }
+}
+
+#[test]
+fn a_permanent_that_leaves_a_cost_that_cant_be_paid_isnt_offered() {
+    cr!("702.119c", "702.180b", "601.2b", "601.2h", "734.1");
+    interp!("unaffordable-choices-arent-offered");
+    let creatures = ["Memnite", "Grizzly Bears", "Hill Giant", "Rhox"];
+    for (spell, method, islands, offered, least) in [
+        // Emerge {5}{U}{U}.
+        (
+            "Elder Deep-Fiend",
+            EMERGE,
+            3,
+            &["Hill Giant", "Rhox"][..],
+            1,
+        ),
+        ("Elder Deep-Fiend", EMERGE, 7, &creatures, 1),
+        // Harmonize {5}{U}: without a creature too with enough mana.
+        ("Unending Whisper", HARMONIZE, 3, &["Hill Giant", "Rhox"], 1),
+        ("Unending Whisper", HARMONIZE, 6, &creatures, 0),
+    ] {
+        let mine = times(islands, "Island", &creatures);
+        let (mut t, card) = to_cast(&mine, &[], spell, &method);
+        t.cast(P0, card).method(method.clone()).go();
+        let asked = t.asked().into_iter().find_map(|(_, d)| match d {
+            Decision::ChooseEntities {
+                prompt,
+                candidates,
+                min,
+                ..
+            } if prompt.contains("emerge") || prompt.contains("harmonize") => {
+                Some((candidates, min))
+            }
+            _ => None,
+        });
+        let (candidates, min) = asked.expect("asked for a creature");
+        let name = |e: &Entity| t.g.obj(e.object().unwrap()).chars.name.to_string();
+        let candidates: Vec<String> = candidates.iter().map(name).collect();
+        assert_eq!(
+            (candidates, min),
+            (offered.iter().map(|n| n.to_string()).collect(), least)
+        );
+    }
+    // Another answer is only an illegal casting.
+    let mine = times(3, "Island", &creatures);
+    let (mut t, fiend) = to_cast(&mine, &[], "Elder Deep-Fiend", &EMERGE);
+    let bears = t.named_on_battlefield("Grizzly Bears")[0];
+    t.answer_choose(P0, &[obj(bears)]);
+    assert!(t.cast(P0, fiend).method(EMERGE).try_go().is_err());
+    assert!(t.on_battlefield(bears) && t.zone(fiend) == Zone::Hand(P0));
+}
+
+#[test]
+fn a_cost_is_offered_as_often_as_the_chosen_permanent_leaves_it_payable() {
+    cr!("601.2b", "601.2f", "702.119a", "702.119c", "118.8");
+    interp!("unaffordable-choices-arent-offered");
+    // Chorus of the Conclave ({4}{G}{G}{W}{W}): "As an additional cost to cast creature spells, you
+    // may pay any amount of mana. If you do, that creature enters with that many additional +1/+1
+    // counters on it." Of emerge's {5}{U}{U} and that, the Chorus' sacrifice takes {8} off, the
+    // Rhox's {6}.
+    for (islands, by_chorus, by_rhox) in [(3, 4, 2), (5, 6, 4)] {
+        let mine = times(islands, "Island", &["Chorus of the Conclave", "Rhox"]);
+        let (mut t, fiend) = to_cast(&mine, &[], "Elder Deep-Fiend", &EMERGE);
+        t.answer(P0, DecisionKind::OptionalCost, Answer::Number(by_chorus));
+        t.cast(P0, fiend).method(EMERGE).go();
+        let most: Vec<_> = offers(&t).into_iter().map(|(_, max)| max).collect();
+        assert_eq!(most, [Some(by_chorus as u32)], "{islands} Islands");
+        assert_eq!(untapped_lands(&t, P0), 0);
+        assert!(t.named_on_battlefield("Chorus of the Conclave").is_empty());
+        // One less than the Rhox allows leaves both to choose from.
+        let (mut t, fiend) = to_cast(&mine, &[], "Elder Deep-Fiend", &EMERGE);
+        let rhox = t.named_on_battlefield("Rhox")[0];
+        t.answer(P0, DecisionKind::OptionalCost, Answer::Number(by_rhox - 1));
+        t.answer_choose(P0, &[obj(rhox)]);
+        t.cast(P0, fiend).method(EMERGE).go();
+        assert_eq!(untapped_lands(&t, P0), 1, "{islands} Islands");
+        assert!(!t.on_battlefield(rhox));
+    }
+}
+
+#[test]
+fn the_permanent_to_be_sacrificed_is_there_as_mana_abilities_are_activated() {
+    cr!("702.48b", "702.119c", "601.2f", "601.2g", "601.2h");
+    ruling!(
+        "Elder Deep-Fiend",
+        "Its abilities may affect the spell’s cost, be activated to generate mana, and so on."
+    );
+    for (spell, method, payable, unpayable) in [
+        // {7}{R}{R} less {4}, three of it paid with the Dynamo's {C}{C}{C}.
+        (
+            "Blast-Furnace Hellkite",
+            OFFERING,
+            &["Mountain", "Mountain", "Thran Dynamo"][..],
+            &["Mountain", "Thran Dynamo"][..],
+        ),
+        // {6}{G}{G} less {1}{G}, and the Sustainer makes {G}.
+        (
+            "Patron of the Orochi",
+            OFFERING,
+            &[
+                "Forest",
+                "Forest",
+                "Forest",
+                "Forest",
+                "Forest",
+                "Orochi Sustainer",
+            ],
+            &["Forest", "Forest", "Forest", "Forest", "Orochi Sustainer"],
+        ),
+        // {5}{U}{U} less {3}, two of it paid with the Myr's {C}{C}.
+        (
+            "Elder Deep-Fiend",
+            EMERGE,
+            &["Island", "Island", "Palladium Myr"],
+            &["Island", "Palladium Myr"],
+        ),
+        // Herald of Kozilek ({1}{U}{R}): "Colorless spells you cast cost {1} less to cast."
+        (
+            "Elder Deep-Fiend",
+            EMERGE,
+            &["Island", "Island", "Island", "Herald of Kozilek"],
+            &["Island", "Island", "Herald of Kozilek"],
+        ),
+    ] {
+        for (mine, payable) in [(payable, true), (unpayable, false)] {
+            let (t, card) = to_cast(mine, &[], spell, &method);
+            assert_eq!(castable(t, card, &method), payable, "{spell}: {mine:?}");
+        }
+        let (mut t, card) = to_cast(payable, &[], spell, &method);
+        let gone = t.named_on_battlefield(payable[payable.len() - 1])[0];
+        t.cast(P0, card).method(method).go();
+        assert!(!t.on_battlefield(gone) && untapped_lands(&t, P0) == 0);
+    }
+}
+
+#[test]
+fn what_cant_be_sacrificed_to_cast_spells_isnt_chosen_for_one() {
+    cr!("601.2h", "118.3", "702.48a", "702.119a", "702.180a");
+    ruling!(
+        "Angel of Jubilation",
+        "or sacrifice a creature (as Fling does), that spell or ability can’t be cast or activated."
+    );
+    ruling!(
+        "Yasharn, Implacable Earth",
+        "or sacrifice a permanent (such as Kazuul’s Fury or Spare Supplies), that spell or ability can’t be cast or activated."
+    );
+    // "Players can't pay life or sacrifice creatures [nonland permanents] to cast spells or
+    // activate abilities."
+    let [none, angel, yasharn] = [
+        "Hill Giant",
+        "Angel of Jubilation",
+        "Yasharn, Implacable Earth",
+    ];
+    for (spell, method, mine, castable_under) in [
+        (
+            "Patron of the Moon",
+            OFFERING,
+            times(6, "Island", &["Meloku the Clouded Mirror"]),
+            &[none][..],
+        ),
+        (
+            "Elder Deep-Fiend",
+            EMERGE,
+            times(6, "Island", &["Rhox"]),
+            &[none],
+        ),
+        (
+            "Blast-Furnace Hellkite",
+            OFFERING,
+            times(8, "Mountain", &["Mind Stone"]),
+            &[none, angel],
+        ),
+        (
+            "Unending Whisper",
+            HARMONIZE,
+            times(1, "Island", &["Rhox"]),
+            &[none, angel, yasharn],
+        ),
+    ] {
+        for other in [none, angel, yasharn] {
+            let (t, card) = to_cast(&mine, &[other], spell, &method);
+            let castable = castable(t, card, &method);
+            assert_eq!(
+                castable,
+                castable_under.contains(&other),
+                "{spell}, {other}"
+            );
+        }
+    }
+}
+
+#[test]
+fn a_creature_tapped_as_the_costs_are_paid_isnt_taken_for_mana() {
+    cr!("702.180b", "601.2g", "601.2h", "605.3a", "118.3");
+    // Nature's Rhythm, harmonize {X}{G}{G}{G}{G} with Rhox (5/5): Ashnod's Altar sacrifices the
+    // Bears and the Prospector for {C}{C} each, but not the Rhox.
+    let mine = [
+        "Rhox",
+        "Grizzly Bears",
+        "Skirk Prospector",
+        "Ashnod's Altar",
+    ];
+    let mine = times(4, "Forest", &mine);
+    let (mut t, rhythm) = to_cast(&mine, &[], "Nature's Rhythm", &HARMONIZE);
+    let rhythm = t.cast(P0, rhythm).method(HARMONIZE).go();
+    let x = (offered_x_max(&t, P0), x_of(&t, rhythm));
+    assert_eq!(x, (Some(9), Some(9)));
+    let rhox = t.named_on_battlefield("Rhox")[0];
+    assert!(t.obj(rhox).tapped);
+    // Unending Whisper, harmonize {5}{U}, the Bears tapped for {2} of it: Springleaf Drum taps the
+    // Memnite and Ashnod's Altar sacrifices it, whichever of the creatures came first.
+    for creatures in [["Grizzly Bears", "Memnite"], ["Memnite", "Grizzly Bears"]] {
+        let mine = ["Springleaf Drum", "Ashnod's Altar"];
+        let mine = [&times(1, "Island", &mine)[..], &creatures].concat();
+        let (mut t, whisper) = to_cast(&mine, &[], "Unending Whisper", &HARMONIZE);
+        assert!(can_cast(&mut t, P0, whisper, HARMONIZE), "{creatures:?}");
+        t.cast(P0, whisper).method(HARMONIZE).go();
+        assert_eq!(t.named_on_battlefield("Grizzly Bears").len(), 1);
+        assert!(t.named_on_battlefield("Memnite").is_empty());
+    }
+    // So too with twenty creatures and two Altars, found in time: all but the Rhox make {C}{C}.
+    let mut mine = times(4, "Forest", &["Phyrexian Altar", "Ashnod's Altar", "Rhox"]);
+    for name in [
+        "Grizzly Bears",
+        "Skirk Prospector",
+        "Llanowar Elves",
+        "Memnite",
+    ] {
+        mine.extend([name; 5]);
+    }
+    let (mut t, rhythm) = to_cast(&mine, &[], "Nature's Rhythm", &HARMONIZE);
+    let from = Instant::now();
+    assert!(can_cast(&mut t, P0, rhythm, HARMONIZE));
+    let listed = from.elapsed();
+    let rhythm = t.cast(P0, rhythm).method(HARMONIZE).go();
+    let all = from.elapsed();
+    // (The Elves make {G} each before they're sacrificed.)
+    assert_eq!(x_of(&t, rhythm), Some(5 + 40 + 5));
+    assert!(listed < Duration::from_secs(1), "listed in {listed:?}");
+    assert!(all < Duration::from_secs(20), "cast in {all:?}");
+}
+
+#[test]
+fn x_counts_what_mana_abilities_that_cost_mana_make_beyond_that() {
+    cr!("107.3a", "601.2b", "601.2g", "605.3a", "602.2b");
+    interp!("default-numbers");
+    // Blaze ({X}{R}).
+    for (mine, most) in [
+        (times(3, "Mountain", &["Izzet Signet", "Izzet Signet"]), 4),
+        (
+            times(
+                3,
+                "Mountain",
+                &["Izzet Signet", "Boros Signet", "Rakdos Signet"],
+            ),
+            5,
+        ),
+        // (A Signet needs mana to make some.)
+        (vec!["Mountain", "Izzet Signet"], 1),
+        // "{2}, {T}: Choose a color. Add an amount of mana of that color equal to your devotion
+        // to that color." {R}{R}{R} and {R/G}{R/G}{R/G}.
+        (
+            times(
+                5,
+                "Mountain",
+                &[
+                    "Nykthos, Shrine to Nyx",
+                    "Goblin Chainwhirler",
+                    "Boggart Ram-Gang",
+                ],
+            ),
+            8,
+        ),
+        // "{2}, {T}: Add {B} for each Swamp you control."
+        (
+            times(6, "Swamp", &["Mountain", "Mountain", "Cabal Coffers"]),
+            11,
+        ),
+    ] {
+        let (mut t, blaze) = with_spell(&mine, &[], &[], "Blaze");
+        let blaze = t.cast(P0, blaze).target(P1).go();
+        let x = (offered_x_max(&t, P0), x_of(&t, blaze));
+        assert_eq!(x, (Some(most), Some(most as i32)), "{mine:?}");
+    }
+    // Helix Pinnacle: "{X}: Put X tower counters on this enchantment."
+    let mut t = main_phase();
+    for name in times(3, "Mountain", &["Izzet Signet", "Boros Signet"]) {
+        t.battlefield(P0, name);
+    }
+    let pinnacle = t.battlefield(P0, "Helix Pinnacle");
+    t.answer(P0, DecisionKind::X, Answer::Number(5));
+    t.activate(P0, pinnacle, 0, &[]).unwrap();
+    assert_eq!(offered_x_max(&t, P0), Some(5));
+    t.resolve_all();
+    assert_eq!(t.counters(pinnacle, "tower"), 5);
+    // Selvala, Heart of the Wilds: "{G}, {T}: Add X mana in any combination of colors, where X is
+    // the greatest power among creatures you control." Without {G} it makes none. (Celestial Dawn:
+    // "You may spend white mana as though it were mana of any color.")
+    for (land, most) in [("Forest", 7), ("Island", 3), ("Celestial Dawn", 6)] {
+        let mut t = main_phase();
+        let selvala = ["Selvala, Heart of the Wilds", "Rhox", land];
+        for name in times(2, "Island", &selvala) {
+            t.battlefield(P0, name);
+        }
+        let pinnacle = t.battlefield(P0, "Helix Pinnacle");
+        t.answer(P0, DecisionKind::X, Answer::Number(most));
+        t.activate(P0, pinnacle, 0, &[]).unwrap();
+        assert_eq!(offered_x_max(&t, P0), Some(most), "{land}");
+        t.resolve_all();
+        assert_eq!(t.counters(pinnacle, "tower") as i64, most, "{land}");
+    }
+    // Cabal Coffers counts tapped Swamps too, but its {2} must be there to pay.
+    for (untapped, most) in [(1, 1), (2, 5)] {
+        let mut t = main_phase();
+        t.battlefield(P0, "Cabal Coffers");
+        for k in 0..5 {
+            let swamp = t.battlefield(P0, "Swamp");
+            t.g.obj_mut(swamp).tapped = k >= untapped;
+        }
+        let pinnacle = t.battlefield(P0, "Helix Pinnacle");
+        t.answer(P0, DecisionKind::X, Answer::Number(most));
+        t.activate(P0, pinnacle, 0, &[]).unwrap();
+        assert_eq!(offered_x_max(&t, P0), Some(most), "{untapped} untapped");
+        t.resolve_all();
+        assert_eq!(t.counters(pinnacle, "tower") as i64, most);
+    }
+}
+
+#[test]
+fn an_amount_paid_on_resolution_counts_what_signets_make() {
+    cr!("107.3", "608.2d", "605.3a", "118.12");
+    interp!("default-numbers");
+    // Decree of Justice: "When you cycle this card, you may pay {X}. If you do, create X 1/1 white
+    // Soldier creature tokens." Three Plains and two Signets are left once it's cycled.
+    let mut t = main_phase();
+    for name in times(6, "Plains", &["Izzet Signet", "Boros Signet"]) {
+        t.battlefield(P0, name);
+    }
+    let decree = t.hand(P0, "Decree of Justice");
+    t.answer(P0, DecisionKind::X, Answer::Number(5));
+    t.answer_yes(P0, true);
+    t.activate(P0, decree, 0, &[]).unwrap();
+    t.resolve_all();
+    assert_eq!(offered_x_max(&t, P0), Some(5), "{}", t.dump_log());
+    let soldiers = t.g.permanents().filter(|o| o.is_token()).count();
+    assert_eq!(soldiers, 5, "{}", t.dump_log());
+    // Minds Aglow ({U}): "Starting with you, each player may pay any amount of mana. Each player
+    // draws X cards, where X is the total amount of mana paid this way."
+    let mine = times(4, "Island", &["Izzet Signet", "Boros Signet"]);
+    let (mut t, aglow) = with_spell(&mine, &[], &[], "Minds Aglow");
+    t.answer(P0, DecisionKind::X, Answer::Number(5));
+    let hand = t.hand_size(P1);
+    t.cast(P0, aglow).go();
+    t.resolve_all();
+    assert_eq!(offered_x_max(&t, P0), Some(5), "{}", t.dump_log());
+    assert_eq!(t.hand_size(P1), hand + 5, "{}", t.dump_log());
 }

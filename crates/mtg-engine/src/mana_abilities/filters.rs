@@ -92,6 +92,35 @@ fn filters_of(
         .collect()
 }
 
+/// A mana ability that makes more mana than it costs.
+pub(super) struct Gain {
+    /// What of its cost only mana pays.
+    pub cost: Vec<Req>,
+    /// What its mana may be spent as ([`types_there`]).
+    pub types: u8,
+    /// It as a source of what it makes beyond its cost.
+    pub source: ManaSource,
+}
+
+/// The mana abilities `p` could activate that make more mana than they cost.
+pub(super) fn gains(g: &Game, p: PlayerId, reserve: Option<ObjectId>) -> Vec<Gain> {
+    let life_for = crate::payment_rules::life_for_mana(g, p);
+    let gain = |mut source: ManaSource| {
+        let mut cost = expand(&source.mana.take()?, None)?;
+        cost.retain(|r| r.life(&life_for).is_none());
+        let types = types_there(g, p, std::slice::from_ref(&source));
+        let beyond = source.units.len().checked_sub(cost.len());
+        source.units.truncate(beyond.filter(|n| *n > 0)?);
+        Some(Gain {
+            cost,
+            types,
+            source,
+        })
+    };
+    let filters = filters_of(g, p, &SpendContext::default(), reserve);
+    filters.into_iter().filter_map(gain).collect()
+}
+
 /// The payment of the mana cost of the mana ability `f`.
 fn cost_spend(f: &ManaSource) -> SpendContext {
     SpendContext {

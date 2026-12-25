@@ -416,6 +416,60 @@ fn a_reversal_without_library_actions_restores_the_game_exactly() {
     assert_eq!(t.g.reversals.kept, 0);
 }
 
+#[test]
+fn a_permanent_sacrificed_for_the_spell_itself_stays_in_the_library_a_rule_put_it_in() {
+    cr!("734.1", "601.2h", "701.21a", "702.138a");
+    ruling!(
+        "Underworld Breach",
+        "you may exile cards discarded or sacrificed this way to pay that part of its escape cost."
+    );
+    interp!("illegal-action-reversal-restores-libraries");
+    interp!("reversal-kept-library-actions-trigger");
+    // Village Rites ({B}, "As an additional cost to cast this spell, sacrifice a creature.") cast
+    // from the graveyard for the escape cost Underworld Breach gives it: "{B} plus exile three
+    // other cards from your graveyard."
+    let sacrificing = |creature: &str, others: usize| {
+        let mut t = TestGame::new(2);
+        // "Whenever a player sacrifices a creature, you may put a +1/+1 counter on this creature."
+        // "Whenever one or more other creatures you control leave the battlefield without dying,
+        // draw a card."
+        for name in ["Underworld Breach", "Mortician Beetle", "Dour Port-Mage"] {
+            t.battlefield(P0, name);
+        }
+        t.lands(P0, "Swamp", 1);
+        for _ in 0..others {
+            t.graveyard(P0, "Grizzly Bears");
+        }
+        let creature = t.battlefield(P0, creature);
+        let rites = t.graveyard(P0, "Village Rites");
+        t.answer_choose(P0, &[Entity::Object(creature)]);
+        let escape = CastMethod::Keyword(keywords::KeywordKind::Escape);
+        let cast = t.cast(P0, rites).method(escape).try_go().is_ok();
+        let zone = t.zone(t.g.current(creature));
+        let name = |p: &game::PendingTrigger| t.g.obj(p.source).chars.name.to_string();
+        let mut triggered: Vec<String> = t.g.pending_triggers.iter().map(name).collect();
+        triggered.sort();
+        (t, rites, cast, zone, triggered)
+    };
+    // The sacrificed Hill Giant is one of the three.
+    let (t, _, cast, zone, triggered) = sacrificing("Hill Giant", 2);
+    assert!(cast && zone == Zone::Exile);
+    assert_eq!(triggered, ["Mortician Beetle"]);
+    assert_eq!(t.g.reversals.kept, 0);
+    // Darksteel Colossus is shuffled into its owner's library instead, so two others aren't
+    // enough. The cast is reversed, but the Colossus stays there: it left the battlefield without
+    // dying, but wasn't sacrificed.
+    let (t, rites, cast, zone, triggered) = sacrificing("Darksteel Colossus", 2);
+    assert!(!cast && zone == Zone::Library(P0));
+    assert_eq!(triggered, ["Dour Port-Mage"]);
+    assert_eq!(t.g.reversals.kept, 2);
+    assert_eq!(t.zone(rites), Zone::Graveyard(P0));
+    assert!(t.g.permanents().all(|o| !o.tapped));
+    let (_, _, cast, zone, triggered) = sacrificing("Darksteel Colossus", 3);
+    assert!(cast && zone == Zone::Library(P0));
+    assert_eq!(triggered, ["Dour Port-Mage", "Mortician Beetle"]);
+}
+
 /// A custom instant with mana cost `cost`: "As an additional cost to cast this spell,
 /// sacrifice an artifact.\nYou gain 1 life."
 fn artifact_toll(t: &mut TestGame, cost: &str) -> ObjectId {

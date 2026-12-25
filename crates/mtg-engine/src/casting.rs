@@ -53,6 +53,11 @@ pub struct CastOption {
     /// may sacrifice any number of creatures"): how often each, by name, is taken to be paid
     /// (`Game::total_cost_payable` tries each number). Empty for the spell as it's cast.
     pub assumed_repeats: Vec<(smol_str::SmolStr, u32)>,
+    /// While a spell is judged before the permanent its emerge cost, offering or harmonize cost
+    /// asks for is chosen: the one taken to be, `Some(None)` for none
+    /// (`Game::some_total_cost_payable` tries each; `kw/chosen_permanent.rs`). `None` for the
+    /// spell as it's cast.
+    pub assumed_permanent: Option<Option<ObjectId>>,
 }
 
 impl CastOption {
@@ -69,6 +74,7 @@ impl CastOption {
             alt_source: None,
             alt_cost_reduction: 0,
             assumed_repeats: Vec::new(),
+            assumed_permanent: None,
         }
     }
 }
@@ -369,7 +375,9 @@ pub fn most_mana_to_cast(g: &mut Game, p: PlayerId, card: ObjectId) -> Option<u3
         if varies {
             return None;
         }
-        for opt in resolution_cast_options(g, p, card, face, false) {
+        let opts = resolution_cast_options(g, p, card, face, false);
+        let each = |opt| crate::kw::chosen_permanent::with_each(g, p, card, &chars, opt);
+        for opt in opts.iter().flat_map(each) {
             let own = match &opt.alt_cost {
                 Some(c) => c.mana.as_ref(),
                 None => chars.mana_cost.as_ref(),
@@ -593,6 +601,15 @@ fn proposed_with_x(chars: &Characteristics, x: u32) -> std::borrow::Cow<'_, Char
         }
         _ => std::borrow::Cow::Borrowed(chars),
     }
+}
+
+/// What the cost of the spell `card` that `p` casts is read in, with `x` as the value of its X
+/// (0: it may have another, which isn't announced yet).
+fn spell_cost_ctx(p: PlayerId, card: ObjectId, x: u32) -> Ctx {
+    let mut ctx = Ctx::new(Some(card), p);
+    ctx.x = x as i32;
+    ctx.x_defined = x > 0;
+    ctx
 }
 
 impl Game {
@@ -1415,25 +1432,74 @@ impl Game {
         extra: &Cost,
         x: u32,
     ) -> bool {
-        let costs = self.total_costs_with(p, card, chars, opt, x, extra);
-        costs
-            .into_iter()
-            .any(|cost| self.total_cost_payable_as(p, card, chars, opt, x, cost))
+        self.some_total_cost_payable(card, chars, opt, extra, &spell_cost_ctx(p, card, x))
     }
 
-    /// Whether `cost`, a total cost of casting `card` with `opt` and `x` as its X, could be
-    /// paid, with the other ways of spending mana and paying that apply to the spell.
-    fn total_cost_payable_as(
+    /// Whether a total cost of casting `card` with `opt` and the additional costs `extra` could
+    /// be paid. (`ctx`: what its parts are read in, with the spell's X.)
+    pub(crate) fn some_total_cost_payable(
         &self,
-        p: PlayerId,
         card: ObjectId,
         chars: &Characteristics,
         opt: &CastOption,
-        x: u32,
-        cost: Cost,
+        extra: &Cost,
+        ctx: &Ctx,
     ) -> bool {
+        let (p, x) = (ctx.controller, ctx.x.max(0) as u32);
+        // The permanent to sacrifice for emerge, say, may still have to be chosen.
+        let payable = |opt: &CastOption, extra: &Cost| {
+            self.some_total_cost_payable(card, chars, opt, extra, ctx)
+        };
+        let with_one = crate::kw::chosen_permanent::payable_with_one(
+            self, p, card, chars, opt, extra, payable,
+        );
+        if let Some(ok) = with_one {
+            return ok;
+        }
+        let ways = self.total_cost_ways(p, card, chars, opt, x, extra);
+        ways.into_iter().any(|w| {
+            let raised = self.raised_to_minimum_total(p, card, chars, opt, x, &w.cost);
+            let mut raised = raised.into_iter();
+            raised.any(|c| self.total_cost_payable_as(card, chars, opt, (c, w.x_left), ctx))
+        })
+    }
+
+    /// Whether `cost`, a total cost of casting `card` with `opt`, could be paid, with the other
+    /// ways of spending mana and paying that apply to the spell. (`x_left`: how much of its
+    /// generic mana X stands for; `ctx`: as for [`Self::some_total_cost_payable`].)
+    fn total_cost_payable_as(
+        &self,
+        card: ObjectId,
+        chars: &Characteristics,
+        opt: &CastOption,
+        (cost, x_left): (Cost, u32),
+        ctx: &Ctx,
+    ) -> bool {
+        let p = ctx.controller;
+        let generic = |c: &Cost| c.mana.as_ref().map_or(0, |m| m.generic_amount());
+        let before = generic(&cost);
         let cost = self.with_other_ways_of_paying(p, card, chars, opt, cost);
-        self.can_pay_spell_cost_with_terms(p, &cost, card, chars, opt.permission.as_ref(), x)
+        // "Spend only black mana on X": convoke and the like pay the X part first.
+        let x_left = x_left.saturating_sub(before.saturating_sub(generic(&cost)));
+        let rules = crate::payment_rules::spell_rules_for(chars, &opt.method);
+        let x_spend = crate::payment_rules::x_spend(&rules, x_left);
+        self.can_pay_spell_cost_with_terms(&cost, card, chars, opt, x_spend, ctx)
+    }
+
+    /// The mana that may be spent as though it were mana of any color (or type) to cast `card`
+    /// with `opt` (CR 609.4b, 118.14), which "Spend only black mana on X" allows too: by the
+    /// permission it's cast with, or by an effect that applies to it.
+    fn spent_as_any_color(&self, p: PlayerId, card: ObjectId, opt: &CastOption) -> Vec<ManaType> {
+        let terms = opt.permission.as_ref().map(|c| &c.terms);
+        if terms.is_some_and(|t| t.spend_any_type || t.spend_as_any_color)
+            || crate::cost_rules::may_spend_any_type(self, p, card)
+            || crate::cost_rules::may_spend_as_any_color(self, p, card)
+        {
+            return ManaType::ALL.to_vec();
+        }
+        // "you may spend colorless mana as though it were mana of any color to cast that spell".
+        let one_type = terms.and_then(|t| t.spend_type_as_any_color);
+        one_type.into_iter().collect()
     }
 
     /// What's left to pay with mana of `cost`, a total cost of casting `card` with `opt`, as
@@ -2392,7 +2458,7 @@ impl Game {
         // CR 601.2b: choices keywords record with the costs (e.g. promising a gift).
         crate::kw::announce_choices(self, &announcing, &extra, &mut cast_info.paid);
         // CR 601.2b: choices the way it's cast calls for (e.g. emerge's sacrifice).
-        crate::kw::announce(self, p, id, &opt.method, &mut extra)?;
+        crate::kw::announce(self, &announcing, &cast_info.paid, &mut extra)?;
         // CR 702.33d: a spell whose controller declared the intention to pay any of its
         // kicker costs (sticker kicker included, CR 702.33h) has been kicked.
         crate::kw::kicker::record_kicked(&mut cast_info.paid);
@@ -2740,14 +2806,7 @@ impl Game {
             .total_cost_reduced(p, id, Some(id), &chars, opt, x as u32, &extra, true)
             .ways;
         crate::costs_export::end_total();
-        // "Spend only black mana on X": mana of any type, or as though it were mana of any
-        // color, may pay it too (CR 609.4b, 118.14).
-        let any_mana = crate::cost_rules::may_spend_any_type(self, p, id)
-            || crate::cost_rules::may_spend_as_any_color(self, p, id)
-            || opt
-                .permission
-                .as_ref()
-                .is_some_and(|c| c.terms.spend_any_type || c.terms.spend_as_any_color);
+        let any_color = self.spent_as_any_color(p, id, opt);
         // 601.2g–h: how the mana is spent, `x_left` of it on X.
         let spend = |g: &Game, x_left: u32| SpendContext {
             is_spell: true,
@@ -2770,15 +2829,7 @@ impl Game {
             source: Some(id),
             any_color: {
                 let mut v = g.any_color_mana(p, id, false);
-                // "you may spend colorless mana as though it were mana of any color to cast
-                // that spell" (the permission it's cast with, CR 609.4b).
-                if let Some(t) = opt
-                    .permission
-                    .as_ref()
-                    .and_then(|c| c.terms.spend_type_as_any_color)
-                {
-                    v.push(t);
-                }
+                v.extend_from_slice(&any_color);
                 v
             },
             // "you may spend mana from snow sources as though it were mana of any color to
@@ -2793,7 +2844,8 @@ impl Game {
             check_only: false,
             class_level: false,
             cost_of: Some(crate::rule_statics::payment::CostOf::Spell),
-            x_spend: crate::payment_rules::x_spend(&cost_rules, x_left).filter(|_| !any_mana),
+            // "Spend only black mana on X".
+            x_spend: crate::payment_rules::x_spend(&cost_rules, x_left),
             // "You can't spend mana to cast this spell": what's left is paid only with what
             // may pay mana symbols other than mana (life, CR 118.3).
             no_mana: crate::payment_rules::no_mana(&cost_rules),
@@ -2804,8 +2856,11 @@ impl Game {
         // Whether a total cost could be paid, once the minimum total cost has raised it.
         let raised =
             |g: &Game, c: &Cost| g.raised_to_minimum_total(p, id, &chars, opt, x as u32, c);
-        let payable =
-            |g: &Game, c: &Cost| g.total_cost_payable_as(p, id, &chars, opt, x as u32, c.clone());
+        // (`spendable` below looks at what may be spent on X.)
+        let as_announced = spell_cost_ctx(p, id, x as u32);
+        let payable = |g: &Game, c: &Cost| {
+            g.total_cost_payable_as(id, &chars, opt, (c.clone(), 0), &as_announced)
+        };
         // The halves left to the automatic payment are settled now: those of the first total
         // cost that can be paid.
         let totals = crate::hybrid_halves::settle(ways, |w, restrictions| {
@@ -2867,14 +2922,8 @@ impl Game {
             |g, c| {
                 let mut c = c.clone();
                 crate::kw::payable_otherwise(g, p, id, &chars, &opt.method, &mut c);
-                g.can_pay_spell_cost_with_terms(
-                    p,
-                    &c,
-                    id,
-                    &chars,
-                    opt.permission.as_ref(),
-                    x as u32,
-                ) && g.mana_payable(p, &c, Some(id), &spend(g, x_left), &ctx)
+                g.can_pay_spell_cost_with_terms(&c, id, &chars, opt, None, &as_announced)
+                    && g.mana_payable(p, &c, Some(id), &spend(g, x_left), &ctx)
             },
         );
         // The differential harness's record (`costs_export.rs`; off unless enabled).
@@ -3347,13 +3396,7 @@ impl Game {
         };
         let finish = |before: u32, mut cost: Cost| {
             crate::keyword_impls::cost_reductions_from_keywords(
-                self,
-                p,
-                card,
-                chars,
-                &opt.method,
-                &mut cost,
-                x,
+                self, p, card, chars, opt, &mut cost, x,
             );
             if let Some(h) = held.clone() {
                 h.put_back(&mut cost);
@@ -4591,36 +4634,40 @@ impl Game {
         self.can_pay_cost_optimistic_in(p, cost, src, chars, &ctx)
     }
 
-    /// [`Self::can_pay_cost_optimistic`] for a spell cast with a permission whose terms let
-    /// mana of a type, or mana from snow sources, be spent as though it were mana of any
-    /// color (CR 609.4b), as paying the spell's cost allows.
+    /// [`Self::can_pay_cost_optimistic`] for the spell `card` cast with `opt`, with what may be
+    /// spent on it: mana may be spent as though it were mana of any color (CR 609.4b), some
+    /// permissions say only mana of one type or from snow sources, and the spell's text can say
+    /// what must be (`x_spend`: "Spend only black mana on X").
     fn can_pay_spell_cost_with_terms(
         &self,
-        p: PlayerId,
         cost: &Cost,
         card: ObjectId,
         chars: &Characteristics,
-        perm: Option<&crate::permissions::CastPermission>,
-        x: u32,
+        opt: &CastOption,
+        x_spend: Option<crate::mana::XSpend>,
+        ctx: &Ctx,
     ) -> bool {
-        let mut ctx = Ctx::new(Some(card), p);
-        ctx.x = x as i32;
-        ctx.x_defined = x > 0;
+        let mut ctx = ctx.clone();
         ctx.cost_of = Some(crate::rule_statics::payment::CostOf::Spell);
-        let terms = perm.map(|c| &c.terms);
-        let any_color: Vec<ManaType> = terms
-            .and_then(|t| t.spend_type_as_any_color)
-            .into_iter()
-            .collect();
-        let snow = terms.is_some_and(|t| t.snow_as_any_color);
+        let terms = opt.permission.as_ref().map(|c| &c.terms);
+        let rules = crate::payment_rules::spell_rules_for(chars, &opt.method);
+        let spend = SpendContext {
+            any_color: self.spent_as_any_color(ctx.controller, card, opt),
+            rules: crate::mana::SpendRules {
+                snow_any_color: terms.is_some_and(|t| t.snow_as_any_color),
+                ..Default::default()
+            },
+            x_spend,
+            only_from: crate::payment_rules::only_from(&rules),
+            ..Default::default()
+        };
         self.can_pay_cost_optimistic_spending(
-            p,
+            ctx.controller,
             cost,
             Some(card),
             chars,
             &ctx,
-            &any_color,
-            snow,
+            spend,
             false,
         )
     }
@@ -4635,13 +4682,13 @@ impl Game {
         chars: &Characteristics,
         ctx: &Ctx,
     ) -> bool {
-        self.can_pay_cost_optimistic_spending(p, cost, src, chars, ctx, &[], false, false)
+        let spend = SpendContext::default();
+        self.can_pay_cost_optimistic_spending(p, cost, src, chars, ctx, spend, false)
     }
 
-    /// [`Self::can_pay_cost_optimistic_in`], where mana of the types `any_color` (and, with
-    /// `snow_any_color`, mana from snow sources) may also be spent as though it were mana
-    /// of any color (CR 609.4b). With `keep_source`, no mana ability may sacrifice the
-    /// source, whatever the cost ([`SpendContext::keep_source`]).
+    /// [`Self::can_pay_cost_optimistic_in`], where mana is spent as `terms` says (what it may be
+    /// spent as though it were, CR 609.4b, and which mana may pay for X). With `keep_source`, no
+    /// mana ability may sacrifice the source, whatever the cost ([`SpendContext::keep_source`]).
     #[allow(clippy::too_many_arguments)]
     fn can_pay_cost_optimistic_spending(
         &self,
@@ -4650,8 +4697,7 @@ impl Game {
         src: Option<ObjectId>,
         chars: &Characteristics,
         ctx: &Ctx,
-        any_color: &[ManaType],
-        snow_any_color: bool,
+        terms: SpendContext,
         keep_source: bool,
     ) -> bool {
         let cost = &crate::kw::cumulative_upkeep::expand_repeated(self, cost, ctx);
@@ -4716,7 +4762,7 @@ impl Game {
                     .map(|s| {
                         let mut v = self.any_color_mana(p, s, true);
                         v.extend(self.any_color_mana(p, s, false));
-                        v.extend_from_slice(any_color);
+                        v.extend_from_slice(&terms.any_color);
                         // The activation instructions of the ability being checked.
                         if ctx.ability_uid != 0 {
                             if let Some(AbilityKind::Activated(act)) = self
@@ -4740,11 +4786,7 @@ impl Game {
                 // "You can't spend mana to cast this spell" (see `payment_rules`).
                 no_mana: ctx.cost_of == Some(crate::rule_statics::payment::CostOf::Spell)
                     && crate::payment_rules::no_mana(&crate::payment_rules::spell_rules(chars)),
-                rules: crate::mana::SpendRules {
-                    snow_any_color,
-                    ..Default::default()
-                },
-                ..Default::default()
+                ..terms
             };
             // As when paying: only a cost that uses the source itself keeps the source's own
             // mana abilities from paying the mana (Midnight Clock's "{T}: Add {U}" pays for
@@ -4763,7 +4805,7 @@ impl Game {
                 life_needed: crate::cost_needs::life_needed(self, p, &cost.parts, ctx),
                 ..spend
             };
-            let plan = crate::mana_abilities::plan_payment(self, p, &need, &spend, reserve);
+            let plan = crate::mana_abilities::plan_payment_by(self, p, &need, &spend, reserve);
             return plan.is_some();
         }
         true
@@ -4812,7 +4854,8 @@ impl Game {
         c.resolving_controller = ctx
             .resolving_controller
             .or((ctx.controller != p).then_some(ctx.controller));
-        self.can_pay_cost_optimistic_spending(p, cost, src, &chars, &c, &[], false, keep_source)
+        let spend = SpendContext::default();
+        self.can_pay_cost_optimistic_spending(p, cost, src, &chars, &c, spend, keep_source)
     }
 
     /// Pays a cost during resolution ("you may pay ..."). Returns true if paid.

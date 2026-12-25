@@ -878,7 +878,8 @@ impl Mana {
     pub fn can_spend(&self, ctx: &SpendContext) -> bool {
         self.restriction.as_ref().is_none_or(|r| r.allows(ctx))
     }
-    /// [`Mana::can_spend`], checking filter restrictions with the game (CR 106.6).
+    /// [`Mana::can_spend`], checking filter restrictions with the game (CR 106.6). (A rough
+    /// "could this be paid" check, `check_only`, ignores the restrictions on this mana.)
     pub fn can_spend_in(
         &self,
         g: &crate::game::Game,
@@ -893,9 +894,8 @@ impl Mana {
                 return false;
             }
         }
-        self.restriction
-            .as_ref()
-            .is_none_or(|r| r.allows_in(g, payer, self.source, ctx))
+        let allowed = |r: &ManaRestriction| r.allows_in(g, payer, self.source, ctx);
+        ctx.check_only || self.restriction.as_ref().is_none_or(allowed)
     }
     /// Whether it may pay generic mana ("This mana can't be spent to pay generic mana
     /// costs", [`ManaRestriction::NotGeneric`]).
