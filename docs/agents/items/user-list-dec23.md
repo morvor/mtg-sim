@@ -102,7 +102,9 @@ that work item added to `for-each-tokens-counters-life-one-event` (one choice fo
 121 `permission-judges-defined-power-on-the-stack` (from rulings-oct26-1). 117, 118, 119 and 121 are being researched.
 122 (from deep-review-dec24): Arixmethes returned "as a Zombie" (the user's answer 104 extended to it): never one, or whenever it's a creature? Researched with 117-121.
 Done, Dec 25: 117, 118 and 122 settled from outside sources (deep-review-dec25-2.md). Asked: 121, 119 with The Mimeoplasm, and 72 again (Tabak's posts of 2025 weren't in the evidence shown to the user).
-Answered Dec 25: 121 switches (no), 119 keeps and The Mimeoplasm switches, 72 keeps, unresolvable. Nothing waits; new items start at 123.
+Answered Dec 25: 121 switches (no), 119 keeps and The Mimeoplasm switches, 72 keeps, unresolvable. Nothing waits.
+123-128 (from xmage-tests-1): 123 `madness-card-found-only-where-its-ability-put-it`, 124 `mana-made-at-once-capped` (a deviation: a policy), 125 `an-if-about-the-cards-of-one-permanent-is-asked-of-each`, 126 `cards-drawn-this-way-whoever-drew-them`, 127
+`counters-of-several-kinds-put-at-once`, 128 `that-much-damage-of-magma-pummeler-is-the-damage-prevented`. All but 124 are being researched.
 107, 110, 113, 114 and 115 answered Dec 25: 110 switches, the others keep; 110 and 114 unresolvable.
 
 C. Project: 32 merge PR #4: done Dec 23, 21:07 | 33 card-data refresh once the running workers land (row 55) | 34 judge-audit-3 (row 51), roundtrip-probe-1, property-tests-3 (row 58): start | 35 RulesGuru's ~20
