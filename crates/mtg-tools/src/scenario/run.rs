@@ -106,6 +106,7 @@ pub fn play(s: &Scenario, progress: Arc<Progress>) -> Result<Outcome, String> {
         loose: vec![],
         checked: false,
         started: false,
+        chapters: vec![],
     };
     let mut i = 0;
     while i < s.ops.len() {
@@ -121,8 +122,7 @@ pub fn play(s: &Scenario, progress: Arc<Progress>) -> Result<Outcome, String> {
                 r.run_until(*turn, *step);
                 let (left, unused) = r.left();
                 r.failures.extend(left);
-                r.loose
-                    .extend(unused.into_iter().map(|x| (Loose::Answer, x)));
+                r.loose.extend(unused);
             }
             Some(Op::Check(c)) if r.started => {
                 if let Err(e) = r.check(c) {
@@ -132,7 +132,7 @@ pub fn play(s: &Scenario, progress: Arc<Progress>) -> Result<Outcome, String> {
             Some(c) => r.loose.push((Loose::Outside, format!("{c:?}"))),
             None => {
                 let (left, unused) = r.left();
-                let after = left.into_iter().chain(unused);
+                let after = left.into_iter().chain(unused.into_iter().map(|(_, x)| x));
                 r.loose.extend(after.map(|x| (Loose::Outside, x)));
             }
         }
@@ -193,6 +193,8 @@ struct Runner {
     /// Whether a check said something.
     checked: bool,
     started: bool,
+    /// The chapter abilities of the Sagas placed on the battlefield.
+    chapters: Vec<mtg_engine::game::PendingTrigger>,
 }
 
 type Checked = Result<(), String>;
@@ -282,7 +284,9 @@ impl Runner {
                 self.g.players[*seat as usize].life = *life;
             }
         }
-        // None of this happened in the game.
+        // None of this happened in the game, but for the first chapter of a Saga placed there:
+        // it has the lore counter it entered with.
+        let chapters = std::mem::take(&mut self.chapters);
         self.g.pending_triggers.clear();
         self.g.events.clear();
         self.g.turn_events.clear();
@@ -295,6 +299,7 @@ impl Runner {
             self.g.pending_triggers.clear();
         }
         self.g.recompute();
+        self.g.pending_triggers.extend(chapters);
         self.g.turn.number = 0;
         // The cards in the players' hands are their opening hands (CR 103.6).
         mtg_engine::opening_hand::opening_hand_actions(&mut self.g);
@@ -338,6 +343,15 @@ impl Runner {
                 return Err(format!("{} can't be put onto the battlefield", p.card));
             };
             self.g.objects[id.0 as usize].summoning_sick = false;
+            if std::mem::take(&mut self.script().untap) {
+                self.g.objects[id.0 as usize].tapped = p.tapped;
+            }
+            if self.g.obj(id).chars.has_subtype("Saga") {
+                self.g.flush_events();
+                let all = std::mem::take(&mut self.g.pending_triggers);
+                self.chapters
+                    .extend(all.into_iter().filter(|t| t.source == id));
+            }
             self.g.events.clear();
             self.g.pending_triggers.clear();
             self.g.recompute();
@@ -397,6 +411,7 @@ impl Runner {
     /// Whether the game took the attackers or blockers a player just declared: it declares
     /// others where a declaration is illegal (CR 508.1, 509.1).
     fn declared(&mut self) {
+        self.refused();
         let Some(d) = self.script().declared.take() else {
             return;
         };
@@ -419,6 +434,48 @@ impl Runner {
         for w in wrong {
             let at = self.at();
             self.loose.push((Loose::Declaration, format!("{at} {w}")));
+        }
+    }
+
+    /// What is still to be declared this turn of creatures that are there: attacks and blocks
+    /// the game had no place for (it doesn't ask a player who can declare none).
+    fn refused(&mut self) {
+        let step = self.g.turn.step;
+        if !matches!(step, Step::DeclareAttackers | Step::DeclareBlockers) {
+            return;
+        }
+        let turn = self.g.turn.number;
+        for i in 0..self.g.players.len() {
+            let p = PlayerId(i as u8);
+            let acts: Vec<Act> = {
+                let s = self.script();
+                let now = s.players[i].acts.iter().filter(|q| q.turn == turn);
+                now.map(|q| q.act.clone()).collect()
+            };
+            for act in acts {
+                let there = |n: &Name| self.one(Some(p.0), n).is_ok();
+                let tried = match &act {
+                    Act::Attack { attacker, .. } => {
+                        step == Step::DeclareAttackers && self.g.turn.active == p && there(attacker)
+                    }
+                    Act::Block { blocker, attacker } => {
+                        step == Step::DeclareBlockers
+                            && there(blocker)
+                            && self
+                                .permanents(None, Some(attacker))
+                                .iter()
+                                .any(|a| self.g.is_attacking(*a))
+                    }
+                    _ => false,
+                };
+                let mut s = self.script();
+                let what = describe(&act);
+                let known =
+                    |r: &(PlayerId, u32, Act)| r.0 == p && r.1 == turn && describe(&r.2) == what;
+                if tried && !s.refused.iter().any(known) {
+                    s.refused.push((p, turn, act));
+                }
+            }
         }
     }
 
@@ -1021,21 +1078,32 @@ impl Runner {
 
     /// What is still queued, removed: actions, attacks and blocks that never happened, and
     /// answers nobody asked for.
-    fn left(&mut self) -> (Vec<String>, Vec<String>) {
+    fn left(&mut self) -> (Vec<String>, Vec<(Loose, String)>) {
         let mut s = self.script();
         let (mut left, mut unused) = (Vec::new(), Vec::new());
+        let refused = std::mem::take(&mut s.refused);
         for (i, p) in s.players.iter_mut().enumerate() {
-            left.extend(p.acts.drain(..).map(|q| {
+            for q in p.acts.drain(..) {
                 let what = describe(&q.act);
-                format!("P{i} never did (T{} {:?}): {what}", q.turn, q.step)
-            }));
+                let tried = refused.iter().any(|(who, turn, act)| {
+                    who.idx() == i && *turn == q.turn && describe(act) == what
+                });
+                let what = format!("(T{} {:?}): {what}", q.turn, q.step);
+                match tried {
+                    true => unused.push((Loose::Declaration, format!("P{i} couldn't {what}"))),
+                    false => left.push(format!("P{i} never did {what}")),
+                }
+            }
             let queues = [
                 ("target ", &mut p.targets),
                 ("mode ", &mut p.modes),
                 ("", &mut p.choices),
             ];
             for (kind, q) in queues {
-                let asked = |x: Say| format!("P{i} was never asked for {kind}{x:?}");
+                let asked = |x: Say| {
+                    let what = format!("P{i} was never asked for {kind}{x:?}");
+                    (Loose::Answer, what)
+                };
                 unused.extend(q.drain(..).map(asked));
             }
         }
@@ -1484,7 +1552,13 @@ impl Runner {
                 subtype,
                 has,
             } => {
-                let o = g.obj(self.one(*s, name)?);
+                // (Of permanents of either player, the last one.)
+                let last = || self.permanents(None, Some(name)).last().copied();
+                let id = match (s, name.contains(':')) {
+                    (None, false) => last().ok_or_else(|| format!("no permanent {name:?}"))?,
+                    _ => self.one(*s, name)?,
+                };
+                let o = g.obj(id);
                 same(
                     format!("{name:?} is {subtype}"),
                     *has,
@@ -1500,7 +1574,10 @@ impl Runner {
                 let o = g.obj(self.one(Some(*s), name)?);
                 let got =
                     |c: char| Color::from_letter(c).is_some_and(|c| o.chars.colors.contains(c));
-                let ok = colors.chars().all(|c| got(c) == *has);
+                // ("C": of no color.)
+                let none = colors == "C" && o.chars.colors.is_colorless() == *has;
+                let letters = || colors.chars().filter(|c| c.is_alphabetic());
+                let ok = none || colors != "C" && letters().all(|c| got(c) == *has);
                 same(format!("{name:?} colors {colors} is {has}"), true, ok)
             }
             Check::Attached {
@@ -1627,7 +1704,14 @@ impl Runner {
     fn playable(&mut self, p: PlayerId, want: &str) -> bool {
         if let Some(c) = want.strip_prefix("Cast ") {
             let (c, how) = split_how(c);
-            let acts = self.g.legal_actions(p);
+            let mut acts = self.g.legal_actions(p);
+            // (A foretold card's own action, for other engines: "Foretell {W}".)
+            acts.retain(|a| match a {
+                Action::Cast { method, .. } => {
+                    how.is_some() || method_name(method) != Some("Foretell")
+                }
+                _ => true,
+            });
             let saved = std::mem::take(&mut self.script().players[p.idx()].choices);
             let mut a = self.cast(p, c, how, &acts);
             if a.is_none() && how.is_none() {
@@ -1708,8 +1792,11 @@ fn has_keyword(g: &Game, id: ObjectId, keyword: &str) -> Result<bool, String> {
     let kind = KeywordKind::ALL
         .iter()
         .find(|k| want.starts_with(&format!("{} ", k.name().to_lowercase())))
-        .or_else(|| want.ends_with("walk").then_some(&KeywordKind::Landwalk))
-        .ok_or_else(|| format!("unknown keyword {keyword:?}"))?;
+        .ok_or_else(|| format!("unknown keyword {keyword:?}"));
+    if want.ends_with("walk") {
+        return Ok(mtg_engine::kw::landwalk::has_landwalk(g, id, &want));
+    }
+    let kind = kind?;
     if let Some(q) = want.strip_prefix("protection from ") {
         if let Some(f) = mtg_engine::oracle::keywords::protection_filter(q) {
             return Ok(o.chars.abilities.iter().any(|a| {

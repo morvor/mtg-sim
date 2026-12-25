@@ -3212,6 +3212,14 @@ Both compile and do the wrong thing. Found by compiling made-up texts (`mtg-tool
   Specimens' ruling of 2008-10-01). `ReplEvent::CreateTokens` doesn't say how the tokens come to be created, as
   `ReplEvent::AddCounters` does (`CounterOrigin`), nor does the replacement reference. The only such cost.
 
+## Left by xmage-tests-2 (Dec 25; its review), older than the item
+
+- **A card another effect exiles from exile isn't found by the rest of the effect that moved it** (S). The Creation of Avacyn's third chapter
+  against Containment Priest: "You may put the exiled card onto the battlefield if it's a creature card. If you don't put it onto the battlefield, put
+  it into its owner's hand." The Priest exiles the creature card instead; it becomes a new object in exile (CR 406.7) that the rest of the effect
+  can find (CR 400.7j), wasn't put onto the battlefield, and so should go to its owner's hand. Ours stays in exile: the instruction looks among the cards
+  linked to the Saga (`oracle/patterns/conditions_this_way.rs`, `the_rest`), and the new object isn't one of them.
+
 ## Left by the review of engine-fixes-dec24-2, chunk 1 (Dec 25), older than the item
 
 - **A layer applies at most 10,000 effects** (S; found by reading `Game::apply_layer` in `layers.rs`, not played: working out such a board takes

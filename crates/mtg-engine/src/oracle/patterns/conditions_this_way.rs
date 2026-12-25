@@ -205,14 +205,22 @@ fn if_you_do_after_conditional_may(l: &str, prev: &mut Effect, b: &mut Builder) 
             this_way
         };
         let inner = std::mem::replace(&mut **then, Effect::Noop);
-        **then = Effect::seq(vec![
-            inner,
+        // Each card of a group a linked ability exiled that wasn't put there, whatever was
+        // chosen (The Creation of Avacyn's ruling: "Regardless of what you choose, any
+        // remaining exiled cards will be put into their owners' hands."): the instruction
+        // is about those still in exile.
+        let the_rest = neg
+            && matches!(&e, Effect::Move { what, .. } if super::conditions_referents::linked_exile_group(what));
+        let after = if the_rest {
+            e.clone()
+        } else {
             Effect::If {
                 cond,
                 then: Box::new(e.clone()),
                 otherwise: Box::new(Effect::Noop),
-            },
-        ]);
+            }
+        };
+        **then = Effect::seq(vec![inner, after]);
     }
     if neg {
         **otherwise = e;

@@ -260,8 +260,9 @@ fn write_index(p: &Path, fates: &BTreeMap<String, Fate>) -> std::io::Result<()> 
             }
             Fate::Refused(e) => *row = ["untranslated".into(), String::new(), clean(e)],
             Fate::Passed(open) => {
-                // What was fixed for it stays on record.
-                let keep = row[0] == "pass" || TRIAGED.contains(&row[0].as_str());
+                // What was fixed for it stays on record (how it's played now is no longer news).
+                let known = TRIAGED.contains(&row[0].as_str()) && row[0] != "harness";
+                let keep = row[0] == "pass" || known;
                 row[0] = "pass".into();
                 if !keep {
                     row[1].clear();

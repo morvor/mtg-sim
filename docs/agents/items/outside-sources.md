@@ -14,22 +14,11 @@ WHY and evidence: docs/agents/reports/data-sources-dec24/ (README.md first, then
 the failures of the first 1,000 that translate. Skip `@Ignore`d tests. gorge-compliance's `cmd/xmageport` did this for another engine (Apache-2.0): read its method and its `known_bugs.tsv` first. Later sessions: the rest.
 
 ## xmage-tests-2 and on: the rest of XMage's tests
-xmage-tests-1 (Dec 24, its review Dec 25) built the tool and triaged the first 1,000 tests played (`docs/xmage-tests/README.md`). Left, in this order:
-1. The 156 rows with status `fail` in `docs/xmage-tests/index.tsv`, 107 classes; the largest: SpellskiteTest 7, CopySpellTest 5, ProfaneTransfusionTest 4, FeatherRadiantArbiterTest 4. Many failures come
-   from the harness (a question answered with another's answer), so begin with the trace; many of the others were bugs of ours. Run `--index` first: it keeps the triaged rows. Known so far:
-   - The runner, a block tried on purpose though it isn't allowed: where no block at all is allowed the engine asks nothing, and the runner says "never did ... block". Note it as `open`, as it is where some
-     other block is allowed, then rerun the two rows triaged for it (DoctorStrange..., TranswarpHubTest). Probably the same: MasterOfThePearlTrident, PhantasmalImage (testCopiedFlyingWorks),
-     AttackRequirement, CanBlockOnlyFlying 2, ElvishChampionForestwalk, MishraDomination, Gravecrawler 2, JasmineBoreal 2, TauntFromTheRampart, ImmortalObligation, KangDynasty (chapter III).
-   - The runner, attacks: declaring one pays Ghostly Prison's cost (CantAttack 3), and a declaration over the limit is refused whole, where XMage drops the attacker too many (AttackLimit 3).
-   - The runner, {U/P}: XMage's player pays 2 life unless told otherwise, ours mana: SpellskiteTest, PhyrexianManaTest 3, PhyrexianMetamorph 2, Thragtusk 2, CathedralMembrane 2, SacredGround.
-   - The runner, what a test means: which face (DreamDevourer 3, EtherealValkyrie), a legend by the beginning of its name (MultipleAsThoughEffects, CleverImpersonator), "swampwalk" (LoosingAbilities,
-     ChooseOne), colors (BecomesColorEffect 2), mana in any combination (GoblinClearcutter 2, OrcishLumberjack, GrandWarlordRadha), a Saga set up on the battlefield (BecomesCreatureTargetEffect), a spell
-     to cast "while X isn't on the stack" though another ability is (JourneyToNowhere, triaged), and the targets of a copy, which XMage asks one by one (FeatherRadiantArbiter 4).
-   - ProfaneTransfusionTest: the Oracle text makes a Horror, so its name is "Horror Token" (111.4), not "Phyrexian Horror Token"; compare the rest by hand.
-   - TokenLimitTest 2 and AcademyManufactorTest: XMage's own limit of 500 tokens. TwoFacedLandAllowedTest: its only check comes after the game has ended.
-   - A reading to research: "if no spells were cast last turn" on the first turn of the game (TransformTest#testNoSpellsCastLastTurnTransformDoesNotTriggerTurn1; probably also #testMoonmistHuntmasterDressdown,
-     ModalDoubleFacedCardsTest#test_Single_Moonmist..., FlameheartWerewolf, SageOfAncientLore, SurviveTheNight). Nearest entry: `since-your-last-turn-ended-without-a-last-turn`.
-   - Another: LadyLokiAgentOfChaosTest#test_NoNonlandCard_NoDamage: what the difference is when no nonland card was exiled (107.2: 0 in place of the number that can't be determined, or 0 as the result?).
+xmage-tests-1 (Dec 24, its review Dec 25) built the tool and triaged the first 1,000 tests played (`docs/xmage-tests/README.md`). xmage-tests-2 (Dec 25) triaged the other 156
+failures: no row has status `fail` now. Left, in this order:
+1. The runner's rows with status `harness`, most of which could be played: amounts asked kind by kind (counters moved or removed), the division of damage the default should do as XMage's player does, answers in
+   the order XMage asks (StarseerMentor, TwinningStaff). In each the game played was compared with the rules by hand, and by a reviewer again: no engine bug was found
+   in them. Open: whether Lady Loki's difference is counted at all when no nonland card was exiled (register `comparison-with-a-missing-object-is-false`: here the missing card counts as 0).
 2. What stops the others, by tests gained: the base classes with other seats (CardTestCommander4Players 213, CardTestMultiPlayerBase 169, CardTestCommanderDuelBase 128) and with AI help (461, many of
    which only let the AI answer one question); `runCode` (152), `getPermanent` (148) and `currentGame` (119) with their own Java; custom cards and effects (218); names written without their accents (18).
 

@@ -2958,8 +2958,26 @@ pub fn acquired_ability(
         .clone()
 }
 
+/// Whether a selection is of the cards linked to an ability ("the exiled card").
+fn names_linked(sel: &Sel) -> bool {
+    fn within(f: &Filter) -> bool {
+        match f {
+            Filter::In(s) => names_linked(s),
+            Filter::And(v) => v.iter().any(within),
+            _ => false,
+        }
+    }
+    match sel {
+        Sel::Linked => true,
+        Sel::All(f) => within(f),
+        _ => false,
+    }
+}
+
 /// Replaces "the chosen [value]" in a filter with the value chosen by the linked ability
-/// of `ctx.source`. None if the choice is undefined (CR 607.5a).
+/// of `ctx.source`, and "[the linked cards]'s card types" with those types: the keyword the
+/// filter is of doesn't know its ability's link, which a copy's or an acquired ability has of
+/// its own (CR 607.5). None if the choice is undefined (CR 607.5a).
 fn resolve_chosen(f: &Filter, g: &Game, ctx: &Ctx) -> Option<Filter> {
     Some(match f {
         Filter::LinkedChosenColor => Filter::Color(g.linked_choice(ctx)?.color?),
@@ -2977,6 +2995,13 @@ fn resolve_chosen(f: &Filter, g: &Game, ctx: &Ctx) -> Option<Filter> {
                 .collect::<Option<Vec<_>>>()?,
         ),
         Filter::Not(x) => Filter::Not(Box::new(resolve_chosen(x, g, ctx)?)),
+        Filter::SharesCardType(sel) if names_linked(sel) => {
+            let of = |o: &ObjectId| g.obj(*o).chars.card_types;
+            let types = g.eval_sel_objects(sel, ctx);
+            let has = |t: &CardType| types.iter().any(|o| of(o).contains(*t));
+            let all = CardType::ALL.iter().copied();
+            Filter::Or(all.filter(has).map(Filter::Type).collect())
+        }
         other => other.clone(),
     })
 }

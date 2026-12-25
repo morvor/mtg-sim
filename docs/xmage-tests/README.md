@@ -40,6 +40,18 @@ A pass, on the other hand, must mean something. Besides a check that doesn't hol
 - an answer isn't one the question allows (the engine would quietly answer something else);
 - nothing of it is checked, unless everything it does happened, every question asked has its answer and every answer its question.
 
+How an answer meant for XMage's question is read as one to ours (`scenario/tests.rs` has a case of each):
+
+- "None" for a target of a spell answers an earlier "target" of its text that had nothing to choose from, which we don't ask about.
+- The number X, or how often a cost is paid, is how many cards the next answer names, if there's no number.
+- Naming what "you may choose ... and pay {2} for each of" is choosing to, and paying; a cost a player says no to isn't offered to them
+  again as what happens "if you don't".
+- Paying life instead of mana (K'rrik) is a yes or a no only if the next answer is one.
+- With nothing said, a copy is of the object with the greatest mana value there is, and "untap up to" takes as many of one's own as it can.
+- What the scenario sets isn't asked: the permanents there from the start enter as it says and for nothing, and a coin flip whose result it
+  gives has no use for a call.
+- A creature that has to attack or block does so in a declaration that doesn't name it.
+
 An ability a test names by the beginning of its text is the one with that text, never another that only costs the same. "Can be played" means that it can be finished, targets, costs and all. A power and
 toughness of 0/0 is also how a test says that something has none (208.3).
 
