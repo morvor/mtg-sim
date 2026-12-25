@@ -25,7 +25,7 @@
 14	Undying Flames	ast	{"ManaValueOf":{"Var":0}}	{"ManaValueOf":{"Target":0}}
 15	Dredging Claw	text	from your graveyard	from a graveyard
 16	Blood Baron of Vizkopa	text	you have 30 or more life and an opponent has 10 or less life	you have 30 or less life
-17	Agrus Kos, Spirit of Justice	text	If it's suspected	If Agrus Kos is suspected
+17	Agrus Kos, Spirit of Justice	text	If it's suspected, exile it. Otherwise, suspect it.	If Agrus Kos is suspected, exile that creature. Otherwise, suspect that creature.
 18	Culling Ritual	text	Add {B} or {G} for each permanent destroyed this way	Add {B} or {G}
 18	Muerra, Trash Tactician	text	 for each Raccoon you control	
 19	Diabolic Revelation	text	up to X cards	X cards
