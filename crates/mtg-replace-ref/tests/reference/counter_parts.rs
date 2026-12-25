@@ -4,6 +4,7 @@
 use crate::cards_counters::vizier;
 use crate::cards_counters_by::vorinclex;
 use crate::common::*;
+use crate::mimeoplasm::mimeoplasm;
 
 const WALL: Target = Target::Object(10);
 
@@ -467,6 +468,27 @@ fn counters_several_players_have_a_permanent_enter_with() {
     entering(&mut s, &[(P1, 1)]);
     s.script(vec![pick_effect(1)]);
     assert_eq!(entered_with(&s.run()), (3, vec![(P0, 1), (P1, 2)]));
+}
+
+#[test]
+fn counters_for_the_other_exiled_card_are_a_part() {
+    cr!("122.6a", "616.1c", "616.1f");
+    // The Mimeoplasm enters with a counter that P1 puts. It copies the Ogre and gets five more
+    // for the Giant's power, put by P0, who controls it; P1's Vorinclex then halves P0's part
+    // and doubles P1's.
+    let mut s = mimeoplasm();
+    vorinclex(&mut s, 2, 40, P1);
+    if let Event::ZoneChange(z) = &mut s.input.steps[0][0] {
+        let part = CounterPart { by: P1, amount: 1 };
+        z.enter.counter_parts.insert("+1/+1".into(), vec![part]);
+    }
+    s.script(vec![yes(), pick_object(20)]);
+    let out = s.run();
+    let enter = entered(&out, 10).enter;
+    assert_eq!(enter.copy_of, Some(20));
+    let parts = [(P0, 2), (P1, 2)].map(|(by, amount)| CounterPart { by, amount });
+    assert_eq!(enter.counter_parts["+1/+1"], parts);
+    assert_eq!(count(&out, Target::Object(10), "+1/+1"), 4);
 }
 
 #[test]

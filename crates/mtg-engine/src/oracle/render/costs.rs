@@ -38,9 +38,12 @@ impl Renderer<'_> {
         // "Remove three quest counters from ~ and sacrifice it": a later cost names the
         // object again as "it".
         let mut named_self = false;
+        let mut instructions: Vec<Vec<String>> = parts.into_iter().map(|p| vec![p]).collect();
+        let mut joined = false;
         for p in &c.parts {
             match p {
                 CostPart::Tap | CostPart::Untap | CostPart::Loyalty(_) => {}
+                CostPart::And => joined = true,
                 other => {
                     let mut s = self.cost_part(other);
                     if named_self {
@@ -50,39 +53,32 @@ impl Renderer<'_> {
                         }
                     }
                     named_self |= s.contains('~');
-                    parts.push(capitalize(&s));
+                    let s = capitalize(&s);
+                    match instructions.last_mut().filter(|_| joined) {
+                        Some(i) => i.push(s),
+                        None => instructions.push(vec![s]),
+                    }
+                    joined = false;
                 }
             }
         }
-        if parts.is_empty() {
+        if instructions.is_empty() {
             return "{0}".into();
         }
         // "Sacrifice a black creature, a red creature, and a green creature", "Sacrifice ~
-        // and another green creature": consecutive sacrifices are one instruction.
-        let mut merged: Vec<String> = Vec::new();
-        let mut run: Vec<String> = Vec::new();
-        let flush = |run: &mut Vec<String>, merged: &mut Vec<String>| {
-            match run.len() {
-                0 => {}
-                1 => merged.push(format!("Sacrifice {}", run[0])),
-                _ => merged.push(format!("Sacrifice {}", join_list(run, "and"))),
+        // and another green creature": one instruction names its verb once.
+        let one = |i: Vec<String>| {
+            let verb = i[0].split(' ').next().unwrap_or_default();
+            let named = i.iter().map(|s| s.strip_prefix(verb)?.strip_prefix(' '));
+            match named
+                .map(|s| s.map(str::to_string))
+                .collect::<Option<Vec<_>>>()
+            {
+                Some(named) if i.len() > 1 => format!("{verb} {}", join_list(&named, "and")),
+                _ => i.join(", "),
             }
-            run.clear();
         };
-        for p in parts {
-            match p.strip_prefix("Sacrifice ") {
-                Some(what)
-                    if (what == "~" || !what.starts_with('~')) && !what.contains(['{', '|']) =>
-                {
-                    run.push(what.to_string())
-                }
-                _ => {
-                    flush(&mut run, &mut merged);
-                    merged.push(p);
-                }
-            }
-        }
-        flush(&mut run, &mut merged);
+        let merged: Vec<String> = instructions.into_iter().map(one).collect();
         // Costs are paid in any order (CR 601.2h, 602.2b): cards list an energy payment
         // before the other instructions ("Pay {E}{E}, Sacrifice ~").
         let is_energy = |p: &String| p.starts_with("Pay ") && p.contains("{E}");
@@ -102,6 +98,7 @@ impl Renderer<'_> {
     /// One non-mana cost, as an imperative ("sacrifice a creature").
     pub(crate) fn cost_part(&mut self, p: &CostPart) -> String {
         match p {
+            CostPart::And => "and".into(),
             CostPart::Tap => "{T}".into(),
             CostPart::Untap => "{Q}".into(),
             CostPart::PayLife(v) => {
@@ -528,8 +525,24 @@ impl Renderer<'_> {
                 parts.push(format!("pay {m}"));
             }
         }
+        // The verb of the instruction that [`CostPart::And`] continues, once one has been met.
+        let mut joined: Option<String> = None;
         for p in &c.parts {
+            // "discard an Island card and another card": an instruction names its verb once.
+            if let Some(verb) = joined.take() {
+                let s = self.cost_part(p);
+                parts.push(match s.split_once(' ') {
+                    Some((v, "a card")) if v == verb => "another card".into(),
+                    Some((v, what)) if v == verb => what.into(),
+                    _ => s,
+                });
+                continue;
+            }
             match p {
+                CostPart::And => {
+                    let of = |s: &String| s.split(' ').next().map(str::to_string);
+                    joined = parts.last().and_then(of);
+                }
                 CostPart::Tap => parts.push("tap ~".into()),
                 CostPart::Untap => parts.push("untap ~".into()),
                 // "have ~ deal 4 damage to [the player who pays]".

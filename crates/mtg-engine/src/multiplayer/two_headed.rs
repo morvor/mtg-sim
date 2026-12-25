@@ -206,12 +206,8 @@ fn redistribute_life(g: &mut Game, ctx: &crate::eval::Ctx) {
             .min(totals.len() - 1);
         assigned.push((*p, totals.remove(i)));
     }
-    for (p, to) in assigned {
-        let cur = g.player(p).life;
-        if to > cur {
-            g.gain_life(p, (to - cur) as u32);
-        } else if to < cur {
-            g.lose_life(p, (cur - to) as u32);
-        }
-    }
+    let changes: Vec<(PlayerId, i64)> = (assigned.into_iter())
+        .map(|(p, to)| (p, i64::from(to) - i64::from(g.player(p).life)))
+        .collect();
+    g.change_life_together(&changes);
 }

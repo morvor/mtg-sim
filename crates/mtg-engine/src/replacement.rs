@@ -433,6 +433,52 @@ pub enum ReplKey {
     Player(PlayerId, u64),
 }
 
+/// The choices made so far for the replacement effects on one creation of tokens
+/// ([`Game::creation_choices`]).
+#[derive(Clone, Debug, Default)]
+pub struct CreationChoices {
+    /// Which of several effects was applied first (CR 616.1): the effects there were, and the
+    /// one chosen.
+    first: Vec<(Vec<ReplKey>, ReplKey)>,
+    /// What was chosen as each effect was applied.
+    effects: Vec<(ReplKey, EffectChoices)>,
+}
+
+/// The choices a replacement effect on a creation of tokens offers.
+#[derive(Clone, Copy, Debug, Default)]
+struct EffectChoices {
+    /// Whether it's applied ("you may create that many Clue tokens instead").
+    apply: Option<bool>,
+    /// Which of its kinds of tokens ("that many 2/2 green Cat creature tokens with haste or
+    /// that many 3/1 green Dog creature tokens with vigilance").
+    kind: Option<usize>,
+    /// What the tokens are copies of ("choose a creature other than ~ and create that many
+    /// tokens that are copies of that creature").
+    copied: Option<ObjectId>,
+}
+
+impl CreationChoices {
+    /// The effect chosen among just these.
+    fn first_of(&self, among: &[ReplKey]) -> Option<ReplKey> {
+        self.first
+            .iter()
+            .find(|(all, _)| all.len() == among.len() && among.iter().all(|k| all.contains(k)))
+            .map(|(_, first)| *first)
+    }
+
+    /// The choices made for replacement effect `key`.
+    fn of(&mut self, key: ReplKey) -> &mut EffectChoices {
+        let i = match self.effects.iter().position(|(k, _)| *k == key) {
+            Some(i) => i,
+            None => {
+                self.effects.push((key, EffectChoices::default()));
+                self.effects.len() - 1
+            }
+        };
+        &mut self.effects[i].1
+    }
+}
+
 /// The key of the rules replacement for Attraction cards (CR 718.6).
 const JUNKYARD_KEY: u64 = u64::MAX - 717;
 
@@ -738,6 +784,24 @@ impl Game {
         out
     }
 
+    /// [`Game::replace`] for a part of an event, to which `applied` have been applied before:
+    /// each event it becomes, with the effects applied (or declined) on the way to it (CR
+    /// 614.5).
+    pub(crate) fn replace_noting_applied(
+        &mut self,
+        ev: ReplEvent,
+        applied: Option<Vec<ReplKey>>,
+    ) -> Vec<(ReplEvent, Vec<ReplKey>)> {
+        let applied = applied.or_else(|| self.repl_context.last().cloned());
+        let log = crate::replace_log::begin(self, &ev, "replace");
+        let out = self.atomically(|g| {
+            g.replace_rec(ev, applied.unwrap_or_default(), 0, Stage::All, None, None)
+        });
+        let events: Vec<ReplEvent> = out.iter().map(|(e, _)| e.clone()).collect();
+        crate::replace_log::end(self, log, &events);
+        out
+    }
+
     /// [`Game::replace`] for a later kind of the tokens one instruction creates for one
     /// player ("For each creature target player controls, create a token that's a copy of
     /// that creature.", Clone Legion), when `earlier` are the creation events of the earlier
@@ -751,7 +815,8 @@ impl Game {
     /// apply to an earlier kind, or to what an earlier kind became (the Food Peregrin Took
     /// added is an artifact token), doesn't apply to this kind again. Effects whose result
     /// for the whole creation is their result for each kind together (doubling, "that
-    /// many" more, changing what the tokens are) still apply to each kind.
+    /// many" more, changing what the tokens are) still apply to each kind, with the choices
+    /// made for the creation ([`Game::creation_choices`]).
     pub(crate) fn replace_later_token_kind(
         &mut self,
         ev: ReplEvent,
@@ -985,25 +1050,8 @@ impl Game {
                     });
                 }
             }
-            // "Damage that would reduce your life total to less than N reduces it to N
-            // instead" applies only to a life loss that would (CR 614.1a): one that doesn't
-            // isn't offered among the effects to apply (CR 616.1).
-            if let ReplEvent::LoseLife {
-                player,
-                amount,
-                from_damage,
-            } = &ev
-            {
-                let (player, amount, from_damage) = (*player, *amount, *from_damage);
-                cands.retain(|c| match &c.def.action {
-                    ReplacementAction::LifeFloor(v) => {
-                        let mut ctx = Ctx::new(c.source, c.controller);
-                        ctx.link = c.link;
-                        let floor = self.eval_value(v, &ctx) as i32;
-                        self.life_floor_reduces(player, amount, from_damage, floor)
-                    }
-                    _ => true,
-                });
+            if let ReplEvent::LoseLife { player, amount, .. } = &ev {
+                cands.retain(|c| self.applies_to_life_lost(c, *player, *amount));
             }
             // The rules' own "enters with counters" effects (loyalty, lore) are listed first
             // among those of the permanent's entry, and the effects that modify how many
@@ -1121,6 +1169,14 @@ impl Game {
                 0
             } else {
                 let shown: Vec<Candidate> = options_of.iter().map(|i| cands[*i].clone()).collect();
+                let keys: Vec<ReplKey> = shown.iter().map(|c| c.key).collect();
+                // One choice for all the tokens of a creation.
+                let creation = matches!(ev, ReplEvent::CreateTokens { .. });
+                let made = self
+                    .creation_choices
+                    .first_of(&keys)
+                    .filter(|_| creation)
+                    .and_then(|first| keys.iter().position(|k| *k == first));
                 let options = self.replacement_options(&shown);
                 let n = options.len();
                 // CR 733.3: applying the others would keep a loop going.
@@ -1128,6 +1184,9 @@ impl Game {
                     .unwrap_or_else(|| (0..n).collect());
                 let picked = if let [only] = open[..] {
                     only
+                } else if let Some(i) = made {
+                    asked = true;
+                    i
                 } else {
                     asked = true;
                     let options = open.iter().map(|i| options[*i].clone()).collect();
@@ -1136,6 +1195,10 @@ impl Game {
                         _ => open[0],
                     }
                 };
+                if creation && made.is_none() {
+                    let first = keys[picked];
+                    self.creation_choices.first.push((keys, first));
+                }
                 crate::followup_loops::chose(self, chooser, &options, n, picked);
                 options_of[picked]
             };
@@ -1188,8 +1251,19 @@ impl Game {
                     }
                     _ => String::new(),
                 };
-                let prompt = format!("Apply: {}?{about}", cand.text);
-                if !self.ask_yes_no(who, cand.source, &prompt, true) {
+                // One choice for all the tokens of a creation.
+                let creation = matches!(ev, ReplEvent::CreateTokens { .. });
+                let made = creation
+                    .then(|| self.creation_choices.of(cand.key).apply)
+                    .flatten();
+                let apply = made.unwrap_or_else(|| {
+                    let prompt = format!("Apply: {}?{about}", cand.text);
+                    self.ask_yes_no(who, cand.source, &prompt, true)
+                });
+                if creation {
+                    self.creation_choices.of(cand.key).apply = Some(apply);
+                }
+                if !apply {
                     crate::replace_log::declined();
                     depth += 1;
                     parts_of = None;
@@ -1235,28 +1309,51 @@ impl Game {
         }
     }
 
-    /// `p`'s life total with the life `p` gains as part of the same damage event, for a
-    /// life loss that is the result of damage (CR 120.4d): [lose 5, gain 5] doesn't reduce
-    /// 2 life to less than 1 (register `life-floor-counts-life-gained-in-the-same-damage-event`).
-    fn life_with_damage_event_gains(&self, p: PlayerId, from_damage: bool) -> i32 {
-        let gains: i32 = if from_damage {
-            self.damage_event_gains
-                .iter()
-                .filter(|(q, _)| *q == p)
-                .map(|(_, n)| signed(*n))
-                .fold(0, i32::saturating_add)
-        } else {
-            0
-        };
-        self.player(p).life.saturating_add(gains)
+    /// Whether an effect that matches the event of `player`'s losing `amount` life applies to
+    /// it. "Damage that would reduce your life total to less than N reduces it to N instead"
+    /// does only to a life loss that would (CR 614.1a): one that doesn't isn't offered among
+    /// the effects to apply (CR 616.1). "Damage doesn't cause you to lose life" (Archon of
+    /// Coronation) isn't about the life total, which the damage dealt to a teammate changes
+    /// too: that causes the teammate to lose life (CR 810.9).
+    fn applies_to_life_lost(&self, c: &Candidate, player: PlayerId, amount: u32) -> bool {
+        let mut ctx = Ctx::new(c.source, c.controller);
+        ctx.link = c.link;
+        match (&c.def.event, &c.def.action) {
+            (ReplacementEvent::LifeReducedTo { .. }, _) => true,
+            _ if self.event_life.reductions_only => false,
+            (_, ReplacementAction::LifeFloor(v)) => {
+                let floor = self.eval_value(v, &ctx) as i32;
+                self.life_floor_reduces(player, amount, floor)
+            }
+            (ReplacementEvent::LifeLossFromDamage(whose), _) => {
+                self.player_filter_matches(whose, player, &ctx)
+            }
+            _ => true,
+        }
     }
 
     /// Whether losing `amount` life would reduce `p`'s life total to less than `floor`
     /// from `floor` or more ("damage that would reduce your life total to less than N"; a
     /// player with less than N life loses life normally).
-    fn life_floor_reduces(&self, p: PlayerId, amount: u32, from_damage: bool, floor: i32) -> bool {
-        let life = self.life_with_damage_event_gains(p, from_damage);
+    fn life_floor_reduces(&self, p: PlayerId, amount: u32, floor: i32) -> bool {
+        let life = self.life_before_damage(p);
         life >= floor && life.saturating_sub(signed(amount)) < floor
+    }
+
+    /// `p`'s life total before the damage dealt to them in an event has them lose life, for an
+    /// effect on that: the life the event gains counts (register
+    /// `life-floor-counts-life-gained-in-the-same-damage-event`), but not what else it has them
+    /// lose ("Worship does not prevent loss of life, so loss of life bypasses Worship.").
+    fn life_before_damage(&self, p: PlayerId) -> i32 {
+        self.life_with_rest_of_event(p, |e| {
+            !matches!(
+                e,
+                ReplEvent::LoseLife {
+                    from_damage: false,
+                    ..
+                }
+            )
+        })
     }
 
     /// Notes a step of the pipeline in the replacement log (`replace_log`).
@@ -1307,6 +1404,39 @@ impl Game {
             .into_iter()
             .map(|c| c.text)
             .collect()
+    }
+
+    /// Whether an effect applies to `player`'s losing `amount` life besides those that look at
+    /// what the event it's part of does to their life total ("If your life total would be
+    /// reduced to 0 or less", "damage that would reduce your life total to less than 1").
+    pub(crate) fn other_effects_on_life_lost(
+        &self,
+        player: PlayerId,
+        amount: u32,
+        from_damage: bool,
+    ) -> bool {
+        let applied: Vec<ReplKey> = self.repl_context.last().cloned().unwrap_or_default();
+        let loss = ReplEvent::LoseLife {
+            player,
+            amount,
+            from_damage,
+        };
+        self.replacement_candidates(&loss, &applied, CandScope::All)
+            .iter()
+            .any(|c| {
+                !matches!(c.def.event, ReplacementEvent::LifeReducedTo { .. })
+                    && !matches!(c.def.action, ReplacementAction::LifeFloor(_))
+                    && self.applies_to_life_lost(c, player, amount)
+            })
+    }
+
+    /// Whether an effect that applies if a life total would be reduced to some number applies
+    /// to the loss of life `e` ("If your life total would be reduced to 0 or less"), to which
+    /// `applied` have been applied.
+    pub(crate) fn reduction_is_replaced(&self, e: &ReplEvent, applied: &[ReplKey]) -> bool {
+        self.replacement_candidates(e, applied, CandScope::All)
+            .iter()
+            .any(|c| matches!(c.def.event, ReplacementEvent::LifeReducedTo { .. }))
     }
 
     /// Whether the proposed event can't happen: a mandatory replacement effect that applies
@@ -2277,6 +2407,17 @@ impl Game {
             (ReplacementEvent::LoseLife(pf), ReplEvent::LoseLife { player, amount, .. }) => {
                 *amount > 0 && self.player_filter_matches(pf, *player, ctx)
             }
+            // What reduces the life total is the whole event (CR 120.4d). With a shared team
+            // life total, what a teammate loses reduces it too (CR 810.9a).
+            (
+                ReplacementEvent::LifeReducedTo { who, to },
+                ReplEvent::LoseLife { player, amount, .. },
+            ) => {
+                self.event_reduces_life_to(*player, *amount, *to)
+                    && crate::life_totals::life_scope(self, *player)
+                        .into_iter()
+                        .any(|q| self.player_filter_matches(who, q, ctx))
+            }
             // "Damage that would reduce your life total ...": with a shared team life
             // total, damage dealt to a teammate reduces it too (CR 810.9a).
             (
@@ -2795,7 +2936,10 @@ impl Game {
                     // Putting a fixed number of counters happens for each damage event ("If a
                     // source would deal damage": one for each, Nine Lives); shield counters
                     // are one effect for all of it (CR 122.1c).
-                    let per_event = crate::prevention::followup_each_event(&e)
+                    // So does what a static ability about a source's damage says ("If a
+                    // source you control would deal damage to an opponent", The Mindskinner).
+                    let per_event = (crate::prevention::followup_each_event(&e)
+                        || inst.is_none() && crate::prevention::about_a_source(&cand.def.event))
                         && !crate::counter_rules::is_shield_prevention(&cand.key);
                     let recipient = |c: &Ctx| c.event.as_ref().map(|i| (i.object, i.player));
                     let this = recipient(&c);
@@ -2854,6 +2998,15 @@ impl Game {
             }
             (ReplacementAction::EnterUntapped, ReplEvent::Move(mut m)) => {
                 m.etb.tapped = false;
+                vec![ReplEvent::Move(m)]
+            }
+            (ReplacementAction::EnterAttacking, ReplEvent::Move(mut m)) => {
+                m.etb.tapped = true;
+                // What another effect says it's attacking still applies (CR 508.4e).
+                if m.etb.attacking.is_none() {
+                    let p = self.entering_controller(&m);
+                    m.etb.attacking = crate::combat::choose_attack_target_for_new_attacker(self, p);
+                }
                 vec![ReplEvent::Move(m)]
             }
             (ReplacementAction::EnterWithCounters(k, v), ReplEvent::Move(mut m)) => {
@@ -3193,8 +3346,8 @@ impl Game {
                 // The life the player gains as part of the same damage event counts
                 // (CR 120.4d): [lose 5, gain 5] doesn't reduce 2 life to less than 1.
                 let floor = self.eval_value(&v, &ctx) as i32;
-                let amount = if self.life_floor_reduces(player, amount, from_damage, floor) {
-                    (self.life_with_damage_event_gains(player, from_damage) - floor) as u32
+                let amount = if self.life_floor_reduces(player, amount, floor) {
+                    (self.life_before_damage(player) - floor) as u32
                 } else {
                     amount
                 };
@@ -3273,8 +3426,11 @@ impl Game {
                                 .to_string()
                         })
                         .collect();
-                    let i =
-                        self.ask_option(ctx.controller, ctx.source, "Create which tokens", labels);
+                    let made = self.creation_choices.of(cand.key).kind;
+                    let i = made.unwrap_or_else(|| {
+                        self.ask_option(ctx.controller, ctx.source, "Create which tokens", labels)
+                    });
+                    self.creation_choices.of(cand.key).kind = Some(i);
                     specs.get(i).cloned().into_iter().collect()
                 };
                 chosen
@@ -3309,21 +3465,26 @@ impl Game {
                         .into_iter()
                         .next(),
                     (None, Some(f)) => {
-                        let cands: Vec<ObjectId> = self
-                            .permanent_ids()
+                        let made = self.creation_choices.of(cand.key).copied;
+                        let chosen = made.or_else(|| {
+                            let cands: Vec<ObjectId> = self
+                                .permanent_ids()
+                                .into_iter()
+                                .filter(|o| self.matches(*o, f, &c))
+                                .collect();
+                            self.ask_objects(
+                                c.controller,
+                                c.source,
+                                "Choose an object to copy",
+                                cands,
+                                1,
+                                1,
+                            )
                             .into_iter()
-                            .filter(|o| self.matches(*o, f, &c))
-                            .collect();
-                        self.ask_objects(
-                            c.controller,
-                            c.source,
-                            "Choose an object to copy",
-                            cands,
-                            1,
-                            1,
-                        )
-                        .into_iter()
-                        .next()
+                            .next()
+                        });
+                        self.creation_choices.of(cand.key).copied = chosen;
+                        chosen
                     }
                     (None, None) => None,
                 };
@@ -3490,6 +3651,21 @@ impl Game {
                 out
             }
             (ReplacementAction::Instead(effect), ev) => {
+                // (All of the event's reducing the life total, `event_reduces_life_to`.)
+                let of_all;
+                let applied = match (&cand.def.event, &ev) {
+                    (
+                        ReplacementEvent::LifeReducedTo { .. },
+                        ReplEvent::LoseLife { player, .. },
+                    ) => {
+                        of_all = self.replace_reduction(*player, applied);
+                        &of_all
+                    }
+                    _ => applied,
+                };
+                if let Some(lost) = self.lost_instead_of_gained(&effect, &ev, &ctx) {
+                    return lost;
+                }
                 let instead = instead_of(*effect, &ev, &ctx, applied);
                 match ev {
                     // What's done instead of an object's entering is part of working out how
@@ -3497,7 +3673,10 @@ impl Game {
                     ReplEvent::Move(m) if m.to == Zone::Battlefield => {
                         crate::entry_actions::instead_of_entering(self, m, instead)
                     }
-                    ReplEvent::Damage { .. } | ReplEvent::Destroy { .. } => {
+                    ReplEvent::Damage { .. }
+                    | ReplEvent::Destroy { .. }
+                    | ReplEvent::GainLife { .. }
+                    | ReplEvent::LoseLife { .. } => {
                         self.do_instead(instead, true);
                         vec![]
                     }
@@ -3523,6 +3702,34 @@ impl Game {
             }
             (_, ev) => vec![ev],
         }
+    }
+
+    /// What "that player loses that much life instead" (Tainted Remedy) makes of a player's
+    /// gaining life: a loss of life in its place, which the effects that look at what the whole
+    /// event does to a life total look at with the rest of it, and which others can apply to (CR
+    /// 614.6, 616.1f). A player who can't lose life loses none ("Effects that replace an event
+    /// with ... having you lose life will end up replacing the event with nothing.", Platinum
+    /// Emperion's ruling).
+    fn lost_instead_of_gained(
+        &self,
+        effect: &Effect,
+        ev: &ReplEvent,
+        ctx: &Ctx,
+    ) -> Option<Vec<ReplEvent>> {
+        let (Effect::LoseLife { who, n }, ReplEvent::GainLife { .. }) = (effect, ev) else {
+            return None;
+        };
+        let mut ctx = ctx.clone();
+        ctx.event = Some(event_info_of(ev));
+        let amount = self.eval_value(n, &ctx).max(0) as u32;
+        let mut players = self.eval_players(who, &ctx);
+        players.retain(|p| amount > 0 && self.player(*p).in_game() && !self.cant_lose_life(*p));
+        let lost = players.into_iter().map(|player| ReplEvent::LoseLife {
+            player,
+            amount,
+            from_damage: false,
+        });
+        Some(lost.collect())
     }
 
     /// Does what an effect has happen instead of an event, or with what it changed that event

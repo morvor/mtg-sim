@@ -1158,7 +1158,13 @@ impl Renderer<'_> {
                 // the subject again before a later instruction (the comparison reads the
                 // subject into each clause of the card's sentence).
                 let inner = super::pairs6_terms::subject_again(inner.trim(), &w);
-                let s = format!("{w} {}", third_person(inner.trim()));
+                // "At the beginning of the next end step, that player draws a card."
+                let s = match inner.trim().split_once(", ") {
+                    Some((when, does)) if when.starts_with("at the beginning of ") => {
+                        format!("{when}, {w} {}", third_person(does))
+                    }
+                    _ => format!("{w} {}", third_person(inner.trim())),
+                };
                 if self.in_as_player {
                     s
                 } else {
@@ -6097,7 +6103,7 @@ impl Renderer<'_> {
                     let n = self.effect(next);
                     if n.matches("the chosen color").count() == 1 {
                         parts.push(format!(
-                            "{{opt:choose a color}} {}",
+                            "{{opt:choose a color, then}} {}",
                             n.replace(
                                 "the chosen color",
                                 "{alt:the chosen color|the color of your choice}"
@@ -10364,6 +10370,11 @@ impl Renderer<'_> {
         };
         let vp = match action {
             K::Proliferate => self.repeated("proliferate", n),
+            // Every damage marked on it (CR 701.69a).
+            K::Heal if has_what && matches!(n, Value::Const(-1)) => {
+                let w = self.sel(what, Case::Obj);
+                return format!("all damage already dealt to {w} is healed");
+            }
             K::Investigate => self.repeated("investigate", n),
             K::Populate => self.repeated("populate", n),
             K::TimeTravel => self.repeated("time travel", n),
@@ -10898,7 +10909,7 @@ pub(crate) fn join_words(parts: &[String]) -> String {
         .join(" ")
 }
 
-/// Lowercases the first letter.
+/// Lowercases the first letter (but not of a player's name, "P1").
 pub(crate) fn lower_first(s: &str) -> String {
     // (A player's name, in a question: "P1 draws a card".)
     if s.starts_with('P') && s[1..].starts_with(|c: char| c.is_ascii_digit()) {

@@ -786,6 +786,13 @@ pub struct Game {
     /// Replacement effects already applied to the event currently being replaced (for
     /// "instead" effects that generate nested events, CR 614.5).
     pub repl_context: Vec<Vec<crate::replacement::ReplKey>>,
+    /// While the tokens one instruction creates for a player are being replaced: the choices
+    /// made for the replacement effects on them ("you may create that many Clue tokens
+    /// instead", Flitwing; Jinnie Fay, Esix), and in which order they're applied. Those tokens
+    /// are one creation, which an effect modifies once (CR 614.5), so a choice holds for all
+    /// of them: for each kind, though the pipeline replaces the kinds one by one
+    /// (`Game::replace_later_token_kind`), and for the tokens another effect made of them.
+    pub creation_choices: crate::replacement::CreationChoices,
     /// Effects to run after an event that a replacement modified with "and also ...".
     pub post_replacement_effects: Vec<(crate::eval::Ctx, Effect)>,
     /// The entries of `post_replacement_effects` below this index belong to an event still
@@ -810,12 +817,9 @@ pub struct Game {
     /// its recipients divided what's left of it (`prevention::divide_shields`): (effect
     /// key, source, recipient, damage still to prevent or redirect).
     pub per_source_division: Vec<(u64, ObjectId, Entity, u32)>,
-    /// While the results of simultaneous damage events are being applied: the life each
-    /// player gains as part of that damage event and hasn't gained yet (lifelink, and
-    /// prevention effects' "you gain life equal to the damage prevented"). A replacement
-    /// effect that looks at whether the event would reduce a life total below a number
-    /// looks at the whole event (CR 120.4d).
-    pub damage_event_gains: Vec<(PlayerId, u32)>,
+    /// While the losses and gains of life of one event are offered to the replacement
+    /// effects: what its other parts do to life totals.
+    pub event_life: crate::life_totals::EventLife,
     /// Link id (CR 607) used when recording exiled cards on the source.
     pub current_link: u16,
     /// State triggers that have triggered and haven't left the stack (CR 603.8).
@@ -1062,12 +1066,13 @@ impl Game {
             sba_checks: 0,
             planar_die_rolls: 0,
             repl_context: vec![],
+            creation_choices: Default::default(),
             post_replacement_effects: vec![],
             rider_floor: 0,
             prevention_followups: None,
             prevented_per_source: Vec::new(),
             per_source_division: Vec::new(),
-            damage_event_gains: vec![],
+            event_life: Default::default(),
             current_link: 0,
             state_triggers_active: BTreeSet::new(),
             saved_ctx: BTreeMap::new(),

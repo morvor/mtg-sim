@@ -685,6 +685,11 @@ pub enum CostPart {
     /// contains {X}: mana that may be spent only on such costs may pay it (CR 106.6; see
     /// `defined_x_costs.rs`).
     DefinedX(Value),
+    /// Between two parts that are one instruction: "Sacrifice a Swamp and a Forest", "Exile ~
+    /// and two other cards named ~ from your graveyard". What it does to all of them happens
+    /// at the same time (CR 118.1, 608.2f), where a cost's other parts are paid one after
+    /// another (CR 601.2h; see `cost_order::instructions`). It costs nothing itself.
+    And,
 }
 
 // ---------------------------------------------------------------------------
@@ -1372,6 +1377,11 @@ pub const CHOSEN_COUNTER_KIND: &str = "chosen-kind";
 /// of counter on the replacement effect's source ("For each kind of counter on ~, each
 /// other Dinosaur you control enters with a counter of that kind on it").
 pub const EACH_KIND_ON_SOURCE: &str = "each-kind-on-source";
+/// The counter kind of an [`Effect::EnterWithCounters`] of a copy effect
+/// ([`Effect::EnterCopyExtra`]) that stands for each kind of counter on the copied
+/// permanent, as many of each as it has ("the same number and kinds of counters the copied
+/// permanent has on it").
+pub const EACH_KIND_ON_COPIED: &str = "each-kind-on-copied";
 
 /// Refers to one or more players.
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -2544,7 +2554,7 @@ pub enum Duration {
     ThisTurnAndNextTurn,
     /// "until a player casts a creature spell" (Soul Sculptor): it ends as a player casts
     /// a spell matching the filter (as the spell becomes cast, CR 601.2i; see
-    /// `kw/until_spell_cast.rs`). The filter is evaluated for the spell relative to the
+    /// `until::end_until_spell_cast`). The filter is evaluated for the spell relative to the
     /// player casting it.
     UntilSpellCast(Filter),
 }
@@ -3004,6 +3014,10 @@ pub enum ReplacementEvent {
     GainLife(PlayerFilter),
     /// A player would lose life.
     LoseLife(PlayerFilter),
+    /// A player's life total would be reduced to `to` or less, whether by damage or
+    /// otherwise ("If your life total would be reduced to 0 or less, instead ...", Enduring
+    /// Angel). The life the same damage event gains counts (CR 120.4d).
+    LifeReducedTo { who: PlayerFilter, to: i32 },
     /// A player would lose life as the result of being dealt damage (CR 120.3a): "damage
     /// that would reduce your life total to less than 1 ..." changes the result of the
     /// damage, not the damage itself.
@@ -3172,6 +3186,9 @@ pub enum ReplacementAction {
     /// before it (the affected player chooses the order, CR 616.1), and an instruction
     /// putting it onto the battlefield tapped (Spelunking's rulings).
     EnterUntapped,
+    /// "Instead it enters tapped and attacking" (CR 508.4): its controller chooses what it's
+    /// attacking as it enters, unless what puts it onto the battlefield says what.
+    EnterAttacking,
     /// Enters with counters.
     EnterWithCounters(CounterKind, Value),
     /// "As this enters, ..." — the effect is performed while the replacement applies,
@@ -3303,12 +3320,12 @@ pub enum Restriction {
         planeswalkers: bool,
         battles: bool,
     },
-    /// "can't attack [you or] a permanent you control" (Immortal Obligation): no
-    /// planeswalker or battle controlled by a player matching `controller` (with
-    /// [`Restriction::CantAttackPlayer`] for the player).
-    CantAttackPermanentsOf {
+    /// "can't attack [you or] a permanent you control" (Immortal Obligation, with
+    /// [`Restriction::CantAttackPlayer`] for the player), "can't attack Jaces you control":
+    /// no planeswalker or battle matching `what`.
+    CantAttackPermanents {
         attackers: Filter,
-        controller: PlayerFilter,
+        what: Filter,
     },
     /// "is goaded" as a static ability: goaded by the source's controller for as long as
     /// the effect applies (CR 701.15b).
@@ -4417,6 +4434,12 @@ pub enum GameRule {
     /// controller, CR 724) chooses which applies (CR 616.1; ruling). See
     /// `cast_rules::search_found`.
     SearchFoundExiled { searchers: PlayerFilter },
+    /// "Each creature you control stations permanents using its toughness rather than its
+    /// power", "... crews Vehicles and stations permanents as though its power were 2
+    /// greater" (CR 702.184c, 613.11): creatures matching `who`, as they are once every
+    /// characteristic is determined, are tapped to station or crew as `how` says (names
+    /// of `kw/crew.rs`). See `kw::crew::power_for`.
+    TappedForPowerAs { who: Filter, how: Vec<SmolStr> },
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -4455,6 +4478,11 @@ pub enum PlayerModification {
     /// abilities of Jace planeswalkers you control on any player's turn any time you could
     /// cast an instant."). Collected with the static permissions (`collect_statics`).
     ActivationPermission(ActivationPermission),
+    /// "For as long as ~ remains tapped, if a triggered ability of that creature triggers,
+    /// that ability triggers an additional time" (CR 603.2d): a resolved effect's
+    /// [`StaticEffect::AdditionalTrigger`] for the triggered abilities of the objects
+    /// matching the filter, collected with the static ones (`collect_statics`).
+    AdditionalTriggers(Filter),
     /// "For each {B} in a cost, you may pay 2 life rather than pay that mana." (K'rrik,
     /// Son of Yawgmoth): each mana symbol of that color in a cost the player pays may be
     /// paid with `life` life instead (CR 118.3b, 119.4). It changes only how costs are paid,

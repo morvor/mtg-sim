@@ -467,6 +467,10 @@ impl Game {
     /// Recomputes all characteristics and rule effects.
     pub fn recompute(&mut self) {
         self.dirty = false;
+        self.as_before_batch(|g| g.recompute_now());
+    }
+
+    fn recompute_now(&mut self) {
         self.expire_dependent_effects();
         self.compute_characteristics(true);
         // A "for as long as" condition about characteristics just computed ("for as long
@@ -506,6 +510,10 @@ impl Game {
     /// `side_effects` false (a hypothetical computation, e.g. of how a permanent would
     /// exist on the battlefield, CR 614.12), changes of control aren't acted on.
     pub(crate) fn compute_characteristics(&mut self, side_effects: bool) {
+        self.as_before_batch(|g| g.compute_characteristics_now(side_effects));
+    }
+
+    fn compute_characteristics_now(&mut self, side_effects: bool) {
         let live = self.live_objects();
         let prev_controllers: Vec<(ObjectId, PlayerId)> = self
             .battlefield
@@ -783,7 +791,7 @@ impl Game {
         // CR 702.95e: control and type changes can unpair soulbond pairs; abilities that
         // apply only while paired then stop applying.
         if side_effects && crate::kw::soulbond::update_pairs(self, &control_changed) {
-            return self.compute_characteristics(true);
+            return self.compute_characteristics_now(true);
         }
         // CR 704.5k: how long each permanent has had the world supertype (a card in another
         // zone isn't a permanent; a new object starts counting afresh). Hypothetical
@@ -1815,10 +1823,11 @@ impl Game {
         if let Modification::SetController(r) = m {
             // CR 800.4a, 800.4b: an effect that would give control to a player who has
             // left the game doesn't (a static ability of a permanent that player still
-            // controls, as they leave, included).
+            // controls, as they leave, included). A player who has lost, but hasn't left yet
+            // (others lose in the same event, CR 104.4a), still controls it.
             if let Some(p) = self
                 .eval_player(r, ctx)
-                .filter(|p| self.player(*p).in_game())
+                .filter(|p| !self.player(*p).left_game)
             {
                 // "Other players can't gain control of [it]" (Guardian Beast): a player
                 // other than the one who controlled it before doesn't gain control of it.
@@ -2114,6 +2123,17 @@ impl Game {
                     for p in &e.players {
                         st.other
                             .push((src, *p, StaticEffect::ActivationPermission(perm.clone())));
+                    }
+                }
+                // "For as long as ~ remains tapped, if a triggered ability of that creature
+                // triggers, that ability triggers an additional time."
+                (PlayerModification::AdditionalTriggers(f), Some(src)) => {
+                    for p in &e.players {
+                        let again = StaticEffect::AdditionalTrigger {
+                            sources: f.clone(),
+                            cause: None,
+                        };
+                        st.other.push((src, *p, again));
                     }
                 }
                 // "Spells you control can't be countered by blue or black spells this

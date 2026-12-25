@@ -26,3 +26,6 @@ Then costs-diff over the engine's tests on the final code (not repeated after le
     paid for, nor is Urgent Necropsy's evidence.
 17. From other-engines-bugs-1: Dance with Calamity with an empty library keeps asking (about 100 times); Eye of the Storm asks twice whether to cast a copy; Taskmaster copying the same creature again: whether its power-up ability can be used once more
     (602.5c supports that it can't): research it online, then a test and an entry (provisional unless a source settles it).
+18. From docs/agents/engine-gaps.md, "Left by the review of engine-fixes-dec24-1" (points 1-5 there): "If damage would be dealt to you/~, ... instead" is applied for each source, against Force Bubble's (2004-10-04) and Pariah's (2024-04-12) rulings (18
+    cards); life paid isn't offered to effects that replace losing life (119.4, 118.11); Rain of Gore misses life gained through an effect a resolved spell left; `players_win` clears `losing_simultaneously` inside an outer scope; clumsy questions. Point 6
+    there, a nightly property "the same damage in two orders", if it's cheap.
