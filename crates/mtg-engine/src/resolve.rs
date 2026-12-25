@@ -110,7 +110,8 @@ impl Game {
         true
     }
 
-    /// Performs one effect (see [`Game::exec`]).
+    /// Performs one effect (see [`Game::exec`]): one made up of others here, any other by
+    /// [`Game::exec_instruction`].
     fn exec_effect(&mut self, e: &Effect, ctx: &mut Ctx) {
         match e {
             Effect::Noop | Effect::ResolvesDespiteIllegalTargets => {}
@@ -459,6 +460,35 @@ impl Game {
                     self.exec(eff, ctx);
                 }
             }
+            _ => self.exec_instruction(e, ctx),
+        }
+    }
+
+    /// Performs an instruction that isn't made up of others in one of the ways
+    /// [`Game::exec_effect`] performs itself. Apart from it because this function's stack frame
+    /// has room for the locals of every instruction (over 100 KB in a dev build), which
+    /// instructions nested in one another needn't each take.
+    #[inline(never)]
+    fn exec_instruction(&mut self, e: &Effect, ctx: &mut Ctx) {
+        match e {
+            // `exec_effect`'s.
+            Effect::Noop
+            | Effect::ResolvesDespiteIllegalTargets
+            | Effect::Seq(_)
+            | Effect::If { .. }
+            | Effect::May { .. }
+            | Effect::PayOptional { .. }
+            | Effect::ForEach { .. }
+            | Effect::ForEachPlayer { .. }
+            | Effect::InTurnOrder { .. }
+            | Effect::ChooseForEachPlayer { .. }
+            | Effect::AddToPlayerTally { .. }
+            | Effect::AsPlayer { .. }
+            | Effect::OneMove(_)
+            | Effect::Repeat { .. }
+            | Effect::RepeatProcess { .. }
+            | Effect::RepeatThisProcess
+            | Effect::ChooseOne { .. } => {}
             Effect::Store { var, sel } => {
                 // Cards chosen only to be revealed don't change zones: a card entering the
                 // battlefield at the same time as the permanent whose "as enters" effect
