@@ -656,3 +656,22 @@ pub fn is_spell_or_activated(g: &Game, id: ObjectId) -> bool {
         .and_then(|o| o.stack.as_deref())
         .is_some_and(|si| !matches!(si.kind, StackKind::Triggered { .. }))
 }
+
+/// Whether the spell or ability `id` that is choosing targets fits `f`, what a "can't be the
+/// target of [f]" restriction names. Its qualities are those of the spell or of the ability's
+/// source (CR 113.7), but whether it is a spell or an ability is asked of itself: a "When you
+/// cast this spell" trigger's source is a spell, and it is an ability.
+pub fn targeting_matches(g: &Game, id: ObjectId, f: &Filter, ctx: &Ctx) -> bool {
+    fn fits(g: &Game, (id, source): (ObjectId, ObjectId), f: &Filter, ctx: &Ctx) -> bool {
+        match f {
+            Filter::Spell | Filter::SpellOnStack => g.obj(id).is_spell(),
+            Filter::And(v) => v.iter().all(|f| fits(g, (id, source), f, ctx)),
+            Filter::Or(v) => v.iter().any(|f| fits(g, (id, source), f, ctx)),
+            Filter::Not(f) => !fits(g, (id, source), f, ctx),
+            _ => g.matches(source, f, ctx),
+        }
+    }
+    let source = g.ability_source_of(id);
+    // (A source out of range of the restriction's controller fits nothing, CR 801.)
+    g.matches(source, &Filter::Any, ctx) && fits(g, (id, source), f, ctx)
+}

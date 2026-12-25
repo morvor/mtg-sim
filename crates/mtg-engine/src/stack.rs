@@ -967,12 +967,12 @@ impl Game {
                     }
                     TargetRestriction::Opponents => self.are_opponents(by, rc),
                     TargetRestriction::Sources(f) => source.is_some_and(|s| {
-                        self.matches(self.ability_source_of(s), f, &Ctx::new(rs, rc))
+                        crate::target_rules::targeting_matches(self, s, f, &Ctx::new(rs, rc))
                     }),
                     TargetRestriction::OpponentsSources(f) => {
                         self.are_opponents(by, rc)
                             && source.is_some_and(|s| {
-                                self.matches(self.ability_source_of(s), f, &Ctx::new(rs, rc))
+                                crate::target_rules::targeting_matches(self, s, f, &Ctx::new(rs, rc))
                             })
                     }
                 }
@@ -1037,12 +1037,12 @@ impl Game {
                     }
                     TargetRestriction::Opponents => self.are_opponents(by, p),
                     TargetRestriction::Sources(f) => source.is_some_and(|s| {
-                        self.matches(self.ability_source_of(s), f, &Ctx::new(rs, rc))
+                        crate::target_rules::targeting_matches(self, s, f, &Ctx::new(rs, rc))
                     }),
                     TargetRestriction::OpponentsSources(f) => {
                         self.are_opponents(by, rc)
                             && source.is_some_and(|s| {
-                                self.matches(self.ability_source_of(s), f, &Ctx::new(rs, rc))
+                                crate::target_rules::targeting_matches(self, s, f, &Ctx::new(rs, rc))
                             })
                     }
                 }
