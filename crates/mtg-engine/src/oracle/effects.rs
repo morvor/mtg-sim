@@ -858,6 +858,15 @@ pub fn parse_sentence(s: &str, b: &mut Builder) -> Option<Effect> {
             }
             _ => rest,
         };
+        // "... onto another target artifact. ... If ~ has no +1/+1 counters on it, convert
+        // it." (Blaster, Morale Booster): so is an object "it", after a condition about what
+        // the source is or has now ("If ~ was kicked, ... it" may be about its target).
+        if ["has ", "doesn't have ", "is ", "isn't "]
+            .iter()
+            .any(|v| l.strip_prefix("if ~ ").is_some_and(|c| c.starts_with(v)))
+        {
+            b.it = Sel::This;
+        }
         let first_new_target = b.targets.len();
         let Some(e) = parse_clause(rest, b) else {
             // Read again by the patterns as a whole ("If each opponent chose silence, ~
