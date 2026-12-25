@@ -79,7 +79,7 @@ pub fn note(g: &mut Game, amount: bool, ctx: &mut Ctx) {
         // "X can be zero. This places a zero mana counter on the Cauldron." (nothing is
         // left to add later).
         if amount {
-            set(g, src, ctx.link, vec![]);
+            set(g, src, vec![], ctx);
         }
         return;
     }
@@ -92,7 +92,7 @@ pub fn note(g: &mut Game, amount: bool, ctx: &mut Ctx) {
         vec![t]
     };
     g.log(|g| format!("{} notes {noted:?}", g.describe(src)));
-    set(g, src, ctx.link, noted);
+    set(g, src, noted, ctx);
 }
 
 /// `spent` without the mana that paid for a cost increase: as much as was spent beyond the
@@ -142,10 +142,11 @@ fn leave_out_increase(
     spent
 }
 
-fn set(g: &mut Game, src: crate::types::ObjectId, link: u16, mana: Vec<ManaType>) {
+fn set(g: &mut Game, src: crate::types::ObjectId, mana: Vec<ManaType>, ctx: &mut Ctx) {
+    crate::choices::own_choice(ctx, |then| then.mana = mana.clone());
     g.objects[src.0 as usize]
         .linked_choices
-        .entry(link)
+        .entry(ctx.link)
         .or_default()
         .mana = mana;
 }

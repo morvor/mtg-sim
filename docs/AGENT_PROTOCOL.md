@@ -553,3 +553,5 @@ Compatible additions to version 1:
   opening hand stay among the `hand` cards everybody sees until the first turn begins, a
   spliced card until the spell leaves the stack. The event of a choice made in secret and
   then revealed (Goblin Game) says what was chosen; it named only the player and the card.
+  Objects chosen in secret (Call to the Void) are named as objects are elsewhere ("P0
+  chose Hill Giant #7"), in that event and in `choices`, and all of them.

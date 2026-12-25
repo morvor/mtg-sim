@@ -262,10 +262,7 @@ fn choices_view(g: &Game, viewer: Viewer, o: &GameObject) -> Vec<String> {
             let visible =
                 viewer.is_none_or(|v| mtg_engine::choices::choice_visible(g, o.id, *p, v));
             if visible {
-                format!(
-                    "{who} chose {}",
-                    mtg_engine::choices::describe_in(g, c).join(", ")
-                )
+                format!("{who} chose {}", crate::describe::chosen_text(g, viewer, c))
             } else {
                 format!("{who} chose secretly")
             }

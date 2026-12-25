@@ -56,6 +56,30 @@ fn planeswalker(kind: &str) -> Answer {
     Answer::Index(types.iter().position(|t| t == kind).unwrap())
 }
 
+/// "Choose a card name. Spells with the chosen name cost {1} less to cast this turn."
+/// (Cheering Fanatic, whenever it attacks), and a copy of that ability, each with its own
+/// answer. Then, in P0's second main phase, whether P0 can cast each card with that many
+/// lands of that name alone.
+fn cheering_fanatic(names: [Answer; 2], cards: &[(&str, &str, usize, bool)]) {
+    supported("Cheering Fanatic");
+    let mut t = TestGame::new(2);
+    let fanatic = t.battlefield(P0, "Cheering Fanatic");
+    attack(&mut t, &[fanatic]);
+    copy_the_trigger(&mut t);
+    choose(&mut t, DecisionKind::Name, names);
+    t.resolve_all();
+    t.advance_to(P0, Step::PostcombatMain);
+    for (name, land, n, castable) in cards {
+        let lands = t.lands(P0, land, *n);
+        let card = t.hand(P0, name);
+        let can = can_cast(&mut t, P0, card, CastMethod::Normal);
+        assert_eq!(can, *castable, "{name}");
+        for land in lands {
+            t.g.objects[land.0 as usize].tapped = true;
+        }
+    }
+}
+
 #[test]
 fn cheering_fanatics_two_names() {
     cr!("608.2h", "601.2f", "707.10b");
@@ -64,33 +88,33 @@ fn cheering_fanatics_two_names() {
         "Strionic Resonator",
         "Any such choices will be made separately when the copy resolves"
     );
-    supported("Cheering Fanatic");
-    // "Choose a card name. Spells with the chosen name cost {1} less to cast this turn."
-    let mut t = TestGame::new(2);
-    let fanatic = t.battlefield(P0, "Cheering Fanatic");
-    attack(&mut t, &[fanatic]);
-    copy_the_trigger(&mut t);
-    let names = ["Divination", "Hill Giant"].map(|n| Answer::Text(n.into()));
-    choose(&mut t, DecisionKind::Name, names);
-    t.resolve_all();
-    t.advance_to(P0, Step::PostcombatMain);
     // {2}{U} for two mana, {3}{R} for three; {2}{R}, another card's cost, for no less.
-    for (name, land, n, castable) in [
-        ("Divination", "Island", 2, true),
-        ("Hill Giant", "Mountain", 3, true),
-        ("Gray Ogre", "Mountain", 2, false),
-    ] {
-        let lands = t.lands(P0, land, n);
-        let card = t.hand(P0, name);
-        assert_eq!(
-            can_cast(&mut t, P0, card, CastMethod::Normal),
-            castable,
-            "{name}"
-        );
-        for land in lands {
-            t.g.objects[land.0 as usize].tapped = true;
-        }
-    }
+    cheering_fanatic(
+        ["Divination", "Hill Giant"].map(|n| Answer::Text(n.into())),
+        &[
+            ("Divination", "Island", 2, true),
+            ("Hill Giant", "Mountain", 3, true),
+            ("Gray Ogre", "Mountain", 2, false),
+        ],
+    );
+}
+
+#[test]
+fn an_effect_that_began_with_no_name_chosen_never_gets_one() {
+    cr!("608.2h", "601.2f");
+    interp!(
+        "lasting-effect-keeps-the-choice-it-began-with",
+        "default-card-name"
+    );
+    // The copy names nothing, then the ability itself names Hill Giant: {3}{R} costs {1}
+    // less, not {2}.
+    cheering_fanatic(
+        [Answer::Default, Answer::Text("Hill Giant".into())],
+        &[
+            ("Hill Giant", "Mountain", 2, false),
+            ("Hill Giant", "Mountain", 3, true),
+        ],
+    );
 }
 
 #[test]
@@ -310,6 +334,34 @@ fn sehts_tigers_two_colors() {
         t.life(P0)
     });
     assert_eq!(life, [20, 20, 19]);
+}
+
+#[test]
+fn avacyns_two_colors() {
+    cr!("608.2h", "609.7b");
+    interp!("lasting-effect-keeps-the-choice-it-began-with");
+    ruling!(
+        "Avacyn, Guardian Angel",
+        "For each activated ability, you choose the color as the ability resolves."
+    );
+    supported("Avacyn, Guardian Angel");
+    // "Prevent all damage that would be dealt to another target creature this turn by sources
+    // of the color of your choice."
+    let mut t = TestGame::new(2);
+    t.set_step(P0, Step::PrecombatMain);
+    let avacyn = t.battlefield(P0, "Avacyn, Guardian Angel");
+    let wurm = t.battlefield(P0, "Craw Wurm");
+    t.lands(P0, "Plains", 4);
+    for c in [Color::Red, Color::Green] {
+        t.answer(P0, DecisionKind::Option, color(c));
+        activate_containing(&mut t, P0, avacyn, "another target creature", &[obj(wurm)]);
+    }
+    let marked = ["Hill Giant", "Grizzly Bears", "Air Elemental"].map(|n| {
+        let source = t.battlefield(P1, n);
+        t.g.deal_damage(source, obj(wurm), 1, false);
+        t.obj_now(wurm).damage
+    });
+    assert_eq!(marked, [0, 0, 1]);
 }
 
 #[test]

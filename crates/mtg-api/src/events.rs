@@ -4,7 +4,9 @@
 //! The engine records events only when its event feed is on
 //! (`game.event_feed.enable()`, done by [`crate::prepare_game`]).
 
-use crate::describe::{entity_name, object_name, player_name, revealed_name, visible_id};
+use crate::describe::{
+    chosen_text, entity_name, object_name, player_name, revealed_name, visible_id,
+};
 use crate::view::{step_name, zone_name};
 use crate::visibility::{can_see, Viewer};
 use mtg_engine::events::{Event, MoveCause};
@@ -596,21 +598,19 @@ pub fn describe_event(g: &Game, viewer: Viewer, e: &Event) -> Option<EventView> 
                 x.objects = obj.map(|o| obj_ids(&[o])).unwrap_or_default();
                 return Some(x);
             }
-            // "Then those choices are revealed": what that player chose, if it's public still
-            // (the same player may have chosen again in secret for the same object).
+            // "Then those choices are revealed": what that player had chosen then (they may
+            // have chosen again for the same object since).
             if let (mtg_engine::choices::REVEALED_CHOICE, Some(p), Some(o)) = (n, player, obj) {
-                let visible =
-                    viewer.is_none_or(|v| mtg_engine::choices::choice_visible(g, *o, *p, v));
-                let by_player = &g.obj(*o).choices.by_player;
-                let chosen = by_player.iter().find(|(q, _)| visible && q == p);
-                if let Some((_, c)) = chosen {
-                    let what = mtg_engine::choices::describe_in(g, c).join(", ");
+                let revealed = &g.obj(*o).choices.revealed;
+                if let Some((_, c)) = revealed.get(*amount as usize) {
+                    let what = chosen_text(g, viewer, c);
                     let who = player_name(*p);
                     let mut x = ev(
                         "other",
                         format!("{who} revealed their choice for {}: {what}", name(*o)),
                     );
                     x.players = vec![p.0];
+                    x.objects = obj_ids(&[&[*o], &c.objects[..]].concat());
                     return Some(x);
                 }
             }

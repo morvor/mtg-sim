@@ -691,6 +691,7 @@ pub fn copy_cards(
                     .or_default()
                     .text = Some(SmolStr::new(joined.join("|")));
                 g.objects[s.0 as usize].choices.card_name = Some(name.clone());
+                crate::choices::own_choice(ctx, |then| then.card_name = Some(name.clone()));
             }
             if let Some(card) = crate::card::CardDb::global().get(&name) {
                 let chars = card.characteristics(FaceState::Front);

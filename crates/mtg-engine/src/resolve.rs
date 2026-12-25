@@ -534,9 +534,7 @@ impl Game {
                         .or_default()
                         .number = Some(n);
                 }
-                if let Some(then) = &mut ctx.choices_then {
-                    then.number = Some(n);
-                }
+                crate::choices::own_choice(ctx, |then| then.number = Some(n));
             }
             Effect::PayAnyNumberOfTimes { cost } => crate::pay_times::run(self, cost, ctx),
             Effect::NoteManaSpent { amount } => crate::noted_mana::note(self, *amount, ctx),

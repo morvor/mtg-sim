@@ -462,6 +462,16 @@ impl Game {
         }
     }
 
+    /// The number chosen, paid or noted for the source by the linked ability (CR 607.2e,
+    /// 607.2g), or else by any of its abilities.
+    pub fn chosen_number(&self, ctx: &Ctx) -> Option<i32> {
+        let linked = self.linked_choice(ctx).and_then(|c| c.number);
+        match (linked, &ctx.choices_then) {
+            (None, None) => ctx.source.and_then(|s| self.obj(s).choices.number),
+            _ => linked,
+        }
+    }
+
     /// The player chosen for the source ("choose an opponent"), or the one chosen during
     /// the current resolution.
     pub fn chosen_player_of_source(&self, ctx: &Ctx) -> Option<PlayerId> {
@@ -1235,23 +1245,11 @@ impl Game {
                 .source_choices(ctx)
                 .and_then(|ch| ch.color)
                 .is_some_and(|col| c.colors.contains(col)),
-            // "the chosen type" is whichever type the linked ability chose: a creature
-            // type, a basic land type, or a card type.
-            Filter::ChosenType => match self.source_choices(ctx) {
-                Some(ch) => match ch.creature_type.clone().or(ch.basic_land_type.clone()) {
-                    Some(t) => self.matches_view(view, id, &Filter::Subtype(t), ctx),
-                    // "choose a planeswalker type" (CR 205.3j): kept as the chosen word.
-                    None => match ch
-                        .text
-                        .clone()
-                        .filter(|w| crate::types::is_planeswalker_type(w))
-                    {
-                        Some(t) => self.matches_view(view, id, &Filter::Subtype(t), ctx),
-                        None => ch.card_type.is_some_and(|t| c.card_types.contains(t)),
-                    },
-                },
-                None => false,
-            },
+            // "the chosen type" is whichever type the linked ability chose.
+            Filter::ChosenType => self
+                .source_choices(ctx)
+                .and_then(crate::choices::chosen_type)
+                .is_some_and(|f| self.matches_view(view, id, &f, ctx)),
             // CR 201.4g, 709.4a: an object has the chosen name if one of its names is it.
             Filter::ChosenName => self
                 .source_choices(ctx)
@@ -2261,13 +2259,7 @@ impl Game {
                 s.count() as i64
             }),
             Value::ManaSpent => self.cast_info(ctx).map_or(0, |c| c.mana_spent.len() as i64),
-            // The number chosen, paid or noted by the linked ability (CR 607.2e, 607.2g),
-            // or else by any of the source's abilities.
-            Value::Chosen => self
-                .linked_choice(ctx)
-                .and_then(|c| c.number)
-                .or_else(|| ctx.source.and_then(|s| self.obj(s).choices.number))
-                .unwrap_or(0) as i64,
+            Value::Chosen => self.chosen_number(ctx).unwrap_or(0) as i64,
             Value::TimesKicked => self.cast_info(ctx).map_or(0, |c| c.times_kicked as i64),
             Value::Speed(r) => self
                 .eval_player(r, ctx)

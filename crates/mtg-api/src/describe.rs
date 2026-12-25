@@ -56,6 +56,14 @@ pub fn object_name(g: &Game, viewer: Viewer, id: ObjectId) -> String {
     }
 }
 
+/// What a player chose for an object ("war", "3", "P2", "Hill Giant #7"), to a viewer who
+/// may know it.
+pub fn chosen_text(g: &Game, viewer: Viewer, c: &mtg_engine::object::Choices) -> String {
+    let mut what = mtg_engine::choices::describe(c);
+    what.extend(c.objects.iter().map(|o| object_name(g, viewer, *o)));
+    what.join(", ")
+}
+
 /// The real name of an object everyone was shown (a revealed card).
 pub fn revealed_name(g: &Game, id: ObjectId) -> String {
     if (id.0 as usize) >= g.objects.len() {

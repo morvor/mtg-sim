@@ -524,16 +524,16 @@ fn objects_chosen_secretly_are_hidden_from_the_other_player_until_revealed() {
     assert_eq!(
         seen,
         vec![
-            (P0, vec!["P0 chose Hill Giant".to_string()]),
+            (P0, vec![format!("P0 chose Hill Giant #{}", giant.0)]),
             (P1, vec!["P0 chose secretly".to_string()]),
         ]
     );
     // Then the choices are revealed: everyone sees both, and both creatures were
     // sacrificed.
     let picked = if t.on_battlefield(bears) {
-        "Hill Giant"
+        format!("Hill Giant #{}", giant.0)
     } else {
-        "Grizzly Bears"
+        format!("Grizzly Bears #{}", bears.0)
     };
     for v in [P0, P1] {
         let choices = observe(&t.g, Some(v))
@@ -545,7 +545,7 @@ fn objects_chosen_secretly_are_hidden_from_the_other_player_until_revealed() {
         assert_eq!(
             choices,
             vec![
-                "P0 chose Hill Giant".to_string(),
+                format!("P0 chose Hill Giant #{}", giant.0),
                 format!("P1 chose {picked}"),
             ]
         );
@@ -822,6 +822,7 @@ fn the_toymakers_trap_number_is_hidden_from_the_guesser_until_revealed() {
         "To secretly choose a number, write a number from 1 to 5 down without showing it to anyone else."
     );
     let mut t = TestGame::new(2);
+    t.g.event_feed.enable();
     let trap = t.battlefield(P0, "The Toymaker's Trap");
     let seen = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
     t.g.set_agent(P1, Box::new(GuessSpy(seen.clone(), trap)));
@@ -872,6 +873,17 @@ fn the_toymakers_trap_number_is_hidden_from_the_guesser_until_revealed() {
         ]
     );
     assert_eq!(t.life(P1), 18);
+    // Each time everyone was told the number revealed: that one, whatever P0 has chosen for
+    // the Trap since, and nothing else P0 chose for it (who guesses).
+    let events = t.g.event_feed.since(0);
+    let told: Vec<String> = describe_events(&t.g, Some(P1), &events)
+        .into_iter()
+        .map(|e| e.text)
+        .filter(|text| text.contains("revealed their choice"))
+        .collect();
+    let trap = format!("The Toymaker's Trap #{}", trap.0);
+    let numbers = [3, 5].map(|n| format!("P0 revealed their choice for {trap}: {n}"));
+    assert_eq!(told, numbers);
 }
 
 #[test]
@@ -1653,4 +1665,47 @@ fn goblin_games_numbers_are_hidden_until_every_player_has_chosen() {
     }
     // 20 - 13; and 20 - 3, then half of that, rounded up.
     assert_eq!((t.life(P0), t.life(P1)), (7, 8));
+}
+
+#[test]
+fn both_creatures_each_player_chose_for_call_to_the_void_are_told() {
+    cr!("101.4", "708.2");
+    interp!("hidden-information");
+    ruling!(
+        "Call to the Void",
+        "Each player then keeps their choices secret until all players simultaneously reveal their choices."
+    );
+    // "Each player secretly chooses a creature they control and a creature they don't control.
+    // Then those choices are revealed."
+    let mut t = TestGame::new(2);
+    t.g.event_feed.enable();
+    let bears = t.battlefield(P0, "Grizzly Bears");
+    let akroma = t.battlefield(P1, "Akroma, Angel of Fury");
+    assert!(mtg_engine::facedown::turn_face_down(&mut t.g, akroma));
+    t.g.recompute();
+    for (p, chosen) in [(P0, [bears, akroma]), (P1, [akroma, bears])] {
+        for c in chosen {
+            t.answer_choose(p, &[Entity::Object(c)]);
+        }
+    }
+    t.lands(P0, "Swamp", 5);
+    let void = t.hand(P0, "Call to the Void");
+    t.set_step(P0, mtg_engine::turn::Step::PrecombatMain);
+    let spell = t.cast(P0, void).go().0;
+    let before = t.g.event_feed.len();
+    t.resolve_all();
+    assert!(!t.on_battlefield(bears) && !t.on_battlefield(akroma));
+    // P0 can't look at the face-down creature P1 controls (CR 708.5).
+    let bears = format!("Grizzly Bears #{}", bears.0);
+    let akroma = format!("face-down creature #{}", akroma.0);
+    let events = t.g.event_feed.since(before);
+    let told: Vec<String> = describe_events(&t.g, Some(P0), &events)
+        .into_iter()
+        .map(|e| e.text)
+        .filter(|text| text.contains("revealed their choice"))
+        .collect();
+    let both = [("P0", &bears, &akroma), ("P1", &akroma, &bears)].map(|(p, own, other)| {
+        format!("{p} revealed their choice for Call to the Void #{spell}: {own}, {other}")
+    });
+    assert_eq!(told, both);
 }
