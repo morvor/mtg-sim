@@ -123,6 +123,30 @@ Evidence: docs/agents/reports/online-research-dec23-2/ (the skeptic files first)
 | 35 | RulesGuru | yes, and beyond the 20 questions: "as much as possible" (items/rulesguru.md) | the same |
 | 36 | CLAUDE.md | yes, done Dec 24 | the same |
 | new | research every decision again at the end of the project | items/final-decision-review.md | the same |
+| 104 (18, 96) | `returned-permanent-is-the-type-whenever-it-can-be` and `type-given-on-returning-goes-with-the-creature-type` | switch: a permanent returned "as a Zombie" that isn't a creature as it enters never gets the type (Heliod without devotion, an uncrewed Smuggler's Copter); one that was a creature then follows its card types (Terror of Towashi's ruling); Grizzly Bears under Swift Reconfiguration, crewed: not a Zombie | "Agree with all five", Dec 24 |
+| 102 (6) | `exiled-by-the-ability-whose-replacement-effect-exiles` | switch: a replacement effect's own ability doesn't exile (your own Rest in Peace, a creature that dies in combat: Hero of Bretagard doesn't trigger); the spell or ability whose event was replaced does (your Murder) | "Agree with all five", Dec 24 |
+| 98 | `a-cost-isnt-a-spell-or-ability-exiling-a-permanent` | keep: a permanent exiled to pay a cost isn't exiled by a spell or ability | "Agree with all five", Dec 24 |
+| 103 (40) | `modified-event-caused-only-by-a-resolving-spell-or-ability` | switch, in part: paying a spell's or ability's cost "causes" what it does (Darksteel Colossus sacrificed to Ashnod's Altar: Psychogenic Probe triggers); state-based actions and a replacement effect's own ability still cause nothing | "Agree with all five", Dec 24 |
+| 78 | `for-each-tokens-counters-life-one-event`, loops with a draw (Tempt with Bunnies) | keep: all the draws, then all the tokens together; marked as not settled by Wizards | "Agree with all five", Dec 24 |
+| 79 | `since-your-last-turn-ended-without-a-last-turn` | keep, marked as unresolvable by the current rules | "6, let's keep and mark as unresolveable", Dec 24 |
+| 92 | `changing-a-target-to-a-named-one-is-choosing-it` | keep | "7 - agreed", Dec 24 |
+| 93 | `optional-action-on-each-when-some-cant` | keep (against the recommendation: the letter of 118.3 and 118.12), noted as unresolved by Wizards | "8 - this should stay as is, otherwise the card would not work. However, this should definited be noted as unresolved", Dec 24 |
+| 101 | `automatic-mana-payment` | switch: damage before sacrificing a creature, unless it would kill the player; Treasures before damage; and the player is asked whenever the cost isn't trivial | "9 - agreed, but it should still ask the user whenever its a non-trivial cost", Dec 24 |
+| 37 | conjure, "perpetually" and boons on paper cards | deferred | "10 - defer this for now", Dec 24 |
+| 110 | `controls-the-most-with-none` | switch: with no creatures nobody "controls the most creatures", so nobody investigates (No Witnesses); marked as unresolvable | "I agree with alland I agree which ones to mark as unresolveable", Dec 25 |
+| 107 | `fixed-change-to-several-players-counters-in-one-chosen-part` | keep: the creature's controller (or the player given the counters) chooses the part | "I agree with alland I agree which ones to mark as unresolveable", Dec 25 |
+| 113 | `life-total-reduced-by-an-event-replaced-once`, the total after a gain in the same event | keep: Enduring Angel's player ends at 3 | "I agree with alland I agree which ones to mark as unresolveable", Dec 25 |
+| 114 | `prevention-of-a-sources-damage-happens-for-each`, one event or several | keep: a mill (Hostility: a creation) for each source and opponent, each an event; marked as unresolvable | "I agree with alland I agree which ones to mark as unresolveable", Dec 25 |
+| 115 | `mana-paid-last-asked-where-unspent-mana-counts` | keep: asked only where it matters | "I agree with alland I agree which ones to mark as unresolveable", Dec 25 |
+| 121 | `permission-judges-defined-power-on-the-stack` | switch: a power or toughness that counts cards in the zone the card leaves is judged there, as casting begins: Leonardo, Sewer Samurai can't cast a Tarmogoyf that is 2/3 in the graveyard; noted as unresolved by Wizards | "1. go with the judge quiz here", Dec 25 |
+| 119 | `enters-with-if-it-copied-lost-to-a-later-copy-effect` | keep for Dominion Saboteur (the counters are lost), and The Mimeoplasm's are lost the same way (switch) | "i agree on 2 and 3", Dec 25 |
+| 72 | `entering-counters-dont-count-as-it-enters` | keep, shown Tabak's posts of 2025 against it; marked as unresolvable | "i agree on 2 and 3", Dec 25 |
+
+## Settled from outside sources, Dec 24 (not decided by the user, who asked that such questions be settled without them and can overrule any)
+
+Items 80, 81, 83-91, 95, 97, 99, 100, Lich's all or nothing, and 78 but for loops with a draw: all as the engine has them. Sources and changes to the entries: docs/agents/items/deep-review-dec24.md. New: 702.16n (Spectra Ward) exempts only Auras
+already attached, a bug to fix.
+Dec 25: 105, 106, 109 (when Ice Cauldron's mana is named: as it is paid), 112, 113 and 114 (their first halves), 116: docs/agents/items/deep-review-dec25.md.
 
 ## Notes
 

@@ -122,5 +122,5 @@ pub fn quality_stops(
         }
         return g.obj(targeting).is_stack_ability() && g.matches(targeting, quality, &ctx);
     }
-    crate::target_rules::source_is(g, targeting, quality, &ctx, choosing)
+    crate::target_rules::source_is(g, targeting, quality, &ctx, choosing, false)
 }

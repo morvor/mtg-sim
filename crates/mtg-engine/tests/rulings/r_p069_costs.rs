@@ -495,6 +495,7 @@ fn reanimate_life_loss_uses_the_card_in_the_graveyard() {
 #[test]
 fn reanimate_card_life_loss_uses_the_card_in_the_graveyard() {
     cr!("608.2h");
+    rulesguru!(3091);
     interp!("returned-card-values-by-wording");
     ruling!(
         "Reanimate",

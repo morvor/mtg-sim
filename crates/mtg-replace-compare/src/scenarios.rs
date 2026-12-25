@@ -4,8 +4,9 @@
 //! records are compared like any other.
 
 use mtg_engine::ability::{Duration, Effect, LibraryPosition, PlayerRef, Sel};
-use mtg_engine::decision::Answer;
+use mtg_engine::decision::{Action, Answer, SpecialAction};
 use mtg_engine::events::MoveCause;
+use mtg_engine::game::{GameConfig, Variant};
 use mtg_engine::object::Zone;
 use mtg_engine::replace_log::{capture, Record};
 use mtg_engine::replacement::{EtbInfo, MoveEv};
@@ -80,6 +81,95 @@ fn umbra_and_giant(t: &mut TestGame) {
 
 fn pl(p: PlayerId) -> Entity {
     Entity::Player(p)
+}
+
+/// P1, at 3 life with Worship, is dealt 6 damage as their Child of Night (lifelink) deals 2.
+fn worship_and_a_lifelink_blocker(t: &mut TestGame) {
+    t.battlefield(P1, "Worship");
+    let child = t.battlefield(P1, "Child of Night");
+    t.g.players[1].life = 3;
+    let maw = t.battlefield(P0, "Colossal Dreadmaw");
+    let bears = t.battlefield(P0, "Grizzly Bears");
+    t.attack(&[(maw, pl(P1)), (bears, pl(P1))], &[(child, bears)]);
+}
+
+/// Eye of Doom enters under P0's control ("When this artifact enters, each player chooses a
+/// nonland permanent and puts a doom counter on it."), and both players choose P0's Darksteel
+/// Relic: counters of two players in one event. P0 applies the effects on them in `order` (the
+/// position of each among those offered), and has a change to only one player's counters made
+/// to `part`'s.
+fn both_players_doom_a_relic(t: &mut TestGame, order: &[usize], part: PlayerId) {
+    let relic = t.battlefield(P0, "Darksteel Relic");
+    for p in [P0, P1] {
+        t.answer_choose(p, &[o(relic)]);
+    }
+    for i in order {
+        t.answer(P0, DecisionKind::Replacement, Answer::Index(*i));
+    }
+    t.answer_choose(P0, &[pl(part)]);
+    t.enter(P0, "Eye of Doom");
+    t.resolve_all();
+}
+
+/// In a game of three players, P0's Living Inferno ("Each of those creatures deals damage equal
+/// to its power to this creature.") is dealt damage by P1's Septic Rats and P2's at once, with
+/// the permanents `with` on the battlefield (a Class at level 3). P0 applies the effects on the
+/// counters in `order` (the position of each among those offered), and has a change to only one
+/// player's made to P2's.
+fn infect_damage_of_two_opponents(t: &mut TestGame, with: &[(PlayerId, &str)], order: &[usize]) {
+    *t = TestGame::new(3);
+    t.set_step(P0, Step::PrecombatMain);
+    for (p, card) in with {
+        let c = t.battlefield(*p, card);
+        if t.obj_now(c).chars.has_subtype("Class") {
+            mtg_engine::classes::set_level(&mut t.g, c, 3);
+        }
+        t.answer_choose(P0, &[pl(P2)]);
+    }
+    for i in order {
+        t.answer(P0, DecisionKind::Replacement, Answer::Index(*i));
+    }
+    let inferno = t.battlefield(P0, "Living Inferno");
+    let rats = [P1, P2].map(|p| o(t.battlefield(p, "Septic Rats")));
+    t.answer_targets(P0, &rats);
+    t.answer(P0, DecisionKind::Divide, Answer::Numbers(vec![4, 4]));
+    t.activate(P0, inferno, 0, &[]).unwrap();
+    t.resolve_all();
+}
+
+/// A Two-Headed Giant game, P0 and P1 against P2 and P3, with the permanents `with`:
+/// `attackers` attack P2, `blockers` block the first of them, and combat damage is dealt. The
+/// controller of the first of `with` has a change to only one player's counters made to `part`'s.
+fn team_combat(
+    t: &mut TestGame,
+    with: &[(PlayerId, &str)],
+    attackers: &[(PlayerId, &str)],
+    blockers: &[(PlayerId, &str)],
+    part: PlayerId,
+) {
+    *t = TestGame::with_config(
+        4,
+        GameConfig {
+            variant: Variant::TwoHeadedGiant,
+            teams: Some(vec![0, 0, 1, 1]),
+            ..Default::default()
+        },
+    );
+    let mut enter = |v: &[(PlayerId, &str)]| -> Vec<ObjectId> {
+        v.iter().map(|(p, card)| t.battlefield(*p, card)).collect()
+    };
+    enter(with);
+    let (attackers, blockers) = (enter(attackers), enter(blockers));
+    t.set_step(P0, Step::BeginningOfCombat);
+    let attack = attackers.iter().map(|a| (*a, pl(P2))).collect();
+    t.answer(P0, DecisionKind::Attackers, Answer::Attackers(attack));
+    t.advance_to(P0, Step::DeclareAttackers);
+    let block = blockers.iter().map(|b| (*b, attackers[0])).collect();
+    let defenders = t.g.primary_player(P2);
+    t.answer(defenders, DecisionKind::Blockers, Answer::Blockers(block));
+    t.advance_to(P0, Step::DeclareBlockers);
+    t.answer_choose(with[0].0, &[pl(part)]);
+    t.advance_to(P0, Step::CombatDamage);
 }
 
 /// Moves `objs` onto the battlefield at the same time (one simultaneous zone change), put
@@ -659,6 +749,39 @@ pub fn all() -> Vec<Scenario> {
             },
         },
         Scenario {
+            name: "doubling_season_and_vorinclex_with_a_loyalty_cost",
+            mirrors: "reading 5: counters put as a cost, once another effect has changed them",
+            run: |t| {
+                t.battlefield(P0, "Doubling Season");
+                t.battlefield(P0, "Vorinclex, Monstrous Raider");
+                let teferi = t.battlefield(P0, "Teferi, Time Raveler");
+                t.activate(P0, teferi, 0, &[]).unwrap();
+            },
+        },
+        Scenario {
+            name: "doubling_season_and_vizier_of_remedies_with_combat_wither",
+            mirrors: "reading 5: counters put by damage, once another effect has changed them",
+            run: |t| {
+                t.battlefield(P0, "Doubling Season");
+                t.battlefield(P0, "Vizier of Remedies");
+                let ripper = t.battlefield(P1, "Sickle Ripper");
+                let giant = t.battlefield(P0, "Hill Giant");
+                t.attack(&[(giant, pl(P1))], &[(ripper, giant)]);
+            },
+        },
+        Scenario {
+            name: "vorinclex_and_the_time_counters_of_a_suspended_card",
+            mirrors: "rulings::other_engines_mtgo_3::vorinclex_doubles_no_counters_on_cards_in_exile",
+            run: |t| {
+                t.battlefield(P0, "Vorinclex, Monstrous Raider");
+                t.lands(P0, "Island", 1);
+                t.set_step(P0, Step::PrecombatMain);
+                let card = t.hand(P0, "Ancestral Vision");
+                let suspend = Action::Special(SpecialAction::Suspend { card });
+                t.g.take_action(P0, suspend);
+            },
+        },
+        Scenario {
             name: "vizier_of_remedies_wither",
             mirrors: "cards_counters::vizier_of_remedies_wither_damage",
             run: |t| {
@@ -1168,6 +1291,28 @@ pub fn all() -> Vec<Scenario> {
             },
         },
         Scenario {
+            name: "a_token_copy_of_mox_diamond_with_a_land_card",
+            mirrors: "cr614_006: the card is discarded before the token enters",
+            run: |t| {
+                t.hand(P0, "Island");
+                let saheeli = t.battlefield(P0, "Saheeli Rai");
+                let mox = t.battlefield(P0, "Mox Diamond");
+                t.answer_yes(P0, true);
+                let _ = t.activate(P0, saheeli, 1, &[o(mox)]);
+                t.resolve();
+            },
+        },
+        Scenario {
+            name: "a_tapped_token_copy_of_lotus_vale",
+            mirrors: "cr614_006: the lands are sacrificed for a token created tapped",
+            run: |t| {
+                t.lands(P0, "Forest", 2);
+                t.graveyard(P0, "Lotus Vale");
+                t.enter(P0, "Sin, Spira's Punishment");
+                t.resolve_all();
+            },
+        },
+        Scenario {
             name: "two_vesuvas_returned_together",
             mirrors: "two cards that may enter as copies, each still in the graveyard",
             run: |t| {
@@ -1556,14 +1701,7 @@ pub fn all() -> Vec<Scenario> {
         Scenario {
             name: "worship_with_a_lifelink_blocker",
             mirrors: "CR 120.4d (reading 23): the life the same damage event gains",
-            run: |t| {
-                t.battlefield(P1, "Worship");
-                let child = t.battlefield(P1, "Child of Night");
-                t.g.players[1].life = 3;
-                let maw = t.battlefield(P0, "Colossal Dreadmaw");
-                let bears = t.battlefield(P0, "Grizzly Bears");
-                t.attack(&[(maw, pl(P1)), (bears, pl(P1))], &[(child, bears)]);
-            },
+            run: worship_and_a_lifelink_blocker,
         },
         Scenario {
             name: "worship_and_awe_strike",
@@ -1571,6 +1709,56 @@ pub fn all() -> Vec<Scenario> {
             run: |t| {
                 t.battlefield(P1, "Worship");
                 t.battlefield(P1, "Memnite");
+                t.g.players[1].life = 2;
+                let a = t.battlefield(P0, "Shivan Dragon");
+                let b = t.battlefield(P0, "Shivan Dragon");
+                cast(t, P1, "Awe Strike", "Plains", 1, &[o(b)]);
+                t.set_step(P0, Step::BeginningOfCombat);
+                t.attack(&[(a, pl(P1)), (b, pl(P1))], &[]);
+            },
+        },
+        Scenario {
+            name: "worship_with_a_lifelink_blocker_and_boon_reflection",
+            mirrors: "reading 23: the life gained as the effects on it leave it",
+            run: |t| {
+                t.battlefield(P1, "Boon Reflection");
+                worship_and_a_lifelink_blocker(t);
+            },
+        },
+        Scenario {
+            name: "worship_with_a_lifelink_blocker_and_sulfuric_vortex",
+            mirrors: "reading 23: no life gained, so none counts",
+            run: |t| {
+                t.battlefield(P0, "Sulfuric Vortex");
+                worship_and_a_lifelink_blocker(t);
+            },
+        },
+        Scenario {
+            name: "worship_with_a_lifelink_blocker_and_tainted_remedy",
+            mirrors: "reading 23: a loss of life that isn't from damage comes on top",
+            run: |t| {
+                t.battlefield(P0, "Tainted Remedy");
+                // (P1 stays in the game at -1 life.)
+                t.battlefield(P1, "Platinum Angel");
+                worship_and_a_lifelink_blocker(t);
+            },
+        },
+        Scenario {
+            name: "tainted_remedy_and_bloodletter_of_aclazotz",
+            mirrors: "CR 616.1f: the life lost instead of gained, doubled",
+            run: |t| {
+                t.battlefield(P0, "Tainted Remedy");
+                t.battlefield(P0, "Bloodletter of Aclazotz");
+                t.g.gain_life(P1, 3);
+            },
+        },
+        Scenario {
+            name: "worship_and_awe_strike_with_sulfuric_vortex",
+            mirrors: "reading 23: the life a prevention effect has the player gain, replaced",
+            run: |t| {
+                t.battlefield(P1, "Worship");
+                t.battlefield(P1, "Memnite");
+                t.battlefield(P0, "Sulfuric Vortex");
                 t.g.players[1].life = 2;
                 let a = t.battlefield(P0, "Shivan Dragon");
                 let b = t.battlefield(P0, "Shivan Dragon");
@@ -1835,6 +2023,17 @@ pub fn all() -> Vec<Scenario> {
                 t.battlefield(P0, "Leyline of the Void");
                 let bears = t.battlefield(P1, "Grizzly Bears");
                 no_toughness(t, bears);
+                t.g.players[0].life = 0;
+                t.settle();
+            },
+        },
+        Scenario {
+            name: "lichs_mirror_shuffles_its_owners_giant_cindermaw_away",
+            mirrors: "reading 25: the life total is set after the draws (CR 121.7)",
+            run: |t| {
+                stock(t, P0);
+                t.battlefield(P0, "Lich's Mirror");
+                t.battlefield(P0, "Giant Cindermaw");
                 t.g.players[0].life = 0;
                 t.settle();
             },
@@ -2107,6 +2306,125 @@ pub fn all() -> Vec<Scenario> {
                 let a = t.battlefield(P1, "Grizzly Bears");
                 let b = t.battlefield(P1, "Memnite");
                 t.attack(&[(maw, pl(P1))], &[(a, maw), (b, maw)]);
+            },
+        },
+        // ---- counters several players put at once ----
+        Scenario {
+            name: "doom_counters_of_two_players_and_winding_constrictor",
+            mirrors: "reading 6: one counter more in all, in the part the affected player chooses",
+            run: |t| {
+                t.battlefield(P0, "Winding Constrictor");
+                both_players_doom_a_relic(t, &[], P1);
+            },
+        },
+        Scenario {
+            name: "doom_counters_of_two_players_and_doubling_season",
+            mirrors: "reading 6: twice each player's counters",
+            run: |t| {
+                t.battlefield(P0, "Doubling Season");
+                both_players_doom_a_relic(t, &[], P1);
+            },
+        },
+        Scenario {
+            name: "doom_counters_of_two_players_and_solemnity",
+            mirrors: "reading 6: a \"can't\" effect stops them all",
+            run: |t| {
+                t.battlefield(P0, "Solemnity");
+                t.battlefield(P0, "Winding Constrictor");
+                both_players_doom_a_relic(t, &[], P1);
+            },
+        },
+        Scenario {
+            name: "doom_counters_of_two_players_winding_constrictor_then_vorinclex",
+            mirrors: "reading 6: an effect that asks who puts the counters, after a fixed change",
+            run: |t| {
+                t.battlefield(P0, "Winding Constrictor");
+                t.battlefield(P1, "Vorinclex, Monstrous Raider");
+                both_players_doom_a_relic(t, &[0], P1);
+            },
+        },
+        Scenario {
+            name: "doom_counters_of_two_players_vorinclex_then_winding_constrictor",
+            mirrors: "reading 6: an effect that asks who puts the counters, before a fixed change",
+            run: |t| {
+                t.battlefield(P0, "Winding Constrictor");
+                t.battlefield(P1, "Vorinclex, Monstrous Raider");
+                both_players_doom_a_relic(t, &[1, 1], P1);
+            },
+        },
+        Scenario {
+            name: "infect_damage_of_two_opponents_and_vizier_of_remedies",
+            mirrors: "reading 6: one counter fewer in all",
+            run: |t| infect_damage_of_two_opponents(t, &[(P0, "Vizier of Remedies")], &[]),
+        },
+        Scenario {
+            name: "infect_damage_of_two_opponents_and_two_viziers_of_remedies",
+            mirrors: "reading 6: two counters fewer in all",
+            run: |t| {
+                infect_damage_of_two_opponents(t, &[(P0, "Vizier of Remedies"); 2], &[]);
+            },
+        },
+        Scenario {
+            name: "infect_damage_of_two_opponents_and_vorinclex",
+            mirrors: "reading 6: half of each opponent's counters",
+            run: |t| {
+                let vorinclex = [(P0, "Vorinclex, Monstrous Raider")];
+                infect_damage_of_two_opponents(t, &vorinclex, &[]);
+            },
+        },
+        Scenario {
+            name: "infect_damage_of_two_opponents_innkeepers_talent_and_doubling_season",
+            mirrors: "readings 5 and 6: only the part an effect has changed is an effect's",
+            run: |t| {
+                let with = [(P1, "Innkeeper's Talent"), (P0, "Doubling Season")];
+                infect_damage_of_two_opponents(t, &with, &[]);
+            },
+        },
+        Scenario {
+            name: "infect_damage_of_two_opponents_doubling_season_between_vorinclexs_effects",
+            mirrors: "readings 5 and 6: one part is an effect's, the other not yet",
+            run: |t| {
+                let with = [
+                    (P0, "Doubling Season"),
+                    (P1, "Vorinclex, Monstrous Raider"),
+                ];
+                infect_damage_of_two_opponents(t, &with, &[0, 0]);
+            },
+        },
+        Scenario {
+            name: "infect_blockers_of_two_teammates_and_vizier_of_remedies",
+            mirrors: "reading 6: combat damage of creatures two players control (CR 805.10)",
+            run: |t| {
+                let blockers = [(P2, "Blight Mamba"), (P3, "Septic Rats")];
+                let vizier = [(P0, "Vizier of Remedies")];
+                team_combat(t, &vizier, &[(P0, "Craw Wurm")], &blockers, P3);
+            },
+        },
+        Scenario {
+            name: "infect_attackers_of_two_teammates_and_winding_constrictor",
+            mirrors: "reading 6: poison counters two players give a player at once",
+            run: |t| {
+                let attackers = [(P0, "Blight Mamba"), (P1, "Septic Rats")];
+                team_combat(t, &[(P2, "Winding Constrictor")], &attackers, &[], P1);
+            },
+        },
+        Scenario {
+            name: "infect_blockers_of_two_teammates_winding_constrictor_and_doubling_season",
+            mirrors: "readings 5 and 6: each part of an event an effect has changed is doubled",
+            run: |t| {
+                let blockers = [(P2, "Blight Mamba"), (P3, "Septic Rats")];
+                let with = [(P0, "Winding Constrictor"), (P0, "Doubling Season")];
+                team_combat(t, &with, &[(P0, "Craw Wurm")], &blockers, P3);
+            },
+        },
+        Scenario {
+            name: "infect_and_toxic_attackers_and_winding_constrictor",
+            mirrors: "reading 6: the poison counters of infect and toxic (CR 120.3g) are one event",
+            run: |t| {
+                t.battlefield(P1, "Winding Constrictor");
+                let mamba = t.battlefield(P0, "Blight Mamba");
+                let chorus = t.battlefield(P0, "Crawling Chorus");
+                t.attack(&[(mamba, pl(P1)), (chorus, pl(P1))], &[]);
             },
         },
         Scenario {

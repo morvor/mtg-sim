@@ -193,7 +193,15 @@ pub fn copy_extra_counters(
             let mut c = x.ctx.clone();
             c.source = Some(id);
             let k = g.eval_value(n, &c).max(0) as u32;
-            if k > 0 {
+            if kind.as_str() == EACH_KIND_ON_COPIED {
+                // "the same number and kinds of counters the copied permanent has on it".
+                let on_it = copied.map(|o| &g.obj(o).counters).into_iter().flatten();
+                out.added.extend(
+                    on_it
+                        .filter(|(_, on)| **on > 0 && k > 0)
+                        .map(|(kind, on)| (kind.clone(), on * k)),
+                );
+            } else if k > 0 {
                 out.added.push((kind.clone(), k));
             }
         }
@@ -545,7 +553,7 @@ pub fn token_copy_sources(g: &mut Game, sel: &Sel, ctx: &mut Ctx) -> Vec<ObjectI
     }
     let mut sources = Vec::new();
     for o in objs {
-        let left = crate::merge::left_as(g, o).filter(|p| {
+        let left = g.obj(o).prev.filter(|p| {
             g.obj(o).zone != Zone::Battlefield
                 && !g.is_live(*p)
                 && g.obj(*p).zone == Zone::Battlefield
@@ -610,13 +618,23 @@ pub fn copy_cards(
             // "Copy that card" (God-Eternal Kefnet): the card the trigger names, as it
             // last existed if it has since left that zone (CR 608.2h); the copy is still
             // created where the card was (interpretation
-            // `copy-of-a-card-that-left-is-made-where-it-was`). Cards described by where
-            // they are ("the exiled card", cards exiled with ~) aren't copied once they've
-            // left it (CR 607.2a; Isochron Scepter's ruling).
-            let trigger_card = matches!(what, Sel::TriggerObject);
+            // `copy-of-a-card-that-left-is-made-where-it-was`). So are the cards the
+            // ability's own cost exiled ("Copy those exiled cards", Baron Helmut Zemo; CR
+            // 400.7j; interpretation
+            // `cards-the-cost-exiled-copied-from-last-known-information`), an encoded
+            // card (interpretation `cipher-copies-the-card-from-last-known-information`),
+            // and the card whose own ability it is ("Create a copy of this card", the
+            // ability Q, Stacking the Deck gives an exiled card; CR 113.7a, 608.2h).
+            // Cards a linked ability exiled ("the exiled card", cards exiled with ~) aren't
+            // copied once they've left exile (CR 607.2a; Isochron Scepter's ruling).
+            let known_card = match what {
+                Sel::TriggerObject | Sel::This => true,
+                Sel::Var(v) => [crate::zones::COST_EXILED, crate::kw::cipher::ENCODED].contains(v),
+                _ => false,
+            };
             // CR 707.12: created in the zone the object is in.
             for o in g.resolve_objects(what, ctx) {
-                if !g.is_live(o) && !enchanted && !trigger_card {
+                if !g.is_live(o) && !enchanted && !known_card {
                     continue;
                 }
                 let ob = g.obj(o).clone();
@@ -686,6 +704,7 @@ pub fn copy_cards(
                     .or_default()
                     .text = Some(SmolStr::new(joined.join("|")));
                 g.objects[s.0 as usize].choices.card_name = Some(name.clone());
+                crate::choices::own_choice(ctx, |then| then.card_name = Some(name.clone()));
             }
             if let Some(card) = crate::card::CardDb::global().get(&name) {
                 let chars = card.characteristics(FaceState::Front);

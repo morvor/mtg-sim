@@ -4,6 +4,18 @@ use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
 use mtg_engine::*;
 
+/// P1 attacks P0 with `attacker`: up to where what triggered is on the stack.
+fn attack_declared(t: &mut TestGame, attacker: ObjectId) {
+    t.answer(
+        P1,
+        DecisionKind::Attackers,
+        Answer::Attackers(vec![(attacker, Entity::Player(P0))]),
+    );
+    t.advance_to(P1, Step::DeclareAttackers);
+    t.settle();
+    assert!(t.g.is_attacking(attacker));
+}
+
 #[test]
 fn joins_the_opponents_attack_until_end_of_combat() {
     cr!("508.4", "506.4");
@@ -33,7 +45,9 @@ fn not_while_untapped() {
     let bear = t.battlefield(P1, "Grizzly Bears");
     t.set_step(P1, Step::BeginningOfCombat);
     t.answer_yes(P0, true);
-    t.attack(&[(bear, Entity::Player(P0))], &[]);
+    attack_declared(&mut t, bear);
+    assert_eq!(t.stack_len(), 0, "it doesn't trigger");
+    t.advance_to(P1, Step::EndOfCombat);
     assert_eq!(t.life(P0), 18);
     assert_eq!(t.obj_now(tahn).controller, P0);
 }
@@ -61,14 +75,20 @@ fn it_can_attack_only_what_that_opponent_is_attacking() {
 
 #[test]
 fn declining_leaves_it_with_you_and_not_attacking() {
-    cr!("508.4", "603.5");
+    cr!("603.5");
     let mut t = TestGame::new(2);
     let tahn = t.battlefield(P0, "Tahngarth, First Mate");
     t.g.objects[tahn.0 as usize].tapped = true;
     let bear = t.battlefield(P1, "Grizzly Bears");
     t.set_step(P1, Step::BeginningOfCombat);
+    attack_declared(&mut t, bear);
+    // The ability goes on the stack all the same; whether to use it is chosen as it resolves.
+    assert_eq!(t.stack_len(), 1);
     t.answer_yes(P0, false);
-    t.attack(&[(bear, Entity::Player(P0))], &[]);
+    t.resolve_all();
+    assert!(!t.g.is_attacking(tahn));
+    assert_eq!(t.obj_now(tahn).controller, P0);
+    t.advance_to(P1, Step::EndOfCombat);
     assert_eq!(t.life(P0), 18);
     assert_eq!(t.obj_now(tahn).controller, P0);
 }

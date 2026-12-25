@@ -442,7 +442,8 @@ fn gadwicks_first_duel_copies_keep_division_targets_and_paid_costs() {
 
 #[test]
 fn medomais_prophecy_with_no_name_chosen_never_triggers() {
-    cr!("715.2b", "603.7", "201.4");
+    cr!("715.2b", "603.7", "201.4", "607.2d");
+    interp!("lasting-effect-keeps-the-choice-it-began-with");
     ruling!(
         "Medomai's Prophecy",
         "If the third chapter ability somehow resolves with no name chosen for the second chapter ability, it creates a delayed triggered ability that can’t possibly trigger, even if you cast a spell with no name."
@@ -480,6 +481,30 @@ fn medomais_prophecy_with_no_name_chosen_never_triggers() {
     cast_new(&mut t, P0, "Grizzly Bears", &[]);
     t.resolve_all();
     assert_eq!(t.hand_size(P0), hand + 2);
+    // Chapters II and III trigger at once and the third resolves first: no name is chosen as
+    // it creates its ability, whatever name the second one chooses afterwards.
+    let mut t = TestGame::new(2);
+    let saga = t.battlefield(P0, "Medomai's Prophecy");
+    let saga = t.g.current(saga);
+    t.g.objects[saga.0 as usize]
+        .counters
+        .insert("lore".into(), 1);
+    t.answer(
+        P0,
+        DecisionKind::Name,
+        mtg_engine::decision::Answer::Text("Grizzly Bears".into()),
+    );
+    put_counters(&mut t, saga, "lore", 2);
+    assert_eq!(t.stack_len(), 2);
+    t.resolve();
+    let named = |t: &TestGame| t.obj_now(saga).choices.card_name.clone();
+    assert_eq!(named(&t), None, "chapter III resolved first");
+    t.resolve_all();
+    assert_eq!(named(&t).as_deref(), Some("Grizzly Bears"));
+    let hand = t.hand_size(P0);
+    cast_new(&mut t, P0, "Grizzly Bears", &[]);
+    t.resolve_all();
+    assert_eq!(t.hand_size(P0), hand);
 }
 
 #[test]

@@ -22,7 +22,8 @@ const NOT_WORDS: [&str; 22] = [
     "the", "left", "right", "odd", "even", "x", "new", "that", "this",
 ];
 
-/// One listed word: one or two lowercase words of letters (or a number).
+/// One listed word: one or two lowercase words of letters (or a number), or subtypes with an
+/// apostrophe ("jem'hadar").
 fn word_ok(w: &str) -> bool {
     let parts: Vec<&str> = w.split(' ').collect();
     !w.is_empty()
@@ -31,7 +32,8 @@ fn word_ok(w: &str) -> bool {
         && parts.iter().all(|p| {
             !p.is_empty()
                 && !p.starts_with('-')
-                && p.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')
+                && (p.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')
+                    || crate::types::subtype_from_lowercase(p).is_some())
         })
 }
 
@@ -63,17 +65,15 @@ pub fn word_choice(words: Vec<String>) -> ChoiceKind {
         }
     }
     // Creature and land types are capitalized: "secretly choose Human, Merfolk, or Goblin".
-    let cap = |w: &str| {
-        let mut c = w.chars();
-        c.next()
-            .map(|f| f.to_uppercase().collect::<String>() + c.as_str())
-            .unwrap_or_default()
-    };
-    let subtypes: Vec<String> = words.iter().map(|w| cap(w)).collect();
-    if subtypes
+    let subtypes: Option<Vec<String>> = words
         .iter()
-        .all(|w| crate::types::is_creature_type(w) || crate::types::is_land_type(w))
-    {
+        .map(|w| {
+            crate::types::subtype_from_lowercase(&w.to_lowercase())
+                .filter(|t| crate::types::is_creature_type(t) || crate::types::is_land_type(t))
+                .map(String::from)
+        })
+        .collect();
+    if let Some(subtypes) = subtypes {
         return ChoiceKind::OneOf(subtypes);
     }
     // "choose white Citizen, blue Camarid, ...": a color and a creature type together
@@ -83,8 +83,8 @@ pub fn word_choice(words: Vec<String>) -> ChoiceKind {
         .map(|w| {
             let (c, t) = w.split_once(' ')?;
             crate::types::Color::from_word(c)?;
-            let t = cap(t);
-            crate::types::is_creature_type(&t).then(|| format!("{c} {t}"))
+            let t = crate::types::creature_type_from_word(t)?;
+            Some(format!("{c} {t}"))
         })
         .collect();
     if let Some(pairs) = pairs {
@@ -778,3 +778,27 @@ fn if_it_doesnt_that_player(l: &str, prev: &mut Effect, b: &mut Builder) -> bool
 }
 
 inventory::submit! { super::FollowupPattern { name: "if it doesn't, that player (per player)", priority: 20, apply: if_it_doesnt_that_player } }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Listed subtypes with a capital inside a word (CR 205.3m), which the compiler reads in
+    /// lowercase, are found as the rule prints them.
+    #[test]
+    fn listed_subtypes_with_capitals_inside() {
+        let one_of = |list: &str| match word_choice(word_list(list).unwrap()) {
+            ChoiceKind::OneOf(words) => words,
+            kind => panic!("{kind:?}"),
+        };
+        assert_eq!(
+            one_of("human, jem'hadar, or elf"),
+            ["Human", "Jem'Hadar", "Elf"]
+        );
+        assert_eq!(
+            one_of("blue camarid or black vau-n'akat"),
+            ["blue Camarid", "black Vau-N'Akat"]
+        );
+        assert!(word_list("human or jem'cromulent").is_none());
+    }
+}

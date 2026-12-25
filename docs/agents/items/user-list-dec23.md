@@ -67,9 +67,53 @@ from row 90) | 72-76 (from research-settled-1 and engine-fixes-dec23-2, to prese
 
 77 (added Dec 24, from research-settled-1 point 4) `chosen-card-that-cant-enter-as-what-it-would-be`. Row 90 is still with research-settled-1.
 78 (added Dec 24, from Jess Dunks's answer of Aug 2, 2026: docs/agents/reports/data-sources-dec24/README.md) `for-each-tokens-counters-life-one-event`: Tempt with Bunnies, a repeated series of different actions. Asked Dec 24.
+79-89 (added Dec 24, from rulesguru-1; researched online by an investigator and a skeptic): 79 `since-your-last-turn-ended-without-a-last-turn`, 80 `duration-ended-by-its-own-effect`, 81 `triggers-put-on-the-stack-one-after-another`,
+82 `could-produce-from-a-card-the-unpaid-cost-would-mill`, 83 `cornered-market-names-the-card-played`, 84 `x-of-a-copiers-spell-isnt-a-copied-abilitys-x`, 85 `aura-judged-as-it-would-be-on-the-battlefield`,
+86 `already-on-the-battlefield-isnt-put-onto-it`, 87 `replacement-effects-modify-an-exchange-of-zones`, 88 `volraths-shapeshifter-over-volraths-shapeshifter`, 89 `text-changes-dont-depend-on-each-other`.
+Evidence against a decided reading, for final-decision-review: `conditional-attack-requirements-in-force` (RulesGuru 1210, not official).
+78, corrected Dec 24: the evidence is split, so "keep, marked unresolvable by the current rules" is now recommended (about 55%): Matt Tabak answered the same question the other way (Feb 19 and 20, 2025), and Jess Dunks's answer of Feb 20,
+2026 on Braids, Arisen Nightmare too; Dunks, Aug 3, 2026: "One of these answers is probably wrong." (docs/agents/reports/judge-audit-3.md)
+90-94 (added Dec 24, from judge-audit-3): 90 `state-trigger-one-at-a-time`, 91 `state-trigger-never-put-on-the-stack-triggers-again`, 92 `changing-a-target-to-a-named-one-is-choosing-it`,
+93 `optional-action-on-each-when-some-cant`, 94 `die-modifier-once-for-each-die-rolled`.
+72 (kept): more evidence both ways in judge-audit-3's report, to be added to the entry.
+95 (added Dec 24, from roundtrip-probe-1): `another-target-than-the-triggering-object`.
+96-98 (added Dec 24, from user-decisions-dec23-d): 96 `type-given-on-returning-goes-with-the-creature-type`, 97 `replaced-spell-or-ability-exiles-the-permanent-too`, 98 `a-cost-isnt-a-spell-or-ability-exiling-a-permanent` (97 and 98
+are what the answer on item 6 leaves open).
+99-100 (added Dec 24, from rulesguru-2): 99 `soulbond-pair-ends-as-either-creature-phases-out`, 100 `manifested-card-is-a-creature-card-as-it-is-on-the-battlefield`.
+To tell the user: Lich and Infernal Denizen now sacrifice all or nothing, following their Lotus Vale answer (RulesGuru 175 disagrees; Egon's ruling of 2021-02-05 and CR 118.12 support it).
+101 (added Dec 24, from diff-triage-3; a policy of the automatic payment, which no outside source decides) `automatic-mana-payment`: Disfigure with Caves of Koilos and Blood Pet: take 1 damage or sacrifice the Pet? The entry says both.
+
+Deep review of items 78-100 and 37 (Dec 24, the user: "Can you run deep review on all open questions for me? I want to skip any that are answerable from outside sources"): done. Settled from outside sources, told to the user, implemented by
+deep-review-dec24.md: 80, 81, 83-91, 95, 97, 99, 100, Lich, and 78 but for loops with a draw. Likely but with no source on the case (kept provisional, not asked): 82, 94. Asked: 78 with a draw, 79, 92, 93, 98, 101, 37, and three
+answers of Dec 23 that the evidence contradicts:
+102 (item 6, `exiled-by-the-ability-whose-replacement-effect-exiles`): your own Rest in Peace, a creature dying in combat: umbra armor's ruling says the replacement effect isn't what does it (70% that the answer is wrong).
+103 (row 40, `modified-event-caused-only-by-a-resolving-spell-or-ability`): paying a cost "causes": Dunks, Aug 11, 2026, says it does.
+104 (row 18 and item 96, `returned-permanent-is-the-type-whenever-it-can-be`): Ghouls' Night Out's ruling and Tabak, Mar 28, 2026: a permanent returned as a noncreature never gets the type.
+Answered Dec 24: 104, 102 and 103 switch, 98 and 78 keep ("Agree with all five"). 79, 92 and 93 keep (79 unresolvable, 93 unresolved by Wizards), 101 switches with a question to the player, 37 deferred. Nothing left; new items start at 105.
+
+105-108 (added Dec 24; researched before they're asked): 105 `flagbearer-that-cant-be-paid-for-stops-the-spell`, 106 `tempt-with-discoverys-extra-lands-in-one-search`, 107 `fixed-change-to-several-players-counters-in-one-chosen-part`
+(from user-decisions-dec23-d), 108 The Wrath of Khan's delayed ability (from cards7-review, docs/interpretations/triggers-durations.md). Also item 59 again: an official answer on Jeweled Amulet has the mana named at payment; Ice Cauldron?
+110 `controls-the-most-with-none`, 111 `delayed-ability-created-with-nothing-to-do` (from other-engines-bugs-1, part 1; researched with the others).
+112 `comparison-with-a-missing-object-is-false` (from other-engines-bugs-1, part 2; researched with the others).
+113 `life-total-reduced-by-an-event-replaced-once`, 114 `prevention-of-a-sources-damage-happens-for-each` (from engine-fixes-dec24-1; the skeptic of 105-112 looks at them too).
+115 `mana-paid-last-asked-where-unspent-mana-counts` (a policy), 116 `a-costs-instructions-are-separate-events` (from rulesguru-4; 116 goes to the same skeptic).
+117 `toughness-rather-than-power-as-though-greater`, 118 `stationing-creatures-own-ability-ends-as-it-leaves`, 119 `enters-with-if-it-copied-lost-to-a-later-copy-effect` (from cards7-statics; to be researched with the next ones), 120 the sentence
+that work item added to `for-each-tokens-counters-life-one-event` (one choice for a creation of several kinds of tokens, 614.5; told to the user Dec 25).
+121 `permission-judges-defined-power-on-the-stack` (from rulings-oct26-1). 117, 118, 119 and 121 are being researched.
+122 (from deep-review-dec24): Arixmethes returned "as a Zombie" (the user's answer 104 extended to it): never one, or whenever it's a creature? Researched with 117-121.
+Done, Dec 25: 117, 118 and 122 settled from outside sources (deep-review-dec25-2.md). Asked: 121, 119 with The Mimeoplasm, and 72 again (Tabak's posts of 2025 weren't in the evidence shown to the user).
+Answered Dec 25: 121 switches (no), 119 keeps and The Mimeoplasm switches, 72 keeps, unresolvable. Nothing waits.
+123-128 (from xmage-tests-1): 123 `madness-card-found-only-where-its-ability-put-it`, 124 `mana-made-at-once-capped` (a deviation: a policy), 125 `an-if-about-the-cards-of-one-permanent-is-asked-of-each`, 126 `cards-drawn-this-way-whoever-drew-them`, 127
+`counters-of-several-kinds-put-at-once`, 128 `that-much-damage-of-magma-pummeler-is-the-damage-prevented`. All but 124 are being researched.
+Done, Dec 25 (deep-review-dec25-3.md): 125, 126 and 127 settled as the engine has them, 128 settled against it (Magma Pummeler deals the number of counters removed). Asked: 123 and 124.
+129-131 (from rulesguru-rg08, being researched): 129 `counters-a-replacement-effect-changed-are-put-by-an-effect`, 130 `the-chosen-name-is-any-name-chosen` (if kept, chosen players and creatures too: engine-gaps.md), 131 `cast-it-this-turn-any-permission`. 132 (from deep-review-dec25, to be researched with them) `a-color-no-permanent-has-isnt-the-most-common`: Ruham Djinn with Thran Lens. 133-136 (from other-engines-spot-check, not yet researched by an investigator): 133 `lasting-effect-keeps-the-choice-it-began-with`, 134 `spliced-card-stays-revealed-until-the-spell-leaves-the-stack` (only what players are shown), 135 `copys-new-targets-keep-the-unchanged-ones-legal`, 136 `creature-that-saddled-it-is-chosen-on-the-battlefield` (the closest call). 137-138 (from cards7-libraries, not yet researched): 137 `for-each-player-who-lost-something-one-search` (Shai-Hulud), 138 `one-card-each-player-milled-cast-one-at-a-time` (The Ur-Sphinx). To research with them: Q, Stacking the Deck's two rulings on casting without paying the mana cost, which its Oracle text doesn't say (docs/RULING_DISCREPANCIES.md). New items start at 139.
+The first check of 129-131 (Dec 25; the skeptic waits for the user's hold to end): 129 settled as the engine has it, but for two players' counters (leaning, 70%); 130 names settled, chosen players (82%) and creatures (78%) lean to each of them, against the engine; one trigger for chapter III (62%); 131 settled as the engine has it.
+Evidence found since against a decided answer, for final-decision-review: 110 (Tectonic Hellion's ruling of 2019-08-23 makes no exception for zero; Cranial Insertion 3431 and 3454 on Wheel of Misfortune); 114 (Cranial Insertion 3011; for it: 330).
+107, 110, 113, 114 and 115 answered Dec 25: 110 switches, the others keep; 110 and 114 unresolvable.
 
 C. Project: 32 merge PR #4: done Dec 23, 21:07 | 33 card-data refresh once the running workers land (row 55) | 34 judge-audit-3 (row 51), roundtrip-probe-1, property-tests-3 (row 58): start | 35 RulesGuru's ~20
 unregistered questions (asked because expert Q&A corpora weren't approved) | 36 CLAUDE.md: scheduled CI and stack-diff (a worker's edit was refused by a permission check)
+37 (Dec 24, from data-refresh): conjure on paper cards (14 cards): supported (recommended), with "perpetually" and boons still deferred? Its rules are only in the Mystery Booster Commander Edition release notes (2026-08-03).
 
 Weak contradictions where the recommendation is to leave the user's answer: Araumi's encore; Corruption of Towashi; row 74; Archenemy subgames; subgame first player; conspiracies with two players; Desecrated Tomb with
 Torpor Orb (withdrawn ruling); Burning-Rune Demon; Faebloom Trick with Doubling Season; Twilight Diviner; number guesses.

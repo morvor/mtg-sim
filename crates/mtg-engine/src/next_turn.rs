@@ -82,11 +82,13 @@ pub fn schedule(g: &mut Game, who: &PlayerRef, part: NextTurnPart, effect: &Effe
         NextTurnPart::AddedCombatPhase => 1,
         _ => whose.len(),
     };
+    let mut kept = ctx.clone();
+    crate::choices::keep_for_later(g, &mut kept);
     for w in whose.into_iter().take(n) {
         g.scheduled.push(Scheduled {
             whose: w,
             part,
-            ctx: ctx.clone(),
+            ctx: kept.clone(),
             effect: effect.clone(),
             created_turn: g.turn.number,
             created_combats,
@@ -226,10 +228,12 @@ pub fn exec_for_this_turn(g: &mut Game, effect: &Effect, ctx: &mut Ctx) {
     }
 }
 
-/// "Until end of combat on your next turn" (Brazen Cannonade): as a combat phase or a turn
-/// of the effect's controller ends, effects created in an earlier turn end. A turn
-/// without a combat phase ends them as it ends (see the interpretation
-/// `end-of-combat-on-your-next-turn-without-combat`).
+/// "Until end of combat on your next turn" (Brazen Cannonade): as a combat phase of the
+/// effect's controller ends, effects created in an earlier turn end. A turn without a
+/// combat phase ends them where that phase would have ended: as the postcombat main phase
+/// begins (CR 505.1a, 506.8e; see the interpretation
+/// `end-of-combat-on-your-next-turn-without-combat`), or, without that phase either, as the
+/// end step does.
 pub fn expire_end_of_combat_on_next_turn(g: &mut Game) {
     // "Whenever ... this combat" delayed triggered abilities end with the combat phase (or
     // the turn), of the turn being played with several at once in Grand Melee (CR 807.4).

@@ -417,14 +417,12 @@ fn a_reversal_without_library_actions_restores_the_game_exactly() {
 }
 
 #[test]
-fn a_permanent_sacrificed_for_the_spell_itself_stays_in_the_library_a_rule_put_it_in() {
-    cr!("734.1", "601.2h", "701.21a", "702.138a");
+fn a_permanent_shuffled_away_instead_of_dying_isnt_sacrificed_for_a_cost_that_needs_its_card() {
+    cr!("601.2h", "614.6", "701.21a", "702.138a");
     ruling!(
         "Underworld Breach",
         "you may exile cards discarded or sacrificed this way to pay that part of its escape cost."
     );
-    interp!("illegal-action-reversal-restores-libraries");
-    interp!("reversal-kept-library-actions-trigger");
     // Village Rites ({B}, "As an additional cost to cast this spell, sacrifice a creature.") cast
     // from the graveyard for the escape cost Underworld Breach gives it: "{B} plus exile three
     // other cards from your graveyard."
@@ -456,15 +454,12 @@ fn a_permanent_sacrificed_for_the_spell_itself_stays_in_the_library_a_rule_put_i
     assert!(cast && zone == Zone::Exile);
     assert_eq!(triggered, ["Mortician Beetle"]);
     assert_eq!(t.g.reversals.kept, 0);
-    // Darksteel Colossus is shuffled into its owner's library instead, so two others aren't
-    // enough. The cast is reversed, but the Colossus stays there: it left the battlefield without
-    // dying, but wasn't sacrificed.
-    let (t, rites, cast, zone, triggered) = sacrificing("Darksteel Colossus", 2);
-    assert!(!cast && zone == Zone::Library(P0));
-    assert_eq!(triggered, ["Dour Port-Mage"]);
-    assert_eq!(t.g.reversals.kept, 2);
-    assert_eq!(t.zone(rites), Zone::Graveyard(P0));
-    assert!(t.g.permanents().all(|o| !o.tapped));
+    // Darksteel Colossus is shuffled into its owner's library instead, so with two others it isn't
+    // among the creatures that can be sacrificed.
+    let (t, _, cast, zone, triggered) = sacrificing("Darksteel Colossus", 2);
+    assert!(cast && zone == Zone::Battlefield);
+    assert_eq!(triggered, ["Mortician Beetle"]);
+    assert_eq!(t.g.reversals.kept, 0);
     let (_, _, cast, zone, triggered) = sacrificing("Darksteel Colossus", 3);
     assert!(cast && zone == Zone::Library(P0));
     assert_eq!(triggered, ["Dour Port-Mage", "Mortician Beetle"]);

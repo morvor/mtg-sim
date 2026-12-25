@@ -576,10 +576,22 @@ impl Renderer<'_> {
                     // cards", "instant or sorcery card".
                     let kinds: Vec<Option<&'static str>> = v.iter().map(Self::kind_of).collect();
                     let shared = kinds[0].filter(|k| kinds.iter().all(|x| *x == Some(*k)));
+                    // "Kraken or Serpent creature card" where only the Serpent has to be a
+                    // creature card: the others are cards on their own.
+                    let own_kind = type_of_the_last_only(v)
+                        .then(|| kinds.iter().flatten().next().copied().unwrap_or("permanent"));
+                    let last = v.len() - 1;
                     let alts: Vec<String> = v
                         .iter()
-                        .map(|x| {
+                        .enumerate()
+                        .map(|(i, x)| {
                             let h = self.type_like_head(x);
+                            if let Some(k) = own_kind.filter(|_| i < last) {
+                                return match h.strip_suffix(k) {
+                                    Some(_) => h,
+                                    None => format!("{h} {k}"),
+                                };
+                            }
                             match shared {
                                 Some(k) if h != k => h
                                     .strip_suffix(&format!(" {k}"))
@@ -606,10 +618,7 @@ impl Renderer<'_> {
                 } else {
                     let alts: Vec<String> = v.iter().map(|x| self.noun(x, Num::One)).collect();
                     let plain = join_list(&alts, "or");
-                    np.fixed = Some(match merged_alternatives(&alts) {
-                        Some(m) => format!("{{alt:{m}|{plain}}}"),
-                        None => plain,
-                    });
+                    np.fixed = Some(alternatives_once(&alts, plain));
                 }
             }
             Filter::Not(inner) => self.collect_not(inner, np),
@@ -624,9 +633,13 @@ impl Renderer<'_> {
             Filter::Colorless => np.colors.push("colorless".into()),
             Filter::Multicolored => np.colors.push("multicolored".into()),
             Filter::Monocolored => np.colors.push("monocolored".into()),
-            Filter::Permanent if np.kind == Some("commander") => {}
+            // A commander and a token on the battlefield are permanents.
+            Filter::Permanent if matches!(np.kind, Some("commander" | "token")) => {}
             Filter::Permanent => np.kind = Some("permanent"),
             Filter::PermanentCard => {
+                if np.kind == Some("commander") {
+                    np.status.push("commander".into());
+                }
                 np.permanent_card = true;
                 np.kind = Some("card");
             }
@@ -636,7 +649,12 @@ impl Renderer<'_> {
                 np.kind = Some("spell");
             }
             Filter::Spell | Filter::SpellOnStack => np.kind = Some("spell"),
-            Filter::Token => np.kind = Some("token"),
+            Filter::Token => {
+                if np.kind == Some("commander") {
+                    np.status.push("commander".into());
+                }
+                np.kind = Some("token");
+            }
             Filter::Card => {
                 if np.kind.is_none() {
                     np.kind = Some("card")
@@ -2227,10 +2245,7 @@ impl Renderer<'_> {
                         let parts: Vec<String> =
                             v.iter().map(|x| self.noun_det(x, det.clone())).collect();
                         let plain = join_list(&parts, "or");
-                        match merged_alternatives(&parts) {
-                            Some(m) => format!("{{alt:{m}|{plain}}}"),
-                            None => plain,
-                        }
+                        alternatives_once(&parts, plain)
                     }
                     Num::Many => {
                         let parts: Vec<String> =
@@ -2392,6 +2407,23 @@ impl Renderer<'_> {
             }
         }
     }
+}
+
+/// `Or([Kraken, And([Serpent, creature])])`: subtypes of which only the last comes with a
+/// card type, a list whose words ("Kraken or Serpent creature") say that it covers them all.
+fn type_of_the_last_only(alts: &[Filter]) -> bool {
+    fn parts(f: &Filter) -> &[Filter] {
+        match f {
+            Filter::And(v) => v,
+            other => std::slice::from_ref(other),
+        }
+    }
+    let has_type = |f: &Filter| parts(f).iter().any(|x| matches!(x, Filter::Type(_)));
+    let has_subtype = |f: &Filter| parts(f).iter().any(|x| matches!(x, Filter::Subtype(_)));
+    let Some((last, rest)) = alts.split_last() else {
+        return false;
+    };
+    !rest.is_empty() && alts.iter().all(has_subtype) && has_type(last) && !rest.iter().any(has_type)
 }
 
 /// `And([Or([a, b]), c])` → `Or([And([a, c]), And([b, c])])` when the union isn't a
@@ -2685,6 +2717,35 @@ fn merged_alternatives(parts: &[String]) -> Option<String> {
     let k = all[0].len() - n + i;
     out[k] = join_list(&alts, "or");
     Some(out.join(" "))
+}
+
+/// The alternatives `alts`, joined as `plain`, or with the words they share said once.
+fn alternatives_once(alts: &[String], plain: String) -> String {
+    let mut forms: Vec<String> = merged_alternatives(alts).into_iter().collect();
+    forms.extend(shared_end(alts));
+    if forms.is_empty() {
+        return plain;
+    }
+    format!("{{alt:{}|{plain}}}", forms.join("|"))
+}
+
+/// "a planeswalker or basic Plains card": the word "card" every alternative ends with, said
+/// once after the last. (A quality the last one has, "a Doctor spell or creature spell with
+/// doctor's companion", is that one's alone; and "a nonland permanent or suspended card" is
+/// a permanent or a card.)
+fn shared_end(alts: &[String]) -> Option<String> {
+    if alts.len() < 2 || alts.iter().any(|a| a.contains(['{', '"'])) {
+        return None;
+    }
+    let heads: Option<Vec<String>> = alts
+        .iter()
+        .map(|a| a.strip_suffix(" card").map(str::to_string))
+        .collect();
+    let heads = heads?;
+    if heads.iter().any(|h| h.ends_with("permanent")) {
+        return None;
+    }
+    Some(format!("{} card", join_list(&heads, "or")))
 }
 
 /// Whether any of the alternatives has markup (an alternative or optional words).

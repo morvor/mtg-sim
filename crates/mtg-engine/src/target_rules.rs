@@ -123,6 +123,13 @@ fn entity_at(chosen: &[ChosenMode], i: Instance) -> Entity {
     chosen[i.cm].targets[i.slot][i.pos]
 }
 
+/// What the spell or ability already targets as its targets are changed: an object or player
+/// that was its target for another instance of the word "target" doesn't become its target
+/// again.
+fn already_targets(orig: &[ChosenMode], instances: &[Instance]) -> Vec<Entity> {
+    instances.iter().map(|i| entity_at(orig, *i)).collect()
+}
+
 /// The context a target at `i` is evaluated in: its mode's targets, and for a target
 /// chosen for a player ("target creature that player controls"), that player.
 fn ctx_at(g: &Game, id: ObjectId, chosen: &[ChosenMode], i: Instance) -> Ctx {
@@ -472,7 +479,7 @@ fn change_targets_among_inner(
         si.chosen = cur;
     }
     g.log(|_| format!("the targets of {id} are changed"));
-    let mut seen = Vec::new();
+    let mut seen: Vec<Entity> = already_targets(&orig, &instances);
     for t in new_targets {
         if !seen.contains(&t) {
             seen.push(t);
@@ -568,7 +575,7 @@ pub fn reselect_at_random(g: &mut Game, id: ObjectId, except: &[Entity]) -> bool
         si.chosen = cur.clone();
     }
     g.log(|_| format!("the targets of {id} are reselected at random"));
-    let mut seen = Vec::new();
+    let mut seen = already_targets(&orig, &instances);
     for i in changed {
         let t = entity_at(&cur, i);
         if !seen.contains(&t) {
@@ -641,6 +648,30 @@ pub fn relaxed_on_resolution(spec: &TargetSpec) -> Option<TargetSpec> {
     })
 }
 
+/// Whether what is choosing targets, the spell or ability `item`, is what a "can't be the
+/// target of [...]" restriction describes ([`TargetRestriction::Sources`]): "black spells",
+/// "abilities from artifact sources". An ability's qualities are its source's (CR 113.7),
+/// but whether it's a spell or an ability is its own: a triggered ability of a spell on the
+/// stack ("When you cast this spell, destroy target permanent") is an ability, not a spell
+/// (CR 112.1, 113.3c, 113.7a).
+pub(crate) fn chooser_matches(g: &Game, item: ObjectId, f: &Filter, ctx: &Ctx) -> bool {
+    fn ability(g: &Game, src: ObjectId, f: &Filter, ctx: &Ctx) -> bool {
+        match f {
+            Filter::Spell | Filter::SpellOnStack => false,
+            Filter::Not(x) => !ability(g, src, x, ctx),
+            Filter::And(v) => v.iter().all(|x| ability(g, src, x, ctx)),
+            Filter::Or(v) => v.iter().any(|x| ability(g, src, x, ctx)),
+            f => g.matches(src, f, ctx),
+        }
+    }
+    let src = g.ability_source_of(item);
+    if src == item {
+        g.matches(item, f, ctx)
+    } else {
+        ability(g, src, f, ctx)
+    }
+}
+
 /// The card `card`, only considered for casting, seen as the spell it would be: with the
 /// characteristics `chars`, controlled by the player `by` who would cast it (CR 112.2, 601.3e).
 struct AsSpell<'c> {
@@ -668,8 +699,17 @@ impl View for AsSpell<'_> {
 /// Whether the source `source` of the spell or ability choosing targets in `choosing` is what
 /// `f` describes, as `of` sees it: "protection from white", "can't be the target of blue
 /// spells" (CR 702.16b). For an ability it's the object the ability comes from. A card that's
-/// only considered for casting is judged as the spell it would be (CR 601.3e).
-pub(crate) fn source_is(g: &Game, source: ObjectId, f: &Filter, of: &Ctx, choosing: &Ctx) -> bool {
+/// only considered for casting is judged as the spell it would be (CR 601.3e). `restricts`:
+/// `f` is of a "can't be the target of [...]" restriction, which says whether it's about spells
+/// or abilities ([`chooser_matches`]); protection from a quality is from both.
+pub(crate) fn source_is(
+    g: &Game,
+    source: ObjectId,
+    f: &Filter,
+    of: &Ctx,
+    choosing: &Ctx,
+    restricts: bool,
+) -> bool {
     // ("abilities": not spells.)
     fn of_a_spell(f: &Filter) -> Filter {
         match f {
@@ -684,6 +724,7 @@ pub(crate) fn source_is(g: &Game, source: ObjectId, f: &Filter, of: &Ctx, choosi
             let (card, by) = (source, choosing.controller);
             g.matches_view(&AsSpell { card, chars, by }, card, &of_a_spell(f), of)
         }
+        _ if restricts => chooser_matches(g, source, f, of),
         _ => g.matches(g.ability_source_of(source), f, of),
     }
 }

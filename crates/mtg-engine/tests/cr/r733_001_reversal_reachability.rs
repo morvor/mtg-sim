@@ -625,6 +625,8 @@ fn custom_rule(name: &str) -> CustomRule {
         "counts as named for spells named:",
         "doesn't cause abilities to trigger:",
         "deck:",
+        // Rulebreaker: which cards the deck may have (CR 903.5e).
+        mtg_engine::commander_rules::ANY_IDENTITY,
         // "~ can't have more than N [kind] counters on it" (Rasputin Dreamweaver; CR 122.4,
         // 704.5r, `counter_rules::counter_limits`): counters on a permanent.
         "counter limit:",
@@ -870,7 +872,11 @@ fn effect_now(e: &Effect, now: &mut Now) {
                 P::LookAtHandTopAndFaceDown { .. } => {
                     now.lib(Other, "looks at the top card of a library")
                 }
-                P::PhaseInAndOut { .. }
+                P::CastOneOfEachPlayers { .. } => {
+                    now.events.push(Ev::Unfollowed("casts a card"))
+                }
+                P::OpponentForEach { .. }
+                | P::PhaseInAndOut { .. }
                 | P::ToggleTapped { .. }
                 | P::DoublingCoinFlips { .. }
                 | P::ReturnAurasOnto { .. }
@@ -1084,6 +1090,8 @@ fn part_now(part: &CostPart, now: &mut Now) {
         | CostPart::CollectEvidence(_)
         | CostPart::CollectEvidenceOf(_)
         | CostPart::Forage
+        // Joins two parts of one instruction.
+        | CostPart::And
         // Mana ("{X}, where X is ...").
         | CostPart::DefinedX(_) => {}
     }
@@ -1103,7 +1111,8 @@ fn part_lib(part: &CostPart) -> Now {
 fn part_can_fail(part: &CostPart) -> bool {
     match part {
         // Never an error once checked (a mill or a return takes what's left).
-        CostPart::DiscardHand
+        CostPart::And
+        | CostPart::DiscardHand
         | CostPart::ExileSelf
         | CostPart::ReturnSelfToHand
         | CostPart::ReturnToHand { .. }
@@ -1214,6 +1223,7 @@ fn replacement_action_now(a: &ReplacementAction, now: &mut Now) {
         ReplacementAction::TokenCopiesInstead { .. } => now.events.push(Ev::Enters),
         ReplacementAction::EnterTapped
         | ReplacementAction::EnterUntapped
+        | ReplacementAction::EnterAttacking
         | ReplacementAction::EnterWithCounters(..)
         | ReplacementAction::EnterAsCopy { .. }
         | ReplacementAction::EnterUnderControl(_)
@@ -1365,6 +1375,7 @@ fn event_reach(e: &ReplacementEvent, has: &dyn Fn(Ev) -> bool) -> (Reach, Option
         }
         ReplacementEvent::GainLife(_)
         | ReplacementEvent::LoseLife(_)
+        | ReplacementEvent::LifeReducedTo { .. }
         | ReplacementEvent::LifeLossFromDamage(_)
         | ReplacementEvent::PutCounters { .. }
         | ReplacementEvent::PutCountersBy { .. }

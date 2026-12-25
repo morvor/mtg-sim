@@ -23,12 +23,13 @@
 //!   player's.
 //! - "Each opponent may search their library for up to three basic land cards. They each
 //!   put one of those cards onto the battlefield tapped under your control and the rest
-//!   onto the battlefield tapped under their control." (Rootweaver Druid): each opponent
-//!   in turn, starting with the next one in turn order (the active player first when it's
-//!   an opponent's turn, CR 101.4), decides whether to search and, if they do, searches
-//!   and splits the cards they found, knowing what the opponents before them did
-//!   (Rootweaver Druid's rulings; one card found goes under your control); "Then each
-//!   player who searched their library this way shuffles." after all of them.
+//!   onto the battlefield tapped under their control." (Rootweaver Druid): the opponents
+//!   decide in APNAP order whether to search, those who do search at once, each then
+//!   chooses which of the cards they found goes where (one card found goes under your
+//!   control, by the card's ruling), and all the cards enter together (CR 101.4, 608.2e,
+//!   701.23i; decided by the user, Dec 23, against the ruling that has one opponent put
+//!   their lands onto the battlefield before the next decides); "Then each player who
+//!   searched their library this way shuffles." after that.
 
 use super::FollowupPattern;
 use crate::ability::*;
@@ -592,11 +593,11 @@ inventory::submit! { FollowupPattern { name: "per-player results 6: each player 
 
 /// "They each put one of those cards onto the battlefield tapped under your control and the
 /// rest onto the battlefield tapped under their control." after "Each opponent may search
-/// their library for [cards]." (`each_opponent_may`): each opponent in turn decides, then
-/// searches and puts the cards they found.
+/// their library for [cards]." (`each_opponent_may`): those who chose to search all find
+/// their cards, which then enter together.
 fn they_each_put(l: &str, prev: &mut Effect, b: &mut Builder) -> bool {
     use super::each_opponent_may::ACCEPTED;
-    use crate::scry_rules::{OPTED, OPT_IN};
+    use crate::scry_rules::OPTED;
     let l = end(l);
     let Some(x) = l.strip_prefix("they each put ") else {
         return false;
@@ -663,40 +664,14 @@ fn they_each_put(l: &str, prev: &mut Effect, b: &mut Builder) -> bool {
     let Some(dests) = super::search_grammar::each_searchers_dests(&x, b) else {
         return false;
     };
+    // Those who chose to search do it at once (CR 101.4, 608.2e, 701.23i): each finds cards
+    // knowing what was found before, then each chooses which goes where, and all of them
+    // move together. The shuffles are the next sentence's.
     let mut spec = (**spec).clone();
-    spec.who = PlayerRef::Iterated;
+    spec.who = PlayerRef::Var(ACCEPTED);
     spec.whose = PlayerRef::Iterated;
     spec.dests = dests;
-    // One opponent at a time, in APNAP order (Rootweaver Druid's rulings).
-    let each = Effect::InTurnOrder {
-        first: TurnOrderStart::Active,
-        who: PlayerFilter::Opponent,
-        direction: SeatSide::Left,
-        effect: Box::new(Effect::seq(vec![
-            Effect::May {
-                who: PlayerRef::Iterated,
-                effect: Box::new(Effect::Custom(OPT_IN.into())),
-            },
-            Effect::If {
-                cond: Condition::PlayerMatches(
-                    PlayerRef::Iterated,
-                    PlayerFilter::Ref(Box::new(PlayerRef::Var(OPTED))),
-                ),
-                then: Box::new(Effect::SearchCards(Box::new(spec))),
-                otherwise: Box::new(Effect::Noop),
-            },
-        ])),
-    };
-    v.truncate(n - 4);
-    v.push(Effect::Store {
-        var: OPTED,
-        sel: Sel::None,
-    });
-    v.push(each);
-    v.push(Effect::Store {
-        var: ACCEPTED,
-        sel: Sel::Var(OPTED),
-    });
+    v[n - 1] = Effect::SearchCards(Box::new(spec));
     true
 }
 
@@ -705,7 +680,6 @@ inventory::submit! { FollowupPattern { name: "per-player results 6: they each pu
 /// "Then each player who searched their library this way shuffles." after [`they_each_put`].
 fn searchers_shuffle(l: &str, prev: &mut Effect, _b: &mut Builder) -> bool {
     use super::each_opponent_may::ACCEPTED;
-    use crate::scry_rules::OPTED;
     let l = end(l);
     if l.strip_prefix("then ").unwrap_or(l)
         != "each player who searched their library this way shuffles"
@@ -715,21 +689,9 @@ fn searchers_shuffle(l: &str, prev: &mut Effect, _b: &mut Builder) -> bool {
     let Effect::Seq(v) = prev else {
         return false;
     };
-    let n = v.len();
-    if n < 2
-        || !matches!(
-            &v[n - 1],
-            Effect::Store {
-                var: ACCEPTED,
-                sel: Sel::Var(OPTED)
-            }
-        )
+    if !matches!(v.last(), Some(Effect::SearchCards(spec))
+        if matches!(spec.who, PlayerRef::Var(ACCEPTED)) && !spec.dests.is_empty() && spec.shuffle == SearchShuffle::No)
     {
-        return false;
-    }
-    let searches = matches!(&v[n - 2], Effect::InTurnOrder { first: TurnOrderStart::Active, effect, .. }
-        if format!("{effect:?}").contains("SearchCards(SearchSpec { who: Iterated, whose: Iterated"));
-    if !searches {
         return false;
     }
     v.push(Effect::ForEachPlayer {

@@ -6,10 +6,10 @@
 //! controls causes a land to be put into your graveyard from the battlefield" (Sacred
 //! Ground), "Whenever a white instant or sorcery spell causes you to gain life" (Firesong
 //! and Sunspeaker). The cause of an event is the spell or ability whose resolution
-//! performed it ([`Game::resolving`]): an event a game rule, a cost or a turn-based action
-//! performs (a mulligan's shuffle, a creature dying to lethal damage) isn't caused by a
-//! spell or ability, and a triggered ability of a spell card (Renewed Faith's cycling
-//! trigger) isn't that spell.
+//! performed it, or whose cost was paid with it ([`Game::event_cause`]): an event a game
+//! rule or a turn-based action performs (a mulligan's shuffle, a creature dying to lethal
+//! damage) isn't caused by a spell or ability, and a triggered ability of a spell card
+//! (Renewed Faith's cycling trigger) isn't that spell.
 //!
 //! Events during the untap step (CR 502.3): "Whenever you untap one or more permanents
 //! during your untap step" (The Millennium Calendar), "Whenever ~ becomes untapped during
@@ -27,9 +27,17 @@ pub const CAUSED_BY_SPELL_OR_ABILITY: &str = "event cause:a spell or ability";
 /// `Condition::Custom`: a spell or ability an opponent of the ability's controller controls
 /// caused the trigger event.
 pub const CAUSED_BY_OPPONENTS: &str = "event cause:a spell or ability an opponent controls";
-/// `Condition::Custom`: a spell or ability the ability's controller controls caused the
-/// trigger event ("a spell or ability you control exiles one or more permanents").
-pub const CAUSED_BY_YOURS: &str = "event cause:a spell or ability you control";
+/// `Condition::Custom`: a spell or ability the ability's controller controls exiled the
+/// trigger event's permanent ("a spell or ability you control exiles one or more
+/// permanents"): the one resolving, also when a replacement effect has the permanent exiled
+/// instead of going elsewhere; never the ability with that replacement effect (Rest in
+/// Peace; register `exiled-by-the-ability-whose-replacement-effect-exiles`), nor one whose
+/// cost is being paid ([`Game::exiling_player`]).
+pub const EXILED_BY_YOURS: &str = "exiled by:a spell or ability you control";
+/// `Condition::Custom`: the same for a spell or ability an opponent controls.
+pub const EXILED_BY_OPPONENTS: &str = "exiled by:a spell or ability an opponent controls";
+/// `Condition::Custom`: the same for a spell or ability any player controls.
+pub const EXILED_BY_SPELL_OR_ABILITY: &str = "exiled by:a spell or ability";
 /// `Condition::Custom`: a spell or ability controlled by the trigger event's player caused
 /// it ("causes its controller to shuffle their library").
 pub const CAUSED_BY_EVENT_PLAYERS: &str = "event cause:its controller's";
@@ -66,10 +74,9 @@ impl KeywordRules for TriggerEvents {
     }
 
     fn custom_condition(&self, g: &Game, name: &str, ctx: &Ctx) -> Option<bool> {
-        let cause = g.resolving;
-        let ctl = |id: ObjectId| g.obj(id).controller;
+        let by = || g.event_cause().and_then(|c| c.by);
         match name {
-            CAUSED_BY_SPELL_OR_ABILITY => Some(cause.is_some()),
+            CAUSED_BY_SPELL_OR_ABILITY => Some(by().is_some()),
             DURING_YOUR_UNTAP_STEP => {
                 Some(g.turn.step == crate::turn::Step::Untap && g.is_active_player(ctx.controller))
             }
@@ -77,16 +84,17 @@ impl KeywordRules for TriggerEvents {
                 g.chosen_player_of_source(ctx).is_some()
                     && g.chosen_player_of_source(ctx) == ctx.event.as_ref().and_then(|e| e.player),
             ),
-            CAUSED_BY_YOURS => Some(cause.is_some_and(|c| ctl(c) == ctx.controller)),
-            CAUSED_BY_OPPONENTS => {
-                Some(cause.is_some_and(|c| g.are_opponents(ctx.controller, ctl(c))))
+            EXILED_BY_YOURS => Some(g.exiling_player() == Some(ctx.controller)),
+            EXILED_BY_OPPONENTS => Some(
+                g.exiling_player()
+                    .is_some_and(|p| g.are_opponents(ctx.controller, p)),
+            ),
+            EXILED_BY_SPELL_OR_ABILITY => Some(g.exiling_player().is_some()),
+            CAUSED_BY_OPPONENTS => Some(by().is_some_and(|p| g.are_opponents(ctx.controller, p))),
+            CAUSED_BY_EVENT_PLAYERS => {
+                let player = ctx.event.as_ref().and_then(|e| e.player);
+                Some(player.is_some() && by() == player)
             }
-            CAUSED_BY_EVENT_PLAYERS => Some(cause.is_some_and(|c| {
-                ctx.event
-                    .as_ref()
-                    .and_then(|e| e.player)
-                    .is_some_and(|p| p == ctl(c))
-            })),
             _ => None,
         }
     }
@@ -182,7 +190,7 @@ impl KeywordRules for TriggerEvents {
 
     fn custom_filter(&self, g: &Game, name: &str, id: ObjectId, _ctx: &Ctx) -> Option<bool> {
         match name {
-            THE_CAUSE => Some(g.resolving == Some(id)),
+            THE_CAUSE => Some(g.event_cause().and_then(|c| c.obj) == Some(id)),
             WAS_EXILED_WITH_SOURCE => {
                 Some(_ctx.source.zip(g.obj(id).prev).is_some_and(|(s, p)| {
                     g.obj(p).zone == crate::object::Zone::Exile

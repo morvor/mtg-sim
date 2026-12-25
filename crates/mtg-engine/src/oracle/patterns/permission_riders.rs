@@ -38,15 +38,13 @@ fn it() -> Sel {
 fn enters_rider(x: &str) -> Option<(Effect, bool)> {
     let (x, ty) = match x
         .strip_suffix(" in addition to its other types")
-        .and_then(|r| r.rsplit_once(" and is a "))
-    {
+        .and_then(|r| {
+            r.rsplit_once(" and is a ")
+                .or_else(|| r.rsplit_once(" and is an "))
+        }) {
         Some((head, ty)) => {
-            let mut t = ty.chars();
-            let ty: String = t.next()?.to_uppercase().chain(t).collect();
-            if !crate::types::is_creature_type(&ty) {
-                return None;
-            }
-            (head, Some(ty))
+            let ty = crate::types::creature_type_from_word(ty)?;
+            (head, Some(ty.to_string()))
         }
         None => (x, None),
     };
@@ -95,6 +93,30 @@ fn enters_rider(x: &str) -> Option<(Effect, bool)> {
         None => replacement,
     };
     Some((e, tapped))
+}
+
+/// "Once during each of your turns, you may cast an artifact creature spell from your
+/// graveyard. If you cast a spell this way, that artifact creature enters with a finality
+/// counter on it." (Overflow Submatrix): `rider` with "it" for "that artifact creature", if
+/// that's just what `permission` lets be cast.
+pub(crate) fn named_by_the_permission(permission: &str, rider: &str) -> String {
+    let named = || {
+        let (head, r) = rider.split_once(" this way, that ")?;
+        let (kinds, r) = r.split_once(" enters ")?;
+        let types = kinds.split(' ');
+        let cast = [
+            format!(" cast an {kinds} spell "),
+            format!(" cast a {kinds} spell "),
+            format!(" cast {kinds} spells "),
+        ];
+        (kinds.contains(' ')
+            && types
+                .into_iter()
+                .all(|k| crate::types::CardType::from_word(k).is_some())
+            && cast.iter().any(|c| permission.contains(c.as_str())))
+        .then(|| format!("{head} this way, it enters {r}"))
+    };
+    named().unwrap_or_else(|| rider.to_string())
 }
 
 /// "it has affinity for artifacts", "that spell has undaunted", "it gains flying": a

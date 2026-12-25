@@ -2,13 +2,21 @@
 
 A small, self-contained model of determining and paying the total cost of spells and
 activated abilities, written only from the Comprehensive Rules (`data/comprehensive-rules.txt`,
-effective 2026-09-25, and its examples), the card rulings (`data/rulings.jsonl.gz`) and Oracle
+effective 2026-11-06, and its examples), the card rulings (`data/rulings.jsonl.gz`) and Oracle
 text (`data/oracle_cards.jsonl.gz`), without reading the engine, so the two can be compared
 (work item nversion-costs-2). It has no dependency on `mtg-engine`; its tests use `mtg-data`
 only for the `cr!`, `cr_example!` and `ruling!` citation macros and to check that each card it
 models still has the Oracle wording it was built from. Like the other `*-ref` crates, its
 citations don't count towards `mtg-tools cr-coverage` (which skips crates whose name ends in
 `-ref`) or `rulings-coverage` (which reads only the engine's and the API's tests).
+
+**CR update, 2026-12-23.** The crate was written from the CR effective 2026-09-25 and then
+compared, rule by rule, with the one effective 2026-11-06. No rule it models changed in
+substance, so its behavior didn't change: 601.2 and 602.2 only name another rule for illegal
+actions (734, formerly 733), and 202.3b and 202.3c only gained references to 712 and 713 (meld
+cards, now 713, are no longer double-faced cards; a melded permanent's mana value is
+computed as before). One new rule has a kind of cost the model lacks: beam me up (702.196),
+listed under "What it leaves out".
 
 ## Entry points
 
@@ -31,10 +39,10 @@ the script is used up, the first option) or `Callback`. Decisions with one optio
 in the trace as forced and never asked (so they don't consume script entries). The decisions:
 
 1. `ReductionOrder` (601.2f) and `ReductionHalf` (118.7e) while determining the total cost;
-2. `ManaAbility` per mana ability of the payer's permanents, in battlefield order (601.2g):
-   skip it or activate it for one of its outputs; an ability whose cost neither taps nor
-   sacrifices its source is offered again after each activation until it is skipped
-   (reading 8);
+2. if the total cost includes a mana payment (reading 29), `ManaAbility` per mana ability of
+   the payer's permanents, in battlefield order (601.2g): skip it or activate it for one of
+   its outputs; an ability whose cost neither taps nor sacrifices its source is offered again
+   after each activation until it is skipped (reading 8);
 3. `ChooseObject` for "tap an untapped ... you control" costs, then `Convoke` and `Improvise`
    per creature / artifact;
 4. `ChooseObject` for sacrifices, discards, exiling from the hand, then exiling from the
@@ -43,12 +51,21 @@ in the trace as forced and never asked (so they don't consume script entries). T
    {S}, restricted generic, generic (mana of equal attributes is interchangeable, so a shape
    records which mana paid which bucket, not which land made it).
 
-The search drops a branch as soon as the resources left (the pool, the remaining mana
-abilities, creatures, artifacts and graveyard cards) can't cover some set of the buckets still
-required (Hall's condition on a relaxation, so never a payable branch), so `can_pay` and `pay`
-answer large boards quickly; repeated activations of one mana ability take its outputs in the
-order listed, so each multiset of outputs is one payment. Enumerating every shape of a board
-with very many shapes can still run out of the search budget (`PayError::Budget`).
+Whether a payment can still be completed (`can_pay`, and the options of every decision) is
+decided on counts, not one object or one mana at a time (`src/pay/assign.rs`): every object
+that can still help is described by the ways it can be used (the mana its abilities make,
+convoke, a cost that taps, sacrifices, discards or exiles it, delve, also after it got to the
+graveyard by paying another cost), equal objects are one group, and equal mana is one number.
+Objects without a real choice are settled at once, and matching all their units to the
+required buckets is a small maximum-flow problem. Only groups with a choice that matters (two
+mana of one color or two of another, life paid for mana, a card that is in the graveyard only
+if it was discarded) are searched, by how many of their objects are used in each way, with
+Hall's condition on a relaxation to drop what can't work; of a group larger than the mana
+that isn't generic, all the other objects make what gives the most generic mana. So the size
+of X hardly matters: X = 3,000 paid by 3,000 lands is answered, and paid, in milliseconds.
+Repeated activations of one mana ability take its outputs in the order listed, so each
+multiset of outputs is one payment. Enumerating every shape of a board with very many shapes
+can still run out of the search budget (`PayError::Budget`).
 
 `PaymentShape` lists what was used (mana abilities and their output, permanents tapped,
 untapped, convoked, improvised, sacrificed, cards discarded, exiled, delved, counters, life,
@@ -111,14 +128,13 @@ mana ability activated at most once per mana in the total cost.
   mana abilities refused (they are activated while paying).
 - **Overflow**: every amount is a `u64` with checked arithmetic; a component of the total
   cost, or the total, that doesn't fit is `CostError::Overflow` (it couldn't be paid anyway),
-  reductions and counts saturate, mana value saturates at `u64::MAX`, and payment searches
-  bound the requirement by the resources that exist before searching, so a huge X is
-  unpayable at once (a search that still grows past its budget of states is
-  `PayError::Budget`).
+  reductions and counts saturate, mana value saturates at `u64::MAX`, and payments work on
+  counts, so a huge X is unpayable at once (a search that still grows past its budget of
+  states, or a payment of more than 250,000 decisions, is `PayError::Budget`).
 
 ## Tests
 
-`tests/costs/` (one test binary, 120 tests):
+`tests/costs/` (one test binary, 130 tests):
 
 - CR examples (`cr_example!`): 601.2h (Altar's Reap and Thunderscape Familiar), 107.4e
   ({G/W}{G/W}), 107.4f ({W/P}{W/P}), 202.2a, 202.3 ({3}{U}{U}), 202.3b (Huntmaster of the
@@ -139,11 +155,26 @@ mana ability activated at most once per mana in the total cost.
   Training Grounds, Heartstone, Suppression Field, Crimson Hellkite, Pteramander, Ghostfire
   Blade, Carth the Lion, Eidolon of Obstruction, Oath of Teferi, The Chain Veil, Treasonous
   Ogre, Siege Wurm, Selesnya Evangel, Llanowar Behemoth, Spellwild Ouphe, Jubilant Skybonder,
-  Ashling, Rimebound.
+  Ashling, Rimebound, Underworld Breach and Teval with Tormenting Voice (the card discarded,
+  Fiery Temper or Darksteel Colossus among them, does or doesn't reach the graveyard),
+  Riverwheel Sweep with Stormcatch Mentor (each hybrid symbol's half is
+  announced before a reduction of {1} or {2} applies: 601.2b, 601.2f, 118.7).
 - Payment shapes and policies, reductions by every kind of symbol, the readings below where
   they are observable, overflow (X, multikicker, reductions, total power, loyalty −X, life
-  at the `u64`/`i64` limits), and searches on large boards (forty lands, a forty-card
-  graveyard).
+  at the `u64`/`i64` limits), searches on large boards (forty lands, a forty-card
+  graveyard), and costs without a mana payment (reading 29).
+
+`src/pay/tests.rs` (unit tests):
+
+- `src/pay/brute.rs`, compiled only for the tests, is the exhaustive search the crate used at
+  first: one object or mana at a time, on copies of the game. On random small boards and costs
+  (seeded; every kind of cost, mana ability and payment keyword) every entry point must give
+  the same result as it: `can_pay`, all the payment shapes, and `pay` with its trace, shape and
+  final game, following the first options or random ones. For more cases after a change of the
+  search:
+  `MTG_COSTS_REF_SEEDS=10000..110000 cargo test --release -p mtg-costs-ref --lib these_seeds -- --ignored`.
+- X = 3,000 paid from the pool, with lands, with lands that offer choices, with life, with
+  convoke, improvise and delve, and beside a sacrifice.
 
 ## What it leaves out
 
@@ -170,10 +201,26 @@ mana ability activated at most once per mana in the total cost.
 - Copies of spells, split/fused spells' total costs (only their mana values), face-down
   spells, double-faced spells' costs (only mana values), Adventures, prototype, bestow,
   overload, evoke, dash and the other alternative-cost keywords (they are expressible as
-  `AltBase::Cost`, but untested), cycling and other abilities of cards not on the battlefield
+  `AltBase::Cost`, but untested), except web-slinging (702.188), sneak (702.190) and beam me
+  up (702.196, new in the CR of 2026-11-06: Open Communications), which aren't expressible:
+  their costs include returning a creature you control to its owner's hand, and
+  `NonManaCost` has no such cost; cycling and other abilities of cards not on the battlefield
   (Fluctuator; Eldrazi Temple's ruling on such abilities), sticker kicker (702.33h), Security
   Rhox's "spend only mana produced by Treasures to cast it this way" (an
   alternative-cost-level restriction), teams beyond the active-team check, Drain Power.
+- Where a card discarded or a permanent sacrificed as a cost goes when a replacement effect
+  moves it somewhere other than a graveyard (614.6: Rest in Peace, madness, Darksteel
+  Colossus). The model doesn't know such effects; the caller says that they apply:
+  - a card: `Card::discard_misses_graveyard` (default `false`). It is listed in
+    `PaymentShape::discarded`, but then it is in no zone of the game returned, and nothing
+    says where it went. 701.9c (a card discarded into a hidden zone without being revealed
+    can't pay for a discard that asks for a characteristic) isn't checked.
+  - a permanent: there is no flag. A sacrificed nontoken permanent goes to the graveyard of
+    its `owner`, a token nowhere. `Permanent::owner` is used for nothing else (filters and
+    costs look at `controller`), so a caller expresses a permanent that would be exiled
+    instead by an `owner` who isn't in the game: it is listed in `PaymentShape::sacrificed`
+    and then leaves the model. (`token: true` would do the same, but filters that ask for a
+    nontoken permanent see it.)
 - New object identities on zone changes (CR 400.7): a sacrificed nontoken permanent's card
   keeps the permanent's id in the graveyard, for traceability, with its types, subtypes,
   colors, snow and power, and its mana value as a generic mana cost.
@@ -219,8 +266,10 @@ the comparison item (nversion-costs-2):
    `{T}`-like costs, convoke or improvise and then sacrificed (Inspiring Statuary's ruling);
    then sacrifices, discards and exiles from the hand; then exiles from the graveyard as a
    cost; then delve and mana. So a card discarded, or a nontoken permanent sacrificed, for the
-   same spell can then be exiled by delve or a graveyard-exile cost (no ruling addresses it;
-   601.2h orders nothing among these costs). Tokens don't reach the graveyard in the model (a
+   same spell can then be exiled by delve or a graveyard-exile cost (601.2h orders nothing
+   among these costs; Underworld Breach's ruling says so for escape, no ruling for delve). A
+   discarded card that a replacement effect puts elsewhere (`Card::discard_misses_graveyard`)
+   can't: it pays only the discard. Tokens don't reach the graveyard in the model (a
    token isn't a card, so delve could never exile it).
 7. **The emerge creature** (and any permanent to be sacrificed) may be tapped for mana in
    601.2g (Elder Deep-Fiend's ruling), or tapped for convoke, before it is sacrificed.
@@ -303,6 +352,24 @@ the comparison item (nversion-costs-2):
 28. **Offered costs**: the alternative and additional costs an effect grants are offered by the
     spell's characteristics before X and targets are announced (X = 0, no targets), not with
     601.4's look-ahead.
+29. **Mana abilities only for a mana payment.** 601.2g gives the chance to activate mana
+    abilities only "if the total cost includes a mana payment" (also 118.2, 605.3a; 602.2b for
+    abilities), so for a total cost without one none is activated, not even to put a
+    sacrificed permanent into the graveyard for another part of the cost. No rule says in so
+    many words whether {0} is a mana payment; it is a judgment that it isn't: {0} "represents
+    zero mana" and stands for "a cost that can be paid with no resources" (107.4d), paying it
+    is only acknowledging it (118.5), and if it counted, a mana component reduced to {0}
+    (118.7, 601.2f) would still include a mana payment (118.3a's "players can always pay 0
+    mana" says that such a payment succeeds, not that a cost includes one). So a mana cost of
+    {0}, one reduced to {0}, a spell cast "without paying its mana cost" with only non-mana
+    additional costs, and an activation cost of only {T}, {Q}, loyalty or the like include
+    none. How each Phyrexian symbol is paid is announced (601.2b, 118.13a) before the total
+    cost is determined (601.2f), so symbols announced as 2 life are life, and a cost whose
+    symbols were all announced so includes no mana payment, though 107.4f calls them mana
+    symbols; one symbol announced as mana is enough for a mana payment. Convoke, improvise and
+    delve apply only once the total cost is determined (702.51b, 702.126b, 702.66b) and replace
+    paying mana, so a cost they pay entirely still includes a mana payment, and mana abilities
+    may be activated.
 
 ## Differential harness (nversion-costs-2)
 
@@ -312,10 +379,11 @@ once its total cost is determined (`crates/mtg-engine/src/costs_export.rs`, plai
 engine doesn't depend on this crate): the announced choices (the alternative cost paid,
 the additional costs announced, X, how each Phyrexian symbol will be paid), each
 cost-changing effect that applied with the amount the engine evaluated, the total cost
-the engine locked in, the spell's mana value on the stack, the greatest X it offered, the
-payer's resources as the payment begins (life, mana pool, hand, graveyard, permanents with
-their mana abilities) and the engine's payment (the mana abilities it activated with the
-mana each made, what convoke, improvise and delve took, the objects tapped, sacrificed,
+the engine locked in, the totals it offered for each announcement of the hybrid halves,
+the spell's mana value on the stack, the greatest X it offered, the payer's resources as
+the payment begins (life, mana pool, hand, graveyard, permanents with their mana
+abilities) and the engine's payment (the mana abilities it activated with the mana each
+made, what convoke, improvise and delve took, the objects tapped, sacrificed,
 discarded and exiled, the life paid, the mana spent and left). `model.rs` translates a
 record into this crate's model: the cost changes become effects applying to that spell or
 ability with their amounts fixed (`Count::One`/`Count::Fixed`), the objects a cost part
@@ -327,10 +395,19 @@ filters), and the alternative and additional costs become the card's own. The co
   Phyrexian symbol whose payment wasn't announced either way) must be one this crate
   reaches over the announcements the engine left open and every order of reductions
   (`all_spell_total_costs`, `all_ability_total_costs`);
-- the order of reductions: the engine doesn't ask (reading 1); it applies them in an order
-  that leaves the least to pay, so its total before the ways of paying hybrid and
-  Phyrexian symbols are announced, paid the cheapest way, must leave no more mana than the
-  cheapest total this crate reaches over every announcement and order;
+- the order of reductions: the player may apply them in any order (CR 601.2f, reading 1),
+  so when the orders give different totals the engine asks, with the cheapest total as the
+  default. The default is compared: the engine's cheapest total before the ways of paying
+  hybrid and Phyrexian symbols are announced, paid the cheapest way, must leave no more
+  mana than the cheapest total this crate reaches over every announcement and order. A
+  spell or ability whose player chose a dearer order isn't compared here;
+- the hybrid halves offered: the player announces the nonhybrid equivalent of each hybrid
+  symbol (CR 601.2b) before the total cost is determined (601.2f), so for every
+  announcement of the halves, the cheapest total this crate reaches must be one of the
+  totals the engine lets the player choose from by announcing the halves (the record lists
+  them all before any minimum total cost, and the comparison raises them to it). Not
+  checked when the cost also has Phyrexian symbols and a reduction by mana symbols
+  applies;
 - the mana value on the stack;
 - payability: the engine's own check (optimistic by design: only "unpayable" for a cost
   this crate can pay disagrees) and whether it paid, against `can_pay`; a failed payment

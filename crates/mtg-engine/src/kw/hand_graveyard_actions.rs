@@ -103,7 +103,7 @@ impl KeywordRules for HandGraveyardActions {
             return Some(true);
         }
         // The zone it was in before (its previous incarnation, CR 400.7).
-        let prev_zone = crate::merge::left_as(g, id).map(|p| g.obj(p).zone);
+        let prev_zone = o.prev.map(|p| g.obj(p).zone);
         Some(match (from, prev_zone) {
             ("battlefield", Some(crate::object::Zone::Battlefield)) => true,
             ("library", Some(crate::object::Zone::Library(_))) => true,

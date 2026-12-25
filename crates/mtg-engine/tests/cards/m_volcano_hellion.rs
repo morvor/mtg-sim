@@ -71,9 +71,7 @@ fn only_that_damage_cant_be_prevented() {
     t.resolve();
     t.lands(P0, "Forest", 1);
     let prey = t.hand(P0, "Prey Upon");
-    t.cast(P0, prey)
-        .targets(&[hellion.into(), wurm.into()])
-        .go();
+    t.cast(P0, prey).target(hellion).target(wurm).go();
     t.resolve();
     assert!(t.on_battlefield(wurm));
     assert_eq!(t.obj_now(wurm).damage, 3);

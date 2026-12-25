@@ -157,8 +157,13 @@ fn an_equipment_is_unattached_before_the_next_instruction_of_the_spell_that_move
         "Lizard Blades",
         "Attaching an Equipment with reconfigure to a creature causes that Equipment to stop being a creature until it becomes unattached."
     );
+    ruling!(
+        "Emperor Crocodile",
+        "only for a brief moment during the resolution of another spell or ability"
+    );
     supported("Emperor Crocodile");
     supported("Vendetta");
+    supported("Pongify");
     let mut t = TestGame::new(2);
     let bears = t.battlefield(P0, "Grizzly Bears");
     let blades = t.battlefield(P0, "Lizard Blades");
@@ -181,6 +186,30 @@ fn an_equipment_is_unattached_before_the_next_instruction_of_the_spell_that_move
     assert_eq!(triggers_of(&t, "Emperor Crocodile"), 0, "{}", t.dump_log());
     t.resolve_all();
     assert!(t.on_battlefield(crocodile));
+    // The ability does trigger on a state that's there only between two instructions of a
+    // spell. Pongify: "Destroy target creature. It can't be regenerated. Its controller
+    // creates a 3/3 green Ape creature token." Without the Blades, P0 controls no other
+    // creatures between them.
+    for equipped in [true, false] {
+        let mut t = TestGame::new(2);
+        let bears = t.battlefield(P0, "Grizzly Bears");
+        if equipped {
+            let blades = t.battlefield(P0, "Lizard Blades");
+            assert!(t.g.attach(blades, Entity::Object(bears)));
+        }
+        let crocodile = t.battlefield(P0, "Emperor Crocodile");
+        t.g.recompute();
+        t.lands(P1, "Island", 1);
+        let spell = t.hand(P1, "Pongify");
+        t.cast(P1, spell).target(bears).go();
+        t.resolve();
+        assert_eq!(t.zone(bears), Zone::Graveyard(P0));
+        assert_eq!(t.g.permanents().filter(|o| o.is_token()).count(), 1);
+        let triggers = triggers_of(&t, "Emperor Crocodile");
+        assert_eq!(triggers, usize::from(!equipped), "{}", t.dump_log());
+        t.resolve_all();
+        assert_eq!(t.on_battlefield(crocodile), equipped);
+    }
 }
 
 /// The same between the instructions every player performs one after another ("each player

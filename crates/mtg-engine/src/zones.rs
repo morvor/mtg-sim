@@ -17,8 +17,8 @@
 
 use crate::ability::*;
 use crate::eval::Ctx;
-use crate::events::{Event, LookbackSnapshot};
-use crate::game::Game;
+use crate::events::{Event, LookbackSnapshot, MoveCause};
+use crate::game::{ContinuousEffect, Game, PlayerEffect, ReplacementInstance, RuleEffect};
 use crate::object::*;
 use crate::replacement::{MoveEv, ReplEvent, ReplKey};
 use crate::types::*;
@@ -54,11 +54,16 @@ pub struct ZoneState {
     #[serde(default)]
     pub special_actions: u32,
     /// How many moves of objects at the same time are being performed right now, one object
-    /// after the other (or what's done instead of some of several simultaneous events,
-    /// [`Game::do_waiting_instead`]): the states in between don't exist, so no card is revealed
-    /// on top of a library in one of them.
+    /// after the other (or other things done together, [`at_the_same_time`]): the states in
+    /// between don't exist, so no card is revealed on top of a library in one of them.
     #[serde(default)]
     pub moving_together: u32,
+    /// The continuous effects that say what permanents being put onto the battlefield are as
+    /// they enter (CR 611.2e), and what the permanent has to be for it, until everything
+    /// entering with them has: then that, and the types they can have, are looked at
+    /// (`subtype_gain::lock_as_entered`).
+    #[serde(default)]
+    pub entered_as: Vec<(u32, Option<Filter>)>,
     /// Face-down cards in exile and the pile each was put in: cards exiled face down at
     /// the same time by the same source form a pile (CR 406.4).
     #[serde(default)]
@@ -107,6 +112,11 @@ pub struct ZoneState {
     /// See [`Game::open_batch_statics`].
     #[serde(skip)]
     pub batch_statics: Option<EventStatics>,
+    /// While the zone changes of a batch are performed that has something done instead of
+    /// some of its events afterwards: the game as it was before it, as in
+    /// [`EventStatics::before`] (see [`Game::as_before_batch`]).
+    #[serde(skip)]
+    pub performing_before: Option<Arc<BeforeBatch>>,
     /// While an instruction that moves objects to several places is performed
     /// (`Effect::OneMove`): the moves so far, all to be done together.
     #[serde(skip)]
@@ -384,7 +394,7 @@ pub fn note_moved_to_hidden(g: &Game, ctx: &mut Ctx, moved: &[ObjectId], to_hidd
     let noted: Vec<Entity> = moved
         .iter()
         .filter(|o| {
-            let from = crate::merge::left_as(g, **o).map(|p| g.obj(p).zone);
+            let from = g.obj(**o).prev.map(|p| g.obj(p).zone);
             (to_hidden || !g.obj(**o).zone.is_public()) && from.is_some_and(|z| z.is_public())
         })
         .map(|o| Entity::Object(*o))
@@ -403,26 +413,8 @@ pub fn moved_to_hidden_lki(g: &Game, e: Entity, ctx: &Ctx) -> Entity {
         .is_some_and(|v| v.contains(&e));
     e.object()
         .filter(|_| moved)
-        .and_then(|o| crate::merge::left_as(g, o))
+        .and_then(|o| g.obj(o).prev)
         .map_or(e, Entity::Object)
-}
-
-/// For what a value asks about the objects of a "one or more" trigger event, `found`
-/// ("the total power of those creatures" that died): each that left the battlefield, as it
-/// last existed there (CR 608.2h; The Skullspore Nexus's ruling), a melded or merged
-/// permanent once.
-pub fn left_battlefield_lki(g: &Game, found: Vec<Entity>) -> Vec<Entity> {
-    let mut out = Vec::with_capacity(found.len());
-    for e in found {
-        let was = |o: ObjectId| {
-            crate::merge::left_as(g, o).filter(|p| g.obj(*p).zone == Zone::Battlefield)
-        };
-        let e = e.object().and_then(was).map_or(e, Entity::Object);
-        if !out.contains(&e) {
-            out.push(e);
-        }
-    }
-    out
 }
 
 /// The cards revealed from a hand to pay the cost of the spell or ability being resolved
@@ -613,31 +605,19 @@ pub fn note_source_moved(ctx: &mut Ctx, what: &Sel, moved: &[ObjectId]) {
     }
 }
 
-/// What an instruction to move `what` moves, for the objects `what` selected: of one that an
-/// earlier part of the effect or its cost moved, what it became
-/// ([`Game::all_found_after_move`]), unless `what` is a target and an instruction about the
-/// source, or one choosing objects, moved it: then the target is the object that moved, which
-/// is gone (CR 400.7).
-pub fn found_to_move(g: &Game, what: &Sel, objs: Vec<ObjectId>, ctx: &Ctx) -> Vec<ObjectId> {
-    let other_moved = |found: &Entity| {
-        [SOURCE_MOVED, CHOSEN_MOVED]
-            .iter()
-            .any(|var| ctx.vars.get(var).is_some_and(|v| v.contains(found)))
-    };
-    let mut out = Vec::with_capacity(objs.len());
-    for o in objs {
-        let e = Entity::Object(o);
-        let mut found = g.all_found_after_move(e, ctx);
-        if found != [e] && matches!(what, Sel::Target(_)) && found.iter().any(other_moved) {
-            found = vec![e];
-        }
-        for f in found.into_iter().filter_map(|f| f.object()) {
-            if !out.contains(&f) {
-                out.push(f);
-            }
-        }
+/// `found` (what [`Game::found_after_move`] found for an object `what` selected) unless
+/// `what` is a target and `found` is what an instruction about the source, or one
+/// choosing objects, moved: then the target is the object that moved, which is gone
+/// (CR 400.7).
+pub fn target_not_source_moved(ctx: &Ctx, what: &Sel, e: Entity, found: Entity) -> Entity {
+    let moved_source = [SOURCE_MOVED, CHOSEN_MOVED]
+        .iter()
+        .any(|var| ctx.vars.get(var).is_some_and(|v| v.contains(&found)));
+    if found != e && moved_source && matches!(what, Sel::Target(_)) {
+        e
+    } else {
+        found
     }
-    out
 }
 
 /// Whether a cost exiles cards other than its source ("Exile a creature card from your
@@ -758,6 +738,23 @@ pub fn move_forbidden(g: &Game, mv: &MoveEv) -> bool {
     }
     // CR 903.11: bringing cards into a Commander game from outside it.
     crate::ante::move_forbidden(g, mv) || crate::commander_rules::outside_game_move_forbidden(g, mv)
+}
+
+/// Whether the rules keep `card`, outside the game, from being brought into it by an effect
+/// that lets a player play it, as they'd keep it from being moved: only rules, special
+/// actions, and effects that specifically say so bring cards into a Commander game
+/// (CR 903.11), not "You may play a card you own from outside the game" (Wish).
+pub fn kept_outside(g: &Game, card: ObjectId) -> bool {
+    matches!(g.obj(card).zone, Zone::Outside(_))
+        && g.move_forbidden(&MoveEv {
+            obj: card,
+            to: Zone::Stack,
+            pos: LibraryPosition::Top,
+            cause: MoveCause::Effect,
+            by: None,
+            etb: Default::default(),
+            source: Some(card),
+        })
 }
 
 /// CR 401.4, 404.3: cards put into the same library position, or into the same
@@ -1070,6 +1067,22 @@ pub fn top_not_revealed_yet(g: &Game, id: ObjectId) -> bool {
 /// move at the same time have moved ([`ZoneState::moving_together`]).
 fn tops_wait(g: &Game) -> bool {
     g.special.casting > 0 || g.zones.special_actions > 0 || g.zones.moving_together > 0
+}
+
+/// Does what happens at the same time though it's done in steps (what's done instead of some
+/// of several simultaneous events, [`Game::do_waiting_instead`]; shuffling cards into a
+/// library, `shuffle_rules::shuffle_into`): a card that's on top of a library only between two
+/// of the steps isn't revealed ([`ZoneState::moving_together`]), and what a permanent put onto
+/// the battlefield is as it enters waits for the last ([`ZoneState::entered_as`]).
+pub(crate) fn at_the_same_time<R>(g: &mut Game, steps: impl FnOnce(&mut Game) -> R) -> R {
+    g.zones.moving_together += 1;
+    let done = steps(g);
+    g.zones.moving_together -= 1;
+    if g.zones.moving_together == 0 {
+        crate::subtype_gain::lock_as_entered(g);
+    }
+    g.dirty |= has_top_to_reveal(g);
+    done
 }
 
 /// Whether [`update_revealed_tops`] has a new top card to reveal: what depends on the top
@@ -1580,6 +1593,11 @@ pub struct BeforeBatch {
     /// The permanents: one that leaves in the rest of the batch last existed on the
     /// battlefield like this (CR 608.2h), with this status (`GameObject::left_battlefield`).
     permanents: Vec<(GameObject, LeftBattlefield)>,
+    /// The effects of resolved spells and abilities.
+    effects: Vec<ContinuousEffect>,
+    rule_effects: Vec<RuleEffect>,
+    player_effects: Vec<PlayerEffect>,
+    replacements: Vec<ReplacementInstance>,
     /// How many objects there had been: those the batch has put somewhere since are
     /// numbered from this ([`crate::eval::Ctx::arrived_meanwhile`]).
     pub(crate) objects: u32,
@@ -1605,6 +1623,24 @@ pub struct Instead {
     pub applied: Vec<ReplKey>,
     /// That event's record in the replacement log.
     pub log: Option<u64>,
+}
+
+/// Adds the effects of `before` that lasted for as long as something was so, and have ended, to
+/// `now` again.
+fn restore_ended<T: Clone>(now: &mut Vec<T>, before: &[T], of: fn(&T) -> (u32, &Duration)) {
+    for e in before {
+        let (id, duration) = of(e);
+        let lasted = matches!(
+            duration,
+            Duration::WhileSourceOnBattlefield
+                | Duration::UntilSourceLeavesBattlefield
+                | Duration::WhileYouControlSource
+                | Duration::WhileCondition(_)
+        );
+        if lasted && now.iter().all(|x| of(x).0 != id) {
+            now.push(e.clone());
+        }
+    }
 }
 
 impl Game {
@@ -1645,6 +1681,8 @@ impl Game {
     /// The batch [`Game::open_batch_statics`] opened is done; `outer` is what that returned.
     pub(crate) fn close_batch_statics(&mut self, outer: Option<EventStatics>) {
         let closed = std::mem::replace(&mut self.zones.batch_statics, outer);
+        // (The continuous effects of what left in it end now, `Game::as_before_batch`.)
+        self.dirty |= closed.as_ref().is_some_and(|b| b.before.is_some());
         // What was done in it was part of the enclosing batch.
         if let (Some(outer), Some(closed)) = (&mut self.zones.batch_statics, closed) {
             if outer.before.is_none() {
@@ -1671,11 +1709,67 @@ impl Game {
         let before = Arc::new(BeforeBatch {
             permanents: permanents.collect(),
             lookback: Arc::new(self.lookback_snapshot()),
+            effects: self.effects.clone(),
+            rule_effects: self.rule_effects.clone(),
+            player_effects: self.player_effects.clone(),
+            replacements: self.replacements.clone(),
             objects: self.objects.len() as u32,
         });
         if let Some(b) = &mut self.zones.batch_statics {
             b.before = Some(before);
         }
+    }
+
+    /// Runs `f`, which works out the characteristics of objects, the continuous effects of
+    /// static abilities and which effects have ended. While part of a batch of events has
+    /// happened and the rest hasn't ([`Game::keep_before`]), that's done as though the
+    /// permanents that left in it were still there, and what lasts for as long as one is
+    /// there hasn't ended: the effects that exist are those that existed before the event
+    /// (CR 614.4, 614.12: "continuous effects that already exist and would apply to the
+    /// permanent", 614.17a), so nothing in the event sees it half done (register
+    /// `replacing-instructions-run-as-the-effect-applies`). The Zombie created for Kalitas,
+    /// Traitor of Ghet as Conspiracy leaves too is still of the type Conspiracy named, a
+    /// creature Suncleanser cleansed still can't have counters put on it as the Suncleanser
+    /// dies in that event, and a creature held through a Control Magic sacrificed for Dralnu,
+    /// Lich Lord can be sacrificed too.
+    pub(crate) fn as_before_batch<R>(&mut self, f: impl FnOnce(&mut Self) -> R) -> R {
+        let kept = self.zones.batch_statics.as_ref();
+        let Some(before) = kept
+            .and_then(|b| b.before.clone())
+            .or_else(|| self.zones.performing_before.clone())
+        else {
+            return f(self);
+        };
+        let left: Vec<GameObject> = (before.permanents.iter())
+            .filter(|(o, _)| !self.battlefield.contains(&o.id))
+            .map(|(o, _)| o.clone())
+            .collect();
+        // What ended as one of them left, before this was noted.
+        restore_ended(&mut self.effects, &before.effects, |e| (e.id, &e.duration));
+        restore_ended(&mut self.rule_effects, &before.rule_effects, |e| {
+            (e.id, &e.duration)
+        });
+        restore_ended(&mut self.player_effects, &before.player_effects, |e| {
+            (e.id, &e.duration)
+        });
+        restore_ended(&mut self.replacements, &before.replacements, |e| {
+            (e.id, &e.duration)
+        });
+        let ids: Vec<ObjectId> = left.iter().map(|o| o.id).collect();
+        let gone: Vec<GameObject> = (left.into_iter())
+            .map(|o| {
+                let i = o.id.0 as usize;
+                std::mem::replace(&mut self.objects[i], o)
+            })
+            .collect();
+        self.battlefield.extend(&ids);
+        let r = f(self);
+        self.battlefield.retain(|id| !ids.contains(id));
+        for o in gone {
+            let i = o.id.0 as usize;
+            self.objects[i] = o;
+        }
+        r
     }
 
     /// Does what replaces some events of a simultaneous batch (CR 614.6), its other events
@@ -1684,23 +1778,31 @@ impl Game {
     /// creatures would die), for those that look back, and for the effects that apply to it
     /// (`self.zones.batch_statics`, as they were before the batch). What follows it (CR
     /// 121.7, 615.5) waits for the caller's `run_post_replacement_effects`.
+    ///
+    /// The players who lose the game in it do so once the rest of it is done
+    /// ([`Game::losing_last`]): the cards milled for Szadek, Lord of Secrets, or exiled for
+    /// Crumbling Sanctuary, are those on top of the library before the event, also when Lich's
+    /// Mirror has that library shuffled in it.
     pub(crate) fn do_waiting_instead(&mut self, waiting: Vec<Instead>) {
         if waiting.is_empty() {
             return;
         }
         self.batch_hold += 1;
-        // (So no card is revealed on top of a library between two of them.)
-        self.zones.moving_together += 1;
         self.atomically(|g| {
-            for instead in waiting {
-                g.keep_before();
-                let outer = crate::replace_log::instead_of(instead.log);
-                g.carry_out_instead(instead);
-                crate::replace_log::instead_of(outer);
-            }
+            at_the_same_time(g, |g| {
+                g.losing_last(|g| {
+                    for instead in waiting {
+                        g.keep_before();
+                        if g.dirty {
+                            g.recompute();
+                        }
+                        let outer = crate::replace_log::instead_of(instead.log);
+                        g.carry_out_instead(instead);
+                        crate::replace_log::instead_of(outer);
+                    }
+                })
+            })
         });
-        self.zones.moving_together -= 1;
-        self.dirty |= has_top_to_reveal(self);
         self.batch_hold -= 1;
     }
 

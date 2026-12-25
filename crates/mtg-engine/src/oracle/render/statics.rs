@@ -91,11 +91,41 @@ fn lands_or_spells(f: &Filter) -> Option<Filter> {
     Some(Filter::and(common))
 }
 
+/// "abilities": what isn't a spell.
+fn is_no_spell(f: &Filter) -> bool {
+    matches!(f, Filter::Not(x) if matches!(x.as_ref(), Filter::Spell))
+}
+
+/// "lands and [creature spells]": what a permission to play lands and cast spells of a kind
+/// is for, besides lands.
+fn lands_or_kind(f: &Filter) -> Option<Filter> {
+    let Filter::Or(v) = f else {
+        return None;
+    };
+    match v.as_slice() {
+        [Filter::Type(CardType::Land), kind @ Filter::And(k)]
+            if k.iter().any(|x| matches!(x, Filter::Spell)) =>
+        {
+            Some(kind.clone())
+        }
+        _ => None,
+    }
+}
+
 /// The permanent this one is attached to, only while it's a creature.
 fn attached_creature(f: &Filter) -> bool {
+    attached_of_type(f, CardType::Creature)
+}
+
+/// "Fortified land": what the source is attached to while it's a land (CR 301.5f, 301.6).
+fn attached_land(f: &Filter) -> bool {
+    attached_of_type(f, CardType::Land)
+}
+
+fn attached_of_type(f: &Filter, ty: CardType) -> bool {
     matches!(f, Filter::And(v) if v.len() == 2
         && v.iter().any(|x| matches!(x, Filter::AttachedToSource))
-        && v.iter().any(|x| matches!(x, Filter::Type(CardType::Creature))))
+        && v.iter().any(|x| matches!(x, Filter::Type(t) if *t == ty)))
 }
 
 fn filter_has(f: &Filter, p: &dyn Fn(&Filter) -> bool) -> bool {
@@ -133,7 +163,7 @@ pub(crate) fn grants_to_equipment(s: &StaticAbility) -> bool {
         // "Clues you control are Equipment in addition to their other types and have
         // "Equipped creature gets +2/+0"": the objects it makes Equipment.
         || mods.iter().any(|m| {
-            matches!(m, Modification::AddSubtypes(v) if v.iter().any(|t| t == "Equipment"))
+            matches!(m, Modification::AddSubtypes(v) | Modification::SetSubtypes(v) if v.iter().any(|t| t == "Equipment"))
         })
 }
 
@@ -199,6 +229,9 @@ impl Renderer<'_> {
         // Duplicant's "has the power, toughness, and creature types of the last creature
         // card exiled with it" (`last_exiled_terms.rs`).
         if let Some(l) = self.last_exiled_static(s) {
+            return l;
+        }
+        if let Some(l) = self.statics_7(s) {
             return l;
         }
         // "Cast this spell only during combat": no player can cast it unless (CR 601.3).
@@ -297,7 +330,20 @@ impl Renderer<'_> {
             // `kw/once_each_turn_cast.rs`).
             Some(c) if crate::kw::once_each_turn_cast::condition_slot(c).is_some() => {
                 let yours = matches!(c, Condition::And(v) if v.iter().any(|x| matches!(x, Condition::YourTurn)));
-                let e = self.static_effect(&s.effect);
+                // (One such spell: "for a spell you cast from exile", "you may cast a spell
+                // from your hand".)
+                let one = match &s.effect {
+                    StaticEffect::PlayPermission(pp) if pp.terms.limit.is_none() => {
+                        let mut one = pp.clone();
+                        one.terms.limit = Some(1);
+                        StaticEffect::PlayPermission(one)
+                    }
+                    e => e.clone(),
+                };
+                let e = self.static_effect(&one).replace(
+                    "the mana cost for spells you cast",
+                    "the mana cost for a spell you cast",
+                );
                 let when = if yours {
                     "once during each of your turns"
                 } else {
@@ -550,6 +596,9 @@ impl Renderer<'_> {
             let head = n.split(' ').next().unwrap_or("enchanted");
             return format!("{head} creature");
         }
+        if attached_land(f) {
+            return self.attached_noun();
+        }
         match f {
             Filter::Source => self.me(),
             Filter::AttachedToSource => self.attached_noun(),
@@ -598,7 +647,8 @@ impl Renderer<'_> {
                 let plural = !matches!(
                     affected,
                     Filter::Source | Filter::AttachedToSource | Filter::In(_)
-                ) && !attached_creature(affected);
+                ) && !attached_creature(affected)
+                    && !attached_land(affected);
                 if plural {
                     format!("{subj} {}", plural_vp(&vp))
                 } else {
@@ -664,6 +714,8 @@ impl Renderer<'_> {
                             format!("{x} dealing {y}")
                         } else if let Some((x, y)) = t.split_once(" draws ") {
                             format!("{x} drawing {y}")
+                        } else if let Some(x) = t.strip_suffix(" gain life") {
+                            format!("{x} gaining life")
                         } else {
                             t
                         };
@@ -694,7 +746,7 @@ impl Renderer<'_> {
                     if *not_starting_player {
                         s.push_str(" and you're not the starting player");
                     }
-                    s.push_str(", you may begin the game with it on the battlefield");
+                    s.push_str(", you may begin the game with ~it on the battlefield");
                     for (k, n) in counters {
                         let c = super::counter_name(k);
                         let c = match n {
@@ -702,7 +754,7 @@ impl Renderer<'_> {
                             1 => format!("a {c}"),
                             n => format!("{} {c}s", super::number_word(*n as i32)),
                         };
-                        s.push_str(&format!(" with {c} on it"));
+                        s.push_str(&format!(" with {c} on ~it"));
                     }
                     if let Some(e) = then {
                         let e = self.effect(e);
@@ -988,6 +1040,13 @@ impl Renderer<'_> {
         let subj = self.affected_subject(affected);
         let subj = nouns::possessive(&subj);
         match (p, t) {
+            // One ability with a value for each of two opposite conditions (Angry Mob, Gaea's
+            // Liege).
+            (Some(Value::If(c, a, b)), Some(u))
+                if format!("{:?}", p.as_ref()) == format!("{:?}", Some(u)) =>
+            {
+                self.cda_pt_either(&subj, c, a, b)
+            }
             (Some(a), Some(b)) if format!("{a:?}") == format!("{b:?}") => {
                 let v = self.value(a);
                 format!("{subj} power and toughness are each equal to {v}")
@@ -1015,6 +1074,42 @@ impl Renderer<'_> {
             }
             (None, None) => self.gap("CdaPT without values"),
         }
+    }
+
+    /// "During your turn, ~'s power and toughness are each equal to A. During turns other than
+    /// yours, ~'s power and toughness are each 2." or "As long as [c], ~'s power and toughness
+    /// are each equal to A. As long as [not c], ...".
+    fn cda_pt_either(&mut self, subj: &str, c: &Condition, a: &Value, b: &Value) -> String {
+        let (when, otherwise) = if matches!(c, Condition::YourTurn) {
+            (
+                "during your turn".to_string(),
+                "During turns other than yours".to_string(),
+            )
+        } else {
+            let not = match c {
+                Condition::Not(x) => (**x).clone(),
+                c => Condition::Not(Box::new(c.clone())),
+            };
+            (
+                format!("as long as {}", self.condition(c)),
+                format!("As long as {}", self.condition(&not)),
+            )
+        };
+        // "As long as ~ isn't attacking, its power and toughness ..."
+        let subj = if matches!(c, Condition::YourTurn) {
+            subj
+        } else {
+            "~it's"
+        };
+        let mut each = |v: &Value| match v {
+            Value::Const(n) => format!("{subj} power and toughness are each {n}"),
+            v => format!(
+                "{subj} power and toughness are each equal to {}",
+                self.value(v)
+            ),
+        };
+        let (a, b) = (each(a), each(b));
+        format!("{when}, {a}. {otherwise}, {b}")
     }
 
     fn player_filter_as_ref(&mut self, pf: &PlayerFilter) -> PlayerRef {
@@ -1053,6 +1148,12 @@ impl Renderer<'_> {
             PlayerModification::ActivationPermission(ap) => {
                 let who = subj.clone();
                 self.activation_permission(&who, ap)
+            }
+            PlayerModification::AdditionalTriggers(f) => {
+                let s = self.noun_det(f, Det::A);
+                format!(
+                    "if a triggered ability of {s} triggers, that ability triggers an additional time"
+                )
             }
             PlayerModification::Shroud => format!("{subj} have shroud"),
             PlayerModification::HexproofFrom(f) => {
@@ -1173,6 +1274,10 @@ impl Renderer<'_> {
     }
 
     pub(crate) fn play_permission(&mut self, pp: &PlayPermission) -> String {
+        // Only a library and a graveyard are kept in order (CR 401.2, 404.2).
+        if pp.top_only && !matches!(pp.zone, ZoneKind::Library | ZoneKind::Graveyard) {
+            return self.gap("the top card of a zone without an order");
+        }
         if let Some(s) = self.one_play_permission(pp) {
             return s;
         }
@@ -1303,6 +1408,11 @@ impl Renderer<'_> {
                     // counters on them": cards of the group, as lands or as spells.
                     let n = self.noun(&Filter::and(vec![Filter::Card, common]), Num::Many);
                     format!("play lands and cast spells from among {n}")
+                } else if let Some(k) = lands_or_kind(&pp.what) {
+                    // "You may play lands and cast creature spells from the top of your
+                    // library."
+                    let k = self.spell_noun_plural(&k);
+                    format!("play lands and cast {k}")
                 } else {
                     let n = self.noun(&pp.what, Num::Many);
                     format!("play {n}")
@@ -1374,9 +1484,19 @@ impl Renderer<'_> {
             (ZoneKind::Library, None) if pp.top_only => format!("from the top of {p} library"),
             (ZoneKind::Exile, None) if linked => String::new(),
             (ZoneKind::Exile, None) => "from exile".into(),
+            (z, None) if pp.top_only => format!("from the top of {p} {}", zone_word(z)),
             (z, None) => format!("from {p} {}", zone_word(z)),
         };
         let mut s = format!("{who} may {verb} {zone}").trim_end().to_string();
+        // "You may play the top card of your library": any card, while it's on top.
+        if pp.top_only
+            && pp.zone == ZoneKind::Library
+            && pp.lands
+            && pp.spells
+            && matches!(pp.what, Filter::Any | Filter::Card)
+        {
+            s = format!("{{alt:{s}|{who} may play the top card of {p} library}}");
+        }
         if let Some(c) = &pp.cost {
             if c.is_free() {
                 s.push_str(" without paying their mana costs");
@@ -2790,16 +2910,11 @@ impl Renderer<'_> {
                 let a = subj(self, f);
                 format!("{a} can't attack a player it has already attacked this turn")
             }
-            Restriction::CantAttackPermanentsOf {
-                attackers,
-                controller,
-            } => {
+            Restriction::CantAttackPermanents { attackers, what } => {
                 let a = subj(self, attackers);
-                let who = match controller {
-                    PlayerFilter::You => "you control".to_string(),
-                    _ => "a player controls".to_string(),
-                };
-                format!("{a} can't attack a permanent {who}")
+                let one = self.noun(what, Num::One);
+                let many = self.noun(what, Num::Many);
+                format!("{a} can't attack {{alt:{}|{many}}}", with_article(&one))
             }
             Restriction::CantBeTargeted { what, by } => {
                 let w = subj(self, what);
@@ -3209,10 +3324,14 @@ impl Renderer<'_> {
         let so = self.noun(f, Num::Many);
         self.default_head = saved;
         if sp.ends_with("spells") && so.ends_with("sources") {
-            (Some(sp), Some(so))
-        } else {
-            (None, None)
+            return (Some(sp), Some(so));
         }
+        // "artifact spells", "artifact sources".
+        if let Filter::Type(t) = f {
+            let t = t.word().to_lowercase();
+            return (Some(format!("{t} spells")), Some(format!("{t} sources")));
+        }
+        (None, None)
     }
 
     fn target_restriction(&mut self, by: &TargetRestriction) -> String {
@@ -3220,6 +3339,16 @@ impl Renderer<'_> {
             TargetRestriction::Opponents => "spells or abilities your opponents control".into(),
             TargetRestriction::Any => "spells or abilities".into(),
             TargetRestriction::SpellsOrActivatedAbilities => "spells or activated abilities".into(),
+            // "abilities from artifact sources" (Artifact Ward).
+            TargetRestriction::Sources(Filter::And(v))
+                if v.iter().any(is_no_spell) && v.len() > 1 =>
+            {
+                let quality: Vec<Filter> = v.iter().filter(|x| !is_no_spell(x)).cloned().collect();
+                match self.spells_and_sources(&Filter::and(quality)) {
+                    (_, Some(so)) => format!("abilities from {so}"),
+                    _ => self.gap("the sources of abilities that can't target"),
+                }
+            }
             TargetRestriction::Sources(f) => {
                 let n = self.noun(f, Num::Many);
                 if n.contains("spell") || n.contains("abilit") {
@@ -3234,12 +3363,29 @@ impl Renderer<'_> {
                     }
                 }
             }
+            // "abilities from artifact sources your opponents control".
+            TargetRestriction::OpponentsSources(Filter::And(v))
+                if v.iter().any(is_no_spell) && v.len() > 1 =>
+            {
+                let quality: Vec<Filter> = v.iter().filter(|x| !is_no_spell(x)).cloned().collect();
+                match self.spells_and_sources(&Filter::and(quality)) {
+                    (_, Some(so)) => format!("abilities from {so} your opponents control"),
+                    _ => self.gap("the sources of abilities that can't target"),
+                }
+            }
             TargetRestriction::OpponentsSources(f) => {
                 let n = self.noun(f, Num::Many);
                 if n.contains("spell") || n.contains("abilit") {
                     format!("{n} your opponents control")
                 } else {
-                    format!("{n} spells your opponents control or abilities from {n} sources your opponents control")
+                    let (sp, so) = self.spells_and_sources(f);
+                    let (sp, so) = match (sp, so) {
+                        (Some(sp), Some(so)) => (sp, so),
+                        _ => (format!("{n} spells"), format!("{n} sources")),
+                    };
+                    format!(
+                        "{sp} your opponents control or abilities from {so} your opponents control"
+                    )
                 }
             }
         }
@@ -3303,6 +3449,10 @@ impl Renderer<'_> {
                         format!("{subj} enter untapped")
                     }
                     A::EnterUntapped => format!("{subj} enters untapped"),
+                    A::EnterAttacking => {
+                        let n = self.noun_det(f, Det::A);
+                        format!("if {n} would enter, instead it enters tapped and attacking")
+                    }
                     // "Each other creature you control enters with a number of additional
                     // +1/+1 counters on it equal to ~'s toughness": counters in addition
                     // to those it would enter with (CR 614.1c).
@@ -3387,6 +3537,10 @@ impl Renderer<'_> {
                         }];
                         if let Some((head, rest)) = noun.split_once(" with ") {
                             alts.push(format!("any {head} on the battlefield with {rest}"));
+                        }
+                        // "a creature card in a graveyard" (one is chosen either way).
+                        if elsewhere {
+                            alts.push(with_article(&noun));
                         }
                         if [
                             "you control",
@@ -3857,7 +4011,7 @@ impl Renderer<'_> {
                             Value::Const(1) => "one".to_string(),
                             other => self.value(other),
                         };
-                        format!("that many plus {v} {} are put on it instead", plural(&k))
+                        format!("that many plus {v} {many} are put on it instead")
                     }
                     A::Prevent => "they aren't put on it instead".into(),
                     other => self.replacement_then(other, "it"),
@@ -3937,7 +4091,8 @@ impl Renderer<'_> {
                     }
                     other => {
                         let then = self.replacement_then(other, "");
-                        format!("if {w} would create one or more tokens, {then}")
+                        // Whoever's control a token is created under creates it (CR 111.2).
+                        format!("if {{alt:{w} would create one or more tokens|one or more tokens would be created under {poss} control}}, {then}")
                     }
                 }
             }
@@ -3963,12 +4118,20 @@ impl Renderer<'_> {
                 }
                 // "If you would create one or more Treasure tokens, instead create those
                 // tokens plus an additional Treasure token." (Xorn)
-                if let (PlayerFilter::You, Filter::Subtype(sub), A::Add(Value::Const(1))) =
-                    (who, tokens, action)
+                if let (
+                    PlayerFilter::You,
+                    A::PlusTokens {
+                        spec,
+                        count: Value::Const(1),
+                    },
+                ) = (who, action)
                 {
-                    return format!(
-                        "if you would create one or more {sub} tokens, instead create those tokens plus an additional {sub} token"
-                    );
+                    let (d, tail) = self.token_desc(spec);
+                    if t.trim_end_matches(" tokens") == d {
+                        return format!(
+                            "if you would create one or more {d} tokens, instead create those tokens plus an additional {d} token{tail}"
+                        );
+                    }
                 }
                 let then = match action {
                     A::Multiply(2) => {
@@ -4604,6 +4767,7 @@ impl Renderer<'_> {
             // (`as_enters`); here they have no event to go with.
             A::EnterTapped
             | A::EnterUntapped
+            | A::EnterAttacking
             | A::EnterWithCounters(..)
             | A::AsEnters(_)
             | A::EnterAsCopy { .. }

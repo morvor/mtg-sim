@@ -107,6 +107,7 @@ fn the_mimeoplasm_entering_from_a_graveyard_cant_exile_itself() {
 #[test]
 fn the_mimeoplasm_cant_exile_cards_entering_the_battlefield_with_it() {
     cr!("614.13a", "704.5f");
+    rulesguru!(1555);
     let mut t = TestGame::new(2);
     t.set_step(P0, Step::PrecombatMain);
     t.graveyard(P0, "The Mimeoplasm");
@@ -292,4 +293,45 @@ fn vesuvan_doppelganger_is_its_own_color_again_once_the_earlier_copy_effect_ends
     assert_eq!(name_of(&t, dopp), "Serra Angel");
     assert_eq!(t.pt(dopp), (4, 4));
     assert_eq!(t.obj(dopp).chars.colors, ColorSet::single(Color::Blue));
+}
+
+/// The more common case of the same reading. P0's Evil Twin (blue and black) enters as a copy
+/// of P1's Vesuvan Doppelganger, itself a blue Grizzly Bears: it copies that color and the
+/// upkeep ability. At P0's upkeep it becomes a copy of the white Serra Angel "except it
+/// doesn't copy that creature's color": it stays blue. (Alternative (B): blue and black.)
+#[test]
+fn an_evil_twin_that_copied_a_vesuvan_doppelganger_keeps_its_blue() {
+    cr!("707.9c", "707.2", "613.2a", "613.7");
+    interp!("copy-exception-color-retained-from-earlier-copy-effects");
+    ruling!(
+        "Vesuvan Doppelganger",
+        "will copy Vesuvan Doppelganger's color, and will gain Vesuvan Doppelganger's triggered ability"
+    );
+    let mut t = TestGame::new(2);
+    let bears = t.battlefield(P1, "Grizzly Bears");
+    let angel = t.battlefield(P1, "Serra Angel");
+    t.lands(P1, "Island", 5);
+    t.set_step(P1, Step::PrecombatMain);
+    let dopp = t.hand(P1, "Vesuvan Doppelganger");
+    t.answer_yes(P1, true);
+    t.answer_choose(P1, &[Entity::Object(bears)]);
+    t.cast(P1, dopp).go();
+    t.resolve();
+    let dopp = t.g.current(dopp);
+    assert_eq!(name_of(&t, dopp), "Grizzly Bears");
+    // Evil Twin enters under P0, copying it.
+    t.answer_yes(P0, true);
+    t.answer_choose(P0, &[Entity::Object(dopp)]);
+    let twin = t.enter(P0, "Evil Twin");
+    t.settle();
+    assert_eq!(name_of(&t, twin), "Grizzly Bears");
+    assert_eq!(t.obj(twin).chars.colors, ColorSet::single(Color::Blue));
+    // P0's next upkeep.
+    t.answer_targets(P0, &[Entity::Object(angel)]);
+    t.answer_yes(P0, true);
+    t.advance_to(P0, Step::Upkeep);
+    t.settle();
+    t.resolve_all();
+    assert_eq!(name_of(&t, twin), "Serra Angel");
+    assert_eq!(t.obj(twin).chars.colors, ColorSet::single(Color::Blue));
 }

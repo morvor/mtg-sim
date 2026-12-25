@@ -1,23 +1,29 @@
 {
   "oracle_cards": {
-    "updated_at": "2026-09-24T09:01:54.446+00:00",
-    "size": 24561172,
-    "sha256": "d023fcb33c71fa560223e16a720acb4d95c8e03623206cbc299de6cc89064973",
-    "file": "/Users/sms/Projects/mtg-deckbuilder/data/raw/oracle_cards.jsonl.gz",
-    "fetched_at": "2026-09-24T14:15:07.910Z"
+    "updated_at": "2026-12-24T10:02:08.065+00:00",
+    "size": 25634090,
+    "sha256": "fe7f9c0366477dca0654b0c3f90b15781c3b7fb08a7e4d18436a67df39ccfe7a",
+    "file": "data/oracle_cards.jsonl.gz",
+    "fetched_at": "2026-12-24T11:07:11.022Z",
+    "source_url": "https://data.scryfall.io/oracle-cards/oracle-cards-20261224100208.jsonl.gz",
+    "count": 39415
   },
   "rulings": {
-    "updated_at": "2026-09-24T09:00:33.959+00:00",
-    "size": 5366187,
-    "sha256": "b75337e0198097593e15544149656e8c4bb9589d878229a7e9dd1f351b048fb5",
-    "file": "/Users/sms/Projects/mtg-deckbuilder/data/raw/rulings.jsonl.gz",
-    "fetched_at": "2026-09-24T14:15:08.549Z"
+    "updated_at": "2026-12-24T10:00:37.719+00:00",
+    "size": 5509273,
+    "sha256": "d4d613df861d9534b97884ef49b3589eafe7898df760748cd52c43ff887af148",
+    "file": "data/rulings.jsonl.gz",
+    "fetched_at": "2026-12-24T11:07:11.034Z",
+    "source_url": "https://data.scryfall.io/rulings/rulings-20261224100037.jsonl.gz",
+    "count": 80941
   },
   "oracle_tags": {
-    "updated_at": "2026-09-24T09:00:38.322+00:00",
-    "size": 6005507,
-    "sha256": "658932caeba9909bca59710a12e0cc05190d9b0dda237f6efc7ffd89412e1c36",
-    "file": "/Users/sms/Projects/mtg-deckbuilder/data/raw/oracle_tags.jsonl.gz",
-    "fetched_at": "2026-09-24T14:15:09.340Z"
+    "updated_at": "2026-12-24T10:00:33.321+00:00",
+    "size": 6172625,
+    "sha256": "a650a758530967ae616022e81c46d98725201683d0110e8118965979dfaea77f",
+    "file": "data/oracle_tags.jsonl.gz",
+    "fetched_at": "2026-12-24T11:07:11.044Z",
+    "source_url": "https://data.scryfall.io/oracle-tags/oracle-tags-20261224100033.jsonl.gz",
+    "count": 4612
   }
 }

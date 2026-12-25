@@ -40,7 +40,7 @@ fn static_ability(def: ReplacementDef, cond: Option<Condition>, text: &str) -> V
 
 /// "a 3/3 blue Shark creature token", "a Treasure token", "that many 2/2 green Cat
 /// creature tokens with haste": one token's description.
-fn token_desc(s: &str) -> Option<TokenSpec> {
+pub(crate) fn token_desc(s: &str) -> Option<TokenSpec> {
     let s = end(s).trim();
     let (one, plural) = if let Some(r) = s.strip_prefix("that many ") {
         (r, true)
@@ -367,12 +367,53 @@ fn they_after_each_player_creation(l: &str, prev: &mut Effect, b: &mut Builder) 
         *prev = Effect::seq(vec![old, e]);
         return true;
     }
+    // "At the beginning of your next end step, sacrifice those tokens.", "Sacrifice those
+    // tokens at end of combat.": one instruction, so one delayed triggered ability about all
+    // the tokens (CR 603.7a), however many players the loop was for.
+    if creates_delayed_ability(&e) {
+        return gather_created_then(prev, e);
+    }
     let Some(effect) = the_loop(prev) else {
         return false;
     };
     let body = std::mem::take(effect.as_mut());
     **effect = Effect::seq(vec![body, e]);
     true
+}
+
+/// Whether `e` is an instruction that creates a delayed triggered ability (CR 603.7).
+fn creates_delayed_ability(e: &Effect) -> bool {
+    match e {
+        Effect::DelayedTrigger { .. } | Effect::AtNext { .. } => true,
+        Effect::Seq(v) => v.iter().any(creates_delayed_ability),
+        _ => false,
+    }
+}
+
+/// `prev`'s last loop ("for each opponent, create a token ..."), with the tokens all its passes
+/// create gathered as the tokens just created, then `e` performed once.
+fn gather_created_then(prev: &mut Effect, e: Effect) -> bool {
+    match prev {
+        Effect::Seq(v) => {
+            let Some(i) = v
+                .iter()
+                .rposition(|x| matches!(x, Effect::ForEachPlayer { .. } | Effect::ForEach { .. }))
+            else {
+                return v.last_mut().is_some_and(|x| gather_created_then(x, e));
+            };
+            let gathered = super::iteration_grammar::gather_created(v.remove(i));
+            v.splice(i..i, gathered);
+            v.push(e);
+            true
+        }
+        Effect::ForEachPlayer { .. } | Effect::ForEach { .. } => {
+            let mut v = super::iteration_grammar::gather_created(std::mem::take(prev));
+            v.push(e);
+            *prev = Effect::Seq(v);
+            true
+        }
+        _ => false,
+    }
 }
 
 inventory::submit! { super::FollowupPattern { name: "token replacements 2: they ... after creating tokens for each player", priority: 45, apply: they_after_each_player_creation } }
@@ -613,8 +654,6 @@ fn token_with_pt_equal_to(l: &str, b: &mut Builder) -> Option<Effect> {
 
 inventory::submit! { super::EffectPattern { name: "token replacements 2: a token with power and toughness each equal to", priority: 85, parse: token_with_pt_equal_to } }
 
-/// All the tokens a run of creations made.
-const ALL_CREATED: Var = vars::USER + 5110;
 /// The token each pass of "for each of those tokens" is about.
 const EACH_TOKEN: Var = vars::USER + 5111;
 
@@ -627,15 +666,22 @@ fn for_each_of_those_tokens(l: &str, prev: &mut Effect, b: &mut Builder) -> bool
     let Some(r) = end(&lower).strip_prefix("for each of those tokens, ") else {
         return false;
     };
-    let creations: Vec<Effect> = match &*prev {
-        Effect::Seq(v)
-            if !v.is_empty() && v.iter().all(|e| matches!(e, Effect::CreateToken { .. })) =>
-        {
-            v.clone()
-        }
-        Effect::CreateToken { .. } => vec![prev.clone()],
-        _ => return false,
+    // One instruction that creates them all, which records them all
+    // (`for_each_events::create_kinds_together`).
+    let plain = |e: &Effect| {
+        matches!(
+            e,
+            Effect::CreateToken {
+                attacking: false,
+                ..
+            }
+        )
     };
+    match &*prev {
+        Effect::Seq(v) if !v.is_empty() && v.iter().all(plain) => {}
+        e if plain(e) => {}
+        _ => return false,
+    }
     let saved = (b.it.clone(), b.targets.len());
     b.it = Sel::Var(EACH_TOKEN);
     let e = crate::oracle::effects::parse_sentence(r, b);
@@ -644,23 +690,12 @@ fn for_each_of_those_tokens(l: &str, prev: &mut Effect, b: &mut Builder) -> bool
         b.targets.truncate(saved.1);
         return false;
     };
-    let mut v = vec![Effect::Store {
-        var: ALL_CREATED,
-        sel: Sel::None,
-    }];
-    for c in creations {
-        v.push(c);
-        v.push(Effect::Store {
-            var: ALL_CREATED,
-            sel: Sel::Union(vec![Sel::Var(ALL_CREATED), Sel::Var(vars::CREATED)]),
-        });
-    }
-    v.push(Effect::ForEach {
-        sel: Sel::Var(ALL_CREATED),
+    let each = Effect::ForEach {
+        sel: Sel::Var(vars::CREATED),
         var: EACH_TOKEN,
         effect: Box::new(e),
-    });
-    *prev = Effect::Seq(v);
+    };
+    *prev = Effect::Seq(vec![std::mem::take(prev), each]);
     true
 }
 

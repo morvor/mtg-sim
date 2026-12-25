@@ -78,6 +78,8 @@ pub struct SpecialState {
     /// The spell the cards spliced onto which are decided, or taken to be as it's checked
     /// whether one more could be paid for (`splice::offer_splices`).
     pub splices_decided: Option<ObjectId>,
+    /// The card considered for casting with none of those reductions assumed to apply.
+    pub nothing_assumed: Option<ObjectId>,
     /// The player casting a spell "if able" during a resolution right now (Wild
     /// Evocation's "casts it without paying its mana cost if able", CR 608.2g): they may
     /// still decline to activate mana abilities for it (CR 601.2g; see

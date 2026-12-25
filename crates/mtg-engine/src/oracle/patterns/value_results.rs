@@ -841,13 +841,7 @@ fn players_who_counted(who: PlayerRel, x: &str) -> Option<(Value, String)> {
         _ => return None,
     };
     let (amount, k, rest) = if let Some(y) = x.strip_prefix("drew a card this way") {
-        // The cards the latest draw instruction drew (also because a replacement effect
-        // replaced one of its draws), in their owners' hands.
-        let drawn = Sel::Matching(
-            Box::new(Sel::Var(crate::draw_rules::DRAWN_THIS_WAY)),
-            Filter::OwnedBy(PlayerRel::Iterated),
-        );
-        (Value::CountSel(Box::new(drawn)), 1, y)
+        (crate::draw_rules::drew_this_way(PlayerRel::Iterated), 1, y)
     } else if let Some(y) = x.strip_prefix("drew ") {
         let (n, z) = parse_number(y)?;
         let k = n.as_const()?;
@@ -1250,7 +1244,7 @@ fn raw_text_named() -> String {
 
 /// Whether the ability being compiled triggers on an event of this kind ("damage",
 /// "gain life", "lose life"), judged by its text.
-fn triggers_on(b: &Builder, what: &[&str]) -> bool {
+pub(super) fn triggers_on(b: &Builder, what: &[&str]) -> bool {
     if !b.in_trigger {
         return false;
     }
@@ -1468,7 +1462,7 @@ inventory::submit! { super::ConditionPattern { name: "value results: no life is 
 // ---------------------------------------------------------------------------
 
 /// The relation "they"/"their"/"that player" names, if any.
-fn their_rel(b: &Builder) -> Option<PlayerRel> {
+pub(super) fn their_rel(b: &Builder) -> Option<PlayerRel> {
     match &b.it_player {
         PlayerRef::TriggerPlayer => Some(PlayerRel::TriggerPlayer),
         PlayerRef::Target(t) => Some(PlayerRel::Target(*t)),
@@ -1541,7 +1535,8 @@ pub fn this_way_sel(r: &str, b: &Builder) -> Option<(Sel, String)> {
         // stack, wherever they went.
         (" countered", COUNTERED, None),
         (" tapped", vars::TAPPED, None),
-        (" drawn", vars::REVEALED, None),
+        // Also because a replacement effect replaced a draw (Ancient Excavation's ruling).
+        (" drawn", crate::draw_rules::DRAWN_THIS_WAY, None),
         (" revealed", vars::REVEALED, None),
     ];
     // "for each card discarded this way" in a "whenever you discard one or more cards"
@@ -1675,21 +1670,51 @@ pub fn this_way_sel(r: &str, b: &Builder) -> Option<(Sel, String)> {
     } else if [vars::IT, DISCARDED].contains(&var) {
         Sel::Before(Box::new(Sel::Var(var)))
     } else if head.ends_with(" revealed") {
-        // The cards a reveal instruction revealed: a whole hand, the cards revealed
-        // until one was found (that one included), or
-        // the cards a player chose to reveal from their hand.
-        Sel::Union(vec![
-            Sel::Var(vars::DUG),
-            Sel::Matching(
-                Box::new(Sel::Var(vars::REVEALED)),
-                Filter::not(Filter::In(Box::new(Sel::Var(vars::DUG)))),
-            ),
-            Sel::Var(crate::kw::reveal_from_hand::REVEALED),
-        ])
+        match revealed_before_a_draw() {
+            Some(true) => Sel::Var(crate::kw::parley::REVEALED),
+            Some(false) => return None,
+            // The cards a reveal instruction revealed: a whole hand, the cards revealed
+            // until one was found (that one included), or
+            // the cards a player chose to reveal from their hand.
+            None => Sel::Union(vec![
+                Sel::Var(vars::DUG),
+                Sel::Matching(
+                    Box::new(Sel::Var(vars::REVEALED)),
+                    Filter::not(Filter::In(Box::new(Sel::Var(vars::DUG)))),
+                ),
+                Sel::Var(crate::kw::reveal_from_hand::REVEALED),
+            ]),
+        }
     } else {
         Sel::Var(var)
     };
     Some((Sel::Matching(Box::new(from), f), rest.to_string()))
+}
+
+/// Whether cards are drawn between a reveal and "[cards] revealed this way": the cards drawn
+/// then take the place of the revealed ones in [`vars::REVEALED`], and they can be others, as
+/// a draw can be replaced (CR 614.11; Notion Thief, Thought Reflection). If so, whether the
+/// reveal is "each player reveals the top card of their library" (Alexander, Ship's Fool),
+/// whose cards are remembered apart.
+fn revealed_before_a_draw() -> Option<bool> {
+    const TOPS: &str = "each player reveals the top card of their library";
+    let raw = crate::oracle::raw_text().to_lowercase();
+    raw.lines().find_map(|l| {
+        let (before, _) = l.rsplit_once(" revealed this way")?;
+        let at = ["reveal ", "reveals "]
+            .iter()
+            .filter_map(|v| before.rfind(v))
+            .max()?;
+        let words: Vec<&str> = before[at..].split(|c: char| !c.is_alphabetic()).collect();
+        words
+            .windows(2)
+            .any(|w| matches!(w[0], "draw" | "draws") && w[1] != "step")
+            .then(|| {
+                before
+                    .rfind(TOPS)
+                    .is_some_and(|t| t < at && at < t + TOPS.len())
+            })
+    })
 }
 
 /// Whether "for each [s]" counts objects an earlier instruction acted on, read by
@@ -1813,17 +1838,31 @@ fn result_ref(s: &str, b: &Builder) -> Option<(Sel, String)> {
                 continue;
             }
             if word_end(rest) || rest.starts_with('\'') {
-                let sel = Sel::Union(vec![
+                let mut linked = vec![
+                    Filter::In(Box::new(Sel::Linked)),
+                    Filter::InZone(ZoneKind::Exile),
+                ];
+                // "the exiled creature card": a card that was a creature only as a
+                // permanent (a crewed Vehicle) isn't one in exile (Phyrexian Ingester's
+                // ruling), and Vehicles have power and toughness of their own.
+                if p == "the exiled creature card" {
+                    linked.push(Filter::Type(crate::types::CardType::Creature));
+                }
+                let mut from = vec![
                     Sel::Var(crate::zones::COST_EXILED),
                     Sel::Matching(
                         Box::new(Sel::Var(vars::IT)),
                         Filter::InZone(ZoneKind::Exile),
                     ),
-                    Sel::All(Filter::and(vec![
-                        Filter::In(Box::new(Sel::Linked)),
-                        Filter::InZone(ZoneKind::Exile),
-                    ])),
-                ]);
+                ];
+                // The card an instruction just before exiled ("exile the top card of your
+                // library. If it's a creature card, ... the exiled creature card's power",
+                // Bioplasm) isn't one of those the ability exiled other times.
+                if p != "the exiled creature card" || !matches!(b.it, Sel::Var(v) if v == vars::IT)
+                {
+                    from.push(Sel::All(Filter::and(linked)));
+                }
+                let sel = Sel::Union(from);
                 return Some((sel, rest.to_string()));
             }
         }

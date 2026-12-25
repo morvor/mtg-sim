@@ -9,7 +9,7 @@
 //! before the effects that directly affect the total cost, such as Trinisphere's minimum of
 //! three mana.
 
-use super::{distinct_kinds, impls_for};
+use super::{distinct_kinds_cast_with, impls_for};
 use crate::ability::*;
 use crate::casting::{add_cost, CastOption, Illegal};
 use crate::cost_choices::Announcing;
@@ -232,7 +232,7 @@ fn choice(
     let CastMethod::Keyword(kind) = opt.method else {
         return None;
     };
-    let kws = distinct_kinds(chars);
+    let kws = distinct_kinds_cast_with(chars, opt);
     let kw = kws.iter().find(|k| k.kind == kind)?;
     impls_for(kind).find_map(|r| r.permanent_to_choose(g, p, card, kw))
 }

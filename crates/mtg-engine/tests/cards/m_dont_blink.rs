@@ -1,6 +1,8 @@
 //! Don't Blink (compiled; was hand-written): a replacement of entering from exile or
 //! after being cast from exile (`Filter::CastFrom`), until end of turn.
 
+use mtg_engine::events::Event;
+use mtg_engine::object::Zone;
 use mtg_engine::testing::*;
 use mtg_engine::*;
 
@@ -27,14 +29,14 @@ fn creatures_entering_from_exile_are_shuffled_into_their_libraries() {
 }
 
 #[test]
-fn creature_spells_cast_from_exile_too() {
+fn a_creature_spell_cast_from_the_hand_enters() {
     cr!("614.1a");
     let mut t = TestGame::new(2);
     t.lands(P0, "Island", 2);
     let s = t.hand(P0, "Don't Blink");
     t.cast(P0, s).go();
     t.resolve();
-    // A creature cast normally enters.
+    // A creature cast from the hand, not from exile, enters.
     t.lands(P0, "Forest", 2);
     let b = t.hand(P0, "Grizzly Bears");
     t.cast(P0, b).go();
@@ -44,7 +46,7 @@ fn creature_spells_cast_from_exile_too() {
 
 #[test]
 fn a_creature_spell_cast_from_exile_is_shuffled_in() {
-    cr!("614.1a", "608.3");
+    cr!("614.1a", "608.3", "701.24a");
     let mut t = TestGame::new(2);
     t.lands(P0, "Island", 2);
     let s = t.hand(P0, "Don't Blink");
@@ -57,6 +59,14 @@ fn a_creature_spell_cast_from_exile_is_shuffled_in() {
     t.resolve();
     assert!(t.named_on_battlefield("Misthollow Griffin").is_empty());
     assert_eq!(t.library_size(P0), 31);
+    // It's in its owner's library, which was shuffled.
+    let library = Zone::Library(P0);
+    assert_eq!(t.g.find_in_zone(library, "Misthollow Griffin").len(), 1);
+    assert!(t
+        .g
+        .turn_events
+        .iter()
+        .any(|e| matches!(e, Event::Shuffled { player: P0 })));
 }
 
 /// Resolves Don't Blink for P0.

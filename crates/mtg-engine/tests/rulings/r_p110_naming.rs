@@ -215,3 +215,37 @@ fn nevermore_naming_half_of_a_split_card() {
         vec![CastMethod::Half(1)]
     );
 }
+
+#[test]
+fn null_chamber_naming_half_of_a_split_card_and_a_back_face() {
+    cr!("601.3", "601.3e", "702.102b", "709.3a", "709.4a", "712.8c");
+    // Null Chamber's players choose Tear and Kazandu Valley: Tear and the fused spell can't
+    // be cast, and Wear can. Kazandu Valley can't be played, and Kazandu Mammoth can be cast.
+    let chamber = |names: [&str; 2]| {
+        let mut t = TestGame::new(2);
+        for (p, name) in [P0, P1].into_iter().zip(names) {
+            t.answer(p, DecisionKind::Name, Answer::Text(name.into()));
+        }
+        t.enter(P0, "Null Chamber");
+        t.set_step(P1, Step::PrecombatMain);
+        t.lands(P1, "Mountain", 2);
+        t.lands(P1, "Plains", 1);
+        t.lands(P1, "Forest", 3);
+        t.battlefield(P0, "Ornithopter");
+        t.battlefield(P0, "Glorious Anthem");
+        let split = t.hand(P1, "Wear // Tear");
+        let mammoth = t.hand(P1, "Kazandu Mammoth // Kazandu Valley");
+        (
+            legal_cast_methods(&mut t, P1, split),
+            can_cast(&mut t, P1, mammoth, CastMethod::Normal),
+            can_play_land(&mut t, P1, mammoth),
+        )
+    };
+    let wear = CastMethod::Half(0);
+    assert_eq!(
+        chamber(["Tear", "Kazandu Valley"]),
+        (vec![wear], true, false)
+    );
+    let (methods, cast, play) = chamber(["Shock", "Forest"]);
+    assert_eq!((methods.len(), cast, play), (3, true, true));
+}

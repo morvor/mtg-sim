@@ -1001,11 +1001,21 @@ pub fn this_way_count(r: &str, b: &mut Builder) -> Option<(Value, String)> {
     }
     let (noun, verb) = head.rsplit_once(' ')?;
     let var = match verb {
+        // "Whenever you discard one or more cards, target creature gets +2/+0 until end of
+        // turn for each card discarded this way.": the cards of the trigger event
+        // (`value_results`), as nothing in the effect discarded any.
+        "discarded" if !acted(b) && super::value_results::triggers_on(b, &["discard"]) => {
+            return None;
+        }
         "discarded" => crate::discard_rules::DISCARDED,
         "revealed" if acted(b) => crate::kw::reveal_from_hand::REVEALED,
         "exiled" if acted(b) => AFFECTED,
-        // The cards the latest draw instruction drew (see `Effect::Draw`).
-        "drawn" => vars::REVEALED,
+        // The cards the latest draw instruction drew (see `Effect::Draw`), wherever they are
+        // now.
+        "drawn" if matches!(noun, "card" | "cards") => {
+            return Some((crate::draw_rules::drawn_this_way(), rest.to_string()));
+        }
+        "drawn" => crate::draw_rules::DRAWN_THIS_WAY,
         _ => return None,
     };
     let (f, _, tail) = parse_object_phrase(noun)?;
@@ -2470,18 +2480,11 @@ fn s_activated_abilities_of_graveyard_cards(
         "your graveyard" => "your",
         _ => return None,
     };
-    let known = crate::types::CardType::from_word(kind).is_some()
-        || crate::types::is_creature_type(&kind_title(kind));
-    if !known {
-        return None;
-    }
-    let name = format!(
-        "{ACTIVATED_ABILITIES_OF_GRAVEYARD}{scope}:{}",
-        match crate::types::CardType::from_word(kind) {
-            Some(_) => kind.to_string(),
-            None => kind_title(kind),
-        }
-    );
+    let kind = match crate::types::CardType::from_word(kind) {
+        Some(_) => kind,
+        None => crate::types::creature_type_from_word(kind)?,
+    };
+    let name = format!("{ACTIVATED_ABILITIES_OF_GRAVEYARD}{scope}:{kind}");
     let st = StaticAbility::new(StaticEffect::Continuous {
         affected: Filter::Source,
         mods: vec![Modification::Custom {
@@ -2490,15 +2493,6 @@ fn s_activated_abilities_of_graveyard_cards(
         }],
     });
     Some(vec![AbilityDef::new(AbilityKind::Static(st), text)])
-}
-
-/// "elf" → "Elf".
-fn kind_title(w: &str) -> String {
-    let mut c = w.chars();
-    match c.next() {
-        Some(f) => f.to_uppercase().collect::<String>() + c.as_str(),
-        None => String::new(),
-    }
 }
 
 inventory::submit! { super::StaticPattern { name: "hand/graveyard grammar: has all activated abilities of cards in graveyards", priority: 960, parse: s_activated_abilities_of_graveyard_cards } }

@@ -3,6 +3,7 @@
 
 use super::{Opts, Tally};
 use mtg_engine::testing::*;
+use mtg_engine::turn::Step;
 use mtg_engine::types::*;
 
 type Build = fn(&mut TestGame);
@@ -22,6 +23,25 @@ fn saproling(t: &mut TestGame, p: PlayerId) -> ObjectId {
     id
 }
 
+/// Bludgeon Brawl with only the part "is an Equipment": the equip ability it also grants has
+/// a number computed for each artifact, which isn't exported.
+fn brawl_types(t: &mut TestGame, p: PlayerId) -> ObjectId {
+    use mtg_engine::ability::*;
+    let mut def = (*mtg_engine::card::card("Bludgeon Brawl")).clone();
+    for a in &mut def.faces[0].chars.abilities {
+        let mut kind = a.kind.clone();
+        if let AbilityKind::Static(StaticAbility {
+            effect: StaticEffect::Continuous { mods, .. },
+            ..
+        }) = &mut kind
+        {
+            mods.retain(|m| matches!(m, Modification::SetSubtypes(_)));
+        }
+        *a = AbilityDef::new(kind, &a.text);
+    }
+    t.custom(p, def, mtg_engine::object::Zone::Battlefield)
+}
+
 fn choose_color(t: &mut TestGame, id: ObjectId, c: Color) {
     t.g.objects[id.0 as usize].choices.color = Some(c);
     t.g.dirty = true;
@@ -30,6 +50,20 @@ fn choose_color(t: &mut TestGame, id: ObjectId, c: Color) {
 fn attach(t: &mut TestGame, aura: ObjectId, to: ObjectId) {
     t.g.attach(aura, Entity::Object(to));
     t.g.dirty = true;
+}
+
+/// Crews `vehicle` with a new Hill Giant of player `p`'s.
+fn crew(t: &mut TestGame, p: PlayerId, vehicle: ObjectId) {
+    let giant = t.battlefield(p, "Hill Giant");
+    t.answer_choose(p, &[Entity::Object(giant)]);
+    let abilities = t.obj_now(vehicle).chars.abilities.clone();
+    let crew = abilities
+        .iter()
+        .filter(|a| matches!(a.kind, mtg_engine::ability::AbilityKind::Activated(_)))
+        .position(|a| a.text.starts_with("Crew"))
+        .expect("a crew ability");
+    t.activate(p, vehicle, crew, &[]).expect("crewed");
+    t.resolve_all();
 }
 
 /// Casts `card` from hand (with enough lands), targeting `targets`, and resolves it.
@@ -145,6 +179,43 @@ pub fn boards() -> Vec<(&'static str, Build)> {
         ("Volrath's Shapeshifter on Dryad Arbor", |t| {
             t.battlefield(P0, "Volrath's Shapeshifter");
             t.graveyard(P0, "Dryad Arbor");
+        }),
+        (
+            "Angry Mob and Gaea's Liege under an older Godhead of Awe",
+            |t| {
+                t.lands(P1, "Swamp", 2);
+                t.lands(P0, "Forest", 3);
+                t.battlefield(P1, "Godhead of Awe");
+                t.battlefield(P0, "Angry Mob");
+                t.battlefield(P0, "Gaea's Liege");
+                t.graveyard(P0, "Angry Mob");
+                t.hand(P0, "Gaea's Liege");
+                t.graveyard(P1, "Angry Mob");
+            },
+        ),
+        ("Bludgeon Brawl and other artifact types", |t| {
+            t.battlefield(P0, "Buried Treasure");
+            t.battlefield(P0, "The Underworld Cookbook");
+            t.battlefield(P0, "Smuggler's Copter");
+            t.battlefield(P0, "Darksteel Garrison");
+            t.battlefield(P0, "Great Furnace");
+            brawl_types(t, P1);
+        }),
+        ("Bludgeon Brawl under Mycosynth Lattice", |t| {
+            t.battlefield(P0, "Forest");
+            t.battlefield(P0, "Bitterblossom");
+            brawl_types(t, P1);
+            t.battlefield(P1, "Mycosynth Lattice");
+        }),
+        ("Bludgeon Brawl and Dan Lewis", |t| {
+            t.battlefield(P0, "Buried Treasure");
+            brawl_types(t, P0);
+            t.battlefield(P0, "Dan Lewis");
+        }),
+        ("Bludgeon Brawl and Gemcutter Buccaneer", |t| {
+            t.battlefield(P0, "Buried Treasure");
+            t.battlefield(P0, "Gemcutter Buccaneer");
+            brawl_types(t, P0);
         }),
         ("Tarmogoyf", |t| {
             t.battlefield(P0, "Tarmogoyf");
@@ -335,6 +406,71 @@ pub fn boards() -> Vec<(&'static str, Build)> {
                 t.battlefield(P0, "Opalescence");
             },
         ),
+        (
+            "reading 11: a creature land made an Angel, animated again",
+            |t| {
+                // Archangel Elspeth's "It becomes an Angel in addition to its other types" has
+                // no duration; the second animation is later.
+                let factory = t.battlefield(P0, "Mishra's Factory");
+                let elspeth = t.battlefield(P0, "Archangel Elspeth");
+                t.lands(P0, "Wastes", 1);
+                t.set_step(P0, Step::PrecombatMain);
+                t.activate(P0, factory, 1, &[]).expect("animated");
+                t.resolve_all();
+                t.activate(P0, elspeth, 1, &[Entity::Object(factory)])
+                    .expect("Elspeth's second ability");
+                t.resolve_all();
+                t.advance_to(P1, Step::PrecombatMain);
+                t.lands(P0, "Wastes", 1);
+                t.activate(P0, factory, 1, &[]).expect("animated again");
+                t.resolve_all();
+            },
+        ),
+        (
+            "a Vehicle returned as a noncreature, never a Zombie, crewed again",
+            |t| {
+                t.battlefield(P0, "Grave Betrayal");
+                let copter = t.battlefield(P1, "Smuggler's Copter");
+                crew(t, P1, copter);
+                t.g.destroy(copter, None);
+                t.resolve_all();
+                t.advance_to(P0, Step::End);
+                t.resolve_all();
+                let copter = t.g.current(copter);
+                crew(t, P0, copter);
+            },
+        ),
+        (
+            "a planeswalker returned, never a Zombie, made a creature",
+            |t| {
+                let grist = t.graveyard(P0, "Grist, the Hunger Tide");
+                cast_at(t, P0, "Rise from the Grave", "Swamp", 5, &[grist]);
+                let grist = t.g.current(grist);
+                let luxior = t.battlefield(P0, "Luxior, Giada's Gift");
+                t.lands(P0, "Swamp", 1);
+                let equip_planeswalker = 0;
+                t.activate(P0, luxior, equip_planeswalker, &[Entity::Object(grist)])
+                    .expect("equipped");
+                t.resolve_all();
+            },
+        ),
+        (
+            "reading 11: a God returned as a Zombie, animated by Opalescence",
+            |t| {
+                // Heliod is a creature as he enters, and a Zombie; Opalescence, later, makes him
+                // a creature again once his controller's devotion is too low.
+                let knights: Vec<_> = (0..4)
+                    .map(|_| t.battlefield(P0, "Benalish Knight"))
+                    .collect();
+                let god = t.graveyard(P0, "Heliod, God of the Sun");
+                cast_at(t, P0, "Rise from the Grave", "Swamp", 5, &[god]);
+                for k in knights {
+                    t.g.destroy(k, None);
+                }
+                t.settle();
+                t.battlefield(P0, "Opalescence");
+            },
+        ),
         ("Glorious Anthem and counters", |t| {
             let b = t.battlefield(P0, "Grizzly Bears");
             t.battlefield(P0, "Glorious Anthem");
@@ -427,6 +563,21 @@ pub fn boards() -> Vec<(&'static str, Build)> {
                 }
             },
         ),
+        // rulesguru-rg08: "lands with the chosen name", with two names chosen (607.2d).
+        ("Petrified Hamlet and the names Yarok had it choose", |t| {
+            t.battlefield(P0, "Yarok, the Desecrated");
+            for name in ["Tropical Island", "Mutavault"] {
+                t.answer(
+                    P0,
+                    DecisionKind::Name,
+                    mtg_engine::decision::Answer::Text(name.into()),
+                );
+                t.battlefield(P1, name);
+            }
+            t.battlefield(P1, "Tundra");
+            t.enter(P0, "Petrified Hamlet");
+            t.resolve_all();
+        }),
         (
             "Etchings of the Chosen for El-Aurians and a changeling (702.73a)",
             |t| {
@@ -488,10 +639,7 @@ mod tests {
         // The disagreements registered readings explain (the report's table).
         assert_eq!(
             t.readings.keys().map(String::as_str).collect::<Vec<_>>(),
-            [
-                "full-text-undefined-mana-cost",
-                "subtype-gained-only-if-it-corresponds-as-the-effect-begins"
-            ]
+            ["subtype-gained-only-if-it-corresponds-as-the-effect-begins"]
         );
     }
 }

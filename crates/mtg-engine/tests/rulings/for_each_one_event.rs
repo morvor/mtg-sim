@@ -4,7 +4,10 @@
 //! creation, one putting of counters on each object and one life gain, whatever shape the
 //! instruction compiles to, so an additive replacement effect applies to it once.
 
-use crate::r_s01_common::{supported, with_subtype};
+use crate::r_s01_common::{custom_card, stack_library, supported, with_subtype};
+use mtg_engine::decision::Answer;
+use mtg_engine::events::Event;
+use mtg_engine::object::Zone;
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
 use mtg_engine::types::counters;
@@ -276,12 +279,14 @@ fn tempt_with_bunnies_your_rabbits_for_each_opponent_who_does_are_one_creation()
     // does, you draw a card and you create a 1/1 white Rabbit creature token." With
     // Peregrin Took ("If one or more tokens would be created under your control, those
     // tokens plus an additional Food token are created instead.") and two opponents
-    // accepting: a Food with the first Rabbit, then one with the other two.
+    // accepting: a Food with the first Rabbit, then one with the other two. (The ruling's "a
+    // number of times" can be read as a creation for each opponent who accepted, 3 Foods:
+    // see the entry.)
     cr!("608.2f", "614.1a", "614.5");
     interp!("for-each-tokens-counters-life-one-event");
     ruling!(
         "Tempt with Bunnies",
-        "After each opponent has decided, the effect happens simultaneously for each one who accepted the offer."
+        "After each opponent has decided, the effect happens simultaneously for each one who accepted the offer. Then the effect happens again for you a number of times equal to the number of opponents who accepted."
     );
     supported("Tempt with Bunnies");
     let mut t = TestGame::new(3);
@@ -469,4 +474,112 @@ fn each_create_of_a_sentence_is_a_creation_of_its_own() {
         assert_eq!(treasures(&t, P0), 1, "{text}");
         assert_eq!(foods(&t, P0), foods_made, "{text}: {}", t.dump_log());
     }
+}
+
+/// P0 casts council's dilemma card `name` with `lands` Forests, and each of the three players
+/// votes for its option `vote` (0 or 1).
+fn cast_council(t: &mut TestGame, name: &str, lands: usize, vote: usize) {
+    supported(name);
+    t.set_step(P0, Step::PrecombatMain);
+    t.lands(P0, "Forest", lands);
+    for p in [P0, P1, P2] {
+        t.answer(p, DecisionKind::Option, Answer::Index(vote));
+    }
+    let spell = t.hand(P0, name);
+    t.cast(P0, spell).go();
+    t.resolve_all();
+}
+
+#[test]
+fn travel_through_caradhras_finds_a_land_for_each_vote_in_one_search() {
+    // "For each Redhorn Pass vote, search your library for a basic land card and put it onto
+    // the battlefield tapped. If you search your library this way, shuffle."
+    cr!("701.23h", "701.23f", "603.2c");
+    interp!("tempt-with-discoverys-extra-lands-in-one-search");
+    ruling!(
+        "Aven Mindcensor",
+        "the top four cards remain the same throughout the entire search"
+    );
+    // Three votes; the third basic land isn't among the top four cards, where P1's Aven
+    // Mindcensor has P0 search, and doesn't get there once the other two are found.
+    let library = ["Swamp", "Shock", "Plains", "Shock", "Mountain"];
+    for (mindcensor, finds) in [(false, [1, 1, 1]), (true, [1, 1, 0])] {
+        let mut t = TestGame::new(3);
+        if mindcensor {
+            t.battlefield(P1, "Aven Mindcensor");
+        }
+        t.custom(
+            P0,
+            custom_card(
+                "Homeland Watch",
+                "Enchantment",
+                "{1}",
+                None,
+                "Whenever one or more lands you control enter, you gain 1 life.",
+            ),
+            Zone::Battlefield,
+        );
+        stack_library(&mut t, P0, &library);
+        cast_council(&mut t, "Travel Through Caradhras", 6, 0);
+        let found = ["Swamp", "Plains", "Mountain"].map(|n| t.named_on_battlefield(n).len());
+        assert_eq!(found, finds, "{}", t.dump_log());
+        // They entered together; one search, one shuffle.
+        assert_eq!(t.life(P0), 21, "{}", t.dump_log());
+        let count = |f: fn(&Event) -> bool| t.g.turn_events.iter().filter(|e| f(e)).count();
+        assert_eq!(count(|e| matches!(e, Event::Searched { .. })), 1);
+        assert_eq!(count(|e| matches!(e, Event::Shuffled { .. })), 1);
+    }
+}
+
+#[test]
+fn cards_chosen_for_each_vote_or_damage_move_together() {
+    cr!("608.2f", "603.2c");
+    interp!("tempt-with-discoverys-extra-lands-in-one-search");
+    ruling!(
+        "Desecrated Tomb",
+        "You create one Bat token each time Desecrated Tomb’s ability triggers, no matter how many cards left your graveyard."
+    );
+    let bats = |t: &TestGame| with_subtype(t, P0, "Bat").len();
+    // "For each Mines of Moria vote, return a card from your graveyard to your hand.": three
+    // votes for two creature cards.
+    let mut t = TestGame::new(3);
+    t.battlefield(P0, "Desecrated Tomb");
+    t.graveyard(P0, "Grizzly Bears");
+    t.graveyard(P0, "Hill Giant");
+    cast_council(&mut t, "Travel Through Caradhras", 6, 1);
+    assert!(t.in_hand(P0, "Grizzly Bears") && t.in_hand(P0, "Hill Giant"));
+    assert_eq!(bats(&t), 1, "{}", t.dump_log());
+    // "Exile a card from your graveyard for each 1 damage prevented this way."
+    supported("Immortal Coil");
+    let mut t = TestGame::new(2);
+    t.battlefield(P0, "Desecrated Tomb");
+    t.battlefield(P0, "Immortal Coil");
+    for _ in 0..4 {
+        t.graveyard(P0, "Grizzly Bears");
+    }
+    let giant = t.battlefield(P1, "Hill Giant");
+    t.g.deal_damage(giant, Entity::Player(P0), 3, false);
+    t.resolve_all();
+    assert_eq!(t.graveyard_size(P0), 1);
+    assert_eq!(bats(&t), 1, "{}", t.dump_log());
+}
+
+#[test]
+fn selvalas_stampedes_free_vote_cards_enter_together() {
+    // "You may put a permanent card from your hand onto the battlefield for each free vote."
+    cr!("608.2f", "603.6a");
+    interp!("tempt-with-discoverys-extra-lands-in-one-search");
+    ruling!(
+        "Selvala's Stampede",
+        "followed by the permanent cards put onto the battlefield from your hand for the free votes"
+    );
+    let mut t = TestGame::new(3);
+    let bears = t.hand(P0, "Grizzly Bears");
+    let warden = t.hand(P0, "Soul Warden");
+    t.answer_choose(P0, &[Entity::Object(bears), Entity::Object(warden)]);
+    cast_council(&mut t, "Selvala's Stampede", 6, 1);
+    assert_eq!(t.named_on_battlefield("Grizzly Bears").len(), 1);
+    assert_eq!(t.named_on_battlefield("Soul Warden").len(), 1);
+    // Soul Warden, chosen after the Bears, sees them enter with it.
+    assert_eq!(t.life(P0), 21, "{}", t.dump_log());
 }

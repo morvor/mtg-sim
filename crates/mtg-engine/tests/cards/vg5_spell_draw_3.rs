@@ -191,6 +191,10 @@ fn targets_and_a_card() {
                 let r = t.battlefield(P1, "Sol Ring");
                 let all = objs(&[a, b]);
                 let c = pay(t, P0, n);
+                if team {
+                    // Its power is 2: that isn't enough, and the Giant is tapped instead.
+                    t.answer_choose(P0, &[obj(piker)]);
+                }
                 t.cast(P0, c)
                     .kicked(team)
                     .targets(if both { &all } else { &all[1..] })
@@ -876,7 +880,7 @@ fn a_question_says_what_it_decides() {
         ),
         // "Each player may discard their hand and draw cards equal to the greatest mana value
         // of a commander they own on the battlefield or in the command zone."
-        ("Imposing Grandeur", RESOLVE, P0, "You may discard your hand. Draw X cards, where X is the greatest mana value of a commander you own on the battlefield or in the command zone."),
+        ("Imposing Grandeur", RESOLVE, P0, "You may discard your hand, then draw X cards, where X is the greatest mana value of a commander you own on the battlefield or in the command zone."),
         // "... Then discard a card unless you waterbend {2}."
         ("Waterbending Lesson", RESOLVE, P0, "Waterbend {2}? If you don't, discard a card"),
         // "... Then discard two cards unless you discard a basic land card."

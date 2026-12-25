@@ -30,8 +30,8 @@ fn herigast_creature_spells_have_emerge_for_their_mana_cost() {
     t.battlefield(P0, "Herigast, Erupting Nullkite");
     let giant = t.battlefield(P0, "Hill Giant");
     let wurm = t.hand(P0, "Craw Wurm");
-    t.lands(P0, "Forest", 3);
-    // {4}{G}{G} reduced by Hill Giant's mana value 3: {1}{G}{G}.
+    t.lands(P0, "Forest", 2);
+    // {4}{G}{G} reduced by Hill Giant's mana value 4 ({3}{R}): {G}{G}.
     t.answer_choose(P0, &[Entity::Object(giant)]);
     t.cast(P0, wurm)
         .method(CastMethod::Keyword(KeywordKind::Emerge))
@@ -83,6 +83,35 @@ fn henzie_big_creature_spells_have_blitz_for_their_mana_cost() {
         .method(CastMethod::Keyword(KeywordKind::Blitz))
         .try_go()
         .is_err());
+}
+
+#[test]
+fn a_blitzed_spell_keeps_blitz_whole_after_henzie_leaves() {
+    // CR 611.3d has blitz's battlefield half (haste and "draw a card") last; the engine keeps
+    // the rest of it too, the sacrifice at the end step: the spell was cast for its blitz
+    // cost.
+    cr!("611.3d", "702.152a", "400.7b");
+    interp!("cast-grant-have-after-cast");
+    let mut t = TestGame::new(2);
+    let henzie = t.battlefield(P0, "Henzie \"Toolbox\" Torre");
+    let altar = t.battlefield(P0, "Ashnod's Altar");
+    let wurm = t.hand(P0, "Craw Wurm");
+    t.library_top(P0, "Island");
+    t.lands(P0, "Forest", 6);
+    t.cast(P0, wurm)
+        .method(CastMethod::Keyword(KeywordKind::Blitz))
+        .go();
+    t.answer_choose(P0, &[Entity::Object(henzie)]);
+    t.activate(P0, altar, 0, &[]).unwrap();
+    assert!(t.in_graveyard(P0, "Henzie \"Toolbox\" Torre"));
+    t.resolve_all();
+    let w = t.named_on_battlefield("Craw Wurm")[0];
+    assert!(t.obj_now(w).has_keyword(KeywordKind::Haste));
+    let hand = t.hand_size(P0);
+    t.advance_to(P0, Step::End);
+    t.resolve_all();
+    assert!(t.in_graveyard(P0, "Craw Wurm"), "{}", t.dump_log());
+    assert_eq!(t.hand_size(P0), hand + 1, "{}", t.dump_log());
 }
 
 #[test]

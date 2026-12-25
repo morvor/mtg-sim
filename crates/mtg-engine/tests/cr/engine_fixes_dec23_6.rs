@@ -577,6 +577,9 @@ fn a_payment_with_several_mana_abilities_that_cost_mana() {
     );
     let filters = ["Fetid Heath", "Mystic Gate", "Plains"];
     check(&filters, &["{B}{U}{U}", "{W}{B}{1}"], &["{B}{U}{U}{1}"]);
+    // "{1}: Add one mana of any color. Activate only once each turn."
+    let scarecrows = [["Shire Scarecrow"; 3], ["Swamp"; 3]].concat();
+    check(&scarecrows, &["{R/G}{R/G}{R/G}"], &["{R/G}{R/G}{R/G}{B}"]);
 }
 
 // --- 10. Costs that depend on choices -------------------------------------------------------

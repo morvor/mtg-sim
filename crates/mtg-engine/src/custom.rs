@@ -37,6 +37,22 @@ pub const CAST_FROM_OWNERS_HAND: &str = "cast_from_owners_hand";
 /// way", The Eagles Are Coming!), also one that has left it or ceased to exist there since (CR
 /// 704.5d): not a commander put into the command zone instead (CR 903.9b).
 pub const PUT_INTO_HAND: &str = "put_into_hand";
+/// The `Filter::Custom` predicates about characteristics, for the characteristics being
+/// viewed: those of the spell a card would be cast as ("Aura spells with enchant creature",
+/// for a creature card with bestow), not only its current ones (CR 601.3a-b, 601.3e).
+pub fn viewed_filter(
+    g: &Game,
+    name: &str,
+    id: ObjectId,
+    chars: &crate::object::Characteristics,
+    ctx: &Ctx,
+) -> Option<bool> {
+    crate::mana_value::custom_parity_filter(g, name, id, chars)
+        // "with the chosen names" (CR 201.4).
+        .or_else(|| crate::choices::chosen_names_filter(g, name, chars, ctx))
+        // "with a mana ability", "with enchant creature".
+        .or_else(|| crate::search_rules::characteristics_filter(name, chars))
+}
 
 pub fn custom_filter(g: &Game, name: &str, id: ObjectId, ctx: &Ctx) -> bool {
     let _ = (g, id, ctx);
@@ -66,10 +82,6 @@ pub fn custom_filter(g: &Game, name: &str, id: ObjectId, ctx: &Ctx) -> bool {
     }
     // "creature cards above ~" in its graveyard (CR 404.1).
     if let Some(b) = crate::zones::custom_filter(g, name, id, ctx) {
-        return b;
-    }
-    // "with a mana ability", "with enchant creature" (search descriptions, CR 701.23).
-    if let Some(b) = crate::search_rules::custom_filter(g, name, id, ctx) {
         return b;
     }
     // "if that creature doesn't have vanishing" in a copy exception (CR 707.9f).
@@ -412,18 +424,17 @@ pub fn custom_condition(g: &Game, name: &str, ctx: &Ctx) -> bool {
         let Some(color) = c.chars().next().and_then(Color::from_letter) else {
             return false;
         };
-        // Not the source itself: its spell is a former object of a permanent's trigger
-        // source ("When ~ enters, draw a card if you've cast another blue spell this
-        // turn", CR 400.7).
+        // Not the source itself, nor the spell that became it ("When ~ enters, draw a card if
+        // you've cast another blue spell this turn").
         return g.history.spells_cast.iter().any(|(p, o)| {
             *p == ctx.controller
-                && Some(*o) != ctx.source
-                && Some(g.current(*o)) != ctx.source
+                && crate::spell_costs::is_another(g, *o, ctx)
                 && g.obj(*o).chars.colors.contains(color)
         });
     }
     // "[color] is the most common color among all permanents or is tied for most
-    // common".
+    // common": a color no permanent has isn't common, even when all are colorless
+    // (interpretation `a-color-no-permanent-has-isnt-the-most-common`).
     if let Some(c) = name.strip_prefix("most_common_color:") {
         let Some(color) = c.chars().next().and_then(Color::from_letter) else {
             return false;
@@ -434,7 +445,7 @@ pub fn custom_condition(g: &Game, name: &str, ctx: &Ctx) -> bool {
                 .count()
         };
         let n = count(color);
-        return Color::ALL.iter().all(|c| count(*c) <= n);
+        return n > 0 && Color::ALL.iter().all(|c| count(*c) <= n);
     }
     match name {
         // "if you attacked this turn" (raid): one or more creatures you controlled were
@@ -462,7 +473,10 @@ pub fn custom_condition(g: &Game, name: &str, ctx: &Ctx) -> bool {
             .iter()
             .any(|(p, s)| *p == you && !g.obj(*s).chars.card_types.contains(CardType::Creature)),
         // Werewolves (the previous turn's history).
-        "no_spells_cast_last_turn" => g.last_turn_history.spells_cast.is_empty(),
+        "no_spells_cast_last_turn" => {
+            // (Before a game's first turn, restarted or not, there was no last turn.)
+            g.last_turn_history.played && g.last_turn_history.spells_cast.is_empty()
+        }
         "a_player_cast_two_spells_last_turn" => {
             let spells = &g.last_turn_history.spells_cast;
             spells
@@ -649,7 +663,7 @@ pub fn custom_effect(g: &mut Game, name: &str, ctx: &mut Ctx) {
         crate::planechase::planeswalking_ability_resolves(g, ctx.controller);
         return;
     }
-    // "Simultaneously planeswalk to [N plane cards]" (CR 901.11c).
+    // "Simultaneously planeswalk to [N plane cards]" (Spatial Merging).
     if let Some(n) = name.strip_prefix(crate::planechase::PLANESWALK_TO_PLANES) {
         crate::planechase::planeswalk_to(g, ctx.controller, n.parse().unwrap_or(1));
         return;
@@ -699,7 +713,6 @@ pub fn custom_effect(g: &mut Game, name: &str, ctx: &mut Ctx) {
     }
     match name {
         crate::kw::suspend::CAST_SUSPENDED => crate::kw::suspend::cast_suspended(g, ctx),
-        crate::kw::miracle::CAST_MIRACLE => crate::kw::miracle::cast_miracle(g, ctx),
         _ => {}
     }
 }

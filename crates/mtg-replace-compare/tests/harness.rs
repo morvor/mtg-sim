@@ -5,7 +5,7 @@ use mtg_engine::replace_log::capture;
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
 use mtg_engine::*;
-use mtg_replace_compare::compare::{Comparison, Status};
+use mtg_replace_compare::compare::{Comparison, Status, N};
 use mtg_replace_compare::{compare_records, scenarios, Summary};
 
 fn statuses(name: &str) -> Vec<Status> {
@@ -48,6 +48,7 @@ fn the_sides_agree_where_the_rules_are_plain() {
         "stunning_reversal_and_everyone_else_losing",
         "stunning_reversal_and_one_of_two_opponents_losing",
         "lichs_mirror_shuffles_another_players_mirror_away",
+        "lichs_mirror_shuffles_its_owners_giant_cindermaw_away",
         "sculpting_steel_as_a_mox_diamond",
         "vesuva_as_a_lotus_vale",
         "copy_artifact_copies_an_artifact_under_kismet",
@@ -99,6 +100,71 @@ fn the_sides_agree_on_the_order_of_what_a_permanent_enters_with() {
     }
 }
 
+/// Counters several players put on one permanent at once are one event with a part for each
+/// player (register `damage-counters-put-by-different-players-one-event`): which effects apply,
+/// whose part a fixed change is made to, and who puts how many in the end.
+#[test]
+fn the_sides_agree_on_counters_several_players_put_at_once() {
+    for (name, expected) in [
+        (
+            "doom_counters_of_two_players_and_winding_constrictor",
+            vec![(0, 1), (1, 2)],
+        ),
+        (
+            "doom_counters_of_two_players_and_doubling_season",
+            vec![(0, 2), (1, 2)],
+        ),
+        ("doom_counters_of_two_players_and_solemnity", vec![]),
+        (
+            "doom_counters_of_two_players_winding_constrictor_then_vorinclex",
+            vec![(1, 4)],
+        ),
+        (
+            "doom_counters_of_two_players_vorinclex_then_winding_constrictor",
+            vec![(1, 3)],
+        ),
+        (
+            "infect_damage_of_two_opponents_and_vizier_of_remedies",
+            vec![(1, 2), (2, 1)],
+        ),
+        (
+            "infect_damage_of_two_opponents_and_two_viziers_of_remedies",
+            vec![(1, 2)],
+        ),
+        (
+            "infect_damage_of_two_opponents_and_vorinclex",
+            vec![(1, 1), (2, 1)],
+        ),
+        (
+            "infect_and_toxic_attackers_and_winding_constrictor",
+            vec![(0, 3)],
+        ),
+        (
+            "infect_blockers_of_two_teammates_and_vizier_of_remedies",
+            vec![(2, 1), (3, 1)],
+        ),
+        (
+            "infect_attackers_of_two_teammates_and_winding_constrictor",
+            vec![(0, 1), (1, 3)],
+        ),
+    ] {
+        agrees(name);
+        let s = scenarios::all().into_iter().find(|s| s.name == name);
+        let compared = compare_records(&scenarios::run(&s.unwrap()));
+        let skipped = |c: &Comparison| matches!(c.status, Status::Skipped(_));
+        assert!(!compared.iter().any(skipped), "{name}");
+        // Theirs, which `agrees` found the same as ours: who puts how many.
+        let put = compared
+            .iter()
+            .flat_map(|c| &c.theirs)
+            .find_map(|n| match n {
+                N::Counters { by, .. } => Some(by.clone()),
+                _ => None,
+            });
+        assert_eq!(put.unwrap_or_default(), expected, "{name}");
+    }
+}
+
 /// An entry that a permanent's own "instead" replaces keeps what was settled about it
 /// (register `settled-entry-survives-its-own-instead`), one sent to another zone nothing of
 /// it, and a permanent spell another player gained control of enters as that player's.
@@ -111,6 +177,8 @@ fn the_sides_agree_on_what_becomes_of_an_entry_that_is_replaced() {
         "creature_mox_diamond_given_grumgullys_counter_after_the_discard",
         "gather_specimens_takes_a_creature_mox_diamond",
         "a_token_copy_of_mox_diamond_with_no_land_card",
+        "a_token_copy_of_mox_diamond_with_a_land_card",
+        "a_tapped_token_copy_of_lotus_vale",
         "two_vesuvas_returned_together",
         "heart_of_yavimaya_tapped_untapped_then_paid_for",
         "heart_of_yavimaya_untapped_paid_for_then_tapped",
@@ -136,6 +204,64 @@ fn doubling_season_doesnt_double_counters_from_damage_on_either_side() {
             .all(|s| matches!(s, Status::Agree | Status::Skipped(_))),
         "{st:?}"
     );
+}
+
+/// The loyalty counter of a +1 ability's cost, which Vorinclex makes two: an effect puts them
+/// then, and Doubling Season applies (CR 614.16). The reference doesn't have that yet, so that
+/// event is skipped, with that reason; without Doubling Season it agrees.
+#[test]
+fn a_cost_another_effect_changed_isnt_compared_with_doubling_season() {
+    for season in [false, true] {
+        let (_, recs) = capture("loyalty_cost", || {
+            let mut t = TestGame::new(2);
+            t.battlefield(P0, "Vorinclex, Monstrous Raider");
+            if season {
+                t.battlefield(P0, "Doubling Season");
+            }
+            let ajani = t.battlefield(P0, "Ajani, Caller of the Pride");
+            let before = t.counters(ajani, "loyalty");
+            t.set_step(P0, Step::PrecombatMain);
+            t.activate(P0, ajani, 0, &[]).unwrap();
+            let expected = if season { 4 } else { 2 };
+            assert_eq!(t.counters(ajani, "loyalty") - before, expected);
+        });
+        let st: Vec<Status> = compare_records(&recs)
+            .into_iter()
+            .map(|c| c.status)
+            .filter(|s| !matches!(s, Status::Trivial))
+            .collect();
+        let as_expected = |s: &Status| match s {
+            Status::Skipped(why) => season && why.contains("614.16"),
+            s => !season && matches!(s, Status::Agree),
+        };
+        assert!(
+            !st.is_empty() && st.iter().all(as_expected),
+            "{season}: {st:?}"
+        );
+    }
+}
+
+/// The same for the counters of a cost, of damage and of several players' damage at once: these
+/// scenarios wait for docs/agents/items/replace-ref-614-16.md, which has the sides agree.
+const WAITING_FOR_THE_END_OF_614_16: [&str; 5] = [
+    "doubling_season_and_vorinclex_with_a_loyalty_cost",
+    "doubling_season_and_vizier_of_remedies_with_combat_wither",
+    "infect_damage_of_two_opponents_innkeepers_talent_and_doubling_season",
+    "infect_damage_of_two_opponents_doubling_season_between_vorinclexs_effects",
+    "infect_blockers_of_two_teammates_winding_constrictor_and_doubling_season",
+];
+
+#[test]
+fn scenarios_with_the_end_of_614_16_arent_compared_yet() {
+    for name in WAITING_FOR_THE_END_OF_614_16 {
+        let st = statuses(name);
+        let because = |s: &Status| matches!(s, Status::Skipped(why) if why.contains("614.16"));
+        assert!(st.iter().any(because), "{name}: {st:?}");
+        assert!(
+            st.iter().all(|s| because(s) || matches!(s, Status::Agree)),
+            "{name}: {st:?}"
+        );
+    }
 }
 
 #[test]
@@ -236,6 +362,7 @@ fn every_scenario_disagreement_is_at_a_registered_reading() {
         "doubling_season_opponents_creature",
         "doubling_season_and_noncombat_wither",
         "doubling_season_and_combat_wither",
+        "vorinclex_and_the_time_counters_of_a_suspended_card",
         "melira_infect",
         "notion_thief_after_a_draw_from_an_empty_library",
     ];
@@ -255,7 +382,7 @@ fn every_scenario_disagreement_is_at_a_registered_reading() {
                 }
             }
         }
-        if !compared {
+        if !compared && !WAITING_FOR_THE_END_OF_614_16.contains(&s.name) {
             nothing_compared.push(s.name);
         }
     }
@@ -263,11 +390,10 @@ fn every_scenario_disagreement_is_at_a_registered_reading() {
     assert_eq!(nothing_compared, nothing_applies);
 }
 
-/// Lotus Vale with a land that can't be sacrificed (Assault Suit on Dryad Arbor): ours doesn't
-/// count it among the two (CR 118.3, 701.21a), and the reference does, so the entry is
-/// skipped, with that reason. Without the Suit the same entry agrees.
+/// Lotus Vale with a land that can't be sacrificed (Assault Suit on Dryad Arbor): neither
+/// counts it among the two (CR 118.3, 701.21a), so with one other land nothing is sacrificed.
 #[test]
-fn a_sacrifice_isnt_compared_while_a_permanent_cant_be_sacrificed() {
+fn a_land_that_cant_be_sacrificed_doesnt_pay_for_lotus_vale_on_either_side() {
     for equipped in [false, true] {
         let (_, recs) = capture("lotus_vale", || {
             let mut t = TestGame::new(2);
@@ -288,15 +414,39 @@ fn a_sacrifice_isnt_compared_while_a_permanent_cant_be_sacrificed() {
             .map(|c| c.status)
             .filter(|s| !matches!(s, Status::Trivial))
             .collect();
-        let as_expected = |s: &Status| match s {
-            Status::Skipped(why) => equipped && why.contains("can't be sacrificed"),
-            s => !equipped && matches!(s, Status::Agree),
-        };
         assert!(
-            !st.is_empty() && st.iter().all(as_expected),
+            !st.is_empty() && st.iter().all(|s| matches!(s, Status::Agree)),
             "{equipped}: {st:?}"
         );
     }
+}
+
+/// Sakashima the Impostor's own effect isn't translated ("except its name is Sakashima the
+/// Impostor, it's legendary ..., and it has ..."), whatever it enters as a copy of: Platinum
+/// Angel's "you can't lose the game" isn't taken for it.
+#[test]
+fn an_untranslated_effect_of_what_enters_as_a_copy_isnt_taken_for_a_cant_effect() {
+    let (_, recs) = capture("sakashima", || {
+        let mut t = TestGame::new(2);
+        t.set_step(P0, Step::PrecombatMain);
+        t.lands(P0, "Island", 4);
+        let angel = t.battlefield(P1, "Platinum Angel");
+        let sakashima = t.hand(P0, "Sakashima the Impostor");
+        t.answer_choose(P0, &[Entity::Object(angel)]);
+        t.cast(P0, sakashima).go();
+        t.resolve_all();
+        assert_eq!(t.g.battlefield.len(), 6);
+    });
+    let st: Vec<Status> = compare_records(&recs)
+        .into_iter()
+        .map(|c| c.status)
+        .filter(|s| !matches!(s, Status::Trivial))
+        .collect();
+    let untranslated = "untranslated effect: Sakashima the Impostor";
+    assert!(
+        matches!(&st[..], [Status::Skipped(why)] if why == untranslated),
+        "{st:?}"
+    );
 }
 
 /// Nine-Lives Familiar ("enters with eight revival counters on it if you cast it") taken by
@@ -396,35 +546,6 @@ fn an_effect_the_reference_isnt_given_is_counted() {
         effects[0].starts_with("Nefarious Lich: If damage would be dealt to you"),
         "{effects:?}"
     );
-}
-
-/// The label for Land Equilibrium applied after Heart of Yavimaya's own effect (register
-/// `entries-worked-out-before-anything-moves`) is for a count that only the Forest sacrificed
-/// for the Heart makes fall short: had the player a land to spare, our engine's not applying
-/// Land Equilibrium would be a bug.
-#[test]
-fn what_land_equilibrium_counts_is_labelled_only_if_the_sacrificed_land_makes_the_difference() {
-    let name = "land_equilibrium_and_heart_of_yavimaya";
-    let all = scenarios::all();
-    let s = all.iter().find(|s| s.name == name).expect(name);
-    let mut recs = scenarios::run(s);
-    let disagreements = |recs: &[mtg_engine::replace_log::Record]| -> Vec<Option<&'static str>> {
-        (compare_records(recs).into_iter())
-            .filter(|c| matches!(c.status, Status::Disagree(_)))
-            .map(|c| c.reading)
-            .collect()
-    };
-    let reading = Some("entries-worked-out-before-anything-moves");
-    assert_eq!(disagreements(&recs), [reading]);
-    // The same log, but for one more land under the player's control all along.
-    for r in &mut recs {
-        let plains = (r.state.objects.iter())
-            .find(|o| o.name == "Plains" && o.controller == 1 && o.zone == "battlefield");
-        let mut spare = plains.expect("P1's Plains").clone();
-        spare.id = 9999;
-        r.state.objects.push(spare);
-    }
-    assert_eq!(disagreements(&recs), [None]);
 }
 
 /// The label for a card its owner may not have shuffled back into their library forever

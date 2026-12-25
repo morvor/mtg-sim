@@ -85,6 +85,13 @@ Decided 2026-10-01.
   digital-only mechanics; they stay unsupported with the mechanics
   (`docs/agents/round2/deferred.tsv`). Sigardian Evangel (conjure; legal in Historic,
   Timeless and Brawl) joined them in round 3 (`docs/agents/round3/deferred.tsv`).
+  The user, Dec 24, on supporting conjure, "perpetually" and boons on paper cards: "defer
+  this for now". So nothing more is built for Pearl Collector, Tenacious Pup, Sigardian
+  Evangel and Perforator Crocodile. Conjuring itself has worked since September
+  (`kw/conjure.rs`), and the paper cards that need no more than that stay as they are.
+  Wizards' release notes of Mystery Booster 2 and Commander Edition define all three well
+  enough to build the rest later; the one gap is Perforator Crocodile's Stab Wound for a
+  creature it can't enchant.
 - **Status:** `card-coverage` counts paper cards only. The plan for them is
   `docs/agents/items/cards-digital-alchemy.md` (600 unsupported texts on Nov 20; 939 in round 1, when 254 of them, on paper cards with an online-only oracle record, were wrongly counted as digital), which is not
   scheduled. Rulings that apply only to digital-only cards are DEFERRED in
@@ -94,12 +101,15 @@ Decided 2026-10-01.
 
 Decided 2026-10-02.
 
-- **Scope:** about 2,050 paper cards with no format where they are legal or restricted:
-  playtest cards (737), Un-set cards that aren't legal anywhere (474, including the acorn
-  cards), planes and phenomena (212), cards from sets that weren't out yet when the data
-  was fetched on 2026-09-24 (189, from Star Trek and three Commander products), schemes
-  (102), cards banned everywhere (34: the 9 ante cards and 25 conspiracies), vanguards and
-  memorabilia. All the dexterity cards but Chaos Orb and Falling Star are in this group
+- **Scope:** 1,999 paper cards with no format where they are legal or restricted (data of
+  2026-12-24): playtest cards and Un-set cards that aren't legal anywhere (including the
+  acorn cards), planes and phenomena, schemes (102), cards banned everywhere (the 9 ante
+  cards and the conspiracies), vanguards, memorabilia, and 10 previewed cards of sets that
+  aren't out yet (Marvel: Darkhold Destiny, its Commander decks and Nauctis: The Sunken Realm
+  Commander). The 189
+  unreleased cards that were here with the data of 2026-09-24 (Star Trek and three Commander
+  products) are out and counted now. Seven previewed cards of Nauctis: The Sunken Realm
+  (2027-02-05) are counted already: Scryfall lists them as legal in its "future" format. All the dexterity cards but Chaos Orb and Falling Star are in this group
   (those two are legal or restricted in Old School; see "Dexterity cards" below).
 - **Already implemented:** the variant and ante rules themselves (Planechase, Archenemy,
   Vanguard, Conspiracy draft, ante; CR 407 and 900-905) are in the engine and tested, and

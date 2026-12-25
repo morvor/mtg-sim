@@ -222,12 +222,12 @@ fn choosing_new_targets_for_a_copy_triggers_it() {
 }
 
 #[test]
-fn a_target_change_the_effect_names_doesnt_trigger_it() {
-    cr!("115.7", "603.2");
-    interp!("choosing-targets-includes-changing-them");
-    // Spellskite: "{U/P}: Change the target of target spell or ability to Spellskite."
-    // Activating it chooses a target (the Bolt); its effect then names the Bolt's new
-    // target, which no player chooses.
+fn changing_a_target_to_the_one_the_effect_names_triggers_it() {
+    cr!("115.7b", "603.2");
+    interp!("changing-a-target-to-a-named-one-is-choosing-it");
+    // Spellskite: "{U/P}: Change a target of target spell or ability to this creature."
+    // Activating it chooses a target (the Bolt). As it resolves, P0 changes the Bolt's
+    // target, which is choosing a new one, although the effect names it.
     let (mut t, spell) = tied_battle_with_bolt();
     let skite = t.battlefield(P0, "Spellskite");
     t.lands(P0, "Island", 1);
@@ -235,10 +235,40 @@ fn a_target_change_the_effect_names_doesnt_trigger_it() {
     t.settle();
     assert_eq!(battles_on_stack(&t), 1, "Spellskite's ability has a target");
     t.resolve();
-    t.resolve();
     assert_eq!(battles_on_stack(&t), 0);
-    assert_eq!(t.stack_len(), 1, "only the Bolt");
+    assert_eq!(t.stack_len(), 2, "the Bolt and Spellskite's ability");
+    t.resolve();
+    assert_eq!(battles_on_stack(&t), 1, "P0 changed the Bolt's target");
+    assert_eq!(t.stack_len(), 2, "the Bolt and Psychic Battle's ability");
     t.resolve_all();
     assert_eq!(t.life(P1), 20);
+    assert_eq!(t.g.obj(t.g.current(skite)).damage, 3);
+}
+
+#[test]
+fn a_target_change_that_changes_nothing_doesnt_trigger_it() {
+    cr!("115.7a", "115.7b", "603.2");
+    interp!("changing-a-target-to-a-named-one-is-choosing-it");
+    // The Bolt already targets Spellskite, so its ability changes nothing.
+    let mut t = TestGame::new(2);
+    t.battlefield(P0, "Psychic Battle");
+    for _ in 0..4 {
+        t.library_top(P0, "Craw Wurm");
+        t.library_top(P1, "Craw Wurm");
+    }
+    let skite = t.battlefield(P0, "Spellskite");
+    t.lands(P0, "Mountain", 1);
+    t.lands(P0, "Island", 1);
+    let bolt = t.hand(P0, "Lightning Bolt");
+    let spell = t.cast(P0, bolt).target(skite).go();
+    t.resolve();
+    t.activate(P0, skite, 0, &[Entity::Object(spell)]).unwrap();
+    t.settle();
+    assert_eq!(battles_on_stack(&t), 1, "Spellskite's ability has a target");
+    t.resolve();
+    t.resolve();
+    assert_eq!(battles_on_stack(&t), 0, "no target changed");
+    assert_eq!(t.stack_len(), 1, "only the Bolt");
+    t.resolve_all();
     assert_eq!(t.g.obj(t.g.current(skite)).damage, 3);
 }

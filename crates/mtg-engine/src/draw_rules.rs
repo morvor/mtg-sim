@@ -18,6 +18,39 @@ use crate::types::*;
 /// draws, on which its later instructions act, are `vars::REVEALED` (CR 614.11b).
 pub const DRAWN_THIS_WAY: Var = vars::USER + 6061;
 
+/// "For each card drawn this way", "the number of cards drawn this way": how many cards the
+/// latest draw instruction drew, whoever drew them (interpretation
+/// `cards-drawn-this-way-whoever-drew-them`).
+pub fn drawn_this_way() -> Value {
+    Value::CountSel(Box::new(Sel::Var(DRAWN_THIS_WAY)))
+}
+
+/// "The number of cards they drew this way", "if you don't draw a card this way": how many of
+/// the cards the latest draw instruction drew were drawn by `who`.
+pub fn drew_this_way(who: PlayerRel) -> Value {
+    Value::CountSel(Box::new(Sel::Matching(
+        Box::new(Sel::Var(DRAWN_THIS_WAY)),
+        Filter::OwnedBy(who),
+    )))
+}
+
+/// Whose draws `v` counts, if it's [`drew_this_way`].
+pub fn as_drew_this_way(v: &Value) -> Option<PlayerRel> {
+    let Value::CountSel(s) = v else { return None };
+    match s.as_ref() {
+        Sel::Matching(drawn, Filter::OwnedBy(who)) => {
+            matches!(drawn.as_ref(), Sel::Var(v) if *v == DRAWN_THIS_WAY).then_some(*who)
+        }
+        _ => None,
+    }
+}
+
+/// Whether an instruction only starts the record of the cards drawn this way afresh, before one
+/// that may not draw any: nothing a card says.
+pub(crate) fn starts_afresh(e: &Effect) -> bool {
+    matches!(e, Effect::Store { var, sel: Sel::None } if *var == DRAWN_THIS_WAY)
+}
+
 /// How many more cards `p` may draw this turn because of effects that say a player can't
 /// draw more than N cards each turn (or can't draw cards at all). `None`: no limit.
 pub fn draws_left(g: &Game, p: PlayerId) -> Option<u32> {
@@ -286,6 +319,14 @@ fn in_order(g: &Game, v: &[Effect], ctx: &Ctx) -> bool {
     }
 }
 
+/// Whether the permanent can become untapped: it's tapped (CR 701.26b), and nothing says that
+/// it can't (Blossombind ruling). One whose untapping a stun counter replaces still can be
+/// untapped, as far as a cost is concerned (CR 122.1d; Stall for Time ruling).
+pub(crate) fn could_untap(g: &Game, o: ObjectId) -> bool {
+    let x = g.obj(o);
+    x.tapped && !x.phased_out && !crate::prohibitions::object_cant(g, o, ObjectAction::Untapped)
+}
+
 /// Whether a player may choose to have `e` performed (a "you may draw" choice, or a cost
 /// that includes drawing cards): not if it would have a player draw more cards than an
 /// effect lets them draw — including any card at all for a player who can't draw cards
@@ -392,6 +433,17 @@ pub fn can_choose(g: &Game, e: &Effect, ctx: &Ctx) -> bool {
         {
             crate::cost_effects::payable(g, e, ctx).unwrap_or(true)
         }
+        // "You may have defending player activate a mana ability of each land they control":
+        // not if none of their lands has one that can be activated (CR 118.3).
+        Effect::ActivateManaAbilities { who, filter } => {
+            crate::mana_abilities::can_activate_one_of_each(g, who, filter, ctx)
+        }
+        // "You may untap all lands you control. If you do, ..." (Innocuous Researcher): not
+        // if every one of them is already untapped (CR 701.26b), or can't become untapped.
+        Effect::Untap { what: Sel::All(f) } => {
+            let there = g.objects_matching(f, ctx);
+            there.is_empty() || there.into_iter().any(|o| could_untap(g, o))
+        }
         // "You may discard two cards" / "you may discard a creature card": enough such
         // cards in hand (CR 701.9a: only cards can be discarded).
         Effect::Discard {
@@ -429,16 +481,19 @@ pub fn can_choose(g: &Game, e: &Effect, ctx: &Ctx) -> bool {
         }
         // Named effects a keyword implements (e.g. exiling craft materials, CR 702.167a).
         Effect::Custom(name) => crate::kw::custom_effect_possible(g, name, ctx).unwrap_or(true),
-        // "You may search ...": a player who can't search libraries can't choose to (so
+        // "You may search ...": a player who can't search the library can't choose to (so
         // they don't shuffle either, CR 118.12b).
-        Effect::Search { who, .. } => {
+        Effect::Search { who, whose, .. } => {
             let mut searchers = g.eval_players(who, ctx);
             if searchers.is_empty() {
                 searchers.push(ctx.controller);
             }
-            searchers
-                .into_iter()
-                .any(|p| !g.player_restricted(p, |r| matches!(r, Restriction::CantSearch(_))))
+            searchers.into_iter().any(|p| {
+                let mut c = ctx.clone();
+                c.iter_player = Some(p);
+                let owner = g.eval_player(whose, &c).unwrap_or(p);
+                crate::search_rules::can_search(g, p, owner, ctx)
+            })
         }
         Effect::SearchCards(spec) => crate::search_rules::possible(g, spec, ctx),
         _ => true,

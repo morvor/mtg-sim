@@ -70,11 +70,7 @@ fn ripple(g: &mut Game, n: u32, ctx: &mut Ctx) {
     {
         return;
     }
-    let names: Vec<String> = revealed
-        .iter()
-        .map(|c| g.obj(*c).chars.name.to_string())
-        .collect();
-    g.log(|_| format!("{p} reveals {}", names.join(", ")));
+    crate::reveal::reveal_in(g, p, &revealed, Some(ctx));
     for card in revealed.clone() {
         let card = crate::zones::revealed_again(g, card);
         let same_name = g.obj(card).chars.shares_name_with(&spell_chars);

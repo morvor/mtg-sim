@@ -13,7 +13,8 @@ use crate::object::FaceState;
 use crate::types::*;
 
 /// The faces or halves `card` could be cast as whose characteristics as a spell match `f`
-/// (CR 601.3e). For a card with a single way to be cast, the card itself is checked.
+/// (CR 601.3e). For a card that can be cast only as itself, the card is checked; a land card
+/// with an Adventure can be cast only as the Adventure, which is checked (CR 716.3a).
 pub fn matching_faces(g: &Game, card: ObjectId, f: &Filter, ctx: &Ctx) -> Vec<FaceState> {
     // "Spells from your hand": the card isn't a spell yet, so the "is on the stack" part
     // of the filter doesn't apply.
@@ -21,7 +22,8 @@ pub fn matching_faces(g: &Game, card: ObjectId, f: &Filter, ctx: &Ctx) -> Vec<Fa
     let faces = crate::casting::castable_faces(g, card);
     // CR 406.3b: a face-down card in exile has no characteristics; it's the spell it
     // would become that must have them.
-    if faces.len() < 2 && !g.obj(card).face_down {
+    let only_itself = matches!(faces.as_slice(), [] | [FaceState::Front]);
+    if only_itself && !g.obj(card).face_down {
         return if g.matches(card, f, ctx) {
             faces
         } else {

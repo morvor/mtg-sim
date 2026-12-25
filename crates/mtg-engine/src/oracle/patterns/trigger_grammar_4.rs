@@ -40,8 +40,9 @@
 use super::{AbilityPattern, EffectPattern, TriggerPattern};
 use crate::ability::*;
 use crate::kw::trigger_events::{
-    CAUSED_BY_EVENT_PLAYERS, CAUSED_BY_OPPONENTS, CAUSED_BY_SPELL_OR_ABILITY, CAUSED_BY_YOURS,
-    DURING_YOUR_UNTAP_STEP, THE_CAUSE,
+    CAUSED_BY_EVENT_PLAYERS, CAUSED_BY_OPPONENTS, CAUSED_BY_SPELL_OR_ABILITY,
+    DURING_YOUR_UNTAP_STEP, EXILED_BY_OPPONENTS, EXILED_BY_SPELL_OR_ABILITY, EXILED_BY_YOURS,
+    THE_CAUSE,
 };
 use crate::oracle::effects::Builder;
 use crate::oracle::phrases::{end, parse_number, parse_object_phrase};
@@ -682,14 +683,16 @@ inventory::submit! { TriggerPattern { name: "trigger grammar 4: teamwork events"
 
 /// "a spell or ability you control exiles one or more permanents from the battlefield"
 /// (Hero of Bretagard, Ranar the Ever-Watchful): permanents put into exile from the
-/// battlefield by the effect of such a spell or ability, as a batch.
+/// battlefield by the effect of such a spell or ability, as a batch: the one resolving also
+/// when a replacement effect has them exiled instead, never the replacement effect's own
+/// (register `exiled-by-the-ability-whose-replacement-effect-exiles`).
 fn spell_or_ability_exiles(t: &str) -> Option<(TriggerCond, Sel, PlayerRef)> {
     let t = end(t);
     let (cause, rest) = t.split_once(" exiles one or more ")?;
     let cond = match cause {
-        "a spell or ability you control" => CAUSED_BY_YOURS,
-        "a spell or ability an opponent controls" => CAUSED_BY_OPPONENTS,
-        "a spell or ability" => CAUSED_BY_SPELL_OR_ABILITY,
+        "a spell or ability you control" => EXILED_BY_YOURS,
+        "a spell or ability an opponent controls" => EXILED_BY_OPPONENTS,
+        "a spell or ability" => EXILED_BY_SPELL_OR_ABILITY,
         _ => return None,
     };
     let np = rest.strip_suffix(" from the battlefield")?;

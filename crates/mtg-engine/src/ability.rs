@@ -685,6 +685,11 @@ pub enum CostPart {
     /// contains {X}: mana that may be spent only on such costs may pay it (CR 106.6; see
     /// `defined_x_costs.rs`).
     DefinedX(Value),
+    /// Between two parts that are one instruction: "Sacrifice a Swamp and a Forest", "Exile ~
+    /// and two other cards named ~ from your graveyard". What it does to all of them happens
+    /// at the same time (CR 118.1, 608.2f), where a cost's other parts are paid one after
+    /// another (CR 601.2h; see `cost_order::instructions`). It costs nothing itself.
+    And,
 }
 
 // ---------------------------------------------------------------------------
@@ -811,6 +816,10 @@ pub struct Destination {
     /// resolving spell or ability that applies as it enters (CR 611.2e).
     #[serde(default)]
     pub with_mods: Vec<Modification>,
+    /// "If it's a creature, it's ...": `with_mods` only for a permanent that matches this as
+    /// it enters (Lim-Dûl the Necromancer).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub with_mods_if: Option<Filter>,
     /// Battlefield: "put onto the battlefield attached to [object or player]" (CR 301.5e,
     /// 303.4f–i).
     #[serde(default)]
@@ -848,6 +857,7 @@ impl Destination {
             with_counters: vec![],
             noted_counters: false,
             with_mods: vec![],
+            with_mods_if: None,
             attached_to: None,
             position_choice: vec![],
             arranged_by: None,
@@ -1350,10 +1360,6 @@ pub enum TurnOrderStart {
     You,
     /// "starting with the next opponent in turn order".
     NextOpponent,
-    /// The active player first, then the others in turn order (APNAP order, CR 101.4):
-    /// players who decide and act one at a time, each knowing what those before did
-    /// (Rootweaver Druid's rulings).
-    Active,
 }
 
 /// A direction around the table (CR 101.4: the next player in turn order is usually the
@@ -1376,6 +1382,11 @@ pub const CHOSEN_COUNTER_KIND: &str = "chosen-kind";
 /// of counter on the replacement effect's source ("For each kind of counter on ~, each
 /// other Dinosaur you control enters with a counter of that kind on it").
 pub const EACH_KIND_ON_SOURCE: &str = "each-kind-on-source";
+/// The counter kind of an [`Effect::EnterWithCounters`] of a copy effect
+/// ([`Effect::EnterCopyExtra`]) that stands for each kind of counter on the copied
+/// permanent, as many of each as it has ("the same number and kinds of counters the copied
+/// permanent has on it").
+pub const EACH_KIND_ON_COPIED: &str = "each-kind-on-copied";
 
 /// Refers to one or more players.
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -1901,8 +1912,9 @@ pub enum Filter {
     /// 602.2b; recorded as the cost is paid, `TurnHistory::tapped_for_costs`).
     TappedToPayForAbilitiesOf(Box<Sel>),
     /// Could have been declared as an attacker during this turn's declare attackers step
-    /// (any of them): "creatures that couldn't attack" are the others (Season of the
-    /// Witch; recorded as each declare attackers step begins, `combat.rs`).
+    /// (any of them), with the attackers that were declared if there were any: "creatures
+    /// that couldn't attack" are the others (Season of the Witch; recorded as attackers are
+    /// declared, `combat.rs`).
     CouldAttackThisTurn,
     /// Was declared as an attacker in the current combat (CR 508.1): "creatures that
     /// player controls that didn't attack" as attackers are declared.
@@ -2516,7 +2528,7 @@ pub enum Duration {
     /// controller's turn next begins (CR 500.4).
     UntilYourNextStep(TriggerStep),
     /// "until end of combat on your next turn": until the first combat phase of the
-    /// controller's next turn ends, or that turn ends if it has none (see
+    /// controller's next turn ends, or its postcombat main phase begins if it has none (see
     /// `next_turn::expire_end_of_combat_on_next_turn`).
     UntilEndOfCombatOnYourNextTurn,
     /// "until the next end step": until the next end step (of any turn) begins (CR 500.4).
@@ -2547,7 +2559,7 @@ pub enum Duration {
     ThisTurnAndNextTurn,
     /// "until a player casts a creature spell" (Soul Sculptor): it ends as a player casts
     /// a spell matching the filter (as the spell becomes cast, CR 601.2i; see
-    /// `kw/until_spell_cast.rs`). The filter is evaluated for the spell relative to the
+    /// `until::end_until_spell_cast`). The filter is evaluated for the spell relative to the
     /// player casting it.
     UntilSpellCast(Filter),
 }
@@ -2635,6 +2647,10 @@ pub enum Modification {
     RemoveSupertypes(Vec<Supertype>),
     AddSubtypes(Vec<Subtype>),
     RemoveSubtypes(Vec<Subtype>),
+    /// "is an Equipment" without "in addition to its other types": these subtypes replace
+    /// the object's other subtypes of the same sets (artifact types, creature types, ...),
+    /// and its card types and its subtypes of other sets stay (CR 205.1a).
+    SetSubtypes(Vec<Subtype>),
     /// Set card types (removes others) but keep supertypes unless listed.
     SetTypes {
         types: Vec<CardType>,
@@ -2789,6 +2805,7 @@ impl Modification {
             | RemoveSupertypes(_)
             | AddSubtypes(_)
             | RemoveSubtypes(_)
+            | SetSubtypes(_)
             | SetTypes { .. }
             | AllCreatureTypes
             | RemoveAllCreatureTypes
@@ -3002,6 +3019,10 @@ pub enum ReplacementEvent {
     GainLife(PlayerFilter),
     /// A player would lose life.
     LoseLife(PlayerFilter),
+    /// A player's life total would be reduced to `to` or less, whether by damage or
+    /// otherwise ("If your life total would be reduced to 0 or less, instead ...", Enduring
+    /// Angel). The life the same damage event gains counts (CR 120.4d).
+    LifeReducedTo { who: PlayerFilter, to: i32 },
     /// A player would lose life as the result of being dealt damage (CR 120.3a): "damage
     /// that would reduce your life total to less than 1 ..." changes the result of the
     /// damage, not the damage itself.
@@ -3023,7 +3044,8 @@ pub enum ReplacementEvent {
     /// would put one or more counters on a permanent you control"), and, if `effect_only`,
     /// by an effect (CR 609.1: "If an effect would put one or more counters on a permanent
     /// you control" doesn't apply to counters put as a cost, as the result of damage, or by
-    /// a turn-based action; see [`crate::events::CounterOrigin`]).
+    /// a turn-based action, unless another replacement effect has changed how many are put,
+    /// CR 614.16; see [`crate::events::CounterOrigin`]).
     PutCountersMatching {
         on_objects: Option<Filter>,
         on_players: Option<PlayerFilter>,
@@ -3170,6 +3192,9 @@ pub enum ReplacementAction {
     /// before it (the affected player chooses the order, CR 616.1), and an instruction
     /// putting it onto the battlefield tapped (Spelunking's rulings).
     EnterUntapped,
+    /// "Instead it enters tapped and attacking" (CR 508.4): its controller chooses what it's
+    /// attacking as it enters, unless what puts it onto the battlefield says what.
+    EnterAttacking,
     /// Enters with counters.
     EnterWithCounters(CounterKind, Value),
     /// "As this enters, ..." — the effect is performed while the replacement applies,
@@ -3301,12 +3326,12 @@ pub enum Restriction {
         planeswalkers: bool,
         battles: bool,
     },
-    /// "can't attack [you or] a permanent you control" (Immortal Obligation): no
-    /// planeswalker or battle controlled by a player matching `controller` (with
-    /// [`Restriction::CantAttackPlayer`] for the player).
-    CantAttackPermanentsOf {
+    /// "can't attack [you or] a permanent you control" (Immortal Obligation, with
+    /// [`Restriction::CantAttackPlayer`] for the player), "can't attack Jaces you control":
+    /// no planeswalker or battle matching `what`.
+    CantAttackPermanents {
         attackers: Filter,
-        controller: PlayerFilter,
+        what: Filter,
     },
     /// "is goaded" as a static ability: goaded by the source's controller for as long as
     /// the effect applies (CR 701.15b).
@@ -4285,7 +4310,7 @@ pub enum GameRule {
     CantBeCounteredBy { what: Filter, by: Filter },
     /// "Rather than pay {2} for each previous time you've cast ~ from the command zone
     /// this game, pay N life that many times." (Liesa): the source's commander tax
-    /// (CR 903.8) is paid with `life` life per previous cast instead of {2}.
+    /// (CR 903.8) is paid with `life` life per previous cast, in one payment, instead of {2}.
     CommanderTaxInLife { life: u32 },
     /// "[Players] draw cards from the bottom of [their] library rather than the top"
     /// (River Song): every card they draw is the bottom card (CR 121.1); it's still a
@@ -4415,6 +4440,12 @@ pub enum GameRule {
     /// controller, CR 724) chooses which applies (CR 616.1; ruling). See
     /// `cast_rules::search_found`.
     SearchFoundExiled { searchers: PlayerFilter },
+    /// "Each creature you control stations permanents using its toughness rather than its
+    /// power", "... crews Vehicles and stations permanents as though its power were 2
+    /// greater" (CR 702.184c, 613.11): creatures matching `who`, as they are once every
+    /// characteristic is determined, are tapped to station or crew as `how` says (names
+    /// of `kw/crew.rs`). See `kw::crew::power_for`.
+    TappedForPowerAs { who: Filter, how: Vec<SmolStr> },
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -4453,6 +4484,11 @@ pub enum PlayerModification {
     /// abilities of Jace planeswalkers you control on any player's turn any time you could
     /// cast an instant."). Collected with the static permissions (`collect_statics`).
     ActivationPermission(ActivationPermission),
+    /// "For as long as ~ remains tapped, if a triggered ability of that creature triggers,
+    /// that ability triggers an additional time" (CR 603.2d): a resolved effect's
+    /// [`StaticEffect::AdditionalTrigger`] for the triggered abilities of the objects
+    /// matching the filter, collected with the static ones (`collect_statics`).
+    AdditionalTriggers(Filter),
     /// "For each {B} in a cost, you may pay 2 life rather than pay that mana." (K'rrik,
     /// Son of Yawgmoth): each mana symbol of that color in a cost the player pays may be
     /// paid with `life` life instead (CR 118.3b, 119.4). It changes only how costs are paid,
@@ -4998,11 +5034,10 @@ pub enum TriggerCond {
     /// "Whenever a spell or ability an opponent controls causes you to discard" etc. use Custom.
     /// State triggers (CR 603.8): "When you control no Islands, sacrifice this".
     State(Condition),
-    /// A state trigger for each object in a state (CR 603.8): "Whenever a creature has four
-    /// or more fuse counters on it, ..." (Bomb Squad): it triggers for each permanent
-    /// matching the filter (one that says the state), and doesn't trigger again for that
-    /// permanent while that ability is waiting to be put on the stack or is on the stack.
-    /// Event object = the permanent.
+    /// A state trigger about an object in a state (CR 603.8): "Whenever a creature has four
+    /// or more fuse counters on it, ..." (Bomb Squad): it triggers for a permanent matching
+    /// the filter (one that says the state), and doesn't trigger again, for that one or
+    /// another, until the ability has left the stack. Event object = the permanent.
     StateOf(Filter),
     /// "Whenever you gain control of" etc.
     ControlChanged(Filter),
@@ -5169,7 +5204,8 @@ pub enum BatchPer {
     /// Once per recipient of the damage events: each player or permanent dealt damage
     /// ("Whenever one or more Dragons you control deal combat damage to a player or
     /// battle": once for each player or battle dealt damage). The batch's objects are the
-    /// sources (`EventInfo::other`).
+    /// sources (`EventInfo::other`). Likewise for counters ("Whenever you put one or more
+    /// counters on a permanent or player": once for each permanent or player given them).
     Recipient,
     /// Once per controller of the other objects (`EventInfo::other`, e.g. the sources of
     /// damage): "Whenever one or more creatures an opponent controls deal combat damage to
@@ -5356,8 +5392,10 @@ pub enum Effect {
     },
     /// "Note the type [and amount] of mana spent to pay this activation cost": records the
     /// mana spent on the resolving ability's cost for the abilities linked to this one
-    /// (CR 607.2e), read with [`ManaProduction::Noted`]. With `amount`, every mana spent
-    /// is noted; otherwise one type (its controller chooses if several types were spent).
+    /// (CR 607.2e), read with [`ManaProduction::Noted`]. With `amount`, every mana
+    /// that paid the activation cost is noted; otherwise one type, that of the mana that paid
+    /// it. Which mana that is, if an increase was paid too, the ability's controller says as
+    /// they pay (`noted_mana::choose_paid`).
     /// Noting again replaces the note; with no mana spent nothing is noted.
     NoteManaSpent {
         amount: bool,
@@ -5456,7 +5494,7 @@ pub enum Effect {
     /// "For each kind of counter on target permanent or player, give that permanent or
     /// player another counter of that kind": `then` is performed once for each kind of
     /// counter on `from` (as the instruction begins, CR 608.2h), with
-    /// [`CHOSEN_COUNTER_KIND`] standing for that kind.
+    /// [`CHOSEN_COUNTER_KIND`] standing for that kind: one event for all of them.
     ForEachCounterKind {
         from: Sel,
         then: Box<Effect>,
@@ -5508,8 +5546,8 @@ pub enum Effect {
         up_to: bool,
     },
     /// "[they] put the same number and kind of counters on ~", "put one of each of those
-    /// kinds of counters on [object]" (`one_each`): counters of the kind the triggering
-    /// event put (CR 122.6), as many as it put or one.
+    /// kinds of counters on [object]" (`one_each`): counters of every kind the triggering
+    /// event put (CR 122.6, `EventInfo::counters`), as many of each as it put or one.
     PutEventCounters {
         to: Sel,
         one_each: bool,
@@ -6298,15 +6336,25 @@ impl Effect {
         }
     }
 
+    /// The effects of `v` in order, nested sequences joined into one. One instruction the
+    /// compiler splits ("create a Food token and a Treasure token") stays a sequence of its
+    /// own, and instructions kept apart from such a one stay apart
+    /// (`trigger_timing::join_instructions`).
     pub fn seq(v: Vec<Effect>) -> Effect {
         let mut out = Vec::new();
         for e in v {
             match e {
                 Effect::Noop => {}
+                Effect::Seq(inner)
+                    if inner.len() == 1 || crate::trigger_timing::happens_together(&inner) =>
+                {
+                    out.push(Effect::Seq(inner))
+                }
                 Effect::Seq(inner) => out.extend(inner),
                 other => out.push(other),
             }
         }
+        let mut out = crate::trigger_timing::keep_apart(out);
         match out.len() {
             0 => Effect::Noop,
             1 => out.pop().unwrap(),

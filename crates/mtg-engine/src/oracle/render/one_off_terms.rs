@@ -65,6 +65,9 @@ impl Renderer<'_> {
 
     /// The condition, if it's one this module words.
     pub(crate) fn one_off_condition(&mut self, c: &Condition) -> Option<String> {
+        if let Some(s) = self.cards7_condition(c) {
+            return Some(s);
+        }
         match c {
             // CR 706.5.
             Condition::Custom(n) if n == crate::dice::ROLLED_DOUBLES => {
@@ -414,7 +417,7 @@ impl Renderer<'_> {
         };
         // "Each noncreature, non-Equipment artifact is an Equipment with equip {X} and
         // "Equipped creature gets +X/+0", where X is that artifact's mana value."
-        if let [Modification::AddSubtypes(types), Modification::AddKeywordX(k, Value::ManaValueOf(of)), Modification::AddAbility(a)] =
+        if let [Modification::SetSubtypes(types), Modification::AddKeywordX(k, Value::ManaValueOf(of)), Modification::AddAbility(a)] =
             mods.as_slice()
         {
             if !matches!(of.as_ref(), Sel::Var(v) if *v == vars::AFFECTED) || types.len() != 1 {

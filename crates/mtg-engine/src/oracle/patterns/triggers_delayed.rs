@@ -173,6 +173,19 @@ fn delays() -> Vec<(&'static str, TriggerCond)> {
     ]
 }
 
+/// Whether an instruction creates a delayed triggered ability with an event of its own
+/// ("when it dies this turn, ...", "until end of turn, whenever a creature attacks, ..."):
+/// a time written at its end is when what that ability does happens, not when the ability is
+/// created (CR 603.7).
+pub(crate) fn has_own_event(instruction: &str) -> bool {
+    let event = |s: &str| s.starts_with("when ") || s.starts_with("whenever ");
+    event(instruction)
+        || ["until ", "this turn, "]
+            .iter()
+            .any(|d| instruction.starts_with(d))
+            && instruction.split_once(", ").is_some_and(|(_, r)| event(r))
+}
+
 /// Splits "[effect] [delay]" or "[delay], [effect]".
 pub(crate) fn split_delay(l: &str) -> Option<(TriggerCond, &str)> {
     for (p, t) in delays() {
@@ -180,7 +193,7 @@ pub(crate) fn split_delay(l: &str) -> Option<(TriggerCond, &str)> {
             return Some((t, inner));
         }
         if let Some(inner) = l.strip_suffix(p).and_then(|r| r.strip_suffix(' ')) {
-            return Some((t, inner));
+            return (!has_own_event(inner)).then_some((t, inner));
         }
     }
     None
@@ -367,8 +380,11 @@ fn delayed_trigger(l: &str, b: &mut Builder) -> Option<Effect> {
     if inner.is_empty() || has_object_pronoun(inner) {
         return None;
     }
-    let effect = parse_sentence(inner, b)?;
-    let (stores, effect) = capture(&effect)?;
+    let parsed = parse_sentence(inner, b)?;
+    let (stores, effect) = capture(&parsed)?;
+    // "At the beginning of your next upkeep, gain control of target creature. Untap it.":
+    // the next sentences about it are part of the delayed ability.
+    super::delayed_grammar::name_result(&parsed, b.it.clone(), b);
     let mut seq: Vec<Effect> = now.into_iter().collect();
     seq.extend(stores);
     seq.push(Effect::DelayedTrigger {
@@ -462,6 +478,25 @@ pub fn capture(e: &Effect) -> Option<(Vec<Effect>, Effect)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_time_after_an_event_belongs_to_what_the_event_triggers() {
+        for l in [
+            "draw a card at the beginning of the next end step",
+            "return ~ to its owner's hand at end of combat",
+            "at the beginning of your next upkeep, draw a card",
+        ] {
+            assert!(split_delay(l).is_some(), "{l}");
+        }
+        for l in [
+            "when it dies this turn, draw a card at the beginning of the next end step",
+            "whenever a creature dies this turn, draw a card at the beginning of the next end step",
+            "until end of turn, whenever a creature dies, draw a card at the beginning of the next end step",
+            "this turn, whenever a creature attacks, draw a card at end of combat",
+        ] {
+            assert!(split_delay(l).is_none(), "{l}");
+        }
+    }
 
     #[test]
     fn captures_targets_and_event() {

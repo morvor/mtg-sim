@@ -22,6 +22,7 @@
 //! - plural pronouns never refer to the source itself or to a single object a trigger is
 //!   about ([`plural_referent`]); singular "it" after a group keeps its earlier referent
 //!   ([`singular_it`]);
+//! - after several single targets, a plural pronoun is all of them ([`several_targets`]);
 //! - "those creatures" after "whenever you cast a spell that targets one or more
 //!   creatures" are the spell's targets ([`Filter::TargetOf`]);
 //! - "they" in a "one or more (objects) attack/become blocked/..." trigger are the
@@ -31,8 +32,9 @@
 //! - "creatures blocking it" where "it" isn't the source ([`blocking_it`]).
 
 use crate::ability::*;
-use crate::oracle::effects::Builder;
+use crate::oracle::effects::{named_card_types, Builder};
 use crate::oracle::CompileContext;
+use crate::types::CardType;
 
 /// The members of the group the latest group instruction affected.
 pub const GROUP: Var = vars::USER + 1100;
@@ -217,13 +219,18 @@ pub fn finish(effects: Vec<Effect>, b: &mut Builder, outer: Option<GroupRef>) ->
 /// Removes the group stores from an effect.
 fn strip_group_stores(e: Effect) -> Effect {
     match e {
-        Effect::Seq(v) if v.iter().any(is_group_store) => Effect::seq(
-            v.into_iter()
+        Effect::Seq(v) => {
+            let stores = v.iter().any(is_group_store);
+            let v = v
+                .into_iter()
                 .filter(|x| !is_group_store(x))
-                .map(strip_group_stores)
-                .collect(),
-        ),
-        Effect::Seq(v) => Effect::Seq(v.into_iter().map(strip_group_stores).collect()),
+                .map(|x| crate::trigger_timing::stripped(x, strip_group_stores))
+                .collect();
+            match stores {
+                true => Effect::seq(v),
+                false => Effect::Seq(crate::trigger_timing::keep_apart(v)),
+            }
+        }
         Effect::If {
             cond,
             then,
@@ -395,7 +402,43 @@ pub fn plural_object_ref(s: &str, b: &Builder) -> Option<Option<(Sel, String)>> 
     if !plural_referent(&b.it, b.ctx) {
         return Some(None);
     }
-    Some(Some((b.it.clone(), rest.to_string())))
+    let pronoun = &s[..s.len() - rest.len()];
+    let it = several_targets(pronoun, b).unwrap_or_else(|| b.it.clone());
+    Some(Some((it, rest.to_string())))
+}
+
+/// What a plural pronoun means where "it" is the last of several targets, each a single
+/// object: all of them ("Exile up to one target artifact you control and up to one target
+/// creature you control. Then return them to the battlefield under their owners'
+/// control.", "Until end of turn, target creature gets +3/+3, up to one other target
+/// creature gets +2/+2, ... Those creatures gain vigilance") that its noun can describe
+/// ("those creatures" aren't a target artifact named with them).
+fn several_targets(pronoun: &str, b: &Builder) -> Option<Sel> {
+    let Sel::Target(last) = b.it else {
+        return None;
+    };
+    let single = |t: &TargetSpec| match &t.what {
+        TargetKind::Object(f) if matches!(t.max, Value::Const(1)) => Some(named_card_types(f)),
+        _ => None,
+    };
+    single(b.targets.get(last as usize)?)?;
+    let noun = match pronoun.rsplit(' ').next()? {
+        "creatures" => Some(CardType::Creature),
+        "lands" => Some(CardType::Land),
+        "artifacts" => Some(CardType::Artifact),
+        _ => None,
+    };
+    let all: Vec<Sel> = (0u8..)
+        .zip(&b.targets)
+        .filter(|(_, t)| {
+            single(t).is_some_and(|types| match (types, noun) {
+                (Some(types), Some(noun)) => types.contains(noun),
+                _ => true,
+            })
+        })
+        .map(|(i, _)| Sel::Target(i))
+        .collect();
+    (all.len() > 1).then_some(Sel::Union(all))
 }
 
 /// "them" as a damage recipient that is a player: "Whenever an opponent draws a card, ~

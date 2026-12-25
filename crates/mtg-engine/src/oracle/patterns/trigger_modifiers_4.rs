@@ -48,7 +48,8 @@ fn source_item(s: &str) -> Option<Filter> {
         _ => {}
     }
     let s = s.strip_prefix("a ").or_else(|| s.strip_prefix("an "))?;
-    // "an Equipment attached to it": attached to the source.
+    // "an Equipment attached to it": attached to the source, or to the source as it last
+    // existed when it's what died ("Whenever equipped creature dies", CR 603.10a).
     let (s, attached) = match s.strip_suffix(" attached to it") {
         Some(r) => (r, true),
         None => (s, false),
@@ -59,7 +60,7 @@ fn source_item(s: &str) -> Option<Filter> {
     }
     let mut parts = vec![f, Filter::Permanent];
     if attached {
-        parts.push(Filter::AttachedTo(Box::new(Sel::This)));
+        parts.push(Filter::AttachedToAnyOf(Box::new(Sel::This)));
     }
     Some(Filter::and(parts))
 }

@@ -4,6 +4,7 @@
 //! (item diff-triage-1: costs-diff game seed 2,000,860 offered X = 1 for Empty the Pits).
 
 use crate::r601_audit_common::*;
+use mtg_engine::decision::Decision;
 use mtg_engine::object::{CastMethod, Zone};
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
@@ -104,6 +105,35 @@ fn a_spell_only_delve_after_a_mana_ability_can_pay_for_is_castable() {
 }
 
 #[test]
+fn mana_that_may_be_spent_only_on_some_spells_counts_too() {
+    cr!("106.6", "601.2g", "702.66a");
+    interp!("castability-is-optimistic");
+    // Tasigur, the Golden Fang ({5}{B}): {B} from Delighted Halfling ("{T}: Add one mana of any
+    // color. Spend this mana only to cast a legendary spell, and that spell can't be
+    // countered."), {R}{R} from Tinder Wall ("Sacrifice this creature: Add {R}{R}."), two
+    // cards in the graveyard and then the Wall's. Gurmag Angler ({6}{B}, not legendary) with
+    // one card more is listed as well, but casting it is reversed.
+    for (name, cards, castable) in [
+        ("Tasigur, the Golden Fang", 2, true),
+        ("Gurmag Angler", 3, false),
+    ] {
+        supported(name);
+        let mut t = TestGame::new(2);
+        t.battlefield(P0, "Delighted Halfling");
+        let wall = t.battlefield(P0, "Tinder Wall");
+        for _ in 0..cards {
+            t.graveyard(P0, "Forest");
+        }
+        t.set_step(P0, Step::PrecombatMain);
+        let card = t.hand(P0, name);
+        assert!(can_cast(&mut t, P0, card, CastMethod::Normal), "{name}");
+        assert_eq!(t.cast(P0, card).try_go().is_ok(), castable, "{name}");
+        assert_eq!(t.in_exile("Tinder Wall"), castable, "{name}");
+        assert_eq!(t.on_battlefield(wall), !castable, "{name}");
+    }
+}
+
+#[test]
 fn mana_of_a_chosen_color_is_the_color_the_payment_needs() {
     cr!("601.2g", "601.2h", "702.66a");
     // Lotus Petal: "{T}, Sacrifice this artifact: Add one mana of any color." With five
@@ -130,9 +160,21 @@ fn a_player_who_exiles_nothing_has_the_casting_reversed() {
     let angler = t.hand(P0, "Gurmag Angler");
     t.answer_choose(P0, &[]);
     assert!(t.cast_with(P0, angler, &[]).is_err());
+    // The Vassal had been sacrificed by then: its card was the one delve could exile.
+    let asked = t.asked();
+    let offered: Vec<usize> = asked
+        .iter()
+        .filter_map(|(_, d)| match d {
+            Decision::ChooseEntities { candidates, .. } => Some(candidates.len()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(offered, [1]);
     assert!(t.on_battlefield(vassal));
+    assert!(t.g.player(P0).graveyard.is_empty());
     assert!(t.in_hand(P0, "Gurmag Angler"));
     assert_eq!(t.g.player(P0).mana_pool.total(), 0);
+    assert_eq!(untapped_lands(&t, P0), 4);
 }
 
 #[test]
@@ -212,6 +254,38 @@ fn cast_as_offered(t: &mut TestGame, name: &str) -> ObjectId {
 }
 
 #[test]
+fn a_token_sacrificed_for_mana_isnt_offered_to_delve() {
+    cr!("108.2b", "111.8", "601.2g", "702.66a");
+    // Gurmag Angler ({6}{B}) with two Swamps, the Treasure Strike It Rich made and Blood Vassal:
+    // five mana, and the cards of Strike It Rich and the Vassal. The Treasure is sacrificed
+    // before the Vassal, but a token isn't a card, and can't leave the graveyard.
+    supported("Gurmag Angler");
+    let mut t = TestGame::new(2);
+    t.set_step(P0, Step::PrecombatMain);
+    t.lands(P0, "Mountain", 1);
+    let strike = t.hand(P0, "Strike It Rich");
+    t.cast(P0, strike).go();
+    t.resolve();
+    let treasure = t.named_on_battlefield("Treasure Token")[0];
+    t.lands(P0, "Swamp", 2);
+    let vassal = t.battlefield(P0, "Blood Vassal");
+    let angler = t.hand(P0, "Gurmag Angler");
+    t.cast(P0, angler).go();
+    assert!(!t.on_battlefield(treasure));
+    let offered = t.asked().into_iter().find_map(|(_, d)| match d {
+        Decision::ChooseEntities {
+            prompt, candidates, ..
+        } if prompt.contains("to delve") => Some(candidates),
+        _ => None,
+    });
+    let offered = offered.expect("asked which cards to exile");
+    let name = |e: &Entity| t.g.obj(e.object().unwrap()).name().to_string();
+    let offered: Vec<String> = offered.iter().map(name).collect();
+    assert_eq!(offered, ["Strike It Rich", "Blood Vassal"]);
+    assert_eq!(t.g.obj(t.g.current(vassal)).zone, Zone::Exile);
+}
+
+#[test]
 fn what_counts_a_permanent_makes_its_mana_before_the_permanent_is_sacrificed() {
     cr!("601.2g", "601.2h", "702.66a");
     // Gaea's Cradle: "{T}: Add {G} for each creature you control." With Blood Vassal and one
@@ -241,6 +315,44 @@ fn what_counts_a_permanent_makes_its_mana_before_the_permanent_is_sacrificed() {
 }
 
 #[test]
+fn what_counts_the_cards_makes_its_mana_before_they_are_exiled() {
+    cr!("601.2g", "601.2h", "702.66a");
+    // Deathbloom Ritualist: "{T}: Add X mana of any one color, where X is the number of creature
+    // cards in your graveyard." With three there and three Swamps, that's six mana: one of the
+    // cards pays the rest of Gurmag Angler ({6}{B}), and makes the Ritualist's mana no less.
+    let mut t = TestGame::new(2);
+    let ritualist = t.battlefield(P0, "Deathbloom Ritualist");
+    t.lands(P0, "Swamp", 3);
+    for _ in 0..3 {
+        t.graveyard(P0, "Grizzly Bears");
+    }
+    let spell = cast_as_offered(&mut t, "Gurmag Angler");
+    assert_eq!((mana_spent(&t, spell), t.graveyard_size(P0)), (6, 2));
+    assert!(is_tapped(&t, ritualist));
+}
+
+#[test]
+fn a_filter_that_counts_the_cards_is_activated_before_they_are_exiled() {
+    cr!("601.2g", "601.2h", "605.3a", "702.66a");
+    // Crypt of Agadeem: "{2}, {T}: Add {B} for each black creature card in your graveyard."
+    // Blood Vassal's mana pays the {2}, and the Crypt counts its card and the four there. With a
+    // Swamp that's six mana for Empty the Pits ({X}{X}{B}{B}{B}{B}), and four of the cards pay
+    // the rest of X = 3.
+    let mut t = TestGame::new(2);
+    let crypt = t.battlefield(P0, "Crypt of Agadeem");
+    t.battlefield(P0, "Blood Vassal");
+    t.lands(P0, "Swamp", 1);
+    for _ in 0..4 {
+        t.graveyard(P0, "Vampire Nighthawk");
+    }
+    let spell = cast_as_offered(&mut t, "Empty the Pits");
+    assert_eq!(offered_x_max(&t, P0), Some(3));
+    assert_eq!(x_of(&t, spell), Some(3));
+    assert_eq!((mana_spent(&t, spell), t.graveyard_size(P0)), (6, 1));
+    assert!(is_tapped(&t, crypt));
+}
+
+#[test]
 fn a_permanent_tapped_for_mana_before_the_cards_are_exiled_can_still_be_sacrificed_for_mana() {
     cr!("601.2g", "601.2h", "702.66a");
     ruling!(
@@ -265,7 +377,7 @@ fn a_permanent_tapped_for_mana_before_the_cards_are_exiled_can_still_be_sacrific
 fn delve_exiles_the_card_of_a_permanent_sacrificed_for_mana_not_of_one_exiled_for_it() {
     cr!("601.2g", "601.2h", "702.66a");
     interp!("default-cost-helpers");
-    interp!("source-exiled-or-exerted-for-mana-last");
+    interp!("never-exerted-for-mana-automatically");
     // Ether has "{T}, Exile this artifact: Add {U}. ..." and, a Food with Ragost ("Artifacts you
     // control are Foods in addition to their other types ..."), Ninja Pizza's "{T}, Sacrifice
     // this artifact: Add one mana of any color.". Only its sacrifice puts a card into the

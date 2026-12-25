@@ -144,6 +144,27 @@ fn helios_ones_energy_isnt_mana_and_stays_between_turns() {
     assert_eq!(energy(&t, P0), 1);
 }
 
+/// "{3}, {T}, Pay X {E}, Sacrifice this land: Destroy target nonland permanent with mana value
+/// X.": without energy X is 0, and Elite Vanguard ({W}) is no target for it.
+#[test]
+fn helios_one_needs_a_target_for_the_energy_its_controller_has() {
+    cr!("602.2b", "601.2c", "118.3");
+    let mut t = TestGame::new(2);
+    t.lands(P0, "Wastes", 3);
+    let helios = t.battlefield(P0, "HELIOS One");
+    let vanguard = t.battlefield(P1, "Elite Vanguard");
+    t.set_step(P0, turn::Step::PrecombatMain);
+    let destroy = |t: &mut TestGame| t.activate(P0, helios, 2, &[Entity::Object(vanguard)]);
+    assert!(destroy(&mut t).is_err());
+    assert!(t.on_battlefield(helios));
+    t.g.add_counters(Entity::Player(P0), "energy", 1, None);
+    t.answer(P0, DecisionKind::X, Answer::Number(1));
+    destroy(&mut t).expect("with an energy to pay");
+    t.resolve_all();
+    assert_eq!(energy(&t, P0), 0);
+    assert!(t.in_graveyard(P1, "Elite Vanguard"));
+}
+
 #[test]
 fn paying_energy_removes_counters_and_proliferate_adds_them() {
     cr!("107.14", "118.3", "701.34a");

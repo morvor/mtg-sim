@@ -93,6 +93,24 @@ pub fn played_this_way(g: &Game, id: ObjectId, ctx: &Ctx) -> bool {
     }
 }
 
+/// `Filter::Custom`: the spell that a card the effect's permission is for (one of its targets)
+/// became, whichever permission it was cast with: "You may cast target creature card in a
+/// graveyard this turn. When you cast it this turn, ..." (Havengul Lich) says when you cast
+/// that card, not when you cast it "this way" (register `cast-it-this-turn-any-permission`).
+pub const CAST_FROM_PERMITTED_CARD: &str = "cast_from_permitted_card";
+
+/// Whether the spell `id` was one of `ctx`'s targets before it was cast (CR 400.7h), or was
+/// cast with the permission the effect gave.
+pub fn cast_from_permitted_card(g: &Game, id: ObjectId, ctx: &Ctx) -> bool {
+    let was = g.try_obj(id).and_then(|o| o.prev);
+    was.is_some_and(|w| {
+        ctx.targets
+            .iter()
+            .flatten()
+            .any(|t| *t == Entity::Object(w))
+    }) || played_this_way(g, id, ctx)
+}
+
 /// Whether the static permission `u` records is the one printed in the paragraph of the
 /// triggered ability asking (`ctx.ability_uid`): "each of those triggered abilities is
 /// linked to the static ability" of its paragraph (CR 607.2h), so a rider refers to its
@@ -262,7 +280,7 @@ pub fn allowing(
     chars: &Characteristics,
     land: bool,
 ) -> Vec<CastPermission> {
-    if own_only() {
+    if own_only() || crate::zones::kept_outside(g, card) {
         return vec![];
     }
     let o = g.obj(card);
@@ -431,7 +449,7 @@ fn spell_qualities(f: &Filter) -> Filter {
 /// Whether an effect's permission (not a rule's) may let `p` play `card` from where it is,
 /// whatever it's played as.
 pub fn may_be_permitted(g: &Game, p: PlayerId, card: ObjectId) -> bool {
-    if own_only() {
+    if own_only() || crate::zones::kept_outside(g, card) {
         return false;
     }
     g.play_grants
@@ -493,14 +511,13 @@ pub fn effect_permitted_cards(g: &Game, p: PlayerId) -> Vec<ObjectId> {
                 .collect(),
             ZoneKind::Hand => g.player(p).hand.clone(),
             ZoneKind::Command => g.command.clone(),
-            // The cards the player has outside the game (CR 400.11b) that a Commander
-            // game lets in (CR 903.11a).
+            // The cards the player has outside the game (CR 400.11b).
             ZoneKind::Outside => g
                 .player(p)
                 .sideboard
                 .iter()
                 .copied()
-                .filter(|c| crate::commander_rules::may_bring_in(g, *c, Zone::Stack))
+                .filter(|c| !crate::zones::kept_outside(g, *c))
                 .collect(),
             _ => vec![],
         };
@@ -511,7 +528,11 @@ pub fn effect_permitted_cards(g: &Game, p: PlayerId) -> Vec<ObjectId> {
         }
     }
     for gnt in &g.play_grants {
-        if gnt.player == p && g.is_live(gnt.object) && !out.contains(&gnt.object) {
+        if gnt.player == p
+            && g.is_live(gnt.object)
+            && !out.contains(&gnt.object)
+            && !crate::zones::kept_outside(g, gnt.object)
+        {
             out.push(gnt.object);
         }
     }
@@ -523,6 +544,7 @@ pub fn same_way(a: &CastOption, b: &CastOption) -> bool {
     a.method == b.method
         && a.face == b.face
         && a.tag == b.tag
+        && a.prototyped == b.prototyped
         && a.flash == b.flash
         && a.any_time == b.any_time
         && a.alt_source == b.alt_source

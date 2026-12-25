@@ -66,6 +66,17 @@ impl Renderer<'_> {
             .is_some_and(|t| t.max.as_const() != Some(1))
     }
 
+    /// Whether these are all the ability's targets, several single objects named before.
+    fn all_named_targets(&self, v: &[Sel]) -> bool {
+        v.len() > 1
+            && v.len() == self.targets.len()
+            && v.iter().enumerate().all(|(n, s)| {
+                matches!(s, Sel::Target(i) if *i as usize == n
+                    && self.introduced[n]
+                    && !self.slot_is_player(*i))
+            })
+    }
+
     /// The first mention of target slot `i` ("target creature", "up to two target
     /// creatures"); later mentions are pronouns.
     pub(crate) fn target_phrase(&mut self, i: u8) -> String {
@@ -187,6 +198,11 @@ impl Renderer<'_> {
         let many = count.as_deref().is_some_and(|c| c != "up to one");
         let num = if many { Num::Many } else { Num::One };
         let core = match &t.what {
+            // "target creature with the greatest power among creatures your opponents
+            // control": who controls it is said once.
+            TargetKind::Object(f) if matches!(num, Num::One) => self
+                .extreme_noun(f, &super::nouns::Det::Bare)
+                .unwrap_or_else(|| self.noun(f, num)),
             TargetKind::Object(f) => self.noun(f, num),
             TargetKind::Spell(f) => {
                 let n = self.noun(f, num);
@@ -646,7 +662,7 @@ impl Renderer<'_> {
 
     /// A selection of objects/players.
     pub(crate) fn sel(&mut self, s: &Sel, case: Case) -> String {
-        if let Some(n) = self.names.and_then(|n| n.selection(s)) {
+        if let Some(n) = self.selection_name(s) {
             return decline(n, case);
         }
         if let Some(r) = self.sel_extra(s, case) {
@@ -755,6 +771,7 @@ impl Renderer<'_> {
                     )
                 }
                 vars::CREATED => it(case),
+                vars::IT if self.it_is_me => decline("~it".into(), case),
                 // "a card for each card exiled from their hand this way".
                 crate::search_rules::FROM_HAND => {
                     let v = self.search_verb.unwrap_or("put");
@@ -788,6 +805,7 @@ impl Renderer<'_> {
             {
                 decline("that-object".into(), case)
             }
+            Sel::TriggerObject if self.event_is_mine => decline("~it".into(), case),
             Sel::TriggerObject | Sel::TriggerLki | Sel::TriggerSpell => {
                 self.self_salient = false;
                 self.other_salient = true;
@@ -851,6 +869,14 @@ impl Renderer<'_> {
                 };
                 let c = (**c).clone();
                 self.sel(&c, case)
+            }
+            // "the exiled card" in an ability granted by the effect that exiled it, while it
+            // remains in exile (`granted_captures`).
+            Sel::All(Filter::And(v))
+                if matches!(v.as_slice(), [Filter::In(s), Filter::InZone(ZoneKind::Exile)]
+                    if matches!(s.as_ref(), Sel::Var(x) if *x == crate::granted_captures::CAPTURED_EXILED)) =>
+            {
+                decline("the exiled card".into(), case)
             }
             // The cards exiled with this object that are still in exile: "the exiled card"
             // (an object that exiles one card, as with imprint) or "each card exiled with
@@ -1088,8 +1114,21 @@ impl Renderer<'_> {
                     }) =>
             {
                 let linked = v.iter().find(|p| is_linked_exiled(p)).cloned().unwrap_or(Sel::None);
+                if is_linked_creature(&linked) {
+                    return decline("the exiled creature card".into(), case);
+                }
                 self.sel(&linked, case)
             }
+            // The same, of an ability that exiled the creature card itself (Bioplasm).
+            Sel::Union(v)
+                if matches!(v.as_slice(), [Sel::Var(c), Sel::Matching(x, Filter::InZone(ZoneKind::Exile))]
+                    if *c == crate::zones::COST_EXILED && matches!(x.as_ref(), Sel::Var(i) if *i == vars::IT)) =>
+            {
+                decline("the exiled creature card".into(), case)
+            }
+            // "Exile up to one target artifact you control and up to one target creature you
+            // control. Then return them": every target, each named before.
+            Sel::Union(v) if self.all_named_targets(v) => them(case),
             Sel::Union(v) if self.block_pair_both(v, case).is_some() => {
                 self.block_pair_both(v, case).unwrap_or_default()
             }
@@ -1190,7 +1229,10 @@ impl Renderer<'_> {
                 // "each opponent and each creature and planeswalker they control".
                 if parts.first().is_some_and(|p| p == "each opponent") {
                     for p in parts.iter_mut().skip(1) {
-                        *p = p.replace("your opponents control", "they control");
+                        *p = p.replace(
+                            "your opponents control",
+                            "{alt:they control|your opponents control}",
+                        );
                     }
                 }
                 let joined = join_list(&parts, "and");
@@ -1259,9 +1301,35 @@ impl Renderer<'_> {
         }
     }
 
+    /// Whether "that player" would be another than this owner or controller of an object: the
+    /// text has just named the other of the two ("return target permanent to its owner's hand.
+    /// Then that player discards a card" is its owner), or the object has changed controllers
+    /// ("gain control of target creature an opponent controls. That player ..." is who
+    /// controlled it, not who does).
+    fn that_player_is_another(&self, p: &PlayerRef) -> bool {
+        let (owner, of) = match p {
+            PlayerRef::OwnerOf(s) => (true, s.as_ref()),
+            PlayerRef::ControllerOf(s) => (false, s.as_ref()),
+            _ => return false,
+        };
+        let changed = matches!(of, Sel::Target(i) if self.control_changed.contains(i));
+        let other = |(o, s): &(bool, Sel)| *o != owner && format!("{s:?}") == format!("{of:?}");
+        (changed && !owner) || self.last_player.as_ref().is_some_and(other)
+    }
+
     /// A player reference.
     pub(crate) fn player(&mut self, p: &PlayerRef, case: Case) -> String {
-        if let Some(n) = self.names.and_then(|n| n.player(p)) {
+        let s = self.player_words(p, case);
+        match p {
+            PlayerRef::OwnerOf(of) => self.last_player = Some((true, (**of).clone())),
+            PlayerRef::ControllerOf(of) => self.last_player = Some((false, (**of).clone())),
+            _ => {}
+        }
+        s
+    }
+
+    fn player_words(&mut self, p: &PlayerRef, case: Case) -> String {
+        if let Some(n) = self.player_name(p) {
             return decline(n, case);
         }
         let s = match p {
@@ -1355,6 +1423,7 @@ impl Renderer<'_> {
             // target, no other player the event names).
             PlayerRef::ControllerOf(sel)
                 if matches!(case, Case::Subj)
+                    && !self.that_player_is_another(p)
                     && matches!(
                         sel.as_ref(),
                         Sel::Target(_) | Sel::TriggerObject | Sel::TriggerLki
@@ -1446,6 +1515,7 @@ impl Renderer<'_> {
             // no other player the event names).
             PlayerRef::OwnerOf(sel)
                 if matches!(case, Case::Subj)
+                    && !self.that_player_is_another(p)
                     && matches!(
                         sel.as_ref(),
                         Sel::Target(_) | Sel::TriggerObject | Sel::TriggerLki
@@ -1520,6 +1590,28 @@ impl Renderer<'_> {
                     .unwrap_or(0);
                 self.target_vars[i].2 = true;
                 self.target_vars[i].1.clone()
+            }
+            // "Gain control of target nonland permanent an opponent controls. That opponent
+            // draws three cards."
+            PlayerRef::Var(
+                crate::oracle::patterns::player_before_control_change::CONTROLLED_BEFORE,
+            ) => {
+                let before =
+                    crate::oracle::patterns::player_before_control_change::CONTROLLED_BEFORE;
+                let stored = self.player_vars.iter().rev().find(|(x, _)| *x == before);
+                match stored.map(|(_, p)| p.clone()) {
+                    Some(PlayerRef::ControllerOf(of)) => match *of {
+                        Sel::Target(i)
+                            if self.targets.get(i as usize).is_some_and(|t| {
+                                format!("{:?}", t.what).contains("ControlledBy(Opponent)")
+                            }) =>
+                        {
+                            "{alt:that player|that opponent}".into()
+                        }
+                        _ => "that player".into(),
+                    },
+                    _ => self.gap("a player before a change of control who isn't the controller"),
+                }
             }
             PlayerRef::Var(_) => "that player".into(),
             // The active player: in an attack trigger, the attacking player (CR 506.2).
@@ -1621,7 +1713,7 @@ impl Renderer<'_> {
             PlayerFilter::Opponent => base("opponent"),
             PlayerFilter::NotYou => base("other player"),
             PlayerFilter::You | PlayerFilter::Controller => "you".into(),
-            PlayerFilter::Is(_) => "that player".into(),
+            PlayerFilter::Is(p) => self.that_player(*p),
             PlayerFilter::Monarch => "the monarch".into(),
             PlayerFilter::Defending => "defending player".into(),
             PlayerFilter::Active => "the active player".into(),
@@ -1687,7 +1779,7 @@ impl Renderer<'_> {
             PlayerFilter::Defending => "defending player".into(),
             PlayerFilter::Active => "the active player".into(),
             PlayerFilter::Ref(r) => self.player(r, Case::Obj),
-            PlayerFilter::Is(_) => "that player".into(),
+            PlayerFilter::Is(p) => self.that_player(*p),
             other => {
                 let n = self.player_filter_noun(other, Num::One);
                 with_article(&n)
@@ -1900,6 +1992,20 @@ impl Renderer<'_> {
                 let n = self.noun(f, num);
                 format!("{q} {n}")
             }
+            // "each player who controls the most creatures": as many as the greatest number a
+            // player controls, and one at least.
+            (Cmp::Ge, Value::Max(one, most))
+                if matches!(one.as_ref(), Value::Const(1))
+                    && matches!(most.as_ref(), Value::OverPlayers(AggOp::Max, ..)) =>
+            {
+                let m = self.value(most);
+                let n = self.noun(f, Num::Many);
+                if m == format!("the greatest number of {n} a player controls") {
+                    format!("the most {n}")
+                } else {
+                    format!("at least one of the {n} and at least as many as {m}")
+                }
+            }
             (c, other) => {
                 // "more lands than you": than the number of those the player controls.
                 let conj = |f: &Filter| -> Vec<Filter> {
@@ -1930,11 +2036,6 @@ impl Renderer<'_> {
                 match c {
                     Cmp::Gt => format!("more {n} than {v}"),
                     Cmp::Lt => format!("fewer {n} than {v}"),
-                    // "each player who controls the most creatures": at least as many as
-                    // the greatest number a player controls.
-                    Cmp::Ge if v.starts_with("the greatest number of ") => {
-                        format!("{{alt:at least as many {n} as {v}|the most {n}}}")
-                    }
                     Cmp::Ge => format!("at least as many {n} as {v}"),
                     Cmp::Le => format!("no more {n} than {v}"),
                     Cmp::Eq => format!("the same number of {n} as {v}"),
@@ -1982,7 +2083,16 @@ fn unbounded_choice(filter: &Filter, count: &Value) -> bool {
 
 /// The cards exiled with this object that are still in exile (CR 607.2a).
 fn is_linked_exiled(s: &Sel) -> bool {
-    matches!(s, Sel::All(Filter::And(v)) if v.len() == 2
+    is_linked_creature(s)
+        || matches!(s, Sel::All(Filter::And(v)) if v.len() == 2
         && matches!(&v[0], Filter::In(x) if matches!(x.as_ref(), Sel::Linked))
         && matches!(v[1], Filter::InZone(ZoneKind::Exile)))
+}
+
+/// Of those cards, the creature cards: "the exiled creature card".
+fn is_linked_creature(s: &Sel) -> bool {
+    matches!(s, Sel::All(Filter::And(v)) if v.len() == 3
+        && matches!(&v[0], Filter::In(x) if matches!(x.as_ref(), Sel::Linked))
+        && matches!(v[1], Filter::InZone(ZoneKind::Exile))
+        && matches!(v[2], Filter::Type(CardType::Creature)))
 }

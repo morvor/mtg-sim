@@ -5,7 +5,8 @@
 //!   cast it this turn, ~ gains all activated abilities of that card until end of turn."
 //!   (Havengul Lich), "Until end of turn, whenever you play a land or cast a spell this
 //!   way, ..." (Apple of Eden): a delayed triggered ability (CR 603.7) that triggers only
-//!   for a card played with that permission (`permissions::PermissionUse`);
+//!   for a card played with that permission (`permissions::PermissionUse`), or, for the
+//!   Lich's "cast it", for that card however it's cast;
 //! * after a static permission: "If you cast a creature spell this way, it gains haste
 //!   until end of turn." (Thundermane Dragon) is done as the spell is cast
 //!   (`PlayTerms::on_cast`); "When you cast an Equipment spell this way, it gains
@@ -19,7 +20,7 @@ use crate::ability::*;
 use crate::oracle::effects::{parse_effect_text, Builder};
 use crate::oracle::phrases::{end, parse_object_phrase};
 use crate::oracle::CompileContext;
-use crate::permissions::PLAYED_THIS_WAY;
+use crate::permissions::{CAST_FROM_PERMITTED_CARD, PLAYED_THIS_WAY};
 
 fn this_way() -> Filter {
     Filter::Custom(PLAYED_THIS_WAY.into())
@@ -82,7 +83,12 @@ fn this_way_trigger(l: &str) -> Option<(TriggerCond, bool, &str)> {
         "you play a land or cast a spell this way" => {
             (TriggerCond::AnyOf(vec![spell(Filter::Card), land()]), !once)
         }
-        "you cast it this turn" | "you cast that card this turn" => (spell(Filter::Any), true),
+        // (Not "this way": whichever permission it's cast with.)
+        "you cast it this turn" | "you cast that card this turn" => {
+            let filter = Filter::Custom(CAST_FROM_PERMITTED_CARD.into());
+            let who = PlayerRel::You;
+            (TriggerCond::CastSpell { who, filter }, true)
+        }
         _ => {
             let r = event.strip_prefix("you cast ")?.strip_suffix(" this way")?;
             (spell(spell_kind(r)?), !once)
@@ -94,6 +100,24 @@ fn this_way_trigger(l: &str) -> Option<(TriggerCond, bool, &str)> {
     Some((cond, once, x))
 }
 
+/// "... gains all activated abilities of that card": the card the permission is for, as it
+/// existed in the zone it was cast from (Havengul Lich's ruling), not the spell.
+fn abilities_of_the_card(e: &mut Effect) {
+    match e {
+        Effect::Seq(v) => v.iter_mut().for_each(abilities_of_the_card),
+        Effect::Modify { mods, .. } => {
+            for m in mods {
+                if let Modification::AddAbilitiesOf { from, .. } = m {
+                    if matches!(**from, Sel::TriggerObject) {
+                        *from = Box::new(Sel::Before(Box::new(Sel::TriggerObject)));
+                    }
+                }
+            }
+        }
+        _ => {}
+    }
+}
+
 /// After an effect that gives a permission to play cards.
 fn f_when_played_this_way(l: &str, prev: &mut Effect, b: &mut Builder) -> bool {
     if !matches!(last(prev), Effect::GrantPlayPermission { .. }) {
@@ -102,9 +126,10 @@ fn f_when_played_this_way(l: &str, prev: &mut Effect, b: &mut Builder) -> bool {
     let Some((trigger, once, x)) = this_way_trigger(end(l).trim()) else {
         return false;
     };
-    let Some(body) = body_about(x, b, Sel::TriggerObject) else {
+    let Some(mut body) = body_about(x, b, Sel::TriggerObject) else {
         return false;
     };
+    abilities_of_the_card(&mut body.effect);
     let e = Effect::DelayedTrigger {
         trigger,
         body: Box::new(body),

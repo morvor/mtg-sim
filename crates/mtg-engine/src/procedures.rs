@@ -150,6 +150,15 @@ pub enum Procedure {
     /// exception's additional part (CR 707.9e) giving the copy effect the permanent enters
     /// with this duration (`copy_rules::apply_copy_extras`); elsewhere it does nothing.
     CopyEffectLasts(Duration),
+    /// "For each of those permanents, choose a different opponent." and, with
+    /// `gain_control`, "Each opponent gains control of the permanent for which they were
+    /// chosen.": the controller makes every choice, then the control changes happen at the
+    /// same time (CR 608.2e–f). With fewer permanents than opponents, some aren't chosen.
+    OpponentForEach { what: Sel, gain_control: bool },
+    /// "For each player, you may cast a card that player milled this way without paying
+    /// its mana cost.": at most one of each player's cards among `from`, one at a time in
+    /// the order the caster chooses (CR 608.2g).
+    CastOneOfEachPlayers { from: Sel },
 }
 
 impl Procedure {
@@ -223,6 +232,10 @@ pub fn perform(g: &mut Game, p: &Procedure, ctx: &mut Ctx) {
         Procedure::EnterAsCopyOfOneExiled { what, counter } => {
             enter_as_copy_of_one_exiled(g, what, counter, ctx)
         }
+        Procedure::OpponentForEach { what, gain_control } => {
+            opponent_for_each(g, what, *gain_control, ctx)
+        }
+        Procedure::CastOneOfEachPlayers { from } => cast_one_of_each_players(g, from, ctx),
         // Applied by `copy_rules::apply_copy_extras`, which knows the copy effect.
         Procedure::CopyEffectLasts(_) => {}
     }
@@ -553,6 +566,107 @@ fn different_players(g: &mut Game, steps: &[(String, Effect)], ctx: &mut Ctx) {
     }
 }
 
+/// The cards [`Procedure::CastOneOfEachPlayers`] still offers, and the one chosen (or the
+/// permanent [`Procedure::OpponentForEach`] is giving away).
+const OFFERED: Var = vars::USER + 62_002;
+const OFFERED_CHOICE: Var = vars::USER + 62_003;
+
+fn opponent_for_each(g: &mut Game, what: &Sel, gain_control: bool, ctx: &mut Ctx) {
+    let you = ctx.controller;
+    let permanents = g.resolve_objects(what, ctx);
+    let mut left: Vec<PlayerId> = g.opponents(you);
+    let mut chosen: Vec<(ObjectId, PlayerId)> = Vec::new();
+    for o in permanents {
+        if !g.is_live(o) || g.obj(o).zone != Zone::Battlefield {
+            continue;
+        }
+        let prompt = format!("Choose an opponent for {}", g.describe(o));
+        let Some(p) = crate::choosing_opponent::pick(g, you, ctx.source, &left, &prompt, false)
+        else {
+            break;
+        };
+        g.log(|g| format!("{you} chooses {p} for {}", g.describe(o)));
+        left.retain(|q| *q != p);
+        chosen.push((o, p));
+    }
+    if !gain_control {
+        return;
+    }
+    let grants: Vec<_> = chosen
+        .into_iter()
+        .filter_map(|(o, p)| {
+            ctx.set_var(OFFERED, vec![Entity::Object(o)]);
+            crate::control_change::plan_gain_control(
+                g,
+                &Sel::Var(OFFERED),
+                &PlayerRef::Player(p),
+                &Duration::Permanent,
+                ctx,
+            )
+        })
+        .collect();
+    ctx.vars.remove(&OFFERED);
+    for grant in &grants {
+        crate::control_change::apply(g, grant, ctx);
+    }
+    g.recompute();
+}
+
+fn cast_one_of_each_players(g: &mut Game, from: &Sel, ctx: &mut Ctx) {
+    let mut left = g.resolve_objects(from, ctx);
+    let mut any = false;
+    // One spell at a time: which card to cast next is chosen once the last spell is on the
+    // stack (it may be a target of the next one).
+    while !left.is_empty() {
+        ctx.set_var(OFFERED, left.iter().map(|o| Entity::Object(*o)).collect());
+        ctx.set_var(OFFERED_CHOICE, Vec::new());
+        // Milled cards that went to another public zone than the graveyard can still be
+        // found (CR 701.17c).
+        let zones = [ZoneKind::Graveyard, ZoneKind::Exile];
+        g.exec(
+            &Effect::CastCard {
+                who: PlayerRef::You,
+                what: Sel::Choose {
+                    chooser: PlayerRef::You,
+                    filter: Filter::and(vec![
+                        Filter::In(Box::new(Sel::Var(OFFERED))),
+                        Filter::Or(zones.into_iter().map(Filter::InZone).collect()),
+                        Filter::not(Filter::Type(CardType::Land)),
+                    ]),
+                    count: Value::c(1),
+                    up_to: true,
+                    store: Some(OFFERED_CHOICE),
+                },
+                free: true,
+                optional: false,
+            },
+            ctx,
+        );
+        let Some(card) = ctx
+            .vars
+            .get(&OFFERED_CHOICE)
+            .and_then(|v| v.first())
+            .and_then(|e| e.object())
+        else {
+            break;
+        };
+        if ctx.prev_happened {
+            any = true;
+            let owner = g.obj(card).owner;
+            left.retain(|o| g.obj(*o).owner != owner);
+        } else {
+            // It couldn't be cast: another of that player's cards may be.
+            left.retain(|o| *o != card);
+        }
+        if g.result.is_some() || !g.player(ctx.controller).in_game() {
+            break;
+        }
+    }
+    ctx.vars.remove(&OFFERED);
+    ctx.vars.remove(&OFFERED_CHOICE);
+    ctx.prev_happened = any;
+}
+
 /// The card `c` of a library as the object it is now that others above it may have left (CR
 /// 401.6).
 fn now(g: &mut Game, c: ObjectId) -> ObjectId {
@@ -853,12 +967,15 @@ fn fight_different(g: &mut Game, fighters: &Sel, prey: Vec<Entity>, ctx: &mut Ct
         }
     }
     // CR 701.14a-b: each deals damage equal to its power to the other, all at once; a
-    // fight with a creature that isn't on the battlefield deals no damage.
+    // fight with a creature that isn't on the battlefield deals no damage, and neither
+    // fights.
     let mut events = Vec::new();
+    let mut fought = Vec::new();
     for (t, c) in pairs {
         if !on_battlefield_creature(g, t) || !on_battlefield_creature(g, c) {
             continue;
         }
+        fought.extend([t, c]);
         let (pt, pc) = (
             g.obj(t).power().max(0) as u32,
             g.obj(c).power().max(0) as u32,
@@ -873,6 +990,7 @@ fn fight_different(g: &mut Game, fighters: &Sel, prey: Vec<Entity>, ctx: &mut Ct
     if !events.is_empty() {
         g.deal_damage_batch(events, false);
     }
+    g.emit_fought(&fought);
 }
 
 fn exile_top_then_damage_each(g: &mut Game, ctx: &mut Ctx) {

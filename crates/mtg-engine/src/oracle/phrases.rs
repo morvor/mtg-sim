@@ -386,7 +386,21 @@ fn two_phrases_same_head(s: &str) -> Option<(Filter, bool, &str)> {
     if np.contains(" or ") {
         return None;
     }
-    let (a, b) = (format!("{left} {tail}"), format!("{np} {tail}"));
+    // "a Doctor spell or creature spell with doctor's companion": what the second phrase's
+    // objects have ("with ...") is said of them alone, what follows it of both.
+    let after_own = tail.strip_prefix("with").and_then(|_| {
+        let (second, _, _) = parse_object_phrase(&np)?;
+        let (_, r) = parse_stat_suffix(&tail)
+            .or_else(|| parse_with_suffix(&tail))
+            .or_else(|| {
+                super::patterns::filter_suffix_patterns()
+                    .iter()
+                    .find_map(|p| (p.parse)(&tail, &second))
+            })?;
+        Some(r.trim_start().to_string())
+    });
+    let shared = after_own.as_deref().unwrap_or(&tail);
+    let (a, b) = (format!("{left} {shared}"), format!("{np} {tail}"));
     let (f1, plural1, rest1) = parse_object_phrase(&a)?;
     let (f2, plural2, rest2) = parse_object_phrase(&b)?;
     if rest1.trim() != rest2.trim() {
@@ -754,12 +768,17 @@ pub fn parse_object_phrase(s: &str) -> Option<(Filter, bool, &str)> {
             }
             // "Saga or enchantment creature", "Vehicle or artifact creature": a subtype
             // that isn't a creature type isn't narrowed by "creature" (no Saga is a
-            // creature); it is an alternative of its own.
+            // creature); it is an alternative of its own. One right before "creature"
+            // is: "Officers, Pilots, and Spacecraft creatures" are Spacecraft that are
+            // creatures (a Spacecraft not yet one isn't among them).
+            let foreign_type =
+                |h: &Filter| matches!(h, Filter::Subtype(st) if !is_creature_type(st));
             let (foreign, group): (Vec<Filter>, Vec<Filter>) =
-                if matches!(nf, Filter::Type(CardType::Creature)) && group.len() > 1 {
-                    group
-                        .into_iter()
-                        .partition(|h| matches!(h, Filter::Subtype(st) if !is_creature_type(st)))
+                if matches!(nf, Filter::Type(CardType::Creature))
+                    && group.len() > 1
+                    && !group.last().is_some_and(foreign_type)
+                {
+                    group.into_iter().partition(foreign_type)
                 } else {
                     (vec![], group)
                 };
@@ -799,8 +818,11 @@ pub fn parse_object_phrase(s: &str) -> Option<(Filter, bool, &str)> {
             let cw2 = cw.trim_end_matches(',');
             if matches!(cw2, "card" | "cards")
                 && matches!(heads.last(), Some(Filter::And(v)) if v.len() == 2
-                    // "Dragon creature card", "artifact creature card".
-                    && matches!(v[0], Filter::Subtype(_) | Filter::Type(_))
+                    // "Dragon creature card", "artifact creature card", "Klingon or Warrior
+                    // creature card" (the type goes with every subtype of the list).
+                    && (matches!(v[0], Filter::Subtype(_) | Filter::Type(_))
+                        || matches!(&v[0], Filter::Or(o)
+                            if o.iter().all(|x| matches!(x, Filter::Subtype(_)))))
                     && matches!(v[1], Filter::Type(_)))
             {
                 if cw2 == "cards" {

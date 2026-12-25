@@ -4,6 +4,7 @@
 //! several stacks chooses the stack for their spells (CR 807.5b).
 
 use super::r800_common::*;
+use super::r807_grand_melee::trigger_source;
 use mtg_engine::ability::*;
 use mtg_engine::decision::{Action, Answer, Decision};
 use mtg_engine::game::GameConfig;
@@ -317,6 +318,43 @@ fn a_marker_holders_extra_turn_can_be_skipped() {
 }
 
 #[test]
+fn a_marker_holder_may_skip_their_turn_with_time_vault() {
+    cr!("807.4c", "614.1b", "614.10");
+    // "If you would begin your turn while this artifact is tapped, you may skip that turn
+    // instead. If you do, untap this artifact.": P1's turn, as the marker reaches them.
+    for skip in [true, false] {
+        let mut t = gm(10);
+        let vault = t.battlefield(P1, "Time Vault");
+        t.g.tap(vault);
+        t.answer_yes(P1, skip);
+        let mut p1_turn = false;
+        assert!(t.g.run_until(60_000, |g| {
+            p1_turn |= g.turn.active == P1;
+            g.turn.active == P2 && g.turn.step == Step::Draw
+        }));
+        assert_eq!(p1_turn, !skip);
+        assert_eq!(t.obj_now(vault).tapped, !skip);
+    }
+}
+
+#[test]
+fn a_table_that_skips_every_turn_still_goes_on() {
+    cr!("807.4c", "614.10");
+    // Two players, one marker, a tapped Time Vault each, and both always skip: Time Vault untaps
+    // only as a turn begins, so a limit ends it.
+    let mut t = gm(2);
+    for p in [P0, P1] {
+        let vault = t.battlefield(p, "Time Vault");
+        t.g.tap(vault);
+        for _ in 0..200 {
+            t.answer_yes(p, true);
+        }
+    }
+    let turn = t.g.turn.number;
+    assert!(t.g.run_until(60_000, |g| g.turn.number > turn));
+}
+
+#[test]
 fn an_extra_turn_before_the_next_turn_can_be_skipped() {
     cr!("807.4j", "614.10");
     // Time Warp gives P1 (no marker) an extra turn; P2's Stranglehold skips it, and P1
@@ -364,6 +402,38 @@ fn two_stacks() -> TestGame {
     t.g.turn.stage = Stage::Priority;
     t.g.turn.priority = Some(P2);
     t
+}
+
+/// Bomb Squad: "Whenever a creature has four or more fuse counters on it, ..." With Delney,
+/// Streetwise Lookout it triggers twice, and P2 puts one ability on each stack.
+#[test]
+fn a_state_trigger_on_two_stacks_waits_until_it_has_left_both() {
+    cr!("603.2d", "603.8", "807.5", "807.5b");
+    interp!("state-trigger-one-at-a-time");
+    let mut t = two_stacks();
+    let squad = t.battlefield(P2, "Bomb Squad");
+    t.battlefield(P2, "Delney, Streetwise Lookout");
+    let [wurm, giant] = ["Craw Wurm", "Hill Giant"].map(|c| t.battlefield(P1, c));
+    t.answer(P2, DecisionKind::Option, Answer::Index(0));
+    t.answer(P2, DecisionKind::Option, Answer::Index(1));
+    t.g.add_counters(Entity::Object(wurm), "fuse", 4, None);
+    t.settle();
+    let abilities = |t: &TestGame| {
+        let sources = t.g.stack.iter().map(|s| trigger_source(&t.g, *s));
+        sources.filter(|s| *s == Some(squad)).count()
+    };
+    assert_eq!(abilities(&t), 1);
+    t.g.add_counters(Entity::Object(giant), "fuse", 4, None);
+    // The one on the first marker's stack resolves; the other still waits on the second's.
+    t.resolve();
+    assert!(t.in_graveyard(P1, "Craw Wurm"));
+    assert_eq!(abilities(&t), 0);
+    grand_melee::switch_to(&mut t.g, 1);
+    assert_eq!(abilities(&t), 1);
+    // That one resolves too: now the ability triggers for the Giant.
+    t.resolve();
+    assert!(t.on_battlefield(giant));
+    assert_eq!(abilities(&t), 2);
 }
 
 fn chose_stack(t: &TestGame) -> bool {

@@ -95,6 +95,39 @@ impl Renderer<'_> {
                 }
             }
         }
+        // "If you don't draw a card this way", "if you draw one or more cards this way".
+        if let Condition::Compare(v, cmp, Value::Const(n)) = c {
+            if crate::draw_rules::as_drew_this_way(v) == Some(PlayerRel::You) {
+                match (cmp, n) {
+                    (Cmp::Eq, 0) => {
+                        return Some(
+                            "you {alt:don't draw a card|didn't draw cards} this way".into(),
+                        )
+                    }
+                    (Cmp::Ge, 1) => {
+                        return Some("you draw {alt:one or more cards|a card} this way".into())
+                    }
+                    (Cmp::Ge, n) => {
+                        return Some(format!(
+                            "you draw {} or more cards this way",
+                            number_word(*n)
+                        ))
+                    }
+                    _ => {}
+                }
+            }
+        }
+        // "if it has greater power than ~".
+        if let Condition::Compare(Value::PowerOf(a), Cmp::Gt, Value::PowerOf(b)) = c {
+            if matches!(b.as_ref(), Sel::This) && !matches!(a.as_ref(), Sel::This) {
+                let subj = self.sel(a, super::players::Case::Subj);
+                let poss = super::players::decline(subj.clone(), super::players::Case::Poss);
+                let me = self.me();
+                return Some(format!(
+                    "{{alt:{poss} power is greater than {me}'s power|{subj} has greater power than {me}}}"
+                ));
+            }
+        }
         // "if it has greater power or toughness than ~": its power is greater than ~'s
         // or its toughness is greater than ~'s (both said of the same object, which
         // naming ~ for the comparison doesn't make "that creature").

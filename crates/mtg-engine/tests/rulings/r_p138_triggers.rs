@@ -298,6 +298,7 @@ fn nefarox_trigger_resolves_before_blockers() {
 #[test]
 fn ruthless_deathfang_triggers_on_any_sacrifice_but_not_the_legend_rule() {
     cr!("704.5j", "701.21a", "603.10a");
+    rulesguru!(3177);
     ruling!(
         "Ruthless Deathfang",
         "Notably, the “legend rule” does not cause any permanents to be sacrificed. They are simply put into their owners' graveyards."

@@ -135,7 +135,10 @@ fn unpaid(sl: &[Slot], other: &[ManaSymbol], assign: &[Option<usize>]) -> ManaCo
     if generic > 0 {
         symbols.insert(0, ManaSymbol::Generic(generic));
     }
-    ManaCost { symbols }
+    ManaCost {
+        symbols,
+        x_reduced: 0,
+    }
 }
 
 /// The indices of `items`, those of alike ones together.

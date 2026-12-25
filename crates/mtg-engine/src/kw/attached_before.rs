@@ -38,7 +38,7 @@ impl KeywordRules for AttachedBefore {
     fn custom_filter(&self, g: &Game, name: &str, id: ObjectId, ctx: &Ctx) -> Option<bool> {
         if let Some(v) = name.strip_prefix(WAS_IN_VAR) {
             let v: crate::ability::Var = v.parse().ok()?;
-            let prev = crate::merge::left_as(g, id);
+            let prev = g.obj(id).prev;
             return Some(prev.is_some_and(|p| {
                 ctx.vars
                     .get(&v)

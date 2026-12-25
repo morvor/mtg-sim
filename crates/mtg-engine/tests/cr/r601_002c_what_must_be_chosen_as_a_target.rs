@@ -12,7 +12,7 @@ use mtg_engine::turn::Step;
 use mtg_engine::*;
 use std::collections::BTreeSet;
 
-const GUARD: &str = "Coalition Honor Guard";
+pub(crate) const GUARD: &str = "Coalition Honor Guard";
 
 /// Each player's permanents (the first player's entered first), `lands` of P0, and `spell` in P0's hand.
 pub(crate) fn board(
@@ -64,7 +64,7 @@ fn one_flagbearer_among_the_targets_of_all_the_modes_is_enough() {
     // Dromoka's Command: "Put a +1/+1 counter on target creature. / Target creature you control
     // fights target creature you don't control."
     cr!("601.2c", "700.2");
-    interp!("flagbearer-among-the-announced-number");
+    interp!("flagbearer-must-be-chosen-whatever-the-number");
     let mine: &[&str] = &["Grizzly Bears", "Craw Wurm"];
     let theirs: &[&str] = &[GUARD, "Hill Giant"];
     let lands = [("Forest", 1), ("Plains", 1)];
@@ -76,11 +76,11 @@ fn one_flagbearer_among_the_targets_of_all_the_modes_is_enough() {
             ["Grizzly Bears", "Craw Wurm", GUARD],
         ),
         (GUARD, "Hill Giant", [GUARD, "Craw Wurm", "Hill Giant"]),
-        // It's no target: it takes the place of one, the first that it can.
+        // It's no target yet, so the last one that it can be has to be it.
         (
             "Grizzly Bears",
             "Hill Giant",
-            [GUARD, "Craw Wurm", "Hill Giant"],
+            ["Grizzly Bears", "Craw Wurm", GUARD],
         ),
     ] {
         let (mut t, c) = board(&[mine, theirs], &lands, "Dromoka's Command");
@@ -95,7 +95,7 @@ fn one_flagbearer_among_the_targets_of_all_the_modes_is_enough() {
 #[test]
 fn targets_another_player_or_chance_chooses_neednt_be_flagbearers() {
     cr!("601.2c", "602.2b");
-    interp!("flagbearer-among-the-announced-number");
+    interp!("flagbearer-must-be-chosen-whatever-the-number");
     ruling!(
         "Enroll in the Coalition",
         "If a player chooses targets for another player’s spell or ability, or if targets are chosen randomly, they don’t have to target a Flagbearer."
@@ -125,8 +125,8 @@ fn targets_another_player_or_chance_chooses_neednt_be_flagbearers() {
 fn the_other_target_is_one_that_goes_with_the_flagbearer() {
     // Mutiny: "Target creature an opponent controls deals damage equal to its power to another
     // target creature that player controls."
-    cr!("601.2c", "115.3");
-    interp!("flagbearer-among-the-announced-number");
+    cr!("601.2c");
+    interp!("flagbearer-must-be-chosen-whatever-the-number");
     let p1: &[&str] = &["Grizzly Bears", "Hill Giant"];
     let p2: &[&str] = &[GUARD, "Craw Wurm"];
     let (mut t, c) = board(&[&[], p1, p2], &[("Mountain", 1)], "Mutiny");
@@ -200,28 +200,39 @@ fn the_flagbearer_and_its_partner_change_as_few_targets_as_can_be() {
     // Bioshift: "Move any number of +1/+1 counters from target creature onto another target
     // creature with the same controller."
     cr!("601.2c", "115.3");
-    interp!("flagbearer-among-the-announced-number");
+    interp!("flagbearer-must-be-chosen-whatever-the-number");
     let p1: &[&str] = &["Grizzly Bears", "Hill Giant"];
-    let p2: &[&str] = &[GUARD, "Craw Wurm"];
+    let p2: &[&str] = &["Craw Wurm", GUARD];
     let (mut t, c) = board(&[&[], p1, p2], &[("Island", 1)], "Bioshift");
     let [bears, giant] = ["Grizzly Bears", "Hill Giant"].map(|n| of(&t, P1, n));
     t.cast(P0, c).target(bears).target(giant).go();
     assert_eq!(names(&t), [GUARD, "Craw Wurm"]);
-    // Mutiny, with a Flagbearer of each player: P1's goes with a target already chosen.
-    let (mut t, c) = board(&[&[], &[], p2], &[("Mountain", 1)], "Mutiny");
-    for n in ["Grizzly Bears", "Hill Giant", "Standard Bearer"] {
-        t.battlefield(P1, n);
+    // (After it, the Craw Wurm is offered as the first: the Guard can be the second then.)
+    let first = t.asked().into_iter().find_map(|(_, d)| match d {
+        Decision::ChooseTargets { candidates, .. } => Some(candidates),
+        _ => None,
+    });
+    let theirs = [GUARD, "Craw Wurm"].map(|n| of(&t, P2, n));
+    assert_eq!(first.unwrap(), theirs);
+    // With a Flagbearer of each player, P1's goes with the target chosen first. Mutiny: "Target
+    // creature an opponent controls deals damage equal to its power to another target creature
+    // that player controls."
+    for (spell, land) in [("Bioshift", "Island"), ("Mutiny", "Mountain")] {
+        let (mut t, c) = board(&[&[], &[], p2], &[(land, 1)], spell);
+        for n in ["Grizzly Bears", "Hill Giant", "Standard Bearer"] {
+            t.battlefield(P1, n);
+        }
+        let [bears, giant] = ["Grizzly Bears", "Hill Giant"].map(|n| of(&t, P1, n));
+        t.cast(P0, c).target(bears).target(giant).go();
+        assert_eq!(names(&t), ["Grizzly Bears", "Standard Bearer"], "{spell}");
     }
-    let [bears, giant] = ["Grizzly Bears", "Hill Giant"].map(|n| of(&t, P1, n));
-    t.cast(P0, c).target(bears).target(giant).go();
-    assert_eq!(names(&t), ["Standard Bearer", "Hill Giant"]);
 }
 
 #[test]
 fn a_flagbearer_the_spell_can_be_paid_for_with_takes_the_targets_place() {
     // P1's costs {1} more with Callaphe, P2's doesn't.
     cr!("601.2c", "601.2f", "601.2h");
-    interp!("flagbearer-among-the-announced-number");
+    interp!("flagbearer-must-be-chosen-whatever-the-number");
     interp!("unaffordable-choices-arent-offered");
     let p1: &[&str] = &[GUARD, "Callaphe, Beloved of the Sea"];
     let players = [&["Grizzly Bears"][..], p1, &[GUARD]];
@@ -235,7 +246,7 @@ fn a_flagbearer_the_spell_can_be_paid_for_with_takes_the_targets_place() {
 fn damage_is_divided_among_the_targets_with_the_flagbearer() {
     // Forked Bolt: "Forked Bolt deals 2 damage divided as you choose among one or two targets."
     cr!("601.2c", "601.2d");
-    interp!("flagbearer-among-the-announced-number");
+    interp!("flagbearer-must-be-chosen-whatever-the-number");
     let p1: &[&str] = &["Grizzly Bears", "Hill Giant", GUARD];
     let (mut t, c) = board(&[&[], p1], &[("Mountain", 1)], "Forked Bolt");
     let [bears, giant] = ["Grizzly Bears", "Hill Giant"].map(|n| of(&t, P1, n));
@@ -263,4 +274,177 @@ fn an_ability_targets_a_flagbearer_too() {
         t.activate(P0, blade, 0, &[]).unwrap();
         assert_eq!(names(&t), [expected], "vs {theirs}");
     }
+}
+
+/// The fewest and the most targets asked for, question by question.
+pub(crate) fn numbers(t: &TestGame) -> Vec<(u32, u32)> {
+    let asked = t.asked().into_iter();
+    let number = |(_, d)| match d {
+        Decision::ChooseTargets { min, max, .. } => Some((min, max)),
+        _ => None,
+    };
+    asked.filter_map(number).collect()
+}
+
+#[test]
+fn a_flagbearer_is_one_more_target_where_there_is_room() {
+    cr!("601.2c", "115.6");
+    interp!("flagbearer-must-be-chosen-whatever-the-number");
+    // "Any number of target creatures", strive ("costs {2}{W} more to cast for each target
+    // beyond the first"): Ajani's Presence.
+    let mine: &[&str] = &["Grizzly Bears"];
+    let theirs: &[&str] = &[GUARD, "Hill Giant"];
+    let (mut t, c) = board(&[mine, theirs], &[("Plains", 4)], "Ajani's Presence");
+    t.answer_targets(P0, &[]);
+    t.cast(P0, c).go();
+    assert_eq!(names(&t), [GUARD]);
+    assert_eq!(numbers(&t), [(1, 2)]);
+    let (mut t, c) = board(&[mine, theirs], &[("Plains", 4)], "Ajani's Presence");
+    let both = [of(&t, P0, "Grizzly Bears"), of(&t, P1, GUARD)];
+    t.answer_targets(P0, &both);
+    t.cast(P0, c).go();
+    assert_eq!(chosen(&t), [both]);
+    // Damage divided among any number of targets (Rolling Thunder {X}{R}{R}): none of it can't
+    // be dealt, the Flagbearer is dealt all of it.
+    let (mut t, c) = board(&[mine, theirs], &[("Mountain", 4)], "Rolling Thunder");
+    t.answer_targets(P0, &[]);
+    t.cast(P0, c).x(2).go();
+    assert_eq!(names(&t), [GUARD]);
+    let guard = of(&t, P1, GUARD).object().unwrap();
+    t.resolve_all();
+    assert_eq!(t.obj_now(guard).damage, 2);
+    // Several slots, only one of which a Flagbearer could be in. Chaotic Transformation: "Exile
+    // up to one target artifact, up to one target creature, up to one target enchantment, ..."
+    let mine: &[&str] = &["Bonesplitter"];
+    let lands = [("Mountain", 6)];
+    let (mut t, c) = board(&[mine, theirs], &lands, "Chaotic Transformation");
+    for _ in 0..5 {
+        t.answer_targets(P0, &[]);
+    }
+    t.cast(P0, c).go();
+    assert_eq!(names(&t), [GUARD]);
+    // (The artifact, the creature, then the lands.)
+    assert_eq!(numbers(&t), [(0, 1), (1, 1), (0, 1)]);
+}
+
+#[test]
+fn an_abilitys_up_to_one_target_is_a_flagbearer() {
+    // Teferi, Time Raveler: "-3: Return up to one target artifact, creature, or enchantment to
+    // its owner's hand. Draw a card."
+    cr!("601.2c", "602.2b", "115.6");
+    interp!("flagbearer-must-be-chosen-whatever-the-number");
+    for (theirs, expected) in [(GUARD, &[GUARD][..]), ("Hill Giant", &[])] {
+        let (mut t, _) = board(&[&["Teferi, Time Raveler"], &[theirs]], &[], "Memnite");
+        let teferi = of(&t, P0, "Teferi, Time Raveler").object().unwrap();
+        t.answer_targets(P0, &[]);
+        t.activate(P0, teferi, 1, &[]).unwrap();
+        assert_eq!(names(&t), expected);
+        assert_eq!(numbers(&t), [(expected.len() as u32, 1)]);
+    }
+}
+
+#[test]
+fn a_flagbearer_is_among_the_targets_chosen_for_each_player() {
+    // Mass Mutiny: "For each opponent, gain control of up to one target creature that player
+    // controls until end of turn."
+    cr!("601.2c", "115.6", "608.2b");
+    interp!("flagbearer-must-be-chosen-whatever-the-number");
+    let p1: &[&str] = &["Grizzly Bears", GUARD];
+    let p2: &[&str] = &["Hill Giant"];
+    for (wanted, expected) in [
+        (None, &[GUARD][..]),
+        (Some((P1, "Grizzly Bears")), &[GUARD]),
+        (Some((P2, "Hill Giant")), &[GUARD, "Hill Giant"]),
+    ] {
+        let (mut t, c) = board(&[&[], p1, p2], &[("Mountain", 5)], "Mass Mutiny");
+        for p in [P1, P2] {
+            let v = wanted.filter(|(q, _)| *q == p).map(|(q, n)| of(&t, q, n));
+            t.answer_targets(P0, v.as_slice());
+        }
+        t.cast(P0, c).go();
+        let mut among = names(&t);
+        among.sort();
+        assert_eq!(among, expected, "{wanted:?}");
+        // One for P1, up to one for P2.
+        assert_eq!(numbers(&t), [(1, 1), (0, 1)]);
+        t.resolve_all();
+        let guard = t.named_on_battlefield(GUARD)[0];
+        assert_eq!(t.g.obj(guard).controller, P0);
+    }
+    // P2 has the Flagbearer: one for each of them is still up to the player.
+    let (mut t, c) = board(&[&[], p2, &[GUARD]], &[("Mountain", 5)], "Mass Mutiny");
+    t.answer_targets(P0, &[]);
+    t.answer_targets(P0, &[]);
+    t.cast(P0, c).go();
+    assert_eq!(names(&t), [GUARD]);
+    assert_eq!(numbers(&t), [(0, 1), (1, 1)]);
+}
+
+#[test]
+fn what_is_announced_before_the_targets_neednt_let_a_flagbearer_be_one() {
+    // X, the modes and the additional costs are chosen first (CR 601.2b), freely.
+    cr!("601.2b", "601.2c", "115.6");
+    interp!("flagbearer-must-be-chosen-whatever-the-number");
+    let theirs: &[&str] = &[GUARD, "Bonesplitter"];
+    // Distorting Wake: "Return X target nonland permanents to their owners' hands."
+    let (mut t, c) = board(&[&[], theirs], &[("Island", 4)], "Distorting Wake");
+    t.cast(P0, c).x(0).go();
+    assert!(names(&t).is_empty());
+    // Boros Charm: "4 damage to target player or planeswalker", or "Target creature gains double
+    // strike".
+    let lands = [("Mountain", 1), ("Plains", 1)];
+    let (mut t, c) = board(&[&[], theirs], &lands, "Boros Charm");
+    t.cast(P0, c).modes(&[0]).target(P1).go();
+    assert_eq!(names(&t), ["P1"]);
+    // Orim's Thunder: "Destroy target artifact or enchantment. If this spell was kicked, it deals
+    // damage equal to that permanent's mana value to target creature."
+    for (kicked, expected) in [
+        (false, &["Bonesplitter"][..]),
+        (true, &["Bonesplitter", GUARD]),
+    ] {
+        let lands = [("Plains", 3), ("Mountain", 1)];
+        let (mut t, c) = board(&[&["Hill Giant"], theirs], &lands, "Orim's Thunder");
+        t.answer(P0, DecisionKind::OptionalCost, Answer::Bool(kicked));
+        t.cast(P0, c).go();
+        assert_eq!(names(&t), expected);
+    }
+}
+
+#[test]
+fn triggered_abilities_and_copies_neednt_target_a_flagbearer() {
+    cr!("603.3d", "707.10c", "115.6");
+    interp!("flagbearer-must-be-chosen-whatever-the-number");
+    ruling!(
+        "Coalition Honor Guard",
+        "or if a copy of a spell or ability is put onto the stack and has new targets chosen, it doesn’t have to target a Flagbearer."
+    );
+    ruling!(
+        "Coalition Honor Guard",
+        "don’t have to target a Flagbearer."
+    );
+    // Together Forever: "When this enchantment enters, support 2. (Put a +1/+1 counter on each of
+    // up to two target creatures.)"
+    let players: [&[&str]; 2] = [&["Hill Giant"], &[GUARD]];
+    for wanted in [&[][..], &["Hill Giant"]] {
+        let (mut t, c) = board(&players, &[("Plains", 2)], "Together Forever");
+        let targets: Vec<Entity> = wanted.iter().map(|n| of(&t, P0, n)).collect();
+        t.answer_targets(P0, &targets);
+        t.cast(P0, c).go();
+        t.resolve();
+        t.settle();
+        assert_eq!(names(&t), wanted);
+        assert_eq!(numbers(&t), [(0, 2)]);
+    }
+    // Twincast: "Copy target instant or sorcery spell. You may choose new targets for the copy."
+    let (mut t, c) = board(&players, &[("Island", 5)], "Frost Breath");
+    t.cast(P0, c).go();
+    assert_eq!(names(&t), [GUARD]);
+    let breath = *t.g.stack.last().unwrap();
+    let twincast = t.hand(P0, "Twincast");
+    t.cast(P0, twincast).target(breath).go();
+    let giant = of(&t, P0, "Hill Giant");
+    t.answer_yes(P0, true);
+    t.answer_targets(P0, &[giant]);
+    t.resolve();
+    assert_eq!(chosen(&t), [[giant]]);
 }

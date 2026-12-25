@@ -420,6 +420,7 @@ fn karmic_triggers(t: &mut TestGame) -> usize {
 #[test]
 fn karmic_justice_triggers_on_an_opponents_destroy_effects_only() {
     cr!("603.10a", "701.8a", "701.8b");
+    rulesguru!(3095);
     ruling!(
         "Karmic Justice",
         "Spells and abilities that cause you to sacrifice permanents will not cause Karmic Justice's ability to trigger."

@@ -71,7 +71,7 @@ fn a_combat_phase_added_later_is_skipped_too() {
 }
 
 /// Only the player who chose skips: another opponent's turn has its steps, and their own
-/// choice is their own (CR 101.4: each opponent's upkeep triggers it).
+/// choice is their own (CR 603.2b: it triggers as each opponent's upkeep begins).
 #[test]
 fn only_that_player_skips_in_multiplayer() {
     cr!("614.10", "603.2");

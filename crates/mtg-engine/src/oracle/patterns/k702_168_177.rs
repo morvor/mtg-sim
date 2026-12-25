@@ -461,12 +461,9 @@ fn spells_you_cast_gain_cost_keyword(
     }
     let quality = match CardType::from_word(subject) {
         Some(t) => Filter::Type(t),
-        None => {
-            let mut c = subject.chars();
-            let name: String = c.next()?.to_uppercase().chain(c).collect();
-            crate::types::subtype_kind(&name)?;
-            Filter::Subtype(SmolStr::new(name))
-        }
+        None => Filter::Subtype(SmolStr::new(crate::types::subtype_from_lowercase(
+            &subject.to_lowercase(),
+        )?)),
     };
     let mut s = StaticAbility::new(StaticEffect::Continuous {
         affected: Filter::and(vec![
@@ -810,8 +807,11 @@ inventory::submit! { ConditionPattern { name: "k702.169 counts of what happened 
 /// cast creature and enchantment spells] from the top of your library." (Case of the
 /// Locked Hothouse, Radha, Heart of Keld): two static abilities in one sentence.
 fn look_at_top_and_play(l: &str, text: &str, ctx: &CompileContext) -> Option<Vec<Ability>> {
+    // (With or without the comma: Case of the Lost Witness has none.)
     let rest = end(l)
-        .strip_prefix("you may look at the top card of your library any time, and you may ")?;
+        .strip_prefix("you may look at the top card of your library any time")?
+        .trim_start_matches(',')
+        .strip_prefix(" and you may ")?;
     let mut out = crate::oracle::statics::parse_static(
         "You may look at the top card of your library any time.",
         ctx,

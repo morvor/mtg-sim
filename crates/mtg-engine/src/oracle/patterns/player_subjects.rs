@@ -15,6 +15,7 @@
 //! "Each [player] may [instruction]": the players choose in APNAP order whether to do it,
 //! each knowing the earlier choices (CR 101.4, 101.4b); then those who accepted do it.
 
+use super::r406_exile_until::THE_REST;
 use super::{EffectPattern, FollowupPattern};
 use crate::ability::*;
 use crate::kw::each_player_collect::{COLLECT, COLLECTED, PICK};
@@ -927,6 +928,21 @@ fn split_choice_move(e: &Effect) -> Option<(Effect, Effect)> {
     Some((choose, put))
 }
 
+/// "Each opponent exiles cards from the top of their library until they exile [a card], then
+/// shuffles the rest into their library" (Wand of Wonder): in an instruction to each of several
+/// players, "the rest" is what that player left of theirs (the cards exiled from the top of a
+/// library are its player's), not of everyone's. Returns the name to put back, and what it
+/// means elsewhere.
+fn each_ones_own_rest(b: &mut Builder) -> Option<(usize, Sel)> {
+    let named = b.named.iter().rposition(|(n, _)| n == THE_REST)?;
+    let Sel::All(all) = &b.named[named].1 else {
+        return None;
+    };
+    let theirs = Filter::and(vec![all.clone(), Filter::OwnedBy(PlayerRel::You)]);
+    let all = std::mem::replace(&mut b.named[named].1, Sel::All(theirs));
+    Some((named, all))
+}
+
 /// The instruction `pred` performed by `subj`.
 fn subject_effect(subj: Subject, pred: &str, b: &mut Builder) -> Option<Effect> {
     let with_hoisted = |e: Effect, hoisted: Option<Value>| match hoisted {
@@ -1012,7 +1028,11 @@ fn subject_effect(subj: Subject, pred: &str, b: &mut Builder) -> Option<Effect> 
             // power among creatures that player controls": "that player" is each of them
             // in turn ("you" as each performs it).
             let outer_player = std::mem::replace(&mut b.it_player, PlayerRef::You);
+            let all_the_rest = each_ones_own_rest(b);
             let parsed = predicate(pred, false, b);
+            if let Some((i, rest)) = all_the_rest {
+                b.named[i].1 = rest;
+            }
             b.it_player = outer_player;
             let (may, e, hoisted) = parsed?;
             let guard = |e: Effect| match &cond {
@@ -1287,6 +1307,29 @@ fn records_whether_done(e: &Effect) -> bool {
     }
 }
 
+/// The empty other branch of an "if they do, [instruction]" the effect ends with, right
+/// after the instruction that records whether they did.
+fn other_branch_of_if_they_do(e: &mut Effect) -> Option<&mut Effect> {
+    let Effect::Seq(v) = e else {
+        return None;
+    };
+    let n = v.len();
+    if matches!(v.last(), Some(Effect::Seq(_))) {
+        return other_branch_of_if_they_do(&mut v[n - 1]);
+    }
+    if n < 2 || !records_whether_done(&v[n - 2]) {
+        return None;
+    }
+    match &mut v[n - 1] {
+        Effect::If {
+            cond: Condition::PrevHappened,
+            otherwise,
+            ..
+        } if matches!(**otherwise, Effect::Noop) => Some(otherwise.as_mut()),
+        _ => None,
+    }
+}
+
 /// "If they do, [instruction]." / "If that player doesn't, [instruction]." after a
 /// player's optional instruction (or one that can fail): whether that player did it.
 fn if_they_do(l: &str, prev: &mut Effect, b: &mut Builder) -> bool {
@@ -1304,10 +1347,22 @@ fn if_they_do(l: &str, prev: &mut Effect, b: &mut Builder) -> bool {
     .find_map(|(p, d)| l.strip_prefix(p).map(|r| (r, *d))) else {
         return false;
     };
-    if matches!(b.it_player, PlayerRef::You)
-        || is_no_player_referent(&b.it_player)
-        || !records_whether_done(prev)
-    {
+    if matches!(b.it_player, PlayerRef::You) || is_no_player_referent(&b.it_player) {
+        return false;
+    }
+    // "If they do, [A]. If they don't, [B]." (Kuroki, Thief of Talents): both sentences
+    // are about the one choice, whatever [A] did (CR 608.2c), so [B] is the first
+    // sentence's other branch.
+    if !did {
+        if let Some(otherwise) = other_branch_of_if_they_do(prev) {
+            let Some(e) = parse_sentence(r, b) else {
+                return false;
+            };
+            *otherwise = e;
+            return true;
+        }
+    }
+    if !records_whether_done(prev) {
         return false;
     }
     // "If the player does, they may copy ~": "they" is that player.

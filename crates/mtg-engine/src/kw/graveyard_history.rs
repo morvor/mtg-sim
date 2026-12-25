@@ -33,7 +33,7 @@ fn came_from_this_turn(g: &Game, id: ObjectId) -> Option<Zone> {
     if o.entered_turn != g.turn.number {
         return None;
     }
-    Some(g.try_obj(crate::merge::left_as(g, id)?)?.zone)
+    Some(g.try_obj(o.prev?)?.zone)
 }
 
 pub struct GraveyardHistory;

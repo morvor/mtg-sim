@@ -52,15 +52,21 @@ fn key(g: &Game, stack_obj: ObjectId) -> (ObjectId, u64) {
     }
 }
 
-/// Whether mode `i` may be chosen for the stack object under this chooser.
-pub fn may_choose(g: &Game, stack_obj: ObjectId, chooser: &ModeChooser, i: usize) -> bool {
+/// Whether mode `i` may be chosen under this chooser for the ability `(source, uid)`, or for
+/// that of the stack object `(stack_obj, None)`.
+pub fn may_choose(
+    g: &Game,
+    (obj, uid): (ObjectId, Option<u64>),
+    chooser: &ModeChooser,
+    i: usize,
+) -> bool {
     let ModeChooser::Unchosen { this_turn } = chooser else {
         return true;
     };
     let turn = g.turn.number;
     !g.modal_history
         .chosen
-        .get(&key(g, stack_obj))
+        .get(&uid.map_or_else(|| key(g, obj), |uid| (obj, uid)))
         .is_some_and(|v| v.iter().any(|(m, t)| *m == i && (!this_turn || *t == turn)))
 }
 

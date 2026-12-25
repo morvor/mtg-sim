@@ -38,7 +38,7 @@ const ITS_CARD: Var = vars::USER + 30_871;
 impl Game {
     /// The objects an exile or sacrifice part of `p`'s cost could use, with the part's
     /// filter. `None` for other parts.
-    fn set_cost_candidates<'a>(
+    pub(crate) fn set_cost_candidates<'a>(
         &self,
         p: PlayerId,
         part: &'a CostPart,
@@ -162,7 +162,8 @@ impl Game {
         Ok(())
     }
 
-    /// The candidates of [`CostPart::AndPayItsManaCost`] whose mana cost `p` could pay.
+    /// The candidates of [`CostPart::AndPayItsManaCost`] whose mana cost `p` could pay
+    /// without them (no mana ability can exile the same card, CR 118.3: Molt Tender).
     fn its_mana_cost_candidates(
         &self,
         p: PlayerId,
@@ -178,7 +179,8 @@ impl Game {
             .filter(|c| {
                 let mut c2 = ctx.clone();
                 c2.vars.insert(ITS_CARD, vec![Entity::Object(*c)]);
-                crate::mana_abilities::can_pay_mana_cost_of(self, p, &Sel::Var(ITS_CARD), src, &c2)
+                let sel = Sel::Var(ITS_CARD);
+                crate::mana_abilities::can_pay_mana_cost_without(self, p, &sel, 0, &[*c], src, &c2)
             })
             .collect()
     }
@@ -290,6 +292,7 @@ impl crate::kw::KeywordRules for ChooseTypeAndBehold {
         for l in [0, link] {
             o.linked_choices.entry(l).or_default().creature_type = Some(t.clone());
         }
+        crate::choices::own_choice(ctx, |then| then.creature_type = Some(t.clone()));
         g.dirty = true;
         crate::behold::behold(g, p, &of_type(&t), n, ctx);
         true

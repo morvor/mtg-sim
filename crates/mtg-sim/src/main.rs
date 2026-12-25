@@ -1,7 +1,8 @@
 //! Command-line simulator: runs games between decks with built-in agents.
 //!
 //! Usage: mtg-sim [--games N] [--seed S] [--deck FILE]... [--players N] [--random-decks]
-//!                [--only G] [--max-turns N] [--max-actions N] [--slow SECS]
+//!                [--only G] [--max-turns N] [--max-actions N] [--max-permanents N]
+//!                [--slow SECS]
 //!                [--timeout SECS] [--check N] [--log] [--agent SEAT=KIND]...
 //!                [--transcript FILE] [--auto-pass] [--cards TIER] [--tiers FILE]
 //!                [--random-pool FILE]
@@ -93,6 +94,7 @@ fn main() {
     let mut only: Option<u64> = None;
     let mut max_turns = 100u32;
     let mut max_actions = GameConfig::default().max_actions;
+    let mut max_permanents = runner::MAX_PERMANENTS;
     let mut slow = 60u64;
     let mut timeout = 60u64;
     let mut check: Option<u32> = None;
@@ -124,6 +126,11 @@ fn main() {
             "--max-turns" => max_turns = value(i, "--max-turns").parse().expect("--max-turns N"),
             "--max-actions" => {
                 max_actions = value(i, "--max-actions").parse().expect("--max-actions N")
+            }
+            "--max-permanents" => {
+                max_permanents = value(i, "--max-permanents")
+                    .parse()
+                    .expect("--max-permanents N")
             }
             "--check" => check = Some(value(i, "--check").parse().expect("--check N")),
             "--slow" => {
@@ -235,6 +242,7 @@ fn main() {
             seed: s,
             max_turns,
             max_actions,
+            max_permanents: Some(max_permanents),
             ..Default::default()
         };
         let repro = format!(

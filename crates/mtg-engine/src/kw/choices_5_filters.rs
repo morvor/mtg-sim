@@ -192,8 +192,9 @@ impl KeywordRules for Choices5Filters {
             "Choose a card name",
             names.clone(),
         );
-        let n = names.get(i).unwrap_or(&names[0]).clone();
-        g.objects[src.0 as usize].choices.card_name = Some(n.into());
+        let n: smol_str::SmolStr = names.get(i).unwrap_or(&names[0]).into();
+        g.objects[src.0 as usize].choices.card_name = Some(n.clone());
+        crate::choices::own_choice(ctx, |then| then.card_name = Some(n));
         g.dirty = true;
         true
     }

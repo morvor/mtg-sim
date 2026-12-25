@@ -55,7 +55,9 @@ pub fn airbend(g: &mut Game, p: PlayerId, objs: &[ObjectId], ctx: &mut Ctx) -> V
         .collect();
     let mut exiled_any = false;
     let mut cards = vec![];
-    for new in g.move_objects(moves).into_iter().flatten() {
+    let exiled: Vec<ObjectId> = g.move_objects(moves).into_iter().flatten().collect();
+    // Each card a melded or merged permanent was is exiled this way (CR 713.8c, 731.3c).
+    for new in crate::merge::found_all(g, exiled) {
         if !g.is_live(new) || g.obj(new).zone != Zone::Exile {
             continue;
         }
@@ -111,7 +113,8 @@ impl crate::kw::KeywordRules for AirbentCasting {
         opt.method = CastMethod::Alternative(AIRBEND_METHOD);
         opt.alt_cost = Some(Cost::mana(ManaCost::generic(2)));
         opt.tag = Some("airbend");
-        vec![opt]
+        // "Its owner may cast it": as any face or half it could be cast as.
+        crate::cast_faces::for_each_face(g, card, opt)
     }
 }
 

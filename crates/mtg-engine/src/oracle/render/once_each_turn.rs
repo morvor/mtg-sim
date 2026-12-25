@@ -28,6 +28,9 @@ impl Renderer<'_> {
         if !matches!(pp.who, PlayerRel::You) || pp.cost.is_some() || pp.flash {
             return None;
         }
+        if pp.top_only && pp.zone != ZoneKind::Library {
+            return None;
+        }
         // A spell isn't a land, and it's the card cast (CR 305.9).
         let what = match &pp.what {
             Filter::And(v) => Filter::and(

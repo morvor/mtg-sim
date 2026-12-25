@@ -24,10 +24,23 @@ fn opponents_lose_2_life_for_each_spell_that_made_piles() {
 
 #[test]
 fn nothing_without_piles() {
-    cr!("700.3");
+    cr!("603.2b");
     let mut t = TestGame::new(2);
     t.battlefield(P0, "The Celestial Toymaker");
+    t.lands(P0, "Island", 3);
+    // A spell that divides cards, but not into piles ("Look at the top three cards of your
+    // library. Put one of them into your hand and the rest into your graveyard."), and an
+    // ability that has nobody guess ("Scry 2.").
+    let planning = t.hand(P0, "Strategic Planning");
+    t.cast(P0, planning).go();
+    t.resolve_all();
+    let ball = t.battlefield(P0, "Crystal Ball");
+    t.activate(P0, ball, 0, &[]).unwrap();
+    t.resolve_all();
+    // The Toymaker's ability triggers all the same, and counts neither.
     t.advance_to(P0, Step::End);
+    t.settle();
+    assert_eq!(t.stack_len(), 1);
     t.resolve_all();
     assert_eq!(t.life(P1), 20);
 }

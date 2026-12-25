@@ -383,6 +383,9 @@ pub fn find_group(
         v.truncate(n);
         return group_ok(g, group, &v, ctx).then_some(v);
     }
+    if let TargetGroup::CardTypesAmong(types) = group {
+        return with_card_types(g, g.eval_value(types, ctx), &[], cands, n);
+    }
     // The other relationships hold for every part of a group that has them.
     let mut chosen = Vec::new();
     let mut budget = 10_000u32;
@@ -407,6 +410,63 @@ fn is_whole_only(group: &TargetGroup) -> bool {
             | TargetGroup::ManaSymbolsAmong(..)
             | TargetGroup::TotalExactly(..)
     )
+}
+
+/// `n` objects that begin with `prefix`, the others taken from the candidates, with `types` or
+/// more card types among them, if there are: the fewest that have so many (each a set of card
+/// types the others leave to it, the first candidate with that set), then the first others.
+fn with_card_types(
+    g: &Game,
+    types: i64,
+    prefix: &[Entity],
+    cands: &[Entity],
+    n: usize,
+) -> Option<Vec<Entity>> {
+    let of = |e: &Entity| e.object().map_or(0, |o| g.obj(o).chars.card_types.0);
+    let rest: Vec<Entity> = cands
+        .iter()
+        .copied()
+        .filter(|c| !prefix.contains(c))
+        .collect();
+    let more = n.checked_sub(prefix.len())?;
+    if rest.len() < more {
+        return None;
+    }
+    // The first candidate with each set of card types.
+    let mut sets: Vec<(u16, usize)> = Vec::new();
+    for (i, e) in rest.iter().enumerate() {
+        if sets.iter().all(|(s, _)| *s != of(e)) {
+            sets.push((of(e), i));
+        }
+    }
+    let enough = |s: u16| i64::from(s.count_ones()) >= types;
+    let start = prefix.iter().fold(0, |s, e| s | of(e));
+    let mut seen = BTreeSet::from([start]);
+    // The sets of card types that `k` candidates add up to, with the candidates.
+    let mut ways: Vec<(u16, Vec<usize>)> = vec![(start, vec![])];
+    let mut picked = loop {
+        if let Some((_, way)) = ways.iter().find(|(s, _)| enough(*s)) {
+            break way.clone();
+        }
+        let mut next = Vec::new();
+        for (s, way) in &ways {
+            for (t, i) in &sets {
+                if way.len() < more && seen.insert(s | t) {
+                    next.push((s | t, [&way[..], &[*i]].concat()));
+                }
+            }
+        }
+        if next.is_empty() {
+            return None;
+        }
+        ways = next;
+    };
+    let others = (0..rest.len()).filter(|i| !picked.contains(i));
+    let others: Vec<usize> = others.take(more - picked.len()).collect();
+    picked.extend(others);
+    picked.sort_unstable();
+    let picked = picked.iter().map(|i| rest[*i]);
+    Some(prefix.iter().copied().chain(picked).collect())
 }
 
 /// The mana symbols of color `c` in an object's mana cost (CR 107.4a: a hybrid or
@@ -457,35 +517,62 @@ pub fn retain_choosable(
     ctx: &Ctx,
 ) {
     let all = cands.clone();
-    cands.retain(|c| can_include(g, group, *c, &all, min, max, ctx));
+    cands.retain(|c| can_include(g, group, &[*c], &all, (min, max), ctx));
 }
 
-/// Whether some `min` to `max` of the candidates, `c` among them, have the relationship
-/// (yes if there are too many choices to tell).
+/// Keeps the candidates that some choice of `min` to `max` of them with the relationship
+/// includes together with one of `needed`, if there is such a choice: an effect says that one of
+/// those must be chosen as a target if able (CR 601.2c, `must_target`), so with "two target
+/// creatures controlled by the same player" and a Flagbearer that isn't alone, another player's
+/// creature can't be chosen.
+pub fn retain_choosable_with(
+    g: &Game,
+    group: &TargetGroup,
+    cands: &mut Vec<Entity>,
+    needed: &[Entity],
+    (min, max): (usize, usize),
+    ctx: &Ctx,
+) {
+    let goes = |c: &&Entity| {
+        needed.iter().any(|n| {
+            let both = [*n, **c];
+            let both = if n == *c { &both[..1] } else { &both[..] };
+            can_include(g, group, both, cands, (min, max), ctx)
+        })
+    };
+    let kept: Vec<Entity> = cands.iter().filter(goes).copied().collect();
+    if !kept.is_empty() {
+        *cands = kept;
+    }
+}
+
+/// Whether some `min` to `max` of the candidates, all of `with` among them, have the
+/// relationship (yes if there are too many choices to tell).
 fn can_include(
     g: &Game,
     group: &TargetGroup,
-    c: Entity,
+    with: &[Entity],
     cands: &[Entity],
-    min: usize,
-    max: usize,
+    (min, max): (usize, usize),
     ctx: &Ctx,
 ) -> bool {
-    let (least, most) = (min.max(1), max.min(cands.len()));
+    let (least, most) = (min.max(with.len()), max.min(cands.len()));
     if least > most {
         return false;
     }
-    let others: Vec<Entity> = cands.iter().copied().filter(|x| *x != c).collect();
+    let others = cands.iter().copied().filter(|x| !with.contains(x));
+    let others: Vec<Entity> = others.collect();
     let value = |e: &Entity| e.object().map_or(0, |o| stat(g, group, g.obj(o)));
-    // The lowest total with `c` (`sign` 1): the lowest values, past `least` only those that
+    let own: i64 = with.iter().map(value).sum();
+    // The lowest total with them (`sign` 1): the lowest values, past `least` only those that
     // lower it (a power can be negative, CR 107.1b). The highest, with the signs changed
     // (`sign` -1).
     let extreme = |sign: i64| {
         let mut v: Vec<i64> = others.iter().map(|e| sign * value(e)).collect();
         v.sort_unstable();
-        let (needed, more) = v[..most - 1].split_at(least - 1);
+        let (needed, more) = v[..most - with.len()].split_at(least - with.len());
         let more = more.iter().filter(|x| **x < 0);
-        value(&c) + sign * needed.iter().chain(more).sum::<i64>()
+        own + sign * needed.iter().chain(more).sum::<i64>()
     };
     match group {
         TargetGroup::TotalAtMost(_, n) => extreme(1) <= g.eval_value(n, ctx),
@@ -496,24 +583,25 @@ fn can_include(
             // How many others can be chosen, and their total.
             let mut sums = std::collections::BTreeSet::from([(0usize, 0i64)]);
             for v in others.iter().map(value) {
-                let with: Vec<(usize, i64)> = sums
+                let more: Vec<(usize, i64)> = sums
                     .iter()
-                    .filter(|(k, _)| k + 1 < most)
+                    .filter(|(k, _)| k + with.len() < most)
                     .map(|(k, s)| (k + 1, s + v))
                     .collect();
-                sums.extend(with);
+                sums.extend(more);
                 if sums.len() > 10_000 {
                     return true;
                 }
             }
-            let rest = g.eval_value(n, ctx) - value(&c);
-            sums.iter().any(|(k, s)| k + 1 >= least && *s == rest)
+            let rest = g.eval_value(n, ctx) - own;
+            sums.iter()
+                .any(|(k, s)| k + with.len() >= least && *s == rest)
         }
         _ => {
             // A relationship only a whole group needs (card types among them) is likeliest
             // with the most cards; the others hold for every part of a group that has them.
             let n = if is_whole_only(group) { most } else { least };
-            can_complete(g, group, &[c], &others, n, ctx)
+            can_complete(g, group, with, &others, n, ctx)
         }
     }
 }
@@ -530,6 +618,9 @@ pub fn can_complete(
 ) -> bool {
     if chosen.len() >= n {
         return chosen.len() == n && group_ok(g, group, chosen, ctx);
+    }
+    if let TargetGroup::CardTypesAmong(types) = group {
+        return with_card_types(g, g.eval_value(types, ctx), chosen, cands, n).is_some();
     }
     // A total of at most a value is met by a whole group too: a negative power added to a
     // part of it can lower the total.
@@ -582,7 +673,8 @@ pub fn including(
     let others = picked.iter().copied().filter(|x| *x != e);
     let first = std::iter::once(e).chain(others).collect();
     // (Every part of the result with `size` targets or more has the relationship.)
-    let mut out = complete_group(g, groups, first, cands, size, ctx, ask);
+    let fits = |g: &Game, v: &[Entity]| find_all_from(g, groups, v, cands, size, ctx).is_some();
+    let mut out = complete_group(g, &fits, first, cands, size, ask);
     out.truncate(max);
     Some(out)
 }
@@ -609,7 +701,8 @@ pub fn fit(
     g.sort_apnap(&mut ordered);
     let groups = std::slice::from_ref(group);
     find_all(g, groups, &ordered, min, ctx)?;
-    Some(complete_group(g, groups, picked, &ordered, min, ctx, ask))
+    let fits = |g: &Game, v: &[Entity]| find_all_from(g, groups, v, &ordered, min, ctx).is_some();
+    Some(complete_group(g, &fits, picked, &ordered, min, ask))
 }
 
 /// Whether the targets chosen for `spec` have the relationship it requires with the
@@ -824,6 +917,9 @@ fn find_all_from(
             rest.sort_by_key(|e| e.object().map_or(0, |o| stat(g, one, g.obj(o))));
             let v = with(&rest[..k]);
             all_ok(g, groups, &v, ctx).then_some(v)
+        }
+        [TargetGroup::CardTypesAmong(types)] => {
+            with_card_types(g, g.eval_value(types, ctx), prefix, cands, n)
         }
         _ => {
             // Smallest totals first, so a total limit is met whenever a group meets it.
@@ -1065,13 +1161,13 @@ pub fn fit_together(
     else {
         return Vec::new();
     };
+    let fits = |g: &Game, v: &[Entity]| find_all_from(g, &groups, v, &all, size, ctx).is_some();
     complete_group(
         g,
-        &groups,
+        &fits,
         entities(&picked),
         &all,
         size,
-        ctx,
         &mut |g, c, lo, hi| {
             let objs = c.iter().filter_map(|e| e.object()).collect();
             entities(&ask(g, objs, lo, hi))
@@ -1082,21 +1178,18 @@ pub fn fit_together(
     .collect()
 }
 
-/// A group of `size` with the relationships, which exists among the candidates `all`: the
-/// members of `picked` that can be part of one (past `size`, those that keep the
-/// relationships), in order, and the rest chosen by the player (`ask`) among the candidates
-/// that can complete it.
-fn complete_group(
+/// A group of `size` that `fits`, which exists among the candidates `all`: the members of
+/// `picked` that can be part of one (past `size`, those that keep fitting), in order, and
+/// the rest chosen by the player (`ask`) among the candidates that can complete it. `fits`
+/// says whether some objects can be (part of) a group of that size.
+pub(crate) fn complete_group(
     g: &mut Game,
-    groups: &[TargetGroup],
+    fits: &dyn Fn(&Game, &[Entity]) -> bool,
     picked: Vec<Entity>,
     all: &[Entity],
     size: usize,
-    ctx: &Ctx,
     ask: &mut AskEntities<'_>,
 ) -> Vec<Entity> {
-    // Whether `v` can be (part of) a group of the size to reach.
-    let fits = |g: &Game, v: &[Entity]| find_all_from(g, groups, v, all, size, ctx).is_some();
     let mut kept: Vec<Entity> = Vec::new();
     for e in picked {
         kept.push(e);

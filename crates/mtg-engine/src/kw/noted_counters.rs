@@ -50,7 +50,7 @@ pub fn noted_for(g: &Game, ctx: &Ctx, obj: ObjectId) -> Vec<(CounterKind, u32)> 
         .filter(|r| {
             r.first()
                 .and_then(Noted::object)
-                .is_some_and(|o| o == obj || crate::merge::left_as(g, obj) == Some(o))
+                .is_some_and(|o| o == obj || g.obj(obj).prev == Some(o))
         })
         .filter_map(|r| r.get(1).and_then(Noted::counters))
         .flatten()

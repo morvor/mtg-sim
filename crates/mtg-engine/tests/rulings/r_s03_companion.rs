@@ -132,6 +132,8 @@ fn a_companion_is_revealed_before_shuffling_and_begins_the_game_outside_it() {
     assert!(!mtg_engine::kw::companion::choose_companion(
         &mut t.g, P0, side[1]
     ));
+    assert!(mtg_engine::reveal::is_revealed(&t.g, side[0]));
+    assert!(!mtg_engine::reveal::is_revealed(&t.g, side[1]));
     for c in &side {
         assert_eq!(t.zone(*c), Zone::Outside(P0));
         assert!(!t.g.player(P0).library.contains(c));

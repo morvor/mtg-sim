@@ -581,7 +581,7 @@ fn player_verb(s: &str) -> bool {
 /// Whether "it" names the cards an ability's linked ability exiled ("Turn the exiled card
 /// face up. If it's a creature card, ..."): a group that usually holds one card, but may
 /// hold several (the exiling ability copied or triggered twice).
-fn linked_exile_group(sel: &Sel) -> bool {
+pub(super) fn linked_exile_group(sel: &Sel) -> bool {
     match sel {
         Sel::All(f) => super::statics::filter_mentions(
             f,
@@ -1086,8 +1086,9 @@ pub(crate) fn object_state(s: &str) -> Option<Filter> {
         .strip_prefix("a ")
         .or_else(|| parts[0].strip_prefix("an "))
         .unwrap_or(parts[0]);
-    let separate =
-        parts.len() > 1 && (first.contains(' ') || parts.iter().all(|p| !p.contains(' ')));
+    let separate = parts.len() > 1
+        && (first.contains(' ') || parts.iter().all(|p| !p.contains(' ')))
+        && !subtypes_of_one_noun(&parts);
     if !separate {
         if let Some(f) = state_filter(s) {
             return Some(f);
@@ -1117,6 +1118,34 @@ pub(crate) fn object_state(s: &str) -> Option<Filter> {
         1 => alts.pop(),
         _ => Some(Filter::Or(alts)),
     }
+}
+
+/// Whether the alternatives (a phrase split at " or ") are subtypes that share the last
+/// one's noun: "a Kraken, Leviathan, Octopus, or Serpent creature card" (Kenessos, Priest of
+/// Thassa) is a creature card of any of those types.
+fn subtypes_of_one_noun(parts: &[&str]) -> bool {
+    let Some((last, before)) = parts.split_last() else {
+        return false;
+    };
+    let is_subtype = |w: &str| {
+        matches!(
+            crate::oracle::phrases::head_noun(w),
+            Some(Filter::Subtype(_))
+        )
+    };
+    let article = |p: &str| p.starts_with("a ") || p.starts_with("an ");
+    last.split_once(' ')
+        .is_some_and(|(w, _)| !article(last) && is_subtype(w))
+        && before.iter().enumerate().all(|(i, p)| {
+            let p = if i == 0 {
+                p.strip_prefix("a ")
+                    .or_else(|| p.strip_prefix("an "))
+                    .unwrap_or(p)
+            } else {
+                p
+            };
+            p.trim_end_matches(',').split(", ").all(is_subtype)
+        })
 }
 
 /// "[subject] has/had ...": counters, keywords, mana value, power, toughness.

@@ -41,6 +41,7 @@ pub mod card;
 pub mod card_tiers;
 pub mod cards;
 pub mod cases;
+pub mod cast_faces;
 pub mod cast_rules;
 pub mod casting;
 pub mod casual;
@@ -63,6 +64,7 @@ pub mod cost_sets;
 pub mod costs_export;
 pub mod counter_replacement;
 pub mod counter_rules;
+pub mod counters_together;
 pub mod counts_as_named;
 pub mod create_rules;
 pub mod custom;
@@ -235,4 +237,4 @@ pub use types::{Entity, ObjectId, PlayerId};
 
 /// Re-export of the data crate (CR, Scryfall) and its citation macros.
 pub use mtg_data;
-pub use mtg_data::{cr, cr_example, interp, rulesguru, ruling};
+pub use mtg_data::{cr, cr_example, interp, release_note, rulesguru, ruling};

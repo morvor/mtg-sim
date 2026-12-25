@@ -60,6 +60,12 @@ fn shuffling_a_library_of_zero_or_one_cards_still_triggers() {
     supported("Feldon's Cane");
     let mut t = TestGame::new(2);
     let trickster = t.battlefield(P0, "Cosi's Trickster");
+    // Its controller's own shuffle isn't an opponent's.
+    let cane = t.battlefield(P0, "Feldon's Cane");
+    t.activate(P0, cane, 0, &[]).unwrap();
+    t.resolve_all();
+    assert_eq!(shuffles(&t, P0), 1);
+    assert_eq!(t.counters(trickster, "+1/+1"), 0);
     for (i, n) in [0usize, 1].into_iter().enumerate() {
         clear_library(&mut t, P1);
         for _ in 0..n {

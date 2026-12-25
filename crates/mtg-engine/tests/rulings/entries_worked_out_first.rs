@@ -490,6 +490,7 @@ fn what_is_used_instead_of_entering_or_as_a_permanent_enters_goes_to_the_first_e
 #[test]
 fn kalitas_zombie_enters_tapped_when_thalia_dies_alone() {
     cr!("614.4", "614.6", "616.1f", "616.2");
+    rulesguru!(1735);
     interp!("replacing-instructions-run-as-the-effect-applies");
     supported("Kalitas, Traitor of Ghet");
     supported("Thalia, Heretic Cathar");
@@ -577,4 +578,94 @@ fn a_creature_dying_alone_still_changes_the_counters_and_life_that_replace_its_d
     t.resolve_all();
     assert_eq!(t.zone(drone), Zone::Exile);
     assert_eq!(t.life(P0), 18);
+}
+
+#[test]
+fn permanents_entering_together_see_what_players_do_as_one_of_them_enters() {
+    cr!("603.6d", "603.10", "603.10a", "119.4");
+    interp!("done-as-a-permanent-enters-is-part-of-its-entering");
+    ruling!(
+        "Vilis, Broker of Blood",
+        "A player loses life if they pay life."
+    );
+    // "As this artifact enters, pay any amount of life." is part of the event that puts the
+    // Processor onto the battlefield, and the creature that enters in it is on the
+    // battlefield right after it: "Whenever you lose life, draw that many cards."
+    for names in [
+        ["Phyrexian Processor", "Vilis, Broker of Blood"],
+        ["Vilis, Broker of Blood", "Phyrexian Processor"],
+    ] {
+        let mut t = game();
+        let hand = t.hand_size(P0);
+        t.answer(P0, DecisionKind::Number, Answer::Number(3));
+        enter_together(&mut t, &names.map(|n| (P0, n)));
+        t.resolve_all();
+        assert_eq!(t.life(P0), 17, "{names:?}");
+        assert_eq!(t.hand_size(P0), hand + 3, "{names:?}");
+    }
+    // "As this enchantment enters, you lose life equal to your life total."
+    for names in [
+        ["Lich", "Vilis, Broker of Blood"],
+        ["Vilis, Broker of Blood", "Lich"],
+    ] {
+        let mut t = game();
+        t.g.players[0].life = 3;
+        let hand = t.hand_size(P0);
+        enter_together(&mut t, &names.map(|n| (P0, n)));
+        t.resolve_all();
+        assert_eq!(t.life(P0), 0, "{names:?}");
+        assert_eq!(t.hand_size(P0), hand + 3, "{names:?}");
+    }
+    // "As this enchantment enters, discard your hand." with "Whenever you discard a creature
+    // card, create a 2/2 black Zombie creature token."
+    for names in [
+        ["Heightened Awareness", "Bone Miser"],
+        ["Bone Miser", "Heightened Awareness"],
+    ] {
+        let mut t = game();
+        t.hand(P0, "Grizzly Bears");
+        t.hand(P0, "Hill Giant");
+        enter_together(&mut t, &names.map(|n| (P0, n)));
+        t.resolve_all();
+        assert!(t.in_graveyard(P0, "Hill Giant"), "{names:?}");
+        assert_eq!(t.named_on_battlefield("Zombie Token").len(), 2, "{names:?}");
+    }
+    // But "whenever a player sacrifices a permanent" looks back to just before the event,
+    // where Mayhem Devil isn't on the battlefield yet ("As Shimatsu enters, sacrifice any
+    // number of permanents.").
+    for (devil_enters, damage) in [(true, 0), (false, 1)] {
+        let mut t = game();
+        let forest = t.battlefield(P0, "Forest");
+        let mut names = vec![(P0, "Shimatsu the Bloodcloaked")];
+        if devil_enters {
+            names.push((P0, "Mayhem Devil"));
+        } else {
+            t.battlefield(P0, "Mayhem Devil");
+        }
+        t.answer_choose(P0, &[obj(forest)]);
+        t.answer_targets(P0, &[Entity::Player(P1)]);
+        enter_together(&mut t, &names);
+        t.resolve_all();
+        assert!(t.in_graveyard(P0, "Forest"));
+        assert_eq!(t.life(P1), 20 - damage, "Devil enters: {devil_enters}");
+    }
+    // So does "whenever one or more cards leave your graveyard" (Tormod, the Desecrator, with
+    // Sutured Ghoul's "As this creature enters, exile any number of creature cards from your
+    // graveyard.").
+    for (tormod_enters, zombies) in [(true, 0), (false, 1)] {
+        let mut t = game();
+        let giant = t.graveyard(P0, "Hill Giant");
+        let mut names = vec![(P0, "Sutured Ghoul")];
+        if tormod_enters {
+            names.push((P0, "Tormod, the Desecrator"));
+        } else {
+            t.battlefield(P0, "Tormod, the Desecrator");
+        }
+        t.answer_choose(P0, &[obj(giant)]);
+        enter_together(&mut t, &names);
+        t.resolve_all();
+        assert_eq!(t.zone(giant), Zone::Exile);
+        let tokens = t.named_on_battlefield("Zombie Token").len();
+        assert_eq!(tokens, zombies, "Tormod enters: {tormod_enters}");
+    }
 }

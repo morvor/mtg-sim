@@ -183,6 +183,7 @@ fn donatello_applies_to_tokens_created_under_your_control_whoever_controls_the_e
     t.resolve_all();
     assert_eq!(tokens_of(&t, P0, "Spirit"), 1);
     assert_eq!(tokens_of(&t, P0, "Mutagen"), 1);
+    assert_eq!(tokens(&t, P0).len(), 2);
     assert!(tokens(&t, P1).is_empty());
     // P0's Hunted Horror makes P1 create the Centaurs: no Mutagen.
     let mut t = TestGame::new(2);
