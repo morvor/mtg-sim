@@ -893,19 +893,9 @@ impl Game {
                     ctx.nums
                         .insert(crate::excess_damage::FIGHT_EXCESS_TO_SECOND, excess_to_b);
                     // "Whenever a creature you control fights" (each creature that fought).
-                    let mut fought = vec![a];
-                    if b != a {
-                        fought.push(b);
-                    }
-                    for c in fought {
-                        let player = Some(self.obj(c).controller);
-                        self.emit(crate::events::Event::Custom {
-                            name: crate::keyword_actions::FOUGHT.into(),
-                            player,
-                            obj: Some(c),
-                            amount: 0,
-                        });
-                    }
+                    let mut fought = vec![a, b];
+                    fought.dedup();
+                    self.emit_fought(&fought);
                 }
             }
             Effect::AddCounters { .. } => {
