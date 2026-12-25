@@ -169,8 +169,8 @@ fn what_is_foraged_for_mana_isnt_foraged_for_the_spell_too() {
 
 /// Nor is what the cost its mana is for needs: the creature card in the graveyard that Stitched
 /// Drake's cost exiles ({1}{U}{U}, "As an additional cost to cast this spell, exile a creature
-/// card from your graveyard."), or the Food that sacrifices itself (Gingerbrute's "{2}, {T},
-/// Sacrifice this creature: You gain 3 life.").
+/// card from your graveyard."), for which a Food is sacrificed instead, or the Food that
+/// sacrifices itself (Gingerbrute's "{2}, {T}, Sacrifice this creature: You gain 3 life.").
 #[test]
 fn what_the_cost_needs_isnt_foraged_for_its_mana() {
     cr!("701.61a", "118.3", "601.2g", "601.2h", "602.2b");
@@ -178,21 +178,26 @@ fn what_the_cost_needs_isnt_foraged_for_its_mana() {
         "Gingerbrute",
         "you can't sacrifice a Food token to activate its own ability and also to activate"
     );
-    for others in [2, 3] {
+    for (others, food, castable) in [(2, false, false), (3, false, true), (2, true, true)] {
         let mut t = main_phase();
         t.battlefield(P0, "Thornvault Forager");
         t.lands(P0, "Island", 1);
+        if food {
+            t.battlefield(P0, FOOD);
+        }
         let bears = t.graveyard(P0, "Grizzly Bears");
         graveyard(&mut t, others);
         let drake = t.hand(P0, "Stitched Drake");
         let can = can_cast(&mut t, P0, drake, CastMethod::Normal);
-        assert_eq!(can, others == 3);
+        assert_eq!(can, castable, "{others} {food}");
         if can {
             t.cast(P0, drake).go();
-            assert_eq!(t.zone(bears), Zone::Exile);
-            assert_eq!(t.graveyard_size(P0), 0);
+            assert_eq!(t.zone(bears), Zone::Exile, "{others} {food}");
+            let left = if food { others + 1 } else { 0 };
+            assert_eq!(t.graveyard_size(P0), left, "{others} {food}");
         }
-
+    }
+    for others in [2, 3] {
         let mut t = main_phase();
         t.battlefield(P0, "Thornvault Forager");
         let food = t.battlefield(P0, FOOD);
@@ -200,6 +205,28 @@ fn what_the_cost_needs_isnt_foraged_for_its_mana() {
         let done = t.activate(P0, food, 1, &[]).is_ok();
         assert_eq!(done, others == 3);
         assert_eq!(t.on_battlefield(food), !done);
+    }
+}
+
+/// Nor is a Food tapped for convoke, which is tapped as the total cost is paid, after the mana
+/// abilities are activated: Stoke the Flames ({2}{R}{R}) with a Wastes.
+#[test]
+fn a_food_tapped_for_convoke_isnt_foraged_for_mana() {
+    cr!("601.2g", "601.2h", "701.61a", "702.51a");
+    for cards in [2, 3] {
+        let mut t = main_phase();
+        t.battlefield(P0, "Thornvault Forager");
+        let food = t.battlefield(P0, FOOD);
+        t.lands(P0, "Wastes", 1);
+        graveyard(&mut t, cards);
+        let stoke = t.hand(P0, "Stoke the Flames");
+        t.answer_choose(P0, &[Entity::Object(food)]);
+        let cast = t.cast(P0, stoke).target(P1).try_go();
+        assert_eq!(cast.is_ok(), cards == 3);
+        if cards == 3 {
+            assert!(is_tapped(&t, food) && t.on_battlefield(food));
+            assert_eq!(t.graveyard_size(P0), 0);
+        }
     }
 }
 
