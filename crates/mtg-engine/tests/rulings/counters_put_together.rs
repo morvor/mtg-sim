@@ -128,6 +128,24 @@ fn doubling_season_doubles_every_players_part_another_effect_changed() {
 }
 
 #[test]
+fn doubling_season_doubles_only_the_part_another_effect_changed() {
+    cr!("614.16", "120.3d", "616.1f");
+    interp!("damage-counters-put-by-different-players-one-event");
+    interp!("counters-a-replacement-effect-changed-are-put-by-an-effect");
+    supported("Vorinclex, Monstrous Raider");
+    // P2's Vorinclex doubles what P2 puts, and P3, a teammate, isn't P2's opponent: an effect
+    // puts P2's counters now, while P3's are still the result of damage.
+    let (t, wurm, _) = wurm_blocked(["Blight Mamba"; 2], P3, |t| {
+        t.battlefield(P0, "Doubling Season");
+        t.battlefield(P2, "Vorinclex, Monstrous Raider");
+    });
+    assert_eq!(
+        puts(&t, Entity::Object(wurm)),
+        [vec![(P2, 1 * 2 * 2), (P3, 1)]]
+    );
+}
+
+#[test]
 fn an_effect_can_have_creatures_of_two_opponents_deal_infect_damage_at_once() {
     cr!("120.3d", "614.5", "616.1");
     interp!("damage-counters-put-by-different-players-one-event");

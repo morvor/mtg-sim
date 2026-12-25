@@ -462,15 +462,18 @@ pub fn event(ev: &EvSnap, rec: &Record) -> Result<Event, Skip> {
             kind,
             parts,
         } => {
-            let each = parts.iter().map(|(by, n, _)| Some((u32::from((*by)?), *n)));
-            let Some(each) = each.collect::<Option<Vec<_>>>() else {
+            let part = |(by, amount, origin): &(_, u32, String)| {
+                let by: Option<u8> = *by;
+                Some(r::CounterPart {
+                    by: u32::from(by?),
+                    amount: *amount,
+                    by_effect: origin == "Effect",
+                })
+            };
+            let Some(parts) = parts.iter().map(part).collect::<Option<Vec<_>>>() else {
                 return Err("counters no player puts, with some a player does".into());
             };
-            let mut e = Event::put_counters_by(target(*t), kind, &each);
-            if let Event::PutCounters { by_effect, .. } = &mut e {
-                *by_effect = parts.iter().all(|p| p.2 == "Effect");
-            }
-            e
+            Event::put_counter_parts(target(*t), kind, &parts)
         }
         EvSnap::CreateTokens {
             controller,

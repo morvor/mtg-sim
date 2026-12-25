@@ -113,13 +113,21 @@ fn both_players_doom_a_relic(t: &mut TestGame, order: &[usize], part: PlayerId) 
 
 /// In a game of three players, P0's Living Inferno ("Each of those creatures deals damage equal
 /// to its power to this creature.") is dealt damage by P1's Septic Rats and P2's at once, with
-/// P0's `with` on the battlefield. P0 has a change to only one player's counters made to P2's.
-fn infect_damage_of_two_opponents(t: &mut TestGame, with: &[&str]) {
+/// the permanents `with` on the battlefield (a Class at level 3). P0 applies the effects on the
+/// counters in `order` (the position of each among those offered), and has a change to only one
+/// player's made to P2's.
+fn infect_damage_of_two_opponents(t: &mut TestGame, with: &[(PlayerId, &str)], order: &[usize]) {
     *t = TestGame::new(3);
     t.set_step(P0, Step::PrecombatMain);
-    for card in with {
-        t.battlefield(P0, card);
+    for (p, card) in with {
+        let c = t.battlefield(*p, card);
+        if t.obj_now(c).chars.has_subtype("Class") {
+            mtg_engine::classes::set_level(&mut t.g, c, 3);
+        }
         t.answer_choose(P0, &[pl(P2)]);
+    }
+    for i in order {
+        t.answer(P0, DecisionKind::Replacement, Answer::Index(*i));
     }
     let inferno = t.battlefield(P0, "Living Inferno");
     let rats = [P1, P2].map(|p| o(t.battlefield(p, "Septic Rats")));
@@ -129,12 +137,12 @@ fn infect_damage_of_two_opponents(t: &mut TestGame, with: &[&str]) {
     t.resolve_all();
 }
 
-/// A Two-Headed Giant game, P0 and P1 against P2 and P3: `attackers` attack P2, `blockers` block
-/// the first of them, and combat damage is dealt. `chooser` has a change to only one player's
-/// counters made to `part`'s.
+/// A Two-Headed Giant game, P0 and P1 against P2 and P3, with the permanents `with`:
+/// `attackers` attack P2, `blockers` block the first of them, and combat damage is dealt. The
+/// controller of the first of `with` has a change to only one player's counters made to `part`'s.
 fn team_combat(
     t: &mut TestGame,
-    with: (PlayerId, &str),
+    with: &[(PlayerId, &str)],
     attackers: &[(PlayerId, &str)],
     blockers: &[(PlayerId, &str)],
     part: PlayerId,
@@ -147,10 +155,10 @@ fn team_combat(
             ..Default::default()
         },
     );
-    t.battlefield(with.0, with.1);
     let mut enter = |v: &[(PlayerId, &str)]| -> Vec<ObjectId> {
         v.iter().map(|(p, card)| t.battlefield(*p, card)).collect()
     };
+    enter(with);
     let (attackers, blockers) = (enter(attackers), enter(blockers));
     t.set_step(P0, Step::BeginningOfCombat);
     let attack = attackers.iter().map(|a| (*a, pl(P2))).collect();
@@ -160,7 +168,7 @@ fn team_combat(
     let defenders = t.g.primary_player(P2);
     t.answer(defenders, DecisionKind::Blockers, Answer::Blockers(block));
     t.advance_to(P0, Step::DeclareBlockers);
-    t.answer_choose(with.0, &[pl(part)]);
+    t.answer_choose(with[0].0, &[pl(part)]);
     t.advance_to(P0, Step::CombatDamage);
 }
 
@@ -738,6 +746,27 @@ pub fn all() -> Vec<Scenario> {
                 let giant = t.battlefield(P1, "Hill Giant");
                 t.set_step(P0, Step::BeginningOfCombat);
                 t.attack(&[(ripper, pl(P1))], &[(giant, ripper)]);
+            },
+        },
+        Scenario {
+            name: "doubling_season_and_vorinclex_with_a_loyalty_cost",
+            mirrors: "reading 5: counters put as a cost, once another effect has changed them",
+            run: |t| {
+                t.battlefield(P0, "Doubling Season");
+                t.battlefield(P0, "Vorinclex, Monstrous Raider");
+                let teferi = t.battlefield(P0, "Teferi, Time Raveler");
+                t.activate(P0, teferi, 0, &[]).unwrap();
+            },
+        },
+        Scenario {
+            name: "doubling_season_and_vizier_of_remedies_with_combat_wither",
+            mirrors: "reading 5: counters put by damage, once another effect has changed them",
+            run: |t| {
+                t.battlefield(P0, "Doubling Season");
+                t.battlefield(P0, "Vizier of Remedies");
+                let ripper = t.battlefield(P1, "Sickle Ripper");
+                let giant = t.battlefield(P0, "Hill Giant");
+                t.attack(&[(giant, pl(P1))], &[(ripper, giant)]);
             },
         },
         Scenario {
@@ -2314,25 +2343,49 @@ pub fn all() -> Vec<Scenario> {
         Scenario {
             name: "infect_damage_of_two_opponents_and_vizier_of_remedies",
             mirrors: "reading 6: one counter fewer in all",
-            run: |t| infect_damage_of_two_opponents(t, &["Vizier of Remedies"]),
+            run: |t| infect_damage_of_two_opponents(t, &[(P0, "Vizier of Remedies")], &[]),
         },
         Scenario {
             name: "infect_damage_of_two_opponents_and_two_viziers_of_remedies",
             mirrors: "reading 6: two counters fewer in all",
-            run: |t| infect_damage_of_two_opponents(t, &["Vizier of Remedies"; 2]),
+            run: |t| {
+                infect_damage_of_two_opponents(t, &[(P0, "Vizier of Remedies"); 2], &[]);
+            },
         },
         Scenario {
             name: "infect_damage_of_two_opponents_and_vorinclex",
             mirrors: "reading 6: half of each opponent's counters",
-            run: |t| infect_damage_of_two_opponents(t, &["Vorinclex, Monstrous Raider"]),
+            run: |t| {
+                let vorinclex = [(P0, "Vorinclex, Monstrous Raider")];
+                infect_damage_of_two_opponents(t, &vorinclex, &[]);
+            },
+        },
+        Scenario {
+            name: "infect_damage_of_two_opponents_innkeepers_talent_and_doubling_season",
+            mirrors: "readings 5 and 6: only the part an effect has changed is an effect's",
+            run: |t| {
+                let with = [(P1, "Innkeeper's Talent"), (P0, "Doubling Season")];
+                infect_damage_of_two_opponents(t, &with, &[]);
+            },
+        },
+        Scenario {
+            name: "infect_damage_of_two_opponents_doubling_season_between_vorinclexs_effects",
+            mirrors: "readings 5 and 6: one part is an effect's, the other not yet",
+            run: |t| {
+                let with = [
+                    (P0, "Doubling Season"),
+                    (P1, "Vorinclex, Monstrous Raider"),
+                ];
+                infect_damage_of_two_opponents(t, &with, &[0, 0]);
+            },
         },
         Scenario {
             name: "infect_blockers_of_two_teammates_and_vizier_of_remedies",
             mirrors: "reading 6: combat damage of creatures two players control (CR 805.10)",
             run: |t| {
                 let blockers = [(P2, "Blight Mamba"), (P3, "Septic Rats")];
-                let vizier = (P0, "Vizier of Remedies");
-                team_combat(t, vizier, &[(P0, "Craw Wurm")], &blockers, P3);
+                let vizier = [(P0, "Vizier of Remedies")];
+                team_combat(t, &vizier, &[(P0, "Craw Wurm")], &blockers, P3);
             },
         },
         Scenario {
@@ -2340,7 +2393,16 @@ pub fn all() -> Vec<Scenario> {
             mirrors: "reading 6: poison counters two players give a player at once",
             run: |t| {
                 let attackers = [(P0, "Blight Mamba"), (P1, "Septic Rats")];
-                team_combat(t, (P2, "Winding Constrictor"), &attackers, &[], P1);
+                team_combat(t, &[(P2, "Winding Constrictor")], &attackers, &[], P1);
+            },
+        },
+        Scenario {
+            name: "infect_blockers_of_two_teammates_winding_constrictor_and_doubling_season",
+            mirrors: "readings 5 and 6: each part of an event an effect has changed is doubled",
+            run: |t| {
+                let blockers = [(P2, "Blight Mamba"), (P3, "Septic Rats")];
+                let with = [(P0, "Winding Constrictor"), (P0, "Doubling Season")];
+                team_combat(t, &with, &[(P0, "Craw Wurm")], &blockers, P3);
             },
         },
         Scenario {
