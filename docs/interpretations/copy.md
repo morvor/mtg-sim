@@ -39,18 +39,6 @@ Judgment calls about copiable values and copy effects (CR 707). Format and kinds
 - Code: `crates/mtg-engine/src/copy_rules.rs` (`copy_for_each_target`, `copy_with_target`, `copy_targeting`).
 - Tests: `tests/rulings/r_p028_copy_for_each.rs` (`ink_treader_nephilim_s_copies_use_the_original_spell_s_perspective_and_then_fizzle`), `tests/rulings/r_p029_triggers.rs` (`beamsplitter_mage_s_copy_isnt_created_if_it_cant_target_the_chosen_creature`).
 
-## copy-for-each-counts-unused-targets: A spell copied "for each other creature that spell could target" isn't copied for one that's illegal for a "target" it chose none for
-- Kind: interpretation
-- Status: provisional
-- Rules: 707.10d "Some effects copy a spell or ability for each player or object it “could target.” ... If the spell or ability has more than one target, each of its targets must be the same player or object. If that player or object isn’t a legal target for each instance of the word “target,” a copy isn’t created for that player or object." / Explosive Entry: "Destroy up to one target artifact. Put a +1/+1 counter on up to one target creature." / Mirrorwing Dragon's ruling: "If the spell has multiple targets, a given creature must be a legal target for all of them or else a copy won't be created for that creature."
-- Question: Explosive Entry is cast with no artifact and Ink-Treader Nephilim as its only target, so the Nephilim copies it for each other creature it could target. Is it copied for a creature that isn't an artifact?
-- Decision: Provisional (work item xmage-tests-2, Dec 25). No: the creature must be legal for each instance of the word "target" in the spell's text, whether or not a target was chosen for it. An artifact creature gets a copy (with as many targets as the original, 707.10). Instances of modes that weren't chosen and of a kicker that wasn't paid (601.2c) don't count. The same for 707.10e's "each instance of the word “target”".
-- Alternatives: Only the instances a target was chosen for count: a copy for each other creature (the engine until Dec 25). The ruling's "a legal target for all of them" can be read so, as "them" is the spell's targets.
-- Why: 707.10d and 707.10e speak of the word's instances, not of the targets chosen, in the sentence after one about targets; 115.3 uses "instance of the word “target”" for the text. The rulings are about spells with a target for each instance. XMage reads it so too. Searched online Dec 25: nothing on a spell with an unused "up to one target".
-- Affects: Ink-Treader Nephilim, Zada, Hedron Grinder, Mirrorwing Dragon, Precursor Golem, Radiate, Feather, Radiant Arbiter, Ivy, Gleeful Spellthief and the like with spells that have two or more "target"s of which one is "up to".
-- Code: `crates/mtg-engine/src/copy_rules.rs` (`target_slots`).
-- Tests: `tests/cards/xmage_tests_2.rs` (`a_spell_is_copied_for_what_every_instance_of_target_could_target`).
-
 ## copied-chapter-ability-keeps-saga: A copy of a Saga's chapter ability keeps the Saga on the battlefield until the copy leaves the stack
 - Kind: interpretation
 - Status: decided

@@ -281,6 +281,8 @@ pub(crate) fn make_choice_or(
     }
     // CR 607.2d: the choice belongs to the abilities linked to the one that made it.
     let made = g.obj(src).choices.clone();
+    let kept = matches!(kind, ChoiceKind::CardName | ChoiceKind::CardNameFiltered(_))
+        .then(|| for_another_ability(g, ctx));
     let o = &mut g.objects[src.0 as usize];
     let entry = o.linked_choices.entry(ctx.link).or_default();
     copy_choice(kind, &made, entry);
@@ -288,6 +290,14 @@ pub(crate) fn make_choice_or(
     // object and for the linked abilities.
     record_for_player(&mut o.choices, p, kind, &made, ctx.stack_obj);
     record_for_player(entry, p, kind, &made, ctx.stack_obj);
+    if let Some(kept) = kept {
+        for ch in [&mut o.choices, &mut *entry] {
+            keep_name(ch, kept);
+            for (_, mine) in ch.by_player.iter_mut().filter(|(q, _)| *q == p) {
+                keep_name(mine, kept);
+            }
+        }
+    }
     // A secret choice isn't shown to the other players until it's revealed.
     if made.secret_next {
         for ch in [&mut o.choices, entry] {
@@ -297,6 +307,49 @@ pub(crate) fn make_choice_or(
         }
     }
     g.dirty = true;
+}
+
+/// Whether the card name being chosen is for another ability to refer to: chosen by a
+/// triggered or activated ability that doesn't itself mention the chosen name (Medomai's
+/// Prophecy's second chapter, for its third). One that does ("Choose a card name, then reveal
+/// a card at random from your hand. If that card has the chosen name, ...", Cursed Scroll)
+/// means the name chosen as it resolves, and so does "the name they chose" (Conundrum
+/// Sphinx, [`NAME_THEY_CHOSE`]).
+fn for_another_ability(g: &Game, ctx: &Ctx) -> bool {
+    use crate::object::StackKind;
+    let kind = ctx.stack_obj.and_then(|s| g.obj(s).stack.as_ref());
+    let Some(StackKind::Activated { ability, .. } | StackKind::Triggered { ability, .. }) =
+        kind.map(|s| &s.kind)
+    else {
+        return false;
+    };
+    serde_json::to_string(&ability.kind)
+        .is_ok_and(|j| !j.contains("\"ChosenName\"") && !j.contains(NAME_THEY_CHOSE))
+}
+
+/// Adds the card name just chosen to the names `ch` keeps for another ability to refer to
+/// (`kept`: [`for_another_ability`]), or forgets those.
+fn keep_name(ch: &mut crate::object::Choices, kept: bool) {
+    if !kept {
+        ch.card_names.clear();
+        return;
+    }
+    let new = ch.card_name.clone();
+    let new = new.filter(|n| !n.is_empty() && !ch.card_names.contains(n));
+    ch.card_names.extend(new);
+}
+
+impl crate::object::Choices {
+    /// The card names "the chosen name" refers to: every one chosen by the linked ability, if
+    /// that's another ability than the one that refers to them (CR 607.2d; register
+    /// `the-chosen-name-is-any-name-chosen`), otherwise the one chosen last.
+    pub fn chosen_names(&self) -> &[SmolStr] {
+        match (self.card_names.as_slice(), self.card_name.as_slice()) {
+            ([], [last]) if last.is_empty() => &[],
+            ([], last) => last,
+            (all, _) => all,
+        }
+    }
 }
 
 /// Copies the value `kind` chose from `made` into `to`.
@@ -409,9 +462,7 @@ pub fn filter_refers_to_undefined_choice(
         Filter::ChosenType => ch.is_none_or(|c| {
             c.creature_type.is_none() && c.basic_land_type.is_none() && c.card_type.is_none()
         }),
-        Filter::ChosenName => ch
-            .and_then(|c| c.card_name.as_ref())
-            .is_none_or(|n| n.is_empty()),
+        Filter::ChosenName => ch.is_none_or(|c| c.chosen_names().is_empty()),
         Filter::ChosenCardType => ch.and_then(|c| c.card_type).is_none(),
         Filter::ControlledBy(crate::ability::PlayerRel::Chosen) => {
             ch.and_then(|c| c.player).is_none()
@@ -464,12 +515,11 @@ pub fn bind_choices(
             .map(Filter::Subtype)
             .or(ch.card_type.map(Filter::Type))
             .unwrap_or_else(nothing),
-        Filter::ChosenName => ch
-            .card_name
-            .clone()
-            .filter(|n| !n.is_empty())
-            .map(Filter::Named)
-            .unwrap_or_else(nothing),
+        Filter::ChosenName => match ch.chosen_names() {
+            [] => nothing(),
+            [n] => Filter::Named(n.clone()),
+            names => Filter::Or(names.iter().cloned().map(Filter::Named).collect()),
+        },
         Filter::ChosenCardType => ch.card_type.map(Filter::Type).unwrap_or_else(nothing),
         Filter::ControlledBy(crate::ability::PlayerRel::Chosen) => ch
             .player
@@ -686,9 +736,7 @@ pub fn describe(c: &crate::object::Choices) -> Vec<String> {
             out.push(t.word().to_string());
         }
     }
-    if let Some(n) = &c.card_name {
-        out.push(n.to_string());
-    }
+    out.extend(c.chosen_names().iter().map(|n| n.to_string()));
     if let Some(n) = c.number {
         out.push(n.to_string());
     }
@@ -964,26 +1012,19 @@ inventory::submit! { crate::kw::KeywordRegistration(&ChosenColorsCount) }
 /// choices (each choice adds one, Day of the Moon's chapters accumulate).
 pub const CHOSEN_NAMES: &str = "choices: has one of the chosen names";
 
-pub struct ChosenNames;
-
-impl crate::kw::KeywordRules for ChosenNames {
-    fn kinds(&self) -> &'static [crate::keywords::KeywordKind] {
-        &[]
-    }
-
-    fn custom_filter(&self, g: &Game, name: &str, id: ObjectId, ctx: &Ctx) -> Option<bool> {
-        if name != CHOSEN_NAMES {
-            return None;
-        }
-        let Some(ch) = g.source_choices(ctx) else {
-            return Some(false);
-        };
-        let n = &g.obj(id).chars.name;
-        Some(!n.is_empty() && ch.list.iter().any(|x| x.eq_ignore_ascii_case(n)))
-    }
+/// [`CHOSEN_NAMES`] for the characteristics being viewed, which are those of the half or face
+/// a card would be cast as (CR 601.3, 709.3a). Any of an object's names will do (709.4a).
+pub fn chosen_names_filter(
+    g: &Game,
+    name: &str,
+    c: &crate::object::Characteristics,
+    ctx: &Ctx,
+) -> Option<bool> {
+    (name == CHOSEN_NAMES).then(|| {
+        let chosen = g.source_choices(ctx).map(|ch| &ch.list);
+        chosen.is_some_and(|names| names.iter().any(|n| c.has_name(n)))
+    })
 }
-
-inventory::submit! { crate::kw::KeywordRegistration(&ChosenNames) }
 
 /// `Filter::Custom`: "it's only the color its controller chose" (Selective Obliteration):
 /// exactly that one color, the one its controller chose for the source.

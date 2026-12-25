@@ -20,7 +20,15 @@ loyalty counters (the ability would add 2, Pir adds one, then Doubling Season ge
 Tests, with Doubling Season: that +2 (6 counters, and no choice between the two effects is offered); the same with Vorinclex, Monstrous Raider too (its choice at first is between Pir and Vorinclex only); 3
 wither damage to your creature with Vizier of Remedies ("that many -1/-1 counters minus one": 4); and, unchanged, each of them without the other effect (2 and 3: not doubled).
 
+Counters several players put at once (reading 6; the damage of two opponents' creatures with infect to one creature, or Two-Headed Giant): the rule goes for the counters whose number the other effect changed.
+An effect that asks who puts the counters (Vorinclex, Monstrous Raider; Innkeeper's Talent, "If you would put one or more counters on a permanent or player, put twice that many ...") changes only that
+player's, so only those are put by an effect then; the other players' are still the result of damage.
+
 ## Then (not clean-room)
+
+(rulesguru-rg08, Dec 25, changed the reference itself for this, against the clean-room rule, and took the changes out again before landing: commits ab844900 and abc9bb97 have them in the branch's history. The
+clean-room agent mustn't look at those. `translate.rs` then needs to say of each player's part whether an effect puts it. The register has the reading:
+`counters-a-replacement-effect-changed-are-put-by-an-effect`; scenarios for it are in `crates/mtg-replace-compare/src/scenarios.rs`, skipped until then.)
 
 Delete the skip in `crates/mtg-replace-compare/src/compare.rs` (`needs_an_effect`), have its test in `tests/harness.rs` (`a_cost_another_effect_changed_isnt_compared_with_doubling_season`) expect agreement, and
 run `scripts/replace_compare.sh`.

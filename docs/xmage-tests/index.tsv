@@ -2521,7 +2521,7 @@ cards/copy/CopySpellTest#test_CopiedSpellsMustUseIndependentCards	pass
 cards/copy/CopySpellTest#test_CopyApocalypseHydra	pass		
 cards/copy/CopySpellTest#test_CopyForEachItCouldTarget_LegalForOriginalSpellController	ignored		
 cards/copy/CopySpellTest#test_CopyForEachItCouldTarget_MustBeLegalForEachTarget	pass		
-cards/copy/CopySpellTest#test_CopyForEachItCouldTarget_MustBeLegalForEachTargetWord	pass		
+cards/copy/CopySpellTest#test_CopyForEachItCouldTarget_MustBeLegalForEachTargetWord	xmage-wrong	tests/cards/xmage_tests_2.rs::a_spell_with_an_unused_target_is_copied_for_each_creature_its_target_could_be	Zevlor's ruling (2022-06-10) names Explosive Entry: with only a creature targeted, each copy can target any creature, so the Nephilim's ability copies it for creatures that aren't artifacts too
 cards/copy/CopySpellTest#test_CopyHydradoodle	pass		
 cards/copy/CopySpellTest#test_CopyNeverwinterHydra	pass		
 cards/copy/CopySpellTest#test_LKI	pass		
@@ -3536,7 +3536,7 @@ cards/mana/conditional/TitansNestTest#testTitansNest	untranslated		the name curr
 cards/mana/phyrexian/PhyrexianManaTest#testKrrikActivatedAbility	pass		
 cards/mana/phyrexian/PhyrexianManaTest#testKrrikOnlyUsableByController	pass		
 cards/mana/phyrexian/PhyrexianManaTest#testKrrikTriggeredAbility	pass		
-cards/mana/phyrexian/PhyrexianManaTest#testKrrikTrinispherePostPay	pass		
+cards/mana/phyrexian/PhyrexianManaTest#testKrrikTrinispherePostPay	pass	tests/cards/xmage_tests_2.rs::a_phyrexian_symbol_announced_as_black_may_be_paid_with_krriks_life	an engine bug it found, fixed
 cards/mana/phyrexian/PhyrexianManaTest#testNoManaToCast	untranslated		the method getLife of a player
 cards/mana/phyrexian/PhyrexianManaTest#testPlayerCanCastBanehoundWithoutAvailableBlackMana	pass		
 cards/mana/phyrexian/PhyrexianManaTest#testPlayerEffectNotUsableIfKrrikNotOnBattlefield	pass		
@@ -4338,8 +4338,8 @@ cards/rules/ReturnToBattlefieldPublicZoneTest#test_SacrificeToLibrary_ItThatBetr
 cards/rules/SacrificeSourceTriggeredAbilityTest#test_SacrificedFaceDown_CarrotCake	pass		
 cards/rules/SacrificeSourceTriggeredAbilityTest#test_SacrificedUnderRestInPeace_CarrotCake	pass		
 cards/rules/SacrificeSourceTriggeredAbilityTest#test_SacrificedWithoutAbilities_DaemogothWoeEater	pass		
-cards/rules/TokenLimitTest#testOnePlayerHitsLimit	xmage-wrong	tests/rulings/r_p171_tokens.rs::anointed_procession_tokens_enter_simultaneously_and_alike	614.5: each of four Processions applies once, 512 tokens; the rules have no limit of 500
-cards/rules/TokenLimitTest#testOnePlayerHitsLimitWithOtherPlayer	xmage-wrong	tests/rulings/r_p171_tokens.rs::anointed_procession_tokens_enter_simultaneously_and_alike	614.5: each of four Processions applies once, 512 tokens; the rules have no limit of 500
+cards/rules/TokenLimitTest#testOnePlayerHitsLimit	xmage-wrong	tests/rulings/r_p172_tokens.rs::token_doublers_are_cumulative	614.5: each of four Processions applies once, 512 tokens; the rules have no limit of 500
+cards/rules/TokenLimitTest#testOnePlayerHitsLimitWithOtherPlayer	xmage-wrong	tests/rulings/r_p172_tokens.rs::token_doublers_are_cumulative	614.5: each of four Processions applies once, 512 tokens; the rules have no limit of 500
 cards/rules/TransformedPermanentEnterEffectsTest#test_CastDayboundAtNightCounteredThenReanimated_ArenaOfGlory	untranslated		currentGame.setDaytime
 cards/rules/TransformedPermanentEnterEffectsTest#test_CastDayboundAtNight_ArenaOfGlory	untranslated		currentGame.setDaytime
 cards/rules/TransformedPermanentEnterEffectsTest#test_CastDayboundAtNight_BrutalCathar	untranslated		currentGame.setDaytime
@@ -6394,7 +6394,7 @@ cards/single/mh3/TheCreationOfAvacynTest#test_Creature_DontPutIntoPlay	pass
 cards/single/mh3/TheCreationOfAvacynTest#test_Creature_PutIntoPlay	pass		
 cards/single/mh3/TheCreationOfAvacynTest#test_NotCreature	pass		
 cards/single/mh3/TheCreationOfAvacynTest#test_StrionicResonator_CreatureAndPermanent	pass		
-cards/single/mh3/TheCreationOfAvacynTest#test_StrionicResonator_CreatureAndSpell	pass		
+cards/single/mh3/TheCreationOfAvacynTest#test_StrionicResonator_CreatureAndSpell	pass	tests/cards/xmage_tests_2.rs::the_creation_of_avacyn_returns_what_cant_enter_to_hand	an engine bug it found, fixed
 cards/single/mh3/TheCreationOfAvacynTest#test_StrionicResonator_DoubleCreature	pass		
 cards/single/mh3/ThiefOfExistenceTest#test_NoTarget_NoAddedTrigger	pass		
 cards/single/mh3/ThiefOfExistenceTest#test_Target_AddedTrigger	pass		
@@ -6473,7 +6473,7 @@ cards/single/mkc/FeatherRadiantArbiterTest#test_ChooseNoCreatures_NoCopies	pass
 cards/single/mkc/FeatherRadiantArbiterTest#test_CopyForEachChosenCreature	pass		
 cards/single/mkc/FeatherRadiantArbiterTest#test_CreatureSpell_NoTrigger	pass		
 cards/single/mkc/FeatherRadiantArbiterTest#test_CreatureThatSpellCantTarget_NotOffered	pass		
-cards/single/mkc/FeatherRadiantArbiterTest#test_FeatherReturnedBeforeResolve_IsOtherCreature	pass		
+cards/single/mkc/FeatherRadiantArbiterTest#test_FeatherReturnedBeforeResolve_IsOtherCreature	pass	tests/cards/xmage_tests_2.rs::a_feather_that_came_back_is_another_creature_for_its_old_ability	an engine bug it found, fixed
 cards/single/mkc/FeatherRadiantArbiterTest#test_OpponentCastsSpell_NoTrigger	pass		
 cards/single/mkc/FeatherRadiantArbiterTest#test_SpellTargetsAnotherObject_NoTrigger	pass		
 cards/single/mkc/FeatherRadiantArbiterTest#test_SpellWithoutTargets_NoTrigger	pass		
@@ -6583,7 +6583,7 @@ cards/single/mrd/KrarksThumbTest#test_NoThumb	untranslated		the test method addC
 cards/single/mrd/KrarksThumbTest#test_OneThumb	untranslated		the test method addCustomCardWithAbility
 cards/single/mrd/KrarksThumbTest#test_TwoThumb	untranslated		the test method addCustomCardWithAbility
 cards/single/mrd/MirrorGolemTest#test_ProtectionSorcery	pass		
-cards/single/mrd/MirrorGolemTest#test_TokenCopy	pass		
+cards/single/mrd/MirrorGolemTest#test_TokenCopy	pass	tests/cards/xmage_tests_2.rs::a_token_copy_of_mirror_golem_is_protected_by_its_own_imprinted_card	an engine bug it found, fixed
 cards/single/mrd/SoulFoundryTest#testBloodlineKeeper	pass		
 cards/single/msc/AlexWilderRunawayTest#test_Bonus_WhenAnotherCreatureCastFromNonHand	pass		
 cards/single/msc/AlexWilderRunawayTest#test_NoBonus_WhenCastFromHand	pass		
@@ -6695,7 +6695,7 @@ cards/single/msc/KingSolomonsFrogsTest#test_NotCast_NoTrigger	untranslated		the 
 cards/single/msc/LadyLokiAgentOfChaosTest#test_FirstSpellCastBeforeLokiEntered_NoTrigger	pass		
 cards/single/msc/LadyLokiAgentOfChaosTest#test_Instant_LowerManaValue_CastFree	pass		
 cards/single/msc/LadyLokiAgentOfChaosTest#test_ManaValueOfSpellWithX	pass	tests/cards/referents_values_4.rs::lady_loki_counts_the_x_chosen_for_the_spell	
-cards/single/msc/LadyLokiAgentOfChaosTest#test_NoNonlandCard_NoDamage	xmage-wrong	tests/cards/xmage_tests_2.rs::lady_loki_counts_a_card_that_isnt_there_as_0	107.2: the mana value of a card that isn't there is 0 in the calculation, so the difference is the spell's own
+cards/single/msc/LadyLokiAgentOfChaosTest#test_NoNonlandCard_NoDamage	differs	tests/cards/xmage_tests_2.rs::lady_loki_counts_a_card_that_isnt_there_as_0	107.2: an amount taken from a card that isn't there is 0, so the difference is the spell's own mana value (register comparison-with-a-missing-object-is-false); no ruling on the card
 cards/single/msc/LadyLokiAgentOfChaosTest#test_SameManaValue_NoDamage	pass		
 cards/single/msc/LadyLokiAgentOfChaosTest#test_SecondSpellEachTurn_NoTrigger	pass		
 cards/single/msc/LadyLokiAgentOfChaosTest#test_Sorcery_HigherManaValue_DeclineCast	pass		
@@ -7920,7 +7920,7 @@ cards/single/who/RiverSongsDiaryTest#test_UpkeepWithFourExiled_CastsSorceryForFr
 cards/single/who/RiverSongsDiaryTest#test_UpkeepWithFourExiled_DeclineCastKeepsAllCardsInExile	pass		
 cards/single/who/SergeantJohnBentonTest#test_Normal	pass		open: something before the game or after its end (2 times)
 cards/single/who/TheDalekEmperorTest#test_OpponentLostThisTurn	untranslated		the base class CardTestCommander4Players
-cards/single/who/TheDayOfTheDoctorTest#test_SimplePlay	pass		
+cards/single/who/TheDayOfTheDoctorTest#test_SimplePlay	pass	tests/cards/xmage_tests_2.rs::the_day_of_the_doctor_spares_the_chosen_doctors	an engine bug it found, fixed
 cards/single/who/TheWarGamesTest#test_SimplePlay_Exile	pass		
 cards/single/who/TheWarGamesTest#test_SimplePlay_NoExile	pass		
 cards/single/who/ThijarianWitnessTest#test_AttackAndBlock	pass		open: an answer nobody asked for
@@ -7948,7 +7948,7 @@ cards/single/woc/CourtOfLocthwainTest#testMonarchArmageddon	pass
 cards/single/woc/CourtOfLocthwainTest#testMonarchChoiceCastForFree	pass		
 cards/single/woc/CourtOfLocthwainTest#testMonarchChoiceCastForMana	pass		open: an answer nobody asked for
 cards/single/woc/CourtOfLocthwainTest#testMonarchChoiceCastMDFCForFree	pass		open: an answer nobody asked for
-cards/single/woc/CourtOfLocthwainTest#testMonarchDoubleCast	harness		XMage asks by which permission to cast a card; ours takes the one that lets any mana be spent for the first
+cards/single/woc/CourtOfLocthwainTest#testMonarchDoubleCast	harness		the answer naming the Court is never used up, so the one that casts the second card for free is never reached; both orders work in the engine
 cards/single/woc/CourtOfLocthwainTest#testNoMonarch	pass		
 cards/single/woc/KorvoldGleefulGluttonTest#testEffects	pass		
 cards/single/woc/LiberatedLivestockTest#interactionWithMysticReflection	pass		
@@ -8635,7 +8635,7 @@ cards/watchers/BoseijuTest#testCantCounter	pass
 cards/watchers/CardsPutIntoGraveyardWatcherTest#test_FromBattlefield_FaithsReward	pass		
 cards/watchers/CardsPutIntoGraveyardWatcherTest#test_NotFromBattlefield_Banon	pass		
 cards/watchers/CathedralMembraneTest#testMembraneTrigger	pass		
-cards/watchers/CathedralMembraneTest#testMembraneTriggerAgain	pass		
+cards/watchers/CathedralMembraneTest#testMembraneTriggerAgain	pass	tests/cards/xmage_tests_2.rs::cathedral_membrane_damages_only_what_it_blocked_as_this_object_this_combat	an engine bug it found, fixed
 cards/watchers/DiesExiledTest#testFrostwielder	pass		
 cards/watchers/DiesExiledTest#testKumanoMasterYamabushi	pass		
 cards/watchers/DiesExiledTest#testKumanosBlessing	pass		
