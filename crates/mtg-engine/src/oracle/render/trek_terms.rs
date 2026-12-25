@@ -309,8 +309,8 @@ impl Renderer<'_> {
         ))
     }
 
-    /// Conditions: "you control five or more differently named lands" (CR 201.2b); "if you
-    /// draw three or more cards this way"; "if that card is still on top of your library".
+    /// Conditions: "you control five or more differently named lands" (CR 201.2b); "if that
+    /// card is still on top of your library".
     pub(crate) fn trek_condition(&mut self, c: &Condition) -> Option<String> {
         let Condition::Compare(value, Cmp::Ge, Value::Const(n)) = c else {
             return None;
@@ -324,26 +324,19 @@ impl Renderer<'_> {
                     number_word(*n)
                 ))
             }
-            Value::CountSel(s) => {
-                let Sel::Matching(among, f) = s.as_ref() else {
-                    return None;
-                };
-                match (among.as_ref(), f) {
-                    (
-                        Sel::Var(crate::draw_rules::DRAWN_THIS_WAY),
-                        Filter::OwnedBy(PlayerRel::You),
-                    ) => Some(format!(
-                        "you draw {} or more cards this way",
-                        number_word(*n)
-                    )),
-                    (Sel::TopOfLibrary(PlayerRef::You, Value::Const(1)), f)
-                        if *n == 1 && is_in(f, vars::DUG) =>
-                    {
-                        Some("that card is still on top of your library".into())
-                    }
-                    _ => None,
+            Value::CountSel(s) => match s.as_ref() {
+                Sel::Matching(among, f)
+                    if *n == 1
+                        && is_in(f, vars::DUG)
+                        && matches!(
+                            among.as_ref(),
+                            Sel::TopOfLibrary(PlayerRef::You, Value::Const(1))
+                        ) =>
+                {
+                    Some("that card is still on top of your library".into())
                 }
-            }
+                _ => None,
+            },
             _ => None,
         }
     }

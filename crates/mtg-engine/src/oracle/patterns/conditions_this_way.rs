@@ -1247,6 +1247,15 @@ fn if_you_drew_this_way(l: &str, prev: &mut Effect, b: &mut Builder) -> bool {
     if !last.is_some_and(has_you_draw) {
         return false;
     }
+    // (Only the cards of the latest instruction are counted.)
+    let draws = |s: &String| {
+        s.split(|c: char| !c.is_alphanumeric())
+            .any(|w| matches!(w, "draw" | "draws"))
+    };
+    let earlier = super::trek_7::other_sentences(l, b).map(|(before, _)| before);
+    if earlier.is_some_and(|before| before.iter().any(draws)) {
+        return false;
+    }
     let parsed = match x.strip_prefix("you may ") {
         Some(y) => crate::oracle::effects::parse_clause(y, b).map(|e| Effect::May {
             who: PlayerRef::You,

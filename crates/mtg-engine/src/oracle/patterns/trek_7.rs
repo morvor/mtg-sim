@@ -2,7 +2,6 @@
 //!
 //! - "you control five or more differently named lands" (CR 201.2b), a condition;
 //! - "draw a card for every five [things]": the instruction once for each complete group;
-//! - "If you draw three or more cards this way, ...";
 //! - "If that card is still on top of your library, ..." after the top card was revealed;
 //! - "For each opponent, choose a land card that player owns exiled this way. You may play
 //!   the chosen cards for as long as they remain exiled.";
@@ -90,7 +89,7 @@ fn instruction(x: &str, b: &mut Builder) -> Option<Effect> {
 
 /// The other sentences of the paragraph the sentence `l` is in: those before the one just
 /// before it (which a [`FollowupPattern`] gets as an effect), and those after it.
-fn other_sentences(l: &str, b: &Builder) -> Option<(Vec<String>, Vec<String>)> {
+pub(super) fn other_sentences(l: &str, b: &Builder) -> Option<(Vec<String>, Vec<String>)> {
     let l = end(l);
     let text = crate::oracle::normalize(&crate::oracle::raw_text(), b.ctx).to_lowercase();
     text.lines().find_map(|line| {
@@ -100,56 +99,6 @@ fn other_sentences(l: &str, b: &Builder) -> Option<(Vec<String>, Vec<String>)> {
         Some((owned(&all[..i.saturating_sub(1)]), owned(&all[i + 1..])))
     })
 }
-
-/// "If you draw N or more cards this way, [instruction]." after your draw: the cards you
-/// drew, also because a replacement effect replaced one of the draws, but not the draws
-/// replaced with something else (`draw_rules::DRAWN_THIS_WAY`).
-fn if_you_draw_or_more(l: &str, prev: &mut Effect, b: &mut Builder) -> bool {
-    let Some(r) = end(l).strip_prefix("if you draw ") else {
-        return false;
-    };
-    let Some((n, r)) = parse_number(r) else {
-        return false;
-    };
-    let Some(x) = r.trim_start().strip_prefix("or more cards this way, ") else {
-        return false;
-    };
-    if !matches!(
-        last(prev),
-        Effect::Draw {
-            who: PlayerRef::You,
-            ..
-        }
-    ) {
-        return false;
-    }
-    // (Only the cards of the last instruction are counted.)
-    let draws = |s: &String| {
-        s.split(|c: char| !c.is_alphanumeric())
-            .any(|w| matches!(w, "draw" | "draws"))
-    };
-    if other_sentences(l, b).is_some_and(|(before, _)| before.iter().any(draws)) {
-        return false;
-    }
-    let Some(e) = instruction(x, b) else {
-        return false;
-    };
-    let drawn = Value::CountSel(Box::new(Sel::Matching(
-        Box::new(Sel::Var(crate::draw_rules::DRAWN_THIS_WAY)),
-        Filter::OwnedBy(PlayerRel::You),
-    )));
-    push(
-        prev,
-        Effect::If {
-            cond: Condition::Compare(drawn, Cmp::Ge, n),
-            then: Box::new(e),
-            otherwise: Box::new(Effect::Noop),
-        },
-    );
-    true
-}
-
-inventory::submit! { FollowupPattern { name: "if you draw N or more cards this way, [instruction]", priority: 140, apply: if_you_draw_or_more } }
 
 /// Whether the one instruction so far that looked at cards of a library revealed (or looked
 /// at) just the top card of yours.
