@@ -4,7 +4,7 @@
 //! records are compared like any other.
 
 use mtg_engine::ability::{Duration, Effect, LibraryPosition, PlayerRef, Sel};
-use mtg_engine::decision::Answer;
+use mtg_engine::decision::{Action, Answer, SpecialAction};
 use mtg_engine::events::MoveCause;
 use mtg_engine::game::{GameConfig, Variant};
 use mtg_engine::object::Zone;
@@ -767,6 +767,18 @@ pub fn all() -> Vec<Scenario> {
                 let ripper = t.battlefield(P1, "Sickle Ripper");
                 let giant = t.battlefield(P0, "Hill Giant");
                 t.attack(&[(giant, pl(P1))], &[(ripper, giant)]);
+            },
+        },
+        Scenario {
+            name: "vorinclex_and_the_time_counters_of_a_suspended_card",
+            mirrors: "rulings::other_engines_mtgo_3::vorinclex_doubles_no_counters_on_cards_in_exile",
+            run: |t| {
+                t.battlefield(P0, "Vorinclex, Monstrous Raider");
+                t.lands(P0, "Island", 1);
+                t.set_step(P0, Step::PrecombatMain);
+                let card = t.hand(P0, "Ancestral Vision");
+                let suspend = Action::Special(SpecialAction::Suspend { card });
+                t.g.take_action(P0, suspend);
             },
         },
         Scenario {

@@ -147,6 +147,28 @@ fn the_sides_agree_on_counters_several_players_put_at_once() {
             "infect_attackers_of_two_teammates_and_winding_constrictor",
             vec![(0, 1), (1, 3)],
         ),
+        // Doubling Season asks for each part whether an effect puts it: one does once another
+        // effect has changed it.
+        (
+            "infect_damage_of_two_opponents_innkeepers_talent_and_doubling_season",
+            vec![(1, 8), (2, 2)],
+        ),
+        (
+            "infect_damage_of_two_opponents_doubling_season_between_vorinclexs_effects",
+            vec![(1, 8), (2, 1)],
+        ),
+        (
+            "infect_blockers_of_two_teammates_winding_constrictor_and_doubling_season",
+            vec![(2, 2), (3, 6)],
+        ),
+        (
+            "doubling_season_and_vorinclex_with_a_loyalty_cost",
+            vec![(0, 4)],
+        ),
+        (
+            "doubling_season_and_vizier_of_remedies_with_combat_wither",
+            vec![(1, 2)],
+        ),
     ] {
         agrees(name);
         let s = scenarios::all().into_iter().find(|s| s.name == name);
@@ -304,6 +326,7 @@ fn every_scenario_disagreement_is_at_a_registered_reading() {
         "doubling_season_opponents_creature",
         "doubling_season_and_noncombat_wither",
         "doubling_season_and_combat_wither",
+        "vorinclex_and_the_time_counters_of_a_suspended_card",
         "melira_infect",
         "notion_thief_after_a_draw_from_an_empty_library",
     ];
