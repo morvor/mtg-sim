@@ -19,7 +19,7 @@ use std::sync::Arc;
 /// `Event::Custom` name: the card `obj` was spliced onto the spell whose id is `amount`.
 pub const SPLICED: &str = "spliced";
 
-/// How many cards that could be spliced onto a spell are tried together.
+/// How many cards that could be spliced onto a spell are tried together ([`with_targets`]).
 const SPLICES_TRIED: usize = 6;
 
 /// A card `p` may splice onto a spell: its characteristics, and the cost.
@@ -95,7 +95,6 @@ fn payable_with_one_of(
     cards: &[Spliceable],
     payable: &mut dyn FnMut(&Characteristics, &Cost, Look) -> bool,
 ) -> bool {
-    let cards = &cards[..cards.len().min(SPLICES_TRIED)];
     if cards.len() > 1 {
         let mut all = chars.clone();
         for (_, card, _) in cards {
@@ -120,18 +119,24 @@ pub(crate) fn payable_with_splices(
     chars: &Characteristics,
     payable: &dyn Fn(&Characteristics, &Cost) -> bool,
 ) -> bool {
-    let mut cards = spliceable(g, p, card);
-    cards.retain(has_targets);
+    let cards = with_targets(&spliceable(g, p, card));
     let mut payable = |chars: &Characteristics, extra: &Cost, _| payable(chars, extra);
     payable_with_one_of(chars, &Cost::free(), &cards, &mut payable)
 }
 
-/// Whether the card has targets for the spell it's spliced onto.
-fn has_targets((_, card, _): &Spliceable) -> bool {
-    card.abilities.iter().any(|a| match &a.kind {
-        AbilityKind::Spell(s) => !s.body.targets.is_empty() || s.body.modal.is_some(),
-        _ => false,
-    })
+/// Those of `cards` that have targets for the spell they're spliced onto. Of many, the ones
+/// whose splice costs take the least mana: a target makes the spell only a little cheaper.
+fn with_targets(cards: &[Spliceable]) -> Vec<Spliceable> {
+    let has_targets = |(_, card, _): &&Spliceable| {
+        card.abilities.iter().any(|a| match &a.kind {
+            AbilityKind::Spell(s) => !s.body.targets.is_empty() || s.body.modal.is_some(),
+            _ => false,
+        })
+    };
+    let mut cards: Vec<Spliceable> = cards.iter().filter(has_targets).cloned().collect();
+    cards.sort_by_key(|(_, _, cost)| cost.mana.as_ref().map_or(0, |m| m.mana_value()));
+    cards.truncate(SPLICES_TRIED);
+    cards
 }
 
 /// Whether the spell being cast (`announcing`), with the additional costs `extra` recorded as
@@ -148,8 +153,7 @@ pub(crate) fn completable_with_some(
     if !crate::target_costs::depends_on_targets(g, chars, announcing.opt) {
         return None;
     }
-    let mut cards = spliceable(g, announcing.p, spell);
-    cards.retain(has_targets);
+    let cards = with_targets(&spliceable(g, announcing.p, spell));
     if cards.is_empty() {
         return None;
     }
@@ -175,8 +179,11 @@ fn castable_with_some(
     let (p, spell, opt) = (announcing.p, announcing.id, announcing.opt);
     // (Only for a target could the spell cost less with more cards spliced onto it.)
     let targeted = crate::target_costs::depends_on_targets(g, chars, opt);
-    let mut later = later.to_vec();
-    later.retain(|c| targeted && has_targets(c));
+    let later = if targeted {
+        with_targets(later)
+    } else {
+        Vec::new()
+    };
     let mut castable = |chars: &Characteristics, extra: &Cost, look: Look| {
         let before = std::mem::replace(&mut g.objects[spell.0 as usize].chars, chars.clone());
         let announcing = Announcing {

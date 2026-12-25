@@ -8,6 +8,7 @@ use crate::game::Game;
 use crate::keywords::KeywordKind;
 use crate::object::*;
 use crate::types::*;
+use std::borrow::Cow;
 use std::collections::HashSet;
 use std::sync::Arc;
 
@@ -174,10 +175,29 @@ fn caster(ctx: &Ctx) -> PlayerId {
     caster.unwrap_or(ctx.controller)
 }
 
+/// The texts that give the spell `card` its targets as `caster` casts it: its own, those of the
+/// cards spliced onto it included (`chars`, until it's on the stack), and those of the cards
+/// that may still be spliced onto it. (For a card that's only considered for casting, the spell
+/// is judged with them too: `Game::can_begin_cast_checking`.)
+fn texts<'a>(
+    g: &'a Game,
+    card: ObjectId,
+    chars: &'a Characteristics,
+    caster: PlayerId,
+) -> Vec<Cow<'a, Characteristics>> {
+    if g.obj(card).zone != Zone::Stack {
+        return vec![Cow::Borrowed(chars)];
+    }
+    let mut texts = vec![Cow::Borrowed(&g.obj(card).chars)];
+    if g.special.splices_decided != Some(card) {
+        let splices = crate::splice::spliceable(g, caster, card).into_iter();
+        texts.extend(splices.map(|(_, chars, _)| Cow::Owned(chars)));
+    }
+    texts
+}
+
 /// The targets the spell `card` would ask `caster` for with the characteristics `chars`, cast by
-/// `method` (if that's known), each mode's included, while they aren't chosen yet. The cards
-/// that may still be spliced onto a spell being cast could give it some (for a card that's only
-/// considered for casting, the spell is judged with them too: `Game::can_begin_cast_checking`).
+/// `method` (if that's known), each mode's included, while they aren't chosen yet ([`texts`]).
 fn target_specs(
     g: &Game,
     card: ObjectId,
@@ -185,17 +205,9 @@ fn target_specs(
     method: Option<&CastMethod>,
     caster: PlayerId,
 ) -> Vec<TargetSpec> {
-    let on_stack = g.obj(card).zone == Zone::Stack;
-    // (A spell being cast has the text of the cards spliced onto it, once they're chosen.)
-    let chars = if on_stack { &g.obj(card).chars } else { chars };
-    let splices = if on_stack && g.special.splices_decided != Some(card) {
-        crate::splice::spliceable(g, caster, card)
-    } else {
-        Vec::new()
-    };
-    let texts = std::iter::once(chars).chain(splices.iter().map(|(_, chars, _)| chars));
+    let texts = texts(g, card, chars, caster);
     let mut specs: Vec<TargetSpec> = Vec::new();
-    for a in texts.flat_map(|c| &c.abilities) {
+    for a in texts.iter().flat_map(|c| &c.abilities) {
         if let AbilityKind::Spell(s) = &a.kind {
             specs.extend(s.body.targets.iter().cloned());
             let modes = s.body.modal.iter().flat_map(|m| &m.modes);
@@ -203,7 +215,7 @@ fn target_specs(
         }
     }
     specs.retain(|s| crate::kw::awaken::has_target(s, method));
-    specs.extend(crate::attach::aura_target_as_cast(chars));
+    specs.extend(crate::attach::aura_target_as_cast(&texts[0]));
     if is_mutating(method) {
         specs.push(crate::kw::mutate::target_spec(g, card));
     }
@@ -304,8 +316,9 @@ pub(crate) fn most_targets(
         }
         most
     };
+    let texts = texts(g, card, chars, caster);
     let mut most = 0;
-    for a in &chars.abilities {
+    for a in texts.iter().flat_map(|c| &c.abilities) {
         let AbilityKind::Spell(s) = &a.kind else {
             continue;
         };

@@ -19,6 +19,7 @@ use mtg_engine::object::{CastMethod, Zone};
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
 use mtg_engine::*;
+use std::time::{Duration, Instant};
 
 fn main_phase() -> TestGame {
     let mut t = TestGame::new(2);
@@ -2460,6 +2461,76 @@ fn a_splice_no_target_leaves_payable_isnt_offered() {
     }
 }
 
+/// Cards with splice onto Arcane that have targets, none of which two Forests could pay for.
+const DEAR_SPLICES: [&str; 8] = [
+    "Consuming Vortex",
+    "Overblaze",
+    "Wear Away",
+    "Strange Inversion",
+    "Soulless Revival",
+    "Glacial Ray",
+    "Dampen Thought",
+    "Into the Fray",
+];
+
+#[test]
+fn a_card_that_makes_a_spell_payable_is_found_among_many_to_splice() {
+    cr!("702.47a", "702.47b", "601.2b", "601.2c", "601.2f", "118.3");
+    interp!("castability-is-optimistic");
+    // Kodama's Reach ({2}{G}) with Kodama's Might ({G}) spliced onto it targets a creature, for
+    // which Killian takes off {2}: two Forests pay for that, and for nothing else.
+    let mine = ["Forest", "Forest", "Killian, Ink Duelist"];
+    let theirs = ["Grizzly Bears", "Bonesplitter"];
+    for others in 0..=DEAR_SPLICES.len() {
+        let mut hand = DEAR_SPLICES[..others].to_vec();
+        assert!(!listed(&mine, &theirs, &hand, "Kodama's Reach"), "{others}");
+        hand.push("Kodama's Might");
+        assert!(listed(&mine, &theirs, &hand, "Kodama's Reach"), "{others}");
+    }
+    let mut hand = DEAR_SPLICES.to_vec();
+    hand.push("Kodama's Might");
+    let (mut t, reach) = with_spell(&mine, &theirs, &hand, "Kodama's Reach");
+    t.graveyard(P0, "Hill Giant");
+    let hand_size = t.hand_size(P0);
+    t.cast(P0, reach).go();
+    assert_eq!(offers(&t), [("splice".to_string(), None)]);
+    assert_eq!((t.hand_size(P0), t.g.stack.len()), (hand_size - 1, 1));
+    assert_eq!(untapped_lands(&t, P0), 0);
+}
+
+/// Each card in a hand that could be spliced onto a spell, or not, is another spell with other
+/// targets: they aren't all tried, neither to list it nor as it's cast.
+#[test]
+fn a_spell_with_many_cards_to_splice_and_many_targets_is_judged_fast() {
+    cr!("702.47a", "702.47b", "601.2b", "601.2c", "601.2f", "118.3");
+    interp!("castability-is-optimistic");
+    interp!("unaffordable-choices-arent-offered");
+    // Sickening Shoal ({X}{B}{B}) has targets of its own, and Hinata makes it and what's
+    // spliced onto it cheaper for each.
+    let mine = ["Mountain", "Island", "Swamp", "Hinata, Dawn-Crowned"];
+    let theirs = [
+        "Grizzly Bears",
+        "Hill Giant",
+        "Bonesplitter",
+        "Glorious Anthem",
+    ]
+    .repeat(5);
+    let more = ["Kodama's Might", "Lifted by Clouds", "Blessed Breath"];
+    let hand = [&DEAR_SPLICES[..], &more].concat();
+    let (mut t, shoal) = with_spell(&mine, &theirs, &hand, "Sickening Shoal");
+    let start = Instant::now();
+    assert!(!can_cast(&mut t, P0, shoal, CastMethod::Normal));
+    let took = start.elapsed();
+    assert!(took < Duration::from_secs(1), "to list it: {took:?}");
+    t.battlefield(P0, "Swamp");
+    t.settle();
+    let start = Instant::now();
+    t.cast(P0, shoal).go();
+    let took = start.elapsed();
+    assert!(took < Duration::from_secs(5), "to cast it: {took:?}");
+    assert_eq!(t.g.stack.len(), 1);
+}
+
 #[test]
 fn a_cost_is_offered_if_what_is_chosen_after_it_makes_the_spell_payable() {
     cr!("601.2b", "601.2c", "601.2f", "702.56a", "702.47a", "702.174a");
@@ -2472,21 +2543,29 @@ fn a_cost_is_offered_if_what_is_chosen_after_it_makes_the_spell_payable() {
         let mut replicate = offered.filter(|(name, _)| name.starts_with("replicate"));
         replicate.next().and_then(|(_, most)| most)
     };
-    for (forests, hand, times_paid) in [
-        (5, &["Kodama's Might"][..], Some(1)),
-        (5, &["Everdream"], None),
-        (4, &["Kodama's Might"], None),
+    // (Hinata and Battlefield Thaumaturge take off {1} each.)
+    let killian = &["Djinn Illuminatus", "Killian, Ink Duelist"][..];
+    let two = &[
+        "Djinn Illuminatus",
+        "Hinata, Dawn-Crowned",
+        "Battlefield Thaumaturge",
+    ];
+    for (forests, helpers, hand, times_paid) in [
+        (5, killian, &["Kodama's Might"][..], Some(1)),
+        (5, killian, &["Everdream"], None),
+        (4, killian, &["Kodama's Might"], None),
+        (5, two, &["Kodama's Might"], Some(1)),
+        (5, two, &["Everdream"], None),
+        (4, two, &["Kodama's Might"], None),
     ] {
-        let mine = times(
-            forests,
-            "Forest",
-            &["Djinn Illuminatus", "Killian, Ink Duelist"],
-        );
+        let mine = times(forests, "Forest", helpers);
         let (mut t, reach) = with_spell(&mine, &[], hand, "Kodama's Reach");
         let number = Answer::Number(times_paid.unwrap_or(0).into());
         t.answer(P0, DecisionKind::OptionalCost, number);
         t.cast(P0, reach).go();
-        assert_eq!(most(&t), times_paid, "{forests} Forests, {hand:?}");
+        let what = format!("{forests} Forests, {helpers:?}, {hand:?}");
+        assert_eq!(most(&t), times_paid, "{what}");
+        assert!(!t.g.stack.is_empty(), "{what}: {}", t.dump_log());
     }
     // Into the Flood Maw ({U}) may target an artifact only if its gift is promised. (Hinata: "Spells
     // you cast cost {1} less to cast for each target.")
@@ -2501,15 +2580,30 @@ fn a_cost_is_offered_if_what_is_chosen_after_it_makes_the_spell_payable() {
 
 #[test]
 fn x_is_what_the_targets_of_a_spliced_card_leave_payable() {
-    cr!("107.3a", "601.2b", "601.2f", "702.47a", "702.47b");
+    cr!("107.3a", "601.2b", "601.2f", "702.47a", "702.47b", "702.47c");
+    interp!("unaffordable-choices-arent-offered");
     // Nourishing Shoal ({X}{G}{G}, "You gain X life.") with Kodama's Might ({G}) spliced onto it
-    // targets a creature: Killian takes off {2}.
-    for (splice, most) in [(true, 4), (false, 3)] {
-        let mine = times(5, "Forest", &["Killian, Ink Duelist"]);
+    // targets a creature: Killian takes off {2} for it, Hinata ("for each target") and
+    // Battlefield Thaumaturge ("for each creature it targets") {1}.
+    for (creature, spliced, most) in [
+        ("Killian, Ink Duelist", true, 4),
+        ("Killian, Ink Duelist", false, 3),
+        ("Hinata, Dawn-Crowned", true, 3),
+        ("Hinata, Dawn-Crowned", false, 3),
+        ("Battlefield Thaumaturge", true, 3),
+        ("Grizzly Bears", true, 2),
+    ] {
+        let mine = times(5, "Forest", &[creature]);
         let (mut t, shoal) = with_spell(&mine, &[], &["Kodama's Might"], "Nourishing Shoal");
-        t.answer(P0, DecisionKind::OptionalCost, Answer::Bool(splice));
-        t.cast(P0, shoal).go();
-        assert_eq!(offered_x_max(&t, P0), Some(most), "spliced: {splice}");
+        t.answer(P0, DecisionKind::OptionalCost, Answer::Bool(spliced));
+        t.cast(P0, shoal).x(most).go();
+        let what = format!("{creature}, spliced: {spliced}");
+        assert_eq!(offered_x_max(&t, P0), Some(most), "{what}");
+        let life = t.life(P0);
+        t.resolve_all();
+        assert_eq!(t.life(P0), life + most as i32, "{what}");
+        let tapped = t.g.permanents().filter(|o| o.tapped).count();
+        assert_eq!(tapped, 5, "{what}");
     }
 }
 
