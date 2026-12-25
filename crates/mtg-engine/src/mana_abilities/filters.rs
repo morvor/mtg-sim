@@ -92,6 +92,21 @@ pub(super) fn plan_with_cheaper_filter(
     filters.find_map(|ways| with_ways(g, p, &reqs, spend, reserve, sources, ways, &less))
 }
 
+/// The most mana that one of `p`'s mana abilities that cost mana takes, 0 if they have none: what
+/// pays for it is activated for that as well as for the cost being paid.
+pub(super) fn most_mana_for_one(g: &Game, p: PlayerId) -> usize {
+    let takes = |a: &Ability| match &a.kind {
+        AbilityKind::Activated(act) if act.is_mana_ability => {
+            let cost = act.cost.mana.as_ref().filter(|m| !m.is_zero())?;
+            Some(units_needed(&expand(cost, None)?))
+        }
+        _ => None,
+    };
+    let mine = g.permanents().filter(|o| o.controller == p);
+    let abilities = mine.flat_map(|o| o.chars.abilities.iter());
+    abilities.filter_map(takes).max().unwrap_or(0)
+}
+
 /// The mana abilities that cost mana which `p` could activate for a payment, each with the ways
 /// its mana can turn out (one for each color, for Nykthos).
 fn ways_of_filters(
@@ -100,16 +115,9 @@ fn ways_of_filters(
     spend: &SpendContext,
     reserve: Option<ObjectId>,
 ) -> Vec<Vec<ManaSource>> {
-    // Cheap test first: does the player control any mana ability with a mana cost?
-    let any = g.permanents().any(|o| {
-        o.controller == p
-            && o.chars.abilities.iter().any(|a| {
-                matches!(&a.kind, AbilityKind::Activated(act)
-                if act.is_mana_ability && act.cost.mana.as_ref().is_some_and(|m| !m.is_zero()))
-            })
-    });
     let mut filters: Vec<Vec<ManaSource>> = Vec::new();
-    if any {
+    // (Cheap test first.)
+    if most_mana_for_one(g, p) > 0 {
         for s in filters_of(g, p, spend, reserve) {
             match filters.iter_mut().find(|ways| same_ability(&ways[0], &s)) {
                 Some(ways) => ways.push(s),

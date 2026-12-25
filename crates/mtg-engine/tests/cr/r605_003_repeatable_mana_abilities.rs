@@ -4,10 +4,11 @@
 //! (`automatic-mana-payment`) plans such an ability once per activation the payment needs,
 //! and what all the planned activations sacrifice between them must be distinct objects.
 
+use crate::r105_util::card_from_text;
 use mtg_engine::decision::Action;
 use mtg_engine::mana::{ManaCost, ManaType, SpendContext};
 use mtg_engine::mana_abilities::{pay_mana, plan_payment};
-use mtg_engine::object::CastMethod;
+use mtg_engine::object::{CastMethod, Zone};
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
 use mtg_engine::*;
@@ -442,6 +443,63 @@ fn a_payment_near_the_most_mana_there_is_is_found_fast() {
     assert!(time < Duration::from_secs(60), "{time:?}");
 }
 
+/// With many permanents alike whose mana abilities tap, sacrifice or exile others, it doesn't matter
+/// which of them is used for what, so not every way is tried. (Until the review of item
+/// engine-fixes-dec24-2 the search for each of these didn't end in minutes.)
+#[test]
+fn a_payment_with_many_permanents_alike_is_found_fast() {
+    cr!("118.3", "601.2g", "605.3a");
+    interp!("automatic-mana-payment");
+    interp!("repeatable-mana-abilities-planned-per-activation");
+    interp!("mana-abilities-planned-with-the-objects-their-costs-take");
+    let start = Instant::now();
+    let dryads = [("Loam Dryad", 5), ("Jaspera Sentinel", 5), ("Blood Pet", 6)];
+    let with = |c| [&dryads[..], &[(c, 1)]].concat();
+    for (board, spell, castable) in [
+        // Birchlore Rangers ("Tap two untapped Elves you control: Add one mana of any color.") are
+        // tapped two at a time, and then each is sacrificed to an Altar: seven make ten mana.
+        (
+            vec![("Birchlore Rangers", 7), ("Phyrexian Altar", 5)],
+            "Progenitus",
+            true,
+        ),
+        (
+            vec![("Birchlore Rangers", 6), ("Phyrexian Altar", 5)],
+            "Progenitus",
+            false,
+        ),
+        // Loam Dryad and Jaspera Sentinel: "{T}, Tap an untapped creature you control: Add one mana
+        // of any color."
+        (with("Phyrexian Altar"), "Progenitus", true),
+        (with("Food Chain"), "Progenitus", true),
+        // Nine Elves make four mana, and one Thornvault Forager ("{T}, Forage: Add two mana in any
+        // combination of colors.") two with the three cards there are in the graveyard.
+        (
+            vec![("Birchlore Rangers", 9), ("Thornvault Forager", 6)],
+            "Cruel Ultimatum",
+            false,
+        ),
+    ] {
+        let mut t = main_phase();
+        for (c, n) in &board {
+            for _ in 0..*n {
+                t.battlefield(P0, c);
+            }
+        }
+        for _ in 0..3 {
+            t.graveyard(P0, "Wastes");
+        }
+        let card = t.hand(P0, spell);
+        assert_eq!(offered(&mut t, P0, card), castable, "{board:?}");
+        if castable {
+            t.cast(P0, card).go();
+            assert!(on_stack(&t, spell), "{board:?}");
+        }
+    }
+    let time = start.elapsed();
+    assert!(time < Duration::from_secs(60), "{time:?}");
+}
+
 #[test]
 fn a_filters_cost_and_the_rest_of_the_payment_dont_sacrifice_the_same_creature() {
     cr!("118.3", "605.3a", "601.2g");
@@ -466,6 +524,75 @@ fn a_filters_cost_and_the_rest_of_the_payment_dont_sacrifice_the_same_creature()
     assert!(on_stack(&t, "Yore-Tiller Nephilim"));
     assert!(t.named_on_battlefield("Grizzly Bears").is_empty());
     assert_eq!(t.g.player(P0).mana_pool.total(), 0);
+}
+
+/// Several permanents alike make more mana than one if their ability says how often it may be
+/// activated, or takes another creature than its own: two creatures give two such altars (no card
+/// of the pool has either) {B}{B}, and not {B}{B}{B}.
+#[test]
+fn permanents_alike_are_all_planned_with_where_each_adds_mana() {
+    cr!("602.5b", "605.3a", "601.2g");
+    interp!("repeatable-mana-abilities-planned-per-activation");
+    let altar = |types: &str, text: &str| {
+        let pt = types.contains("Creature").then_some((1, 1));
+        card_from_text("Altar of Limits", "{3}", types, pt, text)
+    };
+    let once = "Sacrifice a creature: Add {B}. Activate only once each turn.";
+    let another = "Sacrifice another creature: Add {B}.";
+    for (types, text, altars, bears, most) in [
+        ("Artifact", once, 1, 2, 1),
+        ("Artifact", once, 2, 1, 1),
+        ("Artifact", once, 2, 2, 2),
+        ("Artifact Creature — Construct", another, 1, 1, 1),
+        ("Artifact Creature — Construct", another, 2, 1, 2),
+        ("Artifact Creature — Construct", another, 3, 0, 2),
+    ] {
+        let mut t = main_phase();
+        for _ in 0..altars {
+            t.custom(P0, altar(types, text), Zone::Battlefield);
+        }
+        for _ in 0..bears {
+            t.battlefield(P0, "Grizzly Bears");
+        }
+        for n in 1..=3 {
+            let cost = "{B}".repeat(n);
+            assert_eq!(pays(&t, &cost), n <= most, "{text} {altars} {bears} {n}");
+        }
+    }
+}
+
+/// What pays the cost of another mana ability is activated for that too: Savannah Lions ({W}) with
+/// Celestial Prism ("{2}, {T}: Add one mana of any color.") takes two activations of Skirk
+/// Prospector ("Sacrifice a Goblin: Add {R}."), two of Skirge Familiar ("Discard a card: Add {B}.").
+#[test]
+fn a_mana_ability_that_costs_more_than_it_makes_is_paid_for_with_several_activations() {
+    cr!("605.3a", "601.2g");
+    interp!("repeatable-mana-abilities-planned-per-activation");
+    for others in [0, 1] {
+        for source in ["Skirk Prospector", "Skirge Familiar"] {
+            let mut t = main_phase();
+            t.battlefield(P0, source);
+            t.battlefield(P0, "Celestial Prism");
+            let discards = source == "Skirge Familiar";
+            for _ in 0..others {
+                match discards {
+                    true => t.hand(P0, "Goblin Piker"),
+                    false => t.battlefield(P0, "Goblin Piker"),
+                };
+            }
+            if discards {
+                t.hand(P0, "Goblin Piker");
+            }
+            let lions = t.hand(P0, "Savannah Lions");
+            assert_eq!(offered(&mut t, P0, lions), others == 1, "{source}");
+            if others == 1 {
+                t.cast(P0, lions).go();
+                assert!(on_stack(&t, "Savannah Lions"));
+                assert!(t.named_on_battlefield("Goblin Piker").is_empty());
+                assert_eq!(t.hand_size(P0), 0, "{source}");
+            }
+        }
+    }
 }
 
 #[test]
