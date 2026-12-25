@@ -7,10 +7,10 @@
 use crate::r601_audit_common::*;
 use mtg_engine::decision::{Action, Answer, SpecialAction};
 use mtg_engine::keywords::KeywordKind;
+use mtg_engine::mana::ManaType;
 use mtg_engine::object::CastMethod;
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
-use mtg_engine::mana::ManaType;
 use mtg_engine::*;
 
 const HARMONIZE: CastMethod = CastMethod::Keyword(KeywordKind::Harmonize);

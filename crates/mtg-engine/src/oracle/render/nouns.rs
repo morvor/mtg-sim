@@ -1089,6 +1089,9 @@ impl Renderer<'_> {
             Filter::In(s) if matches!(s.as_ref(), Sel::AttachedToThis) => {
                 np.post.push("attached to {alt:~|~it}".into());
             }
+            Filter::In(s) if self.one_of_those_chosen(s).is_some() => {
+                np.post.extend(self.one_of_those_chosen(s).map(String::from));
+            }
             Filter::In(s) => {
                 let s = self.sel(s, Case::Obj);
                 np.post.push(format!("among {s}"));

@@ -2463,7 +2463,8 @@ docs/agents/items/layers-perf-1.md, Review), not fixed there.
 - **A card cast from a graveyard is still counted there while castability is judged** (pre-existing; leftovers-dec23-1's
   third review, by random boards paid by hand): Crypt of Agadeem ("{2}, {T}: Add {B} for each black creature card in your
   graveyard.") counts the black creature card that Underworld Breach would let its player cast, so a spell one {B} too
-  expensive is offered, and the cast is reversed (`castability-is-optimistic`). Size: S.
+  expensive is offered, and the cast is reversed (`castability-is-optimistic`). Size: S. **Done (engine-fixes-dec24-2, Dec 25):**
+  `SpendContext::casting`, for every mana ability that counts or needs cards there.
 - **Two type-dependent triggered mana abilities on a source with more than 16 ways** (two Kinnan, Bonder Prodigy
   with Axebane Guardian and two other creatures with defender): planned for each type one unit could be, with what
   both add for the mana surely made (`each_type_of_one_unit`), so a payment needing their mana of two different
@@ -2484,7 +2485,8 @@ docs/agents/items/layers-perf-1.md, Review), not fixed there.
   Cho, Calciform Pools, Crucible of the Spirit Dragon, Blue Mana Battery, Haruspex, Kyren Toy, Hazel of the Rootbloom,
   Rasputin, the Oneiromancer), and those whose cost collects evidence, forages or untaps another permanent (Cryptex,
   Thornvault Forager, Benthic Explorers). Size: S each. ("Activate only as an instant" and "only as a sorcery" can't be
-  met during a payment, CR 602.5d-e: Lion's Eye Diamond, Diamond Lion, Rhystic Cave, Grinning Ignus.)
+  met during a payment, CR 602.5d-e: Lion's Eye Diamond, Diamond Lion, Rhystic Cave, Grinning Ignus.) **Thornvault
+  Forager done (engine-fixes-dec24-2, Dec 25).**
 - **Snowfall's mana isn't planned** (pre-existing; found by the same review among the 71 supported cards with a triggered
   "whenever ... is tapped for mana" ability). "Its controller may add an additional {U}" is optional, and
   `triggered_mana_units` counts only what an ability adds for sure, so an automatic payment of a cumulative upkeep cost
@@ -2892,11 +2894,14 @@ Found by its review; all pre-existing.
   `kw/harmonize.rs`, applied after the halves are announced) and "its mana cost reduced by {2}" (Flash with Magmablood
   Archaic and {R}{R}: can't be paid; `mana_abilities.rs` `mana_cost_to_pay_less`). Both should try each half, as
   `hybrid_halves::reduced` does for the other reductions.
+  **Done (engine-fixes-dec24-2, Dec 25):** both, offering, and keywords' own costs; harmonize's and offering's are part of the total cost (601.2f).
 - **Improvise, delve and assist can't pay the generic half of a monocolored hybrid symbol** (S; 107.4e, 702.126a, 702.66a):
   Spectral Procession with Inspiring Statuary, two artifacts and two Plains, and Flame Javelin with Teval, Arbiter of
   Virtue, two cards in the graveyard and two Mountains aren't offered. Convoke can.
+  **Done (engine-fixes-dec24-2, Dec 25):** `kw::settle_generic_halves`.
 - **The greatest X offered for Atalya, Samite Master** ("Spend only white mana on X.") counts all the mana available (S):
   an ability with another choice of X can fail and be reversed (register `default-numbers`).
+  **Done (engine-fixes-dec24-2, Dec 25):** and Drain Life's, Consume Spirit's and Soul Burn's.
 - **The costs reference activates mana abilities for a cost without mana** (S; clean-room: `crates/mtg-costs-ref/src/pay.rs`
   `Searcher::new`), against 601.2g ("If the total cost includes a mana payment, ..."): a permanent sacrificed for mana could
   then be exiled for another part of a cost of {0}. The comparison clears the abilities (`costs_diff/mod.rs` `paid_in`); once
@@ -2908,11 +2913,14 @@ Found by its review; all pre-existing.
   included, takes the first plan that pays, except where the graveyard is fed for another part of the cost. **Mostly done (diff-triage-3,
   Dec 24):** nothing is sacrificed that the rest of the payment can do without (`cheapest` in `mana_abilities.rs`). Two permanents still are where a
   third would do alone: Night's Whisper ({1}{B}) with two Blood Pets and a Blood Vassal sacrifices the Pets.
+  **Done (engine-fixes-dec24-2, Dec 25).**
 - **A creature can't be both tapped and sacrificed for one cost** where the two are different parts of it or a mana ability's
   cost and a part (S; 118.3, 601.2h: tapped first, then sacrificed; `match_sacrifices` gives each object one use).
+  **Done (engine-fixes-dec24-2, Dec 25).**
 - **Foraging** (S): Food is offered to be sacrificed to forage under Yasharn, Implacable Earth ("Players can't pay life or
   sacrifice nonland permanents to cast spells or activate abilities."); and Thornvault Forager's mana ability that forages
   isn't planned in payments, nor does it leave alone what the cost being paid needs when it's activated for one.
+  **Done (engine-fixes-dec24-2, Dec 25).**
 - **614.13a isn't checked by every payment** (S; no printed case found): `sacrifices_jointly_payable`, `need_of` and mana
   abilities can count a permanent that leaves along with the one entering.
 - **Parts of a cost that unattach an Equipment** aren't among those judged together with the parts that take cards from the
@@ -3040,7 +3048,7 @@ Found by its review; all pre-existing.
   one option, for every decision: either return the candidates without asking, or make choosing objects an exception in the entry.
 - **The question for Mox Diamond's own effect says "return"** (S, wording only): "Discard a land card? If you do, return Mox Diamond to the
   battlefield." The renderer (`oracle/render/effects.rs`) words a move onto the battlefield as "return" unless it's from a hand or library, and this
-  one is from the stack: "put Mox Diamond onto the battlefield".
+  one is from the stack: "put Mox Diamond onto the battlefield". **Done (engine-fixes-dec24-2, Dec 25).**
 - **Desertion isn't compared with the replacement reference** (S; `crates/mtg-replace-compare/src/corpus.rs`). Its effect isn't translated, so the 23
   records of the engine's tests with it are skipped: that the card of a spell it counters is a new object rests on the rules and
   tests/cr/r614_006_countered_this_way.rs alone.
@@ -3102,15 +3110,18 @@ Two errors in Grand Melee, both older than the item, that its review found by re
   one"): Zealous Persecution ({W}{B}) with a Plains, Fetid Heath and Blood Pet sacrifices Blood Pet, though Fetid Heath makes {W}{B} for the Plains'
   {W}. `cheapest` (`mana_abilities.rs`), which compares payments as a whole now, sees only those without such an ability: where the best of them costs
   more than tapped permanents, plan one with a filter too and take it if it doesn't.
+  **Done (engine-fixes-dec24-2, Dec 25):** `filters::plan_with_cheaper_filter`.
 - **What a permanent does to its controller as it becomes tapped isn't a price of its mana** (S; `self_damage` and `ManaSource::cost_rank` in
   `mana_abilities.rs`): City of Brass ("Whenever this land becomes tapped, it deals 1 damage to you.") pays for Zealous Persecution beside Scrubland and
   Savannah as if it cost nothing. The planner counts only the damage the mana ability itself deals (Caves of Koilos).
+  **Done (engine-fixes-dec24-2, Dec 25):** `ManaSource::harm`.
 - **Answered by the user, Dec 24 (items/mana-payment-question.md): a creature is sacrificed rather than 1 damage taken.** Disfigure with Caves of Koilos and Blood Pet sacrifices
   Blood Pet, as `automatic-mana-payment` has it ("abilities that deal damage to the player, like a pain land's colored mana, after those that don't").
   Should the damage come before a sacrifice (Treasures apart)?
 - **Questions still put clumsily** (S; `prompts.rs`; the game itself is right): Change of Plans ("You may for each of Mistform Wall, you may have it
   phases out."), Stronghold Gambit ("... the least mana value among the creature cards among it among the creature cards among it ..."), Order of
   Succession and Winnowing ("each permanent among it ..."), Obzedat, Ghost Council ("under that player's control" for its owner's).
+  **Done (engine-fixes-dec24-2, Dec 25):** `oracle/render/question_terms.rs`.
 
 ## Left by the review of cards7-review, part 1 (Dec 24), older than the item; no card has these wordings
 
@@ -3141,6 +3152,7 @@ Both compile and do the wrong thing. Found by compiling made-up texts (`mtg-tool
   you control".
 - **Questions still put clumsily** (S; the game itself is right): Mizzix, Replica Rider ("The permanent cards among it gains haste"), Winnowing ("among each
   permanent chosen this way").
+  **Done (engine-fixes-dec24-2, Dec 25).**
 - Idea: a nightly property "the same damage in two orders" for `mtg-sim --properties`. The review ran it on 17,213 boards; two cases differ for which no
   rule gives an order (register: `replacing-instructions-run-as-the-effect-applies`).
 
@@ -3169,3 +3181,14 @@ Both compile and do the wrong thing. Found by compiling made-up texts (`mtg-tool
   mana), but what they paid is checked for triggers once, after the last of them, as one event: Ob Nixilis, Captive Kingpin triggers
   once for two opponents' payments. Paid one after another, they'd be events of their own (CR 603.2c); no ruling speaks of life. No test
   pins it.
+
+## Left by engine-fixes-dec24-2 (Dec 25)
+
+All S, and older than the item.
+
+- **A mana ability's amount that depends on the characteristics of a creature that counts the zone a spell is cast from** (Vhal, Candlekeep Researcher
+  with a toughness set by the cards in a graveyard) still counts the card while castability is judged: the layers know no card about to be cast. The cast
+  is then reversed (`castability-is-optimistic`).
+- **A cost with improvise and mana of any type** (a monocolored hybrid symbol under "mana of any type can be spent"): the symbol becomes one paid with any
+  one mana, so its {2} isn't offered to improvise, delve or assist. Only a missing way to pay, where every land already pays with one mana.
+- **Mana abilities the payment still never activates:** Cryptex's (collect evidence) and those that reveal cards (Metalworker, Sacellum Godspeaker).

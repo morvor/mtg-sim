@@ -6,7 +6,7 @@ use super::players::Case;
 use super::*;
 
 /// The characteristic a measure of [`vars::TESTED`] names: "power", "mana value".
-fn tested_stat(v: &Value) -> Option<&'static str> {
+pub(super) fn tested_stat(v: &Value) -> Option<&'static str> {
     let tested = |s: &Sel| matches!(s, Sel::Var(vars::TESTED));
     Some(match v {
         Value::PowerOf(s) if tested(s) => "power",

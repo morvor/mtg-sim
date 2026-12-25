@@ -45,7 +45,8 @@ fn an_abilitys_greatest_x_counts_only_the_mana_that_can_be_spent_on_it() {
         } else if card == "Crypt Rats" {
             t.activate(P0, source, 0, &[]).expect(card);
         } else {
-            t.activate(P0, source, 0, &[Entity::Object(bears)]).expect(card);
+            t.activate(P0, source, 0, &[Entity::Object(bears)])
+                .expect(card);
         }
         assert_eq!(offered_x_max(&t, P0), Some(2), "{card}");
         t.resolve_all();
@@ -104,8 +105,8 @@ fn a_spells_greatest_x_counts_only_the_mana_that_can_be_spent_on_it() {
     }
 }
 
-/// Mana may be spent as though it were black (Chromatic
-/// Orrery: "You may spend mana as though it were mana of any color."): every land pays for X.
+/// Mana that may be spent as though it were black pays for X (Chromatic Orrery: "You may spend
+/// mana as though it were mana of any color."): every land's does.
 #[test]
 fn mana_spent_as_though_it_were_of_any_color_pays_for_x() {
     cr!("107.3a", "609.4b");

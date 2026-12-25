@@ -379,7 +379,9 @@ fn harm_of_tapping(g: &Game, p: PlayerId, obj: ObjectId, harms: &[TapHarm]) -> u
         };
         let triggers = tapper.is_none_or(|w| g.player_rel_matches(w, p, &ctx))
             && g.matches(obj, f, &ctx)
-            && t.intervening_if.as_ref().is_none_or(|c| g.eval_cond(c, &ctx));
+            && t.intervening_if
+                .as_ref()
+                .is_none_or(|c| g.eval_cond(c, &ctx));
         if !triggers {
             return 0;
         }
@@ -3337,7 +3339,8 @@ fn match_sacrifices(acts: &[SacInfo], fixed: Option<ObjectId>) -> Option<Vec<Vec
     }
     let both = slots.iter().any(|s| s.taps) && slots.iter().any(|s| !s.taps);
     // Different objects for all of them if possible.
-    let owner = match_slots(&slots, false).or_else(|| match_slots(&slots, true).filter(|_| both))?;
+    let owner =
+        match_slots(&slots, false).or_else(|| match_slots(&slots, true).filter(|_| both))?;
     let mut out = vec![Vec::new(); acts.len()];
     for (o, s) in owner {
         out[slots[s].of].push(o);
@@ -3999,9 +4002,9 @@ fn solve_with_life(
                 Req::Card(_) | Req::Phyrexian(_) | Req::PhyrexianHybrid(..) | Req::PhyrexianAny
             )
         });
-    // With at most `twos` {2/C} symbols paid with two mana, without the sources `left_out`, and
-    // with life paid for symbols or not.
-    // and with `most` objects sacrificed, exiled or discarded for mana at most.
+    // With at most `twos` {2/C} symbols paid with two mana, without the sources `left_out`,
+    // with life paid for symbols or not, and with at most `most` objects sacrificed, exiled or
+    // discarded for mana.
     let solved = |twos: usize, left_out: &[bool], life: bool, most: Option<usize>| {
         let mut planner = Planner::new(reqs, &units, sources, means.life, need_infos(spend));
         planner.twos_left = twos;
@@ -4342,8 +4345,9 @@ struct Planner<'a> {
     /// The objects some source's cost could sacrifice or exile.
     pooled: Vec<ObjectId>,
     /// The different sets of objects costs take objects from, as places in `pooled` (after all of
-    /// those, for objects that are tapped, which can then still be removed), and which of them each object a source's cost takes is from: its own permanent alone, if it
-    /// sacrifices that and another cost could take it.
+    /// those, for objects that are tapped, which can then still be removed), and which of them
+    /// each object a source's cost takes is from: its own permanent alone, if it sacrifices that
+    /// and another cost could take it.
     pools: Vec<Vec<usize>>,
     takes: Vec<Vec<usize>>,
     /// The same for the other parts of the cost being paid (`tail`).
@@ -4616,9 +4620,9 @@ impl<'a> Planner<'a> {
     /// - the others: first those that sacrifice or exile their own permanent, or deal damage
     ///   (after those whose costs take life: CR 119.4), then those whose costs take others.
     ///
-    /// Of those whose costs take other objects, those that only tap them come first, as another may
-    /// then sacrifice what they tapped (Springleaf Drum, then Ashnod's Altar), and one whose permanent another's cost could take
-    /// comes before that one: Molt Tender is tapped for mana, and then Ashnod's Altar
+    /// Of those whose costs take other objects, those that only tap them come first, as another
+    /// may then sacrifice what they tapped (Springleaf Drum, then Ashnod's Altar), and one whose
+    /// permanent another's cost could take comes before that one: Molt Tender is tapped for mana, and then Ashnod's Altar
     /// sacrifices it. (If two could take each other's, one that needs the other's comes after
     /// it, and otherwise only one order is tried.) Otherwise those that tap their permanent
     /// come first, as others may take what adds to the mana it's tapped for (Nyxbloom Ancient),
@@ -5114,7 +5118,12 @@ impl<'a> Planner<'a> {
         given.extend(&self.tail_takes);
         let mut holder: Vec<Option<usize>> = vec![None; 2 * self.pooled.len()];
         for k in 0..given.len() {
-            self.give(k, &given, &mut holder, &mut vec![false; 2 * self.pooled.len()]);
+            self.give(
+                k,
+                &given,
+                &mut holder,
+                &mut vec![false; 2 * self.pooled.len()],
+            );
         }
         let (consumers, lone): (Vec<usize>, Vec<usize>) = self
             .lone_sources

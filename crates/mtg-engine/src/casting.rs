@@ -4833,8 +4833,12 @@ impl Game {
             {
                 return !together || crate::cost_order::payable_together(self, p, &parts, src, ctx);
             }
+            // Mana of any color pays for X as well ("Spend only black mana on X").
+            let any_mana = crate::as_though::spends_as_any_color(self, p)
+                && !crate::kw::spend_rules::limits_other_mana(self, p);
             let spend = SpendContext {
                 any_color: src
+                    .filter(|_| !any_mana)
                     .map(|s| {
                         let mut v = self.any_color_mana(p, s, true);
                         v.extend(self.any_color_mana(p, s, false));
@@ -4853,7 +4857,10 @@ impl Game {
                         }
                         v
                     })
-                    .unwrap_or_default(),
+                    .unwrap_or_else(|| match any_mana {
+                        true => ManaType::ALL.to_vec(),
+                        false => vec![],
+                    }),
                 check_only: true,
                 cost_of: ctx.cost_of,
                 beginning: src

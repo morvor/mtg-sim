@@ -16,11 +16,14 @@ fn main_phase() -> TestGame {
 
 /// Whether P0 can cast `card` some way, and then casts it with the mana the engine finds.
 fn casts(t: &mut TestGame, card: ObjectId) -> bool {
-    let options = options(t, P0, card);
-    let Some(o) = options.into_iter().next() else {
+    let methods: Vec<CastMethod> = options(t, P0, card).into_iter().map(|o| o.method).collect();
+    let Some(m) = methods
+        .into_iter()
+        .find(|m| can_cast(t, P0, card, m.clone()))
+    else {
         return false;
     };
-    t.cast_with(P0, card, o.method, None).go();
+    t.cast(P0, card).method(m).go();
     assert!(matches!(t.zone(card), Zone::Stack));
     true
 }

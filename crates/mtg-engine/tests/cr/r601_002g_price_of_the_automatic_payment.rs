@@ -30,6 +30,7 @@ fn paid(card: &str, board: &[&str]) -> (Vec<String>, Vec<String>, i32) {
         let gone = named(&|o| !t.on_battlefield(o));
         let tapped = named(&|o| t.on_battlefield(o) && is_tapped(&t, o));
         // The abilities triggered are above the spell.
+        t.settle();
         while t.stack_len() > 1 {
             t.resolve();
         }
@@ -50,7 +51,12 @@ fn names(v: &[&str]) -> Vec<String> {
 fn a_filter_land_is_used_rather_than_a_dearer_payment() {
     cr!("601.2g", "605.3a");
     interp!("automatic-mana-payment");
-    for dear in ["Blood Pet", "Lotus Petal", "Mana Confluence", "City of Brass"] {
+    for dear in [
+        "Blood Pet",
+        "Lotus Petal",
+        "Mana Confluence",
+        "City of Brass",
+    ] {
         assert_eq!(
             paid("Zealous Persecution", &["Plains", "Fetid Heath", dear]),
             (names(&["Fetid Heath", "Plains"]), vec![], 0),
@@ -92,7 +98,10 @@ fn the_damage_a_land_deals_as_it_becomes_tapped_is_a_price_of_its_mana() {
         "The first ability triggers no matter how the land becomes tapped."
     );
     assert_eq!(
-        paid("Zealous Persecution", &["Scrubland", "Savannah", "City of Brass"]),
+        paid(
+            "Zealous Persecution",
+            &["Scrubland", "Savannah", "City of Brass"]
+        ),
         (names(&["Savannah", "Scrubland"]), vec![], 0)
     );
     // Beside creatures too, as beside a pain land.
@@ -103,7 +112,10 @@ fn the_damage_a_land_deals_as_it_becomes_tapped_is_a_price_of_its_mana() {
     let (tapped, _, life) = paid("Dark Ritual", &["City of Brass", "Birds of Paradise"]);
     assert_eq!((tapped, life), (names(&["Birds of Paradise"]), 0));
     // What has to be tapped is: one of two where one will do, and nothing is refused at 1 life.
-    let (tapped, _, life) = paid("Zealous Persecution", &["City of Brass", "City of Brass", "Plains"]);
+    let (tapped, _, life) = paid(
+        "Zealous Persecution",
+        &["City of Brass", "City of Brass", "Plains"],
+    );
     assert_eq!((tapped, life), (names(&["City of Brass", "Plains"]), 1));
     let mut t = TestGame::new(2);
     t.set_step(P0, Step::PrecombatMain);
@@ -135,7 +147,11 @@ fn damage_another_permanent_deals_for_tapping_a_land_is_a_price_too() {
         ("Grizzly Bears", dual, "Bayou"),
         ("Burning Earth", dual, "Birds of Paradise"),
         ("Burning Earth", ["Swamp", "Birds of Paradise"], "Swamp"),
-        ("Manabarbs", ["Swamp", "Birds of Paradise"], "Birds of Paradise"),
+        (
+            "Manabarbs",
+            ["Swamp", "Birds of Paradise"],
+            "Birds of Paradise",
+        ),
         // 1 damage either way.
         ("Manabarbs", ["Swamp", elves], "Swamp"),
     ] {

@@ -456,7 +456,8 @@ pub(crate) fn may(g: &Game, p: PlayerId, effect: &Effect, ctx: &Ctx) -> String {
                 .or_else(|| offered(&t.effect))
         })
     } else {
-        with_what_follows(g, p, &offer(effect, ctx), then, ctx)
+        any_number(g, p, effect, ctx)
+            .or_else(|| with_what_follows(g, p, &offer(effect, ctx), then, ctx))
     };
     let said = said.unwrap_or_else(|| match printed(g, p, ctx) {
         Some(t) => format!("Do what you may do? {t}"),
@@ -466,6 +467,31 @@ pub(crate) fn may(g: &Game, p: PlayerId, effect: &Effect, ctx: &Ctx) -> String {
         Some(about) => format!("For {about}: {said}"),
         None => said,
     }
+}
+
+/// An offer to have any number of several objects do something, each asked about after it:
+/// "You may have Mistform Wall and/or Grizzly Bears phase out."
+fn any_number(g: &Game, p: PlayerId, effect: &Effect, ctx: &Ctx) -> Option<String> {
+    let Effect::ForEach { sel, var, effect } = effect else {
+        return None;
+    };
+    let inner = matches!(**effect, Effect::May { .. });
+    let found = g.eval_sel(sel, ctx);
+    if !inner || found.len() < 2 {
+        return None;
+    }
+    let speaker = Speaker::new(g, p, ctx, vec![*var]);
+    let names: Vec<String> = found
+        .iter()
+        .filter_map(|e| object(g, p, e.object()?))
+        .collect();
+    let which = match names.len() {
+        n if n == found.len() && n <= 3 => join_list(&names, "and/or"),
+        _ => format!("any number of {}", speaker.names.all(&found)?),
+    };
+    let said = speaker.say(&**effect, |r, e| r.effect(e))?;
+    let does = said.strip_prefix("you may have it ")?;
+    Some(ended(&format!("you may have {which} {does}")))
 }
 
 /// The object or player a question is about, when it's asked for one after another ("for
@@ -1545,10 +1571,17 @@ impl Names<'_> {
     }
 }
 
-/// Whether `p` is the owner or controller of something an instruction names itself: an object
-/// that's nothing yet.
-fn of_no_object(p: &PlayerRef) -> bool {
-    matches!(p, PlayerRef::OwnerOf(s) | PlayerRef::ControllerOf(s) if matches!(**s, Sel::Var(_)))
+impl Names<'_> {
+    /// Whether `p` is the owner or controller of something the instruction names itself, which
+    /// is nothing yet: what will be exiled or chosen.
+    fn of_nothing_yet(&self, p: &PlayerRef) -> bool {
+        let (PlayerRef::OwnerOf(s) | PlayerRef::ControllerOf(s)) = p else {
+            return false;
+        };
+        let said = format!("{s:?}");
+        self.set.iter().any(|v| said.contains(&format!("Var({v})")))
+            || matches!(**s, Sel::Var(_)) && self.g.eval_sel(s, &self.ctx).is_empty()
+    }
 }
 
 impl Naming for Names<'_> {
@@ -1593,16 +1626,26 @@ impl Naming for Names<'_> {
         if matches!(p, PlayerRef::Var(v) if self.set.contains(v)) {
             return None;
         }
+        if self.of_nothing_yet(p) {
+            return None;
+        }
         let found = self.g.eval_players(p, &self.ctx);
         match found.as_slice() {
-            // What will be exiled or returned has an owner ("under its owner's control").
-            [] if of_no_object(p) => None,
             [] => Some("that player".into()),
             v => {
                 let names: Vec<String> = v.iter().map(|q| self.player_name(*q)).collect();
                 Some(join_list(&names, "and"))
             }
         }
+    }
+
+    fn comes_anew(&self, s: &Sel) -> bool {
+        // (An ability on the stack isn't what it moves.)
+        matches!(s, Sel::This)
+            && self.g.eval_sel(s, &self.ctx).iter().any(|e| {
+                let zone = e.object().map(|o| self.g.obj(o).zone);
+                matches!(zone, Some(Zone::Stack | Zone::Hand(_) | Zone::Library(_)))
+            })
     }
 
     fn relation(&self, r: PlayerRel) -> Option<String> {

@@ -237,7 +237,8 @@ fn a_creature_tapped_to_conspire_is_sacrificed_for_the_spell() {
     t.lands(P0, "Mountain", 2);
     let fling = t.hand(P0, "Fling");
     t.answer(P0, DecisionKind::OptionalCost, Answer::Bool(true));
-    t.answer_choose_moved(P0, &[Entity::Object(piker)]);
+    t.answer_choose(P0, &[Entity::Object(wort), Entity::Object(piker)]);
+    t.answer_choose(P0, &[Entity::Object(piker)]);
     t.cast(P0, fling).target(P1).go();
     assert!(is_tapped(&t, wort));
     assert_eq!(t.zone(piker), Zone::Graveyard(P0));

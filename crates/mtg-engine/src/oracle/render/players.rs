@@ -663,6 +663,9 @@ impl Renderer<'_> {
         if let Some(r) = self.sel_extra(s, case) {
             return r;
         }
+        if let Some(r) = self.those_being_chosen(s, case) {
+            return r;
+        }
         if let Some(r) = self.one_off_sel(s, case) {
             return r;
         }

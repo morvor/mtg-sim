@@ -79,6 +79,7 @@ mod play_terms;
 pub(crate) mod players;
 mod power_becomes;
 mod procedures;
+mod question_terms;
 mod remembered_groups;
 mod replacement_terms;
 mod results_5;

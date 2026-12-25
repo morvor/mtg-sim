@@ -521,6 +521,9 @@ impl Renderer<'_> {
         if let Some(s) = self.one_off_effect(e) {
             return s;
         }
+        if let Some(s) = self.if_the_copy_is_a_permanent(e) {
+            return s;
+        }
         if let Some(s) = self.combat_procedure_effect(e) {
             return s;
         }
@@ -7696,7 +7699,8 @@ impl Renderer<'_> {
         let from_hidden = matches!(
             self.sel_zone(what),
             Some(ZoneKind::Hand | ZoneKind::Library)
-        );
+        ) || to.zone == ZoneKind::Battlefield
+            && self.names.is_some_and(|n| n.comes_anew(what));
         let verb = match to.zone {
             ZoneKind::Hand | ZoneKind::Battlefield if !from_hidden => "return",
             ZoneKind::Exile => "exile",
@@ -7859,6 +7863,9 @@ impl Renderer<'_> {
                 }
                 // "Return all artifact cards from all graveyards to the battlefield under
                 // their owners' control": each card's owner.
+                Some(PlayerRef::OwnerOf(o)) if self.one_by_one(o) => {
+                    s.push_str(" under its owner's control");
+                }
                 Some(PlayerRef::OwnerOf(o)) if matches!(o.as_ref(), Sel::All(_)) => {
                     s.push_str(&format!(" under {owner} control"));
                 }

@@ -59,7 +59,7 @@ fn improvise_pays_the_generic_half() {
             let used = lands.iter().chain(&artifacts);
             assert!(used.clone().all(|o| is_tapped(&t, *o)));
             t.resolve_all();
-            assert_eq!(creatures_named(&t, "Spirit"), 3);
+            assert_eq!(permanents_with_subtype(&t, "Spirit"), 3);
         }
     }
 }
@@ -102,7 +102,10 @@ fn improvise_pays_the_generic_half_of_the_symbol_no_land_pays() {
         let lands = [t.lands(P0, a, 1)[0], t.lands(P0, b, 1)[0]];
         let giant = t.battlefield(P1, "Hill Giant");
         let current = t.hand(P0, "Defibrillating Current");
-        assert!(can_cast(&mut t, P0, current, CastMethod::Normal), "{a}, {b}");
+        assert!(
+            can_cast(&mut t, P0, current, CastMethod::Normal),
+            "{a}, {b}"
+        );
         t.cast(P0, current).target(giant).go();
         let used = lands.iter().chain(&artifacts);
         assert!(used.clone().all(|o| is_tapped(&t, *o)));
