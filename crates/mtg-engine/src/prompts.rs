@@ -1545,6 +1545,12 @@ impl Names<'_> {
     }
 }
 
+/// Whether `p` is the owner or controller of something an instruction names itself: an object
+/// that's nothing yet.
+fn of_no_object(p: &PlayerRef) -> bool {
+    matches!(p, PlayerRef::OwnerOf(s) | PlayerRef::ControllerOf(s) if matches!(**s, Sel::Var(_)))
+}
+
 impl Naming for Names<'_> {
     fn selection(&self, s: &Sel) -> Option<String> {
         match s {
@@ -1589,6 +1595,8 @@ impl Naming for Names<'_> {
         }
         let found = self.g.eval_players(p, &self.ctx);
         match found.as_slice() {
+            // What will be exiled or returned has an owner ("under its owner's control").
+            [] if of_no_object(p) => None,
             [] => Some("that player".into()),
             v => {
                 let names: Vec<String> = v.iter().map(|q| self.player_name(*q)).collect();

@@ -83,8 +83,9 @@ pub(crate) fn pays_last(i: &Instruction<'_>) -> bool {
 /// from a library to a public zone are last (CR 601.2h). Of the others, where the order
 /// matters, those that take cards from the graveyard come after those that may put cards there
 /// or need a Food: exiling a number of cards first, then collecting evidence, then foraging,
-/// which can do with any cards left. Also those that remove counters of one kind before those
-/// that remove counters of any kind.
+/// which can do with any cards left. Also those that tap permanents before those that may
+/// sacrifice them, and those that remove counters of one kind before those that remove counters
+/// of any kind.
 pub(crate) fn order_parts(instructions: &mut [Instruction<'_>]) {
     instructions.sort_by_key(pays_last);
     let early = instructions.partition_point(|i| !pays_last(i));
@@ -107,9 +108,9 @@ pub(crate) fn order_parts(instructions: &mut [Instruction<'_>]) {
     // What's tapped can still be sacrificed, exiled or returned for another part, but not the
     // other way around (CR 118.3): "tap two untapped creatures you control" and "sacrifice a
     // creature" can be paid with two creatures.
-    let taps = |c: &&CostPart| matches!(c, CostPart::TapUntapped { .. });
-    if parts.iter().any(|c| taps(c)) && !parts.iter().all(|c| taps(c)) {
-        parts.sort_by_key(|c| !taps(c));
+    let taps = |i: &Instruction<'_>| i.iter().all(|c| matches!(c, CostPart::TapUntapped { .. }));
+    if early.iter().any(taps) && !early.iter().all(taps) {
+        early.sort_by_key(|i| !taps(i));
     }
     // Counters of one kind before counters of any kind: removing "a counter" first could
     // take one that only the other part can use.

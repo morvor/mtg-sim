@@ -6269,7 +6269,16 @@ pub(crate) fn ways_to_feed(
 ) -> Vec<FedFirst> {
     let mut out = Vec::new();
     let may_tap = spend.reserve_may_tap;
-    let sources = sources_inner(g, p, reserve, may_tap, false, spend.beginning, 1);
+    let sources = sources_inner(
+        g,
+        p,
+        reserve,
+        may_tap,
+        false,
+        spend.beginning,
+        spend.casting,
+        1,
+    );
     for s in &sources {
         let sacrifices = matches!(&s.ability.kind, AbilityKind::Activated(act)
             if act.cost.parts.iter().any(|c| matches!(c, CostPart::Sacrifice { .. })));
@@ -6312,7 +6321,7 @@ pub(crate) fn feed_first(
 ) -> Option<()> {
     let of =
         |s: &ManaSource| (s.obj, s.ability.uid) == first.by && s.sac_pool.contains(&first.object);
-    let mut s = sources_inner(g, p, reserve, true, false, None, 1)
+    let mut s = sources_inner(g, p, reserve, true, false, None, None, 1)
         .into_iter()
         .find(of)?;
     let types: Vec<(usize, ManaType)> = first.types.iter().copied().enumerate().collect();
