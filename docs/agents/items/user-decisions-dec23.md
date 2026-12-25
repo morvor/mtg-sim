@@ -138,6 +138,7 @@ Evidence: docs/agents/reports/online-research-dec23-2/ (the skeptic files first)
 
 Items 80, 81, 83-91, 95, 97, 99, 100, Lich's all or nothing, and 78 but for loops with a draw: all as the engine has them. Sources and changes to the entries: docs/agents/items/deep-review-dec24.md. New: 702.16n (Spectra Ward) exempts only Auras
 already attached, a bug to fix.
+Dec 25: 105, 106, 109 (when Ice Cauldron's mana is named: as it is paid), 112, 113 and 114 (their first halves), 116: docs/agents/items/deep-review-dec25.md.
 
 ## Notes
 

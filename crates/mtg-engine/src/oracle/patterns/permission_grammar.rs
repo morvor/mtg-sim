@@ -2928,6 +2928,7 @@ fn statics(l: &str, text: &str, ctx: &CompileContext) -> Option<Vec<Ability>> {
         }
         // "If you cast a creature spell this way, it gains haste until end of turn.",
         // "When you cast an Equipment spell this way, ..." (see `played_this_way`).
+        let second = &super::permission_riders::named_by_the_permission(first, second);
         let mut extra = None;
         let (spells, lands) = (p.spells, p.lands);
         if !static_rider(second, &mut p)

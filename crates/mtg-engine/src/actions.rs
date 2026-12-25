@@ -2797,12 +2797,14 @@ impl Game {
         }
         let before = self.objects.len();
         let log = crate::replace_log::batch_begin();
+        let outer = std::mem::take(&mut self.creation_choices);
         let evs = self.replace(ReplEvent::CreateTokens {
             controller,
             spec: Box::new(spec),
             count,
             source,
         });
+        self.creation_choices = outer;
         let log = crate::replace_log::batch_end(&log);
         crate::replace_log::batch_performed(&log);
         for e in evs {
@@ -2869,6 +2871,8 @@ impl Game {
         // events of the earlier kinds of each creation, and what they became.
         type CreationKey = (PlayerId, Option<ObjectId>, usize);
         let mut earlier_kinds: Vec<(CreationKey, Vec<ReplEvent>)> = Vec::new();
+        // The choices made for each creation (`Game::creation_choices`).
+        let mut choices: Vec<crate::replacement::CreationChoices> = Vec::new();
         let log = crate::replace_log::batch_begin();
         for (controller, spec, count, source, parts) in
             crate::for_each_events::merge_creations(batch, groups)
@@ -2893,15 +2897,18 @@ impl Game {
                 Some(k) => k,
                 None => {
                     earlier_kinds.push((key, Vec::new()));
+                    choices.push(Default::default());
                     earlier_kinds.len() - 1
                 }
             };
+            std::mem::swap(&mut self.creation_choices, &mut choices[k]);
             let replaced = if earlier_kinds[k].1.is_empty() {
                 self.replace(ev.clone())
             } else {
                 let earlier = earlier_kinds[k].1.clone();
                 self.replace_later_token_kind(ev.clone(), &earlier)
             };
+            std::mem::swap(&mut self.creation_choices, &mut choices[k]);
             earlier_kinds[k].1.push(ev);
             earlier_kinds[k].1.extend(
                 replaced

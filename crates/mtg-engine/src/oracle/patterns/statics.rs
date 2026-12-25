@@ -991,13 +991,33 @@ fn parse_group(s: &str) -> Option<Subject> {
 /// A bare group of a subtype whose plural is the same word: "Eldrazi you control",
 /// "Merfolk you control" (Path of Annihilation).
 fn invariant_plural(s: &str) -> bool {
-    const INVARIANT: &[&str] = &[
-        "eldrazi", "merfolk", "kithkin", "moonfolk", "sheep", "fish", "kor", "samurai", "deer",
-        "elk", "moose", "bison", "squid", "kavu", "slith",
-    ];
     let w = s.split(' ').next().unwrap_or("");
-    INVARIANT.contains(&w)
+    plural_like_singular(w)
         && (s.ends_with(" you control") || s.ends_with(" your opponents control"))
+}
+
+/// Whether the plural of the noun `w` is the same word.
+pub(crate) fn plural_like_singular(w: &str) -> bool {
+    const INVARIANT: &[&str] = &[
+        "eldrazi",
+        "merfolk",
+        "kithkin",
+        "moonfolk",
+        "sheep",
+        "fish",
+        "kor",
+        "samurai",
+        "deer",
+        "elk",
+        "moose",
+        "bison",
+        "squid",
+        "kavu",
+        "slith",
+        "spacecraft",
+        "nephilim",
+    ];
+    INVARIANT.contains(&w)
 }
 
 // ---------------------------------------------------------------------------
