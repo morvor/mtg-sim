@@ -183,9 +183,10 @@ pub fn exempt_source(g: &Game, source: Option<ObjectId>) -> bool {
 }
 
 /// Whether a spell or ability controlled by `controller` (with source `source`) can
-/// affect or see player `p` (CR 801.10, 801.11).
+/// affect or see player `p` (CR 801.10, 801.11). One who has left the game is still known if
+/// they were in range as the turn began (CR 800.4i, 801.2c).
 pub fn sees_player(g: &Game, controller: PlayerId, source: Option<ObjectId>, p: PlayerId) -> bool {
-    !option_used(g) || player_in_range(g, controller, p) || exempt_source(g, source)
+    !option_used(g) || was_in_range(g, controller, p) || exempt_source(g, source)
 }
 
 /// Whether a spell or ability controlled by `controller` (with source `source`) can

@@ -172,14 +172,14 @@ fn one(rel: &PlayerRel) -> bool {
         | PlayerRel::Opponent
         | PlayerRel::Any
         | PlayerRel::NotYou
-        | PlayerRel::Teammate => false,
+        | PlayerRel::Teammate
+        | PlayerRel::Chosen => false,
         PlayerRel::Target(_)
         | PlayerRel::TargetOrController(_)
         | PlayerRel::TriggerPlayer
         | PlayerRel::Defending
         | PlayerRel::Active
         | PlayerRel::Iterated
-        | PlayerRel::Chosen
         | PlayerRel::Var(_)
         | PlayerRel::Player(_) => true,
     }

@@ -1873,6 +1873,7 @@ impl Game {
 
     /// Handles a player leaving a multiplayer game (CR 800.4a).
     pub(crate) fn after_player_leaves(&mut self, p: PlayerId) {
+        crate::multiplayer::departed::note(self, &[p]);
         self.players[p.idx()].left_game = true;
         // CR 708.9: their face-down permanents and spells are revealed.
         crate::facedown::reveal_all(self, Some(p));

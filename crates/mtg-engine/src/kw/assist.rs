@@ -44,6 +44,15 @@ fn spend_for(g: &Game, spell: ObjectId) -> SpendContext {
     }
 }
 
+/// The players `p` may choose to help: any other within their range of influence (CR 801.5a).
+fn helpers(g: &Game, p: PlayerId) -> Vec<PlayerId> {
+    let near = |q: PlayerId| crate::multiplayer::range::player_in_range(g, p, q);
+    g.player_ids()
+        .into_iter()
+        .filter(|q| *q != p && g.player(*q).in_game() && near(*q))
+        .collect()
+}
+
 impl KeywordRules for Assist {
     fn kinds(&self) -> &'static [KeywordKind] {
         &[KeywordKind::Assist]
@@ -61,15 +70,12 @@ impl KeywordRules for Assist {
         if generic == 0 {
             return Ok(());
         }
-        let others: Vec<PlayerId> = g
-            .player_ids()
-            .into_iter()
-            .filter(|q| *q != p && g.player(*q).in_game())
-            .collect();
+        let others = helpers(g, p);
         if others.is_empty() {
             return Ok(());
         }
-        let teammates = g.teammates(p);
+        let mut teammates = g.teammates(p);
+        teammates.retain(|q| others.contains(q));
         let default_helper = teammates
             .iter()
             .copied()
@@ -152,10 +158,8 @@ impl KeywordRules for Assist {
         // CR 702.132a: any other player may help, an opponent too. Whether they would isn't
         // known until they're asked; if they don't, the casting is reversed (CR 734.1;
         // register `castability-is-optimistic`).
-        let help = g
-            .player_ids()
+        let help = helpers(g, p)
             .into_iter()
-            .filter(|q| *q != p && g.player(*q).in_game())
             .map(|q| g.max_mana_available(q))
             .max()
             .unwrap_or(0);
