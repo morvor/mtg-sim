@@ -70,8 +70,12 @@ fn a_filter_land_is_used_rather_than_a_dearer_payment() {
         paid("Vault Skirge", &["Plains", "Fetid Heath"]),
         (names(&["Fetid Heath", "Plains"]), vec![], 0)
     );
-    // Nor for Blood Pet's {B} with a filter that pays only the {1} (Azorius Signet: "{1}, {T}: Add
-    // {W}{U}.").
+    // Nor does a filter help that pays only the {1} (Azorius Signet: "{1}, {T}: Add {W}{U}."):
+    // life pays for the {B/P}, or Blood Pet.
+    assert_eq!(
+        paid("Vault Skirge", &["Wastes", "Azorius Signet"]),
+        (names(&["Wastes"]), vec![], 2)
+    );
     assert_eq!(
         paid("Vault Skirge", &["Wastes", "Azorius Signet", "Blood Pet"]),
         (names(&["Wastes"]), names(&["Blood Pet"]), 0)

@@ -3,6 +3,7 @@
 
 use crate::r601_audit_common::*;
 use mtg_engine::decision::{Answer, Decision};
+use mtg_engine::keywords::KeywordKind;
 use mtg_engine::object::{CastMethod, Zone};
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
@@ -356,6 +357,17 @@ fn a_creature_tapped_for_mana_is_sacrificed_for_its_own_mana() {
     t.cast(P0, whisper).go();
     assert!(is_tapped(&t, rangers));
     assert_eq!(t.zone(pet), Zone::Graveyard(P0));
+    // Tapped first too for a land whose mana deals damage (Holdout Settlement: "{T}, Tap an
+    // untapped creature you control: Add one mana of any color.", with Overabundance).
+    let mut t = main_phase();
+    let [pet, _, settlement] =
+        ["Blood Pet", "Overabundance", "Holdout Settlement"].map(|c| t.battlefield(P0, c));
+    let necropotence = t.hand(P0, "Necropotence");
+    assert!(can_cast(&mut t, P0, necropotence, CastMethod::Normal));
+    t.cast(P0, necropotence).go();
+    assert!(is_tapped(&t, settlement));
+    assert_eq!(t.zone(pet), Zone::Graveyard(P0));
+    assert_eq!(t.life(P0), 19);
 }
 
 /// The permanents asked for as `t`'s costs were paid: those offered each time.
@@ -432,17 +444,18 @@ fn a_creature_tapped_to_conspire_is_sacrificed_for_casualty() {
 
 /// The same with a Mountain and Phyrexian Altar ("Sacrifice a creature: Add one mana of any
 /// color."): three creatures are enough, one sacrificed for the mana, and two tapped to
-/// conspire, one of which is sacrificed for Fling. Two aren't.
+/// conspire, one of which is sacrificed for Fling. Two aren't. So too with the default choices.
 #[test]
 fn a_creature_tapped_to_conspire_is_sacrificed_beside_one_sacrificed_for_mana() {
     cr!("118.3", "601.2b", "601.2g", "601.2h", "702.78a");
     let red = ["Wort, the Raidmother", "Goblin Piker"];
-    for creatures in [
+    let boards = [
         vec![red[0], red[1], "Grizzly Bears"],
         vec!["Grizzly Bears", red[0], red[1]],
         vec![red[0], "Grizzly Bears", red[1]],
         red.to_vec(),
-    ] {
+    ];
+    for (creatures, by_default) in boards.iter().flat_map(|b| [(b, false), (b, true)]) {
         let mut t = main_phase();
         let ids: Vec<ObjectId> = creatures.iter().map(|c| t.battlefield(P0, c)).collect();
         let of = |name: &str| creatures.iter().position(|c| *c == name).map(|i| ids[i]);
@@ -453,11 +466,13 @@ fn a_creature_tapped_to_conspire_is_sacrificed_beside_one_sacrificed_for_mana() 
         let bears = of("Grizzly Bears");
         t.answer(P0, DecisionKind::OptionalCost, Answer::Bool(true));
         // What Phyrexian Altar takes, then what conspire and Fling do.
-        if let Some(bears) = bears {
+        if let Some(bears) = bears.filter(|_| !by_default) {
             t.answer_choose(P0, &[Entity::Object(bears)]);
         }
-        t.answer_choose(P0, &[Entity::Object(wort), Entity::Object(piker)]);
-        t.answer_choose(P0, &[Entity::Object(piker)]);
+        if !by_default {
+            t.answer_choose(P0, &[Entity::Object(wort), Entity::Object(piker)]);
+            t.answer_choose(P0, &[Entity::Object(piker)]);
+        }
         t.cast(P0, fling).target(P1).go();
         let asked = t.asked();
         let conspires = asked
@@ -468,11 +483,90 @@ fn a_creature_tapped_to_conspire_is_sacrificed_beside_one_sacrificed_for_mana() 
             continue;
         };
         assert!(conspires, "{creatures:?}");
-        assert!(is_tapped(&t, wort), "{creatures:?}");
-        for c in [piker, bears] {
-            assert_eq!(t.zone(c), Zone::Graveyard(P0), "{creatures:?}");
+        assert_eq!(t.zone(bears), Zone::Graveyard(P0), "{creatures:?}");
+        let left: Vec<ObjectId> = [wort, piker]
+            .into_iter()
+            .filter(|c| t.on_battlefield(*c))
+            .collect();
+        assert_eq!(left.len(), 1, "{creatures:?}");
+        assert!(is_tapped(&t, left[0]), "{creatures:?}");
+        if !by_default {
+            assert_eq!(left, [wort], "{creatures:?}");
+            t.resolve_all();
+            assert_eq!(t.life(P1), 16, "{creatures:?}");
         }
-        t.resolve_all();
-        assert_eq!(t.life(P1), 16, "{creatures:?}");
     }
+}
+
+/// A cost listed before conspire's: Vicious Offering's kicker sacrifices one of the two black
+/// creatures tapped to conspire (Raiding Schemes: "Each noncreature spell you cast has
+/// conspire."), since the parts of a cost are paid in any order. So too beside a third creature,
+/// sacrificed to Phyrexian Altar.
+#[test]
+fn a_creature_tapped_to_conspire_is_sacrificed_to_kick_the_spell() {
+    cr!("118.3", "601.2b", "601.2h", "702.33a", "702.78a");
+    ruling!(
+        "Vicious Offering",
+        "If you copy a kicked spell on the stack, the copy is also kicked."
+    );
+    for (altar, by_default) in [(false, false), (false, true), (true, false), (true, true)] {
+        let mut t = main_phase();
+        t.battlefield(P0, "Raiding Schemes");
+        let corpses = [(); 2].map(|_| t.battlefield(P0, "Walking Corpse"));
+        let wurm = t.battlefield(P1, "Impervious Greatwurm");
+        t.lands(P0, "Swamp", if altar { 1 } else { 2 });
+        for _ in 0..2 {
+            t.answer(P0, DecisionKind::OptionalCost, Answer::Bool(true));
+        }
+        let both = corpses.map(Entity::Object);
+        if altar {
+            let bears = t.battlefield(P0, "Grizzly Bears");
+            t.battlefield(P0, "Phyrexian Altar");
+            if !by_default {
+                t.answer_choose(P0, &[Entity::Object(bears)]);
+            }
+        }
+        if !by_default {
+            t.answer_choose(P0, &both);
+            t.answer_choose(P0, &both[1..]);
+        }
+        let case = format!("{altar} {by_default}");
+        let offering = t.hand(P0, "Vicious Offering");
+        t.cast(P0, offering).target(wurm).go();
+        let left: Vec<ObjectId> = corpses
+            .into_iter()
+            .filter(|c| t.on_battlefield(*c))
+            .collect();
+        assert_eq!(left.len(), 1, "{case}");
+        assert!(is_tapped(&t, left[0]), "{case}");
+        t.resolve_all();
+        // -5/-5, twice.
+        assert_eq!(t.pt(wurm), (6, 6), "{case}");
+    }
+}
+
+/// Songcrafter Mage gives Vicious Offering ({1}{B}) harmonize for its mana cost: with one Swamp,
+/// the Mage is tapped for the {1} and then sacrificed to kick the spell.
+#[test]
+fn a_creature_tapped_to_harmonize_is_sacrificed_to_kick_the_spell() {
+    cr!("118.3", "601.2b", "601.2h", "702.33a", "702.180a");
+    ruling!(
+        "Songcrafter Mage",
+        "tapping up to one untapped creature you control rather than paying the spell’s mana cost"
+    );
+    let mut t = main_phase();
+    let offering = t.graveyard(P0, "Vicious Offering");
+    let wurm = t.battlefield(P1, "Impervious Greatwurm");
+    t.answer_targets(P0, &[Entity::Object(offering)]);
+    let mage = t.enter(P0, "Songcrafter Mage");
+    t.resolve_all();
+    let swamp = t.lands(P0, "Swamp", 1)[0];
+    let harmonize = CastMethod::Keyword(KeywordKind::Harmonize);
+    assert!(can_cast(&mut t, P0, offering, harmonize.clone()));
+    t.answer(P0, DecisionKind::OptionalCost, Answer::Bool(true));
+    t.cast(P0, offering).method(harmonize).target(wurm).go();
+    assert!(is_tapped(&t, swamp));
+    assert_eq!(t.zone(mage), Zone::Graveyard(P0));
+    t.resolve_all();
+    assert_eq!(t.pt(wurm), (11, 11));
 }

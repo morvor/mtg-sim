@@ -57,23 +57,30 @@ fn an_amount_counts_the_graveyard_without_the_card_cast_from_it() {
 /// The same where delve pays the rest: Gurmag Angler ({6}{B}), a Zombie cast from the graveyard
 /// with Gisa and Geralf. Each other black creature card there makes {B} with Crypt of Agadeem
 /// and is then exiled for {1}: four pay for it, not three and itself. With two and a third
-/// Wastes, a Blood Pet sacrificed for {B} pays the rest with its card too.
+/// Wastes, a Blood Pet sacrificed for {B} pays the rest with its card too. Skirk Prospector,
+/// sacrificed for {R}, does with three, and not with two.
 #[test]
 fn an_amount_beside_delve_counts_no_card_being_cast() {
     cr!("601.2a", "601.2g", "702.66a");
-    for (others, wastes, pets, castable) in [(3, 2, 0, false), (4, 2, 0, true), (2, 3, 1, true)] {
+    for (others, wastes, fed, castable) in [
+        (3, 2, None, false),
+        (4, 2, None, true),
+        (2, 3, Some("Blood Pet"), true),
+        (2, 2, Some("Skirk Prospector"), false),
+        (3, 2, Some("Skirk Prospector"), true),
+    ] {
         let mut t = main_phase();
         t.battlefield(P0, "Gisa and Geralf");
         t.battlefield(P0, "Crypt of Agadeem");
         t.lands(P0, "Wastes", wastes);
-        for _ in 0..pets {
-            t.battlefield(P0, "Blood Pet");
+        if let Some(c) = fed {
+            t.battlefield(P0, c);
         }
         for _ in 0..others {
             t.graveyard(P0, "Blood Pet");
         }
         let angler = t.graveyard(P0, "Gurmag Angler");
-        assert_eq!(casts(&mut t, angler), castable, "{others} others");
+        assert_eq!(casts(&mut t, angler), castable, "{others} others, {fed:?}");
     }
 }
 
