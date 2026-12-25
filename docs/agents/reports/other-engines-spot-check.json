@@ -2751,12 +2751,12 @@
   },
   {
    "test": "tests/rulings/other_engines_mtgo_3.rs::six_doesnt_give_retrace_to_an_adventure",
-   "verdict": "doubt",
+   "verdict": "error",
    "kinds": [
     "assertion can't fail"
    ],
-   "finding": "would an Adventure cast with retrace be a Half? check with a fault",
-   "correction": "not counted: asserts that there is exactly one way to cast the card, which also catches the Adventure offered in another form"
+   "finding": "proved by a fault: the two faces cast by one method are one action, so the Adventure offered with retrace is not seen",
+   "correction": "looks at every way of casting the card, faces included, and casts it: the creature enters"
   },
   {
    "test": "tests/rulings/other_engines_mtgo_3.rs::a_copy_of_an_ability_that_triggers_only_once_each_turn_works",

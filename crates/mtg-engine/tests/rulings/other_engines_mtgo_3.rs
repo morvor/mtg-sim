@@ -12,11 +12,10 @@ use crate::r_s06_common::{activate_containing, attached_to, give_control, has_kw
 use crate::r_s17_common::token_copy;
 use crate::r_s24_common::choose_creature_type;
 use crate::r_s25_common::{cast_new, lands_for_cost};
-use mtg_engine::decision::Action;
-use mtg_engine::decision::Answer;
+use mtg_engine::decision::{Action, Answer, Decision};
 use mtg_engine::events::Event;
 use mtg_engine::keywords::KeywordKind;
-use mtg_engine::object::{CastMethod, Zone};
+use mtg_engine::object::{CastMethod, FaceState, Zone};
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
 use mtg_engine::types::*;
@@ -690,25 +689,30 @@ fn six_doesnt_give_retrace_to_an_adventure() {
     supported("Bonecrusher Giant");
     let mut t = game();
     t.battlefield(P0, "Six");
-    t.graveyard(P0, "Bonecrusher Giant");
-    let giant = t.g.player(P0).graveyard[0];
+    let giant = t.graveyard(P0, "Bonecrusher Giant");
     let shock = t.graveyard(P0, "Shock");
-    t.hand(P0, "Forest");
+    let forest = t.hand(P0, "Forest");
     t.lands(P0, "Mountain", 5);
     t.g.turn.priority = Some(P0);
     t.g.recompute();
-    let actions = t.g.legal_actions(P0);
-    let ways = |c: ObjectId| {
-        actions
-            .iter()
-            .filter(|a| matches!(a, Action::Cast { card, .. } if *card == c))
-            .count()
-    };
-    let stomp = actions
+    // Only as the creature. A card's faces cast by the same method are one action, so this looks
+    // at the ways of casting it.
+    let retrace = CastMethod::Keyword(KeywordKind::Retrace);
+    let ways = t.g.cast_options(P0, giant);
+    assert!(!ways.is_empty());
+    assert!(ways
         .iter()
-        .any(|a| matches!(a, Action::Cast { card, method: CastMethod::Half(_) } if *card == giant));
-    assert!(ways(giant) == 1 && !stomp, "{actions:?}");
-    assert_eq!(ways(shock), 0);
+        .all(|w| w.method == retrace && w.face == FaceState::Front));
+    assert!(t.g.cast_options(P0, shock).is_empty());
+    let from = t.asked().len();
+    t.answer_choose(P0, &[obj(forest)]);
+    t.cast(P0, giant).method(retrace).go();
+    assert!(!t.asked()[from..]
+        .iter()
+        .any(|(_, d)| matches!(d, Decision::ChooseOption { .. })));
+    t.resolve_all();
+    assert_eq!(t.named_on_battlefield("Bonecrusher Giant").len(), 1);
+    assert_eq!((t.life(P0), t.life(P1)), (20, 20));
 }
 
 #[test]
