@@ -262,13 +262,18 @@ fn after_backticked_word(before: &str) -> bool {
         .ends_with('`')
 }
 
-/// Where the text names a decider: the start of "Decided by"/"Decided in" (a sentence's
-/// start), else of a lowercase "decided by"/"decided in" opening a clause ("(option B,
-/// decided by the coordinator ..."), unless the clause describes a backticked entry before
-/// it ("`other-id` (decided by the user, Nov 9)"). Not "not decided by", "would be decided
-/// by", ...
+/// Opens the Decision of an entry whose open question was settled by research in outside
+/// sources (judges' answers, posts and articles of Wizards' rules managers, older rulings)
+/// rather than by the user, who can overrule it: "Settled from outside sources, Dec 24".
+const SETTLED: &str = "Settled from outside sources";
+
+/// Where the text names a decider: the start of "Decided by"/"Decided in"/"Settled from
+/// outside sources" (a sentence's start), else of a lowercase "decided by"/"decided in"
+/// opening a clause ("(option B, decided by the coordinator ..."), unless the clause
+/// describes a backticked entry before it ("`other-id` (decided by the user, Nov 9)"). Not
+/// "not decided by", "would be decided by", ...
 fn find_attribution(text: &str) -> Option<usize> {
-    if let Some(p) = ["Decided by ", "Decided in "]
+    if let Some(p) = ["Decided by ", "Decided in ", SETTLED]
         .iter()
         .filter_map(|pat| text.find(pat))
         .min()
@@ -314,6 +319,13 @@ fn names_a_source(phrase: &str) -> bool {
 fn classify(text: &str, at: usize, field: &'static str) -> Attribution {
     let end = clause_end(text, at);
     let clause = text[at..end].trim_end_matches(['.', ',']).to_string();
+    if text[at..].starts_with(SETTLED) {
+        return Attribution {
+            decider: Decider::Sources,
+            clause,
+            field,
+        };
+    }
     let rest = text[at + "decided by ".len()..].trim_start();
     let in_review = text[at..].to_ascii_lowercase().starts_with("decided in ");
     // The decider's words, up to a parenthesis or the clause's end.
@@ -1206,7 +1218,9 @@ pub fn render_from(entries: &[Entry], plan: &str, log: &str) -> String {
             "Decided by the sources",
             sources.len(),
             "a Wizards ruling, a rule of the Comprehensive Rules or a dated change answers the \
-             question, and the entry says so; one line each, with that basis.",
+             question, and the entry says so; or outside sources (a judge's or a rules manager's \
+             answer) settled it (\"Settled from outside sources, <date>\"), which the user can \
+             overrule; one line each, with that basis.",
         ),
         (
             "Decided by the coordinator or a worker",

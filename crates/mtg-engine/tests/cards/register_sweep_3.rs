@@ -6,7 +6,8 @@
 //! causes a replacement effect's modified event for "Whenever a spell or ability causes
 //! ..." (`modified-event-caused-only-by-a-resolving-spell-or-ability`), and what exiles a
 //! permanent a replacement effect exiles instead
-//! (`exiled-by-the-ability-whose-replacement-effect-exiles`).
+//! (`exiled-by-the-ability-whose-replacement-effect-exiles`); both follow the user's answers
+//! of Dec 24.
 
 use mtg_engine::decision::{Answer, Decision};
 use mtg_engine::events::{Event, MoveCause};
@@ -394,8 +395,8 @@ fn cirdan_the_players_who_received_no_votes_put_their_permanents_onto_the_battle
 }
 
 #[test]
-fn a_replacement_effects_modified_event_is_caused_by_a_spell_or_ability_only_if_one_is_resolving() {
-    cr!("603.2", "614.1a", "614.6", "704.5f", "704.5a");
+fn a_cost_causes_what_paying_it_does_and_a_state_based_action_has_no_cause() {
+    cr!("118.1", "603.2", "614.1a", "614.6", "704.5f", "704.5a");
     interp!("modified-event-caused-only-by-a-resolving-spell-or-ability");
     ruling!(
         "Darksteel Colossus",
@@ -412,36 +413,46 @@ fn a_replacement_effects_modified_event_is_caused_by_a_spell_or_ability_only_if_
     // Colossus would be put into a graveyard from anywhere, reveal Darksteel Colossus and
     // shuffle it into its owner's library instead."
     //
-    // Sacrificed to pay Ashnod's Altar's cost, or put into a graveyard with toughness 0 (a
-    // state-based action, CR 704.5f): no spell or ability is resolving, and the
-    // Colossus's own ability isn't counted as causing the shuffle.
-    for sacrificed in [true, false] {
+    // Sacrificed to pay the cost of a mana ability (Ashnod's Altar), an ability that uses
+    // the stack (Viscera Seer) or a spell (Altar's Reap): that spell or ability causes the
+    // shuffle. Put into a graveyard with toughness 0 (a state-based action, CR 704.5f):
+    // nothing does, the Colossus's own ability included.
+    for payment in ["Ashnod's Altar", "Viscera Seer", "Altar's Reap", ""] {
         let mut t = TestGame::new(2);
         t.set_step(P0, Step::PrecombatMain);
         t.battlefield(P1, "Psychogenic Probe");
         t.battlefield(P1, "Cosi's Trickster");
         t.battlefield(P0, "Widespread Panic");
-        t.hand(P0, "Forest");
+        let forest = t.hand(P0, "Forest");
         let colossus = t.battlefield(P0, "Darksteel Colossus");
         t.answer_yes(P1, true);
-        if sacrificed {
-            let altar = t.battlefield(P0, "Ashnod's Altar");
-            t.answer_choose(P0, &[Entity::Object(colossus)]);
-            t.activate(P0, altar, 0, &[]).unwrap();
-        } else {
-            t.g.add_counters(Entity::Object(colossus), "-1/-1", 11, None);
+        t.answer_choose(P0, &[Entity::Object(colossus)]);
+        match payment {
+            "Ashnod's Altar" | "Viscera Seer" => {
+                let outlet = t.battlefield(P0, payment);
+                t.activate(P0, outlet, 0, &[]).unwrap();
+            }
+            "Altar's Reap" => {
+                t.lands(P0, "Swamp", 2);
+                let reap = t.hand(P0, payment);
+                t.cast(P0, reap).go();
+            }
+            _ => {
+                t.g.add_counters(Entity::Object(colossus), "-1/-1", 11, None);
+            }
         }
         t.settle();
-        t.resolve_all();
         assert!(matches!(t.zone(t.g.current(colossus)), Zone::Library(p) if p == P0));
-        // P0 shuffled, instructed by the Colossus's text: P1's Cosi's Trickster triggered.
+        // The triggers resolve above what was paid for: Cosi's Trickster's in every case.
+        for _ in 0..if payment.is_empty() { 1 } else { 3 } {
+            t.resolve();
+        }
         let trickster = t.named_on_battlefield("Cosi's Trickster")[0];
         assert_eq!(t.counters(trickster, "+1/+1"), 1, "{}", t.dump_log());
-        // No spell or ability caused it: no damage, and P0 keeps the Forest. (Counting the
-        // Altar's cost, Probe would deal 2 damage after the sacrifice; counting the
-        // Colossus's ability, after both, and Panic would have P0 put the Forest back.)
-        assert_eq!(t.life(P0), 20, "{}", t.dump_log());
-        assert_eq!(t.hand_size(P0), 1);
+        let caused = !payment.is_empty();
+        assert_eq!(t.life(P0), if caused { 18 } else { 20 }, "{payment}");
+        let put_back = matches!(t.zone(t.g.current(forest)), Zone::Library(p) if p == P0);
+        assert_eq!(put_back, caused, "{payment}: {}", t.dump_log());
     }
     // Milled by Glimpse the Unthinkable ("Target player mills ten cards."): the shuffle is
     // the resolving Glimpse's doing, so Probe deals 2 damage to P1, and Widespread Panic
@@ -479,11 +490,160 @@ fn a_replacement_effects_modified_event_is_caused_by_a_spell_or_ability_only_if_
 }
 
 #[test]
-fn a_permanent_your_replacement_effect_exiles_is_exiled_by_an_ability_you_control() {
-    cr!("603.2", "614.1a", "614.6", "614.14", "704.5f");
+fn a_mana_ability_activated_as_a_spell_resolves_causes_what_paying_its_cost_does() {
+    cr!("109.4a", "118.1", "605.3b", "608.2g");
+    interp!("modified-event-caused-only-by-a-resolving-spell-or-ability");
+    // P1's Mana Leak ("Counter target spell unless its controller pays {3}.") resolves, and
+    // P0 pays with two Forests and Ashnod's Altar, sacrificing Darksteel Colossus: the
+    // Altar's ability, which P0 controls, has P0 shuffle, so P0's Widespread Panic
+    // ("causes its controller to shuffle") triggers. Mana Leak is P1's.
+    let mut t = TestGame::new(2);
+    t.set_step(P0, Step::PrecombatMain);
+    t.battlefield(P0, "Widespread Panic");
+    let kept = t.hand(P0, "Swamp");
+    let colossus = t.battlefield(P0, "Darksteel Colossus");
+    t.battlefield(P0, "Ashnod's Altar");
+    t.lands(P0, "Forest", 3);
+    let elves = t.hand(P0, "Llanowar Elves");
+    t.cast(P0, elves).go();
+    t.lands(P1, "Island", 2);
+    let leak = t.hand(P1, "Mana Leak");
+    let elves_now = t.g.current(elves);
+    t.cast(P1, leak).target(elves_now).go();
+    t.answer_yes(P0, true);
+    t.answer_choose(P0, &[Entity::Object(colossus)]);
+    t.resolve();
+    t.settle();
+    assert!(matches!(t.zone(t.g.current(colossus)), Zone::Library(p) if p == P0));
+    t.resolve();
+    assert!(
+        matches!(t.zone(t.g.current(kept)), Zone::Library(p) if p == P0),
+        "{}",
+        t.dump_log()
+    );
+    t.resolve_all();
+    assert_eq!(t.named_on_battlefield("Llanowar Elves").len(), 1);
+}
+
+#[test]
+fn a_mana_ability_causes_the_life_it_gives() {
+    cr!("109.4a", "605.3b", "614.1a");
+    interp!("modified-event-caused-only-by-a-resolving-spell-or-ability");
+    ruling!(
+        "Pristine Talisman",
+        "Its ability doesn't use the stack and can't be responded to."
+    );
+    // Rain of Gore: "If a spell or ability would cause its controller to gain life, that player
+    // loses that much life instead." Pristine Talisman: "{T}: Add {C}. You gain 1 life."
+    let mut t = TestGame::new(2);
+    t.set_step(P0, Step::PrecombatMain);
+    t.battlefield(P1, "Rain of Gore");
+    let talisman = t.battlefield(P0, "Pristine Talisman");
+    t.activate(P0, talisman, 0, &[]).unwrap();
+    assert_eq!(t.life(P0), 19, "{}", t.dump_log());
+}
+
+#[test]
+fn sacred_ground_sees_a_land_an_opponent_sacrifices_as_a_cost() {
+    cr!("118.1", "602.2b", "603.2");
+    interp!("modified-event-caused-only-by-a-resolving-spell-or-ability");
+    // Sacred Ground: "Whenever a spell or ability an opponent controls causes a land to be put
+    // into your graveyard from the battlefield, return that card to the battlefield." P0's
+    // Mountain, sacrificed to Zuran Orb ("Sacrifice a land: You gain 2 life."): by P1, who
+    // controls the Mountain, it's returned; to P0's own Orb, it isn't.
+    for sacrificer in [P1, P0] {
+        let mut t = TestGame::new(2);
+        t.set_step(sacrificer, Step::PrecombatMain);
+        t.battlefield(P0, "Sacred Ground");
+        let mountain = t.battlefield(P0, "Mountain");
+        if sacrificer == P1 {
+            t.lands(P1, "Island", 5);
+            let annex = t.hand(P1, "Annex");
+            t.cast(P1, annex).target(mountain).go();
+            t.resolve_all();
+            assert_eq!(t.obj_now(mountain).controller, P1);
+        }
+        let orb = t.battlefield(sacrificer, "Zuran Orb");
+        t.answer_choose(sacrificer, &[Entity::Object(mountain)]);
+        t.activate(sacrificer, orb, 0, &[]).unwrap();
+        t.resolve_all();
+        assert_eq!(t.life(sacrificer), 22);
+        let back = t.named_on_battlefield("Mountain").len();
+        assert_eq!(back, usize::from(sacrificer == P1), "{}", t.dump_log());
+        assert_eq!(t.in_graveyard(P0, "Mountain"), sacrificer == P0);
+    }
+}
+
+#[test]
+fn firesong_and_sunspeaker_sees_life_a_spells_cost_gives() {
+    cr!("118.9", "601.2h", "603.2");
+    interp!("modified-event-caused-only-by-a-resolving-spell-or-ability");
+    ruling!(
+        "Firesong and Sunspeaker",
+        "A spell causes you to gain life if its cost or effect instructs you to gain life"
+    );
+    ruling!(
+        "Firesong and Sunspeaker",
+        "If a white instant or sorcery spell you don't control causes you to gain life"
+    );
+    // P1 casts Invigorate for its alternative cost, "you may have an opponent gain 3 life",
+    // and it's white with Painter's Servant's chosen color; without it, it isn't.
+    for white in [true, false] {
+        let mut t = TestGame::new(2);
+        t.set_step(P1, Step::PrecombatMain);
+        t.battlefield(P0, "Firesong and Sunspeaker");
+        if white {
+            let white = types::Color::ALL
+                .iter()
+                .position(|c| *c == types::Color::White)
+                .unwrap();
+            t.answer(P1, DecisionKind::Option, Answer::Index(white));
+            t.enter(P1, "Painter's Servant");
+        }
+        t.battlefield(P1, "Forest");
+        let bears = t.battlefield(P1, "Grizzly Bears");
+        let invigorate = t.hand(P1, "Invigorate");
+        let alt =
+            t.g.cast_options(P1, invigorate)
+                .into_iter()
+                .map(|o| o.method)
+                .find(|m| *m != CastMethod::Normal)
+                .expect("an alternative cost");
+        t.answer_targets(P0, &[Entity::Player(P1)]);
+        t.cast(P1, invigorate).method(alt).target(bears).go();
+        t.settle();
+        assert_eq!(t.life(P0), 23);
+        // Invigorate is still on the stack, with Firesong and Sunspeaker's ability above it.
+        assert_eq!(t.stack_len(), if white { 2 } else { 1 }, "{}", t.dump_log());
+        t.resolve_all();
+        assert_eq!(t.life(P1), if white { 17 } else { 20 });
+    }
+}
+
+/// How many +1/+1 counters a Hero of Bretagard has: one for each permanent its controller's
+/// spells and abilities exiled.
+fn plus(t: &TestGame, hero: ObjectId) -> u32 {
+    t.counters(hero, "+1/+1")
+}
+
+/// Has the permanent die by a state-based action (toughness 0).
+fn shrink(t: &mut TestGame, id: ObjectId, n: u32) {
+    t.g.add_counters(Entity::Object(id), "-1/-1", n, None);
+    t.settle();
+    t.resolve_all();
+}
+
+#[test]
+fn the_spell_or_ability_whose_event_was_replaced_exiles_the_permanent() {
+    cr!("603.2", "614.1a", "614.6", "701.8a", "704.5f");
     interp!("exiled-by-the-ability-whose-replacement-effect-exiles");
+    interp!("replaced-spell-or-ability-exiles-the-permanent-too");
     ruling!(
         "Hero of Bretagard",
+        "permanents exiled from the battlefield cause it to trigger if you controlled the spell or ability that exiled them"
+    );
+    ruling!(
+        "Ranar the Ever-Watchful",
         "permanents exiled from the battlefield cause it to trigger if you controlled the spell or ability that exiled them"
     );
     // Hero of Bretagard and Ranar the Ever-Watchful: "Whenever one or more cards are put into
@@ -492,10 +652,9 @@ fn a_permanent_your_replacement_effect_exiles_is_exiled_by_an_ability_you_contro
     // white Spirit creature token with flying]." P1's Grizzly Bears are exiled instead of
     // dying by P0's Kalitas ("If a nontoken creature an opponent controls would die, instead
     // exile that card and create a 2/2 black Zombie creature token.") or Rest in Peace ("If a
-    // card or token would be put into a graveyard from anywhere, exile it instead."),
-    // abilities P0 controls, whatever would have put them into a graveyard: P0's Murder (one
-    // counter, though Murder is P0's too), P1's, or having toughness 0. P1's Hero sees no
-    // ability of P1's exile them, only P1's Murder.
+    // card or token would be put into a graveyard from anywhere, exile it instead."). Murder,
+    // P0's or P1's, exiles them: its event was replaced (CR 614.6). With toughness 0, a
+    // state-based action, no spell or ability does, P0's Kalitas and Rest in Peace included.
     for replacer in ["Kalitas, Traitor of Ghet", "Rest in Peace"] {
         for murderer in [Some(P0), Some(P1), None] {
             let mut t = TestGame::new(2);
@@ -516,55 +675,77 @@ fn a_permanent_your_replacement_effect_exiles_is_exiled_by_an_ability_you_contro
             t.resolve_all();
             assert!(t.in_exile("Grizzly Bears"), "{}", t.dump_log());
             let what = format!("{replacer}, {murderer:?}: {}", t.dump_log());
-            assert_eq!(t.counters(hero, "+1/+1"), 1, "{what}");
-            assert_eq!(t.named_on_battlefield("Spirit Token").len(), 1, "{what}");
-            // (What the resolving spell's instruction would have put into the graveyard is
-            // still exiled by that spell too.)
-            let their_murder = u32::from(murderer == Some(P1));
-            assert_eq!(t.counters(theirs, "+1/+1"), their_murder, "{what}");
+            let by = |p| u32::from(murderer == Some(p));
+            assert_eq!(
+                (plus(&t, hero), plus(&t, theirs)),
+                (by(P0), by(P1)),
+                "{what}"
+            );
+            let spirits = t.named_on_battlefield("Spirit Token").len();
+            assert_eq!(spirits as u32, by(P0), "{what}");
         }
     }
-    // "That many": the two of P1's creatures that P0's Kalitas has P1's Wrath of God exile,
-    // not P0's own Bears, which die.
-    let mut t = TestGame::new(2);
-    t.set_step(P1, Step::PrecombatMain);
-    t.battlefield(P0, "Kalitas, Traitor of Ghet");
-    let hero = t.battlefield(P0, "Hero of Bretagard");
-    t.g.add_counters(Entity::Object(hero), "indestructible", 1, None);
-    t.battlefield(P0, "Grizzly Bears");
-    t.battlefield(P1, "Hill Giant");
-    t.battlefield(P1, "Gray Ogre");
-    t.lands(P1, "Plains", 4);
-    let wrath = t.hand(P1, "Wrath of God");
-    t.cast(P1, wrath).go();
-    t.resolve_all();
-    assert!(t.in_graveyard(P0, "Grizzly Bears"));
-    assert!(t.in_exile("Hill Giant") && t.in_exile("Gray Ogre"));
-    assert_eq!(t.counters(hero, "+1/+1"), 2, "{}", t.dump_log());
-    // Sacrificed to pay Ashnod's Altar's cost under P0's own Rest in Peace: exiled by Rest in
-    // Peace's ability, though nothing is resolving.
+    // A creature with a finality counter (CR 122.1h), destroyed by P0's Murder.
     let mut t = TestGame::new(2);
     t.set_step(P0, Step::PrecombatMain);
-    t.battlefield(P0, "Rest in Peace");
-    let hero = t.battlefield(P0, "Hero of Bretagard");
-    let bears = t.battlefield(P0, "Grizzly Bears");
-    let altar = t.battlefield(P0, "Ashnod's Altar");
-    t.answer_choose(P0, &[Entity::Object(bears)]);
-    t.activate(P0, altar, 0, &[]).unwrap();
-    t.settle();
+    let mine = t.battlefield(P0, "Hero of Bretagard");
+    let bears = t.battlefield(P1, "Grizzly Bears");
+    t.g.add_counters(Entity::Object(bears), "finality", 1, None);
+    t.lands(P0, "Swamp", 3);
+    let murder = t.hand(P0, "Murder");
+    t.cast(P0, murder).target(bears).go();
     t.resolve_all();
     assert!(t.in_exile("Grizzly Bears"));
-    assert_eq!(t.counters(hero, "+1/+1"), 1, "{}", t.dump_log());
+    assert_eq!(plus(&t, mine), 1, "{}", t.dump_log());
+    // P0's Whip of Erebos returned Grizzly Bears ("If it would leave the battlefield, exile it
+    // instead of putting it anywhere else."), and P1's Unsummon would return them to P0's
+    // hand: Unsummon exiled them.
+    let mut t = TestGame::new(2);
+    t.set_step(P0, Step::PrecombatMain);
+    let whip = t.battlefield(P0, "Whip of Erebos");
+    let mine = t.battlefield(P0, "Hero of Bretagard");
+    let theirs = t.battlefield(P1, "Hero of Bretagard");
+    let bears = t.graveyard(P0, "Grizzly Bears");
+    t.lands(P0, "Swamp", 4);
+    t.activate(P0, whip, 0, &[Entity::Object(bears)]).unwrap();
+    t.resolve_all();
+    let bears = t.named_on_battlefield("Grizzly Bears")[0];
+    t.lands(P1, "Island", 1);
+    let unsummon = t.hand(P1, "Unsummon");
+    t.cast(P1, unsummon).target(bears).go();
+    t.resolve_all();
+    assert!(t.in_exile("Grizzly Bears"));
+    let counters = (plus(&t, mine), plus(&t, theirs));
+    assert_eq!(counters, (0, 1), "{}", t.dump_log());
 }
 
 #[test]
-fn a_replacement_effect_of_a_resolved_spell_exiles_as_that_spell() {
-    cr!("614.6", "704.5g");
+fn a_creature_dying_in_combat_is_exiled_by_no_spell_or_ability() {
+    cr!("510.2", "614.6", "704.5g");
     interp!("exiled-by-the-ability-whose-replacement-effect-exiles");
+    // P0's Hill Giant and P1's Grizzly Bears fight in combat under P0's Rest in Peace.
+    let mut t = TestGame::new(2);
+    t.battlefield(P0, "Rest in Peace");
+    let hero = t.battlefield(P0, "Hero of Bretagard");
+    let giant = t.battlefield(P0, "Hill Giant");
+    let bears = t.battlefield(P1, "Grizzly Bears");
+    t.attack(&[(giant, Entity::Player(P1))], &[(bears, giant)]);
+    t.resolve_all();
+    assert!(t.in_exile("Grizzly Bears"));
+    assert_eq!(plus(&t, hero), 0, "{}", t.dump_log());
+}
+
+#[test]
+fn a_replacement_effect_a_resolved_spell_left_exiles_nothing_itself() {
+    cr!("122.1h", "614.6", "704.5f", "704.5g");
+    interp!("exiled-by-the-ability-whose-replacement-effect-exiles");
+    ruling!(
+        "Rite of the Moth",
+        "a finality counter doesn't give any abilities to the permanent it's on"
+    );
     // P0's Magma Spray: "Magma Spray deals 2 damage to target creature. If that creature
-    // would die this turn, exile it instead." The Bears die to lethal damage once the spell
-    // has resolved: its replacement effect exiles them, so P0's Hero gets a counter and P1's
-    // doesn't.
+    // would die this turn, exile it instead." The Bears die to lethal damage, a state-based
+    // action, once the spell has resolved.
     let mut t = TestGame::new(2);
     t.set_step(P0, Step::PrecombatMain);
     let hero = t.battlefield(P0, "Hero of Bretagard");
@@ -575,82 +756,58 @@ fn a_replacement_effect_of_a_resolved_spell_exiles_as_that_spell() {
     t.cast(P0, spray).target(bears).go();
     t.resolve_all();
     assert!(t.in_exile("Grizzly Bears"));
-    assert_eq!(t.counters(hero, "+1/+1"), 1, "{}", t.dump_log());
-    assert_eq!(t.counters(theirs, "+1/+1"), 0);
-}
-
-/// How many +1/+1 counters a Hero of Bretagard has: one for each permanent its controller's
-/// spells and abilities exiled.
-fn plus(t: &TestGame, hero: ObjectId) -> u32 {
-    t.counters(hero, "+1/+1")
-}
-
-/// Has the permanent die by a state-based action (toughness 0).
-fn shrink(t: &mut TestGame, id: ObjectId, n: u32) {
-    t.g.add_counters(Entity::Object(id), "-1/-1", n, None);
-    t.settle();
-    t.resolve_all();
-}
-
-#[test]
-fn the_replacement_effect_applied_exiles_the_permanent_and_a_permanents_own_does_too() {
-    cr!("614.6", "616.1", "704.5f");
-    interp!("exiled-by-the-ability-whose-replacement-effect-exiles");
-    // P0 and P1 each control Rest in Peace: the Bears' controller, P1, chooses which one
-    // exiles them, and only that one's controller has exiled a permanent.
-    for (pick, exiled) in [(0, (1, 0)), (1, (0, 1))] {
-        let mut t = TestGame::new(2);
-        t.battlefield(P0, "Rest in Peace");
-        t.battlefield(P1, "Rest in Peace");
-        let mine = t.battlefield(P0, "Hero of Bretagard");
-        let theirs = t.battlefield(P1, "Hero of Bretagard");
-        let bears = t.battlefield(P1, "Grizzly Bears");
-        t.answer(P1, DecisionKind::Replacement, Answer::Index(pick));
-        shrink(&mut t, bears, 2);
-        assert!(t.in_exile("Grizzly Bears"));
-        assert_eq!((plus(&t, mine), plus(&t, theirs)), exiled, "{pick}");
-    }
-    // Luminous Phantom, cast for its disturb cost: "If Luminous Phantom would be put into a
-    // graveyard from anywhere, exile it instead." It's exiled by its own ability.
+    assert_eq!(
+        (plus(&t, hero), plus(&t, theirs)),
+        (0, 0),
+        "{}",
+        t.dump_log()
+    );
+    // Nor the counter of a creature P0's Rite of the Moth returned "with a finality counter
+    // on it", with toughness 0.
     let mut t = TestGame::new(2);
     t.set_step(P0, Step::PrecombatMain);
     let mine = t.battlefield(P0, "Hero of Bretagard");
     let theirs = t.battlefield(P1, "Hero of Bretagard");
-    let veteran = t.graveyard(P0, "Lunarch Veteran // Luminous Phantom");
-    t.lands(P0, "Plains", 2);
-    t.cast(P0, veteran)
-        .method(CastMethod::Keyword(KeywordKind::Disturb))
-        .go();
+    let bears = t.graveyard(P0, "Grizzly Bears");
+    t.lands(P0, "Swamp", 3);
+    t.lands(P0, "Plains", 1);
+    let rite = t.hand(P0, "Rite of the Moth");
+    t.cast(P0, rite).target(bears).go();
     t.resolve_all();
-    let phantom = t.named_on_battlefield("Luminous Phantom")[0];
-    shrink(&mut t, phantom, 1);
-    assert_eq!((plus(&t, mine), plus(&t, theirs)), (1, 0));
+    let bears = t.named_on_battlefield("Grizzly Bears")[0];
+    assert_eq!(t.counters(bears, "finality"), 1);
+    shrink(&mut t, bears, 2);
+    assert!(t.in_exile("Grizzly Bears"));
+    assert_eq!(
+        (plus(&t, mine), plus(&t, theirs)),
+        (0, 0),
+        "{}",
+        t.dump_log()
+    );
 }
 
 #[test]
-fn a_permanent_exiled_instead_of_losing_the_game_is_exiled_by_that_ability() {
+fn a_permanent_exiled_instead_of_losing_the_game_isnt_exiled_by_that_ability() {
     cr!("614.1a", "614.6", "704.5a");
     interp!("exiled-by-the-ability-whose-replacement-effect-exiles");
     // "If you would lose the game, instead exile The Golden Throne and your life total becomes
-    // 1.", and Exquisite Archangel's, with P0's life total at 0: P0's ability exiles it, though
-    // no spell or ability is resolving.
+    // 1.", and Exquisite Archangel's, with P0's life total at 0: a state-based action, so no
+    // spell or ability exiles it.
     for (name, life) in [("The Golden Throne", 1), ("Exquisite Archangel", 20)] {
         let mut t = TestGame::new(2);
         t.battlefield(P0, name);
         let mine = t.battlefield(P0, "Hero of Bretagard");
-        let theirs = t.battlefield(P1, "Hero of Bretagard");
         t.g.players[0].life = 0;
         t.settle();
         t.resolve_all();
         assert!(t.in_exile(name));
         assert_eq!(t.life(P0), life);
-        let counters = (plus(&t, mine), plus(&t, theirs));
-        assert_eq!(counters, (1, 0), "{}", t.dump_log());
+        assert_eq!(plus(&t, mine), 0, "{}", t.dump_log());
     }
 }
 
 #[test]
-fn permanents_your_replacement_effect_exiles_at_once_are_one_event() {
+fn permanents_your_spell_has_exiled_instead_at_once_are_one_event() {
     cr!("111.7", "603.2c", "603.10a", "614.6", "731.3");
     interp!("exiled-by-the-ability-whose-replacement-effect-exiles");
     ruling!(
@@ -661,13 +818,13 @@ fn permanents_your_replacement_effect_exiles_at_once_are_one_event() {
         "Hero of Bretagard",
         "will trigger when a spell or ability you control exiles any permanent, including token permanents and permanents you don't control"
     );
-    // P1's Wrath of God under P0's Rest in Peace exiles P1's Bears, Hill Giant and two
+    // P0's Wrath of God under P1's Rest in Peace exiles P1's Bears, Hill Giant and two
     // Soldier tokens at once: one Spirit for Ranar, four counters for Hero of Bretagard.
     // Ranar leaving with them still sees it.
     for ranar_stays in [true, false] {
         let mut t = TestGame::new(2);
         t.set_step(P1, Step::PrecombatMain);
-        t.battlefield(P0, "Rest in Peace");
+        t.battlefield(P1, "Rest in Peace");
         let hero = t.battlefield(P0, "Hero of Bretagard");
         t.g.add_counters(Entity::Object(hero), "indestructible", 1, None);
         let ranar = t.battlefield(P0, "Ranar the Ever-Watchful");
@@ -676,12 +833,14 @@ fn permanents_your_replacement_effect_exiles_at_once_are_one_event() {
         }
         t.battlefield(P1, "Grizzly Bears");
         t.battlefield(P1, "Hill Giant");
-        t.lands(P1, "Plains", 6);
+        t.lands(P1, "Plains", 2);
         let raise = t.hand(P1, "Raise the Alarm");
         t.cast(P1, raise).go();
         t.resolve_all();
-        let wrath = t.hand(P1, "Wrath of God");
-        t.cast(P1, wrath).go();
+        t.set_step(P0, Step::PrecombatMain);
+        t.lands(P0, "Plains", 4);
+        let wrath = t.hand(P0, "Wrath of God");
+        t.cast(P0, wrath).go();
         t.resolve_all();
         let n = if ranar_stays { 4 } else { 5 };
         assert_eq!(plus(&t, hero), n, "{}", t.dump_log());
@@ -701,86 +860,13 @@ fn permanents_your_replacement_effect_exiles_at_once_are_one_event() {
         .go();
     t.answer(P0, DecisionKind::Option, Answer::Index(0));
     t.resolve_all();
-    shrink(&mut t, bears, 4);
+    t.lands(P0, "Swamp", 3);
+    let murder = t.hand(P0, "Murder");
+    let merged = t.g.current(bears);
+    t.cast(P0, murder).target(merged).go();
+    t.resolve_all();
     assert!(t.in_exile("Grizzly Bears") && t.in_exile("Gemrazer"));
     assert_eq!(plus(&t, hero), 1, "{}", t.dump_log());
-}
-
-#[test]
-fn a_finality_counter_is_no_spell_or_ability_exiling_a_permanent() {
-    cr!("122.1h", "614.6", "704.5f");
-    interp!("exiled-by-the-ability-whose-replacement-effect-exiles");
-    ruling!(
-        "Rite of the Moth",
-        "a finality counter doesn't give any abilities to the permanent it's on"
-    );
-    // P0's Rite of the Moth returned Grizzly Bears "with a finality counter on it". As they
-    // die with toughness 0, the effect the counter creates exiles them (CR 122.1h): no
-    // ability of theirs, and not Rite of the Moth.
-    let mut t = TestGame::new(2);
-    t.set_step(P0, Step::PrecombatMain);
-    let mine = t.battlefield(P0, "Hero of Bretagard");
-    let theirs = t.battlefield(P1, "Hero of Bretagard");
-    let bears = t.graveyard(P0, "Grizzly Bears");
-    t.lands(P0, "Swamp", 3);
-    t.lands(P0, "Plains", 1);
-    let rite = t.hand(P0, "Rite of the Moth");
-    t.cast(P0, rite).target(bears).go();
-    t.resolve_all();
-    let bears = t.named_on_battlefield("Grizzly Bears")[0];
-    assert_eq!(t.counters(bears, "finality"), 1);
-    shrink(&mut t, bears, 2);
-    assert!(t.in_exile("Grizzly Bears"));
-    let counters = (plus(&t, mine), plus(&t, theirs));
-    assert_eq!(counters, (0, 0), "{}", t.dump_log());
-}
-
-#[test]
-fn your_spell_exiles_what_an_opponents_replacement_effect_exiles_instead() {
-    cr!("614.6", "701.8a");
-    interp!("replaced-spell-or-ability-exiles-the-permanent-too");
-    // P0's Murder on a creature P1's Rest in Peace exiles instead: both Heroes trigger. On a
-    // creature with a finality counter: only P0's does.
-    for rest_in_peace in [true, false] {
-        let mut t = TestGame::new(2);
-        t.set_step(P0, Step::PrecombatMain);
-        let mine = t.battlefield(P0, "Hero of Bretagard");
-        let theirs = t.battlefield(P1, "Hero of Bretagard");
-        let bears = t.battlefield(P1, "Grizzly Bears");
-        if rest_in_peace {
-            t.battlefield(P1, "Rest in Peace");
-        } else {
-            t.g.add_counters(Entity::Object(bears), "finality", 1, None);
-        }
-        t.lands(P0, "Swamp", 3);
-        let murder = t.hand(P0, "Murder");
-        t.cast(P0, murder).target(bears).go();
-        t.resolve_all();
-        assert!(t.in_exile("Grizzly Bears"));
-        let counters = (plus(&t, mine), plus(&t, theirs));
-        let n = u32::from(rest_in_peace);
-        assert_eq!(counters, (1, n), "{}", t.dump_log());
-    }
-    // P0's Whip of Erebos returned Grizzly Bears ("If it would leave the battlefield, exile it
-    // instead of putting it anywhere else."), and P1's Unsummon would return them to P0's
-    // hand: both exiled them.
-    let mut t = TestGame::new(2);
-    t.set_step(P0, Step::PrecombatMain);
-    let whip = t.battlefield(P0, "Whip of Erebos");
-    let mine = t.battlefield(P0, "Hero of Bretagard");
-    let theirs = t.battlefield(P1, "Hero of Bretagard");
-    let bears = t.graveyard(P0, "Grizzly Bears");
-    t.lands(P0, "Swamp", 4);
-    t.activate(P0, whip, 0, &[Entity::Object(bears)]).unwrap();
-    t.resolve_all();
-    let bears = t.named_on_battlefield("Grizzly Bears")[0];
-    t.lands(P1, "Island", 1);
-    let unsummon = t.hand(P1, "Unsummon");
-    t.cast(P1, unsummon).target(bears).go();
-    t.resolve_all();
-    assert!(t.in_exile("Grizzly Bears"));
-    let counters = (plus(&t, mine), plus(&t, theirs));
-    assert_eq!(counters, (1, 1), "{}", t.dump_log());
 }
 
 #[test]
@@ -799,11 +885,11 @@ fn a_permanent_exiled_to_pay_a_cost_isnt_exiled_by_a_spell_or_ability() {
     t.resolve_all();
     assert!(t.in_exile("Grizzly Bears"));
     assert_eq!(plus(&t, hero), 0, "{}", t.dump_log());
-    // Ashnod's Altar's "Sacrifice a creature" under P1's Rest in Peace: exiled by P1's
-    // ability, not by P0's.
+    // Ashnod's Altar's "Sacrifice a creature" under P0's Rest in Peace: neither ability
+    // exiled it.
     let mut t = TestGame::new(2);
     t.set_step(P0, Step::PrecombatMain);
-    t.battlefield(P1, "Rest in Peace");
+    t.battlefield(P0, "Rest in Peace");
     let mine = t.battlefield(P0, "Hero of Bretagard");
     let theirs = t.battlefield(P1, "Hero of Bretagard");
     let bears = t.battlefield(P0, "Grizzly Bears");
@@ -814,7 +900,28 @@ fn a_permanent_exiled_to_pay_a_cost_isnt_exiled_by_a_spell_or_ability() {
     t.resolve_all();
     assert!(t.in_exile("Grizzly Bears"));
     let counters = (plus(&t, mine), plus(&t, theirs));
-    assert_eq!(counters, (0, 1), "{}", t.dump_log());
+    assert_eq!(counters, (0, 0), "{}", t.dump_log());
+    // Nor is one sacrificed to Ashnod's Altar as P0's Mana Leak resolves, for which P1 pays
+    // {3} with it and a Forest: a mana ability's cost, not Mana Leak's doing.
+    let mut t = TestGame::new(2);
+    t.set_step(P1, Step::PrecombatMain);
+    let hero = t.battlefield(P0, "Hero of Bretagard");
+    let giant = t.battlefield(P1, "Hill Giant");
+    t.battlefield(P0, "Rest in Peace");
+    t.battlefield(P1, "Ashnod's Altar");
+    t.lands(P1, "Forest", 2);
+    let elves = t.hand(P1, "Llanowar Elves");
+    t.cast(P1, elves).go();
+    t.lands(P0, "Island", 2);
+    let leak = t.hand(P0, "Mana Leak");
+    let elves_now = t.g.current(elves);
+    t.cast(P0, leak).target(elves_now).go();
+    t.answer_yes(P1, true);
+    t.answer_choose(P1, &[Entity::Object(giant)]);
+    t.resolve_all();
+    assert!(t.in_exile("Hill Giant"));
+    assert_eq!(t.named_on_battlefield("Llanowar Elves").len(), 1);
+    assert_eq!(plus(&t, hero), 0, "{}", t.dump_log());
     // Necrotic Fumes: "As an additional cost to cast this spell, exile a creature you
     // control. / Exile target creature or planeswalker." One counter, for the target.
     let mut t = TestGame::new(2);
