@@ -2734,9 +2734,7 @@ fn sources_inner(
                 } else {
                     Vec::new()
                 };
-                // (Nor the permanent whose ability is being paid for, if another will do: a land
-                // that becomes a creature is one to attack or block with, untapped.)
-                if o.is_creature() || reserved {
+                if o.is_creature() {
                     rank = rank.max(1);
                 }
                 let uses = if alternatives.len() == 1 {
@@ -3501,6 +3499,14 @@ pub fn plan_payment(
     );
     if let Some(taken) = g.mana_planned.as_ref().and_then(|m| m.taken) {
         sources = taken.sources(sources);
+    }
+    // The permanent whose ability is being paid for, only if no other land does as well: one
+    // that becomes a creature (Treetop Village) is to attack or block, untapped.
+    if spend.is_ability {
+        let own = |s: &&mut ManaSource| Some(s.obj) == spend.source;
+        for s in sources.iter_mut().filter(own) {
+            s.cost_rank = s.cost_rank.max(1);
+        }
     }
     if let Some(plan) = solve_payment(g, p, &reqs, spend, &Means::of(g, p, &sources)) {
         return Some(fewer_objects(g, p, &reqs, spend, sources, plan));

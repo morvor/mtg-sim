@@ -284,7 +284,8 @@ pub fn is_spell(g: &Game, id: ObjectId, want: &str) -> bool {
 }
 
 /// Whether an ability on the stack that has no text of its own (a delayed triggered ability,
-/// one a keyword means) comes from printed text `want` is from: "At the beginning", "Paradigm".
+/// one a keyword means), or whose text doesn't say when it triggers (a reflexive one), comes
+/// from printed text `want` is from: "At the beginning", "Paradigm".
 pub fn printed_for(g: &Game, id: ObjectId, want: &str) -> bool {
     let Some(
         StackKind::Activated { source, ability: a } | StackKind::Triggered { source, ability: a },
@@ -294,9 +295,22 @@ pub fn printed_for(g: &Game, id: ObjectId, want: &str) -> bool {
     };
     let name = g.obj(*source).chars.name.to_string();
     let w = plain(want, &[&name]);
-    matches!(ability(a).as_str(), "" | "delayed trigger")
+    let t = plain(&ability(a), &[&name]);
+    let when = |s: &str| ["when", "at the "].iter().any(|x| s.starts_with(x));
+    // (With an ability word before it, "landfall - whenever".)
+    let says_when = when(&t) || t.split_once(" - ").is_some_and(|(_, r)| when(r));
+    let triggered = matches!(
+        g.obj(id).stack.as_ref().map(|s| &s.kind),
+        Some(StackKind::Triggered { .. })
+    );
+    // (A delayed one's "at the beginning of the next end step", printed after what it does.)
+    let what = w
+        .strip_prefix("at the beginning of the next end step, ")
+        .unwrap_or(&w);
+    let of = plain(&printed(g, *source), &[&name]);
+    (matches!(t.as_str(), "" | "delayed trigger") || triggered && !says_when && when(&w))
         && !w.is_empty()
-        && plain(&printed(g, *source), &[&name]).contains(&w)
+        && [w.as_str(), what].iter().any(|x| of.contains(x))
 }
 
 /// The text a scenario names an object on the stack by: "Cast Shock", or the ability's.

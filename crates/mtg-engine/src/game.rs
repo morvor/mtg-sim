@@ -591,6 +591,10 @@ pub struct TurnHistory {
     /// opponent who attacked you this turn"). Recorded by `kw/block_history.rs`.
     #[serde(default)]
     pub attacks: Vec<DeclaredAttack>,
+    /// In `Game::last_turn_history`: there was a turn before the current one (not in a
+    /// game's first turn, a restarted game's included).
+    #[serde(default)]
+    pub played: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

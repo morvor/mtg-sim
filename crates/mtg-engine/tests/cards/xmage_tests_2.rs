@@ -3,6 +3,7 @@
 
 use mtg_engine::ability::AbilityKind;
 use mtg_engine::decision::{Answer, Decision};
+use mtg_engine::game::GameConfig;
 use mtg_engine::kw::saddle::is_saddled;
 use mtg_engine::object::Zone;
 use mtg_engine::testing::*;
@@ -231,4 +232,95 @@ fn a_phyrexian_symbol_announced_as_black_may_be_paid_with_krriks_life() {
         t.answer(P0, DecisionKind::Option, Answer::Index(2));
     }
     assert!(t.cast(P0, dismember).target(giant).try_go().is_err());
+}
+
+/// A Cathedral Membrane that died and came back is a new object: what the one it was blocked
+/// in the turn's first combat isn't what it blocked in the second.
+#[test]
+fn cathedral_membrane_damages_only_what_it_blocked_as_this_object_this_combat() {
+    cr!("400.7", "506.1", "509.1g", "603.10a");
+    supported("Cathedral Membrane");
+    let mut t = TestGame::new(2);
+    t.battlefield(P0, "Moraug, Fury of Akoum");
+    let wurm = t.battlefield(P0, "Autochthon Wurm");
+    let giant = t.battlefield(P0, "Gigantosaurus");
+    let wall = t.battlefield(P1, "Cathedral Membrane");
+    let mountain = t.hand(P0, "Mountain");
+    t.lands(P1, "Plains", 5);
+    let recovery = t.hand(P1, "Miraculous Recovery");
+    t.set_step(P0, Step::BeginningOfCombat);
+    t.attack(&[(wurm, Entity::Player(P1))], &[(wall, wurm)]);
+    t.advance_to(P0, Step::PostcombatMain);
+    t.resolve_all();
+    assert_eq!(t.obj_now(wurm).damage, 6, "{}", t.dump_log());
+    // Landfall: another combat, for which the wall is back.
+    t.play_land(P0, mountain).expect("a land to play");
+    let dead = t.g.current(wall);
+    t.cast(P1, recovery).target(dead).go();
+    t.resolve_all();
+    let wall = t.g.current(dead);
+    assert!(t.on_battlefield(wall));
+    t.advance_to(P0, Step::BeginningOfCombat);
+    let at = Entity::Player(P1);
+    t.attack(&[(wurm, at), (giant, at)], &[(wall, giant)]);
+    t.advance_to(P0, Step::EndOfCombat);
+    t.resolve_all();
+    assert!(t.in_graveyard(P1, "Cathedral Membrane"), "{}", t.dump_log());
+    // (It has the +1/+1 counter Miraculous Recovery put on it.)
+    assert_eq!(t.obj_now(giant).damage, 7, "{}", t.dump_log());
+    assert_eq!(t.obj_now(wurm).damage, 6, "{}", t.dump_log());
+}
+
+/// Treetop Village's own mana doesn't pay for making it a creature while two Forests will.
+#[test]
+fn an_animated_land_isnt_tapped_for_its_own_ability_if_others_pay() {
+    cr!("601.2g", "602.2b");
+    interp!("automatic-mana-payment");
+    for forests in [2, 1] {
+        let mut t = TestGame::new(2);
+        t.set_step(P0, Step::PrecombatMain);
+        let village = t.battlefield(P0, "Treetop Village");
+        t.lands(P0, "Forest", forests);
+        activate(&mut t, P0, village, "{1}{G}");
+        assert_eq!(t.obj_now(village).tapped, forests == 1);
+    }
+}
+
+/// "If no spells were cast last turn" isn't true in the first turn of a game, restarted or
+/// not: there was no last turn.
+#[test]
+fn a_werewolf_doesnt_transform_in_a_games_first_upkeep() {
+    cr!("603.4", "728.1");
+    interp!("no-spells-cast-last-turn-without-a-last-turn");
+    let mut t = TestGame::with_config(
+        2,
+        GameConfig {
+            skip_mulligans: true,
+            ..Default::default()
+        },
+    );
+    let logger = t.battlefield(P0, "Hinterland Logger // Timber Shredder");
+    (t.g.turn.number, t.g.players[0].turns_taken) = (0, 0);
+    t.g.begin_turn(P0, false);
+    t.advance_to(P0, Step::PrecombatMain);
+    assert_eq!(t.g.turn.number, 1);
+    assert_eq!(t.obj_now(logger).chars.name.as_str(), "Hinterland Logger");
+    // No spell was cast in the first turn: it transforms in the second one's upkeep.
+    t.advance_to(P1, Step::PrecombatMain);
+    assert_eq!(t.obj_now(logger).chars.name.as_str(), "Timber Shredder");
+    // Karn exiles it, no spell is cast, and the game restarts.
+    t.advance_to(P0, Step::PrecombatMain);
+    let karn = t.battlefield(P0, "Karn Liberated");
+    let karn_now = &mut t.g.objects[karn.0 as usize];
+    karn_now.counters.insert("loyalty".into(), 30);
+    t.activate(P0, karn, 1, &[Entity::Object(logger)]).unwrap();
+    t.resolve();
+    t.g.objects[karn.0 as usize].activations_this_turn.clear();
+    t.activate(P0, karn, 2, &[]).unwrap();
+    t.g.resolve_top();
+    assert_eq!(t.g.turn.number, 1);
+    t.advance_to(P0, Step::PrecombatMain);
+    assert_eq!(t.named_on_battlefield("Hinterland Logger").len(), 1);
+    t.advance_to(P1, Step::PrecombatMain);
+    assert_eq!(t.named_on_battlefield("Timber Shredder").len(), 1);
 }

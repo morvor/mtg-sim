@@ -343,10 +343,14 @@ impl Runner {
                 return Err(format!("{} can't be put onto the battlefield", p.card));
             };
             self.g.objects[id.0 as usize].summoning_sick = false;
+            if std::mem::take(&mut self.script().untap) {
+                self.g.objects[id.0 as usize].tapped = p.tapped;
+            }
             if self.g.obj(id).chars.has_subtype("Saga") {
                 self.g.flush_events();
                 let all = std::mem::take(&mut self.g.pending_triggers);
-                self.chapters.extend(all.into_iter().filter(|t| t.source == id));
+                self.chapters
+                    .extend(all.into_iter().filter(|t| t.source == id));
             }
             self.g.events.clear();
             self.g.pending_triggers.clear();
@@ -457,15 +461,17 @@ impl Runner {
                     Act::Block { blocker, attacker } => {
                         step == Step::DeclareBlockers
                             && there(blocker)
-                            && self.one(None, attacker).is_ok_and(|a| self.g.is_attacking(a))
+                            && self
+                                .permanents(None, Some(attacker))
+                                .iter()
+                                .any(|a| self.g.is_attacking(*a))
                     }
                     _ => false,
                 };
                 let mut s = self.script();
                 let what = describe(&act);
-                let known = |r: &(PlayerId, u32, Act)| {
-                    r.0 == p && r.1 == turn && describe(&r.2) == what
-                };
+                let known =
+                    |r: &(PlayerId, u32, Act)| r.0 == p && r.1 == turn && describe(&r.2) == what;
                 if tried && !s.refused.iter().any(known) {
                     s.refused.push((p, turn, act));
                 }
@@ -1084,10 +1090,7 @@ impl Runner {
                 });
                 let what = format!("(T{} {:?}): {what}", q.turn, q.step);
                 match tried {
-                    true => unused.push((
-                        Loose::Declaration,
-                        format!("P{i} couldn't {what}"),
-                    )),
+                    true => unused.push((Loose::Declaration, format!("P{i} couldn't {what}"))),
                     false => left.push(format!("P{i} never did {what}")),
                 }
             }
@@ -1573,7 +1576,8 @@ impl Runner {
                     |c: char| Color::from_letter(c).is_some_and(|c| o.chars.colors.contains(c));
                 // ("C": of no color.)
                 let none = colors == "C" && o.chars.colors.is_colorless() == *has;
-                let ok = none || colors != "C" && colors.chars().all(|c| got(c) == *has);
+                let letters = || colors.chars().filter(|c| c.is_alphabetic());
+                let ok = none || colors != "C" && letters().all(|c| got(c) == *has);
                 same(format!("{name:?} colors {colors} is {has}"), true, ok)
             }
             Check::Attached {
@@ -1700,7 +1704,14 @@ impl Runner {
     fn playable(&mut self, p: PlayerId, want: &str) -> bool {
         if let Some(c) = want.strip_prefix("Cast ") {
             let (c, how) = split_how(c);
-            let acts = self.g.legal_actions(p);
+            let mut acts = self.g.legal_actions(p);
+            // (A foretold card's own action, for other engines: "Foretell {W}".)
+            acts.retain(|a| match a {
+                Action::Cast { method, .. } => {
+                    how.is_some() || method_name(method) != Some("Foretell")
+                }
+                _ => true,
+            });
             let saved = std::mem::take(&mut self.script().players[p.idx()].choices);
             let mut a = self.cast(p, c, how, &acts);
             if a.is_none() && how.is_none() {
