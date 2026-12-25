@@ -50,21 +50,26 @@ fn the_creature_lim_dul_returns_enters_as_a_zombie() {
     assert_eq!(t.pt(bears), (2, 2));
 }
 
-/// Metallic Mimic naming Zombie: "Each other creature you control of the chosen type enters
-/// with an additional +1/+1 counter on it." applies to the creature as it would exist on the
-/// battlefield (CR 614.12).
+/// P0 controls Metallic Mimic naming `ty`: "Each other creature you control of the chosen type
+/// enters with an additional +1/+1 counter on it."
+fn mimic_naming(t: &mut TestGame, ty: &str) {
+    let named = mtg_engine::types::subtype_lists()
+        .creature
+        .iter()
+        .position(|x| x == ty)
+        .expect("a creature type");
+    t.answer(P0, DecisionKind::Option, Answer::Index(named));
+    t.enter(P0, "Metallic Mimic");
+    t.settle();
+}
+
+/// Metallic Mimic's effect applies to the creature as it would exist on the battlefield
+/// (CR 614.12).
 #[test]
 fn the_creature_lim_dul_returns_enters_with_the_counter_zombies_enter_with() {
     cr!("611.2e", "614.12");
     let mut t = lim_dul();
-    let zombie = mtg_engine::types::subtype_lists()
-        .creature
-        .iter()
-        .position(|x| x == "Zombie")
-        .expect("Zombie is a creature type");
-    t.answer(P0, DecisionKind::Option, Answer::Index(zombie));
-    t.enter(P0, "Metallic Mimic");
-    t.settle();
+    mimic_naming(&mut t, "Zombie");
     let bears = t.battlefield(P1, "Grizzly Bears");
     dies(&mut t, bears);
     t.resolve_all();
@@ -132,9 +137,10 @@ fn sorcery(text: &str) -> Option<mtg_engine::card::CardDef> {
     understood.then(|| mtg_engine::card::CardDef::custom(chars))
 }
 
-/// P0 returns the card `name` with the sorcery.
+/// P0 returns the card `name` with the sorcery, with Metallic Mimic naming Robot.
 fn returned_with(def: &mtg_engine::card::CardDef, name: &str) -> (TestGame, ObjectId) {
     let mut t = TestGame::new(2);
+    mimic_naming(&mut t, "Robot");
     let card = t.graveyard(P0, name);
     let spell = t.custom(P0, def.clone(), Zone::Hand(P0));
     t.cast(P0, spell).target(card).go();
@@ -145,10 +151,11 @@ fn returned_with(def: &mtg_engine::card::CardDef, name: &str) -> (TestGame, Obje
 }
 
 /// "If it's a noncreature artifact, it's a ... creature": what the permanent is said to be
-/// doesn't count for whether it's said (a wording no card has yet).
+/// doesn't count for whether it's said (a wording no card has yet), as it enters (Metallic
+/// Mimic's counter) and afterwards.
 #[test]
 fn the_condition_is_about_the_permanent_without_what_it_says() {
-    cr!("611.2e");
+    cr!("611.2e", "614.12");
     let def = sorcery(
         "Return target artifact card from your graveyard to the battlefield. If it's a \
          noncreature artifact, it's a 3/3 Robot artifact creature in addition to its other types.",
@@ -156,7 +163,7 @@ fn the_condition_is_about_the_permanent_without_what_it_says() {
     .expect("understood");
     let (t, stone) = returned_with(&def, "Mind Stone");
     assert!(t.obj_now(stone).chars.has_subtype("Robot"));
-    assert_eq!(t.pt(stone), (3, 3));
+    assert_eq!(t.pt(stone), (4, 4));
     let (t, thopter) = returned_with(&def, "Ornithopter");
     assert!(!t.obj_now(thopter).chars.has_subtype("Robot"));
     assert_eq!(t.pt(thopter), (0, 2));
