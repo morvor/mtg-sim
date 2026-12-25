@@ -1823,7 +1823,7 @@ impl Game {
                     source: Some(src),
                     link: a.link,
                     controller: ctl,
-                    class: repl_class(&d, ev),
+                    class: repl_class(&d, false, ev),
                     text: crate::prompts::ability(&self.obj(src).chars.name, &a.text),
                     def: d,
                     instance: None,
@@ -1854,7 +1854,7 @@ impl Game {
                     source: inst.source,
                     link: 0,
                     controller: inst.controller,
-                    class: repl_class(&inst.def, ev),
+                    class: repl_class(&inst.def, true, ev),
                     // Named after the object that created it, so a player choosing the
                     // order (CR 616.1) can tell the effects apart.
                     text: match inst.source {
@@ -1876,7 +1876,7 @@ impl Game {
                     source: Some(obj),
                     link: 0,
                     controller,
-                    class: 5,
+                    class: ANY_CLASS,
                     text,
                     def,
                     instance: None,
@@ -1908,7 +1908,7 @@ impl Game {
                     source: None,
                     link: 0,
                     controller: o.owner,
-                    class: 5,
+                    class: ANY_CLASS,
                     text: "Commander: put into command zone instead".into(),
                     def: ReplacementDef {
                         event: ReplacementEvent::ZoneChange {
@@ -1936,7 +1936,7 @@ impl Game {
                     source: None,
                     link: 0,
                     controller: self.obj(m.obj).owner,
-                    class: 5,
+                    class: ANY_CLASS,
                     text: "Attraction: put into the command zone instead".into(),
                     def: ReplacementDef {
                         event: ReplacementEvent::ZoneChange {
@@ -1976,7 +1976,7 @@ impl Game {
                         source: s.holder.object(),
                         link: 0,
                         controller: s.controller,
-                        class: 5,
+                        class: ANY_CLASS,
                         text: s.text,
                         def: ReplacementDef {
                             event: ReplacementEvent::Damage {
@@ -2600,8 +2600,19 @@ impl Game {
             (ReplacementEvent::Where { event, cond }, ev) => {
                 self.repl_event_matches(event, ctx, ev, locked) && {
                     let mut c = ctx.clone();
-                    c.event = Some(event_info_of(ev));
-                    self.eval_cond(cond, &c)
+                    let info = event_info_of(ev);
+                    let object = info.object;
+                    c.event = Some(info);
+                    match (cond, object) {
+                        // The object of the event, though it may be a card in a library that
+                        // isn't revealed ("If that card has mana value 3 or less, it enters
+                        // with ...", Turntimber Symbiosis), which `Sel::TriggerObject` doesn't
+                        // find for the abilities that trigger on an event.
+                        (Condition::SelMatches(Sel::TriggerObject, f), Some(o)) => {
+                            self.matches(o, f, &c)
+                        }
+                        _ => self.eval_cond(cond, &c),
+                    }
                 }
             }
             _ => false,
@@ -3924,11 +3935,29 @@ impl crate::eval::View for EnteringView<'_> {
     }
 }
 
+/// The [`repl_class`] of a self-replacement effect (CR 614.15, 616.1a).
+const SELF_CLASS: u8 = 0;
 /// The [`repl_class`] of a "can't" effect (CR 614.17).
 pub(crate) const CANT_CLASS: u8 = 1;
 /// The [`repl_class`] of an effect that changes under whose control an object enters the
 /// battlefield (CR 616.1b).
 const CONTROL_CLASS: u8 = 2;
+/// The [`repl_class`] of an effect that has an object enter the battlefield as a copy (CR
+/// 616.1c).
+const COPY_CLASS: u8 = 3;
+/// The [`repl_class`] of an effect that has a card enter the battlefield with its back face
+/// up (CR 616.1d).
+pub(crate) const BACK_FACE_CLASS: u8 = 4;
+/// The [`repl_class`] of a resolving spell's or ability's own effect on the permanent it puts
+/// onto the battlefield that asks what that permanent is ("If its mana cost contains {X}, it
+/// enters with a number of +1/+1 counters on it ...", "... if it's a creature"). The First
+/// Tyrannic War's ruling judges it by the permanent as it would enter, as a copy if it's one,
+/// "regardless of the original card's mana cost": after the effects above that decide what
+/// the permanent is, before any other (register
+/// `conditional-entry-of-an-instruction-judged-after-copy-effects`).
+const AS_IT_ENTERS_CLASS: u8 = 5;
+/// The [`repl_class`] of any other effect (CR 616.1e).
+pub(crate) const ANY_CLASS: u8 = 6;
 
 /// Whether an effect performed as a permanent enters makes it a copy of something for a
 /// while (Cursed Mirror).
@@ -3964,9 +3993,15 @@ fn is_copy_rider(a: &ReplacementAction) -> bool {
     matches!(a, ReplacementAction::AsEnters(e) if notes(e))
 }
 
-fn repl_class(d: &ReplacementDef, ev: &ReplEvent) -> u8 {
+/// Which effects are applied first (CR 616.1a-e). `created`: a resolving spell or ability made
+/// the effect, which isn't a permanent's static ability (whose exceptions to what it copies
+/// are applied with that, whatever they're flagged as).
+fn repl_class(d: &ReplacementDef, created: bool, ev: &ReplEvent) -> u8 {
     if d.self_replacement {
-        return 0;
+        return match d.event {
+            ReplacementEvent::EntersBattlefield(_) if created => AS_IT_ENTERS_CLASS,
+            _ => SELF_CLASS,
+        };
     }
     // "Counters can't be put on ..." / "can't get counters" (modeled as an effect that
     // prevents the event): a "can't" effect, not a replacement effect (CR 614.17). An event
@@ -3992,24 +4027,24 @@ fn repl_class(d: &ReplacementDef, ev: &ReplEvent) -> u8 {
         if m.to == Zone::Battlefield {
             match &d.action {
                 ReplacementAction::EnterUnderControl(_) => return CONTROL_CLASS,
-                ReplacementAction::EnterAsCopy { .. } => return 3,
+                ReplacementAction::EnterAsCopy { .. } => return COPY_CLASS,
                 // "As ~ enters, ... it enters as a copy of one of those cards" (The
                 // Mimeoplasm): a copy effect too (CR 616.1c).
                 ReplacementAction::AsEnters(e) if matches!(e.as_ref(), Effect::Procedure(p) if p.enters_as_copy()) => {
-                    return 3
+                    return COPY_CLASS
                 }
                 // "As ~ enters, you may have it become a copy of any creature on the
                 // battlefield until end of turn" (Cursed Mirror).
-                ReplacementAction::AsEnters(e) if becomes_copy(e) => return 3,
+                ReplacementAction::AsEnters(e) if becomes_copy(e) => return COPY_CLASS,
                 // The exceptions of an "enter as a copy" ability, compiled into a part of
                 // their own: that ability is one copy effect.
-                a if is_copy_rider(a) => return 3,
-                ReplacementAction::EnterTransformed => return 4,
+                a if is_copy_rider(a) => return COPY_CLASS,
+                ReplacementAction::EnterTransformed => return BACK_FACE_CLASS,
                 _ => {}
             }
         }
     }
-    5
+    ANY_CLASS
 }
 
 fn scale_event(ev: ReplEvent, f: impl Fn(u32) -> u32) -> ReplEvent {

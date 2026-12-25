@@ -158,9 +158,6 @@ fn conditional_counter(s: &str, x: Option<&Value>) -> Option<(CounterKind, Value
     Some((kind, n, f))
 }
 
-/// The card chosen to be put onto the battlefield, for the effects on how it enters.
-const PUT: Var = vars::USER + 60201;
-
 /// The last move onto the battlefield of `e`, through sequences, an optional instruction and
 /// the body of a delayed triggered ability that `e` ends with.
 fn last_battlefield_move(e: &mut Effect) -> Option<&mut Effect> {
@@ -182,9 +179,11 @@ fn last_battlefield_move(e: &mut Effect) -> Option<&mut Effect> {
 /// additional loyalty counter on it if it's a planeswalker." after a move onto the
 /// battlefield. "It enters with X additional +1/+1 counters on it if it's a creature and X
 /// additional charge counters on it if it's a Spacecraft, where X is [value]." (Chief
-/// Montgomery Scott) after "you may put a [card] from your hand onto the battlefield": each
-/// condition is judged on the permanent as it would exist on the battlefield without the
-/// counters it enters with (register `entering-counters-dont-count-as-it-enters`).
+/// Montgomery Scott) after "you may put a [card] from your hand onto the battlefield". Each
+/// part is a self-replacement effect of the move (CR 614.15) with its own condition, judged on
+/// the permanent as it would exist on the battlefield (register
+/// `conditional-entry-of-an-instruction-judged-after-copy-effects`) without the counters it
+/// enters with (register `entering-counters-dont-count-as-it-enters`).
 fn each_enters_with_if(l: &str, prev: &mut Effect, b: &mut Builder) -> bool {
     let l = end(l);
     let Some(r) = ["each of them enters with ", "it enters with "]
@@ -195,6 +194,13 @@ fn each_enters_with_if(l: &str, prev: &mut Effect, b: &mut Builder) -> bool {
     };
     let (r, x) = match r.split_once(", where x is ") {
         Some((r, x)) => {
+            // (A value of the permanent itself, "where X is its power", would be asked for
+            // before "it" is that permanent.)
+            if x.split_whitespace()
+                .any(|w| matches!(w, "it" | "its" | "it's" | "that" | "those" | "their"))
+            {
+                return false;
+            }
             let targets = b.targets.len();
             match crate::oracle::statics::parse_value_phrase(x, b) {
                 Some((v, rest)) if end(&rest).is_empty() && b.targets.len() == targets => {
@@ -215,38 +221,19 @@ fn each_enters_with_if(l: &str, prev: &mut Effect, b: &mut Builder) -> bool {
     let Some(mv) = last_battlefield_move(prev) else {
         return false;
     };
-    let Effect::Move { what, .. } = &mut *mv else {
-        return false;
-    };
-    // A card chosen as it's moved is chosen first.
-    let mut steps: Vec<Effect> = Vec::new();
-    if matches!(what, Sel::Choose { .. }) {
-        steps.push(Effect::Store {
-            var: PUT,
-            sel: std::mem::replace(what, Sel::Var(PUT)),
-        });
+    let mut e = std::mem::take(mv);
+    for (kind, n, f) in parts.into_iter().rev() {
+        e = Effect::SelfReplace {
+            replacement: ReplacementDef {
+                event: ReplacementEvent::EntersBattlefield(f),
+                action: ReplacementAction::EnterWithCounters(kind, n),
+                self_replacement: true,
+                optional: false,
+            },
+            effect: Box::new(e),
+        };
     }
-    let moved = what.clone();
-    steps.extend(
-        parts
-            .into_iter()
-            .map(|(kind, n, f)| Effect::AddReplacement {
-                def: ReplacementDef {
-                    event: ReplacementEvent::EntersBattlefield(Filter::and(vec![
-                        Filter::In(Box::new(moved.clone())),
-                        f,
-                    ])),
-                    action: ReplacementAction::EnterWithCounters(kind, n),
-                    self_replacement: false,
-                    optional: false,
-                },
-                duration: Duration::EndOfTurn,
-                uses: None,
-            }),
-    );
-    let old = std::mem::take(mv);
-    steps.push(old);
-    *mv = Effect::seq(steps);
+    *mv = e;
     true
 }
 
