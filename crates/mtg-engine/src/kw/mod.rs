@@ -13,6 +13,7 @@
 
 use crate::ability::*;
 use crate::casting::{CastOption, Illegal};
+use crate::cost_choices::Announcing;
 use crate::decision::{Action, SpecialAction};
 use crate::eval::Ctx;
 use crate::events::Event;
@@ -136,18 +137,18 @@ pub trait KeywordRules: Sync + Send {
     fn spell_optional_costs(&self, g: &Game, spell: ObjectId) -> Vec<(SmolStr, Cost, bool)> {
         vec![]
     }
-    /// Choices that casting `spell` with `method` calls for as it's proposed (CR 601.2b),
+    /// Choices that the way the spell `a` is cast calls for as it's proposed (CR 601.2b),
     /// e.g. the permanent to sacrifice for emerge (CR 702.119c), adding any costs they
     /// entail to `extra` (paid with the rest of the total cost, CR 601.2h). Called once
-    /// per keyword kind the spell has, after its optional additional costs are announced.
+    /// per keyword kind the spell has, after its optional additional costs are announced
+    /// (those recorded as `paid` will be).
     fn announce(
         &self,
         g: &mut Game,
-        p: PlayerId,
-        spell: ObjectId,
+        a: &Announcing<'_>,
         kw: &Keyword,
-        method: &CastMethod,
         extra: &mut Cost,
+        paid: &[SmolStr],
     ) -> Result<(), Illegal> {
         Ok(())
     }
@@ -831,15 +832,14 @@ pub fn optional_costs(g: &Game, spell: ObjectId) -> Vec<(SmolStr, Cost, bool)> {
 /// See [`KeywordRules::announce`].
 pub fn announce(
     g: &mut Game,
-    p: PlayerId,
-    spell: ObjectId,
-    opt: &CastOption,
+    a: &Announcing<'_>,
     extra: &mut Cost,
+    paid: &[SmolStr],
 ) -> Result<(), Illegal> {
-    let kws = distinct_kinds_cast_with(&g.obj(spell).chars, opt);
+    let kws = distinct_kinds_cast_with(&g.obj(a.id).chars, a.opt);
     for kw in &kws {
         for r in impls_for(kw.kind) {
-            r.announce(g, p, spell, kw, &opt.method, extra)?;
+            r.announce(g, a, kw, extra, paid)?;
         }
     }
     Ok(())

@@ -11,6 +11,7 @@
 use super::{KeywordRegistration, KeywordRules};
 use crate::ability::*;
 use crate::casting::{CastOption, Illegal};
+use crate::cost_choices::Announcing;
 use crate::decision::{Answer, Decision};
 use crate::eval::Ctx;
 use crate::game::Game;
@@ -18,6 +19,7 @@ use crate::keywords::{Keyword, KeywordKind};
 use crate::mana::ManaCost;
 use crate::object::{CastMethod, FaceState, Zone};
 use crate::types::*;
+use smol_str::SmolStr;
 
 /// The name recorded in the spell's paid costs when it's cast with offering.
 pub const OFFERING: &str = "offering";
@@ -49,6 +51,33 @@ fn reduce(cost: &mut ManaCost, by: &ManaCost) {
 fn chosen(g: &Game, spell: ObjectId) -> Option<ObjectId> {
     let v = g.saved_ctx.get(&spell)?.vars.get(&CHOSEN)?;
     v.first().and_then(|e| e.object())
+}
+
+/// Chooses `permanent` to be sacrificed for the spell `spell` that `p` is casting: the cost
+/// that adds.
+fn choose(g: &mut Game, p: PlayerId, spell: ObjectId, permanent: ObjectId) -> Cost {
+    g.saved_ctx
+        .entry(spell)
+        .or_insert_with(|| Ctx::new(Some(spell), p))
+        .vars
+        .insert(CHOSEN, vec![Entity::Object(permanent)]);
+    sacrificing(vec![permanent])
+}
+
+/// `cands`, those that reduce the cost of the spell `a` most first: {9} leaves {W}{W} of
+/// {4}{W}{W}, and {3}{W}{W} leaves {1}.
+fn most_reducing_first(g: &Game, a: &Announcing<'_>, cands: &[ObjectId]) -> Vec<ObjectId> {
+    let left = |c: &ObjectId| {
+        let mut cost = a.chars.mana_cost.clone().unwrap_or_default();
+        reduce(
+            &mut cost,
+            &g.obj(*c).chars.mana_cost.clone().unwrap_or_default(),
+        );
+        cost.mana_value()
+    };
+    let mut order: Vec<ObjectId> = cands.iter().rev().copied().collect();
+    order.sort_by_cached_key(|c| (left(c), std::cmp::Reverse(g.mana_value_of(*c))));
+    order
 }
 
 /// The part of the total cost that is sacrificing one of `permanents` (CR 702.48a–b).
@@ -91,15 +120,15 @@ impl KeywordRules for Offering {
     fn announce(
         &self,
         g: &mut Game,
-        p: PlayerId,
-        spell: ObjectId,
+        a: &Announcing<'_>,
         kw: &Keyword,
-        method: &CastMethod,
         extra: &mut Cost,
+        paid: &[SmolStr],
     ) -> Result<(), Illegal> {
-        if !is_offering(method) {
+        if !is_offering(&a.opt.method) {
             return Ok(());
         }
+        let (p, spell) = (a.p, a.id);
         let cands = offerable(g, p, spell, kw);
         if cands.is_empty() {
             return Err(Illegal("no permanent to sacrifice for offering".into()));
@@ -116,18 +145,18 @@ impl KeywordRules for Offering {
             },
         ) {
             Answer::Entities(v) if v.len() == 1 && entities.contains(&v[0]) => v[0].object(),
-            // By default, the permanent that reduces the cost most.
-            _ => cands.iter().copied().max_by_key(|c| g.mana_value_of(*c)),
+            // By default, the permanent that reduces the cost most, of those with which it can
+            // be paid.
+            _ => {
+                let order = most_reducing_first(g, a, &cands);
+                a.first_payable(g, extra, paid, &order, &|g, c| choose(g, p, spell, c))
+            }
         };
         let Some(pick) = pick else {
             return Err(Illegal("no permanent to sacrifice for offering".into()));
         };
-        g.saved_ctx
-            .entry(spell)
-            .or_insert_with(|| Ctx::new(Some(spell), p))
-            .vars
-            .insert(CHOSEN, vec![Entity::Object(pick)]);
-        crate::casting::add_cost(extra, &sacrificing(vec![pick]));
+        let cost = choose(g, p, spell, pick);
+        crate::casting::add_cost(extra, &cost);
         g.log(|g| format!("{p} offers {} for {}", g.describe(pick), g.describe(spell)));
         Ok(())
     }

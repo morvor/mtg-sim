@@ -2506,7 +2506,7 @@ impl Game {
         // CR 601.2b: choices keywords record with the costs (e.g. promising a gift).
         crate::kw::announce_choices(self, p, id, &mut cast_info.paid);
         // CR 601.2b: choices the way it's cast calls for (e.g. emerge's sacrifice).
-        crate::kw::announce(self, p, id, opt, &mut extra)?;
+        crate::kw::announce(self, &announcing, &mut extra, &cast_info.paid)?;
         // CR 702.33d: a spell whose controller declared the intention to pay any of its
         // kicker costs (sticker kicker included, CR 702.33h) has been kicked.
         crate::kw::kicker::record_kicked(&mut cast_info.paid);

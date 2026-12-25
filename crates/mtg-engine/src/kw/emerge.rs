@@ -16,12 +16,14 @@
 use super::{KeywordRegistration, KeywordRules};
 use crate::ability::*;
 use crate::casting::{CastOption, Illegal};
+use crate::cost_choices::Announcing;
 use crate::decision::{Answer, Decision};
 use crate::eval::Ctx;
 use crate::game::Game;
 use crate::keywords::{Keyword, KeywordKind};
 use crate::object::*;
 use crate::types::*;
+use smol_str::SmolStr;
 
 /// The name recorded in `CastInfo::paid` when a spell is cast for its emerge cost.
 pub const EMERGE: &str = "emerge";
@@ -62,6 +64,20 @@ fn chosen(g: &Game, spell: ObjectId) -> Option<ObjectId> {
         .and_then(|c| c.vars.get(&CHOSEN))
         .and_then(|v| v.first())
         .and_then(|e| e.object())
+}
+
+/// Chooses `permanent` to be sacrificed for the emerge cost of the spell `spell` that `p` is
+/// casting: the cost that adds.
+fn choose(g: &mut Game, p: PlayerId, spell: ObjectId, permanent: ObjectId) -> Cost {
+    g.saved_ctx
+        .entry(spell)
+        .or_insert_with(|| Ctx::new(Some(spell), p))
+        .vars
+        .insert(CHOSEN, vec![Entity::Object(permanent)]);
+    Cost::free().with(CostPart::Sacrifice {
+        filter: Filter::Objects(vec![permanent]),
+        count: Value::c(1),
+    })
 }
 
 pub struct Emerge;
@@ -113,15 +129,15 @@ impl KeywordRules for Emerge {
     fn announce(
         &self,
         g: &mut Game,
-        p: PlayerId,
-        spell: ObjectId,
+        a: &Announcing<'_>,
         kw: &Keyword,
-        method: &CastMethod,
         extra: &mut Cost,
+        paid: &[SmolStr],
     ) -> Result<(), Illegal> {
-        if !is_emerge(method) {
+        if !is_emerge(&a.opt.method) {
             return Ok(());
         }
+        let (p, spell) = (a.p, a.id);
         let cands = candidates(g, p, spell, kw);
         if cands.is_empty() {
             return Err(Illegal("nothing to sacrifice for emerge".into()));
@@ -138,24 +154,19 @@ impl KeywordRules for Emerge {
             },
         ) {
             Answer::Entities(v) if v.len() == 1 && entities.contains(&v[0]) => v[0].object(),
-            // By default, the one that reduces the cost most.
-            _ => cands.iter().copied().max_by_key(|c| g.mana_value_of(*c)),
+            // By default, the one that reduces the cost most, of those with which it can be
+            // paid.
+            _ => {
+                let mut order: Vec<ObjectId> = cands.iter().rev().copied().collect();
+                order.sort_by_cached_key(|c| std::cmp::Reverse(g.mana_value_of(*c)));
+                a.first_payable(g, extra, paid, &order, &|g, c| choose(g, p, spell, c))
+            }
         };
         let Some(pick) = pick else {
             return Err(Illegal("nothing to sacrifice for emerge".into()));
         };
-        g.saved_ctx
-            .entry(spell)
-            .or_insert_with(|| Ctx::new(Some(spell), p))
-            .vars
-            .insert(CHOSEN, vec![Entity::Object(pick)]);
-        crate::casting::add_cost(
-            extra,
-            &Cost::free().with(CostPart::Sacrifice {
-                filter: Filter::Objects(vec![pick]),
-                count: Value::c(1),
-            }),
-        );
+        let cost = choose(g, p, spell, pick);
+        crate::casting::add_cost(extra, &cost);
         g.log(|g| format!("{p} will sacrifice {} (emerge)", g.describe(pick)));
         Ok(())
     }

@@ -364,6 +364,27 @@ impl<'a> Announcing<'a> {
         }
     }
 
+    /// Which of `from`, in order of preference, is sacrificed or tapped for the way the spell is
+    /// cast (emerge, offering, harmonize) if the player doesn't say: the first with which the
+    /// spell could be paid for, or if there's none, the first. (The one that reduces the cost
+    /// most may be the only one that makes a mana the rest of the cost needs.) `take` chooses
+    /// one and gives the cost that adds to `extra`.
+    pub(crate) fn first_payable<T: Copy>(
+        &self,
+        g: &mut Game,
+        extra: &Cost,
+        paid: &[SmolStr],
+        from: &[T],
+        take: &dyn Fn(&mut Game, T) -> Cost,
+    ) -> Option<T> {
+        let payable = from.iter().find(|x| {
+            let mut with = extra.clone();
+            add_cost(&mut with, &take(g, **x));
+            self.payable(g, &with, paid.to_vec())
+        });
+        payable.or(from.first()).copied()
+    }
+
     /// The fewest times the additional cost `cost`, recorded as `name`, must be paid for the
     /// spell to be paid for: 0 unless paying it makes the spell cheaper ("costs {2} less to
     /// cast for each creature sacrificed this way") or adds the only mana there is to pay

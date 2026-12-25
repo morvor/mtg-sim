@@ -19,12 +19,14 @@
 use super::{KeywordRegistration, KeywordRules};
 use crate::ability::*;
 use crate::casting::{CastOption, Illegal};
+use crate::cost_choices::Announcing;
 use crate::decision::{Answer, Decision};
 use crate::eval::Ctx;
 use crate::game::Game;
 use crate::keywords::{Keyword, KeywordKind};
 use crate::object::*;
 use crate::types::*;
+use smol_str::SmolStr;
 
 /// The name recorded in `CastInfo::paid` when a spell is cast using its harmonize
 /// ability.
@@ -58,6 +60,17 @@ fn candidates(g: &Game, p: PlayerId, card: ObjectId) -> Vec<ObjectId> {
 fn chosen(g: &Game, spell: ObjectId) -> Option<Option<ObjectId>> {
     let v = g.saved_ctx.get(&spell)?.vars.get(&CHOSEN)?;
     Some(v.first().and_then(|e| e.object()))
+}
+
+/// Chooses `creature`, or none, to be tapped for the harmonize cost of the spell `spell` that
+/// `p` is casting: the cost that adds.
+fn choose(g: &mut Game, p: PlayerId, spell: ObjectId, creature: Option<ObjectId>) -> Cost {
+    g.saved_ctx
+        .entry(spell)
+        .or_insert_with(|| Ctx::new(Some(spell), p))
+        .vars
+        .insert(CHOSEN, creature.into_iter().map(Entity::Object).collect());
+    creature.map_or_else(Cost::free, |c| tapping(vec![c]))
 }
 
 /// How much tapping `creature` reduces the total cost by.
@@ -132,15 +145,15 @@ impl KeywordRules for Harmonize {
     fn announce(
         &self,
         g: &mut Game,
-        p: PlayerId,
-        spell: ObjectId,
+        a: &Announcing<'_>,
         _kw: &Keyword,
-        method: &CastMethod,
         extra: &mut Cost,
+        paid: &[SmolStr],
     ) -> Result<(), Illegal> {
-        if !is_harmonize(method) {
+        if !is_harmonize(&a.opt.method) {
             return Ok(());
         }
+        let (p, spell) = (a.p, a.id);
         let cands = candidates(g, p, spell);
         if cands.is_empty() {
             return Ok(());
@@ -158,20 +171,22 @@ impl KeywordRules for Harmonize {
         ) {
             Answer::Entities(v) if v.is_empty() => None,
             Answer::Entities(v) if v.len() == 1 && entities.contains(&v[0]) => v[0].object(),
-            // By default, the one that reduces the cost most.
-            _ => cands.iter().copied().max_by_key(|c| g.obj(*c).power()),
+            // By default, the one that reduces the cost most, of those with which it can be
+            // paid (the one tapped may be the only one that makes a mana it needs), or none.
+            _ => {
+                let mut order: Vec<ObjectId> = cands.iter().rev().copied().collect();
+                order.sort_by_cached_key(|c| std::cmp::Reverse(g.obj(*c).power()));
+                let order: Vec<Option<ObjectId>> =
+                    order.into_iter().map(Some).chain([None]).collect();
+                a.first_payable(g, extra, paid, &order, &|g, c| choose(g, p, spell, c))
+                    .flatten()
+            }
         };
-        let picked = pick.into_iter().map(Entity::Object).collect();
-        g.saved_ctx
-            .entry(spell)
-            .or_insert_with(|| Ctx::new(Some(spell), p))
-            .vars
-            .insert(CHOSEN, picked);
-        let Some(pick) = pick else {
-            return Ok(());
-        };
-        crate::casting::add_cost(extra, &tapping(vec![pick]));
-        g.log(|g| format!("{p} will tap {} (harmonize)", g.describe(pick)));
+        let cost = choose(g, p, spell, pick);
+        crate::casting::add_cost(extra, &cost);
+        if let Some(pick) = pick {
+            g.log(|g| format!("{p} will tap {} (harmonize)", g.describe(pick)));
+        }
         Ok(())
     }
 

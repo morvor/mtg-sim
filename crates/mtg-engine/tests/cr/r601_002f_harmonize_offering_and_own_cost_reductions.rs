@@ -11,6 +11,7 @@ use mtg_engine::mana::ManaType;
 use mtg_engine::object::CastMethod;
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
+use mtg_engine::types::subtype_lists;
 use mtg_engine::*;
 
 const HARMONIZE: CastMethod = CastMethod::Keyword(KeywordKind::Harmonize);
@@ -123,6 +124,34 @@ fn offering_reduces_before_the_minimum_total_cost() {
         if mountains == 3 {
             assert!(lands.iter().all(|l| is_tapped(&t, *l)));
             assert!(!t.on_battlefield(colossus));
+        }
+    }
+}
+
+/// Offering reduces after what reduces only colored mana: Morophon, the Boundless ("Spells of
+/// the chosen type you cast cost {W}{U}{B}{R}{G} less to cast. This effect reduces only the
+/// amount of colored mana you pay.") naming Spirit takes one {R} of Patron of the Akki's
+/// {4}{R}{R}, then Goblin Chainwhirler's {R}{R}{R} the other and two generic mana.
+#[test]
+fn offering_reduces_after_a_reduction_of_colored_mana_only() {
+    cr!("118.7b", "118.7c", "601.2f", "702.48a", "702.48c");
+    interp!("cost-reduction-order-asked-when-totals-differ");
+    for wastes in [1, 2] {
+        let mut t = main_phase();
+        let spirit = |c: &String| c == "Spirit";
+        let spirit = subtype_lists().creature.iter().position(spirit);
+        t.answer(P0, DecisionKind::Option, Answer::Index(spirit.unwrap()));
+        t.enter(P0, "Morophon, the Boundless");
+        let chainwhirler = t.battlefield(P0, "Goblin Chainwhirler");
+        let lands = t.lands(P0, "Wastes", wastes);
+        let patron = t.hand(P0, "Patron of the Akki");
+        assert_eq!(can_cast(&mut t, P0, patron, OFFERING), wastes == 2);
+        choose_objects(&mut t, P0, &[chainwhirler]);
+        let cast = t.cast(P0, patron).method(OFFERING).try_go();
+        assert_eq!(cast.is_ok(), wastes == 2);
+        if wastes == 2 {
+            assert!(lands.iter().all(|l| is_tapped(&t, *l)));
+            assert!(!t.on_battlefield(chainwhirler));
         }
     }
 }
@@ -258,4 +287,110 @@ fn a_foretell_cost_of_no_mana_cost_cant_be_paid() {
     t.advance_to(P0, Step::PrecombatMain);
     t.lands(P0, "Island", 6);
     assert!(!can_cast(&mut t, P0, vision, FORETELL));
+}
+
+/// Casts `card` with `method`, every choice left to the engine: what became of `ones`, whether
+/// each was sacrificed or tapped.
+fn cast_by_default(
+    t: &mut TestGame,
+    card: ObjectId,
+    method: CastMethod,
+    ones: &[ObjectId],
+) -> Vec<bool> {
+    assert!(can_cast(t, P0, card, method.clone()));
+    let cast = t.cast(P0, card).method(method).try_go();
+    assert!(cast.is_ok(), "{:?}", cast.map(|_| ()).map_err(|e| e.0));
+    let used = |o: &ObjectId| !t.on_battlefield(*o) || is_tapped(t, *o);
+    ones.iter().map(used).collect()
+}
+
+/// What's sacrificed or tapped by default is what reduces the cost most, of what the spell can
+/// be paid for with: Blast-Furnace Hellkite ({7}{R}{R}) costs {2}{R}{R} with Stone Golem ({5}),
+/// {4}{R} with Arcbound Whelp ({3}{R}).
+#[test]
+fn by_default_offering_takes_a_permanent_the_spell_can_be_paid_for_with() {
+    cr!("601.2b", "601.2h", "702.48a", "702.48b");
+    interp!("default-cost-helpers");
+    for (mountains, golem) in [(1, false), (2, true)] {
+        let mut t = main_phase();
+        let ones = [
+            t.battlefield(P0, "Arcbound Whelp"),
+            t.battlefield(P0, "Stone Golem"),
+        ];
+        t.lands(P0, "Mountain", mountains);
+        t.lands(P0, "Wastes", 4);
+        let hellkite = t.hand(P0, "Blast-Furnace Hellkite");
+        let used = cast_by_default(&mut t, hellkite, OFFERING, &ones);
+        assert_eq!(used, [!golem, golem], "{mountains}");
+    }
+}
+
+/// It's the reduction that counts, not the mana value: of {7}{R}{R}, Blightsteel Colossus
+/// ({12}) leaves {R}{R}, Blaster Hulk ({6}{R}{R}) {1}.
+#[test]
+fn by_default_offering_takes_the_permanent_that_reduces_the_cost_most() {
+    cr!("601.2b", "702.48a", "702.48c");
+    ruling!(
+        "Blast-Furnace Hellkite",
+        "generic mana in the sacrificed permanent’s mana cost reduces only generic mana in the spell’s total cost"
+    );
+    interp!("default-cost-helpers");
+    let mut t = main_phase();
+    let ones = [
+        t.battlefield(P0, "Blaster Hulk"),
+        t.battlefield(P0, "Blightsteel Colossus"),
+    ];
+    let mountains = t.lands(P0, "Mountain", 2);
+    let hellkite = t.hand(P0, "Blast-Furnace Hellkite");
+    let used = cast_by_default(&mut t, hellkite, OFFERING, &ones);
+    assert_eq!(used, [true, false]);
+    assert_eq!(mountains.iter().filter(|m| is_tapped(&t, **m)).count(), 1);
+}
+
+/// Unending Whisper's harmonize cost {5}{U} with Alloy Myr (power 2, "{T}: Add one mana of any
+/// color.") the only source of {U}: Mons's Goblin Raiders (power 1) is tapped, or nothing.
+#[test]
+fn by_default_harmonize_taps_a_creature_the_spell_can_be_paid_for_with() {
+    cr!("601.2b", "601.2h", "702.180a", "702.180b");
+    interp!("default-cost-helpers");
+    for (land, n, raiders, myr) in [
+        ("Island", 4, true, true),
+        ("Wastes", 4, true, false),
+        ("Wastes", 5, false, false),
+    ] {
+        let mut t = main_phase();
+        let alloy = t.battlefield(P0, "Alloy Myr");
+        let goblins = raiders.then(|| t.battlefield(P0, "Mons's Goblin Raiders"));
+        t.lands(P0, land, n);
+        let whisper = t.graveyard(P0, "Unending Whisper");
+        cast_by_default(&mut t, whisper, HARMONIZE, &[alloy]);
+        let log = t.dump_log();
+        let taps = |name: &str| {
+            let of = |l: &&str| l.contains("will tap") && l.contains(name);
+            log.lines().filter(of).count() == 1
+        };
+        assert_eq!(taps("Alloy Myr"), myr, "{log}");
+        assert_eq!(taps("Mons's Goblin Raiders"), raiders && !myr, "{log}");
+        assert!(goblins.is_none_or(|g| is_tapped(&t, g) != myr));
+    }
+}
+
+/// Distended Mindbender's emerge cost {5}{B}{B} with Blood Vassal (mana value 3, "Sacrifice this
+/// creature: Add {B}{B}.") the only source of {B}: Grizzly Bears (2) is sacrificed.
+#[test]
+fn by_default_emerge_sacrifices_a_creature_the_spell_can_be_paid_for_with() {
+    cr!("601.2b", "601.2h", "702.119a", "702.119c");
+    interp!("default-cost-helpers");
+    let emerge = CastMethod::Keyword(KeywordKind::Emerge);
+    for (land, n, both) in [("Swamp", 4, false), ("Wastes", 3, true)] {
+        let mut t = main_phase();
+        let ones = [
+            t.battlefield(P0, "Blood Vassal"),
+            t.battlefield(P0, "Grizzly Bears"),
+        ];
+        t.lands(P0, land, n);
+        let mindbender = t.hand(P0, "Distended Mindbender");
+        let used = cast_by_default(&mut t, mindbender, emerge.clone(), &ones);
+        assert_eq!(used, [true, both], "{land}");
+    }
 }
