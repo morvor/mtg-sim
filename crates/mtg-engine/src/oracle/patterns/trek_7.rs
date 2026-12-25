@@ -88,6 +88,19 @@ fn instruction(x: &str, b: &mut Builder) -> Option<Effect> {
     Some(e)
 }
 
+/// The other sentences of the paragraph the sentence `l` is in: those before the one just
+/// before it (which a [`FollowupPattern`] gets as an effect), and those after it.
+fn other_sentences(l: &str, b: &Builder) -> Option<(Vec<String>, Vec<String>)> {
+    let l = end(l);
+    let text = crate::oracle::normalize(&crate::oracle::raw_text(), b.ctx).to_lowercase();
+    text.lines().find_map(|line| {
+        let all: Vec<&str> = line.split(". ").map(end).collect();
+        let i = all.iter().position(|s| *s == l)?;
+        let owned = |v: &[&str]| v.iter().map(|s| s.to_string()).collect();
+        Some((owned(&all[..i.saturating_sub(1)]), owned(&all[i + 1..])))
+    })
+}
+
 /// "If you draw N or more cards this way, [instruction]." after your draw: the cards you
 /// drew, also because a replacement effect replaced one of the draws, but not the draws
 /// replaced with something else (`draw_rules::DRAWN_THIS_WAY`).
@@ -108,6 +121,14 @@ fn if_you_draw_or_more(l: &str, prev: &mut Effect, b: &mut Builder) -> bool {
             ..
         }
     ) {
+        return false;
+    }
+    // (Only the cards of the last instruction are counted.)
+    let draws = |s: &String| {
+        s.split(|c: char| !c.is_alphanumeric())
+            .any(|w| matches!(w, "draw" | "draws"))
+    };
+    if other_sentences(l, b).is_some_and(|(before, _)| before.iter().any(draws)) {
         return false;
     }
     let Some(e) = instruction(x, b) else {
@@ -145,7 +166,15 @@ fn revealed_your_top_card(e: &Effect) -> bool {
         }
     }
     let all = format!("{e:?}");
-    let others = ["Mill {", "RevealUntil {", "Until {", "TopOfLibrary("];
+    // (Whether a shuffled library still has it on top isn't known.)
+    let others = [
+        "Mill {",
+        "RevealUntil {",
+        "Until {",
+        "TopOfLibrary(",
+        "Shuffle",
+        "shuffles: true",
+    ];
     top_card(e) && all.matches("Dig {").count() == 1 && !others.iter().any(|x| all.contains(x))
 }
 
@@ -183,11 +212,12 @@ inventory::submit! { FollowupPattern { name: "if that card is still on top of yo
 /// The cards chosen for each opponent.
 pub(crate) const CHOSEN_CARDS: Var = vars::USER + 60202;
 
-/// Whether an instruction exiles cards from the tops of libraries.
+/// Whether an instruction exiles cards from the tops of libraries, face up.
 fn exiles_tops(e: &Effect) -> bool {
     match e {
         Effect::Exile {
             what: Sel::TopOfLibrary(..),
+            face_down: false,
             ..
         } => true,
         Effect::ForEachPlayer { effect, .. } | Effect::AsPlayer { effect, .. } => {
@@ -198,9 +228,10 @@ fn exiles_tops(e: &Effect) -> bool {
 }
 
 /// "For each opponent, choose a land card that player owns exiled this way." (Ensign Pavel
-/// Chekov) after an instruction exiling cards from the tops of libraries: you choose one of
-/// the cards each of them owns, as the ability resolves (CR 608.2d).
-fn choose_for_each_opponent(l: &str, prev: &mut Effect, _b: &mut Builder) -> bool {
+/// Chekov) after an instruction exiling cards from the tops of libraries, and before "You may
+/// play the chosen cards ..." ([`play_the_chosen`]): you choose one of the cards each of them
+/// owns, as the ability resolves (CR 608.2d).
+fn choose_for_each_opponent(l: &str, prev: &mut Effect, b: &mut Builder) -> bool {
     let Some(what) = end(l)
         .strip_prefix("for each opponent, choose ")
         .and_then(|r| r.strip_suffix(" that player owns exiled this way"))
@@ -212,6 +243,18 @@ fn choose_for_each_opponent(l: &str, prev: &mut Effect, _b: &mut Builder) -> boo
         return false;
     };
     if !end(rest).is_empty() || !what.ends_with(" card") || !exiles_tops(last(prev)) {
+        return false;
+    }
+    // (Any other sentence about these cards would be read about all the exiled ones.)
+    let play = |s: &String| {
+        [
+            "you may play the chosen cards ",
+            "you may cast the chosen cards ",
+        ]
+        .iter()
+        .any(|p| s.starts_with(p))
+    };
+    if !other_sentences(l, b).is_some_and(|(_, after)| after.len() == 1 && play(&after[0])) {
         return false;
     }
     let choose = Effect::Store {
@@ -402,9 +445,10 @@ fn assimilate_one_revealed(l: &str, prev: &mut Effect, _b: &mut Builder) -> bool
     };
     *prev = Effect::Seq(vec![
         reveal,
-        Effect::Store {
-            var: vars::DUG_CHOSEN,
-            sel: Sel::Choose {
+        Effect::KeywordAction {
+            action: KeywordAction::Assimilate,
+            who: PlayerRef::You,
+            what: Sel::Choose {
                 chooser: PlayerRef::You,
                 filter: Filter::and(vec![
                     f,
@@ -415,11 +459,6 @@ fn assimilate_one_revealed(l: &str, prev: &mut Effect, _b: &mut Builder) -> bool
                 up_to: false,
                 store: None,
             },
-        },
-        Effect::KeywordAction {
-            action: KeywordAction::Assimilate,
-            who: PlayerRef::You,
-            what: Sel::Var(vars::DUG_CHOSEN),
             n: Value::c(1),
         },
     ]);
@@ -429,8 +468,9 @@ fn assimilate_one_revealed(l: &str, prev: &mut Effect, _b: &mut Builder) -> bool
 inventory::submit! { FollowupPattern { name: "assimilate one of the [cards] revealed this way", priority: 60, apply: assimilate_one_revealed } }
 
 /// "Then each opponent puts the other cards they revealed this way on the bottom of their
-/// library in a random order." after [`assimilate_one_revealed`]: all but the card chosen,
-/// each into its owner's library.
+/// library in a random order." after [`assimilate_one_revealed`]: all of them still there,
+/// each into its owner's library. One that couldn't be assimilated is among them (register
+/// `chosen-card-that-cant-enter-as-what-it-would-be`).
 fn others_to_the_bottom(l: &str, prev: &mut Effect, _b: &mut Builder) -> bool {
     let l = end(l);
     if l.strip_prefix("then ").unwrap_or(l)
@@ -448,11 +488,11 @@ fn others_to_the_bottom(l: &str, prev: &mut Effect, _b: &mut Builder) -> bool {
                 who: PlayerRef::EachOpponent,
                 ..
             },
-            Effect::Store {
-                var: vars::DUG_CHOSEN,
+            Effect::KeywordAction {
+                action: KeywordAction::Assimilate,
+                what: Sel::Choose { .. },
                 ..
-            },
-            Effect::KeywordAction { .. }
+            }
         ]
     ) {
         return false;
@@ -462,10 +502,7 @@ fn others_to_the_bottom(l: &str, prev: &mut Effect, _b: &mut Builder) -> bool {
     push(
         prev,
         Effect::DigStep(Box::new(DigStep::Rest {
-            from: Sel::All(Filter::and(vec![
-                Filter::In(Box::new(Sel::Var(vars::DUG))),
-                Filter::not(Filter::In(Box::new(Sel::Var(vars::DUG_CHOSEN)))),
-            ])),
+            from: Sel::Var(vars::DUG),
             to,
         })),
     );
@@ -538,12 +575,26 @@ mod tests {
             ("Sorcery", "Draw X cards, where X is the number of creatures you control. If you draw one or more cards this way, discard two cards.", true),
             // Nothing was drawn by the instruction before.
             ("Sorcery", "You gain 3 life. If you draw one or more cards this way, discard two cards.", false),
+            // Cards of two instructions.
+            ("Sorcery", "Draw a card. Draw a card. If you draw two or more cards this way, discard two cards.", false),
             ("Sorcery", "Reveal the top card of your library. If that card is still on top of your library, draw a card.", true),
             ("Sorcery", "Reveal the top card of your library. If it's a land card, you may put it onto the battlefield tapped. If that card is still on top of your library, draw a card.", true),
             ("Sorcery", "Reveal the top two cards of your library. You gain 3 life. If that card is still on top of your library, draw a card.", false),
             ("Sorcery", "You gain 3 life. If that card is still on top of your library, draw a card.", false),
+            // Not known after a shuffle.
+            ("Sorcery", "Reveal the top card of your library. Shuffle. If that card is still on top of your library, draw a card.", false),
+            ("Sorcery", "Reveal the top card of your library. You may shuffle. If that card is still on top of your library, draw a card.", false),
             ("Sorcery", "Each opponent exiles the top three cards of their library. For each opponent, choose a creature card that player owns exiled this way. You may play the chosen cards for as long as they remain exiled.", true),
             ("Sorcery", "You gain 3 life. For each opponent, choose a creature card that player owns exiled this way.", false),
+            ("Sorcery", "Each opponent exiles the top three cards of their library. For each opponent, choose a creature card that player owns exiled this way. Draw a card. You may play the chosen cards for as long as they remain exiled.", false),
+            // Counters for what it is, but not a number about itself.
+            ("Creature", "{T}: You may put a creature card from your hand onto the battlefield. It enters with X additional +1/+1 counters on it if it's an Elf, where X is the number of lands you control.", true),
+            ("Creature", "{T}: You may put a creature card from your hand onto the battlefield. It enters with X additional +1/+1 counters on it if it's an Elf, where X is its power.", false),
+            ("Creature", "{T}: You may put a creature card from your hand onto the battlefield. It enters with X additional +1/+1 counters on it if it's an Elf, where X is that card's mana value.", false),
+            ("Creature", "Each creature you control enters with an additional +1/+1 counter on it for each creature type among creatures you already control.", true),
+            // Other than each of them.
+            ("Creature", "Each creature you control enters with an additional +1/+1 counter on it for each creature type among other creatures you already control.", false),
+            ("Creature", "Each creature you control enters with an additional +1/+1 counter on it for each other creature you already control.", false),
             ("Sorcery", "You may sacrifice a creature. If you do, return all other creature cards from your graveyard to the battlefield tapped.", true),
             ("Sorcery", "You may sacrifice a creature. If you do, return all other Elf and Goblin creature cards from your graveyard to the battlefield.", true),
             ("Sorcery", "Each opponent reveals cards from the top of their library until they reveal an artifact card. Assimilate one of the artifact cards revealed this way. Then each opponent puts the other cards they revealed this way on the bottom of their library in a random order.", true),

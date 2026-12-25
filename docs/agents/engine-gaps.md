@@ -3176,3 +3176,21 @@ Both compile and do the wrong thing. Found by compiling made-up texts (`mtg-tool
   grows with about the square of the tokens (a dev build: 243 tokens 1 s, 729 7 s, 2,187 63 s), as the board's characteristics are worked out again for each that
   enters. A random game with decks of Quark, Humble Proprietor (a Treasure each upkeep), Academy Manufactor and Mirrormind Crown (which copies the Manufactor)
   stops as a hang with seven of them, 2,187 tokens, on a board that has 150 already. The number of tokens is right.
+
+## Left by the review of cards7-trek (Dec 25), not the item's
+
+- **A card with morph or disguise isn't offered face down while an effect that has its player pay for it resolves** (M; `resolution_alternative_costs` in
+  `casting.rs` keeps `CastMethod::Alternative` and `Keyword`, not `FaceDown`). "You may cast that card." without "without paying its mana cost" (Chandra, Torch
+  of Defiance's first +1 with Exalted Angel; 38 cards cast a card for its costs during a resolution) lets its controller pay an alternative cost: Chandra's
+  ruling "You may pay alternative costs such as emerge", and casting a card face down is one (CR 702.37c, 118.9). For the fix: where the effect asks for a
+  quality of the spell, it's the face-down spell's (601.3e: a colorless 2/2 creature spell with no name and no mana cost), and whether a land card may be cast
+  is asked of each way to cast it (Zoetic Cavern and Branch of Vitu-Ghazi are land cards that can be cast face down), as `could_cast_face_during_resolution`
+  now does for the face as a whole.
+- **"The chosen cards" read by older rules as all the exiled cards** (S; no printed card). After "for each opponent, choose a land card that player owns
+  exiled this way", the sentences "Put those cards onto the battlefield", "You may play those cards" and "If you do, draw a card" are about every card
+  exiled: the choice is kept only by the pattern of Ensign Pavel Chekov (`choose_for_each_opponent` in `oracle/patterns/trek_7.rs`); an older one
+  (`oracle/patterns/zone_move_grammar.rs`) reads the choice and drops it.
+- **Questions put clumsily** (S; the game itself is right): with two Scottys the two beam me up abilities of a card are two options with the same words; a land
+  card put onto the battlefield from the library is asked about as "You may return ... to the battlefield tapped" (Commander Spock); a prompt to cast an
+  adventurer card names the card though only its Adventure could be cast; Commander Spock asks whether to put Dryad Arbor onto the battlefield under
+  Grafdigger's Cage (it stays on top and is drawn, whatever the answer).

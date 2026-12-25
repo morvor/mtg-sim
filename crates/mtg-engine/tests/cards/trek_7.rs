@@ -78,7 +78,7 @@ fn scott(t: &mut TestGame, x: usize, card: &str) -> ObjectId {
 
 #[test]
 fn scott_gives_a_creature_counters_for_differently_named_lands() {
-    cr!("614.1c", "614.12", "201.2b", "608.2c");
+    cr!("614.1c", "614.15", "201.2b", "608.2c");
     ruling!(
         "Chief Montgomery Scott",
         "count each land you control once, but only if its English name isn't exactly the same as another land you've already counted this way"
@@ -101,8 +101,9 @@ fn scott_gives_a_creature_counters_for_differently_named_lands() {
 
 #[test]
 fn scott_gives_a_spacecraft_charge_counters() {
-    cr!("614.1c", "614.12", "702.184a");
+    cr!("614.15", "614.12", "702.184a");
     interp!("entering-counters-dont-count-as-it-enters");
+    interp!("conditional-entry-of-an-instruction-judged-after-copy-effects");
     // Borg Cube isn't a creature as it enters: only charge counters.
     let mut t = main_phase(2);
     let cube = scott(&mut t, 4, "Borg Cube");
@@ -124,6 +125,29 @@ fn scott_gives_a_spacecraft_charge_counters() {
     assert_eq!(t.counters(cube, "charge"), 2);
     assert_eq!(t.counters(cube, P1P1), 2);
     assert_eq!(t.pt(cube), (9, 9));
+    // A Clone enters as what it copies: a creature, or a Galvanizing Sawship, which is no
+    // creature before it has charge counters.
+    for (copied, plus, charge) in [("Grizzly Bears", 2, 0), ("Galvanizing Sawship", 0, 2)] {
+        let mut t = main_phase(2);
+        let s = t.battlefield(P0, SCOTT);
+        differently_named(&mut t, P0, 2);
+        let model = t.battlefield(P1, copied);
+        t.g.objects[model.0 as usize]
+            .counters
+            .insert("charge".into(), 3);
+        t.g.recompute();
+        let clone = t.hand(P0, "Clone");
+        mana(&mut t, P0, "CCCCCC");
+        t.answer_yes(P0, true);
+        t.answer_choose(P0, &[clone.into()]);
+        t.answer_choose(P0, &[model.into()]);
+        t.activate(P0, s, 0, &[]).unwrap();
+        t.resolve_all();
+        let clone = t.g.current(clone);
+        assert_eq!(t.obj_now(clone).name(), copied);
+        let counters = (t.counters(clone, P1P1), t.counters(clone, "charge"));
+        assert_eq!(counters, (plus, charge), "{copied}");
+    }
 }
 
 #[test]
@@ -157,7 +181,7 @@ const PICARD: &str = "Jean-Luc, Mon Capitaine";
 
 #[test]
 fn jean_luc_gives_faeries_counters_for_creature_types() {
-    cr!("614.1c", "614.12", "205.3m", "702.9b");
+    cr!("614.1c", "614.12", "205.3m");
     ruling!(
         "Jean-Luc, Mon Capitaine",
         "Don't consider Borg creatures at all when counting creature types for federation abilities"
@@ -190,7 +214,7 @@ fn jean_luc_gives_faeries_counters_for_creature_types() {
 
 #[test]
 fn jean_luc_doesnt_count_creatures_entering_at_the_same_time() {
-    cr!("614.12", "614.13");
+    cr!("614.12");
     ruling!(
         "Jean-Luc, Mon Capitaine",
         "If a Faerie you control enters at the same time as other non-Borg creatures you control, those non-Borg creatures are not considered"
@@ -384,21 +408,41 @@ fn the_beacon_adds_mana_for_opponents_attacked_this_turn() {
 }
 
 #[test]
-fn the_beacon_doesnt_count_an_attack_on_a_planeswalker() {
+fn the_beacon_doesnt_count_attacks_on_planeswalkers_and_battles() {
     cr!("508.6", "605.1a");
     ruling!(
         "The Beacon of Kahless",
         "Battlefront abilities won't count an opponent if you attacked only planeswalkers that player controlled and/or battles that player protected and not the player themself."
     );
-    let mut t = main_phase(2);
+    // P1's planeswalker and a battle P1 protects are attacked, and P2: one opponent.
+    let mut t = main_phase(3);
     let beacon = t.battlefield(P0, BEACON);
     let bears = t.battlefield(P0, "Grizzly Bears");
+    let giant = t.battlefield(P0, "Hill Giant");
+    let wurm = t.battlefield(P0, "Craw Wurm");
     let gideon = t.battlefield(P1, "Gideon Jura");
-    t.attack(&[(bears, gideon.into())], &[]);
+    t.answer_choose(P0, &[P1.into()]);
+    let siege = t.enter(P0, "Invasion of Segovia");
+    t.resolve_all();
+    assert_eq!(battle::protector(&t.g, siege), Some(P1));
+    t.attack(
+        &[
+            (bears, gideon.into()),
+            (giant, siege.into()),
+            (wurm, P2.into()),
+        ],
+        &[],
+    );
+    assert_eq!((t.life(P1), t.life(P2)), (20, 14));
+    assert_eq!(
+        (t.counters(gideon, "loyalty"), t.counters(siege, "defense")),
+        (4, 1)
+    );
     t.advance_to(P0, Step::PostcombatMain);
     t.answer(P0, DecisionKind::Option, Answer::Index(3));
-    let _ = t.activate(P0, beacon, 1, &[]);
-    assert_eq!(t.g.player(P0).mana_pool.mana.len(), 0);
+    t.activate(P0, beacon, 1, &[]).unwrap();
+    let pool = &t.g.player(P0).mana_pool;
+    assert_eq!((pool.count(ManaType::R), pool.mana.len()), (1, 1));
     // Its first ability adds one mana of any color.
     let mut t = main_phase(2);
     let beacon = t.battlefield(P0, BEACON);
@@ -466,7 +510,7 @@ fn sarek(others: &[&str], thief: bool) -> (usize, u32) {
 
 #[test]
 fn sarek_draws_a_card_for_every_five_creature_types() {
-    cr!("507.1", "608.2h", "614.6", "121.2");
+    cr!("603.2b", "608.2h", "614.6", "121.2");
     ruling!(
         "Sarek, Federation Ambassador",
         "If there are between five and nine creature types among non-Borg creatures you control, you'll draw one card. If there are between ten and fourteen creature types among non-Borg creatures you control, you'll draw two cards, and so on."
@@ -515,14 +559,10 @@ const CHEKOV: &str = "Ensign Pavel Chekov";
 
 #[test]
 fn chekov_lets_you_play_a_land_card_of_each_opponent() {
-    cr!("608.2d", "611.2a", "305.1", "406.3");
+    cr!("608.2d", "611.2a", "305.1");
     ruling!(
         "Ensign Pavel Chekov",
         "You may play lands cards only during your main phase while the stack is empty and only if you have an available land play remaining."
-    );
-    ruling!(
-        "Ensign Pavel Chekov",
-        "The value of X is calculated only once, as Ensign Chekov's ability resolves."
     );
     supported(CHEKOV);
     let mut t = main_phase(3);
@@ -567,6 +607,30 @@ fn chekov_lets_you_play_a_land_card_of_each_opponent() {
 }
 
 #[test]
+fn chekov_counts_your_lands_once_as_the_ability_resolves() {
+    cr!("608.2h", "201.2b");
+    ruling!(
+        "Ensign Pavel Chekov",
+        "The value of X is calculated only once, as Ensign Chekov's ability resolves."
+    );
+    let mut t = main_phase(3);
+    differently_named(&mut t, P0, 2);
+    let sizes = [t.library_size(P1), t.library_size(P2)];
+    let exiled = |t: &TestGame| [P1, P2].map(|p| sizes[p.idx() - 1] - t.library_size(p));
+    t.enter(P0, CHEKOV);
+    t.settle();
+    assert_eq!(t.stack_len(), 1);
+    // A third name before the ability resolves; a fourth afterwards changes nothing.
+    t.battlefield(P0, "Quicksand");
+    t.resolve_all();
+    assert_eq!(exiled(&t), [3, 3]);
+    t.battlefield(P0, "Snow-Covered Forest");
+    t.settle();
+    t.resolve_all();
+    assert_eq!(exiled(&t), [3, 3]);
+}
+
+#[test]
 fn chekov_with_no_land_card_exiled() {
     cr!("608.2d");
     let mut t = main_phase(2);
@@ -606,7 +670,7 @@ fn seven_of_nine_discards_unless_you_control_five_differently_named_lands() {
 
 #[test]
 fn seven_of_nines_base_power_and_toughness_have_no_duration() {
-    cr!("611.2a", "613.4b", "602.5b", "514.2");
+    cr!("611.2a", "613.4b", "602.5", "514.2");
     ruling!(
         "Seven of Nine, Unassimilated",
         "Seven of Nine's last ability has no duration. If it resolves, it will remain in effect until the game ends, Seven of Nine leaves the battlefield, or some subsequent effect changes her base power and/or toughness, whichever comes first."
@@ -655,10 +719,6 @@ fn infinite_diversity_casts_copies_of_the_exiled_card() {
     cr!("707.12", "707.12a", "608.2g", "704.5e");
     ruling!(
         "Infinite Diversity",
-        "The value of X is calculated only once, as Infinite Diversity resolves."
-    );
-    ruling!(
-        "Infinite Diversity",
         "You cast the copies while Infinite Diversity is resolving and still on the stack. You can't wait to cast them later in the turn."
     );
     ruling!(
@@ -684,6 +744,35 @@ fn infinite_diversity_casts_copies_of_the_exiled_card() {
     assert_eq!(t.zone(t.g.current(shock)), Zone::Exile);
     // The card itself stays exiled, and the copies are gone.
     assert_eq!(t.g.find_in_zone(Zone::Exile, "Shock").len(), 1);
+}
+
+#[test]
+fn infinite_diversity_counts_creature_types_once_as_it_resolves() {
+    cr!("608.2h", "707.12", "118.8");
+    ruling!(
+        "Infinite Diversity",
+        "The value of X is calculated only once, as Infinite Diversity resolves."
+    );
+    // Bear, Giant and Cat: three copies of Village Rites ("As an additional cost to cast this
+    // spell, sacrifice a creature. / Draw two cards."), though each one cast leaves fewer
+    // creature types. An Elf Druid that leaves before it resolves doesn't count.
+    let mut t = main_phase(2);
+    let creatures = ["Grizzly Bears", "Hill Giant", "Savannah Lions"].map(|n| t.battlefield(P0, n));
+    let elves = t.battlefield(P0, "Llanowar Elves");
+    diversity(&mut t, "Village Rites");
+    t.g.destroy(elves, None);
+    let hand = t.hand_size(P0);
+    for c in creatures {
+        t.answer_yes(P0, true);
+        t.answer_choose(P0, &[c.into()]);
+    }
+    t.resolve();
+    assert_eq!(t.stack_len(), 3);
+    for c in creatures {
+        assert_eq!(t.zone(t.g.current(c)), Zone::Graveyard(P0));
+    }
+    t.resolve_all();
+    assert_eq!(t.hand_size(P0), hand + 6);
 }
 
 #[test]

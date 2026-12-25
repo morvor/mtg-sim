@@ -87,7 +87,7 @@ fn the_assessor_exiles_a_graveyard_and_assimilates_a_creature_card_of_it() {
 
 #[test]
 fn gift_of_perfection_assimilates_one_card_among_all_opponents() {
-    cr!("701.20a", "701.72b", "608.2d", "701.24a");
+    cr!("701.20a", "701.72b", "608.2d");
     ruling!(
         "Gift of Perfection",
         "The assimilated creature or creature card loses any other creature types it has, but it keeps any other supertypes, types, and subtypes it has."
@@ -130,7 +130,8 @@ fn gift_of_perfection_assimilates_one_card_among_all_opponents() {
 
 #[test]
 fn gift_of_perfection_with_no_creature_card_or_grafdiggers_cage() {
-    cr!("701.72b", "608.2d", "614.17a");
+    cr!("701.72b", "608.2d", "614.17d");
+    interp!("unenterable-aura-not-chosen");
     // No creature card in P1's library: all its cards are revealed and put on the bottom.
     let mut t = main_phase(2);
     let size = t.library_size(P1);
@@ -141,14 +142,22 @@ fn gift_of_perfection_with_no_creature_card_or_grafdiggers_cage() {
     t.resolve_all();
     assert_eq!((t.library_size(P1), t.g.permanents().count()), (size, n));
     // Grafdigger's Cage: "Creature cards in graveyards and libraries can't enter the
-    // battlefield." The card stays in the library.
+    // battlefield." There's no card to assimilate: the Bears are one of "the other cards"
+    // put on the bottom, and P1 draws the card that was below them.
     let mut t = main_phase(2);
     t.battlefield(P1, "Grafdigger's Cage");
+    let below = t.library_top(P1, "Mind Stone");
     let bears = t.library_top(P1, "Grizzly Bears");
     let gift = t.hand(P0, "Gift of Perfection");
     mana(&mut t, P0, "CCCCU");
+    let asked = t.asked().len();
     t.cast(P0, gift).go();
     t.resolve_all();
+    let offered = |d: &Decision| matches!(d, Decision::ChooseEntities { .. });
+    assert!(!t.asked()[asked..].iter().any(|(_, d)| offered(d)));
+    assert_eq!(t.zone(t.g.current(bears)), Zone::Library(P1));
+    t.advance_to(P1, Step::PrecombatMain);
+    assert_eq!(t.zone(t.g.current(below)), Zone::Hand(P1));
     assert_eq!(t.zone(t.g.current(bears)), Zone::Library(P1));
 }
 
@@ -328,8 +337,56 @@ fn borg_cube_exiles_a_creature_then_assimilates_it() {
     assert!(t.on_battlefield(bears));
 }
 
+/// P0's Borg Cube, able to attack, with P1's `card` exiled with it, and P1's `more` and Hill
+/// Giant.
+fn charged_cube(card: &str, more: &str) -> (TestGame, ObjectId, ObjectId, ObjectId) {
+    let mut t = main_phase(2);
+    let c = t.battlefield(P1, card);
+    t.answer_targets(P0, &[c.into()]);
+    let cube = t.enter(P0, CUBE);
+    t.resolve_all();
+    let o = &mut t.g.objects[cube.0 as usize];
+    o.counters.insert("charge".into(), 12);
+    o.summoning_sick = false;
+    t.battlefield(P1, more);
+    let giant = t.battlefield(P1, "Hill Giant");
+    t.g.recompute();
+    (t, cube, c, giant)
+}
+
 #[test]
-fn borg_cubes_card_that_cant_enter_isnt_assimilated() {
+fn borg_cube_exiles_its_target_only_if_it_cant_assimilate() {
+    cr!("118.12", "614.17d", "701.72b", "607.2a");
+    interp!("if-you-do-holds-though-the-action-was-replaced");
+    // Containment Priest: "If a nontoken creature would enter and it wasn't cast, exile it
+    // instead." The Bears are assimilated all the same, so the target isn't exiled.
+    let (mut t, cube, bears, giant) = charged_cube("Grizzly Bears", "Containment Priest");
+    let exiled = t.g.current(bears);
+    t.answer_targets(P0, &[giant.into()]);
+    t.attack(&[(cube, P1.into())], &[]);
+    let again = t.g.current(exiled);
+    assert_eq!(t.zone(again), Zone::Exile);
+    assert_ne!(again, exiled);
+    assert!(t.on_battlefield(giant));
+    // The Priest exiled them, not the Cube: there's nothing to assimilate the next time.
+    t.advance_to(P1, Step::Upkeep);
+    t.advance_to(P0, Step::PrecombatMain);
+    t.answer_targets(P0, &[giant.into()]);
+    t.attack(&[(cube, P1.into())], &[]);
+    assert_eq!(t.zone(t.g.current(giant)), Zone::Exile);
+    assert_eq!(t.g.current(again), again);
+    // Worms of the Earth: "Lands can't enter the battlefield." You can't assimilate a Dryad
+    // Arbor.
+    let (mut t, cube, arbor, giant) = charged_cube("Dryad Arbor", "Worms of the Earth");
+    let exiled = t.g.current(arbor);
+    t.answer_targets(P0, &[giant.into()]);
+    t.attack(&[(cube, P1.into())], &[]);
+    assert_eq!(t.g.current(arbor), exiled);
+    assert_eq!(t.zone(t.g.current(giant)), Zone::Exile);
+}
+
+#[test]
+fn borg_cube_doesnt_assimilate_a_card_that_left_exile() {
     // Another card exiled with the Cube remains a choice only while it's a creature card in
     // exile: one that left exile can't be assimilated, so the Cube exiles its target.
     cr!("607.2a", "400.7");
@@ -634,7 +691,7 @@ fn scottys_beam_me_up_works_in_your_main_phase_and_keeps_timing_rules() {
 
 #[test]
 fn scottys_beam_me_up_cost_is_increased_and_reduced_and_only_for_instants_and_sorceries() {
-    cr!("702.196a", "601.2f", "202.3", "709.3a", "716.3a");
+    cr!("702.196a", "601.2f", "202.3");
     ruling!(
         "Scotty, Miracle Worker",
         "start with the mana cost or alternative cost (such as a beam me up cost) you're paying, add any cost increases, then apply any cost reductions. The mana value of the spell is determined only by its mana cost"
@@ -650,6 +707,22 @@ fn scottys_beam_me_up_cost_is_increased_and_reduced_and_only_for_instants_and_so
     mana(&mut t, P0, "CR");
     let s = t.cast(P0, c).method(BEAM).targets(&[P1.into()]).go();
     assert_eq!(t.g.obj(s).chars.mana_value(), 1);
+    // Goblin Electromancer: "Instant and sorcery spells you cast cost {1} less to cast."
+    let (mut t, c, bears) = scotty("Divination");
+    t.battlefield(P0, "Goblin Electromancer");
+    mana(&mut t, P0, "CU");
+    t.answer_choose(P0, &[bears.into()]);
+    let s = t.cast(P0, c).method(BEAM).go();
+    assert_eq!(t.g.player(P0).mana_pool.mana.len(), 0);
+    assert_eq!(t.g.obj(s).chars.mana_value(), 3);
+    // Both, for {R}: {1} more, then {1} less.
+    let (mut t, c, bears) = scotty("Shock");
+    t.battlefield(P1, "Thalia, Guardian of Thraben");
+    t.battlefield(P0, "Goblin Electromancer");
+    mana(&mut t, P0, "R");
+    t.answer_choose(P0, &[bears.into()]);
+    let r = t.cast(P0, c).method(BEAM).targets(&[P1.into()]).try_go();
+    assert!(r.is_ok());
     // A creature card has beam me up, but wouldn't be an instant or sorcery spell; nor is a
     // land card castable.
     for card in ["Hill Giant", "Forest"] {
@@ -657,6 +730,60 @@ fn scottys_beam_me_up_cost_is_increased_and_reduced_and_only_for_instants_and_so
         mana(&mut t, P0, "CCCR");
         assert!(t.cast(P0, c).method(BEAM).try_go().is_err(), "{card}");
     }
+}
+
+#[test]
+fn scottys_beam_me_up_casts_a_half_an_adventure_or_an_omen_for_its_own_mana_cost() {
+    cr!("702.196a", "709.3a", "716.3a", "716.3d", "721.3a");
+    // Fire // Ice: Ice ({1}{U}) alone, for {1}{U}. It taps the Hill Giant and draws a card.
+    let (mut t, c, bears) = scotty("Fire // Ice");
+    let giant = t.battlefield(P1, "Hill Giant");
+    mana(&mut t, P0, "CU");
+    t.answer_choose(P0, &[bears.into()]);
+    let ice = t.cast(P0, c).method(BEAM).target(giant).go();
+    assert_eq!(t.g.obj(ice).name(), "Ice");
+    let hand = t.hand_size(P0);
+    t.resolve_all();
+    assert!(t.obj_now(giant).tapped && t.hand_size(P0) == hand + 1);
+    assert!(t.in_exile("Fire // Ice"));
+    // Bonecrusher Giant // Stomp: the card is a creature card, Stomp ({1}{R}) an instant.
+    // Exiled by either effect, it's on an adventure: the Giant can be cast.
+    let (mut t, c, bears) = scotty("Bonecrusher Giant // Stomp");
+    mana(&mut t, P0, "CCR");
+    t.answer_choose(P0, &[bears.into()]);
+    let stomp = t.cast(P0, c).method(BEAM).targets(&[P1.into()]).go();
+    assert_eq!(t.g.obj(stomp).name(), "Stomp");
+    assert_eq!(t.g.player(P0).mana_pool.mana.len(), 1);
+    t.resolve_all();
+    assert_eq!(t.life(P1), 18);
+    let c = t.g.current(c);
+    assert_eq!(t.zone(c), Zone::Exile);
+    mana(&mut t, P0, "CR");
+    t.cast(P0, c).go();
+    t.resolve_all();
+    assert!(t.on_battlefield(t.g.current(c)));
+    // Lindblum // Mage Siege ({2}{R}): a land card with an instant Adventure; the land can be
+    // played afterwards.
+    let (mut t, c, bears) = scotty("Lindblum, Industrial Regency // Mage Siege");
+    mana(&mut t, P0, "CCR");
+    t.answer_choose(P0, &[bears.into()]);
+    let siege = t.cast(P0, c).method(BEAM).go();
+    assert_eq!(t.g.obj(siege).name(), "Mage Siege");
+    t.resolve_all();
+    assert_eq!(t.named_on_battlefield("Wizard Token").len(), 1);
+    let c = t.g.current(c);
+    t.play_land(P0, c).unwrap();
+    assert!(t.on_battlefield(t.g.current(c)));
+    // Riling Dawnbreaker // Signaling Roar ({1}{W}): a creature card with a sorcery Omen, which
+    // is exiled instead of being shuffled into the library.
+    let (mut t, c, bears) = scotty("Riling Dawnbreaker // Signaling Roar");
+    mana(&mut t, P0, "CW");
+    t.answer_choose(P0, &[bears.into()]);
+    let roar = t.cast(P0, c).method(BEAM).go();
+    assert_eq!(t.g.obj(roar).name(), "Signaling Roar");
+    t.resolve_all();
+    assert_eq!(t.named_on_battlefield("Soldier Token").len(), 1);
+    assert_eq!(t.zone(t.g.current(c)), Zone::Exile);
 }
 
 // --- The Caretaker --------------------------------------------------------------------
@@ -681,7 +808,7 @@ fn caretaker(card: &str) -> (TestGame, ObjectId, ObjectId) {
 
 #[test]
 fn the_caretaker_casts_an_opponents_card_if_you_faced_a_dilemma() {
-    cr!("700.17", "603.4", "513.1a", "608.2g", "118.9");
+    cr!("700.17", "603.4", "603.2b", "608.2g", "118.9");
     ruling!(
         "The Caretaker",
         "As long as you choose one or more modes for a spell or ability, you've faced a dilemma. It doesn't matter if that spell or ability goes on to resolve or not."
@@ -721,15 +848,43 @@ fn the_caretaker_casts_an_opponents_card_if_you_faced_a_dilemma() {
 }
 
 #[test]
+fn choosing_no_modes_isnt_facing_a_dilemma() {
+    cr!("700.17", "603.4", "700.2");
+    ruling!(
+        "The Caretaker",
+        "If a player chooses no modes for a spell or ability, the player did not face a dilemma."
+    );
+    // Sawblade Slinger: "When this creature enters, choose up to one — / • Destroy target
+    // artifact an opponent controls. / • This creature fights target Zombie an opponent
+    // controls." With no artifact or Zombie; none chosen; the first one.
+    for (artifact, modes, dilemma) in [
+        (false, None, false),
+        (true, Some(vec![]), false),
+        (true, Some(vec![0]), true),
+    ] {
+        let mut t = main_phase(2);
+        t.battlefield(P0, CARETAKER);
+        if artifact {
+            t.battlefield(P1, "Sol Ring");
+        }
+        if let Some(m) = &modes {
+            t.answer(P0, DecisionKind::Modes, Answer::Indices(m.clone()));
+        }
+        t.enter(P0, "Sawblade Slinger");
+        t.resolve_all();
+        assert_eq!(t.in_graveyard(P1, "Sol Ring"), dilemma, "{modes:?}");
+        t.advance_to(P0, Step::End);
+        t.settle();
+        assert_eq!(t.stack_len(), usize::from(dilemma), "{modes:?}");
+    }
+}
+
+#[test]
 fn the_caretaker_needs_a_dilemma_faced_before_the_end_step() {
     cr!("603.4", "700.17", "700.2");
     ruling!(
         "The Caretaker",
         "Casting a modal spell or activating a modal ability during your end step won't cause the ability to trigger."
-    );
-    ruling!(
-        "The Caretaker",
-        "If a player chooses no modes for a spell or ability, the player did not face a dilemma."
     );
     ruling!(
         "The Caretaker",
@@ -792,7 +947,7 @@ const SISKO: &str = "Captain Benjamin Sisko";
 
 #[test]
 fn sisko_creates_an_officer_for_each_dilemma() {
-    cr!("700.17", "111.1", "513.1a");
+    cr!("700.17", "111.1", "603.2b");
     ruling!(
         "Captain Benjamin Sisko",
         "If a player chooses more than one mode for a spell or ability, that player still faced only one dilemma."
@@ -830,7 +985,7 @@ fn sisko_creates_an_officer_for_each_dilemma() {
 
 #[test]
 fn siskos_last_ability_casts_spells_by_the_number_of_officers() {
-    cr!("608.2g", "601.3e", "601.3b", "202.3e", "602.1");
+    cr!("608.2g", "601.3e", "202.3e", "302.6");
     ruling!(
         "Captain Benjamin Sisko",
         "You choose whether to cast spells from among the exiled cards as Captain Sisko's last ability resolves. You can't wait to cast them later in the turn. Timing restrictions based on the cards' types are ignored."

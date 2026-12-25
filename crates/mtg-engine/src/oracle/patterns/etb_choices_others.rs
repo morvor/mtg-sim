@@ -250,6 +250,10 @@ fn others_enter_with_counters(l: &str, text: &str, ctx: &CompileContext) -> Opti
             }
             None => each,
         };
+        // "Other" than the creature entering, not than this effect's source.
+        if each.split(' ').any(|w| matches!(w, "other" | "another")) {
+            return None;
+        }
         let v = match each {
             // "mana from a Treasure spent to cast them" (see `mana_4`).
             _ if super::mana_4::entering_mana_from(each).is_some() => {

@@ -24,6 +24,45 @@ pub fn borg_artifact_creature() -> Vec<Modification> {
     ]
 }
 
+/// Where a card assimilated by `you` is put (CR 701.72b).
+fn entry(you: PlayerId) -> Destination {
+    let mut to = Destination::battlefield();
+    to.controller = Some(PlayerRef::Player(you));
+    to.with_counters = vec![(counters::PLUS1.into(), Value::c(1))];
+    to.with_mods = borg_artifact_creature();
+    to
+}
+
+/// What to assimilate, a choice of cards offering only those that could enter the
+/// battlefield: choosing another would be choosing something impossible (CR 608.2d;
+/// register `unenterable-aura-not-chosen`), as for an instruction to put a chosen card onto
+/// the battlefield (`attach::only_enterable`).
+fn choosable(g: &mut Game, what: &Sel, to: &Destination, ctx: &Ctx) -> Sel {
+    let Sel::Choose {
+        chooser,
+        filter,
+        count,
+        up_to,
+        store,
+    } = what
+    else {
+        return what.clone();
+    };
+    let (mut among, mut cards): (Vec<ObjectId>, Vec<ObjectId>) = g
+        .objects_matching(filter, ctx)
+        .into_iter()
+        .partition(|o| on_battlefield(g, *o));
+    crate::attach::retain_enterable(g, &mut cards, to, ctx);
+    among.append(&mut cards);
+    Sel::Choose {
+        chooser: chooser.clone(),
+        filter: Filter::and(vec![filter.clone(), Filter::Objects(among)]),
+        count: count.clone(),
+        up_to: *up_to,
+        store: *store,
+    }
+}
+
 pub struct Assimilate;
 
 impl KeywordActionRules for Assimilate {
@@ -39,7 +78,9 @@ impl KeywordActionRules for Assimilate {
         // Whether anything could be assimilated ("If you can't, ..."), even if an effect then
         // had a card go somewhere else (CR 614.6).
         let mut could = false;
-        for o in g.resolve_objects(a.what, ctx) {
+        let to = entry(you);
+        let what = choosable(g, a.what, &to, ctx);
+        for o in g.resolve_objects(&what, ctx) {
             if !g.is_live(o) {
                 continue;
             }
@@ -78,10 +119,7 @@ impl KeywordActionRules for Assimilate {
                 if !g.obj(o).chars.is_permanent_type() {
                     continue;
                 }
-                let mut to = Destination::battlefield();
-                to.controller = Some(PlayerRef::Player(you));
-                to.with_counters = vec![(counters::PLUS1.into(), Value::c(1))];
-                to.with_mods = borg_artifact_creature();
+                let to = to.clone();
                 g.exec(&Effect::Move { what: one, to }, ctx);
                 could |= ctx.prev_happened;
                 let now = g.current(o);

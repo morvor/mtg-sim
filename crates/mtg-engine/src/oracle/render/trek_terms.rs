@@ -45,7 +45,6 @@ impl Renderer<'_> {
             .or_else(|| self.play_the_chosen_cards(v))
             .or_else(|| self.assimilate_one_revealed(v))
             .or_else(|| self.return_all_other(v))
-            .or_else(|| self.put_with_counters_by_type(v))
     }
 
     /// "Exile the Borg assimilated with ~, then return it to the battlefield under its owner's
@@ -152,7 +151,7 @@ impl Renderer<'_> {
             filter,
             count: Value::Const(1),
             up_to: false,
-            ..
+            store: None,
         }] = chosen.as_slice()
         else {
             return None;
@@ -201,21 +200,18 @@ impl Renderer<'_> {
     /// each opponent puts the other cards they revealed this way on the bottom of their
     /// library in a random order."
     fn assimilate_one_revealed(&mut self, v: &[Effect]) -> Option<(String, usize)> {
-        let [Effect::Store {
-            var: vars::DUG_CHOSEN,
-            sel:
+        let [reveal @ Effect::RevealUntil { who, .. }, Effect::KeywordAction {
+            action: KeywordAction::Assimilate,
+            who: PlayerRef::You,
+            what:
                 Sel::Choose {
                     chooser: PlayerRef::You,
                     filter,
                     count: Value::Const(1),
                     up_to: false,
-                    ..
+                    store: None,
                 },
-        }, Effect::KeywordAction {
-            action: KeywordAction::Assimilate,
-            who: PlayerRef::You,
-            what,
-            ..
+            n: Value::Const(1),
         }, rest @ ..] = v
         else {
             return None;
@@ -223,33 +219,30 @@ impl Renderer<'_> {
         let f = without(filter, 2, |f| {
             is_in(f, vars::DUG) || matches!(f, Filter::InZone(ZoneKind::Library))
         })?;
-        if !is_var(what, vars::DUG_CHOSEN) {
-            return None;
-        }
+        let revealed = self.effect(reveal);
         let cards = self.noun(&f, Num::Many);
-        let s = format!("assimilate one of the {cards} revealed this way");
+        let s = format!(
+            "{}. Assimilate one of the {cards} revealed this way",
+            trimmed(&revealed)
+        );
         // The others, to the bottom of each owner's library.
-        if let Some(Effect::DigStep(step)) = rest.first() {
-            if let DigStep::Rest {
-                from: Sel::All(Filter::And(from)),
-                to,
-            } = step.as_ref()
-            {
-                let others = matches!(from.as_slice(), [a, b]
-                    if is_in(a, vars::DUG) && is_not_in(b, vars::DUG_CHOSEN));
-                let bottom = Destination {
-                    position: LibraryPosition::BottomRandom,
-                    ..Destination::library_top()
-                };
-                if others && format!("{to:?}") == format!("{bottom:?}") {
-                    return Some((
-                        format!(
-                            "{s}. Then each opponent puts the other cards they revealed this way on the bottom of their library in a random order"
-                        ),
-                        3,
-                    ));
-                }
-            }
+        let bottom = Destination {
+            position: LibraryPosition::BottomRandom,
+            ..Destination::library_top()
+        };
+        let others = matches!(who, PlayerRef::EachOpponent)
+            && rest.first().is_some_and(|e| {
+                matches!(e, Effect::DigStep(step)
+                    if matches!(step.as_ref(), DigStep::Rest { from, to }
+                        if is_var(from, vars::DUG) && format!("{to:?}") == format!("{bottom:?}")))
+            });
+        if others {
+            return Some((
+                format!(
+                    "{s}. Then each opponent puts the other cards they revealed this way on the bottom of their library in a random order"
+                ),
+                3,
+            ));
         }
         Some((s, 2))
     }
@@ -316,87 +309,6 @@ impl Renderer<'_> {
         ))
     }
 
-    /// "put a creature or Spacecraft card from your hand onto the battlefield. It enters with X
-    /// additional +1/+1 counters on it if it's a creature and X additional charge counters on
-    /// it if it's a Spacecraft, where X is [value]": the card chosen, an entering effect for
-    /// each kind it may be, then the move.
-    fn put_with_counters_by_type(&mut self, v: &[Effect]) -> Option<(String, usize)> {
-        let [Effect::Store {
-            var,
-            sel:
-                Sel::Choose {
-                    chooser: PlayerRef::You,
-                    filter,
-                    count: Value::Const(1),
-                    up_to: false,
-                    ..
-                },
-        }, rest @ ..] = v
-        else {
-            return None;
-        };
-        let k = rest
-            .iter()
-            .take_while(|e| matches!(e, Effect::AddReplacement { .. }))
-            .count();
-        let Some(Effect::Move { what, to }) = rest.get(k) else {
-            return None;
-        };
-        let mine = Destination {
-            controller: Some(PlayerRef::You),
-            ..Destination::battlefield()
-        };
-        if k < 2 || !is_var(what, *var) || format!("{to:?}") != format!("{mine:?}") {
-            return None;
-        }
-        let card = without(filter, 2, |x| {
-            matches!(
-                x,
-                Filter::InZone(ZoneKind::Hand) | Filter::OwnedBy(PlayerRel::You)
-            )
-        })?;
-        let mut amount: Option<Value> = None;
-        let mut each = Vec::new();
-        for e in &rest[..k] {
-            let Effect::AddReplacement {
-                def,
-                duration: Duration::EndOfTurn,
-                ..
-            } = e
-            else {
-                return None;
-            };
-            let (
-                ReplacementEvent::EntersBattlefield(f),
-                ReplacementAction::EnterWithCounters(kind, n),
-            ) = (&def.event, &def.action)
-            else {
-                return None;
-            };
-            if amount
-                .as_ref()
-                .is_some_and(|a| format!("{a:?}") != format!("{n:?}"))
-            {
-                return None;
-            }
-            amount = Some(n.clone());
-            let ty = self.noun_det(&without(f, 1, |x| is_in(x, *var))?, Det::A);
-            each.push(format!(
-                "X additional {} on it if it's {ty}",
-                plural(&counter_name(kind))
-            ));
-        }
-        let card = self.noun_det(&card, Det::A);
-        let n = self.value(&amount?);
-        Some((
-            format!(
-                "put {card} from your hand onto the battlefield. It enters with {}, where X is {n}",
-                each.join(" and ")
-            ),
-            k + 2,
-        ))
-    }
-
     /// Conditions: "you control five or more differently named lands" (CR 201.2b); "if you
     /// draw three or more cards this way"; "if that card is still on top of your library".
     pub(crate) fn trek_condition(&mut self, c: &Condition) -> Option<String> {
@@ -458,7 +370,10 @@ impl Renderer<'_> {
                 free: true,
                 optional: true,
             } => {
-                let [it, Filter::InZone(_), Filter::ManaValue(Cmp::Le, n)] = v.as_slice() else {
+                // (Just revealed there: "that card" anywhere else is another one.)
+                let [it, Filter::InZone(ZoneKind::Library), Filter::ManaValue(Cmp::Le, n)] =
+                    v.as_slice()
+                else {
                     return None;
                 };
                 if !is_in(it, vars::IT) || !matches!(n.as_ref(), Value::DistinctNames(_)) {
@@ -517,7 +432,12 @@ impl Renderer<'_> {
         let [Modification::AddKeyword(k)] = mods.as_slice() else {
             return None;
         };
-        if k.kind != KeywordKind::BeamMeUp || k.cost.is_some() {
+        let plain = k.n.is_none() && k.costs.is_empty() && k.x.is_none();
+        if k.kind != KeywordKind::BeamMeUp
+            || k.cost.is_some()
+            || !plain
+            || s.zone != FunctionZone::Battlefield
+        {
             return None;
         }
         let excluded = match &k.filter {
@@ -554,6 +474,9 @@ impl Renderer<'_> {
         else {
             return None;
         };
+        if def.optional || def.self_replacement {
+            return None;
+        }
         let Sel::All(counted) = among.as_ref() else {
             return None;
         };
