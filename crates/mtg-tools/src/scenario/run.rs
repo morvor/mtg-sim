@@ -267,7 +267,9 @@ impl Runner {
                         Queue::Choice => p.choices.push(say.clone()),
                     }
                 }
-                Op::Place(_) | Op::ClearLibrary { .. } | Op::Life { .. } if self.started => {
+                Op::Place(_) | Op::ClearLibrary { .. } | Op::Life { .. } | Op::Day { .. }
+                    if self.started =>
+                {
                     self.fail(format!("can't change the starting position: {op:?}"));
                 }
                 _ => {}
@@ -287,6 +289,11 @@ impl Runner {
         }
         self.g.turn.starting_player = PlayerId(0);
         self.g.turn.active = PlayerId(0);
+        for op in ops {
+            if let Op::Day { is } = op {
+                self.g.set_day(*is);
+            }
+        }
         // One player's cards after the other's; each player's battlefield last, so that
         // what enters sees the other zones.
         for i in 0..s.seats.len() {

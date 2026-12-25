@@ -91,6 +91,10 @@ pub enum Op {
         seat: Seat,
         life: i32,
     },
+    /// It's day, or night, as the game begins.
+    Day {
+        is: bool,
+    },
     /// Something `seat` does when they have priority (or declare) in that step.
     Do {
         seat: Seat,

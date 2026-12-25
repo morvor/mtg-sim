@@ -184,6 +184,7 @@ impl Source {
             created: vec![],
             strict: false,
             shuffle: true,
+            life: 20,
             stop: (2, Step::Untap),
             fuel: FUEL,
         };
@@ -194,6 +195,7 @@ impl Source {
         }
         let game = it.call(None, "createNewGameAndPlayers", &[])?;
         let table = it.table(&game)?;
+        it.life = table.life;
         it.chain = chain.clone();
         for c in chain.iter().rev() {
             for m in &c.methods {
@@ -334,6 +336,8 @@ struct Interp<'a> {
     created: Vec<(String, Option<String>)>,
     strict: bool,
     shuffle: bool,
+    /// The life each player starts with.
+    life: i32,
     stop: (u32, Step),
     fuel: u32,
 }
@@ -576,7 +580,9 @@ impl Interp<'_> {
                 };
             }
             "this" => return Ok(V::Const("this".into(), String::new())),
-            "NO_TARGET" => return Ok(V::Str("NO_TARGET".into())),
+            "NO_TARGET" | "TARGET_SKIP" | "CHOICE_SKIP" | "MODE_SKIP" => {
+                return self.constant("TestPlayer", n)
+            }
             _ => {}
         }
         if let Some(v) = self.fields.get(n) {
@@ -814,7 +820,26 @@ impl Interp<'_> {
             Some(t) => {
                 if let Expr::Name(x) = t {
                     if x == "currentGame" {
+                        let ran = self.ops.iter().any(|o| matches!(o, Op::Run { .. }));
+                        match (n, self.exprs(args)?.as_slice()) {
+                            ("getStartingLife", []) => return Ok(V::Int(self.life.into())),
+                            ("setDaytime", [V::Bool(is)]) if !ran => {
+                                self.ops.push(Op::Day { is: *is });
+                                return Ok(V::Unit);
+                            }
+                            _ => {}
+                        }
                         return Err(format!("currentGame.{n}"));
+                    }
+                }
+                // `playerA.getLibrary().clear()`
+                if let (Expr::Call(Some(of), m, none), "clear", []) = (t, n, args) {
+                    let ran = self.ops.iter().any(|o| matches!(o, Op::Run { .. }));
+                    if m == "getLibrary" && none.is_empty() && !ran {
+                        if let V::Player(p) = self.expr(of)? {
+                            self.ops.push(Op::ClearLibrary { seat: p });
+                            return Ok(V::Unit);
+                        }
                     }
                 }
                 let v = self.expr(t)?;
@@ -2256,15 +2281,105 @@ mod tests {
             public void ignored() { }
         }"#;
 
-    #[test]
-    fn a_test_is_translated_and_played() {
-        let dir = std::env::temp_dir().join(format!("scenario-sample-{}", std::process::id()));
+    /// A game of two players, and one of three with commanders, set up as XMage's base classes
+    /// do.
+    const DUEL: &str = r#"
+        package org.mage.test.sample;
+        public abstract class CardTestPlayerBase extends CardTestPlayerAPIImpl {
+            protected Game createNewGameAndPlayers() {
+                Game game = new TwoPlayerDuel(MultiplayerAttackOption.LEFT, RangeOfInfluence.ALL,
+                    MulliganType.GAME_DEFAULT.getMulligan(0), 60, 20, 7);
+                playerA = createPlayer(game, "PlayerA");
+                playerB = createPlayer(game, "PlayerB");
+                return game;
+            }
+        }"#;
+    const TABLE: &str = r#"
+        package org.mage.test.sample;
+        public abstract class CardTestCommander3PlayersFFA extends CardTestPlayerAPIImpl {
+            protected Game createNewGameAndPlayers() {
+                Game game = new CommanderFreeForAll(MultiplayerAttackOption.MULTIPLE,
+                    RangeOfInfluence.ONE, MulliganType.GAME_DEFAULT.getMulligan(0), 40, 7);
+                playerA = createPlayer(game, "PlayerA", "one.dck");
+                playerB = createPlayer(game, "PlayerB", "one.dck");
+                playerC = createPlayer(game, "PlayerC", "one.dck");
+                return game;
+            }
+        }"#;
+    const AT_THE_TABLE: &str = r#"
+        package org.mage.test.sample;
+        public class TableTest extends CardTestCommander3PlayersFFA {
+            @Test
+            public void night() {
+                currentGame.setDaytime(false);
+                playerA.getLibrary().clear();
+                addCard(Zone.HAND, playerA, "Outland Liberator");
+                addCard(Zone.BATTLEFIELD, playerA, "Forest", 2);
+                castSpell(1, PhaseStep.PRECOMBAT_MAIN, playerA, "Outland Liberator");
+                setChoice(playerA, CHOICE_SKIP);
+                setStopAt(1, PhaseStep.BEGIN_COMBAT);
+                execute();
+                assertPermanentCount(playerA, "Frenzied Trapbreaker", 1);
+                assertCommandZoneCount(playerC, "Isamaru, Hound of Konda", 1);
+                assertLife(playerB, currentGame.getStartingLife() - 1);
+            }
+        }"#;
+
+    /// These files as a checkout.
+    fn sample(name: &str, files: &[(&str, &str)]) -> Source {
+        let dir = std::env::temp_dir().join(format!("scenario-{name}-{}", std::process::id()));
         let at = dir.join("Mage.Tests/src/test/java/org/mage/test/sample");
         std::fs::create_dir_all(&at).unwrap();
-        std::fs::write(at.join("SampleTest.java"), SAMPLE).unwrap();
+        for (f, text) in files {
+            std::fs::write(at.join(f), text).unwrap();
+        }
         let src = Source::read(&dir);
         std::fs::remove_dir_all(&dir).unwrap();
-        let src = src.unwrap();
+        src.unwrap()
+    }
+
+    /// Turns go from the first player to the last one created; the commanders are the decks'
+    /// sideboards.
+    #[test]
+    fn a_table_with_commanders() {
+        let mut src = sample(
+            "table",
+            &[
+                ("CardTestCommander3PlayersFFA.java", TABLE),
+                ("TableTest.java", AT_THE_TABLE),
+            ],
+        );
+        let id = src.tests[0].clone();
+        assert!(src.translate(&id).is_err(), "no deck");
+        let dir = std::env::temp_dir().join(format!("scenario-deck-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(
+            dir.join("one.dck"),
+            "NAME:One\n40 [XYZ:1] Plains\nSB: 1 [XYZ:2] Isamaru, Hound of Konda\n",
+        )
+        .unwrap();
+        src.decks = dir.clone();
+        let s = src.translate(&id);
+        std::fs::remove_dir_all(&dir).unwrap();
+        let s = s.unwrap();
+        let names: Vec<&str> = s.seats.iter().map(|x| x.name.as_str()).collect();
+        assert_eq!(names, ["PlayerA", "PlayerC", "PlayerB"]);
+        assert!(s.table.commander && s.table.attack == Attack::Any);
+        assert_eq!(s.table.range, Some(1));
+        assert_eq!(s.seats[2].library[0].count, 40);
+        let o = crate::scenario::run::play(&s, Default::default()).unwrap();
+        assert_eq!(o.failures, ["P2 life: expected 39, got 40"]);
+    }
+
+    #[test]
+    fn a_test_is_translated_and_played() {
+        let src = sample(
+            "sample",
+            &[
+                ("CardTestPlayerBase.java", DUEL),
+                ("SampleTest.java", SAMPLE),
+            ],
+        );
         let ids: Vec<&str> = src.tests.iter().map(|t| t.id.as_str()).collect();
         assert_eq!(
             ids,

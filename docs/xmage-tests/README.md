@@ -23,8 +23,10 @@ playing them, `--game-timeout SECS` is the time limit for one test (20). A panic
 
 1. `crates/mtg-tools/src/xmage_tests/java.rs` parses the Java of the tests and the base classes they extend.
 2. `xmage_tests/translate.rs` runs a test method and writes down what it asks for as a `Scenario`: the cards in each zone, what each
-   player does and when, their answers in order, and what is checked. It knows the methods of `CardTestPlayerBase`; a test that uses
-   anything else is refused, with the construct that stopped it. It never guesses.
+   player does and when, their answers in order, and what is checked. It knows the methods of `CardTestPlayerBase`, and the classes that
+   set up another game: three and four players (whom one may attack, how far one's influence reaches, 800-802), Commander with the
+   commanders and decks of XMage's lists (903), and the classes "with AI helps", whose players also choose where a test says nothing. A
+   test that uses anything else is refused, with the construct that stopped it. It never guesses.
 3. `crates/mtg-tools/src/scenario/mod.rs` is that format: neutral (nothing in it is XMage's or ours) and written as JSON, so that
    another source can feed the same runner.
 4. `scenario/run.rs` plays the scenario and checks it. `scenario/ask.rs` answers the engine's questions with the scenario's answers, and
@@ -50,7 +52,14 @@ How an answer meant for XMage's question is read as one to ours (`scenario/tests
 - With nothing said, a copy is of the object with the greatest mana value there is, and "untap up to" takes as many of one's own as it can.
 - What the scenario sets isn't asked: the permanents there from the start enter as it says and for nothing, and a coin flip whose result it
   gives has no use for a call.
-- A creature that has to attack or block does so in a declaration that doesn't name it.
+- A creature that has to attack or block does so in a declaration that doesn't name it, and attacks whom the player's next targets say.
+- A die roll whose result is given is that player's own next one.
+- "None" for a target of one opponent's answers an opponent we don't ask about, there being nothing to choose from.
+- "No mode" ends the modes chosen, and is the whole answer if none has to be chosen.
+- How much mana of each color is one answer for each color, in the order white, blue, black, red, green.
+- "Yes", "yes", a card: exile a card, from the hand, that one, where we ask to choose from the hand or graveyard at once.
+- An answer an AI player isn't given gets the likeliest one, which isn't always the AI's: it doesn't tap creatures to convoke beyond what the
+  spell needs.
 
 An ability a test names by the beginning of its text is the one with that text, never another that only costs the same. "Can be played" means that it can be finished, targets, costs and all. A power and
 toughness of 0/0 is also how a test says that something has none (208.3).
