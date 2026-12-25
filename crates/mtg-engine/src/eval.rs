@@ -8,6 +8,7 @@ use crate::object::*;
 use crate::types::*;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
 /// Context for evaluating and resolving abilities.
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
@@ -107,6 +108,12 @@ pub struct Ctx {
     #[serde(default)]
     pub reflexive_times: Option<u32>,
     pub prev_affected: Vec<Entity>,
+    /// The melded and merged permanents that left the battlefield as this effect's
+    /// instructions were followed, each by the first of the objects it became: the effect
+    /// counts each as one object that moved, and as several cards (CR 713.8e, 731.3;
+    /// `merge::count_moved`).
+    #[serde(default)]
+    pub left_as_one: Vec<ObjectId>,
     pub cast: Option<CastInfo>,
     pub ability_uid: u64,
     pub link: u16,
@@ -168,6 +175,17 @@ pub struct Ctx {
     /// there.
     #[serde(default)]
     pub casting_card: Option<ObjectId>,
+    /// The characteristics `casting_card` would have as the spell it's considered as (CR
+    /// 601.3e), set while judging what that spell could target: a white Adventure of a blue
+    /// card is a white instant spell for protection and "can't be the target of ..." (see
+    /// `target_rules::source_is`).
+    #[serde(skip)]
+    pub casting_as: Option<Arc<Characteristics>>,
+    /// The targets judged are those of an activated ability that's only considered for
+    /// activation, so it isn't on the stack yet (CR 602.2a-b): "can't be the target of
+    /// activated abilities" (see `target_rules::is_spell_or_activated`).
+    #[serde(skip)]
+    pub activating: bool,
     /// Filters are evaluated to judge a target's legality, as it's chosen (CR 601.2c,
     /// 603.3d), changed (CR 115.7, 707.10c-e) or rechecked (CR 608.2b): a requirement
     /// about the target's current state ("Equipment attached to that creature") isn't
@@ -890,6 +908,9 @@ impl Game {
 
     pub fn matches_view(&self, view: &dyn View, id: ObjectId, f: &Filter, ctx: &Ctx) -> bool {
         let o = self.obj(id);
+        if crate::discard_rules::is_undefined(self, id) {
+            return crate::discard_rules::undefined_matches(self, view, id, f, ctx) == Some(true);
+        }
         let c = view.chars(self, id);
         match f {
             Filter::Any => true,
@@ -1140,13 +1161,15 @@ impl Game {
             }
             Filter::HasAbilities => !c.has_no_abilities(),
             Filter::Source => ctx.source == Some(id),
-            // "Another": not the source, nor the card it became after it left
-            // ("When ~ dies, return another target artifact card from your graveyard").
+            // "Another": not the source, nor the card it became after it left, or any of the
+            // cards ("When ~ dies, return another target artifact card from your graveyard").
             Filter::Other => ctx.source.is_none_or(|s| {
                 // The source's card where it went is the source; a permanent it came back as
                 // is another one (CR 400.7).
                 let back = |o: ObjectId| self.obj(o).zone == Zone::Battlefield;
-                s != id && (self.current(s) != id || back(s) && back(id))
+                s != id
+                    && (self.current(s) != id || back(s) && back(id))
+                    && !crate::merge::became(self, s, id)
             }),
             Filter::In(sel) => self.eval_sel(sel, ctx).contains(&Entity::Object(id)),
             // CR 400.7c, 609.7a: a chosen permanent spell is also the permanent it becomes as
@@ -1311,11 +1334,15 @@ impl Game {
                     self.player_rel_matches(*rel, caster, ctx)
                 }
             }
+            // "From your hand", "from their hand": the caster's own hand.
             Filter::CastFrom(z) => {
                 o.zone == Zone::Stack
-                    && o.stack
-                        .as_ref()
-                        .is_some_and(|si| si.cast.was_cast && si.cast.from == Some(*z))
+                    && o.stack.as_ref().is_some_and(|si| {
+                        si.cast.was_cast
+                            && si.cast.from == Some(*z)
+                            && (si.cast.from_hand_of.is_none()
+                                || si.cast.from_hand_of == si.cast.by)
+                    })
             }
             Filter::DealtDamageThisTurnBy(sel) => self
                 .eval_sel_objects(sel, ctx)
@@ -1482,10 +1509,12 @@ impl Game {
                 return out;
             }
             if let Some(sel) = sel {
+                // (What stands for a card discarded into a hidden zone counts as that card.)
+                let there = |id: &ObjectId| self.is_live(*id) || self.obj(*id).stand_in.is_some();
                 return self
                     .eval_sel_objects(&sel, ctx)
                     .into_iter()
-                    .filter(|id| self.is_live(*id) && self.matches(*id, f, ctx))
+                    .filter(|id| there(id) && self.matches(*id, f, ctx))
                     .collect();
             }
         }
@@ -1593,11 +1622,9 @@ impl Game {
                         *o = crate::zones::revealed_again(self, *o);
                     }
                 }
-                if !ctx.picked_some.contains(v) {
-                    stored = crate::merge::with_components_of(self, stored);
-                }
-                stored.retain(|e| crate::merge::is_meant(e, ctx));
-                stored
+                let mut found = crate::merge::found_in_variable(self, *v, stored, ctx);
+                found.retain(|e| crate::merge::is_meant(e, ctx));
+                found
             }
             Sel::EventsDuring(w, cond) => crate::history_query::objects_during(self, w, cond, ctx)
                 .into_iter()
@@ -1935,7 +1962,8 @@ impl Game {
     /// (`Sel::TriggerObject`, CR 400.7), is read as it last existed (`Sel::TriggerLki`):
     /// "if it's no longer in that zone ... the effect uses the object's last known
     /// information". So is an object the effect itself has moved from a public zone to a
-    /// hidden one ([`crate::zones::moved_to_hidden_lki`]).
+    /// hidden one ([`crate::zones::moved_to_hidden_lki`]), and each of the permanents a "one
+    /// or more" event had leave the battlefield ([`Game::as_they_left`]).
     ///
     /// Without last known information (an event about a card in a hidden zone, such as a
     /// card an opponent drew), the event's object is read only if it was in a public zone
@@ -2073,7 +2101,7 @@ impl Game {
                     as i64
             }),
             Value::CountSel(s) => {
-                crate::merge::count_moved(self, s, &self.info_sel_now(s, ctx), ctx) as i64
+                crate::merge::count_moved(self, s, self.info_sel_now(s, ctx), ctx) as i64
             }
             Value::CountPlayers(f) => crate::aggregates::count_players(self, f, ctx),
             Value::PowerOf(s) => self
@@ -2445,7 +2473,8 @@ impl Game {
         match c {
             Condition::Always => true,
             Condition::Never => false,
-            Condition::Not(x) => !self.eval_cond(x, ctx),
+            Condition::Not(x) => crate::discard_rules::one_doesnt_match(self, x, ctx)
+                .unwrap_or_else(|| !self.eval_cond(x, ctx)),
             Condition::And(v) => v.iter().all(|x| self.eval_cond(x, ctx)),
             Condition::Or(v) => v.iter().any(|x| self.eval_cond(x, ctx)),
             Condition::Compare(a, cmp, b) => {
@@ -2528,9 +2557,12 @@ impl Game {
             Condition::PutThisWay(_) => ctx.prev_happened && !ctx.only_started,
             Condition::PrevChosen => ctx.prev_chosen,
             Condition::PrevAffectedAny => !ctx.prev_affected.is_empty(),
-            Condition::CastFrom(z) => self
-                .cast_info(ctx)
-                .is_some_and(|c| c.was_cast && c.from == Some(*z)),
+            // "From your hand" isn't from an opponent's.
+            Condition::CastFrom(z) => self.cast_info(ctx).is_some_and(|c| {
+                c.was_cast
+                    && c.from == Some(*z)
+                    && c.from_hand_of.is_none_or(|p| p == ctx.controller)
+            }),
             Condition::Phase(p) => match p {
                 PhaseCond::Combat => self.turn.step.is_combat(),
                 PhaseCond::MainPhase => self.turn.step.is_main(),

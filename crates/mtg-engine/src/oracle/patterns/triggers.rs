@@ -1085,10 +1085,15 @@ pub fn parse_spell_phrase(x: &str) -> Option<(Filter, Option<Condition>)> {
             rest = r;
             continue;
         }
-        if let Some(r) = t
-            .strip_prefix("from your graveyard")
-            .or_else(|| t.strip_prefix("from a graveyard"))
-        {
+        if let Some(r) = t.strip_prefix("from your graveyard") {
+            // Only its owner's cards are in a player's graveyard (CR 404.2): not a spell cast
+            // from another player's (Wrexial, the Risen Deep).
+            parts.push(Filter::CastFrom(ZoneKind::Graveyard));
+            parts.push(Filter::OwnedBy(PlayerRel::You));
+            rest = r;
+            continue;
+        }
+        if let Some(r) = t.strip_prefix("from a graveyard") {
             parts.push(Filter::CastFrom(ZoneKind::Graveyard));
             rest = r;
             continue;

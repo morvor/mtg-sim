@@ -211,6 +211,9 @@ pub enum Event {
     Discarded {
         player: PlayerId,
         card: ObjectId,
+        /// What is known of the card: `card` itself, or what stands for it if it was put into
+        /// a hidden zone instead of the graveyard (`discard_rules::known`).
+        known: ObjectId,
         /// The controller of the spell or ability whose effect made the player discard
         /// the card ("when a spell or ability an opponent controls causes you to discard
         /// ~"); `None` when it was discarded to pay a cost (CR 601.2h, 602.2b) or because

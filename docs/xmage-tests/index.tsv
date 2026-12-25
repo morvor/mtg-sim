@@ -3389,7 +3389,7 @@ cards/mana/InfiniteManaUsagesTest#test_EnergyRefractor_Multiple_AddToPool	pass
 cards/mana/InfiniteManaUsagesTest#test_EnergyRefractor_Single_AddToPool	pass		
 cards/mana/LeylineOfAbundanceTest#testOpponentsManaCreatures	pass		
 cards/mana/LimitPerTurnTest#test_LimitOncePerTurn	pass		open: an answer nobody asked for (2 times)
-cards/mana/LimitPerTurnTest#test_MultipleScarecrows	engine-gap	docs/agents/engine-gaps.md	a payment is planned with one mana ability that itself costs mana, not with several (Shire Scarecrow)
+cards/mana/LimitPerTurnTest#test_MultipleScarecrows	engine-gap	docs/agents/engine-gaps.md	a payment was planned with one mana ability that itself costs mana, not with several (Shire Scarecrow); fixed by engine-fixes-dec23-6, not run again yet
 cards/mana/ManaFlareTest#testIsland	pass		
 cards/mana/ManaFlareTest#testWateryGrave	pass		
 cards/mana/ManaPoolTest#test_ConditionalMana_MultipleSpells	pass		

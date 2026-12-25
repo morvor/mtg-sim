@@ -7,6 +7,7 @@ use crate::decision::{Answer, Decision};
 use crate::eval::Ctx;
 use crate::game::Game;
 use crate::mana::{ManaCost, ManaSymbol};
+use crate::mana_abilities::Tapping;
 use crate::types::*;
 use smallvec::smallvec;
 use std::collections::{BTreeMap, VecDeque};
@@ -723,7 +724,7 @@ pub fn agrees_to_activate_mana_abilities(
         return true;
     };
     if crate::mana_abilities::pool_pays(g, p, m, spend)
-        || crate::mana_abilities::plan_payment(g, p, m, spend, Some(spell)).is_none()
+        || crate::mana_abilities::plan_payment_by(g, p, m, spend, Some(spell)).is_none()
     {
         return true;
     }
@@ -893,35 +894,106 @@ pub(crate) fn sacrifices_jointly_payable(
     (0..slots.len()).all(|i| augment(i, &slots, &mut owner, &mut std::collections::HashSet::new()))
 }
 
-/// "Untap a tapped [permanent] you control" in a cost that also has a mana payment: mana
-/// abilities are activated before the costs are paid (CR 601.2g–h, 602.2b), so an
-/// untapped permanent the filter matches can first be tapped for mana and then untapped
-/// for the cost (Halo Fountain rulings). The untapped candidates with a mana ability that
-/// taps them, which the payer could activate now.
-pub(crate) fn untap_candidates_tappable_for_mana(
-    g: &Game,
-    p: PlayerId,
-    filter: &Filter,
-    src: Option<ObjectId>,
-    ctx: &Ctx,
-) -> Vec<ObjectId> {
-    let sources = crate::mana_abilities::mana_sources(g, p, None);
-    g.objects_matching(filter, ctx)
-        .into_iter()
-        .filter(|o| {
-            let ob = g.obj(*o);
-            !ob.tapped
-                && Some(*o) != src
-                && crate::counter_rules::can_untap_for_cost(g, *o)
-                && sources.iter().any(|s| s.obj == *o && s.taps())
-        })
-        .collect()
+/// The part of a cost that takes `n` permanents that are tapped as it's paid, "Untap a tapped
+/// creature you control" (Halo Fountain) or "return a tapped creature you control to its owner's
+/// hand" (web-slinging, CR 702.188a; Urban Retreat): which ones, tapped or not.
+struct OfTapped {
+    n: usize,
+    /// Those that may pay for it, once they're tapped.
+    any: Vec<ObjectId>,
 }
 
-/// Whether the "Untap a tapped [permanent] you control" `part` of a cost with a mana
-/// payment could be paid, counting permanents that could be tapped for mana first (see
-/// [`untap_candidates_tappable_for_mana`]).
-pub(crate) fn untap_part_payable_with_mana(
+impl OfTapped {
+    /// (`untaps_src`: the cost has {Q}, so its source isn't untapped for another part.)
+    fn new(
+        g: &Game,
+        p: PlayerId,
+        part: &CostPart,
+        src: Option<ObjectId>,
+        untaps_src: bool,
+        ctx: &Ctx,
+    ) -> Option<Self> {
+        let (any, count) = match part {
+            CostPart::UntapTapped { filter, count } => {
+                let mut any = g.objects_matching(filter, ctx);
+                any.retain(|o| {
+                    !(untaps_src && Some(*o) == src)
+                        && crate::counter_rules::can_untap_for_cost(g, *o)
+                });
+                (any, count)
+            }
+            CostPart::ReturnToHand {
+                filter: Filter::And(of),
+                count,
+            } if of.iter().any(|f| matches!(f, Filter::Tapped)) => {
+                let rest = of.iter().filter(|f| !matches!(f, Filter::Tapped));
+                let mut any = g.objects_matching(&Filter::And(rest.cloned().collect()), ctx);
+                any.retain(|o| {
+                    g.obj(*o).controller == p && !crate::zones::changing_zones_with_entering(g, *o)
+                });
+                (any, count)
+            }
+            _ => return None,
+        };
+        let n = g.eval_value(count, ctx).max(0) as usize;
+        Some(OfTapped { n, any })
+    }
+
+    fn tapped(&self, g: &Game) -> Vec<ObjectId> {
+        let any = self.any.iter().copied();
+        any.filter(|o| g.obj(*o).tapped).collect()
+    }
+
+    /// How many tapped ones are missing.
+    fn short(&self, g: &Game) -> usize {
+        self.n.saturating_sub(self.tapped(g).len())
+    }
+
+    /// Those `p` could tap for mana first: mana abilities are activated before the costs are paid
+    /// (CR 601.2g-h, 602.2b), so a creature tapped for mana may then be untapped or returned
+    /// (Halo Fountain's and Spider-Sense's rulings). With how many of them could be tapped
+    /// together.
+    fn tappable(&self, g: &Game, p: PlayerId, src: Option<ObjectId>) -> (Vec<ObjectId>, usize) {
+        let untapped = self.any.iter().copied();
+        let untapped = untapped.filter(|o| Some(*o) != src && !g.obj(*o).tapped);
+        crate::mana_abilities::tappable_for_mana(g, p, untapped.collect())
+    }
+}
+
+/// Whether `part` takes tapped permanents ([`OfTapped`]).
+pub(crate) fn takes_tapped(part: &CostPart) -> bool {
+    match part {
+        CostPart::UntapTapped { .. } => true,
+        CostPart::ReturnToHand {
+            filter: Filter::And(of),
+            ..
+        } => of.iter().any(|f| matches!(f, Filter::Tapped)),
+        _ => false,
+    }
+}
+
+/// The permanents that may pay for the `part` of a cost with a mana payment that takes tapped
+/// ones ([`OfTapped`]): the tapped ones and, if they're too few, those that could be tapped for
+/// mana first. `None` for another part.
+pub(crate) fn tapped_for_part(
+    g: &Game,
+    p: PlayerId,
+    part: &CostPart,
+    src: Option<ObjectId>,
+    untaps_src: bool,
+    ctx: &Ctx,
+) -> Option<Vec<ObjectId>> {
+    let of = OfTapped::new(g, p, part, src, untaps_src, ctx)?;
+    let mut out = of.tapped(g);
+    if of.short(g) > 0 {
+        out.extend(of.tappable(g, p, src).0);
+    }
+    Some(out)
+}
+
+/// Whether the `part` of a cost with a mana payment, which takes tapped permanents
+/// ([`OfTapped`]), could be paid once mana abilities have tapped some.
+pub(crate) fn payable_once_tapped(
     g: &Game,
     p: PlayerId,
     part: &CostPart,
@@ -929,71 +1001,89 @@ pub(crate) fn untap_part_payable_with_mana(
     untaps_src: bool,
     ctx: &Ctx,
 ) -> bool {
-    let CostPart::UntapTapped { filter, count } = part else {
-        return false;
-    };
-    let n = g.eval_value(count, ctx).max(0) as usize;
-    let tapped = g
-        .objects_matching(filter, ctx)
-        .into_iter()
-        .filter(|o| {
-            g.obj(*o).tapped
-                && !(untaps_src && Some(*o) == src)
-                && crate::counter_rules::can_untap_for_cost(g, *o)
-        })
-        .count();
-    tapped + untap_candidates_tappable_for_mana(g, p, filter, src, ctx).len() >= n
+    OfTapped::new(g, p, part, src, untaps_src, ctx)
+        .is_some_and(|of| of.short(g) == 0 || of.tappable(g, p, src).1 >= of.short(g))
 }
 
-/// Before paying a cost with a mana payment and "Untap N tapped [permanents] you control"
-/// parts that the tapped permanents can't cover, taps untapped candidates for mana (the
-/// mana stays in the pool for the payment, CR 601.2g) until they can.
-pub(crate) fn tap_untap_candidates_for_mana(
+/// How a cost with a mana payment can be paid with a permanent tapped for mana first, given how
+/// things would be with it tapped ([`crate::mana_abilities::plan_tapping`]).
+type TapFirst<'a> = &'a dyn Fn(&Game, &Game, ObjectId) -> Option<Tapping>;
+
+/// Those of `cands` that can be tapped for mana first, each with `how`.
+fn tapped_first<'a>(
+    g: &'a Game,
+    cands: &'a [ObjectId],
+    how: TapFirst<'a>,
+) -> impl Iterator<Item = (ObjectId, Tapping)> + 'a {
+    cands.iter().filter_map(move |o| {
+        let mut then = g.clone();
+        then.obj_mut(*o).tapped = true;
+        Some((*o, how(g, &then, *o)?))
+    })
+}
+
+/// Whether a cost with a mana payment can be paid, given whether a payment that keeps what its
+/// other parts take is `planned`: if a part takes more tapped permanents than there are
+/// ([`OfTapped`]), or those there are needed for the mana (a tapped Blood Pet to sacrifice),
+/// with one tapped for mana first.
+pub(crate) fn payable_tapping_first(
+    g: &Game,
+    p: PlayerId,
+    cost: &Cost,
+    src: Option<ObjectId>,
+    ctx: &Ctx,
+    planned: bool,
+    how: TapFirst,
+) -> bool {
+    let of = |part| OfTapped::new(g, p, part, src, cost.has_untap(), ctx);
+    let mut parts = cost.parts.iter().filter_map(of).peekable();
+    if parts.peek().is_none() {
+        return planned;
+    }
+    parts.all(|of| {
+        planned && of.short(g) == 0 || {
+            let cands = of.tappable(g, p, src).0;
+            let first = tapped_first(g, &cands, how).next();
+            first.is_some()
+        }
+    })
+}
+
+/// Before paying a cost with a mana payment and a part that takes tapped permanents
+/// ([`OfTapped`]), taps others for mana (the mana stays in the pool for the payment, CR 601.2g)
+/// until there are enough, or one if there are but the payment needs them for their mana.
+pub(crate) fn tap_for_mana_first(
     g: &mut Game,
     p: PlayerId,
     cost: &Cost,
     src: Option<ObjectId>,
     ctx: &Ctx,
+    how: TapFirst,
 ) {
     let untaps_src = cost.has_untap();
     for part in &cost.parts {
-        let CostPart::UntapTapped { filter, count } = part else {
+        let Some(of) = OfTapped::new(g, p, part, src, untaps_src, ctx) else {
             continue;
         };
-        let n = g.eval_value(count, ctx).max(0) as usize;
-        let tapped = g
-            .objects_matching(filter, ctx)
-            .into_iter()
-            .filter(|o| {
-                g.obj(*o).tapped
-                    && !(untaps_src && Some(*o) == src)
-                    && crate::counter_rules::can_untap_for_cost(g, *o)
-            })
-            .count();
-        let short = n.saturating_sub(tapped);
-        if short == 0 {
-            continue;
-        }
-        let mut cands = untap_candidates_tappable_for_mana(g, p, filter, src, ctx);
+        let short = of.short(g).max(1);
+        let cands = of.tappable(g, p, src).0;
+        let mut cands: Vec<ObjectId> = tapped_first(g, &cands, how).map(|(o, _)| o).collect();
         // Which permanents to tap for mana is the payer's choice (the mana they make, and
         // any other effect of their mana abilities, can differ).
         if cands.len() > short {
             cands = g.ask_objects(
                 p,
                 src,
-                "Choose permanents to tap for mana and then untap for the cost",
+                "Choose permanents to tap for mana for the cost",
                 cands,
                 short as u32,
                 short as u32,
             );
         }
         for o in cands.into_iter().take(short) {
-            let uid = crate::mana_abilities::mana_sources(g, p, None)
-                .into_iter()
-                .find(|s| s.obj == o && s.taps())
-                .map(|s| s.ability.uid);
-            if let Some(uid) = uid {
-                let _ = g.activate_ability(p, o, uid);
+            let first = tapped_first(g, &[o], how).next();
+            if let Some((_, tapping)) = first {
+                tapping.activate(g, p);
             }
         }
     }

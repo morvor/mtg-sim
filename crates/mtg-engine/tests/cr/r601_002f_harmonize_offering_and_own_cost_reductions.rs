@@ -548,7 +548,7 @@ fn by_default_harmonize_taps_a_creature_the_spell_can_be_paid_for_with() {
         cast_by_default(&mut t, whisper, HARMONIZE, &[alloy]);
         let log = t.dump_log();
         let taps = |name: &str| {
-            let of = |l: &&str| l.contains("will tap") && l.contains(name);
+            let of = |l: &&str| l.contains("(Harmonize)") && l.contains(name);
             log.lines().filter(of).count() == 1
         };
         assert_eq!(taps("Alloy Myr"), myr, "{log}");

@@ -1403,13 +1403,20 @@ impl Renderer<'_> {
                     zone_word(z)
                 ))
             }
-            // "from anywhere other than their hands": not in (or cast from) the
-            // caster's own hand (`custom::IN_CASTERS_HAND`).
+            // "spell that wasn't cast from its owner's hand" (Wash Away).
+            Filter::Custom(n) if n == crate::custom::CAST_FROM_OWNERS_HAND => np
+                .rel
+                .push("that wasn't cast from its owner's hand".into()),
+            // "from anywhere other than their hands", "... your hand": not in (or cast from)
+            // the caster's own hand (`custom::IN_CASTERS_HAND`).
             Filter::And(v)
                 if v.len() == 2
-                    && v.iter().any(|x| {
-                        matches!(x, Filter::Custom(n) if n == crate::custom::IN_CASTERS_HAND)
-                    }) =>
+                    && (matches!(&v[0], Filter::CastFrom(ZoneKind::Hand))
+                        || matches!(&v[0], Filter::Or(z) if matches!(z.as_slice(),
+                            [Filter::InZone(ZoneKind::Hand), Filter::CastFrom(ZoneKind::Hand)])))
+                    && (matches!(&v[1], Filter::OwnedBy(PlayerRel::You))
+                        || matches!(&v[1], Filter::Custom(n)
+                            if n == crate::custom::IN_CASTERS_HAND)) =>
             {
                 np.post.push(format!(
                     "from anywhere other than {{alt:your|their}} {}",

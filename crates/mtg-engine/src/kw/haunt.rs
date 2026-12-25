@@ -121,9 +121,6 @@ fn exile_haunting(g: &mut Game, ctx: &mut Ctx) {
     let Some(card) = ctx.event.as_ref().and_then(|e| e.object) else {
         return;
     };
-    if !g.is_live(card) || !matches!(g.obj(card).zone, Zone::Graveyard(_)) {
-        return;
-    }
     let Some(target) = ctx
         .targets
         .first()
@@ -132,20 +129,27 @@ fn exile_haunting(g: &mut Game, ctx: &mut Ctx) {
     else {
         return;
     };
-    let new = g.move_object_ev(MoveEv {
-        obj: card,
-        to: Zone::Exile,
-        pos: LibraryPosition::Top,
-        cause: MoveCause::Exile,
-        by: Some(ctx.controller),
-        etb: EtbInfo::default(),
-        source: None,
-    });
-    if let Some(new) = new.filter(|n| g.obj(*n).zone == Zone::Exile) {
-        g.objects[new.0 as usize]
-            .linked
-            .insert(HAUNT_LINK, vec![target]);
-        g.log(|g| format!("{} haunts {}", g.describe(new), g.describe(target)));
+    // (Each of a merged permanent's cards: CR 731.3c.)
+    let moves: Vec<MoveEv> = crate::merge::found_objects(g, card)
+        .into_iter()
+        .filter(|c| g.is_live(*c) && matches!(g.obj(*c).zone, Zone::Graveyard(_)))
+        .map(|c| MoveEv {
+            obj: c,
+            to: Zone::Exile,
+            pos: LibraryPosition::Top,
+            cause: MoveCause::Exile,
+            by: Some(ctx.controller),
+            etb: EtbInfo::default(),
+            source: None,
+        })
+        .collect();
+    for new in g.move_objects(moves).into_iter().flatten() {
+        if g.obj(new).zone == Zone::Exile {
+            g.objects[new.0 as usize]
+                .linked
+                .insert(HAUNT_LINK, vec![target]);
+            g.log(|g| format!("{} haunts {}", g.describe(new), g.describe(target)));
+        }
     }
 }
 

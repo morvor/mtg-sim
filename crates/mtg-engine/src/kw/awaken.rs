@@ -64,6 +64,14 @@ fn awaken_ability(n: i32) -> Ability {
     )
 }
 
+/// Whether a spell cast by `method` (if that's known) has the target `spec`: awaken's land is
+/// one only of a spell cast for its awaken cost (CR 702.113b).
+pub(crate) fn has_target(spec: &TargetSpec, method: Option<&CastMethod>) -> bool {
+    let awakened = |m: &CastMethod| *m == CastMethod::Keyword(KeywordKind::Awaken);
+    method.is_none_or(awakened)
+        || !matches!(&spec.condition, Some(Condition::CostPaid(n)) if n == AWAKEN)
+}
+
 pub struct Awaken;
 
 impl KeywordRules for Awaken {

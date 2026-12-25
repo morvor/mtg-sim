@@ -672,6 +672,13 @@ pub struct SpendContext {
     /// out of what its mana abilities sacrifice, exile, discard or tap (see
     /// `cost_needs.rs`).
     pub cost_needs: Vec<CostNeed>,
+    /// The objects of which those other parts need some total: the creatures teamwork taps for
+    /// their power, the permanents counters are removed from. The payment keeps enough of them
+    /// too (`cost_needs::each_way_to_reach`).
+    pub totals_needed: Vec<TotalNeed>,
+    /// The life the other parts of the cost being paid take (CR 119.4): what's paid for the
+    /// mana, and the damage its mana abilities deal, must leave it (`cost_needs::life_needed`).
+    pub life_needed: u32,
     /// What delve may pay with cards the payment's own mana abilities put into the
     /// graveyard first ([`FedToDelve`]).
     pub fed: FedToDelve,
@@ -713,9 +720,21 @@ pub struct FedFirst {
     pub types: Vec<ManaType>,
 }
 
+/// "Tap any number of creatures you control with total power 3 or more", "Remove two +1/+1 counters
+/// from among creatures you control", or "Collect evidence 4", another part of a cost: the objects
+/// it could be paid with, each with what it counts for (its power, its counters, its mana value),
+/// and the total. They're tapped (`taps`), or have to be there still.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct TotalNeed {
+    pub pool: Vec<(ObjectId, i64)>,
+    pub total: i64,
+    pub taps: bool,
+}
+
 /// Objects another part of a cost takes ("As an additional cost to cast this spell,
 /// sacrifice a creature."): `count` of `pool`, removed from where they are (sacrificed,
-/// exiled, discarded, returned, or kept in hand to be revealed) or, with `taps`, tapped.
+/// exiled, discarded, returned, or kept in hand to be revealed) or, with `taps`, tapped (or
+/// sacrificed while untapped).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct CostNeed {
     pub pool: Vec<ObjectId>,
@@ -926,7 +945,8 @@ impl Mana {
     pub fn can_spend(&self, ctx: &SpendContext) -> bool {
         self.restriction.as_ref().is_none_or(|r| r.allows(ctx))
     }
-    /// [`Mana::can_spend`], checking filter restrictions with the game (CR 106.6).
+    /// [`Mana::can_spend`], checking filter restrictions with the game (CR 106.6). (A rough
+    /// "could this be paid" check, `check_only`, ignores the restrictions on this mana.)
     pub fn can_spend_in(
         &self,
         g: &crate::game::Game,
@@ -941,9 +961,8 @@ impl Mana {
                 return false;
             }
         }
-        self.restriction
-            .as_ref()
-            .is_none_or(|r| r.allows_in(g, payer, self.source, ctx))
+        let allowed = |r: &ManaRestriction| r.allows_in(g, payer, self.source, ctx);
+        ctx.check_only || self.restriction.as_ref().is_none_or(allowed)
     }
     /// Whether it may pay generic mana ("This mana can't be spent to pay generic mana
     /// costs", [`ManaRestriction::NotGeneric`]).

@@ -135,16 +135,7 @@ pub(crate) fn spell_x_cost_payable(
     cast: &CastInfo,
     n: i64,
 ) -> bool {
-    let pay = paying_with_x(p, id, cast, n);
-    some_total_cost(g, p, id, chars, opt, extra, n, |cost, x_left| {
-        let before = generic(&cost);
-        let cost = g.with_other_ways_of_paying(p, id, chars, opt, cost);
-        let x_left = crate::payment_rules::x_left(x_left, before, generic(&cost));
-        // ("Spend only black mana on X.")
-        let on_x = g.spend_on_x(p, id, chars, opt, x_left);
-        let terms = opt.permission.as_ref();
-        g.can_pay_spell_cost_in(p, &cost, id, chars, terms, &pay, on_x)
-    })
+    g.some_total_cost_payable(id, chars, opt, extra, &paying_with_x(p, id, cast, n))
 }
 
 /// Whether the total cost of the spell `id` with `n` as its X is paid if its controller makes
@@ -166,7 +157,7 @@ pub(crate) fn spell_x_paid_by_default(
 ) -> bool {
     let pay = paying_with_x(p, id, cast, n);
     let has_x = cost_has_x(chars, opt, extra);
-    some_total_cost(g, p, id, chars, opt, extra, n, |cost, x_left| {
+    g.some_total_cost(id, chars, opt, extra, &pay, |cost, x_left| {
         let before = generic(&cost);
         let cost = g.with_other_ways_of_spending(p, id, chars, opt, cost);
         crate::kw::payable_by_default(g, p, id, &cost, |g, rest, by, strictly| {
@@ -221,34 +212,29 @@ fn generic(c: &Cost) -> u32 {
     c.mana.as_ref().map_or(0, |m| m.generic_amount())
 }
 
-/// The context the parts of the total cost of the spell `id` with `n` as its X are paid in.
+/// What the parts of the total cost of the spell `id` with `n` as its X are read in.
 fn paying_with_x(p: PlayerId, id: ObjectId, cast: &CastInfo, n: i64) -> Ctx {
     let mut ctx = Ctx::new(Some(id), p);
     ctx.x = n as i32;
+    // (What the cost describes with X, "sacrifice an artifact or creature with mana value X",
+    // must match that value.)
+    ctx.x_defined = true;
     ctx.cast = Some(cast.clone());
     ctx.cost_of = Some(crate::rule_statics::payment::CostOf::Spell);
     ctx
 }
 
-/// Whether `f` holds for one of the total costs the spell `id` could have with `n` as its X,
-/// given with how much of its generic mana X still stands for.
-#[allow(clippy::too_many_arguments)]
-fn some_total_cost(
-    g: &Game,
-    p: PlayerId,
-    id: ObjectId,
-    chars: &Characteristics,
-    opt: &CastOption,
-    extra: &Cost,
-    n: i64,
-    f: impl Fn(Cost, u32) -> bool,
-) -> bool {
-    let x = n.max(0) as u32;
-    let ways = g.total_cost_ways(p, id, chars, opt, x, extra);
-    ways.into_iter().any(|w| {
-        let costs = g.raised_to_minimum_total(p, id, chars, opt, x, &w.cost);
-        costs.into_iter().any(|c| f(c, w.x_left))
-    })
+/// The targets `specs` as the choices in `ctx` make them: one that's required only if a cost was
+/// paid ("If this spell was kicked, ...") is, or is no target at all (CR 601.2c).
+pub(crate) fn with_conditions(g: &Game, specs: &[TargetSpec], ctx: &Ctx) -> Vec<TargetSpec> {
+    let mut specs = specs.to_vec();
+    for s in &mut specs {
+        if s.condition.take().is_some_and(|c| !g.eval_cond(&c, ctx)) {
+            s.min = Value::Const(0);
+            s.per_player = None;
+        }
+    }
+    specs
 }
 
 /// Whether the spell `id` with `n` as its X would have enough legal targets, and modes
@@ -270,16 +256,8 @@ pub(crate) fn spell_x_targets_possible(
         return true;
     }
     let body = crate::keyword_impls::adjust_spell_body(g, id, g.spell_body(id));
-    let possible = |specs: &[TargetSpec]| {
-        let mut specs = specs.to_vec();
-        for s in &mut specs {
-            if s.condition.take().is_some_and(|c| !g.eval_cond(&c, &ctx)) {
-                s.min = Value::Const(0);
-                s.per_player = None;
-            }
-        }
-        g.targets_possible(&specs, &ctx, id)
-    };
+    let possible =
+        |specs: &[TargetSpec]| g.targets_possible(&with_conditions(g, specs, &ctx), &ctx, id);
     match &body.modal {
         None => crate::kw::choice_with_targets::with_each_type(g, &body)
             .iter()

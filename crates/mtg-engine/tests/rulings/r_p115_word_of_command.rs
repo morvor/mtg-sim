@@ -389,6 +389,35 @@ fn word_of_command_offers_no_land_whose_mana_couldnt_be_spent() {
     assert!(t.g.player(P1).mana_pool.mana.is_empty());
 }
 
+/// Adipose Offspring ({3}{W}, "Emerge {5}{W}") cast for its emerge cost takes six mana if the
+/// creature sacrificed is a Memnite, whatever a Hill Giant would take off it.
+#[test]
+fn word_of_command_offers_lands_for_the_most_an_emerge_cost_could_take() {
+    cr!("724.5", "724.7", "702.119a", "702.119c");
+    interp!("word-of-command-lands-chosen-before-the-card-is-played");
+    ruling!(
+        "Crabomination",
+        "with a mana value of 0, such as a Food token, to cast Crabomination for its emerge cost. You'll just pay the full emerge cost with no reduction."
+    );
+    supported("Adipose Offspring");
+    let mut t = TestGame::new(2);
+    let plains = t.lands(P1, "Plains", 7);
+    let memnite = t.battlefield(P1, "Memnite");
+    t.battlefield(P1, "Hill Giant");
+    let offspring = t.hand(P1, "Adipose Offspring");
+    t.answer_choose(P0, &[obj(offspring)]);
+    for land in &plains[..6] {
+        t.answer_choose(P0, &[obj(*land)]);
+    }
+    t.answer(P0, DecisionKind::Option, Answer::Index(1));
+    t.answer_choose(P0, &[obj(memnite)]);
+    word_of_command(&mut t, None);
+    assert_eq!(lands_offered(&t).0, 6, "{}", t.dump_log());
+    assert!(on_stack(&t, offspring));
+    assert_eq!(tapped(&t, &plains), 6);
+    assert!(t.in_graveyard(P1, "Memnite") && !t.in_graveyard(P1, "Hill Giant"));
+}
+
 /// None for a card that takes no mana: other lands' mana abilities could take the mana of the
 /// first lands tapped (Cabal Coffers' "{2}, {T}: ..."), but nothing that of the last.
 #[test]

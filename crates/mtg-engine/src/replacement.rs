@@ -189,10 +189,10 @@ impl EtbInfo {
     /// timestamp): those before the copy effect it enters with ([`EtbInfo::before_copy`]);
     /// that one; then what its "as this enters" abilities created after it (a token copy of
     /// Cursed Mirror becomes a copy of the creature it chose). The modifications those made
-    /// to its copiable values are part of the copy effect it enters with, or apply after the
-    /// copy effect they came after (Cursed Mirror becoming a copy of Primal Clay has the
-    /// power and toughness chosen for it, Primal Clay's ruling). An effect with id 0 has none
-    /// yet.
+    /// to its copiable values are part of the copy effect it enters with, or apply after it if
+    /// it's to end, or after the copy effect they came after (Cursed Mirror becoming a copy of
+    /// Primal Clay has the power and toughness chosen for it, Primal Clay's ruling). An effect
+    /// with id 0 has none yet.
     pub(crate) fn entry_effects(
         &self,
         g: &Game,
@@ -226,7 +226,11 @@ impl EtbInfo {
             out.push((e, false));
         }
         let copied_since = self.as_enters_effects.iter().any(|e| e.layer1.is_some());
-        let (with_copy, after) = if copied_since {
+        // They outlast a copy effect that ends (register
+        // `as-enters-choice-outlasts-the-copy-effect`: Vesuvan Shapeshifter, a copy until it's
+        // turned face down).
+        let copy_ends = self.copy_extras.iter().any(|x| x.limits_duration());
+        let (with_copy, after) = if copied_since || copy_ends {
             (Vec::new(), self.copiable_mods.clone())
         } else {
             (self.copiable_mods.clone(), Vec::new())

@@ -129,23 +129,33 @@ fn snapshot_var(e: &Effect) -> Option<Var> {
     }
 }
 
+/// The snapshot `s` selects, or those of it that got to the zone the words name ("returned to
+/// its owner's hand this way").
+fn snapshot_of(s: &Sel) -> Option<Var> {
+    match s {
+        Sel::Var(v) => Some(*v),
+        Sel::Matching(inner, Filter::InZone(_)) => snapshot_of(inner),
+        _ => None,
+    }
+}
+
 /// "Some object of the snapshot matches `f`": (the snapshot, `f`).
 fn some_matches(c: &Condition) -> Option<(Var, Filter)> {
+    let same = |a: &Sel, b: &Sel| format!("{a:?}") == format!("{b:?}");
     match c {
-        Condition::SelNonEmpty(Sel::Var(s)) => Some((*s, Filter::Any)),
+        Condition::SelNonEmpty(s) => Some((snapshot_of(s)?, Filter::Any)),
         Condition::And(v) => match v.as_slice() {
-            [Condition::SelNonEmpty(Sel::Var(s)), Condition::Not(inner)] => match inner.as_ref() {
+            [Condition::SelNonEmpty(s), Condition::Not(inner)] => match inner.as_ref() {
                 // (The moved objects judged as they last existed before the move are the
                 // same objects: "a Pirate was exiled this way".)
                 Condition::SelMatches(sel, fails)
-                    if matches!(sel, Sel::Var(s2) if s == s2)
-                        || matches!(sel, Sel::Before(b) if matches!(b.as_ref(), Sel::Var(s2) if s == s2)) =>
+                    if same(sel, s) || matches!(sel, Sel::Before(b) if same(b, s)) =>
                 {
                     let f = match fails {
                         Filter::Not(x) => (**x).clone(),
                         other => Filter::Not(Box::new(other.clone())),
                     };
-                    Some((*s, f))
+                    Some((snapshot_of(s)?, f))
                 }
                 _ => None,
             },
@@ -181,10 +191,7 @@ fn snapshot_count(v: &Value) -> Option<(Var, Filter)> {
         Sel::Before(x) => x.as_ref(),
         x => x,
     };
-    match inner {
-        Sel::Var(x) => Some((*x, f.clone())),
-        _ => None,
-    }
+    Some((snapshot_of(inner)?, f.clone()))
 }
 
 /// "Two cards that share a card type": for each card type (each color), two or more of
@@ -288,7 +295,7 @@ fn or_outcome(c: &Condition) -> Option<(&Condition, Var, OutcomeCond)> {
 /// Whether a filter is about the objects of a snapshot (`In(Var(s))`).
 fn mentions_snapshot(f: &Filter, s: Var) -> bool {
     match f {
-        Filter::In(sel) => matches!(sel.as_ref(), Sel::Var(x) if *x == s),
+        Filter::In(sel) => snapshot_of(sel) == Some(s),
         Filter::And(v) => v.iter().any(|x| mentions_snapshot(x, s)),
         _ => false,
     }
@@ -874,13 +881,10 @@ impl Renderer<'_> {
             Effect::Store {
                 sel: Sel::Matching(of, _),
                 ..
-            } if known
-                .iter()
-                .any(|(s, _)| matches!(of.as_ref(), Sel::Var(x) if x == s)) =>
-            {
+            } if known.iter().any(|(s, _)| snapshot_of(of) == Some(*s)) => {
                 let next_asks = v.get(i + 1).is_some_and(|e| {
                     matches!(e, Effect::If { cond, .. }
-                        if about(cond).is_some_and(|s| matches!(of.as_ref(), Sel::Var(x) if *x == s)))
+                        if about(cond).is_some_and(|s| snapshot_of(of) == Some(s)))
                 });
                 next_asks.then(|| (1, String::new()))
             }

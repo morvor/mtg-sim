@@ -14,14 +14,12 @@
 use super::{KeywordRegistration, KeywordRules};
 use crate::ability::*;
 use crate::casting::{CastOption, Illegal};
-use crate::cost_choices::Announcing;
 use crate::eval::Ctx;
 use crate::game::Game;
 use crate::keywords::{Keyword, KeywordKind};
 use crate::object::*;
 use crate::turn::Step;
 use crate::types::*;
-use smol_str::SmolStr;
 
 /// The name recorded in `CastInfo::paid` when a spell is cast for its sneak cost.
 pub const SNEAK: &str = "sneak";
@@ -95,15 +93,15 @@ impl KeywordRules for Sneak {
     fn announce(
         &self,
         g: &mut Game,
-        a: &Announcing<'_>,
+        p: PlayerId,
+        spell: ObjectId,
         _kw: &Keyword,
+        method: &CastMethod,
         extra: &mut Cost,
-        _paid: &[SmolStr],
     ) -> Result<(), Illegal> {
-        if !is_sneak(&a.opt.method) {
+        if !is_sneak(method) {
             return Ok(());
         }
-        let (p, spell) = (a.p, a.id);
         let cands = unblocked_attackers(g, p);
         let pick = match cands.len() {
             0 => return Err(Illegal("no unblocked attacking creature to return".into())),

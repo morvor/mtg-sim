@@ -30,6 +30,15 @@ pub struct CopyExtra {
     pub effect: Effect,
 }
 
+impl CopyExtra {
+    /// Whether it says how long the copy effect lasts ("until ~ is turned face down, it becomes
+    /// a copy of that creature", Vesuvan Shapeshifter).
+    pub(crate) fn limits_duration(&self) -> bool {
+        use crate::procedures::Procedure;
+        matches!(&self.effect, Effect::Procedure(p) if matches!(**p, Procedure::CopyEffectLasts(_)))
+    }
+}
+
 /// `Filter::Custom` name: an object other than the current targets of the spell an
 /// ability triggered on that the spell could target, as each of its targets ("if you
 /// control one or more other creatures that spell could target", CR 115.9, 707.10e).
@@ -542,18 +551,20 @@ pub fn token_copy_sources(g: &mut Game, sel: &Sel, ctx: &mut Ctx) -> Vec<ObjectI
     if !matches!(sel, Sel::Var(_)) {
         return objs;
     }
-    objs.into_iter()
-        .map(|o| match g.obj(o).prev {
-            Some(p)
-                if g.obj(o).zone != Zone::Battlefield
-                    && !g.is_live(p)
-                    && g.obj(p).zone == Zone::Battlefield =>
-            {
-                p
-            }
-            _ => o,
-        })
-        .collect()
+    let mut sources = Vec::new();
+    for o in objs {
+        let left = g.obj(o).prev.filter(|p| {
+            g.obj(o).zone != Zone::Battlefield
+                && !g.is_live(*p)
+                && g.obj(*p).zone == Zone::Battlefield
+        });
+        match left {
+            // Each card of a melded or merged permanent was that one permanent.
+            Some(p) if sources.contains(&p) => {}
+            _ => sources.push(left.unwrap_or(o)),
+        }
+    }
+    sources
 }
 
 /// Creates a copy of a card as an object of kind `CardCopy` in `zone`.

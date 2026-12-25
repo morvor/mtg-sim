@@ -64,11 +64,13 @@ impl Game {
             ctx.only_started = false;
         }
         let asking = crate::prompts::begin(self, e, ctx);
+        let objects = self.objects.len();
         if crate::trigger_timing::is_sequencing(e) {
             self.exec_effect(e, ctx);
         } else {
             self.atomically(|g| g.exec_effect(e, ctx));
         }
+        crate::merge::note_left(self, objects, ctx);
         self.asking = asking;
         self.current_link = prev_link;
     }
@@ -2556,6 +2558,8 @@ impl Game {
                     Some(v) => v.iter().map(|(o, _)| *o).collect(),
                     None => self.resolve_objects(what, ctx),
                 };
+                // A card put into a hidden zone can't be found (CR 400.7j).
+                objs.retain(|o| self.obj(*o).stand_in.is_none());
                 // Casting several of them: the player chooses the order in which they're
                 // cast (rulings of Dance with Calamity, Mizzix's Mastery, ...), then
                 // whether to cast each in turn.
@@ -3172,6 +3176,8 @@ impl Game {
                 let mut cands: Vec<ObjectId> = self
                     .objects_matching(filter, ctx)
                     .into_iter()
+                    // (Not a card put into a hidden zone, CR 400.7j.)
+                    .filter(|o| self.obj(*o).stand_in.is_none())
                     .filter(|o| !crate::zones::changing_zones_with_entering(self, *o))
                     // "Return a creature card and a land card from your graveyard to your
                     // hand": two cards.
@@ -3328,7 +3334,9 @@ impl Game {
     /// CR 400.7e: an ability that triggers when an object moves from one zone to another
     /// can find the new object it became in the zone it moved to, if that zone is public
     /// ("When ~ dies, return it to its owner's hand"). Information about the object (its
-    /// power, etc.) still uses last known information, via `eval_sel`.
+    /// power, etc.) still uses last known information, via `eval_sel`. A merged permanent that
+    /// was a token is found though that has ceased to exist: the cards it had are there still
+    /// (CR 731.3c, [`crate::merge::found_objects`]).
     pub(crate) fn follow_zone_change_trigger_object(&self, e: Entity, ctx: &Ctx) -> Entity {
         let Entity::Object(id) = e else {
             return e;
@@ -3341,11 +3349,11 @@ impl Game {
         };
         match (ev.lki, ev.object) {
             (Some(old), Some(new)) if old == id && new != id => {
-                let public = !matches!(
-                    self.obj(new).zone,
-                    Zone::Hand(_) | Zone::Library(_) | Zone::Outside(_) | Zone::Nowhere
-                );
-                if public {
+                let o = self.obj(new);
+                let merged = self.merges.left_together.contains_key(&new);
+                let ceased = o.ceased_in.filter(|_| merged);
+                let zone = ceased.map_or(o.zone, |z| Zone::of_kind(z, o.owner));
+                if zone.is_public() && zone != Zone::Nowhere {
                     Entity::Object(new)
                 } else {
                     e

@@ -54,7 +54,9 @@ pub fn recruit(g: &mut Game, p: PlayerId, ctx: &Ctx) -> bool {
     let mut nonland = false;
     for c in pick {
         let is_land = g.obj(c).chars.is_land();
-        if g.discard(p, c, ctx.source).is_some() && !is_land {
+        // (Undefined characteristics: not a nonland card, CR 701.9c.)
+        let discarded = g.discard(p, c, ctx.source);
+        if discarded.is_some_and(|d| !crate::discard_rules::is_undefined(g, d)) && !is_land {
             nonland = true;
         }
     }
