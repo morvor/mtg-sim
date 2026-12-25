@@ -2,8 +2,9 @@
 
 An independent check (item `other-engines-spot-check`), run Dec 25 on start commit **dcf4e311**, of the tests that item
 `other-engines-bugs-1` wrote for bugs other Magic programs had (`docs/other-engines/index.tsv`): part 1, 70 tests for gorge-compliance's
-list of XMage's and Forge's bugs, and part 2, 280 tests for Magic Online's patch notes. Each test was read blind: the reader first wrote
-down, from the row and its source's note alone, what the engine must do and by which rules, and only then opened the test.
+list of XMage's and Forge's bugs, and part 2, 280 tests for Magic Online's patch notes. Each test but one, which has no row of its own, was
+read blind: the reader first wrote down, from the row and its source's note alone, what the engine must do and by which rules, and only then
+opened the test.
 
 **Result:**
 - **Error rate of the blind sample:** 8 of 88 tests had a clear error, 9.1% (95% interval 4.0–17.1%). Part 2: 7 of 60, 11.7%
@@ -41,13 +42,13 @@ The intervals are exact (Clopper-Pearson, two-sided). A reader's *weak* went fur
 they took all that the card says for the claim. In turn the auditor called some loose citations clear errors that they called weak. So the
 first two columns of errors can't be compared line by line, but the errors behind them are all corrected.
 
-| Kind of error, by its main one | Clear, all 350 | Weak, all 350 |
-|---|---:|---:|
-| a citation the test doesn't exercise | 14 | 55 |
-| an assertion that can't fail | 10 | 0 |
-| a situation that isn't the note's | 3 | 4 |
-| a claim of the note left unasserted | 2 | 49 |
-| a wrong rule | 0 | 0 |
+| Kind of error, by its main one | Clear, first sample of 88 | 95% interval | Clear, all 350 | Weak, all 350 |
+|---|---:|---|---:|---:|
+| a citation the test doesn't exercise | 4 (4.5%) | 1.3–11.2% | 14 | 55 |
+| an assertion that can't fail | 2 (2.3%) | 0.3–8.0% | 10 | 0 |
+| a situation that isn't the note's | 1 (1.1%) | 0–6.2% | 3 | 4 |
+| a claim of the note left unasserted | 1 (1.1%) | 0–6.2% | 2 | 49 |
+| a wrong rule | 0 | 0–4.1% | 0 | 0 |
 
 (Six tests were found weak twice, after a first correction. Three of the 14 also leave a claim unasserted.)
 
@@ -175,7 +176,6 @@ rows with a clear error, and one plays the note about The Myriad Pools. They fou
    - *Tests:* `mtg-api`'s `hidden_info.rs`: `goblin_games_numbers_are_hidden_until_every_player_has_chosen`,
      `both_creatures_each_player_chose_for_call_to_the_void_are_told` and
      `the_toymakers_trap_number_is_hidden_from_the_guesser_until_revealed`.
-
 7. **A player controlling another player wasn't shown that player's secret choices.** Whoever controls the player who chose an opponent for
    Stalking Leonin makes their decisions and sees their hand, but was told only that a choice had been made. What the controlled player may see, their
    controller may too (724.4).
