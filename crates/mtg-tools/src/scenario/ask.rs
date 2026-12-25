@@ -277,8 +277,10 @@ fn known_as(
     }
     if o.kind == ObjKind::StackAbility {
         let (t, src) = text::stack_object(g, id);
+        // ("Stack ability": any ability on the stack.)
         return !name.is_empty()
-            && (name.eq_ignore_ascii_case(&src)
+            && (name == "stack ability"
+                || name.eq_ignore_ascii_case(&src)
                 || text::fit(&text::plain(name, &[&src]), &text::plain(&t, &[&src])) >= 80
                 || text::printed_for(g, id, name));
     }
@@ -717,6 +719,18 @@ impl Script {
                 return true;
             }
         }
+        // So does naming the permanent to sacrifice.
+        if prompt.starts_with("You may sacrifice ") {
+            if let Some(Say::Pick(v)) = self.queue(p, Which::Choices).first().cloned() {
+                let mine = |o: &ObjectId| g.obj(*o).controller == p;
+                let own: Vec<Entity> = (g.battlefield.iter().copied().filter(mine))
+                    .map(Entity::Object)
+                    .collect();
+                if !self.resolve(g, &v, &own, &[]).is_empty() {
+                    return true;
+                }
+            }
+        }
         match self.queue(p, Which::Choices).first().cloned() {
             Some(s @ (Say::Yes | Say::No)) => {
                 self.queue(p, Which::Choices).remove(0);
@@ -797,26 +811,37 @@ impl Script {
                     let once = |t: &str| t.contains("hasn't been chosen");
                     once(&t) || once(&g.obj(s).chars.rules_text)
                 });
+                // (Those left without a target still count.)
+                let left_modes: Vec<usize> = match source_of(d) {
+                    Some(s) if left => (0..modes.len())
+                        .filter(|i| available.contains(i) || not_chosen_yet(g, s, *i))
+                        .collect(),
+                    _ => vec![],
+                };
                 while let Some(s) = self.queue(p, Which::Modes).first().cloned() {
                     match s {
                         Say::Number(n) if n >= 1 && n as usize <= modes.len() => {
                             self.queue(p, Which::Modes).remove(0);
                             let n = n as usize - 1;
                             picked.push(match left {
-                                true => available.get(n).copied().unwrap_or(n),
+                                true => left_modes.get(n).copied().unwrap_or(n),
                                 false => n,
                             });
                         }
                         Say::Stop => {
                             self.queue(p, Which::Modes).remove(0);
+                            if picked.is_empty() && *min == 0 {
+                                return Answer::Indices(vec![]);
+                            }
                             break;
                         }
                         _ => break,
                     }
                     if picked.len() as u32 >= *max {
-                        // ("And no more", when there can't be more.)
+                        // ("And no more", when there can't be more. After the one mode of
+                        // "choose one" it's about the next question.)
                         let q = self.queue(p, Which::Modes);
-                        q.drain(..usize::from(q.first() == Some(&Say::Stop)));
+                        q.drain(..usize::from(*max > 1 && q.first() == Some(&Say::Stop)));
                         break;
                     }
                 }
@@ -945,8 +970,27 @@ impl Script {
                         }
                         return Answer::Index(match said {
                             Some(Say::No) => mana.unwrap_or(either),
+                            None if g.player(p).life < 2 => either,
                             _ => life,
                         });
+                    }
+                }
+                // How much mana of each color, in the order they're listed.
+                if prompt == "Choose mana type" && options.len() > 1 {
+                    let q = self.queue(p, Which::Choices);
+                    let amounts = q.iter().take(options.len());
+                    let n = amounts.take_while(|s| matches!(s, Say::Number(_))).count();
+                    let some = |s: &Say| matches!(s, Say::Number(x) if *x > 0);
+                    if let Some(i) = q[..n].iter().position(some) {
+                        if let Say::Number(x) = &mut q[i] {
+                            *x -= 1;
+                        }
+                        if !q[..n].iter().any(some) {
+                            // ("And no more", if not all were said.)
+                            let stop = n < options.len() && q.get(n) == Some(&Say::Stop);
+                            q.drain(..n + usize::from(stop));
+                        }
+                        return Answer::Index(i);
                     }
                 }
                 // The scenario sets whether the flip is won, not what is called.
@@ -1087,14 +1131,10 @@ impl Script {
                     return Answer::Bool(false);
                 }
                 // What happens to who says no, and may be declined too ("Pay {B}? If you
-                // don't, counter that spell unless you pay {3}"): other engines ask once. (Unless
-                // the next answer is a yes: that one is to a question of its own.)
+                // don't, counter that spell unless you pay {3}"): other engines ask once.
                 let now = (p, *source, g.turn.number, g.turn.step);
                 let before = self.declined.take();
-                let next = self.queue(p, Which::Choices).first().cloned();
-                if before.is_some_and(|(p, s, n, t, q)| (p, s, n, t) == now && q != *prompt)
-                    && next != Some(Say::Yes)
-                {
+                if before.is_some_and(|(p, s, n, t, q)| (p, s, n, t) == now && q != *prompt) {
                     self.note(g, p, format!("not answered: {prompt}"));
                     return Answer::Bool(false);
                 }
@@ -1140,7 +1180,7 @@ impl Script {
                         &self.queue(p, Which::Targets)[..],
                         [Say::Stop, Say::Pick(_), ..]
                     )
-                    && after_another_target(g, *source, text)
+                    && (after_another_target(g, *source, text) || passed_over(g, p, text))
                 {
                     let q = self.queue(p, Which::Targets);
                     let stop = q.remove(0);
@@ -1227,14 +1267,44 @@ impl Script {
                 };
                 let named = matches!(self.queue(p, Which::Choices).first(), Some(Say::Pick(_)));
                 // (Cards looked for or looked at, which other engines have for targets.)
-                let looked = prompt.starts_with("Search:") || prompt.contains("from among them");
+                let looked = prompt.starts_with("Search:")
+                    || prompt.contains("from among them")
+                    || prompt == "Tap creatures to convoke";
+                // ("Exile a card": yes. "From your hand?": yes, or no for the graveyard. Then
+                // which.)
+                let there: Vec<Entity>;
+                let mut candidates = candidates;
+                if prompt.contains(" your hand or graveyard") {
+                    let q = self.queue(p, Which::Choices);
+                    if let [said @ (Say::Yes | Say::No), Say::Pick(n), ..] = &q[..] {
+                        let (hand, n) = (matches!(said, Say::Yes), n.clone());
+                        let of = |e: &&Entity| match e {
+                            Entity::Object(o) => matches!(g.obj(*o).zone, Zone::Hand(_)) == hand,
+                            _ => false,
+                        };
+                        there = candidates.iter().filter(of).copied().collect();
+                        if !self.resolve(g, &n, &there, &[]).is_empty() {
+                            self.queue(p, Which::Choices).remove(0);
+                            candidates = &there;
+                        }
+                    }
+                }
                 let target = matches!(self.queue(p, Which::Targets).first(), Some(Say::Pick(_)));
                 let naming = std::mem::take(&mut self.naming);
                 let first = match (looked || naming) && target {
                     true => Which::Targets,
                     false => Which::Choices,
                 };
-                match self.pick_which(g, p, candidates, (*min, max), first, again, prompt) {
+                // (A yes or a no isn't about which creatures to tap.)
+                let next = self.queue(p, Which::Choices).first();
+                let taps =
+                    prompt == "Tap creatures to convoke" || prompt == "Tap artifacts to improvise";
+                let other = taps && matches!(next, Some(Say::Yes | Say::No));
+                let which = match other {
+                    true => None,
+                    false => self.pick_which(g, p, candidates, (*min, max), first, again, prompt),
+                };
+                match which {
                     Some(v) => {
                         // ("That one", "yes": and then what the spell itself asks.)
                         let yes_no = |s: &Say| matches!(s, Say::Yes | Say::No);
@@ -1262,7 +1332,8 @@ impl Script {
                         }
                         // Paying less mana with cards isn't what a player gains by.
                         let free = prompt.contains("without paying");
-                        let pays = prompt.contains("delve") || prompt.contains("cost") && !free;
+                        let pays =
+                            taps || prompt.contains("delve") || prompt.contains("cost") && !free;
                         if !strict && prompt.starts_with("Untap up to ") {
                             let mine = |e: &&Entity| match e {
                                 Entity::Object(o) => g.obj(*o).controller == p,
@@ -1485,7 +1556,12 @@ impl Script {
             };
             let from: Vec<Entity> = options.iter().map(|(o, _)| Entity::Object(*o)).collect();
             let used: Vec<Entity> = out.iter().map(|(o, _)| Entity::Object(*o)).collect();
-            let found = self.resolve(g, std::slice::from_ref(attacker), &from, &used);
+            // ("Memnite:1" is the second one, whether or not the first attacks too.)
+            let mut found = self.resolve(g, std::slice::from_ref(attacker), &from, &[]);
+            found.retain(|e| !used.contains(e));
+            if found.is_empty() {
+                found = self.resolve(g, std::slice::from_ref(attacker), &from, &used);
+            }
             let at = found.first().and_then(|e| {
                 let (o, targets) = options.iter().find(|(o, _)| Entity::Object(*o) == *e)?;
                 let t = targets.iter().find(|t| match defender {
@@ -1504,7 +1580,31 @@ impl Script {
         self.players[p.idx()].acts = keep;
         self.unpaid(g, p, &mut out);
         self.declared = Some(Declared::Attackers(p, out.clone()));
-        Answer::Attackers(allowed(g, options, out))
+        let mut all = allowed(g, options, out.clone());
+        // Creatures that have to attack without being named: whom, as the player's next
+        // answers say ("defender for the goaded creature").
+        for i in 0..all.len() {
+            let a = all[i].0;
+            if out.iter().any(|(o, _)| *o == a) {
+                continue;
+            }
+            let Some((_, targets)) = options.iter().find(|(o, _)| *o == a) else {
+                continue;
+            };
+            let Some(Say::Pick(n)) = self.queue(p, Which::Targets).first().cloned() else {
+                break;
+            };
+            let Some(t) = self.resolve(g, &n, targets, &[]).first().copied() else {
+                break;
+            };
+            let mut v = all.clone();
+            v[i].1 = t;
+            if mtg_engine::combat::attack_declaration_legal(g, options, &v) {
+                self.queue(p, Which::Targets).remove(0);
+                all = v;
+            }
+        }
+        Answer::Attackers(all)
     }
 
     /// Attacking for a cost (Ghostly Prison) is declaring it, for the engine; other engines
@@ -1562,7 +1662,9 @@ impl Script {
                 .copied()
                 .filter(|e| !out.iter().any(|(b, _)| Entity::Object(*b) == *e))
                 .collect();
-            let mut b = self.resolve(g, std::slice::from_ref(blocker), &unused, &[]);
+            let nth = self.resolve(g, std::slice::from_ref(blocker), &bs, &[]);
+            let mut b: Vec<Entity> = nth.into_iter().filter(|e| unused.contains(e)).collect();
+            b.extend(self.resolve(g, std::slice::from_ref(blocker), &unused, &[]));
             b.extend(self.resolve(g, std::slice::from_ref(blocker), &bs, &[]));
             let pair = b.iter().find_map(|b| match (b, a.first()) {
                 (Entity::Object(b), Some(Entity::Object(a))) if can(b, a) => Some((*b, *a)),
@@ -1594,7 +1696,7 @@ fn allowed(
     }
     let reqs = mtg_engine::combat::attack_requirements(g);
     let (_, required) = mtg_engine::combat::best_attack(g, options, &reqs);
-    for n in (1..=said.len()).rev() {
+    for n in (0..=said.len()).rev() {
         let mut v = said[..n].to_vec();
         if n < said.len() && legal(&v) {
             return v;
@@ -1710,14 +1812,44 @@ fn likely(g: &Game, p: PlayerId, d: &Decision, from: &[Entity]) -> Entity {
 /// Whether the text of the spell or ability `id` has a "target" before `text`, one of its own.
 fn after_another_target(g: &Game, id: ObjectId, text: &str) -> bool {
     let of = text::printed(g, id).to_lowercase();
-    let before = of.split_once(&text.to_lowercase());
+    // By its beginning, as the text may say the rest for several targets at once ("up to one
+    // target instant card and/or up to one target sorcery card ... each with ...").
+    let mut part = text.to_lowercase();
+    while !of.contains(&part) {
+        match part.rsplit_once(' ') {
+            Some((p, _)) if p.contains("target ") => part = p.to_string(),
+            _ => return false,
+        }
+    }
+    let before = of.split_once(&part);
     before.is_some_and(|(b, _)| b.contains("target "))
+}
+
+/// Whether a target chosen for each opponent ("... (for P2)") is asked for after opponents who
+/// had nothing to choose from: they come before that one in turn order after `p`.
+fn passed_over(g: &Game, p: PlayerId, text: &str) -> bool {
+    let of = |q: &PlayerId| text.ends_with(&format!("(for {q})"));
+    let n = g.players.len();
+    (1..n)
+        .map(|k| PlayerId(((p.idx() + k) % n) as u8))
+        .find(|q| g.player(*q).in_game() && g.are_opponents(p, *q))
+        .is_some_and(|first| !of(&first) && text.contains("(for P"))
 }
 
 /// What a player with nothing said about it copies: the first of the greatest mana value.
 fn best_to_copy(g: &Game, from: &[Entity]) -> Option<Entity> {
     let value = |e: &&Entity| e.object().map_or(0, |o| g.mana_value_of(o));
     from.iter().rev().max_by_key(value).copied()
+}
+
+/// Whether mode `i` of the ability `id` on the stack, whose modes can be chosen once each (or
+/// once each turn), hasn't been.
+fn not_chosen_yet(g: &Game, id: ObjectId, i: usize) -> bool {
+    let this_turn = [text::stack_object(g, id).0, text::printed(g, id)]
+        .iter()
+        .any(|t| t.contains("chosen this turn"));
+    let chooser = mtg_engine::ability::ModeChooser::Unchosen { this_turn };
+    mtg_engine::modal_history::may_choose(g, (id, None), &chooser, i)
 }
 
 /// Which of two options accepts what's offered: another cost than the usual one, going under

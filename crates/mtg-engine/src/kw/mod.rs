@@ -1729,11 +1729,69 @@ pub fn payable_otherwise(
     method: &CastMethod,
     cost: &mut Cost,
 ) {
+    if let Some(c) = with_twos_as_generic(g, p, card, chars, method, cost) {
+        *cost = c;
+    }
+    pay_otherwise(g, p, card, chars, method, cost);
+}
+
+/// [`payable_otherwise`] with the halves of `cost`'s hybrid symbols as they are.
+fn pay_otherwise(
+    g: &Game,
+    p: PlayerId,
+    card: ObjectId,
+    chars: &Characteristics,
+    method: &CastMethod,
+    cost: &mut Cost,
+) {
     for kw in &distinct_kinds(chars) {
         for r in impls_for(kw.kind) {
             r.payable_otherwise(g, p, card, chars, kw, method, cost);
         }
     }
+}
+
+/// A {2/W} may be announced as {2}, which is generic mana (CR 107.4e, 601.2b): convoke,
+/// improvise, delve and assist can pay for it, whatever the colors of what's tapped. `cost`
+/// with as few of those symbols as possible announced so that it can be paid with the
+/// keywords' help; `None` if none needs to be, or if that doesn't help.
+pub(crate) fn with_twos_as_generic(
+    g: &Game,
+    p: PlayerId,
+    card: ObjectId,
+    chars: &Characteristics,
+    method: &CastMethod,
+    cost: &Cost,
+) -> Option<Cost> {
+    use crate::mana::ManaSymbol;
+    let m = cost.mana.as_ref()?;
+    let twos: Vec<usize> = (0..m.symbols.len())
+        .filter(|i| matches!(m.symbols[*i], ManaSymbol::TwoHybrid(_)))
+        .collect();
+    if twos.is_empty() {
+        return None;
+    }
+    let payable = |c: &Cost| {
+        let mut c = c.clone();
+        pay_otherwise(g, p, card, chars, method, &mut c);
+        g.can_pay_cost_optimistic(p, &c, Some(card), chars)
+    };
+    // (No card has more than five of them.)
+    let mut ways: Vec<u32> = (0..1u32 << twos.len().min(8)).collect();
+    ways.sort_by_key(|w| w.count_ones());
+    let announced = |w: u32| {
+        let mut c = cost.clone();
+        if let Some(m) = c.mana.as_mut() {
+            for (k, i) in twos.iter().enumerate() {
+                if w >> k.min(31) & 1 == 1 {
+                    m.symbols[*i] = ManaSymbol::Generic(2);
+                }
+            }
+        }
+        c
+    };
+    let c = ways.into_iter().map(announced).find(payable)?;
+    (c.mana != cost.mana).then_some(c)
 }
 
 /// How the spell on the stack was cast.

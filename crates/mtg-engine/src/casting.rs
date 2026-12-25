@@ -3083,6 +3083,10 @@ impl Game {
         // CR 118.13a: how symbols that can be paid in more than one way will be paid.
         let mana_as_life =
             crate::cost_rules::choose_payment_ways_for(self, p, Some(id), Some(id), &mut total);
+        // (A {2/W} left open is paid as {2} if the spell can only be paid for so.)
+        if let Some(c) = crate::kw::with_twos_as_generic(self, p, id, &chars, &opt.method, &total) {
+            total = c;
+        }
         // CR 601.2f: a minimum total cost (Trinisphere) applies after the increases and
         // reductions, to the mana announced (the ways of paying are announced before the
         // total cost is determined, CR 118.13a).

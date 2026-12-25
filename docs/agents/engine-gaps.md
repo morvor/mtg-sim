@@ -2858,9 +2858,6 @@ Found by its review; all pre-existing.
   `kw/harmonize.rs`, applied after the halves are announced) and "its mana cost reduced by {2}" (Flash with Magmablood
   Archaic and {R}{R}: can't be paid; `mana_abilities.rs` `mana_cost_to_pay_less`). Both should try each half, as
   `hybrid_halves::reduced` does for the other reductions.
-- **Improvise, delve and assist can't pay the generic half of a monocolored hybrid symbol** (S; 107.4e, 702.126a, 702.66a):
-  Spectral Procession with Inspiring Statuary, two artifacts and two Plains, and Flame Javelin with Teval, Arbiter of
-  Virtue, two cards in the graveyard and two Mountains aren't offered. Convoke can.
 - **The greatest X offered for Atalya, Samite Master** ("Spend only white mana on X.") counts all the mana available (S):
   an ability with another choice of X can fail and be reversed (register `default-numbers`).
 - **The costs reference activates mana abilities for a cost without mana** (S; clean-room: `crates/mtg-costs-ref/src/pay.rs`
@@ -3025,9 +3022,6 @@ Two errors in Grand Melee, both older than the item, that its review found by re
 
 ## Left by xmage-tests-1 (Dec 24)
 
-- **A spell only an opponent's mana could pay for isn't listed as castable with assist** (S; 702.132a, 601.2h). `kw/assist.rs` counts only teammates' mana when it says what can be cast, since an
-  opponent pays nothing by default, so a player whose opponent would agree to pay can't start casting it. Listing it means offering a cast that may have to be reversed (734.1), which
-  `legal_actions` avoids elsewhere: decide that first. XMage's `AlternateManaPaymentNonOwnerControllerTest#test_AssistCountsOpponentsManaForStolenSpell_PlayOfTheGame` plays it with Play of the Game.
 - **The number of tokens one effect creates isn't bounded** (S; found by reading `create_tokens`, not played): with thirty Doubling Seasons one token becomes 2^30, which exhausts the memory. Mana made at
   once is bounded since this item's review (`mana-made-at-once-capped`); tokens want the same, with a provisional entry of its own, or a count kept instead of an object for each.
 - **What triggers when a player activates an ability can't see which mana ability it was** (S-M; 602.2, 605.3): `Event::AbilityActivated` has no ability for one, so "or activate an ability with {X} in its
@@ -3217,3 +3211,8 @@ Both compile and do the wrong thing. Found by compiling made-up texts (`mtg-tool
   priority first, so with two energy counters, Servant of the Conduit and a Forest, Grizzly Bears isn't listed, and the greatest X leaves their
   mana out. The planner needs a player's energy as it has their life (`ManaSource::life`, `Planner::affordable`, `Planner::capacity_of`), less
   what the rest of the cost pays (Demon of Dark Schemes' "{2}{B}, Pay {E}{E}{E}{E}").
+
+## Left by the review of xmage-tests-2, part 2 (Dec 25): two rare points about draws
+
+- **Scion of Halaster between two Notion Thieves** (XS): with a Notion Thief on each side, a player's Scion ability is lost if the opponent's Thief applies first.
+- **Reed Richards's first draw dredged** (XS; a judgment call without a register entry): if the draw-step draw he would replace is dredged instead, later draws that turn give one card, not four.
