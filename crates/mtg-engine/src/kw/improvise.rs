@@ -26,14 +26,6 @@ fn candidates(g: &Game, p: PlayerId) -> Vec<ObjectId> {
         .collect()
 }
 
-fn has_mana_ability(g: &Game, id: ObjectId) -> bool {
-    g.obj(id)
-        .chars
-        .abilities
-        .iter()
-        .any(|a| matches!(&a.kind, AbilityKind::Activated(x) if x.is_mana_ability))
-}
-
 /// The one permanent that gives `spell` improvise, if only one does: the spell needs it until
 /// its total cost is paid.
 fn only_granter(g: &Game, p: PlayerId, spell: ObjectId) -> Option<ObjectId> {
@@ -48,9 +40,10 @@ fn only_granter(g: &Game, p: PlayerId, spell: ObjectId) -> Option<ObjectId> {
 
 /// The default choice: no artifacts if the mana can be paid otherwise; else artifacts
 /// (preferring ones that can't pay for the spell another way: the only one that gives it
-/// improvise, which no mana ability can sacrifice, then those without mana abilities) until
-/// the rest can be paid ([`payable_once_tapped`], `strictly` or not), or as many of them as
-/// leave one that can. `Err` if there's none: as many as may be tapped.
+/// improvise, which no mana ability can sacrifice, then those that couldn't be tapped or
+/// sacrificed for their own mana now) until the rest can be paid ([`payable_once_tapped`],
+/// `strictly` or not), or as many of them as leave one that can. `Err` if there's none: as many
+/// as may be tapped.
 fn default_choice(
     g: &Game,
     p: PlayerId,
@@ -62,7 +55,8 @@ fn default_choice(
     let generic = cost.mana.as_ref().map_or(0, |m| m.generic_amount());
     let granter = only_granter(g, p, spell);
     let mut order = cands.to_vec();
-    order.sort_by_key(|c| (Some(*c) != granter, has_mana_ability(g, *c)));
+    let for_mana = crate::mana_abilities::used_up_for_mana(g, p);
+    order.sort_by_key(|c| (Some(*c) != granter, for_mana.contains(c)));
     // The artifacts in `set` tapped: no mana ability may then tap, sacrifice or exile them
     // (CR 601.2g–h, `convoke::payable_once_tapped`).
     let payable = |set: &[ObjectId]| {

@@ -168,12 +168,12 @@ fn mana_abilities_that_cost_energy_pay_while_there_is_energy() {
         energy(&mut t, e);
         let spell = t.hand(P0, colored);
         if colored == "Counterspell" {
-            let bears = t.hand(P0, "Lightning Bolt");
+            let bolt = t.hand(P0, "Lightning Bolt");
             supported("Lightning Bolt");
             // Something to counter, paid for by hand.
             let mountain = t.lands(P0, "Mountain", 1)[0];
             t.activate(P0, mountain, 0, &[]).unwrap();
-            t.cast(P0, bears).target(P1).go();
+            t.cast(P0, bolt).target(P1).go();
         }
         assert_eq!(
             can_cast(&mut t, P0, spell, CastMethod::Normal),
@@ -297,11 +297,12 @@ fn a_mana_ability_that_collects_evidence_pays() {
 }
 
 /// Icatian Store: "{T}, Remove any number of storage counters from this land: Add {W} for each
-/// storage counter removed this way." The player chooses how many (107.3a: a number to announce);
-/// such abilities, and those with X in their cost, weren't used to pay.
+/// storage counter removed this way." The player chooses how many (107.1c) and announces it as they
+/// activate the ability (601.2b, 602.2b), as X is in another cost (107.3a). Such abilities, and
+/// those with X in their cost, weren't used to pay.
 #[test]
 fn a_mana_ability_with_x_in_its_cost_pays() {
-    cr!("107.3a", "118.3", "601.2g", "602.2b", "605.3a");
+    cr!("107.1c", "107.3a", "118.3", "601.2b", "601.2g", "602.2b", "605.3a");
     interp!("automatic-mana-payment");
     supported("Savannah Lions"); // {W}
     supported("Serra Angel"); // {3}{W}{W}
@@ -452,8 +453,8 @@ fn what_spells_and_abilities_cant_target_is_judged_before_theyre_on_the_stack() 
         let wand = the(&t, "Wand of Ith");
         assert_eq!(listed(&mut t, wand, "Target player"), !talks);
     }
-    // Volatile Stormdrake: "hexproof from activated and triggered abilities". Prodigal Pyromancer
-    // can't target it, Shock can.
+    // Volatile Stormdrake: "hexproof from activated and triggered abilities". Royal Assassin can't
+    // target it, Shock can.
     supported("Volatile Stormdrake");
     supported("Royal Assassin");
     let mut t = main_phase(&["Royal Assassin"], &["Mountain"]);
@@ -518,10 +519,10 @@ fn a_mana_ability_that_untaps_an_opponents_land_pays() {
 /// Wax // Wane: Wax, {G}, "Target creature gets +2/+2 until end of turn."; Wane, {W}. Only the
 /// half being cast is put onto the stack and has characteristics there (709.3a–b), so Wax can
 /// target Black Knight (protection from white, 702.16b), whatever color the card is in a hand
-/// (709.4c), and not a creature with protection from green.
+/// (709.4b), and not a creature with protection from green.
 #[test]
 fn a_half_of_a_split_card_is_judged_by_its_own_color() {
-    cr!("601.2c", "702.16b", "709.3a", "709.3b", "709.4c");
+    cr!("601.2c", "702.16b", "709.3a", "709.3b", "709.4b");
     supported("Wax // Wane");
     for (creature, ok) in [
         ("Black Knight", true),

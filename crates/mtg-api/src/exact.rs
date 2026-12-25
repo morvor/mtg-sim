@@ -844,10 +844,14 @@ fn simple_targets_exist(g: &Game, p: PlayerId, text: &str) -> Option<bool> {
         next.is_some_and(|n| KINDS.iter().any(|k| n.starts_with(k)))
     };
     // "Creatures can't be the targets of spells." (Dense Foliage), of something there or of a spell
-    // that has resolved: whether that's all of them isn't worked out.
-    if public_texts(g)
-        .iter()
-        .any(|t| t.contains("can't be the target") || t.contains("can't be targeted"))
+    // that has resolved: whether that's all of them isn't worked out. (The reminder text of
+    // hexproof and shroud, "It can't be the target of spells or abilities.", isn't meant:
+    // `simple_target_exists` knows those keywords.)
+    let forbids = |t: &String| {
+        let t = mtg_engine::oracle::strip_reminder(t);
+        t.contains("can't be the target") || t.contains("can't be targeted")
+    };
+    if public_texts(g).iter().any(forbids)
         || format!("{:?}", g.rule_effects).contains("CantBeTargeted")
     {
         return None;

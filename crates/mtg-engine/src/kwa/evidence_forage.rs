@@ -99,14 +99,29 @@ fn least_evidence(g: &Game, cards: &[ObjectId], n: u32) -> Vec<ObjectId> {
     least.map_or(Vec::new(), |(_, cards)| cards.clone())
 }
 
-/// The cards of `cards` that collecting evidence N could take: as few as there can be, and those
-/// with the least total mana value. None if there aren't enough.
+/// How many sets of cards that share none [`evidence_ways`] looks for.
+const SETS_APART: usize = 3;
+
+/// Sets of the cards of `cards` that collecting evidence N could take, for a payment to choose
+/// from: as few as there can be, and those with the least total mana value; and the same of the
+/// cards these leave, for other evidence that has to be collected too (another Cryptex's, or
+/// that of the cost being paid). None if there aren't enough.
 pub(crate) fn evidence_ways(g: &Game, cards: &[ObjectId], n: u32) -> Vec<Vec<ObjectId>> {
-    if total_mana_value(g, cards) < n {
-        return Vec::new();
+    let mut ways: Vec<Vec<ObjectId>> = Vec::new();
+    for of in [fewest_cards, least_evidence] {
+        let mut left = cards.to_vec();
+        for _ in 0..SETS_APART {
+            if total_mana_value(g, &left) < n {
+                break;
+            }
+            let mut way = of(g, &left, n);
+            left.retain(|c| !way.contains(c));
+            way.sort();
+            if !ways.contains(&way) {
+                ways.push(way);
+            }
+        }
     }
-    let mut ways = vec![fewest_cards(g, cards, n), least_evidence(g, cards, n)];
-    ways.iter_mut().for_each(|w| w.sort());
     ways
 }
 

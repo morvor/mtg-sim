@@ -29,7 +29,7 @@ use crate::game::Game;
 use crate::keywords::KeywordKind;
 use crate::kwa::evidence_forage::{enough_evidence, foods};
 use crate::mana::{CostNeed, FedToDelve, ManaCost, ManaSymbol, SpendContext};
-use crate::mana_abilities::{needs_met, plan_payment_by};
+use crate::mana_abilities::{cards_with_mana_abilities, needs_met, plan_payment_by};
 use crate::object::{Characteristics, FaceState, GameObject, Zone};
 use crate::replacement::{EtbInfo, MoveEv, ReplEvent};
 use crate::rule_statics::payment::CostOf;
@@ -246,7 +246,10 @@ impl Takes {
         if !out.evidence.0.is_empty() {
             let of_value = |c: ObjectId| (g.mana_value_of(c), c);
             out.evidence.1 = cards(&Filter::Card).into_iter().map(of_value).collect();
-            out.evidence.1.sort_by_key(|(n, _)| std::cmp::Reverse(*n));
+            // (Of two alike, not one that could make mana, Jack-o'-Lantern.)
+            let makes_mana = |c: &ObjectId| cards_with_mana_abilities(g, p).any(|o| o.id == *c);
+            let order = |(n, c): &(u32, ObjectId)| (std::cmp::Reverse(*n), makes_mana(c));
+            out.evidence.1.sort_by_cached_key(order);
         }
         let own_card = out
             .exiles

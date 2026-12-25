@@ -266,14 +266,6 @@ fn colors_of(g: &Game, ids: &[ObjectId]) -> Vec<ColorSet> {
     ids.iter().map(|c| g.obj(*c).chars.colors).collect()
 }
 
-fn has_mana_ability(g: &Game, id: ObjectId) -> bool {
-    g.obj(id)
-        .chars
-        .abilities
-        .iter()
-        .any(|a| matches!(&a.kind, AbilityKind::Activated(x) if x.is_mana_ability))
-}
-
 /// Whether the total cost `cost` of `spell` could still be paid once the permanents
 /// `tapped` are tapped for it with the keyword `by` (convoke, improvise): they're tapped as
 /// the total cost is paid, after the mana abilities are activated (CR 601.2g–h), so no mana
@@ -338,9 +330,10 @@ pub(crate) fn sets<'a>(
 }
 
 /// The default choice: no creatures if the mana can be paid otherwise; else creatures
-/// (preferring ones without mana abilities) until the rest of the total cost `cost` can be
-/// paid ([`payable_once_tapped`], `strictly` or not), or as many of them as leave one that
-/// can. `Err` if there's none: all the creatures that pay something.
+/// (first those that couldn't be tapped for mana now, as one that came under its controller's
+/// control this turn can't) until the rest of the total cost `cost` can be paid
+/// ([`payable_once_tapped`], `strictly` or not), or as many as leave one that can. `Err` if
+/// there's none: all the creatures that pay something.
 fn default_choice(
     g: &Game,
     p: PlayerId,
@@ -361,7 +354,8 @@ fn default_choice(
         return Ok(vec![]);
     }
     let mut order = cands.to_vec();
-    order.sort_by_key(|c| has_mana_ability(g, *c));
+    let for_mana = crate::mana_abilities::used_up_for_mana(g, p);
+    order.sort_by_key(|c| for_mana.contains(c));
     // Without enough of them for any choice, none is tried.
     if !crate::mana_abilities::could_be_enough(g, p, m, cands) {
         let assign = matching(&colors_of(g, &order), &slots(m).0);
@@ -369,9 +363,9 @@ fn default_choice(
         return Err(paying.map(|(c, _)| *c).collect());
     }
     let mut chosen: Vec<ObjectId> = Vec::new();
-    for c in order {
+    for c in &order {
         let mut trial = chosen.clone();
-        trial.push(c);
+        trial.push(*c);
         let (rest, assign) = remaining_for(g, p, spell, cost, m, &trial);
         // Only creatures that pay something are worth tapping.
         if assign.iter().any(|a| a.is_none()) {
@@ -384,9 +378,14 @@ fn default_choice(
     }
     // Tapping all of these doesn't leave a payable rest: mana abilities need some of them
     // (Ashnod's Altar sacrificing a white creature for {2} while two red ones convoke
-    // {R}{R}). Leave out as few as possible.
-    let found = sets(g, &chosen, chosen.len().saturating_sub(1))
-        .find(|set| payable(&remaining_for(g, p, spell, cost, m, set).0, set));
+    // {R}{R}). Leave out as few as possible, or tap others in their place (Llanowar Elves for
+    // {G}, and Utopia Tree makes the {W}).
+    let most = order.len().min(slots(m).0.len());
+    let fewer = sets(g, &chosen, chosen.len().saturating_sub(1));
+    let found = fewer.chain(sets(g, &order, most)).find(|set| {
+        let (rest, assign) = remaining_for(g, p, spell, cost, m, set);
+        assign.iter().all(|a| a.is_some()) && payable(&rest, set)
+    });
     found.ok_or(chosen)
 }
 

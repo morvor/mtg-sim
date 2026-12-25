@@ -31,7 +31,7 @@ use crate::events::MoveCause;
 use crate::game::Game;
 use crate::keywords::{Keyword, KeywordKind};
 use crate::mana::{CostNeed, FedToDelve, ManaCost, ManaSymbol, SpendContext};
-use crate::mana_abilities::{activate_plan, looking_ahead, plan_payment_by, Plan};
+use crate::mana_abilities::{activate_plan, looking_ahead, not_needed, plan_payment_by, Plan};
 use crate::object::{CastMethod, Characteristics, Zone};
 use crate::payment_rules;
 use crate::replacement::{EtbInfo, MoveEv};
@@ -390,9 +390,9 @@ fn plan_exiling(
 }
 
 /// The default choice: no cards if the cost can be paid otherwise; else the fewest of
-/// `cards`, the first ones, that make the rest payable, judged as the payment will be
-/// (`spend`), or failing that roughly (what restricts mana ignored: something else may help
-/// pay, or the permission the spell is cast with may allow more).
+/// `cards`, the first ones that the mana abilities paying the rest don't need, that make the rest
+/// payable, judged as the payment will be (`spend`), or failing that roughly (what restricts mana
+/// ignored: something else may help pay, or the permission the spell is cast with may allow more).
 fn default_choice(
     g: &Game,
     p: PlayerId,
@@ -405,15 +405,21 @@ fn default_choice(
     let Some(m) = cost.mana.as_ref() else {
         return Vec::new();
     };
-    let payable = |k: &u32| plan_exiling(g, p, spell, m, spend, *k).is_some();
+    let planned = |k: u32| Some((k, plan_exiling(g, p, spell, m, spend, k)?));
     let roughly = |k: &u32| {
         let rest = Cost::mana(less(m, *k));
         g.can_pay_cost_optimistic(p, &rest, Some(spell), &g.obj(spell).chars)
     };
-    let k = (0..=max)
-        .find(payable)
-        .or_else(|| (0..=max).find(roughly))
-        .unwrap_or(max);
+    let k = match (0..=max).find_map(planned) {
+        Some((k, ahead)) => {
+            let chosen = not_needed(&ahead.plan, spend, &cards, k as usize);
+            if chosen.len() == k as usize {
+                return chosen;
+            }
+            k
+        }
+        None => (0..=max).find(roughly).unwrap_or(max),
+    };
     cards.truncate(k as usize);
     cards
 }
