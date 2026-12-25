@@ -3659,7 +3659,11 @@ impl Renderer<'_> {
             } => self.dig(who, n, *reveal, filter, take, *take_up_to, take_to, rest_to),
             Effect::DigStep(step) => self.dig_step(step),
             Effect::LookAtHand { who } => {
-                let p = self.player(who, Case::Poss);
+                let mut p = self.player(who, Case::Poss);
+                // What another player looks at is still the reader's hand (`to_player`).
+                if self.in_as_player && self.is_reader(who) {
+                    p.insert(0, super::KEEP_YOU);
+                }
                 // A card chosen from the hand looked at is "from it".
                 self.revealed_hand = true;
                 self.revealed_hand_of = Some(format!("{who:?}"));

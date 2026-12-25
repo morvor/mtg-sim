@@ -1266,6 +1266,15 @@ fn read_by<T: Serialize + DeserializeOwned>(
             Json::Object(m) if by != reader && m.contains_key("SacrificeObjects") => {
                 vec![json!({ "AsPlayer": { "who": { "Player": by }, "effect": node } })]
             }
+            // So is the one who looks at a hand; "you" in what they do is them, not the
+            // reader whose hand it is ("P0 looks at your hand").
+            Json::Object(m) if by != reader && m.contains_key("LookAtHand") => {
+                let mut looks = node.clone();
+                if looks["LookAtHand"]["who"] == json!("You") {
+                    looks["LookAtHand"]["who"] = json!({ "Player": reader });
+                }
+                vec![json!({ "AsPlayer": { "who": { "Player": by }, "effect": looks } })]
+            }
             _ => vec![],
         };
         let new = if !new.is_empty() {

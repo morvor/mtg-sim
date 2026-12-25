@@ -4,6 +4,7 @@
 use super::structure_seed_common::{declare, supported};
 use mtg_engine::cases;
 use mtg_engine::decision::{Answer, Decision};
+use mtg_engine::events::{Event, MoveCause};
 use mtg_engine::keywords::KeywordKind;
 use mtg_engine::kw::plot::plotted_turn;
 use mtg_engine::object::Zone;
@@ -14,14 +15,14 @@ use mtg_engine::*;
 
 const P1P1: &str = "+1/+1";
 
-fn rich(t: &mut TestGame, p: PlayerId) {
+pub fn rich(t: &mut TestGame, p: PlayerId) {
     for l in ["Plains", "Island", "Swamp", "Mountain", "Forest"] {
         t.lands(p, l, 3);
     }
 }
 
 /// Casts `name` from `p`'s hand with plenty of mana, leaving it on the stack.
-fn casts(t: &mut TestGame, p: PlayerId, name: &str, target: Option<Entity>) -> ObjectId {
+pub fn casts(t: &mut TestGame, p: PlayerId, name: &str, target: Option<Entity>) -> ObjectId {
     rich(t, p);
     let c = t.hand(p, name);
     let mut cast = t.cast(p, c);
@@ -32,18 +33,20 @@ fn casts(t: &mut TestGame, p: PlayerId, name: &str, target: Option<Entity>) -> O
 }
 
 /// Puts a card `p` owns outside the game.
-fn outside(t: &mut TestGame, p: PlayerId, name: &str) -> ObjectId {
+pub fn outside(t: &mut TestGame, p: PlayerId, name: &str) -> ObjectId {
     t.custom(p, (*card(name)).clone(), Zone::Outside(p))
 }
 
-/// The card with this name in `p`'s library, graveyard or hand, or in exile.
-fn find(t: &TestGame, name: &str, zone: Zone) -> ObjectId {
-    *find_all(t, name, zone)
-        .first()
-        .unwrap_or_else(|| panic!("{name} isn't in {zone:?}\n{}", t.dump_log()))
+/// How many times `p` shuffled their library this turn.
+pub fn shuffles(t: &TestGame, p: PlayerId) -> usize {
+    t.g.turn_events
+        .iter()
+        .filter(|e| matches!(e, Event::Shuffled { player } if *player == p))
+        .count()
 }
 
-fn find_all(t: &TestGame, name: &str, zone: Zone) -> Vec<ObjectId> {
+/// The cards with this name in a zone.
+pub fn find_all(t: &TestGame, name: &str, zone: Zone) -> Vec<ObjectId> {
     t.g.objects
         .iter()
         .filter(|o| o.zone == zone && o.next.is_none())
@@ -52,14 +55,14 @@ fn find_all(t: &TestGame, name: &str, zone: Zone) -> Vec<ObjectId> {
         .collect()
 }
 
-fn activate(t: &mut TestGame, p: PlayerId, source: ObjectId, targets: &[Entity]) -> bool {
+pub fn activate(t: &mut TestGame, p: PlayerId, source: ObjectId, targets: &[Entity]) -> bool {
     let ok = t.activate(p, source, 0, targets).is_ok();
     t.clear_answers();
     ok
 }
 
 /// How many decisions `p` was asked that `f` picks out.
-fn asked(t: &TestGame, p: PlayerId, f: impl Fn(&Decision) -> bool) -> usize {
+pub fn asked(t: &TestGame, p: PlayerId, f: impl Fn(&Decision) -> bool) -> usize {
     t.asked().iter().filter(|(q, d)| *q == p && f(d)).count()
 }
 
@@ -81,7 +84,7 @@ fn case_of_the_lost_witness_shuffles_four_fblthps_in_and_draws() {
 
 #[test]
 fn case_of_the_lost_witness_solved_plays_from_the_top_of_your_library() {
-    cr!("719.3a", "719.3b", "305.1", "601.3");
+    cr!("720.3a", "720.3b", "720.3c", "305.1", "601.3");
     release_note!("Case of the Lost Witness", "bacd099a");
     release_note!("Case of the Lost Witness", "097857ed");
     let mut t = TestGame::new(2);
@@ -93,10 +96,14 @@ fn case_of_the_lost_witness_solved_plays_from_the_top_of_your_library() {
     t.advance_to(P0, Step::End);
     t.resolve_all();
     assert!(!cases::is_solved(&t.g, case));
-    t.battlefield(P0, "Fblthp, the Lost");
+    let fblthp = t.battlefield(P0, "Fblthp, the Lost");
     t.advance_to(P1, Step::Upkeep);
     t.advance_to(P0, Step::End);
     t.resolve_all();
+    assert!(cases::is_solved(&t.g, case));
+    // It stays solved without the Homunculus.
+    t.g.move_object(fblthp, Zone::Exile, MoveCause::Effect, None);
+    t.settle();
     assert!(cases::is_solved(&t.g, case));
     // Any time, even on another player's turn; that player can't look.
     t.advance_to(P1, Step::Draw);
@@ -138,7 +145,7 @@ fn case_of_the_lost_witness_solved_plays_from_the_top_of_your_library() {
 
 #[test]
 fn daniels_returns_a_creature_card_and_goes_to_the_bottom_for_life() {
-    cr!("602.1a", "118.3", "113.6m", "401.4");
+    cr!("602.1a", "118.3", "113.6m");
     supported("Daniels, Temporal Agent");
     let mut t = TestGame::new(2);
     let bears = t.graveyard(P0, "Grizzly Bears");
@@ -167,7 +174,7 @@ fn daniels_returns_a_creature_card_and_goes_to_the_bottom_for_life() {
 
 #[test]
 fn another_players_daniels_isnt_yours_to_bury() {
-    cr!("602.2", "113.8");
+    cr!("602.2");
     let mut t = TestGame::new(2);
     let daniels = t.graveyard(P1, "Daniels, Temporal Agent");
     t.lands(P0, "Swamp", 2);
@@ -206,7 +213,7 @@ fn niv_mizzet_ghost_counsel_pays_the_life_gained_to_draw_as_many() {
 
 #[test]
 fn niv_mizzet_ghost_counsel_triggers_once_for_each_lifelinker() {
-    cr!("702.15f", "119.9");
+    cr!("702.15e", "119.9");
     ruling!(
         "Niv-Mizzet, Ghost Counsel",
         "Niv-Mizzet's triggered ability will trigger once for each of those creatures."
@@ -248,7 +255,7 @@ fn niv_mizzet_ghost_counsel_cant_pay_life_you_dont_have() {
 
 #[test]
 fn shai_hulud_finds_a_land_for_each_player_who_lost_something() {
-    cr!("701.8a", "701.23b", "701.23h", "608.2f", "608.2h");
+    cr!("701.8a", "701.23h", "701.24a", "608.2f", "608.2h");
     interp!("for-each-player-who-lost-something-one-search");
     supported("Shai-Hulud");
     let mut t = TestGame::new(4);
@@ -276,7 +283,9 @@ fn shai_hulud_finds_a_land_for_each_player_who_lost_something() {
     t.answer_choose_moved(P0, &wanted.map(Entity::Object));
     let worm = t.enter(P0, "Shai-Hulud");
     t.settle();
+    let shuffled = shuffles(&t, P0);
     t.resolve();
+    assert_eq!(shuffles(&t, P0), shuffled + 1, "one search, one shuffle");
     assert!(mine.iter().all(|o| !t.on_battlefield(*o)));
     assert!(t.on_battlefield(safe) && t.on_battlefield(bears) && t.on_battlefield(worm));
     for l in wanted {
@@ -295,12 +304,16 @@ fn shai_hulud_finds_a_land_for_each_player_who_lost_something() {
 
 #[test]
 fn shai_hulud_finds_nothing_when_nothing_was_destroyed() {
-    cr!("701.8b", "701.24a");
+    cr!("702.12b", "609.3", "701.24a");
+    interp!("for-each-player-who-lost-something-one-search");
     let mut t = TestGame::new(2);
     t.battlefield(P1, "Darksteel Ingot");
     let forest = t.library_top(P0, "Forest");
     t.enter(P0, "Shai-Hulud");
+    t.settle();
+    let shuffled = shuffles(&t, P0);
     t.resolve_all();
+    assert_eq!(shuffles(&t, P0), shuffled + 1, "then shuffle");
     assert!(matches!(t.zone(forest), Zone::Library(_)));
     assert!(t.named_on_battlefield("Forest").is_empty());
 }
@@ -309,14 +322,16 @@ fn shai_hulud_finds_nothing_when_nothing_was_destroyed() {
 
 #[test]
 fn unification_chapter_one_draws_for_the_owner_then_shuffles_the_creature_in() {
-    cr!("714.2b", "701.24a", "608.2c");
+    cr!("715.2b", "701.24a", "608.2c");
     supported("Unification");
     let mut t = TestGame::new(2);
     let bears = t.battlefield(P1, "Grizzly Bears");
     let before = t.library_size(P1);
+    let shuffled = shuffles(&t, P1);
     t.answer_targets(P0, &[bears.into()]);
     t.enter(P0, "Unification");
     t.resolve_all();
+    assert_eq!(shuffles(&t, P1), shuffled + 1);
     assert_eq!(t.hand_size(P1), 2);
     assert_eq!(t.hand_size(P0), 0);
     assert_eq!(t.library_size(P1), before - 2 + 1);
@@ -360,7 +375,7 @@ fn unification_without_a_target_draws_nothing() {
 
 #[test]
 fn unification_chapter_two_puts_a_spacecraft_and_chapter_three_draws() {
-    cr!("714.2b", "714.4", "110.2a");
+    cr!("715.2b", "715.4", "110.2a");
     let play = |from_hand: bool| {
         let mut t = TestGame::new(2);
         t.set_step(P0, Step::PrecombatMain);
@@ -547,7 +562,7 @@ fn the_holodeck_plays_one_permanent_card_from_outside_the_game_or_your_graveyard
 
 #[test]
 fn the_holodeck_plays_lands_and_keeps_to_your_turns_and_timing() {
-    cr!("305.1", "305.2", "305.3", "117.1a");
+    cr!("305.1", "305.2", "117.1a");
     let mut t = TestGame::new(2);
     t.battlefield(P0, "The Holodeck");
     let forest = outside(&mut t, P0, "Forest");
@@ -574,7 +589,7 @@ fn the_holodeck_plays_lands_and_keeps_to_your_turns_and_timing() {
 // --- Q, Stacking the Deck -------------------------------------------------------------
 
 /// Q enters with a land and then `name` on top of the library; the card, in exile.
-fn q_exiles(t: &mut TestGame, name: &str) -> ObjectId {
+pub fn q_exiles(t: &mut TestGame, name: &str) -> ObjectId {
     // Shuffling is random: a library of this nonland card and lands.
     let all: Vec<ObjectId> = std::mem::take(&mut t.g.players[0].library);
     for o in all {
@@ -604,9 +619,9 @@ fn q_stacking_the_deck_copies_the_exiled_card_from_exile() {
     );
     supported("Q, Stacking the Deck");
     let mut t = TestGame::new(2);
-    let shuffled = t.library_size(P0);
-    assert!(shuffled > 0);
+    let shuffled = shuffles(&t, P0);
     let bolt = q_exiles(&mut t, "Lightning Bolt");
+    assert_eq!(shuffles(&t, P0), shuffled + 1);
     t.lands(P0, "Mountain", 1);
     assert!(!activate(&mut t, P0, bolt, &[]), "no card to exile");
     let fodder = t.hand(P0, "Grizzly Bears");
@@ -689,8 +704,10 @@ fn dack_gives_each_opponent_a_goaded_creature() {
     let giant = t.library_top(P0, "Hill Giant");
     // For the first permanent P2, so P1 is left for the other.
     t.answer_choose(P0, &[P2.into()]);
+    let shuffled = shuffles(&t, P0);
     t.enter(P0, "Dack Fayden, Helping Hand");
     t.resolve_all();
+    assert_eq!(shuffles(&t, P0), shuffled + 1);
     assert_eq!(t.zone(ring), Zone::Library(P0));
     assert_eq!(t.zone(third), Zone::Library(P0));
     let ctl = [giant, bears].map(|c| t.obj_now(c).controller);
@@ -713,7 +730,7 @@ fn dack_gives_each_opponent_a_goaded_creature() {
 
 #[test]
 fn dack_with_too_few_creatures_leaves_an_opponent_without_one() {
-    cr!("701.20a", "608.2d");
+    cr!("609.3", "608.2d");
     let mut t = TestGame::new(4);
     let all: Vec<ObjectId> = t.g.players[0].library.clone();
     for o in all {
@@ -733,7 +750,7 @@ fn dack_with_too_few_creatures_leaves_an_opponent_without_one() {
 
 #[test]
 fn alexander_deals_the_greatest_mana_value_to_a_random_opponent() {
-    cr!("701.20a", "202.3", "202.3e", "700.9");
+    cr!("701.20a", "202.3", "202.3e");
     ruling!(
         "Alexander, Ship's Fool",
         "Except in some very unusual cases, the card each player reveals is the one they'll draw."
@@ -831,7 +848,7 @@ fn jhoira_corsair_with_no_historic_permanent_card_loses_nothing() {
 // --- Itazura, Lingering Wick ----------------------------------------------------------
 
 /// Itazura's trigger on P0's upkeep with these cards on top, and P1's and P2's numbers.
-fn itazura(t: &mut TestGame, cards: [&str; 3], numbers: [i64; 2]) -> [ObjectId; 3] {
+pub fn itazura(t: &mut TestGame, cards: [&str; 3], numbers: [i64; 2]) -> [ObjectId; 3] {
     t.battlefield(P0, "Itazura, Lingering Wick");
     let c = cards.map(|n| t.library_top(P0, n));
     t.advance_to(P2, Step::End);
@@ -843,7 +860,7 @@ fn itazura(t: &mut TestGame, cards: [&str; 3], numbers: [i64; 2]) -> [ObjectId; 
 
 #[test]
 fn itazura_damages_the_highest_bidder_who_may_cast_one() {
-    cr!("608.2g", "101.4", "400.11");
+    cr!("608.2g", "101.4", "406.3");
     release_note!("Itazura, Lingering Wick", "73a80803");
     release_note!("Itazura, Lingering Wick", "1b91cca8");
     supported("Itazura, Lingering Wick");
@@ -880,6 +897,8 @@ fn itazura_damages_the_highest_bidder_who_may_cast_one() {
 fn itazura_ties_are_broken_by_its_controller_and_casting_is_optional() {
     cr!("608.2d", "115.10a");
     let mut t = TestGame::new(3);
+    // The opponent chosen isn't a target.
+    t.battlefield(P2, "Leyline of Sanctity");
     let [a, b, c] = itazura(&mut t, ["Grizzly Bears", "Forest", "Hill Giant"], [2, 2]);
     t.answer_choose(P0, &[P2.into()]);
     t.answer_choose(P2, &[]);
@@ -893,7 +912,7 @@ fn itazura_ties_are_broken_by_its_controller_and_casting_is_optional() {
 
 #[test]
 fn itazura_the_free_spell_has_x_zero_and_its_additional_costs() {
-    cr!("107.3b", "118.8", "118.9a", "601.2f");
+    cr!("107.3b", "118.8", "601.2f");
     release_note!("Itazura, Lingering Wick", "dc6e284e");
     release_note!("Itazura, Lingering Wick", "ff6f5ca9");
     let mut t = TestGame::new(3);
@@ -957,8 +976,8 @@ fn vulcan_mind_meld_each_player_plays_what_they_exiled() {
     t.set_step(P0, Step::PrecombatMain);
     t.play_land(P0, forest).unwrap();
     assert_eq!(t.obj_now(forest).controller, P0);
-    t.set_step(P1, Step::PrecombatMain);
     // P1's turn: the creature spell of P0's, with Mountains.
+    t.advance_to(P1, Step::PrecombatMain);
     assert!(t.cast(P1, mine).try_go().is_err(), "it isn't free");
     t.lands(P1, "Mountain", 2);
     t.cast(P1, mine).go();
@@ -993,7 +1012,7 @@ fn vulcan_mind_meld_mana_of_any_type_casts_the_spells() {
 
 #[test]
 fn mohiam_looks_at_the_top_card_and_may_bury_it() {
-    cr!("701.20e", "401.3");
+    cr!("701.20e");
     supported("Mohiam, Imperial Truthsayer");
     for bury in [true, false] {
         let mut t = TestGame::new(2);
@@ -1016,6 +1035,7 @@ fn mohiam_plots_the_top_cards_of_two_players_who_lose_their_mana_values() {
     cr!("603.12", "702.170c", "702.170d", "115.1", "202.3");
     let mut t = TestGame::new(3);
     t.battlefield(P0, "Mohiam, Imperial Truthsayer");
+    let below = [P1, P2].map(|p| t.library_top(p, "Grizzly Bears"));
     let golem = t.library_top(P1, "Hill Giant");
     let forest = t.library_top(P2, "Forest");
     let next = t.library_top(P0, "Grizzly Bears");
@@ -1036,6 +1056,11 @@ fn mohiam_plots_the_top_cards_of_two_players_who_lose_their_mana_values() {
         t.dump_log()
     );
     assert_eq!(t.zone(next), Zone::Library(P0));
+    assert_eq!(
+        below.map(|c| t.zone(c)),
+        [Zone::Library(P1), Zone::Library(P2)],
+        "one card each"
+    );
     assert_eq!([P0, P1, P2].map(|p| t.life(p)), [20, 16, 20]);
     assert!(plotted_turn(&t.g, golem).is_some());
     assert!(plotted_turn(&t.g, forest).is_none(), "a land isn't plotted");
@@ -1090,7 +1115,7 @@ fn the_ur_sphinx_makes_other_sphinx_spells_cheaper_from_the_command_zone_too() {
 
 #[test]
 fn the_ur_sphinx_casts_a_card_from_each_player() {
-    cr!("508.3c", "701.17a", "701.17c", "608.2g", "118.8", "118.9a", "107.3b");
+    cr!("508.3a", "701.17a", "608.2g", "107.3b");
     ruling!(
         "The Ur-Sphinx",
         "You cast the spells while The Ur-Sphinx's last ability is resolving and still on the stack. You can't wait to cast them later in the turn. Timing restrictions based on the cards' types are ignored."
@@ -1136,7 +1161,7 @@ fn the_ur_sphinx_casts_a_card_from_each_player() {
 
 #[test]
 fn a_sphinx_entering_attacking_doesnt_trigger_the_ur_sphinx() {
-    cr!("508.4", "508.3c");
+    cr!("508.4", "508.3a");
     ruling!(
         "The Ur-Sphinx",
         "If a Sphinx you control enters attacking, it won't cause the Ur-Sphinx's last ability to trigger."
@@ -1159,7 +1184,7 @@ fn a_sphinx_entering_attacking_doesnt_trigger_the_ur_sphinx() {
 // --- Kuroki, Thief of Talents ---------------------------------------------------------
 
 /// Kuroki's end step trigger, targeting P1, who draws or not.
-fn kuroki(t: &mut TestGame, draws: bool) -> ObjectId {
+pub fn kuroki(t: &mut TestGame, draws: bool) -> ObjectId {
     let k = t.battlefield(P0, "Kuroki, Thief of Talents");
     t.set_step(P0, Step::PostcombatMain);
     t.advance_to(P0, Step::End);
@@ -1179,8 +1204,9 @@ fn kuroki_casts_a_spell_from_the_hand_of_an_opponent_who_draws_four() {
     supported("Kuroki, Thief of Talents");
     let mut t = TestGame::new(3);
     let bolt = t.hand(P1, "Burst Lightning");
-    t.hand(P1, "Forest");
+    let forest = t.hand(P1, "Forest");
     let mine = t.hand(P0, "Grizzly Bears");
+    let third = t.hand(P2, "Grizzly Bears");
     t.lands(P0, "Mountain", 4);
     let k = kuroki(&mut t, true);
     assert!(t.obj_now(k).has_keyword(KeywordKind::Menace));
@@ -1192,6 +1218,22 @@ fn kuroki_casts_a_spell_from_the_hand_of_an_opponent_who_draws_four() {
     t.g.settle();
     assert_eq!(t.hand_size(P1), 2 + 4 - 1);
     assert_eq!(t.stack_len(), 1, "cast as the ability resolves");
+    let offered: Vec<Entity> = t
+        .asked()
+        .into_iter()
+        .filter_map(|(p, d)| match d {
+            Decision::ChooseEntities { candidates, .. } if p == P0 => Some(candidates),
+            _ => None,
+        })
+        .flatten()
+        .collect();
+    assert!(offered.contains(&bolt.into()));
+    for other in [forest, mine, third] {
+        assert!(
+            !offered.contains(&other.into()),
+            "a spell from P1's hand only"
+        );
+    }
     t.resolve_all();
     assert_eq!(t.life(P2), 16, "kicked");
     assert_eq!(t.zone(bolt), Zone::Graveyard(P1));
@@ -1255,7 +1297,7 @@ fn kurokis_opponent_may_draw_more_cards_than_they_have() {
 
 /// Troi's ability on P1's turn, targeting P1, who casts `cast` (if any) at `at`. Resolved,
 /// with what was cast and copied on the stack.
-fn troi(t: &mut TestGame, cast: Option<ObjectId>, at: &[Entity], new: &[Entity]) {
+pub fn troi(t: &mut TestGame, cast: Option<ObjectId>, at: &[Entity], new: &[Entity]) {
     let troi = t.battlefield(P0, "Cmdr. Troi, Outgoing Empath");
     assert!(t.obj_now(troi).has_keyword(KeywordKind::Vigilance));
     t.set_step(P1, Step::Upkeep);
@@ -1315,7 +1357,7 @@ fn troi_copies_the_spell_the_active_opponent_casts() {
 
 #[test]
 fn troi_draws_you_a_card_if_they_dont_cast() {
-    cr!("608.2c", "102.2");
+    cr!("608.2c", "601.2c");
     let mut t = TestGame::new(3);
     t.hand(P1, "Lightning Bolt");
     troi(&mut t, None, &[], &[]);
@@ -1370,7 +1412,7 @@ fn trois_copy_isnt_cast_and_survives_the_original() {
 
 #[test]
 fn trois_copy_has_the_choices_made_for_the_original() {
-    cr!("707.10", "707.2", "107.3b", "118.8", "118.9a", "700.2g");
+    cr!("707.10", "707.2", "107.3b", "118.8", "700.2g");
     ruling!(
         "Cmdr. Troi, Outgoing Empath",
         "The copy you create on the stack will inherit the value of X from the original spell"
@@ -1421,7 +1463,7 @@ fn trois_copy_has_the_choices_made_for_the_original() {
 // --- Brazen Bluff ---------------------------------------------------------------------
 
 /// P1's Divination on the stack and P0's Brazen Bluff aimed at it. The Divination.
-fn bluff(t: &mut TestGame, exiles: bool) -> ObjectId {
+pub fn bluff(t: &mut TestGame, exiles: bool) -> ObjectId {
     t.set_step(P1, Step::PrecombatMain);
     let spell = casts(t, P1, "Divination", None);
     casts(t, P0, "Brazen Bluff", Some(spell.into()));
@@ -1431,7 +1473,7 @@ fn bluff(t: &mut TestGame, exiles: bool) -> ObjectId {
 
 #[test]
 fn brazen_bluff_exiles_the_spell_or_lets_you_cast_one() {
-    cr!("608.2c", "608.2d", "608.2g", "118.9a");
+    cr!("608.2c", "608.2d", "608.2g");
     ruling!(
         "Brazen Bluff",
         "If the opponent chooses not to exile the spell they control, the noncreature spell you cast from your hand is cast while Brazen Bluff is resolving and still on the stack."
@@ -1475,7 +1517,7 @@ fn brazen_bluff_exiles_the_spell_or_lets_you_cast_one() {
 
 #[test]
 fn brazen_bluff_with_an_illegal_target_does_nothing() {
-    cr!("608.2b", "115.1");
+    cr!("608.2b", "601.2c");
     ruling!(
         "Brazen Bluff",
         "If the target spell is an illegal target as Brazen Bluff tries to resolve, it won't resolve and none of its effects will happen. You won't get to cast a spell from your hand."
