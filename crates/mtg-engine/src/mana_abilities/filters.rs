@@ -43,26 +43,7 @@ pub(super) fn plan_with_filter(
     reserve: Option<ObjectId>,
     sources: &[ManaSource],
 ) -> Option<Plan> {
-    // Cheap test first: does the player control any mana ability with a mana cost?
-    let any = g.permanents().any(|o| {
-        o.controller == p
-            && o.chars.abilities.iter().any(|a| {
-                matches!(&a.kind, AbilityKind::Activated(act)
-                if act.is_mana_ability && act.cost.mana.as_ref().is_some_and(|m| !m.is_zero()))
-            })
-    });
-    if !any {
-        return None;
-    }
-    // Each such ability, with the ways its mana can turn out (one for each color, for
-    // Nykthos).
-    let mut filters: Vec<Vec<ManaSource>> = Vec::new();
-    for s in filters_of(g, p, spend, reserve) {
-        match filters.iter_mut().find(|ways| same_ability(&ways[0], &s)) {
-            Some(ways) => ways.push(s),
-            None => filters.push(vec![s]),
-        }
-    }
+    let filters = filters_by_ability(g, p, spend, reserve);
     let planned = filters.iter().take(MAX_FILTERS).find_map(|ways| {
         let f = &ways[0];
         let others = sources.iter().filter(|s| !s.conflicts_with(f));
@@ -198,6 +179,59 @@ fn filters_of(
         .into_iter()
         .filter(|s| s.mana.is_some())
         .collect()
+}
+
+/// [`filters_of`], each ability with the ways its mana can turn out (one for each color, for
+/// Nykthos).
+fn filters_by_ability(
+    g: &Game,
+    p: PlayerId,
+    spend: &SpendContext,
+    reserve: Option<ObjectId>,
+) -> Vec<Vec<ManaSource>> {
+    // Cheap test first: does the player control any mana ability with a mana cost?
+    let any = g.permanents().any(|o| {
+        o.controller == p
+            && o.chars.abilities.iter().any(|a| {
+                matches!(&a.kind, AbilityKind::Activated(act)
+                if act.is_mana_ability && act.cost.mana.as_ref().is_some_and(|m| !m.is_zero()))
+            })
+    });
+    let mut filters: Vec<Vec<ManaSource>> = Vec::new();
+    if !any {
+        return filters;
+    }
+    for s in filters_of(g, p, spend, reserve) {
+        match filters.iter_mut().find(|ways| same_ability(&ways[0], &s)) {
+            Some(ways) => ways.push(s),
+            None => filters.push(vec![s]),
+        }
+    }
+    filters
+}
+
+/// For each mana ability that costs mana `p` could pay with `sources`: those of them that can be
+/// used with it, the ability as sources once its cost is paid, and how much mana that takes at
+/// least.
+pub(super) fn with_each_filter(
+    g: &Game,
+    p: PlayerId,
+    reserve: Option<ObjectId>,
+    sources: &[ManaSource],
+) -> Vec<(Vec<ManaSource>, Vec<ManaSource>, usize)> {
+    let filters = filters_by_ability(g, p, &SpendContext::default(), reserve);
+    let life_for = crate::payment_rules::life_for_mana(g, p);
+    let with = |ways: &Vec<ManaSource>| {
+        let f = &ways[0];
+        let cost = expand(f.mana.as_ref()?, None)?;
+        let others = sources.iter().filter(|s| !s.conflicts_with(f));
+        let others: Vec<ManaSource> = others.cloned().collect();
+        let spend = payer_spend(g, p, &cost_spend(f));
+        solve_payment(g, p, &cost, &spend, &Means::of(g, p, &others))?;
+        let least = cost.iter().filter(|r| r.needs_one_unit(&life_for)).count();
+        Some((others, once_paid(ways), least))
+    };
+    filters.iter().filter_map(with).collect()
 }
 
 /// The payment of the mana cost of the mana ability `f`.

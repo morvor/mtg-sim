@@ -178,8 +178,9 @@ fn ways(kinds: &[Vec<usize>], n: usize, most: usize) -> Vec<Vec<usize>> {
 /// it's a rest that `payable` says can be paid, if there is one, so that with a Plains and
 /// two Forests a white and green creature pays a {W} of {G/W}{G/W}{W}{W}. Only ways that pay
 /// as many colored symbols as possible are tried (mana that could pay one of those pays
-/// generic mana too), unless `p` has mana that can't pay generic mana. `payable` is asked
-/// about each rest strictly first, then not ([`payable_once_tapped`]).
+/// generic mana too), unless `p` has mana that can't pay generic mana, or life may pay one of
+/// them: a black creature pays the {1} of {1}{B/P}{B/P}, and 4 life the rest (CR 107.4f).
+/// `payable` is asked about each rest strictly first, then not ([`payable_once_tapped`]).
 fn remaining(
     g: &Game,
     p: PlayerId,
@@ -191,7 +192,14 @@ fn remaining(
     let assign = matching(creatures, &sl);
     let colored = |v: &[usize]| v.iter().filter(|j| sl[**j].colors.is_some()).count();
     let paid: Vec<usize> = assign.iter().flatten().copied().collect();
-    let least = if crate::mana_abilities::has_mana_not_for_generic(g, p) {
+    let life_for = crate::payment_rules::life_for_mana(g, p);
+    let life_pays = |s: &Slot| {
+        s.symbol.is_phyrexian()
+            || s.colors
+                .is_some_and(|c| life_for.iter().any(|(l, _)| c.contains(*l)))
+    };
+    let least = if crate::mana_abilities::has_mana_not_for_generic(g, p) || sl.iter().any(life_pays)
+    {
         0
     } else {
         colored(&paid)
@@ -354,6 +362,12 @@ fn default_choice(
     }
     let mut order = cands.to_vec();
     order.sort_by_key(|c| has_mana_ability(g, *c));
+    // Without enough of them for any choice, none is tried.
+    if !crate::mana_abilities::could_be_enough(g, p, m, cands) {
+        let assign = matching(&colors_of(g, &order), &slots(m).0);
+        let paying = order.iter().zip(assign).filter(|(_, a)| a.is_some());
+        return Err(paying.map(|(c, _)| *c).collect());
+    }
     let mut chosen: Vec<ObjectId> = Vec::new();
     for c in order {
         let mut trial = chosen.clone();

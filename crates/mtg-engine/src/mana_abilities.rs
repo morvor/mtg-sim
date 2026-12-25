@@ -13,7 +13,7 @@ use crate::mana::*;
 use crate::object::{GameObject, Zone};
 use crate::replacement::ReplEvent;
 use crate::types::*;
-use filters::{counted_later, plan_with_filter, planned_infos, units_for_cost};
+use filters::{counted_later, plan_with_filter, planned_infos, units_for_cost, with_each_filter};
 
 mod filters;
 
@@ -3259,28 +3259,71 @@ fn match_sacrifices(acts: &[SacInfo], fixed: Option<ObjectId>) -> Option<Vec<Vec
     Some(out)
 }
 
-/// Number of mana units the player could produce (pool excluded).
+/// Number of mana units the player could produce (pool excluded), with a mana ability that costs
+/// mana if that makes more (Cabal Coffers): one of them, as a payment is planned with one
+/// ([`filters`]).
 pub fn potential_mana_count(g: &Game, p: PlayerId, reserve: Option<ObjectId>) -> u32 {
-    let sources = mana_sources(g, p, reserve);
-    let units: Vec<Unit> = sources
-        .iter()
-        .enumerate()
-        .flat_map(|(si, s)| {
-            s.units.iter().map(move |u| Unit {
-                types: u.clone(),
-                made: u.iter().map(|t| (*t, vec![*t])).collect(),
-                snow: false,
-                source: Some(si),
-                pool_index: None,
-                restriction_ok: true,
-                generic_ok: true,
-                run: None,
-                card: None,
-            })
-        })
-        .collect();
+    count_with_filter(g, p, &mana_sources(g, p, reserve), reserve) as u32
+}
+
+/// [`potential_mana_count`] with `sources`, the player's mana abilities that don't cost mana.
+fn count_with_filter(
+    g: &Game,
+    p: PlayerId,
+    sources: &[ManaSource],
+    reserve: Option<ObjectId>,
+) -> usize {
     let life = payable_life(g, p);
-    Planner::new(&[], &units, &sources, life, Vec::new()).capacity(&|_| true) as u32
+    let most = |sources: &[ManaSource]| {
+        let units: Vec<Unit> = sources
+            .iter()
+            .enumerate()
+            .flat_map(|(si, s)| {
+                s.units.iter().map(move |u| Unit {
+                    types: u.clone(),
+                    made: u.iter().map(|t| (*t, vec![*t])).collect(),
+                    snow: false,
+                    source: Some(si),
+                    pool_index: None,
+                    restriction_ok: true,
+                    generic_ok: true,
+                    run: None,
+                    card: None,
+                })
+            })
+            .collect();
+        Planner::new(&[], &units, sources, life, Vec::new()).capacity(&|_| true)
+    };
+    let pool = g.player(p).mana_pool.mana.len();
+    let filters = with_each_filter(g, p, reserve, sources);
+    let with_filter = filters.iter().filter_map(|(others, f, cost)| {
+        let left = (pool + most(others)).checked_sub(*cost)?;
+        Some((left + most(f)).saturating_sub(pool))
+    });
+    with_filter.fold(most(sources), usize::max)
+}
+
+/// Whether the mana `p` has available, and the permanents `tapped` that could be tapped rather
+/// than pay one mana of `cost` each (convoke, improvise), could be enough for `cost`: a quick
+/// count that never rules out a payment, with each permanent tapped once, for mana or for that.
+pub(crate) fn could_be_enough(g: &Game, p: PlayerId, cost: &ManaCost, tapped: &[ObjectId]) -> bool {
+    let Some(reqs) = expand(cost, None) else {
+        return false;
+    };
+    let life_for = crate::payment_rules::life_for_mana(g, p);
+    let needed = reqs.iter().filter(|r| r.needs_one_unit(&life_for)).count();
+    let repeats = units_needed(&reqs).max(MAX_REPEATS);
+    let sources = sources_inner(g, p, None, false, false, None, repeats);
+    // Tapping one for mana, if that takes nothing else, pays at least as much.
+    let for_mana = |o: &ObjectId| {
+        sources.iter().any(|s| {
+            let takes_more = s.sac_count + s.tap_count > 0 || s.life + s.damage > 0;
+            s.obj == *o && s.taps() && !takes_more && !s.units.is_empty()
+        })
+    };
+    let more = tapped.iter().filter(|o| !for_mana(o)).count();
+    let pool = g.player(p).mana_pool.mana.len();
+    needed <= pool + count_with_filter(g, p, &sources, None) + more
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -3772,7 +3815,8 @@ fn units_for(
         }
         let parts = fed.needed.iter().enumerate();
         let card = CardUse {
-            delve: fed.permanents.contains(&s.obj),
+            // (Not of one that takes another object too: register `default-cost-helpers`.)
+            delve: s.sac_count + s.tap_count == 0 && fed.permanents.contains(&s.obj),
             parts: parts
                 .filter(|(_, (pool, _))| pool.contains(&s.obj))
                 .map(|(i, _)| i)

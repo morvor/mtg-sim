@@ -73,6 +73,11 @@ fn default_choice(
         payable_once_tapped(g, p, spell, &c, set, KeywordKind::Improvise, strictly)
     };
     let max = (generic as usize).min(order.len());
+    // Without enough of them for any choice, none is tried.
+    let mana = cost.mana.as_ref();
+    if mana.is_some_and(|m| !crate::mana_abilities::could_be_enough(g, p, m, cands)) {
+        return Err(order[..max].to_vec());
+    }
     let first = (0..=max).map(|n| &order[..n]).find(|set| payable(set));
     if let Some(set) = first {
         return Ok(set.to_vec());

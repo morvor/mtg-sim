@@ -9,6 +9,7 @@
 //! mutation survivors of the fresh sample (docs/MUTATION.md, "casting.rs (fresh sample)").
 
 use crate::r601_audit_common::*;
+use mtg_engine::decision::Answer;
 use mtg_engine::object::*;
 use mtg_engine::testing::*;
 use mtg_engine::turn;
@@ -402,4 +403,126 @@ fn the_default_x_is_paid_for_with_mana_that_may_be_spent_on_the_spell() {
         assert_eq!(x_of(&t, spell), Some(x), "{name}");
         assert_eq!(untapped_lands(&t, P0), usize::from(x == 2), "{name}");
     }
+}
+
+/// The default X (`default-numbers`) is one that can be paid for with each permanent tapped once:
+/// for mana, or for convoke or improvise (CR 601.2g-h: a creature tapped for its mana can't be
+/// tapped again as the total cost is paid). Chord of Calling ({X}{G}{G}{G}) with three Forests,
+/// Llanowar Elves and Grizzly Bears: X = 2. The values offered count the Elves for both, as the
+/// list of the spells that can be cast does (`castability-is-optimistic`). Before the review of
+/// work item property-tests-3 the default did too, and casting a convoke or improvise spell
+/// with {X} by default was reversed whenever such a permanent was there.
+#[test]
+fn the_default_x_taps_each_permanent_for_mana_or_to_convoke_or_improvise() {
+    cr!("107.3a", "601.2g", "601.2h", "702.51a", "702.126a");
+    interp!("default-numbers", "castability-is-optimistic");
+    ruling!(
+        "Chord of Calling",
+        "activating that ability while casting a spell with convoke will result in the creature being tapped before you pay the spell's costs. You won't be able to tap it again for convoke."
+    );
+    ruling!(
+        "Whir of Invention",
+        "activating that ability while casting a spell with improvise will result in the artifact being tapped when you pay the spell's costs. You won't be able to tap it again for improvise."
+    );
+    let (chord, whir) = ("Chord of Calling", "Whir of Invention");
+    // The spell, the lands, the other permanents, the default X, and the greatest offered.
+    type Board<'a> = (&'a str, (&'a str, usize), &'a [(&'a str, usize)], i32, i64);
+    let boards: [Board; 6] = [
+        (
+            chord,
+            ("Forest", 3),
+            &[("Llanowar Elves", 1), ("Grizzly Bears", 1)],
+            2,
+            3,
+        ),
+        (
+            chord,
+            ("Forest", 5),
+            &[("Llanowar Elves", 10), ("Grizzly Bears", 1)],
+            13,
+            23,
+        ),
+        // Sol Ring makes {C}{C}, more than it pays by improvising.
+        (whir, ("Island", 3), &[("Sol Ring", 1)], 2, 3),
+        (
+            whir,
+            ("Island", 4),
+            &[("Sol Ring", 1), ("Ornithopter", 1)],
+            4,
+            5,
+        ),
+        // Pentad Prism's counters make its mana, without tapping it: it's used for both.
+        (whir, ("Island", 3), &[("Pentad Prism", 1)], 3, 3),
+        // Lotus Petal is sacrificed for mana, so it isn't there to be tapped.
+        (whir, ("Island", 3), &[("Lotus Petal", 2)], 2, 4),
+    ];
+    for (name, (land, lands), others, x, offered) in boards {
+        supported(name);
+        let mut t = TestGame::new(2);
+        t.set_step(P0, turn::Step::PrecombatMain);
+        t.lands(P0, land, lands);
+        for (other, n) in others {
+            for _ in 0..*n {
+                let o = t.battlefield(P0, other);
+                if *other == "Pentad Prism" {
+                    t.g.add_counters(Entity::Object(o), counters::CHARGE, 2, None);
+                }
+            }
+        }
+        let card = t.hand(P0, name);
+        let spell = t.cast(P0, card).go();
+        assert_eq!(x_of(&t, spell), Some(x), "{name} with {others:?}");
+        assert_eq!(
+            offered_x_max(&t, P0),
+            Some(offered),
+            "{name} with {others:?}"
+        );
+        assert!(
+            t.g.permanents_controlled_by(P0)
+                .iter()
+                .all(|o| t.g.obj(*o).tapped),
+            "{name} with {others:?}: everything is tapped"
+        );
+    }
+}
+
+/// The greatest X offered, and a spell's default (`default-numbers`), counts what a mana ability
+/// that costs mana adds (CR 605.3a: it may be activated as the spell is cast, its {2} paid with
+/// other mana): with five Swamps and Cabal Coffers ("{2}, {T}: Add {B} for each Swamp you
+/// control.") there's {B}{B}{B} and {B}{B}{B}{B}{B}, X = 6 for Consume Spirit ({X}{1}{B}) and for
+/// Drana's {X}{B}{B}. Before the review of work item property-tests-3 the values offered stopped
+/// at the mana available without it, 5.
+#[test]
+fn the_greatest_x_counts_a_mana_ability_that_costs_mana() {
+    cr!("107.3a", "601.2b", "601.2g", "602.2b", "605.3a");
+    interp!("default-numbers");
+    let (consume, drana) = ("Consume Spirit", "Drana, Kalastria Bloodchief");
+    supported(consume);
+    supported(drana);
+    supported("Cabal Coffers");
+    let board = || {
+        let mut t = TestGame::new(2);
+        t.set_step(P0, turn::Step::PrecombatMain);
+        t.lands(P0, "Swamp", 5);
+        t.battlefield(P0, "Cabal Coffers");
+        t
+    };
+    let mut t = board();
+    let card = t.hand(P0, consume);
+    let spell = t.cast(P0, card).target(P1).go();
+    assert_eq!(offered_x_max(&t, P0), Some(6));
+    assert_eq!(x_of(&t, spell), Some(6));
+    assert_eq!(untapped_lands(&t, P0), 0);
+    let mut t = board();
+    let drana = t.battlefield(P0, drana);
+    let giant = t.battlefield(P1, "Hill Giant");
+    t.answer(P0, DecisionKind::X, Answer::Number(6));
+    t.activate(P0, drana, 0, &[Entity::Object(giant)])
+        .expect("X = 6 can be paid for");
+    assert!(offered_x_max(&t, P0) >= Some(6));
+    assert_eq!(untapped_lands(&t, P0), 0);
+    t.resolve_all();
+    // "Target creature gets -0/-X until end of turn and Drana gets +X/+0 until end of turn."
+    assert!(!t.on_battlefield(giant));
+    assert_eq!(t.pt(drana), (10, 4));
 }

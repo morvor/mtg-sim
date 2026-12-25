@@ -1537,6 +1537,21 @@ impl Game {
         card: ObjectId,
         chars: &Characteristics,
         opt: &CastOption,
+        cost: Cost,
+    ) -> Cost {
+        let mut cost = self.with_other_ways_of_spending(p, card, chars, opt, cost);
+        crate::kw::payable_otherwise(self, p, card, chars, &opt.method, &mut cost);
+        cost
+    }
+
+    /// `cost`, a total cost of casting `card` with `opt`, as the other ways of spending mana that
+    /// apply to the spell let it be paid ("mana of any type can be spent to cast that spell").
+    fn with_other_ways_of_spending(
+        &self,
+        p: PlayerId,
+        card: ObjectId,
+        chars: &Characteristics,
+        opt: &CastOption,
         mut cost: Cost,
     ) -> Cost {
         let mana_cost = opt
@@ -1547,7 +1562,6 @@ impl Game {
         crate::cost_rules::spend_any_type(self, p, card, &mut cost);
         crate::permissions::spend_terms(self, p, opt.permission.as_ref(), &mut cost);
         crate::cast_rules::spend_permission(self, p, mana_cost, &mut cost);
-        crate::kw::payable_otherwise(self, p, card, chars, &opt.method, &mut cost);
         cost
     }
 
@@ -2885,7 +2899,7 @@ impl Game {
                 payable(self, &c) && (!restrictions || spendable())
             })
         });
-        let (mut total, mut x_left) =
+        let (mut total, x_left) =
             crate::activation_costs::choose_total(self, p, Some(id), totals, raised, payable);
         if let Some(m) = total.mana.as_mut() {
             *m = m.with_x(x as u32);
@@ -2943,84 +2957,7 @@ impl Game {
         );
         // The differential harness's record (`costs_export.rs`; off unless enabled).
         crate::costs_export::cast_determined(self, p, id, opt, &chars, x, &extra, &total);
-        // CR 702.51a–b: once the total cost is determined, keywords such as convoke may
-        // pay part of it other than with mana (the X part first, as for reductions).
-        // (Delve may exile what a mana ability sacrifices, CR 601.2g–h: what those activated
-        // for it tap is tapped for mana, not to pay for the spell.)
-        crate::kw::activate_mana_abilities_first(self, p, id, &total);
-        let generic = |c: &Cost| c.mana.as_ref().map_or(0, |m| m.generic_amount());
-        let before = generic(&total);
-        let untapped: Vec<ObjectId> = self
-            .battlefield
-            .iter()
-            .copied()
-            .filter(|o| !self.obj(*o).tapped)
-            .collect();
-        let relied_on = crate::kw::pay_mana_otherwise(self, p, id, &mut total);
-        if let Err(e) = &relied_on {
-            crate::costs_export::paid(self, Err(&e.0), &[]);
-        }
-        let relied_on = relied_on?;
-        // What convoke, improvise and the like tapped (CR 702.51a, 702.126a).
-        let paid_otherwise: Vec<ObjectId> = untapped
-            .into_iter()
-            .filter(|o| self.is_in_zone(*o, Zone::Battlefield) && self.obj(*o).tapped)
-            .collect();
-        x_left = x_left.saturating_sub(before.saturating_sub(generic(&total)));
-        // 601.2g–h: activate mana abilities and pay.
-        let spend = spend(self, x_left);
-        ctx.cost_of = Some(crate::rule_statics::payment::CostOf::Spell);
-        // CR 601.2g–h: mana abilities are activated before the total cost is paid, so a
-        // creature sacrificed for mana (Wild Cantor) isn't there to be tapped for convoke:
-        // the automatic payment doesn't plan those mana abilities (`Game::paid_otherwise`),
-        // and a payment that removed such a permanent anyway (sacrificing it to another
-        // permanent's mana ability) can't be made. The spell's own costs may still
-        // sacrifice it: those are paid together with the tapping (CR 601.2h).
-        // A spell cast "if able" during a resolution: activating mana abilities for it is
-        // still the player's choice (CR 601.2g).
-        if !crate::cost_rules::agrees_to_activate_mana_abilities(self, p, id, &total, &spend) {
-            crate::costs_export::paid(self, Err("declined mana abilities"), &paid_otherwise);
-            return Err(Illegal(crate::cost_rules::DECLINED_MANA_ABILITIES.into()));
-        }
-        // The spell must still have the keywords that paid part of its cost (below).
-        let spend = SpendContext {
-            cost_needs: crate::next_spell::cast_grant_needs(self, p, id, &chars, &relied_on),
-            ..spend
-        };
-        let prev_otherwise = std::mem::replace(&mut self.paid_otherwise, paid_otherwise.clone());
-        let paid = self.pay_total_cost(p, &total, Some(id), &spend, &ctx);
-        self.paid_otherwise = prev_otherwise;
-        crate::costs_export::paid(
-            self,
-            paid.as_ref().map_err(|e| e.0.as_str()),
-            &paid_otherwise,
-        );
-        ctx.cost_of = None;
-        let paid = paid?;
-        if paid_otherwise
-            .iter()
-            .any(|c| !self.is_in_zone(*c, Zone::Battlefield) && !paid.objects.contains(c))
-        {
-            return Err(Illegal(
-                "a permanent tapped to pay the spell's cost was removed for mana".into(),
-            ));
-        }
-        // CR 601.2g–h: mana abilities are activated before the total cost is paid. If one
-        // of them removed what gave the spell convoke (sacrificing Dazzling Theater), the
-        // spell doesn't have it when the cost is paid: that payment can't be made.
-        if !relied_on.is_empty() {
-            // Abilities static abilities gave the spell as it was cast are lost if those no
-            // longer apply (its source was sacrificed).
-            crate::next_spell::recheck_static_cast_grants(self, id);
-            if let Some(k) = relied_on
-                .iter()
-                .find(|k| !self.obj(id).chars.has_keyword(**k))
-            {
-                return Err(Illegal(format!(
-                    "the spell no longer has {k:?} when its total cost is paid"
-                )));
-            }
-        }
+        let paid = self.pay_for_spell(p, id, &chars, opt, &extra, total, x_left, &ctx)?;
         // Abilities granted depending on the mana spent (CR 601.2i, 611.3a).
         crate::next_spell::grant_after_payment(self, id);
         if let Some(si) = self.objects[id.0 as usize].stack.as_mut() {
@@ -3085,6 +3022,102 @@ impl Game {
         });
         self.flush_events();
         Ok(id)
+    }
+
+    /// Pays `total`, the total cost of the spell `id` cast with `opt` and the additional costs
+    /// `extra`, `x_left` of its generic mana being for X (CR 601.2g–h): convoke and the like pay
+    /// their part of it, and mana abilities are activated for the rest.
+    #[allow(clippy::too_many_arguments)]
+    fn pay_for_spell(
+        &mut self,
+        p: PlayerId,
+        id: ObjectId,
+        chars: &Characteristics,
+        opt: &CastOption,
+        extra: &Cost,
+        mut total: Cost,
+        x_left: u32,
+        ctx: &Ctx,
+    ) -> Result<PaidCost, Illegal> {
+        // CR 702.51a–b: once the total cost is determined, keywords such as convoke may
+        // pay part of it other than with mana (the X part first, as for reductions).
+        // (Delve may exile what a mana ability sacrifices, CR 601.2g–h: what those activated
+        // for it tap is tapped for mana, not to pay for the spell.)
+        crate::kw::activate_mana_abilities_first(self, p, id, &total);
+        let generic = |c: &Cost| c.mana.as_ref().map_or(0, |m| m.generic_amount());
+        let before = generic(&total);
+        let untapped: Vec<ObjectId> = self
+            .battlefield
+            .iter()
+            .copied()
+            .filter(|o| !self.obj(*o).tapped)
+            .collect();
+        let relied_on = crate::kw::pay_mana_otherwise(self, p, id, &mut total);
+        if let Err(e) = &relied_on {
+            crate::costs_export::paid(self, Err(&e.0), &[]);
+        }
+        let relied_on = relied_on?;
+        // What convoke, improvise and the like tapped (CR 702.51a, 702.126a).
+        let paid_otherwise: Vec<ObjectId> = untapped
+            .into_iter()
+            .filter(|o| self.is_in_zone(*o, Zone::Battlefield) && self.obj(*o).tapped)
+            .collect();
+        let x_left = x_left.saturating_sub(before.saturating_sub(generic(&total)));
+        // 601.2g–h: activate mana abilities and pay.
+        let spend = self.spell_spend_context(p, id, chars, opt, extra, x_left);
+        let mut ctx = ctx.clone();
+        ctx.cost_of = Some(crate::rule_statics::payment::CostOf::Spell);
+        // CR 601.2g–h: mana abilities are activated before the total cost is paid, so a
+        // creature sacrificed for mana (Wild Cantor) isn't there to be tapped for convoke:
+        // the automatic payment doesn't plan those mana abilities (`Game::paid_otherwise`),
+        // and a payment that removed such a permanent anyway (sacrificing it to another
+        // permanent's mana ability) can't be made. The spell's own costs may still
+        // sacrifice it: those are paid together with the tapping (CR 601.2h).
+        // A spell cast "if able" during a resolution: activating mana abilities for it is
+        // still the player's choice (CR 601.2g).
+        if !crate::cost_rules::agrees_to_activate_mana_abilities(self, p, id, &total, &spend) {
+            crate::costs_export::paid(self, Err("declined mana abilities"), &paid_otherwise);
+            return Err(Illegal(crate::cost_rules::DECLINED_MANA_ABILITIES.into()));
+        }
+        // The spell must still have the keywords that paid part of its cost (below).
+        let spend = SpendContext {
+            cost_needs: crate::next_spell::cast_grant_needs(self, p, id, chars, &relied_on),
+            ..spend
+        };
+        let prev_otherwise = std::mem::replace(&mut self.paid_otherwise, paid_otherwise.clone());
+        let paid = self.pay_total_cost(p, &total, Some(id), &spend, &ctx);
+        self.paid_otherwise = prev_otherwise;
+        crate::costs_export::paid(
+            self,
+            paid.as_ref().map_err(|e| e.0.as_str()),
+            &paid_otherwise,
+        );
+        let paid = paid?;
+        if paid_otherwise
+            .iter()
+            .any(|c| !self.is_in_zone(*c, Zone::Battlefield) && !paid.objects.contains(c))
+        {
+            return Err(Illegal(
+                "a permanent tapped to pay the spell's cost was removed for mana".into(),
+            ));
+        }
+        // CR 601.2g–h: mana abilities are activated before the total cost is paid. If one
+        // of them removed what gave the spell convoke (sacrificing Dazzling Theater), the
+        // spell doesn't have it when the cost is paid: that payment can't be made.
+        if !relied_on.is_empty() {
+            // Abilities static abilities gave the spell as it was cast are lost if those no
+            // longer apply (its source was sacrificed).
+            crate::next_spell::recheck_static_cast_grants(self, id);
+            if let Some(k) = relied_on
+                .iter()
+                .find(|k| !self.obj(id).chars.has_keyword(**k))
+            {
+                return Err(Illegal(format!(
+                    "the spell no longer has {k:?} when its total cost is paid"
+                )));
+            }
+        }
+        Ok(paid)
     }
 
     /// Mana cost (or alternative cost) plus cost modifiers (CR 601.2f). Does not include
@@ -5674,8 +5707,9 @@ impl Game {
     }
 
     /// Whether the total cost of the spell `id`, cast with `opt` and the additional costs `extra`
-    /// and with `x` as its X, could be paid with mana that may be spent on the spell (CR 106.6),
-    /// which [`Self::payable_with_x`] doesn't look at (`castability-is-optimistic`).
+    /// and with `x` as its X, can be paid: with mana that may be spent on the spell (CR 106.6), and
+    /// without a permanent that's both tapped for mana and to convoke or improvise it, which
+    /// [`Self::payable_with_x`] doesn't look at (`castability-is-optimistic`).
     fn spendable_with_x(
         &self,
         p: PlayerId,
@@ -5692,10 +5726,21 @@ impl Game {
             let spend = self.spell_spend_context(p, id, chars, opt, extra, w.x_left);
             let raised = self.raised_to_minimum_total(p, id, chars, opt, x, &w.cost);
             raised.into_iter().any(|c| {
-                self.total_cost_payable_as(p, id, chars, opt, x, c.clone()) && {
-                    let c = self.with_other_ways_of_paying(p, id, chars, opt, c);
-                    self.mana_payable(p, &c, Some(id), &spend, &ctx)
+                if !self.total_cost_payable_as(p, id, chars, opt, x, c.clone()) {
+                    return false;
                 }
+                let total = self.with_other_ways_of_spending(p, id, chars, opt, c);
+                let mut rest = total.clone();
+                crate::kw::payable_otherwise(self, p, id, chars, &opt.method, &mut rest);
+                // What convoke and the like pay is settled by paying, on a copy of the game.
+                let paid = || {
+                    let mut g = crate::mana_abilities::looking_ahead(self);
+                    let total = total.clone();
+                    g.pay_for_spell(p, id, chars, opt, extra, total, w.x_left, &ctx)
+                        .is_ok()
+                };
+                self.mana_payable(p, &rest, Some(id), &spend, &ctx)
+                    && (rest.mana == total.mana || paid())
             })
         })
     }

@@ -31,7 +31,7 @@ use crate::events::MoveCause;
 use crate::game::Game;
 use crate::keywords::{Keyword, KeywordKind};
 use crate::mana::{CostNeed, FedToDelve, ManaCost, ManaSymbol, SpendContext};
-use crate::mana_abilities::{activate_plan, looking_ahead, plan_payment_by, ManaSource, Plan};
+use crate::mana_abilities::{activate_plan, looking_ahead, plan_payment_by, Plan};
 use crate::object::{CastMethod, Characteristics, Zone};
 use crate::payment_rules;
 use crate::replacement::{EtbInfo, MoveEv};
@@ -331,8 +331,7 @@ fn plan_with_fed_cards(
     let plan = plan_payment_by(g, p, &need, &spend, Some(spell))?;
     let last = plan.iter().rposition(|(s, _)| s.delved)?;
     let cards = plan.iter().filter(|(s, _)| s.delved).count() as u32;
-    let simple = |s: &ManaSource| s.mana.is_none() && s.sac_count == 0 && s.tap_count == 0;
-    let left_out = plan.iter().any(|(s, _)| s.delved && !simple(s));
+    let left_out = plan.iter().any(|(s, _)| s.delved && s.mana.is_some());
     (!left_out).then_some(Ahead {
         plan,
         need,
