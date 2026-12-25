@@ -1948,9 +1948,11 @@ latent ones) is in "Left for gaps-fixes-3" above, with Grand Melee's departed pl
 spend-as-any-type permission on gaps-fixes-3's brief. New here:
 
 - **A reading, registered by the item's review** (noticed while pinning `shuffle-instead-shuffled-by-the-owner`, not
-  in a swept passage; now `modified-event-caused-only-by-a-resolving-spell-or-ability`, decided by the user on Dec 23, with
+  in a swept passage; now `modified-event-caused-only-by-a-resolving-spell-or-ability`, decided by the user on Dec 24 (a
+  cost paid for a spell or ability is caused by it too: Ashnod's Altar below now counts), with
   Lich's Mirror read the same way; Kalitas, Traitor of Ghet and Rest in Peace with Hero of Bretagard and Ranar are
-  `exiled-by-the-ability-whose-replacement-effect-exiles`, decided the same day the other way): "Whenever a spell or ability causes a
+  `exiled-by-the-ability-whose-replacement-effect-exiles`, decided the same day: Rest in Peace and Kalitas
+  exile nothing for Hero of Bretagard and Ranar): "Whenever a spell or ability causes a
   player to shuffle their library" (Psychogenic Probe; Widespread Panic's "causes its controller to") looks for the
   spell or ability resolving as the event happens (`kw/trigger_events.rs`, `CAUSED_BY_SPELL_OR_ABILITY`:
   `g.resolving`), as the engine reads a replacement effect's modified event as caused by what caused the event it
@@ -2899,11 +2901,12 @@ Found by its review; all pre-existing.
   an ability with another choice of X can fail and be reversed (register `default-numbers`).
 - **The costs reference activates mana abilities for a cost without mana** (S; clean-room: `crates/mtg-costs-ref/src/pay.rs`
   `Searcher::new`), against 601.2g ("If the total cost includes a mana payment, ..."): a permanent sacrificed for mana could
-  then be exiled for another part of a cost of {0}. The comparison clears the abilities (`costs_diff/mod.rs` `paid_in`); once
-  the reference is right, `paid_in` can go.
+  then be exiled for another part of a cost of {0}. The comparison cleared the abilities (`costs_diff/mod.rs` `paid_in`).
+  **Done (engine-fixes-dec24-2, Dec 25):** the reference (its reading 29); `paid_in` is gone.
 - **The costs reference is slow with a great X** (S, speed; clean-room: `exists` in `crates/mtg-costs-ref/src/pay.rs`): Divine
   Deflection with X = 3,000 and Blaze with X = 2,000, in the records of `r104_004b_loops_whose_damage_goes_up_and_down`, take
-  most of the 19 minutes of a comparison over the engine's tests.
+  most of the 19 minutes of a comparison over the engine's tests. **Done (engine-fixes-dec24-2, Dec 25):** it works on
+  counts of equal objects and equal mana, checked against the old search on random boards.
 - **More permanents than needed can be sacrificed for mana** (S; policy, no rule broken): the automatic payment, delve's
   included, takes the first plan that pays, except where the graveyard is fed for another part of the cost. **Mostly done (diff-triage-3,
   Dec 24):** nothing is sacrificed that the rest of the payment can do without (`cheapest` in `mana_abilities.rs`). Two permanents still are where a
@@ -2924,7 +2927,9 @@ Found by its review; all pre-existing.
 - **Slow or endless games** (M, speed): Horn of Gondor's Humans double every turn until the game hangs (`mtg-sim --seed 990000
   --only 357 --players 2 --random-decks --max-turns 100`); escaping Nethergoyf with 60 to 100 cards in the graveyard takes 3
   to 14 seconds to list the legal actions and up to 53 to cast, and exiles far more cards by default than needed
-  (`target_groups::find_group`).
+  (`target_groups::find_group`). **Done (engine-fixes-dec24-2, Dec 25):** the fewest cards with enough card types are found without trying
+  sets of cards (`with_card_types`), and mtg-sim ends a game with more than 1,000 permanents as a draw (`GameConfig::max_permanents`,
+  register `simulation-limits`).
 
 ## Left by engine-fixes-dec23-5 (Dec 23)
 
@@ -2947,8 +2952,9 @@ Found by its review; all pre-existing.
 - **What isn't tried in full when a spell's cost depends on its targets** (register `unaffordable-choices-arent-offered`; everything
   legal is offered then, so a default answer can be one that can't be paid for): X too high with more choices of targets than
   `target_costs::TRIES` (S to M; Fireball, Crackle with Power, Rolling Thunder with Hinata and six or more creatures with
-  different taxes); the evidence Urgent Necropsy asks for by its targets (S); activated abilities that cost more by their target
-  (M; Royal Assassin with Kopala, Warden of Waves: `TargetCosts` is about spells only).
+  different taxes). **Done (engine-fixes-dec24-2, Dec 25):** the evidence Urgent Necropsy asks for by its targets, and activated
+  abilities that cost more or less by their targets (Royal Assassin with Kopala, Warden of Waves; `target_costs::Paying`). The list of
+  actions still has an ability none of whose targets it can be paid for with (register `castability-is-optimistic`).
 - (Done by user-decisions-dec23-d, Dec 24: a Flagbearer among targets chosen "for each player", and for "up to" targets.)
 - (Done by the review of user-decisions-dec23-d, Dec 24: a Flagbearer that another player chose as a target counted, Cuombajj Witches; one that's
   legal only with another first target was missed, Gauntlets of Chaos; targets that must go together were offered though no Flagbearer
@@ -3068,9 +3074,8 @@ instruction (`simultaneous::combine_draws`, `tests/cr/r121_002a_one_draw_for_eac
   flip you win, draw a card. For each flip you lose, this creature deals 3 damage to that player." are three instructions in order
   (CR 608.2c): all the flips, then one draw of that many cards, then the damage. It compiles to a flip for each opponent with the
   draw or the damage at once after it. **Done (engine-fixes-dec24-2, Dec 25):** it compiles to the three instructions.
-- **Starving Revenant's "for each card you put on top of your library, you draw a card and you lose 3 life"** (S, depends on item 78 of the
-  user's list). It compiles to the two actions repeated in turn, where a like part done for each of several players has each action
-  done once for all of them (register `for-each-tokens-counters-life-one-event`). Make the two alike once the user has answered.
+- **Starving Revenant's "for each card you put on top of your library, you draw a card and you lose 3 life"**: done by deep-review-dec24
+  (`for_each_events::each_action_once`), as the user's answer to item 78 has it: all the cards drawn, then all the life lost.
 
 Two errors in Grand Melee, both older than the item, that its review found by reading (neither was played):
 - **A turn marker removed while its holder waits to begin a turn takes its stack with it** (S). `trigger_stack` (`multiplayer/grand_melee.rs`)
@@ -3100,6 +3105,7 @@ Two errors in Grand Melee, both older than the item, that its review found by re
   permanent itself to `conditional_followups`), so Noxious Ghoul doesn't see a Zombie enter. What an effect says a permanent it returns "is"
   applies as the permanent enters (CR 611.2e), as it does for Grave Betrayal and the rest: `Destination::with_mods` needs a condition that
   looks at the permanent as it enters.
+  **Done (engine-fixes-dec24-2, Dec 25):** `Destination::with_mods_if`, looked at as the permanent enters (`subtype_gain::lock_as_entered`).
 
 ## Left by the review of diff-triage-3 (Dec 24), none of them the item's
 
@@ -3145,7 +3151,8 @@ Both compile and do the wrong thing. Found by compiling made-up texts (`mtg-tool
   **Done (engine-fixes-dec24-2, Dec 25):** it is.
 - **Rain of Gore looks at what is resolving** (S), so it misses life gained through an effect that a resolved spell left behind (Awe Strike in combat).
   **Done (engine-fixes-dec24-2, Dec 25):** that is right as it was (register `modified-event-caused-only-by-a-resolving-spell-or-ability`, decided:
-  combat damage causes that life gain, not a spell or ability). What it did miss is life gained by a mana ability (Pristine Talisman), fixed.
+  combat damage causes that life gain, not a spell or ability). What it did miss is life gained by a mana ability (Pristine Talisman), fixed
+  (deep-review-dec24's `event_causes.rs`).
 - **`players_win` clears `losing_simultaneously`** even inside an outer `begin_losing_together` (S; found by reading, no failing case).
   **Done (engine-fixes-dec24-2, Dec 25):** it's restored.
 - If The Mindskinner or Hostility becomes comparable, the test of the wording in `mtg-replace-compare/src/translate.rs` needs "a source you control" and "a spell
@@ -3165,6 +3172,9 @@ Both compile and do the wrong thing. Found by compiling made-up texts (`mtg-tool
   `Filter::AttachedToSource` look at no characteristic, so `layer_independence.rs` can say so. Tried: not enough. It settles layer 7c ("equipped creature gets
   +0/+1", "other artifact creatures you control get +1/+0"), but "and has ward {1}" (layer 6) looks at abilities, which its copies give too, though an
   unattached one gives them to nothing. What's left: keep those lists from one pick to the next while no effect applied has touched an object.
+  **Done (engine-fixes-dec24-2, Dec 25):** giving abilities is told apart from taking them away, so none of the copies' effects depends on another;
+  each effect keeps what it's judged by and what it changes, the lists are kept from pick to pick, and "enchanted/equipped ..." looks at one object.
+  Both games of Primal Vigor end, in seconds. Test: `tests/cr/r613_008_many_copies.rs`.
 
 ## Left by the review of rulesguru-rg07 (Dec 24), older than the item
 
@@ -3180,6 +3190,20 @@ Both compile and do the wrong thing. Found by compiling made-up texts (`mtg-tool
   mana), but what they paid is checked for triggers once, after the last of them, as one event: Ob Nixilis, Captive Kingpin triggers
   once for two opponents' payments. Paid one after another, they'd be events of their own (CR 603.2c); no ruling speaks of life. No test
   pins it.
+
+## Left by the review of cards7-statics (Dec 24), not the item's
+
+- **Thousands of tokens at once take minutes, without a lord too** (M; with "Hundreds of token copies" above): N Academy Manufactors make 3^N tokens of one Treasure, and the time
+  grows with about the square of the tokens (a dev build: 243 tokens 1 s, 729 7 s, 2,187 63 s), as the board's characteristics are worked out again for each that
+  enters. A random game with decks of Quark, Humble Proprietor (a Treasure each upkeep), Academy Manufactor and Mirrormind Crown (which copies the Manufactor)
+  stops as a hang with seven of them, 2,187 tokens, on a board that has 150 already. The number of tokens is right.
+
+## Found while landing deep-review-dec24 (Dec 25), not the item's
+
+- **The replacement reference has "a permanent or player" effects apply to counters put on a card in exile** (S; a clean-room subagent's work, and the
+  log must say in which zone the object is). `mtg-replace-compare logs` over the engine's tests leaves one difference to triage since other-engines-bugs-1:
+  `vorinclex_doubles_no_counters_on_cards_in_exile` (`tests/rulings/other_engines_mtgo_3.rs`), 4 time counters on a card in exile in the engine, 8 in the
+  reference. Vorinclex, Monstrous Raider speaks of counters put "on a permanent or player", and a card in exile is neither (CR 110.1), so the engine is right.
 
 ## Left by engine-fixes-dec24-2 (Dec 25)
 

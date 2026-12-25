@@ -125,7 +125,7 @@ fn targets_another_player_or_chance_chooses_neednt_be_flagbearers() {
 fn the_other_target_is_one_that_goes_with_the_flagbearer() {
     // Mutiny: "Target creature an opponent controls deals damage equal to its power to another
     // target creature that player controls."
-    cr!("601.2c", "115.3");
+    cr!("601.2c");
     interp!("flagbearer-must-be-chosen-whatever-the-number");
     let p1: &[&str] = &["Grizzly Bears", "Hill Giant"];
     let p2: &[&str] = &[GUARD, "Craw Wurm"];

@@ -82,10 +82,6 @@ pub struct SpecialState {
     /// still decline to activate mana abilities for it (CR 601.2g; see
     /// `cost_rules::agrees_to_activate_mana_abilities`).
     pub casting_if_able: Option<PlayerId>,
-    /// The player whose activated mana ability is resolving right now (it doesn't use the
-    /// stack, CR 605.3b, so `Game::resolving` isn't it): what it does is caused by an ability
-    /// they control (`kw/life_gain_cause.rs`).
-    pub mana_ability_of: Option<PlayerId>,
     /// That player once they've declined: casting the spell again, they pay its cost from
     /// their mana pool alone, none of their mana abilities (nor special actions that add
     /// mana) planned or activated (`mana_abilities::sources_inner`, `Effect::CastCard`). Also

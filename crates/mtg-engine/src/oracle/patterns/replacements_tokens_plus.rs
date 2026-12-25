@@ -5,9 +5,10 @@
 //! Map token." (Worldwalker Helm): the creation event is replaced with one that also creates
 //! other tokens under the same player's control (CR 614.1a, 111.1;
 //! `ReplacementAction::PlusTokens`). The replacement doesn't apply to its own result
-//! (CR 614.5), so the additional tokens don't make more. Tokens of the same kind as those
-//! the event creates ("plus an additional Treasure token", Xorn) are
-//! `replacements_tokens.rs`'s.
+//! (CR 614.5), so the additional tokens don't make more. So does "If you would create one or
+//! more Treasure tokens, instead create those tokens plus an additional Treasure token."
+//! (Xorn): the additional one is the predefined token (CR 111.10a), whatever the others are
+//! besides Treasures (Vraska, Soul of Stone's are creatures too).
 
 use super::StaticPattern;
 use crate::ability::*;

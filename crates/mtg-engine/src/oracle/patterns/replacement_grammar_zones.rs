@@ -277,6 +277,12 @@ fn zone_action(s: &str, ev: &ZoneEvent, ctx: &CompileContext) -> Option<(Replace
         let (a, _) = zone_action(r, ev, ctx)?;
         return Some((a, true));
     }
+    // "instead you may exile it": the same (Island Sanctuary's order of words). Declined, the
+    // event happens.
+    if let Some(r) = s.strip_prefix("instead you may ") {
+        let (a, _) = zone_action(&format!("instead {r}"), ev, ctx)?;
+        return Some((a, true));
+    }
     // "exile it instead of putting it anywhere else" (leaving the battlefield).
     if let Some(r) = s.strip_suffix(" instead of putting it anywhere else") {
         if !matches!(ev.event, ReplacementEvent::ZoneChange { to: None, .. }) {

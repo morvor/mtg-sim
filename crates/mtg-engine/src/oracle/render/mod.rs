@@ -86,6 +86,7 @@ mod same_is_true;
 mod same_name_search;
 mod spell_cost_terms;
 mod statics;
+mod statics_7;
 mod tail_filters;
 mod tail_parts;
 mod this_turn;
@@ -1863,6 +1864,8 @@ fn plural_word(w: &str) -> String {
         ("Kor", "Kor"),
         ("Samurai", "Samurai"),
         ("Eldrazi", "Eldrazi"),
+        ("Spacecraft", "Spacecraft"),
+        ("Nephilim", "Nephilim"),
         ("Ainur", "Ainur"),
         ("Jackal", "Jackals"),
         ("Ninja", "Ninjas"),

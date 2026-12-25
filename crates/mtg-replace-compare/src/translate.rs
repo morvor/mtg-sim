@@ -727,7 +727,7 @@ const NOT_ABOUT_EVENTS: &[&str] = &[
     "CantAttack",
     "CantAttackAlone",
     "CantAttackOrBlock",
-    "CantAttackPermanentsOf",
+    "CantAttackPermanents",
     "CantAttackPlayer",
     "CantBe",
     "CantBeBlocked",

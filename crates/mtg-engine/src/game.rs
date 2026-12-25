@@ -78,6 +78,10 @@ pub struct GameConfig {
     pub max_turns: u32,
     /// Max decisions per game (safety valve for infinite loops).
     pub max_actions: u64,
+    /// The most permanents on the battlefield before the game is declared a draw, for
+    /// simulations (Horn of Gondor doubles its player's Humans every turn). `None`: no limit.
+    #[serde(default)]
+    pub max_permanents: Option<u32>,
     pub seed: u64,
     /// Planechase: play with a single communal planar deck (CR 901.15).
     #[serde(default)]
@@ -146,6 +150,7 @@ impl Default for GameConfig {
             brawl: false,
             max_turns: 200,
             max_actions: 200_000,
+            max_permanents: None,
             seed: 0,
             single_planar_deck: false,
             limited: false,
@@ -444,10 +449,6 @@ pub struct TurnHistory {
     pub spells_cast: Vec<(PlayerId, ObjectId)>,
     pub creatures_died: Vec<ObjectId>,
     pub permanents_left: Vec<ObjectId>,
-    /// Permanents (as they last existed) exiled by the replacement effect of a spell or
-    /// ability ("exile it instead"), with the controller of that spell or ability.
-    #[serde(default)]
-    pub exiled_by_replacement: Vec<(ObjectId, PlayerId)>,
     /// Permanents that entered the battlefield this turn, with the player under whose
     /// control each one entered and what each was as it entered ("if two or more nonland
     /// permanents entered the battlefield under your control this turn", "if a face-down
@@ -786,6 +787,13 @@ pub struct Game {
     /// Replacement effects already applied to the event currently being replaced (for
     /// "instead" effects that generate nested events, CR 614.5).
     pub repl_context: Vec<Vec<crate::replacement::ReplKey>>,
+    /// While the tokens one instruction creates for a player are being replaced: the choices
+    /// made for the replacement effects on them ("you may create that many Clue tokens
+    /// instead", Flitwing; Jinnie Fay, Esix), and in which order they're applied. Those tokens
+    /// are one creation, which an effect modifies once (CR 614.5), so a choice holds for all
+    /// of them: for each kind, though the pipeline replaces the kinds one by one
+    /// (`Game::replace_later_token_kind`), and for the tokens another effect made of them.
+    pub creation_choices: crate::replacement::CreationChoices,
     /// Effects to run after an event that a replacement modified with "and also ...".
     pub post_replacement_effects: Vec<(crate::eval::Ctx, Effect)>,
     /// The entries of `post_replacement_effects` below this index belong to an event still
@@ -827,6 +835,9 @@ pub struct Game {
     /// they cause are detected ("whenever a spell or ability causes a player to shuffle
     /// their library": see `kw/trigger_events.rs`).
     pub resolving: Option<ObjectId>,
+    /// The spell or ability whose cost is being paid, or the mana ability resolving, and
+    /// which events it performed ([`Game::event_cause`]).
+    pub performing: crate::event_causes::PerformState,
     /// Set while several players lose the game simultaneously, so the game's result is
     /// determined only once all of them have lost (CR 104.4a).
     pub losing_simultaneously: bool,
@@ -1059,6 +1070,7 @@ impl Game {
             sba_checks: 0,
             planar_die_rolls: 0,
             repl_context: vec![],
+            creation_choices: Default::default(),
             post_replacement_effects: vec![],
             rider_floor: 0,
             prevention_followups: None,
@@ -1071,6 +1083,7 @@ impl Game {
             play_grants: vec![],
             mana_ability_resolving: None,
             resolving: None,
+            performing: Default::default(),
             losing_simultaneously: false,
             named_exiles: vec![],
             mana_hint: None,

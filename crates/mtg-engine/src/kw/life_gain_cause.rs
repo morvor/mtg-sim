@@ -1,15 +1,17 @@
 //! What caused a life gain (CR 119.9, 614.1a): "If a spell or ability would cause its
 //! controller to gain life, ..." (Rain of Gore). The life gain is caused by the spell or
-//! ability resolving ([`Game::resolving`], or a mana ability, which doesn't use the stack: a
-//! Pristine Talisman's) when that spell or ability's controller is the player gaining life. Lifelink (a static ability's effect of damage, CR 702.15b) and
-//! other life gain outside a resolution isn't.
+//! ability resolving, or whose cost is being paid ([`Game::event_cause`]), when that spell
+//! or ability's controller is the player gaining life: a mana ability's too (Pristine
+//! Talisman), and lifelink's from damage it deals (CR 702.15b). Lifelink's from combat damage
+//! isn't ("This does not apply to life gain caused by combat damage from a creature with
+//! lifelink."), nor is other life that no spell or ability gives.
 
 use super::{KeywordRegistration, KeywordRules};
 use crate::eval::Ctx;
 use crate::game::Game;
 use crate::keywords::KeywordKind;
 
-/// `Condition::Custom`, evaluated with the life gain event: the resolving spell or ability
+/// `Condition::Custom`, evaluated with the life gain event: the spell or ability causing it
 /// is controlled by the player who would gain life.
 pub const RESOLVING_CONTROLLER: &str = "life gain caused by a spell or ability of its controller";
 
@@ -25,11 +27,7 @@ impl KeywordRules for LifeGainCause {
             return None;
         }
         let player = ctx.event.as_ref().and_then(|e| e.player);
-        // A mana ability resolves at once, without the stack (CR 605.3b), also while a spell or
-        // ability is resolving.
-        let of = g.special.mana_ability_of;
-        let causer = of.or_else(|| Some(g.try_obj(g.resolving?)?.controller));
-        Some(player.is_some() && causer == player)
+        Some(player.is_some() && g.event_cause().and_then(|c| c.by) == player)
     }
 }
 
