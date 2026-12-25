@@ -174,6 +174,36 @@ pub(crate) fn repeat_as_one(effect: &Effect, times: i64) -> Option<Effect> {
     }
 }
 
+/// "For each card you put on top of your library, you draw a card and you lose 3 life."
+/// (Starving Revenant): a part of several plain actions, repeated for each of several objects
+/// or players, is each action in turn done once for all of them, as a part performed for each
+/// of several players is (`simultaneous::combine_draws`; decided for Tempt with Bunnies,
+/// register `for-each-tokens-counters-life-one-event`): all the cards drawn, then all the
+/// life lost. Suffer the Past's "For each card exiled this way, that player loses 1 life and
+/// you gain 1 life." is one life gain, not several, by its ruling (2010-06-15). Not "Repeat
+/// the following process X times.", whose times aren't a count of objects or players.
+pub(crate) fn each_action_once(times: &Value, effect: &Effect, n: i64) -> Option<Effect> {
+    let (Value::Count(_) | Value::CountSel(_) | Value::CountPlayers(_), Effect::Seq(parts)) =
+        (times, effect)
+    else {
+        return None;
+    };
+    let mut all = Vec::with_capacity(parts.len());
+    for part in parts {
+        all.push(match part {
+            Effect::Draw { .. } | Effect::GainLife { .. } | Effect::CreateToken { .. } => {
+                repeat_as_one(part, n)?
+            }
+            Effect::LoseLife { who, n: life } if n >= 2 => Effect::LoseLife {
+                who: who.clone(),
+                n: Value::Mul(Box::new(Value::Const(n as i32)), Box::new(life.clone())),
+            },
+            _ => return None,
+        });
+    }
+    Some(Effect::Seq(all))
+}
+
 /// One creation of tokens for [`Game::create_tokens_in_groups`](crate::game::Game): the
 /// controller, the tokens, how many, the source, and which of the batch's entries it
 /// combines (index and count).

@@ -318,6 +318,8 @@ impl Game {
             self.recompute();
         }
         let events = std::mem::take(&mut self.events);
+        let performers = self.take_performers(events.len());
+        let performer = |i: usize| performers.get(i).copied().flatten();
         self.event_feed.record(&events);
         crate::settle_export::flushed(&events);
         // Snapshots taken just before zone changes, for events that follow them and look
@@ -349,7 +351,8 @@ impl Game {
         self.lookback_appearance = appearance_before(&events[batch_start..]);
         for (i, ev) in events.iter().enumerate() {
             if matches!(ev, Event::BatchBoundary) {
-                self.check_batch_triggers(&events[batch_start..i], &born_later);
+                let by = performers.get(batch_start..i).unwrap_or_default();
+                self.check_batch_triggers(&events[batch_start..i], by, &born_later);
                 batch_start = i + 1;
                 control_before = control_before_fn(&events[batch_start..]);
                 self.batch_ahead = batch_of(&events[batch_start..]);
@@ -385,10 +388,14 @@ impl Game {
             // CR 603.10: what triggers on a spell being cast is checked immediately after it's
             // cast, when an effect lasting until then has ended.
             crate::until::end_until_spell_cast(self, ev);
-            once_delayed.extend(self.detect_triggers(ev, &recent, &born_later, &control_before));
+            let found = self.as_performed_by(performer(i), |g| {
+                g.detect_triggers(ev, &recent, &born_later, &control_before)
+            });
+            once_delayed.extend(found);
         }
         self.batch_ahead.clear();
-        self.check_batch_triggers(&events[batch_start..], &born_later);
+        let by = performers.get(batch_start..).unwrap_or_default();
+        self.check_batch_triggers(&events[batch_start..], by, &born_later);
         self.lookback_battlefield = None;
         self.lookback_appearance = None;
         self.fire_once_delayed(once_delayed);
@@ -531,7 +538,14 @@ impl Game {
 
     /// Detects "whenever one or more …" triggers for a batch of simultaneous events
     /// (CR 603.2c): each such ability triggers once per batch (or once per player involved).
-    fn check_batch_triggers(&mut self, batch: &[Event], born_later: &BTreeSet<ObjectId>) {
+    /// `performers`: what performed each event (`Game::take_performers`).
+    fn check_batch_triggers(
+        &mut self,
+        batch: &[Event],
+        performers: &[Option<crate::event_causes::Performing>],
+        born_later: &BTreeSet<ObjectId>,
+    ) {
+        let performer = |i: usize| performers.get(i).copied().flatten();
         // This turn's events before the batch (its own events are the last ones recorded).
         let before_batch = self.turn_events.len().saturating_sub(batch.len());
         // Permanents whose entering triggers nothing (Torpor Orb): their events trigger
@@ -646,9 +660,11 @@ impl Game {
                             }
                         })
                         .filter(|(t, _, _, _)| {
-                            batch
-                                .iter()
-                                .any(|ev| !self.trigger_matches_ctx(t, &probe, ev).is_empty())
+                            batch.iter().enumerate().any(|(i, ev)| {
+                                self.as_performed_by(performer(i), |g| {
+                                    !g.trigger_matches_ctx(t, &probe, ev).is_empty()
+                                })
+                            })
                         })
                         .collect()
                 }
@@ -669,7 +685,7 @@ impl Game {
                 // CR 603.2d: how many additional times each event makes it trigger.
                 let mut extras: Vec<usize> = Vec::new();
                 let gone = looking_back.contains(&(src, a.uid));
-                for (ev, off) in batch.iter().zip(&entering_off) {
+                for (i, (ev, off)) in batch.iter().zip(&entering_off).enumerate() {
                     if gone && !looks_back(trigger, ev) {
                         continue;
                     }
@@ -717,11 +733,13 @@ impl Game {
                             ..
                         }
                     ) && looks_back(trigger, ev);
-                    let found = if looked_back {
-                        self.looking_back_at(&base, |g, c| g.trigger_matches_ctx(trigger, c, ev))
-                    } else {
-                        self.trigger_matches_ctx(trigger, &base, ev)
-                    };
+                    let found = self.as_performed_by(performer(i), |g| {
+                        if looked_back {
+                            g.looking_back_at(&base, |g, c| g.trigger_matches_ctx(trigger, c, ev))
+                        } else {
+                            g.trigger_matches_ctx(trigger, &base, ev)
+                        }
+                    });
                     let matched = self.tag_triggering_event(trigger, &base, found, ev);
                     if !matched.is_empty() {
                         // CR 603.2d, 603.10a: as for a single event, the "triggers an
@@ -3498,7 +3516,13 @@ impl Game {
                 .entry(t.ability.uid | turn_keys::RESOLVED)
                 .or_insert(0) += 1;
         }
+        let outer = self.perform(Some(crate::event_causes::Performing {
+            obj: None,
+            by: t.controller,
+            paying: false,
+        }));
         self.exec(&body.effect, &mut ctx);
+        self.perform(outer);
         crate::structure::record(&t.ability, &self.obj(t.source).chars.name, "resolved");
     }
 }

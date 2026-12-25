@@ -1948,9 +1948,11 @@ latent ones) is in "Left for gaps-fixes-3" above, with Grand Melee's departed pl
 spend-as-any-type permission on gaps-fixes-3's brief. New here:
 
 - **A reading, registered by the item's review** (noticed while pinning `shuffle-instead-shuffled-by-the-owner`, not
-  in a swept passage; now `modified-event-caused-only-by-a-resolving-spell-or-ability`, decided by the user on Dec 23, with
+  in a swept passage; now `modified-event-caused-only-by-a-resolving-spell-or-ability`, decided by the user on Dec 24 (a
+  cost paid for a spell or ability is caused by it too: Ashnod's Altar below now counts), with
   Lich's Mirror read the same way; Kalitas, Traitor of Ghet and Rest in Peace with Hero of Bretagard and Ranar are
-  `exiled-by-the-ability-whose-replacement-effect-exiles`, decided the same day the other way): "Whenever a spell or ability causes a
+  `exiled-by-the-ability-whose-replacement-effect-exiles`, decided the same day: Rest in Peace and Kalitas
+  exile nothing for Hero of Bretagard and Ranar): "Whenever a spell or ability causes a
   player to shuffle their library" (Psychogenic Probe; Widespread Panic's "causes its controller to") looks for the
   spell or ability resolving as the event happens (`kw/trigger_events.rs`, `CAUSED_BY_SPELL_OR_ABILITY`:
   `g.resolving`), as the engine reads a replacement effect's modified event as caused by what caused the event it
@@ -3064,9 +3066,8 @@ instruction (`simultaneous::combine_draws`, `tests/cr/r121_002a_one_draw_for_eac
   flip you win, draw a card. For each flip you lose, this creature deals 3 damage to that player." are three instructions in order
   (CR 608.2c): all the flips, then one draw of that many cards, then the damage. It compiles to a flip for each opponent with the
   draw or the damage at once after it.
-- **Starving Revenant's "for each card you put on top of your library, you draw a card and you lose 3 life"** (S, depends on item 78 of the
-  user's list). It compiles to the two actions repeated in turn, where a like part done for each of several players has each action
-  done once for all of them (register `for-each-tokens-counters-life-one-event`). Make the two alike once the user has answered.
+- **Starving Revenant's "for each card you put on top of your library, you draw a card and you lose 3 life"**: done by deep-review-dec24
+  (`for_each_events::each_action_once`), as the user's answer to item 78 has it: all the cards drawn, then all the life lost.
 
 Two errors in Grand Melee, both older than the item, that its review found by reading (neither was played):
 - **A turn marker removed while its holder waits to begin a turn takes its stack with it** (S). `trigger_stack` (`multiplayer/grand_melee.rs`)
@@ -3195,3 +3196,10 @@ Both compile and do the wrong thing. Found by compiling made-up texts (`mtg-tool
   grows with about the square of the tokens (a dev build: 243 tokens 1 s, 729 7 s, 2,187 63 s), as the board's characteristics are worked out again for each that
   enters. A random game with decks of Quark, Humble Proprietor (a Treasure each upkeep), Academy Manufactor and Mirrormind Crown (which copies the Manufactor)
   stops as a hang with seven of them, 2,187 tokens, on a board that has 150 already. The number of tokens is right.
+
+## Found while landing deep-review-dec24 (Dec 25), not the item's
+
+- **The replacement reference has "a permanent or player" effects apply to counters put on a card in exile** (S; a clean-room subagent's work, and the
+  log must say in which zone the object is). `mtg-replace-compare logs` over the engine's tests leaves one difference to triage since other-engines-bugs-1:
+  `vorinclex_doubles_no_counters_on_cards_in_exile` (`tests/rulings/other_engines_mtgo_3.rs`), 4 time counters on a card in exile in the engine, 8 in the
+  reference. Vorinclex, Monstrous Raider speaks of counters put "on a permanent or player", and a card in exile is neither (CR 110.1), so the engine is right.

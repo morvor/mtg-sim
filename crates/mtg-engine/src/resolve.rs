@@ -110,7 +110,8 @@ impl Game {
         true
     }
 
-    /// Performs one effect (see [`Game::exec`]).
+    /// Performs one effect (see [`Game::exec`]): one made up of others here, any other by
+    /// [`Game::exec_instruction`].
     fn exec_effect(&mut self, e: &Effect, ctx: &mut Ctx) {
         match e {
             Effect::Noop | Effect::ResolvesDespiteIllegalTargets => {}
@@ -428,7 +429,9 @@ impl Game {
                 let n = self.eval_value(times, ctx).max(0);
                 // "For each opponent, you create a ... token": one creation (one instruction,
                 // one event; `for_each_events`).
-                if let Some(once) = crate::for_each_events::repeat_as_one(effect, n) {
+                if let Some(once) = crate::for_each_events::repeat_as_one(effect, n)
+                    .or_else(|| crate::for_each_events::each_action_once(times, effect, n))
+                {
                     self.exec(&once, ctx);
                 } else {
                     for _ in 0..n {
@@ -460,6 +463,35 @@ impl Game {
                     self.exec(eff, ctx);
                 }
             }
+            _ => self.exec_instruction(e, ctx),
+        }
+    }
+
+    /// Performs an instruction that isn't made up of others in one of the ways
+    /// [`Game::exec_effect`] performs itself. Apart from it because this function's stack frame
+    /// has room for the locals of every instruction (over 100 KB in a dev build), which
+    /// instructions nested in one another needn't each take.
+    #[inline(never)]
+    fn exec_instruction(&mut self, e: &Effect, ctx: &mut Ctx) {
+        match e {
+            // `exec_effect`'s.
+            Effect::Noop
+            | Effect::ResolvesDespiteIllegalTargets
+            | Effect::Seq(_)
+            | Effect::If { .. }
+            | Effect::May { .. }
+            | Effect::PayOptional { .. }
+            | Effect::ForEach { .. }
+            | Effect::ForEachPlayer { .. }
+            | Effect::InTurnOrder { .. }
+            | Effect::ChooseForEachPlayer { .. }
+            | Effect::AddToPlayerTally { .. }
+            | Effect::AsPlayer { .. }
+            | Effect::OneMove(_)
+            | Effect::Repeat { .. }
+            | Effect::RepeatProcess { .. }
+            | Effect::RepeatThisProcess
+            | Effect::ChooseOne { .. } => {}
             Effect::Store { var, sel } => {
                 // Cards chosen only to be revealed don't change zones: a card entering the
                 // battlefield at the same time as the permanent whose "as enters" effect
@@ -2888,7 +2920,8 @@ impl Game {
                 // CR 113.11: not for an object that can't have an ability it adds.
                 crate::kw::cant_have::drop_ungrantable_keywords(self, first);
                 // CR 205.3d: nor a subtype it can't have as the effect begins.
-                crate::subtype_gain::lock_ungainable_parts(self, first);
+                let created: Vec<u32> = self.effects[first..].iter().map(|e| e.id).collect();
+                crate::subtype_gain::lock_ungainable_parts(self, |e| created.contains(&e.id));
             }
             Effect::AddRestriction {
                 restriction,

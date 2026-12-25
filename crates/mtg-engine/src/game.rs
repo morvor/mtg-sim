@@ -444,10 +444,6 @@ pub struct TurnHistory {
     pub spells_cast: Vec<(PlayerId, ObjectId)>,
     pub creatures_died: Vec<ObjectId>,
     pub permanents_left: Vec<ObjectId>,
-    /// Permanents (as they last existed) exiled by the replacement effect of a spell or
-    /// ability ("exile it instead"), with the controller of that spell or ability.
-    #[serde(default)]
-    pub exiled_by_replacement: Vec<(ObjectId, PlayerId)>,
     /// Permanents that entered the battlefield this turn, with the player under whose
     /// control each one entered and what each was as it entered ("if two or more nonland
     /// permanents entered the battlefield under your control this turn", "if a face-down
@@ -834,6 +830,9 @@ pub struct Game {
     /// they cause are detected ("whenever a spell or ability causes a player to shuffle
     /// their library": see `kw/trigger_events.rs`).
     pub resolving: Option<ObjectId>,
+    /// The spell or ability whose cost is being paid, or the mana ability resolving, and
+    /// which events it performed ([`Game::event_cause`]).
+    pub performing: crate::event_causes::PerformState,
     /// Set while several players lose the game simultaneously, so the game's result is
     /// determined only once all of them have lost (CR 104.4a).
     pub losing_simultaneously: bool,
@@ -1079,6 +1078,7 @@ impl Game {
             play_grants: vec![],
             mana_ability_resolving: None,
             resolving: None,
+            performing: Default::default(),
             losing_simultaneously: false,
             named_exiles: vec![],
             mana_hint: None,

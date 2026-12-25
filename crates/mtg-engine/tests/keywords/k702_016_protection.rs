@@ -601,6 +601,86 @@ fn protection_that_doesnt_remove_what_is_already_attached() {
     assert!(t.in_graveyard(P0, "Benevolent Blessing"));
 }
 
+/// What was attached to the creature after Benevolent Blessing isn't "already attached to it":
+/// a red Aura is put into the graveyard as Painter's Servant ("All cards that aren't on the
+/// battlefield, spells, and permanents are the chosen color in addition to their other
+/// colors.") makes it white.
+#[test]
+fn an_aura_attached_after_the_blessing_goes_once_it_has_the_color() {
+    cr!("702.16p", "702.16c", "704.5m");
+    assert_supported("Painter's Servant");
+    let mut t = TestGame::new(2);
+    let bears = t.battlefield(P0, "Grizzly Bears");
+    t.lands(P0, "Plains", 2);
+    let blessing = t.hand(P0, "Benevolent Blessing");
+    choose_color(&mut t, P0, Color::White);
+    t.cast(P0, blessing).target(bears).go();
+    t.resolve_all();
+    let strength = t.battlefield(P0, "Giant Strength");
+    assert!(t.g.attach(strength, Entity::Object(bears)));
+    t.settle();
+    assert_eq!(t.pt(bears), (4, 4));
+    choose_color(&mut t, P0, Color::White);
+    t.enter(P0, "Painter's Servant");
+    t.settle();
+    assert!(t.in_graveyard(P0, "Giant Strength"), "{}", t.dump_log());
+    assert_eq!(t.named_on_battlefield("Benevolent Blessing").len(), 1);
+}
+
+/// Another white Aura attached at the same moment as Benevolent Blessing is attached already as
+/// the effect starts to apply, whichever of them gets the earlier timestamp: both returned by
+/// Retether, or both moved by Bruna, Light of Alabaster ("you may attach to it any number of
+/// Auras on the battlefield").
+#[test]
+fn an_aura_attached_together_with_the_blessing_stays() {
+    cr!("702.16p", "613.7m", "701.3a");
+    ruling!(
+        "Retether",
+        "All the Auras return to the battlefield simultaneously"
+    );
+    assert_supported("Retether");
+    assert_supported("Bruna, Light of Alabaster");
+    let blessing = "Benevolent Blessing";
+    for order in [vec![0, 1], vec![1, 0]] {
+        let mut t = TestGame::new(2);
+        t.set_step(P0, Step::PrecombatMain);
+        let bears = t.battlefield(P0, "Grizzly Bears");
+        for name in [blessing, "Holy Strength"] {
+            t.graveyard(P0, name);
+        }
+        t.lands(P0, "Plains", 4);
+        let retether = t.hand(P0, "Retether");
+        choose_color(&mut t, P0, Color::White);
+        t.answer(P0, DecisionKind::Order, Answer::Indices(order.clone()));
+        t.cast(P0, retether).go();
+        t.resolve_all();
+        assert_eq!(t.named_on_battlefield(blessing).len(), 1);
+        assert_eq!(t.pt(bears), (3, 4), "{order:?}: {}", t.dump_log());
+
+        let mut t = TestGame::new(2);
+        t.set_step(P0, Step::PrecombatMain);
+        // The Blessing enters attached to the Bears, the only creature.
+        let bears = t.battlefield(P0, "Grizzly Bears");
+        choose_color(&mut t, P0, Color::White);
+        let blessed = t.enter(P0, blessing);
+        assert_eq!(t.obj_now(blessed).attached_to, Some(Entity::Object(bears)));
+        let bruna = t.battlefield(P0, "Bruna, Light of Alabaster");
+        let giant = t.battlefield(P0, "Hill Giant");
+        let strength = t.battlefield(P0, "Holy Strength");
+        assert!(t.g.attach(strength, Entity::Object(giant)));
+        t.settle();
+        t.answer_yes(P0, true);
+        t.answer_choose(P0, &[Entity::Object(blessed), Entity::Object(strength)]);
+        t.answer(P0, DecisionKind::Order, Answer::Indices(order.clone()));
+        attack_with(&mut t, &[(bruna, Entity::Player(P1))]);
+        t.resolve_all();
+        for aura in [blessed, strength] {
+            let host = t.obj_now(aura).attached_to;
+            assert_eq!(host, Some(Entity::Object(bruna)), "{order:?}");
+        }
+    }
+}
+
 #[test]
 fn losing_protection_removes_every_protection_ability() {
     cr!("702.16b", "702.16h");
