@@ -116,7 +116,8 @@ Each was a card the compiler accepted but misread; each is fixed and has an in-g
 | \"You may cast this card from your graveyard. If you do, it enters with a finality counter on it\" also applied when it was cast from there with another card's permission | Storied Veteran; Hundred-Battle Veteran | `patterns/permission_riders.rs` (a separate pattern for these two removed) |\n\
 | \"Other Officers, Artificers, Doctors, Pilots, Scientists, and Spacecraft creatures you control get +2/+2\": a Spacecraft that isn't a creature was one of them too, which shows only in other sentences (\"destroy all ... Spacecraft creatures\"): it has no power and toughness (tests for this and the two rows below in `tests/cards/cards7_review_2.rs`) | Kirk, Man of Action | `oracle/phrases.rs` |\n\
 | \"Create two ... tokens, then artifact creatures you control gain protection from the color of your choice\": the color was chosen before the tokens were created (CR 608.2c: in the order written) | Borg Incursion | `patterns/choice_grammar_values.rs` (`of_your_choice`) |\n\
-| \"a Doctor spell or creature spell with doctor's companion\", \"a Plains card or nonland permanent card with mana value 3 or less\": the second phrase's quality was asked of the first too, so a Doctor spell without doctor's companion didn't count | Rose Noble; There's Coffee in that Nebula | `oracle/phrases.rs` (`two_phrases_same_head`) |\n\n\
+| \"a Doctor spell or creature spell with doctor's companion\", \"a Plains card or nonland permanent card with mana value 3 or less\": the second phrase's quality was asked of the first too, so a Doctor spell without doctor's companion didn't count | Rose Noble; There's Coffee in that Nebula | `oracle/phrases.rs` (`two_phrases_same_head`) |\n\
+| \"Exile all opponents' graveyards. Choose a nonland card exiled this way. You may cast that card for as long as it remains exiled\": every card exiled could be cast, not only the chosen one (the round trip passed it; found by `--mutate`'s rules for the compiled form) | Author of Shadows | `patterns/permission_grammar.rs`, `patterns/choice_grammar_objects.rs` (test in `tests/cards/referents_values_4.rs`) |\n\n\
 Approximation the comparison accepts: \"cycle or discard\" triggers are compiled as discard \
 triggers; cycling discards the card (CR 702.29a) and such a trigger triggers once for a \
 cycled card (CR 702.29d), so the two are the same.\n\n";
@@ -165,7 +166,7 @@ and then see with `--check` whether a card that passed fails. A row needs a reas
 What it can't see:\n\n\
 - a misreading that differs from the right form in more than one node, or in a way that isn't among its changes (it swaps names within their group and numbers for their neighbors, and adds nothing that isn't there);\n\
 - anything about the cards that don't pass, and whether the engine plays a form as it reads;\n\
-- the *unsaid* kinds: which of several objects \"it\" is, the zone an ability functions from, and what the rules decide (the probe looks at the first two);\n\
+- the *unsaid* kinds: which of several objects \"it\" is, the zone an ability functions from (the probe looks at both), what is noted for a later instruction;\n\
 - names that only connect things (variables, links), beyond one variable for another.\n\n\
 MUTATE_RESULT\n\n";
 

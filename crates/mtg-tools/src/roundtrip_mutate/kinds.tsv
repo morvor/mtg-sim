@@ -1,11 +1,7 @@
 # Kinds of changes that survive and are explained (`roundtrip --mutate`, docs/ROUNDTRIP.md). The first row that fits a survivor counts.
 # where (regex on the path without its indices)	change (regex on the whole of it, as the report writes it)	how: accepted | not rendered | any	class: same (means the same) | unsaid (the text can't show it)	why
 (Triggered|Activated|Static)\.zone$	.*	any	unsaid	the zone an ability functions from follows from the rules (CR 113.6); the probe checks it
-\.is_mana_ability$	.*	any	unsaid	the rules say which abilities are mana abilities (CR 605.1)
-\.is_loyalty$	.*	any	unsaid	an ability with a loyalty symbol in its cost is one (CR 606.2)
-\.is_cda$	.*	any	unsaid	the rules say which abilities define characteristics (CR 604.3a)
-\.self_replacement$	.*	any	unsaid	the rules say which effects replace a spell's or ability's own (CR 614.15)
-\.per_mode_cost$	.*	any	unsaid	the keyword that prices each mode is on the card (escalate, spree)
+AddAbility.*\.is_cda$	.*	any	unsaid	an ability that an effect grants defines no characteristics (CR 604.3a), one that a copy is made with does
 \.SetPT(\.Const)?$	number -> number|Const after Const	not rendered	unsaid	a station symbol's power and toughness box isn't in the text; tests/cards/roundtrip_mutate.rs compares all of them with the printed ones
 (^|\.)(Keyword|AddKeyword)\.(n|x|filter|cost|costs)$	null -> .*	not rendered	same	a keyword that takes no number, quality or cost has none
 \.(And|filter|Spells|Object|Spell|Any|applies_to|what|Type|to_objects)$	(without|Any ->|Card ->|Spell ->|Permanent ->|null ->) ?(Any|Card|Spell|Permanent|InZone|null)?	any	same	what is said of a place or an event (a spell being cast, a card discarded, a permanent destroyed) needs no word for what is there anyway
@@ -60,3 +56,5 @@ Sacrifice\.filter(\.And)?$	(without ControlledBy|.*ControlledBy.*)	any	same	only
 \.modal\.optional$	false -> true	not rendered	same	"up to" some modes may be none
 \.NoteLinked\.replace$	.*	not rendered	unsaid	the object is noted as the permanent enters, when nothing is noted yet
 \.parts\.up_to$	true -> false	not rendered	same	a player who searches a hidden zone needn't find what they look for (CR 701.23b)
+\.SelMatches\.And$	without Custom:zones:still in its zone	not rendered	unsaid	an object that has moved is a new one (CR 400.7), which no text says
+\.And$	without Custom:attach grammar: can be attached to the recipient	not rendered	same	what can't be attached to something stays where it is (CR 701.3b)

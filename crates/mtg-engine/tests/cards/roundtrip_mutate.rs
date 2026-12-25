@@ -59,6 +59,8 @@ fn a_condition_of_part_of_a_sentence_is_seen() {
             "0.0.kind.Static.condition",
             json!("PrevHappened"),
         ),
+        ("Expedition Lookout", "0.1.kind.Static.condition", J::Null),
+        ("Thunderfoot Baloth", "0.1.kind.Static.condition", J::Null),
     ]);
 }
 
@@ -162,7 +164,7 @@ fn what_a_whole_construct_stands_for_is_compared_whole() {
     all_seen(&[
         (
             "Drain Life",
-            "0.1.kind.Spell.body.effect.Seq.0.StoreValue.value.If.2.If.2.If.0.SelMatches.1.Type",
+            "0.1.kind.Spell.body.effect.Seq.0.StoreValue.value.If.2.If.0.SelMatches.1.Type",
             json!("Artifact"),
         ),
         (
@@ -189,6 +191,79 @@ fn what_a_whole_construct_stands_for_is_compared_whole() {
             "Council's Judgment",
             "0.0.kind.Spell.body.effect.Seq.0.KeywordActionEx.n",
             json!({"Const": 2}),
+        ),
+    ]);
+}
+
+#[test]
+fn what_the_rules_decide_about_an_ability_is_seen() {
+    cr!("604.3a", "605.1a", "605.1b", "606.2");
+    all_seen(&[
+        // "{T}: Add {C}{C}." is a mana ability, one that also moves a card from
+        // a library isn't ("{2}, {T}, Sacrifice ~: Add {W}{U}. Draw a card.").
+        (
+            "Sol Ring",
+            "0.0.kind.Activated.is_mana_ability",
+            json!(false),
+        ),
+        (
+            "Skycloud Egg",
+            "0.0.kind.Activated.is_mana_ability",
+            json!(true),
+        ),
+        (
+            "Prodigal Sorcerer",
+            "0.0.kind.Activated.is_mana_ability",
+            json!(true),
+        ),
+        (
+            "Wild Growth",
+            "0.1.kind.Triggered.is_mana_ability",
+            json!(false),
+        ),
+        (
+            "Balefire Dragon",
+            "0.1.kind.Triggered.is_mana_ability",
+            json!(true),
+        ),
+        (
+            "Ajani Vengeant",
+            "0.0.kind.Activated.is_loyalty",
+            json!(false),
+        ),
+        ("Tarmogoyf", "0.0.kind.Static.is_cda", json!(false)),
+        ("Vortex Runner", "0.0.kind.Static.is_cda", json!(true)),
+    ]);
+}
+
+#[test]
+fn a_word_the_text_doesnt_have_is_seen() {
+    all_seen(&[
+        // "If you cast it any time a sorcery couldn't have been cast, ..."
+        (
+            "Armor of Thorns",
+            "0.1.kind.Static.effect.Replacement.event.EntersBattlefield",
+            json!("Any"),
+        ),
+        (
+            "Arc Trail",
+            "0.0.kind.Spell.body.targets.1.distinct_from",
+            json!([]),
+        ),
+        (
+            "Alchemist's Talent",
+            "0.2.kind.Static.condition.Compare.2.Const",
+            json!(3),
+        ),
+        (
+            "Brutal Hordechief",
+            "0.1.kind.Activated.body.effect.Seq.0.AddRestriction.duration",
+            json!("Permanent"),
+        ),
+        (
+            "Animist's Awakening",
+            "0.0.kind.Spell.body.effect.Seq.1.OneMove.Seq.0.DigStep.Take.random",
+            json!(true),
         ),
     ]);
 }

@@ -348,6 +348,7 @@ fn node(j: &J, path: &Path, out: &mut Vec<String>) {
             say(format!("{act}, tapped or attacking"));
         }
     }
+    by_the_rules(j, path, &mut say);
     if any_flash_entry(m) && m["event"] != serde_json::json!({ "EntersBattlefield": "Source" }) {
         say("what the permanent a spell becomes does, for another permanent".into());
     }
@@ -534,6 +535,41 @@ fn node(j: &J, path: &Path, out: &mut Vec<String>) {
     if let Some(s) = is(j, "Store") {
         noted(s, &mut say);
     }
+    // "Sacrifice ~", "exile the top creature card of your graveyard" as a cost: one.
+    if let Some(c) = is(j, "Sacrifice").or_else(|| is(j, "Exile")) {
+        let one = any(&c["filter"], &|f| {
+            is(f, "Custom").and_then(J::as_str).is_some_and(|f| {
+                f == crate::granted_by::GRANTER
+                    || f.starts_with(crate::kw::graveyard_order::TOPMOST_IN_GRAVEYARD)
+            })
+        });
+        if one && c.get("count").is_some_and(|n| constant(n) != Some(1)) {
+            say("a cost of more or fewer than the one thing named".into());
+        }
+    }
+    if let Some(m) = is(j, "MoveInstead") {
+        let choice = list(&m["position_choice"]);
+        if !choice.is_empty() && (choice != ["Top", "Bottom"] || m["position"] != "Top") {
+            say("another choice than the top or bottom of a library".into());
+        }
+    }
+    if is(j, "OneAtATime").is_some_and(|o| o["chooser"] != "You") {
+        say("another player choosing one at a time".into());
+    }
+    // "Each player discards their hand, then draws that many cards": how many is noted for
+    // each player.
+    if let Some(s) = is(j, "Seq") {
+        use crate::kw::hand_graveyard_actions::{RECORD_THAT_MANY, THAT_MANY_VAR};
+        let s = list(s);
+        let notes = |x: &J| is(x, "StoreValue").is_some_and(|s| s["var"] == THAT_MANY_VAR);
+        let for_each = |x: Option<&J>| {
+            x.and_then(|x| is(x, "Custom"))
+                .is_some_and(|c| c == RECORD_THAT_MANY)
+        };
+        if (0..s.len()).any(|i| notes(&s[i]) && !for_each(s.get(i + 1))) {
+            say("how many each player did something to, not noted for each".into());
+        }
+    }
     // An ability's instructions start with noting what the instructions before them moved.
     if let Some(e) = m.get("body").and_then(|b| b.get("effect")) {
         if !path
@@ -562,6 +598,124 @@ fn node(j: &J, path: &Path, out: &mut Vec<String>) {
                 say("something noted of the objects moved before any are".into());
             }
         }
+    }
+}
+
+/// What the rules decide about an ability and the text doesn't say: whether it is a mana
+/// ability, a loyalty ability or a characteristic-defining one, and which replacement effects
+/// are a spell's or ability's own.
+fn by_the_rules(j: &J, path: &Path, say: &mut dyn FnMut(String)) {
+    if let Some(a) = is(j, "Activated").filter(|a| a.get("is_loyalty").is_some()) {
+        let loyalty = list(&a["cost"]["parts"]).iter().any(|p| {
+            mentions(p, "Loyalty") || any(p, &|x| x.get("kind").is_some_and(|k| k == "loyalty"))
+        });
+        if set(&a["is_loyalty"]) != loyalty {
+            say("a loyalty ability or not, against its cost (CR 606.2)".into());
+        }
+        let (mut does, mut costs) = (BTreeSet::new(), BTreeSet::new());
+        done_by(&a["body"]["effect"], &mut does);
+        done_by(&a["cost"], &mut costs);
+        let mana = does.iter().any(|x| x.starts_with("AddMana"))
+            && list(&a["body"]["targets"]).is_empty()
+            && !loyalty
+            && !does.union(&costs).any(|x| MOVES_LIBRARY_CARDS.contains(x));
+        if set(&a["is_mana_ability"]) != mana {
+            say("a mana ability or not, against its text (CR 605.1a)".into());
+        }
+    }
+    if let Some(t) = is(j, "Triggered").filter(|t| t.get("is_mana_ability").is_some()) {
+        let mut does = BTreeSet::new();
+        done_by(&t["body"]["effect"], &mut does);
+        let from_mana = any(&t["trigger"], &|x| {
+            x.get("TappedForMana").is_some()
+                || x.get("TappedForManaOfType").is_some()
+                || is(x, "Custom")
+                    .and_then(J::as_str)
+                    .is_some_and(crate::kw::mana_ability_added::is_mana_ability_trigger)
+        });
+        let mana = from_mana
+            && does.iter().any(|x| x.starts_with("AddMana"))
+            && list(&t["body"]["targets"]).is_empty();
+        if set(&t["is_mana_ability"]) != mana {
+            say("a triggered mana ability or not, against its text (CR 605.1b)".into());
+        }
+    }
+    if let Some(s) = is(j, "Static").filter(|s| s.get("is_cda").is_some()) {
+        const DEFINED: &[&str] = &[
+            "AddSubtypes",
+            "AllCreatureTypes",
+            "CdaPT",
+            "SetColors",
+            "SetLinkedChosenColor",
+        ];
+        let defines = !set(&s["condition"])
+            && is(&s["effect"], "Continuous").is_some_and(|c| {
+                c["affected"] == "Source"
+                    && list(&c["mods"])
+                        .iter()
+                        .all(|x| DEFINED.contains(&variant(x)))
+            });
+        // (An ability an effect grants defines nothing, one that a copy or a token is made
+        // with does.)
+        if set(&s["is_cda"]) != defines && (set(&s["is_cda"]) || !path.contains(&"AddAbility")) {
+            say("a characteristic-defining ability or not (CR 604.3a)".into());
+        }
+    }
+    if let Some(own) = j.get("self_replacement") {
+        if set(own) != path.ends_with(&["SelfReplace", "replacement"]) {
+            say("a self-replacement effect or not (CR 614.15)".into());
+        }
+    }
+    if let (Some(per), Some(modes)) = (j.get("per_mode_cost"), j.get("modes")) {
+        if set(per) != list(modes).iter().any(|m| set(&m["cost"])) {
+            say("modes with costs or not (CR 700.2h)".into());
+        }
+    }
+}
+
+/// What moves cards to or from a library (CR 605.1a).
+const MOVES_LIBRARY_CARDS: &[&str] = &[
+    "Dig",
+    "DigStep",
+    "Draw",
+    "Mill",
+    "Search",
+    "SearchCards",
+    "ShuffleIntoLibrary",
+    "Surveil",
+];
+
+/// The names of what an effect or cost itself does, without abilities it grants or creates.
+fn done_by<'a>(j: &'a J, out: &mut BTreeSet<&'a str>) {
+    match j {
+        J::String(s) => {
+            out.insert(s);
+        }
+        J::Array(v) => v.iter().for_each(|x| done_by(x, out)),
+        J::Object(m) => {
+            for (k, v) in m {
+                if [
+                    "AddAbility",
+                    "DelayedTrigger",
+                    "Reflexive",
+                    "AtNext",
+                    "spec",
+                ]
+                .contains(&k.as_str())
+                {
+                    continue;
+                }
+                out.insert(k);
+                // "When you spend this mana to cast ..., draw a card": later.
+                let v = if k == "AddManaWithSpentTrigger" {
+                    &v["add"]
+                } else {
+                    v
+                };
+                done_by(v, out);
+            }
+        }
+        _ => {}
     }
 }
 
@@ -959,6 +1113,13 @@ fn words(j: &J, path: &Path, text: &str, out: &mut Vec<String>) {
     {
         out.push("a player other than \"you\", for an opponent".into());
     }
+    if j == "Ne"
+        && !["aren't equal", "becomes", "lowest", "other than"]
+            .iter()
+            .any(|w| text.contains(w))
+    {
+        out.push("another number than one that the text says".into());
+    }
     let J::Object(m) = j else {
         return;
     };
@@ -1000,6 +1161,42 @@ fn words(j: &J, path: &Path, text: &str, out: &mut Vec<String>) {
             if !text.contains(&format!("level {n}")) {
                 out.push("another level than the text's".into());
             }
+        }
+    }
+    // "As long as X, A and B": the condition is both parts'. (Where ~ is may be the zone
+    // that the ability functions in.)
+    if is(j, "Static").is_some_and(|s| {
+        s.get("condition").is_some_and(J::is_null) && is(&s["effect"], "Custom").is_none()
+    }) && text.starts_with("as long as ")
+        && !text.starts_with("as long as ~ is")
+        && !text.contains(". ")
+        && !path.contains(&"AddAbility")
+    {
+        out.push("a static ability without the text's condition".into());
+    }
+    if is(j, "DelayedTrigger").is_some_and(|d| d["once"] == true)
+        && !["when", "next", "first"].iter().any(|w| has_word(text, w))
+        && !["at end of combat", "at the beginning", "at the end"]
+            .iter()
+            .any(|w| text.contains(w))
+    {
+        out.push("a delayed trigger that triggers once, where the text says \"whenever\"".into());
+    }
+    let of_kind = |x: &J, k: &str| x.get(k).is_some();
+    if is(j, "And").is_some_and(|v| list(v).iter().filter(|x| of_kind(x, "Color")).count() > 1)
+        && !text.contains("both")
+        && !text.contains("all colors")
+    {
+        out.push("something that has two colors, which the text doesn't say".into());
+    }
+    if let Some(v) = is(j, "Or") {
+        let kinds = ["Type", "Supertype", "Subtype", "Color"];
+        let n = kinds
+            .iter()
+            .filter(|k| list(v).iter().any(|x| of_kind(x, k)))
+            .count();
+        if n > 1 && !["or", "and"].iter().any(|w| has_word(text, w)) {
+            out.push("one quality or another, which the text doesn't say".into());
         }
     }
     if is(j, "CostModifier").is_some_and(|c| c["who"] != "You") && text.contains("you may pay") {
