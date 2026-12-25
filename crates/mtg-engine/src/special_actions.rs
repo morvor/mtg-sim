@@ -88,6 +88,10 @@ pub struct SpecialState {
     /// the player of a mana ability performed again as an illegal action is reversed
     /// (`kept_mana_abilities::perform_again`).
     pub pool_only: Option<PlayerId>,
+    /// While the default X is looked for with many permanents that convoke or improvise could tap
+    /// (`default_x::greatest_paid`): those try only their usual choices, and a payment is given
+    /// up after few steps.
+    pub short_search: bool,
     /// The activated abilities being activated right now, innermost last (CR 602.2):
     /// (player, source, ability uid).
     pub activating: Vec<(PlayerId, ObjectId, u64)>,

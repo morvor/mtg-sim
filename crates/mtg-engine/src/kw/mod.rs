@@ -1879,6 +1879,18 @@ pub fn settle_payment(
     orders.swap_remove(o)
 }
 
+/// How many permanents of `p`'s convoke and improvise could tap for `spell`.
+pub(crate) fn could_be_tapped_for(g: &Game, p: PlayerId, spell: ObjectId) -> usize {
+    let has = |k| g.obj(spell).chars.has_keyword(k);
+    let (convoke, improvise) = (has(KeywordKind::Convoke), has(KeywordKind::Improvise));
+    g.permanents()
+        .filter(|o| o.controller == p && !o.tapped)
+        .filter(|o| {
+            convoke && o.is_creature() || improvise && o.chars.is(crate::types::CardType::Artifact)
+        })
+        .count()
+}
+
 /// Whether the total cost `cost` of `spell` can be paid with its keywords paying for part of it by
 /// default ([`settle_payment`]).
 pub fn payable_by_default(

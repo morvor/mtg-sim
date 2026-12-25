@@ -31,7 +31,9 @@ use crate::events::MoveCause;
 use crate::game::Game;
 use crate::keywords::{Keyword, KeywordKind};
 use crate::mana::{CostNeed, FedToDelve, ManaCost, ManaSymbol, SpendContext};
-use crate::mana_abilities::{activate_plan, looking_ahead, plan_payment_by, ManaSource, Plan};
+use crate::mana_abilities::{
+    activate_plan, looking_ahead, payable_by, plan_payment_by, ManaSource, Plan,
+};
 use crate::object::{CastMethod, Characteristics, Zone};
 use crate::payment_rules;
 use crate::replacement::{EtbInfo, MoveEv};
@@ -286,7 +288,7 @@ impl Ahead {
         if then.dirty {
             then.recompute();
         }
-        plan_payment_by(&then, p, &self.need, &self.spend, Some(spell)).is_none()
+        !payable_by(&then, p, &self.need, &self.spend, Some(spell))
     }
 }
 
@@ -320,7 +322,7 @@ fn plan_with_fed_cards(
         spend.cost_needs.push(exiled_for_delve(g, p, spell, there));
     }
     let need = crate::as_though::payment_cost(g, p, &less(m, there));
-    if plan_payment_by(g, p, &need, &spend, Some(spell)).is_some() {
+    if payable_by(g, p, &need, &spend, Some(spell)) {
         return None;
     }
     let simple = |s: &ManaSource| s.mana.is_none() && s.sac_count == 0 && s.tap_count == 0;

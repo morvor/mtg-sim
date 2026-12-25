@@ -30,7 +30,7 @@ use crate::game::Game;
 use crate::keywords::KeywordKind;
 use crate::kwa::evidence_forage::{enough_evidence, foods};
 use crate::mana::{CostNeed, FedToDelve, ManaCost, ManaSymbol, SpendContext};
-use crate::mana_abilities::{needs_met, plan_payment_by};
+use crate::mana_abilities::{needs_met, payable_by, plan_payment_by};
 use crate::object::{Characteristics, FaceState, GameObject, Zone};
 use crate::replacement::{EtbInfo, MoveEv, ReplEvent};
 use crate::rule_statics::payment::CostOf;
@@ -812,7 +812,7 @@ fn fed_by_choice(
     }
     let ways = crate::mana_abilities::ways_to_feed(g, p, spend, reserve, &objects);
     // Whether the mana could be paid at all, before trying them.
-    if ways.is_empty() || plan_payment_by(g, p, need, spend, reserve).is_none() {
+    if ways.is_empty() || !payable_by(g, p, need, spend, reserve) {
         return None;
     }
     ways.into_iter().take(MAX_FED_WAYS).find_map(|first| {
@@ -880,7 +880,9 @@ fn spend_with_own_cards(
         return Some(s);
     }
     // Whether the mana could be paid at all, before trying the other ways.
-    plan_payment_by(g, p, need, spend, reserve)?;
+    if !payable_by(g, p, need, spend, reserve) {
+        return None;
+    }
     if let Some((_, s)) = usual.find_map(|w| plan(w, None)) {
         return Some(s);
     }

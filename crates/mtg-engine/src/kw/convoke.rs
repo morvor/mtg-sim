@@ -300,7 +300,7 @@ pub(crate) fn payable_once_tapped(
     let method = super::cast_method(g, spell);
     let spend = super::spend_context(g, p, spell, &chars, &method, cost, by);
     let need = crate::as_though::payment_cost(g, p, m);
-    crate::mana_abilities::plan_payment_by(g, p, &need, &spend, Some(spell)).is_some()
+    crate::mana_abilities::payable_by(g, p, &need, &spend, Some(spell))
 }
 
 /// The most sets of permanents a default choice tries when its usual order doesn't leave a
@@ -369,6 +369,9 @@ fn default_choice(
             return Ok(chosen);
         }
     }
+    if g.special.short_search {
+        return Err(chosen);
+    }
     // Tapping all of these doesn't leave a payable rest: mana abilities need some of them
     // (Ashnod's Altar sacrificing a white creature for {2} while two red ones convoke
     // {R}{R}). Leave out as few as possible.
@@ -426,7 +429,10 @@ impl KeywordRules for Convoke {
             _ => {
                 let choice = |strictly| default_choice(g, p, spell, cost, &cands, strictly);
                 choice(true)
-                    .or_else(|_| choice(false))
+                    .or_else(|all| match g.special.short_search {
+                        true => Err(all),
+                        false => choice(false),
+                    })
                     .unwrap_or_else(|all| all)
             }
         };

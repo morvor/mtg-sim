@@ -2858,21 +2858,11 @@ impl Game {
                 });
                 could_be && announcing.targets_payable_with_x(g, &extra, &body, &ctx, n, tries)
             };
-            let paid = |g: &mut Game, n: i64| {
-                g.with_spell_x(id, n, |g| {
-                    crate::default_x::spell_x_paid_by_default(
-                        g, p, id, &chars, opt, &extra, &cast_info, n,
-                    )
-                })
-            };
-            let find = |g: &mut Game, max: i64, by_default: bool| {
-                let mut tries = 4 * crate::target_costs::TRIES;
-                announcing.undecided(g, |g| {
-                    let mut values = (x_min..=max).rev().filter(|n| x_ok(*n));
-                    values.find(|n| (!by_default || paid(g, *n)) && feasible(g, *n, &mut tries))
-                })
-            };
-            let greatest = find(self, max, false);
+            let mut tries = 4 * crate::target_costs::TRIES;
+            let greatest = announcing.undecided(self, |g| {
+                let mut values = (x_min..=max).rev().filter(|n| x_ok(*n));
+                values.find(|n| feasible(g, *n, &mut tries))
+            });
             if let Some(n) = greatest {
                 max = n;
             }
@@ -2924,7 +2914,18 @@ impl Game {
                 // the spell, what an opponent could pay for it, CR 702.132a, and a creature that
                 // makes mana as one to convoke it too: register `castability-is-optimistic`.)
                 _ => {
-                    let paid = find(self, max, true);
+                    let paid = |g: &mut Game, n: i64| {
+                        g.with_spell_x(id, n, |g| {
+                            crate::default_x::spell_x_paid_by_default(
+                                g, p, id, &chars, opt, &extra, &cast_info, n,
+                            )
+                        })
+                    };
+                    let mut tries = 4 * crate::target_costs::TRIES;
+                    let legal = |g: &mut Game, n: i64| x_ok(n) && feasible(g, n, &mut tries);
+                    let paid = announcing.undecided(self, |g| {
+                        crate::default_x::greatest_paid(g, p, id, x_min..=max, paid, legal)
+                    });
                     paid.or(greatest).unwrap_or(max.max(x_min))
                 }
             };
@@ -5966,7 +5967,7 @@ impl Game {
             )
             .is_some();
         }
-        crate::mana_abilities::plan_payment_by(self, p, &m, &spend, reserve).is_some()
+        crate::mana_abilities::payable_by(self, p, &m, &spend, reserve)
     }
 
     /// Pays one part of a cost, the parts `later` after it. `untaps_src`: the cost also has

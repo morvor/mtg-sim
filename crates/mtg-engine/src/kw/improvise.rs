@@ -70,6 +70,9 @@ fn default_choice(
     if let Some(set) = first {
         return Ok(set.to_vec());
     }
+    if g.special.short_search {
+        return Err(order[..max].to_vec());
+    }
     // A mana ability needs one of the first artifacts (a Mox pays the {U}, and the Powerstone
     // after it, whose mana can't be spent on the spell, should be tapped).
     let found = sets(g, &order, max).find(|set| payable(set));
@@ -120,7 +123,10 @@ impl KeywordRules for Improvise {
             _ => {
                 let choice = |strictly| default_choice(g, p, spell, cost, &cands, strictly);
                 choice(true)
-                    .or_else(|_| choice(false))
+                    .or_else(|all| match g.special.short_search {
+                        true => Err(all),
+                        false => choice(false),
+                    })
                     .unwrap_or_else(|all| all)
             }
         };
