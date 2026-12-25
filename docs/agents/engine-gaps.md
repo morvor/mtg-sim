@@ -3165,3 +3165,18 @@ Both compile and do the wrong thing. Found by compiling made-up texts (`mtg-tool
   `Filter::AttachedToSource` look at no characteristic, so `layer_independence.rs` can say so. Tried: not enough. It settles layer 7c ("equipped creature gets
   +0/+1", "other artifact creatures you control get +1/+0"), but "and has ward {1}" (layer 6) looks at abilities, which its copies give too, though an
   unattached one gives them to nothing. What's left: keep those lists from one pick to the next while no effect applied has touched an object.
+
+## Left by the review of rulesguru-rg07 (Dec 24), older than the item
+
+- **A spell with delve whose additional cost takes both a creature and a creature card may be offered, but its automatic payment
+  fails** (S; no printed card has all three). Repro (a custom sorcery, 3 life): "Delve / As an additional cost to cast this spell,
+  sacrifice a creature and exile a creature card from your graveyard." for {5}{R}{R/P}, with Wastes, Blood Pet, Basal Thrull, Nykthos,
+  Shrine to Nyx and Phyrexian Altar on the battlefield and Grizzly Bears and two Forests in the graveyard. It can be cast (2 life; {R}
+  from Blood Pet sacrificed to the Altar, whose card and the Forests are delved; {C}{C}; Basal Thrull sacrificed, the Bears exiled),
+  but the payment sacrifices both creatures for mana, so the cast is reversed (CR 601.2h). With either part of the additional cost
+  alone, or for {3}{R}, it's paid.
+- **Whether the life several players pay for one Cleansing is one event** (a question first). "For each land, destroy that land unless
+  any player pays 1 life.": each player pays as they decide to (`simultaneous::paid_as_decided`, as Whirlwind Denial's ruling has it for
+  mana), but what they paid is checked for triggers once, after the last of them, as one event: Ob Nixilis, Captive Kingpin triggers
+  once for two opponents' payments. Paid one after another, they'd be events of their own (CR 603.2c); no ruling speaks of life. No test
+  pins it.
