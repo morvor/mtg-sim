@@ -802,6 +802,11 @@ impl Renderer<'_> {
             }
             TriggerCond::CastSpell { who, filter } => {
                 let w = self.rel_subject(*who);
+                // "When you cast it this turn": the card the permission just given is for.
+                let it = crate::permissions::CAST_FROM_PERMITTED_CARD;
+                if matches!(filter, Filter::Custom(n) if n == it) {
+                    return Ev::new(w, "cast it".to_string());
+                }
                 let s = self.spell_noun(filter, det.clone());
                 Ev::new(w, format!("cast {s}"))
             }
