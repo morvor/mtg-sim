@@ -121,6 +121,8 @@ pub struct PlannedMana {
     pub triggered: Vec<ManaType>,
     /// If the ability's own mana cost is paid by taking its permanent, which mana ability does.
     pub taken: Option<filters::Taken>,
+    /// Its cost may tap the object the payment is for ([`SpendContext::reserve_may_tap`]).
+    pub taps_reserve: bool,
 }
 
 /// A run of the units of mana a source makes that are all of one type, chosen for them
@@ -2599,9 +2601,10 @@ fn sources_inner(
                     // "Tap two untapped Elves you control: Add one mana of any color."
                     // (Birchlore Rangers): the untapped permanents it could tap, the
                     // permanent with the ability among them, summoning sick or not (CR
-                    // 302.6 is about {T} only; Heritage Druid's ruling). Not the object
-                    // the payment is for. Tapping is planned after the permanents' own
-                    // tapping for mana, before sacrificing.
+                    // 302.6 is about {T} only; Heritage Druid's ruling). The object the
+                    // payment is for only if its cost doesn't tap it (CR 601.2g-h, 602.2b).
+                    // Tapping is planned after the permanents' own tapping for mana, before
+                    // sacrificing.
                     CostPart::TapUntapped { filter, count }
                         if tap_pool.is_empty()
                             && !crate::casting::filter_names_other_controller(filter) =>
@@ -2613,7 +2616,7 @@ fn sources_inner(
                             .into_iter()
                             .filter(|x| {
                                 let ob = g.obj(*x);
-                                Some(*x) != reserve
+                                (reserve_may_tap || Some(*x) != reserve)
                                     && ob.controller == p
                                     && !ob.tapped
                                     && ob.zone == Zone::Battlefield
@@ -6509,7 +6512,11 @@ fn activate_planned(
         held.reverse();
     }
     let prev_hint = g.mana_hint.replace(src.planned.own.clone());
-    let prev_planned = g.mana_planned.replace(src.planned.clone());
+    let planned = PlannedMana {
+        taps_reserve: reserve.is_some_and(|o| src.tap_pool.contains(&o)),
+        ..src.planned.clone()
+    };
+    let prev_planned = g.mana_planned.replace(planned);
     let prev_reserve = std::mem::replace(&mut g.mana_reserve, reserve);
     let prev_keep = std::mem::replace(&mut g.mana_keep, keep);
     let uid = ability_now(g, src).unwrap_or(src.ability.uid);

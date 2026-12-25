@@ -6292,8 +6292,14 @@ impl Game {
                             && !self.obj(*o).tapped
                     })
                     // A mana ability activated to pay another cost doesn't tap the object
-                    // that cost is for, nor what the payment needs later (`Game::mana_keep`).
-                    .filter(|o| Some(*o) != self.mana_reserve && !self.mana_keep.contains(o))
+                    // that cost is for, unless that cost allows it, nor what the payment
+                    // needs later (`Game::mana_keep`).
+                    .filter(|o| {
+                        let may = |m: &crate::mana_abilities::PlannedMana| m.taps_reserve;
+                        (Some(*o) != self.mana_reserve
+                            || self.mana_planned.as_ref().is_some_and(may))
+                            && !self.mana_keep.contains(o)
+                    })
                     .collect();
                 if !crate::target_groups::can_choose_together(self, filter, &cands, n as usize, ctx)
                 {

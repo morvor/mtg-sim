@@ -12,7 +12,7 @@ use crate::r614_audit_common::{cast_resolve, mana_for, obj, supported};
 use crate::r730_merging::{mutate_with, soldier_token};
 use mtg_engine::ability::{AbilityKind, CostPart, Filter, PlayerRel, Value};
 use mtg_engine::card::card;
-use mtg_engine::decision::{Action, Decision};
+use mtg_engine::decision::{Action, Decision, SpecialAction};
 use mtg_engine::eval::Ctx;
 use mtg_engine::game::{GameConfig, Variant};
 use mtg_engine::keywords::KeywordKind;
@@ -5188,4 +5188,62 @@ fn counters_to_remove_from_many_creatures_are_kept_fast() {
     assert!(took < Duration::from_secs(5), "took {took:?}");
     assert_eq!(offered_x_max(&t, P0), Some(324));
     assert_eq!(t.named_on_battlefield("Hill Giant").len(), 24);
+}
+
+#[test]
+fn a_permanent_is_tapped_for_the_mana_of_its_own_cost_by_another() {
+    cr!("118.3", "601.2g", "601.2h", "602.2b");
+    interp!("mana-abilities-planned-with-the-objects-their-costs-take");
+    // Springleaf Drum: "{T}, Tap an untapped creature you control: Add one mana of any color."
+    // Qasali Pridemage: "{1}, Sacrifice this creature: Destroy target artifact or enchantment."
+    // Scavenger Folk: "{G}, {T}, Sacrifice this creature: Destroy target artifact."
+    for (source, mine, payable) in [
+        ("Qasali Pridemage", &[][..], false),
+        ("Qasali Pridemage", &["Springleaf Drum"], true),
+        ("Scavenger Folk", &["Springleaf Drum"], false),
+        ("Scavenger Folk", &["Springleaf Drum", "Memnite"], true),
+    ] {
+        let mut t = main_phase();
+        for name in mine {
+            t.battlefield(P0, name);
+        }
+        let ring = t.battlefield(P1, "Sol Ring");
+        let o = t.battlefield(P0, source);
+        t.settle();
+        t.g.turn.priority = Some(P0);
+        let listed = |a: &Action| matches!(a, Action::Activate { source, .. } if *source == o);
+        assert_eq!(
+            t.g.legal_actions(P0).iter().any(listed),
+            payable,
+            "{source} {mine:?}"
+        );
+        let done = t.activate(P0, o, 0, &[obj(ring)]);
+        assert_eq!(done.is_ok(), payable, "{source} {mine:?}: {done:?}");
+        t.resolve_all();
+        assert_eq!(t.in_graveyard(P1, "Sol Ring"), payable, "{source}");
+        assert_eq!(t.in_graveyard(P0, source), payable, "{source}");
+        // Scavenger Folk's own {T} taps it, so the Drum taps the Memnite.
+        assert!(!t.in_graveyard(P0, "Memnite"));
+    }
+    // A face-down creature is tapped for the {G} that turns it face up (702.37e).
+    supported("Branchsnap Lorian");
+    let mut t = main_phase();
+    let lorian = t.hand(P0, "Branchsnap Lorian");
+    for _ in 0..3 {
+        t.battlefield(P0, "Plains");
+    }
+    t.settle();
+    let method = CastMethod::FaceDown(KeywordKind::Morph);
+    t.cast(P0, lorian).method(method).go();
+    t.resolve_all();
+    let lorian = t.g.current(lorian);
+    let up = Action::Special(SpecialAction::TurnFaceUp { obj: lorian });
+    t.g.turn.priority = Some(P0);
+    assert!(!t.g.legal_actions(P0).contains(&up));
+    let drum = t.battlefield(P0, "Springleaf Drum");
+    t.settle();
+    t.g.turn.priority = Some(P0);
+    assert!(t.g.legal_actions(P0).contains(&up));
+    assert!(t.g.perform_action(P0, up).is_ok());
+    assert!(!t.g.obj(lorian).face_down && t.g.obj(lorian).tapped && t.g.obj(drum).tapped);
 }
