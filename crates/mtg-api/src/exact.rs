@@ -19,6 +19,11 @@
 //!   A *hard* reason rules the action out (a sorcery on another player's turn, CR 307.1); a
 //!   *soft* one may (an object says "can't cast"), and is only counted.
 //!
+//! Reasons are read for the ways of casting a card its faces and keywords give it. For the
+//! other ways the engine knows of (an alternative cost, without paying, face down) and for
+//! everything else that's listed (a card of a library or of another player's, other special
+//! actions) only the first two are compared.
+//!
 //! It does so twice: in the game as it is, and in a copy whose player has plenty of mana of
 //! every type in their pool, so that what's in every hand is judged on more than its cost.
 //! When only the mana makes the difference, the player's mana abilities are activated one by
@@ -1048,6 +1053,64 @@ fn candidates(g: &Game, p: PlayerId) -> Vec<Candidate> {
     out
 }
 
+/// What [`candidates`] leaves out: the other ways of casting the player's cards, and whatever
+/// else is `listed`. Nothing is read about why one of these isn't possible.
+fn others<'a>(
+    g: &Game,
+    p: PlayerId,
+    known: &[Candidate],
+    listed: impl Iterator<Item = &'a Action>,
+) -> Vec<Candidate> {
+    let me = g.player(p);
+    let cards = me.hand.iter().chain(&me.graveyard).chain(&g.exile);
+    let ways = cards.chain(&g.command).flat_map(|c| {
+        let options = g.cast_options(p, *c).into_iter();
+        options.map(|o| Action::Cast {
+            card: *c,
+            method: o.method,
+        })
+    });
+    let mut out: Vec<Candidate> = Vec::new();
+    for action in ways.chain(listed.cloned()) {
+        if matches!(action, Action::Pass | Action::Concede)
+            || known.iter().chain(&out).any(|c| c.action == action)
+        {
+            continue;
+        }
+        let (what, id) = match &action {
+            Action::Cast { card, method } => {
+                let how = match method {
+                    CastMethod::Alternative(_) => "an alternative cost".into(),
+                    m => format!("{m:?}"),
+                };
+                (format!("cast, {how}"), Some(*card))
+            }
+            Action::PlayLand { card } => ("play".into(), Some(*card)),
+            Action::Activate { source, .. } => ("activate".into(), Some(*source)),
+            Action::Special(s) => match s {
+                SpecialAction::Other { name, .. } => (name.clone(), s.object()),
+                _ => ("take a special action".into(), s.object()),
+            },
+            _ => (format!("{action:?}"), None),
+        };
+        let mut text = String::new();
+        let mut of = String::new();
+        if let Some(o) = id.and_then(|id| g.try_obj(id)) {
+            text = o.chars.rules_text.to_lowercase();
+            of = format!(": {} ({:?})", o.chars.name, o.zone.kind());
+        }
+        out.push(Candidate {
+            action,
+            subject: format!("{what}{of}"),
+            text,
+            reasons: Reasons::default(),
+            other_cost: true,
+            judged: false,
+        });
+    }
+    out
+}
+
 /// What makes the list count on mana or objects a payment can't use twice or can't use for
 /// this spell (register `castability-is-optimistic`), if anything there does.
 fn optimism(g: &Game, p: PlayerId, c: &Candidate) -> Option<&'static str> {
@@ -1062,6 +1125,12 @@ fn optimism(g: &Game, p: PlayerId, c: &Candidate) -> Option<&'static str> {
         })
         .collect();
     let on_board = |w: &str| own.iter().any(|t| t.contains(w));
+    // ("Spells you cast that target ~ cost {2} less to cast.")
+    let on_a_choice = |w: &str| {
+        let choice = |t: &str| t.contains("target") || t.contains(" if ");
+        let mut lines = own.iter().flat_map(|t| t.lines());
+        lines.any(|t| t.contains(w) && choice(t))
+    };
     if on_board("spend this mana only") || on_board("can't be spent") {
         return Some("mana only some spells may be paid with");
     }
@@ -1077,7 +1146,8 @@ fn optimism(g: &Game, p: PlayerId, c: &Candidate) -> Option<&'static str> {
     if depends.iter().any(|w| c.text.contains(w)) {
         return Some("a reduction that depends on a choice");
     }
-    if on_board("more to cast") || on_board("less to cast") || on_board("less to activate") {
+    let changes = ["more to cast", "less to cast", "less to activate"];
+    if changes.iter().any(|w| on_a_choice(w)) {
         return Some("a change of costs that depends on a choice");
     }
     None
@@ -1099,7 +1169,9 @@ pub fn check(g: &Game, p: PlayerId, sum: &mut Summary) -> Vec<Finding> {
         v
     };
     let (in_real, in_rich) = (listed_in(&real), listed_in(&rich));
-    for c in candidates(&real, p) {
+    let mut tried = candidates(&real, p);
+    tried.extend(others(&real, p, &tried, in_real.iter().chain(&in_rich)));
+    for c in tried {
         let mut say = |kind, detail: String| {
             found.push(Finding {
                 kind,

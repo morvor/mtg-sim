@@ -19,10 +19,12 @@
 
 use super::copies::{board, enter, fill_pool, is_instant_or_sorcery, is_permanent_card};
 use super::copies::{spell_fixture, vanilla};
+use crate::ability::{vars, without_ability_uids, Ability, AbilityKind};
 use crate::agents::RandomAgent;
 use crate::card::CardDef;
-use crate::decision::{Action, Agent, PassiveAgent};
-use crate::game::Game;
+use crate::decision::{Action, Agent, Answer, PassiveAgent};
+use crate::events::MoveCause;
+use crate::game::{DelayedTrigger, Game};
 use crate::object::*;
 use crate::testing::{P0, P1};
 use crate::turn::{Stage, Step};
@@ -40,68 +42,77 @@ pub struct Checked {
     pub differences: Vec<String>,
 }
 
-/// The agents that make the choices once the copy is made: the engine's defaults, then
-/// random ones.
+/// The agents that make the choices as a spell is cast and once the copy is made: the engine's
+/// defaults, then random ones, every other one of which pays each additional cost there is.
 fn agents(seed: u64) -> Vec<Box<dyn Agent>> {
     (0..2)
         .map(|p| -> Box<dyn Agent> {
             if seed == 0 {
                 Box::new(PassiveAgent)
             } else {
-                Box::new(Chooser(RandomAgent::new(seed * 2 + p)))
+                Box::new(Chooser {
+                    others: RandomAgent::new(seed * 2 + p),
+                    pays: seed % 2 == 0,
+                })
             }
         })
         .collect()
 }
 
-/// A random agent that never acts at priority.
-struct Chooser(RandomAgent);
+/// A random agent that never acts at priority. ([`RandomAgent`] pays no optional costs.)
+struct Chooser {
+    others: RandomAgent,
+    pays: bool,
+}
 
 impl Agent for Chooser {
-    fn decide(
-        &mut self,
-        g: &Game,
-        p: PlayerId,
-        d: &crate::decision::Decision,
-    ) -> crate::decision::Answer {
+    fn decide(&mut self, g: &Game, p: PlayerId, d: &crate::decision::Decision) -> Answer {
         use crate::decision::Decision as D;
         match d {
             D::Priority { .. } | D::DeclareAttackers { .. } | D::DeclareBlockers { .. } => {
                 PassiveAgent.decide(g, p, d)
             }
-            _ => self.0.decide(g, p, d),
+            D::OptionalCost {
+                repeatable, max, ..
+            } if self.pays => {
+                if *repeatable {
+                    Answer::Number(max.unwrap_or(2).min(2).into())
+                } else {
+                    Answer::Bool(true)
+                }
+            }
+            // "If this spell is represented by a card, you may exile this card encoded on a
+            // creature you control" (CR 702.99a): a copy that asked would show.
+            D::ChooseEntities {
+                source: Some(s),
+                prompt,
+                candidates,
+                ..
+            } if prompt.ends_with("(cipher)") => {
+                let copy = usize::from(g.obj(*s).kind == ObjKind::SpellCopy);
+                Answer::Entities(candidates.iter().take(copy).copied().collect())
+            }
+            _ => self.others.decide(g, p, d),
         }
     }
 }
 
-/// Whether the text asks something a copy answers otherwise, not having been cast or
-/// activated: what mana was spent, whether, when or from where it was cast (CR 707.10,
-/// "converge" and "sunburst" included). For the copy, the original is "another spell" its
-/// controller has cast; and only the original's card is in a graveyard afterwards, for a
-/// token that goes on counting the cards of that name (Sound the Call).
+/// Whether the text asks something a copy answers otherwise, not having been cast (CR 707.10):
+/// what mana was spent to cast it, and whether, when or from where it was cast. For the copy, the
+/// original is "another spell" its controller has cast (Burrog Barrage, Lock and Load); and only
+/// the original's card is in a graveyard afterwards, for a token that goes on counting the cards
+/// there (Sound the Call, Seize the Storm).
 fn about_the_casting(text: &str) -> bool {
     let t = text.to_lowercase();
-    (t.contains("spent") && t.contains("mana"))
-        || (t.contains("it has \"this token") && t.contains("card named"))
-        || [
-            "was cast",
-            "were cast",
-            "cast another",
-            "you cast it",
-            "you cast this",
-            "cast this spell",
-        ]
-        .iter()
-        .chain(&[
-            "converge",
-            "adamant",
-            "sunburst",
-            "flashback",
-            "rebound",
-            "cipher",
-        ])
-        .chain(&["each {", "from your graveyard", "activated this turn"])
-        .any(|w| t.contains(w))
+    let asked = ["spent", "was cast from", "wasn't cast from"];
+    let when = [
+        "cast this spell during",
+        "cast another",
+        "other spells you've cast",
+        "other instant and sorcery spell you've cast",
+    ];
+    asked.iter().chain(&when).any(|w| t.contains(w))
+        || (t.contains("\"this token") && t.contains("graveyard"))
 }
 
 fn text_of(g: &Game, id: ObjectId) -> String {
@@ -128,6 +139,56 @@ fn play_out(mut g: Game, rest: usize) -> Game {
     g
 }
 
+/// What [`board`] leaves out: the permanents' colors, types and abilities, the cards in hands
+/// and libraries, and how many effects and delayed triggered abilities there are. `skip`: the
+/// card of the original spell.
+fn lasting(g: &Game, skip: ObjectId) -> String {
+    let mut permanents: Vec<String> = Vec::new();
+    for id in &g.battlefield {
+        let c = &g.obj(*id).chars;
+        let ability = |a: &Ability| match &a.kind {
+            AbilityKind::Keyword(k) => without_ability_uids(|| format!("{k:?}")),
+            _ => a.text.clone(),
+        };
+        let mut abilities: Vec<String> = c.abilities.iter().map(ability).collect();
+        abilities.sort();
+        let (types, colors) = (c.card_types, c.colors);
+        permanents.push(format!(
+            "{}: {types:?} {:?} {colors:?} {abilities:?}",
+            c.name, c.subtypes
+        ));
+    }
+    permanents.sort();
+    let mut out = permanents.join("\n");
+    for p in &g.players {
+        for (what, cards) in [("hand", &p.hand), ("library", &p.library)] {
+            let cards = cards.iter().filter(|c| **c != skip);
+            let mut names: Vec<&str> = cards.map(|c| g.obj(*c).chars.name.as_str()).collect();
+            names.sort();
+            out += &format!("\n{what} of P{} {names:?}", p.id.0);
+        }
+    }
+    // (Only the original, cast from the hand, rebounds: CR 702.88a.)
+    let rebound = |d: &&DelayedTrigger| {
+        d.ctx
+            .vars
+            .get(&vars::IT)
+            .is_some_and(|v| v[..] == [Entity::Object(skip)])
+    };
+    let delayed = g.delayed_triggers.iter().filter(|d| !rebound(d));
+    let mut delayed: Vec<u8> = delayed.map(|d| d.controller.0).collect();
+    delayed.sort();
+    out += &format!(
+        "\neffects {} {} {} {}, delayed triggers of {delayed:?}, extra turns {:?}\n",
+        g.effects.len(),
+        g.rule_effects.len(),
+        g.player_effects.len(),
+        g.replacements.len(),
+        g.extra_turns
+    );
+    out
+}
+
 /// The spell or ability on top of the stack against a copy of it, resolved in its place.
 fn compare(g: &Game, what: &str, out: &mut Checked) {
     let Some(&top) = g.stack.last() else {
@@ -150,16 +211,22 @@ fn compare(g: &Game, what: &str, out: &mut Checked) {
         let Some(_) = crate::copy::copy_spell(&mut b, top, by, false) else {
             return;
         };
-        b.stack.retain(|id| *id != top);
-        b.objects[top.0 as usize].zone = Zone::Nowhere;
+        if ability {
+            b.stack.retain(|id| *id != top);
+            b.objects[top.0 as usize].zone = Zone::Nowhere;
+        } else {
+            // Another object now (CR 400.7), so that it's still known as a spell that was cast,
+            // and where no card counts cards ("cards you own in exile and in your graveyard").
+            b.move_object(top, Zone::Command, MoveCause::Effect, None);
+        }
         // That the copy was made isn't what's compared ("whenever you copy a spell").
         b.events.truncate(events);
         b.dirty = true;
         b.recompute();
         let a = play_out(a, rest);
         let b = play_out(b, rest);
-        let x = board(&a, Some(a.current(top)));
-        let y = board(&b, Some(top));
+        let outcome = |g: &Game| board(g, Some(g.current(top))) + &lasting(g, g.current(top));
+        let (x, y) = (outcome(&a), outcome(&b));
         if ability {
             out.abilities += 1;
         } else {
@@ -374,17 +441,12 @@ fn check_permanent(def: &Arc<CardDef>, out: &mut Checked) {
 struct Attacks(ObjectId);
 
 impl Agent for Attacks {
-    fn decide(
-        &mut self,
-        g: &Game,
-        p: PlayerId,
-        d: &crate::decision::Decision,
-    ) -> crate::decision::Answer {
+    fn decide(&mut self, g: &Game, p: PlayerId, d: &crate::decision::Decision) -> Answer {
         match d {
             crate::decision::Decision::DeclareAttackers { options }
                 if options.iter().any(|(a, _)| *a == self.0) =>
             {
-                crate::decision::Answer::Attackers(vec![(self.0, Entity::Player(P1))])
+                Answer::Attackers(vec![(self.0, Entity::Player(P1))])
             }
             _ => PassiveAgent.decide(g, p, d),
         }
