@@ -532,9 +532,9 @@ fn take_mana(cost: &mut Cost, n: u32) {
     *m = kept;
 }
 
-/// For the check whether `p` could activate the ability `a` of `src`: takes out of `cost`
-/// the mana they could pay by tapping permanents instead
-/// ([`CostRule::TapRatherThanPayMana`]).
+/// For an upper bound of what `p` could pay to activate the ability `a` of `src`: takes out of
+/// `cost` the mana they could pay by tapping permanents instead
+/// ([`CostRule::TapRatherThanPayMana`]), though those may also make the mana that pays the rest.
 pub fn activation_payable_otherwise(
     g: &Game,
     p: PlayerId,
@@ -548,50 +548,75 @@ pub fn activation_payable_otherwise(
     }
 }
 
-/// The default choice of permanents to tap rather than pay mana (`default-cost-helpers`,
-/// as for improvise): none if the cost can be paid otherwise; else permanents (preferring
-/// ones that couldn't be tapped or sacrificed for their own mana now) until the rest can be
-/// paid with them tapped (CR 601.2g–h), or as many of them as leave one that can.
-fn default_taps(
+/// Whether `p` could pay `cost`, a total cost of activating the ability `a` of `src`, if need be
+/// by tapping permanents rather than pay mana of it ([`CostRule::TapRatherThanPayMana`]).
+/// `payable`: whether what's left of it then could be paid.
+pub(crate) fn payable_with_taps(
     g: &Game,
     p: PlayerId,
     src: ObjectId,
+    a: &Ability,
+    cost: &Cost,
+    payable: impl Fn(&Game, &Cost) -> bool,
+) -> bool {
+    match tap_rather_than_pay(a) {
+        None => payable(g, cost),
+        Some(f) => {
+            let cands = tappable(g, p, src, &f, cost);
+            default_taps(g, p, cost, &cands, payable).is_some()
+        }
+    }
+}
+
+/// The default choice of the permanents among `cands` to tap rather than pay mana of `cost`
+/// (`default-cost-helpers`, as for improvise): none if the cost can be paid otherwise; else
+/// permanents (preferring ones that couldn't be tapped or sacrificed for their own mana now)
+/// until the rest is `payable` with them tapped (CR 601.2g–h), or as many of them as leave one
+/// that is. `None` if there's none.
+fn default_taps(
+    g: &Game,
+    p: PlayerId,
     cost: &Cost,
     cands: &[ObjectId],
-) -> Vec<ObjectId> {
-    let chars = g.obj(src).chars.clone();
-    let mut ctx = Ctx::new(Some(src), p);
-    ctx.cost_of = Some(crate::rule_statics::payment::CostOf::Ability);
-    let payable = |set: &[ObjectId]| {
+    payable: impl Fn(&Game, &Cost) -> bool,
+) -> Option<Vec<ObjectId>> {
+    let without = |n: usize| {
         let mut c = cost.clone();
-        take_mana(&mut c, set.len() as u32);
+        take_mana(&mut c, n as u32);
+        c
+    };
+    // Not even if they could be tapped for mana too: none.
+    if !payable(g, &without(cands.len())) {
+        return None;
+    }
+    let payable = |set: &[ObjectId]| {
         let mut then = g.clone();
         for o in set {
             then.objects[o.0 as usize].tapped = true;
         }
         then.paid_otherwise.extend_from_slice(set);
-        then.can_pay_cost_optimistic_in(p, &c, Some(src), &chars, &ctx)
+        payable(&then, &without(set.len()))
     };
     let for_mana = crate::mana_abilities::used_up_for_mana(g, p);
     let mut order = cands.to_vec();
     order.sort_by_key(|c| for_mana.contains(c));
     let max = (mana_count(cost) as usize).min(order.len());
     let first = (0..=max).map(|n| order[..n].to_vec()).find(|s| payable(s));
-    first
-        .or_else(|| crate::kw::convoke::sets(g, &order, max).find(|s| payable(s)))
-        .unwrap_or_else(|| order[..max].to_vec())
+    first.or_else(|| crate::kw::convoke::sets(g, &order, max).find(|s| payable(s)))
 }
 
 /// As `p` pays the total cost of activating `a` of `src` (CR 602.2b, 601.2h): they may tap
 /// permanents rather than pay mana of it ([`CostRule::TapRatherThanPayMana`]), at most one
 /// for each mana in the total cost (CR 602.1e); what they pay that way is taken out of
-/// `cost`.
-pub fn pay_activation_otherwise(
+/// `cost`. `spendable`: whether the mana left of it can be paid with mana that may be spent on
+/// it; by default they tap permanents that leave such mana, if there are any.
+pub(crate) fn pay_activation_otherwise(
     g: &mut Game,
     p: PlayerId,
     src: ObjectId,
     a: &Ability,
     cost: &mut Cost,
+    spendable: impl Fn(&Game, &Cost) -> bool,
 ) {
     let Some(f) = tap_rather_than_pay(a) else {
         return;
@@ -623,7 +648,16 @@ pub fn pay_activation_otherwise(
         {
             v.iter().filter_map(|e| e.object()).collect()
         }
-        _ => default_taps(g, p, src, cost, &cands),
+        _ => {
+            let chars = g.obj(src).chars.clone();
+            let mut ctx = Ctx::new(Some(src), p);
+            ctx.cost_of = Some(crate::rule_statics::payment::CostOf::Ability);
+            let payable =
+                |g: &Game, c: &Cost| g.can_pay_cost_optimistic_in(p, c, Some(src), &chars, &ctx);
+            default_taps(g, p, cost, &cands, |g, c| payable(g, c) && spendable(g, c))
+                .or_else(|| default_taps(g, p, cost, &cands, payable))
+                .unwrap_or_else(|| cands[..max as usize].to_vec())
+        }
     };
     let tapped = chosen.into_iter().filter(|c| g.tap(*c)).count() as u32;
     take_mana(cost, tapped);

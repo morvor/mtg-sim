@@ -959,6 +959,12 @@ impl OfTapped {
         self.n.saturating_sub(self.tapped(g).len())
     }
 
+    /// Whether there are enough once `also` are tapped too.
+    fn enough_with(&self, g: &Game, also: &[ObjectId]) -> bool {
+        let more = |o: &&ObjectId| also.contains(o) && !g.obj(**o).tapped;
+        self.short(g) <= self.any.iter().filter(more).count()
+    }
+
     /// Those `p` could tap for mana first: mana abilities are activated before the costs are paid
     /// (CR 601.2g-h, 602.2b), so a creature tapped for mana may then be untapped or returned
     /// (Halo Fountain's and Spider-Sense's rulings). With how many of them could be tapped
@@ -1032,26 +1038,30 @@ fn tapped_first<'a>(
     })
 }
 
-/// Whether a cost with a mana payment can be paid, given whether a payment that keeps what its
-/// other parts take is `planned`: if a part takes more tapped permanents than there are
-/// ([`OfTapped`]), or those there are needed for the mana (a tapped Blood Pet to sacrifice),
-/// with one tapped for mana first.
+/// Whether a cost with a mana payment can be paid, given what a payment that keeps what its other
+/// parts take taps, if one is `planned` ([`crate::mana_abilities::tapped_by`]): if a part takes
+/// more tapped permanents than there are then ([`OfTapped`]), or those there are needed for the
+/// mana (a tapped Blood Pet to sacrifice), with one tapped for mana first.
 pub(crate) fn payable_tapping_first(
     g: &Game,
     p: PlayerId,
     cost: &Cost,
     src: Option<ObjectId>,
     ctx: &Ctx,
-    planned: bool,
+    planned: Option<Vec<ObjectId>>,
     how: TapFirst,
 ) -> bool {
     let of = |part| OfTapped::new(g, p, part, src, cost.has_untap(), ctx);
     let mut parts = cost.parts.iter().filter_map(of).peekable();
     if parts.peek().is_none() {
-        return planned;
+        return planned.is_some();
     }
-    parts.all(|of| {
-        planned && of.short(g) == 0 || {
+    parts.all(|of| match &planned {
+        Some(taps) if of.enough_with(g, taps) => true,
+        // (Without enough tapped ones, a payment had to keep no more than some that can be tapped:
+        // there's none with one of those tapped first either.)
+        None if of.short(g) > 0 => false,
+        _ => {
             let cands = of.tappable(g, p, src).0;
             let first = tapped_first(g, &cands, how).next();
             first.is_some()

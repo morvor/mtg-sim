@@ -249,6 +249,20 @@ fn fed_by_mana_abilities(
     }
 }
 
+/// How many cards mana abilities could at most put into `p`'s graveyard for the delve of a
+/// spell with the characteristics `chars` to exile: none if it hasn't delve.
+pub(crate) fn could_be_fed(
+    g: &Game,
+    p: PlayerId,
+    chars: &Characteristics,
+    method: &CastMethod,
+) -> u32 {
+    match chars.has_keyword(KeywordKind::Delve) {
+        true => fed_by_mana_abilities(g, p, chars, method).len() as u32,
+        false => 0,
+    }
+}
+
 /// Whether mana abilities may be activated before the cards to exile are chosen, for a spell
 /// with the characteristics `chars`. Not for one that something other than mana and delve may
 /// help pay for, one whose mana is restricted by its own text, and one cast "if able" as

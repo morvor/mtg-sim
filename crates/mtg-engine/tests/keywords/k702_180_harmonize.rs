@@ -225,3 +225,34 @@ fn a_granted_harmonize_ability_costs_the_card_mana_cost() {
     assert!(t.on_battlefield(mage));
     assert_eq!(t.zone(bolt), Zone::Exile);
 }
+
+/// By default the creature that takes the most off is tapped, but none if none takes anything off:
+/// Birds of Paradise (0/1) stays untapped for Wild Ride's {4}{R} from five Mountains (it was tapped
+/// for nothing), and makes mana if there are only four.
+#[test]
+fn by_default_no_creature_is_tapped_for_nothing() {
+    cr!("702.180a", "601.2g", "601.2h");
+    interp!("default-cost-helpers");
+    for (mountains, tapped) in [(5, false), (4, true)] {
+        let mut t = TestGame::new(2);
+        let birds = t.battlefield(P0, "Birds of Paradise");
+        t.lands(P0, "Mountain", mountains);
+        let ride = t.graveyard(P0, "Wild Ride");
+        t.cast(P0, ride).method(HARMONIZE).target(birds).go();
+        assert_eq!(t.obj_now(birds).tapped, tapped, "{mountains} Mountains");
+        t.resolve_all();
+        assert_eq!(t.pt(birds), (3, 1));
+    }
+    // A Hill Giant (3/3) beside them takes three off.
+    let mut t = TestGame::new(2);
+    let birds = t.battlefield(P0, "Birds of Paradise");
+    let giant = t.battlefield(P0, "Hill Giant");
+    let mountains = t.lands(P0, "Mountain", 5);
+    let ride = t.graveyard(P0, "Wild Ride");
+    t.cast(P0, ride).method(HARMONIZE).target(birds).go();
+    let tapped = |ids: &[ObjectId]| ids.iter().filter(|o| t.obj_now(**o).tapped).count();
+    assert_eq!(
+        (tapped(&[birds]), tapped(&[giant]), tapped(&mountains)),
+        (0, 1, 2)
+    );
+}

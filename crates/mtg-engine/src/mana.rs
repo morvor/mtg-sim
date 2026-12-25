@@ -696,16 +696,20 @@ pub struct FedToDelve {
     /// The most permanents the payment may sacrifice for their own mana, when there's a
     /// payment that sacrifices more (`None`: any number).
     pub most: Option<usize>,
-    /// A permanent chosen for a mana ability that sacrifices any of a kind (Phyrexian Altar),
-    /// activated before the rest of the mana is paid, for its card to be exiled.
+    /// A permanent sacrificed before the rest of the mana is paid, for its card to be exiled:
+    /// chosen for a mana ability that sacrifices any of a kind (Phyrexian Altar), or by its own
+    /// as that makes the mana (Gemstone Mine, with its last counter).
     pub first: Option<FedFirst>,
 }
 
-/// A permanent whose card pays for a part of a cost once the mana ability it's chosen for has
-/// sacrificed it ([`FedToDelve::first`]).
+/// A permanent whose card pays for a part of a cost once a mana ability has sacrificed it
+/// ([`FedToDelve::first`]).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct FedFirst {
     pub object: ObjectId,
+    /// Its own mana ability, if that taps it for mana before it's sacrificed: its uid and the
+    /// type of each mana it makes.
+    pub tapped: Option<(u64, Vec<ManaType>)>,
     /// The mana ability that sacrifices it: its source and its uid.
     pub by: (ObjectId, u64),
     /// The type of each mana it makes.

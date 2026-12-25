@@ -409,11 +409,13 @@ pub fn announce(
             CostChange::AdditionalCostChoice(options) => {
                 let pool = a.choosable(g, extra, paid, &options, &|n| paid_name(n, src));
                 let names: Vec<SmolStr> = options.iter().map(|(n, _)| n.clone()).collect();
-                let i = g.ask_option(
+                let default = a.default_of(g, extra, paid, &pool, &|n| paid_name(n, src));
+                let i = g.ask_option_or(
                     p,
                     Some(spell),
                     &format!("Choose an additional cost to pay ({from})"),
                     pool.iter().map(|(n, _)| n.to_string()).collect(),
+                    default,
                 );
                 if let Some((name, cost)) = pool.into_iter().nth(i) {
                     crate::casting::add_cost(extra, &cost);

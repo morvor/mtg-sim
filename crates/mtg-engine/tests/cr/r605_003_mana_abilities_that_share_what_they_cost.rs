@@ -80,6 +80,50 @@ fn energy_is_kept_for_the_source_that_needs_it() {
     }
 }
 
+/// So is the energy the rest of the cost takes, where several mana abilities that cost mana are
+/// used: with Demon of Dark Schemes ("{2}{B}, Pay {E}{E}{E}{E}: ..."), Aether Hub ("{T}: Add {C}. {T},
+/// Pay {E}: Add one mana of any color."), Cascade Bluffs and Graven Cairns, five energy pays, the
+/// Hub's {R} making {R}{R} and that {B}{B}, and four doesn't. It was offered, all four spent on
+/// mana. (Found by the random boards of `r605_003_counters_and_cards_for_mana_on_small_boards.rs`.)
+#[test]
+fn the_energy_the_rest_of_the_cost_takes_isnt_spent_for_several_filters() {
+    cr!("107.14", "118.3", "601.2h", "602.2b", "605.3a");
+    interp!("automatic-mana-payment");
+    let offered = |t: &mut TestGame, source: ObjectId| {
+        t.g.turn.priority = Some(P0);
+        let of = |a: &decision::Action| matches!(a, decision::Action::Activate { source: s, .. } if *s == source);
+        t.g.legal_actions(P0).iter().any(of)
+    };
+    let lands = ["Aether Hub", "Cascade Bluffs", "Graven Cairns"];
+    let demon = "Demon of Dark Schemes";
+    for (there, pays) in [(5, true), (4, false)] {
+        let mut t = main_phase(&lands);
+        supported(demon);
+        t.battlefield(P0, demon);
+        let giant = t.graveyard(P1, "Hill Giant");
+        energy(&mut t, there);
+        let demon = the(&t, demon);
+        assert_eq!(offered(&mut t, demon), pays, "{there} energy");
+        let paid = t.activate(P0, demon, 0, &[Entity::Object(giant)]);
+        assert_eq!(paid.is_ok(), pays, "{there} energy");
+    }
+    // With one energy, Mana Confluence makes the colored mana, and the Hub {C} for the {1}. (The Hub
+    // did, and the {E} couldn't be paid.)
+    let mut t = main_phase(&[
+        "Aether Hub",
+        "Mana Confluence",
+        "Cascade Bluffs",
+        "Mystic Gate",
+    ]);
+    let text = "{1}{R}{W}{W}, Pay {E}: You gain 1 life.";
+    let engine = card_from_text("Probe Engine", "{1}", "Enchantment", None, text);
+    let engine = t.custom(P0, engine, Zone::Battlefield);
+    energy(&mut t, 1);
+    assert!(offered(&mut t, engine));
+    t.activate(P0, engine, 0, &[]).expect("the cost is paid");
+    assert_eq!(t.life(P0), 19);
+}
+
 /// The greatest X counts energy once too. With three energy, Conversion Apparatus ("{T}, Pay
 /// {E}{E}{E}: Add three mana in any combination of colors."), Dreadship Reef with three storage
 /// counters ("{1}, Remove X storage counters from this land: Add X mana in any combination of {U}
@@ -271,6 +315,25 @@ fn the_creature_whose_mana_isnt_needed_convokes() {
         assert!(can_cast(&mut t, P0, march, CastMethod::Normal));
         let cast = t.cast(P0, march).x(0).try_go();
         assert!(cast.is_ok(), "{creatures:?}: {cast:?}");
+    }
+}
+
+/// Selvala, Heart of the Wilds: "{G}, {T}: Add X mana in any combination of colors, where X is the
+/// greatest power among creatures you control." Prismatic Lens ("{1}, {T}: Add one mana of any
+/// color.") makes the {G} from a Swamp's {B}, and with Shivan Dragon (5/5) there Selvala makes the
+/// {R}{R}{R}{R}{R} of a {5}{R} spell with convoke, for which the Dragon is tapped. A quick count of the
+/// mana there could be left out the color the Lens makes, so by default no creature was tapped as
+/// needed, and the casting was reversed.
+#[test]
+fn a_creature_convokes_beside_mana_made_with_the_color_another_ability_makes() {
+    cr!("601.2g", "605.3a", "702.51a");
+    interp!("default-cost-helpers");
+    for lens in ["Prismatic Lens", "Shimmering Grotto"] {
+        let selvala = "Selvala, Heart of the Wilds";
+        let mut t = main_phase(&[selvala, "Shivan Dragon", "Swamp", lens]);
+        let spell = sorcery(&mut t, "{5}{R}", "Convoke");
+        assert!(castable(&mut t, spell, lens));
+        assert!(is_tapped(&t, the(&t, "Shivan Dragon")), "{lens}");
     }
 }
 

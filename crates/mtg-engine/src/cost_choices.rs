@@ -14,7 +14,7 @@
 //! those that could be paid with the rest of its total cost.
 
 use crate::ability::*;
-use crate::casting::{add_cost, CastOption};
+use crate::casting::{add_cost, CastOption, PayableWithX};
 use crate::decision::{Answer, Decision};
 use crate::eval::Ctx;
 use crate::game::Game;
@@ -223,6 +223,19 @@ impl<'a> Announcing<'a> {
     /// Whether the spell could be paid for with the additional costs `extra` and those
     /// recorded as `paid`, with choices still to be made that make it cheapest.
     pub(crate) fn payable(&self, g: &mut Game, extra: &Cost, paid: Vec<SmolStr>) -> bool {
+        self.judged(g, extra, paid, Game::payable_with_x)
+    }
+
+    /// [`Self::payable`] with mana that may be spent on the spell (CR 106.6), which that doesn't
+    /// look at (register `castability-is-optimistic`): for what's chosen by default.
+    pub(crate) fn spendable(&self, g: &mut Game, extra: &Cost, paid: Vec<SmolStr>) -> bool {
+        self.judged(g, extra, paid, Game::spendable_with_x)
+    }
+
+    /// Whether the spell could be paid for with one of the total costs with the additional costs
+    /// `extra` (each with one of its modes, if it must have one) and those recorded as `paid`, as
+    /// `with_x` says for each X.
+    fn judged(&self, g: &mut Game, extra: &Cost, paid: Vec<SmolStr>, with_x: PayableWithX) -> bool {
         let id = self.id;
         // (How many times it's kicked is how many targets some spells have.)
         let set = |g: &mut Game, (kicked, names): (u32, Vec<SmolStr>)| {
@@ -238,15 +251,14 @@ impl<'a> Announcing<'a> {
         let before = set(g, (times_kicked(&paid), paid));
         // (Its X, if that has been announced already: as its modes are chosen.)
         let x = g.obj(id).stack.as_deref().and_then(|si| si.x);
+        let (p, chars, opt) = (self.p, self.chars, self.opt);
         let ok = self.undecided(g, |g| {
             let mut extras = self.with_a_mode(g, extra).into_iter();
             extras.any(|extra| match x {
-                Some(x) if x > 0 => {
-                    g.payable_with_x(self.p, id, self.chars, self.opt, &extra, x as u32)
-                }
+                Some(x) if x > 0 => with_x(g, p, id, chars, opt, &extra, x as u32),
                 _ => {
-                    g.total_cost_payable(self.p, id, self.chars, self.opt, &extra)
-                        || x.is_none() && self.payable_with_some_x(g, &extra)
+                    g.payable_by(p, id, chars, opt, &extra, with_x)
+                        || x.is_none() && self.payable_with_some_x(g, &extra, with_x)
                 }
             })
         });
@@ -268,7 +280,7 @@ impl<'a> Announcing<'a> {
 
     /// Whether the spell, whose X is still to be announced, could be paid for with an X that
     /// makes it cheaper ("Spells you cast with mana value 4 or greater cost {2} less to cast.").
-    fn payable_with_some_x(&self, g: &mut Game, extra: &Cost) -> bool {
+    fn payable_with_some_x(&self, g: &mut Game, extra: &Cost, with_x: PayableWithX) -> bool {
         let (p, id) = (self.p, self.id);
         if !crate::spell_costs::depends_on_mana_value(g, self.chars) {
             return false;
@@ -281,7 +293,7 @@ impl<'a> Announcing<'a> {
         };
         let ok = xs.into_iter().any(|x| {
             set(g, Some(x as i32));
-            g.payable_with_x(p, id, self.chars, self.opt, extra, x)
+            with_x(g, p, id, self.chars, self.opt, extra, x)
         });
         set(g, None);
         ok
@@ -364,6 +376,55 @@ impl<'a> Announcing<'a> {
         } else {
             out
         }
+    }
+
+    /// Which of the additional costs `options` that can be chosen ([`Self::choosable`]) is paid by
+    /// default: the first with which the total cost can be paid with mana that may be spent on
+    /// the spell, if there's one.
+    pub fn default_of(
+        &self,
+        g: &mut Game,
+        extra: &Cost,
+        paid: &[SmolStr],
+        options: &[(SmolStr, Cost)],
+        recorded_as: &dyn Fn(&SmolStr) -> SmolStr,
+    ) -> usize {
+        if options.len() < 2 {
+            return 0;
+        }
+        let mut options = options.iter();
+        let spendable =
+            |(n, c): &(SmolStr, Cost)| self.spendable_with(g, extra, paid, &recorded_as(n), c, 1);
+        options.position(spendable).unwrap_or(0)
+    }
+
+    /// [`Self::spendable`] with `cost`, recorded as `name`, paid `n` times too.
+    fn spendable_with(
+        &self,
+        g: &mut Game,
+        extra: &Cost,
+        paid: &[SmolStr],
+        name: &SmolStr,
+        cost: &Cost,
+        n: u32,
+    ) -> bool {
+        let mut with = extra.clone();
+        add_cost(&mut with, &self.times(g, cost, n));
+        self.spendable(g, &with, recorded(paid, name, n))
+    }
+
+    /// [`Self::spendable`] without the additional cost recorded as `name`.
+    fn spendable_declining(
+        &self,
+        g: &mut Game,
+        extra: &Cost,
+        paid: &[SmolStr],
+        name: &SmolStr,
+    ) -> bool {
+        self.declines(name);
+        let ok = self.spendable(g, extra, paid.to_vec());
+        self.declined.borrow_mut().pop();
+        ok
     }
 
     /// Whether the spell couldn't be paid for, or would have no legal targets, without the
@@ -518,8 +579,10 @@ impl<'a> Announcing<'a> {
             return false;
         }
         let needed = completable
-            && self.needs(g, extra, paid, name)
-            && self.payable_with(g, extra, paid, name, cost, 1);
+            && (self.needs(g, extra, paid, name)
+                && self.payable_with(g, extra, paid, name, cost, 1)
+                || !self.spendable_declining(g, extra, paid, name)
+                    && self.spendable_with(g, extra, paid, name, cost, 1));
         let answer = g.ask(
             self.p,
             Decision::OptionalCost {
@@ -551,15 +614,23 @@ impl<'a> Announcing<'a> {
         cost: &Cost,
         max: Option<u32>,
     ) -> u32 {
-        let Some(max) = max.filter(|_| self.needs(g, extra, paid, name)) else {
+        let Some(max) = max else {
             return 0;
         };
-        (1..=max)
-            .find(|n| {
+        let mut least = 0;
+        if self.needs(g, extra, paid, name) {
+            let enough = |n: &u32| {
                 self.payable_with(g, extra, paid, name, cost, *n)
                     && self.completable_with(g, extra, paid, name, cost, *n)
-            })
-            .unwrap_or(0)
+            };
+            least = (1..=max).find(enough).unwrap_or(0);
+        }
+        // (With mana that may be spent on the spell, if some number of times allows that.)
+        if least == 0 && self.spendable_declining(g, extra, paid, name) {
+            return 0;
+        }
+        let spendable = |n: &u32| self.spendable_with(g, extra, paid, name, cost, *n);
+        (least.max(1)..=max).find(spendable).unwrap_or(least)
     }
 
     /// The most times the additional cost `cost`, recorded as `name`, can be paid on top of
@@ -1007,11 +1078,13 @@ pub fn announce(
             }
             CostChange::AdditionalCostChoice(options) => {
                 let pool = a.choosable(g, extra, paid, &options, &|n| n.clone());
-                let i = g.ask_option(
+                let default = a.default_of(g, extra, paid, &pool, &|n| n.clone());
+                let i = g.ask_option_or(
                     p,
                     Some(spell),
                     "Choose an additional cost to pay",
                     pool.iter().map(|(n, _)| n.to_string()).collect(),
+                    default,
                 );
                 let others = options.iter().map(|(n, _)| n);
                 if let Some((name, cost)) = pool.into_iter().nth(i) {

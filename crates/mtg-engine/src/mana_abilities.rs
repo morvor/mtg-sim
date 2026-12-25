@@ -2521,9 +2521,9 @@ fn ways_to_pay(
     let mana_x = act.cost.mana.as_ref().is_some_and(has_x);
     let parts = || act.cost.parts.iter();
     if mana_x || parts().any(crate::casting::cost_part_has_x) {
-        // (Those that cost mana are looked for only with `filters`, and the others without.)
+        // (Those that cost mana are looked for only with `filters`.)
         let costs_mana = act.cost.mana.as_ref().is_some_and(|m| !m.is_zero());
-        if costs_mana != filters {
+        if costs_mana && !filters {
             return Vec::new();
         }
         let most = |part: &CostPart| match part {
@@ -3341,6 +3341,11 @@ impl ManaSource {
         self.sac_count > 0 || self.tap_count > 0
     }
 
+    /// Whether activating it takes energy or life from the player, or deals damage to them.
+    fn takes_from_player(&self) -> bool {
+        self.energy > 0 || self.life + self.damage > 0
+    }
+
     /// The objects activating this ability could sacrifice, exile or discard, its own permanent
     /// included.
     fn could_take(&self) -> Vec<ObjectId> {
@@ -3718,7 +3723,7 @@ pub(crate) fn potential_mana_leaving(
     let in_pool = g.player(p).mana_pool.mana.len();
     let mut sources = mana_sources(g, p, reserve);
     let mut types = types_there(g, p, &sources);
-    let mut left = filters::gains(g, p, reserve);
+    let mut left = filters::yields(g, p, reserve);
     while !left.is_empty() {
         let most = in_pool + count(&sources, &[CostNeed::default()])[0] as usize;
         let there = |r: &Req| r.type_mask(&life_for).is_none_or(|of| of & types != 0);
@@ -3729,7 +3734,7 @@ pub(crate) fn potential_mana_leaving(
             break;
         }
         types = now.iter().fold(types, |a, f| a | f.types);
-        sources.extend(now.into_iter().map(|f| f.source));
+        sources.extend(now.into_iter().filter_map(|f| f.source));
         left = later;
     }
     count(&sources, needs)
@@ -4397,8 +4402,7 @@ fn solve_payment(
             u.restriction_ok &= u.card.is_none() && u.source.is_none_or(may);
         }
     }
-    let energy = g.player(p).counter(counters::ENERGY);
-    let energy = energy.saturating_sub(spend.energy_kept);
+    let energy = energy_for_mana(g, p, spend);
     // Whether the player would pay something else than the life the symbols could take.
     let life_replaced = crate::kw::replaces_paying_life(g, p, 2 * reqs.len() as u32);
     // Mana for a cost whose symbols are all Phyrexian (`Planner::one_with_mana`).
@@ -4521,7 +4525,8 @@ fn solve_payment(
         };
         f.cost_mana = by.iter().filter_map(of_source).collect();
     }
-    life_lasts(&out, means.life, spend.life_needed).then_some(out)
+    let used = out.iter().map(|(s, _)| s);
+    life_lasts(used, means.life, spend.life_needed).then_some(out)
 }
 
 /// The payment to make, given the first one the search finds and how to look for others: with at
@@ -4597,12 +4602,19 @@ fn cheapest<'a>(
     planner
 }
 
-/// Whether `life` pays for the life the activations of `plan` cost, in order: damage they deal
+/// The energy `p` has for mana abilities as they pay for `spend`: not what the rest of the cost
+/// takes ([`SpendContext::energy_kept`]).
+fn energy_for_mana(g: &Game, p: PlayerId, spend: &SpendContext) -> u32 {
+    let energy = g.player(p).counter(counters::ENERGY);
+    energy.saturating_sub(spend.energy_kept)
+}
+
+/// Whether `life` pays for the life the activations of `sources` cost, in order: damage they deal
 /// leaves less for the ones after them (CR 119.4; Ancient Tomb, then Mana Confluence), and for
 /// the `kept` life the rest of the cost takes, and life they gain leaves more.
-fn life_lasts(plan: &Plan, life: u32, kept: u32) -> bool {
+fn life_lasts<'a>(mut sources: impl Iterator<Item = &'a ManaSource>, life: u32, kept: u32) -> bool {
     let mut left = life;
-    plan.iter().all(|(s, _)| {
+    sources.all(|s| {
         let enough = s.life <= left;
         left = left.saturating_sub(s.life + s.damage) + s.gains;
         enough
@@ -6855,8 +6867,10 @@ fn ability_now(g: &Game, s: &ManaSource) -> Option<u64> {
         .map(|a| a.uid)
 }
 
-/// The mana abilities that sacrifice a permanent of `p`'s choice, one at a time and for no mana,
-/// for which they could choose one of `objects`, with each type of mana it could make.
+/// The ways to have a mana ability that costs no mana sacrifice one of `objects`, with each type of
+/// mana it could make: one that sacrifices a permanent of `p`'s choice, one at a time, or one of the
+/// object's own that sacrifices it as it makes the mana ([`ManaSource::leaves`]). Each also with
+/// the object tapped for mana of its own before that.
 pub(crate) fn ways_to_feed(
     g: &Game,
     p: PlayerId,
@@ -6870,28 +6884,44 @@ pub(crate) fn ways_to_feed(
     for s in &sources {
         let sacrifices = matches!(&s.ability.kind, AbilityKind::Activated(act)
             if act.cost.parts.iter().any(|c| matches!(c, CostPart::Sacrifice { .. })));
-        if !sacrifices || s.sac_count != 1 {
-            continue;
-        }
+        let pool = match s.sac_count {
+            1 if sacrifices => s.sac_pool.as_slice(),
+            0 if s.leaves => std::slice::from_ref(&s.obj),
+            _ => continue,
+        };
         let mut types: Vec<ManaType> = s.units.iter().flatten().copied().collect();
         types.sort_unstable();
         types.dedup();
-        for &object in s.sac_pool.iter().filter(|o| objects.contains(o)) {
-            for &t in &types {
-                let of = |u: &Vec<ManaType>| {
-                    if u.contains(&t) {
-                        Some(t)
-                    } else {
-                        u.first().copied()
+        for &object in pool.iter().filter(|o| objects.contains(o)) {
+            let own = sources.iter().filter(|own| {
+                let other = !(own.obj == s.obj && s.taps());
+                let alone = own.sac_count == 0 && own.tap_count == 0 && own.repeat == 0;
+                own.obj == object && other && alone && taps_and_leaves(own, object)
+            });
+            let made = |own: &ManaSource| {
+                let ways = filters::each_choice(own, ManaType::ALL.len()).into_iter();
+                let uid = own.ability.uid;
+                let ways = ways.map(|way| Some((uid, way.into_iter().map(|(_, t)| t).collect())));
+                ways.collect::<Vec<_>>()
+            };
+            for tapped in std::iter::once(None).chain(own.flat_map(made)) {
+                for &t in &types {
+                    let of = |u: &Vec<ManaType>| {
+                        if u.contains(&t) {
+                            Some(t)
+                        } else {
+                            u.first().copied()
+                        }
+                    };
+                    let way = FedFirst {
+                        object,
+                        tapped: tapped.clone(),
+                        by: (s.obj, s.ability.uid),
+                        types: s.units.iter().filter_map(of).collect(),
+                    };
+                    if !out.contains(&way) {
+                        out.push(way);
                     }
-                };
-                let way = FedFirst {
-                    object,
-                    by: (s.obj, s.ability.uid),
-                    types: s.units.iter().filter_map(of).collect(),
-                };
-                if !out.contains(&way) {
-                    out.push(way);
                 }
             }
         }
@@ -6899,28 +6929,37 @@ pub(crate) fn ways_to_feed(
     out
 }
 
-/// Activates the mana ability of `first` as a cost is paid (CR 601.2g), sacrificing its object.
-/// `None` if it can't be.
+/// Activates the mana ability of `first` as a cost is paid (CR 601.2g), sacrificing its object,
+/// once that's tapped for its own mana if it is to be. `None` if it can't be.
 pub(crate) fn feed_first(
     g: &mut Game,
     p: PlayerId,
     first: &FedFirst,
     reserve: Option<ObjectId>,
 ) -> Option<()> {
-    let of =
-        |s: &ManaSource| (s.obj, s.ability.uid) == first.by && s.sac_pool.contains(&first.object);
-    let mut s = sources_inner(g, p, reserve, true, false, None, Some(1))
-        .into_iter()
-        .find(of)?;
-    let types: Vec<(usize, ManaType)> = first.types.iter().copied().enumerate().collect();
-    s.planned = planned_mana(&s, &types);
-    let others = g.battlefield.iter().filter(|o| **o != first.object);
-    let keep = others.copied().collect();
-    let apart = g.player(p).mana_pool.mana.len();
-    activate_planned(g, p, &(s, first.types.clone()), keep, apart, reserve)?;
-    if g.dirty {
-        g.recompute();
+    let mut activate = |of: &dyn Fn(&ManaSource) -> bool, types: &[ManaType], keep_it: bool| {
+        let sources = sources_inner(g, p, reserve, true, false, None, Some(1));
+        let mut s = sources.into_iter().find(|s| of(s))?;
+        let by_unit: Vec<(usize, ManaType)> = types.iter().copied().enumerate().collect();
+        s.planned = planned_mana(&s, &by_unit);
+        let kept = g.battlefield.iter().copied();
+        let kept = kept.filter(|o| keep_it || *o != first.object).collect();
+        let apart = g.player(p).mana_pool.mana.len();
+        activate_planned(g, p, &(s, types.to_vec()), kept, apart, reserve)?;
+        if g.dirty {
+            g.recompute();
+        }
+        Some(())
+    };
+    if let Some((uid, types)) = &first.tapped {
+        let own = |s: &ManaSource| (s.obj, s.ability.uid) == (first.object, *uid);
+        activate(&own, types, true)?;
     }
+    let by = |s: &ManaSource| {
+        let it = s.obj == first.object || s.sac_pool.contains(&first.object);
+        (s.obj, s.ability.uid) == first.by && it
+    };
+    activate(&by, &first.types, false)?;
     (!g.is_live(first.object)).then_some(())
 }
 
@@ -6947,9 +6986,6 @@ fn activate_planned(
     if !g.is_live(src.obj) {
         return Some(());
     }
-    // An object the cost taps permanents for may itself be tapped, if the cost it's reserved for
-    // doesn't tap it ([`SpendContext::reserve_may_tap`]).
-    let reserve = reserve.filter(|r| !src.tap_pool.contains(r));
     // A mana ability that costs mana (CR 605.3a): its cost is paid with the mana planned for
     // it, so the other mana stays for the cost being paid.
     let mut held = Vec::new();
@@ -6987,14 +7023,33 @@ fn activate_planned(
     r.is_ok().then_some(())
 }
 
-/// Whether activating the mana ability `s` can tap `o`, with its own {T} or as one of the
-/// permanents its cost taps (Springleaf Drum), and leave it there.
+/// Whether activating the mana ability `s` can tap the permanent `o` as part of its cost and leaves
+/// it there: its own ("{T}: Add {G}.", or "Tap an untapped Druid you control: Add {G}." of a
+/// Druid), or another's.
 fn taps_and_leaves(s: &ManaSource, o: ObjectId) -> bool {
-    if s.obj == o {
-        s.taps() && !s.sacrifices() && !s.leaves
-    } else {
-        s.tap_count > 0 && s.tap_pool.contains(&o)
-    }
+    let own = s.obj == o;
+    let tapped = own && s.taps() || s.tap_count > 0 && s.tap_pool.contains(&o);
+    tapped && !(own && (s.sacrifices() || s.leaves))
+}
+
+/// The permanents that the mana abilities `plan`ned tap and leave there, tapped, as far as the plan
+/// settles which.
+pub(crate) fn tapped_by(plan: &Plan) -> Vec<ObjectId> {
+    let sources = || plan.iter().map(|(s, _)| s);
+    let gone = |o: &ObjectId| {
+        let itself = |s: &ManaSource| s.obj == *o && (s.sacrifices() || s.leaves);
+        sources().any(|s| itself(s) || s.sac_count > 0 && s.sac_pool.contains(o))
+    };
+    let tapped = |s: &ManaSource| {
+        let own = s.taps().then_some(s.obj);
+        let others = s
+            .tap_pool
+            .iter()
+            .filter(|_| s.tap_pool.len() == s.tap_count);
+        own.into_iter().chain(others.copied()).collect::<Vec<_>>()
+    };
+    let tapped = sources().flat_map(tapped);
+    tapped.filter(|o| !gone(o)).collect()
 }
 
 /// Those of the untapped permanents `among` that a mana ability `p` controls could tap now, if
@@ -7017,10 +7072,16 @@ pub(crate) fn tappable_for_mana(
     // How many each permanent's abilities that tap others can: one that taps itself too, once.
     let mut by: Vec<(ObjectId, usize)> = Vec::new();
     for s in sources.iter().filter(|s| s.tap_count > 0) {
+        // (Without {T} in its cost, it can be activated again: "Tap an untapped Druid ...".)
+        let most = if s.taps() {
+            s.tap_count
+        } else {
+            s.tap_pool.len()
+        };
         match by.iter_mut().find(|(o, _)| *o == s.obj) {
-            Some((_, n)) if s.taps() => *n = s.tap_count.max(*n),
-            Some((_, n)) => *n += s.tap_count,
-            None => by.push((s.obj, s.tap_count)),
+            Some((_, n)) if s.taps() => *n = most.max(*n),
+            Some((_, n)) => *n += most,
+            None => by.push((s.obj, most)),
         }
     }
     let by_others = |o: &ObjectId| sources.iter().any(|s| taps_and_leaves(s, *o));

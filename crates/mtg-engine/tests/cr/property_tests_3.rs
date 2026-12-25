@@ -6,7 +6,7 @@ use crate::r800_common::ranged;
 use mtg_engine::decision::{Action, Answer, SpecialAction};
 use mtg_engine::keywords::KeywordKind;
 use mtg_engine::mana::ManaType;
-use mtg_engine::object::{CastMethod, Zone};
+use mtg_engine::object::{CastMethod, ObjKind, Zone};
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
 use mtg_engine::*;
@@ -535,6 +535,130 @@ fn a_cost_that_takes_life_counts_the_life_mana_abilities_leave() {
     assert_eq!(t.life(P0), 0);
 }
 
+/// With Ashiok, Wicked Manipulator there ("If you would pay life while your library has at least that
+/// many cards in it, exile that many cards from the top of your library instead.") life paid for
+/// mana isn't gone: at 1 life two Mana Confluences pay for Night's Whisper ({1}{B}). The damage
+/// Caves of Koilos deals for {B} is: of 3 life it leaves too little for Bitter Triumph's "pay 3 life".
+/// (Both were listed as gaps by work item engine-fixes-dec23-6.)
+#[test]
+fn life_paid_for_mana_isnt_gone_with_ashiok_but_damage_is() {
+    cr!("119.4", "601.2g", "601.2h", "614.6");
+    interp!("automatic-mana-payment");
+    let ashiok = "Ashiok, Wicked Manipulator";
+    for (with, ok) in [(&[ashiok][..], true), (&[], false)] {
+        let mut t = main_phase(with, &["Mana Confluence", "Mana Confluence"]);
+        t.g.players[0].life = 1;
+        let whisper = t.hand(P0, "Night's Whisper");
+        assert_eq!(can_cast(&mut t, P0, whisper, CastMethod::Normal), ok);
+        if ok {
+            let library = t.library_size(P0);
+            t.cast(P0, whisper).go();
+            assert_eq!((t.life(P0), library - t.library_size(P0)), (1, 2));
+        }
+    }
+    for (life, left) in [(3, None), (4, Some(3))] {
+        let mut t = main_phase(&[ashiok], &["Caves of Koilos", "Caves of Koilos"]);
+        let bears = t.battlefield(P1, "Grizzly Bears");
+        t.g.players[0].life = life;
+        let triumph = t.hand(P0, "Bitter Triumph");
+        let ok = can_cast(&mut t, P0, triumph, CastMethod::Normal);
+        assert_eq!(ok, left.is_some(), "{life} life");
+        if let Some(left) = left {
+            t.cast(P0, triumph).target(bears).go();
+            assert_eq!(t.life(P0), left);
+        }
+    }
+}
+
+/// A cost that takes a tapped creature takes one tapped for the mana (601.2g before 601.2h), also
+/// where the mana goes through a filter ("{1}, {T}: Add {W}{U}."), or comes from a permanent that
+/// can make less once it's used (Gemstone Mine's counters): only payments with neither were found.
+#[test]
+fn a_creature_tapped_for_mana_is_returned_or_untapped_beside_a_filter() {
+    cr!("601.2g", "601.2h", "602.2b", "605.3a", "702.188a");
+    interp!("mana-abilities-planned-with-the-objects-their-costs-take");
+    ruling!(
+        "Spider-Sense",
+        "if you tap a creature with a mana ability to pay part of the spell's web-slinging cost, you could also return that creature to your hand"
+    );
+    ruling!(
+        "Halo Fountain",
+        "Activating mana abilities is done before paying costs when activating an ability."
+    );
+    let web = CastMethod::Keyword(KeywordKind::WebSlinging);
+    let [birds, elves, signet] = ["Birds of Paradise", "Llanowar Elves", "Azorius Signet"];
+    // Web-slinging {2}{W} (Spider-UK), {R}{G} (Scarlet Spider) and {W} (Spider-Man): "... if you
+    // also return a tapped creature you control to its owner's hand."
+    let [uk, scarlet] = ["Spider-UK", "Scarlet Spider, Ben Reilly"];
+    let man = "Spider-Man, Web-Slinger";
+    for (spider, mine, hand, returned) in [
+        (uk, vec![birds, signet, "Plains"], None, Some(birds)),
+        (uk, vec![birds, signet], None, None),
+        (uk, vec!["Memnite", signet, "Plains", "Plains"], None, None),
+        (
+            uk,
+            vec![birds, "Gemstone Mine"],
+            Some("Simian Spirit Guide"),
+            Some(birds),
+        ),
+        (uk, vec![birds, "Gemstone Mine"], None, None),
+        // Its {G} pays for the Signet, or for "{R/G}, {T}: Add {R}{R}, {R}{G}, or {G}{G}."
+        (man, vec![elves, signet], None, Some(elves)),
+        (scarlet, vec![elves, "Fire-Lit Thicket"], None, Some(elves)),
+        (
+            scarlet,
+            vec!["Memnite", "Mountain", "Fire-Lit Thicket"],
+            None,
+            None,
+        ),
+        // Its {U} "can't be spent to cast a nonartifact spell": the Island's pays for the Signet.
+        (
+            man,
+            vec!["Hydraulic Helper", signet, "Island"],
+            None,
+            Some("Hydraulic Helper"),
+        ),
+        // "{T}, Sacrifice this creature: Add {C}{C}." leaves nothing to return.
+        (man, vec!["Generator Servant", signet], None, None),
+    ] {
+        supported(spider);
+        let mut t = main_phase(&mine, &[]);
+        for land in t.named_on_battlefield("Gemstone Mine") {
+            t.g.obj_mut(land).counters.insert("mining".into(), 3);
+        }
+        hand.map(|name| t.hand(P0, name));
+        let spell = t.hand(P0, spider);
+        t.g.dirty = true;
+        t.g.recompute();
+        let ok = can_cast(&mut t, P0, spell, web.clone());
+        assert_eq!(ok, returned.is_some(), "{spider} with {mine:?}");
+        let cast = t.cast(P0, spell).method(web.clone()).try_go();
+        assert_eq!(cast.is_ok(), ok, "{spider} with {mine:?}: {cast:?}");
+        if let Some(name) = returned {
+            assert!(t.in_hand(P0, name), "{mine:?}\n{}", t.dump_log());
+        }
+    }
+    // "{W}, {T}, Untap a tapped creature you control: Create a 1/1 green and white Citizen
+    // creature token."
+    for (mine, ok) in [
+        (vec![elves, signet], true),
+        (vec!["Memnite", "Island", signet], false),
+    ] {
+        let mut t = main_phase(&mine, &[]);
+        let fountain = t.battlefield(P0, "Halo Fountain");
+        t.g.turn.priority = Some(P0);
+        let of = |a: &Action| matches!(a, Action::Activate { source, .. } if *source == fountain);
+        assert_eq!(t.g.legal_actions(P0).iter().any(of), ok, "{mine:?}");
+        let done = t.activate(P0, fountain, 0, &[]);
+        assert_eq!(done.is_ok(), ok, "{mine:?}: {done:?}");
+        let creature = t.named_on_battlefield(mine[0])[0];
+        assert!(!t.g.obj(creature).tapped);
+        t.resolve_all();
+        let citizens = t.named_on_battlefield("Citizen Token").len();
+        assert_eq!(citizens, usize::from(ok), "{}", t.dump_log());
+    }
+}
+
 /// Hex Parasite: "{X}{B/P}: Remove up to X counters from target permanent. ..." Pristine
 /// Talisman: "{T}: Add {C}. You gain 1 life." With 1 life, X = 1 leaves mana to pay, and so a
 /// chance to activate the Talisman, before 2 life are paid for {B/P}; X = 0 doesn't (601.2b,
@@ -596,5 +720,106 @@ fn a_reduction_for_a_target_counts_only_if_there_is_such_a_target() {
                 .iter()
                 .any(|a| matches!(a, Action::Activate { source, .. } if *source == blade));
         assert_eq!(listed, ok, "{creature}, {lands} lands");
+    }
+}
+
+/// Such a creature may be tapped for a cost with more to it, or none of its own {T}: Rasputin, the
+/// Oneiromancer ("{T}, Remove one or more dream counters from Rasputin: Add that much {C}."),
+/// Haruspex ("{T}, Remove X +1/+1 counters from this creature: Add X mana of any one color."), Hazel
+/// of the Rootbloom ("{T}, Pay 2 life, Tap X untapped tokens you control: Add X mana in any
+/// combination of colors."), Seton, Krosan Protector ("Tap an untapped Druid you control: Add {G}.",
+/// a Druid itself) and Grand Architect ("Tap an untapped blue creature you control: Add {C}{C}. ...",
+/// itself blue). They weren't counted. (Found on random boards by the review of property-tests-3
+/// after its merge.)
+#[test]
+fn a_creature_whose_mana_costs_more_than_its_tap_is_tapped_first() {
+    cr!("107.3a", "601.2g", "601.2h", "602.2b", "605.3a");
+    interp!("mana-abilities-planned-with-the-objects-their-costs-take");
+    let [rasputin, haruspex] = ["Rasputin, the Oneiromancer", "Haruspex"];
+    let [hazel, seton, architect] = [
+        "Hazel of the Rootbloom",
+        "Seton, Krosan Protector",
+        "Grand Architect",
+    ];
+    // Halo Fountain: "{W}, {T}, Untap a tapped creature you control: Create a 1/1 green and white
+    // Citizen creature token." and "{W}{W}, {T}, Untap two tapped creatures you control: Draw a
+    // card."
+    let fountain = "Halo Fountain";
+    supported(fountain);
+    for (creatures, counters, food, plains, one, two) in [
+        (&[rasputin][..], Some(("dream", 1)), false, 1, true, false),
+        (&[rasputin], None, false, 1, false, false),
+        (&[haruspex], Some(("+1/+1", 1)), false, 0, true, false),
+        (
+            &[haruspex, "Llanowar Elves"],
+            Some(("+1/+1", 2)),
+            false,
+            0,
+            true,
+            true,
+        ),
+        (&[hazel], None, true, 0, true, false),
+        (&[hazel], None, false, 1, false, false),
+        (&[seton], None, false, 1, true, false),
+        (&[seton], None, false, 0, false, false),
+        (&[architect], None, false, 1, true, false),
+        (
+            &[architect, "Merfolk of the Pearl Trident"],
+            None,
+            false,
+            2,
+            true,
+            true,
+        ),
+        (
+            &["Merfolk of the Pearl Trident"],
+            None,
+            false,
+            2,
+            false,
+            false,
+        ),
+        // "{T}, Tap an untapped permanent you control: Add one mana of any color."
+        (&["Gene Pollinator"], None, true, 0, true, false),
+        (
+            &["Gene Pollinator", "Birds of Paradise"],
+            None,
+            true,
+            0,
+            true,
+            true,
+        ),
+        (&["Gene Pollinator", "Memnite"], None, false, 1, true, true),
+    ] {
+        let what = format!("{creatures:?} {counters:?} {food} {plains}");
+        for (index, payable) in [(0, one), (1, two)] {
+            let mut t = main_phase(&[fountain], &[]);
+            t.lands(P0, "Plains", plains);
+            for name in creatures {
+                supported(name);
+                let id = t.battlefield(P0, name);
+                if let Some((kind, n)) = counters.filter(|_| creatures[0] == *name) {
+                    t.g.obj_mut(id).counters.insert(kind.into(), n);
+                }
+            }
+            if food {
+                let food = CardDb::global().token("Food").unwrap();
+                let id = t.place_def(P0, food, Zone::Battlefield);
+                t.g.obj_mut(id).kind = ObjKind::Token;
+            }
+            t.library_top(P0, "Shock");
+            t.g.dirty = true;
+            t.g.recompute();
+            let fountain = t.named_on_battlefield(fountain)[0];
+            let ability = t.g.obj(fountain).chars.abilities[index].uid;
+            let act = Action::Activate {
+                source: fountain,
+                ability,
+            };
+            let listed = t.g.legal_actions(P0).contains(&act);
+            assert_eq!(listed, payable, "{what}, ability {index}");
+            let done = t.g.perform_action(P0, act).is_ok();
+            assert_eq!(done, payable, "{what}, ability {index}");
+        }
     }
 }

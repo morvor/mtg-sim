@@ -78,3 +78,47 @@ fn by_default_the_creature_whose_mana_isnt_needed_is_tapped() {
         assert_eq!(t.hand_size(P0), 1, "sick first: {sick_first}");
     }
 }
+
+/// Beastcaller Savant's mana can be spent only to cast a creature spell, so with three Wastes the
+/// Savant itself is tapped rather than pay the fourth mana. By default nothing was, as if its mana
+/// could pay, and the activation was reversed. With Llanowar Elves twice and nothing else, only two
+/// of the four mana can be paid, whether an Elf makes one or is tapped rather than pay it: the
+/// ability isn't offered (it was, each Elf counted for both).
+#[test]
+fn a_creature_is_tapped_whose_mana_cant_pay_for_the_ability() {
+    cr!("106.6", "118.3", "601.2g", "601.2h", "602.2b");
+    interp!("default-cost-helpers");
+    ruling!(
+        "Beastcaller Savant",
+        "It can't be spent to pay the costs of abilities of creatures you control"
+    );
+    ruling!(
+        "Heirloom Epic",
+        "You won't be able to tap it again rather than pay one of the mana in Heirloom Epic's activation cost"
+    );
+    let offered = |t: &mut TestGame, epic: ObjectId| {
+        t.set_step(P0, turn::Step::PrecombatMain);
+        t.g.turn.priority = Some(P0);
+        let of = |a: &decision::Action| matches!(a, decision::Action::Activate { source, .. } if *source == epic);
+        t.g.legal_actions(P0).iter().any(of)
+    };
+    for (creatures, lands, pays) in [
+        (&["Beastcaller Savant"][..], 3, true),
+        (&["Beastcaller Savant"], 2, false),
+        (&["Llanowar Elves", "Llanowar Elves"], 2, true),
+        (&["Llanowar Elves", "Llanowar Elves"], 1, false),
+        (&["Llanowar Elves", "Llanowar Elves"], 0, false),
+    ] {
+        let mut t = TestGame::new(2);
+        let epic = t.battlefield(P0, "Heirloom Epic");
+        for c in creatures {
+            t.battlefield(P0, c);
+        }
+        t.lands(P0, "Wastes", lands);
+        assert_eq!(offered(&mut t, epic), pays, "{creatures:?}, {lands} Wastes");
+        let activated = t.activate(P0, epic, 0, &[]);
+        assert_eq!(activated.is_ok(), pays, "{creatures:?}, {lands} Wastes");
+        t.resolve_all();
+        assert_eq!(t.hand_size(P0), usize::from(pays));
+    }
+}

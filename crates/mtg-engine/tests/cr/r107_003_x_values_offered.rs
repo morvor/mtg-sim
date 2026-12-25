@@ -8,8 +8,10 @@
 //! (CR 202.3e) for the cost changes and prohibitions that look at it. Kills casting.rs
 //! mutation survivors of the fresh sample (docs/MUTATION.md, "casting.rs (fresh sample)").
 
+use crate::r105_util::card_from_text;
 use crate::r601_audit_common::*;
 use mtg_engine::decision::Answer;
+use mtg_engine::keywords::KeywordKind;
 use mtg_engine::object::*;
 use mtg_engine::testing::*;
 use mtg_engine::turn;
@@ -567,4 +569,97 @@ fn the_greatest_x_counts_a_mana_ability_that_costs_mana() {
     // "Target creature gets -0/-X until end of turn and Drana gets +X/+0 until end of turn."
     assert!(!t.on_battlefield(giant));
     assert_eq!(t.pt(drana), (10, 4));
+}
+
+/// So does what a mana ability that makes no more than it costs lets another make: Selvala, Heart of
+/// the Wilds, "{G}, {T}: Add X mana in any combination of colors, where X is the greatest power
+/// among creatures you control.", with Shivan Dragon (5/5), a Swamp and Prismatic Lens ("{T}: Add
+/// {C}. {1}, {T}: Add one mana of any color."): the Lens makes the {G} from the Swamp's {B}, and
+/// Selvala five mana, X = 4 for Blaze ({X}{R}). The values offered stopped at 2, as if there were
+/// nothing to make {G} with. (Found by the review of property-tests-3 after its merge.)
+#[test]
+fn the_greatest_x_counts_a_mana_ability_that_another_makes_the_color_for() {
+    cr!("107.3a", "601.2b", "601.2g", "605.3a");
+    interp!("default-numbers");
+    for lens in ["Prismatic Lens", "Shimmering Grotto"] {
+        let mut t = TestGame::new(2);
+        t.set_step(P0, turn::Step::PrecombatMain);
+        for c in [
+            "Selvala, Heart of the Wilds",
+            "Shivan Dragon",
+            "Swamp",
+            lens,
+        ] {
+            supported(c);
+            t.battlefield(P0, c);
+        }
+        let blaze = t.hand(P0, "Blaze");
+        let spell = t.cast(P0, blaze).target(P1).go();
+        assert_eq!(offered_x_max(&t, P0), Some(4), "{lens}");
+        assert_eq!(x_of(&t, spell), Some(4), "{lens}");
+        t.resolve();
+        assert_eq!(t.life(P1), 16, "{lens}");
+    }
+}
+
+/// The default X (`default-numbers`) counts the cards that mana abilities put into the graveyard for
+/// delve, also where there's mana that can't be spent on the spell (CR 106.6): with four Swamps and
+/// Lotus Petal, X = 1 for Empty the Pits ({X}{X}{B}{B}{B}{B}), paid with the Petal's mana and its
+/// card. Mishra's Workshop ("Spend this mana only to cast artifact spells.") doesn't change
+/// that; the default was 0 with it, as if its mana did without the card. (Found on random boards by
+/// the review of property-tests-3 after its merge.)
+#[test]
+fn the_default_x_counts_cards_fed_to_delve_beside_mana_it_cant_use() {
+    cr!("106.6", "107.3a", "601.2b", "601.2g", "601.2h", "702.66a");
+    interp!("default-numbers", "default-cost-helpers");
+    for workshop in [false, true] {
+        let mut t = TestGame::new(2);
+        t.set_step(P0, turn::Step::PrecombatMain);
+        t.lands(P0, "Swamp", 4);
+        let petal = t.battlefield(P0, "Lotus Petal");
+        if workshop {
+            t.battlefield(P0, "Mishra's Workshop");
+        }
+        supported("Empty the Pits");
+        let pits = t.hand(P0, "Empty the Pits");
+        let spell = t.cast(P0, pits).go();
+        assert_eq!(x_of(&t, spell), Some(1), "{workshop}");
+        assert_eq!(t.g.obj(t.g.current(petal)).zone, Zone::Exile);
+        t.resolve();
+        assert_eq!(t.named_on_battlefield("Zombie Token").len(), 1);
+    }
+}
+
+/// The default X (`default-numbers`) of a spell cast by returning a tapped creature counts one that
+/// has to be tapped for mana first (web-slinging, CR 702.188a), though its mana can't be spent on
+/// the spell: with a tapped Composite Golem ("Sacrifice this creature: Add {W}{U}{B}{R}{G}.") and
+/// Unblinking Observer ("{T}: Add {U}. Spend this mana only to ... cast an instant or sorcery
+/// spell."), X = 2 for "Web-slinging {X}{1}{G}{U}", the Observer tapped and returned. The default
+/// was 3, for the six mana there are, and the cast was reversed. (Found on random boards by the
+/// review of property-tests-3 after its merge.)
+#[test]
+fn the_default_x_counts_a_creature_tapped_for_mana_to_be_returned() {
+    cr!("106.6", "107.3a", "601.2b", "601.2g", "601.2h", "702.188a");
+    interp!("default-numbers", "castability-is-optimistic");
+    let text = "Web-slinging {X}{1}{G}{U}";
+    let spider = card_from_text(
+        "Test Spider",
+        "{9}{W}",
+        "Creature — Spider Hero",
+        Some((2, 2)),
+        text,
+    );
+    let mut t = TestGame::new(2);
+    t.set_step(P0, turn::Step::PrecombatMain);
+    supported("Unblinking Observer");
+    let observer = t.battlefield(P0, "Unblinking Observer");
+    let golem = t.battlefield(P0, "Composite Golem");
+    t.g.obj_mut(golem).tapped = true;
+    let spider = t.custom(P0, spider, Zone::Hand(P0));
+    let method = CastMethod::Keyword(KeywordKind::WebSlinging);
+    assert!(can_cast(&mut t, P0, spider, method.clone()));
+    let spell = t.cast(P0, spider).method(method).go();
+    assert_eq!(x_of(&t, spell), Some(2));
+    assert_eq!(t.zone(observer), Zone::Hand(P0));
+    assert_eq!(t.zone(golem), Zone::Graveyard(P0));
 }

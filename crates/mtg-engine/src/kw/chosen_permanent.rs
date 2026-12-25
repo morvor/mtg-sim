@@ -54,8 +54,9 @@ impl Choice {
         permanent.map_or_else(Cost::free, |c| Cost::free().with(part(c)))
     }
 
-    /// Each answer, those that take the most off the total cost first; of those that take as
-    /// much, the ones without a mana ability first.
+    /// Each answer, those that take the most off the total cost first (none, if it can be, before
+    /// one that takes nothing off); of those that take as much, the ones without a mana ability
+    /// first.
     fn picks(&self, g: &Game) -> Vec<Pick> {
         let mut by_size: Vec<(ObjectId, ManaCost)> = self
             .candidates
@@ -67,10 +68,16 @@ impl Choice {
             let size = std::cmp::Reverse(less.mana_value());
             (size, super::convoke::has_mana_ability(g, *c))
         });
-        let none = self.or_none.then(|| (None, ManaCost::default()));
-        let all = by_size.into_iter().map(|(c, less)| (Some(c), less));
+        let mut all: Vec<(Option<ObjectId>, ManaCost)> = by_size
+            .into_iter()
+            .map(|(c, less)| (Some(c), less))
+            .collect();
+        if self.or_none {
+            let some = all.partition_point(|(_, less)| less.mana_value() > 0);
+            all.insert(some, (None, ManaCost::default()));
+        }
         let mut picks: Vec<Pick> = Vec::new();
-        for (permanent, less) in all.chain(none) {
+        for (permanent, less) in all {
             let like = |p: &Pick| match (p.permanent, permanent) {
                 (Some(a), Some(b)) => p.less == less && alike(g, a, b),
                 _ => false,
@@ -88,8 +95,9 @@ impl Choice {
     /// Asks the controller of `spell` for it, and adds what it costs to `extra`. What would leave
     /// a total cost that can't be paid isn't offered, though it's taken (register
     /// `unaffordable-choices-arent-offered`), nor chosen by default. (Of the rest, the default is
-    /// the first of [`Self::picks`]: not always the one that takes the most off, as a creature
-    /// tapped for harmonize can't be tapped for mana too.)
+    /// the first of [`Self::picks`] with which it can be paid with mana that may be spent on the
+    /// spell: not always the one that takes the most off, as a creature tapped for harmonize
+    /// can't be tapped for mana too.)
     fn ask(
         &self,
         g: &mut Game,
@@ -98,13 +106,24 @@ impl Choice {
         paid: &[SmolStr],
     ) -> Result<(), Illegal> {
         let picks = self.picks(g);
+        let opts = |permanent| assuming(spell.opt, permanent);
         let good: Vec<Option<ObjectId>> = payable_picks(&picks, |permanent, cost| {
-            let opt = assuming(spell.opt, permanent);
+            let opt = opts(permanent);
             let spell = Announcing::new(spell.p, spell.id, spell.chars, &opt);
             spell.payable(g, &with(extra, cost), paid.to_vec())
         })
         .collect();
-        let default = good.first().copied().or(picks.first().map(|p| p.permanent));
+        let default = match good.len() {
+            0 => picks.first().map(|p| p.permanent),
+            1 => good.first().copied(),
+            _ => payable_picks(&picks, |permanent, cost| {
+                let opt = opts(permanent);
+                let spell = Announcing::new(spell.p, spell.id, spell.chars, &opt);
+                spell.spendable(g, &with(extra, cost), paid.to_vec())
+            })
+            .next()
+            .or(good.first().copied()),
+        };
         let Some(default) = default else {
             return Err(Illegal("no permanent to sacrifice".into()));
         };

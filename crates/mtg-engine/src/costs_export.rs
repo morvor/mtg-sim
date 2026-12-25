@@ -792,7 +792,7 @@ fn fed_cards(
     });
     let chars = ctx.source.map(|s| g.obj(s).chars.clone());
     let chars = chars.unwrap_or_default();
-    let planned = crate::cost_order::mana_permanents_for(g, p, part, ctx.source, &chars, &c);
+    let planned = crate::cost_order::mana_permanents_for(g, p, part, &chars, &c);
     let there = crate::cost_order::anywhere(filter);
     let hand = g.players[p.idx()].hand.iter().copied();
     let mut out: Vec<ObjectId> = hand.filter(|o| g.matches(*o, &there, ctx)).collect();

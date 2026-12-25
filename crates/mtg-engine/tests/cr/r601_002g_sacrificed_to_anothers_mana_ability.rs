@@ -215,3 +215,76 @@ fn a_cost_paid_with_life_alone_gives_no_chance_to_sacrifice_for_mana() {
         assert_eq!(t.life(P0), life.unwrap_or(20), "{mana}, {altar}");
     }
 }
+
+/// A permanent may be tapped for mana of its own before another's mana ability sacrifices it, and
+/// its card be exiled then: Llanowar Elves makes {G}, Phyrexian Altar sacrifices it for another
+/// mana, and a Mountain makes the third for "{3}, Exile a creature card from your graveyard" (it
+/// wasn't offered; found on random boards by the review of property-tests-3 after its merge). Not
+/// if the Elves came this turn (302.6). A land is tapped, then sacrificed to Squandered Resources
+/// ("Sacrifice a land: Add one mana of any type the sacrificed land could produce.").
+#[test]
+fn a_permanent_is_tapped_for_mana_before_it_is_sacrificed_for_mana() {
+    cr!("302.6", "601.2g", "601.2h", "602.2b", "605.3a");
+    interp!("default-cost-helpers");
+    let (altar, elves, birds) = ("Phyrexian Altar", "Llanowar Elves", "Birds of Paradise");
+    let resources = "Squandered Resources";
+    for (mana, permanents, payable) in [
+        ("{3}", &[altar, elves, "Mountain"][..], true),
+        ("{4}", &[altar, elves, "Mountain"], false),
+        ("{G}{U}{R}", &[altar, elves, "Mountain"], true),
+        ("{G}{U}", &[altar, elves], true),
+        ("{U}{B}", &[altar, elves], false),
+        ("{U}{B}", &[altar, birds], true),
+        ("{4}", &[resources, "Island", "Swamp"], true),
+        ("{5}", &[resources, "Island", "Swamp"], false),
+        ("{U}{U}{B}{B}", &[resources, "Island", "Swamp"], true),
+        ("{U}{U}{U}", &[resources, "Island", "Swamp"], false),
+    ] {
+        supported(permanents[0]);
+        let of = if permanents[0] == altar {
+            "creature"
+        } else {
+            "land"
+        };
+        let cost = format!("{mana}, Exile a {of} card from your graveyard");
+        let what = format!("{cost}, with {permanents:?}");
+        let (mut t, test) = shrine(&cost, permanents, &[]);
+        assert_eq!(offered(&mut t, test), payable, "{what}");
+        let r = t.activate(P0, test, 0, &[]);
+        assert_eq!(r.is_ok(), payable, "{what}");
+        assert_eq!(t.g.exile.len(), usize::from(payable), "{what}");
+    }
+    let cost = "{3}, Exile a creature card from your graveyard";
+    let (mut t, test) = shrine(cost, &[altar, "Mountain"], &[]);
+    let elves = t.battlefield_sick(P0, elves);
+    assert!(!offered(&mut t, test));
+    assert!(t.activate(P0, test, 0, &[]).is_err());
+    assert!(t.on_battlefield(elves));
+}
+
+/// So may the card of a land that its own mana ability sacrifices as it makes the mana: Hickory
+/// Woodlot ("{T}, Remove a depletion counter from this land: Add {G}{G}. If there are no
+/// depletion counters on this land, sacrifice it.") and Gemstone Mine with their last counter, not
+/// with two.
+#[test]
+fn a_land_its_own_mana_ability_sacrifices_is_the_card_exiled() {
+    cr!("601.2g", "601.2h", "602.2b", "605.3a");
+    interp!("default-cost-helpers");
+    for (land, kind, mana, other) in [
+        ("Hickory Woodlot", "depletion", "{G}{G}", "{G}{G}{G}"),
+        ("Gemstone Mine", "mining", "{U}", "{2}"),
+    ] {
+        supported(land);
+        for (mana, counters, payable) in [(mana, 1, true), (mana, 2, false), (other, 1, false)] {
+            let cost = format!("{mana}, Exile a land card from your graveyard");
+            let what = format!("{cost}, {land} with {counters}");
+            let (mut t, test) = shrine(&cost, &[land], &[]);
+            let id = t.named_on_battlefield(land)[0];
+            t.g.obj_mut(id).counters.insert(kind.into(), counters);
+            assert_eq!(offered(&mut t, test), payable, "{what}");
+            let r = t.activate(P0, test, 0, &[]);
+            assert_eq!(r.is_ok(), payable, "{what}");
+            assert_eq!(t.zone(id) == Zone::Exile, payable, "{what}");
+        }
+    }
+}

@@ -266,8 +266,7 @@ impl Takes {
                 CostPart::Exile { count, .. } => (g.eval_value(count, ctx).max(0), Vec::new()),
                 _ => (3, foods_for_cost(g, p, ctx)),
             };
-            let permanents =
-                chars.map_or(Vec::new(), |c| mana_permanents_for(g, p, part, src, c, ctx));
+            let permanents = chars.map_or(Vec::new(), |c| mana_permanents_for(g, p, part, c, ctx));
             out.exiles.push(Exiled {
                 count: count as usize,
                 there: cards(filter),
@@ -673,15 +672,16 @@ fn may_feed(g: &Game, p: PlayerId, part: &CostPart, chars: &Characteristics, ctx
 }
 
 /// The permanents of [`sacrificed_for_own_mana`] that the graveyard-exile part `part` of a
-/// cost could take once their mana ability has sacrificed them. None for the cost of a spell
-/// that something other than mana may help pay for (delve included, which has its own plan:
-/// `kw/delve.rs`), nor for a spell cast "if able" as something resolves, whose caster is
-/// asked about mana abilities later, nor for a cost paid as a permanent enters ([`fed`]).
+/// cost could take once their mana ability has sacrificed them, the one whose ability is being
+/// activated included (CR 113.7a; the payment keeps it if the cost uses it otherwise). None for
+/// the cost of a spell that something other than mana may help pay for (delve included, which has
+/// its own plan: `kw/delve.rs`), nor for a spell cast "if able" as something resolves, whose
+/// caster is asked about mana abilities later, nor for a cost paid as a permanent enters
+/// ([`fed`]).
 pub(crate) fn mana_permanents_for(
     g: &Game,
     p: PlayerId,
     part: &CostPart,
-    src: Option<ObjectId>,
     chars: &Characteristics,
     ctx: &Ctx,
 ) -> Vec<ObjectId> {
@@ -695,7 +695,7 @@ pub(crate) fn mana_permanents_for(
     let f = anywhere(filter);
     out.retain(|o| {
         let ob = g.obj(*o);
-        Some(*o) != src && ob.merged_with.is_empty() && matches_as_card(g, ob, &f, ctx)
+        ob.merged_with.is_empty() && matches_as_card(g, ob, &f, ctx)
     });
     out
 }
@@ -768,10 +768,12 @@ const MAX_FED_WAYS: usize = 60;
 /// [`spend_with_fed_cards`] with a permanent chosen for a mana ability that sacrifices any of a
 /// kind first, its card exiled for the cost: with an empty graveyard, Molten-Tail Masticore
 /// sacrificed to Phyrexian Altar for its own "{4}, Exile a creature card from your graveyard".
-/// (Or the permanent with that ability: Skirk Prospector's "Sacrifice a Goblin: Add {R}.")
-/// Tried only when there's no other payment, with one such permanent, where its card is the
-/// last one the cost lacks: each try plays out the sacrifice on a copy of the game. (An
-/// ability exists independently of its source once it's been activated, CR 113.7a.)
+/// (Or the permanent with that ability: Skirk Prospector's "Sacrifice a Goblin: Add {R}.", or
+/// Gemstone Mine's, which sacrifices it with the last counter.) It's tapped for mana of its own
+/// before that if the rest of the cost needs it. Tried only when there's no other payment, with
+/// one such permanent, where its card is the last one the cost lacks: each try plays out the
+/// sacrifice on a copy of the game. (An ability exists independently of its source once it's
+/// been activated, CR 113.7a.)
 #[allow(clippy::too_many_arguments)]
 fn fed_by_choice(
     g: &Game,
