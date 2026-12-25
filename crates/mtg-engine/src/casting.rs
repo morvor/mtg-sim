@@ -4129,6 +4129,17 @@ impl Game {
             || paid_cost.parts.iter().any(cost_part_has_x);
         let mut x = 0i64;
         if has_x {
+            let with_x = |n: i64| {
+                let mut c = ctx.clone();
+                c.x = n as i32;
+                c.x_defined = true;
+                c.cost_of = Some(if act.is_mana_ability {
+                    crate::rule_statics::payment::CostOf::ManaAbility
+                } else {
+                    crate::rule_statics::payment::CostOf::Ability
+                });
+                c
+            };
             let mut max = crate::activation_costs::x_bound(self, p, act);
             // Cost reductions, and paying mana otherwise ("you may tap an untapped creature
             // you control rather than pay that mana"), can let X exceed the mana available
@@ -4139,10 +4150,17 @@ impl Game {
             if paid_cost.mana.as_ref().is_some_and(|m| m.has_x()) {
                 let avail = self.max_mana_available(p) as i64;
                 for n in avail + 1..=avail + 64 {
-                    let mut c =
-                        self.ability_total_cost_with(p, src, a, act, None, n as u32, alt.as_ref());
+                    let costs =
+                        self.ability_total_costs_with(p, src, a, act, None, n as u32, alt.as_ref());
+                    let mut c = costs[0].clone();
                     crate::cast_rules::activation_payable_otherwise(self, p, src, a, &mut c);
-                    if c.mana.as_ref().map_or(0, |m| m.mana_value()) as i64 <= avail {
+                    let m = c.mana.unwrap_or_default();
+                    // Life may pay for what isn't generic ({B/P}, CR 107.4f; K'rrik, Son of
+                    // Yawgmoth's {B}): then the check whether it's paid tells.
+                    if m.mana_value() as i64 <= avail
+                        || m.generic_amount() as i64 <= avail
+                            && self.activation_payable(p, src, a, &src_chars, costs, &with_x(n))
+                    {
                         max = max.max(n);
                     }
                 }
@@ -4183,14 +4201,6 @@ impl Game {
                 (min..=max)
                     .rev()
                     .find(|x| {
-                        let mut c = ctx.clone();
-                        c.x = *x as i32;
-                        c.x_defined = true;
-                        c.cost_of = Some(if act.is_mana_ability {
-                            crate::rule_statics::payment::CostOf::ManaAbility
-                        } else {
-                            crate::rule_statics::payment::CostOf::Ability
-                        });
                         let costs = self.ability_total_costs_with(
                             p,
                             src,
@@ -4200,6 +4210,7 @@ impl Game {
                             *x as u32,
                             alt.as_ref(),
                         );
+                        let c = with_x(*x);
                         holds(self, *x) && self.activation_payable(p, src, a, &src_chars, costs, &c)
                     })
                     .unwrap_or(max)
