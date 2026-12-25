@@ -3233,6 +3233,15 @@ Both compile and do the wrong thing. Found by compiling made-up texts (`mtg-tool
   `the_wording_decides_whether_an_effect_applies_once_or_for_each_source` fails if one appears. Likewise "If a spell would deal damage to you or another
   permanent you control, prevent that damage" (Rem Karolus, Stalwart Slayer) compiles like "Prevent all damage that would be dealt to you by spells" and
   is for all of it, which would matter only if two spells dealt damage at the same time.
+- **What follows damage prevented in two lots happens once** (XS; the review of chunk 3): if a player has Vigor's effect prevent what a creature with
+  Pariah on it is dealt itself, and then what Pariah has dealt to it instead of to them, the counters for both lots are put at once (`prevention_followups`
+  are merged by effect and recipient over a batch of damage), so Hardened Scales adds one. Phytohydra's effect, which isn't a prevention, gets one for
+  each lot.
+- **Zur's Weirding's question doesn't name the card** (XS; wording only): "Pay 2 life? If you do, put it into its owner's graveyard", "it" being the card
+  the player who would draw has revealed.
+- **A slow game of the every-card sweep** (S; older): Battletide Alchemist's game 0 (`mtg-sim --every-card --from 2264 --count 1 --game 0`) has hundreds of
+  Troubling Tribbles tokens with the ability Resplendent Mentor gives them, and was stopped after 60 s on turn 27, on a machine busy with other builds.
+  The time goes to the legal actions, the loop fingerprint and the layers, about a quarter each.
 
 ## Left by engine-fixes-dec24-2, chunk 2 (costs), and its review (Dec 25)
 
