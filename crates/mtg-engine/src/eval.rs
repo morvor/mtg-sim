@@ -1305,7 +1305,7 @@ impl Game {
             Filter::AsChosen(f) => self.matches(id, f, ctx),
             // Checked by whatever chooses the objects together (`relational.rs`).
             Filter::Together(_) => true,
-            Filter::Custom(name) => crate::mana_value::custom_parity_filter(self, name, id, c)
+            Filter::Custom(name) => crate::custom::viewed_filter(self, name, id, c, ctx)
                 .unwrap_or_else(|| crate::custom::custom_filter(self, name, id, ctx)),
         }
     }

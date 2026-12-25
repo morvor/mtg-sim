@@ -313,7 +313,8 @@ pub(crate) fn make_choice_or(
 /// triggered or activated ability that doesn't itself mention the chosen name (Medomai's
 /// Prophecy's second chapter, for its third). One that does ("Choose a card name, then reveal
 /// a card at random from your hand. If that card has the chosen name, ...", Cursed Scroll)
-/// means the name chosen as it resolves.
+/// means the name chosen as it resolves, and so does "the name they chose" (Conundrum
+/// Sphinx, [`NAME_THEY_CHOSE`]).
 fn for_another_ability(g: &Game, ctx: &Ctx) -> bool {
     use crate::object::StackKind;
     let kind = ctx.stack_obj.and_then(|s| g.obj(s).stack.as_ref());
@@ -322,7 +323,8 @@ fn for_another_ability(g: &Game, ctx: &Ctx) -> bool {
     else {
         return false;
     };
-    serde_json::to_string(&ability.kind).is_ok_and(|j| !j.contains("\"ChosenName\""))
+    serde_json::to_string(&ability.kind)
+        .is_ok_and(|j| !j.contains("\"ChosenName\"") && !j.contains(NAME_THEY_CHOSE))
 }
 
 /// Adds the card name just chosen to the names `ch` keeps for another ability to refer to
@@ -1010,26 +1012,19 @@ inventory::submit! { crate::kw::KeywordRegistration(&ChosenColorsCount) }
 /// choices (each choice adds one, Day of the Moon's chapters accumulate).
 pub const CHOSEN_NAMES: &str = "choices: has one of the chosen names";
 
-pub struct ChosenNames;
-
-impl crate::kw::KeywordRules for ChosenNames {
-    fn kinds(&self) -> &'static [crate::keywords::KeywordKind] {
-        &[]
-    }
-
-    fn custom_filter(&self, g: &Game, name: &str, id: ObjectId, ctx: &Ctx) -> Option<bool> {
-        if name != CHOSEN_NAMES {
-            return None;
-        }
-        let Some(ch) = g.source_choices(ctx) else {
-            return Some(false);
-        };
-        let n = &g.obj(id).chars.name;
-        Some(!n.is_empty() && ch.list.iter().any(|x| x.eq_ignore_ascii_case(n)))
-    }
+/// [`CHOSEN_NAMES`] for the characteristics being viewed, which are those of the half or face
+/// a card would be cast as (CR 601.3, 709.3a). Any of an object's names will do (709.4a).
+pub fn chosen_names_filter(
+    g: &Game,
+    name: &str,
+    c: &crate::object::Characteristics,
+    ctx: &Ctx,
+) -> Option<bool> {
+    (name == CHOSEN_NAMES).then(|| {
+        let chosen = g.source_choices(ctx).map(|ch| &ch.list);
+        chosen.is_some_and(|names| names.iter().any(|n| c.has_name(n)))
+    })
 }
-
-inventory::submit! { crate::kw::KeywordRegistration(&ChosenNames) }
 
 /// `Filter::Custom`: "it's only the color its controller chose" (Selective Obliteration):
 /// exactly that one color, the one its controller chose for the source.

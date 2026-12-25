@@ -794,8 +794,7 @@ pub const HAS_MANA_ABILITY: &str = "search: has a mana ability";
 /// `Filter::Custom`: "an Aura card with enchant creature" (CR 702.5).
 pub const ENCHANT_CREATURE: &str = "search: has enchant creature";
 
-pub fn custom_filter(g: &Game, name: &str, id: ObjectId, _ctx: &Ctx) -> Option<bool> {
-    let c = &g.obj(id).chars;
+pub fn custom_filter(name: &str, c: &crate::object::Characteristics) -> Option<bool> {
     match name {
         HAS_MANA_ABILITY => Some(c.abilities.iter().any(|a| a.counts_as_mana_ability())),
         ENCHANT_CREATURE => Some(
