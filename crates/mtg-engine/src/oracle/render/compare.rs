@@ -1105,25 +1105,67 @@ pub const EQUIVALENCES: &[Equivalence] = &[
         why: "Wording only (case): \"they\" and \"them\" refer to the same objects.",
     },
     Equivalence {
-        pattern: r"\b(he|she|him)\b",
-        replacement: "~it",
-        why: "Wording only (anaphora): Oracle text of named characters refers to the \
-              permanent by a gendered pronoun where other cards say \"it\". On every card \
-              legal in some format that does so (126 cards, checked Nov 10, 2026) the \
-              pronoun refers to the card itself, as \"him\" right after naming another \
-              creature shows (\"~ becomes a copy of target creature. Prevent all damage that \
-              would be dealt to him\"): `~it`, the object itself.",
+        pattern: r"(^|[^\w~])(~|~it) (enters|enter|escapes|escape)( tapped)? with ([^.,;:{}|]*?\bcounters?) on it\b",
+        replacement: "$1$2 $3$4 with $5 on ~it",
+        why: "Wording only (anaphora): what an object enters or escapes with is on that object \
+              (\"~ enters with a +1/+1 counter on it\", \"on him\").",
     },
     Equivalence {
-        pattern: r"\bher\b",
-        replacement: "~it",
-        why: "Wording only (anaphora): see \"he\": \"her\" as an object (\"put a +1/+1 \
-              counter on her\") and as the possessive (\"her power\"), whose \"'s\" isn't \
+        pattern: r"(^|[^\w~])(~|~it) (has|have) ([^.,;:{}|]*?\bcounters?) on it\b",
+        replacement: "$1$2 $3 $4 on ~it",
+        why: "Wording only (anaphora): the counters an object has are on that object (\"as long \
+              as ~ has a +1/+1 counter on it\", \"on him\").",
+    },
+    Equivalence {
+        pattern: r"\b(is|was|are|were) an (artifact|enchantment) and a creature\b",
+        replacement: "$1 an $2 creature",
+        why: "Wording only (grammar): what is an artifact and a creature is an artifact \
+              creature.",
+    },
+    Equivalence {
+        pattern: r"\b(artifact|enchantment|land) (creatures?)\b",
+        replacement: "$1-$2",
+        why: "Wording only: one word for \"artifact creatures\", which the comparison would \
+              otherwise take for \"artifacts and creatures\" (it ignores \"and\" and \
+              grammatical number).",
+    },
+    Equivalence {
+        // (Also in the wordings the rendering offers, `{alt:a spell|a spell from ...}`, from
+        // the last to the first.)
+        pattern: r"\b(may (?:\{alt:(?:(?:[^{}]|\{[^{}]*\})*\|)?)?(?:play|cast) (?:\{alt:(?:(?:[^{}]|\{[^{}]*\})*\|)?(?:\{alt:)?)?)an? ",
+        replacement: "${1}one ",
+        why: "Wording only (article): \"you may cast a creature spell from your graveyard this \
+              turn\" is one of them, \"you may cast creature spells ...\" any number (CR \
+              601.3), and the comparison otherwise lets an article be left out and ignores \
+              grammatical number.",
+    },
+    Equivalence {
+        pattern: r"\bin addition to (?:his|her) other\b",
+        replacement: "in addition to its other",
+        why: "Wording only (anaphora): the types an object has besides those an effect adds \
+              are its own, whatever the object is called.",
+    },
+    Equivalence {
+        pattern: r"\b(if (?:that permanent|thatit) (?:was|is) an? \w+ planeswalker, )her controller\b",
+        replacement: "${1}its controller",
+        why: "Wording only (anaphora): Liliana's Defeat calls another permanent \"her\" once \
+              it has said which character that is (a planeswalker type names one, CR 205.3j).",
+    },
+    Equivalence {
+        pattern: r"\b(he|she|him|her)\b",
+        replacement: "~self",
+        why: "Wording only (anaphora): Oracle text of named characters refers to the \
+              permanent by a gendered pronoun where other cards say \"it\". On every other \
+              card legal in some format that does so (checked Dec 24, 2026) the pronoun \
+              refers to the card itself, as \"him\" right after naming another creature \
+              shows (\"~ becomes a copy of target creature. Prevent all damage that would be \
+              dealt to him\"): `~self`, which the rendering must call `~` or `~it`, not \"it\" \
+              (`token_eq`). \"Her\" is also the possessive (\"her power\"), whose \"'s\" isn't \
               compared.",
     },
     Equivalence {
         pattern: r"\bhis\b",
-        replacement: "~it's",
+        replacement: "~self's",
         why: "Wording only (anaphora): see \"he\".",
     },
     Equivalence {
@@ -2647,8 +2689,14 @@ fn seq_match(r: &[String], o: &[String]) -> bool {
 /// precisely because "it" would now be itself ("Whenever another creature enters,
 /// sacrifice ~. If you do, destroy that creature."). The renderer says `that-object` for
 /// such an object, which matches only "that creature".
+///
+/// "He", "she", "him" and "her" (normalized to `~self`) are the object itself: they match "~"
+/// and `~it`, not the "it" the renderer says for another object.
 pub fn token_eq(x: &str, y: &str) -> bool {
+    let personal = |x: &str, y: &str| x == "~self" && (y == "~" || y == "~it");
     x == y
+        || personal(x, y)
+        || personal(y, x)
         || (x == "~it" && (y == "~" || y == "it"))
         || (y == "~it" && (x == "~" || x == "it"))
         || (x == "thatit" && y == "it")

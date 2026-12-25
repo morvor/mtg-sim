@@ -766,15 +766,15 @@ impl Renderer<'_> {
     pub(crate) fn custom_static(&mut self, name: &str) -> String {
         let me = |r: &mut Self| r.me();
         match name {
-            "exert as it attacks" => format!("you may exert {} as it attacks", me(self)),
+            "exert as it attacks" => format!("you may exert {} as ~it attacks", me(self)),
             "commander:can be your commander" => format!("{} can be your commander", me(self)),
             "deck:any number" => format!("a deck can have any number of cards named {}", me(self)),
             "assigns combat damage as though unblocked" => format!(
-                "{} assigns its combat damage as though it weren't blocked",
+                "{} assigns ~it's combat damage as though ~it weren't blocked",
                 me(self)
             ),
             "may assign combat damage as though unblocked" => format!(
-                "you may have {} assign its combat damage as though it weren't blocked",
+                "you may have {} assign ~it's combat damage as though ~it weren't blocked",
                 me(self)
             ),
             "may look at cards exiled with this" => {

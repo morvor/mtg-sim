@@ -327,8 +327,17 @@ impl Renderer<'_> {
             // `kw/once_each_turn_cast.rs`).
             Some(c) if crate::kw::once_each_turn_cast::condition_slot(c).is_some() => {
                 let yours = matches!(c, Condition::And(v) if v.iter().any(|x| matches!(x, Condition::YourTurn)));
-                // (One such spell: "for a spell you cast from exile".)
-                let e = self.static_effect(&s.effect).replace(
+                // (One such spell: "for a spell you cast from exile", "you may cast a spell
+                // from your hand".)
+                let one = match &s.effect {
+                    StaticEffect::PlayPermission(pp) if pp.terms.limit.is_none() => {
+                        let mut one = pp.clone();
+                        one.terms.limit = Some(1);
+                        StaticEffect::PlayPermission(one)
+                    }
+                    e => e.clone(),
+                };
+                let e = self.static_effect(&one).replace(
                     "the mana cost for spells you cast",
                     "the mana cost for a spell you cast",
                 );
@@ -732,7 +741,7 @@ impl Renderer<'_> {
                     if *not_starting_player {
                         s.push_str(" and you're not the starting player");
                     }
-                    s.push_str(", you may begin the game with it on the battlefield");
+                    s.push_str(", you may begin the game with ~it on the battlefield");
                     for (k, n) in counters {
                         let c = super::counter_name(k);
                         let c = match n {
@@ -740,7 +749,7 @@ impl Renderer<'_> {
                             1 => format!("a {c}"),
                             n => format!("{} {c}s", super::number_word(*n as i32)),
                         };
-                        s.push_str(&format!(" with {c} on it"));
+                        s.push_str(&format!(" with {c} on ~it"));
                     }
                     if let Some(e) = then {
                         let e = self.effect(e);
@@ -1254,6 +1263,10 @@ impl Renderer<'_> {
     }
 
     pub(crate) fn play_permission(&mut self, pp: &PlayPermission) -> String {
+        // Only a library and a graveyard are kept in order (CR 401.2, 404.2).
+        if pp.top_only && !matches!(pp.zone, ZoneKind::Library | ZoneKind::Graveyard) {
+            return self.gap("the top card of a zone without an order");
+        }
         if let Some(s) = self.one_play_permission(pp) {
             return s;
         }
@@ -1460,6 +1473,7 @@ impl Renderer<'_> {
             (ZoneKind::Library, None) if pp.top_only => format!("from the top of {p} library"),
             (ZoneKind::Exile, None) if linked => String::new(),
             (ZoneKind::Exile, None) => "from exile".into(),
+            (z, None) if pp.top_only => format!("from the top of {p} {}", zone_word(z)),
             (z, None) => format!("from {p} {}", zone_word(z)),
         };
         let mut s = format!("{who} may {verb} {zone}").trim_end().to_string();

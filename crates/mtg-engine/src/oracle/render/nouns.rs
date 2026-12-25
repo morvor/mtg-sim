@@ -2713,23 +2713,23 @@ fn alternatives_once(alts: &[String], plain: String) -> String {
     format!("{{alt:{}|{plain}}}", forms.join("|"))
 }
 
-/// "a Plains card or nonland permanent card with mana value 3 or less", "a planeswalker or
-/// basic Plains card": the quality every alternative ends with, or the word "card", said
-/// once after the last.
+/// "a planeswalker or basic Plains card": the word "card" every alternative ends with, said
+/// once after the last. (A quality the last one has, "a Doctor spell or creature spell with
+/// doctor's companion", is that one's alone; and "a nonland permanent or suspended card" is
+/// a permanent or a card.)
 fn shared_end(alts: &[String]) -> Option<String> {
     if alts.len() < 2 || alts.iter().any(|a| a.contains(['{', '"'])) {
         return None;
     }
-    let first = &alts[0];
-    let end = match first.find(" with ") {
-        Some(i) => &first[i..],
-        None => " card",
-    };
     let heads: Option<Vec<String>> = alts
         .iter()
-        .map(|a| a.strip_suffix(end).map(str::to_string))
+        .map(|a| a.strip_suffix(" card").map(str::to_string))
         .collect();
-    Some(format!("{}{end}", join_list(&heads?, "or")))
+    let heads = heads?;
+    if heads.iter().any(|h| h.ends_with("permanent")) {
+        return None;
+    }
+    Some(format!("{} card", join_list(&heads, "or")))
 }
 
 /// Whether any of the alternatives has markup (an alternative or optional words).

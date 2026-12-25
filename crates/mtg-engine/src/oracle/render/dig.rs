@@ -81,8 +81,12 @@ impl Renderer<'_> {
                 random,
                 reveal,
                 to,
+                chooser,
                 ..
             } => {
+                if !matches!(chooser, PlayerRef::You) {
+                    return self.gap("another player who chooses the cards");
+                }
                 let dug_kind = self.dug_kind.take();
                 if let Some(s) = self.take_for_each_kind(each_of, *up_to, to) {
                     return s;
@@ -130,6 +134,7 @@ impl Renderer<'_> {
                     let noun = self.card_noun(filter);
                     self.alt_and = saved;
                     match count {
+                        None if *up_to => format!("any number of {}", plural(&noun)),
                         None => format!("all {}", plural(&noun)),
                         Some(Value::Const(1)) if *random => with_article(&format!("random {noun}")),
                         Some(Value::Const(1)) => with_article(&noun),
@@ -254,6 +259,7 @@ impl Renderer<'_> {
                         // "Reveal cards ... until you reveal two land cards. Put those
                         // land cards onto the battlefield": all the cards found.
                         None if matches!(filter, Filter::Any)
+                            && !*up_to
                             && each_of.is_empty()
                             && matches!(from, Sel::Var(v)
                                 if *v == vars::DUG_FOUND || *v == vars::DUG_CHOSEN)

@@ -44,7 +44,8 @@ impl Renderer<'_> {
         then: &Effect,
         trigger_body: bool,
     ) -> Option<String> {
-        let Condition::Compare(counted @ Value::CountersOn(on, _), Cmp::Ge, Value::Const(k)) = cond
+        let Condition::Compare(counted @ Value::CountersOn(on, those), Cmp::Ge, Value::Const(k)) =
+            cond
         else {
             return None;
         };
@@ -54,8 +55,8 @@ impl Renderer<'_> {
         };
         let Effect::RemoveCounters {
             what,
+            kind,
             n: n @ Value::CountersOn(..),
-            ..
         } = remove
         else {
             return None;
@@ -64,6 +65,7 @@ impl Renderer<'_> {
         // `if_effect_inner`.)
         if trigger_body
             || *k < 2
+            || kind != those
             || format!("{what:?}") != format!("{on:?}")
             || format!("{n:?}") != format!("{counted:?}")
         {

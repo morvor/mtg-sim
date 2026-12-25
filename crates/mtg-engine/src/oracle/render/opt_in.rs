@@ -283,9 +283,7 @@ impl Renderer<'_> {
             // "Each opponent who does can't attack you during their next turn": a player
             // attacks with the creatures they control (CR 508.1a).
             let next_turn = "can't attack you during {alt:that player's|their} next turn";
-            if b.contains(&format!("controls {next_turn}"))
-                && matches!(body, Effect::DuringNext { .. })
-            {
+            if b.contains(&format!("controls {next_turn}")) && all_their_creatures(body) {
                 return format!(
                     "{{alt:for each {q}, {b}|if a player does, {b}|each {q} {next_turn}}}"
                 );
@@ -312,4 +310,22 @@ impl Renderer<'_> {
             (false, false) => format!("who {{alt:doesn't|didn't|didn't {base} this way}}"),
         })
     }
+}
+
+/// Whether it's a restriction on all the creatures the player each of whom it's done for
+/// controls.
+fn all_their_creatures(e: &Effect) -> bool {
+    let Effect::DuringNext { effect, .. } = e else {
+        return false;
+    };
+    let Effect::AddRestriction {
+        restriction: Restriction::CantAttackPlayer { attackers, .. },
+        ..
+    } = effect.as_ref()
+    else {
+        return false;
+    };
+    matches!(attackers, Filter::And(v) if matches!(v.as_slice(),
+        [Filter::Type(CardType::Creature), Filter::ControlledByPlayer(p)]
+            if matches!(**p, PlayerRef::Iterated)))
 }

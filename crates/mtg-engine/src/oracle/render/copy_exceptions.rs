@@ -141,3 +141,41 @@ impl Renderer<'_> {
         (!out.is_empty()).then_some(out)
     }
 }
+
+/// What a copy's exceptions say of the copy ("it's a Bird", "its name is ~") where that is
+/// the object itself, entering as or becoming the copy: `~it`. (A quoted ability's words
+/// are its own.)
+pub(crate) fn of_itself(exceptions: &str) -> String {
+    let own = |part: &str| -> String {
+        let mut out = String::with_capacity(part.len());
+        let mut word = String::new();
+        let mut prev = ' ';
+        for c in part.chars().chain(['\0']) {
+            if c.is_alphanumeric() || c == '\'' {
+                word.push(c);
+                continue;
+            }
+            match word.as_str() {
+                "it" if prev != '~' => out.push_str("~it"),
+                "it's" if prev != '~' => out.push_str("~it is"),
+                "its" => out.push_str("~it's"),
+                w => out.push_str(w),
+            }
+            word.clear();
+            if c != '\0' {
+                out.push(c);
+            }
+            prev = c;
+        }
+        out
+    };
+    let parts: Vec<String> = exceptions
+        .split('"')
+        .enumerate()
+        .map(|(i, part)| match i % 2 {
+            0 => own(part),
+            _ => part.to_string(),
+        })
+        .collect();
+    parts.join("\"")
+}

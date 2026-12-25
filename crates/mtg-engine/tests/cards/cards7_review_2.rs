@@ -3,13 +3,17 @@
 //! reading found: a triggered ability of an artifact spell counted as a spell for "can't be
 //! the target of abilities from artifact sources" and "... of spells".
 
-use mtg_engine::decision::{Answer, Decision};
+use mtg_engine::card::CardDef;
+use mtg_engine::decision::{Agent, Answer, Decision};
+use mtg_engine::game::Game;
 use mtg_engine::keywords::KeywordKind;
+use mtg_engine::mana::ManaType;
 use mtg_engine::object::Zone;
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
-use mtg_engine::types::{counters, CardType, Supertype};
+use mtg_engine::types::{counters, CardType, Supertype, TypeLine};
 use mtg_engine::*;
+use std::sync::{Arc, Mutex};
 
 fn named(t: &TestGame, name: &str) -> usize {
     t.named_on_battlefield(name).len()
@@ -40,11 +44,78 @@ fn color(t: &mut TestGame, p: PlayerId, index: usize) {
     t.answer(p, DecisionKind::Option, Answer::Index(index));
 }
 
+/// Answers as scripted, noting how many permanents of `kind` there are each time a color is
+/// asked for.
+struct ColorWatch {
+    inner: ScriptedAgent,
+    kind: &'static str,
+    seen: Arc<Mutex<Vec<usize>>>,
+}
+
+impl Agent for ColorWatch {
+    fn decide(&mut self, g: &Game, p: PlayerId, d: &Decision) -> Answer {
+        if matches!(d, Decision::ChooseOption { prompt, .. } if prompt == "Choose a color") {
+            let n = g
+                .battlefield
+                .iter()
+                .filter(|id| g.obj(**id).chars.has_subtype(self.kind))
+                .count();
+            self.seen.lock().unwrap().push(n);
+        }
+        self.inner.decide(g, p, d)
+    }
+}
+
+fn watch_colors(t: &mut TestGame, p: PlayerId, kind: &'static str) -> Arc<Mutex<Vec<usize>>> {
+    let seen = Arc::new(Mutex::new(vec![]));
+    let inner = ScriptedAgent {
+        player: p,
+        script: t.script.clone(),
+    };
+    t.g.set_agent(
+        p,
+        Box::new(ColorWatch {
+            inner,
+            kind,
+            seen: seen.clone(),
+        }),
+    );
+    seen
+}
+
+/// A sorcery with this text, compiled as a card's is.
+fn sorcery(name: &str, text: &str) -> CardDef {
+    use mtg_engine::oracle::{compile, CompileContext};
+    let tl = TypeLine::parse("Sorcery");
+    let compiled = compile(
+        text,
+        &CompileContext {
+            card_name: name,
+            full_name: name,
+            type_line: &tl,
+            layout: mtg_engine::card::Layout::Normal,
+            face_index: 0,
+            keywords: &[],
+            power: None,
+            toughness: None,
+        },
+    );
+    assert!(compiled.unsupported.is_empty(), "{text}");
+    CardDef::custom(mtg_engine::object::Characteristics {
+        name: name.into(),
+        mana_cost: mtg_engine::mana::ManaCost::parse("{0}"),
+        card_types: tl.card_types,
+        abilities: compiled.abilities,
+        rules_text: text.into(),
+        ..Default::default()
+    })
+}
+
 // --- Which permanents "Officers, ..., and Spacecraft creatures" are ---------------------
 
 #[test]
 fn kirk_pumps_only_creatures() {
-    cr!("722.2", "702.184b");
+    cr!("109.2", "722.2");
     let mut t = TestGame::new(2);
     let kirk = t.battlefield(P0, "Kirk, Man of Action");
     let ship = t.battlefield(P0, "U.S.S. Voyager, Lone Wanderer");
@@ -61,6 +132,35 @@ fn kirk_pumps_only_creatures() {
     // As a creature it is.
     set_counters(&mut t, ship, counters::CHARGE, 8);
     assert_eq!(t.pt(ship), (5, 5));
+}
+
+#[test]
+fn a_spacecraft_creature_in_a_list_is_a_spacecraft_that_is_a_creature() {
+    // Kirk's list, in an instruction that a Spacecraft that isn't a creature would show
+    // (its power and toughness can't: it has none).
+    cr!("109.2", "205.3g", "722.2");
+    let mut t = TestGame::new(2);
+    let ship = t.battlefield(P1, "U.S.S. Voyager, Lone Wanderer");
+    let flying = t.battlefield(P1, "U.S.S. Prometheus, Prototype");
+    set_counters(&mut t, flying, counters::CHARGE, 12);
+    let officer = t.battlefield(P1, "Beckett Mariner, Impetuous Ensign");
+    let bears = t.battlefield(P1, "Grizzly Bears");
+    assert!(!t.g.obj(ship).chars.is(CardType::Creature));
+    assert!(t.g.obj(flying).chars.is(CardType::Creature));
+    let s = t.custom(
+        P0,
+        sorcery(
+            "Ground the Fleet",
+            "Destroy all Officers, Pilots, and Spacecraft creatures.",
+        ),
+        Zone::Hand(P0),
+    );
+    t.cast(P0, s).go();
+    t.resolve_all();
+    assert!(!t.on_battlefield(officer), "{}", t.dump_log());
+    assert!(!t.on_battlefield(flying));
+    assert!(t.on_battlefield(bears));
+    assert!(t.on_battlefield(ship), "no creature");
 }
 
 // --- "abilities from artifact sources" --------------------------------------------------
@@ -89,7 +189,7 @@ fn species_8472_cant_be_the_target_of_an_artifact_spells_ability() {
         .expect("the trigger's target");
     assert!(candidates.contains(&Entity::Object(bears)));
     assert!(!candidates.contains(&Entity::Object(species)));
-    // An artifact spell itself may target it, and its own controller's sources too.
+    // Its own controller's artifact sources may target it.
     let mut t = TestGame::new(2);
     let species = t.battlefield(P0, "Species 8472");
     t.lands(P0, "Mountain", 8);
@@ -98,6 +198,70 @@ fn species_8472_cant_be_the_target_of_an_artifact_spells_ability() {
     t.cast(P0, leveler).go();
     t.resolve_all();
     assert!(!t.on_battlefield(species), "{}", t.dump_log());
+}
+
+/// The candidates `p` was last given for a target.
+fn last_candidates(t: &TestGame, p: PlayerId) -> Vec<Entity> {
+    t.asked()
+        .into_iter()
+        .filter_map(|(q, d)| match d {
+            Decision::ChooseTargets { candidates, .. } if q == p => Some(candidates),
+            _ => None,
+        })
+        .next_back()
+        .expect("a target")
+}
+
+#[test]
+fn an_artifact_spell_can_target_species_8472_but_no_artifacts_ability_can() {
+    cr!("112.1", "113.7", "113.7a", "115.1");
+    // With Encroaching Mycosynth, P1's Aura spell is an artifact spell, not an ability.
+    let mut t = TestGame::new(2);
+    let species = t.battlefield(P0, "Species 8472");
+    let warded = t.battlefield(P0, "Grizzly Bears");
+    let ward = t.battlefield(P0, "Artifact Ward");
+    t.g.attach(ward, Entity::Object(warded));
+    t.battlefield(P1, "Encroaching Mycosynth");
+    t.set_step(P1, Step::PrecombatMain);
+    t.lands(P1, "Plains", 4);
+    for creature in [species, warded] {
+        let pacifism = t.hand(P1, "Pacifism");
+        let spell = t.cast(P1, pacifism).target(creature).go();
+        assert!(t.g.obj(spell).chars.is(CardType::Artifact));
+        t.resolve_all();
+        let aura = t.named_on_battlefield("Pacifism");
+        assert!(
+            aura.iter()
+                .any(|a| t.g.obj(*a).attached_to == Some(Entity::Object(creature))),
+            "{}",
+            t.dump_log()
+        );
+    }
+    // The ability of an artifact on the battlefield, and of an artifact card in a hand
+    // (channel: Twinshot Sniper is in the graveyard by then).
+    t.lands(P1, "Mountain", 7);
+    let rod = t.battlefield(P1, "Rod of Ruin");
+    let sniper = t.hand(P1, "Twinshot Sniper");
+    let giant = t.battlefield(P0, "Hill Giant");
+    for source in [rod, sniper] {
+        t.activate(P1, source, 0, &[Entity::Object(giant)]).unwrap();
+        let c = last_candidates(&t, P1);
+        assert!(c.contains(&Entity::Object(giant)));
+        assert!(!c.contains(&Entity::Object(species)), "{source:?}");
+        assert!(!c.contains(&Entity::Object(warded)), "{source:?}");
+    }
+    t.resolve_all();
+    assert!(!t.on_battlefield(giant), "{}", t.dump_log());
+    // Dense Foliage is about spells: neither ability is one, wherever its source is.
+    let mut t = TestGame::new(2);
+    t.battlefield(P0, "Dense Foliage");
+    let bears = t.battlefield(P0, "Grizzly Bears");
+    t.set_step(P1, Step::PrecombatMain);
+    t.lands(P1, "Mountain", 2);
+    let sniper = t.hand(P1, "Twinshot Sniper");
+    t.activate(P1, sniper, 0, &[Entity::Object(bears)]).unwrap();
+    t.resolve_all();
+    assert!(!t.on_battlefield(bears), "{}", t.dump_log());
 }
 
 #[test]
@@ -119,6 +283,232 @@ fn a_restriction_about_spells_doesnt_stop_a_spells_triggered_ability() {
     let bears = t.battlefield(P0, "Grizzly Bears");
     let slash = t.hand(P1, "Flame Slash");
     assert!(t.cast(P1, slash).target(bears).try_go().is_err());
+}
+
+#[test]
+fn an_ability_is_no_spell_after_its_source_left_the_stack_nor_is_its_copy() {
+    // "Creatures can't be the targets of spells." The spell is countered while its trigger
+    // waits; as the trigger resolves, its source's last known information says "spell on
+    // the stack", but what targets is still an ability.
+    cr!("113.7a", "608.2b", "707.10", "707.10c");
+    let mut t = TestGame::new(2);
+    t.battlefield(P0, "Dense Foliage");
+    let bears = t.battlefield(P0, "Grizzly Bears");
+    let giant = t.battlefield(P0, "Hill Giant");
+    let species = t.battlefield(P0, "Species 8472");
+    t.lands(P0, "Island", 2);
+    t.set_step(P1, Step::PrecombatMain);
+    t.lands(P1, "Mountain", 10);
+    let resonator = t.battlefield(P1, "Strionic Resonator");
+    let leveler = t.hand(P1, "Cityscape Leveler");
+    t.answer_targets(P1, &[Entity::Object(bears)]);
+    let spell = t.cast(P1, leveler).go();
+    t.settle();
+    let trigger = *t.g.stack.last().unwrap();
+    assert_ne!(trigger, spell);
+    // The copy may target what the trigger could, and no more.
+    t.activate(P1, resonator, 0, &[Entity::Object(trigger)])
+        .unwrap();
+    t.answer_yes(P1, true);
+    t.answer_targets(P1, &[Entity::Object(giant)]);
+    t.resolve();
+    let c = last_candidates(&t, P1);
+    assert!(c.contains(&Entity::Object(giant)), "{}", t.dump_log());
+    assert!(!c.contains(&Entity::Object(bears)), "asked for a new one");
+    assert!(!c.contains(&Entity::Object(species)));
+    let counterspell = t.hand(P0, "Counterspell");
+    t.g.turn.priority = Some(P0);
+    t.cast(P0, counterspell).target(spell).go();
+    t.resolve();
+    assert!(t.in_graveyard(P1, "Cityscape Leveler"));
+    assert!(t.on_battlefield(bears) && t.on_battlefield(giant));
+    t.resolve_all();
+    assert!(!t.on_battlefield(bears), "{}", t.dump_log());
+    assert!(!t.on_battlefield(giant), "{}", t.dump_log());
+    assert!(t.on_battlefield(species));
+}
+
+#[test]
+fn no_card_that_names_spells_stops_a_spells_triggered_ability() {
+    cr!("112.1", "113.3c", "113.7a");
+    ruling!(
+        "Bartel Runeaxe",
+        "Bartel Runeaxe can be targeted by the abilities of enchantments, including Auras."
+    );
+    ruling!(
+        "Tetsuo Umezawa",
+        "Tetsuo Umezawa can be targeted by abilities from Auras."
+    );
+    // The Beast is a black and red spell with "When you cast this spell, gain control of
+    // target creature"; Supernatural Rescue an Aura spell with "When you cast this spell,
+    // tap up to two target creatures you don't control."
+    let beast = ("The Beast, Deathless Prince", "Swamp", "Mountain");
+    let rescue = ("Supernatural Rescue", "Plains", "Plains");
+    for (creature, enchantment, (spell, land, other), stopped) in [
+        ("Fiendslayer Paladin", None, beast, "Terminate"),
+        ("Karplusan Strider", None, beast, "Doom Blade"),
+        ("Lurker", None, beast, "Swords to Plowshares"),
+        (
+            "Grizzly Bears",
+            Some("Anti-Magic Aura"),
+            beast,
+            "Swords to Plowshares",
+        ),
+        ("Bartel Runeaxe", None, rescue, "Pacifism"),
+        ("Tetsuo Umezawa", None, rescue, "Pacifism"),
+    ] {
+        let mut t = TestGame::new(2);
+        let c = t.battlefield(P0, creature);
+        if let Some(e) = enchantment {
+            let e = t.battlefield(P0, e);
+            t.g.attach(e, Entity::Object(c));
+        }
+        t.set_step(P1, Step::PrecombatMain);
+        t.lands(P1, land, 3);
+        t.lands(P1, other, 3);
+        let mine = t.battlefield(P1, "Hill Giant");
+        let s = t.hand(P1, spell);
+        t.answer_targets(P1, &[Entity::Object(c)]);
+        if spell == rescue.0 {
+            t.clear_answers();
+            t.answer_targets(P1, &[Entity::Object(mine)]);
+            t.answer_targets(P1, &[Entity::Object(c)]);
+        }
+        t.cast(P1, s).go();
+        t.settle();
+        assert!(
+            last_candidates(&t, P1).contains(&Entity::Object(c)),
+            "{creature}: {}",
+            t.dump_log()
+        );
+        t.resolve_all();
+        let o = t.obj_now(c);
+        assert!(
+            if spell == beast.0 {
+                o.controller == P1
+            } else {
+                o.tapped
+            },
+            "{creature}: {}",
+            t.dump_log()
+        );
+        // A spell of the kind the card names can't target it (P0 has it again).
+        let mut t = TestGame::new(2);
+        let c = t.battlefield(P0, creature);
+        if let Some(e) = enchantment {
+            let e = t.battlefield(P0, e);
+            t.g.attach(e, Entity::Object(c));
+        }
+        t.set_step(P1, Step::PrecombatMain);
+        for l in ["Swamp", "Mountain", "Plains"] {
+            t.lands(P1, l, 2);
+        }
+        let s = t.hand(P1, stopped);
+        assert!(
+            t.cast(P1, s).target(c).try_go().is_err(),
+            "{creature} {stopped}"
+        );
+        let giant = t.battlefield(P0, "Hill Giant");
+        assert!(t.cast(P1, s).target(giant).try_go().is_ok(), "{stopped}");
+    }
+}
+
+#[test]
+fn autumns_veil_and_display_of_dominance_stop_spells_not_abilities_of_spells() {
+    cr!("112.1", "113.3c", "701.6a");
+    ruling!(
+        "Autumn's Veil",
+        "After it resolves, spells you control may be countered by abilities from blue or black sources, and creatures you control may be targeted by abilities from blue or black sources."
+    );
+    ruling!(
+        "Display of Dominance",
+        "Permanents you control may be the targets of abilities from blue or black sources controlled by your opponents."
+    );
+    for (protection, land) in [
+        ("Autumn's Veil", "Forest"),
+        ("Display of Dominance", "Forest"),
+    ] {
+        let mut t = TestGame::new(2);
+        let bears = t.battlefield(P0, "Grizzly Bears");
+        t.lands(P0, land, 2);
+        t.set_step(P1, Step::PrecombatMain);
+        t.lands(P1, "Swamp", 4);
+        t.lands(P1, "Mountain", 2);
+        t.g.turn.priority = Some(P0);
+        let veil = t.hand(P0, protection);
+        if protection == "Autumn's Veil" {
+            t.cast(P0, veil).go();
+        } else {
+            t.cast(P0, veil).modes(&[1]).go();
+        }
+        t.resolve_all();
+        t.set_step(P1, Step::PrecombatMain);
+        // A black spell can't target the Bears; the ability of a black spell can.
+        let blade = t.hand(P1, "Doom Blade");
+        assert!(t.cast(P1, blade).target(bears).try_go().is_err());
+        let beast = t.hand(P1, "The Beast, Deathless Prince");
+        t.answer_targets(P1, &[Entity::Object(bears)]);
+        t.cast(P1, beast).go();
+        t.resolve_all();
+        assert_eq!(t.g.obj(bears).controller, P1, "{}", t.dump_log());
+    }
+    // "Spells you control can't be countered by blue or black spells this turn": the
+    // ability of a blue card counters one, Counterspell doesn't. (Hope-Ender Coatl has no
+    // color; Mystic Snake's ability is that of a green and blue permanent.)
+    let mut t = TestGame::new(2);
+    t.lands(P0, "Forest", 5);
+    t.lands(P1, "Island", 6);
+    let veil = t.hand(P0, "Autumn's Veil");
+    t.cast(P0, veil).go();
+    t.resolve_all();
+    let first = t.hand(P0, "Grizzly Bears");
+    let spell = t.cast(P0, first).go();
+    let counterspell = t.hand(P1, "Counterspell");
+    t.g.turn.priority = Some(P1);
+    t.cast(P1, counterspell).target(spell).go();
+    t.resolve_all();
+    assert_eq!(named(&t, "Grizzly Bears"), 1, "{}", t.dump_log());
+    let second = t.hand(P0, "Runeclaw Bear");
+    let spell = t.cast(P0, second).go();
+    t.lands(P1, "Forest", 1);
+    let snake = t.hand(P1, "Mystic Snake");
+    t.g.turn.priority = Some(P1);
+    t.answer_targets(P1, &[Entity::Object(spell)]);
+    t.cast(P1, snake).go();
+    t.resolve_all();
+    assert_eq!(named(&t, "Runeclaw Bear"), 0, "{}", t.dump_log());
+    assert!(t.in_graveyard(P0, "Runeclaw Bear"));
+}
+
+#[test]
+fn protection_is_about_the_source_of_an_ability_also_on_the_stack() {
+    // Unlike "can't be the target of spells", "protection from [spells that are one or more
+    // colors]" also stops the abilities of such a source: Supernatural Rescue's trigger is
+    // the ability of a white spell.
+    cr!("702.16b", "113.7", "113.7a");
+    ruling!(
+        "Emrakul, the Aeons Torn",
+        "triggered abilities of permanents entering the battlefield (such as that of Banishing Light) can target it"
+    );
+    let mut t = TestGame::new(2);
+    let emrakul = t.battlefield(P0, "Emrakul, the Aeons Torn");
+    let bears = t.battlefield(P0, "Grizzly Bears");
+    let mine = t.battlefield(P1, "Hill Giant");
+    t.set_step(P1, Step::PrecombatMain);
+    t.lands(P1, "Plains", 7);
+    let rescue = t.hand(P1, "Supernatural Rescue");
+    t.answer_targets(P1, &[Entity::Object(mine)]);
+    t.cast(P1, rescue).go();
+    t.settle();
+    let c = last_candidates(&t, P1);
+    assert!(c.contains(&Entity::Object(bears)), "{}", t.dump_log());
+    assert!(!c.contains(&Entity::Object(emrakul)));
+    t.resolve_all();
+    let light = t.hand(P1, "Banishing Light");
+    t.answer_targets(P1, &[Entity::Object(emrakul)]);
+    t.cast(P1, light).go();
+    t.resolve_all();
+    assert!(t.in_exile("Emrakul, the Aeons Torn"), "{}", t.dump_log());
 }
 
 #[test]
@@ -678,7 +1068,7 @@ fn those_old_scientists_shuffle_each_card_into_its_owners_library() {
 
 #[test]
 fn muad_dib_plays_from_the_top_with_delirium() {
-    cr!("113.6", "305.2");
+    cr!("305.1", "611.3a");
     let mut t = TestGame::new(2);
     t.battlefield(P0, "Muad'Dib, Prophet Foretold");
     for c in ["Shock", "Grizzly Bears", "Sol Ring"] {
@@ -909,8 +1299,8 @@ fn zagorka_keeps_who_took_a_sanctum_from_attacking_you_next_turn() {
     let s = t.named_on_battlefield("Sanctum");
     assert_eq!(s.len(), 2, "{}", t.dump_log());
     assert!(s.iter().all(|x| t.g.obj(*x).tapped));
-    // The options P1's and P2's creatures have, as they declare attackers.
-    let options = |t: &mut TestGame, p: PlayerId, c: ObjectId| -> Vec<Entity> {
+    // Whom each of P1's and P2's creatures may attack, as they declare attackers.
+    let options = |t: &mut TestGame, p: PlayerId| -> Vec<(ObjectId, Vec<Entity>)> {
         t.advance_to(p, Step::EndOfCombat);
         t.asked()
             .into_iter()
@@ -919,11 +1309,20 @@ fn zagorka_keeps_who_took_a_sanctum_from_attacking_you_next_turn() {
                 _ => None,
             })
             .next_back()
-            .and_then(|o| o.into_iter().find(|(id, _)| *id == c).map(|(_, e)| e))
             .unwrap_or_default()
     };
-    assert_eq!(options(&mut t, P1, b1), vec![Entity::Player(P2)]);
-    let two = options(&mut t, P2, b2);
+    // The effect is about the player: a creature that came after it began can't either.
+    let later = t.battlefield(P1, "Hill Giant");
+    let one = options(&mut t, P1);
+    assert_eq!(one.len(), 2);
+    for (c, may) in one {
+        assert!([b1, later].contains(&c));
+        assert_eq!(may, vec![Entity::Player(P2)]);
+    }
+    let two = options(&mut t, P2);
+    assert_eq!(two.len(), 1);
+    assert_eq!(two[0].0, b2);
+    let two = &two[0].1;
     assert!(two.contains(&Entity::Player(P0)) && two.contains(&Entity::Player(P1)));
 }
 
@@ -1056,18 +1455,50 @@ fn borg_incursion_protects_the_new_tokens_from_a_color_chosen_after_them() {
     let s = t.hand(P0, "Borg Incursion");
     t.cast(P0, s).go();
     color(&mut t, P0, 3);
+    // How many Borg there are as the color is asked for: the tokens come first.
+    let seen = watch_colors(&mut t, P0, "Borg");
     t.resolve_all();
+    assert_eq!(*seen.lock().unwrap(), vec![2], "{}", t.dump_log());
     let borg = of_type(&t, P0, "Borg");
     assert_eq!(borg.len(), 2);
     let protected =
         |t: &TestGame, id: ObjectId| t.g.obj(id).chars.has_keyword(KeywordKind::Protection);
     assert!(borg.iter().all(|b| protected(&t, *b)), "{}", t.dump_log());
     assert!(!protected(&t, ring), "artifact creatures");
-    // Red was chosen, once the tokens were there.
+    // Red was chosen.
     t.set_step(P1, Step::PrecombatMain);
     t.lands(P1, "Mountain", 1);
     let slash = t.hand(P1, "Flame Slash");
     assert!(t.cast(P1, slash).target(borg[0]).try_go().is_err());
+}
+
+#[test]
+fn a_type_chosen_for_a_target_is_chosen_with_it_whatever_follows() {
+    // Not a printed wording: the choice belongs to the target as well as to what comes
+    // after, so it's made with the target, not between the two instructions.
+    cr!("601.2c", "608.2c", "608.2d");
+    let mut t = TestGame::new(2);
+    let elf = t.battlefield(P1, "Llanowar Elves");
+    let other_elf = t.battlefield(P1, "Elvish Mystic");
+    let goblin = t.battlefield(P1, "Raging Goblin");
+    let def = sorcery(
+        "Name a Tribe",
+        "Tap target creature of the creature type of your choice, then destroy each other creature of the chosen type.",
+    );
+    let s = t.custom(P0, def, Zone::Hand(P0));
+    // The type is asked for as the spell is cast, and not again as it resolves.
+    t.answer(P0, DecisionKind::Option, Answer::Default);
+    t.cast(P0, s).target(elf).go();
+    let asked = t.asked().len();
+    t.resolve_all();
+    let again = t.asked()[asked..]
+        .iter()
+        .any(|(_, d)| matches!(d, Decision::ChooseOption { .. }));
+    assert!(!again, "{}", t.dump_log());
+    assert!(t.obj_now(elf).tapped, "{}", t.dump_log());
+    assert!(t.on_battlefield(elf));
+    assert!(!t.on_battlefield(other_elf), "{}", t.dump_log());
+    assert!(t.on_battlefield(goblin));
 }
 
 #[test]
@@ -1143,8 +1574,14 @@ fn queens_diamond_makes_mana_for_your_commander_only() {
     color(&mut t, P0, 4);
     t.activate(P0, d, 0, &[]).unwrap();
     assert_eq!(t.g.players[0].mana_pool.mana.len(), 3);
+    assert_eq!(t.g.players[0].mana_pool.count(ManaType::G), 3, "the color");
     let bears = t.hand(P0, "Grizzly Bears");
     assert!(t.cast(P0, bears).try_go().is_err());
+    let commander = t.hand(P0, "Runeclaw Bear");
+    t.g.objects[commander.0 as usize].is_commander = true;
+    t.cast(P0, commander).go();
+    t.resolve_all();
+    assert_eq!(named(&t, "Runeclaw Bear"), 1, "{}", t.dump_log());
 }
 
 #[test]
@@ -1568,7 +2005,7 @@ fn facing_a_dilemma_triggers_before_the_modal_spell_resolves() {
 
 #[test]
 fn queens_diamond_is_a_creature_at_eight() {
-    cr!("722.2", "702.184b");
+    cr!("722.2");
     ruling!(
         "Queen's Diamond",
         "it's not a creature unless it has the appropriate number of charge counters on it"
@@ -1604,4 +2041,281 @@ fn hundred_battle_veteran_counts_kinds_of_counters_among_your_creatures() {
     assert_eq!(t.pt(v), (4, 2));
     set_counters(&mut t, v, counters::CHARGE, 1);
     assert_eq!(t.pt(v), (6, 6));
+}
+
+// --- "a Doctor spell or creature spell with doctor's companion" -------------------------
+
+#[test]
+fn rose_noble_draws_for_any_doctor_and_for_companion_creatures() {
+    // What the second phrase's spells have ("with doctor's companion") is said of them
+    // alone: no Doctor has it, being whose companion the others are (CR 702.124m).
+    cr!("603.2", "702.124m");
+    let mut t = TestGame::new(2);
+    t.battlefield(P0, "Rose Noble");
+    for (land, n) in [("Island", 5), ("Mountain", 5), ("Plains", 5), ("Forest", 2)] {
+        t.lands(P0, land, n);
+    }
+    let mut cast = |name: &str| -> usize {
+        let c = t.hand(P0, name);
+        let before = t.hand_size(P0);
+        t.cast(P0, c).go();
+        t.resolve_all();
+        assert_eq!(named(&t, name), 1, "{}", t.dump_log());
+        t.hand_size(P0) + 1 - before
+    };
+    assert_eq!(cast("The War Doctor"), 1, "a Doctor");
+    assert_eq!(
+        cast("Sarah Jane Smith"),
+        1,
+        "a creature with doctor's companion"
+    );
+    assert_eq!(cast("Grizzly Bears"), 0, "neither");
+}
+
+// --- The Wrath of Khan ------------------------------------------------------------------
+
+#[test]
+fn the_wrath_of_khans_last_chapter_takes_a_nontoken_permanent_from_each_opponent() {
+    cr!("101.4", "701.21a", "715.2b", "715.4");
+    let mut t = TestGame::new(4);
+    let saga = t.battlefield(P0, "The Wrath of Khan");
+    set_counters(&mut t, saga, "lore", 2);
+    let mine = t.battlefield(P0, "Hill Giant");
+    // P1 has a land, a creature and a token; P2 only a token; P3 one artifact.
+    let forest = t.battlefield(P1, "Forest");
+    let bears = t.battlefield(P1, "Grizzly Bears");
+    let token = |t: &mut TestGame, p: PlayerId| -> ObjectId {
+        let tc = mtg_engine::replacement::TokenCreate {
+            chars: t.obj_now(bears).chars.clone(),
+            card: None,
+            tapped: false,
+            attacking: None,
+            copy_of: None,
+            copy_exceptions: vec![],
+        };
+        t.g.create_tokens(p, tc, 1, None)[0]
+    };
+    let tokens = [token(&mut t, P1), token(&mut t, P2)];
+    let ring = t.battlefield(P3, "Sol Ring");
+    t.g.add_counters(Entity::Object(saga), "lore", 1, None);
+    t.answer_choose(P1, &[Entity::Object(bears)]);
+    let asked = t.asked().len();
+    t.resolve_all();
+    // Each chose among their nontoken permanents of any type; P2 has none.
+    let offered: Vec<(PlayerId, Vec<Entity>)> = t.asked()[asked..]
+        .iter()
+        .filter_map(|(p, d)| match d {
+            Decision::ChooseEntities { candidates, .. } => Some((*p, candidates.clone())),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        offered,
+        [
+            (P1, vec![Entity::Object(forest), Entity::Object(bears)]),
+            (P3, vec![Entity::Object(ring)]),
+        ]
+    );
+    assert!(!t.on_battlefield(bears) && t.on_battlefield(forest));
+    assert!(!t.on_battlefield(ring), "P3's only permanent");
+    assert!(tokens.iter().all(|x| t.on_battlefield(*x)), "tokens stay");
+    assert!(t.on_battlefield(mine), "{}", t.dump_log());
+    // Its controller sacrifices the Saga itself after its last chapter.
+    assert!(t.in_graveyard(P0, "The Wrath of Khan"));
+}
+
+// --- "each deal damage equal to their power" --------------------------------------------
+
+#[test]
+fn creatures_that_each_deal_damage_do_it_at_the_same_time() {
+    cr!("120.4", "603.2c", "608.2c");
+    ruling!(
+        "Ripjaw Raptor",
+        "If multiple sources deal damage to a creature with an enrage ability at the same time, most likely because multiple creatures blocked that creature, the enrage ability triggers only once."
+    );
+    let mut t = TestGame::new(2);
+    t.lands(P0, "Forest", 3);
+    let bears = t.battlefield(P0, "Grizzly Bears");
+    let elves = t.battlefield(P0, "Llanowar Elves");
+    let raptor = t.battlefield(P1, "Ripjaw Raptor");
+    let hand = t.hand_size(P1);
+    let s = t.hand(P0, "Allies at Last");
+    t.cast(P0, s)
+        .targets(&[Entity::Object(bears), Entity::Object(elves)])
+        .target(raptor)
+        .go();
+    t.resolve_all();
+    assert_eq!(t.g.obj(raptor).damage, 3, "{}", t.dump_log());
+    assert_eq!(t.hand_size(P1), hand + 1, "one trigger");
+}
+
+// --- The round trip tells a misreading of these cards apart -----------------------------
+
+/// `name` with `find` replaced by `replace` in one of its abilities, in JSON with sorted keys
+/// (as `mtg-tools referent-sweep --dump-ast` prints them).
+fn misread(name: &str, find: &str, replace: &str) -> CardDef {
+    let mut def = (*mtg_engine::card::card(name)).clone();
+    let abilities = def.faces.iter_mut().flat_map(|f| &mut f.chars.abilities);
+    for a in abilities {
+        let json = serde_json::to_value(a.as_ref()).unwrap().to_string();
+        if json.contains(find) {
+            let json = json.replacen(find, replace, 1);
+            *a = Arc::new(serde_json::from_str(&json).unwrap());
+            return def;
+        }
+    }
+    panic!("{name}: no ability has {find}");
+}
+
+/// Compiled forms that say something else than the cards' texts, which the comparison took
+/// for them when these cards first passed it (or takes them for if a wording it accepts
+/// becomes too wide).
+#[test]
+fn misread_forms_of_cards_do_not_pass_the_round_trip() {
+    use mtg_engine::oracle::render::compare::check_card;
+    let kicked = r#"{"CostPaid":"kicker"}"#;
+    let not_kicked = format!(r#""condition":{{"Not":{kicked}}},"distinct_from""#);
+    let only_kicked = format!(r#""condition":{kicked},"distinct_from""#);
+    let companion = r#"{"Custom":"dig:card with doctor's companion"}"#;
+    let any_doctor = r#"{"Subtype":"Doctor"},"Spell""#;
+    let forms: &[(&str, &str, &str, &str)] = &[
+        (
+            "the counter goes on her, not on the creature she copies",
+            "Irma, Part-Time Mutant",
+            r#""n":{"Const":1},"what":"This""#,
+            r#""n":{"Const":1},"what":{"Target":0}"#,
+        ),
+        (
+            "each creature's own power",
+            "Band Together",
+            r#"{"PowerOf":{"Var":3341}}"#,
+            r#"{"PowerOf":{"Target":0}}"#,
+        ),
+        (
+            "all the permanent cards, not any number of them",
+            "Deep Space 9",
+            r#""zone":"Battlefield"},"up_to":false"#,
+            r#""zone":"Battlefield"},"up_to":true"#,
+        ),
+        (
+            "a card from the hand looked at",
+            "Elite Spellbinder",
+            r#"{"InZone":"Hand"},{"OwnedBy":{"Target":0}}"#,
+            r#"{"InZone":"Hand"},{"OwnedBy":"You"}"#,
+        ),
+        (
+            "the planeswalker's controller, not yours",
+            "Liliana's Defeat",
+            r#"{"LoseLife":{"n":{"Const":3},"who":{"ControllerOf":{"Target":0}}}}"#,
+            r#"{"LoseLife":{"n":{"Const":3},"who":{"ControllerOf":"This"}}}"#,
+        ),
+        (
+            "the promotion counters, no others",
+            "Beckett Mariner, Impetuous Ensign",
+            r#"{"RemoveCounters":{"kind":"promotion""#,
+            r#"{"RemoveCounters":{"kind":"+1/+1""#,
+        ),
+        (
+            "the color is chosen each time",
+            "Queen's Diamond",
+            r#"{"Choose":{"kind":"Color","who":"You"}},"#,
+            "",
+        ),
+        (
+            "any Doctor spell",
+            "Rose Noble",
+            any_doctor,
+            &format!("{any_doctor},{companion}"),
+        ),
+        (
+            "any Plains card",
+            "There's Coffee in that Nebula",
+            r#"{"Subtype":"Plains"},"Card""#,
+            r#"{"Subtype":"Plains"},"Card",{"ManaValue":["Le",{"Const":3}]}"#,
+        ),
+        (
+            "only the creatures of the opponents who did",
+            "Zagorka, Mother of Sanctum",
+            r#"{"And":[{"Type":"Creature"},{"ControlledByPlayer":"Iterated"}]}"#,
+            r#"{"Type":"Creature"}"#,
+        ),
+        (
+            "for their next turn only",
+            "Zagorka, Mother of Sanctum",
+            r#"{"AddRestriction":{"duration":"EndOfTurn""#,
+            r#"{"AddRestriction":{"duration":"Permanent""#,
+        ),
+        (
+            "no target creature if it was kicked",
+            "Mirror Universe Intrusion",
+            &not_kicked,
+            r#""condition":null,"distinct_from""#,
+        ),
+        (
+            "no target creature unless it wasn't kicked",
+            "Mirror Universe Intrusion",
+            &not_kicked,
+            &only_kicked,
+        ),
+        (
+            "the opponent who controlled it, not its owner",
+            "Rules of Acquisition",
+            r#"{"Players":{"ControllerOf":{"Target":0}}}"#,
+            r#"{"Players":{"OwnerOf":{"Target":0}}}"#,
+        ),
+        (
+            "the opponent who controlled it, not who controls it now",
+            "Rules of Acquisition",
+            r#""who":{"Var":6617}"#,
+            r#""who":{"ControllerOf":{"Target":0}}"#,
+        ),
+        (
+            "the player whose zones were searched",
+            "The End",
+            r#""n":{"CountSel":{"Var":7033}},"who":{"ControllerOf":{"Target":0}}"#,
+            r#""n":{"CountSel":{"Var":7033}},"who":{"OwnerOf":{"Target":0}}"#,
+        ),
+        (
+            "only when you do",
+            "Saheeli, Radiant Creator",
+            r#""cond":"PrevHappened","otherwise":"Noop","then":{"Reflexive""#,
+            r#""cond":"Always","otherwise":"Noop","then":{"Reflexive""#,
+        ),
+        (
+            "each time a creature attacks, not once",
+            "Tamiyo, Inquisitive Student // Tamiyo, Seasoned Scholar",
+            r#""once":false,"trigger":{"UntilYourNextTurn""#,
+            r#""once":true,"trigger":{"UntilYourNextTurn""#,
+        ),
+        (
+            "it tempts you",
+            "The Ring Goes South",
+            r#"{"action":"TheRingTemptsYou","n":{"Const":1},"what":"None","who":"You"}"#,
+            r#"{"action":"TheRingTemptsYou","n":{"Const":1},"what":"None","who":"EachPlayer"}"#,
+        ),
+        (
+            "artifacts and creatures, not only artifact creatures",
+            "Damping Matrix",
+            r#"{"Or":[{"Type":"Artifact"},{"Type":"Creature"}]}"#,
+            r#"{"And":[{"Type":"Artifact"},{"Type":"Creature"}]}"#,
+        ),
+        (
+            "one creature spell",
+            "Chainer, Nightmare Adept",
+            r#""later_turn":false,"limit":1"#,
+            r#""later_turn":false,"limit":null"#,
+        ),
+        (
+            "any number of creature spells",
+            "Benjamin Sisko, Besieged",
+            r#""later_turn":false,"limit":null"#,
+            r#""later_turn":false,"limit":1"#,
+        ),
+    ];
+    for (right, name, find, wrong) in forms {
+        let r = check_card(&mtg_engine::card::card(name));
+        assert!(r.pass, "{name}: {:?}", r.unmatched_rendered);
+        let r = check_card(&misread(name, find, wrong));
+        assert!(!r.pass, "{name} ({right}): {:?}", r.faces);
+    }
 }

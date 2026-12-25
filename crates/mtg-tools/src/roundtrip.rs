@@ -112,8 +112,9 @@ Each was a card the compiler accepted but misread; each is fixed and has an in-g
 | \"Klingon or Warrior creature card\", \"Kraken, Leviathan, Octopus, or Serpent creature card\": only the last type had to be a creature card, so a kindred card with another of the types was put onto the battlefield | The Sword of Kahless; Kenessos, Priest of Thassa | `patterns/conditions_referents.rs` (`subtypes_of_one_noun`), `oracle/phrases.rs` |\n\
 | \"If you don't draw a card this way\" asked whether you were told to draw, not whether you drew, so a replaced draw (dredge) counted as one (CR 614.6) | B'Elanna Torres, Scrapper; Trade Route Envoy; Mr. Foxglove | `draw_rules::you_drew_none_this_way` |\n\
 | \"You may cast this card from your graveyard. If you do, it enters with a finality counter on it\" also applied when it was cast from there with another card's permission | Storied Veteran; Hundred-Battle Veteran | `patterns/permission_riders.rs` (a separate pattern for these two removed) |\n\
-| \"Other Officers, Artificers, Doctors, Pilots, Scientists, and Spacecraft creatures you control get +2/+2\": a Spacecraft that isn't a creature got it too (tests for this and the row below in `tests/cards/cards7_review_2.rs`) | Kirk, Man of Action | `oracle/phrases.rs` |\n\
-| \"Create two ... tokens, then artifact creatures you control gain protection from the color of your choice\": the color was chosen before the tokens were created (CR 608.2c: in the order written) | Borg Incursion | `patterns/choice_grammar_values.rs` (`of_your_choice`) |\n\n\
+| \"Other Officers, Artificers, Doctors, Pilots, Scientists, and Spacecraft creatures you control get +2/+2\": a Spacecraft that isn't a creature was one of them too, which shows only in other sentences (\"destroy all ... Spacecraft creatures\"): it has no power and toughness (tests for this and the two rows below in `tests/cards/cards7_review_2.rs`) | Kirk, Man of Action | `oracle/phrases.rs` |\n\
+| \"Create two ... tokens, then artifact creatures you control gain protection from the color of your choice\": the color was chosen before the tokens were created (CR 608.2c: in the order written) | Borg Incursion | `patterns/choice_grammar_values.rs` (`of_your_choice`) |\n\
+| \"a Doctor spell or creature spell with doctor's companion\", \"a Plains card or nonland permanent card with mana value 3 or less\": the second phrase's quality was asked of the first too, so a Doctor spell without doctor's companion didn't count | Rose Noble; There's Coffee in that Nebula | `oracle/phrases.rs` (`two_phrases_same_head`) |\n\n\
 Approximation the comparison accepts: \"cycle or discard\" triggers are compiled as discard \
 triggers; cycling discards the card (CR 702.29a) and such a trigger triggers once for a \
 cycled card (CR 702.29d), so the two are the same.\n\n";
@@ -121,16 +122,26 @@ cycled card (CR 702.29d), so the two are the same.\n\n";
 /// What a passing card can still get wrong, kept with the generated report.
 const LIMITS: &str = "## What the round trip can't see\n\n\
 A card passes when its compiled abilities, put back into words, read like the card. Misreadings whose words come out the \
-same pass. Five kinds were found by reading the compiled abilities of new cards (item cards7-review):\n\n\
+same pass. These kinds were found by reading the compiled abilities of new cards, and by changing them a node at a time and \
+seeing which changes still pass (item cards7-review):\n\n\
 - *When a sentence after a delayed ability is done.* An instruction inside \"At the beginning of ...\" and one done at once after it \
 are the same words (The Wrath of Khan and U.S.S. Farragut passed). The renderer can't tell them apart: Oracle text doesn't mark the difference either.\n\
 - *Which object \"it\" or \"that creature\" is.* The comparison reads \"it\", \"them\", \"that creature\" and the card's name alike where \
-the renderer isn't sure which the card says (Massimo, the Magician passed). The probe's checks of the compiled ability look for a pronoun bound to the wrong object.\n\
+the renderer isn't sure which the card says (Massimo, the Magician passed). The probe's checks of the compiled ability look for a pronoun bound to the wrong object. \
+(\"He\", \"she\", \"him\" and \"her\" are the card itself, and only that matches them.)\n\
 - *A card type that covers only the last of several subtypes.* \"Kraken, Leviathan, Octopus, or Serpent creature card\" was the rendering \
 whether or not \"creature\" applied to all of them (Kenessos and The Sword of Kahless passed). This one the renderer now tells apart: \
 where only the last has the type, the others are \"card\" on their own.\n\
-- *When a player is looked up.* \"That opponent\" after a change of control is the same words for the controller before and after it. \
-Not told apart by the words; Rules of Acquisition has an in-game test.\n\
+- *When a player is looked up.* \"That opponent\" after a change of control was the rendering for the controller before and after it \
+(Rules of Acquisition passed). The renderer now tells them apart, and a permanent's owner from its controller where the text has named one of them; \
+Rules of Acquisition has an in-game test too.\n\
+- *Which player \"that player\" is in a step of each player's turn.* In \"At the beginning of each end step, each opponent who lost life this turn loses that \
+much life\" the player whose step it is and the one each instruction is done for read alike (Archfiend of Despair, which is right).\n\
+- *Both qualities or either.* \"And\" isn't compared (it joins instructions, abilities and qualities alike), so \"Elves and Warriors\" and \
+\"Elf Warriors\" read alike; on no card that passes today does the one stand for the other. (\"Artifact creatures\", \"enchantment creatures\" and \"land creatures\" \
+are compared as one word, so they aren't \"artifacts and creatures\".)\n\
+- *What the text leaves to the rules.* The zone an ability functions from (the probe checks that one), whether it's a mana ability (CR 605.1) \
+and whether a replacement effect is a self-replacement effect (CR 614.15) aren't in the words, and the rendering doesn't say them.\n\
 - *Where a station card's power and toughness box is.* The box isn't in the Oracle text; only the reminder text \"It's an artifact creature at 4+\" \
 says it, and reminder text isn't compared. The compiler reads that number, and a station card without the reminder text gets the box in its last striation.\n\n\
 So a new card that passes still needs a test or a reading of its compiled form when it has one of these shapes.\n\n";
@@ -151,19 +162,19 @@ have is a habit of the renderer's and counts for less.\n\
 so also on passing cards: a pronoun bound to something other than the nearest object, \"that [noun]\" where nothing \
 referred to is one, \"another\" as other than a source that can't be one, \"them\" as only the last of several targets, and the zone an ability functions from.\n\n\
 Measured Dec 24, 2026 (a card is *flagged* from score 4):\n\n\
-- Recall: 86 rows of the bug table above, recreated in `known_bugs.tsv` (`--known`). 7 weren't in the compiled ability. \
-Of the other 79, 61 are flagged (77%); 19 would rank among the first 100 hits, 39 among the first 500, 53 among the \
-first 1,000. The probe was tuned on rows 1 to 74 (56 of 67, 84%), of which 73 and 74 were found while writing it. Rows 75 to 86 \
-were found by reading the cards of a new set (item cards7-review), without the probe: 5 of 12 are flagged, which is what to expect of bugs nobody \
-has seen. Missed of those twelve: Tresserhorn's Lord, Returned; Rules of Acquisition; Goramou the Coral-Taken; U.S.S. Prometheus, Prototype; \
+- Recall: 87 rows of the bug table above, recreated in `known_bugs.tsv` (`--known`). 7 weren't in the compiled ability. \
+Of the other 80, 63 are flagged (79%); 18 would rank among the first 100 hits, 37 among the first 500, 53 among the \
+first 1,000. The probe was tuned on rows 1 to 74 (56 of 67, 84%), of which 73 and 74 were found while writing it. Rows 75 to 87 \
+were found by reading the cards of a new set (item cards7-review), without the probe: 7 of 13 are flagged, which is what to expect of bugs nobody \
+has seen. Missed of those thirteen: Tresserhorn's Lord, Returned; Goramou the Coral-Taken; U.S.S. Prometheus, Prototype; \
 U.S.S. Farragut and The Wrath of Khan; Massimo, the Magician; Borg Incursion. Missed of the others, scored too low: Ulvenwald Tracker; Graveyard Trespasser; Sauron, the Necromancer; \
 Devouring Rage; Vesuva; Biotransference; Deafening Silence; Gollum, Scheming Guide; Gamble. Missed, no hit at all: Crackdown \
 Construct (a zone the text doesn't name, CR 109.2) and Tempt with Glory (whom \"for each opponent who does\" counts; the \
 old reading would pass the round trip today).\n\
-- False positives: 48 of the 29,348 passing cards are flagged (0.16%); of 100 random ones (`--sample 100`) none or one, depending on the seed and on which cards pass. \
+- False positives: 48 of the 29,350 passing cards are flagged (0.16%); of 100 random ones (`--sample 100`) none or one, depending on the seed and on which cards pass. \
 All 48 were read and none is a misreading. Only the checks of the compiled ability can flag a passing card, so this \
 says nothing about the text level.\n\
-- Precision: 1,594 of the 3,195 mismatching cards are flagged, and most are probably only wordings. The first 100 were \
+- Precision: 1,600 of the 3,193 mismatching cards are flagged, and most are probably only wordings. The first 100 were \
 read, most by the listed difference alone, and no misreading was seen in them, after the ones found while writing the probe \
 were fixed: Arm the Cathars at the text level, the five cards of row 73 by the checks of the compiled ability. That is \
 not a precision: nobody has worked the list yet. Read from the top; the rank is worth more than the flag.\n\n";

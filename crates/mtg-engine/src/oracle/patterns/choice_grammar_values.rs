@@ -50,6 +50,7 @@ fn of_your_choice(l: &str, b: &mut Builder) -> Option<Effect> {
         return None;
     }
     let text = l.replacen(phrase, chosen, 1);
+    let targets = b.targets.len();
     let e = crate::oracle::effects::parse_sentence(&text, b)?;
     let choose = Effect::Choose {
         who: PlayerRef::You,
@@ -57,12 +58,23 @@ fn of_your_choice(l: &str, b: &mut Builder) -> Option<Effect> {
     };
     // "Create two tokens, then artifact creatures you control gain protection from the color
     // of your choice": chosen as the instruction naming it is followed, after those before
-    // it (CR 608.2c).
+    // it (CR 608.2c). But a choice that a target depends on ("Tap target creature of the
+    // creature type of your choice, then ...") leads the whole: it's made with the targets
+    // (CR 601.2c, `kw::choice_with_targets`).
     if let Effect::Seq(mut v) = e {
-        let i = v
-            .iter()
-            .position(|x| format!("{x:?}").contains("Chosen"))
-            .unwrap_or(0);
+        let quality = chosen.trim_start_matches("the ").replace(' ', "");
+        let names_it = |x: String| {
+            let x = x.to_lowercase().replace(' ', "");
+            x.contains(&quality) || !quality.contains("color") && x.contains("chosentype")
+        };
+        let added = b.targets.get(targets..).unwrap_or(&b.targets);
+        let i = if added.iter().any(|t| names_it(format!("{:?}", t.what))) {
+            0
+        } else {
+            v.iter()
+                .position(|x| names_it(format!("{x:?}")))
+                .unwrap_or(0)
+        };
         v.insert(i, choose);
         return Some(Effect::seq(v));
     }

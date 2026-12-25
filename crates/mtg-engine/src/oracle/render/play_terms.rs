@@ -515,6 +515,9 @@ pub(crate) fn unworded_static_terms(t: &PlayTerms) -> Option<&'static str> {
         (t.snow_as_any_color, "snow as any color"),
         (t.graveyard_instead.is_some(), "graveyard instead"),
         (t.any_owner, "any owner"),
+        (t.spells_only, "spells only"),
+        (t.while_on_top, "while on top"),
+        (t.controller_duration, "controller's duration"),
     ]
     .into_iter()
     .find_map(|(set, w)| set.then_some(w))
