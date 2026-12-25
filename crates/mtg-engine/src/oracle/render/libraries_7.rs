@@ -260,8 +260,16 @@ impl Renderer<'_> {
         let [part] = spec.parts.as_slice() else {
             return None;
         };
-        let Value::CountPlayers(PlayerFilter::History(c)) = &part.count else {
+        let Value::CountPlayers(who) = &part.count else {
             return None;
+        };
+        let (who, c) = match who {
+            PlayerFilter::History(c) => ("player", c),
+            PlayerFilter::And(v) => match v.as_slice() {
+                [PlayerFilter::Opponent, PlayerFilter::History(c)] => ("opponent", c),
+                _ => return None,
+            },
+            _ => return None,
         };
         let Condition::SelNonEmpty(Sel::Matching(among, Filter::And(f))) = c.as_ref() else {
             return None;
@@ -283,7 +291,7 @@ impl Renderer<'_> {
             return None;
         }
         Some((
-            format!("{head}}} for each player who controlled {noun} destroyed this way{rest}"),
+            format!("{head}}} for each {who} who controlled {noun} destroyed this way{rest}"),
             2,
         ))
     }

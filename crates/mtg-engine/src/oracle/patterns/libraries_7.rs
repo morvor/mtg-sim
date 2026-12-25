@@ -614,8 +614,10 @@ const DESTROYED_THIS_WAY: Var = vars::USER + 63_003;
 /// basic land card or a Desert card." after "destroy all ...": one search for up to that
 /// many cards (register `for-each-player-who-lost-something-one-search`).
 fn search_for_each_controller(l: &str, prev: &mut Effect, b: &mut Builder) -> bool {
-    let Some((noun, r)) = end(l)
-        .strip_prefix("for each player who controlled a ")
+    let l = end(l);
+    let opponents = l.strip_prefix("for each opponent who controlled a ");
+    let Some((noun, r)) = opponents
+        .or_else(|| l.strip_prefix("for each player who controlled a "))
         .and_then(|r| r.split_once(" destroyed this way, "))
     else {
         return false;
@@ -637,10 +639,13 @@ fn search_for_each_controller(l: &str, prev: &mut Effect, b: &mut Builder) -> bo
     let Some((f, false, "")) = parse_object_phrase(noun) else {
         return false;
     };
-    let who = PlayerFilter::History(Box::new(Condition::SelNonEmpty(Sel::Matching(
+    let mut who = PlayerFilter::History(Box::new(Condition::SelNonEmpty(Sel::Matching(
         Box::new(Sel::Var(DESTROYED_THIS_WAY)),
         Filter::and(vec![f, Filter::ControlledBy(PlayerRel::Iterated)]),
     ))));
+    if opponents.is_some() {
+        who = PlayerFilter::And(vec![PlayerFilter::Opponent, who]);
+    }
     let Some(search) = attempt(b, |b| {
         let mut e = parse_clause(r, b)?;
         let Effect::SearchCards(spec) = &mut e else {
@@ -752,8 +757,11 @@ fn then_they_cast_from_among(l: &str, prev: &mut Effect, b: &mut Builder) -> boo
     ) else {
         return false;
     };
-    // "Those cards": the cards exiled, which choosing numbers and a player left alone.
-    if !matches!(b.it_player, PlayerRef::Var(CHOSEN_PLAYER)) || !matches!(b.it, Sel::Var(vars::IT))
+    // "Those cards": the cards exiled, which choosing numbers and a player left alone, and so
+    // does an instruction that isn't about cards ("they mill three cards").
+    if !matches!(b.it_player, PlayerRef::Var(CHOSEN_PLAYER))
+        || !matches!(b.it, Sel::Var(vars::IT))
+        || first.contains("card")
     {
         return false;
     }

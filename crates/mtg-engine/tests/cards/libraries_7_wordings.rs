@@ -353,6 +353,52 @@ fn you_search_for_each_player_who_controlled_what_one_instruction_destroyed() {
             ),
         ]),
     );
+    // The players may be opponents only.
+    let for_opponents = |before: &str, verb: &str| {
+        let each = format!("For each opponent who controlled a permanent {verb} this way");
+        let search = "search your library for a basic land card or a Desert card.";
+        format!("{ENTERS}{before}{each}, {search}{put}")
+    };
+    let read = for_opponents(destroy, "destroyed");
+    only(
+        "Creature",
+        &[read.clone()],
+        &[for_opponents(
+            "exile all artifacts and enchantments. ",
+            "exiled",
+        )],
+    );
+    let (words, gaps) = rendered(&compiled("Creature", &read).unwrap());
+    let counted = "for each opponent who controlled a permanent destroyed this way";
+    assert!(!gaps && words.contains(counted), "{words}");
+}
+
+#[test]
+fn those_cards_to_cast_from_are_the_last_ones_the_text_is_about() {
+    cr!("608.2c");
+    let start = format!(
+        "{UPKEEP}exile the top three cards of your library. Each opponent secretly chooses a number 0 or greater. Then those numbers are revealed. Choose an opponent with the highest number. "
+    );
+    let texts = |first: &[&str]| -> Vec<String> {
+        first
+            .iter()
+            .map(|first| {
+                format!("{start}{first}, then they may cast a spell from among those cards without paying its mana cost. You put a card from among them that wasn't cast this way into your hand.")
+            })
+            .collect()
+    };
+    only(
+        "Creature",
+        &texts(&[
+            "This creature deals that much damage to them",
+            "They lose 2 life",
+        ]),
+        &texts(&[
+            "They mill three cards",
+            "They draw three cards",
+            "They discard two cards",
+        ]),
+    );
 }
 
 #[test]
@@ -512,7 +558,7 @@ fn a_solved_ability_that_doesnt_wait_isnt_worded_as_the_case_is() {
 
 #[test]
 fn cards_revealed_this_way_arent_the_cards_drawn_since() {
-    cr!("608.2c", "701.20b", "614.6");
+    cr!("608.2c");
     let lands = "You gain 1 life for each land card revealed this way.";
     only(
         "Artifact",
