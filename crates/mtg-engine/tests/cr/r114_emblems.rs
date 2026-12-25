@@ -2,6 +2,7 @@
 
 use super::r114_common::*;
 use mtg_engine::ability::*;
+use mtg_engine::keywords::KeywordKind;
 use mtg_engine::object::*;
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
@@ -180,4 +181,36 @@ fn an_emblem_is_neither_a_card_nor_a_permanent() {
     assert!(!t.on_battlefield(bears));
     assert!(t.g.is_live(e));
     assert_eq!(t.obj(e).zone, Zone::Command);
+}
+
+#[test]
+fn each_emblem_has_the_creature_type_chosen_as_it_was_created() {
+    cr!("114.2", "114.4", "607.1d", "607.2d");
+    // Oko, Shadowmoor Scion: "−6: Choose a creature type. You get an emblem with 'Creatures
+    // you control of the chosen type get +3/+3 and have vigilance and hexproof.'"
+    let mut t = TestGame::new(2);
+    let elf = t.battlefield(P0, "Llanowar Elves");
+    let goblin = t.battlefield(P0, "Raging Goblin");
+    let theirs = t.battlefield(P1, "Llanowar Elves");
+    let name = "Oko, Lorwyn Liege // Oko, Shadowmoor Scion";
+    let oko = walker(&mut t, P0, name, 12);
+    crate::r712_double_faced_cards::transform(&mut t, oko);
+    let pts = |t: &TestGame| [elf, goblin, theirs].map(|c| t.pt(c));
+    for (chosen, after) in [
+        ("Elf", [(4, 4), (1, 1), (1, 1)]),
+        ("Goblin", [(4, 4), (4, 4), (1, 1)]),
+    ] {
+        let types = &mtg_engine::types::subtype_lists().creature;
+        let i = types.iter().position(|c| *c == chosen).unwrap();
+        t.answer(P0, DecisionKind::Option, Answer::Index(i));
+        t.activate(P0, oko, emblem_ability(&t, oko), &[]).unwrap();
+        t.resolve_all();
+        t.g.recompute();
+        assert_eq!(pts(&t), after, "{chosen}");
+        t.advance_to(P1, Step::Upkeep);
+        t.advance_to(P0, Step::PrecombatMain);
+    }
+    assert!(t.in_graveyard(P0, "Oko, Lorwyn Liege"));
+    assert!(t.obj(elf).has_keyword(KeywordKind::Hexproof));
+    assert!(t.obj(goblin).has_keyword(KeywordKind::Vigilance));
 }

@@ -2757,11 +2757,17 @@ impl Game {
                 });
             }
             Effect::CreateEmblem { who, abilities } => {
+                // "Choose a creature type. You get an emblem with "Creatures you control of
+                // the chosen type ..."" (Oko, Shadowmoor Scion): the emblem keeps what was
+                // chosen, whatever is chosen for the object creating it later.
+                let chosen = self.linked_choice(ctx).cloned().unwrap_or_default();
                 for p in self.eval_players(who, ctx) {
                     let e = crate::tokens::create_emblem(self, p, abilities.clone(), ctx.source);
                     // "You may play cards exiled with ~" on an emblem: the cards exiled
                     // with the object that created it (see `Sel::Linked`).
-                    self.objects[e.0 as usize].created_by = ctx.source.map(|s| (s, ctx.link));
+                    let emblem = &mut self.objects[e.0 as usize];
+                    emblem.created_by = ctx.source.map(|s| (s, ctx.link));
+                    emblem.choices = chosen.clone();
                 }
             }
             Effect::RestartGame { keep } => {
