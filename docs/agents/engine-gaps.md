@@ -3231,10 +3231,11 @@ All S, and older than the item.
 - **Over the Top still takes 0.6 s to compile in a debug build** (S, speed only; Morphic Tide 2.8 s -> 0.3 s): the patterns that split a clause at
   ", " and " and " try each part with and without the comma left at its end. Refusing clauses that end with a comma halves it, but Warren
   Weirding ("creates two 1/1 black Goblin Rogue creature tokens, and those tokens gain haste") needs one.
-- **The payment sacrifices a permanent though a mana ability that costs mana would do without it** (S-M; older; policy,
-  `automatic-mana-payment`; `plan_with_filters`): those that cost mana are only planned when nothing else pays, and one of them, with whatever
-  the rest takes, before several. {3} with two Mountains, Izzet Signet and Skirk Prospector sacrifices the Prospector, and {U}{R}{1} with a
-  Mountain, Izzet and Golgari Signet, Ashnod's Altar and Memnite the Memnite. (Where several are planned, nothing is taken unless it has to be.)
+- **The payment sacrifices a permanent though several mana abilities that cost mana would do without it** (S-M; older; policy,
+  `automatic-mana-payment`; `filters::plan_with_cheaper_filter`): several of them are only planned when nothing else pays, or one of them with
+  whatever the rest takes. {U}{R}{1} with a Mountain, Izzet and Golgari Signet, Ashnod's Altar and Memnite sacrifices the Memnite. (Where several
+  are planned, nothing is taken unless it has to be. One of them alone is used where that costs less, since engine-fixes-dec24-2, Dec 25: {3} with
+  two Mountains, Izzet Signet and Skirk Prospector no longer sacrifices the Prospector.)
 - **Life paid for mana counts as gone with Ashiok, Wicked Manipulator** (S-M; older; `mana_abilities.rs`, `Planner`, `life_lasts`): "If you would
   pay life while your library has at least that many cards in it, exile that many cards from the top of your library instead." So at 1 life two
   Mana Confluences can both be activated (119.4), but Night's Whisper isn't listed, nor is that payment planned. And the life the cost's other
@@ -3242,11 +3243,12 @@ All S, and older than the item.
   Koilos, whose damage leaves 2, and casting it is reversed.
 - **A payment that takes many objects for mana that depends on them is planned slowly** (S, speed only; older; `mana_abilities.rs`,
   `fewer_objects`): it's planned again without each of them in turn. {50} with Squandered Resources and 27 lands takes 1.1 s in a debug build,
-  {80} with 42 lands 9 s. Lands alike needn't each be left out.
-- **The greatest X counts a permanent both for its mana and tapped for convoke or improvise** (S-M; older; policy, `default-numbers`;
-  `kw::payable_otherwise`): so the greatest X, the default, may be one the cast is reversed with. Chord of Calling with three Forests and
+  {80} with 42 lands 9 s. Lands alike needn't each be left out. (Only as it's paid, since engine-fixes-dec24-2, not as it's offered.)
+- **The greatest X offered counts a permanent both for its mana and tapped for convoke or improvise** (S-M; older; policy, `default-numbers`;
+  `kw::payable_otherwise`): so with the greatest X offered the cast may be reversed. Chord of Calling with three Forests and
   three Llanowar Elves is offered 0 to 6 (3 is the most), Whir of Invention with three Islands, Sol Ring and Mind Stone 0 to 5 (3), Universal
-  Surveillance with three Islands and Chromatic Orrery 0 to 6 (5). For a spell whose total cost is known, the planner could judge it exactly:
+  Surveillance with three Islands and Chromatic Orrery 0 to 6 (5). (The default is one that's paid for, since engine-fixes-dec24-2, Dec 25:
+  `default_x::spell_x_paid_by_default`.) For a spell whose total cost is known, the planner could judge it exactly:
   with k of its mana replaced by a cost part that taps k untapped permanents (`CostPart::TapUntapped`; for convoke, by the colors they pay).
   That could replace convoke's `sets`, too, and the `counted_twice()` exceptions of the convoke, improvise and delve tests on small boards.
 - **North Star doesn't let other mana pay for "Spend only black mana on X"** (S; older; `cast_rules.rs`, `use_spend_permission`): "For one spell
