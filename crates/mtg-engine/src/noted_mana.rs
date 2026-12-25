@@ -140,7 +140,7 @@ fn choose_increase(
     }
     g.log(|g| {
         let what = g.describe(src);
-        format!("{p} says {spent:?} paid {what}'s activation cost, {increase:?} its increase")
+        format!("{spent:?} paid {what}'s activation cost, {increase:?} its increase")
     });
 }
 

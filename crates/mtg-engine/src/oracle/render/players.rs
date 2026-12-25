@@ -1940,7 +1940,7 @@ impl Renderer<'_> {
             {
                 let m = self.value(most);
                 let n = self.noun(f, Num::Many);
-                if m.starts_with("the greatest number of ") {
+                if m == format!("the greatest number of {n} a player controls") {
                     format!("the most {n}")
                 } else {
                     format!("at least one of the {n} and at least as many as {m}")

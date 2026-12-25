@@ -351,6 +351,16 @@ fn ice_cauldrons_controller_says_which_mana_paid_the_increase() {
     let mut one_each = cauldron_adds(field, 2, &pool, &[1, 0]);
     one_each.sort_by_key(|m| *m == G);
     assert_eq!(one_each, [C, G]);
+    // An answer that isn't one of the options is the default.
+    assert_eq!(cauldron_adds(field, 2, &pool, &[2, 2]), [G, G]);
+    // Two of them, {4} more: each of the four mana that paid it is said on its own.
+    let fields = |t: &mut TestGame, _| {
+        for _ in 0..2 {
+            t.battlefield(P1, "Suppression Field");
+        }
+    };
+    let pool = [(R, 1), (G, 2), (C, 2)];
+    assert_eq!(cauldron_adds(fields, 1, &pool, &[0, 0, 1, 1]), [R]);
     // X = 0: all of it paid the increase.
     assert_eq!(cauldron_adds(field, 0, &[(R, 2)], &[]), []);
 }
