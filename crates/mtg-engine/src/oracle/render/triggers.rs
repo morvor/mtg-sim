@@ -110,18 +110,22 @@ impl Renderer<'_> {
         // A Case's "To solve — [condition]" (CR 720.3a): at your end step, if the
         // condition is met and it isn't solved, it becomes solved.
         if matches!(&t.body.effect, Effect::Custom(n) if n == "case: becomes solved") {
-            if !matches!(
+            let at_your_end_step = matches!(
                 &t.trigger,
                 TriggerCond::BeginningOf {
                     step: TriggerStep::End,
-                    whose: PlayerRel::You
+                    whose: PlayerRel::You,
                 }
-            ) || t.once_per_turn
+            );
+            if !at_your_end_step
+                || t.once_per_turn
                 || t.do_once_per_turn
                 || t.cant_be_countered
                 || !t.body.targets.is_empty()
+                || !matches!(&t.intervening_if, Some(Condition::And(v))
+                    if v.iter().any(|c| matches!(c, Condition::Not(x) if is_solved(x))))
             {
-                return self.gap("to solve at another time");
+                return self.gap("terms of a \"To solve\" ability");
             }
             let cond = match &t.intervening_if {
                 Some(Condition::And(v)) => {
@@ -739,11 +743,14 @@ impl Renderer<'_> {
             }
             TriggerCond::ZoneChange { filter, from, to } => {
                 // "one or more cards leave your graveyard": the owner is in the zone.
+                let whose = |z: &Option<ZoneKind>| {
+                    matches!(
+                        z,
+                        Some(ZoneKind::Graveyard | ZoneKind::Hand | ZoneKind::Library)
+                    )
+                };
                 let shown = match filter {
-                    Filter::And(v)
-                        if from.is_some_and(|z| z != ZoneKind::Battlefield)
-                            || to.is_some_and(|z| z != ZoneKind::Battlefield) =>
-                    {
+                    Filter::And(v) if whose(from) || whose(to) => {
                         Filter::and(
                             v.iter()
                                 .filter(|x| !matches!(x, Filter::OwnedBy(_)))
@@ -1742,18 +1749,26 @@ impl Renderer<'_> {
                 } else {
                     "a player"
                 };
-                let o = self.noun_det(&super::effects::strip_controller(f), det);
+                let o = self.noun_det(f, det);
                 Ev::new(w, format!("sacrifice {o}"))
             }
             // "At the beginning of your second main phase".
             TriggerCond::Where { trigger, cond } if matches!(cond, Condition::Custom(n) if n.starts_with("main_phase:")) =>
             {
-                let (TriggerCond::BeginningOf { whose, .. }, Condition::Custom(n)) =
+                let (TriggerCond::BeginningOf { whose, step }, Condition::Custom(n)) =
                     (trigger.as_ref(), cond)
                 else {
                     return Ev::new("", self.gap("main phase trigger"));
                 };
                 let k: u32 = n["main_phase:".len()..].parse().unwrap_or(1);
+                // (CR 505.1a: the first main phase is the precombat one.)
+                let main = match k {
+                    1 => TriggerStep::PrecombatMain,
+                    _ => TriggerStep::PostcombatMain,
+                };
+                if *step != main {
+                    return Ev::new("", self.gap("a main phase that isn't one"));
+                }
                 // "At the beginning of each player's first main phase".
                 let p = if matches!(whose, PlayerRel::Any) {
                     "each player's".to_string()

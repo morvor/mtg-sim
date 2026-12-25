@@ -1434,12 +1434,9 @@ impl Renderer<'_> {
             // "it wasn't cast" is judged as the object last existed (CR 608.2h, as the
             // comparison reads "if it was"): "it isn't cast".
             Condition::WasCast => "{alt:you didn't cast it|it wasn't cast|it isn't cast}".into(),
-            // "If you didn't cast it from your hand" / "if ~ was cast from anywhere other
-            // than your hand".
-            Condition::CastFrom(z) => {
-                let z = zone_word(*z);
-                format!("{{alt:you didn't cast it from your {z}|~ {{alt:was|is}} cast from anywhere other than your {z}}}")
-            }
+            // "If you didn't cast it from your hand". (Not "if ~ was cast from anywhere
+            // other than your hand", which a copy wasn't, CR 707.10.)
+            Condition::CastFrom(z) => format!("you didn't cast it from your {}", zone_word(*z)),
             // "If you didn't cast it from your hand": not cast, or cast from elsewhere.
             Condition::And(v)
                 if v.len() == 2

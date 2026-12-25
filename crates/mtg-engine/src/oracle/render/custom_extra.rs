@@ -95,7 +95,7 @@ impl Renderer<'_> {
                             HistoryWindow::PlayersLastCombat(PlayerRef::You),
                             t,
                             Tally::Events,
-                        ), Cmp::Ge, _) if matches!(t.as_ref(), TriggerCond::AttacksRecipient {
+                        ), Cmp::Ge, Value::Const(1)) if matches!(t.as_ref(), TriggerCond::AttacksRecipient {
                             attacker: Filter::Source,
                             recipient: DamageRecipient::Player(PlayerRel::Iterated),
                         })))) =>
@@ -544,7 +544,10 @@ impl Renderer<'_> {
         let SpecialActionEffect::Effect(Effect::Custom(n)) = &def.action else {
             return None;
         };
-        if n.as_str() != crate::kw::end_this_effect::END_THIS_EFFECT || def.mana_timing {
+        if n.as_str() != crate::kw::end_this_effect::END_THIS_EFFECT
+            || def.mana_timing
+            || !matches!(def.who, PlayerFilter::You)
+        {
             return None;
         }
         let c = self.cost(&def.cost);

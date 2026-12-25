@@ -808,6 +808,37 @@ fn activated_zone(cost: &str, effect: &str) -> FunctionZone {
     }
 }
 
+/// The library as a zone, and the actions that move cards to or from it: an ability whose cost
+/// or effect does is no mana ability (CR 605.1a).
+pub(crate) const MOVES_LIBRARY_CARDS: &[&str] = &[
+    "Library",
+    "Draw",
+    "Mill",
+    "Search",
+    "SearchCards",
+    "Surveil",
+    "Explore",
+    "ShuffleIntoLibrary",
+    "TopOfLibrary",
+    "BottomOfLibrary",
+    "PutFromHandOnLibrary",
+    // Effects that take cards from the top of a library (looking at, revealing,
+    // or exiling them) or put cards into one.
+    "Dig",
+    "DigStep",
+    "RevealUntil",
+    "ShuffleInto",
+    "PutOnLibrary",
+    "SearchPile",
+    // Keyword actions that move cards to or from a library (CR 701).
+    "Manifest",
+    "ManifestDread",
+    "Cloak",
+    "Connive",
+    "Discover",
+    "Learn",
+];
+
 /// Whether a cost or effect moves cards to or from a library (drawing, milling, searching,
 /// surveilling, putting cards into a library, ...). A triggered ability the effect creates
 /// ("When you do, mill two cards.") is a separate ability: Shaun & Rebecca, Agents' "{T}:
@@ -835,39 +866,11 @@ fn touches_library(cost: &Cost, effect: &Effect) -> bool {
     /// turn": `Draws`) don't count.
     fn names_library_move(v: &serde_json::Value) -> bool {
         use serde_json::Value as J;
-        const NAMES: &[&str] = &[
-            "Library",
-            "Draw",
-            "Mill",
-            "Search",
-            "SearchCards",
-            "Surveil",
-            "Explore",
-            "ShuffleIntoLibrary",
-            "TopOfLibrary",
-            "BottomOfLibrary",
-            "PutFromHandOnLibrary",
-            // Effects that take cards from the top of a library (looking at, revealing,
-            // or exiling them) or put cards into one.
-            "Dig",
-            "DigStep",
-            "RevealUntil",
-            "ShuffleInto",
-            "PutOnLibrary",
-            "SearchPile",
-            // Keyword actions that move cards to or from a library (CR 701).
-            "Manifest",
-            "ManifestDread",
-            "Cloak",
-            "Connive",
-            "Discover",
-            "Learn",
-        ];
         match v {
-            J::String(s) => NAMES.contains(&s.as_str()),
+            J::String(s) => MOVES_LIBRARY_CARDS.contains(&s.as_str()),
             J::Object(m) => m
                 .iter()
-                .any(|(k, v)| NAMES.contains(&k.as_str()) || names_library_move(v)),
+                .any(|(k, v)| MOVES_LIBRARY_CARDS.contains(&k.as_str()) || names_library_move(v)),
             J::Array(a) => a.iter().any(names_library_move),
             _ => false,
         }

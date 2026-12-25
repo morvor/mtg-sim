@@ -4540,6 +4540,7 @@ Collation Trimatrix
 Collected Company
 Collective Blessing
 Collective Brutality
+Collective Defiance
 Collective Drone
 Collective Effort
 Collective Nightmare
@@ -8546,6 +8547,8 @@ Ferrous Lake
 Ferrovore
 Fertile Ground
 Fertile Thicket
+Fertilid
+Fertilid's Favor
 Fervent Cathar
 Fervent Champion
 Fervent Charge
@@ -12368,6 +12371,7 @@ Incandescent Aria
 Incandescent Soulstoke
 Incarnation Technique
 Incendiary
+Incendiary Command
 Incendiary Flow
 Incendiary Oracle
 Incendiary Sabotage
@@ -16076,6 +16080,7 @@ Mizzium Skin
 Mizzium Tank
 Mizzium Transreliquat
 Mizzix of the Izmagnus
+Mizzix, Replica Rider
 Mjölnir's Might
 Mjölnir, Storm Hammer
 Mm'menon, Uthros Exile
@@ -19362,6 +19367,7 @@ Radioactive Man
 Radioactive Spider
 Radjan Spirit
 Radstorm
+Raff Capashen, Ship's Mage
 Raff, Weatherlight Stalwart
 Raffine's Guidance
 Raffine's Informant
@@ -20178,6 +20184,7 @@ Restoration Gearsmith
 Restoration Magic
 Restoration Seminar
 Restoration Specialist
+Restorative Technique
 Restore
 Restore Balance
 Restore the Peace
@@ -22137,6 +22144,7 @@ Sharpened Pitchfork
 Sharpshooter Elf
 Sharuum the Hegemon
 Shatter
+Shatter Assumptions
 Shatter the Oath
 Shatter the Sky
 Shatter the Source
@@ -24016,6 +24024,7 @@ Steady Progress
 Steal Artifact
 Steal Enchantment
 Steal Strength
+Steal the Show
 Stealer of Secrets
 Stealth Mission
 Steam Augury
@@ -25196,6 +25205,7 @@ Teferi's Wavecaster
 Teferi, Hero of Dominaria
 Teferi, Mage of Zhalfir
 Teferi, Temporal Archmage
+Teferi, Time Raveler
 Teferi, Timebender
 Teferi, Timeless Voyager
 Tegan Jovanka
@@ -26501,6 +26511,7 @@ Transguild Courier
 Transguild Promenade
 Transluminant
 Transmogrant Altar
+Transmogrify
 Transmogrifying Licid
 Transmogrifying Wand
 Transmutation

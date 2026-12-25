@@ -1593,7 +1593,7 @@ pub fn to_effect(p: &Perm, zone: Option<ZoneKind>, ctx: &CompileContext) -> Opti
             }
             return Some(Effect::AddPlayerEffect {
                 who: PlayerRef::You,
-                effect: PlayerModification::FlashPermission(what.clone()),
+                effect: PlayerModification::FlashPermission(flash_spells(what)),
                 duration: d.clone(),
             });
         }
@@ -1743,6 +1743,19 @@ fn each_player_exiled_own(e: &Effect) -> bool {
             .is_some_and(each_player_exiled_own),
         _ => false,
     }
+}
+
+/// The spells of a timing permission ("You may cast noncreature spells as though they had
+/// flash"): any that a player could cast, whether they're cards or not (a prepared permanent's
+/// controller casts a copy of a card from exile, CR 723.3c). A land can't be cast (CR 305.9).
+fn flash_spells(what: &Filter) -> Filter {
+    let nonland =
+        |f: &Filter| matches!(f, Filter::Not(x) if matches!(**x, Filter::Type(CardType::Land)));
+    let parts = match crate::oracle::phrases::without_probe_card(what.clone()) {
+        Filter::And(v) => v,
+        f => vec![f],
+    };
+    Filter::and(parts.into_iter().filter(|f| !nonland(f)).collect())
 }
 
 /// Whether the phrase only lets spells be cast as though they had flash ("You may cast
@@ -2265,7 +2278,7 @@ pub fn to_statics(p: &Perm, text: &str, ctx: &CompileContext) -> Option<Vec<Abil
             Obj::Class {
                 what,
                 single: false,
-            } => (what.clone(), FunctionZone::Battlefield),
+            } => (flash_spells(what), FunctionZone::Battlefield),
             _ => return None,
         };
         if mentions_x(&what) || terms.condition.is_some() {
@@ -2476,7 +2489,15 @@ pub(crate) fn followup(l: &str, prev: &mut Effect, b: &mut Builder) -> bool {
     };
     // Only when the earlier instructions left the chosen card where it is: a target card
     // the previous instruction moved is a new object (CR 400.7) that "it" now means.
-    let e = if matches!(moved(prev), Moved::Unchanged) {
+    // Or when they chose among the cards moved before ("choose a nonland card exiled this
+    // way", Author of Shadows).
+    let chosen_last = match (&*prev, &b.it) {
+        (Effect::Seq(v), Sel::Var(it)) => {
+            matches!(v.last(), Some(Effect::Store { var, sel: Sel::Choose { .. } }) if var == it)
+        }
+        _ => false,
+    };
+    let e = if chosen_last || matches!(moved(prev), Moved::Unchanged) {
         let Some(e) = super::choice_grammar_objects::permission_for_chosen(e, Some(prev), b) else {
             return false;
         };
@@ -3118,6 +3139,7 @@ fn next_spell_flash(l: &str, _b: &mut Builder) -> Option<Effect> {
                 Filter::Custom(crate::next_spell::CARD_YOU_PLAY.into()),
             ])
         } else {
+            let f = crate::oracle::phrases::without_probe_card(f);
             Filter::and(vec![f, Filter::Spell])
         }
     };

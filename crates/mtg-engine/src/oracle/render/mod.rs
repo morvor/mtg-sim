@@ -100,6 +100,7 @@ mod trek_terms;
 mod trigger_causes;
 mod triggers;
 mod triggers_memory;
+mod unsaid;
 mod values;
 mod you_alone;
 
@@ -509,11 +510,12 @@ fn backup_n(a: &Ability, later: &[Ability]) -> Option<i32> {
     };
     if !matches!(t.trigger, TriggerCond::EntersBattlefield(Filter::Source))
         || t.intervening_if.is_some()
+        || t.once_per_turn
+        || t.do_once_per_turn
+        || t.cant_be_countered
+        || t.body.modal.is_some()
         || t.body.targets.len() != 1
-        || !matches!(
-            &t.body.targets[0].what,
-            TargetKind::Object(Filter::Type(CardType::Creature))
-        )
+        || !is_one_target_creature(&t.body.targets[0])
     {
         return None;
     }
@@ -552,6 +554,15 @@ fn backup_n(a: &Ability, later: &[Ability]) -> Option<i32> {
         _ => false,
     });
     same.then_some(*n)
+}
+
+/// "Target creature", and nothing more.
+fn is_one_target_creature(t: &TargetSpec) -> bool {
+    let plain = TargetSpec::one(
+        TargetKind::Object(Filter::Type(CardType::Creature)),
+        t.text.clone(),
+    );
+    format!("{t:?}") == format!("{plain:?}")
 }
 
 /// Renders a single ability (for tests and diagnostics). Gaps are returned as `Err`.

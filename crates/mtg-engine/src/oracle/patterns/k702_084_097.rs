@@ -19,7 +19,7 @@ use super::{EffectPattern, FollowupPattern, StaticPattern, TriggerPattern};
 use crate::ability::*;
 use crate::keywords::{Keyword, KeywordKind};
 use crate::oracle::effects::Builder;
-use crate::oracle::phrases::{end, parse_object_phrase};
+use crate::oracle::phrases::{end, parse_object_phrase, without_probe_card};
 use crate::oracle::CompileContext;
 use crate::types::CardType;
 
@@ -169,7 +169,7 @@ fn spells_have_cascade(l: &str, text: &str, _ctx: &CompileContext) -> Option<Vec
                 if !end(tail).is_empty() {
                     return None;
                 }
-                alts.push(f);
+                alts.push(without_probe_card(f));
             }
             parts.push(if alts.len() == 1 {
                 alts.pop()?
@@ -405,7 +405,7 @@ fn next_spell_has_cascade(l: &str, _b: &mut Builder) -> Option<Effect> {
         if !end(tail).is_empty() {
             return None;
         }
-        parts.push(f);
+        parts.push(without_probe_card(f));
     }
     parts.push(Filter::Spell);
     Some(Effect::NextSpell {

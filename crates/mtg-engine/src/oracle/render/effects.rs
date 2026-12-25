@@ -251,11 +251,15 @@ impl Renderer<'_> {
                 let s = if let Some(rest) = v.strip_prefix("the number of ") {
                     let one = self.noun_det(&f, Det::A);
                     format!("sacrifice {one} for each {rest}")
-                } else if let Some(rest) = v.strip_prefix("half the number of ") {
-                    format!("sacrifice half the {rest}")
                 } else {
                     let many = self.noun(&f, Num::Many);
-                    format!("sacrifice X {many}, where X is {v}")
+                    // (Half of those: the same permanents are counted.)
+                    match v.strip_prefix("half the number of ") {
+                        Some(rest) if rest.starts_with(&many) => {
+                            format!("sacrifice half the {rest}")
+                        }
+                        _ => format!("sacrifice X {many}, where X is {v}"),
+                    }
                 };
                 (who.clone(), s, false)
             }
@@ -2329,6 +2333,7 @@ impl Renderer<'_> {
                         let (c, _) = self.counted(m, &noun);
                         format!("up to {c}")
                     }
+                    (n, Some(m)) if format!("{n:?}") != format!("{m:?}") => self.gap("some to some other number of counters"),
                     (n, _) => self.counted(n, &noun).0,
                 };
                 let f = match from {
@@ -2364,9 +2369,11 @@ impl Renderer<'_> {
                     s => self.sel(s, Case::Obj),
                 };
                 let q = match (min_objects, max_objects) {
-                    (_, Some(3)) => "one, two, or three",
-                    (_, Some(2)) => "one or two",
-                    _ => "any number of",
+                    (1, Some(3)) => "one, two, or three".to_string(),
+                    (1, Some(2)) => "one or two".to_string(),
+                    (0, None) => "any number of".to_string(),
+                    (min, None) => format!("{min} or more"),
+                    (min, Some(max)) => format!("{min} to {max}"),
                 };
                 // "among it and any number of commanders" (Stumpsquall Hydra).
                 if let Sel::All(Filter::Or(v)) = among {
@@ -2407,15 +2414,14 @@ impl Renderer<'_> {
             Effect::Modify {
                 what: Sel::TriggerSpell,
                 mods,
-                ..
+                duration: Duration::Permanent,
             } if matches!(mods.as_slice(), [Modification::AddAbility(a)]
-                if crate::kw::suspend_as_it_resolves::parse_marker(&a.text).is_some()) =>
+                if crate::kw::suspend_as_it_resolves::marker_of(a).is_some()) =>
             {
                 let [Modification::AddAbility(a)] = mods.as_slice() else {
                     return self.gap("exile as it resolves");
                 };
-                let Some((kind, n, suspend)) =
-                    crate::kw::suspend_as_it_resolves::parse_marker(&a.text)
+                let Some((kind, n, suspend)) = crate::kw::suspend_as_it_resolves::marker_of(a)
                 else {
                     return self.gap("exile as it resolves");
                 };
@@ -4448,6 +4454,10 @@ impl Renderer<'_> {
                     s = format!("{s} (undo)");
                     s = self.gap(format!("keyword action undo: {s}"));
                 }
+                // (Neither wording says who does it.)
+                if (spec.secret || spec.undo) && !matches!(spec.who, PlayerRef::You) {
+                    s = self.gap(format!("another player than you: {s}"));
+                }
                 // "Populate. The token enters tapped and attacking."
                 if spec.action == KeywordAction::Populate && spec.tapped {
                     let how = if spec.attacking { "tapped and attacking" } else { "tapped" };
@@ -5639,6 +5649,27 @@ impl Renderer<'_> {
                     continue;
                 }
             }
+            // "Sacrifice it and attach ~ to a creature you control. If you do, ..." (Breath of
+            // Fury): both were done (`patterns/conditions_this_way.rs`).
+            if let [.., sacrifice, Effect::Attach { .. }, Effect::If {
+                cond: Condition::And(cs),
+                then,
+                otherwise,
+            }] = &v[..=i]
+            {
+                let both = matches!(
+                    cs.as_slice(),
+                    [
+                        Condition::PrevHappened,
+                        Condition::SelNonEmpty(Sel::Var(vars::SACRIFICED))
+                    ]
+                );
+                if both && crate::oracle::patterns::conditions_this_way::sacrifices(sacrifice) {
+                    parts.push(self.if_effect(&Condition::PrevHappened, then, otherwise));
+                    i += 1;
+                    continue;
+                }
+            }
             // "Discard a card. When you discard a card this way, ..." (a reflexive trigger,
             // CR 603.12).
             if let Some(Effect::If {
@@ -6059,7 +6090,10 @@ impl Renderer<'_> {
                 if uses_var {
                     let saved = (self.var_defs.len(), self.gaps.len());
                     let chosen = self.effect(&v[i]);
+                    let saved_exile = self.after_exile;
+                    self.after_exile |= v[..i].iter().any(exiles);
                     let act = self.effect(next);
+                    self.after_exile = saved_exile;
                     let simple = act
                         .split_once(' ')
                         .filter(|(verb, rest)| {
@@ -8214,6 +8248,9 @@ impl Renderer<'_> {
         {
             to2.controller = None;
         }
+        // (Under yours, when another player searches, is always said.)
+        let own = own
+            && (matches!(who, PlayerRef::You) || !matches!(to2.controller, Some(PlayerRef::You)));
         let mut dest = self.destination_phrase(&to2, many, own);
         if to.zone == ZoneKind::Battlefield {
             dest = dest.replacen("to the battlefield", "onto the battlefield", 1);
@@ -8366,6 +8403,11 @@ impl Renderer<'_> {
             return s;
         }
         let own = same_player(&spec.who, &spec.whose);
+        // (Under your control, when another player searches, is always said.)
+        let yours = |to: &Destination| {
+            own && (matches!(spec.who, PlayerRef::You)
+                || !matches!(to.controller, Some(PlayerRef::You)))
+        };
         let two =
             matches!(spec.parts.as_slice(), [p] if matches!(p.count, Value::Const(2)) && !p.all);
         // "Put two of them onto the battlefield tapped and the other into your hand" (of
@@ -8401,10 +8443,10 @@ impl Renderer<'_> {
                 };
                 let mut alts = vec![match to {
                     Some(t) => t,
-                    None => self.destination_phrase(&d.to, many, own),
+                    None => self.destination_phrase(&d.to, many, yours(&d.to)),
                 }];
                 for o in &d.or {
-                    alts.push(self.destination_phrase(o, many, own));
+                    alts.push(self.destination_phrase(o, many, yours(o)));
                 }
                 let phrase = alts.join(" or ");
                 // "... and exile them": exile has no "put ... into" phrase.
@@ -9366,7 +9408,11 @@ impl Renderer<'_> {
                         (_, _, Some(AbilityClass::Mana)) => "mana",
                         (true, true, _) => "activated and triggered",
                         (false, true, _) => "triggered",
-                        _ => "activated",
+                        (true, false, _) => "activated",
+                        (false, false, _) => {
+                            self.gap("no kind of abilities");
+                            "activated"
+                        }
                     };
                     let from = self.sel(from, Case::Obj);
                     let except = match which.except {
