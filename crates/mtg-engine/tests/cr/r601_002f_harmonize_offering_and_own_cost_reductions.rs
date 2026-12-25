@@ -4,11 +4,12 @@
 //! a minimum total cost (Trinisphere). A cost "equal to its mana cost reduced by {2}"
 //! (Dream Devourer) and "pay its mana cost reduced by {2}" (Flash) see it too.
 
+use crate::r105_util::card_from_text;
 use crate::r601_audit_common::*;
 use mtg_engine::decision::{Action, Answer, SpecialAction};
 use mtg_engine::keywords::KeywordKind;
 use mtg_engine::mana::ManaType;
-use mtg_engine::object::CastMethod;
+use mtg_engine::object::{CastMethod, Zone};
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
 use mtg_engine::types::subtype_lists;
@@ -208,9 +209,14 @@ fn a_mana_cost_reduced_as_it_resolves_reduces_the_generic_half_chosen() {
     }
 }
 
-/// Foretells `card` for the {2} in P0's pool and goes to P1's upkeep.
-fn foretold(t: &mut TestGame, card: &str) -> ObjectId {
-    let card = t.hand(P0, card);
+/// Foretells the card `name` for the {2} in P0's pool and goes to P1's upkeep.
+fn foretold(t: &mut TestGame, name: &str) -> ObjectId {
+    let card = t.hand(P0, name);
+    foretell(t, card)
+}
+
+/// As [`foretold`], with a card in P0's hand.
+fn foretell(t: &mut TestGame, card: ObjectId) -> ObjectId {
     add_mana(t, P0, ManaType::C, 2);
     t.g.turn.priority = Some(P0);
     t.g.take_action(P0, Action::Special(SpecialAction::Foretell { card }));
@@ -273,6 +279,38 @@ fn a_foretell_cost_of_a_reduced_mana_cost_with_several_colors() {
         assert!(can_cast(&mut t, P0, severance, FORETELL), "{a}, {b}");
         t.cast(P0, severance).method(FORETELL).target(giant).go();
         assert!(lands.iter().all(|l| is_tapped(&t, *l)));
+    }
+}
+
+/// A cost with an {X} and a monocolored hybrid symbol (no printed card has both): the
+/// reduction comes off the {2} or off what the {X} stands for (CR 107.4b), not off both.
+/// {X}{2/R} foretold for its mana cost reduced by {2} costs {X}, or {R} with X = 2.
+#[test]
+fn a_foretell_cost_with_x_and_a_generic_half_is_reduced_once() {
+    cr!("107.4b", "107.4e", "118.7a", "601.2b", "702.143a");
+    interp!("hybrid-half-for-a-reduction");
+    // With these Mountains, the greatest X for each of the two costs, if it can be paid.
+    for (mountains, greatest) in [
+        (0, [Some(0), None]),
+        (1, [Some(1), Some(2)]),
+        (3, [Some(3), Some(4)]),
+    ] {
+        for (way, x) in greatest.into_iter().enumerate() {
+            let mut t = main_phase();
+            t.battlefield(P0, "Dream Devourer");
+            let text = "~ deals X damage to any target.";
+            let blaze = card_from_text("Test Blaze", "{X}{2/R}", "Sorcery", None, text);
+            let blaze = t.custom(P0, blaze, Zone::Hand(P0));
+            let blaze = foretell(&mut t, blaze);
+            t.advance_to(P0, Step::PrecombatMain);
+            t.lands(P0, "Mountain", mountains);
+            t.answer(P0, DecisionKind::Option, Answer::Index(way));
+            let cast = t.cast(P0, blaze).method(FORETELL).target(P1).try_go();
+            let offered = cast.ok().and_then(|_| offered_x_max(&t, P0));
+            assert_eq!(offered, x, "{mountains} Mountains, way {way}");
+            t.resolve_all();
+            assert_eq!(i64::from(t.life(P1)), 20 - x.unwrap_or(0));
+        }
     }
 }
 

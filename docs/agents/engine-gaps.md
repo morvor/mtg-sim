@@ -3262,3 +3262,7 @@ All S, and older than the item.
   may pay to prevent it (Seizures).
 - **A permanent sacrificed for mana isn't among the cards then exiled to forage** (XS; Thornvault Forager's mana ability with two other cards in the
   graveyard and Blood Pet), so such a payment isn't found, or a Food is sacrificed for it.
+- **By default, delve, convoke and improvise are used only when mana can't pay at any price** (policy, for item mana-payment-question, whose point 3 names
+  them; `default-cost-helpers`: "none if the mana can be paid otherwise"). Stoke the Flames with two Mountains, Mana Confluence, Lotus Petal and two
+  Goblin Pikers costs a life and the Petal, though tapping the two Goblins costs nothing; Hooting Mandrills with four cards in the graveyard likewise.
+  A player who answers the question ("Tap creatures to convoke") pays as they like.

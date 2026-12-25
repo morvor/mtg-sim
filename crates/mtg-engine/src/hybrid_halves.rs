@@ -392,40 +392,20 @@ pub(crate) fn reduced(
 /// only if that's {2} (CR 118.7a, 118.13b). At least one cost. Its symbols stay hybrid where
 /// both halves can still be paid, and a cost that never lets the player pay less than another
 /// is left out: {2/R}{2/R}{2/R} reduced by {2} is {2/R}{2/R}, {2/W}{2/U} is {2/U} or {2/W},
-/// and {2/R}{2/R} reduced by {1} is {1}{2/R}.
+/// and {2/R}{2/R} reduced by {1} is {1}{2/R}. The reduction can also take from what an {X}
+/// stands for (CR 107.4b): {X}{2/R} reduced by {2} is {X}, or {R} with X = 2.
 pub(crate) fn generic_reduced(cost: &ManaCost, n: u32) -> Vec<ManaCost> {
-    let mut left = cost.clone();
-    left.reduce_generic(n);
+    let two = |s: &&ManaSymbol| matches!(s, ManaSymbol::TwoHybrid(_));
+    let symbols = |m: &ManaCost| m.symbols.iter().filter(two).count();
     let beyond = n.saturating_sub(cost.generic_amount());
-    let two = |s: &ManaSymbol| matches!(s, ManaSymbol::TwoHybrid(_));
-    let symbols = left.symbols.iter().filter(|s| two(s)).count();
     // How many of the symbols the rest of the reduction takes from.
-    let take = (beyond.div_ceil(2) as usize).min(symbols);
-    let mut ways = vec![left];
-    for _ in 0..take {
-        let mut next: Vec<ManaCost> = Vec::new();
-        for w in &ways {
-            for (i, s) in w.symbols.iter().enumerate() {
-                if !two(s) {
-                    continue;
-                }
-                let mut w = w.clone();
-                w.symbols.remove(i);
-                let seen = |x: &ManaCost| {
-                    canonical(&Cost::mana(x.clone())) == canonical(&Cost::mana(w.clone()))
-                };
-                if !next.iter().any(seen) {
-                    next.push(w);
-                }
-            }
-        }
-        ways = next;
-    }
-    let generic = (2 * take as u32).saturating_sub(beyond);
-    if generic > 0 {
-        for w in &mut ways {
-            w.symbols.insert(0, ManaSymbol::Generic(generic));
-        }
+    let most = (beyond.div_ceil(2) as usize).min(symbols(cost));
+    let fewest = if cost.has_x() { 0 } else { most };
+    let mut ways = with_generic_halves(cost);
+    ways.retain(|w| (fewest..=most).contains(&(symbols(cost) - symbols(w))));
+    ways.sort_by_key(symbols);
+    for w in &mut ways {
+        w.reduce_generic(n);
     }
     ways
 }
