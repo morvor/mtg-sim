@@ -258,6 +258,7 @@ fn a_game_every_player_loses_is_a_draw() {
         assert!(p.lost && p.left_game && !p.won);
     }
     assert_eq!(out.groups.len(), 1);
+    assert!(out.draw);
 }
 
 #[test]

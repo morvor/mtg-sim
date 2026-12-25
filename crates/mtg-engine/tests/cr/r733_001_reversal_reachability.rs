@@ -1368,6 +1368,7 @@ fn event_reach(e: &ReplacementEvent, has: &dyn Fn(Ev) -> bool) -> (Reach, Option
         }
         ReplacementEvent::GainLife(_)
         | ReplacementEvent::LoseLife(_)
+        | ReplacementEvent::LifeReducedTo { .. }
         | ReplacementEvent::LifeLossFromDamage(_)
         | ReplacementEvent::PutCounters { .. }
         | ReplacementEvent::PutCountersBy { .. }

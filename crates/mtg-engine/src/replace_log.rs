@@ -64,6 +64,10 @@ pub struct Record {
     /// A followup that happened before the batch's own events were performed (a payment
     /// or sacrifice of an "as enters" cost, CR 614.12b, 702.82a).
     pub pre: bool,
+    /// The batch among what follows from another that this was done for, before that batch's
+    /// own events were performed: the card discarded for a token copy of Mox Diamond, whose
+    /// entering follows from its creation.
+    pub paid_for: Option<u64>,
     /// Players who won or lost the game while the event was being replaced.
     pub won: Vec<u8>,
     pub lost: Vec<u8>,
@@ -491,6 +495,9 @@ struct State {
     followup: Option<u64>,
     /// The batch whose followups are being logged has performed its own events.
     performed: bool,
+    /// The batches among those followups that have been offered and haven't performed their
+    /// own events yet, outermost first.
+    unperformed: Vec<u64>,
     /// The batch inside the open record that nested pipeline calls belong to.
     nested_batch: Option<u64>,
     /// Batches one of whose events was logged (until what follows from them is done).
@@ -639,6 +646,7 @@ pub fn new_game() {
             s.batch = None;
             s.followup = None;
             s.performed = false;
+            s.unperformed.clear();
             s.nested_batch = None;
             s.instead_of = None;
             s.pending.clear();
@@ -706,6 +714,9 @@ pub fn batch_end(prev: &Option<BatchMark>) -> Option<Option<u64>> {
         if outer.is_none() {
             s.followup = id;
             s.performed = false;
+            s.unperformed.clear();
+        } else {
+            s.unperformed.extend(id);
         }
         Some(outer)
     })
@@ -714,8 +725,12 @@ pub fn batch_end(prev: &Option<BatchMark>) -> Option<Option<u64>> {
 /// The batch [`batch_end`] closed (`log`) has performed its own events: what follows from
 /// it now happens after them.
 pub fn batch_performed(log: &Option<Option<u64>>) {
-    if let Some(None) = log {
-        STATE.with(|s| s.borrow_mut().performed = true);
+    match log {
+        Some(None) => STATE.with(|s| s.borrow_mut().performed = true),
+        Some(Some(_)) => STATE.with(|s| {
+            s.borrow_mut().unperformed.pop();
+        }),
+        None => {}
     }
 }
 
@@ -734,6 +749,14 @@ pub fn instead_of(of: Option<u64>) -> Option<u64> {
         return None;
     }
     STATE.with(|s| std::mem::replace(&mut s.borrow_mut().instead_of, of))
+}
+
+/// The record whose event what's being done now is done instead of ([`instead_of`]).
+pub fn doing_instead_of() -> Option<u64> {
+    if !enabled() {
+        return None;
+    }
+    STATE.with(|s| s.borrow().instead_of)
 }
 
 /// The instructions replacement effects left for after an event are about to run: when
@@ -1042,6 +1065,7 @@ pub fn begin(g: &mut Game, ev: &ReplEvent, entry: &str) -> Token {
         rec.batch = s.batch;
         rec.followup = s.followup;
         rec.pre = s.followup.is_some() && !s.performed;
+        rec.paid_for = s.unperformed.last().copied();
         rec.label = s.label.clone().unwrap_or_else(thread_label);
         rec.instead_of = s.instead_of;
         rec.decisions = std::mem::take(&mut s.pending);

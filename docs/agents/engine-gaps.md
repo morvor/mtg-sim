@@ -3124,6 +3124,26 @@ Both compile and do the wrong thing. Found by compiling made-up texts (`mtg-tool
   that creature gets +1/+1 until end of turn.": the bonus goes to the exiled card. "That creature" is a permanent (CR 109.2), so it's the one that entered, as
   `if_this_way` (`oracle/patterns/conditions_this_way.rs`) now reads it after "if a card is exiled this way".
 
+## Left by the review of engine-fixes-dec24-1 (Dec 24), none of them the item's
+
+- **"If damage would be dealt to you/~, ... instead" is applied for each source** (M). Rulings say once for all the damage dealt at the same time: Force
+  Bubble (2004-10-04: "If you take 6 damage at once, it will replace all 6 damage and put 6 counters on it."; damage from several sources at once "gives
+  one choice, not one per source") and Pariah (2024-04-12: "You can't divide ... combat damage dealt by multiple creatures simultaneously"). The clean-room
+  reference reads it per source too. Cards: Force Bubble, Nefarious Lich, Delaying Shield, Soul Echo, Crumbling Sanctuary, Dralnu, Phytohydra, Lichenthrope,
+  Pariah, Pariah's Shield, With Great Power..., Empyrial Archangel, Protector of the Crown, Palisade Giant, Ancient Adamantoise, Saving Grace, Treacherous
+  Link, Blood of the Martyr. It shows when Phytohydra has Hardened Scales (4 counters instead of 3) and when two Force Bubbles face two attackers (asked
+  twice, and the damage can be split). `tests/rulings/r_p041_shields.rs` and `r_p209_damage.rs` cite those rulings only in part.
+- **Life paid isn't offered to effects that replace losing life** (S; `pay_life` in `actions.rs`, which only looks at Ashiok's effect), though paying life
+  is losing it (CR 119.4) and a cost stays paid whatever replaces it (118.11): Enduring Angel when life is paid down to 0, Bloodletter of Aclazotz.
+- **Rain of Gore looks at what is resolving** (S), so it misses life gained through an effect that a resolved spell left behind (Awe Strike in combat).
+- **`players_win` clears `losing_simultaneously`** even inside an outer `begin_losing_together` (S; found by reading, no failing case).
+- If The Mindskinner or Hostility becomes comparable, the test of the wording in `mtg-replace-compare/src/translate.rs` needs "a source you control" and "a spell
+  you control".
+- **Questions still put clumsily** (S; the game itself is right): Mizzix, Replica Rider ("The permanent cards among it gains haste"), Winnowing ("among each
+  permanent chosen this way").
+- Idea: a nightly property "the same damage in two orders" for `mtg-sim --properties`. The review ran it on 17,213 boards; two cases differ for which no
+  rule gives an order (register: `replacing-instructions-run-as-the-effect-applies`).
+
 ## Left by the review of user-decisions-dec23-d, points 21, 22, 24, 27, 28 and 31 (Dec 24), not the item's
 
 - **Hundreds of token copies of an Equipment or a lord take minutes** (M; `depends_on` and `pick_next_effect` in `layers.rs`, `layer_independence.rs`).

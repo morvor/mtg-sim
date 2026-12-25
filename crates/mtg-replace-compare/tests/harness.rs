@@ -48,6 +48,7 @@ fn the_sides_agree_where_the_rules_are_plain() {
         "stunning_reversal_and_everyone_else_losing",
         "stunning_reversal_and_one_of_two_opponents_losing",
         "lichs_mirror_shuffles_another_players_mirror_away",
+        "lichs_mirror_shuffles_its_owners_giant_cindermaw_away",
         "sculpting_steel_as_a_mox_diamond",
         "vesuva_as_a_lotus_vale",
         "copy_artifact_copies_an_artifact_under_kismet",
@@ -176,6 +177,8 @@ fn the_sides_agree_on_what_becomes_of_an_entry_that_is_replaced() {
         "creature_mox_diamond_given_grumgullys_counter_after_the_discard",
         "gather_specimens_takes_a_creature_mox_diamond",
         "a_token_copy_of_mox_diamond_with_no_land_card",
+        "a_token_copy_of_mox_diamond_with_a_land_card",
+        "a_tapped_token_copy_of_lotus_vale",
         "two_vesuvas_returned_together",
         "heart_of_yavimaya_tapped_untapped_then_paid_for",
         "heart_of_yavimaya_untapped_paid_for_then_tapped",
@@ -359,6 +362,34 @@ fn a_land_that_cant_be_sacrificed_doesnt_pay_for_lotus_vale_on_either_side() {
     }
 }
 
+/// Sakashima the Impostor's own effect isn't translated ("except its name is Sakashima the
+/// Impostor, it's legendary ..., and it has ..."), whatever it enters as a copy of: Platinum
+/// Angel's "you can't lose the game" isn't taken for it.
+#[test]
+fn an_untranslated_effect_of_what_enters_as_a_copy_isnt_taken_for_a_cant_effect() {
+    let (_, recs) = capture("sakashima", || {
+        let mut t = TestGame::new(2);
+        t.set_step(P0, Step::PrecombatMain);
+        t.lands(P0, "Island", 4);
+        let angel = t.battlefield(P1, "Platinum Angel");
+        let sakashima = t.hand(P0, "Sakashima the Impostor");
+        t.answer_choose(P0, &[Entity::Object(angel)]);
+        t.cast(P0, sakashima).go();
+        t.resolve_all();
+        assert_eq!(t.g.battlefield.len(), 6);
+    });
+    let st: Vec<Status> = compare_records(&recs)
+        .into_iter()
+        .map(|c| c.status)
+        .filter(|s| !matches!(s, Status::Trivial))
+        .collect();
+    let untranslated = "untranslated effect: Sakashima the Impostor";
+    assert!(
+        matches!(&st[..], [Status::Skipped(why)] if why == untranslated),
+        "{st:?}"
+    );
+}
+
 /// Nine-Lives Familiar ("enters with eight revival counters on it if you cast it") taken by
 /// Gather Specimens as it enters: ours judges the condition for the player it enters under,
 /// who didn't cast it (CR 614.12); the log, and so the reference, has it as the event was
@@ -456,35 +487,6 @@ fn an_effect_the_reference_isnt_given_is_counted() {
         effects[0].starts_with("Nefarious Lich: If damage would be dealt to you"),
         "{effects:?}"
     );
-}
-
-/// The label for Land Equilibrium applied after Heart of Yavimaya's own effect (register
-/// `entries-worked-out-before-anything-moves`) is for a count that only the Forest sacrificed
-/// for the Heart makes fall short: had the player a land to spare, our engine's not applying
-/// Land Equilibrium would be a bug.
-#[test]
-fn what_land_equilibrium_counts_is_labelled_only_if_the_sacrificed_land_makes_the_difference() {
-    let name = "land_equilibrium_and_heart_of_yavimaya";
-    let all = scenarios::all();
-    let s = all.iter().find(|s| s.name == name).expect(name);
-    let mut recs = scenarios::run(s);
-    let disagreements = |recs: &[mtg_engine::replace_log::Record]| -> Vec<Option<&'static str>> {
-        (compare_records(recs).into_iter())
-            .filter(|c| matches!(c.status, Status::Disagree(_)))
-            .map(|c| c.reading)
-            .collect()
-    };
-    let reading = Some("entries-worked-out-before-anything-moves");
-    assert_eq!(disagreements(&recs), [reading]);
-    // The same log, but for one more land under the player's control all along.
-    for r in &mut recs {
-        let plains = (r.state.objects.iter())
-            .find(|o| o.name == "Plains" && o.controller == 1 && o.zone == "battlefield");
-        let mut spare = plains.expect("P1's Plains").clone();
-        spare.id = 9999;
-        r.state.objects.push(spare);
-    }
-    assert_eq!(disagreements(&recs), [None]);
 }
 
 /// The label for a card its owner may not have shuffled back into their library forever

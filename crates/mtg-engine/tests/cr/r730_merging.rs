@@ -571,3 +571,32 @@ fn a_flipped_merged_permanent_uses_its_flip_components_alternative_characteristi
     assert!(t.g.obj(lavarunner).has_keyword(KeywordKind::Protection));
     assert!(!t.g.obj(lavarunner).has_keyword(KeywordKind::Haste));
 }
+
+#[test]
+fn a_merged_creatures_power_as_it_leaves_is_the_merged_permanents() {
+    cr!("731.3c", "731.2a", "608.2h");
+    ruling!(
+        "Ravenous Slime",
+        "The exiled creature's last known existence on the battlefield is checked to determine its power."
+    );
+    // Ravenous Slime: "If a creature an opponent controls would die, instead exile it and put a
+    // number of +1/+1 counters equal to that creature's power on this creature." Gemrazer (4/4)
+    // merged with Grizzly Bears (2/2) is one creature: 4 counters with Gemrazer on top, 2 with
+    // it under, and both cards are exiled.
+    for (on_top, power) in [(true, 4), (false, 2)] {
+        let mut t = TestGame::new(2);
+        let slime = t.battlefield(P0, "Ravenous Slime");
+        let bears = t.battlefield(P1, "Grizzly Bears");
+        t.set_step(P1, mtg_engine::turn::Step::PrecombatMain);
+        mutate_gemrazer(&mut t, P1, bears, on_top);
+        assert_eq!(t.obj_now(bears).power(), power);
+        t.set_step(P0, mtg_engine::turn::Step::PrecombatMain);
+        t.lands(P0, "Swamp", 3);
+        let murder = t.hand(P0, "Murder");
+        let creature = t.g.current(bears);
+        t.cast(P0, murder).target(creature).go();
+        t.resolve_all();
+        assert!(t.in_exile("Grizzly Bears") && t.in_exile("Gemrazer"));
+        assert_eq!(t.counters(slime, "+1/+1"), power as u32, "{on_top}");
+    }
+}
