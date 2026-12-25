@@ -1453,6 +1453,73 @@ fn each_card_of_a_merged_creature_returns_with_the_noted_counters() {
 }
 
 #[test]
+fn each_card_of_a_merged_permanent_a_replacement_effect_moved_is_followed() {
+    cr!("731.3c");
+    for on_top in [true, false] {
+        // Cosmic Intervention: "If a permanent you control would be put into a graveyard from
+        // the battlefield this turn, exile it instead. Return it to the battlefield under its
+        // owner's control at the beginning of the next end step."
+        let mut t = TestGame::new(2);
+        t.set_step(P0, Step::PrecombatMain);
+        let bears = t.battlefield(P0, "Grizzly Bears");
+        mutate_gemrazer(&mut t, P0, bears, on_top);
+        play(&mut t, "Cosmic Intervention", &[(ManaType::W, 4)], &[]);
+        t.g.destroy(bears, None);
+        t.settle();
+        assert!(t.in_exile("Grizzly Bears") && t.in_exile("Gemrazer"));
+        t.advance_to(P0, Step::End);
+        t.resolve_all();
+        for card in ["Gemrazer", "Grizzly Bears"] {
+            assert_eq!(t.named_on_battlefield(card).len(), 1, "{card}");
+        }
+
+        // Firestorm Phoenix: "If this creature would die, return it to its owner's hand
+        // instead. Until that player's next turn, that player plays with that card revealed in
+        // their hand and can't play it."
+        let mut t = TestGame::new(2);
+        t.set_step(P0, Step::PrecombatMain);
+        let phoenix = t.battlefield(P0, "Firestorm Phoenix");
+        mutate_gemrazer(&mut t, P0, phoenix, on_top);
+        t.g.destroy(phoenix, None);
+        t.settle();
+        assert_eq!(t.hand_size(P0), 2);
+        t.lands(P0, "Taiga", 7);
+        for card in t.g.player(P0).hand.clone() {
+            let name = t.obj(card).chars.name.clone();
+            assert!(reveal::is_revealed(&t.g, card), "{name}");
+            assert!(t.cast(P0, card).try_go().is_err(), "{name}");
+        }
+        t.advance_to(P1, Step::End);
+        t.advance_to(P0, Step::PrecombatMain);
+        for card in t.g.player(P0).hand.clone() {
+            assert!(!reveal::is_revealed(&t.g, card));
+        }
+    }
+}
+
+#[test]
+fn each_card_of_a_merged_creature_exiled_to_cast_a_permanent_is_exiled_with_it() {
+    cr!("607.2q", "731.3c");
+    // Fear of Abduction: "As an additional cost to cast this spell, exile a creature you
+    // control." / "When this creature leaves the battlefield, put each card exiled with it into
+    // its owner's hand."
+    for on_top in [true, false] {
+        let mut t = TestGame::new(2);
+        t.set_step(P0, Step::PrecombatMain);
+        let bears = t.battlefield(P0, "Grizzly Bears");
+        mutate_gemrazer(&mut t, P0, bears, on_top);
+        t.answer_choose(P0, &[bears.into()]);
+        play(&mut t, "Fear of Abduction", &[(ManaType::W, 6)], &[]);
+        assert!(t.in_exile("Grizzly Bears") && t.in_exile("Gemrazer"));
+        let fear = t.named_on_battlefield("Fear of Abduction")[0];
+        t.g.destroy(fear, None);
+        t.settle();
+        t.resolve_all();
+        assert!(t.in_hand(P0, "Grizzly Bears") && t.in_hand(P0, "Gemrazer"));
+    }
+}
+
+#[test]
 fn a_card_of_a_merged_permanent_taken_at_random_is_that_card_alone() {
     cr!("731.3");
     for on_top in [true, false] {
