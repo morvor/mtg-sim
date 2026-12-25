@@ -271,7 +271,8 @@ fn recipient(
 }
 
 /// What counters are put on: a player, or a permanent ("a creature" is one on the battlefield,
-/// CR 109.2, not a suspended creature card).
+/// CR 109.2, not a suspended creature card). One entering with counters (CR 122.6) is taken as it
+/// would exist there (CR 614.12).
 fn counters_on(
     players: &Option<PlayerFilter>,
     objects: &Option<Filter>,

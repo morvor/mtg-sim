@@ -246,6 +246,40 @@ fn moved_instead(a: &str) -> Option<&str> {
     .then_some(id)
 }
 
+/// What can have kept permanents from being destroyed in the check `m` is about, but moving an
+/// Aura: the removal of all their counters of a kind instead (Dr. McCoy, Surly Surgeon), as the
+/// action "counters X +1/+1 2". Only for a permanent the engine finds such an effect about in the
+/// state before the check, with that many of those counters there, and healed (CR 701.69a) in
+/// the state after it.
+fn counters_instead(rec: &J, m: &Mismatch) -> BTreeSet<String> {
+    let steps = rec["steps"].as_array().into_iter().flatten();
+    let tops: Vec<&J> = steps.filter(|s| s["at"] == "top").collect();
+    let check = m.step.strip_prefix("check ").and_then(|n| n.parse().ok());
+    let Some(before) = check.and_then(|n: usize| n.checked_sub(1)) else {
+        return BTreeSet::new();
+    };
+    let object = |top: usize, id: &J| {
+        let mut objects = tops.get(top)?["state"]["objects"].as_array()?.iter();
+        objects.find(|o| o["id"] == *id)
+    };
+    let about = tops.get(before).map(|t| &t["state"]["counters_instead"]);
+    let about = about.and_then(J::as_array).into_iter().flatten();
+    about
+        .filter_map(|x| {
+            let (id, kind) = (&x[0], x[1].as_str()?);
+            let n = object(before, id)?["counters"][kind].as_u64()?;
+            let healed = object(before + 1, id).is_none_or(|o| o["damage"] == 0);
+            healed.then(|| format!("counters {} {kind} {n}", super::s(id)))
+        })
+        .collect()
+}
+
+/// Permanent and kind of the action "counters X +1/+1 2".
+fn counters_of(a: &str) -> Option<(&str, &str)> {
+    let (what, _) = a.strip_prefix("counters ")?.rsplit_once(' ')?;
+    what.split_once(' ')
+}
+
 /// What replacements the reference doesn't know kept on the battlefield.
 #[derive(Default)]
 struct Kept {
@@ -254,27 +288,30 @@ struct Kept {
     /// The Auras that went instead of permanents the reference regenerated: with those, they
     /// are still on the battlefield in the reference.
     for_regeneration: Vec<String>,
+    /// Whether an Aura went instead of any of them.
+    by_auras: bool,
 }
 
 /// The permanents whose destruction a check replaced by moving an Aura attached to them, one
-/// of `instead` (umbra armor, CR 702.89a; an Emergence Aura), or, if `counters`, by removing
-/// counters from the permanent itself (Dr. McCoy, Surly Surgeon), if that explains the whole
-/// "actions" difference: the reference destroys each permanent, and what was attached to it
-/// becomes unattached (701.3d), or regenerates it, the only replacement it knows (the engine
-/// asked its controller which one applies, 616.1); the engine moves one Aura for each
-/// instead, or takes its counters. The same check may have sent other permanents elsewhere (Kalitas's exile). Any
-/// other difference, such as the Aura staying, another one going or the permanent destroyed
-/// or regenerated as well, isn't explained.
+/// of `instead` (umbra armor, CR 702.89a; an Emergence Aura), or by one of the `counters`
+/// removals ([`counters_instead`]), if that explains the whole "actions" difference: the
+/// reference destroys each permanent, and what was attached to it becomes unattached (701.3d),
+/// or regenerates it, the only replacement it knows (the engine asked its controller which one
+/// applies, 616.1); the engine moves one Aura for each instead, or removes its counters. The
+/// same check may have sent other permanents elsewhere (Kalitas's exile), and removed +1/+1 and
+/// -1/-1 counters from one of these (704.5q). Any other difference, such as the Aura staying,
+/// another one going or the permanent destroyed or regenerated as well, isn't explained.
 fn kept_by_replacement(
     m: &Mismatch,
     on: &Attached,
     instead: &BTreeSet<String>,
-    counters: bool,
+    counters: &BTreeSet<String>,
 ) -> Option<Kept> {
     if m.field != "actions" {
         return None;
     }
-    let (mut e, mut r) = (strings(&m.engine), strings(&m.reference));
+    let (all, mut r) = (strings(&m.engine), strings(&m.reference));
+    let mut e = all.clone();
     let same: Vec<String> = e.iter().filter(|a| r.contains(a)).cloned().collect();
     e.retain(|a| !same.contains(a));
     r.retain(|a| !same.contains(a));
@@ -296,27 +333,24 @@ fn kept_by_replacement(
         .iter()
         .filter_map(|a| destroyed(a).or_else(|| regenerated(a)))
         .collect();
-    // Permanents that lost counters instead of being destroyed.
-    let without: BTreeSet<&str> = e
-        .iter()
-        .filter(|_| counters)
-        .filter_map(|a| a.strip_prefix("counters ")?.split(' ').next())
-        .filter(|x| r.iter().any(|a| destroyed(a).as_deref() == Some(x)))
-        .collect();
-    let about_without = |a: &&String| {
-        a.strip_prefix("counters ")
-            .and_then(|x| x.split(' ').next())
-            .is_some_and(|x| without.contains(x))
-    };
     let auras: Vec<&str> = e.iter().filter_map(|a| moved_instead(a)).collect();
+    let by_aura = |h: &str| auras.iter().any(|a| is_on(a, h));
+    // Those that lost their counters instead (with 704.5q, the reference may remove as many).
+    let without: Vec<(&str, &str)> = (all.iter())
+        .filter(|a| counters.contains(*a))
+        .filter_map(|a| counters_of(a))
+        .filter(|(x, _)| kept.iter().any(|h| h == x) && !by_aura(x))
+        .collect();
+    let theirs = |a: &str| counters_of(a).is_some_and(|c| without.contains(&c));
     let explained = !kept.is_empty()
-        && auras.len() + e.iter().filter(about_without).count() == e.len()
-        && auras.len() + without.len() == kept.len()
+        && e.iter().all(|a| moved_instead(a).is_some() || theirs(a))
+        && auras.len() == kept.iter().filter(|h| by_aura(h)).count()
         && auras.iter().all(|a| instead.contains(*a))
-        && (kept.iter()).all(|h| without.contains(h.as_str()) || auras.iter().any(|a| is_on(a, h)))
+        && (kept.iter()).all(|h| by_aura(h) || without.iter().any(|(x, _)| x == h))
         && r.iter().all(|a| {
             destroyed(a).is_some()
                 || regenerated(a).is_some()
+                || theirs(a)
                 || a.strip_prefix("unattach ")
                     .is_some_and(|x| kept.iter().any(|h| is_on(x, h)))
         });
@@ -330,6 +364,7 @@ fn kept_by_replacement(
             })
             .map(|a| a.to_string())
             .collect(),
+        by_auras: !auras.is_empty(),
         permanents: kept,
     })
 }
@@ -506,14 +541,12 @@ pub fn explain(rec: &J, out: &mut Outcome) {
     // that triggered are put down to it only then.
     let lichs_moved = lichs && out.mismatches.iter().any(library_instead_of_graveyard);
     let mut kept = Kept::default();
+    let kept_in = |m: &Mismatch| kept_by_replacement(m, &on, &instead, &counters_instead(rec, m));
     if destroy_repl || umbra {
-        for k in out
-            .mismatches
-            .iter()
-            .filter_map(|m| kept_by_replacement(m, &on, &instead, destroy_repl))
-        {
+        for k in out.mismatches.iter().filter_map(kept_in) {
             kept.permanents.extend(k.permanents);
             kept.for_regeneration.extend(k.for_regeneration);
+            kept.by_auras |= k.by_auras;
         }
     }
     let ms = std::mem::take(&mut out.mismatches);
@@ -534,13 +567,14 @@ pub fn explain(rec: &J, out: &mut Outcome) {
         } else if !multi.is_empty() && only_about(&m, &multi) {
             Some(AURA_EQUIPMENT)
         } else if !kept.permanents.is_empty()
-            && (kept_by_replacement(&m, &on, &instead, destroy_repl).is_some()
+            && (kept_in(&m).is_some()
                 || final_zones_with_kept(&m, &kept, &on)
-                || (!redirect && triggers(&m)))
+                || (!redirect && triggers(&m) && (kept.by_auras || engine_subset(&m))))
         {
             // Abilities that see the Aura go trigger in the engine, those that see the
-            // permanent die in the reference. With a permanent sent elsewhere in the loop
-            // too, only the missing ones are put down to the replacements (below).
+            // permanent die in the reference. With no Aura that went, or with a permanent sent
+            // elsewhere in the loop too (below), only the missing ones are put down to the
+            // replacements.
             Some(if destroy_repl {
                 ZONE_REPLACEMENT
             } else {
@@ -570,6 +604,20 @@ mod tests {
     use std::sync::{Arc, Mutex};
 
     const KALITAS: &str = "Kalitas, Traitor of Ghet";
+    const MCCOY: &str = "Dr. McCoy, Surly Surgeon";
+
+    /// Settles, and returns the record of the settle loop.
+    fn settled(t: &mut TestGame) -> J {
+        let recs: Arc<Mutex<Vec<J>>> = Arc::default();
+        let sink = recs.clone();
+        mtg_engine::settle_export::set_sink(Some(Box::new(move |r| {
+            sink.lock().unwrap().push(r);
+        })));
+        t.settle();
+        mtg_engine::settle_export::set_sink(None);
+        let rec = recs.lock().unwrap().remove(0);
+        rec
+    }
 
     /// The settle loop after lethal damage to P0's Grizzly Bears, enchanted with `auras`, and
     /// to P1's Hill Giant, enchanted with Pacifism, while P0 controls Force of Savagery (an
@@ -595,17 +643,10 @@ mod tests {
             t.g.objects[id.0 as usize].damage = 3;
         }
         t.g.dirty = true;
-        let recs: Arc<Mutex<Vec<J>>> = Arc::default();
-        let sink = recs.clone();
-        mtg_engine::settle_export::set_sink(Some(Box::new(move |r| {
-            sink.lock().unwrap().push(r);
-        })));
-        t.settle();
-        mtg_engine::settle_export::set_sink(None);
+        let rec = settled(&mut t);
         assert!(t.on_battlefield(bears) && !t.on_battlefield(giant));
         let gone = ids[4..].iter().filter(|a| !t.on_battlefield(**a)).count();
         assert_eq!(gone, 1, "one Aura is destroyed instead of the Bears");
-        let rec = recs.lock().unwrap().remove(0);
         (rec, ids)
     }
 
@@ -626,16 +667,9 @@ mod tests {
             t.g.objects[skeletons.0 as usize].damage = 5;
             t.g.dirty = true;
             t.answer(P0, DecisionKind::Replacement, Answer::Index(pick));
-            let recs: Arc<Mutex<Vec<J>>> = Arc::default();
-            let sink = recs.clone();
-            mtg_engine::settle_export::set_sink(Some(Box::new(move |r| {
-                sink.lock().unwrap().push(r);
-            })));
-            t.settle();
-            mtg_engine::settle_export::set_sink(None);
+            let rec = settled(&mut t);
             assert!(t.on_battlefield(skeletons));
             if !t.on_battlefield(aura) {
-                let rec = recs.lock().unwrap().remove(0);
                 return (rec, skeletons, aura);
             }
         }
@@ -781,48 +815,163 @@ mod tests {
         }
     }
 
-    /// "If another creature you control with a +1/+1 counter on it would be destroyed, instead
-    /// remove all damage and all +1/+1 counters from it" (Dr. McCoy): explained only for the
-    /// creature that lost its counters.
-    #[test]
-    fn counters_removed_instead_of_a_destruction_are_explained() {
+    /// The settle loop after lethal damage to P0's Grizzly Bears, with `plus` +1/+1 and `minus`
+    /// -1/-1 counters, and Hill Giant, while P0 controls Dr. McCoy: "If another creature you
+    /// control with a +1/+1 counter on it would be destroyed, instead remove all +1/+1 counters
+    /// from it and all damage already dealt to it is healed." Returns the record and the ids of
+    /// the Bears and the Giant.
+    fn mccoy_loop(plus: u32, minus: u32) -> (J, u32, u32) {
         let mut t = TestGame::new(2);
-        t.battlefield(P0, "Dr. McCoy, Surly Surgeon");
+        let mccoy = t.battlefield(P0, MCCOY);
         let bears = t.battlefield(P0, "Grizzly Bears");
         let giant = t.battlefield(P0, "Hill Giant");
-        t.g.obj_mut(bears).counters.insert("+1/+1".into(), 1);
-        t.g.dirty = true;
+        let theirs = t.battlefield(P1, "Hill Giant");
+        // (He isn't "another creature", nor is P1's one P0 controls.)
+        for (id, kind, n) in [
+            (bears, "+1/+1", plus),
+            (bears, "-1/-1", minus),
+            (mccoy, "+1/+1", 1),
+            (theirs, "+1/+1", 1),
+        ] {
+            if n > 0 {
+                t.g.obj_mut(id).counters.insert(kind.into(), n);
+            }
+        }
         t.g.recompute();
         for id in [bears, giant] {
-            t.g.objects[id.0 as usize].damage = 3;
+            t.g.objects[id.0 as usize].damage = 9;
         }
         t.g.dirty = true;
-        let recs: Arc<Mutex<Vec<J>>> = Arc::default();
-        let sink = recs.clone();
-        mtg_engine::settle_export::set_sink(Some(Box::new(move |r| {
-            sink.lock().unwrap().push(r);
-        })));
-        t.settle();
-        mtg_engine::settle_export::set_sink(None);
+        let rec = settled(&mut t);
         assert!(t.on_battlefield(bears) && !t.on_battlefield(giant));
-        let rec = recs.lock().unwrap().remove(0);
-        let out = explained(&rec);
-        assert!(out.mismatches.is_empty(), "{:?}", out.mismatches);
-        assert!(out.known.iter().any(|(m, _)| m.field == "actions"));
-        assert!(out.known.iter().all(|(_, why)| *why == ZONE_REPLACEMENT));
-        // The Bears kept with their counter, or another creature's counters gone.
-        for other in [None, Some(giant)] {
-            let mut rec = rec.clone();
-            let steps = rec["steps"].as_array_mut().unwrap();
-            let check = steps.iter_mut().find(|s| s["at"] == "check").unwrap();
-            let actions = check["actions"].as_array_mut().unwrap();
-            let at = (actions.iter()).position(|a| a["a"] == "counters").unwrap();
-            match other {
-                None => drop(actions.remove(at)),
-                Some(o) => actions[at]["object"] = json!(o.0),
-            }
+        assert_eq!(t.counters(bears, "+1/+1"), 0);
+        let mut steps = rec["steps"].as_array().unwrap().iter();
+        let top = steps.find(|s| s["at"] == "top").unwrap();
+        assert_eq!(
+            top["state"]["counters_instead"],
+            json!([[bears.0, "+1/+1"]])
+        );
+        (rec, bears.0, giant.0)
+    }
+
+    #[test]
+    fn counters_removed_instead_of_a_destruction_are_explained() {
+        // (With -1/-1 counters, the same check removes as many of both, CR 704.5q.)
+        for (plus, minus) in [(1, 0), (3, 0), (2, 1), (1, 1)] {
+            let (rec, ..) = mccoy_loop(plus, minus);
             let out = explained(&rec);
-            assert!(out.mismatches.iter().any(|m| m.field == "actions"));
+            let what = format!("{plus} and {minus}: {:?}", out.mismatches);
+            assert!(out.mismatches.is_empty(), "{what}");
+            assert!(out.known.iter().any(|(m, _)| m.field == "actions"));
+            assert!(out.known.iter().all(|(_, why)| *why == ZONE_REPLACEMENT));
+        }
+    }
+
+    /// Only that effect explains a creature kept, only with what it does.
+    #[test]
+    fn an_engine_bug_beside_counters_removed_instead_stays_a_disagreement() {
+        let (rec, bears, giant) = mccoy_loop(2, 0);
+        let step = |rec: &mut J, at: &str, n: usize, f: &dyn Fn(&mut J)| {
+            let steps = rec["steps"].as_array_mut().unwrap().iter_mut();
+            f(steps.filter(|s| s["at"] == at).nth(n).unwrap());
+        };
+        let bug = |what: &str, at: &str, n: usize, f: &dyn Fn(&mut J)| {
+            let mut rec = rec.clone();
+            step(&mut rec, at, n, f);
+            let out = explained(&rec);
+            assert!(
+                out.mismatches.iter().any(|m| m.field == "actions"),
+                "{what}, is explained: {:?}",
+                out.known
+            );
+        };
+        // The check did something else to the Bears' counters.
+        let counters = |what: &str, key: &'static str, value: J| {
+            bug(what, "check", 0, &|check: &mut J| {
+                let mut actions = check["actions"].as_array_mut().unwrap().iter_mut();
+                actions.find(|a| a["a"] == "counters").unwrap()[key] = value.clone();
+            });
+        };
+        counters("one counter stays", "amount", json!(1));
+        // (A shield counter replaces only destruction by an effect, CR 122.1c.)
+        counters("a counter of another kind goes", "counter", json!("shield"));
+        counters("another creature's counters go", "object", json!(giant));
+        bug("the counters stay", "check", 0, &|check: &mut J| {
+            let actions = check["actions"].as_array_mut().unwrap();
+            actions.retain(|a| a["a"] != "counters");
+        });
+        bug("the Bears go too", "check", 0, &|check: &mut J| {
+            let actions = check["actions"].as_array_mut().unwrap();
+            actions.push(
+                json!({"a": "move", "object": bears, "new": 999, "from": "battlefield",
+                "to": "graveyard", "cause": "destroy"}),
+            );
+        });
+        bug("the Giant stays", "check", 0, &|check: &mut J| {
+            let actions = check["actions"].as_array_mut().unwrap();
+            actions.retain(|a| a["object"] != giant);
+        });
+        bug("the damage isn't healed", "top", 1, &|top: &mut J| {
+            let mut objects = top["state"]["objects"].as_array_mut().unwrap().iter_mut();
+            objects.find(|o| o["id"] == bears).unwrap()["damage"] = json!(9);
+        });
+        bug("nothing replaces it", "top", 0, &|top: &mut J| {
+            top["state"]["counters_instead"] = json!([]);
+        });
+        // The abilities that saw the Bears die in the reference are explained, not others.
+        let dies = json!([[bears, 0, "when this creature dies, draw a card."]]);
+        for (engine, reference, stays) in
+            [(json!([]), &dies, false), (dies.clone(), &json!([]), true)]
+        {
+            let mut out = super::super::compare_record(&rec);
+            out.mismatches.push(Mismatch {
+                step: "check 1".into(),
+                field: "triggered".into(),
+                engine,
+                reference: reference.clone(),
+            });
+            explain(&rec, &mut out);
+            assert_eq!(!out.mismatches.is_empty(), stays, "{:?}", out.known);
+        }
+    }
+
+    /// Dr. McCoy's effect and another could replace the destruction, whichever its controller
+    /// chose (CR 616.1): regeneration, the only one the reference knows, or umbra armor, with
+    /// CR 704.5q removing as many counters in the same check as Dr. McCoy's effect would.
+    #[test]
+    fn counters_removed_or_another_replacement_chosen_are_explained() {
+        for umbra in [false, true] {
+            // Which of the two options is which isn't the test's business.
+            let mut chosen = BTreeSet::new();
+            for pick in 0..2 {
+                let mut t = TestGame::new(2);
+                t.battlefield(P0, MCCOY);
+                let skeletons = t.battlefield(P0, "Drudge Skeletons");
+                t.g.obj_mut(skeletons).counters.insert("+1/+1".into(), 1);
+                let aura = umbra.then(|| t.battlefield(P0, "Hyena Umbra"));
+                if let Some(aura) = aura {
+                    assert!(t.g.attach(aura, Entity::Object(skeletons)));
+                    t.g.obj_mut(skeletons).counters.insert("-1/-1".into(), 1);
+                    t.g.recompute();
+                } else {
+                    t.battlefield(P0, "Swamp");
+                    t.g.recompute();
+                    t.activate(P0, skeletons, 0, &[]).unwrap();
+                    t.resolve();
+                }
+                t.g.objects[skeletons.0 as usize].damage = 5;
+                t.g.dirty = true;
+                t.answer(P0, DecisionKind::Replacement, Answer::Index(pick));
+                let rec = settled(&mut t);
+                assert!(t.on_battlefield(skeletons));
+                let out = explained(&rec);
+                assert!(out.mismatches.is_empty(), "{umbra}: {:?}", out.mismatches);
+                chosen.insert(match aura {
+                    Some(aura) => t.on_battlefield(aura),
+                    None => t.counters(skeletons, "+1/+1") == 0,
+                });
+            }
+            assert_eq!(chosen.len(), 2, "{umbra}: both were options");
         }
     }
 

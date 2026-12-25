@@ -40,6 +40,7 @@ use crate::game::*;
 use crate::keywords::KeywordKind;
 use crate::mana::{ManaCost, ManaSymbol, ManaType};
 use crate::object::{CastMethod, GameObject, Zone};
+use crate::replacement::ReplEvent;
 use crate::rule_statics::payment::CostOf;
 use crate::types::*;
 use serde_json::{json, Map, Value as J};
@@ -99,8 +100,10 @@ struct Pending {
     hand: Vec<ObjectId>,
     graveyard: Vec<ObjectId>,
     life: i32,
-    /// What effects made of the life paid: how much more (or less) was lost than was paid.
-    life_changed: i32,
+    /// The life paid ([`life_paid`]), and whether an effect replaced losing some of it
+    /// ([`losing_life`]).
+    life_paid: u64,
+    life_replaced: bool,
     /// Mana abilities activated during the payment: (source, ability uid, mana made).
     activated: Vec<(ObjectId, u64, Vec<ManaType>)>,
     /// Mana abilities of the payer's permanents: (source, uid) → index in the record.
@@ -1267,7 +1270,8 @@ fn begin_pending(g: &Game, p: PlayerId, rec: J, index: BTreeMap<(ObjectId, u64),
         hand: g.players[p.idx()].hand.clone(),
         graveyard: g.players[p.idx()].graveyard.clone(),
         life: g.players[p.idx()].life,
-        life_changed: 0,
+        life_paid: 0,
+        life_replaced: false,
         activated: vec![],
         ability_index: index,
     };
@@ -1753,22 +1757,57 @@ pub(crate) fn mana_activated(src: ObjectId, uid: u64, mana: &[ManaType]) {
     });
 }
 
-/// `p` paid `n` life and their life total went from `before` to `after`, which replacement
-/// effects may have changed (Bloodletter of Aclazotz, Enduring Angel): the cost is paid all
-/// the same (CR 118.11).
-pub(crate) fn life_paid(p: PlayerId, n: u32, before: i32, after: i32) {
+/// `p` losing `n` life became `evs`: whether an effect replaced it (Bloodletter of Aclazotz,
+/// Enduring Angel), noted for the payment under way, whose life is lost that way (CR 119.4).
+pub(crate) fn losing_life(p: PlayerId, n: u32, evs: &[ReplEvent]) {
+    if !recording() {
+        return;
+    }
+    let as_it_was = matches!(evs, [ReplEvent::LoseLife { player, amount, .. }]
+        if (*player, *amount) == (p, n));
+    with_rec(|r| {
+        if let Some(pd) = r.pending.as_mut().filter(|pd| pd.payer == p) {
+            pd.life_replaced |= !as_it_was;
+        }
+    });
+}
+
+/// `p` paid `n` life: noted for the payment under way.
+pub(crate) fn life_paid(p: PlayerId, n: u32) {
     if !recording() {
         return;
     }
     with_rec(|r| {
         if let Some(pd) = r.pending.as_mut().filter(|pd| pd.payer == p) {
-            pd.life_changed += before - after - n as i32;
+            pd.life_paid += u64::from(n);
         }
     });
 }
 
-/// Runs `f`, which activates mana abilities on a copy of the game to look ahead, without
-/// noting them for the payment under way.
+/// Runs `pay`, an attempt at the payment under way that's rolled back if it fails
+/// (`Game::pay_total_cost` then pays in another order): what it noted is forgotten with it.
+pub(crate) fn attempt<T, E>(pay: impl FnOnce() -> Result<T, E>) -> Result<T, E> {
+    if !recording() {
+        return pay();
+    }
+    let noted = with_rec(|r| {
+        let pd = r.pending.as_ref()?;
+        Some((pd.activated.len(), pd.life_paid, pd.life_replaced))
+    });
+    let out = pay();
+    if let (Err(_), Some(Some((activated, paid, replaced)))) = (&out, noted) {
+        with_rec(|r| {
+            if let Some(pd) = r.pending.as_mut() {
+                pd.activated.truncate(activated);
+                (pd.life_paid, pd.life_replaced) = (paid, replaced);
+            }
+        });
+    }
+    out
+}
+
+/// Runs `f`, which activates mana abilities or pays life on a copy of the game to look ahead,
+/// without noting them for the payment under way.
 pub(crate) fn untracked<R>(f: impl FnOnce() -> R) -> R {
     if !recording() {
         return f();
@@ -1866,6 +1905,13 @@ fn payment_json(
         })
         .map(|o| oid(*o))
         .collect();
+    // What the life total lost. If an effect replaced losing what was paid, that's no measure of
+    // the payment, which was made all the same (CR 118.11, 119.4): the life paid.
+    let life_lost = if pd.life_replaced {
+        json!(pd.life_paid)
+    } else {
+        json!(i64::from(pd.life) - i64::from(pl.life))
+    };
     let mut j = json!({
         "ok": paid.is_ok(),
         "mana_abilities": activated,
@@ -1877,8 +1923,7 @@ fn payment_json(
         "hand_gone": hand_gone,
         "graveyard_gone": gy_gone,
         "fed_gone": fed_gone,
-        // (The life paid, whatever was lost instead of it, CR 118.11.)
-        "life_lost": pd.life - pl.life - pd.life_changed,
+        "life_lost": life_lost,
         "pool_after": pl.mana_pool.mana.iter().map(|m| mana_type(m.ty)).collect::<Vec<_>>(),
     });
     match paid {
@@ -1942,5 +1987,93 @@ fn write_line(dir: &std::path::Path, line: &J) {
         if let Ok(mut f) = f.lock() {
             let _ = crate::record_file::write_record(&mut *f, line);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::testing::*;
+    use crate::turn::Step;
+
+    /// P1's turn, with Bloodletter of Aclazotz ("If an opponent would lose life during your turn,
+    /// they lose twice that much life instead") if `doubled`.
+    fn game(doubled: bool) -> TestGame {
+        let mut t = TestGame::new(2);
+        t.set_step(P1, Step::PrecombatMain);
+        if doubled {
+            t.battlefield(P1, "Bloodletter of Aclazotz");
+        }
+        t.g.recompute();
+        t
+    }
+
+    /// The life the record of a payment by P0, made by `pay`, says was lost.
+    fn life_lost(t: &mut TestGame, pay: impl FnOnce(&mut Game)) -> J {
+        start();
+        begin_pending(&t.g, P0, json!({}), BTreeMap::new());
+        pay(&mut t.g);
+        paid(&t.g, Err("no payment"), &[]);
+        finish()[0]["engine"]["payment"]["life_lost"].clone()
+    }
+
+    /// Whatever the life total lost is what the record says, unless an effect replaced losing the
+    /// life paid (CR 118.11, 119.4); what another player pays isn't in it.
+    #[test]
+    fn the_life_lost_is_measured_unless_an_effect_replaced_losing_it() {
+        for (doubled, unexplained, lost) in [(false, 0, 5), (false, 1, 6), (true, 0, 5)] {
+            let mut t = game(doubled);
+            let lost_by_record = life_lost(&mut t, |g| {
+                assert!(g.pay_life(P0, 2) && g.pay_life(P0, 3) && g.pay_life(P1, 4));
+                g.players[P0.idx()].life -= unexplained;
+            });
+            assert_eq!(lost_by_record, json!(lost));
+            let life = if doubled { 10 } else { 15 };
+            assert_eq!(t.life(P0), life - unexplained);
+        }
+    }
+
+    /// Whether two payments of life can be made is tried on a copy of the game (CR 119.4).
+    #[test]
+    fn life_paid_on_a_copy_of_the_game_isnt_in_the_record() {
+        let mut t = game(true);
+        let part = |n| CostPart::PayLife(Value::c(n));
+        let cost = Cost {
+            parts: vec![part(2), part(3)],
+            ..Cost::free()
+        };
+        let lost = life_lost(&mut t, |g| {
+            let ctx = Ctx::new(None, P0);
+            assert!(crate::life_totals::life_payments_payable(
+                g, P0, &cost, &ctx
+            ));
+            assert!(g.pay_life(P0, 1));
+        });
+        assert_eq!((lost, t.life(P0)), (json!(1), 18));
+    }
+
+    /// An attempt at a payment that's rolled back leaves nothing in the record.
+    #[test]
+    fn what_a_failed_attempt_noted_is_forgotten() {
+        let mut t = game(true);
+        let (land, uid) = (ObjectId(7), 1);
+        start();
+        begin_pending(&t.g, P0, json!({}), BTreeMap::from([((land, uid), 0)]));
+        for ok in [false, true] {
+            let snapshot = t.g.clone();
+            let done = attempt(|| {
+                mana_activated(land, uid, &[ManaType::B]);
+                assert!(t.g.pay_life(P0, 2));
+                ok.then_some(()).ok_or(())
+            });
+            if done.is_err() {
+                t.g.roll_back(snapshot);
+            }
+        }
+        paid(&t.g, Err("no payment"), &[]);
+        let rec = finish().remove(0);
+        let pay = &rec["engine"]["payment"];
+        assert_eq!((&pay["life_lost"], t.life(P0)), (&json!(2), 16));
+        assert_eq!(pay["mana_abilities"].as_array().unwrap().len(), 1);
     }
 }

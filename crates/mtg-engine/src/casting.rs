@@ -5709,8 +5709,10 @@ impl Game {
             cost.mana.is_some() && cost.parts.iter().any(crate::cost_rules::takes_tapped);
         if takes_tapped && !has_tap_untapped {
             let snapshot = self.clone();
-            return match self.pay_total_cost_ordered(p, cost, src, spend, ctx, BeforeMana::Nothing)
-            {
+            let nothing_first = crate::costs_export::attempt(|| {
+                self.pay_total_cost_ordered(p, cost, src, spend, ctx, BeforeMana::Nothing)
+            });
+            return match nothing_first {
                 Ok(paid) => Ok(paid),
                 Err(_) => {
                     self.roll_back(snapshot);
@@ -5734,7 +5736,10 @@ impl Game {
             return self.pay_total_cost_ordered(p, cost, src, spend, ctx, BeforeMana::Nothing);
         }
         let snapshot = self.clone();
-        match self.pay_total_cost_ordered(p, cost, src, spend, ctx, BeforeMana::Nothing) {
+        let nothing_first = crate::costs_export::attempt(|| {
+            self.pay_total_cost_ordered(p, cost, src, spend, ctx, BeforeMana::Nothing)
+        });
+        match nothing_first {
             Ok(paid) => Ok(paid),
             Err(_) => {
                 self.roll_back(snapshot);

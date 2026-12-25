@@ -121,6 +121,7 @@ fn countersculpt_counters_a_spell_and_empowers_jace() {
     assert_eq!(t.graveyard_size(P1), 2);
     assert_eq!(t.counters(jace[0], "loyalty"), 2);
     t.resolve_all();
+    assert_eq!(t.graveyard_size(P0), 3);
     assert_eq!(jaces(&t, P0), jace);
     assert_eq!(t.counters(jace[0], "loyalty"), 2);
 }
