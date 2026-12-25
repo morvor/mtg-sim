@@ -409,21 +409,11 @@ impl Renderer<'_> {
         Some((format!("that nonland card gains {r}"), 1))
     }
 
-    /// "Create a copy of ~. ... Activate only if ~ is exiled.": an ability of a card in
-    /// exile that copies the card itself says where it functions (CR 113.6b).
-    pub(crate) fn activated_only_if_exiled(&self, a: &ActivatedAbility) -> bool {
-        let first = match &a.body.effect {
-            Effect::Seq(v) => v.first(),
-            e => Some(e),
-        };
-        a.zone == FunctionZone::Exile
-            && matches!(
-                first,
-                Some(Effect::CopyCard {
-                    what: Sel::This,
-                    named: None,
-                })
-            )
+    /// "Activate only if ~ is exiled.": an ability of a card in exile says where it
+    /// functions (CR 113.6b), unless its effect ("put ~ from exile onto the battlefield") or
+    /// its condition ("only if ~ is suspended") does.
+    pub(crate) fn activated_only_if_exiled(&self, a: &ActivatedAbility, body: &str) -> bool {
+        a.zone == FunctionZone::Exile && a.condition.is_none() && !body.contains("from exile")
     }
 
     /// "Once during each of your turns, you may play a permanent card you own from outside

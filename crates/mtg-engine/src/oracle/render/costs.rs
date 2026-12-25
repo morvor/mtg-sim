@@ -700,7 +700,7 @@ impl Renderer<'_> {
         if forecast && matches!(a.timing, ActivationTiming::YourUpkeep) {
             restr.retain(|r| r != "during your upkeep");
         }
-        if self.activated_only_if_exiled(a) {
+        if self.activated_only_if_exiled(a, &body) {
             restr.push("if ~ is exiled".into());
         }
         match a.max_per_turn {

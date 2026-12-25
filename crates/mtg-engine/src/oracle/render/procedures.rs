@@ -169,6 +169,14 @@ impl Renderer<'_> {
             }
             // Worded with the copy effect it belongs to.
             Procedure::CopyEffectLasts(_) => return None,
+            // "Those permanents", "that player milled this way": what an earlier
+            // instruction was about.
+            Procedure::OpponentForEach { what, .. } if !matches!(what, Sel::Var(vars::IT)) => {
+                return None
+            }
+            Procedure::CastOneOfEachPlayers { from } if !matches!(from, Sel::Var(vars::IT)) => {
+                return None
+            }
             Procedure::OpponentForEach { gain_control, .. } => {
                 let mut s = "for each of those permanents, choose a different opponent".to_string();
                 if *gain_control {

@@ -160,7 +160,7 @@ fn choose_a_player(l: &str, b: &mut Builder) -> Option<Effect> {
         }
         // "choose an opponent with the highest number" after numbers were chosen (Itazura,
         // Lingering Wick): any of them tied for it; "that much" is that number.
-        "with the highest number" => {
+        "with the highest number" if super::choice_grammar_secret_numbers::numbers_are_chosen() => {
             b.named.push((HIGHEST_NUMBER_CHOSEN.into(), Sel::None));
             Some(PlayerFilter::ChoseNumber(
                 Cmp::Eq,

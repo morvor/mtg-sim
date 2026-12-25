@@ -19,7 +19,7 @@
 //!   ..." (Shai-Hulud): one search for that many cards.
 
 use super::choice_grammar_players::{CHOSEN_PLAYER, HIGHEST_NUMBER_CHOSEN};
-use super::oracle_hardening_referents::is_no_player_referent;
+use super::oracle_hardening_referents::{is_no_player_referent, no_player_referent};
 use super::{AbilityPattern, EffectPattern, FollowupPattern};
 use crate::ability::*;
 use crate::choices::HIGHEST_NUMBER;
@@ -68,7 +68,7 @@ fn append(prev: &mut Effect, e: Effect) {
 fn owner_draws_then_shuffles(l: &str, b: &mut Builder) -> Option<Effect> {
     let r = end(l).strip_prefix("the owner of ")?;
     let (spec, tail) = parse_target(r)?;
-    if !matches!(spec.max, Value::Const(1)) {
+    if !matches!(spec.max, Value::Const(1)) || !matches!(spec.what, TargetKind::Object(_)) {
         return None;
     }
     let (n, tail) = parse_number(tail.trim_start().strip_prefix("draws ")?)?;
@@ -123,14 +123,31 @@ fn you_put_and_lose(l: &str, b: &mut Builder) -> Option<Effect> {
 
 inventory::submit! { EffectPattern { name: "libraries 7: you put [a card] onto the battlefield and lose life equal to", priority: 90, parse: you_put_and_lose } }
 
-/// "you may pay that much life" (the life the trigger event is about): "if you do" is
-/// whether it was paid (CR 118.12, 119.4).
+/// "you may pay that much life" (the life or damage the trigger event is about, with no
+/// instruction before it that could give another amount): "if you do" is whether it was
+/// paid (CR 118.12, 119.4).
 fn may_pay_that_much_life(l: &str, b: &mut Builder) -> Option<Effect> {
-    (b.in_trigger && end(l) == "you may pay that much life").then(|| Effect::PayOptional {
-        who: PlayerRef::You,
-        cost: Cost::free().with(CostPart::PayLife(Value::EventAmount)),
-        then: Box::new(Effect::Noop),
-        otherwise: Box::new(Effect::Noop),
+    const PAY: &str = "you may pay that much life";
+    const AMOUNTS: [&str; 5] = [
+        "gain life",
+        "gains life",
+        "lose life",
+        "loses life",
+        "damage",
+    ];
+    let first = |b: &Builder| {
+        b.sentences == 0
+            && crate::oracle::raw_text()
+                .to_lowercase()
+                .contains(&format!(", {PAY}"))
+    };
+    (end(l) == PAY && super::value_results::triggers_on(b, &AMOUNTS) && first(b)).then(|| {
+        Effect::PayOptional {
+            who: PlayerRef::You,
+            cost: Cost::free().with(CostPart::PayLife(Value::EventAmount)),
+            then: Box::new(Effect::Noop),
+            otherwise: Box::new(Effect::Noop),
+        }
     })
 }
 
@@ -241,18 +258,13 @@ fn that_player_of_target_spell(l: &str, b: &mut Builder) -> Option<Effect> {
     if !is_no_player_referent(&b.it_player) || b.in_trigger {
         return None;
     }
-    let TargetKind::Spell(f) = &b.targets.get(n as usize)?.what else {
-        return None;
-    };
-    // The only player named is the one who controls the spell.
-    let names_controller = |f: &Filter| match f {
-        Filter::ControlledBy(PlayerRel::Opponent) => true,
-        Filter::And(v) => v
-            .iter()
-            .any(|f| matches!(f, Filter::ControlledBy(PlayerRel::Opponent))),
-        _ => false,
-    };
-    if !names_controller(f) {
+    // The only player named is the one who controls the only spell ("target spell an
+    // opponent controls that targets a player" names two).
+    let spec = b.targets.get(n as usize)?;
+    if !matches!(spec.what, TargetKind::Spell(_))
+        || !matches!(spec.max, Value::Const(1))
+        || !spec.text.ends_with(" spell an opponent controls")
+    {
         return None;
     }
     let e = attempt(b, |b| parse_clause(&format!("its controller may {r}"), b))?;
@@ -261,6 +273,9 @@ fn that_player_of_target_spell(l: &str, b: &mut Builder) -> Option<Effect> {
 }
 
 inventory::submit! { EffectPattern { name: "libraries 7: that player (the controller of the target spell) may", priority: 90, parse: that_player_of_target_spell } }
+
+/// What marks, in the raw text an ability is compiled from, that it works in exile.
+const ONLY_IF_EXILED: &str = "only if ~ is exiled.";
 
 /// "[Cost]: Create a copy of ~. You may cast the copy. Activate only during your turn and
 /// only if ~ is exiled.": the ability says where it functions (CR 113.6b), so it's
@@ -276,7 +291,8 @@ fn activate_only_if_exiled(block: &str, ctx: &CompileContext) -> Option<Vec<Abil
     ]
     .iter()
     .find_map(|(s, with)| t.strip_suffix(s).map(|r| format!("{r}{with}")))?;
-    let mut abilities = crate::oracle::parse_ability(&rest, ctx)?;
+    let mut abilities =
+        crate::oracle::with_raw_text(t, || crate::oracle::parse_ability(&rest, ctx))?;
     if abilities.len() != 1 {
         return None;
     }
@@ -284,6 +300,19 @@ fn activate_only_if_exiled(block: &str, ctx: &CompileContext) -> Option<Vec<Abil
     let AbilityKind::Activated(act) = &a.kind else {
         return None;
     };
+    // A card in exile can't be tapped, sacrificed, discarded or exiled to pay a cost.
+    let payable = |p: &CostPart| {
+        matches!(
+            p,
+            CostPart::PayLife(_)
+                | CostPart::Exile { .. }
+                | CostPart::Discard { .. }
+                | CostPart::Sacrifice { .. }
+        )
+    };
+    if !act.cost.parts.iter().all(payable) {
+        return None;
+    }
     let mut act = act.clone();
     act.zone = FunctionZone::Exile;
     Some(vec![AbilityDef::new(AbilityKind::Activated(act), t)])
@@ -291,9 +320,10 @@ fn activate_only_if_exiled(block: &str, ctx: &CompileContext) -> Option<Vec<Abil
 
 inventory::submit! { AbilityPattern { name: "libraries 7: activate only if ~ is exiled", priority: 40, parse: activate_only_if_exiled } }
 
-/// "create a copy of ~" (the card itself, where it is, CR 707.12).
+/// "create a copy of ~" in an ability that works in exile (see [`activate_only_if_exiled`]):
+/// the card itself, copied where it is (CR 707.12).
 fn copy_of_this_card(l: &str, b: &mut Builder) -> Option<Effect> {
-    if end(l) != "create a copy of ~" {
+    if end(l) != "create a copy of ~" || !crate::oracle::raw_text().ends_with(ONLY_IF_EXILED) {
         return None;
     }
     b.it = Sel::Var(vars::CREATED);
@@ -311,8 +341,19 @@ fn exiled_card_gains(l: &str, prev: &mut Effect, b: &mut Builder) -> bool {
     let Some(r) = l.strip_prefix("that nonland card gains ") else {
         return false;
     };
-    // The card exiled last (see `r406_exile_until`), which "it" means.
-    if !matches!(b.it, Sel::Var(_)) {
+    // The card one player's cards were exiled until (see `r406_exile_until`), which "it"
+    // means.
+    let nonland = |f: &Filter| {
+        let not_land = Filter::not(Filter::Type(CardType::Land));
+        format!("{f:?}").contains(&format!("{not_land:?}"))
+    };
+    let exiled = |d: &Destination| d.zone == ZoneKind::Exile;
+    let one_was_found = matches!(
+        last(prev),
+        Effect::RevealUntil { who: PlayerRef::You | PlayerRef::Target(_), filter, found_to, rest_to }
+            if nonland(filter) && exiled(found_to) && exiled(rest_to)
+    );
+    if !one_was_found || !matches!(b.it, Sel::Var(vars::IT)) {
         return false;
     }
     let Some(e) = attempt(b, |b| {
@@ -376,8 +417,16 @@ fn top_then_exile<'a>(r: &'a str, whose: &str, verb: &str) -> Option<(Value, &'a
     Some((n, x))
 }
 
-/// "target opponent looks at the top card of your library, then exiles it face down".
+/// "target opponent looks at the top card of your library, then exiles it face down", in a
+/// text that says who may play each of the cards exiled: another sentence about "cards
+/// exiled this way" would mean both players' cards, which only [`EACH_PLAYS`] keeps apart.
 fn opponent_looks_and_exiles(l: &str, b: &mut Builder) -> Option<Effect> {
+    if !crate::oracle::raw_text()
+        .to_lowercase()
+        .contains(EACH_PLAYS)
+    {
+        return None;
+    }
     let (spec, tail) = parse_target(end(l))?;
     if !matches!(spec.what, TargetKind::Player(_)) || spec.fixed_min() != Some(1) {
         return None;
@@ -418,6 +467,8 @@ fn exiler_of(e: &Effect, var: Var) -> Option<PlayerRef> {
         .or_else(|| v.iter().find_map(|e| exiler_of(e, var)))
 }
 
+const EACH_PLAYS: &str = "for each card exiled this way, the player who exiled it may play it for as long as it remains exiled";
+
 /// "You look at the top two cards of their library, then exile them face down." after the
 /// opponent did the same, and "For each card exiled this way, the player who exiled it may
 /// play it for as long as it remains exiled.": each player's permission is for the cards
@@ -441,8 +492,7 @@ fn each_exiled_and_plays(l: &str, prev: &mut Effect, b: &mut Builder) -> bool {
         b.it = Sel::Var(EXILED_BY_SECOND);
         return true;
     }
-    if l != "for each card exiled this way, the player who exiled it may play it for as long as it remains exiled"
-    {
+    if l != EACH_PLAYS {
         return false;
     }
     let Some(second) = exiler_of(prev, EXILED_BY_SECOND) else {
@@ -466,14 +516,31 @@ fn each_exiled_and_plays(l: &str, prev: &mut Effect, b: &mut Builder) -> bool {
 
 inventory::submit! { FollowupPattern { name: "libraries 7: each player exiles cards face down and may play those they exiled", priority: 60, apply: each_exiled_and_plays } }
 
+const DIFFERENT_OPPONENT: &str = "for each of those permanents, choose a different opponent";
+
+/// Whether "those permanents" are ones the sentence before put onto the battlefield (one
+/// about goading them may come between).
+fn were_put_onto_the_battlefield() -> bool {
+    let text = crate::oracle::raw_text().to_lowercase();
+    let Some((before, _)) = text.split_once(DIFFERENT_OPPONENT) else {
+        return false;
+    };
+    let before = before.trim_end();
+    let before = before
+        .strip_suffix("they're goaded for the rest of the game.")
+        .unwrap_or(before)
+        .trim_end_matches(['.', ' ']);
+    let put = before.rsplit(". ").next().unwrap_or(before);
+    put.contains("onto the battlefield") || put.contains("to the battlefield")
+}
+
 /// "For each of those permanents, choose a different opponent. Each opponent gains control
 /// of the permanent for which they were chosen.": two sentences about one procedure
 /// ([`Procedure::OpponentForEach`]); the first alone does nothing yet.
 fn different_opponent_for_each(l: &str, prev: &mut Effect, b: &mut Builder) -> bool {
     match end(l) {
-        "for each of those permanents, choose a different opponent" => {
-            // The permanents an earlier instruction put onto the battlefield.
-            if !matches!(b.it, Sel::Var(vars::IT)) {
+        DIFFERENT_OPPONENT => {
+            if !matches!(b.it, Sel::Var(vars::IT)) || !were_put_onto_the_battlefield() {
                 return false;
             }
             append(
@@ -521,11 +588,16 @@ fn exile_top_of_target_players(l: &str, b: &mut Builder) -> Option<Effect> {
     };
     let phrase = r.strip_suffix("' libraries")?;
     let (spec, tail) = parse_target(phrase)?;
-    if !tail.trim().is_empty() || !matches!(spec.what, TargetKind::Player(_)) {
+    if !tail.trim().is_empty()
+        || !matches!(spec.what, TargetKind::Player(_))
+        || matches!(spec.max, Value::Const(1))
+    {
         return None;
     }
     let slot = b.add_target(spec, phrase);
     b.it = Sel::Var(vars::IT);
+    // "That player" is none of them in particular.
+    b.it_player = no_player_referent();
     Some(Effect::Exile {
         what: Sel::TopOfLibrary(PlayerRef::Target(slot), n),
         face_down: false,
@@ -548,13 +620,17 @@ fn search_for_each_controller(l: &str, prev: &mut Effect, b: &mut Builder) -> bo
     else {
         return false;
     };
+    // One instruction, the only one before, destroyed them all, and the sentence only has
+    // you search (what is done with the cards found comes after it, once).
     if !matches!(
-        last(prev),
+        prev,
         Effect::Destroy {
             what: Sel::All(_),
             ..
         }
-    ) || !r.starts_with("search your library for ")
+    ) || b.sentences != 1
+        || !r.starts_with("search your library for ")
+        || r.contains(',')
     {
         return false;
     }
@@ -566,19 +642,25 @@ fn search_for_each_controller(l: &str, prev: &mut Effect, b: &mut Builder) -> bo
         Filter::and(vec![f, Filter::ControlledBy(PlayerRel::Iterated)]),
     ))));
     let Some(search) = attempt(b, |b| {
-        // (Cards with a stated quality needn't all be found, CR 701.23b.)
         let mut e = parse_clause(r, b)?;
-        let count = match &mut e {
-            Effect::Search { count, .. } => count,
-            Effect::SearchCards(spec) => match spec.parts.as_mut_slice() {
-                [one] => {
-                    one.up_to = true;
-                    &mut one.count
-                }
-                _ => return None,
-            },
-            _ => return None,
+        let Effect::SearchCards(spec) = &mut e else {
+            return None;
         };
+        let [SearchPart {
+            filter,
+            count,
+            up_to,
+            ..
+        }] = spec.parts.as_mut_slice()
+        else {
+            return None;
+        };
+        // Cards with a stated quality needn't all be found (CR 701.23b); plain cards must
+        // be (CR 701.23d).
+        if matches!(filter, Filter::Card | Filter::Any) {
+            return None;
+        }
+        *up_to = true;
         if !matches!(count, Value::Const(1)) {
             return None;
         }

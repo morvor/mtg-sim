@@ -6,18 +6,47 @@
 use crate::ability::*;
 
 /// Replaces the event amount in a step trigger's body with the amount its "one or more"
-/// intervening condition counts. Leaves other triggers and conditions alone.
+/// intervening condition counts. Leaves other triggers alone. `None` if the body still uses
+/// an event amount: "that much" is then an amount of another instruction, which wasn't
+/// understood ("Choose an opponent with the highest number. They lose that much life.").
 pub(crate) fn that_much_of_condition(
     body: &mut Body,
     trigger: &TriggerCond,
     intervening: Option<&Condition>,
     eff: &str,
-) {
+) -> Option<()> {
     if !matches!(trigger, TriggerCond::BeginningOf { .. })
         || !(eff.contains("that much") || eff.contains("that many"))
     {
-        return;
+        return Some(());
     }
+    of_condition(body, intervening);
+    let effect = serde_json::to_value(&body.effect).ok()?;
+    let amount = serde_json::to_value(Value::EventAmount).ok()?;
+    (!uses(&effect, &amount)).then_some(())
+}
+
+/// Whether `v` uses `amount` itself, not in something with an event of its own (an ability,
+/// a delayed or reflexive trigger, a replacement effect).
+fn uses(v: &serde_json::Value, amount: &serde_json::Value) -> bool {
+    use serde_json::Value as J;
+    const OWN_EVENT: [&str; 4] = [
+        "AddAbility",
+        "AddReplacement",
+        "DelayedTrigger",
+        "Reflexive",
+    ];
+    v == amount
+        || match v {
+            J::Object(m) => m
+                .iter()
+                .any(|(k, x)| !OWN_EVENT.contains(&k.as_str()) && uses(x, amount)),
+            J::Array(a) => a.iter().any(|x| uses(x, amount)),
+            _ => false,
+        }
+}
+
+fn of_condition(body: &mut Body, intervening: Option<&Condition>) {
     let Some(Condition::Compare(counted, cmp, Value::Const(n))) = intervening else {
         return;
     };
