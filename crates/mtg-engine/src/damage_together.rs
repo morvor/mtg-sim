@@ -221,7 +221,7 @@ pub struct Round {
     /// applied to what the recipient is dealt.
     redirections: bool,
     /// Whether an effect on damage of a certain amount could apply to what redirections and
-    /// others make of it.
+    /// others make of it ([`Game::amounts_count`]).
     amounts: bool,
     /// Whether a "you may" was done.
     answers: Vec<(Application, bool)>,
@@ -345,6 +345,14 @@ fn counts_applications(g: &Game, c: &Candidate, damage: u32) -> bool {
         }
 }
 
+/// Whether all `c` does is prevent any damage it's applied to (and remove a shield counter, one for
+/// all of it).
+fn prevents_all(c: &Candidate) -> bool {
+    matches!(c.def.action, ReplacementAction::Prevent)
+        && !crate::prevention::about_an_amount(&c.def.event)
+        || crate::counter_rules::is_shield_prevention(&c.key)
+}
+
 /// Damage that would be dealt to a recipient instead of something else.
 struct Arriving {
     /// The effect that has it so.
@@ -453,9 +461,11 @@ pub(crate) fn offer(
         if own.is_empty() {
             return None;
         }
-        // The others may, if it matters.
+        // The others may, if it matters. (What prevents all of the damage prevents what's dealt
+        // there instead later, too.)
         let matters = |(c, a): &(Candidate, Application)| {
-            !round.was_used(a) && (round.amounts || counts_applications(g, c, damage))
+            let amounts = round.amounts && !prevents_all(c);
+            !round.was_used(a) && (amounts || counts_applications(g, c, damage))
         };
         for x in arriving {
             let waits = |own: &(Candidate, Application)| {
@@ -653,7 +663,8 @@ impl Game {
         let effects: Vec<&ReplacementDef> = statics.chain(lasting).collect();
         let any_redirections = effects.iter().any(|d| redirects(d));
         let amounts = any_redirections
-            && (effects.iter()).any(|d| crate::prevention::about_an_amount(&d.event));
+            && (effects.iter()).any(|d| crate::prevention::about_an_amount(&d.event))
+            && self.amounts_count(&open);
         // Damage no effect applies to as it is may yet be dealt together with more: with what its
         // source would deal to something else, but deals to the same recipient instead. That
         // matters to an effect on damage of a certain amount.
@@ -860,6 +871,34 @@ impl Game {
                 if let Some(there) = there.filter(|ev| !recipients.contains(&target_of(ev))) {
                     recipients.push(target_of(&there));
                     next.push((there, [&applied[..], &[c.key]].concat()));
+                }
+            }
+        }
+        false
+    }
+
+    /// Whether an effect on damage of a certain amount could apply to that of `parts`, as it is or
+    /// dealt to something else instead, if it were of that amount (not Callous Giant's, about what
+    /// it's dealt itself, if it isn't dealt any).
+    fn amounts_count(&self, parts: &[Part]) -> bool {
+        let mut seen: Vec<(ObjectId, Entity)> = Vec::new();
+        let mut next: Vec<ReplEvent> = parts.iter().map(|p| p.ev.clone()).collect();
+        while let Some(ev) = next.pop() {
+            match who_to_what(&ev) {
+                Some(this) if !seen.contains(&this) => seen.push(this),
+                _ => continue,
+            }
+            // ("3 or less", "4 or more".)
+            for n in [1, 1_000_000] {
+                let mut ev = ev.clone();
+                if let ReplEvent::Damage { amount, .. } = &mut ev {
+                    *amount = n;
+                }
+                for c in self.damage_effects(&ev, &[]) {
+                    if crate::prevention::about_an_amount(&c.def.event) {
+                        return true;
+                    }
+                    next.extend(redirected(self, &c, &ev));
                 }
             }
         }

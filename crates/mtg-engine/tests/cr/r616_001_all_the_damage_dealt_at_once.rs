@@ -600,6 +600,58 @@ fn a_shield_counters_prevention_is_for_all_the_damage() {
     }
 }
 
+/// A shield counter prevents what's dealt to its permanent instead of something else too, one
+/// counter for all of it, so it isn't asked whether that comes first. Nor is it because of an
+/// effect on damage of a certain amount that has nothing to do with this damage: Forethought
+/// Amulet's is about what instants and sorceries deal its controller, Callous Giant's about what
+/// that Giant is dealt.
+#[test]
+fn whether_a_redirection_comes_first_is_asked_only_if_it_matters() {
+    cr!("122.1c", "614.9", "616.1", "616.1f");
+    interp!("effects-on-damage-that-would-be-dealt-apply-once-for-all-of-it");
+    const PALISADE: &str = "Palisade Giant";
+    const FURNACE: &str = "Furnace of Rath";
+    let others = ["Forethought Amulet", "Callous Giant", "Divine Presence"];
+    supported(&[&[PALISADE, FURNACE], &others[..]].concat());
+    for other in [None].into_iter().chain(others.map(Some)) {
+        let mut t = TestGame::new(2);
+        let giant = t.battlefield(P0, PALISADE);
+        t.g.add_counters(giant.into(), "shield", 2, None);
+        if let Some(other) = other {
+            t.battlefield(P1, other);
+        }
+        let [a, b] = ["Goblin Piker", "Hill Giant"].map(|c| t.battlefield(P1, c));
+        let from = t.asked().len();
+        let batch = vec![(a, giant.into(), 3), (b, P0.into(), 3)];
+        t.g.deal_damage_batch(batch, false);
+        t.g.settle();
+        assert_eq!(replacement_choices(&t, from), vec![], "{other:?}");
+        assert_eq!(dealt_to(&t, giant), vec![], "{other:?}");
+        assert_eq!(
+            (t.life(P0), t.counters(giant, "shield")),
+            (20, 1),
+            "{other:?}"
+        );
+    }
+    // Twice what one source deals the Giant and P0, whichever way: only which effect comes first
+    // for what P0 would be dealt is asked.
+    for other in [None, Some("Forethought Amulet"), Some("Callous Giant")] {
+        let mut t = TestGame::new(2);
+        let giant = t.battlefield(P0, PALISADE);
+        t.battlefield(P1, FURNACE);
+        if let Some(other) = other {
+            t.battlefield(P1, other);
+        }
+        let a = t.battlefield(P1, "Goblin Piker");
+        let from = t.asked().len();
+        picks(&mut t, P0, &[PALISADE]);
+        t.g.deal_damage_batch(vec![(a, giant.into(), 1), (a, P0.into(), 2)], false);
+        assert_eq!(replacement_choices(&t, from).len(), 1, "{other:?}");
+        let dealt: u32 = dealt_to(&t, giant).iter().map(|d| d.1).sum();
+        assert_eq!((t.life(P0), dealt), (20, 6), "{other:?}");
+    }
+}
+
 /// What a shield leaves of several sources' damage is still dealt at once: Phytohydra's effect
 /// applies to it once, and Hardened Scales adds one counter.
 #[test]

@@ -621,6 +621,7 @@ fn the_sides_agree_on_damage_from_several_sources() {
         "vigor_and_argothian_treefolk_for_the_second_blockers_damage",
         "vigor_and_argothian_treefolk_for_the_first_blockers_damage",
         "earthquake_with_effects_on_each_recipients_damage",
+        "a_shield_counter_on_palisade_giant_beside_effects_on_amounts",
     ] {
         agrees(name);
     }

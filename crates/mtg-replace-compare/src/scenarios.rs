@@ -2884,6 +2884,17 @@ pub fn all() -> Vec<Scenario> {
             run: |t| shielded_palisade_giant_and_adamantoise(t, &[1, 1]),
         },
         Scenario {
+            name: "a_shield_counter_on_palisade_giant_beside_effects_on_amounts",
+            mirrors: "CR 122.1c: all the damage to a permanent, redirected there or not",
+            run: |t| {
+                let giant = t.battlefield(P0, "Palisade Giant");
+                put(t, giant, "shield", 2);
+                t.battlefield(P1, "Divine Presence");
+                let [a, b] = ["Goblin Piker", "Hill Giant"].map(|c| t.battlefield(P1, c));
+                t.g.deal_damage_batch(vec![(a, o(giant), 3), (b, pl(P0), 3)], false);
+            },
+        },
+        Scenario {
             name: "vigor_and_argothian_treefolk_for_the_second_blockers_damage",
             mirrors: "reading 32: an effect on some of the damage to a creature, not on the first event",
             run: |t| damage_to_a_treefolk_beside_vigor(t, &["Grizzly Bears", "Memnite"], 1),
