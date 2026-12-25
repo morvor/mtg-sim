@@ -87,6 +87,9 @@ fn an_order_dependent_board_is_reported() {
         });
     }
     assert!(layer_order::check(&t.g, 1, 1).is_err());
+    // (No game has such a board: it isn't one to record for the layer reference, `layers-diff`.)
+    t.g.effects.clear();
+    t.g.dirty = true;
 }
 
 #[test]

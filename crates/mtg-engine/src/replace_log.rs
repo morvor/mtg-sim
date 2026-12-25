@@ -131,6 +131,8 @@ pub struct ObjSnap {
     pub token: bool,
     pub types: Vec<String>,
     pub subtypes: Vec<String>,
+    /// It's every creature type, which `subtypes` doesn't list (changeling, Maskwood Nexus).
+    pub every_creature_type: bool,
     pub colors: Vec<String>,
     pub keywords: Vec<String>,
     /// Its total toxic value (CR 702.164b).
@@ -1323,6 +1325,8 @@ pub fn obj_snap(g: &Game, id: ObjectId) -> ObjSnap {
         token: matches!(o.kind, crate::object::ObjKind::Token),
         types: c.card_types.iter().map(lower).collect(),
         subtypes: c.subtypes.iter().map(|s| s.to_string()).collect(),
+        every_creature_type: c.all_creature_types
+            && (c.is(CardType::Creature) || c.is(CardType::Kindred)),
         colors: c.colors.iter().map(lower).collect(),
         keywords,
         toxic: crate::keyword_impls::total_toxic_value(g, id),

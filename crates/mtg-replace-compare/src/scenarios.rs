@@ -12,7 +12,7 @@ use mtg_engine::replace_log::{capture, Record};
 use mtg_engine::replacement::{EtbInfo, MoveEv};
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
-use mtg_engine::types::{counters, Color};
+use mtg_engine::types::{counters, subtype_lists, Color};
 use mtg_engine::*;
 
 pub struct Scenario {
@@ -1072,6 +1072,23 @@ pub fn all() -> Vec<Scenario> {
                 let bear = t.battlefield(P1, "Grizzly Bears");
                 t.answer_yes(P0, true);
                 t.answer_choose(P0, &[o(bear)]);
+                cast(t, P0, "Clone", "Island", 4, &[]);
+            },
+        },
+        Scenario {
+            // The Clone it's a copy of first lends it its own ability (CR 707.5, 707.9e), an
+            // effect that isn't the one already applied (614.5).
+            name: "clone_copies_a_clone_and_then_a_bear",
+            mirrors: "cards_enter::clone_gets_the_copied_creatures_as_enters_abilities",
+            run: |t| {
+                // (It keeps the first Clone, which copied nothing, alive.)
+                t.battlefield(P1, "Glorious Anthem");
+                let bear = t.battlefield(P1, "Grizzly Bears");
+                let clone = t.battlefield(P1, "Clone");
+                for x in [clone, bear] {
+                    t.answer_yes(P0, true);
+                    t.answer_choose(P0, &[o(x)]);
+                }
                 cast(t, P0, "Clone", "Island", 4, &[]);
             },
         },
@@ -2425,6 +2442,21 @@ pub fn all() -> Vec<Scenario> {
                 let mamba = t.battlefield(P0, "Blight Mamba");
                 let chorus = t.battlefield(P0, "Crawling Chorus");
                 t.attack(&[(mamba, pl(P1)), (chorus, pl(P1))], &[]);
+            },
+        },
+        Scenario {
+            name: "circle_of_solace_and_a_creature_of_every_type",
+            mirrors: "(a source of the chosen type because it's every creature type)",
+            run: |t| {
+                t.battlefield(P0, "Maskwood Nexus");
+                let bear = t.battlefield(P0, "Grizzly Bears");
+                let goblin = subtype_lists().creature.iter().position(|c| c == "Goblin");
+                t.answer(P1, DecisionKind::Option, Answer::Index(goblin.unwrap_or(0)));
+                let circle = t.enter(P1, "Circle of Solace");
+                t.lands(P1, "Plains", 2);
+                let _ = t.activate(P1, circle, 0, &[]);
+                t.resolve();
+                t.attack(&[(bear, pl(P1))], &[]);
             },
         },
         Scenario {

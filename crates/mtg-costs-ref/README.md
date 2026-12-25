@@ -423,10 +423,10 @@ filters), and the alternative and additional costs become the card's own. The co
   listed last for this crate, which goes through them in order: it may be tapped for mana
   first.)
 
-Resources this crate can't model (mana abilities with other costs or effects, restricted
-mana) are left out of the payer's resources and the record says so: what this crate can
-pay the engine can then pay too, but not the other way round, so "paid, but unpayable
-here" isn't compared on those records. A record with any other construct this crate
+Resources this crate can't model (mana abilities with other costs or effects, those of
+cards in a hand or a graveyard, restricted mana) are left out of the payer's resources and
+the record says so: what this crate can pay the engine can then pay too, but not the other
+way round, so "paid, but unpayable here" isn't compared on those records. A record with any other construct this crate
 doesn't model is skipped with the first one that stops it (counted by reason).
 `known.rs` counts apart the disagreements a registered reading explains, re-running this
 crate with the reading applied.

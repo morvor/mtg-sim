@@ -237,6 +237,37 @@ fn going_instead(rec: &J) -> BTreeSet<String> {
         .collect()
 }
 
+/// The permanents of the record's states whose destruction an effect replaces with something
+/// that happens to them where they are, each with how many +1/+1 counters that removes: all
+/// of them for "... instead remove all +1/+1 counters from it and all damage already dealt to
+/// it is healed" (Dr. McCoy, Surly Surgeon), none for "... remove all damage marked on it
+/// instead" (Pyramids).
+fn staying_instead(rec: &J) -> BTreeSet<(String, i64)> {
+    let mut v = BTreeSet::new();
+    for st in rec["steps"].as_array().into_iter().flatten() {
+        let st = &st["state"];
+        for x in st["stays_instead"].as_array().into_iter().flatten() {
+            let mut objects = st["objects"].as_array().into_iter().flatten();
+            let of = objects.find(|o| o["id"] == x[0]);
+            let n = of
+                .and_then(|o| o["counters"]["+1/+1"].as_i64())
+                .unwrap_or(0);
+            v.insert((super::s(&x[0]), if x[1] == true { n } else { 0 }));
+        }
+    }
+    v
+}
+
+/// What the effects that replace a destruction do instead, in a record's states.
+struct Replacing {
+    /// [`attachments`].
+    on: Attached,
+    /// [`going_instead`].
+    instead: BTreeSet<String>,
+    /// [`staying_instead`].
+    stays: BTreeSet<(String, i64)>,
+}
+
 /// The object of a move that can happen instead of a destruction: destroyed (umbra armor),
 /// sacrificed (an Emergence Aura), or sent elsewhere by a replacement of that move.
 fn moved_instead(a: &str) -> Option<&str> {
@@ -257,17 +288,19 @@ struct Kept {
 }
 
 /// The permanents whose destruction a check replaced by moving an Aura attached to them, one
-/// of `instead` (umbra armor, CR 702.89a; an Emergence Aura), if that explains the whole
+/// of `instead` (umbra armor, CR 702.89a; an Emergence Aura), or by removing all their +1/+1
+/// counters or the damage on them, if they're among `stays`, if that explains the whole
 /// "actions" difference: the reference destroys each permanent, and what was attached to it
 /// becomes unattached (701.3d), or regenerates it, the only replacement it knows (the engine
 /// asked its controller which one applies, 616.1); the engine moves one Aura for each
-/// instead. The same check may have sent other permanents elsewhere (Kalitas's exile). Any
-/// other difference, such as the Aura staying, another one going or the permanent destroyed
-/// or regenerated as well, isn't explained.
-fn kept_by_replacement(m: &Mismatch, on: &Attached, instead: &BTreeSet<String>) -> Option<Kept> {
+/// instead, or removes the counters. The same check may have sent other permanents elsewhere
+/// (Kalitas's exile). Any other difference, such as the Aura staying, another one going, some
+/// of the counters staying or the permanent destroyed or regenerated as well, isn't explained.
+fn kept_by_replacement(m: &Mismatch, by: &Replacing) -> Option<Kept> {
     if m.field != "actions" {
         return None;
     }
+    let Replacing { on, instead, stays } = by;
     let (mut e, mut r) = (strings(&m.engine), strings(&m.reference));
     let same: Vec<String> = e.iter().filter(|a| r.contains(a)).cloned().collect();
     e.retain(|a| !same.contains(a));
@@ -291,11 +324,21 @@ fn kept_by_replacement(m: &Mismatch, on: &Attached, instead: &BTreeSet<String>) 
         .filter_map(|a| destroyed(a).or_else(|| regenerated(a)))
         .collect();
     let auras: Vec<&str> = e.iter().filter_map(|a| moved_instead(a)).collect();
+    // (No Aura went instead of them: an effect kept them where they are.)
+    let healed: Vec<&String> = kept
+        .iter()
+        .filter(|h| !auras.iter().any(|a| is_on(a, h)))
+        .collect();
+    let removed = |(id, n): &(String, i64)| format!("counters {id} +1/+1 {n}");
+    let of_healed = || stays.iter().filter(|(id, _)| healed.contains(&id));
+    let counters = |a: &&String| of_healed().any(|x| x.1 > 0 && removed(x) == **a);
+    let was_healed =
+        |h: &&String| of_healed().any(|x| x.0 == **h && (x.1 == 0 || e.contains(&removed(x))));
     let explained = !kept.is_empty()
-        && auras.len() == e.len()
-        && auras.len() == kept.len()
+        && healed.iter().all(was_healed)
+        && auras.len() + e.iter().filter(counters).count() == e.len()
+        && auras.len() + healed.len() == kept.len()
         && auras.iter().all(|a| instead.contains(*a))
-        && kept.iter().all(|h| auras.iter().any(|a| is_on(a, h)))
         && r.iter().all(|a| {
             destroyed(a).is_some()
                 || regenerated(a).is_some()
@@ -482,7 +525,11 @@ pub fn explain(rec: &J, out: &mut Outcome) {
             .mismatches
             .iter()
             .any(|m| exile_instead_of_graveyard(m, &exiling));
-    let (on, instead) = (attachments(rec), going_instead(rec));
+    let by = Replacing {
+        on: attachments(rec),
+        instead: going_instead(rec),
+        stays: staying_instead(rec),
+    };
     let triggers = |m: &Mismatch| matches!(m.field.as_str(), "triggered" | "stack order");
     // What a replacement demonstrably did in this loop: the differences in the abilities
     // that triggered are put down to it only then.
@@ -492,7 +539,7 @@ pub fn explain(rec: &J, out: &mut Outcome) {
         for k in out
             .mismatches
             .iter()
-            .filter_map(|m| kept_by_replacement(m, &on, &instead))
+            .filter_map(|m| kept_by_replacement(m, &by))
         {
             kept.permanents.extend(k.permanents);
             kept.for_regeneration.extend(k.for_regeneration);
@@ -516,8 +563,8 @@ pub fn explain(rec: &J, out: &mut Outcome) {
         } else if !multi.is_empty() && only_about(&m, &multi) {
             Some(AURA_EQUIPMENT)
         } else if !kept.permanents.is_empty()
-            && (kept_by_replacement(&m, &on, &instead).is_some()
-                || final_zones_with_kept(&m, &kept, &on)
+            && (kept_by_replacement(&m, &by).is_some()
+                || final_zones_with_kept(&m, &kept, &by.on)
                 || (!redirect && triggers(&m)))
         {
             // Abilities that see the Aura go trigger in the engine, those that see the
@@ -553,6 +600,20 @@ mod tests {
 
     const KALITAS: &str = "Kalitas, Traitor of Ghet";
 
+    /// The record of the settle loop that starts from the board of `t`, changed by hand.
+    fn settled(t: &mut TestGame) -> J {
+        t.g.dirty = true;
+        let recs: Arc<Mutex<Vec<J>>> = Arc::default();
+        let sink = recs.clone();
+        mtg_engine::settle_export::set_sink(Some(Box::new(move |r| {
+            sink.lock().unwrap().push(r);
+        })));
+        t.settle();
+        mtg_engine::settle_export::set_sink(None);
+        let rec = recs.lock().unwrap().remove(0);
+        rec
+    }
+
     /// The settle loop after lethal damage to P0's Grizzly Bears, enchanted with `auras`, and
     /// to P1's Hill Giant, enchanted with Pacifism, while P0 controls Force of Savagery (an
     /// 8/0) and `others`: umbra armor keeps the Bears (CR 702.89a). Returns the record and
@@ -576,18 +637,10 @@ mod tests {
         for id in [bears, giant] {
             t.g.objects[id.0 as usize].damage = 3;
         }
-        t.g.dirty = true;
-        let recs: Arc<Mutex<Vec<J>>> = Arc::default();
-        let sink = recs.clone();
-        mtg_engine::settle_export::set_sink(Some(Box::new(move |r| {
-            sink.lock().unwrap().push(r);
-        })));
-        t.settle();
-        mtg_engine::settle_export::set_sink(None);
+        let rec = settled(&mut t);
         assert!(t.on_battlefield(bears) && !t.on_battlefield(giant));
         let gone = ids[4..].iter().filter(|a| !t.on_battlefield(**a)).count();
         assert_eq!(gone, 1, "one Aura is destroyed instead of the Bears");
-        let rec = recs.lock().unwrap().remove(0);
         (rec, ids)
     }
 
@@ -606,18 +659,10 @@ mod tests {
             t.activate(P0, skeletons, 0, &[]).unwrap();
             t.resolve();
             t.g.objects[skeletons.0 as usize].damage = 5;
-            t.g.dirty = true;
             t.answer(P0, DecisionKind::Replacement, Answer::Index(pick));
-            let recs: Arc<Mutex<Vec<J>>> = Arc::default();
-            let sink = recs.clone();
-            mtg_engine::settle_export::set_sink(Some(Box::new(move |r| {
-                sink.lock().unwrap().push(r);
-            })));
-            t.settle();
-            mtg_engine::settle_export::set_sink(None);
+            let rec = settled(&mut t);
             assert!(t.on_battlefield(skeletons));
             if !t.on_battlefield(aura) {
-                let rec = recs.lock().unwrap().remove(0);
                 return (rec, skeletons, aura);
             }
         }
@@ -760,6 +805,103 @@ mod tests {
             bug("another Aura goes", Some(aura), Some(mv(999, "destroy")));
             let counters = json!({"a": "counters", "object": 999, "counter": "x", "amount": 1});
             bug("counters go", None, Some(counters));
+        }
+    }
+
+    /// The settle loop after lethal damage to P0's Grizzly Bears, with two +1/+1 counters and
+    /// enchanted with Pacifism, and to P1's Hill Giant, while P0 controls Dr. McCoy, Surly
+    /// Surgeon and `others`: he heals the Bears (CR 614.6, 701.69a). Returns the record and
+    /// the ids of the Bears and the Giant.
+    fn healed_loop(others: &[&str]) -> (J, ObjectId, ObjectId) {
+        let mut t = TestGame::new(2);
+        t.battlefield(P0, "Dr. McCoy, Surly Surgeon");
+        let bears = t.battlefield(P0, "Grizzly Bears");
+        let pacifism = t.battlefield(P1, "Pacifism");
+        let giant = t.battlefield(P1, "Hill Giant");
+        assert!(t.g.attach(pacifism, Entity::Object(bears)));
+        for o in others {
+            t.battlefield(P0, o);
+        }
+        let counters = &mut t.g.obj_mut(bears).counters;
+        counters.insert("+1/+1".into(), 2);
+        for id in [bears, giant] {
+            t.g.obj_mut(id).damage = 4;
+        }
+        let rec = settled(&mut t);
+        assert!(t.on_battlefield(bears) && !t.on_battlefield(giant));
+        assert!(t.on_battlefield(pacifism));
+        assert_eq!(
+            (t.counters(bears, "+1/+1"), t.obj_now(bears).damage),
+            (0, 0)
+        );
+        (rec, bears, giant)
+    }
+
+    #[test]
+    fn a_permanent_healed_instead_of_destroyed_is_explained() {
+        let pyramids = {
+            let mut t = TestGame::new(2);
+            let pyramids = t.battlefield(P0, "Pyramids");
+            let arbor = t.battlefield(P0, "Dryad Arbor");
+            t.lands(P0, "Plains", 2);
+            t.answer(P0, DecisionKind::Modes, Answer::Indices(vec![1]));
+            t.activate(P0, pyramids, 0, &[Entity::Object(arbor)])
+                .unwrap();
+            t.resolve();
+            t.g.obj_mut(arbor).damage = 1;
+            let rec = settled(&mut t);
+            assert!(t.on_battlefield(arbor));
+            rec
+        };
+        for (what, rec) in [
+            ("Dr. McCoy", healed_loop(&[]).0),
+            // Kalitas exiles the Giant in the same check.
+            ("Dr. McCoy and Kalitas", healed_loop(&[KALITAS]).0),
+            ("Pyramids", pyramids),
+        ] {
+            let out = explained(&rec);
+            assert!(out.mismatches.is_empty(), "{what}: {:?}", out.mismatches);
+            assert!(out.known.iter().all(|(_, why)| *why == ZONE_REPLACEMENT));
+            assert!(
+                out.known.iter().any(|(m, _)| m.field == "actions"),
+                "{what}"
+            );
+        }
+    }
+
+    #[test]
+    fn an_engine_bug_beside_a_healed_permanent_stays_a_disagreement() {
+        for others in [vec![], vec![KALITAS]] {
+            let (rec, bears, giant) = healed_loop(&others);
+            // The check did nothing to `without`, and `more`.
+            let bug = |what: &str, without: Option<ObjectId>, more: Option<J>| {
+                let mut rec = rec.clone();
+                let steps = rec["steps"].as_array_mut().unwrap();
+                let check = steps.iter_mut().find(|s| s["at"] == "check").unwrap();
+                let actions = check["actions"].as_array_mut().unwrap();
+                actions.retain(|a| without.is_none_or(|id| a["object"] != id.0));
+                actions.extend(more);
+                let out = explained(&rec);
+                assert!(
+                    out.mismatches.iter().any(|m| m.field == "actions"),
+                    "{what}, beside {others:?}, is explained: {:?}",
+                    out.known
+                );
+            };
+            let counters = |id: u32, n: u32| {
+                Some(json!({"a": "counters", "object": id, "counter": "+1/+1", "amount": n}))
+            };
+            let destroyed = json!({"a": "move", "object": bears.0, "new": 900, "from":
+                "battlefield", "to": "graveyard", "cause": "destroy"});
+            bug("its counters stay", Some(bears), None);
+            bug(
+                "one of its counters stays",
+                Some(bears),
+                counters(bears.0, 1),
+            );
+            bug("it's destroyed too", None, Some(destroyed));
+            bug("another's counters go too", None, counters(999, 2));
+            bug("the Giant stays", Some(giant), None);
         }
     }
 

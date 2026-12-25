@@ -555,6 +555,19 @@ fn mana_text(m: &ManaCost) -> Result<String, String> {
     Ok(s)
 }
 
+/// What a reduction of the cost `m` itself takes off what its {X} symbols stand for with X =
+/// `x` ("Its foretell cost is equal to its mana cost reduced by {2}.", of {X}{R}{R};
+/// [`ManaCost::x_reduced`], which [`mana_text`] leaves out), as a reduction of the total cost.
+fn x_reduction(m: Option<&ManaCost>, x: i64) -> Option<J> {
+    let (m, x) = (m?, u32::try_from(x).ok()?);
+    let unreduced = ManaCost {
+        x_reduced: 0,
+        ..m.clone()
+    };
+    let less = unreduced.x_amount(x) - m.x_amount(x);
+    (less > 0).then(|| json!({"kind": "reduce_generic", "amount": less, "floor_one": false}))
+}
+
 /// The total cost's mana as the engine locked it in: symbols as text, whether mana of any
 /// type may pay its symbols (CR 118.14, 609.4b), and whether it's unpayable (CR 118.6).
 fn total_mana(m: &ManaCost) -> Result<(Vec<String>, bool, bool), String> {
@@ -1103,6 +1116,14 @@ fn export_resources(
     if !crate::special_actions::mana_offers(g, p).is_empty() {
         omitted.push("mana from a special action (Channel)".into());
     }
+    // "Exile this card from your hand: Add {R}." (Simian Spirit Guide, CR 113.6): the reference
+    // knows the mana abilities of permanents only.
+    if crate::mana_abilities::cards_with_mana_abilities(g, p)
+        .next()
+        .is_some()
+    {
+        omitted.push("mana ability of a card in a hand or a graveyard".into());
+    }
     let mut perms = Vec::new();
     for o in g.permanents() {
         if o.controller == p {
@@ -1148,8 +1169,8 @@ fn global_skips(g: &Game, p: PlayerId) -> Result<(), String> {
     if g.special.pool_only.is_some() {
         return Err("paid from the mana pool alone".into());
     }
-    // Paying life or sacrificing forbidden (Platinum Emperion, Angel of Jubilation, Sylex):
-    // the reference has no such restriction.
+    // Paying life or sacrificing forbidden (Platinum Emperion, Angel of Jubilation, Sylex; Quark's
+    // Treasures): the reference has no such restriction.
     use crate::rule_statics::payment::{forbids_life, forbids_sacrifice, CostOf};
     if g.cant_lose_life(p)
         || forbids_life(g, p, Some(CostOf::Spell))
@@ -1159,10 +1180,9 @@ fn global_skips(g: &Game, p: PlayerId) -> Result<(), String> {
         return Err("paying life forbidden".into());
     }
     if g.permanents().any(|o| {
+        let mut costs = [CostOf::Spell, CostOf::Ability, CostOf::ManaAbility].into_iter();
         o.controller == p
-            && [CostOf::Spell, CostOf::Ability, CostOf::ManaAbility]
-                .into_iter()
-                .any(|c| forbids_sacrifice(g, p, o.id, Some(c)))
+            && (g.cant_be_sacrificed(o.id) || costs.any(|c| forbids_sacrifice(g, p, o.id, Some(c))))
     }) {
         return Err("sacrificing forbidden".into());
     }
@@ -1390,8 +1410,11 @@ pub(crate) fn cast_determined(
         if less > 0 {
             way.push(json!({"kind": "reduce_generic", "amount": less, "floor_one": false}));
         }
-        changes.extend(way.iter().cloned());
+        let alt_mana = opt.alt_cost.as_ref().and_then(|c| c.mana.as_ref());
+        changes.extend(way.iter().cloned().chain(x_reduction(alt_mana, x)));
         let x_next = x_next.map(|mut j| {
+            let next = j["x"].as_i64().unwrap_or(0);
+            way.extend(x_reduction(alt_mana, next));
             let with_way = |j: &mut J| {
                 if let Some(e) = j["effects"].as_array_mut() {
                     e.extend(way.iter().cloned());

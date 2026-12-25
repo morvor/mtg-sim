@@ -52,6 +52,10 @@ fn the_sides_agree_where_the_rules_are_plain() {
         "sculpting_steel_as_a_mox_diamond",
         "vesuva_as_a_lotus_vale",
         "copy_artifact_copies_an_artifact_under_kismet",
+        // The copied Clone's own ability is handed to the reference too (CR 707.5, 707.9e).
+        "clone_copies_a_clone_and_then_a_bear",
+        // ... and that a creature is every creature type.
+        "circle_of_solace_and_a_creature_of_every_type",
         // `dig-chosen-then-rest-separate-moves`: "put one into your hand and the rest into
         // your graveyard" is one move on both sides.
         "underrealm_lich_draw",

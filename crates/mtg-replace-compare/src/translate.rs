@@ -288,8 +288,9 @@ fn color(s: &str) -> Option<r::Color> {
 }
 
 pub fn chars(o: &ObjSnap) -> Chars {
-    // Changeling: every creature type (CR 702.73a).
-    let changeling = o.keywords.iter().any(|k| k == "changeling")
+    // Every creature type (changeling, CR 702.73a; Maskwood Nexus).
+    let changeling = o.every_creature_type
+        || o.keywords.iter().any(|k| k == "changeling")
         || o.texts.iter().any(|t| t.starts_with("Changeling"));
     Chars {
         name: o.name.clone(),
@@ -1158,7 +1159,8 @@ pub fn translate(g: &Group, known: &[&ObjSnap]) -> Result<Translated, Skip> {
     };
     // What each permanent entering as a copy enters as a copy of (that it's put onto the
     // battlefield by the copied ability's own instruction counts too: "If this artifact
-    // would enter, ... If you do, put this artifact onto the battlefield").
+    // would enter, ... If you do, put this artifact onto the battlefield"; so does what it
+    // was a copy of between two effects, a Clone whose ability it then used, CR 707.9e).
     let copies: Vec<(u32, u32)> = g
         .all()
         .flat_map(|rec| {
@@ -1166,6 +1168,7 @@ pub fn translate(g: &Group, known: &[&ObjSnap]) -> Result<Translated, Skip> {
             std::iter::once(&rec.event)
                 .chain(&rec.results)
                 .chain(nested)
+                .chain(rec.steps.iter().map(|s| &s.event))
         })
         .filter_map(|e| match e {
             EvSnap::Move {
