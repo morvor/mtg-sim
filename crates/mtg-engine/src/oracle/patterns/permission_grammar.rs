@@ -2437,7 +2437,15 @@ pub(crate) fn followup(l: &str, prev: &mut Effect, b: &mut Builder) -> bool {
     };
     // Only when the earlier instructions left the chosen card where it is: a target card
     // the previous instruction moved is a new object (CR 400.7) that "it" now means.
-    let e = if matches!(moved(prev), Moved::Unchanged) {
+    // Or when they chose among the cards moved before ("choose a nonland card exiled this
+    // way", Author of Shadows).
+    let chosen_last = match (&*prev, &b.it) {
+        (Effect::Seq(v), Sel::Var(it)) => {
+            matches!(v.last(), Some(Effect::Store { var, sel: Sel::Choose { .. } }) if var == it)
+        }
+        _ => false,
+    };
+    let e = if chosen_last || matches!(moved(prev), Moved::Unchanged) {
         let Some(e) = super::choice_grammar_objects::permission_for_chosen(e, Some(prev), b) else {
             return false;
         };

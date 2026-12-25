@@ -2320,6 +2320,7 @@ impl Renderer<'_> {
                         let (c, _) = self.counted(m, &noun);
                         format!("up to {c}")
                     }
+                    (n, Some(m)) if format!("{n:?}") != format!("{m:?}") => self.gap("some to some other number of counters"),
                     (n, _) => self.counted(n, &noun).0,
                 };
                 let f = match from {
@@ -5996,7 +5997,10 @@ impl Renderer<'_> {
                 if uses_var {
                     let saved = (self.var_defs.len(), self.gaps.len());
                     let chosen = self.effect(&v[i]);
+                    let saved_exile = self.after_exile;
+                    self.after_exile |= v[..i].iter().any(exiles);
                     let act = self.effect(next);
+                    self.after_exile = saved_exile;
                     let simple = act
                         .split_once(' ')
                         .filter(|(verb, rest)| {
@@ -9288,7 +9292,11 @@ impl Renderer<'_> {
                         (_, _, Some(AbilityClass::Mana)) => "mana",
                         (true, true, _) => "activated and triggered",
                         (false, true, _) => "triggered",
-                        _ => "activated",
+                        (true, false, _) => "activated",
+                        (false, false, _) => {
+                            self.gap("no kind of abilities");
+                            "activated"
+                        }
                     };
                     let from = self.sel(from, Case::Obj);
                     let except = match which.except {

@@ -16,6 +16,8 @@
 //! * `--clusters N`: print the N largest mismatch clusters.
 //! * `--probe`: rank the mismatches by how likely they are misreadings rather than other
 //!   wordings (see [`crate::roundtrip_probe`] for its options).
+//! * `--mutate`: change the compiled abilities of the passing cards a node at a time, and
+//!   report the changes that still pass (see [`crate::roundtrip_mutate`] for its options).
 
 use mtg_engine::card::CardDef;
 use mtg_engine::oracle::render::compare::{check_card, normalize_unit, CardCheck};
@@ -123,11 +125,11 @@ cycled card (CR 702.29d), so the two are the same.\n\n";
 const LIMITS: &str = "## What the round trip can't see\n\n\
 A card passes when its compiled abilities, put back into words, read like the card. Misreadings whose words come out the \
 same pass. These kinds were found by reading the compiled abilities of new cards, and by changing them a node at a time and \
-seeing which changes still pass (item cards7-review):\n\n\
+seeing which changes still pass (items cards7-review and roundtrip-mutate; \"The mutations\" below):\n\n\
 - *When a sentence after a delayed ability is done.* An instruction inside \"At the beginning of ...\" and one done at once after it \
 are the same words (The Wrath of Khan and U.S.S. Farragut passed). The renderer can't tell them apart: Oracle text doesn't mark the difference either.\n\
 - *Which object \"it\" or \"that creature\" is.* The comparison reads \"it\", \"them\", \"that creature\" and the card's name alike where \
-the renderer isn't sure which the card says (Massimo, the Magician passed). The probe's checks of the compiled ability look for a pronoun bound to the wrong object. \
+the renderer isn't sure which the card says (Massimo, the Magician passed). That the event has such an object or player at all is checked (`render/unsaid.rs`); the probe's checks of the compiled ability look for a pronoun bound to the wrong one. \
 (\"He\", \"she\", \"him\" and \"her\" are the card itself, and only that matches them.)\n\
 - *A card type that covers only the last of several subtypes.* \"Kraken, Leviathan, Octopus, or Serpent creature card\" was the rendering \
 whether or not \"creature\" applied to all of them (Kenessos and The Sword of Kahless passed). This one the renderer now tells apart: \
@@ -138,14 +140,34 @@ Rules of Acquisition has an in-game test too.\n\
 - *Which player \"that player\" is in a step of each player's turn.* In \"At the beginning of each end step, each opponent who lost life this turn loses that \
 much life\" the player whose step it is and the one each instruction is done for read alike (Archfiend of Despair, which is right).\n\
 - *Both qualities or either.* \"And\" isn't compared (it joins instructions, abilities and qualities alike), so \"Elves and Warriors\" and \
-\"Elf Warriors\" read alike; on no card that passes today does the one stand for the other. (\"Artifact creatures\", \"enchantment creatures\" and \"land creatures\" \
-are compared as one word, so they aren't \"artifacts and creatures\".)\n\
+\"Elf Warriors\" read alike. A check of the compiled ability asks for one or the other by how the text lists the words (`either_or_both` in `render/unsaid.rs`); \
+it sees card types and subtypes next to each other, not longer phrases.\n\
 - *What the text leaves to the rules.* The zone an ability functions from (the probe checks that one), whether it's a mana ability (CR 605.1) \
 or a characteristic-defining one (CR 604.3a), and whether a replacement effect is a self-replacement effect (CR 614.15) aren't in the words, \
 and the rendering doesn't say them.\n\
 - *Where a station card's power and toughness box is.* The box isn't in the Oracle text; only the reminder text \"It's an artifact creature at 4+\" \
-says it, and reminder text isn't compared. The compiler reads that number, and a station card without the reminder text gets the box in its last striation.\n\n\
+says it, and reminder text isn't compared. The compiler reads that number, and a station card without the reminder text gets the box in its last striation. \
+`tests/cards/roundtrip_mutate.rs` compares the box of every station card with the printed one.\n\n\
 So a new card that passes still needs a test or a reading of its compiled form when it has one of these shapes.\n\n";
+
+/// The section on `roundtrip --mutate`.
+const MUTATE: &str = "## The mutations\n\n\
+`roundtrip --mutate` (`crates/mtg-tools/src/roundtrip_mutate/`) asks which misreadings the round trip would miss. \
+It takes the cards that pass, changes the compiled abilities of each one node at a time (a number, a player, a zone, a quality left out, \
+a flag, a condition removed, one of several instructions dropped, one object noted for another) and compares each changed \
+form with the real text again. A change that still passes is a *survivor*: had the compiler made that form, nobody would have seen it.\n\n\
+- `--card NAME`, `--names FILE`, `--sample N` with `--seed S`, or every card that passes; `--minutes M` bounds the time and the report says how many cards \
+weren't reached; `--jobs N` threads (default 2: the whole pool takes about 80 minutes). The largest kinds of survivor are printed, all of them written with `--write PATH`.\n\
+- `--card NAME --set PATH JSON` shows both sides for one changed form.\n\
+- `kinds.tsv` explains the kinds that may survive: *same* (the change means the same for the rules) or *unsaid* (it doesn't, and the text can't show it). \
+Anything else is reported as not explained: teach the renderer to say it, `compare.rs` to tell it apart, or `render/unsaid.rs` to check the compiled form, \
+and then see with `--check` whether a card that passed fails. A row needs a reason that holds for every card it matches.\n\n\
+What it can't see:\n\n\
+- a misreading that differs from the right form in more than one node, or in a way that isn't among its changes (it swaps names within their group and numbers for their neighbors, and adds nothing that isn't there);\n\
+- anything about the cards that don't pass, and whether the engine plays a form as it reads;\n\
+- the *unsaid* kinds: which of several objects \"it\" is, the zone an ability functions from, and what the rules decide (the probe looks at the first two);\n\
+- names that only connect things (variables, links), beyond one variable for another.\n\n\
+MUTATE_RESULT\n\n";
 
 /// The probe's section of the report: measured with `roundtrip --probe --known` and
 /// `--sample`.
@@ -315,7 +337,7 @@ pub fn check_all(filter: impl Fn(&mtg_data::scryfall::ScryfallCard) -> bool) -> 
     out
 }
 
-fn print_card(r: &CardCheck) {
+pub fn print_card(r: &CardCheck) {
     println!(
         "== {} — {}",
         r.name,
@@ -356,6 +378,10 @@ pub fn run(args: &[String]) {
     }
     if args.iter().any(|a| a == "--probe") {
         super::roundtrip_probe::run(args);
+        return;
+    }
+    if args.iter().any(|a| a == "--mutate") {
+        super::roundtrip_mutate::run(args);
         return;
     }
     let o = parse(args);
@@ -514,6 +540,7 @@ fn report(
     md.push_str(FINDINGS);
     md.push_str(LIMITS);
     md.push_str(PROBE);
+    md.push_str(MUTATE);
     md.push_str("## Allowed equivalences\n\nApplied to both sides (`compare.rs`, `EQUIVALENCES`):\n\n| Pattern | Replacement | Why |\n|---|---|---|\n");
     for e in EQUIVALENCES {
         md.push_str(&format!(

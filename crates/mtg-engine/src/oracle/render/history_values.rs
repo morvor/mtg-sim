@@ -262,7 +262,23 @@ impl Renderer<'_> {
                 };
                 format!("the number of {n} {{alt:who|that}} {verb} this turn")
             }
-            (TriggerCond::CountersPutBy { kind, .. }, Tally::Amount) => {
+            (
+                TriggerCond::CountersPutBy {
+                    who: PlayerRel::You,
+                    on_objects: Some(Filter::And(on)),
+                    on_players: None,
+                    kind,
+                    each: false,
+                },
+                Tally::Amount,
+            ) if on.len() == 2
+                && on
+                    .iter()
+                    .any(|f| matches!(f, Filter::Type(CardType::Creature)))
+                && on
+                    .iter()
+                    .any(|f| matches!(f, Filter::ControlledBy(PlayerRel::You))) =>
+            {
                 let k = kind.as_ref().map(|k| k.to_string()).unwrap_or_default();
                 format!(
                     "the number of {k} counters you've put on creatures under your control this turn"

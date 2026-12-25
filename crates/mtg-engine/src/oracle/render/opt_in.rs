@@ -41,12 +41,17 @@ fn act_phrases(e: &Effect) -> Option<(String, String)> {
 /// Store { x, x ∪ that player } }`.
 fn did_var(e: &Effect) -> Option<Var> {
     let Effect::If {
-        then, otherwise, ..
+        cond,
+        then,
+        otherwise,
     } = e
     else {
         return None;
     };
-    if !matches!(otherwise.as_ref(), Effect::Noop) {
+    // (Done, or an amount done: another condition isn't whether they did it.)
+    if !matches!(cond, Condition::PrevHappened | Condition::Compare(..))
+        || !matches!(otherwise.as_ref(), Effect::Noop)
+    {
         return None;
     }
     let Effect::Store {

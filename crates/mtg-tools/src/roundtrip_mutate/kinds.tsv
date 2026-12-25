@@ -1,0 +1,62 @@
+# Kinds of changes that survive and are explained (`roundtrip --mutate`, docs/ROUNDTRIP.md). The first row that fits a survivor counts.
+# where (regex on the path without its indices)	change (regex on the whole of it, as the report writes it)	how: accepted | not rendered | any	class: same (means the same) | unsaid (the text can't show it)	why
+(Triggered|Activated|Static)\.zone$	.*	any	unsaid	the zone an ability functions from follows from the rules (CR 113.6); the probe checks it
+\.is_mana_ability$	.*	any	unsaid	the rules say which abilities are mana abilities (CR 605.1)
+\.is_loyalty$	.*	any	unsaid	an ability with a loyalty symbol in its cost is one (CR 606.2)
+\.is_cda$	.*	any	unsaid	the rules say which abilities define characteristics (CR 604.3a)
+\.self_replacement$	.*	any	unsaid	the rules say which effects replace a spell's or ability's own (CR 614.15)
+\.per_mode_cost$	.*	any	unsaid	the keyword that prices each mode is on the card (escalate, spree)
+\.SetPT(\.Const)?$	number -> number|Const after Const	not rendered	unsaid	a station symbol's power and toughness box isn't in the text; tests/cards/roundtrip_mutate.rs compares all of them with the printed ones
+(^|\.)(Keyword|AddKeyword)\.(n|x|filter|cost|costs)$	null -> .*	not rendered	same	a keyword that takes no number, quality or cost has none
+\.(And|filter|Spells|Object|Spell|Any|applies_to|what|Type|to_objects)$	(without|Any ->|Card ->|Spell ->|Permanent ->|null ->) ?(Any|Card|Spell|Permanent|InZone|null)?	any	same	what is said of a place or an event (a spell being cast, a card discarded, a permanent destroyed) needs no word for what is there anyway
+(CastSpell|Spells|Spell|SpellOnStack|CantCast|spell)(\.\w+)*$	(Spell|Any|Card|Permanent) -> (Spell|Any|Card|Permanent)	any	same	a filter for spells matches only spells
+\.Discards?(\.\w+)*\.filter(\.And)?$	(Any|Card) -> (Any|Card|PermanentCard)	not rendered	same	only cards are discarded (CR 701.9a)
+\.(And|sel|filter)$	without Type:(Creature|Land)	not rendered	same	only creatures attack and block (CR 506.4) and have a power and toughness on the battlefield (CR 208.3), only lands are played as lands or are "enchanted land"
+\.arranged_by$	null -> You	any	same	"in any order" is the choice of the player whose library it is, who is "you" there
+\.to\.controller$	(You|null|ControllerOf|TriggerPlayer) -> (You|OwnerOf)	accepted	unsaid	"{opt:under your control}": cards you own and cards in your graveyard are the same cards, but the words may leave it out for others; an ability's controller by default (CR 110.2a)
+\.(effect|then|otherwise)(\.\w+)*\.Seq$|\.Seq$	without (Store|StoreValue)|(Store|StoreValue) after .*|.* after (Store|StoreValue)	not rendered	unsaid	noting something for a later instruction isn't said; that it's noted before it's read, and which role or number is, the checks of the compiled form see
+\.(Store|StoreValue)(\.\w+)+$	.*	any	unsaid	what is noted isn't said; that it's one of the things there are to note, the checks of the compiled form see
+(\.|^)(Var|CountSel)$	.* -> .*	not rendered	unsaid	"it", "them" and "that many" are said of any objects noted before; the checks of the compiled form see that something was
+Sacrifice\.filter(\.And)?$	(without ControlledBy|.*ControlledBy.*)	any	same	only permanents a player controls can be sacrificed by them (CR 701.21a)
+(cost|costs)(\.\w+)*\.filter(\.And)?$	without (OwnedBy|ControlledBy)	any	same	a cost is paid with the payer's own cards and permanents (CR 118.3); a graveyard's whose the text says is checked in the compiled form
+(\.|^)(Mul|Sum|Diff|AnyOf)$	\S+ after \S+|\{\.\.\} after \{\.\.\}	any	same	a product, a sum and one of several events are the same in any order, and a difference is said of two numbers in either
+\.(mods|with_mods|exceptions|EnterCopyExceptions|abilities)$	\S+ after \S+|\{\.\.\} after \{\.\.\}	any	same	what an effect changes is applied in the layers' order (CR 613.1), and abilities have none; creature types removed after others are added are checked in the compiled form
+\.(terms\.(limit|spells_only|what)|which\.(only|except)|AddKeywordOwnCost\.\w+)$	(null|false) -> .*	not rendered	same	terms for the only card there is to cast, or that the keyword or the kind of ability doesn't have
+\.(what|filter|affected|Object|All|And)(\.And)?$	(Card|Spell|Permanent) -> (Other|PermanentCard)	any	same	the filter says elsewhere that it is another one, or only kinds of permanent cards
+\.modal\.(min|max)(\.Const)?$	.*	not rendered	unsaid	the number of modes: none is chosen, or as many as there are
+\.(body\.effect|Seq|AsPlayer\.effect|effect)$	If -> SacrificeObjects	any	same	a player can't sacrifice what they don't control (CR 701.21a)
+\.Seq$	If -> WithPlayTerms	any	same	only a nonland card can be cast
+\.AbilityActivated\.\w+$|\.ActivatedAbilities\.nonmana$	.*	not rendered	same	loyalty, power-up and equip abilities aren't mana abilities and are activated on the battlefield
+\.ByYou\.And$	without WasCast	not rendered	same	what was cast from a zone was cast
+\.SacrificeObjects\.what\.All\.And$	without ControlledBy	any	same	a player can't sacrifice what they don't control (CR 701.21a)
+\.All\.And$	without Not:In	accepted	same	"and all others": the objects named before them are moved with them either way
+\.(Exile|RevealFromHand)\.filter\.And$	without OwnedBy	not rendered	same	a cost of exiling or revealing cards from a hand is paid from the payer's own hand (CR 118.3)
+\.position\.FromTop$	number -> number	not rendered	same	a place in a library that is shuffled right after
+\.arranged_by$	You -> null	accepted	unsaid	"in any order" doesn't say whose choice it is where the library is another player's
+\.affected\.And$	without ControlledBy	not rendered	same	"the first spell you cast" says who with "first"
+\.cause\.EntersBattlefield$	Permanent -> Any	not rendered	same	only permanents enter
+\.And$	without Not:Type:Land	not rendered	same	a creature card to cast isn't a land card
+\.Discard\.filter$	Any -> Other	accepted	same	"another card" is another part of the same cost
+\.InZone$	Exile -> \w+	any	unsaid	cards "exiled with ~" are in exile
+\.Take\.count$	Const -> null	not rendered	same	one of each kind is at most as many as there are kinds
+(\.|^)\w+$	(This|TriggerObject|TriggerLki|TriggerObjects|TriggerOtherObject|TriggerSpell|TriggerPlayer|ActivePlayer|AttackingPlayer|AttachedTo|AllTargets|Var|Target|ControllerOf|OwnerOf|Iterated|You|ChosenOpponent) -> (This|TriggerObject|TriggerLki|TriggerObjects|TriggerOtherObject|TriggerSpell|TriggerPlayer|ActivePlayer|AttackingPlayer|AttachedTo|AllTargets|Var|Target|ControllerOf|OwnerOf|Iterated|Defending)	any	unsaid	"it", "they", "that creature" and "that player" are said of any of the objects and players there are; that there is such a one, the checks of the compiled form see, and the probe looks for the wrong one
+\.(PowerOf|what|to|sel|source|who)\.Target$	number -> number	any	unsaid	"its" and "they" are said of either of two targets
+\.TapUntapped\.filter\.And(\.\d+)?$	.*Untapped.*	not rendered	same	only an untapped permanent can be tapped for a cost (CR 107.5, 701.26a)
+\.(body\.effect|Seq\.\d+)$	(CastCard|DigStep) -> May	any	same	what is chosen "up to" a number may be nothing already
+\.(body\.)?effect$	May -> CastCard	not rendered	same	what is chosen "up to" a number may be nothing already
+\.Take\.(count|up_to)$	Const -> null|true -> false	any	same	any number of cards is as many as there are, or fewer
+\.AddReplacement\.uses$	(number|null) -> (number|null)	not rendered	same	the one permanent it is about enters once
+\.All\.And(\.\d+)?$	without Other|Other -> Permanent	not rendered	same	the object left out is named apart ("each other creature" beside a target)
+\.CastSpell\.filter\.And$	without OwnedBy	accepted	same	a card cast from a player's own hand is theirs (CR 400.3)
+\.AnyOf\.\d+\.ZoneChange\.from$	Battlefield -> null	accepted	same	"a creature" is one on the battlefield (CR 109.2)
+\.AttackRelation\.this_combat$	true -> false	not rendered	unsaid	"if they attacked you" as an opponent attacks: which combat, only the event says
+\.And$	without SelMatches	not rendered	same	a condition that is met by any object
+\.Seq(\.\d+)?$	(CastCard|DigStep|Store) -> May	any	same	what is chosen "up to" a number may be nothing already
+\.targets\.chosen_by$	null -> You	any	same	the player whose spell or ability it is chooses its targets (CR 601.2c)
+\.(n|count|amount|max|Sum|TopOfLibrary|power|toughness)(\.\d+)?$	(X|Prev|EventAmount) -> (X|Prev|EventAmount)	any	unsaid	"that much" and "that many" are said of the event's number and of the instruction before; the checks of the compiled form see that there is one
+\.(Compare|SpellsCastThisTurn)(\.\w+)*$	(Spell|Any) -> (Any|Spell|Card)	not rendered	same	only spells are cast
+\.(YouSacrifice|TurnedFaceUp|LeavesBattlefield)$	(Any|Permanent) -> (Any|Permanent)	not rendered	same	only permanents are sacrificed, turned face up or leave the battlefield
+\.FlashPermission(\.what)?$	Any -> (Card|Spell)	not rendered	same	only spells are cast
+\.modal\.optional$	false -> true	not rendered	same	"up to" some modes may be none
+\.NoteLinked\.replace$	.*	not rendered	unsaid	the object is noted as the permanent enters, when nothing is noted yet
+\.parts\.up_to$	true -> false	not rendered	same	a player who searches a hidden zone needn't find what they look for (CR 701.23b)

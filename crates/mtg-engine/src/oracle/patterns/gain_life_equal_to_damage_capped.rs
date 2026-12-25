@@ -17,9 +17,33 @@ use crate::oracle::phrases::end;
 use crate::types::CardType;
 
 /// The cap read before the damage.
-const CAP: Var = vars::USER + 5113;
+pub(crate) const CAP: Var = vars::USER + 5113;
 
 const TAIL: &str = "the player's life total before the damage was dealt, the planeswalker's loyalty before the damage was dealt, or the creature's toughness";
+
+/// What the first target had to lose.
+pub(crate) fn cap() -> Value {
+    let target = || Box::new(Sel::Target(0));
+    let is = |t: CardType| Condition::SelMatches(Sel::Target(0), Filter::Type(t));
+    // A number no life total, loyalty or toughness reaches: no cap.
+    let unbounded = Value::c(i32::MAX / 2);
+    Value::If(
+        Box::new(Condition::PlayerMatches(
+            PlayerRef::Target(0),
+            PlayerFilter::Any,
+        )),
+        Box::new(Value::LifeTotal(PlayerRef::Target(0))),
+        Box::new(Value::If(
+            Box::new(is(CardType::Planeswalker)),
+            Box::new(Value::LoyaltyOf(target())),
+            Box::new(Value::If(
+                Box::new(is(CardType::Creature)),
+                Box::new(Value::ToughnessOf(target())),
+                Box::new(unbounded),
+            )),
+        )),
+    )
+}
 
 fn gain_life_capped(l: &str, prev: &mut Effect, _b: &mut Builder) -> bool {
     let Some(rest) = end(l).strip_prefix("you gain life equal to the damage dealt, but not more ")
@@ -40,26 +64,6 @@ fn gain_life_capped(l: &str, prev: &mut Effect, _b: &mut Builder) -> bool {
     else {
         return false;
     };
-    let target = || Box::new(Sel::Target(0));
-    let is = |t: CardType| Condition::SelMatches(Sel::Target(0), Filter::Type(t));
-    // A number no life total, loyalty or toughness reaches: no cap.
-    let unbounded = Value::c(i32::MAX / 2);
-    let cap = Value::If(
-        Box::new(Condition::PlayerMatches(
-            PlayerRef::Target(0),
-            PlayerFilter::Any,
-        )),
-        Box::new(Value::LifeTotal(PlayerRef::Target(0))),
-        Box::new(Value::If(
-            Box::new(is(CardType::Planeswalker)),
-            Box::new(Value::LoyaltyOf(target())),
-            Box::new(Value::If(
-                Box::new(is(CardType::Creature)),
-                Box::new(Value::ToughnessOf(target())),
-                Box::new(unbounded),
-            )),
-        )),
-    );
     let mut gained = Value::Min(Box::new(Value::Prev), Box::new(Value::Var(CAP)));
     if black_on_x {
         gained = Value::Min(
@@ -70,7 +74,7 @@ fn gain_life_capped(l: &str, prev: &mut Effect, _b: &mut Builder) -> bool {
     *prev = Effect::seq(vec![
         Effect::StoreValue {
             var: CAP,
-            value: cap,
+            value: cap(),
         },
         std::mem::take(prev),
         Effect::GainLife {

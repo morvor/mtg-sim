@@ -176,7 +176,7 @@ pub const EQUIVALENCES: &[Equivalence] = &[
               player just named.",
     },
     Equivalence {
-        pattern: r#"(^|[.:—•,] |\n|\bthen |\bif you do, )(target player|target opponent) ([a-z]+s)((?: [^.;",{]*?)?)(,? and|,? then|,? and then|,) ([a-z]+s)\b"#,
+        pattern: r#"(^|[.:—•,] |\n|\bthen |\bif you do, )(target player|target opponent) ([a-z]+s)((?: (?:[^.;",{}]|\{(?:[^{},]|\{(?:[^{},]|\{[^{},]*\})*\})*\})*?)?)(,? and|,? then|,? and then|,) ([a-z]+s)\b"#,
         replacement: "$1$2 $3$4$5 that player $6",
         why: "Wording only (grammar): a clause without a subject after \"and\", \"then\" or \
               a comma shares the subject of the clause before it; for a targeted player, \
@@ -185,7 +185,7 @@ pub const EQUIVALENCES: &[Equivalence] = &[
               that the subject isn't mistaken for the controller's (the next two entries).",
     },
     Equivalence {
-        pattern: r#"(^|[.:—•,] |\n|\bthen |\band |\bif you do, )(each opponent|each player|each other player|target player|target opponent|that player|the player|defending player|its controller|its owner|an opponent|a player|\{alt:[^}]*player[^}]*\}) ([a-z]+s)((?: [^.;",{]*?)?)(,? and|,? then|,? and then|,) ([a-z]+s)\b"#,
+        pattern: r#"(^|[.:—•,] |\n|\bthen |\band |\bif you do, )(each opponent|each player|each other player|target player|target opponent|that player|the player|defending player|its controller|its owner|an opponent|a player|\{alt:[^}]*player[^}]*\}) ([a-z]+s)((?: (?:[^.;",{}]|\{(?:[^{},]|\{(?:[^{},]|\{[^{},]*\})*\})*\})*?)?)(,? and|,? then|,? and then|,) ([a-z]+s)\b"#,
         replacement: "$1$2 $3$4$5 $2 $6",
         why: "Wording only (grammar): a clause without a subject after \"and\", \"then\" or \
               a comma shares the subject of the clause before it: \"each opponent sacrifices \
@@ -437,6 +437,13 @@ pub const EQUIVALENCES: &[Equivalence] = &[
         pattern: r"\bare put into a graveyard from the battlefield\b",
         replacement: "die",
         why: "CR 700.4 (plural).",
+    },
+    Equivalence {
+        pattern: r"\b(a card would be put|cards? put) into (your|an opponent's) graveyard\b",
+        replacement: "$1 into-the-graveyard-of $2",
+        why: "Not made alike by the next entry: which cards \"creature cards put into your \
+              graveyard this way\" and \"if a card would be put into your graveyard from \
+              anywhere\" are about depends on whose graveyard it is.",
     },
     Equivalence {
         pattern: r"\b(to|into|on top of|on the bottom of|onto) (your|its owner's|their owners'|their owner's|its owners'|that player's|their) (hands?|library|libraries|graveyards?)\b",
@@ -782,6 +789,12 @@ pub const EQUIVALENCES: &[Equivalence] = &[
               life this turn\" ask the same thing. (Before the subject \"you\" is dropped, \
               so \"you've cast\" and \"you cast\" are normalized alike, and normalizing a \
               normalized alternative of a rendering gives the same tokens.)",
+    },
+    Equivalence {
+        pattern: r"\b(cards?|creatures?|lands?|permanents?|spells?|tokens?)(\}?) you (cast|create|discard|draw|exile|mill|play|sacrifice)\b",
+        replacement: "$1$2 that-you $3",
+        why: "Not dropped by the next entry: \"each other spell you cast this turn\" says who \
+              cast it, and \"each other spell cast this turn\" doesn't.",
     },
     Equivalence {
         pattern: r"\byou (draw|discard|mill|scry|surveil|sacrifice|create|put|return|exile|search|reveal|look|shuffle|tap|untap|destroy|investigate|proliferate|seek|conjure|venture|explore|amass|populate|manifest|cloak|choose|add|counter|attach|transform|gain|lose|get|become|take|may|cast|pay|play|win|skip)\b",
@@ -2536,6 +2549,7 @@ pub fn check_card(def: &CardDef) -> CardCheck {
             }
         }
         gaps.extend(r.gaps.iter().cloned());
+        gaps.extend(super::unsaid::unsaid(face));
         let (uo, ur, mine) = c;
         if !uo.is_empty() || !ur.is_empty() {
             pass = false;
@@ -2779,6 +2793,13 @@ fn shared_subject_match(oracle: &[String], starts: &[usize], units: &[Vec<String
                     continue;
                 }
                 let prev = &units[i - 1];
+                // One sentence with a condition at its end says it of all its verbs: "~ gets
+                // +2/+2 and can attack as long as ..." isn't "~ gets +2/+2" and "~ can attack
+                // as long as ...", unless the unit before left the same condition out or has
+                // one of its own ("~ has trample as long as ..., haste as long as ...").
+                if dropped_from.is_none() && has_condition(u) && !has_condition(prev) {
+                    continue;
+                }
                 let lcp = prev
                     .iter()
                     .zip(u)
@@ -2804,6 +2825,11 @@ fn shared_subject_match(oracle: &[String], starts: &[usize], units: &[Vec<String
         positions = next;
     }
     positions.contains(&(oracle.len(), None))
+}
+
+/// Whether a normalized unit has a condition ("... as long as ...").
+fn has_condition(u: &[String]) -> bool {
+    u.windows(3).any(|w| w == ["as", "long", "as"])
 }
 
 /// Whether normalized tokens begin with a verb (the predicate after a subject).

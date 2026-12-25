@@ -110,6 +110,23 @@ impl Renderer<'_> {
         // A Case's "To solve — [condition]" (CR 720.3a): at your end step, if the
         // condition is met and it isn't solved, it becomes solved.
         if matches!(&t.body.effect, Effect::Custom(n) if n == "case: becomes solved") {
+            let at_your_end_step = matches!(
+                &t.trigger,
+                TriggerCond::BeginningOf {
+                    step: TriggerStep::End,
+                    whose: PlayerRel::You,
+                }
+            );
+            if !at_your_end_step
+                || t.once_per_turn
+                || t.do_once_per_turn
+                || t.cant_be_countered
+                || !t.body.targets.is_empty()
+                || !matches!(&t.intervening_if, Some(Condition::And(v))
+                    if v.iter().any(|c| matches!(c, Condition::Not(x) if is_solved(x))))
+            {
+                return self.gap("terms of a \"To solve\" ability");
+            }
             let cond = match &t.intervening_if {
                 Some(Condition::And(v)) => {
                     let rest: Vec<Condition> = v

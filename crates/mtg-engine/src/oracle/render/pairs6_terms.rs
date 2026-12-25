@@ -339,15 +339,14 @@ impl Renderer<'_> {
                 let other = v.iter().any(|f| matches!(f, Filter::Not(x)
                     if matches!(x.as_ref(), Filter::In(s) if matches!(s.as_ref(), Sel::HostOf(h) if matches!(h.as_ref(), Sel::Target(j) if j == i)))));
                 let can = v.iter().any(|f| matches!(f, Filter::CanBeAttachedBy(s) if matches!(s.as_ref(), Sel::Target(j) if j == i)));
-                let rest = v.iter().all(|f| {
-                    matches!(
-                        f,
-                        Filter::Permanent
-                            | Filter::InZone(ZoneKind::Battlefield)
-                            | Filter::Not(_)
-                            | Filter::CanBeAttachedBy(_)
-                    )
-                });
+                let permanent = |f: &Filter| {
+                    matches!(f, Filter::Permanent | Filter::InZone(ZoneKind::Battlefield))
+                };
+                let rest = v.iter().any(permanent)
+                    && v.iter().all(|f| match f {
+                        Filter::Not(x) => !permanent(x),
+                        f => permanent(f) || matches!(f, Filter::CanBeAttachedBy(_)),
+                    });
                 if !(other && can && rest) {
                     return None;
                 }
@@ -457,7 +456,11 @@ impl Renderer<'_> {
         what: &Sel,
         to: &Destination,
     ) -> Option<String> {
-        if to.zone != ZoneKind::Battlefield || to.controller.is_some() || !to.tapped {
+        if to.zone != ZoneKind::Battlefield
+            || to.controller.is_some()
+            || to.attached_to.is_some()
+            || !to.tapped
+        {
             return None;
         }
         let Sel::All(f) = what else {
