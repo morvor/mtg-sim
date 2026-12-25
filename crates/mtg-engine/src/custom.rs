@@ -415,7 +415,8 @@ pub fn custom_condition(g: &Game, name: &str, ctx: &Ctx) -> bool {
         });
     }
     // "[color] is the most common color among all permanents or is tied for most
-    // common".
+    // common": a color no permanent has isn't common, even when all are colorless
+    // (interpretation `a-color-no-permanent-has-isnt-the-most-common`).
     if let Some(c) = name.strip_prefix("most_common_color:") {
         let Some(color) = c.chars().next().and_then(Color::from_letter) else {
             return false;
@@ -426,7 +427,7 @@ pub fn custom_condition(g: &Game, name: &str, ctx: &Ctx) -> bool {
                 .count()
         };
         let n = count(color);
-        return Color::ALL.iter().all(|c| count(*c) <= n);
+        return n > 0 && Color::ALL.iter().all(|c| count(*c) <= n);
     }
     match name {
         // "if you attacked this turn" (raid): one or more creatures you controlled were
