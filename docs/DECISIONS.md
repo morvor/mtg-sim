@@ -9,13 +9,13 @@ Sections:
 - [Decided by the user](#decided-by-the-user) (199): the user chose the reading, newest first, by date: the user's own words where the entry quotes them, the reading chosen, the alternatives not chosen, and marks of low confidence ("for now", "not sure", "tentatively", ...) or of being on the "Revisit later" list.
 - [Decided by the sources](#decided-by-the-sources) (76): a Wizards ruling, a rule of the Comprehensive Rules or a dated change answers the question, and the entry says so; or outside sources (a judge's or a rules manager's answer) settled it ("Settled from outside sources, <date>"), which the user can overrule; one line each, with that basis.
 - [Decided by the coordinator or a worker](#decided-by-the-coordinator-or-a-worker) (111): everything else decided: calls the coordinator, a worker or a review made, most of them defaults for choices an agent leaves unanswered. Those whose entry names no decider are listed apart; one line each, with the entry's reasoning.
-- [Provisional](#provisional) (24): calls a reasonable judge could make the other way, awaiting the user.
+- [Provisional](#provisional) (26): calls a reasonable judge could make the other way, awaiting the user.
 - [Revisit later](#revisit-later) (11): readings the user accepted for now but wants to look at again before the project is called done, copied from the finish-line plan.
-- [Ruling discrepancies](#ruling-discrepancies) (100): Wizards rulings the engine doesn't follow in full, or tests on another card than the one the data attaches them to, by kind and review status; a human checks each and reports the erroneous ones to Wizards.
+- [Ruling discrepancies](#ruling-discrepancies) (101): Wizards rulings the engine doesn't follow in full, or tests on another card than the one the data attaches them to, by kind and review status; a human checks each and reports the erroneous ones to Wizards.
 - [Policies the user set](#policies-the-user-set) (16): standing rules the user set for whole classes of cases (which source wins, who chooses), drawn from their register entries: the user-decided entries of kind policy whose Affects line names more than one case.
 - [Needs a source line](#needs-a-source-line) (0): decided entries whose words about who decided this file can't read; they need a "Decided by ..." line in the usual form, and are never guessed.
 
-410 register entries: 199 decided by the user, 76 by the sources, 111 by the coordinator or a worker (0 of them naming no decider), 24 provisional, 0 needing a source line.
+412 register entries: 199 decided by the user, 76 by the sources, 111 by the coordinator or a worker (0 of them naming no decider), 26 provisional, 0 needing a source line.
 
 ## Decided by the user
 
@@ -1045,6 +1045,9 @@ Awaiting the user.
 - **`tempt-with-discoverys-extra-lands-in-one-search`**: You search once for all the extra lands of Tempt with Discovery, and they enter together (interpretation, [players-multiplayer](interpretations/players-multiplayer.md#tempt-with-discoverys-extra-lands-in-one-search-you-search-once-for-all-the-extra-lands-of-tempt-with-discovery-and-they-enter-together))
   - Question: Two opponents search. Do you find two lands and put them onto the battlefield together, or find one and put it onto the battlefield, then do so again? (It matters to abilities that trigger whenever one or more lands enter, to what a land already there does to the next, and to how far down Aven Mindcensor lets you look.)
   - Reading proposed: Provisional; the user decides (item user-decisions-dec23-d, Dec 24). Together: the controller finds a land for each opponent who searched, then all of them enter at once. The first land (the spell's own first instruction) still enters before the opponents decide, but its search and the extra ones are one search (701.23h): Ob Nixilis, Unshackled triggers once, and with Aven Mindcensor the extra lands come from what's left of the same top four cards. …
+- **`for-each-player-who-lost-something-one-search`**: You search once for all of Shai-Hulud's lands, up to one for each player who controlled a permanent destroyed this way (interpretation, [players-multiplayer](interpretations/players-multiplayer.md#for-each-player-who-lost-something-one-search-you-search-once-for-all-of-shai-huluds-lands-up-to-one-for-each-player-who-controlled-a-permanent-destroyed-this-way))
+  - Question: Three players controlled permanents that were destroyed. Do you search once for up to three cards, or three times for one? Do you count among those players? And do you shuffle if nothing was destroyed?
+  - Reading proposed: Provisional. One search for up to that many cards, which enter at the same time, then one shuffle. You count if one of your own artifacts or enchantments was destroyed. The players are the last known controllers of the permanents actually destroyed (one that's indestructible or regenerated doesn't count), each counted once. …
 - **`controls-the-most-with-none`**: When nobody controls a creature, every player "controls the most creatures" (interpretation, [players-multiplayer](interpretations/players-multiplayer.md#controls-the-most-with-none-when-nobody-controls-a-creature-every-player-controls-the-most-creatures))
   - Question: No Witnesses: "Each player who controls the most creatures investigates. Then destroy all creatures." No player controls a creature. Does anyone investigate?
   - Reading proposed: Provisional (work item other-engines-bugs-1, Dec 24). Everyone does: all are tied, with zero.
@@ -1066,6 +1069,9 @@ Awaiting the user.
 - **`that-much-damage-of-magma-pummeler-is-the-damage-prevented`**: Magma Pummeler deals as much damage as was prevented, also when it had fewer counters than that (interpretation, [replacement-prevention](interpretations/replacement-prevention.md#that-much-damage-of-magma-pummeler-is-the-damage-prevented-magma-pummeler-deals-as-much-damage-as-was-prevented-also-when-it-had-fewer-counters-than-that))
   - Question: "If damage would be dealt to this creature while it has a +1/+1 counter on it, prevent that damage and remove that many +1/+1 counters from it. When one or more counters are removed from this creature this way, it deals that much damage to any target." …
   - Reading proposed: Provisional (review of work item xmage-tests-1, Dec 25): 13, the damage prevented. Only the trigger event looks at the counters: it needs at least one to be removed.
+- **`one-card-each-player-milled-cast-one-at-a-time`**: The Ur-Sphinx's controller casts the milled cards in any order, choosing each once the one before is on the stack (interpretation, [stack-casting-costs](interpretations/stack-casting-costs.md#one-card-each-player-milled-cast-one-at-a-time-the-ur-sphinxs-controller-casts-the-milled-cards-in-any-order-choosing-each-once-the-one-before-is-on-the-stack))
+  - Question: "For each player, you may cast a card that player milled": are the spells cast in APNAP order of the players who milled the cards (608.2f), or in the caster's order (608.2g)? And is the second card chosen before or after the first is cast?
+  - Reading proposed: Provisional. In the caster's order. They choose any castable card milled this way, cast it, then choose among the cards of the players none of whose cards they've cast yet, until they stop. A card whose casting can't be completed isn't that player's one card. …
 - **`flagbearer-that-cant-be-paid-for-stops-the-spell`**: A spell with "up to" targets can't be cast if its player can't pay for the only Flagbearer it could target (interpretation, [stack-casting-costs](interpretations/stack-casting-costs.md#flagbearer-that-cant-be-paid-for-stops-the-spell-a-spell-with-up-to-targets-cant-be-cast-if-its-player-cant-pay-for-the-only-flagbearer-it-could-target))
   - Question: Frost Breath {2}{U} ("Tap up to two target creatures."), with three Islands, and the only Flagbearer is a Coalition Honor Guard whose controller has Callaphe, Beloved of the Sea ("Spells your opponents cast that target this permanent cost {1} more to cast."). …
   - Reading proposed: Provisional (work item user-decisions-dec23-d, Dec 24): what follows from the two halves of `flagbearer-must-be-chosen-whatever-the-number`. No to both: the number announced can't be too small to include the Flagbearer, and its cost doesn't excuse the player from choosing it. …
@@ -1121,16 +1127,16 @@ From [`docs/RULING_DISCREPANCIES.md`](RULING_DISCREPANCIES.md), where each entry
 
 | Kind | open for review | decided | reported | confirmed | Total |
 |---|---:|---:|---:|---:|---:|
-| template error | 13 | 1 | 0 | 0 | 14 |
+| template error | 14 | 1 | 0 | 0 | 15 |
 | copying error | 5 | 0 | 0 | 0 | 5 |
 | misattached | 13 | 0 | 0 | 0 | 13 |
 | inconsistent | 7 | 3 | 0 | 1 | 11 |
 | outdated | 42 | 1 | 0 | 1 | 44 |
 | narrower than stated | 9 | 1 | 0 | 0 | 10 |
 | misleading | 2 | 1 | 0 | 0 | 3 |
-| all | 91 | 7 | 0 | 2 | 100 |
+| all | 92 | 7 | 0 | 2 | 101 |
 
-### Template error (14)
+### Template error (15)
 
 | Entry | Status | Card | Ruling date |
 |---|---|---|---|
@@ -1148,6 +1154,7 @@ From [`docs/RULING_DISCREPANCIES.md`](RULING_DISCREPANCIES.md), where each entry
 | [Leyline of the Void and Dauthi Voidwalker: creatures "your opponents control" for creatures they own](RULING_DISCREPANCIES.md#leyline-of-the-void-and-dauthi-voidwalker-creatures-your-opponents-control-for-creatures-they-own) | open for review | Leyline of the Void, Dauthi Voidwalker | 2021-06-18, 2024-09-20 |
 | [Comet Storm and 16 other multikicker cards: "doesn't let you pay a kicker cost more than once"](RULING_DISCREPANCIES.md#comet-storm-and-16-other-multikicker-cards-doesnt-let-you-pay-a-kicker-cost-more-than-once) | open for review | Apex Hawks, Bloodhusk Ritualist, Comet Storm and 14 more | 2024-11-08 |
 | [Kaboom!: Soulfire Eruption's "exile the top card of your library"](RULING_DISCREPANCIES.md#kaboom-soulfire-eruptions-exile-the-top-card-of-your-library) | open for review | Kaboom! | 2022-09-09 |
+| [Q, Stacking the Deck: two rulings on casting "without paying its mana cost" for a copy whose cost is paid](RULING_DISCREPANCIES.md#q-stacking-the-deck-two-rulings-on-casting-without-paying-its-mana-cost-for-a-copy-whose-cost-is-paid) | open for review | Q, Stacking the Deck | 2026-10-07 |
 
 ### Copying error (5)
 
