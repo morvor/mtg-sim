@@ -32,3 +32,7 @@ clean-room agent mustn't look at those. `translate.rs` then needs to say of each
 
 Delete the skip in `crates/mtg-replace-compare/src/compare.rs` (`needs_an_effect`), have its test in `tests/harness.rs` (`a_cost_another_effect_changed_isnt_compared_with_doubling_season`) expect agreement, and
 run `scripts/replace_compare.sh`.
+
+## Also for the clean-room agent (from deep-review-dec25, Dec 25)
+Readings 25 and 26 of the reference (life gained on top of a replaced life total: 5; prevention once per opponent) differ from what the user decided for `life-total-reduced-by-an-event-replaced-once` (it ends at 3) and
+`prevention-of-a-sources-damage-happens-for-each` (once for each source and each opponent, each an event of its own): the coordinator or the worker states both in rules terms from the register before giving them to the clean-room agent.

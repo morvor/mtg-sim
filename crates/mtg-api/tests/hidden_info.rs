@@ -1621,3 +1621,37 @@ fn a_discarded_card_put_into_the_library_is_named_if_it_was_revealed() {
     assert!(discard(false, "Progenitus").contains("Progenitus"));
     assert!(!discard(true, "Grizzly Bears").contains("Grizzly Bears"));
 }
+
+/// What an ability on the stack will note, said as its cost was paid, is known to every player.
+#[test]
+fn an_opponent_sees_the_mana_an_ability_on_the_stack_will_note() {
+    cr!("601.2h", "602.2b", "607.2e");
+    interp!("noted-mana-excludes-cost-increases");
+    interp!("jeweled-amulet-several-types");
+    use mtg_engine::mana::ManaType::{G, R};
+    // Each costs {2} more with Suppression Field out. The answers: one of the green mana, then
+    // the other, paid Ice Cauldron's increase; green mana paid Jeweled Amulet's {1}.
+    let cases: [(&str, &[usize], &str); 2] = [
+        ("Ice Cauldron", &[1, 1], "R"),
+        ("Jeweled Amulet", &[1], "G"),
+    ];
+    for (name, answers, noted) in cases {
+        let mut t = TestGame::new(2);
+        let artifact = t.battlefield(P0, name);
+        t.battlefield(P1, "Suppression Field");
+        let pool = &mut t.g.players[P0.idx()].mana_pool;
+        pool.add_type(R, 1);
+        pool.add_type(G, 2);
+        if name == "Ice Cauldron" {
+            t.answer(P0, DecisionKind::X, Answer::Number(1));
+        }
+        for k in answers {
+            t.answer(P0, DecisionKind::Option, Answer::Index(*k));
+        }
+        t.activate(P0, artifact, 0, &[]).unwrap();
+        for viewer in [Some(P0), Some(P1), None] {
+            let o = observe(&t.g, viewer);
+            assert_eq!(o.stack[0].notes_mana, [noted], "{name}");
+        }
+    }
+}
