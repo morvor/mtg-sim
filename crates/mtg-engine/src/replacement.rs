@@ -2172,10 +2172,12 @@ impl Game {
         // Characteristics listed for a permanent put onto the battlefield face down are its
         // face-down characteristics, its copiable values (layer 1b, CR 708.2, 613.2b), as
         // `perform_move` has them.
+        // (With a condition about the permanent, "If it's a creature, it's ...", only once that
+        // was looked at, below.)
         let mut only_if = None;
         if let Some(said) = &m.etb.with_mods {
             if let Some(f) = &said.only_if {
-                only_if = Some((self.effects.len(), f.clone(), said.source, said.controller));
+                only_if = Some((self.effects.len(), f, said));
             }
             self.effects.push(ContinuousEffect {
                 id: 0,
@@ -2188,7 +2190,11 @@ impl Game {
                     Duration::Permanent
                 },
                 affected: Affected::Objects(vec![id]),
-                mods: said.mods.clone(),
+                mods: if said.only_if.is_some() {
+                    vec![]
+                } else {
+                    said.mods.clone()
+                },
                 layer1: None,
                 created_turn: self.turn.number,
             });
@@ -2220,10 +2226,9 @@ impl Game {
             }
         }
         self.compute_characteristics(false);
-        // "If it's a creature, it's ...": it isn't, if it wouldn't be one.
-        if let Some((i, f, source, ctl)) = only_if {
-            if !self.matches(id, &f, &Ctx::new(source, ctl)) {
-                self.effects.remove(i);
+        if let Some((i, f, said)) = only_if {
+            if self.matches(id, f, &Ctx::new(said.source, said.controller)) {
+                self.effects[i].mods.clone_from(&said.mods);
                 self.compute_characteristics(false);
             }
         }

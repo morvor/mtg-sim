@@ -649,4 +649,23 @@ fn permanents_entering_together_see_what_players_do_as_one_of_them_enters() {
         assert!(t.in_graveyard(P0, "Forest"));
         assert_eq!(t.life(P1), 20 - damage, "Devil enters: {devil_enters}");
     }
+    // So does "whenever one or more cards leave your graveyard" (Tormod, the Desecrator, with
+    // Sutured Ghoul's "As this creature enters, exile any number of creature cards from your
+    // graveyard.").
+    for (tormod_enters, zombies) in [(true, 0), (false, 1)] {
+        let mut t = game();
+        let giant = t.graveyard(P0, "Hill Giant");
+        let mut names = vec![(P0, "Sutured Ghoul")];
+        if tormod_enters {
+            names.push((P0, "Tormod, the Desecrator"));
+        } else {
+            t.battlefield(P0, "Tormod, the Desecrator");
+        }
+        t.answer_choose(P0, &[obj(giant)]);
+        enter_together(&mut t, &names);
+        t.resolve_all();
+        assert_eq!(t.zone(giant), Zone::Exile);
+        let tokens = t.named_on_battlefield("Zombie Token").len();
+        assert_eq!(tokens, zombies, "Tormod enters: {tormod_enters}");
+    }
 }
