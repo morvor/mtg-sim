@@ -719,7 +719,7 @@ pub fn devour(eff: EffectId, source: ObjectId, n: u32) -> Effect {
 }
 
 #[test]
-fn r614_13b_same_object_cant_be_chosen_twice() {
+fn r614_13a_the_same_object_cant_be_chosen_for_two_effects() {
     cr!("614.13a");
     cr_example!("614.13a", "Jund (a plane card)");
     for (answers, counters) in [
@@ -758,7 +758,7 @@ fn r614_13b_same_object_cant_be_chosen_twice() {
 }
 
 #[test]
-fn r614_13b_creatures_entering_together_cant_share_a_devoured_creature() {
+fn r614_13a_creatures_entering_together_cant_share_a_devoured_creature() {
     cr!("614.13a", "702.82a");
     ruling!(
         "Thunder-Thrash Elder",
@@ -854,7 +854,7 @@ fn creatures_devoured_by_permanents_entering_together_are_sacrificed_at_the_same
 }
 
 #[test]
-fn r614_13c_library_cards_entering_are_not_exiled() {
+fn r614_13b_library_cards_entering_are_not_exiled() {
     cr!("614.13b", "614.12a");
     cr_example!("614.13b", "Ashiok, Wicked Manipulator has");
     let mut s = S::new(2);
@@ -987,6 +987,7 @@ fn r614_16_tokens_and_counters_from_replacement_effects() {
         amount: 1,
         by_effect: false,
         by: None,
+        parts: vec![],
     }]);
     s.step(vec![Event::put_counters(Target::Object(10), "loyalty", 1)]);
     let out = s.run();

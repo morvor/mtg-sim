@@ -40,7 +40,7 @@ fn static_ability(def: ReplacementDef, cond: Option<Condition>, text: &str) -> V
 
 /// "a 3/3 blue Shark creature token", "a Treasure token", "that many 2/2 green Cat
 /// creature tokens with haste": one token's description.
-fn token_desc(s: &str) -> Option<TokenSpec> {
+pub(crate) fn token_desc(s: &str) -> Option<TokenSpec> {
     let s = end(s).trim();
     let (one, plural) = if let Some(r) = s.strip_prefix("that many ") {
         (r, true)

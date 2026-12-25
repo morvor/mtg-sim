@@ -43,7 +43,7 @@ After the cards: the rulings (`items/rulings-oct26.md`), then a sweep of the new
 
 Nothing here blocks an item. For the user:
 
-1. **Conjure on paper cards.** Fourteen counted paper cards conjure. Eleven were counted before (as cards of Mystery Booster 2 and of Mystery Booster
+1. **Conjure on paper cards** (answered Dec 24: "defer this for now"; what works stays, Perforator Crocodile and the rest wait, docs/DEFERRED.md). Fourteen counted paper cards conjure. Eleven were counted before (as cards of Mystery Booster 2 and of Mystery Booster
    Commander Edition, legal in Commander); Case of the Lost Witness, Oracle of the Alpha and Perforator Crocodile are new. The Comprehensive Rules
    (2026-11-06) don't mention conjure, but the release notes of Mystery Booster Commander Edition (2026-08-03) say how to do it at a table. The
    engine has it (`kw/conjure.rs`) and most of these cards compile, while DEFERRED.md still lists the mechanic as digital only and defers Sigardian

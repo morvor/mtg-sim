@@ -54,6 +54,10 @@ fn any_player(g: &Game, p: PlayerId, pick: impl Fn(&GameRule) -> Option<&PlayerF
 /// Locks a resolved effect's rule onto the objects and players it names as the effect
 /// begins (targets, "that creature": CR 608.2h, 611.2c).
 pub fn lock(g: &Game, m: &mut PlayerModification, ctx: &Ctx) {
+    if let PlayerModification::AdditionalTriggers(x) = m {
+        *x = crate::prevention::lock_filter(g, x, ctx);
+        return;
+    }
     let PlayerModification::Rule { rule, .. } = m else {
         return;
     };
@@ -72,7 +76,8 @@ pub fn lock(g: &Game, m: &mut PlayerModification, ctx: &Ctx) {
         | GameRule::ExtraLoyaltyActivation(x)
         | GameRule::NegativePowerAssignsAsPositive(x)
         | GameRule::AssignsCombatDamageOf(x)
-        | GameRule::AssignsCombatDamageAmong { what: x, .. } => f(x),
+        | GameRule::AssignsCombatDamageAmong { what: x, .. }
+        | GameRule::TappedForPowerAs { who: x, .. } => f(x),
         GameRule::CantBeCounteredBy { what, by } => {
             f(what);
             f(by);

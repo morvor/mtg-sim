@@ -803,26 +803,9 @@ impl Renderer<'_> {
                     other => format!("partner—{other}"),
                 }
             }
-            n if n.starts_with("tap_total_power:") && !n.ends_with(":toughness") => {
-                let mut it = n["tap_total_power:".len()..].split(':');
-                let kw = it.next().unwrap_or("");
-                let delta = it.next().unwrap_or("");
-                let (verb, obj) = match kw {
-                    "Crew" => ("crews", "Vehicles"),
-                    "Saddle" => ("saddles", "Mounts"),
-                    _ => ("crews", "Vehicles"),
-                };
-                match delta.strip_prefix('+') {
-                    Some(d) => format!(
-                        "{} {verb} {obj} as though its power were {} greater",
-                        me(self),
-                        number_word(d.parse().unwrap_or(0))
-                    ),
-                    None => match self.custom_static_more(n) {
-                        Some(s) => s,
-                        None => self.gap(format!("StaticEffect::Custom({n})")),
-                    },
-                }
+            n if super::game_rules::tapped_for_power_as(&[n]).is_some() => {
+                let does = super::game_rules::tapped_for_power_as(&[n]).unwrap_or_default();
+                format!("{} {does}", me(self))
             }
             n if n.starts_with(crate::kw::torpor::DOESNT_TRIGGER) => {
                 let mut it = n[crate::kw::torpor::DOESNT_TRIGGER.len()..].split(';');
@@ -935,13 +918,6 @@ impl Renderer<'_> {
                     number_word(k)
                 )
             }
-            "tap_total_power:Crew:toughness" => {
-                format!("{} crews Vehicles using its toughness rather than its power", me(self))
-            }
-            "tap_total_power:Station:toughness" => format!(
-                "{} stations permanents using its toughness rather than its power",
-                me(self)
-            ),
             crate::kw::noted_info::NOTE_EXILED_MANA_VALUES => {
                 "note the mana value of each card as it's put into exile".into()
             }

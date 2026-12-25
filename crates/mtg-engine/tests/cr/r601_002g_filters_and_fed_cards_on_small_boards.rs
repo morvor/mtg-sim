@@ -111,11 +111,9 @@ fn ways(name: &str, tapped: bool) -> Vec<Way> {
         "Wastes" => tap(vec![way(&["C"])]),
         "Tundra" => tap(vec![way(&["WU"])]),
         "Birds of Paradise" => tap(vec![way(&[ANY])]),
-        // "{T}: Add one mana of any color." "{T}, Exert this creature: Add two mana of any one color."
-        "Oasis Ritualist" => {
-            let two = COLORS.iter().map(|c| way(&[c, c]));
-            tap(std::iter::once(way(&[ANY])).chain(two).collect())
-        }
+        // "{T}: Add one mana of any color." The payment never uses "{T}, Exert this creature: Add
+        // two mana of any one color." (register `never-exerted-for-mana-automatically`).
+        "Oasis Ritualist" => tap(vec![way(&[ANY])]),
         "Sol Ring" => tap(vec![way(&["C", "C"])]),
         "Simic Growth Chamber" => tap(vec![way(&["G", "U"])]),
         // "{T}, Pay 1 life: Add one mana of any color."

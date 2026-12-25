@@ -2216,31 +2216,32 @@ impl Game {
                 // that player is you) gains twice that much as one event (Angel of Destiny
                 // ruling; interpretation `player-named-twice-draws-twice`).
                 let times = crate::draw_rules::times_named(self, who, ctx);
-                for p in self.eval_players(who, ctx) {
-                    self.gain_life(p, k * crate::draw_rules::times_of(&times, p));
-                }
+                let gains: Vec<(PlayerId, i64)> = (self.eval_players(who, ctx).into_iter())
+                    .map(|p| {
+                        let n = k * crate::draw_rules::times_of(&times, p);
+                        (p, i64::from(n))
+                    })
+                    .collect();
+                self.change_life_together(&gains);
             }
             Effect::LoseLife { who, n } => {
                 let k = self.eval_value(n, ctx).max(0) as u32;
-                let mut total = 0;
-                for p in self.eval_players(who, ctx) {
-                    total += self.lose_life(p, k);
-                }
-                ctx.set_prev_value(total as i64);
+                let losses: Vec<(PlayerId, i64)> = (self.eval_players(who, ctx).into_iter())
+                    .map(|p| (p, -i64::from(k)))
+                    .collect();
+                let lost = self.change_life_together(&losses);
+                ctx.set_prev_value(lost.into_iter().map(i64::from).sum());
             }
             Effect::SetLife { who, n } => {
                 // CR 119.5: gaining or losing the difference.
                 let k = self.eval_value(n, ctx) as i32;
                 // CR 810.9d: on a team sharing a life total, only one member is affected.
                 let players = self.eval_players(who, ctx);
-                for p in crate::multiplayer::two_headed::life_setters(self, players) {
-                    let cur = self.player(p).life;
-                    if k > cur {
-                        self.gain_life(p, (k - cur) as u32);
-                    } else if k < cur {
-                        self.lose_life(p, (cur - k) as u32);
-                    }
-                }
+                let changes: Vec<(PlayerId, i64)> =
+                    (crate::multiplayer::two_headed::life_setters(self, players).into_iter())
+                        .map(|p| (p, i64::from(k) - i64::from(self.player(p).life)))
+                        .collect();
+                self.change_life_together(&changes);
             }
             Effect::ExchangeLifeTotals { a, b } => {
                 let a = self.eval_player(a, ctx);
@@ -2366,11 +2367,9 @@ impl Game {
                     searchers.push(ctx.controller);
                 }
                 // CR 118.12b: "If you do" after a search checks whether the player
-                // searched (one who can't search libraries doesn't), not whether they
+                // searched (one who can't search the library doesn't), not whether they
                 // found anything or took the additional actions.
-                let searched = searchers.iter().any(|p| {
-                    !self.player_restricted(*p, |r| matches!(r, Restriction::CantSearch(_)))
-                });
+                let mut searched = false;
                 // CR 701.23i: several players searching at once look at the cards at the
                 // same time and choose in APNAP order; then the found cards move.
                 let mut founds: Vec<(PlayerId, PlayerId, Vec<ObjectId>)> = Vec::new();
@@ -2378,6 +2377,7 @@ impl Game {
                     let mut c = ctx.clone();
                     c.iter_player = Some(p);
                     let owner = self.eval_player(whose, &c).unwrap_or(p);
+                    searched |= crate::search_rules::can_search(self, p, owner, &c);
                     let found = crate::library::search(self, p, owner, filter, n, &c);
                     founds.push((p, owner, found));
                 }
@@ -2597,6 +2597,7 @@ impl Game {
                 let (controller, performer) = delayed_controller(ctx);
                 let mut saved = crate::transform_rules::delayed_ctx(self, ctx);
                 saved.resolving_controller = None;
+                saved.arrived_meanwhile = None;
                 // "... for the rest of the game" (CR 603.7b).
                 let (trigger, for_rest_of_game) = match trigger {
                     TriggerCond::ForRestOfGame(t) => (&**t, true),
@@ -2661,6 +2662,7 @@ impl Game {
                 let times = ctx.reflexive_times.take().unwrap_or(1);
                 let mut saved = ctx.clone();
                 saved.resolving_controller = None;
+                saved.arrived_meanwhile = None;
                 if saved.reflexive_parent.is_none() {
                     saved.reflexive_parent = self.resolving_ability(ctx).map(Box::new);
                 }
@@ -2702,6 +2704,7 @@ impl Game {
                 let (controller, performer) = delayed_controller(ctx);
                 let mut saved = ctx.clone();
                 saved.resolving_controller = None;
+                saved.arrived_meanwhile = None;
                 self.delayed_triggers.push(DelayedTrigger {
                     id,
                     source: ctx.source,
@@ -4824,7 +4827,7 @@ fn restriction_object_filter(r: &mut Restriction) -> Option<&mut Filter> {
         Restriction::TargetableAsThoughNo { what, .. } => Some(what),
         Restriction::MustAttackPlayer { attackers, .. }
         | Restriction::MustAttackObject { attackers, .. }
-        | Restriction::CantAttackPermanentsOf { attackers, .. }
+        | Restriction::CantAttackPermanents { attackers, .. }
         | Restriction::CantAttackPlayer { attackers, .. }
         | Restriction::AttackAsThoughHaste { attackers, .. } => Some(attackers),
         _ => None,

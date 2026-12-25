@@ -69,11 +69,14 @@ pub fn followup_about_source(e: &Effect) -> bool {
 }
 
 /// Whether a prevention effect's additional instruction (CR 615.5) happens for each damage
-/// event it prevents, rather than once for all simultaneous damage: putting a fixed
-/// number of counters ("prevent that damage and put a +1/+1 counter on ~": one counter
-/// for each creature whose damage is prevented, Ironscale Hydra's and Nine Lives's
-/// rulings). Other instructions happen once ("Remove a +1/+1 counter from ~": only one
-/// is removed for damage from several sources at once, Phantom Tiger's ruling).
+/// event it's applied to, rather than once for all simultaneous damage: putting a fixed
+/// number of counters, which only effects worded "If a [source or creature] would deal
+/// damage" do ("prevent that damage and put a +1/+1 counter on ~": one counter for each
+/// creature whose damage it is, Ironscale Hydra's and Nine Lives's rulings). Other
+/// instructions happen once ("Remove a +1/+1 counter from ~": only one is removed for damage
+/// from several sources at once, Phantom Tiger's ruling). Either way it's the same for damage
+/// that can't be prevented (register
+/// `prevention-additional-effect-once-for-unpreventable-damage`).
 pub fn followup_each_event(e: &Effect) -> bool {
     matches!(
         e,
@@ -82,6 +85,21 @@ pub fn followup_each_event(e: &Effect) -> bool {
             ..
         }
     )
+}
+
+/// Whether the event a static prevention effect waits for is a certain source dealing damage
+/// ("If a spell you control would deal damage to an opponent", Hostility), not something
+/// being dealt damage ("If damage would be dealt to this creature", Undergrowth Champion):
+/// it's applied to each such source's damage to each recipient on its own, and its additional
+/// instruction happens for each, as Nine Lives' ruling has it for damage from several sources
+/// (register `prevention-of-a-sources-damage-happens-for-each`).
+pub fn about_a_source(e: &ReplacementEvent) -> bool {
+    match e {
+        ReplacementEvent::Damage { source, .. }
+        | ReplacementEvent::NoncombatDamage { source, .. } => !matches!(source, Filter::Any),
+        ReplacementEvent::Where { event, .. } => about_a_source(event),
+        _ => false,
+    }
 }
 
 /// Replaces references to chosen objects in a filter (targets, variables, "a source of
@@ -335,6 +353,10 @@ pub fn lock_def(g: &Game, d: &ReplacementDef, ctx: &Ctx) -> ReplacementDef {
         ReplacementEvent::Destroy(f) => ReplacementEvent::Destroy(lf(f)),
         ReplacementEvent::GainLife(pf) => ReplacementEvent::GainLife(lock_players(g, pf, ctx)),
         ReplacementEvent::LoseLife(pf) => ReplacementEvent::LoseLife(lock_players(g, pf, ctx)),
+        ReplacementEvent::LifeReducedTo { who, to } => ReplacementEvent::LifeReducedTo {
+            who: lock_players(g, who, ctx),
+            to: *to,
+        },
         // "If target player would draw a card": the player is locked in too.
         ReplacementEvent::Draw(PlayerFilter::Ref(r)) => match g.eval_player(r, ctx) {
             Some(p) => ReplacementEvent::Draw(PlayerFilter::Is(p)),

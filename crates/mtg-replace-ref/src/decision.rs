@@ -21,7 +21,7 @@ pub enum OptionValue {
     No,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum DecisionKind {
     /// Which replacement/prevention effect to apply next (CR 616.1). Options are
@@ -38,6 +38,12 @@ pub enum DecisionKind {
     /// How much of a "prevent the next N damage" shield to spend on this damage when
     /// other damage dealt at the same time could use it (CR 615.7).
     ShieldAmount,
+    /// Who makes a choice an object requires of a player who has left the game (CR 800.4g).
+    ChoosePlayer,
+    /// In which player's part of the counters several players put a fixed change ("plus one",
+    /// "minus one", "one ... instead") is made (README reading 6). Options are the players
+    /// whose parts it can be made in; `about` is the counters event.
+    CounterPart,
     /// A target chosen as an effect applies ("deals 2 damage to any target instead").
     ChooseTarget,
 }

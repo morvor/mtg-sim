@@ -231,6 +231,9 @@ impl Renderer<'_> {
         if let Some(l) = self.last_exiled_static(s) {
             return l;
         }
+        if let Some(l) = self.statics_7(s) {
+            return l;
+        }
         // "Cast this spell only during combat": no player can cast it unless (CR 601.3).
         if let (
             Some(Condition::Not(c)),
@@ -711,6 +714,8 @@ impl Renderer<'_> {
                             format!("{x} dealing {y}")
                         } else if let Some((x, y)) = t.split_once(" draws ") {
                             format!("{x} drawing {y}")
+                        } else if let Some(x) = t.strip_suffix(" gain life") {
+                            format!("{x} gaining life")
                         } else {
                             t
                         };
@@ -1143,6 +1148,12 @@ impl Renderer<'_> {
             PlayerModification::ActivationPermission(ap) => {
                 let who = subj.clone();
                 self.activation_permission(&who, ap)
+            }
+            PlayerModification::AdditionalTriggers(f) => {
+                let s = self.noun_det(f, Det::A);
+                format!(
+                    "if a triggered ability of {s} triggers, that ability triggers an additional time"
+                )
             }
             PlayerModification::Shroud => format!("{subj} have shroud"),
             PlayerModification::HexproofFrom(f) => {
@@ -2897,17 +2908,11 @@ impl Renderer<'_> {
                 let a = subj(self, f);
                 format!("{a} can't attack a player it has already attacked this turn")
             }
-            Restriction::CantAttackPermanentsOf {
-                attackers,
-                controller,
-            } => {
+            Restriction::CantAttackPermanents { attackers, what } => {
                 let a = subj(self, attackers);
-                let who = match controller {
-                    PlayerFilter::You => "you control".to_string(),
-                    PlayerFilter::Is(p) => format!("{} controls", self.that_player(*p)),
-                    _ => "a player controls".to_string(),
-                };
-                format!("{a} can't attack a permanent {who}")
+                let one = self.noun(what, Num::One);
+                let many = self.noun(what, Num::Many);
+                format!("{a} can't attack {{alt:{}|{many}}}", with_article(&one))
             }
             Restriction::CantBeTargeted { what, by } => {
                 let w = subj(self, what);
@@ -3442,6 +3447,10 @@ impl Renderer<'_> {
                         format!("{subj} enter untapped")
                     }
                     A::EnterUntapped => format!("{subj} enters untapped"),
+                    A::EnterAttacking => {
+                        let n = self.noun_det(f, Det::A);
+                        format!("if {n} would enter, instead it enters tapped and attacking")
+                    }
                     // "Each other creature you control enters with a number of additional
                     // +1/+1 counters on it equal to ~'s toughness": counters in addition
                     // to those it would enter with (CR 614.1c).
@@ -4748,6 +4757,7 @@ impl Renderer<'_> {
             // (`as_enters`); here they have no event to go with.
             A::EnterTapped
             | A::EnterUntapped
+            | A::EnterAttacking
             | A::EnterWithCounters(..)
             | A::AsEnters(_)
             | A::EnterAsCopy { .. }

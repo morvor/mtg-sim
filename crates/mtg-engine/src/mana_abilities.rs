@@ -2494,8 +2494,9 @@ fn sources_inner(
                     // "{T}, Exile this artifact: Add {U}." (Ether)
                     CostPart::ExileSelf => rank = rank.max(3),
                     // "{T}, Exert this creature: Add two mana of any one color." (Oasis
-                    // Ritualist)
-                    CostPart::ExertSelf => rank = rank.max(2),
+                    // Ritualist): never activated for the player, who does it with priority
+                    // (register `never-exerted-for-mana-automatically`).
+                    CostPart::ExertSelf => ok = false,
                     // "Sacrifice a Food", "Sacrifice a creature": other permanents the
                     // player controls, never the object the payment is for.
                     CostPart::Sacrifice { filter, count } if sac_pool.is_empty() => {
@@ -3755,7 +3756,7 @@ fn solve_payment(
         }
     }
     // Mana for a cost whose symbols are all Phyrexian (`Planner::one_with_mana`).
-    let one_with_mana = !spend.fed.needed.is_empty()
+    let one_with_mana = (!spend.fed.needed.is_empty() || spend.fed.first.is_some())
         && reqs.iter().all(|r| {
             matches!(
                 r,
@@ -4012,9 +4013,9 @@ struct Planner<'a> {
     /// How many more cards may be exiled for delve ([`FedToDelve::generic`]).
     cards_left: usize,
     /// Mana abilities put cards into the graveyard for another part of the cost
-    /// ([`Req::Card`]), and every symbol to pay is a Phyrexian one: at least one is then paid
-    /// with mana. With 2 life for each, the total cost would include no mana payment, and no
-    /// mana ability could be activated (CR 601.2b, 601.2g).
+    /// ([`Req::Card`], [`FedToDelve::first`]), and every symbol to pay is a Phyrexian one: at
+    /// least one is then paid with mana. With 2 life for each, the total cost would include no
+    /// mana payment, and no mana ability could be activated (CR 601.2b, 601.2g).
     one_with_mana: bool,
     /// The most sources that sacrifice their own permanent ([`FedToDelve::most`]). With such
     /// a limit there is another payment already, so that this search is given up after
@@ -5745,6 +5746,9 @@ pub fn pay_mana(
     // mana of particular colors (CR 609.4b).
     let adjusted = payer_spend(g, p, spend);
     let spend = &adjusted;
+    if let Some(first) = &spend.fed.first {
+        feed_first(g, p, first, reserve)?;
+    }
     // Prefer paying from the pool if possible (without life for Phyrexian if mana suffices).
     let try_pool = |g: &Game, allow_life: u32| {
         let pool = &g.player(p).mana_pool.mana;
@@ -5953,6 +5957,75 @@ pub(crate) fn activate_plan(
         }
     }
     Some(())
+}
+
+/// The mana abilities that sacrifice a permanent of `p`'s choice, one at a time and for no mana,
+/// for which they could choose one of `objects`, with each type of mana it could make.
+pub(crate) fn ways_to_feed(
+    g: &Game,
+    p: PlayerId,
+    spend: &SpendContext,
+    reserve: Option<ObjectId>,
+    objects: &[ObjectId],
+) -> Vec<FedFirst> {
+    let mut out = Vec::new();
+    let may_tap = spend.reserve_may_tap;
+    let sources = sources_inner(g, p, reserve, may_tap, false, spend.beginning, 1);
+    for s in &sources {
+        let sacrifices = matches!(&s.ability.kind, AbilityKind::Activated(act)
+            if act.cost.parts.iter().any(|c| matches!(c, CostPart::Sacrifice { .. })));
+        if !sacrifices || s.sac_count != 1 {
+            continue;
+        }
+        let mut types: Vec<ManaType> = s.units.iter().flatten().copied().collect();
+        types.sort_unstable();
+        types.dedup();
+        for &object in s.sac_pool.iter().filter(|o| objects.contains(o)) {
+            for &t in &types {
+                let of = |u: &Vec<ManaType>| {
+                    if u.contains(&t) {
+                        Some(t)
+                    } else {
+                        u.first().copied()
+                    }
+                };
+                let way = FedFirst {
+                    object,
+                    by: (s.obj, s.ability.uid),
+                    types: s.units.iter().filter_map(of).collect(),
+                };
+                if !out.contains(&way) {
+                    out.push(way);
+                }
+            }
+        }
+    }
+    out
+}
+
+/// Activates the mana ability of `first` as a cost is paid (CR 601.2g), sacrificing its object.
+/// `None` if it can't be.
+pub(crate) fn feed_first(
+    g: &mut Game,
+    p: PlayerId,
+    first: &FedFirst,
+    reserve: Option<ObjectId>,
+) -> Option<()> {
+    let of =
+        |s: &ManaSource| (s.obj, s.ability.uid) == first.by && s.sac_pool.contains(&first.object);
+    let mut s = sources_inner(g, p, reserve, true, false, None, 1)
+        .into_iter()
+        .find(of)?;
+    let types: Vec<(usize, ManaType)> = first.types.iter().copied().enumerate().collect();
+    s.planned = planned_mana(&s, &types);
+    let others = g.battlefield.iter().filter(|o| **o != first.object);
+    let keep = others.copied().collect();
+    let apart = g.player(p).mana_pool.mana.len();
+    activate_planned(g, p, &(s, first.types.clone()), keep, apart, reserve)?;
+    if g.dirty {
+        g.recompute();
+    }
+    (!g.is_live(first.object)).then_some(())
 }
 
 /// Activates a planned mana ability, or takes a planned special action, as a cost is paid (CR

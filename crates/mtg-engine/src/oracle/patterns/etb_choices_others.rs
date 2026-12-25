@@ -9,7 +9,7 @@ use crate::oracle::CompileContext;
 
 /// An entering object isn't on the battlefield yet, so "permanent" in the subject means
 /// any object that would become a permanent.
-fn entering_filter(f: Filter) -> Filter {
+pub(crate) fn entering_filter(f: Filter) -> Filter {
     match f {
         Filter::Permanent => Filter::Any,
         Filter::And(v) => Filter::and(v.into_iter().map(entering_filter).collect()),
@@ -38,8 +38,11 @@ fn subject_list(subj: &str) -> Option<Filter> {
         .flat_map(|p| p.split(" and "))
         .flat_map(|p| p.split(" or "))
     {
-        let (f, plural, tail) = parse_object_phrase(p.trim())?;
-        if !plural || !end(tail).is_empty() {
+        let p = p.trim();
+        let (f, plural, tail) = parse_object_phrase(p)?;
+        // "Spacecraft you control enter ...": the plural is the same word.
+        let last = p.rsplit(' ').next().unwrap_or(p);
+        if !(plural || super::statics::plural_like_singular(last)) || !end(tail).is_empty() {
             return None;
         }
         parts.push(f);

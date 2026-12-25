@@ -18,7 +18,7 @@
 use crate::ability::*;
 use crate::eval::Ctx;
 use crate::events::{Event, LookbackSnapshot};
-use crate::game::Game;
+use crate::game::{ContinuousEffect, Game, PlayerEffect, ReplacementInstance, RuleEffect};
 use crate::object::*;
 use crate::replacement::{MoveEv, ReplEvent, ReplKey};
 use crate::types::*;
@@ -111,6 +111,11 @@ pub struct ZoneState {
     /// See [`Game::open_batch_statics`].
     #[serde(skip)]
     pub batch_statics: Option<EventStatics>,
+    /// While the zone changes of a batch are performed that has something done instead of
+    /// some of its events afterwards: the game as it was before it, as in
+    /// [`EventStatics::before`] (see [`Game::as_before_batch`]).
+    #[serde(skip)]
+    pub performing_before: Option<Arc<BeforeBatch>>,
     /// While an instruction that moves objects to several places is performed
     /// (`Effect::OneMove`): the moves so far, all to be done together.
     #[serde(skip)]
@@ -1566,6 +1571,11 @@ pub struct BeforeBatch {
     /// The permanents: one that leaves in the rest of the batch last existed on the
     /// battlefield like this (CR 608.2h), with this status (`GameObject::left_battlefield`).
     permanents: Vec<(GameObject, LeftBattlefield)>,
+    /// The effects of resolved spells and abilities.
+    effects: Vec<ContinuousEffect>,
+    rule_effects: Vec<RuleEffect>,
+    player_effects: Vec<PlayerEffect>,
+    replacements: Vec<ReplacementInstance>,
     /// How many objects there had been: those the batch has put somewhere since are
     /// numbered from this ([`crate::eval::Ctx::arrived_meanwhile`]).
     pub(crate) objects: u32,
@@ -1591,6 +1601,24 @@ pub struct Instead {
     pub applied: Vec<ReplKey>,
     /// That event's record in the replacement log.
     pub log: Option<u64>,
+}
+
+/// Adds the effects of `before` that lasted for as long as something was so, and have ended, to
+/// `now` again.
+fn restore_ended<T: Clone>(now: &mut Vec<T>, before: &[T], of: fn(&T) -> (u32, &Duration)) {
+    for e in before {
+        let (id, duration) = of(e);
+        let lasted = matches!(
+            duration,
+            Duration::WhileSourceOnBattlefield
+                | Duration::UntilSourceLeavesBattlefield
+                | Duration::WhileYouControlSource
+                | Duration::WhileCondition(_)
+        );
+        if lasted && now.iter().all(|x| of(x).0 != id) {
+            now.push(e.clone());
+        }
+    }
 }
 
 impl Game {
@@ -1631,6 +1659,8 @@ impl Game {
     /// The batch [`Game::open_batch_statics`] opened is done; `outer` is what that returned.
     pub(crate) fn close_batch_statics(&mut self, outer: Option<EventStatics>) {
         let closed = std::mem::replace(&mut self.zones.batch_statics, outer);
+        // (The continuous effects of what left in it end now, `Game::as_before_batch`.)
+        self.dirty |= closed.as_ref().is_some_and(|b| b.before.is_some());
         // What was done in it was part of the enclosing batch.
         if let (Some(outer), Some(closed)) = (&mut self.zones.batch_statics, closed) {
             if outer.before.is_none() {
@@ -1657,11 +1687,67 @@ impl Game {
         let before = Arc::new(BeforeBatch {
             permanents: permanents.collect(),
             lookback: Arc::new(self.lookback_snapshot()),
+            effects: self.effects.clone(),
+            rule_effects: self.rule_effects.clone(),
+            player_effects: self.player_effects.clone(),
+            replacements: self.replacements.clone(),
             objects: self.objects.len() as u32,
         });
         if let Some(b) = &mut self.zones.batch_statics {
             b.before = Some(before);
         }
+    }
+
+    /// Runs `f`, which works out the characteristics of objects, the continuous effects of
+    /// static abilities and which effects have ended. While part of a batch of events has
+    /// happened and the rest hasn't ([`Game::keep_before`]), that's done as though the
+    /// permanents that left in it were still there, and what lasts for as long as one is
+    /// there hasn't ended: the effects that exist are those that existed before the event
+    /// (CR 614.4, 614.12: "continuous effects that already exist and would apply to the
+    /// permanent", 614.17a), so nothing in the event sees it half done (register
+    /// `replacing-instructions-run-as-the-effect-applies`). The Zombie created for Kalitas,
+    /// Traitor of Ghet as Conspiracy leaves too is still of the type Conspiracy named, a
+    /// creature Suncleanser cleansed still can't have counters put on it as the Suncleanser
+    /// dies in that event, and a creature held through a Control Magic sacrificed for Dralnu,
+    /// Lich Lord can be sacrificed too.
+    pub(crate) fn as_before_batch<R>(&mut self, f: impl FnOnce(&mut Self) -> R) -> R {
+        let kept = self.zones.batch_statics.as_ref();
+        let Some(before) = kept
+            .and_then(|b| b.before.clone())
+            .or_else(|| self.zones.performing_before.clone())
+        else {
+            return f(self);
+        };
+        let left: Vec<GameObject> = (before.permanents.iter())
+            .filter(|(o, _)| !self.battlefield.contains(&o.id))
+            .map(|(o, _)| o.clone())
+            .collect();
+        // What ended as one of them left, before this was noted.
+        restore_ended(&mut self.effects, &before.effects, |e| (e.id, &e.duration));
+        restore_ended(&mut self.rule_effects, &before.rule_effects, |e| {
+            (e.id, &e.duration)
+        });
+        restore_ended(&mut self.player_effects, &before.player_effects, |e| {
+            (e.id, &e.duration)
+        });
+        restore_ended(&mut self.replacements, &before.replacements, |e| {
+            (e.id, &e.duration)
+        });
+        let ids: Vec<ObjectId> = left.iter().map(|o| o.id).collect();
+        let gone: Vec<GameObject> = (left.into_iter())
+            .map(|o| {
+                let i = o.id.0 as usize;
+                std::mem::replace(&mut self.objects[i], o)
+            })
+            .collect();
+        self.battlefield.extend(&ids);
+        let r = f(self);
+        self.battlefield.retain(|id| !ids.contains(id));
+        for o in gone {
+            let i = o.id.0 as usize;
+            self.objects[i] = o;
+        }
+        r
     }
 
     /// Does what replaces some events of a simultaneous batch (CR 614.6), its other events
@@ -1670,6 +1756,11 @@ impl Game {
     /// creatures would die), for those that look back, and for the effects that apply to it
     /// (`self.zones.batch_statics`, as they were before the batch). What follows it (CR
     /// 121.7, 615.5) waits for the caller's `run_post_replacement_effects`.
+    ///
+    /// The players who lose the game in it do so once the rest of it is done
+    /// ([`Game::losing_last`]): the cards milled for Szadek, Lord of Secrets, or exiled for
+    /// Crumbling Sanctuary, are those on top of the library before the event, also when Lich's
+    /// Mirror has that library shuffled in it.
     pub(crate) fn do_waiting_instead(&mut self, waiting: Vec<Instead>) {
         if waiting.is_empty() {
             return;
@@ -1677,12 +1768,17 @@ impl Game {
         self.batch_hold += 1;
         self.atomically(|g| {
             at_the_same_time(g, |g| {
-                for instead in waiting {
-                    g.keep_before();
-                    let outer = crate::replace_log::instead_of(instead.log);
-                    g.carry_out_instead(instead);
-                    crate::replace_log::instead_of(outer);
-                }
+                g.losing_last(|g| {
+                    for instead in waiting {
+                        g.keep_before();
+                        if g.dirty {
+                            g.recompute();
+                        }
+                        let outer = crate::replace_log::instead_of(instead.log);
+                        g.carry_out_instead(instead);
+                        crate::replace_log::instead_of(outer);
+                    }
+                })
             })
         });
         self.batch_hold -= 1;

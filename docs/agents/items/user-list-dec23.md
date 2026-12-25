@@ -83,8 +83,22 @@ are what the answer on item 6 leaves open).
 To tell the user: Lich and Infernal Denizen now sacrifice all or nothing, following their Lotus Vale answer (RulesGuru 175 disagrees; Egon's ruling of 2021-02-05 and CR 118.12 support it).
 101 (added Dec 24, from diff-triage-3; a policy of the automatic payment, which no outside source decides) `automatic-mana-payment`: Disfigure with Caves of Koilos and Blood Pet: take 1 damage or sacrifice the Pet? The entry says both.
 
-Items 78-100 and 37 (Dec 24, the user: "Can you run deep review on all open questions for me? I want to skip any that are answerable from outside sources"): each is being researched without sight of our answer, then
-checked by a skeptic. What outside sources settle is recorded in user-decisions-dec23.md as settled from them (not as the user's decision); only the rest goes to the user. Until then workers leave these readings as they are.
+Deep review of items 78-100 and 37 (Dec 24, the user: "Can you run deep review on all open questions for me? I want to skip any that are answerable from outside sources"): done. Settled from outside sources, told to the user, implemented by
+deep-review-dec24.md: 80, 81, 83-91, 95, 97, 99, 100, Lich, and 78 but for loops with a draw. Likely but with no source on the case (kept provisional, not asked): 82, 94. Asked: 78 with a draw, 79, 92, 93, 98, 101, 37, and three
+answers of Dec 23 that the evidence contradicts:
+102 (item 6, `exiled-by-the-ability-whose-replacement-effect-exiles`): your own Rest in Peace, a creature dying in combat: umbra armor's ruling says the replacement effect isn't what does it (70% that the answer is wrong).
+103 (row 40, `modified-event-caused-only-by-a-resolving-spell-or-ability`): paying a cost "causes": Dunks, Aug 11, 2026, says it does.
+104 (row 18 and item 96, `returned-permanent-is-the-type-whenever-it-can-be`): Ghouls' Night Out's ruling and Tabak, Mar 28, 2026: a permanent returned as a noncreature never gets the type.
+Answered Dec 24: 104, 102 and 103 switch, 98 and 78 keep ("Agree with all five"). 79, 92 and 93 keep (79 unresolvable, 93 unresolved by Wizards), 101 switches with a question to the player, 37 deferred. Nothing left; new items start at 105.
+
+105-108 (added Dec 24; researched before they're asked): 105 `flagbearer-that-cant-be-paid-for-stops-the-spell`, 106 `tempt-with-discoverys-extra-lands-in-one-search`, 107 `fixed-change-to-several-players-counters-in-one-chosen-part`
+(from user-decisions-dec23-d), 108 The Wrath of Khan's delayed ability (from cards7-review, docs/interpretations/triggers-durations.md). Also item 59 again: an official answer on Jeweled Amulet has the mana named at payment; Ice Cauldron?
+110 `controls-the-most-with-none`, 111 `delayed-ability-created-with-nothing-to-do` (from other-engines-bugs-1, part 1; researched with the others).
+112 `comparison-with-a-missing-object-is-false` (from other-engines-bugs-1, part 2; researched with the others).
+113 `life-total-reduced-by-an-event-replaced-once`, 114 `prevention-of-a-sources-damage-happens-for-each` (from engine-fixes-dec24-1; the skeptic of 105-112 looks at them too).
+115 `mana-paid-last-asked-where-unspent-mana-counts` (a policy), 116 `a-costs-instructions-are-separate-events` (from rulesguru-4; 116 goes to the same skeptic).
+117 `toughness-rather-than-power-as-though-greater`, 118 `stationing-creatures-own-ability-ends-as-it-leaves`, 119 `enters-with-if-it-copied-lost-to-a-later-copy-effect` (from cards7-statics; to be researched with the next ones), 120 the sentence
+that work item added to `for-each-tokens-counters-life-one-event` (one choice for a creation of several kinds of tokens, 614.5; told to the user Dec 25).
 
 C. Project: 32 merge PR #4: done Dec 23, 21:07 | 33 card-data refresh once the running workers land (row 55) | 34 judge-audit-3 (row 51), roundtrip-probe-1, property-tests-3 (row 58): start | 35 RulesGuru's ~20
 unregistered questions (asked because expert Q&A corpora weren't approved) | 36 CLAUDE.md: scheduled CI and stack-diff (a worker's edit was refused by a permission check)

@@ -347,6 +347,8 @@ impl Game {
                 let modes = picks.iter().map(slots).collect();
                 TargetCosts::new(self, a, extra, Some(modal), modes)
             });
+            let slots = |m: &usize| &modal.modes[*m].targets[..];
+            let slots: Vec<&[TargetSpec]> = picks.iter().map(slots).collect();
             for (k, m) in picks.into_iter().enumerate() {
                 let mode = &modal.modes[m];
                 // (A mode that targets no player isn't restricted.)
@@ -360,6 +362,11 @@ impl Game {
                     id,
                     only.as_deref(),
                     target_costs.as_ref().map(|c| (c, &chosen[..])),
+                    &crate::must_target::Choosing {
+                        required: &required,
+                        modes: &slots,
+                        earlier: &chosen,
+                    },
                 ) else {
                     return false;
                 };
@@ -377,8 +384,13 @@ impl Game {
                     TargetCosts::new(self, a, extra, None, vec![(None, body.targets.clone())])
                 });
             let costs = target_costs.as_ref().map(|c| (c, &[][..]));
+            let choosing = crate::must_target::Choosing {
+                required: &required,
+                modes: &[&body.targets],
+                earlier: &[],
+            };
             let Some((targets, target_players)) =
-                self.choose_targets_for(&body.targets, ctx, id, None, costs)
+                self.choose_targets_for(&body.targets, ctx, id, None, costs, &choosing)
             else {
                 return false;
             };
@@ -622,6 +634,18 @@ impl Game {
     pub fn target_min(&self, s: &TargetSpec, ctx: &Ctx) -> usize {
         let max = self.eval_value(&s.max, ctx).max(0);
         self.eval_value(&s.min, ctx).max(0).min(max) as usize
+    }
+
+    /// The most targets the slot may have: its maximum, and no more than what's divided among
+    /// them (each gets at least 1, CR 601.2d), unless the costs set that amount.
+    pub(crate) fn target_most(&self, s: &TargetSpec, ctx: &Ctx) -> usize {
+        let max = self.eval_value(&s.max, ctx).max(0) as usize;
+        match &s.divide {
+            Some(d) if !amount_awaits_costs(d, ctx) => {
+                max.min(self.eval_value(d, ctx).max(0) as usize)
+            }
+            _ => max,
+        }
     }
 
     /// For a slot whose targets must be related to those of an earlier, required slot
@@ -1063,8 +1087,9 @@ impl Game {
     /// Asks the controller to choose targets for each slot. Returns None if impossible.
     /// `only_players`, if given, are the only players that may be chosen as targets ("each
     /// mode must target a different player", see `mode_players`). `costs`: the costs of a spell
-    /// being cast that depend on its targets, with the modes before this one. Returns the targets per
-    /// slot and, for slots chosen for each player, the player each target is for.
+    /// being cast that depend on its targets, with the modes before this one. `choosing`: what
+    /// must be among the targets. Returns the targets per slot and, for slots chosen for each
+    /// player, the player each target is for.
     #[allow(clippy::type_complexity)]
     fn choose_targets_for(
         &mut self,
@@ -1073,6 +1098,7 @@ impl Game {
         stack_obj: ObjectId,
         only_players: Option<&[PlayerId]>,
         costs: Option<(&TargetCosts<'_>, &[ChosenMode])>,
+        choosing: &crate::must_target::Choosing<'_>,
     ) -> Option<(Vec<Vec<Entity>>, Vec<Vec<PlayerId>>)> {
         let mut out: Vec<Vec<Entity>> = vec![vec![]; specs.len()];
         let mut players: Vec<Vec<PlayerId>> = vec![vec![]; specs.len()];
@@ -1148,8 +1174,19 @@ impl Game {
                         g.distinct_slots_possible(specs, &later, &chosen, ctx, stack_obj)
                     }
                 };
+                let at = (&out[..], i, &order[pos + 1..]);
+                let needed = match choosing.required.is_empty() {
+                    true => vec![],
+                    false => {
+                        let c = crate::per_player_targets::candidates(self, spec, ctx, stack_obj);
+                        match choosing.best(self, &c, at, ctx, stack_obj) {
+                            (best, true) => best,
+                            _ => vec![],
+                        }
+                    }
+                };
                 let (t, ps) = crate::per_player_targets::choose(
-                    self, spec, ctx, stack_obj, chooser, &exclude, &keeps,
+                    self, spec, ctx, stack_obj, chooser, &exclude, &keeps, &needed,
                 )?;
                 out[i] = t;
                 players[i] = ps;
@@ -1287,19 +1324,32 @@ impl Game {
                     (cands, min, spec_max) = (o.cands, o.min, o.max);
                 }
             }
+            // Where an object has to be chosen as a target (`must_target`): one at least, if this
+            // slot needs one for it (`needed`); those that go with it first, as a default answer
+            // takes the first ones listed; and nothing else where there's room for only one.
+            let mut needed: Vec<Entity> = vec![];
+            if spec_max > 0 && !choosing.required.is_empty() {
+                let at = (&out[..], i, &order[pos + 1..]);
+                let (mut best, one) = choosing.best(self, &cands, at, ctx, stack_obj);
+                if one {
+                    min = min.max(1);
+                    needed.clone_from(&best);
+                }
+                if spec_max > 1 {
+                    cands.retain(|c| !best.contains(c));
+                    best.append(&mut cands);
+                }
+                cands = best;
+            }
             // Targets that must have a relationship with each other: a group of the
             // required size must exist, and a candidate that no legal group includes isn't
-            // one to choose (CR 601.2c).
+            // one to choose (CR 601.2c), nor one that goes with no object that must be.
             if let Some(grp) = &spec.together {
-                crate::target_groups::find_group(self, grp, &cands, min as usize, ctx)?;
-                crate::target_groups::retain_choosable(
-                    self,
-                    grp,
-                    &mut cands,
-                    min as usize,
-                    spec_max as usize,
-                    ctx,
-                );
+                use crate::target_groups::{find_group, retain_choosable, retain_choosable_with};
+                let (least, most) = (min as usize, spec_max as usize);
+                find_group(self, grp, &cands, least, ctx)?;
+                retain_choosable(self, grp, &mut cands, least, most, ctx);
+                retain_choosable_with(self, grp, &mut cands, &needed, (least, most), ctx);
             }
             // As many as can be chosen together ("with different names").
             let max = spec_max.min(cands.len() as u32);
@@ -1407,8 +1457,9 @@ impl Game {
     /// Has the targets `chosen` for the modes with the slots `specs` obey as many as they can
     /// of the effects that say that an object must be chosen as a target (CR 601.2c,
     /// `must_target`): the player's other targets stay as far as they're legal with it. Of
-    /// several ways, the first one the spell can be paid for with, that changes only one
-    /// target if there is one. (`before`: the context before any target was chosen.)
+    /// several ways, the first one the spell can be paid for with, that has as many targets as
+    /// were chosen and changes only one target if there is one. (`before`: the context before any
+    /// target was chosen.)
     #[allow(clippy::too_many_arguments)]
     fn obey_must_target(
         &mut self,
@@ -1424,10 +1475,10 @@ impl Game {
         let mut replaced = false;
         for _ in 0..required.len() {
             let ways = crate::must_target::ways(self, required, specs, &targets, before, id);
-            let mut best: Option<((bool, usize), crate::must_target::Way)> = None;
+            let mut best: Option<((bool, bool, usize), crate::must_target::Way)> = None;
             for w in ways {
                 let unpaid = costs.is_some_and(|c| !c.payable(self, &w.targets));
-                let key = (unpaid, w.others.len());
+                let key = (unpaid, w.renumbered, w.others.len());
                 if best.as_ref().is_none_or(|(k, _)| key < *k) {
                     best = Some((key, w));
                 }
@@ -1446,7 +1497,18 @@ impl Game {
         if !replaced {
             return;
         }
-        for (cm, t) in chosen.iter_mut().zip(targets) {
+        for ((cm, t), specs) in chosen.iter_mut().zip(targets).zip(specs) {
+            // Whom those chosen for each player are for.
+            let mut ctx = before.clone();
+            ctx.targets = t.clone();
+            for (i, spec) in specs.iter().enumerate() {
+                if spec.per_player.is_none() || cm.targets[i] == t[i] {
+                    continue;
+                }
+                let players = crate::per_player_targets::players_of(self, spec, &t[i], &ctx, id);
+                cm.target_players.resize(specs.len(), vec![]);
+                cm.target_players[i] = players.unwrap_or_default();
+            }
             cm.targets = t;
         }
         // (The defending player is the one with whom the targets chosen in the end are legal.)
@@ -1476,7 +1538,7 @@ impl Game {
             let cands = crate::must_target::legal_for(self, specs, &slots, i, before, id);
             let mut ctx = before.clone();
             ctx.targets = slots;
-            let n = old[i].len();
+            let n = mode[i].len();
             let text = &specs[i].text;
             let v = crate::target_groups::including(
                 self,

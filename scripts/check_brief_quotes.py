@@ -43,7 +43,7 @@ import sys
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 
-FIELDS = ["Kind", "Status", "Rules", "Question", "Decision", "Alternatives", "Why", "Affects", "Code", "Tests"]
+FIELDS = ["Kind", "Status", "Unresolvable", "Rules", "Question", "Decision", "Alternatives", "Why", "Affects", "Code", "Tests"]
 
 # Face names (or one-word card names) that the register's prose uses as ordinary words or as parts
 # of other names: never taken as a card the entry names.

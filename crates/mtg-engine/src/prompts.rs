@@ -19,7 +19,9 @@ use crate::game::Game;
 use crate::kw::each_player_collect::{COLLECT, COLLECTED, PICK};
 use crate::object::{CastMethod, GameObject, ObjKind, StackKind, Zone};
 use crate::oracle::render::players::Case;
-use crate::oracle::render::to_player::{had, of_each_player, offered, plain, whole, Naming};
+use crate::oracle::render::to_player::{
+    had, in_one_sentence, of_each_player, offered, plain, whole, Naming,
+};
 use crate::oracle::render::{capitalize, join_list, number_word, FaceInfo, Renderer};
 use crate::scry_rules::{OPTED, OPT_IN};
 use crate::types::*;
@@ -265,6 +267,14 @@ fn accepted(after: &[Effect]) -> Option<(Effect, Option<Effect>)> {
     None
 }
 
+/// Whether each of the players in turn is the one who does `e` ("each player who does draws
+/// seven cards").
+fn by_iterated(e: &Effect) -> bool {
+    let e = serde_json::to_value(e).unwrap_or_default();
+    let of = e.as_object().and_then(|m| m.values().next());
+    of.is_some_and(|x| x["who"] == "Iterated")
+}
+
 /// The first thing one of the players does: with the objects each of them chooses first,
 /// if those are moved together afterwards (`later`).
 fn first_step(e: &Effect, later: &[Effect]) -> Effect {
@@ -406,15 +416,40 @@ pub(crate) fn may(g: &Game, p: PlayerId, effect: &Effect, ctx: &Ctx) -> String {
             let mut as_p = ctx.clone();
             as_p.iter_player = Some(p);
             let mut offered = |e: &Effect| {
-                let (e, by) = match e {
-                    Effect::AsPlayer {
-                        who: PlayerRef::Iterated,
-                        effect,
-                    } => (&**effect, p),
-                    e => (e, t.by),
+                as_p.controller = t.by;
+                let mut root = json!(e);
+                decide(g, &mut root, &as_p);
+                let mut v = match Effect::deserialize(&root).ok()? {
+                    Effect::Seq(v) => v,
+                    e => vec![e],
                 };
-                as_p.controller = by;
-                say(g, p, &[(&offer(e, &as_p), by)], &as_p)
+                // "You may discard your hand, then draw five cards. Snort deals 5 damage to
+                // you."
+                if let Some(Effect::AsPlayer {
+                    who: PlayerRef::Iterated,
+                    effect,
+                }) = v.first()
+                {
+                    let own = offer(effect, &as_p);
+                    v.remove(0);
+                    let mut said = phrase(g, p, &[(&own, p)], &as_p)?;
+                    said = in_one_sentence(&said);
+                    if !v.is_empty() {
+                        // "..., then draw seven cards": `p` does that too.
+                        let theirs = v.iter().all(by_iterated);
+                        let rest = phrase(g, p, &[(&Effect::Seq(v), t.by)], &as_p)?;
+                        said = format!("{said}. {rest}");
+                        if theirs {
+                            said = in_one_sentence(&said);
+                        }
+                    }
+                    return Some(ended(&said));
+                }
+                let e = match v.len() {
+                    1 => v.remove(0),
+                    _ => Effect::Seq(v),
+                };
+                say(g, p, &[(&offer(&e, &as_p), t.by)], &as_p)
             };
             let all = t.whole.as_ref().and_then(&mut offered);
             all.filter(|s| s.len() <= LONGEST)
@@ -1055,9 +1090,13 @@ fn printed(g: &Game, p: PlayerId, ctx: &Ctx) -> Option<String> {
 /// The instructions `said`, each with the player who performs it ("you" in it), as
 /// sentences for `reader`, if they can be put into words.
 fn say(g: &Game, reader: PlayerId, said: &[(&Effect, PlayerId)], ctx: &Ctx) -> Option<String> {
-    let s = phrase(g, reader, said, ctx)?;
+    Some(ended(&phrase(g, reader, said, ctx)?))
+}
+
+/// `s` as sentences: with a full stop, and capitals.
+fn ended(s: &str) -> String {
     let end = if s.ends_with(['.', '"']) { "" } else { "." };
-    Some(sentences(&format!("{s}{end}")))
+    sentences(&format!("{s}{end}"))
 }
 
 /// As [`say`], to go on a sentence with ("if you do, " ...).
