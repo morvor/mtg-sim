@@ -1626,6 +1626,7 @@ fn goblin_games_numbers_are_hidden_until_every_player_has_chosen() {
     cr!("101.4");
     // "Each player hides at least one item, then all players reveal them simultaneously."
     let mut t = TestGame::new(2);
+    t.g.event_feed.enable();
     let seen = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
     t.g.set_agent(P1, Box::new(Peeker(seen.clone())));
     t.answer(
@@ -1636,12 +1637,20 @@ fn goblin_games_numbers_are_hidden_until_every_player_has_chosen() {
     t.lands(P0, "Mountain", 7);
     let game = t.hand(P0, "Goblin Game");
     t.set_step(P0, mtg_engine::turn::Step::PrecombatMain);
-    t.cast(P0, game).go();
+    let spell = t.cast(P0, game).go().0;
+    let before = t.g.event_feed.len();
     t.resolve_all();
     let seen = seen.lock().unwrap();
     assert_eq!(seen.len(), 1, "P1 chose a number");
     assert!(!seen[0].contains("chose 13"), "{}", seen[0]);
     assert!(seen[0].contains("P0 chose secretly"), "{}", seen[0]);
+    // Revealed, both numbers are told to everyone.
+    let events = t.g.event_feed.since(before);
+    let after = json(&describe_events(&t.g, Some(P1), &events));
+    for (p, number) in [("P0", 13), ("P1", 3)] {
+        let shown = format!("{p} revealed their choice for Goblin Game #{spell}: {number}");
+        assert!(after.contains(&shown), "{after}");
+    }
     // 20 - 13; and 20 - 3, then half of that, rounded up.
     assert_eq!((t.life(P0), t.life(P1)), (7, 8));
 }

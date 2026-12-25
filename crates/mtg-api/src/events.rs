@@ -596,6 +596,24 @@ pub fn describe_event(g: &Game, viewer: Viewer, e: &Event) -> Option<EventView> 
                 x.objects = obj.map(|o| obj_ids(&[o])).unwrap_or_default();
                 return Some(x);
             }
+            // "Then those choices are revealed": what that player chose, if it's public still
+            // (the same player may have chosen again in secret for the same object).
+            if let (mtg_engine::choices::REVEALED_CHOICE, Some(p), Some(o)) = (n, player, obj) {
+                let visible =
+                    viewer.is_none_or(|v| mtg_engine::choices::choice_visible(g, *o, *p, v));
+                let by_player = &g.obj(*o).choices.by_player;
+                let chosen = by_player.iter().find(|(q, _)| visible && q == p);
+                if let Some((_, c)) = chosen {
+                    let what = mtg_engine::choices::describe_in(g, c).join(", ");
+                    let who = player_name(*p);
+                    let mut x = ev(
+                        "other",
+                        format!("{who} revealed their choice for {}: {what}", name(*o)),
+                    );
+                    x.players = vec![p.0];
+                    return Some(x);
+                }
+            }
             // Reveals show the card to every player (CR 701.20a).
             let reveal = n == mtg_engine::reveal::REVEALED
                 || n == mtg_engine::facedown::REVEALED

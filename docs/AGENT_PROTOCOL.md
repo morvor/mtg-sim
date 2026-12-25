@@ -547,3 +547,9 @@ Compatible additions to version 1:
   cost could pay for is offered once the player has activated that ability
   (`mana_ability`). Jeweled Amulet's `choose_option` (which type of mana it notes) comes as
   its ability is activated, no longer as it resolves.
+* 2026-12-25: a player's view has their revealed `companion` while it's outside the game.
+  The cards revealed as a creature explores, for ripple, learn and Spatial Merging, and as
+  a companion come as events (they weren't told to anybody). Cards revealed from an
+  opening hand stay among the `hand` cards everybody sees until the first turn begins, a
+  spliced card until the spell leaves the stack. The event of a choice made in secret and
+  then revealed (Goblin Game) says what was chosen; it named only the player and the card.
