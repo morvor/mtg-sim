@@ -146,10 +146,20 @@ pub struct EtbInfo {
     /// ability's source (CR 607.2b, 614.14).
     pub link: Option<u16>,
     /// A continuous effect of the resolving spell or ability that puts the permanent onto
-    /// the battlefield and says it "is" something: (source, controller, modifications).
-    /// It applies as the permanent enters (CR 611.2e), with a later timestamp than the
-    /// permanent's own static abilities (CR 613.7n).
-    pub with_mods: Option<(Option<ObjectId>, PlayerId, Vec<Modification>)>,
+    /// the battlefield and says it "is" something. It applies as the permanent enters (CR
+    /// 611.2e), with a later timestamp than the permanent's own static abilities (CR 613.7n).
+    pub with_mods: Option<EntersAs>,
+}
+
+/// What the resolving spell or ability putting a permanent onto the battlefield says it "is"
+/// ([`EtbInfo::with_mods`]).
+#[derive(Clone, Debug)]
+pub struct EntersAs {
+    pub source: Option<ObjectId>,
+    pub controller: PlayerId,
+    pub mods: Vec<Modification>,
+    /// What the permanent has to be as it enters for it ([`Destination::with_mods_if`]).
+    pub only_if: Option<Filter>,
 }
 
 impl EtbInfo {
@@ -2162,11 +2172,17 @@ impl Game {
         // Characteristics listed for a permanent put onto the battlefield face down are its
         // face-down characteristics, its copiable values (layer 1b, CR 708.2, 613.2b), as
         // `perform_move` has them.
-        if let Some((source, ctl, mods)) = &m.etb.with_mods {
+        // (With a condition about the permanent, "If it's a creature, it's ...", only once that
+        // was looked at, below.)
+        let mut only_if = None;
+        if let Some(said) = &m.etb.with_mods {
+            if let Some(f) = &said.only_if {
+                only_if = Some((self.effects.len(), f, said));
+            }
             self.effects.push(ContinuousEffect {
                 id: 0,
-                source: *source,
-                controller: *ctl,
+                source: said.source,
+                controller: said.controller,
                 timestamp: next_ts(),
                 duration: if m.etb.face_down.is_some() {
                     Duration::WhileFaceDown
@@ -2174,7 +2190,11 @@ impl Game {
                     Duration::Permanent
                 },
                 affected: Affected::Objects(vec![id]),
-                mods: mods.clone(),
+                mods: if said.only_if.is_some() {
+                    vec![]
+                } else {
+                    said.mods.clone()
+                },
                 layer1: None,
                 created_turn: self.turn.number,
             });
@@ -2206,6 +2226,12 @@ impl Game {
             }
         }
         self.compute_characteristics(false);
+        if let Some((i, f, said)) = only_if {
+            if self.matches(id, f, &Ctx::new(said.source, said.controller)) {
+                self.effects[i].mods.clone_from(&said.mods);
+                self.compute_characteristics(false);
+            }
+        }
         self.statics.replacements = saved_statics.replacements.clone();
         self.statics.restrictions = saved_statics.restrictions.clone();
         let r = f(self);
@@ -4025,7 +4051,8 @@ fn scale_event(ev: ReplEvent, f: impl Fn(u32) -> u32) -> ReplEvent {
         // CR 614.16: "If an effect would put one or more counters on a permanent" (Doubling
         // Season) applies "if another replacement or prevention effect does so, even if the
         // original event being modified wasn't itself an effect": Pir, Imaginative Rascal
-        // makes the counters of a loyalty cost an effect's.
+        // makes the counters of a loyalty cost an effect's (register
+        // `counters-a-replacement-effect-changed-are-put-by-an-effect`).
         ReplEvent::AddCounters {
             target,
             kind,

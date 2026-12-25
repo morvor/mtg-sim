@@ -816,6 +816,10 @@ pub struct Destination {
     /// resolving spell or ability that applies as it enters (CR 611.2e).
     #[serde(default)]
     pub with_mods: Vec<Modification>,
+    /// "If it's a creature, it's ...": `with_mods` only for a permanent that matches this as
+    /// it enters (Lim-Dûl the Necromancer).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub with_mods_if: Option<Filter>,
     /// Battlefield: "put onto the battlefield attached to [object or player]" (CR 301.5e,
     /// 303.4f–i).
     #[serde(default)]
@@ -853,6 +857,7 @@ impl Destination {
             with_counters: vec![],
             noted_counters: false,
             with_mods: vec![],
+            with_mods_if: None,
             attached_to: None,
             position_choice: vec![],
             arranged_by: None,
@@ -5387,9 +5392,10 @@ pub enum Effect {
     },
     /// "Note the type [and amount] of mana spent to pay this activation cost": records the
     /// mana spent on the resolving ability's cost for the abilities linked to this one
-    /// (CR 607.2e), read with [`ManaProduction::Noted`]. With `amount`, every mana spent
-    /// is noted; otherwise one type: that of the mana that paid the activation cost, which
-    /// its controller says as they pay if several types were spent (`noted_mana::choose_type`).
+    /// (CR 607.2e), read with [`ManaProduction::Noted`]. With `amount`, every mana
+    /// that paid the activation cost is noted; otherwise one type, that of the mana that paid
+    /// it. Which mana that is, if an increase was paid too, the ability's controller says as
+    /// they pay (`noted_mana::choose_paid`).
     /// Noting again replaces the note; with no mana spent nothing is noted.
     NoteManaSpent {
         amount: bool,

@@ -101,13 +101,10 @@ pub(crate) fn offer_splices(
         let old = std::mem::take(&mut chosen);
         chosen = order.into_iter().map(|i| old[i].clone()).collect();
     }
+    // They stay revealed until the spell leaves the stack (CR 701.20a).
+    let cards: Vec<ObjectId> = chosen.iter().map(|(c, _)| *c).collect();
+    crate::reveal::reveal(g, p, &cards, Some(spell));
     for (card, _) in &chosen {
-        g.emit(crate::events::Event::Custom {
-            name: "revealed".into(),
-            player: Some(p),
-            obj: Some(*card),
-            amount: 0,
-        });
         // Which cards were spliced onto which spell ("each card with the same name as a
         // card spliced onto that spell").
         g.emit(crate::events::Event::Custom {
@@ -120,7 +117,6 @@ pub(crate) fn offer_splices(
     for (card, _) in &chosen {
         g.log(|g| format!("{} splices {}", p, g.describe(*card)));
     }
-    let cards: Vec<ObjectId> = chosen.iter().map(|(c, _)| *c).collect();
     add_spliced_text(g, spell, p, &cards);
     g.recompute();
     chosen.into_iter().map(|(_, c)| c).collect()

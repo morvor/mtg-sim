@@ -315,18 +315,29 @@ impl Renderer<'_> {
         let Effect::Seq(v) = then.as_ref() else {
             return None;
         };
-        let [a, Effect::If {
-            cond: Condition::Not(np),
-            then: b,
-            otherwise: none,
-        }] = v.as_slice()
-        else {
-            return None;
+        // (Of a group of exiled cards, those still there: The Creation of Avacyn.)
+        let the_rest = |a: &Effect, b: &Effect| match (a, b) {
+            (Effect::May { effect, .. }, Effect::Move { what: of, .. }) => {
+                matches!(of, Sel::All(_))
+                    && matches!(effect.as_ref(), Effect::Move { what, .. }
+                        if format!("{what:?}") == format!("{of:?}"))
+            }
+            _ => false,
         };
-        if !matches!(np.as_ref(), Condition::PrevHappened)
-            || !matches!(none.as_ref(), Effect::Noop)
-            || format!("{b:?}") != format!("{otherwise:?}")
-        {
+        let (a, b) = match v.as_slice() {
+            [a, Effect::If {
+                cond: Condition::Not(np),
+                then: b,
+                otherwise: none,
+            }] if matches!(np.as_ref(), Condition::PrevHappened)
+                && matches!(none.as_ref(), Effect::Noop) =>
+            {
+                (a, b.as_ref())
+            }
+            [a, b] if the_rest(a, b) => (a, b),
+            _ => return None,
+        };
+        if format!("{b:?}") != format!("{otherwise:?}") {
             return None;
         }
         let c = self.condition(cond);

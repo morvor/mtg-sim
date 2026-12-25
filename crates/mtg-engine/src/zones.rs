@@ -59,10 +59,11 @@ pub struct ZoneState {
     #[serde(default)]
     pub moving_together: u32,
     /// The continuous effects that say what permanents being put onto the battlefield are as
-    /// they enter (CR 611.2e), until everything entering with them has: then the types they
-    /// can have are looked at (`subtype_gain::lock_as_entered`).
+    /// they enter (CR 611.2e), and what the permanent has to be for it, until everything
+    /// entering with them has: then that, and the types they can have, are looked at
+    /// (`subtype_gain::lock_as_entered`).
     #[serde(default)]
-    pub entered_as: Vec<u32>,
+    pub entered_as: Vec<(u32, Option<Filter>)>,
     /// Face-down cards in exile and the pile each was put in: cards exiled face down at
     /// the same time by the same source form a pile (CR 406.4).
     #[serde(default)]

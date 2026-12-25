@@ -8,7 +8,7 @@ use crate::r_p007_common::{loyalty, pw};
 use crate::r_s01_common::supported;
 use crate::r_s04_common::add_mana;
 use crate::r_s25_common::lands_for_cost;
-use mtg_engine::decision::Answer;
+use mtg_engine::decision::{Answer, Decision};
 use mtg_engine::game::{GameConfig, GameResult};
 use mtg_engine::keywords::KeywordKind;
 use mtg_engine::mana::ManaType;
@@ -293,7 +293,7 @@ fn ice_cauldron_notes_only_the_mana_spent_on_its_own_cost() {
 }
 
 /// The mana Ice Cauldron, activated for `x` by spending all of `pool`, adds back; `picks`
-/// answer which mana paid a cost increase.
+/// answer which mana paid a cost increase, as the cost is paid.
 fn cauldron_adds(
     also: impl FnOnce(&mut TestGame, ObjectId),
     x: i64,
@@ -313,17 +313,31 @@ fn cauldron_adds(
     }
     t.answer_choose(P0, &[ob(bears)]);
     t.activate(P0, cauldron, 0, &[]).unwrap();
+    let options = |t: &TestGame| {
+        let asked = t.asked().into_iter();
+        asked
+            .filter(|(_, d)| matches!(d, Decision::ChooseOption { .. }))
+            .count()
+    };
+    // What paid the activation cost is said with the ability still to resolve, so an opponent
+    // who responds knows it, and isn't asked about again.
+    assert_eq!(t.stack_len(), 1);
+    let said = mtg_engine::noted_mana::to_be_noted(&t.g, t.g.stack[0]).unwrap();
+    let asked = options(&t);
     t.resolve_all();
+    assert_eq!(options(&t), asked);
     assert!(t.g.player(P0).mana_pool.is_empty());
     t.g.untap(cauldron);
     t.activate(P0, cauldron, 1, &[]).unwrap();
     let mana = &t.g.player(P0).mana_pool.mana;
-    mana.iter().map(|m| m.ty).collect()
+    let added: Vec<ManaType> = mana.iter().map(|m| m.ty).collect();
+    assert_eq!(added, said);
+    added
 }
 
 #[test]
 fn ice_cauldrons_controller_says_which_mana_paid_the_increase() {
-    cr!("602.2b", "601.2f", "607.2e");
+    cr!("602.2b", "601.2f", "601.2h", "607.2e");
     interp!("noted-mana-excludes-cost-increases");
     use ManaType::{C, G, R};
     let field = |t: &mut TestGame, _| {
@@ -337,8 +351,49 @@ fn ice_cauldrons_controller_says_which_mana_paid_the_increase() {
     let mut one_each = cauldron_adds(field, 2, &pool, &[1, 0]);
     one_each.sort_by_key(|m| *m == G);
     assert_eq!(one_each, [C, G]);
+    // An answer that isn't one of the options is the default.
+    assert_eq!(cauldron_adds(field, 2, &pool, &[2, 2]), [G, G]);
+    // Two of them, {4} more: each of the four mana that paid it is said on its own.
+    let fields = |t: &mut TestGame, _| {
+        for _ in 0..2 {
+            t.battlefield(P1, "Suppression Field");
+        }
+    };
+    let pool = [(R, 1), (G, 2), (C, 2)];
+    assert_eq!(cauldron_adds(fields, 1, &pool, &[0, 0, 1, 1]), [R]);
     // X = 0: all of it paid the increase.
     assert_eq!(cauldron_adds(field, 0, &[(R, 2)], &[]), []);
+}
+
+#[test]
+fn ice_cauldrons_controller_isnt_asked_without_a_choice() {
+    cr!("601.2f", "601.2h", "607.2e");
+    interp!("noted-mana-excludes-cost-increases");
+    interp!("questions-only-for-a-choice");
+    use ManaType::{G, R, U};
+    // With Suppression Field: X = 0, when both mana paid the increase, whatever their types;
+    // and one type of mana. Without it, any mana paid the activation cost.
+    let cases: [(bool, i64, &[(ManaType, u32)]); 3] = [
+        (true, 0, &[(G, 1), (R, 1)]),
+        (true, 1, &[(U, 3)]),
+        (false, 2, &[(G, 1), (R, 1)]),
+    ];
+    for (field, x, pool) in cases {
+        let mut t = TestGame::new(2);
+        let cauldron = t.battlefield(P0, "Ice Cauldron");
+        if field {
+            t.battlefield(P1, "Suppression Field");
+        }
+        for (ty, n) in pool {
+            add_mana(&mut t, P0, *ty, *n);
+        }
+        t.answer(P0, DecisionKind::X, Answer::Number(x));
+        t.activate(P0, cauldron, 0, &[]).unwrap();
+        let said = mtg_engine::noted_mana::to_be_noted(&t.g, t.g.stack[0]).unwrap();
+        assert_eq!(said.len(), x as usize, "{pool:?}");
+        let options = |(_, d): &(PlayerId, Decision)| matches!(d, Decision::ChooseOption { .. });
+        assert!(!t.asked().iter().any(options), "{pool:?}");
+    }
 }
 
 #[test]

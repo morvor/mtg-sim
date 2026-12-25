@@ -247,7 +247,7 @@ pub struct ObjectView {
     pub combat: Option<CombatView>,
     /// The choices players made for it ("P1 chose war", CR 607.2d), one per player. A
     /// secret choice not yet revealed shows only that the player made one ("P1 chose
-    /// secretly"), except to that player.
+    /// secretly"), except to that player and a player controlling them.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub choices: Vec<String>,
 }
@@ -262,10 +262,7 @@ fn choices_view(g: &Game, viewer: Viewer, o: &GameObject) -> Vec<String> {
             let visible =
                 viewer.is_none_or(|v| mtg_engine::choices::choice_visible(g, o.id, *p, v));
             if visible {
-                format!(
-                    "{who} chose {}",
-                    mtg_engine::choices::describe_in(g, c).join(", ")
-                )
+                format!("{who} chose {}", crate::describe::chosen_text(g, viewer, c))
             } else {
                 format!("{who} chose secretly")
             }
@@ -389,6 +386,10 @@ pub struct StackObjectView {
     /// Readable names of the targets, in the same order (flattened).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub target_names: Vec<String>,
+    /// For an ability that notes the mana spent to pay its activation cost (Jeweled Amulet, Ice
+    /// Cauldron): the types of the mana it will note, as its controller said as they paid.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub notes_mana: Vec<String>,
     #[serde(default, skip_serializing_if = "is_false")]
     pub face_down: bool,
     /// For a spell: its characteristics as the viewer sees them.
@@ -468,6 +469,7 @@ pub fn stack_object_view(g: &Game, viewer: Viewer, id: ObjectId) -> StackObjectV
             x: si.x.or(si.cast.x),
             targets,
             target_names,
+            notes_mana: vec![],
             face_down: o.face_down,
             card: Some(object_view(g, viewer, id)),
         },
@@ -490,6 +492,11 @@ pub fn stack_object_view(g: &Game, viewer: Viewer, id: ObjectId) -> StackObjectV
                 x: si.x,
                 targets,
                 target_names,
+                notes_mana: mtg_engine::noted_mana::to_be_noted(g, id)
+                    .unwrap_or_default()
+                    .iter()
+                    .map(|t| format!("{t:?}"))
+                    .collect(),
                 face_down: false,
                 card: None,
             }
@@ -530,6 +537,10 @@ pub struct PlayerView {
     /// The objects in the command zone this player owns (commanders, emblems, ...).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub command: Vec<ObjectView>,
+    /// The companion this player revealed, for as long as it's outside the game (CR 103.2b,
+    /// 702.139a): it stays revealed there.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub companion: Option<ObjectView>,
     pub lands_played_this_turn: u32,
     pub land_plays: u32,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -621,6 +632,10 @@ fn player_view(g: &Game, viewer: Viewer, p: PlayerId) -> PlayerView {
             .collect(),
         exile: owned(&g.exile),
         command: owned(&g.command),
+        companion: g
+            .companion_of(p)
+            .filter(|c| mtg_engine::reveal::is_revealed(g, *c))
+            .map(|c| object_view(g, viewer, c)),
         lands_played_this_turn: pl.lands_played_this_turn,
         land_plays: pl.land_plays,
         max_hand_size: pl.max_hand_size,

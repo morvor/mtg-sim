@@ -5240,6 +5240,7 @@ impl Renderer<'_> {
         // enters (CR 611.2e), said after the counters put on it.
         if let [before @ .., Effect::Move { what, to }, counters] = v {
             if !to.with_mods.is_empty()
+                && to.with_mods_if.is_none()
                 && crate::oracle::patterns::becomes_grammar::counters_on_the_moved(counters)
             {
                 let mut as_said = before.to_vec();
@@ -8047,7 +8048,11 @@ impl Renderer<'_> {
                 // It enters that way: "It's a 1/1 Spirit creature with flying in addition
                 // to its other types."
                 let vp = vp.replace("becomes ", "{alt:becomes|is} ");
-                s.push_str(&format!(". It {vp}"));
+                let it = match &to.with_mods_if {
+                    Some(f) => format!("If it is {}, it", self.noun_det(f, Det::A)),
+                    None => "It".into(),
+                };
+                s.push_str(&format!(". {it} {vp}"));
             }
         }
         s

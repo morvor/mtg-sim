@@ -18,8 +18,8 @@ fn bumi_with_no_lesson_chooses_no_mode_even_when_asked_for_one() {
     // An answer naming a mode is invalid with X = 0.
     t.answer(P0, DecisionKind::Modes, Answer::Indices(vec![0]));
     let bumi = t.enter(P0, "Bumi, King of Three Trials");
-    t.g.flush_events();
-    t.resolve_all();
+    t.settle();
+    assert_eq!(t.stack_len(), 0);
     assert_eq!(t.counters(bumi, "+1/+1"), 0);
     // With one Lesson the same answer is valid.
     let mut t = TestGame::new(2);

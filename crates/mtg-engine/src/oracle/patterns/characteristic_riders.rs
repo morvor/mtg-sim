@@ -236,6 +236,31 @@ pub(crate) fn rider_followup(l: &str, prev: &mut Effect, b: &mut Builder) -> boo
 
 inventory::submit! { FollowupPattern { name: "characteristic riders: [put it onto the battlefield]. it's [characteristics]", priority: 1150, apply: rider_followup } }
 
+/// "[return that card to the battlefield]. If it's a creature, it's a Zombie in addition to
+/// its other creature types." (Lim-Dûl the Necromancer): what it's said to be applies as it
+/// enters (CR 611.2e), and the condition is about the permanent it enters as.
+fn rider_if_it_is(l: &str, prev: &mut Effect, b: &mut Builder) -> bool {
+    let Some((quality, rider)) = end(l)
+        .strip_prefix("if it's a")
+        .and_then(|r| r.strip_prefix("n ").or_else(|| r.strip_prefix(' ')))
+        .and_then(|r| r.split_once(", "))
+    else {
+        return false;
+    };
+    let Some((f, false, "")) = crate::oracle::phrases::parse_object_phrase(quality) else {
+        return false;
+    };
+    if !rider.starts_with("it's ") || !rider_followup(rider, prev, b) {
+        return false;
+    }
+    if let Some(to) = last_battlefield_move(prev) {
+        to.with_mods_if = Some(f);
+    }
+    true
+}
+
+inventory::submit! { FollowupPattern { name: "characteristic riders: if it's a [quality], it's [characteristics] (as it enters)", priority: 1150, apply: rider_if_it_is } }
+
 /// A rider that adds to the one before it: "She's a land named Moon. She gains \"{T}: Add
 /// {C}.\"" (Princess Yue): "it gains [abilities]" after a rider is part of what the
 /// permanent is as it enters.
@@ -248,7 +273,8 @@ fn rider_gains_followup(l: &str, prev: &mut Effect, b: &mut Builder) -> bool {
         let Some(to) = last_battlefield_move(prev) else {
             return false;
         };
-        if to.with_mods.is_empty() {
+        // (Not after one with a condition of its own, `rider_if_it_is`: this has none.)
+        if to.with_mods.is_empty() || to.with_mods_if.is_some() {
             return false;
         }
     }
@@ -684,8 +710,8 @@ fn conditional_rider(l: &str, prev: &mut Effect, b: &mut Builder) -> bool {
     let Some((cond, rider)) = l.strip_prefix("if ").and_then(|r| r.split_once(", ")) else {
         return false;
     };
-    // A condition about the permanent itself ("If it's a creature, it's a Zombie ...") is
-    // checked once it's on the battlefield (see `conditional_followups`).
+    // A condition about the permanent itself: `rider_if_it_is`, or one checked once it's on
+    // the battlefield (`conditional_followups`).
     if ["it ", "it's ", "that ", "they "]
         .iter()
         .any(|p| cond.starts_with(p))

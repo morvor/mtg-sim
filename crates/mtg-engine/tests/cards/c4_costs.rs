@@ -3,6 +3,7 @@
 //! number of cards with four or more card types among them, granted abilities only the
 //! granting player may activate, and abilities only the owner may activate.
 
+use mtg_engine::decision::Decision;
 use mtg_engine::keywords::KeywordKind;
 use mtg_engine::object::{CastMethod, Zone};
 use mtg_engine::testing::*;
@@ -408,6 +409,7 @@ fn sokrates_prevents_combat_damage_and_both_players_draw_half_of_it() {
 #[test]
 fn urgent_necropsy_collects_evidence_equal_to_its_targets_total_mana_value() {
     cr!("701.59a", "601.2c", "601.2f");
+    interp!("unaffordable-choices-arent-offered");
     ruling!(
         "Urgent Necropsy",
         "The value of X is locked in after you choose targets"
@@ -432,15 +434,22 @@ fn urgent_necropsy_collects_evidence_equal_to_its_targets_total_mana_value() {
     assert!(t.in_graveyard(P1, "Hill Giant"));
     assert!(t.in_graveyard(P1, "Mind Stone"));
     assert!(t.in_exile("Serra Angel") && t.in_exile("Shock"));
-    // Not enough mana value in the graveyard: it can't be cast with those targets.
+    // Not enough mana value in the graveyard: it can't be cast with those targets, so the
+    // Giant isn't offered, and it's cast with none ("up to one target creature").
     let mut t = TestGame::new(2);
     t.lands(P0, "Swamp", 2);
     t.lands(P0, "Forest", 2);
     let giant = t.battlefield(P1, "Hill Giant");
-    t.graveyard(P0, "Shock");
+    let shock = t.graveyard(P0, "Shock");
     let spell = t.hand(P0, "Urgent Necropsy");
-    let r = t.cast(P0, spell).target(Entity::Object(giant)).try_go();
-    assert!(r.is_err());
+    t.cast(P0, spell).target(Entity::Object(giant)).go();
+    let offered = t.asked().iter().any(|(_, d)| match d {
+        Decision::ChooseTargets { candidates, .. } => candidates.contains(&Entity::Object(giant)),
+        _ => false,
+    });
+    assert!(!offered);
+    t.resolve_all();
+    assert_eq!(t.zone(shock), Zone::Graveyard(P0));
     assert!(t.on_battlefield(giant));
 }
 

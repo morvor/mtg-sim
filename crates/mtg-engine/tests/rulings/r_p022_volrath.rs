@@ -161,6 +161,33 @@ fn volrath_can_activate_a_once_each_turn_ability_again_after_copying_again() {
     assert!(!pump(&mut t));
 }
 
+/// The same for an ability that can be activated only once in all: the copy made later has an
+/// ability of its own, though from the same creature (CR 602.5c is about other abilities worded
+/// alike; the ruling about the same one acquired again).
+#[test]
+fn volrath_can_use_a_power_up_ability_again_after_copying_again() {
+    cr!("602.5c", "702.193a", "707.2");
+    ruling!("Volrath, the Shapestealer", "If Volrath then becomes a copy of that same creature, you can activate that ability another time, and so on.");
+    supported("Brave Brawler");
+    let mut t = TestGame::new(2);
+    let v = volrath(&mut t, 2);
+    t.lands(P0, "Plains", 10);
+    let brawler = t.battlefield(P1, "Brave Brawler");
+    plus1(&mut t, brawler, 1);
+    let power_up = |t: &mut TestGame| {
+        let i = activated_index(t, v, "Put two +1/+1 counters");
+        let used = t.activate(P0, v, i, &[]).is_ok();
+        t.resolve_all();
+        used
+    };
+    for copies in 1..=2 {
+        volrath_copies(&mut t, v, brawler);
+        assert!(power_up(&mut t), "copy {copies}");
+        assert_eq!(t.counters(v, counters::PLUS1), 2 * copies);
+        assert!(!power_up(&mut t), "only once for each copy");
+    }
+}
+
 #[test]
 fn volrath_counters_annihilate() {
     cr!("704.5q");

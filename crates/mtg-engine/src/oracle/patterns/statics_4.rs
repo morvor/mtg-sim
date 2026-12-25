@@ -301,6 +301,7 @@ fn f_loses_all_other_abilities(l: &str, prev: &mut Effect, b: &mut Builder) -> b
         .iter()
         .any(|m| matches!(m, Modification::AddAbility(_) | Modification::AddKeyword(_)));
     if !gives
+        || to.with_mods_if.is_some()
         || to
             .with_mods
             .iter()
