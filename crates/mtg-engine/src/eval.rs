@@ -1120,7 +1120,12 @@ impl Game {
             Filter::Source => ctx.source == Some(id),
             // "Another": not the source, nor the card it became after it left
             // ("When ~ dies, return another target artifact card from your graveyard").
-            Filter::Other => ctx.source.is_none_or(|s| s != id && self.current(s) != id),
+            Filter::Other => ctx.source.is_none_or(|s| {
+                // The source's card where it went is the source; a permanent it came back as
+                // is another one (CR 400.7).
+                let back = |o: ObjectId| self.obj(o).zone == Zone::Battlefield;
+                s != id && (self.current(s) != id || back(s) && back(id))
+            }),
             Filter::In(sel) => self.eval_sel(sel, ctx).contains(&Entity::Object(id)),
             // CR 400.7c, 609.7a: a chosen permanent spell is also the permanent it becomes as
             // it resolves (not the card of a countered one that Desertion puts onto the
@@ -1252,8 +1257,7 @@ impl Game {
             // CR 201.4g, 709.4a: an object has the chosen name if one of its names is it.
             Filter::ChosenName => self
                 .source_choices(ctx)
-                .and_then(|ch| ch.card_name.as_ref())
-                .is_some_and(|n| c.has_name(n)),
+                .is_some_and(|ch| ch.chosen_names().iter().any(|n| c.has_name(n))),
             // A prepared permanent (CR 723.3a), or a spell cast as a prepare spell or a
             // copy of one (CR 723.3d).
             Filter::Prepared => {
@@ -1327,8 +1331,7 @@ impl Game {
             Filter::AsChosen(f) => self.matches(id, f, ctx),
             // Checked by whatever chooses the objects together (`relational.rs`).
             Filter::Together(_) => true,
-            Filter::Custom(name) => crate::mana_value::custom_parity_filter(self, name, id, c)
-                .or_else(|| crate::search_rules::characteristics_filter(name, c))
+            Filter::Custom(name) => crate::custom::viewed_filter(self, name, id, c, ctx)
                 .unwrap_or_else(|| crate::custom::custom_filter(self, name, id, ctx)),
         }
     }

@@ -351,6 +351,7 @@ impl Game {
         self.turn.attacked_players.clear();
         self.turn.first_draw_skipped = false;
         self.last_turn_history = std::mem::take(&mut self.history);
+        self.last_turn_history.played = ended.is_some();
         self.history.began_at = self.next_timestamp;
         let events = std::mem::take(&mut self.turn_events);
         self.game_events.extend(

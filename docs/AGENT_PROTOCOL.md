@@ -358,7 +358,8 @@ name for one's own.
   chose for it, "P1 chose war").
 * `stack`: top first; each with `id`, `kind` (`spell`, `activated_ability`,
   `triggered_ability`), `controller`, `name`, `source`, `text`, chosen `modes`, `x`,
-  `targets` (one list per target slot) and `target_names`, and for spells `card`.
+  `targets` (one list per target slot) and `target_names`, `notes_mana` for an ability that
+  notes the mana spent on it, and for spells `card`.
 
 Object ids are the engine's: an object that changes zones becomes a new object with a
 new id (CR 400.7).
@@ -551,3 +552,6 @@ Compatible additions to version 1:
   number are the same), as other questions weren't already: the engine does what the answer
   would be. "Up to" and "you may" choices are asked with one candidate too, and so are choices
   in which the order of what's chosen matters (`order`, or a `choose` whose prompt says so).
+* 2026-12-25: Ice Cauldron's `choose_option` (which mana paid an increase of its activation
+  cost) comes as its ability is activated too, and the ability on the stack carries
+  `notes_mana`, the types of the mana it will note (`["G", "G"]`), as Jeweled Amulet's does.

@@ -4068,7 +4068,8 @@ fn scale_event(ev: ReplEvent, f: impl Fn(u32) -> u32) -> ReplEvent {
         // CR 614.16: "If an effect would put one or more counters on a permanent" (Doubling
         // Season) applies "if another replacement or prevention effect does so, even if the
         // original event being modified wasn't itself an effect": Pir, Imaginative Rascal
-        // makes the counters of a loyalty cost an effect's.
+        // makes the counters of a loyalty cost an effect's (register
+        // `counters-a-replacement-effect-changed-are-put-by-an-effect`).
         ReplEvent::AddCounters {
             target,
             kind,

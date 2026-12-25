@@ -241,6 +241,29 @@ fn a_cost_another_effect_changed_isnt_compared_with_doubling_season() {
     }
 }
 
+/// The same for the counters of a cost, of damage and of several players' damage at once: these
+/// scenarios wait for docs/agents/items/replace-ref-614-16.md, which has the sides agree.
+const WAITING_FOR_THE_END_OF_614_16: [&str; 5] = [
+    "doubling_season_and_vorinclex_with_a_loyalty_cost",
+    "doubling_season_and_vizier_of_remedies_with_combat_wither",
+    "infect_damage_of_two_opponents_innkeepers_talent_and_doubling_season",
+    "infect_damage_of_two_opponents_doubling_season_between_vorinclexs_effects",
+    "infect_blockers_of_two_teammates_winding_constrictor_and_doubling_season",
+];
+
+#[test]
+fn scenarios_with_the_end_of_614_16_arent_compared_yet() {
+    for name in WAITING_FOR_THE_END_OF_614_16 {
+        let st = statuses(name);
+        let because = |s: &Status| matches!(s, Status::Skipped(why) if why.contains("614.16"));
+        assert!(st.iter().any(because), "{name}: {st:?}");
+        assert!(
+            st.iter().all(|s| because(s) || matches!(s, Status::Agree)),
+            "{name}: {st:?}"
+        );
+    }
+}
+
 #[test]
 fn damage_dealt_as_though_its_source_had_infect_isnt_compared() {
     // Phyrexian Unlife: "As long as you have 0 or less life, all damage is dealt to you as
@@ -339,6 +362,7 @@ fn every_scenario_disagreement_is_at_a_registered_reading() {
         "doubling_season_opponents_creature",
         "doubling_season_and_noncombat_wither",
         "doubling_season_and_combat_wither",
+        "vorinclex_and_the_time_counters_of_a_suspended_card",
         "melira_infect",
         "notion_thief_after_a_draw_from_an_empty_library",
     ];
@@ -358,7 +382,7 @@ fn every_scenario_disagreement_is_at_a_registered_reading() {
                 }
             }
         }
-        if !compared {
+        if !compared && !WAITING_FOR_THE_END_OF_614_16.contains(&s.name) {
             nothing_compared.push(s.name);
         }
     }

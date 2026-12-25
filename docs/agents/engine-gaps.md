@@ -3178,9 +3178,12 @@ Both compile and do the wrong thing. Found by compiling made-up texts (`mtg-tool
   `Filter::AttachedToSource` look at no characteristic, so `layer_independence.rs` can say so. Tried: not enough. It settles layer 7c ("equipped creature gets
   +0/+1", "other artifact creatures you control get +1/+0"), but "and has ward {1}" (layer 6) looks at abilities, which its copies give too, though an
   unattached one gives them to nothing. What's left: keep those lists from one pick to the next while no effect applied has touched an object.
+  (Dec 25, the review of rulesguru-rg08: swept again, the card has another index in the pool and so other games, which are clean, so it's verified now.
+  The cause was still there: with four, five, six and seven Primal Vigors the second activation took 0.6, 3.3, 20 and 168 s in a dev build.)
   **Done (engine-fixes-dec24-2, Dec 25):** giving abilities is told apart from taking them away, so none of the copies' effects depends on another;
   each effect keeps what it's judged by and what it changes, the lists are kept from pick to pick, and "enchanted/equipped ..." looks at one object.
-  Both games of Primal Vigor end, in seconds. Test: `tests/cr/r613_008_many_copies.rs`.
+  Both games of Primal Vigor end, in seconds, and with seven of them both activations take 12 s in a dev build. Test:
+  `tests/cr/r613_008_many_copies.rs`.
 
 ## Left by the review of rulesguru-rg07 (Dec 24), older than the item
 
@@ -3204,12 +3207,29 @@ Both compile and do the wrong thing. Found by compiling made-up texts (`mtg-tool
   enters. A random game with decks of Quark, Humble Proprietor (a Treasure each upkeep), Academy Manufactor and Mirrormind Crown (which copies the Manufactor)
   stops as a hang with seven of them, 2,187 tokens, on a board that has 150 already. The number of tokens is right.
 
-## Found while landing deep-review-dec24 (Dec 25), not the item's
+## Left by rulesguru-rg08 (Dec 25)
 
-- **The replacement reference has "a permanent or player" effects apply to counters put on a card in exile** (S; a clean-room subagent's work, and the
-  log must say in which zone the object is). `mtg-replace-compare logs` over the engine's tests leaves one difference to triage since other-engines-bugs-1:
-  `vorinclex_doubles_no_counters_on_cards_in_exile` (`tests/rulings/other_engines_mtgo_3.rs`), 4 time counters on a card in exile in the engine, 8 in the
-  reference. Vorinclex, Monstrous Raider speaks of counters put "on a permanent or player", and a card in exile is neither (CR 110.1), so the engine is right.
+- **A player or creature chosen twice by a triggered ability for another ability to refer to** (S; depends on the provisional
+  `the-chosen-name-is-any-name-chosen`). Stalking Leonin ("When this creature enters, secretly choose an opponent." / "... if it's
+  controlled by the chosen player"), Imprison This Insolent Wretch and Zenos yae Galvus ("When the chosen creature leaves the
+  battlefield") with Yarok, the Desecrated: by that reading each choice counts, but only a card name chosen again is kept beside the
+  earlier one (`Choices::card_names`); of these the latest replaces it. The judge's answer the register entry quotes gives a reason
+  that isn't about names ("The names are not used for the value of a (numeric) variable, so they are used separately").
+- **The prompt for a token's ability that names the card that made it** (XS, the text only). Rekindling Phoenix's Elemental asks for
+  a "target card named Elemental Token": the ability's text has "named ~" for the card's name, and `prompts::named` puts the name of
+  the ability's source for every "~". The candidates are right. Ozox, the Clattering King's Jumblebones is the only other card.
+- **Tokens created as a cost are doubled** (XS). An opponent's Doubling Season (or Parallel Lives) has Varchild's War-Riders'
+  cumulative upkeep create twice as many Survivors, though "an effect" doesn't create them: a cost does (614.16, and Gather
+  Specimens' ruling of 2008-10-01). `ReplEvent::CreateTokens` doesn't say how the tokens come to be created, as
+  `ReplEvent::AddCounters` does (`CounterOrigin`), nor does the replacement reference. The only such cost.
+
+## Left by xmage-tests-2 (Dec 25; its review), older than the item
+
+- **A card another effect exiles from exile isn't found by the rest of the effect that moved it** (S). The Creation of Avacyn's third chapter
+  against Containment Priest: "You may put the exiled card onto the battlefield if it's a creature card. If you don't put it onto the battlefield, put
+  it into its owner's hand." The Priest exiles the creature card instead; it becomes a new object in exile (CR 406.7) that the rest of the effect
+  can find (CR 400.7j), wasn't put onto the battlefield, and so should go to its owner's hand. Ours stays in exile: the instruction looks among the cards
+  linked to the Saga (`oracle/patterns/conditions_this_way.rs`, `the_rest`), and the new object isn't one of them.
 
 ## Left by the review of engine-fixes-dec24-2, chunk 1 (Dec 25), older than the item
 

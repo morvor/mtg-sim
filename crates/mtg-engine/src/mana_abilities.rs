@@ -3500,6 +3500,14 @@ pub fn plan_payment(
     if let Some(taken) = g.mana_planned.as_ref().and_then(|m| m.taken) {
         sources = taken.sources(sources);
     }
+    // The permanent whose ability is being paid for, only if no other land does as well: one
+    // that becomes a creature (Treetop Village) is to attack or block, untapped.
+    if spend.is_ability {
+        let own = |s: &&mut ManaSource| Some(s.obj) == spend.source;
+        for s in sources.iter_mut().filter(own) {
+            s.cost_rank = s.cost_rank.max(1);
+        }
+    }
     if let Some(plan) = solve_payment(g, p, &reqs, spend, &Means::of(g, p, &sources)) {
         return Some(fewer_objects(g, p, &reqs, spend, sources, plan));
     }

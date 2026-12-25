@@ -15,3 +15,6 @@ whenever its a non-trivial cost". Entry: `automatic-mana-payment` (docs/interpre
    (`mtg-costs-ref` checks the total and that the payment pays it: does costs_export need the choice?). Benchmarks: no slower for trivial payments.
 5. Tests: Disfigure as above, each answer; at 1 life; a Treasure beside the pain land; a trivial payment asks nothing; a tax; a payment while a spell resolves; the API's options. A sweep of the cards with such mana abilities, random decks, costs-diff.
 Run it after engine-fixes-dec24-2 (same files). If the user's words turn out to cover something not decided here (is a Treasure non-trivial when it is the only way?), take the reading above and report it as provisional.
+**One question, not two** (the user, Dec 25, item 115, `mana-paid-last-asked-where-unspent-mana-counts`: keep, now decided). The engine already asks "Pay the mana first" or "Pay the mana last" where the player's unspent mana shapes a permanent of theirs
+(`pays_mana_last` in crates/mtg-engine/src/casting.rs), and only when the mana in the pool pays for everything. That is a payment with nothing but the pool, which is trivial here, so the two questions shouldn't meet: test that a cost never brings both. If a
+payment can (mana in the pool for all of it, and a source with a price used all the same), offer the payments and the order in one decision.

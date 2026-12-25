@@ -402,11 +402,18 @@ pub fn pattern(e: &ReplacementEvent, cx: &Cx) -> Option<(Pattern, bool)> {
             },
             false,
         ),
-        // "If you would put one or more counters on a permanent or player" (Vorinclex).
+        // "If you would put one or more counters on a permanent or player" (Vorinclex): a
+        // suspended card in exile is neither (CR 110.1).
         ReplacementEvent::PutCountersBy { by, kind } => (
             Pattern::PutCounters {
                 by: Some(player_rel(by)?),
-                on: RecipientFilter::any(),
+                on: RecipientFilter::either(
+                    PlayerRel::Any,
+                    ObjFilter {
+                        zone: Some(Zone::Battlefield),
+                        ..ObjFilter::any()
+                    },
+                ),
                 counter: kind.as_ref().map(|k| k.to_string()),
                 effect_only: false,
             },

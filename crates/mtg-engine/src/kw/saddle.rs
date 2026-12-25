@@ -138,8 +138,9 @@ impl KeywordRules for Saddle {
         // The creatures tapped to pay for the resolving saddle ability, if it's one.
         let saddlers = ctx.vars.get(&COST_OBJECTS).map_or(0, Vec::len);
         let by_ability = ctx.stack_obj.is_some_and(|s| is_saddle_ability(g, s));
+        // (A Mount that left the battlefield since and came back is a new object, which this
+        // doesn't make saddled: CR 400.7.)
         for id in what {
-            let id = g.current(id);
             let n = if by_ability && Some(id) == ctx.source {
                 saddlers
             } else {
