@@ -3,8 +3,9 @@
 //! few permanents as possible are sacrificed, and what a land does to its controller as it
 //! becomes tapped, or is tapped for mana, counts as the damage its own ability would deal.
 
+use crate::r105_util::card_from_text;
 use crate::r601_audit_common::*;
-use mtg_engine::object::CastMethod;
+use mtg_engine::object::{CastMethod, Zone};
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
 use mtg_engine::*;
@@ -147,7 +148,8 @@ fn the_damage_a_land_deals_as_it_becomes_tapped_is_a_price_of_its_mana() {
 /// The same from another permanent: Burning Earth ("Whenever a player taps a nonbasic land for
 /// mana, this enchantment deals 1 damage to that player."), Manabarbs (any land) and Psychic
 /// Venom ("Whenever enchanted land becomes tapped, this Aura deals 2 damage to that land's
-/// controller.").
+/// controller."), but not from Barbflare Gremlin while it's untapped ("Whenever a player taps a
+/// land for mana, if this creature is tapped, ..."), nor from what harms opponents only.
 #[test]
 fn damage_another_permanent_deals_for_tapping_a_land_is_a_price_too() {
     cr!("601.2g", "605.3a", "106.12");
@@ -173,6 +175,7 @@ fn damage_another_permanent_deals_for_tapping_a_land_is_a_price_too() {
         ),
         // 1 damage either way.
         ("Manabarbs", ["Swamp", elves], "Swamp"),
+        ("Barbflare Gremlin", dual, "Bayou"),
     ] {
         let mut t = TestGame::new(2);
         t.set_step(P0, Step::PrecombatMain);
@@ -182,6 +185,20 @@ fn damage_another_permanent_deals_for_tapping_a_land_is_a_price_too() {
         t.cast(P0, ritual).go();
         for (o, n) in mine.iter().zip(lands) {
             assert_eq!(is_tapped(&t, *o), n == tapped, "{enchantment}: {n}");
+        }
+    }
+    // (No printed card deals damage to its controller's opponents alone for this.)
+    let text = "Whenever an opponent taps a land for mana, ~ deals 1 damage to that player.";
+    for (controller, tapped) in [(P0, "Bayou"), (P1, "Birds of Paradise")] {
+        let mut t = TestGame::new(2);
+        t.set_step(P0, Step::PrecombatMain);
+        let barbs = card_from_text("Test Barbs", "{2}{R}", "Enchantment", None, text);
+        t.custom(controller, barbs, Zone::Battlefield);
+        let mine = dual.map(|n| t.battlefield(P0, n));
+        let ritual = t.hand(P0, "Dark Ritual");
+        t.cast(P0, ritual).go();
+        for (o, n) in mine.iter().zip(dual) {
+            assert_eq!(is_tapped(&t, *o), n == tapped, "{controller:?}: {n}");
         }
     }
     for venom_first in [false, true] {

@@ -92,6 +92,28 @@ fn the_colors_of_a_graveyard_are_those_of_the_cards_left_in_it() {
     }
 }
 
+/// Pit of Offerings ("When this land enters, exile up to three target cards from graveyards."
+/// and "{T}: Add one mana of any of the exiled cards' colors.") and Squee, the Immortal
+/// ({1}{R}{R}), which can be cast from exile: its own red isn't there for it.
+#[test]
+fn the_colors_of_exiled_cards_are_those_of_the_cards_left_in_exile() {
+    cr!("601.2a", "601.2g");
+    for (other, castable) in [("Grizzly Bears", false), ("Goblin Piker", true)] {
+        let mut t = main_phase();
+        t.lands(P0, "Mountain", 1);
+        t.lands(P0, "Wastes", 1);
+        let squee = t.graveyard(P0, "Squee, the Immortal");
+        let other_card = t.graveyard(P0, other);
+        t.answer_targets(P0, &[Entity::Object(squee), Entity::Object(other_card)]);
+        let pit = t.enter(P0, "Pit of Offerings");
+        t.resolve_all();
+        t.g.obj_mut(pit).tapped = false;
+        let squee = t.g.current(squee);
+        assert_eq!(t.zone(squee), Zone::Exile);
+        assert_eq!(casts(&mut t, squee), castable, "{other}");
+    }
+}
+
 /// Lys Alana Dignitary ("{T}: Add {G}{G}. Activate only if there is an Elf card in your
 /// graveyard.") and Llanowar Elves cast with Underworld Breach: the mana is made before the
 /// other cards are exiled, but after the Elves have left the graveyard.

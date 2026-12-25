@@ -3370,10 +3370,9 @@ fn match_sacrifices(acts: &[SacInfo], fixed: Option<ObjectId>) -> Option<Vec<Vec
     if slots.iter().any(|s| s.cands.is_empty()) {
         return None;
     }
-    let both = slots.iter().any(|s| s.taps) && slots.iter().any(|s| !s.taps);
     // Different objects for all of them if possible.
-    let owner =
-        match_slots(&slots, false).or_else(|| match_slots(&slots, true).filter(|_| both))?;
+    let all: Vec<usize> = (0..slots.len()).collect();
+    let owner = match_apart(&slots, &all).or_else(|| match_shared(&slots))?;
     let mut out = vec![Vec::new(); acts.len()];
     for (o, s) in owner {
         out[slots[s].of].push(o);
@@ -3404,31 +3403,22 @@ impl Slot {
     }
 }
 
-/// An object for each of `slots`, with the slot: all different or, if `shared`, one for two
-/// slots only where they can share it ([`Slot::shares_with`]). (Kuhn's augmenting paths.)
-fn match_slots(slots: &[Slot], shared: bool) -> Option<Vec<(ObjectId, usize)>> {
+/// A different object for each of those of `slots` that `of` names, with the slot. (Kuhn's
+/// augmenting paths.)
+fn match_apart(slots: &[Slot], of: &[usize]) -> Option<Vec<(ObjectId, usize)>> {
     fn augment(
         s: usize,
         slots: &[Slot],
-        shared: bool,
         owner: &mut Vec<(ObjectId, usize)>,
-        seen: &mut Vec<(ObjectId, bool)>,
+        seen: &mut Vec<ObjectId>,
     ) -> bool {
-        let in_the_way = |owner: &[(ObjectId, usize)], o: ObjectId| -> Vec<usize> {
-            let of_o = owner.iter().filter(|(x, _)| *x == o).map(|(_, t)| *t);
-            of_o.filter(|t| !(shared && slots[s].shares_with(&slots[*t])))
-                .collect()
-        };
         for &o in &slots[s].cands {
-            let this = (o, shared && slots[s].taps);
-            if seen.contains(&this) {
+            if seen.contains(&o) {
                 continue;
             }
-            seen.push(this);
-            for t in in_the_way(owner, o) {
-                augment(t, slots, shared, owner, seen);
-            }
-            if in_the_way(owner, o).is_empty() {
+            seen.push(o);
+            let holder = owner.iter().find(|(x, _)| *x == o).map(|(_, t)| *t);
+            if holder.is_none_or(|t| augment(t, slots, owner, seen)) {
                 owner.retain(|(_, t)| *t != s);
                 owner.push((o, s));
                 return true;
@@ -3437,9 +3427,55 @@ fn match_slots(slots: &[Slot], shared: bool) -> Option<Vec<(ObjectId, usize)>> {
         false
     }
     let mut owner = Vec::new();
-    (0..slots.len())
-        .all(|s| augment(s, slots, shared, &mut owner, &mut Vec::new()))
+    of.iter()
+        .all(|s| augment(*s, slots, &mut owner, &mut Vec::new()))
         .then_some(owner)
+}
+
+/// An object for each of `slots`, with the slot, one object for two of them only where they can
+/// share it ([`Slot::shares_with`]).
+fn match_shared(slots: &[Slot]) -> Option<Vec<(ObjectId, usize)>> {
+    // What's removed before some time and what's tapped from then on are different objects.
+    let apart = |time: usize| {
+        let of = |s: &usize| slots[*s].taps == (slots[*s].act >= time);
+        let of: Vec<usize> = (0..slots.len()).filter(of).collect();
+        match_apart(slots, &of).is_some()
+    };
+    let times = slots.iter().flat_map(|s| [s.act, s.act + 1]);
+    let times: std::collections::BTreeSet<usize> = times.collect();
+    if !times.into_iter().all(apart) {
+        return None;
+    }
+    // Tries those with the fewest objects left to them first. (Few steps do but in rare cases:
+    // it gives up after many.)
+    fn search(slots: &[Slot], owner: &mut Vec<(ObjectId, usize)>, steps: &mut usize) -> bool {
+        let open = (0..slots.len()).filter(|s| owner.iter().all(|(_, t)| t != s));
+        let left = |s: usize| -> Vec<ObjectId> {
+            let free = |o: &ObjectId| {
+                let mut by = owner.iter().filter(|(x, _)| x == o);
+                by.all(|(_, t)| slots[s].shares_with(&slots[*t]))
+            };
+            slots[s].cands.iter().copied().filter(free).collect()
+        };
+        let next = open.map(|s| (s, left(s))).min_by_key(|(_, v)| v.len());
+        let Some((s, objects)) = next else {
+            return true;
+        };
+        for o in objects {
+            if *steps == 0 {
+                return false;
+            }
+            *steps -= 1;
+            owner.push((o, s));
+            if search(slots, owner, steps) {
+                return true;
+            }
+            owner.pop();
+        }
+        false
+    }
+    let mut owner = Vec::new();
+    search(slots, &mut owner, &mut 1000).then_some(owner)
 }
 
 /// Number of mana units the player could produce (pool excluded).

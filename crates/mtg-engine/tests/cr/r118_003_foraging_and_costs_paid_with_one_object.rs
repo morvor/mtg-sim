@@ -2,7 +2,7 @@
 //! one creature tapped for one part of a cost and then sacrificed for another.
 
 use crate::r601_audit_common::*;
-use mtg_engine::decision::Answer;
+use mtg_engine::decision::{Answer, Decision};
 use mtg_engine::object::{CastMethod, Zone};
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
@@ -167,6 +167,74 @@ fn what_is_foraged_for_mana_isnt_foraged_for_the_spell_too() {
     }
 }
 
+/// Nor is what the cost its mana is for needs: the creature card in the graveyard that Stitched
+/// Drake's cost exiles ({1}{U}{U}, "As an additional cost to cast this spell, exile a creature
+/// card from your graveyard."), or the Food that sacrifices itself (Gingerbrute's "{2}, {T},
+/// Sacrifice this creature: You gain 3 life.").
+#[test]
+fn what_the_cost_needs_isnt_foraged_for_its_mana() {
+    cr!("701.61a", "118.3", "601.2g", "601.2h", "602.2b");
+    ruling!(
+        "Gingerbrute",
+        "you can't sacrifice a Food token to activate its own ability and also to activate"
+    );
+    for others in [2, 3] {
+        let mut t = main_phase();
+        t.battlefield(P0, "Thornvault Forager");
+        t.lands(P0, "Island", 1);
+        let bears = t.graveyard(P0, "Grizzly Bears");
+        graveyard(&mut t, others);
+        let drake = t.hand(P0, "Stitched Drake");
+        let can = can_cast(&mut t, P0, drake, CastMethod::Normal);
+        assert_eq!(can, others == 3);
+        if can {
+            t.cast(P0, drake).go();
+            assert_eq!(t.zone(bears), Zone::Exile);
+            assert_eq!(t.graveyard_size(P0), 0);
+        }
+
+        let mut t = main_phase();
+        t.battlefield(P0, "Thornvault Forager");
+        let food = t.battlefield(P0, FOOD);
+        graveyard(&mut t, others);
+        let done = t.activate(P0, food, 1, &[]).is_ok();
+        assert_eq!(done, others == 3);
+        assert_eq!(t.on_battlefield(food), !done);
+    }
+}
+
+/// A card cast from the graveyard isn't there to be foraged with for it: Osteomancer Adept's
+/// "you may cast creature spells from your graveyard by foraging in addition to paying their
+/// other costs", and a Thornvault Forager whose mana pays those.
+#[test]
+fn the_card_cast_from_the_graveyard_isnt_foraged_with() {
+    cr!("601.2a", "601.2b", "601.2g", "701.61a");
+    ruling!(
+        "Osteomancer Adept",
+        "If you don't have enough cards in your graveyard or a Food on the battlefield, you can't choose to forage."
+    );
+    for (creature, forager, others) in [("Ornithopter", false, 3), ("Grizzly Bears", true, 6)] {
+        for cards in [others - 1, others] {
+            let mut t = main_phase();
+            let adept = t.battlefield(P0, "Osteomancer Adept");
+            t.activate(P0, adept, 0, &[]).expect("activated");
+            t.resolve_all();
+            if forager {
+                t.battlefield(P0, "Thornvault Forager");
+            }
+            let card = t.graveyard(P0, creature);
+            graveyard(&mut t, cards);
+            t.recompute();
+            let methods = options(&mut t, P0, card);
+            assert_eq!(!methods.is_empty(), cards == others, "{creature}, {cards}");
+            if let Some(way) = methods.first() {
+                t.cast(P0, card).method(way.method.clone()).go();
+                assert_eq!(t.graveyard_size(P0), 0, "{creature}");
+            }
+        }
+    }
+}
+
 /// Springleaf Drum ("{T}, Tap an untapped creature you control: Add one mana of any color.")
 /// and Village Rites ({B}, "sacrifice a creature"): one creature, tapped for the mana before
 /// it's sacrificed for the spell.
@@ -251,27 +319,87 @@ fn a_creature_tapped_for_mana_is_sacrificed_for_its_own_mana() {
     }
 }
 
+/// The permanents asked for as `t`'s costs were paid: those offered each time.
+fn offered_for_costs(t: &TestGame) -> Vec<Vec<Entity>> {
+    let of = |(p, d): (PlayerId, Decision)| match d {
+        Decision::ChooseEntities { candidates, .. } if p == P0 => Some(candidates),
+        _ => None,
+    };
+    t.asked().into_iter().filter_map(of).collect()
+}
+
 /// Two parts of one spell's cost: Fling ({1}{R}, "sacrifice a creature") with the conspire
-/// Wort, the Raidmother gives it, two creatures to tap and one of them to sacrifice.
+/// Wort, the Raidmother gives it, two creatures to tap and one of them to sacrifice, each asked
+/// for once. So too where Omniscience has it cast without paying its mana cost.
 #[test]
 fn a_creature_tapped_to_conspire_is_sacrificed_for_the_spell() {
-    cr!("118.3", "601.2h", "702.78a");
+    cr!("118.3", "118.9d", "601.2h", "702.78a");
     ruling!(
         "Fling",
         "Use the sacrificed creature's power as it last existed on the battlefield"
     );
-    let mut t = main_phase();
-    let wort = t.battlefield(P0, "Wort, the Raidmother");
-    let piker = t.battlefield(P0, "Goblin Piker");
-    t.lands(P0, "Mountain", 2);
-    let fling = t.hand(P0, "Fling");
-    t.answer(P0, DecisionKind::OptionalCost, Answer::Bool(true));
-    t.answer_choose(P0, &[Entity::Object(wort), Entity::Object(piker)]);
-    t.answer_choose(P0, &[Entity::Object(piker)]);
-    t.cast(P0, fling).target(P1).go();
-    assert!(is_tapped(&t, wort));
-    assert_eq!(t.zone(piker), Zone::Graveyard(P0));
-    t.resolve_all();
-    // Goblin Piker's 2 power, twice.
-    assert_eq!(t.life(P1), 16);
+    for method in [CastMethod::Normal, CastMethod::Free] {
+        let mut t = main_phase();
+        let wort = t.battlefield(P0, "Wort, the Raidmother");
+        let piker = t.battlefield(P0, "Goblin Piker");
+        if method == CastMethod::Free {
+            t.battlefield(P0, "Omniscience");
+        } else {
+            t.lands(P0, "Mountain", 2);
+        }
+        let fling = t.hand(P0, "Fling");
+        let both = [Entity::Object(wort), Entity::Object(piker)];
+        t.answer(P0, DecisionKind::OptionalCost, Answer::Bool(true));
+        t.answer_choose(P0, &both);
+        t.answer_choose(P0, &[Entity::Object(piker)]);
+        t.cast(P0, fling).target(P1).method(method.clone()).go();
+        assert!(is_tapped(&t, wort), "{method:?}");
+        assert_eq!(t.zone(piker), Zone::Graveyard(P0), "{method:?}");
+        assert_eq!(offered_for_costs(&t), [both, both], "{method:?}");
+        t.resolve_all();
+        // Goblin Piker's 2 power, twice.
+        assert_eq!(t.life(P1), 16, "{method:?}");
+    }
+}
+
+/// The same with a Mountain and Phyrexian Altar ("Sacrifice a creature: Add one mana of any
+/// color."): three creatures are enough, one sacrificed for the mana, and two tapped to
+/// conspire, one of which is sacrificed for Fling. Two aren't.
+#[test]
+fn a_creature_tapped_to_conspire_is_sacrificed_beside_one_sacrificed_for_mana() {
+    cr!("118.3", "601.2b", "601.2g", "601.2h", "702.78a");
+    let red = ["Wort, the Raidmother", "Goblin Piker"];
+    for creatures in [
+        vec![red[0], red[1], "Grizzly Bears"],
+        vec!["Grizzly Bears", red[0], red[1]],
+        vec![red[0], "Grizzly Bears", red[1]],
+        red.to_vec(),
+    ] {
+        let mut t = main_phase();
+        let ids: Vec<ObjectId> = creatures.iter().map(|c| t.battlefield(P0, c)).collect();
+        let of = |name: &str| creatures.iter().position(|c| *c == name).map(|i| ids[i]);
+        let [wort, piker] = red.map(|c| of(c).expect("both are there"));
+        t.battlefield(P0, "Phyrexian Altar");
+        t.lands(P0, "Mountain", 1);
+        let fling = t.hand(P0, "Fling");
+        t.answer(P0, DecisionKind::OptionalCost, Answer::Bool(true));
+        t.answer_choose(P0, &[Entity::Object(wort), Entity::Object(piker)]);
+        t.answer_choose(P0, &[Entity::Object(piker)]);
+        t.cast(P0, fling).target(P1).go();
+        let asked = t.asked();
+        let conspires = asked
+            .iter()
+            .any(|(_, d)| matches!(d, Decision::OptionalCost { .. }));
+        let Some(bears) = of("Grizzly Bears") else {
+            assert!(!conspires);
+            continue;
+        };
+        assert!(conspires, "{creatures:?}");
+        assert!(is_tapped(&t, wort), "{creatures:?}");
+        for c in [piker, bears] {
+            assert_eq!(t.zone(c), Zone::Graveyard(P0), "{creatures:?}");
+        }
+        t.resolve_all();
+        assert_eq!(t.life(P1), 16, "{creatures:?}");
+    }
 }

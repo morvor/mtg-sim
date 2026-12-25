@@ -8,7 +8,7 @@ use crate::r105_util::card_from_text;
 use crate::r601_audit_common::*;
 use mtg_engine::decision::{Action, Answer, SpecialAction};
 use mtg_engine::keywords::KeywordKind;
-use mtg_engine::mana::ManaType;
+use mtg_engine::mana::{ManaCost, ManaType};
 use mtg_engine::object::{CastMethod, Zone};
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
@@ -175,37 +175,43 @@ fn the_permanent_offered_can_be_tapped_for_mana_first() {
 }
 
 /// Flash ("sacrifice it unless you pay its mana cost reduced by {2}") putting Magmablood
-/// Archaic ({2/R}{2/R}{2/R}) onto the battlefield: {2}{R}{R} reduced by {2} is {R}{R}.
+/// Archaic ({2/R}{2/R}{2/R}) onto the battlefield: {2}{R}{R} reduced by {2} is {R}{R}. For
+/// Reputable Merchant ({2/W}{2/B}{2/G}) that's any two of its colors.
 #[test]
 fn a_mana_cost_reduced_as_it_resolves_reduces_the_generic_half_chosen() {
     cr!("107.4e", "118.7a", "118.13b");
     interp!("hybrid-half-for-a-reduction");
-    for (land, n, kept) in [
-        ("Mountain", 1, false),
-        ("Mountain", 2, true),
-        ("Forest", 3, false),
-        ("Forest", 4, true),
+    let (archaic, merchant) = ("Magmablood Archaic", "Reputable Merchant");
+    for (creature, lands, kept) in [
+        (archaic, vec!["Mountain"], false),
+        (archaic, vec!["Mountain"; 2], true),
+        (archaic, vec!["Forest"; 3], false),
+        (archaic, vec!["Forest"; 4], true),
+        (merchant, vec!["Swamp"; 2], false),
+        (merchant, vec!["Plains", "Swamp"], true),
+        (merchant, vec!["Plains", "Forest"], true),
+        (merchant, vec!["Swamp", "Forest"], true),
     ] {
         let mut t = main_phase();
-        let archaic = t.hand(P0, "Magmablood Archaic");
+        let card = t.hand(P0, creature);
         let flash = t.hand(P0, "Flash");
         add_mana(&mut t, P0, ManaType::U, 2);
         t.cast(P0, flash).go();
-        let lands = t.lands(P0, land, n);
+        let ids: Vec<ObjectId> = lands.iter().map(|l| t.battlefield(P0, l)).collect();
         t.answer(P0, DecisionKind::YesNo, Answer::Bool(true));
         t.answer(
             P0,
             DecisionKind::Entities,
-            Answer::Entities(vec![Entity::Object(archaic)]),
+            Answer::Entities(vec![Entity::Object(card)]),
         );
         t.answer(P0, DecisionKind::YesNo, Answer::Bool(true));
         t.resolve_all();
         assert_eq!(
-            t.named_on_battlefield("Magmablood Archaic").len(),
+            t.named_on_battlefield(creature).len(),
             usize::from(kept),
-            "{n} {land}"
+            "{creature}, {lands:?}"
         );
-        assert_eq!(lands.iter().all(|l| is_tapped(&t, *l)), kept);
+        assert_eq!(ids.iter().all(|l| is_tapped(&t, *l)), kept);
     }
 }
 
@@ -314,6 +320,119 @@ fn a_foretell_cost_with_x_and_a_generic_half_is_reduced_once() {
     }
 }
 
+/// Takes the first special action P0 may take that `is` one, if there's any.
+fn take_special(t: &mut TestGame, is: impl Fn(&SpecialAction) -> bool) -> bool {
+    t.recompute();
+    t.g.turn.priority = Some(P0);
+    let is = |a: &Action| matches!(a, Action::Special(s) if is(s));
+    let Some(action) = t.g.legal_actions(P0).into_iter().find(is) else {
+        return false;
+    };
+    t.g.perform_action(P0, action).expect("a legal action");
+    t.g.flush_events();
+    true
+}
+
+/// The cost of a special action is reduced so too (no printed card has a monocolored hybrid
+/// symbol in one): "Plotting cards from your hand costs {2} less." (Doc Aurlock, Grizzled
+/// Genius), "Unlock costs you pay cost {1} less." (Inquisitive Glimmer), and a disguise cost
+/// with "This cost is reduced by {1} for each instant and sorcery card in your graveyard."
+#[test]
+fn the_cost_of_a_special_action_reduces_the_generic_half() {
+    cr!("107.4e", "118.7a", "702.168d", "702.170a", "709.5e");
+    let used = |t: &TestGame, lands: &[ObjectId]| lands.iter().all(|l| is_tapped(t, *l));
+    // {2/R}{2/W} costs {R} or {W}, or {2}.
+    for (land, n, plots) in [
+        ("Mountain", 1, true),
+        ("Plains", 1, true),
+        ("Forest", 1, false),
+        ("Forest", 2, true),
+    ] {
+        let mut t = main_phase();
+        t.battlefield(P0, "Doc Aurlock, Grizzled Genius");
+        let lands = t.lands(P0, land, n);
+        let spark = card_from_text("Test Spark", "{4}", "Sorcery", None, "Plot {2/R}{2/W}");
+        let spark = t.custom(P0, spark, Zone::Hand(P0));
+        let plot = |a: &SpecialAction| matches!(a, SpecialAction::Plot { card } if *card == spark);
+        assert_eq!(take_special(&mut t, plot), plots, "{n} {land}");
+        assert_eq!(used(&t, &lands), plots, "{n} {land}");
+    }
+    // {2/R}{2/R} costs {1}{R}, {R}{R} or {3}, once {1} less.
+    for (lands, pays) in [
+        (vec!["Mountain"], false),
+        (vec!["Mountain", "Wastes"], true),
+        (vec!["Wastes", "Wastes"], false),
+    ] {
+        let mut t = main_phase();
+        t.battlefield(P0, "Inquisitive Glimmer");
+        let mut room = (*card("Glassworks // Shattered Yard")).clone();
+        for face in &mut room.faces {
+            face.chars.mana_cost = ManaCost::parse("{2/R}{2/R}");
+        }
+        let room = t.custom(P0, room, Zone::Battlefield);
+        let ids: Vec<ObjectId> = lands.iter().map(|l| t.battlefield(P0, l)).collect();
+        let unlock =
+            |a: &SpecialAction| matches!(a, SpecialAction::Other { obj, .. } if *obj == Some(room));
+        assert_eq!(take_special(&mut t, unlock), pays, "{lands:?}");
+        assert_eq!(used(&t, &ids), pays, "{lands:?}");
+
+        let mut t = main_phase();
+        t.graveyard(P0, "Divination");
+        let text = "Disguise {2/R}{2/R}. This cost is reduced by {1} for each instant and \
+                    sorcery card in your graveyard.";
+        let spy = card_from_text("Test Spy", "{4}", "Creature — Rogue", Some((3, 3)), text);
+        let spy = t.custom(P0, spy, Zone::Hand(P0));
+        add_mana(&mut t, P0, ManaType::C, 3);
+        let disguised = CastMethod::FaceDown(KeywordKind::Disguise);
+        let spy = t.cast(P0, spy).method(disguised).go();
+        t.resolve_all();
+        let spy = t.g.current(spy);
+        let ids: Vec<ObjectId> = lands.iter().map(|l| t.battlefield(P0, l)).collect();
+        let face_up =
+            |a: &SpecialAction| matches!(a, SpecialAction::TurnFaceUp { obj } if *obj == spy);
+        assert_eq!(take_special(&mut t, face_up), pays, "{lands:?}");
+        assert_eq!(used(&t, &ids), pays, "{lands:?}");
+        assert_eq!(t.obj_now(spy).face_down, !pays);
+    }
+}
+
+/// So is a keyword's cost: buyback {2/R}{2/R} (no printed card has such a cost) with Memory
+/// Crystal ("Buyback costs cost {2} less.") costs {R} or {2}, and the evoke cost Flamekin
+/// Village Square gives Magmablood Archaic ({2/R}{2/R}{2/R}, "equal to its mana cost reduced
+/// by {3}") {1}{R}, {R}{R} or {3}.
+#[test]
+fn the_cost_of_a_keyword_reduces_the_generic_half() {
+    cr!("107.4e", "118.7a", "702.27a", "702.74a");
+    ruling!(
+        "Memory Crystal",
+        "Only affects generic mana portions of Buyback costs."
+    );
+    for (mountains, bought_back) in [(1, false), (2, true)] {
+        let mut t = main_phase();
+        t.battlefield(P0, "Memory Crystal");
+        t.lands(P0, "Mountain", mountains);
+        let text = "Buyback {2/R}{2/R}\n~ deals 1 damage to any target.";
+        let spark = card_from_text("Test Spark", "{R}", "Instant", None, text);
+        let spark = t.custom(P0, spark, Zone::Hand(P0));
+        t.cast(P0, spark).target(P1).kicked(true).go();
+        t.resolve_all();
+        assert_eq!(t.hand_size(P0), usize::from(bought_back), "{mountains}");
+    }
+    let evoke = CastMethod::Keyword(KeywordKind::Evoke);
+    for (mountains, castable) in [(1, false), (2, true)] {
+        let mut t = main_phase();
+        t.command(P0, "Flamekin Village Square");
+        t.lands(P0, "Mountain", mountains);
+        let archaic = t.hand(P0, "Magmablood Archaic");
+        t.recompute();
+        let can = can_cast(&mut t, P0, archaic, evoke.clone());
+        assert_eq!(can, castable, "{mountains}");
+        if can {
+            t.cast(P0, archaic).method(evoke.clone()).go();
+        }
+    }
+}
+
 /// CR 118.6: a card without a mana cost foretold with Dream Devourer has a foretell cost that
 /// can't be paid.
 #[test]
@@ -385,8 +504,31 @@ fn by_default_offering_takes_the_permanent_that_reduces_the_cost_most() {
     assert_eq!(mountains.iter().filter(|m| is_tapped(&t, **m)).count(), 1);
 }
 
+/// What offering sacrifices isn't there to be sacrificed for mana as well: with Composite Golem
+/// ({6}, "Sacrifice this creature: Add {W}{U}{B}{R}{G}.") Blast-Furnace Hellkite costs {1}{R}{R},
+/// which takes three lands.
+#[test]
+fn what_offering_sacrifices_isnt_sacrificed_for_mana_too() {
+    cr!("118.3", "601.2g", "601.2h", "702.48a");
+    for (mountains, castable) in [(1, false), (2, false), (3, true)] {
+        let mut t = main_phase();
+        let golem = t.battlefield(P0, "Composite Golem");
+        t.lands(P0, "Mountain", mountains);
+        let hellkite = t.hand(P0, "Blast-Furnace Hellkite");
+        let can = can_cast(&mut t, P0, hellkite, OFFERING);
+        assert_eq!(can, castable, "{mountains}");
+        if can {
+            assert_eq!(
+                cast_by_default(&mut t, hellkite, OFFERING, &[golem]),
+                [true]
+            );
+        }
+    }
+}
+
 /// Unending Whisper's harmonize cost {5}{U} with Alloy Myr (power 2, "{T}: Add one mana of any
-/// color.") the only source of {U}: Mons's Goblin Raiders (power 1) is tapped, or nothing.
+/// color.") the only source of {U}: Mons's Goblin Raiders (power 1) is tapped, or nothing. With
+/// a land less it can't be cast: the Myr isn't tapped both for mana and to harmonize.
 #[test]
 fn by_default_harmonize_taps_a_creature_the_spell_can_be_paid_for_with() {
     cr!("601.2b", "601.2h", "702.180a", "702.180b");
@@ -399,8 +541,10 @@ fn by_default_harmonize_taps_a_creature_the_spell_can_be_paid_for_with() {
         let mut t = main_phase();
         let alloy = t.battlefield(P0, "Alloy Myr");
         let goblins = raiders.then(|| t.battlefield(P0, "Mons's Goblin Raiders"));
-        t.lands(P0, land, n);
+        t.lands(P0, land, n - 1);
         let whisper = t.graveyard(P0, "Unending Whisper");
+        assert!(!can_cast(&mut t, P0, whisper, HARMONIZE), "{land}, {n}");
+        t.lands(P0, land, 1);
         cast_by_default(&mut t, whisper, HARMONIZE, &[alloy]);
         let log = t.dump_log();
         let taps = |name: &str| {

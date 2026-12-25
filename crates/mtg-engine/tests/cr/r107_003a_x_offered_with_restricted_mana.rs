@@ -4,6 +4,7 @@
 
 use crate::r601_audit_common::*;
 use mtg_engine::decision::Answer;
+use mtg_engine::object::CastMethod;
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
 use mtg_engine::*;
@@ -116,6 +117,45 @@ fn mana_spent_as_though_it_were_of_any_color_pays_for_x() {
     let drain = t.hand(P0, "Drain Life");
     t.cast(P0, drain).target(P1).go();
     assert_eq!(offered_x_max(&t, P0), Some(3));
+}
+
+/// So does mana of any type where an effect says so, for the card it lets a player cast (Gonti,
+/// Lord of Luxury: "You may cast that card for as long as it remains exiled, and mana of any
+/// type can be spent to cast that spell.").
+#[test]
+fn mana_of_any_type_pays_for_x() {
+    cr!("107.3a", "118.14", "609.4b");
+    let mut t = with_lands(&[("Forest", 5)]);
+    let drain = t.library_top(P1, "Drain Life");
+    t.answer_targets(P0, &[Entity::Player(P1)]);
+    t.answer_choose_moved(P0, &[Entity::Object(drain)]);
+    t.enter(P0, "Gonti, Lord of Luxury");
+    t.resolve_all();
+    let drain = t.g.current(drain);
+    t.cast(P0, drain).target(P1).go();
+    assert_eq!(offered_x_max(&t, P0), Some(3));
+}
+
+/// Where X can't be 0, a spell can be cast only with the mana its least X needs: Drain Life's
+/// mana value must be odd (Void Winnower: "Your opponents can't cast spells with even mana
+/// values. (Zero is even.)"), so X is at least 1, for which a Forest can't pay.
+#[test]
+fn a_spell_is_castable_only_with_the_mana_its_least_x_needs() {
+    cr!("107.3a", "202.3e", "601.2h", "601.3");
+    ruling!(
+        "Void Winnower",
+        "For spells with {X} in their mana costs, use the value chosen for X to determine if the spell's mana value is even or not."
+    );
+    for (swamps, castable) in [(1, false), (2, true)] {
+        let mut t = with_lands(&[("Swamp", swamps), ("Forest", 3)]);
+        t.battlefield(P1, "Void Winnower");
+        let drain = t.hand(P0, "Drain Life");
+        assert_eq!(
+            can_cast(&mut t, P0, drain, CastMethod::Normal),
+            castable,
+            "{swamps} Swamps"
+        );
+    }
 }
 
 /// An ability's other cost parts take what makes the mana: Crimson Hellkite taps for its own

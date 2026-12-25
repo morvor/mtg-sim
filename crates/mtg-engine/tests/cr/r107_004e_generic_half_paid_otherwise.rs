@@ -3,6 +3,7 @@
 //! as convoke does. As few of the symbols as possible are paid so by default.
 
 use crate::r601_audit_common::*;
+use mtg_engine::decision::Answer;
 use mtg_engine::keywords::KeywordKind;
 use mtg_engine::object::{CastMethod, Zone};
 use mtg_engine::testing::*;
@@ -109,6 +110,35 @@ fn improvise_pays_the_generic_half_of_the_symbol_no_land_pays() {
         t.cast(P0, current).target(giant).go();
         let used = lands.iter().chain(&artifacts);
         assert!(used.clone().all(|o| is_tapped(&t, *o)));
+    }
+}
+
+/// Creatures tapped for the conspire Wort, the Raidmother gives Flame Javelin
+/// ({2/R}{2/R}{2/R}) make no mana for it (Cryptolith Rite: "Creatures you control have '{T}:
+/// Add one mana of any color.'"), so as many of the symbols as need be are paid with {2}.
+#[test]
+fn improvise_pays_the_generic_half_the_tapped_creatures_cant() {
+    cr!("107.4e", "118.3", "702.78a", "702.126a");
+    ruling!(
+        "Flame Javelin",
+        "If a cost includes more than one monocolored hybrid mana symbol, you can choose a different way to pay for each symbol."
+    );
+    for (mountains, artifacts) in [(3, 0), (2, 2), (1, 4)] {
+        let mut t = main_phase();
+        t.battlefield(P0, "Cryptolith Rite");
+        statuary(&mut t, 0);
+        let artifacts: Vec<ObjectId> = (0..artifacts)
+            .map(|_| t.battlefield(P0, "Bonesplitter"))
+            .collect();
+        let lands = t.lands(P0, "Mountain", mountains);
+        let creatures = ["Wort, the Raidmother", "Goblin Piker"].map(|c| t.battlefield(P0, c));
+        let javelin = t.hand(P0, "Flame Javelin");
+        t.answer(P0, DecisionKind::OptionalCost, Answer::Bool(true));
+        t.cast(P0, javelin).target(P1).go();
+        let mut used = creatures.iter().chain(&artifacts).chain(&lands);
+        assert!(used.all(|o| is_tapped(&t, *o)), "{mountains} Mountains");
+        t.resolve_all();
+        assert_eq!(t.life(P1), 12);
     }
 }
 
