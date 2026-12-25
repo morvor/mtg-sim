@@ -5,7 +5,7 @@
 //! `r702_066a_delve_on_small_boards.rs`).
 
 use crate::r601_audit_common::*;
-use mtg_engine::object::Zone;
+use mtg_engine::object::{CastMethod, Zone};
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
 use mtg_engine::*;
@@ -175,4 +175,53 @@ fn a_permanent_the_spell_doesnt_need_is_sacrificed() {
     let spell = t.cast(P0, angler).go();
     assert!(!t.on_battlefield(teval));
     assert_eq!(mana_spent(&t, spell), 3);
+}
+
+/// The parts of the total cost are paid in any order (CR 601.2h): what gives the spell the
+/// keyword may be tapped for it, and then be what the spell's additional cost sacrifices.
+#[test]
+fn what_gives_the_keyword_is_tapped_and_then_sacrificed_for_the_spells_own_cost() {
+    cr!("601.2g", "601.2h", "702.51a", "702.66a", "702.126a");
+    ruling!(
+        "Inspiring Statuary",
+        "you may tap that permanent (if it's an artifact) for the spell's improvise ability before you sacrifice it to pay that cost."
+    );
+    // With lands for all but {1}: Costly Plunder ({1}{B}, "sacrifice an artifact or
+    // creature") and "Nonartifact spells you cast have improvise."; Demon of Catastrophes
+    // ({2}{B}{B}, "sacrifice a creature") and "Creature spells you cast have convoke.";
+    // Altar's Reap ({1}{B}, "sacrifice a creature") and "Spells you cast have delve."
+    let statuary = ("Inspiring Statuary", "Costly Plunder", 1);
+    let eirdu = ("Eirdu, Carrier of Dawn", "Demon of Catastrophes", 3);
+    let teval = ("Teval, Arbiter of Virtue", "Altar's Reap", 1);
+    for ((giver, card, lands), others, by_default) in [
+        (statuary, 0, true),
+        (statuary, 1, true),
+        (statuary, 1, false),
+        (eirdu, 0, true),
+        (eirdu, 1, true),
+        (eirdu, 1, false),
+        (teval, 0, true),
+    ] {
+        let mut t = TestGame::new(2);
+        t.lands(P0, "Swamp", lands);
+        t.graveyard(P0, "Hill Giant");
+        let giver = t.battlefield(P0, giver);
+        for _ in 0..others {
+            t.battlefield(P0, "Ornithopter");
+        }
+        t.set_step(P0, Step::PrecombatMain);
+        let spell = t.hand(P0, card);
+        assert!(can_cast(&mut t, P0, spell, CastMethod::Normal), "{card}");
+        if !by_default {
+            // Tapped for the {1}, and sacrificed.
+            t.answer_choose(P0, &[Entity::Object(giver)]);
+            t.answer_choose(P0, &[Entity::Object(giver)]);
+        }
+        let spell = t.cast(P0, spell).go();
+        assert_eq!(mana_spent(&t, spell), lands, "{card}");
+        assert!(by_default || !t.on_battlefield(giver), "{card}");
+        let left = usize::from(t.on_battlefield(giver));
+        let left = left + t.named_on_battlefield("Ornithopter").len();
+        assert_eq!(left, others, "{card}");
+    }
 }

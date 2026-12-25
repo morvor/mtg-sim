@@ -672,6 +672,10 @@ pub struct SpendContext {
     /// What delve may pay with cards the payment's own mana abilities put into the
     /// graveyard first ([`FedToDelve`]).
     pub fed: FedToDelve,
+    /// The keywords that pay part of the total cost of the spell being cast (convoke,
+    /// improvise, delve): it must still have them once the mana abilities are activated
+    /// (CR 601.2g–h, 611.3b).
+    pub relied_on: Vec<crate::keywords::KeywordKind>,
 }
 
 /// Permanents that may help pay a cost twice over: the mana ability that sacrifices each

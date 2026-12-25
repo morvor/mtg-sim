@@ -3098,9 +3098,10 @@ impl Game {
             crate::costs_export::paid(self, Err("declined mana abilities"), &paid_otherwise);
             return Err(Illegal(crate::cost_rules::DECLINED_MANA_ABILITIES.into()));
         }
-        // The spell must still have the keywords that paid part of its cost (below).
+        // The spell must still have the keywords that paid part of its cost.
         let spend = SpendContext {
             cost_needs: crate::next_spell::cast_grant_needs(self, p, id, &chars, &relied_on),
+            relied_on,
             ..spend
         };
         let prev_otherwise = std::mem::replace(&mut self.paid_otherwise, paid_otherwise.clone());
@@ -3126,22 +3127,6 @@ impl Game {
             return Err(Illegal(
                 "a permanent tapped to pay the spell's cost was removed for mana".into(),
             ));
-        }
-        // CR 601.2g–h: mana abilities are activated before the total cost is paid. If one
-        // of them removed what gave the spell convoke (sacrificing Dazzling Theater), the
-        // spell doesn't have it when the cost is paid: that payment can't be made.
-        if !relied_on.is_empty() {
-            // Abilities static abilities gave the spell as it was cast are lost if those no
-            // longer apply (its source was sacrificed).
-            crate::next_spell::recheck_static_cast_grants(self, id);
-            if let Some(k) = relied_on
-                .iter()
-                .find(|k| !self.obj(id).chars.has_keyword(**k))
-            {
-                return Err(Illegal(format!(
-                    "the spell no longer has {k:?} when its total cost is paid"
-                )));
-            }
         }
         // Abilities granted depending on the mana spent (CR 601.2i, 611.3a).
         crate::next_spell::grant_after_payment(self, id);
@@ -5626,6 +5611,8 @@ impl Game {
                 }
             }
             BeforeMana::OtherParts => {
+                // (The mana abilities have been activated.)
+                self.check_relied_on(src, spend)?;
                 let all: Vec<&CostPart> = cost.parts.iter().collect();
                 self.check_parts_payable(p, cost, &all, src, ctx)?;
                 self.pay_parts(p, first, src, untaps_src, ctx, &mut paid)?;
@@ -5686,10 +5673,36 @@ impl Game {
         // activated above may have changed what's available, CR 121.8; callers roll back
         // a failed payment.)
         if before_mana != BeforeMana::OtherParts {
+            self.check_relied_on(src, spend)?;
             self.check_parts_payable(p, cost, &parts, src, ctx)?;
         }
         self.pay_parts(p, rest, src, untaps_src, ctx, &mut paid)?;
         Ok(paid)
+    }
+
+    /// CR 601.2g–h: mana abilities are activated before the total cost of the spell `src` is
+    /// paid. If one of them removed what gave the spell convoke (sacrificing Dazzling
+    /// Theater), it doesn't have that when the cost is paid, and convoke can't have paid part
+    /// of it ([`SpendContext::relied_on`]). (The parts of the cost are paid in any order: one
+    /// of them may sacrifice Inspiring Statuary after it was tapped for improvise.)
+    fn check_relied_on(
+        &mut self,
+        src: Option<ObjectId>,
+        spend: &SpendContext,
+    ) -> Result<(), Illegal> {
+        let Some(spell) = src.filter(|_| !spend.relied_on.is_empty()) else {
+            return Ok(());
+        };
+        // Abilities static abilities gave the spell as it was cast are lost if those no
+        // longer apply (its source was sacrificed).
+        crate::next_spell::recheck_static_cast_grants(self, spell);
+        let has = |k: &KeywordKind| self.obj(spell).chars.has_keyword(*k);
+        match spend.relied_on.iter().find(|k| !has(k)) {
+            Some(k) => Err(Illegal(format!(
+                "the spell no longer has {k:?} when its total cost is paid"
+            ))),
+            None => Ok(()),
+        }
     }
 
     /// Pays instructions of a cost, one after another, in an order they can be paid in (CR
