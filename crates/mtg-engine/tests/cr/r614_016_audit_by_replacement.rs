@@ -61,6 +61,42 @@ fn doubling_season_doubles_the_counters_vigor_puts_for_prevented_combat_damage()
     assert_eq!(plus_counters(&t, bears), 6);
 }
 
+#[test]
+fn doubling_season_doubles_counters_another_replacement_effect_changed() {
+    cr!("614.16", "609.1", "616.1f", "120.3d");
+    interp!("counters-a-replacement-effect-changed-are-put-by-an-effect");
+    ruling!(
+        "Selesnya Loft Gardens",
+        "Any -1/-1 counters that are placed on a creature because of wither or infect are also not doubled."
+    );
+    supported("Winding Constrictor");
+    supported("Vizier of Remedies");
+    // Septic Rats (2/2, infect) blocks Autochthon Wurm (9/14): 2 counters, put as the result of damage.
+    // Constrictor's "that many plus one ... are put on that permanent instead" and Vizier's
+    // "that many ... minus one are put on it instead" have an effect put them.
+    let wurm = |others: &[&str]| {
+        let mut t = TestGame::new(2);
+        for n in others {
+            t.battlefield(P0, n);
+        }
+        let wurm = t.battlefield(P0, "Autochthon Wurm");
+        let rats = t.battlefield(P1, "Septic Rats");
+        t.set_step(P0, Step::PrecombatMain);
+        t.attack(&[(wurm, Entity::Player(P1))], &[(rats, wurm)]);
+        t.counters(wurm, "-1/-1")
+    };
+    assert_eq!(wurm(&["Doubling Season"]), 2);
+    assert_eq!(wurm(&["Winding Constrictor"]), 3);
+    assert_eq!(
+        wurm(&["Doubling Season", "Winding Constrictor"]),
+        (2 + 1) * 2
+    );
+    assert_eq!(
+        wurm(&["Doubling Season", "Vizier of Remedies"]),
+        (2 - 1) * 2
+    );
+}
+
 // --- Counters no effect would put (a cost's, damage's, a turn-based action's), whose number
 // another replacement effect changes: "even if the original event being modified wasn't itself
 // an effect". Unchanged, Doubling Season leaves them alone (r122_counter_putters.rs,

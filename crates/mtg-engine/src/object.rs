@@ -510,7 +510,12 @@ pub struct StackInfo {
 pub struct Choices {
     pub color: Option<Color>,
     pub creature_type: Option<Subtype>,
+    /// The card name chosen last.
     pub card_name: Option<SmolStr>,
+    /// The card names chosen, in order, by an ability of the object that another one refers
+    /// to: all of them are "the chosen name" (`Choices::chosen_names`).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub card_names: Vec<SmolStr>,
     pub number: Option<i32>,
     pub player: Option<PlayerId>,
     /// The chosen basic land type ("choose a basic land type"), or any land type ("choose
