@@ -29,6 +29,7 @@ pub(crate) fn make_choice_or(
 ) {
     let default_of = |list: &[String]| list.iter().position(|t| Some(t.as_str()) == default);
     let Some(src) = ctx.source else { return };
+    let secret = std::mem::take(&mut g.objects[src.0 as usize].choices.secret_next);
     match kind {
         ChoiceKind::Color => {
             let opts: Vec<String> = Color::ALL.iter().map(|c| c.word().to_string()).collect();
@@ -288,25 +289,48 @@ pub(crate) fn make_choice_or(
     copy_choice(kind, &made, entry);
     // Each player's own choice ("each player chooses war or peace"), kept for the
     // object and for the linked abilities.
-    record_for_player(&mut o.choices, p, kind, &made, ctx.stack_obj);
-    record_for_player(entry, p, kind, &made, ctx.stack_obj);
-    if let Some(kept) = kept {
-        for ch in [&mut o.choices, &mut *entry] {
-            keep_name(ch, kept);
-            for (_, mine) in ch.by_player.iter_mut().filter(|(q, _)| *q == p) {
-                keep_name(mine, kept);
-            }
+    let during = ctx.stack_obj;
+    record_for_player(&mut o.choices, p, kind, &made, during);
+    record_for_player(entry, p, kind, &made, during);
+    let keep = |ch: &mut crate::object::Choices| {
+        let Some(kept) = kept else { return };
+        keep_name(ch, kept);
+        for (_, mine) in ch.by_player.iter_mut().filter(|(q, _)| *q == p) {
+            keep_name(mine, kept);
         }
-    }
+    };
+    keep(&mut o.choices);
+    keep(entry);
+    own_choice(ctx, |then| {
+        copy_choice(kind, &made, then);
+        record_for_player(then, p, kind, &made, during);
+        keep(then);
+    });
     // A secret choice isn't shown to the other players until it's revealed.
-    if made.secret_next {
-        for ch in [&mut o.choices, entry] {
-            if !ch.secret.contains(&p) {
-                ch.secret.push(p);
-            }
-        }
+    if secret {
+        copy_choice(kind, &made, entry_of(&mut o.choices.secret, p));
     }
     g.dirty = true;
+}
+
+/// The context of a delayed or reflexive triggered ability being created keeps what has been
+/// chosen for its source by now ([`Ctx::choices_then`]): the same ability resolving again, or
+/// a copy of it, which has the same source (CR 707.10b), may choose something else before the
+/// ability triggers or resolves. What hasn't been chosen by now stays unchosen, whatever is
+/// chosen later (Medomai's Prophecy's ruling).
+pub fn keep_for_later(g: &Game, ctx: &mut Ctx) {
+    let mut now = g.source_choices(ctx).cloned().unwrap_or_default();
+    now.number = g.chosen_number(ctx);
+    ctx.choices_then = Some(Box::new(now));
+}
+
+/// Puts a choice made for the source of `ctx` with those a delayed or reflexive ability goes
+/// by ([`Ctx::choices_then`]), if `ctx` is one's: it refers to what it chooses itself as it
+/// resolves (Giant Slug).
+pub fn own_choice(ctx: &mut Ctx, set: impl FnOnce(&mut crate::object::Choices)) {
+    if let Some(then) = &mut ctx.choices_then {
+        set(then);
+    }
 }
 
 /// Whether the card name being chosen is for another ability to refer to: chosen by a
@@ -356,6 +380,12 @@ impl crate::object::Choices {
 fn copy_choice(kind: &ChoiceKind, made: &crate::object::Choices, to: &mut crate::object::Choices) {
     // The ordered list of what was chosen ("the first chosen type").
     to.list = made.list.clone();
+    // The words of a choice of several, until a word is chosen again.
+    match kind {
+        ChoiceKind::Distinct(..) => to.several = made.list.clone(),
+        ChoiceKind::OneOf(_) | ChoiceKind::Word(_) | ChoiceKind::OddOrEven => to.several.clear(),
+        _ => {}
+    }
     match kind {
         ChoiceKind::Color | ChoiceKind::ColorOtherThan(_) => to.color = made.color,
         ChoiceKind::Colors | ChoiceKind::ColorsExactly(_) => to.colors = made.colors,
@@ -390,6 +420,36 @@ fn copy_choice(kind: &ChoiceKind, made: &crate::object::Choices, to: &mut crate:
     }
 }
 
+/// `p`'s entry in a list of players' choices (added if there's none).
+fn entry_of(
+    list: &mut Vec<(PlayerId, crate::object::Choices)>,
+    p: PlayerId,
+) -> &mut crate::object::Choices {
+    let i = match list.iter().position(|(q, _)| *q == p) {
+        Some(i) => i,
+        None => {
+            list.push((p, Default::default()));
+            list.len() - 1
+        }
+    };
+    &mut list[i].1
+}
+
+/// `p`'s own choices for an object, as one is made during the resolution of `during`: the
+/// objects chosen during an earlier one aren't among them any more.
+fn own_choices(
+    ch: &mut crate::object::Choices,
+    p: PlayerId,
+    during: Option<ObjectId>,
+) -> &mut crate::object::Choices {
+    let mine = entry_of(&mut ch.by_player, p);
+    if mine.made_during != during {
+        mine.objects.clear();
+    }
+    mine.made_during = during;
+    mine
+}
+
 /// Records what `p` chose (the value `kind` chose, in `made`) among `ch`'s per-player
 /// choices.
 fn record_for_player(
@@ -399,16 +459,7 @@ fn record_for_player(
     made: &crate::object::Choices,
     during: Option<ObjectId>,
 ) {
-    let i = match ch.by_player.iter().position(|(q, _)| *q == p) {
-        Some(i) => i,
-        None => {
-            ch.by_player.push((p, Default::default()));
-            ch.by_player.len() - 1
-        }
-    };
-    let mine = &mut ch.by_player[i].1;
-    copy_choice(kind, made, mine);
-    mine.made_during = during;
+    copy_choice(kind, made, own_choices(ch, p, during));
 }
 
 /// What `p` chose for an object, as a word ("war", "red", "Goblin", a card name, a
@@ -450,6 +501,19 @@ pub fn filter_mentions_choice(f: &crate::ability::Filter) -> bool {
     }
 }
 
+/// "The chosen type" as a filter, if one was chosen: a creature, basic land or planeswalker
+/// type (CR 205.3j: kept as the chosen word), or a card type.
+pub fn chosen_type(ch: &crate::object::Choices) -> Option<crate::ability::Filter> {
+    use crate::ability::Filter;
+    let word = || ch.text.clone().filter(|w| is_planeswalker_type(w));
+    ch.creature_type
+        .clone()
+        .or_else(|| ch.basic_land_type.clone())
+        .or_else(word)
+        .map(Filter::Subtype)
+        .or(ch.card_type.map(Filter::Type))
+}
+
 /// Whether a filter refers to a choice that is undefined for its source (no such choice
 /// was made, CR 607.5a).
 pub fn filter_refers_to_undefined_choice(
@@ -459,9 +523,7 @@ pub fn filter_refers_to_undefined_choice(
     use crate::ability::Filter;
     match f {
         Filter::ChosenColor => ch.and_then(|c| c.color).is_none(),
-        Filter::ChosenType => ch.is_none_or(|c| {
-            c.creature_type.is_none() && c.basic_land_type.is_none() && c.card_type.is_none()
-        }),
+        Filter::ChosenType => ch.is_none_or(|c| chosen_type(c).is_none()),
         Filter::ChosenName => ch.is_none_or(|c| c.chosen_names().is_empty()),
         Filter::ChosenCardType => ch.and_then(|c| c.card_type).is_none(),
         Filter::ControlledBy(crate::ability::PlayerRel::Chosen) => {
@@ -508,13 +570,7 @@ pub fn bind_choices(
     let nothing = || Filter::not(Filter::Any);
     match f {
         Filter::ChosenColor => ch.color.map(Filter::Color).unwrap_or_else(nothing),
-        Filter::ChosenType => ch
-            .creature_type
-            .clone()
-            .or(ch.basic_land_type.clone())
-            .map(Filter::Subtype)
-            .or(ch.card_type.map(Filter::Type))
-            .unwrap_or_else(nothing),
+        Filter::ChosenType => chosen_type(ch).unwrap_or_else(nothing),
         Filter::ChosenName => match ch.chosen_names() {
             [] => nothing(),
             [n] => Filter::Named(n.clone()),
@@ -543,6 +599,37 @@ pub fn bind_choices(
         Filter::Not(x) => Filter::Not(Box::new(bind_choices(x, ch))),
         other => other.clone(),
     }
+}
+
+/// Replaces what a lasting effect's filter says of a choice ("creatures of that color",
+/// "spells with the chosen name", "creatures with mana value of that quality") with what has
+/// been chosen for the effect's source as it begins: the effect goes on referring to that,
+/// whatever is chosen for the source later (CR 608.2h). A reference to a choice nobody has
+/// made matches nothing from then on (CR 607.5a).
+pub fn lock_filter(g: &Game, f: &mut crate::ability::Filter, ctx: &Ctx) {
+    use crate::ability::Filter;
+    let none = crate::object::Choices::default();
+    let linked = g.linked_choice(ctx).unwrap_or(&none);
+    let chosen = match f {
+        Filter::And(v) | Filter::Or(v) => {
+            v.iter_mut().for_each(|x| lock_filter(g, x, ctx));
+            return;
+        }
+        Filter::Not(x) => return lock_filter(g, x, ctx),
+        Filter::LinkedChosenColor => linked.color.map(Filter::Color),
+        Filter::LinkedChosenCreatureType => linked.creature_type.clone().map(Filter::Subtype),
+        Filter::ManaValueOfChosenQuality => match linked.text.as_deref() {
+            Some("odd") => Some(crate::kw::combat_limits::ODD_MANA_VALUE),
+            Some("even") => Some(crate::kw::combat_limits::EVEN_MANA_VALUE),
+            _ => None,
+        }
+        .map(|quality| Filter::Custom(quality.into())),
+        _ if filter_mentions_choice(f) => {
+            Some(bind_choices(f, g.source_choices(ctx).unwrap_or(&none)))
+        }
+        _ => return,
+    };
+    *f = chosen.unwrap_or_else(|| Filter::not(Filter::Any));
 }
 
 /// Marker text on a granted protection keyword: "This effect doesn't remove [this
@@ -617,8 +704,8 @@ pub fn pick_at_random(
 }
 
 /// `Effect::Custom` names for secret choices ("secretly choose an opponent", "each player
-/// secretly chooses a number. Then those numbers are revealed."): the choices that follow
-/// [`SECRET_NEXT`] are made without being shown to the other players, until
+/// secretly chooses a number. Then those numbers are revealed."): the choice that follows
+/// [`SECRET_NEXT`] is made without being shown to the other players, until
 /// [`REVEAL_CHOICES`] (or a cost that reveals them) shows them to everyone. While it's
 /// secret, only the player who made a choice can see it (`mtg-api` observations); the
 /// choice is still the value the abilities that refer to it use (Emissary of Grudges's
@@ -634,14 +721,19 @@ pub const GUESSED: &str = "choices: a player guessed";
 /// rulings: "If you don't have a chosen opponent ... you can't pay the cost").
 pub const REVEAL_CHOSEN_PLAYER: &str = "choices: reveal the player you chose";
 pub const REVEAL_CHOSEN_TYPE: &str = "choices: reveal the creature type you chose";
-/// `Event::Custom` name reported for each secret choice revealed (the player who made it
-/// and the object it was made for).
+/// `Event::Custom` name reported for each player whose secret choices are revealed: the
+/// player, the object they were made for, and as its `amount` the place of what they chose
+/// among that object's `Choices::revealed`.
 pub const REVEALED_CHOICE: &str = "choice revealed";
 
 /// Whether `viewer` may see what `chooser` chose for `obj`: anyone, unless the choice is
-/// still secret, which only the player who made it sees.
+/// still secret, which only the player who made it sees, and a player controlling them (CR
+/// 724.4).
 pub fn choice_visible(g: &Game, obj: ObjectId, chooser: PlayerId, viewer: PlayerId) -> bool {
-    viewer == chooser || !g.obj(obj).choices.secret.contains(&chooser)
+    let secret = &g.obj(obj).choices.secret;
+    viewer == chooser
+        || crate::player_control::decider(g, chooser) == viewer
+        || !secret.iter().any(|(p, _)| *p == chooser)
 }
 
 /// Records the objects `p` chose for the source while its choices are secret ("you and
@@ -651,73 +743,48 @@ pub fn record_secret_objects(g: &mut Game, p: PlayerId, picked: &[Entity], ctx: 
     let Some(src) = ctx.source else {
         return;
     };
-    if !g.obj(src).choices.secret_next {
+    let ch = &mut g.objects[src.0 as usize].choices;
+    if !std::mem::take(&mut ch.secret_next) {
         return;
     }
-    let objs: Vec<ObjectId> = picked.iter().filter_map(|e| e.object()).collect();
-    let ch = &mut g.objects[src.0 as usize].choices;
-    // Each secret choice of objects has its own `SECRET_NEXT` (`mark_secret`): a later
-    // choice of objects for the source isn't secret.
-    ch.secret_next = false;
-    let i = match ch.by_player.iter().position(|(q, _)| *q == p) {
-        Some(i) => i,
-        None => {
-            ch.by_player.push((p, Default::default()));
-            ch.by_player.len() - 1
-        }
-    };
-    let mine = &mut ch.by_player[i].1;
-    mine.objects = objs;
-    mine.made_during = ctx.stack_obj;
-    if !ch.secret.contains(&p) {
-        ch.secret.push(p);
-    }
+    // "a creature they control and a creature they don't control" (Call to the Void): both.
+    let objs = || picked.iter().filter_map(|e| e.object());
+    entry_of(&mut ch.secret, p).objects.extend(objs());
+    own_choices(ch, p, ctx.stack_obj).objects.extend(objs());
     g.dirty = true;
-}
-
-/// What a player chose ([`describe`]), with the objects they chose by name.
-pub fn describe_in(g: &Game, c: &crate::object::Choices) -> Vec<String> {
-    let mut out = describe(c);
-    out.extend(c.objects.iter().map(|o| g.obj(*o).chars.name.to_string()));
-    out
 }
 
 /// Reveals the secret choices made for `src`: they become public.
 pub fn reveal_choices(g: &mut Game, src: ObjectId) {
-    let o = &mut g.objects[src.0 as usize];
-    let secret = std::mem::take(&mut o.choices.secret);
-    o.choices.secret_next = false;
-    for ch in o.linked_choices.values_mut() {
-        ch.secret.clear();
-        ch.secret_next = false;
-    }
-    for p in secret {
+    let ch = &mut g.objects[src.0 as usize].choices;
+    let secret = std::mem::take(&mut ch.secret);
+    let before = ch.revealed.len();
+    ch.revealed.extend(secret.iter().cloned());
+    for (i, (p, chosen)) in secret.into_iter().enumerate() {
         g.log(|g| {
-            let what = g
-                .obj(src)
-                .choices
-                .by_player
-                .iter()
-                .find(|(q, _)| *q == p)
-                .map(|(_, c)| describe_in(g, c).join(", "))
-                .unwrap_or_default();
+            let mut what = describe(&chosen);
+            what.extend(chosen.objects.iter().map(|o| g.describe(*o)));
+            let what = what.join(", ");
             format!("{p} reveals their choice for {}: {what}", g.describe(src))
         });
         g.emit(crate::events::Event::Custom {
             name: SmolStr::new(REVEALED_CHOICE),
             player: Some(p),
             obj: Some(src),
-            amount: 0,
+            amount: (before + i) as i32,
         });
     }
 }
 
-/// The values in a set of choices, as words ("war", "red", "Goblin", "Player 1").
+/// The values in a set of choices, as words ("war", "red", "Goblin", "Player 1"), without
+/// the objects chosen (`Choices::objects`).
 pub fn describe(c: &crate::object::Choices) -> Vec<String> {
     let mut out = Vec::new();
-    if let Some(t) = &c.text {
-        out.push(t.to_string());
+    // (Of a choice of several words, `text` is the first.)
+    if c.several.is_empty() {
+        out.extend(c.text.iter().map(|t| t.to_string()));
     }
+    out.extend(c.several.iter().map(|t| t.to_string()));
     if let Some(x) = c.color {
         if c.text.as_deref() != Some(x.word()) {
             out.push(x.word().to_string());

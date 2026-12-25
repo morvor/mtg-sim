@@ -1095,6 +1095,9 @@ impl Renderer<'_> {
             Filter::In(s) if matches!(s.as_ref(), Sel::AttachedToThis) => {
                 np.post.push("attached to {alt:~|~it}".into());
             }
+            Filter::In(s) if self.one_of_those_chosen(s).is_some() => {
+                np.post.extend(self.one_of_those_chosen(s).map(String::from));
+            }
             Filter::In(s) => {
                 let s = self.sel(s, Case::Obj);
                 np.post.push(format!("among {s}"));
@@ -1400,13 +1403,20 @@ impl Renderer<'_> {
                     zone_word(z)
                 ))
             }
-            // "from anywhere other than their hands": not in (or cast from) the
-            // caster's own hand (`custom::IN_CASTERS_HAND`).
+            // "spell that wasn't cast from its owner's hand" (Wash Away).
+            Filter::Custom(n) if n == crate::custom::CAST_FROM_OWNERS_HAND => np
+                .rel
+                .push("that wasn't cast from its owner's hand".into()),
+            // "from anywhere other than their hands", "... your hand": not in (or cast from)
+            // the caster's own hand (`custom::IN_CASTERS_HAND`).
             Filter::And(v)
                 if v.len() == 2
-                    && v.iter().any(|x| {
-                        matches!(x, Filter::Custom(n) if n == crate::custom::IN_CASTERS_HAND)
-                    }) =>
+                    && (matches!(&v[0], Filter::CastFrom(ZoneKind::Hand))
+                        || matches!(&v[0], Filter::Or(z) if matches!(z.as_slice(),
+                            [Filter::InZone(ZoneKind::Hand), Filter::CastFrom(ZoneKind::Hand)])))
+                    && (matches!(&v[1], Filter::OwnedBy(PlayerRel::You))
+                        || matches!(&v[1], Filter::Custom(n)
+                            if n == crate::custom::IN_CASTERS_HAND)) =>
             {
                 np.post.push(format!(
                     "from anywhere other than {{alt:your|their}} {}",
@@ -1492,6 +1502,9 @@ impl Renderer<'_> {
                 let m = self.me();
                 let x = self.noun(inner, Num::One);
                 np.post.push(format!("other than {m} and {x}"));
+            }
+            Filter::In(s) if self.one_of_those_chosen(s).is_some() => {
+                np.rel.push("that isn't one of them".into());
             }
             other => {
                 let s = self.noun(other, Num::One);

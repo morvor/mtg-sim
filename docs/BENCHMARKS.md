@@ -55,6 +55,9 @@ benchmarks have few such effects: layered board 1.06 and 1.42 ms in two runs, ai
 1.20 ms; `mana`, which the item doesn't touch, 0.59 / 0.62 ms and 3.22 ms in the same run, so the
 machine was about a third slower than for the table.
 
+Its second part (Dec 25; the machine as busy) changes what the payment planner searches for, and on
+these boards not the time it takes: `mana` 0.62 / 0.60 ms and 2.70 ms, layered board 1.06 ms.
+
 `recompute` is 16% faster (criterion: −18 to −15%). The others are within this VM's run-to-run
 noise: three more alternating runs of `combat` (each binary first in turn) gave −0.1 to +5%,
 −1.5 to +2.8% and −1.5 to +2.3% for the base against the item's engine, and instruction counts

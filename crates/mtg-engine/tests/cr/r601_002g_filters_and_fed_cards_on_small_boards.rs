@@ -542,6 +542,12 @@ impl Board {
         std::iter::once(None).chain(filters).collect()
     }
 
+    /// Whether a payment could use several filters, or one of them more than once: "{2}: Add one
+    /// mana of any color."
+    fn several_filters(&self) -> bool {
+        self.filters().len() > 2 || self.perms.iter().any(|p| p.name == "Energy Refractor")
+    }
+
     /// Whether the graveyard has too few cards for the part of the cost that exiles some.
     fn short_of_cards(&self) -> bool {
         let (n, creatures) = self.exile;
@@ -858,7 +864,8 @@ fn a_cost_is_offered_exactly_when_mana_one_filter_and_the_cards_fed_pay_for_it()
         if planned && !offered {
             wrong.push(format!("missed: {on}"));
         }
-        if offered && !planned && !unplanned {
+        // (Where more than one use of a filter may pay, whether the cost is paid is seen below.)
+        if offered && !planned && !unplanned && !b.several_filters() {
             wrong.push(format!("can't be paid: {on}"));
         }
         not += (!offered && unplanned) as u32;

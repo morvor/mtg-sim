@@ -98,6 +98,8 @@ pub enum From {
     EachOpponentGraveyard,
     /// "from that player's graveyard" (the player a triggered ability is about).
     TriggerPlayerGraveyard,
+    /// "from outside the game" (CR 400.11b): the cards the player owns there.
+    Outside,
 }
 
 /// A parsed permission phrase.
@@ -184,6 +186,37 @@ impl Perm {
             terms.what = Some(match terms.what.take() {
                 Some(w) => Filter::and(vec![w, f]),
                 None => f,
+            });
+            return Some(terms);
+        }
+        // "... if that spell's mana value is equal to or less than [value]" (Commander
+        // Spock): a quality of the spell cast as the effect resolves (CR 601.3e), not of the
+        // card. (A number, "8 or less", and "the spell's mana value" are read elsewhere, with
+        // what follows if it isn't cast.)
+        if let Some(r) = c.strip_prefix("that spell's mana value is ") {
+            let (cmp, v) = [
+                ("equal to or less than ", Cmp::Le),
+                ("less than or equal to ", Cmp::Le),
+                ("less than ", Cmp::Lt),
+            ]
+            .iter()
+            .find_map(|(p, cmp)| r.strip_prefix(p).map(|v| (*cmp, v)))?;
+            if self.duration.is_some() {
+                return None;
+            }
+            // (An amount that doesn't name the spell or a target.)
+            if !v.starts_with("the number of ") || v.split(' ').any(|w| matches!(w, "it" | "its")) {
+                return None;
+            }
+            let mut b = Builder::new(ctx);
+            let (v, rest) = crate::oracle::statics::parse_value_phrase(v, &mut b)?;
+            if !end(&rest).is_empty() || !b.targets.is_empty() {
+                return None;
+            }
+            let q = Filter::ManaValue(cmp, Box::new(v));
+            terms.what = Some(match terms.what.take() {
+                Some(w) => Filter::and(vec![w, q]),
+                None => q,
             });
             return Some(terms);
         }
@@ -718,6 +751,7 @@ fn strip_from<'a>(s: &'a str, p: &mut Perm) -> Option<(From, &'a str)> {
             From::TriggerPlayerGraveyard,
         ),
         (" from any graveyard", From::AnyGraveyard),
+        (" from outside the game", From::Outside),
         (" from exile", From::Exile),
         (" from the top of your library", From::LibraryTop),
         (" from your hand", From::Hand),
@@ -1671,7 +1705,11 @@ fn each_player_effect(p: &Perm, zone: ZoneKind, ctx: &CompileContext) -> Option<
         effect: Box::new(grant),
     }];
     if p.no_hand {
-        let hand = Filter::InZone(ZoneKind::Hand);
+        // "Their hand": that of the player the restriction is checked for.
+        let hand = Filter::and(vec![
+            Filter::InZone(ZoneKind::Hand),
+            Filter::OwnedBy(PlayerRel::Iterated),
+        ]);
         v.push(Effect::AddRestriction {
             restriction: Restriction::CantCast {
                 who: PlayerFilter::Any,
@@ -2062,6 +2100,7 @@ fn class_permission_from(
             )
         }
         From::Exile => (ZoneKind::Exile, false, what),
+        From::Outside => (ZoneKind::Outside, false, what),
         From::LibraryTop => (ZoneKind::Library, true, what),
         From::Hand => (ZoneKind::Hand, false, what),
         From::Linked { owned } => {

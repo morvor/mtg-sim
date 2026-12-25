@@ -526,14 +526,7 @@ impl Game {
                 }
                 // "~" after its cost moved it (CR 400.7j).
                 if matches!(sel, Sel::This) {
-                    v = v
-                        .into_iter()
-                        .map(|e| self.found_after_move(e, ctx))
-                        .collect();
-                }
-                ctx.picked_some.retain(|x| x != var);
-                if crate::merge::picked_some(self, sel, &v) {
-                    ctx.picked_some.push(*var);
+                    v = self.found_after_moves(v, ctx);
                 }
                 ctx.vars.insert(*var, v);
             }
@@ -553,6 +546,7 @@ impl Game {
                         .or_default()
                         .number = Some(n);
                 }
+                crate::choices::own_choice(ctx, |then| then.number = Some(n));
             }
             Effect::PayAnyNumberOfTimes { cost } => crate::pay_times::run(self, cost, ctx),
             Effect::NoteManaSpent { amount } => crate::noted_mana::note(self, *amount, ctx),
@@ -585,7 +579,8 @@ impl Game {
                     .filter_map(|o| self.obj(*o).prev)
                     .map(Entity::Object);
                 ctx.set_var(crate::kw::value_results::DESTROYED, lki.collect());
-                ctx.set_var(vars::IT, res.into_iter().map(Entity::Object).collect());
+                let found = crate::merge::found_moved(self, res, ctx);
+                ctx.set_var(vars::IT, found.into_iter().map(Entity::Object).collect());
             }
             Effect::Exile {
                 what,
@@ -633,7 +628,7 @@ impl Game {
                 let _ = link;
                 let res: Vec<ObjectId> = self.move_objects(moves).into_iter().flatten().collect();
                 // CR 713.8c, 731.3c: a melded or merged permanent became several cards.
-                let res = crate::merge::found_all(self, res);
+                let res = crate::merge::found_moved(self, res, ctx);
                 // "Look at the top two cards of target opponent's library and exile those
                 // cards face down": the player who looked at them may go on looking at them
                 // (CR 406.3).
@@ -708,7 +703,7 @@ impl Game {
                 let sac: Vec<(ObjectId, PlayerId)> = chosen.iter().map(|(p, o)| (*o, *p)).collect();
                 let mut sacrificed = Vec::new();
                 for (old, new) in self.sacrifice_simultaneously(&sac) {
-                    all.push(Entity::Object(new));
+                    all.push(new);
                     sacrificed.push(Entity::Object(old));
                 }
                 self.end_apnap_choices(round);
@@ -717,7 +712,8 @@ impl Game {
                 }
                 ctx.set_prev_value(all.len() as i64);
                 ctx.prev_happened = !all.is_empty();
-                ctx.set_var(vars::IT, all);
+                let found = crate::merge::found_moved(self, all, ctx);
+                ctx.set_var(vars::IT, found.into_iter().map(Entity::Object).collect());
                 // "The sacrificed creature" (its last known information).
                 if !sacrificed.is_empty() {
                     ctx.set_var(vars::SACRIFICED, sacrificed);
@@ -744,11 +740,12 @@ impl Game {
                 let mut res = Vec::new();
                 let mut sacrificed = Vec::new();
                 for (old, new) in self.sacrifice_simultaneously(&what) {
-                    res.push(Entity::Object(new));
+                    res.push(new);
                     sacrificed.push(Entity::Object(old));
                 }
                 ctx.prev_happened = !res.is_empty();
-                ctx.set_var(vars::IT, res);
+                let found = crate::merge::found_moved(self, res, ctx);
+                ctx.set_var(vars::IT, found.into_iter().map(Entity::Object).collect());
                 if !sacrificed.is_empty() {
                     ctx.set_var(vars::SACRIFICED, sacrificed);
                 }
@@ -790,7 +787,7 @@ impl Game {
                 res.extend(stayed);
                 crate::zones::note_source_moved(ctx, what, &res);
                 // CR 713.8c, 731.3c: a melded or merged permanent became several cards.
-                let mut res = crate::merge::found_all(self, res);
+                let mut res = crate::merge::found_moved(self, res, ctx);
                 if to.zone == ZoneKind::Battlefield && !crate::one_move::note_entering(self, &res) {
                     // A card put somewhere else instead (Containment Priest, CR 614.6)
                     // didn't enter: "it" refers only to what's on the battlefield.
@@ -2380,6 +2377,7 @@ impl Game {
                 let mut saved = crate::transform_rules::delayed_ctx(self, ctx);
                 saved.resolving_controller = None;
                 saved.arrived_meanwhile = None;
+                crate::choices::keep_for_later(self, &mut saved);
                 // "... for the rest of the game" (CR 603.7b).
                 let (trigger, for_rest_of_game) = match trigger {
                     TriggerCond::ForRestOfGame(t) => (&**t, true),
@@ -2445,6 +2443,7 @@ impl Game {
                 let mut saved = ctx.clone();
                 saved.resolving_controller = None;
                 saved.arrived_meanwhile = None;
+                crate::choices::keep_for_later(self, &mut saved);
                 if saved.reflexive_parent.is_none() {
                     saved.reflexive_parent = self.resolving_ability(ctx).map(Box::new);
                 }
@@ -2487,6 +2486,7 @@ impl Game {
                 let mut saved = ctx.clone();
                 saved.resolving_controller = None;
                 saved.arrived_meanwhile = None;
+                crate::choices::keep_for_later(self, &mut saved);
                 self.delayed_triggers.push(DelayedTrigger {
                     id,
                     source: ctx.source,
@@ -2506,11 +2506,17 @@ impl Game {
                 });
             }
             Effect::CreateEmblem { who, abilities } => {
+                // "Choose a creature type. You get an emblem with "Creatures you control of
+                // the chosen type ..."" (Oko, Shadowmoor Scion): the emblem keeps what was
+                // chosen, whatever is chosen for the object creating it later.
+                let chosen = self.linked_choice(ctx).cloned().unwrap_or_default();
                 for p in self.eval_players(who, ctx) {
                     let e = crate::tokens::create_emblem(self, p, abilities.clone(), ctx.source);
                     // "You may play cards exiled with ~" on an emblem: the cards exiled
                     // with the object that created it (see `Sel::Linked`).
-                    self.objects[e.0 as usize].created_by = ctx.source.map(|s| (s, ctx.link));
+                    let emblem = &mut self.objects[e.0 as usize];
+                    emblem.created_by = ctx.source.map(|s| (s, ctx.link));
+                    emblem.choices = chosen.clone();
                 }
             }
             Effect::RestartGame { keep } => {
@@ -2558,6 +2564,8 @@ impl Game {
                     Some(v) => v.iter().map(|(o, _)| *o).collect(),
                     None => self.resolve_objects(what, ctx),
                 };
+                // A card put into a hidden zone can't be found (CR 400.7j).
+                objs.retain(|o| self.obj(*o).stand_in.is_none());
                 // Casting several of them: the player chooses the order in which they're
                 // cast (rulings of Dance with Calamity, Mizzix's Mastery, ...), then
                 // whether to cast each in turn.
@@ -2988,11 +2996,13 @@ impl Game {
                 let id = self.new_effect_id();
                 let ts = self.new_timestamp();
                 let mut effect = effect.clone();
-                // "protection from that player": the player as the effect begins.
+                // "protection from that player", "protection from the color of your choice":
+                // the player or color as the effect begins.
                 if let PlayerModification::ProtectionFrom(f) | PlayerModification::HexproofFrom(f) =
                     &mut effect
                 {
                     *f = self.bind_target_players(f, ctx);
+                    crate::choices::lock_filter(self, f, ctx);
                 }
                 // CR 608.2h: amounts are determined as the effect begins.
                 crate::kw::spell_cost_grammar::lock_player_effect(self, &mut effect, ctx);
@@ -3169,9 +3179,12 @@ impl Game {
                 let n = self.eval_value(count, ctx).max(0) as u32;
                 // CR 614.13a: objects entering the battlefield right now, or leaving a zone
                 // as they do, can't be chosen.
+                let event_cards = crate::merge::choosing_event_cards(self, filter, ctx);
                 let mut cands: Vec<ObjectId> = self
-                    .objects_matching(filter, ctx)
+                    .objects_matching(filter, event_cards.as_ref().unwrap_or(ctx))
                     .into_iter()
+                    // (Not a card put into a hidden zone, CR 400.7j.)
+                    .filter(|o| self.obj(*o).stand_in.is_none())
                     .filter(|o| !crate::zones::changing_zones_with_entering(self, *o))
                     // "Return a creature card and a land card from your graveyard to your
                     // hand": two cards.
@@ -3228,6 +3241,8 @@ impl Game {
                 .into_iter()
                 .map(Entity::Object)
                 .collect();
+                crate::copy_rules::note_chosen_cards(filter, &picked, ctx);
+                let picked = crate::merge::found_chosen(self, filter, picked);
                 if let Some(v) = store {
                     ctx.vars.insert(*v, picked.clone());
                 }
@@ -3328,7 +3343,9 @@ impl Game {
     /// CR 400.7e: an ability that triggers when an object moves from one zone to another
     /// can find the new object it became in the zone it moved to, if that zone is public
     /// ("When ~ dies, return it to its owner's hand"). Information about the object (its
-    /// power, etc.) still uses last known information, via `eval_sel`.
+    /// power, etc.) still uses last known information, via `eval_sel`. A merged permanent that
+    /// was a token is found though that has ceased to exist: the cards it had are there still
+    /// (CR 731.3c, [`crate::merge::found_objects`]).
     pub(crate) fn follow_zone_change_trigger_object(&self, e: Entity, ctx: &Ctx) -> Entity {
         let Entity::Object(id) = e else {
             return e;
@@ -3341,11 +3358,11 @@ impl Game {
         };
         match (ev.lki, ev.object) {
             (Some(old), Some(new)) if old == id && new != id => {
-                let public = !matches!(
-                    self.obj(new).zone,
-                    Zone::Hand(_) | Zone::Library(_) | Zone::Outside(_) | Zone::Nowhere
-                );
-                if public {
+                let o = self.obj(new);
+                let merged = self.merges.left_together.contains_key(&new);
+                let ceased = o.ceased_in.filter(|_| merged);
+                let zone = ceased.map_or(o.zone, |z| Zone::of_kind(z, o.owner));
+                if zone.is_public() && zone != Zone::Nowhere {
                     Entity::Object(new)
                 } else {
                     e
@@ -3668,7 +3685,7 @@ impl Game {
                 // choice isn't gained at all (CR 607.5a; Sanctuary Blade's ruling).
                 Modification::AddKeyword(k)
                     if k.filter.as_ref().is_some_and(|f| {
-                        let chosen = ctx.source.map(|s| &self.obj(s).choices);
+                        let chosen = self.chosen_by_now(ctx);
                         crate::choices::filter_refers_to_undefined_choice(f, chosen)
                     }) => {}
                 // "It ... gains \"enchant creature put onto the battlefield with this Aura.\""
@@ -3802,8 +3819,8 @@ impl Game {
                         .is_some_and(crate::choices::filter_mentions_choice) =>
                 {
                     let mut k = k.clone();
-                    if let (Some(f), Some(src)) = (k.filter.as_ref(), ctx.source) {
-                        k.filter = Some(crate::choices::bind_choices(f, &self.obj(src).choices));
+                    if let (Some(f), Some(chosen)) = (k.filter.as_ref(), self.chosen_by_now(ctx)) {
+                        k.filter = Some(crate::choices::bind_choices(f, chosen));
                     }
                     Modification::AddKeyword(k)
                 }
@@ -3818,36 +3835,36 @@ impl Game {
                     }
                 }
                 Modification::SetChosenColor => {
-                    match ctx.source.and_then(|s| self.obj(s).choices.color) {
+                    match self.chosen_by_now(ctx).and_then(|ch| ch.color) {
                         Some(c) => Modification::SetColors(ColorSet::single(c)),
                         None => m.clone(),
                     }
                 }
                 Modification::AddChosenColor => {
-                    match ctx.source.and_then(|s| self.obj(s).choices.color) {
+                    match self.chosen_by_now(ctx).and_then(|ch| ch.color) {
                         Some(c) => Modification::AddColors(ColorSet::single(c)),
                         None => m.clone(),
                     }
                 }
                 Modification::SetChosenColors => {
-                    match ctx.source.and_then(|s| self.obj(s).choices.colors) {
+                    match self.chosen_by_now(ctx).and_then(|ch| ch.colors) {
                         Some(cs) => Modification::SetColors(cs),
                         None => m.clone(),
                     }
                 }
                 Modification::AddChosenType => {
-                    match ctx.source.and_then(|s| {
-                        let ch = &self.obj(s).choices;
-                        ch.creature_type.clone().or(ch.basic_land_type.clone())
-                    }) {
+                    match self
+                        .chosen_by_now(ctx)
+                        .and_then(|ch| ch.creature_type.clone().or(ch.basic_land_type.clone()))
+                    {
                         Some(t) => Modification::AddSubtypes(vec![t]),
                         None => m.clone(),
                     }
                 }
                 Modification::SetChosenBasicLandType => {
-                    match ctx
-                        .source
-                        .and_then(|s| self.obj(s).choices.basic_land_type.clone())
+                    match self
+                        .chosen_by_now(ctx)
+                        .and_then(|ch| ch.basic_land_type.clone())
                     {
                         Some(t) => Modification::SetBasicLandType(vec![t]),
                         None => m.clone(),
@@ -3855,9 +3872,9 @@ impl Game {
                 }
                 // "becomes the second chosen type" (`choices.rs`): locked in likewise.
                 Modification::Custom { name, .. } if name == crate::choices::SECOND_CHOSEN_TYPE => {
-                    match ctx
-                        .source
-                        .and_then(|s| self.obj(s).choices.list.get(1).cloned())
+                    match self
+                        .chosen_by_now(ctx)
+                        .and_then(|ch| ch.list.get(1).cloned())
                         .filter(|t| crate::types::is_basic_land_type(t))
                     {
                         Some(t) => Modification::SetBasicLandType(vec![t]),
@@ -3880,6 +3897,14 @@ impl Game {
                 other => other.clone(),
             })
             .collect()
+    }
+
+    /// What has been chosen for the source of `ctx` by now, by any of its abilities, or (a
+    /// delayed ability) what had been when that was created ([`Ctx::choices_then`]).
+    fn chosen_by_now<'a>(&'a self, ctx: &'a Ctx) -> Option<&'a crate::object::Choices> {
+        ctx.choices_then
+            .as_deref()
+            .or_else(|| ctx.source.map(|s| &self.obj(s).choices))
     }
 
     /// The activated or triggered ability on the stack that's resolving with `ctx`.
@@ -3915,8 +3940,9 @@ impl Game {
                 // regenerated this turn": that creature, as the effect begins.
                 *f = crate::prevention::lock_damage_history(self, f, ctx);
                 // "Creatures of the creature type of your choice attack this turn if
-                // able": the type chosen as the effect began (CR 608.2h).
-                self.lock_chosen_type(f, ctx);
+                // able", "Creatures with mana value of that quality can't block this turn":
+                // what was chosen as the effect began (CR 608.2h).
+                crate::choices::lock_filter(self, f, ctx);
             }
         }
         // "Target creature blocks this creature this combat if able": both creatures are
@@ -3942,6 +3968,9 @@ impl Game {
                     self.lock_filter_amounts(f, ctx);
                     // "creatures that player controls": the players as the effect begins.
                     *f = self.bind_target_players(f, ctx);
+                    // "It can't be blocked by creatures of that color this turn": the color
+                    // chosen as the effect began (CR 608.2h).
+                    crate::choices::lock_filter(self, f, ctx);
                 }
             }
         }
@@ -3958,9 +3987,14 @@ impl Game {
         // "Spells with the same mana value as that spell": amounts naming the resolving
         // ability's objects are determined as the effect begins (CR 608.2h), as they
         // can't be evaluated later.
-        if let Restriction::CantCast { what, .. } = &mut r {
+        // "Until your next turn, spells with the chosen name can't be cast and lands with the
+        // chosen name can't be played": the name chosen as the effect began.
+        if let Restriction::CantCast { what, .. } | Restriction::CantPlayLandCards { what, .. } =
+            &mut r
+        {
             self.lock_filter_amounts(what, ctx);
             self.lock_same_names(what, ctx);
+            crate::choices::lock_filter(self, what, ctx);
         }
         // "This turn, creatures can't attack unless their controller pays {X} for each
         // attacking creature they control": X is fixed as the effect begins (CR 608.2h).
@@ -4091,28 +4125,6 @@ impl Game {
                 Filter::Or(v.iter().map(|x| self.bind_target_players(x, ctx)).collect())
             }
             other => other.clone(),
-        }
-    }
-
-    /// Replaces "the chosen type" in a filter with the creature or basic land type chosen
-    /// for the effect's source as it begins.
-    fn lock_chosen_type(&self, f: &mut Filter, ctx: &Ctx) {
-        match f {
-            Filter::ChosenType => {
-                if let Some(t) = self
-                    .source_choices(ctx)
-                    .and_then(|ch| ch.creature_type.clone().or(ch.basic_land_type.clone()))
-                {
-                    *f = Filter::Subtype(t);
-                }
-            }
-            Filter::And(v) | Filter::Or(v) => {
-                for x in v.iter_mut() {
-                    self.lock_chosen_type(x, ctx);
-                }
-            }
-            Filter::Not(x) => self.lock_chosen_type(x, ctx),
-            _ => {}
         }
     }
 

@@ -66,6 +66,19 @@ pub fn shuffles(t: &TestGame, p: PlayerId) -> usize {
         .count()
 }
 
+/// The cards `p` revealed this turn, in order (CR 701.20a), as the objects they were then.
+pub fn reveals(t: &TestGame, p: PlayerId) -> Vec<ObjectId> {
+    t.g.turn_events
+        .iter()
+        .filter_map(|e| match e {
+            Event::Custom {
+                name, player, obj, ..
+            } if *name == mtg_engine::reveal::REVEALED && *player == Some(p) => *obj,
+            _ => None,
+        })
+        .collect()
+}
+
 /// Moves every card in `p`'s hand to the bottom of their library (so tests control
 /// exactly what's in hand).
 pub fn empty_hand(t: &mut TestGame, p: PlayerId) {

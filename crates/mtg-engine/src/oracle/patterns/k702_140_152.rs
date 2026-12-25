@@ -189,7 +189,7 @@ fn counter_spell_not_cast_from_hand(l: &str, b: &mut Builder) -> Option<Effect> 
     let spec = TargetSpec::object(
         Filter::And(vec![
             Filter::Spell,
-            Filter::Not(Box::new(Filter::CastFrom(ZoneKind::Hand))),
+            Filter::not(Filter::Custom(crate::custom::CAST_FROM_OWNERS_HAND.into())),
         ]),
         text,
     );

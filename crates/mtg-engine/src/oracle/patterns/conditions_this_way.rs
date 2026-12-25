@@ -242,6 +242,13 @@ fn performer(e: &Effect) -> Option<(PlayerRef, bool)> {
             what: Sel::Choose { up_to: false, .. },
             ..
         } => (PlayerRef::You, true),
+        // "Assimilate a creature card exiled with it" (Borg Cube).
+        Effect::KeywordAction {
+            action: KeywordAction::Assimilate,
+            who,
+            what: Sel::Choose { up_to: false, .. },
+            ..
+        } => (who.clone(), true),
         Effect::PayOptional {
             who,
             then,
@@ -592,6 +599,24 @@ fn this_way_condition(c: &str) -> Option<(Filter, Verb, &str, bool, bool)> {
     }
 }
 
+/// The zone a "[objects] [verb] [to a zone] this way" condition says they went to.
+fn named_destination(c: &str) -> Option<ZoneKind> {
+    let c = c.strip_suffix(" this way")?;
+    let ends = |v: &[&str]| v.iter().any(|x| c.ends_with(x));
+    if ends(&[
+        " to its owner's hand",
+        " to their owners' hands",
+        " to your hand",
+        " into your hand",
+    ]) {
+        Some(ZoneKind::Hand)
+    } else if ends(&[" to the battlefield", " onto the battlefield"]) {
+        Some(ZoneKind::Battlefield)
+    } else {
+        None
+    }
+}
+
 /// [`this_way_condition`] with the quantifier.
 fn this_way_condition_q(c: &str) -> Option<(Filter, Verb, &str, bool, bool, Quant)> {
     let c = c.strip_suffix(" this way")?;
@@ -856,7 +881,12 @@ pub(crate) fn if_this_way(l: &str, prev: &mut Effect, b: &mut Builder) -> bool {
             Filter::Any
         },
     ]);
-    let affected = Filter::and(vec![what.clone(), in_var.clone()]);
+    // "Returned to its owner's hand this way", "you put an artifact onto the battlefield this
+    // way": one that got there (register `put-a-card-this-way-asks-where-it-went`).
+    let destination = named_destination(c);
+    let mut affected = vec![what.clone(), in_var.clone()];
+    affected.extend(destination.map(Filter::InZone));
+    let affected = Filter::and(affected);
     // Objects the instruction moved are new objects (CR 400.7). Those it exiled, destroyed
     // or returned somewhere other than the battlefield are judged as they last existed
     // before the move (CR 608.2h): "if a Pirate was exiled this way" by the creature as it
@@ -875,7 +905,10 @@ pub(crate) fn if_this_way(l: &str, prev: &mut Effect, b: &mut Builder) -> bool {
     };
     // Some affected object matches. (The sacrificed objects are their last known
     // information: they're checked as they were, not looked for where they are.)
-    let snapshot = Sel::Var(SNAPSHOT);
+    let snapshot = match destination {
+        Some(z) => Sel::Matching(Box::new(Sel::Var(SNAPSHOT)), Filter::InZone(z)),
+        None => Sel::Var(SNAPSHOT),
+    };
     let judged = if moved && leaves && !graveyard {
         Sel::Before(Box::new(snapshot.clone()))
     } else {
@@ -1147,13 +1180,17 @@ fn if_you_did_this_way(l: &str, prev: &mut Effect, b: &mut Builder) -> bool {
     };
     let cond = match (c, effect) {
         ("you search your library this way", Effect::Search { .. }) => Condition::PrevHappened,
-        // The search found and put a card into your hand.
+        // The search found a card, and it was put into your hand (not a commander put into the
+        // command zone instead, CR 903.9b).
         ("you don't put a card into your hand this way", Effect::Search { to, .. })
             if to.zone == ZoneKind::Hand =>
         {
             Condition::Not(Box::new(Condition::And(vec![
                 Condition::PrevHappened,
-                Condition::SelNonEmpty(Sel::Var(vars::IT)),
+                Condition::SelNonEmpty(Sel::Matching(
+                    Box::new(Sel::Var(vars::IT)),
+                    Filter::InZone(ZoneKind::Hand),
+                )),
             ])))
         }
         _ => return false,
@@ -1238,6 +1275,15 @@ fn if_you_drew_this_way(l: &str, prev: &mut Effect, b: &mut Builder) -> bool {
         other => Some(other),
     };
     if !last.is_some_and(has_you_draw) {
+        return false;
+    }
+    // (Only the cards of the latest instruction are counted.)
+    let draws = |s: &String| {
+        s.split(|c: char| !c.is_alphanumeric())
+            .any(|w| matches!(w, "draw" | "draws"))
+    };
+    let earlier = super::trek_7::other_sentences(l, b).map(|(before, _)| before);
+    if earlier.is_some_and(|before| before.iter().any(draws)) {
         return false;
     }
     let parsed = match x.strip_prefix("you may ") {

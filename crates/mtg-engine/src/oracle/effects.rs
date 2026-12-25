@@ -791,6 +791,9 @@ pub fn parse_sentence(s: &str, b: &mut Builder) -> Option<Effect> {
         // "... as though those cards were in your graveyard": a permission (CR 609.4, see
         // `patterns::graveyard_play_swap`).
         || (l.starts_with("you may ") && l.ends_with(" as though those cards were in your graveyard"))
+        // "You may have any number of them phase out.": which of them is the choice (see
+        // `patterns::targets_grammar_2`).
+        || l.starts_with("you may have any number of ")
     {
         if let Some(e) = parse_simple(l, b) {
             return Some(e);
@@ -1623,8 +1626,34 @@ pub fn parse_simple(l: &str, b: &mut Builder) -> Option<Effect> {
     Some(e)
 }
 
+/// Whether `l` breaks off within a list of types ("put all artifact, creature, land" of "put all
+/// artifact, creature, land, and planeswalker cards ... onto the battlefield"): "all" is followed
+/// by a plural, so no pattern understands it. The patterns that split a clause at each comma and
+/// "and" would try each such part in turn, and every way to say it.
+fn breaks_off_within_types(l: &str) -> bool {
+    const TYPES: [&str; 9] = [
+        "artifact",
+        "battle",
+        "creature",
+        "enchantment",
+        "instant",
+        "land",
+        "permanent",
+        "planeswalker",
+        "sorcery",
+    ];
+    l.rsplit_once(" all ").is_some_and(|(_, list)| {
+        list.trim_end_matches(',')
+            .split(", ")
+            .all(|t| TYPES.contains(&t))
+    })
+}
+
 fn parse_simple_clause(l: &str, b: &mut Builder) -> Option<Effect> {
     let l = end(l);
+    if breaks_off_within_types(l) {
+        return None;
+    }
     type P = fn(&str, &mut Builder) -> Option<Effect>;
     const PATTERNS: &[P] = &[
         p_damage,

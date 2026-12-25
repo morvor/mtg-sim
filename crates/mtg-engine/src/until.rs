@@ -111,7 +111,7 @@ pub fn exec_exile_until(g: &mut Game, objs: Vec<ObjectId>, until: &UntilEvent, c
     let mut exiled = Vec::new();
     for (new, zone) in res.into_iter().zip(from) {
         // Each of the cards a melded or merged permanent became (CR 713.8c, 731.3c).
-        for n in new.map_or_else(Vec::new, |n| crate::merge::found_objects(g, n)) {
+        for n in crate::merge::found_moved(g, new.into_iter().collect(), ctx) {
             if g.obj(n).zone == Zone::Exile {
                 exiled.push((n, zone));
             }

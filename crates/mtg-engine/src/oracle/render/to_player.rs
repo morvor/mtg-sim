@@ -16,6 +16,9 @@ pub(crate) trait Naming {
     fn player(&self, p: &PlayerRef) -> Option<String>;
     /// The player a relation is about ("P1" for "a creature target player controls").
     fn relation(&self, r: PlayerRel) -> Option<String>;
+    /// Whether what a selection finds is on the stack or in a hidden zone: it's "put" onto the
+    /// battlefield, not returned.
+    fn comes_anew(&self, s: &Sel) -> bool;
 }
 
 /// Whether who `p` is depends on "each player" ("that player", "the player to their left").

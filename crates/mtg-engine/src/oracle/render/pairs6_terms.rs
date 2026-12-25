@@ -608,7 +608,7 @@ impl Renderer<'_> {
                 let (a, w) = self.amount(amount);
                 let w = w.unwrap_or_default();
                 Some((
-                    format!("{{alt:choose an opponent at random. {src} deals {a} damage to that player|{src} deals {a} damage to an opponent chosen at random}}{w}"),
+                    format!("{{alt:choose an opponent at random. {src} deals {a} damage to that player|{src} deals {a} damage to an opponent chosen at random|{src} deals {a} damage to a random opponent}}{w}"),
                     2,
                 ))
             }
@@ -642,7 +642,8 @@ impl Renderer<'_> {
             }, ..]
                 if matches!(otherwise.as_ref(), Effect::Noop)
                     && matches!(c.as_ref(), Condition::And(w)
-                        if matches!(w.as_slice(), [Condition::PrevHappened, Condition::SelNonEmpty(Sel::Var(x))] if *x == vars::IT))
+                        if matches!(w.as_slice(), [Condition::PrevHappened, Condition::SelNonEmpty(Sel::Matching(x, Filter::InZone(ZoneKind::Hand)))]
+                                if matches!(x.as_ref(), Sel::Var(v) if *v == vars::IT)))
                     && {
                         let d = format!("{search:?}");
                         d.contains("Search") && d.contains("zone: Hand")

@@ -1,13 +1,18 @@
 //! CR 731: merging with permanents (see also keywords/k702_140_mutate.rs).
 
+use super::r105_util::card_from_text;
+use super::r609_common::{activated, permanent, target_creature};
+use mtg_engine::ability::*;
 use mtg_engine::events::{Event, MoveCause};
 use mtg_engine::facedown;
 use mtg_engine::keywords::KeywordKind;
+use mtg_engine::kwa::bending::AIRBEND_METHOD;
 use mtg_engine::mana::ManaType;
 use mtg_engine::merge;
 use mtg_engine::object::*;
 use mtg_engine::replacement::TokenCreate;
 use mtg_engine::testing::*;
+use mtg_engine::turn::Step;
 use mtg_engine::types::*;
 use mtg_engine::*;
 use smol_str::SmolStr;
@@ -25,7 +30,7 @@ fn mutate_gemrazer(t: &mut TestGame, p: PlayerId, target: ObjectId, on_top: bool
 /// `p` casts a mutating creature card (Gemrazer or Dreamtail Heron: "Flying; Mutate
 /// {3}{U}; Whenever this creature mutates, draw a card.") for its mutate cost onto
 /// `target`, and it resolves.
-fn mutate_with(t: &mut TestGame, p: PlayerId, name: &str, target: ObjectId, on_top: bool) {
+pub fn mutate_with(t: &mut TestGame, p: PlayerId, name: &str, target: ObjectId, on_top: bool) {
     let gem = t.hand(p, name);
     let (colored, ty, generic) = match name {
         "Dreamtail Heron" => (1, ManaType::U, 3),
@@ -48,7 +53,7 @@ fn mutate_with(t: &mut TestGame, p: PlayerId, name: &str, target: ObjectId, on_t
 }
 
 /// A 1/1 Soldier creature token for `p`.
-fn soldier_token(t: &mut TestGame, p: PlayerId) -> ObjectId {
+pub fn soldier_token(t: &mut TestGame, p: PlayerId) -> ObjectId {
     let chars = Characteristics {
         name: SmolStr::new("Soldier"),
         card_types: CardTypeSet::single(CardType::Creature),
@@ -642,5 +647,931 @@ fn a_merged_creatures_power_as_it_leaves_is_the_merged_permanents() {
         t.resolve_all();
         assert!(t.in_exile("Grizzly Bears") && t.in_exile("Gemrazer"));
         assert_eq!(t.counters(slime, "+1/+1"), power as u32, "{on_top}");
+    }
+}
+
+/// P1's Grizzly Bears with Gemrazer merged with it, on top or under it, in a game where it's P0's
+/// main phase.
+fn opposing_gemrazer(on_top: bool) -> (TestGame, ObjectId) {
+    let mut t = TestGame::new(2);
+    let bears = t.battlefield(P1, "Grizzly Bears");
+    t.set_step(P1, Step::PrecombatMain);
+    mutate_gemrazer(&mut t, P1, bears, on_top);
+    t.set_step(P0, Step::PrecombatMain);
+    (t, bears)
+}
+
+/// P0 casts `name` with mana for it, at `targets`, and everything resolves.
+fn play(t: &mut TestGame, name: &str, mana: &[(ManaType, u32)], targets: &[Entity]) {
+    for (ty, n) in mana {
+        t.g.players[0].mana_pool.add_type(*ty, *n);
+    }
+    let c = t.hand(P0, name);
+    t.g.turn.priority = Some(P0);
+    t.cast(P0, c).targets(targets).go();
+    t.resolve_all();
+}
+
+#[test]
+fn a_card_on_top_of_a_library_or_graveyard_is_that_card_alone() {
+    cr!("731.3", "731.3c");
+    let names = |t: &TestGame, cards: &[ObjectId]| -> Vec<String> {
+        let name = |c: &ObjectId| t.g.obj(*c).chars.name.to_string();
+        cards.iter().map(name).collect()
+    };
+    for on_top in [true, false] {
+        // The first of the cards the permanent became, or the other one, on top.
+        for order in [vec![0, 1], vec![1, 0]] {
+            // Domri Rade: "+1: Look at the top card of your library. If it's a creature card, you
+            // may reveal it and put it into your hand."
+            let mut t = TestGame::new(2);
+            let bears = t.battlefield(P0, "Grizzly Bears");
+            t.set_step(P0, Step::PrecombatMain);
+            mutate_gemrazer(&mut t, P0, bears, on_top);
+            let domri = t.battlefield(P0, "Domri Rade");
+            t.answer(P0, DecisionKind::Order, Answer::Indices(order.clone()));
+            t.g.move_object(bears, Zone::Library(P0), MoveCause::Effect, None);
+            t.settle();
+            let library = t.g.player(P0).library.clone();
+            let two = names(&t, &library[library.len() - 2..]);
+            t.answer_yes(P0, true);
+            t.g.turn.priority = Some(P0);
+            t.activate(P0, domri, 0, &[]).unwrap();
+            t.resolve_all();
+            let (hand, library) = (t.g.player(P0).hand.clone(), t.g.player(P0).library.clone());
+            assert_eq!(names(&t, &hand), [two[1].clone()], "{on_top} {order:?}");
+            assert_eq!(names(&t, &library[library.len() - 1..]), [two[0].clone()]);
+            // Guiding Spirit: "{T}: If the top card of target player's graveyard is a creature
+            // card, put that card on top of that player's library."
+            let (mut t, bears) = opposing_gemrazer(on_top);
+            let spirit = t.battlefield(P0, "Guiding Spirit");
+            t.answer(P1, DecisionKind::Order, Answer::Indices(order.clone()));
+            t.g.destroy(bears, None);
+            t.settle();
+            let graveyard = t.g.player(P1).graveyard.clone();
+            let two = names(&t, &graveyard);
+            let before = t.g.player(P1).library.len();
+            t.activate(P0, spirit, 0, &[P1.into()]).unwrap();
+            t.resolve_all();
+            let library = t.g.player(P1).library.clone();
+            assert_eq!(library.len(), before + 1, "{on_top} {order:?}");
+            assert_eq!(names(&t, &library[before..]), [two[1].clone()]);
+            let graveyard = t.g.player(P1).graveyard.clone();
+            assert_eq!(names(&t, &graveyard), [two[0].clone()]);
+        }
+    }
+}
+
+#[test]
+fn each_card_of_a_merged_creature_sacrificed_is_returned() {
+    cr!("731.3c", "400.7j");
+    let (c, b) = (ManaType::C, ManaType::B);
+    for on_top in [true, false] {
+        // P0's `card` with Gemrazer merged with it, in P0's main phase.
+        let merged = |card: &str| {
+            let mut t = TestGame::new(2);
+            let below = t.battlefield(P0, card);
+            t.set_step(P0, Step::PrecombatMain);
+            mutate_gemrazer(&mut t, P0, below, on_top);
+            (t, below)
+        };
+        // To pay a cost. Rescue from the Underworld: "As an additional cost to cast this spell,
+        // sacrifice a creature. Choose target creature card in your graveyard. Return that card
+        // and the sacrificed card to the battlefield under your control at the beginning of your
+        // next upkeep."
+        let (mut t, bears) = merged("Grizzly Bears");
+        let giant = t.graveyard(P0, "Hill Giant");
+        t.answer_choose(P0, &[bears.into()]);
+        let rescue = "Rescue from the Underworld";
+        play(&mut t, rescue, &[(c, 4), (b, 1)], &[giant.into()]);
+        assert_eq!(t.graveyard_size(P0), 3);
+        t.set_step(P1, Step::End);
+        t.advance_to(P0, Step::Upkeep);
+        t.resolve_all();
+        for card in ["Gemrazer", "Grizzly Bears", "Hill Giant"] {
+            assert_eq!(t.named_on_battlefield(card).len(), 1, "{card}");
+        }
+        // The ability's source itself, to pay its cost. Plague Reaver: "Discard two cards,
+        // Sacrifice this creature: Choose target opponent. Return this creature to the
+        // battlefield under that player's control at the beginning of their next upkeep."
+        let (mut t, reaver) = merged("Plague Reaver");
+        for card in ["Forest", "Island"] {
+            t.hand(P0, card);
+        }
+        t.g.turn.priority = Some(P0);
+        t.activate(P0, reaver, 0, &[P1.into()]).unwrap();
+        t.resolve_all();
+        assert_eq!(t.graveyard_size(P0), 4);
+        t.advance_to(P1, Step::Upkeep);
+        t.resolve_all();
+        for card in ["Gemrazer", "Plague Reaver"] {
+            let back = t.named_on_battlefield(card);
+            assert_eq!(back.len(), 1, "{card}");
+            assert_eq!(t.obj_now(back[0]).controller, P1, "{card}");
+        }
+        // By the effect. Heart-Shaped Herb: "{2}, {T}, Sacrifice this artifact: You may sacrifice
+        // a creature. If you do, return that card to the battlefield under its owner's control
+        // with three +1/+1 counters on it and you become the monarch."
+        let (mut t, bears) = merged("Grizzly Bears");
+        let herb = t.battlefield(P0, "Heart-Shaped Herb");
+        t.g.players[0].mana_pool.add_type(c, 2);
+        t.answer_yes(P0, true);
+        t.answer_choose(P0, &[bears.into()]);
+        t.activate(P0, herb, 0, &[]).unwrap();
+        t.resolve_all();
+        for card in ["Gemrazer", "Grizzly Bears"] {
+            let back = t.named_on_battlefield(card);
+            assert_eq!(back.len(), 1, "{card}");
+            assert_eq!(t.counters(back[0], "+1/+1"), 3, "{card}");
+        }
+    }
+}
+
+#[test]
+fn each_card_of_a_merged_creature_put_somewhere_this_way_is_found() {
+    cr!("731.3", "731.3c", "400.7j");
+    let back =
+        " Return each card put into a graveyard this way to the battlefield under your control.";
+    // P0's Grizzly Bears with Gemrazer merged with it, and P1's Hill Giant.
+    let merged = |on_top: bool| {
+        let mut t = TestGame::new(2);
+        t.set_step(P0, Step::PrecombatMain);
+        let bears = t.battlefield(P0, "Grizzly Bears");
+        mutate_gemrazer(&mut t, P0, bears, on_top);
+        t.battlefield(P1, "Hill Giant");
+        (t, bears)
+    };
+    let returned = |t: &TestGame, text: &str| {
+        for card in ["Gemrazer", "Grizzly Bears"] {
+            assert_eq!(t.named_on_battlefield(card).len(), 1, "{text}: {card}");
+        }
+    };
+    for on_top in [true, false] {
+        // Sorin, Lord of Innistrad's last ability, and sacrifices.
+        for (text, targets) in [
+            (
+                "Destroy up to three target creatures and/or other planeswalkers.",
+                true,
+            ),
+            ("Each player sacrifices a creature.", false),
+            ("Sacrifice any number of creatures.", false),
+            (
+                "Each player sacrifices half the creatures they control, rounded up.",
+                false,
+            ),
+        ] {
+            let (mut t, bears) = merged(on_top);
+            let text = format!("{text}{back}");
+            let def = card_from_text("Test Return", "{B}", "Sorcery", None, &text);
+            let spell = t.custom(P0, def, Zone::Hand(P0));
+            t.g.players[0].mana_pool.add_type(ManaType::B, 1);
+            let targets: &[Entity] = if targets { &[bears.into()] } else { &[] };
+            t.answer_choose(P0, &[bears.into()]);
+            t.cast(P0, spell).targets(targets).go();
+            t.resolve_all();
+            returned(&t, &text);
+        }
+        // As a cost.
+        let (mut t, bears) = merged(on_top);
+        let text = "{1}, Exile another creature you control: Return the exiled card to the battlefield under its owner's control at the beginning of the next end step.";
+        let def = card_from_text(
+            "Test Guide",
+            "{1}",
+            "Artifact Creature — Golem",
+            Some((1, 1)),
+            text,
+        );
+        let guide = t.custom(P0, def, Zone::Battlefield);
+        t.g.players[0].mana_pool.add_type(ManaType::C, 1);
+        t.answer_choose(P0, &[bears.into()]);
+        t.activate(P0, guide, 0, &[]).unwrap();
+        t.resolve_all();
+        assert_eq!(t.g.exile.len(), 2);
+        t.advance_to(P0, Step::End);
+        t.resolve_all();
+        returned(&t, text);
+        // What each player does to the creatures they control, at the same time.
+        let creatures = || Sel::All(Filter::creature().you_control());
+        let it = || Box::new(Sel::Var(vars::IT));
+        let each_player = |e: Effect| Effect::ForEachPlayer {
+            who: PlayerRef::EachPlayer,
+            effect: Box::new(Effect::AsPlayer {
+                who: PlayerRef::Iterated,
+                effect: Box::new(e),
+            }),
+        };
+        let gain = |n: Value| Effect::GainLife {
+            who: PlayerRef::You,
+            n,
+        };
+        let perform = |t: &mut TestGame, effects: Vec<Effect>| {
+            let body = Body::simple(vec![], Effect::Seq(effects));
+            let ability = activated(Cost::free(), body);
+            let altar = permanent("Test Altar", &[CardType::Artifact], vec![ability]);
+            let altar = t.custom(P0, altar, Zone::Battlefield);
+            t.activate(P0, altar, 0, &[]).unwrap();
+            t.resolve_all();
+        };
+        let (mut t, _) = merged(on_top);
+        let destroy = Effect::Destroy {
+            what: creatures(),
+            no_regen: false,
+        };
+        let from_graveyards = Filter::and(vec![
+            Filter::Card,
+            Filter::InZone(ZoneKind::Graveyard),
+            Filter::In(it()),
+        ]);
+        let put = Effect::Move {
+            what: Sel::All(from_graveyards),
+            to: Destination::battlefield(),
+        };
+        perform(&mut t, vec![each_player(destroy), put]);
+        returned(&t, "destroy");
+        // Two creatures were exiled.
+        let (mut t, _) = merged(on_top);
+        let exile = Effect::Exile {
+            what: creatures(),
+            face_down: false,
+            link: false,
+        };
+        perform(
+            &mut t,
+            vec![each_player(exile), gain(Value::CountSel(it()))],
+        );
+        assert_eq!((t.g.exile.len(), t.life(P0)), (3, 22));
+        // One creature was shuffled into the library, but two cards.
+        for (filter, life) in [(Filter::creature(), 21), (Filter::Card, 22)] {
+            let (mut t, _) = merged(on_top);
+            let shuffle = Effect::ShuffleIntoLibrary {
+                what: creatures(),
+                library: PlayerRef::You,
+            };
+            let counted = Sel::Matching(Box::new(Sel::Before(it())), filter);
+            let gain = gain(Value::CountSel(Box::new(counted)));
+            perform(&mut t, vec![shuffle, gain]);
+            assert_eq!(t.life(P0), life);
+        }
+    }
+}
+
+#[test]
+fn a_merged_permanent_exiled_to_pay_its_own_cost_is_each_of_its_cards() {
+    cr!("731.3c", "400.7j");
+    // The Book of Vile Darkness: "{T}, Exile The Book of Vile Darkness and artifacts you control
+    // named Eye of Vecna and Hand of Vecna: Create Vecna, a legendary 8/8 black Zombie God
+    // creature token with indestructible and all triggered abilities of the exiled cards."
+    // Gemrazer, merged with the Book, is one of those cards: "Whenever this creature mutates,
+    // destroy target artifact or enchantment an opponent controls."
+    for on_top in [true, false] {
+        let mut t = TestGame::new(2);
+        let book = t.battlefield(P0, "The Book of Vile Darkness");
+        for card in ["Eye of Vecna", "Hand of Vecna"] {
+            t.battlefield(P0, card);
+        }
+        t.set_step(P0, Step::PrecombatMain);
+        // "Enchanted artifact is a creature with base power and toughness 5/5 in addition to its
+        // other types."
+        let mana = [(ManaType::C, 1), (ManaType::U, 1)];
+        play(&mut t, "Ensoul Artifact", &mana, &[book.into()]);
+        mutate_gemrazer(&mut t, P0, book, on_top);
+        t.activate(P0, book, 0, &[]).unwrap();
+        t.resolve_all();
+        let vecna = t.named_on_battlefield("Vecna")[0];
+        let abilities = &t.obj_now(vecna).chars.abilities;
+        let mutates = abilities.iter().filter(|a| a.text.contains("mutates"));
+        assert_eq!(mutates.count(), 1, "{on_top}");
+        // The Book's, the Eye's two and the Hand's, too.
+        let triggered = |a: &&Ability| matches!(a.kind, AbilityKind::Triggered(_));
+        assert_eq!(abilities.iter().filter(triggered).count(), 5, "{on_top}");
+    }
+}
+
+#[test]
+fn a_merged_creature_among_those_that_made_an_ability_trigger_is_each_of_its_cards() {
+    cr!("731.3c");
+    // P0's Grizzly Bears with Gemrazer merged with it, and `name`.
+    let merged = |name: &str, on_top: bool| {
+        let mut t = TestGame::new(2);
+        let bears = t.battlefield(P0, "Grizzly Bears");
+        t.set_step(P0, Step::PrecombatMain);
+        mutate_gemrazer(&mut t, P0, bears, on_top);
+        t.battlefield(P0, name);
+        (t, bears)
+    };
+    for on_top in [true, false] {
+        // Rinoa, Angel Wing: "Whenever one or more attacking creatures you control die, you may
+        // return one of them to the battlefield tapped under its owner's control with a flying
+        // counter on it."
+        let (mut t, bears) = merged("Rinoa, Angel Wing", on_top);
+        t.set_step(P0, Step::BeginningOfCombat);
+        let attack = vec![(bears, P1.into())];
+        t.answer(P0, DecisionKind::Attackers, Answer::Attackers(attack));
+        t.advance_to(P0, Step::DeclareAttackers);
+        t.resolve_all();
+        t.answer_yes(P0, true);
+        t.g.destroy(bears, None);
+        t.settle();
+        t.resolve_all();
+        for card in ["Gemrazer", "Grizzly Bears"] {
+            let back = t.named_on_battlefield(card);
+            assert_eq!(back.len(), 1, "{card}");
+            assert_eq!(t.counters(back[0], "flying"), 1, "{card}");
+        }
+        // Kaya, Spirits' Justice: "Whenever one or more creatures you control and/or creature
+        // cards in your graveyard are put into exile, you may choose a creature card from among
+        // them. Until end of turn, target token you control becomes a copy of it, except it has
+        // flying."
+        for (card, power) in [("Gemrazer", 4), ("Grizzly Bears", 2)] {
+            let (mut t, bears) = merged("Kaya, Spirits' Justice", on_top);
+            let token = soldier_token(&mut t, P0);
+            t.g.move_object(bears, Zone::Exile, MoveCause::Exile, None);
+            let chosen = t.g.find_in_zone(Zone::Exile, card)[0];
+            t.answer_targets(P0, &[token.into()]);
+            t.answer_yes(P0, true);
+            t.answer_choose(P0, &[chosen.into()]);
+            t.settle();
+            t.resolve_all();
+            assert_eq!(t.obj_now(token).chars.name, card);
+            assert_eq!(t.obj_now(token).chars.power, Some(power));
+            // (The card chosen is that card alone.)
+            let among = Filter::In(Box::new(Sel::TriggerObjects));
+            let filter = Filter::and(vec![Filter::Card, among]);
+            let found = merge::found_chosen(&t.g, &filter, vec![chosen.into()]);
+            assert_eq!(found, [chosen.into()]);
+        }
+        // The Skullspore Nexus: "Whenever one or more nontoken creatures you control die, create
+        // a green Fungus Dinosaur creature token with base power and toughness each equal to the
+        // total power of those creatures": one creature died.
+        let (mut t, bears) = merged("The Skullspore Nexus", on_top);
+        t.g.destroy(bears, None);
+        t.settle();
+        t.resolve_all();
+        let fungus = t.named_on_battlefield("Fungus Dinosaur Token")[0];
+        let power = if on_top { 4 } else { 2 };
+        assert_eq!(t.obj_now(fungus).chars.power, Some(power));
+    }
+}
+
+#[test]
+fn cards_that_were_one_merged_permanent_are_counted_one_by_one_where_they_are() {
+    cr!("731.3");
+    // A merged permanent is one of the objects that changed zones when an effect counts those.
+    // Its cards are two objects in the zone it went to.
+    let g = ManaType::G;
+    for on_top in [true, false] {
+        let mut t = TestGame::new(2);
+        let bears = t.battlefield(P0, "Grizzly Bears");
+        let giant = t.battlefield(P0, "Hill Giant");
+        t.set_step(P0, Step::PrecombatMain);
+        mutate_gemrazer(&mut t, P0, bears, on_top);
+        t.g.move_object(bears, Zone::Hand(P0), MoveCause::Effect, None);
+        let card = |t: &TestGame, name| t.g.find_in_zone(Zone::Hand(P0), name)[0].into();
+        let both = [card(&t, "Gemrazer"), card(&t, "Grizzly Bears")];
+        // Scent of Ivy: "Reveal any number of green cards in your hand. Target creature gets
+        // +X/+X until end of turn, where X is the number of cards revealed this way."
+        t.answer_choose(P0, &both);
+        play(&mut t, "Scent of Ivy", &[(g, 1)], &[giant.into()]);
+        assert_eq!(t.pt(giant), (5, 5));
+    }
+}
+
+#[test]
+fn a_card_chosen_among_those_a_merged_permanent_became_is_that_card_alone() {
+    cr!("731.3", "731.3c");
+    // 731.3c is about an effect that finds what the permanent became. Both cards are separate
+    // objects after that: choosing one of them doesn't choose the other.
+    let (c, b) = (ManaType::C, ManaType::B);
+    for on_top in [true, false] {
+        for (chosen, other) in [("Gemrazer", "Grizzly Bears"), ("Grizzly Bears", "Gemrazer")] {
+            // Breach the Multiverse: "For each player, choose a creature or planeswalker card in
+            // that player's graveyard. Put those cards onto the battlefield under your control."
+            let (mut t, bears) = opposing_gemrazer(on_top);
+            t.g.destroy(bears, None);
+            t.settle();
+            let card = t.g.find_in_zone(Zone::Graveyard(P1), chosen)[0];
+            t.answer_choose(P0, &[card.into()]);
+            play(&mut t, "Breach the Multiverse", &[(c, 5), (b, 2)], &[]);
+            assert_eq!(t.named_on_battlefield(chosen).len(), 1, "{chosen}");
+            assert!(t.in_graveyard(P1, other), "{chosen}");
+            // Dauthi Voidwalker: "Choose an exiled card an opponent owns with a void counter on
+            // it. You may play it this turn without paying its mana cost."
+            let (mut t, bears) = opposing_gemrazer(on_top);
+            let walker = t.battlefield(P0, "Dauthi Voidwalker");
+            t.g.destroy(bears, None);
+            t.settle();
+            let card = t.g.find_in_zone(Zone::Exile, chosen)[0];
+            t.answer_choose(P0, &[card.into()]);
+            t.activate(P0, walker, 0, &[]).unwrap();
+            t.resolve_all();
+            t.g.turn.priority = Some(P0);
+            let casts: Vec<(ObjectId, CastMethod)> =
+                t.g.legal_actions(P0)
+                    .into_iter()
+                    .filter_map(|a| match a {
+                        Action::Cast { card, method } => Some((card, method)),
+                        _ => None,
+                    })
+                    .collect();
+            assert_eq!(casts, [(card, CastMethod::Free)], "{chosen}, not {other}");
+            t.cast(P0, card).method(CastMethod::Free).go();
+            t.resolve_all();
+            assert_eq!(t.named_on_battlefield(chosen).len(), 1, "{chosen}");
+        }
+    }
+}
+
+#[test]
+fn each_card_of_a_merged_permanent_returns_when_an_until_effect_ends() {
+    cr!("731.3c", "610.3");
+    let (c, u, b, w) = (ManaType::C, ManaType::U, ManaType::B, ManaType::W);
+    for on_top in [true, false] {
+        // "When ~ enters, exile target nonland permanent an opponent controls until this
+        // enchantment leaves the battlefield." / Hostage Taker.
+        for (name, mana) in [
+            ("Banishing Light", vec![(c, 2), (w, 1)]),
+            ("Hostage Taker", vec![(c, 2), (u, 1), (b, 1)]),
+        ] {
+            let (mut t, bears) = opposing_gemrazer(on_top);
+            t.answer_targets(P0, &[bears.into()]);
+            play(&mut t, name, &mana, &[]);
+            assert!(t.in_exile("Gemrazer") && t.in_exile("Grizzly Bears"));
+            if name == "Hostage Taker" {
+                // "You may cast that card for as long as it remains exiled": each of them.
+                t.g.players[0].mana_pool.add_type(ManaType::G, 6);
+                t.g.turn.priority = Some(P0);
+                for card in ["Gemrazer", "Grizzly Bears"] {
+                    let exiled = t.g.find_in_zone(Zone::Exile, card)[0];
+                    let cast = Action::Cast {
+                        card: exiled,
+                        method: CastMethod::Normal,
+                    };
+                    assert!(t.g.legal_actions(P0).contains(&cast), "{card}");
+                }
+            }
+            let source = t.named_on_battlefield(name)[0];
+            t.g.destroy(source, None);
+            t.resolve_all();
+            for card in ["Gemrazer", "Grizzly Bears"] {
+                let back = t.named_on_battlefield(card);
+                assert_eq!(back.len(), 1, "{name}: {card}");
+                assert_eq!(t.obj_now(back[0]).controller, P1);
+            }
+        }
+    }
+}
+
+#[test]
+fn a_merged_creature_destroyed_or_sacrificed_is_one_creature() {
+    cr!("731.3");
+    let (c, b, r, w) = (ManaType::C, ManaType::B, ManaType::R, ManaType::W);
+    for on_top in [true, false] {
+        // "Destroy all creatures. You gain 1 life for each creature destroyed this way."
+        let (mut t, _) = opposing_gemrazer(on_top);
+        play(&mut t, "Fumigate", &[(c, 3), (w, 2)], &[]);
+        assert_eq!(t.life(P0), 21);
+        // "Destroy all nonblack creatures. Hellfire deals X plus 3 damage to you, where X is the
+        // number of creatures that died this way."
+        let (mut t, _) = opposing_gemrazer(on_top);
+        play(&mut t, "Hellfire", &[(c, 2), (b, 3)], &[]);
+        assert_eq!(t.life(P0), 16);
+        // "Destroy all creatures target player controls. For each creature that died this way,
+        // that player creates two 1/1 red Goblin creature tokens."
+        let (mut t, _) = opposing_gemrazer(on_top);
+        play(&mut t, "Mogg Infestation", &[(c, 3), (r, 2)], &[P1.into()]);
+        assert_eq!(t.g.battlefield.len(), 2);
+        assert_eq!(t.graveyard_size(P1), 2);
+        // God-Eternal Bontu: "When God-Eternal Bontu enters, sacrifice any number of other
+        // permanents, then draw that many cards."
+        let mut t = TestGame::new(2);
+        t.set_step(P0, Step::PrecombatMain);
+        let bears = t.battlefield(P0, "Grizzly Bears");
+        mutate_gemrazer(&mut t, P0, bears, on_top);
+        let hand = t.hand_size(P0);
+        t.answer_choose(P0, &[bears.into()]);
+        play(&mut t, "God-Eternal Bontu", &[(c, 3), (b, 2)], &[]);
+        assert_eq!(t.graveyard_size(P0), 2);
+        assert_eq!(t.hand_size(P0), hand + 1);
+    }
+}
+
+#[test]
+fn a_merged_creature_exiled_or_returned_is_one_creature_and_two_cards() {
+    cr!("731.3", "731.3c");
+    let (c, u, w) = (ManaType::C, ManaType::U, ManaType::W);
+    // Gemrazer merged with P0's Grizzly Bears, with four Hill Giants on top of P0's library.
+    let merged = |on_top: bool| {
+        let mut t = TestGame::new(2);
+        t.set_step(P0, Step::PrecombatMain);
+        let bears = t.battlefield(P0, "Grizzly Bears");
+        mutate_gemrazer(&mut t, P0, bears, on_top);
+        for _ in 0..4 {
+            t.library_top(P0, "Hill Giant");
+        }
+        (t, bears)
+    };
+    for on_top in [true, false] {
+        // "When this enchantment enters, exile all creatures you control. Then create that many
+        // 5/5 red Dragon creature tokens with flying. When this enchantment leaves the
+        // battlefield, ... return the exiled cards to the battlefield under your control."
+        let (mut t, _) = merged(on_top);
+        play(&mut t, "Day of the Dragons", &[(c, 4), (u, 3)], &[]);
+        assert_eq!(t.named_on_battlefield("Dragon Token").len(), 1);
+        let dragons = t.named_on_battlefield("Day of the Dragons")[0];
+        t.g.destroy(dragons, None);
+        t.resolve_all();
+        assert_eq!(t.g.battlefield.len(), 2);
+        // "Exile all creatures you control, then reveal cards from the top of your library until
+        // you reveal that many creature cards. Put all creature cards revealed this way onto the
+        // battlefield ..."
+        let (mut t, _) = merged(on_top);
+        play(&mut t, "Mass Polymorph", &[(c, 5), (u, 1)], &[]);
+        assert_eq!(t.named_on_battlefield("Hill Giant").len(), 1);
+        // The same at the beginning of the next end step.
+        let (mut t, _) = merged(on_top);
+        play(&mut t, "Synthetic Destiny", &[(c, 4), (u, 2)], &[]);
+        t.advance_to(P0, Step::End);
+        t.resolve_all();
+        assert_eq!(t.named_on_battlefield("Hill Giant").len(), 1);
+        // For each player at once: P1 has a Hill Giant and a Llanowar Elves.
+        let (mut t, _) = merged(on_top);
+        t.battlefield(P1, "Hill Giant");
+        t.battlefield(P1, "Llanowar Elves");
+        let text = "Each player exiles all creatures they control, then creates that many 1/1 white Soldier creature tokens.";
+        let def = card_from_text("Test Muster", "{W}", "Sorcery", None, text);
+        let muster = t.custom(P0, def, Zone::Hand(P0));
+        t.g.players[0].mana_pool.add_type(w, 1);
+        t.cast(P0, muster).go();
+        t.resolve_all();
+        let soldiers = t.named_on_battlefield("Soldier Token");
+        assert_eq!((soldiers.len(), t.g.battlefield.len()), (3, 3));
+        // Returned to its owner's hand.
+        let (mut t, _) = merged(on_top);
+        let text = "Return all creatures you control to their owner's hand. Create that many 1/1 white Soldier creature tokens.";
+        let def = card_from_text("Test Recall", "{W}", "Sorcery", None, text);
+        let recall = t.custom(P0, def, Zone::Hand(P0));
+        t.g.players[0].mana_pool.add_type(w, 1);
+        t.cast(P0, recall).go();
+        t.resolve_all();
+        assert_eq!(t.g.battlefield.len(), 1);
+        // Exiled until an artifact leaves the battlefield: "you gain that much life".
+        let (mut t, bears) = merged(on_top);
+        let until = Effect::ExileUntil {
+            what: Sel::Target(0),
+            until: UntilEvent::SourceLeavesBattlefield,
+        };
+        let gain = Effect::GainLife {
+            who: PlayerRef::You,
+            n: Value::CountSel(Box::new(Sel::Var(vars::IT))),
+        };
+        let body = Body::simple(vec![target_creature()], Effect::Seq(vec![until, gain]));
+        let ability = activated(Cost::free(), body);
+        let prison = permanent("Test Prison", &[CardType::Artifact], vec![ability]);
+        let prison = t.custom(P0, prison, Zone::Battlefield);
+        t.activate(P0, prison, 0, &[bears.into()]).unwrap();
+        t.resolve_all();
+        assert_eq!((t.g.exile.len(), t.life(P0)), (2, 21));
+        // "Exile all creatures. Incubate X, where X is the number of creatures exiled this way."
+        let (mut t, _) = merged(on_top);
+        play(&mut t, "Sunfall", &[(c, 3), (w, 2)], &[]);
+        let incubator = t.g.battlefield[0];
+        assert!(t.obj(incubator).chars.has_subtype("Incubator"));
+        assert_eq!(t.counters(incubator, "+1/+1"), 1);
+        // "Return any number of target nonland, nontoken permanents you control to their owners'
+        // hands. Draw a card for each card returned to your hand this way."
+        let (mut t, bears) = merged(on_top);
+        let hand = t.hand_size(P0);
+        play(
+            &mut t,
+            "Paradoxical Outcome",
+            &[(c, 3), (u, 1)],
+            &[bears.into()],
+        );
+        assert_eq!(t.hand_size(P0), hand + 2 + 2);
+    }
+}
+
+#[test]
+fn each_card_a_destroyed_merged_creature_became_is_returned() {
+    cr!("731.3c");
+    // Come Back Wrong: "Destroy target creature. If a creature card is put into a graveyard this
+    // way, return it to the battlefield under your control. Sacrifice it at the beginning of your
+    // next end step."
+    for on_top in [true, false] {
+        let (mut t, bears) = opposing_gemrazer(on_top);
+        let mana = [(ManaType::C, 2), (ManaType::B, 1)];
+        play(&mut t, "Come Back Wrong", &mana, &[bears.into()]);
+        for card in ["Gemrazer", "Grizzly Bears"] {
+            let back = t.named_on_battlefield(card);
+            assert_eq!(back.len(), 1, "{card}");
+            assert_eq!(t.obj_now(back[0]).controller, P0);
+        }
+        t.advance_to(P0, Step::End);
+        t.resolve_all();
+        assert_eq!((t.g.battlefield.len(), t.graveyard_size(P1)), (0, 2));
+    }
+}
+
+#[test]
+fn each_card_a_destroyed_merged_creature_became_is_moved_by_a_later_instruction() {
+    cr!("731.3c", "400.7j");
+    // The target, moved by the first instruction, is moved again by the second one: alone, for
+    // each player and for each target.
+    for (text, zone) in [
+        ("Destroy target creature. Exile it.", Zone::Exile),
+        (
+            "Destroy target creature. Each player exiles that card.",
+            Zone::Exile,
+        ),
+        (
+            "Destroy up to two target creatures. For each of them, exile it.",
+            Zone::Exile,
+        ),
+        (
+            "Destroy target creature. Return it to its owner's hand.",
+            Zone::Hand(P1),
+        ),
+        (
+            "Destroy up to two target creatures. For each of them, return it to its owner's hand.",
+            Zone::Hand(P1),
+        ),
+    ] {
+        for on_top in [true, false] {
+            let (mut t, bears) = opposing_gemrazer(on_top);
+            let def = card_from_text("Test Grave Robbery", "{B}", "Sorcery", None, text);
+            let robbery = t.custom(P0, def, Zone::Hand(P0));
+            t.g.players[0].mana_pool.add_type(ManaType::B, 1);
+            t.cast(P0, robbery).target(bears).go();
+            t.resolve_all();
+            for card in ["Gemrazer", "Grizzly Bears"] {
+                assert_eq!(t.g.find_in_zone(zone, card).len(), 1, "{text}: {card}");
+            }
+        }
+    }
+}
+
+#[test]
+fn no_card_a_merged_permanent_became_is_another_card() {
+    cr!("731.3c");
+    // Deadwood Treefolk: "When this creature enters or leaves the battlefield, return another
+    // target creature card from your graveyard to your hand." Myr Retriever: "When this creature
+    // dies, return another target artifact card from your graveyard to your hand." Deadly Brew:
+    // "Each player sacrifices a creature or planeswalker of their choice. If you sacrificed a
+    // permanent this way, you may return another permanent card from your graveyard to your hand."
+    let murder = [(ManaType::B, 3)];
+    let brew = [(ManaType::B, 1), (ManaType::G, 1)];
+    for on_top in [true, false] {
+        for name in ["Deadwood Treefolk", "Myr Retriever", "Grizzly Bears"] {
+            for other in [false, true] {
+                let mut t = TestGame::new(2);
+                t.set_step(P0, Step::PrecombatMain);
+                let c = t.battlefield(P0, name);
+                mutate_gemrazer(&mut t, P0, c, on_top);
+                if other {
+                    t.graveyard(P0, "Ornithopter");
+                }
+                if name == "Grizzly Bears" {
+                    play(&mut t, "Deadly Brew", &brew, &[]);
+                } else {
+                    play(&mut t, "Murder", &murder, &[c.into()]);
+                }
+                assert!(t.in_graveyard(P0, name) && t.in_graveyard(P0, "Gemrazer"));
+                assert_eq!(t.in_hand(P0, "Ornithopter"), other, "{name}");
+                assert_eq!(t.hand_size(P0), usize::from(other), "{name}");
+            }
+        }
+    }
+}
+
+#[test]
+fn a_card_put_into_a_graveyard_from_anywhere_is_that_card_alone() {
+    cr!("201.5", "603.6c");
+    ruling!("Dread", "The ability will trigger from the graveyard.");
+    ruling!(
+        "Lorcan, Warlock Collector",
+        "looks only at the type the card has in the graveyard, not the type it had in any other zone"
+    );
+    let murder = [(ManaType::B, 3)];
+    for on_top in [true, false] {
+        // "When Dread is put into a graveyard from anywhere, shuffle it into its owner's
+        // library." Worldspine Wurm and Serra Avatar have the same ability.
+        for name in ["Dread", "Worldspine Wurm", "Serra Avatar"] {
+            let mut t = TestGame::new(2);
+            t.set_step(P0, Step::PrecombatMain);
+            let c = t.battlefield(P0, name);
+            mutate_gemrazer(&mut t, P0, c, on_top);
+            play(&mut t, "Murder", &murder, &[c.into()]);
+            let library = Zone::Library(P0);
+            assert_eq!(t.g.find_in_zone(library, name).len(), 1, "{name}");
+            assert!(t.in_graveyard(P0, "Gemrazer"), "{name}");
+        }
+        // Lorcan: "Whenever a creature card is put into an opponent's graveyard from anywhere,
+        // you may pay life equal to its mana value. If you do, put it onto the battlefield under
+        // your control." It triggers for each card; P0 pays for one of them.
+        let mut stolen = vec![];
+        for pay in [[true, false], [false, true]] {
+            let (mut t, c) = opposing_gemrazer(on_top);
+            t.battlefield(P0, "Lorcan, Warlock Collector");
+            t.answer_yes(P0, pay[0]).answer_yes(P0, pay[1]);
+            play(&mut t, "Murder", &murder, &[c.into()]);
+            let cards = [("Gemrazer", 4), ("Grizzly Bears", 2)];
+            let back = cards.map(|(n, _)| t.named_on_battlefield(n).len());
+            assert_eq!(back[0] + back[1], 1, "{}", t.dump_log());
+            let (name, mana_value) = cards[usize::from(back[1] == 1)];
+            assert_eq!(t.life(P0), 20 - mana_value, "{name}");
+            assert_eq!(t.obj_now(t.named_on_battlefield(name)[0]).controller, P0);
+            stolen.push(name);
+        }
+        stolen.sort();
+        assert_eq!(stolen, ["Gemrazer", "Grizzly Bears"]);
+    }
+}
+
+#[test]
+fn this_card_in_a_graveyard_is_each_card_a_merged_creature_became() {
+    cr!("400.7e", "731.3c");
+    let murder = [(ManaType::B, 3)];
+    for on_top in [true, false] {
+        // Skyfisher Spider: "When this creature dies, you may gain 1 life for each creature card
+        // in your graveyard. If you do, exile this card from your graveyard."
+        let mut t = TestGame::new(2);
+        t.set_step(P0, Step::PrecombatMain);
+        let spider = t.battlefield(P0, "Skyfisher Spider");
+        mutate_gemrazer(&mut t, P0, spider, on_top);
+        t.answer_yes(P0, true);
+        play(&mut t, "Murder", &murder, &[spider.into()]);
+        assert_eq!(t.life(P0), 22);
+        assert!(t.in_exile("Skyfisher Spider") && t.in_exile("Gemrazer"));
+        // Endless Whispers: "Each creature has 'When this creature dies, choose target opponent.
+        // That player puts this card from its owner's graveyard onto the battlefield under their
+        // control at the beginning of the next end step.'"
+        let mut t = TestGame::new(2);
+        t.set_step(P0, Step::PrecombatMain);
+        t.battlefield(P0, "Endless Whispers");
+        let bears = t.battlefield(P0, "Grizzly Bears");
+        mutate_gemrazer(&mut t, P0, bears, on_top);
+        play(&mut t, "Murder", &murder, &[bears.into()]);
+        assert!(t.in_graveyard(P0, "Gemrazer") && t.in_graveyard(P0, "Grizzly Bears"));
+        t.advance_to_step(Step::End);
+        t.resolve_all();
+        for card in ["Gemrazer", "Grizzly Bears"] {
+            let back = t.named_on_battlefield(card);
+            assert_eq!(back.len(), 1, "{card}");
+            assert_eq!(t.obj_now(back[0]).controller, P1, "{card}");
+        }
+    }
+}
+
+#[test]
+fn each_card_of_a_merged_creature_returns_with_the_noted_counters() {
+    cr!("731.3c");
+    // Tawnos's Coffin: "Exile target creature and all Auras attached to it. Note the number and
+    // kind of counters that were on that creature. When this artifact leaves the battlefield or
+    // becomes untapped, return that exiled card to the battlefield under its owner's control
+    // tapped with the noted number and kind of counters on it."
+    for on_top in [true, false] {
+        let mut t = TestGame::new(2);
+        t.set_step(P0, Step::PrecombatMain);
+        let bears = t.battlefield(P0, "Grizzly Bears");
+        mutate_gemrazer(&mut t, P0, bears, on_top);
+        t.g.add_counters(Entity::Object(bears), "+1/+1", 2, None);
+        let coffin = t.battlefield(P0, "Tawnos's Coffin");
+        t.lands(P0, "Swamp", 3);
+        t.activate(P0, coffin, 0, &[bears.into()]).unwrap();
+        t.resolve_all();
+        assert!(t.in_exile("Grizzly Bears") && t.in_exile("Gemrazer"));
+        t.g.untap(coffin);
+        t.settle();
+        t.resolve_all();
+        for card in ["Gemrazer", "Grizzly Bears"] {
+            let back = t.named_on_battlefield(card);
+            assert_eq!(back.len(), 1, "{card}");
+            assert!(t.obj_now(back[0]).tapped, "{card}");
+            assert_eq!(t.counters(back[0], "+1/+1"), 2, "{card}");
+        }
+    }
+}
+
+#[test]
+fn each_card_of_a_merged_permanent_a_replacement_effect_moved_is_followed() {
+    cr!("731.3c");
+    for on_top in [true, false] {
+        // Cosmic Intervention: "If a permanent you control would be put into a graveyard from
+        // the battlefield this turn, exile it instead. Return it to the battlefield under its
+        // owner's control at the beginning of the next end step."
+        let mut t = TestGame::new(2);
+        t.set_step(P0, Step::PrecombatMain);
+        let bears = t.battlefield(P0, "Grizzly Bears");
+        mutate_gemrazer(&mut t, P0, bears, on_top);
+        play(&mut t, "Cosmic Intervention", &[(ManaType::W, 4)], &[]);
+        t.g.destroy(bears, None);
+        t.settle();
+        assert!(t.in_exile("Grizzly Bears") && t.in_exile("Gemrazer"));
+        t.advance_to(P0, Step::End);
+        t.resolve_all();
+        for card in ["Gemrazer", "Grizzly Bears"] {
+            assert_eq!(t.named_on_battlefield(card).len(), 1, "{card}");
+        }
+
+        // Firestorm Phoenix: "If this creature would die, return it to its owner's hand
+        // instead. Until that player's next turn, that player plays with that card revealed in
+        // their hand and can't play it."
+        let mut t = TestGame::new(2);
+        t.set_step(P0, Step::PrecombatMain);
+        let phoenix = t.battlefield(P0, "Firestorm Phoenix");
+        mutate_gemrazer(&mut t, P0, phoenix, on_top);
+        t.g.destroy(phoenix, None);
+        t.settle();
+        assert_eq!(t.hand_size(P0), 2);
+        t.lands(P0, "Taiga", 7);
+        for card in t.g.player(P0).hand.clone() {
+            let name = t.obj(card).chars.name.clone();
+            assert!(reveal::is_revealed(&t.g, card), "{name}");
+            assert!(t.cast(P0, card).try_go().is_err(), "{name}");
+        }
+        t.advance_to(P1, Step::End);
+        t.advance_to(P0, Step::PrecombatMain);
+        for card in t.g.player(P0).hand.clone() {
+            assert!(!reveal::is_revealed(&t.g, card));
+        }
+    }
+}
+
+#[test]
+fn each_card_of_a_merged_creature_exiled_to_cast_a_permanent_is_exiled_with_it() {
+    cr!("607.2q", "731.3c");
+    // Fear of Abduction: "As an additional cost to cast this spell, exile a creature you
+    // control." / "When this creature leaves the battlefield, put each card exiled with it into
+    // its owner's hand."
+    for on_top in [true, false] {
+        let mut t = TestGame::new(2);
+        t.set_step(P0, Step::PrecombatMain);
+        let bears = t.battlefield(P0, "Grizzly Bears");
+        mutate_gemrazer(&mut t, P0, bears, on_top);
+        t.answer_choose(P0, &[bears.into()]);
+        play(&mut t, "Fear of Abduction", &[(ManaType::W, 6)], &[]);
+        assert!(t.in_exile("Grizzly Bears") && t.in_exile("Gemrazer"));
+        let fear = t.named_on_battlefield("Fear of Abduction")[0];
+        t.g.destroy(fear, None);
+        t.settle();
+        t.resolve_all();
+        assert!(t.in_hand(P0, "Grizzly Bears") && t.in_hand(P0, "Gemrazer"));
+    }
+}
+
+#[test]
+fn a_card_of_a_merged_permanent_taken_at_random_is_that_card_alone() {
+    cr!("731.3");
+    for on_top in [true, false] {
+        // Kefka, Dancing Mad: "At the beginning of your end step, exile a card at random from
+        // each opponent's graveyard."
+        let (mut t, bears) = opposing_gemrazer(on_top);
+        t.battlefield(P0, "Kefka, Dancing Mad");
+        t.g.destroy(bears, None);
+        t.settle();
+        t.advance_to(P0, Step::End);
+        t.resolve_all();
+        assert_eq!(t.g.exile.len(), 1);
+        assert_eq!(t.graveyard_size(P1), 1);
+        // Search for Survivors: "An opponent chooses a card at random in your graveyard. If it's
+        // a creature card, put it onto the battlefield."
+        let mut t = TestGame::new(2);
+        t.set_step(P0, Step::PrecombatMain);
+        let bears = t.battlefield(P0, "Grizzly Bears");
+        mutate_gemrazer(&mut t, P0, bears, on_top);
+        t.g.destroy(bears, None);
+        t.settle();
+        play(
+            &mut t,
+            "Search for Survivors",
+            &[(ManaType::C, 2), (ManaType::R, 1)],
+            &[],
+        );
+        assert_eq!(t.g.battlefield.len(), 1);
+        // The other card and Search for Survivors.
+        assert_eq!(t.graveyard_size(P0), 2);
+    }
+}
+
+#[test]
+fn each_card_of_an_airbent_merged_creature_may_be_cast() {
+    cr!("701.65a", "731.3c");
+    for on_top in [true, false] {
+        let mut t = TestGame::new(2);
+        t.set_step(P0, Step::PrecombatMain);
+        let bears = t.battlefield(P0, "Grizzly Bears");
+        mutate_gemrazer(&mut t, P0, bears, on_top);
+        let mana = [(ManaType::C, 2), (ManaType::W, 1)];
+        play(&mut t, "Airbending Lesson", &mana, &[bears.into()]);
+        for card in ["Gemrazer", "Grizzly Bears"] {
+            let exiled = t.g.find_in_zone(Zone::Exile, card)[0];
+            t.g.players[0].mana_pool.add_type(ManaType::C, 2);
+            t.g.turn.priority = Some(P0);
+            t.cast(P0, exiled)
+                .method(CastMethod::Alternative(AIRBEND_METHOD))
+                .go();
+            t.resolve_all();
+            assert_eq!(t.named_on_battlefield(card).len(), 1, "{card}");
+        }
     }
 }

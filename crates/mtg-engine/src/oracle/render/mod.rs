@@ -55,6 +55,7 @@ mod history_values;
 mod joined_lines;
 mod keywords;
 mod last_exiled_terms;
+mod libraries_7;
 mod library_top;
 mod life_for_each;
 mod linked_terms;
@@ -80,6 +81,7 @@ mod play_terms;
 pub(crate) mod players;
 mod power_becomes;
 mod procedures;
+mod question_terms;
 mod remembered_groups;
 mod replacement_terms;
 mod results_5;
@@ -94,6 +96,7 @@ mod target_conditions;
 mod this_turn;
 pub(crate) mod to_player;
 mod token_copies;
+mod trek_terms;
 mod trigger_causes;
 mod triggers;
 mod triggers_memory;
@@ -247,6 +250,7 @@ fn render_abilities_with(abilities: &[Ability], info: &FaceInfo, static_if: bool
             .or_else(|| r.exactly_one_static(&abilities[i..]))
             .or_else(|| r.cast_or_activate_group(&abilities[i..]))
             .or_else(|| r.once_each_turn_zones_group(&abilities[i..]))
+            .or_else(|| r.once_each_turn_outside_or_graveyard(&abilities[i..]))
             .or_else(|| r.battlefield_or_graveyard_group(&abilities[i..]))
             .or_else(|| r.ignore_this_effect_group(&abilities[i..]))
             .or_else(|| r.cast_rules_line(&abilities[i..]))
@@ -1035,6 +1039,10 @@ pub struct Renderer<'a> {
     pub(crate) play_terms: Option<PlayTerms>,
     /// An earlier instruction of the sequence being rendered exiled objects.
     pub(crate) after_exile: bool,
+    /// An earlier instruction had each player reveal the top card of their library.
+    pub(crate) tops_revealed: bool,
+    /// An earlier instruction drew cards, after the latest one that revealed cards.
+    pub(crate) drew_since_reveal: bool,
     /// Rendering a permission given "during any turn [something happened]": the card
     /// leaves its usual duration ("for as long as it remains exiled") unsaid.
     pub(crate) any_turn_permission: bool,
@@ -1209,6 +1217,8 @@ impl<'a> Renderer<'a> {
             plural_vars: Vec::new(),
             play_terms: None,
             after_exile: false,
+            tops_revealed: false,
+            drew_since_reveal: false,
             any_turn_permission: false,
             opt_in_vars: Vec::new(),
             this_way: Vec::new(),
@@ -1356,6 +1366,8 @@ impl<'a> Renderer<'a> {
         self.outer_vars.clear();
         self.it_done = None;
         self.milled = false;
+        self.tops_revealed = false;
+        self.drew_since_reveal = false;
         self.removed_kind = None;
         self.plural_vars.clear();
         self.target_vars.clear();

@@ -57,6 +57,10 @@ pub struct EndState {
     /// they leave the game together once all of them have lost (CR 800.4a).
     #[serde(default)]
     pub leaving: Vec<PlayerId>,
+    /// Players who had left before this game began: a game restarted, or a subgame started,
+    /// after they left (CR 728.1, 730.1). They never played it, so they haven't lost it.
+    #[serde(default)]
+    pub never_played: BTreeSet<PlayerId>,
     /// While what's done instead of parts of an event is done: the players who lose the game
     /// in it, once all of it is ([`Game::losing_last`]), with the record in the replacement
     /// log of the part they lose instead of.
@@ -80,6 +84,15 @@ impl Losses {
     pub(crate) fn leave_instructions(&self) -> bool {
         !self.after.is_empty()
     }
+}
+
+/// The players who have lost the game being played: not those who lost the game it was
+/// restarted from, which is another game (CR 728.1; "any player who left the game before it
+/// was restarted with Karn's ability won't be involved in the new game", Karn Liberated's
+/// ruling), or, in a subgame, the main one.
+pub(crate) fn players_who_lost(g: &Game) -> usize {
+    let lost = |p: &&crate::game::Player| p.has_lost && !g.end.never_played.contains(&p.id);
+    g.players.iter().filter(lost).count()
 }
 
 impl Game {
@@ -365,6 +378,8 @@ impl Game {
         if leaving.is_empty() {
             return;
         }
+        // CR 800.4a, 800.4i: they leave together, so each had what they had before any did.
+        crate::multiplayer::departed::note(self, &leaving);
         let teams: BTreeSet<u8> = self
             .players_in_game()
             .iter()
@@ -523,6 +538,7 @@ impl Game {
             self.draw_game();
             return;
         }
+        crate::multiplayer::departed::note(self, &all);
         for &p in &all {
             self.end.drew.insert(p);
             self.log(|_g| format!("the game is a draw for {p}"));

@@ -93,7 +93,7 @@ fn feather_exiles_the_spell_and_returns_it_at_the_end_step() {
 
 #[test]
 fn forgers_foundry_exiles_the_spell_its_mana_paid_for() {
-    cr!("106.6", "608.2n", "607.2a");
+    cr!("106.6", "608.2n", "607.2b");
     assert_supported(&["Forger's Foundry"]);
     let mut t = TestGame::new(2);
     let ff = t.battlefield(P0, "Forger's Foundry");

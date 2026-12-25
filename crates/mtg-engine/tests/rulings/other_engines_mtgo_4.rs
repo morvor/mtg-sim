@@ -4,12 +4,13 @@
 use crate::r_p081_common::{player_counters, tapped};
 use crate::r_p108_common::{obj, put_counters};
 use crate::r_p144_common::on_top;
-use crate::r_p163_common::shuffles;
+use crate::r_p163_common::{reveals, shuffles};
 use crate::r_s01_common::{
     asked_since, attack_with, creatures, supported, tapped_lands, tokens, with_subtype,
 };
 use crate::r_s02_common::{can_activate, can_cast, create_token, destroy, target_candidates};
 use crate::r_s06_common::{activate_containing, attached_to, has_kw};
+use crate::r_s21_common::legal_blocks;
 use crate::r_s25_common::{cast_new, spell_copies, targets_of};
 use mtg_engine::decision::Action;
 use mtg_engine::decision::Answer;
@@ -42,7 +43,7 @@ fn ready(t: &mut TestGame, id: ObjectId) {
 
 #[test]
 fn a_modal_spell_must_target_the_flagbearer_too() {
-    cr!("601.2c", "700.2", "702.47a");
+    cr!("601.2c", "700.2c", "702.47a");
     ruling!(
         "Psychic Puppetry",
         "You choose all targets for the spell after revealing cards you want to splice, including any targets required by the text of any of those cards."
@@ -59,6 +60,14 @@ fn a_modal_spell_must_target_the_flagbearer_too() {
     // The Bears can't be the target: the answer isn't legal, so the Honor Guard is.
     let spell = t.cast(P0, charm).modes(&[0]).targets(&[obj(bears)]).go();
     assert_eq!(targets_of(&t, spell), [obj(guard)]);
+    // The Honor Guard can't be the target of the second mode, "Destroy target enchantment."
+    let mut t = game();
+    t.battlefield(P1, "Coalition Honor Guard");
+    let anthem = t.battlefield(P1, "Glorious Anthem");
+    let charm = t.hand(P0, "Thraben Charm");
+    t.lands(P0, "Plains", 2);
+    let spell = t.cast(P0, charm).modes(&[1]).targets(&[obj(anthem)]).go();
+    assert_eq!(targets_of(&t, spell), [obj(anthem)]);
     // So must a spell without targets of its own that gets one from a spliced card.
     let mut t = game();
     let guard = t.battlefield(P1, "Coalition Honor Guard");
@@ -75,12 +84,24 @@ fn a_modal_spell_must_target_the_flagbearer_too() {
 fn a_bronzehide_lion_with_nothing_to_enchant_stays_in_the_graveyard() {
     cr!("303.4g", "303.4f");
     supported("Bronzehide Lion");
-    let mut t = game();
-    let lion = t.battlefield(P0, "Bronzehide Lion");
-    t.battlefield(P1, "Grizzly Bears");
-    destroy(&mut t, lion);
-    t.resolve_all();
-    assert_eq!(t.zone(lion), Zone::Graveyard(P0));
+    // It returns as an Aura with "enchant creature you control".
+    for host in [true, false] {
+        let mut t = game();
+        let lion = t.battlefield(P0, "Bronzehide Lion");
+        t.battlefield(P1, "Grizzly Bears");
+        let giant = host.then(|| t.battlefield(P0, "Hill Giant"));
+        destroy(&mut t, lion);
+        let card = t.g.current(lion);
+        assert_eq!(t.stack_len(), 1);
+        t.resolve_all();
+        if let Some(giant) = giant {
+            assert_eq!(attached_to(&t, lion), Some(obj(giant)));
+        } else {
+            // It stayed there all along: a card that had returned would be a new object.
+            assert_eq!(t.zone(lion), Zone::Graveyard(P0));
+            assert_eq!(t.g.current(lion), card);
+        }
+    }
 }
 
 #[test]
@@ -196,6 +217,9 @@ fn containment_priest_lets_kaito_enter_by_ninjutsu() {
     assert!(t.on_battlefield(kaito));
     assert_eq!(t.counters(kaito, "loyalty"), 4);
     assert!(t.obj_now(kaito).is(CardType::Creature));
+    // A card that is a creature as it enters is exiled instead.
+    let giant = t.enter(P0, "Hill Giant");
+    assert_eq!(t.zone(giant), Zone::Exile);
 }
 
 #[test]
@@ -278,22 +302,35 @@ fn hallowed_moonlight_and_mistcaller_exile_what_living_death_returns() {
     cr!("614.1a", "614.6");
     supported("Hallowed Moonlight");
     supported("Mistcaller");
-    supported("Living Death");
-    for moonlight in [true, false] {
-        let mut t = game();
-        let bear = t.graveyard(P0, "Grizzly Bears");
-        let giant = t.graveyard(P1, "Hill Giant");
-        if moonlight {
-            cast_new(&mut t, P1, "Hallowed Moonlight", &[]);
-        } else {
-            let caller = t.battlefield(P1, "Mistcaller");
-            activate_containing(&mut t, P1, caller, "Sacrifice").unwrap();
+    for spell in ["Living Death", "Living End"] {
+        supported(spell);
+        for stopper in ["Hallowed Moonlight", "Mistcaller", "neither"] {
+            let mut t = game();
+            let bear = t.graveyard(P0, "Grizzly Bears");
+            let giant = t.graveyard(P1, "Hill Giant");
+            if stopper == "Hallowed Moonlight" {
+                cast_new(&mut t, P1, stopper, &[]);
+            } else if stopper == "Mistcaller" {
+                let caller = t.battlefield(P1, stopper);
+                activate_containing(&mut t, P1, caller, "Sacrifice").unwrap();
+            }
+            t.resolve_all();
+            // Living End has no mana cost: cast without paying it, as suspend has it cast.
+            let card = t.hand(P0, spell);
+            let turn = mtg_engine::ability::Duration::EndOfTurn;
+            mtg_engine::casting::grant_play_permission(&mut t.g, P0, vec![card], turn, true, None);
+            t.cast(P0, card).method(CastMethod::Free).go();
+            t.resolve_all();
+            let back = stopper == "neither";
+            let zone = if back { Zone::Battlefield } else { Zone::Exile };
+            assert_eq!(
+                (t.zone(bear), t.zone(giant)),
+                (zone, zone),
+                "{spell}, {stopper}"
+            );
+            let n = usize::from(back);
+            assert_eq!((creatures(&t, P0).len(), creatures(&t, P1).len()), (n, n));
         }
-        t.resolve_all();
-        cast_new(&mut t, P0, "Living Death", &[]);
-        t.resolve_all();
-        assert_eq!((t.zone(bear), t.zone(giant)), (Zone::Exile, Zone::Exile));
-        assert!(creatures(&t, P0).is_empty() && creatures(&t, P1).is_empty());
     }
 }
 
@@ -347,7 +384,7 @@ fn lyzolda_looks_at_the_sacrificed_creatures_colors() {
 
 #[test]
 fn cumulative_upkeep_without_counters_costs_nothing() {
-    cr!("702.24a", "118.5", "122.1");
+    cr!("702.24a", "118.5");
     supported("Solemnity");
     supported("Mystic Remora");
     let mut t = TestGame::new(2);
@@ -388,11 +425,13 @@ fn hei_bai_reveals_the_whole_library_when_there_is_no_shrine() {
     supported("Hei Bai, Forest Guardian");
     let mut t = game();
     on_top(&mut t, P0, &["Forest", "Hill Giant", "Shock"]);
-    let library = t.library_size(P0);
+    let mut library = t.g.player(P0).library.clone();
     t.answer_yes(P0, true);
     t.enter(P0, "Hei Bai, Forest Guardian");
     t.resolve_all();
-    assert_eq!(t.library_size(P0), library);
+    assert_eq!(t.library_size(P0), library.len());
+    library.reverse();
+    assert_eq!(reveals(&t, P0), library, "every card, from the top");
     assert_eq!(shuffles(&t, P0), 1);
     assert_eq!(t.g.permanents().filter(|o| o.controller == P0).count(), 1);
 }
@@ -417,6 +456,26 @@ fn a_tidebinder_phasing_out_gives_the_abilities_back() {
     assert!(!can_activate(&mut t, P1, wizard));
     mtg_engine::keyword_impls::phase_out(&mut t.g, vec![tide]);
     t.settle();
+    assert!(can_activate(&mut t, P1, wizard));
+    // The effect has ended: it doesn't begin again.
+    mtg_engine::keyword_impls::phase_in(&mut t.g, tide);
+    t.settle();
+    assert!(can_activate(&mut t, P1, wizard));
+    // Phased out before its ability resolves: the duration never starts.
+    let mut t = game();
+    let wizard = t.battlefield(P1, "Prodigal Sorcerer");
+    ready(&mut t, wizard);
+    t.answer_targets(P1, &[pl(P0)]);
+    activate_containing(&mut t, P1, wizard, "1 damage").unwrap();
+    let ability = *t.g.stack.last().unwrap();
+    t.answer_targets(P0, &[obj(ability)]);
+    let tide = t.enter(P0, "Tishana's Tidebinder");
+    t.settle();
+    assert_eq!(t.stack_len(), 2);
+    mtg_engine::keyword_impls::phase_out(&mut t.g, vec![tide]);
+    t.resolve_all();
+    assert_eq!(t.life(P0), 20);
+    t.g.objects[wizard.0 as usize].tapped = false;
     assert!(can_activate(&mut t, P1, wizard));
 }
 
@@ -446,16 +505,23 @@ fn a_soul_cauldron_gives_dryad_arbors_mana_ability() {
 
 #[test]
 fn a_vigilant_civil_servant_cant_tap_itself() {
-    cr!("508.1f", "608.2d");
+    cr!("702.20b", "608.2d");
     supported("Civil Servant");
-    let mut t = game();
-    let servant = t.battlefield(P0, "Civil Servant");
-    t.battlefield(P0, "Always Watching");
-    t.answer_yes(P0, true);
-    attack_with(&mut t, &[(servant, pl(P1))]);
-    t.resolve_all();
-    assert!(!tapped(&t, servant));
-    assert!(!has_kw(&t, servant, KeywordKind::Lifelink));
+    // "You may tap another untapped Citizen you control. If you do, this creature gets +1/+0 and
+    // gains lifelink until end of turn."
+    for another in [true, false] {
+        let mut t = game();
+        let servant = t.battlefield(P0, "Civil Servant");
+        let other = another.then(|| t.battlefield(P0, "Civil Servant"));
+        t.battlefield(P0, "Always Watching");
+        t.answer_yes(P0, true);
+        attack_with(&mut t, &[(servant, pl(P1))]);
+        t.resolve_all();
+        assert!(!tapped(&t, servant));
+        assert!(other.is_none_or(|o| tapped(&t, o)));
+        assert_eq!(has_kw(&t, servant, KeywordKind::Lifelink), another);
+        assert_eq!(t.pt(servant), (3 + another as i32, 4));
+    }
 }
 
 #[test]
@@ -499,25 +565,34 @@ fn a_harmonize_creature_isnt_tapped_for_mana_too() {
 fn an_opposition_agents_controller_may_fail_to_find() {
     cr!("701.23b", "724.5");
     supported("Opposition Agent");
-    let mut t = game();
-    t.battlefield(P1, "Opposition Agent");
-    on_top(&mut t, P0, &["Forest"]);
-    t.answer_choose(P1, &[]);
-    cast_new(&mut t, P0, "Rampant Growth", &[]);
-    let from = t.asked().len();
-    t.resolve_all();
-    let asked = asked_since(&t, from);
-    // The question is P0's, answered by P1 (the empty choice above; by default the Forest
-    // would be found).
-    assert!(asked
-        .iter()
-        .any(|(p, d)| *p == P0 && matches!(d, Decision::ChooseEntities { min: 0, .. })));
-    // The Forest is still in the library: nothing was found, so nothing was exiled.
-    assert!(t.g.players[0]
-        .library
-        .iter()
-        .any(|&o| t.obj(o).chars.name == "Forest"));
-    assert!(t.g.exile.is_empty());
+    supported("Mindslaver");
+    for slaver in [false, true] {
+        let mut t = game();
+        if slaver {
+            // P1 controls P0 during P0's next turn.
+            t.set_step(P1, Step::PrecombatMain);
+            let slaver = t.battlefield(P1, "Mindslaver");
+            t.lands(P1, "Island", 4);
+            t.activate(P1, slaver, 0, &[pl(P0)]).unwrap();
+            t.resolve_all();
+            t.advance_to(P0, Step::PrecombatMain);
+        } else {
+            t.battlefield(P1, "Opposition Agent");
+        }
+        let forest = on_top(&mut t, P0, &["Forest"])[0];
+        t.answer_choose(P1, &[]);
+        cast_new(&mut t, P0, "Rampant Growth", &[]);
+        let from = t.asked().len();
+        t.resolve_all();
+        let asked = asked_since(&t, from);
+        // The question is P0's, answered by P1 (the empty choice above; by default the Forest
+        // would be found).
+        assert!(asked
+            .iter()
+            .any(|(p, d)| *p == P0 && matches!(d, Decision::ChooseEntities { min: 0, .. })));
+        // The Forest is still in the library: nothing was found.
+        assert_eq!(t.zone(forest), Zone::Library(P0));
+    }
 }
 
 #[test]
@@ -566,7 +641,7 @@ fn a_split_card_has_the_name_of_either_half() {
 
 #[test]
 fn demonic_stench_shrinks_every_creature_that_blocked() {
-    cr!("509.1g", "608.2h");
+    cr!("509.1g", "608.2i");
     supported("Hezrou");
     let mut t = game_of(3);
     let one = t.battlefield(P0, "Hill Giant");
@@ -600,29 +675,33 @@ fn demonic_stench_shrinks_every_creature_that_blocked() {
 
 #[test]
 fn an_ozolith_destroyed_in_response_moves_no_counters() {
-    cr!("122.5", "608.2h");
+    cr!("122.5");
     ruling!(
         "The Ozolith",
         "leaves the battlefield after the last ability triggers but before it resolves, you can't move any counters from it"
     );
     supported("The Ozolith");
-    let mut t = game();
-    let ozolith = t.battlefield(P0, "The Ozolith");
-    put_counters(&mut t, ozolith, "+1/+1", 3);
-    let bear = t.battlefield(P0, "Grizzly Bears");
-    t.answer_targets(P0, &[obj(bear)]);
-    t.advance_to(P0, Step::BeginningOfCombat);
-    t.settle();
-    assert_eq!(t.stack_len(), 1);
-    destroy(&mut t, ozolith);
-    t.answer_yes(P0, true);
-    t.resolve_all();
-    assert_eq!(t.counters(bear, "+1/+1"), 0);
+    for destroyed in [true, false] {
+        let mut t = game();
+        let ozolith = t.battlefield(P0, "The Ozolith");
+        put_counters(&mut t, ozolith, "+1/+1", 3);
+        let bear = t.battlefield(P0, "Grizzly Bears");
+        t.answer_targets(P0, &[obj(bear)]);
+        t.advance_to(P0, Step::BeginningOfCombat);
+        t.settle();
+        assert_eq!(t.stack_len(), 1);
+        if destroyed {
+            destroy(&mut t, ozolith);
+        }
+        t.answer_yes(P0, true);
+        t.resolve_all();
+        assert_eq!(t.counters(bear, "+1/+1"), if destroyed { 0 } else { 3 });
+    }
 }
 
 #[test]
 fn a_grave_reaver_that_left_still_returns_a_creature() {
-    cr!("113.7a", "608.2c");
+    cr!("113.7a", "400.7e");
     supported("Colossal Grave-Reaver");
     let mut t = game();
     let milled = on_top(&mut t, P0, &["Hill Giant", "Forest", "Shock"]);
@@ -648,6 +727,8 @@ fn out_of_the_tombs_without_a_creature_card_loses_the_game() {
             t.g.move_object(c, Zone::Exile, MoveCause::Effect, None);
         }
         t.g.draw_cards(P0, 1);
+        // The effect says so: it isn't the loss state-based actions have for an empty library.
+        assert_eq!(t.has_lost(P0), !creature);
         t.settle();
         assert_eq!(t.has_lost(P0), !creature);
         assert!(card.is_none_or(|c| t.on_battlefield(c)));
@@ -655,26 +736,32 @@ fn out_of_the_tombs_without_a_creature_card_loses_the_game() {
 }
 
 #[test]
-fn two_halves_of_a_legend_that_both_die_need_no_choice() {
+fn two_halves_of_a_legend_can_both_die_as_the_legend_rule_applies() {
     cr!("704.3", "704.5f", "704.5j");
     supported("Saw in Half");
-    // Isamaru's halves are 1/1; under Engineered Plague naming Dog both are 0/0 as the legend
-    // rule would apply.
-    let mut t = game();
-    let dog = t.battlefield(P1, "Isamaru, Hound of Konda");
-    crate::r_s24_common::choose_creature_type(&mut t, P0, "Dog");
-    t.enter(P0, "Engineered Plague");
-    t.settle();
-    assert_eq!(t.pt(dog), (1, 1));
-    cast_new(&mut t, P0, "Saw in Half", &[obj(dog)]);
-    t.resolve_all();
-    let created =
-        t.g.turn_events
-            .iter()
-            .filter(|e| matches!(e, Event::TokenCreated { .. }))
-            .count();
-    assert_eq!(created, 2);
-    assert!(creatures(&t, P1).is_empty());
+    // Isamaru's halves are 1/1, and the legend rule leaves one. Under Engineered Plague naming
+    // Dog both are 0/0 as well, and none is left.
+    for (plague, left) in [(false, 1), (true, 0)] {
+        let mut t = game();
+        let dog = t.battlefield(P1, "Isamaru, Hound of Konda");
+        if plague {
+            crate::r_s24_common::choose_creature_type(&mut t, P0, "Dog");
+            t.enter(P0, "Engineered Plague");
+            t.settle();
+            assert_eq!(t.pt(dog), (1, 1));
+        }
+        cast_new(&mut t, P0, "Saw in Half", &[obj(dog)]);
+        t.resolve_all();
+        let created =
+            t.g.turn_events
+                .iter()
+                .filter(|e| matches!(e, Event::TokenCreated { .. }))
+                .count();
+        assert_eq!(created, 2);
+        assert_eq!(creatures(&t, P1).len(), left);
+        // The game goes on.
+        t.advance_to(P1, Step::Upkeep);
+    }
 }
 
 #[test]
@@ -729,6 +816,7 @@ fn death_kiss_doubles_the_attackers_power() {
 #[test]
 fn doorkeeper_thrull_doesnt_stop_leaving_the_graveyard() {
     cr!("603.2", "603.10a");
+    interp!("ability-triggered-cause-is-the-event");
     supported("Doorkeeper Thrull");
     let mut t = game();
     t.battlefield(P1, "Doorkeeper Thrull");
@@ -788,6 +876,14 @@ fn amulet_of_safekeeping_taxes_every_storm_copy() {
         3,
         "Grapeshot, its storm ability and the Amulet's"
     );
+    t.resolve();
+    t.resolve();
+    // Both copies, each with an Amulet trigger of its own.
+    assert_eq!((spell_copies(&t).len(), t.stack_len()), (2, 5));
+    t.resolve();
+    t.resolve();
+    // The copy that wasn't paid for is countered, not Grapeshot.
+    assert_eq!((spell_copies(&t).len(), t.stack_len()), (1, 2));
     t.resolve_all();
     assert!(spell_copies(&t).is_empty());
     assert_eq!(t.life(P1), 18);
@@ -797,19 +893,24 @@ fn amulet_of_safekeeping_taxes_every_storm_copy() {
 fn reverent_silence_for_six_life() {
     cr!("118.9");
     supported("Reverent Silence");
+    // "If you control a Forest, rather than pay this spell's mana cost, you may have each other
+    // player gain 6 life." Neither land pays {3}{G}.
     let mut t = game_of(3);
     let card = t.hand(P0, "Reverent Silence");
     let enchantment = t.battlefield(P1, "Glorious Anthem");
-    assert!(!can_cast(&mut t, P0, card, CastMethod::Alternative(0)));
-    t.lands(P0, "Forest", 1);
-    t.g.turn.priority = Some(P0);
-    t.g.recompute();
-    let cast =
+    let casts = |land: &str, t: &mut TestGame| {
+        t.lands(P0, land, 1);
+        t.g.turn.priority = Some(P0);
+        t.g.recompute();
         t.g.legal_actions(P0)
             .into_iter()
-            .find(|a| matches!(a, Action::Cast { card: c, .. } if *c == card))
-            .expect("the alternative cost");
-    t.g.take_action(P0, cast);
+            .filter(|a| matches!(a, Action::Cast { card: c, .. } if *c == card))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(casts("Plains", &mut t).len(), 0);
+    let mut casts = casts("Forest", &mut t);
+    assert_eq!(casts.len(), 1);
+    t.g.take_action(P0, casts.remove(0));
     t.resolve_all();
     assert_eq!((t.life(P0), t.life(P1), t.life(P2)), (20, 26, 26));
     assert!(!t.on_battlefield(enchantment));
@@ -912,7 +1013,7 @@ fn treasures_are_equipment_under_gemcutter_buccaneer() {
 
 #[test]
 fn ledger_shredder_counts_each_players_spells_alone() {
-    cr!("603.2", "701.50a");
+    cr!("603.2");
     supported("Ledger Shredder");
     let mut t = game();
     t.battlefield(P0, "Ledger Shredder");
@@ -927,6 +1028,10 @@ fn ledger_shredder_counts_each_players_spells_alone() {
     cast_new(&mut t, P1, "Shock", &[pl(P0)]);
     t.settle();
     assert_eq!(t.stack_len(), 2);
+    t.resolve_all();
+    cast_new(&mut t, P0, "Ornithopter", &[]);
+    t.settle();
+    assert_eq!(t.stack_len(), 2, "the turn's fourth spell, but P0's second");
 }
 
 #[test]
@@ -1103,7 +1208,7 @@ fn bosium_strip_casts_either_half_of_a_split_card() {
 
 #[test]
 fn sacred_ground_returns_a_land_an_opponent_had_you_sacrifice() {
-    cr!("603.10a", "701.21a");
+    cr!("603.2", "701.21a");
     supported("Sacred Ground");
     supported("Smallpox");
     for caster in [P0, P1] {
@@ -1122,7 +1227,7 @@ fn sacred_ground_returns_a_land_an_opponent_had_you_sacrifice() {
 
 #[test]
 fn loki_copies_only_his_controllers_next_small_spell() {
-    cr!("603.7a", "707.10");
+    cr!("603.7e", "707.10");
     supported("Loki Laufeyson");
     let mut t = game();
     let loki = t.battlefield(P0, "Loki Laufeyson");
@@ -1144,6 +1249,10 @@ fn loki_copies_only_his_controllers_next_small_spell() {
     assert_eq!(t.stack_len(), 2);
     t.resolve_all();
     assert_eq!((t.life(P0), t.life(P1)), (18, 20 - 5 - 4));
+    // "When you next cast": the one after it isn't copied.
+    cast_new(&mut t, P0, "Shock", &[pl(P1)]);
+    t.settle();
+    assert_eq!(t.stack_len(), 1);
 }
 
 #[test]
@@ -1167,13 +1276,21 @@ fn the_mindskinner_prevents_only_your_sources_damage() {
 fn a_player_may_leave_the_emberwilde_djinn_where_it_is() {
     cr!("608.2d", "118.12");
     supported("Emberwilde Djinn");
-    let mut t = game();
-    let djinn = t.battlefield(P0, "Emberwilde Djinn");
-    t.answer_yes(P1, false);
-    t.advance_to(P1, Step::Upkeep);
-    t.settle();
-    t.resolve_all();
-    assert_eq!((t.obj_now(djinn).controller, t.life(P1)), (P0, 20));
+    // "At the beginning of each player's upkeep, that player may pay {R}{R} or 2 life. If the
+    // player does, they gain control of this creature."
+    for (pays, controller, life) in [(true, P1, 18), (false, P0, 20)] {
+        let mut t = game();
+        let djinn = t.battlefield(P0, "Emberwilde Djinn");
+        t.advance_to(P1, Step::Upkeep);
+        t.settle();
+        assert_eq!(t.stack_len(), 1);
+        t.answer_yes(P1, pays);
+        t.resolve_all();
+        assert_eq!(
+            (t.obj_now(djinn).controller, t.life(P1)),
+            (controller, life)
+        );
+    }
 }
 
 #[test]
@@ -1184,6 +1301,14 @@ fn an_emperor_of_bones_returns_only_what_it_exiled_itself() {
     let mut t = game();
     let emperor = t.battlefield(P0, "Emperor of Bones");
     let cauldron = t.battlefield(P0, "Agatha's Soul Cauldron");
+    let bears = t.graveyard(P1, "Grizzly Bears");
+    // The Emperor exiles the Bears at the beginning of combat, then the Cauldron the Giant.
+    t.answer_targets(P0, &[obj(bears)]);
+    t.advance_to(P0, Step::BeginningOfCombat);
+    t.settle();
+    t.resolve_all();
+    assert_eq!(t.zone(bears), Zone::Exile);
+    t.advance_to(P0, Step::PostcombatMain);
     let giant = t.graveyard(P1, "Hill Giant");
     t.answer_targets(P0, &[obj(giant)]);
     t.answer_targets(P0, &[obj(emperor)]);
@@ -1191,6 +1316,8 @@ fn an_emperor_of_bones_returns_only_what_it_exiled_itself() {
     t.resolve_all();
     assert_eq!(t.counters(emperor, "+1/+1"), 1);
     assert_eq!(t.zone(giant), Zone::Exile);
+    assert!(t.on_battlefield(bears));
+    assert_eq!(t.obj_now(bears).controller, P0);
 }
 
 #[test]
@@ -1235,13 +1362,15 @@ fn a_badgermole_cub_adds_mana_for_loots_exhaust_ability() {
     crate::r_p022_common::choose_color(&mut t, P0, Color::Red);
     activate_containing(&mut t, P0, loot, "Add three mana").unwrap();
     t.settle();
-    let pool = &t.g.player(P0).mana_pool;
-    assert_eq!(pool.total(), 4);
+    assert_eq!(t.g.player(P0).mana_pool.total(), 4);
+    // Only once: untapped, and with {G} for the cost, Loot can't do so again.
+    t.g.untap(loot);
+    assert!(activate_containing(&mut t, P0, loot, "Add three mana").is_err());
 }
 
 #[test]
 fn an_etched_slith_can_take_an_opponents_energy() {
-    cr!("122.1", "107.14", "603.12");
+    cr!("107.14", "115.1d", "603.12");
     supported("Etched Slith");
     let mut t = game();
     let slith = t.battlefield(P0, "Etched Slith");
@@ -1275,7 +1404,7 @@ fn the_kami_of_jealous_thirst_is_free_after_three_draws() {
 
 #[test]
 fn cease_exiles_from_one_graveyard() {
-    cr!("601.2c", "115.1");
+    cr!("601.2c");
     supported("Cease // Desist");
     let mut t = game();
     let one = t.graveyard(P1, "Shock");
@@ -1307,7 +1436,7 @@ fn cease_exiles_from_one_graveyard() {
 
 #[test]
 fn settle_the_wreckages_lands_enter_tapped() {
-    cr!("614.1d", "701.23a");
+    cr!("110.5b", "701.23a");
     supported("Settle the Wreckage");
     let mut t = game();
     let a = t.battlefield(P0, "Grizzly Bears");
@@ -1365,13 +1494,23 @@ fn you_order_the_cards_portent_shows_you_of_an_opponent() {
     let top = on_top(&mut t, P1, &["Forest", "Shock", "Hill Giant"]);
     let from = t.asked().len();
     t.answer_yes(P0, false);
+    t.answer(P0, DecisionKind::Order, Answer::Indices(vec![2, 0, 1]));
     cast_new(&mut t, P0, "Portent", &[pl(P1)]);
     t.resolve_all();
     assert!(asked_since(&t, from).iter().all(|(p, _)| *p == P0));
     assert!(asked_since(&t, from)
         .iter()
         .any(|(_, d)| matches!(d, Decision::Order { .. })));
-    assert!(top.iter().all(|c| t.zone(*c) == Zone::Library(P1)));
+    // P1's library, from the top: the Giant, the Forest, Shock.
+    let now: Vec<ObjectId> =
+        t.g.player(P1)
+            .library
+            .iter()
+            .rev()
+            .take(3)
+            .copied()
+            .collect();
+    assert_eq!(now, [2, 0, 1].map(|i: usize| t.g.current(top[i])));
 }
 
 #[test]
@@ -1384,6 +1523,10 @@ fn every_creature_able_to_block_shinen_must() {
     let tapped_one = t.battlefield(P1, "Hill Giant");
     t.g.objects[tapped_one.0 as usize].tapped = true;
     attack_with(&mut t, &[(shinen, pl(P1))]);
+    let all: Vec<_> = blockers.iter().map(|b| (*b, shinen)).collect();
+    for n in 0..=3 {
+        assert_eq!(legal_blocks(&mut t, P1, &all[..n]), n == 3, "{n} blockers");
+    }
     t.advance_to(P0, Step::DeclareBlockers);
     let mut blocking = t.g.combat.as_ref().unwrap().blockers_of(shinen);
     blocking.sort();

@@ -37,10 +37,16 @@ fn invalid_commander(problems: &[DeckProblem]) -> bool {
 #[test]
 fn a_planeswalker_that_says_it_can_be_your_commander_can_lead_a_deck() {
     cr!("903.3", "903.3a", "113.6n");
-    compiles("Freyalise, Llanowar's Fury");
-    let freyalise = card("Freyalise, Llanowar's Fury");
-    assert!(can_be_commander(&freyalise, false));
-    assert!(check_commander(&deck(&freyalise, "Forest", 99), &freyalise, &[], false).is_empty());
+    for (name, land) in [
+        ("Freyalise, Llanowar's Fury", "Forest"),
+        ("Tasha, the Witch Queen", "Island"),
+    ] {
+        compiles(name);
+        let walker = card(name);
+        assert!(can_be_commander(&walker, false), "{name}");
+        let problems = check_commander(&deck(&walker, land, 99), &walker, &[], false);
+        assert!(problems.is_empty(), "{name}: {problems:?}");
+    }
     // Another legendary planeswalker can't (outside Brawl).
     let jace = card("Jace Beleren");
     assert!(!can_be_commander(&jace, false));

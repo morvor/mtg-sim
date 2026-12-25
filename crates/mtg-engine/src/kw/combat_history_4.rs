@@ -60,6 +60,12 @@ fn as_a_permanent(g: &Game, id: ObjectId) -> ObjectId {
     cur
 }
 
+/// The player the creature [`EACH_ATTACKER`] is attacking.
+pub fn its_defender(g: &Game, ctx: &Ctx) -> Option<PlayerId> {
+    let attacker = ctx.vars.get(&EACH_ATTACKER)?.first()?.object()?;
+    g.combat.as_ref()?.attack_target(attacker)?.player()
+}
+
 pub struct CombatHistory4;
 
 impl KeywordRules for CombatHistory4 {
@@ -178,18 +184,7 @@ impl KeywordRules for CombatHistory4 {
                 Some(!now && !before)
             }
             CONTROLLED_BY_ITS_DEFENDER => {
-                let attacker = ctx
-                    .vars
-                    .get(&EACH_ATTACKER)
-                    .and_then(|v| v.first())
-                    .and_then(|e| e.object());
-                let defender = attacker.and_then(|a| {
-                    g.combat
-                        .as_ref()
-                        .and_then(|c| c.attack_target(a))
-                        .and_then(|t| t.player())
-                });
-                Some(defender.is_some_and(|p| g.obj(id).controller == p))
+                Some(its_defender(g, ctx).is_some_and(|p| g.obj(id).controller == p))
             }
             ATTACKING_A_PLANESWALKER => Some(
                 ctx.vars

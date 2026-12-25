@@ -39,7 +39,8 @@ pub fn connive(g: &mut Game, obj: ObjectId, n: u32, source: Option<ObjectId>) {
     // Discarded at the same time (CR 701.9a; their owner arranges them in the graveyard, 404.3).
     let cards: Vec<_> = picks.into_iter().map(|c| (p, c)).collect();
     for (new, is_land) in g.discard_together(&cards, source).into_iter().zip(lands) {
-        if new.is_some() && !is_land {
+        // (Undefined characteristics: not a nonland card, CR 701.9c.)
+        if new.is_some_and(|d| !crate::discard_rules::is_undefined(g, d)) && !is_land {
             nonland += 1;
         }
     }

@@ -801,6 +801,7 @@ impl Frames {
             crate::draw_rules::DRAWN_THIS_WAY,
             vars::DAMAGED,
             vars::DAMAGED_PLAYERS,
+            crate::merge::MOVED_AS_ONE,
         ] {
             if !matches!(self.frames.first().map(|f| f.item), Some(Item::Player(_)))
                 || !self.local_vars.contains(&var)
@@ -2851,7 +2852,7 @@ fn record(g: &mut Game, plan: Plan, outcome: Outcome, ctx: &mut Ctx) {
         } => {
             let res: Vec<ObjectId> = outcome.moved.into_iter().flatten().collect();
             // CR 713.8c, 731.3c: a melded or merged permanent became several cards.
-            let mut res = crate::merge::found_all(g, res);
+            let mut res = crate::merge::found_moved(g, res, ctx);
             // What `Game::exec`'s "exile" records after the move: cards looked at and exiled
             // face down stay seen (CR 406.3), the source moved, the cards dug.
             if let Some((what, face_down)) = &exiled {
@@ -2891,11 +2892,7 @@ fn record(g: &mut Game, plan: Plan, outcome: Outcome, ctx: &mut Ctx) {
             ctx.set_var(vars::IT, res.into_iter().map(Entity::Object).collect());
         }
         Plan::Sacrifice { what, chosen } => {
-            let all: Vec<Entity> = outcome
-                .sacrificed
-                .iter()
-                .map(|(_, n)| Entity::Object(*n))
-                .collect();
+            let all: Vec<ObjectId> = outcome.sacrificed.iter().map(|(_, n)| *n).collect();
             let sacrificed: Vec<Entity> = outcome
                 .sacrificed
                 .iter()
@@ -2907,7 +2904,8 @@ fn record(g: &mut Game, plan: Plan, outcome: Outcome, ctx: &mut Ctx) {
                 ctx.set_prev_value(all.len() as i64);
             }
             ctx.prev_happened = !all.is_empty();
-            ctx.set_var(vars::IT, all);
+            let found = crate::merge::found_moved(g, all, ctx);
+            ctx.set_var(vars::IT, found.into_iter().map(Entity::Object).collect());
             if !sacrificed.is_empty() {
                 ctx.set_var(vars::SACRIFICED, sacrificed);
             }
@@ -2915,14 +2913,14 @@ fn record(g: &mut Game, plan: Plan, outcome: Outcome, ctx: &mut Ctx) {
         // As `Game::exec` records a destruction.
         Plan::Destroy { .. } => {
             let res = outcome.destroyed;
-            let new = |v: &[ObjectId]| v.iter().map(|o| Entity::Object(*o)).collect();
-            ctx.prev_affected = new(&res);
+            ctx.prev_affected = res.iter().map(|o| Entity::Object(*o)).collect();
             let lki = res
                 .iter()
                 .filter_map(|o| g.obj(*o).prev)
                 .map(Entity::Object);
             ctx.set_var(crate::kw::value_results::DESTROYED, lki.collect());
-            ctx.set_var(vars::IT, new(&res));
+            let found = crate::merge::found_moved(g, res, ctx);
+            ctx.set_var(vars::IT, found.into_iter().map(Entity::Object).collect());
         }
         // "If you do": as `Game::exec` records attaching.
         Plan::Attach { .. } => ctx.prev_happened = outcome.attached,

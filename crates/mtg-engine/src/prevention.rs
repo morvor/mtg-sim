@@ -184,11 +184,11 @@ pub fn lock_filter(g: &Game, f: &Filter, ctx: &Ctx) -> Filter {
         Filter::DealtDamageThisTurnBy(_) => lock_damage_history(g, f, ctx),
         // "Sources of the color of your choice": the color chosen as the effect was
         // created (CR 609.7b).
-        Filter::ChosenColor => match g.source_choices(ctx).and_then(|c| c.color) {
-            Some(c) => Filter::Color(c),
-            None => Filter::ChosenColor,
-        },
-        other => other.clone(),
+        other => {
+            let mut f = other.clone();
+            crate::choices::lock_filter(g, &mut f, ctx);
+            f
+        }
     }
 }
 

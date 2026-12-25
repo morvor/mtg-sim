@@ -342,7 +342,8 @@ name for one's own.
   `mana_pool` (by type: `W`, `U`, `B`, `R`, `G`, `C`), `hand_count` and the `hand` cards
   the viewer may see, `library_count` and `library_known` (pairs of position from the
   top and card: a revealed top card, or the top card the viewer may look at),
-  `graveyard` (top first), `exile` and `command` (objects the player owns),
+  `graveyard` (top first), `exile` and `command` (objects the player owns), `companion`
+  (the one they revealed, while it's outside the game),
   `lands_played_this_turn`, `land_plays` (4294967295 when the number is unbounded:
   Fastbond's "any number of lands"), `max_hand_size`, `team`, designations
   (`monarch`, `initiative`, `citys_blessing`, `speed`, `ring_tempted`, `ring_bearer`,
@@ -381,7 +382,8 @@ see:
   (CR 406.3).
 * Secret choices ("secretly choose an opponent", "each player secretly chooses a
   number"): until they're revealed, a permanent's `choices` show other players only
-  that the choice was made ("P1 chose secretly"); the player who made it sees it.
+  that the choice was made ("P1 chose secretly"); the player who made it sees it, and
+  so does a player controlling them.
 * A player controlling another player sees what that player can see (CR 724.4).
 * Cards hidden from the viewer have no id in options and events ("a hidden card").
   Cards in a library or hand that a decision offers as options (searching, scrying,
@@ -557,3 +559,14 @@ Compatible additions to version 1:
 * 2026-12-25: Ice Cauldron's `choose_option` (which mana paid an increase of its activation
   cost) comes as its ability is activated too, and the ability on the stack carries
   `notes_mana`, the types of the mana it will note (`["G", "G"]`), as Jeweled Amulet's does.
+* 2026-12-25: a player's view has their revealed `companion` while it's outside the game.
+  The cards revealed as a creature explores, for ripple, learn and Spatial Merging, and as
+  a companion come as events (they weren't told to anybody). Cards revealed from an
+  opening hand stay among the `hand` cards everybody sees until the first turn begins, a
+  spliced card until the spell leaves the stack. The event of a choice made in secret and
+  then revealed (Goblin Game) says what was chosen; it named only the player and the card.
+  Objects chosen in secret (Call to the Void) are named as objects are elsewhere ("P0
+  chose Hill Giant #7"), in that event and in `choices`, and all of them. A player
+  controlling another player sees what that player chose in secret. A choice of two things
+  (Greymond, Avacyn's Stalwart) is shown whole, not by its first alone, and one that found
+  nothing to choose as "nothing".

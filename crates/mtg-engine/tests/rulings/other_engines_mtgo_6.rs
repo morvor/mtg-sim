@@ -4,10 +4,13 @@
 use crate::other_engines_xmage_2::stacked_at;
 use crate::r_p081_common::tapped;
 use crate::r_p119_common::counter_spell;
+use crate::r_p163_common::reveals;
 use crate::r_s01_common::{attack_with, creatures, supported, tapped_lands, tokens, watch};
 use crate::r_s02_common::{create_token, destroy};
+use crate::r_s03_common::choice_candidates;
 use crate::r_s25_common::cast_new;
 use mtg_engine::decision::{Answer, Decision};
+use mtg_engine::events::Event;
 use mtg_engine::keywords::KeywordKind;
 use mtg_engine::object::Zone;
 use mtg_engine::testing::*;
@@ -53,6 +56,7 @@ fn nylea_takes_the_revealed_creature_card() {
             Zone::Graveyard(P0)
         };
         assert_eq!(t.zone(top), to, "{name}");
+        assert_eq!(reveals(&t, P0), [top], "{name}");
     }
 }
 
@@ -136,13 +140,17 @@ fn every_siegebreakers_tokens_are_sacrificed() {
     assert_eq!(tokens(&t, P0).len(), 4);
     // One delayed ability of each.
     assert_eq!(stacked_at(&mut t, P0, Step::End), 2);
+    let made = tokens(&t, P0);
     t.resolve_all();
     assert!(tokens(&t, P0).is_empty());
+    let sacrificed =
+        |e: &&Event| matches!(e, Event::Sacrificed { obj, player: P0 } if made.contains(obj));
+    assert_eq!(t.g.turn_events.iter().filter(sacrificed).count(), 4);
 }
 
 #[test]
 fn commanders_plate_gives_no_protection_without_commanders() {
-    cr!("903.4", "301.5f");
+    cr!("903.4f", "301.5f");
     ruling!(
         "Commander's Plate",
         "If you have no commander, Commander's Plate grants no protection abilities."
@@ -168,7 +176,7 @@ fn commanders_plate_gives_no_protection_without_commanders() {
 
 #[test]
 fn ral_transforms_though_the_spell_was_countered() {
-    cr!("113.7a", "603.3", "705.2");
+    cr!("603.3", "705.3");
     supported("Ral, Monsoon Mage");
     let mut t = game();
     let ral = t.battlefield(P0, "Ral, Monsoon Mage");
@@ -208,13 +216,18 @@ fn experiment_one_regenerates() {
 
 #[test]
 fn secret_tunnel_hides_tokens_too() {
-    cr!("509.1b", "111.1");
+    cr!("509.1b", "111.6");
     supported("Secret Tunnel");
-    for hidden in [false, true] {
+    // Two tokens, and a token with a card that shares its creature type.
+    for (hidden, card) in [(false, false), (true, false), (true, true)] {
         let mut t = game();
         let tunnel = t.battlefield(P0, "Secret Tunnel");
         let a = create_token(&mut t, P0, "Soldier");
-        let b = create_token(&mut t, P0, "Soldier");
+        let b = if card {
+            t.battlefield(P0, "Elite Vanguard")
+        } else {
+            create_token(&mut t, P0, "Soldier")
+        };
         for c in [a, b] {
             t.g.objects[c.0 as usize].summoning_sick = false;
         }
@@ -339,6 +352,14 @@ fn a_controlled_players_karn_finds_nothing_outside_the_game() {
             Zone::Hand(P1)
         };
         assert_eq!(t.zone(ring), at);
+        // Burning Wish: "You may reveal a sorcery card you own from outside the game and ..."
+        let spike = t.custom(P1, (*card("Lava Spike")).clone(), Zone::Outside(P1));
+        t.clear_answers();
+        t.answer_yes(decider, true);
+        t.answer_choose(decider, &[obj(spike)]);
+        cast_new(&mut t, P1, "Burning Wish", &[]);
+        t.resolve_all();
+        assert_eq!(t.zone(spike), at);
     }
 }
 
@@ -359,7 +380,7 @@ fn venom_counts_the_exiled_cards_toughness_not_its_power() {
 
 #[test]
 fn sothera_exiles_the_opponents_creatures_and_returns_one() {
-    cr!("607.2a", "608.2c", "122.6");
+    cr!("607.2a", "608.2c");
     supported("Sothera, the Supervoid");
     let mut t = game_of(3);
     let sothera = t.battlefield(P0, "Sothera, the Supervoid");
@@ -376,8 +397,13 @@ fn sothera_exiles_the_opponents_creatures_and_returns_one() {
     // P0 and P2 control no creature.
     assert_eq!(stacked_at(&mut t, P0, Step::End), 1);
     let back = t.g.current(giant);
+    // A creature card in exile that Sothera didn't exile can't be chosen.
+    let angel = t.exile(P1, "Serra Angel");
+    let from = t.asked().len();
     t.answer_choose_moved(P0, &[obj(back)]);
     t.resolve_all();
+    let offered = choice_candidates(&t, from, "").concat();
+    assert!(offered.contains(&obj(back)) && !offered.contains(&obj(angel)));
     assert!(!t.on_battlefield(sothera));
     assert_eq!(creatures(&t, P0).len(), 1);
     let back = t.named_on_battlefield("Hill Giant")[0];

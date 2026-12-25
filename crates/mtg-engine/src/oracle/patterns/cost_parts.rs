@@ -273,7 +273,10 @@ fn exile(p: &str) -> Option<CostPart> {
 fn put(p: &str) -> Option<CostPart> {
     let r = strip(p, "put")?;
     match end(r) {
-        "~ on the bottom of its owner's library" => {
+        // "from your graveyard" (Daniels, Temporal Agent): the ability functions there
+        // (CR 113.6k; `activated_zone`), and a card there is its owner's.
+        "~ on the bottom of its owner's library"
+        | "~ from your graveyard on the bottom of your library" => {
             return Some(CostPart::Effect(Box::new(Effect::Move {
                 what: Sel::This,
                 to: Destination::library_bottom(),

@@ -872,7 +872,11 @@ fn effect_now(e: &Effect, now: &mut Now) {
                 P::LookAtHandTopAndFaceDown { .. } => {
                     now.lib(Other, "looks at the top card of a library")
                 }
-                P::PhaseInAndOut { .. }
+                P::CastOneOfEachPlayers { .. } => {
+                    now.events.push(Ev::Unfollowed("casts a card"))
+                }
+                P::OpponentForEach { .. }
+                | P::PhaseInAndOut { .. }
                 | P::ToggleTapped { .. }
                 | P::DoublingCoinFlips { .. }
                 | P::ReturnAurasOnto { .. }

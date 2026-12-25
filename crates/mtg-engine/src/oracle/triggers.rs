@@ -323,7 +323,7 @@ fn parse_triggered_at(
         &trigger,
         intervening.as_ref(),
         eff,
-    );
+    )?;
     // "look at that many cards from the top of your library": only a trigger with an
     // amount (damage dealt, creatures attacking) gives "that many" a meaning.
     super::patterns::dig_grammar::check_that_many(&body.effect, &trigger)?;

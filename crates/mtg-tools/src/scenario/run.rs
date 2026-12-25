@@ -2,14 +2,14 @@
 
 use super::ask::{has_name, is_named, seat, Declared, Queued, Script, ScriptedPlayer};
 use super::{
-    text, Act, Among, Check, Name, Op, Placement, Queue, Say, Scenario, Seat, Step, Target, When,
-    Where,
+    text, Act, Among, Attack, Check, Name, Op, Placement, Queue, Say, Scenario, Seat, Step, Target,
+    When, Where,
 };
 use crate::game_guard::Progress;
 use mtg_engine::ability::{AbilityDef, AbilityKind};
 use mtg_engine::card::{CardDb, CardDef, Layout};
 use mtg_engine::decision::{Action, Agent, SpecialAction};
-use mtg_engine::game::{Game, GameConfig, GameResult};
+use mtg_engine::game::{AttackSide, Game, GameConfig, GameResult, Variant};
 use mtg_engine::keywords::KeywordKind;
 use mtg_engine::mana::ManaType;
 use mtg_engine::object::{CastMethod, FaceState, ObjKind, Zone};
@@ -82,8 +82,19 @@ pub fn play(s: &Scenario, progress: Arc<Progress>) -> Result<Outcome, String> {
     let decks = s
         .seats
         .iter()
-        .map(|_| vec![filler.clone(); s.library.count as usize])
-        .collect();
+        .map(|x| {
+            if x.library.is_empty() {
+                return Ok(vec![filler.clone(); s.library.count as usize]);
+            }
+            let mut deck = Vec::new();
+            for c in &x.library {
+                // (Cards of a deck that no scenario asks for by name: any will do.)
+                let def = find_card(&c.card).map_or_else(|_| filler.clone(), |(d, _)| d);
+                deck.extend(std::iter::repeat_n(def, c.count as usize));
+            }
+            Ok(deck)
+        })
+        .collect::<Result<_, String>>()?;
     let config = GameConfig {
         starting_life: s.seats.first().map_or(20, |x| x.life),
         starting_hand_size: 0,
@@ -92,6 +103,14 @@ pub fn play(s: &Scenario, progress: Arc<Progress>) -> Result<Outcome, String> {
         max_turns: 1000,
         max_actions: 1_000_000,
         seed: 1,
+        variant: match s.table.commander {
+            true => Variant::Commander,
+            false => Variant::Standard,
+        },
+        range_of_influence: s.table.range,
+        attack_multiple_players: s.table.attack == Attack::Any,
+        attack_side: (s.table.attack == Attack::Left && s.seats.len() > 2)
+            .then_some(AttackSide::Left),
         ..GameConfig::default()
     };
     let mut g = Game::new(config, decks, agents);
@@ -231,8 +250,14 @@ impl Runner {
                     say: Say::Coin(b), ..
                 } => self.g.dice.loaded_coins.push_back(*b),
                 Op::Answer {
-                    say: Say::Die(n), ..
-                } => self.g.dice.loaded.push_back(*n),
+                    seat,
+                    say: Say::Die(n),
+                    ..
+                } => {
+                    let dice = &mut self.g.dice;
+                    let of = dice.loaded_for.entry(PlayerId(*seat));
+                    of.or_default().push_back(*n);
+                }
                 Op::Answer { seat, queue, say } => {
                     let mut s = self.script();
                     let p = &mut s.players[*seat as usize];
@@ -242,7 +267,9 @@ impl Runner {
                         Queue::Choice => p.choices.push(say.clone()),
                     }
                 }
-                Op::Place(_) | Op::ClearLibrary { .. } | Op::Life { .. } if self.started => {
+                Op::Place(_) | Op::ClearLibrary { .. } | Op::Life { .. } | Op::Day { .. }
+                    if self.started =>
+                {
                     self.fail(format!("can't change the starting position: {op:?}"));
                 }
                 _ => {}
@@ -262,6 +289,11 @@ impl Runner {
         }
         self.g.turn.starting_player = PlayerId(0);
         self.g.turn.active = PlayerId(0);
+        for op in ops {
+            if let Op::Day { is } = op {
+                self.g.set_day(*is);
+            }
+        }
         // One player's cards after the other's; each player's battlefield last, so that
         // what enters sees the other zones.
         for i in 0..s.seats.len() {
@@ -357,7 +389,14 @@ impl Runner {
             self.g.recompute();
             id
         } else {
-            mtg_engine::testing::place_card(&mut self.g, owner, def, zone)
+            let name = def.name.clone();
+            let id = mtg_engine::testing::place_card(&mut self.g, owner, def, zone);
+            if zone == Zone::Command {
+                self.g.objects[id.0 as usize].is_commander = true;
+                self.g.players[owner.idx()].commander_names.push(name);
+                self.g.dirty = true;
+            }
+            id
         };
         if let Some(l) = &p.label {
             self.script().labels.insert(l.clone(), id);
@@ -459,12 +498,15 @@ impl Runner {
                         step == Step::DeclareAttackers && self.g.turn.active == p && there(attacker)
                     }
                     Act::Block { blocker, attacker } => {
-                        step == Step::DeclareBlockers
-                            && there(blocker)
-                            && self
-                                .permanents(None, Some(attacker))
+                        step == Step::DeclareBlockers && there(blocker) && {
+                            // (Whichever of them "name:N" is.)
+                            let of = attacker.rsplit_once(':');
+                            let base = of.filter(|(_, i)| i.parse::<usize>().is_ok());
+                            let base = base.map_or(attacker.clone(), |(b, _)| b.to_string());
+                            self.permanents(None, Some(&base))
                                 .iter()
                                 .any(|a| self.g.is_attacking(*a))
+                        }
                     }
                     _ => false,
                 };
@@ -917,7 +959,12 @@ impl Runner {
                 best = Some((f, a));
             }
         };
-        let abilities = self.g.activatable_abilities(p);
+        let mut abilities = self.g.activatable_abilities(p);
+        if mana {
+            // Of several lands with the same one, first those that can do nothing else.
+            let others = |id: ObjectId| self.g.obj(id).chars.abilities.len();
+            abilities.sort_by_key(|(src, _)| others(*src));
+        }
         for (src, a) in &abilities {
             if mana != a.is_mana_ability() && mana {
                 continue;
@@ -1012,6 +1059,15 @@ impl Runner {
                         let name = o.chars.name.to_string();
                         if let Some(x) = o.chars.abilities.iter().find(|x| x.uid == *ability) {
                             let f = text::ability_fit(want, x, &name);
+                            // ("{2}: Any player may", where the text is "Any player may pay
+                            // {2} for that player to ignore this effect".)
+                            let t = text::ability(x).to_lowercase();
+                            let any = "any player may";
+                            let paid =
+                                want.to_lowercase().split_once(": ").is_some_and(|(c, w)| {
+                                    w == any && t.contains(&format!("{any} pay {c} "))
+                                });
+                            let f = if paid { f.max(90) } else { f };
                             if src_ok {
                                 offer(f, a.clone());
                             }

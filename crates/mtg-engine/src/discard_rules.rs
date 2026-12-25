@@ -6,14 +6,16 @@
 //!   ([`DISCARDED_BY_EFFECT`]).
 //! * A discarded card that an effect puts into a hidden zone instead of its owner's
 //!   graveyard, without revealing it, has undefined characteristics (CR 701.9c): it's
-//!   still discarded ("whenever a player discards a card" triggers), but nothing that
-//!   asks about its characteristics ("whenever a player discards a creature card") sees
-//!   one.
+//!   still discarded ("whenever a player discards a card" triggers, "for each card discarded
+//!   this way" counts it), but nothing that asks about its characteristics sees one
+//!   ("whenever a player discards a creature card", "if you discarded a nonland card this
+//!   way"). Revealed or not, it can't be found there (CR 400.7j) ([`known`]).
 
 use crate::ability::*;
-use crate::eval::Ctx;
+use crate::eval::{Ctx, View};
+use crate::events::Event;
 use crate::game::Game;
-use crate::object::Zone;
+use crate::object::{GameObject, ObjKind, StandIn, Zone};
 use crate::types::*;
 
 /// `Filter::Custom` name: the card is being discarded because of an effect, not to pay a
@@ -43,22 +45,109 @@ pub fn no_choice(filter: &Filter, n: &Value, k: u32, cards: &[ObjectId]) -> bool
     all && k as usize == cards.len()
 }
 
-/// Whether a filter asks nothing about the object's characteristics ("a card").
-fn asks_nothing(f: &Filter) -> bool {
-    match f {
-        Filter::Any | Filter::Card => true,
-        Filter::And(v) => v.iter().all(asks_nothing),
-        _ => false,
+/// What is known of a card discarded from a hand, where it was `old`, that became `card`: by
+/// the spell or ability that had it discarded, by abilities that trigger on it, and as they
+/// resolve. That's `card` itself, unless a replacement effect put it into a hidden zone: the
+/// card can't be found there (CR 400.7j), so what is known is an object that stands for it, in
+/// no zone, which still counts as a card discarded.
+///
+/// * If the card wasn't revealed, its characteristics are undefined (CR 701.9c): no quality
+///   describes it ([`undefined_matches`]) and a number read from it is 0 (CR 107.2).
+/// * If it was, it's the card as it last existed in the hand. It was revealed in the hand
+///   (`shown`: by the spell or ability that had it discarded, as Coercion does, see Library of
+///   Leng's ruling; or with the whole hand, Telepathy), by the effect that put it into the
+///   hidden zone (Nephalia Academy, Wheel of Sun and Moon, Darksteel Colossus: an event since
+///   the index `since`), or it is revealed there (on top of a library, Courser of Kruphix).
+///
+/// The card itself, in the library, is an ordinary card for every other effect, and for later
+/// instructions of the same one about the library.
+pub fn known(g: &mut Game, old: ObjectId, card: ObjectId, shown: bool, since: usize) -> ObjectId {
+    if !matches!(g.obj(card).zone, Zone::Library(_) | Zone::Hand(_)) {
+        return card;
     }
+    let revealed = |e: &Event| crate::reveal::is_reveal_of(e, old);
+    let o = if shown
+        || crate::reveal::is_revealed(g, card)
+        || g.events[since.min(g.events.len())..].iter().any(revealed)
+    {
+        let mut o = g.obj(old).clone();
+        (o.zone, o.prev, o.next) = (Zone::Nowhere, None, None);
+        o.stand_in = Some(StandIn::Seen);
+        o
+    } else {
+        let owner = g.obj(card).owner;
+        let nothing = Default::default();
+        let mut o = GameObject::new(card, ObjKind::Card, owner, Zone::Nowhere, nothing);
+        o.stand_in = Some(StandIn::Undefined);
+        o
+    };
+    g.push_object(o)
 }
 
-/// Whether the discarded card `card` (as it is now) matches `f`. A card put into a hidden
-/// zone without being revealed has undefined characteristics (CR 701.9c).
-pub fn discarded_card_matches(g: &Game, card: ObjectId, f: &Filter, ctx: &Ctx) -> bool {
-    let hidden = matches!(g.obj(card).zone, Zone::Library(_) | Zone::Hand(_))
-        && !crate::reveal::is_revealed(g, card);
-    if hidden {
-        return asks_nothing(f);
+/// Whether the characteristics of `id` are undefined (CR 701.9c).
+pub fn is_undefined(g: &Game, id: ObjectId) -> bool {
+    g.obj(id).stand_in == Some(StandIn::Undefined)
+}
+
+/// For the negation of `c`, "all of them match `f`", about objects one of which has undefined
+/// characteristics (CR 701.9c): whether one of them surely doesn't match ("a creature card was
+/// discarded this way" is compiled as "not all of them aren't creature cards"). `None` about
+/// anything else.
+pub(crate) fn one_doesnt_match(g: &Game, c: &Condition, ctx: &Ctx) -> Option<bool> {
+    let Condition::SelMatches(sel, f) = c else {
+        return None;
+    };
+    let objs = g.eval_sel_objects(sel, ctx);
+    if !objs.iter().any(|o| is_undefined(g, *o)) {
+        return None;
     }
-    g.matches(card, f, ctx)
+    let view = &crate::eval::Current;
+    Some(objs.iter().any(|o| match is_undefined(g, *o) {
+        true => undefined_matches(g, view, *o, f, ctx) == Some(false),
+        false => !g.matches(*o, f, ctx),
+    }))
+}
+
+/// Whether the object `id`, whose characteristics are undefined, matches `f`: `None` if that
+/// depends on one of them, so that neither "a land card" nor "a nonland card" describes it.
+pub(crate) fn undefined_matches(
+    g: &Game,
+    view: &dyn View,
+    id: ObjectId,
+    f: &Filter,
+    ctx: &Ctx,
+) -> Option<bool> {
+    let each = |v: &[Filter]| -> Vec<Option<bool>> {
+        v.iter()
+            .map(|x| undefined_matches(g, view, id, x, ctx))
+            .collect()
+    };
+    match f {
+        Filter::Any | Filter::Card => Some(true),
+        Filter::Token | Filter::Copy | Filter::Permanent | Filter::InZone(_) => Some(false),
+        Filter::And(v) => {
+            let v = each(v);
+            if v.contains(&Some(false)) {
+                Some(false)
+            } else {
+                (!v.contains(&None)).then_some(true)
+            }
+        }
+        Filter::Or(v) => {
+            let v = each(v);
+            if v.contains(&Some(true)) {
+                Some(true)
+            } else {
+                (!v.contains(&None)).then_some(false)
+            }
+        }
+        Filter::Not(x) => undefined_matches(g, view, id, x, ctx).map(|b| !b),
+        Filter::OwnedBy(rel) => Some(g.player_rel_matches(*rel, g.obj(id).owner, ctx)),
+        Filter::OwnedByPlayer(r) => Some(g.eval_players(r, ctx).contains(&g.obj(id).owner)),
+        Filter::In(sel) => Some(g.eval_sel(sel, ctx).contains(&Entity::Object(id))),
+        Filter::Objects(v) => Some(v.contains(&id)),
+        Filter::Source => Some(false),
+        Filter::Other => Some(true),
+        _ => None,
+    }
 }
