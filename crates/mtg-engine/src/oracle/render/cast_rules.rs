@@ -293,7 +293,9 @@ impl Renderer<'_> {
         };
         // Temporal Aperture.
         if terms.while_on_top {
+            let gaps = self.gaps.len();
             let line = self.ability(a);
+            self.gaps.truncate(gaps);
             let line = replace_from(
                 &line,
                 ". you may play it ",
