@@ -4265,15 +4265,7 @@ impl Game {
                 x_spend: crate::payment_rules::x_spend(&rules, x_left),
                 ..Default::default()
             };
-            self.can_pay_cost_optimistic_spending(
-                p,
-                &w.cost,
-                Some(src),
-                &chars,
-                &ctx,
-                spend,
-                false,
-            )
+            self.can_pay_cost_optimistic_spending(p, &w.cost, Some(src), &chars, &ctx, spend, false)
         })
     }
 
