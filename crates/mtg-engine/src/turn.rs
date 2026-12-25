@@ -557,6 +557,7 @@ impl Game {
             Action::Pass => self.pass_priority(p),
             Action::Concede => {
                 // CR 104.3a: a player can concede at any time.
+                self.end_mandatory_stretch();
                 self.player_loses(p);
                 self.turn.passes = 0;
                 if self.turn.priority == Some(p) {
@@ -564,12 +565,15 @@ impl Game {
                 }
             }
             other => {
+                let asked = self.choices_asked();
                 // CR 807.5b: with priority for several stacks, the player specifies the
                 // stack as they announce the spell or ability.
                 let chosen = crate::multiplayer::grand_melee::announce_stack(self, p, &other);
-                let asked = self.choices_asked();
-                let done = self.perform_action(p, other).is_ok();
-                if !done {
+                let done = self.perform_action(p, other.clone()).is_ok();
+                if done {
+                    self.end_mandatory_stretch();
+                    crate::shortcuts::record_choice(self, p, &other);
+                } else {
                     self.reversed_choices(asked);
                 }
                 if let Some(c) = chosen {
@@ -587,7 +591,10 @@ impl Game {
                     self.turn.priority = Some(p);
                 } else {
                     // An agent that keeps proposing illegal actions passes.
-                    self.pass_priority(p);
+                    if !self.check_mandatory_loop() {
+                        crate::shortcuts::record_choice(self, p, &Action::Pass);
+                        self.pass_priority(p);
+                    }
                 }
             }
         }
