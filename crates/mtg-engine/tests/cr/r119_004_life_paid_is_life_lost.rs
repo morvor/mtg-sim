@@ -30,7 +30,7 @@ fn paying_the_last_life_transforms_enduring_angel() {
     t.lands(P0, "Swamp", 1);
     t.g.players[0].life = 2;
     let hand = t.hand_size(P0);
-    t.activate(P0, greed, 0, &[]);
+    t.activate(P0, greed, 0, &[]).unwrap();
     assert_eq!(t.life(P0), 3, "instead, P0's life total becomes 3");
     assert_eq!(t.obj_now(angel).chars.name, "Angelic Enforcer");
     t.resolve_all();
@@ -49,13 +49,13 @@ fn bloodletter_doubles_the_life_an_opponent_pays() {
     let greed = t.battlefield(P1, "Greed");
     t.lands(P1, "Swamp", 3);
     t.set_step(P0, Step::PrecombatMain);
-    t.activate(P1, greed, 0, &[]);
+    t.activate(P1, greed, 0, &[]).unwrap();
     t.resolve_all();
     assert_eq!(t.life(P1), 16);
     // The payment is of 2 life: it's possible with 3.
     t.g.players[1].life = 3;
     let hand = t.hand_size(P1);
-    t.activate(P1, greed, 0, &[]);
+    t.activate(P1, greed, 0, &[]).unwrap();
     assert!(t.hand_size(P1) == hand && t.life(P1) == -1);
     // Not during another player's turn.
     let mut t = TestGame::new(2);
@@ -63,6 +63,6 @@ fn bloodletter_doubles_the_life_an_opponent_pays() {
     let greed = t.battlefield(P1, "Greed");
     t.lands(P1, "Swamp", 1);
     t.set_step(P1, Step::PrecombatMain);
-    t.activate(P1, greed, 0, &[]);
+    t.activate(P1, greed, 0, &[]).unwrap();
     assert_eq!(t.life(P1), 18);
 }

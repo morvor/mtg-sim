@@ -23,11 +23,11 @@ fn a_mana_ability_causes_its_controller_to_gain_life() {
     let mut t = TestGame::new(2);
     t.battlefield(P1, "Rain of Gore");
     let talisman = t.battlefield(P0, "Pristine Talisman");
-    t.activate(P0, talisman, 0, &[]);
+    t.activate(P0, talisman, 0, &[]).unwrap();
     assert_eq!(t.life(P0), 19);
     // Not life it has another player gain.
     let grove = t.battlefield(P0, "Grove of the Burnwillows");
-    t.activate(P0, grove, 0, &[]);
+    t.activate(P0, grove, 1, &[]).unwrap();
     assert_eq!((t.life(P0), t.life(P1)), (19, 21));
 }
 

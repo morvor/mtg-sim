@@ -262,7 +262,7 @@ fn the_next_time_damage_would_be_dealt_is_all_of_it() {
         t.battlefield(P1, "Grizzly Bears"),
     ];
     t.set_step(P0, Step::BeginningOfCombat);
-    t.activate(P1, cultist, 0, &[Entity::Object(hydra)]);
+    t.activate(P1, cultist, 0, &[Entity::Object(hydra)]).unwrap();
     t.resolve_all();
     let from = t.asked().len();
     picks(&mut t, P0, &["Kill-Suit Cultist"]);
@@ -337,7 +337,7 @@ fn saving_graces_send_all_the_damage_to_one_creature() {
         t.lands(P1, "Mountain", 1);
         let from = t.asked().len();
         t.answer(P0, DecisionKind::Replacement, Answer::Index(option));
-        t.activate(P1, pyrohemia, 0, &[]);
+        t.activate(P1, pyrohemia, 0, &[]).unwrap();
         t.resolve_all();
         let asked = replacement_choices(&t, from);
         assert_eq!(asked.len(), 1, "one choice: {asked:?}");
@@ -415,6 +415,10 @@ fn the_wording_decides_whether_an_effect_applies_once_or_for_each_source() {
             let passive = text.contains("would be dealt");
             let active = text.contains("would deal");
             if !on_damage || !changes_all || passive == active {
+                continue;
+            }
+            // (Preventing all damage and nothing else, it's the same either way.)
+            if active && matches!(d.action, ReplacementAction::Prevent) {
                 continue;
             }
             checked[usize::from(passive)] += 1;

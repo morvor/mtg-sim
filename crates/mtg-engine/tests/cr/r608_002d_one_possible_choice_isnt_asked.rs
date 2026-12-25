@@ -61,7 +61,7 @@ fn a_player_who_discards_their_whole_hand_orders_the_cards_only_once() {
             .count()
     };
     // Mind Rot, with two cards in hand.
-    supported(&["Mind Rot", "Raffine's Informant"]);
+    supported(&["Mind Rot", "Raffine's Informant", "Jin-Gitaxias, Core Augur"]);
     let mut t = TestGame::new(2);
     for c in ["Shock", "Opt"] {
         t.hand(P0, c);
@@ -84,12 +84,12 @@ fn a_player_who_discards_their_whole_hand_orders_the_cards_only_once() {
     assert_eq!(choices(&t, P0, from), Vec::<Vec<Entity>>::new());
     assert!(t.in_graveyard(P0, "Shock"));
     assert_eq!(t.counters(informant, "+1/+1"), 1);
-    // A maximum hand size of zero (Cursed Rack's kind), two cards in hand.
+    // A maximum hand size of zero (Jin-Gitaxias), two cards in hand.
     let mut t = TestGame::new(2);
     for c in ["Shock", "Opt"] {
         t.hand(P0, c);
     }
-    t.g.players[P0.idx()].max_hand_size = Some(0);
+    t.battlefield(P1, "Jin-Gitaxias, Core Augur");
     t.set_step(P0, Step::PostcombatMain);
     let from = t.asked().len();
     t.advance_to(P1, Step::Upkeep);

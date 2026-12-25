@@ -18,7 +18,7 @@
 //! of the round it applies to, before any part meets another such effect. What it makes of
 //! them goes on in a later round (CR 616.1f).
 
-use crate::ability::{ReplacementAction, ReplacementDef, Sel};
+use crate::ability::{ReplacementAction, ReplacementDef};
 use crate::game::Game;
 use crate::multiplayer::range::replacement_in_range;
 use crate::replacement::{CandScope, Candidate, PartsOf, ReplEvent, ReplKey};
@@ -38,16 +38,20 @@ pub(crate) fn once_for_all(d: &ReplacementDef) -> bool {
         ReplacementAction::Instead(e) => {
             !about_a_source && !crate::prevention::followup_about_source(e)
         }
-        ReplacementAction::Prevent => !about_a_source,
+        // ("Prevent all damage that would be dealt to you by sources you don't control",
+        // Energy Field.)
+        ReplacementAction::Prevent => true,
+        // (Not "prevent that damage. The source's controller draws cards equal to the damage
+        // prevented this way", Swans of Bryn Argoll.)
         ReplacementAction::PreventAndThen(None, e) => {
-            !about_a_source && !crate::prevention::followup_each_event(e)
+            !about_a_source && !crate::prevention::followup_each_event(e) && !names_the_source(e)
         }
         _ => false,
     }
 }
 
-/// Whether where damage is dealt instead depends on what deals it.
-fn names_the_source(to: &Sel) -> bool {
+/// Whether where damage is dealt instead, or what else happens, depends on what deals it.
+fn names_the_source(to: &impl serde::Serialize) -> bool {
     serde_json::to_string(to).is_ok_and(|s| s.contains("TriggerOther"))
 }
 
