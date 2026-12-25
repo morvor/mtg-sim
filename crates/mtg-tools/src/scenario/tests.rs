@@ -11,6 +11,17 @@ use Where::{Battlefield, Graveyard, Hand, Library};
 /// Two players at 20 life, their cards, and what happens up to the end of the first main
 /// phase (or what `ops` says about it).
 fn played(strict: bool, cards: &[(Seat, Where, &str, u32)], ops: Vec<Op>) -> Outcome {
+    played_at(Table::default(), &["Ann", "Bob"], strict, cards, ops)
+}
+
+/// The same with these players, in turn order, at such a table.
+fn played_at(
+    table: Table,
+    names: &[&str],
+    strict: bool,
+    cards: &[(Seat, Where, &str, u32)],
+    ops: Vec<Op>,
+) -> Outcome {
     let mut all = Vec::new();
     for (seat, zone, card, n) in cards {
         for _ in 0..*n {
@@ -24,24 +35,29 @@ fn played(strict: bool, cards: &[(Seat, Where, &str, u32)], ops: Vec<Op>) -> Out
         }
     }
     all.extend(ops);
-    let seat = |name: &str| SeatSetup {
-        name: name.into(),
+    let seat = |name: &&str| SeatSetup {
+        name: (*name).into(),
         life: 20,
         library: vec![],
     };
     let s = Scenario {
         name: "test".into(),
-        seats: vec![seat("Ann"), seat("Bob")],
+        seats: names.iter().map(seat).collect(),
         library: Filler {
             card: "Mountain".into(),
             count: 20,
         },
         shuffle: false,
         strict,
-        table: Table::default(),
+        table,
         ops: all,
     };
     play(&s, Default::default()).expect("a scenario that can be set up")
+}
+
+/// Three players who may attack each other.
+fn three(cards: &[(Seat, Where, &str, u32)], ops: Vec<Op>) -> Outcome {
+    played_at(Table::default(), &["Ann", "Bob", "Cid"], true, cards, ops)
 }
 
 fn main_phase(seat: Seat, act: Act) -> Op {
@@ -1269,5 +1285,196 @@ fn what_is_copied_when_nothing_is_said() {
         end_of_main(),
         permanents(A, "Hill Giant", 1),
     ];
+    assert_eq!(played(true, cards, ops).failures, Vec::<String>::new());
+}
+
+const C: Seat = 2;
+
+/// A creature that has to attack isn't named: whom it attacks is the next answer.
+#[test]
+fn whom_a_creature_that_has_to_attack_attacks() {
+    let cards = &[(A, Battlefield, "Juggernaut", 1)];
+    let ops = |who: &str| {
+        vec![
+            target(pick(who)),
+            run(1, Step::EndOfCombat),
+            life(B, if who == "Bob" { 15 } else { 20 }),
+            life(C, if who == "Cid" { 15 } else { 20 }),
+        ]
+    };
+    clean(&three(cards, ops("Bob")));
+    clean(&three(cards, ops("Cid")));
+}
+
+/// "For each opponent, up to one target ... that player controls": none for an opponent with
+/// nothing to choose from is passed over, as the question isn't asked.
+#[test]
+fn none_for_an_opponent_who_isnt_asked_about() {
+    let cards = &[
+        (A, Battlefield, "Plains", 4),
+        (A, Hand, "King Solomon's Frogs", 1),
+        (C, Battlefield, "Hill Giant", 1),
+    ];
+    let ops = vec![
+        cast(A, "King Solomon's Frogs", vec![]),
+        target(Say::Stop),
+        target(pick("Hill Giant")),
+        end_of_main(),
+        permanents(C, "Hill Giant", 0),
+    ];
+    clean(&three(cards, ops));
+}
+
+/// "Memnite:1" is the second Memnite, whichever block is declared first.
+#[test]
+fn a_blocker_by_its_number() {
+    let cards = &[
+        (A, Battlefield, "Hill Giant", 1),
+        (B, Battlefield, "Memnite", 3),
+    ];
+    let block = |i: u32| Op::Do {
+        seat: B,
+        turn: 1,
+        step: Step::DeclareBlockers,
+        act: Act::Block {
+            blocker: format!("Memnite:{i}"),
+            attacker: "Hill Giant".into(),
+        },
+    };
+    let ops = vec![
+        attack("Hill Giant"),
+        block(0),
+        block(1),
+        block(2),
+        run(1, Step::EndOfCombat),
+        life(B, 20),
+        graveyard(A, "Hill Giant", 1),
+    ];
+    clean(&played(true, cards, ops));
+}
+
+/// Each player's die results are their own, whoever rolls first.
+#[test]
+fn a_die_roll_is_the_players_own() {
+    let cards = &[(A, Battlefield, "Chaos Dragon", 1)];
+    let ops = vec![
+        says(C, Queue::Choice, Say::Die(20)),
+        says(B, Queue::Choice, Say::Die(3)),
+        says(A, Queue::Choice, Say::Die(5)),
+        target(pick("Bob")),
+        run(1, Step::EndOfCombat),
+        // (It can't attack Cid, who had the highest result.)
+        life(B, 16),
+        life(C, 20),
+    ];
+    clean(&three(cards, ops));
+}
+
+/// "No mode" for a triggered ability is said after the mode of the spell that triggers it.
+#[test]
+fn no_mode_is_an_answer() {
+    let cards = &[
+        (A, Battlefield, "Hullbreaker Horror", 1),
+        (A, Battlefield, "Plateau", 2),
+        (A, Hand, "Boros Charm", 1),
+    ];
+    let ops = vec![
+        cast(A, "Boros Charm", vec![Target::Player(B)]),
+        says(A, Queue::Mode, Say::Number(1)),
+        says(A, Queue::Mode, Say::Stop),
+        end_of_main(),
+        life(B, 16),
+        permanents(A, "Plateau", 2),
+    ];
+    clean(&played(true, cards, ops));
+}
+
+/// "{2}: Any player may", of a special action any player may take for that.
+#[test]
+fn what_any_player_may_pay_for() {
+    let cards = &[
+        (A, Battlefield, "Leonin Arbiter", 1),
+        (B, Battlefield, "Forest", 2),
+    ];
+    let ops = vec![
+        main_phase(
+            B,
+            Act::Activate {
+                ability: "{2}: Any player may".into(),
+                source: None,
+                mana: false,
+                targets: vec![],
+                when: None,
+            },
+        ),
+        end_of_main(),
+        Op::Check(Check::AllTapped {
+            name: "Forest".into(),
+            tapped: true,
+        }),
+    ];
+    clean(&played(true, cards, ops));
+}
+
+/// Players attack the one to their left alone, where the game says so.
+#[test]
+fn a_table_where_only_the_left_is_attacked() {
+    let cards = &[(A, Battlefield, "Hill Giant", 1)];
+    let to = |who: Seat| Op::Do {
+        seat: A,
+        turn: 1,
+        step: Step::DeclareAttackers,
+        act: Act::Attack {
+            attacker: "Hill Giant".into(),
+            defender: Some(Target::Player(who)),
+        },
+    };
+    let names = ["Ann", "Bob", "Cid"];
+    let table = || Table {
+        attack: Attack::Left,
+        ..Table::default()
+    };
+    let ops = |who| vec![to(who), run(1, Step::EndOfCombat), life(who, 17)];
+    clean(&played_at(table(), &names, true, cards, ops(B)));
+    let o = played_at(table(), &names, true, cards, ops(C));
+    fails(&o, "life");
+}
+
+/// A commander is cast from the command zone.
+#[test]
+fn a_commander_from_the_command_zone() {
+    let table = Table {
+        commander: true,
+        ..Table::default()
+    };
+    let cards = &[
+        (A, Where::Command, "Isamaru, Hound of Konda", 1),
+        (A, Battlefield, "Plains", 1),
+    ];
+    let ops = vec![
+        cast(A, "Isamaru, Hound of Konda", vec![]),
+        end_of_main(),
+        permanents(A, "Isamaru, Hound of Konda", 1),
+    ];
+    clean(&played_at(table, &["Ann", "Bob"], true, cards, ops));
+}
+
+/// How much mana of each color, asked color by color.
+#[test]
+fn an_amount_of_each_color() {
+    let cards = &[
+        (A, Battlefield, "Forest", 2),
+        (A, Hand, "Manamorphose", 1),
+    ];
+    let amounts = |v: &[i64]| -> Vec<Op> {
+        let mut ops = vec![cast(A, "Manamorphose", vec![])];
+        ops.extend(v.iter().map(|n| choice(Say::Number(*n))));
+        ops
+    };
+    let mut ops = amounts(&[0, 0, 2]);
+    ops.extend([choice(Say::Stop), end_of_main(), mana(A, 'B', 2)]);
+    assert_eq!(played(true, cards, ops).failures, Vec::<String>::new());
+    let mut ops = amounts(&[0, 0, 0, 1, 1]);
+    ops.extend([end_of_main(), mana(A, 'R', 1), mana(A, 'G', 1)]);
     assert_eq!(played(true, cards, ops).failures, Vec::<String>::new());
 }

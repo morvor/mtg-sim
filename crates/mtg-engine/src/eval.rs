@@ -495,26 +495,29 @@ impl Game {
                 cmp.eval(self.player(p).life as i64, self.eval_value(v, ctx))
             }
             PlayerFilter::HandSize(cmp, v) => {
-                let n =
-                    self.player(p).hand.len() as i64 - being_cast_from(self, ctx, Zone::Hand(p));
+                // (Of a player who has left the game, as they left it, CR 800.4i.)
+                let n = match self.player(p).in_game() {
+                    true => self.player(p).hand.len(),
+                    false => crate::multiplayer::zone_size(self, p, ZoneKind::Hand),
+                };
+                let n = n as i64 - being_cast_from(self, ctx, Zone::Hand(p));
                 cmp.eval(n, self.eval_value(v, ctx))
             }
             // Only cards count: a token in a graveyard isn't a card (CR 108.2b).
             PlayerFilter::GraveyardSize(cmp, v) => cmp.eval(
-                self.player(p)
-                    .graveyard
-                    .iter()
-                    .filter(|o| self.obj(**o).is_card())
-                    .count() as i64
+                crate::multiplayer::zone_size(self, p, ZoneKind::Graveyard) as i64
                     - being_cast_from(self, ctx, Zone::Graveyard(p)),
                 self.eval_value(v, ctx),
             ),
             PlayerFilter::Monarch => self.monarch == Some(p),
             PlayerFilter::Controls(f, cmp, v) => {
-                let n = self
-                    .permanents()
-                    .filter(|o| o.controller == p && self.matches(o.id, f, ctx))
-                    .count();
+                let n = match crate::multiplayer::departed::permanents(self, p) {
+                    Some(had) => had.iter().filter(|o| self.matches(**o, f, ctx)).count(),
+                    None => self
+                        .permanents()
+                        .filter(|o| o.controller == p && self.matches(o.id, f, ctx))
+                        .count(),
+                };
                 cmp.eval(n as i64, self.eval_value(v, ctx))
             }
             // CR 810.10a: a Two-Headed Giant team's poison counters.

@@ -250,8 +250,14 @@ impl Runner {
                     say: Say::Coin(b), ..
                 } => self.g.dice.loaded_coins.push_back(*b),
                 Op::Answer {
-                    say: Say::Die(n), ..
-                } => self.g.dice.loaded.push_back(*n),
+                    seat,
+                    say: Say::Die(n),
+                    ..
+                } => {
+                    let dice = &mut self.g.dice;
+                    let of = dice.loaded_for.entry(PlayerId(*seat));
+                    of.or_default().push_back(*n);
+                }
                 Op::Answer { seat, queue, say } => {
                     let mut s = self.script();
                     let p = &mut s.players[*seat as usize];
@@ -487,10 +493,15 @@ impl Runner {
                     Act::Block { blocker, attacker } => {
                         step == Step::DeclareBlockers
                             && there(blocker)
-                            && self
-                                .permanents(None, Some(attacker))
-                                .iter()
-                                .any(|a| self.g.is_attacking(*a))
+                            && {
+                                // (Whichever of them "name:N" is.)
+                                let of = attacker.rsplit_once(':');
+                                let base = of.filter(|(_, i)| i.parse::<usize>().is_ok());
+                                let base = base.map_or(attacker.clone(), |(b, _)| b.to_string());
+                                self.permanents(None, Some(&base))
+                                    .iter()
+                                    .any(|a| self.g.is_attacking(*a))
+                            }
                     }
                     _ => false,
                 };
@@ -1038,6 +1049,14 @@ impl Runner {
                         let name = o.chars.name.to_string();
                         if let Some(x) = o.chars.abilities.iter().find(|x| x.uid == *ability) {
                             let f = text::ability_fit(want, x, &name);
+                            // ("{2}: Any player may", where the text is "Any player may pay
+                            // {2} for that player to ignore this effect".)
+                            let t = text::ability(x).to_lowercase();
+                            let any = "any player may";
+                            let paid = want.to_lowercase().split_once(": ").is_some_and(|(c, w)| {
+                                w == any && t.contains(&format!("{any} pay {c} "))
+                            });
+                            let f = if paid { f.max(90) } else { f };
                             if src_ok {
                                 offer(f, a.clone());
                             }

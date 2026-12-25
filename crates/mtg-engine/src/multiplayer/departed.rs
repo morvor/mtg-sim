@@ -12,7 +12,7 @@
 //! leaves at the same time. It's used once they have left ([`noted`]).
 
 use super::{zone_size, DepartedPlayer};
-use crate::ability::{Filter, PlayerRef, PlayerRel, ZoneKind};
+use crate::ability::{Filter, PlayerFilter, PlayerRef, PlayerRel, Sel, ZoneKind};
 use crate::eval::Ctx;
 use crate::game::Game;
 use crate::object::{GameObject, Zone};
@@ -26,6 +26,8 @@ pub struct Leaving {
     /// Permanents they control but don't own, as they are now: those stay in the game under
     /// another player's control, or are exiled (CR 800.4a), and may change.
     not_owned: Vec<GameObject>,
+    /// Permanents attached to them (Curses), as they are now: those don't stay attached.
+    attached: Vec<GameObject>,
 }
 
 /// Notes what each of the players `ps` has, as the event in which they'd leave the game
@@ -42,14 +44,14 @@ pub(crate) fn note(g: &mut Game, ps: &[PlayerId]) {
         let (owned, not_owned): (Vec<_>, Vec<_>) =
             g.permanents().filter(theirs).partition(|o| o.owner == p);
         let owned = owned.into_iter().map(|o| o.id).collect();
-        let not_owned = not_owned
-            .into_iter()
-            .map(|o| {
-                let mut o = o.clone();
-                o.left_battlefield = Some(Box::new(g.battlefield_status(o.id)));
-                o
-            })
-            .collect();
+        let as_now = |o: &GameObject| {
+            let mut o = o.clone();
+            o.left_battlefield = Some(Box::new(g.battlefield_status(o.id)));
+            o
+        };
+        let not_owned = not_owned.into_iter().map(as_now).collect();
+        let on = |o: &&GameObject| o.attached_to == Some(Entity::Player(p));
+        let attached = g.permanents().filter(on).map(as_now).collect();
         let graveyard = &g.player(p).graveyard;
         let info = DepartedPlayer {
             hand: zone_size(g, p, ZoneKind::Hand),
@@ -57,11 +59,19 @@ pub(crate) fn note(g: &mut Game, ps: &[PlayerId]) {
             graveyard: zone_size(g, p, ZoneKind::Graveyard),
             permanents: owned,
             graveyard_cards: graveyard.clone(),
+            attached: vec![],
             next_turn_would_have_begun: false,
         };
         g.multiplayer
             .leaving
-            .insert(p, Leaving { info, not_owned });
+            .insert(
+                p,
+                Leaving {
+                    info,
+                    not_owned,
+                    attached,
+                },
+            );
     }
 }
 
@@ -77,24 +87,54 @@ pub(super) fn noted(g: &mut Game, p: PlayerId) -> DepartedPlayer {
     let Some(Leaving {
         mut info,
         not_owned,
+        attached,
     }) = g.multiplayer.leaving.remove(&p)
     else {
         return DepartedPlayer::default();
     };
     // Objects in no zone that nothing refers to but this: how those permanents last were
     // under `p`'s control.
-    for mut o in not_owned {
-        o.id = ObjectId(g.objects.len() as u32);
-        o.zone = Zone::Nowhere;
-        info.permanents.push(o.id);
-        g.objects.push(o);
-    }
+    let mut frozen = |v: Vec<GameObject>| -> Vec<ObjectId> {
+        v.into_iter()
+            .map(|mut o| {
+                o.id = ObjectId(g.objects.len() as u32);
+                o.zone = Zone::Nowhere;
+                let id = o.id;
+                g.objects.push(o);
+                id
+            })
+            .collect()
+    };
+    info.permanents.extend(frozen(not_owned));
+    info.attached = frozen(attached);
     info
+}
+
+/// The permanents `p`, who has left the game, controlled as they left it.
+pub(crate) fn permanents(g: &Game, p: PlayerId) -> Option<&[ObjectId]> {
+    Some(&g.multiplayer.departed.get(&p)?.permanents)
+}
+
+/// The players a filter's "attached to that player" names, if it says so.
+fn attached_to<'a>(f: &'a Filter) -> Option<&'a PlayerRef> {
+    match f {
+        Filter::And(v) => v.iter().find_map(attached_to),
+        Filter::AttachedTo(sel) => match &**sel {
+            Sel::Players(r) => Some(r),
+            _ => None,
+        },
+        _ => None,
+    }
 }
 
 /// The players who have left the game that `f` names as whose objects it's about ("that
 /// player controls", "in that player's graveyard").
 fn named(g: &Game, f: &Filter, ctx: &Ctx, out: &mut Vec<PlayerId>) {
+    let who = |r: &PlayerRef| match r {
+        // (Whom `eval_players` leaves out once they have left the game.)
+        PlayerRef::Player(p) => vec![*p],
+        r => g.eval_players(r, ctx),
+    };
     let found = match f {
         Filter::And(v) => {
             for f in v {
@@ -102,12 +142,14 @@ fn named(g: &Game, f: &Filter, ctx: &Ctx, out: &mut Vec<PlayerId>) {
             }
             return;
         }
-        // (Whom `eval_players` leaves out once they have left the game.)
-        Filter::ControlledByPlayer(PlayerRef::Player(p))
-        | Filter::OwnedByPlayer(PlayerRef::Player(p)) => vec![*p],
-        Filter::ControlledByPlayer(r) | Filter::OwnedByPlayer(r) => g.eval_players(r, ctx),
-        Filter::ControlledBy(rel @ (PlayerRel::Target(_) | PlayerRel::TargetOrController(_)))
-        | Filter::OwnedBy(rel @ (PlayerRel::Target(_) | PlayerRel::TargetOrController(_))) => g
+        Filter::ControlledByPlayer(r) | Filter::OwnedByPlayer(r) => who(r),
+        Filter::ControllerMatches(m) => match &**m {
+            PlayerFilter::Ref(r) => who(r),
+            PlayerFilter::Is(p) => vec![*p],
+            _ => return,
+        },
+        // (Not the general ones, "an opponent controls": those are about players in the game.)
+        Filter::ControlledBy(rel) | Filter::OwnedBy(rel) if one(rel) => g
             .player_ids()
             .into_iter()
             .filter(|p| g.player_rel_matches(*rel, *p, ctx))
@@ -118,6 +160,26 @@ fn named(g: &Game, f: &Filter, ctx: &Ctx, out: &mut Vec<PlayerId>) {
         if g.multiplayer.departed.contains_key(&p) && !out.contains(&p) {
             out.push(p);
         }
+    }
+}
+
+/// Whether `rel` is about a specific player.
+fn one(rel: &PlayerRel) -> bool {
+    match rel {
+        PlayerRel::You
+        | PlayerRel::Opponent
+        | PlayerRel::Any
+        | PlayerRel::NotYou
+        | PlayerRel::Teammate => false,
+        PlayerRel::Target(_)
+        | PlayerRel::TargetOrController(_)
+        | PlayerRel::TriggerPlayer
+        | PlayerRel::Defending
+        | PlayerRel::Active
+        | PlayerRel::Iterated
+        | PlayerRel::Chosen
+        | PlayerRel::Var(_)
+        | PlayerRel::Player(_) => true,
     }
 }
 
@@ -136,6 +198,18 @@ fn anywhere(f: &Filter) -> Filter {
 pub(crate) fn objects(g: &Game, f: &Filter, ctx: &Ctx) -> Vec<ObjectId> {
     if g.multiplayer.departed.is_empty() {
         return vec![];
+    }
+    if let Some(r) = attached_to(f) {
+        // (Each of them was attached to that player, whoever controls it.)
+        let on = |id: &ObjectId| {
+            let to = g.obj(*id).attached_to;
+            let on_them = |p: &PlayerId| to == Some(Entity::Player(*p));
+            g.eval_players(r, ctx).iter().any(on_them) && g.matches(*id, f, ctx)
+        };
+        let had = g.multiplayer.departed.values();
+        return had
+            .flat_map(|d| d.attached.iter().copied().filter(|o| on(o)))
+            .collect();
     }
     let mut players = Vec::new();
     named(g, f, ctx, &mut players);

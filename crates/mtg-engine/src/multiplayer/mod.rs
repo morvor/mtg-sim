@@ -49,6 +49,9 @@ pub struct DepartedPlayer {
     pub permanents: Vec<ObjectId>,
     #[serde(default)]
     pub graveyard_cards: Vec<ObjectId>,
+    /// What was attached to them, as it was.
+    #[serde(default)]
+    pub attached: Vec<ObjectId>,
     /// Their next turn after leaving would have begun: what they did during their "last
     /// turn" can no longer be found (CR 800.4i; `history_query::last_turn_findable`).
     #[serde(default)]
