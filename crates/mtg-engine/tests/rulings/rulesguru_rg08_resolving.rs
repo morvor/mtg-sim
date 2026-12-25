@@ -2,7 +2,7 @@
 //! words: what a spell or ability finds and does as it resolves (CR 608).
 
 use crate::r_residue_counters_common::with_counters;
-use crate::r_s01_common::{stack_library, tokens, triggers_on_stack, watch};
+use crate::r_s01_common::{custom_card, stack_library, tokens, triggers_on_stack, watch};
 use crate::r_s06_common::{activate_containing, attach_new};
 use crate::r_s24_common::controller;
 use crate::r_s31_common::revealed_cards;
@@ -30,13 +30,14 @@ fn dracoplasm_and_thief_of_blood_entering_together_both_use_the_memnite() {
     for first in [0, 1] {
         let mut t = game(&["Dracoplasm", "Thief of Blood", "Clarion Ultimatum"]);
         let memnite = with_counters(&mut t, P0, "Memnite", 1);
-        // (Clarion Ultimatum finds cards named like permanents its player controls.)
+        // (Clarion Ultimatum finds cards named like the permanents its player chooses, all
+        // four of theirs.)
         let plasm = t.battlefield(P0, "Dracoplasm");
-        attach_new(&mut t, P0, "Holy Strength", plasm);
+        let aura = attach_new(&mut t, P0, "Holy Strength", plasm);
         let thief = t.battlefield(P0, "Thief of Blood");
         let new = stack_library(&mut t, P0, &["Dracoplasm", "Thief of Blood"]);
         let ultimatum = t.hand(P0, "Clarion Ultimatum");
-        t.answer_choose(P0, &[o(memnite), o(plasm), o(thief)]);
+        t.answer_choose(P0, &[o(memnite), o(plasm), o(aura), o(thief)]);
         t.answer_choose(P0, &[o(new[0])]);
         t.answer_choose(P0, &[o(new[1])]);
         t.answer(P0, DecisionKind::Replacement, Answer::Index(first));
@@ -52,16 +53,21 @@ fn dracoplasm_and_thief_of_blood_entering_together_both_use_the_memnite() {
 
 #[test]
 fn soul_burn_gains_nothing_under_everlasting_torment() {
-    cr!("119.7", "609.3");
+    cr!("614.17", "609.3");
     ruling!(
         "Everlasting Torment",
         "Spells and abilities that would normally cause a player to gain life still resolve, but the life-gain part simply has no effect."
     );
     rulesguru!(295);
-    for (torment, gained) in [(true, 0), (false, 2)] {
+    let wither = "All damage is dealt as though its source had wither.";
+    let wither = custom_card("Withering Field", "Enchantment", "{2}", None, wither).into();
+    let torment = mtg_engine::card::card("Everlasting Torment");
+    // With wither alone it gains nothing either: the counters have taken the creature's
+    // toughness by the time it's asked for.
+    for (enchantment, gained) in [(Some(torment), 0), (Some(wither), 0), (None, 2)] {
         let mut t = game(&["Everlasting Torment", "Soul Burn"]);
-        if torment {
-            t.battlefield(P0, "Everlasting Torment");
+        if let Some(e) = enchantment {
+            t.place_def(P0, e, Zone::Battlefield);
         }
         let maaka = t.battlefield(P1, "Feral Maaka");
         let burn = t.hand(P0, "Soul Burn");
@@ -102,7 +108,7 @@ fn smallpox_sacrifices_the_smiter_it_made_its_player_discard() {
 
 #[test]
 fn cannibalize_exiles_the_constrictor_before_it_puts_the_counters() {
-    cr!("608.2c", "614.12", "614.4");
+    cr!("608.2c", "614.4");
     ruling!(
         "Cannibalize",
         "You choose which gets the counters and which is to get exiled on resolution."
@@ -136,20 +142,27 @@ fn arcbound_ravager_dies_before_anything_can_be_sacrificed_to_it() {
     let ravager = t.hand(P0, "Arcbound Ravager");
     add_mana(&mut t, P0, "CC");
     t.cast(P0, ravager).go();
-    let from = t.asked().len();
-    t.resolve();
-    // Its 0/0 with modular's counter is a -1/-1.
-    assert_eq!(t.zone(ravager), Zone::Graveyard(P0));
-    assert_eq!(
-        asked_of(&t, P0, from, |d| matches!(d, Decision::Priority { .. })),
-        0
+    // Whenever its controller gets priority: is it on the battlefield, is it in the graveyard?
+    let seen = watch(
+        &mut t,
+        P0,
+        |d| matches!(d, Decision::Priority { .. }),
+        |g| {
+            [Zone::Battlefield, Zone::Graveyard(P0)]
+                .map(|z| g.find_in_zone(z, "Arcbound Ravager").len())
+        },
     );
+    t.advance_to(P0, Step::BeginningOfCombat);
+    // Its 0/0 with modular's counter is a -1/-1.
+    let seen = seen.lock().unwrap();
+    assert!(seen.contains(&[0, 1]), "{seen:?}");
+    assert!(seen.iter().all(|s| s[0] == 0), "{seen:?}");
     assert!(stadiums.iter().all(|s| t.on_battlefield(*s)));
 }
 
 #[test]
 fn madcap_experiment_finds_the_emperion_before_its_damage() {
-    cr!("608.2c", "119.7", "119.8", "120.3a");
+    cr!("608.2c", "614.17a", "120.3a");
     ruling!(
         "Madcap Experiment",
         "The number of cards revealed this way includes the artifact card you put onto the battlefield."
@@ -225,7 +238,7 @@ fn assassins_trophy_on_mindlock_orb_lets_its_controller_search() {
 
 #[test]
 fn command_the_dreadhordes_damage_can_be_prevented() {
-    cr!("615.1", "615.5", "608.2c");
+    cr!("615.1", "608.2c");
     ruling!(
         "Command the Dreadhorde",
         "Command the Dreadhorde deals damage to you before the creature and planeswalker cards are put onto the battlefield"
@@ -241,7 +254,6 @@ fn command_the_dreadhordes_damage_can_be_prevented() {
     let king = t.graveyard(P1, "Reaper King");
     respond(&mut t, P0, "Safe Passage", "WCC", &[]);
     let command = t.hand(P0, "Command the Dreadhorde");
-    t.answer_targets(P0, &[o(draco), o(king)]);
     add_mana(&mut t, P0, "BBCCCC");
     t.cast(P0, command).targets(&[o(draco), o(king)]).go();
     t.resolve_all();
@@ -267,13 +279,15 @@ fn biomantic_mastery_draws_for_the_player_still_in_the_game() {
     let mastery = t.hand(P0, "Biomantic Mastery");
     add_mana(&mut t, P0, "GGGCCCC");
     t.cast(P0, mastery)
-        .targets(&[Entity::Player(P1), Entity::Player(P2)])
+        .target(Entity::Player(P1))
+        .target(Entity::Player(P2))
         .go();
     respond(&mut t, P1, "Slaying Fire", "RCC", &[Entity::Player(P2)]);
     t.settle();
     assert!(t.has_lost(P2));
     let hand = t.hand_size(P0);
     t.resolve_all();
+    // P1's two creatures; the three P2 had count for nothing.
     assert_eq!(t.hand_size(P0), hand + 2);
 }
 
@@ -283,17 +297,28 @@ fn infernal_tutor_reveals_the_only_card_in_hand() {
     rulesguru!(1185);
     let mut t = game(&["Infernal Tutor"]);
     let other = t.hand(P0, "Infernal Tutor");
-    let ogre = t.library_top(P0, "Gray Ogre");
+    t.library_top(P0, "Gray Ogre");
     let third = t.library_top(P0, "Infernal Tutor");
     let tutor = t.hand(P0, "Infernal Tutor");
-    let from = t.asked().len();
-    // Only a card named like the revealed one can be found.
-    t.answer_choose(P0, &[o(ogre)]);
-    t.answer_choose(P0, &[o(ogre)]);
     cast_for(&mut t, P0, tutor, "BC", &[]);
+    let from = t.asked().len();
+    t.answer_choose(P0, &[o(other)]);
+    t.answer_choose(P0, &[o(third)]);
     t.resolve();
-    assert_eq!(yes_no_since(&t, P0, from), 0);
-    assert!(!t.in_hand(P0, "Gray Ogre"));
+    // It has to reveal the one card in hand, and finds only a card with the same name. It
+    // isn't asked anything else.
+    let asked: Vec<(Vec<Entity>, u32)> = t.asked()[from..]
+        .iter()
+        .map(|(_, d)| match d {
+            Decision::ChooseEntities {
+                candidates, min, ..
+            } => (candidates.clone(), *min),
+            d => panic!("{d:?}"),
+        })
+        .collect();
+    assert_eq!(asked[0], (vec![o(other)], 1));
+    assert_eq!(asked[1].0, [o(third)]);
+    assert_eq!(asked.len(), 2);
     assert!(revealed_cards(&t).contains(&other));
     assert_eq!(t.zone(third), Zone::Hand(P0));
 }
@@ -323,12 +348,12 @@ fn cauldrons_gift_returns_a_creature_it_just_milled() {
 
 #[test]
 fn illicit_auction_for_platinum_emperion_costs_the_bid() {
-    cr!("608.2c", "119.7", "119.8");
+    cr!("608.2c", "614.17a");
     rulesguru!(1366);
     let mut t = game(&["Illicit Auction", "Platinum Emperion"]);
     let emperion = t.battlefield(P1, "Platinum Emperion");
     let auction = t.hand(P0, "Illicit Auction");
-    // The opening bid is 0: P1 declines, or the opponent tops first.
+    // P0's bidding starts at 0, so that they can bid 5 only once P1 has topped it.
     t.answer_yes(P1, true);
     t.answer(P1, DecisionKind::Number, Answer::Number(1));
     t.answer_yes(P0, true);
@@ -435,9 +460,11 @@ fn nyxbloom_ancient_helps_pay_for_itself_with_flash() {
         t.answer_yes(P0, true);
         t.answer_yes(P0, true);
         t.resolve();
-        // {2}{G}{G}{G}: two lands make six mana, one land three.
+        // {2}{G}{G}{G}: two lands make six mana, of which one is left; one land makes three.
         assert_eq!(t.on_battlefield(nyx), stays, "{lands} lands");
-        if !stays {
+        if stays {
+            assert_eq!(t.g.players[P0.idx()].mana_pool.total(), 1);
+        } else {
             assert_eq!(t.zone(nyx), Zone::Graveyard(P0));
         }
     }
@@ -627,7 +654,7 @@ fn strixhaven_stadiums_first_trigger_to_resolve_takes_a_player_out() {
 
 #[test]
 fn epicenter_doesnt_resolve_against_a_hexproof_player() {
-    cr!("608.2b", "702.11c", "614.6");
+    cr!("608.2b", "702.11c", "614.15");
     rulesguru!(3947);
     for plating in [true, false] {
         let mut t = game(&["Epicenter", "Lazotep Plating", "Brain Freeze"]);

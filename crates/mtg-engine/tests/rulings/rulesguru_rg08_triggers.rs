@@ -23,8 +23,8 @@ fn five_copies_of_hamletback_goliath_in_the_best_order() {
     rulesguru!(20);
     // Rite of Replication, kicked: the Goliath sees five others enter, each token the four
     // that entered with it. Who grows by whose power, in the order of resolution (0-4 are
-    // the tokens); the first Goliath's own abilities resolve last. A search over the orders
-    // finds nothing better, nor has anyone else.
+    // the tokens); the first Goliath's own abilities resolve last. An exhaustive search over
+    // the orders finds nothing better.
     let best = [
         (2, 3),
         (4, 2),
@@ -100,7 +100,7 @@ fn valakut_counts_the_other_mountains_as_its_ability_resolves() {
     cr!("603.4", "608.2a");
     rulesguru!(34, 35);
     // Five Mountains besides the one that enters. Destroying the newcomer leaves the five
-    // others; destroying one of those doesn't.
+    // others; destroying one of those doesn't. (Demonic Hordes destroys the land in both.)
     for (land, destroys_newcomer, life) in
         [("Canyon Slough", true, 17), ("Cinder Glade", false, 20)]
     {
@@ -570,7 +570,7 @@ fn an_elemental_without_a_phoenix_to_return_stays() {
 
 #[test]
 fn city_of_brass_at_one_life_casts_angels_grace_if_tapped_before() {
-    cr!("603.3", "601.2g", "106.4", "702.61a");
+    cr!("603.3", "601.2g", "106.4", "702.61b");
     ruling!(
         "City of Brass",
         "you can tap City of Brass, put its triggered ability on the stack, and then respond to that ability by casting an instant or activating an ability using that mana"
@@ -637,6 +637,7 @@ fn a_permanent_whose_delayed_return_is_countered_stays_exiled() {
     t.advance_to(P0, Step::End);
     t.settle();
     let delayed = *t.g.stack.last().unwrap();
+    assert_eq!(t.g.ability_source_of(delayed), t.g.current(stag));
     let repudiate = t.hand(P1, "Repudiate // Replicate");
     add_mana(&mut t, P1, "UU");
     t.cast(P1, repudiate)
@@ -652,7 +653,7 @@ fn a_permanent_whose_delayed_return_is_countered_stays_exiled() {
 
 #[test]
 fn observed_stasis_doesnt_stop_what_ugin_will_do_as_his_token_leaves() {
-    cr!("603.7", "603.7c", "603.7e", "613.1f");
+    cr!("603.7", "603.7c", "603.7e");
     rulesguru!(1045);
     let mut t = game(&["Ugin, the Ineffable", "Observed Stasis", "Fatal Push"]);
     let ugin = t.battlefield(P0, "Ugin, the Ineffable");
@@ -717,7 +718,7 @@ fn hushbringer_stops_abilities_that_trigger_on_creatures_entering() {
 
 #[test]
 fn a_planeswalker_that_stops_being_a_creature_hasnt_left_the_battlefield() {
-    cr!("603.6c", "606.3", "514.2");
+    cr!("603.6c", "514.2");
     rulesguru!(1860);
     let mut t = game(&["The Ozolith", "Gideon Jura"]);
     let ozolith = t.battlefield(P0, "The Ozolith");

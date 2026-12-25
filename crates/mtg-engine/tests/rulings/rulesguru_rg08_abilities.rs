@@ -2,14 +2,16 @@
 //! words: activated, mana, static and linked abilities (CR 602-607), and when an effect's
 //! choices are made (CR 609.7a).
 
-use crate::r_s01_common::{stack_library, tokens, triggers_on_stack};
+use crate::r_s01_common::{custom_card, stack_library, tokens, triggers_on_stack};
 use crate::r_s02_common::{can_activate, can_cast, can_play_land};
+use crate::r_s04_common::spell_targets;
 use crate::r_s06_common::{activate_containing, attach_new, give_control};
 use crate::r_s24_common::{controller, pool, tapped};
 use crate::rulesguru_common::*;
 use crate::rulesguru_rg07_common::*;
 use crate::rulesguru_rg08_common::*;
 use mtg_engine::decision::{Answer, Decision};
+use mtg_engine::keywords::KeywordKind;
 use mtg_engine::mana::ManaType;
 use mtg_engine::object::{CastMethod, Zone};
 use mtg_engine::testing::*;
@@ -93,16 +95,29 @@ fn skyshroud_elf_cant_be_sacrificed_for_its_own_mana_twice() {
     rulesguru!(2113);
     // Tapped, the Elf needs {1} for each colored mana, and paying it with the Altar takes
     // a creature. With only the Elf to sacrifice, one colored mana is the most there is.
-    let mut t = game(&["Skyshroud Elf", "Ashnod's Altar", "Kirol, History Buff"]);
-    let elf = t.battlefield(P0, "Skyshroud Elf");
-    let altar = t.battlefield(P0, "Ashnod's Altar");
-    t.g.tap(elf);
-    let kirol = t.hand(P0, "Kirol, History Buff");
+    let start = || {
+        let mut t = game(&["Skyshroud Elf", "Ashnod's Altar", "Kirol, History Buff"]);
+        let elf = t.battlefield(P0, "Skyshroud Elf");
+        let altar = t.battlefield(P0, "Ashnod's Altar");
+        t.g.tap(elf);
+        let kirol = t.hand(P0, "Kirol, History Buff");
+        (t, elf, altar, kirol)
+    };
+    let (mut t, elf, _, kirol) = start();
     assert!(!can_cast(&mut t, P0, kirol, CastMethod::Normal));
     assert!(t.cast(P0, kirol).try_go().is_err());
     assert!(t.on_battlefield(elf), "reversed");
+    // It can be sacrificed while its own ability is paid for. That's the {R}, and there's no
+    // Elf left for the {W}.
+    t.answer(P0, DecisionKind::Option, Answer::Index(0));
+    activate_containing(&mut t, P0, elf, "{1}").unwrap();
+    assert!(!t.on_battlefield(elf));
+    let made = [ManaType::R, ManaType::W, ManaType::C].map(|m| pool(&t, P0, m));
+    assert_eq!(made, [1, 0, 1]);
+    assert!(!can_cast(&mut t, P0, kirol, CastMethod::Normal));
     // With another creature it works (activated by hand: a payment is planned with one mana
     // ability that costs mana, docs/agents/engine-gaps.md).
+    let (mut t, elf, altar, kirol) = start();
     let ogre = t.battlefield(P0, "Gray Ogre");
     t.answer_choose(P0, &[o(ogre)]);
     t.activate(P0, altar, 0, &[]).unwrap();
@@ -148,14 +163,16 @@ fn lands_sacrificed_to_a_free_spell_arent_tapped_for_mana_first() {
         assert!(!t.g.obj(*l).tapped, "sacrificed untapped");
     }
     assert_eq!(t.g.player(P0).mana_pool.total(), 0);
-    // No chance to activate mana abilities came up during the cast.
-    assert_eq!(
-        asked_of(&t, P0, from, |d| matches!(
-            d,
-            Decision::Priority { actions } if !actions.is_empty()
-        )),
-        0
-    );
+    // No chance to activate mana abilities came up during the cast: whether to cast it, what
+    // to sacrifice and in which order that's put into the graveyard is all that was asked.
+    assert!(matches!(
+        &t.asked()[from..],
+        [
+            (P0, Decision::YesNo { .. }),
+            (P0, Decision::ChooseEntities { min: 5, .. }),
+            (P0, Decision::Order { .. })
+        ]
+    ));
 }
 
 #[test]
@@ -186,7 +203,7 @@ fn deathrite_shamans_targeted_mana_doesnt_interest_leyline_of_abundance() {
 
 #[test]
 fn loyalty_costs_with_doubling_season_and_pir() {
-    cr!("606.4", "614.1", "118.1");
+    cr!("606.4", "614.16", "616.1f");
     ruling!(
         "Doubling Season",
         "if you activate an ability whose cost has you put loyalty counters on a planeswalker, the number you put on isn't doubled"
@@ -244,7 +261,7 @@ fn treasure_nabber_ignores_artifacts_tapped_for_improvise() {
 
 #[test]
 fn havengul_lich_gains_the_same_once_a_turn_ability_twice() {
-    cr!("602.5b", "603.7a", "603.2");
+    cr!("602.5c", "603.7a", "603.2");
     interp!("cast-it-this-turn-any-permission");
     ruling!(
         "Havengul Lich",
@@ -322,6 +339,75 @@ fn havengul_lich_gains_them_whichever_permission_the_card_is_cast_with() {
             t.resolve_all();
             assert_eq!(ability_count_of(&mut t, lich, "Pay 1 life"), 1);
         }
+    }
+}
+
+#[test]
+fn havengul_lich_gains_nothing_if_you_dont_cast_that_object_this_turn() {
+    cr!("603.7b", "603.7c", "400.7", "603.3a");
+    interp!("cast-it-this-turn-any-permission");
+    ruling!(
+        "Havengul Lich",
+        "If you don’t cast the creature card that turn, Havengul Lich won’t gain any of its abilities."
+    );
+    // Muldrotha lets the Translator's owner cast it in each of these cases.
+    let lich_and_translator = |owner: PlayerId| {
+        let mut t = game(&["Havengul Lich", "Kozilek's Translator"]);
+        t.set_step(owner, Step::PrecombatMain);
+        let lich = t.battlefield(P0, "Havengul Lich");
+        t.battlefield(owner, "Muldrotha, the Gravetide");
+        let translator = t.graveyard(owner, "Kozilek's Translator");
+        add_mana(&mut t, P0, "C");
+        t.activate(P0, lich, 0, &[o(translator)]).unwrap();
+        t.resolve_all();
+        (t, lich, translator)
+    };
+    let gained = |mut t: TestGame, p: PlayerId, lich: ObjectId, card: ObjectId| {
+        add_mana(&mut t, p, "BCCCC");
+        let card = t.g.current(card);
+        t.cast(p, card).go();
+        t.resolve_all();
+        assert!(t.on_battlefield(card));
+        ability_count_of(&mut t, lich, "Pay 1 life")
+    };
+    // Another player casts it.
+    let (t, lich, translator) = lich_and_translator(P1);
+    assert_eq!(gained(t, P1, lich, translator), 0);
+    // You cast it on a later turn.
+    let (mut t, lich, translator) = lich_and_translator(P0);
+    t.advance_to(P1, Step::PrecombatMain);
+    t.advance_to(P0, Step::PrecombatMain);
+    assert_eq!(gained(t, P0, lich, translator), 0);
+    // It left the graveyard and came back: a new object.
+    let (mut t, lich, translator) = lich_and_translator(P0);
+    for zone in [Zone::Hand(P0), Zone::Graveyard(P0)] {
+        let card = t.g.current(translator);
+        t.g.move_object(card, zone, mtg_engine::events::MoveCause::Effect, None);
+        t.g.recompute();
+        t.g.flush_events();
+    }
+    assert_eq!(gained(t, P0, lich, translator), 0);
+}
+
+#[test]
+fn a_permission_for_an_exiled_card_finds_the_spell_it_becomes() {
+    cr!("400.7h", "603.7a");
+    interp!("cast-it-this-turn-any-permission");
+    // (No card says this of a card that isn't a target.)
+    let text = "When this creature enters, exile the top card of your library. You may cast that card this turn. When you cast that card this turn, you gain 3 life.";
+    let mut t = game(&[]);
+    let reader = custom_card("Page Reader", "Creature — Human", "{B}", Some((1, 1)), text);
+    let reader = t.custom(P0, reader, Zone::Hand(P0));
+    let shock = t.library_top(P0, "Shock");
+    let other = t.hand(P0, "Shock");
+    add_mana(&mut t, P0, "BRR");
+    t.cast(P0, reader).go();
+    t.resolve_all();
+    assert_eq!(t.zone(shock), Zone::Exile);
+    for (card, life) in [(other, 20), (t.g.current(shock), 23)] {
+        t.cast(P0, card).target(P1).go();
+        t.resolve_all();
+        assert_eq!(t.life(P0), life);
     }
 }
 
@@ -408,6 +494,59 @@ fn both_names_chosen_for_a_petrified_hamlet_count() {
         activate_containing(&mut t, P1, land, "becomes").is_ok()
     });
     assert_eq!(becomes, [false, false, true]);
+}
+
+#[test]
+fn protection_from_the_chosen_name_is_from_every_name_chosen() {
+    cr!("607.2d", "702.16b", "607.5a");
+    interp!("the-chosen-name-is-any-name-chosen");
+    // (Runed Halo's name is chosen as it enters; here a triggered ability chooses it, twice.)
+    let text = "When this creature enters, choose a card name.\nYou have protection from the chosen card name.\nThis creature has protection from the chosen card name.";
+    for (named, safe_from) in [
+        (["Shock", "Lightning Bolt"], [true, true, false]),
+        (["Shock", "Shock"], [true, false, false]),
+        // (No card's name: no choice.)
+        (["", "Shock"], [true, false, false]),
+        (["", ""], [false; 3]),
+    ] {
+        let mut t = game(&["Yarok, the Desecrated"]);
+        t.battlefield(P0, "Yarok, the Desecrated");
+        let cost = "{W}{W}";
+        let echo = custom_card("Halo Echo", "Creature — Spirit", cost, Some((2, 2)), text);
+        let echo = t.custom(P0, echo, Zone::Hand(P0));
+        for name in named {
+            t.answer(P0, DecisionKind::Name, Answer::Text(name.into()));
+        }
+        add_mana(&mut t, P0, "WW");
+        t.cast(P0, echo).go();
+        t.resolve_all();
+        let echo = t.g.current(echo);
+        for whom in [Entity::Player(P0), o(echo)] {
+            let safe = ["Shock", "Lightning Bolt", "Lightning Strike"]
+                .map(|spell| !spell_targets(&mut t, P1, spell).contains(&whom));
+            assert_eq!(safe, safe_from, "{named:?}");
+        }
+        // With no name chosen it has no such ability at all.
+        let protected = t.obj_now(echo).chars.has_keyword(KeywordKind::Protection);
+        assert_eq!(protected, safe_from[0]);
+    }
+}
+
+#[test]
+fn cursed_scroll_means_the_name_chosen_this_time() {
+    cr!("608.2c", "607.2d");
+    interp!("the-chosen-name-is-any-name-chosen");
+    let mut t = game(&["Cursed Scroll"]);
+    let scroll = t.battlefield(P0, "Cursed Scroll");
+    t.hand(P0, "Lightning Bolt");
+    for (name, life) in [("Shock", 20), ("Lightning Bolt", 18), ("Shock", 18)] {
+        t.g.untap(scroll);
+        add_mana(&mut t, P0, "CCC");
+        t.answer(P0, DecisionKind::Name, Answer::Text(name.into()));
+        t.activate(P0, scroll, 0, &[Entity::Player(P1)]).unwrap();
+        t.resolve_all();
+        assert_eq!(t.life(P1), life, "{name}");
+    }
 }
 
 #[test]
@@ -694,7 +833,7 @@ fn two_auguries_let_two_instants_be_cast() {
 
 #[test]
 fn a_tibalt_emblem_works_for_the_tibalt_that_made_it() {
-    cr!("607.2a", "114.1", "704.5j");
+    cr!("607.1d", "607.2a", "114.1", "704.5j");
     ruling!(
         "Valki, God of Lies // Tibalt, Cosmic Impostor",
         "The emblem given to you by Tibalt allows you to play cards exiled with that specific Tibalt, Cosmic Impostor"
@@ -716,10 +855,9 @@ fn a_tibalt_emblem_works_for_the_tibalt_that_made_it() {
     };
     let theirs = enter(&mut t, P1);
     let mine = enter(&mut t, P0);
-    give_control(&mut t, theirs, P0);
     // The legend rule: P0 keeps P1's.
     t.answer_choose(P0, &[o(theirs)]);
-    t.settle();
+    give_control(&mut t, theirs, P0);
     assert!(!t.on_battlefield(mine));
     assert_eq!(controller(&mut t, theirs), P0);
     let bolt = t.library_top(P0, "Lightning Bolt");

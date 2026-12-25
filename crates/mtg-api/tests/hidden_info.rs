@@ -358,21 +358,64 @@ fn every_name_that_counts_as_the_chosen_name_is_shown() {
     interp!("the-chosen-name-is-any-name-chosen");
     // Yarok makes Petrified Hamlet's "When this land enters, choose a land card name" trigger
     // twice, and its other abilities refer to both names.
+    for (second, shown) in [
+        ("Mishra's Factory", "Mutavault, Mishra's Factory"),
+        ("Mutavault", "Mutavault"),
+    ] {
+        let mut t = TestGame::new(2);
+        t.set_step(P0, mtg_engine::turn::Step::PrecombatMain);
+        t.battlefield(P0, "Yarok, the Desecrated");
+        for name in ["Mutavault", second] {
+            t.answer(
+                P0,
+                DecisionKind::Name,
+                mtg_engine::decision::Answer::Text(name.into()),
+            );
+        }
+        let hamlet = t.enter(P0, "Petrified Hamlet");
+        t.resolve_all();
+        let o = observe(&t.g, Some(P1));
+        let h = o.battlefield.iter().find(|o| o.id == hamlet.0).unwrap();
+        assert_eq!(h.choices, vec![format!("P0 chose {shown}")]);
+    }
+}
+
+#[test]
+fn a_name_that_no_longer_counts_isnt_shown() {
+    cr!("607.2d");
+    interp!("the-chosen-name-is-any-name-chosen");
+    // Conundrum Sphinx: "Whenever this creature attacks, each player chooses a card name. ...
+    // If the card a player revealed has the name they chose, that player puts it into their
+    // hand." One ability both has a name chosen and refers to it, so of the names chosen as it
+    // attacks twice only the second time's count then.
     let mut t = TestGame::new(2);
-    t.set_step(P0, mtg_engine::turn::Step::PrecombatMain);
-    t.battlefield(P0, "Yarok, the Desecrated");
-    for name in ["Mishra's Factory", "Mutavault"] {
+    let sphinx = t.battlefield(P0, "Conundrum Sphinx");
+    for (names, taken) in [(["Shock", "Forest"], 1), (["Gray Ogre", "Swamp"], 0)] {
+        t.advance_to(P0, mtg_engine::turn::Step::BeginningOfCombat);
+        for (p, name) in [P0, P1].into_iter().zip(names) {
+            t.library_top(p, "Shock");
+            t.answer(
+                p,
+                DecisionKind::Name,
+                mtg_engine::decision::Answer::Text(name.into()),
+            );
+        }
+        let hand = t.g.player(P0).hand.len();
         t.answer(
             P0,
-            DecisionKind::Name,
-            mtg_engine::decision::Answer::Text(name.into()),
+            DecisionKind::Attackers,
+            mtg_engine::decision::Answer::Attackers(vec![(sphinx, Entity::Player(P1))]),
         );
+        t.advance_to(P0, mtg_engine::turn::Step::DeclareAttackers);
+        t.resolve_all();
+        assert_eq!(t.g.player(P0).hand.len(), hand + taken, "{names:?}");
+        let o = observe(&t.g, Some(P1));
+        let s = o.battlefield.iter().find(|o| o.id == sphinx.0).unwrap();
+        let chose = [P0, P1].iter().zip(names);
+        let shown: Vec<String> = chose.map(|(p, n)| format!("{p} chose {n}")).collect();
+        assert_eq!(s.choices, shown);
+        t.advance_to(P1, mtg_engine::turn::Step::PrecombatMain);
     }
-    let hamlet = t.enter(P0, "Petrified Hamlet");
-    t.resolve_all();
-    let o = observe(&t.g, Some(P1));
-    let h = o.battlefield.iter().find(|o| o.id == hamlet.0).unwrap();
-    assert_eq!(h.choices, vec!["P0 chose Mishra's Factory, Mutavault"]);
 }
 
 #[test]
