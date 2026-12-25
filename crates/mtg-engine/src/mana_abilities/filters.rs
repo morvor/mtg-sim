@@ -4,7 +4,8 @@
 //! Shrine to Nyx). It may be activated while a cost is paid, its own mana cost paid first with
 //! other mana (CR 605.3a, 601.2g).
 //!
-//! Planned only when the cost can't be paid without one, and with one such ability per payment.
+//! Planned only when the cost can't be paid without one, or not without paying life or sacrificing
+//! or so where one spares that ([`plan_with_cheaper_filter`]), and with one such ability per payment.
 //! The ability's cost and the cost being paid are planned together ([`FirstCost`]), so that each
 //! source's mana goes where it's needed. The sources are activated in this order
 //! ([`Planner::in_order`]):
@@ -43,6 +44,61 @@ pub(super) fn plan_with_filter(
     reserve: Option<ObjectId>,
     sources: &[ManaSource],
 ) -> Option<Plan> {
+    let filters = ways_of_filters(g, p, spend, reserve);
+    let mut first = filters.iter().take(MAX_FILTERS);
+    let planned = first.find_map(|ways| with_ways(g, p, reqs, spend, reserve, sources, ways));
+    planned.or_else(|| {
+        let mut filters = filters.iter().take(MAX_FILTERS);
+        filters.find_map(|ways| paid_with_its_own_object(g, p, reqs, spend, reserve, ways, sources))
+    })
+}
+
+/// A payment of `reqs` with a mana ability that costs mana, where the best one with `sources`
+/// alone has a `price` ([`price_of`]) beyond tapped permanents: the first that costs less, and in
+/// no way more. Not where life may pay for the symbols of a color ("For each {B} in a cost, you
+/// may pay 2 life rather than pay that mana"); no Phyrexian symbol is paid with life.
+pub(super) fn plan_with_cheaper_filter(
+    g: &Game,
+    p: PlayerId,
+    reqs: &[Req],
+    spend: &SpendContext,
+    reserve: Option<ObjectId>,
+    sources: &[ManaSource],
+    price: (u32, [usize; 5]),
+) -> Option<Plan> {
+    let filters = ways_of_filters(g, p, spend, reserve);
+    if filters.is_empty()
+        || !spend.fed.needed.is_empty()
+        || !spend.fed.permanents.is_empty()
+        || !crate::payment_rules::life_for_mana(g, p).is_empty()
+    {
+        return None;
+    }
+    let with_mana = |r: &Req| match *r {
+        Req::Phyrexian(c) => Req::Colored(c),
+        Req::PhyrexianHybrid(a, b) => Req::Hybrid(a, b),
+        Req::PhyrexianAny => Req::Generic,
+        r => r,
+    };
+    let mut reqs: Vec<Req> = reqs.iter().map(with_mana).collect();
+    // (Generic mana last, `expand`.)
+    reqs.sort_by_key(|r| matches!(r, Req::Generic));
+    let mut filters = filters.iter().take(MAX_FILTERS);
+    filters.find_map(|ways| {
+        let plan = with_ways(g, p, &reqs, spend, reserve, sources, ways)?;
+        let (life, ranks) = price_of(&plan, 0);
+        (life <= price.0 && ranks <= price.1 && (life, ranks) != price).then_some(plan)
+    })
+}
+
+/// The mana abilities that cost mana which `p` could activate for a payment, each with the ways
+/// its mana can turn out (one for each color, for Nykthos).
+fn ways_of_filters(
+    g: &Game,
+    p: PlayerId,
+    spend: &SpendContext,
+    reserve: Option<ObjectId>,
+) -> Vec<Vec<ManaSource>> {
     // Cheap test first: does the player control any mana ability with a mana cost?
     let any = g.permanents().any(|o| {
         o.controller == p
@@ -51,37 +107,41 @@ pub(super) fn plan_with_filter(
                 if act.is_mana_ability && act.cost.mana.as_ref().is_some_and(|m| !m.is_zero()))
             })
     });
-    if !any {
-        return None;
-    }
-    // Each such ability, with the ways its mana can turn out (one for each color, for
-    // Nykthos).
     let mut filters: Vec<Vec<ManaSource>> = Vec::new();
-    for s in filters_of(g, p, spend, reserve) {
-        match filters.iter_mut().find(|ways| same_ability(&ways[0], &s)) {
-            Some(ways) => ways.push(s),
-            None => filters.push(vec![s]),
+    if any {
+        for s in filters_of(g, p, spend, reserve) {
+            match filters.iter_mut().find(|ways| same_ability(&ways[0], &s)) {
+                Some(ways) => ways.push(s),
+                None => filters.push(vec![s]),
+            }
         }
     }
-    let planned = filters.iter().take(MAX_FILTERS).find_map(|ways| {
-        let f = &ways[0];
-        let others = sources.iter().filter(|s| !s.conflicts_with(f));
-        let with = WithFilter {
-            g,
-            p,
-            reqs,
-            spend,
-            reserve,
-            f,
-            ways,
-            others: others.cloned().collect(),
-        };
-        with.plan()
-    });
-    planned.or_else(|| {
-        let mut filters = filters.iter().take(MAX_FILTERS);
-        filters.find_map(|ways| paid_with_its_own_object(g, p, reqs, spend, reserve, ways, sources))
-    })
+    filters
+}
+
+/// The payment of `reqs` with the mana ability of `ways`, which costs mana, and `sources`.
+fn with_ways(
+    g: &Game,
+    p: PlayerId,
+    reqs: &[Req],
+    spend: &SpendContext,
+    reserve: Option<ObjectId>,
+    sources: &[ManaSource],
+    ways: &[ManaSource],
+) -> Option<Plan> {
+    let f = &ways[0];
+    let others = sources.iter().filter(|s| !s.conflicts_with(f));
+    let with = WithFilter {
+        g,
+        p,
+        reqs,
+        spend,
+        reserve,
+        f,
+        ways,
+        others: others.cloned().collect(),
+    };
+    with.plan()
 }
 
 /// The payment of `reqs` with the mana ability of `ways`, whose own mana cost is paid by
@@ -155,7 +215,10 @@ fn paid_with_its_own_object(
         }
         let may_tap = spend.reserve_may_tap;
         let repeats = units_needed(reqs);
-        let left = sources_inner(&now, p, reserve, may_tap, false, spend.beginning, repeats);
+        let (beginning, casting) = (spend.beginning, spend.casting);
+        let left = sources_inner(
+            &now, p, reserve, may_tap, false, beginning, casting, repeats,
+        );
         let rest = solve_payment(&now, p, reqs, &spend, &Means::of(&now, p, &left))?;
         Some([vec![act], rest].concat())
     })
@@ -194,7 +257,8 @@ fn filters_of(
     reserve: Option<ObjectId>,
 ) -> Vec<ManaSource> {
     let may_tap = spend.reserve_may_tap;
-    sources_inner(g, p, reserve, may_tap, true, spend.beginning, 1)
+    let (beginning, casting) = (spend.beginning, spend.casting);
+    sources_inner(g, p, reserve, may_tap, true, beginning, casting, 1)
         .into_iter()
         .filter(|s| s.mana.is_some())
         .collect()

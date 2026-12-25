@@ -165,28 +165,44 @@ pub(crate) fn collect_evidence_without(
     true
 }
 
-/// The Foods `p` controls that could be sacrificed to forage ([`exilable`]).
-pub(crate) fn foods(g: &Game, p: PlayerId) -> Vec<ObjectId> {
+/// The Foods `p` controls that could be sacrificed to forage ([`exilable`]), as a cost or an
+/// instruction with `ctx`: not where it's a cost of casting a spell or activating an ability
+/// and "players can't ... sacrifice nonland permanents to cast spells or activate abilities"
+/// (Yasharn, Implacable Earth; CR 118.3).
+pub(crate) fn foods(g: &Game, p: PlayerId, ctx: &Ctx) -> Vec<ObjectId> {
     g.permanents()
         .filter(|o| o.controller == p && o.chars.has_subtype("Food"))
         .map(|o| o.id)
-        .filter(|o| !changing_zones_with_entering(g, *o))
+        .filter(|o| !changing_zones_with_entering(g, *o) && g.may_sacrifice_for_cost(*o, ctx))
         .collect()
 }
 
-/// Whether `p` could forage.
-pub fn can_forage(g: &Game, p: PlayerId) -> bool {
-    exilable(g, p, &[]).len() >= 3 || !foods(g, p).is_empty()
+/// The cards `p` could exile from their graveyard to forage with `ctx`, three of them, and the
+/// Foods they could sacrifice. Not a card considered for casting, nor what a mana ability's cost
+/// leaves to the cost its mana is for (`Game::mana_reserve`, `Game::mana_keep`; CR 601.2g-h).
+pub(crate) fn forageable(g: &Game, p: PlayerId, ctx: &Ctx) -> (Vec<ObjectId>, Vec<ObjectId>) {
+    let free = |o: &ObjectId| {
+        Some(*o) != g.mana_reserve && !g.mana_keep.contains(o) && Some(*o) != ctx.casting_card
+    };
+    let (mut cards, mut foods) = (exilable(g, p, &[]), foods(g, p, ctx));
+    cards.retain(free);
+    foods.retain(free);
+    (cards, foods)
 }
 
-/// `p` forages (CR 701.61a): exiles three cards from their graveyard or sacrifices a
-/// Food. Returns false (doing nothing) if they can do neither.
-pub fn forage(g: &mut Game, p: PlayerId, src: Option<ObjectId>) -> bool {
+/// Whether `p` could forage with `ctx`.
+pub fn can_forage(g: &Game, p: PlayerId, ctx: &Ctx) -> bool {
+    let (cards, foods) = forageable(g, p, ctx);
+    cards.len() >= 3 || !foods.is_empty()
+}
+
+/// `p` forages (CR 701.61a), as a cost or an instruction with `ctx`: exiles three cards from
+/// their graveyard or sacrifices a Food. Returns false (doing nothing) if they can do neither.
+pub fn forage(g: &mut Game, p: PlayerId, src: Option<ObjectId>, ctx: &Ctx) -> bool {
     if g.dirty {
         g.recompute();
     }
-    let foods = foods(g, p);
-    let gy = exilable(g, p, &[]);
+    let (gy, foods) = forageable(g, p, ctx);
     let can_exile = gy.len() >= 3;
     if !can_exile && foods.is_empty() {
         return false;
@@ -282,7 +298,7 @@ impl KeywordActionRules for Forage {
     fn perform(&self, g: &mut Game, a: &Args, ctx: &mut Ctx) {
         let mut all = true;
         for p in g.eval_players(a.who, ctx) {
-            all &= forage(g, p, ctx.source);
+            all &= forage(g, p, ctx.source, ctx);
         }
         // "If you do": a player who can do neither doesn't forage.
         ctx.prev_happened = all;
@@ -291,7 +307,7 @@ impl KeywordActionRules for Forage {
     fn can_choose(&self, g: &Game, a: &Args, ctx: &Ctx) -> bool {
         g.eval_players(a.who, ctx)
             .into_iter()
-            .all(|p| can_forage(g, p))
+            .all(|p| can_forage(g, p, ctx))
     }
 }
 

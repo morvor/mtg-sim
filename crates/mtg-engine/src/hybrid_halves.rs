@@ -385,6 +385,89 @@ pub(crate) fn reduced(
     })
 }
 
+/// What a reduction by `n` generic mana can leave of `cost`, a cost that isn't a spell's or an
+/// ability's total cost ("pay its mana cost reduced by {2}", "Its foretell cost is equal to
+/// its mana cost reduced by {2}"), as [`reduced`] does for those: the player pays its
+/// monocolored hybrid symbols with the halves they choose, and the reduction takes from one
+/// only if that's {2} (CR 118.7a, 118.13b). At least one cost. Its symbols stay hybrid where
+/// both halves can still be paid, and a cost that never lets the player pay less than another
+/// is left out: {2/R}{2/R}{2/R} reduced by {2} is {2/R}{2/R}, {2/W}{2/U} is {2/U} or {2/W},
+/// and {2/R}{2/R} reduced by {1} is {1}{2/R}.
+pub(crate) fn generic_reduced(cost: &ManaCost, n: u32) -> Vec<ManaCost> {
+    let mut left = cost.clone();
+    left.reduce_generic(n);
+    let beyond = n.saturating_sub(cost.generic_amount());
+    let two = |s: &ManaSymbol| matches!(s, ManaSymbol::TwoHybrid(_));
+    let symbols = left.symbols.iter().filter(|s| two(s)).count();
+    // How many of the symbols the rest of the reduction takes from.
+    let take = (beyond.div_ceil(2) as usize).min(symbols);
+    let mut ways = vec![left];
+    for _ in 0..take {
+        let mut next: Vec<ManaCost> = Vec::new();
+        for w in &ways {
+            for (i, s) in w.symbols.iter().enumerate() {
+                if !two(s) {
+                    continue;
+                }
+                let mut w = w.clone();
+                w.symbols.remove(i);
+                let seen = |x: &ManaCost| {
+                    canonical(&Cost::mana(x.clone())) == canonical(&Cost::mana(w.clone()))
+                };
+                if !next.iter().any(seen) {
+                    next.push(w);
+                }
+            }
+        }
+        ways = next;
+    }
+    let generic = (2 * take as u32).saturating_sub(beyond);
+    if generic > 0 {
+        for w in &mut ways {
+            w.symbols.insert(0, ManaSymbol::Generic(generic));
+        }
+    }
+    ways
+}
+
+/// Reduces `cost` by `n` generic mana, a monocolored hybrid symbol of it too: the first of
+/// the costs [`generic_reduced`] finds (there's only one unless the symbols the reduction
+/// could take have different colors).
+pub(crate) fn reduce_generic(cost: &mut ManaCost, n: u32) {
+    if n > 0 {
+        *cost = generic_reduced(cost, n).swap_remove(0);
+    }
+}
+
+/// `cost` with its monocolored hybrid symbols ({2/W}) paid with either half, and with some or
+/// all of them paid with {2}, generic mana (CR 107.4e) that something other than mana may pay
+/// then (improvise, delve, assist): the fewest of them first, `cost` itself being the first.
+pub(crate) fn with_generic_halves(cost: &ManaCost) -> Vec<ManaCost> {
+    let mut ways = vec![cost.clone()];
+    let mut last = 0;
+    // (Each way of the last round with one more symbol paid with {2}.)
+    while last < ways.len() {
+        let round = last..ways.len();
+        last = ways.len();
+        for n in round {
+            for i in 0..ways[n].symbols.len() {
+                if !matches!(ways[n].symbols[i], ManaSymbol::TwoHybrid(_)) {
+                    continue;
+                }
+                let mut way = ways[n].clone();
+                way.symbols.remove(i);
+                way.add(&ManaCost::generic(2));
+                let way = Cost::mana(way);
+                let seen = |x: &ManaCost| canonical(&Cost::mana(x.clone())) == canonical(&way);
+                if !ways[last..].iter().any(seen) {
+                    ways.extend(way.mana);
+                }
+            }
+        }
+    }
+    ways
+}
+
 /// More mana of each kind than cost reductions are checked against (see [`reduced`]).
 const PLENTY: u32 = 4;
 

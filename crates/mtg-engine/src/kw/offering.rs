@@ -4,8 +4,9 @@
 //! you may cast this spell any time you could cast an instant." (CR 702.48a).
 //!
 //! Casting with offering is a way of casting the card (the [`CastMethod::Keyword`]
-//! `Offering`, with flash). The permanent is chosen and sacrificed, and the cost reduced
-//! by its mana cost (CR 702.48b–c, 118.7), as the total cost is paid.
+//! `Offering`, with flash). The permanent is chosen as the spell is proposed (CR 601.2b), the
+//! total cost reduced by its mana cost as it's determined (CR 601.2f, 702.48c, 118.7), and
+//! the permanent sacrificed as the total cost is paid (CR 702.48b, 601.2h).
 
 use super::{KeywordRegistration, KeywordRules};
 use crate::ability::*;
@@ -15,11 +16,14 @@ use crate::eval::Ctx;
 use crate::game::Game;
 use crate::keywords::{Keyword, KeywordKind};
 use crate::mana::ManaCost;
-use crate::object::{CastMethod, Characteristics, FaceState, Zone};
+use crate::object::{CastMethod, FaceState, Zone};
 use crate::types::*;
 
 /// The name recorded in the spell's paid costs when it's cast with offering.
 pub const OFFERING: &str = "offering";
+
+/// The variable of the spell's saved context holding the permanent chosen to be sacrificed.
+const CHOSEN: Var = vars::USER + 48;
 
 /// Permanents `p` could sacrifice for this offering.
 fn offerable(g: &Game, p: PlayerId, card: ObjectId, kw: &Keyword) -> Vec<ObjectId> {
@@ -39,6 +43,20 @@ fn reduce(cost: &mut ManaCost, by: &ManaCost) {
     crate::cost_rules::reduce_by(cost, &by.with_x(0), false, |_, cur, s| {
         crate::cost_rules::default_half(cur, s)
     });
+}
+
+/// The permanent chosen to be sacrificed for the spell `spell`.
+fn chosen(g: &Game, spell: ObjectId) -> Option<ObjectId> {
+    let v = g.saved_ctx.get(&spell)?.vars.get(&CHOSEN)?;
+    v.first().and_then(|e| e.object())
+}
+
+/// The part of the total cost that is sacrificing one of `permanents` (CR 702.48a–b).
+fn sacrificing(permanents: Vec<ObjectId>) -> Cost {
+    Cost::free().with(CostPart::Sacrifice {
+        filter: Filter::Objects(permanents),
+        count: Value::c(1),
+    })
 }
 
 fn is_offering(method: &CastMethod) -> bool {
@@ -68,20 +86,18 @@ impl KeywordRules for Offering {
         vec![opt]
     }
 
-    fn pay_mana_otherwise(
+    /// CR 702.48b, 601.2b: the permanent to sacrifice is chosen now; sacrificing it is part
+    /// of the total cost.
+    fn announce(
         &self,
         g: &mut Game,
         p: PlayerId,
         spell: ObjectId,
         kw: &Keyword,
-        cost: &mut Cost,
+        method: &CastMethod,
+        extra: &mut Cost,
     ) -> Result<(), Illegal> {
-        let cast_with_offering = g
-            .obj(spell)
-            .stack
-            .as_deref()
-            .is_some_and(|s| is_offering(&s.cast.method));
-        if !cast_with_offering {
+        if !is_offering(method) {
             return Ok(());
         }
         let cands = offerable(g, p, spell, kw);
@@ -89,7 +105,7 @@ impl KeywordRules for Offering {
             return Err(Illegal("no permanent to sacrifice for offering".into()));
         }
         let entities: Vec<Entity> = cands.iter().map(|c| Entity::Object(*c)).collect();
-        let chosen = match g.ask(
+        let pick = match g.ask(
             p,
             Decision::ChooseEntities {
                 source: Some(spell),
@@ -103,48 +119,72 @@ impl KeywordRules for Offering {
             // By default, the permanent that reduces the cost most.
             _ => cands.iter().copied().max_by_key(|c| g.mana_value_of(*c)),
         };
-        let Some(chosen) = chosen else {
+        let Some(pick) = pick else {
             return Err(Illegal("no permanent to sacrifice for offering".into()));
         };
-        // CR 702.48b–c: the reduction uses its mana cost; it's sacrificed as the total
-        // cost is paid.
-        let by = g.obj(chosen).chars.mana_cost.clone().unwrap_or_default();
-        if g.sacrifice(chosen, p).is_none() {
-            return Err(Illegal("couldn't sacrifice the offering".into()));
-        }
-        if let Some(m) = cost.mana.as_mut() {
-            reduce(m, &by);
-        }
-        g.log(|g| {
-            format!(
-                "{p} offers {} for {}",
-                g.describe(chosen),
-                g.describe(spell)
-            )
-        });
+        g.saved_ctx
+            .entry(spell)
+            .or_insert_with(|| Ctx::new(Some(spell), p))
+            .vars
+            .insert(CHOSEN, vec![Entity::Object(pick)]);
+        crate::casting::add_cost(extra, &sacrificing(vec![pick]));
+        g.log(|g| format!("{p} offers {} for {}", g.describe(pick), g.describe(spell)));
         Ok(())
     }
 
-    fn payable_otherwise(
+    /// CR 702.48a–c: the total cost is reduced by the chosen permanent's mana cost. A cost
+    /// reduction, applied as the total cost is determined (CR 601.2f), before the effects
+    /// that directly affect it, such as Trinisphere's floor of three mana.
+    fn cost_reduction(
         &self,
         g: &Game,
-        p: PlayerId,
+        _p: PlayerId,
         card: ObjectId,
-        _chars: &Characteristics,
-        kw: &Keyword,
+        _kw: &Keyword,
         method: &CastMethod,
         cost: &mut Cost,
+        _x: u32,
     ) {
         if !is_offering(method) {
             return;
         }
-        let best = offerable(g, p, card, kw)
-            .into_iter()
-            .filter_map(|o| g.obj(o).chars.mana_cost.clone())
-            .max_by_key(|m| m.mana_value());
-        if let (Some(by), Some(m)) = (best, cost.mana.as_mut()) {
-            reduce(m, &by);
+        if let (Some(c), Some(m)) = (chosen(g, card), cost.mana.as_mut()) {
+            reduce(m, &g.obj(c).chars.mana_cost.clone().unwrap_or_default());
         }
+    }
+
+    /// While checking whether it could be cast with offering, no permanent is chosen yet: one
+    /// cost for each mana cost a permanent that could be offered has, with the sacrifice.
+    fn undecided_cost_reductions(
+        &self,
+        g: &Game,
+        p: PlayerId,
+        card: ObjectId,
+        kw: &Keyword,
+        method: &CastMethod,
+        cost: &Cost,
+    ) -> Vec<Cost> {
+        if !is_offering(method) || chosen(g, card).is_some() {
+            return vec![];
+        }
+        let mut by_cost: Vec<(ManaCost, Vec<ObjectId>)> = Vec::new();
+        for o in offerable(g, p, card, kw) {
+            let m = g.obj(o).chars.mana_cost.clone().unwrap_or_default();
+            match by_cost.iter_mut().find(|(c, _)| *c == m) {
+                Some((_, v)) => v.push(o),
+                None => by_cost.push((m, vec![o])),
+            }
+        }
+        by_cost.sort_by_key(|(m, _)| std::cmp::Reverse(m.mana_value()));
+        let with = |(by, permanents): (ManaCost, Vec<ObjectId>)| {
+            let mut cost = cost.clone();
+            if let Some(m) = cost.mana.as_mut() {
+                reduce(m, &by);
+            }
+            crate::casting::add_cost(&mut cost, &sacrificing(permanents));
+            cost
+        };
+        by_cost.into_iter().map(with).collect()
     }
 }
 

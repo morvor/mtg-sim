@@ -1,0 +1,136 @@
+//! CR 601.2a, 601.2g: a card is put on the stack as it's cast, before the mana abilities that
+//! pay for it are activated. A mana ability that counts the cards of the zone it was cast from,
+//! or needs one there, doesn't see it.
+
+use crate::r601_audit_common::*;
+use mtg_engine::object::{CastMethod, Zone};
+use mtg_engine::testing::*;
+use mtg_engine::turn::Step;
+use mtg_engine::*;
+
+fn main_phase() -> TestGame {
+    let mut t = TestGame::new(2);
+    t.set_step(P0, Step::PrecombatMain);
+    t
+}
+
+/// Whether P0 can cast `card` some way, and then casts it with the mana the engine finds.
+fn casts(t: &mut TestGame, card: ObjectId) -> bool {
+    let options = options(t, P0, card);
+    let Some(o) = options.into_iter().next() else {
+        return false;
+    };
+    t.cast_with(P0, card, o.method, None).go();
+    assert!(matches!(t.zone(card), Zone::Stack));
+    true
+}
+
+/// Crypt of Agadeem ("{2}, {T}: Add {B} for each black creature card in your graveyard.") and
+/// Haakon, Stromgald Scourge ({1}{B}{B}), which is cast from the graveyard: three others pay
+/// for it, not two and itself.
+#[test]
+fn an_amount_counts_the_graveyard_without_the_card_cast_from_it() {
+    cr!("601.2a", "601.2g");
+    for (others, castable) in [(1, false), (2, false), (3, true)] {
+        let mut t = main_phase();
+        t.battlefield(P0, "Crypt of Agadeem");
+        t.lands(P0, "Wastes", 2);
+        for _ in 0..others {
+            t.graveyard(P0, "Blood Pet");
+        }
+        let haakon = t.graveyard(P0, "Haakon, Stromgald Scourge");
+        assert_eq!(casts(&mut t, haakon), castable, "{others} others");
+    }
+    // A card cast from the hand takes nothing from the graveyard.
+    let mut t = main_phase();
+    t.battlefield(P0, "Crypt of Agadeem");
+    t.lands(P0, "Wastes", 2);
+    t.graveyard(P0, "Haakon, Stromgald Scourge");
+    t.graveyard(P0, "Blood Pet");
+    let whisper = t.hand(P0, "Night's Whisper");
+    assert!(casts(&mut t, whisper));
+}
+
+/// Deathbloom Ritualist ("Add X mana of any one color, where X is the number of creature cards
+/// in your graveyard.") and Gravecrawler ({B}, cast from the graveyard with a Zombie).
+#[test]
+fn x_counts_the_graveyard_without_the_card_cast_from_it() {
+    cr!("601.2a", "601.2g");
+    for (other, castable) in [(None, false), (Some("Grizzly Bears"), true)] {
+        let mut t = main_phase();
+        t.battlefield(P0, "Deathbloom Ritualist");
+        t.battlefield(P0, "Walking Corpse");
+        if let Some(o) = other {
+            t.graveyard(P0, o);
+        }
+        let crawler = t.graveyard(P0, "Gravecrawler");
+        assert_eq!(casts(&mut t, crawler), castable, "{other:?}");
+    }
+}
+
+/// Corrupted Grafstone ("Choose a color of a card in your graveyard. Add one mana of that
+/// color.").
+#[test]
+fn the_colors_of_a_graveyard_are_those_of_the_cards_left_in_it() {
+    cr!("601.2a", "601.2g");
+    for (other, castable) in [
+        (None, false),
+        (Some("Grizzly Bears"), false),
+        (Some("Blood Pet"), true),
+    ] {
+        let mut t = main_phase();
+        t.battlefield(P0, "Corrupted Grafstone");
+        t.battlefield(P0, "Walking Corpse");
+        if let Some(o) = other {
+            t.graveyard(P0, o);
+        }
+        let crawler = t.graveyard(P0, "Gravecrawler");
+        assert_eq!(casts(&mut t, crawler), castable, "{other:?}");
+    }
+}
+
+/// Lys Alana Dignitary ("{T}: Add {G}{G}. Activate only if there is an Elf card in your
+/// graveyard.") and Llanowar Elves cast with Underworld Breach: the mana is made before the
+/// other cards are exiled, but after the Elves have left the graveyard.
+#[test]
+fn a_condition_needs_another_card_than_the_one_cast() {
+    cr!("601.2a", "601.2g");
+    for (third, castable) in [("Grizzly Bears", false), ("Elvish Mystic", true)] {
+        let mut t = main_phase();
+        t.battlefield(P0, "Lys Alana Dignitary");
+        t.battlefield(P0, "Underworld Breach");
+        t.graveyard(P0, "Grizzly Bears");
+        t.graveyard(P0, "Grizzly Bears");
+        t.graveyard(P0, third);
+        let elves = t.graveyard(P0, "Llanowar Elves");
+        assert_eq!(casts(&mut t, elves), castable, "{third}");
+    }
+}
+
+/// Skirge Familiar ("Discard a card: Add {B}.") and Cadaverous Bloom ("Exile a card from your
+/// hand: Add {B}{B} or {G}{G}."): the card being cast isn't in the hand.
+#[test]
+fn the_card_being_cast_isnt_discarded_or_exiled_for_its_own_mana() {
+    cr!("601.2a", "601.2g", "601.2h");
+    ruling!(
+        "Skirge Familiar",
+        "Skirge Familiar's activated ability is a mana ability."
+    );
+    for source in ["Skirge Familiar", "Cadaverous Bloom"] {
+        for others in 0..2 {
+            let mut t = main_phase();
+            t.battlefield(P0, source);
+            for _ in 0..others {
+                t.hand(P0, "Grizzly Bears");
+            }
+            let bears = t.battlefield(P1, "Grizzly Bears");
+            let disfigure = t.hand(P0, "Disfigure");
+            let can = can_cast(&mut t, P0, disfigure, CastMethod::Normal);
+            assert_eq!(can, others == 1, "{source}");
+            if can {
+                t.cast(P0, disfigure).target(bears).go();
+                assert_eq!(t.hand_size(P0), 0, "{source}");
+            }
+        }
+    }
+}

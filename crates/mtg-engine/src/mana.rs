@@ -629,6 +629,10 @@ pub struct SpendContext {
     /// its activation has begun (CR 602.2, 605.3a; see `KeywordRules::
     /// activation_allowed_during`).
     pub beginning: Option<(ObjectId, u64)>,
+    /// When checking whether a card could be cast: that card, where it is now. It's on the
+    /// stack by the time mana abilities are activated (CR 601.2a, 601.2g), so those that count
+    /// or take the cards in that zone do without it.
+    pub casting: Option<ObjectId>,
     /// What the other parts of the cost being paid take, which are paid after the mana
     /// abilities are activated (CR 601.2g–h): the automatic payment keeps enough of them
     /// out of what its mana abilities sacrifice, exile, discard or tap (see

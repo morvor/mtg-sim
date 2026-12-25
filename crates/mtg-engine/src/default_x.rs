@@ -119,7 +119,7 @@ pub(crate) fn spell_x_feasible(
 }
 
 /// Whether the total cost of the spell `id` with `n` as its X could be paid (an optimistic
-/// check): with mana, and with what convoke, improvise and delve could pay of it, which
+/// check): with mana (only what may be spent on X on that), and with what convoke, improvise and delve could pay of it, which
 /// help pay the total cost determined with X (CR 702.51a, 702.126a, 702.66a; Chord of
 /// Calling's, Whir of Invention's and Logic Knot's rulings), as when checking whether a
 /// spell can be cast (`Game::can_begin_cast_checking`).
@@ -137,12 +137,21 @@ pub(crate) fn spell_x_cost_payable(
     let mut ctx = Ctx::new(Some(id), p);
     ctx.x = n as i32;
     ctx.cast = Some(cast.clone());
-    let costs = g.total_costs_with(p, id, chars, opt, n.max(0) as u32, extra);
+    let x = n.max(0) as u32;
     let mut pay = ctx;
     pay.cost_of = Some(crate::rule_statics::payment::CostOf::Spell);
-    costs.into_iter().any(|mut cost| {
-        crate::kw::payable_otherwise(g, p, id, chars, &opt.method, &mut cost);
-        g.can_pay_cost_optimistic_in(p, &cost, Some(id), chars, &pay)
+    let generic = |c: &Cost| c.mana.as_ref().map_or(0, |m| m.generic_amount());
+    let ways = g.total_cost_ways(p, id, chars, opt, x, extra);
+    ways.into_iter().any(|w| {
+        let costs = g.raised_to_minimum_total(p, id, chars, opt, x, &w.cost);
+        costs.into_iter().any(|mut cost| {
+            let before = generic(&cost);
+            crate::kw::payable_otherwise(g, p, id, chars, &opt.method, &mut cost);
+            let x_left = crate::payment_rules::x_left(w.x_left, before, generic(&cost));
+            // ("Spend only black mana on X.")
+            let on_x = g.spend_on_x(p, id, chars, opt, x_left);
+            g.can_pay_cost_optimistic_on_x(p, &cost, Some(id), chars, &pay, on_x)
+        })
     })
 }
 

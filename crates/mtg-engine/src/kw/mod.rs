@@ -197,6 +197,23 @@ pub trait KeywordRules: Sync + Send {
         x: u32,
     ) {
     }
+    /// The costs the reduction this keyword makes could leave of `cost`, where it depends on
+    /// a choice made as the spell is proposed that hasn't been made yet, while it's checked
+    /// whether `card` could be cast with `method`: one for each choice that makes a
+    /// difference, with what the choice adds to the total cost (tapping the creature chosen
+    /// for harmonize, CR 702.180b). Empty if there's no such choice.
+    /// [`Self::cost_reduction`] then leaves the cost alone.
+    fn undecided_cost_reductions(
+        &self,
+        g: &Game,
+        p: PlayerId,
+        card: ObjectId,
+        kw: &Keyword,
+        method: &CastMethod,
+        cost: &Cost,
+    ) -> Vec<Cost> {
+        vec![]
+    }
     /// Changes to the total cost of `card` cast by `p` applied after every other cost
     /// increase and reduction (CR 601.2f), e.g. the reduction a card about to be cast
     /// would gain as it's put on the stack (a minimum total cost,
@@ -549,9 +566,8 @@ pub trait KeywordRules: Sync + Send {
     }
     /// Once the total cost of `spell` is locked in (CR 601.2f), ways this keyword lets its
     /// controller pay part of it other than with mana, performed as the total cost is paid
-    /// (CR 601.2h): e.g. tapping creatures for convoke (CR 702.51a–b), or sacrificing the
-    /// permanent offered for offering, which reduces the mana to pay by its mana cost
-    /// (CR 702.48a–c). Takes what was paid out of `cost`.
+    /// (CR 601.2h): e.g. tapping creatures for convoke (CR 702.51a–b). Takes what was paid
+    /// out of `cost`.
     fn pay_mana_otherwise(
         &self,
         g: &mut Game,
@@ -932,6 +948,32 @@ pub fn cost_reductions(
         for r in impls_for(kw.kind) {
             r.cost_reduction(g, p, card, kw, &opt.method, cost, x);
         }
+    }
+}
+
+/// The costs the choices still to be made for the keyword `opt` casts `card` with could
+/// leave of `cost`: at least one ([`KeywordRules::undecided_cost_reductions`]).
+pub fn undecided_cost_reductions(
+    g: &Game,
+    p: PlayerId,
+    card: ObjectId,
+    chars: &Characteristics,
+    opt: &CastOption,
+    cost: Cost,
+) -> Vec<Cost> {
+    let CastMethod::Keyword(kind) = opt.method else {
+        return vec![cost];
+    };
+    let Some(kw) = chars.keywords().find(|k| k.kind == kind) else {
+        return vec![cost];
+    };
+    let costs: Vec<Cost> = impls_for(kind)
+        .flat_map(|r| r.undecided_cost_reductions(g, p, card, kw, &opt.method, &cost))
+        .collect();
+    if costs.is_empty() {
+        vec![cost]
+    } else {
+        costs
     }
 }
 
@@ -1391,7 +1433,7 @@ pub fn modified_keyword_cost(g: &Game, p: PlayerId, kind: KeywordKind, cost: &Co
     let (increase, reduction) = keyword_cost_changes(g, p, kind);
     let mut cost = with_generic_increase(cost, increase);
     if let (Some(m), true) = (cost.mana.as_mut(), reduction > 0) {
-        m.reduce_generic(reduction);
+        crate::hybrid_halves::reduce_generic(m, reduction);
     }
     cost
 }
@@ -1744,10 +1786,88 @@ pub fn payable_otherwise(
     method: &CastMethod,
     cost: &mut Cost,
 ) {
+    let mut ways = generic_halves(chars, cost);
+    if ways.len() > 1 {
+        let payable = |c: &Cost| {
+            let mut c = c.clone();
+            payable_with_these_halves(g, p, card, chars, method, &mut c);
+            g.can_pay_cost_optimistic(p, &c, Some(card), chars)
+        };
+        let i = ways.iter().position(payable).unwrap_or(0);
+        *cost = ways.swap_remove(i);
+    }
+    payable_with_these_halves(g, p, card, chars, method, cost);
+}
+
+/// [`payable_otherwise`] with the monocolored hybrid symbols of `cost` left as they are.
+fn payable_with_these_halves(
+    g: &Game,
+    p: PlayerId,
+    card: ObjectId,
+    chars: &Characteristics,
+    method: &CastMethod,
+    cost: &mut Cost,
+) {
     for kw in &distinct_kinds(chars) {
         for r in impls_for(kw.kind) {
             r.payable_otherwise(g, p, card, chars, kw, method, cost);
         }
+    }
+}
+
+/// The keywords by which something other than their controller's mana may pay generic mana
+/// alone (convoke may pay a colored symbol too, and pays a hybrid one itself).
+const PAY_GENERIC_MANA: [KeywordKind; 3] = [
+    KeywordKind::Assist,
+    KeywordKind::Delve,
+    KeywordKind::Improvise,
+];
+
+/// The ways of paying the monocolored hybrid symbols ({2/W}) still open in `cost`, the total
+/// cost of a spell with the characteristics `chars`, that matter if one of its keywords may
+/// pay their generic half (CR 107.4e, 702.66a, 702.126a, 702.132a): `cost` itself first, then
+/// with the fewest of them paid with {2}.
+fn generic_halves(chars: &Characteristics, cost: &Cost) -> Vec<Cost> {
+    let open = |m: &&crate::mana::ManaCost| {
+        let two = |s| matches!(s, &crate::mana::ManaSymbol::TwoHybrid(_));
+        m.symbols.iter().any(two) && PAY_GENERIC_MANA.iter().any(|k| chars.has_keyword(*k))
+    };
+    let Some(m) = cost.mana.as_ref().filter(open) else {
+        return vec![cost.clone()];
+    };
+    let ways = crate::hybrid_halves::with_generic_halves(m).into_iter();
+    ways.map(|m| Cost {
+        mana: Some(m),
+        parts: cost.parts.clone(),
+    })
+    .collect()
+}
+
+/// CR 601.2b, 118.13a: the monocolored hybrid symbols of `spell`'s total cost `cost` that its
+/// controller left to the automatic payment ("either way") are settled before its keywords pay
+/// for part of it (CR 601.2h), if one of them may pay the generic half: as few as possible are
+/// paid with {2}, such that the cost can be paid (`payable`, with what's left once the keywords
+/// have paid what they can; `strictly` as the casting pays, or if that finds nothing roughly).
+pub fn settle_generic_halves(
+    g: &Game,
+    p: PlayerId,
+    spell: ObjectId,
+    method: &CastMethod,
+    cost: &mut Cost,
+    payable: impl Fn(&Cost, bool) -> bool,
+) {
+    let chars = &g.obj(spell).chars;
+    let mut ways = generic_halves(chars, cost);
+    if ways.len() > 1 {
+        let first = |strictly: bool| {
+            ways.iter().position(|c| {
+                let mut c = c.clone();
+                payable_with_these_halves(g, p, spell, chars, method, &mut c);
+                payable(&c, strictly)
+            })
+        };
+        let i = first(true).or_else(|| first(false)).unwrap_or(0);
+        *cost = ways.swap_remove(i);
     }
 }
 
@@ -1791,6 +1911,7 @@ pub(crate) fn spend_context(
         no_mana: payment_rules::no_mana(&rules),
         only_from: payment_rules::only_from(&rules),
         cost_needs,
+        casting: Some(spell).filter(|s| g.obj(*s).zone != Zone::Stack),
         ..Default::default()
     }
 }

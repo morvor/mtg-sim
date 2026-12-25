@@ -11,7 +11,8 @@
 //! * The creature to tap is chosen as the player chooses to pay the harmonize cost
 //!   (CR 601.2b, [`KeywordRules::announce`]) and tapped as the total cost is paid
 //!   (CR 702.180b, 601.2h): it's still untapped while the total cost is determined, which
-//!   is reduced by its power then. Only generic mana is reduced.
+//!   is reduced by its power then ([`KeywordRules::cost_reduction`]). Only generic mana is
+//!   reduced.
 //! * A harmonize ability granted with "Its harmonize cost is equal to its mana cost" has
 //!   no cost of its own ([`Keyword::cost`] is `None`): the card's mana cost is paid.
 
@@ -52,19 +53,22 @@ fn candidates(g: &Game, p: PlayerId, card: ObjectId) -> Vec<ObjectId> {
         .collect()
 }
 
-/// The creature chosen to be tapped for the harmonize cost of the spell `spell`.
-fn chosen(g: &Game, spell: ObjectId) -> Option<ObjectId> {
-    g.saved_ctx
-        .get(&spell)
-        .and_then(|c| c.vars.get(&CHOSEN))
-        .and_then(|v| v.first())
-        .and_then(|e| e.object())
+/// The creature chosen to be tapped for the harmonize cost of the spell `spell`; `None`
+/// before the choice is made, `Some(None)` if none was chosen.
+fn chosen(g: &Game, spell: ObjectId) -> Option<Option<ObjectId>> {
+    let v = g.saved_ctx.get(&spell)?.vars.get(&CHOSEN)?;
+    Some(v.first().and_then(|e| e.object()))
 }
 
-/// The part of the total cost that is tapping the chosen creature (CR 702.180b).
-fn tapping(creature: ObjectId) -> Cost {
+/// How much tapping `creature` reduces the total cost by.
+fn power(g: &Game, creature: ObjectId) -> u32 {
+    g.obj(creature).power().max(0) as u32
+}
+
+/// The part of the total cost that is tapping one of `creatures` (CR 702.180b).
+fn tapping(creatures: Vec<ObjectId>) -> Cost {
     Cost::free().with(CostPart::TapUntapped {
-        filter: Filter::Objects(vec![creature]),
+        filter: Filter::Objects(creatures),
         count: Value::c(1),
     })
 }
@@ -157,82 +161,74 @@ impl KeywordRules for Harmonize {
             // By default, the one that reduces the cost most.
             _ => cands.iter().copied().max_by_key(|c| g.obj(*c).power()),
         };
-        let Some(pick) = pick else {
-            return Ok(());
-        };
+        let picked = pick.into_iter().map(Entity::Object).collect();
         g.saved_ctx
             .entry(spell)
             .or_insert_with(|| Ctx::new(Some(spell), p))
             .vars
-            .insert(CHOSEN, vec![Entity::Object(pick)]);
-        crate::casting::add_cost(extra, &tapping(pick));
+            .insert(CHOSEN, picked);
+        let Some(pick) = pick else {
+            return Ok(());
+        };
+        crate::casting::add_cost(extra, &tapping(vec![pick]));
         g.log(|g| format!("{p} will tap {} (harmonize)", g.describe(pick)));
         Ok(())
     }
 
-    /// CR 702.180a: once the total cost is determined (CR 601.2f), it's reduced by
-    /// generic mana equal to the chosen creature's power.
-    fn pay_mana_otherwise(
-        &self,
-        g: &mut Game,
-        _p: PlayerId,
-        spell: ObjectId,
-        _kw: &Keyword,
-        cost: &mut Cost,
-    ) -> Result<(), Illegal> {
-        if !cast_with_harmonize(g, spell) {
-            return Ok(());
-        }
-        if let (Some(c), Some(m)) = (chosen(g, spell), cost.mana.as_mut()) {
-            m.reduce_generic(g.obj(c).power().max(0) as u32);
-        }
-        Ok(())
-    }
-
-    /// For the check whether it could be cast using harmonize: the reduction and the tapping
-    /// of a creature with which the cost can be paid, the greatest reduction if there are
-    /// several. The creature is tapped as the total cost is paid (CR 702.180b, 601.2h), after
-    /// mana abilities are activated (CR 601.2g), so it can't be tapped for mana too.
-    fn payable_otherwise(
+    /// CR 702.180a: the total cost is reduced by generic mana equal to the chosen creature's
+    /// power. A cost reduction, applied as the total cost is determined (CR 601.2f): it sees
+    /// the halves announced for hybrid symbols (CR 601.2b, 118.7a) and comes before the
+    /// effects that directly affect the total cost, such as Trinisphere's floor of three mana.
+    fn cost_reduction(
         &self,
         g: &Game,
-        p: PlayerId,
+        _p: PlayerId,
         card: ObjectId,
-        chars: &Characteristics,
         _kw: &Keyword,
         method: &CastMethod,
         cost: &mut Cost,
+        _x: u32,
     ) {
         if !is_harmonize(method) {
             return;
         }
-        let reduced = |c: ObjectId| {
+        if let (Some(Some(c)), Some(m)) = (chosen(g, card), cost.mana.as_mut()) {
+            m.reduce_generic(power(g, c));
+        }
+    }
+
+    /// While checking whether it could be cast using harmonize, no creature is chosen yet:
+    /// one cost for each power a creature that could be tapped has, the greatest first, with
+    /// the tapping, and the cost with none. (The creature is tapped as the total cost is paid,
+    /// CR 702.180b, 601.2h, after mana abilities are activated, CR 601.2g: it can't be tapped
+    /// for mana too.)
+    fn undecided_cost_reductions(
+        &self,
+        g: &Game,
+        p: PlayerId,
+        card: ObjectId,
+        _kw: &Keyword,
+        method: &CastMethod,
+        cost: &Cost,
+    ) -> Vec<Cost> {
+        if !is_harmonize(method) || chosen(g, card).is_some() {
+            return vec![];
+        }
+        let mut by_power: std::collections::BTreeMap<u32, Vec<ObjectId>> = Default::default();
+        for c in candidates(g, p, card) {
+            by_power.entry(power(g, c)).or_default().push(c);
+        }
+        by_power.remove(&0);
+        let with = |(n, creatures): (u32, Vec<ObjectId>)| {
             let mut cost = cost.clone();
             if let Some(m) = cost.mana.as_mut() {
-                m.reduce_generic(g.obj(c).power().max(0) as u32);
+                m.reduce_generic(n);
             }
+            crate::casting::add_cost(&mut cost, &tapping(creatures));
             cost
         };
-        // Chosen already: its tapping is part of the cost.
-        if let Some(c) = chosen(g, card) {
-            *cost = reduced(c);
-            return;
-        }
-        let mut cands = candidates(g, p, card);
-        cands.retain(|c| g.obj(*c).power() > 0);
-        cands.sort_by_key(|c| std::cmp::Reverse(g.obj(*c).power()));
-        let with_tapping = |c: ObjectId| {
-            let mut cost = reduced(c);
-            crate::casting::add_cost(&mut cost, &tapping(c));
-            cost
-        };
-        let payable = cands
-            .into_iter()
-            .map(with_tapping)
-            .find(|c| g.can_pay_cost_optimistic(p, c, Some(card), chars));
-        if let Some(payable) = payable {
-            *cost = payable;
-        }
+        let costs = by_power.into_iter().rev().map(with);
+        costs.chain([cost.clone()]).collect()
     }
 
     /// "Exile it instead of putting it anywhere else" applies wherever the card would go,

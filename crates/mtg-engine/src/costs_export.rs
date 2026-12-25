@@ -475,17 +475,11 @@ pub(crate) fn x_next_ability(
     }
     let j = guarded(|| {
         begin_total();
-        let mut cost = g.ability_total_cost_with(p, src, a, act, None, n.max(0) as u32, alt);
+        let _ = g.ability_total_cost_with(p, src, a, act, None, n.max(0) as u32, alt);
         end_total();
         let (effects, skip) = take_changes();
-        crate::cast_rules::activation_payable_otherwise(g, p, src, a, &mut cost);
-        let mut c = ctx.clone();
-        c.x = n as i32;
-        c.x_defined = true;
-        c.cost_of = Some(crate::rule_statics::payment::CostOf::Ability);
-        c.ability_uid = a.uid;
-        let chars = g.obj(src).chars.clone();
-        let cost_payable = g.can_pay_cost_optimistic_in(p, &cost, Some(src), &chars, &c);
+        let cost_payable =
+            uncaptured(|| g.activation_payable_with_x(p, src, a, act, n.max(0), alt, ctx));
         Ok(json!({
             "x": n,
             "other_ok": allowed,

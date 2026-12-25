@@ -2498,7 +2498,7 @@ pub fn own_cost_keyword(
         .mana_cost
         .clone()
         .unwrap_or_else(crate::cost_rules::unpayable);
-    m.reduce_generic(reduce);
+    crate::hybrid_halves::reduce_generic(&mut m, reduce);
     k.cost = Some(Cost::mana(m));
     k
 }

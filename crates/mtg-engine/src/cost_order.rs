@@ -71,6 +71,13 @@ pub fn order_parts(parts: &mut [&CostPart]) {
     if fed || has(3) || parts.iter().filter(|c| rank(c) > 0).count() > 1 {
         parts.sort_by_key(|c| rank(c));
     }
+    // What's tapped can still be sacrificed, exiled or returned for another part, but not the
+    // other way around (CR 118.3): "tap two untapped creatures you control" and "sacrifice a
+    // creature" can be paid with two creatures.
+    let taps = |c: &&CostPart| matches!(c, CostPart::TapUntapped { .. });
+    if parts.iter().any(|c| taps(c)) && !parts.iter().all(|c| taps(c)) {
+        parts.sort_by_key(|c| !taps(c));
+    }
     // Counters of one kind before counters of any kind: removing "a counter" first could
     // take one that only the other part can use.
     let of_any_kind = |c: &CostPart| match c {
@@ -229,7 +236,7 @@ impl Takes {
             };
             let (count, foods) = match part {
                 CostPart::Exile { count, .. } => (g.eval_value(count, ctx).max(0), Vec::new()),
-                _ => (3, foods(g, p)),
+                _ => (3, foods(g, p, ctx)),
             };
             let permanents =
                 chars.map_or(Vec::new(), |c| mana_permanents_for(g, p, part, src, c, ctx));

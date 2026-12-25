@@ -252,14 +252,14 @@ impl KeywordRules for Foretell {
         // (Ethereal Valkyrie ruling). A land face can't be cast (CR 305.9).
         let mut out = Vec::new();
         for face in crate::casting::castable_faces(g, card) {
+            // (Several costs if the reduction can take from monocolored hybrid symbols of
+            // different colors; none that can be paid without a mana cost, CR 118.6.)
             let reduced = mark.mana_cost_reduced_by.map(|n| {
-                let mut m = g
-                    .face_characteristics(card, face)
-                    .mana_cost
-                    .unwrap_or_default();
-                m.reduce_generic(n);
-                Cost::mana(m)
+                let m = g.face_characteristics(card, face).mana_cost;
+                let m = m.unwrap_or_else(crate::cost_rules::unpayable);
+                crate::hybrid_halves::generic_reduced(&m, n)
             });
+            let reduced = reduced.into_iter().flatten().map(Cost::mana);
             let costs = foretell_cost(g, card)
                 .into_iter()
                 .chain(mark.cost.clone())

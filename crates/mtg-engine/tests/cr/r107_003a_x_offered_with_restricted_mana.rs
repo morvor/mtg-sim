@@ -1,0 +1,135 @@
+//! CR 107.3a, 601.2h, 602.2b: the greatest X offered, a spell's default (register
+//! `default-numbers`), is one that can be paid for with the mana that may be spent on X
+//! ("Spend only white mana on X."), what the cost's other parts take left out.
+
+use crate::r601_audit_common::*;
+use mtg_engine::decision::Answer;
+use mtg_engine::testing::*;
+use mtg_engine::turn::Step;
+use mtg_engine::*;
+
+/// P0's main phase, with these lands.
+fn with_lands(lands: &[(&str, usize)]) -> TestGame {
+    let mut t = TestGame::new(2);
+    t.set_step(P0, Step::PrecombatMain);
+    for (land, n) in lands {
+        t.lands(P0, land, *n);
+    }
+    t
+}
+
+/// Atalya, Samite Master ("{X}, {T}: Choose one — ... Spend only white mana on X."), Crypt
+/// Rats ("{X}: ... Spend only black mana on X.") and Crimson Hellkite ("{X}, {T}: ... Spend
+/// only red mana on X.") with two lands of the color and three others.
+#[test]
+fn an_abilitys_greatest_x_counts_only_the_mana_that_can_be_spent_on_it() {
+    cr!("107.3a", "602.2b", "601.2h");
+    interp!("default-numbers");
+    ruling!(
+        "Atalya, Samite Master",
+        "Spending only white mana applies to the ability regardless of which mode you choose."
+    );
+    for (card, own) in [
+        ("Atalya, Samite Master", "Plains"),
+        ("Crypt Rats", "Swamp"),
+        ("Crimson Hellkite", "Mountain"),
+    ] {
+        let mut t = with_lands(&[(own, 2), ("Forest", 3)]);
+        let source = t.battlefield(P0, card);
+        let bears = t.battlefield(P1, "Craw Wurm");
+        t.answer(P0, DecisionKind::X, Answer::Number(2));
+        if card == "Atalya, Samite Master" {
+            // "You gain X life."
+            t.answer(P0, DecisionKind::Modes, Answer::Indices(vec![1]));
+            t.activate(P0, source, 0, &[]).expect(card);
+        } else if card == "Crypt Rats" {
+            t.activate(P0, source, 0, &[]).expect(card);
+        } else {
+            t.activate(P0, source, 0, &[Entity::Object(bears)]).expect(card);
+        }
+        assert_eq!(offered_x_max(&t, P0), Some(2), "{card}");
+        t.resolve_all();
+        match card {
+            "Atalya, Samite Master" => assert_eq!(t.life(P0), 22),
+            "Crypt Rats" => assert_eq!(t.life(P1), 18),
+            _ => assert_eq!(t.obj_now(bears).damage, 2),
+        }
+    }
+}
+
+/// With an effect that makes the ability cost more, the increase may be paid with any mana
+/// (Suppression Field: "Activated abilities cost {2} more to activate unless they're mana
+/// abilities.").
+#[test]
+fn a_cost_increase_isnt_paid_with_the_mana_for_x() {
+    cr!("107.3a", "601.2f", "602.2b");
+    ruling!(
+        "Atalya, Samite Master",
+        "Cost modifiers which add a cost are not restricted to only white mana."
+    );
+    for (others, greatest) in [(3, 2), (1, 1)] {
+        let mut t = with_lands(&[("Plains", 2), ("Forest", others)]);
+        t.battlefield(P1, "Suppression Field");
+        let atalya = t.battlefield(P0, "Atalya, Samite Master");
+        t.answer(P0, DecisionKind::X, Answer::Number(greatest));
+        t.answer(P0, DecisionKind::Modes, Answer::Indices(vec![1]));
+        t.activate(P0, atalya, 0, &[]).expect("activate");
+        assert_eq!(offered_x_max(&t, P0), Some(greatest));
+        t.resolve_all();
+        assert_eq!(t.life(P0), 20 + greatest as i32);
+    }
+}
+
+/// Drain Life ({X}{1}{B}), Consume Spirit ({X}{1}{B}) and Soul Burn ({X}{2}{B}, "Spend only
+/// black and/or red mana on X."): the default X is the greatest that can be paid for.
+#[test]
+fn a_spells_greatest_x_counts_only_the_mana_that_can_be_spent_on_it() {
+    cr!("107.3a", "601.2b", "601.2h");
+    interp!("default-numbers");
+    for (card, lands, greatest) in [
+        // {B} for {B}, a Forest for {1}, two {B} for X.
+        ("Drain Life", [("Swamp", 3), ("Forest", 4)], 2),
+        ("Consume Spirit", [("Swamp", 3), ("Forest", 4)], 2),
+        // A Swamp pays {1}.
+        ("Drain Life", [("Swamp", 4), ("Forest", 0)], 2),
+        ("Soul Burn", [("Swamp", 3), ("Forest", 4)], 2),
+        ("Soul Burn", [("Swamp", 2), ("Mountain", 5)], 4),
+    ] {
+        let mut t = with_lands(&lands);
+        let spell = t.hand(P0, card);
+        t.cast(P0, spell).target(P1).go();
+        assert_eq!(offered_x_max(&t, P0), Some(greatest), "{card} {lands:?}");
+        t.resolve_all();
+        assert_eq!(t.life(P1), 20 - greatest as i32);
+    }
+}
+
+/// Mana may be spent as though it were black (Chromatic
+/// Orrery: "You may spend mana as though it were mana of any color."): every land pays for X.
+#[test]
+fn mana_spent_as_though_it_were_of_any_color_pays_for_x() {
+    cr!("107.3a", "609.4b");
+    let mut t = with_lands(&[("Forest", 5)]);
+    let orrery = t.battlefield(P0, "Chromatic Orrery");
+    t.g.obj_mut(orrery).tapped = true;
+    let drain = t.hand(P0, "Drain Life");
+    t.cast(P0, drain).target(P1).go();
+    assert_eq!(offered_x_max(&t, P0), Some(3));
+}
+
+/// An ability's other cost parts take what makes the mana: Crimson Hellkite taps for its own
+/// ability, so the mana it could make by tapping isn't
+/// offered for X (Cryptolith Rite: "Creatures you control have '{T}: Add one mana of any
+/// color.'").
+#[test]
+fn an_abilitys_greatest_x_leaves_out_the_mana_its_own_tapping_makes() {
+    cr!("107.3a", "602.2b", "118.3");
+    let mut t = with_lands(&[("Mountain", 2)]);
+    t.battlefield(P0, "Cryptolith Rite");
+    let hellkite = t.battlefield(P0, "Crimson Hellkite");
+    let wurm = t.battlefield(P1, "Craw Wurm");
+    t.answer(P0, DecisionKind::X, Answer::Number(2));
+    t.activate(P0, hellkite, 0, &[Entity::Object(wurm)])
+        .expect("activate");
+    assert_eq!(offered_x_max(&t, P0), Some(2));
+}
