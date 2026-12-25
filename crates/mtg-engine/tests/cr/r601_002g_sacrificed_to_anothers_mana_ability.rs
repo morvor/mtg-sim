@@ -217,10 +217,10 @@ fn a_cost_paid_with_life_alone_gives_no_chance_to_sacrifice_for_mana() {
 }
 
 /// A permanent may be tapped for mana of its own before another's mana ability sacrifices it, and
-/// its card be exiled then: Llanowar Elves makes {G}, Phyrexian Altar sacrifices it for another
-/// mana, and a Mountain makes the third for "{3}, Exile a creature card from your graveyard" (it
-/// wasn't offered; found on random boards by the review of property-tests-3 after its merge). Not
-/// if the Elves came this turn (302.6). A land is tapped, then sacrificed to Squandered Resources
+/// its card be exiled then: Llanowar Elves makes {G}, and Phyrexian Altar sacrifices it for the
+/// other mana of Fungal Plots' "{1}{G}, Exile a creature card from your graveyard" (it wasn't
+/// offered; found on random boards by the review of property-tests-3 after its merge). Not if the
+/// Elves came this turn (302.6). A land is tapped, then sacrificed to Squandered Resources
 /// ("Sacrifice a land: Add one mana of any type the sacrificed land could produce.").
 #[test]
 fn a_permanent_is_tapped_for_mana_before_it_is_sacrificed_for_mana() {
@@ -256,10 +256,23 @@ fn a_permanent_is_tapped_for_mana_before_it_is_sacrificed_for_mana() {
     }
     let cost = "{3}, Exile a creature card from your graveyard";
     let (mut t, test) = shrine(cost, &[altar, "Mountain"], &[]);
-    let elves = t.battlefield_sick(P0, elves);
+    let sick = t.battlefield_sick(P0, elves);
     assert!(!offered(&mut t, test));
     assert!(t.activate(P0, test, 0, &[]).is_err());
-    assert!(t.on_battlefield(elves));
+    assert!(t.on_battlefield(sick));
+    let plots = "Fungal Plots";
+    supported(plots);
+    for (creature, payable) in [(elves, true), ("Grizzly Bears", false)] {
+        let (mut t, _) = shrine("{1}", &[altar, plots, creature], &[]);
+        let id = t.named_on_battlefield(plots)[0];
+        assert_eq!(offered(&mut t, id), payable, "{creature}");
+        let r = t.activate(P0, id, 0, &[]);
+        assert_eq!(r.is_ok(), payable, "{creature}");
+        t.resolve_all();
+        let saprolings = t.named_on_battlefield("Saproling Token").len();
+        assert_eq!(saprolings, usize::from(payable), "{creature}");
+        assert_eq!(t.g.exile.len(), saprolings, "{creature}");
+    }
 }
 
 /// So may the card of a land that its own mana ability sacrifices as it makes the mana: Hickory

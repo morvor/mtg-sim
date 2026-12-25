@@ -20,6 +20,8 @@ use mtg_engine::object::{CastMethod, Zone};
 use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
 use mtg_engine::*;
+use std::cell::RefCell;
+use std::collections::HashSet;
 
 /// The types one mana can be, or that can pay one symbol: letters of "WUBRGC".
 type Types = &'static str;
@@ -674,7 +676,7 @@ impl Board {
         } else {
             0
         };
-        let mut units: Vec<(Types, Option<usize>)> = self.pool.iter().map(|t| (*t, None)).collect();
+        let mut units: Vec<Unit> = self.pool.iter().map(|t| (*t, None)).collect();
         for (i, w) in used.iter().enumerate() {
             units.extend(w.makes.iter().map(|t| (*t, Some(i))));
         }
@@ -688,30 +690,44 @@ impl Board {
             return false;
         }
         let activated = !filters.is_empty() || used.iter().any(|w| !w.makes.is_empty());
-        self.pays_after(filters, units, &[], used, planned, &|units| {
-            finish(&self.symbols, self.generic, &units, life, cards, activated)
-        })
+        let rest = Rest {
+            used,
+            planned,
+            pays: &|units| finish(&self.symbols, self.generic, units, life, cards, activated),
+            tried: RefCell::default(),
+        };
+        self.pays_after(filters, units, &[], &rest)
     }
 
-    /// Whether, `filters` activated in this order with `units` of mana (each with the permanent
-    /// it's of), what's left then pays for the rest, `end`. The permanents `before` made mana that
-    /// paid for earlier ones.
+    /// Whether, `filters` activated in this order with `units` of mana, what's left then pays for
+    /// the `rest`. The permanents `before` made mana that paid for earlier ones.
     fn pays_after(
         &self,
         filters: &[usize],
-        units: Vec<(Types, Option<usize>)>,
+        mut units: Vec<Unit>,
         before: &[usize],
-        used: &[&Way],
-        planned: bool,
-        end: &dyn Fn(Vec<Types>) -> bool,
+        rest: &Rest,
     ) -> bool {
+        units.sort();
+        // (Whose mana it is matters for the filters alone.)
+        let last = filters.is_empty();
+        let of = |u: &Unit| (u.0, if last { None } else { u.1 });
+        let state: State = (
+            filters.len(),
+            units.iter().map(of).collect(),
+            if last { vec![] } else { before.to_vec() },
+        );
+        if !rest.tried.borrow_mut().insert(state) {
+            return false;
+        }
         let Some((&f, filters)) = filters.split_first() else {
-            return end(units.into_iter().map(|u| u.0).collect());
+            return (rest.pays)(&units.iter().map(|u| u.0).collect::<Vec<_>>());
         };
+        let (used, planned) = (rest.used, rest.planned);
         let (own, makes, _) = filter(self.perms[f].name);
         // What pays the filter's cost, and whose mana that is.
         let mut found = false;
-        each_payment(&own, &units, &mut vec![], &mut |rest, by| {
+        each_payment(&own, &units, &mut vec![], &mut |left, by| {
             if found {
                 return;
             }
@@ -739,9 +755,9 @@ impl Board {
                 }
             };
             found = options.iter().any(|o| {
-                let mut units = rest.to_vec();
+                let mut units = left.to_vec();
                 units.extend(o.iter().map(|t| (*t, None)));
-                self.pays_after(filters, units, &before, used, planned, end)
+                self.pays_after(filters, units, &before, rest)
             });
         });
         found
@@ -818,12 +834,29 @@ impl Board {
     }
 }
 
+/// A mana of one of these types, and the permanent it's of.
+type Unit = (Types, Option<usize>);
+
+/// How many filters are still to be activated, the mana there, and the permanents whose mana paid
+/// for the filters before.
+type State = (usize, Vec<Unit>, Vec<usize>);
+
+/// What the mana left once some filters are activated has to pay for ([`Board::pays_after`]).
+struct Rest<'a> {
+    used: &'a [&'a Way],
+    planned: bool,
+    /// Whether this mana pays for the rest of the cost.
+    pays: &'a dyn Fn(&[Types]) -> bool,
+    /// The states tried: none of them paid.
+    tried: RefCell<HashSet<State>>,
+}
+
 /// Each way to pay `own` with different ones of `units`: what's left, and whose those were.
 fn each_payment(
     own: &[Types],
-    units: &[(Types, Option<usize>)],
+    units: &[Unit],
     by: &mut Vec<Option<usize>>,
-    f: &mut dyn FnMut(&[(Types, Option<usize>)], &[Option<usize>]),
+    f: &mut dyn FnMut(&[Unit], &[Option<usize>]),
 ) {
     let Some((s, own)) = own.split_first() else {
         return f(units, by);
@@ -872,10 +905,16 @@ fn a_cost_is_offered_exactly_when_mana_filters_and_the_cards_fed_pay_for_it() {
     let from_env = |k: &str| std::env::var(k).ok().and_then(|v| v.parse::<u64>().ok());
     let first = from_env("MTG_FED_SEED").unwrap_or(1);
     let boards = from_env("MTG_FED_BOARDS").unwrap_or(200);
+    // Those that need the card of what paid for the first of two filters, or need two filters to
+    // sacrifice only one permanent.
+    let found = match from_env("MTG_FED_SEED") {
+        None => vec![2002890, 2003907, 4002875],
+        Some(_) => vec![],
+    };
     let (mut paid, mut more, mut not) = (0, 0, 0);
     let (mut filtered, mut fed, mut both) = (0, 0, 0);
     let mut wrong: Vec<String> = Vec::new();
-    for seed in first..first + boards {
+    for seed in found.into_iter().chain(first..first + boards) {
         let mut b = Board::random(seed);
         let on = format!("seed {seed}: {}", b.describe());
         let offered = b.offered();

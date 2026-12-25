@@ -643,7 +643,7 @@ pub(crate) fn sacrificed_for_own_mana(g: &Game, p: PlayerId) -> Vec<ObjectId> {
                 && o.chars.abilities.iter().any(sacrifices_itself)
         })
         .map(|o| o.id)
-        .filter(|o| !put_elsewhere(g, p, *o, MoveCause::Sacrifice))
+        .filter(|o| !g.cant_be_sacrificed(*o) && !put_elsewhere(g, p, *o, MoveCause::Sacrifice))
         .collect()
 }
 

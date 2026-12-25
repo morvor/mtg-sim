@@ -12,6 +12,7 @@ use crate::keywords::KeywordKind;
 use crate::mana::*;
 use crate::object::{GameObject, Zone};
 use crate::replacement::ReplEvent;
+use crate::rule_statics::payment::CostOf;
 use crate::types::*;
 pub(crate) use filters::plan_tapping;
 use filters::{counted_later, plan_with_filters, planned_infos, units_for_cost};
@@ -2560,7 +2561,7 @@ fn ways_to_pay(
     };
     if parts().any(|c| matches!(c, CostPart::Forage)) {
         let mut foods = kwa::foods(g, p);
-        let of = Some(crate::rule_statics::payment::CostOf::ManaAbility);
+        let of = Some(CostOf::ManaAbility);
         foods.retain(|f| {
             free(f)
                 && !g.cant_be_sacrificed(*f)
@@ -2730,18 +2731,19 @@ fn sources_inner(
                                 ok = false;
                             }
                         }
-                        CostPart::SacrificeSelf => {
-                            // "Players can't ... sacrifice [permanents] to ... activate
-                            // abilities" (see `rule_statics::payment`).
-                            if crate::rule_statics::payment::forbids_sacrifice(
-                                g,
-                                p,
-                                o.id,
-                                Some(crate::rule_statics::payment::CostOf::ManaAbility),
-                            ) {
+                        // Not if that can't happen (CR 614.17b): "You can't sacrifice Treasure
+                        // tokens." (Quark, Humble Proprietor), "Players can't ... sacrifice
+                        // creatures to ... activate abilities." (Angel of Jubilation); and for
+                        // "Put a -0/-1 counter on this creature: Add {G}." (Wall of Roots, which
+                        // that shrinks, so it's used after cheaper sources), "Counters can't be put
+                        // on ... creatures ..." (Solemnity).
+                        CostPart::SacrificeSelf | CostPart::AddCounters { .. } => {
+                            let mut c = cx();
+                            c.cost_of = Some(CostOf::ManaAbility);
+                            if !g.cost_part_payable(p, part, Some(o.id), false, false, &c) {
                                 ok = false;
                             }
-                            rank = rank.max(3)
+                            rank = rank.max(3);
                         }
                         // "{T}, Exile this artifact: Add {U}." (Ether)
                         CostPart::ExileSelf => rank = rank.max(3),
@@ -2766,7 +2768,7 @@ fn sources_inner(
                                             g,
                                             p,
                                             *x,
-                                            Some(crate::rule_statics::payment::CostOf::ManaAbility),
+                                            Some(CostOf::ManaAbility),
                                         )
                                 })
                                 .collect();
@@ -2876,7 +2878,7 @@ fn sources_inner(
                         CostPart::PayLife(v) => {
                             let n = g.eval_value(v, &cx()).max(0) as u32;
                             let mut c = cx();
-                            c.cost_of = Some(crate::rule_statics::payment::CostOf::ManaAbility);
+                            c.cost_of = Some(CostOf::ManaAbility);
                             if !g.may_pay_life_for_cost(p, n, &c) {
                                 ok = false;
                             }
@@ -2894,9 +2896,6 @@ fn sources_inner(
                             }
                             rank = rank.max(2);
                         }
-                        // "Put a -0/-1 counter on this creature: Add {G}." (Wall of Roots): it
-                        // shrinks the permanent, so it's used after cheaper sources.
-                        CostPart::AddCounters { .. } => rank = rank.max(3),
                         CostPart::PayPlayerCounters { kind, .. } if kind != counters::ENERGY => {
                             ok = false;
                         }
@@ -4353,16 +4352,7 @@ fn units_for(
                 card: None,
             });
         }
-        let parts = fed.needed.iter().enumerate();
-        let card = CardUse {
-            // (Not of one that takes another object too: register `default-cost-helpers`.)
-            delve: s.sac_count + s.tap_count == 0 && fed.permanents.contains(&s.obj),
-            parts: parts
-                .filter(|(_, (pool, _))| pool.contains(&s.obj))
-                .map(|(i, _)| i)
-                .collect(),
-        };
-        if s.sacrifices() && !s.exiles() && (card.delve || !card.parts.is_empty()) {
+        if let Some(card) = card_use(s, fed) {
             units.push(Unit {
                 types: Vec::new(),
                 made: Vec::new(),
@@ -4378,6 +4368,22 @@ fn units_for(
         runs += open.len();
     }
     units
+}
+
+/// What the card of the permanent that `s` sacrifices may be exiled for, if anything, once it's
+/// in the graveyard.
+fn card_use(s: &ManaSource, fed: &FedToDelve) -> Option<CardUse> {
+    let parts = fed.needed.iter().enumerate();
+    let card = CardUse {
+        // (Not of one that takes another object too: register `default-cost-helpers`.)
+        delve: s.sac_count + s.tap_count == 0 && fed.permanents.contains(&s.obj),
+        parts: parts
+            .filter(|(_, (pool, _))| pool.contains(&s.obj))
+            .map(|(i, _)| i)
+            .collect(),
+    };
+    let feeds = s.sacrifices() && !s.exiles() && (card.delve || !card.parts.is_empty());
+    feeds.then_some(card)
 }
 
 /// Solves a payment of `reqs` with `means`: the sources to activate, in order, with the types

@@ -1,6 +1,7 @@
 //! Bugs property 9 of `docs/PROPERTIES.md` (legal actions) found in the automatic payment and in
 //! which targets are judged legal before a spell is cast (work item property-tests-3).
 
+use crate::r111_tokens::run_text;
 use crate::r601_audit_common::{can_cast, supported, untapped_lands};
 use mtg_engine::decision::Action;
 use mtg_engine::object::CastMethod;
@@ -411,6 +412,92 @@ fn a_permanent_is_tapped_for_mana_and_then_sacrificed() {
     let mut t = main_phase(&["Mind Stone", "Moonsnare Prototype"], &[]);
     let stone = the(&t, "Mind Stone");
     assert!(!listed(&mut t, stone, "Draw a card"));
+}
+
+/// Quark, Humble Proprietor: "You can't sacrifice Treasure tokens." An event that can't happen is
+/// no way to pay a cost (614.17b), so Treasures make no mana for Quark's controller, and what only
+/// they could pay for can't be cast or activated. The automatic payment counted them (and Wall of
+/// Roots with Solemnity: "Counters can't be put on artifacts, creatures, enchantments, or lands."),
+/// so it was offered, and then couldn't be paid for.
+#[test]
+fn a_mana_ability_whose_cost_cant_happen_pays_nothing() {
+    cr!("101.2", "118.3", "601.2g", "601.2h", "602.2b", "605.3a", "614.17b", "701.21a");
+    ruling!(
+        "Quark, Humble Proprietor",
+        "You can't sacrifice them to pay any cost that requires you to sacrifice an artifact or to pay the cost of their own abilities."
+    );
+    ruling!(
+        "Solemnity",
+        "If the cost of an ability or an additional cost of a spell requires putting counters on an artifact, creature, enchantment, or land, that cost can’t be paid."
+    );
+    ruling!(
+        "Assault Suit",
+        "The equipped creature can't be sacrificed for any reason."
+    );
+    let treasures = |t: &mut TestGame, p: PlayerId| {
+        run_text(t, p, "Create two Treasure tokens.");
+        assert_eq!(t.named_on_battlefield("Treasure Token").len(), 2);
+    };
+    for (quark, land) in [(false, false), (true, false), (true, true)] {
+        let mut t = main_phase(
+            &["Bubbling Cauldron", "Grizzly Bears"],
+            if land { &["Mountain"] } else { &[] },
+        );
+        if quark {
+            t.battlefield(P0, "Quark, Humble Proprietor");
+        }
+        treasures(&mut t, P0);
+        let pays = !quark || land;
+        // "{1}, {T}, Sacrifice a creature: You gain 4 life."
+        let cauldron = the(&t, "Bubbling Cauldron");
+        assert_eq!(listed(&mut t, cauldron, "You gain 4 life"), pays);
+        let bolt = t.hand(P0, "Lightning Bolt");
+        assert_eq!(can_cast(&mut t, P0, bolt, CastMethod::Normal), pays);
+        let cast = t.cast(P0, bolt).target(P1).try_go().is_ok();
+        assert_eq!(cast, pays, "Quark {quark}, a Mountain {land}");
+        let left = t.named_on_battlefield("Treasure Token").len();
+        assert_eq!(left, if quark { 2 } else { 1 });
+    }
+    // Quark himself the creature to sacrifice: by then the mana abilities have been activated
+    // (601.2g), while he was there.
+    let mut t = main_phase(&["Bubbling Cauldron", "Quark, Humble Proprietor"], &[]);
+    treasures(&mut t, P0);
+    let cauldron = the(&t, "Bubbling Cauldron");
+    assert!(!listed(&mut t, cauldron, "You gain 4 life"));
+    assert!(t.activate(P0, cauldron, 0, &[]).is_err());
+    assert!(!t.in_graveyard(P0, "Quark, Humble Proprietor"));
+    // An opponent's Treasures are theirs to sacrifice.
+    let mut t = main_phase(&["Quark, Humble Proprietor"], &[]);
+    treasures(&mut t, P1);
+    t.g.recompute();
+    t.g.turn.priority = Some(P1);
+    let bolt = t.hand(P1, "Lightning Bolt");
+    assert!(can_cast(&mut t, P1, bolt, CastMethod::Normal));
+    // "Put a -0/-1 counter on this creature: Add {G}."
+    for solemnity in [false, true] {
+        let mut t = main_phase(&["Wall of Roots"], &[]);
+        if solemnity {
+            t.battlefield(P1, "Solemnity");
+            t.g.recompute();
+        }
+        let growth = t.hand(P0, "Giant Growth");
+        assert_eq!(can_cast(&mut t, P0, growth, CastMethod::Normal), !solemnity);
+        let wall = the(&t, "Wall of Roots");
+        let cast = t.cast(P0, growth).target(wall).try_go().is_ok();
+        assert_eq!(cast, !solemnity);
+    }
+    // Assault Suit: "Equipped creature ... can't be sacrificed." Blood Pet: "Sacrifice this
+    // creature: Add {B}."
+    for equipped in [false, true] {
+        let mut t = main_phase(&["Blood Pet", "Assault Suit"], &[]);
+        let (pet, suit) = (the(&t, "Blood Pet"), the(&t, "Assault Suit"));
+        if equipped {
+            t.g.attach(suit, pet.into());
+            t.g.recompute();
+        }
+        let push = t.hand(P0, "Fatal Push");
+        assert_eq!(can_cast(&mut t, P0, push, CastMethod::Normal), !equipped);
+    }
 }
 
 /// Dense Foliage: "Creatures can't be the targets of spells." Peace Talks: "... players and

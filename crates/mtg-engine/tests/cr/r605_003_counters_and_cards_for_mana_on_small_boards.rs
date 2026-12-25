@@ -17,6 +17,7 @@ use mtg_engine::testing::*;
 use mtg_engine::turn::Step;
 use mtg_engine::types::counters;
 use mtg_engine::*;
+use std::collections::HashSet;
 
 /// The types one mana can be, or that can pay one symbol: letters of "WUBRGC", and "x" for what
 /// pays only generic mana (a card exiled for delve, an artifact tapped for improvise).
@@ -398,17 +399,31 @@ impl Used {
 /// A mana ability that costs mana: what it costs, and the mana it adds.
 type Filter = (Vec<Types>, Vec<Types>);
 
+/// What the mana left once some abilities that cost mana are activated has to pay for.
+struct Rest<'a> {
+    symbols: &'a [Types],
+    /// What pays instead of mana (delve, convoke, improvise).
+    more: &'a [Types],
+    /// The abilities still to be activated and the mana there, tried before: none of them paid.
+    tried: HashSet<(Vec<Filter>, Vec<Types>)>,
+}
+
 /// Whether each symbol can be paid with a different mana: those of the costs of `filters` first,
 /// one after another in some order, each with `mana` and what those before it add, and then
 /// `symbols` with what's left and `more`.
-fn pays_with(filters: &[Filter], symbols: &[Types], mana: &[Types], more: &[Types]) -> bool {
+fn pays_with(filters: &[Filter], mana: &[Types], rest: &mut Rest) -> bool {
+    let mut mana = mana.to_vec();
+    mana.sort();
+    if !rest.tried.insert((filters.to_vec(), mana.clone())) {
+        return false;
+    }
     if filters.is_empty() {
-        return pays(symbols, mana, more);
+        return pays(rest.symbols, &mana, rest.more);
     }
     (0..filters.len()).any(|i| {
         let mut others = filters.to_vec();
         let (costs, adds) = others.remove(i);
-        pays_cost(&costs, &adds, &others, symbols, mana, more)
+        !filters[..i].contains(&filters[i]) && pays_cost(&costs, &adds, &others, &mana, rest)
     })
 }
 
@@ -417,22 +432,21 @@ fn pays_cost(
     costs: &[Types],
     adds: &[Types],
     others: &[Filter],
-    symbols: &[Types],
     mana: &[Types],
-    more: &[Types],
+    rest: &mut Rest,
 ) -> bool {
     let Some((s, costs)) = costs.split_first() else {
-        return pays_with(others, symbols, &[mana, adds].concat(), more);
+        return pays_with(others, &[mana, adds].concat(), rest);
     };
     let mut tried: Vec<Types> = Vec::new();
     (0..mana.len()).any(|i| {
-        let mut rest = mana.to_vec();
-        let m = rest.remove(i);
+        let mut left = mana.to_vec();
+        let m = left.remove(i);
         if tried.contains(&m) {
             return false;
         }
         tried.push(m);
-        m.contains(|c| s.contains(c)) && pays_cost(costs, adds, others, symbols, &rest, more)
+        m.contains(|c| s.contains(c)) && pays_cost(costs, adds, others, &left, rest)
     })
 }
 
@@ -728,7 +742,18 @@ impl Board {
         };
         let mut symbols = self.symbols.clone();
         symbols.extend(vec![GENERIC; x]);
-        pays_with(&used.filters, &symbols, &used.mana, &instead)
+        // (Each symbol takes one, those of the abilities' costs too.)
+        let of = |part: fn(&Filter) -> usize| used.filters.iter().map(part).sum::<usize>();
+        let there = used.mana.len() + of(|f| f.1.len()) + instead.len();
+        if there < of(|f| f.0.len()) + symbols.len() {
+            return false;
+        }
+        let mut rest = Rest {
+            symbols: &symbols,
+            more: &instead,
+            tried: HashSet::new(),
+        };
+        pays_with(&used.filters, &used.mana, &mut rest)
     }
 
     /// Whether the check for castability may count a creature or an artifact twice, tapped for

@@ -512,6 +512,78 @@ fn the_cards_of_what_pays_a_filters_cost_may_be_exiled_for_the_rest() {
     }
 }
 
+/// The card of a permanent whose mana pays for the first of two filters is in the graveyard as the
+/// total cost is paid too, so what only that card pays for can be cast. It wasn't offered: with
+/// several filters, only the cards of permanents sacrificed after the first of them were planned
+/// with.
+#[test]
+fn the_card_of_what_pays_for_the_first_of_two_filters_may_be_exiled_too() {
+    cr!("601.2g", "601.2h", "605.3a", "702.66a");
+    interp!("default-cost-helpers");
+    // Blood Pet ("Sacrifice this creature: Add {B}.") pays for Izzet Signet ("{1}, {T}: Add
+    // {U}{R}."), whose {R} pays for Dimir Signet ("{1}, {T}: Add {U}{B}."): {U}{U}{B}. The Pet is
+    // the creature card Stitched Drake ({1}{U}{U}) exiles as an additional cost, or one of three
+    // cards exiled for the delve of Tasigur, the Golden Fang ({5}{B}).
+    let castable = |spell: &str, permanents: &[&str], cards: usize| {
+        let mut t = TestGame::new(2);
+        let pet = t.battlefield(P0, "Blood Pet");
+        for c in permanents {
+            t.battlefield(P0, c);
+        }
+        for _ in 0..cards {
+            t.graveyard(P0, "Forest");
+        }
+        t.set_step(P0, Step::PrecombatMain);
+        let card = t.hand(P0, spell);
+        let offered = can_cast(&mut t, P0, card, CastMethod::Normal);
+        let cast = t.cast(P0, card).try_go().is_ok();
+        assert_eq!(offered, cast, "{spell}, {permanents:?}, {cards} cards");
+        if cast {
+            assert_eq!(t.g.obj(t.g.current(pet)).zone, Zone::Exile, "{spell}");
+        }
+        cast
+    };
+    let signets = ["Izzet Signet", "Dimir Signet"];
+    assert!(castable("Stitched Drake", &signets, 0));
+    assert!(!castable("Stitched Drake", &signets[..1], 0));
+    assert!(castable("Tasigur, the Golden Fang", &signets, 2));
+    assert!(!castable("Tasigur, the Golden Fang", &signets, 1));
+}
+
+/// The mana for a symbol that life could pay is planned for where there's too little life, also with
+/// two filters: K'rrik, Son of Yawgmoth ("For each {B} in a cost, you may pay 2 life rather than pay
+/// that mana.") and Tasigur, the Golden Fang ({5}{B}, delve) with Reckless Barbarian ("Sacrifice this
+/// creature: Add {R}{R}."), an Island and two Signets. That's five mana, Dimir Signet's {B} among
+/// them, and the Barbarian's card. With 1 life it wasn't offered: the {B} was left to K'rrik.
+#[test]
+fn a_symbol_that_life_could_pay_is_paid_with_two_filters_mana_if_theres_too_little_life() {
+    cr!("119.4", "601.2g", "601.2h", "605.3a", "702.66a");
+    interp!("automatic-mana-payment");
+    // (How many cards are exiled, if it can be cast.)
+    for (life, signets, exiled) in [
+        (1, ["Izzet Signet", "Dimir Signet"], Some(1)),
+        // Nothing makes {B}: only life pays for it.
+        (1, ["Izzet Signet", "Boros Signet"], None),
+        (3, ["Izzet Signet", "Boros Signet"], Some(0)),
+    ] {
+        let mut t = TestGame::new(2);
+        for c in ["K'rrik, Son of Yawgmoth", "Reckless Barbarian", "Island"] {
+            t.battlefield(P0, c);
+        }
+        for c in signets {
+            t.battlefield(P0, c);
+        }
+        t.g.players[P0.idx()].life = life;
+        t.set_step(P0, Step::PrecombatMain);
+        let tasigur = t.hand(P0, "Tasigur, the Golden Fang");
+        let case = format!("{life} life, {signets:?}");
+        let offered = can_cast(&mut t, P0, tasigur, CastMethod::Normal);
+        assert_eq!(offered, exiled.is_some(), "{case}");
+        let cast = t.cast(P0, tasigur).try_go();
+        assert_eq!(cast.ok().map(|_| t.g.exile.len()), exiled, "{case}");
+    }
+}
+
 #[test]
 fn what_paid_a_filters_cost_isnt_there_for_the_rest_of_the_cost() {
     cr!("118.3", "601.2g", "601.2h", "605.3a", "700.5");
