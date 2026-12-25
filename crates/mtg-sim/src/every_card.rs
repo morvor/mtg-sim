@@ -965,6 +965,7 @@ fn run_card(picker: &Picker, index: usize, o: &Options, out: &Mutex<()>) -> Card
                 seed,
                 max_turns: o.max_turns,
                 max_actions: o.max_actions,
+                max_permanents: Some(crate::runner::MAX_PERMANENTS),
                 ..setup.config
             },
             decks: setup.decks,

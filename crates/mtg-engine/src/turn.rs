@@ -280,13 +280,21 @@ impl Game {
         }
         while self.result.is_none() {
             self.advance();
-            if self.turn.number > self.config.max_turns
-                || self.actions_taken > self.config.max_actions
-            {
+            if self.past_its_limits() {
                 self.draw_game();
             }
         }
         self.result.clone().unwrap()
+    }
+
+    /// Whether the game has passed one of the limits of its configuration, past which it's
+    /// declared a draw (register `simulation-limits`).
+    pub fn past_its_limits(&self) -> bool {
+        let c = &self.config;
+        self.turn.number > c.max_turns
+            || self.actions_taken > c.max_actions
+            || c.max_permanents
+                .is_some_and(|n| self.battlefield.len() > n as usize)
     }
 
     /// Begins a new turn for `active`.

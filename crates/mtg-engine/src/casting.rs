@@ -10,6 +10,7 @@ use crate::keywords::KeywordKind;
 use crate::mana::*;
 use crate::object::*;
 use crate::replacement::*;
+use crate::target_costs::{Activating, Paying};
 use crate::types::*;
 
 /// Why an action was illegal (the game state is rolled back, CR 734).
@@ -2726,8 +2727,8 @@ impl Game {
         let mut ctx = Ctx::new(Some(id), p);
         ctx.x = x as i32;
         ctx.cast = Some(cast_info.clone());
-        let costs = Some((&announcing, &extra));
-        if !self.choose_spell_modes_and_targets(id, &body, &mut ctx, costs) {
+        let costs = Some(Paying::Spell(&announcing, &extra));
+        if !self.choose_payable_modes_and_targets(id, &body, &mut ctx, costs) {
             return Err(Illegal("no legal targets / modes".into()));
         }
 
@@ -3276,7 +3277,12 @@ impl Game {
                                 let c = crate::kw::cumulative_upkeep::expand_repeated(
                                     self,
                                     &crate::cost_sets::unannounced_repeats_left_out(
-                                        self, card, c, &ctx,
+                                        self,
+                                        card,
+                                        &crate::spell_costs::with_evidence_of_targets(
+                                            self, card, c,
+                                        ),
+                                        &ctx,
                                     ),
                                     &ctx,
                                 );
@@ -3912,7 +3918,7 @@ impl Game {
 
     /// Whether the total cost of activating `a` of `src`, one of `costs`, could be paid with
     /// what's announced in `ctx`.
-    fn activation_payable(
+    pub(crate) fn activation_payable(
         &self,
         p: PlayerId,
         src: ObjectId,
@@ -4329,8 +4335,21 @@ impl Game {
             let x = x as u32;
             g.ability_total_cost_reduced(p, src, a, act, Some(id), None, x, alt.as_ref(), true)
         });
-        // 602.2b: modes, targets.
-        if !self.choose_modes_and_targets(id, &act.body, &mut ctx) {
+        // 602.2b: modes, targets (`target_costs`: those the ability could be paid for with).
+        let mut paying_ctx = ctx.clone();
+        paying_ctx.cost_of = Some(crate::rule_statics::payment::CostOf::Ability);
+        let activating = Activating {
+            p,
+            id,
+            src,
+            a,
+            act,
+            alt: alt.as_ref(),
+            chars: &src_chars,
+            ctx: paying_ctx,
+        };
+        let costs = Some(Paying::Ability(&activating));
+        if !self.choose_payable_modes_and_targets(id, &act.body, &mut ctx, costs) {
             return Err(Illegal("no legal targets".into()));
         }
         // An amount to divide that what a cost will unattach sets (CR 601.2d, 601.5).

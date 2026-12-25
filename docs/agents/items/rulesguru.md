@@ -37,7 +37,7 @@ DONE Dec 24. The 58 (rg-00): 42 agree, 9 covered, 7 differ, 0 outdated. The site
 ## rulesguru-2 and on: one batch a session
 Done: rg-10 (rulesguru-10, Dec 24): 77 agree, 10 covered, 3 differ (447, 4825, 6132, errors of theirs), 0 outdated; two engine bugs. Left to look at:
 a permanent entering together with one whose "as this enters" pays life or discards (Vilis with Phyrexian Processor, Bone Miser with Heightened
-Awareness) triggers on that; no test or register entry pins it (603.6d and 603.10 for it, Shimatsu the Bloodcloaked's ruling perhaps against).
+Awareness) triggers on that: done by engine-fixes-dec24-2 (Dec 25; register `done-as-a-permanent-enters-is-part-of-its-entering`).
 
 For each question, in this order:
 1. Read the question and work out the answer from the CR in data/, the Oracle texts and the rulings **before** reading RulesGuru's.

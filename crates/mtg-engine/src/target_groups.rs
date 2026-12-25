@@ -383,6 +383,9 @@ pub fn find_group(
         v.truncate(n);
         return group_ok(g, group, &v, ctx).then_some(v);
     }
+    if let TargetGroup::CardTypesAmong(types) = group {
+        return with_card_types(g, g.eval_value(types, ctx), &[], cands, n);
+    }
     // The other relationships hold for every part of a group that has them.
     let mut chosen = Vec::new();
     let mut budget = 10_000u32;
@@ -407,6 +410,63 @@ fn is_whole_only(group: &TargetGroup) -> bool {
             | TargetGroup::ManaSymbolsAmong(..)
             | TargetGroup::TotalExactly(..)
     )
+}
+
+/// `n` objects that begin with `prefix`, the others taken from the candidates, with `types` or
+/// more card types among them, if there are: the fewest that have so many (each a set of card
+/// types the others leave to it, the first candidate with that set), then the first others.
+fn with_card_types(
+    g: &Game,
+    types: i64,
+    prefix: &[Entity],
+    cands: &[Entity],
+    n: usize,
+) -> Option<Vec<Entity>> {
+    let of = |e: &Entity| e.object().map_or(0, |o| g.obj(o).chars.card_types.0);
+    let rest: Vec<Entity> = cands
+        .iter()
+        .copied()
+        .filter(|c| !prefix.contains(c))
+        .collect();
+    let more = n.checked_sub(prefix.len())?;
+    if rest.len() < more {
+        return None;
+    }
+    // The first candidate with each set of card types.
+    let mut sets: Vec<(u16, usize)> = Vec::new();
+    for (i, e) in rest.iter().enumerate() {
+        if sets.iter().all(|(s, _)| *s != of(e)) {
+            sets.push((of(e), i));
+        }
+    }
+    let enough = |s: u16| i64::from(s.count_ones()) >= types;
+    let start = prefix.iter().fold(0, |s, e| s | of(e));
+    let mut seen = BTreeSet::from([start]);
+    // The sets of card types that `k` candidates add up to, with the candidates.
+    let mut ways: Vec<(u16, Vec<usize>)> = vec![(start, vec![])];
+    let mut picked = loop {
+        if let Some((_, way)) = ways.iter().find(|(s, _)| enough(*s)) {
+            break way.clone();
+        }
+        let mut next = Vec::new();
+        for (s, way) in &ways {
+            for (t, i) in &sets {
+                if way.len() < more && seen.insert(s | t) {
+                    next.push((s | t, [&way[..], &[*i]].concat()));
+                }
+            }
+        }
+        if next.is_empty() {
+            return None;
+        }
+        ways = next;
+    };
+    let others = (0..rest.len()).filter(|i| !picked.contains(i));
+    let others: Vec<usize> = others.take(more - picked.len()).collect();
+    picked.extend(others);
+    picked.sort_unstable();
+    let picked = picked.iter().map(|i| rest[*i]);
+    Some(prefix.iter().copied().chain(picked).collect())
 }
 
 /// The mana symbols of color `c` in an object's mana cost (CR 107.4a: a hybrid or
@@ -558,6 +618,9 @@ pub fn can_complete(
 ) -> bool {
     if chosen.len() >= n {
         return chosen.len() == n && group_ok(g, group, chosen, ctx);
+    }
+    if let TargetGroup::CardTypesAmong(types) = group {
+        return with_card_types(g, g.eval_value(types, ctx), chosen, cands, n).is_some();
     }
     // A total of at most a value is met by a whole group too: a negative power added to a
     // part of it can lower the total.
@@ -854,6 +917,9 @@ fn find_all_from(
             rest.sort_by_key(|e| e.object().map_or(0, |o| stat(g, one, g.obj(o))));
             let v = with(&rest[..k]);
             all_ok(g, groups, &v, ctx).then_some(v)
+        }
+        [TargetGroup::CardTypesAmong(types)] => {
+            with_card_types(g, g.eval_value(types, ctx), prefix, cands, n)
         }
         _ => {
             // Smallest totals first, so a total limit is met whenever a group meets it.

@@ -40,16 +40,16 @@ own limits. Format and kinds: `docs/agents/items/interpretation-register.md`; in
 - Code: `crates/mtg-engine/src/game_end.rs` (`check_mandatory_loop` fingerprints states); `crates/mtg-engine/src/turn.rs` (`Game::run`: the action limit).
 - Tests: `tests/cr/interp_engine_policies.rs` (`a_loop_that_grows_the_game_state_runs_until_the_action_limit`); `tests/cr/r104_loop_with_targets.rs` (`a_chain_of_single_target_choices_that_changes_the_game_state_is_not_a_draw`); `tests/rulings/r_residue_burn_freeze_burn.rs` (`two_arcbonds_loop_until_a_creature_dies_or_the_game_is_a_draw`).
 
-## simulation-limits: A game past the turn or decision limit is a draw
+## simulation-limits: A game past the turn or decision limit, or a simulation's limit on permanents, is a draw
 - Kind: policy
 - Status: decided
 - Rules: 104.4a "If all the players remaining in a game lose simultaneously, the game is a draw." (the CR has no turn or time limit; tournament time limits are outside the game rules)
 - Question: The CR lets a game go on indefinitely. A simulator needs every game to end.
-- Decision: Decided by the worker of item interpretation-register (Oct 21) as it registered the engine's existing behavior, accepted by its review; checked by decision-audit-1 (Nov 20). `GameConfig::max_turns` (default 200) and `max_actions` (decisions asked, default 200,000) bound every game: when either is passed, `Game::run` declares the game a draw. mtg-sim uses 100 turns by default and the every-card fuzzer 30 turns and 30,000 decisions; both take `--max-turns` and `--max-actions`.
+- Decision: Decided by the worker of item interpretation-register (Oct 21) as it registered the engine's existing behavior, accepted by its review; checked by decision-audit-1 (Nov 20). `GameConfig::max_turns` (default 200) and `max_actions` (decisions asked, default 200,000) bound every game: when either is passed, `Game::run` declares the game a draw. mtg-sim uses 100 turns by default and the every-card fuzzer 30 turns and 30,000 decisions; both take `--max-turns` and `--max-actions`. Since Dec 25 (work item engine-fixes-dec24-2) a simulation can also limit the permanents on the battlefield, `max_permanents`, with the same result: mtg-sim sets it to 1,000 (`--max-permanents`), as boards that double every turn (Horn of Gondor, Scute Swarm) otherwise make it stop the game as slow; the engine, mtg-api and the tests have no such limit by default.
 - Alternatives: Decide the game by life totals or another tiebreak (like a tournament's end-of-round procedure); or stop without a result. A draw records the least.
 - Why: A safety valve for games that would not end (undetected loops, agents that never attack); reported as a draw so statistics don't credit either player.
 - Affects: games that reach the limits.
-- Code: `crates/mtg-engine/src/turn.rs` (`Game::run`); `crates/mtg-engine/src/game.rs` (`GameConfig::max_turns`, `max_actions`, `draw_game`); `crates/mtg-sim/src/main.rs`, `crates/mtg-sim/src/every_card.rs`.
+- Code: `crates/mtg-engine/src/turn.rs` (`Game::run`, `past_its_limits`); `crates/mtg-engine/src/game.rs` (`GameConfig::max_turns`, `max_actions`, `max_permanents`, `draw_game`); `crates/mtg-sim/src/main.rs`, `crates/mtg-sim/src/every_card.rs`.
 - Tests: `tests/cr/interp_engine_policies.rs` (`a_game_past_the_turn_or_action_limit_is_a_draw`).
 
 ## concede-with-priority: A player concedes only as a priority action
