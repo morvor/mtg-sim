@@ -380,7 +380,8 @@ fn enter_only_if_paid(block: &str, _ctx: &CompileContext) -> Option<Vec<Ability>
         || !cost.parts.iter().all(|p| {
             matches!(
                 p,
-                CostPart::Sacrifice { .. }
+                CostPart::And
+                    | CostPart::Sacrifice { .. }
                     | CostPart::TapUntapped { .. }
                     | CostPart::Discard { .. }
             )

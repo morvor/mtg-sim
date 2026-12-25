@@ -250,7 +250,7 @@ impl Renderer<'_> {
         if let Some(m) = &c.mana {
             parts.push(format!("paying {m}"));
         }
-        for p in &c.parts {
+        for p in c.parts.iter().filter(|p| !matches!(p, CostPart::And)) {
             let s = self.cost_part(p);
             let (verb, rest) = s.split_once(' ').unwrap_or((s.as_str(), ""));
             let v = verb.to_lowercase();

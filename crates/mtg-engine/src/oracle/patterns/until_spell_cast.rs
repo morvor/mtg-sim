@@ -1,7 +1,7 @@
 //! "... until a player casts a creature spell" (Soul Sculptor: "Target creature becomes an
 //! enchantment and loses all abilities until a player casts a creature spell."): a
 //! duration that ends as any player casts a matching spell ([`Duration::UntilSpellCast`],
-//! ended by `kw/until_spell_cast.rs`). Read by the duration suffixes
+//! ended by `until::end_until_spell_cast`). Read by the duration suffixes
 //! (`effects::duration_suffix`).
 
 use crate::ability::*;

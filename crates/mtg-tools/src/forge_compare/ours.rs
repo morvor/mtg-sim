@@ -227,7 +227,7 @@ pub fn cost(c: &Cost, out: &mut BTreeSet<String>) {
     }
     for p in &c.parts {
         let n = to_node(p);
-        if let Some((_, v)) = n.variant() {
+        if let Some((_, v)) = n.variant().filter(|(_, v)| *v != "And") {
             out.insert(mapping::our_cost_part(v, &n));
         }
     }

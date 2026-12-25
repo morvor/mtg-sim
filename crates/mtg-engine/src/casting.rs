@@ -2,6 +2,7 @@
 //! (CR 305.1), special actions (CR 116), costs (CR 118), and legal-action enumeration.
 
 use crate::ability::*;
+use crate::cost_order::Instruction;
 use crate::decision::{Action, Answer, Decision, SpecialAction};
 use crate::eval::Ctx;
 use crate::events::{Event, MoveCause};
@@ -4959,6 +4960,7 @@ impl Game {
     ) -> bool {
         let so = src.map(|s| self.obj(s));
         match part {
+            CostPart::And => true,
             CostPart::Tap | CostPart::Untap => {
                 let Some(o) = so else { return false };
                 if o.zone != Zone::Battlefield {
@@ -5346,30 +5348,33 @@ impl Game {
                 .any(|c| matches!(c, CostPart::UntapTapped { .. }));
         if has_untap_tapped && !has_tap_untapped {
             let snapshot = self.clone();
-            return match self.pay_total_cost_ordered(p, cost, src, spend, ctx, false) {
+            return match self.pay_total_cost_ordered(p, cost, src, spend, ctx, BeforeMana::Nothing)
+            {
                 Ok(paid) => Ok(paid),
                 Err(_) => {
                     self.roll_back(snapshot);
                     crate::cost_rules::tap_untap_candidates_for_mana(self, p, cost, src, ctx);
-                    self.pay_total_cost_ordered(p, cost, src, spend, ctx, false)
+                    self.pay_total_cost_ordered(p, cost, src, spend, ctx, BeforeMana::Nothing)
                 }
             };
         }
+        if !has_tap_untapped && self.pays_mana_last(p, cost, src, spend, ctx) {
+            return self.pay_total_cost_ordered(p, cost, src, spend, ctx, BeforeMana::OtherParts);
+        }
         if !has_tap_untapped {
-            return self.pay_total_cost_ordered(p, cost, src, spend, ctx, false);
+            return self.pay_total_cost_ordered(p, cost, src, spend, ctx, BeforeMana::Nothing);
         }
         let snapshot = self.clone();
-        match self.pay_total_cost_ordered(p, cost, src, spend, ctx, false) {
+        match self.pay_total_cost_ordered(p, cost, src, spend, ctx, BeforeMana::Nothing) {
             Ok(paid) => Ok(paid),
             Err(_) => {
                 self.roll_back(snapshot);
-                self.pay_total_cost_ordered(p, cost, src, spend, ctx, true)
+                self.pay_total_cost_ordered(p, cost, src, spend, ctx, BeforeMana::Taps)
             }
         }
     }
 
-    /// [`Self::pay_total_cost`] with the "Tap an untapped [permanent] you control" parts
-    /// paid before the mana (`taps_first`) or after it.
+    /// [`Self::pay_total_cost`] with some parts of the cost paid before the mana.
     fn pay_total_cost_ordered(
         &mut self,
         p: PlayerId,
@@ -5377,7 +5382,7 @@ impl Game {
         src: Option<ObjectId>,
         spend: &SpendContext,
         ctx: &Ctx,
-        taps_first: bool,
+        before_mana: BeforeMana,
     ) -> Result<PaidCost, Illegal> {
         let mut paid = PaidCost::default();
         // CR 702.24a: a repeated cost's total is determined as it's paid.
@@ -5389,16 +5394,34 @@ impl Game {
             has_x: spend.has_x || defined_x,
             ..spend.clone()
         };
-        let first = |c: &CostPart| taps_first && matches!(c, CostPart::TapUntapped { .. });
-        if taps_first {
-            for part in cost.parts.iter().filter(|c| first(c)) {
-                if !self.cost_part_payable(p, part, src, cost.has_tap(), cost.has_untap(), ctx) {
-                    return Err(Illegal(format!("can't pay {part:?}")));
+        let untaps_src = cost.has_untap();
+        let (first, rest): (Vec<Instruction>, Vec<Instruction>) =
+            crate::cost_order::instructions(&cost.parts)
+                .into_iter()
+                .partition(|i| match before_mana {
+                    BeforeMana::Nothing => false,
+                    BeforeMana::Taps => i.iter().any(|c| matches!(c, CostPart::TapUntapped { .. })),
+                    BeforeMana::OtherParts => !crate::cost_order::pays_last(i),
+                });
+        match before_mana {
+            BeforeMana::Nothing => {}
+            BeforeMana::Taps => {
+                for instruction in first {
+                    for part in &instruction {
+                        if !self.cost_part_payable(p, part, src, cost.has_tap(), untaps_src, ctx) {
+                            return Err(Illegal(format!("can't pay {part:?}")));
+                        }
+                    }
+                    self.pay_parts(p, vec![instruction], src, untaps_src, ctx, &mut paid)?;
                 }
-                self.pay_cost_part(p, part, &[], src, cost.has_untap(), ctx, &mut paid)?;
+            }
+            BeforeMana::OtherParts => {
+                let all: Vec<&CostPart> = cost.parts.iter().collect();
+                self.check_parts_payable(p, cost, &all, src, ctx)?;
+                self.pay_parts(p, first, src, untaps_src, ctx, &mut paid)?;
             }
         }
-        let parts: Vec<&CostPart> = cost.parts.iter().filter(|c| !first(c)).collect();
+        let parts: Vec<&CostPart> = rest.iter().flatten().copied().collect();
         let together = parts.iter().any(|c| crate::cost_order::judged_together(c));
         // Mana first (mana abilities must be activated before costs are paid, 601.2g),
         // but a source the cost taps can't also be tapped for mana, and one the cost
@@ -5452,34 +5475,106 @@ impl Game {
         // Check all other parts are payable before paying any of them. (Mana abilities
         // activated above may have changed what's available, CR 121.8; callers roll back
         // a failed payment.)
-        for part in &parts {
+        if before_mana != BeforeMana::OtherParts {
+            self.check_parts_payable(p, cost, &parts, src, ctx)?;
+        }
+        self.pay_parts(p, rest, src, untaps_src, ctx, &mut paid)?;
+        Ok(paid)
+    }
+
+    /// Pays instructions of a cost, one after another, in an order they can be paid in (CR
+    /// 601.2h). What one instruction does is one event ("Sacrifice a Swamp and a Forest", CR
+    /// 608.2f), but a land discarded for one and a land sacrificed for another aren't put into
+    /// the graveyard together (CR 603.2c), and what the first does is seen by a creature that
+    /// the next sacrifices (CR 603.10), also for a spell cast as another one resolves. (What
+    /// players pay at the same time, or as permanents enter, is held together as one event:
+    /// [`Game::batch_hold`].)
+    fn pay_parts(
+        &mut self,
+        p: PlayerId,
+        mut instructions: Vec<Instruction>,
+        src: Option<ObjectId>,
+        untaps_src: bool,
+        ctx: &Ctx,
+        paid: &mut PaidCost,
+    ) -> Result<(), Illegal> {
+        crate::cost_order::order_parts(&mut instructions);
+        let order: Vec<&CostPart> = instructions.iter().flatten().copied().collect();
+        let mut later = &order[..];
+        let casting = ctx.cost_of == Some(crate::rule_statics::payment::CostOf::Spell);
+        for instruction in &instructions {
+            if casting {
+                self.sequential_step();
+            } else {
+                self.action_boundary();
+            }
+            for part in instruction {
+                later = &later[1..];
+                self.pay_cost_part(p, part, later, src, untaps_src, ctx, paid)?;
+            }
+        }
+        if !instructions.is_empty() {
+            self.end_event_batch();
+        }
+        Ok(())
+    }
+
+    /// Whether `parts` of `cost` can all be paid, each and together ("Partial payments are
+    /// not allowed", CR 601.2h, 702.24a).
+    fn check_parts_payable(
+        &self,
+        p: PlayerId,
+        cost: &Cost,
+        parts: &[&CostPart],
+        src: Option<ObjectId>,
+        ctx: &Ctx,
+    ) -> Result<(), Illegal> {
+        for part in parts {
             if !crate::cost_order::judged_together(part)
                 && !self.cost_part_payable(p, part, src, cost.has_tap(), cost.has_untap(), ctx)
             {
                 return Err(Illegal(format!("can't pay {part:?}")));
             }
         }
-        if together && !crate::cost_order::payable_together(self, p, &parts, src, ctx) {
+        if parts.iter().any(|c| crate::cost_order::judged_together(c))
+            && !crate::cost_order::payable_together(self, p, parts, src, ctx)
+        {
             return Err(Illegal("can't pay every part of the cost".into()));
         }
-        // Nor is part of the cost paid if the parts couldn't be paid together ("Partial
-        // payments are not allowed", CR 601.2h, 702.24a).
         if !crate::joint_costs::jointly_payable(self, p, cost, src, ctx) {
             return Err(Illegal("the parts of the cost can't all be paid".into()));
         }
-        // CR 601.2h: costs that involve random elements or moving objects from a library
-        // to a public zone are paid after all other costs.
-        let (late, mut early): (Vec<&CostPart>, Vec<&CostPart>) =
-            parts.into_iter().partition(|c| cost_part_pays_last(c));
-        // Discarding and sacrificing before exiling from the graveyard: the cards they put
-        // there may be exiled too.
-        crate::cost_order::order_parts(&mut early);
-        let untaps_src = cost.has_untap();
-        let order: Vec<&CostPart> = early.into_iter().chain(late).collect();
-        for (i, part) in order.iter().enumerate() {
-            self.pay_cost_part(p, part, &order[i + 1..], src, untaps_src, ctx, &mut paid)?;
+        Ok(())
+    }
+
+    /// Whether the player pays the mana of `cost` after its other parts, which they may pay
+    /// in any order (CR 601.2h). They're asked where it shows: a permanent's
+    /// characteristics count its controller's unspent mana (Omnath, Locus of Mana), the
+    /// mana is already in the pool (mana abilities are activated before any cost is paid,
+    /// CR 601.2g) and another part may use that permanent.
+    fn pays_mana_last(
+        &mut self,
+        p: PlayerId,
+        cost: &Cost,
+        src: Option<ObjectId>,
+        spend: &SpendContext,
+        ctx: &Ctx,
+    ) -> bool {
+        let Some(m) = &cost.mana else {
+            return false;
+        };
+        if self.player(p).mana_pool.total() == 0
+            || cost.parts.iter().all(cost_part_pays_last)
+            || !crate::kw::unspent_mana_value::shapes_a_permanent_of(self, p)
+        {
+            return false;
         }
-        Ok(paid)
+        let (m, spend, _) = self.mana_payment(p, cost, m, cost.parts.iter(), src, spend, ctx);
+        if m.is_zero() || !crate::mana_abilities::pool_pays(self, p, &m, &spend) {
+            return false;
+        }
+        let options = vec!["Pay the mana first".into(), "Pay the mana last".into()];
+        self.ask_option(p, src, "Choose the order to pay the cost in", options) == 1
     }
 
     /// How the mana `m` of `cost` is paid (with `parts` of it paid after): what it asks for,
@@ -5587,6 +5682,7 @@ impl Game {
             return bad("its source has left");
         }
         match part {
+            CostPart::And => {}
             CostPart::Tap => {
                 let s = src.ok_or_else(|| Illegal("no source".into()))?;
                 if !self.tap_with(s, false, Some(p), false) {
@@ -6500,6 +6596,16 @@ pub fn add_cost(total: &mut Cost, c: &Cost) {
         }
     }
     total.parts.extend(c.parts.iter().cloned());
+}
+
+/// What [`Game::pay_total_cost`] pays before the mana (CR 601.2h: in any order).
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum BeforeMana {
+    Nothing,
+    /// The "Tap an untapped [permanent] you control" parts.
+    Taps,
+    /// Every other part but those that are always paid last ([`cost_part_pays_last`]).
+    OtherParts,
 }
 
 /// Cost parts involving random elements or moving objects from a library to a public
