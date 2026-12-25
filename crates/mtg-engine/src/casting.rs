@@ -2733,7 +2733,9 @@ impl Game {
 
         // 601.2e: the game checks whether the proposed spell can legally be cast.
         let proposed = self.obj(id).chars.clone();
-        if self.proposed_cast_prohibited(p, card, id, x) {
+        if self.proposed_cast_prohibited(p, card, id, x)
+            || !crate::combat::spell_cast_restrictions_ok(self, p, id, &proposed)
+        {
             return Err(Illegal("the proposed spell can't be cast".into()));
         }
         // CR 601.3b: a spell begun as though it had flash because an effect lets spells

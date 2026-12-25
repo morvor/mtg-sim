@@ -1975,7 +1975,8 @@ impl Game {
                 // during your turn": "you" is the player who would cast it (CR 109.5), not
                 // the card's owner while it's in a hidden or public zone, so the condition
                 // is checked for each player and the restriction applies to those it holds
-                // for.
+                // for. The spell must be legal once it has moved to the stack (CR 601.2e,
+                // 601.6), so the card isn't among the cards of the zone it's cast from.
                 if let (
                     Some(c),
                     StaticEffect::Restriction(Restriction::CantCast {
@@ -1985,7 +1986,9 @@ impl Game {
                 ) = (&s.condition, &s.effect)
                 {
                     for p in self.player_ids() {
-                        if self.eval_cond(c, &Ctx::new(Some(id), p)) {
+                        let mut ctx = Ctx::new(Some(id), p);
+                        ctx.being_cast = (o.zone != Zone::Stack).then_some(id);
+                        if self.eval_cond(c, &ctx) {
                             crate::structure::record(a, &o.chars.name, "static");
                             st.restrictions.push((
                                 id,
