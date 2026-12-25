@@ -29,6 +29,23 @@ pub const PERMANENT_CAST_FROM_HAND: &str = "permanent_cast_from_hand";
 /// being (or was) cast from its caster's own hand (`CastInfo::from_hand_of`).
 pub const IN_CASTERS_HAND: &str = "in_casters_hand";
 
+/// The `Filter::Custom` predicates about characteristics, for the characteristics being
+/// viewed: those of the spell a card would be cast as ("Aura spells with enchant creature",
+/// for a creature card with bestow), not only its current ones (CR 601.3a-b, 601.3e).
+pub fn viewed_filter(
+    g: &Game,
+    name: &str,
+    id: ObjectId,
+    chars: &crate::object::Characteristics,
+    ctx: &Ctx,
+) -> Option<bool> {
+    crate::mana_value::custom_parity_filter(g, name, id, chars)
+        // "with the chosen names" (CR 201.4).
+        .or_else(|| crate::choices::chosen_names_filter(g, name, chars, ctx))
+        // "with a mana ability", "with enchant creature".
+        .or_else(|| crate::search_rules::characteristics_filter(name, chars))
+}
+
 pub fn custom_filter(g: &Game, name: &str, id: ObjectId, ctx: &Ctx) -> bool {
     let _ = (g, id, ctx);
     // Filters evaluated by keyword implementations (e.g. convoke, CR 702.51c).

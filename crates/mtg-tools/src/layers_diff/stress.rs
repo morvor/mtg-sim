@@ -563,6 +563,21 @@ pub fn boards() -> Vec<(&'static str, Build)> {
                 }
             },
         ),
+        // rulesguru-rg08: "lands with the chosen name", with two names chosen (607.2d).
+        ("Petrified Hamlet and the names Yarok had it choose", |t| {
+            t.battlefield(P0, "Yarok, the Desecrated");
+            for name in ["Tropical Island", "Mutavault"] {
+                t.answer(
+                    P0,
+                    DecisionKind::Name,
+                    mtg_engine::decision::Answer::Text(name.into()),
+                );
+                t.battlefield(P1, name);
+            }
+            t.battlefield(P1, "Tundra");
+            t.enter(P0, "Petrified Hamlet");
+            t.resolve_all();
+        }),
         (
             "Etchings of the Chosen for El-Aurians and a changeling (702.73a)",
             |t| {
