@@ -99,6 +99,8 @@ struct Pending {
     hand: Vec<ObjectId>,
     graveyard: Vec<ObjectId>,
     life: i32,
+    /// What effects made of the life paid: how much more (or less) was lost than was paid.
+    life_changed: i32,
     /// Mana abilities activated during the payment: (source, ability uid, mana made).
     activated: Vec<(ObjectId, u64, Vec<ManaType>)>,
     /// Mana abilities of the payer's permanents: (source, uid) → index in the record.
@@ -1265,6 +1267,7 @@ fn begin_pending(g: &Game, p: PlayerId, rec: J, index: BTreeMap<(ObjectId, u64),
         hand: g.players[p.idx()].hand.clone(),
         graveyard: g.players[p.idx()].graveyard.clone(),
         life: g.players[p.idx()].life,
+        life_changed: 0,
         activated: vec![],
         ability_index: index,
     };
@@ -1750,6 +1753,20 @@ pub(crate) fn mana_activated(src: ObjectId, uid: u64, mana: &[ManaType]) {
     });
 }
 
+/// `p` paid `n` life and their life total went from `before` to `after`, which replacement
+/// effects may have changed (Bloodletter of Aclazotz, Enduring Angel): the cost is paid all
+/// the same (CR 118.11).
+pub(crate) fn life_paid(p: PlayerId, n: u32, before: i32, after: i32) {
+    if !recording() {
+        return;
+    }
+    with_rec(|r| {
+        if let Some(pd) = r.pending.as_mut().filter(|pd| pd.payer == p) {
+            pd.life_changed += before - after - n as i32;
+        }
+    });
+}
+
 /// Runs `f`, which activates mana abilities on a copy of the game to look ahead, without
 /// noting them for the payment under way.
 pub(crate) fn untracked<R>(f: impl FnOnce() -> R) -> R {
@@ -1860,7 +1877,8 @@ fn payment_json(
         "hand_gone": hand_gone,
         "graveyard_gone": gy_gone,
         "fed_gone": fed_gone,
-        "life_lost": pd.life - pl.life,
+        // (The life paid, whatever was lost instead of it, CR 118.11.)
+        "life_lost": pd.life - pl.life - pd.life_changed,
         "pool_after": pl.mana_pool.mana.iter().map(|m| mana_type(m.ty)).collect::<Vec<_>>(),
     });
     match paid {

@@ -972,6 +972,19 @@ pub fn all() -> Vec<Scenario> {
             },
         },
         Scenario {
+            name: "winding_constrictor_and_the_time_counters_of_a_suspended_creature_card",
+            mirrors: "cards::roundtrip_mutate_bugs::a_suspended_creature_card_is_no_creature_that_counters_are_put_on",
+            run: |t| {
+                t.battlefield(P0, "Winding Constrictor");
+                t.battlefield(P0, "Lae'zel, Vlaakith's Champion");
+                t.lands(P0, "Mountain", 1);
+                t.set_step(P0, Step::PrecombatMain);
+                let card = t.hand(P0, "Keldon Halberdier");
+                let suspend = Action::Special(SpecialAction::Suspend { card });
+                t.g.take_action(P0, suspend);
+            },
+        },
+        Scenario {
             name: "vizier_of_remedies_wither",
             mirrors: "cards_counters::vizier_of_remedies_wither_damage",
             run: |t| {

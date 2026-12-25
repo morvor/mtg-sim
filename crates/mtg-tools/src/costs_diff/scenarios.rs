@@ -355,6 +355,25 @@ pub fn scenarios() -> Vec<(&'static str, Build)> {
             t.lands(P0, "Plains", 3);
             let _ = t.activate(P0, b, 0, &[o(c)]);
         }),
+        // Life paid, and more or less of it lost (CR 118.11, 119.4).
+        ("Greed's life doubled by Bloodletter of Aclazotz", |t| {
+            main_phase(t, P1);
+            t.battlefield(P1, "Bloodletter of Aclazotz");
+            let g = t.battlefield(P0, "Greed");
+            t.lands(P0, "Swamp", 1);
+            t.g.turn.priority = Some(P0);
+            t.activate(P0, g, 0, &[]).unwrap();
+            assert_eq!(t.life(P0), 16);
+        }),
+        ("Greed's life paid under Enduring Angel", |t| {
+            main_phase(t, P0);
+            t.battlefield(P0, "Enduring Angel");
+            let g = t.battlefield(P0, "Greed");
+            t.lands(P0, "Swamp", 1);
+            t.g.players[P0.idx()].life = 2;
+            t.activate(P0, g, 0, &[]).unwrap();
+            assert_eq!(t.life(P0), 3);
+        }),
         // Sacrifice this as a cost (Mind Stone's draw ability).
         ("Mind Stone's sacrifice ability", |t| {
             main_phase(t, P0);

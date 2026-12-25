@@ -257,14 +257,20 @@ struct Kept {
 }
 
 /// The permanents whose destruction a check replaced by moving an Aura attached to them, one
-/// of `instead` (umbra armor, CR 702.89a; an Emergence Aura), if that explains the whole
+/// of `instead` (umbra armor, CR 702.89a; an Emergence Aura), or, if `counters`, by removing
+/// counters from the permanent itself (Dr. McCoy, Surly Surgeon), if that explains the whole
 /// "actions" difference: the reference destroys each permanent, and what was attached to it
 /// becomes unattached (701.3d), or regenerates it, the only replacement it knows (the engine
 /// asked its controller which one applies, 616.1); the engine moves one Aura for each
-/// instead. The same check may have sent other permanents elsewhere (Kalitas's exile). Any
+/// instead, or takes its counters. The same check may have sent other permanents elsewhere (Kalitas's exile). Any
 /// other difference, such as the Aura staying, another one going or the permanent destroyed
 /// or regenerated as well, isn't explained.
-fn kept_by_replacement(m: &Mismatch, on: &Attached, instead: &BTreeSet<String>) -> Option<Kept> {
+fn kept_by_replacement(
+    m: &Mismatch,
+    on: &Attached,
+    instead: &BTreeSet<String>,
+    counters: bool,
+) -> Option<Kept> {
     if m.field != "actions" {
         return None;
     }
@@ -290,12 +296,24 @@ fn kept_by_replacement(m: &Mismatch, on: &Attached, instead: &BTreeSet<String>) 
         .iter()
         .filter_map(|a| destroyed(a).or_else(|| regenerated(a)))
         .collect();
+    // Permanents that lost counters instead of being destroyed.
+    let without: BTreeSet<&str> = e
+        .iter()
+        .filter(|_| counters)
+        .filter_map(|a| a.strip_prefix("counters ")?.split(' ').next())
+        .filter(|x| r.iter().any(|a| destroyed(a).as_deref() == Some(x)))
+        .collect();
+    let about_without = |a: &&String| {
+        a.strip_prefix("counters ")
+            .and_then(|x| x.split(' ').next())
+            .is_some_and(|x| without.contains(x))
+    };
     let auras: Vec<&str> = e.iter().filter_map(|a| moved_instead(a)).collect();
     let explained = !kept.is_empty()
-        && auras.len() == e.len()
-        && auras.len() == kept.len()
+        && auras.len() + e.iter().filter(about_without).count() == e.len()
+        && auras.len() + without.len() == kept.len()
         && auras.iter().all(|a| instead.contains(*a))
-        && kept.iter().all(|h| auras.iter().any(|a| is_on(a, h)))
+        && (kept.iter()).all(|h| without.contains(h.as_str()) || auras.iter().any(|a| is_on(a, h)))
         && r.iter().all(|a| {
             destroyed(a).is_some()
                 || regenerated(a).is_some()
@@ -492,7 +510,7 @@ pub fn explain(rec: &J, out: &mut Outcome) {
         for k in out
             .mismatches
             .iter()
-            .filter_map(|m| kept_by_replacement(m, &on, &instead))
+            .filter_map(|m| kept_by_replacement(m, &on, &instead, destroy_repl))
         {
             kept.permanents.extend(k.permanents);
             kept.for_regeneration.extend(k.for_regeneration);
@@ -516,7 +534,7 @@ pub fn explain(rec: &J, out: &mut Outcome) {
         } else if !multi.is_empty() && only_about(&m, &multi) {
             Some(AURA_EQUIPMENT)
         } else if !kept.permanents.is_empty()
-            && (kept_by_replacement(&m, &on, &instead).is_some()
+            && (kept_by_replacement(&m, &on, &instead, destroy_repl).is_some()
                 || final_zones_with_kept(&m, &kept, &on)
                 || (!redirect && triggers(&m)))
         {
@@ -760,6 +778,51 @@ mod tests {
             bug("another Aura goes", Some(aura), Some(mv(999, "destroy")));
             let counters = json!({"a": "counters", "object": 999, "counter": "x", "amount": 1});
             bug("counters go", None, Some(counters));
+        }
+    }
+
+    /// "If another creature you control with a +1/+1 counter on it would be destroyed, instead
+    /// remove all damage and all +1/+1 counters from it" (Dr. McCoy): explained only for the
+    /// creature that lost its counters.
+    #[test]
+    fn counters_removed_instead_of_a_destruction_are_explained() {
+        let mut t = TestGame::new(2);
+        t.battlefield(P0, "Dr. McCoy, Surly Surgeon");
+        let bears = t.battlefield(P0, "Grizzly Bears");
+        let giant = t.battlefield(P0, "Hill Giant");
+        t.g.obj_mut(bears).counters.insert("+1/+1".into(), 1);
+        t.g.dirty = true;
+        t.g.recompute();
+        for id in [bears, giant] {
+            t.g.objects[id.0 as usize].damage = 3;
+        }
+        t.g.dirty = true;
+        let recs: Arc<Mutex<Vec<J>>> = Arc::default();
+        let sink = recs.clone();
+        mtg_engine::settle_export::set_sink(Some(Box::new(move |r| {
+            sink.lock().unwrap().push(r);
+        })));
+        t.settle();
+        mtg_engine::settle_export::set_sink(None);
+        assert!(t.on_battlefield(bears) && !t.on_battlefield(giant));
+        let rec = recs.lock().unwrap().remove(0);
+        let out = explained(&rec);
+        assert!(out.mismatches.is_empty(), "{:?}", out.mismatches);
+        assert!(out.known.iter().any(|(m, _)| m.field == "actions"));
+        assert!(out.known.iter().all(|(_, why)| *why == ZONE_REPLACEMENT));
+        // The Bears kept with their counter, or another creature's counters gone.
+        for other in [None, Some(giant)] {
+            let mut rec = rec.clone();
+            let steps = rec["steps"].as_array_mut().unwrap();
+            let check = steps.iter_mut().find(|s| s["at"] == "check").unwrap();
+            let actions = check["actions"].as_array_mut().unwrap();
+            let at = (actions.iter()).position(|a| a["a"] == "counters").unwrap();
+            match other {
+                None => drop(actions.remove(at)),
+                Some(o) => actions[at]["object"] = json!(o.0),
+            }
+            let out = explained(&rec);
+            assert!(out.mismatches.iter().any(|m| m.field == "actions"));
         }
     }
 

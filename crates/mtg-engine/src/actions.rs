@@ -2346,7 +2346,9 @@ impl Game {
             // The payment is subtracted from the life total: the player loses that much life
             // (CR 119.4), which effects that replace losing life apply to. The cost is paid
             // whatever they do (CR 118.11).
+            let before = self.players[p.idx()].life;
             crate::replace_log::paying(|| self.lose_life(p, n));
+            crate::costs_export::life_paid(p, n, before, self.players[p.idx()].life);
             // "Whenever you pay life" (CR 119.4).
             self.emit(Event::Custom {
                 name: crate::life_totals::PAID_LIFE.into(),

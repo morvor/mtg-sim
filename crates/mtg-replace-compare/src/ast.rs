@@ -270,6 +270,20 @@ fn recipient(
     })
 }
 
+/// What counters are put on: a player, or a permanent ("a creature" is one on the battlefield,
+/// CR 109.2, not a suspended creature card).
+fn counters_on(
+    players: &Option<PlayerFilter>,
+    objects: &Option<Filter>,
+    cx: &Cx,
+) -> Option<RecipientFilter> {
+    let mut on = recipient(players, objects, cx)?;
+    if let Some(o) = &mut on.object {
+        o.zone.get_or_insert(Zone::Battlefield);
+    }
+    Some(on)
+}
+
 /// The events a definition watches, and whether it affects only its own object ("this
 /// permanent ...", which also applies as that permanent enters, CR 614.12).
 pub fn pattern(e: &ReplacementEvent, cx: &Cx) -> Option<(Pattern, bool)> {
@@ -377,7 +391,7 @@ pub fn pattern(e: &ReplacementEvent, cx: &Cx) -> Option<(Pattern, bool)> {
         } => (
             Pattern::PutCounters {
                 by: None,
-                on: recipient(on_players, on_objects, cx)?,
+                on: counters_on(on_players, on_objects, cx)?,
                 counter: kind.as_ref().map(|k| k.to_string()),
                 effect_only: false,
             },
@@ -396,7 +410,7 @@ pub fn pattern(e: &ReplacementEvent, cx: &Cx) -> Option<(Pattern, bool)> {
                     Some(p) => Some(player_rel(p)?),
                     None => None,
                 },
-                on: recipient(on_players, on_objects, cx)?,
+                on: counters_on(on_players, on_objects, cx)?,
                 counter: kind.as_ref().map(|k| k.to_string()),
                 effect_only: *effect_only,
             },
