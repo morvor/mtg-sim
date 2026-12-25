@@ -63,16 +63,14 @@ pub(crate) fn note(g: &mut Game, ps: &[PlayerId]) {
             attached: vec![],
             next_turn_would_have_begun: false,
         };
-        g.multiplayer
-            .leaving
-            .insert(
-                p,
-                Leaving {
-                    info,
-                    not_owned,
-                    attached,
-                },
-            );
+        g.multiplayer.leaving.insert(
+            p,
+            Leaving {
+                info,
+                not_owned,
+                attached,
+            },
+        );
     }
 }
 

@@ -2987,9 +2987,7 @@ impl Game {
         let mana_as_life =
             crate::cost_rules::choose_payment_ways_for(self, p, Some(id), Some(id), &mut total);
         // (A {2/W} left open is paid as {2} if the spell can only be paid for so.)
-        if let Some(c) =
-            crate::kw::with_twos_as_generic(self, p, id, &chars, &opt.method, &total)
-        {
+        if let Some(c) = crate::kw::with_twos_as_generic(self, p, id, &chars, &opt.method, &total) {
             total = c;
         }
         // CR 601.2f: a minimum total cost (Trinisphere) applies after the increases and

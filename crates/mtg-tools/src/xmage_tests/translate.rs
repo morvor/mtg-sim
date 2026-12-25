@@ -10,8 +10,8 @@ use super::java;
 use super::java::{Class, Expr, LambdaBody, Method, Stmt};
 use crate::scenario::run::split_how;
 use crate::scenario::{
-    Act, Among, Attack, Check, Filler, Op, Placement, Queue, Say, Scenario, Seat, SeatSetup, Step, Table, Target,
-    When, Where,
+    Act, Among, Attack, Check, Filler, Op, Placement, Queue, Say, Scenario, Seat, SeatSetup, Step,
+    Table, Target, When, Where,
 };
 use mtg_engine::keywords::KeywordKind;
 use std::collections::{BTreeMap, HashMap};
@@ -620,7 +620,9 @@ impl Interp<'_> {
     fn assign(&mut self, target: &Expr, v: Value) -> R<()> {
         match target {
             // `playerA = createPlayer(...)`
-            Expr::Name(n) if matches!(n.as_str(), "playerA" | "playerB" | "playerC" | "playerD") => {
+            Expr::Name(n)
+                if matches!(n.as_str(), "playerA" | "playerB" | "playerC" | "playerD") =>
+            {
                 Ok(())
             }
             Expr::Name(n) => {

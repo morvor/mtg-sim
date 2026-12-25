@@ -1464,10 +1464,7 @@ fn a_commander_from_the_command_zone() {
 /// How much mana of each color, asked color by color.
 #[test]
 fn an_amount_of_each_color() {
-    let cards = &[
-        (A, Battlefield, "Forest", 2),
-        (A, Hand, "Manamorphose", 1),
-    ];
+    let cards = &[(A, Battlefield, "Forest", 2), (A, Hand, "Manamorphose", 1)];
     let amounts = |v: &[i64]| -> Vec<Op> {
         let mut ops = vec![cast(A, "Manamorphose", vec![])];
         ops.extend(v.iter().map(|n| choice(Say::Number(*n))));
@@ -1502,7 +1499,12 @@ fn mana_comes_from_the_simplest_land() {
         };
         main_phase(A, act)
     };
-    let ops = vec![tap("{T}: Add {R}"), tap("{R}, {T}, Exert"), mana(A, 'R', 2), end_of_main()];
+    let ops = vec![
+        tap("{T}: Add {R}"),
+        tap("{R}, {T}, Exert"),
+        mana(A, 'R', 2),
+        end_of_main(),
+    ];
     clean(&played(true, cards, ops));
 }
 

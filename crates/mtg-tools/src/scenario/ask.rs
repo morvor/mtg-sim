@@ -1288,14 +1288,12 @@ impl Script {
                 };
                 // (A yes or a no isn't about which creatures to tap.)
                 let next = self.queue(p, Which::Choices).first();
-                let taps = prompt == "Tap creatures to convoke"
-                    || prompt == "Tap artifacts to improvise";
+                let taps =
+                    prompt == "Tap creatures to convoke" || prompt == "Tap artifacts to improvise";
                 let other = taps && matches!(next, Some(Say::Yes | Say::No));
                 let which = match other {
                     true => None,
-                    false => {
-                        self.pick_which(g, p, candidates, (*min, max), first, again, prompt)
-                    }
+                    false => self.pick_which(g, p, candidates, (*min, max), first, again, prompt),
                 };
                 match which {
                     Some(v) => {

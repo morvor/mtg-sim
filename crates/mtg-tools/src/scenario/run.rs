@@ -2,8 +2,8 @@
 
 use super::ask::{has_name, is_named, seat, Declared, Queued, Script, ScriptedPlayer};
 use super::{
-    text, Act, Among, Attack, Check, Name, Op, Placement, Queue, Say, Scenario, Seat, Step, Target, When,
-    Where,
+    text, Act, Among, Attack, Check, Name, Op, Placement, Queue, Say, Scenario, Seat, Step, Target,
+    When, Where,
 };
 use crate::game_guard::Progress;
 use mtg_engine::ability::{AbilityDef, AbilityKind};
@@ -498,17 +498,15 @@ impl Runner {
                         step == Step::DeclareAttackers && self.g.turn.active == p && there(attacker)
                     }
                     Act::Block { blocker, attacker } => {
-                        step == Step::DeclareBlockers
-                            && there(blocker)
-                            && {
-                                // (Whichever of them "name:N" is.)
-                                let of = attacker.rsplit_once(':');
-                                let base = of.filter(|(_, i)| i.parse::<usize>().is_ok());
-                                let base = base.map_or(attacker.clone(), |(b, _)| b.to_string());
-                                self.permanents(None, Some(&base))
-                                    .iter()
-                                    .any(|a| self.g.is_attacking(*a))
-                            }
+                        step == Step::DeclareBlockers && there(blocker) && {
+                            // (Whichever of them "name:N" is.)
+                            let of = attacker.rsplit_once(':');
+                            let base = of.filter(|(_, i)| i.parse::<usize>().is_ok());
+                            let base = base.map_or(attacker.clone(), |(b, _)| b.to_string());
+                            self.permanents(None, Some(&base))
+                                .iter()
+                                .any(|a| self.g.is_attacking(*a))
+                        }
                     }
                     _ => false,
                 };
@@ -1065,9 +1063,10 @@ impl Runner {
                             // {2} for that player to ignore this effect".)
                             let t = text::ability(x).to_lowercase();
                             let any = "any player may";
-                            let paid = want.to_lowercase().split_once(": ").is_some_and(|(c, w)| {
-                                w == any && t.contains(&format!("{any} pay {c} "))
-                            });
+                            let paid =
+                                want.to_lowercase().split_once(": ").is_some_and(|(c, w)| {
+                                    w == any && t.contains(&format!("{any} pay {c} "))
+                                });
                             let f = if paid { f.max(90) } else { f };
                             if src_ok {
                                 offer(f, a.clone());

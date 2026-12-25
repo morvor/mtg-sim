@@ -203,7 +203,11 @@ fn an_opponent_may_help_so_the_spell_can_be_cast() {
         let binox = t.hand(P0, "Charging Binox");
         assert!(castable(&mut t, P0, binox, CastMethod::Normal));
         t.answer_choose(P0, &[Entity::Player(P1)]);
-        t.answer(P1, DecisionKind::Number, Answer::Number(if helps { 7 } else { 0 }));
+        t.answer(
+            P1,
+            DecisionKind::Number,
+            Answer::Number(if helps { 7 } else { 0 }),
+        );
         let cast = t.cast(P0, binox).try_go();
         assert_eq!(cast.is_ok(), helps);
         // If the opponent doesn't, the casting is reversed.
