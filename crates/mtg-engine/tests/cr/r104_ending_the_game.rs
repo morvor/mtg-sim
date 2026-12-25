@@ -733,3 +733,14 @@ fn all_players_may_agree_to_an_intentional_draw() {
     assert!(t.g.propose_intentional_draw());
     assert_eq!(t.g.result, Some(GameResult::Draw));
 }
+
+/// A player who wins while a set of losses is being gathered to happen together (CR 104.4a)
+/// doesn't end that set: what follows still belongs to it.
+#[test]
+fn winning_the_game_doesnt_end_an_enclosing_set_of_simultaneous_losses() {
+    cr!("104.2b", "104.4a");
+    let mut t = TestGame::new(3);
+    t.g.losing_simultaneously = true;
+    t.g.players_win(&[P0]);
+    assert!(t.g.losing_simultaneously);
+}

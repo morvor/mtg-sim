@@ -4231,7 +4231,9 @@ impl Game {
                 .collect();
             let body = act.body.clone();
             let outer = crate::player_control::begin_activation(self, p);
+            let within = self.special.mana_ability_of.replace(p);
             self.exec(&body.effect, &mut ctx);
+            self.special.mana_ability_of = within;
             self.player_control.current_activation = outer;
             crate::structure::record(a, &src_chars.name, "mana");
             self.mana_ability_resolving = None;
@@ -6078,7 +6080,8 @@ impl Game {
                             && !crate::zones::changing_zones_with_entering(self, *c)
                     })
                     .collect();
-                let pick = self.ask_objects(
+                // They're put there in the order chosen (CR 401.4).
+                let pick = self.ask_objects_in_order(
                     p,
                     src,
                     "Choose cards to put on your library (cost)",

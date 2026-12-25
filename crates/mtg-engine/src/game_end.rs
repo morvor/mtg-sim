@@ -420,12 +420,13 @@ impl Game {
             .into_iter()
             .filter(|q| win_teams.iter().any(|t| *t != self.player(*q).team))
             .collect();
-        self.losing_simultaneously = true;
+        // (Within losses being gathered to happen together, those go on.)
+        let outer = self.begin_losing_together();
         for &q in &losers {
             self.players[q.idx()].has_lost = true;
             self.emit(Event::PlayerLost { player: q });
         }
-        self.losing_simultaneously = false;
+        self.losing_simultaneously = outer;
         self.check_game_over();
     }
 

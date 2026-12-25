@@ -1,7 +1,7 @@
 //! What caused a life gain (CR 119.9, 614.1a): "If a spell or ability would cause its
 //! controller to gain life, ..." (Rain of Gore). The life gain is caused by the spell or
-//! ability resolving ([`Game::resolving`]) when that spell or ability's controller is the
-//! player gaining life. Lifelink (a static ability's effect of damage, CR 702.15b) and
+//! ability resolving ([`Game::resolving`], or a mana ability, which doesn't use the stack: a
+//! Pristine Talisman's) when that spell or ability's controller is the player gaining life. Lifelink (a static ability's effect of damage, CR 702.15b) and
 //! other life gain outside a resolution isn't.
 
 use super::{KeywordRegistration, KeywordRules};
@@ -25,10 +25,11 @@ impl KeywordRules for LifeGainCause {
             return None;
         }
         let player = ctx.event.as_ref().and_then(|e| e.player);
-        Some(match (g.resolving, player) {
-            (Some(r), Some(p)) => g.try_obj(r).is_some_and(|o| o.controller == p),
-            _ => false,
-        })
+        // A mana ability resolves at once, without the stack (CR 605.3b), also while a spell or
+        // ability is resolving.
+        let of = g.special.mana_ability_of;
+        let causer = of.or_else(|| Some(g.try_obj(g.resolving?)?.controller));
+        Some(player.is_some() && causer == player)
     }
 }
 
