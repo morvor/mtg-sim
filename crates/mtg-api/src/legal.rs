@@ -116,7 +116,7 @@ impl Agent for TargetingAgent {
 
 /// Has the player with the most mana help pay for a spell with assist, who pays what they
 /// can (CR 702.132a); otherwise the cheapest choices.
-struct AssistedAgent;
+pub(crate) struct AssistedAgent;
 
 impl Agent for AssistedAgent {
     fn decide(&mut self, g: &Game, p: PlayerId, d: &Decision) -> Answer {

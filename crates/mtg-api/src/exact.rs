@@ -30,7 +30,7 @@
 //! one instead (CR 605.3a), in several orders: a spell or ability that can then be paid for
 //! should have been listed.
 
-use crate::legal::{can_take, mana_ability_actions, sandbox, CheapestAgent};
+use crate::legal::{can_take, mana_ability_actions, sandbox, AssistedAgent, CheapestAgent};
 use mtg_engine::ability::{Ability, AbilityKind, ZoneKind};
 use mtg_engine::agents::RandomAgent;
 use mtg_engine::card::CardDef;
@@ -143,6 +143,8 @@ struct Candidate {
     /// Its Oracle text, lowercased: the ability's, or the face's.
     text: String,
     reasons: Reasons,
+    /// A spell that becomes a permanent: only an Aura's has a target (CR 115.1a–b).
+    permanent: bool,
     /// The text has a cost, or a choice that must be made, other than mana.
     other_cost: bool,
     /// A cast or activation whose absence of a reason can be judged (not one the keyword's
@@ -170,7 +172,8 @@ fn perform(g: &mut Game, p: PlayerId, a: &Action) -> bool {
     }
 }
 
-/// Whether the engine's defaults complete the action, and whether anything tried does.
+/// Whether the engine's defaults complete the action, and whether anything tried does: with
+/// another player's help if the spell has assist (CR 702.132a).
 fn take(g: &Game, p: PlayerId, a: &Action, tries: u64) -> (bool, bool) {
     if perform(&mut sandbox(g, |_| Box::new(PassiveAgent)), p, a) {
         return (true, true);
@@ -183,6 +186,13 @@ fn take(g: &Game, p: PlayerId, a: &Action, tries: u64) -> (bool, bool) {
                 Box::new(PassiveAgent)
             }
         });
+        if perform(&mut c, p, a) {
+            return (false, true);
+        }
+    }
+    let assisted = |card: &ObjectId| g.obj(*card).has_keyword(KeywordKind::Assist);
+    if matches!(a, Action::Cast { card, .. } if assisted(card)) {
+        let mut c = sandbox(g, |_| Box::new(AssistedAgent));
         if perform(&mut c, p, a) {
             return (false, true);
         }
@@ -646,6 +656,15 @@ fn activation_reasons(g: &Game, p: PlayerId, b: &Board, src: ObjectId, a: &Abili
     if yours && g.turn.active != p {
         r.hard.push("only during your turn (602.5b)");
     }
+    // Before the turn's first declare attackers step begins, or if there's none, before what comes
+    // after the precombat main phase.
+    let before_attackers = text.contains("activate only before attackers are declared")
+        || text.contains("activate only during your turn, before attackers are declared");
+    let later = |s: &Step| *s > Step::BeginningOfCombat;
+    if before_attackers && (later(&g.turn.step) || g.turn.step_log.iter().any(later)) {
+        r.hard
+            .push("attackers were declared (506.8a, 506.8d, 506.8g)");
+    }
     // Rules the word before the ability adds to it. Something may allow activating exhaust
     // abilities again (CR 702.177b), or change what has attacked.
     let begins = |w: &str| text.starts_with(w);
@@ -767,9 +786,26 @@ fn simple_target_exists(g: &Game, p: PlayerId, what: &str) -> Option<bool> {
     })
 }
 
+/// The sentences of `text` whose targets are chosen as the spell is cast or the ability is
+/// activated: not those of a triggered ability it has or creates (CR 115.1a, 115.1d, 603.12), nor
+/// what it targets only if a cost was paid (601.2c).
+fn targeting_now(text: &str) -> String {
+    let later = |s: &&str| {
+        let s = s.trim_start();
+        let paid = [" was kicked", " was promised", " was paid"];
+        ["when ", "whenever ", "at the beginning "]
+            .iter()
+            .any(|w| s.starts_with(w))
+            || s.starts_with("if ") && paid.iter().any(|w| s.contains(w))
+    };
+    let sentences = text.split_inclusive(['.', '\n']);
+    sentences.filter(|s| !later(s)).collect()
+}
+
 /// The text that says what the action targets, if it needs targets.
-fn target_text(a: &Action, text: &str) -> Option<String> {
-    match a {
+fn target_text(c: &Candidate) -> Option<String> {
+    let text = &c.text;
+    match c.action {
         // An Aura spell with enchant creature (CR 702.103a); a creature spell with a target
         // (CR 702.140a).
         Action::Cast {
@@ -788,12 +824,18 @@ fn target_text(a: &Action, text: &str) -> Option<String> {
                     let what = what.split(" (").next().unwrap_or(what);
                     Some(format!("target {what}."))
                 }
-                None if text.contains("target") => Some(text.to_string()),
-                // "Earthbend N": "Target land you control becomes ..." (CR 701.66a), the keyword
-                // action that says so only in its rule.
-                None => text
-                    .contains("earthbend ")
-                    .then(|| "target land you control.".into()),
+                // Its abilities' targets are chosen as those are put on the stack.
+                None if c.permanent => None,
+                None => {
+                    let text = targeting_now(text);
+                    if text.contains("target") {
+                        return Some(text);
+                    }
+                    // "Earthbend N": "Target land you control becomes ..." (CR 701.66a), the
+                    // keyword action that says so only in its rule.
+                    text.contains("earthbend ")
+                        .then(|| "target land you control.".into())
+                }
             }
         }
     }
@@ -811,7 +853,30 @@ fn engines_reason(g: &Game, p: PlayerId, a: &Action) -> String {
     e.map_or(String::new(), |e| format!("{e:?}"))
 }
 
-/// Whether the text's one target exists, if it's one [`simple_target_exists`] can judge.
+/// Whether a "target" after `before` may be none at all: "up to one target creature", "any number
+/// of target creatures" (CR 115.6).
+fn target_optional(before: &str) -> bool {
+    const HOW_MANY: [&str; 12] = [
+        "one",
+        "two",
+        "three",
+        "four",
+        "five",
+        "six",
+        "x",
+        "that",
+        "many",
+        "other",
+        "another",
+        "additional",
+    ];
+    let words = before.trim_end().rsplit_once("up to ").map(|(_, w)| w);
+    before.ends_with("any number of ")
+        || words.is_some_and(|w| w.split(' ').all(|w| HOW_MANY.contains(&w)))
+}
+
+/// Whether the text's one target exists, if it's one [`simple_target_exists`] can judge, or it
+/// needs none.
 fn simple_targets_exist(g: &Game, p: PlayerId, text: &str) -> Option<bool> {
     const PHRASES: [&str; 12] = [
         "creature you control",
@@ -863,12 +928,21 @@ fn simple_targets_exist(g: &Game, p: PlayerId, text: &str) -> Option<bool> {
     {
         return None;
     }
+    // Another mode can be chosen than one without a legal target (CR 700.2a).
+    let modes = || text.lines().filter(|l| l.starts_with('•'));
+    if modes().next().is_some() {
+        let free = modes().any(|l| !l.contains("target") && !l.contains("earthbend "));
+        return (free && text.contains("choose one")).then_some(true);
+    }
     let mut seen = 0;
-    let mut exists = None;
+    let mut exists = Some(true);
     let mut rest = text;
     while let Some(i) = rest.find("target") {
         let before = &rest[..i];
         rest = &rest[i + "target".len()..];
+        if target_optional(before) {
+            continue;
+        }
         seen += 1;
         // Several targets, or an earlier one's ("another target creature").
         if seen > 1
@@ -966,6 +1040,7 @@ fn candidates(g: &Game, p: PlayerId) -> Vec<Candidate> {
                 subject: format!("cast {} ({m:?}, {:?})", ch.name, o.zone.kind()),
                 action: Action::Cast { card, method: m },
                 text,
+                permanent: !ch.is(CardType::Instant) && !ch.is(CardType::Sorcery),
                 reasons,
                 other_cost,
                 judged,
@@ -1002,6 +1077,7 @@ fn candidates(g: &Game, p: PlayerId) -> Vec<Candidate> {
                 action: Action::PlayLand { card },
                 subject: format!("play {}", o.chars.name),
                 text,
+                permanent: false,
                 reasons: r,
                 other_cost: false,
                 judged: true,
@@ -1041,6 +1117,7 @@ fn candidates(g: &Game, p: PlayerId) -> Vec<Candidate> {
                     action: Action::Special(sa),
                     subject: format!("{} {}", k.kind.name(), o.chars.name),
                     text: String::new(),
+                    permanent: false,
                     reasons: r,
                     other_cost: false,
                     judged: true,
@@ -1082,6 +1159,7 @@ fn candidates(g: &Game, p: PlayerId) -> Vec<Candidate> {
                     .map_or("a token".into(), |c| c.name.to_string())
             ),
             text: String::new(),
+            permanent: false,
             reasons: r,
             other_cost: nonmana,
             judged: cost.is_some(),
@@ -1116,6 +1194,7 @@ fn candidates(g: &Game, p: PlayerId) -> Vec<Candidate> {
                 reasons: activation_reasons(g, p, &b, id, a),
                 other_cost: cost_text(&text).is_none_or(has_other_cost),
                 text,
+                permanent: false,
                 judged: true,
             });
         }
@@ -1173,6 +1252,7 @@ fn others<'a>(
             action,
             subject: format!("{what}{of}"),
             text,
+            permanent: false,
             reasons: Reasons::default(),
             other_cost: true,
             judged: false,
@@ -1349,9 +1429,12 @@ pub fn check(g: &Game, p: PlayerId, sum: &mut Summary) -> Vec<Finding> {
             sum.because(c.reasons.soft[0], &c.subject, true);
         } else if c.other_cost {
             sum.because("a cost other than mana", &c.subject, true);
-        } else if let Some(text) = target_text(&c.action, &c.text) {
+        } else if let Some(text) = target_text(&c) {
             match simple_targets_exist(&real, p, &text) {
-                Some(true) => say(Kind::Unexplained, "it has a legal target".into()),
+                Some(true) => say(
+                    Kind::Unexplained,
+                    "it has a legal target, or needs none".into(),
+                ),
                 Some(false) => sum.because("no legal target there", &c.subject, false),
                 None => sum.because("no legal target, by the engine", &c.subject, true),
             }
@@ -1442,4 +1525,114 @@ pub fn check_game(
     g.run();
     let mut r = record.lock().unwrap_or_else(|e| e.into_inner());
     std::mem::take(&mut *r)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use mtg_engine::testing::*;
+    use mtg_engine::{cr, ruling};
+
+    /// Whether what the spell `name` must target is there, as the check reads its text: `None` if
+    /// it says of no target, `Some(None)` if that isn't worked out.
+    fn target_there(t: &mut TestGame, name: &str) -> Option<Option<bool>> {
+        let card = t.hand(P0, name);
+        t.g.recompute();
+        let of_it = |c: &Candidate| matches!(c.action, Action::Cast { card: c, .. } if c == card);
+        let found = candidates(&t.g, P0).into_iter().find(of_it).unwrap();
+        target_text(&found).map(|text| simple_targets_exist(&t.g, P0, &text))
+    }
+
+    /// The targets a spell must have to be cast are its own: not those of a permanent spell's
+    /// abilities, nor ones that may be none, nor the kicked spell's; and a keyword action's rule
+    /// may name one.
+    #[test]
+    fn the_targets_a_spell_needs_are_read_from_its_text() {
+        cr!("115.1a", "115.1b", "115.1d", "115.6", "601.2c", "701.66a");
+        let no_target = Some(Some(false));
+        let fine = Some(Some(true));
+        let mut t = TestGame::new(2);
+        for (name, expected) in [
+            // "Return target creature to its owner's hand."
+            ("Unsummon", no_target),
+            // "When this creature enters, return target creature to its owner's hand."
+            ("Man-o'-War", None),
+            // "Enchant creature"
+            ("Pacifism", no_target),
+            // "Tap up to one target creature. Scry 1, then draw a card."
+            ("Plunge into Winter", fine),
+            // "Exile target artifact or enchantment. If this spell was kicked, exile target nonland
+            // permanent instead."
+            ("Tear Asunder", no_target),
+            // "Earthbend 3. Then each creature you control ...": "Target land you control becomes ..."
+            ("Earthshape", no_target),
+            // "Target player draws two cards. ...": not worked out.
+            ("Combat Tutorial", Some(None)),
+            // "Draw two cards."
+            ("Divination", None),
+        ] {
+            assert_eq!(target_there(&mut t, name), expected, "{name}");
+        }
+        for c in ["Forest", "Grizzly Bears"] {
+            t.battlefield(P0, c);
+        }
+        for name in ["Unsummon", "Pacifism", "Earthshape"] {
+            assert_eq!(target_there(&mut t, name), fine, "{name}");
+        }
+        assert_eq!(target_there(&mut t, "Tear Asunder"), no_target);
+    }
+
+    /// Wu Longbowman: "{T}: This creature deals 1 damage to any target. Activate only during your
+    /// turn, before attackers are declared.", which is in the turn's first combat phase.
+    #[test]
+    fn an_ability_for_before_attackers_are_declared_isnt_missed_after_that() {
+        cr!("506.8a", "506.8d", "506.8g", "602.5b");
+        ruling!(
+            "Wu Longbowman",
+            "before the beginning of the declare attackers step of the first"
+        );
+        let attacked = vec![Step::BeginningOfCombat, Step::DeclareAttackers];
+        for (before, step, active, allowed) in [
+            (vec![], Step::PrecombatMain, P0, true),
+            (vec![], Step::BeginningOfCombat, P0, true),
+            (vec![], Step::PrecombatMain, P1, false),
+            (vec![], Step::DeclareAttackers, P0, false),
+            (vec![], Step::PostcombatMain, P0, false),
+            (attacked, Step::BeginningOfCombat, P0, false),
+        ] {
+            let mut t = TestGame::new(2);
+            let wu = t.battlefield(P0, "Wu Longbowman");
+            t.g.turn.step_log = before;
+            t.set_step(active, step);
+            t.g.turn.priority = Some(P0);
+            let ability = t.obj(wu).chars.abilities[0].uid;
+            let shoot = Action::Activate {
+                source: wu,
+                ability,
+            };
+            let on = format!("{step:?} of {active:?}");
+            assert_eq!(t.g.legal_actions(P0).contains(&shoot), allowed, "{on}");
+            assert!(check(&t.g, P0, &mut Summary::default()).is_empty(), "{on}");
+        }
+    }
+
+    /// "Assist (Another player can pay up to {3} of this spell's cost.)": Fan Favorite ({3}{B})
+    /// can be cast with one Swamp if an opponent pays the rest, which no one does by default.
+    #[test]
+    fn a_spell_with_assist_is_tried_with_another_players_help() {
+        cr!("702.132a", "601.2g", "601.2h");
+        for (theirs, castable) in [(3, true), (2, false)] {
+            let mut t = TestGame::new(2);
+            t.lands(P0, "Swamp", 1);
+            t.lands(P1, "Swamp", theirs);
+            let card = t.hand(P0, "Fan Favorite");
+            t.set_step(P0, mtg_engine::turn::Step::PrecombatMain);
+            t.g.turn.priority = Some(P0);
+            let method = CastMethod::Normal;
+            let cast = Action::Cast { card, method };
+            assert_eq!(t.g.legal_actions(P0).contains(&cast), castable);
+            assert_eq!(take(&t.g, P0, &cast, 0), (false, castable));
+            assert!(check(&t.g, P0, &mut Summary::default()).is_empty());
+        }
+    }
 }
