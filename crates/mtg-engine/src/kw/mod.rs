@@ -1101,10 +1101,14 @@ pub fn activation_cost_changes(
     src: ObjectId,
     a: &Ability,
 ) -> Vec<CostChange> {
-    registry()
-        .iter()
-        .flat_map(|r| r.activation_cost_changes(g, p, src, a))
-        .collect()
+    let mut changes = Vec::new();
+    for r in registry() {
+        let more = r.activation_cost_changes(g, p, src, a);
+        if !more.is_empty() {
+            changes.extend(more);
+        }
+    }
+    changes
 }
 
 pub fn activation_allowed(g: &Game, p: PlayerId, src: ObjectId, a: &Ability) -> bool {
