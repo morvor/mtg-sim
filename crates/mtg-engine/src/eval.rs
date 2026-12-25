@@ -26,12 +26,6 @@ pub struct Ctx {
     #[serde(default)]
     pub x_defined: bool,
     pub vars: BTreeMap<Var, Vec<Entity>>,
-    /// The variables that hold some, not all, of the cards a melded or merged permanent
-    /// became, picked by a description ("if a creature card is put into a graveyard this
-    /// way, return it"): they mean those only (`merge::picked_some`), where another
-    /// variable with one of the cards means all of them (CR 713.8c, 731.3c).
-    #[serde(default)]
-    pub picked_some: Vec<Var>,
     /// While an "if" about the cards a melded or merged permanent became is carried out for
     /// some of them ("If it's a Spirit, put a +1/+1 counter on it"): the others, which "it"
     /// doesn't mean meanwhile (`merge::if_for_each`; CR 713.8c, 731.3c).
@@ -275,7 +269,6 @@ impl Ctx {
                 self.vars.remove(&placed);
             }
         }
-        self.picked_some.retain(|x| *x != v);
         self.vars.insert(v, e);
     }
     /// `p`'s running total under `var` (0 if none).
@@ -1581,9 +1574,6 @@ impl Game {
                     if let Entity::Object(o) = e {
                         *o = crate::zones::revealed_again(self, *o);
                     }
-                }
-                if !ctx.picked_some.contains(v) {
-                    stored = crate::merge::with_components_of(self, stored);
                 }
                 stored.retain(|e| crate::merge::is_meant(e, ctx));
                 stored

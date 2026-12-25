@@ -2507,13 +2507,13 @@ docs/agents/items/layers-perf-1.md, Review), not fixed there.
   falls back to the first of `CombatState::defending_players`; ask the controller as the ability resolves. The other five cards
   the review named (Arcum's Sleigh, Yare, False Orders, Blaze of Glory, Kjeldoran Guard) were fixed by verified-gap-5 at
   the same time.
-- **"Destroyed this way" counts a melded permanent as two** (M). CR 713.8e: "If an effect needs to know the number of objects
-  that changed zones, a melded permanent among those objects counts as one object that moved. If the effect needs to know the
-  number of cards that changed zones, that melded permanent counts as two cards that moved." Fumigate ("You gain 1 life for
-  each creature destroyed this way.") gives 2 life for one melded creature; also Fracturing Gust, Multani's Decree, Hellion
-  Eruption, God-Eternal Bontu. 213 cards count what an earlier destruction or sacrifice of the same ability left behind
-  (`CountSel(Var 0)`), which is the two cards. Approach: count `Sel::Before(Var IT)` when the text doesn't say "card"; test with
-  Fumigate and a melded Brisela, Voice of Nightmares or the like.
+- **"Destroyed this way" counts a melded permanent as two.** **Fixed (xmage-tests-1, Dec 25; the review of cards7-trek):**
+  CR 713.8e: "If an effect needs to know the number of objects that changed zones, a melded permanent among those objects
+  counts as one object that moved. If the effect needs to know the number of cards that changed zones, that melded permanent
+  counts as two cards that moved." Every instruction that moves a permanent stores each card it became and notes which were
+  one permanent (`merge::found_moved`), and `merge::count_moved` counts those once unless the text asks for cards. A card
+  found on its own in a graveyard, exile, library or hand is that card alone, for a count too. Tests in
+  `tests/cr/r712_meld_cards.rs`, `r730_merging.rs` and `r731_every_card_an_effect_finds.rs`.
 - **Slow to compile in a debug build** (S, speed only): Morphic Tide 3.7 s, Over the Top 1.0 s.
 
 ### Cleanup (dead code named by mutation reports)
