@@ -23,7 +23,8 @@ fn creatures(g: &Game, p: PlayerId) -> Vec<ObjectId> {
         .collect()
 }
 
-/// The creatures `p` controls that -1/-1 counters can be put on (CR 701.68b).
+/// The creatures `p` controls that -1/-1 counters can be put on (CR 701.68b, 608.2d: "The player
+/// can't choose an option that's illegal or impossible").
 pub fn candidates(g: &Game, p: PlayerId) -> Vec<ObjectId> {
     let mut out = creatures(g, p);
     out.retain(|o| !crate::counter_rules::counters_prevented(g, *o, counters::MINUS1));

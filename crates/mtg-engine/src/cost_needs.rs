@@ -58,6 +58,20 @@ pub fn cost_needs<'a>(
                     taps: false,
                 });
             }
+            CostPart::RemoveCountersFromOne {
+                kind,
+                filter,
+                count,
+            } => {
+                let count = g.eval_value(count, ctx);
+                let mut pool = g.objects_matching(filter, ctx);
+                pool.retain(|o| g.obj(*o).controller == p && counters_on(g, *o, kind) >= count);
+                done_to.push(CostNeed {
+                    pool,
+                    count: usize::from(count > 0),
+                    taps: false,
+                });
+            }
             _ => {}
         }
         if crate::x_cost_filters::part_has_x_filter(part) {

@@ -4459,8 +4459,54 @@ fn what_a_costs_actions_are_done_to_isnt_taken_for_its_mana() {
 }
 
 #[test]
+fn the_permanent_a_cost_removes_counters_from_isnt_taken_for_its_mana() {
+    cr!("601.2g", "602.2b", "118.3", "107.3a");
+    interp!("mana-abilities-planned-with-the-objects-their-costs-take");
+    // "{2}, {T}, Remove X counters from an artifact or creature you control: Choose one. • Put X
+    // charge counters on target artifact. ...", with Ashnod's Altar ("Sacrifice a creature: Add
+    // {C}{C}.").
+    for (others, most) in [(&["Memnite"][..], 2), (&[], 0)] {
+        supported("Moxite Refinery");
+        let mut t = main_phase();
+        let refinery = t.battlefield(P0, "Moxite Refinery");
+        let bears = t.battlefield(P0, "Grizzly Bears");
+        t.g.add_counters(obj(bears), types::counters::PLUS1, 2, None);
+        for name in ["Ashnod's Altar"].iter().chain(others) {
+            t.battlefield(P0, name);
+        }
+        let ring = t.battlefield(P1, "Sol Ring");
+        t.settle();
+        t.answer(P0, DecisionKind::X, Answer::Number(most));
+        let done = t.activate(P0, refinery, 0, &[obj(ring)]);
+        assert!(done.is_ok(), "{done:?}\n{}", t.dump_log());
+        assert_eq!(offered_x_max(&t, P0), Some(most));
+        t.resolve_all();
+        assert_eq!(t.counters(ring, "charge"), most as u32);
+        assert_eq!(t.on_battlefield(bears), most > 0, "{}", t.dump_log());
+    }
+    // "{1}{R}, Remove a time counter from a permanent you control or suspended card you own: This
+    // creature gets +2/+0 until end of turn."
+    supported("Rift Elemental");
+    supported("Keldon Marauders");
+    let mut t = main_phase();
+    let marauders = t.battlefield(P0, "Keldon Marauders");
+    t.g.add_counters(obj(marauders), "time", 2, None);
+    for name in ["Memnite", "Phyrexian Altar", "Mountain"] {
+        t.battlefield(P0, name);
+    }
+    let elemental = t.battlefield(P0, "Rift Elemental");
+    t.settle();
+    let done = t.activate(P0, elemental, 0, &[]);
+    assert!(done.is_ok(), "{done:?}\n{}", t.dump_log());
+    t.resolve_all();
+    assert_eq!(t.counters(marauders, "time"), 1, "{}", t.dump_log());
+    assert_eq!(t.pt(elemental), (3, 1), "{}", t.dump_log());
+    assert!(t.in_graveyard(P0, "Memnite"), "{}", t.dump_log());
+}
+
+#[test]
 fn a_creature_that_cant_have_counters_put_on_it_cant_be_blighted() {
-    cr!("701.68b", "614.17b", "601.2b");
+    cr!("701.68b", "614.17b", "601.2b", "608.2d");
     ruling!(
         "Bogslither's Embrace",
         "If you can't place -1/-1 counters on any creatures you control"
