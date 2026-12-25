@@ -9011,6 +9011,7 @@ Foggy Swamp Spirit Keeper
 Foggy Swamp Vinebender
 Fogwalker
 Fogwell's Gym
+Foil
 Folio of Fancies
 Folk Hero
 Folk Medicine
@@ -9339,6 +9340,7 @@ Fugitive Droid
 Fugitive Druid
 Fugitive Listener
 Fugitive Wizard
+Fugitive of the Judoon
 Fugue
 Full Bore
 Full Flowering
@@ -11229,6 +11231,7 @@ Haunting Wind
 Hauntwoods Shrieker
 Haven of the Spirit Dragon
 Havengul Laboratory // Havengul Mystery
+Havengul Lich
 Havengul Runebinder
 Havengul Skaab
 Havengul Vampire
