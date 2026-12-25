@@ -699,6 +699,8 @@ fn activation_reasons(g: &Game, p: PlayerId, b: &Board, src: ObjectId, a: &Abili
         "or activate abilities",
         "activate abilities only",
         "can't cycle",
+        "can't equip",
+        "can't be equipped",
         "activated abilities",
         "abilities can't",
         "can't use",
@@ -845,7 +847,7 @@ fn simple_targets_exist(g: &Game, p: PlayerId, text: &str) -> Option<bool> {
     // that has resolved: whether that's all of them isn't worked out.
     if public_texts(g)
         .iter()
-        .any(|t| t.contains("can't be the target"))
+        .any(|t| t.contains("can't be the target") || t.contains("can't be targeted"))
         || format!("{:?}", g.rule_effects).contains("CantBeTargeted")
     {
         return None;
