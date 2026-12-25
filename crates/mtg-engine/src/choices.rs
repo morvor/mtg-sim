@@ -286,19 +286,18 @@ pub(crate) fn make_choice_or(
     let o = &mut g.objects[src.0 as usize];
     let entry = o.linked_choices.entry(ctx.link).or_default();
     copy_choice(kind, &made, entry);
-    if let Some(kept) = kept {
-        for ch in [&mut o.choices, &mut *entry] {
-            if !kept {
-                ch.card_names.clear();
-            }
-            let name = ch.card_name.clone().filter(|n| kept && !n.is_empty());
-            ch.card_names.extend(name);
-        }
-    }
     // Each player's own choice ("each player chooses war or peace"), kept for the
     // object and for the linked abilities.
     record_for_player(&mut o.choices, p, kind, &made, ctx.stack_obj);
     record_for_player(entry, p, kind, &made, ctx.stack_obj);
+    if let Some(kept) = kept {
+        for ch in [&mut o.choices, &mut *entry] {
+            keep_name(ch, kept);
+            for (_, mine) in ch.by_player.iter_mut().filter(|(q, _)| *q == p) {
+                keep_name(mine, kept);
+            }
+        }
+    }
     // A secret choice isn't shown to the other players until it's revealed.
     if made.secret_next {
         for ch in [&mut o.choices, entry] {
@@ -324,6 +323,18 @@ fn for_another_ability(g: &Game, ctx: &Ctx) -> bool {
         return false;
     };
     serde_json::to_string(&ability.kind).is_ok_and(|j| !j.contains("\"ChosenName\""))
+}
+
+/// Adds the card name just chosen to the names `ch` keeps for another ability to refer to
+/// (`kept`: [`for_another_ability`]), or forgets those.
+fn keep_name(ch: &mut crate::object::Choices, kept: bool) {
+    if !kept {
+        ch.card_names.clear();
+        return;
+    }
+    let new = ch.card_name.clone();
+    let new = new.filter(|n| !n.is_empty() && !ch.card_names.contains(n));
+    ch.card_names.extend(new);
 }
 
 impl crate::object::Choices {
@@ -723,10 +734,7 @@ pub fn describe(c: &crate::object::Choices) -> Vec<String> {
             out.push(t.word().to_string());
         }
     }
-    match c.card_names.is_empty() {
-        true => out.extend(c.card_name.iter().map(|n| n.to_string())),
-        false => out.extend(c.card_names.iter().map(|n| n.to_string())),
-    }
+    out.extend(c.chosen_names().iter().map(|n| n.to_string()));
     if let Some(n) = c.number {
         out.push(n.to_string());
     }

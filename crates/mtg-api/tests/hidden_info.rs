@@ -353,6 +353,29 @@ fn an_open_choice_is_shown_to_every_player() {
 }
 
 #[test]
+fn every_name_that_counts_as_the_chosen_name_is_shown() {
+    cr!("607.2d");
+    interp!("the-chosen-name-is-any-name-chosen");
+    // Yarok makes Petrified Hamlet's "When this land enters, choose a land card name" trigger
+    // twice, and its other abilities refer to both names.
+    let mut t = TestGame::new(2);
+    t.set_step(P0, mtg_engine::turn::Step::PrecombatMain);
+    t.battlefield(P0, "Yarok, the Desecrated");
+    for name in ["Mishra's Factory", "Mutavault"] {
+        t.answer(
+            P0,
+            DecisionKind::Name,
+            mtg_engine::decision::Answer::Text(name.into()),
+        );
+    }
+    let hamlet = t.enter(P0, "Petrified Hamlet");
+    t.resolve_all();
+    let o = observe(&t.g, Some(P1));
+    let h = o.battlefield.iter().find(|o| o.id == hamlet.0).unwrap();
+    assert_eq!(h.choices, vec!["P0 chose Mishra's Factory, Mutavault"]);
+}
+
+#[test]
 fn every_players_mana_pool_is_public() {
     cr!("106.4");
     interp!("hidden-information");
