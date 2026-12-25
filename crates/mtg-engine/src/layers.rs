@@ -2549,7 +2549,6 @@ pub fn keywords_of(g: &Game, kinds: &[KeywordKind], from: &Filter, ctx: &Ctx) ->
     out
 }
 
-/// Applies a single layer modification to a set of characteristics.
 /// The keyword `k` with a cost equal to the mana cost of the object with characteristics
 /// `c`, reduced by {`reduce`} generic mana (`Modification::AddKeywordOwnCost`). An object
 /// without a mana cost gets a cost that can't be paid (CR 118.6).
@@ -2568,6 +2567,7 @@ pub fn own_cost_keyword(
     k
 }
 
+/// Applies a single layer modification to a set of characteristics.
 pub fn apply_mod(
     c: &mut Characteristics,
     m: &Modification,

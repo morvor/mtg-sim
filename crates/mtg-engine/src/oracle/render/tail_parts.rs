@@ -17,6 +17,24 @@ impl Renderer<'_> {
             .or_else(|| self.unpreventable_chosen_damage(v, i).map(|s| (3, s)))
             .or_else(|| self.any_player_may_have(v, i).map(|s| (3, s)))
             .or_else(|| self.any_opponent_may_have_you(v, i))
+            .or_else(|| self.noted_before_control_changes(v, i).map(|s| (2, s)))
+    }
+
+    /// "Gain control of target nonland permanent an opponent controls." with that opponent
+    /// noted for a later "that opponent" (`player_before_control_change`).
+    fn noted_before_control_changes(&mut self, v: &[Effect], i: usize) -> Option<String> {
+        use crate::oracle::patterns::player_before_control_change::CONTROLLED_BEFORE;
+        let (
+            Effect::Store {
+                var: CONTROLLED_BEFORE,
+                ..
+            },
+            Some(gain @ Effect::GainControl { .. }),
+        ) = (&v[i], v.get(i + 1))
+        else {
+            return None;
+        };
+        Some(self.effect(gain))
     }
 
     /// "Any opponent may have you put that card into your graveyard. If a player does, ~

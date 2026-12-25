@@ -219,13 +219,18 @@ pub fn finish(effects: Vec<Effect>, b: &mut Builder, outer: Option<GroupRef>) ->
 /// Removes the group stores from an effect.
 fn strip_group_stores(e: Effect) -> Effect {
     match e {
-        Effect::Seq(v) if v.iter().any(is_group_store) => Effect::seq(
-            v.into_iter()
+        Effect::Seq(v) => {
+            let stores = v.iter().any(is_group_store);
+            let v = v
+                .into_iter()
                 .filter(|x| !is_group_store(x))
-                .map(strip_group_stores)
-                .collect(),
-        ),
-        Effect::Seq(v) => Effect::Seq(v.into_iter().map(strip_group_stores).collect()),
+                .map(|x| crate::trigger_timing::stripped(x, strip_group_stores))
+                .collect();
+            match stores {
+                true => Effect::seq(v),
+                false => Effect::Seq(crate::trigger_timing::keep_apart(v)),
+            }
+        }
         Effect::If {
             cond,
             then,

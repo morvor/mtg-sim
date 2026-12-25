@@ -841,13 +841,7 @@ fn players_who_counted(who: PlayerRel, x: &str) -> Option<(Value, String)> {
         _ => return None,
     };
     let (amount, k, rest) = if let Some(y) = x.strip_prefix("drew a card this way") {
-        // The cards the latest draw instruction drew (also because a replacement effect
-        // replaced one of its draws), in their owners' hands.
-        let drawn = Sel::Matching(
-            Box::new(Sel::Var(crate::draw_rules::DRAWN_THIS_WAY)),
-            Filter::OwnedBy(PlayerRel::Iterated),
-        );
-        (Value::CountSel(Box::new(drawn)), 1, y)
+        (crate::draw_rules::drew_this_way(PlayerRel::Iterated), 1, y)
     } else if let Some(y) = x.strip_prefix("drew ") {
         let (n, z) = parse_number(y)?;
         let k = n.as_const()?;
@@ -1468,7 +1462,7 @@ inventory::submit! { super::ConditionPattern { name: "value results: no life is 
 // ---------------------------------------------------------------------------
 
 /// The relation "they"/"their"/"that player" names, if any.
-fn their_rel(b: &Builder) -> Option<PlayerRel> {
+pub(super) fn their_rel(b: &Builder) -> Option<PlayerRel> {
     match &b.it_player {
         PlayerRef::TriggerPlayer => Some(PlayerRel::TriggerPlayer),
         PlayerRef::Target(t) => Some(PlayerRel::Target(*t)),
@@ -1541,7 +1535,8 @@ pub fn this_way_sel(r: &str, b: &Builder) -> Option<(Sel, String)> {
         // stack, wherever they went.
         (" countered", COUNTERED, None),
         (" tapped", vars::TAPPED, None),
-        (" drawn", vars::REVEALED, None),
+        // Also because a replacement effect replaced a draw (Ancient Excavation's ruling).
+        (" drawn", crate::draw_rules::DRAWN_THIS_WAY, None),
         (" revealed", vars::REVEALED, None),
     ];
     // "for each card discarded this way" in a "whenever you discard one or more cards"

@@ -523,6 +523,7 @@ pub fn same_way(a: &CastOption, b: &CastOption) -> bool {
     a.method == b.method
         && a.face == b.face
         && a.tag == b.tag
+        && a.prototyped == b.prototyped
         && a.flash == b.flash
         && a.any_time == b.any_time
         && a.alt_source == b.alt_source

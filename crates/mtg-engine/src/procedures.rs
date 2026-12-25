@@ -853,12 +853,15 @@ fn fight_different(g: &mut Game, fighters: &Sel, prey: Vec<Entity>, ctx: &mut Ct
         }
     }
     // CR 701.14a-b: each deals damage equal to its power to the other, all at once; a
-    // fight with a creature that isn't on the battlefield deals no damage.
+    // fight with a creature that isn't on the battlefield deals no damage, and neither
+    // fights.
     let mut events = Vec::new();
+    let mut fought = Vec::new();
     for (t, c) in pairs {
         if !on_battlefield_creature(g, t) || !on_battlefield_creature(g, c) {
             continue;
         }
+        fought.extend([t, c]);
         let (pt, pc) = (
             g.obj(t).power().max(0) as u32,
             g.obj(c).power().max(0) as u32,
@@ -873,6 +876,7 @@ fn fight_different(g: &mut Game, fighters: &Sel, prey: Vec<Entity>, ctx: &mut Ct
     if !events.is_empty() {
         g.deal_damage_batch(events, false);
     }
+    g.emit_fought(&fought);
 }
 
 fn exile_top_then_damage_each(g: &mut Game, ctx: &mut Ctx) {

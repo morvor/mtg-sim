@@ -50,27 +50,42 @@ impl KeywordRules for SpellDestinationMarkers {
         &[]
     }
 
-    fn global_resolved_destination(
+    fn global_resolved_destinations(
         &self,
         g: &Game,
         spell: ObjectId,
-    ) -> Option<(Zone, LibraryPosition)> {
+    ) -> Vec<((Zone, LibraryPosition), String)> {
         // "Instead of putting it into your graveyard": a spell its controller doesn't own
         // would go to another player's graveyard, so these don't apply to it.
-        if g.obj(spell).owner != g.obj(spell).controller {
-            return None;
+        let owner = g.obj(spell).owner;
+        if owner != g.obj(spell).controller {
+            return vec![];
         }
-        if has_marker(g, spell, TO_HAND) {
-            return Some((Zone::Hand(g.obj(spell).owner), LibraryPosition::Top));
-        }
-        has_marker(g, spell, EXILE_THEN_HAND).then_some((Zone::Exile, LibraryPosition::Top))
+        let hand = Zone::Hand(owner);
+        let to_hand = crate::prompts::moved_instead(hand);
+        let exile = format!(
+            "{}, and return it to your hand at the beginning of the next end step",
+            crate::prompts::moved_instead(Zone::Exile)
+        );
+        [
+            (TO_HAND, hand, to_hand),
+            (EXILE_THEN_HAND, Zone::Exile, exile),
+        ]
+        .into_iter()
+        .filter(|(name, ..)| has_marker(g, spell, name))
+        .map(|(_, zone, label)| ((zone, LibraryPosition::Top), label))
+        .collect()
     }
 
-    fn global_after_spell_resolved(&self, g: &mut Game, spell: ObjectId, new: ObjectId) {
-        if !has_marker(g, spell, EXILE_THEN_HAND)
-            || g.obj(new).zone != Zone::Exile
-            || g.obj(spell).owner != g.obj(spell).controller
-        {
+    fn global_after_spell_resolved(
+        &self,
+        g: &mut Game,
+        spell: ObjectId,
+        _which: usize,
+        new: ObjectId,
+    ) {
+        // (The other of the two puts it into its owner's hand.)
+        if g.obj(new).zone != Zone::Exile {
             return;
         }
         let controller = g.obj(spell).controller;

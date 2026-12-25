@@ -478,7 +478,11 @@ fn counters_events(r: &str) -> Option<Parsed> {
         } else {
             Sel::TriggerObject
         };
-        return Some((c, it, PlayerRef::ControllerOf(Box::new(Sel::TriggerObject))));
+        return Some((
+            super::r122_counters_putter::once_for_every_kind(c),
+            it,
+            PlayerRef::ControllerOf(Box::new(Sel::TriggerObject)),
+        ));
     }
     // "one or more +1/+1 counters are put on one or more Humans you control"
     if let Some(x) = r.strip_prefix("one or more ") {

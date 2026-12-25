@@ -3093,6 +3093,25 @@ Two errors in Grand Melee, both older than the item, that its review found by re
   `tests/cards/restriction_grammar_rules.rs` with `target_candidates`, Grizzly Bears with Spectral Shield and Shanna against Ulamog.
 - New cards that compile to the wrong thing: `docs/agents/items/cards7-review.md`.
 
+## Left by xmage-tests-1 (Dec 24)
+
+- **A spell only an opponent's mana could pay for isn't listed as castable with assist** (S; 702.132a, 601.2h). `kw/assist.rs` counts only teammates' mana when it says what can be cast, since an
+  opponent pays nothing by default, so a player whose opponent would agree to pay can't start casting it. Listing it means offering a cast that may have to be reversed (734.1), which
+  `legal_actions` avoids elsewhere: decide that first. XMage's `AlternateManaPaymentNonOwnerControllerTest#test_AssistCountsOpponentsManaForStolenSpell_PlayOfTheGame` plays it with Play of the Game.
+- **The number of tokens one effect creates isn't bounded** (S; found by reading `create_tokens`, not played): with thirty Doubling Seasons one token becomes 2^30, which exhausts the memory. Mana made at
+  once is bounded since this item's review (`mana-made-at-once-capped`); tokens want the same, with a provisional entry of its own, or a count kept instead of an object for each.
+- **What triggers when a player activates an ability can't see which mana ability it was** (S-M; 602.2, 605.3): `Event::AbilityActivated` has no ability for one, so "or activate an ability with {X} in its
+  activation cost" (Magus Lucea Kane), "if that ability's activation cost contains {X}" (Unbound Flourishing) and "if mana from a Treasure was spent to activate it" (Vazi, Keen Negotiator) never hold.
+  XMage's `ManaAbilityActivationTriggersTest` plays the three.
+- **A payment is planned with one mana ability that itself costs mana, not with several** (M; 605.3, 601.2g; the limit `mana_abilities/filters.rs` states at its top): with three Shire Scarecrows ("{1}: Add one
+  mana of any color. Activate only once each turn.") and five Swamps, Boggart Ram-Gang ({R/G}{R/G}{R/G}) isn't offered as castable; its player has to activate the Scarecrows one by one first. XMage's
+  `LimitPerTurnTest#test_MultipleScarecrows` plays it.
+- **What produced a mana is judged as it is when the mana is spent, not as it was when it made the mana** (M; 106.3; Myr Superion's rulings of 2011-06-01): a mana remembers its source by id only
+  (`Mana::source`, read in `mana.rs`, `mana_abilities.rs`, `payment_rules.rs` and `kw/cast_history.rs`), so "Spend only mana produced by creatures" and "if mana from a Treasure was spent" go by the source's
+  characteristics then, or its last known information. They differ when a face-down creature taps for mana (Cryptolith Rite) and is then turned face up as a land (Zoetic Cavern). The mana would have to
+  keep what its source was. XMage's `ManaPoolSourceIsolationTest#test_FaceDownCreatureTurnedFaceUp_StillPaysForMyrSuperion` plays it.
+- The failures of XMage's tests beyond the first 1,000 (`fail` in `docs/xmage-tests/index.tsv`), most not looked at yet: `docs/agents/items/outside-sources.md`, "xmage-tests-2".
+
 ## Left by the review of user-decisions-dec23-d, points 13, 14, 18 and 25 (Dec 24)
 
 - **The creature Lim-Dûl the Necromancer returns isn't a Zombie as it enters** (S, one card). "If it's a creature, it's a Zombie in addition to its

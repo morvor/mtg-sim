@@ -117,7 +117,15 @@ impl KeywordRules for Warp {
             return vec![];
         }
         match is_warped(g, card) {
-            Some(turn) if turn < g.turn.number => vec![CastOption::normal(FaceState::Front)],
+            Some(turn) if turn < g.turn.number => {
+                crate::cast_faces::for_each_face(g, card, CastOption::normal(FaceState::Front))
+                    .into_iter()
+                    .map(|mut opt| {
+                        opt.method = crate::casting::face_method(opt.face);
+                        opt
+                    })
+                    .collect()
+            }
             _ => vec![],
         }
     }

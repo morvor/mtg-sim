@@ -26,6 +26,17 @@ pub struct Ctx {
     #[serde(default)]
     pub x_defined: bool,
     pub vars: BTreeMap<Var, Vec<Entity>>,
+    /// The variables that hold some, not all, of the cards a melded or merged permanent
+    /// became, picked by a description ("if a creature card is put into a graveyard this
+    /// way, return it"): they mean those only (`merge::picked_some`), where another
+    /// variable with one of the cards means all of them (CR 713.8c, 731.3c).
+    #[serde(default)]
+    pub picked_some: Vec<Var>,
+    /// While an "if" about the cards a melded or merged permanent became is carried out for
+    /// some of them ("If it's a Spirit, put a +1/+1 counter on it"): the others, which "it"
+    /// doesn't mean meanwhile (`merge::if_for_each`; CR 713.8c, 731.3c).
+    #[serde(default)]
+    pub left_out: Vec<ObjectId>,
     pub nums: BTreeMap<Var, i64>,
     /// Each player's own running totals ([`Effect::AddToPlayerTally`],
     /// [`Value::PlayerTally`]): (variable, player, total).
@@ -256,6 +267,7 @@ impl Ctx {
                 self.vars.remove(&placed);
             }
         }
+        self.picked_some.retain(|x| *x != v);
         self.vars.insert(v, e);
     }
     /// `p`'s running total under `var` (0 if none).
@@ -1111,15 +1123,9 @@ impl Game {
             Filter::Other => ctx.source.is_none_or(|s| s != id && self.current(s) != id),
             Filter::In(sel) => self.eval_sel(sel, ctx).contains(&Entity::Object(id)),
             // CR 400.7c, 609.7a: a chosen permanent spell is also the permanent it becomes as
-            // it resolves (which has a record of how it was cast; the card of a countered
-            // one that Desertion puts onto the battlefield hasn't).
-            Filter::Objects(v) => v.iter().any(|x| {
-                *x == id
-                    || (self.obj(*x).zone == Zone::Stack
-                        && o.zone == Zone::Battlefield
-                        && o.cast.is_some()
-                        && self.current(*x) == id)
-            }),
+            // it resolves (not the card of a countered one that Desertion puts onto the
+            // battlefield, nor of one that's cast again).
+            Filter::Objects(v) => v.iter().any(|x| *x == id || self.is_permanent_of(id, *x)),
             Filter::AttachedToSource => ctx.source.is_some_and(|s| {
                 let src = self.obj(s);
                 src.attached_to == Some(Entity::Object(id))
@@ -1322,6 +1328,7 @@ impl Game {
             // Checked by whatever chooses the objects together (`relational.rs`).
             Filter::Together(_) => true,
             Filter::Custom(name) => crate::mana_value::custom_parity_filter(self, name, id, c)
+                .or_else(|| crate::search_rules::characteristics_filter(name, c))
                 .unwrap_or_else(|| crate::custom::custom_filter(self, name, id, ctx)),
         }
     }
@@ -1558,7 +1565,11 @@ impl Game {
                         *o = crate::zones::revealed_again(self, *o);
                     }
                 }
-                crate::merge::with_components_of(self, stored)
+                if !ctx.picked_some.contains(v) {
+                    stored = crate::merge::with_components_of(self, stored);
+                }
+                stored.retain(|e| crate::merge::is_meant(e, ctx));
+                stored
             }
             Sel::EventsDuring(w, cond) => crate::history_query::objects_during(self, w, cond, ctx)
                 .into_iter()
@@ -1583,10 +1594,8 @@ impl Game {
                     .map(Entity::Object)
                     .collect()
             }
-            Sel::Before(inner) => self
-                .eval_sel(inner, ctx)
-                .into_iter()
-                .map(|e| match e {
+            Sel::Before(inner) => {
+                let before = self.eval_sel(inner, ctx).into_iter().map(|e| match e {
                     // (A milled card that a replacement effect revealed and put into a
                     // hidden zone is already as it last existed: `Effect::Mill`.)
                     Entity::Object(o)
@@ -1596,8 +1605,9 @@ impl Game {
                     }
                     Entity::Object(o) => Entity::Object(self.obj(o).prev.unwrap_or(o)),
                     p => p,
-                })
-                .collect(),
+                });
+                crate::merge::once_each(self, before.collect())
+            }
             Sel::Matching(inner, f) => self
                 .eval_sel(inner, ctx)
                 .into_iter()
@@ -1633,6 +1643,7 @@ impl Game {
                     _ => true,
                 })
                 .map(Entity::Object)
+                .filter(|e| crate::merge::is_meant(e, ctx))
                 .collect(),
             // Last known information: a melded or merged permanent's own, not its cards'
             // (an effect that follows it to its new zone finds all of them, see
@@ -1703,11 +1714,19 @@ impl Game {
                 // The same for the spell or ability whose earlier instruction moved that
                 // object ("destroy enchanted land and ~ deals 2 damage to that land's
                 // controller": that land as it last existed, 608.2c, 608.2h).
+                // And while the game looks back to just before that creature left (603.10a:
+                // "Whenever a creature dealt damage by equipped creature this turn dies",
+                // Scythe of the Wretched, as both die at once).
+                let there_before = |h: &Entity| match (h, &ctx.battlefield_before) {
+                    (Entity::Object(h), Some(b)) => b.contains(h),
+                    _ => false,
+                };
                 let attached = |s: ObjectId| {
                     let o = self.obj(s);
                     o.attached_to.or_else(|| {
-                        o.last_attached_to.filter(|_| {
+                        o.last_attached_to.filter(|h| {
                             !self.is_live(s)
+                                || there_before(h)
                                 || ctx.stack_obj.is_some() && o.unattached_while == ctx.stack_obj
                         })
                     })
@@ -1901,7 +1920,10 @@ impl Game {
         if let Some(one) = self.left_permanent_named(sel, ctx) {
             return vec![Entity::Object(one)];
         }
-        let found = self.info_sel_now(sel, ctx);
+        let mut found = self.info_sel_now(sel, ctx);
+        if matches!(sel, Sel::TriggerObjects) {
+            found = self.as_they_left(found, ctx);
+        }
         if !ctx.vars.contains_key(&crate::zones::MOVED_TO_HIDDEN) {
             return found;
         }
@@ -1909,6 +1931,29 @@ impl Game {
         for e in found {
             // (The cards of a merged permanent were one object, CR 731.3c.)
             let e = crate::zones::moved_to_hidden_lki(self, e, ctx);
+            if !out.contains(&e) {
+                out.push(e);
+            }
+        }
+        out
+    }
+
+    /// The objects of a "one or more" trigger event for information about them: a permanent
+    /// that left the battlefield as it last existed there ("the total power of those
+    /// creatures", CR 603.10a, 608.2h), once if it was several cards (CR 731.3c), unless the
+    /// ability saw its card in the zone it went to.
+    fn as_they_left(&self, found: Vec<Entity>, ctx: &Ctx) -> Vec<Entity> {
+        let Some(event) = ctx.event.as_ref().filter(|e| e.lki.is_some()) else {
+            return found;
+        };
+        let mut out: Vec<Entity> = Vec::new();
+        for e in found {
+            let left = e
+                .object()
+                .filter(|o| !event.seen_in_new_zone.contains(o))
+                .and_then(|o| self.obj(o).prev)
+                .filter(|p| self.obj(*p).zone == Zone::Battlefield);
+            let e = left.map_or(e, Entity::Object);
             if !out.contains(&e) {
                 out.push(e);
             }
@@ -1992,7 +2037,9 @@ impl Game {
                 (self.objects_matching(f, ctx).len() + self.left_attachments_matching(f, ctx).len())
                     as i64
             }),
-            Value::CountSel(s) => self.info_sel_now(s, ctx).len() as i64,
+            Value::CountSel(s) => {
+                crate::merge::count_moved(self, s, &self.info_sel_now(s, ctx), ctx) as i64
+            }
             Value::CountPlayers(f) => crate::aggregates::count_players(self, f, ctx),
             Value::PowerOf(s) => self
                 .info_sel_objects(s, ctx)

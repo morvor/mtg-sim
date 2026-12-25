@@ -762,10 +762,7 @@ impl Game {
                 let key = |i: &EventInfo| match per {
                     BatchPer::Batch => None,
                     BatchPer::Player | BatchPer::AnyPlayer => i.player.map(|p| Entity::Player(p)),
-                    BatchPer::Recipient => i
-                        .object
-                        .map(Entity::Object)
-                        .or(i.player.map(Entity::Player)),
+                    BatchPer::Recipient => crate::event_causes::recipient(i),
                     BatchPer::Object => i.object.map(Entity::Object),
                     BatchPer::Other => i.other.map(Entity::Object),
                     BatchPer::OtherController => {
@@ -838,6 +835,7 @@ impl Game {
                     // number of events for events without an amount (objects entering, ...).
                     info.amount = g.iter().map(|i| i.amount).sum();
                     info.amounts = g.iter().map(|i| i.amount).collect();
+                    info.counters = crate::event_causes::counters_together(&g);
                     // Die rolls always have an amount: their result, which a planar die roll
                     // doesn't have (CR 706.7).
                     let die_roll = matches!(trigger, TriggerCond::RollDie(_));
@@ -2234,7 +2232,7 @@ impl Game {
                         .map(|_| EventInfo {
                             object: Some(*o),
                             amount,
-                            counter_kind: Some(k.clone()),
+                            counters: vec![(k.clone(), amount.max(0) as u32)],
                             ..Default::default()
                         })
                         .collect()
