@@ -1571,7 +1571,8 @@ impl Game {
     /// than one spell each turn", split second), with the CR 601.3a allowance for choices
     /// such as X; and a player who "can cast spells only any time they could cast a
     /// sorcery" can't, as nobody has priority and the resolving object is on the stack
-    /// (CR 307.5; Teferi, Mage of Zhalfir).
+    /// (CR 307.5; Teferi, Mage of Zhalfir). Nor can a card outside a Commander game be
+    /// cast (CR 903.11; Spawnsire of Ulamog).
     pub(crate) fn resolution_cast_allowed(
         &self,
         p: PlayerId,
@@ -1581,6 +1582,7 @@ impl Game {
         crate::combat::spell_cast_restrictions_ok(self, p, card, chars)
             && !self.player_restricted(p, |r| matches!(r, Restriction::SorcerySpeedOnly(_)))
             && !(self.cast_prohibited_at_proposal(p, card, chars))
+            && !crate::zones::kept_outside(self, card)
     }
 
     pub(crate) fn timing_allows_cast(

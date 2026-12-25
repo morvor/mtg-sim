@@ -262,7 +262,7 @@ pub fn allowing(
     chars: &Characteristics,
     land: bool,
 ) -> Vec<CastPermission> {
-    if own_only() {
+    if own_only() || crate::zones::kept_outside(g, card) {
         return vec![];
     }
     let o = g.obj(card);
@@ -431,7 +431,7 @@ fn spell_qualities(f: &Filter) -> Filter {
 /// Whether an effect's permission (not a rule's) may let `p` play `card` from where it is,
 /// whatever it's played as.
 pub fn may_be_permitted(g: &Game, p: PlayerId, card: ObjectId) -> bool {
-    if own_only() {
+    if own_only() || crate::zones::kept_outside(g, card) {
         return false;
     }
     g.play_grants
@@ -493,14 +493,13 @@ pub fn effect_permitted_cards(g: &Game, p: PlayerId) -> Vec<ObjectId> {
                 .collect(),
             ZoneKind::Hand => g.player(p).hand.clone(),
             ZoneKind::Command => g.command.clone(),
-            // The cards the player has outside the game (CR 400.11b) that a Commander
-            // game lets in (CR 903.11a).
+            // The cards the player has outside the game (CR 400.11b).
             ZoneKind::Outside => g
                 .player(p)
                 .sideboard
                 .iter()
                 .copied()
-                .filter(|c| crate::commander_rules::may_bring_in(g, *c, Zone::Stack))
+                .filter(|c| !crate::zones::kept_outside(g, *c))
                 .collect(),
             _ => vec![],
         };
@@ -511,7 +510,11 @@ pub fn effect_permitted_cards(g: &Game, p: PlayerId) -> Vec<ObjectId> {
         }
     }
     for gnt in &g.play_grants {
-        if gnt.player == p && g.is_live(gnt.object) && !out.contains(&gnt.object) {
+        if gnt.player == p
+            && g.is_live(gnt.object)
+            && !out.contains(&gnt.object)
+            && !crate::zones::kept_outside(g, gnt.object)
+        {
             out.push(gnt.object);
         }
     }
