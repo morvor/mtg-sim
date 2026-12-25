@@ -3432,9 +3432,12 @@ fn match_apart(slots: &[Slot], of: &[usize]) -> Option<Vec<(ObjectId, usize)>> {
         .then_some(owner)
 }
 
-/// An object for each of `slots`, with the slot, one object for two of them only where they can
-/// share it ([`Slot::shares_with`]).
+/// An object for each of `slots`, with the slot, one object for two of them where they can share
+/// it ([`Slot::shares_with`]); `None` if no two can.
 fn match_shared(slots: &[Slot]) -> Option<Vec<(ObjectId, usize)>> {
+    if slots.iter().all(|s| s.taps) || slots.iter().all(|s| !s.taps) {
+        return None;
+    }
     // What's removed before some time and what's tapped from then on are different objects.
     let apart = |time: usize| {
         let of = |s: &usize| slots[*s].taps == (slots[*s].act >= time);
