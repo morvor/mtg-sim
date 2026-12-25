@@ -328,6 +328,10 @@ pub struct CandSnap {
     /// the snapshot has.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub def: Option<serde_json::Value>,
+    /// An effect that would have other damage, dealt at the same time, dealt to this event's
+    /// recipient instead, and may come first (`damage_together.rs`).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub on_other_damage: bool,
 }
 
 /// The process that would go on forever if a player kept choosing to have a card put back into
@@ -661,8 +665,9 @@ impl Drop for Token {
 }
 
 /// What [`suspend`] put aside.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Default)]
 pub enum Suspended {
+    #[default]
     Off,
     Record(Box<Record>),
     Nested(usize),
@@ -685,12 +690,14 @@ pub fn suspend(mut tok: Token) -> Suspended {
     }
 }
 
-/// The pipeline goes on with an event put aside by [`suspend`].
+/// The pipeline goes on with an event put aside by [`suspend`]. What was decided in between, about
+/// several of them, is noted in its record.
 pub fn resume(log: Suspended) -> Token {
     match log {
         Suspended::Off => Token(TokenKind::Off),
-        Suspended::Record(rec) => STATE.with(|s| {
+        Suspended::Record(mut rec) => STATE.with(|s| {
             let mut s = s.borrow_mut();
+            rec.decisions.append(&mut s.pending);
             s.open = Some(*rec);
             s.depth = 0;
             Token(TokenKind::Record)

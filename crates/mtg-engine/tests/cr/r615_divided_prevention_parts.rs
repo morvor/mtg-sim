@@ -6,7 +6,7 @@
 //! - Two Covers of Winter ("If a creature would deal combat damage to you and/or one or
 //!   more creatures you control, prevent X of that damage, where X is the number of age
 //!   counters on this enchantment.") each prevent their own X of a trampler's damage as
-//!   their controller divided it, whichever is applied first to each recipient's damage
+//!   their controller divided it, whichever is applied first to that creature's damage
 //!   (register entry `per-source-prevention-division`).
 //! - A shield divided among its recipients (Divine Deflection, register entry
 //!   `shield-divided-among-recipients`) gives a recipient its part only once, even when
@@ -34,18 +34,23 @@ fn cover_of_winter(t: &mut TestGame, x: u32) -> ObjectId {
 fn two_covers_of_winter_each_prevent_their_own_part_of_a_tramplers_damage() {
     cr!("615.1a", "616.1", "616.1e", "616.1f", "510.2", "702.19b");
     interp!("per-source-prevention-division");
+    interp!("effects-on-damage-that-would-be-dealt-apply-once-for-all-of-it");
     ruling!(
         "Cover of Winter",
         "you decide how to divide the prevention effect"
     );
+    ruling!(
+        "Cover of Winter",
+        "This prevention is applied creature by creature."
+    );
     // Colossal Dreadmaw (6/6 trample) blocked by Wall of Wood (0/3) assigns 3 to the Wall and
     // 3 to P0. Each Cover has 2 age counters, and P0 divides each Cover's 2 as 1 to the Wall
-    // and 1 to P0. P0 then chooses which Cover applies first to the Wall's damage and which
-    // to P0's (every combination is tried): either way each Cover prevents 1 of each, so the
-    // Wall is dealt 1 and P0 1. (Using up the wrong part as a Cover prevents, such as the
-    // other Cover's part for the same recipient, or its own part for another recipient,
-    // leaves the Cover applied second to some damage with nothing to prevent.)
-    for (wall_first, p0_first) in [(0, 0), (0, 1), (1, 0), (1, 1)] {
+    // and 1 to P0. P0 then chooses which Cover applies first to the Dreadmaw's damage, all of
+    // which each is for: either way each Cover prevents 1 of each, so the Wall is dealt 1 and
+    // P0 1. (Using up the wrong part as a Cover prevents, such as the other Cover's part for
+    // the same recipient, or its own part for another recipient, leaves the Cover applied
+    // second to some damage with nothing to prevent.)
+    for first in [0, 1] {
         let mut t = TestGame::new(2);
         cover_of_winter(&mut t, 2);
         cover_of_winter(&mut t, 2);
@@ -55,10 +60,9 @@ fn two_covers_of_winter_each_prevent_their_own_part_of_a_tramplers_damage() {
         for _ in 0..2 {
             t.answer(P0, DecisionKind::Divide, Answer::Numbers(vec![1, 1]));
         }
-        t.answer(P0, DecisionKind::Replacement, Answer::Index(wall_first));
-        t.answer(P0, DecisionKind::Replacement, Answer::Index(p0_first));
+        t.answer(P0, DecisionKind::Replacement, Answer::Index(first));
         t.attack(&[(wurm, Entity::Player(P0))], &[(wall, wurm)]);
-        let order = format!("first options {wall_first} and {p0_first}");
+        let order = format!("first option {first}");
         assert_eq!(
             asked_count(&t, P0, |d| matches!(d, Decision::Divide { .. })),
             2,
@@ -67,8 +71,8 @@ fn two_covers_of_winter_each_prevent_their_own_part_of_a_tramplers_damage() {
         let choices = replacement_choices(&t);
         assert_eq!(
             choices.len(),
-            2,
-            "one choice for each recipient: {choices:?}"
+            1,
+            "one choice for each creature: {choices:?}"
         );
         assert!(
             choices.iter().all(|(p, o)| *p == P0 && o.len() == 2),

@@ -930,9 +930,8 @@ impl Game {
         applied: Vec<ReplKey>,
         depth: u32,
         parts_of: Option<PartsOf>,
-    ) -> Vec<ReplEvent> {
-        let out = self.replace_rec(ev, applied, depth, Stage::All, None, parts_of);
-        out.into_iter().map(|(e, _)| e).collect()
+    ) -> Vec<(ReplEvent, Vec<ReplKey>)> {
+        self.replace_rec(ev, applied, depth, Stage::All, None, parts_of)
     }
 
     /// `parts_of`: an ability one part of which was applied to the event this one modified,
@@ -1087,6 +1086,10 @@ impl Game {
                         self.settle_entering_counters(m, &cant_be_put);
                     }
                 }
+                if crate::damage_together::moved(self, &ev) {
+                    crate::damage_together::park(self, ev, applied, depth, parts_of);
+                    return vec![];
+                }
                 return vec![(ev, applied)];
             }
             // CR 616.1a–e: self-replacement, then control, then copy, then back-face, then any
@@ -1103,11 +1106,12 @@ impl Game {
             }
             // Damage dealt at the same time as other damage: an effect may be for all of it
             // (`damage_together.rs`).
-            let Some(only_others) = crate::damage_together::offer(self, &ev, &mut cands) else {
+            let offered = crate::damage_together::offer(self, &ev, &applied, &mut cands);
+            let Some(others) = offered else {
                 crate::damage_together::park(self, ev, applied, depth, parts_of);
                 return vec![];
             };
-            let own = cands.len() - only_others;
+            let own = cands.len() - others.len();
             // CR 733.3: a process that would repeat forever because a player keeps choosing
             // the effect that puts the card back into its library, not the one that puts it
             // elsewhere (Helm of Obedience, Leyline of the Void and Darksteel Colossus):
@@ -1232,14 +1236,14 @@ impl Game {
                     .unwrap_or(pick),
                 _ => pick,
             };
-            crate::damage_together::picked(self, &cands[pick], &ev, pick >= own);
+            crate::damage_together::picked(self, &ev, &cands, pick, others);
             if crate::replace_log::enabled() {
-                self.log_step(&ev, &cands, chooser, pick, asked, no_return);
+                self.log_step(&ev, (&cands, own), chooser, pick, asked, no_return);
             }
             if pick >= own {
+                // (An effect on other damage comes first.)
                 crate::replace_log::declined();
-                crate::damage_together::park(self, ev, applied, depth, parts_of);
-                return vec![];
+                continue;
             }
             cands.truncate(own);
             let mut cand = cands.swap_remove(pick);
@@ -1401,11 +1405,12 @@ impl Game {
         })
     }
 
-    /// Notes a step of the pipeline in the replacement log (`replace_log`).
+    /// Notes a step of the pipeline in the replacement log (`replace_log`). Of `cands`, all but
+    /// the first `own` are effects on other damage.
     fn log_step(
         &self,
         ev: &ReplEvent,
-        cands: &[Candidate],
+        (cands, own): (&[Candidate], usize),
         chooser: PlayerId,
         pick: usize,
         asked: bool,
@@ -1413,7 +1418,8 @@ impl Game {
     ) {
         let shown = cands
             .iter()
-            .map(|c| crate::replace_log::CandSnap {
+            .enumerate()
+            .map(|(i, c)| crate::replace_log::CandSnap {
                 key: match c.key {
                     ReplKey::Static(o, u) => format!("static:{}:{u}", o.0),
                     ReplKey::Instance(i) => format!("instance:{i}"),
@@ -1426,6 +1432,7 @@ impl Game {
                 optional: c.def.optional,
                 def: crate::entering_counters::given_by_the_rules(c.key)
                     .then(|| serde_json::to_value(&c.def).unwrap_or_default()),
+                on_other_damage: i >= own,
             })
             .collect();
         crate::replace_log::step(self, ev, shown, chooser, pick, asked, no_return);
@@ -3612,19 +3619,14 @@ impl Game {
                     combat,
                 },
             ) => {
-                // The new recipient may be relative to the damage event ("that damage is
-                // dealt to that source's controller instead").
-                let mut c = ctx.clone();
-                c.event = Some(event_info_of(&ReplEvent::Damage {
+                let ev = ReplEvent::Damage {
                     source,
                     target,
                     amount,
                     combat,
-                }));
-                let new_target = self.eval_sel(&sel, &c).into_iter().next();
-                match new_target {
-                    // CR 614.9: redirection to something no longer valid does nothing.
-                    Some(t) if self.valid_damage_recipient(t) => {
+                };
+                match self.recipient_instead(&sel, &ctx, &ev) {
+                    Some(t) => {
                         self.move_division_parts(source, target, t, amount, applied);
                         vec![ReplEvent::Damage {
                             source,
@@ -3633,12 +3635,7 @@ impl Game {
                             combat,
                         }]
                     }
-                    _ => vec![ReplEvent::Damage {
-                        source,
-                        target,
-                        amount,
-                        combat,
-                    }],
+                    None => vec![ev],
                 }
             }
             (
@@ -3694,6 +3691,11 @@ impl Game {
                         self.replacements.remove(i);
                     }
                 }
+                // (Some of it dealt to what's dealt the rest, too, is still one event: register
+                // `one-source-one-recipient-at-once-is-one-damage-event`.)
+                if to == target {
+                    return vec![original];
+                }
                 let mut out = Vec::new();
                 if moved > 0 {
                     out.push(ReplEvent::Damage {
@@ -3737,9 +3739,7 @@ impl Game {
                         crate::entry_actions::instead_of_entering(self, m, instead)
                     }
                     ReplEvent::Damage { .. }
-                        if crate::damage_together::joins_waiting(
-                            self, &cand.def, &ev, &instead,
-                        ) =>
+                        if crate::damage_together::joins_waiting(self, cand, &ev, &instead) =>
                     {
                         vec![]
                     }
@@ -3772,6 +3772,28 @@ impl Game {
             }
             (_, ev) => vec![ev],
         }
+    }
+
+    /// What the damage `ev` is dealt to instead ("... is dealt to `sel` instead"), which may be
+    /// relative to it ("to that source's controller"). CR 614.9: a redirection to something no
+    /// longer valid does nothing.
+    fn recipient_instead(&self, sel: &Sel, ctx: &Ctx, ev: &ReplEvent) -> Option<Entity> {
+        let mut c = ctx.clone();
+        c.event = Some(event_info_of(ev));
+        let to = self.eval_sel(sel, &c).into_iter().next();
+        to.filter(|t| self.valid_damage_recipient(*t))
+    }
+
+    /// What `c` has the damage `ev` dealt to instead, if that's what it does.
+    pub(crate) fn redirected_to(&self, c: &Candidate, ev: &ReplEvent) -> Option<Entity> {
+        let (ReplacementAction::Redirect(sel) | ReplacementAction::RedirectNext(sel, _)) =
+            &c.def.action
+        else {
+            return None;
+        };
+        let mut ctx = Ctx::new(c.source, c.controller);
+        ctx.link = c.link;
+        self.recipient_instead(sel, &ctx, ev)
     }
 
     /// What "that player loses that much life instead" (Tainted Remedy) makes of a player's
