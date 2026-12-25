@@ -3260,7 +3260,8 @@ Both compile and do the wrong thing. Found by compiling made-up texts (`mtg-tool
 - **A redirection of the next N damage from several sources isn't replayed** (S, `mtg-replace-compare` only): the engine asks the damaged creature's
   controller to order the damage (`prevention::order_for_shields`), the reference how much of each source's damage is redirected, and the answers aren't
   matched, so six Warrior en-Kor shields and three attackers are reported as "decision: reference only: ShieldAmount" though the events agree
-  (`mtg-sim --random-decks --games 150 --seed 991`).
+  (`mtg-sim --random-decks --games 150 --seed 991`). **Done (review of engine-fixes-dec24-2, chunk 3, Dec 25):** how much of each source's damage
+  ours redirected answers the reference (scenarios `three_en_kor_shields_and_three_blockers` and `six_en_kor_shields_and_three_blockers`).
 - **A shield's player chooses too early which damage it prevents, and can only put two sources' damage in order** (M; found by the review of
   engine-fixes-dec24-2, chunk 3, with `mtg-replace-compare damage`). CR 615.7: "the player or the controller of the permanent chooses which damage the
   shield prevents", 1 damage at a time.

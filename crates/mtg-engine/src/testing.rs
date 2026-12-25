@@ -158,7 +158,7 @@ impl Agent for ScriptedAgent {
         }
     }
 
-    /// A scripted answer to it that is that one is used up.
+    /// A scripted answer to it that is that one, or the default, is used up.
     fn only_choice(&mut self, g: &Game, p: PlayerId, d: &Decision) {
         let mut s = self.script.lock().unwrap();
         let before = s.asked.len();
@@ -178,6 +178,7 @@ impl Agent for ScriptedAgent {
             e => *e,
         };
         let is_it = match (&q[i].1, d) {
+            (Answer::Default, _) => true,
             (Answer::Entities(es), Decision::ChooseEntities { candidates, .. }) => {
                 es.len() == candidates.len() && es.iter().all(|e| candidates.contains(&now(e)))
             }
