@@ -82,13 +82,13 @@ fn an_outlaw_that_comes_later_doesnt_change_take_the_fall() {
     for first in [false, true] {
         let mut t = game();
         let wurm = t.battlefield(P1, "Craw Wurm");
-        let pirate = first.then(|| t.enter(P0, "Triton Shorethief"));
+        let rogue = first.then(|| t.enter(P0, "Triton Shorethief"));
         cast_new(&mut t, P0, "Take the Fall", &[obj(wurm)]);
         t.resolve_all();
         let power = if first { 2 } else { 5 };
         assert_eq!(t.pt(wurm), (power, 4));
-        match pirate {
-            Some(pirate) => destroy(&mut t, pirate),
+        match rogue {
+            Some(rogue) => destroy(&mut t, rogue),
             None => {
                 t.enter(P0, "Triton Shorethief");
             }

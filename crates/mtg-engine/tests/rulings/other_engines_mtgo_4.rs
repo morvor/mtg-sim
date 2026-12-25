@@ -43,7 +43,7 @@ fn ready(t: &mut TestGame, id: ObjectId) {
 
 #[test]
 fn a_modal_spell_must_target_the_flagbearer_too() {
-    cr!("601.2c", "700.2", "702.47a");
+    cr!("601.2c", "700.2c", "702.47a");
     ruling!(
         "Psychic Puppetry",
         "You choose all targets for the spell after revealing cards you want to splice, including any targets required by the text of any of those cards."
@@ -60,6 +60,14 @@ fn a_modal_spell_must_target_the_flagbearer_too() {
     // The Bears can't be the target: the answer isn't legal, so the Honor Guard is.
     let spell = t.cast(P0, charm).modes(&[0]).targets(&[obj(bears)]).go();
     assert_eq!(targets_of(&t, spell), [obj(guard)]);
+    // The Honor Guard can't be the target of the second mode, "Destroy target enchantment."
+    let mut t = game();
+    t.battlefield(P1, "Coalition Honor Guard");
+    let anthem = t.battlefield(P1, "Glorious Anthem");
+    let charm = t.hand(P0, "Thraben Charm");
+    t.lands(P0, "Plains", 2);
+    let spell = t.cast(P0, charm).modes(&[1]).targets(&[obj(anthem)]).go();
+    assert_eq!(targets_of(&t, spell), [obj(anthem)]);
     // So must a spell without targets of its own that gets one from a spliced card.
     let mut t = game();
     let guard = t.battlefield(P1, "Coalition Honor Guard");
@@ -294,22 +302,35 @@ fn hallowed_moonlight_and_mistcaller_exile_what_living_death_returns() {
     cr!("614.1a", "614.6");
     supported("Hallowed Moonlight");
     supported("Mistcaller");
-    supported("Living Death");
-    for moonlight in [true, false] {
-        let mut t = game();
-        let bear = t.graveyard(P0, "Grizzly Bears");
-        let giant = t.graveyard(P1, "Hill Giant");
-        if moonlight {
-            cast_new(&mut t, P1, "Hallowed Moonlight", &[]);
-        } else {
-            let caller = t.battlefield(P1, "Mistcaller");
-            activate_containing(&mut t, P1, caller, "Sacrifice").unwrap();
+    for spell in ["Living Death", "Living End"] {
+        supported(spell);
+        for stopper in ["Hallowed Moonlight", "Mistcaller", "neither"] {
+            let mut t = game();
+            let bear = t.graveyard(P0, "Grizzly Bears");
+            let giant = t.graveyard(P1, "Hill Giant");
+            if stopper == "Hallowed Moonlight" {
+                cast_new(&mut t, P1, stopper, &[]);
+            } else if stopper == "Mistcaller" {
+                let caller = t.battlefield(P1, stopper);
+                activate_containing(&mut t, P1, caller, "Sacrifice").unwrap();
+            }
+            t.resolve_all();
+            // Living End has no mana cost: cast without paying it, as suspend has it cast.
+            let card = t.hand(P0, spell);
+            let turn = mtg_engine::ability::Duration::EndOfTurn;
+            mtg_engine::casting::grant_play_permission(&mut t.g, P0, vec![card], turn, true, None);
+            t.cast(P0, card).method(CastMethod::Free).go();
+            t.resolve_all();
+            let back = stopper == "neither";
+            let zone = if back { Zone::Battlefield } else { Zone::Exile };
+            assert_eq!(
+                (t.zone(bear), t.zone(giant)),
+                (zone, zone),
+                "{spell}, {stopper}"
+            );
+            let n = usize::from(back);
+            assert_eq!((creatures(&t, P0).len(), creatures(&t, P1).len()), (n, n));
         }
-        t.resolve_all();
-        cast_new(&mut t, P0, "Living Death", &[]);
-        t.resolve_all();
-        assert_eq!((t.zone(bear), t.zone(giant)), (Zone::Exile, Zone::Exile));
-        assert!(creatures(&t, P0).is_empty() && creatures(&t, P1).is_empty());
     }
 }
 
@@ -435,6 +456,26 @@ fn a_tidebinder_phasing_out_gives_the_abilities_back() {
     assert!(!can_activate(&mut t, P1, wizard));
     mtg_engine::keyword_impls::phase_out(&mut t.g, vec![tide]);
     t.settle();
+    assert!(can_activate(&mut t, P1, wizard));
+    // The effect has ended: it doesn't begin again.
+    mtg_engine::keyword_impls::phase_in(&mut t.g, tide);
+    t.settle();
+    assert!(can_activate(&mut t, P1, wizard));
+    // Phased out before its ability resolves: the duration never starts.
+    let mut t = game();
+    let wizard = t.battlefield(P1, "Prodigal Sorcerer");
+    ready(&mut t, wizard);
+    t.answer_targets(P1, &[pl(P0)]);
+    activate_containing(&mut t, P1, wizard, "1 damage").unwrap();
+    let ability = *t.g.stack.last().unwrap();
+    t.answer_targets(P0, &[obj(ability)]);
+    let tide = t.enter(P0, "Tishana's Tidebinder");
+    t.settle();
+    assert_eq!(t.stack_len(), 2);
+    mtg_engine::keyword_impls::phase_out(&mut t.g, vec![tide]);
+    t.resolve_all();
+    assert_eq!(t.life(P0), 20);
+    t.g.objects[wizard.0 as usize].tapped = false;
     assert!(can_activate(&mut t, P1, wizard));
 }
 
@@ -660,7 +701,7 @@ fn an_ozolith_destroyed_in_response_moves_no_counters() {
 
 #[test]
 fn a_grave_reaver_that_left_still_returns_a_creature() {
-    cr!("113.7a", "608.2c");
+    cr!("113.7a", "400.7e");
     supported("Colossal Grave-Reaver");
     let mut t = game();
     let milled = on_top(&mut t, P0, &["Hill Giant", "Forest", "Shock"]);
@@ -686,6 +727,8 @@ fn out_of_the_tombs_without_a_creature_card_loses_the_game() {
             t.g.move_object(c, Zone::Exile, MoveCause::Effect, None);
         }
         t.g.draw_cards(P0, 1);
+        // The effect says so: it isn't the loss state-based actions have for an empty library.
+        assert_eq!(t.has_lost(P0), !creature);
         t.settle();
         assert_eq!(t.has_lost(P0), !creature);
         assert!(card.is_none_or(|c| t.on_battlefield(c)));
@@ -773,6 +816,7 @@ fn death_kiss_doubles_the_attackers_power() {
 #[test]
 fn doorkeeper_thrull_doesnt_stop_leaving_the_graveyard() {
     cr!("603.2", "603.10a");
+    interp!("ability-triggered-cause-is-the-event");
     supported("Doorkeeper Thrull");
     let mut t = game();
     t.battlefield(P1, "Doorkeeper Thrull");
@@ -832,6 +876,14 @@ fn amulet_of_safekeeping_taxes_every_storm_copy() {
         3,
         "Grapeshot, its storm ability and the Amulet's"
     );
+    t.resolve();
+    t.resolve();
+    // Both copies, each with an Amulet trigger of its own.
+    assert_eq!((spell_copies(&t).len(), t.stack_len()), (2, 5));
+    t.resolve();
+    t.resolve();
+    // The copy that wasn't paid for is countered, not Grapeshot.
+    assert_eq!((spell_copies(&t).len(), t.stack_len()), (1, 2));
     t.resolve_all();
     assert!(spell_copies(&t).is_empty());
     assert_eq!(t.life(P1), 18);
@@ -976,6 +1028,10 @@ fn ledger_shredder_counts_each_players_spells_alone() {
     cast_new(&mut t, P1, "Shock", &[pl(P0)]);
     t.settle();
     assert_eq!(t.stack_len(), 2);
+    t.resolve_all();
+    cast_new(&mut t, P0, "Ornithopter", &[]);
+    t.settle();
+    assert_eq!(t.stack_len(), 2, "the turn's fourth spell, but P0's second");
 }
 
 #[test]
@@ -1171,7 +1227,7 @@ fn sacred_ground_returns_a_land_an_opponent_had_you_sacrifice() {
 
 #[test]
 fn loki_copies_only_his_controllers_next_small_spell() {
-    cr!("603.7a", "707.10");
+    cr!("603.7e", "707.10");
     supported("Loki Laufeyson");
     let mut t = game();
     let loki = t.battlefield(P0, "Loki Laufeyson");
@@ -1193,6 +1249,10 @@ fn loki_copies_only_his_controllers_next_small_spell() {
     assert_eq!(t.stack_len(), 2);
     t.resolve_all();
     assert_eq!((t.life(P0), t.life(P1)), (18, 20 - 5 - 4));
+    // "When you next cast": the one after it isn't copied.
+    cast_new(&mut t, P0, "Shock", &[pl(P1)]);
+    t.settle();
+    assert_eq!(t.stack_len(), 1);
 }
 
 #[test]
@@ -1310,7 +1370,7 @@ fn a_badgermole_cub_adds_mana_for_loots_exhaust_ability() {
 
 #[test]
 fn an_etched_slith_can_take_an_opponents_energy() {
-    cr!("122.1", "107.14", "603.12");
+    cr!("107.14", "115.1d", "603.12");
     supported("Etched Slith");
     let mut t = game();
     let slith = t.battlefield(P0, "Etched Slith");

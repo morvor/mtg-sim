@@ -59,6 +59,8 @@ fn an_unstoppable_slasher_come_back_wrong_goes_back_to_its_owner() {
     // "Sacrifice it at the beginning of your next end step": it dies with no counters on it,
     // and its owner gets it.
     assert_eq!(stacked_at(&mut t, P0, Step::End), 1);
+    t.resolve();
+    assert!(t.in_graveyard(P1, "Unstoppable Slasher"));
     t.resolve_all();
     let back = t.named_on_battlefield("Unstoppable Slasher");
     assert_eq!(back.len(), 1);
@@ -69,15 +71,26 @@ fn an_unstoppable_slasher_come_back_wrong_goes_back_to_its_owner() {
 
 #[test]
 fn a_land_doesnt_trigger_tetzin() {
-    cr!("603.2", "712.1");
+    cr!("603.2", "712.1", "712.6c", "712.6e");
     supported("Tetzin, Gnome Champion");
+    // A double-faced land is no artifact, though the Hostel's back face is one.
+    for name in [
+        "Forest",
+        "Bala Ged Recovery // Bala Ged Sanctuary",
+        "Hostile Hostel // Creeping Inn",
+    ] {
+        supported(name);
+        let mut t = game();
+        t.battlefield(P0, "Tetzin, Gnome Champion");
+        let land = t.hand(P0, name);
+        t.play_land(P0, land).unwrap();
+        t.settle();
+        assert!(t.on_battlefield(land), "{name}");
+        assert_eq!(t.stack_len(), 0, "{name}");
+    }
+    // Nor does a single-faced artifact; a double-faced one does.
     let mut t = game();
     t.battlefield(P0, "Tetzin, Gnome Champion");
-    let forest = t.hand(P0, "Forest");
-    t.play_land(P0, forest).unwrap();
-    t.settle();
-    assert_eq!(t.stack_len(), 0);
-    // Nor does a single-faced artifact; a double-faced one does.
     t.enter(P0, "Mind Stone");
     t.settle();
     assert_eq!(t.stack_len(), 0);
@@ -122,7 +135,7 @@ fn valgavoth_sees_the_active_opponent_among_those_who_lose_life_together() {
 
 #[test]
 fn cruel_ultimatum_takes_what_there_is() {
-    cr!("101.3", "701.9a", "608.2c");
+    cr!("101.3", "609.3", "701.9a", "608.2c");
     supported("Cruel Ultimatum");
     let mut t = game();
     t.hand(P1, "Forest");
@@ -131,12 +144,13 @@ fn cruel_ultimatum_takes_what_there_is() {
     cast_new(&mut t, P0, "Cruel Ultimatum", &[pl(P1)]);
     t.resolve_all();
     assert_eq!((t.hand_size(P1), t.life(P1)), (0, 15));
+    assert!(t.in_graveyard(P1, "Forest"));
     assert_eq!((t.hand_size(P0), t.life(P0)), (4, 25));
 }
 
 #[test]
 fn mana_for_creature_abilities_doesnt_pay_as_a_triggered_ability_resolves() {
-    cr!("106.6", "602.1", "603.1");
+    cr!("106.6", "602.1c", "608.2g");
     supported("Gwenna, Eyes of Gaea");
     supported("Tranquil Frillback");
     // Gwenna's mana: "Spend this mana only to cast creature spells or activate abilities of
@@ -294,7 +308,7 @@ fn brainstorm_under_hullbreacher_puts_back_only_the_cards_there_are() {
         t.resolve_all();
         assert_eq!(with_subtype(&t, P1, "Treasure").len(), 3);
         assert_eq!((t.hand_size(P0), t.library_size(P0)), (0, library + 1));
-        assert_eq!(t.zone(card), Zone::Library(P0));
+        assert_eq!(t.g.library_top(P0), Some(t.g.current(card)));
     }
 }
 
@@ -351,7 +365,7 @@ fn a_creature_valkyries_call_returns_enters_as_an_angel() {
 
 #[test]
 fn xolatoyac_untaps_every_permanent_with_a_counter() {
-    cr!("122.1", "701.26b");
+    cr!("603.2b", "109.5", "701.26b");
     supported("Xolatoyac, the Smiling Flood");
     // "At the beginning of your end step, untap each permanent you control with a counter on
     // it.": a counter of any kind.
@@ -550,20 +564,24 @@ fn welcome_the_dead_counts_cards_no_longer_in_the_graveyard() {
     let mut t = game();
     let first = t.hand(P0, "Forest");
     t.g.discard(P0, first, None);
+    let milled = t.library_top(P0, "Island");
     t.g.mill(P0, 1);
     t.settle();
-    let first = t.g.current(first);
-    t.g.move_object(
-        first,
-        Zone::Exile,
-        mtg_engine::events::MoveCause::Effect,
-        None,
-    );
+    for card in [first, milled] {
+        let card = t.g.current(card);
+        t.g.move_object(
+            card,
+            Zone::Exile,
+            mtg_engine::events::MoveCause::Effect,
+            None,
+        );
+    }
+    assert_eq!(t.graveyard_size(P0), 0);
     let discarded = t.hand(P0, "Hill Giant");
     t.answer_choose_moved(P0, &[obj(discarded)]);
     cast_new(&mut t, P0, "Welcome the Dead", &[]);
     t.resolve_all();
-    // The Forest (now in exile), the milled card and the one this spell had P0 discard.
+    // The Forest and the milled Island (now in exile) and the card this spell had P0 discard.
     let zombies = with_subtype(&t, P0, "Zombie");
     assert_eq!(zombies.len(), 3);
     assert!(zombies.iter().all(|z| tapped(&t, *z)));
@@ -571,7 +589,7 @@ fn welcome_the_dead_counts_cards_no_longer_in_the_graveyard() {
 
 #[test]
 fn satoru_put_onto_the_battlefield_draws_a_card() {
-    cr!("603.6a", "603.2");
+    cr!("603.6a", "603.4", "400.7d");
     supported("Satoru, the Infiltrator");
     let mut t = game();
     let hand = t.hand_size(P0);
@@ -582,6 +600,13 @@ fn satoru_put_onto_the_battlefield_draws_a_card() {
     cast_new(&mut t, P0, "Satoru, the Infiltrator", &[]);
     t.resolve_all();
     assert_eq!(t.hand_size(P0), 0, "cast with mana");
+    // "... or no mana was spent to cast them": cast without paying its mana cost.
+    let mut t = game();
+    t.battlefield(P0, "Omniscience");
+    let card = t.hand(P0, "Satoru, the Infiltrator");
+    t.cast(P0, card).method(CastMethod::Free).go();
+    t.resolve_all();
+    assert_eq!(t.hand_size(P0), 1, "cast for nothing");
 }
 
 #[test]
@@ -603,7 +628,7 @@ fn tormod_leaving_the_graveyard_doesnt_trigger_itself() {
 
 #[test]
 fn a_vehicle_crewed_by_a_canyon_vaulter_flies() {
-    cr!("702.122a", "702.122c", "603.2");
+    cr!("702.122a", "702.122b", "603.2");
     supported("Canyon Vaulter");
     for vaulter_crews in [true, false] {
         let mut t = game();
@@ -628,7 +653,7 @@ fn a_vehicle_crewed_by_a_canyon_vaulter_flies() {
 
 #[test]
 fn a_bounce_land_could_produce_colorless_under_a_damping_sphere() {
-    cr!("106.7", "614.1a", "115.1");
+    cr!("106.7", "614.1a", "601.2c");
     supported("Break the Ice");
     supported("Damping Sphere");
     for sphere in [false, true] {
@@ -657,22 +682,33 @@ fn an_enduring_glimmer_returns_past_containment_priest() {
         "Containment Priest",
         "if a creature card wasn't cast and is entering the battlefield as a noncreature permanent"
     );
-    supported("Enduring Innocence");
-    let mut t = game();
-    t.battlefield(P1, "Containment Priest");
-    let innocence = t.battlefield(P0, "Enduring Innocence");
-    destroy(&mut t, innocence);
-    t.resolve_all();
-    assert!(t.on_battlefield(innocence));
-    assert!(!t.obj_now(innocence).is(CardType::Creature));
-    // A creature that isn't cast is exiled instead.
-    let bears = t.enter(P0, "Grizzly Bears");
-    assert_eq!(t.zone(bears), Zone::Exile);
+    for name in [
+        "Enduring Innocence",
+        "Enduring Courage",
+        "Enduring Curiosity",
+        "Enduring Tenacity",
+        "Enduring Vitality",
+    ] {
+        supported(name);
+        let mut t = game();
+        t.battlefield(P1, "Containment Priest");
+        let glimmer = t.battlefield(P0, name);
+        destroy(&mut t, glimmer);
+        t.resolve_all();
+        assert!(t.on_battlefield(glimmer), "{name}");
+        let now = t.obj_now(glimmer);
+        assert!(now.is(CardType::Enchantment), "{name}");
+        assert!(!now.is(CardType::Creature), "{name}");
+        assert!(!now.chars.has_subtype("Glimmer"), "{name}");
+        // A creature that isn't cast is exiled instead.
+        let bears = t.enter(P0, "Grizzly Bears");
+        assert_eq!(t.zone(bears), Zone::Exile);
+    }
 }
 
 #[test]
 fn a_face_down_card_in_exile_has_no_abilities() {
-    cr!("406.3a", "113.6");
+    cr!("406.3a", "113.6b", "603.2f");
     supported("Senu, Keen-Eyed Protector");
     for face_down in [false, true] {
         let mut t = game();
@@ -813,11 +849,13 @@ fn prowl_and_freerunning_need_combat_damage() {
 
 #[test]
 fn a_chapter_that_sacrifices_a_mountain_needs_one() {
-    cr!("608.2c", "701.21a");
+    cr!("118.12", "701.21a");
     supported("The First Eruption");
+    // "Sacrifice a Mountain. If you do, this Saga deals 3 damage to each creature."
     for mountain in [false, true] {
         let mut t = game();
-        t.battlefield(P0, if mountain { "Mountain" } else { "Forest" });
+        let land = t.battlefield(P0, if mountain { "Mountain" } else { "Forest" });
+        let theirs = t.battlefield(P1, "Mountain");
         let saga = t.battlefield(P0, "The First Eruption");
         let bear = t.battlefield(P1, "Grizzly Bears");
         put_counters(&mut t, saga, "lore", 2);
@@ -825,9 +863,14 @@ fn a_chapter_that_sacrifices_a_mountain_needs_one() {
         t.resolve_all();
         put_counters(&mut t, saga, "lore", 1);
         t.settle();
+        // It isn't optional.
+        t.answer_yes(P0, false);
         t.resolve_all();
         assert_eq!(t.on_battlefield(bear), !mountain);
         assert_eq!(with_subtype(&t, P0, "Forest").len(), !mountain as usize);
+        assert_eq!(t.on_battlefield(land), !mountain);
+        assert_eq!(t.in_graveyard(P0, "Mountain"), mountain);
+        assert!(t.on_battlefield(theirs));
     }
 }
 
@@ -835,18 +878,23 @@ fn a_chapter_that_sacrifices_a_mountain_needs_one() {
 fn a_goaded_creature_whose_taxes_cant_be_paid_stays_home() {
     cr!("701.15b", "508.1d");
     supported("Propaganda");
-    // P1's creature is goaded by P0; P0 and P2 both have Propaganda, and P1 has no mana.
-    let mut t = game_of(3);
-    t.battlefield(P0, "Propaganda");
-    t.battlefield(P2, "Propaganda");
-    let bear = t.battlefield(P1, "Grizzly Bears");
     // Taunt from the Rampart: "Goad all creatures your opponents control."
     supported("Taunt from the Rampart");
-    cast_new(&mut t, P0, "Taunt from the Rampart", &[]);
-    t.resolve_all();
-    t.advance_to(P1, Step::PostcombatMain);
-    assert!(t.on_battlefield(bear) && !tapped(&t, bear));
-    assert_eq!((t.life(P0), t.life(P2)), (20, 20));
+    // P1 can't pay for P2's Propaganda: its creature must attack P0, unless P0 has one too.
+    for (both, life) in [(false, 18), (true, 20)] {
+        let mut t = game_of(3);
+        if both {
+            t.battlefield(P0, "Propaganda");
+        }
+        t.battlefield(P2, "Propaganda");
+        let bear = t.battlefield(P1, "Grizzly Bears");
+        cast_new(&mut t, P0, "Taunt from the Rampart", &[]);
+        t.resolve_all();
+        t.advance_to(P1, Step::PostcombatMain);
+        assert!(t.on_battlefield(bear));
+        assert_eq!(tapped(&t, bear), !both);
+        assert_eq!((t.life(P0), t.life(P2)), (life, 20));
+    }
 }
 
 #[test]
@@ -857,11 +905,13 @@ fn do_this_only_once_each_turn_stops_a_copy_of_the_ability_too() {
     let mut t = game();
     let tidus = t.battlefield(P0, "Tidus, Yuna's Guardian");
     put_counters(&mut t, tidus, "+1/+1", 1);
+    // "Enchanted creature has double strike."
+    crate::r_s06_common::attach_new(&mut t, P0, "Battle Mastery", tidus);
     let resonator = t.battlefield(P0, "Strionic Resonator");
     t.lands(P0, "Forest", 2);
     let hand = t.hand_size(P0);
     attack_with(&mut t, &[(tidus, pl(P1))]);
-    t.advance_to(P0, Step::CombatDamage);
+    t.advance_to(P0, Step::FirstStrikeDamage);
     t.settle();
     assert_eq!(t.stack_len(), 1);
     let trigger = *t.g.stack.last().unwrap();
@@ -875,6 +925,9 @@ fn do_this_only_once_each_turn_stops_a_copy_of_the_ability_too() {
     t.resolve_all();
     assert_eq!(t.hand_size(P0), hand + 1);
     assert_eq!(t.counters(tidus, "+1/+1"), 2);
+    // The action has been taken this turn: the regular damage (5 after 4) doesn't trigger it.
+    assert_eq!(stacked_at(&mut t, P0, Step::CombatDamage), 0);
+    assert_eq!(t.life(P1), 11);
 }
 
 #[test]

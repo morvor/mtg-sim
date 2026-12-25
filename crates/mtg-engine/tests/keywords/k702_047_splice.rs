@@ -360,6 +360,7 @@ fn a_copy_of_the_spell_has_the_spliced_text_too() {
 #[test]
 fn a_spliced_card_stays_revealed_until_the_spell_leaves_the_stack() {
     cr!("702.47a", "702.47e", "701.20a");
+    interp!("spliced-card-stays-revealed-until-the-spell-leaves-the-stack");
     // The spell has the card's text for as long as it's on the stack.
     let mut t = TestGame::new(2);
     let bears = t.battlefield(P0, "Grizzly Bears");

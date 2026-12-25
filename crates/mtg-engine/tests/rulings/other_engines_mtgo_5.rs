@@ -7,8 +7,9 @@ use crate::r_p163_common::shuffles;
 use crate::r_s01_common::{asked_since, attack_with, creatures, supported, tapped_lands, tokens};
 use crate::r_s03_common::respond;
 use crate::r_s25_common::cast_new;
-use mtg_engine::commander_rules::computed_color_identity;
+use mtg_engine::commander_rules::{color_identity, computed_color_identity};
 use mtg_engine::decision::{Action, Answer};
+use mtg_engine::deck::{check_commander, DeckProblem};
 use mtg_engine::keywords::KeywordKind;
 use mtg_engine::mana::ManaType;
 use mtg_engine::object::{CastMethod, Zone};
@@ -135,7 +136,7 @@ fn braids_under_kenriths_transformation_gives_no_choice() {
 
 #[test]
 fn the_swarmlord_and_jeska_count_only_your_own_casts_of_a_commander() {
-    cr!("903.8", "122.6");
+    cr!("903.8", "614.1c");
     // "The Swarmlord enters with two +1/+1 counters on it for each time you've cast your
     // commander from the command zone this game."; Jeska enters "with a loyalty counter on
     // her for each time you've cast a commander from the command zone this game".
@@ -192,6 +193,22 @@ fn a_magma_opus_that_divides_no_damage_does_the_rest() {
     assert_eq!((t.life(P0), t.life(P1)), (20, 20));
     assert_eq!(tokens(&t, P0).len(), 1);
     assert_eq!(t.hand_size(P0), hand - 1 + 2);
+    // With targets for the damage each gets at least 1: giving them none isn't legal.
+    let mut t = game_of(2);
+    let wall = t.battlefield(P1, "Wall of Stone");
+    let land = t.battlefield(P1, "Forest");
+    t.lands(P0, "Mountain", 4);
+    t.lands(P0, "Island", 4);
+    let spell = t.hand(P0, "Magma Opus");
+    t.answer(P0, DecisionKind::Divide, Answer::Numbers(vec![0, 0]));
+    t.cast(P0, spell)
+        .targets(&[ob(wall), pl(P1)])
+        .targets(&[ob(wall), ob(land)])
+        .go();
+    t.resolve_all();
+    let (on_wall, on_player) = (t.obj_now(wall).damage as i32, 20 - t.life(P1));
+    assert!(on_wall >= 1 && on_player >= 1, "{on_wall}, {on_player}");
+    assert_eq!(on_wall + on_player, 4);
 }
 
 #[test]
@@ -275,25 +292,34 @@ fn agility_bobblehead_gives_all_its_abilities() {
 
 #[test]
 fn the_mysterious_stranger_takes_one_card_from_each_graveyard() {
-    cr!("115.1", "603.3d");
+    cr!("601.2c", "603.3d");
+    supported("Mysterious Stranger");
     // "For each graveyard with an instant or sorcery card in it, exile target instant or
-    // sorcery card from that graveyard."
-    let mut t = game_of(2);
-    t.graveyard(P0, "Lightning Bolt");
-    t.graveyard(P0, "Shock");
-    t.graveyard(P1, "Opt");
-    t.graveyard(P1, "Grizzly Bears");
-    t.answer_yes(P0, false);
-    t.enter(P0, "Mysterious Stranger");
-    t.resolve_all();
-    assert!(t.in_exile("Opt"));
-    assert_ne!(t.in_exile("Lightning Bolt"), t.in_exile("Shock"));
-    assert!(t.in_graveyard(P1, "Grizzly Bears"));
+    // sorcery card from that graveyard." P0 can't target both of theirs, together or in turn.
+    for together in [true, false] {
+        let mut t = game_of(2);
+        let bolt = t.graveyard(P0, "Lightning Bolt");
+        let shock = t.graveyard(P0, "Shock");
+        t.graveyard(P1, "Opt");
+        t.graveyard(P1, "Grizzly Bears");
+        if together {
+            t.answer_targets(P0, &[ob(bolt), ob(shock)]);
+        } else {
+            t.answer_targets(P0, &[ob(bolt)]);
+            t.answer_targets(P0, &[ob(shock)]);
+        }
+        t.answer_yes(P0, false);
+        t.enter(P0, "Mysterious Stranger");
+        t.resolve_all();
+        assert!(t.in_exile("Opt"));
+        assert_ne!(t.in_exile("Lightning Bolt"), t.in_exile("Shock"));
+        assert!(t.in_graveyard(P1, "Grizzly Bears"));
+    }
 }
 
 #[test]
 fn an_ability_of_a_creature_that_left_uses_what_it_was() {
-    cr!("113.7a", "608.2h", "702.15b");
+    cr!("113.7a", "608.2h", "702.15c");
     // Flametongue Kavu: "When this creature enters, it deals 4 damage to target creature.";
     // Prodigal Pyromancer: "{T}: This creature deals 1 damage to any target." With lifelink as
     // it left, its damage still gains life.
@@ -379,7 +405,7 @@ fn a_sutured_ghoul_adds_a_terravores_size_in_exile() {
 
 #[test]
 fn brimaz_incubates_for_each_phyrexian_or_artifact_creature_spell() {
-    cr!("701.53a");
+    cr!("701.53a", "601.2i");
     ruling!(
         "Brimaz, Blight of Oreskos",
         "If you cast a Phyrexian artifact creature spell, Brimaz's first ability will trigger only once."
@@ -404,6 +430,16 @@ fn brimaz_incubates_for_each_phyrexian_or_artifact_creature_spell() {
         let expected: Vec<u32> = counters_on_it.into_iter().collect();
         assert_eq!(incubators, expected, "{card}");
     }
+    // Casting it triggers the ability, not its entering.
+    let mut t = game_of(2);
+    t.battlefield(P0, "Brimaz, Blight of Oreskos");
+    t.enter(P0, "Phyrexian Rager");
+    t.resolve_all();
+    assert!(tokens(&t, P0).is_empty());
+    let rager = cast_new(&mut t, P0, "Phyrexian Rager", &[]);
+    t.resolve();
+    assert_eq!(tokens(&t, P0).len(), 1);
+    assert!(t.g.stack.contains(&rager));
 }
 
 #[test]
@@ -461,7 +497,8 @@ fn taskmaster_can_use_the_power_up_ability_of_each_creature_he_copies() {
     let legionnaire = t.battlefield(P1, "Unliving Legionnaire");
     t.lands(P0, "Plains", 9);
     t.lands(P0, "Swamp", 9);
-    for creature in [brawler, legionnaire] {
+    // The same creature copied again gives a new instance (Volrath, the Shapestealer's ruling).
+    for creature in [brawler, brawler, legionnaire] {
         t.advance_to(P1, Step::PrecombatMain);
         t.answer_targets(P0, &[ob(creature)]);
         t.advance_to(P0, Step::PrecombatMain);
@@ -567,21 +604,37 @@ fn a_player_who_cant_gain_life_triggers_no_life_gain() {
 
 #[test]
 fn a_color_identity_counts_both_halves_and_no_other_colors() {
-    cr!("903.4", "709.4b");
+    cr!("903.4", "903.5c", "709.4b");
     for (name, colors) in [
         ("Fire // Ice", "UR"),
         ("Cease // Desist", "BGW"),
         ("The Mightstone and Weakstone", ""),
         ("Julian Bashir, Frontier Doctor", "W"),
     ] {
-        assert_eq!(
-            computed_color_identity(&card(name)),
-            colors
-                .chars()
-                .filter_map(Color::from_letter)
-                .collect::<ColorSet>(),
-            "{name}"
-        );
+        let identity = colors
+            .chars()
+            .filter_map(Color::from_letter)
+            .collect::<ColorSet>();
+        assert_eq!(computed_color_identity(&card(name)), identity, "{name}");
+        assert_eq!(color_identity(&card(name)), identity, "{name}");
+    }
+    // Each color of a card has to be in the commander's identity too.
+    let fits = |commander: &str, name: &str| {
+        let mut deck = vec![card(commander), card(name)];
+        deck.extend((0..98).map(|_| card("Wastes")));
+        !check_commander(&deck, &card(commander), &[], false)
+            .iter()
+            .any(|p| matches!(p, DeckProblem::OutsideColorIdentity { .. }))
+    };
+    for (commander, name, allowed) in [
+        ("Niv-Mizzet, Parun", "Fire // Ice", true),
+        ("Krenko, Mob Boss", "Fire // Ice", false),
+        ("Talrand, Sky Summoner", "Fire // Ice", false),
+        ("Karn, Silver Golem", "The Mightstone and Weakstone", true),
+        ("Julian Bashir, Frontier Doctor", "Savannah Lions", true),
+        ("Julian Bashir, Frontier Doctor", "Opt", false),
+    ] {
+        assert_eq!(fits(commander, name), allowed, "{name} with {commander}");
     }
 }
 
@@ -626,13 +679,25 @@ fn doubling_season_doubles_no_counters_a_player_gets() {
     cr!("614.1a", "107.14", "110.1");
     supported("Doubling Season");
     supported("Attune with Aether");
+    supported("Mizzix of the Izmagnus");
+    supported("Caress of Phyrexia");
     let mut t = game_of(2);
     t.battlefield(P0, "Doubling Season");
+    // "Whenever you cast an instant or sorcery spell with mana value greater than the number
+    // of experience counters you have, you get an experience counter."
+    t.battlefield(P0, "Mizzix of the Izmagnus");
     let bear = t.battlefield(P0, "Grizzly Bears");
     // "... Then shuffle. You get {E}{E}."
     cast_new(&mut t, P0, "Attune with Aether", &[]);
     t.resolve_all();
     assert_eq!(player_counters(&t, P0, "energy"), 2);
+    assert_eq!(player_counters(&t, P0, "experience"), 1);
+    // "Target player draws three cards, loses 3 life, and gets three poison counters."
+    for p in [P0, P1] {
+        cast_new(&mut t, P0, "Caress of Phyrexia", &[pl(p)]);
+        t.resolve_all();
+        assert_eq!(player_counters(&t, p, "poison"), 3);
+    }
     // "Put a +1/+1 counter on target creature."
     cast_new(&mut t, P0, "Battlegrowth", &[ob(bear)]);
     t.resolve_all();
@@ -641,7 +706,7 @@ fn doubling_season_doubles_no_counters_a_player_gets() {
 
 #[test]
 fn delirium_counts_both_halves_of_a_split_card() {
-    cr!("709.4c", "608.2h");
+    cr!("709.4c");
     supported("Demonic Counsel");
     // Commit // Memory is an instant card and a sorcery card.
     for land in [false, true] {

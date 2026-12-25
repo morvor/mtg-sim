@@ -975,3 +975,15 @@ index: `docs/INTERPRETATIONS.md`.
 - Affects: Leonardo, Sewer Samurai; Assemble the Players; Thundermane Dragon, with creature cards whose power or toughness counts cards in a graveyard, a library or a hand (Tarmogoyf, Boneyard Wurm).
 - Code: `crates/mtg-engine/src/spell_preview.rs` (`spell_characteristics`, `own_effects_on_the_stack`); `crates/mtg-engine/src/permissions.rs`.
 - Tests: `tests/rulings/r_oct26_1_review.rs` (`a_permission_for_small_creature_spells_judges_the_resulting_spell`).
+
+## spliced-card-stays-revealed-until-the-spell-leaves-the-stack: A card spliced onto a spell stays revealed until that spell leaves the stack
+- Kind: interpretation
+- Status: provisional
+- Rules: 702.47a "... “Splice onto [quality] [cost]” means “You may reveal this card from your hand as you cast a [quality] spell. If you do, that spell gains the text of this card’s rules text and you pay [cost] as an additional cost to cast that spell.” ..." / 702.47e "The spell loses any splice changes once it leaves the stack for any reason." / 701.20a "... If an effect causes a card to be revealed, it remains revealed for as long as necessary to complete the parts of the effect that card is relevant to. If the cost to cast a spell or activate an ability includes revealing a card, or if a card is revealed because an ability is activated from a hidden zone (see rule 602.2a), the card remains revealed from the time the spell or ability is announced until the time it leaves the stack. ..." / 702.49b "The card with ninjutsu remains revealed from the time the ability is announced until the ability leaves the stack."
+- Question: How long does a spliced card stay revealed? 702.47a makes the splice cost the additional cost, not the revealing, so 701.20a's sentence about costs that include revealing a card doesn't speak of it.
+- Decision: Provisional (work item other-engines-spot-check, Dec 25). Until the spell leaves the stack, in the hand it was revealed from; a card that leaves the hand is a new object and is no longer revealed.
+- Alternatives: Only while the spell is being cast: every player has then seen the card, and the spell has its text whatever becomes of it.
+- Why: 701.20a keeps a card revealed for as long as the effect it's relevant to needs it, and the spell has the card's text until it leaves the stack (702.47e). The CR says the same of what is most like it, a card revealed as part of a cost and one whose ninjutsu is activated. No rule changes its outcome with this: it decides what players are shown. Searched Dec 25: the web for how long a spliced card stays revealed, and the rulings of the splice cards, which say only that they're all revealed at the same time (Glacial Ray); no answer was found.
+- Affects: what the other players see of the hand of a player who spliced a card (32 cards with splice).
+- Code: `crates/mtg-engine/src/splice.rs`; `crates/mtg-engine/src/reveal.rs` (`still_revealed`).
+- Tests: `tests/keywords/k702_047_splice.rs` (`a_spliced_card_stays_revealed_until_the_spell_leaves_the_stack`).

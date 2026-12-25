@@ -15,8 +15,8 @@ Oracle texts and the rulings first, then a test asserts it, then the engine runs
 | `mtgo` | [Magic Online's patch notes](https://www.mtgo.com/news/), June 2022 to December 2026: the fixes that say how a card or rule should behave | <https://www.mtgo.com/news/> |
 
 Read Dec 24, 2026 (gorge-compliance at that commit), the register of differences Dec 25. The register has 966 rows for about a hundred causes: 707 rows are
-faults of its own test program, 144 (about 50 causes) of XMage or Forge, 115 (47 causes) of gorge. Every cause of XMage's and Forge's is indexed, once, by the row
-that explains it; of gorge's own only those whose cards no test here played, and a few others
+faults of its own test program, 144 (about 50 causes) of XMage or Forge, 115 (47 causes) of gorge. Every cause of XMage's and Forge's is indexed by a row that
+explains it (some have more than one, when another card or situation shows it); of gorge's own only those whose cards no test here played, and a few others
 ([report](../agents/reports/other-engines-spot-check.md), "Gorge's register").
 
 The lines of the patch notes about the interface, the store, events, display, sounds, undo or crashes with no situation given

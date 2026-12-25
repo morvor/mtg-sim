@@ -99,7 +99,7 @@ fn no_counters_removed_means_no_mana() {
 
 #[test]
 fn goldberry_gone_in_response_has_no_counters_to_move() {
-    cr!("122.5", "608.2c");
+    cr!("122.5", "118.12");
     supported("Goldberry, River-Daughter");
     // "Move one or more counters from Goldberry onto another target permanent you control.
     // If you do, draw a card."
@@ -400,13 +400,16 @@ fn hexproof_and_protection_given_to_a_player_stop_their_opponents() {
 fn mowu_adds_a_counter_to_those_it_enters_with() {
     cr!("614.12", "122.6");
     supported("Mowu, Loyal Companion");
-    let mut t = game();
-    let mowu = t.battlefield(P0, "Mowu, Loyal Companion");
-    cast_new(&mut t, P0, "Otherworldly Journey", &[obj(mowu)]);
-    t.resolve_all();
-    assert_eq!(stacked_at(&mut t, P0, Step::End), 1);
-    t.resolve_all();
-    assert_eq!(t.counters(mowu, "+1/+1"), 2);
+    for name in ["Otherworldly Journey", "Teferi's Time Twist"] {
+        supported(name);
+        let mut t = game();
+        let mowu = t.battlefield(P0, "Mowu, Loyal Companion");
+        cast_new(&mut t, P0, name, &[obj(mowu)]);
+        t.resolve_all();
+        assert_eq!(stacked_at(&mut t, P0, Step::End), 1, "{name}");
+        t.resolve_all();
+        assert_eq!(t.counters(mowu, "+1/+1"), 2, "{name}");
+    }
     // Savage Summoning: "That creature enters with an additional +1/+1 counter on it."
     let mut t = game();
     cast_new(&mut t, P0, "Savage Summoning", &[]);
@@ -495,18 +498,26 @@ fn a_land_thats_a_creature_still_taps_for_mana() {
 
 #[test]
 fn provisions_merchant_needs_a_food_sacrificed() {
-    cr!("608.2c", "118.12");
+    cr!("608.2d", "118.12");
     supported("Provisions Merchant");
-    for sacrifice in [true, false] {
+    // "You may sacrifice a Food. If you do, attacking creatures get +1/+1 and gain trample
+    // until end of turn." With no Food that can't be chosen.
+    for (food, yes) in [(true, true), (true, false), (false, true)] {
         let mut t = game();
         let merchant = t.battlefield(P0, "Provisions Merchant");
-        create_token(&mut t, P0, "Food");
-        t.answer_yes(P0, sacrifice);
-        attack_with(&mut t, &[(merchant, pl(P1))]);
+        let bear = t.battlefield(P0, "Grizzly Bears");
+        if food {
+            create_token(&mut t, P0, "Food");
+        }
+        t.answer_yes(P0, yes);
+        attack_with(&mut t, &[(merchant, pl(P1)), (bear, pl(P1))]);
         t.resolve_all();
+        let sacrifice = food && yes;
         assert_eq!(t.pt(merchant), if sacrifice { (4, 4) } else { (3, 3) });
+        assert_eq!(t.pt(bear), if sacrifice { (3, 3) } else { (2, 2) });
         assert_eq!(has_kw(&t, merchant, KeywordKind::Trample), sacrifice);
-        assert_eq!(with_subtype(&t, P0, "Food").len(), !sacrifice as usize);
+        assert_eq!(has_kw(&t, bear, KeywordKind::Trample), sacrifice);
+        assert_eq!(with_subtype(&t, P0, "Food").len(), (food && !yes) as usize);
     }
 }
 
@@ -577,6 +588,8 @@ fn sacred_ground_ignores_lands_no_opponent_put_there() {
     t.battlefield(P0, "Karakas");
     t.answer_choose(P0, &[obj(karakas)]);
     t.settle();
+    // If it returned the card, the legend rule would put one into the graveyard again.
+    assert_eq!(t.stack_len(), 0);
     t.resolve_all();
     assert_eq!(t.named_on_battlefield("Karakas").len(), 1);
     assert_eq!(t.graveyard_size(P0), 1);
@@ -659,7 +672,7 @@ fn kutzil_draws_when_only_some_of_the_attackers_are_boosted() {
 
 #[test]
 fn an_opponent_cant_choose_a_draw_that_cant_happen() {
-    cr!("608.2d", "121.3");
+    cr!("608.2d", "121.3a");
     supported("Palantír of Orthanc");
     supported("Spirit of the Labyrinth");
     // P0 has drawn their card for the turn, and can draw no more.
@@ -781,6 +794,13 @@ fn a_countered_cast_trigger_costs_the_spell_no_abilities() {
     assert!(lands.iter().all(|l| t.on_battlefield(*l)));
     assert!(t.on_battlefield(spell));
     assert!(has_kw(&t, spell, KeywordKind::Indestructible));
+    // "Whenever Ulamog attacks, defending player exiles the top twenty cards of their library."
+    let ulamog = t.g.current(spell);
+    t.g.objects[ulamog.0 as usize].summoning_sick = false;
+    let library = t.library_size(P1);
+    attack_with(&mut t, &[(ulamog, pl(P1))]);
+    t.resolve_all();
+    assert_eq!(t.library_size(P1), library - 20);
 }
 
 #[test]
@@ -911,7 +931,7 @@ fn a_copy_of_a_split_card_can_be_cast_as_either_half() {
 
 #[test]
 fn skyfisher_spider_exiled_in_response_still_gains_life() {
-    cr!("400.7", "608.2c", "113.7a");
+    cr!("113.7a", "115.2", "400.7e", "608.2c", "608.2h");
     supported("Skyfisher Spider");
     let mut t = game();
     let spider = t.battlefield(P0, "Skyfisher Spider");
@@ -928,6 +948,15 @@ fn skyfisher_spider_exiled_in_response_still_gains_life() {
     t.answer_yes(P0, true);
     t.resolve_all();
     assert_eq!(t.life(P0), 21);
+    // Without a response the Spider is counted too, and exiled after that.
+    let mut t = game();
+    let spider = t.battlefield(P0, "Skyfisher Spider");
+    t.graveyard(P0, "Hill Giant");
+    destroy(&mut t, spider);
+    t.answer_yes(P0, true);
+    t.resolve_all();
+    assert_eq!(t.life(P0), 22);
+    assert_eq!(t.zone(spider), Zone::Exile);
 }
 
 #[test]
@@ -944,6 +973,7 @@ fn a_tapped_gold_can_be_sacrificed_for_mana() {
 #[test]
 fn calamity_copies_no_creature_that_left_the_battlefield() {
     cr!("109.2", "702.171c");
+    interp!("creature-that-saddled-it-is-chosen-on-the-battlefield");
     supported("Calamity, Galloping Inferno");
     for gone in [false, true] {
         let mut t = game();
@@ -982,12 +1012,17 @@ fn deadly_cover_up_exiles_only_cards_with_the_exiled_cards_name() {
     t.answer_choose(P0, &[obj(shock)]);
     t.answer_choose(P0, &[obj(in_hand), obj(in_library)]);
     let hand = t.hand_size(P1);
+    let from = t.asked().len();
     t.resolve_all();
     assert_eq!(t.zone(giant), Zone::Exile, "Leyline of the Void");
     for c in [shock, in_hand, in_library] {
         assert_eq!(t.zone(c), Zone::Exile);
     }
     assert_eq!(t.zone(other_giant), Zone::Hand(P1));
+    // The search is for "any number of cards with that name": Shock, not Leyline's Hill Giant.
+    let found = offered(&t, P0, from);
+    assert!(found.contains(&obj(in_hand)) && found.contains(&obj(in_library)));
+    assert!(!found.contains(&obj(other_giant)));
     // One card was exiled from the hand: one drawn.
     assert_eq!(t.hand_size(P1), hand);
     assert_eq!(crate::r_p163_common::shuffles(&t, P1), 1);
@@ -1129,6 +1164,17 @@ fn a_bestowed_aura_phases_in_as_an_aura() {
     assert_eq!(attached_to(&t, satyr), Some(obj(bear)));
     assert!(!t.obj_now(satyr).is(CardType::Creature));
     assert!(t.obj_now(satyr).chars.has_subtype("Aura"));
+    assert_eq!(t.pt(bear), (6, 4));
+    // Phased out by itself, it phases in attached to the creature, still an Aura.
+    mtg_engine::keyword_impls::phase_out(&mut t.g, vec![satyr]);
+    t.settle();
+    assert!(!phased_out(&t, bear) && phased_out(&t, satyr));
+    assert_eq!(t.pt(bear), (2, 2));
+    t.advance_to(P1, Step::Upkeep);
+    t.advance_to(P0, Step::Upkeep);
+    assert!(!phased_out(&t, satyr));
+    assert_eq!(attached_to(&t, satyr), Some(obj(bear)));
+    assert!(!t.obj_now(satyr).is(CardType::Creature));
     assert_eq!(t.pt(bear), (6, 4));
     // Phased out by itself, it phases in unattached if the creature has left: a creature.
     mtg_engine::keyword_impls::phase_out(&mut t.g, vec![satyr]);

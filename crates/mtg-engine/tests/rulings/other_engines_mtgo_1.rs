@@ -5,7 +5,9 @@ use crate::r_p081_common::tapped;
 use crate::r_p108_common::{obj, put_counters};
 use crate::r_p144_common::on_top;
 use crate::r_p163_common::reveals;
-use crate::r_s01_common::{asked_since, attack_with, creatures, supported, tokens, with_subtype};
+use crate::r_s01_common::{
+    asked_since, attack_with, creatures, supported, tapped_lands, tokens, with_subtype,
+};
 use crate::r_s02_common::{can_play_land, create_token, destroy, target_candidates};
 use crate::r_s06_common::{activate_containing, give_control, has_kw};
 use crate::r_s17_common::transform;
@@ -253,7 +255,7 @@ fn an_oil_counter_ability_doesnt_work_from_the_graveyard() {
 
 #[test]
 fn churning_reservoir_targets_another_nontoken_artifact_or_creature() {
-    cr!("115.1", "111.1");
+    cr!("115.1d", "603.3d");
     supported("Churning Reservoir");
     let mut t = TestGame::new(2);
     t.battlefield(P0, "Churning Reservoir");
@@ -264,12 +266,21 @@ fn churning_reservoir_targets_another_nontoken_artifact_or_creature() {
     t.set_step(P1, Step::End);
     let from = t.asked().len();
     t.advance_to(P0, Step::Upkeep);
+    t.answer_targets(P0, &[obj(relic)]);
     t.settle();
     let mut offered = target_candidates(&t, P0, from)[0].clone();
     offered.sort();
     let mut expected = vec![obj(bear), obj(relic)];
     expected.sort();
     assert_eq!(offered, expected);
+    t.resolve_all();
+    assert_eq!(t.counters(relic, "oil"), 1);
+    // With no such permanent the ability is removed from the stack.
+    let mut t = TestGame::new(2);
+    t.battlefield(P0, "Churning Reservoir");
+    create_token(&mut t, P0, "Goblin");
+    t.set_step(P1, Step::End);
+    assert_eq!(stacked_at(&mut t, P0, Step::Upkeep), 0);
 }
 
 #[test]
@@ -378,6 +389,7 @@ fn tokens_that_entered_tapped_untap_in_their_controllers_untap_step() {
     t.resolve_all();
     let copies = tokens(&t, P0);
     assert_eq!(copies.len(), 2);
+    assert!(copies.iter().all(|c| name_now(&t, *c) == "Skyclave Relic"));
     assert!(copies.iter().all(|c| tapped(&t, *c)));
     t.advance_to(P0, Step::Upkeep);
     assert!(copies.iter().all(|c| !tapped(&t, *c)));
@@ -447,7 +459,7 @@ fn what_a_spell_does_if_it_was_kicked_is_only_done_then() {
 
 #[test]
 fn an_emblems_enters_ability_isnt_a_permanents() {
-    cr!("114.1", "114.5", "603.2");
+    cr!("114.4", "114.5", "603.2");
     supported("Elesh Norn, Mother of Machines");
     supported("Huatli, Radiant Champion");
     // The emblem: "Whenever a creature you control enters, you may draw a card." An emblem is
@@ -501,6 +513,7 @@ fn x_cards_as_an_additional_cost_are_as_many_as_the_mana_paid_for_x() {
     t.cast(P0, card).x(2).go();
     let exiled = gy.iter().filter(|c| t.zone(**c) == Zone::Exile).count();
     assert_eq!(exiled, 2);
+    assert_eq!(tapped_lands(&t, P0), 3);
     t.resolve_all();
     assert_eq!((t.hand_size(P0), t.life(P0)), (2, 18));
 
@@ -516,6 +529,7 @@ fn x_cards_as_an_additional_cost_are_as_many_as_the_mana_paid_for_x() {
     let card = t.hand(P0, "Abandon Hope");
     t.cast(P0, card).x(2).target(P1).go();
     assert_eq!(t.hand_size(P0), 1, "two cards discarded as a cost");
+    assert_eq!(tapped_lands(&t, P0), 4);
     t.answer_choose(P0, &[obj(theirs[0]), obj(theirs[1])]);
     t.resolve_all();
     assert_eq!(t.hand_size(P1), 1);
@@ -524,7 +538,7 @@ fn x_cards_as_an_additional_cost_are_as_many_as_the_mana_paid_for_x() {
 
 #[test]
 fn only_the_back_face_of_ratchet_is_limited_to_once_each_turn() {
-    cr!("603.2", "712.6c", "712.6d");
+    cr!("603.2", "603.12", "712.6c", "712.6d");
     supported("Ratchet, Field Medic");
     // "Whenever you gain life, you may convert Ratchet." triggers each time.
     let mut t = game();
@@ -560,6 +574,20 @@ fn only_the_back_face_of_ratchet_is_limited_to_once_each_turn() {
         }
         assert_eq!(name_now(&t, ratchet), "Ratchet, Rescue Racer");
     }
+    // "When you do, return target artifact card with mana value less than or equal to the
+    // amount of life you gained this turn": all of it, here 1 and 2.
+    let mut t = game();
+    let ratchet = t.battlefield(P0, "Ratchet, Field Medic");
+    let [manalith, archive] = ["Manalith", "Hedron Archive"].map(|n| t.graveyard(P0, n));
+    for (life, convert) in [(1, false), (2, true)] {
+        t.g.gain_life(P0, life);
+        t.answer_yes(P0, convert);
+        t.resolve_all();
+    }
+    assert_eq!(name_now(&t, ratchet), "Ratchet, Rescue Racer");
+    assert_eq!(target_candidates(&t, P0, 0), [vec![obj(manalith)]]);
+    assert!(t.on_battlefield(manalith) && tapped(&t, manalith));
+    assert_eq!(t.zone(archive), Zone::Graveyard(P0));
 }
 
 #[test]
@@ -723,7 +751,7 @@ fn aegar_doesnt_trigger_on_damage_that_isnt_excess() {
 
 #[test]
 fn muldrotha_lets_a_battle_be_cast_from_the_graveyard() {
-    cr!("110.4a", "110.4b", "310.1");
+    cr!("110.4", "110.4b", "310.1");
     supported("Muldrotha, the Gravetide");
     let mut t = game();
     t.battlefield(P0, "Muldrotha, the Gravetide");
