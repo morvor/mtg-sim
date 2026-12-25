@@ -831,6 +831,10 @@ fn sisko_creates_an_officer_for_each_dilemma() {
 #[test]
 fn siskos_last_ability_casts_spells_by_the_number_of_officers() {
     cr!("608.2g", "601.3e", "601.3b", "202.3e", "602.1");
+    ruling!(
+        "Captain Benjamin Sisko",
+        "You choose whether to cast spells from among the exiled cards as Captain Sisko's last ability resolves. You can't wait to cast them later in the turn. Timing restrictions based on the cards' types are ignored."
+    );
     // Officers: Sisko and Worf, Son of Mogh. Mana value 2 or less.
     let setup = |sick: bool| {
         let mut t = main_phase(2);
@@ -868,7 +872,37 @@ fn siskos_last_ability_casts_spells_by_the_number_of_officers() {
         assert_eq!(zone(&t, c), Zone::Exile);
     }
     assert_eq!(zone(&t, deep), Zone::Library(P0));
+    // The Blaze can't be cast later.
+    mana(&mut t, P0, "CR");
+    let b = t.g.current(blaze);
+    assert!(t.cast(P0, b).x(1).targets(&[P1.into()]).try_go().is_err());
     // {T} in the cost: not the turn it came under P0's control (CR 302.6).
     let (mut t, s) = setup(true);
     assert!(t.activate(P0, s, 0, &[]).is_err());
+}
+
+#[test]
+fn a_dilemma_trigger_resolves_before_the_modal_spell_even_if_its_countered() {
+    cr!("700.17", "603.3b", "701.6a");
+    ruling!(
+        "Melkotian Adjudicator",
+        "An ability that triggers whenever a player faces a dilemma will resolve before the spell or ability that caused it to trigger. It resolves even if that spell or ability is countered or otherwise leaves the stack without resolving."
+    );
+    // "Whenever you face a dilemma, put a +1/+1 counter on this creature."
+    let mut t = main_phase(2);
+    let adjudicator = t.battlefield(P0, "Melkotian Adjudicator");
+    let spell = charm(&mut t);
+    t.settle();
+    assert_eq!(t.stack_len(), 2);
+    t.resolve();
+    assert_eq!((t.counters(adjudicator, P1P1), t.life(P1)), (1, 20));
+    t.resolve_all();
+    assert_eq!(t.life(P1), 16);
+    // Countered with the trigger still on the stack.
+    let spell2 = charm(&mut t);
+    assert_ne!(spell, spell2);
+    t.settle();
+    assert!(t.g.counter(spell2, None));
+    t.resolve_all();
+    assert_eq!((t.counters(adjudicator, P1P1), t.life(P1)), (2, 16));
 }
