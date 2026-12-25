@@ -248,7 +248,9 @@ pub fn apply_copy_extras(
     later
 }
 
-/// The target slots (per chosen mode) of a spell or ability on the stack.
+/// The target slots (per chosen mode) of a spell or ability on the stack, once for each
+/// target chosen, and once for an instance of the word "target" for which none was chosen
+/// ("up to one target artifact": interpretation `copy-for-each-counts-unused-targets`).
 fn target_slots(g: &Game, id: ObjectId) -> Vec<(usize, usize, TargetSpec)> {
     let body = g.stack_body(id);
     let Some(si) = g.obj(id).stack.as_deref() else {
@@ -266,9 +268,17 @@ fn target_slots(g: &Game, id: ObjectId) -> Vec<(usize, usize, TargetSpec)> {
         };
         for (slot, v) in m.targets.iter().enumerate() {
             if let Some(spec) = specs.get(slot) {
-                for _ in v {
-                    out.push((cm, slot, spec.clone()));
-                }
+                // (Not a kicked spell's target if it wasn't kicked, CR 601.2c.)
+                let unused = || {
+                    let holds = |c| g.eval_cond(c, &g.stack_ctx(id));
+                    spec.condition.as_ref().is_none_or(holds)
+                };
+                let n = if v.is_empty() {
+                    usize::from(unused())
+                } else {
+                    v.len()
+                };
+                out.extend(std::iter::repeat_n((cm, slot, spec.clone()), n));
             }
         }
     }

@@ -6,7 +6,7 @@ use super::*;
 
 const A: Seat = 0;
 const B: Seat = 1;
-use Where::{Battlefield, Hand, Library};
+use Where::{Battlefield, Graveyard, Hand, Library};
 
 /// Two players at 20 life, their cards, and what happens up to the end of the first main
 /// phase (or what `ops` says about it).
@@ -550,7 +550,7 @@ fn a_yes_isnt_undone_by_a_later_no() {
         true,
         &[
             (A, Battlefield, "Diviner of Mist", 1),
-            (A, Where::Graveyard, "Opt", 1),
+            (A, Graveyard, "Opt", 1),
         ],
         vec![
             Op::Do {
@@ -655,8 +655,8 @@ fn a_land_by_the_face_that_is_played() {
         true,
         &[
             (A, Hand, "Barkchannel Pathway", 1),
-            (A, Where::Graveyard, "Branchloft Pathway", 1),
-            (A, Where::Graveyard, "Fire // Ice", 1),
+            (A, Graveyard, "Branchloft Pathway", 1),
+            (A, Graveyard, "Fire // Ice", 1),
         ],
         vec![
             play_land("Tidechannel Pathway"),
@@ -1031,4 +1031,241 @@ fn the_size_of_what_isnt_a_creature() {
     };
     fails(&size(3), "expected 3/3, got [none (not a creature)]");
     clean(&size(0));
+}
+
+// How the runner reads answers meant for another engine's questions.
+
+fn choice(say: Say) -> Op {
+    says(A, Queue::Choice, say)
+}
+
+fn target(say: Say) -> Op {
+    says(A, Queue::Target, say)
+}
+
+fn counters(name: &str, kind: &str, n: u32) -> Op {
+    let (name, kind) = (name.into(), kind.into());
+    Op::Check(Check::Counters {
+        seat: None,
+        name,
+        kind,
+        n,
+    })
+}
+
+fn attack(attacker: &str) -> Op {
+    Op::Do {
+        seat: A,
+        turn: 1,
+        step: Step::DeclareAttackers,
+        act: Act::Attack {
+            attacker: attacker.into(),
+            defender: Some(Target::Player(B)),
+        },
+    }
+}
+
+/// "None" for a target that had nothing to choose from, which isn't asked for here, isn't the
+/// answer to the next one.
+#[test]
+fn none_for_a_target_that_isnt_asked_for() {
+    let entry = |with: &[(Seat, Where, &str, u32)]| {
+        let mut cards = vec![
+            (A, Hand, "Explosive Entry", 1),
+            (A, Battlefield, "Mountain", 2),
+            (A, Battlefield, "Silvercoat Lion", 1),
+        ];
+        cards.extend(with);
+        let ops = vec![
+            cast(A, "Explosive Entry", vec![]),
+            target(Say::Stop),
+            target(pick("Silvercoat Lion")),
+            end_of_main(),
+            counters("Silvercoat Lion", "+1/+1", 1),
+        ];
+        played(true, &cards, ops)
+    };
+    clean(&entry(&[]));
+    // (With an artifact it is asked.)
+    clean(&entry(&[(B, Battlefield, "Memnite", 1)]));
+}
+
+/// Naming the creatures "you may choose ... and pay {2} for each of" is choosing to, and paying.
+#[test]
+fn naming_what_to_pay_for_is_paying() {
+    let growth = |say: Option<Say>| {
+        let cards = &[
+            (A, Battlefield, "Feather, Radiant Arbiter", 1),
+            (A, Battlefield, "Grizzly Bears", 1),
+            (A, Battlefield, "Forest", 3),
+            (A, Hand, "Giant Growth", 1),
+        ];
+        let feather = Target::Name("Feather, Radiant Arbiter".into());
+        let mut ops = vec![cast(A, "Giant Growth", vec![feather])];
+        ops.extend(say.map(target));
+        ops.push(end_of_main());
+        ops.push(Op::Check(Check::Tapped {
+            name: "Forest".into(),
+            tapped: true,
+            seat: None,
+            n: if ops.len() == 3 { 3 } else { 1 },
+        }));
+        played(true, cards, ops)
+    };
+    clean(&growth(Some(pick("Grizzly Bears"))));
+    assert_eq!(growth(None).failures, Vec::<String>::new());
+}
+
+/// Whether to pay K'rrik's life for {B} is a yes or a no if the next answer is one.
+#[test]
+fn life_for_black_mana_is_a_yes_or_no() {
+    for (say, left) in [(Say::Yes, 18), (Say::No, 20)] {
+        let cards = &[
+            (A, Battlefield, "K'rrik, Son of Yawgmoth", 1),
+            (A, Battlefield, "Swamp", 1),
+            (A, Hand, "Vampire of the Dire Moon", 1),
+        ];
+        let ops = vec![
+            cast(A, "Vampire of the Dire Moon", vec![]),
+            choice(say),
+            end_of_main(),
+            life(A, left),
+        ];
+        clean(&played(true, cards, ops));
+    }
+}
+
+/// A coin flip whose result the scenario sets has no use for what a player calls: the next
+/// answer stays for the next question.
+#[test]
+fn a_call_isnt_an_answer() {
+    let cards = &[
+        (A, Battlefield, "Mountain", 1),
+        (A, Hand, "Stitch in Time", 1),
+        (A, Battlefield, "Island", 2),
+    ];
+    let ops = vec![
+        choice(Say::Coin(true)),
+        cast(A, "Stitch in Time", vec![]),
+        end_of_main(),
+        graveyard(A, "Stitch in Time", 1),
+    ];
+    clean(&played(true, cards, ops));
+}
+
+/// The permanents a scenario starts with enter untapped, or tapped, as it says, for nothing.
+#[test]
+fn what_is_there_from_the_start_costs_nothing() {
+    let cards = &[(A, Battlefield, "Steam Vents", 2)];
+    let steam = |tapped, n| {
+        Op::Check(Check::Tapped {
+            name: "Steam Vents".into(),
+            tapped,
+            seat: None,
+            n,
+        })
+    };
+    clean(&played(
+        true,
+        cards,
+        vec![end_of_main(), life(A, 20), steam(false, 2)],
+    ));
+}
+
+/// A creature that has to block does so in a declaration that names only another.
+#[test]
+fn a_creature_that_has_to_block_isnt_named() {
+    let cards = &[
+        (A, Battlefield, "Prized Unicorn", 1),
+        (B, Battlefield, "Grizzly Bears", 1),
+        (B, Battlefield, "Memnite", 1),
+    ];
+    let block = Op::Do {
+        seat: B,
+        turn: 1,
+        step: Step::DeclareBlockers,
+        act: Act::Block {
+            blocker: "Grizzly Bears".into(),
+            attacker: "Prized Unicorn".into(),
+        },
+    };
+    let ops = vec![
+        attack("Prized Unicorn"),
+        block,
+        run(1, Step::EndOfCombat),
+        life(B, 20),
+        // (It takes both of them.)
+        graveyard(A, "Prized Unicorn", 1),
+    ];
+    clean(&played(true, cards, ops));
+}
+
+/// A block where the rules allow none at all, so that nobody is asked, is one tried on purpose.
+#[test]
+fn a_block_by_a_creature_that_cant_is_left_open() {
+    let cards = &[
+        (A, Battlefield, "Azure Drake", 2),
+        (B, Battlefield, "Grizzly Bears", 1),
+    ];
+    let block = Op::Do {
+        seat: B,
+        turn: 1,
+        step: Step::DeclareBlockers,
+        act: Act::Block {
+            blocker: "Grizzly Bears".into(),
+            attacker: "Azure Drake".into(),
+        },
+    };
+    let ops = vec![
+        attack("Azure Drake"),
+        block,
+        run(1, Step::EndOfCombat),
+        life(B, 18),
+    ];
+    open(
+        &played(true, cards, ops),
+        Loose::Declaration,
+        "Grizzly Bears",
+    );
+}
+
+/// "Sacrifice X creatures": as many as are named.
+#[test]
+fn how_many_is_how_many_are_named() {
+    let cards = &[
+        (A, Battlefield, "Swamp", 4),
+        (A, Battlefield, "Memnite", 1),
+        (A, Battlefield, "Ornithopter", 1),
+        (A, Battlefield, "Grizzly Bears", 1),
+        (A, Hand, "Plumb the Forbidden", 1),
+    ];
+    let ops = vec![
+        cast(A, "Plumb the Forbidden", vec![]),
+        choice(Say::Pick(vec!["Memnite".into(), "Ornithopter".into()])),
+        end_of_main(),
+        life(A, 17),
+        permanents(A, "Grizzly Bears", 1),
+        graveyard(A, "Memnite", 1),
+    ];
+    assert_eq!(played(true, cards, ops).failures, Vec::<String>::new());
+}
+
+/// Copying without saying what: the object with the greatest mana value.
+#[test]
+fn what_is_copied_when_nothing_is_said() {
+    let cards = &[
+        (A, Battlefield, "Island", 4),
+        (A, Battlefield, "Memnite", 1),
+        (B, Battlefield, "Hill Giant", 1),
+        (B, Battlefield, "Ornithopter", 1),
+        (A, Hand, "Clone", 1),
+        (A, Graveyard, "Shivan Dragon", 1),
+    ];
+    let ops = vec![
+        cast(A, "Clone", vec![]),
+        choice(Say::Yes),
+        end_of_main(),
+        permanents(A, "Hill Giant", 1),
+    ];
+    assert_eq!(played(true, cards, ops).failures, Vec::<String>::new());
 }

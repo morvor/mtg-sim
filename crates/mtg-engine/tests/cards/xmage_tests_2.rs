@@ -324,3 +324,99 @@ fn a_werewolf_doesnt_transform_in_a_games_first_upkeep() {
     t.advance_to(P1, Step::PrecombatMain);
     assert_eq!(t.named_on_battlefield("Timber Shredder").len(), 1);
 }
+
+/// Feather, Radiant Arbiter blinked in response to its ability is another creature as the
+/// ability resolves: a copy of the spell may target it.
+#[test]
+fn a_feather_that_came_back_is_another_creature_for_its_old_ability() {
+    cr!("400.7", "707.10e", "608.2b");
+    supported("Feather, Radiant Arbiter");
+    let mut t = TestGame::new(2);
+    let feather = t.battlefield(P0, "Feather, Radiant Arbiter");
+    t.lands(P0, "Forest", 3);
+    t.lands(P0, "Plains", 1);
+    let growth = t.hand(P0, "Giant Growth");
+    let cloudshift = t.hand(P0, "Cloudshift");
+    t.cast(P0, growth).target(feather).go();
+    t.settle();
+    t.cast(P0, cloudshift).target(feather).go();
+    t.answer_yes(P0, false);
+    while t.stack_len() > 2 {
+        t.resolve();
+    }
+    let back = t.named_on_battlefield("Feather, Radiant Arbiter")[0];
+    assert_ne!(back, feather);
+    for _ in 0..2 {
+        t.answer_yes(P0, true);
+    }
+    t.answer(
+        P0,
+        DecisionKind::Entities,
+        Answer::Entities(vec![obj(back)]),
+    );
+    t.resolve_all();
+    assert_eq!(t.pt(back), (7, 6), "{}", t.dump_log());
+}
+
+/// "Destroy up to one target artifact. Put a +1/+1 counter on up to one target creature",
+/// targeting only Ink-Treader Nephilim, is copied for a creature that could be the target of
+/// both, not for one that isn't an artifact.
+#[test]
+fn a_spell_is_copied_for_what_every_instance_of_target_could_target() {
+    cr!("707.10d", "115.3");
+    interp!("copy-for-each-counts-unused-targets");
+    ruling!(
+        "Mirrorwing Dragon",
+        "a given creature must be a legal target for all of them or else a copy won't be created for that creature"
+    );
+    supported("Explosive Entry");
+    let mut t = TestGame::new(2);
+    let nephilim = t.battlefield(P0, "Ink-Treader Nephilim");
+    let lion = t.battlefield(P0, "Silvercoat Lion");
+    let bears = t.battlefield(P1, "Grizzly Bears");
+    let thopter = t.battlefield(P1, "Ornithopter");
+    t.lands(P0, "Mountain", 2);
+    let entry = t.hand(P0, "Explosive Entry");
+    t.answer(P0, DecisionKind::Targets, Answer::Entities(vec![]));
+    let at = Answer::Entities(vec![obj(nephilim)]);
+    t.answer(P0, DecisionKind::Targets, at);
+    t.cast(P0, entry).go();
+    t.resolve_all();
+    let pts = [nephilim, lion, bears, thopter].map(|o| t.pt(o));
+    assert_eq!(pts, [(4, 4), (2, 2), (2, 2), (1, 3)], "{}", t.dump_log());
+}
+
+/// With no nonland card to exile, its mana value can't be determined: the difference is
+/// counted with 0 (CR 107.2).
+#[test]
+fn lady_loki_counts_a_card_that_isnt_there_as_0() {
+    cr!("107.2");
+    supported("Lady Loki, Agent of Chaos");
+    let mut t = TestGame::new(2);
+    t.battlefield(P0, "Lady Loki, Agent of Chaos");
+    t.g.players[0].library.clear();
+    t.library_top(P0, "Mountain");
+    t.library_top(P0, "Mountain");
+    t.lands(P0, "Mountain", 1);
+    let bolt = t.hand(P0, "Lightning Bolt");
+    t.cast(P0, bolt).target(P1).go();
+    t.resolve_all();
+    assert!(t.g.players[0].library.is_empty());
+    // The Bolt itself was exiled.
+    assert_eq!(t.life(P1), 19, "{}", t.dump_log());
+}
+
+/// Sauron, Dino Devotee attacks alone: with no other creature to target, its second mode
+/// can't be chosen (CR 603.3c).
+#[test]
+fn a_triggered_abilitys_mode_without_a_legal_target_cant_be_chosen() {
+    cr!("603.3c", "700.2b");
+    supported("Sauron, Dino Devotee");
+    let mut t = TestGame::new(2);
+    let sauron = t.battlefield(P0, "Sauron, Dino Devotee");
+    t.answer(P0, DecisionKind::Modes, Answer::Indices(vec![1]));
+    t.attack(&[(sauron, Entity::Player(P1))], &[]);
+    t.resolve_all();
+    assert!(t.obj_now(sauron).counters.is_empty());
+    assert_eq!((t.life(P0), t.life(P1)), (23, 16), "{}", t.dump_log());
+}

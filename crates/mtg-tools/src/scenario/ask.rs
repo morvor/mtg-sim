@@ -74,6 +74,12 @@ pub struct Script {
     )>,
     /// A permanent the scenario starts with was offered to enter untapped for a cost.
     pub untap: bool,
+    /// The spell or ability targets were last asked for.
+    pub targeting: Option<ObjectId>,
+    /// A choice of any number of objects was accepted because its answer comes with targets.
+    pub naming: bool,
+    /// Whose choice of some objects was just answered, and for which source.
+    pub chose: Option<(PlayerId, ObjectId)>,
     /// Attacks and blocks (seat, turn, act) the scenario asked for of creatures that were
     /// there, where the rules allowed them none: scenarios try such on purpose.
     pub refused: Vec<(PlayerId, u32, Act)>,
@@ -1097,6 +1103,17 @@ impl Script {
                         return Answer::Bool(*a);
                     }
                 }
+                // "You may choose any number of other creatures that spell could target and pay
+                // {2} for each": who names them accepts, and pays for those chosen.
+                let named = matches!(self.queue(p, Which::Targets).first(), Some(Say::Pick(_)));
+                let choose = prompt.starts_with("Do what you may do? \"")
+                    && prompt.contains(" you may choose any number of ");
+                let chose = self.chose.take();
+                let pay = prompt.starts_with("Pay ") && prompt.contains(" If you do, for each ");
+                self.naming = choose && named;
+                if self.naming || pay && chose.is_some_and(|(q, o)| (q, Some(o)) == (p, *source)) {
+                    return Answer::Bool(true);
+                }
                 let a = self.yes_no(g, p, prompt);
                 // "Yes" keeps the card a player revealed in a clash on top.
                 let a = a != prompt.starts_with("Clash: put the revealed card on the bottom");
@@ -1107,12 +1124,30 @@ impl Script {
                 Answer::Bool(a)
             }
             Decision::ChooseTargets {
+                source,
                 text,
                 candidates,
                 min,
                 max,
-                ..
             } => {
+                // (None for an earlier "target" that had nothing to choose from: it isn't asked.)
+                if self.targeting.replace(*source) != Some(*source)
+                    && matches!(
+                        &self.queue(p, Which::Targets)[..],
+                        [Say::Stop, Say::Pick(_), ..]
+                    )
+                    && after_another_target(g, *source, text)
+                {
+                    let q = self.queue(p, Which::Targets);
+                    let stop = q.remove(0);
+                    let fits = match q[0].clone() {
+                        Say::Pick(n) => !self.resolve(g, &n, candidates, &[]).is_empty(),
+                        _ => false,
+                    };
+                    if !fits {
+                        self.queue(p, Which::Targets).insert(0, stop);
+                    }
+                }
                 let got = self.given_targets(g, p, candidates, *max);
                 if got.len() as u32 >= *max || (!got.is_empty() && got.len() as u32 >= *min) {
                     return Answer::Entities(got);
@@ -1190,7 +1225,8 @@ impl Script {
                 // (Cards looked for or looked at, which other engines have for targets.)
                 let looked = prompt.starts_with("Search:") || prompt.contains("from among them");
                 let target = matches!(self.queue(p, Which::Targets).first(), Some(Say::Pick(_)));
-                let first = match looked && target {
+                let naming = std::mem::take(&mut self.naming);
+                let first = match (looked || naming) && target {
                     true => Which::Targets,
                     false => Which::Choices,
                 };
@@ -1207,6 +1243,7 @@ impl Script {
                         {
                             q.remove(0);
                         }
+                        self.chose = source.filter(|_| !v.is_empty()).map(|o| (p, o));
                         Answer::Entities(v)
                     }
                     None => {
@@ -1664,6 +1701,13 @@ fn likely(g: &Game, p: PlayerId, d: &Decision, from: &[Entity]) -> Entity {
         }
     }
     *best
+}
+
+/// Whether the text of the spell or ability `id` has a "target" before `text`, one of its own.
+fn after_another_target(g: &Game, id: ObjectId, text: &str) -> bool {
+    let of = text::printed(g, id).to_lowercase();
+    let before = of.split_once(&text.to_lowercase());
+    before.is_some_and(|(b, _)| b.contains("target "))
 }
 
 /// What a player with nothing said about it copies: the first of the greatest mana value.
