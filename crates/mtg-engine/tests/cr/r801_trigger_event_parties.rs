@@ -847,3 +847,28 @@ fn losing_control_ignores_the_player_out_of_range_who_gained_it() {
         assert_eq!(t.life(P0), 23, "{thief:?}: {}", t.dump_log());
     }
 }
+
+#[test]
+fn being_attacked_ignores_an_attacker_out_of_range() {
+    cr!("801.7", "508.3b", "801.10");
+    interp!("range-combat-trigger-events");
+    supported("Curse of Opulence");
+    // P0's Curse is on P1, whom P2, out of P0's range, attacks: "Whenever enchanted player is
+    // attacked, create a Gold token. Each opponent attacking that player does the same." The
+    // condition names P1 alone. P2, whom the ability can't affect, makes no Gold.
+    // With a range of two seats P2 is within P0's, and does.
+    for (range, theirs) in [(1, 0), (2, 1)] {
+        let mut t = ranged(5, range);
+        let curse = t.battlefield(P0, "Curse of Opulence");
+        assert!(t.g.attach(curse, Entity::Player(P1)));
+        let bear = bear(&mut t, P2);
+        t.set_step(P2, Step::BeginningOfCombat);
+        declare(&mut t, &[(bear, Entity::Player(P1))]);
+        t.resolve_all();
+        let gold = |p| {
+            let all = t.named_on_battlefield("Gold");
+            all.iter().filter(|o| t.obj(**o).controller == p).count()
+        };
+        assert_eq!((gold(P0), gold(P1), gold(P2)), (1, 0, theirs), "{range}");
+    }
+}

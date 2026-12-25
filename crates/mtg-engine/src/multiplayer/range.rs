@@ -376,6 +376,8 @@ impl Unnamed {
 ///   (`range-damage-received-events`).
 /// * A player being dealt damage: the player, not the source
 ///   (`range-player-damage-events`).
+/// * A player, planeswalker or battle being attacked: that player, or the player defending
+///   it, not the creatures attacking (`range-combat-trigger-events`).
 /// * A permanent entering: the permanent alone, not the player it enters under, unless the
 ///   condition names its controller ("enters under an opponent's control"); a battle is
 ///   within range through its protector too, CR 801.2d
@@ -410,7 +412,7 @@ fn unnamed_parties(t: &crate::ability::TriggerCond, alternative: Option<u8>) -> 
             others: true,
             object: false,
         },
-        T::PlayerDealtDamage { .. } => Unnamed {
+        T::PlayerDealtDamage { .. } | T::IsAttacked(_) => Unnamed {
             player: false,
             others: true,
             object: false,
@@ -470,10 +472,10 @@ fn unnamed_parties(t: &crate::ability::TriggerCond, alternative: Option<u8>) -> 
                 inner(trigger)
             }
             // "Damage is dealt to one of the chosen players" (Sower of Discord) names the
-            // event's player.
+            // event's player; so does "enchanted player is attacked".
             Condition::PlayerMatches(PlayerRef::TriggerPlayer, _) => inner(trigger).and(Unnamed {
                 player: false,
-                others: is_dealt_damage(trigger),
+                others: is_done_to(trigger),
                 object: true,
             }),
             _ => Unnamed::NONE,
@@ -490,6 +492,12 @@ fn is_dealt_damage(t: &crate::ability::TriggerCond) -> bool {
         T::Batched { trigger, .. } | T::Noncombat(trigger) => is_dealt_damage(trigger),
         _ => false,
     }
+}
+
+/// Whether a trigger condition names what something is done to and not what does it: being
+/// dealt damage, or attacked.
+fn is_done_to(t: &crate::ability::TriggerCond) -> bool {
+    matches!(t, crate::ability::TriggerCond::IsAttacked(_)) || is_dealt_damage(t)
 }
 
 /// Whether a filter names the player who controls the object ("a creature an opponent
