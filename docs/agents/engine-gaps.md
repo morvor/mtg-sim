@@ -3222,3 +3222,8 @@ Both compile and do the wrong thing. Found by compiling made-up texts (`mtg-tool
   `ActivatedAbility::key`). The same creature's ability, acquired again by copying it once more, is a new one that can be activated again (rulings on
   Volrath, the Shapestealer, 2019-08-23, and Lazav, the Multifarious, 2018-10-05), as the engine has it
   (`volrath_can_use_a_power_up_ability_again_after_copying_again` in `tests/rulings/r_p022_volrath.rs`). No comparison has met the case.
+
+## Left by the review of xmage-tests-2, part 2 (Dec 25): two rare points about draws
+
+- **Scion of Halaster between two Notion Thieves** (XS): with a Notion Thief on each side, a player's Scion ability is lost if the opponent's Thief applies first.
+- **Reed Richards's first draw dredged** (XS; a judgment call without a register entry): if the draw-step draw he would replace is dredged instead, later draws that turn give one card, not four.
