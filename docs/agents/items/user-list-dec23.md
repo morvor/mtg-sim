@@ -106,7 +106,8 @@ Answered Dec 25: 121 switches (no), 119 keeps and The Mimeoplasm switches, 72 ke
 123-128 (from xmage-tests-1): 123 `madness-card-found-only-where-its-ability-put-it`, 124 `mana-made-at-once-capped` (a deviation: a policy), 125 `an-if-about-the-cards-of-one-permanent-is-asked-of-each`, 126 `cards-drawn-this-way-whoever-drew-them`, 127
 `counters-of-several-kinds-put-at-once`, 128 `that-much-damage-of-magma-pummeler-is-the-damage-prevented`. All but 124 are being researched.
 Done, Dec 25 (deep-review-dec25-3.md): 125, 126 and 127 settled as the engine has them, 128 settled against it (Magma Pummeler deals the number of counters removed). Asked: 123 and 124.
-129-131 (from rulesguru-rg08, being researched): 129 `counters-a-replacement-effect-changed-are-put-by-an-effect`, 130 `the-chosen-name-is-any-name-chosen` (if kept, chosen players and creatures too: engine-gaps.md), 131 `cast-it-this-turn-any-permission`. New items start at 132.
+129-131 (from rulesguru-rg08, being researched): 129 `counters-a-replacement-effect-changed-are-put-by-an-effect`, 130 `the-chosen-name-is-any-name-chosen` (if kept, chosen players and creatures too: engine-gaps.md), 131 `cast-it-this-turn-any-permission`. 132 (from deep-review-dec25, to be researched with them) `a-color-no-permanent-has-isnt-the-most-common`: Ruham Djinn with Thran Lens. New items start at 133.
+Evidence found since against a decided answer, for final-decision-review: 110 (Tectonic Hellion's ruling of 2019-08-23 makes no exception for zero; Cranial Insertion 3431 and 3454 on Wheel of Misfortune); 114 (Cranial Insertion 3011; for it: 330).
 107, 110, 113, 114 and 115 answered Dec 25: 110 switches, the others keep; 110 and 114 unresolvable.
 
 C. Project: 32 merge PR #4: done Dec 23, 21:07 | 33 card-data refresh once the running workers land (row 55) | 34 judge-audit-3 (row 51), roundtrip-probe-1, property-tests-3 (row 58): start | 35 RulesGuru's ~20

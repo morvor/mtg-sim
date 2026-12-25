@@ -82,7 +82,9 @@ inventory::submit! { EffectPattern { name: "choice grammar: choose target player
 ///   the trigger's other object: "Whenever a source deals damage to ~, that source's
 ///   controller ...");
 /// - "enchanted creature's controller", "equipped creature's controller";
-/// - "each player who controls the most [objects]" (with ties, each of the tied players).
+/// - "each player who controls the most [objects]" (with ties, each of the tied players; a
+///   player who controls none doesn't control the most, interpretation
+///   `controls-the-most-with-none`), "each player who controls the fewest [objects]".
 ///
 /// Returns the players and the rest of the text.
 pub fn player_phrase(s: &str, b: &mut Builder) -> Option<(PlayerRef, String)> {
@@ -163,7 +165,9 @@ pub fn player_phrase(s: &str, b: &mut Builder) -> Option<(PlayerRef, String)> {
             }
         }
     }
-    // "each player who controls the fewest creatures" (Gor Muldrak): likewise.
+    // "each player who controls the most creatures" (No Witnesses): one at least, or a
+    // player who controls none would count as controlling the most when nobody controls any.
+    // "each player who controls the fewest creatures" (Gor Muldrak): none is the fewest.
     for (p, tie, cmp, op) in [
         (
             "each player who controls the most ",
@@ -187,16 +191,13 @@ pub fn player_phrase(s: &str, b: &mut Builder) -> Option<(PlayerRef, String)> {
         let rest = rest.trim_start();
         let rest = rest.strip_prefix(tie).unwrap_or(rest);
         let mine = Filter::and(vec![f.clone(), Filter::ControlledBy(PlayerRel::Iterated)]);
+        let n = Value::OverPlayers(op, PlayerFilter::Any, Box::new(Value::Count(mine)));
+        let n = match cmp {
+            Cmp::Ge => Value::Max(Box::new(Value::c(1)), Box::new(n)),
+            _ => n,
+        };
         return Some((
-            PlayerRef::Each(PlayerFilter::Controls(
-                Box::new(f),
-                cmp,
-                Box::new(Value::OverPlayers(
-                    op,
-                    PlayerFilter::Any,
-                    Box::new(Value::Count(mine)),
-                )),
-            )),
+            PlayerRef::Each(PlayerFilter::Controls(Box::new(f), cmp, Box::new(n))),
             format!(" {rest}"),
         ));
     }
