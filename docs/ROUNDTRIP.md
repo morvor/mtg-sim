@@ -482,7 +482,7 @@ Quantifiers that may be left out but never stand for one another (`OPTIONAL_QUAN
 | 1 | oracle `1 of those 2 card` vs rendered `a spell from among {alt:it\|it\|thatit}` | Invasion of Alara // Awaken the Maelstrom |
 | 1 | oracle `1 or 2 target creature` vs rendered `for each of 1 or` | Common Goal |
 | 1 | oracle `1 or more +1/+1 counter` vs rendered `that many is 1 or` | Black Panther, Wakandan King |
-| 1 | oracle `1 or more artifact target` vs rendered `x artifact {opt:choose a color} target player` | Radiant Lotus |
+| 1 | oracle `1 or more artifact target` vs rendered `x artifact {opt:choose a color, then} target player` | Radiant Lotus |
 | 1 | oracle `1 or more counter on` vs rendered `a counter on it {alt:dies\|is put to a graveyard}` | Shadow Urchin |
 | 1 | oracle `1 or more counter on` vs rendered `{alt:a counter\|counters} on it create a` | Ambitious Augmenter |
 | 1 | oracle `1 or more creature card` vs rendered `x creature card in your` | Corpseweft |
