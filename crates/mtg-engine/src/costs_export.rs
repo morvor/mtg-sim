@@ -670,6 +670,8 @@ fn cost_spec(g: &Game, p: PlayerId, c: &Cost, ctx: &Ctx, tags: &mut Tags) -> Res
             }
         }
         match part {
+            // The reference pays the parts one by one.
+            CostPart::And => {}
             CostPart::Tap => other.push(json!({"tap_self": true})),
             CostPart::Untap => other.push(json!({"untap_self": true})),
             CostPart::PayLife(v) => life += count_of(g, v, ctx)?,
@@ -1222,6 +1224,7 @@ fn total_json(g: &Game, total: &Cost, ctx: &Ctx) -> Result<J, String> {
         match part {
             CostPart::PayLife(v) => life += count_of(g, v, ctx)?,
             CostPart::Loyalty(n) => *loyalty.get_or_insert(0) += *n as i64,
+            CostPart::And => {}
             p => other.push(part_name(p)),
         }
     }
