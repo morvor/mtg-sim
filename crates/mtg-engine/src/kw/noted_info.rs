@@ -94,6 +94,7 @@ fn choose_and_note(g: &mut Game, p: PlayerId, src: ObjectId, ctx: &mut Ctx, opti
     }
     let link = crate::ability_grants::one_fresh_link(g);
     ctx.link = link;
+    ctx.choices_then = None;
     let i = g.ask_option(p, Some(src), "Note a creature type", options.clone());
     let t = SmolStr::new(&options[i.min(options.len() - 1)]);
     g.log(|g| format!("{} notes {t}", g.describe(src)));

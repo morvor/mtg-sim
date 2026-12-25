@@ -38,11 +38,14 @@ pub fn exec_next_spell(
     // "The next spell you cast this turn costs {X} less to cast, where X is ...": X is
     // determined now (CR 608.2h).
     crate::kw::spell_cost_grammar::lock_granted_cost_changes(g, &mut mods, ctx);
+    // "The next spell of the chosen type you cast this turn": the type chosen by now.
+    let mut filter = filter.clone();
+    crate::choices::lock_filter(g, &mut filter, ctx);
     g.next_spell_effects.push(NextSpellEffect {
         id,
         player: ctx.controller,
         source: ctx.source,
-        filter: filter.clone(),
+        filter,
         mods,
         expires: expires.clone(),
         created_turn: g.turn.number,

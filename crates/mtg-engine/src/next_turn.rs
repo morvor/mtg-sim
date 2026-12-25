@@ -82,11 +82,13 @@ pub fn schedule(g: &mut Game, who: &PlayerRef, part: NextTurnPart, effect: &Effe
         NextTurnPart::AddedCombatPhase => 1,
         _ => whose.len(),
     };
+    let mut kept = ctx.clone();
+    crate::choices::keep_for_later(g, &mut kept);
     for w in whose.into_iter().take(n) {
         g.scheduled.push(Scheduled {
             whose: w,
             part,
-            ctx: ctx.clone(),
+            ctx: kept.clone(),
             effect: effect.clone(),
             created_turn: g.turn.number,
             created_combats,

@@ -288,6 +288,11 @@ pub(crate) fn make_choice_or(
     // object and for the linked abilities.
     record_for_player(&mut o.choices, p, kind, &made, ctx.stack_obj);
     record_for_player(entry, p, kind, &made, ctx.stack_obj);
+    // A delayed ability refers to what it chooses itself (Giant Slug).
+    if let Some(then) = &mut ctx.choices_then {
+        copy_choice(kind, &made, then);
+        record_for_player(then, p, kind, &made, ctx.stack_obj);
+    }
     // A secret choice isn't shown to the other players until it's revealed.
     if made.secret_next {
         for ch in [&mut o.choices, entry] {
@@ -297,6 +302,14 @@ pub(crate) fn make_choice_or(
         }
     }
     g.dirty = true;
+}
+
+/// The context of a delayed or reflexive triggered ability being created keeps what has been
+/// chosen for its source by now ([`Ctx::choices_then`]): the same ability resolving again, or
+/// a copy of it, which has the same source (CR 707.10b), may choose something else before the
+/// ability triggers or resolves.
+pub fn keep_for_later(g: &Game, ctx: &mut Ctx) {
+    ctx.choices_then = g.linked_choice(ctx).cloned().map(Box::new);
 }
 
 /// Copies the value `kind` chose from `made` into `to`.
@@ -492,6 +505,45 @@ pub fn bind_choices(
         Filter::Or(v) => Filter::Or(v.iter().map(|x| bind_choices(x, ch)).collect()),
         Filter::Not(x) => Filter::Not(Box::new(bind_choices(x, ch))),
         other => other.clone(),
+    }
+}
+
+/// Replaces what a lasting effect's filter says of a choice ("creatures of that color",
+/// "spells with the chosen name", "creatures with mana value of that quality") with what has
+/// been chosen for the effect's source as it begins: the effect goes on referring to that,
+/// whatever is chosen for the source later (CR 608.2h). A reference to a choice nobody has
+/// made stays, and matches nothing (CR 607.5a).
+pub fn lock_filter(g: &Game, f: &mut crate::ability::Filter, ctx: &Ctx) {
+    use crate::ability::Filter;
+    let linked = g.linked_choice(ctx);
+    let chosen = match f {
+        Filter::And(v) | Filter::Or(v) => {
+            v.iter_mut().for_each(|x| lock_filter(g, x, ctx));
+            None
+        }
+        Filter::Not(x) => {
+            lock_filter(g, x, ctx);
+            None
+        }
+        Filter::LinkedChosenColor => linked.and_then(|ch| ch.color).map(Filter::Color),
+        Filter::LinkedChosenCreatureType => linked
+            .and_then(|ch| ch.creature_type.clone())
+            .map(Filter::Subtype),
+        Filter::ManaValueOfChosenQuality => {
+            match linked.and_then(|ch| ch.text.as_deref()) {
+                Some("odd") => Some(crate::kw::combat_limits::ODD_MANA_VALUE),
+                Some("even") => Some(crate::kw::combat_limits::EVEN_MANA_VALUE),
+                _ => None,
+            }
+            .map(|quality| Filter::Custom(quality.into()))
+        }
+        _ => g
+            .source_choices(ctx)
+            .filter(|ch| filter_mentions_choice(f) && !filter_refers_to_undefined_choice(f, Some(ch)))
+            .map(|ch| bind_choices(f, ch)),
+    };
+    if let Some(chosen) = chosen {
+        *f = chosen;
     }
 }
 

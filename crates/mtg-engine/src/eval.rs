@@ -107,6 +107,14 @@ pub struct Ctx {
     pub ignore_range: bool,
     /// Chosen opponent ("choose an opponent").
     pub chosen_player: Option<PlayerId>,
+    /// For a delayed or reflexive triggered ability: what the abilities linked to it had
+    /// chosen for its source as it was created ("Choose a color. Whenever this creature
+    /// becomes blocked by a creature of that color this turn, destroy that creature."). What
+    /// another resolution chooses for that source later isn't what it refers to (CR 607.2d,
+    /// 608.2h); what it chooses itself as it resolves is ([`crate::choices::make_choice`]).
+    /// See [`crate::choices::keep_for_later`].
+    #[serde(default)]
+    pub choices_then: Option<Box<Choices>>,
     /// Set while an "as this enters" replacement effect is being applied: modifications
     /// to how the permanent enters made by [`Effect::EnterTapped`] and
     /// [`Effect::EnterWithCounters`] (CR 614.1c, 614.12).
@@ -444,8 +452,9 @@ impl Game {
     /// link (including abilities acquired from another object or through a copy effect)
     /// sees only its linked choices (CR 607.5a); an unlinked ability (link 0) whose
     /// linked abilities made no choice sees the choices made by any of the source's
-    /// abilities.
-    pub fn source_choices(&self, ctx: &Ctx) -> Option<&Choices> {
+    /// abilities. A delayed or reflexive ability sees those there were as it was created
+    /// ([`Ctx::choices_then`]).
+    pub fn source_choices<'a>(&'a self, ctx: &'a Ctx) -> Option<&'a Choices> {
         match self.linked_choice(ctx) {
             Some(c) => Some(c),
             None if ctx.link == 0 => ctx.source.map(|s| &self.obj(s).choices),
@@ -1327,8 +1336,12 @@ impl Game {
     }
 
     /// The choices made by the abilities linked to the ability being evaluated (its
-    /// source's choices for `ctx.link`), if any (CR 607.2d, 607.5a).
-    pub fn linked_choice(&self, ctx: &Ctx) -> Option<&crate::object::Choices> {
+    /// source's choices for `ctx.link`, or those it was created with), if any (CR 607.2d,
+    /// 607.5a).
+    pub fn linked_choice<'a>(&'a self, ctx: &'a Ctx) -> Option<&'a Choices> {
+        if ctx.choices_then.is_some() {
+            return ctx.choices_then.as_deref();
+        }
         let s = ctx.source?;
         self.obj(s).linked_choices.get(&ctx.link)
     }

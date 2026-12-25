@@ -186,6 +186,7 @@ fn an_emblem_is_neither_a_card_nor_a_permanent() {
 #[test]
 fn each_emblem_has_the_creature_type_chosen_as_it_was_created() {
     cr!("114.2", "114.4", "607.1d", "607.2d");
+    interp!("lasting-effect-keeps-the-choice-it-began-with");
     // Oko, Shadowmoor Scion: "−6: Choose a creature type. You get an emblem with 'Creatures
     // you control of the chosen type get +3/+3 and have vigilance and hexproof.'"
     let mut t = TestGame::new(2);

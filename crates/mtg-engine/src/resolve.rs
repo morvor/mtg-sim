@@ -534,6 +534,9 @@ impl Game {
                         .or_default()
                         .number = Some(n);
                 }
+                if let Some(then) = &mut ctx.choices_then {
+                    then.number = Some(n);
+                }
             }
             Effect::PayAnyNumberOfTimes { cost } => crate::pay_times::run(self, cost, ctx),
             Effect::NoteManaSpent { amount } => crate::noted_mana::note(self, *amount, ctx),
@@ -1308,11 +1311,13 @@ impl Game {
                 let id = self.new_effect_id();
                 let ts = self.new_timestamp();
                 let mut effect = effect.clone();
-                // "protection from that player": the player as the effect begins.
+                // "protection from that player", "protection from the color of your choice":
+                // the player or color as the effect begins.
                 if let PlayerModification::ProtectionFrom(f) | PlayerModification::HexproofFrom(f) =
                     &mut effect
                 {
                     *f = self.bind_target_players(f, ctx);
+                    crate::choices::lock_filter(self, f, ctx);
                 }
                 // CR 608.2h: amounts are determined as the effect begins.
                 crate::kw::spell_cost_grammar::lock_player_effect(self, &mut effect, ctx);
@@ -2631,6 +2636,7 @@ impl Game {
                 let mut saved = crate::transform_rules::delayed_ctx(self, ctx);
                 saved.resolving_controller = None;
                 saved.arrived_meanwhile = None;
+                crate::choices::keep_for_later(self, &mut saved);
                 // "... for the rest of the game" (CR 603.7b).
                 let (trigger, for_rest_of_game) = match trigger {
                     TriggerCond::ForRestOfGame(t) => (&**t, true),
@@ -2696,6 +2702,7 @@ impl Game {
                 let mut saved = ctx.clone();
                 saved.resolving_controller = None;
                 saved.arrived_meanwhile = None;
+                crate::choices::keep_for_later(self, &mut saved);
                 if saved.reflexive_parent.is_none() {
                     saved.reflexive_parent = self.resolving_ability(ctx).map(Box::new);
                 }
@@ -2738,6 +2745,7 @@ impl Game {
                 let mut saved = ctx.clone();
                 saved.resolving_controller = None;
                 saved.arrived_meanwhile = None;
+                crate::choices::keep_for_later(self, &mut saved);
                 self.delayed_triggers.push(DelayedTrigger {
                     id,
                     source: ctx.source,
@@ -3642,7 +3650,7 @@ impl Game {
                 // choice isn't gained at all (CR 607.5a; Sanctuary Blade's ruling).
                 Modification::AddKeyword(k)
                     if k.filter.as_ref().is_some_and(|f| {
-                        let chosen = ctx.source.map(|s| &self.obj(s).choices);
+                        let chosen = self.chosen_by_now(ctx);
                         crate::choices::filter_refers_to_undefined_choice(f, chosen)
                     }) => {}
                 // "It ... gains \"enchant creature put onto the battlefield with this Aura.\""
@@ -3776,8 +3784,8 @@ impl Game {
                         .is_some_and(crate::choices::filter_mentions_choice) =>
                 {
                     let mut k = k.clone();
-                    if let (Some(f), Some(src)) = (k.filter.as_ref(), ctx.source) {
-                        k.filter = Some(crate::choices::bind_choices(f, &self.obj(src).choices));
+                    if let (Some(f), Some(chosen)) = (k.filter.as_ref(), self.chosen_by_now(ctx)) {
+                        k.filter = Some(crate::choices::bind_choices(f, chosen));
                     }
                     Modification::AddKeyword(k)
                 }
@@ -3792,36 +3800,36 @@ impl Game {
                     }
                 }
                 Modification::SetChosenColor => {
-                    match ctx.source.and_then(|s| self.obj(s).choices.color) {
+                    match self.chosen_by_now(ctx).and_then(|ch| ch.color) {
                         Some(c) => Modification::SetColors(ColorSet::single(c)),
                         None => m.clone(),
                     }
                 }
                 Modification::AddChosenColor => {
-                    match ctx.source.and_then(|s| self.obj(s).choices.color) {
+                    match self.chosen_by_now(ctx).and_then(|ch| ch.color) {
                         Some(c) => Modification::AddColors(ColorSet::single(c)),
                         None => m.clone(),
                     }
                 }
                 Modification::SetChosenColors => {
-                    match ctx.source.and_then(|s| self.obj(s).choices.colors) {
+                    match self.chosen_by_now(ctx).and_then(|ch| ch.colors) {
                         Some(cs) => Modification::SetColors(cs),
                         None => m.clone(),
                     }
                 }
                 Modification::AddChosenType => {
-                    match ctx.source.and_then(|s| {
-                        let ch = &self.obj(s).choices;
-                        ch.creature_type.clone().or(ch.basic_land_type.clone())
-                    }) {
+                    match self
+                        .chosen_by_now(ctx)
+                        .and_then(|ch| ch.creature_type.clone().or(ch.basic_land_type.clone()))
+                    {
                         Some(t) => Modification::AddSubtypes(vec![t]),
                         None => m.clone(),
                     }
                 }
                 Modification::SetChosenBasicLandType => {
-                    match ctx
-                        .source
-                        .and_then(|s| self.obj(s).choices.basic_land_type.clone())
+                    match self
+                        .chosen_by_now(ctx)
+                        .and_then(|ch| ch.basic_land_type.clone())
                     {
                         Some(t) => Modification::SetBasicLandType(vec![t]),
                         None => m.clone(),
@@ -3829,9 +3837,9 @@ impl Game {
                 }
                 // "becomes the second chosen type" (`choices.rs`): locked in likewise.
                 Modification::Custom { name, .. } if name == crate::choices::SECOND_CHOSEN_TYPE => {
-                    match ctx
-                        .source
-                        .and_then(|s| self.obj(s).choices.list.get(1).cloned())
+                    match self
+                        .chosen_by_now(ctx)
+                        .and_then(|ch| ch.list.get(1).cloned())
                         .filter(|t| crate::types::is_basic_land_type(t))
                     {
                         Some(t) => Modification::SetBasicLandType(vec![t]),
@@ -3854,6 +3862,14 @@ impl Game {
                 other => other.clone(),
             })
             .collect()
+    }
+
+    /// What has been chosen for the source of `ctx` by now, by any of its abilities, or (a
+    /// delayed ability) what had been when that was created ([`Ctx::choices_then`]).
+    fn chosen_by_now<'a>(&'a self, ctx: &'a Ctx) -> Option<&'a crate::object::Choices> {
+        ctx.choices_then
+            .as_deref()
+            .or_else(|| ctx.source.map(|s| &self.obj(s).choices))
     }
 
     /// The activated or triggered ability on the stack that's resolving with `ctx`.
@@ -3889,8 +3905,9 @@ impl Game {
                 // regenerated this turn": that creature, as the effect begins.
                 *f = crate::prevention::lock_damage_history(self, f, ctx);
                 // "Creatures of the creature type of your choice attack this turn if
-                // able": the type chosen as the effect began (CR 608.2h).
-                self.lock_chosen_type(f, ctx);
+                // able", "Creatures with mana value of that quality can't block this turn":
+                // what was chosen as the effect began (CR 608.2h).
+                crate::choices::lock_filter(self, f, ctx);
             }
         }
         // "Target creature blocks this creature this combat if able": both creatures are
@@ -3916,6 +3933,9 @@ impl Game {
                     self.lock_filter_amounts(f, ctx);
                     // "creatures that player controls": the players as the effect begins.
                     *f = self.bind_target_players(f, ctx);
+                    // "It can't be blocked by creatures of that color this turn": the color
+                    // chosen as the effect began (CR 608.2h).
+                    crate::choices::lock_filter(self, f, ctx);
                 }
             }
         }
@@ -3932,9 +3952,14 @@ impl Game {
         // "Spells with the same mana value as that spell": amounts naming the resolving
         // ability's objects are determined as the effect begins (CR 608.2h), as they
         // can't be evaluated later.
-        if let Restriction::CantCast { what, .. } = &mut r {
+        // "Until your next turn, spells with the chosen name can't be cast and lands with the
+        // chosen name can't be played": the name chosen as the effect began.
+        if let Restriction::CantCast { what, .. } | Restriction::CantPlayLandCards { what, .. } =
+            &mut r
+        {
             self.lock_filter_amounts(what, ctx);
             self.lock_same_names(what, ctx);
+            crate::choices::lock_filter(self, what, ctx);
         }
         // "This turn, creatures can't attack unless their controller pays {X} for each
         // attacking creature they control": X is fixed as the effect begins (CR 608.2h).
@@ -4065,28 +4090,6 @@ impl Game {
                 Filter::Or(v.iter().map(|x| self.bind_target_players(x, ctx)).collect())
             }
             other => other.clone(),
-        }
-    }
-
-    /// Replaces "the chosen type" in a filter with the creature or basic land type chosen
-    /// for the effect's source as it begins.
-    fn lock_chosen_type(&self, f: &mut Filter, ctx: &Ctx) {
-        match f {
-            Filter::ChosenType => {
-                if let Some(t) = self
-                    .source_choices(ctx)
-                    .and_then(|ch| ch.creature_type.clone().or(ch.basic_land_type.clone()))
-                {
-                    *f = Filter::Subtype(t);
-                }
-            }
-            Filter::And(v) | Filter::Or(v) => {
-                for x in v.iter_mut() {
-                    self.lock_chosen_type(x, ctx);
-                }
-            }
-            Filter::Not(x) => self.lock_chosen_type(x, ctx),
-            _ => {}
         }
     }
 
