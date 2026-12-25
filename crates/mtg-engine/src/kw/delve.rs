@@ -412,7 +412,7 @@ fn default_choice(
     };
     let k = match (0..=max).find_map(planned) {
         Some((k, ahead)) => {
-            let chosen = not_needed(&ahead.plan, spend, &cards, k as usize);
+            let chosen = not_needed(g, &ahead.plan, spend, &cards, k as usize);
             if chosen.len() == k as usize {
                 return chosen;
             }

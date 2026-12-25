@@ -88,8 +88,11 @@ fn a_revealed_companion_is_put_into_hand_once_for_three_as_a_special_action() {
     assert!(offered(&t));
     assert_eq!(t.g.companion_of(P0), Some(lurrus));
     // It remains revealed outside the game.
+    let revealed = |t: &TestGame| mtg_engine::reveal::is_revealed(&t.g, t.g.current(lurrus));
     assert_eq!(t.zone(lurrus), Zone::Outside(P0));
+    assert!(revealed(&t));
     t.advance_to(P0, Step::PrecombatMain);
+    assert!(revealed(&t));
     let lands = t.lands(P0, "Mountain", 3);
     // Not during an opponent's turn, not outside a main phase, not with a nonempty stack.
     t.set_step(P1, Step::PrecombatMain);
@@ -109,6 +112,7 @@ fn a_revealed_companion_is_put_into_hand_once_for_three_as_a_special_action() {
     t.g.perform_action(P0, Action::Special(to_hand(lurrus)))
         .unwrap();
     assert!(t.in_hand(P0, "Lurrus of the Dream-Den"));
+    assert!(!revealed(&t));
     assert!(lands.iter().all(|l| t.obj_now(*l).tapped));
     assert_eq!(t.stack_len(), 0);
     // Once per game.

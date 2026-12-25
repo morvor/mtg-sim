@@ -55,3 +55,26 @@ fn by_default_only_the_creatures_the_mana_cant_pay_for_are_tapped() {
         assert_eq!(t.hand_size(P0), 1);
     }
 }
+
+#[test]
+fn by_default_the_creature_whose_mana_isnt_needed_is_tapped() {
+    cr!("302.6", "601.2g", "601.2h", "602.2b");
+    interp!("default-cost-helpers");
+    // Two Forests, Llanowar Elves, and another that came this turn and can't make mana: the
+    // {4} takes the first's mana, and only the second may be tapped rather than pay the rest.
+    for sick_first in [false, true] {
+        let mut t = TestGame::new(2);
+        let epic = t.battlefield(P0, "Heirloom Epic");
+        if sick_first {
+            t.battlefield_sick(P0, "Llanowar Elves");
+        }
+        t.battlefield(P0, "Llanowar Elves");
+        if !sick_first {
+            t.battlefield_sick(P0, "Llanowar Elves");
+        }
+        t.lands(P0, "Forest", 2);
+        t.activate(P0, epic, 0, &[]).unwrap();
+        t.resolve_all();
+        assert_eq!(t.hand_size(P0), 1, "sick first: {sick_first}");
+    }
+}

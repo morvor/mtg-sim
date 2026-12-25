@@ -153,8 +153,7 @@ fn yue_free_spell_with_x_has_x_zero() {
     let yue = t.battlefield(P0, "Yue, the Moon Spirit");
     t.lands(P0, "Wastes", 5);
     let blaze = t.hand(P0, "Blaze");
-    // (No creatures are tapped to help pay the waterbend cost.)
-    t.answer_choose(P0, &[]);
+    // (Nothing can be tapped to help pay the waterbend cost: Yue is tapped for the {T}.)
     t.answer_choose(P0, &[Entity::Object(blaze)]);
     t.answer_yes(P0, true);
     // Even an answer of 5 for X isn't used: X is 0.

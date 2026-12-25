@@ -880,7 +880,7 @@ fn a_question_says_what_it_decides() {
         ),
         // "Each player may discard their hand and draw cards equal to the greatest mana value
         // of a commander they own on the battlefield or in the command zone."
-        ("Imposing Grandeur", RESOLVE, P0, "You may discard your hand. Draw X cards, where X is the greatest mana value of a commander you own on the battlefield or in the command zone."),
+        ("Imposing Grandeur", RESOLVE, P0, "You may discard your hand, then draw X cards, where X is the greatest mana value of a commander you own on the battlefield or in the command zone."),
         // "... Then discard a card unless you waterbend {2}."
         ("Waterbending Lesson", RESOLVE, P0, "Waterbend {2}? If you don't, discard a card"),
         // "... Then discard two cards unless you discard a basic land card."

@@ -727,6 +727,24 @@ pub fn parse_effect_text(t: &str, b: &mut Builder) -> Option<Effect> {
     Some(crate::trigger_timing::join_instructions(effects))
 }
 
+/// Whether `e` only allows a player to play something for a while ("you may play an additional
+/// land this turn", CR 305.2; "you may cast it from your graveyard ... until the end of your
+/// next turn", CR 601.3): they choose to when they could play it, so there's nothing to choose
+/// as the effect is created.
+fn only_permits(e: &Effect) -> bool {
+    match e {
+        Effect::GrantPlayPermission { .. }
+        | Effect::AddPlayerEffect {
+            effect: PlayerModification::AdditionalLandPlays(_),
+            ..
+        } => true,
+        Effect::WithPlayTerms { effect, .. } | Effect::Repeat { effect, .. } => {
+            only_permits(effect)
+        }
+        _ => false,
+    }
+}
+
 /// Parses one sentence.
 pub fn parse_sentence(s: &str, b: &mut Builder) -> Option<Effect> {
     let lower = s.to_lowercase();
@@ -795,7 +813,12 @@ pub fn parse_sentence(s: &str, b: &mut Builder) -> Option<Effect> {
         // put a +1/+1 counter on ~" (Talus Paladin): two choices made separately, not one
         // choice covering both. (Permissions joined this way, "..., and you may spend
         // mana as though ...", are read as permissions elsewhere.)
-        if let Some((first, second)) = r.split_once(", and you may ") {
+        // "You may tap or untap target permanent, then you may tap or untap another target
+        // permanent" (Hidden Strings) too: declining the first leaves the second.
+        if let Some((first, second)) = r
+            .split_once(", and you may ")
+            .or_else(|| r.split_once(", then you may "))
+        {
             const PERMISSIONS: [&str; 4] = ["spend ", "play ", "cast ", "look at "];
             if !PERMISSIONS
                 .iter()
@@ -817,7 +840,7 @@ pub fn parse_sentence(s: &str, b: &mut Builder) -> Option<Effect> {
         }
         let e = parse_clause(r, b)?;
         // "You may pay {1}{G} any number of times": how many times is the choice.
-        if matches!(e, Effect::PayAnyNumberOfTimes { .. }) {
+        if matches!(e, Effect::PayAnyNumberOfTimes { .. }) || only_permits(&e) {
             return Some(e);
         }
         return Some(Effect::May {
@@ -861,6 +884,15 @@ pub fn parse_sentence(s: &str, b: &mut Builder) -> Option<Effect> {
             }
             _ => rest,
         };
+        // "... onto another target artifact. ... If ~ has no +1/+1 counters on it, convert
+        // it." (Blaster, Morale Booster): so is an object "it", after a condition about what
+        // the source is or has now ("If ~ was kicked, ... it" may be about its target).
+        if ["has ", "doesn't have ", "is ", "isn't "]
+            .iter()
+            .any(|v| l.strip_prefix("if ~ ").is_some_and(|c| c.starts_with(v)))
+        {
+            b.it = Sel::This;
+        }
         let first_new_target = b.targets.len();
         let Some(e) = parse_clause(rest, b) else {
             // Read again by the patterns as a whole ("If each opponent chose silence, ~
@@ -996,26 +1028,24 @@ pub fn parse_clause(l: &str, b: &mut Builder) -> Option<Effect> {
                     let ec =
                         super::patterns::each_other_player_of_trigger::other_than_first(&ea, c, ec);
                     // "Create two 1/1 blue Fish creature tokens and create two tapped
-                    // Treasure tokens.": each "create" is an instruction of its own (CR
-                    // 608.2c), a creation of its own, unlike one "create" naming several
-                    // kinds ("create a Food token and a Treasure token", which `parse_simple`
-                    // reads whole; `trigger_timing::creates_tokens_together`). The second
-                    // keeps a sequence of its own, so the two aren't taken for one.
-                    let creation = |e: &Effect| {
-                        matches!(
-                            e,
-                            Effect::CreateToken { .. } | Effect::CreateTokenWithPT { .. }
-                        )
-                    };
-                    if creation(&ea)
-                        && creation(&ec)
-                        && (c.starts_with("create ") || c.starts_with("you create "))
-                    {
+                    // Treasure tokens.", "put a +1/+1 counter on target creature, then put a
+                    // +1/+1 counter on each ...": each verb is an instruction of its own (CR
+                    // 608.2c), an event of its own, unlike one "create" or "put" naming
+                    // several kinds or objects ("create a Food token and a Treasure token",
+                    // which `parse_simple` reads whole; `trigger_timing::happens_together`).
+                    // The second keeps a sequence of its own, so the two aren't taken for one.
+                    let own_verb = ["create ", "you create ", "put ", "you put "]
+                        .iter()
+                        .any(|v| c.starts_with(v));
+                    let mut two = vec![ea, ec];
+                    if own_verb && crate::trigger_timing::happens_together(&two) {
+                        let ec = two.pop().expect("two instructions");
                         let mut v: Vec<Effect> = store.into_iter().collect();
-                        v.extend([ea, Effect::Seq(vec![ec])]);
+                        v.append(&mut two);
+                        v.push(Effect::Seq(vec![ec]));
                         return Some(Effect::Seq(v));
                     }
-                    return Some(Effect::seq(store.into_iter().chain([ea, ec]).collect()));
+                    return Some(Effect::seq(store.into_iter().chain(two).collect()));
                 }
             }
             b.targets.truncate(saved_targets);
@@ -1593,8 +1623,34 @@ pub fn parse_simple(l: &str, b: &mut Builder) -> Option<Effect> {
     Some(e)
 }
 
+/// Whether `l` breaks off within a list of types ("put all artifact, creature, land" of "put all
+/// artifact, creature, land, and planeswalker cards ... onto the battlefield"): "all" is followed
+/// by a plural, so no pattern understands it. The patterns that split a clause at each comma and
+/// "and" would try each such part in turn, and every way to say it.
+fn breaks_off_within_types(l: &str) -> bool {
+    const TYPES: [&str; 9] = [
+        "artifact",
+        "battle",
+        "creature",
+        "enchantment",
+        "instant",
+        "land",
+        "permanent",
+        "planeswalker",
+        "sorcery",
+    ];
+    l.rsplit_once(" all ").is_some_and(|(_, list)| {
+        list.trim_end_matches(',')
+            .split(", ")
+            .all(|t| TYPES.contains(&t))
+    })
+}
+
 fn parse_simple_clause(l: &str, b: &mut Builder) -> Option<Effect> {
     let l = end(l);
+    if breaks_off_within_types(l) {
+        return None;
+    }
     type P = fn(&str, &mut Builder) -> Option<Effect>;
     const PATTERNS: &[P] = &[
         p_damage,

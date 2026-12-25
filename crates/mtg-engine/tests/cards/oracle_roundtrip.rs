@@ -284,6 +284,30 @@ fn a_change_instead_of_another_that_lasts_for_good_mismatches() {
     assert!(!check_card(&def).pass);
 }
 
+/// No Witnesses: "Each player who controls the most creatures investigates.": one creature at
+/// least, and the most creatures, not the most of something else.
+#[test]
+fn the_most_with_none_or_of_something_else_mismatches() {
+    assert_round_trips("No Witnesses");
+    let def: CardDef = (*card("No Witnesses")).clone();
+    let ability = serde_json::to_string(&*def.faces[0].chars.abilities[0]).unwrap();
+    let most = r#"{"OverPlayers":["Max","Any",{"Count":{"And":[{"Type":"Creature"},{"ControlledBy":"Iterated"}]}}]}"#;
+    let changes = [
+        (
+            format!(r#"{{"Max":[{{"Const":1}},{most}]}}"#),
+            most.to_string(),
+        ),
+        (most.to_string(), most.replace("Creature", "Land")),
+    ];
+    for (from, to) in changes {
+        assert_eq!(ability.matches(&from).count(), 1, "{from}");
+        let mut def = def.clone();
+        let changed = serde_json::from_str(&ability.replace(&from, &to)).unwrap();
+        def.faces[0].chars.abilities[0] = Arc::new(changed);
+        assert!(!check_card(&def).pass, "{to}");
+    }
+}
+
 // --- Regression: passing cards keep passing ----------------------------------------
 
 #[test]

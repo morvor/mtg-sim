@@ -13,6 +13,7 @@
 
 use crate::ability::*;
 use crate::casting::{CastOption, Illegal};
+use crate::cost_choices::Announcing;
 use crate::decision::{Action, SpecialAction};
 use crate::eval::Ctx;
 use crate::events::Event;
@@ -143,9 +144,10 @@ pub trait KeywordRules: Sync + Send {
         vec![]
     }
     /// Choices that casting `spell` with `method` calls for as it's proposed (CR 601.2b),
-    /// e.g. the permanent to sacrifice for emerge (CR 702.119c), adding any costs they
+    /// e.g. the unblocked attacker to return for sneak (CR 702.190a), adding any costs they
     /// entail to `extra` (paid with the rest of the total cost, CR 601.2h). Called once
-    /// per keyword kind the spell has, after its optional additional costs are announced.
+    /// per keyword kind the spell has, after its optional additional costs are announced. (See
+    /// [`Self::permanent_to_choose`] too.)
     fn announce(
         &self,
         g: &mut Game,
@@ -157,28 +159,35 @@ pub trait KeywordRules: Sync + Send {
     ) -> Result<(), Illegal> {
         Ok(())
     }
+    /// The permanent the controller of `card` chooses as they choose to cast it for the keyword
+    /// `kw` it has (CR 601.2b), which is sacrificed or tapped as the total cost is paid and takes
+    /// something off it: emerge, offering, harmonize ([`chosen_permanent`]). `None` for other
+    /// keywords.
+    fn permanent_to_choose(
+        &self,
+        g: &Game,
+        p: PlayerId,
+        card: ObjectId,
+        kw: &Keyword,
+    ) -> Option<chosen_permanent::Choice> {
+        None
+    }
     /// Choices announced as `spell` is proposed (CR 601.2b) that are recorded by name in
     /// its `CastInfo::paid` (`paid`), such as promising a gift to an opponent
     /// (CR 702.174a, 702.174k). Called once per keyword kind the spell has, after its
-    /// optional additional costs are announced.
+    /// optional additional costs (`extra`) are announced.
     fn announce_choices(
         &self,
         g: &mut Game,
-        p: PlayerId,
-        spell: ObjectId,
+        spell: &Announcing<'_>,
         kw: &Keyword,
+        extra: &Cost,
         paid: &mut Vec<SmolStr>,
     ) {
     }
     /// Adjust the targets/effect of a spell being cast.
     fn adjust_spell_body(&self, g: &Game, spell: ObjectId, kw: &Keyword, body: Body) -> Body {
         body
-    }
-    /// The targets `card` has as a spell because it's cast as `opt` says, which its text
-    /// doesn't have otherwise (a mutating creature spell's, CR 702.140a): it can be cast that
-    /// way only if there are some (CR 601.2c).
-    fn added_targets(&self, g: &Game, card: ObjectId, opt: &CastOption) -> Vec<TargetSpec> {
-        vec![]
     }
     /// A text-changing effect (CR 612) this keyword makes on the spell `spell` that has
     /// it, cast paying the costs named `paid` (`CastInfo::paid`), applied to its
@@ -261,22 +270,33 @@ pub trait KeywordRules: Sync + Send {
     /// goes (`new` is the card there, e.g. in exile after
     /// [`KeywordRules::resolved_destination`] sent it there), e.g. rebound's delayed
     /// triggered ability (CR 702.88a). Called once per keyword kind the spell had as it
-    /// last existed on the stack.
+    /// last existed on the stack; for a keyword that replaces its being put into a graveyard
+    /// ([`KeywordRules::resolved_destination_replaces`]), only if that's the effect applied.
     fn after_spell_resolved(&self, g: &mut Game, spell: ObjectId, kw: &Keyword, new: ObjectId) {}
-    /// Where a resolved instant/sorcery goes because of something other than its keywords
-    /// (an effect that applies to that spell: "exile that spell instead of putting it into
-    /// your graveyard as it resolves"). Called for every registered implementation, after
-    /// the keywords' [`KeywordRules::resolved_destination`].
-    fn global_resolved_destination(
+    /// Where each effect applying to a resolved instant or sorcery spell other than its own
+    /// keywords' sends it ("exile that spell instead of putting it into your graveyard as it
+    /// resolves"), with a description of that effect. Called for every registered
+    /// implementation. The spell's controller chooses among these and the other effects that
+    /// replace its being put into a graveyard (CR 616.1; [`resolved_destinations`]).
+    fn global_resolved_destinations(
         &self,
         g: &Game,
         spell: ObjectId,
-    ) -> Option<(Zone, LibraryPosition)> {
-        None
+    ) -> Vec<((Zone, LibraryPosition), String)> {
+        vec![]
     }
-    /// After any instant or sorcery spell resolved and was put where it goes (`new`).
-    /// Called for every registered implementation.
-    fn global_after_spell_resolved(&self, g: &mut Game, spell: ObjectId, new: ObjectId) {}
+    /// After an instant or sorcery spell resolved and was put (`new`) where the `which`th of
+    /// this implementation's [`KeywordRules::global_resolved_destinations`] sent it: what else
+    /// that effect does ("If you do, return it to your hand at the beginning of the next end
+    /// step.").
+    fn global_after_spell_resolved(
+        &self,
+        g: &mut Game,
+        spell: ObjectId,
+        which: usize,
+        new: ObjectId,
+    ) {
+    }
     /// After a permanent spell with this keyword resolves (`new` is the permanent).
     fn after_permanent_resolves(&self, g: &mut Game, spell: ObjectId, new: ObjectId, kw: &Keyword) {
     }
@@ -566,9 +586,8 @@ pub trait KeywordRules: Sync + Send {
     }
     /// Once the total cost of `spell` is locked in (CR 601.2f), ways this keyword lets its
     /// controller pay part of it other than with mana, performed as the total cost is paid
-    /// (CR 601.2h): e.g. tapping creatures for convoke (CR 702.51a–b), or sacrificing the
-    /// permanent offered for offering, which reduces the mana to pay by its mana cost
-    /// (CR 702.48a–c). Takes what was paid out of `cost`.
+    /// (CR 601.2h): e.g. tapping creatures for convoke (CR 702.51a–b). Takes what was paid
+    /// out of `cost`.
     fn pay_mana_otherwise(
         &self,
         g: &mut Game,
@@ -694,6 +713,16 @@ pub fn derived(kw: &Keyword) -> Vec<Ability> {
 }
 
 pub fn cast_options(g: &Game, p: PlayerId, card: ObjectId) -> Vec<CastOption> {
+    let mut out = cast_options_as_it_is(g, p, card);
+    // Cast as another face or half, with the keywords it has with that face's
+    // characteristics (CR 601.3e), or as a prototyped spell (CR 719.3a).
+    crate::cast_faces::extend_cast_options(g, p, card, &mut out);
+    out
+}
+
+/// The ways that marks on `card` (a plotted or foretold card) and the keywords it has, or
+/// would have as it's cast, offer to cast it with the characteristics it has.
+pub fn cast_options_as_it_is(g: &Game, p: PlayerId, card: ObjectId) -> Vec<CastOption> {
     let mut out: Vec<CastOption> = registry()
         .iter()
         .flat_map(|r| r.global_cast_options(g, p, card))
@@ -710,30 +739,7 @@ pub fn cast_options(g: &Game, p: PlayerId, card: ObjectId) -> Vec<CastOption> {
             kws.push(k);
         }
     }
-    for kw in &kws {
-        for r in impls_for(kw.kind) {
-            out.extend(r.cast_options(g, p, card, kw));
-        }
-    }
-    // The back face of a modal double-faced card is cast with its own characteristics
-    // (CR 712.8b, 601.3e): keywords static abilities give spells with those
-    // characteristics as they're cast offer ways to cast it as that face (Henzie "Toolbox"
-    // Torre's ruling, 2022-04-29: "If the back face of a modal double-faced card is a
-    // creature with mana value 4 or greater, you may cast it using the blitz ability
-    // granted by Henzie.").
-    if crate::casting::castable_faces(g, card).contains(&crate::object::FaceState::Back) {
-        let back = g.face_characteristics(card, crate::object::FaceState::Back);
-        for kw in crate::next_spell::cast_grant_keywords_as(g, p, card, &back) {
-            for r in impls_for(kw.kind) {
-                for mut o in r.cast_options(g, p, card, &kw) {
-                    if o.face == crate::object::FaceState::Front {
-                        o.face = crate::object::FaceState::Back;
-                        out.push(o);
-                    }
-                }
-            }
-        }
-    }
+    out.extend(keyword_cast_options(g, p, card, &kws));
     out
 }
 
@@ -834,39 +840,34 @@ pub fn optional_costs(g: &Game, spell: ObjectId) -> Vec<(SmolStr, Cost, bool)> {
     out
 }
 
-/// See [`KeywordRules::announce`].
+/// See [`KeywordRules::announce`] and [`KeywordRules::permanent_to_choose`]. (`paid`: the names
+/// of the additional costs announced for the spell, `extra`.)
 pub fn announce(
     g: &mut Game,
-    p: PlayerId,
-    spell: ObjectId,
-    opt: &CastOption,
+    spell: &Announcing<'_>,
+    paid: &[SmolStr],
     extra: &mut Cost,
 ) -> Result<(), Illegal> {
-    let kws = distinct_kinds_cast_with(&g.obj(spell).chars, opt);
+    let kws = distinct_kinds_cast_with(&g.obj(spell.id).chars, spell.opt);
     for kw in &kws {
         for r in impls_for(kw.kind) {
-            r.announce(g, p, spell, kw, &opt.method, extra)?;
+            r.announce(g, spell.p, spell.id, kw, &spell.opt.method, extra)?;
         }
     }
-    Ok(())
+    chosen_permanent::announce(g, spell, extra, paid)
 }
 
 /// See [`KeywordRules::announce_choices`].
-pub fn announce_choices(g: &mut Game, p: PlayerId, spell: ObjectId, paid: &mut Vec<SmolStr>) {
-    for kw in &distinct_kinds(&g.obj(spell).chars) {
+pub fn announce_choices(
+    g: &mut Game,
+    spell: &Announcing<'_>,
+    extra: &Cost,
+    paid: &mut Vec<SmolStr>,
+) {
+    for kw in &distinct_kinds(&g.obj(spell.id).chars) {
         for r in impls_for(kw.kind) {
-            r.announce_choices(g, p, spell, kw, paid);
+            r.announce_choices(g, spell, kw, extra, paid);
         }
-    }
-}
-
-/// See [`KeywordRules::added_targets`].
-pub fn added_targets(g: &Game, card: ObjectId, opt: &CastOption) -> Vec<TargetSpec> {
-    match opt.method {
-        CastMethod::Keyword(k) => impls_for(k)
-            .flat_map(|r| r.added_targets(g, card, opt))
-            .collect(),
-        _ => vec![],
     }
 }
 
@@ -947,7 +948,8 @@ pub fn cost_changing_keywords(
 
 /// The reductions the keywords of `card` make to its total cost `cost` as it's cast with
 /// `opt` (see [`KeywordRules::cost_reduction`]): each instance's (undaunted, CR 702.125c),
-/// but of the keyword whose cost it's cast for only the instance's with that cost.
+/// but of the keyword whose cost it's cast for only the instance's with that cost; those of
+/// the permanent it has chosen for emerge, offering or harmonize included.
 pub fn cost_reductions(
     g: &Game,
     p: PlayerId,
@@ -965,6 +967,7 @@ pub fn cost_reductions(
             r.cost_reduction(g, p, card, kw, &opt.method, cost, x);
         }
     }
+    chosen_permanent::reduce(g, p, card, chars, opt, cost);
 }
 
 /// See [`KeywordRules::global_spell_cost`].
@@ -974,73 +977,26 @@ pub fn global_spell_cost(g: &Game, p: PlayerId, card: ObjectId, cost: &mut Cost)
     }
 }
 
-pub fn resolved_destination(g: &Game, spell: ObjectId) -> Option<(Zone, LibraryPosition)> {
-    resolved_destination_by(g, spell).map(|(d, _)| d)
+/// What sent a resolved instant or sorcery spell elsewhere instead of its being put into its
+/// owner's graveyard: the one of the effects that replace that its controller chose (CR
+/// 616.1), so only what follows from it happens.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SentBy {
+    /// It was cast as an Adventure or an Omen (CR 716.3d, 721.3d).
+    Inset,
+    /// A keyword it has (rebound, buyback).
+    Keyword(KeywordKind),
+    /// An effect applying to it: which implementation's, and which of those
+    /// ([`KeywordRules::global_resolved_destinations`]).
+    Effect(usize, usize),
 }
 
-/// Like [`resolved_destination`], with a description of the replacement effect that
-/// sends the spell there, if it is one (see [`KeywordRules::resolved_destination_replaces`];
-/// effects applying to the spell, [`KeywordRules::global_resolved_destination`], are).
-pub fn resolved_destination_by(
-    g: &Game,
-    spell: ObjectId,
-) -> Option<((Zone, LibraryPosition), Option<String>)> {
-    let kws: Vec<Keyword> = g.obj(spell).chars.keywords().cloned().collect();
-    for kw in &kws {
-        for r in impls_for(kw.kind) {
-            if let Some(d) = r.resolved_destination(g, spell, kw) {
-                let label = r.resolved_destination_replaces().then(|| {
-                    format!(
-                        "{}: {} instead",
-                        kw.kind.name(),
-                        crate::prompts::moved_to(d.0)
-                    )
-                });
-                return Some((d, label));
-            }
-        }
-    }
-    registry()
-        .iter()
-        .find_map(|r| r.global_resolved_destination(g, spell))
-        .map(|d| (d, Some(crate::prompts::moved_instead(d.0))))
-}
-
-/// The destination an effect applying to the spell gives it as it resolves
-/// ([`KeywordRules::global_resolved_destination`], e.g. Feather, the Redeemed's "exile
-/// that card instead of putting it into your graveyard"), with a description.
-pub fn global_resolved_destination(
-    g: &Game,
-    spell: ObjectId,
-) -> Option<((Zone, LibraryPosition), String)> {
-    registry()
-        .iter()
-        .find_map(|r| r.global_resolved_destination(g, spell))
-        .map(|d| (d, crate::prompts::moved_instead(d.0)))
-}
-
-/// The destination a keyword's "exile it instead of putting it anywhere else" effect gives
-/// the spell as it resolves (see [`KeywordRules::resolved_destination_anywhere_else`]),
-/// with a description.
-pub fn anywhere_else_destination(
-    g: &Game,
-    spell: ObjectId,
-) -> Option<((Zone, LibraryPosition), String)> {
-    distinct_kinds(&g.obj(spell).chars).iter().find_map(|kw| {
-        impls_for(kw.kind)
-            .filter(|r| r.resolved_destination_anywhere_else())
-            .find_map(|r| r.resolved_destination(g, spell, kw))
-            .map(|d| {
-                (
-                    d,
-                    format!(
-                        "{}: {} instead",
-                        kw.kind.name(),
-                        crate::prompts::moved_to(d.0)
-                    ),
-                )
-            })
-    })
+/// An effect that would send a resolved instant or sorcery spell to `to` instead of its being
+/// put into its owner's graveyard ([`resolved_destinations`]).
+pub struct SentTo {
+    pub to: (Zone, LibraryPosition),
+    pub by: SentBy,
+    pub label: String,
 }
 
 /// The destination the spell's own instruction gives it as it resolves ("Exile this
@@ -1060,31 +1016,36 @@ pub fn own_instruction_destination(g: &Game, spell: ObjectId) -> Option<(Zone, L
     })
 }
 
-/// Every destination keywords give the spell as it resolves (see
-/// [`resolved_destination_by`]), one per keyword (e.g. both rebound and buyback, among
-/// which the spell's controller chooses, CR 616.1); or else the one an effect applying to
-/// the spell gives it.
-pub fn resolved_destinations(
-    g: &Game,
-    spell: ObjectId,
-) -> Vec<((Zone, LibraryPosition), Option<String>)> {
-    let mut out = Vec::new();
+/// The effects that replace a resolved instant or sorcery spell's being put into its owner's
+/// graveyard ("... instead of putting it into your graveyard as it resolves", CR 614.1a), of
+/// which its controller chooses one (CR 616.1): what an Adventure or Omen spell does, its
+/// keywords (rebound, buyback), and other effects applying to it (Feather, the Redeemed's).
+/// Those that replace such a move of any card (Rest in Peace's), or any move from the stack
+/// ([`KeywordRules::resolved_destination_anywhere_else`]), apply in the replacement pipeline.
+pub fn resolved_destinations(g: &Game, spell: ObjectId) -> Vec<SentTo> {
+    let mut out: Vec<SentTo> = crate::adventure::resolved_destination(g, spell)
+        .into_iter()
+        .collect();
     for kw in &distinct_kinds(&g.obj(spell).chars) {
-        for r in impls_for(kw.kind) {
-            if let Some(d) = r.resolved_destination(g, spell, kw) {
-                let label = r.resolved_destination_replaces().then(|| {
-                    format!(
-                        "{}: {} instead",
-                        kw.kind.name(),
-                        crate::prompts::moved_to(d.0)
-                    )
-                });
-                out.push((d, label));
-            }
+        for r in impls_for(kw.kind).filter(|r| r.resolved_destination_replaces()) {
+            out.extend(r.resolved_destination(g, spell, kw).map(|to| SentTo {
+                to,
+                by: SentBy::Keyword(kw.kind),
+                label: format!(
+                    "{}: {} instead",
+                    kw.kind.name(),
+                    crate::prompts::moved_to(to.0)
+                ),
+            }));
         }
     }
-    if out.is_empty() {
-        out.extend(resolved_destination_by(g, spell));
+    for (i, r) in registry().iter().enumerate() {
+        let effects = r.global_resolved_destinations(g, spell).into_iter();
+        out.extend(effects.enumerate().map(|(k, (to, label))| SentTo {
+            to,
+            by: SentBy::Effect(i, k),
+            label,
+        }));
     }
     out
 }
@@ -1093,19 +1054,27 @@ pub fn resolved_destinations(
 pub fn permanent_resolved_destination(
     g: &Game,
     spell: ObjectId,
-) -> Option<(Zone, LibraryPosition)> {
+) -> Option<((Zone, LibraryPosition), SentBy)> {
     distinct_kinds(&g.obj(spell).chars).iter().find_map(|kw| {
-        impls_for(kw.kind).find_map(|r| r.permanent_resolved_destination(g, spell, kw))
+        impls_for(kw.kind)
+            .find_map(|r| r.permanent_resolved_destination(g, spell, kw))
+            .map(|to| (to, SentBy::Keyword(kw.kind)))
     })
 }
 
-pub fn after_spell_resolved(g: &mut Game, spell: ObjectId, new: ObjectId) {
-    for r in registry() {
-        r.global_after_spell_resolved(g, spell, new);
+/// What follows the resolved spell's having been put where it goes (`new`), sent there `by`
+/// one of its [`resolved_destinations`] if not by its own instruction or another effect.
+pub fn after_spell_resolved(g: &mut Game, spell: ObjectId, new: ObjectId, by: Option<SentBy>) {
+    match by {
+        Some(SentBy::Inset) => crate::adventure::after_resolved(g, spell, new),
+        Some(SentBy::Effect(i, k)) => registry()[i].global_after_spell_resolved(g, spell, k, new),
+        _ => {}
     }
     for kw in &distinct_kinds(&g.obj(spell).chars) {
         for r in impls_for(kw.kind) {
-            r.after_spell_resolved(g, spell, kw, new);
+            if !r.resolved_destination_replaces() || by == Some(SentBy::Keyword(kw.kind)) {
+                r.after_spell_resolved(g, spell, kw, new);
+            }
         }
     }
 }
@@ -1781,11 +1750,69 @@ pub fn payable_otherwise(
     method: &CastMethod,
     cost: &mut Cost,
 ) {
+    if let Some(c) = with_twos_as_generic(g, p, card, chars, method, cost) {
+        *cost = c;
+    }
+    pay_otherwise(g, p, card, chars, method, cost);
+}
+
+/// [`payable_otherwise`] with the halves of `cost`'s hybrid symbols as they are.
+fn pay_otherwise(
+    g: &Game,
+    p: PlayerId,
+    card: ObjectId,
+    chars: &Characteristics,
+    method: &CastMethod,
+    cost: &mut Cost,
+) {
     for kw in &distinct_kinds(chars) {
         for r in impls_for(kw.kind) {
             r.payable_otherwise(g, p, card, chars, kw, method, cost);
         }
     }
+}
+
+/// A {2/W} may be announced as {2}, which is generic mana (CR 107.4e, 601.2b): convoke,
+/// improvise, delve and assist can pay for it, whatever the colors of what's tapped. `cost`
+/// with as few of those symbols as possible announced so that it can be paid with the
+/// keywords' help; `None` if none needs to be, or if that doesn't help.
+pub(crate) fn with_twos_as_generic(
+    g: &Game,
+    p: PlayerId,
+    card: ObjectId,
+    chars: &Characteristics,
+    method: &CastMethod,
+    cost: &Cost,
+) -> Option<Cost> {
+    use crate::mana::ManaSymbol;
+    let m = cost.mana.as_ref()?;
+    let twos: Vec<usize> = (0..m.symbols.len())
+        .filter(|i| matches!(m.symbols[*i], ManaSymbol::TwoHybrid(_)))
+        .collect();
+    if twos.is_empty() {
+        return None;
+    }
+    let payable = |c: &Cost| {
+        let mut c = c.clone();
+        pay_otherwise(g, p, card, chars, method, &mut c);
+        g.can_pay_cost_optimistic(p, &c, Some(card), chars)
+    };
+    // (No card has more than five of them.)
+    let mut ways: Vec<u32> = (0..1u32 << twos.len().min(8)).collect();
+    ways.sort_by_key(|w| w.count_ones());
+    let announced = |w: u32| {
+        let mut c = cost.clone();
+        if let Some(m) = c.mana.as_mut() {
+            for (k, i) in twos.iter().enumerate() {
+                if w >> k.min(31) & 1 == 1 {
+                    m.symbols[*i] = ManaSymbol::Generic(2);
+                }
+            }
+        }
+        c
+    };
+    let c = ways.into_iter().map(announced).find(payable)?;
+    (c.mana != cost.mana).then_some(c)
 }
 
 /// How the spell on the stack was cast.
@@ -1828,6 +1855,8 @@ pub(crate) fn spend_context(
         no_mana: payment_rules::no_mana(&rules),
         only_from: payment_rules::only_from(&rules),
         cost_needs,
+        totals_needed: crate::cost_needs::totals_needed(g, p, &cost.parts, Some(spell), &ctx),
+        life_needed: crate::cost_needs::life_needed(g, p, &cost.parts, &ctx),
         ..Default::default()
     }
 }

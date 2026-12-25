@@ -50,8 +50,8 @@ rules of (the less cited section on a tie).
 | `rg-04` | 99 | 119–302 |
 | `rg-05` | 103 | 303–500 |
 | `rg-06` | 100 | 502–601 |
-| `rg-07` | 100 | 601–603 |
-| `rg-08` | 100 | 603–608 |
+| `rg-07` | 100 | 601–603. Done (rulesguru-rg07) |
+| `rg-08` | 100 | 603–608. 80 done (rulesguru-rg08); 20 not fetched yet, the site having refused further requests (HTTP 429, Dec 24) |
 | `rg-09` | 100 | 608–613. Done (rulesguru-2) |
 | `rg-10` | 90 | 613–615. Done (rulesguru-10) |
 | `rg-11` | 86 | 616–701 |

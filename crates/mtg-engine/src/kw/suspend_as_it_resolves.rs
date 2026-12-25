@@ -72,39 +72,51 @@ impl KeywordRules for SuspendAsItResolves {
         &[]
     }
 
-    fn global_resolved_destination(
+    fn global_resolved_destinations(
         &self,
         g: &Game,
         spell: ObjectId,
-    ) -> Option<(Zone, LibraryPosition)> {
-        (!markers(g, spell).is_empty()).then_some((Zone::Exile, LibraryPosition::Top))
+    ) -> Vec<((Zone, LibraryPosition), String)> {
+        let exile = crate::prompts::moved_instead(Zone::Exile);
+        let label = |(kind, n, _): (CounterKind, u32, bool)| {
+            format!("{exile} with {n} {kind} counters on it")
+        };
+        let ways = markers(g, spell).into_iter().map(label);
+        ways.map(|l| ((Zone::Exile, LibraryPosition::Top), l))
+            .collect()
     }
 
     /// The time counters it's exiled with, then suspend.
-    fn global_after_spell_resolved(&self, g: &mut Game, spell: ObjectId, new: ObjectId) {
+    fn global_after_spell_resolved(
+        &self,
+        g: &mut Game,
+        spell: ObjectId,
+        which: usize,
+        new: ObjectId,
+    ) {
         if !g.is_live(new) || g.obj(new).zone != Zone::Exile {
             return;
         }
+        let Some((kind, n, suspend)) = markers(g, spell).into_iter().nth(which) else {
+            return;
+        };
         let controller = g.obj(spell).controller;
-        for (kind, n, suspend) in markers(g, spell) {
-            g.put_counters(
-                Entity::Object(new),
-                &kind,
-                n,
-                crate::event_causes::CounterPut {
-                    source: Some(spell),
-                    by: Some(controller),
-                    origin: crate::events::CounterOrigin::Effect,
-                },
-            );
-            if suspend {
-                let mut ctx = Ctx::new(None, controller);
-                ctx.set_var(vars::IT, vec![Entity::Object(new)]);
-                let e = crate::oracle::patterns::r702_062_gains_suspend::gains_suspend(Sel::Var(
-                    vars::IT,
-                ));
-                g.exec(&e, &mut ctx);
-            }
+        g.put_counters(
+            Entity::Object(new),
+            &kind,
+            n,
+            crate::event_causes::CounterPut {
+                source: Some(spell),
+                by: Some(controller),
+                origin: crate::events::CounterOrigin::Effect,
+            },
+        );
+        if suspend {
+            let mut ctx = Ctx::new(None, controller);
+            ctx.set_var(vars::IT, vec![Entity::Object(new)]);
+            let e =
+                crate::oracle::patterns::r702_062_gains_suspend::gains_suspend(Sel::Var(vars::IT));
+            g.exec(&e, &mut ctx);
         }
     }
 }

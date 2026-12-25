@@ -169,7 +169,9 @@ fn last_mut(e: &mut Effect) -> Option<&mut Effect> {
 
 /// "If it's greater, you may pay {X}, where X is the difference." after "If [a] is less
 /// than or equal to [b], ...": otherwise, a payment of the difference (Transmute
-/// Artifact's ruling: you pay as the spell resolves).
+/// Artifact's ruling: you pay as the spell resolves). A condition of its own, not the
+/// other's opposite: with no card found, neither is true and nothing is offered (register
+/// `comparison-with-a-missing-object-is-false`).
 fn if_greater_pay_difference(l: &str, prev: &mut Effect, _b: &mut Builder) -> bool {
     if end(l) != "if it's greater, you may pay {x}, where x is the difference" {
         return false;
@@ -195,15 +197,19 @@ fn if_greater_pay_difference(l: &str, prev: &mut Effect, _b: &mut Builder) -> bo
         Box::new(Value::Diff(Box::new(a.clone()), Box::new(c.clone()))),
         Box::new(Value::c(0)),
     );
-    **otherwise = Effect::Seq(vec![
-        Effect::SetX { value: diff },
-        Effect::PayOptional {
-            who: PlayerRef::You,
-            cost: Cost::mana(x),
-            then: Box::new(Effect::Noop),
-            otherwise: Box::new(Effect::Noop),
-        },
-    ]);
+    **otherwise = Effect::If {
+        cond: Condition::Compare(a.clone(), Cmp::Gt, c.clone()),
+        then: Box::new(Effect::Seq(vec![
+            Effect::SetX { value: diff },
+            Effect::PayOptional {
+                who: PlayerRef::You,
+                cost: Cost::mana(x),
+                then: Box::new(Effect::Noop),
+                otherwise: Box::new(Effect::Noop),
+            },
+        ])),
+        otherwise: Box::new(Effect::Noop),
+    };
     true
 }
 
@@ -215,7 +221,10 @@ fn difference_payment(e: &mut Effect) -> Option<&mut Effect> {
     let Effect::If { otherwise, .. } = e else {
         return None;
     };
-    match &mut **otherwise {
+    let Effect::If { then: greater, .. } = &mut **otherwise else {
+        return None;
+    };
+    match &mut **greater {
         Effect::Seq(v) => match v.as_mut_slice() {
             [Effect::SetX { .. }, p @ Effect::PayOptional { .. }] => Some(p),
             _ => None,

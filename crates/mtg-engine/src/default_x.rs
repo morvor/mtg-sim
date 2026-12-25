@@ -101,12 +101,8 @@ pub(crate) fn announceable(
 }
 
 /// Whether `n` could be announced as X for the spell `id` that `p` is casting with `opt`,
-/// with the additional costs `extra` announced so far: an optimistic check, never ruling out a
-/// value that could work. Its total cost could be paid, as when checking whether a spell can be
-/// cast ([`Game::payable_with_x`]), so also with mana that may be spent as though it were of
-/// another type, and with what convoke, improvise and delve could pay of it, which help pay the
-/// total cost determined with X (CR 702.51a, 702.126a, 702.66a; Chord of Calling's, Whir of
-/// Invention's and Logic Knot's rulings); and its targets could be chosen.
+/// with the additional costs `extra` announced so far: an optimistic check (the cost could
+/// be paid, the targets could be chosen), never ruling out a value that could work.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn spell_x_feasible(
     g: &Game,
@@ -118,8 +114,46 @@ pub(crate) fn spell_x_feasible(
     cast: &CastInfo,
     n: i64,
 ) -> bool {
-    g.payable_with_x(p, id, chars, opt, extra, n.max(0) as u32)
+    spell_x_cost_payable(g, p, id, chars, opt, extra, cast, n)
         && spell_x_targets_possible(g, p, id, cast, n)
+}
+
+/// Whether the total cost of the spell `id` with `n` as its X could be paid (an optimistic
+/// check): with mana, and with what convoke, improvise and delve could pay of it, which
+/// help pay the total cost determined with X (CR 702.51a, 702.126a, 702.66a; Chord of
+/// Calling's, Whir of Invention's and Logic Knot's rulings), as when checking whether a
+/// spell can be cast (`Game::can_begin_cast_checking`).
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn spell_x_cost_payable(
+    g: &Game,
+    p: PlayerId,
+    id: ObjectId,
+    chars: &Characteristics,
+    opt: &CastOption,
+    extra: &Cost,
+    cast: &CastInfo,
+    n: i64,
+) -> bool {
+    let mut ctx = Ctx::new(Some(id), p);
+    ctx.x = n as i32;
+    // (What the cost describes with X, "sacrifice an artifact or creature with mana value X",
+    // must match that value.)
+    ctx.x_defined = true;
+    ctx.cast = Some(cast.clone());
+    g.some_total_cost_payable(id, chars, opt, extra, &ctx)
+}
+
+/// The targets `specs` as the choices in `ctx` make them: one that's required only if a cost was
+/// paid ("If this spell was kicked, ...") is, or is no target at all (CR 601.2c).
+pub(crate) fn with_conditions(g: &Game, specs: &[TargetSpec], ctx: &Ctx) -> Vec<TargetSpec> {
+    let mut specs = specs.to_vec();
+    for s in &mut specs {
+        if s.condition.take().is_some_and(|c| !g.eval_cond(&c, ctx)) {
+            s.min = Value::Const(0);
+            s.per_player = None;
+        }
+    }
+    specs
 }
 
 /// Whether the spell `id` with `n` as its X would have enough legal targets, and modes
@@ -141,16 +175,8 @@ pub(crate) fn spell_x_targets_possible(
         return true;
     }
     let body = crate::keyword_impls::adjust_spell_body(g, id, g.spell_body(id));
-    let possible = |specs: &[TargetSpec]| {
-        let mut specs = specs.to_vec();
-        for s in &mut specs {
-            if s.condition.take().is_some_and(|c| !g.eval_cond(&c, &ctx)) {
-                s.min = Value::Const(0);
-                s.per_player = None;
-            }
-        }
-        g.targets_possible(&specs, &ctx, id)
-    };
+    let possible =
+        |specs: &[TargetSpec]| g.targets_possible(&with_conditions(g, specs, &ctx), &ctx, id);
     match &body.modal {
         None => crate::kw::choice_with_targets::with_each_type(g, &body)
             .iter()

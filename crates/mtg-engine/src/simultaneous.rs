@@ -930,6 +930,9 @@ enum Plan {
     /// Life the player gains, gained with what the other players' parts gain them: one
     /// life gain event for each player (`for_each_events`).
     GainLife { player: PlayerId, n: u32 },
+    /// Life the player loses, at the same time as what the other parts have players lose
+    /// and gain (CR 608.2e, 608.2f), as an event of its own.
+    LoseLife { player: PlayerId, n: u32 },
     /// Counters to put on objects chosen by no one, put with the other parts' counters:
     /// one event for each object, with a part for each putter (`for_each_events`).
     Counters {
@@ -964,7 +967,11 @@ impl Plan {
             Plan::Tokens { tokens, .. } => tokens.is_empty(),
             Plan::Counters { what, .. } => what.is_empty(),
             Plan::Then(plan, _) => plan.does_nothing(),
-            Plan::Search { .. } | Plan::Pay { .. } | Plan::GainLife { .. } | Plan::Exec(_) => false,
+            Plan::Search { .. }
+            | Plan::Pay { .. }
+            | Plan::GainLife { .. }
+            | Plan::LoseLife { .. }
+            | Plan::Exec(_) => false,
         }
     }
 
@@ -992,6 +999,8 @@ struct Outcome {
     created: Vec<ObjectId>,
     /// What got counters (`Plan::Counters`).
     countered: Vec<Entity>,
+    /// How much life the player lost (`Plan::LoseLife`).
+    life_lost: u32,
     sacrificed: Vec<(ObjectId, ObjectId)>,
     discarded: Vec<ObjectId>,
     /// What the permanents destroyed became (`Plan::Destroy`).
@@ -1036,9 +1045,14 @@ fn plannable(g: &Game, e: &Effect, ctx: &Ctx, p: Option<PlayerId>) -> bool {
         | Effect::Attach { .. }
         | Effect::DealDamage { .. }
         | Effect::AddCounters { .. } => true,
-        Effect::Sacrifice { who, .. } | Effect::Discard { who, .. } => {
-            g.eval_players(who, ctx).len() == 1
-        }
+        // "Each player loses life equal to the number of creatures they control" (Stronghold
+        // Discipline): the amounts are fixed, then they all lose life at the same time.
+        Effect::Sacrifice { who, .. }
+        | Effect::Discard { who, .. }
+        | Effect::LoseLife { who, .. } => g.eval_players(who, ctx).len() == 1,
+        // (A player gaining life for each of several objects or players:
+        // `for_each_events`.)
+        Effect::GainLife { who, .. } => p.is_some_and(|p| g.eval_players(who, ctx) == [p]),
         // "Each friend creates a token that's a copy of a creature they control"
         // (Zndrsplt's Judgment): the players choose in turn, then the tokens are created
         // (CR 101.4, 608.2e). "For each creature token on the battlefield, its controller
@@ -1332,11 +1346,7 @@ fn plan_effect(
             let objs: Vec<ObjectId> = g
                 .resolve_objects(what, ctx)
                 .into_iter()
-                .filter_map(|o| {
-                    let e = Entity::Object(o);
-                    let found = g.found_after_move(e, ctx);
-                    crate::zones::target_not_source_moved(ctx, what, e, found).object()
-                })
+                .flat_map(|o| g.found_to_move(what, o, ctx))
                 .collect();
             earlier.note(g, what, &objs, ctx);
             let mut moves = g.destination_moves(objs, to, ctx);
@@ -1358,11 +1368,7 @@ fn plan_effect(
             // exile (CR 101.2; The Master, Multiplied).
             let objs: Vec<ObjectId> = objs
                 .into_iter()
-                .filter_map(|o| {
-                    let e = Entity::Object(o);
-                    let found = g.found_after_move(e, ctx);
-                    crate::zones::target_not_source_moved(ctx, what, e, found).object()
-                })
+                .flat_map(|o| g.found_to_move(what, o, ctx))
                 .collect();
             let cause = crate::rule_statics::sacrifice_causes::cause_of(ctx);
             let moves = objs
@@ -1829,10 +1835,16 @@ fn plan_effect(
                 plan => Plan::Then(Box::new(plan), records.to_vec()),
             }
         }
-        Effect::LoseLife { who, n } => Plan::Exec(Effect::LoseLife {
-            who: who.clone(),
-            n: Value::Const(g.eval_value(n, ctx) as i32),
-        }),
+        Effect::LoseLife { who, n } => {
+            let k = g.eval_value(n, ctx).max(0) as u32;
+            match g.eval_players(who, ctx).as_slice() {
+                [q] => Plan::LoseLife { player: *q, n: k },
+                _ => Plan::Exec(Effect::LoseLife {
+                    who: who.clone(),
+                    n: Value::Const(k as i32),
+                }),
+            }
+        }
         // One "for each" instruction's life gain, counters and tokens: one event with the
         // other parts' (`for_each_events`).
         Effect::GainLife { who, n } => {
@@ -1849,11 +1861,8 @@ fn plan_effect(
         }
         Effect::AddCounters { what, kind, n } if !has_choice(what) => {
             let k = g.eval_value(n, ctx).max(0) as u32;
-            let what = g
-                .resolve_sel(what, ctx)
-                .into_iter()
-                .map(|t| g.found_after_move(t, ctx))
-                .collect();
+            let on = g.resolve_sel(what, ctx);
+            let what = g.found_after_moves(on, ctx);
             Plan::Counters {
                 how: crate::event_causes::CounterPut::of(ctx),
                 what,
@@ -2006,7 +2015,9 @@ fn perform_instruction(
         p.as_ref()
             .is_some_and(|p| !matches!(p, Plan::Nothing | Plan::Exec(_)))
     });
+    let objects = g.objects.len();
     let mut outcomes = perform_plans(g, &mut plans, frames, ctx);
+    crate::merge::note_left(g, objects, ctx);
     g.end_apnap_choices(round);
     let mut process_done = simultaneous_done;
     for i in 0..n {
@@ -2508,8 +2519,19 @@ fn perform_plans(
             }
         }
     }
-    for (p, n) in gains {
-        g.gain_life(p, n);
+    // Life lost: an event for each part, all of it at the same time as the life gained.
+    let mut changes: Vec<(PlayerId, i64)> = Vec::new();
+    let mut losing: Vec<usize> = Vec::new();
+    for (i, plan) in plans.iter().enumerate() {
+        if let Some(Plan::LoseLife { player, n }) = plan {
+            changes.push((*player, -i64::from(*n)));
+            losing.push(i);
+        }
+    }
+    changes.extend(gains.into_iter().map(|(p, n)| (p, i64::from(n))));
+    let changed = g.change_life_together(&changes);
+    for (i, n) in losing.into_iter().zip(changed) {
+        out[i].life_lost = n;
     }
     // Counters: one event for each object and kind, with a part for each player putting them
     // (`for_each_events`, `counters_together.rs`).
@@ -2709,6 +2731,8 @@ fn record(g: &mut Game, plan: Plan, outcome: Outcome, ctx: &mut Ctx) {
         Plan::Control(grant) => crate::control_change::record(grant.as_ref(), ctx),
         Plan::Pay { .. } => ctx.prev_happened = true,
         Plan::GainLife { .. } => {}
+        // As `Effect::LoseLife` records it.
+        Plan::LoseLife { .. } => ctx.set_prev_value(i64::from(outcome.life_lost)),
         Plan::OneMove(inner, mut part) => {
             if let Some(moved) = outcome.one_move {
                 crate::one_move::note(g, &inner, &mut part, moved, ctx);

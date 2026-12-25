@@ -98,6 +98,8 @@ pub enum From {
     EachOpponentGraveyard,
     /// "from that player's graveyard" (the player a triggered ability is about).
     TriggerPlayerGraveyard,
+    /// "from outside the game" (CR 400.11b): the cards the player owns there.
+    Outside,
 }
 
 /// A parsed permission phrase.
@@ -718,6 +720,7 @@ fn strip_from<'a>(s: &'a str, p: &mut Perm) -> Option<(From, &'a str)> {
             From::TriggerPlayerGraveyard,
         ),
         (" from any graveyard", From::AnyGraveyard),
+        (" from outside the game", From::Outside),
         (" from exile", From::Exile),
         (" from the top of your library", From::LibraryTop),
         (" from your hand", From::Hand),
@@ -1671,7 +1674,11 @@ fn each_player_effect(p: &Perm, zone: ZoneKind, ctx: &CompileContext) -> Option<
         effect: Box::new(grant),
     }];
     if p.no_hand {
-        let hand = Filter::InZone(ZoneKind::Hand);
+        // "Their hand": that of the player the restriction is checked for.
+        let hand = Filter::and(vec![
+            Filter::InZone(ZoneKind::Hand),
+            Filter::OwnedBy(PlayerRel::Iterated),
+        ]);
         v.push(Effect::AddRestriction {
             restriction: Restriction::CantCast {
                 who: PlayerFilter::Any,
@@ -2062,6 +2069,7 @@ fn class_permission_from(
             )
         }
         From::Exile => (ZoneKind::Exile, false, what),
+        From::Outside => (ZoneKind::Outside, false, what),
         From::LibraryTop => (ZoneKind::Library, true, what),
         From::Hand => (ZoneKind::Hand, false, what),
         From::Linked { owned } => {
@@ -2928,6 +2936,7 @@ fn statics(l: &str, text: &str, ctx: &CompileContext) -> Option<Vec<Ability>> {
         }
         // "If you cast a creature spell this way, it gains haste until end of turn.",
         // "When you cast an Equipment spell this way, ..." (see `played_this_way`).
+        let second = &super::permission_riders::named_by_the_permission(first, second);
         let mut extra = None;
         let (spells, lands) = (p.spells, p.lands);
         if !static_rider(second, &mut p)

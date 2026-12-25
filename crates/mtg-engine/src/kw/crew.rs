@@ -20,9 +20,11 @@
 //! * Effects that change what can be tapped for crew are static abilities named by
 //!   `StaticEffect::Custom` (see [`cant_tap_for`], [`power_bonus`], [`uses_toughness`]):
 //!   "Enchanted creature can't crew Vehicles" (CR 702.122d), "~ crews Vehicles as though
-//!   its power were 2 greater", "~ crews Vehicles using its toughness rather than its
-//!   power". The names carry the keyword they apply to, so the same statics can speak of
-//!   saddling (CR 702.171a) too.
+//!   its power were 2 greater" ([`power_multiplied`]: "... were tripled"), "~ crews
+//!   Vehicles using its toughness rather than its power". The names carry the keyword they
+//!   apply to, so the same statics can speak of saddling (CR 702.171a) and of stationing
+//!   (CR 702.184c) too. "Each creature you control crews ..." names other creatures
+//!   ([`GameRule::TappedForPowerAs`]).
 
 use super::{KeywordRegistration, KeywordRules};
 use crate::ability::*;
@@ -112,6 +114,12 @@ pub fn power_bonus(kw: KeywordKind, n: i32) -> SmolStr {
     SmolStr::new(format!("tap_total_power:{}:+{n}", kw.name()))
 }
 
+/// `StaticEffect::Custom` name: the source is tapped to pay for `kw` as though its power
+/// were `n` times what it is ("~ crews Vehicles as though his power were tripled").
+pub fn power_multiplied(kw: KeywordKind, n: i32) -> SmolStr {
+    SmolStr::new(format!("tap_total_power:{}:x{n}", kw.name()))
+}
+
 /// `StaticEffect::Custom` name: the source is tapped to pay for `kw` using its toughness
 /// rather than its power.
 pub fn uses_toughness(kw: KeywordKind) -> SmolStr {
@@ -126,24 +134,68 @@ pub fn can_be_tapped_for(g: &Game, kw: KeywordKind, creature: ObjectId) -> bool 
     })
 }
 
-/// The power `creature` counts for when tapped to pay for `kw`.
-pub fn power_for(g: &Game, kw: KeywordKind, creature: ObjectId) -> i64 {
+/// Ends the name of a static that's only about stationing Spacecraft ("~ stations
+/// Spacecraft ... as though his power were tripled"), not Planets.
+const ONLY_SPACECRAFT: &str = ":Spacecraft";
+
+/// `StaticEffect::Custom` name: the source stations Spacecraft as though its power were `n`
+/// times what it is.
+pub fn stations_spacecraft_multiplied(n: i32) -> SmolStr {
+    let name = power_multiplied(KeywordKind::Station, n);
+    SmolStr::new(format!("{name}{ONLY_SPACECRAFT}"))
+}
+
+/// The number `creature` counts for when tapped to pay for `kw` of `permanent`: its power,
+/// as it is or as it last existed on the battlefield, as its own static abilities
+/// ([`power_bonus`], [`power_multiplied`]) and [`GameRule::TappedForPowerAs`] change it, in
+/// timestamp order (CR 613.11). With [`uses_toughness`] it's its toughness, which isn't its
+/// power, so the others don't change it (`toughness-rather-than-power-as-though-greater`).
+/// Its own abilities' effects end as it leaves the battlefield (CR 604.2;
+/// `stationing-creatures-own-ability-ends-as-it-leaves`).
+pub fn power_for(
+    g: &Game,
+    kw: KeywordKind,
+    creature: ObjectId,
+    permanent: Option<ObjectId>,
+) -> i64 {
     let o = g.obj(creature);
-    let toughness = uses_toughness(kw);
-    let prefix = format!("tap_total_power:{}:+", kw.name());
-    let mut base = o.power() as i64;
-    let mut bonus = 0i64;
-    for (src, _, name) in &g.statics.customs {
-        if *src != creature {
-            continue;
-        }
-        if *name == toughness {
-            base = o.toughness() as i64;
-        } else if let Some(n) = name.strip_prefix(prefix.as_str()) {
-            bonus += n.parse::<i64>().unwrap_or(0);
+    let own = g.statics.customs.iter();
+    let mut names: Vec<(Timestamp, SmolStr)> = own
+        .filter(|(src, ..)| *src == creature)
+        .map(|(_, _, name)| (o.timestamp, name.clone()))
+        .collect();
+    for r in crate::game_rules::active(g) {
+        if let GameRule::TappedForPowerAs { who, how } = &r.rule {
+            if g.matches(creature, who, &r.ctx()) {
+                let ts = g.obj(r.source).timestamp;
+                names.extend(how.iter().map(|n| (ts, n.clone())));
+            }
         }
     }
-    base + bonus
+    names.sort_by_key(|(ts, _)| *ts);
+    let spacecraft = permanent.is_some_and(|p| g.obj(p).chars.has_subtype("Spacecraft"));
+    let prefix = format!("tap_total_power:{}:", kw.name());
+    let hows: Vec<&str> = names
+        .iter()
+        .filter_map(|(_, n)| match n.strip_suffix(ONLY_SPACECRAFT) {
+            Some(n) if spacecraft => Some(n),
+            Some(_) => None,
+            None => Some(n.as_str()),
+        })
+        .filter_map(|n| n.strip_prefix(prefix.as_str()))
+        .collect();
+    if hows.contains(&"toughness") {
+        return o.toughness() as i64;
+    }
+    hows.iter().fold(o.power() as i64, |n, how| {
+        if let Some(k) = how.strip_prefix('+').and_then(|k| k.parse::<i64>().ok()) {
+            n + k
+        } else if let Some(k) = how.strip_prefix('x').and_then(|k| k.parse::<i64>().ok()) {
+            n * k
+        } else {
+            n
+        }
+    })
 }
 
 /// Creatures `p` could tap to pay a total-power cost for `kw` with `filter`.
@@ -160,22 +212,37 @@ fn candidates(g: &Game, p: PlayerId, filter: &Filter, kw: KeywordKind, ctx: &Ctx
         .collect()
 }
 
+/// The creatures `p` could tap to pay a total-power cost for `kw`, each with the power it
+/// counts for, if that's any.
+pub(crate) fn with_power(
+    g: &Game,
+    p: PlayerId,
+    src: Option<ObjectId>,
+    filter: &Filter,
+    kw: KeywordKind,
+    ctx: &Ctx,
+) -> Vec<(ObjectId, i64)> {
+    let mut all = candidates(g, p, filter, kw, ctx)
+        .into_iter()
+        .map(|c| (c, power_for(g, kw, c, src)))
+        .collect::<Vec<_>>();
+    all.retain(|(_, power)| *power > 0);
+    all
+}
+
 /// Whether `p` could pay "tap any number of [filter] with total power N or greater".
 pub fn total_power_payable(
     g: &Game,
     p: PlayerId,
-    _src: Option<ObjectId>,
+    src: Option<ObjectId>,
     filter: &Filter,
     power: &Value,
     kw: KeywordKind,
     ctx: &Ctx,
 ) -> bool {
     let need = g.eval_value(power, ctx);
-    let available: i64 = candidates(g, p, filter, kw, ctx)
-        .into_iter()
-        .map(|c| power_for(g, kw, c).max(0))
-        .sum();
-    available >= need
+    let available = with_power(g, p, src, filter, kw, ctx);
+    available.iter().map(|(_, power)| power).sum::<i64>() >= need
 }
 
 /// Pays "tap any number of [filter] with total power N or greater": the player chooses
@@ -192,11 +259,12 @@ pub fn pay_total_power(
 ) -> Result<Vec<ObjectId>, Illegal> {
     let need = g.eval_value(power, ctx);
     let cands = candidates(g, p, filter, kw, ctx);
-    let total = |g: &Game, v: &[ObjectId]| -> i64 { v.iter().map(|c| power_for(g, kw, *c)).sum() };
+    let total =
+        |g: &Game, v: &[ObjectId]| -> i64 { v.iter().map(|c| power_for(g, kw, *c, src)).sum() };
     // The most powerful ones until the total is reached: no fewer can have it.
     let mut fewest = Vec::new();
     let mut by_power = cands.clone();
-    by_power.sort_by_key(|c| std::cmp::Reverse(power_for(g, kw, *c)));
+    by_power.sort_by_key(|c| std::cmp::Reverse(power_for(g, kw, *c, src)));
     for c in by_power {
         if total(g, &fewest) >= need {
             break;

@@ -30,7 +30,8 @@ impl KeywordRules for OtherThanAttached {
             OTHER_THAN_ATTACHED => {}
             OTHER_THAN_ATTACHED_AND_DAMAGED => {
                 let damaged = ctx.event.as_ref().and_then(|e| e.object);
-                if damaged.is_some_and(|d| d == id || g.current(d) == id) {
+                // (One that left and came back is another creature, CR 400.7.)
+                if damaged == Some(id) {
                     return Some(false);
                 }
             }

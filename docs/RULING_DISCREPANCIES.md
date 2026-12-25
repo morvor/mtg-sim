@@ -220,6 +220,16 @@ no clear explanation goes to the coordinator as a conflict case first.
 - Engine: reveals cards for each target until a nonland card, deals that card's mana value in damage and puts the revealed cards on the bottom of the library, one target at a time.
 - Recorded: exemption `docs/rulings-exemptions/research-settled-2.tsv` ("exile the top card of your library, then Soulfire Eruption deals damage to that target"; the parts that agree stay cited); register `ruling-contradicting-oracle-gives-way`, `per-object-actions-in-given-order`; tests `tests/cards/c4_reveal_until.rs` (`kaboom_reveals_and_deals_damage_for_each_target`), `tests/rulings/per_object_order.rs` (`kaboom_the_caster_chooses_the_next_target_as_it_resolves`).
 
+### Q, Stacking the Deck: two rulings on casting "without paying its mana cost" for a copy whose cost is paid
+- Kind: template error
+- Status: open for review
+- Ruling, Q, Stacking the Deck (2026-10-07): "If the card has {X} in its mana cost, you must choose 0 as the value of X when casting it without paying its mana cost."
+- Ruling, Q, Stacking the Deck (2026-10-07): "If you cast a spell "without paying its mana cost," you can't pay any alternative costs. You can, however, pay additional costs, such as kicker costs. If the spell has any mandatory additional costs, you must pay those."
+- Conflicts with: the card's Oracle text, which has no "without paying its mana cost": "That nonland card gains "Exile a card from your hand: Create a copy of this card. You may cast the copy. Activate only during your turn and only if this card is exiled."" A spell an effect lets a player cast is cast for its costs unless the effect says otherwise (CR 601.2f, 601.2h, 118.9), so the copy's mana cost is paid, X is chosen freely, and an alternative cost may be chosen.
+- Evidence: both sentences are the general notes on casting a spell without paying its mana cost, each true of a spell cast that way, and neither says that Q's copy is one. The Star Trek release notes (https://magic.wizards.com/en/news/feature/star-trek-release-notes, last modified Nov 4, 2026; read Dec 25) list only the card's other two rulings (when the copy is cast, and declining to cast it) under it, not these. TCGplayer's article on the card in Commander has the copy's mana cost paid too (seen in search results only, Dec 25). Found in work item cards7-libraries.
+- Engine: the copy is cast for its mana cost, with the mana abilities its controller activates as the ability resolves (CR 608.2g); with no mana it isn't cast; Blaze's X is what's paid for.
+- Recorded: no exemption: both texts are cited on spells cast without paying their mana costs; register `ruling-contradicting-oracle-gives-way`; tests `tests/cards/libraries_7.rs` (`q_stacking_the_deck_the_copy_has_to_be_paid_for`, `kuroki_casts_a_spell_from_the_hand_of_an_opponent_who_draws_four`).
+
 ## Copying errors
 
 ### Run Out of Town: "controller" for "owner"

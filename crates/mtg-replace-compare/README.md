@@ -110,14 +110,18 @@ simultaneous event compared as one step, what's done instead of part of it inclu
    entered as Essence of the Wild: the reference has the game as the event was proposed),
    when the event is a keyword action our pipeline replaces as such, when damage is dealt
    as though its source had wither or infect (Everlasting Torment, Phyrexian Unlife: the
-   reference goes by the source's keywords), or in a game in which teams share a life total
-   (CR 810.9). Since user-decisions-dec23-d such a game's groups are compared if all they do
-   is put counters and deal damage that changes no player's life (to creatures, or with
-   infect), and no effect is about opponents (to the reference a teammate is one). An effect
-   that existed, isn't translated and wasn't offered is left out, and the group is compared
-   (or trivial): if our engine should have offered it, neither side shows that. Since the
-   review of replace-ref-update the summary counts those groups and names the effects (each
-   group with `MTG_REPLACE_COMPARE_DEBUG=1`). In the log of the engine's tests then, about 60
+   reference goes by the source's keywords), when "if an effect would put one or more
+   counters" applies to a cost's, damage's or turn-based action's counters because another
+   effect changed how many (Doubling Season after Pir, CR 614.16: not in the reference until
+   `docs/agents/items/replace-ref-614-16.md` is done), or in a game in which teams share a
+   life total (CR 810.9). Since user-decisions-dec23-d such a game's groups are compared if
+   all they do is put counters and deal damage that changes no player's life (to creatures,
+   or with infect), and no effect is about opponents (to the reference a teammate is one).
+   An effect that existed, isn't translated and wasn't offered is left out, and the group is
+   compared (or trivial): if our engine should have offered it, neither side shows that.
+   Since the review of replace-ref-update the summary counts those groups and names the
+   effects (each group with `MTG_REPLACE_COMPARE_DEBUG=1`). In the log of the engine's tests
+   then, about 60
    compared groups and 2,300 trivial ones had one; where the effect was about the group's
    kind of event, the test was one of the effect's own card and checks that it doesn't
    apply.
@@ -187,10 +191,9 @@ simultaneous event compared as one step, what's done instead of part of it inclu
    a land enters tapped in either order in ours too),
    `prevented-this-way-once-per-instance` (no longer: the reference reads it the same since
    replace-ref-update, its reading 26); added by replace-ref-update:
-   `entries-worked-out-before-anything-moves`, for Land Equilibrium applied after Heart of
-   Yavimaya's own effect with nothing else moving, where the reference, its reading 12,
-   still counts the Forest and ours has sacrificed it, and the count falls short only
-   without that Forest; added by the review of research-settled-1's point 2: a permanent
+   `entries-worked-out-before-anything-moves` (no longer: since engine-fixes-dec24-1 our
+   engine counts the Forest that will be sacrificed for Heart of Yavimaya for Land
+   Equilibrium too, as the reference's reading 12 does); added by the review of research-settled-1's point 2: a permanent
    spell another player gained control of (`ObjSnap::taken`), which ours leaves with that
    player when Gather Specimens or its own text would have it enter under someone else's
    control, and the reference, which is told only who would control it, doesn't,

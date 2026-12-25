@@ -232,8 +232,11 @@ fn searched_for(texts: &[String]) -> Option<Types> {
             let rest = &t[i + m.len()..];
             let end = rest.find(" card")?;
             let after = rest[end + 5..].trim_start_matches('s');
+            // ("... an Island card, a Swamp card, and a Mountain card" looks for three.)
+            let more = after.starts_with(", a ") || after.starts_with(", an ");
             if !(after.starts_with(',') || after.starts_with('.') || after.starts_with(" and put"))
                 || after.contains("another")
+                || more
             {
                 return None;
             }
@@ -537,6 +540,11 @@ mod tests {
             t("Search your library for a creature card with mana value 2, reveal it.").is_none()
         );
         assert!(t("Search your library for a Goblin card, reveal it.").is_none());
+        assert!(t(
+            "Search your library for an Island card, a Swamp card, and a Mountain card. Reveal \
+                   those cards, put them into your hand, then shuffle."
+        )
+        .is_none());
         // Two abilities described by one reminder text.
         assert!(t(
             "Plainscycling {2}, islandcycling {2} ({2}, Discard this card: Search your \

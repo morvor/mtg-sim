@@ -235,6 +235,7 @@ impl Renderer<'_> {
             Effect::RevealHand { who } => {
                 let p = self.possessive_for(who);
                 self.revealed_hand = true;
+                self.revealed_hand_of = Some(format!("{who:?}"));
                 (who.clone(), format!("reveal {p} hand"), false)
             }
             // "Each opponent sacrifices a creature for each card discarded this way",
@@ -530,6 +531,9 @@ impl Renderer<'_> {
         if let Some(s) = self.procedure_effect(e) {
             return s;
         }
+        if let Some(s) = self.libraries7_effect(e) {
+            return s;
+        }
         // Instructions worded as a whole (`effect_terms.rs`, `more_terms.rs`).
         if let Some(s) = self.effect_terms(e) {
             return s;
@@ -634,33 +638,6 @@ impl Renderer<'_> {
                 then,
                 otherwise,
             } => self.if_effect(cond, then, otherwise),
-            // "You may play an additional land this turn": the permission is the choice
-            // (playing a land is optional anyway, CR 305.1), so the "may" is said once.
-            Effect::May { who, effect }
-                if same_player(who, &PlayerRef::You)
-                    && matches!(
-                        effect.as_ref(),
-                        Effect::AddPlayerEffect {
-                            who: PlayerRef::You,
-                            effect: PlayerModification::AdditionalLandPlays(_),
-                            duration: Duration::ThisTurn,
-                        }
-                    ) =>
-            {
-                self.effect(effect)
-            }
-            // "When ~ dies, you may cast it from your graveyard ...": a permission to cast
-            // is a choice already (CR 601.1a, 608.2d), so the "may" is said once.
-            Effect::May { who, effect }
-                if same_player(who, &PlayerRef::You)
-                    && matches!(
-                        effect.as_ref(),
-                        Effect::WithPlayTerms { effect: g, .. }
-                            if matches!(g.as_ref(), Effect::GrantPlayPermission { who: PlayerRef::You, .. })
-                    ) =>
-            {
-                self.effect(effect)
-            }
             // "You may repeat this process any number of times." (CR 608.2c): each time
             // it's done, you may again.
             Effect::May {
@@ -859,6 +836,24 @@ impl Renderer<'_> {
                                 "{{alt:for each {s}, {inner}|each {one} gets {rest}}}"
                             );
                         }
+                    }
+                }
+                // "Up to two target creatures you control each deal damage equal to their
+                // power to target creature an opponent controls." (Each its own power, not
+                // that of all of them.)
+                if let (
+                    Sel::Target(_) | Sel::Union(_),
+                    Effect::DealDamage {
+                        source: Sel::Var(v),
+                        amount,
+                        ..
+                    },
+                ) = (sel, effect.as_ref())
+                {
+                    let own = v == var && !names_a_target_of(amount, sel);
+                    if let (true, Some(rest)) = (own, inner.strip_prefix("it deals ")) {
+                        let who = s.strip_prefix("of ").unwrap_or(&s);
+                        return format!("{{alt:for each {s}, {inner}|{who} each deals {rest}}}");
                     }
                 }
                 format!("for each {s}, {inner}")
@@ -1158,7 +1153,13 @@ impl Renderer<'_> {
                 // the subject again before a later instruction (the comparison reads the
                 // subject into each clause of the card's sentence).
                 let inner = super::pairs6_terms::subject_again(inner.trim(), &w);
-                let s = format!("{w} {}", third_person(inner.trim()));
+                // "At the beginning of the next end step, that player draws a card."
+                let s = match inner.trim().split_once(", ") {
+                    Some((when, does)) if when.starts_with("at the beginning of ") => {
+                        format!("{when}, {w} {}", third_person(does))
+                    }
+                    _ => format!("{w} {}", third_person(inner.trim())),
+                };
                 if self.in_as_player {
                     s
                 } else {
@@ -1175,7 +1176,7 @@ impl Renderer<'_> {
                 // permanent": a choice made once for each (what's counted is named
                 // before the instruction that's repeated).
                 if matches!(effect.as_ref(), Effect::PayOptional { .. })
-                    && matches!(times, Value::Count(_))
+                    && matches!(times, Value::Count(_) | Value::CountSel(_))
                 {
                     let v = self.value(times);
                     if let Some(rest) = v.strip_prefix("the number of ") {
@@ -1478,6 +1479,15 @@ impl Renderer<'_> {
                 self.var_defs.push((*var, Sel::This, false));
                 String::new()
             }
+            // (The same where "it" is the source: "Return ~ to the battlefield. Then you may
+            // attach an Equipment you control to him.")
+            Effect::Store {
+                sel: Sel::Var(vars::IT),
+                var,
+            } if self.it_is_me => {
+                self.var_defs.push((*var, Sel::This, false));
+                String::new()
+            }
             // "The other exiled cards" (`one_off_sel`): bookkeeping.
             Effect::Store { var, .. }
                 if *var == crate::oracle::patterns::exile_with_auras_noted_counters::OTHER_EXILED =>
@@ -1527,8 +1537,8 @@ impl Renderer<'_> {
                         }
                     }
                     // "Target opponent reveals their hand. You choose a nonland card from
-                    // it."
-                    if self.revealed_hand {
+                    // it." (That player's, not another one's.)
+                    if self.revealed_hand && self.in_revealed_hand(sel) {
                         if let Some(i) = s.find(" in ") {
                             if s.ends_with(" hand") || s.ends_with(" hands") {
                                 s = super::graveyard_this_way::from_the_hand(&s[..i]);
@@ -2238,7 +2248,12 @@ impl Renderer<'_> {
                 let f = self.sel(from, Case::Obj);
                 let inner = self.effect(then);
                 let k = crate::ability::CHOSEN_COUNTER_KIND;
+                // "Put another counter of that kind on it."
                 let inner = inner
+                    .replace(
+                        &format!("put a {k} counter "),
+                        "put {alt:a|another|an additional} counter of that kind ",
+                    )
                     .replace(&format!("{k} counters"), "counters of that kind")
                     .replace(&format!("{k} counter"), "counter of that kind");
                 format!("choose a counter on {f}. {inner}")
@@ -2456,6 +2471,9 @@ impl Renderer<'_> {
                 {
                     if matches!(s.as_ref(), Sel::Var(v) if *v == vars::CREATED) {
                         return "{alt:it is|they are|the tokens are|those tokens are|the token is|that token is} goaded {opt:for the rest of the game}".into();
+                    }
+                    if matches!(s.as_ref(), Sel::Var(vars::IT)) {
+                        return "{alt:it is|they are} goaded {opt:for the rest of the game}".into();
                     }
                 }
                 let r = self.restriction(restriction);
@@ -2717,7 +2735,7 @@ impl Renderer<'_> {
                 if let (Sel::Matching(u, f), Value::Const(1), false, false, PlayerRef::You) =
                     (of, count, *tapped, *attacking, controller)
                 {
-                    if super::values::is_revealed_this_way(u) {
+                    if self.is_revealed_this_way(u) {
                         let one = self.noun(f, Num::One);
                         let ex = if mods.is_empty() {
                             String::new()
@@ -2783,15 +2801,28 @@ impl Renderer<'_> {
                 }
                 // "For each token you control, create a token that's a copy of that
                 // permanent": one copy of each of them.
-                if let (Sel::All(f), Value::Const(1), true, true) =
-                    (of, count, st.is_empty(), mods.is_empty())
-                {
+                if let (Sel::All(f), Value::Const(1), true) = (of, count, st.is_empty()) {
                     if !vp.contains('{') && matches!(controller, PlayerRef::You) {
-                        let one = self.noun(f, Num::One);
+                        // (As the instruction already named it: a target is named once.)
+                        let one = match o.strip_prefix("each ") {
+                            Some(one) => one.to_string(),
+                            None => self.noun(f, Num::One),
+                        };
                         vp = format!(
-                            "{{alt:{vp}|for each {one}, create a token that's a copy of {{alt:it|that permanent}}}}"
+                            "{{alt:{vp}|for each {one}, create a token that's a copy of {{alt:it|that permanent}}{ex}}}"
                         );
                     }
+                }
+                // "Choose X target creatures your opponents control. For each of them, create
+                // a token that's a copy of that creature": the same for targets.
+                if matches!(count, Value::Const(1))
+                    && self.several_targets(of)
+                    && st.is_empty()
+                    && matches!(controller, PlayerRef::You)
+                {
+                    vp = format!(
+                        "{{alt:{vp}|choose {o}. for each of them, create a token that's a copy of it{ex}}}"
+                    );
                 }
                 // "Whenever one or more tokens ... enter, for each of them, create a tapped
                 // token that's a copy of it": one copy of each of the objects.
@@ -3117,6 +3148,10 @@ impl Renderer<'_> {
                 let o = self.sel(of, Case::Obj);
                 let d = self.duration(duration);
                 let ex = self.exceptions(exceptions);
+                let ex = match what {
+                    Sel::This => copy_exceptions::of_itself(&ex),
+                    _ => ex,
+                };
                 // "becomes a copy of X until end of turn, except ..." / "Until end of
                 // turn, ~ becomes a copy of X, except ...".
                 if d.is_empty() {
@@ -3256,7 +3291,7 @@ impl Renderer<'_> {
             }
             Effect::EnterCopyExceptions(mods) => {
                 let ex = self.exceptions(mods);
-                format!("except {ex}")
+                format!("except {}", copy_exceptions::of_itself(&ex))
             }
             Effect::EnterCopyExtra {
                 only_if,
@@ -3528,13 +3563,22 @@ impl Renderer<'_> {
                 library: PlayerRef::OwnerOf(s),
             } if format!("{s:?}") == format!("{what:?}") => {
                 let w = self.sel(what, Case::Obj);
-                let it = if is_plural_sel(what) { "them" } else { "it" };
+                let it = match what {
+                    Sel::This => "~it",
+                    s if is_plural_sel(s) => "them",
+                    _ => "it",
+                };
                 // "Its owner shuffles it into their library" (the object just named).
                 if w == "~it" || w == "it" {
                     return format!("{{alt:the owner of {w}|its owner}} shuffles {it} into their library");
                 }
                 // "Choose target artifact or enchantment. Its owner shuffles it into their
                 // library." (the target named first, then its owner, CR 115.1).
+                // "Choose up to two target cards in graveyards. The owners of those cards
+                // shuffle them into their libraries."
+                if self.several_targets(what) {
+                    return format!("{{alt:the owner of {w} shuffles {it} into their library|choose {w}. the owners of those cards shuffle them into their libraries}}");
+                }
                 if matches!(what, Sel::Target(_)) && !is_plural_sel(what) {
                     return format!("{{alt:the owner of {w} shuffles {it} into their library|choose {w}. its owner shuffles {it} into their library}}");
                 }
@@ -3615,9 +3659,14 @@ impl Renderer<'_> {
             } => self.dig(who, n, *reveal, filter, take, *take_up_to, take_to, rest_to),
             Effect::DigStep(step) => self.dig_step(step),
             Effect::LookAtHand { who } => {
-                let p = self.player(who, Case::Poss);
+                let mut p = self.player(who, Case::Poss);
+                // What another player looks at is still the reader's hand (`to_player`).
+                if self.in_as_player && self.is_reader(who) {
+                    p.insert(0, super::KEEP_YOU);
+                }
                 // A card chosen from the hand looked at is "from it".
                 self.revealed_hand = true;
+                self.revealed_hand_of = Some(format!("{who:?}"));
                 format!("look at {p} hand")
             }
             Effect::RevealUntil {
@@ -3838,10 +3887,21 @@ impl Renderer<'_> {
                                 // "When you next attack this turn, ..." (CR 603.7b).
                                 None => match t.strip_prefix("whenever you attack") {
                                     Some(r) => format!("when you next attack{r}"),
+                                    // (With a stated duration it triggers each time, CR
+                                    // 603.7b: only "next" makes it a one-shot.)
+                                    None if has_duration(trigger)
+                                        && !t.replace("next turn", "").contains("next") =>
+                                    {
+                                        self.gap("a delayed trigger with a duration triggers once")
+                                    }
                                     None => t,
                                 },
                             },
                         }
+                    }
+                    // (CR 603.7b: without a stated duration it triggers only once.)
+                    other if !has_duration(other) => {
+                        self.gap("a delayed trigger without a duration keeps triggering")
                     }
                     other => self.trigger_text(other),
                 };
@@ -3882,7 +3942,15 @@ impl Renderer<'_> {
                     // "Until end of turn, whenever you cast a spell, copy it": the same
                     // trigger for the rest of the turn.
                     let w = self.trigger_text(inner);
-                    format!("{{alt:{t}, {b}|until end of turn, {w}, {b}}}")
+                    // One sentence for all it does ("destroy that creature and create a
+                    // token"): the comparison reads a duration into the sentence it's in.
+                    let joined = super::to_player::in_one_sentence(one);
+                    if joined == one {
+                        format!("{{alt:{t}, {b}|until end of turn, {w}, {b}}}")
+                    } else {
+                        let joined = joined.replace(", then ", " and ");
+                        format!("{{alt:{t}, {b}|until end of turn, {w}, {b}|until end of turn, {w}, {joined}.}}")
+                    }
                 } else {
                     format!("{t}, {b}")
                 }
@@ -3941,6 +4009,20 @@ impl Renderer<'_> {
                 format!("at the beginning of that combat, {}", lower_first(&b))
             }
             Effect::DuringNext { who, part, effect } => {
+                // What an effect of that turn or phase restricts ends with it.
+                if let Effect::AddRestriction { duration, .. } = &**effect {
+                    let ends_with_it = match part {
+                        NextTurnPart::Turn | NextTurnPart::UntapStep => {
+                            matches!(duration, Duration::EndOfTurn)
+                        }
+                        NextTurnPart::CombatPhase | NextTurnPart::AddedCombatPhase => {
+                            matches!(duration, Duration::EndOfCombat)
+                        }
+                    };
+                    if !ends_with_it {
+                        return self.gap("a restriction that outlasts the turn it's for");
+                    }
+                }
                 let p = self.player(who, super::players::Case::Poss);
                 let when = match part {
                     NextTurnPart::Turn => format!("during {p} next turn"),
@@ -4651,6 +4733,10 @@ impl Renderer<'_> {
                     let w = self.enchanted_card(true).unwrap_or_default();
                     format!("copy {w}")
                 }
+                None if matches!(what, Sel::This) => {
+                    let w = self.sel(what, Case::Obj);
+                    format!("{{alt:copy {w}|create a copy of {w}}}")
+                }
                 None => {
                     let w = self.sel(what, Case::Obj);
                     format!("copy {w}")
@@ -5127,6 +5213,12 @@ impl Renderer<'_> {
     }
 
     pub(crate) fn seq(&mut self, v: &[Effect]) -> String {
+        // The record of the cards drawn this way, started afresh: no words.
+        if v.iter().any(crate::draw_rules::starts_afresh) {
+            let mut said = v.to_vec();
+            said.retain(|e| !crate::draw_rules::starts_afresh(e));
+            return self.seq(&said);
+        }
         if let Some(s) = self
             .additional_pt(v)
             .or_else(|| self.you_and_yours_gain_hexproof(v))
@@ -5148,6 +5240,7 @@ impl Renderer<'_> {
         // enters (CR 611.2e), said after the counters put on it.
         if let [before @ .., Effect::Move { what, to }, counters] = v {
             if !to.with_mods.is_empty()
+                && to.with_mods_if.is_none()
                 && crate::oracle::patterns::becomes_grammar::counters_on_the_moved(counters)
             {
                 let mut as_said = before.to_vec();
@@ -5276,6 +5369,29 @@ impl Renderer<'_> {
         let mut outcomes = Vec::new();
         let mut i = 0;
         while i < v.len() {
+            if let Some(me) = moved_itself(&v[..i]) {
+                self.it_is_me = me;
+            }
+            v[..i].iter().for_each(|e| self.note_change_of_control(e));
+            self.note_reveals(&v[..i]);
+            // "You may pay {2}. When you do, ...": nothing triggers unless you do (CR 603.12).
+            let whatever_happens = match &v[i] {
+                Effect::Reflexive { .. } => true,
+                Effect::If {
+                    cond: Condition::Always,
+                    then,
+                    ..
+                } => matches!(**then, Effect::Reflexive { .. }),
+                _ => false,
+            };
+            if whatever_happens
+                && matches!(
+                    v[..i].last(),
+                    Some(Effect::May { .. } | Effect::PayOptional { .. })
+                )
+            {
+                parts.push(self.gap("a reflexive ability that triggers whether or not you do"));
+            }
             if let Some((s, used)) = self.pairs6_seq(&v[i..]) {
                 parts.push(s);
                 i += used;
@@ -5436,6 +5552,8 @@ impl Renderer<'_> {
                 .or_else(|| self.same_name_search(v, i))
                 .or_else(|| self.named_seq(v, i))
                 .or_else(|| self.pairs_seq(v, i))
+                .or_else(|| self.cards7_seq(v, i))
+                .or_else(|| self.libraries7_seq(v, i))
             {
                 parts.push(s);
                 i += used;
@@ -6096,13 +6214,17 @@ impl Renderer<'_> {
                 if !later.contains("Chosen") {
                     let n = self.effect(next);
                     if n.matches("the chosen color").count() == 1 {
-                        parts.push(format!(
-                            "{{opt:choose a color}} {}",
-                            n.replace(
-                                "the chosen color",
-                                "{alt:the chosen color|the color of your choice}"
-                            )
-                        ));
+                        let n = n.replace(
+                            "the chosen color",
+                            "{alt:the chosen color|the color of your choice}",
+                        );
+                        // "Choose a color. Add one mana of that color for each charge counter
+                        // on ~."
+                        let n = n.replace(
+                            "one mana of that color for each",
+                            "one mana of the color of your choice for each",
+                        );
+                        parts.push(format!("{{opt:choose a color, then}} {n}"));
                         i += 2;
                         continue;
                     }
@@ -6527,6 +6649,9 @@ impl Renderer<'_> {
                         v[i - 1],
                         Effect::Sacrifice { .. } | Effect::Discard { .. }
                     )
+                    // "Return a land card from your graveyard to your hand. If you can't,
+                    // ...", "Remove a pupa counter from ~. If you can't, ...".
+                    || i > 0 && mandatory_choice(&v[i - 1])
                     // "Pay {E}{E}. If you can't, ..." (see `kw/game_rules.rs`).
                     || i > 0
                         && matches!(&v[i - 1], Effect::Custom(n)
@@ -6608,6 +6733,9 @@ impl Renderer<'_> {
     ) -> String {
         let then_empty = matches!(then, Effect::Noop);
         let else_empty = matches!(otherwise, Effect::Noop);
+        if let Some(s) = self.cards7_if(cond, then, otherwise, trigger_body) {
+            return s;
+        }
         // "You may choose a card from it. If you do, ... If you don't, ...": whether a
         // card was chosen (see the `Effect::Store` of a choice of up to one).
         if else_empty {
@@ -6795,7 +6923,11 @@ impl Renderer<'_> {
                     s = format!("if {who} do, {t}");
                 }
                 if !else_empty {
-                    let o = self.effect(otherwise);
+                    let mut o = self.effect(otherwise);
+                    // "If they don't, they lose 4 life": the same player.
+                    if let (true, Some(rest)) = (who != "you", o.strip_prefix("that player ")) {
+                        o = format!("{{alt:that player|they}} {rest}");
+                    }
                     // "Sacrifice a creature. If you can't, ...": a mandatory instruction
                     // isn't followed only when it can't be.
                     let dont = if self.prev_mandatory {
@@ -7157,7 +7289,10 @@ impl Renderer<'_> {
                 }
                 let (pa, ra) = split(a)?;
                 let (pb, rb) = split(b)?;
-                if format!("{pa:?}") != format!("{pb:?}") {
+                let whose = format!("{pa:?}");
+                if whose != format!("{pb:?}")
+                    || self.revealed_hand_of.as_deref() != Some(whose.as_str())
+                {
                     return None;
                 }
                 let na = self.noun_det(&Filter::and(ra), Det::A);
@@ -7285,7 +7420,7 @@ impl Renderer<'_> {
             _ => n,
         };
         let n = if group.is_some() {
-            let among = "from among {alt:them|those cards|the exiled cards}";
+            let among = "from among {alt:them|those cards|the exiled cards|cards exiled this way}";
             // "cast a spell from among them with mana value less than or equal to ..."
             // (Cosmic Cube): the quality after the cards.
             match n.split_once(" with ") {
@@ -7685,6 +7820,17 @@ impl Renderer<'_> {
             || matches!(what, Sel::Var(v) if self.plural_vars.contains(v));
         let yours = self.sel_is_yours(what);
         let d = self.destination_phrase(to, plural, yours);
+        if d.contains("its owner's") {
+            self.last_player = Some((true, what.clone()));
+        }
+        // "Return her to the battlefield under her owner's control with a +1/+1 counter on
+        // her."
+        let d = match what {
+            Sel::This => d
+                .replace("under its owner's control", "under ~it's owner's control")
+                .replace(" on it", " on ~it"),
+            _ => d,
+        };
         // Cards "return" what comes back from a graveyard, exile, or the battlefield,
         // and "put" what comes from a hand or library.
         let from_hidden = matches!(
@@ -7902,7 +8048,11 @@ impl Renderer<'_> {
                 // It enters that way: "It's a 1/1 Spirit creature with flying in addition
                 // to its other types."
                 let vp = vp.replace("becomes ", "{alt:becomes|is} ");
-                s.push_str(&format!(". It {vp}"));
+                let it = match &to.with_mods_if {
+                    Some(f) => format!("If it is {}, it", self.noun_det(f, Det::A)),
+                    None => "It".into(),
+                };
+                s.push_str(&format!(". {it} {vp}"));
             }
         }
         s
@@ -8065,6 +8215,9 @@ impl Renderer<'_> {
             _ => "zone",
         };
         let zones: Vec<&str> = spec.zones.iter().map(zone).collect();
+        if spec.zones_optional && zones.len() < 2 {
+            return self.gap("a search of one zone that need not be searched");
+        }
         let joiner = if spec.zones_optional { "and/or" } else { "and" };
         let zones = match zones.as_slice() {
             [] => String::new(),
@@ -8080,7 +8233,7 @@ impl Renderer<'_> {
                 let det = match (&p.count, p.up_to) {
                     _ if p.all => Det::Count("all".into()),
                     (Value::Const(1), false) => Det::A,
-                    (Value::Const(n), _) if *n >= 99 => Det::Count("any number of".into()),
+                    (Value::Const(n), true) if *n >= 99 => Det::Count("any number of".into()),
                     (Value::Const(n), false) if p.exactly => {
                         Det::Count(format!("exactly {}", number_word(*n)))
                     }
@@ -8089,7 +8242,8 @@ impl Renderer<'_> {
                     (other, up_to) => {
                         let v = self.value(other);
                         // "up to X basic land cards, where X is ...".
-                        if v != "X" && !v.contains(['{', '|']) {
+                        // ("up to that many land cards": a number the text just gave.)
+                        if v != "X" && v != "that many" && !v.contains(['{', '|']) {
                             where_x = Some(v);
                             if up_to {
                                 Det::UpTo("X".into())
@@ -8317,6 +8471,12 @@ impl Renderer<'_> {
             other => self.top_cards(other, &p),
         };
         let look = if reveal { "reveal" } else { "look at" };
+        if matches!(take, Value::Const(0))
+            && !crate::dig_steps::in_place(rest_to)
+            && !(rest_to.zone == ZoneKind::Library && rest_to.position == LibraryPosition::Top)
+        {
+            return self.gap("where the cards looked at go");
+        }
         if only_look {
             return format!("look at {top}");
         }
@@ -8697,7 +8857,12 @@ impl Renderer<'_> {
             .any(|s| s.as_str() == crate::tokens::CHOSEN_TYPE);
         let colors: Vec<String> = color_words(spec.colors);
         if colors.is_empty() {
-            if !chosen_color {
+            // A land token has no color, and cards say so or not: "a colorless land token
+            // named Everywhere", "a Planet land token named New Planet".
+            let land = spec.card_types.contains(&CardType::Land);
+            if !chosen_color && land {
+                words.push("{opt:colorless}".into());
+            } else if !chosen_color {
                 words.push("colorless".into());
             }
         } else {
@@ -9961,6 +10126,16 @@ impl Renderer<'_> {
             ManaProduction::ChosenColor(n) => match n {
                 Value::Const(1) => "one mana of {alt:the chosen color|that color}".into(),
                 Value::Const(k) => format!("{} mana of the chosen color", number_word(*k)),
+                // "Add one mana of that color for each charge counter on ~."
+                Value::CountersOn(on, Some(k)) => {
+                    let (a, w) = self.amount(n);
+                    let on = self.sel(on, Case::Obj);
+                    let c = counter_name(k);
+                    format!(
+                        "{{alt:{a} mana of the chosen color{}|one mana of that color for each {c} on {on}}}",
+                        w.unwrap_or_default()
+                    )
+                }
                 other => {
                     let (a, w) = self.amount(other);
                     format!("{a} mana of the chosen color{}", w.unwrap_or_default())
@@ -10131,6 +10306,16 @@ impl Renderer<'_> {
             }
             M::CastSpell(f) if matches!(f.0.as_ref(), Filter::Custom(n) if n == crate::kw::last_exiled_with::LAST_EXILED_WITH) => {
                 "to cast the last card exiled with ~".to_string()
+            }
+            // "to cast your commander" (CR 903.3).
+            M::CastSpell(f)
+                if matches!(f.0.as_ref(), Filter::And(v)
+                    if v.iter().any(|x| matches!(x, Filter::Commander))
+                        && v.iter().any(|x| matches!(x, Filter::OwnedBy(PlayerRel::You)))
+                        && v.iter().all(|x| matches!(x,
+                            Filter::Commander | Filter::Spell | Filter::OwnedBy(PlayerRel::You)))) =>
+            {
+                "to cast your commander".into()
             }
             // "to cast Dragon spells" / "to cast a Dragon spell".
             M::CastSpell(f) => {
@@ -10364,6 +10549,11 @@ impl Renderer<'_> {
         };
         let vp = match action {
             K::Proliferate => self.repeated("proliferate", n),
+            // Every damage marked on it (CR 701.69a).
+            K::Heal if has_what && matches!(n, Value::Const(-1)) => {
+                let w = self.sel(what, Case::Obj);
+                return format!("all damage already dealt to {w} is healed");
+            }
             K::Investigate => self.repeated("investigate", n),
             K::Populate => self.repeated("populate", n),
             K::TimeTravel => self.repeated("time travel", n),
@@ -10373,7 +10563,10 @@ impl Renderer<'_> {
             K::Forage => self.repeated("forage", n),
             K::Planeswalk => self.repeated("planeswalk", n),
             K::RollAttractions => "roll to visit your Attractions".into(),
-            K::TheRingTemptsYou => return "the Ring tempts you".into(),
+            K::TheRingTemptsYou => {
+                let p = self.player(who, Case::Obj);
+                return self.repeated(&format!("the Ring tempts {p}"), n);
+            }
             K::OpenAttraction => self.repeated("open an Attraction", n),
             K::Assemble => "assemble a Contraption".into(),
             K::ManifestDread => self.repeated("manifest dread", n),
@@ -10548,7 +10741,7 @@ impl Renderer<'_> {
 
     fn repeated(&mut self, verb: &str, n: &Value) -> String {
         match n {
-            Value::Const(1) | Value::Const(0) => verb.to_string(),
+            Value::Const(1) => verb.to_string(),
             other => {
                 let t = self.times(other);
                 format!("{verb} {t}")
@@ -10898,7 +11091,7 @@ pub(crate) fn join_words(parts: &[String]) -> String {
         .join(" ")
 }
 
-/// Lowercases the first letter.
+/// Lowercases the first letter (but not of a player's name, "P1").
 pub(crate) fn lower_first(s: &str) -> String {
     // (A player's name, in a question: "P1 draws a card".)
     if s.starts_with('P') && s[1..].starts_with(|c: char| c.is_ascii_digit()) {
@@ -10911,7 +11104,87 @@ pub(crate) fn lower_first(s: &str) -> String {
     }
 }
 
-/// Third-person singular of a verb phrase in base form ("draw a card" → "draws a card").
+/// An instruction to choose an object and do something with it, or to remove a counter, that
+/// isn't optional: it isn't followed only when it can't be ("If you can't, ...", CR 101.3).
+fn mandatory_choice(e: &Effect) -> bool {
+    match e {
+        Effect::Move { what, .. } | Effect::Exile { what, .. } => {
+            matches!(what, Sel::Choose { up_to: false, .. })
+        }
+        Effect::RemoveCounters { n, .. } => matches!(n, Value::Const(_)),
+        Effect::DigStep(d) => {
+            matches!(&**d, DigStep::Take { count: Some(Value::Const(k)), up_to: false, .. } if *k < 999)
+        }
+        _ => false,
+    }
+}
+
+/// Whether the object the last instruction moved or put counters on (`vars::IT`) is this one
+/// ("exile ~, then return it to the battlefield"); `None` if none of them did that.
+fn moved_itself(done: &[Effect]) -> Option<bool> {
+    done.iter().rev().find_map(|e| match e {
+        Effect::Exile { what, .. } | Effect::Move { what, .. } => match what {
+            Sel::Var(v) if *v == vars::IT => None,
+            other => Some(matches!(other, Sel::This)),
+        },
+        // (The counters' object is "it" too: "put a +1/+1 counter on him. When you do, ...".)
+        Effect::AddCounters { what, .. } => match what {
+            Sel::Var(v) if *v == vars::IT => None,
+            other => Some(matches!(other, Sel::This)),
+        },
+        // What these do doesn't change which object that is.
+        Effect::Modify { .. }
+        | Effect::Tap { .. }
+        | Effect::Untap { .. }
+        | Effect::GainLife { .. }
+        | Effect::LoseLife { .. }
+        | Effect::Noop => None,
+        _ => Some(false),
+    })
+}
+
+impl Renderer<'_> {
+    /// Remembers the targets an instruction gives another controller.
+    fn note_change_of_control(&mut self, e: &Effect) {
+        let what = match e {
+            Effect::GainControl { what, .. } => vec![what],
+            Effect::ExchangeControl { a, b } => vec![a, b],
+            Effect::Seq(v) => return v.iter().for_each(|e| self.note_change_of_control(e)),
+            Effect::May { effect, .. } => return self.note_change_of_control(effect),
+            _ => return,
+        };
+        for s in what {
+            if let Sel::Target(i) = s {
+                self.control_changed.push(*i);
+            }
+        }
+    }
+}
+
+/// Whether a value is about a target that `sel` stands for.
+fn names_a_target_of(v: &Value, sel: &Sel) -> bool {
+    let v = format!("{v:?}");
+    match sel {
+        Sel::Target(_) => v.contains(&format!("{sel:?}")),
+        Sel::Union(parts) => parts.iter().any(|s| v.contains(&format!("{s:?}"))),
+        _ => false,
+    }
+}
+
+/// Whether a delayed trigger waits for a stated period ("this turn", "until your next turn",
+/// "for the rest of the game"), so that it triggers each time (CR 603.7b).
+fn has_duration(t: &TriggerCond) -> bool {
+    match t {
+        TriggerCond::ThisTurn(_)
+        | TriggerCond::UntilYourNextTurn(_)
+        | TriggerCond::ForRestOfGame(_)
+        | TriggerCond::ForAsLongAs(..)
+        | TriggerCond::ThisCombat(_) => true,
+        TriggerCond::Where { trigger, .. } => has_duration(trigger),
+        _ => false,
+    }
+}
+
 /// Whether an instruction exiles objects (a card exiled with a permission to play it).
 fn exiles(e: &Effect) -> bool {
     if let Effect::Procedure(p) = e {
@@ -10931,6 +11204,7 @@ pub(crate) fn either_form(a: String, b: String) -> String {
     }
 }
 
+/// Third-person singular of a verb phrase in base form ("draw a card" → "draws a card").
 pub(crate) fn third_person(vp: &str) -> String {
     // An adverb before the verb: "secretly chooses".
     if let Some(r) = vp.strip_prefix("secretly ") {

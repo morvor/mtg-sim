@@ -1,0 +1,1891 @@
+//! The agents of a scenario's players: they answer the engine's questions from the
+//! scenario's answers. A question takes the first answer that fits it, the head of the
+//! player's queue if it does; one without an answer gets the engine's default, or with a
+//! scenario that isn't strict what a willing player would say, and is noted, so that a
+//! difference caused by an answer that went astray can be told from one of the engines.
+
+use super::text;
+use super::{Act, Name, Say, Seat, Step, Target};
+use crate::game_guard::Progress;
+use mtg_engine::decision::{Agent, Answer, Decision};
+use mtg_engine::game::Game;
+use mtg_engine::object::{ObjKind, Zone};
+use mtg_engine::types::{Entity, ObjectId, PlayerId};
+use std::collections::BTreeMap;
+use std::sync::{Arc, Mutex};
+
+#[derive(Clone, Debug)]
+pub struct Queued {
+    pub turn: u32,
+    pub step: Step,
+    pub act: Act,
+}
+
+#[derive(Default)]
+pub struct Player {
+    pub acts: Vec<Queued>,
+    pub targets: Vec<Say>,
+    pub modes: Vec<Say>,
+    pub choices: Vec<Say>,
+    /// The targets given with the action being taken.
+    pub given: Vec<Target>,
+    /// The card (or the face of one) the player is casting, as the scenario names it.
+    pub casting: Option<String>,
+    /// The ability the player is activating or the land they're playing, as the scenario
+    /// says it.
+    pub doing: Option<String>,
+    /// How much of what is divided each chosen recipient gets.
+    amounts: Vec<(Entity, u32)>,
+}
+
+/// The attackers (with what each attacks) or blockers (with what each blocks) a player
+/// declared, until it's known whether the game took the declaration.
+pub enum Declared {
+    Attackers(PlayerId, Vec<(ObjectId, Entity)>),
+    Blockers(PlayerId, Vec<(ObjectId, ObjectId)>),
+}
+
+#[derive(Default)]
+pub struct Script {
+    pub players: Vec<Player>,
+    pub names: Vec<String>,
+    pub labels: BTreeMap<String, ObjectId>,
+    pub strict: bool,
+    /// Questions without an answer, answers out of order: where the script and the game
+    /// may have parted.
+    pub notes: Vec<String>,
+    /// What the scenario asked for that couldn't be done.
+    pub failures: Vec<String>,
+    /// Every question and its answer.
+    pub trace: Vec<String>,
+    /// The last answer to whether to reveal a card for its miracle ability.
+    pub miracle: Option<(String, bool)>,
+    /// What a player just said yes to, if the last question was one of yes or no.
+    pub accepted: Option<(PlayerId, String)>,
+    pub declared: Option<Declared>,
+    /// What a player just said no to where the text goes on with what then happens: the
+    /// question, its source, turn and step.
+    pub declined: Option<(
+        PlayerId,
+        Option<ObjectId>,
+        u32,
+        mtg_engine::turn::Step,
+        String,
+    )>,
+    /// A permanent the scenario starts with was offered to enter untapped for a cost.
+    pub untap: bool,
+    /// The spell or ability targets were last asked for.
+    pub targeting: Option<ObjectId>,
+    /// A choice of any number of objects was accepted because its answer comes with targets.
+    pub naming: bool,
+    /// Whose choice of some objects was just answered, and for which source.
+    pub chose: Option<(PlayerId, ObjectId)>,
+    /// Attacks and blocks (seat, turn, act) the scenario asked for of creatures that were
+    /// there, where the rules allowed them none: scenarios try such on purpose.
+    pub refused: Vec<(PlayerId, u32, Act)>,
+}
+
+pub struct ScriptedPlayer {
+    pub script: Arc<Mutex<Script>>,
+    pub progress: Arc<Progress>,
+}
+
+impl Agent for ScriptedPlayer {
+    fn name(&self) -> &str {
+        "scenario"
+    }
+
+    fn decide(&mut self, g: &Game, p: PlayerId, d: &Decision) -> Answer {
+        self.progress.see(g, p);
+        let mut s = self.script.lock().unwrap_or_else(|e| e.into_inner());
+        let a = s.answer(g, p, d);
+        // The game answers for a player whose answer it can't take, so the scenario would go
+        // on with something it didn't say.
+        if let Some(why) = misfit(d, &a) {
+            let d = brief(&format!("{d:?}"), 160);
+            s.failures.push(format!(
+                "T{} {:?} {p}: {why}: {a:?} to {d}",
+                g.turn.number, g.turn.step
+            ));
+        }
+        if !matches!(d, Decision::Priority { .. }) {
+            let d = brief(&format!("{d:?}"), 400);
+            s.trace.push(format!(
+                "T{} {:?} {p}: {d} => {a:?}",
+                g.turn.number, g.turn.step
+            ));
+        }
+        a
+    }
+}
+
+/// Why the game can't take `a` as the answer to `d`, if it can't.
+fn misfit(d: &Decision, a: &Answer) -> Option<&'static str> {
+    let within = |n: usize, min: u32, max: u32| n >= min as usize && n <= max as usize;
+    let distinct = |v: &[Entity]| (1..v.len()).all(|i| !v[..i].contains(&v[i]));
+    let ok = match (d, a) {
+        (_, Answer::Default) | (Decision::Priority { .. }, _) => true,
+        (
+            Decision::ChooseModes {
+                modes,
+                min,
+                max,
+                allow_repeat,
+                available,
+                pawprint_budget,
+                combinations,
+                ..
+            },
+            Answer::Indices(v),
+        ) => {
+            let mut sorted = v.clone();
+            sorted.sort_unstable();
+            let pawprints = |i: &usize| modes[*i].matches("{P}").count() as u32;
+            if v.iter().any(|m| !available.contains(m)) {
+                return Some("a mode can't be chosen");
+            }
+            within(v.len(), *min, *max)
+                && (*allow_repeat || sorted.windows(2).all(|w| w[0] != w[1]))
+                && pawprint_budget.is_none_or(|b| v.iter().map(pawprints).sum::<u32>() <= b)
+                && combinations.as_ref().is_none_or(|c| c.contains(&sorted))
+        }
+        (
+            Decision::ChooseX { min, max, .. } | Decision::ChooseNumber { min, max, .. },
+            Answer::Number(n),
+        ) => n >= min && n <= max,
+        (
+            Decision::ChooseCastingMethod { options, .. }
+            | Decision::ChooseOption { options, .. }
+            | Decision::ChooseReplacement { options },
+            Answer::Index(i),
+        ) => *i < options.len(),
+        (Decision::OptionalCost { min, max, .. }, Answer::Number(n)) => {
+            *n >= *min as i64 && max.is_none_or(|m| *n <= m as i64)
+        }
+        (Decision::OptionalCost { min, .. }, Answer::Bool(b)) => *b || *min == 0,
+        (
+            Decision::ChooseTargets {
+                candidates,
+                min,
+                max,
+                ..
+            }
+            | Decision::ChooseEntities {
+                candidates,
+                min,
+                max,
+                ..
+            },
+            Answer::Entities(v),
+        ) => within(v.len(), *min, *max) && distinct(v) && v.iter().all(|e| candidates.contains(e)),
+        (
+            Decision::Divide {
+                total,
+                recipients,
+                min_each,
+                ..
+            },
+            Answer::Numbers(v),
+        ) => {
+            v.len() == recipients.len()
+                && v.iter().all(|n| *n >= *min_each as i64)
+                && v.iter().sum::<i64>() == *total as i64
+        }
+        (
+            Decision::AssignCombatDamage {
+                amount, recipients, ..
+            },
+            Answer::Numbers(v),
+        ) => {
+            v.len() == recipients.len()
+                && v.iter().all(|n| *n >= 0)
+                && v.iter().sum::<i64>() == *amount as i64
+        }
+        (Decision::Order { items, .. }, Answer::Indices(v)) => {
+            let mut sorted = v.clone();
+            sorted.sort_unstable();
+            sorted == (0..items.len()).collect::<Vec<_>>()
+        }
+        // (Whether the game took a declaration is seen once it's made: `Script::declared`.)
+        _ => true,
+    };
+    (!ok).then_some("an answer the question doesn't allow")
+}
+
+/// The first `n` characters of `s`.
+pub fn brief(s: &str, n: usize) -> String {
+    match s.char_indices().nth(n) {
+        Some((i, _)) => format!("{}…", &s[..i]),
+        None => s.to_string(),
+    }
+}
+
+/// Whether the object is a copy: of a spell or card, a token that's a copy of a card (it has a
+/// card's name), or a card that's copying something (its name isn't its own).
+fn is_copy(g: &Game, id: ObjectId) -> bool {
+    let o = g.obj(id);
+    match o.kind {
+        ObjKind::SpellCopy | ObjKind::CardCopy => true,
+        ObjKind::Token => mtg_engine::card::CardDb::global()
+            .get(&o.chars.name)
+            .is_some(),
+        ObjKind::Card => o
+            .card
+            .as_ref()
+            .is_some_and(|c| !o.face_down && c.faces.iter().all(|f| f.chars.name != o.chars.name)),
+        _ => false,
+    }
+}
+
+/// Whether that name (or label, or began text for an ability on the stack) means the object:
+/// a card that isn't a permanent or spell also by the name of a face it doesn't have there.
+pub fn is_named(g: &Game, labels: &BTreeMap<String, ObjectId>, id: ObjectId, name: &str) -> bool {
+    known_as(g, labels, id, name, true)
+}
+
+/// Whether the object counts as one of that name: not a card in a graveyard, say, by its back
+/// face's or its Adventure's name (712.6a, 716.4). Its whole name ("Fire // Ice") does name it.
+pub fn has_name(g: &Game, labels: &BTreeMap<String, ObjectId>, id: ObjectId, name: &str) -> bool {
+    known_as(g, labels, id, name, false)
+}
+
+fn known_as(
+    g: &Game,
+    labels: &BTreeMap<String, ObjectId>,
+    id: ObjectId,
+    name: &str,
+    other_faces: bool,
+) -> bool {
+    let o = g.obj(id);
+    let mut name = name;
+    if let Some(n) = name.strip_suffix("[no copy]") {
+        if is_copy(g, id) {
+            return false;
+        }
+        name = n.trim();
+    }
+    if let Some(n) = name.strip_suffix("[only copy]") {
+        if !is_copy(g, id) {
+            return false;
+        }
+        name = n.trim();
+    }
+    if let Some(l) = name.strip_prefix('@') {
+        return labels
+            .get(l)
+            .is_some_and(|x| g.current(*x) == g.current(id));
+    }
+    if o.kind == ObjKind::StackAbility {
+        let (t, src) = text::stack_object(g, id);
+        // ("Stack ability": any ability on the stack.)
+        return !name.is_empty()
+            && (name == "stack ability"
+                || name.eq_ignore_ascii_case(&src)
+                || text::fit(&text::plain(name, &[&src]), &text::plain(&t, &[&src])) >= 80
+                || text::printed_for(g, id, name));
+    }
+    if name.is_empty() {
+        return !o.chars.has_a_name();
+    }
+    if o.chars.name.eq_ignore_ascii_case(name) {
+        return true;
+    }
+    // ("Goblin" for a Goblin Token, 111.4.)
+    let kind = o.chars.name.strip_suffix(" Token");
+    if o.kind == ObjKind::Token && kind.is_some_and(|n| n.eq_ignore_ascii_case(name)) {
+        return true;
+    }
+    // (A Room with both doors unlocked is told from one with one of them by its whole name.)
+    if o.zone == Zone::Battlefield && o.chars.name.contains(" // ") {
+        return false;
+    }
+    if o.chars.has_name(name) {
+        return true;
+    }
+    if matches!(o.zone, Zone::Battlefield | Zone::Stack) {
+        return false;
+    }
+    let is = |n: &str| n.eq_ignore_ascii_case(name);
+    o.card
+        .as_ref()
+        .is_some_and(|c| is(&c.name) || other_faces && c.name.split(" // ").any(is))
+}
+
+impl Script {
+    pub fn entity_is(&self, g: &Game, e: Entity, name: &str) -> bool {
+        match e {
+            Entity::Player(p) => {
+                let n = name.strip_prefix("targetPlayer=").unwrap_or(name);
+                self.names.get(p.idx()).is_some_and(|x| x == n)
+            }
+            Entity::Object(o) => is_named(g, &self.labels, o, name) || text::is_spell(g, o, name),
+        }
+    }
+
+    /// The candidates (not in `used`) those names name, each a different one.
+    fn resolve(&self, g: &Game, names: &[Name], from: &[Entity], used: &[Entity]) -> Vec<Entity> {
+        let mut out: Vec<Entity> = Vec::new();
+        for n in names {
+            let (base, index) = match n.rsplit_once(':') {
+                Some((b, i)) if i.parse::<usize>().is_ok() && !b.contains('{') => {
+                    (b, i.parse::<usize>().unwrap_or(0))
+                }
+                _ => (n.as_str(), 0),
+            };
+            let found = from
+                .iter()
+                .filter(|e| !used.contains(e) && !out.contains(e) && self.entity_is(g, **e, base))
+                .nth(index);
+            // ("Gisa", of Gisa and Geralf.)
+            let short = || {
+                let begins = |e: &&Entity| match e {
+                    Entity::Object(o) => {
+                        let name = g.obj(*o).chars.name.to_lowercase();
+                        let rest = name.strip_prefix(&base.to_lowercase());
+                        rest.is_some_and(|r| r.starts_with([' ', ',']))
+                    }
+                    _ => false,
+                };
+                let mut of = from
+                    .iter()
+                    .filter(|e| !used.contains(e) && !out.contains(e));
+                let one = of.clone().filter(begins).count() == 1;
+                of.find(begins).filter(|_| one && base.len() >= 4)
+            };
+            if let Some(e) = found.or_else(short) {
+                out.push(*e);
+            }
+        }
+        out
+    }
+
+    fn note(&mut self, g: &Game, p: PlayerId, what: String) {
+        let n = format!("T{} {:?} {p}: {what}", g.turn.number, g.turn.step);
+        self.notes.push(n);
+    }
+
+    /// The first answer of a queue that `ok` takes, removed (`which` names the queue).
+    fn take(
+        &mut self,
+        g: &Game,
+        p: PlayerId,
+        which: Which,
+        ok: impl Fn(&Say) -> bool,
+    ) -> Option<Say> {
+        let q = self.queue(p, which);
+        let i = q.iter().position(ok)?;
+        let s = q.remove(i);
+        if i > 0 {
+            let ahead = format!("{:?}", q.first());
+            self.note(g, p, format!("answer {s:?} used before {ahead}"));
+        }
+        Some(s)
+    }
+
+    fn queue(&mut self, p: PlayerId, which: Which) -> &mut Vec<Say> {
+        let q = &mut self.players[p.idx()];
+        match which {
+            Which::Targets => &mut q.targets,
+            Which::Modes => &mut q.modes,
+            Which::Choices => &mut q.choices,
+        }
+    }
+
+    /// Between `min` and `max` of `from` as the player's answers say, `first` queue first.
+    fn pick(
+        &mut self,
+        g: &Game,
+        p: PlayerId,
+        from: &[Entity],
+        bounds: (u32, u32),
+        first: Which,
+    ) -> Option<Vec<Entity>> {
+        self.pick_which(g, p, from, bounds, first, false, "")
+    }
+
+    /// [`Script::pick`], where the player may have said already that they'll choose.
+    fn pick_which(
+        &mut self,
+        g: &Game,
+        p: PlayerId,
+        from: &[Entity],
+        (min, max): (u32, u32),
+        first: Which,
+        mut accepted: bool,
+        prompt: &str,
+    ) -> Option<Vec<Entity>> {
+        let mut got: Vec<Entity> = Vec::new();
+        let other = match first {
+            Which::Targets => Which::Choices,
+            _ => Which::Targets,
+        };
+        // An answer to another question, still to come, doesn't decline this one.
+        let head = |s: &mut Self, w: Which| match s.queue(p, w).first().cloned() {
+            // ("Yes, that one", to a choice of its own.)
+            Some(Say::Yes)
+                if min == 0 && matches!((w, first), (Which::Choices, Which::Choices)) =>
+            {
+                match s.queue(p, w).get(1).cloned() {
+                    Some(Say::Pick(n)) => !s.resolve(g, &n, from, &[]).is_empty(),
+                    _ => from.len() == 1,
+                }
+            }
+            Some(Say::Pick(n)) => !s.resolve(g, &n, from, &[]).is_empty(),
+            Some(Say::PickAmount(n, _)) => !s.resolve(g, &[n], from, &[]).is_empty(),
+            // "None", to a question that may be declined, is the answer to it, if its own
+            // queue says so.
+            Some(Say::Stop) => min == 0 && w == first && !accepted,
+            _ => false,
+        };
+        let turned = !head(self, first) && head(self, other);
+        let order = if turned {
+            [other, first]
+        } else {
+            [first, other]
+        };
+        for which in order {
+            // (Once accepted, what declines is about a later question.)
+            let settled = accepted;
+            // Declining: "up to", "you may".
+            if min == 0 && got.is_empty() && !settled {
+                match self.queue(p, which).first() {
+                    Some(Say::Stop) => {
+                        self.queue(p, which).remove(0);
+                        return Some(vec![]);
+                    }
+                    Some(Say::No) => {
+                        self.queue(p, which).remove(0);
+                        return Some(vec![]);
+                    }
+                    Some(Say::Yes) => {
+                        // Accepting comes before saying which.
+                        let next = self.queue(p, which).get(1).cloned();
+                        let fits = match &next {
+                            Some(Say::Pick(n)) => !self.resolve(g, n, from, &[]).is_empty(),
+                            _ => true,
+                        };
+                        if fits || !matches!(first, Which::Targets) {
+                            self.queue(p, which).remove(0);
+                            accepted = true;
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            let mut i = 0;
+            let mut shared = false;
+            while (got.len() as u32) < max {
+                let Some(s) = self.queue(p, which).get(i).cloned() else {
+                    break;
+                };
+                let names = match &s {
+                    // (What is divided goes to those with a share; a name alone is another
+                    // question's.)
+                    Say::Pick(_) if shared => break,
+                    Say::Pick(n) => n.clone(),
+                    Say::PickAmount(n, _) => vec![n.clone()],
+                    Say::Stop if settled && got.is_empty() => break,
+                    Say::Stop if i == 0 && got.len() as u32 >= min => {
+                        self.queue(p, which).remove(0);
+                        return Some(got);
+                    }
+                    _ if got.is_empty() => {
+                        i += 1;
+                        continue;
+                    }
+                    _ => break,
+                };
+                let r = self.resolve(g, &names, from, &got);
+                if r.is_empty() || (got.len() + r.len()) as u32 > max {
+                    if !got.is_empty() {
+                        break;
+                    }
+                    i += 1;
+                    continue;
+                }
+                if i > 0 && got.is_empty() {
+                    let ahead = format!("{:?}", self.queue(p, which).first());
+                    self.note(g, p, format!("answer {s:?} used before {ahead}"));
+                }
+                if let Say::PickAmount(_, n) = &s {
+                    shared = true;
+                    for e in &r {
+                        self.players[p.idx()].amounts.push((*e, *n));
+                    }
+                }
+                got.extend(r);
+                self.queue(p, which).remove(i);
+            }
+            if !got.is_empty() {
+                break;
+            }
+        }
+        if got.is_empty() && accepted {
+            // Accepted, without saying which: there was one, or any will do.
+            if from.len() > 1 {
+                self.note(g, p, format!("any one taken of {}", from.len()));
+            }
+            return match prompt == "Choose an object to copy" {
+                true => best_to_copy(g, from).map(|e| vec![e]),
+                false => from.first().map(|e| vec![*e]),
+            };
+        }
+        if got.is_empty() {
+            return None;
+        }
+        if (got.len() as u32) < min {
+            self.note(
+                g,
+                p,
+                format!("only {} of {min} choices answered", got.len()),
+            );
+            for e in from {
+                if (got.len() as u32) < min && !got.contains(e) {
+                    got.push(*e);
+                }
+            }
+        }
+        Some(got)
+    }
+
+    /// The option an answer names.
+    fn option(
+        &mut self,
+        g: &Game,
+        p: PlayerId,
+        source: Option<ObjectId>,
+        options: &[String],
+    ) -> Option<usize> {
+        let src = source
+            .map(|s| g.obj(s).chars.name.to_string())
+            .unwrap_or_default();
+        let at = |want: &str| -> Option<usize> {
+            // Both halves of a split card: only what casts both.
+            if let Some(both) = want.strip_prefix("Cast fused ") {
+                let is = |o: &String| o.eq_ignore_ascii_case(&format!("Cast {both}"));
+                return options.iter().position(is);
+            }
+            let i = text::best(
+                want,
+                options.iter().map(|o| (o.clone(), vec![src.as_str()])),
+            );
+            i.or_else(|| options.iter().position(|o| o.eq_ignore_ascii_case(want)))
+                .or_else(|| mana_option(options, mana_letter(want)?))
+                // ("a 1/5 creature", for "1/5".)
+                .or_else(|| {
+                    let size = |o: &&str| o.contains('/') && !o.contains(' ');
+                    let of = |w: &str| options.iter().position(|o| o == w);
+                    want.split(' ').filter(|w| size(w)).find_map(of)
+                })
+        };
+        let n = self.queue(p, Which::Choices).len();
+        for i in 0..n {
+            let s = self.queue(p, Which::Choices)[i].clone();
+            let found = match &s {
+                Say::Pick(v) => v.first().and_then(|w| at(w)),
+                Say::Number(x) => options.iter().position(|o| *o == x.to_string()),
+                // (Past answers to questions that weren't asked, only what a "yes" is for.)
+                Say::Yes if options.len() == 2 && (i == 0 || under(options)) => {
+                    Some(yes_option(options))
+                }
+                Say::No if options.len() == 2 && (i == 0 || under(options)) => {
+                    Some(1 - yes_option(options))
+                }
+                _ => None,
+            };
+            if let Some(f) = found {
+                self.queue(p, Which::Choices).remove(i);
+                if i > 0 {
+                    self.note(g, p, format!("answer {s:?} used out of order"));
+                }
+                return Some(f);
+            }
+        }
+        if let Some(Say::Number(m)) = self.queue(p, Which::Modes).first().cloned() {
+            if m >= 1 && m as usize <= options.len() {
+                self.queue(p, Which::Modes).remove(0);
+                return Some(m as usize - 1);
+            }
+        }
+        None
+    }
+
+    /// "Add three mana in any combination of {R} and/or {G}": the engine asks for the mana one
+    /// by one; other engines ask how much of each type, in the order of the text.
+    fn mana_in_any_combination(&mut self, p: PlayerId, options: &[String]) {
+        let q = &mut self.players[p.idx()].choices;
+        let each: Vec<i64> = q
+            .iter()
+            .take(options.len())
+            .map_while(|s| match s {
+                Say::Number(n) => Some(*n),
+                _ => None,
+            })
+            .collect();
+        if options.len() < 2 || each.len() < options.len() {
+            return;
+        }
+        let mana = |(o, n): (&String, &i64)| vec![Say::Pick(vec![o.clone()]); *n as usize];
+        let one_by_one: Vec<Say> = options.iter().zip(&each).flat_map(mana).collect();
+        q.splice(..options.len(), one_by_one);
+    }
+
+    /// The option that says what the scenario said of the action being taken.
+    fn said_with_action(&self, p: PlayerId, options: &[String]) -> Option<usize> {
+        let plain = |s: &str| s.to_lowercase().replace(" for ", " ");
+        let doing = self.players[p.idx()].doing.as_ref()?;
+        let said = plain(doing);
+        let named = options.iter().position(|o| plain(o) == said);
+        // The mana, of "{T}: Add {G}" for an ability that makes {G} or {U}.
+        named.or_else(|| {
+            let (_, made) = doing.split_once(": Add {")?;
+            let (one, rest) = made.split_once('}')?;
+            let only = !rest.starts_with(['{', ',']) && !rest.starts_with(" or ");
+            mana_option(options, one).filter(|_| only)
+        })
+    }
+
+    fn given_targets(&mut self, g: &Game, p: PlayerId, from: &[Entity], max: u32) -> Vec<Entity> {
+        let mut got: Vec<Entity> = Vec::new();
+        let mut left = Vec::new();
+        let given = std::mem::take(&mut self.players[p.idx()].given);
+        for t in given {
+            let e = match &t {
+                _ if got.len() as u32 >= max => None,
+                Target::Player(s) => {
+                    let e = Entity::Player(PlayerId(*s));
+                    (from.contains(&e) && !got.contains(&e)).then_some(e)
+                }
+                Target::Name(n) | Target::Amount(n, _) => self
+                    .resolve(g, std::slice::from_ref(n), from, &got)
+                    .first()
+                    .copied(),
+                Target::Mode(_) => None,
+            };
+            match e {
+                // A slot that takes any number leaves the rest to the next ones only once
+                // a name doesn't fit it.
+                Some(e) if left.is_empty() => {
+                    if let Target::Amount(_, n) = &t {
+                        self.players[p.idx()].amounts.push((e, *n));
+                    }
+                    got.push(e);
+                }
+                _ => left.push(t),
+            }
+        }
+        self.players[p.idx()].given = left;
+        got
+    }
+
+    fn yes_no(&mut self, g: &Game, p: PlayerId, prompt: &str) -> bool {
+        // A copy keeps its targets unless the scenario gives it others.
+        if prompt == "Choose new targets for the copy?"
+            && self.queue(p, Which::Choices).is_empty()
+            && self.queue(p, Which::Targets).is_empty()
+        {
+            return false;
+        }
+        // A card already chosen to be played is played, unless the next answer says no.
+        let offered = prompt
+            .strip_prefix("Play ")
+            .map(|x| x.split(" without ").next().unwrap_or(x).to_lowercase());
+        if let Some(card) = offered {
+            match self.queue(p, Which::Choices).first() {
+                Some(Say::Pick(v)) if v.len() == 1 && v[0].to_lowercase() == card => {}
+                Some(Say::Pick(_) | Say::PickAmount(..)) => return true,
+                _ => {}
+            }
+        }
+        // Naming what's offered accepts it.
+        if let Some(Say::Pick(v)) = self.queue(p, Which::Choices).first().cloned() {
+            let low = prompt.to_lowercase();
+            let hit = v.iter().position(|n| {
+                let n = n.strip_prefix("Cast ").unwrap_or(n).to_lowercase();
+                !n.is_empty() && n.len() > 3 && low.contains(&n)
+            });
+            if let Some(i) = hit {
+                let q = self.queue(p, Which::Choices);
+                // Which replacement effect, then whether to apply it.
+                if prompt.starts_with("Apply: ") && matches!(q.get(1), Some(Say::Yes | Say::No)) {
+                    q.remove(0);
+                    return q.remove(0) == Say::Yes;
+                }
+                if v.len() == 1 {
+                    q.remove(0);
+                } else if let Some(Say::Pick(v)) = q.first_mut() {
+                    v.remove(i);
+                }
+                return true;
+            }
+        }
+        // So does naming the permanent to sacrifice.
+        if prompt.starts_with("You may sacrifice ") {
+            if let Some(Say::Pick(v)) = self.queue(p, Which::Choices).first().cloned() {
+                let mine = |o: &ObjectId| g.obj(*o).controller == p;
+                let own: Vec<Entity> = (g.battlefield.iter().copied().filter(mine))
+                    .map(Entity::Object)
+                    .collect();
+                if !self.resolve(g, &v, &own, &[]).is_empty() {
+                    return true;
+                }
+            }
+        }
+        match self.queue(p, Which::Choices).first().cloned() {
+            Some(s @ (Say::Yes | Say::No)) => {
+                self.queue(p, Which::Choices).remove(0);
+                return s == Say::Yes;
+            }
+            Some(Say::Stop) => {
+                self.queue(p, Which::Choices).remove(0);
+                return false;
+            }
+            _ => {}
+        }
+        if let Some(s) = self.take(g, p, Which::Choices, |s| matches!(s, Say::Yes | Say::No)) {
+            return s == Say::Yes;
+        }
+        // (None of what it's about, as in "you may sacrifice a land".)
+        if self.queue(p, Which::Targets).first() == Some(&Say::Stop) {
+            self.queue(p, Which::Targets).remove(0);
+            return false;
+        }
+        let more =
+            !self.queue(p, Which::Choices).is_empty() || !self.queue(p, Which::Targets).is_empty();
+        self.note(g, p, format!("not answered: {prompt}"));
+        // (What a player may do with the targets chosen for it is done, for other engines.)
+        more || !self.strict || prompt.starts_with("You may return ")
+    }
+
+    /// Which spells to cast of several, in order: each named and then confirmed, the last
+    /// one only confirmed.
+    fn casts(&mut self, g: &Game, p: PlayerId, from: &[Entity]) -> Option<Vec<Entity>> {
+        let mut out: Vec<Entity> = Vec::new();
+        while out.len() < from.len() {
+            let last = out.len() + 1 == from.len();
+            match self.queue(p, Which::Choices).first().cloned() {
+                Some(Say::Pick(v)) => {
+                    let r = self.resolve(g, &v, from, &out);
+                    if r.is_empty() {
+                        break;
+                    }
+                    out.extend(r);
+                    self.queue(p, Which::Choices).remove(0);
+                    if self.queue(p, Which::Choices).first() == Some(&Say::Yes) {
+                        self.queue(p, Which::Choices).remove(0);
+                    }
+                }
+                Some(Say::Yes) if last => {
+                    self.queue(p, Which::Choices).remove(0);
+                    out.extend(from.iter().find(|e| !out.contains(e)).copied());
+                }
+                Some(Say::No | Say::Stop) => {
+                    self.queue(p, Which::Choices).remove(0);
+                    return Some(out);
+                }
+                _ => break,
+            }
+        }
+        (!out.is_empty()).then_some(out)
+    }
+
+    fn answer(&mut self, g: &Game, p: PlayerId, d: &Decision) -> Answer {
+        let strict = self.strict;
+        let accepted = self.accepted.take();
+        match d {
+            // The runner takes the actions itself.
+            Decision::Priority { .. } => Answer::Action(mtg_engine::decision::Action::Pass),
+            Decision::Mulligan { .. } => Answer::Bool(false),
+            Decision::ChooseModes {
+                modes,
+                min,
+                max,
+                available,
+                ..
+            } => {
+                let mut picked = Vec::new();
+                // (Where a mode chosen before can't be chosen again, by the number among those
+                // that are left.)
+                let left = source_of(d).is_some_and(|s| {
+                    let (t, _) = text::stack_object(g, s);
+                    let once = |t: &str| t.contains("hasn't been chosen");
+                    once(&t) || once(&g.obj(s).chars.rules_text)
+                });
+                // (Those left without a target still count.)
+                let left_modes: Vec<usize> = match source_of(d) {
+                    Some(s) if left => (0..modes.len())
+                        .filter(|i| available.contains(i) || not_chosen_yet(g, s, *i))
+                        .collect(),
+                    _ => vec![],
+                };
+                while let Some(s) = self.queue(p, Which::Modes).first().cloned() {
+                    match s {
+                        Say::Number(n) if n >= 1 && n as usize <= modes.len() => {
+                            self.queue(p, Which::Modes).remove(0);
+                            let n = n as usize - 1;
+                            picked.push(match left {
+                                true => left_modes.get(n).copied().unwrap_or(n),
+                                false => n,
+                            });
+                        }
+                        Say::Stop => {
+                            self.queue(p, Which::Modes).remove(0);
+                            if picked.is_empty() && *min == 0 {
+                                return Answer::Indices(vec![]);
+                            }
+                            break;
+                        }
+                        _ => break,
+                    }
+                    if picked.len() as u32 >= *max {
+                        // ("And no more", when there can't be more. After the one mode of
+                        // "choose one" it's about the next question.)
+                        let q = self.queue(p, Which::Modes);
+                        q.drain(..usize::from(*max > 1 && q.first() == Some(&Say::Stop)));
+                        break;
+                    }
+                }
+                // ("Trample", of "Choose flying, first strike, trample, or shadow".)
+                if picked.is_empty() {
+                    if let Some(Say::Pick(v)) = self.queue(p, Which::Choices).first().cloned() {
+                        let says = |i: &&usize| {
+                            let t = text::plain(&modes[**i], &[]);
+                            v.len() == 1 && t == format!("choose {}.", v[0].to_lowercase())
+                        };
+                        if let Some(i) = available.iter().find(says) {
+                            self.queue(p, Which::Choices).remove(0);
+                            return Answer::Indices(vec![*i]);
+                        }
+                    }
+                }
+                if picked.is_empty() {
+                    if (available.len() as u32) > *min {
+                        self.note(g, p, "modes not answered".into());
+                    }
+                    return Answer::Default;
+                }
+                Answer::Indices(picked)
+            }
+            Decision::ChooseX { min, max, .. } | Decision::ChooseNumber { min, max, .. } => {
+                let of_a_spell = match d {
+                    Decision::ChooseX { source, .. } => {
+                        let o = g.obj(*source);
+                        o.zone == Zone::Stack && o.kind != ObjKind::StackAbility
+                    }
+                    _ => false,
+                };
+                match self.take(g, p, Which::Choices, |s| matches!(s, Say::Number(_))) {
+                    Some(Say::Number(n)) => Answer::Number(n),
+                    _ => {
+                        if min < max {
+                            self.note(g, p, format!("number {min}..{max} not answered"));
+                        }
+                        // ("Reveal X white cards", "Sacrifice up to three permanents": the
+                        // cards are named instead.)
+                        let mut cards: Vec<ObjectId> = g.player(p).hand.clone();
+                        // (Not casualty X's creature.)
+                        if !of_a_spell {
+                            let mine = |o: &&ObjectId| g.obj(**o).controller == p;
+                            cards.extend(g.battlefield.iter().filter(mine));
+                            cards.extend(&g.player(p).graveyard);
+                        }
+                        let named = |s: &Say| match s {
+                            Say::Pick(v) => v
+                                .iter()
+                                .all(|n| cards.iter().any(|c| is_named(g, &self.labels, *c, n)))
+                                .then_some(v.len()),
+                            _ => None,
+                        };
+                        let q = &self.players[p.idx()].choices;
+                        let each: Vec<usize> = q.iter().map_while(named).collect();
+                        let n = each.iter().sum::<usize>() as i64;
+                        if !matches!(d, Decision::ChooseX { .. }) || n <= *min || n > *max {
+                            return Answer::Default;
+                        }
+                        // ("And no more.")
+                        if q.get(each.len()) == Some(&Say::Stop) {
+                            self.queue(p, Which::Choices).remove(each.len());
+                        }
+                        Answer::Number(n)
+                    }
+                }
+            }
+            Decision::ChooseCastingMethod { card, options } => {
+                // "airbend: Roost Seek": the way it's cast, then the face.
+                if let Some(c) = &self.players[p.idx()].casting {
+                    let face = format!(": {}", c.to_lowercase());
+                    let mut of =
+                        (0..options.len()).filter(|i| options[*i].to_lowercase().ends_with(&face));
+                    if let (Some(i), None) = (of.next(), of.next()) {
+                        return Answer::Index(i);
+                    }
+                }
+                // "Foretell {W}": the face whose mana cost less {2} it is.
+                let doing = self.players[p.idx()].doing.clone().unwrap_or_default();
+                let face = doing.strip_prefix("Foretell ").and_then(|cost| {
+                    let def = g.obj(*card).card.clone()?;
+                    let is = |o: &String| {
+                        let name = o.strip_prefix("foretell: ").unwrap_or("");
+                        def.faces.iter().any(|f| {
+                            let mut c = f.chars.mana_cost.clone().unwrap_or_default();
+                            c.reduce_generic(2);
+                            f.chars.name == name && c.to_string() == cost
+                        })
+                    };
+                    options.iter().position(is)
+                });
+                if let Some(i) = face {
+                    return Answer::Index(i);
+                }
+                match self.option(g, p, Some(*card), options) {
+                    Some(i) => Answer::Index(i),
+                    None => {
+                        self.note(g, p, format!("way to cast not answered: {options:?}"));
+                        Answer::Default
+                    }
+                }
+            }
+            Decision::ChooseOption {
+                source,
+                prompt,
+                options,
+            } => {
+                // Other engines ask whether to pay 2 life instead of the mana, and a player
+                // with nothing said about it does.
+                if prompt.starts_with("How will you pay {") {
+                    let at = |w: &str| options.iter().position(|o| o.ends_with(w));
+                    if let (Some(life), Some(either)) = (at("life"), at("either way")) {
+                        let mana = (0..options.len()).find(|i| *i != life && *i != either);
+                        let yes_no = |s: &Say| matches!(s, Say::Yes | Say::No);
+                        // (K'rrik's life for {B}: only if the next answer is about it.)
+                        let next = self.queue(p, Which::Choices).first().is_some_and(yes_no);
+                        let phyrexian = prompt.contains("/P}");
+                        if !phyrexian && !next {
+                            self.note(g, p, format!("option not answered: {prompt} {options:?}"));
+                            return Answer::Default;
+                        }
+                        let said = self.take(g, p, Which::Choices, yes_no);
+                        if said.is_none() {
+                            self.note(g, p, format!("option not answered: {prompt}"));
+                        }
+                        return Answer::Index(match said {
+                            Some(Say::No) => mana.unwrap_or(either),
+                            None if g.player(p).life < 2 => either,
+                            _ => life,
+                        });
+                    }
+                }
+                // How much mana of each color, in the order they're listed.
+                if prompt == "Choose mana type" && options.len() > 1 {
+                    let q = self.queue(p, Which::Choices);
+                    let amounts = q.iter().take(options.len());
+                    let n = amounts.take_while(|s| matches!(s, Say::Number(_))).count();
+                    let some = |s: &Say| matches!(s, Say::Number(x) if *x > 0);
+                    if let Some(i) = q[..n].iter().position(some) {
+                        if let Say::Number(x) = &mut q[i] {
+                            *x -= 1;
+                        }
+                        if !q[..n].iter().any(some) {
+                            // ("And no more", if not all were said.)
+                            let stop = n < options.len() && q.get(n) == Some(&Say::Stop);
+                            q.drain(..n + usize::from(stop));
+                        }
+                        return Answer::Index(i);
+                    }
+                }
+                // The scenario sets whether the flip is won, not what is called.
+                if prompt.starts_with("Call the coin flip") {
+                    return Answer::Index(0);
+                }
+                // Asked about each in turn by other engines.
+                if prompt == "Change which target?" {
+                    let q = self.queue(p, Which::Choices);
+                    let no = q.iter().take_while(|s| **s == Say::No).count();
+                    if no < options.len() && q.get(no) == Some(&Say::Yes) {
+                        q.drain(..=no);
+                        return Answer::Index(no);
+                    }
+                }
+                if prompt == "Choose mana type" {
+                    self.mana_in_any_combination(p, options);
+                }
+                match self.option(g, p, *source, options) {
+                    Some(i) => Answer::Index(i),
+                    // What the action said already: "Plot {2}{G}", of "Plot for {2}{G}"; the
+                    // face of a land to play.
+                    None if self.said_with_action(p, options).is_some() => {
+                        Answer::Index(self.said_with_action(p, options).unwrap_or(0))
+                    }
+                    None => {
+                        self.note(g, p, format!("option not answered: {prompt} {options:?}"));
+                        // (A willing player pays.)
+                        let pays = options.iter().position(|o| o.starts_with("Pay "));
+                        if let (false, Some(i)) = (strict, pays) {
+                            return Answer::Index(i);
+                        }
+                        Answer::Default
+                    }
+                }
+            }
+            Decision::ChooseReplacement { options } => match self.option(g, p, None, options) {
+                Some(i) => Answer::Index(i),
+                None => {
+                    if options.iter().any(|o| *o != options[0]) {
+                        self.note(g, p, format!("replacement not answered: {options:?}"));
+                    }
+                    Answer::Default
+                }
+            },
+            Decision::OptionalCost {
+                name,
+                repeatable,
+                max,
+                ..
+            } => {
+                let yes = |s: &Say| matches!(s, Say::Yes | Say::No);
+                if *repeatable {
+                    let paying = |s: &Say| yes(s) || matches!(s, Say::Number(_));
+                    if !self.queue(p, Which::Choices).first().is_some_and(paying) {
+                        self.note(g, p, format!("cost not answered: {name}"));
+                    }
+                    let mut n = 0;
+                    // ("Sacrifice one or more creatures": those named.)
+                    if let Some(Say::Pick(v)) = self.queue(p, Which::Choices).first().cloned() {
+                        let own = |o: &&ObjectId| g.obj(**o).controller == p;
+                        let mine: Vec<Entity> = g
+                            .battlefield
+                            .iter()
+                            .filter(own)
+                            .map(|o| Entity::Object(*o))
+                            .collect();
+                        let named = self.resolve(g, &v, &mine, &[]).len();
+                        let some = name.starts_with("sacrifice one or more");
+                        if some && named == v.len() && max.is_none_or(|m| named <= m as usize) {
+                            return Answer::Number(named as i64);
+                        }
+                    }
+                    while let Some(s) = self.queue(p, Which::Choices).first().cloned() {
+                        match s {
+                            Say::Yes => n += 1,
+                            Say::No => {
+                                self.queue(p, Which::Choices).remove(0);
+                                break;
+                            }
+                            Say::Number(x) if n == 0 => {
+                                self.queue(p, Which::Choices).remove(0);
+                                n = x;
+                                break;
+                            }
+                            _ => break,
+                        }
+                        self.queue(p, Which::Choices).remove(0);
+                        if max.is_some_and(|m| n >= m as i64) {
+                            // ("And not again", when it couldn't be.)
+                            let q = self.queue(p, Which::Choices);
+                            q.drain(..usize::from(q.first() == Some(&Say::No)));
+                            break;
+                        }
+                    }
+                    return Answer::Number(n);
+                }
+                match self.take(g, p, Which::Choices, yes) {
+                    Some(s) => Answer::Bool(s == Say::Yes),
+                    None => {
+                        // Named, as convoke and the like are.
+                        let named = self.take(g, p, Which::Choices, |s| {
+                            matches!(s, Say::Pick(v) if v.iter().any(|n| name.to_lowercase().starts_with(&n.to_lowercase())))
+                        });
+                        if named.is_some() {
+                            return Answer::Bool(true);
+                        }
+                        // What is to pay it (casualty's creature, the card to reveal).
+                        if let Some(Say::Pick(v)) = self.queue(p, Which::Choices).first() {
+                            let v = v.clone();
+                            let hand = g.player(p).hand.iter().filter(|_| name == "reveal");
+                            let buried = name.contains("from your graveyard");
+                            let grave = g.player(p).graveyard.iter().filter(|_| buried);
+                            let mine: Vec<Entity> = g
+                                .battlefield
+                                .iter()
+                                .filter(|o| g.obj(**o).controller == p)
+                                .chain(hand)
+                                .chain(grave)
+                                .map(|o| Entity::Object(*o))
+                                .collect();
+                            if !self.resolve(g, &v, &mine, &[]).is_empty() {
+                                return Answer::Bool(true);
+                            }
+                        }
+                        self.note(g, p, format!("cost not answered: {name}"));
+                        Answer::Bool(!strict)
+                    }
+                }
+            }
+            Decision::YesNo { source, prompt } => {
+                if engine_only(prompt) {
+                    return Answer::Default;
+                }
+                // The permanents the scenario starts with enter as it says, for nothing.
+                if g.turn.number == 0 && prompt.contains(" enters tapped") {
+                    self.untap = true;
+                    return Answer::Bool(false);
+                }
+                // What happens to who says no, and may be declined too ("Pay {B}? If you
+                // don't, counter that spell unless you pay {3}"): other engines ask once.
+                let now = (p, *source, g.turn.number, g.turn.step);
+                let before = self.declined.take();
+                if before.is_some_and(|(p, s, n, t, q)| (p, s, n, t) == now && q != *prompt) {
+                    self.note(g, p, format!("not answered: {prompt}"));
+                    return Answer::Bool(false);
+                }
+                // One question for each miracle ability; scenarios answer for the card.
+                let miracle = prompt
+                    .strip_prefix("Reveal ")
+                    .and_then(|x| x.split_once(" (miracle "));
+                if let (Some((name, _)), Some((of, a))) = (miracle, &self.miracle) {
+                    if of == name {
+                        return Answer::Bool(*a);
+                    }
+                }
+                // "You may choose any number of other creatures that spell could target and pay
+                // {2} for each": who names them accepts, and pays for those chosen.
+                let named = matches!(self.queue(p, Which::Targets).first(), Some(Say::Pick(_)));
+                let choose = prompt.starts_with("Do what you may do? \"")
+                    && prompt.contains(" you may choose any number of ");
+                let chose = self.chose.take();
+                let pay = prompt.starts_with("Pay ") && prompt.contains(" If you do, for each ");
+                self.naming = choose && named;
+                if self.naming || pay && chose.is_some_and(|(q, o)| (q, Some(o)) == (p, *source)) {
+                    return Answer::Bool(true);
+                }
+                let a = self.yes_no(g, p, prompt);
+                // "Yes" keeps the card a player revealed in a clash on top.
+                let a = a != prompt.starts_with("Clash: put the revealed card on the bottom");
+                self.miracle = miracle.map(|(name, _)| (name.to_string(), a));
+                self.accepted = a.then(|| (p, prompt.trim_end_matches('.').to_string()));
+                self.declined = (!a && prompt.contains(" If you don't, "))
+                    .then(|| (p, *source, g.turn.number, g.turn.step, prompt.clone()));
+                Answer::Bool(a)
+            }
+            Decision::ChooseTargets {
+                source,
+                text,
+                candidates,
+                min,
+                max,
+            } => {
+                // (None for an earlier "target" that had nothing to choose from: it isn't asked.)
+                if self.targeting.replace(*source) != Some(*source)
+                    && matches!(
+                        &self.queue(p, Which::Targets)[..],
+                        [Say::Stop, Say::Pick(_), ..]
+                    )
+                    && (after_another_target(g, *source, text) || passed_over(g, p, text))
+                {
+                    let q = self.queue(p, Which::Targets);
+                    let stop = q.remove(0);
+                    let fits = match q[0].clone() {
+                        Say::Pick(n) => !self.resolve(g, &n, candidates, &[]).is_empty(),
+                        _ => false,
+                    };
+                    if !fits {
+                        self.queue(p, Which::Targets).insert(0, stop);
+                    }
+                }
+                let got = self.given_targets(g, p, candidates, *max);
+                if got.len() as u32 >= *max || (!got.is_empty() && got.len() as u32 >= *min) {
+                    return Answer::Entities(got);
+                }
+                let rest: Vec<Entity> = candidates
+                    .iter()
+                    .copied()
+                    .filter(|c| !got.contains(c))
+                    .collect();
+                let n = got.len() as u32;
+                match self.pick(
+                    g,
+                    p,
+                    &rest,
+                    (min.saturating_sub(n), max - n),
+                    Which::Targets,
+                ) {
+                    Some(more) => Answer::Entities(got.into_iter().chain(more).collect()),
+                    None => {
+                        if candidates.len() > 1 || *min == 0 {
+                            self.note(g, p, format!("target not answered: {text}"));
+                        }
+                        if got.is_empty() && !strict && !candidates.is_empty() {
+                            return Answer::Entities(vec![likely(g, p, d, candidates)]);
+                        }
+                        if got.is_empty() {
+                            Answer::Default
+                        } else {
+                            Answer::Entities(got)
+                        }
+                    }
+                }
+            }
+            Decision::ChooseEntities {
+                source,
+                prompt,
+                candidates,
+                min,
+                max,
+            } => {
+                // (Another engine asks for a target here, not for a choice.)
+                if prompt == "Choose what the creature is attacking" {
+                    let said = self.queue(p, Which::Targets).first().cloned();
+                    let named = match &said {
+                        Some(Say::Pick(n)) => self.resolve(g, n, candidates, &[]),
+                        _ => vec![],
+                    };
+                    if !named.is_empty() {
+                        self.queue(p, Which::Targets).remove(0);
+                        return Answer::Entities(named);
+                    }
+                    if !strict {
+                        self.note(g, p, format!("choice not answered: {prompt}"));
+                        return Answer::Default;
+                    }
+                }
+                if prompt.starts_with("You may cast any number of spells") {
+                    if let Some(v) = self.casts(g, p, candidates) {
+                        return Answer::Entities(v);
+                    }
+                }
+                // The question just answered with yes, asked again for which: "You may cast an
+                // instant or sorcery spell from your graveyard."
+                let again = accepted == Some((p, prompt.trim_end_matches('.').to_string()));
+                // (Creatures are tapped for what the mana in the pool doesn't pay.)
+                let max = match source {
+                    Some(c) if prompt == "Tap creatures to convoke" => {
+                        let owed = g.mana_value_of(*c);
+                        let pool = g.player(p).mana_pool.total() as u32;
+                        (*max).min(owed.saturating_sub(pool)).max(1)
+                    }
+                    _ => *max,
+                };
+                let named = matches!(self.queue(p, Which::Choices).first(), Some(Say::Pick(_)));
+                // (Cards looked for or looked at, which other engines have for targets.)
+                let looked = prompt.starts_with("Search:")
+                    || prompt.contains("from among them")
+                    || prompt == "Tap creatures to convoke";
+                // ("Exile a card": yes. "From your hand?": yes, or no for the graveyard. Then
+                // which.)
+                let there: Vec<Entity>;
+                let mut candidates = candidates;
+                if prompt.contains(" your hand or graveyard") {
+                    let q = self.queue(p, Which::Choices);
+                    if let [said @ (Say::Yes | Say::No), Say::Pick(n), ..] = &q[..] {
+                        let (hand, n) = (matches!(said, Say::Yes), n.clone());
+                        let of = |e: &&Entity| match e {
+                            Entity::Object(o) => matches!(g.obj(*o).zone, Zone::Hand(_)) == hand,
+                            _ => false,
+                        };
+                        there = candidates.iter().filter(of).copied().collect();
+                        if !self.resolve(g, &n, &there, &[]).is_empty() {
+                            self.queue(p, Which::Choices).remove(0);
+                            candidates = &there;
+                        }
+                    }
+                }
+                let target = matches!(self.queue(p, Which::Targets).first(), Some(Say::Pick(_)));
+                let naming = std::mem::take(&mut self.naming);
+                let first = match (looked || naming) && target {
+                    true => Which::Targets,
+                    false => Which::Choices,
+                };
+                // (A yes or a no isn't about which creatures to tap.)
+                let next = self.queue(p, Which::Choices).first();
+                let taps =
+                    prompt == "Tap creatures to convoke" || prompt == "Tap artifacts to improvise";
+                let other = taps && matches!(next, Some(Say::Yes | Say::No));
+                let which = match other {
+                    true => None,
+                    false => self.pick_which(g, p, candidates, (*min, max), first, again, prompt),
+                };
+                match which {
+                    Some(v) => {
+                        // ("That one", "yes": and then what the spell itself asks.)
+                        let yes_no = |s: &Say| matches!(s, Say::Yes | Say::No);
+                        let q = self.queue(p, Which::Choices);
+                        if named
+                            && !v.is_empty()
+                            && prompt.starts_with("You may cast")
+                            && q.first() == Some(&Say::Yes)
+                            && q.get(1).is_some_and(yes_no)
+                        {
+                            q.remove(0);
+                        }
+                        self.chose = source.filter(|_| !v.is_empty()).map(|o| (p, o));
+                        Answer::Entities(v)
+                    }
+                    None => {
+                        let same = candidates.iter().all(|c| match (c, candidates[0]) {
+                            (Entity::Object(a), Entity::Object(b)) => {
+                                g.obj(*a).chars.name == g.obj(b).chars.name
+                            }
+                            _ => false,
+                        });
+                        if (candidates.len() as u32 > *min && !same) || *min == 0 {
+                            self.note(g, p, format!("choice not answered: {prompt}"));
+                        }
+                        // Paying less mana with cards isn't what a player gains by.
+                        let free = prompt.contains("without paying");
+                        let pays =
+                            taps || prompt.contains("delve") || prompt.contains("cost") && !free;
+                        if !strict && prompt.starts_with("Untap up to ") {
+                            let mine = |e: &&Entity| match e {
+                                Entity::Object(o) => g.obj(*o).controller == p,
+                                _ => false,
+                            };
+                            let v = candidates.iter().filter(mine).take(max as usize);
+                            return Answer::Entities(v.copied().collect());
+                        }
+                        if *min == 0 && !strict && prompt == "Choose an object to copy" {
+                            let best = best_to_copy(g, candidates);
+                            return Answer::Entities(best.into_iter().collect());
+                        }
+                        if *min == 0 && !strict && !pays && !candidates.is_empty() {
+                            return Answer::Entities(vec![candidates[0]]);
+                        }
+                        Answer::Default
+                    }
+                }
+            }
+            Decision::PutOnBottom { .. } => Answer::Default,
+            Decision::NameCard { .. } => {
+                match self.take(g, p, Which::Choices, |s| matches!(s, Say::Pick(_))) {
+                    Some(Say::Pick(v)) => Answer::Text(v.join(" // ")),
+                    _ => {
+                        self.note(g, p, "card name not answered".into());
+                        Answer::Default
+                    }
+                }
+            }
+            Decision::Divide {
+                total, recipients, ..
+            } => {
+                let amounts = std::mem::take(&mut self.players[p.idx()].amounts);
+                let v: Vec<i64> = recipients
+                    .iter()
+                    .map(|r| {
+                        amounts
+                            .iter()
+                            .filter(|(e, _)| e == r)
+                            .map(|(_, n)| *n as i64)
+                            .sum()
+                    })
+                    .collect();
+                if v.iter().sum::<i64>() == *total as i64 {
+                    return Answer::Numbers(v);
+                }
+                if let Some(v) = self.numbers(p, recipients.len(), *total) {
+                    return Answer::Numbers(v);
+                }
+                if recipients.len() > 1 {
+                    self.note(g, p, "division not answered".into());
+                }
+                Answer::Default
+            }
+            Decision::AssignCombatDamage {
+                recipients, amount, ..
+            } => match self
+                .numbers(p, recipients.len(), *amount)
+                .or_else(|| self.numbers_but_last(p, recipients.len(), *amount))
+            {
+                Some(v) => Answer::Numbers(v),
+                None => {
+                    if recipients.len() > 1 {
+                        self.note(g, p, "combat damage not answered".into());
+                    }
+                    Answer::Default
+                }
+            },
+            Decision::Order { prompt, .. } if engine_only(prompt) => Answer::Default,
+            Decision::Order { prompt, items } => {
+                let mut order: Vec<usize> = Vec::new();
+                let mut i = 0;
+                while let Some(s) = self.queue(p, Which::Choices).get(i).cloned() {
+                    let Say::Pick(v) = &s else {
+                        if order.is_empty() {
+                            i += 1;
+                            continue;
+                        }
+                        break;
+                    };
+                    let found: Vec<usize> = v
+                        .iter()
+                        .filter_map(|w| {
+                            items
+                                .iter()
+                                .enumerate()
+                                .position(|(k, t)| !order.contains(&k) && order_item_fits(w, t))
+                        })
+                        .collect();
+                    if found.is_empty() {
+                        if order.is_empty() {
+                            i += 1;
+                            continue;
+                        }
+                        break;
+                    }
+                    for f in found {
+                        if !order.contains(&f) {
+                            order.push(f);
+                        }
+                    }
+                    self.queue(p, Which::Choices).remove(i);
+                    if order.len() + 1 >= items.len() {
+                        break;
+                    }
+                }
+                if order.is_empty() {
+                    if items.iter().any(|x| *x != items[0]) {
+                        self.note(g, p, format!("order not answered: {prompt} {items:?}"));
+                    }
+                    return Answer::Default;
+                }
+                for k in 0..items.len() {
+                    if !order.contains(&k) {
+                        order.push(k);
+                    }
+                }
+                // The answers say which is put first; the last one ends on top.
+                if prompt.contains("top first") || prompt.contains("first on top") {
+                    order.reverse();
+                }
+                Answer::Indices(order)
+            }
+            Decision::Scry { cards } | Decision::Surveil { cards } => {
+                let from: Vec<Entity> = cards.iter().map(|c| Entity::Object(*c)).collect();
+                let away = self
+                    .pick(g, p, &from, (0, from.len() as u32), Which::Targets)
+                    .unwrap_or_else(|| {
+                        self.note(g, p, "scry or surveil not answered".into());
+                        vec![]
+                    });
+                let (away, mut top): (Vec<ObjectId>, Vec<ObjectId>) = cards
+                    .iter()
+                    .copied()
+                    .partition(|c| away.contains(&Entity::Object(*c)));
+                // Cards are put on the bottom, then those on top, one by one as chosen.
+                let mut away = away;
+                if matches!(d, Decision::Scry { .. }) {
+                    self.one_by_one(g, p, &mut away);
+                }
+                self.one_by_one(g, p, &mut top);
+                Answer::Split(top, away)
+            }
+            Decision::DeclareAttackers { options } => self.attackers(g, p, options),
+            Decision::DeclareBlockers { options } => self.blockers(g, p, options),
+        }
+    }
+
+    /// Puts cards going to the top (or the bottom) of a library in the order the player's
+    /// answers, if any, choose them one by one: the last one ends on top (or at the very
+    /// bottom), the first of an arrangement.
+    fn one_by_one(&mut self, g: &Game, p: PlayerId, cards: &mut Vec<ObjectId>) {
+        let from: Vec<Entity> = cards.iter().map(|c| Entity::Object(*c)).collect();
+        let names = |s: &Say| matches!(s, Say::Pick(_));
+        if cards.len() < 2 || !self.queue(p, Which::Choices).iter().any(names) {
+            return;
+        }
+        let Some(v) = self.pick(g, p, &from, (0, from.len() as u32), Which::Choices) else {
+            return;
+        };
+        let mut order: Vec<ObjectId> = v
+            .iter()
+            .filter_map(|e| match e {
+                Entity::Object(o) => Some(*o),
+                _ => None,
+            })
+            .collect();
+        order.extend(cards.iter().filter(|c| !v.contains(&Entity::Object(**c))));
+        order.reverse();
+        *cards = order;
+    }
+
+    /// As many numbers in a row as there are recipients, if they add up to the total.
+    fn numbers(&mut self, p: PlayerId, n: usize, total: u32) -> Option<Vec<i64>> {
+        let q = self.queue(p, Which::Choices);
+        let v: Vec<i64> = q
+            .iter()
+            .take(n)
+            .map_while(|s| match s {
+                Say::Number(x) => Some(*x),
+                _ => None,
+            })
+            .collect();
+        if v.len() == n && v.iter().sum::<i64>() == total as i64 {
+            q.drain(..n);
+            return Some(v);
+        }
+        None
+    }
+
+    /// The numbers of all recipients but the last, which gets the rest.
+    fn numbers_but_last(&mut self, p: PlayerId, n: usize, total: u32) -> Option<Vec<i64>> {
+        let q = self.queue(p, Which::Choices);
+        let number = |s: &Say| match s {
+            Say::Number(x) => Some(*x),
+            _ => None,
+        };
+        let mut v: Vec<i64> = q.iter().map_while(number).collect();
+        let sum: i64 = v.iter().sum();
+        if n < 2 || v.len() + 1 != n || sum > total as i64 {
+            return None;
+        }
+        q.drain(..n - 1);
+        v.push(total as i64 - sum);
+        Some(v)
+    }
+
+    fn attackers(&mut self, g: &Game, p: PlayerId, options: &[(ObjectId, Vec<Entity>)]) -> Answer {
+        let turn = g.turn.number;
+        let mut out: Vec<(ObjectId, Entity)> = Vec::new();
+        let mut keep = Vec::new();
+        for q in std::mem::take(&mut self.players[p.idx()].acts) {
+            let (attacker, defender) = match &q.act {
+                Act::NoAttack if q.turn == turn => continue,
+                Act::Attack { attacker, defender } if q.turn == turn => (attacker, defender),
+                _ => {
+                    keep.push(q);
+                    continue;
+                }
+            };
+            let from: Vec<Entity> = options.iter().map(|(o, _)| Entity::Object(*o)).collect();
+            let used: Vec<Entity> = out.iter().map(|(o, _)| Entity::Object(*o)).collect();
+            // ("Memnite:1" is the second one, whether or not the first attacks too.)
+            let mut found = self.resolve(g, std::slice::from_ref(attacker), &from, &[]);
+            found.retain(|e| !used.contains(e));
+            if found.is_empty() {
+                found = self.resolve(g, std::slice::from_ref(attacker), &from, &used);
+            }
+            let at = found.first().and_then(|e| {
+                let (o, targets) = options.iter().find(|(o, _)| Entity::Object(*o) == *e)?;
+                let t = targets.iter().find(|t| match defender {
+                    None => matches!(t, Entity::Player(_)),
+                    Some(Target::Player(s)) => **t == Entity::Player(PlayerId(*s)),
+                    Some(Target::Name(n)) => self.entity_is(g, **t, n),
+                    _ => false,
+                })?;
+                Some((*o, *t))
+            });
+            match at {
+                Some(a) => out.push(a),
+                None => keep.push(q),
+            }
+        }
+        self.players[p.idx()].acts = keep;
+        self.unpaid(g, p, &mut out);
+        self.declared = Some(Declared::Attackers(p, out.clone()));
+        let mut all = allowed(g, options, out.clone());
+        // Creatures that have to attack without being named: whom, as the player's next
+        // answers say ("defender for the goaded creature").
+        for i in 0..all.len() {
+            let a = all[i].0;
+            if out.iter().any(|(o, _)| *o == a) {
+                continue;
+            }
+            let Some((_, targets)) = options.iter().find(|(o, _)| *o == a) else {
+                continue;
+            };
+            let Some(Say::Pick(n)) = self.queue(p, Which::Targets).first().cloned() else {
+                break;
+            };
+            let Some(t) = self.resolve(g, &n, targets, &[]).first().copied() else {
+                break;
+            };
+            let mut v = all.clone();
+            v[i].1 = t;
+            if mtg_engine::combat::attack_declaration_legal(g, options, &v) {
+                self.queue(p, Which::Targets).remove(0);
+                all = v;
+            }
+        }
+        Answer::Attackers(all)
+    }
+
+    /// Attacking for a cost (Ghostly Prison) is declaring it, for the engine; other engines
+    /// ask about each creature whether to pay. The ones not paid for don't attack.
+    fn unpaid(&mut self, g: &Game, p: PlayerId, out: &mut Vec<(ObjectId, Entity)>) {
+        out.retain(|(a, t)| {
+            if mtg_engine::combat::required_attack_cost(g, *a, *t).is_none() {
+                return true;
+            }
+            let q = self.queue(p, Which::Choices);
+            match q.first() {
+                Some(Say::Yes) => {
+                    q.remove(0);
+                    true
+                }
+                Some(Say::No) => {
+                    q.remove(0);
+                    false
+                }
+                _ => true,
+            }
+        });
+    }
+
+    fn blockers(&mut self, g: &Game, p: PlayerId, options: &[(ObjectId, Vec<ObjectId>)]) -> Answer {
+        let turn = g.turn.number;
+        let mut out: Vec<(ObjectId, ObjectId)> = Vec::new();
+        let mut keep = Vec::new();
+        for q in std::mem::take(&mut self.players[p.idx()].acts) {
+            let (blocker, attacker) = match &q.act {
+                Act::NoBlock if q.turn == turn => continue,
+                Act::Block { blocker, attacker } if q.turn == turn => (blocker, attacker),
+                _ => {
+                    keep.push(q);
+                    continue;
+                }
+            };
+            // The same name twice is the same blocker blocking another attacker, or another
+            // creature with the name: the first pair not yet declared that can be.
+            let can = |b: &ObjectId, a: &ObjectId| {
+                options.iter().any(|(o, v)| o == b && v.contains(a)) && !out.contains(&(*b, *a))
+            };
+            let bs: Vec<Entity> = options.iter().map(|(o, _)| Entity::Object(*o)).collect();
+            let mut attackers: Vec<Entity> = Vec::new();
+            for (_, v) in options {
+                for a in v {
+                    if !attackers.contains(&Entity::Object(*a)) {
+                        attackers.push(Entity::Object(*a));
+                    }
+                }
+            }
+            let a = self.resolve(g, std::slice::from_ref(attacker), &attackers, &[]);
+            let unused: Vec<Entity> = bs
+                .iter()
+                .copied()
+                .filter(|e| !out.iter().any(|(b, _)| Entity::Object(*b) == *e))
+                .collect();
+            let nth = self.resolve(g, std::slice::from_ref(blocker), &bs, &[]);
+            let mut b: Vec<Entity> = nth.into_iter().filter(|e| unused.contains(e)).collect();
+            b.extend(self.resolve(g, std::slice::from_ref(blocker), &unused, &[]));
+            b.extend(self.resolve(g, std::slice::from_ref(blocker), &bs, &[]));
+            let pair = b.iter().find_map(|b| match (b, a.first()) {
+                (Entity::Object(b), Some(Entity::Object(a))) if can(b, a) => Some((*b, *a)),
+                _ => None,
+            });
+            match pair {
+                Some(x) => out.push(x),
+                None => keep.push(q),
+            }
+        }
+        self.players[p.idx()].acts = keep;
+        self.declared = Some(Declared::Blockers(p, out.clone()));
+        Answer::Blockers(allowed_blocks(g, options, out))
+    }
+}
+
+/// The attack the scenario declares, as other engines take it where the rules don't allow it
+/// whole: they refuse the creatures one too many (Crawlspace), and those that have to attack
+/// do so without being named. The declaration itself, if neither makes it a legal one.
+fn allowed(
+    g: &Game,
+    options: &[(ObjectId, Vec<Entity>)],
+    said: Vec<(ObjectId, Entity)>,
+) -> Vec<(ObjectId, Entity)> {
+    let legal =
+        |v: &[(ObjectId, Entity)]| mtg_engine::combat::attack_declaration_legal(g, options, v);
+    if legal(&said) {
+        return said;
+    }
+    let reqs = mtg_engine::combat::attack_requirements(g);
+    let (_, required) = mtg_engine::combat::best_attack(g, options, &reqs);
+    for n in (0..=said.len()).rev() {
+        let mut v = said[..n].to_vec();
+        if n < said.len() && legal(&v) {
+            return v;
+        }
+        let more = required
+            .iter()
+            .filter(|(a, _)| said[..n].iter().all(|(b, _)| a != b));
+        v.extend(more.copied());
+        if legal(&v) {
+            return v;
+        }
+    }
+    said
+}
+
+/// The same for blocks: the creatures that have to block do so without being named.
+fn allowed_blocks(
+    g: &Game,
+    options: &[(ObjectId, Vec<ObjectId>)],
+    said: Vec<(ObjectId, ObjectId)>,
+) -> Vec<(ObjectId, ObjectId)> {
+    let legal =
+        |v: &[(ObjectId, ObjectId)]| mtg_engine::combat::block_declaration_legal(g, options, v);
+    if said.is_empty() || legal(&said) {
+        return said;
+    }
+    let reqs = mtg_engine::combat::block_requirements(g, options);
+    let (_, required) = mtg_engine::combat::best_blocks(g, options, &reqs);
+    let more = required
+        .iter()
+        .filter(|(a, _)| said.iter().all(|(b, _)| a != b));
+    let v: Vec<_> = said.iter().chain(more).copied().collect();
+    if legal(&v) {
+        return v;
+    }
+    said
+}
+
+/// The mana a colour's name means, as the engine's options write it ("U" for "Blue").
+fn mana_letter(name: &str) -> Option<&'static str> {
+    let letters = [
+        ("white", "W"),
+        ("blue", "U"),
+        ("black", "B"),
+        ("red", "R"),
+        ("green", "G"),
+        ("colorless", "C"),
+    ];
+    let is = |(n, _): &&(&str, &str)| n.eq_ignore_ascii_case(name);
+    letters.iter().find(is).map(|(_, m)| *m)
+}
+
+/// The option that is that mana, of options that are all mana ("W", "U").
+fn mana_option(options: &[String], letter: &str) -> Option<usize> {
+    let mana = |o: &String| matches!(o.as_str(), "W" | "U" | "B" | "R" | "G" | "C");
+    let all = options.iter().all(mana);
+    options.iter().position(|o| all && o == letter)
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Which {
+    Targets,
+    Modes,
+    Choices,
+}
+
+fn source_of(d: &Decision) -> Option<ObjectId> {
+    match d {
+        Decision::ChooseModes { source, .. } | Decision::ChooseTargets { source, .. } => {
+            Some(*source)
+        }
+        _ => None,
+    }
+}
+
+/// The target a player with nothing said about it would choose: an opponent, or something of
+/// theirs, for what harms it, and otherwise their own.
+fn likely(g: &Game, p: PlayerId, d: &Decision, from: &[Entity]) -> Entity {
+    let source = source_of(d);
+    let t = source.map_or(String::new(), |s| {
+        let (t, _) = text::stack_object(g, s);
+        // (Without reminder text: flashback's "Then exile it" does no harm.)
+        let printed = text::plain(&g.obj(s).chars.rules_text, &[]);
+        format!("{} {printed}", text::plain(&t, &[]))
+    });
+    let harms = [
+        "damage",
+        "destroy",
+        "exile",
+        "discard",
+        "loses",
+        "mill",
+        "sacrifice",
+        "/-",
+        "tap target",
+    ];
+    // ("Target player draws a card and loses 1 life" is for oneself.)
+    let harmful = harms.iter().any(|w| t.contains(w)) && !t.contains("target player draws");
+    let theirs = |e: &Entity| match e {
+        Entity::Player(q) => *q != p,
+        Entity::Object(o) => g.obj(*o).controller != p,
+    };
+    let rank = |e: &&Entity| (theirs(e) == harmful, matches!(e, Entity::Player(_)));
+    let mut best = &from[0];
+    for e in from {
+        if rank(&e) > rank(&best) {
+            best = e;
+        }
+    }
+    *best
+}
+
+/// Whether the text of the spell or ability `id` has a "target" before `text`, one of its own.
+fn after_another_target(g: &Game, id: ObjectId, text: &str) -> bool {
+    let of = text::printed(g, id).to_lowercase();
+    // By its beginning, as the text may say the rest for several targets at once ("up to one
+    // target instant card and/or up to one target sorcery card ... each with ...").
+    let mut part = text.to_lowercase();
+    while !of.contains(&part) {
+        match part.rsplit_once(' ') {
+            Some((p, _)) if p.contains("target ") => part = p.to_string(),
+            _ => return false,
+        }
+    }
+    let before = of.split_once(&part);
+    before.is_some_and(|(b, _)| b.contains("target "))
+}
+
+/// Whether a target chosen for each opponent ("... (for P2)") is asked for after opponents who
+/// had nothing to choose from: they come before that one in turn order after `p`.
+fn passed_over(g: &Game, p: PlayerId, text: &str) -> bool {
+    let of = |q: &PlayerId| text.ends_with(&format!("(for {q})"));
+    let n = g.players.len();
+    (1..n)
+        .map(|k| PlayerId(((p.idx() + k) % n) as u8))
+        .find(|q| g.player(*q).in_game() && g.are_opponents(p, *q))
+        .is_some_and(|first| !of(&first) && text.contains("(for P"))
+}
+
+/// What a player with nothing said about it copies: the first of the greatest mana value.
+fn best_to_copy(g: &Game, from: &[Entity]) -> Option<Entity> {
+    let value = |e: &&Entity| e.object().map_or(0, |o| g.mana_value_of(o));
+    from.iter().rev().max_by_key(value).copied()
+}
+
+/// Whether mode `i` of the ability `id` on the stack, whose modes can be chosen once each (or
+/// once each turn), hasn't been.
+fn not_chosen_yet(g: &Game, id: ObjectId, i: usize) -> bool {
+    let this_turn = [text::stack_object(g, id).0, text::printed(g, id)]
+        .iter()
+        .any(|t| t.contains("chosen this turn"));
+    let chooser = mtg_engine::ability::ModeChooser::Unchosen { this_turn };
+    mtg_engine::modal_history::may_choose(g, (id, None), &chooser, i)
+}
+
+/// Which of two options accepts what's offered: another cost than the usual one, going under
+/// the creature a spell mutates onto.
+fn yes_option(options: &[String]) -> usize {
+    usize::from(options[0].starts_with("pay the ") || under(options))
+}
+
+/// Where a spell mutating onto a creature goes: under it, or on top.
+fn under(options: &[String]) -> bool {
+    options == ["On top", "Under"]
+}
+
+/// Questions about how to do something the rules let the engine ask and other engines
+/// settle without asking.
+fn engine_only(prompt: &str) -> bool {
+    prompt.starts_with("Activate mana abilities to pay")
+        || prompt.starts_with("For this spell, spend mana as though")
+        || prompt.starts_with("Agree to an intentional draw")
+        || prompt.starts_with("Order objects entering the battlefield")
+        || prompt.starts_with("Order the cards being put into your graveyard")
+        || prompt.contains("timestamp order")
+}
+
+/// An item to order is "Name: text", or a card's name.
+fn order_item_fits(want: &str, item: &str) -> bool {
+    let (name, t) = item.split_once(": ").unwrap_or((item, item));
+    let (w, t, n) = (
+        text::plain(want, &[name]),
+        text::plain(t, &[name]),
+        name.to_lowercase(),
+    );
+    t.starts_with(&w) || n.starts_with(&want.to_lowercase()) || w == "~" || text::fit(&w, &t) >= 20
+}
+
+/// The player in a seat.
+pub fn seat(p: Seat) -> PlayerId {
+    PlayerId(p)
+}

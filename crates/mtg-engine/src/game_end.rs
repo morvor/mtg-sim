@@ -57,6 +57,15 @@ pub struct EndState {
     /// they leave the game together once all of them have lost (CR 800.4a).
     #[serde(default)]
     pub leaving: Vec<PlayerId>,
+    /// Players who had left before this game began: a game restarted, or a subgame started,
+    /// after they left (CR 728.1, 730.1). They never played it, so they haven't lost it.
+    #[serde(default)]
+    pub never_played: BTreeSet<PlayerId>,
+    /// While what's done instead of parts of an event is done: the players who lose the game
+    /// in it, once all of it is ([`Game::losing_last`]), with the record in the replacement
+    /// log of the part they lose instead of.
+    #[serde(skip)]
+    pub losing_in_event: Option<Vec<(PlayerId, Option<u64>)>>,
 }
 
 /// Losses of the game, part of one event, that have been offered to the replacement
@@ -75,6 +84,15 @@ impl Losses {
     pub(crate) fn leave_instructions(&self) -> bool {
         !self.after.is_empty()
     }
+}
+
+/// The players who have lost the game being played: not those who lost the game it was
+/// restarted from, which is another game (CR 728.1; "any player who left the game before it
+/// was restarted with Karn's ability won't be involved in the new game", Karn Liberated's
+/// ruling), or, in a subgame, the main one.
+pub(crate) fn players_who_lost(g: &Game) -> usize {
+    let lost = |p: &&crate::game::Player| p.has_lost && !g.end.never_played.contains(&p.id);
+    g.players.iter().filter(lost).count()
 }
 
 impl Game {
@@ -212,6 +230,11 @@ impl Game {
     /// losses that aren't replaced happen, then what the replacement effects left for after
     /// it ("instead draw seven cards", CR 121.7).
     pub fn lose_game_simultaneously(&mut self, ps: &[PlayerId]) {
+        if let Some(losing) = &mut self.end.losing_in_event {
+            let of = crate::replace_log::doing_instead_of();
+            losing.extend(ps.iter().map(|p| (*p, of)));
+            return;
+        }
         // (The replacement log: the losses are a batch, what their replacement effects
         // left for after it follows from it.)
         let log = crate::replace_log::batch_begin();
@@ -221,6 +244,31 @@ impl Game {
         self.perform_losses(&mut losses);
         self.finish_losses(losses);
         crate::replace_log::followup_end(self, log);
+    }
+
+    /// Runs `f`, which does what's done instead of parts of an event (CR 614.6). The players
+    /// who lose the game in that ("If you can't, you lose the game.", Nefarious Lich) lose it
+    /// together (CR 104.4a) once the rest of it is done, each of them once, however many of
+    /// the parts have them lose: as when a check of state-based actions has several reasons
+    /// to, "a single Lich's Mirror will replace all of them. You'll do what Lich's Mirror says
+    /// just once" (its ruling of 2008-10-01). So whichever part is done first, none finds
+    /// what replaces a loss done already (register
+    /// `replacing-instructions-run-as-the-effect-applies`): the cards exiled, milled or
+    /// sacrificed instead of damage aren't among those Lich's Mirror shuffles.
+    pub(crate) fn losing_last<R>(&mut self, f: impl FnOnce(&mut Self) -> R) -> R {
+        if self.end.losing_in_event.is_some() {
+            return f(self);
+        }
+        self.end.losing_in_event = Some(vec![]);
+        let r = f(self);
+        let losing = self.end.losing_in_event.take().unwrap_or_default();
+        if let Some((_, of)) = losing.first() {
+            let outer = crate::replace_log::instead_of(*of);
+            let ps: Vec<PlayerId> = losing.iter().map(|(p, _)| *p).collect();
+            self.lose_game_simultaneously(&ps);
+            crate::replace_log::instead_of(outer);
+        }
+        r
     }
 
     /// Offers the losses of the game of `ps`, which would happen at the same time, to the
@@ -331,6 +379,8 @@ impl Game {
         if leaving.is_empty() {
             return;
         }
+        // CR 800.4a, 800.4i: they leave together, so each had what they had before any did.
+        crate::multiplayer::departed::note(self, &leaving);
         for p in &leaving {
             self.players[p.idx()].left_game = true;
         }
@@ -490,6 +540,7 @@ impl Game {
             self.draw_game();
             return;
         }
+        crate::multiplayer::departed::note(self, &all);
         for &p in &all {
             self.end.drew.insert(p);
             self.log(|_g| format!("the game is a draw for {p}"));

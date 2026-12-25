@@ -11,9 +11,8 @@ use crate::keywords::KeywordKind;
 use crate::object::*;
 use crate::once_each_turn::{self, OnceAction};
 use crate::replacement::*;
-use crate::target_costs::TargetCosts;
+use crate::target_costs::{Paying, TargetCosts};
 use crate::target_groups::target_types;
-use crate::target_rules::Targeting;
 use crate::types::*;
 use smol_str::SmolStr;
 
@@ -136,17 +135,17 @@ impl Game {
     /// Chooses modes and targets for a stack object as it's put on the stack. Returns
     /// false if a required choice can't be made (e.g. no legal targets).
     pub fn choose_modes_and_targets(&mut self, id: ObjectId, body: &Body, ctx: &mut Ctx) -> bool {
-        self.choose_spell_modes_and_targets(id, body, ctx, None)
+        self.choose_payable_modes_and_targets(id, body, ctx, None)
     }
 
-    /// [`Self::choose_modes_and_targets`] of a spell being cast, whose modes may have costs
-    /// to be paid with the others announced for it (`cost_choices::Announcing`).
-    pub(crate) fn choose_spell_modes_and_targets(
+    /// [`Self::choose_modes_and_targets`] of a spell being cast or an ability being activated,
+    /// whose modes and targets may change what's to be paid for it (`costs`).
+    pub(crate) fn choose_payable_modes_and_targets(
         &mut self,
         id: ObjectId,
         body: &Body,
         ctx: &mut Ctx,
-        costs: Option<(&crate::cost_choices::Announcing<'_>, &Cost)>,
+        costs: Option<Paying<'_>>,
     ) -> bool {
         let ok = self.choose_modes_and_targets_inner(id, body, ctx, costs);
         // The differential harness's record of the announcement (inert unless recording).
@@ -161,11 +160,11 @@ impl Game {
         id: ObjectId,
         body: &Body,
         ctx: &mut Ctx,
-        costs: Option<(&crate::cost_choices::Announcing<'_>, &Cost)>,
+        costs: Option<Paying<'_>>,
     ) -> bool {
         let controller = ctx.controller;
         // Choices made with the targets that their legality depends on (CR 601.2c).
-        if !crate::kw::choose_with_targets(self, id, body, ctx, costs) {
+        if !crate::kw::choose_with_targets(self, id, body, ctx, costs.and_then(Paying::spell)) {
             return false;
         }
         // What must be among the targets, and the context before any of them is chosen.
@@ -189,9 +188,7 @@ impl Game {
             // (Another player who chooses them doesn't pay for them.)
             let (offered, most, together) = costs
                 .filter(|_| !matches!(modal.chooser, ModeChooser::Opponent))
-                .and_then(|(a, extra)| {
-                    a.payable_modes(self, extra, modal, &available, (min, most), ctx)
-                })
+                .and_then(|c| c.payable_modes(self, modal, &available, (min, most), ctx))
                 .unwrap_or_else(|| (available.clone(), most, None));
             let random = match &modal.chooser {
                 ModeChooser::Random => true,
@@ -343,10 +340,10 @@ impl Game {
             } else {
                 vec![]
             };
-            target_costs = costs.and_then(|(a, extra)| {
+            target_costs = costs.and_then(|c| {
                 let slots = |m: &usize| (Some(*m), modal.modes[*m].targets.clone());
                 let modes = picks.iter().map(slots).collect();
-                TargetCosts::new(self, a, extra, Some(modal), modes)
+                TargetCosts::new(self, c, Some(modal), modes)
             });
             let slots = |m: &usize| &modal.modes[*m].targets[..];
             let slots: Vec<&[TargetSpec]> = picks.iter().map(slots).collect();
@@ -381,9 +378,7 @@ impl Game {
         } else {
             target_costs = costs
                 .filter(|_| !body.targets.is_empty())
-                .and_then(|(a, extra)| {
-                    TargetCosts::new(self, a, extra, None, vec![(None, body.targets.clone())])
-                });
+                .and_then(|c| TargetCosts::new(self, c, None, vec![(None, body.targets.clone())]));
             let costs = target_costs.as_ref().map(|c| (c, &[][..]));
             let choosing = crate::must_target::Choosing {
                 required: &required,
@@ -553,70 +548,27 @@ impl Game {
         crate::target_groups::distinct_parts_possible(specs, &parts, chosen)
     }
 
-    /// [`Self::targets_possible`] if no optional additional cost is paid: "if this spell was
-    /// kicked, instead ..." leaves the spell the targets it has if it wasn't.
-    pub(crate) fn targets_possible_unpaid(
-        &self,
-        specs: &[TargetSpec],
-        ctx: &Ctx,
-        stack_obj: ObjectId,
-    ) -> bool {
-        let unpaid = |s: &TargetSpec| {
-            let mut s = s.clone();
-            s.condition = s.condition.filter(
-                |c| !matches!(c, Condition::Not(c) if matches!(**c, Condition::CostPaid(_))),
-            );
-            s
-        };
-        let specs: Vec<TargetSpec> = specs.iter().map(unpaid).collect();
-        self.targets_possible(&specs, ctx, stack_obj)
-    }
-
     fn each_slot_possible(&self, specs: &[TargetSpec], ctx: &Ctx, stack_obj: ObjectId) -> bool {
         specs.iter().enumerate().all(|(i, s)| {
-            let Some(c) = &s.condition else {
-                return self.slot_possible(specs, i, ctx, stack_obj);
-            };
-            // One of two slots is always required ("Choose target creature with mana value 3
-            // or less. If this spell was kicked, instead choose target creature": one if it
-            // isn't kicked, one if it is).
-            let other = specs[i + 1..]
-                .iter()
-                .position(|o| o.condition.as_ref().is_some_and(|d| opposite(c, d)));
-            other.is_none_or(|j| {
-                self.slot_possible(specs, i, ctx, stack_obj)
-                    || self.slot_possible(specs, i + 1 + j, ctx, stack_obj)
-            })
-        })
-    }
-
-    /// Whether the slot has enough legal choices, once it's required.
-    fn slot_possible(
-        &self,
-        specs: &[TargetSpec],
-        i: usize,
-        ctx: &Ctx,
-        stack_obj: ObjectId,
-    ) -> bool {
-        let s = &specs[i];
-        {
             // Targets chosen for each player: each player the phrase names needs the
             // targets the slot requires for them (`per_player_targets`).
             if s.per_player.is_some() {
-                return crate::per_player_targets::possible(self, s, ctx, stack_obj);
+                return s.condition.is_some()
+                    || crate::per_player_targets::possible(self, s, ctx, stack_obj);
             }
             let min = self.target_min(s, ctx);
             // CR 601.2d: each target of a divided amount gets at least one of it, so a fixed
             // amount can't be divided among more targets ("8 damage divided as you choose
             // among X target creatures": X can't be greater than 8).
-            if s.divide
-                .as_ref()
-                .and_then(|d| d.as_const())
-                .is_some_and(|total| min as i64 > total.max(0) as i64)
+            if s.condition.is_none()
+                && s.divide
+                    .as_ref()
+                    .and_then(|d| d.as_const())
+                    .is_some_and(|total| min as i64 > total.max(0) as i64)
             {
                 return false;
             }
-            min == 0 || {
+            min == 0 || s.condition.is_some() || {
                 let cands = if s.chosen_by_opponent && ctx.chosen_player.is_none() {
                     // The opponent who'll choose isn't chosen yet ("target creature of an
                     // opponent's choice they control"): possible with some opponent.
@@ -647,7 +599,7 @@ impl Game {
                     })
                     && self.related_partner_possible(specs, s, &cands, ctx, stack_obj)
             }
-        }
+        })
     }
 
     /// The candidates for slot `i` whose description refers to the target chosen for an
@@ -862,14 +814,13 @@ impl Game {
         if !self.target_description_matches(spec, e, ctx) {
             return false;
         }
-        let by = Targeting::of(self, stack_obj, ctx.casting_card);
         match e {
             Entity::Player(p) => {
-                !self.player_untargetable_by(p, ctx.controller, source_obj, by)
+                !self.untargetable_player(p, source_obj, ctx)
                     && !crate::kw::target_forbidden(self, spec, e, source_obj)
             }
             Entity::Object(o) => {
-                !self.object_untargetable_by(o, ctx.controller, source_obj, by)
+                !self.untargetable(o, source_obj, ctx)
                     && !crate::kw::target_forbidden(self, spec, e, source_obj)
                     && !crate::game_rules::target_forbidden(self, spec, e, source_obj)
             }
@@ -934,35 +885,16 @@ impl Game {
         }
     }
 
-    /// [`Self::object_untargetable_by`] for `source`: the spell or ability on the stack, a card
-    /// taken for a spell being cast, or a permanent, for an activated ability of its.
+    /// Hexproof, shroud, protection and "can't be the target" restrictions on objects.
     pub fn object_untargetable(&self, o: ObjectId, by: PlayerId, source: Option<ObjectId>) -> bool {
-        self.object_untargetable_by(o, by, source, self.targeting_of(source))
+        self.untargetable(o, source, &Ctx::new(source, by))
     }
 
-    /// [`Self::player_untargetable_by`], likewise.
-    pub fn player_untargetable(&self, p: PlayerId, by: PlayerId, source: Option<ObjectId>) -> bool {
-        self.player_untargetable_by(p, by, source, self.targeting_of(source))
-    }
-
-    fn targeting_of(&self, source: Option<ObjectId>) -> Targeting {
-        let Some(s) = source else {
-            return Targeting::Activated;
-        };
-        let card = self.obj(s).zone != Zone::Battlefield;
-        Targeting::of(self, s, card.then_some(s))
-    }
-
-    /// Hexproof, shroud, protection and "can't be the target" restrictions on objects, for a
-    /// spell or ability of `by`: its object on the stack, or `source`'s, not yet there, and
-    /// which it is.
-    pub fn object_untargetable_by(
-        &self,
-        o: ObjectId,
-        by: PlayerId,
-        source: Option<ObjectId>,
-        targeting: Targeting,
-    ) -> bool {
+    /// [`Game::object_untargetable`] for the spell or ability with the source `source` whose
+    /// controller chooses its targets in `ctx`.
+    fn untargetable(&self, o: ObjectId, source: Option<ObjectId>, ctx: &Ctx) -> bool {
+        use crate::target_rules::{is_spell_or_activated, source_is};
+        let by = ctx.controller;
         // CR 801.4: objects outside the controller's range of influence can't be targeted.
         if !crate::multiplayer::range::sees_object(self, by, source, o) {
             return true;
@@ -996,7 +928,7 @@ impl Game {
                         None => return true,
                         Some(f) => {
                             if let Some(s) = source {
-                                if crate::kw::hexproof::quality_stops(self, f, o, s, targeting) {
+                                if crate::kw::hexproof::quality_stops(self, f, o, s, ctx) {
                                     return true;
                                 }
                             }
@@ -1006,7 +938,7 @@ impl Game {
             }
             // CR 702.16b protection: can't be the target of spells/abilities from sources with the quality.
             if let Some(s) = source {
-                if self.protected_from(o, s) {
+                if self.has_protection(o, |f, of| source_is(self, s, f, of, ctx, false)) {
                     return true;
                 }
             }
@@ -1035,15 +967,16 @@ impl Game {
                 match tr {
                     TargetRestriction::Any => true,
                     TargetRestriction::SpellsOrActivatedAbilities => {
-                        targeting != Targeting::Triggered
+                        source.is_some_and(|s| is_spell_or_activated(self, s, ctx))
                     }
                     TargetRestriction::Opponents => self.are_opponents(by, rc),
-                    TargetRestriction::Sources(f) => source
-                        .is_some_and(|s| targeting.source_matches(self, s, f, &Ctx::new(rs, rc))),
+                    TargetRestriction::Sources(f) => {
+                        source.is_some_and(|s| source_is(self, s, f, &Ctx::new(rs, rc), ctx, true))
+                    }
                     TargetRestriction::OpponentsSources(f) => {
                         self.are_opponents(by, rc)
                             && source.is_some_and(|s| {
-                                targeting.source_matches(self, s, f, &Ctx::new(rs, rc))
+                                source_is(self, s, f, &Ctx::new(rs, rc), ctx, true)
                             })
                     }
                 }
@@ -1061,14 +994,15 @@ impl Game {
             })
     }
 
-    /// The same for players.
-    pub fn player_untargetable_by(
-        &self,
-        p: PlayerId,
-        by: PlayerId,
-        source: Option<ObjectId>,
-        targeting: Targeting,
-    ) -> bool {
+    /// [`Game::object_untargetable`] for a player.
+    pub fn player_untargetable(&self, p: PlayerId, by: PlayerId, source: Option<ObjectId>) -> bool {
+        self.untargetable_player(p, source, &Ctx::new(source, by))
+    }
+
+    /// [`Game::untargetable`] for a player.
+    fn untargetable_player(&self, p: PlayerId, source: Option<ObjectId>, ctx: &Ctx) -> bool {
+        use crate::target_rules::{is_spell_or_activated, source_is};
+        let by = ctx.controller;
         // CR 801.4: players outside the controller's range of influence can't be targeted.
         if !crate::multiplayer::range::sees_player(self, by, source, p) {
             return true;
@@ -1088,14 +1022,14 @@ impl Game {
                         && !crate::kw::hexproof::hexproof_ignored(self, Entity::Player(p), by) =>
                 {
                     if let Some(s) = source {
-                        if self.matches(self.ability_source_of(s), f, &Ctx::new(None, p)) {
+                        if source_is(self, s, f, &Ctx::new(None, p), ctx, false) {
                             return true;
                         }
                     }
                 }
                 PlayerModification::ProtectionFrom(f) => {
                     if let Some(s) = source {
-                        if self.matches(self.ability_source_of(s), f, &Ctx::new(None, p)) {
+                        if source_is(self, s, f, &Ctx::new(None, p), ctx, false) {
                             return true;
                         }
                     }
@@ -1111,15 +1045,16 @@ impl Game {
                 match tr {
                     TargetRestriction::Any => true,
                     TargetRestriction::SpellsOrActivatedAbilities => {
-                        targeting != Targeting::Triggered
+                        source.is_some_and(|s| is_spell_or_activated(self, s, ctx))
                     }
                     TargetRestriction::Opponents => self.are_opponents(by, p),
-                    TargetRestriction::Sources(f) => source
-                        .is_some_and(|s| targeting.source_matches(self, s, f, &Ctx::new(rs, rc))),
+                    TargetRestriction::Sources(f) => {
+                        source.is_some_and(|s| source_is(self, s, f, &Ctx::new(rs, rc), ctx, true))
+                    }
                     TargetRestriction::OpponentsSources(f) => {
                         self.are_opponents(by, rc)
                             && source.is_some_and(|s| {
-                                targeting.source_matches(self, s, f, &Ctx::new(rs, rc))
+                                source_is(self, s, f, &Ctx::new(rs, rc), ctx, true)
                             })
                     }
                 }
@@ -1149,16 +1084,18 @@ impl Game {
 
     /// Whether permanent/object `o` has protection from `source` (CR 702.16).
     pub fn protected_from(&self, o: ObjectId, source: ObjectId) -> bool {
-        let ob = self.obj(o);
-        let src_ctx = Ctx::new(Some(o), ob.controller);
         // For abilities on the stack, the source of the ability is its source object.
         let src = self.ability_source_of(source);
+        self.has_protection(o, |f, of| self.matches(src, f, of))
+    }
+
+    /// Whether `o` has protection from what `source_is` says is of the quality.
+    fn has_protection(&self, o: ObjectId, source_is: impl Fn(&Filter, &Ctx) -> bool) -> bool {
+        let ob = self.obj(o);
+        let of = Ctx::new(Some(o), ob.controller);
         ob.chars
             .keywords_of(KeywordKind::Protection)
-            .any(|k| match &k.filter {
-                None => true,
-                Some(f) => self.matches(src, f, &src_ctx),
-            })
+            .any(|k| k.filter.as_ref().is_none_or(|f| source_is(f, &of)))
     }
 
     /// Asks the controller to choose targets for each slot. Returns None if impossible.
@@ -2227,6 +2164,8 @@ impl Game {
     pub fn exec_chosen(&mut self, body: &Body, chosen: &[ChosenMode], ctx: &mut Ctx) {
         // CR 805.9: which active player "the active player" refers to.
         crate::teams::choose_active_player(self, body, chosen, ctx);
+        // CR 508.5a: which defending player, when no attacking creature says it.
+        crate::defending_player::choose_as_it_resolves(self, body, chosen, ctx);
         for cm in chosen {
             // A body without targets of its own created by another ability (a reflexive
             // or delayed triggered ability, CR 603.12, 603.7c) refers to the targets of
@@ -2376,7 +2315,7 @@ impl Game {
                 crate::keyword_impls::resolve_mutate(self, id);
                 return;
             }
-            if let Some(dest) = crate::kw::permanent_resolved_destination(self, id) {
+            if let Some((dest, by)) = crate::kw::permanent_resolved_destination(self, id) {
                 // A keyword puts the resolving permanent spell somewhere else instead
                 // (e.g. rebound on a creature spell, CR 702.88a; buyback on
                 // a permanent spell, which goes to its owner's hand, CR 702.27a).
@@ -2390,7 +2329,7 @@ impl Game {
                     source: None,
                 });
                 if let Some(new) = moved {
-                    crate::kw::after_spell_resolved(self, id, new);
+                    crate::kw::after_spell_resolved(self, id, new, Some(by));
                 }
                 self.emit(Event::SpellResolved { spell: id });
                 return;
@@ -2424,13 +2363,15 @@ impl Game {
             if let Some(new) = res {
                 // CR 607.2q: cards exiled to pay its cost are exiled with the permanent.
                 for c in &si.cast.cost_objects {
-                    let now = self.current(*c);
-                    if self.is_live(now) && self.obj(now).zone == Zone::Exile {
-                        self.objects[new.0 as usize]
-                            .linked
-                            .entry(0)
-                            .or_default()
-                            .push(now);
+                    // (Each of a melded or merged permanent's cards: CR 713.8c, 731.3c.)
+                    for now in crate::merge::found_objects(self, self.current(*c)) {
+                        if self.is_live(now) && self.obj(now).zone == Zone::Exile {
+                            self.objects[new.0 as usize]
+                                .linked
+                                .entry(0)
+                                .or_default()
+                                .push(now);
+                        }
                     }
                 }
                 self.delayed_triggers_as_enters(&o, new);
@@ -2455,8 +2396,7 @@ impl Game {
         }
         // CR 608.2n: put into owner's graveyard (or wherever a replacement sends it).
         if self.is_live(id) && self.obj(id).zone == Zone::Stack {
-            let (dest, declined) =
-                crate::keyword_impls::choose_resolved_spell_destination(self, id);
+            let (dest, by) = crate::keyword_impls::choose_resolved_spell_destination(self, id);
             let moved = self.move_object_ev(MoveEv {
                 obj: id,
                 to: dest.0,
@@ -2466,10 +2406,8 @@ impl Game {
                 etb: EtbInfo::default(),
                 source: None,
             });
-            // The keyword's replacement effect (e.g. rebound's delayed trigger) happens
-            // only if it was applied.
-            if let (Some(new), false) = (moved, declined) {
-                crate::keyword_impls::after_spell_resolved(self, id, new);
+            if let Some(new) = moved {
+                crate::kw::after_spell_resolved(self, id, new, by);
             }
         }
         self.emit(Event::SpellResolved { spell: id });
@@ -2717,10 +2655,4 @@ pub(crate) fn amount_awaits_costs(v: &Value, ctx: &Ctx) -> bool {
             && !ctx.vars.contains_key(var)
             && !ctx.nums.contains_key(var)
     })
-}
-
-/// Whether one condition is "not" the other, so that exactly one of them holds.
-fn opposite(a: &Condition, b: &Condition) -> bool {
-    let not = |x: &Condition, y: &Condition| matches!(x, Condition::Not(z) if format!("{z:?}") == format!("{y:?}"));
-    not(a, b) || not(b, a)
 }

@@ -117,7 +117,11 @@ fn players_share_of_moved(l: &str, prev: &mut Effect, b: &mut Builder) -> bool {
         let Some((f, _, tail)) = crate::oracle::phrases::parse_object_phrase(noun) else {
             return false;
         };
-        if !tail.trim().is_empty() {
+        // Cards searched for once for each, which a later sentence moves, are found in one
+        // search (CR 701.23h; see `libraries_7::search_for_each_controller`).
+        if !tail.trim().is_empty()
+            || clause.starts_with("search your library ") && !clause.contains("shuffle")
+        {
             return false;
         }
         let Some(e) = parse_clause(clause, b) else {
@@ -197,18 +201,15 @@ pub fn own_count_atom(s: &str, b: &mut Builder) -> Option<(Value, String)> {
     }
     if !PER_PLAYER.with(|c| c.get()) {
         // One player's draw: "~ deals damage to the player equal to the number of cards
-        // they drew this way" (Malignant Growth), the cards the latest draw instruction
-        // drew.
+        // they drew this way" (Malignant Growth).
         for p in [
             "the number of cards they drew this way",
             "the number of cards that player drew this way",
         ] {
             if let Some(r) = s.strip_prefix(p) {
                 if r.is_empty() || r.starts_with([' ', ',', '.']) {
-                    return Some((
-                        Value::Count(Filter::In(Box::new(Sel::Var(vars::REVEALED)))),
-                        r.to_string(),
-                    ));
+                    let who = super::value_results::their_rel(b)?;
+                    return Some((crate::draw_rules::drew_this_way(who), r.to_string()));
                 }
             }
         }
@@ -379,7 +380,7 @@ fn record_draws(e: &mut Effect) -> usize {
                         Effect::AddToPlayerTally {
                             var: CARDS_DRAWN,
                             who: PlayerRef::Iterated,
-                            value: Value::Prev,
+                            value: crate::draw_rules::drew_this_way(PlayerRel::Iterated),
                         },
                     );
                     n += 1;
@@ -399,7 +400,7 @@ fn record_draws(e: &mut Effect) -> usize {
                     Effect::AddToPlayerTally {
                         var: CARDS_DRAWN,
                         who: PlayerRef::Iterated,
-                        value: Value::Prev,
+                        value: crate::draw_rules::drew_this_way(PlayerRel::Iterated),
                     },
                 ]);
                 return 1;

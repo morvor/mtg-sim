@@ -286,3 +286,28 @@ fn an_ability_only_one_target_makes_payable_is_offered() {
         assert_eq!(offered.iter().find(equip).is_some(), ok, "Mauler: {mauler}");
     }
 }
+
+/// "you may choose another player. ... the player you chose may pay for any amount of the
+/// generic mana in the spell's total cost.": the spell is offered if that could do.
+#[test]
+fn a_spell_an_opponents_mana_could_help_pay_for_is_offered() {
+    cr!("702.132a", "601.2h");
+    interp!("castability-is-optimistic");
+    for (theirs, offered) in [(2, true), (1, false)] {
+        let mut t = TestGame::new(2);
+        // {7}{G}
+        let binox = t.hand(P0, "Charging Binox");
+        t.lands(P0, "Forest", 6);
+        t.lands(P1, "Mountain", theirs);
+        t.set_step(P0, Step::PrecombatMain);
+        t.g.recompute();
+        let cast = Action::Cast {
+            card: binox,
+            method: CastMethod::Normal,
+        };
+        assert_eq!(can_take(&t.g, P0, &cast), offered, "{theirs}");
+        let listed = t.g.legal_actions(P0);
+        let options = priority_options(&t.g, P0, &listed, &PriorityOptions::default());
+        assert_eq!(options.contains(&cast), offered, "{theirs}");
+    }
+}

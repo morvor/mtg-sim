@@ -38,8 +38,7 @@ const PETAL: &str = "Lotus Petal";
 const POWERSTONE: &str = "Powerstone";
 /// "Nonartifact spells you cast have improvise."
 const STATUARY: &str = "Inspiring Statuary";
-/// "{1}, {T}: Add {U}{R}." One such ability at most pays for a spell (docs/agents/engine-gaps.md,
-/// "One mana ability that costs mana per payment").
+/// "{1}, {T}: Add {U}{R}."
 const SIGNET: &str = "Izzet Signet";
 
 /// "{T}, Sacrifice an artifact: Add {R}{R}." (not an artifact itself)
@@ -95,20 +94,53 @@ struct Board {
 }
 
 /// What a choice so far comes to: the mana made, that made by sacrificing Krark-Clan Ironworks,
-/// whether there's a Powerstone's too (which pays only an Izzet Signet's {1} here), the mana made
-/// with a Signet (if one is used), which can't pay that {1}, whether that Signet is then
-/// sacrificed to the Ironworks, the artifacts tapped for improvise, and the Krark-Clan Stokers and
-/// Inspiring Statuaries left.
+/// how many Powerstones make mana (which pays only an Izzet Signet's {1} here), the Signets used
+/// for mana, each with the color of what sacrificing it then makes (if it is), the artifacts
+/// tapped for improvise, and the Krark-Clan Stokers and Inspiring Statuaries left.
 #[derive(Clone, Default)]
 struct Choice {
     mana: Vec<&'static str>,
     last: Vec<&'static str>,
-    powerstone: bool,
-    filtered: Option<Vec<&'static str>>,
-    needs_ironworks: bool,
+    powerstones: usize,
+    signets: Vec<Option<&'static str>>,
     improvised: usize,
     stokers: usize,
     statuaries: usize,
+}
+
+impl Choice {
+    /// Whether the mana there is once the Signets have been used, in some order, is `enough`.
+    fn some_order(mut self, enough: &dyn Fn(&[&'static str]) -> bool) -> bool {
+        // (The Ironworks is sacrificed when it has no Signet left to sacrifice.)
+        if !self.signets.contains(&Some("C")) {
+            self.mana.append(&mut self.last);
+        }
+        if self.signets.is_empty() {
+            return enough(&self.mana);
+        }
+        (0..self.signets.len()).any(|i| {
+            if self.signets[..i].contains(&self.signets[i]) {
+                return false;
+            }
+            // What the Signet is sacrificed for can't pay its {1}.
+            let after = |mut c: Choice| {
+                let sacrificed = c.signets.remove(i);
+                c.mana.extend(["U", "R"]);
+                c.mana.extend(sacrificed.iter().flat_map(|made| [*made; 2]));
+                c.some_order(enough)
+            };
+            if self.powerstones > 0 {
+                let mut c = self.clone();
+                c.powerstones -= 1;
+                return after(c);
+            }
+            (0..self.mana.len()).any(|m| {
+                let mut c = self.clone();
+                let one = c.mana.remove(m);
+                !self.mana[..m].contains(&one) && after(c)
+            })
+        })
+    }
 }
 
 impl Board {
@@ -226,23 +258,7 @@ impl Board {
             let enough = |mana: &[&'static str]| {
                 mana.len() + paid >= self.symbols.len() + generic && pays(&self.symbols, mana)
             };
-            let made = [&c.mana[..], &c.last].concat();
-            return improvise
-                && match &c.filtered {
-                    None => enough(&made),
-                    Some(more) if c.powerstone => enough(&[&made[..], more].concat()),
-                    // The Signet's {1} is paid with one of the others: not with what the
-                    // Ironworks is sacrificed for if it's still to sacrifice the Signet.
-                    Some(more) => {
-                        let last = if c.needs_ironworks { 0 } else { c.last.len() };
-                        (0..c.mana.len() + last).any(|i| {
-                            let mut mana = made.clone();
-                            mana.remove(i);
-                            mana.extend(more);
-                            enough(&mana)
-                        })
-                    }
-                };
+            return improvise && c.some_order(&enough);
         };
         let next = |f: &dyn Fn(&mut Choice)| {
             let mut c = c.clone();
@@ -252,18 +268,15 @@ impl Board {
         // Sacrificed to another ability, after what's done with it `first`.
         let sacrificed = |first: &dyn Fn(&mut Choice)| {
             let with = |c: &mut Choice, made: &'static str| {
-                let filtered = c.filtered.is_some();
+                let signets = c.signets.len();
                 first(c);
-                // (What a Signet is sacrificed for can't pay the {1} it was used for.)
-                let mana = match c.filtered.as_mut().filter(|_| !filtered) {
-                    Some(filtered) => {
-                        c.needs_ironworks = made == "C";
-                        filtered
-                    }
-                    None if a.name == IRONWORKS => &mut c.last,
-                    None => &mut c.mana,
-                };
-                mana.extend([made; 2]);
+                if c.signets.len() > signets {
+                    c.signets[signets] = Some(made);
+                } else if a.name == IRONWORKS {
+                    c.last.extend([made; 2]);
+                } else {
+                    c.mana.extend([made; 2]);
+                }
                 c.statuaries -= (a.name == STATUARY) as usize;
             };
             self.ironworks && next(&|c| with(c, "C"))
@@ -274,10 +287,10 @@ impl Board {
                     })
         };
         let make = |c: &mut Choice| c.mana.push(a.makes);
-        let powerstone = |c: &mut Choice| c.powerstone = true;
-        let filter = |c: &mut Choice| c.filtered = Some(vec!["U", "R"]);
+        let powerstone = |c: &mut Choice| c.powerstones += 1;
+        let filter = |c: &mut Choice| c.signets.push(None);
         let makes = !a.tapped && !a.makes.is_empty();
-        let filters = !a.tapped && a.name == SIGNET && c.filtered.is_none();
+        let filters = !a.tapped && a.name == SIGNET;
         next(&|_| ())
             || sacrificed(&|_| ())
             || !a.tapped && next(&|c| c.improvised += 1)

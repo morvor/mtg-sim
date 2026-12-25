@@ -756,6 +756,7 @@ fn simple_target_exists(g: &Game, p: PlayerId, what: &str) -> Option<bool> {
         "artifact" => any(&|o| o.chars.is(CardType::Artifact)),
         "enchantment" => any(&|o| o.chars.is(CardType::Enchantment)),
         "land" => any(&|o| o.chars.is_land()),
+        "land you control" => any(&|o| o.chars.is_land() && o.controller == p),
         "artifact or enchantment" => {
             any(&|o| o.chars.is(CardType::Artifact) || o.chars.is(CardType::Enchantment))
         }
@@ -787,7 +788,12 @@ fn target_text(a: &Action, text: &str) -> Option<String> {
                     let what = what.split(" (").next().unwrap_or(what);
                     Some(format!("target {what}."))
                 }
-                None => text.contains("target").then(|| text.to_string()),
+                None if text.contains("target") => Some(text.to_string()),
+                // "Earthbend N": "Target land you control becomes ..." (CR 701.66a), the keyword
+                // action that says so only in its rule.
+                None => text
+                    .contains("earthbend ")
+                    .then(|| "target land you control.".into()),
             }
         }
     }
@@ -807,7 +813,7 @@ fn engines_reason(g: &Game, p: PlayerId, a: &Action) -> String {
 
 /// Whether the text's one target exists, if it's one [`simple_target_exists`] can judge.
 fn simple_targets_exist(g: &Game, p: PlayerId, text: &str) -> Option<bool> {
-    const PHRASES: [&str; 11] = [
+    const PHRASES: [&str; 12] = [
         "creature you control",
         "creature an opponent controls",
         "creature you don't control",
@@ -818,6 +824,7 @@ fn simple_targets_exist(g: &Game, p: PlayerId, text: &str) -> Option<bool> {
         "permanent",
         "artifact",
         "enchantment",
+        "land you control",
         "land",
     ];
     // The words that may follow without narrowing the choice.

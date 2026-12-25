@@ -548,19 +548,10 @@ pub fn activation_payable_otherwise(
     }
 }
 
-/// Whether `id` has a mana ability (it could pay for the cost another way).
-fn has_mana_ability(g: &Game, id: ObjectId) -> bool {
-    g.obj(id)
-        .chars
-        .abilities
-        .iter()
-        .any(|a| matches!(&a.kind, AbilityKind::Activated(x) if x.is_mana_ability))
-}
-
 /// The default choice of permanents to tap rather than pay mana (`default-cost-helpers`,
-/// as for convoke): none if the cost can be paid otherwise; else permanents (preferring
-/// ones without mana abilities, which can't pay for it another way) until the rest can be
-/// paid.
+/// as for improvise): none if the cost can be paid otherwise; else permanents (preferring
+/// ones that couldn't be tapped or sacrificed for their own mana now) until the rest can be
+/// paid with them tapped (CR 601.2g–h), or as many of them as leave one that can.
 fn default_taps(
     g: &Game,
     p: PlayerId,
@@ -571,17 +562,24 @@ fn default_taps(
     let chars = g.obj(src).chars.clone();
     let mut ctx = Ctx::new(Some(src), p);
     ctx.cost_of = Some(crate::rule_statics::payment::CostOf::Ability);
-    let payable = |n: usize| {
+    let payable = |set: &[ObjectId]| {
         let mut c = cost.clone();
-        take_mana(&mut c, n as u32);
-        g.can_pay_cost_optimistic_in(p, &c, Some(src), &chars, &ctx)
+        take_mana(&mut c, set.len() as u32);
+        let mut then = g.clone();
+        for o in set {
+            then.objects[o.0 as usize].tapped = true;
+        }
+        then.paid_otherwise.extend_from_slice(set);
+        then.can_pay_cost_optimistic_in(p, &c, Some(src), &chars, &ctx)
     };
+    let for_mana = crate::mana_abilities::used_up_for_mana(g, p);
     let mut order = cands.to_vec();
-    order.sort_by_key(|c| has_mana_ability(g, *c));
+    order.sort_by_key(|c| for_mana.contains(c));
     let max = (mana_count(cost) as usize).min(order.len());
-    let n = (0..=max).find(|n| payable(*n)).unwrap_or(max);
-    order.truncate(n);
-    order
+    let first = (0..=max).map(|n| order[..n].to_vec()).find(|s| payable(s));
+    first
+        .or_else(|| crate::kw::convoke::sets(g, &order, max).find(|s| payable(s)))
+        .unwrap_or_else(|| order[..max].to_vec())
 }
 
 /// As `p` pays the total cost of activating `a` of `src` (CR 602.2b, 601.2h): they may tap

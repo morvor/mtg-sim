@@ -356,7 +356,7 @@ fn a_cost_is_offered_when_one_ability_that_costs_mana_pays_for_it() {
         }
         if offered && !one {
             more += 1;
-            if !b.payable(ways(3, true)) {
+            if !b.payable(ways(5, true)) {
                 wrong.push(format!("can't be paid: seed {seed}: {b:?}"));
             }
         }

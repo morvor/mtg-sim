@@ -375,7 +375,8 @@ pub(crate) fn x_next_spell(
                 && alt_ok
                 && crate::default_x::spell_x_targets_possible(g, p, id, cast, n)
                 && !g.proposed_cast_prohibited(p, card, id, n);
-            let cost_payable = g.payable_with_x(p, id, chars, opt, extra, n.max(0) as u32);
+            let cost_payable =
+                crate::default_x::spell_x_cost_payable(g, p, id, chars, opt, extra, cast, n);
             begin_total();
             let _ = g.total_cost_ways(p, id, chars, opt, n as u32, extra);
             end_total();
@@ -675,6 +676,8 @@ fn cost_spec(g: &Game, p: PlayerId, c: &Cost, ctx: &Ctx, tags: &mut Tags) -> Res
             }
         }
         match part {
+            // The reference pays the parts one by one.
+            CostPart::And => {}
             CostPart::Tap => other.push(json!({"tap_self": true})),
             CostPart::Untap => other.push(json!({"untap_self": true})),
             CostPart::PayLife(v) => life += count_of(g, v, ctx)?,
@@ -1227,6 +1230,7 @@ fn total_json(g: &Game, total: &Cost, ctx: &Ctx) -> Result<J, String> {
         match part {
             CostPart::PayLife(v) => life += count_of(g, v, ctx)?,
             CostPart::Loyalty(n) => *loyalty.get_or_insert(0) += *n as i64,
+            CostPart::And => {}
             p => other.push(part_name(p)),
         }
     }

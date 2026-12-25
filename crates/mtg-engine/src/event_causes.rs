@@ -67,6 +67,108 @@ impl Cause {
     }
 }
 
+/// What performs events, other than the object resolving on the stack ([`Game::resolving`]):
+/// a spell or ability whose cost is being paid (CR 601.2h, 602.2b), or a mana ability, whose
+/// controller is determined as though it were on the stack (CR 109.4a, 605.3b).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Performing {
+    /// The spell or ability on the stack; `None` for a mana ability.
+    pub obj: Option<ObjectId>,
+    /// Its controller.
+    pub by: PlayerId,
+    /// Its cost is being paid; unset while a mana ability resolves.
+    pub paying: bool,
+}
+
+/// What is [`Performing`] events now, and which of the events not yet checked for triggers
+/// (`Game::events`) it performed: a cost's events are checked once the spell is cast or the
+/// ability activated, after its payment.
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+pub struct PerformState {
+    now: Option<Performing>,
+    /// What was performing the first of the events not yet checked.
+    before: Option<Performing>,
+    /// The changes since, with the number of unchecked events there were at each.
+    changes: Vec<(usize, Option<Performing>)>,
+}
+
+impl Game {
+    /// The events from now on are performed by `p`; returns what performed them until now,
+    /// to be given back to this method once `p` is done.
+    pub fn perform(&mut self, p: Option<Performing>) -> Option<Performing> {
+        let n = self.events.len();
+        let s = &mut self.performing;
+        // (Hypothetical moves take their events back.)
+        for c in s.changes.iter_mut() {
+            c.0 = c.0.min(n);
+        }
+        match s.changes.last_mut() {
+            Some(last) if last.0 == n => last.1 = p,
+            _ => s.changes.push((n, p)),
+        }
+        std::mem::replace(&mut s.now, p)
+    }
+
+    /// What performed each of the `n` events about to be checked for triggers. (Empty if
+    /// nothing performed any of them.)
+    pub(crate) fn take_performers(&mut self, n: usize) -> Vec<Option<Performing>> {
+        let s = &mut self.performing;
+        let changes = std::mem::take(&mut s.changes);
+        let mut current = std::mem::replace(&mut s.before, s.now);
+        if current.is_none() && changes.iter().all(|(_, p)| p.is_none()) {
+            return vec![];
+        }
+        let mut changes = changes.into_iter().peekable();
+        (0..n)
+            .map(|i| {
+                while let Some((_, p)) = changes.next_if(|(at, _)| *at <= i) {
+                    current = p;
+                }
+                current
+            })
+            .collect()
+    }
+
+    /// Runs `f`, which checks for triggers an event `p` performed, with `p` as what performs
+    /// events ([`Game::event_cause`]).
+    pub(crate) fn as_performed_by<R>(
+        &mut self,
+        p: Option<Performing>,
+        f: impl FnOnce(&mut Game) -> R,
+    ) -> R {
+        let live = std::mem::replace(&mut self.performing.now, p);
+        let r = f(self);
+        self.performing.now = live;
+        r
+    }
+
+    /// The spell or ability that causes the event happening, or being checked for triggers
+    /// ("whenever a spell or ability causes ...", "if a spell or ability would cause ..."),
+    /// and its controller: the one whose cost is being paid, the mana ability resolving, or
+    /// the object resolving on the stack; what replacement effects make of what it does
+    /// included (CR 614.6). `None` for a state-based or turn-based action, a special action
+    /// and combat damage (register `modified-event-caused-only-by-a-resolving-spell-or-ability`).
+    pub fn event_cause(&self) -> Option<Cause> {
+        if let Some(p) = self.performing.now {
+            return Some(Cause {
+                obj: p.obj,
+                by: Some(p.by),
+            });
+        }
+        self.resolving.map(|r| Cause::of_source(self, Some(r)))
+    }
+
+    /// The controller of the spell or ability that exiles the permanent being exiled ("a
+    /// spell or ability you control exiles one or more permanents"): as
+    /// [`Game::event_cause`], but a cost doesn't exile (register
+    /// `a-cost-isnt-a-spell-or-ability-exiling-a-permanent`).
+    pub fn exiling_player(&self) -> Option<PlayerId> {
+        self.event_cause()
+            .filter(|_| self.performing.now.is_none_or(|p| !p.paying))
+            .and_then(|c| c.by)
+    }
+}
+
 /// `ctx` for player `p` paying a cost that the resolving spell or ability asks of them
 /// ("... unless that player sacrifices a creature", CR 118.12): "you" in the cost is `p`,
 /// and what paying it does is still caused by that spell or ability and its controller, as
@@ -292,6 +394,27 @@ pub fn put_on_permanent(g: &Game, ev: &Event) -> bool {
     }
 }
 
+/// What an event happened to, for the triggers that group simultaneous events by it
+/// ([`BatchPer::Recipient`]): the permanent or player dealt damage or given counters.
+pub fn recipient(i: &EventInfo) -> Option<Entity> {
+    i.object
+        .map(Entity::Object)
+        .or(i.recipient.or(i.player).map(Entity::Player))
+}
+
+/// The counters a batch of events put, of every kind: those one "one or more counters"
+/// ability triggered for (CR 603.2c).
+pub fn counters_together(events: &[EventInfo]) -> Vec<(CounterKind, u32)> {
+    let mut all: Vec<(CounterKind, u32)> = Vec::new();
+    for (kind, n) in events.iter().flat_map(|i| &i.counters) {
+        match all.iter_mut().find(|(k, _)| k == kind) {
+            Some((_, m)) => *m = m.saturating_add(*n),
+            None => all.push((kind.clone(), *n)),
+        }
+    }
+    all
+}
+
 /// Matches the trigger conditions about who put counters or what destroyed or countered
 /// something. `None` if `cond` isn't one of them.
 pub fn trigger_matches(
@@ -339,9 +462,10 @@ pub fn trigger_matches(
                 };
                 out.extend((0..times).map(|_| EventInfo {
                     object: target.object(),
+                    recipient: target.player(),
                     player: Some(by),
                     amount,
-                    counter_kind: Some(k.clone()),
+                    counters: vec![(k.clone(), amount.max(0) as u32)],
                     ..Default::default()
                 }));
             }

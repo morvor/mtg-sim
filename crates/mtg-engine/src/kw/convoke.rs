@@ -135,7 +135,10 @@ fn unpaid(sl: &[Slot], other: &[ManaSymbol], assign: &[Option<usize>]) -> ManaCo
     if generic > 0 {
         symbols.insert(0, ManaSymbol::Generic(generic));
     }
-    ManaCost { symbols }
+    ManaCost {
+        symbols,
+        x_reduced: 0,
+    }
 }
 
 /// The indices of `items`, those of alike ones together.
@@ -264,6 +267,14 @@ fn candidates(g: &Game, p: PlayerId) -> Vec<ObjectId> {
 
 fn colors_of(g: &Game, ids: &[ObjectId]) -> Vec<ColorSet> {
     ids.iter().map(|c| g.obj(*c).chars.colors).collect()
+}
+
+pub(super) fn has_mana_ability(g: &Game, id: ObjectId) -> bool {
+    g.obj(id)
+        .chars
+        .abilities
+        .iter()
+        .any(|a| matches!(&a.kind, AbilityKind::Activated(x) if x.is_mana_ability))
 }
 
 /// Whether the total cost `cost` of `spell` could still be paid once the permanents

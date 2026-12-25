@@ -277,6 +277,15 @@ impl fmt::Display for ManaSymbol {
 #[derive(Clone, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
 pub struct ManaCost {
     pub symbols: SmallVec<[ManaSymbol; 6]>,
+    /// The generic mana a reduction of the cost still takes off what its {X} symbols come to
+    /// stand for: a foretell cost that's {X}{R} "reduced by {2}" is {1}{R} with X = 3 (CR
+    /// 107.4b: they represent generic mana; X is chosen before costs are reduced).
+    #[serde(default, skip_serializing_if = "no_reduction")]
+    pub x_reduced: u32,
+}
+
+fn no_reduction(n: &u32) -> bool {
+    *n == 0
 }
 
 impl ManaCost {
@@ -297,7 +306,10 @@ impl ManaCost {
             symbols.push(ManaSymbol::parse(&rest[start + 1..end])?);
             rest = &rest[end + 1..];
         }
-        Some(ManaCost { symbols })
+        Some(ManaCost {
+            symbols,
+            x_reduced: 0,
+        })
     }
 
     pub fn generic(n: u32) -> ManaCost {
@@ -305,7 +317,10 @@ impl ManaCost {
         if n > 0 {
             symbols.push(ManaSymbol::Generic(n));
         }
-        ManaCost { symbols }
+        ManaCost {
+            symbols,
+            x_reduced: 0,
+        }
     }
 
     /// Mana value with the given value for X (CR 202.3). X is 0 everywhere except on
@@ -364,13 +379,23 @@ impl ManaCost {
         out
     }
 
+    /// The generic mana its {X} symbols represent with X = `x` ({X}{X}: twice `x`).
+    pub fn x_amount(&self, x: u32) -> u32 {
+        let n = self
+            .symbols
+            .iter()
+            .filter(|s| matches!(s, ManaSymbol::X | ManaSymbol::Y | ManaSymbol::Z))
+            .count() as u32;
+        (x * n).saturating_sub(self.x_reduced)
+    }
+
     /// Replaces X/Y/Z with generic amounts.
     pub fn with_x(&self, x: u32) -> ManaCost {
         let mut out = ManaCost::default();
-        let mut generic = 0;
+        let mut generic = self.x_amount(x);
         for s in &self.symbols {
             match s {
-                ManaSymbol::X | ManaSymbol::Y | ManaSymbol::Z => generic += x,
+                ManaSymbol::X | ManaSymbol::Y | ManaSymbol::Z => {}
                 ManaSymbol::Generic(n) => generic += n,
                 other => out.symbols.push(*other),
             }
@@ -423,11 +448,17 @@ impl ManaCost {
         }
         let _ = generic;
         self.symbols = syms;
+        self.x_reduced += other.x_reduced;
     }
 
     /// Reduces the generic component by up to `n` (CR 601.2f; can't go below {0}).
+    /// What's left of the reduction reduces what an {X} in it stands for (`x_reduced`).
     pub fn reduce_generic(&mut self, n: u32) {
-        let g = self.generic_amount().saturating_sub(n);
+        let was = self.generic_amount();
+        let g = was.saturating_sub(n);
+        if self.has_x() {
+            self.x_reduced += n.saturating_sub(was);
+        }
         self.symbols
             .retain(|s| !matches!(s, ManaSymbol::Generic(_)));
         if g > 0 {
@@ -634,9 +665,14 @@ pub struct SpendContext {
     /// out of what its mana abilities sacrifice, exile, discard or tap (see
     /// `cost_needs.rs`).
     pub cost_needs: Vec<CostNeed>,
+    /// The objects of which those other parts need some total: the creatures teamwork taps for
+    /// their power, the permanents counters are removed from. The payment keeps enough of them
+    /// too (`cost_needs::each_way_to_reach`).
+    pub totals_needed: Vec<TotalNeed>,
     /// The life the other parts of the cost being paid take after the mana abilities are
-    /// activated (CR 601.2g–h, 119.4): what those cost and the damage they deal leave it.
-    pub life_kept: u32,
+    /// activated (CR 601.2g–h, 119.4): what's paid for the mana, and what those cost and the
+    /// damage they deal, must leave it (`cost_needs::life_needed`).
+    pub life_needed: u32,
     /// The energy counters the other parts take ("{2}, Pay {E}{E}: ..."), likewise.
     pub energy_kept: u32,
     /// What delve may pay with cards the payment's own mana abilities put into the
@@ -660,11 +696,37 @@ pub struct FedToDelve {
     /// The most permanents the payment may sacrifice for their own mana, when there's a
     /// payment that sacrifices more (`None`: any number).
     pub most: Option<usize>,
+    /// A permanent chosen for a mana ability that sacrifices any of a kind (Phyrexian Altar),
+    /// activated before the rest of the mana is paid, for its card to be exiled.
+    pub first: Option<FedFirst>,
+}
+
+/// A permanent whose card pays for a part of a cost once the mana ability it's chosen for has
+/// sacrificed it ([`FedToDelve::first`]).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FedFirst {
+    pub object: ObjectId,
+    /// The mana ability that sacrifices it: its source and its uid.
+    pub by: (ObjectId, u64),
+    /// The type of each mana it makes.
+    pub types: Vec<ManaType>,
+}
+
+/// "Tap any number of creatures you control with total power 3 or more", "Remove two +1/+1 counters
+/// from among creatures you control", or "Collect evidence 4", another part of a cost: the objects
+/// it could be paid with, each with what it counts for (its power, its counters, its mana value),
+/// and the total. They're tapped (`taps`), or have to be there still.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct TotalNeed {
+    pub pool: Vec<(ObjectId, i64)>,
+    pub total: i64,
+    pub taps: bool,
 }
 
 /// Objects another part of a cost takes ("As an additional cost to cast this spell,
 /// sacrifice a creature."): `count` of `pool`, removed from where they are (sacrificed,
-/// exiled, discarded, returned, or kept in hand to be revealed) or, with `taps`, tapped.
+/// exiled, discarded, returned, or kept in hand to be revealed) or, with `taps`, tapped (or
+/// sacrificed while untapped).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct CostNeed {
     pub pool: Vec<ObjectId>,
@@ -875,18 +937,17 @@ impl Mana {
     pub fn can_spend(&self, ctx: &SpendContext) -> bool {
         self.restriction.as_ref().is_none_or(|r| r.allows(ctx))
     }
-    /// [`Mana::can_spend`], checking filter restrictions with the game (CR 106.6).
+    /// [`Mana::can_spend`], checking filter restrictions with the game (CR 106.6). (A rough
+    /// "could this be paid" check, `check_only`, ignores the restrictions on this mana.)
     pub fn can_spend_in(
         &self,
         g: &crate::game::Game,
         payer: crate::types::PlayerId,
         ctx: &SpendContext,
     ) -> bool {
+        let allowed = |r: &ManaRestriction| r.allows_in(g, payer, self.source, ctx);
         self.from_source_asked(g, payer, ctx)
-            && self
-                .restriction
-                .as_ref()
-                .is_none_or(|r| r.allows_in(g, payer, self.source, ctx))
+            && (ctx.check_only || self.restriction.as_ref().is_none_or(allowed))
     }
     /// Whether what's being paid for takes mana from its source: "Spend only mana produced by
     /// creatures to cast ~", the source as it last existed.

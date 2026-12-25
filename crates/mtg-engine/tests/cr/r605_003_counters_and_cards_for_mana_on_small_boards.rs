@@ -350,8 +350,8 @@ struct Board {
 #[derive(Clone, Default)]
 struct Used {
     mana: Vec<Types>,
-    /// The mana ability that costs mana: that cost, and what it adds.
-    filter: Option<(Vec<Types>, Vec<Types>)>,
+    /// The mana abilities that cost mana.
+    filters: Vec<Filter>,
     energy: u32,
     takes: Vec<Takes>,
     guides: usize,
@@ -361,17 +361,14 @@ struct Used {
 }
 
 impl Used {
-    /// With `uses` of permanent `i` too. (A payment is planned with one mana ability that costs
-    /// mana.)
-    fn with(&self, uses: &[Use], i: Option<usize>) -> Option<Used> {
+    /// With `uses` of permanent `i` too.
+    fn with(&self, uses: &[Use], i: Option<usize>) -> Used {
         let mut u = self.clone();
         for a in uses {
             if a.costs.is_empty() {
                 u.mana.extend(&a.adds);
-            } else if u.filter.is_none() {
-                u.filter = Some((a.costs.clone(), a.adds.clone()));
             } else {
-                return None;
+                u.filters.push((a.costs.clone(), a.adds.clone()));
             }
             u.energy += a.energy;
             u.takes.extend(a.takes);
@@ -380,25 +377,53 @@ impl Used {
                 u.gone[i] |= a.gone;
             }
         }
-        Some(u)
+        u
     }
 }
 
-/// Whether each symbol can be paid with a different mana, `own` first with `mana` and then the
-/// others with what's left of it and `more`.
-fn pays(own: &[Types], symbols: &[Types], mana: &[Types], more: &[Types]) -> bool {
-    if let Some((s, own)) = own.split_first() {
-        let mut tried: Vec<Types> = Vec::new();
-        return (0..mana.len()).any(|i| {
-            let mut rest = mana.to_vec();
-            let m = rest.remove(i);
-            if tried.contains(&m) {
-                return false;
-            }
-            tried.push(m);
-            m.contains(|c| s.contains(c)) && pays(own, symbols, &rest, more)
-        });
+/// A mana ability that costs mana: what it costs, and the mana it adds.
+type Filter = (Vec<Types>, Vec<Types>);
+
+/// Whether each symbol can be paid with a different mana: those of the costs of `filters` first,
+/// one after another in some order, each with `mana` and what those before it add, and then
+/// `symbols` with what's left and `more`.
+fn pays_with(filters: &[Filter], symbols: &[Types], mana: &[Types], more: &[Types]) -> bool {
+    if filters.is_empty() {
+        return pays(symbols, mana, more);
     }
+    (0..filters.len()).any(|i| {
+        let mut others = filters.to_vec();
+        let (costs, adds) = others.remove(i);
+        pays_cost(&costs, &adds, &others, symbols, mana, more)
+    })
+}
+
+/// [`pays_with`], with `costs` left to pay of the cost of an ability that then adds `adds`.
+fn pays_cost(
+    costs: &[Types],
+    adds: &[Types],
+    others: &[Filter],
+    symbols: &[Types],
+    mana: &[Types],
+    more: &[Types],
+) -> bool {
+    let Some((s, costs)) = costs.split_first() else {
+        return pays_with(others, symbols, &[mana, adds].concat(), more);
+    };
+    let mut tried: Vec<Types> = Vec::new();
+    (0..mana.len()).any(|i| {
+        let mut rest = mana.to_vec();
+        let m = rest.remove(i);
+        if tried.contains(&m) {
+            return false;
+        }
+        tried.push(m);
+        m.contains(|c| s.contains(c)) && pays_cost(costs, adds, others, symbols, &rest, more)
+    })
+}
+
+/// Whether each symbol can be paid with a different one of `mana` and `more`.
+fn pays(symbols: &[Types], mana: &[Types], more: &[Types]) -> bool {
     let all: Vec<Types> = mana.iter().chain(more).copied().collect();
     if all.len() < symbols.len() {
         return false;
@@ -415,7 +440,7 @@ fn pays(own: &[Types], symbols: &[Types], mana: &[Types], more: &[Types]) -> boo
             return false;
         }
         tried.push(m);
-        m.contains(|c| s.contains(c)) && pays(&[], symbols, &rest, &[])
+        m.contains(|c| s.contains(c)) && pays(symbols, &rest, &[])
     })
 }
 
@@ -573,7 +598,7 @@ impl Board {
         if i < guides {
             let (name, n) = self.permanents[i];
             let mut uses = ways(name, n).into_iter();
-            return next(used) || uses.any(|w| used.with(&w, Some(i)).is_some_and(|u| next(&u)));
+            return next(used) || uses.any(|w| next(&used.with(&w, Some(i))));
         }
         if i < cards {
             // "Exile this card from your hand: Add {R}."
@@ -591,7 +616,7 @@ impl Board {
                 ..Default::default()
             };
             let with = used.with(&[lantern], None);
-            return next(used) || *name == "Jack-o'-Lantern" && with.is_some_and(|u| next(&u));
+            return next(used) || *name == "Jack-o'-Lantern" && next(&with);
         }
         self.pays_all(x, used)
     }
@@ -689,9 +714,7 @@ impl Board {
         };
         let mut symbols = self.symbols.clone();
         symbols.extend(vec![GENERIC; x]);
-        let (own, made) = used.filter.clone().unwrap_or_default();
-        let more: Vec<Types> = made.into_iter().chain(instead).collect();
-        pays(&own, &symbols, &used.mana, &more)
+        pays_with(&used.filters, &symbols, &used.mana, &instead)
     }
 
     /// Whether the check for castability may count a creature or an artifact twice, tapped for

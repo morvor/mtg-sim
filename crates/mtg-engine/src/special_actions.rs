@@ -75,6 +75,9 @@ pub struct SpecialState {
     /// The names of the optional additional costs of that spell that won't be paid: offered
     /// and declined, or not payable (`cost_choices::Announcing::declined`).
     pub declined: Vec<smol_str::SmolStr>,
+    /// The spell the cards spliced onto which are decided, or taken to be as it's checked
+    /// whether one more could be paid for (`splice::offer_splices`).
+    pub splices_decided: Option<ObjectId>,
     /// The card considered for casting with none of those reductions assumed to apply.
     pub nothing_assumed: Option<ObjectId>,
     /// The player casting a spell "if able" during a resolution right now (Wild

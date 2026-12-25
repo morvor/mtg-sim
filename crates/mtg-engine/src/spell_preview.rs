@@ -11,10 +11,11 @@
 
 use crate::ability::*;
 use crate::casting::CastOption;
+use crate::eval::Ctx;
 use crate::game::{Affected, Game};
-use crate::keywords::KeywordKind;
 use crate::object::*;
 use crate::types::*;
+use std::sync::Arc;
 
 /// The characteristics `card` would have as a spell `p` casts with `opt` (CR 601.3e).
 pub fn spell_characteristics(
@@ -56,9 +57,7 @@ pub fn spell_characteristics(
             turn: g.turn.number,
             ..Default::default()
         };
-        if let Some(t) = opt.tag {
-            cast.paid.push(t.into());
-        }
+        cast.paid.extend(opt.recorded());
         o.stack = Some(Box::new(StackInfo {
             kind: StackKind::Spell,
             chosen: vec![],
@@ -78,45 +77,21 @@ pub fn spell_characteristics(
     h.obj(id).chars.clone()
 }
 
-/// The game in which to judge what `card` could target as a spell with the characteristics
-/// `chars`: a copy with those, if they aren't the ones it has where it is (a half of a split card,
-/// CR 709.3b, an Adventure, another face, a face-down spell) and something there can be targeted
-/// only by sources with some characteristics (protection, "hexproof from", "can't be the target of
-/// black spells"). None if that can't matter.
-pub(crate) fn judged_as(g: &Game, card: ObjectId, chars: &Characteristics) -> Option<Game> {
-    let now = &g.obj(card).chars;
-    if now.colors == chars.colors
-        && now.card_types == chars.card_types
-        && now.subtypes == chars.subtypes
-        && now.mana_cost == chars.mana_cost
-    {
-        return None;
+/// The context `p` would choose the targets of `card` in, cast as a spell with the
+/// characteristics `chars`. If it isn't one yet, it's judged as on the stack already (CR
+/// 601.2a, 601.2c), with those characteristics.
+pub(crate) fn choosing_targets(
+    g: &Game,
+    p: PlayerId,
+    card: ObjectId,
+    chars: Arc<Characteristics>,
+) -> Ctx {
+    let mut ctx = Ctx::new(Some(card), p);
+    if g.obj(card).zone != Zone::Stack {
+        ctx.casting_card = Some(card);
+        ctx.casting_as = Some(chars);
     }
-    let cant_target = |r: &Restriction| {
-        matches!(
-            r,
-            Restriction::CantBeTargeted { .. } | Restriction::PlayerCantBeTargeted { .. }
-        )
-    };
-    let by_quality = |o: &GameObject| {
-        o.has_keyword(KeywordKind::Protection)
-            || o.chars
-                .keywords_of(KeywordKind::Hexproof)
-                .any(|k| k.filter.is_some())
-    };
-    let matters = g.permanents().any(by_quality)
-        || g.players.iter().any(|p| !p.mods.is_empty())
-        || g.statics
-            .restrictions
-            .iter()
-            .any(|(_, _, r)| cant_target(r))
-        || g.rule_effects.iter().any(|e| cant_target(&e.restriction));
-    if !matters {
-        return None;
-    }
-    let mut h = g.clone();
-    h.objects[card.0 as usize].chars = chars.clone();
-    Some(h)
+    ctx
 }
 
 /// Whether a continuous effect that may apply to spells is in play: a static ability of a
@@ -146,17 +121,50 @@ pub fn spell_effects_in_play(g: &Game) -> bool {
             })
 }
 
-/// Whether the spell's own characteristics include a non-characteristic-defining static
-/// ability with a continuous effect that functions on the stack ("as long as this spell is
-/// on the stack", "this spell ... wherever it is"): one its printed characteristics don't
-/// show applied.
+/// Whether the spell's own characteristics include a static ability with a continuous effect
+/// that functions on the stack: one its printed characteristics don't show applied. It may be
+/// about the spell there ("as long as this spell is on the stack", "this spell ... wherever
+/// it is") or define its characteristics (CR 604.3), which on the stack may differ from the
+/// card's (register `permission-judges-defined-power-on-the-stack`).
 fn own_effects_on_the_stack(c: &Characteristics) -> bool {
     c.abilities.iter().any(|a| {
         matches!(&a.kind, AbilityKind::Static(s)
-            if !s.is_cda
-                && matches!(s.zone, FunctionZone::Stack | FunctionZone::Anywhere | FunctionZone::AnywhereExcept(_))
+            if (s.is_cda
+                || matches!(s.zone, FunctionZone::Stack | FunctionZone::Anywhere | FunctionZone::AnywhereExcept(_)))
                 && matches!(s.effect, StaticEffect::Continuous { .. }))
     })
+}
+
+/// Whether a static ability of a permanent (or an object in the command zone), or an effect of
+/// a resolved spell or ability, may read the cards of a hand, a library or a graveyard: a card
+/// leaving one to be cast may change the permanents then (CR 601.2a).
+pub(crate) fn zones_read_in_play(g: &Game) -> bool {
+    std::thread_local! {
+        /// The answer for each ability, by its uid.
+        static READS: std::cell::RefCell<std::collections::HashMap<u64, bool>> =
+            std::cell::RefCell::new(std::collections::HashMap::new());
+    }
+    let reads = |text: String| {
+        ["Hand", "Hellbent", "Graveyard", "Library"]
+            .iter()
+            .any(|z| text.contains(z))
+    };
+    let ability_reads = |a: &Ability| {
+        let AbilityKind::Static(s) = &a.kind else {
+            return false;
+        };
+        READS.with_borrow_mut(|m| {
+            if m.len() > 50_000 {
+                m.clear();
+            }
+            *m.entry(a.uid).or_insert_with(|| reads(format!("{s:?}")))
+        })
+    };
+    g.battlefield
+        .iter()
+        .chain(g.command.iter())
+        .any(|id| g.obj(*id).chars.abilities.iter().any(ability_reads))
+        || g.effects.iter().any(|e| reads(format!("{e:?}")))
 }
 
 /// Whether a filter of affected objects can match spells.

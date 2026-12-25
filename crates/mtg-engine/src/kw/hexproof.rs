@@ -10,7 +10,6 @@ use crate::ability::Filter;
 use crate::eval::Ctx;
 use crate::game::Game;
 use crate::game_terms::{ACTIVATED_ABILITY, TRIGGERED_ABILITY};
-use crate::target_rules::Targeting;
 use crate::types::*;
 
 /// Static ability (a `StaticEffect::Custom`): "Creatures your opponents control with
@@ -95,11 +94,11 @@ pub fn ability_quality(s: &str) -> Option<Filter> {
     })
 }
 
-/// Whether a hexproof quality describes the kind of an ability on the stack.
-fn describes_ability(f: &Filter) -> bool {
+/// Whether a hexproof quality names one of `kinds` of ability.
+fn names_ability(f: &Filter, kinds: &[&str]) -> bool {
     match f {
-        Filter::Custom(n) => n.as_str() == ACTIVATED_ABILITY || n.as_str() == TRIGGERED_ABILITY,
-        Filter::Or(v) | Filter::And(v) => v.iter().any(describes_ability),
+        Filter::Custom(n) => kinds.contains(&n.as_str()),
+        Filter::Or(v) | Filter::And(v) => v.iter().any(|f| names_ability(f, kinds)),
         _ => false,
     }
 }
@@ -107,28 +106,21 @@ fn describes_ability(f: &Filter) -> bool {
 /// Whether a "hexproof from [quality]" ability of `holder` stops the spell or ability
 /// `targeting` (the object on the stack, or the source of an ability not yet there) from
 /// targeting it (CR 702.11d): a spell with the quality, an ability from a source with the
-/// quality, or an ability that is itself of the kind the quality names (`kind`).
+/// quality, or an ability that is itself of the kind the quality names. (`choosing`: the
+/// context its targets are chosen in.)
 pub fn quality_stops(
     g: &Game,
     quality: &Filter,
     holder: ObjectId,
     targeting: ObjectId,
-    kind: Targeting,
+    choosing: &Ctx,
 ) -> bool {
-    if describes_ability(quality) {
-        return names_kind(quality, kind);
-    }
     let ctx = Ctx::new(Some(holder), g.obj(holder).controller);
-    g.matches(g.ability_source_of(targeting), quality, &ctx)
-}
-
-/// Whether a quality that [`describes_ability`] names abilities of the kind `kind`.
-fn names_kind(f: &Filter, kind: Targeting) -> bool {
-    match f {
-        Filter::Custom(n) if n.as_str() == ACTIVATED_ABILITY => kind == Targeting::Activated,
-        Filter::Custom(n) if n.as_str() == TRIGGERED_ABILITY => kind == Targeting::Triggered,
-        Filter::Or(v) => v.iter().any(|f| names_kind(f, kind)),
-        Filter::And(v) => v.iter().all(|f| names_kind(f, kind)),
-        _ => false,
+    if names_ability(quality, &[ACTIVATED_ABILITY, TRIGGERED_ABILITY]) {
+        if choosing.activating {
+            return names_ability(quality, &[ACTIVATED_ABILITY]);
+        }
+        return g.obj(targeting).is_stack_ability() && g.matches(targeting, quality, &ctx);
     }
+    crate::target_rules::source_is(g, targeting, quality, &ctx, choosing, false)
 }

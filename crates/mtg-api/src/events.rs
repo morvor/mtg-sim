@@ -4,7 +4,9 @@
 //! The engine records events only when its event feed is on
 //! (`game.event_feed.enable()`, done by [`crate::prepare_game`]).
 
-use crate::describe::{entity_name, object_name, player_name, revealed_name, visible_id};
+use crate::describe::{
+    chosen_text, entity_name, object_name, player_name, revealed_name, visible_id,
+};
 use crate::view::{step_name, zone_name};
 use crate::visibility::{can_see, Viewer};
 use mtg_engine::events::{Event, MoveCause};
@@ -595,6 +597,22 @@ pub fn describe_event(g: &Game, viewer: Viewer, e: &Event) -> Option<EventView> 
                 x.players = vec![p.0];
                 x.objects = obj.map(|o| obj_ids(&[o])).unwrap_or_default();
                 return Some(x);
+            }
+            // "Then those choices are revealed": what that player had chosen then (they may
+            // have chosen again for the same object since).
+            if let (mtg_engine::choices::REVEALED_CHOICE, Some(p), Some(o)) = (n, player, obj) {
+                let revealed = &g.obj(*o).choices.revealed;
+                if let Some((_, c)) = revealed.get(*amount as usize) {
+                    let what = chosen_text(g, viewer, c);
+                    let who = player_name(*p);
+                    let mut x = ev(
+                        "other",
+                        format!("{who} revealed their choice for {}: {what}", name(*o)),
+                    );
+                    x.players = vec![p.0];
+                    x.objects = obj_ids(&[&[*o], &c.objects[..]].concat());
+                    return Some(x);
+                }
             }
             // Reveals show the card to every player (CR 701.20a).
             let reveal = n == mtg_engine::reveal::REVEALED

@@ -109,8 +109,8 @@ fn noncombat(c: TriggerCond) -> Option<TriggerCond> {
 }
 
 /// "one or more +1/+1 counters are put on [object]", "a +1/+1 counter is put on [object]".
-/// Each such event is one put action on one object; the singular form triggers once for
-/// each counter put.
+/// Each such event is one put action on one object (of every kind put on it at once, when no
+/// kind is named); the singular form triggers once for each counter put.
 fn parse_counters_put(r: &str) -> Option<Parsed> {
     let (x, plural) = if let Some(x) = r.strip_prefix("one or more ") {
         (x, true)
@@ -160,15 +160,13 @@ fn parse_counters_put(r: &str) -> Option<Parsed> {
     } else {
         Sel::TriggerObject
     };
-    Some((
-        TriggerCond::CountersPut {
-            filter: subj.filter,
-            kind,
-            each: !plural,
-        },
-        it,
-        PlayerRef::ControllerOf(Box::new(Sel::TriggerObject)),
-    ))
+    // "One or more counters" of no named kind: every kind put on it at once.
+    let c = super::r122_counters_putter::once_for_every_kind(TriggerCond::CountersPut {
+        filter: subj.filter,
+        kind,
+        each: !plural,
+    });
+    Some((c, it, PlayerRef::ControllerOf(Box::new(Sel::TriggerObject))))
 }
 
 /// Merges the referents of several alternative trigger conditions.
@@ -1087,10 +1085,15 @@ pub fn parse_spell_phrase(x: &str) -> Option<(Filter, Option<Condition>)> {
             rest = r;
             continue;
         }
-        if let Some(r) = t
-            .strip_prefix("from your graveyard")
-            .or_else(|| t.strip_prefix("from a graveyard"))
-        {
+        if let Some(r) = t.strip_prefix("from your graveyard") {
+            // Only its owner's cards are in a player's graveyard (CR 404.2): not a spell cast
+            // from another player's (Wrexial, the Risen Deep).
+            parts.push(Filter::CastFrom(ZoneKind::Graveyard));
+            parts.push(Filter::OwnedBy(PlayerRel::You));
+            rest = r;
+            continue;
+        }
+        if let Some(r) = t.strip_prefix("from a graveyard") {
             parts.push(Filter::CastFrom(ZoneKind::Graveyard));
             rest = r;
             continue;

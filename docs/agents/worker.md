@@ -156,7 +156,7 @@ Before a reading is registered provisional, and before one is put to the user, l
   (forum 73 is Rules Q&A); `https://blogs.magicjudges.org/nametherule/?s=...` searches that blog. The network is open since Dec 23 (new sessions). Also readable with curl: outsidetheasylum.blog,
   groups.google.com (Usenet's rules group), and Board Games Stack Exchange through its API
   (`https://api.stackexchange.com/2.3/search/advanced?site=boardgames&tagged=magic-the-gathering&q=...`, `/questions/<id>/answers?site=boardgames&filter=withbody`). www.mtgsalvation.com, aetherhub.com
-  and boardgames.stackexchange.com's own pages refuse automated reads, and so do www.mtgnexus.com, reddit.com, forums.mtgo.com, help.mtgo.com and mtg.fandom.com. **tumblr.com (Ask a Magic Judge included) and tappedout.net shut out Anthropic's crawler in their
+  and boardgames.stackexchange.com's own pages refuse automated reads, and so do www.mtgnexus.com, reddit.com, forums.mtgo.com, help.mtgo.com and mtg.fandom.com. **tumblr.com (Ask a Magic Judge included), tappedout.net and slightlymagic.net shut out Anthropic's crawler in their
   robots.txt (noticed Dec 24): don't open them, by any tool.** Before the first request to a new site, read its robots.txt: a rule for `ClaudeBot`, `anthropic-ai` or `Claude-Web` means leave it alone. Search results from other hosts are used as the search shows them: never work around a block.
 - Trust a source's quoted words, not a search summary's conclusion. Say what was read directly and what only through a search. Check that an old answer still
   holds under the current CR. Newer official wording on another card with the same template counts (Star Trek's release notes settled Graceful Reprieve).

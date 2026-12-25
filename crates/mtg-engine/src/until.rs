@@ -10,7 +10,7 @@
 
 use crate::ability::*;
 use crate::eval::Ctx;
-use crate::events::MoveCause;
+use crate::events::{Event, MoveCause};
 use crate::game::Game;
 use crate::object::*;
 use crate::replacement::{EtbInfo, MoveEv};
@@ -110,7 +110,8 @@ pub fn exec_exile_until(g: &mut Game, objs: Vec<ObjectId>, until: &UntilEvent, c
     g.current_link = prev_link;
     let mut exiled = Vec::new();
     for (new, zone) in res.into_iter().zip(from) {
-        if let Some(n) = new {
+        // Each of the cards a melded or merged permanent became (CR 713.8c, 731.3c).
+        for n in new.map_or_else(Vec::new, |n| crate::merge::found_objects(g, n)) {
             if g.obj(n).zone == Zone::Exile {
                 exiled.push((n, zone));
             }
@@ -123,6 +124,12 @@ pub fn exec_exile_until(g: &mut Game, objs: Vec<ObjectId>, until: &UntilEvent, c
     if exiled.is_empty() {
         return;
     }
+    // Each of the cards of a melded or merged permanent returns (CR 713.8c, 731.3c).
+    let each = |(o, zone): (ObjectId, Zone)| {
+        let of_it = crate::merge::found_objects(g, o).into_iter();
+        of_it.map(move |o| (o, zone))
+    };
+    let exiled = exiled.into_iter().flat_map(each).collect();
     let id = g.new_effect_id();
     g.untils.push(UntilEffect {
         id,
@@ -294,4 +301,43 @@ pub fn check_untils(g: &mut Game) {
     if !moves.is_empty() {
         g.move_objects(moves);
     }
+}
+
+/// [`Duration::UntilSpellCast`]: effects that last "until a player casts a creature spell"
+/// (Soul Sculptor) end as a matching spell becomes cast (CR 601.2i), the event `ev`. They
+/// end before abilities triggering on it are looked for: those are checked against the game
+/// immediately after the event (CR 603.10), when an ability the effect had taken away is
+/// back. (What happened earlier, as the spell's costs were paid, was checked without it.)
+pub fn end_until_spell_cast(g: &mut Game, ev: &Event) {
+    let Event::SpellCast { spell, player, .. } = ev else {
+        return;
+    };
+    let mut filters: Vec<Filter> = Vec::new();
+    for d in g
+        .effects
+        .iter()
+        .map(|e| &e.duration)
+        .chain(g.rule_effects.iter().map(|e| &e.duration))
+        .chain(g.player_effects.iter().map(|e| &e.duration))
+        .chain(g.replacements.iter().map(|e| &e.duration))
+    {
+        if let Duration::UntilSpellCast(f) = d {
+            if !filters.iter().any(|x| format!("{x:?}") == format!("{f:?}")) {
+                filters.push(f.clone());
+            }
+        }
+    }
+    let ctx = Ctx::new(None, *player);
+    let ended: Vec<String> = filters
+        .iter()
+        .filter(|f| g.matches(*spell, f, &ctx))
+        .map(|f| format!("{f:?}"))
+        .collect();
+    if ended.is_empty() {
+        return;
+    }
+    g.expire_effects(
+        |d| matches!(d, Duration::UntilSpellCast(f) if ended.contains(&format!("{f:?}"))),
+    );
+    g.recompute();
 }

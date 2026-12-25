@@ -54,8 +54,9 @@ Property 13 is part of `hidden`, and 14 of `payment`. `--kind` plays properties 
 `copies-dynamic` checks every `--stride`th card (default 100) from `--from`; `hidden`,
 `payment` and `damage` check `--games` cases from `--seed` (`--only G` replays case G).
 Each violation is printed with the command that reproduces it. `MTG_COPY_DEBUG=1` prints
-both games' outcomes and logs for a dynamic copy check (`--card NAME`), and
-`MTG_DAMAGE_DEBUG=1` every assignment a combat damage case compares.
+both games' outcomes and logs for a dynamic copy check (`--card NAME`),
+`MTG_DAMAGE_DEBUG=1` every assignment a combat damage case compares, and `MTG_EXACT_BOARD=1`
+the board at each violation of property 9.
 
 For properties 1–4: Games get new random decks (`mtg-sim`'s random 60-card decks of fully
 supported cards) and cycle through 2, 2, 3 and 4 players unless `--players N` is given; they
@@ -506,7 +507,7 @@ Each was fixed, with a regression test citing the rules:
 | determinism, snapshot | The loop watch's game states (hashes of the game at priority, CR 733.3, 104.4b) held the ids of abilities in continuous effects and of mana riders, drawn from the process-wide counter, so two runs of one game, or a game and its copy, saw different states (`--seed 41`, game 18 of 120, judge-audit-2's review) | 733.3, 104.4b | the fingerprint leaves those ids out (`ability::without_ability_uids`; register `mandatory-loop-detection`) | `tests/properties/loop_watch.rs` |
 | payment (14) | Mana that could be spent as though it were mana of any color (Chromatic Orrery, Mycosynth Lattice) couldn't pay a Phyrexian symbol, so spells were neither offered nor castable | 107.4f, 609.4b | such mana pays every colored symbol (`as_though::payment_cost`) | `tests/cr/property_tests_3.rs` |
 | payment (14) | "Can't reduce the mana in that cost to less than one mana" (Training Grounds) counted a Phyrexian symbol announced as life as the one mana, so an ability cost no mana | 107.4f, 118.7, 601.2b, 601.2f | the mana announced is what's counted (`hybrid_halves::reduced_to_one_mana`; register, provisional: `one-mana-minimum-counts-the-mana-announced`) | same file |
-| actions (9) | Casting for a mutate cost was offered with no non-Human creature its owner owns to target | 601.2c, 702.140a | the targets a way of casting adds are checked (`KeywordRules::added_targets`) | same file |
+| actions (9) | Casting for a mutate cost was offered with no non-Human creature its owner owns to target | 601.2c, 702.140a | a mutating spell's target is checked too (`Game::can_propose`) | same file |
 | seat, `--kind range` (12) | When the game was a draw for several players (limited range of influence), they left one by one in seat order, so the last one's objects stayed in a game already over | 104.4e, 104.5, 801.15 | they leave together (`Game::draw_for`, `finish_leaving`) | same file |
 | rollback, `--kind range` and `grand-melee` (12) | Illegal actions reversed one after another counted as repetitions of a loop of mandatory actions, so a game where a player tried several of them was a draw | 104.4b, 734.1, 734.2 | a reversed action takes the choices made in it back and isn't a step of a loop (`Game::reversed_choices`, `check_mandatory_loop`) | same file |
 | actions (9) | A spell with two alternative targets ("Choose target creature with mana value 3 or less. If this spell was kicked, instead choose target creature.") was offered with neither there: each was taken for one that might not be needed (Expel the Unworthy), or with one only if it was kicked, though that couldn't be paid for (Divine Resilience) | 601.2b, 601.2c | one of two slots with opposite conditions is always required (`stack.rs`, `each_slot_possible`), and where only an optional cost gives the spell its targets it must be payable with one (`targets_possible_unpaid`) | same file |
@@ -541,6 +542,10 @@ Each was fixed, with a regression test citing the rules:
 | payment (14), the second review, by hand | Each value of {X} in the cost of Wizard's Rockets counted as one of the eight mana abilities that cost mana which are tried; at most 40 storage counters were planned to be removed; and a repeatable ability was planned as often as the spell alone needs mana, not what another mana ability costs (Thermopod for Henge of Ramos) | 107.1c, 107.3a, 601.2b, 602.2b, 605.3a | the eight are counted by ability, the greatest number there is of use is planned too, and the others are planned for a filter's cost as well (`mana_abilities/filters.rs`, `plan_with_filter`; `ways_to_pay`) | `tests/cr/r605_003_mana_abilities_that_share_what_they_cost.rs` (`the_values_of_x_of_one_ability_dont_count_as_several`, `a_storage_land_with_many_counters_pays_for_as_much`, `an_ability_is_repeated_for_another_mana_abilitys_cost`) |
 | payment (14), the second review, with every mana ability of the pool; actions (9) | Two mana abilities were never used to pay: Yurlok of Scorch Thrash's ("Each player adds {B}{R}{G}.") and Pili-Pala's ("{2}, {Q}: Add one mana of any color."), so with two Plains, Sunbird Standard and a tapped Pili-Pala Red Sun's Twilight wasn't offered | 107.6, 302.6, 601.2g, 605.3a | what the player paying adds is planned, and {Q} of a tapped permanent that hasn't come this turn (`production_units_raw`, `sources_inner`) | `tests/cr/r605_003_every_mana_ability_pays.rs`; `tests/cr/r605_003_mana_abilities_that_share_what_they_cost.rs` (`mana_each_player_adds_pays`, `a_mana_ability_that_untaps_its_permanent_pays`) |
 | actions (9), the second review: a fault of the check | The reminder text of hexproof and shroud ("can't be the target of spells or abilities") switched off the check whether a target exists on any board with such a permanent | 601.2c | reminder text is left out (`exact.rs`, `simple_targets_exist`) | none of its own: property 9 itself |
+| actions (9), final runs | "Sacrifice all permanents you control" kept each of them from being sacrificed for its mana first: Kaervek's Spite wasn't offered with two Swamps, an Island and Terrarion | 601.2g, 601.2h | it takes those there are once the mana abilities are activated (`cost_needs::need_of`) | `tests/cr/property_tests_3_payments.rs` |
+| actions (9), by hand | By default Heirloom Epic tapped a creature whose mana the rest needed, as convoke did | 601.2g, 602.2b | its choice looks at the rest with those creatures tapped (`cast_rules::default_taps`) | `tests/cards/m_heirloom_epic.rs` |
+| hidden (13), final runs: a fault of the check | Searches for several cards ("an Island card, a Swamp card, and a Mountain card") were read as for the first only | 701.23a | they aren't judged by type (`shown.rs`) | its unit test |
+| actions (9), final runs: a fault of the check | "Earthbend 3" needs a target its rule alone names, so Earthshape was reported with no land there | 701.66a | the check knows it (`exact.rs`) | `mtg-sim --properties --property actions --seed 401 --only 24` |
 
 Not bugs in the rules, but found and handled by the properties:
 
@@ -591,10 +596,10 @@ Not bugs in the rules, but found and handled by the properties:
   start, then every fifth (each check copies and prints the whole game).
 * **Copies.** The static check copies permanents in four ways and spells by
   `copy::copy_spell`. Property 11 compares the copies of abilities and of instants and
-  sorceries as they resolve, in its fixture: 549 whose text asks how they were cast aren't
-  compared (49,895 are, each with two sets of choices), a copy keeps the original's targets
+  sorceries as they resolve, in its fixture: 5,689 pairs whose text asks how they were cast
+  (or that differ as section 11 allows) aren't compared, 89,508 are; a copy keeps the original's targets
   (choosing new ones, CR 707.10c, isn't covered), and abilities the fixture doesn't trigger
-  aren't reached. About 745 copies couldn't be made in
+  aren't reached. About 720 copies couldn't be made in
   the fixture (mostly spells with no legal target there or costs it can't pay). The
   dynamic check's script is short (entering, the first four activated abilities with the
   default choices, an attack, the next turn), and it stops once the card leaves the
@@ -605,7 +610,7 @@ Not bugs in the rules, but found and handled by the properties:
   them: with "that many" or X, any number of the top cards passes, and the cards *told* to
   a player outside a decision's options are left to property 6.
 * **Mana payment** covers the sources of the catalog (`payment.rs`): no mana abilities that cost mana
-  (filter lands, which the payer plans one per payment), no conditional mana (Eldrazi
+  (filter lands), no conditional mana (Eldrazi
   Temple), no convoke, delve or improvise, the cost changes and "as though" permissions of
   property 14 only, and at most five sources. (Convoke, delve and improvise, with the greatest X
   they and mana pay for, are searched on random boards of their own:
@@ -662,6 +667,27 @@ Properties 5–8, at 87fd708 (`--jobs 3`):
 | damage | 20,000 combats (`--seed 5`), 285 skipped | 234,851 joint assignments | 0 | 23 s |
 
 Properties 9–14 were built later: "Runs of properties 9–14" below.
+
+### Runs of properties 9–14 (property-tests-3, Dec 24–25)
+
+The first full run of each, with what it found (the bugs are in the table above), and how it
+came out once those were fixed.
+
+| Property | Run | Found |
+|---|---|---|
+| 9, 10 | 500 games (`--property actions`, seeds 200–204): 71,408 decisions, 3,952,314 things tried, 306,964 listed; 5.87 million objects recomputed in other orders | 2 faults of the check; no layer difference |
+| 9, 10 | the cards 10000–13999 (`--every-card --exact 100`): 8,000 games, 40,199 decisions, 2,494,022 things tried, 234,356 listed, of which the default choices completed 234,239; 2,978,734 objects recomputed | 44 violations: the bugs of the automatic payment and of targeting in the table, faults of the check, and copy effects with one timestamp |
+| 11 | every card, 58,254 abilities and 31,254 spells copied and resolved (5,689 left out); by a Clone-like effect 184,964 copies of 33,038 cards | nothing in the copies resolved; the rest in the table |
+| 12 | 300 games for each of properties 1–4 in each of the four kinds, 4,800 pairs of games | drawing when several players leave at once; an attempt that's reversed counted in a loop |
+| 13 | 400 games (seed 6), 86,169 decisions, 12.4 million objects changed | one fault of the check |
+| 14 | 200,000 boards (seed 20), about 74,800 payable; seeds 21 and 22 later | life that a payment's mana abilities took from the rest of the cost |
+
+The reasons why things weren't listed in the every-card run, most frequent first: another
+player's ability (904,936), not at sorcery speed (670,277), its permanent is tapped (363,414),
+an ability that functions only on the battlefield (352,018), a way of casting the card doesn't
+have (227,895), a land, which can't be cast (128,599), not enough mana (83,889). Those that
+rest on the engine's own word (marked in the reasons file) were read against the cards' texts,
+a few cards for each.
 
 ### Earlier runs
 

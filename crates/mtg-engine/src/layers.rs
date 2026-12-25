@@ -9,6 +9,7 @@ use crate::ability::*;
 use crate::eval::Ctx;
 use crate::game::*;
 use crate::keywords::{Keyword, KeywordKind};
+use crate::layer_independence::{changed_by, judged_by};
 use crate::object::*;
 use crate::types::*;
 use std::collections::{HashMap, HashSet};
@@ -86,6 +87,11 @@ struct LayerEff {
     /// granted to an object (see [`Game::static_timestamp`]).
     ts: (Timestamp, Timestamp),
     cda: bool,
+    /// What the effect of a static ability is judged by in the layer, and what applying the
+    /// effect can change there (`layer_independence.rs`): it plainly doesn't depend on one
+    /// that changes none of the former.
+    judged_by: crate::layer_independence::Set,
+    changes: crate::layer_independence::Set,
 }
 
 /// Bookkeeping for one characteristic computation, shared across layers.
@@ -162,8 +168,9 @@ struct LayerCandidates {
     in_nonempty: Vec<usize>,
     /// The static-ability effects that started in an earlier layer, by source.
     started_by_src: FastMap<ObjectId, Vec<EffKey>>,
-    /// Those whose source isn't in `live`.
+    /// Those whose source isn't in `live`, and their effects in the layer.
     orphans: Vec<EffKey>,
+    of_orphans: Vec<LayerEff>,
     /// How many objects there are (`objects`, `scheduled` and `in_nonempty` are made only
     /// once an object has effects in the layer or one was applied to: most layers of most
     /// computations have none).
@@ -201,6 +208,24 @@ impl LayerCandidates {
             _ => {}
         }
         self.objects[pos] = list;
+    }
+
+    /// The effects of objects still to be applied, in no particular order.
+    fn of_objects(&self) -> impl Iterator<Item = &LayerEff> + Clone {
+        let lists = self.nonempty.iter().map(|pos| &self.objects[*pos]);
+        lists.flatten().chain(&self.of_orphans)
+    }
+
+    /// The effect `key` has been applied: `pos` is where its object is, if it has one there.
+    fn applied(&mut self, key: &EffKey, pos: Option<usize>) {
+        let Some(list) = pos.and_then(|pos| self.objects.get_mut(pos)) else {
+            return self.of_orphans.retain(|e| e.key != *key);
+        };
+        if let Some(i) = list.iter().position(|e| e.key == *key) {
+            let mut list = std::mem::take(list);
+            list.remove(i);
+            self.set(pos.unwrap_or_default(), list);
+        }
     }
 
     /// The effects of the object at `pos` are to be gathered again.
@@ -467,6 +492,10 @@ impl Game {
     /// Recomputes all characteristics and rule effects.
     pub fn recompute(&mut self) {
         self.dirty = false;
+        self.as_before_batch(|g| g.recompute_now());
+    }
+
+    fn recompute_now(&mut self) {
         self.expire_dependent_effects();
         self.compute_characteristics(true);
         // A "for as long as" condition about characteristics just computed ("for as long
@@ -506,6 +535,10 @@ impl Game {
     /// `side_effects` false (a hypothetical computation, e.g. of how a permanent would
     /// exist on the battlefield, CR 614.12), changes of control aren't acted on.
     pub(crate) fn compute_characteristics(&mut self, side_effects: bool) {
+        self.as_before_batch(|g| g.compute_characteristics_now(side_effects));
+    }
+
+    fn compute_characteristics_now(&mut self, side_effects: bool) {
         let live = self.live_objects();
         let prev_controllers: Vec<(ObjectId, PlayerId)> = self
             .battlefield
@@ -784,7 +817,7 @@ impl Game {
         // CR 702.95e: control and type changes can unpair soulbond pairs; abilities that
         // apply only while paired then stop applying.
         if side_effects && crate::kw::soulbond::update_pairs(self, &control_changed) {
-            return self.compute_characteristics(true);
+            return self.compute_characteristics_now(true);
         }
         // CR 704.5k: how long each permanent has had the world supertype (a card in another
         // zone isn't a permanent; a new object starts counting afresh). Hypothetical
@@ -826,17 +859,35 @@ impl Game {
         // A flipped permanent copying a flip card has its alternative
         // characteristics, an unflipped one its normal ones, whatever the status of what
         // it copies (CR 707.3, 110.5c).
-        let mut v = if self.objects[t.0 as usize].flipped {
+        let v = if self.objects[t.0 as usize].flipped {
             crate::flip::flipped_copy_values(values).unwrap_or_else(|| values.clone())
         } else {
             crate::flip::unflipped_copy_values(values).unwrap_or_else(|| values.clone())
         };
+        let own_color = self.objects[t.0 as usize].chars.colors;
+        let ctx = Ctx::new(source, controller);
+        self.objects[t.0 as usize].chars =
+            self.copied_with_exceptions(v, exceptions, eff_id, &ctx, t, Some(own_color));
+    }
+
+    /// The copiable values `v` of a copy effect with its exceptions applied, which are part of
+    /// the copy's own copiable values (CR 707.9b). `t`: the copy, or what's copied while there
+    /// is no copy yet; `own_color`: the colors the copy has without the effect.
+    pub(crate) fn copied_with_exceptions(
+        &self,
+        mut v: Characteristics,
+        exceptions: &[Modification],
+        eff_id: u32,
+        ctx: &Ctx,
+        t: ObjectId,
+        own_color: Option<ColorSet>,
+    ) -> Characteristics {
+        let values = v.clone();
         v.abilities = v
             .abilities
             .iter()
             .map(|a| copied_ability(a, eff_id))
             .collect();
-        let ctx = Ctx::new(source, controller);
         crate::copy::drop_overridden_cdas(&mut v, exceptions);
         for m in exceptions {
             // "except it doesn't copy that creature's color": the object retains the color
@@ -845,10 +896,10 @@ impl Game {
             // 613.7), worked out again each time, so an earlier copy effect that ends
             // stops coloring it (CR 613.1, 514.2).
             if matches!(m, Modification::KeepsOwnColor) {
-                v.colors = self.objects[t.0 as usize].chars.colors;
+                v.colors = own_color.unwrap_or(v.colors);
                 continue;
             }
-            apply_mod(&mut v, m, self, &ctx, t);
+            apply_mod(&mut v, m, self, ctx, t);
         }
         // A copy exception can't give power and toughness to a copy that isn't a
         // creature in its copiable values when what it copies has none (a Vehicle
@@ -858,8 +909,8 @@ impl Game {
             v.power = None;
             v.toughness = None;
         }
-        drop_ungainable_subtypes(&mut v, values);
-        self.objects[t.0 as usize].chars = v;
+        drop_ungainable_subtypes(&mut v, &values);
+        v
     }
 
     pub fn is_live(&self, id: ObjectId) -> bool {
@@ -1112,10 +1163,9 @@ impl Game {
     /// interim characteristics and on the bookkeeping kept for it (the timestamps of the
     /// abilities it was granted), which change only when an effect is applied to it: they
     /// are gathered again only then (`cands.objects`), the others kept from the iteration
-    /// before. The effects of resolved spells and abilities aren't in the list: they're
-    /// in `cands.resolved`, in timestamp order (see `apply_layer`). The list is in no
-    /// particular order: `apply_layer` orders it by timestamp, and no two effects have the
-    /// same key.
+    /// before (without those applied since, `LayerCandidates::applied`). The effects of
+    /// resolved spells and abilities are in `cands.resolved`, in timestamp order. No two
+    /// effects have the same key.
     fn layer_candidates(
         &self,
         layer: Layer,
@@ -1123,7 +1173,7 @@ impl Game {
         st: &mut LayerState,
         done: &FastSet<EffKey>,
         cands: &mut LayerCandidates,
-    ) -> Vec<LayerEff> {
+    ) {
         if cands.first_pass {
             cands.first_pass = false;
             for (pos, id) in live.iter().enumerate() {
@@ -1136,6 +1186,15 @@ impl Game {
                 if !list.is_empty() || !cands.objects.is_empty() {
                     cands.set(pos, list);
                 }
+            }
+            // Effects that started in an earlier layer whose source isn't among the objects
+            // (none, as their sources are among them as they start).
+            for key in std::mem::take(&mut cands.orphans) {
+                let EffKey::Static(src, uid) = key else {
+                    continue;
+                };
+                let effect = self.started_candidate(layer, key, src, uid, st);
+                cands.of_orphans.extend(effect);
             }
         } else {
             let mut to_scan = std::mem::take(&mut cands.to_scan);
@@ -1150,29 +1209,6 @@ impl Game {
                 }
             }
         }
-        let mut effs: Vec<LayerEff> = Vec::new();
-        for pos in &cands.nonempty {
-            effs.extend(
-                cands.objects[*pos]
-                    .iter()
-                    .filter(|e| !done.contains(&e.key))
-                    .cloned(),
-            );
-        }
-        // Effects that started in an earlier layer whose source isn't among the objects
-        // (none, as their sources are among them as they start).
-        for key in &cands.orphans {
-            if done.contains(key) {
-                continue;
-            }
-            let EffKey::Static(src, uid) = *key else {
-                continue;
-            };
-            if let Some(e) = self.started_candidate(layer, *key, src, uid, st) {
-                effs.push(e);
-            }
-        }
-        effs
     }
 
     /// The effects of object `id` that apply in `layer` and haven't been applied yet in it
@@ -1221,6 +1257,8 @@ impl Game {
                 key,
                 ts: self.static_timestamp(id, a.uid, st),
                 cda: s.is_cda,
+                judged_by: judged_by(s, o.zone == Zone::Battlefield, layer),
+                changes: changed_by(mods, layer),
             });
         }
         // Effects that started in an earlier layer continue even if the ability generating
@@ -1261,6 +1299,8 @@ impl Game {
                     key,
                     ts: (ts, 0),
                     cda: false,
+                    judged_by: 0,
+                    changes: crate::layer_independence::KEYWORD_COUNTER,
                 });
             }
         }
@@ -1288,6 +1328,8 @@ impl Game {
             key,
             ts: self.static_timestamp(src, uid, st),
             cda: s.is_cda,
+            judged_by: judged_by(s, self.obj(src).zone == Zone::Battlefield, layer),
+            changes: changed_by(mods, layer),
         })
     }
 
@@ -1312,6 +1354,8 @@ impl Game {
                 key: EffKey::Resolved(i),
                 ts: crate::stickers::effect_timestamp(self, e),
                 cda: false,
+                judged_by: 0,
+                changes: changed_by(&e.mods, layer),
             })
             .collect();
         resolved.sort_by_key(eff_order);
@@ -1340,6 +1384,7 @@ impl Game {
             len: live.len(),
             started_by_src,
             orphans,
+            of_orphans: Vec::new(),
         }
     }
 
@@ -1366,7 +1411,7 @@ impl Game {
         // applying an effect can change which effects exist and how they depend on each
         // other (CR 613.8c).
         for _ in 0..10_000 {
-            let mut effs = self.layer_candidates(layer, live, st, &done, &mut cands);
+            self.layer_candidates(layer, live, st, &done, &mut cands);
             while cands
                 .resolved
                 .get(cands.next_resolved)
@@ -1375,50 +1420,47 @@ impl Game {
                 cands.next_resolved += 1;
             }
             let first_resolved = cands.resolved.get(cands.next_resolved);
-            if effs.is_empty() && first_resolved.is_none() {
-                break;
-            }
-            let e = if effs.iter().any(|e| e.cda) {
+            let e = {
                 // CR 613.3, 613.4a: characteristic-defining abilities apply first.
-                effs.retain(|e| e.cda);
-                effs.sort_by_key(eff_order);
-                let pick = if effs.len() == 1 {
-                    0
-                } else {
-                    self.pick_next_effect(&effs, layer, live, st)
-                };
-                effs.swap_remove(pick)
-            } else {
-                // The earliest effect applies first unless it's a static ability's that
-                // depends on another (`pick_next_effect`): only then are all the effects
-                // listed, those of resolved spells and abilities too, and analyzed.
-                let earliest = effs.iter().min_by_key(|e| eff_order(e));
-                match (earliest, first_resolved) {
-                    (Some(o), r)
-                        if matches!(o.key, EffKey::Static(..))
-                            && r.is_none_or(|r| eff_order(o) < eff_order(r)) =>
-                    {
-                        effs.extend(
-                            cands.resolved[cands.next_resolved..]
-                                .iter()
-                                .filter(|e| !done.contains(&e.key))
-                                .cloned(),
-                        );
-                        effs.sort_by_key(eff_order);
-                        let pick = if effs.len() == 1 {
-                            0
+                let cda = cands.of_objects().any(|e| e.cda);
+                let of_objects = cands.of_objects().filter(|e| e.cda || !cda);
+                // The effects of resolved spells and abilities still to be applied.
+                let resolved = cands.resolved[cands.next_resolved..].iter();
+                let resolved = resolved.filter(|e| !cda && !done.contains(&e.key));
+                // The earliest effect applies first unless it's a static ability's that depends on
+                // another: only then are all the effects listed and analyzed (`pick_next_effect`).
+                match (
+                    of_objects.clone().min_by_key(|e| eff_order(e)),
+                    first_resolved,
+                ) {
+                    (Some(o), r) if cda || r.is_none_or(|r| eff_order(o) < eff_order(r)) => {
+                        let independent = !matches!(o.key, EffKey::Static(..))
+                            || of_objects
+                                .clone()
+                                .chain(resolved.clone())
+                                .all(|e| e.key == o.key || o.judged_by & e.changes == 0);
+                        if independent {
+                            o.clone()
                         } else {
-                            self.pick_next_effect(&effs, layer, live, st)
-                        };
-                        effs.swap_remove(pick)
+                            let mut effs: Vec<LayerEff> =
+                                of_objects.chain(resolved).cloned().collect();
+                            effs.sort_by_key(eff_order);
+                            let pick = self.pick_next_effect(&effs, layer, live, st);
+                            effs.swap_remove(pick)
+                        }
                     }
-                    (Some(o), Some(r)) if eff_order(r) < eff_order(o) => r.clone(),
-                    (Some(o), _) => o.clone(),
-                    (None, Some(r)) => r.clone(),
-                    (None, None) => break,
+                    (_, Some(r)) => r.clone(),
+                    (_, None) => break,
                 }
             };
             done.insert(e.key);
+            let source = match e.key {
+                EffKey::Static(o, _) | EffKey::KwCounter(o, _) => Some(o),
+                EffKey::Resolved(_) => None,
+            };
+            if let Some(o) = source {
+                cands.applied(&e.key, st.live_position(o));
+            }
             // The objects it was applied to have their effects gathered again.
             for t in self.apply_effect_in_layer(&e, layer, live, st, false) {
                 if let Some(pos) = st.live_position(t) {
@@ -1440,6 +1482,9 @@ impl Game {
         st: &mut LayerState,
     ) -> usize {
         let n = effs.len();
+        if n == 1 {
+            return 0;
+        }
         // Only static abilities can depend on other effects: resolved effects have a
         // locked set of affected objects and fixed values (CR 611.2c, 608.2h), and keyword
         // counters exist regardless of other effects.
@@ -1534,16 +1579,9 @@ impl Game {
         }
         let (a, b) = (&effs[i], &effs[j]);
         // Most pairs plainly don't depend on each other, whatever's on the battlefield.
-        let ability = |e: &LayerEff| match &st.abilities.get(&e.key)?.kind {
-            AbilityKind::Static(s) => Some(s),
-            _ => None,
-        };
-        if let (EffKey::Static(src, _), Some(x), Some(y)) = (a.key, ability(a), ability(b)) {
-            let on_battlefield = self.obj(src).zone == Zone::Battlefield;
-            if crate::layer_independence::certain(x, on_battlefield, y, layer) {
-                memo.dep[i * memo.n + j] = Some(false);
-                return false;
-            }
+        if a.judged_by & b.changes == 0 {
+            memo.dep[i * memo.n + j] = Some(false);
+            return false;
         }
         if memo.footprint[i].is_none() {
             memo.footprint[i] = Some(self.effect_footprint(a, layer, live, st));
@@ -1650,21 +1688,40 @@ impl Game {
             None => crate::eval::alternative_zones_or_battlefield(affected),
             Some(_) => None,
         };
-        live.iter()
-            .copied()
-            .filter(|o| {
-                let obj = self.obj(*o);
-                let in_zone = match (zone, &zones) {
-                    (Some(z), _) => obj.zone.kind() == Some(z),
-                    (None, Some(zs)) => {
-                        obj.zone.kind().is_some_and(|k| zs.contains(&k))
-                            && self.matches_alternative_of_its_zone(*o, affected, ctx)
-                    }
-                    (None, None) => obj.zone == Zone::Battlefield || (self_only && *o == src),
-                };
-                in_zone && !obj.phased_out && self.matches(*o, affected, ctx)
-            })
-            .collect()
+        let applies = |o: &ObjectId| {
+            let obj = self.obj(*o);
+            let in_zone = match (zone, &zones) {
+                (Some(z), _) => obj.zone.kind() == Some(z),
+                (None, Some(zs)) => {
+                    obj.zone.kind().is_some_and(|k| zs.contains(&k))
+                        && self.matches_alternative_of_its_zone(*o, affected, ctx)
+                }
+                (None, None) => obj.zone == Zone::Battlefield || (self_only && *o == src),
+            };
+            in_zone && !obj.phased_out && self.matches(*o, affected, ctx)
+        };
+        // "~" and "enchanted creature" can only be one object: no need to look at the others.
+        match self.only_match(affected, ctx) {
+            Some(one) => one
+                .into_iter()
+                .filter(|o| live.contains(o) && applies(o))
+                .collect(),
+            None => live.iter().copied().filter(applies).collect(),
+        }
+    }
+
+    /// The only object that can match the filter `f`, if it's about the source or what the
+    /// source is attached to (`Some(None)`: nothing does); `None` if others could.
+    fn only_match(&self, f: &Filter, ctx: &Ctx) -> Option<Option<ObjectId>> {
+        match f {
+            Filter::Source => Some(ctx.source),
+            Filter::AttachedToSource => Some(ctx.source.and_then(|s| {
+                let src = self.obj(s);
+                src.attached_to.or(src.last_attached_to)?.object()
+            })),
+            Filter::And(v) => v.iter().find_map(|f| self.only_match(f, ctx)),
+            _ => None,
+        }
     }
 
     /// Applies one effect's modifications for this layer, and returns the objects it
@@ -1816,10 +1873,11 @@ impl Game {
         if let Modification::SetController(r) = m {
             // CR 800.4a, 800.4b: an effect that would give control to a player who has
             // left the game doesn't (a static ability of a permanent that player still
-            // controls, as they leave, included).
+            // controls, as they leave, included). A player who has lost, but hasn't left yet
+            // (others lose in the same event, CR 104.4a), still controls it.
             if let Some(p) = self
                 .eval_player(r, ctx)
-                .filter(|p| self.player(*p).in_game())
+                .filter(|p| !self.player(*p).left_game)
             {
                 // "Other players can't gain control of [it]" (Guardian Beast): a player
                 // other than the one who controlled it before doesn't gain control of it.
@@ -1976,7 +2034,9 @@ impl Game {
                 // during your turn": "you" is the player who would cast it (CR 109.5), not
                 // the card's owner while it's in a hidden or public zone, so the condition
                 // is checked for each player and the restriction applies to those it holds
-                // for.
+                // for. It must be legal both as the player begins to cast it (CR 601.3) and
+                // once it has moved to the stack (CR 601.2e, 601.6), when it isn't among the
+                // cards of the zone it was cast from.
                 if let (
                     Some(c),
                     StaticEffect::Restriction(Restriction::CantCast {
@@ -1986,7 +2046,10 @@ impl Game {
                 ) = (&s.condition, &s.effect)
                 {
                     for p in self.player_ids() {
-                        if self.eval_cond(c, &Ctx::new(Some(id), p)) {
+                        let begun = Ctx::new(Some(id), p);
+                        let mut proposed = begun.clone();
+                        proposed.casting_card = (o.zone != Zone::Stack).then_some(id);
+                        if self.eval_cond(c, &begun) || self.eval_cond(c, &proposed) {
                             crate::structure::record(a, &o.chars.name, "static");
                             st.restrictions.push((
                                 id,
@@ -2112,6 +2175,17 @@ impl Game {
                     for p in &e.players {
                         st.other
                             .push((src, *p, StaticEffect::ActivationPermission(perm.clone())));
+                    }
+                }
+                // "For as long as ~ remains tapped, if a triggered ability of that creature
+                // triggers, that ability triggers an additional time."
+                (PlayerModification::AdditionalTriggers(f), Some(src)) => {
+                    for p in &e.players {
+                        let again = StaticEffect::AdditionalTrigger {
+                            sources: f.clone(),
+                            cause: None,
+                        };
+                        st.other.push((src, *p, again));
                     }
                 }
                 // "Spells you control can't be countered by blue or black spells this
@@ -2476,7 +2550,6 @@ pub fn keywords_of(g: &Game, kinds: &[KeywordKind], from: &Filter, ctx: &Ctx) ->
     out
 }
 
-/// Applies a single layer modification to a set of characteristics.
 /// The keyword `k` with a cost equal to the mana cost of the object with characteristics
 /// `c`, reduced by {`reduce`} generic mana (`Modification::AddKeywordOwnCost`). An object
 /// without a mana cost gets a cost that can't be paid (CR 118.6).
@@ -2495,6 +2568,7 @@ pub fn own_cost_keyword(
     k
 }
 
+/// Applies a single layer modification to a set of characteristics.
 pub fn apply_mod(
     c: &mut Characteristics,
     m: &Modification,
@@ -2885,8 +2959,26 @@ pub fn acquired_ability(
         .clone()
 }
 
+/// Whether a selection is of the cards linked to an ability ("the exiled card").
+fn names_linked(sel: &Sel) -> bool {
+    fn within(f: &Filter) -> bool {
+        match f {
+            Filter::In(s) => names_linked(s),
+            Filter::And(v) => v.iter().any(within),
+            _ => false,
+        }
+    }
+    match sel {
+        Sel::Linked => true,
+        Sel::All(f) => within(f),
+        _ => false,
+    }
+}
+
 /// Replaces "the chosen [value]" in a filter with the value chosen by the linked ability
-/// of `ctx.source`. None if the choice is undefined (CR 607.5a).
+/// of `ctx.source`, and "[the linked cards]'s card types" with those types: the keyword the
+/// filter is of doesn't know its ability's link, which a copy's or an acquired ability has of
+/// its own (CR 607.5). None if the choice is undefined (CR 607.5a).
 fn resolve_chosen(f: &Filter, g: &Game, ctx: &Ctx) -> Option<Filter> {
     Some(match f {
         Filter::LinkedChosenColor => Filter::Color(g.linked_choice(ctx)?.color?),
@@ -2904,6 +2996,13 @@ fn resolve_chosen(f: &Filter, g: &Game, ctx: &Ctx) -> Option<Filter> {
                 .collect::<Option<Vec<_>>>()?,
         ),
         Filter::Not(x) => Filter::Not(Box::new(resolve_chosen(x, g, ctx)?)),
+        Filter::SharesCardType(sel) if names_linked(sel) => {
+            let of = |o: &ObjectId| g.obj(*o).chars.card_types;
+            let types = g.eval_sel_objects(sel, ctx);
+            let has = |t: &CardType| types.iter().any(|o| of(o).contains(*t));
+            let all = CardType::ALL.iter().copied();
+            Filter::Or(all.filter(has).map(Filter::Type).collect())
+        }
         other => other.clone(),
     })
 }
@@ -2956,10 +3055,10 @@ fn drop_ungainable_subtypes(c: &mut Characteristics, orig: &Characteristics) {
 /// `subtypes-removed-with-a-card-type-stay-removed-once-it-returns`).
 ///
 /// A subtype that goes with none of the card types lost is left alone, even one the object
-/// has no card type for at the moment: Grist, the Hunger Tide returned as a Zombie, a
-/// planeswalker, is a Zombie once Luxior, Giada's Gift makes it a creature that "isn't a
-/// planeswalker" (register `returned-permanent-is-the-type-whenever-it-can-be`; CR 205.3d is
-/// checked at the end of layer 4).
+/// has no card type for at the moment: a Vehicle that Archangel Elspeth made an Angel while it
+/// was crewed is one again once Ensoul Artifact makes it a creature, whatever set its card types
+/// in between ("until it becomes a creature again", her ruling; CR 205.3d is checked at the end
+/// of layer 4).
 fn drop_subtypes_of_removed_types(c: &mut Characteristics, before: CardTypeSet) {
     let types = c.card_types;
     let lost: CardTypeSet = before.iter().filter(|t| !types.contains(*t)).collect();

@@ -2,7 +2,8 @@
 //!
 //! * triggers: "Whenever you put one or more [kind] counters on [object]" (once for each
 //!   put action on each permanent), "Whenever you put a [kind] counter on [object]" (once
-//!   for each counter), "Whenever you put one or more counters on a permanent or player",
+//!   for each counter), "Whenever you put one or more counters on a permanent or player"
+//!   (once for all the counters, of every kind, put on it at once: `once_for_every_kind`),
 //!   "Whenever an opponent puts …" ([`TriggerCond::CountersPutBy`]). Counters count however
 //!   the player put them: by an effect, as a cost, as the result of damage (wither,
 //!   infect, toxic), or as a permanent entered under their control. "It"/"that creature"
@@ -80,16 +81,48 @@ fn put_by_trigger(r: &str) -> Option<(TriggerCond, Sel, PlayerRef)> {
         (Some(subj.filter), None, it)
     };
     Some((
-        TriggerCond::CountersPutBy {
+        once_for_every_kind(TriggerCond::CountersPutBy {
             who,
             on_objects,
             on_players,
             kind,
             each,
-        },
+        }),
         it,
         PlayerRef::TriggerPlayer,
     ))
+}
+
+/// "One or more counters", of no named kind: the counters put on a permanent or player at
+/// the same time, of however many kinds, are one event (CR 603.2c; interpretation
+/// `counters-of-several-kinds-put-at-once`), so the ability triggers once for all of them:
+/// "that much" is how many there are, and "those kinds" are all of theirs. (The engine has
+/// an event for each kind, which a condition that names a kind sees on its own.)
+pub(crate) fn once_for_every_kind(c: TriggerCond) -> TriggerCond {
+    let per = match &c {
+        // "on a permanent or player": once for each of either.
+        TriggerCond::CountersPutBy {
+            on_players: Some(_),
+            kind: None,
+            each: false,
+            ..
+        } => BatchPer::Recipient,
+        TriggerCond::CountersPutBy {
+            kind: None,
+            each: false,
+            ..
+        }
+        | TriggerCond::CountersPut {
+            kind: None,
+            each: false,
+            ..
+        } => BatchPer::Object,
+        _ => return c,
+    };
+    TriggerCond::Batched {
+        trigger: Box::new(c),
+        per,
+    }
 }
 
 inventory::submit! { TriggerPattern { name: "r122 [player] puts counters on [object]", priority: 100, parse: put_by_trigger } }
@@ -242,12 +275,21 @@ fn put_counters_def(l: &str) -> Option<ReplacementDef> {
             .strip_prefix(" counters")?,
         None => r,
     };
-    let ok_tail = match (on_players.is_some(), kind.is_some()) {
-        (true, _) => " on that permanent or player instead",
-        (false, false) => " on that permanent instead",
-        (false, true) => " on it instead",
+    let on = r.strip_prefix(" on ")?.strip_suffix(" instead")?;
+    let ok = if on_players.is_some() {
+        on == "that permanent or player"
+    } else {
+        // "it", "that permanent", or the kind of permanent the text named ("on a creature
+        // you control ... on that creature").
+        let named = who.strip_suffix(" you control").unwrap_or(who);
+        let named = named.split_once(' ').map_or("", |(_, noun)| noun);
+        matches!(on, "it" | "that permanent")
+            || (matches!(
+                named,
+                "creature" | "artifact" | "enchantment" | "land" | "planeswalker"
+            ) && on.strip_prefix("that ") == Some(named))
     };
-    if r != ok_tail {
+    if !ok {
         return None;
     }
     Some(ReplacementDef {
@@ -272,27 +314,44 @@ mod tests {
 
     #[test]
     fn triggers() {
-        for (t, each) in [
+        // The text, "a counter" (each counter put) or "one or more" (each put action), and
+        // for counters of no named kind what they're put together on.
+        for (t, each, together) in [
             (
                 "you put one or more counters on a permanent or player",
                 false,
+                Some(BatchPer::Recipient),
+            ),
+            (
+                "you put one or more counters on a creature you don't control",
+                false,
+                Some(BatchPer::Object),
             ),
             (
                 "you put one or more +1/+1 counters on a creature you control",
                 false,
+                None,
             ),
-            ("you put a +1/+1 counter on another creature", true),
-            ("you put one or more -1/-1 counters on ~", false),
-            ("you put a counter on a creature you control", true),
+            ("you put a +1/+1 counter on another creature", true, None),
+            ("you put one or more -1/-1 counters on ~", false, None),
+            ("you put a counter on a creature you control", true, None),
             (
                 "you put one or more loyalty counters on a planeswalker",
                 false,
+                None,
             ),
         ] {
-            let Some((TriggerCond::CountersPutBy { each: e, .. }, ..)) = put_by_trigger(t) else {
+            let Some((c, ..)) = put_by_trigger(t) else {
                 panic!("{t}");
             };
-            assert_eq!(e, each, "{t}");
+            let (c, per) = match c {
+                TriggerCond::Batched { trigger, per } => (*trigger, Some(per)),
+                c => (c, None),
+            };
+            let TriggerCond::CountersPutBy { each: e, .. } = c else {
+                panic!("{t}: {c:?}");
+            };
+            assert_eq!((e, per), (each, together), "{t}");
         }
         assert!(put_by_trigger(
             "you put one or more +1/+1 counters on one or more other heroes you control"
@@ -324,8 +383,19 @@ mod tests {
             "if you would put one or more counters on a permanent you control, put that many plus one of each of those kinds of counters on that permanent instead",
             "if you would put one or more counters on a creature or planeswalker you control or on yourself, put that many plus one of each of those kinds of counters on that permanent or player instead",
             "if you would put one or more +1/+1 counters on a creature you control, put that many plus one +1/+1 counters on it instead",
+            "if you would put one or more counters on a creature you control, put twice that many of each of those kinds of counters on that creature instead",
+            "if you would put one or more charge counters on an artifact you control, put twice that many charge counters on that artifact instead",
+            "if you would put one or more +1/+1 counters on a creature you control, put twice that many +1/+1 counters on that creature instead",
         ] {
             assert!(put_counters_def(l).is_some(), "{l}");
+        }
+        for l in [
+            // Another permanent, or another kind of counter.
+            "if you would put one or more counters on a creature you control, put twice that many of each of those kinds of counters on that artifact instead",
+            "if you would put one or more charge counters on an artifact you control, put twice that many +1/+1 counters on that artifact instead",
+            "if you would put one or more counters on a creature you control, put twice that many of each of those kinds of counters on that creature or player instead",
+        ] {
+            assert!(put_counters_def(l).is_none(), "{l}");
         }
     }
 }

@@ -545,3 +545,28 @@ fn a_half_of_a_split_card_is_judged_by_its_own_color() {
         }
     }
 }
+
+/// Kaervek's Spite: "As an additional cost to cast this spell, sacrifice all permanents you
+/// control and discard your hand." Mana abilities are activated before that cost is paid (601.2g),
+/// so what one of them sacrifices is no longer among those permanents: with two Swamps and an
+/// Island, Terrarion ("{2}, {T}, Sacrifice this artifact: Add two mana in any combination of
+/// colors.") makes the {B} the Swamps don't. It was kept for the additional cost, as if that
+/// took the number of permanents there were before, and the spell wasn't offered.
+#[test]
+fn sacrificing_all_permanents_keeps_none_from_making_mana() {
+    cr!("601.2g", "601.2h", "605.3a");
+    interp!("mana-abilities-planned-with-the-objects-their-costs-take");
+    supported("Kaervek's Spite");
+    for (islands, ok) in [(2, true), (1, true), (0, false)] {
+        let mut t = main_phase(&["Terrarion"], &["Swamp", "Swamp"]);
+        t.lands(P0, "Island", islands);
+        let spite = t.hand(P0, "Kaervek's Spite");
+        assert_eq!(can_cast(&mut t, P0, spite, CastMethod::Normal), ok);
+        if ok {
+            t.cast(P0, spite).target(P1).go();
+            assert!(t.g.battlefield.is_empty());
+            t.resolve_all();
+            assert_eq!(t.life(P1), 15);
+        }
+    }
+}
