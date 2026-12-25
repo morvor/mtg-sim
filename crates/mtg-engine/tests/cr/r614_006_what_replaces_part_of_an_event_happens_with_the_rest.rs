@@ -623,7 +623,7 @@ fn a_token_created_in_the_event_isnt_sacrificed_instead_of_damage_in_it() {
         let damage = [(kalitas, o(giant), 3), (giant, o(dralnu), 2)];
         combat_damage(&mut t, damage, order);
         t.settle();
-        for (p, d) in t.asked() {
+        for (p, d) in t.offered() {
             if let Decision::ChooseEntities { candidates, .. } = d {
                 assert_eq!((p, candidates.len()), (P1, 2), "{order:?}");
             }

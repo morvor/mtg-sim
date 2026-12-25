@@ -512,7 +512,7 @@ pub fn modes_asked(t: &TestGame) -> usize {
 
 /// Asserts that no other player than `p` has made a choice, apart from attacks and blocks.
 pub fn only_asked(t: &TestGame, p: PlayerId) {
-    for (q, d) in t.asked() {
+    for (q, d) in t.offered() {
         let choice = matches!(
             d,
             Decision::YesNo { .. }
