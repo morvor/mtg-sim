@@ -1346,11 +1346,7 @@ fn plan_effect(
             let mut objs: Vec<ObjectId> = g
                 .resolve_objects(what, ctx)
                 .into_iter()
-                .filter_map(|o| {
-                    let e = Entity::Object(o);
-                    let found = g.found_after_move(e, ctx);
-                    crate::zones::target_not_source_moved(ctx, what, e, found).object()
-                })
+                .flat_map(|o| g.found_to_move(what, o, ctx))
                 .collect();
             earlier.note(g, what, &objs, ctx);
             // As `Game::exec` moves them: what's on the battlefield already can't be put onto
@@ -1377,11 +1373,7 @@ fn plan_effect(
             // exile (CR 101.2; The Master, Multiplied).
             let objs: Vec<ObjectId> = objs
                 .into_iter()
-                .filter_map(|o| {
-                    let e = Entity::Object(o);
-                    let found = g.found_after_move(e, ctx);
-                    crate::zones::target_not_source_moved(ctx, what, e, found).object()
-                })
+                .flat_map(|o| g.found_to_move(what, o, ctx))
                 .collect();
             let cause = crate::rule_statics::sacrifice_causes::cause_of(ctx);
             let moves = objs
@@ -1874,11 +1866,8 @@ fn plan_effect(
         }
         Effect::AddCounters { what, kind, n } if !has_choice(what) => {
             let k = g.eval_value(n, ctx).max(0) as u32;
-            let what = g
-                .resolve_sel(what, ctx)
-                .into_iter()
-                .map(|t| g.found_after_move(t, ctx))
-                .collect();
+            let on = g.resolve_sel(what, ctx);
+            let what = g.found_after_moves(on, ctx);
             Plan::Counters {
                 how: crate::event_causes::CounterPut::of(ctx),
                 what,

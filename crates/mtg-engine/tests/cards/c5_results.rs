@@ -102,7 +102,8 @@ fn danse_macabre_adds_the_toughness_of_the_creature_you_sacrificed() {
 
 #[test]
 fn magma_pummeler_deals_the_prevented_damage_when_counters_are_removed() {
-    cr!("603.12", "615.1");
+    cr!("603.12", "615.5");
+    interp!("that-much-damage-of-magma-pummeler-is-the-damage-prevented");
     ruling!(
         "Magma Pummeler",
         "Its reflexive triggered ability still triggers and it will still deal that much damage to any target"

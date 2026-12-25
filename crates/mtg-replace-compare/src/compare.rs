@@ -1561,6 +1561,37 @@ pub fn compare(g: &Group, after: Option<&Record>) -> Comparison {
             }
         }
     }
+    // "If an effect would put one or more counters" (Doubling Season) applies to the counters
+    // of a cost, of damage or of a turn-based action once another effect has changed how many
+    // are put (CR 614.16). The reference goes by what the event was at first, until
+    // docs/agents/items/replace-ref-614-16.md is done.
+    let needs_an_effect = |c: &CandSnap| {
+        let id = t.effect_of(c);
+        t.input.effects.iter().any(|e| {
+            Some(e.id) == id
+                && matches!(
+                    e.pattern,
+                    r::Pattern::PutCounters {
+                        effect_only: true,
+                        ..
+                    }
+                )
+        })
+    };
+    let by_no_effect = |e: &EvSnap| match e {
+        EvSnap::AddCounters { origin, .. } => origin != "Effect",
+        EvSnap::AddCountersTogether { parts, .. } => parts.iter().any(|p| p.2 != "Effect"),
+        _ => false,
+    };
+    if g.all().any(|rec| {
+        by_no_effect(&rec.event) && rec.steps.iter().flat_map(|s| &s.cands).any(needs_an_effect)
+    }) {
+        c.status = Status::Skipped(
+            "counters no effect would put, changed by another effect (CR 614.16; not yet in the reference)"
+                .into(),
+        );
+        return c;
+    }
     // A destruction: our pipeline replaces the destruction (regeneration, shield counters,
     // CR 701.19, 122.1c) apart from the zone change it becomes, which follows from it (the
     // destruction is a batch of its own, its moves what follows): the reference has both

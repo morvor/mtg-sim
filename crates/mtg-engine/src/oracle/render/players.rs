@@ -198,6 +198,11 @@ impl Renderer<'_> {
         let many = count.as_deref().is_some_and(|c| c != "up to one");
         let num = if many { Num::Many } else { Num::One };
         let core = match &t.what {
+            // "target creature with the greatest power among creatures your opponents
+            // control": who controls it is said once.
+            TargetKind::Object(f) if matches!(num, Num::One) => self
+                .extreme_noun(f, &super::nouns::Det::Bare)
+                .unwrap_or_else(|| self.noun(f, num)),
             TargetKind::Object(f) => self.noun(f, num),
             TargetKind::Spell(f) => {
                 let n = self.noun(f, num);
@@ -766,6 +771,7 @@ impl Renderer<'_> {
                     )
                 }
                 vars::CREATED => it(case),
+                vars::IT if self.it_is_me => decline("~it".into(), case),
                 // "a card for each card exiled from their hand this way".
                 crate::search_rules::FROM_HAND => {
                     let v = self.search_verb.unwrap_or("put");
@@ -799,6 +805,7 @@ impl Renderer<'_> {
             {
                 decline("that-object".into(), case)
             }
+            Sel::TriggerObject if self.event_is_mine => decline("~it".into(), case),
             Sel::TriggerObject | Sel::TriggerLki | Sel::TriggerSpell => {
                 self.self_salient = false;
                 self.other_salient = true;
@@ -1222,7 +1229,10 @@ impl Renderer<'_> {
                 // "each opponent and each creature and planeswalker they control".
                 if parts.first().is_some_and(|p| p == "each opponent") {
                     for p in parts.iter_mut().skip(1) {
-                        *p = p.replace("your opponents control", "they control");
+                        *p = p.replace(
+                            "your opponents control",
+                            "{alt:they control|your opponents control}",
+                        );
                     }
                 }
                 let joined = join_list(&parts, "and");
@@ -1291,8 +1301,34 @@ impl Renderer<'_> {
         }
     }
 
+    /// Whether "that player" would be another than this owner or controller of an object: the
+    /// text has just named the other of the two ("return target permanent to its owner's hand.
+    /// Then that player discards a card" is its owner), or the object has changed controllers
+    /// ("gain control of target creature an opponent controls. That player ..." is who
+    /// controlled it, not who does).
+    fn that_player_is_another(&self, p: &PlayerRef) -> bool {
+        let (owner, of) = match p {
+            PlayerRef::OwnerOf(s) => (true, s.as_ref()),
+            PlayerRef::ControllerOf(s) => (false, s.as_ref()),
+            _ => return false,
+        };
+        let changed = matches!(of, Sel::Target(i) if self.control_changed.contains(i));
+        let other = |(o, s): &(bool, Sel)| *o != owner && format!("{s:?}") == format!("{of:?}");
+        (changed && !owner) || self.last_player.as_ref().is_some_and(other)
+    }
+
     /// A player reference.
     pub(crate) fn player(&mut self, p: &PlayerRef, case: Case) -> String {
+        let s = self.player_words(p, case);
+        match p {
+            PlayerRef::OwnerOf(of) => self.last_player = Some((true, (**of).clone())),
+            PlayerRef::ControllerOf(of) => self.last_player = Some((false, (**of).clone())),
+            _ => {}
+        }
+        s
+    }
+
+    fn player_words(&mut self, p: &PlayerRef, case: Case) -> String {
         if let Some(n) = self.player_name(p) {
             return decline(n, case);
         }
@@ -1387,6 +1423,7 @@ impl Renderer<'_> {
             // target, no other player the event names).
             PlayerRef::ControllerOf(sel)
                 if matches!(case, Case::Subj)
+                    && !self.that_player_is_another(p)
                     && matches!(
                         sel.as_ref(),
                         Sel::Target(_) | Sel::TriggerObject | Sel::TriggerLki
@@ -1478,6 +1515,7 @@ impl Renderer<'_> {
             // no other player the event names).
             PlayerRef::OwnerOf(sel)
                 if matches!(case, Case::Subj)
+                    && !self.that_player_is_another(p)
                     && matches!(
                         sel.as_ref(),
                         Sel::Target(_) | Sel::TriggerObject | Sel::TriggerLki
@@ -1552,6 +1590,28 @@ impl Renderer<'_> {
                     .unwrap_or(0);
                 self.target_vars[i].2 = true;
                 self.target_vars[i].1.clone()
+            }
+            // "Gain control of target nonland permanent an opponent controls. That opponent
+            // draws three cards."
+            PlayerRef::Var(
+                crate::oracle::patterns::player_before_control_change::CONTROLLED_BEFORE,
+            ) => {
+                let before =
+                    crate::oracle::patterns::player_before_control_change::CONTROLLED_BEFORE;
+                let stored = self.player_vars.iter().rev().find(|(x, _)| *x == before);
+                match stored.map(|(_, p)| p.clone()) {
+                    Some(PlayerRef::ControllerOf(of)) => match *of {
+                        Sel::Target(i)
+                            if self.targets.get(i as usize).is_some_and(|t| {
+                                format!("{:?}", t.what).contains("ControlledBy(Opponent)")
+                            }) =>
+                        {
+                            "{alt:that player|that opponent}".into()
+                        }
+                        _ => "that player".into(),
+                    },
+                    _ => self.gap("a player before a change of control who isn't the controller"),
+                }
             }
             PlayerRef::Var(_) => "that player".into(),
             // The active player: in an attack trigger, the attacking player (CR 506.2).

@@ -9,7 +9,7 @@ use crate::oracle::effects::Builder;
 use crate::oracle::phrases::*;
 
 /// "The Power Nine".
-const POWER_NINE: [&str; 9] = [
+pub(crate) const POWER_NINE: [&str; 9] = [
     "Ancestral Recall",
     "Black Lotus",
     "Mox Emerald",

@@ -97,6 +97,11 @@ impl Renderer<'_> {
                 let n = self.noun(&Filter::In(Box::new((**s).clone())), Num::Many);
                 format!("the number of {n}")
             }
+            // "the number of cards they drew this way" (Malignant Growth).
+            v if crate::draw_rules::as_drew_this_way(v).is_some() => {
+                let who = crate::draw_rules::as_drew_this_way(v).unwrap_or(PlayerRel::Any);
+                format!("the number of cards {} drew this way", self.rel_subject(who))
+            }
             Value::CountSel(s)
                 if matches!(s.as_ref(), Sel::Var(v) if *v == vars::IT)
                     && self.it_done.is_some() =>
@@ -419,7 +424,7 @@ impl Renderer<'_> {
                     Among::ManaCosts => "different mana costs",
                     Among::Powers => "different powers",
                     Among::Names => "different names",
-                    Among::CounterKinds => "kinds of counters",
+                    Among::CounterKinds => "{opt:different} kinds of counters",
                     // "the greatest number of creatures you control that have a creature
                     // type in common".
                     Among::LargestCreatureTypeGroup => {
@@ -1272,7 +1277,7 @@ impl Renderer<'_> {
             Condition::NotYourTurn => "it's not your turn".into(),
             Condition::CostPaid(name) => self.cost_paid(name),
             Condition::ByYou(c) => self.condition(c),
-            Condition::WasCast => "you cast it".into(),
+            Condition::WasCast => "you cast ~it".into(),
             Condition::PrevHappened | Condition::PrevChosen => "you do".into(),
             Condition::PutThisWay(ZoneKind::Hand) => "you put a card into your hand this way".into(),
             Condition::PutThisWay(_) => "you put a card onto the battlefield this way".into(),

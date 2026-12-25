@@ -963,17 +963,12 @@ impl Game {
                     }
                     TargetRestriction::Opponents => self.are_opponents(by, rc),
                     TargetRestriction::Sources(f) => source.is_some_and(|s| {
-                        crate::target_rules::targeting_matches(self, s, f, &Ctx::new(rs, rc))
+                        crate::target_rules::chooser_matches(self, s, f, &Ctx::new(rs, rc))
                     }),
                     TargetRestriction::OpponentsSources(f) => {
                         self.are_opponents(by, rc)
                             && source.is_some_and(|s| {
-                                crate::target_rules::targeting_matches(
-                                    self,
-                                    s,
-                                    f,
-                                    &Ctx::new(rs, rc),
-                                )
+                                crate::target_rules::chooser_matches(self, s, f, &Ctx::new(rs, rc))
                             })
                     }
                 }
@@ -1038,17 +1033,12 @@ impl Game {
                     }
                     TargetRestriction::Opponents => self.are_opponents(by, p),
                     TargetRestriction::Sources(f) => source.is_some_and(|s| {
-                        crate::target_rules::targeting_matches(self, s, f, &Ctx::new(rs, rc))
+                        crate::target_rules::chooser_matches(self, s, f, &Ctx::new(rs, rc))
                     }),
                     TargetRestriction::OpponentsSources(f) => {
                         self.are_opponents(by, rc)
                             && source.is_some_and(|s| {
-                                crate::target_rules::targeting_matches(
-                                    self,
-                                    s,
-                                    f,
-                                    &Ctx::new(rs, rc),
-                                )
+                                crate::target_rules::chooser_matches(self, s, f, &Ctx::new(rs, rc))
                             })
                     }
                 }
@@ -2305,7 +2295,7 @@ impl Game {
                 crate::keyword_impls::resolve_mutate(self, id);
                 return;
             }
-            if let Some(dest) = crate::kw::permanent_resolved_destination(self, id) {
+            if let Some((dest, by)) = crate::kw::permanent_resolved_destination(self, id) {
                 // A keyword puts the resolving permanent spell somewhere else instead
                 // (e.g. rebound on a creature spell, CR 702.88a; buyback on
                 // a permanent spell, which goes to its owner's hand, CR 702.27a).
@@ -2319,7 +2309,7 @@ impl Game {
                     source: None,
                 });
                 if let Some(new) = moved {
-                    crate::kw::after_spell_resolved(self, id, new);
+                    crate::kw::after_spell_resolved(self, id, new, Some(by));
                 }
                 self.emit(Event::SpellResolved { spell: id });
                 return;
@@ -2384,8 +2374,7 @@ impl Game {
         }
         // CR 608.2n: put into owner's graveyard (or wherever a replacement sends it).
         if self.is_live(id) && self.obj(id).zone == Zone::Stack {
-            let (dest, declined) =
-                crate::keyword_impls::choose_resolved_spell_destination(self, id);
+            let (dest, by) = crate::keyword_impls::choose_resolved_spell_destination(self, id);
             let moved = self.move_object_ev(MoveEv {
                 obj: id,
                 to: dest.0,
@@ -2395,10 +2384,8 @@ impl Game {
                 etb: EtbInfo::default(),
                 source: None,
             });
-            // The keyword's replacement effect (e.g. rebound's delayed trigger) happens
-            // only if it was applied.
-            if let (Some(new), false) = (moved, declined) {
-                crate::keyword_impls::after_spell_resolved(self, id, new);
+            if let Some(new) = moved {
+                crate::kw::after_spell_resolved(self, id, new, by);
             }
         }
         self.emit(Event::SpellResolved { spell: id });

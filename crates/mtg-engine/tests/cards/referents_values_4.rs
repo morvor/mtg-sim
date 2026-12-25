@@ -908,6 +908,29 @@ fn lifestream_blessing_uses_the_greatest_power_as_it_was_cast() {
     assert_eq!(t.life(P0), 20, "not cast from exile");
 }
 
+/// A copy isn't cast, and has the X of the spell it copies.
+#[test]
+fn a_copy_of_lifestreams_blessing_draws_as_many_cards() {
+    cr!("707.10", "601.2i");
+    ruling!(
+        "Twincast",
+        "If the spell that's copied has an X whose value was determined as it was cast, the copy will have the same value of X."
+    );
+    let mut t = TestGame::new(2);
+    t.lands(P0, "Forest", 6);
+    t.lands(P0, "Island", 2);
+    let bears = t.battlefield(P0, "Grizzly Bears");
+    let blessing = t.hand(P0, "Lifestream's Blessing");
+    let twincast = t.hand(P0, "Twincast");
+    t.set_step(P0, Step::PrecombatMain);
+    t.cast(P0, blessing).go();
+    t.g.destroy(bears, None);
+    let spell = t.g.current(blessing);
+    t.cast(P0, twincast).target(spell).go();
+    t.resolve_all();
+    assert_eq!(t.hand_size(P0), 2 + 2);
+}
+
 #[test]
 fn lukka_draws_two_instead_if_a_creature_card_was_discarded() {
     cr!("608.2c");
@@ -2394,6 +2417,25 @@ fn lady_loki_deals_the_difference_between_the_spell_and_the_card_found() {
     // The Bolt is exiled before it resolves; Hill Giant (4) against Lightning Bolt (1).
     assert_eq!(t.life(P1), 17);
     assert!(t.in_exile("Lightning Bolt") && t.in_exile("Hill Giant"));
+}
+
+/// "That spell" is the spell as it last was on the stack, X the number chosen for it; the
+/// card in exile it became has X = 0.
+#[test]
+fn lady_loki_counts_the_x_chosen_for_the_spell() {
+    cr!("608.2h", "202.3e");
+    let mut t = TestGame::new(2);
+    t.battlefield(P0, "Lady Loki, Agent of Chaos");
+    t.lands(P0, "Mountain", 4);
+    t.library_top(P0, "Memnite");
+    let blaze = t.hand(P0, "Blaze");
+    t.answer(P0, DecisionKind::X, Answer::Number(3));
+    t.cast(P0, blaze).target(P1).go();
+    t.answer_yes(P0, false);
+    t.resolve_all();
+    assert!(t.in_exile("Blaze") && t.in_exile("Memnite"));
+    // {3}{R} against {0}.
+    assert_eq!(t.life(P1), 16);
 }
 
 #[test]

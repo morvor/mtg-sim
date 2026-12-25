@@ -273,7 +273,8 @@ fn rider_gains_followup(l: &str, prev: &mut Effect, b: &mut Builder) -> bool {
         let Some(to) = last_battlefield_move(prev) else {
             return false;
         };
-        if to.with_mods.is_empty() {
+        // (Not after one with a condition of its own, `rider_if_it_is`: this has none.)
+        if to.with_mods.is_empty() || to.with_mods_if.is_some() {
             return false;
         }
     }

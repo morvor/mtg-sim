@@ -150,6 +150,13 @@ impl Renderer<'_> {
                 PlayerRel::Any => "the total life lost by all players this turn".into(),
                 other => {
                     let p = self.rel_subject(*other);
+                    // ("Each opponent loses life equal to the life that player lost": what
+                    // a player does, worded about "you" until its subject is known.)
+                    let p = if p == "they" || p == "you" && self.in_as_player {
+                        "{alt:they|that player}".into()
+                    } else {
+                        p
+                    };
                     format!(
                         "the {{opt:amount of}} life {p} {{alt:lost|'ve lost|have lost}} this turn"
                     )

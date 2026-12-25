@@ -2182,10 +2182,12 @@ impl Game {
         // Characteristics listed for a permanent put onto the battlefield face down are its
         // face-down characteristics, its copiable values (layer 1b, CR 708.2, 613.2b), as
         // `perform_move` has them.
+        // (With a condition about the permanent, "If it's a creature, it's ...", only once that
+        // was looked at, below.)
         let mut only_if = None;
         if let Some(said) = &m.etb.with_mods {
             if let Some(f) = &said.only_if {
-                only_if = Some((self.effects.len(), f.clone(), said.source, said.controller));
+                only_if = Some((self.effects.len(), f, said));
             }
             self.effects.push(ContinuousEffect {
                 id: 0,
@@ -2198,7 +2200,11 @@ impl Game {
                     Duration::Permanent
                 },
                 affected: Affected::Objects(vec![id]),
-                mods: said.mods.clone(),
+                mods: if said.only_if.is_some() {
+                    vec![]
+                } else {
+                    said.mods.clone()
+                },
                 layer1: None,
                 created_turn: self.turn.number,
             });
@@ -2230,10 +2236,9 @@ impl Game {
             }
         }
         self.compute_characteristics(false);
-        // "If it's a creature, it's ...": it isn't, if it wouldn't be one.
-        if let Some((i, f, source, ctl)) = only_if {
-            if !self.matches(id, &f, &Ctx::new(source, ctl)) {
-                self.effects.remove(i);
+        if let Some((i, f, said)) = only_if {
+            if self.matches(id, f, &Ctx::new(said.source, said.controller)) {
+                self.effects[i].mods.clone_from(&said.mods);
                 self.compute_characteristics(false);
             }
         }
@@ -4060,20 +4065,24 @@ fn scale_event(ev: ReplEvent, f: impl Fn(u32) -> u32) -> ReplEvent {
             amount: f(amount),
             from_damage,
         },
+        // CR 614.16: "If an effect would put one or more counters on a permanent" (Doubling
+        // Season) applies "if another replacement or prevention effect does so, even if the
+        // original event being modified wasn't itself an effect": Pir, Imaginative Rascal
+        // makes the counters of a loyalty cost an effect's.
         ReplEvent::AddCounters {
             target,
             kind,
             n,
             source,
             by,
-            origin,
+            origin: _,
         } => ReplEvent::AddCounters {
             target,
             kind,
             n: f(n),
             source,
             by,
-            origin,
+            origin: crate::events::CounterOrigin::Effect,
         },
         ReplEvent::CreateTokens {
             controller,

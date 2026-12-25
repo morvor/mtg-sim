@@ -696,7 +696,7 @@ impl<'a> Board<'a> {
                     Some(q) => Some(json!({"q": q, "spells": true, "abilities": !spells_only})),
                     None => {
                         self.pre.insert("can't be the target of [sources]".into());
-                        crate::target_rules::targeting_matches(g, item, f, &Ctx::new(rs, rc))
+                        crate::target_rules::chooser_matches(g, item, f, &Ctx::new(rs, rc))
                             .then(all)
                     }
                 }
@@ -710,7 +710,7 @@ impl<'a> Board<'a> {
                 self.pre
                     .insert("can't be the target of [opponents' sources]".into());
                 (g.are_opponents(ctl, rc)
-                    && crate::target_rules::targeting_matches(g, item, f, &Ctx::new(rs, rc)))
+                    && crate::target_rules::chooser_matches(g, item, f, &Ctx::new(rs, rc)))
                 .then(all)
             }
             TargetRestriction::SpellsOrActivatedAbilities => {
@@ -991,15 +991,12 @@ impl<'a> Board<'a> {
                         TargetRestriction::SpellsOrActivatedAbilities => {
                             crate::target_rules::is_spell_or_activated(g, self.item)
                         }
-                        TargetRestriction::Sources(f) => crate::target_rules::targeting_matches(
-                            g,
-                            self.item,
-                            f,
-                            &Ctx::new(rs, rc),
-                        ),
+                        TargetRestriction::Sources(f) => {
+                            crate::target_rules::chooser_matches(g, self.item, f, &Ctx::new(rs, rc))
+                        }
                         TargetRestriction::OpponentsSources(f) => {
                             g.are_opponents(self.ctl, rc)
-                                && crate::target_rules::targeting_matches(
+                                && crate::target_rules::chooser_matches(
                                     g,
                                     self.item,
                                     f,
