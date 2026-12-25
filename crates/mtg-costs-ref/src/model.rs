@@ -402,7 +402,8 @@ pub struct Permanent {
     /// Static cost-changing abilities (Thalia, Helm of Awakening, Jodah, Trinisphere, ...).
     pub cost_effects: Vec<CostEffect>,
     /// Activations this turn of each restricted ability, keyed by the ability's identity
-    /// (kept on the object, so it survives a change of control: CR 602.5b).
+    /// ([`ActivatedAbility::key`]: one acquisition of one ability). Kept on the object, so it
+    /// survives a change of control (CR 602.5b); a key no ability has any more is harmless.
     pub activations: BTreeMap<String, u32>,
     /// Loyalty abilities of this permanent activated this turn (CR 606.3).
     pub loyalty_activations: u32,
