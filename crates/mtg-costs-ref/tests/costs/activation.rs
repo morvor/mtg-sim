@@ -580,6 +580,111 @@ fn once_each_turn_follows_the_object() {
     );
 }
 
+/// Chainer, Nightmare Adept's "Discard a card: ... Activate only once each turn", as the
+/// `acquisition`-th copy of it that a permanent acquired from object 40.
+fn chainers_ability(acquisition: u32) -> ActivatedAbility {
+    let mut ab = ActivatedAbility::new(
+        &format!("chainer/0 from 40, acquisition {acquisition}"),
+        CostSpec::nothing().with(NonManaCost::Discard {
+            filter: Filter::any(),
+            count: 1,
+        }),
+    );
+    ab.max_per_turn = Some(1);
+    ab
+}
+
+/// A game where P0's permanent 20 became a copy of Chainer and has already activated the
+/// copied ability this turn; both players have cards left to discard.
+fn copied_chainer_activated() -> Game {
+    oracle(
+        "Chainer, Nightmare Adept",
+        "Discard a card: You may cast a creature spell from your graveyard this turn. Activate only once each turn.",
+    );
+    let mut g = Game::two_player();
+    for i in 0..3 {
+        put_in_hand(
+            &mut g,
+            card(200 + i, "Discarded", "{1}", &[CardType::Artifact]),
+        );
+        let mut theirs = card(300 + i, "Discarded", "{1}", &[CardType::Artifact]);
+        theirs.owner = P1;
+        put_in_hand(&mut g, theirs);
+    }
+    g.add_permanent(with_ability(
+        creature(20, P0, "Shapeshifter", &[Color::U], 1),
+        chainers_ability(1),
+    ));
+    activate(&g, P0, ObjId(20), 0, &ann(), &mut Policy::First)
+        .unwrap()
+        .game
+}
+
+/// Reading 23: the ability activated, then acquired again from the same object, can be
+/// activated once more, "and so on".
+#[test]
+fn an_ability_acquired_again_has_its_own_allowance() {
+    cr!("602.5b", "602.5c");
+    ruling!("Volrath, the Shapestealer", "If Volrath then becomes a copy of that same creature, you can activate that ability another time, and so on.");
+    ruling!("Likeness Looter", "copying that card a second time will allow you to activate the new instance of that ability");
+    ruling!("Lazav, the Multifarious", "copying that card a second time will allow you to activate the new instance of that ability");
+    let mut g = copied_chainer_activated();
+    for acquisition in 2..4 {
+        assert_eq!(
+            can_begin_activation(&g, P0, ObjId(20), 0).unwrap_err(),
+            ActivationError::LimitReached
+        );
+        // The same permanent becomes a copy of the same object again.
+        g.permanent_mut(ObjId(20)).unwrap().abilities = vec![chainers_ability(acquisition)];
+        g = activate(&g, P0, ObjId(20), 0, &ann(), &mut Policy::First)
+            .unwrap()
+            .game;
+    }
+    assert_eq!(
+        can_begin_activation(&g, P0, ObjId(20), 0).unwrap_err(),
+        ActivationError::LimitReached
+    );
+}
+
+/// Reading 23: an ability the permanent kept is the same one, whatever else it gained.
+#[test]
+fn an_ability_not_acquired_again_keeps_its_count() {
+    cr!("602.5b", "602.5c");
+    let mut g = copied_chainer_activated();
+    // It gains another ability; the restricted one moves to index 1 but is the same instance.
+    g.permanent_mut(ObjId(20))
+        .unwrap()
+        .abilities
+        .insert(0, mana_ab("{0}"));
+    assert!(can_begin_activation(&g, P0, ObjId(20), 0).is_ok());
+    assert_eq!(
+        activate(&g, P0, ObjId(20), 1, &ann(), &mut Policy::First).unwrap_err(),
+        ActivationError::LimitReached
+    );
+}
+
+/// Reading 23: a new controller finds the acquired ability used up, and gets the allowance of
+/// an acquisition that happens afterwards.
+#[test]
+fn an_acquired_abilitys_count_survives_a_change_of_controller() {
+    cr!("602.5b", "602.5c");
+    let mut g = copied_chainer_activated();
+    g.permanent_mut(ObjId(20)).unwrap().controller = P1;
+    assert_eq!(
+        activate(&g, P1, ObjId(20), 0, &ann(), &mut Policy::First).unwrap_err(),
+        ActivationError::LimitReached
+    );
+    g.permanent_mut(ObjId(20)).unwrap().abilities = vec![chainers_ability(2)];
+    let out = activate(&g, P1, ObjId(20), 0, &ann(), &mut Policy::First).unwrap();
+    // Back under the first controller, the second acquisition is used up too.
+    let mut g = out.game;
+    g.permanent_mut(ObjId(20)).unwrap().controller = P0;
+    assert_eq!(
+        can_begin_activation(&g, P0, ObjId(20), 0).unwrap_err(),
+        ActivationError::LimitReached
+    );
+}
+
 #[test]
 fn sacrifice_self_and_counters_as_costs() {
     cr!("602.2b", "601.2h", "118.3");
