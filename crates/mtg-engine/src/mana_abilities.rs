@@ -4219,18 +4219,15 @@ impl Objects {
 
     /// The sources of a permanent that's like one before it and adds nothing to it: all of them
     /// are such that it doesn't matter which of the two activates them ([`ManaSource::shared`]).
-    /// `spared`: what a cost paid first doesn't take ([`FirstCost`]).
-    fn doubles(&self, sources: &[ManaSource], spared: &[ObjectId]) -> Vec<usize> {
+    fn doubles(&self, sources: &[ManaSource]) -> Vec<usize> {
         let same = |a: &[ObjectId], b: &[ObjectId]| a.iter().all(|o| b.contains(o));
         let either = |(&s, &t): (&usize, &usize)| {
             let (a, b) = (&sources[s], &sources[t]);
             a.shared && same(&a.sac_pool, &b.sac_pool) && same(&a.tap_pool, &b.tap_pool)
         };
-        let spared = |x: usize| spared.contains(&self.ids[x]);
         let double = |y: &usize| {
             let x = self.like[*y];
-            let mut sources = self.of[x].iter().zip(&self.of[*y]);
-            x != *y && spared(x) == spared(*y) && sources.all(either)
+            x != *y && self.of[x].iter().zip(&self.of[*y]).all(either)
         };
         let doubles = (0..self.of.len()).filter(double);
         doubles.flat_map(|y| &self.of[y]).copied().collect()
@@ -4263,8 +4260,7 @@ fn solve_with_life(
     let tail = need_infos(spend);
     let mut objects = Objects::new(sources, &units, &tail);
     // (One permanent's activations of an ability do for all that have it.)
-    let spared = means.first.map_or(&[][..], |f| f.spared);
-    let doubles = objects.doubles(sources, spared);
+    let doubles = objects.doubles(sources);
     let left: Vec<ManaSource>;
     if !doubles.is_empty() {
         let kept = (0..sources.len()).filter(|s| !doubles.contains(s));

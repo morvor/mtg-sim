@@ -561,6 +561,40 @@ fn permanents_alike_are_all_planned_with_where_each_adds_mana() {
     }
 }
 
+/// The life left is spent where it makes the most mana: at 3 life two Horizon Canopies ("{T}, Pay 1
+/// life: Add {G} or {W}.") and Untaidake ("{T}, Pay 2 life: Add {C}{C}. Spend this mana only to cast
+/// legendary spells.") make three mana for a legendary spell, not the two Canopies' and none with
+/// the last life. (Under Platinum Angel, a player at 0 life goes on playing.)
+#[test]
+fn mana_abilities_that_cost_life_are_planned_as_far_as_the_life_goes() {
+    cr!("119.4", "601.2g", "605.3a");
+    interp!("automatic-mana-payment");
+    for (life, spell, castable) in [
+        (3, "Helm of Kaldra", true),
+        (3, "Sword of Kaldra", false),
+        (4, "Sword of Kaldra", true),
+        (2, "Helm of Kaldra", false),
+    ] {
+        let mut t = main_phase();
+        for name in ["Horizon Canopy", "Horizon Canopy", "Platinum Angel"] {
+            t.battlefield(P0, name);
+        }
+        t.battlefield(P0, "Untaidake, the Cloud Keeper");
+        t.g.players[0].life = life;
+        let card = t.hand(P0, spell);
+        assert_eq!(
+            offered(&mut t, P0, card),
+            castable,
+            "{spell} at {life} life"
+        );
+        if castable {
+            t.cast(P0, card).go();
+            assert!(on_stack(&t, spell));
+            assert_eq!(t.life(P0), 0, "{spell} at {life} life");
+        }
+    }
+}
+
 /// What pays the cost of another mana ability is activated for that too: Savannah Lions ({W}) with
 /// Celestial Prism ("{2}, {T}: Add one mana of any color.") takes two activations of Skirk
 /// Prospector ("Sacrifice a Goblin: Add {R}."), two of Skirge Familiar ("Discard a card: Add {B}.").

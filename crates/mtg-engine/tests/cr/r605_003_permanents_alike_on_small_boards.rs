@@ -1,6 +1,7 @@
-//! CR 118.3, 601.2g, 605.3a: on random small boards of a few kinds of permanents, some of them there
-//! several times, whose mana abilities tap, sacrifice or exile others, a spell is offered exactly
-//! when some way of using those pays for it, and what's offered is then paid. The payment planner
+//! CR 118.3, 119.4, 601.2g, 605.3a: on random small boards of a few kinds of permanents, some of
+//! them there several times, whose mana abilities tap, sacrifice or exile others (or cost a player
+//! at 3 life some of it), a spell is offered exactly when some way of using those pays for it, and
+//! what's offered is then paid. The payment planner
 //! tries only one of several permanents that are alike, and only some orders (register
 //! `repeatable-mana-abilities-planned-per-activation` and
 //! `mana-abilities-planned-with-the-objects-their-costs-take`). Here all are tried: what each
@@ -16,6 +17,8 @@ use mtg_engine::*;
 use std::collections::BTreeSet;
 
 const ANY: &str = "WUBRG";
+const STAFF: &str = "Staff of Compleation";
+const UNTAIDAKE: &str = "Untaidake, the Cloud Keeper";
 
 #[derive(Clone, Copy, PartialEq)]
 enum Kind {
@@ -28,14 +31,15 @@ use Kind::*;
 
 fn kinds(name: &str) -> &'static [Kind] {
     match name {
-        "Birchlore Rangers" | "Heritage Druid" | "Jaspera Sentinel" | "Llanowar Elves" => {
-            &[Creature, Elf]
-        }
+        "Birchlore Rangers" | "Heritage Druid" | "Jaspera Sentinel" => &[Creature, Elf],
+        "Llanowar Elves" | "Boreal Druid" => &[Creature, Elf],
         "Skirk Prospector" | "Goblin Piker" => &[Creature, Goblin],
         "Loam Dryad" | "Blood Pet" | "Basal Thrull" => &[Creature],
         "Ornithopter" => &[Creature, Artifact],
-        "Springleaf Drum" | "Phyrexian Altar" | "Krark-Clan Ironworks" => &[Artifact],
-        "Food Chain" | "Swamp" => &[],
+        "Springleaf Drum" | "Phyrexian Altar" | "Ashnod's Altar" => &[Artifact],
+        "Krark-Clan Ironworks" | STAFF => &[Artifact],
+        "Food Chain" | "Holdout Settlement" | "Tundra" | "Scrubland" => &[],
+        "Swamp" | "Horizon Canopy" | UNTAIDAKE => &[],
         n => panic!("{n}"),
     }
 }
@@ -50,6 +54,7 @@ enum Mana {
 
 /// A mana ability: what its cost takes of its own permanent, and of others.
 struct Makes {
+    life: usize,
     taps: bool,
     goes: bool,
     /// The untapped permanents it taps: how many, and of which kind.
@@ -59,39 +64,47 @@ struct Makes {
     mana: Mana,
 }
 
-fn abilities(name: &str) -> Option<Makes> {
-    let a = |taps, goes, tap, take, mana| {
-        let mana = Mana::Of(mana);
-        Some(Makes {
-            taps,
-            goes,
-            tap,
-            take,
-            mana,
-        })
+fn abilities(name: &str) -> Vec<Makes> {
+    let a = |taps, goes, tap, take, mana| Makes {
+        life: 0,
+        taps,
+        goes,
+        tap,
+        take,
+        mana: Mana::Of(mana),
     };
-    match name {
+    let tapped_for = |mana| a(true, false, None, None, mana);
+    let costs_life = |life, mana| Makes {
+        life,
+        ..tapped_for(mana)
+    };
+    let with_a_creature = || a(true, false, Some((1, Creature)), None, &[ANY]);
+    vec![match name {
         "Birchlore Rangers" => a(false, false, Some((2, Elf)), None, &[ANY]),
         "Heritage Druid" => a(false, false, Some((3, Elf)), None, &["G", "G", "G"]),
-        "Loam Dryad" | "Jaspera Sentinel" | "Springleaf Drum" => {
-            a(true, false, Some((1, Creature)), None, &[ANY])
-        }
-        "Llanowar Elves" => a(true, false, None, None, &["G"]),
-        "Swamp" => a(true, false, None, None, &["B"]),
+        "Loam Dryad" | "Jaspera Sentinel" | "Springleaf Drum" => with_a_creature(),
+        "Holdout Settlement" => return vec![tapped_for(&["C"]), with_a_creature()],
+        "Llanowar Elves" => tapped_for(&["G"]),
+        "Boreal Druid" => tapped_for(&["C"]),
+        "Swamp" => tapped_for(&["B"]),
+        "Tundra" => tapped_for(&["UW"]),
+        "Scrubland" => tapped_for(&["BW"]),
+        "Horizon Canopy" => costs_life(1, &["GW"]),
+        STAFF => costs_life(2, &[ANY]),
+        // (For a legendary spell.)
+        UNTAIDAKE => costs_life(2, &["C", "C"]),
         "Skirk Prospector" => a(false, false, None, Some(Goblin), &["R"]),
         "Phyrexian Altar" => a(false, false, None, Some(Creature), &[ANY]),
+        "Ashnod's Altar" => a(false, false, None, Some(Creature), &["C", "C"]),
         "Krark-Clan Ironworks" => a(false, false, None, Some(Artifact), &["C", "C"]),
         "Blood Pet" => a(false, true, None, None, &["B"]),
         "Basal Thrull" => a(true, true, None, None, &["B", "B"]),
-        "Food Chain" => Some(Makes {
-            taps: false,
-            goes: false,
-            tap: None,
-            take: Some(Creature),
+        "Food Chain" => Makes {
             mana: Mana::OneColor,
-        }),
-        _ => None,
-    }
+            ..a(false, false, None, Some(Creature), &[])
+        },
+        _ => return Vec::new(),
+    }]
 }
 
 fn mana_value(name: &str) -> usize {
@@ -103,24 +116,32 @@ fn mana_value(name: &str) -> usize {
 }
 
 /// Those whose abilities take others.
-const TAKERS: [&str; 9] = [
+const TAKERS: [&str; 11] = [
     "Birchlore Rangers",
     "Heritage Druid",
     "Loam Dryad",
     "Jaspera Sentinel",
     "Springleaf Drum",
+    "Holdout Settlement",
     "Skirk Prospector",
     "Phyrexian Altar",
+    "Ashnod's Altar",
     "Krark-Clan Ironworks",
     "Food Chain",
 ];
-const OTHERS: [&str; 6] = [
+const OTHERS: [&str; 12] = [
     "Llanowar Elves",
+    "Boreal Druid",
     "Goblin Piker",
     "Ornithopter",
     "Blood Pet",
     "Basal Thrull",
     "Swamp",
+    "Tundra",
+    "Scrubland",
+    "Horizon Canopy",
+    STAFF,
+    UNTAIDAKE,
 ];
 /// ("1": mana of any type.)
 const COSTS: [&str; 22] = [
@@ -139,10 +160,11 @@ enum Besides {
 }
 
 /// How things are while the spell is paid for: whether each permanent is tapped, `None` once
-/// it's gone, and the mana made, each the types it can be.
+/// it's gone, the life left, and the mana made, each the types it can be.
 #[derive(Clone, PartialEq, Eq, PartialOrd, Ord)]
 struct State {
     there: Vec<Option<bool>>,
+    life: usize,
     pool: Vec<&'static str>,
 }
 
@@ -194,6 +216,9 @@ impl Board {
             names.extend(std::iter::repeat_n(name, copies));
         }
         names.truncate(6);
+        // (It's legendary.)
+        let mut one = false;
+        names.retain(|n| *n != UNTAIDAKE || !std::mem::replace(&mut one, true));
         // (In any order: the planner takes them in the order they came in.)
         for i in (1..names.len()).rev() {
             names.swap(i, r.below(i + 1));
@@ -212,15 +237,14 @@ impl Board {
         }
     }
 
-    /// What can be there after the ability of permanent `i` is activated as things are.
-    fn after(&self, s: &State, i: usize) -> Vec<State> {
-        let (Some(tapped), Some(a)) = (s.there[i], abilities(self.names[i])) else {
-            return Vec::new();
-        };
-        if a.taps && tapped {
+    /// What can be there after the ability `a` of permanent `i` is activated as things are.
+    fn after(&self, s: &State, i: usize, a: &Makes) -> Vec<State> {
+        let tapped = s.there[i].unwrap_or(true);
+        if s.there[i].is_none() || a.taps && tapped || a.life > s.life {
             return Vec::new();
         }
         let mut now = s.clone();
+        now.life -= a.life;
         if a.taps {
             now.there[i] = Some(true);
         }
@@ -294,6 +318,7 @@ impl Board {
     fn payable(&self) -> bool {
         let start = State {
             there: vec![Some(false); self.names.len()],
+            life: 3,
             pool: Vec::new(),
         };
         let mut seen = BTreeSet::from([start.clone()]);
@@ -302,8 +327,8 @@ impl Board {
             if self.besides_paid(&s) && pays(&s.pool, self.cost) {
                 return true;
             }
-            for i in 0..self.names.len() {
-                for s in self.after(&s, i) {
+            for (i, name) in self.names.iter().enumerate() {
+                for s in abilities(name).iter().flat_map(|a| self.after(&s, i, a)) {
                     if seen.insert(s.clone()) {
                         todo.push(s);
                     }
@@ -332,9 +357,16 @@ impl Board {
             Besides::TapTwo => tap.into(),
             Besides::TapTwoAndSacrifice => format!("{sacrifice}\n{tap}"),
         };
-        let def = card_from_text("Test Bear", &cost, "Creature — Bear", Some((2, 2)), &text);
+        let def = card_from_text(
+            "Test Bear",
+            &cost,
+            "Legendary Creature — Bear",
+            Some((2, 2)),
+            &text,
+        );
         let mut t = TestGame::new(2);
         t.set_step(P0, Step::PrecombatMain);
+        t.g.players[0].life = 3;
         for name in &self.names {
             t.battlefield(P0, name);
         }
@@ -351,7 +383,7 @@ impl Board {
 
 #[test]
 fn a_spell_is_offered_exactly_when_permanents_alike_pay_for_it_in_some_order() {
-    cr!("118.3", "601.2g", "605.3a");
+    cr!("118.3", "119.4", "601.2g", "605.3a");
     interp!("repeatable-mana-abilities-planned-per-activation");
     interp!("mana-abilities-planned-with-the-objects-their-costs-take");
     let from_env = |k: &str| std::env::var(k).ok().and_then(|v| v.parse::<u64>().ok());
