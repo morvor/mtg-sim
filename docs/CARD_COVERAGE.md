@@ -21,7 +21,7 @@ Checks failed by compiled cards (a card can fail several):
 | manual-check | 0 | a hand-written ability fails `manual-check` |
 | structure | 2844 | an ability structure no test exercises |
 | fuzz-swept | 0 | not in the every-card report |
-| fuzz-cast | 26 | the sweep never cast or played it |
+| fuzz-cast | 25 | the sweep never cast or played it |
 | fuzz-clean | 2 | a panic, hang, slow game or rules violation in its games, or in another game whose failure names it |
 
 | Format | Cards | Verified | % | Round-trip or better | % | Compiled (fully supported) | % |
@@ -71,7 +71,7 @@ The tier file's every-card results come from these sweeps (a carried-over result
 - 1137 cards, every-card report target/every-card-all.tsv written 2026-12-24 (a partial sweep, merged over the carried-over results)
 - 41 cards, every-card report target/every-card-partial.tsv written 2026-12-25 (a partial sweep, merged over the carried-over results)
 - 211 cards, every-card report target/every-card-partial.tsv written 2026-12-25 (a partial sweep, merged over the carried-over results)
-- 147 cards, every-card report target/every-card-partial4.tsv written 2026-12-25 (a partial sweep, merged over the carried-over results)
+- 347 cards, every-card report target/every-card-partial.tsv written 2026-12-25 (a partial sweep, merged over the carried-over results)
 
 ## Regenerating
 

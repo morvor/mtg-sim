@@ -2998,10 +2998,10 @@ fn drop_ungainable_subtypes(c: &mut Characteristics, orig: &Characteristics) {
 /// `subtypes-removed-with-a-card-type-stay-removed-once-it-returns`).
 ///
 /// A subtype that goes with none of the card types lost is left alone, even one the object
-/// has no card type for at the moment: Grist, the Hunger Tide returned as a Zombie, a
-/// planeswalker, is a Zombie once Luxior, Giada's Gift makes it a creature that "isn't a
-/// planeswalker" (register `returned-permanent-is-the-type-whenever-it-can-be`; CR 205.3d is
-/// checked at the end of layer 4).
+/// has no card type for at the moment: a Vehicle that Archangel Elspeth made an Angel while it
+/// was crewed is one again once Ensoul Artifact makes it a creature, whatever set its card types
+/// in between ("until it becomes a creature again", her ruling; CR 205.3d is checked at the end
+/// of layer 4).
 fn drop_subtypes_of_removed_types(c: &mut Characteristics, before: CardTypeSet) {
     let types = c.card_types;
     let lost: CardTypeSet = before.iter().filter(|t| !types.contains(*t)).collect();

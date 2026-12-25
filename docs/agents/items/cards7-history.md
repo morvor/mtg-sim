@@ -30,6 +30,8 @@ NOTES:
 
 - Chira, Glava and Matoc need events the engine doesn't emit in that form; the counts are cheaper.
 - Miss Highwater's last trigger looks at what a player controlled as they lost (CR 104.3, 603.10, 800.4a).
+- What "a spell or ability you control causes" (Sahir, The Madcap Jester) is `Game::event_cause` (`event_causes.rs`): what its instructions do and what paying its cost does, a mana ability's too
+  (register `modified-event-caused-only-by-a-resolving-spell-or-ability`; Dunks's answer there is on Sahir).
 
 FILES THIS ITEM OWNS: triggers.rs, history_query.rs, next_spell.rs, events.rs; new grammar in its own pattern files (`oracle/patterns/history_7.rs`). Edits to shared core files stay small.
 

@@ -2976,7 +2976,14 @@ impl Game {
             .copied()
             .filter(|o| !self.obj(*o).tapped)
             .collect();
+        // Paying its cost, the spell causes what the payment does (`Game::event_cause`).
+        let outer = self.perform(Some(crate::event_causes::Performing {
+            obj: Some(id),
+            by: p,
+            paying: true,
+        }));
         let relied_on = crate::kw::pay_mana_otherwise(self, p, id, &mut total);
+        self.perform(outer);
         if let Err(e) = &relied_on {
             crate::costs_export::paid(self, Err(&e.0), &[]);
         }
@@ -3008,7 +3015,13 @@ impl Game {
             ..spend
         };
         let prev_otherwise = std::mem::replace(&mut self.paid_otherwise, paid_otherwise.clone());
+        let outer = self.perform(Some(crate::event_causes::Performing {
+            obj: Some(id),
+            by: p,
+            paying: true,
+        }));
         let paid = self.pay_total_cost(p, &total, Some(id), &spend, &ctx);
+        self.perform(outer);
         self.paid_otherwise = prev_otherwise;
         crate::costs_export::paid(
             self,
@@ -4241,7 +4254,18 @@ impl Game {
                 |_, _| true,
             );
             let spend = spend(self, x_left);
+            // The mana ability causes what paying its cost does, and what it does (CR
+            // 109.4a; `Game::event_cause`).
+            let performing = |paying| {
+                Some(crate::event_causes::Performing {
+                    obj: None,
+                    by: p,
+                    paying,
+                })
+            };
+            let performer = self.perform(performing(true));
             let paid = self.pay_total_cost(p, &cost, Some(src), &spend, &ctx);
+            self.perform(performer);
             ctx.cost_of = None;
             let paid = paid?;
             // "the sacrificed land" (Squandered Resources).
@@ -4271,7 +4295,9 @@ impl Game {
                 .collect();
             let body = act.body.clone();
             let outer = crate::player_control::begin_activation(self, p);
+            self.perform(performing(false));
             self.exec(&body.effect, &mut ctx);
+            self.perform(performer);
             self.player_control.current_activation = outer;
             crate::structure::record(a, &src_chars.name, "mana");
             self.mana_ability_resolving = None;
@@ -4468,7 +4494,15 @@ impl Game {
             .collect();
         // (What the costs tap: `TurnHistory::tapped_for_costs`, below.)
         let untapped_before = untapped.clone();
+        // Paying its cost, the ability causes what the payment does (`Game::event_cause`).
+        let performing = Some(crate::event_causes::Performing {
+            obj: Some(id),
+            by: p,
+            paying: true,
+        });
+        let outer = self.perform(performing);
         crate::cast_rules::pay_activation_otherwise(self, p, src, a, &mut cost);
+        self.perform(outer);
         // What it tapped is tapped as the total cost is paid, after mana abilities are
         // activated (CR 601.2g–h): it can't also be sacrificed for mana (Heirloom Epic's
         // rulings), as for convoke (`Game::paid_otherwise`).
@@ -4481,9 +4515,11 @@ impl Game {
         // stays revealed until the ability leaves the stack (CR 701.20a).
         let before = ctx.stack_obj.replace(id);
         ctx.cost_of = Some(crate::rule_statics::payment::CostOf::Ability);
+        let outer = self.perform(performing);
         let paid = self.with_paid_otherwise(&paid_otherwise, |g| {
             g.pay_total_cost(p, &cost, Some(src), &spend, &ctx)
         });
+        self.perform(outer);
         crate::costs_export::paid(
             self,
             paid.as_ref().map_err(|e| e.0.as_str()),

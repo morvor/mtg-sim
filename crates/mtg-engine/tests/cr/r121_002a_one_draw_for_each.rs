@@ -188,8 +188,8 @@ fn a_card_drawn_by_each_ones_controller_is_one_instruction_for_a_player_who_cont
 
 #[test]
 fn the_draws_of_a_part_that_does_more_than_draw_are_one_instruction_too() {
-    // As the user's reading of such parts has it, which is open again (user-list-dec23.md,
-    // 78): read as a sequence for each opponent, they'd be separate draws of one card.
+    // As the user decided such parts are read (kept on Dec 24): read as a sequence for each
+    // opponent, they'd be separate draws of one card.
     cr!("121.2", "121.2a");
     interp!("for-each-tokens-counters-life-one-event");
     ruling!(
@@ -244,6 +244,39 @@ fn the_draws_of_a_part_that_does_more_than_draw_are_one_instruction_too() {
         assert_eq!([P1, P2].map(|p| t.life(p)), [18, 18]);
     };
     assert_eq!(draws(braids), [[2, 0, 0], [1, 1, 0]]);
+}
+
+/// "When this creature enters, surveil 2. Then for each card you put on top of your library,
+/// you draw a card and you lose 3 life.": both cards are drawn, then 6 life is lost, once.
+#[test]
+fn starving_revenants_draws_for_each_card_left_on_top_are_one_instruction() {
+    cr!("121.2", "121.2a", "608.2c");
+    interp!("for-each-tokens-counters-life-one-event");
+    ruling!(
+        "Alms Collector",
+        "count how many times the word “draw” is used."
+    );
+    for c in ["Starving Revenant", "Exquisite Blood"] {
+        supported(c);
+    }
+    let revenant = |t: &mut TestGame| {
+        // The default keeps both cards on top.
+        t.enter(P0, "Starving Revenant");
+        t.resolve_all();
+        assert_eq!(t.life(P0), 14);
+    };
+    assert_eq!(draws(revenant), [[2, 0, 0], [1, 1, 0]]);
+    // "Whenever an opponent loses life, you gain that much life." P1's Exquisite Blood
+    // triggers once, for 6.
+    let mut t = TestGame::new(2);
+    t.battlefield(P1, "Exquisite Blood");
+    t.enter(P0, "Starving Revenant");
+    t.settle();
+    t.resolve();
+    t.settle();
+    assert_eq!((t.life(P0), t.stack_len()), (14, 1));
+    t.resolve_all();
+    assert_eq!(t.life(P1), 26);
 }
 
 #[test]
