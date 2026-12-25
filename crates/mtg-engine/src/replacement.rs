@@ -421,6 +421,19 @@ pub enum ReplKey {
     Player(PlayerId, u64),
 }
 
+/// Whether the effect adds a number of tokens that doesn't depend on how many there would be
+/// ("those tokens plus an additional Food token", "that many plus one"), so that it matters
+/// that it's applied once to the whole creation (CR 614.5).
+fn adds_a_number(def: &ReplacementDef) -> bool {
+    match &def.action {
+        ReplacementAction::Add(v) => !matches!(v, Value::EventAmount),
+        ReplacementAction::PlusTokens { count, .. } => {
+            !format!("{count:?}").contains("EventAmount")
+        }
+        _ => false,
+    }
+}
+
 /// The choices made so far for the replacement effects on one creation of tokens
 /// ([`Game::creation_choices`]).
 #[derive(Clone, Debug, Default)]
@@ -818,13 +831,7 @@ impl Game {
             let adders: Vec<ReplKey> = self
                 .replacement_candidates(e, &applied, CandScope::All)
                 .into_iter()
-                .filter(|c| match &c.def.action {
-                    ReplacementAction::Add(v) => !matches!(v, Value::EventAmount),
-                    ReplacementAction::PlusTokens { count, .. } => {
-                        !format!("{count:?}").contains("EventAmount")
-                    }
-                    _ => false,
-                })
+                .filter(|c| adds_a_number(&c.def))
                 .map(|c| c.key)
                 .collect();
             applied.extend(adders);
@@ -834,6 +841,25 @@ impl Game {
         let out: Vec<ReplEvent> = out.into_iter().map(|(e, _)| e).collect();
         crate::replace_log::end(self, log, &out);
         out
+    }
+
+    /// Whether the effect applied as `key` is one that adds a number of tokens to a creation
+    /// ([`adds_a_number`]).
+    fn adds_a_number_of_tokens(&self, key: ReplKey) -> bool {
+        match key {
+            ReplKey::Static(source, uid) => {
+                let batch = self.zones.batch_statics.iter();
+                batch
+                    .flat_map(|b| b.replacements.iter())
+                    .chain(self.statics.replacements.iter())
+                    .any(|r| r.0 == source && r.3.uid == uid && adds_a_number(&r.4))
+            }
+            ReplKey::Instance(i) => self
+                .replacements
+                .iter()
+                .any(|r| r.id == i && adds_a_number(&r.def)),
+            ReplKey::Player(..) => false,
+        }
     }
 
     /// The replacement effects that would modify how the object `m` moving onto the
@@ -1282,11 +1308,23 @@ impl Game {
                 ev = results.remove(0);
                 continue;
             }
-            let mut out = Vec::new();
+            let mut out: Vec<(ReplEvent, Vec<ReplKey>)> = Vec::new();
             for r in results {
+                let mut applied = applied.clone();
+                // The kinds of tokens an effect makes of one creation are still one creation:
+                // an effect that adds a number of tokens and was applied to an earlier kind
+                // has had its opportunity to affect it (CR 614.5; register
+                // `for-each-tokens-counters-life-one-event`).
+                if matches!(r, ReplEvent::CreateTokens { .. }) {
+                    for key in out.iter().flat_map(|(_, keys)| keys) {
+                        if !applied.contains(key) && self.adds_a_number_of_tokens(*key) {
+                            applied.push(*key);
+                        }
+                    }
+                }
                 out.extend(self.replace_rec(
                     r,
-                    applied.clone(),
+                    applied,
                     depth,
                     stage,
                     snap.clone(),
@@ -2517,7 +2555,10 @@ impl Game {
             ) => {
                 *count > 0
                     && self.player_filter_matches(who, *controller, ctx)
-                    && crate::create_rules::token_chars_match(&spec.chars, tokens)
+                    && crate::create_rules::token_chars_match(
+                        &crate::create_rules::created_characteristics(self, spec, *controller),
+                        tokens,
+                    )
             }
             (ReplacementEvent::Destroy(f), ReplEvent::Destroy { obj, .. }) => {
                 locked_ok(*obj) && self.matches(*obj, f, ctx)

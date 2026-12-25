@@ -4027,12 +4027,20 @@ impl Renderer<'_> {
                 }
                 // "If you would create one or more Treasure tokens, instead create those
                 // tokens plus an additional Treasure token." (Xorn)
-                if let (PlayerFilter::You, Filter::Subtype(sub), A::Add(Value::Const(1))) =
-                    (who, tokens, action)
+                if let (
+                    PlayerFilter::You,
+                    A::PlusTokens {
+                        spec,
+                        count: Value::Const(1),
+                    },
+                ) = (who, action)
                 {
-                    return format!(
-                        "if you would create one or more {sub} tokens, instead create those tokens plus an additional {sub} token"
-                    );
+                    let (d, tail) = self.token_desc(spec);
+                    if t.trim_end_matches(" tokens") == d {
+                        return format!(
+                            "if you would create one or more {d} tokens, instead create those tokens plus an additional {d} token{tail}"
+                        );
+                    }
                 }
                 let then = match action {
                     A::Multiply(2) => {
