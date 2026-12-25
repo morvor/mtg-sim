@@ -793,7 +793,7 @@ fn restrictions(
             // What each creature can attack: the pass over the engine's attack options below.
             // Requirements (goad included): from the engine's own list, below.
             Restriction::CantAttackPlayer { .. }
-            | Restriction::CantAttackPermanentsOf { .. }
+            | Restriction::CantAttackPermanents { .. }
             | Restriction::AttackPlayersDespiteDefender { .. }
             | Restriction::CantAttackPlayerAgain(_)
             | Restriction::AttackOnlyNearestOpponent { .. }

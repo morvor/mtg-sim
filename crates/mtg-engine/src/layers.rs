@@ -2122,6 +2122,17 @@ impl Game {
                             .push((src, *p, StaticEffect::ActivationPermission(perm.clone())));
                     }
                 }
+                // "For as long as ~ remains tapped, if a triggered ability of that creature
+                // triggers, that ability triggers an additional time."
+                (PlayerModification::AdditionalTriggers(f), Some(src)) => {
+                    for p in &e.players {
+                        let again = StaticEffect::AdditionalTrigger {
+                            sources: f.clone(),
+                            cause: None,
+                        };
+                        st.other.push((src, *p, again));
+                    }
+                }
                 // "Spells you control can't be countered by blue or black spells this
                 // turn": a rule for each affected player while its condition holds
                 // (`game_rules.rs`).

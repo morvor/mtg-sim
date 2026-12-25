@@ -3171,6 +3171,13 @@ Both compile and do the wrong thing. Found by compiling made-up texts (`mtg-tool
   once for two opponents' payments. Paid one after another, they'd be events of their own (CR 603.2c); no ruling speaks of life. No test
   pins it.
 
+## Left by the review of cards7-statics (Dec 24), not the item's
+
+- **Thousands of tokens at once take minutes, without a lord too** (M; with "Hundreds of token copies" above): N Academy Manufactors make 3^N tokens of one Treasure, and the time
+  grows with about the square of the tokens (a dev build: 243 tokens 1 s, 729 7 s, 2,187 63 s), as the board's characteristics are worked out again for each that
+  enters. A random game with decks of Quark, Humble Proprietor (a Treasure each upkeep), Academy Manufactor and Mirrormind Crown (which copies the Manufactor)
+  stops as a hang with seven of them, 2,187 tokens, on a board that has 150 already. The number of tokens is right.
+
 ## Found while landing deep-review-dec24 (Dec 25), not the item's
 
 - **The replacement reference has "a permanent or player" effects apply to counters put on a card in exile** (S; a clean-room subagent's work, and the

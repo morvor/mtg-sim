@@ -421,6 +421,52 @@ pub enum ReplKey {
     Player(PlayerId, u64),
 }
 
+/// The choices made so far for the replacement effects on one creation of tokens
+/// ([`Game::creation_choices`]).
+#[derive(Clone, Debug, Default)]
+pub struct CreationChoices {
+    /// Which of several effects was applied first (CR 616.1): the effects there were, and the
+    /// one chosen.
+    first: Vec<(Vec<ReplKey>, ReplKey)>,
+    /// What was chosen as each effect was applied.
+    effects: Vec<(ReplKey, EffectChoices)>,
+}
+
+/// The choices a replacement effect on a creation of tokens offers.
+#[derive(Clone, Copy, Debug, Default)]
+struct EffectChoices {
+    /// Whether it's applied ("you may create that many Clue tokens instead").
+    apply: Option<bool>,
+    /// Which of its kinds of tokens ("that many 2/2 green Cat creature tokens with haste or
+    /// that many 3/1 green Dog creature tokens with vigilance").
+    kind: Option<usize>,
+    /// What the tokens are copies of ("choose a creature other than ~ and create that many
+    /// tokens that are copies of that creature").
+    copied: Option<ObjectId>,
+}
+
+impl CreationChoices {
+    /// The effect chosen among just these.
+    fn first_of(&self, among: &[ReplKey]) -> Option<ReplKey> {
+        self.first
+            .iter()
+            .find(|(all, _)| all.len() == among.len() && among.iter().all(|k| all.contains(k)))
+            .map(|(_, first)| *first)
+    }
+
+    /// The choices made for replacement effect `key`.
+    fn of(&mut self, key: ReplKey) -> &mut EffectChoices {
+        let i = match self.effects.iter().position(|(k, _)| *k == key) {
+            Some(i) => i,
+            None => {
+                self.effects.push((key, EffectChoices::default()));
+                self.effects.len() - 1
+            }
+        };
+        &mut self.effects[i].1
+    }
+}
+
 /// The key of the rules replacement for Attraction cards (CR 718.6).
 const JUNKYARD_KEY: u64 = u64::MAX - 717;
 
@@ -757,7 +803,8 @@ impl Game {
     /// apply to an earlier kind, or to what an earlier kind became (the Food Peregrin Took
     /// added is an artifact token), doesn't apply to this kind again. Effects whose result
     /// for the whole creation is their result for each kind together (doubling, "that
-    /// many" more, changing what the tokens are) still apply to each kind.
+    /// many" more, changing what the tokens are) still apply to each kind, with the choices
+    /// made for the creation ([`Game::creation_choices`]).
     pub(crate) fn replace_later_token_kind(
         &mut self,
         ev: ReplEvent,
@@ -1110,6 +1157,14 @@ impl Game {
                 0
             } else {
                 let shown: Vec<Candidate> = options_of.iter().map(|i| cands[*i].clone()).collect();
+                let keys: Vec<ReplKey> = shown.iter().map(|c| c.key).collect();
+                // One choice for all the tokens of a creation.
+                let creation = matches!(ev, ReplEvent::CreateTokens { .. });
+                let made = self
+                    .creation_choices
+                    .first_of(&keys)
+                    .filter(|_| creation)
+                    .and_then(|first| keys.iter().position(|k| *k == first));
                 let options = self.replacement_options(&shown);
                 let n = options.len();
                 // CR 733.3: applying the others would keep a loop going.
@@ -1117,6 +1172,9 @@ impl Game {
                     .unwrap_or_else(|| (0..n).collect());
                 let picked = if let [only] = open[..] {
                     only
+                } else if let Some(i) = made {
+                    asked = true;
+                    i
                 } else {
                     asked = true;
                     let options = open.iter().map(|i| options[*i].clone()).collect();
@@ -1125,6 +1183,10 @@ impl Game {
                         _ => open[0],
                     }
                 };
+                if creation && made.is_none() {
+                    let first = keys[picked];
+                    self.creation_choices.first.push((keys, first));
+                }
                 crate::followup_loops::chose(self, chooser, &options, n, picked);
                 options_of[picked]
             };
@@ -1177,8 +1239,19 @@ impl Game {
                     }
                     _ => String::new(),
                 };
-                let prompt = format!("Apply: {}?{about}", cand.text);
-                if !self.ask_yes_no(who, cand.source, &prompt, true) {
+                // One choice for all the tokens of a creation.
+                let creation = matches!(ev, ReplEvent::CreateTokens { .. });
+                let made = creation
+                    .then(|| self.creation_choices.of(cand.key).apply)
+                    .flatten();
+                let apply = made.unwrap_or_else(|| {
+                    let prompt = format!("Apply: {}?{about}", cand.text);
+                    self.ask_yes_no(who, cand.source, &prompt, true)
+                });
+                if creation {
+                    self.creation_choices.of(cand.key).apply = Some(apply);
+                }
+                if !apply {
                     crate::replace_log::declined();
                     depth += 1;
                     parts_of = None;
@@ -2915,6 +2988,15 @@ impl Game {
                 m.etb.tapped = false;
                 vec![ReplEvent::Move(m)]
             }
+            (ReplacementAction::EnterAttacking, ReplEvent::Move(mut m)) => {
+                m.etb.tapped = true;
+                // What another effect says it's attacking still applies (CR 508.4e).
+                if m.etb.attacking.is_none() {
+                    let p = self.entering_controller(&m);
+                    m.etb.attacking = crate::combat::choose_attack_target_for_new_attacker(self, p);
+                }
+                vec![ReplEvent::Move(m)]
+            }
             (ReplacementAction::EnterWithCounters(k, v), ReplEvent::Move(mut m)) => {
                 let n = self.enter_counters_amount(&ctx, cand.source, &m, &v);
                 if k.as_str() == crate::ability::EACH_KIND_ON_SOURCE {
@@ -3330,8 +3412,11 @@ impl Game {
                                 .to_string()
                         })
                         .collect();
-                    let i =
-                        self.ask_option(ctx.controller, ctx.source, "Create which tokens", labels);
+                    let made = self.creation_choices.of(cand.key).kind;
+                    let i = made.unwrap_or_else(|| {
+                        self.ask_option(ctx.controller, ctx.source, "Create which tokens", labels)
+                    });
+                    self.creation_choices.of(cand.key).kind = Some(i);
                     specs.get(i).cloned().into_iter().collect()
                 };
                 chosen
@@ -3366,21 +3451,26 @@ impl Game {
                         .into_iter()
                         .next(),
                     (None, Some(f)) => {
-                        let cands: Vec<ObjectId> = self
-                            .permanent_ids()
+                        let made = self.creation_choices.of(cand.key).copied;
+                        let chosen = made.or_else(|| {
+                            let cands: Vec<ObjectId> = self
+                                .permanent_ids()
+                                .into_iter()
+                                .filter(|o| self.matches(*o, f, &c))
+                                .collect();
+                            self.ask_objects(
+                                c.controller,
+                                c.source,
+                                "Choose an object to copy",
+                                cands,
+                                1,
+                                1,
+                            )
                             .into_iter()
-                            .filter(|o| self.matches(*o, f, &c))
-                            .collect();
-                        self.ask_objects(
-                            c.controller,
-                            c.source,
-                            "Choose an object to copy",
-                            cands,
-                            1,
-                            1,
-                        )
-                        .into_iter()
-                        .next()
+                            .next()
+                        });
+                        self.creation_choices.of(cand.key).copied = chosen;
+                        chosen
                     }
                     (None, None) => None,
                 };

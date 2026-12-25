@@ -6477,6 +6477,7 @@ Dominating Vampire
 Dominator Drone
 Domineering Will
 Dominion Assault Force
+Dominion Saboteur
 Dominion Supervisor
 Dominus of Fealty
 Domri Rade
@@ -6571,8 +6572,11 @@ Downwind Ambusher
 Dowsing Dagger // Lost Vale
 Dowsing Device // Geode Grotto
 Dowsing Shaman
+Dr. Beverly Crusher
+Dr. Joseph M'Benga
 Dr. Leonard "Bones" McCoy
 Dr. Madison Li
+Dr. McCoy, Surly Surgeon
 Dr. Pulaski, Cynical Clinician
 Dracogenesis
 Draconautics Engineer
@@ -8056,6 +8060,7 @@ Extract Power
 Extract a Confession
 Extract from Darkness
 Extract the Truth
+Extraction Integrant
 Extraction Specialist
 Extractor Demon
 Extraplanar Lens
@@ -8903,6 +8908,7 @@ Flip the Switch
 Flitterstep Eidolon
 Flitterwing Nuisance
 Flitting Guerrilla
+Flitwing, Lyev Detective
 Floating Shield
 Floating-Dream Zubera
 Flock Impostor
@@ -11432,6 +11438,7 @@ Helping Hand
 Helvault
 Hematite Golem
 Hematite Talisman
+Hemmer, Fixing What Is Broken
 Hemosymbic Mite
 Henchbots
 Henchfiend of Ukor
@@ -12531,6 +12538,7 @@ Intelligence Bobblehead
 Interceptor Mechan
 Interceptor, Shadow's Hound
 Interdisciplinary Mascot
+Interface Ace
 Interjection
 Intermediate Chirography
 Interplanar Beacon
@@ -12820,6 +12828,7 @@ Jace, Arcane Strategist
 Jace, Cunning Castaway
 Jace, Ingenious Mind-Mage
 Jace, Memory Adept
+Jace, Multiverse Architect
 Jace, Unraveler of Secrets
 Jace, Vryn's Prodigy // Jace, Telepath Unbound
 Jace, Wielder of Mysteries
@@ -13526,6 +13535,7 @@ Kiora, Master of the Depths
 Kiora, Sovereign of the Deep
 Kiora, the Crashing Wave
 Kiora, the Rising Tide
+Kira Nerys, Firebrand
 Kira, Great Glass-Spinner
 Kird Ape
 Kird Chieftain
@@ -14679,6 +14689,7 @@ Loyal Tutor
 Loyal Unicorn
 Loyal Warhound
 Lt. Arex, Ever-Adapting
+Lt. Cmdr. Geordi La Forge
 Lu Bu, Master-at-Arms
 Lu Meng, Wu General
 Lu Su, Wu Advisor
@@ -14767,6 +14778,7 @@ Luxknight Breacher
 Luxurious Libation
 Luxurious Locomotive
 Luxury Suite
+Lwaxana Troi, Charming Guest
 Lychguard
 Lydia Frye
 Lyev Decree
@@ -15376,6 +15388,7 @@ Meandering River
 Meanders Guide
 Measure of Wickedness
 Meat Locker // Drowned Diner
+Meatsqueak, Hoard Lord
 Mech Hangar
 Mechan Assembler
 Mechan Navigator
@@ -16715,6 +16728,7 @@ Nephalia Drownyard
 Nephalia Moondrakes
 Nephalia Seakite
 Nephalia Smuggler
+Nephilim Epochal
 Nerd Rage
 Neriv, Crackling Vanguard
 Nervous Gardener
@@ -17665,6 +17679,7 @@ Overclocked Electromancer
 Overcome
 Overcooked
 Overeager Apprentice
+Overflow Submatrix
 Overflowing Basin
 Overflowing Insight
 Overgrown Arch
@@ -19094,6 +19109,7 @@ Quantum Entanglement
 Quantum Misalignment
 Quantum Reduction
 Quark's Bar
+Quark, Humble Proprietor
 Quarrel
 Quarrel's End
 Quarry Beetle
@@ -24331,6 +24347,7 @@ Sultai Runemark
 Sultai Scavenger
 Sultai Skullkeeper
 Sultai Soothsayer
+Sulu, Heroic Helmsman
 Sulu, Space Swashbuckler
 Sumala Rumblers
 Sumala Sentry
@@ -24913,6 +24930,7 @@ Tanufel Rimespeaker
 Tanuki Transplanter
 Taoist Hermit
 Taoist Mystic
+Tapestry Warden
 Tapestry of the Ages
 Tapping at the Window
 Tar Fiend
@@ -25471,6 +25489,7 @@ The Monumental Facade
 The Most Dangerous Gamer
 The Mountain-king's Return
 The Mouth of Sauron
+The Muckslinger Gang
 The Mycosynth Gardens
 The Naked Time
 The Necrobloom
@@ -27367,6 +27386,7 @@ Venser's Sliver
 Venser, Corpse Puppet
 Venser, Fervent Forger
 Venser, Shaper Savant
+Venser, Visionary Traveler
 Venser, the Sojourner
 Vent Sentinel
 Venture Forth
@@ -29097,6 +29117,7 @@ Zealous Lorecaster
 Zealous Persecution
 Zealous Strike
 Zebra Unicorn
+Zefram Cochrane, Warp Pioneer
 Zegana, Utopian Speaker
 Zektar Shrine Expedition
 Zell Dincht
