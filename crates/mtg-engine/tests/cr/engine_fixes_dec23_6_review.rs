@@ -4840,20 +4840,31 @@ fn a_creature_tapped_for_its_mana_can_be_returned_for_web_slinging() {
     }
     // The creature that's tapped already is needed for its mana, "Sacrifice this creature: Add {B}."
     // or "Sacrifice this creature: Add one mana of any color.", for web-slinging {1}{G}{W} and {W}.
-    for (mine, spider) in [
+    // So another has to be tapped, and one Swamp doesn't pay the {2} the Magus asks for.
+    for (mine, spider, returned) in [
         (
             vec!["Blood Pet", "Mana Confluence", elves],
             "Spider-Man India",
+            Some(elves),
         ),
-        (vec!["Wild Cantor", elves], spider),
+        (vec!["Wild Cantor", elves], spider, Some(elves)),
+        (
+            vec!["Wild Cantor", "Swamp", "Swamp", magus],
+            spider,
+            Some(magus),
+        ),
+        (vec!["Wild Cantor", "Swamp", magus], spider, None),
     ] {
         let (mut t, spell) = with_spell(&mine, &[], &[], spider);
         let tapped = t.named_on_battlefield(mine[0])[0];
         t.g.obj_mut(tapped).tapped = true;
-        assert!(can_cast(&mut t, P0, spell, web.clone()), "{mine:?}");
-        t.cast(P0, spell).method(web.clone()).go();
-        assert!(t.in_hand(P0, elves), "{}", t.dump_log());
-        assert!(t.in_graveyard(P0, mine[0]), "{}", t.dump_log());
+        assert_eq!(can_cast(&mut t, P0, spell, web.clone()), returned.is_some());
+        let cast = t.cast(P0, spell).method(web.clone()).try_go();
+        assert_eq!(cast.is_ok(), returned.is_some(), "{mine:?}: {cast:?}");
+        if let Some(name) = returned {
+            assert!(t.in_hand(P0, name), "{}", t.dump_log());
+            assert!(t.in_graveyard(P0, mine[0]), "{}", t.dump_log());
+        }
     }
     // Which one is up to the payer.
     for chosen in [pilgrim, elves] {
