@@ -19,10 +19,10 @@
 //! answer as though it were done ("each card exiled this way"). An object or a counter used
 //! so is claimed: no other effect of these entries can use it (CR 614.13a; Thief of Blood's
 //! ruling, 2015-11-04). Where the instructions that replace an object's entering put that
-//! object is what becomes of its entering ([`instead_of_entering`]). When nothing else
-//! changes zones with it there's nothing they could wait for: like those that replace any
-//! other event they're carried out as the effect is applied (register
-//! `replacing-instructions-run-as-the-effect-applies`).
+//! object is what becomes of its entering ([`instead_of_entering`]), and the rest waits like
+//! what the "as this enters" effects have players do, whether or not anything else enters
+//! with it: Land Equilibrium, applied after Heart of Yavimaya's own effect, still counts the
+//! Forest that will be sacrificed for it.
 //!
 //! What a permanent whose entry was replaced by something else would have had done as it
 //! entered isn't done: the event it was part of never happens (CR 614.6).
@@ -55,9 +55,6 @@ pub struct EntryRecording {
     pub entering: ObjectId,
     /// Whether the effect replaces its entering ("... instead").
     pub instead: bool,
-    /// Whether what it has players do is done at once: only where it puts the object is
-    /// recorded.
-    at_once: bool,
     /// Where that effect's instructions have put the object.
     put: Option<Box<MoveEv>>,
 }
@@ -94,7 +91,6 @@ impl EntryRecording {
         EntryRecording {
             entering,
             instead: false,
-            at_once: false,
             put: None,
         }
     }
@@ -102,8 +98,7 @@ impl EntryRecording {
 
 /// Whether what the effect being applied has players do is recorded.
 pub(crate) fn recording(g: &Game) -> bool {
-    let applying = g.zones.recording_entry.as_ref();
-    applying.is_some_and(|r| !r.at_once)
+    g.zones.recording_entry.is_some()
 }
 
 /// Records what the effect being applied to an object's entering has done.
@@ -127,20 +122,17 @@ fn record(g: &mut Game, acts: impl IntoIterator<Item = EntryAct>) {
 ///
 /// Its choices are made now, in the order the effects of the objects entering together are
 /// applied, and what it has players do is recorded like what an "as this enters" effect
-/// does; for an object that moves alone it's done at once, so an effect applied after this
-/// one sees what it did (Land Equilibrium counts the lands left by Heart of Yavimaya). An
-/// object it puts onto the battlefield after all is still entering, along with the others
-/// of its move and as the one the original instruction puts there (CR 614.6; register
+/// does: an effect applied after this one still sees everything where it is (Land
+/// Equilibrium counts the Forest to be sacrificed for Heart of Yavimaya). An object it puts
+/// onto the battlefield after all is still entering, along with the others of its move and as
+/// the one the original instruction puts there (CR 614.6; register
 /// `replaced-entry-is-the-entry-as-modified`), with what it keeps of how it was to enter
 /// ([`crate::replacement::EtbInfo::put_there_instead`]).
 pub(crate) fn instead_of_entering(g: &mut Game, mut m: MoveEv, instead: Instead) -> Vec<ReplEvent> {
-    let mut moving = g.entering.iter().chain(&g.zones.leaving_together);
-    let at_once = moving.all(|o| *o == m.obj);
     let you = instead.ctx.controller;
     let outer = g.zones.recording_entry.replace(EntryRecording {
         entering: m.obj,
         instead: true,
-        at_once,
         put: None,
     });
     g.do_instead(instead, false);
@@ -260,14 +252,12 @@ pub(crate) fn discarded(
 /// Objects moved while an effect is applied to how an object enters: recorded (those that
 /// can move), and answered as [`Game::move_objects`] does, each still the object it was.
 /// (`None`, for moves to be made now: those of objects put onto the battlefield, but for
-/// the entering one itself, and those done at once.)
+/// the entering one itself.)
 pub(crate) fn moved(g: &mut Game, moves: &[MoveEv]) -> Option<Vec<Option<ObjectId>>> {
     let applying = g.zones.recording_entry.as_ref()?;
     let replaced = applying.instead.then_some(applying.entering);
     let others = |m: &MoveEv| Some(m.obj) != replaced;
-    if applying.at_once && moves.iter().all(others)
-        || moves.iter().any(|m| m.to == Zone::Battlefield && others(m))
-    {
+    if moves.iter().any(|m| m.to == Zone::Battlefield && others(m)) {
         return None;
     }
     let mut out = Vec::with_capacity(moves.len());

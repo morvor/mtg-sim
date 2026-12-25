@@ -3009,6 +3009,10 @@ pub enum ReplacementEvent {
     GainLife(PlayerFilter),
     /// A player would lose life.
     LoseLife(PlayerFilter),
+    /// A player's life total would be reduced to `to` or less, whether by damage or
+    /// otherwise ("If your life total would be reduced to 0 or less, instead ...", Enduring
+    /// Angel). The life the same damage event gains counts (CR 120.4d).
+    LifeReducedTo { who: PlayerFilter, to: i32 },
     /// A player would lose life as the result of being dealt damage (CR 120.3a): "damage
     /// that would reduce your life total to less than 1 ..." changes the result of the
     /// damage, not the damage itself.

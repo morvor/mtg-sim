@@ -293,13 +293,14 @@ inventory::submit! { super::FollowupPattern { name: "replacement bodies: they ma
 /// "If your life total would be reduced to 0 or less, instead transform ~ and your life
 /// total becomes 3. Then if ~ didn't transform this way, you lose the game." (Enduring
 /// Angel): a replacement of the life loss (from damage or otherwise) that would bring the
-/// life total to N or less; it doesn't use the stack (its ruling). A permanent that can't
+/// life total to N or less (counting the life the same damage event gains, CR 120.4d); it
+/// doesn't use the stack (its ruling). A permanent that can't
 /// transform (a token, or a copy) doesn't, and its controller loses (CR 701.27d).
 fn life_reduced_to_or_less(block: &str, _ctx: &CompileContext) -> Option<Vec<Ability>> {
     let text = block.trim();
     let r = text.strip_prefix("If your life total would be reduced to ")?;
     let (n, r) = crate::oracle::phrases::parse_number(r)?;
-    let Value::Const(_) = n else {
+    let Value::Const(to) = n else {
         return None;
     };
     let r = r
@@ -328,16 +329,9 @@ fn life_reduced_to_or_less(block: &str, _ctx: &CompileContext) -> Option<Vec<Abi
         },
     ]);
     let def = ReplacementDef {
-        event: ReplacementEvent::Where {
-            event: Box::new(ReplacementEvent::LoseLife(PlayerFilter::You)),
-            cond: Condition::Compare(
-                Value::Diff(
-                    Box::new(Value::LifeTotal(PlayerRef::You)),
-                    Box::new(Value::EventAmount),
-                ),
-                Cmp::Le,
-                n,
-            ),
+        event: ReplacementEvent::LifeReducedTo {
+            who: PlayerFilter::You,
+            to,
         },
         action: ReplacementAction::Instead(Box::new(effect)),
         self_replacement: false,
