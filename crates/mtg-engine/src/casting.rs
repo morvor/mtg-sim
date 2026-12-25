@@ -1285,6 +1285,13 @@ impl Game {
                 }
             }
         }
+        // A mutating creature spell needs a creature to merge with (CR 702.140a).
+        if targets && opt.method == CastMethod::Keyword(KeywordKind::Mutate) {
+            let spec = crate::kw::mutate::target_spec(self, card);
+            if !self.targets_possible(&[spec], &ctx, card) {
+                return false;
+            }
+        }
         // Optimistic cost check, with the keywords the spell would be given as it's cast:
         // `chars` has those static abilities and effects waiting for the next spell give
         // (each instance of affinity counts, CR 702.41b: not to be added again), but not

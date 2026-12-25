@@ -179,16 +179,18 @@ fn mindleecher_cards_are_cast_paying_their_costs_or_mutate() {
             .collect::<Vec<_>>()
     };
     assert!(methods(&mut t).is_empty());
-    // With {2}{W}, its mutate cost (not its {3}{W} mana cost) can be paid.
+    // With {2}{W}, its mutate cost (not its {3}{W} mana cost) can be paid. A mutating
+    // creature spell needs a target with the same owner (CR 702.140a): P0 owns the creature
+    // Mindleecher merged with.
     add_mana(&mut t, P0, ManaType::W, 1);
     add_mana(&mut t, P0, ManaType::C, 2);
+    assert!(methods(&mut t).is_empty());
+    // A non-Human creature P1 owns and P0 controls.
+    let bear = t.battlefield(P1, "Grizzly Bears");
+    give_control(&mut t, bear, P0);
     let m = methods(&mut t);
     assert!(m.contains(&MUTATE));
     assert!(!m.contains(&CastMethod::Normal));
-    // A mutating creature spell needs a target with the same owner (CR 702.140a): a
-    // non-Human creature P1 owns and P0 controls.
-    let bear = t.battlefield(P1, "Grizzly Bears");
-    give_control(&mut t, bear, P0);
     mutate_onto(&mut t, P0, liger, bear);
     assert_eq!(t.obj(bear).chars.name, "Huntmaster Liger");
     assert_eq!(t.g.player(P0).mana_pool.total(), 0);
