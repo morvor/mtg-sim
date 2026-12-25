@@ -1535,10 +1535,19 @@ pub fn pay_mana_otherwise(
 ) -> Result<Vec<KeywordKind>, Illegal> {
     let kws = distinct_kinds(&g.obj(spell).chars);
     let mut relied_on = Vec::new();
+    let untapped: Vec<ObjectId> = g.permanents().filter(|o| !o.tapped).map(|o| o.id).collect();
     for kw in &kws {
         for r in impls_for(kw.kind) {
             let unpaid = format!("{cost:?}");
-            r.pay_mana_otherwise(g, p, spell, kw, cost)?;
+            // What one of them tapped (convoke), no mana ability takes to pay what the next one
+            // leaves (improvise): it's tapped as the cost is paid, after those are activated (CR
+            // 601.2g-h).
+            let tapped: Vec<ObjectId> = untapped
+                .iter()
+                .copied()
+                .filter(|o| g.is_in_zone(*o, Zone::Battlefield) && g.obj(*o).tapped)
+                .collect();
+            g.with_paid_otherwise(&tapped, |g| r.pay_mana_otherwise(g, p, spell, kw, cost))?;
             let changed = unpaid != format!("{cost:?}");
             if changed && r.pays_as_cost_is_paid() && !relied_on.contains(&kw.kind) {
                 relied_on.push(kw.kind);

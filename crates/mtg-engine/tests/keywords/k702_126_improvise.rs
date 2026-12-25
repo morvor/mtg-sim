@@ -175,6 +175,29 @@ fn spells_you_cast_can_be_given_improvise() {
     assert!(!castable(&mut t, P0, jugg, NORMAL));
 }
 
+/// A spell with convoke and improvise: by default, what pays the {5} that two creatures tapped for
+/// {G}{G} leave is judged without those, which are still there to be tapped as the cost is paid.
+#[test]
+fn what_convoke_taps_isnt_sacrificed_for_the_rest() {
+    cr!("601.2g", "601.2h", "702.51a", "702.126a");
+    interp!("default-cost-helpers");
+    ruling!(
+        "Siege Wurm",
+        "if you sacrifice a creature to activate a mana ability while casting a spell with convoke, that creature won't be on the battlefield when you pay the spell's costs, so you won't be able to tap it for convoke."
+    );
+    // Siege Wurm ({5}{G}{G}, convoke) with "Nonartifact spells you cast have improvise.":
+    // Ashnod's Altar ("Sacrifice a creature: Add {C}{C}.") is tapped for {1} like the others.
+    let mut t = TestGame::new(2);
+    let bears = battlefield_n(&mut t, P0, "Grizzly Bears", 2);
+    let mut artifacts = battlefield_n(&mut t, P0, "Inspiring Statuary", 4);
+    artifacts.push(t.battlefield(P0, "Ashnod's Altar"));
+    let wurm = t.hand(P0, "Siege Wurm");
+    assert!(castable(&mut t, P0, wurm, NORMAL));
+    t.cast(P0, wurm).go();
+    assert_eq!((tapped(&t, &bears), tapped(&t, &artifacts)), (2, 5));
+    assert!(bears.iter().all(|b| t.on_battlefield(*b)));
+}
+
 #[test]
 fn the_next_spell_you_cast_this_turn_has_improvise() {
     cr!("702.126a");
