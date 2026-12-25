@@ -208,7 +208,7 @@ fn chthonian_nightmare_returns_ornithopter_for_nothing_and_amped_raptor_for_two(
 
 #[test]
 fn a_sorcery_with_plot_that_forgers_foundry_exiles_isnt_plotted() {
-    cr!("702.170a", "702.170d", "607.2a");
+    cr!("702.170a", "702.170d", "607.2b");
     supported("Forger's Foundry");
     supported("Lock and Load");
     let mut t = game();

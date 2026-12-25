@@ -296,7 +296,7 @@ fn invasion_of_alara_puts_no_land_into_the_hand() {
 
 #[test]
 fn karns_first_ability_leaves_later_draws_alone() {
-    cr!("504.1", "608.2c");
+    cr!("504.1", "610.1");
     supported("Karn, Scion of Urza");
     let mut t = game();
     let karn = t.battlefield(P0, "Karn, Scion of Urza");
@@ -305,10 +305,14 @@ fn karns_first_ability_leaves_later_draws_alone() {
     t.resolve_all();
     assert_eq!(t.hand_size(P0), hand + 1);
     let next = t.library_top(P0, "Shock");
+    let (library, exiled) = (t.library_size(P0), t.g.exile.len());
     t.advance_to(P0, Step::End);
     t.advance_to(P0, Step::PrecombatMain);
     assert_eq!(t.hand_size(P0), hand + 2);
     assert_eq!(t.zone(next), Zone::Hand(P0));
+    // An ordinary draw: no other card left the library, and none was exiled.
+    assert_eq!(t.library_size(P0), library - 1);
+    assert_eq!(t.g.exile.len(), exiled);
 }
 
 #[test]
@@ -673,7 +677,7 @@ fn pearl_ear_draws_for_an_aura_on_a_modified_land() {
 
 #[test]
 fn the_card_loyal_inventor_puts_on_top_is_drawn_next() {
-    cr!("504.1", "701.24b", "608.2c");
+    cr!("504.1", "701.23a", "701.24b", "608.2c");
     supported("Loyal Inventor");
     // With an Assassin the card goes to the hand instead; no draw is skipped either way.
     for assassin in [false, true] {

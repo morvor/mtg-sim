@@ -289,7 +289,7 @@ fn a_permanent_enters_untapped_unless_the_effect_says_tapped() {
 
 #[test]
 fn return_x_target_cards_can_be_cast_with_x_0() {
-    cr!("601.2b", "601.2c", "115.6", "602.2b");
+    cr!("601.2b", "601.2c", "601.2h", "115.6", "602.2b");
     supported("Death Denied");
     let mut t = game();
     t.lands(P0, "Swamp", 5);
@@ -316,6 +316,22 @@ fn return_x_target_cards_can_be_cast_with_x_0() {
     assert_eq!(t.stack_len(), 1);
     t.resolve_all();
     assert!(t.on_battlefield(champion) && tapped(&t, champion));
+    // It isn't one of the "other creatures": without any, X can't be 1, though there's a card to
+    // return.
+    for other in [false, true] {
+        let mut t = game();
+        let champion = t.battlefield(P0, "Champion of Stray Souls");
+        t.lands(P0, "Swamp", 5);
+        let bears = t.graveyard(P0, "Grizzly Bears");
+        if other {
+            t.battlefield(P0, "Memnite");
+        }
+        t.answer(P0, DecisionKind::X, Answer::Number(1));
+        assert_eq!(t.activate(P0, champion, 0, &[obj(bears)]).is_ok(), other);
+        t.resolve_all();
+        assert_eq!(t.on_battlefield(t.g.current(bears)), other);
+        assert!(t.on_battlefield(champion));
+    }
 }
 
 #[test]
@@ -566,7 +582,8 @@ fn each_reveals_does_what_it_can_with_an_empty_library() {
     t.battlefield(P0, "Parker Luck");
     let top = t.library_top(P0, "Craw Wurm");
     t.g.players[1].library.clear();
-    t.answer_targets(P0, &[pl(P0), pl(P1)]);
+    t.answer_targets(P0, &[pl(P0)]);
+    t.answer_targets(P0, &[pl(P1)]);
     t.advance_to(P0, Step::End);
     t.resolve_all();
     assert_eq!(t.life(P1), 14);
@@ -629,11 +646,13 @@ fn a_declared_attacker_leaving_doesnt_skip_the_rest_of_combat() {
         }
         t.resolve_all();
         assert!(!t.on_battlefield(attacker), "{name}");
+        assert!(t.g.combat.as_ref().unwrap().attackers.is_empty(), "{name}");
         t.advance_to(P0, Step::PostcombatMain);
         let seen = seen.lock().unwrap().clone();
         for step in [Step::DeclareBlockers, Step::CombatDamage, Step::EndOfCombat] {
             assert!(seen.contains(&step), "{name}, {step:?}: {seen:?}");
         }
+        assert_eq!(t.life(P1), 20, "{name}");
     }
     // With no attacker declared those two steps are skipped, though not the declare
     // attackers step, even if nothing could attack.

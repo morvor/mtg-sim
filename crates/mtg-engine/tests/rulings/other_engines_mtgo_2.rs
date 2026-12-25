@@ -547,7 +547,7 @@ fn a_player_can_concede_with_an_annihilator_trigger_on_the_stack() {
     supported("Ulamog's Crusher");
     let mut t = game_of(3);
     let crusher = t.battlefield(P0, "Ulamog's Crusher");
-    t.lands(P1, "Forest", 3);
+    let theirs = t.lands(P1, "Forest", 3);
     let others = t.lands(P2, "Forest", 3);
     attack_with(&mut t, &[(crusher, pl(P1))]);
     assert_eq!(t.stack_len(), 1);
@@ -556,6 +556,7 @@ fn a_player_can_concede_with_an_annihilator_trigger_on_the_stack() {
     t.g.advance();
     t.settle();
     assert!(t.has_lost(P1));
+    assert!(!theirs.iter().any(|l| t.on_battlefield(*l)));
     t.resolve_all();
     assert_eq!(t.stack_len(), 0);
     assert!(t.on_battlefield(crusher));
@@ -982,11 +983,11 @@ fn calamity_copies_no_creature_that_left_the_battlefield() {
         t.answer_choose(P0, &[obj(giant)]);
         activate_containing(&mut t, P0, calamity, "Saddle").unwrap();
         t.resolve_all();
+        attack_with(&mut t, &[(calamity, pl(P1))]);
+        assert_eq!(t.stack_len(), 1);
         if gone {
             destroy(&mut t, giant);
         }
-        attack_with(&mut t, &[(calamity, pl(P1))]);
-        assert_eq!(t.stack_len(), 1);
         t.resolve_all();
         assert_eq!(tokens(&t, P0).len(), if gone { 0 } else { 2 });
     }
@@ -1226,8 +1227,19 @@ fn reanimate_costs_life_though_the_creature_cant_enter() {
 fn a_manifested_card_asks_nothing_as_it_enters() {
     cr!("708.2", "708.3", "701.40a");
     supported("Soul Summons");
-    // "As this creature enters, choose a creature type", "... a color".
-    for name in ["Metallic Mimic", "Voice of All", "Iona, Shield of Emeria"] {
+    // "As this creature enters, choose a creature type", "... a color", "... a number".
+    for name in [
+        "Metallic Mimic",
+        "Voice of All",
+        "Iona, Shield of Emeria",
+        "Sanctum Prelate",
+    ] {
+        supported(name);
+        // Face up, it asks.
+        let mut t = game();
+        let from = t.asked().len();
+        t.enter(P0, name);
+        assert!(t.asked().len() > from, "{name}");
         let mut t = game();
         let top = on_top(&mut t, P0, &[name])[0];
         cast_new(&mut t, P0, "Soul Summons", &[]);
@@ -1325,6 +1337,7 @@ fn quicken_lets_a_sorcery_card_be_suspended_at_instant_speed() {
     t.lands(P0, "Mountain", 1);
     assert!(suspends(&mut t, another).is_some());
     cast_new(&mut t, P0, "Divination", &[]);
+    t.lands(P0, "Mountain", 1);
     assert!(suspends(&mut t, another).is_none());
 }
 

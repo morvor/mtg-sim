@@ -286,7 +286,7 @@ fn a_spells_own_cast_trigger_doesnt_count_the_spell_as_another() {
 
 #[test]
 fn sanar_leaves_a_revealed_card_of_a_color_you_dont_have() {
-    cr!("105.2", "608.2c");
+    cr!("105.2", "608.2d");
     supported("Sanar, Innovative First-Year");
     // Sanar alone is blue and red: two nonland cards are revealed, and the green one can't
     // be exiled for either color.

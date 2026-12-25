@@ -98,12 +98,17 @@ fn minds_aglow_goes_on_when_a_player_concedes_with_it_on_the_stack() {
     let mut t = game_of(3);
     t.lands(P0, "Island", 3);
     t.lands(P2, "Island", 1);
+    // P1 could pay {1} too, and would.
+    let island = t.battlefield(P1, "Island");
     let spell = t.hand(P0, "Minds Aglow");
     t.answer(P0, DecisionKind::X, Answer::Number(2));
+    t.answer(P1, DecisionKind::X, Answer::Number(1));
     t.answer(P2, DecisionKind::X, Answer::Number(1));
     t.cast(P0, spell).go();
     let (h0, h2) = (t.hand_size(P0), t.hand_size(P2));
     concede(&mut t, P1);
+    // P1 is out at once, with the cards P1 owns, and pays nothing.
+    assert!(t.has_lost(P1) && !t.on_battlefield(island));
     t.resolve_all();
     assert_eq!((t.hand_size(P0), t.hand_size(P2)), (h0 + 3, h2 + 3));
 }
@@ -319,7 +324,7 @@ fn the_mysterious_stranger_takes_one_card_from_each_graveyard() {
 
 #[test]
 fn an_ability_of_a_creature_that_left_uses_what_it_was() {
-    cr!("113.7a", "608.2h", "702.15c");
+    cr!("113.7a", "608.2h", "702.15b", "702.15c");
     // Flametongue Kavu: "When this creature enters, it deals 4 damage to target creature.";
     // Prodigal Pyromancer: "{T}: This creature deals 1 damage to any target." With lifelink as
     // it left, its damage still gains life.

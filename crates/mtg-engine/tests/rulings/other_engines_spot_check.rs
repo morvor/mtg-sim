@@ -409,7 +409,7 @@ fn the_name_of_any_prepare_spell_can_be_chosen() {
 
 #[test]
 fn after_days_undoing_nobody_gets_priority_unless_something_triggers_in_the_cleanup_step() {
-    cr!("725.1f", "514.3", "514.3a");
+    cr!("725.1d", "725.1f", "514.3", "514.3a");
     ruling!(
         "Day's Undoing",
         "If any triggered abilities do trigger during the process of ending the turn, they’re put onto the stack during the cleanup step. If this happens, players will have a chance to cast spells and activate abilities, then there will be another cleanup step before the turn ends."

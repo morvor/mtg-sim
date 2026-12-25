@@ -97,6 +97,16 @@ fn a_land_doesnt_trigger_tetzin() {
     t.enter(P0, "Ore-Rich Stalactite");
     t.settle();
     assert_eq!(t.stack_len(), 1);
+    // Halvar, God of Battle // Sword of the Realms is an artifact only with the Sword up.
+    for (method, triggers) in [(CastMethod::Normal, 0), (CastMethod::Half(1), 1)] {
+        let mut t = game();
+        t.battlefield(P0, "Tetzin, Gnome Champion");
+        t.lands(P0, "Plains", 4);
+        let card = t.hand(P0, "Halvar, God of Battle // Sword of the Realms");
+        t.cast(P0, card).method(method).go();
+        t.resolve();
+        assert_eq!(t.stack_len(), triggers);
+    }
 }
 
 #[test]
