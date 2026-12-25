@@ -3,10 +3,10 @@
 //! copies, not with its cube (Primal Vigor and Chrome Dome in the every-card sweep).
 
 use mtg_data::cr;
-use mtg_engine::*;
+use mtg_engine::ability::{Ability, AbilityKind};
+use mtg_engine::keywords::KeywordKind;
 use mtg_engine::testing::*;
-
-const P0: PlayerId = PlayerId(0);
+use mtg_engine::*;
 
 /// Seven Primal Vigors make each token 128: two activations of Chrome Dome copying an
 /// Equipment that gives its creature toughness and an ability make 256 of them.
