@@ -251,7 +251,7 @@ Applied to both sides (`compare.rs`, `EQUIVALENCES`):
 | `\bthat spell or ability\b` | `it` | Wording only (anaphora): "that spell or ability" refers back to the one already named. |
 | `\bwould be dealt((?: to (?:[^.{}\|]\|\{[^{}]*\})+?)?) this turn (by\|to) ((?:[^.{}\|]\|\{[^{}]*\})+?)(\.\|$)` | `would be dealt$1 $2 $3 this turn$4` | Wording only (word order): the duration's place in a prevention effect. |
 | `\bthat (creature\|permanent\|card\|spell\|land\|artifact\|enchantment\|planeswalker\|token\|aura\|equipment\|vehicle\|battle\|ability\|object\|source)s?'s\b` | `thatit's` | Wording only (anaphora): "that creature's" and "its" both refer back to the object the text already named; the renderer always uses the pronoun. Kept apart from a plain "its" as `thatit`, which doesn't match the object itself (see [`token_eq`]). |
-| `\bthat artifact creature enters\b` | `it enters` | Wording only (anaphora): "If you cast a spell this way, that artifact creature enters with a finality counter on it": the permanent the spell becomes. |
+| `\bcast a spell this way(,?) that artifact creature enters\b` | `cast a spell this way$1 it enters` | Wording only (anaphora): "If you cast a spell this way, that artifact creature enters with a finality counter on it": the permanent the spell becomes. |
 | `\bthat (creature or planeswalker\|creature or vehicle\|artifact or creature\|spell or ability)\b` | `it` | Wording only (anaphora): "that creature or planeswalker" refers back to the target already named. |
 | `\b(that\|the) (creature\|permanent\|card\|spell\|land\|artifact\|enchantment\|planeswalker\|token\|aura\|equipment\|vehicle\|battle\|ability\|object\|source\|copy)\b` | `thatit` | Wording only (anaphora): "that creature" and "it" refer back to the object already named (`thatit` matches "it", see [`token_eq`]). A pronoun the parser bound to the wrong one of two objects other than ~ isn't caught by this comparison (docs/agents/items/roundtrip-probe-1.md). |
 | `\b(?:the\|that\|those) (?:exiled\|discarded\|revealed) (card\|creature\|permanent\|artifact\|spell)s?\b` | `thatit` | Wording only (anaphora): "Exile target creature. Return the exiled card ...": "the exiled card" and "it" refer back to the object the exile instruction moved (the card in exile, CR 400.7); "Discard a card. If the discarded card was a land card, ..." and "Reveal a card at random from your hand. ... where X is the revealed card's mana value" likewise. |
@@ -332,7 +332,7 @@ Quantifiers that may be left out but never stand for one another (`OPTIONAL_QUAN
 
 | Cards | Difference | Examples |
 |---:|---|---|
-| 11 | gap: Effect | Eye of Ojer Taq // Apex Observatory; Zevlor, Elturel Exile; Helm of Obedience |
+| 10 | gap: Effect | Eye of Ojer Taq // Apex Observatory; Zevlor, Elturel Exile; Helm of Obedience |
 | 6 | oracle `∅` vs rendered `colorless` | Saurian Explorer; David and Carol Marcus, Creators; Gaseous Anomaly |
 | 5 | gap: Filter | Oblivious Bookworm; Alania, Divergent Storm; Dance of Many |
 | 5 | gap: Value | Sacred Boon; Scars of the Veteran; Taste of Paradise |
