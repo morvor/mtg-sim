@@ -33,6 +33,10 @@ pub struct CastOption {
     pub any_time: bool,
     /// Name recorded in `CastInfo::paid` (e.g. "flashback", "dash").
     pub tag: Option<&'static str>,
+    /// Cast this way as a prototyped spell: that isn't casting it for an alternative cost
+    /// (CR 719.3), so it combines with the ways effects offer (escape, foretell; see
+    /// `cast_faces.rs`). Just prototyped, it's `CastMethod::Keyword(Prototype)` instead.
+    pub prototyped: bool,
     /// The permission an effect gives that this way of casting the card from outside its
     /// owner's hand uses (CR 601.3), with its terms; `None` when no such permission is
     /// needed (cast from the hand, or with a rule's or the card's own permission such as
@@ -65,11 +69,19 @@ impl CastOption {
             flash: false,
             any_time: false,
             tag: None,
+            prototyped: false,
             permission: None,
             alt_source: None,
             alt_cost_reduction: 0,
             assumed_repeats: Vec::new(),
         }
+    }
+
+    /// What `CastInfo::paid` records of a spell cast this way as it's proposed.
+    pub fn recorded(&self) -> Vec<smol_str::SmolStr> {
+        let prototype = self.prototyped.then_some(crate::kw::prototype::PROTOTYPE);
+        let names = self.tag.into_iter().chain(prototype);
+        names.map(smol_str::SmolStr::new).collect()
     }
 }
 
@@ -175,7 +187,7 @@ pub fn face_method(face: FaceState) -> CastMethod {
 }
 
 /// The face or half `p` chooses to cast `card` with (CR 709.3, 712.8b, 716.3, 721.3).
-fn choose_face_to_cast(
+pub(crate) fn choose_face_to_cast(
     g: &mut Game,
     p: PlayerId,
     card: ObjectId,
@@ -224,6 +236,38 @@ pub fn cast_during_resolution(
     method: CastMethod,
 ) -> Result<ObjectId, Illegal> {
     cast_during_resolution_as(g, p, card, method, None)
+}
+
+/// Plays a card during the resolution of a spell or ability ("You may play that card without
+/// paying its mana cost"): a land as a land, if `p` can play one now (CR 305.2b, 305.3), and
+/// a modal double-faced card one of whose faces is a land either cast or played as that
+/// land, as they choose (CR 712.8b, 712.9). Returns the spell, if they cast one.
+pub fn play_during_resolution(
+    g: &mut Game,
+    p: PlayerId,
+    card: ObjectId,
+    free: bool,
+) -> Result<Option<ObjectId>, Illegal> {
+    // (A face-down card, e.g. exiled with hideaway, is played face up.)
+    let front = g.face_characteristics(card, FaceState::Front);
+    if front.is_land() {
+        return g.play_land_during_resolution(p, card).map(|()| None);
+    }
+    if g.check_land_play_during_resolution(p, card).is_ok() {
+        let land = g.face_characteristics(card, FaceState::Back).name;
+        let ways = vec![format!("Cast {}", front.name), format!("Play {land}")];
+        if !could_cast_during_resolution(g, p, card, free)
+            || g.ask_option(p, Some(card), "Choose how to play it", ways) == 1
+        {
+            return g.play_land_during_resolution(p, card).map(|()| None);
+        }
+    }
+    let method = if free {
+        CastMethod::Free
+    } else {
+        CastMethod::Normal
+    };
+    cast_during_resolution(g, p, card, method).map(Some)
 }
 
 /// `Event::Custom` name: the activated mana ability of `obj` that `player` activated
@@ -1072,7 +1116,7 @@ impl Game {
     /// flashback"), that ability continues to apply to the spell `spell` it became, even
     /// though the effect no longer applies to that new object. `inset` is the keyword an
     /// effect gave the card only with the characteristics of the inset spell it's cast as
-    /// (CR 601.3e; [`crate::adventure::granted_inset_keyword`]).
+    /// (CR 601.3e; [`crate::cast_faces::keyword_as`]).
     fn keep_granted_casting_keyword(
         &mut self,
         card: ObjectId,
@@ -1130,8 +1174,9 @@ impl Game {
         }
         let mut c = self.face_characteristics(card, opt.face);
         // Text changes the way it's cast makes (e.g. overload, CR 702.96c).
-        if let Some(tag) = opt.tag {
-            crate::kw::apply_spell_text_changes(self, card, &[tag.into()], &mut c);
+        let recorded = opt.recorded();
+        if !recorded.is_empty() {
+            crate::kw::apply_spell_text_changes(self, card, &recorded, &mut c);
         }
         c
     }
@@ -1980,6 +2025,18 @@ impl Game {
         p: PlayerId,
         card: ObjectId,
     ) -> Result<(), Illegal> {
+        self.check_land_play_during_resolution(p, card)?;
+        self.pay_land_play_cost(p, card)?;
+        self.perform_land_play(p, card, None);
+        Ok(())
+    }
+
+    /// Whether [`Game::play_land_during_resolution`] could play `card` now.
+    fn check_land_play_during_resolution(
+        &self,
+        p: PlayerId,
+        card: ObjectId,
+    ) -> Result<(), Illegal> {
         if !self.is_active_player(p) {
             return Err(Illegal(
                 "a player can play a land only during their turn".into(),
@@ -1997,8 +2054,6 @@ impl Game {
         if self.land_play_prohibited(p, card) {
             return Err(Illegal("can't play that land".into()));
         }
-        self.pay_land_play_cost(p, card)?;
-        self.perform_land_play(p, card, None);
         Ok(())
     }
 
@@ -2163,6 +2218,10 @@ impl Game {
                         }
                         (None, None, _) => crate::prompts::cast_method(&o.method),
                     };
+                    let way = match o.prototyped {
+                        true => format!("{way}, {}", crate::kw::prototype::PROTOTYPE),
+                        false => way,
+                    };
                     if faces_differ {
                         format!("{way}: {}", self.face_characteristics(card, o.face).name)
                     } else {
@@ -2307,10 +2366,8 @@ impl Game {
         // spell it's cast as, and it's cast with (CR 601.3e: Lier's flashback for Stomp),
         // which the spell keeps (CR 400.7g; see `keep_granted_casting_keyword`).
         let inset_keyword = match opt.method {
-            CastMethod::Keyword(k)
-                if opt.face == FaceState::Half(1) && !self.obj(card).chars.has_keyword(k) =>
-            {
-                crate::adventure::granted_inset_keyword(self, card, k)
+            CastMethod::Keyword(k) if !self.obj(card).chars.has_keyword(k) => {
+                crate::cast_faces::keyword_as(self, card, opt, k)
             }
             _ => None,
         };
@@ -2364,9 +2421,7 @@ impl Game {
             permission_cost_increase,
             ..Default::default()
         };
-        if let Some(t) = opt.tag {
-            cast_info.paid.push(t.into());
-        }
+        cast_info.paid.extend(opt.recorded());
         if by_grant {
             cast_info.paid.push(CAST_WITH_GRANT.into());
         }
@@ -3294,7 +3349,7 @@ impl Game {
         }
         // X has its announced value before cost reductions apply (CR 601.2f, 107.3b).
         // The generic mana the X symbols represent ({X}{X}: twice X).
-        let x_part = x * cost.mana.as_ref().map_or(0, |m| m.x_count());
+        let x_part = cost.mana.as_ref().map_or(0, |m| m.x_amount(x));
         if let Some(m) = cost.mana.as_mut() {
             *m = m.with_x(x);
         }
@@ -3634,8 +3689,10 @@ impl Game {
             if !crate::defending_player::condition_holds(self, c, &ctx) {
                 let has_x = act.cost.mana.as_ref().is_some_and(|m| m.has_x())
                     || act.cost.parts.iter().any(cost_part_has_x);
-                let max_x = crate::activation_costs::x_bound(self, p, act) as u32
-                    + o.counter(counters::LOYALTY);
+                // (More than the mana available would pay for: a reduction can cover it.)
+                let max_x = crate::activation_costs::x_bound(self, p, act)
+                    + o.counter(counters::LOYALTY) as i64;
+                let max_x = max_x.max(MAX_PROPOSED_X as i64);
                 least_x = has_x
                     .then(|| {
                         (1..=max_x as i32).find(|x| {
@@ -3865,13 +3922,15 @@ impl Game {
         alt: Option<&Cost>,
         every_order: bool,
     ) -> crate::hybrid_halves::Reduced {
+        let written = crate::activation_costs::with_mana_costs_written(self, p, src, act);
+        let act = written.as_ref().unwrap_or(act);
         let mut cost = match alt {
             Some(c) => crate::activation_costs::with_alternative(self, src, a, act, c),
             None => act.cost.clone(),
         };
         // X has its announced value before cost reductions apply (CR 601.2f, 107.3b).
         // The generic mana the X symbols represent ({X}{X}: twice X).
-        let x_part = x * cost.mana.as_ref().map_or(0, |m| m.x_count());
+        let x_part = cost.mana.as_ref().map_or(0, |m| m.x_amount(x));
         if let Some(m) = cost.mana.as_mut() {
             *m = m.with_x(x);
         }
@@ -4004,7 +4063,8 @@ impl Game {
         let AbilityKind::Activated(act) = &a.kind else {
             return Err(Illegal("not an activated ability".into()));
         };
-        let act = act.clone();
+        let act = crate::activation_costs::with_mana_costs_written(self, p, src, act)
+            .unwrap_or_else(|| act.clone());
         if !self.can_activate(p, src, &a, &act) {
             return Err(Illegal("can't activate".into()));
         }
@@ -4576,7 +4636,7 @@ impl Game {
             si.cast.life_paid += paid.life;
             si.cast.loyalty_removed = paid.loyalty_removed;
         }
-        crate::noted_mana::choose_type(self, id, src, act);
+        crate::noted_mana::choose_paid(self, id, src, act);
         self.saved_ctx.insert(id, ctx.clone());
         // Amounts to divide that the costs set (CR 601.2d, 601.2h).
         self.divide_after_costs(id)?;

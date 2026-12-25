@@ -795,12 +795,14 @@ fn a_spell_isnt_a_target_for_itself() {
 }
 
 #[test]
-fn every_player_tied_for_the_most_creatures_investigates_even_with_none() {
+fn a_player_with_no_creatures_doesnt_control_the_most() {
     cr!("608.2c", "701.16a");
     interp!("controls-the-most-with-none");
+    // "Each player who controls the most creatures investigates. Then destroy all creatures."
+    // Tied players all investigate, but nobody does when no player controls a creature.
     supported("No Witnesses");
     for (mine, theirs, clues) in [
-        (0, 0, (1, 1)),
+        (0, 0, (0, 0)),
         (1, 0, (1, 0)),
         (1, 1, (1, 1)),
         (1, 2, (0, 1)),

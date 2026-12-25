@@ -353,6 +353,72 @@ fn an_open_choice_is_shown_to_every_player() {
 }
 
 #[test]
+fn every_name_that_counts_as_the_chosen_name_is_shown() {
+    cr!("607.2d");
+    interp!("the-chosen-name-is-any-name-chosen");
+    // Yarok makes Petrified Hamlet's "When this land enters, choose a land card name" trigger
+    // twice, and its other abilities refer to both names.
+    for (second, shown) in [
+        ("Mishra's Factory", "Mutavault, Mishra's Factory"),
+        ("Mutavault", "Mutavault"),
+    ] {
+        let mut t = TestGame::new(2);
+        t.set_step(P0, mtg_engine::turn::Step::PrecombatMain);
+        t.battlefield(P0, "Yarok, the Desecrated");
+        for name in ["Mutavault", second] {
+            t.answer(
+                P0,
+                DecisionKind::Name,
+                mtg_engine::decision::Answer::Text(name.into()),
+            );
+        }
+        let hamlet = t.enter(P0, "Petrified Hamlet");
+        t.resolve_all();
+        let o = observe(&t.g, Some(P1));
+        let h = o.battlefield.iter().find(|o| o.id == hamlet.0).unwrap();
+        assert_eq!(h.choices, vec![format!("P0 chose {shown}")]);
+    }
+}
+
+#[test]
+fn a_name_that_no_longer_counts_isnt_shown() {
+    cr!("607.2d");
+    interp!("the-chosen-name-is-any-name-chosen");
+    // Conundrum Sphinx: "Whenever this creature attacks, each player chooses a card name. ...
+    // If the card a player revealed has the name they chose, that player puts it into their
+    // hand." One ability both has a name chosen and refers to it, so of the names chosen as it
+    // attacks twice only the second time's count then.
+    let mut t = TestGame::new(2);
+    let sphinx = t.battlefield(P0, "Conundrum Sphinx");
+    for (names, taken) in [(["Shock", "Forest"], 1), (["Gray Ogre", "Swamp"], 0)] {
+        t.advance_to(P0, mtg_engine::turn::Step::BeginningOfCombat);
+        for (p, name) in [P0, P1].into_iter().zip(names) {
+            t.library_top(p, "Shock");
+            t.answer(
+                p,
+                DecisionKind::Name,
+                mtg_engine::decision::Answer::Text(name.into()),
+            );
+        }
+        let hand = t.g.player(P0).hand.len();
+        t.answer(
+            P0,
+            DecisionKind::Attackers,
+            mtg_engine::decision::Answer::Attackers(vec![(sphinx, Entity::Player(P1))]),
+        );
+        t.advance_to(P0, mtg_engine::turn::Step::DeclareAttackers);
+        t.resolve_all();
+        assert_eq!(t.g.player(P0).hand.len(), hand + taken, "{names:?}");
+        let o = observe(&t.g, Some(P1));
+        let s = o.battlefield.iter().find(|o| o.id == sphinx.0).unwrap();
+        let chose = [P0, P1].iter().zip(names);
+        let shown: Vec<String> = chose.map(|(p, n)| format!("{p} chose {n}")).collect();
+        assert_eq!(s.choices, shown);
+        t.advance_to(P1, mtg_engine::turn::Step::PrecombatMain);
+    }
+}
+
+#[test]
 fn every_players_mana_pool_is_public() {
     cr!("106.4");
     interp!("hidden-information");
@@ -1566,6 +1632,40 @@ fn a_discarded_card_put_into_the_library_is_named_if_it_was_revealed() {
     };
     assert!(discard(false, "Progenitus").contains("Progenitus"));
     assert!(!discard(true, "Grizzly Bears").contains("Grizzly Bears"));
+}
+
+/// What an ability on the stack will note, said as its cost was paid, is known to every player.
+#[test]
+fn an_opponent_sees_the_mana_an_ability_on_the_stack_will_note() {
+    cr!("601.2h", "602.2b", "607.2e");
+    interp!("noted-mana-excludes-cost-increases");
+    interp!("jeweled-amulet-several-types");
+    use mtg_engine::mana::ManaType::{G, R};
+    // Each costs {2} more with Suppression Field out. The answers: one of the green mana, then
+    // the other, paid Ice Cauldron's increase; green mana paid Jeweled Amulet's {1}.
+    let cases: [(&str, &[usize], &str); 2] = [
+        ("Ice Cauldron", &[1, 1], "R"),
+        ("Jeweled Amulet", &[1], "G"),
+    ];
+    for (name, answers, noted) in cases {
+        let mut t = TestGame::new(2);
+        let artifact = t.battlefield(P0, name);
+        t.battlefield(P1, "Suppression Field");
+        let pool = &mut t.g.players[P0.idx()].mana_pool;
+        pool.add_type(R, 1);
+        pool.add_type(G, 2);
+        if name == "Ice Cauldron" {
+            t.answer(P0, DecisionKind::X, Answer::Number(1));
+        }
+        for k in answers {
+            t.answer(P0, DecisionKind::Option, Answer::Index(*k));
+        }
+        t.activate(P0, artifact, 0, &[]).unwrap();
+        for viewer in [Some(P0), Some(P1), None] {
+            let o = observe(&t.g, viewer);
+            assert_eq!(o.stack[0].notes_mana, [noted], "{name}");
+        }
+    }
 }
 
 #[test]

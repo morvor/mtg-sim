@@ -146,6 +146,17 @@ pub fn deals_damage_together(v: &[Effect]) -> bool {
         })
 }
 
+/// Whether a sequence is "put a +1/+1 counter and a flying counter on target creature" or "put
+/// a +1/+1 counter on that creature and a +1/+1 counter on ~": one instruction (one "put")
+/// that the compiler splits into one effect for each kind of counter and each object. The
+/// counters are put at the same time, as one event (CR 603.2c, 608.2c, 608.2f; interpretation
+/// `counters-of-several-kinds-put-at-once`; `for_each_events::put_counters_together`): a
+/// "whenever you put one or more counters" ability triggers once for each object, and one
+/// about counters put "on one or more Heroes" once.
+pub fn puts_counters_together(v: &[Effect]) -> bool {
+    v.len() > 1 && v.iter().all(|e| matches!(e, Effect::AddCounters { .. }))
+}
+
 /// Whether what a sequence records (in debug form) can be the result of the damage dealt just
 /// before it.
 fn about_a_result(record: &str) -> bool {
@@ -161,7 +172,8 @@ fn about_a_result(record: &str) -> bool {
 /// and 3 damage to B" deals it once, as one event ([`deals_damage_together`]; Blaze
 /// Commando's ruling counts "the number of times the word 'deals' appears"). Such a
 /// sentence stays a sequence of its own, and sentences that each deal damage from the same
-/// source are kept apart, so none is merged with its neighbours into one damage event.
+/// source are kept apart, so none is merged with its neighbours into one damage event. The
+/// same goes for creating tokens and putting counters ([`happens_together`]).
 pub fn join_instructions(effects: Vec<Effect>) -> Effect {
     if effects.len() < 2 {
         return Effect::seq(effects);
@@ -169,7 +181,7 @@ pub fn join_instructions(effects: Vec<Effect>) -> Effect {
     let mut out = Vec::new();
     for e in effects {
         match e {
-            Effect::Seq(v) if deals_damage_together(&v) => out.push(Effect::Seq(v)),
+            Effect::Seq(v) if happens_together(&v) => out.push(Effect::Seq(v)),
             e => match Effect::seq(vec![e]) {
                 Effect::Seq(v) => out.extend(v),
                 Effect::Noop => {}
@@ -177,13 +189,62 @@ pub fn join_instructions(effects: Vec<Effect>) -> Effect {
             },
         }
     }
-    if deals_damage_together(&out) {
+    if happens_together(&out) {
         out = out.into_iter().map(|e| Effect::Seq(vec![e])).collect();
     }
+    let mut out = keep_apart(out);
     match out.len() {
         0 => Effect::Noop,
         1 => out.pop().expect("one element"),
         _ => Effect::Seq(out),
+    }
+}
+
+/// One instruction (one "create", "put" or "deal") the compiler split into `parts`: one
+/// sequence, also when a part is one ("put a +1/+1 counter and a lifelink counter on that
+/// creature and a +1/+1 counter and a lifelink counter on ~", Arwen, Mortal Queen).
+pub fn one_instruction(parts: Vec<Effect>) -> Effect {
+    let flat: Vec<Effect> = parts
+        .iter()
+        .flat_map(|e| match e {
+            Effect::Seq(v) => v.clone(),
+            e => vec![e.clone()],
+        })
+        .collect();
+    match happens_together(&flat) {
+        true => Effect::Seq(flat),
+        false => Effect::seq(parts),
+    }
+}
+
+/// The elements of a sequence, with those kept in sequences of their own only so that they
+/// aren't taken for one instruction ([`join_instructions`]) unwrapped where they wouldn't be.
+pub fn keep_apart(v: Vec<Effect>) -> Vec<Effect> {
+    let alone = |e: &Effect| matches!(e, Effect::Seq(i) if i.len() == 1);
+    if !v.iter().any(alone) {
+        return v;
+    }
+    let plain: Vec<Effect> = v
+        .iter()
+        .map(|e| match e {
+            Effect::Seq(i) if i.len() == 1 => i[0].clone(),
+            e => e.clone(),
+        })
+        .collect();
+    match happens_together(&plain) {
+        true => v,
+        false => plain,
+    }
+}
+
+/// An element of a sequence once `strip` has dropped what it only recorded: what's left of
+/// one that was a sequence of its own stays apart ([`keep_apart`]).
+pub fn stripped(e: Effect, strip: impl Fn(Effect) -> Effect) -> Effect {
+    let own = matches!(e, Effect::Seq(_));
+    match strip(e) {
+        e @ (Effect::Seq(_) | Effect::Noop) => e,
+        e if own => Effect::Seq(vec![e]),
+        e => e,
     }
 }
 
@@ -200,10 +261,10 @@ pub fn is_bookkeeping(e: &Effect) -> bool {
     )
 }
 
-/// Whether the elements of a sequence are one simultaneous event (see
-/// [`creates_tokens_together`] and [`deals_damage_together`]).
+/// Whether the elements of a sequence are one instruction, one simultaneous event (see
+/// [`creates_tokens_together`], [`deals_damage_together`] and [`puts_counters_together`]).
 pub fn happens_together(v: &[Effect]) -> bool {
-    creates_tokens_together(v) || deals_damage_together(v)
+    creates_tokens_together(v) || deals_damage_together(v) || puts_counters_together(v)
 }
 
 impl Game {

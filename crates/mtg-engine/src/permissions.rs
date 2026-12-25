@@ -93,6 +93,24 @@ pub fn played_this_way(g: &Game, id: ObjectId, ctx: &Ctx) -> bool {
     }
 }
 
+/// `Filter::Custom`: the spell that a card the effect's permission is for (one of its targets)
+/// became, whichever permission it was cast with: "You may cast target creature card in a
+/// graveyard this turn. When you cast it this turn, ..." (Havengul Lich) says when you cast
+/// that card, not when you cast it "this way" (register `cast-it-this-turn-any-permission`).
+pub const CAST_FROM_PERMITTED_CARD: &str = "cast_from_permitted_card";
+
+/// Whether the spell `id` was one of `ctx`'s targets before it was cast (CR 400.7h), or was
+/// cast with the permission the effect gave.
+pub fn cast_from_permitted_card(g: &Game, id: ObjectId, ctx: &Ctx) -> bool {
+    let was = g.try_obj(id).and_then(|o| o.prev);
+    was.is_some_and(|w| {
+        ctx.targets
+            .iter()
+            .flatten()
+            .any(|t| *t == Entity::Object(w))
+    }) || played_this_way(g, id, ctx)
+}
+
 /// Whether the static permission `u` records is the one printed in the paragraph of the
 /// triggered ability asking (`ctx.ability_uid`): "each of those triggered abilities is
 /// linked to the static ability" of its paragraph (CR 607.2h), so a rider refers to its
@@ -523,6 +541,7 @@ pub fn same_way(a: &CastOption, b: &CastOption) -> bool {
     a.method == b.method
         && a.face == b.face
         && a.tag == b.tag
+        && a.prototyped == b.prototyped
         && a.flash == b.flash
         && a.any_time == b.any_time
         && a.alt_source == b.alt_source

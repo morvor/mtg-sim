@@ -3039,7 +3039,8 @@ pub enum ReplacementEvent {
     /// would put one or more counters on a permanent you control"), and, if `effect_only`,
     /// by an effect (CR 609.1: "If an effect would put one or more counters on a permanent
     /// you control" doesn't apply to counters put as a cost, as the result of damage, or by
-    /// a turn-based action; see [`crate::events::CounterOrigin`]).
+    /// a turn-based action, unless another replacement effect has changed how many are put,
+    /// CR 614.16; see [`crate::events::CounterOrigin`]).
     PutCountersMatching {
         on_objects: Option<Filter>,
         on_players: Option<PlayerFilter>,
@@ -5198,7 +5199,8 @@ pub enum BatchPer {
     /// Once per recipient of the damage events: each player or permanent dealt damage
     /// ("Whenever one or more Dragons you control deal combat damage to a player or
     /// battle": once for each player or battle dealt damage). The batch's objects are the
-    /// sources (`EventInfo::other`).
+    /// sources (`EventInfo::other`). Likewise for counters ("Whenever you put one or more
+    /// counters on a permanent or player": once for each permanent or player given them).
     Recipient,
     /// Once per controller of the other objects (`EventInfo::other`, e.g. the sources of
     /// damage): "Whenever one or more creatures an opponent controls deal combat damage to
@@ -5385,9 +5387,10 @@ pub enum Effect {
     },
     /// "Note the type [and amount] of mana spent to pay this activation cost": records the
     /// mana spent on the resolving ability's cost for the abilities linked to this one
-    /// (CR 607.2e), read with [`ManaProduction::Noted`]. With `amount`, every mana spent
-    /// is noted; otherwise one type: that of the mana that paid the activation cost, which
-    /// its controller says as they pay if several types were spent (`noted_mana::choose_type`).
+    /// (CR 607.2e), read with [`ManaProduction::Noted`]. With `amount`, every mana
+    /// that paid the activation cost is noted; otherwise one type, that of the mana that paid
+    /// it. Which mana that is, if an increase was paid too, the ability's controller says as
+    /// they pay (`noted_mana::choose_paid`).
     /// Noting again replaces the note; with no mana spent nothing is noted.
     NoteManaSpent {
         amount: bool,
@@ -5486,7 +5489,7 @@ pub enum Effect {
     /// "For each kind of counter on target permanent or player, give that permanent or
     /// player another counter of that kind": `then` is performed once for each kind of
     /// counter on `from` (as the instruction begins, CR 608.2h), with
-    /// [`CHOSEN_COUNTER_KIND`] standing for that kind.
+    /// [`CHOSEN_COUNTER_KIND`] standing for that kind: one event for all of them.
     ForEachCounterKind {
         from: Sel,
         then: Box<Effect>,
@@ -5538,8 +5541,8 @@ pub enum Effect {
         up_to: bool,
     },
     /// "[they] put the same number and kind of counters on ~", "put one of each of those
-    /// kinds of counters on [object]" (`one_each`): counters of the kind the triggering
-    /// event put (CR 122.6), as many as it put or one.
+    /// kinds of counters on [object]" (`one_each`): counters of every kind the triggering
+    /// event put (CR 122.6, `EventInfo::counters`), as many of each as it put or one.
     PutEventCounters {
         to: Sel,
         one_each: bool,
@@ -6328,15 +6331,25 @@ impl Effect {
         }
     }
 
+    /// The effects of `v` in order, nested sequences joined into one. One instruction the
+    /// compiler splits ("create a Food token and a Treasure token") stays a sequence of its
+    /// own, and instructions kept apart from such a one stay apart
+    /// (`trigger_timing::join_instructions`).
     pub fn seq(v: Vec<Effect>) -> Effect {
         let mut out = Vec::new();
         for e in v {
             match e {
                 Effect::Noop => {}
+                Effect::Seq(inner)
+                    if inner.len() == 1 || crate::trigger_timing::happens_together(&inner) =>
+                {
+                    out.push(Effect::Seq(inner))
+                }
                 Effect::Seq(inner) => out.extend(inner),
                 other => out.push(other),
             }
         }
+        let mut out = crate::trigger_timing::keep_apart(out);
         match out.len() {
             0 => Effect::Noop,
             1 => out.pop().unwrap(),

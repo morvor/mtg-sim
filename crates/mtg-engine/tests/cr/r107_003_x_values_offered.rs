@@ -45,6 +45,48 @@ fn a_cost_reduction_lets_x_exceed_the_mana_available_with_no_mana_at_all() {
     assert_eq!(t.pt(perm), (1, 1));
 }
 
+/// "X can't be 0": the least value that may be chosen is looked for beyond the mana there
+/// is, since a reduction may pay for all of it.
+#[test]
+fn a_reduction_alone_pays_for_an_x_that_cant_be_0() {
+    cr!("107.3a", "601.2f", "602.2b");
+    let can = |t: &mut TestGame, id: ObjectId| {
+        let is = |a: &decision::Action| matches!(a, decision::Action::Activate { source, .. } if *source == id);
+        t.g.legal_actions(P0).iter().any(is)
+    };
+    for less in [false, true] {
+        // "{X}, {T}: ...", with no mana at all: X = 2 costs {0}.
+        let mut t = TestGame::new(2);
+        let helm = t.battlefield(P0, "Helm of Obedience");
+        if less {
+            t.battlefield(P0, "Tezzeret, Betrayer of Flesh");
+        }
+        assert_eq!(can(&mut t, helm), less);
+        t.answer(P0, DecisionKind::X, Answer::Number(2));
+        let done = t.activate(P0, helm, 0, &[Entity::Player(P1)]);
+        assert_eq!(done.is_ok(), less);
+        t.resolve_all();
+        assert_eq!(t.graveyard_size(P1), if less { 2 } else { 0 });
+        // "{X}{X}, {T}: Copy target activated or triggered ability you control X times":
+        // X = 1 costs {1}{1}, less {2}.
+        let mut t = TestGame::new(2);
+        let gogo = t.battlefield(P0, "Gogo, Master of Mimicry");
+        t.battlefield(P0, "Encroaching Mycosynth");
+        if less {
+            t.battlefield(P0, "Tezzeret, Betrayer of Flesh");
+        }
+        t.battlefield(P0, "Soul Warden");
+        t.enter(P1, "Memnite");
+        t.settle();
+        let gains = *t.g.stack.last().expect("Soul Warden's trigger");
+        assert_eq!(can(&mut t, gogo), less);
+        let done = t.activate(P0, gogo, 0, &[Entity::Object(gains)]);
+        assert_eq!(done.is_ok(), less);
+        t.resolve_all();
+        assert_eq!(t.life(P0), if less { 22 } else { 21 });
+    }
+}
+
 /// `2206:55` (`x > cap || !x_ok(x)` became `&&`): when no allowed value of X can be paid
 /// for, the value the casting falls back to isn't an allowed one either, and the casting
 /// is illegal instead of going ahead with it.

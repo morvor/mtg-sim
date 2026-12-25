@@ -22,6 +22,7 @@ pub const REDUCTION_HALF_KEY: u16 = 0x7e00;
 pub fn unpayable() -> ManaCost {
     ManaCost {
         symbols: smallvec![ManaSymbol::Infinity],
+        x_reduced: 0,
     }
 }
 

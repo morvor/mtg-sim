@@ -581,3 +581,43 @@ fn a_rules_changing_effect_of_a_suspended_card_applies_to_later_creatures() {
     assert_eq!(t.life(P1), 17);
     assert_eq!(t.obj_now(blocker).damage, 0);
 }
+
+#[test]
+fn a_suspended_land_is_played_as_a_land_if_it_can_be() {
+    cr!("702.62a", "305.2a", "305.3");
+    // Suspend: "Exile target creature and put two time counters on it. If it doesn't have
+    // suspend, it gains suspend." Suspend's last ability: "you may play it without paying its
+    // mana cost if able."
+    assert_supported(SUSPEND);
+    let suspended = |t: &mut TestGame| {
+        let arbor = t.battlefield(P0, "Dryad Arbor");
+        t.lands(P0, "Island", 1);
+        let spell = t.hand(P0, SUSPEND);
+        t.cast(P0, spell).target(arbor).go();
+        t.resolve_all();
+        let arbor = t.g.current(arbor);
+        assert_eq!((t.zone(arbor), t.counters(arbor, TIME)), (Zone::Exile, 2));
+        arbor
+    };
+    let mut t = TestGame::new(2);
+    let arbor = suspended(&mut t);
+    next_upkeep_resolved(&mut t);
+    assert_eq!(t.counters(arbor, TIME), 1);
+    next_upkeep_resolved(&mut t);
+    // Its owner played it on their turn: their land for the turn, and as no spell was cast,
+    // it has no haste.
+    let arbor = t.g.current(arbor);
+    assert_eq!(t.zone(arbor), Zone::Battlefield);
+    assert_eq!(t.g.player(P0).lands_played_this_turn, 1);
+    assert!(!t.obj_now(arbor).chars.has_keyword(KeywordKind::Haste));
+    let forest = t.hand(P0, "Forest");
+    t.set_step(P0, Step::PrecombatMain);
+    assert!(t.play_land(P0, forest).is_err());
+    // Its last counter removed during another player's turn: it can't be played.
+    let mut t = TestGame::new(2);
+    let arbor = suspended(&mut t);
+    t.set_step(P1, Step::PrecombatMain);
+    remove_counters(&mut t, arbor, TIME, 2);
+    t.resolve_all();
+    assert_eq!(t.zone(arbor), Zone::Exile);
+}

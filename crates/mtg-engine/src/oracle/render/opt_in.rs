@@ -184,12 +184,9 @@ impl Renderer<'_> {
             return None;
         }
         // (The cards drawn this way are recorded afresh for each player: no words.)
-        let fresh = |e: &&Effect| {
-            !matches!(e, Effect::Store { var, sel: Sel::None }
-                if *var == crate::draw_rules::DRAWN_THIS_WAY)
-        };
+        let said = |e: &&Effect| !crate::draw_rules::starts_afresh(e);
         let steps: Vec<&Effect> = match step.as_ref() {
-            Effect::Seq(s) => s.iter().filter(fresh).collect(),
+            Effect::Seq(s) => s.iter().filter(said).collect(),
             e => vec![e],
         };
         let (act, rest) = steps.split_first()?;
@@ -280,6 +277,14 @@ impl Renderer<'_> {
         let about_them = format!("{body:?}").contains("Iterated");
         let b = self.effect(body);
         if about_them {
+            // "Each opponent who does can't attack you during their next turn": a player
+            // attacks with the creatures they control (CR 508.1a).
+            let next_turn = "can't attack you during {alt:that player's|their} next turn";
+            if b.contains(&format!("controls {next_turn}")) && all_their_creatures(body) {
+                return format!(
+                    "{{alt:for each {q}, {b}|if a player does, {b}|each {q} {next_turn}}}"
+                );
+            }
             format!("{{alt:for each {q},|if a player does,}} {b}")
         } else if !b.contains('.') {
             // "For each opponent who does, put ..." is "put ... for each opponent who
@@ -302,4 +307,22 @@ impl Renderer<'_> {
             (false, false) => format!("who {{alt:doesn't|didn't|didn't {base} this way}}"),
         })
     }
+}
+
+/// Whether it's a restriction on all the creatures the player each of whom it's done for
+/// controls.
+fn all_their_creatures(e: &Effect) -> bool {
+    let Effect::DuringNext { effect, .. } = e else {
+        return false;
+    };
+    let Effect::AddRestriction {
+        restriction: Restriction::CantAttackPlayer { attackers, .. },
+        ..
+    } = effect.as_ref()
+    else {
+        return false;
+    };
+    matches!(attackers, Filter::And(v) if matches!(v.as_slice(),
+        [Filter::Type(CardType::Creature), Filter::ControlledByPlayer(p)]
+            if matches!(**p, PlayerRef::Iterated)))
 }

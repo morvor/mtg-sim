@@ -794,8 +794,10 @@ pub const HAS_MANA_ABILITY: &str = "search: has a mana ability";
 /// `Filter::Custom`: "an Aura card with enchant creature" (CR 702.5).
 pub const ENCHANT_CREATURE: &str = "search: has enchant creature";
 
-pub fn custom_filter(g: &Game, name: &str, id: ObjectId, _ctx: &Ctx) -> Option<bool> {
-    let c = &g.obj(id).chars;
+/// These filters for an object with the characteristics `c`: a card is judged by those of the
+/// spell it would be cast as (CR 601.3e: "You may cast Aura spells with enchant creature as
+/// though they had flash" for a creature card cast with bestow, CR 702.103b).
+pub fn characteristics_filter(name: &str, c: &crate::object::Characteristics) -> Option<bool> {
     match name {
         HAS_MANA_ABILITY => Some(c.abilities.iter().any(|a| a.counts_as_mana_ability())),
         ENCHANT_CREATURE => Some(

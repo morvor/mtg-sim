@@ -108,6 +108,44 @@ fn winding_constrictor_adds_one_counter_to_what_two_players_put_at_once() {
 }
 
 #[test]
+fn doubling_season_doubles_every_players_part_another_effect_changed() {
+    cr!("614.16", "120.3d", "616.1f");
+    interp!("damage-counters-put-by-different-players-one-event");
+    interp!("counters-a-replacement-effect-changed-are-put-by-an-effect");
+    // The infect damage's counters aren't an effect's, until Winding Constrictor's effect
+    // has put one more: then all of them are.
+    let season = |constrictor: bool| {
+        let (t, wurm, _) = wurm_blocked(["Blight Mamba"; 2], P3, |t| {
+            t.battlefield(P0, "Doubling Season");
+            if constrictor {
+                t.battlefield(P0, "Winding Constrictor");
+            }
+        });
+        puts(&t, Entity::Object(wurm))
+    };
+    assert_eq!(season(false), [vec![(P2, 1), (P3, 1)]]);
+    assert_eq!(season(true), [vec![(P2, 2), (P3, 4)]]);
+}
+
+#[test]
+fn doubling_season_doubles_only_the_part_another_effect_changed() {
+    cr!("614.16", "120.3d", "616.1f");
+    interp!("damage-counters-put-by-different-players-one-event");
+    interp!("counters-a-replacement-effect-changed-are-put-by-an-effect");
+    supported("Vorinclex, Monstrous Raider");
+    // P2's Vorinclex doubles what P2 puts, and P3, a teammate, isn't P2's opponent: an effect
+    // puts P2's counters now, while P3's are still the result of damage.
+    let (t, wurm, _) = wurm_blocked(["Blight Mamba"; 2], P3, |t| {
+        t.battlefield(P0, "Doubling Season");
+        t.battlefield(P2, "Vorinclex, Monstrous Raider");
+    });
+    assert_eq!(
+        puts(&t, Entity::Object(wurm)),
+        [vec![(P2, 1 * 2 * 2), (P3, 1)]]
+    );
+}
+
+#[test]
 fn an_effect_can_have_creatures_of_two_opponents_deal_infect_damage_at_once() {
     cr!("120.3d", "614.5", "616.1");
     interp!("damage-counters-put-by-different-players-one-event");
@@ -156,6 +194,36 @@ fn vorinclex_changes_each_players_part_of_the_counters() {
     assert_eq!(puts(&t, Entity::Object(wurm)), [vec![(P2, 1), (P3, 1)]]);
     let (t, wurm, _) = wurm_blocked(["Septic Rats", "Blight Mamba"], P2, vorinclex(P0));
     assert_eq!(puts(&t, Entity::Object(wurm)), [vec![(P2, 1)]]);
+}
+
+#[test]
+fn counters_of_two_players_an_effect_changed_are_put_by_an_effect() {
+    cr!("120.3d", "614.5", "614.16");
+    interp!("damage-counters-put-by-different-players-one-event");
+    supported("Doubling Season");
+    supported("Winding Constrictor");
+    let on_the_wurm = |part: PlayerId, with: &[(PlayerId, &str)]| {
+        let (t, wurm, _) = wurm_blocked(["Septic Rats"; 2], part, |t| {
+            for (p, name) in with {
+                t.battlefield(*p, name);
+            }
+        });
+        puts(&t, Entity::Object(wurm))
+    };
+    let season = (P0, "Doubling Season");
+    // "If an effect would put one or more counters on a permanent you control": the results of
+    // damage aren't an effect.
+    assert_eq!(on_the_wurm(P2, &[season]), [vec![(P2, 2), (P3, 2)]]);
+    // One more by Winding Constrictor's effect: all of them are put by an effect now.
+    assert_eq!(
+        on_the_wurm(P3, &[season, (P0, "Winding Constrictor")]),
+        [vec![(P2, 4), (P3, 6)]]
+    );
+    // P2's Vorinclex doubles P2's counters alone: only those are put by an effect.
+    assert_eq!(
+        on_the_wurm(P2, &[season, (P2, "Vorinclex, Monstrous Raider")]),
+        [vec![(P2, 8), (P3, 2)]]
+    );
 }
 
 #[test]
