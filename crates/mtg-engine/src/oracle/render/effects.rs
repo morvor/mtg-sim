@@ -3197,6 +3197,18 @@ impl Renderer<'_> {
                 let w = self.sel(what, Case::Obj);
                 format!("unattach {w}")
             }
+            // "You may have any number of them phase out."
+            Effect::PhaseOut {
+                what:
+                    what @ Sel::Choose {
+                        count: Value::CountSel(_),
+                        up_to: true,
+                        ..
+                    },
+            } => {
+                let w = self.sel(what, Case::Obj);
+                format!("you may have {w} phase out")
+            }
             Effect::PhaseOut { what } => {
                 let w = self.sel(what, Case::Subj);
                 format!("{w} phases out")

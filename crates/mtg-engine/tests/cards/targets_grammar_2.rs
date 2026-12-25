@@ -128,12 +128,29 @@ fn any_number_of_them_phase_out_change_of_plans() {
         .x(2)
         .targets(&[Entity::Object(a), Entity::Object(b)])
         .go();
-    t.answer_yes(P0, true); // you may (any number)
-    t.answer_yes(P0, true); // the first one phases out
-    t.answer_yes(P0, false); // the second doesn't
+    // Which connives first, the two discards, and which phase out.
+    let choose = |t: &mut TestGame, first: ObjectId, phase_out: &[Entity]| {
+        t.answer_choose(P0, &[first.into()]);
+        for _ in 0..2 {
+            t.answer(P0, DecisionKind::Entities, Answer::Default);
+        }
+        t.answer_choose(P0, phase_out);
+    };
+    choose(&mut t, a, &[b.into()]);
     t.resolve_all();
-    let phased = [a, b].iter().filter(|o| t.obj_now(**o).phased_out).count();
-    assert_eq!(phased, 1);
+    assert_eq!([a, b].map(|o| t.obj_now(o).phased_out), [false, true]);
+    // Any number: both, or none.
+    for all in [true, false] {
+        let mut t = TestGame::new(2);
+        t.lands(P0, "Island", 6);
+        let bears = t.lands(P0, "Grizzly Bears", 2);
+        let them = [bears[0].into(), bears[1].into()];
+        let cop = t.hand(P0, "Change of Plans");
+        t.cast(P0, cop).x(2).targets(&them).go();
+        choose(&mut t, bears[0], if all { &them } else { &[] });
+        t.resolve_all();
+        assert!(bears.iter().all(|o| t.obj_now(*o).phased_out == all));
+    }
 }
 
 #[test]

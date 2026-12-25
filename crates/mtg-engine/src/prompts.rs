@@ -456,8 +456,7 @@ pub(crate) fn may(g: &Game, p: PlayerId, effect: &Effect, ctx: &Ctx) -> String {
                 .or_else(|| offered(&t.effect))
         })
     } else {
-        any_number(g, p, effect, ctx)
-            .or_else(|| with_what_follows(g, p, &offer(effect, ctx), then, ctx))
+        with_what_follows(g, p, &offer(effect, ctx), then, ctx)
     };
     let said = said.unwrap_or_else(|| match printed(g, p, ctx) {
         Some(t) => format!("Do what you may do? {t}"),
@@ -467,31 +466,6 @@ pub(crate) fn may(g: &Game, p: PlayerId, effect: &Effect, ctx: &Ctx) -> String {
         Some(about) => format!("For {about}: {said}"),
         None => said,
     }
-}
-
-/// An offer to have any number of several objects do something, each asked about after it:
-/// "You may have Mistform Wall and/or Grizzly Bears phase out."
-fn any_number(g: &Game, p: PlayerId, effect: &Effect, ctx: &Ctx) -> Option<String> {
-    let Effect::ForEach { sel, var, effect } = effect else {
-        return None;
-    };
-    let inner = matches!(**effect, Effect::May { .. });
-    let found = g.eval_sel(sel, ctx);
-    if !inner || found.len() < 2 {
-        return None;
-    }
-    let speaker = Speaker::new(g, p, ctx, vec![*var]);
-    let names: Vec<String> = found
-        .iter()
-        .filter_map(|e| object(g, p, e.object()?))
-        .collect();
-    let which = match names.len() {
-        n if n == found.len() && n <= 3 => join_list(&names, "and/or"),
-        _ => format!("any number of {}", speaker.names.all(&found)?),
-    };
-    let said = speaker.say(&**effect, |r, e| r.effect(e))?;
-    let does = said.strip_prefix("you may have it ")?;
-    Some(ended(&format!("you may have {which} {does}")))
 }
 
 /// The object or player a question is about, when it's asked for one after another ("for
@@ -669,6 +643,11 @@ fn counted<T: Clone + Serialize + DeserializeOwned>(g: &Game, x: &T, ctx: &Ctx) 
                 let Some(c) = m.get_mut("Choose").filter(|c| c.get("chooser").is_some()) else {
                     return;
                 };
+                // ("Any number of them" is said so.)
+                let of = c.pointer("/filter/In");
+                if of.is_some() && c["up_to"] == json!(true) && of == c.pointer("/count/CountSel") {
+                    return;
+                }
                 let n = Value::deserialize(&c["count"]).map(|v| match v {
                     Value::Const(_) => None,
                     v => Some(g.eval_value(&v, ctx)),

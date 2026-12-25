@@ -980,6 +980,15 @@ impl Renderer<'_> {
                         }
                     }
                 }
+                // "You may have any number of them phase out."
+                if let (Filter::In(g), Value::CountSel(all), true, PlayerRef::You) =
+                    (filter, count, *up_to, chooser)
+                {
+                    if format!("{g:?}") == format!("{all:?}") {
+                        let them = self.sel(g, Case::Obj);
+                        return decline(format!("any number of {them}"), case);
+                    }
+                }
                 let det = if *up_to && unbounded_choice(filter, count) {
                     Det::Count("any number of".into())
                 } else if *up_to {

@@ -773,6 +773,9 @@ pub fn parse_sentence(s: &str, b: &mut Builder) -> Option<Effect> {
         // "... as though those cards were in your graveyard": a permission (CR 609.4, see
         // `patterns::graveyard_play_swap`).
         || (l.starts_with("you may ") && l.ends_with(" as though those cards were in your graveyard"))
+        // "You may have any number of them phase out.": which of them is the choice (see
+        // `patterns::targets_grammar_2`).
+        || l.starts_with("you may have any number of ")
     {
         if let Some(e) = parse_simple(l, b) {
             return Some(e);

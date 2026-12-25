@@ -22,7 +22,7 @@ fn main_phase(players: usize) -> TestGame {
     t
 }
 
-/// Change of Plans: "You may have any number of them phase out.", then each of them.
+/// Change of Plans: "You may have any number of them phase out." asks once: which of them.
 #[test]
 fn any_number_of_the_targets_are_named() {
     cr!("608.2d");
@@ -39,15 +39,14 @@ fn any_number_of_the_targets_are_named() {
         .x(2)
         .go();
     t.resolve_all();
-    let asked = asked(&t, P0);
+    let mut asked = asked(&t, P0);
+    asked.retain(|q| q.contains("phase"));
     assert_eq!(
-        asked[asked.len() - 3..],
-        [
-            "You may have Mistform Wall and/or Grizzly Bears phase out.",
-            "You may have Mistform Wall phase out.",
-            "You may have Grizzly Bears phase out.",
-        ]
+        asked,
+        ["You may have any number of Mistform Wall and Grizzly Bears phase out"]
     );
+    // By default, none.
+    assert!([wall, bears].iter().all(|o| !t.obj_now(*o).phased_out));
 }
 
 /// Several players choose, and what's then done is about all that was chosen: Stronghold
