@@ -3518,8 +3518,9 @@ pub fn plan_payment(
     plan_keeping(g, p, cost, spend, reserve).map(|(plan, _)| plan)
 }
 
-/// [`plan_payment`], and `spend` with what the plan leaves for the cost's other parts: as many
-/// creatures of some powers for a total power ([`SpendContext::power_needed`]).
+/// [`plan_payment`], and `spend` with what the plan leaves for the cost's other parts: so many
+/// objects of each kind for a total power or number of counters
+/// ([`SpendContext::totals_needed`]).
 fn plan_keeping<'a>(
     g: &Game,
     p: PlayerId,
@@ -3527,10 +3528,10 @@ fn plan_keeping<'a>(
     spend: &'a SpendContext,
     reserve: Option<ObjectId>,
 ) -> Option<(Plan, Cow<'a, SpendContext>)> {
-    if spend.power_needed.is_empty() {
+    if spend.totals_needed.is_empty() {
         return Some((plan_mana(g, p, cost, spend, reserve)?, Cow::Borrowed(spend)));
     }
-    crate::cost_needs::each_way_to_tap(spend)
+    crate::cost_needs::each_way_to_reach(spend)
         .into_iter()
         .find_map(|s| Some((plan_mana(g, p, cost, &s, reserve)?, Cow::Owned(s))))
 }
@@ -5661,14 +5662,14 @@ pub fn pay_mana(
         // list of castable spells has only the first kind, `can_pay_cost_optimistic`.)
         let lax = SpendContext {
             cost_needs: Vec::new(),
-            power_needed: Vec::new(),
+            totals_needed: Vec::new(),
             life_needed: 0,
             ..spend.clone()
         };
         let (plan, spend) = match plan_keeping(g, p, cost, spend, reserve) {
             Some(found) => found,
             None if !spend.cost_needs.is_empty()
-                || !spend.power_needed.is_empty()
+                || !spend.totals_needed.is_empty()
                 || spend.life_needed > 0 =>
             {
                 (plan_payment(g, p, cost, &lax, reserve)?, Cow::Owned(lax))

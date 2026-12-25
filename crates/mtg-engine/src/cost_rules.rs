@@ -883,9 +883,45 @@ pub(crate) fn untap_candidates_tappable_for_mana(
         .collect()
 }
 
+/// The tapped permanents "Untap a tapped [permanent] you control" in a cost could untap
+/// (`untaps_src`: the cost has {Q}, so not its source).
+fn tapped_candidates(
+    g: &Game,
+    filter: &Filter,
+    src: Option<ObjectId>,
+    untaps_src: bool,
+    ctx: &Ctx,
+) -> Vec<ObjectId> {
+    let mut out = g.objects_matching(filter, ctx);
+    out.retain(|o| {
+        g.obj(*o).tapped
+            && !(untaps_src && Some(*o) == src)
+            && crate::counter_rules::can_untap_for_cost(g, *o)
+    });
+    out
+}
+
+/// The permanents "Untap `n` tapped [permanents] you control" in a cost with a mana payment
+/// could untap: the tapped ones and, if they're too few, those that could be tapped for mana
+/// first (see [`untap_candidates_tappable_for_mana`]).
+pub(crate) fn untap_candidates(
+    g: &Game,
+    p: PlayerId,
+    filter: &Filter,
+    n: usize,
+    src: Option<ObjectId>,
+    untaps_src: bool,
+    ctx: &Ctx,
+) -> Vec<ObjectId> {
+    let mut out = tapped_candidates(g, filter, src, untaps_src, ctx);
+    if out.len() < n {
+        out.extend(untap_candidates_tappable_for_mana(g, p, filter, src, ctx));
+    }
+    out
+}
+
 /// Whether the "Untap a tapped [permanent] you control" `part` of a cost with a mana
-/// payment could be paid, counting permanents that could be tapped for mana first (see
-/// [`untap_candidates_tappable_for_mana`]).
+/// payment could be paid (see [`untap_candidates`]).
 pub(crate) fn untap_part_payable_with_mana(
     g: &Game,
     p: PlayerId,
@@ -898,16 +934,7 @@ pub(crate) fn untap_part_payable_with_mana(
         return false;
     };
     let n = g.eval_value(count, ctx).max(0) as usize;
-    let tapped = g
-        .objects_matching(filter, ctx)
-        .into_iter()
-        .filter(|o| {
-            g.obj(*o).tapped
-                && !(untaps_src && Some(*o) == src)
-                && crate::counter_rules::can_untap_for_cost(g, *o)
-        })
-        .count();
-    tapped + untap_candidates_tappable_for_mana(g, p, filter, src, ctx).len() >= n
+    untap_candidates(g, p, filter, n, src, untaps_src, ctx).len() >= n
 }
 
 /// Before paying a cost with a mana payment and "Untap N tapped [permanents] you control"
@@ -926,16 +953,8 @@ pub(crate) fn tap_untap_candidates_for_mana(
             continue;
         };
         let n = g.eval_value(count, ctx).max(0) as usize;
-        let tapped = g
-            .objects_matching(filter, ctx)
-            .into_iter()
-            .filter(|o| {
-                g.obj(*o).tapped
-                    && !(untaps_src && Some(*o) == src)
-                    && crate::counter_rules::can_untap_for_cost(g, *o)
-            })
-            .count();
-        let short = n.saturating_sub(tapped);
+        let tapped = tapped_candidates(g, filter, src, untaps_src, ctx);
+        let short = n.saturating_sub(tapped.len());
         if short == 0 {
             continue;
         }

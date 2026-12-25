@@ -10,7 +10,7 @@ use crate::r601_audit_common::{
 };
 use crate::r614_audit_common::{cast_resolve, mana_for, obj, supported};
 use crate::r730_merging::{mutate_with, soldier_token};
-use mtg_engine::ability::{CostPart, Filter, PlayerRel, Value};
+use mtg_engine::ability::{AbilityKind, CostPart, Filter, PlayerRel, Value};
 use mtg_engine::card::card;
 use mtg_engine::decision::{Action, Decision};
 use mtg_engine::eval::Ctx;
@@ -4330,4 +4330,366 @@ fn mana_spent_as_any_color_could_pay_for_a_spell_cast_if_able() {
         let orrery = t.named_on_battlefield("Chromatic Orrery")[0];
         assert_eq!(t.g.obj(orrery).tapped, tapping, "{}", t.dump_log());
     }
+}
+
+#[test]
+fn what_a_costs_actions_are_done_to_isnt_taken_for_its_mana() {
+    cr!("601.2g", "601.2h", "118.3", "701.4a", "701.68b");
+    interp!("mana-abilities-planned-with-the-objects-their-costs-take");
+    ruling!(
+        "Lethal Sting",
+        "can’t put any -1/-1 counters on any creature you control, you can’t cast Lethal Sting."
+    );
+    let pet = "Blood Pet"; // "Sacrifice this creature: Add {B}."
+    let prospector = "Skirk Prospector"; // "Sacrifice a Goblin: Add {R}."
+    let automaton = "Universal Automaton"; // a changeling
+    for (spell, mine, hand, payable) in [
+        // {3}{R}{R} and "blight X".
+        (
+            "Soul Immolation",
+            times(2, "Mountain", &["Ancient Tomb", "Ancient Tomb", pet]),
+            &[][..],
+            true,
+        ),
+        ("Soul Immolation", times(4, "Mountain", &[pet]), &[], false),
+        // {2}{B} and "put a -1/-1 counter on a creature you control".
+        (
+            "Lethal Sting",
+            times(2, "Swamp", &[pet, "Krark-Clan Ironworks"]),
+            &[],
+            true,
+        ),
+        ("Lethal Sting", times(2, "Swamp", &[pet]), &[], false),
+        // (Melira's Keepers: "This creature can't have counters put on it.")
+        (
+            "Lethal Sting",
+            times(
+                2,
+                "Swamp",
+                &["Melira's Keepers", pet, "Krark-Clan Ironworks"],
+            ),
+            &[],
+            true,
+        ),
+        (
+            "Lethal Sting",
+            times(2, "Swamp", &["Melira's Keepers", pet]),
+            &[],
+            false,
+        ),
+        // {3}{G} and "behold an Elf and exile it".
+        (
+            "Champions of the Perfect",
+            times(3, "Forest", &[prospector, automaton]),
+            &[],
+            true,
+        ),
+        (
+            "Champions of the Perfect",
+            times(2, "Forest", &[prospector, automaton]),
+            &[],
+            false,
+        ),
+        // {1}{G} and "choose a creature you control or reveal a creature card from your hand"
+        // (Skirge Familiar: "Discard a card: Add {B}.").
+        (
+            "Monstrous Emergence",
+            vec!["Forest", "Phyrexian Altar", "Memnite", "Memnite"],
+            &[],
+            true,
+        ),
+        (
+            "Monstrous Emergence",
+            vec!["Forest", "Phyrexian Altar", "Memnite"],
+            &[],
+            false,
+        ),
+    ] {
+        let (t, card) = with_spell(&mine, &["Hill Giant"], hand, spell);
+        let castable = castable(t, card, &CastMethod::Normal);
+        assert_eq!(castable, payable, "{spell}: {mine:?}");
+    }
+    // {B} and "behold a Dragon or pay {1}": the Island is discarded for {B}, not the Dragon.
+    let hand = ["Shivan Dragon", "Island"];
+    let (mut t, exhale) = with_spell(
+        &["Skirge Familiar"],
+        &["Hill Giant"],
+        &hand,
+        "Caustic Exhale",
+    );
+    let giant = t.named_on_battlefield("Hill Giant")[0];
+    t.cast(P0, exhale).target(giant).go();
+    let left: Vec<_> =
+        t.g.player(P0)
+            .hand
+            .iter()
+            .map(|c| t.g.obj(*c).chars.name.clone())
+            .collect();
+    assert_eq!(left, ["Shivan Dragon"], "{}", t.dump_log());
+    // "{B}, Remove X +1/+1 counters from among creatures you control: Target creature gets -X/-X
+    // until end of turn."
+    for (on_bears, on_giant, x, payable) in [
+        (2, 0, 2, true),
+        (0, 2, 2, true),
+        (1, 1, 2, false),
+        (1, 1, 1, true),
+    ] {
+        let mut t = main_phase();
+        supported("Retribution of the Ancients");
+        let retribution = t.battlefield(P0, "Retribution of the Ancients");
+        t.battlefield(P0, "Phyrexian Altar"); // "Sacrifice a creature: Add one mana of any color."
+        let mine = ["Grizzly Bears", "Hill Giant"].map(|name| t.battlefield(P0, name));
+        for (creature, n) in mine.into_iter().zip([on_bears, on_giant]) {
+            t.g.add_counters(obj(creature), types::counters::PLUS1, n, None);
+        }
+        let target = t.battlefield(P1, "Ancient Brontodon");
+        t.settle();
+        t.answer(P0, DecisionKind::X, Answer::Number(x));
+        let done = t.activate(P0, retribution, 0, &[obj(target)]);
+        assert_eq!(
+            done.is_ok(),
+            payable,
+            "{on_bears}, {on_giant}: {done:?}\n{}",
+            t.dump_log()
+        );
+        t.resolve_all();
+        let size = 9 - if payable { x as i32 } else { 0 };
+        assert_eq!(t.pt(target), (size, size), "{}", t.dump_log());
+    }
+}
+
+#[test]
+fn a_creature_that_cant_have_counters_put_on_it_cant_be_blighted() {
+    cr!("701.68b", "614.17b", "601.2b");
+    ruling!(
+        "Bogslither's Embrace",
+        "If you can't place -1/-1 counters on any creatures you control"
+    );
+    ruling!(
+        "Solemnity",
+        "requires putting counters on an artifact, creature, enchantment, or land, that cost can’t be paid."
+    );
+    ruling!(
+        "Melira's Keepers",
+        "can't have any kind of counters placed on it"
+    );
+    let [solemnity, keepers] = ["Solemnity", "Melira's Keepers"];
+    // {1}{B} and "blight 1 or pay {3}".
+    for (mine, payable) in [
+        (times(2, "Swamp", &["Hill Giant"]), true),
+        (times(2, "Swamp", &["Hill Giant", solemnity]), false),
+        (times(5, "Swamp", &["Hill Giant", solemnity]), true),
+        (times(2, "Swamp", &[keepers]), false),
+        (times(2, "Swamp", &[keepers, "Hill Giant"]), true),
+    ] {
+        let (t, embrace) = with_spell(&mine, &["Rhox"], &[], "Bogslither's Embrace");
+        let castable = castable(t, embrace, &CastMethod::Normal);
+        assert_eq!(castable, payable, "{mine:?}");
+    }
+    // {R} and "you may blight 1".
+    for (creature, offered) in [(keepers, false), ("Hill Giant", true)] {
+        let (mut t, strike) = with_spell(&["Mountain", creature], &["Rhox"], &[], "Cinder Strike");
+        let rhox = t.named_on_battlefield("Rhox")[0];
+        t.answer(P0, DecisionKind::OptionalCost, Answer::Bool(true));
+        t.cast(P0, strike).target(rhox).go();
+        assert_eq!(!offers(&t).is_empty(), offered, "{creature}");
+        t.resolve_all();
+        assert_eq!(
+            t.g.obj(rhox).damage,
+            if offered { 4 } else { 2 },
+            "{creature}"
+        );
+    }
+    // "Whenever this creature attacks, blight 1.", an instruction: the creature that can have the
+    // counter gets it.
+    let mut t = TestGame::new(2);
+    let [urchin, keepers] = ["Shadow Urchin", keepers].map(|name| t.battlefield(P0, name));
+    t.advance_to(P0, Step::BeginningOfCombat);
+    t.answer_choose(P0, &[obj(keepers)]);
+    t.attack(&[(urchin, Entity::Player(P1))], &[]);
+    assert_eq!(
+        t.counters(urchin, types::counters::MINUS1),
+        1,
+        "{}",
+        t.dump_log()
+    );
+}
+
+#[test]
+fn one_creature_may_pay_for_two_parts_of_a_cost() {
+    cr!("601.2h", "701.68a", "702.153a");
+    interp!("mana-abilities-planned-with-the-objects-their-costs-take");
+    ruling!(
+        "Falco Spara, Pactweaver",
+        "you may remove a counter from a creature then sacrifice it to pay the casualty cost."
+    );
+    // (Phyrexian Altar: "Sacrifice a creature: Add one mana of any color.")
+    let altar = ["Phyrexian Altar", "Memnite"];
+    for makes_mana in [&["Mountain"][..], &altar] {
+        // Cinder Strike ({R}, "you may blight 1") with casualty 2 from Anhelo, the Painter, a 3/3
+        // with Bonesplitter: Anhelo is blighted, then sacrificed.
+        let mut t = main_phase();
+        for name in makes_mana {
+            t.battlefield(P0, name);
+        }
+        supported("Anhelo, the Painter");
+        let anhelo = t.battlefield(P0, "Anhelo, the Painter");
+        let splitter = t.battlefield(P0, "Bonesplitter");
+        assert!(t.g.attach(splitter, obj(anhelo)));
+        let rhox = t.battlefield(P1, "Rhox");
+        let strike = t.hand(P0, "Cinder Strike");
+        t.settle();
+        for _ in 0..2 {
+            t.answer(P0, DecisionKind::OptionalCost, Answer::Bool(true));
+        }
+        t.cast(P0, strike).target(rhox).go();
+        assert_eq!(offers(&t).len(), 2, "{makes_mana:?}: {:?}", offers(&t));
+        assert!(!t.on_battlefield(anhelo), "{}", t.dump_log());
+    }
+    for makes_mana in [&["Swamp"][..], &altar] {
+        // Village Rites ("As an additional cost to cast this spell, sacrifice a creature.") with
+        // Falco Spara, Pactweaver: "You may cast spells from the top of your library by removing a
+        // counter from a creature you control in addition to paying their other costs."
+        let mut t = main_phase();
+        for name in makes_mana {
+            t.battlefield(P0, name);
+        }
+        supported("Falco Spara, Pactweaver");
+        let falco = t.battlefield(P0, "Falco Spara, Pactweaver");
+        t.g.add_counters(obj(falco), types::counters::PLUS1, 1, None);
+        let rites = t.library_top(P0, "Village Rites");
+        t.settle();
+        let ways = options(&mut t, P0, rites);
+        assert_eq!(ways.len(), 1, "{ways:?}");
+        let method = ways[0].method.clone();
+        assert!(castable(t, rites, &method), "{makes_mana:?}");
+    }
+}
+
+#[test]
+fn a_permanent_tapped_for_its_own_cost_isnt_tapped_for_the_rest_of_it() {
+    cr!("118.3", "601.2g", "601.2h", "602.2b");
+    // "{1}, {T}, Tap an untapped creature you control: Create a 1/1 green and white Elf Warrior
+    // creature token."
+    supported("Selesnya Evangel");
+    for (more, payable) in [
+        (&["Llanowar Elves"][..], false),
+        (&["Llanowar Elves", "Forest"], true),
+        (&["Llanowar Elves", "Memnite"], true),
+        (&["Phyrexian Altar", "Memnite"], false),
+        (&["Phyrexian Altar", "Memnite", "Memnite"], true),
+    ] {
+        let mut t = main_phase();
+        let evangel = t.battlefield(P0, "Selesnya Evangel");
+        for name in more {
+            t.battlefield(P0, name);
+        }
+        t.settle();
+        t.g.turn.priority = Some(P0);
+        let actions = t.g.legal_actions(P0);
+        let listed = actions
+            .iter()
+            .any(|a| matches!(a, Action::Activate { source, .. } if *source == evangel));
+        assert_eq!(listed, payable, "{more:?}");
+        let done = t.activate(P0, evangel, 0, &[]);
+        assert_eq!(done.is_ok(), payable, "{more:?}: {done:?}");
+    }
+}
+
+#[test]
+fn what_a_cost_untaps_isnt_sacrificed_for_its_mana() {
+    cr!("118.3", "601.2g", "601.2h", "602.2b", "107.6");
+    ruling!(
+        "Halo Fountain",
+        "Untapping creatures is part of the cost of all of Halo Fountain's abilities."
+    );
+    ruling!(
+        "Crackleburr",
+        "To activate either ability, you'll need Crackleburr plus two other creatures."
+    );
+    interp!("mana-abilities-planned-with-the-objects-their-costs-take");
+    // Halo Fountain: "{W}, {T}, Untap a tapped creature you control: ..." and "{W}{W}, {T}, Untap
+    // two tapped creatures you control: ...". Crackleburr: "{U/R}{U/R}, {Q}, Untap two tapped blue
+    // creatures you control: Return target creature to its owner's hand."
+    let [fountain, crackleburr] = ["Halo Fountain", "Crackleburr"];
+    for (source, index, tapped, untapped, payable) in [
+        (fountain, 0, &["Memnite"][..], &["Memnite"][..], true),
+        (fountain, 0, &["Memnite"], &[], false),
+        (fountain, 1, &["Memnite"; 2], &["Memnite"; 2], true),
+        (fountain, 1, &["Memnite"; 2], &["Memnite"], false),
+        (
+            crackleburr,
+            1,
+            &["Vedalken Entrancer"; 2],
+            &["Memnite"; 2],
+            true,
+        ),
+        (
+            crackleburr,
+            1,
+            &["Vedalken Entrancer"; 2],
+            &["Memnite"],
+            false,
+        ),
+    ] {
+        supported(source);
+        let mut t = main_phase();
+        t.library_top(P0, "Island");
+        t.battlefield(P0, "Phyrexian Altar");
+        let used = t.battlefield(P0, source);
+        t.g.obj_mut(used).tapped = source == crackleburr;
+        let mut kept = Vec::new();
+        for name in tapped {
+            let creature = t.battlefield(P0, name);
+            t.g.obj_mut(creature).tapped = true;
+            kept.push(creature);
+        }
+        for name in untapped {
+            t.battlefield(P0, name);
+        }
+        let giant = t.battlefield(P1, "Hill Giant");
+        t.settle();
+        let targets = [obj(giant)];
+        let targets = &targets[..usize::from(source == crackleburr)];
+        let ability = t.g.obj(used).chars.abilities.iter();
+        let ability = ability.filter(|a| matches!(a.kind, AbilityKind::Activated(_)));
+        let uid = ability.map(|a| a.uid).nth(index).expect("the ability");
+        let action = Action::Activate {
+            source: used,
+            ability: uid,
+        };
+        t.g.turn.priority = Some(P0);
+        let listed = t.g.legal_actions(P0).contains(&action);
+        assert_eq!(listed, payable, "{source} {index}: {untapped:?}");
+        let done = t.activate(P0, used, index, targets);
+        assert_eq!(done.is_ok(), payable, "{source} {index}: {done:?}");
+        if payable {
+            let is_untapped = |o: &ObjectId| t.on_battlefield(*o) && !t.g.obj(*o).tapped;
+            assert!(kept.iter().all(is_untapped), "{}", t.dump_log());
+        }
+    }
+}
+
+#[test]
+fn counters_to_remove_from_many_creatures_are_kept_fast() {
+    cr!("107.3a", "601.2b", "601.2g", "601.2h", "602.2b");
+    // Retribution of the Ancients ("{B}, Remove X +1/+1 counters from among creatures you
+    // control"), its {B} made by sacrificing a creature to Phyrexian Altar: one of the 25, each
+    // with another number of counters, which has the only one that isn't removed.
+    let mut t = main_phase();
+    let retribution = t.battlefield(P0, "Retribution of the Ancients");
+    t.battlefield(P0, "Phyrexian Altar");
+    for n in 1..=25 {
+        let creature = t.battlefield(P0, "Hill Giant");
+        t.g.add_counters(obj(creature), types::counters::PLUS1, n, None);
+    }
+    let colossus = t.battlefield(P1, "Blightsteel Colossus");
+    t.settle();
+    let start = Instant::now();
+    let done = t.activate(P0, retribution, 0, &[obj(colossus)]);
+    let took = start.elapsed();
+    assert!(done.is_ok(), "{done:?}\n{}", t.dump_log());
+    assert!(took < Duration::from_secs(5), "took {took:?}");
+    assert_eq!(offered_x_max(&t, P0), Some(324));
+    assert_eq!(t.named_on_battlefield("Hill Giant").len(), 24);
 }

@@ -11,9 +11,10 @@
 //! objects for them (register `automatic-mana-payment`).
 
 use crate::ability::*;
+use crate::cost_rules::untap_candidates;
 use crate::eval::Ctx;
 use crate::game::Game;
-use crate::mana::{CostNeed, PowerNeed, SpendContext};
+use crate::mana::{CostNeed, SpendContext, TotalNeed};
 use crate::object::Zone;
 use crate::types::*;
 
@@ -31,6 +32,7 @@ pub fn cost_needs<'a>(
     ctx: &Ctx,
 ) -> Vec<CostNeed> {
     let mut out = Vec::new();
+    let mut done_to = Vec::new();
     if let Some(s) = src
         .filter(|s| g.is_live(*s) && matches!(g.obj(*s).zone, Zone::Hand(_) | Zone::Graveyard(_)))
     {
@@ -40,11 +42,31 @@ pub fn cost_needs<'a>(
             taps: false,
         });
     }
+    let parts: Vec<&CostPart> = parts.into_iter().collect();
+    // Tapped for its own {T}, the source can't be tapped for another part (CR 118.3), nor
+    // untapped for another once it's untapped for its {Q}.
+    let taps_src = parts.iter().any(|part| matches!(part, CostPart::Tap));
+    let untaps_src = parts.iter().any(|part| matches!(part, CostPart::Untap));
     for part in parts {
+        match part {
+            CostPart::Effect(e) => done_to.extend(acted_on(g, p, e, ctx)),
+            CostPart::UntapTapped { filter, count } => {
+                let count = g.eval_value(count, ctx).max(0) as usize;
+                done_to.push(CostNeed {
+                    pool: untap_candidates(g, p, filter, count, src, untaps_src, ctx),
+                    count,
+                    taps: false,
+                });
+            }
+            _ => {}
+        }
         if crate::x_cost_filters::part_has_x_filter(part) {
             continue;
         }
-        if let Some(n) = need_of(g, p, part, src, ctx) {
+        if let Some(mut n) = need_of(g, p, part, src, ctx) {
+            if n.taps && taps_src {
+                n.pool.retain(|o| Some(*o) != src);
+            }
             if n.count > 0 {
                 out.push(n);
             }
@@ -72,42 +94,137 @@ pub fn cost_needs<'a>(
             }
         }
     }
+    // (One of those objects may also pay another part: a creature that's blighted, then
+    // sacrificed. Then they aren't kept.)
+    for n in done_to {
+        let shared = |m: &CostNeed| m.pool.iter().any(|o| n.pool.contains(o));
+        if n.count > 0 && !out.iter().any(shared) {
+            out.push(n);
+        }
+    }
     out
 }
 
-/// The creatures the cost parts `parts` tap for their total power.
-pub fn power_needed<'a>(
+/// The objects the action `e`, performed as a cost, is done to, which must be there as it's
+/// paid: the creature to blight (CR 701.68b) or to put a counter on, what's beheld (CR 701.4a) or
+/// chosen.
+fn acted_on(g: &Game, p: PlayerId, e: &Effect, ctx: &Ctx) -> Option<CostNeed> {
+    // ("You" is the player paying the cost.)
+    let mut own = ctx.clone();
+    own.controller = p;
+    let ctx = &own;
+    let (pool, count) = match e {
+        Effect::KeywordAction {
+            action: KeywordAction::Blight,
+            ..
+        } => (crate::kwa::blight::candidates(g, p), 1),
+        Effect::KeywordAction {
+            action: KeywordAction::Behold,
+            what,
+            n,
+            ..
+        } => {
+            let quality = crate::behold::quality(what);
+            let there = crate::behold::candidates(g, p, &quality, ctx);
+            (there, g.eval_value(n, ctx).max(1))
+        }
+        Effect::AddCounters {
+            what:
+                Sel::Choose {
+                    filter,
+                    count,
+                    up_to: false,
+                    ..
+                },
+            kind,
+            ..
+        } => {
+            let mut there = g.objects_matching(filter, ctx);
+            there.retain(|o| !crate::counter_rules::counters_prevented(g, *o, kind));
+            (there, g.eval_value(count, ctx))
+        }
+        Effect::Store {
+            sel:
+                Sel::Choose {
+                    filter,
+                    count,
+                    up_to: false,
+                    ..
+                },
+            ..
+        } => (g.objects_matching(filter, ctx), g.eval_value(count, ctx)),
+        Effect::Seq(v) => return v.iter().find_map(|e| acted_on(g, p, e, ctx)),
+        _ => return None,
+    };
+    Some(CostNeed {
+        pool,
+        count: count.max(0) as usize,
+        taps: false,
+    })
+}
+
+/// The objects of which the cost parts `parts` need some total: the creatures they tap for their
+/// total power, the permanents they remove counters from.
+pub fn totals_needed<'a>(
     g: &Game,
     p: PlayerId,
     parts: impl IntoIterator<Item = &'a CostPart>,
     ctx: &Ctx,
-) -> Vec<PowerNeed> {
+) -> Vec<TotalNeed> {
     let need = |part: &CostPart| match part {
         CostPart::TapTotalPower {
             filter,
             power,
             keyword,
-        } => Some(PowerNeed {
+        } => Some(TotalNeed {
             pool: crate::kw::crew::with_power(g, p, filter, *keyword, ctx),
             total: g.eval_value(power, ctx),
+            taps: true,
         }),
+        CostPart::RemoveCountersFromAmong {
+            kind,
+            filter,
+            count,
+        } => {
+            let there = g.objects_matching(filter, ctx).into_iter();
+            Some(TotalNeed {
+                pool: there.map(|o| (o, counters_on(g, o, kind))).collect(),
+                total: g.eval_value(count, ctx),
+                taps: false,
+            })
+        }
         _ => None,
     };
-    parts.into_iter().filter_map(need).collect()
+    let mut needs: Vec<TotalNeed> = parts.into_iter().filter_map(need).collect();
+    needs
+        .iter_mut()
+        .for_each(|n| n.pool.retain(|(_, k)| *k > 0));
+    needs.retain(|n| n.total > 0);
+    needs
 }
 
-/// How many ways to reach a total power are looked at.
+/// How many counters of `kind` (of any kind without one) are on `o`.
+fn counters_on(g: &Game, o: ObjectId, kind: &Option<CounterKind>) -> i64 {
+    let o = g.obj(o);
+    match kind {
+        Some(k) => i64::from(o.counter(k)),
+        None => o.counters.values().map(|n| i64::from(*n)).sum(),
+    }
+}
+
+/// How many ways to reach a total are looked at.
 const WAYS: usize = 32;
 
-/// `spend` with the total power its cost's other parts need ([`SpendContext::power_needed`])
-/// as numbers of creatures to tap ([`SpendContext::cost_needs`]), in each way: so many with
-/// that power, and so many with another, none more than needed.
-pub(crate) fn each_way_to_tap(spend: &SpendContext) -> Vec<SpendContext> {
-    /// Adds to `ways` each way to have `total` more power from `groups`, creatures by their
-    /// power, the greatest first, with those `chosen`.
+/// `spend` with the totals its cost's other parts need ([`SpendContext::totals_needed`]) as
+/// numbers of objects ([`SpendContext::cost_needs`]), in each way: so many that count for that
+/// much, and so many for another amount, none more than needed.
+pub(crate) fn each_way_to_reach(spend: &SpendContext) -> Vec<SpendContext> {
+    /// Adds to `ways` each way to have `total` more from `groups`, objects by what they count
+    /// for, the greatest first, with those `chosen`.
     fn add(
         groups: &[(i64, Vec<ObjectId>)],
         total: i64,
+        taps: bool,
         chosen: Vec<CostNeed>,
         ways: &mut Vec<Vec<CostNeed>>,
     ) {
@@ -115,12 +232,14 @@ pub(crate) fn each_way_to_tap(spend: &SpendContext) -> Vec<SpendContext> {
             ways.push(chosen);
             return;
         }
-        let Some(((power, pool), rest)) = groups.split_first() else {
+        let all = groups.iter().map(|(each, pool)| each * pool.len() as i64);
+        let Some(((each, pool), rest)) = groups.split_first().filter(|_| all.sum::<i64>() >= total)
+        else {
             return;
         };
         let most = pool
             .len()
-            .min(total.unsigned_abs().div_ceil(power.unsigned_abs()) as usize);
+            .min(total.unsigned_abs().div_ceil(each.unsigned_abs()) as usize);
         for count in (0..=most).rev() {
             if ways.len() >= WAYS {
                 return;
@@ -130,28 +249,33 @@ pub(crate) fn each_way_to_tap(spend: &SpendContext) -> Vec<SpendContext> {
                 chosen.push(CostNeed {
                     pool: pool.clone(),
                     count,
-                    taps: true,
+                    taps,
                 });
             }
-            add(rest, total - power * count as i64, chosen, ways);
+            add(rest, total - each * count as i64, taps, chosen, ways);
         }
     }
     let mut out = vec![SpendContext {
-        power_needed: Vec::new(),
+        totals_needed: Vec::new(),
         ..spend.clone()
     }];
-    for need in &spend.power_needed {
+    for need in &spend.totals_needed {
+        let of_need = |o: &ObjectId| need.pool.iter().any(|(x, _)| x == o);
+        if !need.taps && spend.cost_needs.iter().any(|n| n.pool.iter().any(of_need)) {
+            // (What only has to be there may also pay another part, as in [`cost_needs`].)
+            continue;
+        }
         let mut groups: Vec<(i64, Vec<ObjectId>)> = Vec::new();
-        for (o, power) in &need.pool {
-            let power = (*power).min(need.total);
-            match groups.iter_mut().find(|(n, _)| *n == power) {
+        for (o, each) in &need.pool {
+            let each = (*each).min(need.total);
+            match groups.iter_mut().find(|(n, _)| *n == each) {
                 Some((_, group)) => group.push(*o),
-                None => groups.push((power, vec![*o])),
+                None => groups.push((each, vec![*o])),
             }
         }
-        groups.sort_by_key(|(power, _)| std::cmp::Reverse(*power));
+        groups.sort_by_key(|(each, _)| std::cmp::Reverse(*each));
         let mut ways = Vec::new();
-        add(&groups, need.total, Vec::new(), &mut ways);
+        add(&groups, need.total, need.taps, Vec::new(), &mut ways);
         let with = |s: &SpendContext| {
             let mut all = vec![s.clone(); ways.len()];
             for (s, way) in all.iter_mut().zip(&ways) {

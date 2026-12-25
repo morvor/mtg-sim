@@ -3002,3 +3002,8 @@ Left by the review fixes of work item cr-update-2026-11 (Dec 12).
 - **North Star doesn't let other mana pay for "Spend only black mana on X"** (S; older; `cast_rules.rs`, `use_spend_permission`): "For one spell
   this turn, you may spend mana as though it were mana of any type to pay that spell's mana cost" changes the symbols of Consume Spirit's {X}{1}{B}
   only, so X still takes black mana (609.4b). The other permissions do (`Game::spent_as_any_color`).
+- **What a cost needs isn't kept from mana abilities that remove counters, nor made by ones that tap creatures** (S; older; `cost_needs.rs`,
+  `cost_rules.rs`): Tayam, Luminous Enigma's ability ("{3}, Remove three counters from among creatures you control") is listed with a Workhorse
+  that has four +1/+1 counters and no other mana, though the {3} takes three of them. And Halo Fountain's ("{W}, {T}, Untap a tapped creature
+  you control") isn't listed with Springleaf Drum and an untapped Memnite, though the Memnite tapped for the {W} could then be untapped (601.2g):
+  `untap_candidates_tappable_for_mana` looks only at creatures with a mana ability of their own. Activating the mana ability first works.

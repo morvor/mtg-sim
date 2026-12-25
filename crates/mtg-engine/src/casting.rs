@@ -4801,7 +4801,7 @@ impl Game {
                 // What the cost's other parts take once the mana abilities are activated
                 // (CR 601.2g–h): Bone Splinters' creature isn't also sacrificed for {B}.
                 cost_needs: crate::cost_needs::cost_needs(self, p, &cost.parts, src, ctx),
-                power_needed: crate::cost_needs::power_needed(self, p, &cost.parts, ctx),
+                totals_needed: crate::cost_needs::totals_needed(self, p, &cost.parts, ctx),
                 life_needed: crate::cost_needs::life_needed(self, p, &cost.parts, ctx),
                 ..spend
             };
@@ -5466,9 +5466,14 @@ impl Game {
                 ));
                 needs
             },
-            power_needed: {
-                let mut needed = spend.power_needed.clone();
-                needed.extend(crate::cost_needs::power_needed(self, p, parts.clone(), ctx));
+            totals_needed: {
+                let mut needed = spend.totals_needed.clone();
+                needed.extend(crate::cost_needs::totals_needed(
+                    self,
+                    p,
+                    parts.clone(),
+                    ctx,
+                ));
                 needed
             },
             life_needed: spend.life_needed + crate::cost_needs::life_needed(self, p, parts, ctx),
