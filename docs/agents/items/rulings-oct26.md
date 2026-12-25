@@ -30,3 +30,11 @@ Read first:
   the card's wording is the same. The wording that differs is where the bugs are: Dauthi Voidwalker's note says "own" where the ruling says
   "control", and Chaos Warp's adds battles to the permanents that can enter.
 - Draconic Visitor's ruling (a token-creation replacement doesn't see what Mycosynth Lattice will make of the token) is worth a test by itself.
+
+## Left open by rulings-oct26-1
+
+18 texts of three cards that aren't supported yet; whoever makes the card playable takes its rulings (`python3 scripts/rulings_batches.py card "Name"`):
+
+- Teferi's Reproach (cards7-combat): 15 texts, on protection from everything, a life total that can't change and phasing, for another player.
+- The Ur-Sphinx (cards7-libraries): 2 texts, a Sphinx that enters attacking and casting the milled cards as the ability resolves.
+- Niv-Mizzet, Ghost Counsel (cards7-libraries): 1 text, one trigger for each creature with lifelink.
